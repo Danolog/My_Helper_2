@@ -44,7 +44,7 @@ afterEach(() => {
 
 describe("SalonPlansTable — stan przycisku", () => {
   it.each([
-    ["Stripe", makeRow({ id: "s-stripe", hasStripe: true, status: "active" }), "Plan zmienia Stripe"],
+    ["Stripe", makeRow({ id: "s-stripe", hasStripe: true, status: "active" }), "Subskrypcja płatna przez Stripe, plan zmienia się tam"],
     ["zaplanowana zmiana", makeRow({ id: "s-sched", plan: "pro", hasScheduledChange: true }), "Zaplanowana zmiana planu"],
     ["brak bieżącej subskrypcji", makeRow({ id: "s-none", plan: null, status: null, trialEndsAt: null }), "Brak bieżącej subskrypcji"],
   ])("%s → przycisk wyłączony z podpisem", (_n, row, reason) => {
@@ -61,7 +61,7 @@ describe("SalonPlansTable — stan przycisku", () => {
     );
     expect(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" })).toBeEnabled();
     expect(rowOf("s-pro").getByRole("button", { name: "Ustaw Basic" })).toBeEnabled();
-    expect(screen.queryByText("Plan zmienia Stripe")).not.toBeInTheDocument();
+    expect(screen.queryByText("Subskrypcja płatna przez Stripe, plan zmienia się tam")).not.toBeInTheDocument();
   });
 
   it("polskie etykiety statusu i data końca okresu próbnego", () => {
@@ -139,14 +139,43 @@ describe("SalonPlansTable — zmiana planu", () => {
 
   it("409: komunikat z trasy, wiersz bez zmian", async () => {
     mockMutationFetch.mockResolvedValue(
-      jsonResponse(409, { success: false, code: "STRIPE_MANAGED", error: "Plan tej subskrypcji zmienia Stripe" })
+      jsonResponse(409, {
+        success: false,
+        code: "STRIPE_MANAGED",
+        error: "Subskrypcja jest płatna przez Stripe, plan zmienia się tam",
+      })
     );
     render(<SalonPlansTable initialRows={[makeRow()]} />);
 
     fireEvent.click(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Plan tej subskrypcji zmienia Stripe"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Subskrypcja jest płatna przez Stripe, plan zmienia się tam")
+    );
     expect(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" })).toBeEnabled();
+  });
+
+  it("200 przy wygasłym okresie próbnym: komunikat z dopiskiem o zamkniętych funkcjach Pro", async () => {
+    const expired = makeRow({ trialEndsAt: "2026-11-28T11:59:59.000Z" });
+    mockMutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { ...expired, plan: "pro" } }));
+    render(<SalonPlansTable initialRows={[expired]} />);
+
+    fireEvent.click(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" }));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Salon Basic: plan Pro, okres próbny wygasł, funkcje Pro pozostaną zamknięte"
+      )
+    );
+  });
+
+  it("200 przy trwającym okresie próbnym: komunikat bez dopisku", async () => {
+    mockMutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: makeRow({ plan: "pro" }) }));
+    render(<SalonPlansTable initialRows={[makeRow()]} />);
+
+    fireEvent.click(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" }));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Salon Basic: plan Pro"));
   });
 
   it("błąd sieci → ogólny komunikat", async () => {

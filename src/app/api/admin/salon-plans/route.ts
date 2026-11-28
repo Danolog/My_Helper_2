@@ -37,7 +37,7 @@ const adminSalonPlanSchema = z.object({
 
 /** Kody 409 — interfejs pokazuje po nich, dlaczego zmiana nie przeszła. */
 const CONFLICT = {
-  stripe: { code: "STRIPE_MANAGED", error: "Plan tej subskrypcji zmienia Stripe" },
+  stripe: { code: "STRIPE_MANAGED", error: "Subskrypcja jest płatna przez Stripe, plan zmienia się tam" },
   scheduled: { code: "SCHEDULED_CHANGE", error: "Subskrypcja ma zaplanowaną zmianę planu" },
   samePlan: { code: "ALREADY_ON_PLAN", error: "Salon ma już ten plan" },
 } as const;

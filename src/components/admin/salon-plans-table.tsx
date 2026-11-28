@@ -34,7 +34,7 @@ const GENERIC_ERROR = "Nie udało się zmienić planu";
  */
 export function disabledReason(row: SalonPlanRow): string | null {
   if (row.plan === null) return "Brak bieżącej subskrypcji";
-  if (row.hasStripe) return "Plan zmienia Stripe";
+  if (row.hasStripe) return "Subskrypcja płatna przez Stripe, plan zmienia się tam";
   if (row.hasScheduledChange) return "Zaplanowana zmiana planu";
   return null;
 }
@@ -88,7 +88,10 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
       if (res.ok && data?.success === true && data.data) {
         const updated = data.data;
         setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-        toast.success(`${row.name}: plan ${PLAN_LABELS[target]}`);
+        // Zmiana planu przechodzi, ale po terminie próby odczyt dostępu i tak
+        // zostawia podgląd — komunikat mówi to od razu, przycisk zostaje dostępny.
+        const expiredNote = isTrialExpired(row) ? ", okres próbny wygasł, funkcje Pro pozostaną zamknięte" : "";
+        toast.success(`${row.name}: plan ${PLAN_LABELS[target]}${expiredNote}`);
         return;
       }
       toast.error(typeof data?.error === "string" ? data.error : GENERIC_ERROR);
