@@ -101,12 +101,27 @@ describe("requirePlatformAdmin (jawna lista ADMIN_EMAILS, nie user.role)", () =>
   });
 
   it("e-mail z listy (bez roli, wielkość liter i spacje bez znaczenia) => przepuszcza", async () => {
-    process.env.ADMIN_EMAILS = "ops@myhelper.pl, Admin@MyHelper.pl";
-    const session = { user: { id: "u2", email: "admin@myhelper.pl" } };
+    process.env.ADMIN_EMAILS = "ops@example.com, Admin@Example.com";
+    const session = { user: { id: "u2", email: "admin@example.com", emailVerified: true } };
     mockGetSession.mockResolvedValue(session);
     const result = await requirePlatformAdmin();
     expect(isAuthError(result)).toBe(false);
     expect(result).toEqual({ session, user: session.user });
+  });
+
+  // Weryfikacja e-maila przy rejestracji zależy od konfiguracji poczty: bez tego
+  // warunku konto założone na adres z listy przejęłoby uprawnienia administratora.
+  it.each([
+    ["emailVerified false", false],
+    ["brak emailVerified", undefined],
+  ])("e-mail z listy, %s => 403 jak dla spoza listy", async (_n, emailVerified) => {
+    process.env.ADMIN_EMAILS = "admin@example.com";
+    mockGetSession.mockResolvedValue({ user: { id: "u3", email: "admin@example.com", emailVerified } });
+    const result = await requirePlatformAdmin();
+    expect(isAuthError(result)).toBe(true);
+    const response = result as NextResponse;
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ success: false, error: "Brak uprawnień" });
   });
 });
 

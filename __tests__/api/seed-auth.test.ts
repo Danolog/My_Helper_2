@@ -22,14 +22,14 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 const ORIGINAL_ADMINS = process.env.ADMIN_EMAILS;
-const ADMIN = { user: { id: "u2", email: "admin@myhelper.pl" } };
+const ADMIN = { user: { id: "u2", email: "admin@example.com", emailVerified: true } };
 const DATA = { salon: "s1", employees: 3, services: 5, clients: 3, appointments: 5 };
 
 beforeEach(() => {
   mockGetSession.mockReset();
   seedDemoData.mockReset();
   seedDemoData.mockResolvedValue({ ok: true, data: DATA });
-  process.env.ADMIN_EMAILS = "admin@myhelper.pl";
+  process.env.ADMIN_EMAILS = "admin@example.com";
 });
 
 afterEach(() => {

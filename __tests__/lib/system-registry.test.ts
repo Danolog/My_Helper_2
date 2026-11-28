@@ -74,6 +74,8 @@ const WAITING_LIST_EXPORTS = ["resolveWaitingListToken"];
 const DEPOSITS_CLEANUP_EXPORTS = ["cleanupStaleDepositBookings"];
 /** #193 P5b: globalny cennik planów z dosiewaniem (bez danych najemcy). */
 const PLANS_EXPORTS = ["ensurePlansExist"];
+/** Lista planów wszystkich salonów dla administratora platformy (tylko odczyt, bez danych właściciela). */
+const ADMIN_PLANS_EXPORTS = ["listSalonPlansForAdmin"];
 /**
  * Publiczna lista salonów (z natury wiele salonów; jawne kolumny, bez settingsJson)
  * i id salonu po krótkim adresie `/s/<slug>` (przed odczytem nie ma salonu dla forSalon)
@@ -91,6 +93,7 @@ const REGISTRY_SOURCES = [
   "health.ts",
   "deposits-cleanup.ts",
   "plans.ts",
+  "admin-plans.ts",
   "catalog.ts",
   "seed.ts",
   "notifications.ts",
@@ -102,6 +105,7 @@ const REGISTRY_SOURCES = [
   "client-portal.ts",
 ];
 const SNAPSHOT: Record<string, string[]> = {
+  "admin-plans.ts": ADMIN_PLANS_EXPORTS,
   "auth-adapter.ts": ["authAdapter"],
   "auth-retention.ts": AUTH_RETENTION_EXPORTS,
   "auth-throttle.ts": AUTH_THROTTLE_EXPORTS,
@@ -118,6 +122,7 @@ const SNAPSHOT: Record<string, string[]> = {
     ...HEALTH_EXPORTS,
     ...DEPOSITS_CLEANUP_EXPORTS,
     ...PLANS_EXPORTS,
+    ...ADMIN_PLANS_EXPORTS,
     ...CATALOG_EXPORTS,
     ...SEED_EXPORTS,
     ...NOTIFICATIONS_EXPORTS,

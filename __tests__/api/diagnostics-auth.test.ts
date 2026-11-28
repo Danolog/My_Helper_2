@@ -54,8 +54,8 @@ describe("GET /api/diagnostics — bramka admina", () => {
   });
 
   it("admin z listy (bez user.role) dostaje raport", async () => {
-    process.env.ADMIN_EMAILS = "admin@myhelper.pl";
-    mockGetSession.mockResolvedValue({ user: { id: "u2", email: "admin@myhelper.pl" } });
+    process.env.ADMIN_EMAILS = "admin@example.com";
+    mockGetSession.mockResolvedValue({ user: { id: "u2", email: "admin@example.com", emailVerified: true } });
     const res = await call();
     expect([200, 503]).toContain(res.status);
     const body = await res.json();

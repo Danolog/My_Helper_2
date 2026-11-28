@@ -1,0 +1,197 @@
+import { NextResponse } from "next/server";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { z } from "zod";
+import { parseBody } from "@/lib/api-validation";
+import { requirePlatformAdmin, isAuthError } from "@/lib/auth-middleware";
+import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
+import { salonSubscriptions, salons, subscriptionPlans } from "@/lib/schema";
+// Lista wielu salonów naraz: nazwane wyjście puli systemowej (jawne kolumny,
+// bez danych właściciela). Zmiana planu jednego salonu idzie niżej przez
+// forSalon(salonId) w withSalonSubscriptionLock.
+import { listSalonPlansForAdmin } from "@/lib/server/system";
+import type { AdminSalonPlanEntry } from "@/lib/server/system";
+// Odczyt bieżącego wiersza i zapis pod blokadą salonu (jak downgrade): bez
+// przeplotu z webhookiem i potwierdzeniem Checkoutu, które biorą tę samą blokadę.
+import { isSubscriptionLockFailure, withSalonSubscriptionLock } from "@/lib/subscription-locks";
+import { CURRENT_LOCAL_STATUSES } from "@/lib/subscription-predicates";
+
+/**
+ * Przełącznik planu salonu dla administratora platformy (`ADMIN_EMAILS`).
+ *
+ * Zmienia wyłącznie `salon_subscriptions.plan_id` bieżącego wiersza
+ * (`trialing`/`active`). Status, `trial_ends_at` i okres zostają. Plan jest
+ * czytany z bazy przy każdym sprawdzeniu bramki planu, więc zmiana `plan_id`
+ * wystarcza.
+ *
+ * Wiersze ze Stripe (`stripeSubscriptionId` ustawione) i z zaplanowaną
+ * zmianą planu są poza przełącznikiem: plan takiego wiersza zmienia Stripe
+ * albo zaplanowana zmiana na koniec okresu, a ręczna zmiana rozjechałaby
+ * stan bazy z rozliczeniem.
+ */
+
+const adminSalonPlanSchema = z.object({
+  salonId: z.uuid("Nieprawidłowy identyfikator salonu"),
+  plan: z.enum(["basic", "pro"], { message: "Plan musi być basic albo pro" }),
+});
+
+/** Kody 409 — interfejs pokazuje po nich, dlaczego zmiana nie przeszła. */
+const CONFLICT = {
+  stripe: { code: "STRIPE_MANAGED", error: "Subskrypcja jest płatna przez Stripe, plan zmienia się tam" },
+  scheduled: { code: "SCHEDULED_CHANGE", error: "Subskrypcja ma zaplanowaną zmianę planu" },
+  samePlan: { code: "ALREADY_ON_PLAN", error: "Salon ma już ten plan" },
+} as const;
+
+function fail(status: number, body: { error: string; code?: string }) {
+  return { response: NextResponse.json({ success: false, ...body }, { status }) } as const;
+}
+
+function lockBusyResponse() {
+  return NextResponse.json(
+    { success: false, code: "LOCK_BUSY", error: "Subskrypcja jest właśnie aktualizowana. Spróbuj ponownie za chwilę." },
+    { status: 503 }
+  );
+}
+
+/** GET /api/admin/salon-plans — wszystkie salony z planem bieżącej subskrypcji. */
+export async function GET() {
+  const authResult = await requirePlatformAdmin();
+  if (isAuthError(authResult)) return authResult;
+
+  try {
+    const entries = await listSalonPlansForAdmin();
+    return NextResponse.json({ success: true, data: entries, count: entries.length });
+  } catch (error) {
+    // Sama tożsamość błędu (nazwa, kod), bez treści i parametrów zapytania.
+    logger.error("[Admin] Salon plans list failed", { ...toErrorIdentity(error) });
+    return NextResponse.json(
+      { success: false, error: "Nie udało się pobrać listy salonów" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/admin/salon-plans — `{ salonId, plan }` ustawia plan bieżącej
+ * subskrypcji salonu. 200 z nowym stanem wiersza; 404 bez salonu albo bez
+ * bieżącej subskrypcji; 409 dla Stripe, zaplanowanej zmiany albo tego samego planu.
+ */
+export async function POST(request: Request) {
+  const authResult = await requirePlatformAdmin();
+  if (isAuthError(authResult)) return authResult;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json({ success: false, error: "Nieprawidłowe dane żądania" }, { status: 400 });
+  }
+  const parsed = parseBody(adminSalonPlanSchema, rawBody);
+  if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
+  const { salonId, plan: targetSlug } = parsed.data;
+
+  try {
+    let result;
+    try {
+      // salonId ze zwalidowanego ciała: forSalon ustawia kontekst RLS tego
+      // salonu, a odczyt wiersza salonu niżej potwierdza, że salon istnieje.
+      // Prawo do salonu spoza sesji daje wyłącznie requirePlatformAdmin() na
+      // początku POST — trasa właściciela salonu nie może brać stąd wzoru.
+      result = await withSalonSubscriptionLock(salonId, async (tx) => {
+        const [salon] = await tx
+          .select({ id: salons.id, name: salons.name, slug: salons.slug })
+          .from(salons)
+          .where(eq(salons.id, salonId))
+          .limit(1);
+        if (!salon) return fail(404, { error: "Salon nie istnieje" });
+
+        // FOR UPDATE: wiersz bieżący zablokowany do końca transakcji (obok
+        // blokady salonu) — drugie równoległe kliknięcie czeka i widzi już nowy plan.
+        const [current] = await tx
+          .select({
+            id: salonSubscriptions.id,
+            planId: salonSubscriptions.planId,
+            status: salonSubscriptions.status,
+            trialEndsAt: salonSubscriptions.trialEndsAt,
+            stripeSubscriptionId: salonSubscriptions.stripeSubscriptionId,
+            scheduledPlanId: salonSubscriptions.scheduledPlanId,
+          })
+          .from(salonSubscriptions)
+          .where(
+            and(
+              eq(salonSubscriptions.salonId, salonId),
+              inArray(salonSubscriptions.status, [...CURRENT_LOCAL_STATUSES])
+            )
+          )
+          .limit(1)
+          .for("update");
+        if (!current) return fail(404, { error: "Salon nie ma bieżącej subskrypcji" });
+        if (current.stripeSubscriptionId !== null) return fail(409, CONFLICT.stripe);
+        if (current.scheduledPlanId !== null) return fail(409, CONFLICT.scheduled);
+
+        // Celowo bez filtra is_active (inaczej niż przy obniżeniu planu):
+        // administrator może ustawić plan wyłączony ze sprzedaży, a bramka
+        // planu i odczyt dostępu nie patrzą na is_active.
+        const plans = await tx
+          .select({ id: subscriptionPlans.id, slug: subscriptionPlans.slug })
+          .from(subscriptionPlans)
+          .where(inArray(subscriptionPlans.slug, ["basic", "pro"]));
+        const target = plans.find((p) => p.slug === targetSlug);
+        // Brak planu w katalogu = błąd konfiguracji, nie błąd żądania → 500.
+        if (!target) throw new Error("Admin salon plan: target plan missing in subscription_plans");
+        if (current.planId === target.id) return fail(409, CONFLICT.samePlan);
+        const fromSlug = plans.find((p) => p.id === current.planId)?.slug ?? null;
+
+        // Warunki powtórzone w zapisie (obrona w głąb): zapis nie przejdzie dla
+        // wiersza ze Stripe, z zaplanowaną zmianą ani z planem już docelowym.
+        const [updated] = await tx
+          .update(salonSubscriptions)
+          .set({ planId: target.id })
+          .where(
+            and(
+              eq(salonSubscriptions.id, current.id),
+              eq(salonSubscriptions.salonId, salonId),
+              isNull(salonSubscriptions.stripeSubscriptionId),
+              isNull(salonSubscriptions.scheduledPlanId),
+              ne(salonSubscriptions.planId, target.id)
+            )
+          )
+          .returning({ id: salonSubscriptions.id });
+        if (!updated) return fail(409, CONFLICT.samePlan);
+
+        const entry: AdminSalonPlanEntry = {
+          id: salon.id,
+          name: salon.name,
+          slug: salon.slug,
+          plan: targetSlug,
+          status: current.status,
+          trialEndsAt: current.trialEndsAt,
+          hasStripe: false,
+          hasScheduledChange: false,
+        };
+        return { entry, fromSlug } as const;
+      });
+    } catch (error) {
+      if (isSubscriptionLockFailure(error)) return lockBusyResponse();
+      throw error;
+    }
+
+    if ("response" in result) return result.response;
+
+    // Ślad zmiany: bez e-maila administratora, sam identyfikator konta.
+    logger.info("[Admin] Salon plan changed", {
+      salonId,
+      from: result.fromSlug,
+      to: targetSlug,
+      adminUserId: authResult.user.id,
+    });
+
+    return NextResponse.json({ success: true, data: result.entry });
+  } catch (error) {
+    logger.error("[Admin] Salon plan change failed", { salonId, ...toErrorIdentity(error) });
+    return NextResponse.json(
+      { success: false, error: "Nie udało się zmienić planu" },
+      { status: 500 }
+    );
+  }
+}

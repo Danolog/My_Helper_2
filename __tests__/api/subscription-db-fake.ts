@@ -11,7 +11,8 @@
  *   `salon_subscriptions` (np. 23505 z częściowego indeksu unikalnego),
  * - `log`: kolejność operacji (`lock_timeout`, `lock:stripe_sub:<id>`,
  *   `lock:salon:<salonId>`, `select`, `insert:<tabela>`,
- *   `update:<tabela>`, `commit`, `rollback`) — dowód, że odczyt stanu jest
+ *   `update:<tabela>`, `for:<siła blokady>` przed `select` z `.for(…)`,
+ *   `commit`, `rollback`) — dowód, że odczyt stanu jest
  *   pod blokadą salonu,
  * - `partialUniqueActiveTrialing`: emulacja częściowego indeksu unikalnego
  *   z T3(b) (`salon_id` WHERE status IN ('trialing','active')) — wiersze
@@ -61,6 +62,11 @@ export function createSubscriptionDbFake() {
     for (const m of ["innerJoin", "leftJoin", "orderBy", "limit"]) {
       chain[m] = () => chain;
     }
+    // `.for("update")` — blokada wiersza; zapisywana w logu, żeby test widział FOR UPDATE.
+    chain.for = (strength: unknown) => {
+      log.push(`for:${String(strength)}`);
+      return chain;
+    };
     chain.from = (t: unknown) => {
       table = tableName(t);
       return chain;
