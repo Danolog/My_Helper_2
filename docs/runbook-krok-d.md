@@ -626,8 +626,11 @@ w jednej linii, a adresy rozdzielone przecinkami: funkcja `add` usuwa znaki
 końca wiersza, więc adresy podane po jednym w wierszu zostałyby sklejone
 w jeden błędny adres. Strażnik sekretów zatrzyma start aplikacji, jeśli lista
 produkcyjna jest równa któremuś z adresów testowych z repozytorium: używaj
-prawdziwego, własnego adresu. Wariant z pliku zapisanego poza repo; oryginał
-znika tylko po udanym `add`:
+prawdziwego, własnego adresu. Wariant z pliku zapisanego poza repo: plik
+zakłada się edytorem, w jednej linii, nigdy przez `echo` z przekierowaniem
+(zostawia listę w historii powłoki); obowiązują zasady z sekcji 5 o plikach
+z wartościami (szyfrowanie dysku, krótki czas życia pliku). Oryginał znika
+tylko po udanym `add`:
 
 ```bash
 set +x; set -o pipefail
@@ -636,14 +639,27 @@ add() { local v; v="$(tr -d '\r\n')"; [ -n "$v" ] || { echo "error: empty value 
 add admin-emails < "$HOME/secure/admin-emails" && rm "$HOME/secure/admin-emails"
 ```
 
-Wariant bez pliku: `read -r -s` czyta wartość z klawiatury bez echa na
-ekranie (wkleić listę, Enter), po czym zmienna jest usuwana:
+Wariant bez pliku, dwa bloki w tej samej sesji terminala. Wkleić blok A:
+kończy się na `read -r -s`, które czeka na listę bez echa na ekranie. Dopiero
+potem wkleić listę i nacisnąć Enter (nic się nie wyświetli), a na końcu wkleić
+blok B. Nie łączyć bloków w jedno wklejenie: przy wklejaniu bez trybu
+blokowego `read` wczytałoby następną linię bloku zamiast listy, a lista
+wykonałaby się jako polecenie (historia, ekran).
+
+Blok A:
 
 ```bash
 set +x; set -o pipefail
 P='<PROJECT_ID>'
 add() { local v; v="$(tr -d '\r\n')"; [ -n "$v" ] || { echo "error: empty value for $1 — gcloud not called" >&2; return 1; }; printf '%s' "$v" | CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project=$P secrets versions add "$1" --data-file=-; }
 read -r -s ADMIN_LIST
+```
+
+Blok B (funkcja `add` i zmienna `P` pochodzą z bloku A, więc działa tylko
+w tej samej sesji; zmienna z listą jest usuwana):
+
+```bash
+set +x
 printf '%s' "$ADMIN_LIST" | add admin-emails
 unset ADMIN_LIST
 ```
@@ -662,18 +678,21 @@ P='<PROJECT_ID>'
 CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project="$P" secrets versions access latest --secret=admin-emails | tr ',' '\n' | grep -c '[^[:space:]]'
 ```
 
-**Krok 4 — wdrożenie.** Zmiana działa dopiero po wdrożeniu nowej rewizji,
-która przejęła 100% ruchu: sekret jest wpięty w wersji „najnowsza” i czytany
+**Krok 4 — wdrożenie.** Sekret jest wpięty w wersji „najnowsza” i czytany
 przy starcie instancji (jak lista bety, `docs/procedura-zaproszenia-salonu.md`,
-2b pkt 4). Cloud Run czyta wersję „najnowsza” przy starcie każdej instancji,
-więc nową wersję wdrażamy od razu, a błędną wartość naprawiamy nową,
-poprawną wersją, nie wyłączeniem najnowszej: wyłączenie zatrzymałoby zimny
-start rewizji obsługującej ruch. Kolejna zmiana listy = nowa wersja (krok 2)
-i wdrożenie. Po
-wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), przynajmniej do
-końca okna cofnięcia wdrożenia, bo nadal zawierają usunięte adresy. Przy
-pilnym odebraniu uprawnień administratora nową wersję i wdrożenie robi się
-tego samego dnia.
+2b pkt 4). Nowa lista działa więc w każdej nowo uruchomionej instancji od
+chwili dodania wersji, ale pewność, że wszystkie instancje ją mają, daje
+dopiero wdrożenie nowej rewizji, która przejęła 100% ruchu; do tego czasu
+część instancji może mieć starą listę. Nową wersję wdrażamy od razu, a błędną
+wartość naprawiamy nową, poprawną wersją, nie wyłączeniem najnowszej:
+wyłączenie zatrzymałoby zimny start rewizji obsługującej ruch. Kolejna zmiana
+listy = nowa wersja (krok 2) i wdrożenie. Dlatego przy pilnym odebraniu
+uprawnień administratora nową wersję i wdrożenie robi się tego samego dnia.
+
+Po wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), a po upływie
+7 dni od wdrożenia niszczy, bo zawierają adresy osób, które przestały być
+administratorami. Cofnięcie wdrożenia ich nie potrzebuje: rewizje wskazują
+wersję „najnowsza”, więc nie przywraca usuniętych adresów.
 
 ## 7. D-7 — pierwszy przebieg (sesja główna)
 
