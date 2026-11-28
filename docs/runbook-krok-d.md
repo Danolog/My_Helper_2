@@ -525,6 +525,7 @@ odmawia startu z nazwą brakującej zmiennej.
 | vapid-private-key | push wyłączony |
 | openrouter-api-key | od K-1 poza Secret Manager i Cloud Run (klucz skasowany 14.11, AI przez Vertex w kroku F); bez klucza aplikacja startuje, czat AI nie działa (ostrzeżenie) |
 | google-client-secret | logowanie Google wyłączone: przycisk Google ukryty, a dostawca niezarejestrowany, gdy brakuje `GOOGLE_CLIENT_ID` albo sekretu (`src/lib/google-auth.ts`) |
+| admin-emails | nikt nie jest administratorem platformy: każdy dostaje 403 (sekcja 6a) |
 
 **Bloker pierwszego wdrożenia:** `run-deploy.sh` mapuje wszystkie sekrety z manifestu
 (`NAZWA=sekret:latest`). Cloud Run odrzuca rewizję, której sekret nie ma żadnej
@@ -616,8 +617,13 @@ gcloud --project="$P" secrets add-iam-policy-binding admin-emails --member='serv
 **Krok 2 — wersja z wartością.** Wartość idzie wyłącznie przez stdin gcloud:
 nigdy w argumencie polecenia (trafiłaby do historii powłoki i do `ps`)
 i nigdy `--data-file=` ze ścieżką. Funkcja `add` jest ta sama co w D-5
-i odrzuca pustą wartość przed wywołaniem gcloud. Wariant z pliku zapisanego
-poza repo; oryginał znika tylko po udanym `add`:
+i odrzuca pustą wartość przed wywołaniem gcloud. Lista musi być zapisana
+w jednej linii, a adresy rozdzielone przecinkami: funkcja `add` usuwa znaki
+końca wiersza, więc adresy podane po jednym w wierszu zostałyby sklejone
+w jeden błędny adres. Strażnik sekretów zatrzyma start aplikacji, jeśli lista
+produkcyjna jest równa któremuś z adresów testowych z repozytorium: używaj
+prawdziwego, własnego adresu. Wariant z pliku zapisanego poza repo; oryginał
+znika tylko po udanym `add`:
 
 ```bash
 set +x; set -o pipefail
@@ -641,7 +647,9 @@ unset ADMIN_LIST
 **Krok 3 — kontrola bez ujawniania adresów.** Tylko **liczba** adresów
 w najnowszej wersji; wartość idzie wprost do liczenia, bez ekranu i pliku
 (puste pozycje pomijane, tak jak bramka). Zespołowi właściciel przekazuje
-tylko tę liczbę.
+tylko tę liczbę. Wynik musi równać się liczbie adresów na liście; mniejsza
+liczba oznacza sklejone adresy (lista nie była w jednej linii z przecinkami),
+wtedy dodać poprawną wersję (krok 2).
 
 ```bash
 set +x; set -o pipefail
@@ -653,8 +661,10 @@ CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project="$P" secrets versions acce
 która przejęła 100% ruchu: sekret jest wpięty w wersji „najnowsza” i czytany
 przy starcie instancji (jak lista bety, `docs/procedura-zaproszenia-salonu.md`,
 2b pkt 4). Kolejna zmiana listy = nowa wersja (krok 2) i wdrożenie. Po
-wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), bo nadal
-zawierają usunięte adresy.
+wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), przynajmniej do
+końca okna cofnięcia wdrożenia, bo nadal zawierają usunięte adresy. Przy
+pilnym odebraniu uprawnień administratora nową wersję i wdrożenie robi się
+tego samego dnia.
 
 ## 7. D-7 — pierwszy przebieg (sesja główna)
 
