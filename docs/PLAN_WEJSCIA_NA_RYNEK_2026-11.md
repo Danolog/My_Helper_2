@@ -35,8 +35,9 @@ Ten dotyczy tego, czego kod nie pokazuje: działania na produkcji, pieniędzy, p
 > (projekt GCP rozstrzygnięty przez Darka 2026-11-19). Reszta planu bez zmian.
 
 > **Zmiana 1.5 (2026-11-28, decyzja właściciela: model; decyzje w delegacji: zakres i kolejność).** Dwie rzeczy:
-> 1. **Asystent AI działa na Gemini 3.8 Flash (`gemini-3.8-flash`) przez Google Vertex AI**, lokalizacja `eu`,
->    zamiast Claude Sonnet 5.5. Logowanie kontem usługi Cloud Run, bez klucza. Szczegóły w 4.2.
+> 1. **Asystent AI przechodzi na Gemini 3.8 Flash (`gemini-3.8-flash`) przez Google Vertex AI**, lokalizacja `eu`,
+>    zamiast Claude Sonnet 5.5. Logowanie kontem usługi Cloud Run, bez klucza. Czat asystenta woła już Vertex AI,
+>    pomocniki jeszcze OpenRouter do kolejnej zmiany. Szczegóły w 4.2.
 > 2. **Pomocniki `categorize` i `clients/insights` są usunięte bez zastępstwa** — nie wchodzą do asystenta.
 >
 > Otwarcie AI w planie w sprzedaży: dopiero po zmianie polityki prywatności i umowy powierzenia oraz po ocenie
@@ -200,8 +201,10 @@ Docelowo dwie rzeczy:
 Rekomendacje dzienne i tygodniowe są liczone regułami bez modelu, ale przy każdym wejściu na pulpit
 (4–5,5 s na produkcji). Wystarczy liczyć je raz dziennie i zapisywać wynik.
 
-**Model i dostawca (od 1.5).** Asystent działa na Gemini 3.8 Flash (`gemini-3.8-flash`) przez Google Vertex AI,
-czyli w tej samej chmurze co aplikacja i baza. Dziś kod czatu woła jeszcze OpenRouter; przejście robi zadanie 2.5.
+**Model i dostawca (od 1.5).** Asystent przechodzi na Gemini 3.8 Flash (`gemini-3.8-flash`) przez Google Vertex AI,
+czyli w tej samej chmurze co aplikacja i baza. Czat asystenta woła już Vertex AI przez `getChatModel()`; pomocniki
+(podsumowania, wyszukiwanie, opisy) idą jeszcze przez OpenRouter do kolejnej zmiany w zadaniu 2.5. AI nadal nie jest
+dostępne dla salonów — tylko konta testowe z planem Pro.
 
 - Jedna funkcja `getChatModel()` (`src/lib/ai/model.ts`) — jedyne miejsce w kodzie, które wie, jaki to model i dostawca.
 - Dostawca Google Vertex w Vercel AI SDK. Logowanie kontem usługi Cloud Run (domyślne poświadczenia aplikacji),

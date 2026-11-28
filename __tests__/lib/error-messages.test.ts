@@ -96,6 +96,20 @@ describe("getUserFriendlyMessage", () => {
     );
   });
 
+  it.each([
+    "Anthropic overloaded",
+    "Vertex request failed",
+    "Gemini returned no candidates",
+    "RESOURCE_EXHAUSTED",
+    "Resource exhausted: quota",
+    "aiplatform.googleapis.com unreachable",
+    "AI Platform error",
+  ])("maps Vertex AI provider error %j to AI unavailable message", (raw) => {
+    expect(getUserFriendlyMessage(raw)).toBe(
+      "Usluga AI jest chwilowo niedostepna. Sprobuj ponownie za chwile."
+    );
+  });
+
   // --- Database errors ---
   it("should map database errors to data save message", () => {
     expect(getUserFriendlyMessage("unique constraint violation on database")).toBe(
