@@ -556,8 +556,11 @@ gh variable set DB_POOL_MAX --env $E --body 4
 gh variable set GCP_RUNTIME_SA --env $E --body myhelper-runtime@my-helper-2-488419.iam.gserviceaccount.com
 gh variable set GCP_DEPLOY_SA --env $E --body myhelper-deploy@my-helper-2-488419.iam.gserviceaccount.com
 gh variable set GCP_WIF_PROVIDER --env $E --body "$(…wartość wypisana przez etap wif…)"
-gh variable set ADMIN_EMAILS --env $E < "$HOME/secure/admin-emails"
 ```
+
+`ADMIN_EMAILS` nie jest zmienną GitHub: to sekret `admin-emails` (sekcja 6a).
+Wartości zmiennych środowiska trafiają jawnie do logów przebiegów publicznego
+repo, a lista administratorów to dane osobowe.
 
 `DB_POOL_MAX=4`: `max_connections` 25 na `db-f1-micro` (Ethan). Pozostałe zmienne
 klasy `var` z `infra/gcp/env-manifest.json` — analogicznie.
@@ -575,6 +578,83 @@ klasy `var` z `infra/gcp/env-manifest.json` — analogicznie.
   się tylko przy obu wartościach (`src/lib/google-auth.ts`); bez którejkolwiek
   jest ukryty, a dostawca niezarejestrowany.
 - `MYHELPER_APP_DB_ROLE` — puste = domyślnie `myhelper_app`.
+
+## 6a. Sekret `admin-emails` — administratorzy platformy (właściciel)
+
+`ADMIN_EMAILS` (e-maile administratorów platformy po przecinku, bramka
+`requirePlatformAdmin` w `src/lib/auth-middleware.ts`) to sekret klasy
+`secret` w `infra/gcp/env-manifest.json`, wzorem `beta-allowed-owner-emails`.
+Wartość żyje wyłącznie w Secret Manager: nie trafia do zmiennych GitHub, do
+workflow, do repozytorium, do zgłoszeń ani do rozmowy z zespołem. Kroki
+wykonuje **wyłącznie właściciel**, we własnym terminalu, z katalogu repo,
+w bash albo zsh, bez `set -x`. `<PROJECT_ID>` to wartość zmiennej
+`GCP_PROJECT_ID` środowiska `production-gcp`.
+
+**Kolejność.** Kontener i dostęp kont (krok 1) **przed** najbliższym
+wdrożeniem: `run-deploy.sh` czyta metadane wersji każdego sekretu
+z manifestu kontem wdrożeniowym, a brak kontenera albo uprawnienia przerywa
+wdrożenie przed `gcloud run deploy`. Kontener bez wersji nie blokuje: sekret
+opcjonalny bez włączonej wersji jest pomijany, a wtedy nikt nie jest
+administratorem platformy (każdy dostaje 403).
+
+**Krok 1 — pusty kontener i dostęp kont.** Replikacja tylko w regionie,
+dostęp osobno na tym jednym sekrecie (nie rola na projekcie): konto runtime
+odczytuje wartość, konto wdrożeniowe widzi tylko metadane wersji. To samo
+robią etapy `secrets` i `sa` skryptu `infra/gcp/bootstrap.sh` (czytają
+manifest); tu bez ponownego przebiegu całego etapu `sa`. `<GCP_RUNTIME_SA>`
+i `<GCP_DEPLOY_SA>` to pełne adresy kont ze zmiennych o tych nazwach
+w środowisku `production-gcp`.
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+gcloud --project="$P" secrets create admin-emails --replication-policy=user-managed --locations=europe-central2
+gcloud --project="$P" secrets add-iam-policy-binding admin-emails --member='serviceAccount:<GCP_RUNTIME_SA>' --role=roles/secretmanager.secretAccessor
+gcloud --project="$P" secrets add-iam-policy-binding admin-emails --member='serviceAccount:<GCP_DEPLOY_SA>' --role=roles/secretmanager.viewer
+```
+
+**Krok 2 — wersja z wartością.** Wartość idzie wyłącznie przez stdin gcloud:
+nigdy w argumencie polecenia (trafiłaby do historii powłoki i do `ps`)
+i nigdy `--data-file=` ze ścieżką. Funkcja `add` jest ta sama co w D-5
+i odrzuca pustą wartość przed wywołaniem gcloud. Wariant z pliku zapisanego
+poza repo; oryginał znika tylko po udanym `add`:
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+add() { local v; v="$(tr -d '\r\n')"; [ -n "$v" ] || { echo "error: empty value for $1 — gcloud not called" >&2; return 1; }; printf '%s' "$v" | CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project=$P secrets versions add "$1" --data-file=-; }
+add admin-emails < "$HOME/secure/admin-emails" && rm "$HOME/secure/admin-emails"
+```
+
+Wariant bez pliku: `read -r -s` czyta wartość z klawiatury bez echa na
+ekranie (wkleić listę, Enter), po czym zmienna jest usuwana:
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+add() { local v; v="$(tr -d '\r\n')"; [ -n "$v" ] || { echo "error: empty value for $1 — gcloud not called" >&2; return 1; }; printf '%s' "$v" | CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project=$P secrets versions add "$1" --data-file=-; }
+read -r -s ADMIN_LIST
+printf '%s' "$ADMIN_LIST" | add admin-emails
+unset ADMIN_LIST
+```
+
+**Krok 3 — kontrola bez ujawniania adresów.** Tylko **liczba** adresów
+w najnowszej wersji; wartość idzie wprost do liczenia, bez ekranu i pliku
+(puste pozycje pomijane, tak jak bramka). Zespołowi właściciel przekazuje
+tylko tę liczbę.
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project="$P" secrets versions access latest --secret=admin-emails | tr ',' '\n' | grep -c '[^[:space:]]'
+```
+
+**Krok 4 — wdrożenie.** Zmiana działa dopiero po wdrożeniu nowej rewizji,
+która przejęła 100% ruchu: sekret jest wpięty w wersji „najnowsza” i czytany
+przy starcie instancji (jak lista bety, `docs/procedura-zaproszenia-salonu.md`,
+2b pkt 4). Kolejna zmiana listy = nowa wersja (krok 2) i wdrożenie. Po
+wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), bo nadal
+zawierają usunięte adresy.
 
 ## 7. D-7 — pierwszy przebieg (sesja główna)
 

@@ -238,6 +238,20 @@ describe("G-C6: deploy-cloud-run.yml", () => {
     for (const name of forbidden) expect(code(DEPLOY), name).not.toContain(name);
   });
 
+  it("zmienne klasy secret nie idą do workflow z vars.* (wartości zmiennych repo są jawne w logach)", () => {
+    // Sekret trafia do usługi wyłącznie z Secret Manager (run-deploy.sh, --set-secrets).
+    // Mutacja: przywrócić linię `ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}` → czerwony.
+    const secrets = Object.entries(MANIFEST.variables)
+      .filter(([, e]) => e.class === "secret")
+      .map(([n]) => n);
+    expect(secrets).toContain("ADMIN_EMAILS");
+    expect(secrets).toContain("BETA_ALLOWED_OWNER_EMAILS");
+    for (const name of secrets) {
+      expect(code(DEPLOY), name).not.toContain(`vars.${name}`);
+      expect(code(DEPLOY), name).not.toMatch(new RegExp(`^\\s+${name}:`, "m"));
+    }
+  });
+
   it("e2e po wdrożeniu przez workflow_call na URL Cloud Run (tag rewizji), bez sekretów", () => {
     const e2e = DEPLOY.slice(DEPLOY.indexOf("\n  e2e:\n"));
     expect(e2e).toContain("uses: ./.github/workflows/e2e-production.yml");
@@ -794,11 +808,11 @@ exit 0
     const secretNames = Object.values(manifest.variables).filter((v) => v.class === "secret").map((v) => v.secretName!).sort();
     const others = Object.entries(manifest.variables).filter(([, v]) => v.class !== "secret" && v.class !== "var").map(([k]) => k);
     const extra = Object.fromEntries(others.map((k) => [k, "x"]));
-    const r = deploy(REQUIRED, { ...extra, ADMIN_EMAILS: "a@example.test", NODE_ENV: "test" });
+    const r = deploy(REQUIRED, { ...extra, COMPANY_NAME: "Firma testowa", NODE_ENV: "test" });
     expect(r.status, r.stderr).toBe(0);
     expect([...r.described].sort()).toEqual(secretNames);
     const envNames = r.envFile.map((l) => l.split(":")[0]);
-    expect(envNames).toContain("ADMIN_EMAILS");
+    expect(envNames).toContain("COMPANY_NAME");
     for (const k of others) {
       expect(envNames).not.toContain(k);
       expect(r.run).not.toContain(`${k}=`);
