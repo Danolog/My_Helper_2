@@ -66,6 +66,12 @@ const INTERMEDIATE_CONTRACT =
 
 /** Migawka: wpis `<plik w system/>:<deklaracja>` → posortowani importerzy spoza `system/**`. */
 const SNAPSHOT: Record<string, string[]> = {
+  // Lista planów wszystkich salonów: bez argumentów (brak userId/salonId), tylko odczyt;
+  // oba importery sprawdzają wcześniej requirePlatformAdmin (ADMIN_EMAILS).
+  "admin-plans.ts:listSalonPlansForAdmin": [
+    "src/app/(site)/admin/plany/page.tsx",
+    "src/app/api/admin/salon-plans/route.ts",
+  ],
   "auth-adapter.ts:authAdapter": ["src/lib/auth.ts"],
   // Retencja auth: bez argumentów (brak userId/salonId), kasuje wyłącznie wiersze już wygasłe.
   "auth-retention.ts:cleanupExpiredAuthRecords": ["src/app/api/cron/cleanup-expired-auth/route.ts"],

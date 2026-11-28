@@ -35,6 +35,8 @@ export type { EmployeeLinkAccount, TemporaryAccessGrant, TemporaryAccessGrantRes
 export { cleanupStaleDepositBookings } from "./deposits-cleanup";
 export type { StaleDepositCleanupResult } from "./deposits-cleanup";
 export { ensurePlansExist } from "./plans";
+export { listSalonPlansForAdmin } from "./admin-plans";
+export type { AdminPlanSlug, AdminSalonPlanEntry } from "./admin-plans";
 export { findPublicSalonIdBySlug, listPublicSalonCatalog, pickFreeSalonSlug } from "./catalog";
 export type { PublicSalonCatalogEntry } from "./catalog";
 export { seedDemoData } from "./seed";

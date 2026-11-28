@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { requirePlatformAdmin, isAuthError } from "@/lib/auth-middleware";
 import { requireAdmin } from "@/lib/session";
 
 export default async function AdminPage() {
@@ -59,8 +60,23 @@ export default async function AdminPage() {
     );
   }
 
+  // Link do przełącznika planów tylko dla administratora platformy (ADMIN_EMAILS);
+  // sama strona /admin/plany sprawdza to ponownie po stronie serwera.
+  const isPlatformAdmin = !isAuthError(await requirePlatformAdmin());
+
   // Admin panel for authorized users
   const adminSections = [
+    ...(isPlatformAdmin
+      ? [
+          {
+            title: "Plany salonów",
+            description: "Przełączanie planu Basic/Pro bez płatności",
+            icon: CreditCard,
+            href: "/admin/plany",
+            badge: "Admin",
+          },
+        ]
+      : []),
     {
       title: "Pracownicy",
       description: "Zarzadzaj pracownikami, uprawnieniami i harmonogramami",
