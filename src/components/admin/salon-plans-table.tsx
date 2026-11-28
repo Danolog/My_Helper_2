@@ -39,6 +39,17 @@ export function disabledReason(row: SalonPlanRow): string | null {
   return null;
 }
 
+/**
+ * Okres próbny po terminie: wiersz `trialing` jest nadal bieżący (trasa zmieni
+ * plan), ale odczyt dostępu daje mu tylko podgląd, więc plan Pro nie otworzy
+ * funkcji Pro. Ekran mówi to wprost, zamiast pokazywać zwykły „Okres próbny”.
+ */
+export function isTrialExpired(row: SalonPlanRow, now: number = Date.now()): boolean {
+  if (row.status !== "trialing" || !row.trialEndsAt) return false;
+  const endsAt = new Date(row.trialEndsAt).getTime();
+  return !Number.isNaN(endsAt) && endsAt < now;
+}
+
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -122,7 +133,18 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
                     "—"
                   )}
                 </td>
-                <td className="px-4 py-3">{row.status ? (STATUS_LABELS[row.status] ?? row.status) : "—"}</td>
+                <td className="px-4 py-3">
+                  {isTrialExpired(row) ? (
+                    <div className="flex flex-col gap-1">
+                      <span>Okres próbny wygasł</span>
+                      <span className="text-xs text-muted-foreground">plan nie da dostępu do funkcji Pro</span>
+                    </div>
+                  ) : row.status ? (
+                    (STATUS_LABELS[row.status] ?? row.status)
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 <td className="px-4 py-3">{formatDate(row.trialEndsAt)}</td>
                 <td className="px-4 py-3">
                   <div className="flex flex-col items-start gap-1">

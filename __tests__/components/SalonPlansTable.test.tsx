@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { SalonPlansTable, type SalonPlanRow } from "@/components/admin/salon-plans-table";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { SalonPlansTable, isTrialExpired, type SalonPlanRow } from "@/components/admin/salon-plans-table";
 
 const { mockMutationFetch } = vi.hoisted(() => ({ mockMutationFetch: vi.fn() }));
 
@@ -28,8 +28,18 @@ function jsonResponse(status: number, body: unknown): Response {
 
 const rowOf = (id: string) => within(screen.getByTestId(`salon-plan-row-${id}`));
 
+// Stały „teraz” przed końcem okresu próbnego z makeRow (10.12.2026): wynik nie
+// zależy od dnia uruchomienia. Podmieniona tylko data — timery waitFor zostają prawdziwe.
+const NOW = new Date("2026-11-28T12:00:00.000Z");
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("SalonPlansTable — stan przycisku", () => {
@@ -58,6 +68,33 @@ describe("SalonPlansTable — stan przycisku", () => {
     render(<SalonPlansTable initialRows={[makeRow()]} />);
     expect(rowOf("s-basic").getByText("Okres próbny")).toBeInTheDocument();
     expect(rowOf("s-basic").getByText("10.12.2026")).toBeInTheDocument();
+  });
+
+  it("okres próbny w przyszłości → zwykły „Okres próbny”, bez ostrzeżenia", () => {
+    render(<SalonPlansTable initialRows={[makeRow({ trialEndsAt: "2026-11-28T12:00:01.000Z" })]} />);
+    expect(rowOf("s-basic").getByText("Okres próbny")).toBeInTheDocument();
+    expect(screen.queryByText("Okres próbny wygasł")).not.toBeInTheDocument();
+    expect(screen.queryByText("plan nie da dostępu do funkcji Pro")).not.toBeInTheDocument();
+  });
+
+  it("okres próbny w przeszłości → „Okres próbny wygasł” z podpisem, przełącznik nadal dostępny", () => {
+    render(
+      <SalonPlansTable initialRows={[makeRow({ plan: "pro", trialEndsAt: "2026-11-28T11:59:59.000Z" })]} />
+    );
+    expect(rowOf("s-basic").getByText("Okres próbny wygasł")).toBeInTheDocument();
+    expect(rowOf("s-basic").getByText("plan nie da dostępu do funkcji Pro")).toBeInTheDocument();
+    expect(rowOf("s-basic").queryByText("Okres próbny")).not.toBeInTheDocument();
+    expect(rowOf("s-basic").getByRole("button", { name: "Ustaw Basic" })).toBeEnabled();
+  });
+
+  it("isTrialExpired: tylko trialing z datą przed „teraz”", () => {
+    const now = NOW.getTime();
+    expect(isTrialExpired(makeRow({ trialEndsAt: "2026-11-01T00:00:00.000Z" }), now)).toBe(true);
+    expect(isTrialExpired(makeRow({ trialEndsAt: NOW.toISOString() }), now)).toBe(false);
+    expect(isTrialExpired(makeRow({ trialEndsAt: "2026-12-10T10:00:00.000Z" }), now)).toBe(false);
+    expect(isTrialExpired(makeRow({ status: "active", trialEndsAt: "2026-11-01T00:00:00.000Z" }), now)).toBe(false);
+    expect(isTrialExpired(makeRow({ trialEndsAt: null }), now)).toBe(false);
+    expect(isTrialExpired(makeRow({ trialEndsAt: "nie-data" }), now)).toBe(false);
   });
 
   it("pusta lista → komunikat", () => {
