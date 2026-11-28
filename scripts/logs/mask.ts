@@ -10,6 +10,10 @@
  * `message: true` (flaga `--message` w read.ts). To wolny tekst i maskowanie
  * nie wyłapie w nim imion, nazwisk ani adresów.
  *
+ * Pola błędu wywołania modelu AI (AI_FIELDS) pojawiają się tylko z opcją
+ * `ai: true` (flaga `--ai`) i są wypełniane tylko dla wpisu „[AI] Model call
+ * failed”; każde przechodzi wzorzec albo listę wartości, bez identyfikatora salonu.
+ *
  * Wpis, którego nie da się bezpiecznie odczytać, daje SKIPPED_LINE, nigdy
  * surowy tekst.
  */
@@ -31,6 +35,13 @@ export interface SafeLogEntry {
   method: string | null;
   path: string | null;
   latencyMs: number | null;
+  /** Pola błędu wywołania modelu AI — obecne tylko przy opcji `ai: true`. */
+  feature?: string | null;
+  code?: string | null;
+  errorName?: string | null;
+  providerStatus?: number | null;
+  providerErrorStatus?: string | null;
+  reason?: string | null;
   /** Obecne tylko przy opcji `message: true`. */
   message?: string | null;
 }
@@ -38,6 +49,8 @@ export interface SafeLogEntry {
 export interface OutputOptions {
   /** Dołącz zamaskowane pole `message`. Domyślnie false. */
   message?: boolean;
+  /** Dołącz pola błędu wywołania modelu AI (AI_FIELDS). Domyślnie false. */
+  ai?: boolean;
 }
 
 /** Kolejność pól na wyjściu bez `message` (tryb domyślny). */
@@ -54,8 +67,30 @@ export const BASE_FIELDS = [
 /** Kolejność pól na wyjściu z `message` (opcja `message: true`). */
 export const OUTPUT_FIELDS = [...BASE_FIELDS, 'message'] as const satisfies readonly (keyof SafeLogEntry)[];
 
+/**
+ * Pola błędu wywołania modelu AI (opcja `ai: true`, flaga `--ai`). Bez
+ * identyfikatora salonu — ten nigdy nie trafia na wyjście.
+ */
+export const AI_FIELDS = [
+  'feature',
+  'code',
+  'errorName',
+  'providerStatus',
+  'providerErrorStatus',
+  'reason',
+] as const satisfies readonly (keyof SafeLogEntry)[];
+
+export type AiErrorFields = Pick<SafeLogEntry, (typeof AI_FIELDS)[number]>;
+
+/**
+ * Kolejność pól na wyjściu. Pola AI stoją przed `message`, żeby wolny tekst
+ * komunikatu był zawsze ostatnią kolumną.
+ */
 export function outputFields(options: OutputOptions = {}): readonly (keyof SafeLogEntry)[] {
-  return options.message === true ? OUTPUT_FIELDS : BASE_FIELDS;
+  if (options.ai !== true) return options.message === true ? OUTPUT_FIELDS : BASE_FIELDS;
+  return options.message === true
+    ? [...BASE_FIELDS, ...AI_FIELDS, 'message']
+    : [...BASE_FIELDS, ...AI_FIELDS];
 }
 
 const SEVERITIES = new Set([
@@ -414,6 +449,77 @@ function pickMessage(raw: Record<string, unknown>): string | null {
   return null;
 }
 
+// --- Pola błędu wywołania modelu AI -----------------------------------------
+
+/** Komunikat logu z src/lib/ai/model.ts; tylko taki wpis daje pola AI. */
+export const AI_FAILURE_MESSAGE = '[AI] Model call failed';
+
+// Dokładne listy wartości z src/lib/ai/model.ts (AIErrorCode, AIUnavailableReason).
+const AI_ERROR_CODES = new Set([
+  'AI_UNAVAILABLE',
+  'AI_PROVIDER_BUSY',
+  'AI_PROVIDER_ERROR',
+  'AI_RESPONSE_BLOCKED',
+]);
+const AI_UNAVAILABLE_REASONS = new Set(['missing_project', 'invalid_project', 'key_file_credentials']);
+
+// Dokładna lista nazw funkcji AI przekazywanych do aiErrorMessage/aiErrorResponse
+// (src/lib/ai/business/chat.ts, src/app/api/ai/business/chat/route.ts). Wzorzec
+// snake_case przepuściłby np. imię i nazwisko, więc nowa funkcja AI trafia tu ręcznie.
+const AI_FEATURES = new Set(['business_chat']);
+// Nazwa klasy błędu (np. AI_APICallError) albo wynik typeof — identyfikator JS.
+const AI_ERROR_NAME_RE = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
+// Kod stanu Google (np. RESOURCE_EXHAUSTED): wielkie litery i podkreślnik.
+const AI_PROVIDER_ERROR_STATUS_RE = /^[A-Z]{1,32}(?:_[A-Z]{1,32}){0,4}$/;
+
+function matchString(value: unknown, re: RegExp): string | null {
+  return typeof value === 'string' && re.test(value) ? value : null;
+}
+
+function matchListed(value: unknown, allowed: ReadonlySet<string>): string | null {
+  return typeof value === 'string' && allowed.has(value) ? value : null;
+}
+
+/** Nazwa błędu, która przeszła wzorzec, ale wygląda na token (cyfry i litery ≥ 20), odpada. */
+function matchErrorName(value: unknown): string | null {
+  const name = matchString(value, AI_ERROR_NAME_RE);
+  return name !== null && maskText(name) === name ? name : null;
+}
+
+function matchHttpStatus(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
+    ? value
+    : null;
+}
+
+/**
+ * Pola błędu wywołania modelu AI z `jsonPayload`. Tylko dla wpisu z
+ * `jsonPayload.message` równym AI_FAILURE_MESSAGE; inny wpis daje same null.
+ * Każde pole sprawdzane wzorcem albo listą — wartość spoza wzorca to null,
+ * nigdy surowy tekst. Identyfikator salonu nie jest czytany.
+ */
+export function pickAiErrorFields(raw: Record<string, unknown>): AiErrorFields {
+  const payload = isRecord(raw.jsonPayload) ? raw.jsonPayload : null;
+  if (payload === null || payload.message !== AI_FAILURE_MESSAGE) {
+    return {
+      feature: null,
+      code: null,
+      errorName: null,
+      providerStatus: null,
+      providerErrorStatus: null,
+      reason: null,
+    };
+  }
+  return {
+    feature: matchListed(payload.feature, AI_FEATURES),
+    code: matchListed(payload.code, AI_ERROR_CODES),
+    errorName: matchErrorName(payload.errorName),
+    providerStatus: matchHttpStatus(payload.providerStatus),
+    providerErrorStatus: matchString(payload.providerErrorStatus, AI_PROVIDER_ERROR_STATUS_RE),
+    reason: matchListed(payload.reason, AI_UNAVAILABLE_REASONS),
+  };
+}
+
 /**
  * Buduje bezpieczny wpis z surowego wpisu gcloud. Zwraca null, gdy wpis nie
  * jest obiektem albo nie ma poprawnego znacznika czasu. Pole `message` jest
@@ -455,6 +561,7 @@ export function toSafeEntry(raw: unknown, options: OutputOptions = {}): SafeLogE
       path,
       latencyMs: parseLatencyMs(http.latency),
     };
+    if (options.ai === true) Object.assign(entry, pickAiErrorFields(raw));
     if (options.message === true) entry.message = pickMessage(raw);
     return entry;
   } catch {
@@ -490,7 +597,7 @@ export class LogInputError extends Error {}
  */
 export function processLogInput(
   input: string,
-  options: { json: boolean; message?: boolean },
+  options: { json: boolean; message?: boolean; ai?: boolean },
 ): string[] {
   if (input.trim() === '') return [];
   let parsed: unknown;
@@ -502,7 +609,10 @@ export function processLogInput(
   if (!Array.isArray(parsed)) {
     throw new LogInputError('Wejście nie jest tablicą JSON (oczekiwano --format=json).');
   }
-  const outputOptions: OutputOptions = { message: options.message === true };
+  const outputOptions: OutputOptions = {
+    message: options.message === true,
+    ai: options.ai === true,
+  };
   const format = options.json ? formatJson : formatText;
   return parsed.map((raw) => format(toSafeEntry(raw, outputOptions), outputOptions));
 }
