@@ -3,7 +3,7 @@
 All AI features require Pro plan (149 PLN/mies). Gated by `requireProAI()` server-side and `ProPlanGate` component client-side.
 
 ### Shared Utilities (`src/lib/ai/`)
-- `model.ts` — getChatModel() (jedyne miejsce wyboru modelu: Gemini 3.8 Flash na Vertex AI, lokalizacja `eu` na stałe, konto usługi przez ADC), chatCallOptions() (thinkingLevel `low`), aiErrorResponse() (błędy dostawcy → polski tekst, kod `AI_*`), assertUsableFinish(). Na razie nic poza testami go nie woła.
+- `model.ts` — getChatModel() (jedyne miejsce wyboru modelu: Gemini 3.8 Flash na Vertex AI, lokalizacja `eu` na stałe, konto usługi przez ADC; thinkingLevel `low` wbudowany w model przez middleware), aiErrorResponse() (błędy dostawcy przed odpowiedzią → polski tekst, kod `AI_*`), aiErrorMessage() (ten sam log i tekst dla błędu w trakcie strumienia), contentFilterTransform() (filtr treści dostawcy → błąd z polskim tekstem), assertUsableFinish(). Woła go czat asystenta (`POST /api/ai/business/chat` przez `business/chat.ts`); pomocniki idą jeszcze przez OpenRouter. AI nadal tylko dla kont testowych z planem Pro.
 - `openrouter.ts` — createAIClient(), getAIModel(), requireProAI(), isProAIError(), getSalonContext(), gatherSalonData(), trackAIUsage()
 - `elevenlabs.ts` — createElevenLabsClient(), DEFAULT_VOICE_ID, DEFAULT_TTS_MODEL
 - `google-imagen.ts` — createGoogleAIClient(), generateImage(), IMAGE_STYLE_PRESETS, IMAGE_SIZES

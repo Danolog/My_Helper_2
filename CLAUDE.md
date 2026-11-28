@@ -91,6 +91,10 @@ pnpm db:seed:test         # seed danych testowych
 8. When explaining code, reference specific file paths and line numbers
 9. Search the codebase to find relevant information before answering
 
+## Identyfikatory chmury
+
+Prawdziwe nazwy i numery projektów chmury nie trafiają do repo: w kodzie, testach i workflow używamy zmiennych (`vars.*`, env) lub wartości fikcyjnych; w runbookach zapisujemy `<PROJECT_ID>` i wskazujemy, skąd wziąć wartość. Wartości sprzed zasady (projekt legacy) zostają do przeniesienia projektu i nie są powodem do przepisywania historii.
+
 ## Testing Rules
 
 - Po kazdej zmianie uruchom PELNY zestaw testow (regresja)
