@@ -10,13 +10,27 @@
  * - Uwierzytelnienie: domyślne poświadczenia aplikacji (ADC), na Cloud Run konto
  *   usługi z serwera metadanych. Bez klucza w pliku: ustawione
  *   `GOOGLE_APPLICATION_CREDENTIALS` wyłącza AI, zamiast po cichu go użyć.
- * - Błędy dostawcy zamieniamy na odpowiedź z polskim tekstem (`aiErrorResponse`).
- *   Do logu idą tylko nazwa funkcji, salon, status HTTP i kod dostawcy — nigdy
- *   treść zapytania, odpowiedzi ani komunikat wyjątku (mogą zawierać dane osób).
+ * - Niski poziom myślenia jest częścią modelu (middleware), więc żadne miejsce
+ *   wywołania nie może go pominąć.
+ * - Błędy dostawcy zamieniamy na polski tekst: `aiErrorResponse` (odpowiedź HTTP)
+ *   i `aiErrorMessage` (sam tekst, dla błędu w trakcie strumienia). Do logu idą
+ *   tylko nazwa funkcji, salon, status HTTP i kod dostawcy — nigdy treść
+ *   zapytania, odpowiedzi ani komunikat wyjątku (mogą zawierać dane osób).
  */
 
-import { createVertex, type GoogleVertexProvider } from "@ai-sdk/google-vertex";
-import { APICallError, RetryError, type FinishReason, type generateText } from "ai";
+import { createVertex } from "@ai-sdk/google-vertex";
+import {
+  APICallError,
+  RetryError,
+  defaultSettingsMiddleware,
+  wrapLanguageModel,
+  type FinishReason,
+  type LanguageModel,
+  type StreamTextTransform,
+  type TextStreamPart,
+  type ToolSet,
+  type generateText,
+} from "ai";
 import { logger } from "@/lib/logger";
 
 // ────────────────────────────────────────────────────────────
@@ -55,8 +69,12 @@ const VERTEX_AUTH_OPTIONS = {
   scopes: ["https://www.googleapis.com/auth/cloud-platform"],
 };
 
-/** Model zwracany przez dostawcę Vertex (typ z SDK, bez zgadywania). */
-export type ChatModel = ReturnType<GoogleVertexProvider>;
+/**
+ * Model czatu w typie paczki `ai`, bez typu klasy z SDK Vertex: trasy nie znają
+ * dostawcy. Bez wariantu „napis”, bo model podany napisem SDK kieruje do bramki
+ * dostawców Vercela, czyli poza lokalizację `eu`.
+ */
+export type ChatModel = Exclude<LanguageModel, string>;
 
 // ────────────────────────────────────────────────────────────
 // Błędy konfiguracji
@@ -111,6 +129,10 @@ export class AIResponseTruncatedError extends Error {
  *   pusty napis, gdy zmienna repo jest pusta),
  * - projekt nie ma formatu identyfikatora GCP,
  * - ustawiona jest zmienna z kluczem w pliku (ADC wybrałoby ją przed kontem usługi).
+ *
+ * Zwrócony model ma wbudowane `CHAT_PROVIDER_OPTIONS` (niski poziom myślenia).
+ * Wywołanie może je świadomie nadpisać własnym `providerOptions`; bez tego
+ * dostaje wartości domyślne.
  */
 export function getChatModel(): ChatModel {
   // Biblioteka uwierzytelnienia Google czyta obie pisownie tej zmiennej.
@@ -135,7 +157,12 @@ export function getChatModel(): ChatModel {
     baseURL: `https://${VERTEX_HOST}/v1/projects/${project}/locations/${VERTEX_LOCATION}/publishers/google`,
     googleAuthOptions: VERTEX_AUTH_OPTIONS,
   });
-  return vertex(CHAT_MODEL_ID);
+  return wrapLanguageModel({
+    model: vertex(CHAT_MODEL_ID),
+    middleware: defaultSettingsMiddleware({
+      settings: { providerOptions: freshProviderOptions() },
+    }),
+  });
 }
 
 // ────────────────────────────────────────────────────────────
@@ -159,18 +186,37 @@ export const CHAT_PROVIDER_OPTIONS = {
 } as const satisfies CallProviderOptions;
 
 /**
- * Opcje, które dostaje każde wywołanie modelu (`generateText`, `streamText`):
- * `{ model: getChatModel(), ...chatCallOptions(), ... }`. Zwraca świeżą kopię,
- * żeby żadne wywołanie nie zmieniło stałej dla innych.
+ * Świeża kopia `CHAT_PROVIDER_OPTIONS` dla middleware modelu, żeby żaden model
+ * ani wywołanie nie zmieniło stałej dla innych.
  */
-export function chatCallOptions(): { providerOptions: CallProviderOptions } {
+function freshProviderOptions(): CallProviderOptions {
   return {
-    providerOptions: {
-      google: {
-        thinkingConfig: { ...CHAT_PROVIDER_OPTIONS.google.thinkingConfig },
-      },
+    google: {
+      thinkingConfig: { ...CHAT_PROVIDER_OPTIONS.google.thinkingConfig },
     },
   };
+}
+
+/**
+ * Transformacja strumienia dla `streamText({ experimental_transform })`:
+ * odpowiedź zatrzymaną przez filtr treści dostawcy (`finishReason:
+ * "content-filter"`, także zablokowane pytanie) zamienia na część `error`
+ * z `AIResponseBlockedError`, zanim strumień się zakończy. Klient dostaje wtedy
+ * tekst `AI_RESPONSE_BLOCKED` przez `onError` zamiast pustej odpowiedzi.
+ * Strumień idzie dalej kawałkami — nic nie jest buforowane.
+ */
+export function contentFilterTransform<
+  TOOLS extends ToolSet,
+>(): StreamTextTransform<TOOLS> {
+  return () =>
+    new TransformStream<TextStreamPart<TOOLS>, TextStreamPart<TOOLS>>({
+      transform(part, controller) {
+        if (part.type === "finish-step" && part.finishReason === "content-filter") {
+          controller.enqueue({ type: "error", error: new AIResponseBlockedError() });
+        }
+        controller.enqueue(part);
+      },
+    });
 }
 
 /**
@@ -289,18 +335,20 @@ export function classifyAIError(error: unknown): AIErrorClassification {
   return { code: "AI_PROVIDER_ERROR", errorName };
 }
 
+/** Kontekst błędu do logu. */
+export type AIErrorContext = {
+  /** Nazwa funkcji AI. */
+  feature?: string;
+  /** Salon, dla którego szło zapytanie. */
+  salonId?: string;
+};
+
 /**
- * Odpowiedź HTTP dla błędu wywołania modelu: polski tekst i kod z tabeli,
- * przy limicie dostawcy nagłówek `Retry-After`. Ciało nigdy nie zawiera
- * komunikatu wyjątku ani konfiguracji.
- *
- * @param context.feature - nazwa funkcji AI (do logu)
- * @param context.salonId - salon, dla którego szło zapytanie (do logu)
+ * Jedno miejsce, które klasyfikuje błąd i pisze log. Pola logu są stałe (także
+ * gdy wartość jest pusta): stałe kody, liczby i nazwa klasy błędu, bez
+ * komunikatu wyjątku, adresu żądania i konfiguracji.
  */
-export function aiErrorResponse(
-  error: unknown,
-  context: { feature?: string; salonId?: string } = {},
-): Response {
+function classifyAndLog(error: unknown, context: AIErrorContext): AIErrorCode {
   const classification = classifyAIError(error);
   const { code } = classification;
 
@@ -314,12 +362,43 @@ export function aiErrorResponse(
     reason: error instanceof AIUnavailableError ? error.reason : undefined,
   });
 
-  const headers: Record<string, string> =
-    code === "AI_PROVIDER_BUSY"
-      ? { "Retry-After": String(PROVIDER_BUSY_RETRY_AFTER_SEC) }
-      : {};
+  return code;
+}
+
+/**
+ * Polski tekst dla błędu wywołania modelu, gdy odpowiedź HTTP już wyszła
+ * (błąd w trakcie strumienia, `toUIMessageStreamResponse({ onError })`).
+ * Ten sam log i to samo mapowanie co `aiErrorResponse`.
+ */
+export function aiErrorMessage(error: unknown, context: AIErrorContext = {}): string {
+  return AI_ERROR_MESSAGES[classifyAndLog(error, context)];
+}
+
+/**
+ * Odpowiedź HTTP dla błędu wywołania modelu: polski tekst i kod z tabeli,
+ * przy limicie dostawcy `retryAfter` w ciele i nagłówek `Retry-After` (kształt
+ * jak `RATE_LIMITED` z bramki). Ciało nigdy nie zawiera komunikatu wyjątku ani
+ * konfiguracji. Interfejs rozróżnia błędy po `code`, nie po statusie: 503 ma
+ * dwa znaczenia (`AI_UNAVAILABLE`, `AI_PROVIDER_BUSY`).
+ */
+export function aiErrorResponse(error: unknown, context: AIErrorContext = {}): Response {
+  const code = classifyAndLog(error, context);
+
+  if (code === "AI_PROVIDER_BUSY") {
+    return Response.json(
+      {
+        error: AI_ERROR_MESSAGES[code],
+        code,
+        retryAfter: PROVIDER_BUSY_RETRY_AFTER_SEC,
+      },
+      {
+        status: AI_ERROR_STATUS[code],
+        headers: { "Retry-After": String(PROVIDER_BUSY_RETRY_AFTER_SEC) },
+      },
+    );
+  }
   return Response.json(
     { error: AI_ERROR_MESSAGES[code], code },
-    { status: AI_ERROR_STATUS[code], headers },
+    { status: AI_ERROR_STATUS[code] },
   );
 }

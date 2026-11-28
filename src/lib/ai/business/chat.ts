@@ -1,14 +1,16 @@
 /**
  * AI business assistant chat — business logic for POST /api/ai/business/chat.
  *
- * The route stays thin (auth/plan/validation); industry context, salon data
- * aggregation, prompt building and the OpenRouter streaming call live here.
+ * The route stays thin (auth/plan/validation/model configuration); industry
+ * context, salon data aggregation, prompt building and the streaming call live
+ * here. The model comes from `getChatModel()` (via the route) — this file does
+ * not know the provider or the model id.
  */
 
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { streamText, UIMessage, convertToModelMessages } from "ai";
 import { eq, and, gte, sql, count, desc } from "drizzle-orm";
 import { firstNameForReply } from "@/lib/ai/client-context";
+import { aiErrorMessage, contentFilterTransform, type ChatModel } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
 import {
   appointments,
@@ -537,7 +539,8 @@ ${salonData}`;
 
 export interface BusinessChatOptions {
   salonId: string;
-  apiKey: string;
+  /** Model z `getChatModel()` (niski poziom myślenia wbudowany w model). */
+  model: ChatModel;
   messages: UIMessage[];
 }
 
@@ -547,7 +550,7 @@ export interface BusinessChatOptions {
  */
 export async function streamBusinessChat({
   salonId,
-  apiKey,
+  model,
   messages,
 }: BusinessChatOptions): Promise<Response> {
   // Gather real salon data for context (includes industry type)
@@ -560,8 +563,6 @@ export async function streamBusinessChat({
   // Get industry-specific context
   const industryCtx = getIndustryContext(industryType);
 
-  const openrouter = createOpenRouter({ apiKey });
-
   const systemPrompt = buildBusinessChatSystemPrompt(
     salonName,
     industryCtx,
@@ -569,15 +570,20 @@ export async function streamBusinessChat({
   );
 
   const result = streamText({
-    model: openrouter(
-      process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4",
-    ),
+    model,
     system: systemPrompt,
     messages: convertToModelMessages(messages),
     maxOutputTokens: 2000,
+    // Filtr treści dostawcy kończy strumień bez tekstu — zamiana na błąd
+    // z polskim komunikatem, bez buforowania strumienia.
+    experimental_transform: contentFilterTransform(),
+    // Domyślny `onError` SDK wypisuje cały wyjątek do konsoli (z treścią
+    // zapytania i odpowiedzią dostawcy). Błąd loguje `aiErrorMessage` niżej,
+    // tylko stałymi polami.
+    onError: () => {},
   });
 
-  return (
-    result as unknown as { toUIMessageStreamResponse: () => Response }
-  ).toUIMessageStreamResponse();
+  return result.toUIMessageStreamResponse({
+    onError: (error) => aiErrorMessage(error, { feature: "business_chat", salonId }),
+  });
 }

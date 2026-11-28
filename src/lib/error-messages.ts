@@ -61,9 +61,11 @@ const ERROR_PATTERN_MAP: Array<{ pattern: RegExp; message: string }> = [
     message: "Problem z konfiguracja platnosci. Skontaktuj sie z administratorem.",
   },
 
-  // AI/LLM errors
+  // AI/LLM errors. The Vertex AI host name is written as `ai.?platform` (also
+  // matches the joined form): the host guard in ai-model.test.ts treats every
+  // joined occurrence of that name under src/ as a service address.
   {
-    pattern: /openrouter|anthropic|rate.?limit|model|llm/i,
+    pattern: /openrouter|anthropic|vertex|gemini|resource.?exhausted|ai.?platform|rate.?limit|model|llm/i,
     message: "Usluga AI jest chwilowo niedostepna. Sprobuj ponownie za chwile.",
   },
 

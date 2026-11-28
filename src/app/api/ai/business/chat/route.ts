@@ -1,6 +1,7 @@
 import { UIMessage } from "ai";
 import { z } from "zod";
 import { streamBusinessChat } from "@/lib/ai/business/chat";
+import { aiErrorResponse, getChatModel, type ChatModel } from "@/lib/ai/model";
 import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/openrouter";
 // Limity wejścia
 const MAX_PART_TEXT = 10_000;
@@ -91,16 +92,13 @@ export async function POST(req: Request) {
     messages: UIMessage[];
   };
 
-  // Initialize OpenRouter with API key
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    return new Response(
-      JSON.stringify({ error: "OpenRouter API key not configured" }),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+  // Konfiguracja modelu przed zapisem zużycia: brak projektu albo klucz
+  // w pliku → 503 AI_UNAVAILABLE i budżet salonu bez zmian.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: "business_chat", salonId });
   }
 
   // Fire-and-forget: liczy sie w /dashboard/ai-usage i budzecie AI (UAT B-9)
@@ -109,5 +107,5 @@ export async function POST(req: Request) {
   });
 
   // Gather salon data, build the industry-aware prompt and stream the answer
-  return streamBusinessChat({ salonId, apiKey, messages });
+  return streamBusinessChat({ salonId, model, messages });
 }

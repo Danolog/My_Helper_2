@@ -15,7 +15,11 @@
  * testy ciała); drugi import SDK pod `src/` (czerwony test statyczny);
  * 401 usunięte ze statusów „niedostępny” (czerwony test 401); usunięte
  * rozpoznawanie błędu gaxios po symbolu (czerwony test GaxiosError); wzorzec
- * projektu dopuszcza `?` (czerwona próbka ze znakiem zapytania).
+ * projektu dopuszcza `?` (czerwona próbka ze znakiem zapytania); usunięty
+ * middleware z `getChatModel()` (czerwony test ciała żądania); usunięte
+ * `retryAfter` z ciała (czerwony test AI_PROVIDER_BUSY); dodatkowe pole w logu
+ * (czerwony test zestawu pól); import podścieżki SDK albo innego dostawcy,
+ * model jako napis w wywołaniu (czerwony strażnik dróg do modelu).
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,9 +34,9 @@ import {
   AI_ERROR_MESSAGES,
   CHAT_MODEL_ID,
   CHAT_PROVIDER_OPTIONS,
+  aiErrorMessage,
   aiErrorResponse,
   assertUsableFinish,
-  chatCallOptions,
   getChatModel,
 } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
@@ -79,13 +83,22 @@ function googleError(status: number, googleStatus: string, message: string): Res
   return jsonResponse(status, { error: { code: status, message, status: googleStatus } });
 }
 
+/** Wywołanie jak w trasie: sam model, bez osobnych opcji myślenia. */
 async function callModel() {
   return generateText({
     model: getChatModel(),
-    ...chatCallOptions(),
     prompt: "Ile wizyt było w zeszłym tygodniu?",
     maxRetries: 0,
   });
+}
+
+/** Ciało ostatniego żądania do Vertex AI. */
+function lastBody() {
+  return JSON.parse(String(calls.at(-1)!.init.body)) as {
+    generationConfig?: Record<string, unknown> & {
+      thinkingConfig?: Record<string, unknown>;
+    };
+  };
 }
 
 /** Błąd rzucony przez wywołanie modelu (test pada, gdy wywołanie się uda). */
@@ -147,14 +160,10 @@ describe("getChatModel — adres, model, uwierzytelnienie", () => {
     expect(getClientSpy).toHaveBeenCalled();
   });
 
-  it("ciało żądania: thinkingLevel low, bez myśli w odpowiedzi, bez temperature/topP", async () => {
+  it("ciało żądania na modelu owiniętym (bez opcji w wywołaniu): thinkingLevel low, bez myśli w odpowiedzi, bez temperature/topP", async () => {
     await callModel();
 
-    const body = JSON.parse(String(calls[0]!.init.body)) as {
-      generationConfig?: Record<string, unknown> & {
-        thinkingConfig?: Record<string, unknown>;
-      };
-    };
+    const body = lastBody();
     expect(body.generationConfig?.thinkingConfig).toEqual({
       thinkingLevel: "low",
       includeThoughts: false,
@@ -173,13 +182,25 @@ describe("getChatModel — adres, model, uwierzytelnienie", () => {
     expect(calls[0]!.url).not.toContain("global");
   });
 
-  it("chatCallOptions zwraca świeżą kopię (wywołanie nie zmienia stałej)", () => {
-    const first = chatCallOptions();
-    (first.providerOptions.google as { thinkingConfig: { thinkingLevel: string } })
-      .thinkingConfig.thinkingLevel = "high";
+  it("świadome nadpisanie w wywołaniu działa tylko dla tego wywołania; stała bez zmian", async () => {
+    const model = getChatModel();
+    await generateText({
+      model,
+      prompt: "x",
+      maxRetries: 0,
+      providerOptions: { google: { thinkingConfig: { thinkingLevel: "high" } } },
+    });
+    expect(lastBody().generationConfig?.thinkingConfig).toEqual({
+      thinkingLevel: "high",
+      includeThoughts: false,
+    });
 
+    await generateText({ model, prompt: "x", maxRetries: 0 });
+    expect(lastBody().generationConfig?.thinkingConfig).toEqual({
+      thinkingLevel: "low",
+      includeThoughts: false,
+    });
     expect(CHAT_PROVIDER_OPTIONS.google.thinkingConfig.thinkingLevel).toBe("low");
-    expect(chatCallOptions().providerOptions).toEqual(CHAT_PROVIDER_OPTIONS);
   });
 });
 
@@ -238,7 +259,7 @@ describe("aiErrorResponse — błędy dostawcy", () => {
     for (const text of forbidden) expect(logged).not.toContain(text);
   }
 
-  it("429 dostawcy → 503 AI_PROVIDER_BUSY z Retry-After", async () => {
+  it("429 dostawcy → 503 AI_PROVIDER_BUSY z retryAfter w ciele i nagłówkiem Retry-After", async () => {
     nextResponse = () => googleError(429, "RESOURCE_EXHAUSTED", "Quota exceeded for test-project");
 
     const response = aiErrorResponse(await callModelError(), { feature: "chat", salonId: "salon-1" });
@@ -246,7 +267,11 @@ describe("aiErrorResponse — błędy dostawcy", () => {
 
     expect(response.status).toBe(503);
     expect(response.headers.get("Retry-After")).toBe("60");
-    expect(json).toEqual({ error: AI_ERROR_MESSAGES.AI_PROVIDER_BUSY, code: "AI_PROVIDER_BUSY" });
+    expect(json).toEqual({
+      error: AI_ERROR_MESSAGES.AI_PROVIDER_BUSY,
+      code: "AI_PROVIDER_BUSY",
+      retryAfter: 60,
+    });
     expect(text).not.toContain("Quota");
     expect(text).not.toContain(PROJECT);
     expectSafeLog(["Quota", PROJECT]);
@@ -400,6 +425,73 @@ describe("aiErrorResponse — błędy dostawcy", () => {
   });
 });
 
+const LOG_FIELDS = [
+  "code",
+  "errorName",
+  "feature",
+  "providerErrorStatus",
+  "providerStatus",
+  "reason",
+  "salonId",
+];
+
+/** Błąd każdej klasy z tabeli tekstów (przez prawdziwe wywołanie, gdzie się da). */
+const ERROR_CASES: Array<[keyof typeof AI_ERROR_MESSAGES, () => Promise<unknown>]> = [
+  ["AI_UNAVAILABLE", async () => new AIUnavailableError("missing_project")],
+  [
+    "AI_PROVIDER_BUSY",
+    async () => {
+      nextResponse = () => googleError(429, "RESOURCE_EXHAUSTED", "Quota exceeded for test-project");
+      return callModelError();
+    },
+  ],
+  [
+    "AI_PROVIDER_ERROR",
+    async () => {
+      nextResponse = () => googleError(500, "INTERNAL", "Internal error encountered.");
+      return callModelError();
+    },
+  ],
+  ["AI_RESPONSE_BLOCKED", async () => new AIResponseBlockedError()],
+];
+
+describe("aiErrorMessage — tekst dla błędu w trakcie strumienia", () => {
+  it.each(ERROR_CASES)("%s → tekst z AI_ERROR_MESSAGES, bez tekstu wyjątku", async (code, makeError) => {
+    const error = await makeError();
+
+    const message = aiErrorMessage(error, { feature: "business_chat", salonId: "salon-1" });
+
+    expect(message).toBe(AI_ERROR_MESSAGES[code]);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.warn).mock.calls[0]![0]).toBe("[AI] Model call failed");
+    expect(vi.mocked(logger.warn).mock.calls[0]![1]).toMatchObject({ code, salonId: "salon-1" });
+  });
+
+  it.each(ERROR_CASES)("%s → ten sam log co aiErrorResponse", async (_code, makeError) => {
+    const error = await makeError();
+
+    aiErrorMessage(error, { feature: "f", salonId: "s" });
+    aiErrorResponse(error, { feature: "f", salonId: "s" });
+
+    const [first, second] = vi.mocked(logger.warn).mock.calls;
+    expect(first).toEqual(second);
+  });
+});
+
+describe("log błędu — dokładny zestaw pól", () => {
+  it.each(ERROR_CASES)("%s: aiErrorResponse i aiErrorMessage logują tylko 7 pól", async (_code, makeError) => {
+    const error = await makeError();
+
+    aiErrorResponse(error, { feature: "business_chat", salonId: "salon-1" });
+    aiErrorMessage(error);
+
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    for (const [, args] of vi.mocked(logger.warn).mock.calls) {
+      expect(Object.keys(args as object).sort()).toEqual(LOG_FIELDS);
+    }
+  });
+});
+
 describe("powód zakończenia", () => {
   it("filtr treści (finishReason content-filter, bez wyjątku) → 422 AI_RESPONSE_BLOCKED", async () => {
     nextResponse = () => okResponse("SAFETY");
@@ -496,5 +588,116 @@ describe("strażnik statyczny: jedno miejsce wyboru modelu", () => {
     expect(code).not.toMatch(/\b(temperature|topP|thinkingBudget)\b/);
     expect(code).not.toContain("credentials:");
     expect(code).not.toContain("keyFile");
+  });
+});
+
+describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
+  const ROOT = process.cwd();
+
+  function walk(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) return walk(full);
+      return /\.(m|c)?[jt]sx?$/.test(name) ? [full] : [];
+    });
+  }
+
+  /** Kod bez komentarzy — wzmianka w komentarzu nie jest drogą do modelu. */
+  function codeOnly(text: string): string {
+    return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+  }
+
+  const FILES = walk(join(ROOT, "src")).map((file) => ({
+    path: relative(ROOT, file).split(sep).join("/"),
+    code: codeOnly(readFileSync(file, "utf8")),
+  }));
+
+  /** Paczki z innymi drogami do modelu niż `getChatModel()` w lokalizacji `eu`. */
+  const FORBIDDEN_PACKAGES = [
+    "@ai-sdk/anthropic",
+    "@ai-sdk/google",
+    "@ai-sdk/gateway",
+    "@ai-sdk/openai-compatible",
+  ];
+
+  /**
+   * Import (statyczny, dynamiczny, `require`, re-eksport) podścieżki SDK Vertex
+   * (`/anthropic`, `/edge`, `/maas`, …) albo zakazanej paczki z dowolną podścieżką.
+   * `@ai-sdk/google` nie łapie `@ai-sdk/google-vertex` (po nazwie musi być
+   * cudzysłów albo `/`).
+   */
+  const FORBIDDEN_IMPORT = new RegExp(
+    String.raw`["'\x60](@ai-sdk/google-vertex/[^"'\x60]*|(` +
+      FORBIDDEN_PACKAGES.map((p) => p.replace("/", "\\/")).join("|") +
+      String.raw`)(/[^"'\x60]*)?)["'\x60]`,
+  );
+
+  const MODEL_FUNCTIONS = /\b(generateText|streamText|generateObject|streamObject)\s*(<[^(]*>)?\s*\(/g;
+
+  /** Tekst argumentów wywołania od `(` do pasującego `)` (bez analizy napisów). */
+  function callArguments(code: string, openParen: number): string {
+    let depth = 0;
+    for (let i = openParen; i < code.length; i++) {
+      if (code[i] === "(") depth++;
+      else if (code[i] === ")") {
+        depth--;
+        if (depth === 0) return code.slice(openParen, i + 1);
+      }
+    }
+    return code.slice(openParen);
+  }
+
+  /** Wywołania funkcji modelu, w których `model:` dostaje literał napisu. */
+  function stringModelCalls(path: string, code: string): string[] {
+    return [...code.matchAll(MODEL_FUNCTIONS)].flatMap((match) => {
+      const openParen = match.index + match[0].length - 1;
+      const args = callArguments(code, openParen);
+      return /\bmodel\s*:\s*["'`]/.test(args) ? [`${path}: ${match[1]}`] : [];
+    });
+  }
+
+  it("kontrola: skaner widzi pliki, wywołania modelu i wzorce działają", () => {
+    expect(FILES.length).toBeGreaterThan(100);
+    expect(FILES.some((f) => f.path === "src/lib/ai/model.ts")).toBe(true);
+    const chat = FILES.find((f) => f.path === "src/lib/ai/business/chat.ts");
+    expect(stringModelCalls("x", chat!.code.replace(/streamText\(\{\s*model,/, `streamText({ model: "probe",`))).toHaveLength(1);
+    // Próbki: każdy wzorzec łapie to, co ma łapać, i przepuszcza dozwolone.
+    expect(FORBIDDEN_IMPORT.test(`import { x } from "@ai-sdk/google-vertex/anthropic";`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`await import('@ai-sdk/google-vertex/edge')`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`require("@ai-sdk/gateway")`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`from "@ai-sdk/google"`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`from "@ai-sdk/google/internal"`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`from "@ai-sdk/openai-compatible"`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`from "@ai-sdk/anthropic"`)).toBe(true);
+    expect(FORBIDDEN_IMPORT.test(`from "@ai-sdk/google-vertex"`)).toBe(false);
+    expect(FORBIDDEN_IMPORT.test(`from "@ai-sdk/react"`)).toBe(false);
+    expect(stringModelCalls("x", `streamText({ system: "a", model: "google/gemini" })`)).toHaveLength(1);
+    expect(stringModelCalls("x", `generateText<T>({ model: \`x\`, prompt })`)).toHaveLength(1);
+    expect(stringModelCalls("x", `generateObject({ model, schema: z.object({ a: f("b") }) })`)).toHaveLength(0);
+  });
+
+  it("(a) brak importu podścieżek @ai-sdk/google-vertex/ i paczek innych dostawców", () => {
+    const hits = FILES.filter((f) => FORBIDDEN_IMPORT.test(f.code)).map((f) => f.path);
+    expect(hits).toEqual([]);
+  });
+
+  it("(b) model nie jest napisem w generateText / streamText / generateObject / streamObject", () => {
+    const hits = FILES.flatMap((f) => stringModelCalls(f.path, f.code));
+    expect(hits).toEqual([]);
+  });
+
+  it("(c) zakazane paczki nie są bezpośrednią zależnością w package.json", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as Record<
+      string,
+      Record<string, string> | undefined
+    >;
+    const direct = [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ].flatMap((field) => Object.keys(pkg[field] ?? {}));
+    expect(direct.length).toBeGreaterThan(10);
+    expect(direct.filter((name) => FORBIDDEN_PACKAGES.includes(name))).toEqual([]);
   });
 });
