@@ -591,12 +591,16 @@ wykonuje **wyłącznie właściciel**, we własnym terminalu, z katalogu repo,
 w bash albo zsh, bez `set -x`. `<PROJECT_ID>` to wartość zmiennej
 `GCP_PROJECT_ID` środowiska `production-gcp`.
 
-**Kolejność.** Kontener i dostęp kont (krok 1) **przed** najbliższym
-wdrożeniem: `run-deploy.sh` czyta metadane wersji każdego sekretu
-z manifestu kontem wdrożeniowym, a brak kontenera albo uprawnienia przerywa
-wdrożenie przed `gcloud run deploy`. Kontener bez wersji nie blokuje: sekret
-opcjonalny bez włączonej wersji jest pomijany, a wtedy nikt nie jest
-administratorem platformy (każdy dostaje 403).
+**Kolejność.** Kontener i dostęp kont (krok 1) zakłada się **przed scaleniem**
+zmiany, która przenosi zmienną do sekretów: po niej każde wdrożenie, także
+pilna poprawka, zatrzymałoby się na odczycie wersji sekretu, bo
+`run-deploy.sh` czyta metadane wersji każdego sekretu z manifestu kontem
+wdrożeniowym, a brak kontenera albo uprawnienia przerywa wdrożenie przed
+`gcloud run deploy`. Pusty kontener nie szkodzi obecnemu kodowi. Kontener bez
+wersji nie blokuje: sekret opcjonalny bez włączonej wersji jest pomijany,
+a wtedy nikt nie jest administratorem platformy (każdy dostaje 403).
+Kolejność: 1) pierwszy blok (krok 1), 2) scalenie, 3) wersja z listą
+i kontrola liczby adresów (kroki 2 i 3, mogą być wcześniej), 4) wdrożenie.
 
 **Krok 1 — pusty kontener i dostęp kont.** Replikacja tylko w regionie,
 dostęp osobno na tym jednym sekrecie (nie rola na projekcie): konto runtime
@@ -649,7 +653,8 @@ w najnowszej wersji; wartość idzie wprost do liczenia, bez ekranu i pliku
 (puste pozycje pomijane, tak jak bramka). Zespołowi właściciel przekazuje
 tylko tę liczbę. Wynik musi równać się liczbie adresów na liście; mniejsza
 liczba oznacza sklejone adresy (lista nie była w jednej linii z przecinkami),
-wtedy dodać poprawną wersję (krok 2).
+wtedy dodać poprawną wersję (krok 2). Wynik 0 = nie wdrażamy, dodaj poprawną
+wersję.
 
 ```bash
 set +x; set -o pipefail
@@ -660,7 +665,11 @@ CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project="$P" secrets versions acce
 **Krok 4 — wdrożenie.** Zmiana działa dopiero po wdrożeniu nowej rewizji,
 która przejęła 100% ruchu: sekret jest wpięty w wersji „najnowsza” i czytany
 przy starcie instancji (jak lista bety, `docs/procedura-zaproszenia-salonu.md`,
-2b pkt 4). Kolejna zmiana listy = nowa wersja (krok 2) i wdrożenie. Po
+2b pkt 4). Cloud Run czyta wersję „najnowsza” przy starcie każdej instancji,
+więc nową wersję wdrażamy od razu, a błędną wartość naprawiamy nową,
+poprawną wersją, nie wyłączeniem najnowszej: wyłączenie zatrzymałoby zimny
+start rewizji obsługującej ruch. Kolejna zmiana listy = nowa wersja (krok 2)
+i wdrożenie. Po
 wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), przynajmniej do
 końca okna cofnięcia wdrożenia, bo nadal zawierają usunięte adresy. Przy
 pilnym odebraniu uprawnień administratora nową wersję i wdrożenie robi się
