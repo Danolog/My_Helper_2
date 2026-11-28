@@ -352,9 +352,10 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
   it("500: plan docelowy nie istnieje w katalogu planów → bez zapisu", async () => {
     f.selects.push([SALON], [currentRow()], [PLAN_BASIC]);
 
-    const { status } = await post({ salonId: SALON_ID, plan: "pro" });
+    const { status, body } = await post({ salonId: SALON_ID, plan: "pro" });
 
     expect(status).toBe(500);
+    expect(body).toEqual({ success: false, error: "Nie udało się zmienić planu" });
     expect(f.committed).toEqual([]);
   });
 

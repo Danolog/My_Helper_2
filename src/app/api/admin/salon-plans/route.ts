@@ -31,8 +31,8 @@ import { CURRENT_LOCAL_STATUSES } from "@/lib/subscription-predicates";
  */
 
 const adminSalonPlanSchema = z.object({
-  salonId: z.uuid("Nieprawidlowy identyfikator salonu"),
-  plan: z.enum(["basic", "pro"], { message: "Plan musi byc basic albo pro" }),
+  salonId: z.uuid("Nieprawidłowy identyfikator salonu"),
+  plan: z.enum(["basic", "pro"], { message: "Plan musi być basic albo pro" }),
 });
 
 /** Kody 409 — interfejs pokazuje po nich, dlaczego zmiana nie przeszła. */
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
   try {
     rawBody = await request.json();
   } catch {
-    return NextResponse.json({ success: false, error: "Nieprawidlowe body zadania" }, { status: 400 });
+    return NextResponse.json({ success: false, error: "Nieprawidłowe dane żądania" }, { status: 400 });
   }
   const parsed = parseBody(adminSalonPlanSchema, rawBody);
   if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
