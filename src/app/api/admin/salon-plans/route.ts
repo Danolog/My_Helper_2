@@ -95,6 +95,8 @@ export async function POST(request: Request) {
     try {
       // salonId ze zwalidowanego ciała: forSalon ustawia kontekst RLS tego
       // salonu, a odczyt wiersza salonu niżej potwierdza, że salon istnieje.
+      // Prawo do salonu spoza sesji daje wyłącznie requirePlatformAdmin() na
+      // początku POST — trasa właściciela salonu nie może brać stąd wzoru.
       result = await withSalonSubscriptionLock(salonId, async (tx) => {
         const [salon] = await tx
           .select({ id: salons.id, name: salons.name, slug: salons.slug })
@@ -127,6 +129,9 @@ export async function POST(request: Request) {
         if (current.stripeSubscriptionId !== null) return fail(409, CONFLICT.stripe);
         if (current.scheduledPlanId !== null) return fail(409, CONFLICT.scheduled);
 
+        // Celowo bez filtra is_active (inaczej niż przy obniżeniu planu):
+        // administrator może ustawić plan wyłączony ze sprzedaży, a bramka
+        // planu i odczyt dostępu nie patrzą na is_active.
         const plans = await tx
           .select({ id: subscriptionPlans.id, slug: subscriptionPlans.slug })
           .from(subscriptionPlans)

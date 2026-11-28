@@ -34,6 +34,10 @@
  *     wprost z treści żądania.
  *   - Trasa z sekretem crona działająca na jednym salonie z obowiązkowym,
  *     zwalidowanym `salonId` też idzie przez `forSalon(salonId)` (#193 P5a-2).
+ *   - Trasa administratora platformy po `requirePlatformAdmin()` może przekazać
+ *     do `forSalon` zwalidowany `salonId` z ciała żądania, bo uprawnienie daje
+ *     lista administratorów, a nie sesja salonu. Trasa właściciela salonu NIE
+ *     może tego powtórzyć: u niej `salonId` z żądania to dostęp do cudzego salonu.
  *   - Wszystko inne (przebiegi po wielu salonach, tabele bez `salon_id`, tabele
  *     auth) idzie przez nazwane wyjścia rejestru `@/lib/server/system` (pula
  *     systemowa, migawka R-Z1 i migawka importerów L7). Surowe `db` zostaje
