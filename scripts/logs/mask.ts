@@ -463,9 +463,10 @@ const AI_ERROR_CODES = new Set([
 ]);
 const AI_UNAVAILABLE_REASONS = new Set(['missing_project', 'invalid_project', 'key_file_credentials']);
 
-// Nazwa funkcji AI w snake_case, same litery: cyfry odpadają, więc nie przejdzie
-// identyfikator (UUID, także zapis bez łączników).
-const AI_FEATURE_RE = /^[a-z]{1,32}(?:_[a-z]{1,32}){0,4}$/;
+// Dokładna lista nazw funkcji AI przekazywanych do aiErrorMessage/aiErrorResponse
+// (src/lib/ai/business/chat.ts, src/app/api/ai/business/chat/route.ts). Wzorzec
+// snake_case przepuściłby np. imię i nazwisko, więc nowa funkcja AI trafia tu ręcznie.
+const AI_FEATURES = new Set(['business_chat']);
 // Nazwa klasy błędu (np. AI_APICallError) albo wynik typeof — identyfikator JS.
 const AI_ERROR_NAME_RE = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 // Kod stanu Google (np. RESOURCE_EXHAUSTED): wielkie litery i podkreślnik.
@@ -510,7 +511,7 @@ export function pickAiErrorFields(raw: Record<string, unknown>): AiErrorFields {
     };
   }
   return {
-    feature: matchString(payload.feature, AI_FEATURE_RE),
+    feature: matchListed(payload.feature, AI_FEATURES),
     code: matchListed(payload.code, AI_ERROR_CODES),
     errorName: matchErrorName(payload.errorName),
     providerStatus: matchHttpStatus(payload.providerStatus),
