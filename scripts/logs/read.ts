@@ -11,18 +11,22 @@
  * Flagi:
  *   --json      jeden obiekt JSON na linię zamiast pól rozdzielonych tabulatorem
  *   --message   dołącz zamaskowaną treść komunikatu (domyślnie wyłączona)
+ *   --ai        dołącz pola błędu wywołania modelu AI (domyślnie wyłączone)
  *
  * Kolumny (tryb tekstowy): timestamp, severity, revision, status, method,
- * path, latencyMs, a z --message także message. Puste pole = "-".
+ * path, latencyMs, z --ai także feature, code, errorName, providerStatus,
+ * providerErrorStatus, reason, a z --message na końcu message. Puste pole = "-".
+ * Pola --ai są wypełnione tylko we wpisie „[AI] Model call failed”, każde po
+ * sprawdzeniu wzorcem albo listą wartości; identyfikatora salonu nie ma.
  *
  * Wolny tekst komunikatu (imiona, nazwiska, adresy) przechodzi mimo maskowania,
  * więc --message stosujemy tylko wtedy, gdy jest potrzebny.
  */
 import { LogInputError, processLogInput } from './mask';
 
-const FLAGS = new Set(['--json', '--message']);
+const FLAGS = new Set(['--json', '--message', '--ai']);
 const USAGE =
-  'Użycie: <wyjście gcloud logging read --format=json> | pnpm -s logs:read [--json] [--message]';
+  'Użycie: <wyjście gcloud logging read --format=json> | pnpm -s logs:read [--json] [--message] [--ai]';
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -54,6 +58,7 @@ async function main(): Promise<number> {
     lines = processLogInput(input, {
       json: args.includes('--json'),
       message: args.includes('--message'),
+      ai: args.includes('--ai'),
     });
   } catch (err) {
     // Komunikat ogólny — nigdy fragment surowego wejścia.
