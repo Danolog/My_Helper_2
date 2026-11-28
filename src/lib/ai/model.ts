@@ -21,6 +21,7 @@
 import { createVertex } from "@ai-sdk/google-vertex";
 import {
   APICallError,
+  NoSuchModelError,
   RetryError,
   defaultSettingsMiddleware,
   wrapLanguageModel,
@@ -75,6 +76,30 @@ const VERTEX_AUTH_OPTIONS = {
  * dostawców Vercela, czyli poza lokalizację `eu`.
  */
 export type ChatModel = Exclude<LanguageModel, string>;
+
+type DefaultProvider = NonNullable<typeof globalThis.AI_SDK_DEFAULT_PROVIDER>;
+
+/** Fabryka modelu, która zawsze odmawia: `NoSuchModelError` przed siecią. */
+function refuseStringModel(
+  modelType: "languageModel" | "textEmbeddingModel" | "imageModel",
+): (modelId: string) => never {
+  return (modelId) => {
+    throw new NoSuchModelError({ modelId, modelType });
+  };
+}
+
+/**
+ * Domyślny dostawca SDK dla modelu podanego napisem. Bez niego SDK wysyła taki
+ * model do bramki dostawców Vercela (poza `eu`). Ten dostawca odmawia każdego
+ * modelu. Działa w procesie, który załadował ten moduł; resztę pilnuje strażnik
+ * statyczny w `__tests__/lib/ai-model.test.ts`.
+ */
+const REFUSING_DEFAULT_PROVIDER: DefaultProvider = {
+  languageModel: refuseStringModel("languageModel"),
+  textEmbeddingModel: refuseStringModel("textEmbeddingModel"),
+  imageModel: refuseStringModel("imageModel"),
+};
+globalThis.AI_SDK_DEFAULT_PROVIDER = REFUSING_DEFAULT_PROVIDER;
 
 // ────────────────────────────────────────────────────────────
 // Błędy konfiguracji

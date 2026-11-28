@@ -19,13 +19,16 @@
  * middleware z `getChatModel()` (czerwony test ciała żądania); usunięte
  * `retryAfter` z ciała (czerwony test AI_PROVIDER_BUSY); dodatkowe pole w logu
  * (czerwony test zestawu pól); import podścieżki SDK albo innego dostawcy,
- * model jako napis w wywołaniu (czerwony strażnik dróg do modelu).
+ * model jako napis w wywołaniu, w stałej albo przez alias funkcji, `//`
+ * w napisie przed importem podścieżki w tej samej linii (czerwony strażnik dróg
+ * do modelu); usunięty domyślny dostawca SDK w model.ts (czerwony test modelu
+ * podanego napisem).
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { APICallError, RetryError, generateText } from "ai";
+import { APICallError, NoSuchModelError, RetryError, generateText, streamText } from "ai";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AIResponseBlockedError,
@@ -244,6 +247,30 @@ describe("getChatModel — odmowa przed siecią", () => {
       expect(getClientSpy).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("model podany napisem — domyślny dostawca SDK ustawiony przez model.ts", () => {
+  it("generateText i streamText z napisem rzucają NoSuchModelError, zero fetch", async () => {
+    expect(globalThis.AI_SDK_DEFAULT_PROVIDER).toBeDefined();
+
+    await expect(
+      generateText({ model: "anthropic/claude-sonnet-4", prompt: "x", maxRetries: 0 }),
+    ).rejects.toSatisfy((error) => NoSuchModelError.isInstance(error));
+
+    // streamText rozwiązuje model od razu przy wywołaniu, więc rzuca synchronicznie.
+    let streamError: unknown;
+    try {
+      streamText({ model: "openai/gpt-5", prompt: "x", maxRetries: 0 });
+    } catch (error) {
+      streamError = error;
+    }
+    expect(NoSuchModelError.isInstance(streamError)).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const provider = globalThis.AI_SDK_DEFAULT_PROVIDER!;
+    expect(() => provider.textEmbeddingModel("google/text-embedding")).toThrow(NoSuchModelError);
+    expect(() => provider.imageModel("google/imagen")).toThrow(NoSuchModelError);
+  });
 });
 
 describe("aiErrorResponse — błędy dostawcy", () => {
@@ -582,9 +609,20 @@ describe("strażnik statyczny: jedno miejsce wyboru modelu", () => {
     expect(otherHosts).toEqual([]);
   });
 
+  /**
+   * Usuwa tylko komentarze zaczynające się na początku linii (`/** … *\/`,
+   * `// …`). Komentarz za kodem zostaje, więc `//` albo `/*` w napisie nie ukryje
+   * reszty linii ani kolejnych linii.
+   */
+  function withoutWholeLineComments(text: string): string {
+    return text.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "").replace(/^[ \t]*\/\/[^\n]*/gm, "");
+  }
+
   it("model.ts nie ustawia temperature, topP ani thinkingBudget (kod bez komentarzy)", () => {
-    const text = FILES.find((f) => f.path === MODEL_FILE)!.text;
-    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+    expect(withoutWholeLineComments(`const s = "a//b"; temperature: 1`)).toContain("temperature");
+    expect(withoutWholeLineComments(`const t = "image/*";\ntopP: 1\n// */`)).toContain("topP");
+    expect(withoutWholeLineComments(`  /** temperature */\n  // topP\nx`)).toBe("\n\nx");
+    const code = withoutWholeLineComments(FILES.find((f) => f.path === MODEL_FILE)!.text);
     expect(code).not.toMatch(/\b(temperature|topP|thinkingBudget)\b/);
     expect(code).not.toContain("credentials:");
     expect(code).not.toContain("keyFile");
@@ -602,14 +640,13 @@ describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
     });
   }
 
-  /** Kod bez komentarzy — wzmianka w komentarzu nie jest drogą do modelu. */
-  function codeOnly(text: string): string {
-    return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
-  }
-
+  /**
+   * Surowy tekst plików, z komentarzami: usuwanie komentarzy wyrażeniem
+   * regularnym myli `//` i `/*` w napisach z komentarzem i ukrywa prawdziwy kod.
+   */
   const FILES = walk(join(ROOT, "src")).map((file) => ({
     path: relative(ROOT, file).split(sep).join("/"),
-    code: codeOnly(readFileSync(file, "utf8")),
+    code: readFileSync(file, "utf8"),
   }));
 
   /** Paczki z innymi drogami do modelu niż `getChatModel()` w lokalizacji `eu`. */
@@ -647,6 +684,38 @@ describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
     return code.slice(openParen);
   }
 
+  /**
+   * Import funkcji modelu pod inną nazwą: wywołanie aliasu omija
+   * `MODEL_FUNCTIONS`, więc alias jest zakazany.
+   */
+  const ALIASED_MODEL_FUNCTION = /\b(generateText|streamText|generateObject|streamObject)\s+as\s/g;
+
+  /**
+   * Napis w formacie bramki dostawców (`"<dostawca>/<model>"`) w dowolnym miejscu
+   * kodu: łapie model podany napisem przez stałą, zmienną albo alias funkcji.
+   * Typy MIME (`image/…`) nie pasują, bo `image` nie jest nazwą dostawcy.
+   */
+  const PROVIDER_MODEL_STRING =
+    /["'`](google|anthropic|openai|xai|meta|mistral)\/[a-z0-9.-]+["'`]/g;
+
+  /**
+   * Znane wystąpienia: identyfikator modelu OpenRouter, który kod przekazuje
+   * dostawcy OpenRouter (nie bramce), oraz ten sam identyfikator w tekście
+   * przykładowego polecenia. Znikają razem z OpenRouterem. Lista jest dokładna:
+   * każde nowe wystąpienie, także w tych plikach, daje czerwony test.
+   */
+  const PROVIDER_MODEL_STRING_EXCEPTIONS = [
+    `src/app/api/ai/business/review-alerts/route.ts: "anthropic/claude-sonnet-4"`,
+    `src/app/api/ai/content/newsletter/route.ts: "anthropic/claude-sonnet-4"`,
+    `src/components/starter-prompt-modal.tsx: "anthropic/claude-sonnet-4"`,
+    `src/components/starter-prompt-modal.tsx: "anthropic/claude-sonnet-4"`,
+    `src/lib/ai/openrouter.ts: "anthropic/claude-sonnet-4"`,
+  ];
+
+  function providerModelStrings(path: string, code: string): string[] {
+    return [...code.matchAll(PROVIDER_MODEL_STRING)].map((m) => `${path}: ${m[0]}`);
+  }
+
   /** Wywołania funkcji modelu, w których `model:` dostaje literał napisu. */
   function stringModelCalls(path: string, code: string): string[] {
     return [...code.matchAll(MODEL_FUNCTIONS)].flatMap((match) => {
@@ -674,6 +743,12 @@ describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
     expect(stringModelCalls("x", `streamText({ system: "a", model: "google/gemini" })`)).toHaveLength(1);
     expect(stringModelCalls("x", `generateText<T>({ model: \`x\`, prompt })`)).toHaveLength(1);
     expect(stringModelCalls("x", `generateObject({ model, schema: z.object({ a: f("b") }) })`)).toHaveLength(0);
+    expect(providerModelStrings("x", `const M = "anthropic/claude-sonnet-4";`)).toHaveLength(1);
+    expect(providerModelStrings("x", `st({ model: 'openai/gpt-5' })`)).toHaveLength(1);
+    expect(providerModelStrings("x", "const m = `google/gemini-3.8-flash`;")).toHaveLength(1);
+    expect(providerModelStrings("x", `accept: "image/*", type: "image/png", url: "/google/x"`)).toHaveLength(0);
+    expect(`import { streamText as st } from "ai";`.match(ALIASED_MODEL_FUNCTION)).toHaveLength(1);
+    expect(`import { streamText, type generateText } from "ai";`.match(ALIASED_MODEL_FUNCTION)).toBeNull();
   });
 
   it("(a) brak importu podścieżek @ai-sdk/google-vertex/ i paczek innych dostawców", () => {
@@ -684,6 +759,16 @@ describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
   it("(b) model nie jest napisem w generateText / streamText / generateObject / streamObject", () => {
     const hits = FILES.flatMap((f) => stringModelCalls(f.path, f.code));
     expect(hits).toEqual([]);
+  });
+
+  it("(b) funkcje modelu nie są importowane pod inną nazwą", () => {
+    const hits = FILES.filter((f) => f.code.match(ALIASED_MODEL_FUNCTION)).map((f) => f.path);
+    expect(hits).toEqual([]);
+  });
+
+  it("(b) brak napisu „<dostawca>/<model>” w src/ poza jawną listą wyjątków", () => {
+    const hits = FILES.flatMap((f) => providerModelStrings(f.path, f.code)).sort();
+    expect(hits).toEqual([...PROVIDER_MODEL_STRING_EXCEPTIONS].sort());
   });
 
   it("(c) zakazane paczki nie są bezpośrednią zależnością w package.json", () => {
