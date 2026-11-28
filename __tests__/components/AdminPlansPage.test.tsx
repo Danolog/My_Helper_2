@@ -49,8 +49,17 @@ describe("/admin/plany", () => {
     expect(h.listSalonPlansForAdmin).not.toHaveBeenCalled();
   });
 
+  it("adres z ADMIN_EMAILS bez potwierdzonego e-maila → „Brak dostępu”, lista salonów nie jest czytana", async () => {
+    h.getSession.mockResolvedValue({ user: { id: "a1", email: "admin@example.com", emailVerified: false } });
+
+    render(await AdminPlansPage());
+
+    expect(screen.getByText("Brak dostępu")).toBeInTheDocument();
+    expect(h.listSalonPlansForAdmin).not.toHaveBeenCalled();
+  });
+
   it("administrator → tabela salonów z datą jako tekstem", async () => {
-    h.getSession.mockResolvedValue({ user: { id: "a1", email: "admin@example.com" } });
+    h.getSession.mockResolvedValue({ user: { id: "a1", email: "admin@example.com", emailVerified: true } });
     h.listSalonPlansForAdmin.mockResolvedValue([
       {
         id: "s1",

@@ -28,7 +28,7 @@ vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: h.getSession } } }));
 vi.mock("@/lib/server/system", () => ({ listSalonPlansForAdmin: h.listSalonPlansForAdmin }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 
-const ADMIN = { id: "admin-user-1", email: "admin@example.com" };
+const ADMIN = { id: "admin-user-1", email: "admin@example.com", emailVerified: true };
 // Właściciel salonu docelowego, ale spoza ADMIN_EMAILS.
 const OWNER = { id: "owner-user-1", email: "owner@example.com", role: "owner" };
 const SALON_ID = "11111111-1111-4111-8111-111111111111";
@@ -110,6 +110,21 @@ describe("dostęp: tylko administrator platformy", () => {
     const { status } = await call();
     expect(status).toBe(403);
     expect(f.state.transactions).toBe(0);
+    expect(subWrites()).toEqual([]);
+    expect(h.listSalonPlansForAdmin).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["GET", get],
+    ["POST", () => post({ salonId: SALON_ID, plan: "pro" })],
+  ] as const)("%s: 403 dla adresu z ADMIN_EMAILS bez potwierdzonego e-maila, bez bazy", async (_m, call) => {
+    h.getSession.mockResolvedValue({ user: { ...ADMIN, emailVerified: false } });
+    queueHappyPath();
+    const { status, body } = await call();
+    expect(status).toBe(403);
+    expect(body).toEqual({ success: false, error: "Brak uprawnień" });
+    expect(f.state.transactions).toBe(0);
+    expect(f.log).toEqual([]);
     expect(subWrites()).toEqual([]);
     expect(h.listSalonPlansForAdmin).not.toHaveBeenCalled();
   });

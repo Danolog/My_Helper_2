@@ -45,6 +45,10 @@ export async function requireAuth(): Promise<AuthResult | NextResponse> {
  *
  * Na liście umieszczaj tylko e-maile ISTNIEJĄCYCH kont — e-mail jest unikalny,
  * więc nikt inny nie zarejestruje się na zajęty adres.
+ *
+ * Wymagany potwierdzony e-mail (`emailVerified === true`): weryfikacja przy
+ * rejestracji działa tylko przy skonfigurowanej wysyłce poczty, więc bez tego
+ * warunku uprawnienia przejąłby ten, kto pierwszy założy konto na adres z listy.
  */
 export async function requirePlatformAdmin(): Promise<AuthResult | NextResponse> {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -62,7 +66,7 @@ export async function requirePlatformAdmin(): Promise<AuthResult | NextResponse>
     .filter(Boolean);
   const email = session.user.email?.trim().toLowerCase();
 
-  if (!email || !admins.includes(email)) {
+  if (!email || !admins.includes(email) || session.user.emailVerified !== true) {
     return NextResponse.json(
       { success: false, error: "Brak uprawnień" },
       { status: 403 }
