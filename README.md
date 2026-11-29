@@ -146,7 +146,7 @@ Your application will be available at [http://localhost:3000](http://localhost:3
 
 ### Google Vertex AI
 
-AI features use Gemini on Google Vertex AI. Set `GOOGLE_VERTEX_PROJECT` to your GCP project ID; authentication uses the runtime service account (no API key). Locally, without this variable AI endpoints return 503 — tests do not need it.
+AI features use Gemini on Google Vertex AI. Set `GOOGLE_VERTEX_PROJECT` to your GCP project ID; authentication uses the runtime service account (no API key). Locally, without this variable AI endpoints return 503 — tests do not need it. Do not set `GOOGLE_APPLICATION_CREDENTIALS`: a key file disables AI (the app uses the Cloud Run service account / ADC, not a key file).
 
 ### File Storage Configuration
 

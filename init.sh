@@ -135,8 +135,9 @@ NEXT_PUBLIC_APP_URL="http://localhost:3000"
 # STRIPE_PUBLISHABLE_KEY=""
 # STRIPE_WEBHOOK_SECRET=""
 
-# OpenRouter AI (add for Pro features)
-# OPENROUTER_API_KEY=""
+# Google Vertex AI (Pro features; service account / ADC, no API key)
+# Setting GOOGLE_APPLICATION_CREDENTIALS disables AI (key files are refused)
+# GOOGLE_VERTEX_PROJECT="your-gcp-project-id"
 
 # SMS Provider (add for notification features)
 # SMS_API_KEY=""
