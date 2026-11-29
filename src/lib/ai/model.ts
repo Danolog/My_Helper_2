@@ -10,8 +10,8 @@
  * - Uwierzytelnienie: domyślne poświadczenia aplikacji (ADC), na Cloud Run konto
  *   usługi z serwera metadanych. Bez klucza w pliku: ustawione
  *   `GOOGLE_APPLICATION_CREDENTIALS` wyłącza AI, zamiast po cichu go użyć.
- * - Niski poziom myślenia jest częścią modelu (middleware), więc żadne miejsce
- *   wywołania nie może go pominąć.
+ * - Niski poziom myślenia i globalny dzienny sufit wywołań (global-limit.ts) są
+ *   częścią modelu (middleware), więc żadne miejsce wywołania nie może ich pominąć.
  * - Błędy dostawcy zamieniamy na polski tekst: `aiErrorResponse` (odpowiedź HTTP)
  *   i `aiErrorMessage` (sam tekst, dla błędu w trakcie strumienia). Do logu idą
  *   tylko nazwa funkcji, salon, status HTTP i kod dostawcy — nigdy treść
@@ -27,11 +27,13 @@ import {
   wrapLanguageModel,
   type FinishReason,
   type LanguageModel,
+  type LanguageModelMiddleware,
   type StreamTextTransform,
   type TextStreamPart,
   type ToolSet,
   type generateText,
 } from "ai";
+import { checkAIGlobalDailyLimit } from "@/lib/ai/global-limit";
 import { checkVertexConfig, type VertexConfigProblem } from "@/lib/ai/vertex-config";
 import { logger } from "@/lib/logger";
 
@@ -132,6 +134,19 @@ export class AIResponseBlockedError extends Error {
   }
 }
 
+/**
+ * Globalny dzienny sufit wywołań modelu wyczerpany (global-limit.ts). Kod jak
+ * odmowa budżetu w bramce (`AI_BUDGET_EXCEEDED`, 429).
+ */
+export class AIDailyLimitError extends Error {
+  readonly code = "AI_BUDGET_EXCEEDED";
+
+  constructor() {
+    super("Global daily AI request limit exceeded");
+    this.name = "AIDailyLimitError";
+  }
+}
+
 /** Odpowiedź ucięta przez limit długości tam, gdzie trasa oczekuje pełnego JSON. */
 export class AIResponseTruncatedError extends Error {
   readonly code = "AI_RESPONSE_TRUNCATED";
@@ -141,6 +156,32 @@ export class AIResponseTruncatedError extends Error {
     this.name = "AIResponseTruncatedError";
   }
 }
+
+// ────────────────────────────────────────────────────────────
+// Sufit dzienny
+// ────────────────────────────────────────────────────────────
+
+/** Zalicza wywołanie do sufitu dziennego; po przekroczeniu rzuca, zanim zapytanie wyjdzie. */
+async function enforceGlobalDailyLimit(): Promise<void> {
+  const { allowed } = await checkAIGlobalDailyLimit();
+  if (!allowed) throw new AIDailyLimitError();
+}
+
+/**
+ * Middleware sufitu dziennego. Siedzi w modelu z `getChatModel()`, więc każde
+ * wywołanie modelu (`generateText`, `streamText`, każdy krok i każde ponowienie)
+ * przechodzi przez licznik — bez wpinania w trasy i crony.
+ */
+const GLOBAL_DAILY_LIMIT_MIDDLEWARE: LanguageModelMiddleware = {
+  wrapGenerate: async ({ doGenerate }) => {
+    await enforceGlobalDailyLimit();
+    return doGenerate();
+  },
+  wrapStream: async ({ doStream }) => {
+    await enforceGlobalDailyLimit();
+    return doStream();
+  },
+};
 
 // ────────────────────────────────────────────────────────────
 // getChatModel
@@ -171,9 +212,13 @@ export function getChatModel(): ChatModel {
   });
   return wrapLanguageModel({
     model: vertex(CHAT_MODEL_ID),
-    middleware: defaultSettingsMiddleware({
-      settings: { providerOptions: freshProviderOptions() },
-    }),
+    // Pierwszy middleware jest zewnętrzny: sufit odmawia przed czymkolwiek innym.
+    middleware: [
+      GLOBAL_DAILY_LIMIT_MIDDLEWARE,
+      defaultSettingsMiddleware({
+        settings: { providerOptions: freshProviderOptions() },
+      }),
+    ],
   });
 }
 
@@ -260,6 +305,8 @@ export const AI_ERROR_MESSAGES = {
   AI_PROVIDER_ERROR: "Asystent AI nie odpowiedział. Spróbuj ponownie za chwilę.",
   AI_RESPONSE_BLOCKED:
     "Asystent nie może odpowiedzieć na to pytanie. Spróbuj zapytać inaczej.",
+  AI_BUDGET_EXCEEDED:
+    "Dzienny limit zapytań AI został wyczerpany. Spróbuj ponownie jutro.",
 } as const;
 
 export type AIErrorCode = keyof typeof AI_ERROR_MESSAGES;
@@ -269,6 +316,7 @@ const AI_ERROR_STATUS: Record<AIErrorCode, number> = {
   AI_PROVIDER_BUSY: 503,
   AI_PROVIDER_ERROR: 502,
   AI_RESPONSE_BLOCKED: 422,
+  AI_BUDGET_EXCEEDED: 429,
 };
 
 /** Po ilu sekundach klient może ponowić zapytanie przy limicie dostawcy. */
@@ -331,6 +379,9 @@ export function classifyAIError(error: unknown): AIErrorClassification {
   }
   if (inner instanceof AIResponseBlockedError) {
     return { code: "AI_RESPONSE_BLOCKED", errorName };
+  }
+  if (inner instanceof AIDailyLimitError) {
+    return { code: "AI_BUDGET_EXCEEDED", errorName };
   }
   if (APICallError.isInstance(inner)) {
     const providerStatus = inner.statusCode;

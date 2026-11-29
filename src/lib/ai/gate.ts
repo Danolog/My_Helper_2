@@ -63,6 +63,10 @@ export async function requireProPlan(): Promise<ProAIContext | Response> {
  * - 403 `PLAN_UPGRADE_REQUIRED` — not on Pro plan
  * - 429 `RATE_LIMITED` (with Retry-After) — too many AI requests per minute
  * - 429 `AI_BUDGET_EXCEEDED` — monthly budget or unit limit exhausted
+ * - 503 `AI_UNAVAILABLE` — budget could not be computed (fail-closed)
+ *
+ * The global daily ceiling for all salons is not here: it lives in the model
+ * from `getChatModel()` (model.ts), so it also covers callers without this gate.
  *
  * Backwards compatible: existing zero-argument call sites keep working.
  */
@@ -93,6 +97,14 @@ export async function requireProAI(
 
   // Hard monthly budget + per-type unit limits
   const budgetCheck = await checkAIBudget(salonId, options.op);
+  if (budgetCheck.unavailable) {
+    // Usage could not be computed: refuse (fail-closed) as "AI unavailable",
+    // not as an exhausted budget.
+    return Response.json(
+      { error: budgetCheck.reason, code: "AI_UNAVAILABLE" },
+      { status: 503 },
+    );
+  }
   if (!budgetCheck.allowed) {
     return Response.json(
       {

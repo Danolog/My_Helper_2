@@ -191,6 +191,22 @@ describe("requireProAI", () => {
     expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, "image");
   });
 
+  it("503 AI_UNAVAILABLE, gdy budżetu nie da się policzyć (fail-closed)", async () => {
+    m.checkAIBudget.mockResolvedValue({
+      allowed: false,
+      unavailable: true,
+      reason: "Asystent AI jest chwilowo niedostępny. Spróbuj ponownie później.",
+      usage: { totalCostUSD: 0, imageCount: 0 },
+      budget: { monthlyBudgetUSD: 20, monthlyImageLimit: 100 },
+    });
+    const r = (await requireProAI({ op: "text" })) as Response;
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({
+      error: "Asystent AI jest chwilowo niedostępny. Spróbuj ponownie później.",
+      code: "AI_UNAVAILABLE",
+    });
+  });
+
   it("{ salonId } gdy wszystko w porządku", async () => {
     expect(await requireProAI({ op: "text" })).toEqual({ salonId: SALON });
   });

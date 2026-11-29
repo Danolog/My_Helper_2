@@ -7,6 +7,11 @@
       "required": false,
       "note": "Administratorzy platformy (requirePlatformAdmin): e-maile po przecinku. Dane osobowe: wartość wyłącznie w Secret Manager, nigdy w vars.* ani w workflow (logi repo publicznego). Założenie sekretu i dostęp kont: docs/runbook-krok-d.md, sekcja 6a. Sekret bez włączonej wersji = pominięty przy wdrożeniu = brak administratora platformy (każdy dostaje 403)."
     },
+    "AI_GLOBAL_DAILY_REQUEST_LIMIT": {
+      "class": "var",
+      "required": false,
+      "note": "Globalny dzienny sufit wywołań modelu AI dla całej aplikacji (lib/ai/global-limit). Brak albo zła wartość (nie liczba całkowita > 0) = 2000."
+    },
     "AI_MONTHLY_BUDGET_USD": {
       "class": "var",
       "required": false

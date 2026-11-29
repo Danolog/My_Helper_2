@@ -51,6 +51,14 @@ export const COST_MAP: Record<string, number> = {
 /** Fallback cost when the type:provider combination is not in the map. */
 export const DEFAULT_COST_PER_USE = 0.002;
 
+/**
+ * Text for the fail-closed refusal. Same wording as `AI_ERROR_MESSAGES.AI_UNAVAILABLE`
+ * in model.ts (kept here so this module does not load the AI SDK; equality is
+ * checked in `__tests__/lib/ai-usage-limits.test.ts`).
+ */
+const BUDGET_UNAVAILABLE_MESSAGE =
+  "Asystent AI jest chwilowo niedostępny. Spróbuj ponownie później.";
+
 // ────────────────────────────────────────────────────────────
 // Types
 // ────────────────────────────────────────────────────────────
@@ -74,6 +82,11 @@ export type AIBudgetCheck = {
   allowed: boolean;
   /** Human-readable (PL) reason when not allowed */
   reason?: string;
+  /**
+   * `true` when usage could not be computed (DB error, empty salonId): the
+   * check refuses, and the gate answers 503 `AI_UNAVAILABLE` instead of 429.
+   */
+  unavailable?: true;
   usage: AIBudgetUsage;
   budget: AIBudgetLimits;
 };
@@ -108,9 +121,9 @@ export function getAIBudgetLimits(): AIBudgetLimits {
  * @param op      - Optional operation about to be performed; "image" / "banner"
  *                  additionally enforce the per-unit monthly cap.
  *
- * Fail-open: on a DB error (or an empty salonId) the check returns
- * `allowed: true` (with a warning logged) so transient DB issues never take
- * down all AI features.
+ * Fail-closed: on a DB error (or an empty salonId) the check returns
+ * `allowed: false, unavailable: true` (with a warning logged). Usage that
+ * cannot be counted must not turn into unlimited spend.
  */
 export async function checkAIBudget(
   salonId: string,
@@ -124,8 +137,8 @@ export async function checkAIBudget(
 
   let usage: AIBudgetUsage = { totalCostUSD: 0, imageCount: 0 };
 
-  // `forSalon` w `try`: pusty salonId rzuca synchronicznie i ma dać ten sam
-  // fail-open co błąd bazy, a nie wyjątek u wołającego.
+  // `forSalon` w `try`: pusty salonId rzuca synchronicznie i ma dać tę samą
+  // odmowę co błąd bazy, a nie wyjątek u wołającego.
   try {
     const stats = await forSalon(salonId).raw((tx) =>
       tx
@@ -165,11 +178,19 @@ export async function checkAIBudget(
       imageCount,
     };
   } catch (error) {
-    logger.warn("[AI Budget] Failed to compute usage — failing open", {
+    // Alert w Cloud Logging filtruje po podciągu
+    // "[AI Budget] Failed to compute usage" — ten początek zostaje bez zmian.
+    logger.warn("[AI Budget] Failed to compute usage — failing closed", {
       error,
       salonId,
     });
-    return { allowed: true, usage, budget };
+    return {
+      allowed: false,
+      unavailable: true,
+      reason: BUDGET_UNAVAILABLE_MESSAGE,
+      usage,
+      budget,
+    };
   }
 
   // Total monthly budget (applies to every AI operation)
