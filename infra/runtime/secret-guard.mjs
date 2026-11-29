@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 
 /** Zmienne klasy `secret` z infra/gcp/env-manifest.json (test pilnuje zgodności). */
 export const GUARDED_SECRET_ENV = Object.freeze([
+  "ADMIN_EMAILS",
   "BETA_ALLOWED_OWNER_EMAILS",
   "BETTER_AUTH_SECRET",
   "CRON_SECRET",
@@ -79,6 +80,11 @@ export const FORBIDDEN_SHA256 = Object.freeze(new Set([
   "e22a2bafe6944a430a46492a9f5a709b7da885340d4b9368f30277d27a3d9458", // .github/workflows/quality-gate.yml BETA_ALLOWED_OWNER_EMAILS
   "22eb21b454e7ac9d1d1e8310bd03b98b1a63d3dc9e8d45048c1fbf2d7e3653b9", // __tests__/api/register-subscription.test.ts BETA_ALLOWED_OWNER_EMAILS
   "068c47060389bc0f52ff994632833732519ea89aedcf81ddb81153dcb36875c1", // __tests__/lib/beta-access.test.ts BETA_ALLOWED_OWNER_EMAILS
+  "258d8dc916db8cea2cafb6c3cd0cb0246efe061421dbd83ec3a350428cabda4f", // __tests__/api/admin-salon-plans.test.ts ADMIN_EMAILS (+4)
+  "ddf92c1dfad3442b135c88e794079334aae6b6ff6e96980c9b81497450506ff6", // __tests__/api/admin-salon-plans.test.ts ADMIN_EMAILS
+  "0d68d59302e7193f83015bc217a032d39a53e9d6bb846d0dde4b57a1ae034c84", // __tests__/api/diagnostics-auth.test.ts ADMIN_EMAILS (+1)
+  "0b6b1c8460f39627e623a3e5697c4c37fd1d83b6a8e728b5f091491055d63a77", // __tests__/lib/auth-middleware.test.ts ADMIN_EMAILS
+  "cee0b322358bc55f0d3109c0293e086368d9cb7514ed8c946fce56b7ee04d2bd", // __tests__/lib/auth-middleware.test.ts ADMIN_EMAILS
   // FORBIDDEN_SHA256:END
 ]));
 

@@ -525,6 +525,7 @@ odmawia startu z nazwą brakującej zmiennej.
 | vapid-private-key | push wyłączony |
 | openrouter-api-key | od K-1 poza Secret Manager i Cloud Run (klucz skasowany 14.11, AI przez Vertex w kroku F); bez klucza aplikacja startuje, czat AI nie działa (ostrzeżenie) |
 | google-client-secret | logowanie Google wyłączone: przycisk Google ukryty, a dostawca niezarejestrowany, gdy brakuje `GOOGLE_CLIENT_ID` albo sekretu (`src/lib/google-auth.ts`) |
+| admin-emails | nikt nie jest administratorem platformy: każdy dostaje 403 (sekcja 6a) |
 
 **Bloker pierwszego wdrożenia:** `run-deploy.sh` mapuje wszystkie sekrety z manifestu
 (`NAZWA=sekret:latest`). Cloud Run odrzuca rewizję, której sekret nie ma żadnej
@@ -556,8 +557,11 @@ gh variable set DB_POOL_MAX --env $E --body 4
 gh variable set GCP_RUNTIME_SA --env $E --body myhelper-runtime@my-helper-2-488419.iam.gserviceaccount.com
 gh variable set GCP_DEPLOY_SA --env $E --body myhelper-deploy@my-helper-2-488419.iam.gserviceaccount.com
 gh variable set GCP_WIF_PROVIDER --env $E --body "$(…wartość wypisana przez etap wif…)"
-gh variable set ADMIN_EMAILS --env $E < "$HOME/secure/admin-emails"
 ```
+
+`ADMIN_EMAILS` nie jest zmienną GitHub: to sekret `admin-emails` (sekcja 6a).
+Wartości zmiennych środowiska trafiają jawnie do logów przebiegów publicznego
+repo, a lista administratorów to dane osobowe.
 
 `DB_POOL_MAX=4`: `max_connections` 25 na `db-f1-micro` (Ethan). Pozostałe zmienne
 klasy `var` z `infra/gcp/env-manifest.json` — analogicznie.
@@ -575,6 +579,164 @@ klasy `var` z `infra/gcp/env-manifest.json` — analogicznie.
   się tylko przy obu wartościach (`src/lib/google-auth.ts`); bez którejkolwiek
   jest ukryty, a dostawca niezarejestrowany.
 - `MYHELPER_APP_DB_ROLE` — puste = domyślnie `myhelper_app`.
+
+## 6a. Sekret `admin-emails` — administratorzy platformy (właściciel)
+
+`ADMIN_EMAILS` (e-maile administratorów platformy po przecinku, bramka
+`requirePlatformAdmin` w `src/lib/auth-middleware.ts`) to sekret klasy
+`secret` w `infra/gcp/env-manifest.json`, wzorem `beta-allowed-owner-emails`.
+Wartość żyje wyłącznie w Secret Manager: nie trafia do zmiennych GitHub, do
+workflow, do repozytorium, do zgłoszeń ani do rozmowy z zespołem. Kroki
+wykonuje **wyłącznie właściciel**, we własnym terminalu, z katalogu repo,
+w bash albo zsh, bez `set -x`. `<PROJECT_ID>` to wartość zmiennej
+`GCP_PROJECT_ID` środowiska `production-gcp`.
+
+**Kolejność.** Kontener i dostęp kont (krok 1) zakłada się **przed scaleniem**
+zmiany, która przenosi zmienną do sekretów: po niej każde wdrożenie, także
+pilna poprawka, zatrzymałoby się na odczycie wersji sekretu, bo
+`run-deploy.sh` czyta metadane wersji każdego sekretu z manifestu kontem
+wdrożeniowym, a brak kontenera albo uprawnienia przerywa wdrożenie przed
+`gcloud run deploy`. Pusty kontener nie szkodzi obecnemu kodowi. Kontener bez
+wersji nie blokuje: sekret opcjonalny bez włączonej wersji jest pomijany,
+a wtedy nikt nie jest administratorem platformy (każdy dostaje 403).
+Lista kontrolna:
+
+- Przed scaleniem: Krok 1.
+- Przed albo po scaleniu: Krok 2 i Krok 3.
+- Po scaleniu: Krok 4 i Krok 5 (sprawdzenie).
+
+**Krok 1 — pusty kontener i dostęp kont.** Replikacja tylko w regionie,
+dostęp osobno na tym jednym sekrecie (nie rola na projekcie): konto runtime
+odczytuje wartość, konto wdrożeniowe widzi tylko metadane wersji. To samo
+robią etapy `secrets` i `sa` skryptu `infra/gcp/bootstrap.sh` (czytają
+manifest); tu bez ponownego przebiegu całego etapu `sa`. `<GCP_RUNTIME_SA>`
+i `<GCP_DEPLOY_SA>` to pełne adresy kont ze zmiennych o tych nazwach
+w środowisku `production-gcp`. Trzy wartości (`GCP_PROJECT_ID`,
+`GCP_RUNTIME_SA`, `GCP_DEPLOY_SA`) wypisuje polecenie niżej, w postaci
+`NAZWA=wartość`, bez innych zmiennych. `<OWNER>/<REPO>` to repozytorium
+projektu; z katalogu repo można pominąć `-R <OWNER>/<REPO>`.
+
+```bash
+set +x
+gh variable list -R <OWNER>/<REPO> --env production-gcp --json name,value -q '.[] | select(.name=="GCP_PROJECT_ID" or .name=="GCP_RUNTIME_SA" or .name=="GCP_DEPLOY_SA") | .name+"="+.value'
+```
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+gcloud --project="$P" secrets create admin-emails --replication-policy=user-managed --locations=europe-central2
+gcloud --project="$P" secrets add-iam-policy-binding admin-emails --member='serviceAccount:<GCP_RUNTIME_SA>' --role=roles/secretmanager.secretAccessor
+gcloud --project="$P" secrets add-iam-policy-binding admin-emails --member='serviceAccount:<GCP_DEPLOY_SA>' --role=roles/secretmanager.viewer
+```
+
+Przy ponownym wklejeniu tego bloku błąd „already exists” z pierwszego
+polecenia jest niegroźny: dwa kolejne polecenia i tak się wykonają.
+
+**Krok 2 — wersja z wartością.** Wartość idzie wyłącznie przez stdin gcloud:
+nigdy w argumencie polecenia (trafiłaby do historii powłoki i do `ps`)
+i nigdy `--data-file=` ze ścieżką. Funkcja `add` jest ta sama co w D-5
+i odrzuca pustą wartość przed wywołaniem gcloud. Lista musi być zapisana
+w jednej linii, a adresy rozdzielone przecinkami: funkcja `add` usuwa znaki
+końca wiersza, więc adresy podane po jednym w wierszu zostałyby sklejone
+w jeden błędny adres. Strażnik sekretów zatrzyma start aplikacji, jeśli lista
+produkcyjna jest równa któremuś z adresów testowych z repozytorium: używaj
+prawdziwego, własnego adresu. W zsh na Macu domyślny jest wariant bez pliku
+(bloki A i B niżej): nie zostaje plik do usunięcia. Wariant z pliku jest
+dla dłuższej listy. Plik zapisany poza repo zakłada się edytorem `nano`
+(nie TextEdit: zapisuje sformatowany tekst, do sekretu trafiłby kod
+formatowania zamiast listy), w jednej linii, nigdy przez `echo`
+z przekierowaniem (zostawia listę w historii powłoki); obowiązują zasady z sekcji 5 o plikach
+z wartościami (szyfrowanie dysku, krótki czas życia pliku). Oryginał znika
+tylko po udanym `add`:
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+add() { local v; v="$(tr -d '\r\n')"; [ -n "$v" ] || { echo "error: empty value for $1 — gcloud not called" >&2; return 1; }; printf '%s' "$v" | CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project=$P secrets versions add "$1" --data-file=-; }
+add admin-emails < "$HOME/secure/admin-emails" && rm "$HOME/secure/admin-emails"
+```
+
+Wariant bez pliku, dwa bloki w tej samej sesji terminala. Wkleić blok A:
+kończy się na `read -r -s`, które czeka na listę bez echa na ekranie. Dopiero
+potem wkleić listę i nacisnąć Enter (nic się nie wyświetli), a na końcu wkleić
+blok B. Nie łączyć bloków w jedno wklejenie: przy wklejaniu bez trybu
+blokowego `read` wczytałoby następną linię bloku zamiast listy, a lista
+wykonałaby się jako polecenie (historia, ekran).
+
+Blok A:
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+add() { local v; v="$(tr -d '\r\n')"; [ -n "$v" ] || { echo "error: empty value for $1 — gcloud not called" >&2; return 1; }; printf '%s' "$v" | CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project=$P secrets versions add "$1" --data-file=-; }
+read -r -s ADMIN_LIST
+```
+
+Blok B (funkcja `add` i zmienna `P` pochodzą z bloku A, więc działa tylko
+w tej samej sesji; zmienna z listą jest usuwana):
+
+```bash
+set +x
+printf '%s' "$ADMIN_LIST" | add admin-emails
+unset ADMIN_LIST
+```
+
+**Krok 3 — kontrola bez ujawniania adresów.** Tylko **liczba** adresów
+w najnowszej wersji; wartość idzie wprost do liczenia, bez ekranu i pliku
+(puste pozycje pomijane, tak jak bramka). Zespołowi właściciel przekazuje
+tylko tę liczbę. Wynik musi równać się liczbie adresów na liście; mniejsza
+liczba oznacza sklejone adresy (lista nie była w jednej linii z przecinkami),
+wtedy dodać poprawną wersję (krok 2). Wynik 0 = nie wdrażamy, dodaj poprawną
+wersję.
+
+```bash
+set +x; set -o pipefail
+P='<PROJECT_ID>'
+CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 gcloud --project="$P" secrets versions access latest --secret=admin-emails | tr ',' '\n' | grep -c '[^[:space:]]'
+```
+
+**Krok 4 — wdrożenie.** Wdrożenie uruchamia się zwykłą ścieżką
+`workflow_dispatch` (sekcja 7), właściciel zatwierdza środowisko w Actions.
+Właściciel przekazuje zespołowi tylko „Krok 1 zrobiony” i liczbę adresów
+z Kroku 3. Sekret jest wpięty w wersji „najnowsza” i czytany
+przy starcie instancji (jak lista bety, `docs/procedura-zaproszenia-salonu.md`,
+2b pkt 4). Nowa lista działa więc w każdej nowo uruchomionej instancji od
+chwili dodania wersji, ale pewność, że wszystkie instancje ją mają, daje
+dopiero wdrożenie nowej rewizji, która przejęła 100% ruchu; do tego czasu
+część instancji może mieć starą listę. Nową wersję wdrażamy od razu, a błędną
+wartość naprawiamy nową, poprawną wersją, nie wyłączeniem najnowszej:
+wyłączenie zatrzymałoby zimny start rewizji obsługującej ruch. Kolejna zmiana
+listy = nowa wersja (krok 2) i wdrożenie. Dlatego przy pilnym odebraniu
+uprawnień administratora nową wersję i wdrożenie robi się tego samego dnia.
+
+**Krok 5 — sprawdzenie.** Po wdrożeniu zaloguj się własnym kontem i otwórz
+`/admin/plany`. Strona ma się otworzyć zamiast „Brak dostępu”. „Brak dostępu”
+oznacza, że Twojego adresu nie ma na liście albo różni się od adresu konta.
+
+Po wdrożeniu poprzednie wersje właściciel wyłącza (nie niszczy), a po upływie
+7 dni od wdrożenia niszczy, bo zawierają adresy osób, które przestały być
+administratorami. Cofnięcie wdrożenia ich nie potrzebuje: rewizje wskazują
+wersję „najnowsza”, więc nie przywraca usuniętych adresów. Numery wersji
+podaje pierwszy blok (`<N>` to numer starej wersji). Wyłączenie zaraz po
+wdrożeniu:
+
+```bash
+set +x
+P='<PROJECT_ID>'
+gcloud --project="$P" secrets versions list admin-emails --format='value(name,state)'
+gcloud --project="$P" secrets versions disable <N> --secret=admin-emails
+```
+
+Zniszczenie dopiero po 7 dniach:
+
+```bash
+set +x
+P='<PROJECT_ID>'
+gcloud --project="$P" secrets versions destroy <N> --secret=admin-emails
+```
+
+Przy pierwszej wersji nie ma czego wyłączać ani niszczyć. Datę zniszczenia
+(7 dni po wdrożeniu) zapisz od razu w kalendarzu jako zadanie z terminem.
 
 ## 7. D-7 — pierwszy przebieg (sesja główna)
 

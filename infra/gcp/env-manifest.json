@@ -2,8 +2,10 @@
   "$comment": "Jedyny pełny spis zmiennych środowiskowych (brief C §6). Czyta go infra/gcp/run-deploy.sh i strażnik G-C4 (__tests__/lib/env-manifest.test.ts). Wartości nigdy tu nie trafiają — sekrety są w Secret Manager pod secretName.",
   "variables": {
     "ADMIN_EMAILS": {
-      "class": "var",
-      "required": false
+      "class": "secret",
+      "secretName": "admin-emails",
+      "required": false,
+      "note": "Administratorzy platformy (requirePlatformAdmin): e-maile po przecinku. Dane osobowe: wartość wyłącznie w Secret Manager, nigdy w vars.* ani w workflow (logi repo publicznego). Założenie sekretu i dostęp kont: docs/runbook-krok-d.md, sekcja 6a. Sekret bez włączonej wersji = pominięty przy wdrożeniu = brak administratora platformy (każdy dostaje 403)."
     },
     "AI_MONTHLY_BUDGET_USD": {
       "class": "var",
