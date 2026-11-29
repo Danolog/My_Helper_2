@@ -53,7 +53,7 @@ const mockGetSalonContext = vi.fn();
 const mockTrackAIUsage = vi.fn();
 const mockGetChatModel = vi.fn();
 
-vi.mock("@/lib/ai/openrouter", () => ({
+vi.mock("@/lib/ai/helpers", () => ({
   requireProAI: (...args: unknown[]) => mockRequireProAI(...args),
   isProAIError: (...args: unknown[]) => mockIsProAIError(...args),
   getSalonContext: (...args: unknown[]) => mockGetSalonContext(...args),

@@ -9,7 +9,7 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
-import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/openrouter";
+import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { reviews, clients, employees, services, appointments } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";

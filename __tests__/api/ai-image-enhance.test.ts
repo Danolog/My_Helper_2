@@ -18,7 +18,7 @@ import { POST } from "@/app/api/ai/image/enhance/route";
 import { createMockRequest, parseResponse } from "./helpers";
 
 const mockRequireProAI = vi.fn();
-vi.mock("@/lib/ai/openrouter", () => ({
+vi.mock("@/lib/ai/helpers", () => ({
   requireProAI: (...args: unknown[]) => mockRequireProAI(...args),
   isProAIError: (r: unknown) => r instanceof Response,
 }));

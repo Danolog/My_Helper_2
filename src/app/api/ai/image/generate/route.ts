@@ -15,7 +15,7 @@ import {
   requireProAI,
   isProAIError,
   getSalonContext,
-} from "@/lib/ai/openrouter";
+} from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { resolveStorageDriver, upload } from "@/lib/storage";

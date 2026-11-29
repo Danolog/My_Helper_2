@@ -2,7 +2,7 @@ import { UIMessage } from "ai";
 import { z } from "zod";
 import { streamBusinessChat } from "@/lib/ai/business/chat";
 import { aiErrorResponse, getChatModel, type ChatModel } from "@/lib/ai/model";
-import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/openrouter";
+import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/helpers";
 // Limity wejścia
 const MAX_PART_TEXT = 10_000;
 const MAX_PARTS = 20;

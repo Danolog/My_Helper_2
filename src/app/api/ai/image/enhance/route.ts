@@ -1,6 +1,6 @@
 import sharp, { type Sharp } from "sharp";
 import { z } from "zod";
-import { requireProAI, isProAIError } from "@/lib/ai/openrouter";
+import { requireProAI, isProAIError } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { loadOwnUploadImage } from "@/lib/own-upload-image";
 import { resolveStorageDriver, upload } from "@/lib/storage";

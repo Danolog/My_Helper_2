@@ -46,7 +46,7 @@ vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: mockWarn, error:
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue(new Headers()) }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
-import { requireProAI } from "@/lib/ai/openrouter";
+import { requireProAI } from "@/lib/ai/helpers";
 import { getCurrentPlan, getSalonAccess, isProPlan } from "@/lib/subscription";
 
 const SALON = "salon-1";

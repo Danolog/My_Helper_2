@@ -13,7 +13,7 @@ import {
   isProAIError,
   getSalonContext,
   trackAIUsage,
-} from "@/lib/ai/openrouter";
+} from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { clients, appointments, services } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";

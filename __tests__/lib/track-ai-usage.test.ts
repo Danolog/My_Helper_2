@@ -39,7 +39,7 @@ import {
   trackAIUsage,
   TRACKED_AI_USAGE_PROVIDERS,
   TRACKED_AI_USAGE_TYPES,
-} from "@/lib/ai/openrouter";
+} from "@/lib/ai/helpers";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
 
@@ -215,7 +215,7 @@ describe("trackAIUsage", () => {
       expect(specifiers("src/lib/ai/provider-id.ts")).toEqual([]);
     });
 
-    it.each(["src/lib/ai/gate.ts", "src/lib/ai/usage-limits.ts", "src/lib/ai/openrouter.ts"])(
+    it.each(["src/lib/ai/gate.ts", "src/lib/ai/usage-limits.ts", "src/lib/ai/helpers.ts"])(
       "%s nie importuje @/lib/ai/model ani SDK AI",
       (path) => {
         const found = specifiers(path);
@@ -226,7 +226,7 @@ describe("trackAIUsage", () => {
     // Napis zamiast stałej rozjechałby zapis, allowlistę i klucz kosztu przy
     // zmianie dostawcy w getChatModel(). Komentarze też się liczą: plik nie
     // potrzebuje tego napisu poza stałą w model.ts.
-    it.each(["src/lib/ai/openrouter.ts", "src/lib/ai/usage-limits.ts"])(
+    it.each(["src/lib/ai/helpers.ts", "src/lib/ai/usage-limits.ts"])(
       "%s nie ma napisu \"vertex\" — tylko CHAT_PROVIDER_ID",
       (path) => {
         const source = read(path);

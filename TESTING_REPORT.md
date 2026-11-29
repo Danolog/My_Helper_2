@@ -100,7 +100,7 @@ File: `.env.example` — 18 variables total
 | `BASE_URL` | Yes | Playwright base URL |
 | `GOOGLE_CLIENT_ID` | No | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | No | Google OAuth client secret |
-| `OPENROUTER_API_KEY` | No | AI via OpenRouter (Pro plan) |
+| `OPENROUTER_API_KEY` | No | AI via OpenRouter (Pro plan) — archiwalne: dostawca usunięty, AI działa na Vertex AI przez `getChatModel()` w `src/lib/ai/model.ts` |
 | `OPENROUTER_MODEL` | No | AI model ID |
 | `BLOB_READ_WRITE_TOKEN` | No | Vercel Blob storage |
 | `STRIPE_SECRET_KEY` | No | Stripe secret key |
