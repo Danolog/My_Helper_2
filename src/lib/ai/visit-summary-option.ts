@@ -4,7 +4,8 @@
  *
  * Moduł bez importów — bezpieczny dla klienta i serwera (karta w ustawieniach,
  * trasa `/api/salon/ai-visit-summary`, bramka w trasie
- * `/api/ai/appointments/auto-summary`).
+ * `/api/ai/appointments/auto-summary`). Odczyt z bazy:
+ * `@/lib/server/visit-summary-option`.
  *
  * Opcja jest domyślnie wyłączona: brak klucza oznacza wyłączenie, także przy
  * planie Pro. Włącza ją wyłącznie właściciel salonu po przeczytaniu
@@ -30,7 +31,7 @@ export const AI_VISIT_SUMMARY_NOTICE =
   "Funkcję wyłączysz tutaj w każdej chwili.";
 
 /** Etykieta pola, które właściciel zaznacza przed włączeniem (objęta wersją ostrzeżenia). */
-export const AI_VISIT_SUMMARY_CONFIRM_LABEL = "Przeczytałem i włączam podsumowanie wizyty";
+export const AI_VISIT_SUMMARY_CONFIRM_LABEL = "Rozumiem ostrzeżenie i włączam podsumowanie wizyty";
 
 /** Najwyżej tyle ostatnich zmian zostaje w historii zapisu. */
 export const AI_VISIT_SUMMARY_HISTORY_LIMIT = 50;
@@ -44,7 +45,7 @@ export const AI_VISIT_SUMMARY_DISABLED_MESSAGE =
 /** Kod 409 przy włączeniu z wersją ostrzeżenia inną niż bieżąca. */
 export const AI_VISIT_SUMMARY_NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
-/** Jedna zmiana opcji. Wszystkie pola nadaje serwer (`changedBy` z sesji). */
+/** Jedna zmiana opcji. Wpis składa serwer: z body tylko `enabled`, `changedBy` z sesji. */
 export interface VisitSummaryOptionChange {
   enabled: boolean;
   /** Wersja ostrzeżenia obowiązująca w chwili zmiany. */

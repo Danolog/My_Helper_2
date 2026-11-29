@@ -12,7 +12,9 @@
  *    (`deposits`, `modules`) bez zmian; salon B bez zmian.
  * 2. Obcy kształt zapisu (`aiVisitSummary` jako napis, `history` jako obiekt)
  *    → historia startuje od pustej tablicy.
- * 3. Dwie równoległe zmiany: obie w historii (brak utraconego zapisu).
+ * 3. Rywalizacja: druga transakcja trzyma `FOR UPDATE` na wierszu salonu,
+ *    zapis trasy czeka (sprawdzone w `pg_blocking_pids`), a po zatwierdzeniu
+ *    zmiany konkurencyjnej oba wpisy są w historii (brak utraconego zapisu).
  * 4. GET po zapisie: stan z bazy.
  *
  * Mocki: sesja (`auth.api.getSession`), nagłówki, logger. Baza, RLS i kontekst
@@ -30,6 +32,7 @@ import {
   AI_VISIT_SUMMARY_NOTICE_VERSION,
 } from "@/lib/ai/visit-summary-option";
 import { salons, user } from "@/lib/schema";
+import type { Sql } from "postgres";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 const ctl = vi.hoisted(() => ({ userId: "" }));
@@ -92,6 +95,48 @@ async function settingsOf(salonId: string): Promise<Record<string, unknown>> {
 
 async function resetSettings(salonId: string, settings: Record<string, unknown>) {
   await h!.db.update(salons).set({ settingsJson: settings }).where(eq(salons.id, salonId));
+}
+
+/**
+ * Transakcja testu trzymająca `FOR UPDATE` na wierszu salonu (pula observer,
+ * wzór z `deposit-confirmation.pg.test.ts`). `release(beforeCommit?)` —
+ * opcjonalny zapis w TEJ transakcji przed COMMIT. `waiters(n)` czeka, aż n
+ * połączeń stoi w łańcuchu blokad zaczynającym się od tej transakcji.
+ */
+type BeforeCommit = (sql: Sql) => Promise<unknown>;
+async function holdSalonRow(salonId: string) {
+  let release!: (beforeCommit?: BeforeCommit) => void;
+  const releaseP = new Promise<BeforeCommit | undefined>((r) => (release = r));
+  let pid!: number;
+  let held!: () => void;
+  const heldP = new Promise<void>((r) => (held = r));
+  const done = h!.observer.begin(async (txSql) => {
+    // TransactionSql w typach postgres.js gubi sygnaturę wywołania (Omit) — w runtime jest wywoływalna.
+    const sql = txSql as unknown as Sql;
+    const [me] = await sql<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    pid = me!.pid;
+    await sql`select id from salons where id = ${salonId} for update`;
+    held();
+    const beforeCommit = await releaseP;
+    if (beforeCommit) await beforeCommit(sql);
+  });
+  await heldP;
+  async function waiters(n: number, timeoutMs = 5_000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const [r] = await h!.observer<{ n: number }[]>`
+        with recursive chain(pid) as (
+          select a.pid from pg_stat_activity a where ${pid} = any(pg_blocking_pids(a.pid))
+          union
+          select a.pid from pg_stat_activity a join chain c on c.pid = any(pg_blocking_pids(a.pid))
+        )
+        select count(*)::int as n from chain`;
+      if ((r?.n ?? 0) >= n) return true;
+      await new Promise((res) => setTimeout(res, 10));
+    }
+    return false;
+  }
+  return { release, done, waiters };
 }
 
 const suite = h ? describe : describe.skip;
@@ -176,16 +221,43 @@ suite("opcja podsumowania wizyty: zapis atomowy z historią — prawdziwy Postgr
     expect(option.history[0]!.changedBy).toBe(OWNER_A);
   });
 
-  it("dwie równoległe zmiany → obie w historii", async () => {
-    const [first, second] = await Promise.all([enable(), disable()]);
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(200);
+  it("rywalizacja: zapis czeka na blokadę wiersza salonu i po jej zwolnieniu dopisuje się za zmianą, która ją trzymała", async () => {
+    const competing: Change = {
+      enabled: true,
+      noticeVersion: AI_VISIT_SUMMARY_NOTICE_VERSION,
+      changedAt: "2026-11-29T17:00:00.000Z",
+      changedBy: "it-t3-aivs-lock-holder",
+    };
+    const lock = await holdSalonRow(ids.salonA);
+    let pending: Promise<Response> | undefined;
+    try {
+      pending = disable();
+      // UPDATE trasy stoi na blokadzie wiersza — inaczej test niczego nie dowodzi.
+      expect(await lock.waiters(1), "zapis trasy nie czekał na blokadę wiersza salonu").toBe(true);
+    } finally {
+      // Zmiana konkurencyjna zatwierdzona dopiero, gdy trasa już czeka; zwolnienie
+      // także przy czerwonej asercji, żeby nie zostawić wiszącej transakcji.
+      lock.release(async (sql) => {
+        await sql`update salons set settings_json = ${sql.json({
+          ...OTHER_SETTINGS,
+          aiVisitSummary: { ...competing, history: [competing] },
+        })} where id = ${ids.salonA}`;
+      });
+      await lock.done;
+    }
+    const res = await pending!;
+    expect(res.status).toBe(200);
 
-    const option = (await settingsOf(ids.salonA)).aiVisitSummary as Stored;
+    // Postgres liczy wyrażenie UPDATE na wersji wiersza po COMMIT blokującej
+    // transakcji: zapis odczytany przed blokadą zgubiłby wpis konkurencyjny.
+    const settings = await settingsOf(ids.salonA);
+    const option = settings.aiVisitSummary as Stored;
     expect(option.history).toHaveLength(2);
-    expect(option.history.map((e) => e.enabled).sort()).toEqual([false, true]);
-    // Stan bieżący to wpis, który zatwierdzono jako ostatni.
-    expect(option.history.at(-1)!.enabled).toBe(option.enabled);
+    expect(option.history[0]).toEqual(competing);
+    expect(option.history[1]).toMatchObject({ enabled: false, changedBy: OWNER_A });
+    expect(option.enabled).toBe(false);
+    expect(settings.deposits).toEqual(OTHER_SETTINGS.deposits);
+    expect(settings.modules).toEqual(OTHER_SETTINGS.modules);
   });
 
   it("GET po zapisie zwraca stan z bazy", async () => {

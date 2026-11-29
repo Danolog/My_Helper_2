@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET, PUT } from "@/app/api/salon/ai-visit-summary/route";
 import {
   AI_VISIT_SUMMARY_HISTORY_LIMIT,
+  AI_VISIT_SUMMARY_KEY,
   AI_VISIT_SUMMARY_NOTICE_OUTDATED,
   AI_VISIT_SUMMARY_NOTICE_VERSION,
 } from "@/lib/ai/visit-summary-option";
@@ -305,6 +306,38 @@ describe("PUT /api/salon/ai-visit-summary", () => {
     expect(writtenChange().enabled).toBe(false);
   });
 
+  it.each([
+    ["wyłączenie ze starszą wersją", false, "2026-01-01"],
+    ["włączenie z bieżącą wersją", true, AI_VISIT_SUMMARY_NOTICE_VERSION],
+  ])(
+    "%s i podrobionymi changedBy/changedAt → zapis z bieżącą wersją, changedBy z sesji, changedAt serwera",
+    async (_label, enabled, noticeVersion) => {
+      vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
+      m.asOwnerOf(SALON_A, OWNER_ID);
+      m.txRows.push([{ id: SALON_A }]);
+
+      const res = await put({
+        enabled,
+        noticeVersion,
+        changedBy: "attacker-user",
+        changedAt: "2020-01-01T00:00:00.000Z",
+      });
+
+      expect(res.status).toBe(200);
+      // Dokładnie wartości przekazane do zapisu (parametr wpisu w UPDATE).
+      expect(writtenChange()).toEqual({
+        enabled,
+        noticeVersion: AI_VISIT_SUMMARY_NOTICE_VERSION,
+        changedAt: FIXED_NOW.toISOString(),
+        changedBy: OWNER_ID,
+      });
+      const params = JSON.stringify(lastSettingsWrite().params);
+      for (const forged of ["attacker-user", "2020-01-01", "2026-01-01"]) {
+        expect(params).not.toContain(forged);
+      }
+    }
+  );
+
   it("zapis atomowy: jeden jsonb_set na kluczu aiVisitSummary, historia dopisywana w SQL z limitem", async () => {
     m.asOwnerOf(SALON_A, OWNER_ID);
     m.txRows.push([{ id: SALON_A }]);
@@ -314,11 +347,14 @@ describe("PUT /api/salon/ai-visit-summary", () => {
     expect(h.setArgs).toHaveLength(1);
     const write = lastSettingsWrite();
     // Nowa wartość budowana z bieżącej kolumny w tym samym UPDATE.
+    // Ścieżka jsonb_set i odczyt historii: klucz jako parametr, nie literał w SQL.
     expect(write.sql).toMatch(
-      /^jsonb_set\(coalesce\("salons"\."settings_json", '\{\}'::jsonb\), '\{aiVisitSummary\}', /
+      /^jsonb_set\(coalesce\("salons"\."settings_json", '\{\}'::jsonb\), array\[\$\d+::text\], /
     );
+    expect(write.sql).not.toContain(AI_VISIT_SUMMARY_KEY);
+    expect(write.params).toContain(AI_VISIT_SUMMARY_KEY);
     // Historia: poprzednia tablica (obcy kształt → pusta) || nowy wpis, ostatnie N.
-    expect(write.sql).toContain(`"salons"."settings_json" -> 'aiVisitSummary' -> 'history'`);
+    expect(write.sql).toMatch(/"salons"\."settings_json" -> \$\d+::text -> 'history'/);
     expect(write.sql).toContain("jsonb_typeof(");
     expect(write.sql).toContain("jsonb_build_array(");
     expect(write.sql).toContain("with ordinality");

@@ -21,7 +21,7 @@ import {
 import { MODULES, TOGGLEABLE_MODULES } from "@/lib/features";
 
 const CONTENT_SHA256_BY_VERSION: Record<string, string> = {
-  "2026-11-29": "3e19b0b829c4640961828287910039a428b335b0219f2d95bda4ff6f6e99a0db",
+  "2026-11-29": "011e86d401b2fbf7f15c6fefb56fab87894aba7af8e9e51a9abee0bd15d67708",
 };
 
 function contentSha256(): string {
@@ -53,7 +53,7 @@ describe("treść ostrzeżenia", () => {
   });
 
   it("etykieta pola potwierdzenia dosłownie", () => {
-    expect(AI_VISIT_SUMMARY_CONFIRM_LABEL).toBe("Przeczytałem i włączam podsumowanie wizyty");
+    expect(AI_VISIT_SUMMARY_CONFIRM_LABEL).toBe("Rozumiem ostrzeżenie i włączam podsumowanie wizyty");
   });
 
   it("skrót treści zgadza się z wpisem bieżącej wersji (zmiana treści wymaga nowej wersji)", () => {

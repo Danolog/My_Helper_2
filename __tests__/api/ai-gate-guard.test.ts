@@ -143,12 +143,17 @@ describe("strażnik bramki tras AI", () => {
 
   describe("6. podsumowanie wizyty: opcja salonu przed body, wizytą i modelem", () => {
     const AUTO_SUMMARY = "src/app/api/ai/appointments/auto-summary/route.ts";
-    const READ_OPTION = /\breadVisitSummaryOption\s*\(/;
+    const OPTION_HELPER = "src/lib/server/visit-summary-option.ts";
+    const READ_SALON_OPTION = /\breadSalonVisitSummaryOption\s*\(/;
 
-    it("trasa woła readVisitSummaryOption", () => {
+    it("trasa woła readSalonVisitSummaryOption, a pomocnik czyta przez forSalon i readVisitSummaryOption", () => {
       const r = ROUTES.find((x) => x.path === AUTO_SUMMARY);
       expect(r, AUTO_SUMMARY).toBeDefined();
-      expect(READ_OPTION.test(r!.code)).toBe(true);
+      expect(READ_SALON_OPTION.test(r!.code)).toBe(true);
+
+      const helper = codeOnly(readFileSync(join(ROOT, OPTION_HELPER), "utf8"));
+      expect(helper).toMatch(/\bforSalon\s*\(/);
+      expect(helper).toMatch(/\breadVisitSummaryOption\s*\(/);
     });
 
     it("w POST odczyt opcji stoi po requireProAI, a przed req.json, odczytem wizyty i getChatModel", () => {
@@ -160,7 +165,7 @@ describe("strażnik bramki tras AI", () => {
         return i;
       };
       // Pomocnik z odczytem opcji wołany w POST; sam pomocnik woła readVisitSummaryOption.
-      const gate = at(/\bisVisitSummaryEnabled\s*\(/);
+      const gate = at(READ_SALON_OPTION);
       expect(at(REQUIRE_PRO_AI)).toBeLessThan(gate);
       expect(gate).toBeLessThan(at(/\breq\.json\s*\(/));
       expect(gate).toBeLessThan(at(/\bgetChatModel\s*\(/));

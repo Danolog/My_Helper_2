@@ -1,5 +1,5 @@
 import { NoObjectGeneratedError, Output, generateText } from "ai";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
 import { buildClientContext } from "@/lib/ai/client-context";
 import {
@@ -18,8 +18,6 @@ import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import {
   AI_VISIT_SUMMARY_DISABLED,
   AI_VISIT_SUMMARY_DISABLED_MESSAGE,
-  AI_VISIT_SUMMARY_KEY,
-  readVisitSummaryOption,
 } from "@/lib/ai/visit-summary-option";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
@@ -30,32 +28,15 @@ import {
   treatmentHistory,
   appointmentMaterials,
   products,
-  salons,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { readSalonVisitSummaryOption } from "@/lib/server/visit-summary-option";
 
 /** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
 const AI_FEATURE = "auto_summary";
 
 /** Ogólny tekst 500 trasy (błędy bazy). */
 const SUMMARY_FAILED_MESSAGE = "Blad podczas generowania podsumowania. Sprobuj ponownie.";
-
-/**
- * Czy salon włączył podsumowanie wizyty przy bieżącej wersji ostrzeżenia
- * (`@/lib/ai/visit-summary-option`). Odczyt z bazy przy każdym żądaniu, bez
- * pamięci podręcznej: wyłączenie działa od następnego żądania. Brak wiersza
- * albo obcy kształt zapisu to wyłączenie.
- */
-async function isVisitSummaryEnabled(salonId: string): Promise<boolean> {
-  const [salon] = await forSalon(salonId).raw((tx) =>
-    tx
-      .select({ option: sql<unknown>`${salons.settingsJson} -> 'aiVisitSummary'` })
-      .from(salons)
-      .where(eq(salons.id, salonId))
-      .limit(1)
-  );
-  return readVisitSummaryOption({ [AI_VISIT_SUMMARY_KEY]: salon?.option }).enabled;
-}
 
 const requestSchema = z.object({
   appointmentId: z.string().uuid("Nieprawidlowy format ID wizyty"),
@@ -143,10 +124,12 @@ export async function POST(req: Request) {
 
   // Opcja salonu przed body, odczytem wizyty i modelem: bez włączenia przez
   // właściciela (przy bieżącej wersji ostrzeżenia) notatki nie są czytane
-  // i nie trafiają do modelu. Plan Pro sam nie daje dostępu.
+  // i nie trafiają do modelu. Plan Pro sam nie daje dostępu. Odczyt z bazy
+  // przy każdym żądaniu; brak wiersza salonu albo obcy kształt zapisu to
+  // wyłączenie.
   let enabled: boolean;
   try {
-    enabled = await isVisitSummaryEnabled(salonId);
+    enabled = (await readSalonVisitSummaryOption(salonId))?.enabled === true;
   } catch (error) {
     const { errorName, errorCode } = toErrorIdentity(error);
     logger.error("[AI Appointments] Error reading visit summary option", {

@@ -14,6 +14,7 @@ import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { readSalonVisitSummaryOption } from "@/lib/server/visit-summary-option";
 
 /**
  * /api/salon/ai-visit-summary — opcja podsumowania wizyty (AI) salonu.
@@ -27,9 +28,9 @@ import { forSalon } from "@/lib/server/repository";
  * `NOTICE_OUTDATED`); wyłączenie działa bez wersji.
  *
  * Zapis w `salons.settingsJson.aiVisitSummary` (bez migracji, jak `deposits`):
- * `{ enabled, noticeVersion, changedAt, changedBy, history }`. Wszystkie pola
- * nadaje serwer — `changedBy` z sesji, `changedAt` z zegara serwera, wersja
- * ze stałej. Historia zmian (także wyłączeń) dopisywana w tym samym UPDATE,
+ * `{ enabled, noticeVersion, changedAt, changedBy, history }`. Z body tylko
+ * `enabled`; resztę nadaje serwer — `changedBy` z sesji, `changedAt` z zegara
+ * serwera, wersja ze stałej. Historia zmian (także wyłączeń) dopisywana w tym samym UPDATE,
  * najwyżej `AI_VISIT_SUMMARY_HISTORY_LIMIT` ostatnich wpisów.
  *
  * Bramka trasy podsumowania (`/api/ai/appointments/auto-summary`) czyta opcję
@@ -74,7 +75,7 @@ function salonNotFound() {
  */
 function nextOptionValue(change: VisitSummaryOptionChange) {
   const entry = JSON.stringify(change);
-  const previous = sql`${salons.settingsJson} -> 'aiVisitSummary' -> 'history'`;
+  const previous = sql`${salons.settingsJson} -> ${AI_VISIT_SUMMARY_KEY}::text -> 'history'`;
   const appended = sql`(case when jsonb_typeof(${previous}) = 'array' then ${previous} else '[]'::jsonb end || jsonb_build_array(${entry}::jsonb))`;
   const history = sql`(select coalesce(jsonb_agg(h.entry order by h.pos), '[]'::jsonb) from jsonb_array_elements(${appended}) with ordinality as h(entry, pos) where h.pos > jsonb_array_length(${appended}) - ${AI_VISIT_SUMMARY_HISTORY_LIMIT}::int)`;
   return sql`${entry}::jsonb || jsonb_build_object('history', ${history})`;
@@ -93,16 +94,9 @@ export async function GET() {
     const { salonId, role } = guard.ctx;
 
     // Czytamy tylko poddrzewo opcji — reszta ustawień salonu jest tu zbędna.
-    const [salon] = await forSalon(salonId).raw((tx) =>
-      tx
-        .select({ option: sql<unknown>`${salons.settingsJson} -> 'aiVisitSummary'` })
-        .from(salons)
-        .where(eq(salons.id, salonId))
-        .limit(1)
-    );
-    if (!salon) return salonNotFound();
+    const option = await readSalonVisitSummaryOption(salonId);
+    if (!option) return salonNotFound();
 
-    const option = readVisitSummaryOption({ [AI_VISIT_SUMMARY_KEY]: salon.option });
     return NextResponse.json({
       success: true,
       data: role === "owner" ? option : { enabled: option.enabled },
@@ -162,12 +156,13 @@ export async function PUT(request: Request) {
     };
 
     // Zapis atomowy jednym UPDATE (jsonb_set): podmienia tylko klucz
-    // `aiVisitSummary`. salons: tabela nadrzędna — filtr jawny po id = salonId z sesji.
+    // `AI_VISIT_SUMMARY_KEY` (ścieżka jako parametr, nie tekst SQL).
+    // salons: tabela nadrzędna — filtr jawny po id = salonId z sesji.
     const updated = await forSalon(salonId).raw((tx) =>
       tx
         .update(salons)
         .set({
-          settingsJson: sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), '{aiVisitSummary}', ${nextOptionValue(change)})`,
+          settingsJson: sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), array[${AI_VISIT_SUMMARY_KEY}::text], ${nextOptionValue(change)})`,
         })
         .where(eq(salons.id, salonId))
         .returning({ id: salons.id })
