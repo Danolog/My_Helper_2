@@ -83,7 +83,7 @@ function nextOptionValue(change: VisitSummaryOptionChange) {
 
 /**
  * GET — stan opcji salonu z sesji, bez historii. Właściciel dostaje
- * `{ enabled, current, changedAt }`; recepcja i pracownik tylko `{ enabled }`
+ * `{ enabled, current, storedEnabled, changedAt }`; recepcja i pracownik tylko `{ enabled }`
  * (interfejs wyłącza im przycisk podsumowania), bez daty i wersji.
  */
 export async function GET() {

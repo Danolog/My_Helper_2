@@ -67,6 +67,12 @@ export interface VisitSummaryOption {
   enabled: boolean;
   /** Zapis dotyczy bieżącej wersji ostrzeżenia. */
   current: boolean;
+  /**
+   * Ostatnia zapisana zmiana to włączenie (`enabled === true`), niezależnie
+   * od wersji. Karta ustawień odróżnia nim włączenie przy starszej treści
+   * ostrzeżenia od ręcznego wyłączenia. Bramka używa tylko `enabled`.
+   */
+  storedEnabled: boolean;
   /** Czas ostatniej zmiany albo `null`, gdy opcji nigdy nie zmieniano. */
   changedAt: string | null;
 }
@@ -81,12 +87,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function readVisitSummaryOption(settingsJson: unknown): VisitSummaryOption {
   const stored = isRecord(settingsJson) ? settingsJson[AI_VISIT_SUMMARY_KEY] : undefined;
-  if (!isRecord(stored)) return { enabled: false, current: false, changedAt: null };
+  if (!isRecord(stored)) {
+    return { enabled: false, current: false, storedEnabled: false, changedAt: null };
+  }
 
   const current = stored.noticeVersion === AI_VISIT_SUMMARY_NOTICE_VERSION;
+  const storedEnabled = stored.enabled === true;
   return {
-    enabled: stored.enabled === true && current,
+    enabled: storedEnabled && current,
     current,
+    storedEnabled,
     changedAt: typeof stored.changedAt === "string" ? stored.changedAt : null,
   };
 }

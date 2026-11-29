@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { formatChangedAt, readJsonObject } from "@/components/appointments/visit-summary-availability";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,6 +34,8 @@ const API_URL = "/api/salon/ai-visit-summary";
 export interface VisitSummaryOptionState {
   enabled: boolean;
   current: boolean;
+  /** Ostatni zapis to włączenie (także przy starszej wersji ostrzeżenia). */
+  storedEnabled: boolean;
   changedAt: string | null;
 }
 
@@ -41,12 +44,12 @@ type LoadState = "loading" | "error" | "not-found" | "ready";
 const ENABLE_ERROR = "Nie udało się włączyć podsumowania wizyty. Spróbuj ponownie.";
 const DISABLE_ERROR = "Nie udało się wyłączyć podsumowania wizyty. Spróbuj ponownie.";
 
-function formatChangedAt(iso: string | null): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("pl-PL", { dateStyle: "long", timeStyle: "short" });
-}
+/** Zdanie przy przycisku wyłączenia: czego wyłączenie nie robi (umowa powierzenia, 90 dni). */
+export const AI_VISIT_SUMMARY_DISABLE_NOTE =
+  "Wyłączenie działa od następnego użycia. Nie usuwa zapytań, które Google już przechowuje (do 90 dni).";
+
+const NOTICE_ID = "ai-visit-summary-notice";
+const DISABLE_NOTE_ID = "ai-visit-summary-disable-note";
 
 function isOptionState(value: unknown): value is VisitSummaryOptionState {
   if (!value || typeof value !== "object") return false;
@@ -54,17 +57,9 @@ function isOptionState(value: unknown): value is VisitSummaryOptionState {
   return (
     typeof v.enabled === "boolean" &&
     typeof v.current === "boolean" &&
+    typeof v.storedEnabled === "boolean" &&
     (v.changedAt === null || typeof v.changedAt === "string")
   );
-}
-
-async function readJson(res: Response): Promise<Record<string, unknown> | null> {
-  try {
-    const body: unknown = await res.json();
-    return body && typeof body === "object" ? (body as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
 }
 
 export function AiVisitSummarySection() {
@@ -73,6 +68,8 @@ export function AiVisitSummarySection() {
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [outdatedMessage, setOutdatedMessage] = useState<string | null>(null);
+  // Odczyt w toku: przerywany przy odmontowaniu i przy ponownej próbie.
+  const loadControllerRef = useRef<AbortController | null>(null);
 
   /** Stan po odpowiedzi serwera: pole potwierdzenia zawsze wraca do odznaczonego. */
   const applyOption = useCallback((data: VisitSummaryOptionState) => {
@@ -81,14 +78,19 @@ export function AiVisitSummarySection() {
   }, []);
 
   const load = useCallback(async () => {
+    loadControllerRef.current?.abort();
+    const controller = new AbortController();
+    loadControllerRef.current = controller;
     setLoadState("loading");
     try {
-      const res = await fetch(API_URL);
+      const res = await fetch(API_URL, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       if (res.status === 404) {
         setLoadState("not-found");
         return;
       }
-      const body = await readJson(res);
+      const body = await readJsonObject(res);
+      if (controller.signal.aborted) return;
       if (!res.ok || !body || body.success !== true || !isOptionState(body.data)) {
         setLoadState("error");
         return;
@@ -96,17 +98,18 @@ export function AiVisitSummarySection() {
       applyOption(body.data);
       setLoadState("ready");
     } catch {
-      setLoadState("error");
+      if (!controller.signal.aborted) setLoadState("error");
     }
   }, [applyOption]);
 
   useEffect(() => {
     load();
+    return () => loadControllerRef.current?.abort();
   }, [load]);
 
   /** Wspólna obsługa odpowiedzi PUT. Zwraca true przy 200. */
   const handlePutResponse = async (res: Response, fallbackError: string) => {
-    const body = await readJson(res);
+    const body = await readJsonObject(res);
 
     if (res.ok && body?.success === true && isOptionState(body.data)) {
       applyOption(body.data);
@@ -212,8 +215,10 @@ export function AiVisitSummarySection() {
     }
 
     const changedAt = formatChangedAt(option.changedAt);
-    // Zapis przy starszej treści ostrzeżenia działa jak wyłączenie.
-    const needsNewConfirmation = !option.current && option.changedAt !== null;
+    // Włączenie zapisane przy starszej treści ostrzeżenia działa jak wyłączenie.
+    // Po ręcznym wyłączeniu (także przy starszej wersji) przyczyna jest inna,
+    // więc informacji o zmianie treści wtedy nie ma.
+    const needsNewConfirmation = !option.current && option.storedEnabled;
 
     return (
       <div className="space-y-6">
@@ -229,21 +234,40 @@ export function AiVisitSummarySection() {
           </div>
         )}
 
-        <p className="text-sm" data-testid="ai-visit-summary-notice">
+        <p id={NOTICE_ID} className="text-sm" data-testid="ai-visit-summary-notice">
           {AI_VISIT_SUMMARY_NOTICE}
         </p>
 
         {option.enabled ? (
-          <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium" data-testid="ai-visit-summary-enabled">
-              {changedAt ? `Włączone ${changedAt}` : "Włączone"}
+          <div className="space-y-3 rounded-lg border border-border p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm font-medium" data-testid="ai-visit-summary-enabled">
+                {changedAt ? `Włączone ${changedAt}` : "Włączone"}
+              </p>
+              <Button
+                variant="outline"
+                onClick={handleDisable}
+                disabled={saving}
+                aria-describedby={DISABLE_NOTE_ID}
+              >
+                {saving ? "Zapisywanie…" : "Wyłącz podsumowanie wizyty"}
+              </Button>
+            </div>
+            <p
+              id={DISABLE_NOTE_ID}
+              className="text-xs text-muted-foreground"
+              data-testid="ai-visit-summary-disable-note"
+            >
+              {AI_VISIT_SUMMARY_DISABLE_NOTE}
             </p>
-            <Button variant="outline" onClick={handleDisable} disabled={saving}>
-              {saving ? "Zapisywanie…" : "Wyłącz podsumowanie wizyty"}
-            </Button>
           </div>
         ) : (
           <div className="space-y-4">
+            {changedAt && !needsNewConfirmation && (
+              <p className="text-sm font-medium" data-testid="ai-visit-summary-disabled">
+                {`Wyłączone ${changedAt}`}
+              </p>
+            )}
             {needsNewConfirmation && (
               <div
                 role="status"
@@ -261,6 +285,8 @@ export function AiVisitSummarySection() {
                 id="ai-visit-summary-confirm"
                 checked={confirmed}
                 onCheckedChange={(value) => setConfirmed(value === true)}
+                disabled={saving}
+                aria-describedby={NOTICE_ID}
                 className="mt-0.5"
               />
               <label htmlFor="ai-visit-summary-confirm" className="text-sm">

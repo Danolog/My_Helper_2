@@ -232,7 +232,8 @@ export function CompleteAppointmentDialog({
     if (!summaryAvailability.canGenerate) return;
     setGeneratingSummary(true);
     try {
-      const res = await fetch("/api/ai/appointments/auto-summary", {
+      // mutationFetch dokłada x-csrf-token — bez niego proxy odrzuca POST (403 CSRF_MISSING).
+      const res = await mutationFetch("/api/ai/appointments/auto-summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ appointmentId: appointment.id }),

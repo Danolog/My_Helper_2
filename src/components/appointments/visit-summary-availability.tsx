@@ -35,6 +35,27 @@ export const VISIT_SUMMARY_CHECK_FAILED_TEXT =
 export type VisitSummaryAvailability = "idle" | "loading" | "enabled" | "disabled" | "error";
 
 /**
+ * Treść odpowiedzi jako obiekt albo `null` (brak JSON, inny typ). Wspólne dla
+ * okien wizyty i karty opcji w ustawieniach.
+ */
+export async function readJsonObject(res: Response): Promise<Record<string, unknown> | null> {
+  try {
+    const body: unknown = await res.json();
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Data zmiany opcji do wyświetlenia („29 listopada 2026 14:05”) albo `null`. */
+export function formatChangedAt(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("pl-PL", { dateStyle: "long", timeStyle: "short" });
+}
+
+/**
  * Stan opcji dla bieżącego salonu. `active = false` — bez żądania (np. okno
  * zakończenia wizyty przed zakończeniem). `markDisabled` ustawia stan po
  * odpowiedzi 403 trasy podsumowania, bez ponownego odczytu.
@@ -48,12 +69,11 @@ export function useVisitSummaryAvailability(active: boolean) {
     (async () => {
       try {
         const res = await fetch(OPTION_URL, { signal: controller.signal });
-        const body: unknown = await res.json().catch(() => null);
+        const body = await readJsonObject(res);
         if (controller.signal.aborted) return;
+        const data = res.ok ? body?.data : undefined;
         const enabled =
-          res.ok && body && typeof body === "object"
-            ? (body as { data?: { enabled?: unknown } }).data?.enabled
-            : undefined;
+          data && typeof data === "object" ? (data as { enabled?: unknown }).enabled : undefined;
         // Tylko jawne `true` włącza przycisk; każda inna odpowiedź to brak dostępu.
         if (enabled === true) setState("enabled");
         else if (enabled === false) setState("disabled");
@@ -62,7 +82,12 @@ export function useVisitSummaryAvailability(active: boolean) {
         if (!controller.signal.aborted) setState("error");
       }
     })();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      // Ponowna aktywacja (np. ponowne otwarcie okna) zaczyna od „loading”,
+      // a nie od stanu z poprzedniego odczytu albo z `markDisabled`.
+      setState("idle");
+    };
   }, [active]);
 
   const markDisabled = useCallback(() => setState("disabled"), []);

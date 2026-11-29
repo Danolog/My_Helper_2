@@ -9,13 +9,16 @@
  *   do Google.
  * - Błąd odczytu opcji: przycisk nieaktywny.
  * - 403 `AI_VISIT_SUMMARY_DISABLED` z trasy podsumowania: toast z tekstem
- *   serwera i przycisk nieaktywny.
+ *   serwera i przycisk nieaktywny (w notatkach także „Generuj ponownie”).
+ * - POST trasy podsumowania idzie przez `mutationFetch` (nagłówek CSRF).
+ * - Hook: ponowna aktywacja zaczyna od „loading”, odmontowanie przerywa odczyt.
  *
- * Mutacja kontrolna: link pokazywany bez sprawdzenia roli → czerwony test
- * „… nie widzi linku do ustawień”.
+ * Mutacje kontrolne: link pokazywany bez sprawdzenia roli → czerwony test
+ * „… nie widzi linku do ustawień”; POST podsumowania zwykłym `fetch` →
+ * czerwone testy kliknięcia w obu oknach.
  */
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompleteAppointmentDialog } from "@/components/appointments/complete-appointment-dialog";
@@ -28,6 +31,7 @@ import {
   VISIT_SUMMARY_DISABLED_TEXT,
   VISIT_SUMMARY_ENABLE_LINK_TEXT,
   VISIT_SUMMARY_GENERATE_NOTICE,
+  useVisitSummaryAvailability,
 } from "@/components/appointments/visit-summary-availability";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import {
@@ -57,21 +61,36 @@ const SUMMARY = {
 
 const fetchMock = vi.fn();
 
-/** Odpowiedź GET opcji i odpowiedź trasy podsumowania. */
+const COMPLETE_URL = "/api/appointments/appt-1/complete";
+
+/**
+ * GET opcji idzie zwykłym `fetch`, a POST trasy podsumowania (jak zakończenie
+ * wizyty) przez `mutationFetch`, który dokłada nagłówek CSRF — bez niego proxy
+ * odpowiada 403 `CSRF_MISSING`. Trasa podsumowania przez globalny `fetch`
+ * rzuca błąd, więc powrót do zwykłego `fetch` daje czerwony wynik.
+ */
 function routeFetch(option: Response | Error, summary: Response = jsonResponse(200, { success: true, summary: SUMMARY })) {
   fetchMock.mockImplementation(async (url: string) => {
     if (url === OPTION_URL) {
       if (option instanceof Error) throw option;
       return option;
     }
+    throw new Error(`nieoczekiwany adres zwykłego fetch: ${url}`);
+  });
+  mutationFetch.mockImplementation(async (url: string) => {
+    if (url === COMPLETE_URL) return jsonResponse(200, { success: true });
     if (url === SUMMARY_URL) return summary;
-    throw new Error(`nieoczekiwany adres ${url}`);
+    throw new Error(`nieoczekiwany adres mutationFetch: ${url}`);
   });
 }
 
 const optionResponse = (enabled: boolean) => jsonResponse(200, { success: true, data: { enabled } });
 
 function summaryCalls() {
+  return mutationFetch.mock.calls.filter(([url]) => url === SUMMARY_URL);
+}
+
+function plainFetchSummaryCalls() {
   return fetchMock.mock.calls.filter(([url]) => url === SUMMARY_URL);
 }
 
@@ -106,7 +125,6 @@ function wrap(role: SalonRole, children: ReactNode) {
 
 /** Okno po zakończeniu wizyty — dopiero wtedy jest przycisk podsumowania. */
 async function renderCompletedDialog(role: SalonRole) {
-  mutationFetch.mockResolvedValueOnce(jsonResponse(200, { success: true }));
   render(
     wrap(
       role,
@@ -187,6 +205,11 @@ describe.each(DIALOGS)("%s — opcja salonu", (_name, renderButton) => {
 
       fireEvent.click(button);
       await waitFor(() => expect(summaryCalls()).toHaveLength(1));
+      expect(summaryCalls()[0]![1]).toMatchObject({ method: "POST" });
+      expect(plainFetchSummaryCalls()).toHaveLength(0);
+      // Odpowiedź przyszła przez mutationFetch: podsumowanie na ekranie, bez błędu.
+      expect(await screen.findByText(SUMMARY.fullSummary)).toBeInTheDocument();
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("403 AI_VISIT_SUMMARY_DISABLED z trasy — toast z tekstem serwera, przycisk nieaktywny", async () => {
@@ -257,5 +280,78 @@ describe("kiedy okna czytają opcję", () => {
     const regenerate = await screen.findByTestId("regenerate-ai-summary-btn");
     expect(regenerate).toBeEnabled();
     expect(screen.getByTestId("visit-summary-notice")).toHaveTextContent(VISIT_SUMMARY_GENERATE_NOTICE);
+  });
+
+  it("notatki: „Generuj ponownie” nieaktywny, gdy opcję wyłączono (403 z trasy)", async () => {
+    routeFetch(optionResponse(true));
+    const button = await renderNotes("employee");
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    const regenerate = await screen.findByTestId("regenerate-ai-summary-btn");
+    await waitFor(() => expect(regenerate).toBeEnabled());
+
+    // Właściciel wyłączył opcję po wygenerowaniu pierwszego podsumowania.
+    routeFetch(
+      optionResponse(true),
+      jsonResponse(403, { code: AI_VISIT_SUMMARY_DISABLED, error: AI_VISIT_SUMMARY_DISABLED_MESSAGE })
+    );
+    fireEvent.click(regenerate);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(AI_VISIT_SUMMARY_DISABLED_MESSAGE));
+    expect(regenerate).toBeDisabled();
+    expect(screen.getByTestId("visit-summary-disabled")).toHaveTextContent(VISIT_SUMMARY_DISABLED_TEXT);
+
+    const callsBefore = summaryCalls().length;
+    fireEvent.click(regenerate);
+    expect(summaryCalls()).toHaveLength(callsBefore);
+  });
+});
+
+describe("useVisitSummaryAvailability", () => {
+  it("ponowna aktywacja wraca do „loading”, zanim przyjdzie nowa odpowiedź", async () => {
+    routeFetch(optionResponse(true));
+    const { result, rerender } = renderHook(({ active }) => useVisitSummaryAvailability(active), {
+      initialProps: { active: true },
+    });
+    await waitFor(() => expect(result.current.state).toBe("enabled"));
+
+    rerender({ active: false });
+    expect(result.current.canGenerate).toBe(false);
+
+    // Drugi odczyt czeka na odpowiedź: przycisk nie może działać na starym stanie.
+    let resolveOption: (res: Response) => void = () => {};
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((resolve) => { resolveOption = resolve; })
+    );
+    rerender({ active: true });
+    expect(result.current.state).toBe("loading");
+    expect(result.current.canGenerate).toBe(false);
+
+    await act(async () => resolveOption(optionResponse(false)));
+    expect(result.current.state).toBe("disabled");
+  });
+
+  it("po markDisabled i ponownej aktywacji stan nie zostaje „disabled” do odpowiedzi", async () => {
+    routeFetch(optionResponse(true));
+    const { result, rerender } = renderHook(({ active }) => useVisitSummaryAvailability(active), {
+      initialProps: { active: true },
+    });
+    await waitFor(() => expect(result.current.state).toBe("enabled"));
+    act(() => result.current.markDisabled());
+    expect(result.current.state).toBe("disabled");
+
+    rerender({ active: false });
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    rerender({ active: true });
+    expect(result.current.state).toBe("loading");
+  });
+
+  it("odmontowanie w trakcie odczytu przerywa żądanie (AbortController)", () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const { unmount } = renderHook(() => useVisitSummaryAvailability(true));
+    const signal = (fetchMock.mock.calls[0]![1] as RequestInit).signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    unmount();
+    expect(signal.aborted).toBe(true);
   });
 });

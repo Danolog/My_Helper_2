@@ -5,13 +5,18 @@
  * (`AI_VISIT_SUMMARY_NOTICE`), opisuje, jakie dane trafiają do Google. Opcja
  * zapisana przy jednej wersji ostrzeżenia nie może po cichu zacząć wysyłać
  * więcej. Ten test opisuje zakres trasy `/api/ai/appointments/auto-summary`
- * trzema rzeczami:
+ * czterema rzeczami:
  * - `selects`: kształt każdego odczytu z bazy (tabele i kolumny w `select`),
  * - `limits`: wartości `.limit(...)` (np. pięć poprzednich wizyt),
- * - `sentFields`: kolumny, których wartość faktycznie trafia do zapytania do
- *   modelu (każda kolumna w danych testowych ma własny znacznik, a test
- *   szuka znaczników w zapytaniu; tak samo sprawdza pola przekazane do
- *   `buildClientContext`).
+ * - `wheres`: warunki każdego odczytu (`where`, złączenia, kolejność), czyli
+ *   czyje wiersze trafiają do modelu — np. poprzednie wizyty tylko tego
+ *   klienta, tego salonu i tylko zakończone,
+ * - `sentFields`: kolumny, których wartość faktycznie trafia do modelu (każda
+ *   kolumna w danych testowych ma własny znacznik, a test szuka znaczników
+ *   w prompcie systemowym i w treści wiadomości; tak samo sprawdza pola
+ *   przekazane do `buildClientContext`).
+ * Granica: kontekst salonu (`getSalonContext`) jest atrapą z dwoma polami,
+ * więc nowe pole z tej funkcji nie dostanie znacznika.
  *
  * Zakres jest trzymany per `AI_VISIT_SUMMARY_NOTICE_VERSION`. Czerwony wynik
  * znaczy, że zakres się zmienił. Co zrobić:
@@ -102,6 +107,8 @@ vi.mock("@/lib/logger", () => ({
 interface Scope {
   selects: string[];
   limits: number[];
+  /** Warunki każdego odczytu: `where`, złączenia i kolejność (czyje dane i które wiersze). */
+  wheres: string[];
   sentFields: string[];
 }
 
@@ -119,6 +126,13 @@ const SCOPE_BY_VERSION: Record<string, Scope> = {
       "appointments: serviceName=services.name, startTime=appointments.startTime, notes=appointments.notes",
     ],
     limits: [1, 1, 5],
+    wheres: [
+      "salons: where eq(salons.id, <salon>)",
+      "appointments: leftJoin clients on eq(appointments.clientId, clients.id); leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.id, <wizyta>), eq(appointments.salonId, <salon>))",
+      "treatmentHistory: where eq(treatmentHistory.appointmentId, <wizyta>)",
+      "appointmentMaterials: leftJoin products on eq(appointmentMaterials.productId, products.id); where eq(appointmentMaterials.appointmentId, <wizyta>)",
+      "appointments: leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.clientId, [[clients.id]]), eq(appointments.salonId, <salon>), eq(appointments.status, completed)); orderBy desc(appointments.startTime)",
+    ],
     sentFields: [
       "appointmentMaterials.notes",
       "appointmentMaterials.quantityUsed",
@@ -168,18 +182,37 @@ interface RecordedRead {
   selectArg: unknown;
   from: string | null;
   limits: number[];
-  where: unknown[];
+  /** Opisy `leftJoin`/`innerJoin`/`where`/`orderBy` w kolejności wywołań. */
+  conditions: string[];
 }
 
 const reads: RecordedRead[] = [];
 
 /**
- * Łańcuch zapytania, który zapisuje `select`, `from` i `limit`, a wynik
- * buduje z kształtu `select`: każda kolumna dostaje swój znacznik.
+ * Deterministyczny opis warunku z atrap `eq`/`and`/`desc`. Kolumny to napisy
+ * „tabela.kolumna”, identyfikatory z żądania i sesji dostają nazwy, a id
+ * klienta wizyty jest znacznikiem `[[clients.id]]` z danych testowych.
+ */
+function describeCondition(value: unknown): string {
+  if (value === TEST_IDS.SALON_UUID) return "<salon>";
+  if (value === VALID_APPOINTMENT_ID) return "<wizyta>";
+  if (typeof value === "string") return value;
+  if (isTable(value)) return value._table;
+  if (typeof value === "object" && value !== null && "type" in value && "args" in value) {
+    const { type, args } = value as { type: string; args: unknown[] };
+    if (type === "sql" || type === "sql_raw") return "sql";
+    return `${type}(${args.map(describeCondition).join(", ")})`;
+  }
+  return String(value);
+}
+
+/**
+ * Łańcuch zapytania, który zapisuje `select`, `from`, `limit` i warunki,
+ * a wynik buduje z kształtu `select`: każda kolumna dostaje swój znacznik.
  * Odczyt opcji (salons) zwraca włączoną opcję przy bieżącej wersji.
  */
 function recordingChain(selectArg: unknown) {
-  const read: RecordedRead = { selectArg, from: null, limits: [], where: [] };
+  const read: RecordedRead = { selectArg, from: null, limits: [], conditions: [] };
   reads.push(read);
   // Poprzednie wizyty to drugi odczyt z `appointments` (po samej wizycie).
   const previousVisitSuffix = () =>
@@ -225,8 +258,17 @@ function recordingChain(selectArg: unknown) {
     read.limits.push(n);
     return chain;
   });
-  for (const method of ["where", "leftJoin", "innerJoin", "orderBy"]) {
-    chain[method] = vi.fn(() => chain);
+  for (const method of ["leftJoin", "innerJoin"]) {
+    chain[method] = vi.fn((table: unknown, on: unknown) => {
+      read.conditions.push(`${method} ${describeCondition(table)} on ${describeCondition(on)}`);
+      return chain;
+    });
+  }
+  for (const method of ["where", "orderBy"]) {
+    chain[method] = vi.fn((...args: unknown[]) => {
+      read.conditions.push(`${method} ${args.map(describeCondition).join(", ")}`);
+      return chain;
+    });
   }
   chain.then = (resolve: (val: unknown[]) => unknown) => resolve(rows());
   return chain;
@@ -244,6 +286,16 @@ function describeSelect(read: RecordedRead): string {
           })
           .join(", ");
   return `${read.from}: ${shape}`;
+}
+
+function describeConditions(read: RecordedRead): string {
+  return `${read.from}: ${read.conditions.join("; ")}`;
+}
+
+/** Tekst wysłany do modelu: prompt systemowy i treść wiadomości razem. */
+function sentText(model: MockLanguageModelV2): string {
+  const { system, prompt } = sentRequest(model);
+  return `${system}\n${prompt}`;
 }
 
 /** Wszystkie znaczniki obecne w zapytaniu do modelu, posortowane. */
@@ -295,11 +347,11 @@ describe("auto-summary: zakres danych przypięty do wersji ostrzeżenia", () => 
     );
     expect(res.status).toBe(200);
 
-    const { prompt } = sentRequest(model);
     const actual: Scope = {
       selects: reads.map(describeSelect),
       limits: reads.flatMap((r) => r.limits),
-      sentFields: sentFields(prompt),
+      wheres: reads.map(describeConditions),
+      sentFields: sentFields(sentText(model)),
     };
 
     // Brak wpisu: wersja ostrzeżenia podniesiona bez opisu zakresu (patrz nagłówek pliku).
@@ -310,7 +362,7 @@ describe("auto-summary: zakres danych przypięty do wersji ostrzeżenia", () => 
 
   it("dane wykluczone z ostrzeżenia nie trafiają do zapytania", async () => {
     await POST(createMockRequest(URL, { method: "POST", body: { appointmentId: VALID_APPOINTMENT_ID } }));
-    const fields = sentFields(sentRequest(model).prompt);
+    const fields = sentFields(sentText(model));
     for (const excluded of [
       "clients.firstName",
       "clients.lastName",
