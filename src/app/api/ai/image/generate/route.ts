@@ -5,8 +5,13 @@ import {
   IMAGE_SIZES,
 } from "@/lib/ai/google-imagen";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorMessage,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -14,6 +19,9 @@ import {
 import { logger } from "@/lib/logger";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { resolveStorageDriver, upload } from "@/lib/storage";
+
+/** Nazwa funkcji AI w logu błędów modelu (polecenie do grafiki). */
+const AI_FEATURE = "image_prompt";
 
 // ────────────────────────────────────────────────────────────
 // Request validation
@@ -63,32 +71,44 @@ export async function POST(req: Request) {
 
   const { prompt, style, size, autoPrompt } = parsed.data;
 
+  // Model tekstowy jest potrzebny tylko do polecenia z opisu (autoPrompt).
+  // Konfiguracja przed odczytem danych: brak projektu albo klucz w pliku →
+  // 503 AI_UNAVAILABLE, bez zapytań do bazy i bez generowania obrazu.
+  let model: ChatModel | null = null;
+  if (autoPrompt) {
+    try {
+      model = getChatModel();
+    } catch (error) {
+      return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+    }
+  }
+
   // Fetch salon context for prompt enrichment
   const { salonName, industryLabel } = await getSalonContext(salonId);
 
   // Determine the final prompt to send to Imagen
   let finalPrompt = prompt;
 
-  // When autoPrompt is enabled, use the OpenRouter LLM to convert the Polish
+  // When autoPrompt is enabled, use the language model to convert the Polish
   // description into an optimised English image-generation prompt.
-  if (autoPrompt) {
+  if (model) {
     try {
-      const openrouter = createAIClient();
       const enhanceResult = await generateText({
-        model: openrouter(getAIModel()),
+        model,
         system: `You are an expert at writing image generation prompts. Convert the user's Polish description into an optimized English image generation prompt for a ${industryLabel} called "${salonName}". The prompt should be detailed, visual, and suitable for AI image generation. Return ONLY the English prompt text, nothing else.`,
         prompt,
-        maxOutputTokens: 200,
+        maxOutputTokens: 500,
       });
+      assertUsableFinish(enhanceResult.finishReason);
       const enhanced = enhanceResult.text.trim();
       if (enhanced) {
         finalPrompt = enhanced;
       }
     } catch (error) {
-      logger.warn("[AI Image] Auto-prompt enhancement failed, using original", {
-        error,
-      });
-      // Fall through — use the original prompt
+      // Błąd dostawcy albo filtr treści: obraz z opisu wpisanego przez salon.
+      // Wspólny log błędu modelu — kod i status dostawcy, bez komunikatu
+      // wyjątku i treści opisu.
+      aiErrorMessage(error, { feature: AI_FEATURE, salonId });
     }
   }
 

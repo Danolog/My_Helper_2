@@ -4,8 +4,8 @@
  * Proxy (`src/proxy.ts`) blokuje trasy modułów zamrożonych — to pilnują
  * `frozen-modules.test.ts` i `proxy-frozen-modules.test.ts`. Ten plik
  * pilnuje, że trasy promocji złożonych, generowania obrazów, opinii, listy
- * salonów katalogu, ulubionych, powiadomień pisanych przez AI i newslettera AI
- * odpowiadają 404 także SAME, gdy proxy zostanie ominięte: handler wołany
+ * salonów katalogu, ulubionych, powiadomień pisanych przez AI, newslettera AI
+ * i życzeń urodzinowych odpowiadają 404 także SAME, gdy proxy zostanie ominięte: handler wołany
  * wprost nie sprawdza sesji ani planu, nie sięga do bazy i nie wywołuje modelu.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -179,6 +179,17 @@ const ROUTES: Array<[string, string, () => Promise<Handler>]> = [
     async () =>
       (await import("@/app/api/ai/content/newsletter/route")).GET as unknown as Handler,
   ],
+  // Życzenia urodzinowe (pojedyncza trasa modułu marketingu do klientów)
+  [
+    "GET",
+    "/api/notifications/birthday",
+    async () => (await import("@/app/api/notifications/birthday/route")).GET,
+  ],
+  [
+    "POST",
+    "/api/notifications/birthday",
+    async () => (await import("@/app/api/notifications/birthday/route")).POST,
+  ],
   // Katalog salonów (lista) i ulubione
   [
     "GET",
@@ -252,7 +263,10 @@ const ROUTE_GUARDED_MODULES: ModuleKey[] = [
  * pilnuje na razie tylko proxy. Trasa wołająca model ma bramkę przed
  * odczytem konfiguracji modelu.
  */
-const ROUTE_GUARDED_PATHS: string[] = ["/api/ai/content/newsletter"];
+const ROUTE_GUARDED_PATHS: string[] = [
+  "/api/ai/content/newsletter",
+  "/api/notifications/birthday",
+];
 
 const API_DIR = join(process.cwd(), "src/app/api");
 

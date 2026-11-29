@@ -4,10 +4,15 @@ import { isValidUuid, validateBody, birthdayNotificationSchema } from "@/lib/api
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { clients, notifications, salons } from "@/lib/schema";
+import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 // #193 P5a-2 (decyzja z recenzji D1): jeden salon z obowiązkowego salonId → brama salonu;
 // w raw jawny warunek salonu w każdym zapytaniu; odczyty kończą się przed
 // sprawdzeniem planu i personalizacją AI, zapis notyfikacji osobno na końcu.
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w logu błędów modelu. */
+const AI_FEATURE = "birthday_wishes";
+
 interface BirthdaySettings {
   enabled: boolean;
   giftType: "discount" | "product";
@@ -24,6 +29,10 @@ interface BirthdaySettings {
  * Also returns the saved birthday gift settings for the salon.
  */
 export async function GET(request: Request) {
+  // Druga linia obrony zamrożenia (pierwsza: src/proxy.ts).
+  const frozen = frozenModuleResponse("clientMarketing");
+  if (frozen) return frozen;
+
   try {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
@@ -115,6 +124,10 @@ export async function GET(request: Request) {
  *   - productName: string (optional) - override product name
  */
 export async function POST(request: Request) {
+  // Druga linia obrony zamrożenia (pierwsza: src/proxy.ts).
+  const frozen = frozenModuleResponse("clientMarketing");
+  if (frozen) return frozen;
+
   try {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
@@ -257,6 +270,53 @@ export async function POST(request: Request) {
       logger.warn("[Birthday Notifications] Plan check failed, skipping AI personalization", { error: planError });
     }
 
+    // Model raz na request, tylko dla planu Pro. Import dynamiczny: cron bez
+    // planu Pro nie ładuje dostawcy AI. Brak konfiguracji (projekt, klucz
+    // w pliku) albo błąd ładowania modułów AI → bez modelu, każdy klient
+    // dostaje życzenia z szablonu, cron kończy się 200.
+    let personalize: ((message: string, firstName: string) => Promise<string | null>) | null = null;
+    if (hasPro) {
+      let logModelError: ((error: unknown) => void) | null = null;
+      try {
+        const { aiErrorMessage, assertUsableFinish, getChatModel } = await import("@/lib/ai/model");
+        logModelError = (error) => {
+          aiErrorMessage(error, { feature: AI_FEATURE, salonId });
+        };
+        const model = getChatModel();
+        const { generateText } = await import("ai");
+        personalize = async (message, firstName) => {
+          try {
+            const aiResult = await generateText({
+              model,
+              prompt: `Spersonalizuj te zyczenia urodzinowe dla klienta ${firstName} salonu ${salonName}. Oryginalna wiadomosc: "${message}". Zachowaj informacje o prezencie/rabacie. Zwroc TYLKO tekst wiadomosci, bez komentarzy. Max 300 znakow.`,
+              maxOutputTokens: 500,
+            });
+            assertUsableFinish(aiResult.finishReason);
+            const aiMessage = aiResult.text.trim();
+            return aiMessage.length > 10 ? aiMessage : null;
+          } catch (aiError) {
+            // Wspólny log błędu modelu: kod i status dostawcy, bez komunikatu
+            // wyjątku i treści życzeń. Klient dostaje szablon.
+            aiErrorMessage(aiError, { feature: AI_FEATURE, salonId });
+            return null;
+          }
+        };
+      } catch (setupError) {
+        if (logModelError) {
+          logModelError(setupError);
+        } else {
+          // Moduł modelu się nie załadował, więc wspólnego logu nie ma: te
+          // same stałe pola, nazwa klasy błędu zamiast komunikatu.
+          logger.warn("[AI] Model call failed", {
+            feature: AI_FEATURE,
+            salonId,
+            code: "AI_UNAVAILABLE",
+            errorName: setupError instanceof Error ? setupError.name : typeof setupError,
+          });
+        }
+      }
+    }
+
     for (const client of birthdayClients) {
       if (alreadyNotifiedIds.has(client.id)) {
         logger.info(`[Birthday Notifications] Already sent birthday notification to client ${client.id} today, skipping`);
@@ -281,24 +341,13 @@ export async function POST(request: Request) {
         message += ` Z tej okazji przygotowalismy dla Ciebie prezent: ${productName}. Zapraszamy!`;
       }
 
-      // Try AI personalization if salon has Pro plan (non-blocking)
-      try {
-        if (hasPro) {
-          const { createAIClient, getAIModel } = await import("@/lib/ai/openrouter");
-          const { generateText } = await import("ai");
-          const openrouter = createAIClient();
-          const aiResult = await generateText({
-            model: openrouter(getAIModel()),
-            prompt: `Spersonalizuj te zyczenia urodzinowe dla klienta ${client.firstName} salonu ${salonName}. Oryginalna wiadomosc: "${message}". Zachowaj informacje o prezencie/rabacie. Zwroc TYLKO tekst wiadomosci, bez komentarzy. Max 300 znakow.`,
-            maxOutputTokens: 200,
-          });
-          const aiMessage = aiResult.text.trim();
-          if (aiMessage && aiMessage.length > 10) {
-            message = aiMessage;
-          }
+      // Try AI personalization if salon has Pro plan (non-blocking): błąd albo
+      // zbyt krótka odpowiedź modelu = życzenia z szablonu tylko dla tego klienta.
+      if (personalize) {
+        const aiMessage = await personalize(message, client.firstName);
+        if (aiMessage) {
+          message = aiMessage;
         }
-      } catch (aiError) {
-        logger.warn("[Birthday Notifications] AI personalization failed, using default message", { error: aiError });
       }
 
       // Append booking link so the client can directly book their next visit

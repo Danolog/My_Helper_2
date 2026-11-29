@@ -6,8 +6,13 @@ import {
   IMAGE_SIZES,
 } from "@/lib/ai/google-imagen";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorMessage,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -16,6 +21,9 @@ import {
 import { logger } from "@/lib/logger";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { resolveStorageDriver, upload } from "@/lib/storage";
+
+/** Nazwa funkcji AI w logu błędów modelu (polecenie do tła baneru). */
+const AI_FEATURE = "banner_prompt";
 
 // ────────────────────────────────────────────────────────────
 // Request validation
@@ -142,6 +150,15 @@ export async function POST(req: Request) {
 
   const { title, subtitle, style, size, overlayColor } = parsed.data;
 
+  // Konfiguracja modelu przed odczytem danych: brak projektu albo klucz
+  // w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy i bez generowania obrazu.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
   // Fetch salon context for prompt enrichment
   const { salonName, industryLabel } = await getSalonContext(salonId);
 
@@ -150,22 +167,25 @@ export async function POST(req: Request) {
   // suitable for Imagen, avoiding text/people/faces in the background.
   let bgPrompt: string;
   try {
-    const openrouter = createAIClient();
     const promptResult = await generateText({
-      model: openrouter(getAIModel()),
+      model,
       system: [
         `You create short image generation prompts for promotional banners of a ${industryLabel} called "${salonName}".`,
         "The background should be abstract/decorative (no text, no people, no faces).",
         "Return ONLY the English prompt, nothing else.",
       ].join(" "),
       prompt: `Create a banner background for promotion: "${title}"${subtitle ? ` - ${subtitle}` : ""}`,
-      maxOutputTokens: 100,
+      maxOutputTokens: 500,
     });
+    assertUsableFinish(promptResult.finishReason);
     bgPrompt =
       promptResult.text.trim() ||
       `elegant ${industryLabel} promotional background`;
-  } catch {
-    // Fallback prompt when the LLM call fails (e.g. rate limit or timeout)
+  } catch (error) {
+    // Fallback prompt when the model call fails (rate limit, timeout, content
+    // filter). Wspólny log błędu modelu: kod i status dostawcy, bez komunikatu
+    // wyjątku i treści promocji.
+    aiErrorMessage(error, { feature: AI_FEATURE, salonId });
     bgPrompt =
       "elegant beauty salon promotional banner background, bokeh, soft lighting";
   }
