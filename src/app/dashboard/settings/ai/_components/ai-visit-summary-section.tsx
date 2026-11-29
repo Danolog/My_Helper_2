@@ -34,8 +34,6 @@ const API_URL = "/api/salon/ai-visit-summary";
 export interface VisitSummaryOptionState {
   enabled: boolean;
   current: boolean;
-  /** Ostatni zapis to włączenie (także przy starszej wersji ostrzeżenia). */
-  storedEnabled: boolean;
   changedAt: string | null;
 }
 
@@ -48,6 +46,10 @@ const DISABLE_ERROR = "Nie udało się wyłączyć podsumowania wizyty. Spróbuj
 export const AI_VISIT_SUMMARY_DISABLE_NOTE =
   "Wyłączenie działa od następnego użycia. Nie usuwa zapytań, które Google już przechowuje (do 90 dni).";
 
+/** Ostatnia zmiana opcji zapisana przy starszej treści ostrzeżenia (bez podawania przyczyny). */
+export const AI_VISIT_SUMMARY_NOTICE_CHANGED_TEXT =
+  "Treść ostrzeżenia zmieniła się od ostatniej zmiany ustawienia. Przeczytaj ją przed włączeniem.";
+
 const NOTICE_ID = "ai-visit-summary-notice";
 const DISABLE_NOTE_ID = "ai-visit-summary-disable-note";
 
@@ -57,7 +59,6 @@ function isOptionState(value: unknown): value is VisitSummaryOptionState {
   return (
     typeof v.enabled === "boolean" &&
     typeof v.current === "boolean" &&
-    typeof v.storedEnabled === "boolean" &&
     (v.changedAt === null || typeof v.changedAt === "string")
   );
 }
@@ -215,10 +216,11 @@ export function AiVisitSummarySection() {
     }
 
     const changedAt = formatChangedAt(option.changedAt);
-    // Włączenie zapisane przy starszej treści ostrzeżenia działa jak wyłączenie.
-    // Po ręcznym wyłączeniu (także przy starszej wersji) przyczyna jest inna,
-    // więc informacji o zmianie treści wtedy nie ma.
-    const needsNewConfirmation = !option.current && option.storedEnabled;
+    // Ostatnia zmiana zapisana przy starszej treści ostrzeżenia. Odpowiedź nie
+    // mówi, czy było to włączenie, czy wyłączenie, więc zdanie nie podaje
+    // przyczyny wyłączenia, a etykiety „Wyłączone [data]” wtedy nie ma (data
+    // może dotyczyć włączenia).
+    const noticeChangedSinceLastChange = !option.current && option.changedAt !== null;
 
     return (
       <div className="space-y-6">
@@ -263,21 +265,18 @@ export function AiVisitSummarySection() {
           </div>
         ) : (
           <div className="space-y-4">
-            {changedAt && !needsNewConfirmation && (
+            {changedAt && !noticeChangedSinceLastChange && (
               <p className="text-sm font-medium" data-testid="ai-visit-summary-disabled">
                 {`Wyłączone ${changedAt}`}
               </p>
             )}
-            {needsNewConfirmation && (
+            {noticeChangedSinceLastChange && (
               <div
                 role="status"
                 className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Treść ostrzeżenia się zmieniła, więc podsumowanie wizyty jest wyłączone.
-                  Przeczytaj ją i włącz funkcję ponownie.
-                </span>
+                <span>{AI_VISIT_SUMMARY_NOTICE_CHANGED_TEXT}</span>
               </div>
             )}
             <div className="flex items-start gap-3">

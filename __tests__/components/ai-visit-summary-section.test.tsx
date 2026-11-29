@@ -7,8 +7,9 @@
  *   `AI_VISIT_SUMMARY_NOTICE_VERSION` — nawet gdy serwer w GET zwrócił
  *   coś innego.
  * - 409 `NOTICE_OUTDATED` pokazuje komunikat serwera i prośbę o odświeżenie.
- * - Informacja o zmianie treści ostrzeżenia tylko po włączeniu zapisanym przy
- *   starszej wersji; po ręcznym wyłączeniu „Wyłączone [data]”.
+ * - Zmiana zapisana przy starszej wersji ostrzeżenia: neutralne zdanie bez
+ *   podawania przyczyny (odpowiedź nie mówi, czy było to włączenie), bez
+ *   „Wyłączone [data]”; wyłączenie przy bieżącej wersji: „Wyłączone [data]”.
  * - Włączona opcja pokazuje „Włączone [data]”, wyłączenie bez wersji i zdanie
  *   o skutku wyłączenia; błędy wyłączenia (409/500/sieć) zostawiają opcję włączoną.
  * - W trakcie zapisu pole i przycisk są nieaktywne; odczyt ma AbortController.
@@ -21,7 +22,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiVisitSummarySection } from "@/app/dashboard/settings/ai/_components/ai-visit-summary-section";
+import {
+  AI_VISIT_SUMMARY_NOTICE_CHANGED_TEXT,
+  AiVisitSummarySection,
+} from "@/app/dashboard/settings/ai/_components/ai-visit-summary-section";
 import AiSettingsPage from "@/app/dashboard/settings/ai/page";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import {
@@ -48,10 +52,12 @@ function jsonResponse(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
 }
 
-const DISABLED = { enabled: false, current: false, storedEnabled: false, changedAt: null };
+const DISABLED = { enabled: false, current: false, changedAt: null };
 const ENABLED_AT = "2026-11-29T18:00:00.000Z";
-const ENABLED = { enabled: true, current: true, storedEnabled: true, changedAt: ENABLED_AT };
-const DISABLED_NOW = { enabled: false, current: true, storedEnabled: false, changedAt: ENABLED_AT };
+const ENABLED = { enabled: true, current: true, changedAt: ENABLED_AT };
+const DISABLED_NOW = { enabled: false, current: true, changedAt: ENABLED_AT };
+const NOTICE_CHANGED_TEXT =
+  "Treść ostrzeżenia zmieniła się od ostatniej zmiany ustawienia. Przeczytaj ją przed włączeniem.";
 const AT_LABEL = new Date(ENABLED_AT).toLocaleString("pl-PL", { dateStyle: "long", timeStyle: "short" });
 
 const DISABLE_NOTE =
@@ -251,26 +257,18 @@ describe("AiVisitSummarySection — opcja wyłączona", () => {
     expect(screen.queryByTestId("ai-visit-summary-enabled")).not.toBeInTheDocument();
   });
 
-  it("włączenie przy starszej wersji ostrzeżenia: informacja o zmianie treści i ponowne potwierdzenie", async () => {
-    fetchMock.mockResolvedValueOnce(
-      getOk({ enabled: false, current: false, storedEnabled: true, changedAt: ENABLED_AT })
-    );
+  it("zmiana zapisana przy starszej wersji ostrzeżenia: neutralne zdanie, bez „Wyłączone [data]”", async () => {
+    fetchMock.mockResolvedValueOnce(getOk({ enabled: false, current: false, changedAt: ENABLED_AT }));
     render(<AiVisitSummarySection />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Treść ostrzeżenia się zmieniła");
+    // Zdanie nie podaje przyczyny: zapis mógł być włączeniem albo ręcznym wyłączeniem.
+    expect((await screen.findByRole("status")).textContent).toBe(NOTICE_CHANGED_TEXT);
+    expect(AI_VISIT_SUMMARY_NOTICE_CHANGED_TEXT).toBe(NOTICE_CHANGED_TEXT);
+    expect(screen.queryByText(/więc podsumowanie wizyty jest wyłączone/)).not.toBeInTheDocument();
+    // Data dotyczy ostatniej zmiany, która mogła być włączeniem.
+    expect(screen.queryByTestId("ai-visit-summary-disabled")).not.toBeInTheDocument();
     expect(screen.getByLabelText(AI_VISIT_SUMMARY_CONFIRM_LABEL)).not.toBeChecked();
     expect(enableButton()).toBeDisabled();
-  });
-
-  it("ręczne wyłączenie przy starszej wersji: bez informacji o zmianie treści, etykieta „Wyłączone [data]”", async () => {
-    fetchMock.mockResolvedValueOnce(
-      getOk({ enabled: false, current: false, storedEnabled: false, changedAt: ENABLED_AT })
-    );
-    render(<AiVisitSummarySection />);
-
-    expect(await screen.findByTestId("ai-visit-summary-disabled")).toHaveTextContent(`Wyłączone ${AT_LABEL}`);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Treść ostrzeżenia się zmieniła/)).not.toBeInTheDocument();
   });
 });
 

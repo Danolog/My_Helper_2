@@ -131,7 +131,7 @@ describe("GET /api/salon/ai-visit-summary", () => {
     expect(res.status).toBe(200);
     expect(body).toEqual({
       success: true,
-      data: { enabled: true, current: true, storedEnabled: true, changedAt: FIXED_NOW.toISOString() },
+      data: { enabled: true, current: true, changedAt: FIXED_NOW.toISOString() },
     });
     expect(JSON.stringify(body)).not.toContain(OWNER_ID);
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
@@ -141,15 +141,10 @@ describe("GET /api/salon/ai-visit-summary", () => {
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ option: null }]);
 
-    expect((await (await GET()).json()).data).toEqual({
-      enabled: false,
-      current: false,
-      storedEnabled: false,
-      changedAt: null,
-    });
+    expect((await (await GET()).json()).data).toEqual({ enabled: false, current: false, changedAt: null });
   });
 
-  it("200: starsza wersja ostrzeżenia → enabled false, current false, storedEnabled z zapisu", async () => {
+  it("200: starsza wersja ostrzeżenia → enabled false, current false", async () => {
     m.asOwnerOf(SALON_A);
     m.txRows.push([
       { option: { enabled: true, noticeVersion: "2026-01-01", changedAt: FIXED_NOW.toISOString() } },
@@ -158,8 +153,6 @@ describe("GET /api/salon/ai-visit-summary", () => {
     const data = (await (await GET()).json()).data;
     expect(data.enabled).toBe(false);
     expect(data.current).toBe(false);
-    // Karta odróżnia włączenie przy starszej treści od ręcznego wyłączenia.
-    expect(data.storedEnabled).toBe(true);
   });
 
   it("401 bez sesji", async () => {
@@ -197,7 +190,6 @@ describe("GET /api/salon/ai-visit-summary", () => {
         FIXED_NOW.toISOString(),
         "history",
         "current",
-        "storedEnabled",
         "changedAt",
         "noticeVersion",
       ]) {
@@ -252,7 +244,7 @@ describe("PUT /api/salon/ai-visit-summary", () => {
     expect(res.status).toBe(200);
     expect(body).toEqual({
       success: true,
-      data: { enabled: true, current: true, storedEnabled: true, changedAt: FIXED_NOW.toISOString() },
+      data: { enabled: true, current: true, changedAt: FIXED_NOW.toISOString() },
     });
     expect(writtenChange()).toEqual({
       enabled: true,
@@ -296,7 +288,6 @@ describe("PUT /api/salon/ai-visit-summary", () => {
     expect((await res.json()).data).toEqual({
       enabled: false,
       current: true,
-      storedEnabled: false,
       changedAt: FIXED_NOW.toISOString(),
     });
     expect(writtenChange()).toEqual({

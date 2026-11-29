@@ -82,27 +82,14 @@ describe("readVisitSummaryOption", () => {
     expect(readVisitSummaryOption({ aiVisitSummary: stored() })).toEqual({
       enabled: true,
       current: true,
-      storedEnabled: true,
       changedAt: "2026-11-29T18:00:00.000Z",
     });
   });
 
-  it("włączona przy starszej wersji ostrzeżenia działa jak wyłączona (zapis: włączenie)", () => {
+  it("włączona przy starszej wersji ostrzeżenia działa jak wyłączona", () => {
     expect(readVisitSummaryOption({ aiVisitSummary: stored({ noticeVersion: "2026-01-01" }) })).toEqual({
       enabled: false,
       current: false,
-      storedEnabled: true,
-      changedAt: "2026-11-29T18:00:00.000Z",
-    });
-  });
-
-  it("wyłączona przy starszej wersji ostrzeżenia (zapis: wyłączenie)", () => {
-    expect(
-      readVisitSummaryOption({ aiVisitSummary: stored({ enabled: false, noticeVersion: "2026-01-01" }) })
-    ).toEqual({
-      enabled: false,
-      current: false,
-      storedEnabled: false,
       changedAt: "2026-11-29T18:00:00.000Z",
     });
   });
@@ -111,7 +98,6 @@ describe("readVisitSummaryOption", () => {
     expect(readVisitSummaryOption({ aiVisitSummary: stored({ enabled: false }) })).toEqual({
       enabled: false,
       current: true,
-      storedEnabled: false,
       changedAt: "2026-11-29T18:00:00.000Z",
     });
   });
@@ -128,7 +114,6 @@ describe("readVisitSummaryOption", () => {
     expect(readVisitSummaryOption(settingsJson)).toEqual({
       enabled: false,
       current: false,
-      storedEnabled: false,
       changedAt: null,
     });
   });
@@ -141,14 +126,6 @@ describe("readVisitSummaryOption", () => {
     ["brak wersji", { noticeVersion: undefined }],
   ])("obcy kształt — %s → wyłączona", (_label, overrides) => {
     expect(readVisitSummaryOption({ aiVisitSummary: stored(overrides) }).enabled).toBe(false);
-  });
-
-  it.each([
-    ["enabled jako napis", { enabled: "true" }],
-    ["enabled jako liczba", { enabled: 1 }],
-    ["brak enabled", { enabled: undefined }],
-  ])("storedEnabled tylko przy jawnym true — %s → false", (_label, overrides) => {
-    expect(readVisitSummaryOption({ aiVisitSummary: stored(overrides) }).storedEnabled).toBe(false);
   });
 
   it("changedAt innego typu niż napis → null", () => {
