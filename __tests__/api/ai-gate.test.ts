@@ -83,7 +83,6 @@ vi.mock("@/lib/ai/business/chat", () => ({
 // Trasy biorą model z getChatModel(); tu liczy się bramka, więc model to
 // znacznik, a błędy konfiguracji i dostawcy sprawdzają testy samych tras.
 vi.mock("@/lib/ai/model", () => ({
-  CHAT_PROVIDER_ID: "vertex",
   getChatModel: (...a: unknown[]) => m.getChatModel(...a),
   aiErrorResponse: () => Response.json({ code: "AI_UNAVAILABLE" }, { status: 503 }),
   aiErrorMessage: () => "AI niedostępne",

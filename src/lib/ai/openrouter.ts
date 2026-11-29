@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
+import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia, salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
@@ -112,7 +112,7 @@ export function isParseError(result: unknown): result is Response {
  * `"video"` / `"google_veo"` (wideo usunięte w B4) i bez `"openrouter"`
  * (dostawca usunięty): ich wiersze historyczne tylko się odczytuje i nadal
  * liczą się do budżetu (`COST_MAP` w usage-limits.ts zostaje kluczem `string`).
- * Dostawca tekstu to `CHAT_PROVIDER_ID` z model.ts, ten sam co w kluczu kosztu.
+ * Dostawca tekstu to `CHAT_PROVIDER_ID` z provider-id.ts, ten sam co w kluczu kosztu.
  * Zawężenie typu łapie wartości sklejane ze stringów i ze stałych
  * (recenzja z audytu bezpieczeństwa #114, V1/V2) — tego nie zobaczy skaner tekstu G6.
  * Rzutowania (`as any`, `as never`, `// @ts-ignore`) i pliki JS omijają typ,

@@ -40,7 +40,7 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
-import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
+import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import {
   checkAIBudget,
   getAIBudgetLimits,

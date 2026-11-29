@@ -42,11 +42,11 @@ import { logger } from "@/lib/logger";
 export const CHAT_MODEL_ID = "gemini-3.8-flash";
 
 /**
- * Dostawca modelu czatu w rejestrze użycia AI (`ai_generated_media.provider`)
- * i w kluczu kosztu `text:<dostawca>` (`COST_MAP` w usage-limits.ts). Jedno
- * źródło: zmiana dostawcy w `getChatModel()` zmienia też zapis i cenę.
+ * Dostawca modelu czatu w rejestrze użycia i kluczu kosztu. Wartość w module
+ * bez importów (bramka planu nie ładuje przez nią SDK); zmiana dostawcy
+ * w `getChatModel()` wymaga zmiany także tam.
  */
-export const CHAT_PROVIDER_ID = "vertex";
+export { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 
 /**
  * Lokalizacja wielu regionów UE. Na stałe: dane klientek salonu nie mogą wyjść

@@ -11,7 +11,7 @@
  */
 
 import { eq, and, gte, count } from "drizzle-orm";
-import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
+import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
