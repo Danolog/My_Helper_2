@@ -109,8 +109,8 @@ export function isParseError(result: unknown): result is Response {
 
 /**
  * Typy i dostawcy, pod którymi wolno ZAPISAĆ nowe użycie AI. Celowo bez
- * `"video"` / `"google_veo"` (wideo usunięte w B4) i bez `"openrouter"`
- * (dostawca usunięty): ich wiersze historyczne tylko się odczytuje i nadal
+ * `"video"` / `"google_veo"` (wideo usunięte w B4) i bez dawnego dostawcy
+ * tekstu (usunięty): ich wiersze historyczne tylko się odczytuje i nadal
  * liczą się do budżetu (`COST_MAP` w usage-limits.ts zostaje kluczem `string`).
  * Dostawca tekstu to `CHAT_PROVIDER_ID` z provider-id.ts, ten sam co w kluczu kosztu.
  * Zawężenie typu łapie wartości sklejane ze stringów i ze stałych

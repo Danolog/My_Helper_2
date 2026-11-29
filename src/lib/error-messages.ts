@@ -3,7 +3,7 @@
  *
  * NEVER show raw error.message to users - it may contain:
  * - Stack traces, SQL queries, or internal paths
- * - Third-party SDK errors (Stripe API keys, OpenRouter tokens)
+ * - Third-party SDK errors (Stripe API keys, AI provider quota and model errors)
  * - Technical jargon (TypeError, ReferenceError, ECONNREFUSED)
  *
  * This module provides user-friendly Polish messages for all error scenarios.
@@ -65,7 +65,7 @@ const ERROR_PATTERN_MAP: Array<{ pattern: RegExp; message: string }> = [
   // matches the joined form): the host guard in ai-model.test.ts treats every
   // joined occurrence of that name under src/ as a service address.
   {
-    pattern: /openrouter|anthropic|vertex|gemini|resource.?exhausted|ai.?platform|rate.?limit|model|llm/i,
+    pattern: /vertex|gemini|resource.?exhausted|ai.?platform|rate.?limit|model|llm/i,
     message: "Usluga AI jest chwilowo niedostepna. Sprobuj ponownie za chwile.",
   },
 

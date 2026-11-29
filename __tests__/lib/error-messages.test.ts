@@ -91,13 +91,12 @@ describe("getUserFriendlyMessage", () => {
 
   // --- AI/LLM errors ---
   it("should map AI-related errors to AI unavailable message", () => {
-    expect(getUserFriendlyMessage("OpenRouter rate limit exceeded")).toBe(
+    expect(getUserFriendlyMessage("Vertex rate limit exceeded")).toBe(
       "Usluga AI jest chwilowo niedostepna. Sprobuj ponownie za chwile."
     );
   });
 
   it.each([
-    "Anthropic overloaded",
     "Vertex request failed",
     "Gemini returned no candidates",
     "RESOURCE_EXHAUSTED",

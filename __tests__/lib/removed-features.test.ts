@@ -9,8 +9,10 @@
  * (/api/ai/clients/insights, zakładka na karcie klienta) — bez zastępstwa.
  * 2026-11-29: dostawca OpenRouter (paczka, klient, model, zapis użycia pod
  * `openrouter`); model tekstu wyłącznie z `getChatModel()`. Napis „openrouter”
- * zostaje dozwolony (historyczny klucz kosztu, etykieta archiwum); zmienna
- * `OPENROUTER_API_KEY` nie wraca do src ani do szablonów env (env.example, init.sh).
+ * w src tylko w miejscach z `OPENROUTER_TEXT_EXCEPTIONS` (historyczny klucz
+ * kosztu, etykieta archiwum, import modułu o starej nazwie); zmienne
+ * `OPENROUTER_API_KEY` i `OPENROUTER_MODEL` nie wracają do src ani do szablonów
+ * env (env.example, init.sh).
  * Usunięta trasa nie ma pliku route.ts, więc Next.js odpowiada na nią 404.
  * Test pada, gdy ktoś przywróci którąkolwiek ścieżkę, zależność, import
  * (statyczny, `require`, dynamiczny `import()`), odwołanie do trasy, zmienną
@@ -159,7 +161,43 @@ const REMOVED_ENV = [
   "AI_MONTHLY_VIDEO_LIMIT",
   // Klucz OpenRoutera: diagnostyka liczy AI z GOOGLE_VERTEX_PROJECT.
   "OPENROUTER_API_KEY",
+  // Model OpenRoutera: model tekstu wybiera wyłącznie getChatModel().
+  "OPENROUTER_MODEL",
 ];
+
+/**
+ * Napis „openrouter” (bez względu na wielkość liter) w kodzie src: dozwolony
+ * wyłącznie w wymienionych miejscach. Każdy wyjątek to plik + wzorzec, który
+ * skaner wycina przed szukaniem napisu; `path: null` oznacza dowolny plik src.
+ */
+const OPENROUTER_TEXT = /openrouter/i;
+const OPENROUTER_TEXT_EXCEPTIONS: Array<{ path: string | null; pattern: RegExp; reason: string }> = [
+  {
+    path: "src/lib/ai/usage-limits.ts",
+    pattern: /"text:openrouter":/g,
+    reason: "historyczny klucz kosztu w COST_MAP — stare wiersze nadal liczą się do budżetu",
+  },
+  {
+    path: "src/app/dashboard/ai-usage/page.tsx",
+    pattern: /openrouter: "OpenRouter \(archiwum\)",/g,
+    reason: "etykieta archiwalna dostawcy w raporcie zużycia (tylko dane historyczne)",
+  },
+  {
+    // Moduł src/lib/ai/openrouter.ts nosi starą nazwę, choć nie ma w nim
+    // klienta żadnego dostawcy. Wyjątek znika razem ze zmianą nazwy pliku
+    // (osobna zmiana): wtedy ten wpis usuwamy, a importy dostają nową ścieżkę.
+    path: null,
+    pattern: /from "@\/lib\/ai\/openrouter";/g,
+    reason: "import modułu o starej nazwie",
+  },
+];
+
+function withoutOpenRouterExceptions(path: string, text: string): string {
+  return OPENROUTER_TEXT_EXCEPTIONS.filter((e) => e.path === null || e.path === path).reduce(
+    (rest, e) => rest.replace(e.pattern, ""),
+    text
+  );
+}
 
 /**
  * Prefiksy zmiennych usuniętych dostawców — żadna zmienna o tym prefiksie
@@ -417,6 +455,39 @@ describe("G6 — usunięte funkcje nie wracają (B3: głos, B4: wideo i social, 
   it.each(REMOVED_ENV)("zmienna %s nie występuje w src ani w szablonach env", (name) => {
     const hits = [...SRC_FILES, ...ENV_TEMPLATES].filter((f) => f.text.includes(name)).map((f) => f.path);
     expect(hits).toEqual([]);
+  });
+
+  it("w src nie ma napisu „openrouter” poza jawną listą wyjątków", () => {
+    const hits = SRC_FILES.filter((f) => OPENROUTER_TEXT.test(withoutOpenRouterExceptions(f.path, f.text))).map(
+      (f) => f.path
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("kontrola: każdy wyjątek napisu „openrouter” nadal coś wycina (lista nie zawiera martwych wpisów)", () => {
+    for (const e of OPENROUTER_TEXT_EXCEPTIONS) {
+      const files = SRC_FILES.filter((f) => e.path === null || f.path === e.path);
+      expect(files.length, e.reason).toBeGreaterThan(0);
+      expect(
+        files.some((f) => new RegExp(e.pattern.source).test(f.text)),
+        e.reason
+      ).toBe(true);
+    }
+  });
+
+  it("kontrola: wyjątki napisu „openrouter” nie przepuszczają innych wystąpień", () => {
+    const strip = (path: string, text: string) => OPENROUTER_TEXT.test(withoutOpenRouterExceptions(path, text));
+    expect(strip("src/lib/ai/usage-limits.ts", `  "text:openrouter": 0.002,`)).toBe(false);
+    expect(strip("src/lib/x.ts", `import { trackAIUsage } from "@/lib/ai/openrouter";`)).toBe(false);
+    for (const [path, sample] of [
+      ["src/lib/x.ts", `  "text:openrouter": 0.002,`],
+      ["src/lib/ai/usage-limits.ts", `// OpenRouter`],
+      ["src/lib/x.ts", `const m = await import("@/lib/ai/openrouter");`],
+      ["src/lib/error-messages.ts", `pattern: /openrouter|vertex/i,`],
+      ["src/app/dashboard/ai-usage/page.tsx", `openrouter: "OpenRouter",`],
+    ] as const) {
+      expect(strip(path, sample), `${path}: ${sample}`).toBe(true);
+    }
   });
 
   it.each(REMOVED_ENV_PREFIXES)("żadna zmienna %s* w src ani w szablonach env", (prefix) => {
