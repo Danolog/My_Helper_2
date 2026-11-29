@@ -1,16 +1,33 @@
 /**
  * Integration tests for POST /api/ai/search endpoint.
  *
+ * Prawdziwe: trasa, `parseSearchIntent` / `searchByIntent`, `generateText`
+ * z paczki `ai`, mapowanie błędów z `@/lib/ai/model`. Mockowane: bramka,
+ * zapis zużycia, baza i sam model (`MockLanguageModelV2` zamiast
+ * `getChatModel()`). `fetch` rzuca błąd — test bez mocka modelu pada.
+ *
  * Tests cover:
  * - Auth gating (401 when not authenticated)
  * - Pro plan gating (403 when not on Pro plan)
  * - Input validation (400 for empty query, invalid JSON)
- * - Happy path (successful search with results)
- * - AI intent parse failure (422 graceful error)
- * - Server error handling (500)
+ * - Happy path (successful search with results, usage tracked once)
+ * - Fallback (422, plain search in the panel) when the answer is truncated by
+ *   the output limit, blocked, not JSON or not a valid intent; the raw model
+ *   answer never reaches the log
+ * - Model errors (502 provider error, 503 missing configuration)
+ * - Server error handling (500 for database errors)
+ *
+ * Mutacje kontrolne: usunięta obsługa `finishReason === "length"` → czerwony
+ * test „answer truncated by the output limit”; `responseText` w logu →
+ * czerwony test „raw model answer is not logged”.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV2 } from "ai/test";
 import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
+import { failingModel, providerError, sentRequest, textModel } from "./ai-text-model";
+
+const URL = "http://localhost:3000/api/ai/search";
 
 // -------------------------------------------------------
 // Mocks
@@ -18,20 +35,18 @@ import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
 
 const mockRequireProAI = vi.fn();
 const mockIsProAIError = vi.fn();
-const mockCreateAIClient = vi.fn();
-const mockGetAIModel = vi.fn();
+const mockTrackAIUsage = vi.fn();
+const mockGetChatModel = vi.fn();
 
 vi.mock("@/lib/ai/openrouter", () => ({
   requireProAI: (...args: unknown[]) => mockRequireProAI(...args),
   isProAIError: (...args: unknown[]) => mockIsProAIError(...args),
-  createAIClient: (...args: unknown[]) => mockCreateAIClient(...args),
-  getAIModel: (...args: unknown[]) => mockGetAIModel(...args),
-  trackAIUsage: vi.fn().mockResolvedValue(undefined),
+  trackAIUsage: (...args: unknown[]) => mockTrackAIUsage(...args),
 }));
 
-const mockGenerateText = vi.fn();
-vi.mock("ai", () => ({
-  generateText: (...args: unknown[]) => mockGenerateText(...args),
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...args: unknown[]) => mockGetChatModel(...args),
 }));
 
 const mockDbSelect = vi.fn();
@@ -103,6 +118,8 @@ vi.mock("@/lib/logger", () => ({
 // -------------------------------------------------------
 
 import { POST } from "@/app/api/ai/search/route";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import { logger } from "@/lib/logger";
 
 // -------------------------------------------------------
 // Chain builder
@@ -130,11 +147,40 @@ function chainMock(result: unknown[] = []) {
 // Helpers
 // -------------------------------------------------------
 
+const CLIENT_INTENT = {
+  entity: "clients",
+  filters: { nameContains: "Kowalska", status: null, dateFrom: null, dateTo: null },
+  sort: null,
+  limit: 10,
+  description: "Szukam klientki Kowalska",
+};
+
+const FALLBACK_ERROR = "Nie udalo sie zinterpretowac zapytania";
+
+/** Model of the current test; `getChatModel()` returns it. */
+let model: MockLanguageModelV2;
+
+function useModel(next: MockLanguageModelV2) {
+  model = next;
+}
+
 function setupAuthenticatedPro() {
   mockRequireProAI.mockResolvedValue({ salonId: TEST_IDS.SALON_UUID });
   mockIsProAIError.mockReturnValue(false);
-  mockCreateAIClient.mockReturnValue(vi.fn());
-  mockGetAIModel.mockReturnValue("anthropic/claude-sonnet-4");
+}
+
+function postSearch(query: unknown) {
+  return POST(createMockRequest(URL, { method: "POST", body: { query } }));
+}
+
+/** Wszystko, co trasa i wyszukiwanie zapisały do logu (wszystkie poziomy). */
+function everythingLogged(): string {
+  return JSON.stringify([
+    vi.mocked(logger.debug).mock.calls,
+    vi.mocked(logger.info).mock.calls,
+    vi.mocked(logger.warn).mock.calls,
+    vi.mocked(logger.error).mock.calls,
+  ]);
 }
 
 // -------------------------------------------------------
@@ -144,62 +190,71 @@ function setupAuthenticatedPro() {
 describe("POST /api/ai/search", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+    vi.stubEnv("google_application_credentials", undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("sieć zablokowana w testach");
+      }),
+    );
+    mockTrackAIUsage.mockResolvedValue(undefined);
+    useModel(textModel(JSON.stringify(CLIENT_INTENT)));
+    mockGetChatModel.mockImplementation(() => model as unknown as LanguageModel);
+  });
+  afterEach(() => {
+    mockDbSelect.mockReset();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("should return 401 when not authenticated", async () => {
-    const authError = Response.json(
-      { error: "Unauthorized" },
-      { status: 401 },
+    mockRequireProAI.mockResolvedValue(
+      Response.json({ error: "Unauthorized" }, { status: 401 }),
     );
-    mockRequireProAI.mockResolvedValue(authError);
     mockIsProAIError.mockReturnValue(true);
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "klienci z dzisiejszymi wizytami" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(
+      await postSearch("klienci z dzisiejszymi wizytami"),
+    );
 
     expect(status).toBe(401);
     expect(body.error).toBe("Unauthorized");
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it("should return 403 when not on Pro plan", async () => {
-    const planError = Response.json(
-      {
-        error: "Funkcje AI sa dostepne tylko w Planie Pro.",
-        code: "PLAN_UPGRADE_REQUIRED",
-      },
-      { status: 403 },
+    mockRequireProAI.mockResolvedValue(
+      Response.json(
+        {
+          error: "Funkcje AI sa dostepne tylko w Planie Pro.",
+          code: "PLAN_UPGRADE_REQUIRED",
+        },
+        { status: 403 },
+      ),
     );
-    mockRequireProAI.mockResolvedValue(planError);
     mockIsProAIError.mockReturnValue(true);
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "pokaz najdrozsze uslugi" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch("pokaz najdrozsze uslugi"));
 
     expect(status).toBe(403);
     expect(body.code).toBe("PLAN_UPGRADE_REQUIRED");
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return 400 for invalid JSON body", async () => {
     setupAuthenticatedPro();
 
-    const request = new Request("http://localhost:3000/api/ai/search", {
+    const request = new Request(URL, {
       method: "POST",
       body: "not json",
       headers: { "Content-Type": "application/json" },
     });
 
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await POST(request));
 
     expect(status).toBe(400);
     expect(body.error).toBe("Invalid JSON");
@@ -208,13 +263,7 @@ describe("POST /api/ai/search", () => {
   it("should return 400 for empty query", async () => {
     setupAuthenticatedPro();
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch(""));
 
     expect(status).toBe(400);
     expect(body.error).toBe("Invalid request");
@@ -224,13 +273,9 @@ describe("POST /api/ai/search", () => {
   it("should return 400 when query field is missing", async () => {
     setupAuthenticatedPro();
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: {},
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(
+      await POST(createMockRequest(URL, { method: "POST", body: {} })),
+    );
 
     expect(status).toBe(400);
     expect(body.error).toBe("Invalid request");
@@ -239,20 +284,6 @@ describe("POST /api/ai/search", () => {
   it("should return search results for valid client query", async () => {
     setupAuthenticatedPro();
 
-    // AI parses the query into a structured intent for clients
-    const aiIntent = {
-      entity: "clients",
-      filters: { nameContains: "Kowalska", status: null, dateFrom: null, dateTo: null },
-      sort: null,
-      limit: 10,
-      description: "Szukam klientki Kowalska",
-    };
-
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiIntent),
-    });
-
-    // DB returns matching clients
     mockDbSelect.mockReturnValueOnce(
       chainMock([
         {
@@ -265,13 +296,7 @@ describe("POST /api/ai/search", () => {
       ]),
     );
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "Anna Kowalska" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch("Anna Kowalska"));
 
     expect(status).toBe(200);
     expect(body.success).toBe(true);
@@ -282,22 +307,32 @@ describe("POST /api/ai/search", () => {
     expect(group.label).toBe("Klienci");
     expect((group.items as unknown[]).length).toBe(1);
     expect(body.description).toBe("Szukam klientki Kowalska");
+
+    // Model z getChatModel(), zapytanie personelu idzie jako treść wiadomości,
+    // bez własnych opcji myślenia (daje je model), limit wyjścia 300.
+    expect(mockGetChatModel).toHaveBeenCalledTimes(1);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(sentRequest(model).prompt).toBe("Anna Kowalska");
+    expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
+    expect(model.doGenerateCalls[0]!.maxOutputTokens).toBe(300);
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search");
   });
 
   it("should return search results for service query", async () => {
     setupAuthenticatedPro();
 
-    const aiIntent = {
-      entity: "services",
-      filters: { nameContains: null, status: null, dateFrom: null, dateTo: null },
-      sort: "price",
-      limit: 5,
-      description: "Najdrozsze uslugi",
-    };
-
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiIntent),
-    });
+    useModel(
+      textModel(
+        JSON.stringify({
+          entity: "services",
+          filters: { nameContains: null, status: null, dateFrom: null, dateTo: null },
+          sort: "price",
+          limit: 5,
+          description: "Najdrozsze uslugi",
+        }),
+      ),
+    );
 
     mockDbSelect.mockReturnValueOnce(
       chainMock([
@@ -310,13 +345,7 @@ describe("POST /api/ai/search", () => {
       ]),
     );
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "najdrozsze uslugi" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch("najdrozsze uslugi"));
 
     expect(status).toBe(200);
     expect(body.success).toBe(true);
@@ -328,93 +357,157 @@ describe("POST /api/ai/search", () => {
 
   it("should return 422 when AI intent parse fails", async () => {
     setupAuthenticatedPro();
+    useModel(textModel("Przepraszam, nie rozumiem tego zapytania."));
 
-    // AI returns text that does not match the expected intent schema
-    mockGenerateText.mockResolvedValue({
-      text: "Przepraszam, nie rozumiem tego zapytania.",
-    });
-
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "pokaz mi cos ciekawego" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch("pokaz mi cos ciekawego"));
 
     expect(status).toBe(422);
-    expect(body.error).toContain("Nie udalo sie zinterpretowac zapytania");
+    expect(body.error).toContain(FALLBACK_ERROR);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return 422 when AI returns invalid intent structure", async () => {
     setupAuthenticatedPro();
+    useModel(
+      textModel(JSON.stringify({ entity: "unknown_entity", filters: {}, description: "test" })),
+    );
 
-    // AI returns JSON but with an invalid entity type
-    const invalidIntent = {
-      entity: "unknown_entity",
-      filters: {},
-      description: "test",
-    };
-
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(invalidIntent),
-    });
-
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "znajdz nieistniejacy typ" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch("znajdz nieistniejacy typ"));
 
     // The zod validation of the intent will fail, returning 422
     expect(status).toBe(422);
-    expect(body.error).toContain("Nie udalo sie zinterpretowac zapytania");
+    expect(body.error).toContain(FALLBACK_ERROR);
   });
 
-  it("should return 500 when AI call throws an error", async () => {
+  it("should fall back (422, not 500) when the answer is truncated by the output limit", async () => {
     setupAuthenticatedPro();
+    // Tekst wygląda na pełny JSON, ale model przerwał na limicie wyjścia
+    // (tokeny myślenia liczą się do limitu) — wynik nie jest wiarygodny.
+    useModel(textModel(JSON.stringify(CLIENT_INTENT), "length"));
 
-    mockGenerateText.mockRejectedValue(new Error("OpenRouter rate limited"));
+    const { status, body } = await parseResponse(await postSearch("Anna Kowalska"));
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "wizyty na jutro" },
+    expect(status).toBe(422);
+    expect(body.error).toContain(FALLBACK_ERROR);
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("should fall back (422) when the answer is blocked by the provider content filter", async () => {
+    setupAuthenticatedPro();
+    useModel(textModel("", "content-filter"));
+
+    const { status, body } = await parseResponse(await postSearch("Anna Kowalska"));
+
+    expect(status).toBe(422);
+    expect(body.error).toContain(FALLBACK_ERROR);
+    expect(mockDbSelect).not.toHaveBeenCalled();
+  });
+
+  it("raw model answer is not logged when it cannot be parsed", async () => {
+    setupAuthenticatedPro();
+    // Odpowiedź modelu powtarza dane osoby z zapytania.
+    useModel(textModel("Szukasz klientki Anny Kowalskiej, tel. 600111222? {zly json"));
+
+    const { status } = await parseResponse(await postSearch("Anna Kowalska 600111222"));
+
+    expect(status).toBe(422);
+    expect(logger.warn).toHaveBeenCalled();
+    const logged = everythingLogged();
+    expect(logged).not.toContain("responseText");
+    expect(logged).not.toContain("Kowalsk");
+    expect(logged).not.toContain("600111222");
+  });
+
+  it("invalid JSON: logs only the reason, not the JSON.parse message quoting the answer", async () => {
+    setupAuthenticatedPro();
+    // Nawiasy są, ale to nie jest JSON; `JSON.parse` cytuje we wiadomości
+    // fragment odpowiedzi, czyli dane osoby.
+    useModel(textModel("{imie: Anna Kowalska, tel 600111222}"));
+
+    const { status } = await parseResponse(await postSearch("Anna Kowalska 600111222"));
+
+    expect(status).toBe(422);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ reason: "invalid_json" }),
+    );
+    const logged = everythingLogged();
+    expect(logged).not.toContain("Kowalsk");
+    expect(logged).not.toContain("600111222");
+    expect(logged).not.toContain("imie");
+    expect(logged).not.toContain("JSON");
+    expect(logged).not.toContain("position");
+  });
+
+  describe("model errors", () => {
+    it("provider error → 502 AI_PROVIDER_ERROR with Polish text (panel keeps plain search), no usage recorded", async () => {
+      setupAuthenticatedPro();
+      useModel(failingModel(providerError(500, "INTERNAL")));
+
+      const response = await postSearch("wizyty na jutro");
+      const raw = await response.text();
+
+      expect(response.status).toBe(502);
+      expect(JSON.parse(raw)).toEqual({
+        error: AI_ERROR_MESSAGES.AI_PROVIDER_ERROR,
+        code: "AI_PROVIDER_ERROR",
+      });
+      expect(raw).not.toContain("znacznik");
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        "[AI] Model call failed",
+        expect.objectContaining({ feature: "search", salonId: TEST_IDS.SALON_UUID, providerStatus: 500 }),
+      );
+      expect(everythingLogged()).not.toContain("znacznik");
     });
 
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, model not called", async () => {
+      setupAuthenticatedPro();
+      vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
+      const actual = await vi.importActual<typeof import("@/lib/ai/model")>("@/lib/ai/model");
+      mockGetChatModel.mockImplementation(actual.getChatModel);
+
+      const { status, body } = await parseResponse(await postSearch("wizyty na jutro"));
+
+      expect(status).toBe(503);
+      expect(body).toEqual({ error: AI_ERROR_MESSAGES.AI_UNAVAILABLE, code: "AI_UNAVAILABLE" });
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+    });
+  });
+
+  it("should return 500 when the database query fails", async () => {
+    setupAuthenticatedPro();
+    mockDbSelect.mockImplementationOnce(() => {
+      throw new Error("db down");
+    });
+
+    const { status, body } = await parseResponse(await postSearch("Anna Kowalska"));
 
     expect(status).toBe(500);
     expect(body.error).toContain("Blad podczas wyszukiwania");
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return empty items when no DB matches found", async () => {
     setupAuthenticatedPro();
-
-    const aiIntent = {
-      entity: "employees",
-      filters: { nameContains: "Nieistniejacy", status: null, dateFrom: null, dateTo: null },
-      sort: null,
-      limit: 10,
-      description: "Szukam pracownika Nieistniejacy",
-    };
-
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiIntent),
-    });
-
-    // DB returns no results
+    useModel(
+      textModel(
+        JSON.stringify({
+          entity: "employees",
+          filters: { nameContains: "Nieistniejacy", status: null, dateFrom: null, dateTo: null },
+          sort: null,
+          limit: 10,
+          description: "Szukam pracownika Nieistniejacy",
+        }),
+      ),
+    );
     mockDbSelect.mockReturnValueOnce(chainMock([]));
 
-    const request = createMockRequest("http://localhost:3000/api/ai/search", {
-      method: "POST",
-      body: { query: "pracownik Nieistniejacy" },
-    });
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSearch("pracownik Nieistniejacy"));
 
     expect(status).toBe(200);
     expect(body.success).toBe(true);

@@ -1,17 +1,30 @@
 /**
  * Integration tests for POST /api/ai/appointments/auto-summary endpoint.
  *
+ * Prawdziwe: trasa, `generateText` z paczki `ai`, mapowanie błędów
+ * z `@/lib/ai/model`. Mockowane: bramka, kontekst salonu, zapis zużycia,
+ * baza i sam model (`MockLanguageModelV2` zamiast `getChatModel()`).
+ * `fetch` rzuca błąd — test, który zapomni o mocku modelu, pada.
+ *
  * Tests cover:
  * - Auth gating (401 when not authenticated)
  * - Pro plan gating (403 when not on Pro plan)
  * - Input validation (400 for invalid JSON, invalid appointmentId)
- * - Not found (404 when appointment does not exist)
- * - Happy path (successful summary generation)
- * - AI response parse failure (graceful fallback)
- * - Server error handling (500)
+ * - Not found (404 when the appointment is not in the session's salon)
+ * - Happy path (successful summary generation, usage tracked once)
+ * - AI response parse failure (graceful fallback, raw answer not logged)
+ * - Model errors (502 provider error, 503 missing configuration, 422 blocked)
+ * - Server error handling (500 for database errors)
+ * - Data sent to the model (no phone, e-mail, last name or allergies)
+ *
+ * Mutacja kontrolna: `client.phone` dopisany do kontekstu → czerwony test
+ * „prompt has no client allergies, client names or employee name”.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV2 } from "ai/test";
 import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
+import { failingModel, providerError, sentRequest, textModel } from "./ai-text-model";
 
 /**
  * Zod v4 enforces strict RFC 4122 UUID format (valid version + variant bits).
@@ -19,6 +32,7 @@ import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
  * Zod's uuid() validation. We define a valid UUID here for request bodies.
  */
 const VALID_APPOINTMENT_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+const URL = "http://localhost:3000/api/ai/appointments/auto-summary";
 
 // -------------------------------------------------------
 // Mocks
@@ -27,21 +41,19 @@ const VALID_APPOINTMENT_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 const mockRequireProAI = vi.fn();
 const mockIsProAIError = vi.fn();
 const mockGetSalonContext = vi.fn();
-const mockCreateAIClient = vi.fn();
-const mockGetAIModel = vi.fn();
+const mockTrackAIUsage = vi.fn();
+const mockGetChatModel = vi.fn();
 
 vi.mock("@/lib/ai/openrouter", () => ({
   requireProAI: (...args: unknown[]) => mockRequireProAI(...args),
   isProAIError: (...args: unknown[]) => mockIsProAIError(...args),
   getSalonContext: (...args: unknown[]) => mockGetSalonContext(...args),
-  createAIClient: (...args: unknown[]) => mockCreateAIClient(...args),
-  getAIModel: (...args: unknown[]) => mockGetAIModel(...args),
-  trackAIUsage: vi.fn().mockResolvedValue(undefined),
+  trackAIUsage: (...args: unknown[]) => mockTrackAIUsage(...args),
 }));
 
-const mockGenerateText = vi.fn();
-vi.mock("ai", () => ({
-  generateText: (...args: unknown[]) => mockGenerateText(...args),
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...args: unknown[]) => mockGetChatModel(...args),
 }));
 
 // Database mock — single mock function for all db operations
@@ -109,6 +121,9 @@ vi.mock("@/lib/logger", () => ({
 // -------------------------------------------------------
 
 import { POST } from "@/app/api/ai/appointments/auto-summary/route";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import { logger } from "@/lib/logger";
+import { and, eq, sql } from "drizzle-orm";
 
 // -------------------------------------------------------
 // Chain builder (same pattern as other API tests)
@@ -136,6 +151,20 @@ function chainMock(result: unknown[] = []) {
 // Helpers
 // -------------------------------------------------------
 
+const VALID_SUMMARY = {
+  keyPoints: ["a"],
+  productRecommendations: [],
+  followUpTiming: "za 4 tygodnie",
+  fullSummary: "b",
+};
+
+/** Model of the current test; `getChatModel()` returns it. */
+let model: MockLanguageModelV2;
+
+function useModel(next: MockLanguageModelV2) {
+  model = next;
+}
+
 function setupAuthenticatedPro() {
   mockRequireProAI.mockResolvedValue({ salonId: TEST_IDS.SALON_UUID });
   mockIsProAIError.mockReturnValue(false);
@@ -144,8 +173,6 @@ function setupAuthenticatedPro() {
     industryType: "beauty_salon",
     industryLabel: "salon kosmetyczny",
   });
-  mockCreateAIClient.mockReturnValue(vi.fn());
-  mockGetAIModel.mockReturnValue("anthropic/claude-sonnet-4");
 }
 
 /** Build mock data for a full appointment with client, employee, and service. */
@@ -183,6 +210,19 @@ function makeAppointmentData() {
   };
 }
 
+/** Queue the four reads of a full appointment (appointment, treatments, materials, history). */
+function queueAppointmentReads(data: { client: unknown; [key: string]: unknown } = makeAppointmentData()) {
+  mockDbSelect.mockReturnValueOnce(chainMock([data]));
+  mockDbSelect.mockReturnValueOnce(chainMock([]));
+  mockDbSelect.mockReturnValueOnce(chainMock([]));
+  // Poprzednie wizyty są pobierane tylko, gdy wizyta ma klienta.
+  if (data.client) mockDbSelect.mockReturnValueOnce(chainMock([]));
+}
+
+function postSummary(body: unknown = { appointmentId: VALID_APPOINTMENT_ID }) {
+  return POST(createMockRequest(URL, { method: "POST", body }));
+}
+
 // -------------------------------------------------------
 // Tests
 // -------------------------------------------------------
@@ -190,71 +230,72 @@ function makeAppointmentData() {
 describe("POST /api/ai/appointments/auto-summary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+    vi.stubEnv("google_application_credentials", undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("sieć zablokowana w testach");
+      }),
+    );
+    mockTrackAIUsage.mockResolvedValue(undefined);
+    useModel(textModel(JSON.stringify(VALID_SUMMARY)));
+    mockGetChatModel.mockImplementation(() => model as unknown as LanguageModel);
+  });
+  afterEach(() => {
+    // Niezużyte wartości `mockReturnValueOnce` z nieudanego testu nie mogą
+    // przejść do kolejnych testów.
+    mockDbSelect.mockReset();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("should return 401 when not authenticated", async () => {
-    const authError = Response.json(
-      { error: "Unauthorized" },
-      { status: 401 },
+    mockRequireProAI.mockResolvedValue(
+      Response.json({ error: "Unauthorized" }, { status: 401 }),
     );
-    mockRequireProAI.mockResolvedValue(authError);
     mockIsProAIError.mockReturnValue(true);
 
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     expect(status).toBe(401);
     expect(body.error).toBe("Unauthorized");
+    expect(mockGetChatModel).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it("should return 403 when not on Pro plan", async () => {
-    const planError = Response.json(
-      {
-        error: "Funkcje AI sa dostepne tylko w Planie Pro.",
-        code: "PLAN_UPGRADE_REQUIRED",
-      },
-      { status: 403 },
+    mockRequireProAI.mockResolvedValue(
+      Response.json(
+        {
+          error: "Funkcje AI sa dostepne tylko w Planie Pro.",
+          code: "PLAN_UPGRADE_REQUIRED",
+        },
+        { status: 403 },
+      ),
     );
-    mockRequireProAI.mockResolvedValue(planError);
     mockIsProAIError.mockReturnValue(true);
 
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     expect(status).toBe(403);
     expect(body.code).toBe("PLAN_UPGRADE_REQUIRED");
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return 400 for invalid JSON body", async () => {
     setupAuthenticatedPro();
 
-    const request = new Request(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: "not valid json",
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    const request = new Request(URL, {
+      method: "POST",
+      body: "not valid json",
+      headers: { "Content-Type": "application/json" },
+    });
 
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await POST(request));
 
     expect(status).toBe(400);
     expect(body.error).toBe("Invalid JSON");
@@ -263,16 +304,9 @@ describe("POST /api/ai/appointments/auto-summary", () => {
   it("should return 400 for invalid appointmentId format", async () => {
     setupAuthenticatedPro();
 
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: "not-a-uuid" },
-      },
+    const { status, body } = await parseResponse(
+      await postSummary({ appointmentId: "not-a-uuid" }),
     );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
 
     expect(status).toBe(400);
     expect(body.error).toBe("Invalid request");
@@ -282,97 +316,91 @@ describe("POST /api/ai/appointments/auto-summary", () => {
   it("should return 400 when appointmentId is missing", async () => {
     setupAuthenticatedPro();
 
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: {},
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary({}));
 
     expect(status).toBe(400);
     expect(body.error).toBe("Invalid request");
   });
 
-  it("should return 404 when appointment not found", async () => {
+  it("should return 404 when the appointment is not in the session's salon (model not called)", async () => {
     setupAuthenticatedPro();
 
-    // First query: appointment lookup returns empty
+    // Wizyta innego salonu: zapytanie z salonId sesji nie zwraca wiersza.
     mockDbSelect.mockReturnValueOnce(chainMock([]));
 
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     expect(status).toBe(404);
     expect(body.error).toContain("nie zostala znaleziona");
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("scopes the appointment read to the session's salon (condition and salon context)", async () => {
+    setupAuthenticatedPro();
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+
+    await postSummary();
+
+    // Warunek salonu w zapytaniu: kolumna salonu = salon z sesji, a nie tylko
+    // pusty wynik → 404. Bez niego wizyta innego salonu przeszłaby do modelu.
+    expect(eq).toHaveBeenCalledWith("appointments.salonId", TEST_IDS.SALON_UUID);
+    expect(eq).toHaveBeenCalledWith("appointments.id", VALID_APPOINTMENT_ID);
+    // Oba warunki trafiają do jednego `and(...)` w `where`.
+    expect(and).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ["appointments.id", VALID_APPOINTMENT_ID] }),
+      expect.objectContaining({ args: ["appointments.salonId", TEST_IDS.SALON_UUID] }),
+    );
+
+    // Kontekst salonu (forSalon → RLS): set_config z identyfikatorem z sesji
+    // wykonany w transakcji przed odczytem.
+    expect(sql).toHaveBeenCalledWith(expect.anything(), TEST_IDS.SALON_UUID);
+    expect(mockTx.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "sql", args: [expect.anything(), TEST_IDS.SALON_UUID] }),
+    );
   });
 
   it("should return summary for valid appointment", async () => {
     setupAuthenticatedPro();
-
-    const appointmentData = makeAppointmentData();
-
-    // 1st select: appointment with joins (client, employee, service)
-    mockDbSelect.mockReturnValueOnce(chainMock([appointmentData]));
-    // 2nd select: treatment history
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
-    // 3rd select: appointment materials
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
-    // 4th select: previous appointments for client
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    queueAppointmentReads();
 
     const aiSummary = {
       keyPoints: ["Wykonano koloryzacje z rozjasnieniem", "Uzyta farba bezamoniakowa"],
       productRecommendations: ["Szampon do wlosow farbowanych"],
       followUpTiming: "za 6 tygodni - odrost",
-      fullSummary: "Wizyta koloryzacji z rozjasnieniem u Anny Kowalskiej.",
+      fullSummary: "Wizyta koloryzacji z rozjasnieniem.",
     };
+    useModel(textModel(JSON.stringify(aiSummary)));
 
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiSummary),
-    });
-
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     expect(status).toBe(200);
     expect(body.success).toBe(true);
-    expect((body as Record<string, unknown>).summary).toBeDefined();
-
     const summary = (body as Record<string, unknown>).summary as Record<string, unknown>;
     expect(summary.keyPoints).toHaveLength(2);
     expect(summary.productRecommendations).toHaveLength(1);
     expect(summary.followUpTiming).toContain("6 tygodni");
     expect(summary.fullSummary).toBeDefined();
+
+    expect(mockGetChatModel).toHaveBeenCalledTimes(1);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "auto_summary");
+  });
+
+  it("should not pass own thinking options (the model from getChatModel() carries them)", async () => {
+    setupAuthenticatedPro();
+    queueAppointmentReads();
+
+    await postSummary();
+
+    expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
   });
 
   it("should include treatment history and materials in context when available", async () => {
     setupAuthenticatedPro();
 
-    const appointmentData = makeAppointmentData();
-
-    // 1st select: appointment with joins
-    mockDbSelect.mockReturnValueOnce(chainMock([appointmentData]));
-    // 2nd select: treatment history
+    mockDbSelect.mockReturnValueOnce(chainMock([makeAppointmentData()]));
     mockDbSelect.mockReturnValueOnce(
       chainMock([
         {
@@ -382,7 +410,6 @@ describe("POST /api/ai/appointments/auto-summary", () => {
         },
       ]),
     );
-    // 3rd select: materials
     mockDbSelect.mockReturnValueOnce(
       chainMock([
         {
@@ -393,7 +420,6 @@ describe("POST /api/ai/appointments/auto-summary", () => {
         },
       ]),
     );
-    // 4th select: previous appointments
     mockDbSelect.mockReturnValueOnce(
       chainMock([
         {
@@ -404,78 +430,30 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       ]),
     );
 
-    const aiSummary = {
-      keyPoints: ["Balejaz z farba Wella 6.0"],
-      productRecommendations: [],
-      followUpTiming: "za 8 tygodni",
-      fullSummary: "Zabieg koloryzacji technika balejaz.",
-    };
-
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiSummary),
-    });
-
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     expect(status).toBe(200);
     expect(body.success).toBe(true);
-    // Verify generateText was called (which means context was built)
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    const { prompt } = sentRequest(model);
+    expect(prompt).toContain("Receptura: Farba 6.0 + utleniacz 6%");
+    expect(prompt).toContain("Uzyte materialy: Farba Wella: 50 ml (Kolor 6.0)");
+    expect(prompt).toContain("Poprzednia wizyta");
   });
 
   describe("client context sent to the model", () => {
     /** Linia z samą etykietą klienta (bez imienia i nazwiska). */
     const CLIENT_LABEL_LINE = /(^|\n)Klient(\n|$)/;
 
-    // Niezużyte wartości `mockReturnValueOnce` z nieudanego testu nie mogą
-    // przejść do kolejnych testów.
-    beforeEach(() => {
-      mockDbSelect.mockReset();
-    });
-    afterEach(() => {
-      mockDbSelect.mockReset();
-    });
-
-    function setupAppointment(data: { client: unknown; [key: string]: unknown }) {
-      mockDbSelect.mockReturnValueOnce(chainMock([data]));
-      mockDbSelect.mockReturnValueOnce(chainMock([]));
-      mockDbSelect.mockReturnValueOnce(chainMock([]));
-      // Poprzednie wizyty są pobierane tylko, gdy wizyta ma klienta.
-      if (data.client) mockDbSelect.mockReturnValueOnce(chainMock([]));
-      mockGenerateText.mockResolvedValue({
-        text: JSON.stringify({
-          keyPoints: ["a"],
-          productRecommendations: [],
-          followUpTiming: "za 4 tygodnie",
-          fullSummary: "b",
-        }),
-      });
-    }
-
     async function callAndGetPrompt(): Promise<{ status: number; prompt: string; system: string }> {
-      const request = createMockRequest(
-        "http://localhost:3000/api/ai/appointments/auto-summary",
-        { method: "POST", body: { appointmentId: VALID_APPOINTMENT_ID } },
-      );
-      const response = await POST(request);
-      expect(mockGenerateText).toHaveBeenCalledTimes(1);
-      const args = mockGenerateText.mock.calls[0]![0] as { prompt: string; system: string };
-      return { status: response.status, prompt: args.prompt, system: args.system };
+      const response = await postSummary();
+      expect(model.doGenerateCalls).toHaveLength(1);
+      return { status: response.status, ...sentRequest(model) };
     }
 
     it("prompt has no client allergies, client names or employee name", async () => {
       setupAuthenticatedPro();
       const data = makeAppointmentData();
-      setupAppointment({
+      queueAppointmentReads({
         ...data,
         client: {
           ...data.client,
@@ -489,7 +467,9 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       const { status, prompt, system } = await callAndGetPrompt();
 
       expect(status).toBe(200);
-      for (const text of [prompt, system]) {
+      // Całe zapytanie do modelu (wszystkie wiadomości), nie tylko dwa pola.
+      const wholeCall = JSON.stringify(model.doGenerateCalls[0]!.prompt);
+      for (const text of [prompt, system, wholeCall]) {
         expect(text).not.toContain("Alergia na amoniak");
         expect(text).not.toContain("amoniak");
         expect(text).not.toContain("Anna");
@@ -497,7 +477,9 @@ describe("POST /api/ai/appointments/auto-summary", () => {
         expect(text).not.toContain("Nowak");
         expect(text).not.toContain("Maria");
         expect(text).not.toContain("+48600111222");
+        expect(text).not.toContain("600111222");
         expect(text).not.toContain("anna.kowalska@example.com");
+        expect(text).not.toContain("example.com");
         expect(text).not.toContain("Notatka wewnetrzna");
         expect(text).not.toContain("1990");
       }
@@ -506,7 +488,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
     it("prompt still has client preferences, visit notes and service", async () => {
       setupAuthenticatedPro();
-      setupAppointment(makeAppointmentData());
+      queueAppointmentReads();
 
       const { prompt } = await callAndGetPrompt();
 
@@ -519,7 +501,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
     it("prompt has no client lines when the appointment has no client", async () => {
       setupAuthenticatedPro();
-      setupAppointment({ ...makeAppointmentData(), client: null, employee: null });
+      queueAppointmentReads({ ...makeAppointmentData(), client: null, employee: null });
 
       const { status, prompt } = await callAndGetPrompt();
 
@@ -532,7 +514,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     it("prompt skips empty client preferences", async () => {
       setupAuthenticatedPro();
       const data = makeAppointmentData();
-      setupAppointment({
+      queueAppointmentReads({
         ...data,
         client: { ...data.client, preferences: null, allergies: null },
       });
@@ -546,39 +528,89 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     });
   });
 
-  it("should handle AI JSON parse failure gracefully", async () => {
+  it("should handle AI JSON parse failure gracefully without logging the raw answer", async () => {
     setupAuthenticatedPro();
+    queueAppointmentReads();
 
-    const appointmentData = makeAppointmentData();
+    const rawAnswer = "Wizyta przebiegla pomyslnie, klientka zadowolona z efektu.";
+    useModel(textModel(rawAnswer));
 
-    mockDbSelect.mockReturnValueOnce(chainMock([appointmentData]));
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
-
-    // AI returns non-JSON text
-    mockGenerateText.mockResolvedValue({
-      text: "Wizyta przebiegla pomyslnie, klientka zadowolona z efektu.",
-    });
-
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     // The endpoint falls back to wrapping raw text in the expected structure
     expect(status).toBe(200);
     expect(body.success).toBe(true);
-
     const summary = (body as Record<string, unknown>).summary as Record<string, unknown>;
     expect(summary.followUpTiming).toBe("Brak danych");
     expect((summary.productRecommendations as unknown[]).length).toBe(0);
+    // Odpowiedź modelu może zawierać dane klientki — nie trafia do logu.
+    const logged = JSON.stringify(vi.mocked(logger.warn).mock.calls);
+    expect(logged).not.toContain("zadowolona");
+    expect(logged).not.toContain("responseText");
+  });
+
+  describe("model errors", () => {
+    it("provider error → 502 AI_PROVIDER_ERROR with Polish text, no usage recorded", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      useModel(failingModel(providerError(500, "INTERNAL")));
+
+      const response = await postSummary();
+      const raw = await response.text();
+
+      expect(response.status).toBe(502);
+      expect(JSON.parse(raw)).toEqual({
+        error: AI_ERROR_MESSAGES.AI_PROVIDER_ERROR,
+        code: "AI_PROVIDER_ERROR",
+      });
+      expect(raw).not.toContain("znacznik");
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        "[AI] Model call failed",
+        expect.objectContaining({ feature: "auto_summary", salonId: TEST_IDS.SALON_UUID, providerStatus: 500 }),
+      );
+    });
+
+    it("provider rate limit → 503 AI_PROVIDER_BUSY with Retry-After", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      useModel(failingModel(providerError(429, "RESOURCE_EXHAUSTED")));
+
+      const response = await postSummary();
+      const body = (await response.json()) as Record<string, unknown>;
+
+      expect(response.status).toBe(503);
+      expect(body.code).toBe("AI_PROVIDER_BUSY");
+      expect(response.headers.get("Retry-After")).toBe("60");
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
+
+    it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, no reads, model not called", async () => {
+      setupAuthenticatedPro();
+      vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
+      const actual = await vi.importActual<typeof import("@/lib/ai/model")>("@/lib/ai/model");
+      mockGetChatModel.mockImplementation(actual.getChatModel);
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(503);
+      expect(body).toEqual({ error: AI_ERROR_MESSAGES.AI_UNAVAILABLE, code: "AI_UNAVAILABLE" });
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+    });
+
+    it("answer blocked by the provider content filter → 422 AI_RESPONSE_BLOCKED", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      useModel(textModel("", "content-filter"));
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(422);
+      expect(body.code).toBe("AI_RESPONSE_BLOCKED");
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
   });
 
   it("should return 500 when database throws during appointment lookup", async () => {
@@ -596,18 +628,10 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       reject(new Error("DB connection failed"));
     mockDbSelect.mockReturnValueOnce(errorChain);
 
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/appointments/auto-summary",
-      {
-        method: "POST",
-        body: { appointmentId: VALID_APPOINTMENT_ID },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
+    const { status, body } = await parseResponse(await postSummary());
 
     expect(status).toBe(500);
     expect(body.error).toContain("Blad podczas generowania podsumowania");
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 });

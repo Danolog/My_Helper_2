@@ -3,8 +3,12 @@ import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { firstNameForReply } from "@/lib/ai/client-context";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -13,6 +17,9 @@ import {
 import { logger } from "@/lib/logger";
 import { galleryPhotos, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "photo_caption";
 
 const requestSchema = z.object({
   photoId: z.string().uuid("Nieprawidlowy format ID zdjecia"),
@@ -82,6 +89,15 @@ export async function POST(req: Request) {
 
   const { photoId, platform, tone, includeEmoji, includeHashtags } =
     parsed.data;
+
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
 
   // Fetch the gallery photo with related data
   let photo: {
@@ -195,46 +211,42 @@ ${photoContextParts.join("\n")}
 
 Wygeneruj TYLKO tresc podpisu, bez zadnych dodatkowych komentarzy.`;
 
+  // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  let caption: string;
   try {
-    const openrouter = createAIClient();
-
     const result = await generateText({
-      model: openrouter(getAIModel()),
+      model,
       system: systemPrompt,
       prompt: userMessage,
       maxOutputTokens: 1000,
     });
-
-    const caption = result.text.trim();
-
-    if (!caption) {
-      return Response.json(
-        { error: "AI nie wygenerowalo podpisu. Sprobuj ponownie." },
-        { status: 500 }
-      );
-    }
-
-    // Extract hashtags from the generated content
-    const hashtagRegex = new RegExp(
-      "#[\\w\\u00C0-\\u024F\\u0100-\\u017F]+",
-      "g"
-    );
-    const hashtags = caption.match(hashtagRegex) || [];
-
-    void trackAIUsage(salonId, "photo_caption");
-
-    return Response.json({
-      success: true,
-      caption,
-      platform,
-      hashtags,
-      characterCount: caption.length,
-    });
+    assertUsableFinish(result.finishReason);
+    caption = result.text.trim();
   } catch (error) {
-    logger.error("[AI Content] Error generating photo caption", { error: error });
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
+  if (!caption) {
     return Response.json(
-      { error: "Blad podczas generowania podpisu. Sprobuj ponownie." },
+      { error: "AI nie wygenerowalo podpisu. Sprobuj ponownie." },
       { status: 500 }
     );
   }
+
+  // Extract hashtags from the generated content
+  const hashtagRegex = new RegExp(
+    "#[\\w\\u00C0-\\u024F\\u0100-\\u017F]+",
+    "g"
+  );
+  const hashtags = caption.match(hashtagRegex) || [];
+
+  void trackAIUsage(salonId, AI_FEATURE);
+
+  return Response.json({
+    success: true,
+    caption,
+    platform,
+    hashtags,
+    characterCount: caption.length,
+  });
 }

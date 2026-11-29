@@ -3,8 +3,12 @@ import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
 import { buildClientContext } from "@/lib/ai/client-context";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -20,6 +24,9 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "auto_summary";
 
 const requestSchema = z.object({
   appointmentId: z.string().uuid("Nieprawidlowy format ID wizyty"),
@@ -51,6 +58,15 @@ export async function POST(req: Request) {
   }
 
   const { appointmentId } = parsed.data;
+
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
 
   try {
     // Fetch appointment with related data (client, service)
@@ -206,15 +222,21 @@ Zasady:
 - Bazuj TYLKO na dostarczonych danych, nie wymyslaj
 - Jezeli brakuje danych na dany punkt, wpisz "Brak danych"`;
 
-    const openrouter = createAIClient();
-    const result = await generateText({
-      model: openrouter(getAIModel()),
-      system: systemPrompt,
-      prompt: contextParts.join("\n\n"),
-      maxOutputTokens: 1000,
-    });
-
-    const responseText = result.text.trim();
+    // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+    // Błędy bazy wyżej zostają 500 z ogólnym tekstem trasy.
+    let responseText: string;
+    try {
+      const result = await generateText({
+        model,
+        system: systemPrompt,
+        prompt: contextParts.join("\n\n"),
+        maxOutputTokens: 1000,
+      });
+      assertUsableFinish(result.finishReason);
+      responseText = result.text.trim();
+    } catch (error) {
+      return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+    }
 
     // Parse JSON response from AI, with fallback for malformed output
     let summary;
@@ -224,8 +246,9 @@ Zasady:
       if (!jsonMatch) throw new Error("No JSON found in AI response");
       summary = JSON.parse(jsonMatch[0]);
     } catch {
+      // Bez treści odpowiedzi: może zawierać dane klientki z notatek wizyty.
       logger.warn("[AI Appointments] Failed to parse AI summary as JSON", {
-        responseText,
+        salonId,
       });
       summary = {
         keyPoints: [responseText],
@@ -235,7 +258,7 @@ Zasady:
       };
     }
 
-    void trackAIUsage(salonId, "auto_summary");
+    void trackAIUsage(salonId, AI_FEATURE);
 
     return Response.json({ success: true, summary });
   } catch (error) {
