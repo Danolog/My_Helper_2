@@ -12,7 +12,7 @@ interface DiagnosticsResponse {
     BETTER_AUTH_SECRET: boolean;
     GOOGLE_CLIENT_ID: boolean;
     GOOGLE_CLIENT_SECRET: boolean;
-    OPENROUTER_API_KEY: boolean;
+    GOOGLE_VERTEX_PROJECT: boolean;
     NEXT_PUBLIC_APP_URL: boolean;
   };
   database: {
@@ -43,7 +43,9 @@ export async function GET(req: Request) {
     BETTER_AUTH_SECRET: Boolean(process.env.BETTER_AUTH_SECRET),
     GOOGLE_CLIENT_ID: Boolean(process.env.GOOGLE_CLIENT_ID),
     GOOGLE_CLIENT_SECRET: Boolean(process.env.GOOGLE_CLIENT_SECRET),
-    OPENROUTER_API_KEY: Boolean(process.env.OPENROUTER_API_KEY),
+    // Tylko obecność: identyfikator projektu chmury nie trafia do odpowiedzi.
+    // Bez importu model.ts, żeby diagnostyka nie ładowała SDK Vertex AI.
+    GOOGLE_VERTEX_PROJECT: Boolean(process.env.GOOGLE_VERTEX_PROJECT),
     NEXT_PUBLIC_APP_URL: Boolean(process.env.NEXT_PUBLIC_APP_URL),
   } as const;
 
@@ -107,7 +109,8 @@ export async function GET(req: Request) {
 
   const authConfigured =
     env.BETTER_AUTH_SECRET && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
-  const aiConfigured = env.OPENROUTER_API_KEY; // We avoid live-calling the AI provider here
+  // Bez wywołania modelu: wystarczy projekt Vertex AI (konto usługi daje platforma).
+  const aiConfigured = env.GOOGLE_VERTEX_PROJECT;
 
   // Storage configuration check
   // Sterownik magazynu (C2b): gcs/vercel-blob = trwały; local lub błąd konfiguracji = nie

@@ -11,7 +11,7 @@ type DiagnosticsResponse = {
     BETTER_AUTH_SECRET: boolean;
     GOOGLE_CLIENT_ID: boolean;
     GOOGLE_CLIENT_SECRET: boolean;
-    OPENROUTER_API_KEY: boolean;
+    GOOGLE_VERTEX_PROJECT: boolean;
     NEXT_PUBLIC_APP_URL: boolean;
   };
   database: {
@@ -103,7 +103,7 @@ export function SetupChecklist() {
       label: "AI integration (optional)",
       ok: !!data?.ai.configured,
       detail: !data?.ai.configured
-        ? "Set OPENROUTER_API_KEY for AI chat"
+        ? "Set GOOGLE_VERTEX_PROJECT for AI (Vertex AI via service account, no API key)"
         : undefined,
     },
     {

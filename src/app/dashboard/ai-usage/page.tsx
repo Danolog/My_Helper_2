@@ -65,7 +65,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   google_imagen: "Google Imagen",
   google_veo: "Google Veo", // tylko dane historyczne (B4)
   sharp: "Sharp (serwer)",
-  openrouter: "OpenRouter (Claude)",
+  vertex: "Google Vertex AI (Gemini)",
+  openrouter: "OpenRouter (archiwum)", // tylko dane historyczne
 };
 
 const PERIOD_LABELS: Record<string, string> = {

@@ -9,7 +9,8 @@
  * (/api/ai/clients/insights, zakładka na karcie klienta) — bez zastępstwa.
  * 2026-11-29: dostawca OpenRouter (paczka, klient, model, zapis użycia pod
  * `openrouter`); model tekstu wyłącznie z `getChatModel()`. Napis „openrouter”
- * zostaje dozwolony (odczyty zmiennych w diagnostyce, historyczny klucz kosztu).
+ * zostaje dozwolony (historyczny klucz kosztu, etykieta archiwum); zmienna
+ * `OPENROUTER_API_KEY` nie wraca do src ani env.example.
  * Usunięta trasa nie ma pliku route.ts, więc Next.js odpowiada na nią 404.
  * Test pada, gdy ktoś przywróci którąkolwiek ścieżkę, zależność, import
  * (statyczny, `require`, dynamiczny `import()`), odwołanie do trasy, zmienną
@@ -156,6 +157,8 @@ const REMOVED_ENV = [
   "ELEVENLABS_API_KEY",
   // B4
   "AI_MONTHLY_VIDEO_LIMIT",
+  // Klucz OpenRoutera: diagnostyka liczy AI z GOOGLE_VERTEX_PROJECT.
+  "OPENROUTER_API_KEY",
 ];
 
 /**
