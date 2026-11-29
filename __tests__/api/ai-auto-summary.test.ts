@@ -123,6 +123,7 @@ vi.mock("@/lib/logger", () => ({
 import { POST } from "@/app/api/ai/appointments/auto-summary/route";
 import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
+import { and, eq, sql } from "drizzle-orm";
 
 // -------------------------------------------------------
 // Chain builder (same pattern as other API tests)
@@ -333,6 +334,30 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(body.error).toContain("nie zostala znaleziona");
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(mockTrackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("scopes the appointment read to the session's salon (condition and salon context)", async () => {
+    setupAuthenticatedPro();
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+
+    await postSummary();
+
+    // Warunek salonu w zapytaniu: kolumna salonu = salon z sesji, a nie tylko
+    // pusty wynik → 404. Bez niego wizyta innego salonu przeszłaby do modelu.
+    expect(eq).toHaveBeenCalledWith("appointments.salonId", TEST_IDS.SALON_UUID);
+    expect(eq).toHaveBeenCalledWith("appointments.id", VALID_APPOINTMENT_ID);
+    // Oba warunki trafiają do jednego `and(...)` w `where`.
+    expect(and).toHaveBeenCalledWith(
+      expect.objectContaining({ args: ["appointments.id", VALID_APPOINTMENT_ID] }),
+      expect.objectContaining({ args: ["appointments.salonId", TEST_IDS.SALON_UUID] }),
+    );
+
+    // Kontekst salonu (forSalon → RLS): set_config z identyfikatorem z sesji
+    // wykonany w transakcji przed odczytem.
+    expect(sql).toHaveBeenCalledWith(expect.anything(), TEST_IDS.SALON_UUID);
+    expect(mockTx.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "sql", args: [expect.anything(), TEST_IDS.SALON_UUID] }),
+    );
   });
 
   it("should return summary for valid appointment", async () => {

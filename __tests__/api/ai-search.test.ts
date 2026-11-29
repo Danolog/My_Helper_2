@@ -419,6 +419,27 @@ describe("POST /api/ai/search", () => {
     expect(logged).not.toContain("600111222");
   });
 
+  it("invalid JSON: logs only the reason, not the JSON.parse message quoting the answer", async () => {
+    setupAuthenticatedPro();
+    // Nawiasy są, ale to nie jest JSON; `JSON.parse` cytuje we wiadomości
+    // fragment odpowiedzi, czyli dane osoby.
+    useModel(textModel("{imie: Anna Kowalska, tel 600111222}"));
+
+    const { status } = await parseResponse(await postSearch("Anna Kowalska 600111222"));
+
+    expect(status).toBe(422);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ reason: "invalid_json" }),
+    );
+    const logged = everythingLogged();
+    expect(logged).not.toContain("Kowalsk");
+    expect(logged).not.toContain("600111222");
+    expect(logged).not.toContain("imie");
+    expect(logged).not.toContain("JSON");
+    expect(logged).not.toContain("position");
+  });
+
   describe("model errors", () => {
     it("provider error → 502 AI_PROVIDER_ERROR with Polish text (panel keeps plain search), no usage recorded", async () => {
       setupAuthenticatedPro();
