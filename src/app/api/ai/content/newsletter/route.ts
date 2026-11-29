@@ -7,7 +7,7 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
-import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/openrouter";
+import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/helpers";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";

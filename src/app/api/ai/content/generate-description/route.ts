@@ -11,7 +11,7 @@ import {
   isProAIError,
   getSalonContext,
   trackAIUsage,
-} from "@/lib/ai/openrouter";
+} from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 
 /** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */

@@ -1,5 +1,5 @@
 /**
- * getSalonContext (@/lib/ai/openrouter) — odczyt salonu przez forSalon.
+ * getSalonContext (@/lib/ai/helpers) — odczyt salonu przez forSalon.
  *
  * Nazwa i branża salonu dla zapytań do modelu pochodzą z jednego odczytu
  * `forSalon(salonId).raw(...)` z warunkiem `eq(salons.id, salonId)`. Przy
@@ -43,7 +43,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { getSalonContext } from "@/lib/ai/openrouter";
+import { getSalonContext } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { salons } from "@/lib/schema";
 

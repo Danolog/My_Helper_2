@@ -4,7 +4,7 @@ import {
   requireProAI,
   isProAIError,
   trackAIUsage,
-} from "@/lib/ai/openrouter";
+} from "@/lib/ai/helpers";
 import {
   parseSearchIntent,
   searchByIntent,

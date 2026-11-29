@@ -78,8 +78,8 @@ vi.mock("@/lib/logger", () => ({
     error: (...a: unknown[]) => m.loggerError(...a),
   },
 }));
-vi.mock("@/lib/ai/openrouter", async (importActual) => ({
-  ...(await importActual<typeof import("@/lib/ai/openrouter")>()),
+vi.mock("@/lib/ai/helpers", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/helpers")>()),
   trackAIUsage: (...a: unknown[]) => m.trackAIUsage(...a),
 }));
 vi.mock("@/lib/ai/model", async (importActual) => ({

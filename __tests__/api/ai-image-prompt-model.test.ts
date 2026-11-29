@@ -40,7 +40,7 @@ vi.mock("@/lib/features", async (importActual) => {
       key === "imageGen" ? false : actual.isModuleFrozen(key),
   };
 });
-vi.mock("@/lib/ai/openrouter", () => ({
+vi.mock("@/lib/ai/helpers", () => ({
   requireProAI: (...a: unknown[]) => m.requireProAI(...a),
   isProAIError: (r: unknown) => r instanceof Response,
   getSalonContext: (...a: unknown[]) => m.getSalonContext(...a),

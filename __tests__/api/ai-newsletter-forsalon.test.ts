@@ -78,7 +78,7 @@ vi.mock("@/lib/server/repository", () => ({
   forSalon: (salonId: string) => m.forSalon(salonId),
 }));
 vi.mock("@/lib/db", () => ({ db: {} }));
-vi.mock("@/lib/ai/openrouter", () => ({
+vi.mock("@/lib/ai/helpers", () => ({
   requireProAI: (...a: unknown[]) => m.requireProAI(...a),
   isProAIError: (r: unknown) => r instanceof Response,
   trackAIUsage: (...a: unknown[]) => m.trackAIUsage(...a),

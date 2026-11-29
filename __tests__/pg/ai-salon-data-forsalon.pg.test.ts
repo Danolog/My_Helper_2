@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { gatherSalonData } from "@/lib/ai/business/chat";
-import { getSalonContext, trackAIUsage } from "@/lib/ai/openrouter";
+import { getSalonContext, trackAIUsage } from "@/lib/ai/helpers";
 import { checkAIBudget } from "@/lib/ai/usage-limits";
 import {
   aiGeneratedMedia,

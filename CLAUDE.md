@@ -41,7 +41,7 @@ src/components/promotions/       # banner generator
 src/components/services/         # service illustration button
 src/hooks/               # custom React hooks
 src/lib/                 # core utilities, auth config, schema, server logic
-src/lib/ai/              # AI provider abstractions (openrouter, elevenlabs, google-imagen, google-veo)
+src/lib/ai/              # AI provider abstractions (helpers, elevenlabs, google-imagen, google-veo)
 src/types/               # definicje typow TypeScript
 drizzle/                 # migracje SQL
 docs/                    # dokumentacja biznesowa i techniczna

@@ -13,7 +13,7 @@ import {
   isProAIError,
   getSalonContext,
   trackAIUsage,
-} from "@/lib/ai/openrouter";
+} from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";

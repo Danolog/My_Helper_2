@@ -182,14 +182,6 @@ const OPENROUTER_TEXT_EXCEPTIONS: Array<{ path: string | null; pattern: RegExp; 
     pattern: /openrouter: "OpenRouter \(archiwum\)",/g,
     reason: "etykieta archiwalna dostawcy w raporcie zużycia (tylko dane historyczne)",
   },
-  {
-    // Moduł src/lib/ai/openrouter.ts nosi starą nazwę, choć nie ma w nim
-    // klienta żadnego dostawcy. Wyjątek znika razem ze zmianą nazwy pliku
-    // (osobna zmiana): wtedy ten wpis usuwamy, a importy dostają nową ścieżkę.
-    path: null,
-    pattern: /from "@\/lib\/ai\/openrouter";/g,
-    reason: "import modułu o starej nazwie",
-  },
 ];
 
 function withoutOpenRouterExceptions(path: string, text: string): string {
@@ -239,7 +231,7 @@ const TRACK_USAGE_TYPE_BYPASS: Array<[string, RegExp]> = [
  * Kolumna `type` to `text`, więc bezpośredni insert z `"vid" + "eo"` omija
  * allowlistę `trackAIUsage`, regułę G6 na literały i tsc.
  */
-const AI_MEDIA_WRITER = "src/lib/ai/openrouter.ts";
+const AI_MEDIA_WRITER = "src/lib/ai/helpers.ts";
 const AI_MEDIA_WRITE: Array<[string, RegExp]> = [
   // db./tx./dowolny klient, także `schema.aiGeneratedMedia` i łamanie linii.
   ["insert/update(aiGeneratedMedia)", /\.\s*(insert|update)\s*\(\s*(\w+\s*\.\s*)*aiGeneratedMedia\b/],
@@ -421,7 +413,7 @@ describe("G6 — usunięte funkcje nie wracają (B3: głos, B4: wideo i social, 
     for (const sample of [
       `const openrouter = createAIClient();`,
       `model: openrouter(getAIModel()),`,
-      `const { createAIClient, getAIModel } = await import("@/lib/ai/openrouter");`,
+      `const { createAIClient, getAIModel } = await import("@/lib/ai/helpers");`,
       `return createOpenRouter({ apiKey });`,
     ]) {
       expect(client.test(sample), sample).toBe(true);
@@ -475,10 +467,14 @@ describe("G6 — usunięte funkcje nie wracają (B3: głos, B4: wideo i social, 
     }
   });
 
+  it("kontrola: moduł src/lib/ai/openrouter.ts nie istnieje (pomocniki AI siedzą w helpers.ts)", () => {
+    expect(existsSync(join(ROOT, "src/lib/ai/openrouter.ts"))).toBe(false);
+    expect(existsSync(join(ROOT, "src/lib/ai/helpers.ts"))).toBe(true);
+  });
+
   it("kontrola: wyjątki napisu „openrouter” nie przepuszczają innych wystąpień", () => {
     const strip = (path: string, text: string) => OPENROUTER_TEXT.test(withoutOpenRouterExceptions(path, text));
     expect(strip("src/lib/ai/usage-limits.ts", `  "text:openrouter": 0.002,`)).toBe(false);
-    expect(strip("src/lib/x.ts", `import { trackAIUsage } from "@/lib/ai/openrouter";`)).toBe(false);
     for (const [path, sample] of [
       ["src/lib/x.ts", `  "text:openrouter": 0.002,`],
       ["src/lib/ai/usage-limits.ts", `// OpenRouter`],
