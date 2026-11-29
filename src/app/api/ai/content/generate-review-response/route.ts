@@ -3,8 +3,12 @@ import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { firstNameForReply, reviewCommentForModel } from "@/lib/ai/client-context";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -14,6 +18,9 @@ import { logger } from "@/lib/logger";
 import { reviews, clients, employees, services, appointments } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "review_response";
 
 const requestSchema = z.object({
   reviewId: z.string().uuid("Nieprawidlowe ID opinii"),
@@ -80,6 +87,15 @@ export async function POST(req: Request) {
   }
 
   const { reviewId } = parsed.data;
+
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
 
   // Odczyty z bazy; błąd = 500 bez wywołania modelu. Log zawiera tylko błąd,
   // bez treści opinii i danych klienta.
@@ -154,40 +170,36 @@ Zasady:
 
   const userMessage = `Napisz odpowiedz na opinie klienta:\n\n${contextParts.join("\n")}`;
 
+  // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  let response: string;
   try {
-    const openrouter = createAIClient();
-
     const result = await generateText({
-      model: openrouter(getAIModel()),
+      model,
       system: systemPrompt,
       prompt: userMessage,
       maxOutputTokens: 500,
     });
-
-    const response = result.text.trim();
-
-    if (!response) {
-      return Response.json(
-        { error: "AI nie wygenerowalo odpowiedzi. Sprobuj ponownie." },
-        { status: 500 }
-      );
-    }
-
-    logger.info(`[AI Content] Generated review response for review ${reviewId} (rating: ${review.rating})`);
-
-    void trackAIUsage(salonId, "review_response");
-
-    return Response.json({
-      success: true,
-      response,
-      reviewId,
-      tone: !review.rating || review.rating >= 4 ? "positive" : review.rating === 3 ? "neutral" : "negative",
-    });
+    assertUsableFinish(result.finishReason);
+    response = result.text.trim();
   } catch (error) {
-    logger.error("[AI Content] Error generating review response", { error: error });
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
+  if (!response) {
     return Response.json(
-      { error: "Blad podczas generowania odpowiedzi. Sprobuj ponownie." },
+      { error: "AI nie wygenerowalo odpowiedzi. Sprobuj ponownie." },
       { status: 500 }
     );
   }
+
+  logger.info(`[AI Content] Generated review response for review ${reviewId} (rating: ${review.rating})`);
+
+  void trackAIUsage(salonId, AI_FEATURE);
+
+  return Response.json({
+    success: true,
+    response,
+    reviewId,
+    tone: !review.rating || review.rating >= 4 ? "positive" : review.rating === 3 ? "neutral" : "negative",
+  });
 }

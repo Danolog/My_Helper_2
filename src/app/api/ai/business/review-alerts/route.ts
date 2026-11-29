@@ -1,13 +1,23 @@
 import { NextResponse } from "next/server";
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { generateText } from "ai";
 import { eq, and, gte, lte, desc } from "drizzle-orm";
 import { firstNameForReply, reviewCommentForModel } from "@/lib/ai/client-context";
+import {
+  aiErrorMessage,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
 import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/openrouter";
 import { logger } from "@/lib/logger";
 import { reviews, clients, employees, services, appointments } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "review_alerts";
+
 /**
  * Severity classification for negative reviews.
  * - critical: 1-2 star reviews that require immediate attention
@@ -47,7 +57,9 @@ function getTemplateResponse(rating: number, clientName: string): string {
 
 /**
  * Attempts to generate a professional response using AI.
- * Falls back to a template response if the AI call fails or the API key is missing.
+ * Falls back to a template response when the model call fails, the provider
+ * content filter blocks the answer or the answer is empty: one failed
+ * suggestion must not hide the whole list of alerts.
  *
  * The generated text is a reply addressed to the client who wrote the review,
  * so the request carries only the client's first name (`firstNameForReply`).
@@ -64,25 +76,12 @@ async function generateResponseSuggestion(
     clientFirstName: string | null;
     serviceName: string;
   },
-  openrouterApiKey: string | undefined,
-  modelId: string,
+  model: ChatModel,
   salonId: string
 ): Promise<{ text: string; type: "ai" | "template" }> {
-  // Fall back to template if no API key is configured
-  if (!openrouterApiKey) {
-    return {
-      text: getTemplateResponse(review.rating, review.clientName),
-      type: "template",
-    };
-  }
-
   try {
-    const openrouter = createOpenRouter({
-      apiKey: openrouterApiKey,
-    });
-
-    const { text } = await generateText({
-      model: openrouter(modelId),
+    const result = await generateText({
+      model,
       maxOutputTokens: 300,
       system: [
         "Jestes asystentem salonu kosmetycznego/fryzjerskiego.",
@@ -103,16 +102,22 @@ async function generateResponseSuggestion(
       ].join("\n"),
     });
 
+    assertUsableFinish(result.finishReason);
+    const text = result.text.trim();
+
     // Jeden wiersz zużycia na każde wywołanie modelu (budżet AI salonu)
-    void trackAIUsage(salonId, "review_alerts");
-    return { text, type: "ai" };
+    void trackAIUsage(salonId, AI_FEATURE);
+    if (text) return { text, type: "ai" };
   } catch (error) {
-    logger.error("[Review Alerts] AI generation failed, using template", { error: error });
-    return {
-      text: getTemplateResponse(review.rating, review.clientName),
-      type: "template",
-    };
+    // Wspólny log błędu modelu: kod i status dostawcy, bez komunikatu wyjątku
+    // i treści opinii. Tekst dla użytkownika nie jest potrzebny — alert
+    // dostaje szablon.
+    aiErrorMessage(error, { feature: AI_FEATURE, salonId });
   }
+  return {
+    text: getTemplateResponse(review.rating, review.clientName),
+    type: "template",
+  };
 }
 
 export async function GET(_request: Request) {
@@ -123,6 +128,15 @@ export async function GET(_request: Request) {
   const gate = await requireProAI({ op: "text" });
   if (isProAIError(gate)) return gate;
   const { salonId } = gate;
+
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
 
   try {
     const now = new Date();
@@ -179,10 +193,6 @@ export async function GET(_request: Request) {
 
     const totalNegativeReviews = totalNegativeReviewsResult.length;
 
-    // Read AI configuration once for all generations
-    const openrouterApiKey = process.env.OPENROUTER_API_KEY;
-    const modelId = process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4";
-
     // Generate response suggestions for all reviews in parallel
     const responseResults = await Promise.allSettled(
       negativeReviews.map((review) => {
@@ -199,8 +209,7 @@ export async function GET(_request: Request) {
             clientFirstName: firstNameForReply({ firstName: review.clientFirstName }),
             serviceName,
           },
-          openrouterApiKey,
-          modelId,
+          model,
           salonId
         );
       })

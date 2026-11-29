@@ -705,8 +705,6 @@ describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
    * każde nowe wystąpienie, także w tych plikach, daje czerwony test.
    */
   const PROVIDER_MODEL_STRING_EXCEPTIONS = [
-    `src/app/api/ai/business/review-alerts/route.ts: "anthropic/claude-sonnet-4"`,
-    `src/app/api/ai/content/newsletter/route.ts: "anthropic/claude-sonnet-4"`,
     `src/components/starter-prompt-modal.tsx: "anthropic/claude-sonnet-4"`,
     `src/components/starter-prompt-modal.tsx: "anthropic/claude-sonnet-4"`,
     `src/lib/ai/openrouter.ts: "anthropic/claude-sonnet-4"`,

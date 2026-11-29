@@ -1,7 +1,12 @@
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { generateText } from "ai";
 import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
+import {
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
 import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/openrouter";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
@@ -12,7 +17,12 @@ import {
   promotions,
   newsletters,
 } from "@/lib/schema";
+import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "newsletter";
+
 const requestSchema = z.object({
   topic: z.string().min(1).max(500),
   goals: z
@@ -67,6 +77,10 @@ const INDUSTRY_LABELS: Record<string, string> = {
 };
 
 export async function POST(req: Request) {
+  // Druga linia obrony zamrożenia (pierwsza: src/proxy.ts).
+  const frozen = frozenModuleResponse("newsletters");
+  if (frozen) return frozen;
+
   const gate = await requireProAI({ op: "text" });
   if (isProAIError(gate)) return gate;
   const { salonId } = gate;
@@ -93,13 +107,13 @@ export async function POST(req: Request) {
   const { topic, goals, tone, length, includeCallToAction, save } =
     parsed.data;
 
-  // Check OpenRouter API key
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    return Response.json(
-      { error: "OpenRouter API key not configured" },
-      { status: 500 }
-    );
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
 
   // Fetch salon info for context
@@ -224,90 +238,88 @@ ${contextParts.join("\n")}
 
 Wygeneruj TEMAT: na poczatku (jedna linia), potem pusta linia, potem tresc newslettera.`;
 
+  // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  let fullContent: string;
   try {
-    const openrouter = createOpenRouter({ apiKey });
-
     const result = await generateText({
-      model: openrouter(
-        process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4"
-      ),
+      model,
       system: systemPrompt,
       prompt: userMessage,
       maxOutputTokens: 1500,
     });
+    assertUsableFinish(result.finishReason);
+    fullContent = result.text.trim();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
 
-    const fullContent = result.text.trim();
-
-    if (!fullContent) {
-      return Response.json(
-        { error: "AI nie wygenerowalo newslettera. Sprobuj ponownie." },
-        { status: 500 }
-      );
-    }
-
-    // Extract subject line from content
-    let subject = "";
-    let content = fullContent;
-
-    const subjectMatch = fullContent.match(/^TEMAT:\s*(.+)/m);
-    if (subjectMatch) {
-      subject = subjectMatch[1]!.trim();
-      // Remove TEMAT: line from content
-      content = fullContent.replace(/^TEMAT:\s*.+\n?\n?/m, "").trim();
-    } else {
-      // Fallback: use first line as subject
-      const lines = fullContent.split("\n");
-      subject = lines[0]!.trim();
-      content = lines.slice(1).join("\n").trim();
-    }
-
-    // Word count
-    const wordCount = content.split(/\s+/).filter(Boolean).length;
-
-    // Fire-and-forget: liczy sie w /dashboard/ai-usage i budzecie AI (UAT B-9)
-    void trackAIUsage(salonId, "newsletter", { wordCount });
-
-    // Optionally save to database
-    let savedId: string | null = null;
-    if (save) {
-      try {
-        const [saved] = await forSalon(salonId).raw((tx) =>
-          tx
-            .insert(newsletters)
-            .values({
-              salonId: salonId,
-              subject,
-              content,
-            })
-            .returning({ id: newsletters.id })
-        );
-
-        savedId = saved!.id;
-      } catch (error) {
-        logger.error("[AI Newsletter] Error saving newsletter", { error: error });
-      }
-    }
-
-    return Response.json({
-      success: true,
-      subject,
-      content,
-      wordCount,
-      goal: goals,
-      tone,
-      savedId,
-    });
-  } catch (error: unknown) {
-    logger.error("[AI Newsletter] Error generating newsletter", { error: error });
+  if (!fullContent) {
     return Response.json(
-      { error: "Blad podczas generowania newslettera. Sprobuj ponownie." },
+      { error: "AI nie wygenerowalo newslettera. Sprobuj ponownie." },
       { status: 500 }
     );
   }
+
+  // Extract subject line from content
+  let subject = "";
+  let content = fullContent;
+
+  const subjectMatch = fullContent.match(/^TEMAT:\s*(.+)/m);
+  if (subjectMatch) {
+    subject = subjectMatch[1]!.trim();
+    // Remove TEMAT: line from content
+    content = fullContent.replace(/^TEMAT:\s*.+\n?\n?/m, "").trim();
+  } else {
+    // Fallback: use first line as subject
+    const lines = fullContent.split("\n");
+    subject = lines[0]!.trim();
+    content = lines.slice(1).join("\n").trim();
+  }
+
+  // Word count
+  const wordCount = content.split(/\s+/).filter(Boolean).length;
+
+  // Fire-and-forget: liczy sie w /dashboard/ai-usage i budzecie AI (UAT B-9)
+  void trackAIUsage(salonId, AI_FEATURE, { wordCount });
+
+  // Optionally save to database
+  let savedId: string | null = null;
+  if (save) {
+    try {
+      const [saved] = await forSalon(salonId).raw((tx) =>
+        tx
+          .insert(newsletters)
+          .values({
+            salonId: salonId,
+            subject,
+            content,
+          })
+          .returning({ id: newsletters.id })
+      );
+
+      savedId = saved!.id;
+    } catch (error) {
+      logger.error("[AI Newsletter] Error saving newsletter", { error: error });
+    }
+  }
+
+  return Response.json({
+    success: true,
+    subject,
+    content,
+    wordCount,
+    goal: goals,
+    tone,
+    savedId,
+  });
 }
 
 // GET - list saved newsletters
 export async function GET() {
+  // Druga linia obrony zamrożenia (pierwsza: src/proxy.ts).
+  const frozen = frozenModuleResponse("newsletters");
+  if (frozen) return frozen;
+
   const authResult = await requireAuth();
   if (isAuthError(authResult)) return authResult;
 
