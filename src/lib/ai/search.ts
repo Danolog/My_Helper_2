@@ -577,6 +577,7 @@ async function searchProducts(
   const queryLower = intent.description.toLowerCase();
   const isLowStock = queryLower.includes("niski stan") ||
     queryLower.includes("konczy sie") ||
+    queryLower.includes("kończy się") ||
     queryLower.includes("brakuje") ||
     queryLower.includes("low stock");
 

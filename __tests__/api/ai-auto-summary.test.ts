@@ -697,6 +697,33 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       expect(logger.warn).not.toHaveBeenCalledWith("[AI] Model call failed", expect.anything());
       expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain("jeden punkt");
     });
+
+    it("answer cut off at the token limit (finishReason length) → fallback, no content in the log", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      const cutOff = '{"keyPoints":["Wykonano koloryzację","klientka wspomniała o aler';
+      useModel(textModel(cutOff, "length"));
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.summary).toEqual({
+        keyPoints: [cutOff],
+        productRecommendations: [],
+        followUpTiming: "Brak danych",
+        fullSummary: cutOff,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        "[AI Appointments] Failed to parse AI summary as JSON",
+        expect.anything(),
+      );
+      const logged = JSON.stringify([
+        vi.mocked(logger.warn).mock.calls,
+        vi.mocked(logger.error).mock.calls,
+      ]);
+      expect(logged).not.toContain("koloryzację");
+      expect(logged).not.toContain("aler");
+    });
   });
 
   it("should handle AI JSON parse failure gracefully without logging the raw answer", async () => {

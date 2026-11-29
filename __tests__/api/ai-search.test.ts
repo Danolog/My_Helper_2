@@ -120,6 +120,7 @@ vi.mock("@/lib/logger", () => ({
 import { POST } from "@/app/api/ai/search/route";
 import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
+import { and } from "drizzle-orm";
 
 // -------------------------------------------------------
 // Chain builder
@@ -548,6 +549,57 @@ describe("POST /api/ai/search", () => {
     expect(logged).not.toContain("imie");
     expect(logged).not.toContain("JSON");
     expect(logged).not.toContain("position");
+  });
+
+  describe("low stock filter on products", () => {
+    // Prompt każe modelowi pisać z polskimi znakami, więc filtr musi łapać
+    // „kończy się” tak samo jak „konczy sie”.
+    it.each(["niski stan", "konczy sie zapas", "kończy się zapas", "brakuje", "low stock"])(
+      "description %j adds the stock condition",
+      async (description) => {
+        setupAuthenticatedPro();
+        useModel(
+          textModel(
+            JSON.stringify({
+              entity: "products",
+              filters: { nameContains: null, status: null, dateFrom: null, dateTo: null },
+              sort: null,
+              limit: 10,
+              description,
+            }),
+          ),
+        );
+        mockDbSelect.mockReturnValue(chainMock([]));
+
+        const { status } = await parseResponse(await postSearch("co się kończy"));
+
+        expect(status).toBe(200);
+        const conditions = vi.mocked(and).mock.calls[0] as unknown[];
+        expect(conditions.some((c) => (c as { type?: string }).type === "sql")).toBe(true);
+      },
+    );
+
+    it("description without a stock phrase adds no stock condition", async () => {
+      setupAuthenticatedPro();
+      useModel(
+        textModel(
+          JSON.stringify({
+            entity: "products",
+            filters: { nameContains: "szampon", status: null, dateFrom: null, dateTo: null },
+            sort: null,
+            limit: 10,
+            description: "Produkty z nazwą szampon",
+          }),
+        ),
+      );
+      mockDbSelect.mockReturnValue(chainMock([]));
+
+      const { status } = await parseResponse(await postSearch("szampony"));
+
+      expect(status).toBe(200);
+      const conditions = vi.mocked(and).mock.calls[0] as unknown[];
+      expect(conditions.some((c) => (c as { type?: string }).type === "sql")).toBe(false);
+    });
   });
 
   describe("model errors", () => {

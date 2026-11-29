@@ -55,6 +55,26 @@ describe("searchTodayInWarsaw", () => {
   it("new year's eve after midnight in Poland → 1 January", () => {
     expect(searchTodayInWarsaw(new Date("2026-12-31T23:15:00Z"))).toBe("2027-01-01");
   });
+
+  // Wiosną o 02:00 czasu zimowego zegar skacze na 03:00 (UTC+1 → UTC+2).
+  it("spring change (2026-03-29): 00:30 local is still the 29th, 03:00 local is the 29th", () => {
+    expect(searchTodayInWarsaw(new Date("2026-03-28T22:30:00Z"))).toBe("2026-03-28"); // 23:30 CET
+    expect(searchTodayInWarsaw(new Date("2026-03-28T23:30:00Z"))).toBe("2026-03-29"); // 00:30 CET
+    expect(searchTodayInWarsaw(new Date("2026-03-29T00:59:00Z"))).toBe("2026-03-29"); // 01:59 CET
+    expect(searchTodayInWarsaw(new Date("2026-03-29T01:00:00Z"))).toBe("2026-03-29"); // 03:00 CEST
+    expect(searchTodayInWarsaw(new Date("2026-03-29T21:59:00Z"))).toBe("2026-03-29"); // 23:59 CEST
+    expect(searchTodayInWarsaw(new Date("2026-03-29T22:00:00Z"))).toBe("2026-03-30"); // 00:00 CEST
+  });
+
+  // Jesienią o 03:00 czasu letniego zegar cofa się na 02:00 (UTC+2 → UTC+1).
+  it("autumn change (2026-10-25): 00:30 local is the 25th, the repeated 02:30 hour stays the 25th", () => {
+    expect(searchTodayInWarsaw(new Date("2026-10-24T21:59:00Z"))).toBe("2026-10-24"); // 23:59 CEST
+    expect(searchTodayInWarsaw(new Date("2026-10-24T22:30:00Z"))).toBe("2026-10-25"); // 00:30 CEST
+    expect(searchTodayInWarsaw(new Date("2026-10-25T00:30:00Z"))).toBe("2026-10-25"); // 02:30 CEST
+    expect(searchTodayInWarsaw(new Date("2026-10-25T01:30:00Z"))).toBe("2026-10-25"); // 02:30 CET
+    expect(searchTodayInWarsaw(new Date("2026-10-25T22:59:00Z"))).toBe("2026-10-25"); // 23:59 CET
+    expect(searchTodayInWarsaw(new Date("2026-10-25T23:00:00Z"))).toBe("2026-10-26"); // 00:00 CET
+  });
 });
 
 describe("buildSearchSystemPrompt", () => {
