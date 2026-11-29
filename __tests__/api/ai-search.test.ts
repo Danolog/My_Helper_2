@@ -291,7 +291,7 @@ describe("POST /api/ai/search", () => {
           firstName: "Anna",
           lastName: "Kowalska",
           phone: "+48123456789",
-          email: "anna@poczta-testowa",
+          email: "anna@example.com",
         },
       ]),
     );

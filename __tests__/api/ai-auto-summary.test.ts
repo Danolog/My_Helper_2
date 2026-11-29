@@ -433,7 +433,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
         client: {
           ...data.client,
           phone: "+48600111222",
-          email: "anna.kowalska@poczta-testowa",
+          email: "anna.kowalska@example.com",
           notes: "Notatka wewnetrzna o kliencie",
           birthday: "1990-05-20",
         },
@@ -453,8 +453,8 @@ describe("POST /api/ai/appointments/auto-summary", () => {
         expect(text).not.toContain("Maria");
         expect(text).not.toContain("+48600111222");
         expect(text).not.toContain("600111222");
-        expect(text).not.toContain("anna.kowalska@poczta-testowa");
-        expect(text).not.toContain("poczta-testowa");
+        expect(text).not.toContain("anna.kowalska@example.com");
+        expect(text).not.toContain("example.com");
         expect(text).not.toContain("Notatka wewnetrzna");
         expect(text).not.toContain("1990");
       }
