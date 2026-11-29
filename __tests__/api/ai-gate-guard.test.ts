@@ -141,6 +141,34 @@ describe("strażnik bramki tras AI", () => {
     });
   });
 
+  describe("6. podsumowanie wizyty: opcja salonu przed body, wizytą i modelem", () => {
+    const AUTO_SUMMARY = "src/app/api/ai/appointments/auto-summary/route.ts";
+    const READ_OPTION = /\breadVisitSummaryOption\s*\(/;
+
+    it("trasa woła readVisitSummaryOption", () => {
+      const r = ROUTES.find((x) => x.path === AUTO_SUMMARY);
+      expect(r, AUTO_SUMMARY).toBeDefined();
+      expect(READ_OPTION.test(r!.code)).toBe(true);
+    });
+
+    it("w POST odczyt opcji stoi po requireProAI, a przed req.json, odczytem wizyty i getChatModel", () => {
+      const code = ROUTES.find((x) => x.path === AUTO_SUMMARY)!.code;
+      const post = code.slice(code.search(/export\s+async\s+function\s+POST\s*\(/));
+      const at = (re: RegExp) => {
+        const i = post.search(re);
+        expect(i, String(re)).toBeGreaterThanOrEqual(0);
+        return i;
+      };
+      // Pomocnik z odczytem opcji wołany w POST; sam pomocnik woła readVisitSummaryOption.
+      const gate = at(/\bisVisitSummaryEnabled\s*\(/);
+      expect(at(REQUIRE_PRO_AI)).toBeLessThan(gate);
+      expect(gate).toBeLessThan(at(/\breq\.json\s*\(/));
+      expect(gate).toBeLessThan(at(/\bgetChatModel\s*\(/));
+      expect(gate).toBeLessThan(at(/\.from\(\s*appointments\s*\)/));
+      expect(gate).toBeLessThan(at(/\bgenerateText\s*\(/));
+    });
+  });
+
   it("kontrola: reguły łapią warianty, a komentarz nie zalicza bramki", () => {
     for (const sample of [
       `const r = await generateText({ model });`,
