@@ -699,15 +699,13 @@ describe("strażnik dróg do modelu (src/, z model.ts włącznie)", () => {
     /["'`](google|anthropic|openai|xai|meta|mistral)\/[a-z0-9.-]+["'`]/g;
 
   /**
-   * Znane wystąpienia: identyfikator modelu OpenRouter, który kod przekazuje
-   * dostawcy OpenRouter (nie bramce), oraz ten sam identyfikator w tekście
-   * przykładowego polecenia. Znikają razem z OpenRouterem. Lista jest dokładna:
-   * każde nowe wystąpienie, także w tych plikach, daje czerwony test.
+   * Znane wystąpienia: dawny identyfikator modelu OpenRouter w tekście
+   * przykładowego polecenia (kod go nie wywołuje). Lista jest dokładna:
+   * każde nowe wystąpienie, także w tym pliku, daje czerwony test.
    */
   const PROVIDER_MODEL_STRING_EXCEPTIONS = [
     `src/components/starter-prompt-modal.tsx: "anthropic/claude-sonnet-4"`,
     `src/components/starter-prompt-modal.tsx: "anthropic/claude-sonnet-4"`,
-    `src/lib/ai/openrouter.ts: "anthropic/claude-sonnet-4"`,
   ];
 
   function providerModelStrings(path: string, code: string): string[] {

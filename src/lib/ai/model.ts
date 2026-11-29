@@ -42,6 +42,13 @@ import { logger } from "@/lib/logger";
 export const CHAT_MODEL_ID = "gemini-3.8-flash";
 
 /**
+ * Dostawca modelu czatu w rejestrze użycia i kluczu kosztu. Wartość w module
+ * bez importów (bramka planu nie ładuje przez nią SDK); zmiana dostawcy
+ * w `getChatModel()` wymaga zmiany także tam.
+ */
+export { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
+
+/**
  * Lokalizacja wielu regionów UE. Na stałe: dane klientek salonu nie mogą wyjść
  * poza UE przez zmianę zmiennej środowiskowej.
  */

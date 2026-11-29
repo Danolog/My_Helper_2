@@ -7,6 +7,9 @@
  * 2026-11-15: ogólny czat (strona /chat i trasa /api/chat, decyzja PO).
  * 2026-11-28: kategoryzacja (/api/ai/categorize) i analiza klienta przez AI
  * (/api/ai/clients/insights, zakładka na karcie klienta) — bez zastępstwa.
+ * 2026-11-29: dostawca OpenRouter (paczka, klient, model, zapis użycia pod
+ * `openrouter`); model tekstu wyłącznie z `getChatModel()`. Napis „openrouter”
+ * zostaje dozwolony (odczyty zmiennych w diagnostyce, historyczny klucz kosztu).
  * Usunięta trasa nie ma pliku route.ts, więc Next.js odpowiada na nią 404.
  * Test pada, gdy ktoś przywróci którąkolwiek ścieżkę, zależność, import
  * (statyczny, `require`, dynamiczny `import()`), odwołanie do trasy, zmienną
@@ -71,8 +74,14 @@ const REMOVED_PATHS = [
  * Pakiety usunięte z zależności. `@elevenlabs/elevenlabs-js` to obecna nazwa
  * SDK (stary `elevenlabs` jest „deprecated: moved to …”) — przywrócenie
  * głosu pod nową nazwą też ma paść (recenzja, #109).
+ * `@openrouter/ai-sdk-provider` — dostawca modelu tekstu poza Vertex AI.
  */
-const REMOVED_PACKAGES = ["twilio", "elevenlabs", "@elevenlabs/elevenlabs-js"];
+const REMOVED_PACKAGES = [
+  "twilio",
+  "elevenlabs",
+  "@elevenlabs/elevenlabs-js",
+  "@openrouter/ai-sdk-provider",
+];
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -129,6 +138,11 @@ const FORBIDDEN_REFERENCES: Array<[string, RegExp]> = [
   ["trasa /api/ai/categorize", /\/api\/ai\/categorize(\/|["'`?#]|$)/m],
   ["trasa /api/ai/clients/insights", /\/api\/ai\/clients\/insights(\/|["'`?#]|$)/m],
   ["usunięta zakładka analizy klienta", /client-insights-tab|ClientInsightsTab/],
+  // OpenRouter: fabryka klienta z paczki i dawne funkcje modułu openrouter.ts
+  // (klient i identyfikator modelu) — także jako nazwa w imporcie lub re-eksporcie.
+  ["klient OpenRouter (createOpenRouter, createAIClient, getAIModel)", /\b(createOpenRouter|createAIClient|getAIModel)\b/],
+  // Nowy zapis użycia AI pod usuniętym dostawcą (allowlista trackAIUsage go odrzuca).
+  ["zapis użycia AI z provider openrouter", /\bprovider:\s*["'`]openrouter["'`]/],
   // Importy usuniętych pakietów
   ...REMOVED_PACKAGES.map((pkg): [string, RegExp] => [`import ${pkg}`, importOf(pkg)]),
 ];
@@ -349,6 +363,31 @@ describe("G6 — usunięte funkcje nie wracają (B3: głos, B4: wideo i social, 
       `"/dashboard/ai-assistant/trends/chat"`,
     ]) {
       expect(api.test(sample) || page.test(sample), sample).toBe(false);
+    }
+  });
+
+  it("kontrola: reguły OpenRoutera łapią klienta, model i zapis, a nie getChatModel ani odczyt zmiennych", () => {
+    const rule = (label: string) => FORBIDDEN_REFERENCES.find(([l]) => l.startsWith(label))![1];
+    const client = rule("klient OpenRouter");
+    const record = rule("zapis użycia AI z provider openrouter");
+    const pkgImport = rule("import @openrouter/ai-sdk-provider");
+    for (const sample of [
+      `const openrouter = createAIClient();`,
+      `model: openrouter(getAIModel()),`,
+      `const { createAIClient, getAIModel } = await import("@/lib/ai/openrouter");`,
+      `return createOpenRouter({ apiKey });`,
+    ]) {
+      expect(client.test(sample), sample).toBe(true);
+    }
+    expect(record.test(`void trackAIUsage(s, "x", {}, { provider: "openrouter" });`)).toBe(true);
+    expect(pkgImport.test(`const { createOpenRouter } = await import("@openrouter/ai-sdk-provider");`)).toBe(true);
+    for (const sample of [
+      `const model = getChatModel();`,
+      `OPENROUTER_API_KEY: Boolean(process.env.OPENROUTER_API_KEY),`,
+      `"text:openrouter": 0.002,`,
+      `const aiModelId = getAIModelId();`,
+    ]) {
+      expect(client.test(sample) || record.test(sample) || pkgImport.test(sample), sample).toBe(false);
     }
   });
 

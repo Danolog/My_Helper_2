@@ -77,9 +77,6 @@ vi.mock("@/lib/ai/openrouter", async (importActual) => ({
 vi.mock("ai", () => ({
   generateText: (...a: unknown[]) => m.generateText(...a),
 }));
-vi.mock("@openrouter/ai-sdk-provider", () => ({
-  createOpenRouter: () => (id: string) => ({ id }),
-}));
 vi.mock("@/lib/ai/business/chat", () => ({
   streamBusinessChat: (...a: unknown[]) => m.streamBusinessChat(...a),
 }));

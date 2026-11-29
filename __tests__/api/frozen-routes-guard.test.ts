@@ -5,7 +5,7 @@
  * `frozen-modules.test.ts` i `proxy-frozen-modules.test.ts`. Ten plik
  * pilnuje, że trasy promocji złożonych, generowania obrazów, opinii, listy
  * salonów katalogu, ulubionych, powiadomień pisanych przez AI, newslettera AI
- * i życzeń urodzinowych odpowiadają 404 także SAME, gdy proxy zostanie ominięte: handler wołany
+ * życzeń urodzinowych i wiadomości „tęsknimy” odpowiadają 404 także SAME, gdy proxy zostanie ominięte: handler wołany
  * wprost nie sprawdza sesji ani planu, nie sięga do bazy i nie wywołuje modelu.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -42,8 +42,6 @@ const {
 vi.mock("@/lib/ai/openrouter", () => ({
   requireProAI: (...a: unknown[]) => mockRequireProAI(...a),
   isProAIError: () => false,
-  createAIClient: vi.fn(),
-  getAIModel: vi.fn(),
   getSalonContext: vi.fn(),
   trackAIUsage: vi.fn(),
 }));
@@ -190,6 +188,17 @@ const ROUTES: Array<[string, string, () => Promise<Handler>]> = [
     "/api/notifications/birthday",
     async () => (await import("@/app/api/notifications/birthday/route")).POST,
   ],
+  // Wiadomości „tęsknimy” (pojedyncza trasa modułu marketingu do klientów)
+  [
+    "GET",
+    "/api/notifications/we-miss-you",
+    async () => (await import("@/app/api/notifications/we-miss-you/route")).GET,
+  ],
+  [
+    "POST",
+    "/api/notifications/we-miss-you",
+    async () => (await import("@/app/api/notifications/we-miss-you/route")).POST,
+  ],
   // Katalog salonów (lista) i ulubione
   [
     "GET",
@@ -266,6 +275,7 @@ const ROUTE_GUARDED_MODULES: ModuleKey[] = [
 const ROUTE_GUARDED_PATHS: string[] = [
   "/api/ai/content/newsletter",
   "/api/notifications/birthday",
+  "/api/notifications/we-miss-you",
 ];
 
 const API_DIR = join(process.cwd(), "src/app/api");

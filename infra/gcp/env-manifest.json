@@ -151,7 +151,7 @@
     },
     "OPENROUTER_MODEL": {
       "class": "vercel-only",
-      "note": "Nie wdrażana na Cloud Run; czytana w kodzie do usunięcia ostatniego wywołania OpenRouter, wtedy wpis znika."
+      "note": "Nie wdrażana na Cloud Run; czytana w kodzie do ostatniego odczytu, wtedy wpis znika."
     },
     "PORT": {
       "class": "platform"
