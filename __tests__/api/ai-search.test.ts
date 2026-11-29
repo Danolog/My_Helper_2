@@ -602,6 +602,28 @@ describe("POST /api/ai/search", () => {
     expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
+  it("database error log has only errorName and code, not the query parameters", async () => {
+    setupAuthenticatedPro();
+    // Błąd zapytania w kształcie Drizzle: parametry (imię i nazwisko z wyszukiwania)
+    // w treści komunikatu, kod Postgresa w `code`.
+    const dbError = Object.assign(
+      new Error('Failed query: select "id" from "clients" where "first_name" ilike $1\nparams: %Anna Kowalska%'),
+      { code: "57014" },
+    );
+    mockDbSelect.mockImplementationOnce(() => {
+      throw dbError;
+    });
+
+    const { status } = await parseResponse(await postSearch("Anna Kowalska"));
+
+    expect(status).toBe(500);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [message, meta] = vi.mocked(logger.error).mock.calls[0]!;
+    expect(message).toBe("[AI Search] Error processing search query");
+    expect(meta).toEqual({ errorName: "Error", code: "57014" });
+    expect(everythingLogged()).not.toContain("Kowalsk");
+  });
+
   it("should return empty items when no DB matches found", async () => {
     setupAuthenticatedPro();
     useModel(

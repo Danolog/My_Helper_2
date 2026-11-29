@@ -11,6 +11,7 @@ import {
   type SearchResultGroup,
 } from "@/lib/ai/search";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 
 // ────────────────────────────────────────────────────────────
 // Request validation
@@ -101,7 +102,13 @@ export async function POST(req: Request) {
       description: parsedIntent.description,
     });
   } catch (error) {
-    logger.error("[AI Search] Error processing search query", { error });
+    // Stałe pola zamiast obiektu błędu: komunikat błędu zapytania niesie jego
+    // parametry, czyli imię i nazwisko z wyszukiwania personelu.
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.error("[AI Search] Error processing search query", {
+      errorName,
+      code: errorCode,
+    });
     return Response.json(
       { error: "Blad podczas wyszukiwania. Sprobuj ponownie." },
       { status: 500 },

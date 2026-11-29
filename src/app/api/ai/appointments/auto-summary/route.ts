@@ -15,6 +15,7 @@ import {
   trackAIUsage,
 } from "@/lib/ai/openrouter";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import {
   appointments,
   clients,
@@ -330,7 +331,13 @@ export async function POST(req: Request) {
 
     return Response.json({ success: true, summary: withoutNoDataEntries(summary) });
   } catch (error) {
-    logger.error("[AI Appointments] Error generating auto-summary", { error });
+    // Stałe pola zamiast obiektu błędu: komunikat błędu zapytania niesie jego
+    // parametry (notatki wizyty, dane klientki).
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.error("[AI Appointments] Error generating auto-summary", {
+      errorName,
+      code: errorCode,
+    });
     return Response.json(
       { error: "Blad podczas generowania podsumowania. Sprobuj ponownie." },
       { status: 500 },

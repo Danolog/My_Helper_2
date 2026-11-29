@@ -783,6 +783,30 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     });
   });
 
+  it("database error log has only errorName and code, not the query parameters", async () => {
+    setupAuthenticatedPro();
+    const dbError = Object.assign(
+      new Error('Failed query: select "notes" from "appointments" where "id" = $1\nparams: Anna Kowalska'),
+      { code: "57014" },
+    );
+    mockDbSelect.mockImplementationOnce(() => {
+      throw dbError;
+    });
+
+    const { status } = await parseResponse(await postSummary());
+
+    expect(status).toBe(500);
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [message, meta] = vi.mocked(logger.error).mock.calls[0]!;
+    expect(message).toBe("[AI Appointments] Error generating auto-summary");
+    expect(meta).toEqual({ errorName: "Error", code: "57014" });
+    const logged = JSON.stringify([
+      vi.mocked(logger.warn).mock.calls,
+      vi.mocked(logger.error).mock.calls,
+    ]);
+    expect(logged).not.toContain("Kowalsk");
+  });
+
   it("should return 500 when database throws during appointment lookup", async () => {
     setupAuthenticatedPro();
 
