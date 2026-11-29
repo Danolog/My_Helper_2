@@ -43,7 +43,10 @@ vi.mock("@/lib/get-user-salon", () => ({
 vi.mock("@/lib/subscription", () => ({
   isProPlan: (...a: unknown[]) => m.isProPlan(...a),
 }));
-vi.mock("@/lib/rate-limit", () => ({
+// Prawdziwy `createRateLimit` zostaje: z niego liczy globalny sufit dzienny
+// w modelu z getChatModel() (global-limit.ts). Atrapa tylko limitu na salon.
+vi.mock("@/lib/rate-limit", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/rate-limit")>()),
   aiRateLimit: { checkAsync: (...a: unknown[]) => m.rateCheck(...a) },
 }));
 vi.mock("@/lib/ai/usage-limits", async (importActual) => ({

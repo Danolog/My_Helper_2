@@ -22,7 +22,8 @@
  * model jako napis w wywołaniu, w stałej albo przez alias funkcji, `//`
  * w napisie przed importem podścieżki w tej samej linii (czerwony strażnik dróg
  * do modelu); usunięty domyślny dostawca SDK w model.ts (czerwony test modelu
- * podanego napisem).
+ * podanego napisem); usunięty middleware sufitu dziennego z `getChatModel()`
+ * albo odwrócony warunek sufitu (czerwone testy „sufit dzienny”).
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,7 +31,9 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { APICallError, NoSuchModelError, RetryError, generateText, streamText } from "ai";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAIGlobalDailyLimit } from "@/lib/ai/global-limit";
 import {
+  AIDailyLimitError,
   AIResponseBlockedError,
   AIResponseTruncatedError,
   AIUnavailableError,
@@ -247,6 +250,79 @@ describe("getChatModel — odmowa przed siecią", () => {
       expect(getClientSpy).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("getChatModel — sufit dzienny wywołań (wszystkie salony razem)", () => {
+  beforeEach(() => {
+    resetAIGlobalDailyLimit();
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    vi.stubEnv("AI_GLOBAL_DAILY_REQUEST_LIMIT", "2");
+  });
+
+  afterEach(() => {
+    resetAIGlobalDailyLimit();
+  });
+
+  it("generateText: do limitu przechodzi, powyżej odmowa bez wywołania modelu", async () => {
+    await callModel();
+    await callModel();
+    expect(calls).toHaveLength(2);
+
+    const error = await callModelError();
+
+    expect(error).toBeInstanceOf(AIDailyLimitError);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("odmowa → 429 AI_BUDGET_EXCEEDED z polskim tekstem, jak odmowa budżetu w bramce", async () => {
+    await callModel();
+    await callModel();
+    const error = await callModelError();
+
+    const res = aiErrorResponse(error, { feature: "search", salonId: "salon-1" });
+
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({
+      error: AI_ERROR_MESSAGES.AI_BUDGET_EXCEEDED,
+      code: "AI_BUDGET_EXCEEDED",
+    });
+    expect(AI_ERROR_MESSAGES.AI_BUDGET_EXCEEDED).toMatch(/[ąćęłńóśźż]/);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^\[AI Budget\]/), {
+      limit: 2,
+    });
+  });
+
+  it("streamText: odmowa jako błąd strumienia, bez wywołania modelu", async () => {
+    await callModel();
+    await callModel();
+    const errors: unknown[] = [];
+
+    const result = streamText({
+      model: getChatModel(),
+      prompt: "Ile wizyt było w zeszłym tygodniu?",
+      maxRetries: 0,
+      onError: ({ error }) => {
+        errors.push(error);
+      },
+    });
+    await result.consumeStream();
+
+    expect(calls).toHaveLength(2);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(AIDailyLimitError);
+    expect(aiErrorMessage(errors[0])).toBe(AI_ERROR_MESSAGES.AI_BUDGET_EXCEEDED);
+  });
+
+  it("licznik wspólny dla wszystkich modeli z getChatModel()", async () => {
+    await generateText({ model: getChatModel(), prompt: "a", maxRetries: 0 });
+    await generateText({ model: getChatModel(), prompt: "b", maxRetries: 0 });
+
+    await expect(
+      generateText({ model: getChatModel(), prompt: "c", maxRetries: 0 }),
+    ).rejects.toBeInstanceOf(AIDailyLimitError);
+    expect(calls).toHaveLength(2);
+  });
 });
 
 describe("model podany napisem — domyślny dostawca SDK ustawiony przez model.ts", () => {
@@ -480,6 +556,7 @@ const ERROR_CASES: Array<[keyof typeof AI_ERROR_MESSAGES, () => Promise<unknown>
     },
   ],
   ["AI_RESPONSE_BLOCKED", async () => new AIResponseBlockedError()],
+  ["AI_BUDGET_EXCEEDED", async () => new AIDailyLimitError()],
 ];
 
 describe("aiErrorMessage — tekst dla błędu w trakcie strumienia", () => {

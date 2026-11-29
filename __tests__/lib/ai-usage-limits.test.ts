@@ -40,6 +40,7 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import {
   checkAIBudget,
@@ -214,17 +215,33 @@ describe("checkAIBudget", () => {
     expect(result.usage.totalCostUSD).toBe(10 * DEFAULT_COST_PER_USE);
   });
 
-  it("fails open (allowed) when the database query throws", async () => {
+  it("błąd bazy → odmowa (fail-closed), log z podciągiem alertu", async () => {
     mockGroupBy.mockRejectedValue(new Error("db down"));
 
-    const result = await checkAIBudget(SALON_ID, "image");
+    const result = await checkAIBudget(SALON_ID, "text");
 
-    expect(result.allowed).toBe(true);
+    expect(result.allowed).toBe(false);
+    expect(result.unavailable).toBe(true);
+    expect(result.reason).toBe(AI_ERROR_MESSAGES.AI_UNAVAILABLE);
     expect(result.usage).toEqual({
       totalCostUSD: 0,
       imageCount: 0,
     });
-    expect(logger.warn).toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const [message, fields] = vi.mocked(logger.warn).mock.calls[0]!;
+    // Alert w Cloud Logging filtruje po tym podciągu — nie zmieniać.
+    expect(message).toContain("[AI Budget] Failed to compute usage");
+    expect(message).toBe("[AI Budget] Failed to compute usage — failing closed");
+    expect(fields).toMatchObject({ salonId: SALON_ID });
+  });
+
+  it("odmowa wyczerpanego budżetu nie jest oznaczona jako niedostępność", async () => {
+    mockUsageRows([{ type: "text", provider: "openrouter", count: 10_000 }]);
+
+    const result = await checkAIBudget(SALON_ID);
+
+    expect(result.allowed).toBe(false);
+    expect(result.unavailable).toBeUndefined();
   });
 
   it("odczyt idzie przez forSalon z salonId sprawdzanego salonu, raz", async () => {
@@ -237,14 +254,15 @@ describe("checkAIBudget", () => {
     expect(result.usage.totalCostUSD).toBe(0.2);
   });
 
-  it("pusty salonId: fail-open bez wyjątku, bez zapytania", async () => {
+  it("pusty salonId: odmowa bez wyjątku, bez zapytania", async () => {
     const result = await checkAIBudget("", "image");
 
-    expect(result.allowed).toBe(true);
+    expect(result.allowed).toBe(false);
+    expect(result.unavailable).toBe(true);
     expect(result.usage).toEqual({ totalCostUSD: 0, imageCount: 0 });
     expect(mockGroupBy).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
-      "[AI Budget] Failed to compute usage — failing open",
+      "[AI Budget] Failed to compute usage — failing closed",
       expect.objectContaining({ salonId: "" }),
     );
   });
