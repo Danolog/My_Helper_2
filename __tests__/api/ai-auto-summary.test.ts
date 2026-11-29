@@ -623,6 +623,81 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     });
   });
 
+  describe("structured output", () => {
+    it("asks the model for JSON with the summary schema (response format)", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+
+      const { status } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      const format = model.doGenerateCalls[0]!.responseFormat as {
+        type: string;
+        schema?: { type?: string; properties?: Record<string, unknown>; required?: string[] };
+      };
+      expect(format.type).toBe("json");
+      expect(format.schema?.type).toBe("object");
+      expect(format.schema?.required).toEqual(
+        expect.arrayContaining(["keyPoints", "productRecommendations", "followUpTiming", "fullSummary"]),
+      );
+    });
+
+    it("„Brak danych” entries are dropped from the lists, text fields stay", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      useModel(
+        textModel(
+          JSON.stringify({
+            keyPoints: ["Wykonano koloryzację", " brak danych "],
+            productRecommendations: ["Brak danych."],
+            followUpTiming: "Brak danych",
+            fullSummary: "Krótka wizyta.",
+          }),
+        ),
+      );
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.summary).toEqual({
+        keyPoints: ["Wykonano koloryzację"],
+        productRecommendations: [],
+        followUpTiming: "Brak danych",
+        fullSummary: "Krótka wizyta.",
+      });
+    });
+
+    it("answer in a markdown code block still gives the summary (text fallback)", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      useModel(textModel("```json\n" + JSON.stringify(VALID_SUMMARY) + "\n```"));
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.summary).toEqual(VALID_SUMMARY);
+    });
+
+    it("JSON not matching the schema → the same fallback as an unparsable answer, not a model error", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      const answer = JSON.stringify({ keyPoints: "jeden punkt", fullSummary: 5 });
+      useModel(textModel(answer));
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.summary).toEqual({
+        keyPoints: [answer],
+        productRecommendations: [],
+        followUpTiming: "Brak danych",
+        fullSummary: answer,
+      });
+      expect(logger.warn).not.toHaveBeenCalledWith("[AI] Model call failed", expect.anything());
+      expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain("jeden punkt");
+    });
+  });
+
   it("should handle AI JSON parse failure gracefully without logging the raw answer", async () => {
     setupAuthenticatedPro();
     queueAppointmentReads();

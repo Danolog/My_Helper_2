@@ -7,7 +7,7 @@
  * prompt building, the model call, intent parsing and query executors live here.
  */
 
-import { generateText } from "ai";
+import { NoObjectGeneratedError, Output, generateText } from "ai";
 import { eq, and, ilike, sql, desc, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { ChatModel } from "@/lib/ai/model";
@@ -318,6 +318,8 @@ function rejectIntent(reason: IntentRejectReason): null {
 
 /**
  * Ask AI to parse the natural language query into a structured intent.
+ * The answer format is enforced by the provider (JSON with the intent schema
+ * via `Output.object`); a non-conforming answer falls back to the text parse.
  * Returns `null` when the answer is truncated by the output limit, blocked by
  * the content filter, or cannot be parsed/validated (route maps this to 422,
  * the panel falls back to plain search). Model call errors propagate to the
@@ -327,19 +329,37 @@ export async function parseSearchIntent(
   model: ChatModel,
   query: string,
 ): Promise<AIIntent | null> {
-  const aiResult = await generateText({
-    model,
-    system: buildSearchSystemPrompt(searchTodayInWarsaw()),
-    prompt: wrapSearchQuery(query),
-    maxOutputTokens: SEARCH_MAX_OUTPUT_TOKENS,
-  });
+  let aiResult;
+  try {
+    aiResult = await generateText({
+      model,
+      system: buildSearchSystemPrompt(searchTodayInWarsaw()),
+      prompt: wrapSearchQuery(query),
+      maxOutputTokens: SEARCH_MAX_OUTPUT_TOKENS,
+      experimental_output: Output.object({ schema: searchIntentSchema }),
+    });
+  } catch (error) {
+    // Odpowiedź zakończona normalnie, ale niezgodna ze schematem: to nie błąd
+    // modelu (502), tylko nieużyteczna intencja. Ten sam parser tekstu co
+    // dawniej (np. JSON w bloku kodu); wyjątek niesie treść odpowiedzi, więc
+    // nie trafia do logu.
+    if (NoObjectGeneratedError.isInstance(error)) return intentFromText(error.text ?? "");
+    throw error;
+  }
 
   // Odpowiedź urwana na limicie nie jest wiarygodna, nawet gdy wygląda na JSON.
   if (aiResult.finishReason === "length") return rejectIntent("truncated");
   if (aiResult.finishReason === "content-filter") return rejectIntent("blocked");
 
-  // Parse JSON from AI response, with fallback for malformed output
-  const jsonMatch = aiResult.text.trim().match(/\{[\s\S]*\}/);
+  // SDK sprawdza schemat tylko przy `finishReason: "stop"`; przy innym powodzie
+  // wyniku strukturalnego nie ma i zostaje parser tekstu.
+  if (aiResult.finishReason === "stop") return aiResult.experimental_output;
+  return intentFromText(aiResult.text);
+}
+
+/** Intencja z tekstu odpowiedzi: pierwszy obiekt JSON, sprawdzony schematem. */
+function intentFromText(text: string): AIIntent | null {
+  const jsonMatch = text.trim().match(/\{[\s\S]*\}/);
   if (!jsonMatch) return rejectIntent("no_json");
 
   let raw: unknown;

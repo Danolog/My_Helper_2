@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { NoObjectGeneratedError, Output, generateText } from "ai";
 import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
 import { buildClientContext } from "@/lib/ai/client-context";
@@ -31,6 +31,49 @@ const AI_FEATURE = "auto_summary";
 const requestSchema = z.object({
   appointmentId: z.string().uuid("Nieprawidlowy format ID wizyty"),
 });
+
+/**
+ * Kształt podsumowania. Ten sam schemat idzie do dostawcy jako wymuszony
+ * format odpowiedzi (`Output.object`) i sprawdza odpowiedź tekstową.
+ */
+const visitSummarySchema = z.object({
+  keyPoints: z.array(z.string()),
+  productRecommendations: z.array(z.string()),
+  followUpTiming: z.string(),
+  fullSummary: z.string(),
+});
+
+type VisitSummary = z.infer<typeof visitSummarySchema>;
+
+/** Podsumowanie z tekstu odpowiedzi (np. JSON w bloku kodu); `null`, gdy się nie da. */
+function summaryFromText(text: string): VisitSummary | null {
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(jsonMatch[0]);
+  } catch {
+    return null;
+  }
+  const validated = visitSummarySchema.safeParse(raw);
+  return validated.success ? validated.data : null;
+}
+
+/** Element listy, który mówi tylko o braku danych („Brak danych”, „brak danych.”). */
+const NO_DATA_ENTRY = /^brak danych[.!]?$/i;
+
+/**
+ * Listy bez wpisów „Brak danych” — brak danych w liście to pusta lista.
+ * Pola tekstowe mogą nadal mówić o braku danych.
+ */
+function withoutNoDataEntries(summary: VisitSummary): VisitSummary {
+  const keep = (items: string[]) => items.filter((item) => !NO_DATA_ENTRY.test(item.trim()));
+  return {
+    ...summary,
+    keyPoints: keep(summary.keyPoints),
+    productRecommendations: keep(summary.productRecommendations),
+  };
+}
 
 /** Znacznik bloku danych wizyty w zapytaniu do modelu. */
 const VISIT_DATA_TAG = "dane_wizyty";
@@ -245,33 +288,38 @@ export async function POST(req: Request) {
     // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
     // Błędy bazy wyżej zostają 500 z ogólnym tekstem trasy.
     let responseText: string;
+    let structured: VisitSummary | undefined;
     try {
       const result = await generateText({
         model,
         system: buildSummarySystemPrompt(industryLabel),
         prompt: wrapVisitData(contextParts.join("\n\n")),
         maxOutputTokens: 1000,
+        experimental_output: Output.object({ schema: visitSummarySchema }),
       });
       assertUsableFinish(result.finishReason);
       responseText = result.text.trim();
+      // SDK sprawdza schemat tylko przy `finishReason: "stop"`; przy innym
+      // powodzie (np. ucięcie) zostaje parser tekstu poniżej.
+      if (result.finishReason === "stop") structured = result.experimental_output;
     } catch (error) {
-      return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+      // Odpowiedź niezgodna ze schematem to nie błąd modelu: idzie do parsera
+      // tekstu i dotychczasowego zapasu. Wyjątek niesie treść odpowiedzi
+      // (dane klientki z notatek), więc nie trafia do logu.
+      if (!NoObjectGeneratedError.isInstance(error)) {
+        return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+      }
+      responseText = (error.text ?? "").trim();
     }
 
-    // Parse JSON response from AI, with fallback for malformed output
-    let summary;
-    try {
-      // Extract JSON even if AI wraps it in markdown code blocks
-      const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error("No JSON found in AI response");
-      summary = JSON.parse(jsonMatch[0]);
-    } catch {
+    let summary = structured ?? summaryFromText(responseText);
+    if (!summary) {
       // Bez treści odpowiedzi: może zawierać dane klientki z notatek wizyty.
       logger.warn("[AI Appointments] Failed to parse AI summary as JSON", {
         salonId,
       });
       summary = {
-        keyPoints: [responseText],
+        keyPoints: responseText ? [responseText] : [],
         productRecommendations: [],
         followUpTiming: "Brak danych",
         fullSummary: responseText,
@@ -280,7 +328,7 @@ export async function POST(req: Request) {
 
     void trackAIUsage(salonId, AI_FEATURE);
 
-    return Response.json({ success: true, summary });
+    return Response.json({ success: true, summary: withoutNoDataEntries(summary) });
   } catch (error) {
     logger.error("[AI Appointments] Error generating auto-summary", { error });
     return Response.json(

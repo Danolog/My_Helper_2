@@ -377,6 +377,58 @@ describe("POST /api/ai/search", () => {
     });
   });
 
+  describe("structured output", () => {
+    it("asks the model for JSON with the intent schema (response format)", async () => {
+      setupAuthenticatedPro();
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+
+      const { status } = await parseResponse(await postSearch("Anna Kowalska"));
+
+      expect(status).toBe(200);
+      const format = model.doGenerateCalls[0]!.responseFormat as {
+        type: string;
+        schema?: { type?: string; properties?: Record<string, unknown>; required?: string[] };
+      };
+      expect(format.type).toBe("json");
+      expect(format.schema?.type).toBe("object");
+      expect(Object.keys(format.schema?.properties ?? {})).toEqual(
+        expect.arrayContaining(["entity", "filters", "sort", "limit", "description"]),
+      );
+      expect(format.schema?.required).toEqual(expect.arrayContaining(["entity", "filters", "description"]));
+    });
+
+    it("answer in a markdown code block still gives the intent (text fallback)", async () => {
+      setupAuthenticatedPro();
+      useModel(textModel("```json\n" + JSON.stringify(CLIENT_INTENT) + "\n```"));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+
+      const { status, body } = await parseResponse(await postSearch("Anna Kowalska"));
+
+      expect(status).toBe(200);
+      expect(body.description).toBe("Szukam klientki Kowalska");
+    });
+
+    it("JSON not matching the schema → 422 (plain search), not a model error, answer not logged", async () => {
+      setupAuthenticatedPro();
+      useModel(
+        textModel(JSON.stringify({ ...CLIENT_INTENT, entity: "Anna Kowalska 600111222" })),
+      );
+
+      const { status, body } = await parseResponse(await postSearch("Anna Kowalska 600111222"));
+
+      expect(status).toBe(422);
+      expect(body.error).toContain(FALLBACK_ERROR);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ reason: "invalid_intent" }),
+      );
+      expect(logger.warn).not.toHaveBeenCalledWith("[AI] Model call failed", expect.anything());
+      const logged = everythingLogged();
+      expect(logged).not.toContain("Kowalsk");
+      expect(logged).not.toContain("600111222");
+    });
+  });
+
   it("should return search results for service query", async () => {
     setupAuthenticatedPro();
 
