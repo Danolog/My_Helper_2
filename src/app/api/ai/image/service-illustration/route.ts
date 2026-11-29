@@ -93,7 +93,7 @@ export async function POST(req: Request) {
 - Related to the specific service
 Return ONLY the English prompt, max 50 words.`,
       prompt: `Service: "${serviceName}"${categoryName ? `, category: "${categoryName}"` : ""}, industry: ${industryLabel}`,
-      maxOutputTokens: 100,
+      maxOutputTokens: 500,
     });
     assertUsableFinish(promptResult.finishReason);
     imagePrompt =

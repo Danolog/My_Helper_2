@@ -129,6 +129,8 @@ describe("notifications/birthday — życzenia z modelu Vertex", () => {
     const { prompt } = sentRequest(model);
     expect(prompt).toContain("klienta Ala salonu Salon A");
     expect(prompt).toContain(TEMPLATE);
+    // Tokeny myślenia liczą się do limitu wyjścia.
+    expect(model.doGenerateCalls[0]!.maxOutputTokens).toBe(500);
   });
 
   it("jeden model na cały request przy wielu klientach", async () => {

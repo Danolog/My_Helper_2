@@ -138,6 +138,8 @@ describe.each(CASES)("$name — polecenie z modelu Vertex", ({ call, fallback, s
     expect(res.status).toBe(200);
     expect(m.getChatModel).toHaveBeenCalledTimes(1);
     expect(sentRequest(model).prompt).toContain(sent);
+    // Tokeny myślenia liczą się do limitu wyjścia.
+    expect(model.doGenerateCalls[0]!.maxOutputTokens).toBe(500);
     expect(m.generateImage).toHaveBeenCalledWith(MODEL_PROMPT, expect.any(Object));
   });
 

@@ -97,7 +97,7 @@ export async function POST(req: Request) {
         model,
         system: `You are an expert at writing image generation prompts. Convert the user's Polish description into an optimized English image generation prompt for a ${industryLabel} called "${salonName}". The prompt should be detailed, visual, and suitable for AI image generation. Return ONLY the English prompt text, nothing else.`,
         prompt,
-        maxOutputTokens: 200,
+        maxOutputTokens: 500,
       });
       assertUsableFinish(enhanceResult.finishReason);
       const enhanced = enhanceResult.text.trim();

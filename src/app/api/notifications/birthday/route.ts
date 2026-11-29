@@ -284,7 +284,7 @@ export async function POST(request: Request) {
             const aiResult = await generateText({
               model,
               prompt: `Spersonalizuj te zyczenia urodzinowe dla klienta ${firstName} salonu ${salonName}. Oryginalna wiadomosc: "${message}". Zachowaj informacje o prezencie/rabacie. Zwroc TYLKO tekst wiadomosci, bez komentarzy. Max 300 znakow.`,
-              maxOutputTokens: 200,
+              maxOutputTokens: 500,
             });
             assertUsableFinish(aiResult.finishReason);
             const aiMessage = aiResult.text.trim();

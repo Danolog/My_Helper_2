@@ -175,7 +175,7 @@ export async function POST(req: Request) {
         "Return ONLY the English prompt, nothing else.",
       ].join(" "),
       prompt: `Create a banner background for promotion: "${title}"${subtitle ? ` - ${subtitle}` : ""}`,
-      maxOutputTokens: 100,
+      maxOutputTokens: 500,
     });
     assertUsableFinish(promptResult.finishReason);
     bgPrompt =
