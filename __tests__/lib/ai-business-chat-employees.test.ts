@@ -62,6 +62,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { employeeLabelsForModel, gatherSalonData } from "@/lib/ai/business/chat";
+import { logger } from "@/lib/logger";
 
 function chainMock(result: unknown) {
   const chain: Record<string, unknown> = {};
@@ -249,5 +250,25 @@ describe("gatherSalonData — odczyty przez forSalon (rozdzielenie salonów)", (
       industryType: null,
       salonName: "Salon",
     });
+  });
+
+  it("błąd bazy: w logu tylko nazwa i kod błędu, bez treści wyjątku z parametrami zapytania", async () => {
+    // Komunikat błędu zapytania niesie jego parametry (tu nazwy z bazy).
+    const queryError = Object.assign(
+      new Error("Failed query: select ...\nparams: Salon Testowy,Anna Kowalska"),
+      { code: "57014" },
+    );
+    vi.mocked(logger.error).mockClear();
+    mockDbSelect.mockImplementationOnce(() => {
+      throw queryError;
+    });
+
+    await gatherSalonData("salon-1");
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [message, meta] = vi.mocked(logger.error).mock.calls[0]!;
+    expect(message).toBe("[AI Business] Error gathering salon data");
+    expect(meta).toEqual({ errorName: "Error", code: "57014" });
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toMatch(/Anna|params|Failed query/);
   });
 });

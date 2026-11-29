@@ -11,6 +11,7 @@ import { NoObjectGeneratedError, Output, generateText } from "ai";
 import { eq, and, ilike, sql, desc, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { ChatModel } from "@/lib/ai/model";
+import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import { logger } from "@/lib/logger";
 import {
   clients,
@@ -245,20 +246,11 @@ function buildSearchExamples(today: string): SearchExample[] {
   ];
 }
 
-/** Znacznik bloku danych z zapytaniem personelu. */
-const QUERY_TAG = "zapytanie";
-
 /**
- * Zapytanie personelu w znacznikach `<zapytanie>`. Każdy `<` i `>`
- * w zapytaniu zamieniamy na `‹` i `›`, więc w treści nie ma żadnego
- * znacznika — także takiego, który powstałby po usunięciu zagnieżdżonego
- * (`<zapy<zapytanie>tanie>`). Treść nie może zamknąć bloku danych i udawać
- * dalszej części promptu.
+ * Znacznik bloku danych z zapytaniem personelu; treść zabezpiecza
+ * `wrapUntrustedData` (bez nawiasów kątowych, które zamknęłyby blok).
  */
-export function wrapSearchQuery(query: string): string {
-  const content = query.replace(/</g, "‹").replace(/>/g, "›");
-  return `<${QUERY_TAG}>\n${content}\n</${QUERY_TAG}>`;
-}
+const QUERY_TAG = "zapytanie";
 
 /**
  * Prompt systemowy parsera zapytań. Zależy tylko od dzisiejszej daty
@@ -334,7 +326,7 @@ export async function parseSearchIntent(
     aiResult = await generateText({
       model,
       system: buildSearchSystemPrompt(searchTodayInWarsaw()),
-      prompt: wrapSearchQuery(query),
+      prompt: wrapUntrustedData(QUERY_TAG, query),
       maxOutputTokens: SEARCH_MAX_OUTPUT_TOKENS,
       experimental_output: Output.object({ schema: searchIntentSchema }),
     });
