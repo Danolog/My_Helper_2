@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PROVIDER_LABELS } from "@/lib/ai/provider-labels";
 
 // ────────────────────────────────────────────────────────────
 // Types
@@ -59,14 +60,6 @@ const TYPE_LABELS: Record<
   video: { label: "Wideo", icon: Video },
   banner: { label: "Banery", icon: Image },
   text: { label: "Tekst AI", icon: Sparkles },
-};
-
-const PROVIDER_LABELS: Record<string, string> = {
-  google_imagen: "Google Imagen",
-  google_veo: "Google Veo", // tylko dane historyczne (B4)
-  sharp: "Sharp (serwer)",
-  vertex: "Google Vertex AI (Gemini)",
-  openrouter: "OpenRouter (archiwum)", // tylko dane historyczne
 };
 
 const PERIOD_LABELS: Record<string, string> = {

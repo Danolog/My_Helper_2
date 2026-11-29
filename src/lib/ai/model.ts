@@ -32,6 +32,7 @@ import {
   type ToolSet,
   type generateText,
 } from "ai";
+import { checkVertexConfig, type VertexConfigProblem } from "@/lib/ai/vertex-config";
 import { logger } from "@/lib/logger";
 
 // ────────────────────────────────────────────────────────────
@@ -60,13 +61,6 @@ export const VERTEX_LOCATION = "eu";
  * adres, dlatego pełny `baseURL` podajemy sami.
  */
 export const VERTEX_HOST = "aiplatform.eu.rep.googleapis.com";
-
-/**
- * Format identyfikatora projektu GCP: 6–30 znaków, małe litery, cyfry i łącznik,
- * na początku litera, bez łącznika na końcu. Projekt trafia do ścieżki adresu,
- * więc wartość spoza formatu (np. z `/` albo `?`) odrzucamy przed budową adresu.
- */
-const GCP_PROJECT_ID_PATTERN = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 
 /**
  * Stały obiekt opcji uwierzytelnienia: SDK trzyma jedną instancję klienta ADC,
@@ -112,10 +106,8 @@ globalThis.AI_SDK_DEFAULT_PROVIDER = REFUSING_DEFAULT_PROVIDER;
 // Błędy konfiguracji
 // ────────────────────────────────────────────────────────────
 
-export type AIUnavailableReason =
-  | "missing_project"
-  | "invalid_project"
-  | "key_file_credentials";
+/** Te same powody co w kontroli konfiguracji (vertex-config.ts), bez osobnej listy. */
+export type AIUnavailableReason = VertexConfigProblem;
 
 /**
  * Brak albo niedozwolona konfiguracja AI. Komunikat bez wartości zmiennych
@@ -156,32 +148,20 @@ export class AIResponseTruncatedError extends Error {
 
 /**
  * Model czatu dla wszystkich wywołań AI. Rzuca `AIUnavailableError`, zanim
- * cokolwiek wyjdzie do sieci, gdy:
- * - `GOOGLE_VERTEX_PROJECT` jest nieustawiona albo pusta (workflow wdrożenia daje
- *   pusty napis, gdy zmienna repo jest pusta),
- * - projekt nie ma formatu identyfikatora GCP,
- * - ustawiona jest zmienna z kluczem w pliku (ADC wybrałoby ją przed kontem usługi).
+ * cokolwiek wyjdzie do sieci, gdy `checkVertexConfig()` (vertex-config.ts)
+ * zgłosi problem: klucz w pliku, brak/pusty projekt albo projekt spoza formatu
+ * identyfikatora GCP. Ta sama kontrola liczy `ai.configured` w diagnostyce.
  *
  * Zwrócony model ma wbudowane `CHAT_PROVIDER_OPTIONS` (niski poziom myślenia).
  * Wywołanie może je świadomie nadpisać własnym `providerOptions`; bez tego
  * dostaje wartości domyślne.
  */
 export function getChatModel(): ChatModel {
-  // Biblioteka uwierzytelnienia Google czyta obie pisownie tej zmiennej.
-  if (
-    process.env.GOOGLE_APPLICATION_CREDENTIALS ||
-    process.env.google_application_credentials
-  ) {
-    throw new AIUnavailableError("key_file_credentials");
+  const config = checkVertexConfig();
+  if (!config.ok) {
+    throw new AIUnavailableError(config.reason);
   }
-
-  const project = process.env.GOOGLE_VERTEX_PROJECT;
-  if (!project) {
-    throw new AIUnavailableError("missing_project");
-  }
-  if (!GCP_PROJECT_ID_PATTERN.test(project)) {
-    throw new AIUnavailableError("invalid_project");
-  }
+  const { project } = config;
 
   const vertex = createVertex({
     project,
