@@ -3,8 +3,12 @@ import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
 import { buildClientContext, firstNameForReply } from "@/lib/ai/client-context";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -14,6 +18,9 @@ import { logger } from "@/lib/logger";
 import { clients, appointments, services } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "notifications_personalize";
 
 const requestSchema = z.object({
   clientId: z.string().uuid("Nieprawidlowy format ID klienta"),
@@ -88,6 +95,15 @@ export async function POST(req: Request) {
   }
 
   const { clientId, notificationType, context } = parsed.data;
+
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
 
   // Fetch only the client columns this route needs, ensuring the client
   // belongs to this salon
@@ -175,61 +191,56 @@ ${addressRule}
 - Dla przypomnienia: krotko o nadchodzacej wizycie
 - Dla follow-up: zapytaj o samopoczucie po zabiegu`;
 
+  // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  let rawText: string;
   try {
-    const openrouter = createAIClient();
-
     const result = await generateText({
-      model: openrouter(getAIModel()),
+      model,
       system: systemPrompt,
       prompt: contextParts.join("\n"),
       maxOutputTokens: 500,
     });
-
-    const rawText = result.text.trim();
-
-    if (!rawText) {
-      return Response.json(
-        { error: "AI nie wygenerowalo wiadomosci. Sprobuj ponownie." },
-        { status: 500 }
-      );
-    }
-
-    // Parse JSON response from AI — strip markdown code fences if present
-    let aiResponse: { message?: string; smsMessage?: string };
-    try {
-      const jsonStr = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
-      aiResponse = JSON.parse(jsonStr);
-    } catch {
-      // If JSON parsing fails, treat the whole response as the message
-      logger.warn("[AI Notifications] Failed to parse AI JSON response, using raw text", {
-        rawText,
-      });
-      aiResponse = { message: rawText, smsMessage: rawText };
-    }
-
-    const modelMessage = aiResponse.message || rawText;
-    const modelSms = aiResponse.smsMessage || modelMessage;
-
-    // Insert the first name in both fields (JSON answer and fallback alike)
-    const message = fillFirstName(modelMessage, firstName);
-    let smsMessage = fillFirstName(modelSms, firstName);
-
-    // Ensure SMS message respects the 160-character limit (after inserting
-    // the first name)
-    if (smsMessage.length > SMS_MAX_LENGTH) {
-      smsMessage = smsMessage.slice(0, SMS_MAX_LENGTH - 3) + "...";
-    }
-
-    void trackAIUsage(salonId, "notifications_personalize");
-
-    return Response.json({ success: true, message, smsMessage });
+    assertUsableFinish(result.finishReason);
+    rawText = result.text.trim();
   } catch (error) {
-    logger.error("[AI Notifications] Error generating personalized message", {
-      error,
-    });
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
+  if (!rawText) {
     return Response.json(
-      { error: "Blad podczas generowania wiadomosci. Sprobuj ponownie." },
+      { error: "AI nie wygenerowalo wiadomosci. Sprobuj ponownie." },
       { status: 500 }
     );
   }
+
+  // Parse JSON response from AI — strip markdown code fences if present
+  let aiResponse: { message?: string; smsMessage?: string };
+  try {
+    const jsonStr = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+    aiResponse = JSON.parse(jsonStr);
+  } catch {
+    // If JSON parsing fails, treat the whole response as the message. W logu
+    // bez treści odpowiedzi: wiadomość do klienta może zawierać jego dane.
+    logger.warn("[AI Notifications] Failed to parse AI JSON response, using raw text", {
+      salonId,
+    });
+    aiResponse = { message: rawText, smsMessage: rawText };
+  }
+
+  const modelMessage = aiResponse.message || rawText;
+  const modelSms = aiResponse.smsMessage || modelMessage;
+
+  // Insert the first name in both fields (JSON answer and fallback alike)
+  const message = fillFirstName(modelMessage, firstName);
+  let smsMessage = fillFirstName(modelSms, firstName);
+
+  // Ensure SMS message respects the 160-character limit (after inserting
+  // the first name)
+  if (smsMessage.length > SMS_MAX_LENGTH) {
+    smsMessage = smsMessage.slice(0, SMS_MAX_LENGTH - 3) + "...";
+  }
+
+  void trackAIUsage(salonId, AI_FEATURE);
+
+  return Response.json({ success: true, message, smsMessage });
 }

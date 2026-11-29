@@ -1,16 +1,22 @@
 /**
- * Treść odpowiedzi 500 tras trendów i newslettera.
+ * Treść odpowiedzi błędu tras trendów (500) i newslettera (błąd modelu).
  *
  * Odpowiedź ma stałą treść bez tekstu złapanego wyjątku; szczegóły błędu
- * trafiają wyłącznie do logu. Odpowiedź 400 walidacji nadal zwraca błędy pól.
+ * trafiają wyłącznie do logu (w newsletterze: kod i status dostawcy, bez
+ * komunikatu). Odpowiedź 400 walidacji nadal zwraca błędy pól.
  *
  * Bramka jest prawdziwa; mockowane są jej zależności (sesja, salon, plan,
- * limit zapytań, budżet), baza, model i logger.
+ * limit zapytań, budżet), baza i logger. Model newslettera to
+ * `MockLanguageModelV2` zamiast `getChatModel()`.
  */
 import { NextResponse } from "next/server";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV2 } from "ai/test";
 import { GET as trends } from "@/app/api/ai/business/trends/route";
 import { POST as newsletter } from "@/app/api/ai/content/newsletter/route";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import { failingModel, providerError, textModel } from "./ai-text-model";
 import { createMockRequest } from "./helpers";
 
 const m = vi.hoisted(() => ({
@@ -20,10 +26,21 @@ const m = vi.hoisted(() => ({
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
-  generateText: vi.fn(),
+  getChatModel: vi.fn(),
   generateBusinessTrends: vi.fn(),
   loggerError: vi.fn(),
+  loggerWarn: vi.fn(),
 }));
+
+// Moduł newsletterów jest zamrożony; tu sprawdzamy treść odpowiedzi samej trasy.
+vi.mock("@/lib/features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features")>();
+  return {
+    ...actual,
+    isModuleFrozen: (key: Parameters<typeof actual.isModuleFrozen>[0]) =>
+      key === "newsletters" ? false : actual.isModuleFrozen(key),
+  };
+});
 
 vi.mock("@/lib/auth-middleware", () => ({
   requireAuth: (...a: unknown[]) => m.requireAuth(...a),
@@ -57,7 +74,7 @@ vi.mock("@/lib/logger", () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
-    warn: vi.fn(),
+    warn: (...a: unknown[]) => m.loggerWarn(...a),
     error: (...a: unknown[]) => m.loggerError(...a),
   },
 }));
@@ -65,11 +82,9 @@ vi.mock("@/lib/ai/openrouter", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/ai/openrouter")>()),
   trackAIUsage: (...a: unknown[]) => m.trackAIUsage(...a),
 }));
-vi.mock("ai", () => ({
-  generateText: (...a: unknown[]) => m.generateText(...a),
-}));
-vi.mock("@openrouter/ai-sdk-provider", () => ({
-  createOpenRouter: () => (id: string) => ({ id }),
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...a: unknown[]) => m.getChatModel(...a),
 }));
 vi.mock("@/lib/ai/business/trends", () => ({
   generateBusinessTrends: (...a: unknown[]) => m.generateBusinessTrends(...a),
@@ -79,9 +94,22 @@ const SALON = "salon-1";
 const MARKER =
   "znacznik-bledu jan.kowalski@example.com SELECT * FROM clients WHERE salon_id = 'salon-1'";
 
+/** Model of the current test; `getChatModel()` returns it. */
+let model: MockLanguageModelV2;
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+  vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
+  vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+  vi.stubEnv("google_application_credentials", undefined);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("sieć zablokowana w testach");
+    }),
+  );
+  model = textModel("TEMAT: Nowosci\n\nTresc newslettera.");
+  m.getChatModel.mockImplementation(() => model as unknown as LanguageModel);
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
   m.isProPlan.mockResolvedValue(true);
@@ -89,11 +117,11 @@ beforeEach(() => {
   m.checkAIBudget.mockResolvedValue({ allowed: true });
   m.trackAIUsage.mockResolvedValue(undefined);
   m.generateBusinessTrends.mockResolvedValue({ ok: true });
-  m.generateText.mockResolvedValue({ text: "TEMAT: Nowosci\n\nTresc newslettera." });
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 const getTrends = () => trends(createMockRequest("http://localhost/api/ai/business/trends"));
@@ -134,22 +162,35 @@ describe("ai/business/trends — odpowiedź 500", () => {
   });
 });
 
-describe("ai/content/newsletter POST — odpowiedź 500 i 400", () => {
-  it("wyjątek w generowaniu → 500 ze stałą treścią, tekst błędu tylko w logu", async () => {
-    const thrown = new Error(MARKER);
-    m.generateText.mockRejectedValue(thrown);
+describe("ai/content/newsletter POST — odpowiedź błędu modelu i 400", () => {
+  it("wyjątek w generowaniu → 502 ze stałą treścią, w logu bez tekstu błędu", async () => {
+    model = failingModel(new Error(MARKER));
     const res = await postNewsletter({ topic: "Nowosci jesienne" });
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
     const raw = await res.text();
     expect(JSON.parse(raw)).toEqual({
-      error: "Blad podczas generowania newslettera. Sprobuj ponownie.",
+      error: AI_ERROR_MESSAGES.AI_PROVIDER_ERROR,
+      code: "AI_PROVIDER_ERROR",
     });
     expect(raw).not.toContain("znacznik-bledu");
     expect(raw).not.toContain("example.com");
-    expect(m.generateText).toHaveBeenCalledTimes(1);
-    expect(m.loggerError).toHaveBeenCalledWith("[AI Newsletter] Error generating newsletter", {
-      error: thrown,
-    });
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(m.loggerWarn).toHaveBeenCalledWith(
+      "[AI] Model call failed",
+      expect.objectContaining({ feature: "newsletter", salonId: SALON, code: "AI_PROVIDER_ERROR" }),
+    );
+    const logged = JSON.stringify([m.loggerWarn.mock.calls, m.loggerError.mock.calls]);
+    expect(logged).not.toContain("znacznik-bledu");
+    expect(logged).not.toContain("example.com");
+  });
+
+  it("błąd HTTP dostawcy → 502, komunikat dostawcy ani w odpowiedzi, ani w logu", async () => {
+    model = failingModel(providerError(500, "INTERNAL"));
+    const res = await postNewsletter({ topic: "Nowosci jesienne" });
+    expect(res.status).toBe(502);
+    const raw = await res.text();
+    expect(raw).not.toContain("znacznik");
+    expect(JSON.stringify(m.loggerWarn.mock.calls)).not.toContain("znacznik");
   });
 
   it("błąd walidacji ciała → 400 nadal z błędami pól w details", async () => {
@@ -160,6 +201,6 @@ describe("ai/content/newsletter POST — odpowiedź 500 i 400", () => {
     expect(body.details).toBeTypeOf("object");
     expect(body.details).not.toBeNull();
     expect(Object.keys(body.details)).toContain("topic");
-    expect(m.generateText).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 });

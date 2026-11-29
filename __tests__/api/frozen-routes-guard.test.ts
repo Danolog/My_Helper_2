@@ -4,7 +4,7 @@
  * Proxy (`src/proxy.ts`) blokuje trasy modułów zamrożonych — to pilnują
  * `frozen-modules.test.ts` i `proxy-frozen-modules.test.ts`. Ten plik
  * pilnuje, że trasy promocji złożonych, generowania obrazów, opinii, listy
- * salonów katalogu i ulubionych
+ * salonów katalogu, ulubionych, powiadomień pisanych przez AI i newslettera AI
  * odpowiadają 404 także SAME, gdy proxy zostanie ominięte: handler wołany
  * wprost nie sprawdza sesji ani planu, nie sięga do bazy i nie wywołuje modelu.
  */
@@ -27,6 +27,7 @@ const {
   mockGetSession,
   mockGetUserSalon,
   mockForSalon,
+  mockGetChatModel,
 } = vi.hoisted(() => ({
   mockRequireProAI: vi.fn(),
   mockRequireAuth: vi.fn(),
@@ -35,6 +36,7 @@ const {
   mockGetSession: vi.fn(),
   mockGetUserSalon: vi.fn(),
   mockForSalon: vi.fn(),
+  mockGetChatModel: vi.fn(),
 }));
 
 vi.mock("@/lib/ai/openrouter", () => ({
@@ -44,6 +46,10 @@ vi.mock("@/lib/ai/openrouter", () => ({
   getAIModel: vi.fn(),
   getSalonContext: vi.fn(),
   trackAIUsage: vi.fn(),
+}));
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...a: unknown[]) => mockGetChatModel(...a),
 }));
 // Trasy opinii w panelu: sesja w handlerze, salon właściciela, repozytorium.
 vi.mock("@/lib/auth", () => ({
@@ -155,6 +161,24 @@ const ROUTES: Array<[string, string, () => Promise<Handler>]> = [
     "/api/ai/business/review-alerts",
     async () => (await import("@/app/api/ai/business/review-alerts/route")).GET,
   ],
+  // Powiadomienia pisane przez AI
+  [
+    "POST",
+    "/api/ai/notifications/personalize",
+    async () => (await import("@/app/api/ai/notifications/personalize/route")).POST,
+  ],
+  // Newsletter AI (pojedyncza trasa modułu newsletterów)
+  [
+    "POST",
+    "/api/ai/content/newsletter",
+    async () => (await import("@/app/api/ai/content/newsletter/route")).POST,
+  ],
+  [
+    "GET",
+    "/api/ai/content/newsletter",
+    async () =>
+      (await import("@/app/api/ai/content/newsletter/route")).GET as unknown as Handler,
+  ],
   // Katalog salonów (lista) i ulubione
   [
     "GET",
@@ -205,6 +229,7 @@ describe("trasy zamrożone odpowiadają 404 same, bez proxy", () => {
     expect(mockGetSession).not.toHaveBeenCalled();
     expect(mockGetUserSalon).not.toHaveBeenCalled();
     expect(mockForSalon).not.toHaveBeenCalled();
+    expect(mockGetChatModel).not.toHaveBeenCalled();
   });
 });
 
@@ -219,7 +244,15 @@ const ROUTE_GUARDED_MODULES: ModuleKey[] = [
   "reviews",
   "salonCatalog",
   "favoriteSalons",
+  "aiNotifications",
 ];
+
+/**
+ * Pojedyncze trasy z bramką w handlerze w modułach, których pozostałe trasy
+ * pilnuje na razie tylko proxy. Trasa wołająca model ma bramkę przed
+ * odczytem konfiguracji modelu.
+ */
+const ROUTE_GUARDED_PATHS: string[] = ["/api/ai/content/newsletter"];
 
 const API_DIR = join(process.cwd(), "src/app/api");
 
@@ -240,7 +273,8 @@ describe("każda trasa modułu z bramką w handlerze ją ma (system plików)", (
   const guarded = listRouteFiles()
     .map((r) => ({ ...r, module: frozenModuleForApiPath(r.path) }))
     .filter((r): r is typeof r & { module: ModuleKey } =>
-      r.module !== null && ROUTE_GUARDED_MODULES.includes(r.module)
+      r.module !== null &&
+      (ROUTE_GUARDED_MODULES.includes(r.module) || ROUTE_GUARDED_PATHS.includes(r.path))
     );
 
   it("lista tras nie jest pusta (kontrola)", () => {

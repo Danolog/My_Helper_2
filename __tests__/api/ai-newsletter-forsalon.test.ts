@@ -6,12 +6,21 @@
  * nigdy z treści ani z parametrów żądania. Wyniki i odpowiedzi jak przed
  * przeniesieniem; błąd odczytu promocji nie unieważnia salonu i usług.
  *
- * Bramka, model i zapis zużycia są mockowane; surowe `db` nie ma metod, więc
- * zapytanie z pominięciem `forSalon` nie trafi do atrapy.
+ * Bramka i zapis zużycia są mockowane; surowe `db` nie ma metod, więc
+ * zapytanie z pominięciem `forSalon` nie trafi do atrapy. Prawdziwe:
+ * `generateText` z paczki `ai` i mapowanie błędów z `@/lib/ai/model`; model to
+ * `MockLanguageModelV2` zamiast `getChatModel()`. `fetch` rzuca błąd.
+ *
+ * Moduł newsletterów jest zamrożony (`hardOff` w `src/lib/features.ts`).
+ * Logikę trasy testujemy z flagą podmienioną na włączoną; blok „moduł
+ * zamrożony” sprawdza zamrożenie obu handlerów.
  */
 import { NextResponse } from "next/server";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV2 } from "ai/test";
 import { createMockRequest, parseResponse } from "./helpers";
+import { failingModel, providerError, sentRequest, textModel } from "./ai-text-model";
 
 const m = vi.hoisted(() => {
   /** Wyniki zapytań w kolejności wykonania (wspólna kolejka dla wszystkich tx). */
@@ -50,12 +59,21 @@ const m = vi.hoisted(() => {
     forSalon,
     requireProAI: vi.fn(),
     trackAIUsage: vi.fn(),
-    generateText: vi.fn(),
+    getChatModel: vi.fn(),
     requireAuth: vi.fn(),
     getUserSalonId: vi.fn(),
+    unfreezeNewsletters: true,
   };
 });
 
+vi.mock("@/lib/features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features")>();
+  return {
+    ...actual,
+    isModuleFrozen: (key: Parameters<typeof actual.isModuleFrozen>[0]) =>
+      m.unfreezeNewsletters && key === "newsletters" ? false : actual.isModuleFrozen(key),
+  };
+});
 vi.mock("@/lib/server/repository", () => ({
   forSalon: (salonId: string) => m.forSalon(salonId),
 }));
@@ -72,17 +90,17 @@ vi.mock("@/lib/auth-middleware", () => ({
 vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
 }));
-vi.mock("ai", () => ({
-  generateText: (...a: unknown[]) => m.generateText(...a),
-}));
-vi.mock("@openrouter/ai-sdk-provider", () => ({
-  createOpenRouter: () => (id: string) => ({ id }),
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...a: unknown[]) => m.getChatModel(...a),
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
 import { GET, POST } from "@/app/api/ai/content/newsletter/route";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import { logger } from "@/lib/logger";
 
 const SALON = "salon-1";
 const OTHER = "salon-2";
@@ -102,9 +120,11 @@ function post(body: Record<string, unknown>) {
   );
 }
 
+/** Model of the current test; `getChatModel()` returns it. */
+let model: MockLanguageModelV2;
+
 function promptSent(): string {
-  const args = m.generateText.mock.calls[0]![0] as { prompt: string };
-  return args.prompt;
+  return sentRequest(model).prompt;
 }
 
 beforeEach(() => {
@@ -112,16 +132,132 @@ beforeEach(() => {
   m.results.length = 0;
   m.calls.where.length = 0;
   m.calls.values.length = 0;
-  vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+  m.unfreezeNewsletters = true;
+  vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
+  vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+  vi.stubEnv("google_application_credentials", undefined);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("sieć zablokowana w testach");
+    }),
+  );
   m.requireProAI.mockResolvedValue({ salonId: SALON });
   m.trackAIUsage.mockResolvedValue(undefined);
-  m.generateText.mockResolvedValue({ text: "TEMAT: Nowosci\n\nTresc newslettera." });
+  model = textModel("TEMAT: Nowosci\n\nTresc newslettera.");
+  m.getChatModel.mockImplementation(() => model as unknown as LanguageModel);
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("moduł newsletterów zamrożony", () => {
+  it("POST → 404 MODULE_DISABLED przed bramką, bazą i modelem", async () => {
+    m.unfreezeNewsletters = false;
+
+    const res = await parseResponse(await post({ topic: "Nowosci" }));
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      success: false,
+      code: "MODULE_DISABLED",
+      error: "Ta funkcja jest obecnie niedostępna.",
+    });
+    expect(m.requireProAI).not.toHaveBeenCalled();
+    expect(m.forSalon).not.toHaveBeenCalled();
+    expect(m.getChatModel).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(m.trackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("GET → 404 MODULE_DISABLED przed sesją i bazą", async () => {
+    m.unfreezeNewsletters = false;
+
+    const res = await GET();
+
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { code: string }).code).toBe("MODULE_DISABLED");
+    expect(m.requireAuth).not.toHaveBeenCalled();
+    expect(m.getUserSalonId).not.toHaveBeenCalled();
+    expect(m.forSalon).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST — model", () => {
+  it("brak GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE przed bazą, bez zużycia, model niewołany", async () => {
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
+    const actual = await vi.importActual<typeof import("@/lib/ai/model")>("@/lib/ai/model");
+    m.getChatModel.mockImplementation(actual.getChatModel);
+
+    const res = await parseResponse(await post({ topic: "Nowosci" }));
+
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: AI_ERROR_MESSAGES.AI_UNAVAILABLE, code: "AI_UNAVAILABLE" });
+    expect(m.forSalon).not.toHaveBeenCalled();
+    expect(m.trackAIUsage).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("błąd dostawcy → 502 AI_PROVIDER_ERROR po polsku, bez zużycia i zapisu", async () => {
+    m.results.push([SALON_ROW], SERVICES, PROMOS);
+    model = failingModel(providerError(500, "INTERNAL"));
+
+    const res = await post({ topic: "Nowosci", save: true });
+    const raw = await res.text();
+
+    expect(res.status).toBe(502);
+    expect(JSON.parse(raw)).toEqual({
+      error: AI_ERROR_MESSAGES.AI_PROVIDER_ERROR,
+      code: "AI_PROVIDER_ERROR",
+    });
+    expect(raw).not.toContain("znacznik");
+    expect(m.trackAIUsage).not.toHaveBeenCalled();
+    expect(m.calls.values).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[AI] Model call failed",
+      expect.objectContaining({ feature: "newsletter", salonId: SALON }),
+    );
+  });
+
+  it("filtr treści dostawcy → 422 AI_RESPONSE_BLOCKED, bez zużycia", async () => {
+    m.results.push([SALON_ROW], SERVICES, PROMOS);
+    model = textModel("", "content-filter");
+
+    const res = await parseResponse<{ code: string }>(await post({ topic: "Nowosci" }));
+
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe("AI_RESPONSE_BLOCKED");
+    expect(m.trackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("pusta odpowiedź → 500 bez zużycia", async () => {
+    m.results.push([SALON_ROW], SERVICES, PROMOS);
+    model = textModel("   ");
+
+    const res = await parseResponse<{ error: string }>(await post({ topic: "Nowosci" }));
+
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe("AI nie wygenerowalo newslettera. Sprobuj ponownie.");
+    expect(m.trackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("sukces: jedno wywołanie modelu bez opcji trasy, zużycie raz z liczbą słów", async () => {
+    m.results.push([SALON_ROW], SERVICES, PROMOS);
+
+    const res = await post({ topic: "Nowosci" });
+
+    expect(res.status).toBe(200);
+    expect(m.getChatModel).toHaveBeenCalledTimes(1);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    // Opcje myślenia daje model z getChatModel(), nie trasa.
+    expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "newsletter", { wordCount: 2 });
+  });
 });
 
 describe("POST — odczyty i zapis przez forSalon", () => {

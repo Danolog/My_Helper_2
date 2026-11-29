@@ -8,15 +8,22 @@
  * - Not found (404 for non-existent client)
  * - Happy path (successful personalized message)
  * - SMS message truncation to 160 characters
- * - AI response parse failure (graceful fallback)
- * - Server error handling (500)
+ * - AI response parse failure (graceful fallback, log without the answer)
+ * - Server error handling (500 for an empty answer)
+ * - Model errors (502 provider error, 503 missing configuration, 422 blocked)
  * - Frozen module (404 MODULE_DISABLED before session, database and model)
  * - Request sent to the model: no name, contact data, allergies, notes or
  *   birth date from the client record; the first name is inserted by the
  *   server in place of the {imie} token
+ *
+ * Prawdziwe: `generateText` z paczki `ai` i mapowanie błędów z `@/lib/ai/model`;
+ * model to `MockLanguageModelV2` zamiast `getChatModel()`. `fetch` rzuca błąd.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV2 } from "ai/test";
 import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
+import { failingModel, providerError, sentRequest, textModel } from "./ai-text-model";
 
 // -------------------------------------------------------
 // Module registry: the real state of the registry is used by the frozen-module
@@ -50,21 +57,19 @@ const VALID_CLIENT_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 const mockRequireProAI = vi.fn();
 const mockIsProAIError = vi.fn();
 const mockGetSalonContext = vi.fn();
-const mockCreateAIClient = vi.fn();
-const mockGetAIModel = vi.fn();
+const mockTrackAIUsage = vi.fn();
+const mockGetChatModel = vi.fn();
 
 vi.mock("@/lib/ai/openrouter", () => ({
   requireProAI: (...args: unknown[]) => mockRequireProAI(...args),
   isProAIError: (...args: unknown[]) => mockIsProAIError(...args),
   getSalonContext: (...args: unknown[]) => mockGetSalonContext(...args),
-  createAIClient: (...args: unknown[]) => mockCreateAIClient(...args),
-  getAIModel: (...args: unknown[]) => mockGetAIModel(...args),
-  trackAIUsage: vi.fn().mockResolvedValue(undefined),
+  trackAIUsage: (...args: unknown[]) => mockTrackAIUsage(...args),
 }));
 
-const mockGenerateText = vi.fn();
-vi.mock("ai", () => ({
-  generateText: (...args: unknown[]) => mockGenerateText(...args),
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...args: unknown[]) => mockGetChatModel(...args),
 }));
 
 const mockDbSelect = vi.fn();
@@ -127,6 +132,8 @@ vi.mock("@/lib/logger", () => ({
 // -------------------------------------------------------
 
 import { POST } from "@/app/api/ai/notifications/personalize/route";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import { logger } from "@/lib/logger";
 
 // -------------------------------------------------------
 // Chain builder
@@ -162,8 +169,21 @@ function setupAuthenticatedPro() {
     industryType: "beauty_salon",
     industryLabel: "salon kosmetyczny",
   });
-  mockCreateAIClient.mockReturnValue(vi.fn());
-  mockGetAIModel.mockReturnValue("anthropic/claude-sonnet-4");
+}
+
+/** Model of the current test; `getChatModel()` returns it. */
+let model: MockLanguageModelV2;
+
+function setModel(next: MockLanguageModelV2) {
+  model = next;
+}
+
+/** Valid request for the client found by the default database mocks. */
+function makeRequest(notificationType = "birthday") {
+  return createMockRequest(URL, {
+    method: "POST",
+    body: { clientId: VALID_CLIENT_ID, notificationType },
+  });
 }
 
 function makeClientData(overrides: Record<string, unknown> = {}) {
@@ -224,9 +244,11 @@ async function callRoute(opts: {
   setupAuthenticatedPro();
   mockDbSelect.mockReturnValueOnce(chainMock([opts.client ?? makeFullClient()]));
   mockDbSelect.mockReturnValueOnce(chainMock([]));
-  mockGenerateText.mockResolvedValue({
-    text: opts.modelText ?? JSON.stringify({ message: "Zapraszamy!", smsMessage: "Zapraszamy!" }),
-  });
+  setModel(
+    textModel(
+      opts.modelText ?? JSON.stringify({ message: "Zapraszamy!", smsMessage: "Zapraszamy!" }),
+    ),
+  );
   const response = await POST(
     createMockRequest(URL, {
       method: "POST",
@@ -234,10 +256,8 @@ async function callRoute(opts: {
     }),
   );
   const { status, body } = await parseResponse(response);
-  const args = mockGenerateText.mock.calls[0]?.[0] as
-    | { system: string; prompt: string }
-    | undefined;
-  return { status, body: body as Record<string, unknown>, system: args?.system, prompt: args?.prompt };
+  const sent = model.doGenerateCalls.length > 0 ? sentRequest(model) : undefined;
+  return { status, body: body as Record<string, unknown>, system: sent?.system, prompt: sent?.prompt };
 }
 
 function modelJson(message: string, smsMessage: string) {
@@ -248,8 +268,23 @@ describe("POST /api/ai/notifications/personalize", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDbSelect.mockReset();
-    mockGenerateText.mockReset();
     frozenState.unfreezeAiNotifications = true;
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+    vi.stubEnv("google_application_credentials", undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("sieć zablokowana w testach");
+      }),
+    );
+    mockTrackAIUsage.mockResolvedValue(undefined);
+    setModel(textModel(JSON.stringify({ message: "Zapraszamy!", smsMessage: "Zapraszamy!" })));
+    mockGetChatModel.mockImplementation(() => model as unknown as LanguageModel);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   describe("frozen module", () => {
@@ -273,8 +308,84 @@ describe("POST /api/ai/notifications/personalize", () => {
       expect(mockIsProAIError).not.toHaveBeenCalled();
       expect(mockDbSelect).not.toHaveBeenCalled();
       expect(mockGetSalonContext).not.toHaveBeenCalled();
-      expect(mockCreateAIClient).not.toHaveBeenCalled();
-      expect(mockGenerateText).not.toHaveBeenCalled();
+      expect(mockGetChatModel).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("model errors", () => {
+    function setupClientFound() {
+      setupAuthenticatedPro();
+      mockDbSelect.mockReturnValueOnce(chainMock([makeFullClient()]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+    }
+
+    it("returns 503 AI_UNAVAILABLE without GOOGLE_VERTEX_PROJECT, before the database, model not called", async () => {
+      setupAuthenticatedPro();
+      vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
+      const actual = await vi.importActual<typeof import("@/lib/ai/model")>("@/lib/ai/model");
+      mockGetChatModel.mockImplementation(actual.getChatModel);
+
+      const { status, body } = await parseResponse(await POST(makeRequest()));
+
+      expect(status).toBe(503);
+      expect(body).toEqual({ error: AI_ERROR_MESSAGES.AI_UNAVAILABLE, code: "AI_UNAVAILABLE" });
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(mockGetSalonContext).not.toHaveBeenCalled();
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+    });
+
+    it("returns 502 AI_PROVIDER_ERROR with Polish text when the provider fails", async () => {
+      setupClientFound();
+      setModel(failingModel(providerError(500, "INTERNAL")));
+
+      const response = await POST(makeRequest("reminder"));
+      const raw = await response.text();
+
+      expect(response.status).toBe(502);
+      expect(JSON.parse(raw)).toEqual({
+        error: AI_ERROR_MESSAGES.AI_PROVIDER_ERROR,
+        code: "AI_PROVIDER_ERROR",
+      });
+      expect(raw).not.toContain("znacznik");
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        "[AI] Model call failed",
+        expect.objectContaining({
+          feature: "notifications_personalize",
+          salonId: TEST_IDS.SALON_UUID,
+        }),
+      );
+    });
+
+    it("returns 422 AI_RESPONSE_BLOCKED when the provider content filter blocks the answer", async () => {
+      setupClientFound();
+      setModel(textModel("", "content-filter"));
+
+      const { status, body } = await parseResponse(await POST(makeRequest()));
+
+      expect(status).toBe(422);
+      expect(body.code).toBe("AI_RESPONSE_BLOCKED");
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
+
+    it("records usage once on success, without route-level provider options", async () => {
+      setupClientFound();
+
+      const { status } = await parseResponse(await POST(makeRequest()));
+
+      expect(status).toBe(200);
+      expect(mockGetChatModel).toHaveBeenCalledTimes(1);
+      expect(model.doGenerateCalls).toHaveLength(1);
+      // Opcje myślenia daje model z getChatModel(), nie trasa.
+      expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
+      expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+      expect(mockTrackAIUsage).toHaveBeenCalledWith(
+        TEST_IDS.SALON_UUID,
+        "notifications_personalize",
+      );
     });
   });
 
@@ -592,9 +703,7 @@ describe("POST /api/ai/notifications/personalize", () => {
       smsMessage: "Anno, wszystkiego najlepszego! Zapraszamy na zabieg ze znizka 20%. Test Salon",
     };
 
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiResponse),
-    });
+    setModel(textModel(JSON.stringify(aiResponse)));
 
     const request = createMockRequest(
       "http://localhost:3000/api/ai/notifications/personalize",
@@ -633,9 +742,7 @@ describe("POST /api/ai/notifications/personalize", () => {
       smsMessage: longSms,
     };
 
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiResponse),
-    });
+    setModel(textModel(JSON.stringify(aiResponse)));
 
     const request = createMockRequest(
       "http://localhost:3000/api/ai/notifications/personalize",
@@ -667,9 +774,7 @@ describe("POST /api/ai/notifications/personalize", () => {
     mockDbSelect.mockReturnValueOnce(chainMock([]));
 
     // AI returns non-JSON text
-    mockGenerateText.mockResolvedValue({
-      text: "Droga Anno, tesknimy za Toba! Zapraszamy ponownie.",
-    });
+    setModel(textModel("Droga Anno, tesknimy za Toba! Zapraszamy ponownie."));
 
     const request = createMockRequest(
       "http://localhost:3000/api/ai/notifications/personalize",
@@ -690,34 +795,9 @@ describe("POST /api/ai/notifications/personalize", () => {
     expect(body.success).toBe(true);
     expect(body.message).toBeDefined();
     expect(body.smsMessage).toBeDefined();
-  });
-
-  it("should return 500 when AI call throws an error", async () => {
-    setupAuthenticatedPro();
-
-    const clientData = makeClientData();
-
-    mockDbSelect.mockReturnValueOnce(chainMock([clientData]));
-    mockDbSelect.mockReturnValueOnce(chainMock([]));
-
-    mockGenerateText.mockRejectedValue(new Error("AI service unavailable"));
-
-    const request = createMockRequest(
-      "http://localhost:3000/api/ai/notifications/personalize",
-      {
-        method: "POST",
-        body: {
-          clientId: VALID_CLIENT_ID,
-          notificationType: "reminder",
-        },
-      },
-    );
-
-    const response = await POST(request);
-    const { status, body } = await parseResponse(response);
-
-    expect(status).toBe(500);
-    expect(body.error).toContain("Blad podczas generowania wiadomosci");
+    // W logu bez treści odpowiedzi modelu.
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain("tesknimy");
   });
 
   it("should accept optional context field", async () => {
@@ -733,9 +813,7 @@ describe("POST /api/ai/notifications/personalize", () => {
       smsMessage: "Anno, jak samopoczucie po koloryzacji? Zapraszamy!",
     };
 
-    mockGenerateText.mockResolvedValue({
-      text: JSON.stringify(aiResponse),
-    });
+    setModel(textModel(JSON.stringify(aiResponse)));
 
     const request = createMockRequest(
       "http://localhost:3000/api/ai/notifications/personalize",
@@ -755,8 +833,8 @@ describe("POST /api/ai/notifications/personalize", () => {
     expect(status).toBe(200);
     expect(body.success).toBe(true);
     expect(body.message).toBeDefined();
-    // Verify generateText was called (context was built and passed)
-    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+    // Verify the model was called (context was built and passed)
+    expect(model.doGenerateCalls).toHaveLength(1);
   });
 
   it("should return 500 when AI returns empty response", async () => {
@@ -767,7 +845,7 @@ describe("POST /api/ai/notifications/personalize", () => {
     mockDbSelect.mockReturnValueOnce(chainMock([clientData]));
     mockDbSelect.mockReturnValueOnce(chainMock([]));
 
-    mockGenerateText.mockResolvedValue({ text: "" });
+    setModel(textModel(""));
 
     const request = createMockRequest(
       "http://localhost:3000/api/ai/notifications/personalize",

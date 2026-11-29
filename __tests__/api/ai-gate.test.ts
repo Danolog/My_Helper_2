@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
   generateText: vi.fn(),
+  getChatModel: vi.fn(),
   streamBusinessChat: vi.fn(),
   generateBusinessTrends: vi.fn(),
   raw: vi.fn(),
@@ -82,23 +83,26 @@ vi.mock("@openrouter/ai-sdk-provider", () => ({
 vi.mock("@/lib/ai/business/chat", () => ({
   streamBusinessChat: (...a: unknown[]) => m.streamBusinessChat(...a),
 }));
-// Trasa czatu bierze model z getChatModel(); tu liczy się bramka, więc model
-// to znacznik, a błędy konfiguracji sprawdza ai-business-chat.test.ts.
+// Trasy biorą model z getChatModel(); tu liczy się bramka, więc model to
+// znacznik, a błędy konfiguracji i dostawcy sprawdzają testy samych tras.
 vi.mock("@/lib/ai/model", () => ({
-  getChatModel: () => ({ modelId: "test-model" }),
+  getChatModel: (...a: unknown[]) => m.getChatModel(...a),
   aiErrorResponse: () => Response.json({ code: "AI_UNAVAILABLE" }, { status: 503 }),
+  aiErrorMessage: () => "AI niedostępne",
+  assertUsableFinish: () => undefined,
 }));
 vi.mock("@/lib/ai/business/trends", () => ({
   generateBusinessTrends: (...a: unknown[]) => m.generateBusinessTrends(...a),
 }));
-// Moduł opinii jest zamrożony; alerty opinii testujemy z flagą włączoną,
-// żeby bramka AI tej trasy została pod testami (zamrożenie: frozen-routes-guard).
+// Moduły opinii i newsletterów są zamrożone; alerty opinii i newsletter
+// testujemy z flagą włączoną, żeby bramka AI tych tras została pod testami
+// (zamrożenie: frozen-routes-guard).
 vi.mock("@/lib/features", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/features")>();
   return {
     ...actual,
     isModuleFrozen: (key: Parameters<typeof actual.isModuleFrozen>[0]) =>
-      key === "reviews" ? false : actual.isModuleFrozen(key),
+      key === "reviews" || key === "newsletters" ? false : actual.isModuleFrozen(key),
   };
 });
 
@@ -115,7 +119,7 @@ const SALON = "salon-1";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+  m.getChatModel.mockReturnValue({ modelId: "test-model" });
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
   m.isProPlan.mockResolvedValue(true);
@@ -386,12 +390,13 @@ describe("ai/business/review-alerts — requireProAI i zapis zużycia", () => {
     expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "review_alerts");
   });
 
-  it("bez klucza dostawcy: szablony, bez modelu i bez zapisu zużycia", async () => {
-    vi.stubEnv("OPENROUTER_API_KEY", "");
-    const rows = [negativeReview("r1")];
-    m.raw.mockResolvedValueOnce(rows).mockResolvedValueOnce([{ reviewId: "r1" }]);
+  it("brak konfiguracji modelu: 503, bez bazy, bez modelu i bez zapisu zużycia", async () => {
+    m.getChatModel.mockImplementation(() => {
+      throw new Error("AI is not configured (missing_project)");
+    });
     const res = await get();
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(503);
+    expect(m.raw).not.toHaveBeenCalled();
     expect(m.generateText).not.toHaveBeenCalled();
     expect(m.trackAIUsage).not.toHaveBeenCalled();
   });
