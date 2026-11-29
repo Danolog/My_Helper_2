@@ -55,7 +55,6 @@ All AI features require Pro plan (149 PLN/mies). Gated by `requireProAI()` serve
 ```
 GOOGLE_VERTEX_PROJECT                 # projekt GCP dla Vertex AI (na Cloud Run z vars.GCP_PROJECT_ID); brak = AI_UNAVAILABLE
 GOOGLE_APPLICATION_CREDENTIALS        # NIE ustawiac — obecnosc wylacza AI (getChatModel() odmawia)
-OPENROUTER_MODEL                      # dostawca usuniety; wystepuje jeszcze tylko w tekscie starter-prompt-modal.tsx — nie rozwijac
 ELEVENLABS_API_KEY                    # ElevenLabs voice AI (TTS, STT)
 GOOGLE_AI_API_KEY                     # Google Imagen + Veo (images, video)
 TWILIO_ACCOUNT_SID                    # Twilio telephony (optional)

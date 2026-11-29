@@ -226,8 +226,8 @@ describe("G-C6: deploy-cloud-run.yml", () => {
     }
   });
 
-  it("OPENROUTER_MODEL nie jest już przekazywana do usługi", () => {
-    expect(MANIFEST.variables.OPENROUTER_MODEL?.class).toBe("vercel-only");
+  it("OPENROUTER_MODEL nie ma w manifeście ani w workflow", () => {
+    expect(MANIFEST.variables.OPENROUTER_MODEL).toBeUndefined();
     expect(code(DEPLOY)).not.toContain("OPENROUTER_MODEL");
   });
 

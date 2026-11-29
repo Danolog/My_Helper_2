@@ -42,7 +42,7 @@ export const COST_MAP: Record<string, number> = {
   // Razem 0,027 USD, w górę do 0,03. Do korekty po testach na żywo, przed
   // otwarciem AI dla salonów.
   [`text:${CHAT_PROVIDER_ID}`]: 0.03,
-  // Tylko dane historyczne: wiersze z czasów OpenRoutera (Claude Sonnet).
+  // Tylko dane historyczne: wiersze dawnego dostawcy tekstu (Claude Sonnet).
   // Dostawcy już nie ma, nowych wierszy nie ma (trackAIUsage go odrzuca), ale
   // stare nadal liczą się do budżetu miesiąca i raportu GET /api/ai/usage.
   "text:openrouter": 0.002,
