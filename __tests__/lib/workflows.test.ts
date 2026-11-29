@@ -319,7 +319,7 @@ describe("G-C6: skrypty wdrożenia", () => {
 
   it("manifest: klucze AI (OpenRouter, Google AI, ElevenLabs) poza Secret Manager i nigdy required — aplikacja startuje bez nich", () => {
     const ai = Object.entries(MANIFEST.variables).filter(([n]) => /OPENROUTER|GOOGLE_AI|GEMINI|ELEVENLABS|VERTEX/.test(n) && /KEY|TOKEN|SECRET/.test(n));
-    expect(ai.map(([n]) => n).sort()).toEqual(["ELEVENLABS_API_KEY", "GOOGLE_AI_API_KEY", "OPENROUTER_API_KEY"]);
+    expect(ai.map(([n]) => n).sort()).toEqual(["ELEVENLABS_API_KEY", "GOOGLE_AI_API_KEY"]);
     for (const [n, e] of ai) {
       expect(e.class, n).not.toBe("secret");
       expect(e.required, n).not.toBe(true);

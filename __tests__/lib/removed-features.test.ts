@@ -9,7 +9,8 @@
  * (/api/ai/clients/insights, zakładka na karcie klienta) — bez zastępstwa.
  * 2026-11-29: dostawca OpenRouter (paczka, klient, model, zapis użycia pod
  * `openrouter`); model tekstu wyłącznie z `getChatModel()`. Napis „openrouter”
- * zostaje dozwolony (odczyty zmiennych w diagnostyce, historyczny klucz kosztu).
+ * zostaje dozwolony (historyczny klucz kosztu, etykieta archiwum); zmienna
+ * `OPENROUTER_API_KEY` nie wraca do src ani do szablonów env (env.example, init.sh).
  * Usunięta trasa nie ma pliku route.ts, więc Next.js odpowiada na nią 404.
  * Test pada, gdy ktoś przywróci którąkolwiek ścieżkę, zależność, import
  * (statyczny, `require`, dynamiczny `import()`), odwołanie do trasy, zmienną
@@ -147,7 +148,7 @@ const FORBIDDEN_REFERENCES: Array<[string, RegExp]> = [
   ...REMOVED_PACKAGES.map((pkg): [string, RegExp] => [`import ${pkg}`, importOf(pkg)]),
 ];
 
-/** Zmienne środowiskowe usuniętych funkcji — nigdzie w `src` ani w `env.example` (audyt bezpieczeństwa, #109). */
+/** Zmienne środowiskowe usuniętych funkcji — nigdzie w `src` ani w `env.example`/`init.sh` (audyt bezpieczeństwa, #109). */
 const REMOVED_ENV = [
   // B3
   "TWILIO_ACCOUNT_SID",
@@ -156,6 +157,8 @@ const REMOVED_ENV = [
   "ELEVENLABS_API_KEY",
   // B4
   "AI_MONTHLY_VIDEO_LIMIT",
+  // Klucz OpenRoutera: diagnostyka liczy AI z GOOGLE_VERTEX_PROJECT.
+  "OPENROUTER_API_KEY",
 ];
 
 /**
@@ -224,6 +227,12 @@ function sourceFiles(dir: string): string[] {
 const SRC_FILES = sourceFiles(join(ROOT, "src")).map((file) => ({
   path: relative(ROOT, file),
   text: readFileSync(file, "utf8"),
+}));
+
+/** Szablony środowiska poza src: env.example i .env tworzony przez init.sh. */
+const ENV_TEMPLATES = ["env.example", "init.sh"].map((path) => ({
+  path,
+  text: readFileSync(join(ROOT, path), "utf8"),
 }));
 
 function directives(csp: string): Map<string, string[]> {
@@ -405,17 +414,15 @@ describe("G6 — usunięte funkcje nie wracają (B3: głos, B4: wideo i social, 
     expect(importOf("twilio").test(`import x from "twilio-like";`)).toBe(false);
   });
 
-  it.each(REMOVED_ENV)("zmienna %s nie występuje w src ani w env.example", (name) => {
-    const hits = SRC_FILES.filter((f) => f.text.includes(name)).map((f) => f.path);
+  it.each(REMOVED_ENV)("zmienna %s nie występuje w src ani w szablonach env", (name) => {
+    const hits = [...SRC_FILES, ...ENV_TEMPLATES].filter((f) => f.text.includes(name)).map((f) => f.path);
     expect(hits).toEqual([]);
-    expect(readFileSync(join(ROOT, "env.example"), "utf8")).not.toContain(name);
   });
 
-  it.each(REMOVED_ENV_PREFIXES)("żadna zmienna %s* w src ani w env.example", (prefix) => {
+  it.each(REMOVED_ENV_PREFIXES)("żadna zmienna %s* w src ani w szablonach env", (prefix) => {
     const re = new RegExp(`\\b${prefix}[A-Z0-9_]+`);
-    const hits = SRC_FILES.filter((f) => re.test(f.text)).map((f) => f.path);
+    const hits = [...SRC_FILES, ...ENV_TEMPLATES].filter((f) => re.test(f.text)).map((f) => f.path);
     expect(hits).toEqual([]);
-    expect(readFileSync(join(ROOT, "env.example"), "utf8")).not.toMatch(re);
   });
 });
 

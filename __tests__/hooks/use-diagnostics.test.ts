@@ -17,7 +17,7 @@ function makeDiagnosticsResponse(overrides: Record<string, unknown> = {}) {
       BETTER_AUTH_SECRET: true,
       GOOGLE_CLIENT_ID: false,
       GOOGLE_CLIENT_SECRET: false,
-      OPENROUTER_API_KEY: true,
+      GOOGLE_VERTEX_PROJECT: true,
       NEXT_PUBLIC_APP_URL: true,
     },
     database: { connected: true, schemaApplied: true },
