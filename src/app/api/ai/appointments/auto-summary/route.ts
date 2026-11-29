@@ -38,6 +38,12 @@ const AI_FEATURE = "auto_summary";
 /** Ogólny tekst 500 trasy (błędy bazy). */
 const SUMMARY_FAILED_MESSAGE = "Blad podczas generowania podsumowania. Sprobuj ponownie.";
 
+/** Status wizyty po zakończeniu (`appointments.status`). */
+const COMPLETED_STATUS = "completed";
+
+/** Tekst 404: brak zakończonej wizyty o tym id w salonie z sesji. */
+const COMPLETED_VISIT_NOT_FOUND_MESSAGE = "Zakonczona wizyta nie zostala znaleziona";
+
 const requestSchema = z.object({
   appointmentId: z.string().uuid("Nieprawidlowy format ID wizyty"),
 });
@@ -176,7 +182,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    // Fetch appointment with related data (client, service)
+    // Wizyta z klientem i usługą. Tylko zakończona: podsumowanie opisuje
+    // przebieg wizyty, a okna wołają trasę dopiero po zmianie statusu na
+    // `completed`. Warunek w zapytaniu, nie po odczycie — notatki wizyty
+    // zaplanowanej, odwołanej albo nieodbytej nie wychodzą nawet z bazy.
     const [appointmentData] = await forSalon(salonId).raw((tx) =>
       tx
         .select({
@@ -191,14 +200,18 @@ export async function POST(req: Request) {
           and(
             eq(appointments.id, appointmentId),
             eq(appointments.salonId, salonId),
+            eq(appointments.status, COMPLETED_STATUS),
           ),
         )
         .limit(1)
     );
 
+    // Jedna odpowiedź dla wizyty obcego salonu, nieistniejącej i niezakończonej:
+    // zapytanie nie odróżnia tych przypadków, a interfejs pokazuje przycisk
+    // tylko przy wizycie zakończonej.
     if (!appointmentData) {
       return Response.json(
-        { error: "Wizyta nie zostala znaleziona" },
+        { error: COMPLETED_VISIT_NOT_FOUND_MESSAGE },
         { status: 404 },
       );
     }
@@ -248,7 +261,7 @@ export async function POST(req: Request) {
             and(
               eq(appointments.clientId, appointmentData.client!.id),
               eq(appointments.salonId, salonId),
-              eq(appointments.status, "completed"),
+              eq(appointments.status, COMPLETED_STATUS),
             ),
           )
           .orderBy(desc(appointments.startTime))
