@@ -1,17 +1,20 @@
 // @vitest-environment node
 // Strażnik danych kartoteki klienta w zapytaniach do modelu AI.
 //
-// Dane kartoteki (preferencje, alergie i notatki klienta, notatki wizyt,
-// historia zabiegów, materiały wizyty) trafiają do modelu wyłącznie
-// w podsumowaniu wizyty, które salon włącza sam po ostrzeżeniu. Linie klienta
-// składa tam pomocnik `buildClientContext` z białą listą pól. Każda inna
-// funkcja AI ma działać bez tych danych.
+// Dane kartoteki trafiają do modelu wyłącznie w podsumowaniu wizyty, które
+// salon włącza sam po ostrzeżeniu: preferencje, notatki z wizyty i z poprzednich
+// zakończonych wizyt, historia zabiegów i użyte materiały. Linie klienta składa
+// tam pomocnik `buildClientContext` z białą listą pól (preferencje, urodziny).
+// Alergii i notatek o kliencie nie dostaje żadna funkcja AI, także podsumowanie.
+// Każda inna funkcja AI ma działać bez danych kartoteki.
 //
 // Skan tekstu plików `.ts` i `.tsx` w `src` (z podkatalogami), z pominięciem
 // komentarzy. Skanowane są:
 //   1. pliki wołające model: import `getChatModel` / `generateText` /
 //      `streamText` / `generateObject` / `streamObject` z `ai` albo import
-//      z `@/lib/ai/model`,
+//      z `@/lib/ai/model`, także dynamiczny `await import("ai")` /
+//      `await import("@/lib/ai/model")` (powiadomienia cron `birthday`
+//      i `we-miss-you`),
 //   2. wszystkie pliki warstwy AI `src/lib/ai/**` (pomocniki budujące dane
 //      dla modelu, także te, które same modelu nie wołają).
 // Za odwołanie do kartoteki uznawane są (REFERENCE_PATTERNS):
@@ -23,13 +26,17 @@
 // Dozwolone są wyłącznie odwołania z ALLOWED_REFERENCES, z dokładną liczbą
 // wystąpień w każdym pliku; zniknięcie dzisiejszego odwołania z widoku skanu
 // też jest czerwone (lista nie gnije, a skan nie przechodzi cicho na „0”).
+// Liczby dotyczą tylko odwołań po nazwie: wiersze czytane całe (w podsumowaniu
+// `appointment: appointments, client: clients`) nie są w liczbach. Pola, które
+// podsumowanie wysyła do modelu, pilnuje test zakresu (`ai-auto-summary-scope`).
 //
 // Ograniczenia skanu tekstowego (odwołanie niewidoczne): `select()` bez listy
 // kolumn albo zapytanie relacyjne `with: { client: true }` (cały wiersz bez
 // nazwy pola), pole czytane z wiersza pod inną nazwą (`row.notes` z pełnego
 // wiersza wizyty), tabela importowana pod aliasem, dane kartoteki przekazane
 // z pliku spoza skanowanego zbioru (np. trasa bez importu modelu, która woła
-// pomocnik spoza `src/lib/ai`). Lista dokładna łapie zniknięcie dzisiejszego
+// pomocnik spoza `src/lib/ai`), plik ładujący model inaczej niż przez import
+// z `ai` / `@/lib/ai/model` (np. przez pośredni moduł). Lista dokładna łapie zniknięcie dzisiejszego
 // odwołania, ale nie nowe odwołanie w niewidocznej formie.
 import fs from "node:fs";
 import path from "node:path";
@@ -67,6 +74,9 @@ const ALLOWED_REFERENCES: Record<string, Record<string, number>> = {
 const REQUIRED_SCANNED = [
   "src/app/api/ai/appointments/auto-summary/route.ts",
   "src/app/api/ai/notifications/personalize/route.ts",
+  // Import dynamiczny modelu (`await import(...)`).
+  "src/app/api/notifications/birthday/route.ts",
+  "src/app/api/notifications/we-miss-you/route.ts",
   "src/lib/ai/business/chat.ts",
   "src/lib/ai/business/daily-recommendations.ts",
   "src/lib/ai/client-context.ts",
@@ -83,9 +93,13 @@ const REFERENCE_PATTERNS: RegExp[] = [
   /(?<!\bclients\.)\b(?:preferences|allergies)\b/g,
 ];
 
-/** Import, po którym plik uznawany jest za wołający model (punkt 1 nagłówka). */
+/**
+ * Import, po którym plik uznawany jest za wołający model (punkt 1 nagłówka):
+ * statyczny z `ai` (nazwane funkcje modelu) albo z `@/lib/ai/model`,
+ * lub dynamiczny `import("ai")` / `import("@/lib/ai/model")`.
+ */
 const MODEL_IMPORT =
-  /import\s*\{[^}]*\b(?:getChatModel|generateText|streamText|generateObject|streamObject)\b[^}]*\}\s*from\s*["']ai["']|from\s*["']@\/lib\/ai\/model["']/;
+  /import\s*\{[^}]*\b(?:getChatModel|generateText|streamText|generateObject|streamObject)\b[^}]*\}\s*from\s*["']ai["']|from\s*["']@\/lib\/ai\/model["']|import\(\s*["'](?:ai|@\/lib\/ai\/model)["']\s*\)/;
 
 interface Reference {
   file: string;
@@ -227,6 +241,8 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
     expect(isScanned("src/app/x.ts", 'import { generateText } from "ai";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { streamText, convertToModelMessages } from "ai";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { getChatModel } from "@/lib/ai/model";')).toBe(true);
+    expect(isScanned("src/app/x.ts", 'const { getChatModel } = await import("@/lib/ai/model");')).toBe(true);
+    expect(isScanned("src/app/x.ts", "const { generateText } = await import('ai');")).toBe(true);
     expect(isScanned("src/lib/ai/business/x.ts", "export const a = 1;")).toBe(true);
     expect(isScanned("src/app/x.ts", 'import type { UIMessage } from "ai";')).toBe(false);
     expect(isScanned("src/app/x.ts", 'import { db } from "@/lib/db";')).toBe(false);
