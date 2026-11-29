@@ -29,60 +29,22 @@ function neutralizeBracket(char: string): string {
   return char;
 }
 
-/** Blok Tags: niewidoczne odpowiedniki ASCII (U+E0020–U+E007E) i znak końca U+E007F. */
-const TAG_BLOCK_FIRST = 0xe0020;
-const TAG_BLOCK_LAST = 0xe007f;
-const CANCEL_TAG = 0xe007f;
-/** Czarna flaga — jedyny początek sekwencji flagi regionu zapisanej znakami Tags. */
-const BLACK_FLAG = 0x1f3f4;
 /**
- * Najdłuższy kod regionu w fladze emoji (np. `gbeng`): kod kraju (2 litery
- * albo 3 cyfry) i do 4 znaków kodu regionu.
+ * Cały blok Tags (U+E0000–U+E007F): niewidoczne odpowiedniki ASCII, także
+ * `<` i `>`, którymi da się przemycić polecenie niewidoczne dla człowieka.
  */
-const MAX_FLAG_REGION_LENGTH = 7;
-
-function isTagCharacter(codePoint: number): boolean {
-  return codePoint >= TAG_BLOCK_FIRST && codePoint <= TAG_BLOCK_LAST;
-}
-
-/** Znak Tags dozwolony w kodzie regionu flagi: cyfra albo mała litera. */
-function isFlagRegionTag(codePoint: number): boolean {
-  return (
-    (codePoint >= 0xe0030 && codePoint <= 0xe0039) || (codePoint >= 0xe0061 && codePoint <= 0xe007a)
-  );
-}
+const TAG_CHARACTERS = /[\u{E0000}-\u{E007F}]/gu;
 
 /**
- * Usuwa niewidoczne znaki z bloku Tags — znaną drogę przemycenia polecenia,
- * którego człowiek czytający dane nie widzi (także odpowiedników `<` i `>`).
- * Zostają tylko flagi regionów w emoji: czarna flaga, 1–7 cyfr albo małych
- * liter z bloku Tags i znak końca U+E007F. Sekwencja niedokończona, dłuższa
- * albo z innym znakiem Tags znika w całości (czarna flaga zostaje).
+ * Usuwa wszystkie znaki z bloku Tags, bez wyjątku dla flag regionów w emoji
+ * (czarna flaga + kod regionu w tagach): wyjątek pozwalałby przemycić tekst
+ * w tagach po czarnej fladze. Taka flaga traci tagi i zostaje czarna flaga.
+ *
+ * Najpierw `toWellFormed()` zamienia samotne surogaty na U+FFFD — inaczej
+ * połówki rozdzielone usuniętym znakiem zrosłyby się w nowy znak Tags.
  */
 function stripTagCharacters(content: string): string {
-  let result = "";
-  // Znaki Tags po czarnej fladze, zanim wiadomo, czy to flaga; null poza sekwencją.
-  let flagRegion: string[] | null = null;
-  for (const char of content) {
-    const codePoint = char.codePointAt(0) ?? 0;
-    if (flagRegion !== null) {
-      if (codePoint === CANCEL_TAG && flagRegion.length > 0) {
-        result += flagRegion.join("") + char;
-        flagRegion = null;
-        continue;
-      }
-      if (isFlagRegionTag(codePoint) && flagRegion.length < MAX_FLAG_REGION_LENGTH) {
-        flagRegion.push(char);
-        continue;
-      }
-      // To nie jest flaga: zebrane znaki Tags odpadają, bieżący znak idzie dalej.
-      flagRegion = null;
-    }
-    if (isTagCharacter(codePoint)) continue;
-    result += char;
-    if (codePoint === BLACK_FLAG) flagRegion = [];
-  }
-  return result;
+  return content.toWellFormed().replace(TAG_CHARACTERS, "");
 }
 
 /**
@@ -100,8 +62,8 @@ function stripTagCharacters(content: string): string {
  * znaków spoza BMP. Encje HTML (`&lt;`) zostają zwykłym tekstem: model ich nie
  * dekoduje jako znaczników, a dekodowanie wprowadziłoby z powrotem `<`.
  *
- * Przed tym usuwamy niewidoczne znaki z bloku Tags (poza flagami regionów
- * w emoji) — patrz `stripTagCharacters`.
+ * Przed tym samotne surogaty stają się U+FFFD, a znaki z bloku Tags znikają
+ * w całości — patrz `stripTagCharacters`.
  *
  * Rzuca przy nieprawidłowej nazwie znacznika — to błąd w kodzie, nie w danych.
  */
