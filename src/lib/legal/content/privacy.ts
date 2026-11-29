@@ -84,7 +84,7 @@ Asystent AI, pomocniki AI (wyszukiwanie, opis usługi, podpis zdjęcia) i podsum
 
 Google może przechowywać zapytania do 90 dni w Unii Europejskiej, wyłącznie w celu wykrywania nadużyć usługi. W tym celu mogą je przejrzeć upoważnieni pracownicy Google.
 
-Podsumowanie wizyty jest domyślnie wyłączone i włącza je salon. Jeśli salon je włączył, do modelu trafiają notatki z Twojej wizyty i zabiegów, preferencje oraz notatki z pięciu poprzednich wizyt, bez Twojego imienia, nazwiska, danych kontaktowych i informacji o alergiach. Te dane też mogą być przechowywane przez Google do 90 dni w celu wykrywania nadużyć. Salon nie powinien zapisywać w notatkach informacji o Twoim zdrowiu. Pytania o to kieruj do salonu.
+Podsumowanie wizyty jest domyślnie wyłączone i włącza je salon. Jeśli salon je włączył, do modelu trafiają notatki z Twojej wizyty i zabiegów, preferencje oraz notatki z najwyżej pięciu ostatnich zakończonych wizyt, bez Twojego imienia, nazwiska, danych kontaktowych i informacji o alergiach zapisanych w Twojej kartotece. Te dane też mogą być przechowywane przez Google do 90 dni w celu wykrywania nadużyć. Salon nie powinien zapisywać w notatkach informacji o Twoim zdrowiu. Pytania o to kieruj do salonu.
 
 Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
