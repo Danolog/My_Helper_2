@@ -10,7 +10,7 @@
  * 2026-11-29: dostawca OpenRouter (paczka, klient, model, zapis użycia pod
  * `openrouter`); model tekstu wyłącznie z `getChatModel()`. Napis „openrouter”
  * w src tylko w miejscach z `OPENROUTER_TEXT_EXCEPTIONS` (historyczny klucz
- * kosztu, etykieta archiwum, import modułu o starej nazwie); zmienne
+ * kosztu, etykieta archiwum); zmienne
  * `OPENROUTER_API_KEY` i `OPENROUTER_MODEL` nie wracają do src ani do szablonów
  * env (env.example, init.sh).
  * Usunięta trasa nie ma pliku route.ts, więc Next.js odpowiada na nią 404.
@@ -141,7 +141,7 @@ const FORBIDDEN_REFERENCES: Array<[string, RegExp]> = [
   ["trasa /api/ai/categorize", /\/api\/ai\/categorize(\/|["'`?#]|$)/m],
   ["trasa /api/ai/clients/insights", /\/api\/ai\/clients\/insights(\/|["'`?#]|$)/m],
   ["usunięta zakładka analizy klienta", /client-insights-tab|ClientInsightsTab/],
-  // OpenRouter: fabryka klienta z paczki i dawne funkcje modułu openrouter.ts
+  // OpenRouter: fabryka klienta z paczki i dawne funkcje modułu openrouter.ts (dawna nazwa dzisiejszego helpers.ts)
   // (klient i identyfikator modelu) — także jako nazwa w imporcie lub re-eksporcie.
   ["klient OpenRouter (createOpenRouter, createAIClient, getAIModel)", /\b(createOpenRouter|createAIClient|getAIModel)\b/],
   // Nowy zapis użycia AI pod usuniętym dostawcą (allowlista trackAIUsage go odrzuca).
@@ -168,10 +168,10 @@ const REMOVED_ENV = [
 /**
  * Napis „openrouter” (bez względu na wielkość liter) w kodzie src: dozwolony
  * wyłącznie w wymienionych miejscach. Każdy wyjątek to plik + wzorzec, który
- * skaner wycina przed szukaniem napisu; `path: null` oznacza dowolny plik src.
+ * skaner wycina przed szukaniem napisu.
  */
 const OPENROUTER_TEXT = /openrouter/i;
-const OPENROUTER_TEXT_EXCEPTIONS: Array<{ path: string | null; pattern: RegExp; reason: string }> = [
+const OPENROUTER_TEXT_EXCEPTIONS: Array<{ path: string; pattern: RegExp; reason: string }> = [
   {
     path: "src/lib/ai/usage-limits.ts",
     pattern: /"text:openrouter":/g,
@@ -185,7 +185,7 @@ const OPENROUTER_TEXT_EXCEPTIONS: Array<{ path: string | null; pattern: RegExp; 
 ];
 
 function withoutOpenRouterExceptions(path: string, text: string): string {
-  return OPENROUTER_TEXT_EXCEPTIONS.filter((e) => e.path === null || e.path === path).reduce(
+  return OPENROUTER_TEXT_EXCEPTIONS.filter((e) => e.path === path).reduce(
     (rest, e) => rest.replace(e.pattern, ""),
     text
   );
@@ -458,7 +458,7 @@ describe("G6 — usunięte funkcje nie wracają (B3: głos, B4: wideo i social, 
 
   it("kontrola: każdy wyjątek napisu „openrouter” nadal coś wycina (lista nie zawiera martwych wpisów)", () => {
     for (const e of OPENROUTER_TEXT_EXCEPTIONS) {
-      const files = SRC_FILES.filter((f) => e.path === null || f.path === e.path);
+      const files = SRC_FILES.filter((f) => f.path === e.path);
       expect(files.length, e.reason).toBeGreaterThan(0);
       expect(
         files.some((f) => new RegExp(e.pattern.source).test(f.text)),
