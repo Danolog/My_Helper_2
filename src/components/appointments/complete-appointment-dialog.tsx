@@ -34,6 +34,7 @@ import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
 import { DEFAULT_COMMISSION_RATE } from "@/lib/constants";
 import {
   VisitSummaryAvailabilityNote,
+  VisitSummaryOwnerOnlyNote,
   useVisitSummaryAvailability,
   visitSummaryDisabledMessage,
 } from "./visit-summary-availability";
@@ -210,7 +211,8 @@ export function CompleteAppointmentDialog({
   const [completedSuccessfully, setCompletedSuccessfully] = useState(false);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [aiSummaryText, setAiSummaryText] = useState<string | null>(null);
-  // Opcję salonu czytamy dopiero po zakończeniu wizyty — wtedy pojawia się przycisk.
+  // Opcję salonu czytamy dopiero po zakończeniu wizyty — wtedy pojawia się
+  // przycisk. Recepcja i pracownik przycisku nie mają i opcji nie czytają.
   const summaryAvailability = useVisitSummaryAvailability(open && completedSuccessfully);
 
   const [formAppointmentId, setFormAppointmentId] = useState(appointment.id);
@@ -456,7 +458,9 @@ export function CompleteAppointmentDialog({
 
             {/* AI Summary generation */}
             <div className="space-y-2" data-testid="ai-summary-prompt">
-              {aiSummaryText ? (
+              {summaryAvailability.ownerOnly ? (
+                <VisitSummaryOwnerOnlyNote />
+              ) : aiSummaryText ? (
                 <div className="rounded-lg border p-3 bg-primary/5 border-primary/20">
                   <div className="flex items-center gap-2 text-sm mb-2">
                     <Sparkles className="h-4 w-4 text-primary" />

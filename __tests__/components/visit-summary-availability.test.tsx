@@ -1,10 +1,13 @@
 /**
  * Przycisk „Generuj podsumowanie AI” w obu oknach wizyty (okno zakończenia
- * wizyty i notatki na stronie wizyty) zależnie od opcji salonu.
+ * wizyty i notatki na stronie wizyty) zależnie od roli i opcji salonu.
  *
- * - `enabled: false`: przycisk nieaktywny dla każdej roli, klik nie woła
- *   trasy podsumowania; link „Włącz w ustawieniach” do karty opcji widzi
- *   tylko właściciel, recepcja i pracownik dostają zdanie bez linku.
+ * - Recepcja i pracownik: bez przycisku (także „Generuj ponownie”), bez
+ *   odczytu opcji i bez wywołania trasy podsumowania — tylko jedno zdanie,
+ *   że funkcja jest dla właściciela. Serwer znajduje salon tylko
+ *   właściciela, więc personel po kliknięciu dostawałby 404.
+ * - `enabled: false` (właściciel): przycisk nieaktywny, klik nie woła trasy
+ *   podsumowania, link „Włącz w ustawieniach” do karty opcji.
  * - `enabled: true`: przycisk aktywny i stała linia o danych wysyłanych
  *   do Google.
  * - Błąd odczytu opcji: przycisk nieaktywny.
@@ -13,9 +16,9 @@
  * - POST trasy podsumowania idzie przez `mutationFetch` (nagłówek CSRF).
  * - Hook: ponowna aktywacja zaczyna od „loading”, odmontowanie przerywa odczyt.
  *
- * Mutacje kontrolne: link pokazywany bez sprawdzenia roli → czerwony test
- * „… nie widzi linku do ustawień”; POST podsumowania zwykłym `fetch` →
- * czerwone testy kliknięcia w obu oknach.
+ * Mutacje kontrolne: przycisk i odczyt opcji bez sprawdzenia roli → czerwone
+ * testy „recepcja i pracownik”; POST podsumowania zwykłym `fetch` → czerwone
+ * testy kliknięcia w obu oknach.
  */
 import type { ReactNode } from "react";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
@@ -27,10 +30,10 @@ import type { AppointmentDetail } from "@/components/appointments/detail/types";
 import {
   AI_VISIT_SUMMARY_SETTINGS_HREF,
   VISIT_SUMMARY_CHECK_FAILED_TEXT,
-  VISIT_SUMMARY_DISABLED_STAFF_TEXT,
   VISIT_SUMMARY_DISABLED_TEXT,
   VISIT_SUMMARY_ENABLE_LINK_TEXT,
   VISIT_SUMMARY_GENERATE_NOTICE,
+  VISIT_SUMMARY_OWNER_ONLY_TEXT,
   useVisitSummaryAvailability,
 } from "@/components/appointments/visit-summary-availability";
 import { RoleProvider } from "@/components/dashboard/role-provider";
@@ -46,7 +49,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const OPTION_URL = "/api/salon/ai-visit-summary";
 const SUMMARY_URL = "/api/ai/appointments/auto-summary";
-const ROLES: SalonRole[] = ["owner", "receptionist", "employee"];
+const STAFF_ROLES: SalonRole[] = ["receptionist", "employee"];
 
 function jsonResponse(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
@@ -123,8 +126,8 @@ function wrap(role: SalonRole, children: ReactNode) {
   return <RoleProvider role={role}>{children}</RoleProvider>;
 }
 
-/** Okno po zakończeniu wizyty — dopiero wtedy jest przycisk podsumowania. */
-async function renderCompletedDialog(role: SalonRole) {
+/** Okno po zakończeniu wizyty — dopiero wtedy jest sekcja podsumowania. */
+async function renderCompletedDialogSection(role: SalonRole) {
   render(
     wrap(
       role,
@@ -139,6 +142,11 @@ async function renderCompletedDialog(role: SalonRole) {
   );
   fireEvent.click(screen.getByTestId("payment-method-cash"));
   fireEvent.click(screen.getByTestId("confirm-complete-btn"));
+  return screen.findByTestId("ai-summary-prompt");
+}
+
+async function renderCompletedDialog(role: SalonRole) {
+  await renderCompletedDialogSection(role);
   return screen.findByTestId("generate-summary-btn");
 }
 
@@ -150,8 +158,13 @@ function notesAppointment(status: string): AppointmentDetail {
   return { id: "appt-1", status, notes: "Notatka" } as unknown as AppointmentDetail;
 }
 
-function renderNotes(role: SalonRole, status = "completed") {
+function renderNotesSection(role: SalonRole, status = "completed") {
   render(wrap(role, <AppointmentNotes appointment={notesAppointment(status)} onNotesSaved={vi.fn()} />));
+  return screen.findByTestId("ai-summary-section");
+}
+
+async function renderNotes(role: SalonRole, status = "completed") {
+  await renderNotesSection(role, status);
   return screen.findByTestId("generate-ai-summary-btn");
 }
 
@@ -160,8 +173,51 @@ const DIALOGS = [
   ["notatki wizyty", (role: SalonRole) => renderNotes(role)],
 ] as const;
 
-describe.each(DIALOGS)("%s — opcja salonu", (_name, renderButton) => {
-  describe.each(ROLES)("rola %s", (role) => {
+const SECTIONS = [
+  ["okno zakończenia wizyty", renderCompletedDialogSection],
+  ["notatki wizyty", (role: SalonRole) => renderNotesSection(role)],
+] as const;
+
+function optionCalls() {
+  return fetchMock.mock.calls.filter(([url]) => url === OPTION_URL);
+}
+
+describe.each(SECTIONS)("%s — recepcja i pracownik", (_name, renderSection) => {
+  it.each(STAFF_ROLES)("%s: bez przycisku, bez odczytu opcji i bez trasy podsumowania", async (role) => {
+    routeFetch(optionResponse(true));
+    const section = await renderSection(role);
+
+    expect(section).toHaveTextContent(VISIT_SUMMARY_OWNER_ONLY_TEXT);
+    expect(screen.getByTestId("visit-summary-owner-only")).toHaveTextContent(VISIT_SUMMARY_OWNER_ONLY_TEXT);
+    expect(screen.queryByTestId("generate-summary-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("generate-ai-summary-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("regenerate-ai-summary-btn")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /podsumowanie AI|Generuj ponownie/i })).not.toBeInTheDocument();
+    // Stała linia o Google stoi tylko przy przycisku; linku do ustawień też nie ma.
+    expect(screen.queryByText(VISIT_SUMMARY_GENERATE_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: VISIT_SUMMARY_ENABLE_LINK_TEXT })).not.toBeInTheDocument();
+
+    // Chwila na ewentualny odczyt opcji z efektu.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(optionCalls()).toHaveLength(0);
+    expect(summaryCalls()).toHaveLength(0);
+    expect(plainFetchSummaryCalls()).toHaveLength(0);
+  });
+});
+
+describe.each(DIALOGS)("%s — właściciel",(_name, renderButton) => {
+  const role: SalonRole = "owner";
+
+  it("właściciel czyta opcję i nie widzi zdania dla personelu", async () => {
+    routeFetch(optionResponse(true));
+    await renderButton(role);
+    expect(screen.queryByTestId("visit-summary-owner-only")).not.toBeInTheDocument();
+    expect(optionCalls()).toHaveLength(1);
+  });
+
+  describe("opcja salonu", () => {
     it("enabled: false — przycisk nieaktywny, klik nie woła trasy podsumowania", async () => {
       routeFetch(optionResponse(false));
       const button = await renderButton(role);
@@ -174,26 +230,14 @@ describe.each(DIALOGS)("%s — opcja salonu", (_name, renderButton) => {
       expect(screen.getByTestId("visit-summary-disabled")).toHaveTextContent(VISIT_SUMMARY_DISABLED_TEXT);
     });
 
-    if (role === "owner") {
-      it("enabled: false — właściciel widzi link do karty opcji w ustawieniach", async () => {
-        routeFetch(optionResponse(false));
-        await renderButton(role);
+    it("enabled: false — właściciel widzi link do karty opcji w ustawieniach", async () => {
+      routeFetch(optionResponse(false));
+      await renderButton(role);
 
-        const link = await screen.findByRole("link", { name: VISIT_SUMMARY_ENABLE_LINK_TEXT });
-        expect(link).toHaveAttribute("href", AI_VISIT_SUMMARY_SETTINGS_HREF);
-        expect(AI_VISIT_SUMMARY_SETTINGS_HREF).toBe("/dashboard/settings/ai#podsumowanie-wizyty");
-      });
-    } else {
-      it("enabled: false — nie widzi linku do ustawień, tylko informację o właścicielu", async () => {
-        routeFetch(optionResponse(false));
-        await renderButton(role);
-
-        const note = await screen.findByTestId("visit-summary-disabled");
-        expect(note).toHaveTextContent(VISIT_SUMMARY_DISABLED_STAFF_TEXT);
-        expect(screen.queryByRole("link", { name: VISIT_SUMMARY_ENABLE_LINK_TEXT })).not.toBeInTheDocument();
-        expect(note.querySelector("a")).toBeNull();
-      });
-    }
+      const link = await screen.findByRole("link", { name: VISIT_SUMMARY_ENABLE_LINK_TEXT });
+      expect(link).toHaveAttribute("href", AI_VISIT_SUMMARY_SETTINGS_HREF);
+      expect(AI_VISIT_SUMMARY_SETTINGS_HREF).toBe("/dashboard/settings/ai#podsumowanie-wizyty");
+    });
 
     it("enabled: true — przycisk aktywny, stała linia pod przyciskiem, klik woła trasę", async () => {
       routeFetch(optionResponse(true));
@@ -239,7 +283,7 @@ describe.each(DIALOGS)("%s — opcja salonu", (_name, renderButton) => {
 
   it("odpowiedź bez jawnego enabled: true (np. 403) — przycisk nieaktywny", async () => {
     routeFetch(jsonResponse(403, { success: false, error: "Brak uprawnień" }));
-    const button = await renderButton("employee");
+    const button = await renderButton("owner");
 
     expect(await screen.findByText(VISIT_SUMMARY_CHECK_FAILED_TEXT)).toBeInTheDocument();
     expect(button).toBeDisabled();
@@ -273,7 +317,7 @@ describe("kiedy okna czytają opcję", () => {
 
   it("notatki: przycisk „Generuj ponownie” też zależy od opcji", async () => {
     routeFetch(optionResponse(true));
-    const button = await renderNotes("receptionist");
+    const button = await renderNotes("owner");
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
 
@@ -284,7 +328,7 @@ describe("kiedy okna czytają opcję", () => {
 
   it("notatki: „Generuj ponownie” nieaktywny, gdy opcję wyłączono (403 z trasy)", async () => {
     routeFetch(optionResponse(true));
-    const button = await renderNotes("employee");
+    const button = await renderNotes("owner");
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     const regenerate = await screen.findByTestId("regenerate-ai-summary-btn");
@@ -344,6 +388,17 @@ describe("useVisitSummaryAvailability", () => {
     fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
     rerender({ active: true });
     expect(result.current.state).toBe("loading");
+  });
+
+  it.each(STAFF_ROLES)("%s: ownerOnly, bez odczytu opcji nawet przy active = true", (role) => {
+    routeFetch(optionResponse(true));
+    const { result } = renderHook(() => useVisitSummaryAvailability(true), {
+      wrapper: ({ children }: { children: ReactNode }) => wrap(role, children),
+    });
+    expect(result.current.ownerOnly).toBe(true);
+    expect(result.current.canGenerate).toBe(false);
+    expect(result.current.state).toBe("idle");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("odmontowanie w trakcie odczytu przerywa żądanie (AbortController)", () => {
