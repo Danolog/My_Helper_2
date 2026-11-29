@@ -421,6 +421,29 @@ describe("POST /api/ai/notifications/personalize", () => {
       }
     });
 
+    it("ignores record fields smuggled in the request body (preferences, allergies, notes)", async () => {
+      // Atrapa bazy bez kartoteki: jedyne źródło tych wartości to body żądania.
+      const { status, system, prompt } = await callRoute({
+        client: { id: TEST_IDS.CLIENT_UUID, firstName: "Anna" },
+        body: {
+          clientId: VALID_CLIENT_ID,
+          notificationType: "we_miss_you",
+          preferences: "Przemyt preferencji z body",
+          allergies: "Przemyt alergii na lateks",
+          notes: "Przemyt notatki wewnetrznej",
+          appointmentNotes: "Przemyt notatki z wizyty",
+        },
+      });
+
+      expect(status).toBe(200);
+      for (const text of [system!, prompt!]) {
+        expect(text).not.toContain("Przemyt");
+        expect(text).not.toContain("lateks");
+        expect(text).not.toMatch(/preferencj|alergi|notatk/i);
+      }
+      expect(prompt).toBe('Salon: "Test Salon" (salon kosmetyczny)\nKlient');
+    });
+
     it("does not ask the model for client preferences in the system prompt", async () => {
       const { system } = await callRoute({});
 
