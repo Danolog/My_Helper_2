@@ -77,15 +77,13 @@ vi.mock("@/lib/ai/openrouter", async (importActual) => ({
 vi.mock("ai", () => ({
   generateText: (...a: unknown[]) => m.generateText(...a),
 }));
-vi.mock("@openrouter/ai-sdk-provider", () => ({
-  createOpenRouter: () => (id: string) => ({ id }),
-}));
 vi.mock("@/lib/ai/business/chat", () => ({
   streamBusinessChat: (...a: unknown[]) => m.streamBusinessChat(...a),
 }));
 // Trasy biorą model z getChatModel(); tu liczy się bramka, więc model to
 // znacznik, a błędy konfiguracji i dostawcy sprawdzają testy samych tras.
 vi.mock("@/lib/ai/model", () => ({
+  CHAT_PROVIDER_ID: "vertex",
   getChatModel: (...a: unknown[]) => m.getChatModel(...a),
   aiErrorResponse: () => Response.json({ code: "AI_UNAVAILABLE" }, { status: 503 }),
   aiErrorMessage: () => "AI niedostępne",

@@ -1,30 +1,11 @@
-import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { eq } from "drizzle-orm";
+import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia, salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
-// ────────────────────────────────────────────────────────────
-// Shared AI client factory
-// ────────────────────────────────────────────────────────────
-
-/**
- * Create an OpenRouter AI client. Throws if OPENROUTER_API_KEY is not set.
- */
-export function createAIClient() {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error("OpenRouter API key not configured");
-  }
-  return createOpenRouter({ apiKey });
-}
-
-/**
- * Get the AI model identifier from env or default.
- */
-export function getAIModel() {
-  return process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4";
-}
+// Model czatu: wyłącznie `getChatModel()` z `@/lib/ai/model`. Ten moduł nie
+// tworzy klienta żadnego dostawcy (strażnik: removed-features.test.ts).
 
 // ────────────────────────────────────────────────────────────
 // Industry labels — shared across all AI endpoints
@@ -128,8 +109,10 @@ export function isParseError(result: unknown): result is Response {
 
 /**
  * Typy i dostawcy, pod którymi wolno ZAPISAĆ nowe użycie AI. Celowo bez
- * `"video"` / `"google_veo"`: wideo usunięte w B4, a wiersze historyczne tylko
- * się odczytuje (`COST_MAP` w usage-limits.ts zostaje kluczem `string`).
+ * `"video"` / `"google_veo"` (wideo usunięte w B4) i bez `"openrouter"`
+ * (dostawca usunięty): ich wiersze historyczne tylko się odczytuje i nadal
+ * liczą się do budżetu (`COST_MAP` w usage-limits.ts zostaje kluczem `string`).
+ * Dostawca tekstu to `CHAT_PROVIDER_ID` z model.ts, ten sam co w kluczu kosztu.
  * Zawężenie typu łapie wartości sklejane ze stringów i ze stałych
  * (recenzja z audytu bezpieczeństwa #114, V1/V2) — tego nie zobaczy skaner tekstu G6.
  * Rzutowania (`as any`, `as never`, `// @ts-ignore`) i pliki JS omijają typ,
@@ -138,8 +121,7 @@ export function isParseError(result: unknown): result is Response {
  */
 export const TRACKED_AI_USAGE_TYPES = ["text", "image", "banner"] as const;
 export const TRACKED_AI_USAGE_PROVIDERS = [
-  "vertex",
-  "openrouter",
+  CHAT_PROVIDER_ID,
   "google_imagen",
   "sharp",
 ] as const;
@@ -166,7 +148,7 @@ export async function trackAIUsage(
   options?: { type?: TrackedAIUsageType; provider?: TrackedAIUsageProvider },
 ): Promise<void> {
   const type: unknown = options?.type ?? "text";
-  const provider: unknown = options?.provider ?? "vertex";
+  const provider: unknown = options?.provider ?? CHAT_PROVIDER_ID;
   if (
     !(TRACKED_AI_USAGE_TYPES as readonly unknown[]).includes(type) ||
     !(TRACKED_AI_USAGE_PROVIDERS as readonly unknown[]).includes(provider)

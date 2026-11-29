@@ -11,6 +11,7 @@
  */
 
 import { eq, and, gte, count } from "drizzle-orm";
+import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
@@ -40,8 +41,10 @@ export const COST_MAP: Record<string, number> = {
   // Wyjście: pełne `maxOutputTokens` czatu, 2000 × 7,50e-6 = 0,015 USD.
   // Razem 0,027 USD, w górę do 0,03. Do korekty po testach na żywo, przed
   // otwarciem AI dla salonów.
-  "text:vertex": 0.03,
+  [`text:${CHAT_PROVIDER_ID}`]: 0.03,
   // Tylko dane historyczne: wiersze z czasów OpenRoutera (Claude Sonnet).
+  // Dostawcy już nie ma, nowych wierszy nie ma (trackAIUsage go odrzuca), ale
+  // stare nadal liczą się do budżetu miesiąca i raportu GET /api/ai/usage.
   "text:openrouter": 0.002,
 };
 

@@ -4,10 +4,14 @@ import { isValidUuid, validateBody, weMissYouNotificationSchema } from "@/lib/ap
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { clients, appointments, notifications, salons } from "@/lib/schema";
+import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 // #193 P5a-2 (decyzja z recenzji D1): jeden salon z obowiązkowego salonId → brama salonu;
 // w raw jawny warunek salonu w każdym zapytaniu (także w podzapytaniu wizyt);
 // odczyty kończą się przed sprawdzeniem planu i personalizacją AI.
 import { forSalon } from "@/lib/server/repository";
+
+/** Nazwa funkcji AI w logu błędów modelu. */
+const AI_FEATURE = "we_miss_you";
 
 /** Klient transakcji bramy salonu (parametr callbacku `raw`). */
 type SalonTx = Parameters<Parameters<ReturnType<typeof forSalon>["raw"]>[0]>[0];
@@ -123,6 +127,10 @@ async function findInactiveClients(tx: SalonTx, salonId: string, inactiveDays: n
  * Also returns the saved "we miss you" settings for the salon.
  */
 export async function GET(request: Request) {
+  // Druga linia obrony zamrożenia (pierwsza: src/proxy.ts).
+  const frozen = frozenModuleResponse("clientMarketing");
+  if (frozen) return frozen;
+
   try {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
@@ -193,6 +201,10 @@ export async function GET(request: Request) {
  *   - salonId: string (required)
  */
 export async function POST(request: Request) {
+  // Druga linia obrony zamrożenia (pierwsza: src/proxy.ts).
+  const frozen = frozenModuleResponse("clientMarketing");
+  if (frozen) return frozen;
+
   try {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
@@ -311,6 +323,56 @@ export async function POST(request: Request) {
       logger.warn("[We Miss You Notifications] Plan check failed, skipping AI personalization", { error: planError });
     }
 
+    // Model raz na request, tylko dla planu Pro. Import dynamiczny: cron bez
+    // planu Pro nie ładuje dostawcy AI. Brak konfiguracji (projekt, klucz
+    // w pliku) albo błąd ładowania modułów AI → bez modelu, każdy klient
+    // dostaje wiadomość z szablonu, cron kończy się 200.
+    let personalize:
+      | ((message: string, firstName: string, daysSinceVisit: number) => Promise<string | null>)
+      | null = null;
+    if (hasPro) {
+      let logModelError: ((error: unknown) => void) | null = null;
+      try {
+        const { aiErrorMessage, assertUsableFinish, getChatModel } = await import("@/lib/ai/model");
+        logModelError = (error) => {
+          aiErrorMessage(error, { feature: AI_FEATURE, salonId });
+        };
+        const model = getChatModel();
+        const { generateText } = await import("ai");
+        personalize = async (message, firstName, daysSinceVisit) => {
+          try {
+            const aiResult = await generateText({
+              model,
+              prompt: `Spersonalizuj te wiadomosc "tesknimy" dla klienta ${firstName} salonu ${salonName}. Klient nie odwiedzal salonu od ${daysSinceVisit} dni. Oryginalna wiadomosc: "${message}". Zwroc TYLKO tekst wiadomosci, bez komentarzy. Max 300 znakow.`,
+              // Tokeny myślenia liczą się do limitu wyjścia.
+              maxOutputTokens: 500,
+            });
+            assertUsableFinish(aiResult.finishReason);
+            const aiMessage = aiResult.text.trim();
+            return aiMessage.length > 10 ? aiMessage : null;
+          } catch (aiError) {
+            // Wspólny log błędu modelu: kod i status dostawcy, bez komunikatu
+            // wyjątku i treści wiadomości. Klient dostaje szablon.
+            aiErrorMessage(aiError, { feature: AI_FEATURE, salonId });
+            return null;
+          }
+        };
+      } catch (setupError) {
+        if (logModelError) {
+          logModelError(setupError);
+        } else {
+          // Moduł modelu się nie załadował, więc wspólnego logu nie ma: te
+          // same stałe pola, nazwa klasy błędu zamiast komunikatu.
+          logger.warn("[AI] Model call failed", {
+            feature: AI_FEATURE,
+            salonId,
+            code: "AI_UNAVAILABLE",
+            errorName: setupError instanceof Error ? setupError.name : typeof setupError,
+          });
+        }
+      }
+    }
+
     for (const client of inactiveClients) {
       if (recentlyNotifiedIds.has(client.id)) {
         logger.info(`[We Miss You Notifications] Already sent notification to client ${client.id} in the last ${SPAM_GUARD_DAYS} days, skipping`);
@@ -324,24 +386,13 @@ export async function POST(request: Request) {
         .replace("{salon}", salonName)
         .replace("{dni}", String(client.daysSinceVisit));
 
-      // Try AI personalization if salon has Pro plan (non-blocking)
-      try {
-        if (hasPro) {
-          const { createAIClient, getAIModel } = await import("@/lib/ai/openrouter");
-          const { generateText } = await import("ai");
-          const openrouter = createAIClient();
-          const aiResult = await generateText({
-            model: openrouter(getAIModel()),
-            prompt: `Spersonalizuj te wiadomosc "tesknimy" dla klienta ${client.firstName} salonu ${salonName}. Klient nie odwiedzal salonu od ${client.daysSinceVisit} dni. Oryginalna wiadomosc: "${message}". Zwroc TYLKO tekst wiadomosci, bez komentarzy. Max 300 znakow.`,
-            maxOutputTokens: 200,
-          });
-          const aiMessage = aiResult.text.trim();
-          if (aiMessage && aiMessage.length > 10) {
-            message = aiMessage;
-          }
+      // Try AI personalization if salon has Pro plan (non-blocking): błąd albo
+      // zbyt krótka odpowiedź modelu = wiadomość z szablonu tylko dla tego klienta.
+      if (personalize) {
+        const aiMessage = await personalize(message, client.firstName, client.daysSinceVisit);
+        if (aiMessage) {
+          message = aiMessage;
         }
-      } catch (aiError) {
-        logger.warn("[We Miss You Notifications] AI personalization failed, using default message", { error: aiError });
       }
 
       // Append booking link if enabled

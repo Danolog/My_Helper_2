@@ -40,6 +40,7 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
+import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
 import {
   checkAIBudget,
   getAIBudgetLimits,
@@ -147,6 +148,23 @@ describe("checkAIBudget", () => {
     expect(result.budget.monthlyBudgetUSD).toBe(1);
   });
 
+  it("historyczne wiersze text:openrouter liczą się do budżetu razem z text:vertex", async () => {
+    // Dostawcy już nie ma (trackAIUsage go odrzuca), ale wiersze z bieżącego
+    // miesiąca zostają: 1000 * 0.002 + 200 * 0.03 = 2 + 6 = 8 USD.
+    mockUsageRows([
+      { type: "text", provider: "openrouter", count: 1000 },
+      { type: "text", provider: CHAT_PROVIDER_ID, count: 200 },
+    ]);
+    expect((await checkAIBudget(SALON_ID)).usage.totalCostUSD).toBe(8);
+
+    // Same stare wiersze potrafią wyczerpać budżet: 600 * 0.002 = 1.2 USD >= 1 USD.
+    vi.stubEnv("AI_MONTHLY_BUDGET_USD", "1");
+    mockUsageRows([{ type: "text", provider: "openrouter", count: 600 }]);
+    const exhausted = await checkAIBudget(SALON_ID);
+    expect(exhausted.allowed).toBe(false);
+    expect(exhausted.usage.totalCostUSD).toBe(1.2);
+  });
+
   it("B4: historyczne wiersze wideo liczą się do budżetu po cenie Veo, bez limitu sztuk", async () => {
     // 10 klipów sprzed usunięcia wideo: 10 * 0.15 = 1.5 USD (w budżecie)
     mockUsageRows([{ type: "video", provider: "google_veo", count: 10 }]);
@@ -249,5 +267,9 @@ describe("COST_MAP", () => {
     expect(COST_MAP["text:vertex"]).toBe(0.03);
     expect(COST_MAP["text:vertex"]!).toBeGreaterThan(COST_MAP["text:openrouter"]!);
     expect(COST_MAP["text:vertex"]!).toBeGreaterThan(DEFAULT_COST_PER_USE);
+  });
+
+  it("klucz kosztu tekstu to text:<CHAT_PROVIDER_ID> — ten sam dostawca co zapis użycia", () => {
+    expect(COST_MAP[`text:${CHAT_PROVIDER_ID}`]).toBe(0.03);
   });
 });

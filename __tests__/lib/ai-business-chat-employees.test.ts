@@ -54,7 +54,6 @@ vi.mock("drizzle-orm", () => ({
   sql: vi.fn((...args: unknown[]) => ({ type: "sql", args })),
 }));
 
-vi.mock("@openrouter/ai-sdk-provider", () => ({ createOpenRouter: vi.fn() }));
 vi.mock("ai", () => ({ streamText: vi.fn(), convertToModelMessages: vi.fn() }));
 
 vi.mock("@/lib/logger", () => ({

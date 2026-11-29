@@ -4,6 +4,8 @@
  * aiGeneratedMedia, wiec /dashboard/ai-usage pokazywal 0 zapytan,
  * a limity (np. miesieczny limit obrazow) nigdy nie rosly.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockValues, mockInsert, mockForSalon } = vi.hoisted(() => {
@@ -32,6 +34,7 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+import { CHAT_PROVIDER_ID } from "@/lib/ai/model";
 import {
   trackAIUsage,
   TRACKED_AI_USAGE_PROVIDERS,
@@ -57,11 +60,25 @@ describe("trackAIUsage", () => {
     );
   });
 
-  it("explicit openrouter provider is still accepted (historical key)", async () => {
-    await trackAIUsage("salon-1", "search", {}, { provider: "openrouter" });
+  it("dostawca openrouter odrzucony: brak zapisu, jeden logger.error (stare wiersze tylko do odczytu)", async () => {
+    await expect(
+      trackAIUsage("salon-1", "search", {}, { provider: "openrouter" as unknown as "vertex" }),
+    ).resolves.toBeUndefined();
 
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockValues).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith("[AI] Rejected usage record outside the allowlist", {
+      salonId: "salon-1",
+      type: "text",
+      provider: "openrouter",
+    });
+  });
+
+  it("domyślny dostawca to CHAT_PROVIDER_ID z model.ts", async () => {
+    await trackAIUsage("salon-1", "search");
     expect(mockValues).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "text", provider: "openrouter" }),
+      expect.objectContaining({ provider: CHAT_PROVIDER_ID }),
     );
   });
 
@@ -94,6 +111,8 @@ describe("trackAIUsage", () => {
       void trackAIUsage("s", "x", {}, { type: t });
       // @ts-expect-error — "google_veo" nie jest dostawcą zapisu
       void trackAIUsage("s", "x", {}, { type: "image", provider: "google_veo" });
+      // @ts-expect-error — "openrouter" nie jest już dostawcą zapisu
+      void trackAIUsage("s", "x", {}, { provider: "openrouter" });
     };
     expect(typeof neverCalled).toBe("function");
     expect(mockValues).not.toHaveBeenCalled();
@@ -106,8 +125,9 @@ describe("trackAIUsage", () => {
 
     it.each([
       ["typ wideo", { type: cast<"text">("vid" + "eo") }],
-      ["dostawca Veo", { type: cast<"text">("image"), provider: cast<"openrouter">("google_" + "veo") }],
-      ["typ wideo i dostawca Veo", { type: cast<"text">("video"), provider: cast<"openrouter">("google_veo") }],
+      ["dostawca Veo", { type: cast<"text">("image"), provider: cast<"vertex">("google_" + "veo") }],
+      ["typ wideo i dostawca Veo", { type: cast<"text">("video"), provider: cast<"vertex">("google_veo") }],
+      ["dostawca OpenRouter sklejany ze stringów", { provider: cast<"vertex">("open" + "router") }],
       ["pusty typ", { type: cast<"text">("") }],
       ["typ nie-string", { type: cast<"text">({ toString: () => "text" }) }],
       ["wielkie litery", { type: cast<"text">("TEXT") }],
@@ -152,15 +172,34 @@ describe("trackAIUsage", () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
-    it("allowlista nie zawiera wideo ani Veo", () => {
+    it("allowlista nie zawiera wideo, Veo ani OpenRoutera", () => {
       expect([...TRACKED_AI_USAGE_TYPES]).toEqual(["text", "image", "banner"]);
       expect([...TRACKED_AI_USAGE_PROVIDERS]).toEqual([
-        "vertex",
-        "openrouter",
+        CHAT_PROVIDER_ID,
         "google_imagen",
         "sharp",
       ]);
     });
+  });
+
+  describe("dostawca tekstu z jednej stałej (CHAT_PROVIDER_ID)", () => {
+    const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+
+    it("stała ma wartość klucza kosztu Vertex", () => {
+      expect(CHAT_PROVIDER_ID).toBe("vertex");
+    });
+
+    // Napis zamiast stałej rozjechałby zapis, allowlistę i klucz kosztu przy
+    // zmianie dostawcy w getChatModel(). Komentarze też się liczą: plik nie
+    // potrzebuje tego napisu poza stałą w model.ts.
+    it.each(["src/lib/ai/openrouter.ts", "src/lib/ai/usage-limits.ts"])(
+      "%s nie ma napisu \"vertex\" — tylko CHAT_PROVIDER_ID",
+      (path) => {
+        const source = read(path);
+        expect(source).toMatch(/\bCHAT_PROVIDER_ID\b/);
+        expect(source).not.toMatch(/["'`](text:)?vertex["'`]/);
+      },
+    );
   });
 
   it("never throws when the insert fails", async () => {
