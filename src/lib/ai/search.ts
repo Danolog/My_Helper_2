@@ -3,14 +3,14 @@
  *
  * The AI parses a natural language query (PL) into a structured intent
  * (entity + filters), which is then executed as a safe, salon-scoped DB query.
- * The route stays thin (auth/validation/response); prompt building, the
- * OpenRouter call, intent parsing and query executors live here.
+ * The route stays thin (auth/validation/response, model from `getChatModel()`);
+ * prompt building, the model call, intent parsing and query executors live here.
  */
 
 import { generateText } from "ai";
 import { eq, and, ilike, sql, desc, gte, lte } from "drizzle-orm";
 import { z } from "zod";
-import { createAIClient, getAIModel } from "@/lib/ai/openrouter";
+import type { ChatModel } from "@/lib/ai/model";
 import { logger } from "@/lib/logger";
 import {
   clients,
@@ -85,11 +85,35 @@ function parseSafeDate(value: string | null | undefined): Date | null {
 // ────────────────────────────────────────────────────────────
 
 /**
- * Ask AI to parse the natural language query into a structured intent.
- * Returns `null` when the AI response cannot be parsed/validated (route maps
- * this to 422). AI transport errors propagate to the caller (route -> 500).
+ * Limit wyjścia modelu. Tokeny myślenia liczą się do tego limitu, więc
+ * odpowiedź może się urwać; wtedy `parseSearchIntent` zwraca `null`.
  */
-export async function parseSearchIntent(query: string): Promise<AIIntent | null> {
+const SEARCH_MAX_OUTPUT_TOKENS = 300;
+
+/** Powód, dla którego odpowiedź modelu nie dała intencji (do logu zamiast treści). */
+type IntentRejectReason = "truncated" | "blocked" | "no_json" | "invalid_json" | "invalid_intent";
+
+/**
+ * Odrzuca odpowiedź modelu z powodem w logu. Bez treści odpowiedzi i bez
+ * komunikatu wyjątku: model powtarza dane osób z zapytania personelu (imię,
+ * nazwisko, telefon), a komunikat `JSON.parse` cytuje fragment odpowiedzi.
+ */
+function rejectIntent(reason: IntentRejectReason): null {
+  logger.warn("[AI Search] AI response not usable as intent", { reason });
+  return null;
+}
+
+/**
+ * Ask AI to parse the natural language query into a structured intent.
+ * Returns `null` when the answer is truncated by the output limit, blocked by
+ * the content filter, or cannot be parsed/validated (route maps this to 422,
+ * the panel falls back to plain search). Model call errors propagate to the
+ * caller (route -> `aiErrorResponse`).
+ */
+export async function parseSearchIntent(
+  model: ChatModel,
+  query: string,
+): Promise<AIIntent | null> {
   const today = new Date().toISOString().split("T")[0];
 
   const systemPrompt = `Jestes parserem zapytan wyszukiwania dla systemu zarzadzania salonem kosmetycznym/fryzjerskim.
@@ -120,33 +144,31 @@ Przyklady:
 Dzisiejsza data: ${today}
 Odpowiadaj TYLKO po polsku w polu description.`;
 
-  const openrouter = createAIClient();
   const aiResult = await generateText({
-    model: openrouter(getAIModel()),
+    model,
     system: systemPrompt,
     prompt: query,
-    maxOutputTokens: 300,
+    maxOutputTokens: SEARCH_MAX_OUTPUT_TOKENS,
   });
 
-  const responseText = aiResult.text.trim();
+  // Odpowiedź urwana na limicie nie jest wiarygodna, nawet gdy wygląda na JSON.
+  if (aiResult.finishReason === "length") return rejectIntent("truncated");
+  if (aiResult.finishReason === "content-filter") return rejectIntent("blocked");
 
   // Parse JSON from AI response, with fallback for malformed output
+  const jsonMatch = aiResult.text.trim().match(/\{[\s\S]*\}/);
+  if (!jsonMatch) return rejectIntent("no_json");
+
+  let raw: unknown;
   try {
-    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in AI response");
-    const raw = JSON.parse(jsonMatch[0]);
-    const validated = aiIntentSchema.safeParse(raw);
-    if (!validated.success) {
-      throw new Error(`Invalid AI intent: ${validated.error.message}`);
-    }
-    return validated.data;
-  } catch (parseError) {
-    logger.warn("[AI Search] Failed to parse AI response", {
-      responseText,
-      error: parseError instanceof Error ? parseError.message : String(parseError),
-    });
-    return null;
+    raw = JSON.parse(jsonMatch[0]);
+  } catch {
+    return rejectIntent("invalid_json");
   }
+
+  const validated = aiIntentSchema.safeParse(raw);
+  if (!validated.success) return rejectIntent("invalid_intent");
+  return validated.data;
 }
 
 // ────────────────────────────────────────────────────────────

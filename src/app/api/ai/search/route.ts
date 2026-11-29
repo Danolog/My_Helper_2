@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiErrorResponse, getChatModel, type ChatModel } from "@/lib/ai/model";
 import {
   requireProAI,
   isProAIError,
@@ -14,6 +15,9 @@ import { logger } from "@/lib/logger";
 // ────────────────────────────────────────────────────────────
 // Request validation
 // ────────────────────────────────────────────────────────────
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "search";
 
 const requestSchema = z.object({
   query: z.string().min(1, "Zapytanie jest wymagane").max(500),
@@ -50,9 +54,26 @@ export async function POST(req: Request) {
 
   const { query } = parsed.data;
 
+  // Konfiguracja modelu przed wywołaniem i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE.
+  let model: ChatModel;
   try {
-    // Ask AI to parse the natural language query into a structured intent
-    const parsedIntent = await parseSearchIntent(query);
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
+  // Ask AI to parse the natural language query into a structured intent.
+  // Błąd dostawcy → kod AI_* z polskim tekstem; panel przy każdej odpowiedzi
+  // innej niż 200 zostaje przy zwykłym wyszukiwaniu, bez komunikatu.
+  let parsedIntent: Awaited<ReturnType<typeof parseSearchIntent>>;
+  try {
+    parsedIntent = await parseSearchIntent(model, query);
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
+  try {
     if (!parsedIntent) {
       return Response.json(
         { error: "Nie udalo sie zinterpretowac zapytania. Sprobuj inaczej sformulowac." },
@@ -72,7 +93,7 @@ export async function POST(req: Request) {
       );
     }
 
-    void trackAIUsage(salonId, "search");
+    void trackAIUsage(salonId, AI_FEATURE);
 
     return Response.json({
       success: true,

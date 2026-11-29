@@ -6,14 +6,20 @@
  * - Plan gating (403 when the salon plan has no AI)
  * - Input validation (400 for invalid JSON and invalid photoId)
  * - Not found (404 when the photo does not exist in the salon)
- * - Happy path (200 with the generated caption)
- * - Server errors (500 when reading the photo fails, the model fails or
- *   returns no text)
+ * - Happy path (200 with the generated caption, usage tracked once)
+ * - Server errors (500 when reading the photo fails or the model returns no text)
+ * - Model errors (502 provider error, 503 missing configuration, 422 blocked)
  * - Request sent to the model: the employee only by the first word of the
  *   first name, never the last name; no employee line without a first name
+ *
+ * Prawdziwe: `generateText` z paczki `ai` i mapowanie błędów z `@/lib/ai/model`;
+ * model to `MockLanguageModelV2` zamiast `getChatModel()`. `fetch` rzuca błąd.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { LanguageModel } from "ai";
+import type { MockLanguageModelV2 } from "ai/test";
 import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
+import { failingModel, providerError, sentRequest, textModel } from "./ai-text-model";
 
 /** Zod v4 enforces strict RFC 4122 UUID format. */
 const VALID_PHOTO_ID = "d1e2f3a4-b5c6-4789-abcd-ef1234567890";
@@ -26,22 +32,19 @@ const URL = "http://localhost:3000/api/ai/content/photo-caption";
 const mockRequireProAI = vi.fn();
 const mockIsProAIError = vi.fn();
 const mockGetSalonContext = vi.fn();
-const mockCreateAIClient = vi.fn();
-const mockGetAIModel = vi.fn();
 const mockTrackAIUsage = vi.fn();
+const mockGetChatModel = vi.fn();
 
 vi.mock("@/lib/ai/openrouter", () => ({
   requireProAI: (...args: unknown[]) => mockRequireProAI(...args),
   isProAIError: (...args: unknown[]) => mockIsProAIError(...args),
   getSalonContext: (...args: unknown[]) => mockGetSalonContext(...args),
-  createAIClient: (...args: unknown[]) => mockCreateAIClient(...args),
-  getAIModel: (...args: unknown[]) => mockGetAIModel(...args),
   trackAIUsage: (...args: unknown[]) => mockTrackAIUsage(...args),
 }));
 
-const mockGenerateText = vi.fn();
-vi.mock("ai", () => ({
-  generateText: (...args: unknown[]) => mockGenerateText(...args),
+vi.mock("@/lib/ai/model", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/ai/model")>()),
+  getChatModel: (...args: unknown[]) => mockGetChatModel(...args),
 }));
 
 // `tx` inside the salon-scoped transaction delegates to the same select mock.
@@ -99,6 +102,8 @@ vi.mock("@/lib/logger", () => ({
 // -------------------------------------------------------
 
 import { POST } from "@/app/api/ai/content/photo-caption/route";
+import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import { logger } from "@/lib/logger";
 
 // -------------------------------------------------------
 // Chain builder (same pattern as other API tests)
@@ -125,9 +130,13 @@ function setupAuthenticatedPro() {
     industryType: "beauty_salon",
     industryLabel: "salon kosmetyczny",
   });
-  mockCreateAIClient.mockReturnValue(vi.fn());
-  mockGetAIModel.mockReturnValue("anthropic/claude-sonnet-4");
-  mockTrackAIUsage.mockResolvedValue(undefined);
+}
+
+/** Model of the current test; `getChatModel()` returns it. */
+let model: MockLanguageModelV2;
+
+function useModel(next: MockLanguageModelV2) {
+  model = next;
 }
 
 /**
@@ -156,11 +165,9 @@ function makeRequest(body: unknown = { photoId: VALID_PHOTO_ID, platform: "insta
 
 async function callAndGetRequest(row: unknown) {
   mockDbSelect.mockReturnValueOnce(chainMock([row]));
-  mockGenerateText.mockResolvedValue({ text: "Nowy look! #koloryzacja" });
   const response = await POST(makeRequest());
-  expect(mockGenerateText).toHaveBeenCalledTimes(1);
-  const args = mockGenerateText.mock.calls[0]![0] as { prompt: string; system: string };
-  return { status: response.status, prompt: args.prompt, system: args.system };
+  expect(model.doGenerateCalls).toHaveLength(1);
+  return { status: response.status, ...sentRequest(model) };
 }
 
 // -------------------------------------------------------
@@ -171,10 +178,23 @@ describe("POST /api/ai/content/photo-caption", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDbSelect.mockReset();
-    mockGenerateText.mockReset();
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
+    vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
+    vi.stubEnv("google_application_credentials", undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("sieć zablokowana w testach");
+      }),
+    );
+    mockTrackAIUsage.mockResolvedValue(undefined);
+    useModel(textModel("Nowy look! #koloryzacja"));
+    mockGetChatModel.mockImplementation(() => model as unknown as LanguageModel);
   });
   afterEach(() => {
     mockDbSelect.mockReset();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("should return 401 when not authenticated", async () => {
@@ -188,7 +208,7 @@ describe("POST /api/ai/content/photo-caption", () => {
     expect(status).toBe(401);
     expect(body.error).toBe("Unauthorized");
     expect(mockDbSelect).not.toHaveBeenCalled();
-    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it("should return 403 when the salon plan has no AI", async () => {
@@ -205,7 +225,8 @@ describe("POST /api/ai/content/photo-caption", () => {
     expect(status).toBe(403);
     expect(body.code).toBe("PLAN_UPGRADE_REQUIRED");
     expect(mockDbSelect).not.toHaveBeenCalled();
-    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return 400 for invalid JSON body", async () => {
@@ -243,7 +264,7 @@ describe("POST /api/ai/content/photo-caption", () => {
 
     expect(status).toBe(404);
     expect(body.error).toBe("Nie znaleziono zdjecia o podanym ID.");
-    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it("should return 500 when reading the photo fails", async () => {
@@ -256,13 +277,13 @@ describe("POST /api/ai/content/photo-caption", () => {
 
     expect(status).toBe(500);
     expect(body.error).toBe("Blad podczas pobierania danych zdjecia.");
-    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it("should return 200 with the generated caption and hashtags", async () => {
     setupAuthenticatedPro();
     mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
-    mockGenerateText.mockResolvedValue({ text: "  Nowy look! #koloryzacja  " });
+    useModel(textModel("  Nowy look! #koloryzacja  "));
 
     const { status, body } = await parseResponse(await POST(makeRequest()));
 
@@ -272,30 +293,72 @@ describe("POST /api/ai/content/photo-caption", () => {
     expect(data.caption).toBe("Nowy look! #koloryzacja");
     expect(data.platform).toBe("instagram");
     expect(data.hashtags).toEqual(["#koloryzacja"]);
+    expect(mockGetChatModel).toHaveBeenCalledTimes(1);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    // Opcje myślenia daje model z getChatModel(), nie trasa.
+    expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
     expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "photo_caption");
   });
 
-  it("should return 500 when the model call fails", async () => {
+  it("should return 502 AI_PROVIDER_ERROR with Polish text when the provider fails", async () => {
     setupAuthenticatedPro();
     mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
-    mockGenerateText.mockRejectedValue(new Error("model unavailable"));
+    useModel(failingModel(providerError(500, "INTERNAL")));
+
+    const response = await POST(makeRequest());
+    const raw = await response.text();
+
+    expect(response.status).toBe(502);
+    expect(JSON.parse(raw)).toEqual({
+      error: AI_ERROR_MESSAGES.AI_PROVIDER_ERROR,
+      code: "AI_PROVIDER_ERROR",
+    });
+    expect(raw).not.toContain("znacznik");
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[AI] Model call failed",
+      expect.objectContaining({ feature: "photo_caption", salonId: TEST_IDS.SALON_UUID }),
+    );
+  });
+
+  it("should return 503 AI_UNAVAILABLE without GOOGLE_VERTEX_PROJECT, no usage recorded, model not called", async () => {
+    setupAuthenticatedPro();
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
+    const actual = await vi.importActual<typeof import("@/lib/ai/model")>("@/lib/ai/model");
+    mockGetChatModel.mockImplementation(actual.getChatModel);
 
     const { status, body } = await parseResponse(await POST(makeRequest()));
 
-    expect(status).toBe(500);
-    expect(body.error).toContain("Blad podczas generowania podpisu");
+    expect(status).toBe(503);
+    expect(body).toEqual({ error: AI_ERROR_MESSAGES.AI_UNAVAILABLE, code: "AI_UNAVAILABLE" });
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("should return 422 AI_RESPONSE_BLOCKED when the provider content filter blocks the answer", async () => {
+    setupAuthenticatedPro();
+    mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
+    useModel(textModel("", "content-filter"));
+
+    const { status, body } = await parseResponse(await POST(makeRequest()));
+
+    expect(status).toBe(422);
+    expect(body.code).toBe("AI_RESPONSE_BLOCKED");
     expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return 500 when the model returns no text", async () => {
     setupAuthenticatedPro();
     mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
-    mockGenerateText.mockResolvedValue({ text: "   " });
+    useModel(textModel("   "));
 
     const { status, body } = await parseResponse(await POST(makeRequest()));
 
     expect(status).toBe(500);
     expect(body.error).toContain("AI nie wygenerowalo podpisu");
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   describe("request sent to the model", () => {

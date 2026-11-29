@@ -1,14 +1,20 @@
 import { generateText } from "ai";
 import { z } from "zod";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
   trackAIUsage,
 } from "@/lib/ai/openrouter";
-import { logger } from "@/lib/logger";
+
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
+const AI_FEATURE = "generate_description";
 
 const requestSchema = z.object({
   serviceName: z.string().min(1, "Nazwa uslugi jest wymagana").max(200),
@@ -40,6 +46,15 @@ export async function POST(req: Request) {
 
   const { serviceName, categoryName, basePrice, baseDuration } = parsed.data;
 
+  // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu
+  // albo klucz w pliku → 503 AI_UNAVAILABLE.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
   const { salonName, industryLabel } = await getSalonContext(salonId);
 
   // Build context
@@ -65,33 +80,29 @@ Zasady:
 
   const userMessage = `Napisz profesjonalny opis marketingowy dla uslugi: "${serviceName}"${contextStr ? `\n\nDodatkowy kontekst: ${contextStr}` : ""}`;
 
+  // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  let description: string;
   try {
-    const openrouter = createAIClient();
-
     const result = await generateText({
-      model: openrouter(getAIModel()),
+      model,
       system: systemPrompt,
       prompt: userMessage,
       maxOutputTokens: 500,
     });
-
-    const description = result.text.trim();
-
-    if (!description) {
-      return Response.json(
-        { error: "AI nie wygenerowalo opisu. Sprobuj ponownie." },
-        { status: 500 }
-      );
-    }
-
-    void trackAIUsage(salonId, "generate_description");
-
-    return Response.json({ success: true, description });
+    assertUsableFinish(result.finishReason);
+    description = result.text.trim();
   } catch (error) {
-    logger.error("[AI Content] Error generating description", { error: error });
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
+  if (!description) {
     return Response.json(
-      { error: "Blad podczas generowania opisu. Sprobuj ponownie." },
+      { error: "AI nie wygenerowalo opisu. Sprobuj ponownie." },
       { status: 500 }
     );
   }
+
+  void trackAIUsage(salonId, AI_FEATURE);
+
+  return Response.json({ success: true, description });
 }
