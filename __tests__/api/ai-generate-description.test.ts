@@ -214,6 +214,24 @@ describe("POST /api/ai/content/generate-description", () => {
     expect(system).toContain("salon kosmetyczny");
   });
 
+  it("sends only the service name and salon when optional fields are missing", async () => {
+    setupAuthenticatedPro();
+
+    const { status, body } = await parseResponse(await postDescription({ serviceName: "Masaż" }));
+
+    expect(status).toBe(200);
+    expect(body).toEqual({ success: true, description: DESCRIPTION });
+    const { prompt } = sentRequest(model);
+    // Blok danych ma tylko dwie linie: bez pustych etykiet i bez "undefined".
+    expect(dataBlock(prompt).split("\n")).toEqual(["Nazwa usługi: Masaż", "Salon: Test Salon"]);
+    for (const label of ["Kategoria", "Cena bazowa", "Czas trwania"]) {
+      expect(prompt).not.toContain(label);
+    }
+    expect(prompt).not.toContain("undefined");
+    expect(prompt).not.toContain("null");
+    expect(prompt).not.toContain("NaN");
+  });
+
   describe("prompt", () => {
     it("keeps the salon name, service name and category out of the system prompt", async () => {
       setupAuthenticatedPro();

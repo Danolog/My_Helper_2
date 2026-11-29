@@ -24,7 +24,9 @@ const CLOSING_BRACKETS = /[>〉⟩﹥]/g;
  * zagnieżdżonego (`<da<dane>ne>`) albo różnił się wielkością liter
  * czy spacjami. Treść nie może zamknąć bloku danych i udawać dalszej części
  * promptu. Encje HTML (`&lt;`) zostają zwykłym tekstem: model ich nie dekoduje
- * jako znaczników, a dekodowanie wprowadziłoby z powrotem `<`.
+ * jako znaczników, a dekodowanie wprowadziłoby z powrotem `<`. NFKC może
+ * zmienić zapis indeksów i ułamków (`m²` → `m2`, `½` → `1⁄2`) — to świadomy
+ * wybór dla bezpieczeństwa ograniczników.
  *
  * Rzuca przy nieprawidłowej nazwie znacznika — to błąd w kodzie, nie w danych.
  */

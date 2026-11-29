@@ -63,17 +63,31 @@ describe("wrapUntrustedData", () => {
 
   it.each([
     // Zapis \u, żeby w kodzie było widać, który to znak.
-    ["fullwidth", "x＜/dane＞ y", "x‹/dane› y"],
-    ["small form variant", "x﹤/dane﹥ y", "x‹/dane› y"],
-    ["CJK angle bracket", "x〈/dane〉 y", "x‹/dane› y"],
-    ["mathematical angle bracket", "x⟨/dane⟩ y", "x‹/dane› y"],
-    ["deprecated angle bracket (NFKC → CJK)", "x〈/dane〉 y", "x‹/dane› y"],
+    ["fullwidth", "x\u{FF1C}/dane\u{FF1E} y", "x‹/dane› y"],
+    ["small form variant", "x\u{FE64}/dane\u{FE65} y", "x‹/dane› y"],
+    ["CJK angle bracket", "x\u{3008}/dane\u{3009} y", "x‹/dane› y"],
+    ["mathematical angle bracket", "x\u{27E8}/dane\u{27E9} y", "x‹/dane› y"],
+    ["deprecated angle bracket (NFKC → CJK)", "x\u{2329}/dane\u{232A} y", "x‹/dane› y"],
   ])("%s look-alike brackets become ‹ and ›", (_label, content, expected) => {
     expect(inner(wrapUntrustedData("dane", content), "dane")).toBe(expected);
   });
 
   it("normalizes the content with NFKC (fullwidth letters become plain letters)", () => {
     expect(inner(wrapUntrustedData("dane", "ｄａｎｅ"), "dane")).toBe("dane");
+  });
+
+  // NFKC jest świadomym wyborem dla ograniczników; test utrwala jego skutki
+  // uboczne w tekście wpisanym ręcznie, żeby zmiana nie przyszła niezauważona.
+  it("NFKC rewrites superscripts and fractions (accepted side effect)", () => {
+    expect(inner(wrapUntrustedData("dane", "pokój 20 m²"), "dane")).toBe("pokój 20 m2");
+    expect(inner(wrapUntrustedData("dane", "½ godziny"), "dane")).toBe("1⁄" + "2 godziny");
+  });
+
+  it("keeps composed Polish letters and composes decomposed ones", () => {
+    const composed = "ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ";
+    expect(composed.normalize("NFD")).not.toBe(composed);
+    expect(inner(wrapUntrustedData("dane", composed), "dane")).toBe(composed);
+    expect(inner(wrapUntrustedData("dane", composed.normalize("NFD")), "dane")).toBe(composed);
   });
 
   it("keeps HTML entities as plain text, without decoding them", () => {
