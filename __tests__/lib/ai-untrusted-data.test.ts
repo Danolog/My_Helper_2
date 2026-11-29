@@ -2,7 +2,8 @@
  * `wrapUntrustedData` — dane od użytkownika i z bazy w znacznikach w zapytaniu
  * do modelu. Treść nie może zawierać żadnego `<` ani `>` (także znaku, który
  * po normalizacji NFKC albo w innym zapisie wygląda jak nawias kątowy), więc
- * nie zamknie bloku danych i nie otworzy nowego.
+ * nie zamknie bloku danych i nie otworzy nowego. Pozostałe znaki treści
+ * zostają w oryginalnej postaci.
  */
 import { describe, it, expect } from "vitest";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
@@ -72,22 +73,47 @@ describe("wrapUntrustedData", () => {
     expect(inner(wrapUntrustedData("dane", content), "dane")).toBe(expected);
   });
 
-  it("normalizes the content with NFKC (fullwidth letters become plain letters)", () => {
-    expect(inner(wrapUntrustedData("dane", "ｄａｎｅ"), "dane")).toBe("dane");
+  it.each([
+    ["fullwidth closing tag", "a\u{FF1C}/da\u{FF1C}/dane\u{FF1E}ne\u{FF1E} y"],
+    ["small form opening tag", "a\u{FE64}da\u{FE64}dane\u{FE65}ne\u{FE65} y"],
+    ["mixed look-alikes", "a\u{3008}/da<\u{FF0F}dane\u{27E9}ne\u{232A} y"],
+  ])("%s nested with look-alike brackets cannot form a real tag", (_label, content) => {
+    const body = inner(wrapUntrustedData("dane", content), "dane");
+    expect(body).not.toMatch(/[<>\u{FF1C}\u{FF1E}\u{FE64}\u{FE65}\u{3008}\u{3009}\u{27E8}\u{27E9}\u{2329}\u{232A}]/u);
+    expect(body).toContain("‹");
+    expect(body).toContain("›");
   });
 
-  // NFKC jest świadomym wyborem dla ograniczników; test utrwala jego skutki
-  // uboczne w tekście wpisanym ręcznie, żeby zmiana nie przyszła niezauważona.
-  it("NFKC rewrites superscripts and fractions (accepted side effect)", () => {
-    expect(inner(wrapUntrustedData("dane", "pokój 20 m²"), "dane")).toBe("pokój 20 m2");
-    expect(inner(wrapUntrustedData("dane", "½ godziny"), "dane")).toBe("1⁄" + "2 godziny");
+  it("replaces < followed by a combining mark, keeping the mark", () => {
+    expect(inner(wrapUntrustedData("dane", "x<\u{0338}/dane> y"), "dane")).toBe(
+      "x‹\u{0338}/dane› y",
+    );
   });
 
-  it("keeps composed Polish letters and composes decomposed ones", () => {
+  // NFKC służy tylko do rozpoznania nawiasu; reszta treści zostaje w oryginale.
+  it.each([
+    ["fullwidth letters", "ｄａｎｅ"],
+    ["superscript", "pokój 20 m²"],
+    ["power of ten", "10⁶ komórek"],
+    ["fraction", "½ godziny"],
+    ["ligature", "ﬁnal"],
+    ["outside BMP", "styl \u{1D400}\u{1D401} i \u{1F485} manicure"],
+  ])("keeps %s unchanged (no NFKC on the data)", (_label, content) => {
+    expect(inner(wrapUntrustedData("dane", content), "dane")).toBe(content);
+  });
+
+  it("keeps composed and decomposed Polish letters in their original form", () => {
     const composed = "ąćęłńóśźż ĄĆĘŁŃÓŚŹŻ";
-    expect(composed.normalize("NFD")).not.toBe(composed);
+    const decomposed = composed.normalize("NFD");
+    expect(decomposed).not.toBe(composed);
     expect(inner(wrapUntrustedData("dane", composed), "dane")).toBe(composed);
-    expect(inner(wrapUntrustedData("dane", composed.normalize("NFD")), "dane")).toBe(composed);
+    expect(inner(wrapUntrustedData("dane", decomposed), "dane")).toBe(decomposed);
+  });
+
+  it("replaces a look-alike bracket next to a character outside BMP", () => {
+    expect(inner(wrapUntrustedData("dane", "\u{1F485}\u{FF1C}x\u{FF1E}\u{1F485}"), "dane")).toBe(
+      "\u{1F485}‹x›\u{1F485}",
+    );
   });
 
   it("keeps HTML entities as plain text, without decoding them", () => {
