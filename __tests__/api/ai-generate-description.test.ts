@@ -72,7 +72,7 @@ const DESCRIPTION = "Profesjonalna koloryzacja, ktora podkresli naturalny blask 
 const MEDICAL_CAVEAT_RULE =
   "Przy zabiegach, które ingerują w skórę lub ciało (np. iniekcje, medycyna estetyczna, zabiegi laserowe), pisz ostrożnie: efekt „może” się pojawić i zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Przy pozostałych usługach (np. strzyżenie, koloryzacja, manicure) pisz normalnie, bez zastrzeżeń medycznych. Nie pisz o chorobach ani o leczeniu.";
 const PRESCRIPTION_DRUG_RULE =
-  "Nie wymieniaj leków ani substancji wydawanych na receptę, także nazw handlowych, nawet jeśli są w nazwie usługi albo w innych danych; pisz ogólnie o rodzaju zabiegu (np. „zabieg z toksyną” zamiast nazwy handlowej).";
+  "Nie wymieniaj leków ani substancji wydawanych na receptę, także nazw handlowych, nawet jeśli są w nazwie usługi albo w innych danych; pisz ogólnie o rodzaju zabiegu (np. „zabieg na zmarszczki mimiczne” zamiast nazwy handlowej).";
 
 /** Model of the current test; `getChatModel()` returns it. */
 let model: MockLanguageModelV2;

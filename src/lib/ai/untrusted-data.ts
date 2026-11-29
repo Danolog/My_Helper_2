@@ -16,6 +16,8 @@ const TAG_NAME = /^[a-z_]+$/;
  * znaki, które nawias tylko przypominają: `≮≯` (U+226E/U+226F; NFKC składa je
  * z powrotem, choć rozkład NFD zaczyna się od `<`/`>`), `˂˃` (U+02C2/U+02C3)
  * i `❮❯` (U+276E/U+276F). Cel zamiany `‹›` (U+2039/U+203A) zostaje bez zmian.
+ * Lista znaków podobnych do nawiasu tylko uzupełnia zabezpieczenie i nie jest
+ * gwarancją; gwarancją jest brak `<` i `>` w wyniku.
  * Bez flagi `g`: `test()` z `g` pamięta pozycję między wywołaniami.
  */
 const OPENING_BRACKET = /[<〈⟨≮˂❮]/;
