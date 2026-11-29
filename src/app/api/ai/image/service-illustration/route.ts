@@ -2,8 +2,13 @@ import { generateText } from "ai";
 import { z } from "zod";
 import { generateImage } from "@/lib/ai/google-imagen";
 import {
-  createAIClient,
-  getAIModel,
+  aiErrorMessage,
+  aiErrorResponse,
+  assertUsableFinish,
+  getChatModel,
+  type ChatModel,
+} from "@/lib/ai/model";
+import {
   requireProAI,
   isProAIError,
   getSalonContext,
@@ -11,6 +16,9 @@ import {
 import { logger } from "@/lib/logger";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { upload } from "@/lib/storage";
+
+/** Nazwa funkcji AI w logu błędów modelu (polecenie do ilustracji usługi). */
+const AI_FEATURE = "service_illustration_prompt";
 
 // ────────────────────────────────────────────────────────────
 // Request validation
@@ -59,6 +67,15 @@ export async function POST(req: Request) {
 
   const { serviceName, categoryName, style } = parsed.data;
 
+  // Konfiguracja modelu przed odczytem danych: brak projektu albo klucz
+  // w pliku → 503 AI_UNAVAILABLE, bez zapytań do bazy i bez generowania obrazu.
+  let model: ChatModel;
+  try {
+    model = getChatModel();
+  } catch (error) {
+    return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
+  }
+
   // Fetch salon context for industry-aware prompt generation
   const { industryLabel } = await getSalonContext(salonId);
 
@@ -67,9 +84,8 @@ export async function POST(req: Request) {
   // descriptive English prompt suitable for image generation.
   let imagePrompt: string;
   try {
-    const openrouter = createAIClient();
     const promptResult = await generateText({
-      model: openrouter(getAIModel()),
+      model,
       system: `You create short, visual image generation prompts for beauty/wellness service illustrations. The image should be:
 - Professional and clean
 - No text, no people's faces (just hands, tools, products, or abstract beauty elements)
@@ -79,14 +95,14 @@ Return ONLY the English prompt, max 50 words.`,
       prompt: `Service: "${serviceName}"${categoryName ? `, category: "${categoryName}"` : ""}, industry: ${industryLabel}`,
       maxOutputTokens: 100,
     });
+    assertUsableFinish(promptResult.finishReason);
     imagePrompt =
       promptResult.text.trim() ||
       `professional ${industryLabel} service illustration`;
   } catch (error) {
-    logger.warn(
-      "[AI Image] Prompt generation failed, using fallback prompt",
-      { error },
-    );
+    // Błąd dostawcy albo filtr treści → polecenie zapasowe. Wspólny log błędu
+    // modelu: kod i status dostawcy, bez komunikatu wyjątku i nazwy usługi.
+    aiErrorMessage(error, { feature: AI_FEATURE, salonId });
     imagePrompt =
       "professional beauty salon service illustration, clean, minimal";
   }

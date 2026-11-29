@@ -69,6 +69,16 @@ vi.mock("@/lib/server/repository", async () => {
   };
 });
 vi.mock("@/lib/subscription", () => ({ isProPlan: (...a: unknown[]) => h.isProPlan(...a) }));
+// Moduł życzeń urodzinowych jest zamrożony (bramka w handlerze, pilnuje jej
+// frozen-routes-guard); tu sprawdzamy zapytania samej trasy.
+vi.mock("@/lib/features", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/features")>();
+  return {
+    ...actual,
+    isModuleFrozen: (key: Parameters<typeof actual.isModuleFrozen>[0]) =>
+      key === "clientMarketing" ? false : actual.isModuleFrozen(key),
+  };
+});
 // Bramka CRON_SECRET (auth-middleware) zostaje prawdziwa; moduł sesji bez adaptera.
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
