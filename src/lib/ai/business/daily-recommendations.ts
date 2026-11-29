@@ -106,14 +106,14 @@ async function fetchDailyData(
     lowStockProducts,
     recentClientHistory,
   ] = await forSalon(salonId).raw((tx) => Promise.all([
-    // Tomorrow's appointments with full details
+    // Tomorrow's appointments. Bez notatek wizyt: rekomendacje ich nie używają,
+    // a dane kartoteki czyta z warstwy AI tylko podsumowanie wizyty.
     tx
       .select({
         appointmentId: appointments.id,
         startTime: appointments.startTime,
         endTime: appointments.endTime,
         status: appointments.status,
-        notes: appointments.notes,
         clientId: appointments.clientId,
         clientFirstName: clients.firstName,
         clientLastName: clients.lastName,
