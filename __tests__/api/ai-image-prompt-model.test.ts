@@ -230,6 +230,19 @@ describe("baner i ilustracja — przypadki brzegowe", () => {
     );
   });
 
+  it("ilustracja: pusta odpowiedź modelu → polecenie z rodzaju salonu, obraz powstaje", async () => {
+    model = textModel("  ");
+    const res = await post(illustration, "/api/ai/image/service-illustration", {
+      serviceName: "Manicure",
+    });
+    expect(res.status).toBe(200);
+    expect(m.generateImage).toHaveBeenCalledWith(
+      "professional salon kosmetyczny service illustration",
+      expect.any(Object),
+    );
+    expect(m.upload).toHaveBeenCalledTimes(1);
+  });
+
   it("ilustracja: limit dostawcy → polecenie zapasowe, obraz powstaje", async () => {
     model = failingModel(providerError(429, "RESOURCE_EXHAUSTED"));
     const res = await post(illustration, "/api/ai/image/service-illustration", {

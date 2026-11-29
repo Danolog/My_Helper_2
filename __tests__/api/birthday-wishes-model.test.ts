@@ -39,10 +39,12 @@ vi.mock("@/lib/server/repository", () => ({
   forSalon: () => ({ raw: (...a: unknown[]) => m.raw(...a) }),
 }));
 vi.mock("@/lib/subscription", () => ({ isProPlan: (...a: unknown[]) => m.isProPlan(...a) }));
-vi.mock("@/lib/ai/model", async (importActual) => ({
-  ...(await importActual<typeof import("@/lib/ai/model")>()),
+/** Atrapa modułu modelu; ta sama fabryka wraca po testach z vi.doMock. */
+const modelMock = vi.hoisted(() => async (importActual: () => Promise<unknown>) => ({
+  ...((await importActual()) as typeof import("@/lib/ai/model")),
   getChatModel: (...a: unknown[]) => m.getChatModel(...a),
 }));
+vi.mock("@/lib/ai/model", modelMock);
 vi.mock("@/lib/logger", () => ({
   logger: {
     debug: vi.fn(),
@@ -103,9 +105,9 @@ afterEach(() => {
 });
 
 /** Wywołuje trasę dla podanych klientów z urodzinami dziś. */
-async function send(clientsToday = [{ id: "c-1", firstName: "Ala" }]) {
+async function send(clientsToday = [{ id: "c-1", firstName: "Ala" }], handler = POST) {
   mockReads(clientsToday);
-  const res = await POST(
+  const res = await handler(
     createMockRequest("http://localhost/api/notifications/birthday", {
       method: "POST",
       body: { salonId: SALON },
@@ -202,9 +204,69 @@ describe("notifications/birthday — życzenia z modelu Vertex", () => {
     expect(body.data.notifications[0]!.message).toBe(TEMPLATE + BOOKING);
   });
 
+  describe("błąd ładowania modułów AI (import dynamiczny)", () => {
+    /**
+     * Świeża kopia trasy, w której podany moduł rzuca przy imporcie. Moduł
+     * modelu sam importuje `ai`, więc dla `ai` ładujemy go wcześniej — trasa
+     * dostaje działający moduł modelu i niedziałającą paczkę `ai`.
+     */
+    async function routeWithBrokenImport(specifier: string) {
+      vi.resetModules();
+      if (specifier === "ai") await import("@/lib/ai/model");
+      vi.doMock(specifier, () => {
+        throw new Error("znacznik-ladowania Anna Kowalska");
+      });
+      return (await import("@/app/api/notifications/birthday/route")).POST;
+    }
+
+    afterEach(() => {
+      // Przywraca atrapy z początku pliku (doUnmock zdjąłby też vi.mock).
+      vi.doUnmock("ai");
+      vi.doMock("@/lib/ai/model", modelMock);
+      vi.resetModules();
+    });
+
+    it("moduł modelu się nie ładuje: szablon dla wszystkich, 200, log bez komunikatu", async () => {
+      const handler = await routeWithBrokenImport("@/lib/ai/model");
+      const { status, body } = await send(
+        [
+          { id: "c-1", firstName: "Ala" },
+          { id: "c-2", firstName: "Ola" },
+        ],
+        handler,
+      );
+      expect(status).toBe(200);
+      expect(body.data.notificationsSent).toBe(2);
+      expect(body.data.notifications[0]!.message).toBe(TEMPLATE + BOOKING);
+      expect(body.data.notifications[1]!.message).toBe(TEMPLATE.replace("Ala", "Ola") + BOOKING);
+      expect(m.getChatModel).not.toHaveBeenCalled();
+      expect(m.loggerWarn).toHaveBeenCalledWith(
+        "[AI] Model call failed",
+        expect.objectContaining({ feature: "birthday_wishes", code: "AI_UNAVAILABLE", salonId: SALON }),
+      );
+      const logged = JSON.stringify([...m.loggerWarn.mock.calls, ...m.loggerError.mock.calls]);
+      expect(logged).not.toContain("znacznik-ladowania");
+    });
+
+    it("paczka ai się nie ładuje: szablon, log przez wspólną tabelę", async () => {
+      const handler = await routeWithBrokenImport("ai");
+      const { status, body } = await send(undefined, handler);
+      expect(status).toBe(200);
+      expect(body.data.notifications[0]!.message).toBe(TEMPLATE + BOOKING);
+      expect(m.loggerWarn).toHaveBeenCalledWith(
+        "[AI] Model call failed",
+        expect.objectContaining({ feature: "birthday_wishes", code: "AI_PROVIDER_ERROR" }),
+      );
+      const logged = JSON.stringify([...m.loggerWarn.mock.calls, ...m.loggerError.mock.calls]);
+      expect(logged).not.toContain("znacznik-ladowania");
+    });
+  });
+
   it("zbyt krótka odpowiedź modelu: szablon", async () => {
     model = textModel("Sto lat!");
     const { body } = await send();
+    // Model z atrapy naprawdę odpowiedział (atrapy po testach ładowania wróciły).
+    expect(model.doGenerateCalls).toHaveLength(1);
     expect(body.data.notifications[0]!.message).toBe(TEMPLATE + BOOKING);
   });
 });

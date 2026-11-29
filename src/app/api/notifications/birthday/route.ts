@@ -272,11 +272,16 @@ export async function POST(request: Request) {
 
     // Model raz na request, tylko dla planu Pro. Import dynamiczny: cron bez
     // planu Pro nie ładuje dostawcy AI. Brak konfiguracji (projekt, klucz
-    // w pliku) → bez modelu, każdy klient dostaje życzenia z szablonu.
+    // w pliku) albo błąd ładowania modułów AI → bez modelu, każdy klient
+    // dostaje życzenia z szablonu, cron kończy się 200.
     let personalize: ((message: string, firstName: string) => Promise<string | null>) | null = null;
     if (hasPro) {
-      const { aiErrorMessage, assertUsableFinish, getChatModel } = await import("@/lib/ai/model");
+      let logModelError: ((error: unknown) => void) | null = null;
       try {
+        const { aiErrorMessage, assertUsableFinish, getChatModel } = await import("@/lib/ai/model");
+        logModelError = (error) => {
+          aiErrorMessage(error, { feature: AI_FEATURE, salonId });
+        };
         const model = getChatModel();
         const { generateText } = await import("ai");
         personalize = async (message, firstName) => {
@@ -296,8 +301,19 @@ export async function POST(request: Request) {
             return null;
           }
         };
-      } catch (configError) {
-        aiErrorMessage(configError, { feature: AI_FEATURE, salonId });
+      } catch (setupError) {
+        if (logModelError) {
+          logModelError(setupError);
+        } else {
+          // Moduł modelu się nie załadował, więc wspólnego logu nie ma: te
+          // same stałe pola, nazwa klasy błędu zamiast komunikatu.
+          logger.warn("[AI] Model call failed", {
+            feature: AI_FEATURE,
+            salonId,
+            code: "AI_UNAVAILABLE",
+            errorName: setupError instanceof Error ? setupError.name : typeof setupError,
+          });
+        }
       }
     }
 
