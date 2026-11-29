@@ -41,9 +41,10 @@
 // kolumn albo zapytanie relacyjne `with: { client: true }` (cały wiersz bez
 // nazwy pola), pole czytane z wiersza pod inną nazwą (`row.notes` z pełnego
 // wiersza wizyty), surowy SQL z samą kolumną `notes`
-// (`` sql`SELECT notes FROM appointments` ``; samo słowo jest wzorcem tylko dla
-// `preferences` i `allergies`), tabela importowana pod aliasem, dane kartoteki
-// przekazane z pliku spoza skanowanego zbioru (np. trasa spoza `src/app/api/ai`
+// (`` sql`SELECT notes FROM appointments` ``; `notes` jest wzorcem tylko
+// z przedrostkiem `clients.` albo `appointments.`), `//` w napisie bez
+// dwukropka przed sobą wycina resztę linii, tabela importowana pod aliasem,
+// dane kartoteki przekazane z pliku spoza skanowanego zbioru (np. trasa spoza `src/app/api/ai`
 // bez importu modelu, która woła pomocnik spoza `src/lib/ai`), plik ładujący
 // model inaczej niż wymienionymi importami (np. `import * as ai from "ai"` albo
 // przez pomocnik spoza `src/lib/ai`). Tekst wpisany przez personel (czat,
@@ -206,6 +207,18 @@ describe("dane kartoteki klienta trafiają do modelu tylko w podsumowaniu wizyty
   it("dozwolone pliki należą do skanowanego zbioru (lista nie gnije)", () => {
     expect(Object.keys(ALLOWED_REFERENCES).filter((f) => !scannedFiles.includes(f))).toEqual([]);
   });
+
+  it("w skanowanych plikach `/*` otwiera komentarz tylko na początku linii", () => {
+    const offenders: string[] = [];
+    for (const abs of walk(path.join(ROOT, "src"))) {
+      const file = path.relative(ROOT, abs).split(path.sep).join("/");
+      if (!scannedFiles.includes(file)) continue;
+      fs.readFileSync(abs, "utf8").split("\n").forEach((l, i) => {
+        if (l.includes("/*") && !/^\s*\/\*/.test(l)) offenders.push(`${file}:${i + 1}`);
+      });
+    }
+    expect(offenders, "`/*` w napisie albo w komentarzu `//` ukrywa kod przed strażnikiem").toEqual([]);
+  });
 });
 
 describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
@@ -268,6 +281,11 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
     ]);
   });
 
+  it("`/*` w napisie ukrywa kod do najbliższego `*/` (ograniczenie; pilnuje test zbioru skanowanego)", () => {
+    const src = 'const a = "image/*";\nconst b = clients.notes;\n/** opis */';
+    expect(findClientRecordReferences("x.ts", src)).toEqual([]);
+  });
+
   it("notatki innych tabel i podobne nazwy → pomijane", () => {
     const src = "reviews.notes; services.notes; notificationPreferences; userPreferencesId;";
     expect(findClientRecordReferences("x.ts", src)).toEqual([]);
@@ -277,6 +295,8 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
     expect(isScanned("src/app/api/ai/x/route.ts", "export const a = 1;")).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { generateText } from "ai";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { streamText, convertToModelMessages } from "ai";')).toBe(true);
+    expect(isScanned("src/app/x.ts", 'import {\n  generateText,\n  Output,\n} from "ai";')).toBe(true);
+    expect(isScanned("src/app/x.ts", 'import { type LanguageModel, generateText } from "ai";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { getChatModel } from "@/lib/ai/model";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'const { getChatModel } = await import("@/lib/ai/model");')).toBe(true);
     expect(isScanned("src/app/x.ts", "const { generateText } = await import('ai');")).toBe(true);
