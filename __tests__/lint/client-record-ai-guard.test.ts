@@ -1,12 +1,16 @@
 // @vitest-environment node
 // Strażnik danych kartoteki klienta w zapytaniach do modelu AI.
 //
-// Dane kartoteki trafiają do modelu wyłącznie w podsumowaniu wizyty, które
-// salon włącza sam po ostrzeżeniu: preferencje, notatki z wizyty i z poprzednich
-// zakończonych wizyt, historia zabiegów i użyte materiały. Linie klienta składa
-// tam pomocnik `buildClientContext` z białą listą pól (preferencje, urodziny).
-// Alergii i notatek o kliencie nie dostaje żadna funkcja AI, także podsumowanie.
-// Każda inna funkcja AI ma działać bez danych kartoteki.
+// Pola kartoteki pilnowane przez strażnika trafiają do modelu wyłącznie
+// w podsumowaniu wizyty, które salon włącza sam po ostrzeżeniu: preferencje,
+// notatki z wizyty i z poprzednich zakończonych wizyt, historia zabiegów i użyte
+// materiały. Linie klienta składa tam pomocnik `buildClientContext` z białą listą
+// pól (preferencje, urodziny). Alergii i notatek o kliencie nie dostaje żadna
+// funkcja AI, także podsumowanie.
+// Każda inna funkcja AI ma działać bez tych danych. Strażnik nie obejmuje
+// imienia klienta (życzenia urodzinowe, „tęsknimy”, odpowiedzi na opinie,
+// przez `firstNameForReply`) ani treści opinii: idą do modelu w tych
+// funkcjach z decyzji opisanej w `docs/policies/podprocesorzy.md`.
 //
 // Skan tekstu plików `.ts` i `.tsx` w `src` (z podkatalogami), z pominięciem
 // komentarzy. Skanowane są:
@@ -16,13 +20,16 @@
 //      `await import("@/lib/ai/model")` (powiadomienia cron `birthday`
 //      i `we-miss-you`),
 //   2. wszystkie pliki warstwy AI `src/lib/ai/**` (pomocniki budujące dane
-//      dla modelu, także te, które same modelu nie wołają).
+//      dla modelu, także te, które same modelu nie wołają),
+//   3. wszystkie trasy AI `src/app/api/ai/**`, także te bez importu modelu.
 // Za odwołanie do kartoteki uznawane są (REFERENCE_PATTERNS):
 //   `clients.preferences`, `clients.allergies`, `clients.notes`,
-//   `appointments.notes`, `treatmentHistory` / `treatment_history`,
-//   `appointmentMaterials` / `appointment_materials`, `buildClientContext`
-//   oraz samo słowo `preferences` albo `allergies` (klucz selectu, pole wiersza,
-//   kolumna w surowym SQL).
+//   `clients.blockNote` / `block_note`, `clients.healthDataConsentAt` /
+//   `health_data_consent_at`, `clients.healthDataConsentBy` /
+//   `health_data_consent_by`, `appointments.notes`, `treatmentHistory` /
+//   `treatment_history`, `appointmentMaterials` / `appointment_materials`,
+//   `buildClientContext`, `includeBirthday` oraz samo słowo `preferences` albo
+//   `allergies` (klucz selectu, pole wiersza, kolumna w surowym SQL).
 // Dozwolone są wyłącznie odwołania z ALLOWED_REFERENCES, z dokładną liczbą
 // wystąpień w każdym pliku; zniknięcie dzisiejszego odwołania z widoku skanu
 // też jest czerwone (lista nie gnije, a skan nie przechodzi cicho na „0”).
@@ -33,11 +40,17 @@
 // Ograniczenia skanu tekstowego (odwołanie niewidoczne): `select()` bez listy
 // kolumn albo zapytanie relacyjne `with: { client: true }` (cały wiersz bez
 // nazwy pola), pole czytane z wiersza pod inną nazwą (`row.notes` z pełnego
-// wiersza wizyty), tabela importowana pod aliasem, dane kartoteki przekazane
-// z pliku spoza skanowanego zbioru (np. trasa bez importu modelu, która woła
-// pomocnik spoza `src/lib/ai`), plik ładujący model inaczej niż przez import
-// z `ai` / `@/lib/ai/model` (np. przez pośredni moduł). Lista dokładna łapie zniknięcie dzisiejszego
-// odwołania, ale nie nowe odwołanie w niewidocznej formie.
+// wiersza wizyty), surowy SQL z samą kolumną `notes`
+// (`` sql`SELECT notes FROM appointments` ``; samo słowo jest wzorcem tylko dla
+// `preferences` i `allergies`), tabela importowana pod aliasem, dane kartoteki
+// przekazane z pliku spoza skanowanego zbioru (np. trasa spoza `src/app/api/ai`
+// bez importu modelu, która woła pomocnik spoza `src/lib/ai`), plik ładujący
+// model inaczej niż wymienionymi importami (np. `import * as ai from "ai"` albo
+// przez pomocnik spoza `src/lib/ai`). Tekst wpisany przez personel (czat,
+// wyszukiwanie, kontekst powiadomienia, temat newslettera, opis grafiki) idzie
+// do modelu bez filtrowania. Strażnik go nie widzi. Lista dokładna łapie
+// zniknięcie dzisiejszego odwołania, ale nie nowe odwołanie w niewidocznej
+// formie.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,6 +59,9 @@ const ROOT = path.resolve(__dirname, "../..");
 
 /** Katalog warstwy AI skanowany w całości (punkt 2 nagłówka). */
 const AI_LAYER_DIR = "src/lib/ai/";
+
+/** Katalog tras AI skanowany w całości (punkt 3 nagłówka). */
+const AI_ROUTES_DIR = "src/app/api/ai/";
 
 /**
  * Jedyne dozwolone odwołania do kartoteki w skanowanym zbiorze:
@@ -63,6 +79,7 @@ const ALLOWED_REFERENCES: Record<string, Record<string, number>> = {
   // Pomocnik z białą listą pól klienta, używany tylko przez podsumowanie wizyty.
   "src/lib/ai/client-context.ts": {
     buildClientContext: 1,
+    includeBirthday: 2,
     preferences: 7,
   },
 };
@@ -84,11 +101,13 @@ const REQUIRED_SCANNED = [
 
 /** Wzorce odwołań do kartoteki; grupa 0 dopasowania to nazwa odwołania. */
 const REFERENCE_PATTERNS: RegExp[] = [
-  /\bclients\.(?:preferences|allergies|notes)\b/g,
+  /\bclients\.(?:preferences|allergies|notes|blockNote|healthDataConsentAt|healthDataConsentBy)\b/g,
+  /\b(?:block_note|health_data_consent_at|health_data_consent_by)\b/g,
   /\bappointments\.notes\b/g,
   /\b(?:treatmentHistory|treatment_history)\b/g,
   /\b(?:appointmentMaterials|appointment_materials)\b/g,
   /\bbuildClientContext\b/g,
+  /\bincludeBirthday\b/g,
   // Samo słowo, gdy nie jest częścią `clients.preferences` (to łapie wzorzec wyżej).
   /(?<!\bclients\.)\b(?:preferences|allergies)\b/g,
 ];
@@ -133,9 +152,9 @@ function lineAt(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
 }
 
-/** Czy plik należy do skanowanego zbioru (wołający model albo warstwa AI). */
+/** Czy plik należy do skanowanego zbioru (wołający model, warstwa AI albo trasa AI). */
 function isScanned(file: string, text: string): boolean {
-  return file.startsWith(AI_LAYER_DIR) || MODEL_IMPORT.test(text);
+  return file.startsWith(AI_LAYER_DIR) || file.startsWith(AI_ROUTES_DIR) || MODEL_IMPORT.test(text);
 }
 
 /** Wszystkie odwołania do kartoteki w jednym pliku (poza komentarzami). */
@@ -221,6 +240,23 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
     ]);
   });
 
+  it("notatka o blokadzie, zgoda na dane o zdrowiu i opcja urodzin → wykryte", () => {
+    const src = [
+      "tx.select({ b: clients.blockNote, h: clients.healthDataConsentAt, by: clients.healthDataConsentBy });",
+      "sql`SELECT block_note, health_data_consent_at, health_data_consent_by FROM clients`;",
+      "buildLines(c, { includeBirthday: true });",
+    ].join("\n");
+    expect(findClientRecordReferences("x.ts", src).map((r) => r.name)).toEqual([
+      "clients.blockNote",
+      "clients.healthDataConsentAt",
+      "clients.healthDataConsentBy",
+      "block_note",
+      "health_data_consent_at",
+      "health_data_consent_by",
+      "includeBirthday",
+    ]);
+  });
+
   it("komentarze pomijane; adres URL w napisie nie ucina linii", () => {
     const src = [
       "// clients.allergies w komentarzu",
@@ -237,7 +273,8 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
     expect(findClientRecordReferences("x.ts", src)).toEqual([]);
   });
 
-  it("zbiór skanowany: import modelu z `ai` albo `@/lib/ai/model`, albo plik warstwy AI", () => {
+  it("zbiór skanowany: import modelu z `ai` albo `@/lib/ai/model`, plik warstwy AI albo trasa AI", () => {
+    expect(isScanned("src/app/api/ai/x/route.ts", "export const a = 1;")).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { generateText } from "ai";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { streamText, convertToModelMessages } from "ai";')).toBe(true);
     expect(isScanned("src/app/x.ts", 'import { getChatModel } from "@/lib/ai/model";')).toBe(true);
