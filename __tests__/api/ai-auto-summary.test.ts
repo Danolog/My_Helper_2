@@ -532,7 +532,8 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     async function callWithNotes(notes: string): Promise<{ system: string; prompt: string }> {
       const data = makeAppointmentData();
       queueAppointmentReads({ ...data, appointment: { ...data.appointment, notes } });
-      useModel(textModel(JSON.stringify(VALID_SUMMARY)));
+      // Świeży model na każde wywołanie (test może wołać dwa razy).
+      model = textModel(JSON.stringify(VALID_SUMMARY));
       const response = await postSummary();
       expect(response.status).toBe(200);
       return sentRequest(model);
