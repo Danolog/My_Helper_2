@@ -21,7 +21,7 @@ export const DPA_CONTENT = `Wersja: 29.11.2026 · obowiązuje od: 29.11.2026
 1. Salon powierza MyHelper przetwarzanie danych osobowych w zakresie potrzebnym do świadczenia usługi opisanej w Regulaminie (pkt 3): kalendarz i rezerwacja wizyt, kartoteka klientów, powiadomienia SMS i e-mail, zadatki BLIK (obecnie niedostępne, Regulamin, pkt 8.2), lista oczekujących, opinie, pracownicy i moduły dodatkowe włączone przez Salon.
 2. Charakter przetwarzania: zbieranie przez formularze Aplikacji, przechowywanie, porządkowanie, wyświetlanie uprawnionym osobom Salonu, wysyłka powiadomień, usuwanie danych.
 3. MyHelper nie przetwarza powierzonych danych do własnych celów, nie sprzedaje ich i nie łączy z danymi innych salonów.
-4. Funkcje AI przekazują podprocesorowi Google Cloud (usługa Vertex AI) dane wskazane dla każdej funkcji w wykazie podprocesorów, wyłącznie w celu wykonania funkcji wywołanej przez personel Salonu. Dane są przetwarzane w Unii Europejskiej i nie służą do trenowania modeli. Google może przechowywać zapytania do 90 dni w Unii Europejskiej w celu wykrywania nadużyć usługi, z możliwością przeglądu przez upoważnionych pracowników Google.
+4. Funkcje AI przekazują podprocesorowi Google Cloud (usługa Vertex AI) dane wskazane dla każdej funkcji w wykazie podprocesorów, wyłącznie w celu wykonania funkcji wywołanej przez personel Salonu. Dane są przetwarzane w Unii Europejskiej i nie służą do trenowania modeli. Google może przechowywać zapytania do 90 dni w Unii Europejskiej w celu wykrywania nadużyć usługi, z możliwością przeglądu przez upoważnionych pracowników Google. Podsumowanie wizyty działa tylko wtedy, gdy właściciel Salonu włączy je w ustawieniach (§ 4 ust. 5–7).
 5. Czas przetwarzania: czas trwania umowy o korzystanie z Aplikacji, a po jej zakończeniu okres z § 12.
 
 ## § 3. Kategorie osób i danych
@@ -29,24 +29,27 @@ export const DPA_CONTENT = `Wersja: 29.11.2026 · obowiązuje od: 29.11.2026
 | Kategoria osób | Kategorie danych |
 |---|---|
 | Klienci Salonu z kartoteką | imię i nazwisko, telefon, e-mail, data urodzin, notatki, preferencje, ulubiony pracownik, ustawienia zadatku, zgody marketingowe z datą, historia wizyt |
-| Klienci Salonu: **informacje o zdrowiu** (dane szczególnej kategorii, art. 9 RODO) | alergie i inne informacje o zdrowiu wpisane do kartoteki, wraz z polem zgody klienta (§ 4) |
+| Klienci Salonu: **informacje o zdrowiu** (dane szczególnej kategorii, art. 9 RODO) | alergie i inne informacje o zdrowiu wpisane do kartoteki, wraz z polem zgody klienta (§ 4); jeśli Salon włączył podsumowanie wizyty, także informacje o zdrowiu, które mimo § 11 ust. 2 znalazły się w notatkach przekazywanych do tej funkcji (§ 4 ust. 5) |
 | Goście rezerwujący bez konta | imię i nazwisko, telefon, opcjonalnie e-mail, uwagi do wizyty; zapisane przy wizycie, bez kartoteki |
 | Osoby rezerwujące (z kontem i bez) | termin, usługa, pracownik, status wizyty, kwota zadatku i informacja o wpłacie, treść i status wysłanych SMS-ów i e-maili |
 | Osoby na liście oczekujących | dane z kartoteki założonej automatycznie przy zapisie (imię i nazwisko, e-mail, telefon z konta klienta), preferowane terminy |
 | Autorzy opinii | ocena, komentarz, powiązanie z wizytą, pracownikiem i Salonem, odpowiedź Salonu |
-| Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia |
+| Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia, liczba wizyt i przychód z wizyt |
 | Właściciel Salonu | numer BLIK w treści SMS-ów zapisanych w historii powiadomień Salonu (§ 5) |
 
 Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, Aplikacja nie przyjmuje nowych zadatków i nie wysyła SMS-ów z numerem BLIK. Kategorie dotyczące zadatku obejmują do tego czasu wyłącznie dane zapisane wcześniej.
 
 Dane kont użytkowników (logowanie, sesje), zapisy akceptacji dokumentów, dane techniczne ochrony przed nadużyciami (także te, które w imieniu MyHelper przetwarza Upstash, Inc.) i publiczne dane kontaktowe Salonu MyHelper przetwarza **jako administrator**, na zasadach Polityki prywatności. Ta umowa ich nie obejmuje.
 
-## § 4. Informacje o zdrowiu w kartotece
+## § 4. Informacje o zdrowiu w kartotece i w podsumowaniu wizyty
 
 1. Salon zapisuje informacje o zdrowiu klienta (np. alergie) **wyłącznie na podstawie wyraźnej zgody klienta** (art. 9 ust. 2 lit. a RODO) i zaznacza ją w polu zgody w kartotece. Salon kosmetyczny ani fryzjerski nie może opierać się na art. 9 ust. 2 lit. h RODO.
 2. Salon odpowiada za odebranie zgody, jej treść, dowód i uwzględnienie jej wycofania (usunięcie informacji o zdrowiu z kartoteki).
 3. MyHelper zapewnia dla tych danych: brak zapisu pól o zdrowiu, zgody i notatek w szkicach formularzy w przeglądarce; szyfrowanie transmisji i bazy; dostęp tylko dla personelu danego Salonu.
-4. Gdy liczba salonów wzrośnie, MyHelper przeprowadzi ocenę skutków dla tych danych (art. 35 RODO) i udostępni Salonowi jej wnioski.
+4. MyHelper udostępnia Salonowi ocenę ryzyka funkcji podsumowania wizyty (art. 35 RODO), na której Salon może oprzeć własną ocenę. Gdy liczba salonów wzrośnie, MyHelper przeprowadzi pełną ocenę skutków dla informacji o zdrowiu i udostępni Salonowi jej wnioski.
+5. Podsumowanie wizyty jest domyślnie wyłączone. Gdy właściciel Salonu je włączy, przy każdym użyciu funkcji MyHelper przekazuje podprocesorowi Google Cloud (usługa Vertex AI) notatki z wizyty, receptury, techniki i notatki zabiegów, notatki do materiałów, preferencje klienta oraz daty, usługi i notatki pięciu poprzednich zakończonych wizyt klienta. Nie przekazuje imienia, nazwiska, danych kontaktowych ani pola alergii. Włączenie jest poleceniem Salonu. MyHelper zapisuje, kto i kiedy je wydał, oraz wersję ostrzeżenia, które ta osoba zobaczyła.
+6. Salon jako administrator odpowiada za podstawę prawną przetwarzania danych przekazywanych w tej funkcji, w tym informacji o zdrowiu, które znajdą się w notatkach, oraz za poinformowanie klientów, że dane trafiają do dostawcy usług AI. Salon, który nie może tego zapewnić, nie włącza funkcji.
+7. Salon może wyłączyć funkcję w każdej chwili. Wyłączenie działa od następnego użycia. Zapytania przechowywane już przez Google w celu wykrywania nadużyć Google usuwa po upływie okresu z § 2 ust. 4. MyHelper nie może ich usunąć wcześniej.
 
 ## § 5. Numer BLIK właściciela: dwie role
 
@@ -73,7 +76,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 ## § 7. Dalsze powierzenie (podprocesorzy)
 
 1. Salon udziela **ogólnej zgody** na korzystanie przez MyHelper z dalszych podmiotów przetwarzających (art. 28 ust. 2 RODO). Aktualna lista jest pod stałym adresem [/podprocesorzy](/podprocesorzy), z datą ostatniej zmiany. Lista na dzień zawarcia umowy jest w załączniku A.
-2. **Powiadomienie o zmianie.** O zamiarze dodania albo zastąpienia podprocesora oraz o zmianie miejsca przetwarzania danych u obecnego podprocesora MyHelper informuje Salon e-mailem na adres konta właściciela co najmniej **14 dni** przed zmianą. Podaje nazwę, siedzibę, zakres danych i podstawę transferu.
+2. **Powiadomienie o zmianie.** O zamiarze dodania albo zastąpienia podprocesora oraz o zmianie miejsca przetwarzania danych u obecnego podprocesora oraz o rozszerzeniu zakresu danych przekazywanych obecnemu podprocesorowi MyHelper informuje Salon e-mailem na adres konta właściciela co najmniej **14 dni** przed zmianą. Podaje nazwę, siedzibę, zakres danych i podstawę transferu.
 3. **Prawo sprzeciwu.** Salon może w tym terminie zgłosić sprzeciw z uzasadnieniem na kontakt@nordsignal.cc. MyHelper odpowiada przed wprowadzeniem zmiany. Jeśli nie da się uwzględnić sprzeciwu, Salon może wypowiedzieć umowę o korzystanie z Aplikacji ze skutkiem na dzień zmiany, bez kosztów.
 4. Wyjątek: w nagłym przypadku bezpieczeństwa (np. awaria albo naruszenie u podprocesora) MyHelper może zmienić podprocesora przed upływem terminu z ust. 2. Może to zrobić wyłącznie na czas potrzebny do usunięcia zagrożenia i wyłącznie na podmiot, który przetwarza dane w EOG i daje te same gwarancje ochrony danych. MyHelper informuje o tym Salon w ciągu 48 godzin od zmiany. Prawo sprzeciwu z ust. 3 przysługuje wtedy od otrzymania informacji.
 5. MyHelper nakłada na każdego podprocesora w umowie te same obowiązki ochrony danych co w tej umowie, w szczególności co do bezpieczeństwa (art. 28 ust. 4 RODO), i odpowiada wobec Salonu za jego działania jak za własne.
@@ -106,7 +109,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 1. Salon ma podstawę prawną do przetwarzania danych wpisywanych do Aplikacji i informuje o nim swoich klientów i pracowników (art. 13–14 RODO).
 2. Salon wpisuje do Aplikacji tylko dane potrzebne do celu. W szczególności nie wpisuje informacji o zdrowiu do pól, które nie są na nie przeznaczone, ani bez zgody klienta (§ 4).
-3. Salon nie wpisuje informacji o zdrowiu klientów do rozmowy z asystentem AI, do zapytań wyszukiwania ani do opisów zdjęć w galerii.
+3. Salon nie wpisuje informacji o zdrowiu klientów do rozmowy z asystentem AI, do zapytań wyszukiwania ani do opisów zdjęć w galerii, w tym technik i użytych produktów.
 4. Salon nadaje pracownikom role i uprawnienia adekwatne do ich zadań i odbiera dostęp osobom, które przestały pracować w Salonie.
 5. Salon niezwłocznie przekazuje MyHelper polecenia potrzebne do realizacji żądań osób (§ 9 ust. 4).
 
@@ -135,7 +138,7 @@ Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wy
 | Podprocesor | Siedziba / miejsce przetwarzania | Zakres powierzonych danych | Cel | Podstawa transferu poza EOG |
 |---|---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa) | wszystkie powierzone dane, w tym pliki i kopie zapasowe | serwery, baza danych, przechowywanie plików, logi | brak transferu |
-| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane wskazane dla każdej funkcji AI na stronie [/podprocesorzy](/podprocesorzy) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia | brak transferu |
+| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane wskazane dla każdej funkcji AI na stronie [/podprocesorzy](/podprocesorzy) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy Salon je włączył (§ 4 ust. 5) | brak transferu |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy, treść SMS-a | wysyłka SMS (potwierdzenia, lista oczekujących, a po włączeniu zadatków (obecnie niedostępne) także dane wpłaty) | brak transferu |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości | e-maile z Aplikacji | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
 

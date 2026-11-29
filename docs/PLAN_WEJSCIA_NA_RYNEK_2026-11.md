@@ -211,7 +211,7 @@ dostępne dla salonów — tylko konta testowe z planem Pro.
   bez klucza w zmiennych. Ustawiony klucz w pliku (`GOOGLE_APPLICATION_CREDENTIALS`) wyłącza AI.
 - Lokalizacja Vertex: `eu` (wiele regionów UE), na stałe w kodzie, nie w zmiennej — dane klientów salonu
   nie mogą wyjść poza UE bez świadomej decyzji (RODO). Google może przechowywać zapytania do 90 dni
-  w celu wykrywania nadużyć, także w UE. Projekt GCP ze zmiennej `GOOGLE_VERTEX_PROJECT`.
+  w UE w celu wykrywania nadużyć. Projekt GCP ze zmiennej `GOOGLE_VERTEX_PROJECT`.
 - Poziom myślenia `thinkingLevel` LOW. MINIMAL ten model odrzuca błędem walidacji.
 
 **Pomocniki AI poza asystentem (od 1.3, zmienione w 1.5).**
@@ -243,7 +243,7 @@ plus „Więcej" na dodatki i ustawienia. Na telefonie cztery ikony i środkowy 
 | `subscriptions/current` pobierane raz i współdzielone | Dziś 2–3 wywołania na stronę po 1,7 s każde |
 | Dane pulpitu i list ładowane po stronie serwera | Znika kaskada `salons/mine` → dane i ekrany ze spinnerami |
 | Usunięcie `twilio`, `elevenlabs` (D4) | Mniej zależności i podatności |
-| AI przez Vertex AI zamiast OpenRouter (od 1.3; Gemini 3.8 Flash w `eu` od 1.5) | Jeden dostawca chmury, brak osobnego klucza AI, dane w UE (poza rejestrowaniem nadużyć przez Google do 90 dni, także w UE) |
+| AI przez Vertex AI zamiast OpenRouter (od 1.3; Gemini 3.8 Flash w `eu` od 1.5) | Jeden dostawca chmury, brak osobnego klucza AI, dane w UE (Google przechowuje zapytania do 90 dni w UE w celu wykrywania nadużyć) |
 | Baner „Zainstaluj aplikację" dopiero po zalogowaniu | Dziś wyskakuje anonimowemu gościowi przy pierwszej wizycie |
 
 ---

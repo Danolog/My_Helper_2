@@ -80,9 +80,11 @@ Opinię o wizycie może wystawić tylko zalogowany klient, który zarezerwował 
 Opinia jest publiczna dopiero po akceptacji przez salon. **Publicznie widać ją z Twoim imieniem i pierwszą literą nazwiska.** Salon może na opinię odpowiedzieć.
 
 ### Funkcje AI (odpowiada salon)
-Asystent AI i pomocniki AI (wyszukiwanie, opis usługi, podpis zdjęcia) korzystają z modelu Gemini w usłudze Google Cloud Vertex AI. Do modelu trafiają tylko dane potrzebne do funkcji, której użył personel salonu. Listę danych dla każdej funkcji podajemy w [wykazie podprocesorów](/podprocesorzy). Zapytania i odpowiedzi są przetwarzane w Unii Europejskiej. Google nie używa ich do trenowania ani ulepszania swoich modeli. Wyłączyliśmy przechowywanie zapytań w pamięci podręcznej Google.
+Asystent AI, pomocniki AI (wyszukiwanie, opis usługi, podpis zdjęcia) i podsumowanie wizyty, jeśli salon je włączył, korzystają z modelu Gemini w usłudze Google Cloud Vertex AI. Do modelu trafiają tylko dane potrzebne do funkcji, której użył personel salonu. Listę danych dla każdej funkcji podajemy w [wykazie podprocesorów](/podprocesorzy). Zapytania i odpowiedzi są przetwarzane w Unii Europejskiej. Google nie używa ich do trenowania ani dostrajania modeli. Wyłączyliśmy przechowywanie zapytań w pamięci podręcznej Google.
 
 Google może przechowywać zapytania do 90 dni w Unii Europejskiej, wyłącznie w celu wykrywania nadużyć usługi. W tym celu mogą je przejrzeć upoważnieni pracownicy Google.
+
+Podsumowanie wizyty jest domyślnie wyłączone i włącza je salon. Jeśli salon je włączył, do modelu trafiają notatki z Twojej wizyty i zabiegów, preferencje oraz notatki z pięciu poprzednich wizyt, bez Twojego imienia, nazwiska, danych kontaktowych i informacji o alergiach. Te dane też mogą być przechowywane przez Google do 90 dni w celu wykrywania nadużyć. Salon nie powinien zapisywać w notatkach informacji o Twoim zdrowiu. Pytania o to kieruj do salonu.
 
 Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
@@ -119,7 +121,7 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Odbiorca | Gdzie przetwarza dane | Co dostaje | Po co |
 |---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa, Polska) | wszystkie dane w aplikacji, w tym wgrane zdjęcia, oraz logi serwera | serwery, baza danych, przechowywanie plików, logi |
-| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia |
+| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a, **po włączeniu zadatków także numer BLIK właściciela w SMS-ie z danymi wpłaty** | wysyłka SMS-ów |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości | e-maile z aplikacji, np. potwierdzenie adresu e-mail i reset hasła |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy, użyty jako klucz licznika | ochrona przed nadużyciami |
