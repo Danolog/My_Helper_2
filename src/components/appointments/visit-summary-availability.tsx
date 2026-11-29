@@ -9,9 +9,10 @@ import { AI_VISIT_SUMMARY_DISABLED } from "@/lib/ai/visit-summary-option";
 /**
  * Dostępność przycisku „Generuj podsumowanie AI” w oknach wizyty.
  *
- * Opcję salonu (`/api/salon/ai-visit-summary`) czytamy, zanim ktoś kliknie:
- * przy wyłączonej opcji przycisk jest nieaktywny, a link do ustawień widzi
- * tylko właściciel (recepcja i pracownik opcji nie zmienią). Przy włączonej
+ * Przycisk widzi tylko właściciel; recepcja i pracownik dostają jedno zdanie
+ * i nie wysyłają żadnego żądania. Właścicielowi opcję salonu
+ * (`/api/salon/ai-visit-summary`) czytamy, zanim kliknie: przy wyłączonej
+ * opcji przycisk jest nieaktywny z linkiem do ustawień. Przy włączonej
  * opcji pod przyciskiem stoi stała linia o danych wysyłanych do Google.
  * Rozstrzyga i tak serwer: trasa podsumowania odpowiada 403
  * `AI_VISIT_SUMMARY_DISABLED`, gdy opcja jest wyłączona.
@@ -27,7 +28,9 @@ export const VISIT_SUMMARY_GENERATE_NOTICE =
   "Notatki z tej wizyty trafią do Google (AI). Nie wpisuj w nich informacji o zdrowiu.";
 
 export const VISIT_SUMMARY_DISABLED_TEXT = "Podsumowanie wizyty jest wyłączone w tym salonie.";
-export const VISIT_SUMMARY_DISABLED_STAFF_TEXT = "Włączyć je może właściciel salonu.";
+/** Zdanie dla recepcji i pracownika w miejscu przycisku podsumowania. */
+export const VISIT_SUMMARY_OWNER_ONLY_TEXT =
+  "Podsumowanie wizyty (AI) jest dostępne dla właściciela salonu.";
 export const VISIT_SUMMARY_ENABLE_LINK_TEXT = "Włącz w ustawieniach";
 export const VISIT_SUMMARY_CHECK_FAILED_TEXT =
   "Nie udało się sprawdzić, czy podsumowanie wizyty jest włączone.";
@@ -59,12 +62,18 @@ export function formatChangedAt(iso: string | null): string | null {
  * Stan opcji dla bieżącego salonu. `active = false` — bez żądania (np. okno
  * zakończenia wizyty przed zakończeniem). `markDisabled` ustawia stan po
  * odpowiedzi 403 trasy podsumowania, bez ponownego odczytu.
+ *
+ * `ownerOnly = true` dla recepcji i pracownika: okna pokazują wtedy zdanie
+ * zamiast przycisku, a opcji nie czytamy wcale. Bramka AI na serwerze szuka
+ * salonu tylko po właścicielu, więc personel i tak dostałby 404.
  */
 export function useVisitSummaryAvailability(active: boolean) {
+  const ownerOnly = useSalonRole() !== "owner";
   const [state, setState] = useState<VisitSummaryAvailability>("idle");
+  const reading = active && !ownerOnly;
 
   useEffect(() => {
-    if (!active) return;
+    if (!reading) return;
     const controller = new AbortController();
     (async () => {
       try {
@@ -88,13 +97,13 @@ export function useVisitSummaryAvailability(active: boolean) {
       // a nie od stanu z poprzedniego odczytu albo z `markDisabled`.
       setState("idle");
     };
-  }, [active]);
+  }, [reading]);
 
   const markDisabled = useCallback(() => setState("disabled"), []);
 
   // Przed pierwszą odpowiedzią aktywny odczyt to „loading”: przycisk nieaktywny.
-  const shown: VisitSummaryAvailability = active && state === "idle" ? "loading" : state;
-  return { state: shown, canGenerate: shown === "enabled", markDisabled };
+  const shown: VisitSummaryAvailability = reading && state === "idle" ? "loading" : state;
+  return { state: shown, canGenerate: shown === "enabled", ownerOnly, markDisabled };
 }
 
 /**
@@ -108,10 +117,20 @@ export function visitSummaryDisabledMessage(data: unknown): string | null {
   return typeof error === "string" && error ? error : VISIT_SUMMARY_DISABLED_TEXT;
 }
 
-/** Linia pod przyciskiem podsumowania: ostrzeżenie, stan wyłączony albo błąd odczytu. */
-export function VisitSummaryAvailabilityNote({ state }: { state: VisitSummaryAvailability }) {
-  const isOwner = useSalonRole() === "owner";
+/** Zdanie w miejscu przycisku dla recepcji i pracownika (bez stałej linii o Google). */
+export function VisitSummaryOwnerOnlyNote() {
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="visit-summary-owner-only">
+      {VISIT_SUMMARY_OWNER_ONLY_TEXT}
+    </p>
+  );
+}
 
+/**
+ * Linia pod przyciskiem podsumowania: ostrzeżenie, stan wyłączony albo błąd
+ * odczytu. Tylko dla właściciela — personel widzi `VisitSummaryOwnerOnlyNote`.
+ */
+export function VisitSummaryAvailabilityNote({ state }: { state: VisitSummaryAvailability }) {
   if (state === "enabled") {
     return (
       <p className="text-xs text-muted-foreground" data-testid="visit-summary-notice">
@@ -124,13 +143,9 @@ export function VisitSummaryAvailabilityNote({ state }: { state: VisitSummaryAva
     return (
       <p className="text-xs text-muted-foreground" data-testid="visit-summary-disabled">
         {VISIT_SUMMARY_DISABLED_TEXT}{" "}
-        {isOwner ? (
-          <Link href={AI_VISIT_SUMMARY_SETTINGS_HREF} className="text-primary underline">
-            {VISIT_SUMMARY_ENABLE_LINK_TEXT}
-          </Link>
-        ) : (
-          VISIT_SUMMARY_DISABLED_STAFF_TEXT
-        )}
+        <Link href={AI_VISIT_SUMMARY_SETTINGS_HREF} className="text-primary underline">
+          {VISIT_SUMMARY_ENABLE_LINK_TEXT}
+        </Link>
       </p>
     );
   }

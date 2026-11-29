@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { mutationFetch } from "@/lib/api-client";
 import {
   VisitSummaryAvailabilityNote,
+  VisitSummaryOwnerOnlyNote,
   useVisitSummaryAvailability,
   visitSummaryDisabledMessage,
 } from "../visit-summary-availability";
@@ -38,6 +39,7 @@ export function AppointmentNotes({
   const [aiSummary, setAiSummary] = useState<AISummary | null>(null);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   // Opcję salonu czytamy tylko dla zakończonej wizyty — tylko tam jest przycisk.
+  // Recepcja i pracownik przycisku nie mają i opcji nie czytają.
   const summaryAvailability = useVisitSummaryAvailability(appointment.status === "completed");
 
   const handleGenerateSummary = async () => {
@@ -174,7 +176,9 @@ export function AppointmentNotes({
         {/* AI Summary section */}
         {appointment.status === "completed" && (
           <div className="mt-4 pt-4 border-t" data-testid="ai-summary-section">
-            {aiSummary ? (
+            {summaryAvailability.ownerOnly ? (
+              <VisitSummaryOwnerOnlyNote />
+            ) : aiSummary ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
