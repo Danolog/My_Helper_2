@@ -7,7 +7,7 @@ import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 
 export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   google_imagen: "Google Imagen",
-  google_veo: "Google Veo", // tylko dane historyczne (B4)
+  google_veo: "Google Veo", // tylko dane historyczne
   sharp: "Sharp (serwer)",
   [CHAT_PROVIDER_ID]: "Google Vertex AI (Gemini)",
   openrouter: "OpenRouter (archiwum)", // tylko dane historyczne
