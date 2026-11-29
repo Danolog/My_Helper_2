@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const PRIVACY_CONTENT = `Wersja: 28.11.2026 · obowiązuje od: 28.11.2026
+export const PRIVACY_CONTENT = `Wersja: 29.11.2026 · obowiązuje od: 29.11.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -79,8 +79,12 @@ Opinię o wizycie może wystawić tylko zalogowany klient, który zarezerwował 
 
 Opinia jest publiczna dopiero po akceptacji przez salon. **Publicznie widać ją z Twoim imieniem i pierwszą literą nazwiska.** Salon może na opinię odpowiedzieć.
 
-### Funkcje AI
-Funkcje sztucznej inteligencji są w tej wersji aplikacji wyłączone i nie dostają żadnych danych. Jeśli je włączymy, najpierw zmienimy tę politykę.
+### Funkcje AI (odpowiada salon)
+Asystent AI i pomocniki AI (wyszukiwanie, opis usługi, podpis zdjęcia) korzystają z modelu Gemini w usłudze Google Cloud Vertex AI. Do modelu trafiają tylko dane potrzebne do funkcji, której użył personel salonu. Listę danych dla każdej funkcji podajemy w [wykazie podprocesorów](/podprocesorzy). Zapytania i odpowiedzi są przetwarzane w Unii Europejskiej. Google nie używa ich do trenowania ani ulepszania swoich modeli. Wyłączyliśmy przechowywanie zapytań w pamięci podręcznej Google.
+
+Google może przechowywać zapytania do 90 dni w Unii Europejskiej, wyłącznie w celu wykrywania nadużyć usługi. W tym celu mogą je przejrzeć upoważnieni pracownicy Google.
+
+Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
 ### Dane techniczne (odpowiada MyHelper)
 - adres IP osoby, która sprawdza wolne terminy albo rezerwuje wizytę, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
@@ -115,6 +119,7 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Odbiorca | Gdzie przetwarza dane | Co dostaje | Po co |
 |---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa, Polska) | wszystkie dane w aplikacji, w tym wgrane zdjęcia, oraz logi serwera | serwery, baza danych, przechowywanie plików, logi |
+| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a, **po włączeniu zadatków także numer BLIK właściciela w SMS-ie z danymi wpłaty** | wysyłka SMS-ów |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości | e-maile z aplikacji, np. potwierdzenie adresu e-mail i reset hasła |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy, użyty jako klucz licznika | ochrona przed nadużyciami |
@@ -124,13 +129,13 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 
 Skrypty aplikacji, w tym obsługę trybu offline, oraz czcionki serwujemy z własnej domeny. Przeglądarka nie pobiera ich z serwerów innych firm. Zdjęcia z galerii przeglądarka pobiera z przechowalni plików Google Cloud.
 
-Nie korzystamy z narzędzi analitycznych ani reklamowych. Funkcje AI, generowanie grafik i wideo, powiadomienia push i płatności kartą są wyłączone i nie dostają danych.
+Nie korzystamy z narzędzi analitycznych ani reklamowych. Generowanie grafik i wideo, powiadomienia push i płatności kartą są wyłączone i nie dostają danych.
 
 Organy publiczne dostają dane tylko wtedy, gdy wymaga tego prawo.
 
 ## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy
 
-Serwery i baza danych (Google Cloud, Warszawa) i SMS-y (SMSAPI, Polska) przetwarzają dane w EOG. Liczniki nadużyć (Upstash) są przechowywane we Frankfurcie.
+Serwery i baza danych (Google Cloud, Warszawa), funkcje AI (Google Cloud Vertex AI, Unia Europejska) i SMS-y (SMSAPI, Polska) przetwarzają dane w EOG. Liczniki nadużyć (Upstash) są przechowywane we Frankfurcie.
 
 Do USA mogą trafić dane przekazywane:
 - **Resend (Plus Five Five, Inc.)**: e-maile z aplikacji;

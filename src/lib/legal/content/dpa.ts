@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 28.11.2026 · obowiązuje od: 28.11.2026
+export const DPA_CONTENT = `Wersja: 29.11.2026 · obowiązuje od: 29.11.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -21,7 +21,7 @@ export const DPA_CONTENT = `Wersja: 28.11.2026 · obowiązuje od: 28.11.2026
 1. Salon powierza MyHelper przetwarzanie danych osobowych w zakresie potrzebnym do świadczenia usługi opisanej w Regulaminie (pkt 3): kalendarz i rezerwacja wizyt, kartoteka klientów, powiadomienia SMS i e-mail, zadatki BLIK (obecnie niedostępne, Regulamin, pkt 8.2), lista oczekujących, opinie, pracownicy i moduły dodatkowe włączone przez Salon.
 2. Charakter przetwarzania: zbieranie przez formularze Aplikacji, przechowywanie, porządkowanie, wyświetlanie uprawnionym osobom Salonu, wysyłka powiadomień, usuwanie danych.
 3. MyHelper nie przetwarza powierzonych danych do własnych celów, nie sprzedaje ich i nie łączy z danymi innych salonów.
-4. Funkcje AI są wyłączone i nie dostają powierzonych danych. Ich włączenie wymaga zmiany tej umowy i listy podprocesorów (§ 7).
+4. Funkcje AI przekazują podprocesorowi Google Cloud (usługa Vertex AI) dane wskazane dla każdej funkcji w wykazie podprocesorów, wyłącznie w celu wykonania funkcji wywołanej przez personel Salonu. Dane są przetwarzane w Unii Europejskiej i nie służą do trenowania modeli. Google może przechowywać zapytania do 90 dni w Unii Europejskiej w celu wykrywania nadużyć usługi, z możliwością przeglądu przez upoważnionych pracowników Google.
 5. Czas przetwarzania: czas trwania umowy o korzystanie z Aplikacji, a po jej zakończeniu okres z § 12.
 
 ## § 3. Kategorie osób i danych
@@ -80,7 +80,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ## § 8. Przekazywanie danych poza EOG
 
-1. Dane przechowujemy w EOG: serwery, baza danych i pliki w Google Cloud, region europe-central2 (Warszawa); SMS-y przez SMSAPI (Polska).
+1. Dane przechowujemy w EOG: serwery, baza danych i pliki w Google Cloud, region europe-central2 (Warszawa); funkcje AI w Google Cloud (usługa Vertex AI), w Unii Europejskiej; SMS-y przez SMSAPI (Polska).
 2. Salon poleca przekazywanie danych do USA w zakresie załącznika A: e-maile z Aplikacji przez Resend (Plus Five Five, Inc.).
 3. Podstawą przekazania jest decyzja wykonawcza Komisji Europejskiej (UE) 2023/1795 w sprawie **EU-U.S. Data Privacy Framework**. Resend (Plus Five Five, Inc.) jest na oficjalnej liście tego programu. Gdyby odbiorca przestał być na tej liście, MyHelper zmienia podstawę przekazania na **standardowe klauzule umowne, moduł 3 (podmiot przetwarzający → podmiot przetwarzający)**, przyjęte decyzją wykonawczą Komisji (UE) 2021/914, dokumentuje ocenę skutków transferu i informuje Salon w trybie § 7 ust. 2.
 4. MyHelper nie przekazuje danych do innych państw trzecich bez zmiany listy w trybie § 7.
@@ -106,8 +106,9 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 1. Salon ma podstawę prawną do przetwarzania danych wpisywanych do Aplikacji i informuje o nim swoich klientów i pracowników (art. 13–14 RODO).
 2. Salon wpisuje do Aplikacji tylko dane potrzebne do celu. W szczególności nie wpisuje informacji o zdrowiu do pól, które nie są na nie przeznaczone, ani bez zgody klienta (§ 4).
-3. Salon nadaje pracownikom role i uprawnienia adekwatne do ich zadań i odbiera dostęp osobom, które przestały pracować w Salonie.
-4. Salon niezwłocznie przekazuje MyHelper polecenia potrzebne do realizacji żądań osób (§ 9 ust. 4).
+3. Salon nie wpisuje informacji o zdrowiu klientów do rozmowy z asystentem AI, do zapytań wyszukiwania ani do opisów zdjęć w galerii.
+4. Salon nadaje pracownikom role i uprawnienia adekwatne do ich zadań i odbiera dostęp osobom, które przestały pracować w Salonie.
+5. Salon niezwłocznie przekazuje MyHelper polecenia potrzebne do realizacji żądań osób (§ 9 ust. 4).
 
 ## § 12. Zakończenie umowy: zwrot i usunięcie danych
 
@@ -127,17 +128,18 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ---
 
-## Załącznik A. Podprocesorzy (stan na 28.11.2026)
+## Załącznik A. Podprocesorzy (stan na 29.11.2026)
 
 Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wymienia też Upstash, Inc., który przetwarza wyłącznie dane techniczne ochrony przed nadużyciami w imieniu MyHelper jako administratora (§ 3), a nie dane powierzone przez Salon.
 
 | Podprocesor | Siedziba / miejsce przetwarzania | Zakres powierzonych danych | Cel | Podstawa transferu poza EOG |
 |---|---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa) | wszystkie powierzone dane, w tym pliki i kopie zapasowe | serwery, baza danych, przechowywanie plików, logi | brak transferu |
+| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane wskazane dla każdej funkcji AI na stronie [/podprocesorzy](/podprocesorzy) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia | brak transferu |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy, treść SMS-a | wysyłka SMS (potwierdzenia, lista oczekujących, a po włączeniu zadatków (obecnie niedostępne) także dane wpłaty) | brak transferu |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości | e-maile z Aplikacji | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
 
-Płatności kartą i funkcje AI są wyłączone, więc ich dostawcy nie przetwarzają powierzonych danych. Ich włączenie wymaga zmiany listy w trybie § 7.
+Płatności kartą są wyłączone, więc ich dostawca nie przetwarza powierzonych danych. Ich włączenie wymaga zmiany listy w trybie § 7.
 
 ## Załącznik B. Środki bezpieczeństwa (art. 32 RODO)
 
