@@ -13,7 +13,8 @@
  *   and before the model: no key, disabled, older notice version; fresh read
  *   on every request)
  * - Input validation (400 for invalid JSON, invalid appointmentId)
- * - Not found (404 when the appointment is not in the session's salon)
+ * - Not found (404 when the appointment is not in the session's salon or is
+ *   not completed — notes of a scheduled visit never reach the model)
  * - Happy path (successful summary generation, usage tracked once)
  * - AI response parse failure (graceful fallback, raw answer not logged)
  * - Model errors (502 provider error, 503 missing configuration, 422 blocked)
@@ -517,6 +518,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(and).toHaveBeenCalledWith(
       expect.objectContaining({ args: ["appointments.id", VALID_APPOINTMENT_ID] }),
       expect.objectContaining({ args: ["appointments.salonId", TEST_IDS.SALON_UUID] }),
+      expect.objectContaining({ args: ["appointments.status", "completed"] }),
     );
 
     // Kontekst salonu (forSalon → RLS): set_config z identyfikatorem z sesji
@@ -525,6 +527,93 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(mockTx.execute).toHaveBeenCalledWith(
       expect.objectContaining({ type: "sql", args: [expect.anything(), TEST_IDS.SALON_UUID] }),
     );
+  });
+
+  describe("only a completed visit goes to the model", () => {
+    const VISIT_NOTE = "Notatka wizyty niezakonczonej: Anna Kowalska";
+
+    /**
+     * Wiersz wizyty z podanym statusem, z id z żądania (warunki odczytu są
+     * sprawdzane na tym wierszu).
+     */
+    function visitWithStatus(status: string) {
+      const data = makeAppointmentData();
+      return {
+        ...data,
+        appointment: { ...data.appointment, id: VALID_APPOINTMENT_ID, status, notes: VISIT_NOTE },
+      };
+    }
+
+    /** Czy wiersz spełnia warunek z atrap `eq`/`and` na kolumnach `appointments.*`. */
+    function matches(row: Record<string, unknown>, condition: unknown): boolean {
+      const { type, args } = condition as { type: string; args: unknown[] };
+      if (type === "and") return args.every((arg) => matches(row, arg));
+      if (type === "eq" && typeof args[0] === "string" && args[0].startsWith("appointments.")) {
+        return row[args[0].slice("appointments.".length)] === args[1];
+      }
+      return true;
+    }
+
+    /**
+     * Odczyt wizyty, który jak baza zwraca wiersz tylko wtedy, gdy spełnia
+     * warunek `where` — bez tego atrapa oddałaby wizytę z każdym statusem.
+     */
+    function filteringVisitRead(data: ReturnType<typeof visitWithStatus>) {
+      const chain = chainMock();
+      let condition: unknown = null;
+      chain.where = vi.fn((arg: unknown) => {
+        condition = arg;
+        return chain;
+      });
+      chain.then = (resolve: (val: unknown[]) => unknown) =>
+        resolve(condition !== null && matches(data.appointment, condition) ? [data] : []);
+      return chain;
+    }
+
+    function queueVisit(status: string) {
+      queueOption();
+      mockDbSelect.mockReturnValueOnce(filteringVisitRead(visitWithStatus(status)));
+      // Zabiegi, materiały, poprzednie wizyty — tylko gdy wizyta przejdzie.
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+    }
+
+    it.each(["scheduled", "confirmed", "cancelled", "no_show"])(
+      "visit with status %s → 404, notes not sent, no further reads, nothing logged",
+      async (status) => {
+        setupAuthenticatedPro();
+        queueVisit(status);
+
+        const { status: httpStatus, body } = await parseResponse(await postSummary());
+
+        expect(httpStatus).toBe(404);
+        expect(body).toEqual({ error: "Zakonczona wizyta nie zostala znaleziona" });
+        expect(model.doGenerateCalls).toHaveLength(0);
+        // Po odmowie bez odczytu zabiegów, materiałów i historii.
+        expect(tablesRead()).toEqual(["salons", "appointments"]);
+        expect(mockGetSalonContext).not.toHaveBeenCalled();
+        expect(mockTrackAIUsage).not.toHaveBeenCalled();
+        const logged = JSON.stringify([
+          vi.mocked(logger.warn).mock.calls,
+          vi.mocked(logger.error).mock.calls,
+          vi.mocked(logger.info).mock.calls,
+        ]);
+        expect(logged).not.toContain("Kowalska");
+      },
+    );
+
+    it("visit with status completed → 200, its notes go to the model", async () => {
+      setupAuthenticatedPro();
+      queueVisit("completed");
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(model.doGenerateCalls).toHaveLength(1);
+      expect(sentRequest(model).prompt).toContain(VISIT_NOTE);
+    });
   });
 
   it("should return summary for valid appointment", async () => {

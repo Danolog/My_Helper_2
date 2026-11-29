@@ -17,6 +17,9 @@
  *   przekazane do `buildClientContext`).
  * Granica: kontekst salonu (`getSalonContext`) jest atrapą z dwoma polami,
  * więc nowe pole z tej funkcji nie dostanie znacznika.
+ * Rozdzielenia salonów przez RLS ten test nie sprawdza (transakcja jest
+ * atrapą); pilnują go testy RLS. Treść fragmentów `sql` w warunkach nie jest
+ * przypięta, tylko ich obecność.
  *
  * Zakres jest trzymany per `AI_VISIT_SUMMARY_NOTICE_VERSION`. Czerwony wynik
  * znaczy, że zakres się zmienił. Co zrobić:
@@ -26,7 +29,12 @@
  *    włączoną przy starszej wersji przestaną wysyłać dane, dopóki właściciel
  *    nie potwierdzi nowej treści.
  * 2. Zmiana nie była zamierzona: cofnij ją w trasie.
- * Nie poprawiaj wpisu bieżącej wersji tak, żeby pasował do nowego zakresu.
+ * 3. Zmiana tylko zawęża zakres (mniej kolumn, mniej pól w zapytaniu albo
+ *    dodatkowy warunek, przez który do modelu trafia mniej wierszy):
+ *    ostrzeżenie dalej mówi prawdę, więc jego treść i wersja zostają. Popraw
+ *    wpis bieżącej wersji i w opisie zmiany napisz, że zakres się zwęża.
+ * Poza punktem 3 nie poprawiaj wpisu bieżącej wersji tak, żeby pasował do
+ * nowego zakresu.
  */
 // Importy przed `vi.mock` w źródle: Vitest i tak wynosi `vi.mock` na początek pliku.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -128,7 +136,8 @@ const SCOPE_BY_VERSION: Record<string, Scope> = {
     limits: [1, 1, 5],
     wheres: [
       "salons: where eq(salons.id, <salon>)",
-      "appointments: leftJoin clients on eq(appointments.clientId, clients.id); leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.id, <wizyta>), eq(appointments.salonId, <salon>))",
+      // Zawężenie przy tej samej wersji: tylko wizyta zakończona.
+      "appointments: leftJoin clients on eq(appointments.clientId, clients.id); leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.id, <wizyta>), eq(appointments.salonId, <salon>), eq(appointments.status, completed))",
       "treatmentHistory: where eq(treatmentHistory.appointmentId, <wizyta>)",
       "appointmentMaterials: leftJoin products on eq(appointmentMaterials.productId, products.id); where eq(appointmentMaterials.appointmentId, <wizyta>)",
       "appointments: leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.clientId, [[clients.id]]), eq(appointments.salonId, <salon>), eq(appointments.status, completed)); orderBy desc(appointments.startTime)",
