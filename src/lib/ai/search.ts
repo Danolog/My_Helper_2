@@ -248,16 +248,15 @@ function buildSearchExamples(today: string): SearchExample[] {
 /** Znacznik bloku danych z zapytaniem personelu. */
 const QUERY_TAG = "zapytanie";
 
-/** Znaczniki bloku (otwierający i zamykający) w dowolnej wielkości liter i z odstępami. */
-const QUERY_TAG_PATTERN = /<\s*\/?\s*zapytanie\s*>/gi;
-
 /**
- * Zapytanie personelu w znacznikach `<zapytanie>`. Znaczniki wpisane
- * w samo zapytanie są usuwane, żeby treść nie mogła zamknąć bloku danych
- * i udawać dalszej części promptu.
+ * Zapytanie personelu w znacznikach `<zapytanie>`. Każdy `<` i `>`
+ * w zapytaniu zamieniamy na `‹` i `›`, więc w treści nie ma żadnego
+ * znacznika — także takiego, który powstałby po usunięciu zagnieżdżonego
+ * (`<zapy<zapytanie>tanie>`). Treść nie może zamknąć bloku danych i udawać
+ * dalszej części promptu.
  */
 export function wrapSearchQuery(query: string): string {
-  const content = query.replace(QUERY_TAG_PATTERN, "");
+  const content = query.replace(/</g, "‹").replace(/>/g, "›");
   return `<${QUERY_TAG}>\n${content}\n</${QUERY_TAG}>`;
 }
 

@@ -35,16 +35,15 @@ const requestSchema = z.object({
 /** Znacznik bloku danych wizyty w zapytaniu do modelu. */
 const VISIT_DATA_TAG = "dane_wizyty";
 
-/** Znaczniki bloku (otwierający i zamykający) w dowolnej wielkości liter i z odstępami. */
-const VISIT_DATA_TAG_PATTERN = /<\s*\/?\s*dane_wizyty\s*>/gi;
-
 /**
  * Dane wizyty (notatki, historia, nazwy) w znacznikach `<dane_wizyty>`.
- * Znaczniki wpisane w same dane są usuwane, żeby notatka nie mogła zamknąć
+ * Każdy `<` i `>` w danych zamieniamy na `‹` i `›`, więc w danych nie ma
+ * żadnego znacznika — także takiego, który powstałby po usunięciu
+ * zagnieżdżonego (`<dane_<dane_wizyty>wizyty>`). Notatka nie może zamknąć
  * bloku danych i udawać dalszej części promptu.
  */
 function wrapVisitData(content: string): string {
-  const safe = content.replace(VISIT_DATA_TAG_PATTERN, "");
+  const safe = content.replace(/</g, "‹").replace(/>/g, "›");
   return `<${VISIT_DATA_TAG}>\n${safe}\n</${VISIT_DATA_TAG}>`;
 }
 
