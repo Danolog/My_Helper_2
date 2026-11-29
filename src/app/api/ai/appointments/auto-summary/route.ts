@@ -14,6 +14,7 @@ import {
   getSalonContext,
   trackAIUsage,
 } from "@/lib/ai/openrouter";
+import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import {
@@ -76,20 +77,12 @@ function withoutNoDataEntries(summary: VisitSummary): VisitSummary {
   };
 }
 
-/** Znacznik bloku danych wizyty w zapytaniu do modelu. */
-const VISIT_DATA_TAG = "dane_wizyty";
-
 /**
- * Dane wizyty (notatki, historia, nazwy) w znacznikach `<dane_wizyty>`.
- * Każdy `<` i `>` w danych zamieniamy na `‹` i `›`, więc w danych nie ma
- * żadnego znacznika — także takiego, który powstałby po usunięciu
- * zagnieżdżonego (`<dane_<dane_wizyty>wizyty>`). Notatka nie może zamknąć
- * bloku danych i udawać dalszej części promptu.
+ * Znacznik bloku danych wizyty (notatki, historia, nazwy) w zapytaniu do
+ * modelu; treść zabezpiecza `wrapUntrustedData`, więc notatka nie zamknie
+ * bloku danych i nie będzie udawać dalszej części promptu.
  */
-function wrapVisitData(content: string): string {
-  const safe = content.replace(/</g, "‹").replace(/>/g, "›");
-  return `<${VISIT_DATA_TAG}>\n${safe}\n</${VISIT_DATA_TAG}>`;
-}
+const VISIT_DATA_TAG = "dane_wizyty";
 
 /**
  * Prompt systemowy podsumowania. Bez danych wpisanych przez salon (nazwa
@@ -294,7 +287,7 @@ export async function POST(req: Request) {
       const result = await generateText({
         model,
         system: buildSummarySystemPrompt(industryLabel),
-        prompt: wrapVisitData(contextParts.join("\n\n")),
+        prompt: wrapUntrustedData(VISIT_DATA_TAG, contextParts.join("\n\n")),
         maxOutputTokens: 1000,
         experimental_output: Output.object({ schema: visitSummarySchema }),
       });
