@@ -178,7 +178,7 @@ const OPENROUTER_TEXT_EXCEPTIONS: Array<{ path: string; pattern: RegExp; reason:
     reason: "historyczny klucz kosztu w COST_MAP — stare wiersze nadal liczą się do budżetu",
   },
   {
-    path: "src/app/dashboard/ai-usage/page.tsx",
+    path: "src/lib/ai/provider-labels.ts",
     pattern: /openrouter: "OpenRouter \(archiwum\)",/g,
     reason: "etykieta archiwalna dostawcy w raporcie zużycia (tylko dane historyczne)",
   },

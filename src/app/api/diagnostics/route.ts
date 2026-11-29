@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkVertexConfig } from "@/lib/ai/vertex-config";
 import { requirePlatformAdmin, isAuthError } from "@/lib/auth-middleware";
 import { resolveStorageDriver } from "@/lib/storage";
 import { checkDatabase } from "@/lib/server/system";
@@ -44,7 +45,6 @@ export async function GET(req: Request) {
     GOOGLE_CLIENT_ID: Boolean(process.env.GOOGLE_CLIENT_ID),
     GOOGLE_CLIENT_SECRET: Boolean(process.env.GOOGLE_CLIENT_SECRET),
     // Tylko obecność: identyfikator projektu chmury nie trafia do odpowiedzi.
-    // Bez importu model.ts, żeby diagnostyka nie ładowała SDK Vertex AI.
     GOOGLE_VERTEX_PROJECT: Boolean(process.env.GOOGLE_VERTEX_PROJECT),
     NEXT_PUBLIC_APP_URL: Boolean(process.env.NEXT_PUBLIC_APP_URL),
   } as const;
@@ -109,8 +109,10 @@ export async function GET(req: Request) {
 
   const authConfigured =
     env.BETTER_AUTH_SECRET && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
-  // Bez wywołania modelu: wystarczy projekt Vertex AI (konto usługi daje platforma).
-  const aiConfigured = env.GOOGLE_VERTEX_PROJECT;
+  // Bez wywołania modelu: ta sama kontrola co w getChatModel() (klucz w pliku,
+  // brak projektu, zły format), z modułu bez importów, więc bez SDK Vertex AI.
+  // Do odpowiedzi idzie tylko true/false, bez powodu i bez wartości projektu.
+  const aiConfigured = checkVertexConfig().ok;
 
   // Storage configuration check
   // Sterownik magazynu (C2b): gcs/vercel-blob = trwały; local lub błąd konfiguracji = nie
