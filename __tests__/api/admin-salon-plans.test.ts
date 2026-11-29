@@ -209,6 +209,19 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
     expect(f.state.transactions).toBe(1);
   });
 
+  it.each(["pro", "basic"] as const)(
+    "przełączenie na %s nie zmienia opcji podsumowania wizyty: jedyny zapis to plan_id w salon_subscriptions",
+    async (plan) => {
+      queueHappyPath(currentRow({ planId: plan === "pro" ? PLAN_BASIC.id : PLAN_PRO.id }));
+
+      expect((await post({ salonId: SALON_ID, plan })).status).toBe(200);
+
+      // Żadnego zapisu do `salons` (tam jest settingsJson z opcją).
+      expect(f.committed.map((w) => w.table)).toEqual(["salon_subscriptions"]);
+      expect(JSON.stringify(f.committed)).not.toMatch(/aiVisitSummary|settings/i);
+    }
+  );
+
   it("200: Pro → Basic (drugi kierunek), status active zostaje", async () => {
     queueHappyPath(currentRow({ planId: PLAN_PRO.id, status: "active", trialEndsAt: null }));
 

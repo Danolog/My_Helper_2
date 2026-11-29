@@ -15,6 +15,10 @@ import {
   trackAIUsage,
 } from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
+import {
+  AI_VISIT_SUMMARY_DISABLED,
+  AI_VISIT_SUMMARY_DISABLED_MESSAGE,
+} from "@/lib/ai/visit-summary-option";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import {
@@ -26,9 +30,13 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { readSalonVisitSummaryOption } from "@/lib/server/visit-summary-option";
 
 /** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
 const AI_FEATURE = "auto_summary";
+
+/** Ogólny tekst 500 trasy (błędy bazy). */
+const SUMMARY_FAILED_MESSAGE = "Blad podczas generowania podsumowania. Sprobuj ponownie.";
 
 const requestSchema = z.object({
   appointmentId: z.string().uuid("Nieprawidlowy format ID wizyty"),
@@ -113,6 +121,29 @@ export async function POST(req: Request) {
   const proResult = await requireProAI();
   if (isProAIError(proResult)) return proResult;
   const { salonId } = proResult;
+
+  // Opcja salonu przed body, odczytem wizyty i modelem: bez włączenia przez
+  // właściciela (przy bieżącej wersji ostrzeżenia) notatki nie są czytane
+  // i nie trafiają do modelu. Plan Pro sam nie daje dostępu. Odczyt z bazy
+  // przy każdym żądaniu; brak wiersza salonu albo obcy kształt zapisu to
+  // wyłączenie.
+  let enabled: boolean;
+  try {
+    enabled = (await readSalonVisitSummaryOption(salonId))?.enabled === true;
+  } catch (error) {
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.error("[AI Appointments] Error reading visit summary option", {
+      errorName,
+      code: errorCode,
+    });
+    return Response.json({ error: SUMMARY_FAILED_MESSAGE }, { status: 500 });
+  }
+  if (!enabled) {
+    return Response.json(
+      { code: AI_VISIT_SUMMARY_DISABLED, error: AI_VISIT_SUMMARY_DISABLED_MESSAGE },
+      { status: 403 },
+    );
+  }
 
   // Parse request body
   let body: unknown;
@@ -331,9 +362,6 @@ export async function POST(req: Request) {
       errorName,
       code: errorCode,
     });
-    return Response.json(
-      { error: "Blad podczas generowania podsumowania. Sprobuj ponownie." },
-      { status: 500 },
-    );
+    return Response.json({ error: SUMMARY_FAILED_MESSAGE }, { status: 500 });
   }
 }
