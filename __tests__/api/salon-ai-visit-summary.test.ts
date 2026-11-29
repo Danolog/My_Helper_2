@@ -160,10 +160,54 @@ describe("GET /api/salon/ai-visit-summary", () => {
     expect(m.rlsSalonIds()).toEqual([]);
   });
 
-  it.each(["receptionist", "employee"] as const)("403 dla roli %s", async (role) => {
-    m.asStaffOf(SALON_A, role);
-    expect((await GET()).status).toBe(403);
-    expect(m.rlsSalonIds()).toEqual([]);
+  it.each(["receptionist", "employee"] as const)(
+    "200 dla roli %s: tylko { enabled } — bez daty, wersji, historii i changedBy",
+    async (role) => {
+      m.asStaffOf(SALON_A, role);
+      m.txRows.push([
+        {
+          option: {
+            enabled: true,
+            noticeVersion: AI_VISIT_SUMMARY_NOTICE_VERSION,
+            changedAt: FIXED_NOW.toISOString(),
+            changedBy: OWNER_ID,
+            history: [{ enabled: true, changedBy: OWNER_ID }],
+          },
+        },
+      ]);
+
+      const res = await GET();
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({ success: true, data: { enabled: true } });
+      expect(Object.keys(body.data)).toEqual(["enabled"]);
+      const text = JSON.stringify(body);
+      for (const hidden of [
+        OWNER_ID,
+        AI_VISIT_SUMMARY_NOTICE_VERSION,
+        FIXED_NOW.toISOString(),
+        "history",
+        "current",
+        "changedAt",
+        "noticeVersion",
+      ]) {
+        expect(text).not.toContain(hidden);
+      }
+      // Odczyt w kontekście salonu z sesji pracownika.
+      expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
+    }
+  );
+
+  it.each([
+    ["wyłączona", { enabled: false, noticeVersion: AI_VISIT_SUMMARY_NOTICE_VERSION }],
+    ["przy starszej wersji ostrzeżenia", { enabled: true, noticeVersion: "2026-01-01" }],
+    ["bez klucza", null],
+  ])("200 dla recepcji: opcja %s → { enabled: false }", async (_label, option) => {
+    m.asStaffOf(SALON_A, "receptionist");
+    m.txRows.push([{ option }]);
+
+    expect((await (await GET()).json()).data).toEqual({ enabled: false });
   });
 
   it("404: konto bez salonu", async () => {

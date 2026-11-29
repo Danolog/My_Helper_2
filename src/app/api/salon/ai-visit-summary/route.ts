@@ -18,9 +18,11 @@ import { forSalon } from "@/lib/server/repository";
 /**
  * /api/salon/ai-visit-summary — opcja podsumowania wizyty (AI) salonu.
  *
- * Włączenie to polecenie administratora danych (salonu), więc wydać je może
- * wyłącznie właściciel salonu z sesji: recepcja i pracownik 403, salonu nie
- * bierzemy z żądania (requireSalonStaff: 401 bez sesji, 404 konto bez salonu).
+ * Włączenie to polecenie administratora danych (salonu), więc wydać je (PUT)
+ * może wyłącznie właściciel salonu z sesji: recepcja i pracownik 403. Odczyt
+ * (GET) ma każdy personel salonu, ale poza właścicielem tylko `{ enabled }`.
+ * Salonu nie bierzemy z żądania (requireSalonStaff: 401 bez sesji, 404 konto
+ * bez salonu).
  * Włączenie wymaga wersji ostrzeżenia równej bieżącej (inna — 409
  * `NOTICE_OUTDATED`); wyłączenie działa bez wersji.
  *
@@ -35,7 +37,7 @@ import { forSalon } from "@/lib/server/repository";
  * W logu tylko `salonId`, `enabled`, `noticeVersion`.
  */
 
-/** Tylko właściciel — `roles: []` wyklucza recepcję i pracownika. */
+/** Zapis tylko właściciel — `roles: []` wyklucza recepcję i pracownika. */
 const OWNER_ONLY = { roles: [] } as const;
 
 /**
@@ -78,12 +80,17 @@ function nextOptionValue(change: VisitSummaryOptionChange) {
   return sql`${entry}::jsonb || jsonb_build_object('history', ${history})`;
 }
 
-/** GET — `{ enabled, current, changedAt }` salonu z sesji (bez historii). */
+/**
+ * GET — stan opcji salonu z sesji, bez historii. Właściciel dostaje
+ * `{ enabled, current, changedAt }`; recepcja i pracownik tylko `{ enabled }`
+ * (interfejs wyłącza im przycisk podsumowania), bez daty i wersji.
+ */
 export async function GET() {
   try {
-    const guard = await requireSalonStaff(OWNER_ONLY);
+    // Każdy personel salonu z sesji; zakres odpowiedzi zależy od roli.
+    const guard = await requireSalonStaff();
     if (guard.error) return guard.error;
-    const { salonId } = guard.ctx;
+    const { salonId, role } = guard.ctx;
 
     // Czytamy tylko poddrzewo opcji — reszta ustawień salonu jest tu zbędna.
     const [salon] = await forSalon(salonId).raw((tx) =>
@@ -95,9 +102,10 @@ export async function GET() {
     );
     if (!salon) return salonNotFound();
 
+    const option = readVisitSummaryOption({ [AI_VISIT_SUMMARY_KEY]: salon.option });
     return NextResponse.json({
       success: true,
-      data: readVisitSummaryOption({ [AI_VISIT_SUMMARY_KEY]: salon.option }),
+      data: role === "owner" ? option : { enabled: option.enabled },
     });
   } catch (error) {
     logger.error("[AiVisitSummary API] GET Error", { error });
