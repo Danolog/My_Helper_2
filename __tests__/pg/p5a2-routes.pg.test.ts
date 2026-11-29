@@ -74,6 +74,17 @@ vi.mock("@/lib/subscription", async (orig) => ({
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
+// Moduł życzeń urodzinowych jest zamrożony (bramka w handlerze, pilnuje jej
+// frozen-routes-guard); tu sprawdzamy izolację salonów samej trasy. Pozostałe
+// trasy w pliku nie pytają o ten moduł, reszta modułów bez zmian.
+vi.mock("@/lib/features", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/features")>();
+  return {
+    ...actual,
+    isModuleFrozen: (key: Parameters<typeof actual.isModuleFrozen>[0]) =>
+      key === "clientMarketing" ? false : actual.isModuleFrozen(key),
+  };
+});
 
 const SECRET = "it-p5a2-cron-secret";
 const RUN = randomUUID().slice(0, 8);
