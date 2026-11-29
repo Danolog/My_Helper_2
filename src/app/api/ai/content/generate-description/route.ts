@@ -48,7 +48,8 @@ Zasady:
 Tekst jest publiczny, więc:
 - Bez obietnic zdrowotnych i gwarancji efektu. Nie używaj zwrotów takich jak „gwarantowany”, „gwarancja efektu”, „trwale usuwa”, „leczy”, „na zawsze”, „bez ryzyka”.
 - Bez superlatywów o salonie i usłudze (np. „najlepszy”, „numer jeden”, „najskuteczniejszy”) i bez porównań z innymi salonami.
-- Przy usługach medycznych i estetycznych (np. zabiegi z igłą, laserem, kwasami, medycyna estetyczna) pisz ostrożnie: efekt „może” się pojawić i zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Nie pisz o chorobach ani o leczeniu.`;
+- Przy zabiegach, które ingerują w skórę lub ciało (np. iniekcje, medycyna estetyczna, zabiegi laserowe), pisz ostrożnie: efekt „może” się pojawić i zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Przy pozostałych usługach (np. strzyżenie, koloryzacja, manicure) pisz normalnie, bez zastrzeżeń medycznych. Nie pisz o chorobach ani o leczeniu.
+- Nie wymieniaj leków ani substancji wydawanych na receptę, także nazw handlowych, nawet jeśli są w nazwie usługi albo w innych danych; pisz ogólnie o rodzaju zabiegu (np. „zabieg z toksyną” zamiast nazwy handlowej).`;
 }
 
 export async function POST(req: Request) {

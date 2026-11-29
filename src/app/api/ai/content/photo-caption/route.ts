@@ -214,14 +214,15 @@ ${includeHashtags ? `- ${platformConfig.hashtagGuide}; umieść je na samym koń
 - Podpis ma być gotowy do skopiowania i wklejenia: bez komentarzy, uwag i instrukcji.
 - Bez nawiasów kwadratowych i miejsc do uzupełnienia typu [nazwa salonu]: użyj danych z bloku.
 - Nawiąż naturalnie do wykonanej usługi i zastosowanych technik; produkty i techniki wpleć w tekst, nie jako suchą listę.
-- Przy zdjęciu przed/po pokaż metamorfozę i efekt końcowy.
+- Przy zdjęciu przed/po pokaż metamorfozę jako efekt usługi (np. kolor, cięcie, kształt paznokci, stylizacja).
 - Zachęć do umówienia wizyty albo kontaktu z salonem.
 
 Podpis jest publiczny, więc:
-- Nie przenoś do podpisu danych klienta ani informacji o jego zdrowiu z opisu zdjęcia (np. imię lub wygląd klientki, reakcja skóry, alergia, choroba, ciąża, przyjmowane leki, przebieg gojenia). Pisz o usłudze i efekcie, nie o konkretnej osobie.
+- Nie przenoś do podpisu danych klienta ani informacji o jego zdrowiu z opisu zdjęcia (np. imię klientki, reakcja skóry, alergia, choroba, ciąża, przyjmowane leki, przebieg gojenia). Opisuj efekt usługi, nie cechy wyglądu osoby: bez cech ciała, wieku i wyglądu poza efektem usługi.
 - Bez obietnic zdrowotnych i gwarancji efektu. Nie używaj zwrotów takich jak „gwarantowany”, „gwarancja efektu”, „trwale usuwa”, „leczy”, „na zawsze”, „bez ryzyka”.
 - Bez superlatywów o salonie i usłudze (np. „najlepszy”, „numer jeden”, „najskuteczniejszy”) i bez porównań z innymi salonami.
-- Przy usługach medycznych i estetycznych pisz ostrożnie: efekt zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Nie pisz o chorobach ani o leczeniu.`;
+- Przy zabiegach, które ingerują w skórę lub ciało (np. iniekcje, medycyna estetyczna, zabiegi laserowe), pisz ostrożnie: efekt „może” się pojawić i zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Przy pozostałych usługach (np. strzyżenie, koloryzacja, manicure) pisz normalnie, bez zastrzeżeń medycznych. Nie pisz o chorobach ani o leczeniu.
+- Nie wymieniaj leków ani substancji wydawanych na receptę, także nazw handlowych, nawet jeśli są w nazwie usługi albo w innych danych; pisz ogólnie o rodzaju zabiegu (np. „zabieg z toksyną” zamiast nazwy handlowej).`;
 
   const userMessage = `Wygeneruj podpis do zdjęcia na podstawie danych:\n\n${wrapUntrustedData(PHOTO_DATA_TAG, photoContextParts.join("\n"))}\n\nOdpowiedz samym tekstem podpisu, bez dodatkowych komentarzy.`;
 

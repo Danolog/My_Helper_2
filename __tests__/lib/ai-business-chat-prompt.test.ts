@@ -57,6 +57,25 @@ describe("buildBusinessChatSystemPrompt — konkurencja", () => {
     expect(text).toMatch(/nie masz takich danych/);
   });
 
+  it("after 'no competitor data' moves on to judging the price on the salon's own data", () => {
+    const text = prompt();
+    const noData = text.indexOf("nie masz takich danych");
+    const ownData = text.indexOf("przejdź do oceny ceny na danych salonu");
+    expect(noData).toBeGreaterThan(-1);
+    expect(ownData).toBeGreaterThan(noData);
+    for (const signal of ["popularność usługi", "obłożenie", "marżę"]) {
+      expect(text).toContain(signal);
+    }
+    // Marża i obłożenie nie wynikają z danych czatu — tylko z liczb właściciela.
+    expect(text).toMatch(/gdy właściciel poda koszty/);
+  });
+
+  it("offers to compare competitor prices that the owner types in", () => {
+    const text = prompt();
+    expect(text).toMatch(/jeśli właściciel wpisze ceny z okolicy, które zna, porównasz je z cennikiem salonu/);
+    expect(text).toMatch(/ceny tylko kilku najpopularniejszych usług/);
+  });
+
   it("allows general industry knowledge only marked as general information, without made-up numbers", () => {
     const text = prompt();
     expect(text).toMatch(/ogólne informacje o branży/);

@@ -68,6 +68,12 @@ import { logger } from "@/lib/logger";
 
 const DESCRIPTION = "Profesjonalna koloryzacja, ktora podkresli naturalny blask wlosow.";
 
+/** Zasady wspólne z podpisem zdjęcia — w obu promptach to samo brzmienie. */
+const MEDICAL_CAVEAT_RULE =
+  "Przy zabiegach, które ingerują w skórę lub ciało (np. iniekcje, medycyna estetyczna, zabiegi laserowe), pisz ostrożnie: efekt „może” się pojawić i zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Przy pozostałych usługach (np. strzyżenie, koloryzacja, manicure) pisz normalnie, bez zastrzeżeń medycznych. Nie pisz o chorobach ani o leczeniu.";
+const PRESCRIPTION_DRUG_RULE =
+  "Nie wymieniaj leków ani substancji wydawanych na receptę, także nazw handlowych, nawet jeśli są w nazwie usługi albo w innych danych; pisz ogólnie o rodzaju zabiegu (np. „zabieg z toksyną” zamiast nazwy handlowej).";
+
 /** Model of the current test; `getChatModel()` returns it. */
 let model: MockLanguageModelV2;
 
@@ -272,8 +278,31 @@ describe("POST /api/ai/content/generate-description", () => {
       }
       expect(system).toMatch(/obietnic zdrowotnych/);
       expect(system).toMatch(/porównań z innymi/);
-      expect(system).toMatch(/usługach medycznych i estetycznych/);
       expect(system).toMatch(/specjalist/);
+    });
+
+    it("limits medical caveats to treatments that intervene in the skin or body", async () => {
+      setupAuthenticatedPro();
+
+      await postDescription();
+
+      const { system } = sentRequest(model);
+      // To samo zdanie co w podpisie zdjęcia.
+      expect(system).toContain(MEDICAL_CAVEAT_RULE);
+      expect(system).not.toMatch(/usługach medycznych i estetycznych/);
+    });
+
+    it("forbids naming prescription drugs, also when the service name contains one", async () => {
+      setupAuthenticatedPro();
+
+      // Wymyślona nazwa handlowa w nazwie usługi zostaje w danych: zakaz jest w prompcie, nie filtr.
+      await postDescription({ serviceName: "Zabieg Lumiferon na zmarszczki" });
+
+      const { system, prompt } = sentRequest(model);
+      // To samo zdanie co w podpisie zdjęcia.
+      expect(system).toContain(PRESCRIPTION_DRUG_RULE);
+      expect(system).not.toContain("Lumiferon");
+      expect(dataBlock(prompt)).toContain("Nazwa usługi: Zabieg Lumiferon na zmarszczki");
     });
 
     it("is written with Polish letters", async () => {

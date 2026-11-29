@@ -132,6 +132,12 @@ function setupAuthenticatedPro() {
   });
 }
 
+/** Zasady wspólne z opisem usługi — w obu promptach to samo brzmienie. */
+const MEDICAL_CAVEAT_RULE =
+  "Przy zabiegach, które ingerują w skórę lub ciało (np. iniekcje, medycyna estetyczna, zabiegi laserowe), pisz ostrożnie: efekt „może” się pojawić i zależy od indywidualnych cech, a o doborze zabiegu decyduje specjalista po konsultacji. Przy pozostałych usługach (np. strzyżenie, koloryzacja, manicure) pisz normalnie, bez zastrzeżeń medycznych. Nie pisz o chorobach ani o leczeniu.";
+const PRESCRIPTION_DRUG_RULE =
+  "Nie wymieniaj leków ani substancji wydawanych na receptę, także nazw handlowych, nawet jeśli są w nazwie usługi albo w innych danych; pisz ogólnie o rodzaju zabiegu (np. „zabieg z toksyną” zamiast nazwy handlowej).";
+
 /** Model of the current test; `getChatModel()` returns it. */
 let model: MockLanguageModelV2;
 
@@ -476,7 +482,45 @@ describe("POST /api/ai/content/photo-caption", () => {
       }
       expect(system).toMatch(/obietnic zdrowotnych/);
       expect(system).toMatch(/porównań z innymi/);
-      expect(system).toMatch(/usługach medycznych i estetycznych/);
+    });
+
+    it("limits medical caveats to treatments that intervene in the skin or body", async () => {
+      setupAuthenticatedPro();
+
+      const { system } = await callAndGetRequest(makeRow());
+
+      // To samo zdanie co w opisie usługi.
+      expect(system).toContain(MEDICAL_CAVEAT_RULE);
+      expect(system).not.toMatch(/usługach medycznych i estetycznych/);
+    });
+
+    it("describes the effect of the service, not the person's appearance", async () => {
+      setupAuthenticatedPro();
+
+      const { system } = await callAndGetRequest(makeRow());
+
+      expect(system).toContain(
+        "Przy zdjęciu przed/po pokaż metamorfozę jako efekt usługi (np. kolor, cięcie, kształt paznokci, stylizacja).",
+      );
+      expect(system).toContain(
+        "Opisuj efekt usługi, nie cechy wyglądu osoby: bez cech ciała, wieku i wyglądu poza efektem usługi.",
+      );
+      expect(system).not.toMatch(/pokaż metamorfozę i efekt końcowy/);
+    });
+
+    it("forbids naming prescription drugs, also when the service or products contain one", async () => {
+      setupAuthenticatedPro();
+
+      // Wymyślona nazwa handlowa zostaje w danych: zakaz jest w prompcie, nie filtr.
+      const { system, prompt } = await callAndGetRequest(
+        makeRow({ serviceName: "Zabieg Lumiferon", productsUsed: "Lumiferon 50 j." }),
+      );
+
+      // To samo zdanie co w opisie usługi.
+      expect(system).toContain(PRESCRIPTION_DRUG_RULE);
+      expect(system).not.toContain("Lumiferon");
+      expect(dataBlock(prompt)).toContain("Wykonana usługa: Zabieg Lumiferon");
+      expect(dataBlock(prompt)).toContain("Użyte produkty: Lumiferon 50 j.");
     });
 
     it("is written with Polish letters and without the old typo", async () => {
