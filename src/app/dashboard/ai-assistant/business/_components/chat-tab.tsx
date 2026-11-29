@@ -1,7 +1,9 @@
 "use client";
 
+import { useId } from "react";
 import { Brain, Loader2, Send, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { AI_STAFF_INPUT_NOTICE } from "@/components/dashboard/command-palette";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CopyButton } from "./copy-button";
@@ -30,6 +32,7 @@ export function ChatTab({
   chatEndRef,
   inputRef,
 }: ChatTabProps) {
+  const noticeId = useId();
   return (
     <Card className="border-0 shadow-none">
       <CardContent className="p-0">
@@ -129,6 +132,7 @@ export function ChatTab({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Zapytaj o wyniki salonu..."
+              aria-describedby={noticeId}
               className="flex-1 p-2.5 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-sm"
               disabled={loading}
             />
@@ -143,6 +147,9 @@ export function ChatTab({
               )}
             </Button>
           </form>
+          <p id={noticeId} className="mt-2 text-xs text-muted-foreground">
+            {AI_STAFF_INPUT_NOTICE}
+          </p>
           {messages.length > 0 && (
             <div className="flex justify-end mt-2">
               <Button
