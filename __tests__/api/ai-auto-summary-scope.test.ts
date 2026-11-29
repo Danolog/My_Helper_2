@@ -18,8 +18,8 @@
  * Granica: kontekst salonu (`getSalonContext`) jest atrapą z dwoma polami,
  * więc nowe pole z tej funkcji nie dostanie znacznika.
  * Rozdzielenia salonów przez RLS ten test nie sprawdza (transakcja jest
- * atrapą); pilnują go testy RLS. Treść fragmentów `sql` w warunkach nie jest
- * przypięta, tylko ich obecność.
+ * atrapą); pilnują go testy RLS. Treść fragmentów `sql` w warunkach
+ * i w `select` nie jest przypięta, tylko ich obecność.
  *
  * Zakres jest trzymany per `AI_VISIT_SUMMARY_NOTICE_VERSION`. Czerwony wynik
  * znaczy, że zakres się zmienił. Co zrobić:
@@ -29,10 +29,22 @@
  *    włączoną przy starszej wersji przestaną wysyłać dane, dopóki właściciel
  *    nie potwierdzi nowej treści.
  * 2. Zmiana nie była zamierzona: cofnij ją w trasie.
- * 3. Zmiana tylko zawęża zakres (mniej kolumn, mniej pól w zapytaniu albo
- *    dodatkowy warunek, przez który do modelu trafia mniej wierszy):
- *    ostrzeżenie dalej mówi prawdę, więc jego treść i wersja zostają. Popraw
- *    wpis bieżącej wersji i w opisie zmiany napisz, że zakres się zwęża.
+ * 3. Zmiana tylko zawęża zakres. Nowy wpis bieżącej wersji powstaje ze
+ *    starego wyłącznie przez:
+ *    - usunięcie pozycji z `sentFields`,
+ *    - usunięcie kolumny z `selects` albo zamianę `tabela.*` na listę kolumn
+ *      tej samej tabeli,
+ *    - obniżenie wartości w `limits`,
+ *    - dopisanie warunku do istniejącego `and(...)` w `wheres`,
+ *    - usunięcie całego odczytu (jego pozycji w `selects`, `limits`
+ *      i `wheres` naraz).
+ *    Żaden istniejący warunek nie zmienia brzmienia ani nie znika, nic nie
+ *    dochodzi do `selects` i `sentFields`. Ostrzeżenie dalej mówi prawdę,
+ *    więc jego treść i wersja zostają. Popraw wpis, przy każdej zmienionej
+ *    pozycji dopisz komentarz, co zawęża, a w opisie zmiany napisz, że zakres
+ *    się zwęża. Zmiana wpisu bieżącej wersji wymaga recenzji zgodności.
+ *    Każda inna zmiana (zamiana kolumny, inne złączenie, zmiana istniejącego
+ *    warunku, nowy odczyt) to punkt 1 albo 2, nawet jeśli wydaje się węższa.
  * Poza punktem 3 nie poprawiaj wpisu bieżącej wersji tak, żeby pasował do
  * nowego zakresu.
  */
