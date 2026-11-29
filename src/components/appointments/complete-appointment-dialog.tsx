@@ -32,6 +32,11 @@ import { mutationFetch } from "@/lib/api-client";
 // Moduł bez importów serwerowych — bezpieczny w kodzie klienta.
 import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
 import { DEFAULT_COMMISSION_RATE } from "@/lib/constants";
+import {
+  VisitSummaryAvailabilityNote,
+  useVisitSummaryAvailability,
+  visitSummaryDisabledMessage,
+} from "./visit-summary-availability";
 
 /**
  * Metody płatności — ta sama lista co `APPOINTMENT_PAYMENT_METHODS` w
@@ -205,6 +210,8 @@ export function CompleteAppointmentDialog({
   const [completedSuccessfully, setCompletedSuccessfully] = useState(false);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [aiSummaryText, setAiSummaryText] = useState<string | null>(null);
+  // Opcję salonu czytamy dopiero po zakończeniu wizyty — wtedy pojawia się przycisk.
+  const summaryAvailability = useVisitSummaryAvailability(open && completedSuccessfully);
 
   const [formAppointmentId, setFormAppointmentId] = useState(appointment.id);
   // Czyszczenie pól odłożone do końca animacji zamknięcia.
@@ -222,6 +229,7 @@ export function CompleteAppointmentDialog({
   }, [appointment.id]);
 
   const handleGenerateAISummary = async () => {
+    if (!summaryAvailability.canGenerate) return;
     setGeneratingSummary(true);
     try {
       const res = await fetch("/api/ai/appointments/auto-summary", {
@@ -230,9 +238,14 @@ export function CompleteAppointmentDialog({
         body: JSON.stringify({ appointmentId: appointment.id }),
       });
       const data = await res.json();
+      const disabledMessage = visitSummaryDisabledMessage(data);
       if (data.success && data.summary) {
         setAiSummaryText(data.summary.fullSummary);
         toast.success("Podsumowanie AI wygenerowane");
+      } else if (disabledMessage) {
+        // Opcję wyłączono po otwarciu okna: tekst serwera, przycisk nieaktywny.
+        summaryAvailability.markDisabled();
+        toast.error(disabledMessage);
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
         toast.error("Podsumowanie AI dostępne tylko w Planie Pro");
       } else {
@@ -451,26 +464,29 @@ export function CompleteAppointmentDialog({
                   <p className="text-sm text-muted-foreground">{aiSummaryText}</p>
                 </div>
               ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleGenerateAISummary}
-                  disabled={generatingSummary}
-                  className="w-full"
-                  data-testid="generate-summary-btn"
-                >
-                  {generatingSummary ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Generowanie podsumowania...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4 mr-2" />
-                      Generuj podsumowanie AI
-                    </>
-                  )}
-                </Button>
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleGenerateAISummary}
+                    disabled={generatingSummary || !summaryAvailability.canGenerate}
+                    className="w-full"
+                    data-testid="generate-summary-btn"
+                  >
+                    {generatingSummary ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Generowanie podsumowania...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-4 w-4 mr-2" />
+                        Generuj podsumowanie AI
+                      </>
+                    )}
+                  </Button>
+                  <VisitSummaryAvailabilityNote state={summaryAvailability.state} />
+                </>
               )}
             </div>
 

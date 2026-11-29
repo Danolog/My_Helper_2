@@ -11,6 +11,7 @@ import {
   Crown,
   Blocks,
   Link2,
+  Sparkles,
 } from "lucide-react";
 import { useModules } from "@/components/dashboard/modules-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
@@ -46,6 +47,12 @@ const SETTINGS_ITEMS = [
     description: "Kanały powiadomień: przypomnienia SMS i potwierdzenia płatności",
     href: "/dashboard/settings/notifications",
     icon: Bell,
+  },
+  {
+    label: "Funkcje AI",
+    description: "Podsumowanie wizyty (AI): włączenie i dane wysyłane do Google",
+    href: "/dashboard/settings/ai",
+    icon: Sparkles,
   },
   {
     label: "Program lojalnosciowy",

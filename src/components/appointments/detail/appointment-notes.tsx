@@ -8,6 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { mutationFetch } from "@/lib/api-client";
+import {
+  VisitSummaryAvailabilityNote,
+  useVisitSummaryAvailability,
+  visitSummaryDisabledMessage,
+} from "../visit-summary-availability";
 import type { AppointmentDetail } from "./types";
 
 interface AISummary {
@@ -32,8 +37,11 @@ export function AppointmentNotes({
   const [savingNotes, setSavingNotes] = useState(false);
   const [aiSummary, setAiSummary] = useState<AISummary | null>(null);
   const [generatingSummary, setGeneratingSummary] = useState(false);
+  // Opcję salonu czytamy tylko dla zakończonej wizyty — tylko tam jest przycisk.
+  const summaryAvailability = useVisitSummaryAvailability(appointment.status === "completed");
 
   const handleGenerateSummary = async () => {
+    if (!summaryAvailability.canGenerate) return;
     setGeneratingSummary(true);
     try {
       const res = await fetch("/api/ai/appointments/auto-summary", {
@@ -42,8 +50,13 @@ export function AppointmentNotes({
         body: JSON.stringify({ appointmentId: appointment.id }),
       });
       const data = await res.json();
+      const disabledMessage = visitSummaryDisabledMessage(data);
       if (data.success && data.summary) {
         setAiSummary(data.summary);
+      } else if (disabledMessage) {
+        // Opcję wyłączono po otwarciu strony: tekst serwera, przycisk nieaktywny.
+        summaryAvailability.markDisabled();
+        toast.error(disabledMessage);
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
         toast.error("Podsumowanie AI dostepne tylko w Planie Pro");
       } else {
@@ -173,13 +186,15 @@ export function AppointmentNotes({
                       variant="ghost"
                       size="sm"
                       onClick={handleGenerateSummary}
-                      disabled={generatingSummary}
+                      disabled={generatingSummary || !summaryAvailability.canGenerate}
+                      data-testid="regenerate-ai-summary-btn"
                     >
                       <Sparkles className="h-3 w-3 mr-1" />
                       Generuj ponownie
                     </Button>
                   </div>
                 </div>
+                <VisitSummaryAvailabilityNote state={summaryAvailability.state} />
 
                 <p className="text-sm text-muted-foreground">
                   {aiSummary.fullSummary}
@@ -218,26 +233,29 @@ export function AppointmentNotes({
                 </p>
               </div>
             ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleGenerateSummary}
-                disabled={generatingSummary}
-                className="w-full"
-                data-testid="generate-ai-summary-btn"
-              >
-                {generatingSummary ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Generowanie podsumowania...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4 mr-2" />
-                    Generuj podsumowanie AI
-                  </>
-                )}
-              </Button>
+              <div className="space-y-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleGenerateSummary}
+                  disabled={generatingSummary || !summaryAvailability.canGenerate}
+                  className="w-full"
+                  data-testid="generate-ai-summary-btn"
+                >
+                  {generatingSummary ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Generowanie podsumowania...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4 mr-2" />
+                      Generuj podsumowanie AI
+                    </>
+                  )}
+                </Button>
+                <VisitSummaryAvailabilityNote state={summaryAvailability.state} />
+              </div>
             )}
           </div>
         )}
