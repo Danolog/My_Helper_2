@@ -133,7 +133,7 @@ export function PhotoLinkDialog({
               {photo.beforePhotoUrl && !photo.afterPhotoUrl
                 ? "Zdjecie PO zabiegu"
                 : "Zdjecie PRZED zabiegiem"}
-              <span className="text-red-500 ml-1">*</span>
+              <span className="text-destructive ml-1">*</span>
             </Label>
             <input
               ref={linkInputRef}
@@ -195,10 +195,10 @@ export function PhotoLinkDialog({
 
           {/* Pair preview */}
           {linkPreview && (
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="p-3 bg-info/10 border border-info/30 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
-                <Link2 className="w-4 h-4 text-blue-600" />
-                <span className="text-sm font-medium text-blue-700">Podglad pary</span>
+                <Link2 className="w-4 h-4 text-info" />
+                <span className="text-sm font-medium text-foreground">Podglad pary</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="relative">

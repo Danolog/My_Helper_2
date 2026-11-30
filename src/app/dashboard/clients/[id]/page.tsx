@@ -316,15 +316,15 @@ export default function ClientProfilePage() {
       {/* Allergy warning banner - displayed prominently when allergies exist */}
       {allergiesList.length > 0 && (
         <div
-          className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-orange-300 bg-orange-50 dark:border-orange-700 dark:bg-orange-950/30"
+          className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-warning/40 bg-warning/10"
           data-testid="allergy-warning-banner"
         >
-          <AlertTriangle className="h-5 w-5 text-orange-600 dark:text-orange-400 mt-0.5 shrink-0" />
+          <AlertTriangle className="h-5 w-5 text-warning mt-0.5 shrink-0" />
           <div>
-            <p className="font-semibold text-orange-800 dark:text-orange-300">
+            <p className="font-semibold text-foreground">
               Uwaga - alergie klienta
             </p>
-            <p className="text-sm text-orange-700 dark:text-orange-400 mt-1">
+            <p className="text-sm text-foreground mt-1">
               {allergiesList.join(", ")}
             </p>
           </div>
@@ -334,15 +334,15 @@ export default function ClientProfilePage() {
       {/* Preferences info banner - displayed when preferences exist */}
       {preferencesList.length > 0 && (
         <div
-          className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-blue-300 bg-blue-50 dark:border-blue-700 dark:bg-blue-950/30"
+          className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-info/40 bg-info/10"
           data-testid="preferences-info-banner"
         >
-          <StickyNote className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
+          <StickyNote className="h-5 w-5 text-info mt-0.5 shrink-0" />
           <div>
-            <p className="font-semibold text-blue-800 dark:text-blue-300">
+            <p className="font-semibold text-foreground">
               Preferencje klienta
             </p>
-            <p className="text-sm text-blue-700 dark:text-blue-400 mt-1">
+            <p className="text-sm text-foreground mt-1">
               {preferencesList.join(", ")}
             </p>
           </div>

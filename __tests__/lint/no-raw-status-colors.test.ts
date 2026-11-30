@@ -50,7 +50,23 @@ const FILES = [
   "src/app/dashboard/settings/ai/_components/ai-visit-summary-section.tsx",
   "src/app/dashboard/settings/notifications/_components/BirthdaySettings.tsx",
   "src/app/dashboard/settings/notifications/_components/NotificationTypeSettings.tsx",
-  "src/app/dashboard/waiting-list/page.tsx"
+  "src/app/dashboard/waiting-list/page.tsx",
+  // Partia 4: galeria, karta klienta (bez zadatków)
+  "src/app/dashboard/clients/[id]/page.tsx",
+  "src/components/clients/client-contact-card.tsx",
+  "src/components/clients/client-health-preferences-card.tsx",
+  "src/components/clients/client-online-booking-block.tsx",
+  "src/components/clients/client-profile-header.tsx",
+  "src/components/clients/client-profile-tab.tsx",
+  "src/components/clients/health-data-consent-form.ts",
+  "src/components/clients/types.ts",
+  "src/components/clients/utils.ts",
+  "src/components/gallery/caption-dialog.tsx",
+  "src/components/gallery/comparison-slider.tsx",
+  "src/components/gallery/gallery-toolbar.tsx",
+  "src/components/gallery/gallery-types.ts",
+  "src/components/gallery/photo-edit-dialog.tsx",
+  "src/components/gallery/photo-enhance-dialog.tsx"
 ];
 
 // Pliki, w których zostały świadomie surowe kolory: gwiazdki ocen (nie status), etykiety
@@ -66,7 +82,21 @@ const PARTIAL_FILES: Record<string, string[]> = {
   "src/app/dashboard/settings/notifications/_components/WeMissYouSettings.tsx": ["bg-amber-50", "bg-amber-950", "border-amber-200", "border-amber-800", "text-amber-600", "text-amber-800", "text-amber-300", "text-amber-600", "border-amber-400", "text-amber-600", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "text-amber-600", "border-amber-300", "text-amber-700", "text-amber-300", "bg-amber-50", "bg-amber-950", "text-amber-600"],
   "src/app/dashboard/booking/_components/package-booking-flow.tsx": ["text-green-600","text-green-600","text-green-600"],
   // „Cena po rabacie” zostaje surowa jak inne ceny; reszta wskaźnika promocji jest na tokenach.
-  "src/app/dashboard/booking/_components/service-select-card.tsx": ["text-green-700","text-green-400"]
+  "src/app/dashboard/booking/_components/service-select-card.tsx": ["text-green-700","text-green-400"],
+  // Partia 4, galeria: znaczniki PRZED/PO i para „Przed / Po” to kategorie zdjęcia (nie status),
+  // tak samo strefy dodawania zdjęcia przed/po i przyciski akcji na zdjęciu; „Ulepsz zdjęcie”
+  // to akcent funkcji AI. Ramki podpowiedzi i stany widoczności przeszły na tokeny.
+  "src/components/gallery/album-manager.tsx": ["bg-blue-600"],
+  "src/components/gallery/gallery-grid.tsx": ["bg-blue-600", "bg-orange-500", "bg-green-500", "bg-blue-500", "bg-blue-600", "bg-blue-500", "bg-blue-600"],
+  "src/components/gallery/photo-lightbox.tsx": ["bg-orange-100", "text-orange-700", "bg-green-100", "text-green-700", "bg-orange-500", "bg-green-500", "text-amber-600", "border-amber-200", "bg-amber-50"],
+  "src/components/gallery/photo-link-dialog.tsx": ["bg-orange-500", "bg-green-500", "bg-green-500", "bg-orange-500", "border-green-300", "border-green-500", "bg-green-50", "border-orange-300", "border-orange-500", "bg-orange-50", "text-green-400", "text-orange-400", "text-green-600", "text-orange-600", "bg-orange-500", "bg-green-500"],
+  "src/components/gallery/photo-upload-dialog.tsx": ["bg-orange-500", "border-orange-300", "border-orange-500", "bg-orange-50", "text-orange-400", "text-orange-600", "bg-green-500", "border-green-300", "border-green-500", "bg-green-50", "text-green-400", "text-green-600", "bg-orange-500", "bg-green-500"],
+  "src/app/(client)/salons/[id]/gallery/_components/gallery-grid.tsx": ["bg-blue-600"],
+  "src/app/(client)/salons/[id]/gallery/_components/gallery-photo-modal.tsx": ["bg-orange-500", "bg-green-500"],
+  // Partia 4, karta klienta: gwiazdka ulubionego pracownika (jak oceny) zostaje surowa;
+  // w historii wizyt status zadatku (płatności, pełny proces) i ramka materiałów z kosztami.
+  "src/components/clients/client-favorite-employee-card.tsx": ["text-yellow-500", "text-yellow-500", "fill-yellow-500", "bg-yellow-100", "text-yellow-800", "bg-yellow-900", "text-yellow-300"],
+  "src/components/clients/client-history-tab.tsx": ["text-green-600", "text-orange-600", "text-green-600", "bg-green-50", "bg-green-950", "border-green-200", "border-green-800", "text-green-600", "border-green-300", "border-green-700"]
 };
 
 const RAW = /\b(?:text|bg|border|ring|fill|stroke)-(?:orange|amber|yellow|green|emerald|red|rose|blue|sky)-\d{2,3}\b/g;
