@@ -176,6 +176,40 @@ describe("/api/salons/[id]/modules", () => {
     expect(data.notAModule).toBeUndefined();
   });
 
+  it("PUT z aiVisitSummary (w modules i obok) nie zmienia opcji podsumowania wizyty", async () => {
+    mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
+    mockDbSelect.mockReturnValue(
+      chainMock([{ id: TEST_IDS.SALON_UUID, ownerId: OWNER_ID, settingsJson: {} }])
+    );
+    const updateChain = chainMock([{ id: TEST_IDS.SALON_UUID }]);
+    mockDbUpdate.mockReturnValue(updateChain);
+
+    const response = await putModules(
+      createMockRequest(URL_BASE, {
+        method: "PUT",
+        body: {
+          modules: { products: true, aiVisitSummary: true },
+          aiVisitSummary: { enabled: true, noticeVersion: "2026-11-29" },
+        },
+      }),
+      createRouteParams(TEST_IDS.SALON_UUID)
+    );
+    const { status, body } = await parseResponse(response);
+
+    expect(status).toBe(200);
+    // Zapis tylko klucza `modules` (jsonb_set na '{modules}'), bez opcji.
+    expect(updateChain.set).toHaveBeenCalledTimes(1);
+    const setArg = updateChain.set!.mock.calls[0]![0] as {
+      settingsJson: { type: string; args: unknown[] };
+    };
+    const [strings, ...values] = setArg.settingsJson.args as [readonly string[], ...unknown[]];
+    expect(strings.join("?")).toContain("'{modules}'");
+    expect(strings.join("?")).not.toContain("aiVisitSummary");
+    expect(values).toContain(JSON.stringify({ products: true }));
+    expect(JSON.stringify(values)).not.toContain("aiVisitSummary");
+    expect((body.data as Record<string, unknown>).aiVisitSummary).toBeUndefined();
+  });
+
   it("PUT zwraca 400 przy zlym body i nie dotyka bazy", async () => {
     mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
     mockValidateBody.mockReturnValue({

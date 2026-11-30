@@ -28,6 +28,7 @@ const ROOT = path.resolve(__dirname, "../..");
 
 /** Zapisy `settingsJson` w `src` znane dziś (plik → liczba zapisów jsonb_set). */
 const EXPECTED_WRITES: Record<string, number> = {
+  "src/app/api/salon/ai-visit-summary/route.ts": 1,
   "src/app/api/salon/blik-deposit/route.ts": 1,
   "src/app/api/salons/[id]/birthday-settings/route.ts": 1,
   "src/app/api/salons/[id]/loyalty-settings/route.ts": 1,
@@ -44,7 +45,7 @@ const EXPECTED_WRITES: Record<string, number> = {
  */
 const ALLOWED_EXCEPTIONS: Record<string, string> = {};
 
-const EXPECTED_TOTAL = 7;
+const EXPECTED_TOTAL = 8;
 
 interface Write {
   file: string;

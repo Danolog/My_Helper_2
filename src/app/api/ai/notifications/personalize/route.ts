@@ -1,7 +1,7 @@
 import { generateText } from "ai";
 import { eq, and, desc } from "drizzle-orm";
 import { z } from "zod";
-import { buildClientContext, firstNameForReply } from "@/lib/ai/client-context";
+import { CLIENT_LABEL, firstNameForReply } from "@/lib/ai/client-context";
 import {
   aiErrorResponse,
   assertUsableFinish,
@@ -112,7 +112,6 @@ export async function POST(req: Request) {
       .select({
         id: clients.id,
         firstName: clients.firstName,
-        preferences: clients.preferences,
       })
       .from(clients)
       .where(and(eq(clients.id, clientId), eq(clients.salonId, salonId)))
@@ -145,11 +144,12 @@ export async function POST(req: Request) {
   // Imię nie trafia do modelu — serwer wstawia je w miejsce znacznika.
   const firstName = firstNameForReply(clientData);
 
-  // Build context for AI prompt: the client is described only by
-  // buildClientContext (constant label and preferences on one line)
+  // Klient opisany wyłącznie stałą etykietą; preferencje klienta nie trafiają
+  // do tej trasy (trafiają do modelu tylko w podsumowaniu wizyty po włączeniu
+  // opcji przez salon).
   const contextParts: string[] = [];
   contextParts.push(`Salon: "${salonName}" (${industryLabel})`);
-  contextParts.push(...buildClientContext(clientData));
+  contextParts.push(CLIENT_LABEL);
 
   if (recentAppointments.length > 0) {
     const historyStr = recentAppointments
@@ -182,7 +182,7 @@ Zwroc odpowiedz w formacie JSON (i TYLKO JSON):
 Zasady:
 - Pisz TYLKO po polsku
 ${addressRule}
-- Uwzglednij preferencje i historie klienta
+- Uwzglednij historie wizyt klienta
 - Ton: ciepły, profesjonalny, zachecajacy
 - SMS musi miescic sie w 160 znakach!
 - Na koncu wiadomosci zachec do umowienia wizyty

@@ -15,6 +15,10 @@ import {
   trackAIUsage,
 } from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
+import {
+  AI_VISIT_SUMMARY_DISABLED,
+  AI_VISIT_SUMMARY_DISABLED_MESSAGE,
+} from "@/lib/ai/visit-summary-option";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import {
@@ -26,9 +30,19 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { readSalonVisitSummaryOption } from "@/lib/server/visit-summary-option";
 
 /** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu. */
 const AI_FEATURE = "auto_summary";
+
+/** Ogólny tekst 500 trasy (błędy bazy). */
+const SUMMARY_FAILED_MESSAGE = "Blad podczas generowania podsumowania. Sprobuj ponownie.";
+
+/** Status wizyty po zakończeniu (`appointments.status`). */
+const COMPLETED_STATUS = "completed";
+
+/** Tekst 404: brak zakończonej wizyty o tym id w salonie z sesji. */
+const COMPLETED_VISIT_NOT_FOUND_MESSAGE = "Zakonczona wizyta nie zostala znaleziona";
 
 const requestSchema = z.object({
   appointmentId: z.string().uuid("Nieprawidlowy format ID wizyty"),
@@ -114,6 +128,29 @@ export async function POST(req: Request) {
   if (isProAIError(proResult)) return proResult;
   const { salonId } = proResult;
 
+  // Opcja salonu przed body, odczytem wizyty i modelem: bez włączenia przez
+  // właściciela (przy bieżącej wersji ostrzeżenia) notatki nie są czytane
+  // i nie trafiają do modelu. Plan Pro sam nie daje dostępu. Odczyt z bazy
+  // przy każdym żądaniu; brak wiersza salonu albo obcy kształt zapisu to
+  // wyłączenie.
+  let enabled: boolean;
+  try {
+    enabled = (await readSalonVisitSummaryOption(salonId))?.enabled === true;
+  } catch (error) {
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.error("[AI Appointments] Error reading visit summary option", {
+      errorName,
+      code: errorCode,
+    });
+    return Response.json({ error: SUMMARY_FAILED_MESSAGE }, { status: 500 });
+  }
+  if (!enabled) {
+    return Response.json(
+      { code: AI_VISIT_SUMMARY_DISABLED, error: AI_VISIT_SUMMARY_DISABLED_MESSAGE },
+      { status: 403 },
+    );
+  }
+
   // Parse request body
   let body: unknown;
   try {
@@ -145,7 +182,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    // Fetch appointment with related data (client, service)
+    // Wizyta z klientem i usługą. Tylko zakończona: podsumowanie opisuje
+    // przebieg wizyty, a okna wołają trasę dopiero po zmianie statusu na
+    // `completed`. Warunek w zapytaniu, nie po odczycie — notatki wizyty
+    // zaplanowanej, odwołanej albo nieodbytej nie wychodzą nawet z bazy.
     const [appointmentData] = await forSalon(salonId).raw((tx) =>
       tx
         .select({
@@ -160,14 +200,18 @@ export async function POST(req: Request) {
           and(
             eq(appointments.id, appointmentId),
             eq(appointments.salonId, salonId),
+            eq(appointments.status, COMPLETED_STATUS),
           ),
         )
         .limit(1)
     );
 
+    // Jedna odpowiedź dla wizyty obcego salonu, nieistniejącej i niezakończonej:
+    // zapytanie nie odróżnia tych przypadków, a interfejs pokazuje przycisk
+    // tylko przy wizycie zakończonej.
     if (!appointmentData) {
       return Response.json(
-        { error: "Wizyta nie zostala znaleziona" },
+        { error: COMPLETED_VISIT_NOT_FOUND_MESSAGE },
         { status: 404 },
       );
     }
@@ -217,7 +261,7 @@ export async function POST(req: Request) {
             and(
               eq(appointments.clientId, appointmentData.client!.id),
               eq(appointments.salonId, salonId),
-              eq(appointments.status, "completed"),
+              eq(appointments.status, COMPLETED_STATUS),
             ),
           )
           .orderBy(desc(appointments.startTime))
@@ -331,9 +375,6 @@ export async function POST(req: Request) {
       errorName,
       code: errorCode,
     });
-    return Response.json(
-      { error: "Blad podczas generowania podsumowania. Sprobuj ponownie." },
-      { status: 500 },
-    );
+    return Response.json({ error: SUMMARY_FAILED_MESSAGE }, { status: 500 });
   }
 }

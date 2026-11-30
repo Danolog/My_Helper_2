@@ -12,9 +12,9 @@
  * - Server error handling (500 for an empty answer)
  * - Model errors (502 provider error, 503 missing configuration, 422 blocked)
  * - Frozen module (404 MODULE_DISABLED before session, database and model)
- * - Request sent to the model: no name, contact data, allergies, notes or
- *   birth date from the client record; the first name is inserted by the
- *   server in place of the {imie} token
+ * - Request sent to the model: no name, contact data, allergies, notes,
+ *   preferences or birth date from the client record; the first name is
+ *   inserted by the server in place of the {imie} token
  *
  * Prawdziwe: `generateText` z paczki `ai` i mapowanie błędów z `@/lib/ai/model`;
  * model to `MockLanguageModelV2` zamiast `getChatModel()`. `fetch` rzuca błąd.
@@ -233,6 +233,11 @@ const FORBIDDEN_VALUES = [
   "15.06",
   "06-15",
   "15.6",
+  // Preferencje z kartoteki: ta trasa nigdy ich nie wysyła (trafiają do modelu
+  // tylko w podsumowaniu wizyty po włączeniu opcji przez salon).
+  "Lubi cisze",
+  "poranne terminy",
+  "Preferencje",
 ];
 
 /** Calls the route with the given client and model answer; returns body and request. */
@@ -390,7 +395,7 @@ describe("POST /api/ai/notifications/personalize", () => {
   });
 
   describe("request sent to the model", () => {
-    it("has no name, contact data, allergies, notes or birth date from the client record", async () => {
+    it("has no name, contact data, allergies, notes, preferences or birth date from the client record", async () => {
       const { status, system, prompt } = await callRoute({});
 
       expect(status).toBe(200);
@@ -401,21 +406,64 @@ describe("POST /api/ai/notifications/personalize", () => {
       }
     });
 
-    it("labels the client and keeps preferences on one line", async () => {
-      const { prompt } = await callRoute({});
+    it("labels the client and sends no preferences, even when the row carries them", async () => {
+      // Atrapa bazy zwraca preferencje, jakby kolumna przyszła mimo selectu.
+      const { status, system, prompt } = await callRoute({
+        client: makeFullClient({ preferences: "alergia na lateks\nlubi ciszę" }),
+      });
 
+      expect(status).toBe(200);
       expect(prompt).toMatch(/(^|\n)Klient(\n|$)/);
-      expect(prompt).toMatch(
-        /(^|\n)Preferencje: Lubi cisze Preferuje poranne terminy(\n|$)/,
-      );
+      for (const text of [system!, prompt!]) {
+        expect(text).not.toContain("lateks");
+        expect(text).not.toContain("ciszę");
+        expect(text).not.toContain("Preferencje");
+      }
     });
 
-    it("selects an explicit column list for the client", async () => {
+    it("ignores record fields smuggled in the request body (preferences, allergies, notes)", async () => {
+      // Atrapa bazy bez kartoteki: jedyne źródło tych wartości to body żądania.
+      const { status, system, prompt } = await callRoute({
+        client: { id: TEST_IDS.CLIENT_UUID, firstName: "Anna" },
+        body: {
+          clientId: VALID_CLIENT_ID,
+          notificationType: "we_miss_you",
+          preferences: "Przemyt preferencji z body",
+          allergies: "Przemyt alergii na lateks",
+          notes: "Przemyt notatki wewnetrznej",
+          appointmentNotes: "Przemyt notatki z wizyty",
+        },
+      });
+
+      expect(status).toBe(200);
+      for (const text of [system!, prompt!]) {
+        expect(text).not.toContain("Przemyt");
+        expect(text).not.toContain("lateks");
+        expect(text).not.toMatch(/preferencj|alergi|notatk/i);
+      }
+      expect(prompt).toBe('Salon: "Test Salon" (salon kosmetyczny)\nKlient');
+    });
+
+    it("does not ask the model for client preferences in the system prompt", async () => {
+      const { system } = await callRoute({});
+
+      expect(system).not.toMatch(/preferencj/i);
+      expect(system).toContain("Uwzglednij historie wizyt klienta");
+    });
+
+    it("selects only id and firstName for the client", async () => {
       await callRoute({});
 
       const selectArg = mockDbSelect.mock.calls[0]![0] as Record<string, unknown> | undefined;
       expect(selectArg).toBeDefined();
-      expect(Object.keys(selectArg!).sort()).toEqual(["firstName", "id", "preferences"]);
+      expect(Object.keys(selectArg!).sort()).toEqual(["firstName", "id"]);
+    });
+
+    it("sends only the salon line and the client label for a client without visits", async () => {
+      const { status, prompt } = await callRoute({});
+
+      expect(status).toBe(200);
+      expect(prompt).toBe('Salon: "Test Salon" (salon kosmetyczny)\nKlient');
     });
 
     it("asks for the {imie} token when the client has a first name", async () => {

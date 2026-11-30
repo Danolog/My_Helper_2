@@ -9,8 +9,12 @@
  * Tests cover:
  * - Auth gating (401 when not authenticated)
  * - Pro plan gating (403 when not on Pro plan)
+ * - Salon option gating (403 AI_VISIT_SUMMARY_DISABLED before any visit read
+ *   and before the model: no key, disabled, older notice version; fresh read
+ *   on every request)
  * - Input validation (400 for invalid JSON, invalid appointmentId)
- * - Not found (404 when the appointment is not in the session's salon)
+ * - Not found (404 when the appointment is not in the session's salon or is
+ *   not completed — notes of a scheduled visit never reach the model)
  * - Happy path (successful summary generation, usage tracked once)
  * - AI response parse failure (graceful fallback, raw answer not logged)
  * - Model errors (502 provider error, 503 missing configuration, 422 blocked)
@@ -92,6 +96,7 @@ vi.mock("@/lib/schema", () => {
     treatmentHistory: createTable("treatmentHistory"),
     appointmentMaterials: createTable("appointmentMaterials"),
     products: createTable("products"),
+    salons: createTable("salons"),
   };
 });
 
@@ -122,6 +127,11 @@ vi.mock("@/lib/logger", () => ({
 
 import { POST } from "@/app/api/ai/appointments/auto-summary/route";
 import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
+import {
+  AI_VISIT_SUMMARY_DISABLED,
+  AI_VISIT_SUMMARY_DISABLED_MESSAGE,
+  AI_VISIT_SUMMARY_NOTICE_VERSION,
+} from "@/lib/ai/visit-summary-option";
 import { logger } from "@/lib/logger";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -175,6 +185,31 @@ function setupAuthenticatedPro() {
   });
 }
 
+/** Zapis opcji salonu (`settingsJson.aiVisitSummary`) w kształcie nadawanym przez serwer. */
+function storedOption(overrides: Record<string, unknown> = {}) {
+  return {
+    enabled: true,
+    noticeVersion: AI_VISIT_SUMMARY_NOTICE_VERSION,
+    changedAt: "2026-11-29T18:00:00.000Z",
+    changedBy: "owner-a",
+    history: [],
+    ...overrides,
+  };
+}
+
+/** Queue the salon option read — the first database read of the route. */
+function queueOption(option: unknown = storedOption()) {
+  mockDbSelect.mockReturnValueOnce(chainMock([{ option }]));
+}
+
+/** Tables passed to `.from(...)` across all reads of the request. */
+function tablesRead(): string[] {
+  return mockDbSelect.mock.results
+    .map((r) => r.value as { from?: ReturnType<typeof vi.fn> } | undefined)
+    .flatMap((chain) => chain?.from?.mock.calls ?? [])
+    .map(([table]) => (table as { _table: string })._table);
+}
+
 /** Build mock data for a full appointment with client, employee, and service. */
 function makeAppointmentData() {
   return {
@@ -210,8 +245,12 @@ function makeAppointmentData() {
   };
 }
 
-/** Queue the four reads of a full appointment (appointment, treatments, materials, history). */
+/**
+ * Queue the salon option (enabled, current notice) and the four reads of a full
+ * appointment (appointment, treatments, materials, history).
+ */
 function queueAppointmentReads(data: { client: unknown; [key: string]: unknown } = makeAppointmentData()) {
+  queueOption();
   mockDbSelect.mockReturnValueOnce(chainMock([data]));
   mockDbSelect.mockReturnValueOnce(chainMock([]));
   mockDbSelect.mockReturnValueOnce(chainMock([]));
@@ -286,8 +325,133 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
+  describe("salon option (owner enables it after reading the notice)", () => {
+    /** 403 opcji: kod i komunikat serwera, bez odczytu wizyty i bez modelu. */
+    async function expectOptionDenied(response: Response) {
+      const { status, body } = await parseResponse(response);
+      expect(status).toBe(403);
+      expect(body).toEqual({
+        code: AI_VISIT_SUMMARY_DISABLED,
+        error: AI_VISIT_SUMMARY_DISABLED_MESSAGE,
+      });
+      // Notatki nieczytane: jedyny odczyt to opcja salonu (tabela salons).
+      expect(tablesRead()).toEqual(["salons"]);
+      expect(mockGetChatModel).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(mockGetSalonContext).not.toHaveBeenCalled();
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    }
+
+    it("Pro plan, salon without the option key → 403 AI_VISIT_SUMMARY_DISABLED, notes not read, model not called", async () => {
+      setupAuthenticatedPro();
+      queueOption(null);
+
+      await expectOptionDenied(await postSummary());
+      // Odczyt opcji w kontekście salonu z sesji (forSalon → set_config).
+      expect(sql).toHaveBeenCalledWith(expect.anything(), TEST_IDS.SALON_UUID);
+    });
+
+    it.each([
+      ["disabled by the owner", storedOption({ enabled: false })],
+      ["enabled at an older notice version", storedOption({ noticeVersion: "2026-01-01" })],
+      ["foreign shape (enabled as a string)", storedOption({ enabled: "true" })],
+      ["foreign shape (not an object)", "true"],
+    ])("option %s → 403, notes not read, model not called", async (_label, option) => {
+      setupAuthenticatedPro();
+      queueOption(option);
+
+      await expectOptionDenied(await postSummary());
+    });
+
+    it("salon row missing → 403 (fail closed)", async () => {
+      setupAuthenticatedPro();
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+
+      await expectOptionDenied(await postSummary());
+    });
+
+    it("option is checked before the body: invalid JSON with the option off → 403, not 400", async () => {
+      setupAuthenticatedPro();
+      queueOption(null);
+
+      const request = new Request(URL, {
+        method: "POST",
+        body: "not valid json",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      await expectOptionDenied(await POST(request));
+    });
+
+    it("Basic plan with the option enabled → 403 PLAN_UPGRADE_REQUIRED (option does not replace the plan)", async () => {
+      mockRequireProAI.mockResolvedValue(
+        Response.json(
+          { error: "Funkcje AI sa dostepne tylko w Planie Pro.", code: "PLAN_UPGRADE_REQUIRED" },
+          { status: 403 },
+        ),
+      );
+      mockIsProAIError.mockReturnValue(true);
+      queueOption(storedOption());
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(403);
+      expect(body.code).toBe("PLAN_UPGRADE_REQUIRED");
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+    });
+
+    it("Pro plan with the option at the current notice version → 200, model called once", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(tablesRead()[0]).toBe("salons");
+      expect(tablesRead()).toContain("appointments");
+      expect(model.doGenerateCalls).toHaveLength(1);
+    });
+
+    it("enabled, then disabled: the next request is 403 (fresh read on every request, no cache)", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      expect((await postSummary()).status).toBe(200);
+      const firstModel = model;
+      expect(firstModel.doGenerateCalls).toHaveLength(1);
+
+      // Właściciel wyłączył opcję między żądaniami.
+      mockDbSelect.mockClear();
+      mockGetChatModel.mockClear();
+      mockGetSalonContext.mockClear();
+      mockTrackAIUsage.mockClear();
+      useModel(textModel(JSON.stringify(VALID_SUMMARY)));
+      queueOption(storedOption({ enabled: false, changedAt: "2026-11-29T19:00:00.000Z" }));
+
+      await expectOptionDenied(await postSummary());
+      expect(firstModel.doGenerateCalls).toHaveLength(1);
+    });
+
+    it("database error while reading the option → 500, no visit reads, model not called", async () => {
+      setupAuthenticatedPro();
+      mockDbSelect.mockImplementationOnce(() => {
+        throw Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" });
+      });
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(500);
+      expect(body.error).toContain("Blad podczas generowania podsumowania");
+      expect(mockDbSelect).toHaveBeenCalledTimes(1);
+      expect(mockGetChatModel).not.toHaveBeenCalled();
+      expect(model.doGenerateCalls).toHaveLength(0);
+    });
+  });
+
   it("should return 400 for invalid JSON body", async () => {
     setupAuthenticatedPro();
+    queueOption();
 
     const request = new Request(URL, {
       method: "POST",
@@ -303,6 +467,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
   it("should return 400 for invalid appointmentId format", async () => {
     setupAuthenticatedPro();
+    queueOption();
 
     const { status, body } = await parseResponse(
       await postSummary({ appointmentId: "not-a-uuid" }),
@@ -315,6 +480,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
   it("should return 400 when appointmentId is missing", async () => {
     setupAuthenticatedPro();
+    queueOption();
 
     const { status, body } = await parseResponse(await postSummary({}));
 
@@ -324,6 +490,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
   it("should return 404 when the appointment is not in the session's salon (model not called)", async () => {
     setupAuthenticatedPro();
+    queueOption();
 
     // Wizyta innego salonu: zapytanie z salonId sesji nie zwraca wiersza.
     mockDbSelect.mockReturnValueOnce(chainMock([]));
@@ -338,6 +505,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
   it("scopes the appointment read to the session's salon (condition and salon context)", async () => {
     setupAuthenticatedPro();
+    queueOption();
     mockDbSelect.mockReturnValueOnce(chainMock([]));
 
     await postSummary();
@@ -350,6 +518,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(and).toHaveBeenCalledWith(
       expect.objectContaining({ args: ["appointments.id", VALID_APPOINTMENT_ID] }),
       expect.objectContaining({ args: ["appointments.salonId", TEST_IDS.SALON_UUID] }),
+      expect.objectContaining({ args: ["appointments.status", "completed"] }),
     );
 
     // Kontekst salonu (forSalon → RLS): set_config z identyfikatorem z sesji
@@ -358,6 +527,93 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(mockTx.execute).toHaveBeenCalledWith(
       expect.objectContaining({ type: "sql", args: [expect.anything(), TEST_IDS.SALON_UUID] }),
     );
+  });
+
+  describe("only a completed visit goes to the model", () => {
+    const VISIT_NOTE = "Notatka wizyty niezakonczonej: Anna Kowalska";
+
+    /**
+     * Wiersz wizyty z podanym statusem, z id z żądania (warunki odczytu są
+     * sprawdzane na tym wierszu).
+     */
+    function visitWithStatus(status: string) {
+      const data = makeAppointmentData();
+      return {
+        ...data,
+        appointment: { ...data.appointment, id: VALID_APPOINTMENT_ID, status, notes: VISIT_NOTE },
+      };
+    }
+
+    /** Czy wiersz spełnia warunek z atrap `eq`/`and` na kolumnach `appointments.*`. */
+    function matches(row: Record<string, unknown>, condition: unknown): boolean {
+      const { type, args } = condition as { type: string; args: unknown[] };
+      if (type === "and") return args.every((arg) => matches(row, arg));
+      if (type === "eq" && typeof args[0] === "string" && args[0].startsWith("appointments.")) {
+        return row[args[0].slice("appointments.".length)] === args[1];
+      }
+      return true;
+    }
+
+    /**
+     * Odczyt wizyty, który jak baza zwraca wiersz tylko wtedy, gdy spełnia
+     * warunek `where` — bez tego atrapa oddałaby wizytę z każdym statusem.
+     */
+    function filteringVisitRead(data: ReturnType<typeof visitWithStatus>) {
+      const chain = chainMock();
+      let condition: unknown = null;
+      chain.where = vi.fn((arg: unknown) => {
+        condition = arg;
+        return chain;
+      });
+      chain.then = (resolve: (val: unknown[]) => unknown) =>
+        resolve(condition !== null && matches(data.appointment, condition) ? [data] : []);
+      return chain;
+    }
+
+    function queueVisit(status: string) {
+      queueOption();
+      mockDbSelect.mockReturnValueOnce(filteringVisitRead(visitWithStatus(status)));
+      // Zabiegi, materiały, poprzednie wizyty — tylko gdy wizyta przejdzie.
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+    }
+
+    it.each(["scheduled", "confirmed", "cancelled", "no_show"])(
+      "visit with status %s → 404, notes not sent, no further reads, nothing logged",
+      async (status) => {
+        setupAuthenticatedPro();
+        queueVisit(status);
+
+        const { status: httpStatus, body } = await parseResponse(await postSummary());
+
+        expect(httpStatus).toBe(404);
+        expect(body).toEqual({ error: "Zakonczona wizyta nie zostala znaleziona" });
+        expect(model.doGenerateCalls).toHaveLength(0);
+        // Po odmowie bez odczytu zabiegów, materiałów i historii.
+        expect(tablesRead()).toEqual(["salons", "appointments"]);
+        expect(mockGetSalonContext).not.toHaveBeenCalled();
+        expect(mockTrackAIUsage).not.toHaveBeenCalled();
+        const logged = JSON.stringify([
+          vi.mocked(logger.warn).mock.calls,
+          vi.mocked(logger.error).mock.calls,
+          vi.mocked(logger.info).mock.calls,
+        ]);
+        expect(logged).not.toContain("Kowalska");
+      },
+    );
+
+    it("visit with status completed → 200, its notes go to the model", async () => {
+      setupAuthenticatedPro();
+      queueVisit("completed");
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(model.doGenerateCalls).toHaveLength(1);
+      expect(sentRequest(model).prompt).toContain(VISIT_NOTE);
+    });
   });
 
   it("should return summary for valid appointment", async () => {
@@ -399,6 +655,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
   it("should include treatment history and materials in context when available", async () => {
     setupAuthenticatedPro();
+    queueOption();
 
     mockDbSelect.mockReturnValueOnce(chainMock([makeAppointmentData()]));
     mockDbSelect.mockReturnValueOnce(
@@ -783,8 +1040,9 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       expect(mockTrackAIUsage).not.toHaveBeenCalled();
     });
 
-    it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, no reads, model not called", async () => {
+    it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, no visit reads, model not called", async () => {
       setupAuthenticatedPro();
+      queueOption();
       vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
       const actual = await vi.importActual<typeof import("@/lib/ai/model")>("@/lib/ai/model");
       mockGetChatModel.mockImplementation(actual.getChatModel);
@@ -794,7 +1052,8 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       expect(status).toBe(503);
       expect(body).toEqual({ error: AI_ERROR_MESSAGES.AI_UNAVAILABLE, code: "AI_UNAVAILABLE" });
       expect(mockTrackAIUsage).not.toHaveBeenCalled();
-      expect(mockDbSelect).not.toHaveBeenCalled();
+      // Tylko odczyt opcji salonu (przed konfiguracją modelu); wizyty i notatki nieczytane.
+      expect(tablesRead()).toEqual(["salons"]);
       expect(model.doGenerateCalls).toHaveLength(0);
     });
 
@@ -817,6 +1076,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       new Error('Failed query: select "notes" from "appointments" where "id" = $1\nparams: Anna Kowalska'),
       { code: "57014" },
     );
+    queueOption();
     mockDbSelect.mockImplementationOnce(() => {
       throw dbError;
     });
@@ -848,6 +1108,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     }
     errorChain.then = (_: unknown, reject: (err: Error) => void) =>
       reject(new Error("DB connection failed"));
+    queueOption();
     mockDbSelect.mockReturnValueOnce(errorChain);
 
     const { status, body } = await parseResponse(await postSummary());
