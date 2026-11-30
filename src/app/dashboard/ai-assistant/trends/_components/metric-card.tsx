@@ -55,7 +55,7 @@ export function MetricCard({
           <TrendBadge trend={trend} percent={changePercent} />
         </div>
         <p className="text-xs text-muted-foreground mt-1">
-          Poprz. miesiac: {prefix}
+          Poprz. miesiąc: {prefix}
           {previous}
           {suffix}
         </p>

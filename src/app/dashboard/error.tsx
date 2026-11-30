@@ -31,18 +31,18 @@ export default function DashboardError({
               <AlertTriangle className="h-8 w-8 text-warning" />
             </div>
           </div>
-          <CardTitle className="text-lg">Blad ladowania strony</CardTitle>
+          <CardTitle className="text-lg">Błąd ładowania strony</CardTitle>
         </CardHeader>
         <CardContent className="text-center">
           <p className="text-sm text-muted-foreground">
-            Wystapil problem z zaladowaniem tej strony. Moze to byc chwilowy
-            problem z serwerem. Sprobuj odswiezyc strone lub wroc do panelu glownego.
+            Wystąpił problem z załadowaniem tej strony. Może to być chwilowy
+            problem z serwerem. Spróbuj odświeżyć stronę lub wróć do panelu głównego.
           </p>
         </CardContent>
         <CardFooter className="flex justify-center gap-3 pt-0">
           <Button onClick={reset} variant="default" className="gap-2">
             <RefreshCw className="h-4 w-4" />
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
           <Button
             variant="outline"

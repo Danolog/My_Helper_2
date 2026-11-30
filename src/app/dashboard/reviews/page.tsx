@@ -73,11 +73,11 @@ function ReviewModerationPageInner() {
         setReviews(data.data);
       } else {
         if (res.status === 403) {
-          toast.error("Brak dostepu - musisz byc wlascicielem salonu");
+          toast.error("Brak dostępu - musisz być właścicielem salonu");
         }
       }
     } catch {
-      toast.error("Nie udalo sie pobrac opinii");
+      toast.error("Nie udało się pobrać opinii");
     } finally {
       setLoading(false);
     }
@@ -102,10 +102,10 @@ function ReviewModerationPageInner() {
         toast.success(data.message);
         setReviews((prev) => prev.filter((r) => r.id !== reviewId));
       } else {
-        toast.error(data.error || "Nie udalo sie zmoderowac opinii");
+        toast.error(data.error || "Nie udało się zmoderować opinii");
       }
     } catch {
-      toast.error("Wystapil blad");
+      toast.error("Wystąpił błąd");
     } finally {
       setModeratingId(null);
     }
@@ -128,11 +128,11 @@ function ReviewModerationPageInner() {
         if (data.code === "PLAN_UPGRADE_REQUIRED") {
           toast.error("Generowanie odpowiedzi AI wymaga Planu Pro");
         } else {
-          toast.error(data.error || "Nie udalo sie wygenerowac odpowiedzi");
+          toast.error(data.error || "Nie udało się wygenerować odpowiedzi");
         }
       }
     } catch {
-      toast.error("Wystapil blad podczas generowania odpowiedzi");
+      toast.error("Wystąpił błąd podczas generowania odpowiedzi");
     } finally {
       setGeneratingId(null);
     }
@@ -140,7 +140,7 @@ function ReviewModerationPageInner() {
 
   const handleSaveResponse = async (reviewId: string) => {
     if (!responseText.trim()) {
-      toast.error("Odpowiedz nie moze byc pusta");
+      toast.error("Odpowiedź nie może być pusta");
       return;
     }
 
@@ -171,10 +171,10 @@ function ReviewModerationPageInner() {
         setRespondingId(null);
         setResponseText("");
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac odpowiedzi");
+        toast.error(data.error || "Nie udało się zapisać odpowiedzi");
       }
     } catch {
-      toast.error("Wystapil blad podczas zapisywania odpowiedzi");
+      toast.error("Wystąpił błąd podczas zapisywania odpowiedzi");
     } finally {
       setSavingId(null);
     }
@@ -198,10 +198,10 @@ function ReviewModerationPageInner() {
           )
         );
       } else {
-        toast.error(data.error || "Nie udalo sie usunac odpowiedzi");
+        toast.error(data.error || "Nie udało się usunąć odpowiedzi");
       }
     } catch {
-      toast.error("Wystapil blad");
+      toast.error("Wystąpił błąd");
     } finally {
       setSavingId(null);
     }
@@ -282,7 +282,7 @@ function ReviewModerationPageInner() {
   if (!session) {
     return (
       <div className="container mx-auto p-6 text-center">
-        <p className="text-muted-foreground">Zaloguj sie, aby zarzadzac opiniami.</p>
+        <p className="text-muted-foreground">Zaloguj się, aby zarządzać opiniami.</p>
       </div>
     );
   }
@@ -299,7 +299,7 @@ function ReviewModerationPageInner() {
         <div>
           <h1 className="text-2xl font-bold">Moderacja opinii</h1>
           <p className="text-muted-foreground text-sm">
-            Przegladaj i zatwierdzaj opinie klientow
+            Przeglądaj i zatwierdzaj opinie klientów
           </p>
         </div>
       </div>
@@ -381,7 +381,7 @@ function ReviewModerationPageInner() {
                       <div className="flex items-center gap-2 mb-2">
                         <MessageSquareReply className="w-4 h-4 text-blue-600" />
                         <span className="text-sm font-medium text-blue-700 dark:text-blue-400">
-                          Odpowiedz wlasciciela
+                          Odpowiedź właściciela
                         </span>
                         {review.ownerResponseAt && (
                           <span className="text-xs text-blue-500">
@@ -410,7 +410,7 @@ function ReviewModerationPageInner() {
                           disabled={savingId === review.id}
                         >
                           <Trash2 className="w-3 h-3 mr-1" />
-                          Usun
+                          Usuń
                         </Button>
                       </div>
                     </div>

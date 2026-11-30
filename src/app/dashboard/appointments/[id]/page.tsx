@@ -92,7 +92,7 @@ export default function AppointmentDetailPage() {
       }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      toast.error("Blad podczas ladowania wizyty");
+      toast.error("Błąd podczas ładowania wizyty");
     } finally {
       setLoading(false);
     }

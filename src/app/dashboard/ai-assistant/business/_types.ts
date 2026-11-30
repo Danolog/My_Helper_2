@@ -178,7 +178,7 @@ export const PRIORITY_BADGES: Record<string, string> = {
 
 export const PRIORITY_LABELS: Record<string, string> = {
   high: "Wysoki",
-  medium: "Sredni",
+  medium: "Średni",
   low: "Niski",
 };
 
@@ -187,10 +187,10 @@ export const PRIORITY_LABELS: Record<string, string> = {
 // ────────────────────────────────────────────────────────────
 
 export const SUGGESTED_PROMPTS = [
-  "Jak wyglada wydajnosc mojego salonu?",
-  "Ktore uslugi sa najpopularniejsze?",
-  "Jak moge zwiekszyc przychody?",
-  "Jaki jest wskaznik anulacji i jak go poprawic?",
-  "Jakie sa aktualne trendy w mojej branzy?",
-  "Jak wypadam na tle konkurencji i jak sie wyrozniac?",
+  "Jak wygląda wydajność mojego salonu?",
+  "Które usługi są najpopularniejsze?",
+  "Jak mogę zwiększyć przychody?",
+  "Jaki jest wskaźnik anulacji i jak go poprawić?",
+  "Jakie są aktualne trendy w mojej branży?",
+  "Jak wypadam na tle konkurencji i jak się wyróżniać?",
 ];

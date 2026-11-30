@@ -30,7 +30,7 @@ function AiRecommendationsContent() {
           <TrendingUp className="h-8 w-8 text-primary" />
           <h3 className="font-semibold">Analiza trendow</h3>
           <p className="text-sm text-muted-foreground">
-            Identyfikuj rosnace i malejace trendy w uslugach salonu
+            Identyfikuj rosnące i malejące trendy w usługach salonu
           </p>
         </div>
         <div className="p-6 border rounded-lg space-y-3">
@@ -42,9 +42,9 @@ function AiRecommendationsContent() {
         </div>
         <div className="p-6 border rounded-lg space-y-3">
           <BarChart3 className="h-8 w-8 text-primary" />
-          <h3 className="font-semibold">Prognoza przychodow</h3>
+          <h3 className="font-semibold">Prognoza przychodów</h3>
           <p className="text-sm text-muted-foreground">
-            Przewidywanie przychodow na podstawie historycznych danych
+            Przewidywanie przychodów na podstawie historycznych danych
           </p>
         </div>
       </div>
@@ -56,12 +56,12 @@ export default function AiRecommendationsPage() {
   return (
     <ProPlanGate
       featureName="Rekomendacje AI"
-      featureDescription="Sztuczna inteligencja analizuje dane Twojego salonu i generuje rekomendacje, ktore pomoga Ci zwiekszyc przychody."
+      featureDescription="Sztuczna inteligencja analizuje dane Twojego salonu i generuje rekomendacje, które pomogą Ci zwiększyć przychody."
       proBenefits={[
-        "Analiza trendow w uslugach i przychodach",
+        "Analiza trendów w usługach i przychodach",
         "Rekomendacje cenowe oparte na danych",
-        "Prognoza przychodow i obciazenia",
-        "Identyfikacja najbardziej dochodowych uslug",
+        "Prognoza przychodów i obciążenia",
+        "Identyfikacja najbardziej dochodowych usług",
         "Analiza konkurencji w Twojej okolicy",
       ]}
     >

@@ -21,12 +21,12 @@ export function DetailsTab({ data }: DetailsTabProps) {
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Briefcase className="h-5 w-5" />
-            Popularnosc uslug
+            Popularność usług
           </CardTitle>
         </CardHeader>
         <CardContent>
           {data.servicePopularity.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Brak danych o uslugach w tym okresie.</p>
+            <p className="text-sm text-muted-foreground">Brak danych o usługach w tym okresie.</p>
           ) : (
             <div className="space-y-3">
               {data.servicePopularity.map((svc, idx) => (
@@ -53,7 +53,7 @@ export function DetailsTab({ data }: DetailsTabProps) {
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Users className="h-5 w-5" />
-            Wyniki pracownikow (przychod)
+            Wyniki pracowników (przychód)
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -83,7 +83,7 @@ export function DetailsTab({ data }: DetailsTabProps) {
       {/* Weekly comparison summary */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Porownanie tygodniowe</CardTitle>
+          <CardTitle className="text-base">Porównanie tygodniowe</CardTitle>
           <p className="text-xs text-muted-foreground">
             {data.period.currentWeek} vs {data.period.previousWeek}
           </p>
@@ -92,7 +92,7 @@ export function DetailsTab({ data }: DetailsTabProps) {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-sm">Przychod</span>
+                <span className="text-sm">Przychód</span>
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium">{data.revenue.weeklyCurrentRevenue.toFixed(2)} PLN</span>
                   <TrendBadge trend={data.revenue.weeklyTrend} percent={data.revenue.weeklyChangePercent} />
@@ -108,11 +108,11 @@ export function DetailsTab({ data }: DetailsTabProps) {
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Poprz. tydzien przychod</span>
+                <span>Poprz. tydzień przychód</span>
                 <span>{data.revenue.weeklyPreviousRevenue.toFixed(2)} PLN</span>
               </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Poprz. tydzien wizyty</span>
+                <span>Poprz. tydzień wizyty</span>
                 <span>{data.appointments.weeklyPreviousCount}</span>
               </div>
             </div>

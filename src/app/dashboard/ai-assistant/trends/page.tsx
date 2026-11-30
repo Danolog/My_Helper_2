@@ -81,7 +81,7 @@ function TrendsContent() {
           <CardContent className="pt-6 text-center">
             <XCircle className="h-12 w-12 text-destructive mx-auto mb-3" />
             <p className="text-destructive mb-4">{error}</p>
-            <Button onClick={refresh}>Sprobuj ponownie</Button>
+            <Button onClick={refresh}>Spróbuj ponownie</Button>
           </CardContent>
         </Card>
       </div>
@@ -93,7 +93,7 @@ function TrendsContent() {
   return (
     <div className="container mx-auto p-6">
       <PageHeader
-        subtitle={`Porownanie: ${data.period.currentMonth} vs ${data.period.previousMonth}`}
+        subtitle={`Porównanie: ${data.period.currentMonth} vs ${data.period.previousMonth}`}
       >
         <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
@@ -146,9 +146,9 @@ export default function BusinessTrendsPage() {
       featureName="Analiza trendow"
       featureDescription="Analiza trendow biznesowych pomaga identyfikowac wzorce i podejmowac lepsze decyzje."
       proBenefits={[
-        "Analiza trendow przychodow i wizyt",
-        "Porownania miesieczne i tygodniowe",
-        "Popularnosc uslug i wyniki pracownikow",
+        "Analiza trendów przychodów i wizyt",
+        "Porównania miesięczne i tygodniowe",
+        "Popularność usług i wyniki pracowników",
         "Wnioski AI i rekomendacje",
         "Chat z AI o trendach",
       ]}

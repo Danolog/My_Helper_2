@@ -223,10 +223,10 @@ function WaitingListPageInner() {
       } else if (data.details?.clientRequestConfirmed) {
         setConfirmError(String(data.details.clientRequestConfirmed));
       } else {
-        toast.error(data.error || "Blad podczas dodawania");
+        toast.error(data.error || "Błąd podczas dodawania");
       }
     } catch {
-      toast.error("Blad polaczenia");
+      toast.error("Błąd połączenia");
     } finally {
       setSubmitting(false);
     }
@@ -237,13 +237,13 @@ function WaitingListPageInner() {
       const res = await mutationFetch(`/api/waiting-list/${id}`, { method: "DELETE" });
       const data = await res.json();
       if (data.success) {
-        toast.success("Usunieto z listy oczekujacych");
+        toast.success("Usunięto z listy oczekujących");
         fetchEntries();
       } else {
-        toast.error(data.error || "Blad podczas usuwania");
+        toast.error(data.error || "Błąd podczas usuwania");
       }
     } catch {
-      toast.error("Blad polaczenia");
+      toast.error("Błąd połączenia");
     }
   };
 
@@ -318,13 +318,13 @@ function WaitingListPageInner() {
                 </Select>
               </div>
               <div>
-                <Label>Usluga (opcjonalnie)</Label>
+                <Label>Usługa (opcjonalnie)</Label>
                 <Select value={selectedServiceId} onValueChange={setSelectedServiceId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Dowolna usluga" />
+                    <SelectValue placeholder="Dowolna usługa" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="any">Dowolna usluga</SelectItem>
+                    <SelectItem value="any">Dowolna usługa</SelectItem>
                     {services.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
@@ -411,7 +411,7 @@ function WaitingListPageInner() {
             <Clock className="w-12 h-12 mx-auto mb-4 opacity-50" />
             <p className="text-lg font-medium">Brak wpisow na liscie oczekujacych</p>
             <p className="text-sm mt-1">
-              Klienci moga dodac sie do listy oczekujacych gdy brak wolnych terminow.
+              Klienci mogą dodać się do listy oczekujących, gdy brak wolnych terminów.
             </p>
           </CardContent>
         </Card>
@@ -492,7 +492,7 @@ function WaitingListPageInner() {
       )}
 
       <div className="mt-4 text-sm text-muted-foreground text-center">
-        Laczna liczba wpisow: {entries.length}
+        Łączna liczba wpisów: {entries.length}
       </div>
     </div>
   );

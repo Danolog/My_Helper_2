@@ -178,162 +178,13 @@
     "sie": 1,
     "udalo": 1
   },
-  "src/app/dashboard/ai-assistant/business/_components/analytics-summary.tsx": {
-    "przychod": 1,
-    "sprobuj": 1,
-    "srednia": 1,
-    "uslugi": 1,
-    "wiecej": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_components/business-alerts.tsx": {
-    "blad": 2,
-    "sie": 1,
-    "sprobuj": 2,
-    "udalo": 1,
-    "wplyw": 1,
-    "wystapil": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_components/chat-tab.tsx": {
-    "klientow": 1,
-    "pracownikow": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_components/copy-button.tsx": {
-    "sie": 1,
-    "udalo": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_components/proactive-suggestions.tsx": {
-    "blad": 2,
-    "sie": 1,
-    "sprobuj": 2,
-    "udalo": 1,
-    "wystapil": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_components/review-alerts.tsx": {
-    "blad": 2,
-    "klientow": 1,
-    "sie": 2,
-    "sprobuj": 2,
-    "udalo": 2,
-    "wystapil": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_hooks/use-analytics.ts": {
-    "blad": 2,
-    "sie": 1,
-    "sprobuj": 1,
-    "udalo": 1,
-    "wystapil": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_hooks/use-business-chat.ts": {
-    "blad": 2,
-    "sprobuj": 1,
-    "wystapil": 1
-  },
-  "src/app/dashboard/ai-assistant/business/_types.ts": {
-    "ktore": 1,
-    "sie": 1,
-    "sredni": 1,
-    "uslugi": 1,
-    "wydajnosc": 1
-  },
-  "src/app/dashboard/ai-assistant/business/page.tsx": {
-    "popularnosci": 1,
-    "pracownikow": 1,
-    "przychodow": 1,
-    "uslug": 1
-  },
-  "src/app/dashboard/ai-assistant/page.tsx": {
-    "miesieczne": 1,
-    "porownania": 1,
-    "zarzadzaniu": 1
-  },
-  "src/app/dashboard/ai-assistant/trends/_components/ask-tab.tsx": {
-    "ktore": 4,
-    "uslugi": 2
-  },
-  "src/app/dashboard/ai-assistant/trends/_components/details-tab.tsx": {
-    "popularnosc": 1,
-    "porownanie": 1,
-    "pracownikow": 1,
-    "przychod": 3,
-    "tydzien": 2,
-    "uslug": 1,
-    "uslugach": 1
-  },
-  "src/app/dashboard/ai-assistant/trends/_components/insights-tab.tsx": {
-    "wiecej": 1,
-    "wyswietlenia": 1
-  },
-  "src/app/dashboard/ai-assistant/trends/_components/metric-card.tsx": {
-    "miesiac": 1
-  },
-  "src/app/dashboard/ai-assistant/trends/_components/overview-tab.tsx": {
-    "miesiac": 2,
-    "miesiace": 1,
-    "miesiecznie": 1,
-    "przychod": 1,
-    "srednia": 1,
-    "tydzien": 2
-  },
   "src/app/dashboard/ai-assistant/trends/_hooks/use-trends-chat.ts": {
-    "blad": 2,
     "popularnosc": 1,
     "porownuj": 1,
     "pracownikow": 1,
     "przychod": 1,
-    "sprobuj": 1,
     "srednia": 1,
-    "uslug": 1,
-    "wystapil": 1
-  },
-  "src/app/dashboard/ai-assistant/trends/_hooks/use-trends-data.ts": {
-    "sie": 1,
-    "sprobuj": 1,
-    "udalo": 1,
-    "zaladowac": 1
-  },
-  "src/app/dashboard/ai-assistant/trends/page.tsx": {
-    "miesieczne": 1,
-    "popularnosc": 1,
-    "porownania": 1,
-    "porownanie": 1,
-    "pracownikow": 1,
-    "przychodow": 1,
-    "sprobuj": 1,
     "uslug": 1
-  },
-  "src/app/dashboard/ai-recommendations/page.tsx": {
-    "ktore": 1,
-    "przychodow": 3,
-    "uslug": 1,
-    "uslugach": 2
-  },
-  "src/app/dashboard/ai-usage/page.tsx": {
-    "blad": 1,
-    "ilosc": 2,
-    "laczny": 3,
-    "miesiac": 2,
-    "miesieczna": 2,
-    "sie": 1,
-    "sprobuj": 1,
-    "tydzien": 2,
-    "udalo": 1
-  },
-  "src/app/dashboard/appointments/[id]/page.tsx": {
-    "blad": 1
-  },
-  "src/app/dashboard/error.tsx": {
-    "blad": 1,
-    "moze": 1,
-    "sprobuj": 2,
-    "wystapil": 1,
-    "zaladowaniem": 1
-  },
-  "src/app/dashboard/gallery/page.tsx": {
-    "dostep": 1,
-    "sie": 1,
-    "usun": 1,
-    "usunac": 1,
-    "usuniecie": 1
   },
   "src/app/dashboard/payments/page.tsx": {
     "blad": 2,
@@ -342,20 +193,6 @@
     "sprobuj": 1,
     "zaplacone": 1,
     "zaplacono": 1
-  },
-  "src/app/dashboard/reviews/page.tsx": {
-    "blad": 4,
-    "dostepu": 1,
-    "klientow": 1,
-    "moze": 1,
-    "sie": 6,
-    "udalo": 5,
-    "usun": 1,
-    "usunac": 1,
-    "wlasciciela": 1,
-    "wlascicielem": 1,
-    "wystapil": 4,
-    "zarzadzac": 1
   },
   "src/app/dashboard/subscription/_components/activation-toast.tsx": {
     "pomyslnie": 2,
@@ -437,13 +274,6 @@
     "zarzadzaj": 1,
     "zarzadzania": 1,
     "zostala": 1
-  },
-  "src/app/dashboard/waiting-list/page.tsx": {
-    "blad": 4,
-    "laczna": 1,
-    "sie": 1,
-    "usluga": 3,
-    "usunieto": 1
   },
   "src/app/error.tsx": {
     "blad": 1,
