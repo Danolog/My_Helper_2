@@ -47,7 +47,7 @@ export const GET = withApiHandler(
     }
     if (ctx.role === "employee") {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -98,7 +98,7 @@ export const PUT = withApiHandler(
     }
     if (ctx.role === "employee") {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -235,7 +235,7 @@ export async function DELETE(
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session) {
       return NextResponse.json(
-        { success: false, error: "Musisz byc zalogowany, aby usunac klienta" },
+        { success: false, error: "Musisz być zalogowany, aby usunąć klienta" },
         { status: 401 }
       );
     }
@@ -253,7 +253,7 @@ export async function DELETE(
     }
     if (ctx.role !== "owner" && !(await hasFeatureAccess(ctx, "clients-delete"))) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -282,7 +282,7 @@ export async function DELETE(
 
     if (!password) {
       return NextResponse.json(
-        { success: false, error: "Haslo jest wymagane do usuniecia klienta" },
+        { success: false, error: "Hasło jest wymagane do usunięcia klienta" },
         { status: 400 }
       );
     }
@@ -293,7 +293,7 @@ export async function DELETE(
 
     if (!passwordHash) {
       return NextResponse.json(
-        { success: false, error: "Nie mozna zweryfikowac hasla - brak konta z haslem" },
+        { success: false, error: "Nie można zweryfikować hasła - brak konta z hasłem" },
         { status: 400 }
       );
     }
@@ -307,7 +307,7 @@ export async function DELETE(
     if (!isPasswordValid) {
       logger.info(`[Clients API] Password verification failed for user ${session.user.id} when attempting to delete client ${id}`);
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowe haslo" },
+        { success: false, error: "Nieprawidłowe hasło" },
         { status: 403 }
       );
     }

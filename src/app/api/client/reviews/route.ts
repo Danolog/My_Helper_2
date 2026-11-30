@@ -48,7 +48,7 @@ export async function GET() {
       employeeName: row.employee
         ? `${row.employee.firstName} ${row.employee.lastName}`
         : "Nieznany",
-      serviceName: row.service?.name || "Nieznana usluga",
+      serviceName: row.service?.name || "Nieznana usługa",
       appointmentDate: row.appointment.startTime,
     }));
 
@@ -60,7 +60,7 @@ export async function GET() {
   } catch (error) {
     logger.error("[Client Reviews API] Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac opinii" },
+      { success: false, error: "Nie udało się pobrać opinii" },
       { status: 500 }
     );
   }

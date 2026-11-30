@@ -44,7 +44,7 @@ async function handleCleanup(request: Request) {
   } catch (error) {
     logger.error("[Cron] Cleanup pending deposits error", { error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie wyczyscic nieoplaconych zadatkow" },
+      { success: false, error: "Nie udało się wyczyścić nieopłaconych zadatków" },
       { status: 500 }
     );
   }

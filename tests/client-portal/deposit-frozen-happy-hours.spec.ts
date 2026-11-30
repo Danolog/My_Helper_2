@@ -71,7 +71,7 @@ async function openDepositSummary(page: Page): Promise<string> {
   await slot.click();
 
   // Podsumowanie: pelna cena, bez rabatu happy hours.
-  await expect(page.getByTestId('deposit-amount-display')).toHaveText(`${FULL_PRICE_DEPOSIT} PLN`, { timeout: 10000 });
+  await expect(page.getByTestId('deposit-amount-display')).toHaveText(new RegExp(`^${FULL_PRICE_DEPOSIT} (PLN|zł)$`), { timeout: 10000 });
   await expect(page.getByTestId('discount-row')).toHaveCount(0);
   return `${date}T${time}:00`;
 }
@@ -209,7 +209,7 @@ test.describe('Portal: zadatek przy zamrozonych happy hours', () => {
 
     await openDepositSummary(page);
     // Format numeru jak w placeholderze pola.
-    await page.getByPlaceholder('Twoje imie').fill(GUEST_NAME);
+    await page.getByPlaceholder(/Twoje imi[eę]/).fill(GUEST_NAME);
     await page.getByPlaceholder('+48 123 456 789').fill(TEST_PHONE);
     await page.getByTestId('book-appointment-btn').click();
 

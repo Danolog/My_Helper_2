@@ -119,7 +119,7 @@ describe("POST /api/clients/[id]/loyalty/redeem", () => {
         },
         balance: { previousPoints: 150, currentPoints: 50 },
       },
-      message: `Nagroda "${TIER.name}" zostala zrealizowana! Wykorzystano 100 punktow.`,
+      message: `Nagroda "${TIER.name}" została zrealizowana! Wykorzystano 100 punktów.`,
     });
     expect(ctl.transactions).toBe(4);
     expect(ctl.forSalonCalls.length).toBeGreaterThanOrEqual(4);
@@ -213,7 +213,7 @@ describe("POST /api/clients/[id]/loyalty/redeem", () => {
     ctl.results = [[salonRow()], []];
     const { status, body } = await parseResponse(await POST(postReq(panelBody(TIER.id)), createRouteParams(CLIENT)));
     expect(status).toBe(400);
-    expect(body.error).toBe("Niewystarczajaca liczba punktow. Wymagane: 100, dostepne: 0");
+    expect(body.error).toBe("Niewystarczająca liczba punktów. Wymagane: 100, dostępne: 0");
     expect(ctl.transactions).toBe(2);
   });
 
@@ -221,7 +221,7 @@ describe("POST /api/clients/[id]/loyalty/redeem", () => {
     ctl.results = [[salonRow()], [pointsRow(99)]];
     const { status, body } = await parseResponse(await POST(postReq(panelBody(TIER.id)), createRouteParams(CLIENT)));
     expect(status).toBe(400);
-    expect(body.error).toBe("Niewystarczajaca liczba punktow. Wymagane: 100, dostepne: 99");
+    expect(body.error).toBe("Niewystarczająca liczba punktów. Wymagane: 100, dostępne: 99");
     expect(ctl.transactions).toBe(2);
   });
 
@@ -238,14 +238,14 @@ describe("POST /api/clients/[id]/loyalty/redeem", () => {
     ctl.results = [[salonRow()], [pointsRow(150)], [pointsRow(50)], []];
     const { status, body } = await parseResponse(await POST(postReq(panelBody(TIER.id)), createRouteParams(CLIENT)));
     expect(status).toBe(500);
-    expect(body).toEqual({ success: false, error: "Blad podczas realizacji nagrody" });
+    expect(body).toEqual({ success: false, error: "Błąd podczas realizacji nagrody" });
   });
 
   it("500: błąd bazy — bez stack trace w odpowiedzi", async () => {
     // brak zaplanowanego wyniku → wyjątek w pierwszym zapytaniu
     const { status, body } = await parseResponse(await POST(postReq(panelBody(TIER.id)), createRouteParams(CLIENT)));
     expect(status).toBe(500);
-    expect(body).toEqual({ success: false, error: "Blad podczas realizacji nagrody" });
+    expect(body).toEqual({ success: false, error: "Błąd podczas realizacji nagrody" });
   });
 });
 
@@ -312,6 +312,6 @@ describe("GET /api/clients/[id]/loyalty/redeem", () => {
   it("500: błąd bazy", async () => {
     const { status, body } = await parseResponse(await GET(getReq(), createRouteParams(CLIENT)));
     expect(status).toBe(500);
-    expect(body).toEqual({ success: false, error: "Blad podczas pobierania nagrod" });
+    expect(body).toEqual({ success: false, error: "Błąd podczas pobierania nagród" });
   });
 });

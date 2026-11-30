@@ -194,7 +194,7 @@ export async function POST(request: Request) {
 
     if (overlapping.length > 0) {
       return NextResponse.json(
-        { success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine" },
+        { success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę" },
         { status: 409 }
       );
     }
@@ -237,7 +237,7 @@ export async function POST(request: Request) {
             bookedByUserId,
             startTime: slot.start,
             endTime: slot.end,
-            notes: `Pakiet: ${promotion.name} (${packagePrice.toFixed(2)} PLN)`,
+            notes: `Pakiet: ${promotion.name} (${packagePrice.toFixed(2)} zł)`,
             status: "scheduled",
           })
           .returning();
@@ -275,7 +275,7 @@ export async function POST(request: Request) {
     // wycofana w całości — żadna wizyta pakietu nie zostaje.
     if (isAppointmentSlotTaken(error)) {
       return NextResponse.json(
-        { success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine" },
+        { success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę" },
         { status: 409 }
       );
     }

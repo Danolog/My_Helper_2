@@ -286,24 +286,24 @@ export async function GET(request: Request) {
       const csvRows: string[] = [];
       const BOM = "\uFEFF";
 
-      csvRows.push("RAPORT EFEKTYWNOSCI PROMOCJI");
+      csvRows.push("RAPORT EFEKTYWNOŚCI PROMOCJI");
       csvRows.push(
         `Okres,${dateFrom || "poczatek"},-,${dateTo || "koniec"}`
       );
-      csvRows.push(`Laczna kwota znizek,${totalDiscountGiven.toFixed(2)} PLN`);
+      csvRows.push(`Łączna kwota zniżek,${totalDiscountGiven.toFixed(2)} PLN`);
       csvRows.push(
-        `Przychod z promocji,${totalRevenueFromPromos.toFixed(2)} PLN`
+        `Przychód z promocji,${totalRevenueFromPromos.toFixed(2)} PLN`
       );
-      csvRows.push(`Laczne uzycie promocji,${totalPromoUsage}`);
+      csvRows.push(`Łączne użycie promocji,${totalPromoUsage}`);
       csvRows.push(
-        `Ukonczone wizyty z promocja,${totalCompletedWithPromo}`
+        `Ukończone wizyty z promocją,${totalCompletedWithPromo}`
       );
       csvRows.push(`ROI,${overallROI.toFixed(1)}%`);
       csvRows.push("");
 
-      csvRows.push("SZCZEGOLY WG PROMOCJI");
+      csvRows.push("SZCZEGÓŁY WG PROMOCJI");
       csvRows.push(
-        "Nazwa,Typ,Wartosc,Status,Uzycie,Ukonczone,Anulowane,Znizka (PLN),Przychod (PLN),ROI (%),Klienci,Kody"
+        "Nazwa,Typ,Wartość,Status,Użycie,Ukończone,Anulowane,Zniżka (PLN),Przychód (PLN),ROI (%),Klienci,Kody"
       );
 
       for (const p of promotionArray) {

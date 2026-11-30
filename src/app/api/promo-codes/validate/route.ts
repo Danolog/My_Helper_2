@@ -59,7 +59,7 @@ export const POST = withApiHandler(
         data: {
           valid: false,
           errorType: "not_found",
-          reason: "Kod promocyjny nie istnieje. Sprawdz, czy wpisales go poprawnie.",
+          reason: "Kod promocyjny nie istnieje. Sprawdź, czy wpisałeś go poprawnie.",
         },
       });
     }
@@ -74,7 +74,7 @@ export const POST = withApiHandler(
         data: {
           valid: false,
           errorType: "expired",
-          reason: "Ten kod promocyjny stracil waznosc i nie moze byc juz uzywany.",
+          reason: "Ten kod promocyjny stracił ważność i nie może być już używany.",
           code: promoCode.code,
         },
       });
@@ -91,7 +91,7 @@ export const POST = withApiHandler(
         data: {
           valid: false,
           errorType: "usage_limit",
-          reason: `Limit uzycia tego kodu zostal wyczerpany (${promoCode.usedCount}/${promoCode.usageLimit}).`,
+          reason: `Limit użycia tego kodu został wyczerpany (${promoCode.usedCount}/${promoCode.usageLimit}).`,
           code: promoCode.code,
         },
       });
@@ -107,7 +107,7 @@ export const POST = withApiHandler(
           data: {
             valid: false,
             errorType: "promotion_inactive",
-            reason: "Powiazana promocja jest obecnie niedostepna.",
+            reason: "Powiązana promocja jest obecnie niedostępna.",
             code: promoCode.code,
           },
         });
@@ -119,7 +119,7 @@ export const POST = withApiHandler(
           data: {
             valid: false,
             errorType: "promotion_inactive",
-            reason: "Powiazana promocja nie jest juz aktywna.",
+            reason: "Powiązana promocja nie jest już aktywna.",
             code: promoCode.code,
           },
         });
@@ -131,7 +131,7 @@ export const POST = withApiHandler(
           data: {
             valid: false,
             errorType: "promotion_not_started",
-            reason: "Powiazana promocja jeszcze sie nie rozpoczela.",
+            reason: "Powiązana promocja jeszcze się nie rozpoczęła.",
             code: promoCode.code,
           },
         });
@@ -143,7 +143,7 @@ export const POST = withApiHandler(
           data: {
             valid: false,
             errorType: "promotion_ended",
-            reason: "Powiazana promocja juz sie zakonczyla.",
+            reason: "Powiązana promocja już się zakończyła.",
             code: promoCode.code,
           },
         });

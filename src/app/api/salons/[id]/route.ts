@@ -325,7 +325,7 @@ export async function PUT(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -374,7 +374,7 @@ export async function PUT(
   } catch (error) {
     logger.error("[Salon Update API] Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie zaktualizowac danych salonu" },
+      { success: false, error: "Nie udało się zaktualizować danych salonu" },
       { status: 500 }
     );
   }

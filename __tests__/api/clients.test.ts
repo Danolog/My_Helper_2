@@ -664,7 +664,7 @@ describe("DELETE /api/clients/[id]", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Haslo");
+    expect(body.error).toContain("Hasło");
   });
 
   it("should return 400 for invalid UUID format", async () => {
@@ -701,7 +701,7 @@ describe("DELETE /api/clients/[id]", () => {
 
     expect(status).toBe(403);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Nieprawidlowe haslo");
+    expect(body.error).toContain("Nieprawidłowe hasło");
   });
 
   it("should return 200 when password is correct and client is deleted", async () => {
@@ -781,7 +781,7 @@ describe("DELETE /api/clients/[id]", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Haslo");
+    expect(body.error).toContain("Hasło");
   });
 
   it("should return 400 when account has no password hash (OAuth-only)", async () => {
@@ -803,7 +803,7 @@ describe("DELETE /api/clients/[id]", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toBe("Nie mozna zweryfikowac hasla - brak konta z haslem");
+    expect(body.error).toBe("Nie można zweryfikować hasła - brak konta z hasłem");
     expect(mockFindCredentialPasswordHash).toHaveBeenCalledWith("user-1");
     expect(mockVerifyPassword).not.toHaveBeenCalled();
     expect(mockDbDelete).not.toHaveBeenCalled();
@@ -1095,7 +1095,7 @@ describe("P0-A tenant isolation — /api/clients/[id]", () => {
 
 // =======================================================
 // Faza 3 · Role pracownik/recepcja — /api/clients
-// Kartoteka klientów: owner/receptionist tak, employee 403 "Brak uprawnien".
+// Kartoteka klientów: owner/receptionist tak, employee 403 "Brak uprawnień".
 // =======================================================
 describe("Faza 3 role — /api/clients (employee 403)", () => {
   beforeEach(() => {
@@ -1103,7 +1103,7 @@ describe("Faza 3 role — /api/clients (employee 403)", () => {
     mockGetSalonContext.mockResolvedValue(OWNER_CTX);
   });
 
-  it("GET (lista) jako employee -> 403 Brak uprawnien i zero zapytań", async () => {
+  it("GET (lista) jako employee -> 403 Brak uprawnień i zero zapytań", async () => {
     mockGetSalonContext.mockResolvedValue(EMPLOYEE_CTX);
 
     const request = createMockRequest("http://localhost:3000/api/clients");
@@ -1112,11 +1112,11 @@ describe("Faza 3 role — /api/clients (employee 403)", () => {
 
     expect(status).toBe(403);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Brak uprawnien");
+    expect(body.error).toContain("Brak uprawnień");
     expect(mockDbSelect).not.toHaveBeenCalled();
   });
 
-  it("POST jako employee -> 403 Brak uprawnien (nie tworzy klienta)", async () => {
+  it("POST jako employee -> 403 Brak uprawnień (nie tworzy klienta)", async () => {
     mockGetSalonContext.mockResolvedValue(EMPLOYEE_CTX);
 
     const request = createMockRequest("http://localhost:3000/api/clients", {
@@ -1132,7 +1132,7 @@ describe("Faza 3 role — /api/clients (employee 403)", () => {
 
     expect(status).toBe(403);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Brak uprawnien");
+    expect(body.error).toContain("Brak uprawnień");
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 

@@ -261,7 +261,7 @@ describe("POST /api/deposits/blik-booking — zadatek wyłączony, ścieżki bł
     const { status, body: json } = await parseResponse<Err>(await post(body()));
 
     expect(status).toBe(404);
-    expect(json.error).toBe("Wybrana usluga nie jest juz dostepna. Odswiez strone i wybierz ponownie.");
+    expect(json.error).toBe("Wybrana usługa nie jest już dostępna. Odśwież stronę i wybierz ponownie.");
   });
 
   it("usługa nieaktywna (mimo flagi zadatku) → 404, bez zapisu", async () => {
@@ -278,7 +278,7 @@ describe("POST /api/deposits/blik-booking — zadatek wyłączony, ścieżki bł
     const { status, body: json } = await parseResponse<Err>(await post(body({ variantId: VARIANT })));
 
     expect(status).toBe(404);
-    expect(json.error).toBe("Wybrany wariant uslugi nie jest juz dostepny. Odswiez strone i wybierz ponownie.");
+    expect(json.error).toBe("Wybrany wariant usługi nie jest już dostępny. Odśwież stronę i wybierz ponownie.");
   });
 
   it("błąd bazy przy odczycie usługi → 503 z Retry-After, bez zapisu (fail-closed)", async () => {

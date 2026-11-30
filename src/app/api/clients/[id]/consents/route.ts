@@ -40,7 +40,7 @@ export async function GET(
 
   const { id: clientId } = await params;
   if (!isValidUuid(clientId)) {
-    return Response.json({ error: "Nieprawidlowy identyfikator klienta" }, { status: 400 });
+    return Response.json({ error: "Nieprawidłowy identyfikator klienta" }, { status: 400 });
   }
 
   try {
@@ -48,7 +48,7 @@ export async function GET(
     const client = await forSalon(salonId).findOne(clients, clientId);
 
     if (!client) {
-      return Response.json({ error: "Klient nie zostal znaleziony" }, { status: 404 });
+      return Response.json({ error: "Klient nie został znaleziony" }, { status: 404 });
     }
 
     // Get all active consents for this client+salon
@@ -88,7 +88,7 @@ export async function GET(
   } catch (error) {
     logger.error("[Client Consents] GET Error", { error: error });
     return Response.json(
-      { error: "Blad podczas pobierania zgod marketingowych" },
+      { error: "Błąd podczas pobierania zgód marketingowych" },
       { status: 500 }
     );
   }
@@ -113,7 +113,7 @@ export async function PUT(
 
   const { id: clientId } = await params;
   if (!isValidUuid(clientId)) {
-    return Response.json({ error: "Nieprawidlowy identyfikator klienta" }, { status: 400 });
+    return Response.json({ error: "Nieprawidłowy identyfikator klienta" }, { status: 400 });
   }
 
   try {
@@ -121,7 +121,7 @@ export async function PUT(
     try {
       body = await request.json();
     } catch {
-      return Response.json({ error: "Nieprawidlowe body zadania" }, { status: 400 });
+      return Response.json({ error: "Nieprawidłowe body żądania" }, { status: 400 });
     }
     const validationError = validateBody(clientConsentsSchema, body);
     if (validationError) {
@@ -134,7 +134,7 @@ export async function PUT(
     const client = await forSalon(salonId).findOne(clients, clientId);
 
     if (!client) {
-      return Response.json({ error: "Klient nie zostal znaleziony" }, { status: 404 });
+      return Response.json({ error: "Klient nie został znaleziony" }, { status: 404 });
     }
 
     // Odczyt + grant/revoke + ponowny odczyt atomowo w jednej transakcji RLS.
@@ -226,7 +226,7 @@ export async function PUT(
   } catch (error) {
     logger.error("[Client Consents] PUT Error", { error: error });
     return Response.json(
-      { error: "Blad podczas aktualizacji zgod marketingowych" },
+      { error: "Błąd podczas aktualizacji zgód marketingowych" },
       { status: 500 }
     );
   }

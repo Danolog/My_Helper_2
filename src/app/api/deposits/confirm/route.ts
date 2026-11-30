@@ -69,7 +69,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             success: false,
-            error: `Platnosc w statusie '${result.depositPayment?.status}' nie moze byc potwierdzona`,
+            error: `Płatność w statusie '${result.depositPayment?.status}' nie może być potwierdzona`,
           },
           { status: 409 }
         );
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       data: {
         depositPayment: result.depositPayment,
         appointment: result.appointment,
-        message: "Platnosc zadatku potwierdzona",
+        message: "Płatność zadatku potwierdzona",
         smsSent: result.smsSent,
       },
     });

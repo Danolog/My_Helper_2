@@ -80,12 +80,12 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                 {stepNumber}
               </Badge>
               <CalendarDays className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">Wybierz date i godzine</CardTitle>
+              <CardTitle className="text-lg">Wybierz datę i godzinę</CardTitle>
             </div>
             {canShow && (
               <Button variant="ghost" size="sm" onClick={onBackToEmployee}>
                 <ArrowLeft className="h-3.5 w-3.5 mr-1" />
-                Zmien pracownika
+                Zmień pracownika
               </Button>
             )}
           </div>
@@ -159,7 +159,7 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                           "Pracownik nie pracuje w tym dniu"}
                       </p>
                       <p className="text-sm text-muted-foreground mt-1">
-                        Wybierz inna date.
+                        Wybierz inną datę.
                       </p>
                     </div>
                   ) : slotsData && slotsData.slots.length === 0 ? (
@@ -169,10 +169,10 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                     >
                       <Clock className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
                       <p className="text-muted-foreground font-medium">
-                        Brak wolnych terminow w tym dniu
+                        Brak wolnych terminów w tym dniu
                       </p>
                       <p className="text-sm text-muted-foreground mt-1">
-                        Wszystkie terminy sa zajete. Wybierz inna date.
+                        Wszystkie terminy są zajęte. Wybierz inną datę.
                       </p>
                     </div>
                   ) : slotsData ? (
@@ -194,7 +194,7 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                             data-testid="blocked-ranges-info"
                           >
                             <p className="text-xs font-medium text-orange-800 dark:text-orange-300 mb-1">
-                              Zajete terminy:
+                              Zajęte terminy:
                             </p>
                             {slotsData.blockedRanges.map((range, i) => (
                               <div

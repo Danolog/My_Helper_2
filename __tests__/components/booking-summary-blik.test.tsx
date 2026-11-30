@@ -100,8 +100,8 @@ describe("sekcja zadatku", () => {
   it("flaga false: platnosc online jak dotad, brak informacji BLIK", () => {
     const { container } = render(<BookingSummary {...props()} />);
     expect(screen.queryByTestId("payment-method-stripe")).not.toBeNull();
-    expect(container.textContent).toContain("Platnosc online");
-    expect(buttonText()).toBe("Zaplac zadatek 30 PLN i zarezerwuj");
+    expect(container.textContent).toContain("Płatność online");
+    expect(buttonText()).toBe("Zapłać zadatek 30 zł i zarezerwuj");
     expect(screen.queryByTestId("blik-deposit-notice")).toBeNull();
   });
 
@@ -110,24 +110,24 @@ describe("sekcja zadatku", () => {
     const { container } = render(<BookingSummary {...props()} />);
     expect(screen.queryByTestId("payment-method-stripe")).toBeNull();
     const text = container.textContent ?? "";
-    expect(text).not.toContain("Platnosc online");
+    expect(text).not.toContain("Płatność online");
     expect(text).not.toContain("Karta, BLIK, Przelewy24");
 
     const paragraphs = Array.from(
       screen.getByTestId("blik-deposit-notice").querySelectorAll("p")
     ).map((p) => p.textContent);
     expect(paragraphs).toEqual([
-      "Zadatek wplacisz BLIK-iem na telefon salonu. Numer, odbiorce i tytul przelewu pokazemy po rezerwacji.",
+      "Zadatek wpłacisz BLIK-iem na telefon salonu. Numer, odbiorcę i tytuł przelewu pokażemy po rezerwacji.",
       "Zadatek rozliczany poza MyHelper — zwrot ustala salon.",
     ]);
-    expect(buttonText()).toBe("Zarezerwuj — zadatek 30 PLN BLIK-iem");
+    expect(buttonText()).toBe("Zarezerwuj — zadatek 30 zł BLIK-iem");
   });
 
   it.each([false, true])("flaga %s: identyfikatory sekcji, kwoty i przycisku zostaja", (blik) => {
     flags.blik = blik;
     render(<BookingSummary {...props()} />);
     expect(screen.queryByTestId("deposit-info-section")).not.toBeNull();
-    expect(screen.getByTestId("deposit-amount-display").textContent?.trim()).toBe("30 PLN");
+    expect(screen.getByTestId("deposit-amount-display").textContent?.trim()).toBe("30 zł");
     expect(screen.queryByTestId("book-appointment-btn")).not.toBeNull();
   });
 });
@@ -139,22 +139,22 @@ describe("przycisk w toku", () => {
     const button = screen.getByTestId("book-appointment-btn") as HTMLButtonElement;
     expect(buttonText()).toBe("Rezerwowanie...");
     expect(button.disabled).toBe(true);
-    expect(button.textContent).not.toContain("Przetwarzanie platnosci...");
+    expect(button.textContent).not.toContain("Przetwarzanie płatności...");
   });
 
-  it("flaga false: Przetwarzanie platnosci... jak dotad", () => {
+  it("flaga false: Przetwarzanie płatności... jak dotad", () => {
     render(<BookingSummary {...props({ isProcessingPayment: true })} />);
-    expect(buttonText()).toBe("Przetwarzanie platnosci...");
+    expect(buttonText()).toBe("Przetwarzanie płatności...");
   });
 });
 
 describe("bez zadatku i klik", () => {
-  it("flaga true, bez zadatku: brak sekcji zadatku i informacji BLIK, Potwierdz rezerwacje", () => {
+  it("flaga true, bez zadatku: brak sekcji zadatku i informacji BLIK, Potwierdź rezerwację", () => {
     flags.blik = true;
     render(<BookingSummary {...props({ depositRequired: false })} />);
     expect(screen.queryByTestId("deposit-info-section")).toBeNull();
     expect(screen.queryByTestId("blik-deposit-notice")).toBeNull();
-    expect(buttonText()).toBe("Potwierdz rezerwacje");
+    expect(buttonText()).toBe("Potwierdź rezerwację");
   });
 
   it("flaga true: klik przycisku wola onBook", () => {

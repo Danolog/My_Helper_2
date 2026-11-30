@@ -7,11 +7,11 @@ import { appointments, services, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 const DAY_LABELS_PL = [
   "Niedziela",
-  "Poniedzialek",
+  "Poniedziałek",
   "Wtorek",
-  "Sroda",
+  "Środa",
   "Czwartek",
-  "Piatek",
+  "Piątek",
   "Sobota",
 ];
 
@@ -185,7 +185,7 @@ function calculateReportMetrics(allAppointments: CancelledApptInfo[]) {
 
     // Service breakdown
     const svcId = appt.serviceId || "unknown";
-    const svcName = appt.serviceName || "Usluga usuneta";
+    const svcName = appt.serviceName || "Usługa usunięta";
     if (!serviceMap[svcId]) {
       serviceMap[svcId] = {
         serviceId: svcId,
@@ -267,7 +267,7 @@ function calculateReportMetrics(allAppointments: CancelledApptInfo[]) {
           },
           {
             reason: "no_show",
-            reasonLabel: "Nieobecnosc",
+            reasonLabel: "Nieobecność",
             count: noShowCount,
             percentage: ((noShowCount / cancellationCount) * 100).toFixed(1),
           },
@@ -281,7 +281,7 @@ function calculateReportMetrics(allAppointments: CancelledApptInfo[]) {
           },
           {
             reason: "no_show",
-            reasonLabel: "Nieobecnosc",
+            reasonLabel: "Nieobecność",
             count: 0,
             percentage: "0.0",
           },
@@ -477,33 +477,33 @@ export async function GET(request: Request) {
       csvRows.push(
         `Okres,${dateFrom || "poczatek"},-,${dateTo || "koniec"}`
       );
-      csvRows.push(`Laczna liczba wizyt,${metrics.summary.totalAppointments}`);
-      csvRows.push(`Anulowane + nieobecnosci,${metrics.summary.cancellationCount}`);
-      csvRows.push(`Wskaznik anulacji,${metrics.summary.cancellationRate}%`);
+      csvRows.push(`Łączna liczba wizyt,${metrics.summary.totalAppointments}`);
+      csvRows.push(`Anulowane + nieobecności,${metrics.summary.cancellationCount}`);
+      csvRows.push(`Wskaźnik anulacji,${metrics.summary.cancellationRate}%`);
       csvRows.push(`Anulowane,${metrics.summary.cancelledCount}`);
-      csvRows.push(`Nieobecnosci (no-show),${metrics.summary.noShowCount}`);
+      csvRows.push(`Nieobecności (no-show),${metrics.summary.noShowCount}`);
       csvRows.push(`Zrealizowane,${metrics.summary.completedCount}`);
       csvRows.push("");
-      csvRows.push("UTRACONY PRZYCHOD");
-      csvRows.push(`Calkowita wartosc anulowanych wizyt,${metrics.summary.grossLostRevenue} PLN`);
-      csvRows.push(`Wartosc zastapiona (nowe wizyty w tym samym terminie),${metrics.summary.replacedRevenue} PLN`);
+      csvRows.push("UTRACONY PRZYCHÓD");
+      csvRows.push(`Całkowita wartość anulowanych wizyt,${metrics.summary.grossLostRevenue} PLN`);
+      csvRows.push(`Wartość zastąpiona (nowe wizyty w tym samym terminie),${metrics.summary.replacedRevenue} PLN`);
       csvRows.push(`Liczba zastąpionych wizyt,${metrics.summary.replacedCount}`);
-      csvRows.push(`Rzeczywisty utracony przychod,${metrics.summary.netLostRevenue} PLN`);
+      csvRows.push(`Rzeczywisty utracony przychód,${metrics.summary.netLostRevenue} PLN`);
       csvRows.push("");
 
       if (comparison) {
-        csvRows.push("POROWNANIE OKRESOW");
-        csvRows.push(`Okres porownawczy,${compareDateFrom},-,${compareDateTo}`);
-        csvRows.push(`Utracony przychod (porownawczy),${comparison.summary.netLostRevenue} PLN`);
+        csvRows.push("PORÓWNANIE OKRESÓW");
+        csvRows.push(`Okres porównawczy,${compareDateFrom},-,${compareDateTo}`);
+        csvRows.push(`Utracony przychód (porównawczy),${comparison.summary.netLostRevenue} PLN`);
         csvRows.push(`Zmiana,${comparison.deltas.netLostRevenue} PLN (${comparison.deltas.netLostRevenuePercent}%)`);
-        csvRows.push(`Wskaznik anulacji (porownawczy),${comparison.summary.cancellationRate}%`);
-        csvRows.push(`Zmiana wskaznika,${comparison.deltas.cancellationRate} pp`);
+        csvRows.push(`Wskaźnik anulacji (porównawczy),${comparison.summary.cancellationRate}%`);
+        csvRows.push(`Zmiana wskaźnika,${comparison.deltas.cancellationRate} pp`);
         csvRows.push("");
       }
 
       // By reason
       csvRows.push("WG POWODU");
-      csvRows.push("Powod,Liczba,Udzial (%)");
+      csvRows.push("Powód,Liczba,Udział (%)");
       for (const r of metrics.byReason) {
         csvRows.push(`"${r.reasonLabel}",${r.count},${r.percentage}`);
       }
@@ -512,7 +512,7 @@ export async function GET(request: Request) {
       // By employee
       csvRows.push("WG PRACOWNIKA");
       csvRows.push(
-        "Pracownik,Laczna liczba wizyt,Anulowane,Nieobecnosci,Wskaznik (%)"
+        "Pracownik,Łączna liczba wizyt,Anulowane,Nieobecności,Wskaźnik (%)"
       );
       for (const emp of metrics.byEmployee) {
         csvRows.push(
@@ -522,9 +522,9 @@ export async function GET(request: Request) {
       csvRows.push("");
 
       // By service
-      csvRows.push("WG USLUGI");
+      csvRows.push("WG USŁUGI");
       csvRows.push(
-        "Usluga,Laczna liczba wizyt,Anulowane,Nieobecnosci,Wskaznik (%),Calkowity utracony,Zastapiony,Rzeczywisty utracony (PLN)"
+        "Usługa,Łączna liczba wizyt,Anulowane,Nieobecności,Wskaźnik (%),Całkowity utracony,Zastąpiony,Rzeczywisty utracony (PLN)"
       );
       for (const svc of metrics.byService) {
         csvRows.push(
@@ -535,7 +535,7 @@ export async function GET(request: Request) {
 
       // By day of week
       csvRows.push("WG DNIA TYGODNIA");
-      csvRows.push("Dzien,Laczna liczba wizyt,Anulowane + nieobecnosci,Wskaznik (%)");
+      csvRows.push("Dzień,Łączna liczba wizyt,Anulowane + nieobecności,Wskaźnik (%)");
       for (const day of metrics.byDayOfWeek) {
         csvRows.push(
           `"${day.dayLabel}",${day.total},${day.cancelled},${day.rate}`

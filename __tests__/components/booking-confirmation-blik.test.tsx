@@ -90,17 +90,17 @@ const BLIK_IDS = [
 ];
 
 const REFUND_TEXT = "Zadatek rozliczany poza MyHelper — zwrot ustala salon.";
-const SAVE_TEXT = "Zapisz dane przelewu — nie wyslemy ich SMS-em.";
+const SAVE_TEXT = "Zapisz dane przelewu — nie wyślemy ich SMS-em.";
 const MISSING_TEXT =
-  "Nie udalo sie wyswietlic danych przelewu zadatku. Jesli salon wymaga zadatku, skontaktuj sie z salonem.";
+  "Nie udało się wyświetlić danych przelewu zadatku. Jeśli salon wymaga zadatku, skontaktuj się z salonem.";
 
 describe("flaga false — gałąź online bez zmian", () => {
   it("zadatek 30: oplacony, Karta, baner sukcesu; brak elementow BLIK", () => {
     const { container } = render(<BookingConfirmation {...props()} />);
     const text = container.textContent ?? "";
-    expect(text).toContain("30 PLN (oplacony)");
+    expect(text).toContain("30 zł (opłacony)");
     expect(text).toContain("Karta");
-    expect(text).toContain("zostal pomyslnie oplacony");
+    expect(text).toContain("został pomyślnie opłacony");
     expect(screen.queryByTestId("blik-instructions")).toBeNull();
     expect(screen.queryByTestId("blik-refund-notice")).toBeNull();
     expect(screen.queryByTestId("blik-instructions-missing")).toBeNull();
@@ -113,20 +113,20 @@ describe("flaga true — instrukcje BLIK", () => {
     const { container } = render(
       <BookingConfirmation {...props({ blikInstructions: INSTRUCTIONS })} />
     );
-    expect(screen.getByTestId("blik-amount").textContent).toBe("31.00 PLN");
+    expect(screen.getByTestId("blik-amount").textContent).toBe("31.00 zł");
     expect(screen.getByTestId("blik-phone").textContent).toBe(SALON_PHONE);
     expect(screen.getByTestId("blik-recipient").textContent).toBe(INSTRUCTIONS.recipient);
     expect(screen.getByTestId("blik-title").textContent).toBe(INSTRUCTIONS.title);
 
-    const remainingRow = screen.getByText("Pozostalo do zaplaty w salonie:").parentElement;
-    expect(remainingRow?.textContent).toContain("69 PLN");
+    const remainingRow = screen.getByText("Pozostało do zapłaty w salonie:").parentElement;
+    expect(remainingRow?.textContent).toContain("69 zł");
 
     const text = container.textContent ?? "";
     for (const forbidden of [
-      "oplacony",
+      "opłacony",
       "Karta",
       "BLIK P2P",
-      "Metoda platnosci",
+      "Metoda płatności",
       "Wizyta jest potwierdzona",
       "SMS",
     ]) {
@@ -160,7 +160,7 @@ describe("flaga true — brak instrukcji", () => {
 
     const digits = (container.textContent ?? "").replace(/\D/g, "");
     expect(digits).not.toContain(SALON_PHONE_DIGITS);
-    expect(container.textContent).not.toContain("oplacony");
+    expect(container.textContent).not.toContain("opłacony");
   });
 });
 
@@ -175,7 +175,7 @@ describe("flaga true — przypadki brzegowe", () => {
     for (const id of BLIK_IDS) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
-    expect(container.textContent).not.toContain("oplacony");
+    expect(container.textContent).not.toContain("opłacony");
   });
 
   it("telefon BLIK klienta z formularza nie pojawia sie na ekranie", () => {
@@ -221,7 +221,7 @@ describe("przycisk kolejnej rezerwacji", () => {
     render(
       <BookingConfirmation {...props({ blikInstructions: INSTRUCTIONS, onReset })} />
     );
-    fireEvent.click(screen.getByText("Zarezerwuj kolejna wizyte"));
+    fireEvent.click(screen.getByText("Zarezerwuj kolejną wizytę"));
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 });

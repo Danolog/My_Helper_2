@@ -108,7 +108,7 @@ describe("POST /api/push/test — odpowiedź bez wyroczni", () => {
     expect(body.data).toEqual({
       sent: 0,
       failed: 2,
-      error: "Nie udalo sie wyslac powiadomienia testowego",
+      error: "Nie udało się wysłać powiadomienia testowego",
     });
     expect(JSON.stringify(body)).not.toContain("10.0.0.5");
   });
@@ -116,7 +116,7 @@ describe("POST /api/push/test — odpowiedź bez wyroczni", () => {
   it("brak subskrypcji: komunikat o braku urządzeń", async () => {
     mockSendPush.mockResolvedValue({ success: false, sent: 0, failed: 0, error: "No subscriptions" });
     const { body } = await callTest();
-    expect(body.data.error).toBe("Brak zarejestrowanych urzadzen dla powiadomien push");
+    expect(body.data.error).toBe("Brak zarejestrowanych urządzeń dla powiadomień push");
   });
 
   it("wyjątek trasy: 500 bez szczegółów", async () => {

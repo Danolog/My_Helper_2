@@ -268,25 +268,25 @@ export async function GET(request: Request) {
       const csvRows: string[] = [];
       const BOM = "\uFEFF";
 
-      csvRows.push("RAPORT ZYSKOW I STRAT MATERIALOW");
+      csvRows.push("RAPORT ZYSKÓW I STRAT MATERIAŁÓW");
       csvRows.push(
         `Okres,${dateFrom || "poczatek"},-,${dateTo || "koniec"}`
       );
       csvRows.push(
-        `Calkowity koszt materialow,${grandTotalMaterialCost.toFixed(2)} PLN`
+        `Całkowity koszt materiałów,${grandTotalMaterialCost.toFixed(2)} PLN`
       );
       csvRows.push(
-        `Przypisany przychod,${grandTotalRevenue.toFixed(2)} PLN`
+        `Przypisany przychód,${grandTotalRevenue.toFixed(2)} PLN`
       );
       csvRows.push(
         `Zysk/Strata,${grandTotalProfitLoss.toFixed(2)} PLN`
       );
-      csvRows.push(`Marza,${grandProfitMargin.toFixed(1)}%`);
+      csvRows.push(`Marża,${grandProfitMargin.toFixed(1)}%`);
       csvRows.push("");
 
       csvRows.push("ZYSK/STRATA WG PRODUKTU");
       csvRows.push(
-        "Produkt,Kategoria,Zuzycie,Koszt materialow (PLN),Przypisany przychod (PLN),Zysk/Strata (PLN),Marza (%),Liczba uzyc"
+        "Produkt,Kategoria,Zużycie,Koszt materiałów (PLN),Przypisany przychód (PLN),Zysk/Strata (PLN),Marża (%),Liczba użyć"
       );
       for (const p of productArray) {
         csvRows.push(

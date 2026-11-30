@@ -32,7 +32,7 @@ export async function GET(
 
     if (!newsletter) {
       return Response.json(
-        { error: "Newsletter nie zostal znaleziony" },
+        { error: "Newsletter nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -104,7 +104,7 @@ export async function GET(
   } catch (error) {
     logger.error("[Newsletter Recipients] Error", { error: error });
     return Response.json(
-      { error: "Blad podczas pobierania odbiorcow" },
+      { error: "Błąd podczas pobierania odbiorców" },
       { status: 500 }
     );
   }

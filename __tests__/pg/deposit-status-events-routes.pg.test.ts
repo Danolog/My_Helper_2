@@ -216,7 +216,7 @@ suite("deposit_status_events z tras panelu — prawdziwy Postgres", () => {
     const res = await parseResponse(await mark(appt));
 
     expect(res.status).toBe(500);
-    expect(res.body).toEqual({ success: false, error: "Nie udalo sie zmienic stanu zadatku" });
+    expect(res.body).toEqual({ success: false, error: "Nie udało się zmienić stanu zadatku" });
     expect(await flagOf(appt)).toBe(false);
     expect(await eventsOf(appt)).toHaveLength(0);
   });

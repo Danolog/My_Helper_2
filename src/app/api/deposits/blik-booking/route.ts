@@ -94,15 +94,15 @@ const BLIK_BOOKING_GUEST_DAILY_LIMIT = 3;
 /** Wspólny `Retry-After` limitu salonu i gościa: stały, nie zdradza rytmu rezerwacji salonu. */
 const BOOKING_LIMIT_RETRY_AFTER_S = 3600;
 
-const SLOT_TAKEN_MESSAGE = "Wybrany termin jest juz zajety. Wybierz inny termin.";
-const EMPLOYEE_UNAVAILABLE_MESSAGE = "Pracownik nie jest dostepny w wybranym terminie.";
+const SLOT_TAKEN_MESSAGE = "Wybrany termin jest już zajęty. Wybierz inny termin.";
+const EMPLOYEE_UNAVAILABLE_MESSAGE = "Pracownik nie jest dostępny w wybranym terminie.";
 
 const DEPOSIT_BLIK_NOT_CONFIGURED_CODE = "DEPOSIT_BLIK_NOT_CONFIGURED";
 const BLIK_NOT_CONFIGURED_MESSAGE = "Ten salon nie przyjmuje teraz rezerwacji online z zadatkiem.";
 
-const SERVICE_UNAVAILABLE_MESSAGE = "Wybrana usluga nie jest juz dostepna. Odswiez strone i wybierz ponownie.";
+const SERVICE_UNAVAILABLE_MESSAGE = "Wybrana usługa nie jest już dostępna. Odśwież stronę i wybierz ponownie.";
 const VARIANT_UNAVAILABLE_MESSAGE =
-  "Wybrany wariant uslugi nie jest juz dostepny. Odswiez strone i wybierz ponownie.";
+  "Wybrany wariant usługi nie jest już dostępny. Odśwież stronę i wybierz ponownie.";
 const SALON_UNAVAILABLE_MESSAGE = "Nie znaleziono salonu.";
 
 /**
@@ -110,11 +110,11 @@ const SALON_UNAVAILABLE_MESSAGE = "Nie znaleziono salonu.";
  * przed jego godziną, a wysłanie formularza może trwać.
  */
 const PAST_START_TOLERANCE_MS = 5 * 60_000;
-const PAST_START_MESSAGE = "Wybrany termin juz minal. Wybierz inny termin.";
+const PAST_START_MESSAGE = "Wybrany termin już minął. Wybierz inny termin.";
 
 const BOOKING_DURATION_MISMATCH_CODE = "BOOKING_DURATION_MISMATCH";
 const BOOKING_DURATION_MISMATCH_MESSAGE =
-  "Czas wizyty nie zgadza sie z wybrana usluga. Odswiez strone i sprobuj ponownie.";
+  "Czas wizyty nie zgadza się z wybraną usługą. Odśwież stronę i spróbuj ponownie.";
 
 const MS_PER_MINUTE = 60_000;
 
@@ -356,7 +356,7 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { success: false, error: "Nieprawidlowe dane zadania", code: "VALIDATION_FAILED" },
+      { success: false, error: "Nieprawidłowe dane żądania", code: "VALIDATION_FAILED" },
       { status: 400 }
     );
   }
@@ -517,7 +517,7 @@ export async function POST(request: Request) {
         expectedAmount: decision.amount,
       });
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowa kwota zadatku. Odswiez strone i sprobuj ponownie." },
+        { success: false, error: "Nieprawidłowa kwota zadatku. Odśwież stronę i spróbuj ponownie." },
         { status: 400 }
       );
     }
@@ -676,7 +676,7 @@ export async function POST(request: Request) {
     }
     if (outcome.kind === "not_created") {
       logger.error("[BlikBooking API] Appointment insert returned no row", { salonId });
-      return NextResponse.json({ success: false, error: "Nie udalo sie utworzyc rezerwacji" }, { status: 500 });
+      return NextResponse.json({ success: false, error: "Nie udało się utworzyć rezerwacji" }, { status: 500 });
     }
 
     const { appointment } = outcome;
@@ -732,7 +732,7 @@ export async function POST(request: Request) {
     // Sama tożsamość błędu: treść błędu bazy niesie parametry zapytania (dane gościa).
     logger.error("[BlikBooking API] Deposit booking failed", { salonId, ...toErrorIdentity(error) });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie utworzyc rezerwacji" },
+      { success: false, error: "Nie udało się utworzyć rezerwacji" },
       { status: 500 }
     );
   }

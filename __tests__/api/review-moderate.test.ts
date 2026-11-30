@@ -163,7 +163,7 @@ describe("PATCH /api/reviews/[id]/moderate", () => {
     const { status, body } = await patch({ action: "approve" });
 
     expect(status).toBe(404);
-    expect(body.error).toBe("Opinia nie zostala znaleziona");
+    expect(body.error).toBe("Opinia nie została znaleziona");
     expect(mockUpdateOwned).not.toHaveBeenCalled();
   });
 

@@ -433,7 +433,7 @@ suite("#193: anulowanie wizyty w portalu klienta, salony A i B, prawdziwy Postgr
     as(USER_X);
     const res = await post(ids.xa);
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ success: false, error: "Wizyta jest juz anulowana" });
+    expect(res.body).toEqual({ success: false, error: "Wizyta jest już anulowana" });
     expect(ctl.notify.calls).toBe(0);
   });
 

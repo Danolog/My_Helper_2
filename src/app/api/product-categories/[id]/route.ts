@@ -114,7 +114,7 @@ export async function PUT(
 
       if (duplicate.length > 0) {
         return NextResponse.json(
-          { success: false, error: "Kategoria o tej nazwie juz istnieje" },
+          { success: false, error: "Kategoria o tej nazwie już istnieje" },
           { status: 409 }
         );
       }
@@ -195,7 +195,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           success: false,
-          error: `Nie mozna usunac kategorii "${category.name}" - zawiera ${productCount[0]!.count} produktow. Najpierw przenies lub usun produkty.`,
+          error: `Nie można usunąć kategorii "${category.name}" - zawiera ${productCount[0]!.count} produktów. Najpierw przenieś lub usuń produkty.`,
         },
         { status: 409 }
       );

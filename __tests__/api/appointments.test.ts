@@ -830,7 +830,7 @@ describe("POST /api/appointments", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("wygasl");
+    expect(body.error).toContain("wygasł");
   });
 
   it("should return 400 when promo code usage limit is exhausted", async () => {
@@ -876,7 +876,7 @@ describe("POST /api/appointments", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Limit uzycia");
+    expect(body.error).toContain("Limit użycia");
   });
 
   it("should return 400 when linked promotion is inactive", async () => {
@@ -954,7 +954,7 @@ describe("POST /api/appointments", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Nieprawidlowy kod promocyjny");
+    expect(body.error).toContain("Nieprawidłowy kod promocyjny");
   });
 
   it("should return 201 with guest fields and clientId='none'", async () => {
@@ -1476,7 +1476,7 @@ describe("POST /api/appointments — rabat liczony przez serwer (P1)", () => {
     const { status, body } = await parseResponse(response);
 
     expect(status).toBe(400);
-    expect(body.error).toContain("Nieprawidlowy kod promocyjny");
+    expect(body.error).toContain("Nieprawidłowy kod promocyjny");
     expect(mockDbInsert).not.toHaveBeenCalled();
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });
@@ -1540,7 +1540,7 @@ describe("POST /api/appointments — rabat liczony przez serwer (P1)", () => {
       const body = await response.json();
 
       expect(response.status).toBe(400);
-      expect(body.error).toBe("Promocja powiazana z kodem jest obecnie niedostepna");
+      expect(body.error).toBe("Promocja powiązana z kodem jest obecnie niedostępna");
       expect(mockDbInsert).not.toHaveBeenCalled();
     }
   );
@@ -2894,7 +2894,7 @@ describe("POST /api/appointments — kolizja półotwarta (#165)", () => {
   it("nakładanie o 1 minutę → 409 z dotychczasowym komunikatem", async () => {
     const { status, body } = await post(at165("10:59"), at165("12:00"), [existing10to11()]);
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
   });
 
   it("zawieranie (09–12 obejmuje 10–11) → 409", async () => {
@@ -2986,7 +2986,7 @@ describe("PUT /api/appointments/[id] — kolizja półotwarta (#165)", () => {
   it("nakładanie o 1 minutę → 409 z dotychczasowym komunikatem", async () => {
     const { status, body } = await put(at165("10:59"), at165("12:00"), [existing10to11()]);
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
   });
 
   it("wizyta nie koliduje sama ze sobą (przesunięcie o 30 min w obrębie własnego terminu) → 200", async () => {
@@ -3040,7 +3040,7 @@ describe("PUT /api/appointments/[id] — koniec po początku na wartościach sca
   ])("%s → 400, bez sprawdzania kolizji i bez zapisu", async (_n, body) => {
     const { status, body: res } = await put(body);
     expect(status).toBe(400);
-    expect(res.error).toBe("Czas zakonczenia musi byc pozniej niz czas rozpoczecia");
+    expect(res.error).toBe("Czas zakończenia musi być później niż czas rozpoczęcia");
     expect(mockDbSelect).toHaveBeenCalledTimes(1); // tylko odczyt wizyty
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });
@@ -3121,7 +3121,7 @@ describe("PUT /api/appointments/[id] — przeniesienie na innego pracownika (#16
   it("nowy pracownik zajęty w tym terminie → 409, bez zapisu", async () => {
     const { status, body } = await moveToE2([existing10to11({ employeeId: E2 })]);
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });
 
@@ -3189,7 +3189,7 @@ describe("POST /api/appointments — wyścig odrzucony przez bazę (#171)", () =
   it("23P01 appointments_no_overlap → 409 z dotychczasowym komunikatem kolizji", async () => {
     const { status, body } = await postRejected(dbError("23P01", "appointments_no_overlap"));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(mockDbInsert).toHaveBeenCalledTimes(1);
   });
 
@@ -3206,7 +3206,7 @@ describe("POST /api/appointments — wyścig odrzucony przez bazę (#171)", () =
   it("POST: 40P01 przy sprawdzaniu EXCLUDE (zakleszczenie, db71a43) → 409 z komunikatem kolizji", async () => {
     const { status, body } = await postRejected(wrapped(deadlock()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(mockDbInsert).toHaveBeenCalledTimes(1);
   });
 
@@ -3249,7 +3249,7 @@ describe("PUT /api/appointments/[id] — wyścig odrzucony przez bazę (#171)", 
   it("23P01 appointments_no_overlap → 409 z dotychczasowym komunikatem kolizji", async () => {
     const { status, body } = await putRejected(dbError("23P01", "appointments_no_overlap"));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(mockDbUpdate).toHaveBeenCalledTimes(1);
   });
 
@@ -3261,7 +3261,7 @@ describe("PUT /api/appointments/[id] — wyścig odrzucony przez bazę (#171)", 
   it("PUT: 40P01 przy sprawdzaniu EXCLUDE (zakleszczenie, db71a43) → 409 z komunikatem kolizji", async () => {
     const { status, body } = await putRejected(wrapped(deadlock()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(mockDbUpdate).toHaveBeenCalledTimes(1);
   });
 
@@ -3445,7 +3445,7 @@ describe("POST /api/appointments — forSalon i jawne listy kolumn (#193)", () =
     const { status, body } = await parseResponse(res);
 
     expect(status).toBe(409);
-    expect(body).toEqual({ success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine" });
+    expect(body).toEqual({ success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę" });
     expect(mockDbInsert).not.toHaveBeenCalled();
     const where = overlapChain.where!.mock.calls[0]![0];
     const row = {

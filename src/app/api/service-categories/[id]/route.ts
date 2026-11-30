@@ -176,7 +176,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           success: false,
-          error: `Nie mozna usunac kategorii - ${serviceCount.count} uslug jest do niej przypisanych. Najpierw przenies uslugi do innej kategorii.`,
+          error: `Nie można usunąć kategorii - ${serviceCount.count} usług jest do niej przypisanych. Najpierw przenieś usługi do innej kategorii.`,
           serviceCount: serviceCount.count,
         },
         { status: 409 }

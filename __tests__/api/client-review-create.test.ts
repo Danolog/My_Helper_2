@@ -194,7 +194,7 @@ describe("POST /api/client/appointments/[id]/review — kontrakt z UI", () => {
 });
 
 describe("POST /api/client/appointments/[id]/review — jedna opinia na wizytę", () => {
-  const ALREADY_EXISTS = { success: false, error: "Opinia dla tej wizyty zostala juz wystawiona" };
+  const ALREADY_EXISTS = { success: false, error: "Opinia dla tej wizyty została już wystawiona" };
 
   it("409 z szybkiej ścieżki SELECT, bez INSERT", async () => {
     selectQueue = [[completedAppointment], [{ id: "existing-review" }]];
@@ -229,6 +229,6 @@ describe("POST /api/client/appointments/[id]/review — jedna opinia na wizytę"
     };
     const { status, body } = await post({ rating: 5, comment: null });
     expect(status).toBe(500);
-    expect(body).toEqual({ success: false, error: "Nie udalo sie dodac opinii" });
+    expect(body).toEqual({ success: false, error: "Nie udało się dodać opinii" });
   });
 });

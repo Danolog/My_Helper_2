@@ -344,7 +344,7 @@ describe("POST /api/appointments/book-package — kolizja półotwarta (#165)", 
     const res = await bookPackage(request());
     const { status, body } = await parseResponse(res);
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
@@ -417,7 +417,7 @@ describe("POST /api/appointments/book-package — kolizja półotwarta (#165)", 
     });
     const { status, body } = await parseResponse(await bookPackage(request()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(calls).toBe(nth); // po odrzuceniu dalsze wizyty nie są zapisywane
   });
 
@@ -450,7 +450,7 @@ describe("POST /api/appointments/book-package — kolizja półotwarta (#165)", 
   it("pakiet: 40P01 przy sprawdzaniu EXCLUDE (zakleszczenie, db71a43) → 409 z komunikatem kolizji", async () => {
     const { status, body } = await bookPackageRejected(wrapped(deadlock()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
   });
 
   it.each([

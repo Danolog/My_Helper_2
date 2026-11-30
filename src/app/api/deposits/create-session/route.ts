@@ -194,7 +194,7 @@ export async function POST(request: Request) {
     // derived from the service price and settings).
     if (!serviceId) {
       return NextResponse.json(
-        { success: false, error: "serviceId jest wymagany dla platnosci zadatku" },
+        { success: false, error: "serviceId jest wymagany dla płatności zadatku" },
         { status: 400 }
       );
     }
@@ -319,7 +319,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Nieprawidlowa kwota zadatku. Odswiez strone i sprobuj ponownie.",
+          error: "Nieprawidłowa kwota zadatku. Odśwież stronę i spróbuj ponownie.",
         },
         { status: 400 }
       );
@@ -342,7 +342,7 @@ export async function POST(request: Request) {
 
     if (overlapping.length > 0) {
       return NextResponse.json(
-        { success: false, error: "Wybrany termin jest juz zajety. Wybierz inny termin." },
+        { success: false, error: "Wybrany termin jest już zajęty. Wybierz inny termin." },
         { status: 409 }
       );
     }
@@ -359,7 +359,7 @@ export async function POST(request: Request) {
 
     if (conflictingBlocks.length > 0) {
       return NextResponse.json(
-        { success: false, error: "Pracownik nie jest dostepny w wybranym terminie." },
+        { success: false, error: "Pracownik nie jest dostępny w wybranym terminie." },
         { status: 409 }
       );
     }
@@ -509,7 +509,7 @@ export async function POST(request: Request) {
         });
         await db.delete(appointments).where(eq(appointments.id, newAppointment.id));
         return NextResponse.json(
-          { success: false, error: "Nie udalo sie utworzyc sesji platnosci. Sprobuj ponownie." },
+          { success: false, error: "Nie udało się utworzyć sesji płatności. Spróbuj ponownie." },
           { status: 502 }
         );
       }
@@ -546,7 +546,7 @@ export async function POST(request: Request) {
     // wizyta + płatność wycofana w całości, sesja Stripe nie powstała.
     if (isAppointmentSlotTaken(error)) {
       return NextResponse.json(
-        { success: false, error: "Wybrany termin jest juz zajety. Wybierz inny termin." },
+        { success: false, error: "Wybrany termin jest już zajęty. Wybierz inny termin." },
         { status: 409 }
       );
     }

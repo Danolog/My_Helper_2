@@ -42,9 +42,9 @@ const SALON_PHONE = "+48000600704";
 const GUEST_PHONE_E164 = "+48000600700";
 const SALON_NAME = "Salon Testowy";
 
-const SERVICE_UNAVAILABLE = "Wybrana usluga nie jest juz dostepna. Odswiez strone i wybierz ponownie.";
-const VARIANT_UNAVAILABLE = "Wybrany wariant uslugi nie jest juz dostepny. Odswiez strone i wybierz ponownie.";
-const PAST_START_MESSAGE = "Wybrany termin juz minal. Wybierz inny termin.";
+const SERVICE_UNAVAILABLE = "Wybrana usługa nie jest już dostępna. Odśwież stronę i wybierz ponownie.";
+const VARIANT_UNAVAILABLE = "Wybrany wariant usługi nie jest już dostępny. Odśwież stronę i wybierz ponownie.";
+const PAST_START_MESSAGE = "Wybrany termin już minął. Wybierz inny termin.";
 
 const h = vi.hoisted(() => ({
   /**
@@ -717,7 +717,7 @@ describe("400 — walidacja, kwota, brak wymogu zadatku, obce refy", () => {
     h.calc.mockResolvedValue({ ok: true, required: true, amount: 60, serviceName: "Strzyzenie" });
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(400);
-    expect(body.error).toBe("Nieprawidlowa kwota zadatku. Odswiez strone i sprobuj ponownie.");
+    expect(body.error).toBe("Nieprawidłowa kwota zadatku. Odśwież stronę i spróbuj ponownie.");
     expect(h.forSalon).not.toHaveBeenCalled();
     expect(h.insert).not.toHaveBeenCalled();
   });
@@ -838,7 +838,7 @@ describe("termin w przeszłości — tolerancja 5 min względem zegara serwera",
 
 const DURATION_MISMATCH_BODY = {
   success: false,
-  error: "Czas wizyty nie zgadza sie z wybrana usluga. Odswiez strone i sprobuj ponownie.",
+  error: "Czas wizyty nie zgadza się z wybraną usługą. Odśwież stronę i spróbuj ponownie.",
   code: "BOOKING_DURATION_MISMATCH",
 };
 
@@ -993,7 +993,7 @@ describe("409 — termin, blokada, brak numeru BLIK, wyścig", () => {
     h.queue.push([salonRow()], [], [], [appt("10:30", "11:30")], []);
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(409);
-    expect(body.error).toBe("Wybrany termin jest juz zajety. Wybierz inny termin.");
+    expect(body.error).toBe("Wybrany termin jest już zajęty. Wybierz inny termin.");
     expect(h.insert).not.toHaveBeenCalled();
     expect(JSON.stringify(body)).not.toContain(BLIK_PHONE);
   });
@@ -1002,7 +1002,7 @@ describe("409 — termin, blokada, brak numeru BLIK, wyścig", () => {
     h.queue.push([salonRow()], [], [], [], [block("10:59", "18:00")]);
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(409);
-    expect(body.error).toBe("Pracownik nie jest dostepny w wybranym terminie.");
+    expect(body.error).toBe("Pracownik nie jest dostępny w wybranym terminie.");
     expect(h.insert).not.toHaveBeenCalled();
     expect(JSON.stringify(body)).not.toContain(BLIK_PHONE);
   });
@@ -1106,7 +1106,7 @@ describe("409 — termin, blokada, brak numeru BLIK, wyścig", () => {
     h.insertError = err;
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(409);
-    expect(body.error).toBe("Wybrany termin jest juz zajety. Wybierz inny termin.");
+    expect(body.error).toBe("Wybrany termin jest już zajęty. Wybierz inny termin.");
     expect(JSON.stringify(body)).not.toContain(BLIK_PHONE);
   });
 });
@@ -1144,7 +1144,7 @@ describe("429, 500, 503", () => {
     );
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(500);
-    expect(body.error).toBe("Nie udalo sie utworzyc rezerwacji");
+    expect(body.error).toBe("Nie udało się utworzyć rezerwacji");
     const call = h.logger.error.mock.calls.find((c) => String(c[0]).includes("failed"));
     expect(call?.[1]).toEqual({ salonId: SALON, errorName: "Error", errorCode: "23502" });
   });
@@ -1324,7 +1324,7 @@ describe("limit salonu — 20 rezerwacji z zadatkiem na salon w 24 h", () => {
     h.failAt = 2;
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(500);
-    expect(body.error).toBe("Nie udalo sie utworzyc rezerwacji");
+    expect(body.error).toBe("Nie udało się utworzyć rezerwacji");
     expect(h.insert).not.toHaveBeenCalled();
     expect(h.sms).not.toHaveBeenCalled();
   });
@@ -1449,7 +1449,7 @@ describe("limit gościa — 3 niewpłacone rezerwacje z zadatkiem na gościa w s
     h.failAt = 3;
     const { status, body } = await parseResponse<Err>(await post());
     expect(status).toBe(500);
-    expect(body.error).toBe("Nie udalo sie utworzyc rezerwacji");
+    expect(body.error).toBe("Nie udało się utworzyć rezerwacji");
     expect(h.insert).not.toHaveBeenCalled();
     expect(h.sms).not.toHaveBeenCalled();
   });

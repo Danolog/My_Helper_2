@@ -69,14 +69,14 @@ export const EmployeeSelector = forwardRef<HTMLDivElement, EmployeeSelectorProps
               <CardTitle className="text-lg">Wybierz pracownika</CardTitle>
               {canShow && assignedEmployees.length > 0 && (
                 <Badge variant="outline">
-                  {assignedEmployees.length} dostepnych
+                  {assignedEmployees.length} dostępnych
                 </Badge>
               )}
             </div>
             {canShow && (
               <Button variant="ghost" size="sm" onClick={onBackToService}>
                 <ArrowLeft className="h-3.5 w-3.5 mr-1" />
-                Zmien usluge
+                Zmień usługę
               </Button>
             )}
           </div>
@@ -85,10 +85,10 @@ export const EmployeeSelector = forwardRef<HTMLDivElement, EmployeeSelectorProps
           {!canShow ? (
             <p className="text-muted-foreground text-sm">
               {!hasSelectedService
-                ? "Najpierw wybierz usluge."
+                ? "Najpierw wybierz usługę."
                 : hasVariants
-                  ? "Najpierw wybierz wariant uslugi."
-                  : "Najpierw wybierz usluge."}
+                  ? "Najpierw wybierz wariant usługi."
+                  : "Najpierw wybierz usługę."}
             </p>
           ) : loadingEmployees ? (
             <div className="flex justify-center py-4">
@@ -98,7 +98,7 @@ export const EmployeeSelector = forwardRef<HTMLDivElement, EmployeeSelectorProps
             <div className="text-center py-6">
               <Users className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
               <p className="text-muted-foreground text-sm">
-                Brak przypisanych pracownikow do tej uslugi.
+                Brak przypisanych pracowników do tej usługi.
               </p>
             </div>
           ) : (
@@ -127,7 +127,7 @@ export const EmployeeSelector = forwardRef<HTMLDivElement, EmployeeSelectorProps
                     </span>
                     {emp.role === "owner" && (
                       <Badge variant="outline" className="text-xs">
-                        wlasciciel
+                        właściciel
                       </Badge>
                     )}
                     {isSelected && (

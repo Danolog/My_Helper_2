@@ -174,7 +174,7 @@ async function computeYearMetrics(
   const serviceCountMap: Record<string, { name: string; count: number }> = {};
   for (const appt of completedAppts) {
     const svcId = appt.serviceId || "unknown";
-    const svcName = appt.serviceName || "Nieznana usluga";
+    const svcName = appt.serviceName || "Nieznana usługa";
     if (!serviceCountMap[svcId]) {
       serviceCountMap[svcId] = { name: svcName, count: 0 };
     }

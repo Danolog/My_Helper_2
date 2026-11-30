@@ -292,7 +292,7 @@ export async function POST(request: Request) {
         success: true,
         data: {
           notificationsSent: 0,
-          message: "Brak nieaktywnych klientow do powiadomienia",
+          message: "Brak nieaktywnych klientów do powiadomienia",
         },
       });
     }
@@ -449,7 +449,7 @@ export async function POST(request: Request) {
       data: {
         notificationsSent: createdNotifications.length,
         notifications: createdNotifications,
-        message: `Wyslano ${createdNotifications.length} powiadomien "tesknimy"`,
+        message: `Wysłano ${createdNotifications.length} powiadomień "tęsknimy"`,
       },
     });
   } catch (error) {

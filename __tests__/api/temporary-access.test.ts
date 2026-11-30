@@ -218,7 +218,7 @@ describe("POST /api/temporary-access", () => {
     const res = await post(validGrant);
     const body = await res.json();
     expect(res.status).toBe(404);
-    expect(body.error).toBe("Uzytkownik nie jest pracownikiem tego salonu");
+    expect(body.error).toBe("Użytkownik nie jest pracownikiem tego salonu");
     expect(m.calls).not.toContain("insert");
     expect(m.calls).not.toContain("update");
     expect(m.forSalonCalls).toEqual([SALON_A]);
@@ -232,7 +232,7 @@ describe("POST /api/temporary-access", () => {
     const res = await post(validGrant);
     const body = await res.json();
     expect(res.status).toBe(201);
-    expect(body.message).toBe("Czasowy dostep zostal nadany");
+    expect(body.message).toBe("Czasowy dostęp został nadany");
     expect(body.data).toEqual({ id: "g-new", grantedBy: "owner-a" });
     // Grant tego samego konta nadany w innym salonie nie może zostać
     // nadpisany (przejęty) — lookup "existing" zawężony do granted_by.
@@ -250,7 +250,7 @@ describe("POST /api/temporary-access", () => {
     const res = await post(validGrant);
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.message).toBe("Czasowy dostep zostal zaktualizowany");
+    expect(body.message).toBe("Czasowy dostęp został zaktualizowany");
     expect(body.data).toEqual({ id: "g-old", grantedBy: "owner-a" });
     expect(m.calls).not.toContain("insert");
     expect(m.calls).toContain("update");
@@ -377,7 +377,7 @@ describe("DELETE /api/temporary-access", () => {
     const res = await del("g-1");
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.message).toBe("Czasowy dostep zostal cofniety");
+    expect(body.message).toBe("Czasowy dostęp został cofnięty");
     expect(body.data).toMatchObject({ id: "g-1", featureName: "reports" });
     expect(m.calls).toContain("delete");
     expect(eqs()).toContainEqual({ col: "granted_by", val: "owner-a" });

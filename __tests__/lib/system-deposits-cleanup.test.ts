@@ -178,7 +178,7 @@ describe("trasa /api/cron/cleanup-pending-deposits woła wyjście z rejestru (P5
     registry.cleanupStaleDepositBookings.mockRejectedValue(new Error("boom"));
     const { status, body: data } = await parseResponse(await POST(cronRequest("POST")));
     expect(status).toBe(500);
-    expect(data).toMatchObject({ success: false, error: "Nie udalo sie wyczyscic nieoplaconych zadatkow" });
+    expect(data).toMatchObject({ success: false, error: "Nie udało się wyczyścić nieopłaconych zadatków" });
     expect(registry.cleanupStaleDepositBookings).toHaveBeenCalledTimes(1);
   });
 

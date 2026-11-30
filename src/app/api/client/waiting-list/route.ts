@@ -113,7 +113,7 @@ export async function GET() {
   } catch (error) {
     logger.error("[Client WaitingList API] GET Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac listy oczekujacych" },
+      { success: false, error: "Nie udało się pobrać listy oczekujących" },
       { status: 500 }
     );
   }
@@ -132,7 +132,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Potwierdz adres e-mail, aby dolaczyc do listy oczekujacych",
+          error: "Potwierdź adres e-mail, aby dołączyć do listy oczekujących",
         },
         { status: 403 }
       );
@@ -152,7 +152,7 @@ export async function POST(request: Request) {
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Salon nie zostal znaleziony" },
+        { success: false, error: "Salon nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -191,7 +191,7 @@ export async function POST(request: Request) {
 
       if (!newClient) {
         return NextResponse.json(
-          { success: false, error: "Nie udalo sie utworzyc profilu klienta" },
+          { success: false, error: "Nie udało się utworzyć profilu klienta" },
           { status: 500 }
         );
       }
@@ -213,7 +213,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             success: false,
-            error: "Usluga nie zostala znaleziona w tym salonie",
+            error: "Usługa nie została znaleziona w tym salonie",
           },
           { status: 404 }
         );
@@ -236,7 +236,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             success: false,
-            error: "Pracownik nie zostal znaleziony w tym salonie",
+            error: "Pracownik nie został znaleziony w tym salonie",
           },
           { status: 404 }
         );
@@ -260,7 +260,7 @@ export async function POST(request: Request) {
       {
         success: true,
         data: newEntry,
-        message: "Zostales dodany do listy oczekujacych",
+        message: "Zostałeś dodany do listy oczekujących",
       },
       { status: 201 }
     );
@@ -269,7 +269,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nie udalo sie dodac do listy oczekujacych",
+        error: "Nie udało się dodać do listy oczekujących",
       },
       { status: 500 }
     );

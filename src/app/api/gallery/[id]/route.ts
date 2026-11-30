@@ -14,7 +14,7 @@ import { forSalon } from "@/lib/server/repository";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-const GALLERY_URL_IN_USE_ERROR = "Ten plik zdjecia jest juz uzyty w innym wpisie galerii";
+const GALLERY_URL_IN_USE_ERROR = "Ten plik zdjęcia jest już użyty w innym wpisie galerii";
 
 // GET /api/gallery/[id] - Get a single gallery photo
 export async function GET(_request: Request, { params }: RouteParams) {
@@ -204,7 +204,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       updateData.afterPhotoUrl !== undefined ? updateData.afterPhotoUrl : photo.afterPhotoUrl;
     if (touchesPhotos && !nextBefore && !nextAfter) {
       return NextResponse.json(
-        { success: false, error: "Wymagane co najmniej jedno zdjecie (przed lub po)" },
+        { success: false, error: "Wymagane co najmniej jedno zdjęcie (przed lub po)" },
         { status: 400 }
       );
     }

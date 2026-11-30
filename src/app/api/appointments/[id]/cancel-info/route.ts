@@ -64,7 +64,7 @@ export async function GET(
     // Already cancelled?
     if (appointment.status === "cancelled") {
       return NextResponse.json(
-        { success: false, error: "Wizyta jest juz anulowana" },
+        { success: false, error: "Wizyta jest już anulowana" },
         { status: 400 }
       );
     }

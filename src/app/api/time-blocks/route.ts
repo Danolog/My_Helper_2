@@ -99,7 +99,7 @@ export const POST = withApiHandler(
     }
     if (ctx.role === "receptionist") {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -114,7 +114,7 @@ export const POST = withApiHandler(
 
     if (ctx.role === "employee" && employeeId !== ctx.employeeId) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -197,7 +197,7 @@ export const DELETE = withApiHandler(
     }
     if (ctx.role === "receptionist") {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -242,7 +242,7 @@ export const DELETE = withApiHandler(
 
     if (deleted === "forbidden") {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }

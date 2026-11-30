@@ -40,13 +40,13 @@ export function GalleryGrid({
         <ImageIcon className="w-16 h-16 text-muted-foreground mb-4" />
         <h2 className="text-lg font-semibold mb-2">
           {hasActiveFilters
-            ? "Brak zdjec dla wybranych filtrow"
+            ? "Brak zdjęć dla wybranych filtrów"
             : "Galeria jest pusta"}
         </h2>
         <p className="text-muted-foreground">
           {hasActiveFilters
             ? "Spróbuj innych kryteriów wyszukiwania"
-            : "Ten salon nie dodal jeszcze zdjec do galerii"}
+            : "Ten salon nie dodał jeszcze zdjęć do galerii"}
         </p>
         {hasActiveFilters && (
           <Button
@@ -54,7 +54,7 @@ export function GalleryGrid({
             className="mt-4"
             onClick={onClearFilters}
           >
-            Wyczysc filtry
+            Wyczyść filtry
           </Button>
         )}
       </div>
@@ -101,7 +101,7 @@ export function GalleryGrid({
               ) : photo.afterPhotoUrl ? (
                 <Image
                   src={photo.afterPhotoUrl}
-                  alt={photo.description || "Zdjecie galerii"}
+                  alt={photo.description || "Zdjęcie galerii"}
                   fill
                   className="object-cover"
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -109,7 +109,7 @@ export function GalleryGrid({
               ) : photo.beforePhotoUrl ? (
                 <Image
                   src={photo.beforePhotoUrl}
-                  alt={photo.description || "Zdjecie galerii"}
+                  alt={photo.description || "Zdjęcie galerii"}
                   fill
                   className="object-cover"
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"

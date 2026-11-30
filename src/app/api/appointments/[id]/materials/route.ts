@@ -121,7 +121,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: `Niewystarczajaca ilosc w magazynie. Dostepne: ${currentQty} ${product.unit || "szt."}, wymagane: ${usedQty}`,
+          error: `Niewystarczająca ilość w magazynie. Dostępne: ${currentQty} ${product.unit || "szt."}, wymagane: ${usedQty}`,
         },
         { status: 400 }
       );

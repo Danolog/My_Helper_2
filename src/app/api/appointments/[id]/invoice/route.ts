@@ -63,7 +63,7 @@ export async function GET(
   } catch (error) {
     logger.error("[Invoice API] GET Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac faktury" },
+      { success: false, error: "Nie udało się pobrać faktury" },
       { status: 500 }
     );
   }
@@ -117,7 +117,7 @@ export async function POST(
     // Validate type
     if (!["paragon", "faktura"].includes(type)) {
       return NextResponse.json(
-        { success: false, error: "Typ faktury musi byc 'paragon' lub 'faktura'" },
+        { success: false, error: "Typ faktury musi być 'paragon' lub 'faktura'" },
         { status: 400 }
       );
     }
@@ -125,7 +125,7 @@ export async function POST(
     // Validate required fields for individual invoice
     if (type === "paragon" && !inputClientName) {
       return NextResponse.json(
-        { success: false, error: "Imie i nazwisko klienta jest wymagane" },
+        { success: false, error: "Imię i nazwisko klienta jest wymagane" },
         { status: 400 }
       );
     }
@@ -166,7 +166,7 @@ export async function POST(
 
     if (!appointment) {
       return NextResponse.json(
-        { success: false, error: "Wizyta nie zostala znaleziona" },
+        { success: false, error: "Wizyta nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -175,7 +175,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: "Fakture mozna wystawic tylko dla zakonczonych wizyt",
+          error: "Fakturę można wystawić tylko dla zakończonych wizyt",
         },
         { status: 400 }
       );
@@ -194,7 +194,7 @@ export async function POST(
       return NextResponse.json({
         success: true,
         data: existingInvoices[0],
-        message: "Faktura juz istnieje dla tej wizyty",
+        message: "Faktura już istnieje dla tej wizyty",
         alreadyExists: true,
       });
     }
@@ -409,8 +409,8 @@ export async function POST(
         clientName: invoiceClientName,
         clientAddress: type === "paragon" ? (clientAddress || null) : null,
         description: serviceName
-          ? `Usluga: ${serviceName}`
-          : "Usluga kosmetyczna",
+          ? `Usługa: ${serviceName}`
+          : "Usługa kosmetyczna",
         paymentMethod,
         amount: totalAmount.toFixed(2),
         vatRate: vatRate.toFixed(2),
@@ -427,12 +427,12 @@ export async function POST(
       success: true,
       data: newInvoice,
       invoiceData,
-      message: `Faktura ${invoiceNumber} zostala wygenerowana`,
+      message: `Faktura ${invoiceNumber} została wygenerowana`,
     });
   } catch (error) {
     logger.error("[Invoice API] POST Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie wygenerowac faktury" },
+      { success: false, error: "Nie udało się wygenerować faktury" },
       { status: 500 }
     );
   }

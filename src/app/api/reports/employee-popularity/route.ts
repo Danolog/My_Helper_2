@@ -206,7 +206,7 @@ export async function GET(request: Request) {
         {};
       for (const appt of empAppointments) {
         if (appt.status !== "cancelled" && appt.serviceId) {
-          const svcName = appt.serviceName || "Usluga usuneta";
+          const svcName = appt.serviceName || "Usługa usunięta";
           const entry = serviceCountMap[appt.serviceId];
           if (!entry) {
             serviceCountMap[appt.serviceId] = { name: svcName, count: 1 };
@@ -280,22 +280,22 @@ export async function GET(request: Request) {
       const csvRows: string[] = [];
       const BOM = "\uFEFF";
 
-      csvRows.push("RANKING POPULARNOSCI PRACOWNIKOW");
+      csvRows.push("RANKING POPULARNOŚCI PRACOWNIKÓW");
       csvRows.push(
         `Okres,${dateFrom || startDate.toISOString().split("T")[0]},-,${dateTo || endDate.toISOString().split("T")[0]}`
       );
-      csvRows.push(`Liczba pracownikow,${employeeMetrics.length}`);
-      csvRows.push(`Laczna liczba rezerwacji,${totalBookingsAll}`);
+      csvRows.push(`Liczba pracowników,${employeeMetrics.length}`);
+      csvRows.push(`Łączna liczba rezerwacji,${totalBookingsAll}`);
       csvRows.push(
-        `Srednia retencja klientow,${avgRetentionRate.toFixed(1)}%`
+        `Średnia retencja klientów,${avgRetentionRate.toFixed(1)}%`
       );
-      csvRows.push(`Srednia ocena,${avgRating.toFixed(1)}`);
-      csvRows.push(`Laczny przychod,${totalRevenue.toFixed(2)} PLN`);
+      csvRows.push(`Średnia ocena,${avgRating.toFixed(1)}`);
+      csvRows.push(`Łączny przychód,${totalRevenue.toFixed(2)} PLN`);
       csvRows.push("");
 
-      csvRows.push("SZCZEGOLY WG PRACOWNIKA");
+      csvRows.push("SZCZEGÓŁY WG PRACOWNIKA");
       csvRows.push(
-        "Pozycja,Pracownik,Rezerwacje,Ukonczone,Unikalnych klientow,Powracajacy klienci,Retencja (%),Srednia ocena,Liczba opinii,Przychod (PLN)"
+        "Pozycja,Pracownik,Rezerwacje,Ukończone,Unikalnych klientów,Powracający klienci,Retencja (%),Średnia ocena,Liczba opinii,Przychód (PLN)"
       );
 
       employeeMetrics.forEach((emp, index) => {

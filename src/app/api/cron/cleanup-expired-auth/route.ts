@@ -26,7 +26,7 @@ async function handleCleanup(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Usunieto ${deletedSessions} wygaslych sesji i ${deletedVerifications} wygaslych rekordow weryfikacji`,
+      message: `Usunięto ${deletedSessions} wygasłych sesji i ${deletedVerifications} wygasłych rekordów weryfikacji`,
       deletedSessions,
       deletedVerifications,
       complete,
@@ -34,7 +34,7 @@ async function handleCleanup(request: Request) {
   } catch (error) {
     logger.error("[Cron] Cleanup expired auth records error", { error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie usunac wygaslych sesji" },
+      { success: false, error: "Nie udało się usunąć wygasłych sesji" },
       { status: 500 }
     );
   }

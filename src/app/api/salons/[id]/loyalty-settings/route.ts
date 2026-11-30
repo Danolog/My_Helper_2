@@ -63,7 +63,7 @@ export async function GET(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -131,7 +131,7 @@ export async function PUT(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -220,7 +220,7 @@ export async function PUT(
     return NextResponse.json({
       success: true,
       data: newLoyaltySettings,
-      message: "Ustawienia programu lojalnosciowego zostaly zapisane",
+      message: "Ustawienia programu lojalnościowego zostały zapisane",
     });
   } catch (error) {
     logger.error("[Loyalty Settings API] PUT Error", { error: error });

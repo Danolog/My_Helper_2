@@ -223,7 +223,7 @@ export async function POST(request: Request) {
       const staffCtx = await getSalonContext();
       if (staffCtx && salonId !== staffCtx.salonId) {
         return NextResponse.json(
-          { success: false, error: "Brak dostepu do tego salonu" },
+          { success: false, error: "Brak dostępu do tego salonu" },
           { status: 403 }
         );
       }
@@ -272,19 +272,19 @@ export async function POST(request: Request) {
     // 500 z bazy ("invalid input syntax for type uuid"). Zwracamy 400.
     if (!isValidUuid(employeeId)) {
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowy identyfikator pracownika" },
+        { success: false, error: "Nieprawidłowy identyfikator pracownika" },
         { status: 400 }
       );
     }
     if (serviceId && !isValidUuid(serviceId)) {
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowy identyfikator uslugi" },
+        { success: false, error: "Nieprawidłowy identyfikator usługi" },
         { status: 400 }
       );
     }
     if (clientId && !isValidUuid(clientId)) {
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowy identyfikator klienta" },
+        { success: false, error: "Nieprawidłowy identyfikator klienta" },
         { status: 400 }
       );
     }
@@ -375,7 +375,7 @@ export async function POST(request: Request) {
 
     if (overlapping.length > 0) {
       return NextResponse.json(
-        { success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine" },
+        { success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę" },
         { status: 409 }
       );
     }
@@ -451,7 +451,7 @@ export async function POST(request: Request) {
         (promoCode.promotion && promoCode.promotion.salonId !== salonId)
       ) {
         return NextResponse.json(
-          { success: false, error: "Nieprawidlowy kod promocyjny" },
+          { success: false, error: "Nieprawidłowy kod promocyjny" },
           { status: 400 }
         );
       }
@@ -462,7 +462,7 @@ export async function POST(request: Request) {
       // Check expiry
       if (pc.expiresAt && new Date(pc.expiresAt) < now) {
         return NextResponse.json(
-          { success: false, error: "Kod promocyjny wygasl" },
+          { success: false, error: "Kod promocyjny wygasł" },
           { status: 400 }
         );
       }
@@ -470,7 +470,7 @@ export async function POST(request: Request) {
       // Check usage limit
       if (pc.usageLimit != null && pc.usedCount != null && pc.usedCount >= pc.usageLimit) {
         return NextResponse.json(
-          { success: false, error: "Limit uzycia kodu promocyjnego zostal wyczerpany" },
+          { success: false, error: "Limit użycia kodu promocyjnego został wyczerpany" },
           { status: 400 }
         );
       }
@@ -480,11 +480,11 @@ export async function POST(request: Request) {
         const rejection = checkPromotionApplicable(promoCode.promotion, serviceId ?? "", now);
         if (rejection) {
           const messages: Record<PromotionRejection, string> = {
-            type_frozen: "Promocja powiazana z kodem jest obecnie niedostepna",
-            inactive: "Promocja powiazana z kodem jest nieaktywna",
-            not_started: "Promocja powiazana z kodem jeszcze sie nie rozpoczela",
-            ended: "Promocja powiazana z kodem juz sie zakonczyla",
-            service_not_applicable: "Kod promocyjny nie dotyczy wybranej uslugi",
+            type_frozen: "Promocja powiązana z kodem jest obecnie niedostępna",
+            inactive: "Promocja powiązana z kodem jest nieaktywna",
+            not_started: "Promocja powiązana z kodem jeszcze się nie rozpoczęła",
+            ended: "Promocja powiązana z kodem już się zakończyła",
+            service_not_applicable: "Kod promocyjny nie dotyczy wybranej usługi",
           };
           return NextResponse.json(
             { success: false, error: messages[rejection] },
@@ -496,7 +496,7 @@ export async function POST(request: Request) {
       // Rabat liczymy od ceny uslugi z tego salonu — bez uslugi nie ma od czego.
       if (!serviceId) {
         return NextResponse.json(
-          { success: false, error: "Kod promocyjny wymaga wybranej uslugi" },
+          { success: false, error: "Kod promocyjny wymaga wybranej usługi" },
           { status: 400 }
         );
       }
@@ -509,7 +509,7 @@ export async function POST(request: Request) {
       );
       if (!service) {
         return NextResponse.json(
-          { success: false, error: "Nieprawidlowa usluga dla tego salonu" },
+          { success: false, error: "Nieprawidłowa usługa dla tego salonu" },
           { status: 400 }
         );
       }
@@ -619,7 +619,7 @@ export async function POST(request: Request) {
     // sprawdzaniu (40P01); dla klienta to ta sama kolizja.
     if (isAppointmentSlotTaken(error)) {
       return NextResponse.json(
-        { success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine" },
+        { success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę" },
         { status: 409 }
       );
     }

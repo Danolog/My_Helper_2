@@ -12,7 +12,7 @@ import { isUniqueViolation } from "@/lib/subscription-predicates";
 /** One review per appointment: same 409 for the SELECT fast path and the unique-index race. */
 function reviewAlreadyExists() {
   return NextResponse.json(
-    { success: false, error: "Opinia dla tej wizyty zostala juz wystawiona" },
+    { success: false, error: "Opinia dla tej wizyty została już wystawiona" },
     { status: 409 }
   );
 }
@@ -47,7 +47,7 @@ export async function GET(
 
     if (!appointmentResult[0]) {
       return NextResponse.json(
-        { success: false, error: "Wizyta nie zostala znaleziona" },
+        { success: false, error: "Wizyta nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -68,7 +68,7 @@ export async function GET(
   } catch (error) {
     logger.error("[Client Review API] GET Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac opinii" },
+      { success: false, error: "Nie udało się pobrać opinii" },
       { status: 500 }
     );
   }
@@ -111,7 +111,7 @@ export async function POST(
 
     if (hasRating && (typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5)) {
       return NextResponse.json(
-        { success: false, error: "Ocena musi byc liczba calkowita od 1 do 5" },
+        { success: false, error: "Ocena musi być liczbą całkowitą od 1 do 5" },
         { status: 400 }
       );
     }
@@ -131,7 +131,7 @@ export async function POST(
     const appointment = appointmentResult[0];
     if (!appointment) {
       return NextResponse.json(
-        { success: false, error: "Wizyta nie zostala znaleziona" },
+        { success: false, error: "Wizyta nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -139,7 +139,7 @@ export async function POST(
     // Verify the appointment is completed
     if (appointment.status !== "completed") {
       return NextResponse.json(
-        { success: false, error: "Opinie mozna wystawiac tylko dla zakoczonych wizyt" },
+        { success: false, error: "Opinie można wystawiać tylko dla zakończonych wizyt" },
         { status: 400 }
       );
     }
@@ -185,12 +185,12 @@ export async function POST(
     return NextResponse.json({
       success: true,
       data: newReview,
-      message: "Opinia zostala dodana pomyslnie",
+      message: "Opinia została dodana pomyślnie",
     });
   } catch (error) {
     logger.error("[Client Review API] POST Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie dodac opinii" },
+      { success: false, error: "Nie udało się dodać opinii" },
       { status: 500 }
     );
   }

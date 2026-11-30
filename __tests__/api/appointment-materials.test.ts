@@ -325,7 +325,7 @@ describe("POST /api/appointments/[id]/materials", () => {
 
     expect(status).toBe(400);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("Niewystarczajaca ilosc");
+    expect(body.error).toContain("Niewystarczająca ilość");
   });
 });
 

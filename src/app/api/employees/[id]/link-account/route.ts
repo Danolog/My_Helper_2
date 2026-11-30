@@ -18,7 +18,7 @@ export const PUT = withApiHandler(
     auth: "user",
     schema: linkEmployeeAccountSchema as z.ZodType<{ email: string | null }>,
     logLabel: "[Employees API] PUT link-account",
-    errorMessage: "Nie udalo sie zaktualizowac konta pracownika",
+    errorMessage: "Nie udało się zaktualizować konta pracownika",
   },
   async ({ body, params, auth }) => {
     // Tenant isolation (ADR-001): salon TYLKO z sesji właściciela —
@@ -83,7 +83,7 @@ export const PUT = withApiHandler(
         {
           success: false,
           error:
-            "To konto nie ma potwierdzonego adresu e-mail. Popros pracownika o potwierdzenie adresu (link z wiadomosci po rejestracji) i sprobuj ponownie.",
+            "To konto nie ma potwierdzonego adresu e-mail. Poproś pracownika o potwierdzenie adresu (link z wiadomości po rejestracji) i spróbuj ponownie.",
         },
         { status: 409 }
       );
@@ -95,7 +95,7 @@ export const PUT = withApiHandler(
       return NextResponse.json(
         {
           success: false,
-          error: "To konto jest juz przypisane do innego pracownika",
+          error: "To konto jest już przypisane do innego pracownika",
         },
         { status: 409 }
       );
@@ -106,7 +106,7 @@ export const PUT = withApiHandler(
       return NextResponse.json(
         {
           success: false,
-          error: "Wlasciciel salonu nie moze byc pracownikiem innego salonu",
+          error: "Właściciel salonu nie może być pracownikiem innego salonu",
         },
         { status: 409 }
       );

@@ -427,7 +427,7 @@ describe("POST /api/deposits/create-session — kolizja półotwarta (#165)", ()
     prime([appt("10:59", "12:00")]);
     const { status, body } = await parseResponse<{ error: string }>(await createSession(makeRequest()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Wybrany termin jest juz zajety. Wybierz inny termin.");
+    expect(body.error).toBe("Wybrany termin jest już zajęty. Wybierz inny termin.");
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
@@ -472,7 +472,7 @@ describe("POST /api/deposits/create-session — kolizja półotwarta (#165)", ()
     rejectingInsert({ code: "23P01", constraint_name: "appointments_no_overlap" });
     const res = await createSession(makeRequest());
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("Wybrany termin jest juz zajety. Wybierz inny termin.");
+    expect((await res.json()).error).toBe("Wybrany termin jest już zajęty. Wybierz inny termin.");
     expect(mockDbInsert).toHaveBeenCalledTimes(1); // płatność zadatku nie zapisana
   });
 
@@ -502,7 +502,7 @@ describe("POST /api/deposits/create-session — kolizja półotwarta (#165)", ()
   it("zadatek: 40P01 przy sprawdzaniu EXCLUDE (zakleszczenie, db71a43) → 409 z komunikatem kolizji", async () => {
     const { status, body } = await depositRejected(wrapped(deadlock()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Wybrany termin jest juz zajety. Wybierz inny termin.");
+    expect(body.error).toBe("Wybrany termin jest już zajęty. Wybierz inny termin.");
     expect(mockDbInsert).toHaveBeenCalledTimes(1); // płatność zadatku nie zapisana
   });
 
@@ -529,7 +529,7 @@ describe("POST /api/deposits/create-session — kolizja półotwarta (#165)", ()
     prime([], [block("10:59", "12:00")]);
     const { status, body } = await parseResponse<{ error: string }>(await createSession(makeRequest()));
     expect(status).toBe(409);
-    expect(body.error).toBe("Pracownik nie jest dostepny w wybranym terminie.");
+    expect(body.error).toBe("Pracownik nie jest dostępny w wybranym terminie.");
   });
 });
 

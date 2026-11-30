@@ -52,7 +52,7 @@ export const GET = withApiHandler(
   {
     auth: "user",
     logLabel: "[Dashboard Stats API] GET",
-    errorMessage: "Nie udalo sie pobrac statystyk dashboardu",
+    errorMessage: "Nie udało się pobrać statystyk dashboardu",
   },
   async ({ request, auth }) => {
     const { user } = auth!; // auth: "user" gwarantuje sesje
@@ -76,7 +76,7 @@ export const GET = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Brak dostepu do tego salonu" },
+        { success: false, error: "Brak dostępu do tego salonu" },
         { status: 403 }
       );
     }
@@ -271,7 +271,7 @@ export const GET = withApiHandler(
               ? `${a.employeeFirstName} ${a.employeeLastName}`
               : "Nieprzypisany",
           employeeColor: a.employeeColor,
-          serviceName: a.serviceName || "Brak uslugi",
+          serviceName: a.serviceName || "Brak usługi",
           servicePrice: a.servicePrice ? parseFloat(a.servicePrice) : 0,
           serviceDuration: a.serviceDuration || 0,
         })),

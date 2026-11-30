@@ -102,7 +102,7 @@ export async function POST(
 
     if (rows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "Faktura nie zostala znaleziona" },
+        { success: false, error: "Faktura nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -127,7 +127,7 @@ export async function POST(
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(recipientEmail)) {
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowy format adresu email" },
+        { success: false, error: "Nieprawidłowy format adresu email" },
         { status: 400 }
       );
     }
@@ -143,7 +143,7 @@ export async function POST(
         : "Klient");
     const amount = parseFloat(invoice.amount).toFixed(2);
 
-    const emailSubject = `${invoiceType} ${invoice.invoiceNumber} - ${amount} PLN`;
+    const emailSubject = `${invoiceType} ${invoice.invoiceNumber} - ${amount} zł`;
     const emailBody = buildEmailBody(invoice, invoiceType, clientDisplayName);
 
     const escapedBody = emailBody
@@ -167,7 +167,7 @@ export async function POST(
         error: sendResult.error,
       });
       return NextResponse.json(
-        { success: false, error: "Nie udalo sie wyslac faktury emailem" },
+        { success: false, error: "Nie udało się wysłać faktury emailem" },
         { status: 500 }
       );
     }
@@ -181,7 +181,7 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: `Faktura wyslana na adres ${recipientEmail}`,
+      message: `Faktura wysłana na adres ${recipientEmail}`,
       data: {
         sentTo: recipientEmail,
         sentAt: now.toISOString(),
@@ -191,7 +191,7 @@ export async function POST(
   } catch (error) {
     logger.error("[Invoice Send Email API] Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie wyslac faktury emailem" },
+      { success: false, error: "Nie udało się wysłać faktury emailem" },
       { status: 500 }
     );
   }
@@ -239,24 +239,24 @@ function buildEmailBody(
 
   let body = `Szanowny/a ${clientDisplayName},\n\n`;
   body += `W zalaczeniu przesylamy ${invoiceType.toLowerCase()} nr ${invoice.invoiceNumber}.\n\n`;
-  body += `Szczegoly dokumentu:\n`;
+  body += `Szczegóły dokumentu:\n`;
   body += `  Numer: ${invoice.invoiceNumber}\n`;
   body += `  Typ: ${invoiceType}\n`;
   body += `  Data wystawienia: ${issuedDate}\n`;
-  if (netAmount) body += `  Kwota netto: ${netAmount} PLN\n`;
-  if (vatAmount) body += `  VAT: ${vatAmount} PLN\n`;
-  body += `  Kwota brutto: ${amount} PLN\n`;
-  body += `  Metoda platnosci: ${paymentMethod}\n`;
+  if (netAmount) body += `  Kwota netto: ${netAmount} zł\n`;
+  if (vatAmount) body += `  VAT: ${vatAmount} zł\n`;
+  body += `  Kwota brutto: ${amount} zł\n`;
+  body += `  Metoda płatności: ${paymentMethod}\n`;
 
   // Add items from invoiceDataJson if available
   if (invoice.invoiceDataJson?.items?.length > 0) {
     body += `\nPozycje:\n`;
     for (const item of invoice.invoiceDataJson.items) {
-      body += `  - ${item.name}: ${item.quantity} x ${item.unitPrice} PLN = ${item.total} PLN\n`;
+      body += `  - ${item.name}: ${item.quantity} x ${item.unitPrice} zł = ${item.total} zł\n`;
     }
   }
 
-  body += `\nDziekujemy za skorzystanie z naszych uslug.\n`;
+  body += `\nDziękujemy za skorzystanie z naszych usług.\n`;
   body += `Pozdrawiamy,\n`;
 
   if (invoice.invoiceDataJson?.seller?.name) {

@@ -129,7 +129,7 @@ describe("/api/salons/[id]/modules", () => {
 
     expect(status).toBe(403);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("uprawnien");
+    expect(body.error).toContain("uprawnień");
   });
 
   it("PUT zapisuje przelaczalne klucze i ignoruje hardOff/nieznane", async () => {

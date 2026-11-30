@@ -53,7 +53,7 @@ const VALID_FEATURES = [
 export async function GET(request: Request) {
   try {
     const gate = await requireSalonOwner(
-      "Tylko wlasciciel salonu moze przegladac czasowe dostepy"
+      "Tylko właściciel salonu może przeglądać czasowe dostępy"
     );
     if (gate.error) return gate.error;
     const { ctx } = gate;
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
   try {
     // Only the owner of the session's salon can grant access
     const gate = await requireSalonOwner(
-      "Tylko wlasciciel salonu moze nadawac czasowy dostep"
+      "Tylko właściciel salonu może nadawać czasowy dostęp"
     );
     if (gate.error) return gate.error;
     const { ctx } = gate;
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: `Nieprawidlowa funkcja. Dostepne: ${VALID_FEATURES.join(", ")}`,
+          error: `Nieprawidłowa funkcja. Dostępne: ${VALID_FEATURES.join(", ")}`,
         },
         { status: 400 }
       );
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            "durationMinutes musi byc liczba od 1 do 43200 (maksymalnie 30 dni)",
+            "durationMinutes musi być liczbą od 1 do 43200 (maksymalnie 30 dni)",
         },
         { status: 400 }
       );
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            "Uzytkownik nie jest pracownikiem tego salonu",
+            "Użytkownik nie jest pracownikiem tego salonu",
         },
         { status: 404 }
       );
@@ -190,7 +190,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         data: grant,
-        message: "Czasowy dostep zostal zaktualizowany",
+        message: "Czasowy dostęp został zaktualizowany",
       });
     }
 
@@ -200,7 +200,7 @@ export async function POST(request: Request) {
       {
         success: true,
         data: grant,
-        message: "Czasowy dostep zostal nadany",
+        message: "Czasowy dostęp został nadany",
       },
       { status: 201 }
     );
@@ -219,7 +219,7 @@ export async function DELETE(request: Request) {
   try {
     // Only the owner of the session's salon can revoke access
     const gate = await requireSalonOwner(
-      "Tylko wlasciciel salonu moze cofnac czasowy dostep"
+      "Tylko właściciel salonu może cofnąć czasowy dostęp"
     );
     if (gate.error) return gate.error;
     const { ctx } = gate;
@@ -260,7 +260,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({
       success: true,
       data: deleted,
-      message: "Czasowy dostep zostal cofniety",
+      message: "Czasowy dostęp został cofnięty",
     });
   } catch (error) {
     logger.error("[Temporary Access] Database error", { error: error });

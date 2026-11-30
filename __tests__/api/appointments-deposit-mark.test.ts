@@ -494,7 +494,7 @@ describe("500 i logi", () => {
     const res = await call(POST);
 
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ success: false, error: "Nie udalo sie zmienic stanu zadatku" });
+    expect(await res.json()).toEqual({ success: false, error: "Nie udało się zmienić stanu zadatku" });
     expect(h.state.transactions).toBe(1);
     expect(h.record).toHaveBeenCalledTimes(1);
     expect(h.record.mock.calls[0]![0]).toBe(h.txObjects[0]);

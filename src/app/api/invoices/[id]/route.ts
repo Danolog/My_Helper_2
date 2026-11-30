@@ -72,7 +72,7 @@ export async function GET(
 
     if (rows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "Faktura nie zostala znaleziona" },
+        { success: false, error: "Faktura nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -84,7 +84,7 @@ export async function GET(
   } catch (error) {
     logger.error("[Invoice API] GET by ID Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac faktury" },
+      { success: false, error: "Nie udało się pobrać faktury" },
       { status: 500 }
     );
   }

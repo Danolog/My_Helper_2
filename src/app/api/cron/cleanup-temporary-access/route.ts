@@ -21,7 +21,7 @@ async function handleCleanup(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Wyczyszczono ${removedCount} wygaslych uprawnien tymczasowych`,
+      message: `Wyczyszczono ${removedCount} wygasłych uprawnień tymczasowych`,
       removedCount,
     });
   } catch (error) {

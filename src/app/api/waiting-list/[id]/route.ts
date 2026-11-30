@@ -20,7 +20,7 @@ export const GET = withApiHandler(
   {
     auth: "user",
     logLabel: "[WaitingList API] GET [id]",
-    errorMessage: "Nie udalo sie pobrac wpisu",
+    errorMessage: "Nie udało się pobrać wpisu",
   },
   async ({ params }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -39,7 +39,7 @@ export const GET = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -72,7 +72,7 @@ export const GET = withApiHandler(
     const row = result[0];
     if (!row) {
       return NextResponse.json(
-        { success: false, error: "Wpis na liscie oczekujacych nie zostal znaleziony" },
+        { success: false, error: "Wpis na liście oczekujących nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -108,7 +108,7 @@ export const PUT = withApiHandler(
   {
     auth: "user",
     logLabel: "[WaitingList API] PUT",
-    errorMessage: "Nie udalo sie zaktualizowac wpisu",
+    errorMessage: "Nie udało się zaktualizować wpisu",
   },
   async ({ request, params }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -127,7 +127,7 @@ export const PUT = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -141,7 +141,7 @@ export const PUT = withApiHandler(
 
     if (!existing) {
       return NextResponse.json(
-        { success: false, error: "Wpis na liscie oczekujacych nie zostal znaleziony" },
+        { success: false, error: "Wpis na liście oczekujących nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -196,7 +196,7 @@ export const PUT = withApiHandler(
     return NextResponse.json({
       success: true,
       data: updatedEntry,
-      message: "Wpis zostal zaktualizowany",
+      message: "Wpis został zaktualizowany",
     });
   }
 );
@@ -206,7 +206,7 @@ export const DELETE = withApiHandler(
   {
     auth: "user",
     logLabel: "[WaitingList API] DELETE",
-    errorMessage: "Nie udalo sie usunac wpisu",
+    errorMessage: "Nie udało się usunąć wpisu",
   },
   async ({ params }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -225,7 +225,7 @@ export const DELETE = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -237,7 +237,7 @@ export const DELETE = withApiHandler(
 
     if (!deletedEntry) {
       return NextResponse.json(
-        { success: false, error: "Wpis na liscie oczekujacych nie zostal znaleziony" },
+        { success: false, error: "Wpis na liście oczekujących nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -246,7 +246,7 @@ export const DELETE = withApiHandler(
 
     return NextResponse.json({
       success: true,
-      message: "Wpis zostal usuniety z listy oczekujacych",
+      message: "Wpis został usunięty z listy oczekujących",
     });
   }
 );

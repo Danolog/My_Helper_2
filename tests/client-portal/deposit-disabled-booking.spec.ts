@@ -104,7 +104,7 @@ test.describe('Portal: usluga z flaga zadatku przy wylaczonych zadatkach', () =>
     await expect(summary).not.toContainText(/zadatek/i);
     await expect(bookButton).toHaveText(/potwierd[zź] rezerwacj[eę]/i);
 
-    await page.getByPlaceholder('Twoje imie').fill(GUEST_NAME);
+    await page.getByPlaceholder(/Twoje imi[eę]/).fill(GUEST_NAME);
     await page.getByPlaceholder('+48 123 456 789').fill(TEST_PHONE);
     await bookButton.click();
 

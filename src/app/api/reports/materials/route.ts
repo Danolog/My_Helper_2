@@ -138,7 +138,7 @@ export async function GET(request: Request) {
 
       // Header row
       csvRows.push(
-        "Produkt,Kategoria,Jednostka,Zuzycie calkowite,Cena za jednostke (PLN),Koszt calkowity (PLN),Aktualny stan,Liczba uzytkowan"
+        "Produkt,Kategoria,Jednostka,Zużycie całkowite,Cena za jednostkę (PLN),Koszt całkowity (PLN),Aktualny stan,Liczba użytkowań"
       );
 
       for (const p of summaryArray) {

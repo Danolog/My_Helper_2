@@ -13,7 +13,7 @@ const moderateReview = withApiHandler(
   {
     auth: "user",
     logLabel: "[Reviews Moderation API] PATCH",
-    errorMessage: "Nie udalo sie zmoderować opinii",
+    errorMessage: "Nie udało się zmoderować opinii",
   },
   async ({ request, params }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -44,7 +44,7 @@ const moderateReview = withApiHandler(
 
     if (!salonId) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -56,7 +56,7 @@ const moderateReview = withApiHandler(
 
     if (!review) {
       return NextResponse.json(
-        { success: false, error: "Opinia nie zostala znaleziona" },
+        { success: false, error: "Opinia nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -83,8 +83,8 @@ const moderateReview = withApiHandler(
       data: updatedReview,
       message:
         action === "approve"
-          ? "Opinia zostala zatwierdzona"
-          : "Opinia zostala odrzucona",
+          ? "Opinia została zatwierdzona"
+          : "Opinia została odrzucona",
     });
   }
 );

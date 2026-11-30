@@ -40,7 +40,7 @@ export async function GET(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -98,7 +98,7 @@ export async function PUT(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -138,7 +138,7 @@ export async function PUT(
     return NextResponse.json({
       success: true,
       data: resolved,
-      message: "Ustawienia modulow zostaly zapisane",
+      message: "Ustawienia modułów zostały zapisane",
     });
   } catch (error) {
     logger.error("[Modules API] PUT Error", { error: error });

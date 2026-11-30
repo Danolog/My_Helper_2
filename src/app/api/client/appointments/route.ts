@@ -39,7 +39,7 @@ export async function GET() {
         ? `${row.employee.firstName} ${row.employee.lastName}`
         : "Nieznany",
       employeeColor: row.employee?.color || null,
-      serviceName: row.service?.name || "Nieznana usluga",
+      serviceName: row.service?.name || "Nieznana usługa",
       servicePrice: row.service?.basePrice || null,
       serviceDuration: row.service?.baseDuration || null,
       startTime: row.appointment.startTime,

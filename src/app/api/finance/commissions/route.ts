@@ -30,7 +30,7 @@ export const GET = withApiHandler(
     }
     if (ctx.role !== "owner" && !(await hasFeatureAccess(ctx, "finance"))) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }

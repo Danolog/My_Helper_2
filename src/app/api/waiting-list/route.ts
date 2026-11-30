@@ -20,7 +20,7 @@ export const GET = withApiHandler(
   {
     auth: "user",
     logLabel: "[WaitingList API] GET",
-    errorMessage: "Nie udalo sie pobrac listy oczekujacych",
+    errorMessage: "Nie udało się pobrać listy oczekujących",
   },
   async ({ request }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -36,7 +36,7 @@ export const GET = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -126,7 +126,7 @@ export const POST = withApiHandler(
   {
     auth: "user",
     logLabel: "[WaitingList API] POST",
-    errorMessage: "Nie udalo sie dodac klienta do listy oczekujacych",
+    errorMessage: "Nie udało się dodać klienta do listy oczekujących",
   },
   async ({ request }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -142,7 +142,7 @@ export const POST = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -166,7 +166,7 @@ export const POST = withApiHandler(
 
     if (!client) {
       return NextResponse.json(
-        { success: false, error: "Klient nie zostal znaleziony w tym salonie" },
+        { success: false, error: "Klient nie został znaleziony w tym salonie" },
         { status: 404 }
       );
     }
@@ -179,7 +179,7 @@ export const POST = withApiHandler(
         return NextResponse.json(
           {
             success: false,
-            error: "Usluga nie zostala znaleziona w tym salonie",
+            error: "Usługa nie została znaleziona w tym salonie",
           },
           { status: 404 }
         );
@@ -197,7 +197,7 @@ export const POST = withApiHandler(
         return NextResponse.json(
           {
             success: false,
-            error: "Pracownik nie zostal znaleziony w tym salonie",
+            error: "Pracownik nie został znaleziony w tym salonie",
           },
           { status: 404 }
         );
@@ -227,7 +227,7 @@ export const POST = withApiHandler(
       {
         success: true,
         data: newEntry,
-        message: "Klient zostal dodany do listy oczekujacych",
+        message: "Klient został dodany do listy oczekujących",
       },
       { status: 201 }
     );

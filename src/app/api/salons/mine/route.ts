@@ -50,7 +50,7 @@ export async function GET() {
   } catch (error) {
     logger.error("[Salons Mine API] Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac salonu" },
+      { success: false, error: "Nie udało się pobrać salonu" },
       { status: 500 },
     );
   }

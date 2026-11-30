@@ -286,7 +286,7 @@ export async function PUT(
     // Zmiana `depositPaid` zapisuje wpis dziennika `owner_edit` w transakcji zapisu.
     if ((depositAmount !== undefined || depositPaid !== undefined) && ctx.role !== "owner") {
       return NextResponse.json(
-        { success: false, error: "Tylko wlasciciel salonu moze zmieniac zadatek" },
+        { success: false, error: "Tylko właściciel salonu może zmieniać zadatek" },
         { status: 403 }
       );
     }
@@ -384,7 +384,7 @@ export async function PUT(
     // półotwartej, więc ominąłby sprawdzenie (#165). Komunikat jak w POST.
     if (!(newEndTime.getTime() > newStartTime.getTime())) {
       return NextResponse.json(
-        { success: false, error: "Czas zakonczenia musi byc pozniej niz czas rozpoczecia" },
+        { success: false, error: "Czas zakończenia musi być później niż czas rozpoczęcia" },
         { status: 400 }
       );
     }
@@ -574,7 +574,7 @@ export async function PUT(
 
     if (conflict.conflicting) {
       return NextResponse.json(
-        { success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine", conflictingAppointment: conflict.conflicting },
+        { success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę", conflictingAppointment: conflict.conflicting },
         { status: 409 }
       );
     }
@@ -608,7 +608,7 @@ export async function PUT(
     // przy jego sprawdzaniu, przeniesienia „na krzyż”) — ta sama kolizja.
     if (isAppointmentSlotTaken(error)) {
       return NextResponse.json(
-        { success: false, error: "Termin koliduje z istniejaca wizyta. Wybierz inna godzine" },
+        { success: false, error: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę" },
         { status: 409 }
       );
     }

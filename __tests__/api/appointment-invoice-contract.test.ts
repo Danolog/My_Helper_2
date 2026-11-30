@@ -128,7 +128,7 @@ describe("POST /api/appointments/[id]/invoice — kontrakt z panelem", () => {
       await post({ ...panelReceipt, clientName: "" })
     );
     expect(status).toBe(400);
-    expect(body.error).toBe("Imie i nazwisko klienta jest wymagane");
+    expect(body.error).toBe("Imię i nazwisko klienta jest wymagane");
     expect(mockRaw).not.toHaveBeenCalled();
   });
 

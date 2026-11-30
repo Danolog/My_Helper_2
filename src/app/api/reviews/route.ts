@@ -11,7 +11,7 @@ const listReviews = withApiHandler(
   {
     auth: "user",
     logLabel: "[Reviews Moderation API] GET",
-    errorMessage: "Nie udalo sie pobrac opinii",
+    errorMessage: "Nie udało się pobrać opinii",
   },
   async ({ request }) => {
     // Find the salon owned by the current user
@@ -19,7 +19,7 @@ const listReviews = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -69,7 +69,7 @@ const listReviews = withApiHandler(
       employeeName: row.employee
         ? `${row.employee.firstName} ${row.employee.lastName}`
         : "Nieprzypisany",
-      serviceName: row.service?.name || "Nieznana usluga",
+      serviceName: row.service?.name || "Nieznana usługa",
       appointmentDate: row.appointment?.startTime || null,
     }));
 

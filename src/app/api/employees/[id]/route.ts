@@ -10,7 +10,7 @@ export const GET = withApiHandler(
   {
     auth: "user",
     logLabel: "[Employees API] GET by id",
-    errorMessage: "Nie udalo sie pobrac pracownika",
+    errorMessage: "Nie udało się pobrać pracownika",
   },
   async ({ params }) => {
     const salonId = await getUserSalonId();
@@ -56,7 +56,7 @@ export const PUT = withApiHandler(
   {
     auth: "user",
     logLabel: "[Employees API] PUT",
-    errorMessage: "Nie udalo sie zaktualizowac pracownika",
+    errorMessage: "Nie udało się zaktualizować pracownika",
   },
   async ({ request, params }) => {
     const salonId = await getUserSalonId();
@@ -85,13 +85,13 @@ export const PUT = withApiHandler(
     // must be non-empty when provided
     if (firstName !== undefined && !firstName?.trim()) {
       return NextResponse.json(
-        { success: false, error: "Imie nie moze byc puste" },
+        { success: false, error: "Imię nie może być puste" },
         { status: 400 }
       );
     }
     if (lastName !== undefined && !lastName?.trim()) {
       return NextResponse.json(
-        { success: false, error: "Nazwisko nie moze byc puste" },
+        { success: false, error: "Nazwisko nie może być puste" },
         { status: 400 }
       );
     }
