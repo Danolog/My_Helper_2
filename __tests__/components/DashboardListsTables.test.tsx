@@ -12,7 +12,7 @@ import { ServicesTab } from "@/app/dashboard/services/_components/services-tab";
 import { MD_UP_QUERY } from "@/hooks/use-media-query";
 import type { Client } from "@/app/dashboard/clients/_types";
 import type { Product } from "@/app/dashboard/products/_types";
-import type { Service } from "@/app/dashboard/services/_types";
+import type { Service, ServiceCategory, ServiceGroup } from "@/app/dashboard/services/_types";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -87,6 +87,24 @@ describe("ClientList", () => {
     // Brak wizyty — pusta komórka zamiast id
     expect(within(row).queryByTestId("client-last-visit-c1")).toBeNull();
     expect(screen.getByTestId("clients-count-text")).toHaveTextContent("Liczba klientów: 1");
+  });
+
+  it("komputer: „Dodano” dopiero od lg, nazwisko przypięte, e-mail łamany po słowach", () => {
+    mockViewport(false);
+    renderClients([CLIENT]);
+
+    const addedHeader = screen.getByRole("columnheader", { name: "Dodano" });
+    expect(addedHeader).toHaveClass("hidden", "lg:table-cell");
+    expect(screen.getByTestId("client-created-c1").closest("td")).toHaveClass("hidden", "lg:table-cell");
+    // Alergie zostają zawsze — informacja istotna dla bezpieczeństwa klienta
+    expect(screen.getByRole("columnheader", { name: "Alergie" })).not.toHaveClass("hidden");
+
+    expect(screen.getByRole("columnheader", { name: "Klient" })).toHaveClass("sticky", "left-0");
+    expect(screen.getByTestId("client-link-c1").closest("td")).toHaveClass("sticky", "left-0", "bg-card");
+
+    const email = screen.getByText("anna@example.com");
+    expect(email).toHaveClass("break-words");
+    expect(email).not.toHaveClass("break-all");
   });
 
   it("telefon: karta będąca linkiem, bez tabeli", () => {
@@ -165,6 +183,41 @@ describe("ServicesTab", () => {
     await userEvent.click(screen.getByText("Strzyżenie damskie"));
     expect(push).toHaveBeenCalledWith("/dashboard/services/sv1");
   });
+
+  it("komputer: „Status” dopiero od lg, nazwa usługi przypięta", () => {
+    mockViewport(false);
+    renderServices();
+    expect(screen.getByRole("columnheader", { name: "Status" })).toHaveClass("hidden", "lg:table-cell");
+    expect(screen.getByRole("columnheader", { name: "Kategoria" })).not.toHaveClass("hidden");
+    expect(screen.getByRole("columnheader", { name: "Usługa" })).toHaveClass("sticky");
+  });
+
+  it("widok pogrupowany: „Kategoria” dopiero od lg (dubluje nagłówek grupy)", () => {
+    mockViewport(false);
+    const category: ServiceCategory = {
+      id: "cat1",
+      salonId: "s1",
+      name: "Fryzjer",
+      sortOrder: 0,
+      createdAt: "2026-01-10T10:00:00.000Z",
+    };
+    const groups: ServiceGroup[] = [{ category, services: [SERVICE] }];
+    render(
+      <ServicesTab
+        services={[SERVICE]}
+        categories={[category]}
+        groupedServices={groups}
+        loading={false}
+        fetchError={null}
+        onRetry={vi.fn()}
+        onOpenAddDialog={vi.fn()}
+        onAssignCategory={vi.fn()}
+        onDeleteService={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("columnheader", { name: "Kategoria" })).toHaveClass("hidden", "lg:table-cell");
+    expect(screen.getByRole("columnheader", { name: "Status" })).toHaveClass("hidden", "lg:table-cell");
+  });
 });
 
 const PRODUCT: Product = {
@@ -199,6 +252,33 @@ describe("ProductList", () => {
     expect(onEdit).toHaveBeenCalledWith(PRODUCT);
     await userEvent.click(within(row).getByTestId("delete-product-p1"));
     expect(onDelete).toHaveBeenCalledWith(PRODUCT);
+  });
+
+  it("komputer: niski stan w tokenie warning, bez surowej palety orange-*", () => {
+    mockViewport(false);
+    const okProduct: Product = { ...PRODUCT, id: "p2", name: "Szampon", quantity: "10" };
+    render(
+      <ProductList filteredProducts={[PRODUCT, okProduct]} totalCount={2} onEdit={vi.fn()} onDelete={vi.fn()} />,
+    );
+
+    const lowRow = screen.getByTestId("product-card-p1");
+    expect(lowRow).toHaveClass("bg-warning/10");
+    expect(within(lowRow).getByTestId("product-quantity")).toHaveClass("text-warning");
+    // Przypięta komórka nazwy ma ten sam odcień co wiersz
+    expect(within(lowRow).getByTestId("product-name").closest("td")).toHaveClass("sticky", "from-warning/10");
+    expect(screen.getByTestId("product-card-p2")).not.toHaveClass("bg-warning/10");
+    expect(screen.getByTestId("products-grid").outerHTML).not.toMatch(/orange-/);
+
+    const minHeader = screen.getByRole("columnheader", { name: "Min. stan" });
+    expect(minHeader).toHaveClass("hidden", "lg:table-cell");
+  });
+
+  it("telefon: karta z niskim stanem w tokenie warning, bez orange-*", () => {
+    mockViewport(true);
+    render(<ProductList filteredProducts={[PRODUCT]} totalCount={1} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const card = screen.getByTestId("product-card-p1");
+    expect(within(card).getByTestId("product-quantity")).toHaveClass("text-warning");
+    expect(card.outerHTML).not.toMatch(/orange-/);
   });
 
   it("nagłówek tabeli zmienia istniejące sortowanie (sortBy)", async () => {

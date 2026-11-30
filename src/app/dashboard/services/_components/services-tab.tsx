@@ -27,6 +27,7 @@ function buildServiceColumns({
     {
       key: "name",
       header: "Usługa",
+      sticky: true,
       cell: (service) => (
         <div className="min-w-0">
           <Link
@@ -56,6 +57,7 @@ function buildServiceColumns({
     {
       key: "status",
       header: "Status",
+      minBreakpoint: "lg",
       cell: (service) => (
         <Badge variant={service.isActive ? "default" : "secondary"}>
           {service.isActive ? "Aktywna" : "Nieaktywna"}
@@ -173,6 +175,10 @@ export function ServicesTab({
 
   // Grouped by category view (when categories exist)
   if (categories.length > 0) {
+    // Kategorię widać już w nagłówku grupy, więc w wąskiej tabeli kolumna tylko zabiera miejsce.
+    const groupedColumns = columns.map((column) =>
+      column.key === "category" ? { ...column, minBreakpoint: "lg" as const } : column,
+    );
     return (
       <div className="space-y-6">
         {groupedServices.map((group) => (
@@ -190,7 +196,7 @@ export function ServicesTab({
               <ResponsiveList
                 items={group.services}
                 getKey={(service) => service.id}
-                columns={columns}
+                columns={groupedColumns}
                 renderCard={renderCard}
                 caption={`Usługi: ${group.category?.name || "Bez kategorii"}`}
                 getRowProps={(service) => ({ "data-testid": `service-card-${service.id}` })}

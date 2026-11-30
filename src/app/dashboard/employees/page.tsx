@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Lock, Users, Clock, UserPlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
-import { ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
+import { EmptyCell, ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
 import type { ResponsiveListColumn } from "@/components/data-list/responsive-list";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { useSalonRole } from "@/components/dashboard/role-provider";
@@ -106,6 +106,7 @@ function buildEmployeeColumns(
     {
       key: "name",
       header: "Pracownik",
+      sticky: true,
       cell: (emp) => (
         <div className="flex items-center gap-3">
           <EmployeeAvatar emp={emp} />
@@ -123,8 +124,9 @@ function buildEmployeeColumns(
     {
       key: "email",
       header: "E-mail",
+      minBreakpoint: "lg",
       className: "text-muted-foreground",
-      cell: (emp) => emp.email || <span aria-label="Brak">—</span>,
+      cell: (emp) => emp.email || <EmptyCell />,
     },
     {
       key: "status",

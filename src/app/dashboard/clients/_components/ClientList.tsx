@@ -12,7 +12,7 @@ import {
   X,
   Plus,
 } from "lucide-react";
-import { ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
+import { EmptyCell, ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
 import type { ResponsiveListColumn } from "@/components/data-list/responsive-list";
 import { NetworkErrorHandler } from "@/components/network-error-handler";
 import { Badge } from "@/components/ui/badge";
@@ -71,6 +71,7 @@ const CLIENT_COLUMNS: ResponsiveListColumn<Client>[] = [
   {
     key: "name",
     header: "Klient",
+    sticky: true,
     cell: (client) => {
       const hasAllergies = parseAllergies(client.allergies).length > 0;
       return (
@@ -115,7 +116,7 @@ const CLIENT_COLUMNS: ResponsiveListColumn<Client>[] = [
         {client.email && (
           <div className="flex items-center gap-1">
             <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="break-all">{client.email}</span>
+            <span className="break-words">{client.email}</span>
           </div>
         )}
         {!client.phone && !client.email && <span aria-hidden="true">—</span>}
@@ -130,7 +131,7 @@ const CLIENT_COLUMNS: ResponsiveListColumn<Client>[] = [
       return allergies.length > 0 ? (
         <AllergyBadges client={client} allergies={allergies} />
       ) : (
-        <span className="text-muted-foreground" aria-label="Brak">—</span>
+        <EmptyCell />
       );
     },
   },
@@ -143,13 +144,14 @@ const CLIENT_COLUMNS: ResponsiveListColumn<Client>[] = [
       return formatted ? (
         <span data-testid={`client-last-visit-${client.id}`}>{formatted}</span>
       ) : (
-        <span className="text-muted-foreground" aria-label="Brak">—</span>
+        <EmptyCell />
       );
     },
   },
   {
     key: "createdAt",
     header: "Dodano",
+    minBreakpoint: "lg",
     className: "whitespace-nowrap tabular-nums text-muted-foreground",
     cell: (client) => {
       const formatted = formatDate(client.createdAt);

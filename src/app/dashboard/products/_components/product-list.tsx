@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AlertTriangle, Edit, History, Package, Trash2 } from "lucide-react";
-import { ResponsiveList } from "@/components/data-list/responsive-list";
+import { EmptyCell, ResponsiveList } from "@/components/data-list/responsive-list";
 import type {
   ResponsiveListColumn,
   ResponsiveListSort,
@@ -43,6 +43,7 @@ function buildProductColumns(
       key: "name",
       header: "Produkt",
       sortable: true,
+      sticky: true,
       cell: (product) => (
         <Link
           href={`/dashboard/products/${product.id}`}
@@ -63,7 +64,7 @@ function buildProductColumns(
             {product.category}
           </Badge>
         ) : (
-          <span className="text-muted-foreground" aria-label="Brak">—</span>
+          <EmptyCell />
         ),
     },
     {
@@ -76,13 +77,13 @@ function buildProductColumns(
         const { qty, isLowStock, unit } = stockInfo(product);
         return (
           <span
-            className={cn("font-medium", isLowStock && "text-orange-600")}
+            className={cn("font-medium", isLowStock && "text-warning")}
             data-testid="product-quantity"
           >
             {qty} {unit}
             {isLowStock && (
               <AlertTriangle
-                className="inline h-3.5 w-3.5 ml-1 text-orange-500"
+                className="inline h-3.5 w-3.5 ml-1 text-warning"
                 aria-label="Niski stan"
               />
             )}
@@ -94,10 +95,11 @@ function buildProductColumns(
       key: "minQuantity",
       header: "Min. stan",
       align: "right",
+      minBreakpoint: "lg",
       className: "whitespace-nowrap tabular-nums text-muted-foreground",
       cell: (product) => {
         const { minQty, unit } = stockInfo(product);
-        return minQty !== null ? `${minQty} ${unit}` : <span aria-label="Brak">—</span>;
+        return minQty !== null ? `${minQty} ${unit}` : <EmptyCell />;
       },
     },
     {
@@ -110,7 +112,7 @@ function buildProductColumns(
         product.pricePerUnit ? (
           `${parseFloat(product.pricePerUnit).toFixed(2)} zł`
         ) : (
-          <span className="text-muted-foreground" aria-label="Brak">—</span>
+          <EmptyCell />
         ),
     },
     {
@@ -206,7 +208,7 @@ export function ProductList({
       caption="Produkty w magazynie"
       getRowProps={(product) =>
         stockInfo(product).isLowStock
-          ? { "data-testid": `product-card-${product.id}`, className: "bg-orange-50/60 dark:bg-orange-950/20" }
+          ? { "data-testid": `product-card-${product.id}`, tone: "warning" }
           : { "data-testid": `product-card-${product.id}` }
       }
       {...(sort ? { sort } : {})}
