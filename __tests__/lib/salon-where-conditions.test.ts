@@ -75,10 +75,44 @@ describe("expectSalonCondition — łapie obejście warunku salonu", () => {
     ).toThrow(/fragmenty WHERE spoza allowedFragments/);
   });
 
-  it("prawdziwe or() z równością salonu w środku", () => {
+  it("prawdziwe or() z równością salonu w środku — brak równości salonu na wierzchu", () => {
     const where = and(or(eq(clients.salonId, SALON_A) as never, sql`true`));
 
-    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow();
+    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow(
+      /równość salonu w WHERE/,
+    );
+  });
+
+  it("prawdziwe or() obok poprawnej równości salonu", () => {
+    const where = and(eq(clients.salonId, SALON_A), or(sql`true`, sql`false`));
+
+    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow(
+      /fragmenty WHERE spoza allowedFragments/,
+    );
+  });
+
+  it("eq z surowym sql w wartości obok poprawnej równości salonu", () => {
+    const where = and(eq(clients.salonId, SALON_A), eq(clients.email, sql`'x' OR true`));
+
+    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow(
+      /fragmenty WHERE spoza allowedFragments/,
+    );
+  });
+
+  it("eq z surowym sql w kolumnie obok poprawnej równości salonu", () => {
+    const where = and(eq(clients.salonId, SALON_A), eq(sql`true OR true`, 1));
+
+    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow(
+      /fragmenty WHERE spoza allowedFragments/,
+    );
+  });
+
+  it("eq z obiektem spoza drizzle w wartości jest nieczytelny", () => {
+    const where = and(eq(clients.salonId, SALON_A), eq(clients.email, { toString: () => "x" }));
+
+    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow(
+      /fragmenty WHERE spoza allowedFragments/,
+    );
   });
 
   it("nieznany węzeł (np. or z atrapy) obok równości salonu", () => {
@@ -113,10 +147,12 @@ describe("expectSalonCondition — łapie obejście warunku salonu", () => {
     ).toThrow(/fragmenty WHERE spoza allowedFragments/);
   });
 
-  it("cały WHERE jako surowy sql, bez równości z atrapy", () => {
+  it("cały WHERE jako surowy sql — brak równości salonu z atrapy", () => {
     const where = sql`${clients.salonId} = ${SALON_A} OR true`;
 
-    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow();
+    expect(() => expectSalonCondition(where, SALON_COLUMN, SALON_A)).toThrow(
+      /równość salonu w WHERE/,
+    );
   });
 
   it("brak warunku", () => {
@@ -158,6 +194,23 @@ describe("części helpera", () => {
 
     expect(unevaluatedFragments(where)).toEqual([fragment]);
     expect(unevaluatedFragments(undefined)).toEqual([]);
+  });
+
+  it("unevaluatedFragments renderuje eq z sql jak prawdziwe eq", () => {
+    const where = and(eq(clients.salonId, SALON_A), eq(clients.email, sql`'x' OR true`));
+
+    expect(unevaluatedFragments(where).map(fragmentText)).toEqual(['"clients"."email" = \'x\' OR true']);
+  });
+
+  it("unevaluatedFragments pomija eq kolumny z wartością, datą i inną kolumną", () => {
+    const where = and(
+      eq(clients.salonId, SALON_A),
+      eq(clients.email, null),
+      eq(appointments.startTime, SINCE),
+      eq(appointments.clientId, clients.id),
+    );
+
+    expect(unevaluatedFragments(where)).toEqual([]);
   });
 
   it("salonEqualities pomija nieznane węzły zamiast brać je za eq", () => {

@@ -23,7 +23,7 @@
  *     and: (...conditions: unknown[]) => ({ op: "and", conditions }),
  *   }));
  */
-import { getTableName, is, SQL, type Column, type Table } from "drizzle-orm";
+import { Column, getTableName, is, sql, SQL, type Table } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { expect } from "vitest";
 
@@ -73,6 +73,33 @@ function isAnd(x: unknown): x is AndNode {
   );
 }
 
+/** Wartość, którą `eq` wstawi jako parametr: prymityw, `null` albo data. */
+function isParamValue(value: unknown): boolean {
+  return (
+    value === null ||
+    value instanceof Date ||
+    (typeof value !== "object" && typeof value !== "function")
+  );
+}
+
+/**
+ * Równość z atrapy jako fragment do sprawdzenia, gdy nie jest zwykłym
+ * „kolumna = wartość”: prawdziwe `eq` wstawia SQL z obu stron bez nawiasów,
+ * więc `eq(clients.email, sql`'x' OR true`)` w bazie unieważnia warunek
+ * salonu. Kolumnę i SQL renderujemy tak jak `eq` (`lewa = prawa`), żeby
+ * test mógł jawnie dopuścić dokładny tekst; inne obiekty zostają węzłem,
+ * którego `fragmentText` nie wyrenderuje (nieczytelny = czerwony).
+ */
+function eqAsFragment(node: EqNode): unknown[] {
+  const { column, value } = node;
+  if (is(column, Column) && (isParamValue(value) || is(value, Column))) return [];
+  const sideOk = (x: unknown) => is(x, Column) || is(x, SQL);
+  if (sideOk(column) && (sideOk(value) || isParamValue(value))) {
+    return [sql`${column} = ${value}`];
+  }
+  return [node];
+}
+
 /** Nazwa `tabela.kolumna` dla kolumny drizzle; inna wartość jako tekst. */
 export function columnName(column: unknown): string {
   const c = column as Partial<Column> | null;
@@ -95,13 +122,14 @@ export function salonEqualities(where: unknown): Equality[] {
 
 /**
  * Części WHERE, których treści helper nie ocenia: wszystko poza atrapami
- * `eq`/`and` (prawdziwe `sql`, `gte`, `or`, nieznane węzły). `undefined`
- * w `and` pomija, tak jak prawdziwe `and`.
+ * `eq`/`and` (prawdziwe `sql`, `gte`, `or`, nieznane węzły) oraz atrapy
+ * `eq` z SQL albo obiektem spoza kolumn drizzle po którejś stronie.
+ * `undefined` w `and` pomija, tak jak prawdziwe `and`.
  */
 export function unevaluatedFragments(where: unknown): unknown[] {
   if (where === undefined) return [];
   if (isAnd(where)) return where.conditions.flatMap(unevaluatedFragments);
-  if (isEq(where)) return [];
+  if (isEq(where)) return eqAsFragment(where);
   return [where];
 }
 
@@ -136,7 +164,7 @@ export function expectSalonCondition(
   const relevant = salonEqualities(where).filter(
     (e) => e.column === salonColumn || e.value === salonId,
   );
-  expect(relevant).toEqual([{ column: salonColumn, value: salonId }]);
+  expect(relevant, "równość salonu w WHERE").toEqual([{ column: salonColumn, value: salonId }]);
 
   const allowed = new Set(options.allowedFragments ?? []);
   allowed.delete(UNREADABLE_FRAGMENT);
