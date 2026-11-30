@@ -176,7 +176,7 @@ test.describe('Flow 1: Authentication', () => {
       await page.waitForURL('**/forgot-password**', { timeout: 15000 });
       await expect(page.locator('#email')).toBeVisible();
       await expect(
-        page.getByRole('button', { name: /wys[lł]ij link/i })
+        page.getByRole('button', { name: /wy[sś][lł]ij link/i })
       ).toBeVisible();
     });
 
