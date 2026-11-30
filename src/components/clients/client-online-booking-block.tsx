@@ -87,20 +87,20 @@ export function ClientOnlineBookingBlock({ clientId, client, onChange }: ClientO
     const automatic = client.blockedBy === CLIENT_BLOCKED_BY_AUTO;
     return (
       <div
-        className="flex flex-col gap-3 p-4 mb-6 rounded-lg border border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/30 sm:flex-row sm:items-start sm:justify-between"
+        className="flex flex-col gap-3 p-4 mb-6 rounded-lg border border-destructive/40 bg-destructive/10 sm:flex-row sm:items-start sm:justify-between"
         data-testid="client-online-booking-blocked"
         role="status"
       >
         <div className="flex items-start gap-3 min-w-0">
-          <Ban className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" aria-hidden="true" />
+          <Ban className="h-5 w-5 text-destructive mt-0.5 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="font-medium text-red-800 dark:text-red-300">Rezerwacja online zablokowana</p>
-            <p className="text-sm text-red-700 dark:text-red-400">
+            <p className="font-medium text-foreground">Rezerwacja online zablokowana</p>
+            <p className="text-sm text-foreground">
               Od {formatDate(client.blockedAt)}
               {automatic ? " — automatycznie po nieobecnościach" : ""}. Wizytę dodasz w panelu.
             </p>
             {client.blockNote && (
-              <p className="text-sm text-red-700 dark:text-red-400 mt-1 break-words" data-testid="client-block-note">
+              <p className="text-sm text-foreground mt-1 break-words" data-testid="client-block-note">
                 Notatka: {client.blockNote}
               </p>
             )}

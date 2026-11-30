@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { TINT_BADGE } from "@/lib/status-tint";
 import { formatConsentDate } from "./health-data-consent-form";
 
 /** Treść pola zgody pokazywana personelowi. */
@@ -262,7 +263,7 @@ export function ClientHealthPreferencesCard({
         {/* Preferences */}
         <div>
           <div className="flex items-center gap-2 mb-3">
-            <StickyNote className="h-4 w-4 text-blue-500" />
+            <StickyNote className="h-4 w-4 text-info" />
             <Label className="text-base font-medium">
               Preferencje klienta
             </Label>
@@ -284,14 +285,14 @@ export function ClientHealthPreferencesCard({
                 <Badge
                   key={`${preference}-${index}`}
                   variant="secondary"
-                  className="flex items-center gap-1 px-3 py-1 bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                  className={`flex items-center gap-1 px-3 py-1 ${TINT_BADGE.info}`}
                   data-testid={`preference-badge-${index}`}
                 >
                   {preference}
                   <button
                     type="button"
                     onClick={() => handleRemovePreference(index)}
-                    className="ml-1 hover:bg-blue-200 dark:hover:bg-blue-800 rounded-full p-0.5"
+                    className="ml-1 hover:bg-info/20 rounded-full p-0.5"
                     aria-label={`Usun preferencje: ${preference}`}
                     data-testid={`remove-preference-${index}`}
                   >

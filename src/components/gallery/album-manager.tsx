@@ -516,7 +516,7 @@ export function AlbumManager({
                         e.stopPropagation();
                         handleRemoveFromAlbum(photo.id);
                       }}
-                      className="absolute top-2 right-2 bg-orange-500/80 text-white p-1.5 rounded hover:bg-orange-600/90 transition-colors opacity-0 group-hover:opacity-100"
+                      className="absolute top-2 right-2 bg-destructive text-destructive-foreground p-1.5 rounded hover:bg-destructive/90 transition-colors opacity-0 group-hover:opacity-100"
                       title="Usuń z albumu"
                       disabled={removingFromAlbum === photo.id}
                     >

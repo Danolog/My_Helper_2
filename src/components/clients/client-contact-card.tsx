@@ -153,7 +153,7 @@ export function ClientContactCard({
               const isBirthdayToday = bday.getMonth() === today.getMonth() && bday.getDate() === today.getDate();
               if (isBirthdayToday) {
                 return (
-                  <p className="text-xs text-green-600 mt-1 flex items-center gap-1" data-testid="birthday-today-badge">
+                  <p className="text-xs text-success mt-1 flex items-center gap-1" data-testid="birthday-today-badge">
                     <Cake className="h-3 w-3" />
                     Dzisiaj urodziny!
                   </p>

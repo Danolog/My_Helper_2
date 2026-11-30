@@ -119,10 +119,10 @@ export function PhotoLightbox({
               </div>
               {/* Show badge for single photos */}
               {photo.beforePhotoUrl && !photo.afterPhotoUrl && (
-                <div className="mt-2 p-3 bg-orange-50 border border-orange-200 rounded-lg flex items-center justify-between">
+                <div className="mt-2 p-3 bg-info/10 border border-info/30 rounded-lg flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="bg-orange-500 text-white text-xs font-semibold px-2 py-1 rounded">PRZED</span>
-                    <span className="text-sm text-orange-700">Brak zdjecia &quot;po&quot; - dodaj aby utworzyc pare</span>
+                    <span className="text-sm text-foreground">Brak zdjecia &quot;po&quot; - dodaj aby utworzyc pare</span>
                   </div>
                   <Button
                     variant="outline"
@@ -135,10 +135,10 @@ export function PhotoLightbox({
                 </div>
               )}
               {!photo.beforePhotoUrl && photo.afterPhotoUrl && (
-                <div className="mt-2 p-3 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
+                <div className="mt-2 p-3 bg-info/10 border border-info/30 rounded-lg flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="bg-green-500 text-white text-xs font-semibold px-2 py-1 rounded">PO</span>
-                    <span className="text-sm text-green-700">Brak zdjecia &quot;przed&quot; - dodaj aby utworzyc pare</span>
+                    <span className="text-sm text-foreground">Brak zdjecia &quot;przed&quot; - dodaj aby utworzyc pare</span>
                   </div>
                   <Button
                     variant="outline"
@@ -175,7 +175,7 @@ export function PhotoLightbox({
                 <span className="font-medium">Produkty:</span> {photo.productsUsed}
                 <span className="ml-2 inline-flex items-center gap-1 text-xs">
                   {photo.showProductsToClients ? (
-                    <span className="text-green-600 flex items-center gap-1">
+                    <span className="text-success flex items-center gap-1">
                       <Eye className="w-3 h-3" /> widoczne dla klientow
                     </span>
                   ) : (

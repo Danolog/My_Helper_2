@@ -157,7 +157,7 @@ export function PhotoEditDialog({
           <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30" data-testid="product-visibility-toggle">
             <div className="flex items-center gap-2">
               {editShowProductsToClients ? (
-                <Eye className="w-4 h-4 text-green-600" />
+                <Eye className="w-4 h-4 text-success" />
               ) : (
                 <EyeOff className="w-4 h-4 text-muted-foreground" />
               )}
