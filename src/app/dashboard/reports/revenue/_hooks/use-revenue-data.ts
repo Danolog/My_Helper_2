@@ -6,17 +6,8 @@ import { toast } from "sonner";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { generateReportPDF } from "@/lib/pdf-export";
-import { revenueShare, type RevenueMethod } from "@/lib/reports/revenue-amount";
+import { REVENUE_METHOD_LABELS, revenueShare } from "@/lib/reports/revenue-amount";
 import type { ReportData, RevenueActiveTab } from "../_types";
-
-// PDF uses the built-in Helvetica font without Polish letters, so the method
-// labels are transliterated here (screen and exports use REVENUE_METHOD_LABELS).
-const PDF_METHOD_LABELS: Record<RevenueMethod, string> = {
-  cash: "Gotowka",
-  card: "Karta",
-  blik: "BLIK",
-  none: "Bez zapisu platnosci",
-};
 
 export function useRevenueData() {
   const { data: _session } = useSession();
@@ -145,49 +136,49 @@ export function useRevenueData() {
         (row) => row.method !== "none" || row.count > 0,
       );
       generateReportPDF({
-        title: "Raport przychodow",
-        subtitle: "Analiza przychodow salonu w wybranym okresie",
+        title: "Raport przychodów",
+        subtitle: "Analiza przychodów salonu w wybranym okresie",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
-          { label: "Calkowity przychod", value: `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN` },
+          { label: "Całkowity przychód", value: `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł` },
           { label: "Liczba wizyt", value: `${reportData.summary.totalAppointments}` },
-          { label: "Sredni przychod / wizyte", value: `${parseFloat(reportData.summary.avgRevenuePerAppointment).toFixed(2)} PLN` },
-          { label: "Znizki", value: `${parseFloat(reportData.summary.totalDiscount).toFixed(2)} PLN` },
+          { label: "Średni przychód / wizytę", value: `${parseFloat(reportData.summary.avgRevenuePerAppointment).toFixed(2)} zł` },
+          { label: "Zniżki", value: `${parseFloat(reportData.summary.totalDiscount).toFixed(2)} zł` },
         ],
         tables: [
           {
-            title: "Przychod wg metody platnosci",
-            headers: ["Metoda platnosci", "Liczba wizyt", "Przychod", "Udzial"],
+            title: "Przychód wg metody płatności",
+            headers: ["Metoda płatności", "Liczba wizyt", "Przychód", "Udział"],
             rows: visibleMethods.map((row) => [
-              PDF_METHOD_LABELS[row.method],
+              REVENUE_METHOD_LABELS[row.method],
               `${row.count}`,
-              `${parseFloat(row.revenue).toFixed(2)} PLN`,
+              `${parseFloat(row.revenue).toFixed(2)} zł`,
               `${row.share}%`,
             ]),
             footerRow: [
               "RAZEM",
               `${reportData.summary.totalAppointments}`,
-              `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
+              `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
               totalShare,
             ],
           },
           ...(reportData.byService.length > 0
             ? [
                 {
-                  title: "Przychod wg uslugi",
-                  headers: ["Usluga", "Liczba wizyt", "Przychod", "Srednia cena", "Udzial"],
+                  title: "Przychód wg usługi",
+                  headers: ["Usługa", "Liczba wizyt", "Przychód", "Średnia cena", "Udział"],
                   rows: reportData.byService.map((svc) => [
                     svc.serviceName,
                     `${svc.count}`,
-                    `${parseFloat(svc.revenue).toFixed(2)} PLN`,
-                    `${parseFloat(svc.avgPrice).toFixed(2)} PLN`,
+                    `${parseFloat(svc.revenue).toFixed(2)} zł`,
+                    `${parseFloat(svc.avgPrice).toFixed(2)} zł`,
                     `${svc.share}%`,
                   ]),
                   footerRow: [
                     "RAZEM",
                     `${reportData.summary.totalAppointments}`,
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.avgRevenuePerAppointment).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.avgRevenuePerAppointment).toFixed(2)} zł`,
                     totalShare,
                   ],
                 },
@@ -196,20 +187,20 @@ export function useRevenueData() {
           ...(reportData.byEmployee.length > 0
             ? [
                 {
-                  title: "Przychod wg pracownika",
-                  headers: ["Pracownik", "Liczba wizyt", "Przychod", "Srednia cena", "Udzial"],
+                  title: "Przychód wg pracownika",
+                  headers: ["Pracownik", "Liczba wizyt", "Przychód", "Średnia cena", "Udział"],
                   rows: reportData.byEmployee.map((emp) => [
                     emp.employeeName,
                     `${emp.count}`,
-                    `${parseFloat(emp.revenue).toFixed(2)} PLN`,
-                    `${parseFloat(emp.avgPrice).toFixed(2)} PLN`,
+                    `${parseFloat(emp.revenue).toFixed(2)} zł`,
+                    `${parseFloat(emp.avgPrice).toFixed(2)} zł`,
                     `${emp.share}%`,
                   ]),
                   footerRow: [
                     "RAZEM",
                     `${reportData.summary.totalAppointments}`,
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.avgRevenuePerAppointment).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.avgRevenuePerAppointment).toFixed(2)} zł`,
                     totalShare,
                   ],
                 },
@@ -219,7 +210,7 @@ export function useRevenueData() {
             ? [
                 {
                   title: "Trend dzienny",
-                  headers: ["Data", "Przychod", "Liczba wizyt"],
+                  headers: ["Data", "Przychód", "Liczba wizyt"],
                   rows: reportData.trend.map((point) => [
                     new Date(point.date + "T12:00:00").toLocaleDateString("pl-PL", {
                       weekday: "short",
@@ -227,12 +218,12 @@ export function useRevenueData() {
                       month: "2-digit",
                       day: "2-digit",
                     }),
-                    `${parseFloat(point.revenue).toFixed(2)} PLN`,
+                    `${parseFloat(point.revenue).toFixed(2)} zł`,
                     `${point.count}`,
                   ]),
                   footerRow: [
                     "RAZEM",
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
                     `${reportData.summary.totalAppointments}`,
                   ],
                 },

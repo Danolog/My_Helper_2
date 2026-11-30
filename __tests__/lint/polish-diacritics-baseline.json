@@ -1161,103 +1161,6 @@
     "zarzadzac": 1,
     "zarzadzaj": 1
   },
-  "src/app/dashboard/reports/cancellations/_hooks/use-cancellation-report.ts": {
-    "dzien": 1,
-    "laczna": 1,
-    "laczne": 4,
-    "nieobecnosci": 4,
-    "powod": 1,
-    "przychod": 2,
-    "usluga": 1,
-    "uslugi": 1
-  },
-  "src/app/dashboard/reports/employee-occupancy/page.tsx": {
-    "dostepne": 2,
-    "pracownikow": 3,
-    "przychod": 1,
-    "srednia": 1,
-    "srednie": 1
-  },
-  "src/app/dashboard/reports/employee-payroll/_hooks/use-payroll-data.ts": {
-    "calkowita": 1,
-    "pracownikow": 1,
-    "przychod": 1
-  },
-  "src/app/dashboard/reports/employee-popularity/_hooks/use-popularity-data.ts": {
-    "klientow": 2,
-    "laczne": 1,
-    "popularnosci": 1,
-    "pracownikow": 3,
-    "przychod": 1,
-    "srednia": 2
-  },
-  "src/app/dashboard/reports/materials-profitloss/_hooks/use-materials-data.ts": {
-    "marza": 2,
-    "produktow": 1,
-    "przychod": 4,
-    "rentownosc": 1,
-    "rentownosci": 1,
-    "uslug": 2,
-    "usluga": 1
-  },
-  "src/app/dashboard/reports/materials/page.tsx": {
-    "calkowity": 1,
-    "produktow": 1,
-    "usluga": 1
-  },
-  "src/app/dashboard/reports/monthly-comparison/page.tsx": {
-    "miesieczne": 1,
-    "porownanie": 2,
-    "srednia": 1,
-    "usluga": 1,
-    "wizyte": 1
-  },
-  "src/app/dashboard/reports/promotions/page.tsx": {
-    "efektywnosci": 1,
-    "laczna": 1,
-    "przychod": 2,
-    "skutecznosc": 1
-  },
-  "src/app/dashboard/reports/revenue/_hooks/use-revenue-data.ts": {
-    "calkowity": 1,
-    "platnosci": 3,
-    "przychod": 9,
-    "przychodow": 2,
-    "sredni": 1,
-    "srednia": 2,
-    "usluga": 1,
-    "uslugi": 1,
-    "wizyte": 1
-  },
-  "src/app/dashboard/reports/service-profitability/_hooks/use-profitability-data.ts": {
-    "marza": 1,
-    "przychod": 3,
-    "rentownosc": 2,
-    "uslug": 1,
-    "usluga": 1,
-    "uslugach": 1,
-    "uslugi": 1
-  },
-  "src/app/dashboard/reports/services-popularity/page.tsx": {
-    "laczna": 1,
-    "popularnosc": 1,
-    "przychod": 2,
-    "srednia": 1,
-    "uslug": 5,
-    "usluga": 1,
-    "usluge": 1
-  },
-  "src/app/dashboard/reports/yearly-comparison/_components/YearlyComparisonChart.tsx": {
-    "srednia": 1,
-    "wizyte": 1
-  },
-  "src/app/dashboard/reports/yearly-comparison/_hooks/use-yearly-comparison-data.ts": {
-    "miesiac": 2,
-    "miesiacu": 1,
-    "porownanie": 3,
-    "przychod": 2,
-    "usluga": 1
-  },
   "src/app/dashboard/reviews/page.tsx": {
     "blad": 4,
     "dostepu": 1,
@@ -1402,7 +1305,6 @@
   },
   "src/components/appointments/detail/appointment-notes.tsx": {
     "blad": 2,
-    "dostepne": 1,
     "nastepna": 1,
     "produktow": 1,
     "sie": 2,
@@ -1921,10 +1823,6 @@
   },
   "src/lib/legal/acceptance.ts": {
     "zrodla": 1
-  },
-  "src/lib/pdf-export.ts": {
-    "sie": 1,
-    "udalo": 1
   },
   "src/lib/push.ts": {
     "godzine": 1,

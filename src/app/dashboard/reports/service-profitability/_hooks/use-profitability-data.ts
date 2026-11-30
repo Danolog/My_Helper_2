@@ -95,37 +95,37 @@ export function useProfitabilityData() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Rentownosc uslug",
-        subtitle: "Marze zysku na uslugach - przychod minus koszty",
+        title: "Rentowność usług",
+        subtitle: "Marże zysku na usługach - przychód minus koszty",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
-          { label: "Przychod", value: `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN` },
-          { label: "Koszty materialow", value: `${parseFloat(reportData.summary.totalMaterialCost).toFixed(2)} PLN` },
-          { label: "Koszty pracy", value: `${parseFloat(reportData.summary.totalLaborCost).toFixed(2)} PLN` },
-          { label: "Zysk", value: `${parseFloat(reportData.summary.totalProfit).toFixed(2)} PLN` },
+          { label: "Przychód", value: `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł` },
+          { label: "Koszty materiałów", value: `${parseFloat(reportData.summary.totalMaterialCost).toFixed(2)} zł` },
+          { label: "Koszty pracy", value: `${parseFloat(reportData.summary.totalLaborCost).toFixed(2)} zł` },
+          { label: "Zysk", value: `${parseFloat(reportData.summary.totalProfit).toFixed(2)} zł` },
         ],
         tables: [
           ...(reportData.byService.length > 0
             ? [
                 {
-                  title: "Rentownosc wg uslugi",
-                  headers: ["Usluga", "Wizyty", "Przychod", "Koszty mat.", "Koszty pracy", "Zysk", "Marza"],
+                  title: "Rentowność wg usługi",
+                  headers: ["Usługa", "Wizyty", "Przychód", "Koszty mat.", "Koszty pracy", "Zysk", "Marża"],
                   rows: reportData.byService.map((svc) => [
                     svc.serviceName,
                     `${svc.appointmentCount}`,
-                    `${parseFloat(svc.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(svc.totalMaterialCost).toFixed(2)} PLN`,
-                    `${parseFloat(svc.totalLaborCost).toFixed(2)} PLN`,
-                    `${parseFloat(svc.totalProfit).toFixed(2)} PLN`,
+                    `${parseFloat(svc.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(svc.totalMaterialCost).toFixed(2)} zł`,
+                    `${parseFloat(svc.totalLaborCost).toFixed(2)} zł`,
+                    `${parseFloat(svc.totalProfit).toFixed(2)} zł`,
                     `${svc.profitMargin}%`,
                   ]),
                   footerRow: [
                     "RAZEM",
                     `${reportData.summary.totalAppointments}`,
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.totalMaterialCost).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.totalLaborCost).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.totalProfit).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.totalMaterialCost).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.totalLaborCost).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.totalProfit).toFixed(2)} zł`,
                     `${reportData.summary.profitMargin}%`,
                   ],
                 },

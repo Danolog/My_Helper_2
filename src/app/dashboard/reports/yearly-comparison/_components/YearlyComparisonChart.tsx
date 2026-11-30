@@ -52,7 +52,7 @@ export const METRIC_CONFIGS: MetricConfig[] = [
     label: "Przychód roczny",
     icon: DollarSign,
     iconColor: "text-green-600",
-    format: (v) => `${parseFloat(String(v)).toFixed(2)} PLN`,
+    format: (v) => `${parseFloat(String(v)).toFixed(2)} zł`,
   },
   {
     key: "totalAppointments",
@@ -63,10 +63,10 @@ export const METRIC_CONFIGS: MetricConfig[] = [
   },
   {
     key: "avgRevenuePerAppointment",
-    label: "Srednia / wizyte",
+    label: "Średnia / wizytę",
     icon: BarChart3,
     iconColor: "text-purple-600",
-    format: (v) => `${parseFloat(String(v)).toFixed(2)} PLN`,
+    format: (v) => `${parseFloat(String(v)).toFixed(2)} zł`,
   },
   {
     key: "totalCancellations",
@@ -77,7 +77,7 @@ export const METRIC_CONFIGS: MetricConfig[] = [
   },
   {
     key: "cancellationRate",
-    label: "Wskaznik anulacji",
+    label: "Wskaźnik anulacji",
     icon: Percent,
     iconColor: "text-orange-600",
     format: (v) => `${parseFloat(String(v)).toFixed(1)}%`,

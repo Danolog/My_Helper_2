@@ -125,7 +125,7 @@ const METRIC_CONFIGS: MetricConfig[] = [
     label: "Przychód",
     icon: DollarSign,
     iconColor: "text-green-600",
-    format: (v) => `${parseFloat(String(v)).toFixed(2)} PLN`,
+    format: (v) => `${parseFloat(String(v)).toFixed(2)} zł`,
   },
   {
     key: "totalAppointments",
@@ -136,10 +136,10 @@ const METRIC_CONFIGS: MetricConfig[] = [
   },
   {
     key: "avgRevenuePerAppointment",
-    label: "Srednia / wizyte",
+    label: "Średnia / wizytę",
     icon: BarChart3,
     iconColor: "text-purple-600",
-    format: (v) => `${parseFloat(String(v)).toFixed(2)} PLN`,
+    format: (v) => `${parseFloat(String(v)).toFixed(2)} zł`,
   },
   {
     key: "totalCancellations",
@@ -150,7 +150,7 @@ const METRIC_CONFIGS: MetricConfig[] = [
   },
   {
     key: "cancellationRate",
-    label: "Wskaznik anulacji",
+    label: "Wskaźnik anulacji",
     icon: Percent,
     iconColor: "text-orange-600",
     format: (v) => `${parseFloat(String(v)).toFixed(1)}%`,
@@ -254,7 +254,7 @@ function MonthlyComparisonPageInner() {
       const m2 = comparisonData.month2;
 
       generateReportPDF({
-        title: "Porownanie miesieczne",
+        title: "Porównanie miesięczne",
         subtitle: `${m1.label} vs ${m2.label}`,
         summaryCards: METRIC_CONFIGS.map((config) => {
           const m1Value = getMetricValue(m1.metrics, config.key);
@@ -268,7 +268,7 @@ function MonthlyComparisonPageInner() {
         }),
         tables: [
           {
-            title: "Porownanie metryk",
+            title: "Porównanie metryk",
             headers: ["Metryka", m1.label, m2.label, "Zmiana", "Zmiana %"],
             rows: METRIC_CONFIGS.map((config) => {
               const m1Value = getMetricValue(m1.metrics, config.key);
@@ -288,7 +288,7 @@ function MonthlyComparisonPageInner() {
             headers: ["Kategoria", m1.label, m2.label],
             rows: [
               [
-                "Najpopularniejsza usluga",
+                "Najpopularniejsza usługa",
                 m1.metrics.topService ? `${m1.metrics.topService.name} (${m1.metrics.topService.count} wiz.)` : "Brak danych",
                 m2.metrics.topService ? `${m2.metrics.topService.name} (${m2.metrics.topService.count} wiz.)` : "Brak danych",
               ],

@@ -58,7 +58,7 @@ export function useYearlyComparisonData() {
       const y2 = comparisonData.year2;
 
       generateReportPDF({
-        title: "Porownanie roczne",
+        title: "Porównanie roczne",
         subtitle: `${y1.label} vs ${y2.label}`,
         summaryCards: METRIC_CONFIGS.map((config) => {
           const y1Value = getMetricValue(y1.metrics, config.key);
@@ -72,7 +72,7 @@ export function useYearlyComparisonData() {
         }),
         tables: [
           {
-            title: "Porownanie metryk rocznych",
+            title: "Porównanie metryk rocznych",
             headers: ["Metryka", y1.label, y2.label, "Zmiana", "Zmiana %"],
             rows: METRIC_CONFIGS.map((config) => {
               const y1Value = getMetricValue(y1.metrics, config.key);
@@ -92,7 +92,7 @@ export function useYearlyComparisonData() {
             headers: ["Kategoria", y1.label, y2.label],
             rows: [
               [
-                "Najpopularniejsza usluga",
+                "Najpopularniejsza usługa",
                 y1.metrics.topService ? `${y1.metrics.topService.name} (${y1.metrics.topService.count} wiz.)` : "Brak danych",
                 y2.metrics.topService ? `${y2.metrics.topService.name} (${y2.metrics.topService.count} wiz.)` : "Brak danych",
               ],
@@ -106,11 +106,11 @@ export function useYearlyComparisonData() {
           ...(comparisonData.monthlyComparison.length > 0
             ? [
                 {
-                  title: "Porownanie miesiac po miesiacu",
+                  title: "Porównanie miesiąc po miesiącu",
                   headers: [
-                    "Miesiac",
-                    `Przychod ${y1.label}`,
-                    `Przychod ${y2.label}`,
+                    "Miesiąc",
+                    `Przychód ${y1.label}`,
+                    `Przychód ${y2.label}`,
                     "Zmiana przychodu %",
                     `Wizyty ${y1.label}`,
                     `Wizyty ${y2.label}`,
@@ -118,8 +118,8 @@ export function useYearlyComparisonData() {
                   ],
                   rows: comparisonData.monthlyComparison.map((entry) => [
                     entry.monthLabel,
-                    `${parseFloat(entry.year1Revenue).toFixed(2)} PLN`,
-                    `${parseFloat(entry.year2Revenue).toFixed(2)} PLN`,
+                    `${parseFloat(entry.year1Revenue).toFixed(2)} zł`,
+                    `${parseFloat(entry.year2Revenue).toFixed(2)} zł`,
                     `${entry.revenueChange.percent}%`,
                     `${entry.year1Appointments}`,
                     `${entry.year2Appointments}`,
