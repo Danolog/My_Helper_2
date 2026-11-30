@@ -329,6 +329,8 @@ export const AI_IN_PLAN_OPEN_VALUE = "on";
  * (`AI_GLOBAL_DAILY_REQUEST_LIMIT=0` nie przechodzi walidacji i wraca wartość
  * domyślna).
  *
+ * Procedura: docs/runbook-ai-in-plan.md.
+ *
  * Tylko serwer: w przeglądarce zmiennej nie ma i wynik byłby zawsze false.
  * Interfejs czyta `aiAvailable` z `GET /api/subscriptions/current`.
  * Decyzję o dostępie salonu liczy `aiAvailableFor` w `src/lib/subscription.ts`.
