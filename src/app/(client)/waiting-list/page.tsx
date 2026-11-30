@@ -17,6 +17,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { SessionCheckError } from "@/components/client/session-check-error";
+import { PageSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -254,9 +255,7 @@ export default function WaitingListPage() {
 
   if (sessionLoading || loading || signedOut) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-      </div>
+      <PageSkeleton variant="list" label="Ładowanie listy oczekujących…" />
     );
   }
 

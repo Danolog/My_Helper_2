@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Calendar, Loader2, ArrowRight } from "lucide-react";
+import { Calendar, ArrowRight } from "lucide-react";
+import { ListSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,10 +33,7 @@ export function DashboardTodayAppointments({ stats, statsLoading, statsError }: 
       </CardHeader>
       <CardContent>
         {statsLoading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground mr-2" />
-            <span className="text-sm text-muted-foreground">Ładowanie wizyt...</span>
-          </div>
+          <ListSkeleton rows={3} withAvatar={false} label="Ładowanie wizyt…" />
         ) : statsError ? (
           <p className="text-sm text-destructive py-4">{statsError}</p>
         ) : stats && stats.todayAppointments.length === 0 ? (

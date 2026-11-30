@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Lock } from "lucide-react";
+import { PageSkeleton } from "@/components/skeletons";
 import { CalendarDialogs } from "./_components/calendar-dialogs";
 import { CalendarGrid } from "./_components/calendar-grid";
 import { CalendarToolbar } from "./_components/calendar-toolbar";
@@ -54,9 +55,7 @@ export default function CalendarPage() {
 
   if (isPending) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <PageSkeleton variant="table" label="Ładowanie kalendarza…" />
     );
   }
 

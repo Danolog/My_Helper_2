@@ -1,8 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { RefreshCw } from "lucide-react";
 import { DateRangeFilter } from "@/components/reports/date-range-filter";
+import { ReportSkeleton } from "@/components/skeletons";
 import { EmployeeFilterCard } from "./_components/employee-filter-card";
 import { ReportHeader } from "./_components/report-header";
 import { SummaryCards } from "./_components/summary-cards";
@@ -70,12 +70,7 @@ export default function RevenueReportPage() {
 
       {/* Loading */}
       {(salonLoading || loading) && (
-        <div className="flex justify-center items-center py-12">
-          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">
-            Generowanie raportu...
-          </span>
-        </div>
+        <ReportSkeleton />
       )}
 
       {/* Report content */}

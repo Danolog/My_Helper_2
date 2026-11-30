@@ -3,6 +3,7 @@
 import { CalendarLegend } from "@/components/calendar/calendar-legend";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import { WeekTimeGrid } from "@/components/calendar/week-time-grid";
+import { TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { getStartOfWeek } from "@/lib/date-utils";
 import type { CalendarEvent, CalendarView, Employee, TimeBlock, WorkSchedule } from "@/types/calendar";
@@ -62,9 +63,7 @@ export function CalendarGrid({
 
       {/* Calendar grid */}
       {loading ? (
-        <div className="flex justify-center items-center h-96">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-        </div>
+        <TableSkeleton rows={8} columns={5} label="Ładowanie kalendarza…" className="h-96 overflow-hidden" />
       ) : employees.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-96 text-center">
           <p className="text-muted-foreground mb-4">

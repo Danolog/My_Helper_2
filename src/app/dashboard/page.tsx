@@ -12,6 +12,7 @@ import { DashboardTodayAppointments } from "@/components/dashboard/dashboard-tod
 import { DashboardTrialBanner } from "@/components/dashboard/dashboard-trial-banner";
 import { SalonProfileBanner } from "@/components/dashboard/salon-profile-banner";
 import type { DashboardStats, UserSalon } from "@/components/dashboard/dashboard-types";
+import { PageSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscription } from "@/hooks/use-subscription";
 import { useSession } from "@/lib/auth-client";
@@ -117,9 +118,7 @@ export default function DashboardPage() {
 
   if (isPending) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        Loading...
-      </div>
+      <PageSkeleton variant="dashboard" />
     );
   }
 

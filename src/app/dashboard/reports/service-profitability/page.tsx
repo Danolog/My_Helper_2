@@ -1,8 +1,8 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { DateRangeFilter } from "@/components/reports/date-range-filter";
+import { ReportSkeleton } from "@/components/skeletons";
 import { ProfitabilityChart } from "./_components/ProfitabilityChart";
 import { ProfitabilityFilters } from "./_components/ProfitabilityFilters";
 import { ProfitabilityHeader } from "./_components/ProfitabilityHeader";
@@ -61,12 +61,7 @@ function ServiceProfitabilityPageInner() {
 
       {/* Loading */}
       {(salonLoading || loading) && (
-        <div className="flex justify-center items-center py-12">
-          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">
-            Generowanie raportu...
-          </span>
-        </div>
+        <ReportSkeleton />
       )}
 
       {/* Report content */}

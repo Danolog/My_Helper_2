@@ -1,8 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { RefreshCw } from "lucide-react";
 import { DateRangeFilter } from "@/components/reports/date-range-filter";
+import { ReportSkeleton } from "@/components/skeletons";
 import { PopularityFilters } from "./_components/PopularityFilters";
 import { PopularityHeader } from "./_components/PopularityHeader";
 import { usePopularityData } from "./_hooks/use-popularity-data";
@@ -56,12 +56,7 @@ export default function EmployeePopularityReportPage() {
 
       {/* Loading */}
       {(salonLoading || loading) && (
-        <div className="flex justify-center items-center py-12">
-          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">
-            Generowanie raportu...
-          </span>
-        </div>
+        <ReportSkeleton />
       )}
 
       {/* Report content */}
