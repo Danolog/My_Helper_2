@@ -17,7 +17,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -119,7 +118,7 @@ export function StepAccountDetails({
           </button>
         )}
 
-        <CardTitle className={AUTH_TITLE_CLASS}>Utwórz konto</CardTitle>
+        <h1 className={AUTH_TITLE_CLASS}>Utwórz konto</h1>
         <CardDescription>Wypełnij dane, aby rozpocząć</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center">

@@ -6,7 +6,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { hasActiveSession } from "@/lib/session"
 
@@ -20,7 +19,7 @@ export default async function ForgotPasswordPage() {
   return (
     <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
-        <CardTitle className={AUTH_TITLE_CLASS}>Nie pamiętasz hasła?</CardTitle>
+        <h1 className={AUTH_TITLE_CLASS}>Nie pamiętasz hasła?</h1>
         <CardDescription>
           Podaj adres email konta, a wyślemy link do ustawienia nowego hasła.
         </CardDescription>

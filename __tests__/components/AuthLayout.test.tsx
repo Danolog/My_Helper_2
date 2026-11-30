@@ -94,6 +94,36 @@ describe("AuthLayout", () => {
   });
 });
 
+describe("ekrany auth: nagłówek h1", () => {
+  const TITLE_FILES = [
+    "src/app/(auth)/login/page.tsx",
+    "src/app/(auth)/forgot-password/page.tsx",
+    "src/app/(auth)/reset-password/page.tsx",
+    "src/components/auth/_components/StepAccountDetails.tsx",
+    "src/components/auth/_components/StepConfirmation.tsx",
+  ];
+
+  it("układ: h1 formularza jest w main, przed aside z h2", () => {
+    render(
+      <AuthLayout>
+        <h1>Tytuł ekranu</h1>
+      </AuthLayout>,
+    );
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(within(screen.getByRole("main")).getByRole("heading", { level: 1 })).toBe(h1);
+    const aside = screen.getByRole("complementary");
+    expect(h1.compareDocumentPosition(aside) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(aside).queryByRole("heading", { level: 1 })).toBeNull();
+    expect(within(aside).getByRole("heading", { level: 2 })).toBeInTheDocument();
+  });
+
+  it.each(TITLE_FILES.map((f) => [f]))("%s ma tytuł jako h1", (rel) => {
+    const source = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    expect(source).toMatch(/<h1 className=\{AUTH_TITLE_CLASS\}>/);
+    expect(source).not.toMatch(/<CardTitle className=\{AUTH_TITLE_CLASS\}/);
+  });
+});
+
 describe("ekrany auth: kolory z tokenów", () => {
   // Surowe kolory palety Tailwinda nie przechodzą do ciemnego motywu „Wieczór”;
   // logo Google (wypełnienia hex w sign-in-button) to znak marki, nie kolor motywu.

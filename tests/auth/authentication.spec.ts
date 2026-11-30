@@ -265,7 +265,7 @@ test.describe('Flow 1: Authentication', () => {
       await page.goto('/login');
       await fillLoginForm(page, 'not-an-email', 'SomePass123');
       await page.locator('button[type="submit"]').click();
-      // UI: "Nieprawidlowy format email..." (no diacritics)
+      // UI: "Nieprawidłowy format email…" — regex odporny na ogonki
       await expect(
         page.getByText(/email|format|prawidl/i).first()
       ).toBeVisible({ timeout: 3000 });

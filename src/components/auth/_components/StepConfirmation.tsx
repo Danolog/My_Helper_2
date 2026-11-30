@@ -12,7 +12,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
 import { planPriceText } from "@/lib/plan-price";
@@ -39,7 +38,7 @@ export function StepConfirmation({
   return (
     <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
-        <CardTitle className={AUTH_TITLE_CLASS}>Konto utworzone!</CardTitle>
+        <h1 className={AUTH_TITLE_CLASS}>Konto utworzone!</h1>
         <CardDescription>Jeszcze jeden krok...</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

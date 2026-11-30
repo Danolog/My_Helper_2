@@ -7,7 +7,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { hasActiveSession } from "@/lib/session"
 
@@ -21,7 +20,7 @@ export default async function ResetPasswordPage() {
   return (
     <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
-        <CardTitle className={AUTH_TITLE_CLASS}>Ustaw nowe hasło</CardTitle>
+        <h1 className={AUTH_TITLE_CLASS}>Ustaw nowe hasło</h1>
         <CardDescription>Wpisz nowe hasło i powtórz je w drugim polu.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center">

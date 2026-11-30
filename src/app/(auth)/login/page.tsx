@@ -7,7 +7,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { isModuleFrozen } from "@/lib/features"
 import { isGoogleAuthConfigured } from "@/lib/google-auth"
@@ -39,7 +38,7 @@ export default async function LoginPage({
   return (
     <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
-        <CardTitle className={AUTH_TITLE_CLASS}>Panel salonu</CardTitle>
+        <h1 className={AUTH_TITLE_CLASS}>Panel salonu</h1>
         <CardDescription>Zaloguj się do panelu zarządzania salonem</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center">

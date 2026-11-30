@@ -7,4 +7,4 @@
 export const AUTH_CARD_CLASS = "w-full max-w-md rounded-[20px] border-border shadow-none";
 
 /** Nagłówek karty: Figtree, pogrubiony, jak nagłówki ekranu „Dziś”. */
-export const AUTH_TITLE_CLASS = "text-2xl font-bold tracking-tight";
+export const AUTH_TITLE_CLASS = "text-2xl font-bold leading-none tracking-tight";
