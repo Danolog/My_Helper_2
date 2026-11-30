@@ -2337,7 +2337,6 @@
     "zarzadzaj": 3
   },
   "src/lib/ai/gate.ts": {
-    "dostepne": 1,
     "miesiaca": 1,
     "miesieczny": 1,
     "nastepnego": 1,

@@ -10,9 +10,10 @@
  * (plik → {słowo: liczba trafień}):
  *   - słowo z większą liczbą trafień niż w bazie, nowe słowo albo nowy plik
  *     z trafieniami = czerwone (popraw tekst na polski z ogonkami),
- *   - słowo z mniejszą liczbą trafień niż w bazie = czerwone, żeby baza szła
- *     tylko w dół; przelicz ją komendą z UPDATE_COMMAND. Ta komenda odmawia
- *     zapisu, jeśli cokolwiek urosło.
+ *   - słowo z mniejszą liczbą trafień niż w bazie = zielone (równoległe PR-y
+ *     poprawiające teksty nie mogą psuć sobie nawzajem CI); test wypisuje
+ *     tylko informację z komendą UPDATE_COMMAND, która przelicza bazę w dół.
+ *     Ta komenda odmawia zapisu, jeśli cokolwiek urosło.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -148,6 +149,13 @@ describe("skaner polskich znaków — przykłady", () => {
 });
 
 describe("zapadka — porównanie z bazą", () => {
+  it("spadek trafień nie jest wzrostem, wzrost jest", () => {
+    const down = compareWithBaseline({ "a.ts": { sie: 1 } }, { "a.ts": { sie: 3 } });
+    expect(down.grown).toEqual([]);
+    expect(down.shrunk).toHaveLength(1);
+    expect(compareWithBaseline({ "a.ts": { sie: 4 } }, { "a.ts": { sie: 3 } }).grown).toHaveLength(1);
+  });
+
   const capture = () => {
     const writes: string[] = [];
     return { writes, write: (content: string) => writes.push(content) };
@@ -201,7 +209,7 @@ describe("zapadka — porównanie z bazą", () => {
 
 describe("strażnik polskich znaków — zapadka względem bazy", () => {
   it(
-    "żadne słowo w żadnym pliku nie ma więcej ani mniej trafień niż w bazie",
+    "żadne słowo w żadnym pliku nie ma więcej trafień niż w bazie (spadek jest dozwolony)",
     () => {
       const current = countHits();
       const baseline = readBaseline();
@@ -221,10 +229,9 @@ describe("strażnik polskich znaków — zapadka względem bazy", () => {
         grown.map(formatChange),
         "Nowe słowa bez polskich znaków w tekstach (popraw na ą ć ę ł ń ó ś ź ż):\n" + details.join("\n"),
       ).toEqual([]);
-      expect(
-        shrunk.map(formatChange),
-        `Trafień ubyło — zaktualizuj bazę w dół: ${UPDATE_COMMAND}\n` + shrunk.map(formatChange).join("\n"),
-      ).toEqual([]);
+      if (shrunk.length > 0) {
+        console.info(`Polskie znaki: trafień ubyło (${shrunk.length}) — zaktualizuj bazę w dół: ${UPDATE_COMMAND}`);
+      }
     },
     SCAN_TIMEOUT_MS,
   );
