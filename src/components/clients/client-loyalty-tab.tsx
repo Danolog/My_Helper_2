@@ -107,10 +107,10 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
         // Refresh loyalty data and rewards
         await Promise.all([fetchLoyaltyData(), fetchRewardsData()]);
       } else {
-        toast.error(data.error || "Nie udalo sie zrealizowac nagrody");
+        toast.error(data.error || "Nie udało się zrealizować nagrody");
       }
     } catch {
-      toast.error("Blad podczas realizacji nagrody");
+      toast.error("Błąd podczas realizacji nagrody");
     } finally {
       setRedeemingReward(false);
       setRedeemDialogOpen(false);
@@ -176,11 +176,11 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Gift className="h-5 w-5 text-purple-500" />
-              <CardTitle className="text-lg">Dostepne nagrody</CardTitle>
+              <CardTitle className="text-lg">Dostępne nagrody</CardTitle>
             </div>
             {rewardsData?.availableRewards && rewardsData.availableRewards.length > 0 && (
               <Badge variant="secondary" className="bg-purple-100 text-purple-800 dark:bg-purple-950/40 dark:text-purple-300" data-testid="available-rewards-count">
-                {rewardsData.availableRewards.length} {rewardsData.availableRewards.length === 1 ? "dostepna" : "dostepnych"}
+                {rewardsData.availableRewards.length} {rewardsData.availableRewards.length === 1 ? "dostępna" : "dostępnych"}
               </Badge>
             )}
           </div>
@@ -220,7 +220,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                 const rewardTypeLabel = reward.rewardType === "discount"
                   ? `Rabat ${reward.rewardValue}%`
                   : reward.rewardType === "free_service"
-                    ? `Darmowa usluga do ${reward.rewardValue} PLN`
+                    ? `Darmowa usługa do ${reward.rewardValue} PLN`
                     : `Produkt gratis do ${reward.rewardValue} PLN`;
 
                 return (
@@ -292,7 +292,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                         {selectedReward.rewardType === "discount"
                           ? `Rabat ${selectedReward.rewardValue}%`
                           : selectedReward.rewardType === "free_service"
-                            ? `Darmowa usluga do ${selectedReward.rewardValue} PLN`
+                            ? `Darmowa usługa do ${selectedReward.rewardValue} PLN`
                             : `Produkt gratis do ${selectedReward.rewardValue} PLN`}
                       </p>
                     </div>

@@ -60,7 +60,7 @@ export function PushNotificationManager() {
           ...s,
           isSupported: true,
           isLoading: false,
-          error: "Blad sprawdzania statusu powiadomien",
+          error: "Błąd sprawdzania statusu powiadomień",
         }));
       }
     }
@@ -83,7 +83,7 @@ export function PushNotificationManager() {
           ...s,
           permission,
           isLoading: false,
-          error: "Odmowiono dostepu do powiadomien. Zmien ustawienia przegladarki.",
+          error: "Odmowiono dostępu do powiadomień. Zmień ustawienia przeglądarki.",
         }));
         return;
       }
@@ -132,7 +132,7 @@ export function PushNotificationManager() {
       setState((s) => ({
         ...s,
         isLoading: false,
-        error: "Nie udalo sie wlaczyc powiadomien push. Sprawdz ustawienia przegladarki i sprobuj ponownie.",
+        error: "Nie udało się włączyć powiadomień push. Sprawdź ustawienia przeglądarki i spróbuj ponownie.",
       }));
     }
   };
@@ -169,7 +169,7 @@ export function PushNotificationManager() {
       setState((s) => ({
         ...s,
         isLoading: false,
-        error: "Nie udalo sie wylaczyc powiadomien push",
+        error: "Nie udało się wyłączyć powiadomień push",
       }));
     }
   };
@@ -187,7 +187,7 @@ export function PushNotificationManager() {
       setState((s) => ({
         ...s,
         isLoading: false,
-        error: err instanceof Error ? err.message : "Blad wysylania testu",
+        error: err instanceof Error ? err.message : "Błąd wysyłania testu",
       }));
     }
   };

@@ -81,6 +81,12 @@ describe("skaner polskich znaków — przykłady", () => {
     expect(scan('const t = loading ? "Wysylanie..." : "Zapisz";', "a.ts")).toEqual(["Wysylanie"]);
   });
 
+  it("łapie słowa zużycie, bieżący, śledź, szczegółowy, rozkład", () => {
+    expect(scan('const t = "Zuzycie biezacego miesiaca";', "a.ts")).toEqual(["Zuzycie", "biezacego", "miesiaca"]);
+    expect(scan('const t = "Sledz Szczegolowy rozklad";', "a.ts")).toEqual(["Sledz", "Szczegolowy", "rozklad"]);
+    expect(scan('const k = "zuzycie_biezace"; const u = "/rozklad";', "a.ts")).toEqual([]);
+  });
+
   it("łapie jednowyrazowe etykiety z interpunkcją i alternatywy z ukośnikiem", () => {
     expect(scan('const b = "Blad:";', "a.ts")).toEqual(["Blad"]);
     expect(scan("const b = `Blad:${x}`;", "a.ts")).toEqual(["Blad"]);

@@ -145,7 +145,7 @@ export function AppointmentMaterials({
               <Package className="h-10 w-10 mx-auto mb-3 text-muted-foreground/50" />
               <p className="text-muted-foreground">Nie dodano jeszcze materialow</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Dodaj uzyte produkty, aby sledzic stan magazynowy
+                Dodaj użyte produkty, aby śledzić stan magazynowy
               </p>
             </div>
           ) : (
@@ -169,7 +169,7 @@ export function AppointmentMaterials({
                     </div>
                     <div className="flex items-center gap-3 text-sm text-muted-foreground mt-1">
                       <span data-testid="material-quantity">
-                        Zuzyto: {material.quantityUsed}{" "}
+                        Zużyto: {material.quantityUsed}{" "}
                         {material.product?.unit || "szt."}
                       </span>
                       {material.product?.pricePerUnit && (
@@ -233,7 +233,7 @@ export function AppointmentMaterials({
       <Dialog open={addMaterialOpen} onOpenChange={setAddMaterialOpen}>
         <DialogContent className="max-w-md" data-testid="add-material-dialog">
           <DialogHeader>
-            <DialogTitle>Dodaj zuzyty material</DialogTitle>
+            <DialogTitle>Dodaj zużyty materiał</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>

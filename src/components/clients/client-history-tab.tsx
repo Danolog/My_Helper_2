@@ -61,10 +61,10 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
       if (data.success) {
         setVisitHistory(data.data as AppointmentData[]);
       } else {
-        toast.error("Nie udalo sie zaladowac historii wizyt");
+        toast.error("Nie udało się załadować historii wizyt");
       }
     } catch {
-      toast.error("Blad podczas ladowania historii wizyt");
+      toast.error("Błąd podczas ładowania historii wizyt");
     } finally {
       setLoadingHistory(false);
       setHasFetched(true);
@@ -112,7 +112,7 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success("Karta zabiegu zostala zapisana");
+        toast.success("Karta zabiegu została zapisana");
         // Zapis karty zabiegu nie zamyka wizyty: status zostaje taki, jak w bazie.
         // Zakonczenie wizyty idzie wylacznie przez osobna akcje "Zakoncz wizyte".
         setVisitHistory((prev) =>
@@ -137,10 +137,10 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
         setTreatmentTechniques("");
         setTreatmentNotes("");
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac karty zabiegu");
+        toast.error(data.error || "Nie udało się zapisać karty zabiegu");
       }
     } catch {
-      toast.error("Blad podczas zapisywania karty zabiegu");
+      toast.error("Błąd podczas zapisywania karty zabiegu");
     } finally {
       setSavingTreatment(false);
     }
@@ -218,7 +218,7 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
                           </span>
                         ) : (
                           <span className="font-medium text-muted-foreground italic">
-                            Brak uslugi
+                            Brak usługi
                           </span>
                         )}
                         <Badge
@@ -286,7 +286,7 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
 
                         {/* Service */}
                         <div>
-                          <p className="text-xs font-medium text-muted-foreground uppercase mb-1">Usluga</p>
+                          <p className="text-xs font-medium text-muted-foreground uppercase mb-1">Usługa</p>
                           {appointment.service ? (
                             <div>
                               <p className="text-sm flex items-center gap-1.5">
@@ -300,7 +300,7 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
                               </p>
                             </div>
                           ) : (
-                            <p className="text-sm text-muted-foreground italic">Brak przypisanej uslugi</p>
+                            <p className="text-sm text-muted-foreground italic">Brak przypisanej usługi</p>
                           )}
                         </div>
 
@@ -578,7 +578,7 @@ export function ClientHistoryTab({ clientId }: ClientHistoryTabProps) {
                                 if (totalCost > 0) {
                                   return (
                                     <div className="flex justify-between items-center pt-2 mt-2 border-t border-green-300 dark:border-green-700">
-                                      <span className="text-sm font-medium">Laczny koszt materialow:</span>
+                                      <span className="text-sm font-medium">Łączny koszt materiałów:</span>
                                       <span className="text-sm font-bold" data-testid={`materials-total-cost-${appointment.id}`}>
                                         {totalCost.toFixed(2)} PLN
                                       </span>

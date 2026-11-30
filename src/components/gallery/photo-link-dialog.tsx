@@ -62,7 +62,7 @@ export function PhotoLinkDialog({
     try {
       const url = await uploadFileToServer(linkFile);
       if (!url) {
-        toast.error("Nie udalo sie przeslac zdjecia. Sprobuj ponownie.");
+        toast.error("Nie udało się przesłać zdjęcia. Spróbuj ponownie.");
         return;
       }
 
@@ -84,10 +84,10 @@ export function PhotoLinkDialog({
         setLinkFile(null);
         setLinkPreview(null);
       } else {
-        toast.error("Nie udalo sie polaczyc zdjec. Sprobuj ponownie.");
+        toast.error("Nie udało się połączyć zdjęć. Spróbuj ponownie.");
       }
     } catch {
-      toast.error("Nie udalo sie polaczyc zdjec. Sprawdz polaczenie i sprobuj ponownie.");
+      toast.error("Nie udało się połączyć zdjęć. Sprawdź połączenie i spróbuj ponownie.");
     } finally {
       setLinkUploading(false);
     }

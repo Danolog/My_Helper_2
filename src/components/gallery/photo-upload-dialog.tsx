@@ -120,7 +120,7 @@ export function PhotoUploadDialog({
       if (uploadFile) {
         afterUrl = await uploadFileToServer(uploadFile);
         if (!afterUrl) {
-          toast.error("Nie udalo sie przeslac zdjecia. Sprobuj ponownie.");
+          toast.error("Nie udało się przesłać zdjęcia. Spróbuj ponownie.");
           return;
         }
       }
@@ -130,7 +130,7 @@ export function PhotoUploadDialog({
       if (beforeFile) {
         beforeUrl = await uploadFileToServer(beforeFile);
         if (!beforeUrl) {
-          toast.error("Nie udalo sie przeslac zdjecia. Sprobuj ponownie.");
+          toast.error("Nie udało się przesłać zdjęcia. Spróbuj ponownie.");
           return;
         }
       }
@@ -158,10 +158,10 @@ export function PhotoUploadDialog({
         onOpenChange(false);
         onUploadComplete();
       } else {
-        toast.error("Nie udalo sie dodac zdjecia. Sprobuj ponownie.");
+        toast.error("Nie udało się dodać zdjęcia. Spróbuj ponownie.");
       }
     } catch {
-      toast.error("Nie udalo sie przeslac zdjecia. Sprawdz polaczenie i sprobuj ponownie.");
+      toast.error("Nie udało się przesłać zdjęcia. Sprawdź połączenie i spróbuj ponownie.");
     } finally {
       setUploading(false);
     }
@@ -325,10 +325,10 @@ export function PhotoUploadDialog({
 
           {/* Service selection */}
           <div>
-            <Label className="mb-2 block">Usluga</Label>
+            <Label className="mb-2 block">Usługa</Label>
             <Select value={selectedServiceId} onValueChange={setSelectedServiceId}>
               <SelectTrigger>
-                <SelectValue placeholder="Wybierz usluge" />
+                <SelectValue placeholder="Wybierz usługę" />
               </SelectTrigger>
               <SelectContent>
                 {services.map((svc) => (

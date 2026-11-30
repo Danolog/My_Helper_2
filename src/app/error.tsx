@@ -25,15 +25,15 @@ export default function Error({
             <AlertCircle className="h-12 w-12 text-destructive" />
           </div>
         </div>
-        <h1 className="text-2xl font-bold mb-3">Wystapil nieoczekiwany blad</h1>
+        <h1 className="text-2xl font-bold mb-3">Wystąpił nieoczekiwany błąd</h1>
         <p className="text-muted-foreground mb-6">
-          Przepraszamy za niedogodnosc. Sprobuj ponownie lub wroc na strone glowna.
+          Przepraszamy za niedogodność. Spróbuj ponownie lub wróć na stronę główną.
           Jesli problem sie powtarza, skontaktuj sie z obsluga.
         </p>
         <div className="flex gap-4 justify-center">
           <Button onClick={reset} className="gap-2">
             <RefreshCw className="h-4 w-4" />
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
           <Button variant="outline" onClick={() => (window.location.href = "/")} className="gap-2">
             <Home className="h-4 w-4" />
