@@ -83,8 +83,8 @@ function getPromoTypeBadge(type: string) {
 
 function formatROI(roi: string) {
   const val = parseFloat(roi);
-  if (val > 0) return <span className="text-green-700 font-bold">+{roi}%</span>;
-  if (val < 0) return <span className="text-red-600 font-bold">{roi}%</span>;
+  if (val > 0) return <span className="text-success font-bold">+{roi}%</span>;
+  if (val < 0) return <span className="text-destructive font-bold">{roi}%</span>;
   return <span className="text-muted-foreground">0%</span>;
 }
 
@@ -245,7 +245,7 @@ function PromotionsReportPageInner() {
         </Button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Tag className="h-6 w-6 text-purple-600" />
+            <Tag className="h-6 w-6 text-chart-4" />
             Raport efektywności promocji
           </h1>
           <p className="text-muted-foreground text-sm">
@@ -284,7 +284,7 @@ function PromotionsReportPageInner() {
 
       {/* Error */}
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg mb-6">
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive p-4 rounded-lg mb-6">
           {error}
         </div>
       )}
@@ -307,7 +307,7 @@ function PromotionsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <Percent className="h-5 w-5 text-orange-600" />
+                  <Percent className="h-5 w-5 text-warning" />
                   {parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} zł
                 </div>
               </CardContent>
@@ -320,7 +320,7 @@ function PromotionsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <DollarSign className="h-5 w-5 text-green-600" />
+                  <DollarSign className="h-5 w-5 text-success" />
                   {parseFloat(reportData.summary.totalRevenueFromPromos).toFixed(
                     2
                   )}{" "}
@@ -336,7 +336,7 @@ function PromotionsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <Ticket className="h-5 w-5 text-blue-600" />
+                  <Ticket className="h-5 w-5 text-info" />
                   {reportData.summary.totalPromoUsage}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -352,7 +352,7 @@ function PromotionsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <TrendingUp className="h-5 w-5 text-purple-600" />
+                  <TrendingUp className="h-5 w-5 text-chart-4" />
                   {formatROI(reportData.summary.overallROI)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -380,7 +380,7 @@ function PromotionsReportPageInner() {
                       </span>
                       <div className="flex-1 bg-muted rounded-full h-6 relative overflow-hidden">
                         <div
-                          className="bg-purple-500 h-6 rounded-full flex items-center transition-all"
+                          className="bg-chart-4 h-6 rounded-full flex items-center transition-all"
                           style={{
                             width: `${Math.max(
                               (promo.totalUsageCount / maxUsage) * 100,
@@ -482,16 +482,16 @@ function PromotionsReportPageInner() {
                           <td className="py-3 px-2 text-right font-medium">
                             {promo.totalUsageCount}
                           </td>
-                          <td className="py-3 px-2 text-right text-green-700">
+                          <td className="py-3 px-2 text-right text-success">
                             {promo.completedCount}
                           </td>
-                          <td className="py-3 px-2 text-right text-red-600">
+                          <td className="py-3 px-2 text-right text-destructive">
                             {promo.cancelledCount}
                           </td>
-                          <td className="py-3 px-2 text-right text-orange-700">
+                          <td className="py-3 px-2 text-right text-warning">
                             {parseFloat(promo.totalDiscountGiven).toFixed(2)} zł
                           </td>
-                          <td className="py-3 px-2 text-right font-medium text-green-700">
+                          <td className="py-3 px-2 text-right font-medium text-success">
                             {parseFloat(promo.totalRevenueGenerated).toFixed(2)}{" "}
                             zł
                           </td>
@@ -511,17 +511,17 @@ function PromotionsReportPageInner() {
                         <td className="py-3 px-2 text-right">
                           {reportData.summary.totalPromoUsage}
                         </td>
-                        <td className="py-3 px-2 text-right text-green-700">
+                        <td className="py-3 px-2 text-right text-success">
                           {reportData.summary.totalCompletedWithPromo}
                         </td>
                         <td className="py-3 px-2" />
-                        <td className="py-3 px-2 text-right text-orange-700">
+                        <td className="py-3 px-2 text-right text-warning">
                           {parseFloat(
                             reportData.summary.totalDiscountGiven
                           ).toFixed(2)}{" "}
                           zł
                         </td>
-                        <td className="py-3 px-2 text-right text-green-700">
+                        <td className="py-3 px-2 text-right text-success">
                           {parseFloat(
                             reportData.summary.totalRevenueFromPromos
                           ).toFixed(2)}{" "}
@@ -551,7 +551,7 @@ function PromotionsReportPageInner() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-3">
                   <h3 className="font-medium flex items-center gap-2">
-                    <Tag className="h-4 w-4 text-purple-600" />
+                    <Tag className="h-4 w-4 text-chart-4" />
                     Z promocja
                   </h3>
                   <div className="text-sm space-y-2">
@@ -563,7 +563,7 @@ function PromotionsReportPageInner() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Przychód:</span>
-                      <span className="font-medium text-green-700">
+                      <span className="font-medium text-success">
                         {parseFloat(
                           reportData.summary.totalRevenueFromPromos
                         ).toFixed(2)}{" "}
@@ -572,7 +572,7 @@ function PromotionsReportPageInner() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Zniżki udzielone:</span>
-                      <span className="font-medium text-orange-700">
+                      <span className="font-medium text-warning">
                         -{parseFloat(
                           reportData.summary.totalDiscountGiven
                         ).toFixed(2)}{" "}
@@ -583,7 +583,7 @@ function PromotionsReportPageInner() {
                 </div>
                 <div className="space-y-3">
                   <h3 className="font-medium flex items-center gap-2">
-                    <DollarSign className="h-4 w-4 text-green-600" />
+                    <DollarSign className="h-4 w-4 text-success" />
                     Bez promocji
                   </h3>
                   <div className="text-sm space-y-2">
@@ -595,7 +595,7 @@ function PromotionsReportPageInner() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Przychód:</span>
-                      <span className="font-medium text-green-700">
+                      <span className="font-medium text-success">
                         {(
                           parseFloat(reportData.summary.avgNoPromoPrice) *
                           reportData.summary.totalNoPromoAppointments

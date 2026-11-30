@@ -21,7 +21,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
-            <DollarSign className="h-5 w-5 text-red-600" />
+            <DollarSign className="h-5 w-5 text-destructive" />
             Analiza utraconego przychodu
           </CardTitle>
         </CardHeader>
@@ -49,7 +49,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
     <Card>
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
-          <DollarSign className="h-5 w-5 text-red-600" />
+          <DollarSign className="h-5 w-5 text-destructive" />
           Analiza utraconego przychodu
         </CardTitle>
       </CardHeader>
@@ -57,39 +57,39 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
         <div className="space-y-6">
           {/* Revenue breakdown visual */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 rounded-lg border bg-red-50 border-red-200">
-              <div className="flex items-center gap-2 text-sm text-red-700 font-medium mb-1">
+            <div className="p-4 rounded-lg border bg-destructive/10 border-destructive/30">
+              <div className="flex items-center gap-2 text-sm text-destructive font-medium mb-1">
                 <XCircle className="h-4 w-4" />
                 Całkowita wartość anulacji
               </div>
-              <div className="text-2xl font-bold text-red-700">
+              <div className="text-2xl font-bold text-destructive">
                 {grossLost.toFixed(2)} zł
               </div>
-              <p className="text-xs text-red-600 mt-1">
+              <p className="text-xs text-destructive mt-1">
                 Na podstawie cen usług ({summary.cancellationCount} wizyt)
               </p>
             </div>
-            <div className="p-4 rounded-lg border bg-green-50 border-green-200">
-              <div className="flex items-center gap-2 text-sm text-green-700 font-medium mb-1">
+            <div className="p-4 rounded-lg border bg-success/10 border-success/30">
+              <div className="flex items-center gap-2 text-sm text-success font-medium mb-1">
                 <Replace className="h-4 w-4" />
                 Odzyskane przez zastępstwa
               </div>
-              <div className="text-2xl font-bold text-green-700">
+              <div className="text-2xl font-bold text-success">
                 -{replaced.toFixed(2)} zł
               </div>
-              <p className="text-xs text-green-600 mt-1">
+              <p className="text-xs text-success mt-1">
                 {summary.replacedCount} wizyt zastąpionych nowymi rezerwacjami
               </p>
             </div>
-            <div className="p-4 rounded-lg border-2 bg-orange-50 border-orange-300">
-              <div className="flex items-center gap-2 text-sm text-orange-700 font-medium mb-1">
+            <div className="p-4 rounded-lg border-2 bg-warning/10 border-warning/40">
+              <div className="flex items-center gap-2 text-sm text-warning font-medium mb-1">
                 <AlertTriangle className="h-4 w-4" />
                 Rzeczywista strata
               </div>
-              <div className="text-2xl font-bold text-orange-700">
+              <div className="text-2xl font-bold text-warning">
                 {netLost.toFixed(2)} zł
               </div>
-              <p className="text-xs text-orange-600 mt-1">
+              <p className="text-xs text-warning mt-1">
                 Wartość niewypełnionych terminów
               </p>
             </div>
@@ -105,7 +105,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                 <>
                   {/* Net lost (orange) */}
                   <div
-                    className="bg-orange-500 h-10 absolute top-0 left-0 flex items-center justify-center"
+                    className="bg-warning h-10 absolute top-0 left-0 flex items-center justify-center"
                     style={{ width: `${netPercent}%` }}
                   >
                     {netPercent > 15 && (
@@ -116,7 +116,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                   </div>
                   {/* Replaced (green) */}
                   <div
-                    className="bg-green-500 h-10 absolute top-0 flex items-center justify-center"
+                    className="bg-success h-10 absolute top-0 flex items-center justify-center"
                     style={{
                       left: `${netPercent}%`,
                       width: `${replacedPercent}%`,
@@ -133,11 +133,11 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
             </div>
             <div className="flex items-center gap-6 mt-2 text-xs text-muted-foreground">
               <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-orange-500" />
+                <div className="w-3 h-3 rounded bg-warning" />
                 Rzeczywista strata ({netPercent.toFixed(0)}%)
               </div>
               <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-green-500" />
+                <div className="w-3 h-3 rounded bg-success" />
                 Odzyskane ({replacedPercent.toFixed(0)}%)
               </div>
             </div>
@@ -191,15 +191,15 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                           <td className="py-2 px-2 text-right">
                             {svc.cancelled + svc.noShow}
                           </td>
-                          <td className="py-2 px-2 text-right text-red-600">
+                          <td className="py-2 px-2 text-right text-destructive">
                             {parseFloat(svc.grossLostRevenue).toFixed(2)} zł
                           </td>
-                          <td className="py-2 px-2 text-right text-green-600">
+                          <td className="py-2 px-2 text-right text-success">
                             {parseFloat(svc.replacedRevenue) > 0
                               ? `-${parseFloat(svc.replacedRevenue).toFixed(2)} zł`
                               : "-"}
                           </td>
-                          <td className="py-2 px-2 text-right font-bold text-orange-700">
+                          <td className="py-2 px-2 text-right font-bold text-warning">
                             {parseFloat(svc.netLostRevenue).toFixed(2)} zł
                           </td>
                         </tr>
@@ -211,15 +211,15 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                       <td className="py-2 px-2 text-right">
                         {summary.cancellationCount}
                       </td>
-                      <td className="py-2 px-2 text-right text-red-600">
+                      <td className="py-2 px-2 text-right text-destructive">
                         {grossLost.toFixed(2)} zł
                       </td>
-                      <td className="py-2 px-2 text-right text-green-600">
+                      <td className="py-2 px-2 text-right text-success">
                         {replaced > 0
                           ? `-${replaced.toFixed(2)} zł`
                           : "-"}
                       </td>
-                      <td className="py-2 px-2 text-right text-orange-700">
+                      <td className="py-2 px-2 text-right text-warning">
                         {netLost.toFixed(2)} zł
                       </td>
                     </tr>

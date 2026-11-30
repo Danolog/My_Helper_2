@@ -248,7 +248,7 @@ export function BusinessAlerts() {
           </p>
           <div className="flex items-center gap-1.5">
             {counts.critical > 0 && (
-              <Badge className="bg-red-600 text-white text-[10px] px-1.5 py-0">
+              <Badge className="bg-destructive text-destructive-foreground text-[10px] px-1.5 py-0">
                 {counts.critical} krytycznych
               </Badge>
             )}

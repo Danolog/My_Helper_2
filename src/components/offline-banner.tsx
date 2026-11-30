@@ -35,7 +35,7 @@ export function OfflineBanner() {
       <div
         role="status"
         aria-live="polite"
-        className="fixed top-0 left-0 right-0 z-[9999] bg-green-600 text-white px-4 py-2.5 text-center text-sm font-medium shadow-lg animate-in slide-in-from-top duration-300"
+        className="fixed top-0 left-0 right-0 z-[9999] bg-success text-success-foreground px-4 py-2.5 text-center text-sm font-medium shadow-lg animate-in slide-in-from-top duration-300"
       >
         <div className="flex items-center justify-center gap-2">
           <Wifi className="h-4 w-4" />

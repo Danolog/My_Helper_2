@@ -33,7 +33,7 @@ export function ProfitabilityHeader({
       </Button>
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <PieChart className="h-6 w-6 text-emerald-600" />
+          <PieChart className="h-6 w-6 text-success" />
           Rentowność usług
         </h1>
         <p className="text-muted-foreground text-sm">

@@ -52,13 +52,13 @@ export function DayOfWeekTab({ reportData }: DayOfWeekTabProps) {
               </span>
               <div className="flex-1 bg-muted rounded-full h-8 relative overflow-hidden">
                 <div
-                  className="bg-blue-200 h-8 rounded-full absolute top-0 left-0"
+                  className="bg-info/30 h-8 rounded-full absolute top-0 left-0"
                   style={{
                     width: `${Math.max((day.total / maxTotal) * 100, 2)}%`,
                   }}
                 />
                 <div
-                  className="bg-red-500 h-8 rounded-full absolute top-0 left-0 flex items-center"
+                  className="bg-destructive h-8 rounded-full absolute top-0 left-0 flex items-center"
                   style={{
                     width: `${Math.max((day.cancelled / maxTotal) * 100, day.cancelled > 0 ? 2 : 0)}%`,
                   }}
@@ -84,11 +84,11 @@ export function DayOfWeekTab({ reportData }: DayOfWeekTabProps) {
           ))}
           <div className="flex items-center gap-4 mt-4 pt-4 border-t text-xs text-muted-foreground">
             <div className="flex items-center gap-1">
-              <div className="w-3 h-3 rounded bg-blue-200" />
+              <div className="w-3 h-3 rounded bg-info/30" />
               Łączne wizyty
             </div>
             <div className="flex items-center gap-1">
-              <div className="w-3 h-3 rounded bg-red-500" />
+              <div className="w-3 h-3 rounded bg-destructive" />
               Anulowane + nieobecności
             </div>
           </div>

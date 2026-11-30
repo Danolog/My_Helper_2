@@ -26,7 +26,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold flex items-center gap-1 text-orange-600">
+          <div className="text-2xl font-bold flex items-center gap-1 text-warning">
             <Package className="h-5 w-5" />
             {parseFloat(totals.totalMaterialCost).toFixed(2)} zł
           </div>
@@ -40,7 +40,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold flex items-center gap-1 text-blue-600">
+          <div className="text-2xl font-bold flex items-center gap-1 text-info">
             <DollarSign className="h-5 w-5" />
             {parseFloat(totals.totalRevenue).toFixed(2)} zł
           </div>
@@ -56,7 +56,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
         <CardContent>
           <div
             className={`text-2xl font-bold flex items-center gap-1 ${
-              totalProfitLoss >= 0 ? "text-green-700" : "text-red-600"
+              totalProfitLoss >= 0 ? "text-success" : "text-destructive"
             }`}
           >
             {totalProfitLoss >= 0 ? (

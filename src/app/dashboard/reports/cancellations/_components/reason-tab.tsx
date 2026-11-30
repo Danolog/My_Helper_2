@@ -46,9 +46,9 @@ export function ReasonTab({ reportData }: ReasonTabProps) {
             >
               <div className="shrink-0">
                 {item.reason === "cancelled" ? (
-                  <XCircle className="h-8 w-8 text-orange-500" />
+                  <XCircle className="h-8 w-8 text-warning" />
                 ) : (
-                  <UserX className="h-8 w-8 text-red-500" />
+                  <UserX className="h-8 w-8 text-destructive" />
                 )}
               </div>
               <div className="flex-1">
@@ -68,7 +68,7 @@ export function ReasonTab({ reportData }: ReasonTabProps) {
               <div className="w-32">
                 <div className="w-full bg-muted rounded-full h-3">
                   <div
-                    className={`h-3 rounded-full ${item.reason === "cancelled" ? "bg-orange-500" : "bg-red-500"}`}
+                    className={`h-3 rounded-full ${item.reason === "cancelled" ? "bg-warning" : "bg-destructive"}`}
                     style={{
                       width: `${Math.min(parseFloat(item.percentage), 100)}%`,
                     }}

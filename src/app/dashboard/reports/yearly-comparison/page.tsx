@@ -48,7 +48,7 @@ function YearlyComparisonPageInner() {
 
       {/* Error */}
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg mb-6">
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive p-4 rounded-lg mb-6">
           {error}
         </div>
       )}

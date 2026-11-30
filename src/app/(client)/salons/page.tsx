@@ -253,7 +253,7 @@ export default function SalonsListPage() {
               <Link key={salon.id} href={`/salons/${salon.id}`}>
                 <Card className={`h-full border-border/60 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-1 transition-all duration-300 cursor-pointer ${!hasServices ? "opacity-75" : ""}`}>
                   {/* Gradient placeholder header */}
-                  <div className="relative h-32 rounded-t-xl bg-gradient-to-br from-primary/10 via-rose-light/10 to-gold/10 flex items-center justify-center">
+                  <div className="relative h-32 rounded-t-xl bg-gradient-to-br from-primary/10 via-primary/5 to-gold/10 flex items-center justify-center">
                     <Scissors className="h-8 w-8 text-primary/30" />
                     {!hasServices && (
                       <Badge variant="secondary" className="absolute top-3 right-3 text-xs gap-1">

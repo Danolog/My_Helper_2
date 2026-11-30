@@ -10,29 +10,29 @@ interface MarginBadgeProps {
 export function MarginBadge({ margin }: MarginBadgeProps) {
   if (margin >= 70)
     return (
-      <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
+      <Badge className="bg-success/15 text-success hover:bg-success/20">
         Wysoki zysk
       </Badge>
     );
   if (margin >= 50)
     return (
-      <Badge className="bg-green-50 text-green-700 hover:bg-green-50">
+      <Badge className="bg-success/10 text-success hover:bg-success/15">
         Dobry zysk
       </Badge>
     );
   if (margin >= 30)
     return (
-      <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">
+      <Badge className="bg-warning/15 text-warning hover:bg-warning/20">
         Średni zysk
       </Badge>
     );
   if (margin >= 0)
     return (
-      <Badge className="bg-orange-100 text-orange-800 hover:bg-orange-100">
+      <Badge className="bg-warning/15 text-warning hover:bg-warning/20">
         Niski zysk
       </Badge>
     );
   return (
-    <Badge className="bg-red-100 text-red-800 hover:bg-red-100">Strata</Badge>
+    <Badge className="bg-destructive/15 text-destructive hover:bg-destructive/20">Strata</Badge>
   );
 }

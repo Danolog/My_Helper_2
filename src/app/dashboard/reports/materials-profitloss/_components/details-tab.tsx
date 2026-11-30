@@ -67,15 +67,15 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                         {parseFloat(record.quantityUsed).toFixed(2)}{" "}
                         {record.product.unit || "szt."}
                       </td>
-                      <td className="py-3 px-2 text-right text-orange-600">
+                      <td className="py-3 px-2 text-right text-warning">
                         {parseFloat(record.materialCost).toFixed(2)} zł
                       </td>
-                      <td className="py-3 px-2 text-right text-blue-600">
+                      <td className="py-3 px-2 text-right text-info">
                         {parseFloat(record.attributedRevenue).toFixed(2)} zł
                       </td>
                       <td
                         className={`py-3 px-2 text-right font-medium ${
-                          profitLoss >= 0 ? "text-green-700" : "text-red-600"
+                          profitLoss >= 0 ? "text-success" : "text-destructive"
                         }`}
                       >
                         {profitLoss >= 0 ? "+" : ""}
@@ -90,15 +90,15 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                   <td className="py-3 px-2" colSpan={5}>
                     RAZEM
                   </td>
-                  <td className="py-3 px-2 text-right text-orange-600">
+                  <td className="py-3 px-2 text-right text-warning">
                     {parseFloat(totals.totalMaterialCost).toFixed(2)} zł
                   </td>
-                  <td className="py-3 px-2 text-right text-blue-600">
+                  <td className="py-3 px-2 text-right text-info">
                     {parseFloat(totals.totalRevenue).toFixed(2)} zł
                   </td>
                   <td
                     className={`py-3 px-2 text-right ${
-                      totalProfitLoss >= 0 ? "text-green-700" : "text-red-600"
+                      totalProfitLoss >= 0 ? "text-success" : "text-destructive"
                     }`}
                   >
                     {totalProfitLoss >= 0 ? "+" : ""}

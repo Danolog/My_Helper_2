@@ -92,15 +92,15 @@ export function PayrollTable({
                       <td className="py-3 px-2 text-right">
                         {parseFloat(emp.totalRevenue).toFixed(2)} zł
                       </td>
-                      <td className="py-3 px-2 text-right font-medium text-emerald-700">
+                      <td className="py-3 px-2 text-right font-medium text-success">
                         {parseFloat(emp.totalCommission).toFixed(2)} zł
                       </td>
-                      <td className="py-3 px-2 text-right text-green-600">
+                      <td className="py-3 px-2 text-right text-success">
                         {parseFloat(emp.paidCommission).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right">
                         {parseFloat(emp.unpaidCommission) > 0 ? (
-                          <Badge variant="outline" className="text-orange-600 border-orange-300">
+                          <Badge variant="outline" className="text-warning border-warning/40">
                             {parseFloat(emp.unpaidCommission).toFixed(2)}{" "}
                             zł
                           </Badge>
@@ -168,7 +168,7 @@ export function PayrollTable({
                                         ).toFixed(2)}{" "}
                                         zł
                                       </td>
-                                      <td className="py-1 px-2 text-right text-emerald-700">
+                                      <td className="py-1 px-2 text-right text-success">
                                         {parseFloat(
                                           svc.commission
                                         ).toFixed(2)}{" "}
@@ -200,19 +200,19 @@ export function PayrollTable({
                     ).toFixed(2)}{" "}
                     zł
                   </td>
-                  <td className="py-3 px-2 text-right text-emerald-700">
+                  <td className="py-3 px-2 text-right text-success">
                     {parseFloat(
                       reportData.summary.totalCommission
                     ).toFixed(2)}{" "}
                     zł
                   </td>
-                  <td className="py-3 px-2 text-right text-green-600">
+                  <td className="py-3 px-2 text-right text-success">
                     {parseFloat(
                       reportData.summary.paidCommission
                     ).toFixed(2)}{" "}
                     zł
                   </td>
-                  <td className="py-3 px-2 text-right text-orange-600">
+                  <td className="py-3 px-2 text-right text-warning">
                     {parseFloat(
                       reportData.summary.unpaidCommission
                     ).toFixed(2)}{" "}

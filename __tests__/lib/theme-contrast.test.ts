@@ -111,6 +111,17 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
   ["muted-foreground", "sidebar"],
   ["sidebar-primary-foreground", "sidebar-primary"],
   ["sidebar-accent-foreground", "sidebar-accent"],
+  ["success", "background"],
+  ["success", "card"],
+  ["success-foreground", "success"],
+  ["warning", "background"],
+  ["warning", "card"],
+  ["warning-foreground", "warning"],
+  ["info", "background"],
+  ["info", "card"],
+  ["info-foreground", "info"],
+  ["chart-4", "background"],
+  ["chart-4", "card"],
 ];
 
 const css = fs.readFileSync(CSS_PATH, "utf8");
@@ -164,6 +175,26 @@ describe.each([
       ratio,
       `${text} ${textColor} na ${surface} ${surfaceColor}: ${ratio.toFixed(2)}:1`,
     ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+});
+
+/** Mieszanie w sRGB: przybliża color-mix Tailwinda dla klas z kryciem (bg-destructive/60). */
+function mixHex(top: string, topShare: number, bottom: string): string {
+  const a = parseColor(top);
+  const b = parseColor(bottom);
+  const hex = a.map((v, i) => {
+    const mixed = v * topShare + (b[i] ?? 0) * (1 - topShare);
+    return Math.round(mixed * 255).toString(16).padStart(2, "0");
+  });
+  return `#${hex.join("")}`;
+}
+
+describe("ciemny motyw: biały tekst na przycisku destructive z kryciem 60%", () => {
+  const dark = readTokens(css, ".dark");
+
+  it.each(["background", "card"])("na tle --%s ma co najmniej 4,5:1", (surface) => {
+    const button = mixHex(token(dark, "destructive"), 0.6, token(dark, surface));
+    expect(contrastRatio("#FFFFFF", button)).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
 });
 

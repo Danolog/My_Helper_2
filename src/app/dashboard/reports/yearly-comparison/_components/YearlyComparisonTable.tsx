@@ -17,12 +17,12 @@ function getChangeColor(
   direction: "up" | "down" | "neutral",
   metricKey: string
 ): string {
-  if (direction === "neutral") return "text-gray-500";
+  if (direction === "neutral") return "text-muted-foreground";
   const isInverse = INVERSE_METRICS.has(metricKey);
   if (direction === "up") {
-    return isInverse ? "text-red-600" : "text-green-600";
+    return isInverse ? "text-destructive" : "text-success";
   }
-  return isInverse ? "text-green-600" : "text-red-600";
+  return isInverse ? "text-success" : "text-destructive";
 }
 
 function getChangeIcon(direction: "up" | "down" | "neutral") {
@@ -42,7 +42,7 @@ export function YearlyComparisonTable({ comparisonData }: YearlyComparisonTableP
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-blue-600" />
+            <TrendingUp className="h-4 w-4 text-info" />
             Porównanie miesiąc po miesiącu
           </CardTitle>
         </CardHeader>

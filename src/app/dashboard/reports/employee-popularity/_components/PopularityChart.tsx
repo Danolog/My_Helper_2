@@ -16,7 +16,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
     <Card className="mb-6">
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
-          <Trophy className="h-5 w-5 text-yellow-500" />
+          <Trophy className="h-5 w-5 text-warning" />
           Ranking wg liczby rezerwacji
         </CardTitle>
       </CardHeader>
@@ -62,7 +62,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
                 <div className="flex-1">
                   <div className="bg-muted rounded-full h-6 relative overflow-hidden">
                     <div
-                      className="bg-blue-500 h-6 rounded-full flex items-center transition-all"
+                      className="bg-info h-6 rounded-full flex items-center transition-all"
                       style={{
                         width: `${Math.max(
                           (emp.totalBookings / maxBookings) * 100,
@@ -98,7 +98,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
                       className="text-xs"
                       title="Średnia ocena"
                     >
-                      <Star className="h-3 w-3 mr-1 fill-yellow-400 text-yellow-400" />
+                      <Star className="h-3 w-3 mr-1 fill-warning text-warning" />
                       {emp.avgRating}
                     </Badge>
                   )}

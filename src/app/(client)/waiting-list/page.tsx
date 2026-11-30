@@ -274,7 +274,7 @@ export default function WaitingListPage() {
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg text-white font-medium transition-all duration-300 ${
-            toast.type === "success" ? "bg-green-600" : "bg-red-600"
+            toast.type === "success" ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground"
           }`}
         >
           {toast.message}
@@ -380,7 +380,7 @@ export default function WaitingListPage() {
                         <Button
                           onClick={() => handleAccept(entry.id)}
                           disabled={actionLoading === entry.id}
-                          className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                          className="flex-1 bg-success hover:bg-success/90 text-success-foreground"
                         >
                           {actionLoading === entry.id ? (
                             <Loader2 className="w-4 h-4 animate-spin mr-1" />

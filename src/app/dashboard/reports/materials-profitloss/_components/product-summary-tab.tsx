@@ -59,7 +59,7 @@ export function ProductSummaryTab({
                         <MarginBadge margin={margin} />
                         <span
                           className={`font-bold ${
-                            profitLoss >= 0 ? "text-green-700" : "text-red-600"
+                            profitLoss >= 0 ? "text-success" : "text-destructive"
                           }`}
                         >
                           {profitLoss >= 0 ? "+" : ""}
@@ -76,7 +76,7 @@ export function ProductSummaryTab({
                         </span>
                         <div className="flex-1 bg-muted rounded-full h-4 relative overflow-hidden">
                           <div
-                            className="bg-orange-400 h-4 rounded-full transition-all"
+                            className="bg-warning/70 h-4 rounded-full transition-all"
                             style={{
                               width: `${(materialCost / maxVal) * 100}%`,
                             }}
@@ -92,7 +92,7 @@ export function ProductSummaryTab({
                         </span>
                         <div className="flex-1 bg-muted rounded-full h-4 relative overflow-hidden">
                           <div
-                            className="bg-blue-500 h-4 rounded-full transition-all"
+                            className="bg-info h-4 rounded-full transition-all"
                             style={{
                               width: `${(revenue / maxVal) * 100}%`,
                             }}
@@ -181,15 +181,15 @@ function ProductSummaryTable({
                 <td className="py-3 px-2 text-right">
                   {item.totalQuantityUsed.toFixed(2)} {item.unit || "szt."}
                 </td>
-                <td className="py-3 px-2 text-right text-orange-600">
+                <td className="py-3 px-2 text-right text-warning">
                   {parseFloat(item.totalMaterialCost).toFixed(2)} zł
                 </td>
-                <td className="py-3 px-2 text-right text-blue-600">
+                <td className="py-3 px-2 text-right text-info">
                   {parseFloat(item.attributedRevenue).toFixed(2)} zł
                 </td>
                 <td
                   className={`py-3 px-2 text-right font-medium ${
-                    profitLoss >= 0 ? "text-green-700" : "text-red-600"
+                    profitLoss >= 0 ? "text-success" : "text-destructive"
                   }`}
                 >
                   {profitLoss >= 0 ? "+" : ""}
@@ -213,15 +213,15 @@ function ProductSummaryTable({
           <tr className="border-t-2 font-bold">
             <td className="py-3 px-2">RAZEM</td>
             <td className="py-3 px-2"></td>
-            <td className="py-3 px-2 text-right text-orange-600">
+            <td className="py-3 px-2 text-right text-warning">
               {parseFloat(totals.totalMaterialCost).toFixed(2)} zł
             </td>
-            <td className="py-3 px-2 text-right text-blue-600">
+            <td className="py-3 px-2 text-right text-info">
               {parseFloat(totals.totalRevenue).toFixed(2)} zł
             </td>
             <td
               className={`py-3 px-2 text-right ${
-                totalProfitLoss >= 0 ? "text-green-700" : "text-red-600"
+                totalProfitLoss >= 0 ? "text-success" : "text-destructive"
               }`}
             >
               {totalProfitLoss >= 0 ? "+" : ""}

@@ -74,7 +74,7 @@ export function SavedNewslettersCard({
                     {nl.sentAt ? (
                       <Badge
                         variant="default"
-                        className="bg-green-600 hover:bg-green-700"
+                        className="bg-success text-success-foreground hover:bg-success/90"
                       >
                         Wysłany
                       </Badge>

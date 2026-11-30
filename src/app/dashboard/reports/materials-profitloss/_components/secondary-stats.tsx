@@ -30,10 +30,10 @@ export function SecondaryStats({ totals }: SecondaryStatsProps) {
       <Card>
         <CardContent className="pt-4 pb-4">
           <div className="text-sm text-muted-foreground flex items-center gap-1">
-            <TrendingUp className="h-3 w-3 text-green-600" />
+            <TrendingUp className="h-3 w-3 text-success" />
             Zyskowne
           </div>
-          <div className="text-lg font-bold text-green-700">
+          <div className="text-lg font-bold text-success">
             {totals.profitableProducts}
           </div>
         </CardContent>
@@ -42,10 +42,10 @@ export function SecondaryStats({ totals }: SecondaryStatsProps) {
       <Card>
         <CardContent className="pt-4 pb-4">
           <div className="text-sm text-muted-foreground flex items-center gap-1">
-            <TrendingDown className="h-3 w-3 text-red-600" />
+            <TrendingDown className="h-3 w-3 text-destructive" />
             Stratne
           </div>
-          <div className="text-lg font-bold text-red-600">
+          <div className="text-lg font-bold text-destructive">
             {totals.lossProducts}
           </div>
         </CardContent>

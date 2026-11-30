@@ -78,7 +78,7 @@ export function WeMissYouSettings({
             data-testid="we-miss-you-toggle-btn"
             className={
               settings.enabled
-                ? "bg-green-600 hover:bg-green-700 text-white"
+                ? "bg-success hover:bg-success/90 text-success-foreground"
                 : ""
             }
           >
@@ -124,7 +124,7 @@ export function WeMissYouSettings({
                 onClick={() => onUpdateSetting("inactiveDays", days)}
                 className={`px-3 py-1 text-xs rounded-full border transition-colors ${
                   settings.inactiveDays === days
-                    ? "bg-amber-600 text-white border-amber-600"
+                    ? "bg-warning text-warning-foreground border-warning"
                     : "border-gray-300 dark:border-gray-600 hover:border-amber-400"
                 }`}
                 data-testid={`inactive-preset-${days}`}
@@ -195,7 +195,7 @@ export function WeMissYouSettings({
             data-testid="include-booking-link-toggle-btn"
             className={
               settings.includeBookingLink
-                ? "bg-green-600 hover:bg-green-700 text-white"
+                ? "bg-success hover:bg-success/90 text-success-foreground"
                 : ""
             }
           >
@@ -227,7 +227,7 @@ export function WeMissYouSettings({
             data-testid="we-miss-you-auto-send-toggle-btn"
             className={
               settings.autoSend
-                ? "bg-green-600 hover:bg-green-700 text-white"
+                ? "bg-success hover:bg-success/90 text-success-foreground"
                 : ""
             }
           >
@@ -263,7 +263,7 @@ export function WeMissYouSettings({
           <Button
             onClick={onSave}
             disabled={saving}
-            className="bg-amber-600 hover:bg-amber-700 text-white"
+            className="bg-warning hover:bg-warning/90 text-warning-foreground"
             data-testid="save-we-miss-you-settings-btn"
           >
             {saving ? (

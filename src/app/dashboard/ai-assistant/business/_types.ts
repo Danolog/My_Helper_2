@@ -121,7 +121,7 @@ export const SEVERITY_STYLES: Record<
     border: "border-red-300 dark:border-red-800",
     bg: "bg-red-50 dark:bg-red-950/50",
     icon: "text-red-600 dark:text-red-400",
-    badge: "bg-red-600 text-white",
+    badge: "bg-destructive text-destructive-foreground",
     badgeText: "Krytyczny",
   },
   warning: {

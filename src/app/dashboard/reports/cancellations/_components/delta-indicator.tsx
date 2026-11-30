@@ -20,8 +20,8 @@ export function DeltaIndicator({
   const isNegative = value < 0;
   // For revenue loss, positive delta = worse (red), negative delta = better (green)
   // invertColors flips this for metrics where higher is better
-  const goodColor = invertColors ? "text-red-600" : "text-green-600";
-  const badColor = invertColors ? "text-green-600" : "text-red-600";
+  const goodColor = invertColors ? "text-destructive" : "text-success";
+  const badColor = invertColors ? "text-success" : "text-destructive";
 
   if (isPositive) {
     return (

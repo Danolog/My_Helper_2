@@ -195,7 +195,7 @@ export function GalleryGrid({
                   e.stopPropagation();
                   onDeletePhoto(photo.id);
                 }}
-                className="bg-red-500/80 text-white p-1.5 rounded hover:bg-red-600/90 transition-colors"
+                className="bg-red-500/80 text-destructive-foreground p-1.5 rounded hover:bg-destructive/90 transition-colors"
                 title="Usun zdjecie"
               >
                 <Trash2 className="w-4 h-4" />

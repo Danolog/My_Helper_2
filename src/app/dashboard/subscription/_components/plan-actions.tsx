@@ -374,7 +374,7 @@ function DowngradeDialog({
           <AlertDialogAction
             onClick={() => onDowngrade("basic")}
             disabled={downgradeLoading}
-            className="bg-amber-600 text-white hover:bg-amber-700"
+            className="bg-warning text-warning-foreground hover:bg-warning/90"
           >
             {downgradeLoading ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />

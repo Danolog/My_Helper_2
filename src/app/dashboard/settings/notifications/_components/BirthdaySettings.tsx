@@ -76,7 +76,7 @@ export function BirthdaySettings({
             data-testid="birthday-toggle-btn"
             className={
               settings.enabled
-                ? "bg-green-600 hover:bg-green-700 text-white"
+                ? "bg-success hover:bg-success/90 text-success-foreground"
                 : ""
             }
           >
@@ -259,7 +259,7 @@ export function BirthdaySettings({
             data-testid="auto-send-toggle-btn"
             className={
               settings.autoSend
-                ? "bg-green-600 hover:bg-green-700 text-white"
+                ? "bg-success hover:bg-success/90 text-success-foreground"
                 : ""
             }
           >

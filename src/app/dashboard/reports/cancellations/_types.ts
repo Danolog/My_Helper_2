@@ -112,10 +112,10 @@ export type ActiveTab =
 /** Get Tailwind text color class based on cancellation rate severity */
 export function getRateColor(rate: string): string {
   const val = parseFloat(rate);
-  if (val >= 30) return "text-red-600";
-  if (val >= 15) return "text-orange-600";
-  if (val >= 5) return "text-yellow-600";
-  return "text-green-600";
+  if (val >= 30) return "text-destructive";
+  if (val >= 15) return "text-warning";
+  if (val >= 5) return "text-warning";
+  return "text-success";
 }
 
 /** Get Badge variant based on cancellation rate severity */

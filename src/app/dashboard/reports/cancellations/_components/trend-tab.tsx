@@ -56,13 +56,13 @@ export function TrendTab({ reportData }: TrendTabProps) {
                   </span>
                   <div className="flex-1 bg-muted rounded-full h-6 relative overflow-hidden">
                     <div
-                      className="bg-blue-300 h-6 rounded-full absolute top-0 left-0"
+                      className="bg-info/40 h-6 rounded-full absolute top-0 left-0"
                       style={{
                         width: `${Math.max((point.total / maxTrendTotal) * 100, 2)}%`,
                       }}
                     />
                     <div
-                      className="bg-red-500 h-6 rounded-full absolute top-0 left-0 flex items-center"
+                      className="bg-destructive h-6 rounded-full absolute top-0 left-0 flex items-center"
                       style={{
                         width: `${Math.max((lostCount / maxTrendTotal) * 100, lostCount > 0 ? 2 : 0)}%`,
                       }}
@@ -129,10 +129,10 @@ export function TrendTab({ reportData }: TrendTabProps) {
                       })}
                     </td>
                     <td className="py-2 px-2 text-right">{point.total}</td>
-                    <td className="py-2 px-2 text-right text-orange-600">
+                    <td className="py-2 px-2 text-right text-warning">
                       {point.cancelled}
                     </td>
-                    <td className="py-2 px-2 text-right text-red-600">
+                    <td className="py-2 px-2 text-right text-destructive">
                       {point.noShow}
                     </td>
                     <td className="py-2 px-2 text-right">
@@ -140,7 +140,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                         {point.rate}%
                       </span>
                     </td>
-                    <td className="py-2 px-2 text-right font-medium text-red-700">
+                    <td className="py-2 px-2 text-right font-medium text-destructive">
                       {parseFloat(point.netLostRevenue).toFixed(2)} zł
                     </td>
                   </tr>
@@ -152,10 +152,10 @@ export function TrendTab({ reportData }: TrendTabProps) {
                   <td className="py-2 px-2 text-right">
                     {reportData.summary.totalAppointments}
                   </td>
-                  <td className="py-2 px-2 text-right text-orange-600">
+                  <td className="py-2 px-2 text-right text-warning">
                     {reportData.summary.cancelledCount}
                   </td>
-                  <td className="py-2 px-2 text-right text-red-600">
+                  <td className="py-2 px-2 text-right text-destructive">
                     {reportData.summary.noShowCount}
                   </td>
                   <td className="py-2 px-2 text-right">
@@ -167,7 +167,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                       {reportData.summary.cancellationRate}%
                     </span>
                   </td>
-                  <td className="py-2 px-2 text-right text-red-700">
+                  <td className="py-2 px-2 text-right text-destructive">
                     {parseFloat(reportData.summary.netLostRevenue).toFixed(2)}{" "}
                     zł
                   </td>
