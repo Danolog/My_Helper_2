@@ -53,16 +53,16 @@ export function NetworkErrorHandler({
       <CardHeader className="text-center pb-2">
         <div className="flex justify-center mb-3">
           {isTimeout ? (
-            <div className="rounded-full bg-orange-500/10 p-3">
-              <Clock className="h-8 w-8 text-orange-500" />
+            <div className="rounded-full bg-warning/10 p-3">
+              <Clock className="h-8 w-8 text-warning" />
             </div>
           ) : isNetworkError ? (
             <div className="rounded-full bg-destructive/10 p-3">
               <WifiOff className="h-8 w-8 text-destructive" />
             </div>
           ) : (
-            <div className="rounded-full bg-yellow-500/10 p-3">
-              <AlertTriangle className="h-8 w-8 text-yellow-600" />
+            <div className="rounded-full bg-warning/10 p-3">
+              <AlertTriangle className="h-8 w-8 text-warning" />
             </div>
           )}
         </div>

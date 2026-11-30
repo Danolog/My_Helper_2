@@ -43,7 +43,7 @@ export function BirthdaySection({
             Powiadomienia urodzinowe
           </h2>
           {birthdayEnabled && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-success/10 text-success">
               Włączone
             </span>
           )}

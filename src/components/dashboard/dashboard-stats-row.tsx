@@ -37,13 +37,13 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
                 <div className="text-xs text-muted-foreground mt-1">Wszystkich wizyt</div>
               </div>
               <div className="text-center p-3 rounded-lg bg-muted/50">
-                <div className="text-2xl font-bold text-green-600 dark:text-green-400">
+                <div className="text-2xl font-bold text-success">
                   {stats.last30Days.completedAppointments}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1">Zrealizowanych</div>
               </div>
               <div className="text-center p-3 rounded-lg bg-muted/50">
-                <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="text-2xl font-bold text-success">
                   {stats.last30Days.revenue.toFixed(0)} zł
                 </div>
                 <div className="text-xs text-muted-foreground mt-1">Przychód</div>
@@ -55,13 +55,13 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
                 <div className="text-xs text-muted-foreground mt-1">Śr. wizyt/dzień</div>
               </div>
               <div className="text-center p-3 rounded-lg bg-muted/50">
-                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+                <div className="text-2xl font-bold text-info">
                   {stats.last30Days.newClients}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1">Nowych klientów</div>
               </div>
               <div className="text-center p-3 rounded-lg bg-muted/50">
-                <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+                <div className="text-2xl font-bold text-destructive">
                   {stats.last30Days.cancelledAppointments}
                 </div>
                 <div className="text-xs text-muted-foreground mt-1">Anulowanych</div>
@@ -75,7 +75,7 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
       <Card data-testid="cancellation-stats">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <XCircle className="h-5 w-5 text-red-500" />
+            <XCircle className="h-5 w-5 text-destructive" />
             Statystyki anulacji - ten miesiąc
           </CardTitle>
         </CardHeader>
@@ -94,13 +94,13 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
                   <div className="text-xs text-muted-foreground mt-1">Wizyt ogółem</div>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-muted/50">
-                  <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+                  <div className="text-2xl font-bold text-destructive">
                     {stats.cancellationStats.cancelledThisMonth}
                   </div>
                   <div className="text-xs text-muted-foreground mt-1">Anulowanych</div>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-muted/50">
-                  <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+                  <div className="text-2xl font-bold text-warning">
                     {stats.cancellationStats.noShowThisMonth}
                   </div>
                   <div className="text-xs text-muted-foreground mt-1">Nieobecności</div>
@@ -108,10 +108,10 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
                 <div className="text-center p-3 rounded-lg bg-muted/50">
                   <div className={`text-2xl font-bold ${
                     stats.cancellationStats.cancellationRate > 10
-                      ? "text-red-600 dark:text-red-400"
+                      ? "text-destructive"
                       : stats.cancellationStats.cancellationRate > 5
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-green-600 dark:text-green-400"
+                        ? "text-warning"
+                        : "text-success"
                   }`}>
                     {stats.cancellationStats.cancellationRate}%
                   </div>

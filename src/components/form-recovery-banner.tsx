@@ -34,10 +34,10 @@ export function FormRecoveryBanner({
   };
 
   return (
-    <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950 p-3 flex items-center justify-between gap-3">
+    <div className="mb-4 rounded-lg border border-info/40 bg-info/10 p-3 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2 min-w-0">
-        <RotateCcw className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
-        <p className="text-sm text-blue-800 dark:text-blue-200">
+        <RotateCcw className="h-4 w-4 text-info shrink-0" />
+        <p className="text-sm text-info">
           Znaleziono niezapisane dane formularza. Przywrocic?
         </p>
       </div>
@@ -46,7 +46,7 @@ export function FormRecoveryBanner({
           type="button"
           size="sm"
           variant="outline"
-          className="h-7 text-xs border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900"
+          className="h-7 text-xs border-info/40 text-info hover:text-info hover:bg-info/20 dark:hover:bg-info/20"
           onClick={handleRestore}
         >
           <RotateCcw className="h-3 w-3 mr-1" />
@@ -55,7 +55,7 @@ export function FormRecoveryBanner({
         <button
           type="button"
           onClick={handleDismiss}
-          className="text-blue-400 hover:text-blue-600 dark:text-blue-500 dark:hover:text-blue-300"
+          className="rounded text-info hover:bg-info/10"
           aria-label="Odrzuc zapisane dane"
         >
           <X className="h-4 w-4" />

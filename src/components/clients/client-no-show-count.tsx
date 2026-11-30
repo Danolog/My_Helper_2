@@ -59,7 +59,7 @@ export function ClientNoShowCount({ clientId }: ClientNoShowCountProps) {
   return (
     <div className="mb-6 text-sm" data-testid="client-no-show-count">
       <div
-        className={`flex items-center gap-2 ${hasNoShows ? "text-red-700 dark:text-red-400" : "text-muted-foreground"}`}
+        className={`flex items-center gap-2 ${hasNoShows ? "text-destructive" : "text-muted-foreground"}`}
       >
         <UserX className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>

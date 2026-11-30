@@ -19,10 +19,10 @@ export function SalonProfileBanner({ salon }: SalonProfileBannerProps) {
 
   return (
     <div
-      className="flex items-center gap-3 p-4 rounded-lg border mb-6 bg-amber-50 border-amber-200 dark:bg-amber-950/20 dark:border-amber-800"
+      className="flex items-center gap-3 p-4 rounded-lg border mb-6 bg-warning/10 border-warning/40"
       data-testid="salon-profile-banner"
     >
-      <EyeOff className="h-5 w-5 text-amber-600 shrink-0" />
+      <EyeOff className="h-5 w-5 text-warning shrink-0" />
       <div className="flex-1">
         <p className="font-medium text-sm">
           Twój salon jest niewidoczny dla klientów

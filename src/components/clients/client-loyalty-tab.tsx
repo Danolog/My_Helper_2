@@ -130,7 +130,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-amber-500" />
+              <Award className="h-5 w-5 text-primary" />
               <CardTitle className="text-lg">Saldo punktow lojalnosciowych</CardTitle>
             </div>
           </div>
@@ -143,11 +143,11 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
           ) : (
             <div className="flex items-center gap-6">
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-full bg-amber-100 dark:bg-amber-950/40">
-                  <TrendingUp className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+                <div className="p-3 rounded-full bg-primary/10">
+                  <TrendingUp className="h-8 w-8 text-primary" />
                 </div>
                 <div>
-                  <p className="text-4xl font-bold text-amber-600 dark:text-amber-400" data-testid="loyalty-points-balance">
+                  <p className="text-4xl font-bold text-primary" data-testid="loyalty-points-balance">
                     {loyaltyData?.points ?? 0}
                   </p>
                   <p className="text-sm text-muted-foreground">punktow</p>
@@ -250,7 +250,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                           </p>
                         )}
                         {!reward.canRedeem && reward.pointsNeeded > 0 && (
-                          <p className="text-xs text-orange-600 dark:text-orange-400 mt-1" data-testid={`reward-points-needed-${reward.id}`}>
+                          <p className="text-xs text-warning mt-1" data-testid={`reward-points-needed-${reward.id}`}>
                             Brakuje {reward.pointsNeeded} pkt
                           </p>
                         )}
@@ -298,7 +298,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                     </div>
                     <div className="flex justify-between items-center text-sm">
                       <span>Koszt:</span>
-                      <span className="font-bold text-red-600 dark:text-red-400">
+                      <span className="font-bold text-destructive">
                         -{selectedReward.pointsRequired} pkt
                       </span>
                     </div>
@@ -308,7 +308,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                     </div>
                     <div className="flex justify-between items-center text-sm border-t pt-2">
                       <span>Saldo po realizacji:</span>
-                      <span className="font-bold text-amber-600 dark:text-amber-400">
+                      <span className="font-bold text-primary">
                         {(loyaltyData?.points ?? 0) - selectedReward.pointsRequired} pkt
                       </span>
                     </div>
@@ -373,11 +373,11 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                     data-testid={`loyalty-transaction-${transaction.id}`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-full ${isPositive ? "bg-green-100 dark:bg-green-950/40" : "bg-red-100 dark:bg-red-950/40"}`}>
+                      <div className={`p-2 rounded-full ${isPositive ? "bg-success/10" : "bg-destructive/10"}`}>
                         {isPositive ? (
-                          <ArrowUpRight className="h-4 w-4 text-green-600 dark:text-green-400" />
+                          <ArrowUpRight className="h-4 w-4 text-success" />
                         ) : (
-                          <ArrowDownRight className="h-4 w-4 text-red-600 dark:text-red-400" />
+                          <ArrowDownRight className="h-4 w-4 text-destructive" />
                         )}
                       </div>
                       <div>
@@ -396,7 +396,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                       </div>
                     </div>
                     <span
-                      className={`text-lg font-bold ${isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+                      className={`text-lg font-bold ${isPositive ? "text-success" : "text-destructive"}`}
                       data-testid={`transaction-points-${transaction.id}`}
                     >
                       {isPositive ? "+" : ""}{transaction.pointsChange}

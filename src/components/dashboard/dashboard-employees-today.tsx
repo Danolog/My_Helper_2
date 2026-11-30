@@ -43,7 +43,7 @@ export function DashboardEmployeesToday({ stats, statsLoading, statsError }: Sta
                 key={emp.id}
                 className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${
                   emp.isWorkingToday
-                    ? "bg-green-50/50 border-green-200 dark:bg-green-950/10 dark:border-green-800"
+                    ? "bg-success/10 border-success/40"
                     : "bg-muted/30 border-border opacity-60"
                 }`}
               >
@@ -58,7 +58,7 @@ export function DashboardEmployeesToday({ stats, statsLoading, statsError }: Sta
                   </div>
                   {emp.isWorkingToday ? (
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
-                      <UserCheck className="h-3 w-3 text-green-600" />
+                      <UserCheck className="h-3 w-3 text-success" />
                       {emp.workStart} - {emp.workEnd}
                       {emp.appointmentCount > 0 && (
                         <span className="ml-1">({emp.appointmentCount} wizyt)</span>

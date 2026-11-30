@@ -60,7 +60,7 @@ export function NotificationsList({ notifications, loading, error }: Notificatio
   if (error) {
     return (
       <div className="flex justify-center items-center py-12">
-        <div className="text-red-500">{error}</div>
+        <div className="text-destructive">{error}</div>
       </div>
     );
   }

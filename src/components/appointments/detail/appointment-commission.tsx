@@ -41,7 +41,7 @@ export function AppointmentCommission({ commission }: AppointmentCommissionProps
             <p className="text-xs font-medium text-muted-foreground uppercase mb-1">
               Kwota prowizji
             </p>
-            <p className="text-sm font-bold text-green-600" data-testid="commission-amount">
+            <p className="text-sm font-bold text-success" data-testid="commission-amount">
               {parseFloat(commission.amount).toFixed(2)} PLN
             </p>
           </div>
