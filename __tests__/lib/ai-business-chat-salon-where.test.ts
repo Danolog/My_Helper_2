@@ -82,23 +82,68 @@ import { expectSalonCondition, salonEqualities } from "./salon-where-conditions"
 const SALON_A = "salon-A";
 const SALON_B = "salon-B";
 
+/** Okno 30 dni wizyt: `gte(appointments.startTime, thirtyDaysAgo)`. */
+const LAST_30_DAYS = '"appointments"."start_time" >= $1';
+
 /**
- * Zapytania w kolejności wykonania: nazwa (tabela/agregat), tabela z `from`
- * i kolumna salonu w WHERE (nazwy z bazy).
+ * Zapytania w kolejności wykonania: nazwa (tabela/agregat), tabela z `from`,
+ * kolumna salonu w WHERE (nazwy z bazy) i dozwolone fragmenty obok niej.
  */
-const QUERIES = [
+const QUERIES: ReadonlyArray<{
+  name: string;
+  from: unknown;
+  column: string;
+  fragments?: readonly string[];
+}> = [
   { name: "salon (nazwa i branża)", from: salons, column: "salons.id" },
   { name: "liczba klientów", from: clients, column: "clients.salon_id" },
   { name: "aktywni pracownicy", from: employees, column: "employees.salon_id" },
   { name: "aktywne usługi", from: services, column: "services.salon_id" },
-  { name: "liczba wizyt z 30 dni", from: appointments, column: "appointments.salon_id" },
-  { name: "wizyty według statusu", from: appointments, column: "appointments.salon_id" },
-  { name: "najpopularniejsze usługi", from: appointments, column: "appointments.salon_id" },
-  { name: "najaktywniejsi pracownicy", from: appointments, column: "appointments.salon_id" },
-  { name: "średnia ocena opinii", from: reviews, column: "reviews.salon_id" },
-  { name: "produkty z niskim stanem", from: products, column: "products.salon_id" },
-  { name: "przychód z ukończonych wizyt", from: appointments, column: "appointments.salon_id" },
-] as const;
+  {
+    name: "liczba wizyt z 30 dni",
+    from: appointments,
+    column: "appointments.salon_id",
+    fragments: [LAST_30_DAYS],
+  },
+  {
+    name: "wizyty według statusu",
+    from: appointments,
+    column: "appointments.salon_id",
+    fragments: [LAST_30_DAYS],
+  },
+  {
+    name: "najpopularniejsze usługi",
+    from: appointments,
+    column: "appointments.salon_id",
+    fragments: [LAST_30_DAYS],
+  },
+  {
+    name: "najaktywniejsi pracownicy",
+    from: appointments,
+    column: "appointments.salon_id",
+    fragments: [LAST_30_DAYS],
+  },
+  {
+    name: "średnia ocena opinii",
+    from: reviews,
+    column: "reviews.salon_id",
+    fragments: ['"reviews"."rating" IS NOT NULL'],
+  },
+  {
+    name: "produkty z niskim stanem",
+    from: products,
+    column: "products.salon_id",
+    fragments: [
+      'CAST("products"."quantity" AS numeric) <= COALESCE(CAST("products"."min_quantity" AS numeric), 5)',
+    ],
+  },
+  {
+    name: "przychód z ukończonych wizyt",
+    from: appointments,
+    column: "appointments.salon_id",
+    fragments: [LAST_30_DAYS],
+  },
+];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -132,13 +177,13 @@ describe("gatherSalonData — warunek salonu w każdym zapytaniu", () => {
 
   it.each(QUERIES.map((q, index) => ({ ...q, index })))(
     "$name: WHERE $column = salonId wołającego",
-    async ({ index, from, column }) => {
+    async ({ index, from, column, fragments }) => {
       await gatherSalonData(SALON_A);
 
       const query = m.queries[index];
       expect(query?.from).toBe(from);
       expect(query?.where).toHaveLength(1);
-      expectSalonCondition(query?.where[0], column, SALON_A);
+      expectSalonCondition(query?.where[0], column, SALON_A, { allowedFragments: fragments ?? [] });
     },
   );
 
@@ -146,8 +191,10 @@ describe("gatherSalonData — warunek salonu w każdym zapytaniu", () => {
     await gatherSalonData(SALON_B);
 
     expect(m.queries).toHaveLength(QUERIES.length);
-    QUERIES.forEach(({ column }, index) => {
-      expectSalonCondition(m.queries[index]?.where[0], column, SALON_B);
+    QUERIES.forEach(({ column, fragments }, index) => {
+      expectSalonCondition(m.queries[index]?.where[0], column, SALON_B, {
+        allowedFragments: fragments ?? [],
+      });
     });
     const values = m.queries.flatMap((q) => q.where.flatMap(salonEqualities)).map((e) => e.value);
     expect(values).not.toContain(SALON_A);

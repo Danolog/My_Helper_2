@@ -54,6 +54,8 @@ import { expectSalonCondition } from "./salon-where-conditions";
 
 const SALON_A = "salon-A";
 const SALON_B = "salon-B";
+/** Okno miesiąca: `gte(aiGeneratedMedia.createdAt, monthStart)`. */
+const THIS_MONTH = { allowedFragments: ['"ai_generated_media"."created_at" >= $1'] };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -70,13 +72,13 @@ describe("checkAIBudget — warunek salonu w WHERE", () => {
     expect(m.forSalon).toHaveBeenCalledWith(SALON_A);
     expect(m.calls.from).toEqual([aiGeneratedMedia]);
     expect(m.calls.where).toHaveLength(1);
-    expectSalonCondition(m.calls.where[0], "ai_generated_media.salon_id", SALON_A);
+    expectSalonCondition(m.calls.where[0], "ai_generated_media.salon_id", SALON_A, THIS_MONTH);
     expect(result.usage.imageCount).toBe(3);
   });
 
   it("inny wołający (salon B): warunek z salonem B", async () => {
     await checkAIBudget(SALON_B);
 
-    expectSalonCondition(m.calls.where[0], "ai_generated_media.salon_id", SALON_B);
+    expectSalonCondition(m.calls.where[0], "ai_generated_media.salon_id", SALON_B, THIS_MONTH);
   });
 });
