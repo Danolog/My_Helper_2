@@ -27,8 +27,8 @@ export default function DashboardError({
       <Card className="max-w-md w-full border-destructive/50 bg-destructive/5">
         <CardHeader className="text-center pb-2">
           <div className="flex justify-center mb-3">
-            <div className="rounded-full bg-yellow-500/10 p-3">
-              <AlertTriangle className="h-8 w-8 text-yellow-600" />
+            <div className="rounded-full bg-warning/10 p-3">
+              <AlertTriangle className="h-8 w-8 text-warning" />
             </div>
           </div>
           <CardTitle className="text-lg">Blad ladowania strony</CardTitle>

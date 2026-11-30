@@ -210,7 +210,7 @@ export function PushNotificationManager() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           {state.isSubscribed ? (
-            <BellRing className="w-5 h-5 text-green-600" />
+            <BellRing className="w-5 h-5 text-success" />
           ) : (
             <Bell className="w-5 h-5 text-muted-foreground" />
           )}
@@ -258,7 +258,7 @@ export function PushNotificationManager() {
       </div>
 
       {state.error && (
-        <div className="mt-2 text-xs text-red-500 bg-red-50 dark:bg-red-900/20 rounded p-2">
+        <div className="mt-2 text-xs text-destructive bg-destructive/10 rounded p-2">
           {state.error}
         </div>
       )}

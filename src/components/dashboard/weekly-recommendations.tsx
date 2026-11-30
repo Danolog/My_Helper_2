@@ -56,23 +56,23 @@ const WEEKLY_TYPE_COLORS: Record<string, string> = {
   strategy: "text-indigo-600 dark:text-indigo-400",
   staffing: "text-purple-600 dark:text-purple-400",
   marketing: "text-pink-600 dark:text-pink-400",
-  revenue: "text-emerald-600 dark:text-emerald-400",
-  preparation: "text-amber-600 dark:text-amber-400",
-  warning: "text-red-600 dark:text-red-400",
+  revenue: "text-success",
+  preparation: "text-warning",
+  warning: "text-destructive",
 };
 
 const WEEKLY_TYPE_BG: Record<string, string> = {
   strategy: "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800",
   staffing: "bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800",
   marketing: "bg-pink-50 dark:bg-pink-950/30 border-pink-200 dark:border-pink-800",
-  revenue: "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800",
-  preparation: "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800",
-  warning: "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800",
+  revenue: "bg-success/10 border-success/40",
+  preparation: "bg-warning/10 border-warning/40",
+  warning: "bg-destructive/10 border-destructive/40",
 };
 
 const PRIORITY_BADGE_STYLES: Record<string, string> = {
-  high: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
-  medium: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
+  high: "bg-destructive/10 text-destructive",
+  medium: "bg-warning/10 text-warning",
   low: "bg-muted text-muted-foreground",
 };
 
@@ -242,7 +242,7 @@ export function WeeklyRecommendations() {
         {/* Recommendations list */}
         {recommendations.length === 0 ? (
           <div className="text-center py-4">
-            <Zap className="h-8 w-8 text-green-500 mx-auto mb-2" />
+            <Zap className="h-8 w-8 text-success mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               Przyszły tydzień wygląda dobrze! Brak dodatkowych rekomendacji strategicznych.
             </p>

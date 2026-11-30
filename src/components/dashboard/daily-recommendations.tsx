@@ -43,24 +43,24 @@ const REC_TYPE_ICONS: Record<string, React.ElementType> = {
 };
 
 const REC_TYPE_COLORS: Record<string, string> = {
-  schedule: "text-blue-600 dark:text-blue-400",
+  schedule: "text-info",
   client: "text-purple-600 dark:text-purple-400",
-  preparation: "text-amber-600 dark:text-amber-400",
-  opportunity: "text-green-600 dark:text-green-400",
-  warning: "text-red-600 dark:text-red-400",
+  preparation: "text-warning",
+  opportunity: "text-success",
+  warning: "text-destructive",
 };
 
 const REC_TYPE_BG: Record<string, string> = {
-  schedule: "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800",
+  schedule: "bg-info/10 border-info/40",
   client: "bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800",
-  preparation: "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800",
-  opportunity: "bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800",
-  warning: "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800",
+  preparation: "bg-warning/10 border-warning/40",
+  opportunity: "bg-success/10 border-success/40",
+  warning: "bg-destructive/10 border-destructive/40",
 };
 
 const PRIORITY_BADGE_STYLES: Record<string, string> = {
-  high: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
-  medium: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
+  high: "bg-destructive/10 text-destructive",
+  medium: "bg-warning/10 text-warning",
   low: "bg-muted text-muted-foreground",
 };
 
@@ -197,7 +197,7 @@ export function DailyRecommendations() {
         {/* Recommendations list */}
         {recommendations.length === 0 ? (
           <div className="text-center py-4">
-            <Zap className="h-8 w-8 text-green-500 mx-auto mb-2" />
+            <Zap className="h-8 w-8 text-success mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               Wszystko wygląda dobrze na jutro! Brak dodatkowych rekomendacji.
             </p>

@@ -12,15 +12,15 @@ export function LowStockWarning({ lowStockProducts }: LowStockWarningProps) {
 
   return (
     <div
-      className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-orange-300 bg-orange-50 dark:border-orange-700 dark:bg-orange-950/30"
+      className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-warning/40 bg-warning/10"
       data-testid="low-stock-warning"
     >
-      <AlertTriangle className="h-5 w-5 text-orange-600 dark:text-orange-400 mt-0.5 shrink-0" />
+      <AlertTriangle className="h-5 w-5 text-warning mt-0.5 shrink-0" />
       <div>
-        <p className="font-semibold text-orange-800 dark:text-orange-300">
+        <p className="font-semibold text-warning">
           Niski stan magazynowy ({lowStockProducts.length})
         </p>
-        <p className="text-sm text-orange-700 dark:text-orange-400 mt-1">
+        <p className="text-sm text-warning mt-1">
           {lowStockProducts.map((p) => p.name).join(", ")}
         </p>
       </div>

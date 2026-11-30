@@ -41,7 +41,7 @@ export function ProductStats({
         <CardContent className="pt-6">
           <div className="text-center">
             <p
-              className="text-2xl font-bold text-orange-600"
+              className="text-2xl font-bold text-warning"
               data-testid="low-stock-count"
             >
               {lowStockProducts.length}
