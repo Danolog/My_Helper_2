@@ -13,7 +13,7 @@ import { isTestPhoneNumber } from "@/lib/test-phone";
  * Pliki czytamy jako tekst: `scripts/seed-test.ts` po imporcie łączy się z bazą
  * (ten sam powód co w seed-ids.test.ts).
  */
-const SEED_FILES = ["scripts/seed-test.ts", "src/lib/server/system/seed.ts"];
+const SEED_FILES = ["scripts/seed-test.ts", "src/lib/server/system/seed.ts", "scripts/seed-demo.ts"];
 const E2E_DIR = "tests";
 
 // Literał napisowy wyglądający na polski numer: +48 i 9 cyfr albo 9 cyfr (spacje/myślniki dozwolone).
@@ -58,6 +58,13 @@ describe("telefony w seedach i E2E są numerami testowymi", () => {
       .map((m) => m[1]);
     expect(hits).toEqual(["+48 111 222 333", "500100200"]);
     expect(hits.some((h) => isTestPhoneNumber(h!))).toBe(false);
+  });
+
+  it("seed-demo.ts bierze telefony z TEST_PHONE_NUMBERS, bez numerów zbudowanych z szablonu", () => {
+    // Szablon `+48 500 000 ${n}` omija skan literałów wyżej — sprawdzamy źródło wprost.
+    const src = readFileSync(join(process.cwd(), "scripts/seed-demo.ts"), "utf8");
+    expect(src).toMatch(/import \{ TEST_PHONE_NUMBERS \} from "\.\.\/src\/lib\/test-phone"/);
+    expect(src).not.toMatch(/\+48 ?500 ?000/);
   });
 
   it("seed-test.ts aktualizuje telefon przy reseedzie (phone w set onConflictDoUpdate)", () => {
