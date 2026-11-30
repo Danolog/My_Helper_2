@@ -102,7 +102,7 @@ test.describe('Portal: usluga z flaga zadatku przy wylaczonych zadatkach', () =>
     await expect(page.getByTestId('blik-deposit-notice')).toHaveCount(0);
     await expect(page.getByTestId('payment-method-stripe')).toHaveCount(0);
     await expect(summary).not.toContainText(/zadatek/i);
-    await expect(bookButton).toHaveText(/potwierdz rezerwacje/i);
+    await expect(bookButton).toHaveText(/potwierd[zź] rezerwacj[eę]/i);
 
     await page.getByPlaceholder('Twoje imie').fill(GUEST_NAME);
     await page.getByPlaceholder('+48 123 456 789').fill(TEST_PHONE);

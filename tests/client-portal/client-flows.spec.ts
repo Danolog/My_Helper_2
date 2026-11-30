@@ -79,7 +79,7 @@ test.describe('Flow 7: Client Portal', () => {
       await expect(page.locator('#email')).toBeVisible();
       await expect(page.locator('#password')).toBeVisible();
       await expect(
-        page.getByRole('button', { name: /^zaloguj sie$/i })
+        page.getByRole('button', { name: /^zaloguj si[eę]$/i })
       ).toBeVisible();
     });
 
