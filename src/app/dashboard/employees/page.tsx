@@ -6,6 +6,7 @@ import { Lock, Users, Clock, UserPlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { useSalonRole } from "@/components/dashboard/role-provider";
+import { PageShell } from "@/components/layout/page-shell";
 import { FormSkeleton, ListSkeleton, PageSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -273,25 +274,20 @@ function EmployeesPageInner() {
   };
 
   return (
-    <div className="container mx-auto p-6 max-w-4xl">
-      <div className="flex justify-between items-center mb-6">
-        <div className="flex items-center gap-3">
-          <Users className="w-8 h-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">Pracownicy</h1>
-            <p className="text-muted-foreground text-sm">
-              Zarządzaj zespołem i harmonogramem pracy
-            </p>
-          </div>
-        </div>
+    <PageShell
+      title="Pracownicy"
+      description="Zarządzaj zespołem i harmonogramem pracy"
+      icon={Users}
+      width="narrow"
+      actions={
         <Button asChild>
           <Link href="/dashboard/employees/add">
             <UserPlus className="h-4 w-4 mr-2" />
             Dodaj pracownika
           </Link>
         </Button>
-      </div>
-
+      }
+    >
       {loading ? (
         <ListSkeleton label="Ładowanie pracowników…" />
       ) : employees.length === 0 ? (
@@ -526,6 +522,6 @@ function EmployeesPageInner() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageShell>
   );
 }

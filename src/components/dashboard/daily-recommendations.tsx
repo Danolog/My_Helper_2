@@ -61,7 +61,7 @@ const REC_TYPE_BG: Record<string, string> = {
 const PRIORITY_BADGE_STYLES: Record<string, string> = {
   high: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
   medium: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
-  low: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
+  low: "bg-muted text-muted-foreground",
 };
 
 const PRIORITY_LABELS: Record<string, string> = {
@@ -206,7 +206,7 @@ export function DailyRecommendations() {
           <div className="space-y-2">
             {recommendations.map((rec) => {
               const Icon = REC_TYPE_ICONS[rec.type] || Info;
-              const iconColor = REC_TYPE_COLORS[rec.type] || "text-gray-500";
+              const iconColor = REC_TYPE_COLORS[rec.type] || "text-muted-foreground";
               const bgColor = REC_TYPE_BG[rec.type] || "";
               const priorityBadge = PRIORITY_BADGE_STYLES[rec.priority] || "";
               const priorityLabel = PRIORITY_LABELS[rec.priority] || "";

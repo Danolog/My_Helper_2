@@ -2,6 +2,7 @@
 
 import { Lock, Users } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
+import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
@@ -90,18 +91,12 @@ function ClientsPageInner() {
   }
 
   return (
-    <div className="container mx-auto p-6 max-w-4xl">
-      {/* Header with add client dialog */}
-      <div className="flex justify-between items-center mb-6">
-        <div className="flex items-center gap-3">
-          <Users className="w-8 h-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">Klienci</h1>
-            <p className="text-muted-foreground text-sm">
-              Zarządzaj baza klientów salonu
-            </p>
-          </div>
-        </div>
+    <PageShell
+      title="Klienci"
+      description="Zarządzaj baza klientów salonu"
+      icon={Users}
+      width="narrow"
+      actions={
         <ClientForm
           dialogOpen={dialogOpen}
           onOpenChange={setDialogOpen}
@@ -127,8 +122,8 @@ function ClientsPageInner() {
             setDialogOpen(false);
           }}
         />
-      </div>
-
+      }
+    >
       {/* Search, filters, and filter badges */}
       <ClientFilters
         searchQuery={searchQuery}
@@ -164,6 +159,6 @@ function ClientsPageInner() {
         onAddClient={() => setDialogOpen(true)}
         onClearFilters={handleClearFilters}
       />
-    </div>
+    </PageShell>
   );
 }

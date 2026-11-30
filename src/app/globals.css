@@ -16,6 +16,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -54,43 +55,46 @@
   --shadow-warm-xl: 0 16px 40px rgba(45, 31, 20, 0.12);
 }
 
+/*
+ * Jasny motyw — wariant A „Pracownia” (docs/design/makiety-3-1, zadanie 3.3).
+ * Białe powierzchnie na ciepłym tle; terakota tylko dla głównej akcji,
+ * linii „teraz” i aktywnego menu. Pary tekst/tło spełniają WCAG AA
+ * (≥ 4,5:1) — pilnuje __tests__/lib/theme-contrast.test.ts.
+ */
 :root {
   --radius: 1rem;
-  /* Warm Terracotta Light Mode */
-  --background: oklch(0.99 0.005 80);
-  /* Warm cream #FFFAF5 */
-  --foreground: oklch(0.22 0.03 55);
-  /* Deep brown #2D1F14 */
-  --card: oklch(0.97 0.015 75);
-  /* Warm white #FFF3E8 */
-  --card-foreground: oklch(0.22 0.03 55);
-  --popover: oklch(0.97 0.015 75);
-  --popover-foreground: oklch(0.22 0.03 55);
-  --primary: oklch(0.60 0.12 45);
-  /* Terracotta #C4704B */
-  --primary-foreground: oklch(0.99 0.005 80);
-  --secondary: oklch(0.95 0.015 75);
-  /* Warm light sand */
-  --secondary-foreground: oklch(0.30 0.03 55);
-  --muted: oklch(0.95 0.015 75);
-  --muted-foreground: oklch(0.50 0.03 55);
-  /* #9A8A72 */
-  --accent: oklch(0.95 0.015 75);
-  --accent-foreground: oklch(0.30 0.03 55);
-  --destructive: oklch(0.55 0.16 25);
-  /* #C44040 */
-  --border: oklch(0.88 0.015 75 / 60%);
-  --input: oklch(0.88 0.015 75 / 60%);
-  --ring: oklch(0.60 0.12 45 / 40%);
-  --chart-1: oklch(0.60 0.12 45);
-  --chart-2: oklch(0.73 0.14 80);
-  /* Amber */
-  --chart-3: oklch(0.60 0.12 145);
-  /* Sage */
-  --chart-4: oklch(0.80 0.03 55);
-  /* Warm blush */
-  --chart-5: oklch(0.45 0.05 55);
-  /* Deep brown */
+  --background: #F8F4EE;
+  --foreground: #2A211B;
+  --card: #FFFFFF;
+  --card-foreground: #2A211B;
+  --popover: #FFFFFF;
+  --popover-foreground: #2A211B;
+  /* Terakota ciemniejsza niż dawne #C4704B: biały tekst 5,72:1 zamiast 3,64:1 */
+  --primary: #A9492A;
+  --primary-foreground: #FFFFFF;
+  /* „Akcent miękki” z makiety: tło zaznaczeń, tekst w kolorze „akcent na miękkim” */
+  --secondary: #F7E8DF;
+  --secondary-foreground: #8E3B20;
+  --muted: #F1EAE1;
+  --muted-foreground: #6B5D52;
+  --accent: #F7E8DF;
+  --accent-foreground: #8E3B20;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  /* Obramowania dekoracyjne (ok. 1,4:1); pola formularzy wyraźniejsze */
+  --border: #E6DCD0;
+  --input: #D9CBBB;
+  --ring: #A9492A;
+  --chart-1: #A9492A;
+  /* Terakota */
+  --chart-2: #B7791F;
+  /* Bursztyn */
+  --chart-3: #5B7F57;
+  /* Szałwia */
+  --chart-4: #7A5C8E;
+  /* Śliwka */
+  --chart-5: #6B5D52;
+  /* Ciepły brąz */
   /* Supplementary Terracotta Palette */
   --rose: oklch(0.65 0.10 45);
   --rose-light: oklch(0.80 0.06 45);
@@ -102,44 +106,52 @@
   --cream: oklch(0.98 0.01 75);
   --blush: oklch(0.92 0.03 55);
   --rose-gold: oklch(0.70 0.10 45);
-  /* Sidebar */
-  --sidebar: oklch(0.98 0.005 80);
-  --sidebar-foreground: oklch(0.22 0.03 55);
-  --sidebar-primary: oklch(0.60 0.12 45);
-  --sidebar-primary-foreground: oklch(0.99 0.005 80);
-  --sidebar-accent: oklch(0.95 0.015 75);
-  --sidebar-accent-foreground: oklch(0.30 0.03 55);
-  --sidebar-border: oklch(0.88 0.015 75 / 40%);
-  --sidebar-ring: oklch(0.60 0.12 45);
+  /* Sidebar — biała powierzchnia jak karty, aktywna pozycja na akcencie miękkim */
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #2A211B;
+  --sidebar-primary: #A9492A;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F7E8DF;
+  --sidebar-accent-foreground: #8E3B20;
+  --sidebar-border: #E6DCD0;
+  --sidebar-ring: #A9492A;
 }
 
+
+/*
+ * Ciemny motyw — wariant C „Wieczór”. Śliwkowa czerń, jasna brzoskwinia jako
+ * akcent z ciemnym tekstem (#2A1810). Włącza się klasą .dark (next-themes,
+ * domyślnie według ustawień systemu).
+ */
 .dark {
-  /* Warm Terracotta Dark Mode — warm browns (hue ~50) */
-  /* Background hierarchy: sidebar < bg < card */
-  --background: oklch(0.14 0.02 50);
-  --foreground: oklch(0.95 0.01 70);
-  --card: oklch(0.18 0.025 50);
-  --card-foreground: oklch(0.95 0.01 70);
-  --popover: oklch(0.18 0.025 50);
-  --popover-foreground: oklch(0.95 0.01 70);
-  --primary: oklch(0.72 0.10 55);
-  --primary-foreground: oklch(0.14 0.02 50);
-  --secondary: oklch(0.24 0.02 50);
-  --secondary-foreground: oklch(0.90 0.02 70);
-  --muted: oklch(0.24 0.02 50);
-  --muted-foreground: oklch(0.68 0.02 55);
-  --accent: oklch(0.24 0.02 50);
-  --accent-foreground: oklch(0.90 0.02 70);
-  --destructive: oklch(0.60 0.15 25);
-  --border: oklch(0.95 0.01 70 / 15%);
-  --input: oklch(0.95 0.01 70 / 15%);
-  --ring: oklch(0.72 0.10 55 / 50%);
-  /* Charts — jaśniejsze dla czytelności */
-  --chart-1: oklch(0.75 0.10 55);
-  --chart-2: oklch(0.68 0.10 45);
-  --chart-3: oklch(0.58 0.10 145);
-  --chart-4: oklch(0.65 0.06 50);
-  --chart-5: oklch(0.48 0.06 50);
+  /* Hierarchia tła: tło < pasek boczny < karta */
+  --background: #17131A;
+  --foreground: #F5EFF3;
+  --card: #231D27;
+  --card-foreground: #F5EFF3;
+  --popover: #231D27;
+  --popover-foreground: #F5EFF3;
+  --primary: #F0B7A0;
+  --primary-foreground: #2A1810;
+  --secondary: #3A2A2C;
+  --secondary-foreground: #F6C7B4;
+  --muted: #2C2530;
+  --muted-foreground: #B9ADB6;
+  --accent: #3A2A2C;
+  --accent-foreground: #F6C7B4;
+  /* Jasna czerwień: czytelna jako tekst na tle i pod białym tekstem
+     przycisku (button.tsx kładzie ją z kryciem 60% — biały ma tam 5,78:1) */
+  --destructive: #EF7A6E;
+  --destructive-foreground: #2A1810;
+  --border: #3D3343;
+  --input: #4A3F50;
+  --ring: #F0B7A0;
+  /* Wykresy — jaśniejsze odpowiedniki palety jasnej */
+  --chart-1: #F0B7A0;
+  --chart-2: #E8C07A;
+  --chart-3: #9CC49A;
+  --chart-4: #C3A3D6;
+  --chart-5: #B9ADB6;
   /* Supplementary dark */
   --rose: oklch(0.65 0.08 45);
   --rose-light: oklch(0.50 0.06 45);
@@ -151,15 +163,15 @@
   --cream: oklch(0.14 0.02 50);
   --blush: oklch(0.24 0.02 50);
   --rose-gold: oklch(0.70 0.08 50);
-  /* Sidebar dark — ciemniejszy od bg dla separacji */
-  --sidebar: oklch(0.11 0.02 50);
-  --sidebar-foreground: oklch(0.95 0.01 70);
-  --sidebar-primary: oklch(0.72 0.10 55);
-  --sidebar-primary-foreground: oklch(0.14 0.02 50);
-  --sidebar-accent: oklch(0.24 0.02 50);
-  --sidebar-accent-foreground: oklch(0.90 0.02 70);
-  --sidebar-border: oklch(0.95 0.01 70 / 12%);
-  --sidebar-ring: oklch(0.72 0.10 55);
+  /* Sidebar — o ton jaśniejszy od tła, ciemniejszy od kart */
+  --sidebar: #1D1820;
+  --sidebar-foreground: #F5EFF3;
+  --sidebar-primary: #F0B7A0;
+  --sidebar-primary-foreground: #2A1810;
+  --sidebar-accent: #3A2A2C;
+  --sidebar-accent-foreground: #F6C7B4;
+  --sidebar-border: #3D3343;
+  --sidebar-ring: #F0B7A0;
 }
 
 @layer base {
@@ -188,13 +200,13 @@
 }
 
 .glass {
-  background: oklch(0.99 0.005 80 / 92%);
+  background: color-mix(in srgb, var(--background) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 
 .dark .glass {
-  background: oklch(0.14 0.02 50 / 85%);
+  background: color-mix(in srgb, var(--background) 85%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid oklch(0.95 0.01 70 / 8%);
@@ -224,12 +236,12 @@
   color: oklch(from var(--primary) l c h);
 }
 
-/* Dark mode warm shadows → glow */
+/* Dark mode warm shadows → glow w kolorze akcentu „Wieczoru” (#F0B7A0) */
 .dark {
-  --shadow-warm-sm: 0 0 8px oklch(0.72 0.10 55 / 0.08);
-  --shadow-warm-md: 0 0 16px oklch(0.72 0.10 55 / 0.10);
-  --shadow-warm-lg: 0 0 24px oklch(0.72 0.10 55 / 0.12);
-  --shadow-warm-xl: 0 0 40px oklch(0.72 0.10 55 / 0.15);
+  --shadow-warm-sm: 0 0 8px rgb(240 183 160 / 0.08);
+  --shadow-warm-md: 0 0 16px rgb(240 183 160 / 0.10);
+  --shadow-warm-lg: 0 0 24px rgb(240 183 160 / 0.12);
+  --shadow-warm-xl: 0 0 40px rgb(240 183 160 / 0.15);
 }
 
 /* Hide scrollbar but keep scrolling */

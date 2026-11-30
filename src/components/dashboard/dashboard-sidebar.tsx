@@ -29,6 +29,7 @@ import { useModules } from "@/components/dashboard/modules-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -297,8 +298,12 @@ export function SidebarNav({
         )}
       </div>
 
-      {/* Wylogowanie (każda rola) na dole */}
+      {/* Motyw i wylogowanie (każda rola) na dole */}
       <div className="mt-4 pt-4 border-t border-sidebar-border flex flex-col gap-0.5">
+        <div className="flex items-center justify-between px-3 py-1">
+          <span className="text-sm text-muted-foreground">Motyw</span>
+          <ModeToggle className="size-8" />
+        </div>
         <SignOutButton
           variant="ghost"
           className="w-full px-3 text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"

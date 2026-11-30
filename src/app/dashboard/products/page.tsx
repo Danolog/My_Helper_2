@@ -4,6 +4,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Lock, Plus, Package, Tag } from "lucide-react";
 import { ModuleGate } from "@/components/dashboard/module-gate";
+import { PageShell } from "@/components/layout/page-shell";
 import { NetworkErrorHandler } from "@/components/network-error-handler";
 import { PageSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
@@ -69,22 +70,12 @@ function ProductsPageInner() {
   // ─── Main layout ─────────────────────────────────────────────
 
   return (
-    <div className="container mx-auto p-6 max-w-6xl">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <Package className="w-8 h-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold" data-testid="products-title">
-              Magazyn produktów
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              Zarządzaj produktami i stanem magazynowym
-            </p>
-          </div>
-        </div>
-      </div>
-
+    <PageShell
+      title="Magazyn produktów"
+      description="Zarządzaj produktami i stanem magazynowym"
+      icon={Package}
+      titleTestId="products-title"
+    >
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="mb-6">
           <TabsTrigger value="products" data-testid="products-tab">
@@ -224,6 +215,6 @@ function ProductsPageInner() {
         category={categoriesActions.categoryToDelete}
         onConfirm={categoriesActions.handleDeleteCategory}
       />
-    </div>
+    </PageShell>
   );
 }

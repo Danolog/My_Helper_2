@@ -125,7 +125,7 @@ export function TrialNotice({
             Koniec: {formatDate(subscription.trialEndsAt)}
           </span>
         </div>
-        <div className="w-full bg-white dark:bg-gray-800 rounded-full h-2.5 overflow-hidden">
+        <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
           <div
             className={`h-2.5 rounded-full transition-all ${
               isNearEnd ? "bg-amber-500" : "bg-blue-500"

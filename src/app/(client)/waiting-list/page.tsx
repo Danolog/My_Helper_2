@@ -269,7 +269,7 @@ export default function WaitingListPage() {
   const completedEntries = entries.filter((e) => e.accepted !== null);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+    <div className="min-h-screen bg-background">
       {/* Toast notification */}
       {toast && (
         <div
@@ -290,11 +290,11 @@ export default function WaitingListPage() {
               Moje wizyty
             </Button>
           </Link>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Bell className="w-6 h-6" />
             Lista oczekujacych
           </h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-muted-foreground mt-1">
             Otrzymuj powiadomienia o wcześniejszych dostępnych terminach
           </p>
         </div>
@@ -302,7 +302,7 @@ export default function WaitingListPage() {
         {/* Notified entries - requiring action */}
         {notifiedEntries.length > 0 && (
           <div className="mb-8">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-foreground mb-3 flex items-center gap-2">
               <BellRing className="w-5 h-5 text-amber-500" />
               Dostępne terminy ({notifiedEntries.length})
             </h2>
@@ -326,45 +326,45 @@ export default function WaitingListPage() {
                       </div>
 
                       {/* Salon info */}
-                      <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-2">
-                        <MapPin className="w-4 h-4 text-gray-400" />
+                      <div className="flex items-center gap-2 text-sm text-foreground mb-2">
+                        <MapPin className="w-4 h-4 text-muted-foreground" />
                         <span className="font-medium">{entry.salonName}</span>
                       </div>
 
                       {/* Service info */}
                       {entry.serviceName && (
-                        <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-2">
-                          <Scissors className="w-4 h-4 text-gray-400" />
+                        <div className="flex items-center gap-2 text-sm text-foreground mb-2">
+                          <Scissors className="w-4 h-4 text-muted-foreground" />
                           <span>{entry.serviceName}</span>
                         </div>
                       )}
 
                       {/* Offered slot details */}
                       {entry.offeredStartTime && (
-                        <div className="mt-3 p-3 bg-white dark:bg-gray-800 rounded-lg border border-amber-200 dark:border-amber-700">
+                        <div className="mt-3 p-3 bg-card rounded-lg border border-amber-200 dark:border-amber-700">
                           <p className="text-sm font-medium text-amber-700 dark:text-amber-300 mb-2">
                             Proponowany wczesniejszy termin:
                           </p>
-                          <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-1">
+                          <div className="flex items-center gap-2 text-sm text-foreground mb-1">
                             <CalendarClock className="w-4 h-4 text-amber-500" />
                             <span className="font-semibold">
                               {formatDate(entry.offeredStartTime)}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-1">
+                          <div className="flex items-center gap-2 text-sm text-foreground mb-1">
                             <Clock className="w-4 h-4 text-amber-500" />
                             <span className="font-semibold">
                               {formatTime(entry.offeredStartTime)} - {formatTime(entry.offeredEndTime!)}
                             </span>
                           </div>
                           {entry.offeredEmployeeName && (
-                            <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                            <div className="flex items-center gap-2 text-sm text-foreground">
                               <User className="w-4 h-4 text-amber-500" />
                               <span>{entry.offeredEmployeeName}</span>
                             </div>
                           )}
                           {entry.existingAppointmentId && (
-                            <div className="mt-2 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                            <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
                               <ArrowRight className="w-3 h-3" />
                               <span>
                                 Twoja istniejaca wizyta zostanie przeniesiona na
@@ -414,7 +414,7 @@ export default function WaitingListPage() {
         {/* Pending entries - waiting for notification */}
         {pendingEntries.length > 0 && (
           <div className="mb-8">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-foreground mb-3 flex items-center gap-2">
               <Clock className="w-5 h-5 text-blue-500" />
               Oczekujace ({pendingEntries.length})
             </h2>
@@ -435,7 +435,7 @@ export default function WaitingListPage() {
                           size="sm"
                           onClick={() => handleRemove(entry.id)}
                           disabled={actionLoading === entry.id}
-                          className="text-gray-400 hover:text-red-500 text-xs"
+                          className="text-muted-foreground hover:text-destructive text-xs"
                         >
                           {actionLoading === entry.id ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -444,23 +444,23 @@ export default function WaitingListPage() {
                           )}
                         </Button>
                       </div>
-                      <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-1">
-                        <MapPin className="w-4 h-4 text-gray-400" />
+                      <div className="flex items-center gap-2 text-sm text-foreground mb-1">
+                        <MapPin className="w-4 h-4 text-muted-foreground" />
                         <span className="font-medium">{entry.salonName}</span>
                       </div>
                       {entry.serviceName && (
-                        <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-1">
-                          <Scissors className="w-4 h-4 text-gray-400" />
+                        <div className="flex items-center gap-2 text-sm text-foreground mb-1">
+                          <Scissors className="w-4 h-4 text-muted-foreground" />
                           <span>{entry.serviceName}</span>
                         </div>
                       )}
                       {entry.preferredEmployeeName && (
-                        <div className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 mb-1">
-                          <User className="w-4 h-4 text-gray-400" />
+                        <div className="flex items-center gap-2 text-sm text-foreground mb-1">
+                          <User className="w-4 h-4 text-muted-foreground" />
                           <span>{entry.preferredEmployeeName}</span>
                         </div>
                       )}
-                      <p className="text-xs text-gray-400 mt-2">
+                      <p className="text-xs text-muted-foreground mt-2">
                         Dodano: {formatDate(entry.createdAt)}
                       </p>
                     </CardContent>
@@ -474,7 +474,7 @@ export default function WaitingListPage() {
         {/* Completed entries */}
         {completedEntries.length > 0 && (
           <div className="mb-8">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
+            <h2 className="text-lg font-semibold text-foreground mb-3">
               Historia ({completedEntries.length})
             </h2>
             <div className="space-y-3">
@@ -491,11 +491,11 @@ export default function WaitingListPage() {
                             {status.label}
                           </Badge>
                           <div className="text-sm">
-                            <span className="text-gray-600 dark:text-gray-400">
+                            <span className="text-muted-foreground">
                               {entry.salonName}
                             </span>
                             {entry.serviceName && (
-                              <span className="text-gray-400 dark:text-gray-500">
+                              <span className="text-muted-foreground">
                                 {" "}
                                 - {entry.serviceName}
                               </span>
@@ -503,7 +503,7 @@ export default function WaitingListPage() {
                           </div>
                         </div>
                         {entry.offeredStartTime && (
-                          <span className="text-xs text-gray-400">
+                          <span className="text-xs text-muted-foreground">
                             {formatDate(entry.offeredStartTime)}
                           </span>
                         )}
@@ -519,11 +519,11 @@ export default function WaitingListPage() {
         {/* Empty state */}
         {entries.length === 0 && (
           <div className="text-center py-16">
-            <Bell className="w-16 h-16 text-gray-300 dark:text-gray-600 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-600 dark:text-gray-400">
+            <Bell className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-muted-foreground">
               Brak wpisow na liscie oczekujacych
             </h3>
-            <p className="text-gray-400 dark:text-gray-500 mt-2 max-w-md mx-auto">
+            <p className="text-muted-foreground mt-2 max-w-md mx-auto">
               Możesz dopisać się do listy oczekujących podczas rezerwacji wizyty.
               Gdy zwolni się wcześniejszy termin, otrzymasz powiadomienie.
             </p>

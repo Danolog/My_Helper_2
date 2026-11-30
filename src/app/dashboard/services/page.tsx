@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Lock, Scissors, FolderOpen } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
+import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSalonId } from "@/hooks/use-salon-id";
@@ -62,17 +63,12 @@ function ServicesPageInner() {
   // ─── Main layout ─────────────────────────────────────────────
 
   return (
-    <div className="container mx-auto p-6 max-w-4xl">
-      <div className="flex justify-between items-center mb-6">
-        <div className="flex items-center gap-3">
-          <Scissors className="w-8 h-8 text-primary" />
-          <div>
-            <h1 className="text-2xl font-bold">Usługi</h1>
-            <p className="text-muted-foreground text-sm">
-              Zarządzaj oferta usług salonu
-            </p>
-          </div>
-        </div>
+    <PageShell
+      title="Usługi"
+      description="Zarządzaj oferta usług salonu"
+      icon={Scissors}
+      width="narrow"
+      actions={
         <AddServiceDialog
           open={servicesData.dialogOpen}
           onOpenChange={servicesData.setDialogOpen}
@@ -100,8 +96,8 @@ function ServicesPageInner() {
             servicesData.setDialogOpen(false);
           }}
         />
-      </div>
-
+      }
+    >
       <Tabs defaultValue="services" className="w-full">
         <TabsList className="mb-4">
           <TabsTrigger value="services" data-testid="tab-services">
@@ -192,6 +188,6 @@ function ServicesPageInner() {
         deletingService={servicesData.deletingService}
         onConfirm={servicesData.handleDeleteService}
       />
-    </div>
+    </PageShell>
   );
 }

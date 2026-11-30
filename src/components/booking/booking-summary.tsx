@@ -326,7 +326,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                           className={`flex items-center gap-2 p-3 border rounded-lg cursor-pointer transition-colors ${
                             payment.selectedPaymentMethod === "stripe"
                               ? "bg-primary/10 border-primary"
-                              : "bg-white dark:bg-background hover:bg-muted/50"
+                              : "bg-card hover:bg-muted/50"
                           }`}
                           onClick={() => {
                             payment.onPaymentMethodChange("stripe");

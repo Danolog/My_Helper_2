@@ -1,0 +1,190 @@
+/**
+ * Kontrast tokenów motywu (zadanie 3.3): jasny „Pracownia” (:root) i ciemny
+ * „Wieczór” (.dark) w src/app/globals.css. Każda para tekst/tło, której
+ * używają komponenty shadcn, musi mieć co najmniej 4,5:1 (WCAG 2.2 AA,
+ * zwykły tekst). Test czyta plik CSS, więc zmiana wartości tokenu, która
+ * psuje kontrast, zatrzymuje się na tej bramce, a nie w przeglądarce.
+ *
+ * Liczydło obsługuje formaty używane w pliku: #RGB, #RRGGBB i oklch(L C H).
+ * Wartość z kryciem (np. "oklch(... / 40%)") nie jest kolorem tekstu ani
+ * tła i jest odrzucana — taki token nie może być w parze tekstowej.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const WCAG_AA_TEXT = 4.5;
+const CSS_PATH = path.resolve(__dirname, "../../src/app/globals.css");
+
+type Rgb = [number, number, number];
+
+function parseHex(value: string): Rgb {
+  const hex = value.slice(1);
+  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+  if (!/^[0-9a-f]{6}$/i.test(full)) throw new Error(`Nieobsługiwany kolor hex: ${value}`);
+  return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255) as Rgb;
+}
+
+/** oklch → sRGB (0–1, z przycięciem do gamutu) według CSS Color 4. */
+function parseOklch(value: string): Rgb {
+  const match = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*\)$/i.exec(value);
+  if (!match) throw new Error(`Nieobsługiwany kolor oklch (albo z kryciem): ${value}`);
+  const l = Number(match[1]) / (match[2] ? 100 : 1);
+  const c = Number(match[3]);
+  const h = (Number(match[4]) * Math.PI) / 180;
+  const a = c * Math.cos(h);
+  const b = c * Math.sin(h);
+
+  const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+
+  const linear = [
+    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+  ];
+  return linear.map((v) => {
+    const clamped = Math.min(1, Math.max(0, v));
+    return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055;
+  }) as Rgb;
+}
+
+function parseColor(value: string): Rgb {
+  const v = value.trim();
+  if (v.startsWith("#")) return parseHex(v);
+  if (/^oklch\(/i.test(v)) return parseOklch(v);
+  throw new Error(`Nieobsługiwany format koloru: ${value}`);
+}
+
+function relativeLuminance([r, g, b]: Rgb): number {
+  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(parseColor(a));
+  const lb = relativeLuminance(parseColor(b));
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** Zmienne z wszystkich bloków o danym selektorze (później zdefiniowane wygrywają). */
+function readTokens(css: string, selector: ":root" | ".dark"): Record<string, string> {
+  const escaped = selector.replace(".", "\\.");
+  const blockRe = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, "g");
+  const tokens: Record<string, string> = {};
+  for (const block of css.matchAll(blockRe)) {
+    const body = (block[1] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const decl of body.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) {
+      const [, name, value] = decl;
+      if (name && value) tokens[name] = value.trim();
+    }
+  }
+  return tokens;
+}
+
+/** Wartość tokenu; brak tokenu to błąd testu, nie „undefined” w obliczeniu. */
+function token(tokens: Record<string, string>, name: string): string {
+  const value = tokens[name];
+  if (!value) throw new Error(`Brak tokenu --${name}`);
+  return value;
+}
+
+/** Pary [tekst, tło] używane przez komponenty shadcn i szablon strony. */
+const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
+  ["foreground", "background"],
+  ["foreground", "card"],
+  ["card-foreground", "card"],
+  ["popover-foreground", "popover"],
+  ["primary-foreground", "primary"],
+  ["primary", "background"],
+  ["primary", "card"],
+  ["secondary-foreground", "secondary"],
+  ["muted-foreground", "muted"],
+  ["muted-foreground", "background"],
+  ["muted-foreground", "card"],
+  ["accent-foreground", "accent"],
+  ["destructive-foreground", "destructive"],
+  ["destructive", "background"],
+  ["destructive", "card"],
+  ["sidebar-foreground", "sidebar"],
+  ["muted-foreground", "sidebar"],
+  ["sidebar-primary-foreground", "sidebar-primary"],
+  ["sidebar-accent-foreground", "sidebar-accent"],
+];
+
+const css = fs.readFileSync(CSS_PATH, "utf8");
+
+describe("liczydło kontrastu", () => {
+  it("czerń na bieli daje 21:1, kolor sam ze sobą 1:1", () => {
+    expect(contrastRatio("#000000", "#FFFFFF")).toBeCloseTo(21, 5);
+    expect(contrastRatio("#A9492A", "#A9492A")).toBeCloseTo(1, 5);
+  });
+
+  it("jest symetryczne i rozumie skrócony hex", () => {
+    expect(contrastRatio("#fff", "#2A211B")).toBeCloseTo(contrastRatio("#2A211B", "#FFFFFF"), 10);
+  });
+
+  it("oklch(1 0 0) i oklch(0 0 0) to biel i czerń, także z L w procentach", () => {
+    expect(contrastRatio("oklch(1 0 0)", "oklch(0 0 0)")).toBeCloseTo(21, 2);
+    expect(contrastRatio("oklch(100% 0 0)", "#FFFFFF")).toBeCloseTo(1, 2);
+  });
+
+  it("zgadza się z wartościami z makiety (README makiet 3.1)", () => {
+    // biały na terakocie „Pracowni” — 5,72:1; tekst na tle — 14,39:1
+    expect(contrastRatio("#FFFFFF", "#A9492A")).toBeCloseTo(5.72, 2);
+    expect(contrastRatio("#2A211B", "#F8F4EE")).toBeCloseTo(14.39, 2);
+    // dawna terakota #C4704B nie spełniała AA z białym tekstem
+    expect(contrastRatio("#FFFFFF", "#C4704B")).toBeLessThan(WCAG_AA_TEXT);
+  });
+
+  it("odrzuca kolor z kryciem i nieznany format", () => {
+    expect(() => parseColor("oklch(0.6 0.12 45 / 40%)")).toThrow(/oklch/);
+    expect(() => parseColor("rgb(0 0 0)")).toThrow(/format/);
+    expect(() => parseColor("#12345")).toThrow(/hex/);
+  });
+});
+
+describe.each([
+  ["jasny „Pracownia” (:root)", ":root" as const],
+  ["ciemny „Wieczór” (.dark)", ".dark" as const],
+])("motyw %s", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it("definiuje wszystkie tokeny par tekstowych", () => {
+    const missing = [...new Set(TEXT_PAIRS.flat())].filter((name) => !tokens[name]);
+    expect(missing).toEqual([]);
+  });
+
+  it.each(TEXT_PAIRS)("--%s na --%s ma co najmniej 4,5:1", (text, surface) => {
+    const textColor = token(tokens, text);
+    const surfaceColor = token(tokens, surface);
+    const ratio = contrastRatio(textColor, surfaceColor);
+    expect(
+      ratio,
+      `${text} ${textColor} na ${surface} ${surfaceColor}: ${ratio.toFixed(2)}:1`,
+    ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+});
+
+describe("tokeny wariantów z makiet 3.1", () => {
+  it("jasny motyw ma terakotę #A9492A z białym tekstem", () => {
+    const light = readTokens(css, ":root");
+    expect(token(light, "primary").toUpperCase()).toBe("#A9492A");
+    expect(token(light, "primary-foreground").toUpperCase()).toBe("#FFFFFF");
+    expect(token(light, "background").toUpperCase()).toBe("#F8F4EE");
+  });
+
+  it("ciemny motyw ma tło i akcent „Wieczoru”", () => {
+    const dark = readTokens(css, ".dark");
+    expect(token(dark, "background").toUpperCase()).toBe("#17131A");
+    expect(token(dark, "primary").toUpperCase()).toBe("#F0B7A0");
+    expect(token(dark, "primary-foreground").toUpperCase()).toBe("#2A1810");
+  });
+
+  it("ciemny blok z cieniami nie nadpisuje kolorów (bloki .dark się łączą)", () => {
+    const dark = readTokens(css, ".dark");
+    expect(dark["shadow-warm-md"]).toBeDefined();
+    expect(token(dark, "foreground").toUpperCase()).toBe("#F5EFF3");
+  });
+});
