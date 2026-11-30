@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 29.11.2026 · obowiązuje od: 29.11.2026
+export const DPA_CONTENT = `Wersja: 30.11.2026 · obowiązuje od: 30.11.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -131,7 +131,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ---
 
-## Załącznik A. Podprocesorzy (stan na 29.11.2026)
+## Załącznik A. Podprocesorzy (stan na 30.11.2026)
 
 Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wymienia też Upstash, Inc., który przetwarza wyłącznie dane techniczne ochrony przed nadużyciami w imieniu MyHelper jako administratora (§ 3), a nie dane powierzone przez Salon.
 

@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const PRIVACY_CONTENT = `Wersja: 29.11.2026 · obowiązuje od: 29.11.2026
+export const PRIVACY_CONTENT = `Wersja: 30.11.2026 · obowiązuje od: 30.11.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
