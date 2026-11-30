@@ -4,10 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Lock, Users, Clock, UserPlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
+import type { ResponsiveListColumn } from "@/components/data-list/responsive-list";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { PageShell } from "@/components/layout/page-shell";
-import { FormSkeleton, ListSkeleton, PageSkeleton } from "@/components/skeletons";
+import { FormSkeleton, PageSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,6 +49,130 @@ interface EmployeeDetail extends Employee {
 interface Service {
   id: string;
   name: string;
+}
+
+/** Kolor awatara, gdy pracownik nie ma własnego. */
+const FALLBACK_EMPLOYEE_COLOR = "#3b82f6";
+
+function EmployeeAvatar({ emp }: { emp: Employee }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-white font-semibold text-sm"
+      style={{ backgroundColor: emp.color || FALLBACK_EMPLOYEE_COLOR }}
+    >
+      {emp.firstName[0]}{emp.lastName[0]}
+    </div>
+  );
+}
+
+function EmployeeStatusBadge({ isActive }: { isActive: boolean }) {
+  return (
+    <Badge variant={isActive ? "default" : "secondary"}>
+      {isActive ? "Aktywny" : "Nieaktywny"}
+    </Badge>
+  );
+}
+
+/** Harmonogram i edycja — te same przyciski w wierszu tabeli i na karcie. */
+function EmployeeActions({ emp, onEdit }: { emp: Employee; onEdit: (emp: Employee) => void }) {
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <Button variant="outline" size="sm" asChild>
+        <Link href={`/dashboard/employees/${emp.id}/schedule`}>
+          <Clock className="h-4 w-4 mr-1" />
+          Harmonogram
+        </Link>
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        data-testid={`edit-employee-${emp.id}`}
+        aria-label="Edytuj pracownika"
+        onClick={() => onEdit(emp)}
+      >
+        <Pencil className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+}
+
+/** Komputer: kolumny tabeli pracowników. */
+function buildEmployeeColumns(
+  roleLabels: Record<string, string>,
+  onEdit: (emp: Employee) => void
+): ResponsiveListColumn<Employee>[] {
+  return [
+    {
+      key: "name",
+      header: "Pracownik",
+      cell: (emp) => (
+        <div className="flex items-center gap-3">
+          <EmployeeAvatar emp={emp} />
+          <span className="font-medium">
+            {emp.firstName} {emp.lastName}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      header: "Rola",
+      cell: (emp) => roleLabels[emp.role] || emp.role,
+    },
+    {
+      key: "email",
+      header: "E-mail",
+      className: "text-muted-foreground",
+      cell: (emp) => emp.email || <span aria-label="Brak">—</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (emp) => <EmployeeStatusBadge isActive={emp.isActive} />,
+    },
+    {
+      key: "actions",
+      header: "Akcje",
+      srOnlyHeader: true,
+      align: "right",
+      cell: (emp) => <EmployeeActions emp={emp} onEdit={onEdit} />,
+    },
+  ];
+}
+
+/** Telefon: karta pracownika. */
+function EmployeeCard({
+  emp,
+  roleLabel,
+  onEdit,
+}: {
+  emp: Employee;
+  roleLabel: string;
+  onEdit: (emp: Employee) => void;
+}) {
+  return (
+    <Card className="hover:shadow-md transition-shadow">
+      <CardContent className="flex items-center justify-between p-4">
+        <div className="flex items-center gap-4">
+          <EmployeeAvatar emp={emp} />
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-medium">
+                {emp.firstName} {emp.lastName}
+              </span>
+              <EmployeeStatusBadge isActive={emp.isActive} />
+            </div>
+            <div className="text-sm text-muted-foreground">
+              {roleLabel}
+              {emp.email && ` · ${emp.email}`}
+            </div>
+          </div>
+        </div>
+        <EmployeeActions emp={emp} onEdit={onEdit} />
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function EmployeesPage() {
@@ -289,7 +415,7 @@ function EmployeesPageInner() {
       }
     >
       {loading ? (
-        <ListSkeleton label="Ładowanie pracowników…" />
+        <ResponsiveListSkeleton label="Ładowanie pracowników…" columns={4} />
       ) : employees.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
@@ -306,53 +432,17 @@ function EmployeesPageInner() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {employees.map((emp) => (
-            <Card key={emp.id} className="hover:shadow-md transition-shadow">
-              <CardContent className="flex items-center justify-between p-4">
-                <div className="flex items-center gap-4">
-                  <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold text-sm"
-                    style={{ backgroundColor: emp.color || "#3b82f6" }}
-                  >
-                    {emp.firstName[0]}{emp.lastName[0]}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">
-                        {emp.firstName} {emp.lastName}
-                      </span>
-                      <Badge variant={emp.isActive ? "default" : "secondary"}>
-                        {emp.isActive ? "Aktywny" : "Nieaktywny"}
-                      </Badge>
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {roleLabels[emp.role] || emp.role}
-                      {emp.email && ` · ${emp.email}`}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={`/dashboard/employees/${emp.id}/schedule`}>
-                      <Clock className="h-4 w-4 mr-1" />
-                      Harmonogram
-                    </Link>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-testid={`edit-employee-${emp.id}`}
-                    aria-label="Edytuj pracownika"
-                    onClick={() => openEditDialog(emp)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <ResponsiveList
+          items={employees}
+          getKey={(emp) => emp.id}
+          columns={buildEmployeeColumns(roleLabels, openEditDialog)}
+          renderCard={(emp) => (
+            <EmployeeCard emp={emp} roleLabel={roleLabels[emp.role] || emp.role} onEdit={openEditDialog} />
+          )}
+          caption="Lista pracowników"
+          getRowProps={(emp) => ({ "data-testid": `employee-row-${emp.id}` })}
+          data-testid="employees-list"
+        />
       )}
 
       {/* Edit Employee Dialog */}

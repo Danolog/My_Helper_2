@@ -70,15 +70,16 @@ async function resetEditEmployee(page: Page, id: string, lastName: string) {
 }
 
 /**
- * Wiersz pracownika na liscie: najmniejszy element zawierajacy jego nazwe i jego
- * przycisk edycji — bez zalozen o liczbie poziomow DOM miedzy nimi.
+ * Wiersz pracownika na liscie: wiersz tabeli (komputer) albo element listy kart
+ * (telefon) zawierajacy jego nazwe i jego przycisk edycji. Na komputerze
+ * najmniejszy wspolny <div> nazwy i przycisku to cala tabela, wiec szukamy
+ * po <tr>/<li>, nie po <div>.
  */
 function employeeRow(page: Page, id: string, fullName: string) {
   return page
-    .locator('div')
+    .locator('tr, li')
     .filter({ has: page.getByText(fullName, { exact: true }) })
-    .filter({ has: page.getByTestId(`edit-employee-${id}`) })
-    .last();
+    .filter({ has: page.getByTestId(`edit-employee-${id}`) });
 }
 
 async function getEmployee(page: Page, id: string): Promise<EmployeeDetail> {
