@@ -543,7 +543,7 @@ describe("Strona ustawień płatności", () => {
         </RoleProvider>
       );
 
-      expect(screen.getByText("Brak uprawnien do tej sekcji")).toBeInTheDocument();
+      expect(screen.getByText("Brak uprawnień do tej sekcji")).toBeInTheDocument();
       expect(screen.queryByTestId("blik-deposit-section")).not.toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
     }

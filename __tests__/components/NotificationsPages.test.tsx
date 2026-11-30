@@ -140,7 +140,7 @@ describe("Ustawienia powiadomień (/dashboard/settings/notifications)", () => {
 
     // Rdzeń zostaje.
     expect(screen.getByText("Przypomnienia SMS")).toBeInTheDocument();
-    expect(screen.getByText("Potwierdzenia platnosci")).toBeInTheDocument();
+    expect(screen.getByText("Potwierdzenia płatności")).toBeInTheDocument();
     expect(screen.getAllByRole("switch")).toHaveLength(2);
 
     expect(screen.queryByText("Powiadomienia Push")).not.toBeInTheDocument();

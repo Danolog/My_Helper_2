@@ -68,7 +68,7 @@ export function CalendarGrid({
       ) : employees.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-96 text-center">
           <p className="text-muted-foreground mb-4">
-            Brak pracownikow w salonie. Dodaj pracownikow, aby korzystac z kalendarza.
+            Brak pracowników w salonie. Dodaj pracowników, aby korzystać z kalendarza.
           </p>
           <Button variant="outline">Dodaj pracownika</Button>
         </div>

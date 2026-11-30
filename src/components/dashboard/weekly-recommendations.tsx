@@ -78,7 +78,7 @@ const PRIORITY_BADGE_STYLES: Record<string, string> = {
 
 const PRIORITY_LABELS: Record<string, string> = {
   high: "Wysoki",
-  medium: "Sredni",
+  medium: "Średni",
   low: "Niski",
 };
 
@@ -100,8 +100,8 @@ export function WeeklyRecommendations() {
           setError("not-pro");
           return;
         }
-        const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-        throw new Error(err.error || "Nie udalo sie pobrac rekomendacji tygodniowych");
+        const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+        throw new Error(err.error || "Nie udało się pobrać rekomendacji tygodniowych");
       }
       const json = await res.json();
       setSummary(json.summary || null);
@@ -109,7 +109,7 @@ export function WeeklyRecommendations() {
       setDayBreakdown(json.dayBreakdown || []);
     } catch (e) {
       // Use functional updater to avoid stale closure over error state
-      setError(prev => prev === "not-pro" ? prev : (e instanceof Error ? e.message : "Wystapil nieoczekiwany blad"));
+      setError(prev => prev === "not-pro" ? prev : (e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"));
     } finally {
       setLoading(false);
     }
@@ -127,7 +127,7 @@ export function WeeklyRecommendations() {
         <CardContent className="py-8 flex items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-indigo-600 dark:text-indigo-400 mr-3" />
           <span className="text-sm text-muted-foreground">
-            Przygotowuje plan na przyszly tydzien...
+            Przygotowuje plan na przyszły tydzień...
           </span>
         </CardContent>
       </Card>
@@ -141,7 +141,7 @@ export function WeeklyRecommendations() {
           <ShieldAlert className="h-8 w-8 text-destructive mx-auto mb-2" />
           <p className="text-sm text-destructive mb-3">{error}</p>
           <Button variant="outline" size="sm" onClick={fetchWeeklyRecommendations}>
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
         </CardContent>
       </Card>
@@ -171,7 +171,7 @@ export function WeeklyRecommendations() {
             disabled={loading}
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-            Odswiez
+            Odśwież
           </Button>
         </div>
       </CardHeader>
@@ -190,9 +190,9 @@ export function WeeklyRecommendations() {
                 </div>
               </div>
               <div className="text-center p-2 rounded-lg bg-muted/50">
-                <div className="text-lg font-bold">{summary.estimatedRevenue.toFixed(0)} PLN</div>
+                <div className="text-lg font-bold">{summary.estimatedRevenue.toFixed(0)} zł</div>
                 <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                  Szac. przychod
+                  Szac. przychód
                 </div>
               </div>
               <div className="text-center p-2 rounded-lg bg-muted/50">
@@ -248,7 +248,7 @@ export function WeeklyRecommendations() {
           <div className="text-center py-4">
             <Zap className="h-8 w-8 text-green-500 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              Przyszly tydzien wyglada dobrze! Brak dodatkowych rekomendacji strategicznych.
+              Przyszły tydzień wygląda dobrze! Brak dodatkowych rekomendacji strategicznych.
             </p>
           </div>
         ) : (
@@ -311,12 +311,12 @@ export function WeeklyRecommendations() {
                 {expanded ? (
                   <>
                     <ChevronUp className="h-3.5 w-3.5 mr-1" />
-                    Pokaz mniej
+                    Pokaż mniej
                   </>
                 ) : (
                   <>
                     <ChevronDown className="h-3.5 w-3.5 mr-1" />
-                    Pokaz wszystkie ({recommendations.length})
+                    Pokaż wszystkie ({recommendations.length})
                   </>
                 )}
               </Button>

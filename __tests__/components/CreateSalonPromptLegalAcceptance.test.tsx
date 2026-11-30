@@ -65,7 +65,7 @@ const PUBLISHED: LegalDocuments = {
   dpa: { ...LEGAL_DOCUMENTS.dpa, version: DPA_V },
 };
 
-const CREATE_BUTTON = /Utworz salon z/;
+const CREATE_BUTTON = /Utwórz salon z/;
 const TERMS_BOX = /Akceptuję regulamin/;
 const DPA_BOX = /Akceptuję umowę powierzenia/;
 

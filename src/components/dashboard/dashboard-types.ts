@@ -89,7 +89,7 @@ export const STATUS_STYLES: Record<string, string> = {
 export const STATUS_LABELS: Record<string, string> = {
   scheduled: "Zaplanowana",
   confirmed: "Potwierdzona",
-  completed: "Zakonczona",
+  completed: "Zakończona",
   cancelled: "Anulowana",
-  no_show: "Nieobecnosc",
+  no_show: "Nieobecność",
 };

@@ -354,7 +354,7 @@ describe("EmployeePricingCard — dodawanie ceny", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Cena bazowa usługi: 100.00 PLN. Wprowadź cenę, która będzie stosowana zamiast niej dla tego pracownika.",
+        "Cena bazowa usługi: 100.00 zł. Wprowadź cenę, która będzie stosowana zamiast niej dla tego pracownika.",
       ),
     ).toBeInTheDocument();
   });
@@ -448,7 +448,7 @@ describe("EmployeePricingCard — teksty karty i usuwania", () => {
   it("pusta karta: komunikat i przycisk z polskimi znakami", () => {
     renderCard([]);
     expect(screen.getByTestId("no-employee-prices-message").textContent).toEqual(
-      "Brak indywidualnych cen. Wszyscy pracownicy stosują cenę bazową (100.00 PLN).",
+      "Brak indywidualnych cen. Wszyscy pracownicy stosują cenę bazową (100.00 zł).",
     );
     expect(
       screen.getByTestId("empty-state-add-employee-price-btn").textContent,

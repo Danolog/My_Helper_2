@@ -82,8 +82,8 @@ export function ClientList({
     return (
       <EmptyState
         icon={UserPlus}
-        title="Brak klientow"
-        description="Dodaj pierwszego klienta, aby rozpoczac."
+        title="Brak klientów"
+        description="Dodaj pierwszego klienta, aby rozpocząć."
         action={{
           label: "Dodaj klienta",
           icon: Plus,
@@ -98,10 +98,10 @@ export function ClientList({
     return (
       <EmptyState
         icon={Filter}
-        title="Brak wynikow"
-        description="Brak klientow pasujacych do wybranych filtrow."
+        title="Brak wyników"
+        description="Brak klientów pasujących do wybranych filtrów."
         action={{
-          label: "Wyczysc filtry",
+          label: "Wyczyść filtry",
           icon: X,
           onClick: onClearFilters,
           variant: "outline",
@@ -114,8 +114,8 @@ export function ClientList({
     return (
       <EmptyState
         icon={Search}
-        title="Brak wynikow wyszukiwania"
-        description={`Nie znaleziono klientow pasujacych do "${searchQuery}"`}
+        title="Brak wyników wyszukiwania"
+        description={`Nie znaleziono klientów pasujących do "${searchQuery}"`}
       />
     );
   }
@@ -124,9 +124,9 @@ export function ClientList({
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground mb-2" data-testid="clients-count-text">
         {hasActiveFilters
-          ? `Wyniki filtrowania: ${filteredClients.length} klientow`
+          ? `Wyniki filtrowania: ${filteredClients.length} klientów`
           : filteredClients.length === clients.length
-            ? `Liczba klientow: ${clients.length}`
+            ? `Liczba klientów: ${clients.length}`
             : `Wyniki wyszukiwania: ${filteredClients.length} z ${clients.length}`}
       </p>
       {filteredClients.map((client) => {

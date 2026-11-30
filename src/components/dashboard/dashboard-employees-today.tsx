@@ -23,7 +23,7 @@ export function DashboardEmployeesToday({ stats, statsLoading, statsError }: Sta
         {statsLoading ? (
           <div className="flex items-center justify-center py-6">
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground mr-2" />
-            <span className="text-sm text-muted-foreground">Ladowanie...</span>
+            <span className="text-sm text-muted-foreground">Ładowanie...</span>
           </div>
         ) : statsError ? (
           <p className="text-sm text-destructive py-4">{statsError}</p>
@@ -31,7 +31,7 @@ export function DashboardEmployeesToday({ stats, statsLoading, statsError }: Sta
           <div className="text-center py-6">
             <Users className="h-10 w-10 text-muted-foreground/40 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              Brak pracownikow w systemie
+              Brak pracowników w systemie
             </p>
           </div>
         ) : stats ? (

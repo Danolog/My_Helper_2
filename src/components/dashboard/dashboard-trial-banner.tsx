@@ -31,8 +31,8 @@ export function DashboardTrialBanner() {
             : "text-blue-800 dark:text-blue-200"
         }`}>
           {trialDaysRemaining <= 3
-            ? `Okres probny konczy sie za ${trialDaysRemaining} ${trialDaysRemaining === 1 ? "dzien" : "dni"}!`
-            : `Okres probny - pozostalo ${trialDaysRemaining} ${trialDaysRemaining === 1 ? "dzien" : "dni"}`
+            ? `Okres próbny kończy się za ${trialDaysRemaining} ${trialDaysRemaining === 1 ? "dzień" : "dni"}!`
+            : `Okres próbny - pozostało ${trialDaysRemaining} ${trialDaysRemaining === 1 ? "dzień" : "dni"}`
           }
         </p>
         <p className={`text-xs mt-0.5 ${
@@ -54,7 +54,7 @@ export function DashboardTrialBanner() {
           <CreditCard className="h-3 w-3 mr-2" />
           {trialDaysRemaining <= 3
             ? purchaseOpen ? "Wykup teraz" : "Szczegóły"
-            : "Zarzadzaj"}
+            : "Zarządzaj"}
         </Link>
       </Button>
     </div>

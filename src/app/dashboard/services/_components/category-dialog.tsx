@@ -43,8 +43,8 @@ export function CategoryDialog({
           </DialogTitle>
           <DialogDescription>
             {editingCategory
-              ? "Zmien nazwe kategorii uslug."
-              : "Podaj nazwe nowej kategorii uslug."}
+              ? "Zmień nazwę kategorii usług."
+              : "Podaj nazwę nowej kategorii usług."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
@@ -52,7 +52,7 @@ export function CategoryDialog({
             <Label htmlFor="category-name">Nazwa kategorii *</Label>
             <Input
               id="category-name"
-              placeholder="np. Uslugi fryzjerskie"
+              placeholder="np. Usługi fryzjerskie"
               value={categoryFormName}
               onChange={(e) => onCategoryFormNameChange(e.target.value)}
               data-testid="category-name-input"

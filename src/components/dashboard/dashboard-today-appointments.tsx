@@ -24,7 +24,7 @@ export function DashboardTodayAppointments({ stats, statsLoading, statsError }: 
           </CardTitle>
           <Button variant="outline" size="sm" asChild>
             <Link href="/dashboard/calendar">
-              Otworz kalendarz
+              Otwórz kalendarz
               <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
             </Link>
           </Button>
@@ -34,7 +34,7 @@ export function DashboardTodayAppointments({ stats, statsLoading, statsError }: 
         {statsLoading ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-5 w-5 animate-spin text-muted-foreground mr-2" />
-            <span className="text-sm text-muted-foreground">Ladowanie wizyt...</span>
+            <span className="text-sm text-muted-foreground">Ładowanie wizyt...</span>
           </div>
         ) : statsError ? (
           <p className="text-sm text-destructive py-4">{statsError}</p>
@@ -86,7 +86,7 @@ export function DashboardTodayAppointments({ stats, statsLoading, statsError }: 
                 {/* Price */}
                 <div className="shrink-0 text-right">
                   <div className="text-sm font-semibold">
-                    {appt.servicePrice.toFixed(0)} PLN
+                    {appt.servicePrice.toFixed(0)} zł
                   </div>
                 </div>
               </div>

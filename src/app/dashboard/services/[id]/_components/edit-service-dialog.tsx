@@ -65,17 +65,17 @@ export function EditServiceDialog({
     >
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Edytuj usluge</DialogTitle>
+          <DialogTitle>Edytuj usługę</DialogTitle>
           <DialogDescription>
-            Zmien szczegoly uslugi. Pola oznaczone * sa wymagane.
+            Zmień szczegóły usługi. Pola oznaczone * są wymagane.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
-            <Label htmlFor="edit-service-name">Nazwa uslugi *</Label>
+            <Label htmlFor="edit-service-name">Nazwa usługi *</Label>
             <Input
               id="edit-service-name"
-              placeholder="np. Strzyzenie meskie"
+              placeholder="np. Strzyżenie męskie"
               value={editServiceName}
               onChange={(e) => {
                 setEditServiceName(e.target.value);
@@ -121,7 +121,7 @@ export function EditServiceDialog({
             </div>
             <Textarea
               id="edit-service-description"
-              placeholder="Opis uslugi (opcjonalny) - uzyj AI, aby wygenerowac profesjonalny opis"
+              placeholder="Opis usługi (opcjonalny) - użyj AI, aby wygenerować profesjonalny opis"
               value={editServiceDescription}
               onChange={(e) => setEditServiceDescription(e.target.value)}
               data-testid="edit-service-description-input"
@@ -130,7 +130,7 @@ export function EditServiceDialog({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="edit-service-price">Cena bazowa (PLN) *</Label>
+              <Label htmlFor="edit-service-price">Cena bazowa (zł) *</Label>
               <Input
                 id="edit-service-price"
                 type="number"
@@ -197,7 +197,7 @@ export function EditServiceDialog({
               onCheckedChange={(checked) => setEditServiceIsActive(checked as boolean)}
             />
             <Label htmlFor="edit-service-active" className="cursor-pointer">
-              Usluga aktywna
+              Usługa aktywna
             </Label>
           </div>
         </div>

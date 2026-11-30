@@ -281,7 +281,7 @@ describe("strony zbiorcze i dawne adresy", () => {
   });
 
   it.each(["employee", "receptionist"] as const)(
-    "rola %s na stronie zbiorczej dostaje „Brak uprawnien”",
+    "rola %s na stronie zbiorczej dostaje „Brak uprawnień”",
     (role) => {
       render(
         <RoleProvider role={role}>
@@ -290,7 +290,7 @@ describe("strony zbiorcze i dawne adresy", () => {
         </RoleProvider>
       );
 
-      expect(screen.getAllByText("Brak uprawnien do tej sekcji")).toHaveLength(2);
+      expect(screen.getAllByText("Brak uprawnień do tej sekcji")).toHaveLength(2);
       expect(screen.queryAllByRole("link")).toHaveLength(0);
     }
   );

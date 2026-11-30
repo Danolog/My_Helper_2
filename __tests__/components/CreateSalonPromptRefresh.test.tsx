@@ -29,7 +29,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const CREATE_BUTTON = /Utworz salon z/;
+const CREATE_BUTTON = /Utwórz salon z/;
 const SESSION = { user: { name: "Anna", email: "anna@example.com" } };
 
 async function clickCreate() {
@@ -69,7 +69,7 @@ describe("CreateSalonPrompt bez onCreated", () => {
 
     await clickCreate();
 
-    expect(await screen.findByText("Nie udalo sie utworzyc salonu")).toBeInTheDocument();
+    expect(await screen.findByText("Nie udało się utworzyć salonu")).toBeInTheDocument();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
@@ -79,7 +79,7 @@ describe("CreateSalonPrompt bez onCreated", () => {
 
     await clickCreate();
 
-    expect(await screen.findByText("Wystapil blad polaczenia")).toBeInTheDocument();
+    expect(await screen.findByText("Wystąpił błąd połączenia")).toBeInTheDocument();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 });

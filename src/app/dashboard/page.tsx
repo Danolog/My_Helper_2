@@ -65,8 +65,8 @@ export default function DashboardPage() {
         // Step 1: Fetch the user's salon
         const salonRes = await fetch("/api/salons/mine", { signal: abortController.signal });
         if (!salonRes.ok) {
-          const err = await salonRes.json().catch(() => ({ error: "Blad serwera" }));
-          throw new Error(err.error || "Nie udalo sie pobrac salonu");
+          const err = await salonRes.json().catch(() => ({ error: "Błąd serwera" }));
+          throw new Error(err.error || "Nie udało się pobrać salonu");
         }
         const salonJson = await salonRes.json();
 
@@ -90,8 +90,8 @@ export default function DashboardPage() {
           { signal: abortController.signal }
         );
         if (!res.ok) {
-          const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-          throw new Error(err.error || "Nie udalo sie pobrac statystyk");
+          const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+          throw new Error(err.error || "Nie udało się pobrać statystyk");
         }
         const json = await res.json();
         if (json.success) {
@@ -101,7 +101,7 @@ export default function DashboardPage() {
         // Silently ignore aborted requests (component unmounted or deps changed)
         if (e instanceof Error && e.name === "AbortError") return;
         setStatsError(
-          e instanceof Error ? e.message : "Wystapil nieoczekiwany blad"
+          e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"
         );
       } finally {
         setStatsLoading(false);

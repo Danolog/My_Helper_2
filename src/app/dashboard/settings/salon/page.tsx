@@ -63,7 +63,7 @@ export default function SalonSettingsPage() {
           setIndustryType(data.salon.industryType || "");
         }
       } catch {
-        toast.error("Nie mozna zaladowac danych salonu");
+        toast.error("Nie można załadować danych salonu");
       } finally {
         setLoading(false);
       }
@@ -99,10 +99,10 @@ export default function SalonSettingsPage() {
         toast.success("Dane salonu zapisane!");
         setSalon(data.data);
       } else {
-        toast.error(data.error || "Blad zapisywania danych");
+        toast.error(data.error || "Błąd zapisywania danych");
       }
     } catch {
-      toast.error("Blad zapisywania danych");
+      toast.error("Błąd zapisywania danych");
     } finally {
       setSaving(false);
     }
@@ -113,7 +113,7 @@ export default function SalonSettingsPage() {
       <div className="container mx-auto p-6">
         <div className="flex justify-center items-center py-12">
           <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground mr-2" />
-          <span className="text-muted-foreground">Ladowanie danych salonu...</span>
+          <span className="text-muted-foreground">Ładowanie danych salonu...</span>
         </div>
       </div>
     );
@@ -126,7 +126,7 @@ export default function SalonSettingsPage() {
           <Building2 className="h-10 w-10 text-muted-foreground/40 mx-auto mb-3" />
           <p className="text-muted-foreground">Nie znaleziono salonu</p>
           <Button variant="outline" size="sm" className="mt-4" asChild>
-            <Link href="/dashboard">Powrot do dashboardu</Link>
+            <Link href="/dashboard">Powrót do dashboardu</Link>
           </Button>
         </div>
       </div>
@@ -209,7 +209,7 @@ export default function SalonSettingsPage() {
           </div>
 
           <div>
-            <Label htmlFor="salon-industry">Typ dzialalnosci</Label>
+            <Label htmlFor="salon-industry">Typ działalności</Label>
             <Select value={industryType} onValueChange={setIndustryType}>
               <SelectTrigger id="salon-industry">
                 <SelectValue placeholder="Wybierz typ" />

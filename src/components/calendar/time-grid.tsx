@@ -187,7 +187,7 @@ export function TimeGrid({
             >
               <div>{employee.firstName} {employee.lastName}</div>
               {empDayOff ? (
-                <div className="text-[10px] text-red-500 font-normal">Dzien wolny</div>
+                <div className="text-[10px] text-red-500 font-normal">Dzień wolny</div>
               ) : empSchedule ? (
                 <div className="text-[10px] text-muted-foreground font-normal">
                   {empSchedule.startTime} - {empSchedule.endTime}

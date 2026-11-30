@@ -33,10 +33,10 @@ export function TimeSlotsCard({
       <CardHeader>
         <div className="flex items-center gap-2">
           <Clock className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">{stepNumber}. Wybierz godzine</CardTitle>
+          <CardTitle className="text-lg">{stepNumber}. Wybierz godzinę</CardTitle>
           {slotsData && !slotsData.dayOff && (
             <Badge variant="outline" data-testid="available-slots-count">
-              {slotsData.slots.length} wolnych terminow
+              {slotsData.slots.length} wolnych terminów
             </Badge>
           )}
         </div>
@@ -44,7 +44,7 @@ export function TimeSlotsCard({
       <CardContent>
         {!selectedDate || !selectedEmployeeId ? (
           <p className="text-muted-foreground text-sm" data-testid="select-date-first-message">
-            Wybierz pracownika i date, aby zobaczyc dostepne godziny.
+            Wybierz pracownika i datę, aby zobaczyć dostępne godziny.
           </p>
         ) : loadingSlots ? (
           <div className="flex justify-center py-6">
@@ -112,7 +112,7 @@ function DayOffMessage({ message }: { message?: string | undefined }) {
         {message || "Pracownik nie pracuje w tym dniu"}
       </p>
       <p className="text-sm text-muted-foreground mt-1">
-        Wybierz inna date
+        Wybierz inną datę
       </p>
     </div>
   );
@@ -123,14 +123,14 @@ function NoSlotsMessage({ blockedRanges }: { blockedRanges?: AvailableSlotsData[
     <div className="text-center py-6" data-testid="no-slots-message">
       <Clock className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
       <p className="text-muted-foreground font-medium">
-        Brak wolnych terminow w tym dniu
+        Brak wolnych terminów w tym dniu
       </p>
       <p className="text-sm text-muted-foreground mt-1">
-        Wszystkie terminy sa zajete. Wybierz inna date.
+        Wszystkie terminy są zajęte. Wybierz inną datę.
       </p>
       {blockedRanges && blockedRanges.length > 0 && (
         <div className="mt-4 text-left">
-          <p className="text-xs text-muted-foreground mb-2 font-medium">Zajete terminy:</p>
+          <p className="text-xs text-muted-foreground mb-2 font-medium">Zajęte terminy:</p>
           {blockedRanges.map((range, i) => (
             <div key={i} className="text-xs text-muted-foreground flex items-center gap-1 mb-1">
               <span className="w-2 h-2 rounded-full bg-red-400 inline-block" />
@@ -146,7 +146,7 @@ function NoSlotsMessage({ blockedRanges }: { blockedRanges?: AvailableSlotsData[
 function BlockedRangesInfo({ blockedRanges }: { blockedRanges: NonNullable<AvailableSlotsData["blockedRanges"]> }) {
   return (
     <div className="mb-4 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-md border border-orange-200 dark:border-orange-800" data-testid="blocked-ranges-info">
-      <p className="text-xs font-medium text-orange-800 dark:text-orange-300 mb-1">Zajete terminy:</p>
+      <p className="text-xs font-medium text-orange-800 dark:text-orange-300 mb-1">Zajęte terminy:</p>
       {blockedRanges.map((range, i) => (
         <div key={i} className="text-xs text-orange-700 dark:text-orange-400 flex items-center gap-1 mb-0.5">
           <span className="w-1.5 h-1.5 rounded-full bg-orange-500 inline-block" />

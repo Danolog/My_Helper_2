@@ -304,7 +304,7 @@ describe("CalendarEventComponent", () => {
       />
     );
 
-    expect(screen.getByText("Zakonczona")).toBeInTheDocument();
+    expect(screen.getByText("Zakończona")).toBeInTheDocument();
   });
 
   it("shows status label for no_show events", () => {

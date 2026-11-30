@@ -28,7 +28,7 @@ export const DEFAULT_BIRTHDAY_SETTINGS: BirthdaySettings = {
   discountPercentage: 10,
   productName: "",
   customMessage:
-    "Wszystkiego najlepszego z okazji urodzin, {imie}! {salon} zyczy Ci wspanialego dnia!",
+    "Wszystkiego najlepszego z okazji urodzin, {imie}! {salon} życzy Ci wspaniałego dnia!",
   autoSend: false,
 };
 
@@ -37,7 +37,7 @@ export const DEFAULT_WE_MISS_YOU_SETTINGS: WeMissYouSettings = {
   enabled: false,
   inactiveDays: 30,
   customMessage:
-    "Czesc {imie}! Dawno Cie u nas nie widzielismy w {salon}. Minelo juz {dni} dni od Twojej ostatniej wizyty. Tesknimy! Zarezerwuj wizyte i wroc do nas.",
+    "Cześć {imie}! Dawno Cię u nas nie widzieliśmy w {salon}. Minęło już {dni} dni od Twojej ostatniej wizyty. Tęsknimy! Zarezerwuj wizytę i wróć do nas.",
   includeBookingLink: true,
   autoSend: false,
 };

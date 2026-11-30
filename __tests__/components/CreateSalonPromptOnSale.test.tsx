@@ -45,9 +45,9 @@ vi.mock("next/navigation", () => ({
 
 const BASIC_CARD = new RegExp(`^${PLANS.basic.name}`);
 const PRO_CARD = new RegExp(`^${PLANS.pro.name}`);
-const CREATE_BUTTON = /Utworz salon z/;
-const SHORT_TEXT = `Rozpocznij ${TRIAL_DAYS}-dniowy okres probny`;
-const LONG_TEXT = `Wybierz plan i rozpocznij ${TRIAL_DAYS}-dniowy okres probny`;
+const CREATE_BUTTON = /Utwórz salon z/;
+const SHORT_TEXT = `Rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`;
+const LONG_TEXT = `Wybierz plan i rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`;
 
 function renderPrompt() {
   const onCreated = vi.fn();

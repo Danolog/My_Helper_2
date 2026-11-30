@@ -27,10 +27,10 @@ export function RoleGate({
       <div className="flex max-w-md flex-col items-center gap-4 rounded-lg border border-dashed p-8 text-center">
         <ShieldX className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
         <div>
-          <h2 className="text-lg font-semibold">Brak uprawnien do tej sekcji</h2>
+          <h2 className="text-lg font-semibold">Brak uprawnień do tej sekcji</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ta sekcja nie jest dostepna dla Twojej roli. Skontaktuj sie z
-            wlascicielem salonu, jesli potrzebujesz dostepu.
+            Ta sekcja nie jest dostępna dla Twojej roli. Skontaktuj się z
+            właścicielem salonu, jeśli potrzebujesz dostępu.
           </p>
         </div>
       </div>

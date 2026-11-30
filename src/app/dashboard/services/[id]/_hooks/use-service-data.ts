@@ -60,12 +60,12 @@ export function useServiceData({
         if (data.success) {
           setService(data.data);
         } else {
-          toast.error("Nie znaleziono uslugi");
+          toast.error("Nie znaleziono usługi");
           router.replace("/dashboard/services");
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
-        toast.error("Blad podczas ladowania uslugi");
+        toast.error("Błąd podczas ładowania usługi");
       } finally {
         setLoading(false);
       }

@@ -26,7 +26,7 @@ export function BookingModeToggle({
         className="flex-1"
       >
         <Scissors className="w-4 h-4 mr-2" />
-        Pojedyncza usluga
+        Pojedyncza usługa
       </Button>
       <Button
         variant={bookingMode === "package" ? "default" : "outline"}
@@ -34,7 +34,7 @@ export function BookingModeToggle({
         className="flex-1"
       >
         <Package className="w-4 h-4 mr-2" />
-        Pakiet uslug ({packagesCount})
+        Pakiet usług ({packagesCount})
       </Button>
     </div>
   );

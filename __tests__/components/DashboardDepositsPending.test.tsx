@@ -17,7 +17,7 @@ vi.mock("@/hooks/use-tab-sync", () => ({
   },
 }));
 
-const ERROR_TEXT = "Nie udalo sie pobrac wizyt czekajacych na zadatek";
+const ERROR_TEXT = "Nie udało się pobrać wizyt czekających na zadatek";
 
 interface ApptOverrides {
   id?: string;
@@ -97,11 +97,11 @@ describe("DashboardDepositsPending", () => {
       renderCard();
 
       const card = await screen.findByTestId("deposits-pending");
-      expect(card).toHaveTextContent("Czekaja na zadatek");
+      expect(card).toHaveTextContent("Czekają na zadatek");
       expect(card).toHaveTextContent("Anna Nowak");
       expect(card).toHaveTextContent("Strzyzenie");
-      expect(card).toHaveTextContent("50.00 PLN");
-      expect(within(card).getByRole("link", { name: /Otworz kalendarz/ })).toHaveAttribute(
+      expect(card).toHaveTextContent("50.00 zł");
+      expect(within(card).getByRole("link", { name: /Otwórz kalendarz/ })).toHaveAttribute(
         "href",
         "/dashboard/calendar"
       );

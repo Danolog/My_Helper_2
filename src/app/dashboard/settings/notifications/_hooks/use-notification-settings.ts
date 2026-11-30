@@ -124,7 +124,7 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
         }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
-        toast.error("Nie mozna zaladowac ustawien powiadomien");
+        toast.error("Nie można załadować ustawień powiadomień");
       } finally {
         setLoading(false);
       }
@@ -167,10 +167,10 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
         setBirthdaySavedSuccessfully(true);
         setTimeout(() => setBirthdaySavedSuccessfully(false), 3000);
       } else {
-        toast.error(data.error || "Blad zapisywania ustawien");
+        toast.error(data.error || "Błąd zapisywania ustawień");
       }
     } catch {
-      toast.error("Blad zapisywania ustawien");
+      toast.error("Błąd zapisywania ustawień");
     } finally {
       setSavingBirthday(false);
     }
@@ -204,10 +204,10 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
         setWeMissYouSavedSuccessfully(true);
         setTimeout(() => setWeMissYouSavedSuccessfully(false), 3000);
       } else {
-        toast.error(data.error || "Blad zapisywania ustawien");
+        toast.error(data.error || "Błąd zapisywania ustawień");
       }
     } catch {
-      toast.error("Blad zapisywania ustawien");
+      toast.error("Błąd zapisywania ustawień");
     } finally {
       setSavingWeMissYou(false);
     }
@@ -229,14 +229,14 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
       );
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message || "Ustawienia kanalow zapisane!");
+        toast.success(data.message || "Ustawienia kanałów zapisane!");
         setChannelsSavedSuccessfully(true);
         setTimeout(() => setChannelsSavedSuccessfully(false), 3000);
       } else {
-        toast.error(data.error || "Blad zapisywania ustawien kanalow");
+        toast.error(data.error || "Błąd zapisywania ustawień kanałów");
       }
     } catch {
-      toast.error("Blad zapisywania ustawien kanalow");
+      toast.error("Błąd zapisywania ustawień kanałów");
     } finally {
       setSavingChannels(false);
     }

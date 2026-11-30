@@ -37,10 +37,10 @@ export default function ModulesSettingsPage() {
       if (data.success) {
         setModules(data.data);
       } else {
-        toast.error(data.error || "Nie udalo sie zaladowac ustawien");
+        toast.error(data.error || "Nie udało się załadować ustawień");
       }
     } catch {
-      toast.error("Nie udalo sie zaladowac ustawien");
+      toast.error("Nie udało się załadować ustawień");
     } finally {
       setModulesLoading(false);
     }
@@ -83,10 +83,10 @@ export default function ModulesSettingsPage() {
         // podniosly nowy stan (menu przefiltruje sie od razu).
         router.refresh();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac ustawien");
+        toast.error(data.error || "Nie udało się zapisać ustawień");
       }
     } catch {
-      toast.error("Blad zapisu ustawien");
+      toast.error("Błąd zapisu ustawień");
     } finally {
       setSaving(false);
     }
@@ -96,7 +96,7 @@ export default function ModulesSettingsPage() {
     return (
       <div className="container mx-auto p-6">
         <div className="flex justify-center items-center h-64">
-          <p className="text-muted-foreground">Ladowanie ustawien...</p>
+          <p className="text-muted-foreground">Ładowanie ustawień...</p>
         </div>
       </div>
     );
@@ -108,7 +108,7 @@ export default function ModulesSettingsPage() {
         <div className="max-w-3xl mx-auto text-center">
           <h1 className="text-2xl font-bold mb-2">Brak salonu</h1>
           <p className="text-muted-foreground">
-            Nie znaleziono salonu. Utworz salon, aby skonfigurowac moduly.
+            Nie znaleziono salonu. Utwórz salon, aby skonfigurować moduły.
           </p>
         </div>
       </div>
@@ -119,11 +119,11 @@ export default function ModulesSettingsPage() {
     return (
       <div className="container mx-auto p-6">
         <div className="max-w-3xl mx-auto text-center">
-          <h1 className="text-2xl font-bold mb-2">Blad ladowania</h1>
+          <h1 className="text-2xl font-bold mb-2">Błąd ładowania</h1>
           <p className="text-muted-foreground mb-4">
-            Nie udalo sie zaladowac ustawien modulow.
+            Nie udało się załadować ustawień modułów.
           </p>
-          <Button onClick={fetchModules}>Sprobuj ponownie</Button>
+          <Button onClick={fetchModules}>Spróbuj ponownie</Button>
         </div>
       </div>
     );
@@ -185,7 +185,7 @@ export default function ModulesSettingsPage() {
         <Button variant="ghost" asChild>
           <Link href="/dashboard/settings">
             <ArrowLeft className="w-4 h-4 mr-1" />
-            Powrot do ustawien
+            Powrót do ustawień
           </Link>
         </Button>
         <Button onClick={handleSave} disabled={saving} size="lg">

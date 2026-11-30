@@ -97,7 +97,7 @@ function LoyaltySettingsPageInner() {
         }
       }
     } catch {
-      toast.error("Nie udalo sie zaladowac ustawien");
+      toast.error("Nie udało się załadować ustawień");
     } finally {
       setSettingsLoading(false);
     }
@@ -137,10 +137,10 @@ function LoyaltySettingsPageInner() {
         setSavedSuccessfully(true);
         setTimeout(() => setSavedSuccessfully(false), 3000);
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac ustawien");
+        toast.error(data.error || "Nie udało się zapisać ustawień");
       }
     } catch {
-      toast.error("Blad zapisu ustawien");
+      toast.error("Błąd zapisu ustawień");
     } finally {
       setSaving(false);
     }
@@ -149,15 +149,15 @@ function LoyaltySettingsPageInner() {
   // Add reward tier
   const handleAddTier = () => {
     if (!newTier.name.trim()) {
-      toast.error("Podaj nazwe nagrody");
+      toast.error("Podaj nazwę nagrody");
       return;
     }
     if (newTier.pointsRequired < 1) {
-      toast.error("Minimalna liczba punktow to 1");
+      toast.error("Minimalna liczba punktów to 1");
       return;
     }
     if (newTier.rewardValue < 1) {
-      toast.error("Wartosc nagrody musi byc wieksza niz 0");
+      toast.error("Wartość nagrody musi być większa niż 0");
       return;
     }
 
@@ -179,7 +179,7 @@ function LoyaltySettingsPageInner() {
       description: "",
     });
     setShowAddTier(false);
-    toast.success(`Dodano nagrode: ${tier.name}`);
+    toast.success(`Dodano nagrodę: ${tier.name}`);
   };
 
   // Remove reward tier
@@ -188,7 +188,7 @@ function LoyaltySettingsPageInner() {
       ...prev,
       rewardTiers: prev.rewardTiers.filter((t) => t.id !== tierId),
     }));
-    toast.success("Nagroda usunieta");
+    toast.success("Nagroda usunięta");
   };
 
   const getRewardTypeLabel = (type: string) => {
@@ -196,7 +196,7 @@ function LoyaltySettingsPageInner() {
       case "discount":
         return "Rabat procentowy";
       case "free_service":
-        return "Darmowa usluga";
+        return "Darmowa usługa";
       case "product":
         return "Produkt gratis";
       default:
@@ -209,9 +209,9 @@ function LoyaltySettingsPageInner() {
       case "discount":
         return `${tier.rewardValue}% rabatu`;
       case "free_service":
-        return `Do ${tier.rewardValue} PLN`;
+        return `Do ${tier.rewardValue} zł`;
       case "product":
-        return `Do ${tier.rewardValue} PLN`;
+        return `Do ${tier.rewardValue} zł`;
       default:
         return `${tier.rewardValue}`;
     }
@@ -221,7 +221,7 @@ function LoyaltySettingsPageInner() {
     return (
       <div className="container mx-auto p-6">
         <div className="flex justify-center items-center h-64">
-          <p className="text-muted-foreground">Ladowanie ustawien...</p>
+          <p className="text-muted-foreground">Ładowanie ustawień...</p>
         </div>
       </div>
     );
@@ -233,7 +233,7 @@ function LoyaltySettingsPageInner() {
         <div className="max-w-3xl mx-auto text-center">
           <h1 className="text-2xl font-bold mb-2">Brak salonu</h1>
           <p className="text-muted-foreground">
-            Nie znaleziono salonu. Utwórz salon, aby skonfigurowac program lojalnosciowy.
+            Nie znaleziono salonu. Utwórz salon, aby skonfigurować program lojalnościowy.
           </p>
         </div>
       </div>
@@ -252,10 +252,10 @@ function LoyaltySettingsPageInner() {
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
             <Gift className="w-8 h-8 text-primary" />
-            Program lojalnosciowy
+            Program lojalnościowy
           </h1>
           <p className="text-muted-foreground mt-1">
-            Konfiguracja systemu punktow i nagrod dla klientow
+            Konfiguracja systemu punktów i nagród dla klientów
           </p>
         </div>
       </div>
@@ -275,8 +275,8 @@ function LoyaltySettingsPageInner() {
               </h2>
               <p className="text-sm text-muted-foreground">
                 {settings.enabled
-                  ? "Klienci zbieraja punkty za wizyty"
-                  : "Wlacz program, aby klienci mogli zbierac punkty"}
+                  ? "Klienci zbierają punkty za wizyty"
+                  : "Włącz program, aby klienci mogli zbierać punkty"}
               </p>
             </div>
           </div>
@@ -286,7 +286,7 @@ function LoyaltySettingsPageInner() {
               setSettings((prev) => ({ ...prev, enabled: !prev.enabled }))
             }
           >
-            {settings.enabled ? "Wylacz" : "Wlacz program"}
+            {settings.enabled ? "Wyłącz" : "Włącz program"}
           </Button>
         </div>
       </div>
@@ -295,14 +295,14 @@ function LoyaltySettingsPageInner() {
       <div className="border border-border rounded-lg p-6 mb-6">
         <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
           <Coins className="w-5 h-5 text-primary" />
-          Konfiguracja punktow
+          Konfiguracja punktów
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <Label htmlFor="pointsPerUnit">Punkty za jednostke walutowa</Label>
+            <Label htmlFor="pointsPerUnit">Punkty za jednostkę walutowa</Label>
             <p className="text-sm text-muted-foreground mb-2">
-              Ile punktow klient otrzymuje
+              Ile punktów klient otrzymuje
             </p>
             <Input
               id="pointsPerUnit"
@@ -319,9 +319,9 @@ function LoyaltySettingsPageInner() {
             />
           </div>
           <div>
-            <Label htmlFor="currencyUnit">Za kazde (PLN)</Label>
+            <Label htmlFor="currencyUnit">Za każde (zł)</Label>
             <p className="text-sm text-muted-foreground mb-2">
-              Za ile PLN wydanych przyznawany jest punkt
+              Za ile zł wydanych przyznawany jest punkt
             </p>
             <Input
               id="currencyUnit"
@@ -342,10 +342,10 @@ function LoyaltySettingsPageInner() {
         <div className="mt-4 p-3 bg-muted rounded-md">
           <p className="text-sm">
             <Star className="w-4 h-4 inline mr-1 text-yellow-500" />
-            Przyklad: Klient placi <strong>100 PLN</strong> za wizyte i otrzymuje{" "}
+            Przykład: Klient placi <strong>100 zł</strong> za wizytę i otrzymuje{" "}
             <strong>
               {Math.floor(100 / settings.currencyUnit) * settings.pointsPerCurrencyUnit}{" "}
-              punktow
+              punktów
             </strong>
           </p>
         </div>
@@ -355,31 +355,31 @@ function LoyaltySettingsPageInner() {
       <div className="border border-border rounded-lg p-6 mb-6">
         <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
           <Timer className="w-5 h-5 text-primary" />
-          Waznosc punktow
+          Ważność punktów
         </h2>
 
         <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="font-medium">Czy punkty wygasaja?</p>
+            <p className="font-medium">Czy punkty wygasają?</p>
             <p className="text-sm text-muted-foreground">
               {expiryEnabled
-                ? "Punkty wygasna po okreslonym czasie"
-                : "Punkty nigdy nie wygasaja"}
+                ? "Punkty wygasną po określonym czasie"
+                : "Punkty nigdy nie wygasają"}
             </p>
           </div>
           <Button
             variant="outline"
             onClick={() => setExpiryEnabled(!expiryEnabled)}
           >
-            {expiryEnabled ? "Wylacz wygasanie" : "Wlacz wygasanie"}
+            {expiryEnabled ? "Wyłącz wygasanie" : "Włącz wygasanie"}
           </Button>
         </div>
 
         {expiryEnabled && (
           <div>
-            <Label htmlFor="expiryDays">Waznosc punktow (dni)</Label>
+            <Label htmlFor="expiryDays">Ważność punktów (dni)</Label>
             <p className="text-sm text-muted-foreground mb-2">
-              Po ilu dniach bezczynnosci punkty wygasaja (min. 30, max. 3650)
+              Po ilu dniach bezczynności punkty wygasają (min. 30, max. 3650)
             </p>
             <Input
               id="expiryDays"
@@ -405,7 +405,7 @@ function LoyaltySettingsPageInner() {
             onClick={() => setShowAddTier(!showAddTier)}
           >
             <Plus className="w-4 h-4 mr-1" />
-            Dodaj nagrode
+            Dodaj nagrodę
           </Button>
         </div>
 
@@ -454,7 +454,7 @@ function LoyaltySettingsPageInner() {
                   }
                 >
                   <option value="discount">Rabat procentowy</option>
-                  <option value="free_service">Darmowa usluga</option>
+                  <option value="free_service">Darmowa usługa</option>
                   <option value="product">Produkt gratis</option>
                 </select>
               </div>
@@ -462,7 +462,7 @@ function LoyaltySettingsPageInner() {
                 <Label htmlFor="tierValue">
                   {newTier.rewardType === "discount"
                     ? "Rabat (%)"
-                    : "Wartosc (PLN)"}
+                    : "Wartość (zł)"}
                 </Label>
                 <Input
                   id="tierValue"
@@ -508,7 +508,7 @@ function LoyaltySettingsPageInner() {
         {settings.rewardTiers.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <Award className="w-12 h-12 mx-auto mb-2 opacity-30" />
-            <p>Brak nagrod. Dodaj pierwsza nagrode.</p>
+            <p>Brak nagród. Dodaj pierwszą nagrodę.</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -554,7 +554,7 @@ function LoyaltySettingsPageInner() {
         <Button variant="ghost" asChild>
           <Link href="/dashboard">
             <ArrowLeft className="w-4 h-4 mr-1" />
-            Powrot do dashboardu
+            Powrót do dashboardu
           </Link>
         </Button>
         <Button onClick={handleSave} disabled={saving} size="lg">

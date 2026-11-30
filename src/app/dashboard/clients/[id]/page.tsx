@@ -112,7 +112,7 @@ export default function ClientProfilePage() {
       }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      toast.error("Blad podczas ladowania danych klienta");
+      toast.error("Błąd podczas ładowania danych klienta");
     } finally {
       setLoading(false);
     }
@@ -174,13 +174,13 @@ export default function ClientProfilePage() {
     // Validate required fields with inline errors
     const errors: Record<string, string> = {};
     if (!formFirstName.trim()) {
-      errors.firstName = "Wpisz imie klienta, np. Anna";
+      errors.firstName = "Wpisz imię klienta, np. Anna";
     }
     if (!formLastName.trim()) {
       errors.lastName = "Wpisz nazwisko klienta, np. Kowalska";
     }
     if (formEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim())) {
-      errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl";
+      errors.email = "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl";
     }
     if (formPhone.trim()) {
       const phoneError = validatePhone(formPhone);
@@ -190,7 +190,7 @@ export default function ClientProfilePage() {
     }
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) {
-      toast.error("Wypelnij wszystkie wymagane pola");
+      toast.error("Wypełnij wszystkie wymagane pola");
       return;
     }
 
@@ -247,7 +247,7 @@ export default function ClientProfilePage() {
         setFormRequireDeposit(updatedClient.requireDeposit ?? false);
         setFormDepositType(updatedClient.depositType || "percentage");
         setFormDepositValue(updatedClient.depositValue || "");
-        toast.success("Dane klienta zostaly zapisane");
+        toast.success("Dane klienta zostały zapisane");
       } else if (isDepositsDisabled) {
         toast.error(CLIENT_DEPOSITS_DISABLED_MESSAGE);
       } else if (data.code === HEALTH_DATA_CONSENT_REQUIRED) {
@@ -256,10 +256,10 @@ export default function ClientProfilePage() {
         setHealthConsentError(message);
         toast.error(data.error);
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac danych klienta");
+        toast.error(data.error || "Nie udało się zapisać danych klienta");
       }
     } catch {
-      toast.error("Blad podczas zapisywania danych klienta");
+      toast.error("Błąd podczas zapisywania danych klienta");
     } finally {
       setSaving(false);
     }
@@ -280,7 +280,7 @@ export default function ClientProfilePage() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarzadzac klientami
+            Musisz się zalogować, aby zarządzać klientami
           </p>
         </div>
       </div>
@@ -364,7 +364,7 @@ export default function ClientProfilePage() {
           {loyaltyEnabled && (
             <TabsTrigger value="loyalty" data-testid="tab-loyalty">
               <Award className="h-4 w-4 mr-1" />
-              Punkty lojalnosciowe
+              Punkty lojalnościowe
             </TabsTrigger>
           )}
         </TabsList>

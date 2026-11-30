@@ -7,11 +7,11 @@ import { useSession } from "@/lib/auth-client";
 
 export const DAY_NAMES = [
   "Niedziela",
-  "Poniedzialek",
+  "Poniedziałek",
   "Wtorek",
-  "Sroda",
+  "Środa",
   "Czwartek",
-  "Piatek",
+  "Piątek",
   "Sobota",
 ];
 
@@ -52,7 +52,7 @@ export const DEFAULT_SCHEDULE: DaySchedule[] = [
 
 export const BLOCK_TYPE_LABELS: Record<string, string> = {
   vacation: "Urlop",
-  holiday: "Dzien wolny",
+  holiday: "Dzień wolny",
   break: "Przerwa",
   personal: "Czas osobisty",
   other: "Inne",
@@ -191,7 +191,7 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
-        toast.error("Nie udalo sie pobrac danych");
+        toast.error("Nie udało się pobrać danych");
       } finally {
         setLoading(false);
       }
@@ -228,8 +228,8 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
   const handleSave = async () => {
     for (const day of schedule) {
       if (!day.isDayOff && day.startTime >= day.endTime) {
-        toast.error(`Bledne godziny dla ${DAY_NAMES[day.dayOfWeek]}`, {
-          description: "Godzina rozpoczecia musi byc wczesniejsza niz zakonczenia",
+        toast.error(`Błędne godziny dla ${DAY_NAMES[day.dayOfWeek]}`, {
+          description: "Godzina rozpoczęcia musi być wcześniejsza niż zakończenia",
         });
         return;
       }
@@ -253,12 +253,12 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
           description: data.message,
         });
       } else {
-        toast.error("Nie udalo sie zapisac harmonogramu", {
+        toast.error("Nie udało się zapisać harmonogramu", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Wystapil blad podczas zapisu");
+      toast.error("Wystąpił błąd podczas zapisu");
     } finally {
       setSaving(false);
     }
@@ -266,7 +266,7 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
 
   const handleAddVacation = async () => {
     if (!newVacation.startDate || !newVacation.endDate) {
-      toast.error("Podaj daty rozpoczecia i zakonczenia");
+      toast.error("Podaj daty rozpoczęcia i zakończenia");
       return;
     }
 
@@ -274,7 +274,7 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
     const endTime = new Date(newVacation.endDate + "T23:59:59");
 
     if (startTime > endTime) {
-      toast.error("Data rozpoczecia musi byc przed data zakonczenia");
+      toast.error("Data rozpoczęcia musi być przed data zakończenia");
       return;
     }
 
@@ -294,19 +294,19 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
 
       const data = await res.json();
       if (data.success) {
-        toast.success("Dodano urlop/dzien wolny!", {
+        toast.success("Dodano urlop/dzień wolny!", {
           description: `${BLOCK_TYPE_LABELS[newVacation.blockType]} od ${newVacation.startDate} do ${newVacation.endDate}`,
         });
         setShowAddVacation(false);
         setNewVacation({ startDate: "", endDate: "", blockType: "vacation", reason: "" });
         fetchTimeBlocks();
       } else {
-        toast.error("Nie udalo sie dodac", {
+        toast.error("Nie udało się dodać", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Wystapil blad podczas dodawania");
+      toast.error("Wystąpił błąd podczas dodawania");
     } finally {
       setSavingVacation(false);
     }
@@ -321,15 +321,15 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
 
       const data = await res.json();
       if (data.success) {
-        toast.success("Usunieto urlop/dzien wolny");
+        toast.success("Usunięto urlop/dzień wolny");
         fetchTimeBlocks();
       } else {
-        toast.error("Nie udalo sie usunac", {
+        toast.error("Nie udało się usunąć", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Wystapil blad podczas usuwania");
+      toast.error("Wystąpił błąd podczas usuwania");
     } finally {
       setDeletingBlockId(null);
     }
@@ -347,7 +347,7 @@ export function useScheduleData(employeeId: string): UseScheduleDataReturn {
     const start = new Date(startStr);
     const end = new Date(endStr);
     const diffDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-    return `${formatBlockDate(startStr)} - ${formatBlockDate(endStr)} (${diffDays} ${diffDays === 1 ? "dzien" : "dni"})`;
+    return `${formatBlockDate(startStr)} - ${formatBlockDate(endStr)} (${diffDays} ${diffDays === 1 ? "dzień" : "dni"})`;
   };
 
   const isBlockUpcoming = (endStr: string) => {

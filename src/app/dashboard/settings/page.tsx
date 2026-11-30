@@ -19,14 +19,14 @@ import { Button } from "@/components/ui/button";
 
 const SETTINGS_ITEMS = [
   {
-    label: "Moduly",
-    description: "Wlacz tylko te funkcje, ktorych uzywasz w salonie",
+    label: "Moduły",
+    description: "Włącz tylko te funkcje, których używasz w salonie",
     href: "/dashboard/settings/modules",
     icon: Blocks,
   },
   {
     label: "Dane salonu",
-    description: "Nazwa, adres, telefon i typ dzialalnosci salonu",
+    description: "Nazwa, adres, telefon i typ działalności salonu",
     href: "/dashboard/settings/salon",
     icon: Building2,
   },
@@ -55,15 +55,15 @@ const SETTINGS_ITEMS = [
     icon: Sparkles,
   },
   {
-    label: "Program lojalnosciowy",
-    description: "Konfiguracja systemu punktow i nagrod dla klientow",
+    label: "Program lojalnościowy",
+    description: "Konfiguracja systemu punktów i nagród dla klientów",
     href: "/dashboard/settings/loyalty",
     icon: Gift,
     moduleKey: "loyalty" as const,
   },
   {
     label: "Subskrypcja",
-    description: "Zarzadzaj planem subskrypcji i platnosciami",
+    description: "Zarządzaj planem subskrypcji i płatnościami",
     href: "/dashboard/subscription",
     icon: Crown,
   },

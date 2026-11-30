@@ -60,7 +60,7 @@ export function ScheduleTimeBlocks({
               <CardTitle>Urlopy i dni wolne</CardTitle>
               <CardDescription>
                 Zaplanuj urlopy, dni wolne i inne blokady czasu.
-                Rezerwacje nie beda mozliwe w wybranych terminach.
+                Rezerwacje nie będą możliwe w wybranych terminach.
               </CardDescription>
             </div>
           </div>
@@ -78,10 +78,10 @@ export function ScheduleTimeBlocks({
         {/* Add vacation form */}
         {showAddVacation && (
           <div className="mb-6 p-4 rounded-lg border border-dashed border-primary/50 bg-primary/5">
-            <h4 className="font-medium mb-3">Nowy urlop / dzien wolny</h4>
+            <h4 className="font-medium mb-3">Nowy urlop / dzień wolny</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
-                <Label htmlFor="vacationStart">Data rozpoczecia</Label>
+                <Label htmlFor="vacationStart">Data rozpoczęcia</Label>
                 <Input
                   id="vacationStart"
                   type="date"
@@ -93,7 +93,7 @@ export function ScheduleTimeBlocks({
                 />
               </div>
               <div>
-                <Label htmlFor="vacationEnd">Data zakonczenia</Label>
+                <Label htmlFor="vacationEnd">Data zakończenia</Label>
                 <Input
                   id="vacationEnd"
                   type="date"
@@ -117,13 +117,13 @@ export function ScheduleTimeBlocks({
                   className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <option value="vacation">Urlop</option>
-                  <option value="holiday">Dzien wolny</option>
+                  <option value="holiday">Dzień wolny</option>
                   <option value="personal">Czas osobisty</option>
                   <option value="other">Inne</option>
                 </select>
               </div>
               <div>
-                <Label htmlFor="vacationReason">Powod (opcjonalnie)</Label>
+                <Label htmlFor="vacationReason">Powód (opcjonalnie)</Label>
                 <Input
                   id="vacationReason"
                   type="text"
@@ -146,7 +146,7 @@ export function ScheduleTimeBlocks({
                 ) : (
                   <>
                     <CheckCircle2 className="h-4 w-4 mr-1" />
-                    Potwierdz
+                    Potwierdź
                   </>
                 )}
               </Button>
@@ -172,9 +172,9 @@ export function ScheduleTimeBlocks({
         ) : timeBlocksList.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <Palmtree className="h-10 w-10 mx-auto mb-3 opacity-30" />
-            <p>Brak zaplanowanych urlopow i dni wolnych</p>
+            <p>Brak zaplanowanych urlopów i dni wolnych</p>
             <p className="text-sm mt-1">
-              Kliknij &quot;Dodaj urlop&quot; aby dodac nowy
+              Kliknij &quot;Dodaj urlop&quot; aby dodać nowy
             </p>
           </div>
         ) : (
@@ -182,7 +182,7 @@ export function ScheduleTimeBlocks({
             {upcomingBlocks.length > 0 && (
               <>
                 <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                  Nadchodzace
+                  Nadchodzące
                 </h4>
                 {upcomingBlocks.map((block) => (
                   <TimeBlockRow
@@ -199,7 +199,7 @@ export function ScheduleTimeBlocks({
             {pastBlocks.length > 0 && (
               <>
                 <h4 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mt-4 mb-2">
-                  Przeszle
+                  Przeszłe
                 </h4>
                 {pastBlocks.map((block) => (
                   <TimeBlockRow

@@ -130,8 +130,8 @@ function navButtons(page: Page) {
 
 function viewButtons(page: Page) {
   return {
-    day: page.getByRole('button', { name: 'Dzien', exact: true }),
-    week: page.getByRole('button', { name: 'Tydzien', exact: true }),
+    day: page.getByRole('button', { name: 'Dzień', exact: true }),
+    week: page.getByRole('button', { name: 'Tydzień', exact: true }),
   };
 }
 

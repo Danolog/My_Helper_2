@@ -37,7 +37,7 @@ export function ServiceSelectCard({
       <CardHeader>
         <div className="flex items-center gap-2">
           <Scissors className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">2. Wybierz usluge</CardTitle>
+          <CardTitle className="text-lg">2. Wybierz usługę</CardTitle>
         </div>
       </CardHeader>
       <CardContent>
@@ -51,12 +51,12 @@ export function ServiceSelectCard({
             onValueChange={onServiceChange}
           >
             <SelectTrigger data-testid="booking-service-select">
-              <SelectValue placeholder="Wybierz usluge..." />
+              <SelectValue placeholder="Wybierz usługę..." />
             </SelectTrigger>
             <SelectContent>
               {services.map((svc) => (
                 <SelectItem key={svc.id} value={svc.id}>
-                  {svc.name} - {parseFloat(svc.basePrice).toFixed(2)} PLN ({svc.baseDuration} min)
+                  {svc.name} - {parseFloat(svc.basePrice).toFixed(2)} zł ({svc.baseDuration} min)
                 </SelectItem>
               ))}
             </SelectContent>
@@ -66,7 +66,7 @@ export function ServiceSelectCard({
           <div className="mt-3 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">{selectedService.name}</span>
             {" "}&bull;{" "}
-            {parseFloat(selectedService.basePrice).toFixed(2)} PLN
+            {parseFloat(selectedService.basePrice).toFixed(2)} zł
             {" "}&bull;{" "}
             {selectedService.baseDuration} min
           </div>
@@ -103,21 +103,21 @@ function PromotionIndicator({ promoCheck }: { promoCheck: PromotionCheck }) {
         {promoCheck.eligible ? (
           <>
             <p className="font-semibold text-green-800 dark:text-green-300">
-              Promocja 2+1: {promoCheck.discountPercent}% znizki!
+              Promocja 2+1: {promoCheck.discountPercent}% zniżki!
             </p>
             <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
               {promoCheck.promotionName} - Cena po rabacie:{" "}
-              <span className="font-bold">{promoCheck.finalPrice?.toFixed(2)} PLN</span>
-              {" "}(zamiast {promoCheck.originalPrice?.toFixed(2)} PLN)
+              <span className="font-bold">{promoCheck.finalPrice?.toFixed(2)} zł</span>
+              {" "}(zamiast {promoCheck.originalPrice?.toFixed(2)} zł)
             </p>
           </>
         ) : promoCheck.remainingForPromo !== undefined ? (
           <>
             <p className="text-blue-800 dark:text-blue-300">
-              Promocja 2+1 dostepna!
+              Promocja 2+1 dostępna!
             </p>
             <p className="text-blue-700 dark:text-blue-400 text-xs mt-0.5">
-              Jeszcze {promoCheck.remainingForPromo} wizyt(y) do darmowej uslugi
+              Jeszcze {promoCheck.remainingForPromo} wizyt(y) do darmowej usługi
               {promoCheck.promotionName ? ` (${promoCheck.promotionName})` : ""}
             </p>
           </>

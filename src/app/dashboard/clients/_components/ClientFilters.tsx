@@ -115,7 +115,7 @@ export function ClientFilters({
             className="text-muted-foreground hover:text-foreground"
           >
             <X className="h-4 w-4 mr-1" />
-            Wyczysc filtry
+            Wyczyść filtry
           </Button>
         )}
       </div>
@@ -247,7 +247,7 @@ export function ClientFilters({
                   data-testid="clear-filters-panel-btn"
                 >
                   <X className="h-4 w-4 mr-2" />
-                  Wyczysc
+                  Wyczyść
                 </Button>
               </div>
             </div>

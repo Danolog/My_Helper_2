@@ -24,7 +24,7 @@ export function CategoriesTab({
     <>
       <div className="flex justify-between items-center mb-4">
         <p className="text-sm text-muted-foreground">
-          Zarzadzaj kategoriami uslug salonu
+          Zarządzaj kategoriami usług salonu
         </p>
         <Button
           onClick={onAddCategory}
@@ -40,7 +40,7 @@ export function CategoriesTab({
           <CardContent className="flex flex-col items-center justify-center py-12">
             <FolderOpen className="w-12 h-12 text-muted-foreground mb-4" />
             <p className="text-muted-foreground mb-4">
-              Brak kategorii. Dodaj pierwsza kategorie, aby organizowac uslugi.
+              Brak kategorii. Dodaj pierwszą kategorię, aby organizować usługi.
             </p>
             <Button
               onClick={onAddCategory}
@@ -69,10 +69,10 @@ export function CategoriesTab({
                       </span>
                       <p className="text-sm text-muted-foreground">
                         {serviceCount === 0
-                          ? "Brak uslug"
+                          ? "Brak usług"
                           : serviceCount === 1
-                          ? "1 usluga"
-                          : `${serviceCount} uslug`}
+                          ? "1 usługa"
+                          : `${serviceCount} usług`}
                       </p>
                     </div>
                   </div>

@@ -91,7 +91,7 @@ async function getEmployee(page: Page, id: string): Promise<EmployeeDetail> {
 async function openEditDialog(page: Page, id: string) {
   await page.getByTestId(`edit-employee-${id}`).click();
   const dialog = page.getByRole('dialog', { name: 'Edytuj pracownika' });
-  await expect(dialog.getByLabel('Imie *')).toHaveValue(TEST_FIRST_NAME, { timeout: 15000 });
+  await expect(dialog.getByLabel('Imię *')).toHaveValue(TEST_FIRST_NAME, { timeout: 15000 });
   return dialog;
 }
 

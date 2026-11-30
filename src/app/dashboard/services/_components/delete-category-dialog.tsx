@@ -34,14 +34,14 @@ export function DeleteCategoryDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Usunac kategorie?</AlertDialogTitle>
+          <AlertDialogTitle>Usunąć kategorie?</AlertDialogTitle>
           <AlertDialogDescription>
             {(() => {
               if (!category) return "";
               if (serviceCount > 0) {
-                return `Nie mozna usunac kategorii "${category.name}" - ${serviceCount} uslug jest do niej przypisanych. Najpierw przenies uslugi do innej kategorii.`;
+                return `Nie można usunąć kategorii "${category.name}" - ${serviceCount} usług jest do niej przypisanych. Najpierw przenieś usługi do innej kategorii.`;
               }
-              return `Czy na pewno chcesz usunac kategorie "${category.name}"? Ta operacja jest nieodwracalna.`;
+              return `Czy na pewno chcesz usunąć kategorie "${category.name}"? Ta operacja jest nieodwracalna.`;
             })()}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -56,7 +56,7 @@ export function DeleteCategoryDialog({
               className="bg-destructive text-white hover:bg-destructive/90"
               data-testid="confirm-delete-category-btn"
             >
-              {deletingCategory ? "Usuwanie..." : "Usun kategorie"}
+              {deletingCategory ? "Usuwanie..." : "Usuń kategorie"}
             </AlertDialogAction>
           )}
         </AlertDialogFooter>

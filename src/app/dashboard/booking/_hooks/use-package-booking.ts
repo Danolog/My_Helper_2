@@ -136,7 +136,7 @@ export function usePackageBooking({ salonId, selectedClientId }: UsePackageBooki
   const handleBookPackage = async () => {
     const selectedPackage = availablePackages.find((p) => p.id === selectedPackageId);
     if (!selectedPackage || !packageEmployeeId || !packageDate || !packageTimeSlot) {
-      toast.error("Wypelnij wszystkie wymagane pola");
+      toast.error("Wypełnij wszystkie wymagane pola");
       return;
     }
 
@@ -159,17 +159,17 @@ export function usePackageBooking({ salonId, selectedClientId }: UsePackageBooki
       const data = await res.json();
       if (data.success) {
         toast.success(
-          `Pakiet "${data.data.packageName}" zarezerwowany! ${data.data.appointments.length} wizyt utworzonych. Cena: ${data.data.packagePrice.toFixed(2)} PLN (oszczednosc: ${data.data.savings.toFixed(2)} PLN)`,
+          `Pakiet "${data.data.packageName}" zarezerwowany! ${data.data.appointments.length} wizyt utworzonych. Cena: ${data.data.packagePrice.toFixed(2)} zł (oszczędność: ${data.data.savings.toFixed(2)} zł)`,
           { duration: 6000 }
         );
         // Refresh slots
         fetchPackageSlots(packageEmployeeId, packageDate, selectedPackage.totalDuration);
         setPackageTimeSlot("");
       } else {
-        toast.error(data.error || "Nie udalo sie zarezerwowac pakietu");
+        toast.error(data.error || "Nie udało się zarezerwować pakietu");
       }
     } catch {
-      toast.error("Blad rezerwacji pakietu");
+      toast.error("Błąd rezerwacji pakietu");
     } finally {
       setIsBooking(false);
     }

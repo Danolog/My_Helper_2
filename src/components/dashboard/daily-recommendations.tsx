@@ -66,7 +66,7 @@ const PRIORITY_BADGE_STYLES: Record<string, string> = {
 
 const PRIORITY_LABELS: Record<string, string> = {
   high: "Wysoki",
-  medium: "Sredni",
+  medium: "Średni",
   low: "Niski",
 };
 
@@ -87,15 +87,15 @@ export function DailyRecommendations() {
           setError("not-pro");
           return;
         }
-        const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-        throw new Error(err.error || "Nie udalo sie pobrac rekomendacji");
+        const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+        throw new Error(err.error || "Nie udało się pobrać rekomendacji");
       }
       const json = await res.json();
       setSummary(json.summary || null);
       setRecommendations(json.recommendations || []);
     } catch (e) {
       // Use functional updater to avoid stale closure over error state
-      setError(prev => prev === "not-pro" ? prev : (e instanceof Error ? e.message : "Wystapil nieoczekiwany blad"));
+      setError(prev => prev === "not-pro" ? prev : (e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"));
     } finally {
       setLoading(false);
     }
@@ -128,7 +128,7 @@ export function DailyRecommendations() {
           <ShieldAlert className="h-8 w-8 text-destructive mx-auto mb-2" />
           <p className="text-sm text-destructive mb-3">{error}</p>
           <Button variant="outline" size="sm" onClick={fetchRecommendations}>
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
         </CardContent>
       </Card>
@@ -154,7 +154,7 @@ export function DailyRecommendations() {
             disabled={loading}
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-            Odswiez
+            Odśwież
           </Button>
         </div>
       </CardHeader>
@@ -169,15 +169,15 @@ export function DailyRecommendations() {
               </div>
             </div>
             <div className="text-center p-2 rounded-lg bg-muted/50">
-              <div className="text-lg font-bold">{summary.totalRevenue.toFixed(0)} PLN</div>
+              <div className="text-lg font-bold">{summary.totalRevenue.toFixed(0)} zł</div>
               <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                Szac. przychod
+                Szac. przychód
               </div>
             </div>
             <div className="text-center p-2 rounded-lg bg-muted/50">
               <div className="text-lg font-bold">{summary.employeesWorking}</div>
               <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                Pracownikow
+                Pracowników
               </div>
             </div>
             <div className="text-center p-2 rounded-lg bg-muted/50">
@@ -203,7 +203,7 @@ export function DailyRecommendations() {
           <div className="text-center py-4">
             <Zap className="h-8 w-8 text-green-500 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              Wszystko wyglada dobrze na jutro! Brak dodatkowych rekomendacji.
+              Wszystko wygląda dobrze na jutro! Brak dodatkowych rekomendacji.
             </p>
           </div>
         ) : (

@@ -146,11 +146,11 @@ function EmployeesPageInner() {
         setSelectedServiceIds(new Set(data.data.serviceIds));
         setLinkEmail(data.data.email ?? "");
       } else {
-        toast.error("Nie udalo sie pobrac danych pracownika");
+        toast.error("Nie udało się pobrać danych pracownika");
         setEditOpen(false);
       }
     } catch {
-      toast.error("Blad polaczenia");
+      toast.error("Błąd połączenia");
       setEditOpen(false);
     } finally {
       setEditLoading(false);
@@ -199,10 +199,10 @@ function EmployeesPageInner() {
         setEditOpen(false);
         fetchEmployees();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac zmian");
+        toast.error(data.error || "Nie udało się zapisać zmian");
       }
     } catch {
-      toast.error("Blad polaczenia");
+      toast.error("Błąd połączenia");
     } finally {
       setSaving(false);
     }
@@ -226,8 +226,8 @@ function EmployeesPageInner() {
       if (data.success) {
         toast.success(
           email === null
-            ? "Konto odlaczone od pracownika"
-            : "Konto polaczone z pracownikiem"
+            ? "Konto odłączone od pracownika"
+            : "Konto połączone z pracownikiem"
         );
         setEditData((prev) =>
           prev ? { ...prev, userId: data.data?.userId ?? null } : prev
@@ -235,11 +235,11 @@ function EmployeesPageInner() {
         fetchEmployees();
       } else {
         toast.error(
-          data.error || "Nie udalo sie zaktualizowac konta pracownika"
+          data.error || "Nie udało się zaktualizować konta pracownika"
         );
       }
     } catch {
-      toast.error("Blad polaczenia");
+      toast.error("Błąd połączenia");
     } finally {
       setLinkSaving(false);
     }
@@ -260,7 +260,7 @@ function EmployeesPageInner() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarzadzac pracownikami
+            Musisz się zalogować, aby zarządzać pracownikami
           </p>
         </div>
       </div>
@@ -268,7 +268,7 @@ function EmployeesPageInner() {
   }
 
   const roleLabels: Record<string, string> = {
-    owner: "Wlasciciel",
+    owner: "Właściciel",
     employee: "Pracownik",
     reception: "Recepcja",
   };
@@ -281,7 +281,7 @@ function EmployeesPageInner() {
           <div>
             <h1 className="text-2xl font-bold">Pracownicy</h1>
             <p className="text-muted-foreground text-sm">
-              Zarzadzaj zespolem i harmonogramem pracy
+              Zarządzaj zespołem i harmonogramem pracy
             </p>
           </div>
         </div>
@@ -302,7 +302,7 @@ function EmployeesPageInner() {
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Users className="w-12 h-12 text-muted-foreground mb-4" />
             <p className="text-muted-foreground mb-4">
-              Brak pracownikow. Dodaj pierwszego pracownika, aby rozpoczac.
+              Brak pracowników. Dodaj pierwszego pracownika, aby rozpocząć.
             </p>
             <Button asChild>
               <Link href="/dashboard/employees/add">
@@ -368,7 +368,7 @@ function EmployeesPageInner() {
           <DialogHeader>
             <DialogTitle>Edytuj pracownika</DialogTitle>
             <DialogDescription>
-              Zmien dane pracownika i przypisane uslugi.
+              Zmień dane pracownika i przypisane usługi.
             </DialogDescription>
           </DialogHeader>
 
@@ -380,7 +380,7 @@ function EmployeesPageInner() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="edit-firstName">Imie *</Label>
+                  <Label htmlFor="edit-firstName">Imię *</Label>
                   <Input
                     id="edit-firstName"
                     value={editData.firstName}
@@ -430,7 +430,7 @@ function EmployeesPageInner() {
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   <option value="employee">Pracownik</option>
-                  <option value="owner">Wlasciciel</option>
+                  <option value="owner">Właściciel</option>
                   <option value="receptionist">Recepcja</option>
                 </select>
               </div>
@@ -452,12 +452,12 @@ function EmployeesPageInner() {
                   <div className="flex items-center justify-between">
                     <Label htmlFor="link-email">Konto pracownika</Label>
                     <Badge variant={editData.userId ? "default" : "secondary"}>
-                      {editData.userId ? "Podpiete" : "Niepodpiete"}
+                      {editData.userId ? "Podpięte" : "Niepodpięte"}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Polacz konto uzytkownika po adresie e-mail, aby pracownik
-                    mogl logowac sie do panelu salonu.
+                    Połącz konto użytkownika po adresie e-mail, aby pracownik
+                    mógł logować się do panelu salonu.
                   </p>
                   <Input
                     id="link-email"
@@ -472,7 +472,7 @@ function EmployeesPageInner() {
                       onClick={() => handleLinkAccount(linkEmail.trim())}
                       disabled={linkSaving || !linkEmail.trim()}
                     >
-                      {linkSaving ? "Zapisywanie..." : "Polacz konto"}
+                      {linkSaving ? "Zapisywanie..." : "Połącz konto"}
                     </Button>
                     {editData.userId && (
                       <Button
@@ -481,7 +481,7 @@ function EmployeesPageInner() {
                         onClick={() => handleLinkAccount(null)}
                         disabled={linkSaving}
                       >
-                        Odlacz
+                        Odłącz
                       </Button>
                     )}
                   </div>
@@ -491,7 +491,7 @@ function EmployeesPageInner() {
               {/* Service assignments */}
               {services.length > 0 && (
                 <div className="space-y-2">
-                  <Label>Przypisane uslugi</Label>
+                  <Label>Przypisane usługi</Label>
                   <div className="border rounded-md p-3 space-y-2 max-h-48 overflow-y-auto">
                     {services.map((service) => (
                       <div

@@ -36,7 +36,7 @@ export default function NotificationSettingsPage() {
     return (
       <div className="container mx-auto p-6">
         <div className="flex justify-center items-center py-12">
-          <div className="text-muted-foreground">Ladowanie ustawien...</div>
+          <div className="text-muted-foreground">Ładowanie ustawień...</div>
         </div>
       </div>
     );
@@ -55,7 +55,7 @@ export default function NotificationSettingsPage() {
 
       <div className="flex items-center gap-2 mb-6">
         <Settings className="w-6 h-6 text-primary" />
-        <h1 className="text-2xl font-bold">Ustawienia powiadomien</h1>
+        <h1 className="text-2xl font-bold">Ustawienia powiadomień</h1>
       </div>
 
       {/* Notification Channels Section */}
@@ -96,7 +96,7 @@ export default function NotificationSettingsPage() {
             <div className="font-medium">Powiadomienia</div>
             <div className="text-sm text-muted-foreground">
               {clientMarketingEnabled
-                ? "Przejdz do strony powiadomien, aby wyslac lub sprawdzic powiadomienia urodzinowe i re-engagement"
+                ? "Przejdź do strony powiadomień, aby wysłać lub sprawdzić powiadomienia urodzinowe i re-engagement"
                 : "Przejdź do strony powiadomień, aby sprawdzić wysłane powiadomienia"}
             </div>
           </div>

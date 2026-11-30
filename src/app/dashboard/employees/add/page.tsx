@@ -24,9 +24,9 @@ const EMPLOYEE_COLORS = [
   { hex: "#f59e0b", name: "Bursztynowy" },
   { hex: "#ef4444", name: "Czerwony" },
   { hex: "#8b5cf6", name: "Fioletowy" },
-  { hex: "#ec4899", name: "Rozowy" },
+  { hex: "#ec4899", name: "Różowy" },
   { hex: "#06b6d4", name: "Turkusowy" },
-  { hex: "#f97316", name: "Pomaranczowy" },
+  { hex: "#f97316", name: "Pomarańczowy" },
   { hex: "#84cc16", name: "Limonkowy" },
   { hex: "#6366f1", name: "Indygo" },
   { hex: "#14b8a6", name: "Morski" },
@@ -146,13 +146,13 @@ export default function AddEmployeePage() {
 
     const errors: Record<string, string> = {};
     if (!formData.firstName.trim()) {
-      errors.firstName = "Wpisz imie pracownika, np. Anna";
+      errors.firstName = "Wpisz imię pracownika, np. Anna";
     }
     if (!formData.lastName.trim()) {
       errors.lastName = "Wpisz nazwisko pracownika, np. Kowalska";
     }
     if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl";
+      errors.email = "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl";
     }
     if (formData.phone.trim()) {
       const phoneError = validatePhone(formData.phone);
@@ -167,7 +167,7 @@ export default function AddEmployeePage() {
     }
 
     if (!salonId) {
-      toast.error("Nie znaleziono salonu. Odswież strone.");
+      toast.error("Nie znaleziono salonu. Odswież stronę.");
       return;
     }
 
@@ -200,7 +200,7 @@ export default function AddEmployeePage() {
 
         const colorName = EMPLOYEE_COLORS.find(c => c.hex === assignedColor)?.name || "Niestandardowy";
 
-        toast.success("Pracownik zostal dodany!", {
+        toast.success("Pracownik został dodany!", {
           description: `${formData.firstName} ${formData.lastName} - przypisano kolor: ${colorName}`,
         });
 
@@ -209,12 +209,12 @@ export default function AddEmployeePage() {
           router.replace("/dashboard/employees");
         }, 2000);
       } else {
-        toast.error("Nie udalo sie dodac pracownika", {
+        toast.error("Nie udało się dodać pracownika", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Wystapil blad podczas dodawania pracownika");
+      toast.error("Wystąpił błąd podczas dodawania pracownika");
     } finally {
       setIsSubmitting(false);
     }
@@ -235,7 +235,7 @@ export default function AddEmployeePage() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby dodac pracownika
+            Musisz się zalogować, aby dodać pracownika
           </p>
         </div>
       </div>
@@ -247,7 +247,7 @@ export default function AddEmployeePage() {
       {/* Back link */}
       <Link href="/dashboard/employees" className="inline-flex items-center text-muted-foreground hover:text-foreground mb-6">
         <ArrowLeft className="h-4 w-4 mr-2" />
-        Powrot do listy pracownikow
+        Powrót do listy pracowników
       </Link>
 
       <Card>
@@ -257,7 +257,7 @@ export default function AddEmployeePage() {
             <div>
               <CardTitle>Dodaj pracownika</CardTitle>
               <CardDescription>
-                Kolor zostanie przypisany automatycznie z palety dostepnych kolorow.
+                Kolor zostanie przypisany automatycznie z palety dostępnych kolorów.
               </CardDescription>
             </div>
           </div>
@@ -272,7 +272,7 @@ export default function AddEmployeePage() {
           <form onSubmit={handleSubmit} noValidate className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="firstName">Imie *</Label>
+                <Label htmlFor="firstName">Imię *</Label>
                 <Input
                   id="firstName"
                   name="firstName"
@@ -345,7 +345,7 @@ export default function AddEmployeePage() {
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <option value="employee">Pracownik</option>
-                <option value="owner">Wlasciciel</option>
+                <option value="owner">Właściciel</option>
                 <option value="reception">Recepcja</option>
               </select>
             </div>
@@ -354,7 +354,7 @@ export default function AddEmployeePage() {
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Palette className="h-4 w-4" />
-                Dostepne kolory (automatyczne przypisanie)
+                Dostępne kolory (automatyczne przypisanie)
               </Label>
               <div className="flex flex-wrap gap-2 p-3 bg-muted/50 rounded-lg border">
                 {EMPLOYEE_COLORS.map((color) => (
@@ -369,7 +369,7 @@ export default function AddEmployeePage() {
                 ))}
               </div>
               <p className="text-xs text-muted-foreground">
-                System automatycznie przypisze pierwszy nieuzywany kolor z palety.
+                System automatycznie przypisze pierwszy nieużywany kolor z palety.
               </p>
             </div>
 

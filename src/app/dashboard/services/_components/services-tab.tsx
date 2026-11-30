@@ -54,10 +54,10 @@ export function ServicesTab({
     return (
       <EmptyState
         icon={Scissors}
-        title="Brak uslug"
-        description="Dodaj pierwsza usluge, aby rozpoczac."
+        title="Brak usług"
+        description="Dodaj pierwszą usługę, aby rozpocząć."
         action={{
-          label: "Dodaj usluge",
+          label: "Dodaj usługę",
           icon: Plus,
           onClick: onOpenAddDialog,
           "data-testid": "empty-state-add-btn",
@@ -95,7 +95,7 @@ export function ServicesTab({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground ml-6 mb-4">
-                Brak uslug w tej kategorii
+                Brak usług w tej kategorii
               </p>
             )}
           </div>
