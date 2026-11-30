@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Image from "next/image";
 import { Loader2, Pencil, Check, Sparkles, Copy, Instagram, Facebook, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AI_CAPTION_NOTICE } from "@/lib/ai/staff-input-notice";
 import { mutationFetch } from "@/lib/api-client";
 import type { GalleryPhoto, CaptionPlatform } from "./gallery-types";
 
@@ -35,6 +36,7 @@ export function CaptionDialog({
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editedCaption, setEditedCaption] = useState("");
+  const aiNoticeId = useId();
 
   const handleOpenChange = (isOpen: boolean) => {
     onOpenChange(isOpen);
@@ -198,8 +200,12 @@ export function CaptionDialog({
             </div>
 
             {/* Generate button */}
+            <p id={aiNoticeId} className="text-xs text-muted-foreground">
+              {AI_CAPTION_NOTICE}
+            </p>
             <Button
               onClick={handleGenerate}
+              aria-describedby={aiNoticeId}
               disabled={loading}
               className="w-full bg-purple-600 hover:bg-purple-700"
             >
