@@ -316,10 +316,11 @@ export function isPlanPurchaseOpen(): boolean {
 export const AI_IN_PLAN_OPEN_VALUE = "on";
 
 /**
- * Czy funkcje AI są w cenie planu: dostęp dostaje każdy salon z pełnym
- * dostępem (trwający okres próbny albo opłacona subskrypcja), nie tylko plan
- * Pro. Otwarte wyłącznie przy `AI_IN_PLAN` równym dokładnie "on"; brak, pusta
- * albo inna wartość (także "On", " on", "true") = zamknięte. Zamknięcie jest
+ * Czy funkcje AI są w cenie planu: dostęp dostaje każdy salon, który ma
+ * pełny dostęp wg `resolveSalonAccess` (okres próbny, opłacona subskrypcja,
+ * okres łaski po nieudanej płatności, do końca okresu po anulowaniu), nie
+ * tylko plan Pro. Otwarte wyłącznie przy `AI_IN_PLAN` równym dokładnie "on";
+ * brak, pusta albo inna wartość (także "On", " on", "true") = zamknięte. Zamknięcie jest
  * stanem domyślnym, więc pomyłka w zmiennej nie otwiera AI.
  *
  * Czytana przy każdym wywołaniu, bez kopii z chwili startu: zmiana zmiennej

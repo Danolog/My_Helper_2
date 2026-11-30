@@ -86,7 +86,10 @@ const BASIC_TRIAL = [sub("basic", "trialing", { trialEndsAt: inDays(7) })];
 const BASIC_PAID = [sub("basic", "active", { currentPeriodEnd: inDays(20) })];
 const PRO_ACTIVE = [sub("pro", "active", { currentPeriodEnd: inDays(20) })];
 const TRIAL_EXPIRED = [sub("basic", "trialing", { trialEndsAt: inDays(-1) })];
+const PAST_DUE_IN_GRACE = [sub("basic", "past_due", { currentPeriodEnd: inDays(-2) })];
 const PAST_DUE_AFTER_GRACE = [sub("basic", "past_due", { currentPeriodEnd: inDays(-60) })];
+const PAST_DUE_JUST_AFTER_GRACE = [sub("basic", "past_due", { currentPeriodEnd: inDays(-8) })];
+const CANCELED_BEFORE_END = [sub("basic", "canceled", { currentPeriodEnd: inDays(5) })];
 const CANCELED_AFTER_END = [sub("pro", "canceled", { currentPeriodEnd: inDays(-1) })];
 const OTHER_STATUS = [sub("basic", "incomplete")];
 
@@ -194,8 +197,17 @@ describe("requireProPlan — flaga on (AI w cenie planu)", () => {
   });
 
   it.each([
+    ["Basic z zaległą płatnością w okresie łaski", PAST_DUE_IN_GRACE],
+    ["Basic anulowany przed końcem opłaconego okresu", CANCELED_BEFORE_END],
+  ])("%s → { salonId }", async (_label, r) => {
+    rows(r);
+    expect(await requireProPlan()).toEqual({ salonId: SALON });
+  });
+
+  it.each([
     ["okres próbny po terminie", TRIAL_EXPIRED],
     ["zaległa płatność po okresie łaski (read_only)", PAST_DUE_AFTER_GRACE],
+    ["zaległa płatność dzień po końcu okresu łaski (read_only)", PAST_DUE_JUST_AFTER_GRACE],
     ["anulowana po końcu okresu (read_only)", CANCELED_AFTER_END],
     ["inny status (inactive)", OTHER_STATUS],
     ["brak subskrypcji (none)", []],
@@ -270,6 +282,13 @@ describe("trasy przy fladze on", () => {
 
   it("trends: Basic w okresie próbnym → 200", async () => {
     rows(BASIC_TRIAL);
+    const res = await trends(createMockRequest("http://localhost/api/ai/business/trends"));
+    expect(res.status).toBe(200);
+    expect(m.generateBusinessTrends).toHaveBeenCalledWith(SALON);
+  });
+
+  it("trends: Basic opłacony → 200", async () => {
+    rows(BASIC_PAID);
     const res = await trends(createMockRequest("http://localhost/api/ai/business/trends"));
     expect(res.status).toBe(200);
     expect(m.generateBusinessTrends).toHaveBeenCalledWith(SALON);

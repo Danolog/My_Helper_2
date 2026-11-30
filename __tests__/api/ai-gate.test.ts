@@ -149,7 +149,7 @@ describe("requireProPlan", () => {
     expect((r as Response).status).toBe(404);
   });
 
-  it("403 PLAN_UPGRADE_REQUIRED bez Pro", async () => {
+  it("403 PLAN_UPGRADE_REQUIRED bez dostępu do AI", async () => {
     m.hasAIAccess.mockResolvedValue(false);
     const r = (await requireProPlan()) as Response;
     expect(r.status).toBe(403);
@@ -166,7 +166,7 @@ describe("requireProPlan", () => {
 });
 
 describe("requireProAI", () => {
-  it("bez Pro: 403 i bez limitu zapytań", async () => {
+  it("bez dostępu do AI: 403 i bez limitu zapytań", async () => {
     m.hasAIAccess.mockResolvedValue(false);
     const r = (await requireProAI({ op: "text" })) as Response;
     expect(r.status).toBe(403);
@@ -221,7 +221,7 @@ describe("trasy SQL i strona zużycia — requireProPlan", () => {
     expect(m.generateBusinessTrends).toHaveBeenCalledWith(SALON);
   });
 
-  it("trends: bez Pro → 403", async () => {
+  it("trends: bez dostępu do AI → 403", async () => {
     m.hasAIAccess.mockResolvedValue(false);
     const res = await trends(createMockRequest("http://localhost/api/ai/business/trends"));
     expect(res.status).toBe(403);
@@ -235,7 +235,7 @@ describe("trasy SQL i strona zużycia — requireProPlan", () => {
     expect(m.checkAIBudget).not.toHaveBeenCalled();
   });
 
-  it("ai/usage: bez Pro → 403", async () => {
+  it("ai/usage: bez dostępu do AI → 403", async () => {
     m.hasAIAccess.mockResolvedValue(false);
     const res = await usage(createMockRequest("http://localhost/api/ai/usage"));
     expect(res.status).toBe(403);

@@ -10,8 +10,10 @@
  *
  * Nazwy `requireProPlan` / `requireProAI` są historyczne: AI było kiedyś tylko
  * w planie Pro. Dziś dostęp daje plan Pro, a przy AI w cenie planu
- * (`isAIInPlanOpen()`) także każdy salon w trwającym okresie próbnym albo
- * z opłaconą subskrypcją. Nazwy zostają, bo wołają je dziesiątki tras i testów.
+ * (`isAIInPlanOpen()`) także każdy salon, który ma pełny dostęp wg
+ * `resolveSalonAccess` (okres próbny, opłacona subskrypcja, okres łaski po
+ * nieudanej płatności, do końca okresu po anulowaniu). Nazwy zostają, bo
+ * wołają je dziesiątki tras i testów.
  *
  * Strażnik: `__tests__/api/ai-gate-guard.test.ts`.
  */

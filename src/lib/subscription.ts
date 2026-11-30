@@ -81,7 +81,8 @@ export async function getSalonAccess(salonId: string): Promise<SalonAccess> {
  *   odczytu) → nie, także przy otwartym AI w cenie planu;
  * - plan Pro z pełnym dostępem → tak, niezależnie od flagi;
  * - AI w cenie planu (`isAIInPlanOpen()`) → tak dla każdego planu z pełnym
- *   dostępem (trwający okres próbny albo opłacona subskrypcja).
+ *   dostępem wg `resolveSalonAccess` (okres próbny, opłacona subskrypcja,
+ *   okres łaski po nieudanej płatności, do końca okresu po anulowaniu).
  * Flaga czytana przy każdym wywołaniu.
  */
 export function aiAvailableFor(access: SalonAccess): boolean {
