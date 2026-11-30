@@ -26,7 +26,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
             <Users className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak danych w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Zmień zakres dat lub sprawdź czy istnieją rezerwacje
+              Zmień zakres dat lub sprawdź, czy istnieją rezerwacje
             </p>
           </div>
         ) : (

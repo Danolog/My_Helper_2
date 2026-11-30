@@ -5,16 +5,25 @@
  *
  * Skaner (`polish-diacritics-scanner.ts`) liczy słowa-wskaźniki w literałach
  * napisowych i tekście JSX, pomijając klucze, porównania, importy, typy
- * i wartości techniczne. Test działa jak zapadka względem pliku bazowego
- * `polish-diacritics-baseline.json` (liczba trafień na plik):
- *   - plik z większą liczbą trafień niż w bazie albo nowy plik z trafieniami
- *     = czerwone (popraw tekst na polski z ogonkami),
- *   - plik z mniejszą liczbą trafień niż w bazie = czerwone, żeby baza szła
- *     tylko w dół; przelicz ją komendą z UPDATE_COMMAND.
+ * i wartości techniczne. Test działa jak zapadka (`polish-diacritics-ratchet.ts`)
+ * względem pliku bazowego `polish-diacritics-baseline.json`
+ * (plik → {słowo: liczba trafień}):
+ *   - słowo z większą liczbą trafień niż w bazie, nowe słowo albo nowy plik
+ *     z trafieniami = czerwone (popraw tekst na polski z ogonkami),
+ *   - słowo z mniejszą liczbą trafień niż w bazie = czerwone, żeby baza szła
+ *     tylko w dół; przelicz ją komendą z UPDATE_COMMAND. Ta komenda odmawia
+ *     zapisu, jeśli cokolwiek urosło.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  type Baseline,
+  compareWithBaseline,
+  countWords,
+  formatChange,
+  updateBaseline,
+} from "./polish-diacritics-ratchet";
 import { findIndicatorWords, scanSource } from "./polish-diacritics-scanner";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -40,19 +49,19 @@ function walk(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-/** Liczba trafień na plik (tylko pliki z trafieniami), klucze posortowane. */
-function countHits(): Record<string, number> {
-  const counts: Record<string, number> = {};
+/** Trafienia per słowo dla plików z trafieniami; klucze posortowane. */
+function countHits(): Baseline {
+  const counts: Baseline = {};
   for (const abs of walk(SRC).sort()) {
     const hits = scanSource(fs.readFileSync(abs, "utf8"), abs);
-    if (hits.length > 0) counts[rel(abs)] = hits.length;
+    if (hits.length > 0) counts[rel(abs)] = countWords(hits);
   }
   return counts;
 }
 
-function readBaseline(): Record<string, number> {
+function readBaseline(): Baseline {
   if (!fs.existsSync(BASELINE_PATH)) return {};
-  return JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as Record<string, number>;
+  return JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as Baseline;
 }
 
 describe("skaner polskich znaków — przykłady", () => {
@@ -69,6 +78,35 @@ describe("skaner polskich znaków — przykłady", () => {
     expect(scan('const el = <p>{"Liczba klientow"}</p>;')).toEqual(["klientow"]);
     expect(scan('const label = "Wartosc w zl";', "a.ts")).toEqual(["Wartosc", "zl"]);
     expect(scan('const t = loading ? "Wysylanie..." : "Zapisz";', "a.ts")).toEqual(["Wysylanie"]);
+  });
+
+  it("łapie jednowyrazowe etykiety z interpunkcją i alternatywy z ukośnikiem", () => {
+    expect(scan('const b = "Blad:";', "a.ts")).toEqual(["Blad"]);
+    expect(scan("const b = `Blad:${x}`;", "a.ts")).toEqual(["Blad"]);
+    expect(scan('const b = "Usun?";', "a.ts")).toEqual(["Usun"]);
+    expect(scan('const b = { label: "Przychod:" };', "a.ts")).toEqual(["Przychod"]);
+    expect(scan('const b = "Usun/Edytuj";', "a.ts")).toEqual(["Usun"]);
+  });
+
+  it("nie łapie ścieżek, adresów ani nazw plików bez spacji", () => {
+    expect(scan('const u = "/api/uslugi";', "a.ts")).toEqual([]);
+    expect(scan('const u = "dashboard/uslugi";', "a.ts")).toEqual([]);
+    expect(scan('const u = "https://example.com/uslugi";', "a.ts")).toEqual([]);
+    expect(scan('const f = "raport-uslug.csv";', "a.ts")).toEqual([]);
+    expect(scan("const f = `raport-uslug-${od}.csv`;", "a.ts")).toEqual([]);
+    expect(scan("const u = `/api/uslugi?${params}`;", "a.ts")).toEqual([]);
+    expect(scan('const k = "uslugi:lista";', "a.ts")).toEqual([]);
+  });
+
+  it("pomija linię z komentarzem-wyjątkiem", () => {
+    expect(scan('const m = ["lip", "sie"]; // polish-diacritics-ignore', "a.ts")).toEqual([]);
+    expect(scan('// polish-diacritics-ignore-next-line\nconst m = ["sie"];\nconst b = "Blad";', "a.ts")).toEqual([
+      "Blad",
+    ]);
+    expect(scan('const el = <p>Blad {/* polish-diacritics-ignore */}</p>;')).toEqual([]);
+    // Wyjątek działa tylko na swoją linię i tylko pod dokładną nazwą.
+    expect(scan('const a = "sie"; // polish-diacritics-ignore\nconst b = "sie";', "a.ts")).toEqual(["sie"]);
+    expect(scan('const a = "sie"; // polish-diacritics-ignored', "a.ts")).toEqual(["sie"]);
   });
 
   it("nie łapie poprawnej polszczyzny, angielskiego ani słów pokrewnych", () => {
@@ -109,38 +147,83 @@ describe("skaner polskich znaków — przykłady", () => {
   });
 });
 
+describe("zapadka — porównanie z bazą", () => {
+  const capture = () => {
+    const writes: string[] = [];
+    return { writes, write: (content: string) => writes.push(content) };
+  };
+
+  it("liczy trafienia per słowo", () => {
+    expect(countWords([{ line: 1, word: "Blad" }, { line: 2, word: "blad" }, { line: 2, word: "sie" }])).toEqual({
+      blad: 2,
+      sie: 1,
+    });
+  });
+
+  it("wykrywa zamianę jednego słowa na inne w tym samym pliku", () => {
+    const diff = compareWithBaseline({ "a.ts": { usun: 1 } }, { "a.ts": { blad: 1 } });
+    expect(diff.grown).toEqual([{ file: "a.ts", word: "usun", now: 1, base: 0 }]);
+    expect(diff.shrunk).toEqual([{ file: "a.ts", word: "blad", now: 0, base: 1 }]);
+  });
+
+  it("nowy plik to wzrost, usunięty plik to spadek, bez zmian to pusto", () => {
+    expect(compareWithBaseline({ "b.ts": { sie: 1 } }, {}).grown).toEqual([
+      { file: "b.ts", word: "sie", now: 1, base: 0 },
+    ]);
+    expect(compareWithBaseline({}, { "b.ts": { sie: 2 } }).shrunk).toEqual([
+      { file: "b.ts", word: "sie", now: 0, base: 2 },
+    ]);
+    expect(compareWithBaseline({ "a.ts": { sie: 1 } }, { "a.ts": { sie: 1 } })).toEqual({ grown: [], shrunk: [] });
+  });
+
+  it("aktualizacja odmawia zapisu, gdy trafień słowa przybyło", () => {
+    const { writes, write } = capture();
+    expect(() => updateBaseline({ "a.ts": { blad: 2 } }, { "a.ts": { blad: 1 } }, write)).toThrow(
+      /Baza może tylko maleć[\s\S]*a\.ts: „blad” 2 \(baza 1\)/,
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it("aktualizacja odmawia zapisu przy nowym pliku, nawet gdy inny plik zmalał", () => {
+    const { writes, write } = capture();
+    expect(() => updateBaseline({ "a.ts": { blad: 1 }, "nowy.ts": { sie: 1 } }, { "a.ts": { blad: 3 } }, write)).toThrow(
+      /nowy\.ts: „sie” 1 \(baza 0\)/,
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it("aktualizacja zapisuje spadek: posortowane klucze i nowa linia na końcu", () => {
+    const { writes, write } = capture();
+    updateBaseline({ "b.ts": { sie: 1 }, "a.ts": { usun: 1, blad: 1 } }, { "a.ts": { blad: 2, usun: 1 }, "b.ts": { sie: 1 } }, write);
+    expect(writes).toEqual([`${JSON.stringify({ "a.ts": { blad: 1, usun: 1 }, "b.ts": { sie: 1 } }, null, 2)}\n`]);
+  });
+});
+
 describe("strażnik polskich znaków — zapadka względem bazy", () => {
   it(
-    "żaden plik nie ma więcej ani mniej trafień niż w bazie",
+    "żadne słowo w żadnym pliku nie ma więcej ani mniej trafień niż w bazie",
     () => {
       const current = countHits();
+      const baseline = readBaseline();
       if (process.env[UPDATE_ENV] === "1") {
-        fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(current, null, 2)}\n`);
+        updateBaseline(current, baseline, (content) => fs.writeFileSync(BASELINE_PATH, content));
         return;
       }
-      const baseline = readBaseline();
-      const files = new Set([...Object.keys(current), ...Object.keys(baseline)]);
-      const grown: string[] = [];
-      const shrunk: string[] = [];
-      for (const file of [...files].sort()) {
-        const now = current[file] ?? 0;
-        const base = baseline[file] ?? 0;
-        if (now > base) {
-          const words = scanSource(fs.readFileSync(path.join(ROOT, file), "utf8"), file)
-            .map((h) => `${h.line}:${h.word}`)
-            .join(", ");
-          grown.push(`${file}: ${now} (baza ${base}) — ${words}`);
-        } else if (now < base) {
-          shrunk.push(`${file}: ${now} (baza ${base})`);
-        }
-      }
+      const { grown, shrunk } = compareWithBaseline(current, baseline);
+      const grownFiles = [...new Set(grown.map((change) => change.file))];
+      const details = grownFiles.map((file) => {
+        const words = scanSource(fs.readFileSync(path.join(ROOT, file), "utf8"), file)
+          .map((h) => `${h.line}:${h.word}`)
+          .join(", ");
+        return `${file} — ${words}`;
+      });
       expect(
-        grown,
-        "Nowe słowa bez polskich znaków w tekstach (popraw na ą ć ę ł ń ó ś ź ż):\n" + grown.join("\n"),
+        grown.map(formatChange),
+        "Nowe słowa bez polskich znaków w tekstach (popraw na ą ć ę ł ń ó ś ź ż):\n" + details.join("\n"),
       ).toEqual([]);
       expect(
-        shrunk,
-        `Trafień ubyło — zaktualizuj bazę w dół: ${UPDATE_COMMAND}\n` + shrunk.join("\n"),
+        shrunk.map(formatChange),
+        `Trafień ubyło — zaktualizuj bazę w dół: ${UPDATE_COMMAND}\n` + shrunk.map(formatChange).join("\n"),
       ).toEqual([]);
     },
     SCAN_TIMEOUT_MS,

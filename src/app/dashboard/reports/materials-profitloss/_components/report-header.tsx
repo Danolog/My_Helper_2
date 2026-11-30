@@ -31,7 +31,7 @@ export function ReportHeader({
           Zysk/Strata materiałów
         </h1>
         <p className="text-muted-foreground text-sm">
-          Koszt materiałów vs przychód z usług - analiza rentowności produktów
+          Koszt materiałów vs przychód z usług — analiza rentowności produktów
         </p>
       </div>
       <div className="flex gap-2">

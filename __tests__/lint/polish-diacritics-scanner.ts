@@ -14,6 +14,14 @@
  *   - szablony z tagiem (`sql\`…\``),
  *   - pojedyncze „słowa” o kształcie identyfikatora albo ścieżki
  *     (bez spacji, ze znakiem `/ _ . : = ? # @ -`), np. `"/dashboard/uslugi"`.
+ *     Interpunkcja na końcu etykiety („Blad:”, „Usun?”, „Ladowanie...”)
+ *     i ukośnik między słowami z wielkiej litery („Usun/Edytuj”) zostają tekstem.
+ *
+ * Wyjątek dla jednej linii: komentarz `// polish-diacritics-ignore` (albo
+ * `/* polish-diacritics-ignore *\/`) w tej samej linii lub
+ * `// polish-diacritics-ignore-next-line` w linii powyżej. Wartości
+ * porównywane z danymi z API/DB i poprawne skróty (np. „sie” = sierpień)
+ * nie są poprawiane pod strażnika — oznacz je wyjątkiem.
  *
  * Lista słów-wskaźników zawiera tylko formy, które bez ogonków nie istnieją
  * ani po polsku, ani po angielsku (np. „bled” odpada — to angielskie słowo,
@@ -107,14 +115,25 @@ const INDICATOR_RE = new RegExp(
   "giu",
 );
 
+/** Końcowa interpunkcja etykiety: „Blad:”, „Usun?”, „Ladowanie...”. */
+const TRAILING_LABEL_PUNCTUATION_RE = /[.:?!]+$/u;
+
+/** Alternatywy w etykiecie: słowa z wielkiej litery rozdzielone ukośnikiem („Usun/Edytuj”). */
+const SLASH_SEPARATED_LABEL_RE = /^\p{Lu}\p{Ll}*(?:\/\p{Lu}\p{Ll}*)+$/u;
+
 /**
  * Literał bez spacji ze znakiem `/ _ : = ? # @` albo z kropką lub łącznikiem
  * między znakami słowa (`a.b`, `raport-uslug`) to identyfikator, ścieżka albo
- * slug. „Ladowanie...” (kropki na końcu) zostaje tekstem.
+ * slug. Przed sprawdzeniem zdejmujemy interpunkcję z końca, więc „Blad:”
+ * i „Ladowanie...” zostają tekstem; „Usun/Edytuj” też, ale „/api/uslugi”
+ * i „dashboard/uslugi” nie.
  */
 function isIdentifierLike(text: string): boolean {
   if (/\s/.test(text)) return false;
-  return /[/_:=?#@]/.test(text) || /[\p{L}\p{N}][.-][\p{L}\p{N}]/u.test(text);
+  const core = text.replace(TRAILING_LABEL_PUNCTUATION_RE, "");
+  if (/[_:=?#@]/.test(core)) return true;
+  if (core.includes("/") && !SLASH_SEPARATED_LABEL_RE.test(core)) return true;
+  return /[\p{L}\p{N}][.-][\p{L}\p{N}]/u.test(core);
 }
 
 /** Atrybuty JSX niosące wartości techniczne, nie tekst dla użytkownika. */
@@ -249,9 +268,25 @@ export function collectUserTexts(source: string, fileName: string): UserText[] {
   return texts;
 }
 
+/** Komentarz-wyjątek: `// polish-diacritics-ignore` lub `…-ignore-next-line` (także w `/* … *\/`). */
+const IGNORE_COMMENT_RE = /\/[/*]\s*polish-diacritics-ignore(-next-line)?(?![\w-])/;
+
+/** Numery linii (od 1) wyłączonych komentarzem-wyjątkiem. */
+function ignoredLines(source: string): Set<number> {
+  const ignored = new Set<number>();
+  source.split("\n").forEach((text, index) => {
+    const match = IGNORE_COMMENT_RE.exec(text);
+    if (!match) return;
+    const line = index + 1;
+    ignored.add(match[1] ? line + 1 : line);
+  });
+  return ignored;
+}
+
 /** Trafienia słów-wskaźników w źródle jednego pliku. */
 export function scanSource(source: string, fileName: string): DiacriticsHit[] {
-  return collectUserTexts(source, fileName).flatMap(({ line, text }) =>
-    findIndicatorWords(text).map((word) => ({ line, word })),
-  );
+  const ignored = ignoredLines(source);
+  return collectUserTexts(source, fileName)
+    .filter(({ line }) => !ignored.has(line))
+    .flatMap(({ line, text }) => findIndicatorWords(text).map((word) => ({ line, word })));
 }

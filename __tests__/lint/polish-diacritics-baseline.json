@@ -1,374 +1,2470 @@
 {
-  "src/app/(auth)/layout.tsx": 1,
-  "src/app/(auth)/login/page.tsx": 6,
-  "src/app/(client)/appointments/[id]/_components/appointment-actions.tsx": 3,
-  "src/app/(client)/appointments/[id]/_components/cancel-appointment-dialog.tsx": 10,
-  "src/app/(client)/appointments/[id]/_components/receipt-card.tsx": 3,
-  "src/app/(client)/appointments/[id]/_components/review-section.tsx": 3,
-  "src/app/(client)/appointments/[id]/_components/service-info-card.tsx": 2,
-  "src/app/(client)/appointments/[id]/_hooks/use-appointment-detail.ts": 13,
-  "src/app/(client)/appointments/[id]/_types.ts": 1,
-  "src/app/(client)/appointments/page.tsx": 5,
-  "src/app/(client)/favorites/page.tsx": 3,
-  "src/app/(client)/portal/login/page.tsx": 6,
-  "src/app/(client)/salons/[id]/_components/SalonBookingCta.tsx": 2,
-  "src/app/(client)/salons/[id]/_components/SalonEmployees.tsx": 1,
-  "src/app/(client)/salons/[id]/_components/SalonServices.tsx": 5,
-  "src/app/(client)/salons/[id]/_hooks/use-salon-data.ts": 1,
-  "src/app/(client)/salons/[id]/book/_components/booking-header.tsx": 1,
-  "src/app/(client)/salons/[id]/book/_hooks/use-booking-data.ts": 35,
-  "src/app/(client)/salons/[id]/employees/[employeeId]/page.tsx": 6,
-  "src/app/(client)/salons/[id]/gallery/_components/gallery-filters.tsx": 2,
-  "src/app/(client)/salons/[id]/gallery/_components/gallery-grid.tsx": 1,
-  "src/app/(client)/salons/[id]/services/[serviceId]/page.tsx": 15,
-  "src/app/(client)/salons/page.tsx": 10,
-  "src/app/(client)/waiting-list/page.tsx": 22,
-  "src/app/(site)/admin/page.tsx": 10,
-  "src/app/(site)/calendar/all/page.tsx": 16,
-  "src/app/(site)/design-system/page.tsx": 1,
-  "src/app/(site)/dla-salonow/_components/DlaSalonowFeatures.tsx": 4,
-  "src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx": 4,
-  "src/app/(site)/offline/page.tsx": 2,
-  "src/app/(site)/pricing/page.tsx": 15,
-  "src/app/api/ai/appointments/auto-summary/route.ts": 3,
-  "src/app/api/ai/business/review-alerts/route.ts": 13,
-  "src/app/api/ai/content/generate-description/route.ts": 2,
-  "src/app/api/ai/content/generate-review-response/route.ts": 8,
-  "src/app/api/ai/content/newsletter/route.ts": 17,
-  "src/app/api/ai/content/photo-caption/route.ts": 2,
-  "src/app/api/ai/image/banner/route.ts": 2,
-  "src/app/api/ai/image/enhance/route.ts": 4,
-  "src/app/api/ai/image/generate/route.ts": 2,
-  "src/app/api/ai/image/service-illustration/route.ts": 3,
-  "src/app/api/ai/notifications/personalize/route.ts": 10,
-  "src/app/api/ai/search/route.ts": 5,
-  "src/app/api/ai/usage/route.ts": 1,
-  "src/app/api/appointments/[id]/cancel-info/route.ts": 1,
-  "src/app/api/appointments/[id]/complete/route.ts": 1,
-  "src/app/api/appointments/[id]/deposit/route.ts": 3,
-  "src/app/api/appointments/[id]/invoice/route.ts": 9,
-  "src/app/api/appointments/[id]/materials/route.ts": 2,
-  "src/app/api/appointments/[id]/route.ts": 6,
-  "src/app/api/appointments/book-package/route.ts": 2,
-  "src/app/api/appointments/route.ts": 11,
-  "src/app/api/client/appointments/[id]/cancel/route.ts": 10,
-  "src/app/api/client/appointments/[id]/review/route.ts": 11,
-  "src/app/api/client/appointments/[id]/route.ts": 1,
-  "src/app/api/client/appointments/route.ts": 1,
-  "src/app/api/client/reviews/route.ts": 3,
-  "src/app/api/client/waiting-list/[id]/route.ts": 17,
-  "src/app/api/client/waiting-list/route.ts": 10,
-  "src/app/api/clients/[id]/consents/route.ts": 4,
-  "src/app/api/clients/[id]/loyalty/redeem/route.ts": 6,
-  "src/app/api/clients/[id]/route.ts": 6,
-  "src/app/api/cron/cleanup-expired-auth/route.ts": 4,
-  "src/app/api/cron/cleanup-pending-deposits/route.ts": 2,
-  "src/app/api/dashboard/stats/route.ts": 4,
-  "src/app/api/deposits/blik-booking/route.ts": 17,
-  "src/app/api/deposits/confirm/route.ts": 3,
-  "src/app/api/deposits/create-session/route.ts": 9,
-  "src/app/api/employees/[id]/link-account/route.ts": 7,
-  "src/app/api/employees/[id]/route.ts": 6,
-  "src/app/api/gallery/[id]/route.ts": 1,
-  "src/app/api/gallery/route.ts": 3,
-  "src/app/api/invoices/[id]/route.ts": 3,
-  "src/app/api/invoices/[id]/send-email/route.ts": 10,
-  "src/app/api/invoices/route.ts": 3,
-  "src/app/api/newsletters/[id]/recipients/route.ts": 2,
-  "src/app/api/newsletters/[id]/send/route.ts": 5,
-  "src/app/api/newsletters/route.ts": 3,
-  "src/app/api/notifications/birthday/route.ts": 7,
-  "src/app/api/notifications/we-miss-you/route.ts": 7,
-  "src/app/api/payments/route.ts": 2,
-  "src/app/api/product-categories/[id]/route.ts": 4,
-  "src/app/api/product-categories/route.ts": 1,
-  "src/app/api/promo-codes/validate/route.ts": 9,
-  "src/app/api/promotions/check/route.ts": 1,
-  "src/app/api/push/test/route.ts": 3,
-  "src/app/api/register-subscription/route.ts": 3,
-  "src/app/api/reports/cancellations/route.ts": 28,
-  "src/app/api/reports/employee-occupancy/route.ts": 11,
-  "src/app/api/reports/employee-payroll/route.ts": 21,
-  "src/app/api/reports/employee-popularity/route.ts": 15,
-  "src/app/api/reports/materials-profitloss/route.ts": 5,
-  "src/app/api/reports/materials/route.ts": 2,
-  "src/app/api/reports/monthly-comparison/route.ts": 1,
-  "src/app/api/reports/promotions/route.ts": 6,
-  "src/app/api/reports/revenue/route.ts": 1,
-  "src/app/api/reports/service-profitability/route.ts": 14,
-  "src/app/api/reports/services-popularity/route.ts": 15,
-  "src/app/api/reports/yearly-comparison/route.ts": 1,
-  "src/app/api/reviews/[id]/moderate/route.ts": 6,
-  "src/app/api/reviews/[id]/respond/route.ts": 12,
-  "src/app/api/reviews/route.ts": 4,
-  "src/app/api/salon/blik-deposit/route.ts": 7,
-  "src/app/api/salons/[id]/birthday-settings/route.ts": 1,
-  "src/app/api/salons/[id]/loyalty-settings/route.ts": 1,
-  "src/app/api/salons/[id]/modules/route.ts": 1,
-  "src/app/api/salons/[id]/notification-type-settings/route.ts": 1,
-  "src/app/api/salons/[id]/route.ts": 2,
-  "src/app/api/salons/[id]/we-miss-you-settings/route.ts": 1,
-  "src/app/api/salons/mine/route.ts": 2,
-  "src/app/api/service-categories/[id]/route.ts": 3,
-  "src/app/api/stripe/status/route.ts": 3,
-  "src/app/api/subscriptions/cancel/route.ts": 3,
-  "src/app/api/subscriptions/checkout/route.ts": 5,
-  "src/app/api/subscriptions/confirm/route.ts": 4,
-  "src/app/api/subscriptions/current/route.ts": 2,
-  "src/app/api/subscriptions/downgrade/route.ts": 7,
-  "src/app/api/subscriptions/expiration-warning/route.ts": 2,
-  "src/app/api/subscriptions/payments/[id]/receipt/route.ts": 10,
-  "src/app/api/subscriptions/payments/route.ts": 3,
-  "src/app/api/subscriptions/renew/route.ts": 2,
-  "src/app/api/temporary-access/route.ts": 17,
-  "src/app/api/waiting-list/[id]/route.ts": 16,
-  "src/app/api/waiting-list/route.ts": 11,
-  "src/app/dashboard/ai-assistant/business/_components/analytics-summary.tsx": 5,
-  "src/app/dashboard/ai-assistant/business/_components/business-alerts.tsx": 8,
-  "src/app/dashboard/ai-assistant/business/_components/chat-tab.tsx": 2,
-  "src/app/dashboard/ai-assistant/business/_components/copy-button.tsx": 2,
-  "src/app/dashboard/ai-assistant/business/_components/proactive-suggestions.tsx": 7,
-  "src/app/dashboard/ai-assistant/business/_components/review-alerts.tsx": 10,
-  "src/app/dashboard/ai-assistant/business/_hooks/use-analytics.ts": 6,
-  "src/app/dashboard/ai-assistant/business/_hooks/use-business-chat.ts": 4,
-  "src/app/dashboard/ai-assistant/business/_types.ts": 5,
-  "src/app/dashboard/ai-assistant/business/page.tsx": 4,
-  "src/app/dashboard/ai-assistant/page.tsx": 3,
-  "src/app/dashboard/ai-assistant/trends/_components/ask-tab.tsx": 6,
-  "src/app/dashboard/ai-assistant/trends/_components/details-tab.tsx": 10,
-  "src/app/dashboard/ai-assistant/trends/_components/insights-tab.tsx": 2,
-  "src/app/dashboard/ai-assistant/trends/_components/metric-card.tsx": 1,
-  "src/app/dashboard/ai-assistant/trends/_components/overview-tab.tsx": 8,
-  "src/app/dashboard/ai-assistant/trends/_hooks/use-trends-chat.ts": 10,
-  "src/app/dashboard/ai-assistant/trends/_hooks/use-trends-data.ts": 4,
-  "src/app/dashboard/ai-assistant/trends/page.tsx": 8,
-  "src/app/dashboard/ai-recommendations/page.tsx": 7,
-  "src/app/dashboard/ai-usage/page.tsx": 15,
-  "src/app/dashboard/appointments/[id]/page.tsx": 1,
-  "src/app/dashboard/booking/_components/booking-mode-toggle.tsx": 2,
-  "src/app/dashboard/booking/_components/booking-summary-card.tsx": 2,
-  "src/app/dashboard/booking/_components/date-select-card.tsx": 1,
-  "src/app/dashboard/booking/_components/employee-select-card.tsx": 9,
-  "src/app/dashboard/booking/_components/package-booking-flow.tsx": 7,
-  "src/app/dashboard/booking/_components/promo-code-card.tsx": 3,
-  "src/app/dashboard/booking/_components/service-select-card.tsx": 4,
-  "src/app/dashboard/booking/_components/time-slots-card.tsx": 2,
-  "src/app/dashboard/booking/_hooks/use-package-booking.ts": 4,
-  "src/app/dashboard/booking/_hooks/use-service-booking.ts": 13,
-  "src/app/dashboard/booking/_types.ts": 1,
-  "src/app/dashboard/booking/page.tsx": 4,
-  "src/app/dashboard/calendar/_components/calendar-dialogs.tsx": 1,
-  "src/app/dashboard/calendar/_components/calendar-grid.tsx": 2,
-  "src/app/dashboard/calendar/_components/calendar-toolbar.tsx": 4,
-  "src/app/dashboard/calendar/_hooks/use-calendar-data.ts": 10,
-  "src/app/dashboard/calendar/_hooks/use-calendar-navigation.ts": 3,
-  "src/app/dashboard/calendar/page.tsx": 2,
-  "src/app/dashboard/clients/[id]/page.tsx": 7,
-  "src/app/dashboard/clients/_components/ClientList.tsx": 5,
-  "src/app/dashboard/clients/_hooks/use-clients-data.ts": 5,
-  "src/app/dashboard/clients/page.tsx": 4,
-  "src/app/dashboard/content-generator/newsletters/_components/newsletter-config-card.tsx": 2,
-  "src/app/dashboard/content-generator/newsletters/_components/newsletter-preview-card.tsx": 1,
-  "src/app/dashboard/content-generator/newsletters/_components/saved-newsletters-card.tsx": 6,
-  "src/app/dashboard/content-generator/newsletters/_components/send-newsletter-dialog.tsx": 19,
-  "src/app/dashboard/content-generator/newsletters/_hooks/use-newsletter-generator.ts": 10,
-  "src/app/dashboard/content-generator/newsletters/_types.ts": 6,
-  "src/app/dashboard/content-generator/newsletters/page.tsx": 5,
-  "src/app/dashboard/content-generator/page.tsx": 4,
-  "src/app/dashboard/employees/[id]/schedule/_components/schedule-grid.tsx": 4,
-  "src/app/dashboard/employees/[id]/schedule/_components/schedule-header.tsx": 3,
-  "src/app/dashboard/employees/[id]/schedule/_components/schedule-time-blocks.tsx": 3,
-  "src/app/dashboard/employees/[id]/schedule/_hooks/use-schedule-data.ts": 22,
-  "src/app/dashboard/employees/[id]/schedule/page.tsx": 1,
-  "src/app/dashboard/employees/add/page.tsx": 10,
-  "src/app/dashboard/employees/page.tsx": 20,
-  "src/app/dashboard/error.tsx": 6,
-  "src/app/dashboard/gallery/page.tsx": 5,
-  "src/app/dashboard/invoices/[id]/page.tsx": 24,
-  "src/app/dashboard/invoices/_components/invoices-table.tsx": 5,
-  "src/app/dashboard/invoices/_hooks/use-invoices-data.ts": 3,
-  "src/app/dashboard/notifications/_components/BirthdaySection.tsx": 6,
-  "src/app/dashboard/notifications/_components/NotificationsFilters.tsx": 1,
-  "src/app/dashboard/notifications/_components/NotificationsHeader.tsx": 1,
-  "src/app/dashboard/notifications/_components/NotificationsList.tsx": 3,
-  "src/app/dashboard/notifications/_components/WeMissYouSection.tsx": 7,
-  "src/app/dashboard/notifications/_hooks/use-notifications-data.ts": 15,
-  "src/app/dashboard/notifications/_types.ts": 2,
-  "src/app/dashboard/page.tsx": 8,
-  "src/app/dashboard/payments/page.tsx": 11,
-  "src/app/dashboard/products/[id]/page.tsx": 6,
-  "src/app/dashboard/products/_components/categories-tab.tsx": 5,
-  "src/app/dashboard/products/_components/category-dialog.tsx": 1,
-  "src/app/dashboard/products/_components/delete-category-dialog.tsx": 3,
-  "src/app/dashboard/products/_components/delete-product-dialog.tsx": 3,
-  "src/app/dashboard/products/_components/product-dialog.tsx": 6,
-  "src/app/dashboard/products/_components/product-filters.tsx": 2,
-  "src/app/dashboard/products/_components/product-list.tsx": 2,
-  "src/app/dashboard/products/_components/product-stats.tsx": 2,
-  "src/app/dashboard/products/_hooks/use-categories-data.ts": 8,
-  "src/app/dashboard/products/_hooks/use-products-data.ts": 19,
-  "src/app/dashboard/products/page.tsx": 4,
-  "src/app/dashboard/promo-codes/_components/PromoCodeDialog.tsx": 3,
-  "src/app/dashboard/promo-codes/_components/PromoCodesHeader.tsx": 1,
-  "src/app/dashboard/promo-codes/_components/PromoCodesTable.tsx": 1,
-  "src/app/dashboard/promo-codes/_hooks/use-promo-codes-data.ts": 16,
-  "src/app/dashboard/promo-codes/page.tsx": 2,
-  "src/app/dashboard/promotions/_components/delete-promotion-dialog.tsx": 3,
-  "src/app/dashboard/promotions/_components/promotion-card.tsx": 9,
-  "src/app/dashboard/promotions/_components/promotion-dialog.tsx": 23,
-  "src/app/dashboard/promotions/_components/promotion-list.tsx": 1,
-  "src/app/dashboard/promotions/_hooks/use-promotion-form.ts": 7,
-  "src/app/dashboard/promotions/_hooks/use-promotions-data.ts": 12,
-  "src/app/dashboard/promotions/_types.ts": 7,
-  "src/app/dashboard/promotions/page.tsx": 4,
-  "src/app/dashboard/reports/cancellations/_hooks/use-cancellation-report.ts": 15,
-  "src/app/dashboard/reports/employee-occupancy/page.tsx": 8,
-  "src/app/dashboard/reports/employee-payroll/_hooks/use-payroll-data.ts": 3,
-  "src/app/dashboard/reports/employee-popularity/_hooks/use-popularity-data.ts": 10,
-  "src/app/dashboard/reports/materials-profitloss/_hooks/use-materials-data.ts": 12,
-  "src/app/dashboard/reports/materials/page.tsx": 3,
-  "src/app/dashboard/reports/monthly-comparison/page.tsx": 6,
-  "src/app/dashboard/reports/promotions/page.tsx": 5,
-  "src/app/dashboard/reports/revenue/_hooks/use-revenue-data.ts": 21,
-  "src/app/dashboard/reports/service-profitability/_hooks/use-profitability-data.ts": 10,
-  "src/app/dashboard/reports/services-popularity/page.tsx": 12,
-  "src/app/dashboard/reports/yearly-comparison/_components/YearlyComparisonChart.tsx": 2,
-  "src/app/dashboard/reports/yearly-comparison/_hooks/use-yearly-comparison-data.ts": 9,
-  "src/app/dashboard/reviews/page.tsx": 27,
-  "src/app/dashboard/services/[id]/_components/edit-service-dialog.tsx": 6,
-  "src/app/dashboard/services/[id]/_components/employee-assignment-card.tsx": 15,
-  "src/app/dashboard/services/[id]/_components/gallery-photos-card.tsx": 5,
-  "src/app/dashboard/services/[id]/_components/linked-products-card.tsx": 10,
-  "src/app/dashboard/services/[id]/_components/service-details-card.tsx": 1,
-  "src/app/dashboard/services/[id]/_components/service-header.tsx": 10,
-  "src/app/dashboard/services/[id]/_components/variants-card.tsx": 7,
-  "src/app/dashboard/services/[id]/_hooks/use-edit-service.ts": 20,
-  "src/app/dashboard/services/[id]/_hooks/use-product-links.ts": 13,
-  "src/app/dashboard/services/[id]/_hooks/use-service-data.ts": 3,
-  "src/app/dashboard/services/[id]/_hooks/use-variant-form.ts": 9,
-  "src/app/dashboard/services/_components/add-service-dialog.tsx": 8,
-  "src/app/dashboard/services/_components/categories-tab.tsx": 6,
-  "src/app/dashboard/services/_components/category-dialog.tsx": 4,
-  "src/app/dashboard/services/_components/delete-category-dialog.tsx": 6,
-  "src/app/dashboard/services/_components/delete-service-dialog.tsx": 10,
-  "src/app/dashboard/services/_components/services-tab.tsx": 4,
-  "src/app/dashboard/services/_hooks/use-categories-data.ts": 10,
-  "src/app/dashboard/services/_hooks/use-services-data.ts": 29,
-  "src/app/dashboard/services/page.tsx": 7,
-  "src/app/dashboard/settings/loyalty/page.tsx": 21,
-  "src/app/dashboard/settings/modules/page.tsx": 21,
-  "src/app/dashboard/settings/notifications/_components/BirthdaySettings.tsx": 22,
-  "src/app/dashboard/settings/notifications/_components/NotificationTypeSettings.tsx": 6,
-  "src/app/dashboard/settings/notifications/_components/WeMissYouSettings.tsx": 16,
-  "src/app/dashboard/settings/notifications/_hooks/use-notification-settings.ts": 14,
-  "src/app/dashboard/settings/notifications/_types/index.ts": 2,
-  "src/app/dashboard/settings/notifications/page.tsx": 2,
-  "src/app/dashboard/settings/page.tsx": 5,
-  "src/app/dashboard/settings/salon/page.tsx": 4,
-  "src/app/dashboard/subscription/_components/activation-toast.tsx": 6,
-  "src/app/dashboard/subscription/_components/current-plan-card.tsx": 2,
-  "src/app/dashboard/subscription/_components/error-state.tsx": 1,
-  "src/app/dashboard/subscription/_components/expiration-warning-card.tsx": 6,
-  "src/app/dashboard/subscription/_components/payment-history-card.tsx": 2,
-  "src/app/dashboard/subscription/_components/plan-actions.tsx": 4,
-  "src/app/dashboard/subscription/_components/renewal-card.tsx": 3,
-  "src/app/dashboard/subscription/_components/subscription-header.tsx": 2,
-  "src/app/dashboard/subscription/_components/trial-notice.tsx": 3,
-  "src/app/dashboard/subscription/_hooks/use-subscription-data.ts": 23,
-  "src/app/dashboard/subscription/_types.ts": 12,
-  "src/app/dashboard/subscription/payments/page.tsx": 24,
-  "src/app/dashboard/subscription/success/page.tsx": 16,
-  "src/app/dashboard/waiting-list/page.tsx": 10,
-  "src/app/error.tsx": 8,
-  "src/app/global-error.tsx": 7,
-  "src/app/not-found.tsx": 4,
-  "src/components/appointments/detail/appointment-header.tsx": 1,
-  "src/components/appointments/detail/appointment-info-card.tsx": 2,
-  "src/components/appointments/detail/appointment-materials.tsx": 12,
-  "src/components/appointments/detail/appointment-notes.tsx": 10,
-  "src/components/appointments/detail/appointment-refund-status.tsx": 3,
-  "src/components/appointments/detail/deposit-mark-button.tsx": 4,
-  "src/components/appointments/detail/invoice-dialog.tsx": 6,
-  "src/components/appointments/new-appointment-dialog.tsx": 6,
-  "src/components/auth/_components/StepAccountDetails.tsx": 5,
-  "src/components/auth/_components/StepConfirmation.tsx": 8,
-  "src/components/auth/_components/StepPlanSelection.tsx": 4,
-  "src/components/auth/_hooks/use-registration.ts": 10,
-  "src/components/auth/forgot-password-form.tsx": 17,
-  "src/components/auth/reset-password-form.tsx": 21,
-  "src/components/auth/sign-in-button.tsx": 21,
-  "src/components/auth/sign-up-form.tsx": 26,
-  "src/components/booking/booking-confirmation.tsx": 11,
-  "src/components/booking/booking-summary.tsx": 9,
-  "src/components/booking/employee-selector.tsx": 9,
-  "src/components/booking/service-selector.tsx": 5,
-  "src/components/booking/time-slot-picker.tsx": 2,
-  "src/components/booking/types.ts": 1,
-  "src/components/calendar/block-time-dialog.tsx": 8,
-  "src/components/calendar/calendar-event.tsx": 4,
-  "src/components/calendar/reschedule-dialog.tsx": 1,
-  "src/components/calendar/time-grid.tsx": 1,
-  "src/components/client/client-header.tsx": 2,
-  "src/components/clients/client-consents-card.tsx": 6,
-  "src/components/clients/client-deposit-card.tsx": 4,
-  "src/components/clients/client-health-preferences-card.tsx": 4,
-  "src/components/clients/client-history-tab.tsx": 12,
-  "src/components/clients/client-loyalty-tab.tsx": 8,
-  "src/components/clients/client-profile-header.tsx": 16,
-  "src/components/dashboard/command-palette.tsx": 19,
-  "src/components/dashboard/create-salon-prompt.tsx": 4,
-  "src/components/dashboard/daily-recommendations.tsx": 9,
-  "src/components/dashboard/dashboard-breadcrumbs.tsx": 14,
-  "src/components/dashboard/dashboard-deposits-pending.tsx": 3,
-  "src/components/dashboard/dashboard-employees-today.tsx": 1,
-  "src/components/dashboard/dashboard-quick-actions.tsx": 2,
-  "src/components/dashboard/dashboard-stats-row.tsx": 5,
-  "src/components/dashboard/dashboard-trial-banner.tsx": 4,
-  "src/components/dashboard/dashboard-types.ts": 1,
-  "src/components/dashboard/role-gate.tsx": 5,
-  "src/components/dashboard/weekly-recommendations.tsx": 10,
-  "src/components/gallery/album-manager.tsx": 17,
-  "src/components/gallery/caption-dialog.tsx": 4,
-  "src/components/gallery/gallery-grid.tsx": 1,
-  "src/components/gallery/gallery-toolbar.tsx": 2,
-  "src/components/gallery/photo-edit-dialog.tsx": 9,
-  "src/components/gallery/photo-enhance-dialog.tsx": 8,
-  "src/components/gallery/photo-lightbox.tsx": 4,
-  "src/components/gallery/photo-link-dialog.tsx": 10,
-  "src/components/gallery/photo-upload-dialog.tsx": 15,
-  "src/components/network-error-handler.tsx": 8,
-  "src/components/offline-banner.tsx": 2,
-  "src/components/promotions/banner-generator.tsx": 7,
-  "src/components/push-notification-manager.tsx": 11,
-  "src/components/pwa/install-prompt.tsx": 1,
-  "src/components/pwa/sw-update-toast.tsx": 1,
-  "src/components/reload-button.tsx": 1,
-  "src/components/site-footer.tsx": 1,
-  "src/hooks/use-subscription.ts": 2,
-  "src/lib/ai/business/alerts.ts": 160,
-  "src/lib/ai/business/chat.ts": 13,
-  "src/lib/ai/business/daily-recommendations.ts": 19,
-  "src/lib/ai/business/suggestions.ts": 28,
-  "src/lib/ai/business/trends.ts": 22,
-  "src/lib/ai/business/weekly-recommendations.ts": 49,
-  "src/lib/ai/gate.ts": 8,
-  "src/lib/ai/helpers.ts": 2,
-  "src/lib/ai/search.ts": 4,
-  "src/lib/ai/usage-limits.ts": 10,
-  "src/lib/api-validation.ts": 26,
-  "src/lib/content-templates.ts": 19,
-  "src/lib/deposit-confirmation.ts": 1,
-  "src/lib/error-messages.ts": 118,
-  "src/lib/fetch-with-retry.ts": 10,
-  "src/lib/legal/acceptance.ts": 1,
-  "src/lib/pdf-export.ts": 2,
-  "src/lib/push.ts": 3,
-  "src/lib/refund.ts": 6,
-  "src/lib/salon-cancellation.ts": 5,
-  "src/lib/salon-context.ts": 3,
-  "src/lib/sms.ts": 11,
-  "src/lib/subscription-confirmation.ts": 13,
-  "src/lib/time-block-conflict.ts": 1,
-  "src/lib/validations.ts": 1,
-  "src/lib/waiting-list.ts": 16
+  "src/app/(auth)/layout.tsx": {
+    "zarzadzaj": 1
+  },
+  "src/app/(auth)/login/page.tsx": {
+    "haslem": 1,
+    "haslo": 1,
+    "sie": 2,
+    "zarzadzania": 1,
+    "zostalo": 1
+  },
+  "src/app/(client)/appointments/[id]/_components/appointment-actions.tsx": {
+    "niz": 1,
+    "wizyte": 1,
+    "zostala": 1
+  },
+  "src/app/(client)/appointments/[id]/_components/cancel-appointment-dialog.tsx": {
+    "kosztow": 2,
+    "moze": 1,
+    "niz": 2,
+    "sie": 2,
+    "wiecej": 1,
+    "wizyte": 2
+  },
+  "src/app/(client)/appointments/[id]/_components/receipt-card.tsx": {
+    "kosztow": 1,
+    "platnosc": 1,
+    "platnosci": 1
+  },
+  "src/app/(client)/appointments/[id]/_components/review-section.tsx": {
+    "sie": 1,
+    "wyslij": 1,
+    "wysylanie": 1
+  },
+  "src/app/(client)/appointments/[id]/_components/service-info-card.tsx": {
+    "usluga": 2
+  },
+  "src/app/(client)/appointments/[id]/_hooks/use-appointment-detail.ts": {
+    "blad": 4,
+    "pomyslnie": 1,
+    "sie": 3,
+    "udalo": 3,
+    "zostala": 2
+  },
+  "src/app/(client)/appointments/[id]/_types.ts": {
+    "nieobecnosc": 1
+  },
+  "src/app/(client)/appointments/page.tsx": {
+    "ktory": 1,
+    "nieobecnosc": 1,
+    "sie": 1,
+    "wizyte": 2
+  },
+  "src/app/(client)/favorites/page.tsx": {
+    "dostep": 1,
+    "usun": 2
+  },
+  "src/app/(client)/portal/login/page.tsx": {
+    "haslem": 1,
+    "haslo": 1,
+    "sie": 3,
+    "zostalo": 1
+  },
+  "src/app/(client)/salons/[id]/_components/SalonBookingCta.tsx": {
+    "wizyte": 2
+  },
+  "src/app/(client)/salons/[id]/_components/SalonEmployees.tsx": {
+    "wlasciciel": 1
+  },
+  "src/app/(client)/salons/[id]/_components/SalonServices.tsx": {
+    "dostepnych": 1,
+    "uslug": 1,
+    "uslugi": 3
+  },
+  "src/app/(client)/salons/[id]/_hooks/use-salon-data.ts": {
+    "sie": 1
+  },
+  "src/app/(client)/salons/[id]/book/_components/booking-header.tsx": {
+    "usluga": 1
+  },
+  "src/app/(client)/salons/[id]/book/_hooks/use-booking-data.ts": {
+    "blad": 4,
+    "dostepnych": 2,
+    "juz": 3,
+    "platnosc": 1,
+    "platnosci": 5,
+    "pomyslnie": 1,
+    "sie": 7,
+    "sprobuj": 1,
+    "udalo": 6,
+    "wyslemy": 1,
+    "wyswietlic": 1,
+    "zaladowac": 1,
+    "zostala": 2
+  },
+  "src/app/(client)/salons/[id]/employees/[employeeId]/page.tsx": {
+    "ktora": 1,
+    "sie": 1,
+    "uslug": 1,
+    "wizyte": 2,
+    "wlasciciel": 1
+  },
+  "src/app/(client)/salons/[id]/gallery/_components/gallery-filters.tsx": {
+    "uslugi": 2
+  },
+  "src/app/(client)/salons/[id]/gallery/_components/gallery-grid.tsx": {
+    "sprobuj": 1
+  },
+  "src/app/(client)/salons/[id]/services/[serviceId]/page.tsx": {
+    "blad": 1,
+    "dostepna": 1,
+    "dostepni": 1,
+    "sie": 1,
+    "udalo": 1,
+    "usluga": 2,
+    "usluge": 2,
+    "uslugi": 3,
+    "wizyte": 1,
+    "wlasciciel": 1,
+    "zaladowac": 1
+  },
+  "src/app/(client)/salons/page.tsx": {
+    "dostepne": 2,
+    "dostepnych": 1,
+    "porownuj": 1,
+    "sie": 1,
+    "uslug": 1,
+    "usluga": 1,
+    "uslugi": 2,
+    "usun": 1
+  },
+  "src/app/(client)/waiting-list/page.tsx": {
+    "blad": 4,
+    "dostepne": 1,
+    "dostepny": 1,
+    "dostepnych": 1,
+    "sie": 5,
+    "udalo": 3,
+    "usunac": 1,
+    "usuniety": 1,
+    "wystapil": 3,
+    "zostal": 2
+  },
+  "src/app/(site)/admin/page.tsx": {
+    "dostepna": 1,
+    "dostepu": 1,
+    "platnosci": 1,
+    "platnoscia": 1,
+    "wlascicieli": 1,
+    "wyswietlenia": 1,
+    "zarzadzaj": 3,
+    "zarzadzanie": 1
+  },
+  "src/app/(site)/calendar/all/page.tsx": {
+    "blad": 1,
+    "dostep": 1,
+    "pracownikow": 4,
+    "sie": 5,
+    "udalo": 3,
+    "wystapil": 1,
+    "zostala": 1
+  },
+  "src/app/(site)/design-system/page.tsx": {
+    "zl": 1
+  },
+  "src/app/(site)/dla-salonow/_components/DlaSalonowFeatures.tsx": {
+    "dostepnoscia": 1,
+    "klientow": 1,
+    "pracownikow": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx": {
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1,
+    "zaladowac": 1
+  },
+  "src/app/(site)/offline/page.tsx": {
+    "sprawdz": 1,
+    "sprobuj": 1
+  },
+  "src/app/(site)/pricing/page.tsx": {
+    "blad": 1,
+    "platnosci": 2,
+    "sie": 3,
+    "sprobuj": 3,
+    "udalo": 3,
+    "wystapil": 1,
+    "zaladowac": 2
+  },
+  "src/app/api/ai/appointments/auto-summary/route.ts": {
+    "blad": 1,
+    "sprobuj": 1,
+    "zostala": 1
+  },
+  "src/app/api/ai/business/review-alerts/route.ts": {
+    "dlugosc": 1,
+    "jakosc": 1,
+    "jakosci": 1,
+    "jesli": 1,
+    "ktora": 1,
+    "ktore": 1,
+    "sie": 1,
+    "uslug": 1,
+    "usluga": 3,
+    "wizyte": 1,
+    "wlasciciela": 1
+  },
+  "src/app/api/ai/content/generate-description/route.ts": {
+    "sprobuj": 1,
+    "uslugi": 1
+  },
+  "src/app/api/ai/content/generate-review-response/route.ts": {
+    "blad": 1,
+    "sie": 3,
+    "sprobuj": 2,
+    "usluga": 1,
+    "zostala": 1
+  },
+  "src/app/api/ai/content/newsletter/route.ts": {
+    "aktualnosci": 1,
+    "blad": 1,
+    "dostepne": 1,
+    "klientow": 2,
+    "lojalnosci": 1,
+    "nowosci": 1,
+    "sie": 2,
+    "sprobuj": 1,
+    "sredni": 1,
+    "uslugi": 2,
+    "uslugowy": 1,
+    "uslugowych": 1,
+    "wizyte": 1,
+    "wyslania": 1
+  },
+  "src/app/api/ai/content/photo-caption/route.ts": {
+    "blad": 1,
+    "sprobuj": 1
+  },
+  "src/app/api/ai/image/banner/route.ts": {
+    "blad": 1,
+    "sprobuj": 1
+  },
+  "src/app/api/ai/image/enhance/route.ts": {
+    "blad": 1,
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1
+  },
+  "src/app/api/ai/image/generate/route.ts": {
+    "blad": 1,
+    "sprobuj": 1
+  },
+  "src/app/api/ai/image/service-illustration/route.ts": {
+    "blad": 1,
+    "sprobuj": 1,
+    "uslugi": 1
+  },
+  "src/app/api/ai/notifications/personalize/route.ts": {
+    "sie": 3,
+    "sprobuj": 1,
+    "usluge": 1,
+    "wiadomosc": 3,
+    "wiadomosci": 2
+  },
+  "src/app/api/ai/search/route.ts": {
+    "blad": 1,
+    "sie": 1,
+    "sprobuj": 2,
+    "udalo": 1
+  },
+  "src/app/api/ai/usage/route.ts": {
+    "blad": 1
+  },
+  "src/app/api/appointments/[id]/cancel-info/route.ts": {
+    "juz": 1
+  },
+  "src/app/api/appointments/[id]/complete/route.ts": {
+    "usluga": 1
+  },
+  "src/app/api/appointments/[id]/deposit/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "zmienic": 1
+  },
+  "src/app/api/appointments/[id]/invoice/route.ts": {
+    "juz": 1,
+    "sie": 2,
+    "udalo": 2,
+    "usluga": 2,
+    "zostala": 2
+  },
+  "src/app/api/appointments/[id]/materials/route.ts": {
+    "dostepne": 1,
+    "ilosc": 1
+  },
+  "src/app/api/appointments/[id]/route.ts": {
+    "godzine": 2,
+    "moze": 1,
+    "niz": 1,
+    "odwolanie": 1,
+    "wlasciciel": 1
+  },
+  "src/app/api/appointments/book-package/route.ts": {
+    "godzine": 2
+  },
+  "src/app/api/appointments/route.ts": {
+    "dostepu": 1,
+    "godzine": 2,
+    "juz": 1,
+    "sie": 2,
+    "usluga": 1,
+    "uslugi": 3,
+    "zostal": 1
+  },
+  "src/app/api/client/appointments/[id]/cancel/route.ts": {
+    "juz": 3,
+    "ktora": 1,
+    "niz": 2,
+    "ponizej": 1,
+    "sie": 1,
+    "wiecej": 1,
+    "zostala": 1
+  },
+  "src/app/api/client/appointments/[id]/review/route.ts": {
+    "calkowita": 1,
+    "juz": 1,
+    "pomyslnie": 1,
+    "sie": 2,
+    "udalo": 2,
+    "zostala": 4
+  },
+  "src/app/api/client/appointments/[id]/route.ts": {
+    "usluga": 1
+  },
+  "src/app/api/client/appointments/route.ts": {
+    "usluga": 1
+  },
+  "src/app/api/client/reviews/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "usluga": 1
+  },
+  "src/app/api/client/waiting-list/[id]/route.ts": {
+    "dostepnym": 1,
+    "dostepu": 2,
+    "juz": 1,
+    "sie": 3,
+    "udalo": 2,
+    "usunac": 1,
+    "usuniety": 1,
+    "zostal": 6
+  },
+  "src/app/api/client/waiting-list/route.ts": {
+    "sie": 3,
+    "udalo": 3,
+    "usluga": 1,
+    "zostal": 2,
+    "zostala": 1
+  },
+  "src/app/api/clients/[id]/consents/route.ts": {
+    "blad": 2,
+    "zostal": 2
+  },
+  "src/app/api/clients/[id]/loyalty/redeem/route.ts": {
+    "blad": 2,
+    "dostepne": 2,
+    "usluga": 1,
+    "zostala": 1
+  },
+  "src/app/api/clients/[id]/route.ts": {
+    "hasla": 1,
+    "haslem": 1,
+    "haslo": 2,
+    "usunac": 1,
+    "usuniecia": 1
+  },
+  "src/app/api/cron/cleanup-expired-auth/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "usunac": 1,
+    "usunieto": 1
+  },
+  "src/app/api/cron/cleanup-pending-deposits/route.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/dashboard/stats/route.ts": {
+    "dostepu": 1,
+    "sie": 1,
+    "udalo": 1,
+    "uslugi": 1
+  },
+  "src/app/api/deposits/blik-booking/route.ts": {
+    "dostepna": 1,
+    "dostepny": 2,
+    "juz": 4,
+    "sie": 3,
+    "sprobuj": 2,
+    "udalo": 2,
+    "usluga": 2,
+    "uslugi": 1
+  },
+  "src/app/api/deposits/confirm/route.ts": {
+    "moze": 1,
+    "platnosc": 2
+  },
+  "src/app/api/deposits/create-session/route.ts": {
+    "dostepny": 1,
+    "juz": 2,
+    "platnosci": 2,
+    "sie": 1,
+    "sprobuj": 2,
+    "udalo": 1
+  },
+  "src/app/api/employees/[id]/link-account/route.ts": {
+    "juz": 1,
+    "moze": 1,
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1,
+    "wiadomosci": 1,
+    "wlasciciel": 1
+  },
+  "src/app/api/employees/[id]/route.ts": {
+    "moze": 2,
+    "sie": 2,
+    "udalo": 2
+  },
+  "src/app/api/gallery/[id]/route.ts": {
+    "juz": 1
+  },
+  "src/app/api/gallery/route.ts": {
+    "dostepu": 1,
+    "juz": 1,
+    "usluga": 1
+  },
+  "src/app/api/invoices/[id]/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "zostala": 1
+  },
+  "src/app/api/invoices/[id]/send-email/route.ts": {
+    "platnosci": 1,
+    "sie": 2,
+    "udalo": 2,
+    "uslug": 1,
+    "wyslac": 2,
+    "wyslana": 1,
+    "zostala": 1
+  },
+  "src/app/api/invoices/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "uzytkownika": 1
+  },
+  "src/app/api/newsletters/[id]/recipients/route.ts": {
+    "blad": 1,
+    "zostal": 1
+  },
+  "src/app/api/newsletters/[id]/send/route.ts": {
+    "blad": 1,
+    "klientow": 1,
+    "wyslany": 1,
+    "wysylania": 1,
+    "zostal": 1
+  },
+  "src/app/api/newsletters/route.ts": {
+    "blad": 1,
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/notifications/birthday/route.ts": {
+    "klientow": 1,
+    "nastepna": 1,
+    "wiadomosc": 1,
+    "wiadomosci": 1,
+    "wizyte": 2,
+    "wyslano": 1
+  },
+  "src/app/api/notifications/we-miss-you/route.ts": {
+    "juz": 1,
+    "klientow": 1,
+    "wiadomosc": 2,
+    "wiadomosci": 1,
+    "wizyte": 1,
+    "wyslano": 1
+  },
+  "src/app/api/payments/route.ts": {
+    "platnosc": 1,
+    "wizyte": 1
+  },
+  "src/app/api/product-categories/[id]/route.ts": {
+    "juz": 1,
+    "produktow": 1,
+    "usun": 1,
+    "usunac": 1
+  },
+  "src/app/api/product-categories/route.ts": {
+    "juz": 1
+  },
+  "src/app/api/promo-codes/validate/route.ts": {
+    "juz": 3,
+    "moze": 1,
+    "sie": 2,
+    "sprawdz": 1,
+    "waznosc": 1,
+    "zostal": 1
+  },
+  "src/app/api/promotions/check/route.ts": {
+    "wizyte": 1
+  },
+  "src/app/api/push/test/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "wyslac": 1
+  },
+  "src/app/api/register-subscription/route.ts": {
+    "juz": 1,
+    "sie": 1,
+    "sprobuj": 1
+  },
+  "src/app/api/reports/cancellations/route.ts": {
+    "calkowita": 1,
+    "calkowity": 1,
+    "dzien": 1,
+    "laczna": 4,
+    "nieobecnosc": 2,
+    "nieobecnosci": 5,
+    "porownanie": 1,
+    "porownawczy": 3,
+    "powod": 1,
+    "przychod": 4,
+    "usluga": 2,
+    "uslugi": 1,
+    "wartosc": 2
+  },
+  "src/app/api/reports/employee-occupancy/route.ts": {
+    "dostepne": 2,
+    "laczne": 2,
+    "laczny": 1,
+    "pracownikow": 3,
+    "przychod": 2,
+    "srednie": 1
+  },
+  "src/app/api/reports/employee-payroll/route.ts": {
+    "calkowita": 2,
+    "calkowity": 2,
+    "laczna": 2,
+    "laczny": 2,
+    "pracownikow": 1,
+    "przychod": 5,
+    "srednia": 2,
+    "usluga": 2,
+    "uslugi": 1,
+    "usunieta": 1,
+    "wartosc": 1
+  },
+  "src/app/api/reports/employee-popularity/route.ts": {
+    "klientow": 2,
+    "laczna": 1,
+    "laczny": 1,
+    "popularnosci": 2,
+    "pracownikow": 3,
+    "przychod": 2,
+    "srednia": 3,
+    "usluga": 1
+  },
+  "src/app/api/reports/materials-profitloss/route.ts": {
+    "calkowity": 1,
+    "marza": 2,
+    "przychod": 2
+  },
+  "src/app/api/reports/materials/route.ts": {
+    "calkowite": 1,
+    "calkowity": 1
+  },
+  "src/app/api/reports/monthly-comparison/route.ts": {
+    "usluga": 1
+  },
+  "src/app/api/reports/promotions/route.ts": {
+    "efektywnosci": 1,
+    "laczna": 1,
+    "laczne": 1,
+    "przychod": 2,
+    "wartosc": 1
+  },
+  "src/app/api/reports/revenue/route.ts": {
+    "przychodow": 1
+  },
+  "src/app/api/reports/service-profitability/route.ts": {
+    "calkowity": 2,
+    "marza": 2,
+    "przychod": 2,
+    "rentownosc": 1,
+    "rentownosci": 2,
+    "uslug": 2,
+    "usluga": 2,
+    "uslugi": 1
+  },
+  "src/app/api/reports/services-popularity/route.ts": {
+    "calkowity": 1,
+    "laczna": 1,
+    "popularnosc": 1,
+    "popularnosci": 1,
+    "przychod": 2,
+    "srednia": 2,
+    "uslug": 4,
+    "usluga": 2,
+    "usluge": 1
+  },
+  "src/app/api/reports/yearly-comparison/route.ts": {
+    "usluga": 1
+  },
+  "src/app/api/reviews/[id]/moderate/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "uzytkownika": 1,
+    "zostala": 3
+  },
+  "src/app/api/reviews/[id]/respond/route.ts": {
+    "sie": 2,
+    "udalo": 2,
+    "usunac": 1,
+    "usunieta": 1,
+    "uzytkownika": 2,
+    "zostala": 4
+  },
+  "src/app/api/reviews/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "usluga": 1,
+    "uzytkownika": 1
+  },
+  "src/app/api/salon/blik-deposit/route.ts": {
+    "prywatnosci": 1,
+    "sie": 2,
+    "udalo": 2,
+    "ustawien": 2
+  },
+  "src/app/api/salons/[id]/birthday-settings/route.ts": {
+    "zostaly": 1
+  },
+  "src/app/api/salons/[id]/loyalty-settings/route.ts": {
+    "zostaly": 1
+  },
+  "src/app/api/salons/[id]/modules/route.ts": {
+    "zostaly": 1
+  },
+  "src/app/api/salons/[id]/notification-type-settings/route.ts": {
+    "zostaly": 1
+  },
+  "src/app/api/salons/[id]/route.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/salons/[id]/we-miss-you-settings/route.ts": {
+    "zostaly": 1
+  },
+  "src/app/api/salons/mine/route.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/service-categories/[id]/route.ts": {
+    "uslug": 1,
+    "uslugi": 1,
+    "usunac": 1
+  },
+  "src/app/api/stripe/status/route.ts": {
+    "sie": 1,
+    "sprawdz": 1,
+    "udalo": 1
+  },
+  "src/app/api/subscriptions/cancel/route.ts": {
+    "sie": 1,
+    "udalo": 1,
+    "zostala": 1
+  },
+  "src/app/api/subscriptions/checkout/route.ts": {
+    "juz": 1,
+    "platnosci": 1,
+    "sie": 1,
+    "udalo": 1,
+    "zostal": 1
+  },
+  "src/app/api/subscriptions/confirm/route.ts": {
+    "sie": 2,
+    "udalo": 2
+  },
+  "src/app/api/subscriptions/current/route.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/subscriptions/downgrade/route.ts": {
+    "juz": 1,
+    "sie": 2,
+    "udalo": 2,
+    "zostal": 1,
+    "zostalo": 1
+  },
+  "src/app/api/subscriptions/expiration-warning/route.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/subscriptions/payments/[id]/receipt/route.ts": {
+    "platnosc": 1,
+    "platnosci": 4,
+    "sie": 1,
+    "udalo": 1,
+    "zaplacono": 1,
+    "zarzadzania": 1,
+    "zostala": 1
+  },
+  "src/app/api/subscriptions/payments/route.ts": {
+    "platnosci": 1,
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/subscriptions/renew/route.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/api/temporary-access/route.ts": {
+    "dostep": 5,
+    "dostepne": 1,
+    "dostepy": 1,
+    "moze": 3,
+    "uzytkownik": 1,
+    "wlasciciel": 3,
+    "zostal": 3
+  },
+  "src/app/api/waiting-list/[id]/route.ts": {
+    "sie": 3,
+    "udalo": 3,
+    "usunac": 1,
+    "usuniety": 1,
+    "uzytkownika": 3,
+    "zostal": 5
+  },
+  "src/app/api/waiting-list/route.ts": {
+    "sie": 2,
+    "udalo": 2,
+    "usluga": 1,
+    "uzytkownika": 2,
+    "zostal": 3,
+    "zostala": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_components/analytics-summary.tsx": {
+    "przychod": 1,
+    "sprobuj": 1,
+    "srednia": 1,
+    "uslugi": 1,
+    "wiecej": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_components/business-alerts.tsx": {
+    "blad": 2,
+    "sie": 1,
+    "sprobuj": 2,
+    "udalo": 1,
+    "wplyw": 1,
+    "wystapil": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_components/chat-tab.tsx": {
+    "klientow": 1,
+    "pracownikow": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_components/copy-button.tsx": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_components/proactive-suggestions.tsx": {
+    "blad": 2,
+    "sie": 1,
+    "sprobuj": 2,
+    "udalo": 1,
+    "wystapil": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_components/review-alerts.tsx": {
+    "blad": 2,
+    "klientow": 1,
+    "sie": 2,
+    "sprobuj": 2,
+    "udalo": 2,
+    "wystapil": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_hooks/use-analytics.ts": {
+    "blad": 2,
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1,
+    "wystapil": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_hooks/use-business-chat.ts": {
+    "blad": 2,
+    "sprobuj": 1,
+    "wystapil": 1
+  },
+  "src/app/dashboard/ai-assistant/business/_types.ts": {
+    "ktore": 1,
+    "sie": 1,
+    "sredni": 1,
+    "uslugi": 1,
+    "wydajnosc": 1
+  },
+  "src/app/dashboard/ai-assistant/business/page.tsx": {
+    "popularnosci": 1,
+    "pracownikow": 1,
+    "przychodow": 1,
+    "uslug": 1
+  },
+  "src/app/dashboard/ai-assistant/page.tsx": {
+    "miesieczne": 1,
+    "porownania": 1,
+    "zarzadzaniu": 1
+  },
+  "src/app/dashboard/ai-assistant/trends/_components/ask-tab.tsx": {
+    "ktore": 4,
+    "uslugi": 2
+  },
+  "src/app/dashboard/ai-assistant/trends/_components/details-tab.tsx": {
+    "popularnosc": 1,
+    "porownanie": 1,
+    "pracownikow": 1,
+    "przychod": 3,
+    "tydzien": 2,
+    "uslug": 1,
+    "uslugach": 1
+  },
+  "src/app/dashboard/ai-assistant/trends/_components/insights-tab.tsx": {
+    "wiecej": 1,
+    "wyswietlenia": 1
+  },
+  "src/app/dashboard/ai-assistant/trends/_components/metric-card.tsx": {
+    "miesiac": 1
+  },
+  "src/app/dashboard/ai-assistant/trends/_components/overview-tab.tsx": {
+    "miesiac": 2,
+    "miesiace": 1,
+    "miesiecznie": 1,
+    "przychod": 1,
+    "srednia": 1,
+    "tydzien": 2
+  },
+  "src/app/dashboard/ai-assistant/trends/_hooks/use-trends-chat.ts": {
+    "blad": 2,
+    "popularnosc": 1,
+    "porownuj": 1,
+    "pracownikow": 1,
+    "przychod": 1,
+    "sprobuj": 1,
+    "srednia": 1,
+    "uslug": 1,
+    "wystapil": 1
+  },
+  "src/app/dashboard/ai-assistant/trends/_hooks/use-trends-data.ts": {
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/ai-assistant/trends/page.tsx": {
+    "miesieczne": 1,
+    "popularnosc": 1,
+    "porownania": 1,
+    "porownanie": 1,
+    "pracownikow": 1,
+    "przychodow": 1,
+    "sprobuj": 1,
+    "uslug": 1
+  },
+  "src/app/dashboard/ai-recommendations/page.tsx": {
+    "ktore": 1,
+    "przychodow": 3,
+    "uslug": 1,
+    "uslugach": 2
+  },
+  "src/app/dashboard/ai-usage/page.tsx": {
+    "blad": 1,
+    "ilosc": 2,
+    "laczny": 3,
+    "miesiac": 2,
+    "miesieczna": 2,
+    "sie": 1,
+    "sprobuj": 1,
+    "tydzien": 2,
+    "udalo": 1
+  },
+  "src/app/dashboard/appointments/[id]/page.tsx": {
+    "blad": 1
+  },
+  "src/app/dashboard/booking/_components/booking-mode-toggle.tsx": {
+    "uslug": 1,
+    "usluga": 1
+  },
+  "src/app/dashboard/booking/_components/booking-summary-card.tsx": {
+    "usluga": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/booking/_components/date-select-card.tsx": {
+    "dostepne": 1
+  },
+  "src/app/dashboard/booking/_components/employee-select-card.tsx": {
+    "dostepnych": 2,
+    "pracownikow": 3,
+    "usluge": 1,
+    "uslugi": 2,
+    "wlasciciel": 1
+  },
+  "src/app/dashboard/booking/_components/package-booking-flow.tsx": {
+    "dostepnych": 1,
+    "godzine": 1,
+    "laczny": 2,
+    "oszczednosc": 1,
+    "pracownikow": 1,
+    "uslugi": 1
+  },
+  "src/app/dashboard/booking/_components/promo-code-card.tsx": {
+    "sie": 1,
+    "usluga": 1,
+    "usun": 1
+  },
+  "src/app/dashboard/booking/_components/service-select-card.tsx": {
+    "dostepna": 1,
+    "usluge": 2,
+    "uslugi": 1
+  },
+  "src/app/dashboard/booking/_components/time-slots-card.tsx": {
+    "dostepne": 1,
+    "godzine": 1
+  },
+  "src/app/dashboard/booking/_hooks/use-package-booking.ts": {
+    "blad": 1,
+    "oszczednosc": 1,
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/dashboard/booking/_hooks/use-service-booking.ts": {
+    "blad": 3,
+    "dostepnych": 2,
+    "pomyslnie": 1,
+    "sie": 3,
+    "udalo": 3,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/booking/page.tsx": {
+    "dostepny": 1,
+    "sie": 1,
+    "usluge": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/calendar/_components/calendar-dialogs.tsx": {
+    "nastepna": 1
+  },
+  "src/app/dashboard/calendar/_components/calendar-grid.tsx": {
+    "pracownikow": 2
+  },
+  "src/app/dashboard/calendar/_components/calendar-toolbar.tsx": {
+    "dzien": 1,
+    "tydzien": 1,
+    "wizyte": 1,
+    "zmienic": 1
+  },
+  "src/app/dashboard/calendar/_hooks/use-calendar-data.ts": {
+    "blad": 1,
+    "pracownikow": 1,
+    "sie": 3,
+    "udalo": 3,
+    "wystapil": 1,
+    "zostala": 1
+  },
+  "src/app/dashboard/calendar/_hooks/use-calendar-navigation.ts": {
+    "wizyte": 3
+  },
+  "src/app/dashboard/calendar/page.tsx": {
+    "dostep": 1,
+    "sie": 1
+  },
+  "src/app/dashboard/clients/[id]/page.tsx": {
+    "blad": 2,
+    "sie": 2,
+    "udalo": 1,
+    "zarzadzac": 1,
+    "zostaly": 1
+  },
+  "src/app/dashboard/clients/_components/ClientList.tsx": {
+    "klientow": 5
+  },
+  "src/app/dashboard/clients/_hooks/use-clients-data.ts": {
+    "blad": 1,
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1,
+    "zostal": 1
+  },
+  "src/app/dashboard/clients/page.tsx": {
+    "klientow": 1,
+    "sie": 1,
+    "zarzadzac": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/content-generator/newsletters/_components/newsletter-config-card.tsx": {
+    "dlugosc": 1,
+    "dzien": 1
+  },
+  "src/app/dashboard/content-generator/newsletters/_components/newsletter-preview-card.tsx": {
+    "wyslania": 1
+  },
+  "src/app/dashboard/content-generator/newsletters/_components/saved-newsletters-card.tsx": {
+    "klientow": 1,
+    "wyslac": 1,
+    "wyslany": 1,
+    "wyslij": 3
+  },
+  "src/app/dashboard/content-generator/newsletters/_components/send-newsletter-dialog.tsx": {
+    "blad": 3,
+    "bledow": 1,
+    "juz": 1,
+    "klientow": 2,
+    "wyslac": 1,
+    "wyslano": 1,
+    "wyslany": 3,
+    "wyslij": 3,
+    "wysylac": 1,
+    "wysylania": 2,
+    "wysylanie": 1
+  },
+  "src/app/dashboard/content-generator/newsletters/_hooks/use-newsletter-generator.ts": {
+    "blad": 2,
+    "pomyslnie": 1,
+    "sie": 3,
+    "sprobuj": 1,
+    "udalo": 3
+  },
+  "src/app/dashboard/content-generator/newsletters/_types.ts": {
+    "klientow": 1,
+    "lojalnosc": 1,
+    "nowosci": 1,
+    "nowosciach": 1,
+    "sredni": 1,
+    "uslugi": 1
+  },
+  "src/app/dashboard/content-generator/newsletters/page.tsx": {
+    "klientow": 1,
+    "nowosci": 1,
+    "uslug": 1,
+    "wiecej": 1,
+    "wysylanie": 1
+  },
+  "src/app/dashboard/content-generator/page.tsx": {
+    "uslug": 2,
+    "usluge": 1,
+    "uslugi": 1
+  },
+  "src/app/dashboard/employees/[id]/schedule/_components/schedule-grid.tsx": {
+    "dostepne": 1,
+    "dzien": 1,
+    "pomyslnie": 1,
+    "zostal": 1
+  },
+  "src/app/dashboard/employees/[id]/schedule/_components/schedule-header.tsx": {
+    "pracownikow": 1,
+    "sie": 1,
+    "zarzadzac": 1
+  },
+  "src/app/dashboard/employees/[id]/schedule/_components/schedule-time-blocks.tsx": {
+    "dzien": 2,
+    "powod": 1
+  },
+  "src/app/dashboard/employees/[id]/schedule/_hooks/use-schedule-data.ts": {
+    "blad": 3,
+    "bledne": 1,
+    "dzien": 4,
+    "niz": 1,
+    "sie": 4,
+    "udalo": 4,
+    "usunac": 1,
+    "usunieto": 1,
+    "wystapil": 3
+  },
+  "src/app/dashboard/employees/[id]/schedule/page.tsx": {
+    "pracownikow": 1
+  },
+  "src/app/dashboard/employees/add/page.tsx": {
+    "blad": 1,
+    "dostepne": 1,
+    "dostepnych": 1,
+    "pracownikow": 1,
+    "sie": 2,
+    "udalo": 1,
+    "wlasciciel": 1,
+    "wystapil": 1,
+    "zostal": 1
+  },
+  "src/app/dashboard/employees/page.tsx": {
+    "blad": 3,
+    "pracownikow": 1,
+    "sie": 5,
+    "udalo": 3,
+    "uslugi": 2,
+    "uzytkownika": 1,
+    "wlasciciel": 2,
+    "zarzadzac": 1,
+    "zarzadzaj": 1,
+    "zmien": 1
+  },
+  "src/app/dashboard/error.tsx": {
+    "blad": 1,
+    "moze": 1,
+    "sprobuj": 2,
+    "wystapil": 1,
+    "zaladowaniem": 1
+  },
+  "src/app/dashboard/gallery/page.tsx": {
+    "dostep": 1,
+    "sie": 1,
+    "usun": 1,
+    "usunac": 1,
+    "usuniecie": 1
+  },
+  "src/app/dashboard/invoices/[id]/page.tsx": {
+    "blad": 3,
+    "ilosc": 1,
+    "platnosci": 1,
+    "sie": 4,
+    "udalo": 4,
+    "wyslac": 1,
+    "wyslana": 3,
+    "wyslano": 1,
+    "wyslij": 3,
+    "wysylanie": 1,
+    "wysylki": 1,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/invoices/_components/invoices-table.tsx": {
+    "ilosc": 1,
+    "platnosc": 2,
+    "sie": 1,
+    "zmien": 1
+  },
+  "src/app/dashboard/invoices/_hooks/use-invoices-data.ts": {
+    "blad": 1,
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/app/dashboard/notifications/_components/BirthdaySection.tsx": {
+    "klientow": 3,
+    "sprawdz": 1,
+    "wyslij": 1,
+    "wysylanie": 1
+  },
+  "src/app/dashboard/notifications/_components/NotificationsFilters.tsx": {
+    "wyslane": 1
+  },
+  "src/app/dashboard/notifications/_components/NotificationsHeader.tsx": {
+    "laczne": 1
+  },
+  "src/app/dashboard/notifications/_components/NotificationsList.tsx": {
+    "platnosci": 1,
+    "sie": 1,
+    "wyslano": 1
+  },
+  "src/app/dashboard/notifications/_components/WeMissYouSection.tsx": {
+    "klientow": 3,
+    "sprawdz": 1,
+    "wiadomosc": 1,
+    "wyslij": 1,
+    "wysylanie": 1
+  },
+  "src/app/dashboard/notifications/_hooks/use-notifications-data.ts": {
+    "blad": 7,
+    "klientow": 3,
+    "wysylania": 4,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/notifications/_types.ts": {
+    "blad": 1,
+    "wyslano": 1
+  },
+  "src/app/dashboard/page.tsx": {
+    "blad": 3,
+    "sie": 2,
+    "udalo": 2,
+    "wystapil": 1
+  },
+  "src/app/dashboard/payments/page.tsx": {
+    "blad": 2,
+    "nastepna": 1,
+    "platnosci": 5,
+    "sprobuj": 1,
+    "zaplacone": 1,
+    "zaplacono": 1
+  },
+  "src/app/dashboard/products/[id]/page.tsx": {
+    "blad": 1,
+    "lacznie": 2,
+    "nieobecnosc": 1,
+    "srednie": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/products/_components/categories-tab.tsx": {
+    "produktow": 3,
+    "usun": 1,
+    "usunac": 1
+  },
+  "src/app/dashboard/products/_components/category-dialog.tsx": {
+    "zmien": 1
+  },
+  "src/app/dashboard/products/_components/delete-category-dialog.tsx": {
+    "usun": 1,
+    "usunac": 2
+  },
+  "src/app/dashboard/products/_components/delete-product-dialog.tsx": {
+    "usun": 1,
+    "usunac": 2
+  },
+  "src/app/dashboard/products/_components/product-dialog.tsx": {
+    "ilosc": 3,
+    "moze": 3
+  },
+  "src/app/dashboard/products/_components/product-filters.tsx": {
+    "ilosc": 2
+  },
+  "src/app/dashboard/products/_components/product-list.tsx": {
+    "produktow": 1,
+    "zmien": 1
+  },
+  "src/app/dashboard/products/_components/product-stats.tsx": {
+    "lacznie": 1,
+    "produktow": 1
+  },
+  "src/app/dashboard/products/_hooks/use-categories-data.ts": {
+    "blad": 2,
+    "sie": 2,
+    "udalo": 2,
+    "usunac": 1,
+    "usunieta": 1
+  },
+  "src/app/dashboard/products/_hooks/use-products-data.ts": {
+    "blad": 2,
+    "calkowita": 1,
+    "ilosc": 2,
+    "moze": 3,
+    "sie": 2,
+    "sprobuj": 1,
+    "udalo": 2,
+    "usunac": 1,
+    "usuniety": 1,
+    "wartosc": 3,
+    "wyslano": 1
+  },
+  "src/app/dashboard/products/page.tsx": {
+    "produktow": 1,
+    "sie": 1,
+    "zarzadzac": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/promo-codes/_components/PromoCodeDialog.tsx": {
+    "usun": 1,
+    "usunac": 2
+  },
+  "src/app/dashboard/promo-codes/_components/PromoCodesHeader.tsx": {
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/promo-codes/_components/PromoCodesTable.tsx": {
+    "klientow": 1
+  },
+  "src/app/dashboard/promo-codes/_hooks/use-promo-codes-data.ts": {
+    "blad": 3,
+    "sie": 4,
+    "udalo": 4,
+    "usunac": 1,
+    "usuniety": 1,
+    "zostal": 3
+  },
+  "src/app/dashboard/promo-codes/page.tsx": {
+    "sie": 1,
+    "zarzadzac": 1
+  },
+  "src/app/dashboard/promotions/_components/delete-promotion-dialog.tsx": {
+    "usun": 1,
+    "usunac": 2
+  },
+  "src/app/dashboard/promotions/_components/promotion-card.tsx": {
+    "laczny": 1,
+    "oszczednosc": 1,
+    "uslug": 1,
+    "uslugi": 1,
+    "wartosc": 1,
+    "wizyte": 4
+  },
+  "src/app/dashboard/promotions/_components/promotion-dialog.tsx": {
+    "dostepnych": 2,
+    "klientow": 1,
+    "laczna": 1,
+    "laczny": 1,
+    "oszczednosc": 1,
+    "uslug": 7,
+    "uslugi": 6,
+    "wartosc": 1,
+    "wizyte": 3
+  },
+  "src/app/dashboard/promotions/_components/promotion-list.tsx": {
+    "klientow": 1
+  },
+  "src/app/dashboard/promotions/_hooks/use-promotion-form.ts": {
+    "blad": 1,
+    "dzien": 1,
+    "niz": 1,
+    "sie": 1,
+    "udalo": 1,
+    "usluge": 1,
+    "uslugi": 1
+  },
+  "src/app/dashboard/promotions/_hooks/use-promotions-data.ts": {
+    "blad": 3,
+    "sie": 3,
+    "udalo": 3,
+    "usunac": 1,
+    "usunieta": 1,
+    "zmienic": 1
+  },
+  "src/app/dashboard/promotions/_types.ts": {
+    "moze": 2,
+    "wartosc": 5
+  },
+  "src/app/dashboard/promotions/page.tsx": {
+    "sie": 1,
+    "wiecej": 1,
+    "zarzadzac": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/reports/cancellations/_hooks/use-cancellation-report.ts": {
+    "dzien": 1,
+    "laczna": 1,
+    "laczne": 4,
+    "nieobecnosci": 4,
+    "powod": 1,
+    "przychod": 2,
+    "usluga": 1,
+    "uslugi": 1
+  },
+  "src/app/dashboard/reports/employee-occupancy/page.tsx": {
+    "dostepne": 2,
+    "pracownikow": 3,
+    "przychod": 1,
+    "srednia": 1,
+    "srednie": 1
+  },
+  "src/app/dashboard/reports/employee-payroll/_hooks/use-payroll-data.ts": {
+    "calkowita": 1,
+    "pracownikow": 1,
+    "przychod": 1
+  },
+  "src/app/dashboard/reports/employee-popularity/_hooks/use-popularity-data.ts": {
+    "klientow": 2,
+    "laczne": 1,
+    "popularnosci": 1,
+    "pracownikow": 3,
+    "przychod": 1,
+    "srednia": 2
+  },
+  "src/app/dashboard/reports/materials-profitloss/_hooks/use-materials-data.ts": {
+    "marza": 2,
+    "produktow": 1,
+    "przychod": 4,
+    "rentownosc": 1,
+    "rentownosci": 1,
+    "uslug": 2,
+    "usluga": 1
+  },
+  "src/app/dashboard/reports/materials/page.tsx": {
+    "calkowity": 1,
+    "produktow": 1,
+    "usluga": 1
+  },
+  "src/app/dashboard/reports/monthly-comparison/page.tsx": {
+    "miesieczne": 1,
+    "porownanie": 2,
+    "srednia": 1,
+    "usluga": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/reports/promotions/page.tsx": {
+    "efektywnosci": 1,
+    "laczna": 1,
+    "przychod": 2,
+    "skutecznosc": 1
+  },
+  "src/app/dashboard/reports/revenue/_hooks/use-revenue-data.ts": {
+    "calkowity": 1,
+    "platnosci": 3,
+    "przychod": 9,
+    "przychodow": 2,
+    "sredni": 1,
+    "srednia": 2,
+    "usluga": 1,
+    "uslugi": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/reports/service-profitability/_hooks/use-profitability-data.ts": {
+    "marza": 1,
+    "przychod": 3,
+    "rentownosc": 2,
+    "uslug": 1,
+    "usluga": 1,
+    "uslugach": 1,
+    "uslugi": 1
+  },
+  "src/app/dashboard/reports/services-popularity/page.tsx": {
+    "laczna": 1,
+    "popularnosc": 1,
+    "przychod": 2,
+    "srednia": 1,
+    "uslug": 5,
+    "usluga": 1,
+    "usluge": 1
+  },
+  "src/app/dashboard/reports/yearly-comparison/_components/YearlyComparisonChart.tsx": {
+    "srednia": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/reports/yearly-comparison/_hooks/use-yearly-comparison-data.ts": {
+    "miesiac": 2,
+    "miesiacu": 1,
+    "porownanie": 3,
+    "przychod": 2,
+    "usluga": 1
+  },
+  "src/app/dashboard/reviews/page.tsx": {
+    "blad": 4,
+    "dostepu": 1,
+    "klientow": 1,
+    "moze": 1,
+    "sie": 6,
+    "udalo": 5,
+    "usun": 1,
+    "usunac": 1,
+    "wlasciciela": 1,
+    "wlascicielem": 1,
+    "wystapil": 4,
+    "zarzadzac": 1
+  },
+  "src/app/dashboard/services/[id]/_components/edit-service-dialog.tsx": {
+    "usluga": 1,
+    "usluge": 1,
+    "uslugi": 3,
+    "zmien": 1
+  },
+  "src/app/dashboard/services/[id]/_components/employee-assignment-card.tsx": {
+    "blad": 1,
+    "dostepni": 1,
+    "ktorzy": 1,
+    "pracownikow": 3,
+    "sie": 2,
+    "udalo": 2,
+    "uslug": 1,
+    "usluge": 1,
+    "uslugi": 2,
+    "wlasciciel": 1
+  },
+  "src/app/dashboard/services/[id]/_components/gallery-photos-card.tsx": {
+    "sie": 1,
+    "usluga": 2,
+    "uslugi": 2
+  },
+  "src/app/dashboard/services/[id]/_components/linked-products-card.tsx": {
+    "ilosc": 2,
+    "ktore": 1,
+    "produktow": 2,
+    "usluga": 4,
+    "usuniety": 1
+  },
+  "src/app/dashboard/services/[id]/_components/service-details-card.tsx": {
+    "uslugi": 1
+  },
+  "src/app/dashboard/services/[id]/_components/service-header.tsx": {
+    "pracownikow": 1,
+    "rowniez": 1,
+    "usluga": 1,
+    "usluge": 3,
+    "usun": 1,
+    "usunac": 2,
+    "usuniete": 1
+  },
+  "src/app/dashboard/services/[id]/_components/variants-card.tsx": {
+    "srednie": 1,
+    "uslugi": 3,
+    "wartosc": 2,
+    "zmien": 1
+  },
+  "src/app/dashboard/services/[id]/_hooks/use-edit-service.ts": {
+    "blad": 3,
+    "sie": 3,
+    "udalo": 3,
+    "usluga": 2,
+    "uslugi": 5,
+    "usunac": 1,
+    "usunieta": 1,
+    "wartosc": 1,
+    "zostala": 1
+  },
+  "src/app/dashboard/services/[id]/_hooks/use-product-links.ts": {
+    "blad": 2,
+    "ilosc": 2,
+    "sie": 2,
+    "udalo": 2,
+    "usluga": 2,
+    "usunac": 2,
+    "usuniete": 1
+  },
+  "src/app/dashboard/services/[id]/_hooks/use-service-data.ts": {
+    "blad": 1,
+    "uslugi": 2
+  },
+  "src/app/dashboard/services/[id]/_hooks/use-variant-form.ts": {
+    "blad": 2,
+    "sie": 2,
+    "udalo": 2,
+    "usunac": 2,
+    "usuniety": 1
+  },
+  "src/app/dashboard/services/_components/add-service-dialog.tsx": {
+    "moze": 1,
+    "niz": 1,
+    "usluge": 4,
+    "uslugi": 2
+  },
+  "src/app/dashboard/services/_components/categories-tab.tsx": {
+    "uslug": 3,
+    "usluga": 1,
+    "uslugi": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/services/_components/category-dialog.tsx": {
+    "uslug": 2,
+    "uslugi": 1,
+    "zmien": 1
+  },
+  "src/app/dashboard/services/_components/delete-category-dialog.tsx": {
+    "uslug": 1,
+    "uslugi": 1,
+    "usun": 1,
+    "usunac": 3
+  },
+  "src/app/dashboard/services/_components/delete-service-dialog.tsx": {
+    "pracownikow": 1,
+    "rowniez": 1,
+    "usluga": 1,
+    "usluge": 3,
+    "usun": 1,
+    "usunac": 2,
+    "usuniete": 1
+  },
+  "src/app/dashboard/services/_components/services-tab.tsx": {
+    "uslug": 2,
+    "usluge": 2
+  },
+  "src/app/dashboard/services/_hooks/use-categories-data.ts": {
+    "blad": 2,
+    "sie": 2,
+    "udalo": 2,
+    "usunac": 1,
+    "usunieta": 1,
+    "zostala": 2
+  },
+  "src/app/dashboard/services/_hooks/use-services-data.ts": {
+    "blad": 3,
+    "moze": 1,
+    "niz": 1,
+    "sie": 3,
+    "sprobuj": 1,
+    "udalo": 3,
+    "usluga": 2,
+    "uslugi": 7,
+    "usunac": 1,
+    "usunieta": 1,
+    "wartosc": 2,
+    "zmienic": 1,
+    "zostala": 3
+  },
+  "src/app/dashboard/services/page.tsx": {
+    "sie": 1,
+    "uslug": 1,
+    "uslugami": 1,
+    "uslugi": 2,
+    "zarzadzac": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/settings/loyalty/page.tsx": {
+    "bezczynnosci": 1,
+    "blad": 1,
+    "klientow": 1,
+    "niz": 1,
+    "sie": 2,
+    "udalo": 2,
+    "usluga": 2,
+    "ustawien": 4,
+    "usunieta": 1,
+    "wartosc": 2,
+    "waznosc": 2,
+    "wizyte": 1,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/settings/modules/page.tsx": {
+    "blad": 2,
+    "sie": 4,
+    "sprobuj": 1,
+    "udalo": 4,
+    "ustawien": 7,
+    "zaladowac": 3
+  },
+  "src/app/dashboard/settings/notifications/_components/BirthdaySettings.tsx": {
+    "dostepne": 1,
+    "klientow": 1,
+    "ktora": 1,
+    "nastepna": 3,
+    "pomyslnie": 1,
+    "usluga": 1,
+    "uslugi": 2,
+    "wiadomosci": 4,
+    "wizyte": 3,
+    "wyslac": 1,
+    "wysylane": 1,
+    "wysylanie": 1,
+    "wysylaniu": 1,
+    "zostaly": 1
+  },
+  "src/app/dashboard/settings/notifications/_components/NotificationTypeSettings.tsx": {
+    "platnosci": 1,
+    "pomyslnie": 1,
+    "wysylaj": 3,
+    "zostaly": 1
+  },
+  "src/app/dashboard/settings/notifications/_components/WeMissYouSettings.tsx": {
+    "dostepne": 1,
+    "klientow": 1,
+    "ktorzy": 1,
+    "nieaktywnosci": 1,
+    "pieknosci": 1,
+    "pomyslnie": 1,
+    "tydzien": 1,
+    "wiadomosc": 2,
+    "wiadomosci": 3,
+    "wyslac": 1,
+    "wysylane": 1,
+    "wysylanie": 1,
+    "zostaly": 1
+  },
+  "src/app/dashboard/settings/notifications/_hooks/use-notification-settings.ts": {
+    "blad": 6,
+    "ustawien": 7,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/settings/notifications/_types/index.ts": {
+    "juz": 1,
+    "wizyte": 1
+  },
+  "src/app/dashboard/settings/notifications/page.tsx": {
+    "ustawien": 1,
+    "wyslac": 1
+  },
+  "src/app/dashboard/settings/page.tsx": {
+    "dzialalnosci": 1,
+    "klientow": 1,
+    "ktorych": 1,
+    "platnosciami": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/settings/salon/page.tsx": {
+    "blad": 2,
+    "dzialalnosci": 1,
+    "zaladowac": 1
+  },
+  "src/app/dashboard/subscription/_components/activation-toast.tsx": {
+    "dostepne": 1,
+    "juz": 1,
+    "pomyslnie": 2,
+    "zostal": 2
+  },
+  "src/app/dashboard/subscription/_components/current-plan-card.tsx": {
+    "dostep": 1,
+    "platnosc": 1
+  },
+  "src/app/dashboard/subscription/_components/error-state.tsx": {
+    "sprobuj": 1
+  },
+  "src/app/dashboard/subscription/_components/expiration-warning-card.tsx": {
+    "dostepie": 1,
+    "dzien": 2,
+    "platnosci": 1,
+    "sie": 1,
+    "uslug": 1
+  },
+  "src/app/dashboard/subscription/_components/payment-history-card.tsx": {
+    "platnosci": 2
+  },
+  "src/app/dashboard/subscription/_components/plan-actions.tsx": {
+    "dostep": 2,
+    "zmien": 2
+  },
+  "src/app/dashboard/subscription/_components/renewal-card.tsx": {
+    "miesiac": 1,
+    "nastepne": 1,
+    "sie": 1
+  },
+  "src/app/dashboard/subscription/_components/subscription-header.tsx": {
+    "platnosciami": 1,
+    "zarzadzaj": 1
+  },
+  "src/app/dashboard/subscription/_components/trial-notice.tsx": {
+    "dzien": 2,
+    "sie": 1
+  },
+  "src/app/dashboard/subscription/_hooks/use-subscription-data.ts": {
+    "blad": 4,
+    "sie": 6,
+    "sprobuj": 1,
+    "udalo": 6,
+    "wystapil": 4,
+    "zaladowac": 1,
+    "zmienic": 1
+  },
+  "src/app/dashboard/subscription/_types.ts": {
+    "dostep": 4,
+    "nastepna": 1,
+    "platnosc": 3,
+    "platnosci": 1,
+    "sie": 2,
+    "zostala": 1
+  },
+  "src/app/dashboard/subscription/payments/page.tsx": {
+    "nastepna": 1,
+    "platnosc": 1,
+    "platnosci": 11,
+    "sie": 2,
+    "sprobuj": 2,
+    "udalo": 2,
+    "zaladowac": 1,
+    "zaplacono": 3,
+    "zarzadzania": 1
+  },
+  "src/app/dashboard/subscription/success/page.tsx": {
+    "blad": 2,
+    "jesli": 1,
+    "juz": 1,
+    "moze": 1,
+    "platnosc": 2,
+    "platnosci": 1,
+    "sie": 2,
+    "sprobuj": 1,
+    "udalo": 1,
+    "wystapil": 1,
+    "zarzadzaj": 1,
+    "zarzadzania": 1,
+    "zostala": 1
+  },
+  "src/app/dashboard/waiting-list/page.tsx": {
+    "blad": 4,
+    "laczna": 1,
+    "sie": 1,
+    "usluga": 3,
+    "usunieto": 1
+  },
+  "src/app/error.tsx": {
+    "blad": 1,
+    "jesli": 1,
+    "niedogodnosc": 1,
+    "sie": 2,
+    "sprobuj": 2,
+    "wystapil": 1
+  },
+  "src/app/global-error.tsx": {
+    "blad": 2,
+    "niedogodnosc": 1,
+    "sprobuj": 2,
+    "wystapil": 1,
+    "zostal": 1
+  },
+  "src/app/not-found.tsx": {
+    "ktorej": 1,
+    "sprawdz": 1,
+    "zarzadzania": 1,
+    "zostala": 1
+  },
+  "src/components/appointments/detail/appointment-header.tsx": {
+    "wizyte": 1
+  },
+  "src/components/appointments/detail/appointment-info-card.tsx": {
+    "usluga": 1,
+    "uslugi": 1
+  },
+  "src/components/appointments/detail/appointment-materials.tsx": {
+    "blad": 2,
+    "dostepne": 1,
+    "ilosc": 2,
+    "laczny": 1,
+    "sie": 2,
+    "udalo": 2,
+    "usunac": 1,
+    "usuniety": 1
+  },
+  "src/components/appointments/detail/appointment-notes.tsx": {
+    "blad": 2,
+    "dostepne": 1,
+    "nastepna": 1,
+    "produktow": 1,
+    "sie": 2,
+    "udalo": 2,
+    "zostaly": 1
+  },
+  "src/components/appointments/detail/appointment-refund-status.tsx": {
+    "platnosci": 1,
+    "powod": 1,
+    "zostal": 1
+  },
+  "src/components/appointments/detail/deposit-mark-button.tsx": {
+    "platnosc": 1,
+    "sie": 1,
+    "udalo": 1,
+    "zmienic": 1
+  },
+  "src/components/appointments/detail/invoice-dialog.tsx": {
+    "blad": 1,
+    "platnosc": 1,
+    "platnosci": 1,
+    "sie": 1,
+    "udalo": 1,
+    "zostala": 1
+  },
+  "src/components/appointments/new-appointment-dialog.tsx": {
+    "dostepnych": 1,
+    "godzine": 1,
+    "moze": 1,
+    "przeszlosci": 1,
+    "wizyte": 2
+  },
+  "src/components/auth/_components/StepAccountDetails.tsx": {
+    "haslo": 3,
+    "juz": 1,
+    "sie": 1
+  },
+  "src/components/auth/_components/StepConfirmation.tsx": {
+    "pomyslnie": 1,
+    "sie": 1,
+    "udalo": 1,
+    "wiadomosci": 1,
+    "wyslac": 1,
+    "wyslalismy": 1,
+    "wyslij": 1,
+    "zostalo": 1
+  },
+  "src/components/auth/_components/StepPlanSelection.tsx": {
+    "juz": 1,
+    "sie": 1,
+    "wiecej": 2
+  },
+  "src/components/auth/_hooks/use-registration.ts": {
+    "blad": 1,
+    "hasla": 1,
+    "haslo": 4,
+    "sie": 2,
+    "udalo": 1,
+    "wystapil": 1
+  },
+  "src/components/auth/forgot-password-form.tsx": {
+    "blad": 1,
+    "hasla": 2,
+    "haslo": 1,
+    "jesli": 1,
+    "sie": 2,
+    "sprawdz": 1,
+    "sprobuj": 2,
+    "udalo": 1,
+    "wyslac": 1,
+    "wyslany": 1,
+    "wyslij": 1,
+    "wystapil": 1,
+    "wysylanie": 1,
+    "zostal": 1
+  },
+  "src/components/auth/reset-password-form.tsx": {
+    "blad": 1,
+    "hasla": 3,
+    "haslo": 9,
+    "sie": 2,
+    "sprobuj": 2,
+    "udalo": 1,
+    "wiadomosci": 1,
+    "wyslij": 1,
+    "wystapil": 1
+  },
+  "src/components/auth/sign-in-button.tsx": {
+    "blad": 1,
+    "hasla": 2,
+    "haslo": 4,
+    "jesli": 1,
+    "sie": 5,
+    "sprawdz": 1,
+    "sprobuj": 4,
+    "udalo": 2,
+    "wystapil": 1
+  },
+  "src/components/auth/sign-up-form.tsx": {
+    "blad": 1,
+    "hasla": 1,
+    "haslo": 8,
+    "juz": 1,
+    "sie": 4,
+    "sprawdz": 1,
+    "sprobuj": 3,
+    "udalo": 2,
+    "wyslac": 1,
+    "wyslalismy": 1,
+    "wyslij": 1,
+    "wystapil": 1,
+    "zostalo": 1
+  },
+  "src/components/booking/booking-confirmation.tsx": {
+    "jesli": 1,
+    "platnosci": 1,
+    "pomyslnie": 1,
+    "sie": 2,
+    "udalo": 1,
+    "usluga": 1,
+    "wizyte": 1,
+    "wyslemy": 1,
+    "wyswietlic": 1,
+    "zostal": 1
+  },
+  "src/components/booking/booking-summary.tsx": {
+    "platna": 1,
+    "platnosc": 1,
+    "platnosci": 2,
+    "usluga": 1,
+    "wizyte": 2,
+    "zaplac": 1,
+    "zmien": 1
+  },
+  "src/components/booking/employee-selector.tsx": {
+    "dostepnych": 1,
+    "pracownikow": 1,
+    "usluge": 3,
+    "uslugi": 2,
+    "wlasciciel": 1,
+    "zmien": 1
+  },
+  "src/components/booking/service-selector.tsx": {
+    "dostepnych": 1,
+    "nastepnym": 1,
+    "uslug": 1,
+    "usluge": 1,
+    "uslugi": 1
+  },
+  "src/components/booking/time-slot-picker.tsx": {
+    "godzine": 1,
+    "zmien": 1
+  },
+  "src/components/booking/types.ts": {
+    "sie": 1
+  },
+  "src/components/calendar/block-time-dialog.tsx": {
+    "blad": 1,
+    "godzine": 2,
+    "niz": 1,
+    "powod": 1,
+    "sie": 1,
+    "udalo": 1,
+    "zostal": 1
+  },
+  "src/components/calendar/calendar-event.tsx": {
+    "wizyte": 4
+  },
+  "src/components/calendar/reschedule-dialog.tsx": {
+    "wizyte": 1
+  },
+  "src/components/calendar/time-grid.tsx": {
+    "dzien": 1
+  },
+  "src/components/client/client-header.tsx": {
+    "sie": 2
+  },
+  "src/components/clients/client-consents-card.tsx": {
+    "blad": 2,
+    "moze": 1,
+    "nowosciach": 1,
+    "wyslaniem": 1,
+    "zarzadzaj": 1
+  },
+  "src/components/clients/client-deposit-card.tsx": {
+    "uslugi": 2,
+    "zaplacic": 2
+  },
+  "src/components/clients/client-health-preferences-card.tsx": {
+    "juz": 2,
+    "usun": 2
+  },
+  "src/components/clients/client-history-tab.tsx": {
+    "blad": 2,
+    "laczny": 1,
+    "sie": 2,
+    "udalo": 2,
+    "usluga": 1,
+    "uslugi": 2,
+    "zaladowac": 1,
+    "zostala": 1
+  },
+  "src/components/clients/client-loyalty-tab.tsx": {
+    "blad": 1,
+    "dostepna": 1,
+    "dostepne": 1,
+    "dostepnych": 1,
+    "sie": 1,
+    "udalo": 1,
+    "usluga": 2
+  },
+  "src/components/clients/client-profile-header.tsx": {
+    "blad": 1,
+    "haslo": 5,
+    "sie": 1,
+    "sprobuj": 1,
+    "udalo": 1,
+    "usun": 2,
+    "usunac": 2,
+    "usuniecie": 1,
+    "usuniety": 1,
+    "zostal": 1
+  },
+  "src/components/dashboard/command-palette.tsx": {
+    "efektywnosc": 1,
+    "miesieczne": 1,
+    "platnosc": 1,
+    "platnosci": 2,
+    "popularnosc": 2,
+    "porownanie": 2,
+    "pracownikow": 2,
+    "rentownosc": 1,
+    "uslug": 2,
+    "uslugami": 1,
+    "uslugi": 2,
+    "ustawien": 1,
+    "zarzadzaj": 1
+  },
+  "src/components/dashboard/create-salon-prompt.tsx": {
+    "blad": 1,
+    "sie": 1,
+    "udalo": 1,
+    "wystapil": 1
+  },
+  "src/components/dashboard/daily-recommendations.tsx": {
+    "blad": 2,
+    "pracownikow": 1,
+    "przychod": 1,
+    "sie": 1,
+    "sprobuj": 1,
+    "sredni": 1,
+    "udalo": 1,
+    "wystapil": 1
+  },
+  "src/components/dashboard/dashboard-breadcrumbs.tsx": {
+    "lojalnosc": 1,
+    "miesiecy": 1,
+    "oblozenosc": 1,
+    "platnosci": 1,
+    "popularnosc": 2,
+    "porownanie": 2,
+    "pracownikow": 1,
+    "rentownosc": 2,
+    "uslug": 2,
+    "uslugi": 1
+  },
+  "src/components/dashboard/dashboard-deposits-pending.tsx": {
+    "sie": 1,
+    "udalo": 1,
+    "usluga": 1
+  },
+  "src/components/dashboard/dashboard-employees-today.tsx": {
+    "pracownikow": 1
+  },
+  "src/components/dashboard/dashboard-quick-actions.tsx": {
+    "uslugami": 1,
+    "zarzadzaj": 1
+  },
+  "src/components/dashboard/dashboard-stats-row.tsx": {
+    "dzien": 1,
+    "klientow": 1,
+    "miesiac": 1,
+    "nieobecnosci": 1,
+    "przychod": 1
+  },
+  "src/components/dashboard/dashboard-trial-banner.tsx": {
+    "dzien": 2,
+    "sie": 1,
+    "zarzadzaj": 1
+  },
+  "src/components/dashboard/dashboard-types.ts": {
+    "nieobecnosc": 1
+  },
+  "src/components/dashboard/role-gate.tsx": {
+    "dostepna": 1,
+    "dostepu": 1,
+    "jesli": 1,
+    "sie": 1,
+    "wlascicielem": 1
+  },
+  "src/components/dashboard/weekly-recommendations.tsx": {
+    "blad": 2,
+    "przychod": 1,
+    "sie": 1,
+    "sprobuj": 1,
+    "sredni": 1,
+    "tydzien": 2,
+    "udalo": 1,
+    "wystapil": 1
+  },
+  "src/components/gallery/album-manager.tsx": {
+    "ktorego": 1,
+    "sie": 3,
+    "sprawdz": 1,
+    "sprobuj": 3,
+    "udalo": 3,
+    "usun": 4,
+    "usunac": 1,
+    "usuniete": 1
+  },
+  "src/components/gallery/caption-dialog.tsx": {
+    "blad": 2,
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/components/gallery/gallery-grid.tsx": {
+    "usun": 1
+  },
+  "src/components/gallery/gallery-toolbar.tsx": {
+    "uslugi": 2
+  },
+  "src/components/gallery/photo-edit-dialog.tsx": {
+    "sie": 2,
+    "sprawdz": 1,
+    "sprobuj": 2,
+    "udalo": 2,
+    "usluga": 1,
+    "usluge": 1
+  },
+  "src/components/gallery/photo-enhance-dialog.tsx": {
+    "blad": 1,
+    "jasnosc": 2,
+    "ostrosc": 2,
+    "porownaj": 1,
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/components/gallery/photo-lightbox.tsx": {
+    "klientow": 1,
+    "porownania": 1,
+    "usluga": 1,
+    "usun": 1
+  },
+  "src/components/gallery/photo-link-dialog.tsx": {
+    "sie": 3,
+    "sprawdz": 1,
+    "sprobuj": 3,
+    "udalo": 3
+  },
+  "src/components/gallery/photo-upload-dialog.tsx": {
+    "sie": 4,
+    "sprawdz": 1,
+    "sprobuj": 4,
+    "udalo": 4,
+    "usluga": 1,
+    "usluge": 1
+  },
+  "src/components/network-error-handler.tsx": {
+    "blad": 2,
+    "sprawdz": 1,
+    "sprobuj": 4,
+    "wystapil": 1
+  },
+  "src/components/offline-banner.tsx": {
+    "sprawdz": 1,
+    "sprobuj": 1
+  },
+  "src/components/promotions/banner-generator.tsx": {
+    "blad": 1,
+    "dostepne": 1,
+    "sie": 2,
+    "udalo": 2,
+    "uslugi": 1
+  },
+  "src/components/push-notification-manager.tsx": {
+    "blad": 2,
+    "dostepu": 1,
+    "sie": 2,
+    "sprawdz": 1,
+    "sprobuj": 1,
+    "udalo": 2,
+    "wysylania": 1,
+    "zmien": 1
+  },
+  "src/components/pwa/install-prompt.tsx": {
+    "dostep": 1
+  },
+  "src/components/pwa/sw-update-toast.tsx": {
+    "dostepna": 1
+  },
+  "src/components/reload-button.tsx": {
+    "sprobuj": 1
+  },
+  "src/components/site-footer.tsx": {
+    "klientow": 1
+  },
+  "src/hooks/use-subscription.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/lib/ai/business/alerts.ts": {
+    "dostepnoscia": 2,
+    "dzien": 2,
+    "jakosc": 1,
+    "jakosci": 2,
+    "jakoscia": 2,
+    "jesli": 2,
+    "klientow": 23,
+    "ktore": 1,
+    "ktory": 2,
+    "ktorzy": 1,
+    "miesiacu": 1,
+    "miesiecne": 1,
+    "miesieczna": 1,
+    "moze": 14,
+    "mozliwosci": 1,
+    "nastepna": 1,
+    "nastepnej": 1,
+    "nastepnym": 1,
+    "nieobecnosci": 2,
+    "niz": 4,
+    "odwolan": 1,
+    "odwolania": 2,
+    "odwolanie": 1,
+    "oplatty": 1,
+    "ponizej": 1,
+    "popularnosci": 2,
+    "porownaniu": 1,
+    "pracownikow": 7,
+    "produktow": 5,
+    "przychod": 1,
+    "przychodow": 8,
+    "sie": 9,
+    "sprawdz": 12,
+    "srednia": 3,
+    "sredniej": 1,
+    "tydzien": 6,
+    "uslug": 6,
+    "usluga": 2,
+    "uslugach": 1,
+    "uslugami": 1,
+    "usluge": 2,
+    "uslugi": 10,
+    "wartosci": 2,
+    "wiecej": 2,
+    "wizyte": 1,
+    "wplyw": 1,
+    "wyslij": 4,
+    "zarzadzaj": 1,
+    "zmienic": 1
+  },
+  "src/lib/ai/business/chat.ts": {
+    "dzialalnosci": 1,
+    "klientow": 2,
+    "laczna": 1,
+    "produktow": 1,
+    "prosze": 1,
+    "przychod": 1,
+    "sie": 1,
+    "sprobowac": 1,
+    "srednia": 1,
+    "udalo": 1,
+    "uslugi": 2
+  },
+  "src/lib/ai/business/daily-recommendations.ts": {
+    "dostepne": 1,
+    "klientow": 3,
+    "pracownikow": 2,
+    "produktow": 2,
+    "sie": 4,
+    "usluga": 1,
+    "wiecej": 2,
+    "wizyte": 1,
+    "wyslanie": 1,
+    "zostalo": 1,
+    "zostaly": 1
+  },
+  "src/lib/ai/business/suggestions.ts": {
+    "klientow": 7,
+    "ponizej": 1,
+    "porownaniu": 2,
+    "pracownikow": 2,
+    "produktow": 2,
+    "przychodow": 3,
+    "sie": 2,
+    "srednia": 3,
+    "tydzien": 1,
+    "usluga": 2,
+    "uslugami": 1,
+    "wiecej": 1,
+    "zarzadzaj": 1
+  },
+  "src/lib/ai/business/trends.ts": {
+    "klientow": 3,
+    "miesiaca": 2,
+    "miesiacem": 4,
+    "miesiacu": 1,
+    "popularnosci": 2,
+    "porownaniu": 4,
+    "sie": 1,
+    "srednia": 2,
+    "usluga": 3
+  },
+  "src/lib/ai/business/weekly-recommendations.ts": {
+    "dostepnych": 2,
+    "dzien": 3,
+    "klientow": 8,
+    "ktorzy": 1,
+    "moze": 1,
+    "niz": 3,
+    "pracownikow": 4,
+    "produktow": 2,
+    "przychodow": 2,
+    "sie": 3,
+    "srednia": 1,
+    "tydzien": 5,
+    "uslug": 1,
+    "uslugami": 2,
+    "usluge": 1,
+    "uslugi": 2,
+    "wiecej": 4,
+    "wyslanie": 1,
+    "zarzadzaj": 3
+  },
+  "src/lib/ai/gate.ts": {
+    "dostepne": 1,
+    "miesiaca": 1,
+    "miesieczny": 1,
+    "nastepnego": 1,
+    "prosze": 1,
+    "sie": 1,
+    "sprobowac": 1,
+    "zostal": 1
+  },
+  "src/lib/ai/helpers.ts": {
+    "uslugowy": 2
+  },
+  "src/lib/ai/search.ts": {
+    "sie": 1,
+    "uslugi": 2,
+    "wlasciciel": 1
+  },
+  "src/lib/ai/usage-limits.ts": {
+    "miesiaca": 2,
+    "miesieczny": 2,
+    "nastepnego": 2,
+    "sie": 2,
+    "zostal": 2
+  },
+  "src/lib/api-validation.ts": {
+    "dzien": 1,
+    "ilosc": 6,
+    "moze": 7,
+    "niz": 4,
+    "platnosci": 2,
+    "usluga": 1,
+    "uslugi": 1,
+    "uzytkownik": 1,
+    "wartosc": 2,
+    "wartoscia": 1
+  },
+  "src/lib/content-templates.ts": {
+    "codziennosc": 1,
+    "dzien": 1,
+    "klientow": 6,
+    "miesiaca": 1,
+    "miesieczna": 2,
+    "nowosci": 2,
+    "usluga": 1,
+    "uslugami": 1,
+    "uslugi": 4
+  },
+  "src/lib/deposit-confirmation.ts": {
+    "wizyte": 1
+  },
+  "src/lib/error-messages.ts": {
+    "blad": 5,
+    "haslo": 2,
+    "juz": 1,
+    "platnosci": 3,
+    "porownania": 1,
+    "sie": 30,
+    "sprawdz": 4,
+    "sprobuj": 36,
+    "udalo": 25,
+    "usluga": 1,
+    "uslugi": 1,
+    "usunac": 2,
+    "wystapil": 6,
+    "zostal": 1
+  },
+  "src/lib/fetch-with-retry.ts": {
+    "blad": 2,
+    "sprawdz": 2,
+    "sprobuj": 4,
+    "wystapil": 2
+  },
+  "src/lib/legal/acceptance.ts": {
+    "zrodla": 1
+  },
+  "src/lib/pdf-export.ts": {
+    "sie": 1,
+    "udalo": 1
+  },
+  "src/lib/push.ts": {
+    "godzine": 1,
+    "wizyte": 2
+  },
+  "src/lib/refund.ts": {
+    "blad": 2,
+    "sie": 2,
+    "zostal": 2
+  },
+  "src/lib/salon-cancellation.ts": {
+    "calosci": 1,
+    "odwolana": 1,
+    "sie": 2,
+    "zostala": 1
+  },
+  "src/lib/salon-context.ts": {
+    "dostep": 1,
+    "dostepu": 1,
+    "wlasciciel": 1
+  },
+  "src/lib/sms.ts": {
+    "juz": 1,
+    "platnosci": 1,
+    "sie": 3,
+    "usluge": 1,
+    "wizyte": 2,
+    "zostal": 2,
+    "zostala": 1
+  },
+  "src/lib/subscription-confirmation.ts": {
+    "juz": 1,
+    "platnosc": 1,
+    "platnosci": 2,
+    "sie": 4,
+    "sprobuj": 2,
+    "udalo": 1,
+    "zostal": 1,
+    "zostala": 1
+  },
+  "src/lib/time-block-conflict.ts": {
+    "dzien": 1
+  },
+  "src/lib/validations.ts": {
+    "moze": 1
+  },
+  "src/lib/waiting-list.ts": {
+    "dostepny": 1,
+    "juz": 6,
+    "zostal": 7,
+    "zostala": 2
+  }
 }

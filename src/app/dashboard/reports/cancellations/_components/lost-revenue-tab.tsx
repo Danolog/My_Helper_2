@@ -30,7 +30,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
             <DollarSign className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak anulowanych wizyt w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Nie utracono przychodu - świetny wynik!
+              Nie utracono przychodu — świetny wynik!
             </p>
           </div>
         </CardContent>

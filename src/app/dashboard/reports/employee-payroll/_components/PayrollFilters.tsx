@@ -27,7 +27,7 @@ export function PayrollFilters({
         {selectedEmployeeIds.length > 0 && (
           <p className="text-xs text-muted-foreground mt-2">
             Raport pokazuje dane tylko dla wybranych pracowników. Wyczyść
-            filtr aby zobaczyć dane dla wszystkich.
+            filtr, aby zobaczyć dane dla wszystkich.
           </p>
         )}
       </CardContent>

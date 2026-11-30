@@ -131,7 +131,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
               <Scissors className="h-12 w-12 mx-auto mb-2 opacity-50" />
               <p>Brak danych w wybranym okresie</p>
               <p className="text-sm mt-1">
-                Zmień zakres dat lub sprawdź czy istnieją ukończone wizyty
+                Zmień zakres dat lub sprawdź, czy istnieją ukończone wizyty
               </p>
             </div>
           ) : (

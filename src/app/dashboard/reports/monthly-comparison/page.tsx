@@ -591,7 +591,7 @@ function MonthlyComparisonPageInner() {
                     </p>
                     <p className="text-sm mt-1">
                       Nie znaleziono wizyt w wybranych miesiącach. Zmień zakres
-                      dat lub sprawdź czy istnieją ukończone wizyty.
+                      dat lub sprawdź, czy istnieją ukończone wizyty.
                     </p>
                   </div>
                 </CardContent>

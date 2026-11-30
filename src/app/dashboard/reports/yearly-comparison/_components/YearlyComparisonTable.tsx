@@ -123,7 +123,7 @@ export function YearlyComparisonTable({ comparisonData }: YearlyComparisonTableP
                 </p>
                 <p className="text-sm mt-1">
                   Nie znaleziono wizyt w wybranych latach. Zmień zakres
-                  lat lub sprawdź czy istnieją ukończone wizyty.
+                  lat lub sprawdź, czy istnieją ukończone wizyty.
                 </p>
               </div>
             </CardContent>

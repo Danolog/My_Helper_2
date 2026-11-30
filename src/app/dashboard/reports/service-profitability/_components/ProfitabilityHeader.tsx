@@ -37,7 +37,7 @@ export function ProfitabilityHeader({
           Rentowność usług
         </h1>
         <p className="text-muted-foreground text-sm">
-          Marże zysku na usługach - przychód minus koszty
+          Marże zysku na usługach — przychód minus koszty
         </p>
       </div>
       <div className="flex gap-2">
