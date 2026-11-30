@@ -22,7 +22,7 @@ import { createMockRequest } from "./helpers";
 const m = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   getUserSalonId: vi.fn(),
-  isProPlan: vi.fn(),
+  hasAIAccess: vi.fn(),
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
 }));
 vi.mock("@/lib/subscription", () => ({
-  isProPlan: (...a: unknown[]) => m.isProPlan(...a),
+  hasAIAccess: (...a: unknown[]) => m.hasAIAccess(...a),
 }));
 vi.mock("@/lib/rate-limit", () => ({
   aiRateLimit: { checkAsync: (...a: unknown[]) => m.rateCheck(...a) },
@@ -112,7 +112,7 @@ beforeEach(() => {
   m.getChatModel.mockImplementation(() => model as unknown as LanguageModel);
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
-  m.isProPlan.mockResolvedValue(true);
+  m.hasAIAccess.mockResolvedValue(true);
   m.rateCheck.mockResolvedValue({ success: true, reset: 0 });
   m.checkAIBudget.mockResolvedValue({ allowed: true });
   m.trackAIUsage.mockResolvedValue(undefined);

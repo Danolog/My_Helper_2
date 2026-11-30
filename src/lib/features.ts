@@ -312,6 +312,31 @@ export function isPlanPurchaseOpen(): boolean {
   return false;
 }
 
+/** Wartość `AI_IN_PLAN`, przy której funkcje AI są w cenie planu. */
+export const AI_IN_PLAN_OPEN_VALUE = "on";
+
+/**
+ * Czy funkcje AI są w cenie planu: dostęp dostaje każdy salon, który ma
+ * pełny dostęp wg `resolveSalonAccess` (okres próbny, opłacona subskrypcja,
+ * okres łaski po nieudanej płatności, do końca okresu po anulowaniu), nie
+ * tylko plan Pro. Otwarte wyłącznie przy `AI_IN_PLAN` równym dokładnie "on";
+ * brak, pusta albo inna wartość (także "On", " on", "true") = zamknięte. Zamknięcie jest
+ * stanem domyślnym, więc pomyłka w zmiennej nie otwiera AI.
+ *
+ * Czytana przy każdym wywołaniu, bez kopii z chwili startu: zmiana zmiennej
+ * na usłudze (nowa rewizja z tego samego obrazu) wyłącza AI bez wdrożenia
+ * kodu. To jest wyłącznik awaryjny AI — sufit dzienny nim nie jest
+ * (`AI_GLOBAL_DAILY_REQUEST_LIMIT=0` nie przechodzi walidacji i wraca wartość
+ * domyślna).
+ *
+ * Tylko serwer: w przeglądarce zmiennej nie ma i wynik byłby zawsze false.
+ * Interfejs czyta `aiAvailable` z `GET /api/subscriptions/current`.
+ * Decyzję o dostępie salonu liczy `aiAvailableFor` w `src/lib/subscription.ts`.
+ */
+export function isAIInPlanOpen(): boolean {
+  return process.env.AI_IN_PLAN === AI_IN_PLAN_OPEN_VALUE;
+}
+
 /**
  * Informacja w Ustawienia → Moduły o funkcjach, których salon mógł używać
  * przed zamrożeniem, i o tym, co dzieje się z jego danymi. Żeby ją zdjąć,
