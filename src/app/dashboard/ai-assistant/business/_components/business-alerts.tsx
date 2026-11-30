@@ -253,7 +253,7 @@ export function BusinessAlerts() {
               </Badge>
             )}
             {counts.warning > 0 && (
-              <Badge className="bg-orange-500 text-white text-[10px] px-1.5 py-0">
+              <Badge className="bg-warning text-warning-foreground text-[10px] px-1.5 py-0">
                 {counts.warning} ostrzezen
               </Badge>
             )}

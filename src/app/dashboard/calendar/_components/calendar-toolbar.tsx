@@ -83,7 +83,7 @@ export function CalendarToolbar({
           value={selectedEmployeeFilter}
           onValueChange={onEmployeeFilterChange}
         >
-          <SelectTrigger className="w-[140px] sm:w-[180px] h-8 text-sm" data-testid="employee-filter">
+          <SelectTrigger className="w-auto min-w-[11.5rem] h-8 text-sm" data-testid="employee-filter">
             <SelectValue placeholder="Filtruj pracownika" />
           </SelectTrigger>
           <SelectContent>

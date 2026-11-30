@@ -56,7 +56,7 @@ function AllergyBadges({ client, allergies }: { client: Client; allergies: strin
       className="flex flex-wrap items-center gap-1.5"
       data-testid={`client-allergies-${client.id}`}
     >
-      <AlertTriangle className="h-3.5 w-3.5 text-orange-500 shrink-0" aria-hidden="true" />
+      <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0" aria-hidden="true" />
       {allergies.map((allergy, idx) => (
         <Badge key={`${allergy}-${idx}`} variant="destructive" className="text-xs">
           {allergy}
@@ -86,7 +86,7 @@ const CLIENT_COLUMNS: ResponsiveListColumn<Client>[] = [
             </span>
             {hasAllergies && (
               <AlertTriangle
-                className="h-4 w-4 text-orange-500"
+                className="h-4 w-4 text-warning"
                 aria-label="Alergie"
                 data-testid={`client-allergy-icon-${client.id}`}
               />
@@ -190,7 +190,7 @@ function ClientCard({ client }: { client: Client }) {
               </Badge>
               {hasAllergies && (
                 <AlertTriangle
-                  className="h-4 w-4 text-orange-500"
+                  className="h-4 w-4 text-warning"
                   data-testid={`client-allergy-icon-${client.id}`}
                 />
               )}
