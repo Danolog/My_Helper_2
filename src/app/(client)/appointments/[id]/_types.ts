@@ -1,3 +1,4 @@
+import { STATUS_BADGE } from "@/lib/status-tint";
 import {
   Timer,
   CalendarCheck,
@@ -138,36 +139,33 @@ export function formatTimeRemaining(hours: number): string {
 // Status helpers
 // ---------------------------------------------------------------------------
 
+// Kolor statusu z jednego źródła (src/lib/status-tint.ts), tego samego co kalendarz salonu
+// i ekran „Dziś”, więc klient widzi wizytę w tym samym kolorze co salon.
 export const STATUS_CONFIG = {
   scheduled: {
     icon: Timer,
     label: "Zaplanowana",
-    className:
-      "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300",
+    className: STATUS_BADGE.scheduled,
   },
   confirmed: {
     icon: CalendarCheck,
     label: "Potwierdzona",
-    className:
-      "bg-green-100 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300",
+    className: STATUS_BADGE.confirmed,
   },
   completed: {
     icon: CheckCircle2,
     label: "Zakonczona",
-    className:
-      "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300",
+    className: STATUS_BADGE.completed,
   },
   cancelled: {
     icon: CalendarX,
     label: "Anulowana",
-    className:
-      "bg-red-100 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300",
+    className: STATUS_BADGE.cancelled,
   },
   no_show: {
     icon: AlertCircle,
     label: "Nieobecność",
-    className:
-      "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300",
+    className: STATUS_BADGE.no_show,
   },
 } as const;
 

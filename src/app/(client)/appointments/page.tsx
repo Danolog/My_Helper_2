@@ -11,15 +11,12 @@ import {
   Scissors,
   ChevronRight,
   CalendarCheck,
-  CalendarX,
-  AlertCircle,
-  CheckCircle2,
-  Timer,
   Wallet,
 } from "lucide-react";
 import { SessionCheckError } from "@/components/client/session-check-error";
 import { ListSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "./[id]/_components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -71,48 +68,6 @@ function formatDuration(minutes: number): string {
   const remaining = minutes % 60;
   if (remaining === 0) return `${hours}h`;
   return `${hours}h ${remaining}min`;
-}
-
-function getStatusBadge(status: string) {
-  switch (status) {
-    case "scheduled":
-      return (
-        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700">
-          <Timer className="w-3 h-3 mr-1" />
-          Zaplanowana
-        </Badge>
-      );
-    case "confirmed":
-      return (
-        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700">
-          <CalendarCheck className="w-3 h-3 mr-1" />
-          Potwierdzona
-        </Badge>
-      );
-    case "completed":
-      return (
-        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700">
-          <CheckCircle2 className="w-3 h-3 mr-1" />
-          Zakonczona
-        </Badge>
-      );
-    case "cancelled":
-      return (
-        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700">
-          <CalendarX className="w-3 h-3 mr-1" />
-          Anulowana
-        </Badge>
-      );
-    case "no_show":
-      return (
-        <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-700">
-          <AlertCircle className="w-3 h-3 mr-1" />
-          Nieobecność
-        </Badge>
-      );
-    default:
-      return <Badge variant="outline">{status}</Badge>;
-  }
 }
 
 function isUpcoming(startTime: string): boolean {
@@ -324,7 +279,7 @@ export default function ClientAppointmentsPage() {
 
                     {/* Right side: status + arrow */}
                     <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                      {getStatusBadge(apt.status)}
+                      <StatusBadge status={apt.status} />
                       <ChevronRight className="w-5 h-5 text-muted-foreground" />
                     </div>
                   </div>

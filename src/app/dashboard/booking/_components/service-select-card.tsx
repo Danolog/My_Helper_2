@@ -93,16 +93,16 @@ function PromotionIndicator({ promoCheck }: { promoCheck: PromotionCheck }) {
     <div
       className={`flex items-start gap-2 mt-3 p-3 rounded-md border ${
         promoCheck.eligible
-          ? "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800"
-          : "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800"
+          ? "bg-success/10 border-success/30"
+          : "bg-info/10 border-info/30"
       }`}
       data-testid="promo-check-indicator"
     >
-      <Gift className={`h-4 w-4 shrink-0 mt-0.5 ${promoCheck.eligible ? "text-green-600" : "text-blue-500"}`} />
+      <Gift className={`h-4 w-4 shrink-0 mt-0.5 ${promoCheck.eligible ? "text-success" : "text-info"}`} />
       <div className="text-sm">
         {promoCheck.eligible ? (
           <>
-            <p className="font-semibold text-green-800 dark:text-green-300">
+            <p className="font-semibold text-success">
               Promocja 2+1: {promoCheck.discountPercent}% zniżki!
             </p>
             <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
@@ -113,10 +113,10 @@ function PromotionIndicator({ promoCheck }: { promoCheck: PromotionCheck }) {
           </>
         ) : promoCheck.remainingForPromo !== undefined ? (
           <>
-            <p className="text-blue-800 dark:text-blue-300">
+            <p className="text-info">
               Promocja 2+1 dostępna!
             </p>
-            <p className="text-blue-700 dark:text-blue-400 text-xs mt-0.5">
+            <p className="text-info text-xs mt-0.5">
               Jeszcze {promoCheck.remainingForPromo} wizyt(y) do darmowej usługi
               {promoCheck.promotionName ? ` (${promoCheck.promotionName})` : ""}
             </p>

@@ -303,7 +303,7 @@ function PackageTimeSlotsCard({
           </div>
         ) : packageSlotsData?.dayOff ? (
           <div className="text-center py-6">
-            <AlertCircle className="w-10 h-10 text-orange-500 mx-auto mb-3" />
+            <AlertCircle className="w-10 h-10 text-warning mx-auto mb-3" />
             <p className="text-muted-foreground font-medium">
               Pracownik nie pracuje w tym dniu
             </p>

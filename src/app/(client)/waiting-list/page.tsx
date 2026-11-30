@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -63,27 +64,27 @@ function getStatusInfo(entry: WaitingListEntry) {
   if (entry.accepted === true) {
     return {
       label: "Zaakceptowany",
-      color: "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700",
+      color: TINT_BADGE.success,
       icon: Check,
     };
   }
   if (entry.accepted === false) {
     return {
       label: "Odrzucony",
-      color: "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700",
+      color: TINT_BADGE.destructive,
       icon: X,
     };
   }
   if (entry.notifiedAt) {
     return {
       label: "Dostępny termin!",
-      color: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
+      color: TINT_BADGE.warning,
       icon: BellRing,
     };
   }
   return {
     label: "Oczekiwanie",
-    color: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700",
+    color: TINT_BADGE.info,
     icon: Clock,
   };
 }
@@ -303,7 +304,7 @@ export default function WaitingListPage() {
         {notifiedEntries.length > 0 && (
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-foreground mb-3 flex items-center gap-2">
-              <BellRing className="w-5 h-5 text-amber-500" />
+              <BellRing className="w-5 h-5 text-warning" />
               Dostępne terminy ({notifiedEntries.length})
             </h2>
             <div className="space-y-4">
@@ -313,7 +314,7 @@ export default function WaitingListPage() {
                 return (
                   <Card
                     key={entry.id}
-                    className="border-amber-200 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-900/10"
+                    className="border-warning/30 bg-warning/10"
                   >
                     <CardContent className="p-4 sm:p-5">
                       <div className="flex items-start justify-between mb-3">
@@ -341,25 +342,25 @@ export default function WaitingListPage() {
 
                       {/* Offered slot details */}
                       {entry.offeredStartTime && (
-                        <div className="mt-3 p-3 bg-card rounded-lg border border-amber-200 dark:border-amber-700">
-                          <p className="text-sm font-medium text-amber-700 dark:text-amber-300 mb-2">
+                        <div className="mt-3 p-3 bg-card rounded-lg border border-warning/30">
+                          <p className="text-sm font-medium text-warning mb-2">
                             Proponowany wczesniejszy termin:
                           </p>
                           <div className="flex items-center gap-2 text-sm text-foreground mb-1">
-                            <CalendarClock className="w-4 h-4 text-amber-500" />
+                            <CalendarClock className="w-4 h-4 text-warning" />
                             <span className="font-semibold">
                               {formatDate(entry.offeredStartTime)}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 text-sm text-foreground mb-1">
-                            <Clock className="w-4 h-4 text-amber-500" />
+                            <Clock className="w-4 h-4 text-warning" />
                             <span className="font-semibold">
                               {formatTime(entry.offeredStartTime)} - {formatTime(entry.offeredEndTime!)}
                             </span>
                           </div>
                           {entry.offeredEmployeeName && (
                             <div className="flex items-center gap-2 text-sm text-foreground">
-                              <User className="w-4 h-4 text-amber-500" />
+                              <User className="w-4 h-4 text-warning" />
                               <span>{entry.offeredEmployeeName}</span>
                             </div>
                           )}
@@ -393,7 +394,7 @@ export default function WaitingListPage() {
                           onClick={() => handleDecline(entry.id)}
                           disabled={actionLoading === entry.id}
                           variant="outline"
-                          className="flex-1 border-red-200 text-red-600 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-900/20"
+                          className="flex-1 border-destructive/30 text-destructive hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] dark:hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] hover:text-destructive"
                         >
                           {actionLoading === entry.id ? (
                             <Loader2 className="w-4 h-4 animate-spin mr-1" />
@@ -415,7 +416,7 @@ export default function WaitingListPage() {
         {pendingEntries.length > 0 && (
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Clock className="w-5 h-5 text-blue-500" />
+              <Clock className="w-5 h-5 text-info" />
               Oczekujace ({pendingEntries.length})
             </h2>
             <div className="space-y-3">

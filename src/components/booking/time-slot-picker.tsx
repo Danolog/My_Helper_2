@@ -153,7 +153,7 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                       className="text-center py-6"
                       data-testid="day-off-message"
                     >
-                      <AlertCircle className="w-10 h-10 text-orange-500 mx-auto mb-3" />
+                      <AlertCircle className="w-10 h-10 text-warning mx-auto mb-3" />
                       <p className="text-muted-foreground font-medium">
                         {slotsData.message ||
                           "Pracownik nie pracuje w tym dniu"}
@@ -190,20 +190,20 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                       {slotsData.blockedRanges &&
                         slotsData.blockedRanges.length > 0 && (
                           <div
-                            className="mb-4 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-md border border-orange-200 dark:border-orange-800"
+                            className="mb-4 p-3 bg-warning/10 rounded-md border border-warning/30"
                             data-testid="blocked-ranges-info"
                           >
-                            <p className="text-xs font-medium text-orange-800 dark:text-orange-300 mb-1">
+                            <p className="text-xs font-medium text-warning mb-1">
                               Zajęte terminy:
                             </p>
                             {slotsData.blockedRanges.map((range, i) => (
                               <div
                                 key={i}
-                                className="text-xs text-orange-700 dark:text-orange-400 flex items-center gap-1 mb-0.5"
+                                className="text-xs text-warning flex items-center gap-1 mb-0.5"
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-orange-500 inline-block" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-destructive inline-block" />
                                 {range.start} - {range.end}
-                                <span className="text-orange-500">
+                                <span className="text-warning">
                                   (
                                   {range.type === "appointment"
                                     ? "wizyta"
@@ -249,12 +249,12 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                       {/* Selected slot summary */}
                       {selectedTimeSlot && (
                         <div
-                          className="mt-4 p-3 bg-green-50 dark:bg-green-900/20 rounded-md border border-green-200 dark:border-green-800"
+                          className="mt-4 p-3 bg-success/10 rounded-md border border-success/30"
                           data-testid="selected-slot-summary"
                         >
                           <div className="flex items-center gap-2">
-                            <Check className="h-4 w-4 text-green-600" />
-                            <span className="text-sm font-medium text-green-800 dark:text-green-300">
+                            <Check className="h-4 w-4 text-success" />
+                            <span className="text-sm font-medium text-success">
                               Wybrany termin: {selectedTimeSlot} -{" "}
                               {calcEndTime(selectedTimeSlot, effectiveDuration)}
                             </span>
