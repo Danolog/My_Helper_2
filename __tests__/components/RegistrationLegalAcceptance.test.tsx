@@ -99,7 +99,7 @@ function renderFlow(legalForm?: LegalAcceptanceForm | null) {
 }
 
 async function fillAccount(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Imie i nazwisko"), "Anna Nowak");
+  await user.type(screen.getByLabelText("Imię i nazwisko"), "Anna Nowak");
   await user.type(screen.getByLabelText("Email"), "anna@example.com");
   await user.type(screen.getByLabelText("Hasło"), "Haslo12345");
   await user.type(screen.getByLabelText("Powtórz hasło"), "Haslo12345");

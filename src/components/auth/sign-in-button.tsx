@@ -83,9 +83,9 @@ export function SignInButton({
     // Validate required fields
     const errors: Record<string, string> = {}
     if (!email.trim()) {
-      errors.email = "Wpisz adres email powiazany z kontem, np. jan@example.com"
+      errors.email = "Wpisz adres email powiązany z kontem, np. jan@example.com"
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
+      errors.email = "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl"
     }
     if (!password) {
       errors.password = "Wpisz hasło do logowania. Jeśli nie pamiętasz, użyj opcji 'Nie pamiętam hasła'"

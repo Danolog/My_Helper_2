@@ -5,13 +5,13 @@ import {
   Zap,
   ArrowRight,
 } from "lucide-react";
+import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
 import { planPriceText } from "@/lib/plan-price";
@@ -36,20 +36,20 @@ export function StepConfirmation({
   onSetError,
 }: StepConfirmationProps) {
   return (
-    <Card className="w-full max-w-md">
+    <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
-        <CardTitle>Konto utworzone!</CardTitle>
+        <h1 className={AUTH_TITLE_CLASS}>Konto utworzone!</h1>
         <CardDescription>Jeszcze jeden krok...</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="rounded-lg border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950 p-4 text-center">
-          <h3 className="font-semibold text-green-800 dark:text-green-200 mb-2">
+        <div className="rounded-lg border border-success/30 bg-success/10 p-4 text-center">
+          <h3 className="font-semibold text-success mb-2">
             Konto zostało utworzone pomyślnie!
           </h3>
-          <p className="text-sm text-green-700 dark:text-green-300">
+          <p className="text-sm text-foreground">
             Wysłaliśmy email weryfikacyjny na adres{" "}
             <strong>{email}</strong>. Kliknij link w wiadomości, aby
-            aktywowac konto.
+            aktywować konto.
           </p>
         </div>
 
@@ -63,7 +63,7 @@ export function StepConfirmation({
         )}
 
         {selectedPlanData && (
-          <div className="rounded-lg border p-4 text-center">
+          <div className="rounded-lg border border-border p-4 text-center">
             <p className="text-sm text-muted-foreground mb-1">
               Wybrany plan
             </p>
@@ -71,7 +71,7 @@ export function StepConfirmation({
               {selectedPlan === "pro" ? (
                 <Crown className="h-5 w-5 text-primary" />
               ) : (
-                <Zap className="h-5 w-5 text-blue-600" />
+                <Zap className="h-5 w-5 text-info" />
               )}
               <span className="font-semibold text-lg">
                 {selectedPlanData.name}
@@ -87,12 +87,12 @@ export function StepConfirmation({
           className="w-full"
           onClick={onNavigateToDashboard}
         >
-          Przejdz do aplikacji
+          Przejdź do aplikacji
           <ArrowRight className="h-4 w-4 ml-2" />
         </Button>
 
         <div className="text-center text-sm text-muted-foreground">
-          Nie otrzymales emaila?{" "}
+          Email nie dotarł?{" "}
           <button
             type="button"
             className="text-primary hover:underline"

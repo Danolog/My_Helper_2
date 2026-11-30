@@ -1,57 +1,85 @@
-import Image from "next/image";
+import Link from "next/link";
+import { CalendarDays, ClipboardList, Globe } from "lucide-react";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 
+/**
+ * Trzy punkty o wartości MyHelper obok formularza. Tylko funkcje, które
+ * działają dziś: bez cen, liczby salonów i opinii (pilnuje tego
+ * __tests__/lib/marketing-truth.test.ts).
+ */
+const VALUE_POINTS = [
+  {
+    icon: CalendarDays,
+    title: "Kalendarz całego zespołu",
+    text: "Wizyty wszystkich pracowników w jednym widoku, na komputerze i w telefonie.",
+  },
+  {
+    icon: Globe,
+    title: "Rezerwacje przez internet",
+    text: "Klient sam wybiera usługę i termin na wizytówce salonu, a wizyta od razu trafia do kalendarza.",
+  },
+  {
+    icon: ClipboardList,
+    title: "Klienci w jednym miejscu",
+    text: "Historia wizyt i notatki o kliencie pod ręką przed każdą kolejną wizytą.",
+  },
+] as const;
+
+/**
+ * Układ ekranów logowania, rejestracji i resetu hasła: na komputerze (≥lg)
+ * dwie kolumny — formularz po lewej, opis wartości po prawej; na telefonie
+ * jedna kolumna, opis pod formularzem.
+ */
 export default function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen">
-      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
-        <Image
-          src="/auth-salon.jpg"
-          alt=""
-          fill
-          className="object-cover"
-          aria-hidden="true"
-          priority
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(135deg,oklch(0.60_0.12_45/70%)_0%,oklch(0.35_0.08_45/80%)_100%)]" />
-        {/* Botanical decorations */}
-        <svg
-          className="absolute top-8 right-8 w-32 h-32 text-white/10"
-          viewBox="0 0 100 100"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="50" cy="50" r="40" stroke="currentColor" strokeWidth="0.5" />
-          <circle cx="50" cy="50" r="25" stroke="currentColor" strokeWidth="0.5" />
-          <path d="M50 10 Q60 50 50 90" stroke="currentColor" strokeWidth="0.5" />
-          <path d="M10 50 Q50 60 90 50" stroke="currentColor" strokeWidth="0.5" />
-        </svg>
-        <svg
-          className="absolute bottom-12 left-8 w-24 h-24 text-white/8"
-          viewBox="0 0 100 100"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path d="M20 80 Q50 20 80 80" stroke="currentColor" strokeWidth="0.5" fill="none" />
-          <path d="M30 80 Q50 30 70 80" stroke="currentColor" strokeWidth="0.5" fill="none" />
-          <path d="M50 80 L50 20" stroke="currentColor" strokeWidth="0.5" />
-        </svg>
-        <div className="relative z-10 flex flex-col justify-end p-12 text-white">
-          <h2 className="font-[family-name:var(--font-playfair)] text-4xl font-bold mb-3 leading-tight">
-            Zarządzaj salonem
-            <br />z elegancja
+    <div className="grid min-h-screen bg-background text-foreground lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="flex flex-col px-4 py-6 sm:px-8 lg:px-12">
+        <header className="flex items-center justify-between gap-4">
+          <Link
+            href="/"
+            className="rounded-md text-lg font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            MyHelper
+          </Link>
+          <ModeToggle />
+        </header>
+        <main className="flex flex-1 items-center justify-center py-8">
+          {children}
+        </main>
+      </div>
+      <aside
+        aria-labelledby="auth-value-heading"
+        className="flex flex-col justify-center border-t border-border bg-secondary px-4 py-10 sm:px-8 lg:border-t-0 lg:border-l lg:px-12 lg:py-16"
+      >
+        <div className="mx-auto w-full max-w-md">
+          <h2
+            id="auth-value-heading"
+            className="text-2xl font-bold tracking-tight text-foreground lg:text-3xl"
+          >
+            Salon poukładany w jednym miejscu
           </h2>
-          <p className="text-white/80 text-lg max-w-md mb-8">
-            Wizyty, klienci i zespół w jednym miejscu.
-          </p>
+          <ul className="mt-8 space-y-6">
+            {VALUE_POINTS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-4">
+                <span
+                  aria-hidden="true"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-primary"
+                >
+                  <Icon className="size-5" />
+                </span>
+                <div>
+                  <p className="font-semibold text-foreground">{title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
-      <div className="flex-1 flex items-center justify-center p-4 lg:p-8">
-        {children}
-      </div>
+      </aside>
     </div>
   );
 }

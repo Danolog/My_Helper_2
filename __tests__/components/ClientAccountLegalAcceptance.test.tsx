@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 async function fillSignUp(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+  await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
   await user.type(screen.getByLabelText("Email"), "jan@example.com");
   await user.type(screen.getByLabelText("Hasło"), "haslo1234");
   await user.type(screen.getByLabelText("Potwierdź hasło"), "haslo1234");
