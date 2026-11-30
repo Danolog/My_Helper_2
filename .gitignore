@@ -56,6 +56,8 @@ nul
 !scripts/db-rls-guard.ts
 !scripts/seed-test.ts
 !scripts/seed-plans.ts
+!scripts/seed-demo.ts
+!scripts/seed-demo-constants.ts
 !scripts/verify-seed.ts
 !scripts/verify-seed-checks.ts
 !scripts/seed-host-guard.ts
@@ -88,6 +90,8 @@ test-results/
 test-results 2/
 playwright-report/
 tests/.auth/
+# Zrzuty do strony sprzedażowej (tests/marketing/screenshots.spec.ts) — artefakt CI
+screenshots/
 .env.cron-secret.local
 
 # local-only (personal config, session memory)

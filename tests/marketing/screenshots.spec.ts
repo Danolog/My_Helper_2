@@ -1,5 +1,15 @@
+import * as fs from 'fs';
+import { randomInt } from 'node:crypto';
 import * as path from 'path';
-import { test, expect, type Page } from '../fixtures';
+import { request } from '@playwright/test';
+import {
+  DEMO_OWNER_EMAIL,
+  DEMO_SALON_ID,
+  DEMO_SALON_NAME,
+  demoOwnerPassword,
+} from '../../scripts/seed-demo-constants';
+import { test as base, expect, type Page } from '../fixtures';
+import { isLocalBaseURL } from '../global-setup';
 
 // ---------------------------------------------------------------------------
 // Zrzuty ekranu do strony sprzedażowej (zadanie 3.8). NIE jest testem
@@ -7,12 +17,12 @@ import { test, expect, type Page } from '../fixtures';
 // nie uruchamia. Biegnie tylko w .github/workflows/screenshots.yml (CI z bazą
 // po seedzie) i zapisuje pliki do screenshots/marketing/ (artefakt joba).
 //
-// Dane: scripts/seed-test.ts — salon "Beauty Studio Demo". Spec tylko czyta,
-// niczego nie zapisuje w bazie (krok rezerwacji = sam wybór usługi).
+// Dane: scripts/seed-demo.ts — salon "Pracownia Urody Lena" z własną
+// właścicielką (nie konto E2E z seed-test). Spec tylko czyta, niczego nie
+// zapisuje w bazie (krok rezerwacji = sam wybór usługi).
 // ---------------------------------------------------------------------------
 
 const TAG = '@screenshots';
-const SALON_ID = '00000000-0000-4000-8000-000000000001';
 const OUT_DIR = path.resolve(__dirname, '../../screenshots/marketing');
 
 const DESKTOP = { width: 1440, height: 900 } as const;
@@ -56,10 +66,44 @@ async function openCalendar(page: Page) {
   await expect(page.locator('[data-time]').first()).toBeVisible({ timeout: 30000 });
 }
 
+/**
+ * Sesja właścicielki salonu demo: jedno logowanie przez API na worker (jak
+ * tests/global-setup.ts), zapisane do tests/.auth/demo-owner-<worker>.json.
+ * Unikalny X-Forwarded-For z zakresu testowego (RFC 2544), bo Better Auth
+ * limituje /sign-in per adres IP (por. tests/fixtures.ts).
+ */
+const test = base.extend<object, { demoStorageState: string }>({
+  demoStorageState: [
+    async ({}, use, workerInfo) => {
+      const baseURL = workerInfo.project.use.baseURL;
+      if (!isLocalBaseURL(baseURL)) throw new Error('Zrzuty tylko na lokalnym serwerze (BASE_URL localhost)');
+
+      const statePath = path.resolve(__dirname, `../.auth/demo-owner-${workerInfo.workerIndex}.json`);
+      fs.mkdirSync(path.dirname(statePath), { recursive: true });
+
+      const api = await request.newContext({
+        baseURL,
+        extraHTTPHeaders: { 'X-Forwarded-For': `198.18.${randomInt(0, 256)}.${randomInt(1, 255)}` },
+      });
+      try {
+        const response = await api.post('/api/auth/sign-in/email', {
+          data: { email: DEMO_OWNER_EMAIL, password: demoOwnerPassword() },
+        });
+        if (!response.ok()) throw new Error(`Logowanie konta demo: HTTP ${response.status()}`);
+        await api.storageState({ path: statePath });
+      } finally {
+        await api.dispose();
+      }
+      await use(statePath);
+    },
+    { scope: 'worker' },
+  ],
+});
+
 test.use({ timezoneId: 'Europe/Warsaw', locale: 'pl-PL' });
 
 test.describe('Zrzuty: panel salonu (jasny)', () => {
-  test.use({ storageState: 'tests/.auth/owner.json', colorScheme: 'light' });
+  test.use({ storageState: ({ demoStorageState }, provide) => provide(demoStorageState), colorScheme: 'light' });
 
   test.describe('komputer', () => {
     test.use({ viewport: DESKTOP });
@@ -93,7 +137,7 @@ test.describe('Zrzuty: panel salonu (jasny)', () => {
 
 test.describe('Zrzuty: panel salonu (ciemny)', () => {
   // next-themes: defaultTheme="system" — ciemny motyw z preferencji systemu.
-  test.use({ storageState: 'tests/.auth/owner.json', colorScheme: 'dark', viewport: DESKTOP });
+  test.use({ storageState: ({ demoStorageState }, provide) => provide(demoStorageState), colorScheme: 'dark', viewport: DESKTOP });
 
   test('ekran Dziś', { tag: TAG }, async ({ page }) => {
     await openToday(page);
@@ -112,13 +156,13 @@ test.describe('Zrzuty: portal klienta (jasny, bez logowania)', () => {
   test.use({ colorScheme: 'light' });
 
   async function openSalon(page: Page) {
-    await page.goto(`/salons/${SALON_ID}`, { waitUntil: 'load' });
+    await page.goto(`/salons/${DEMO_SALON_ID}`, { waitUntil: 'load' });
     await expect(page.getByTestId('salon-page')).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText('Beauty Studio Demo', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(DEMO_SALON_NAME, { exact: true }).first()).toBeVisible();
   }
 
   async function openBooking(page: Page) {
-    await page.goto(`/salons/${SALON_ID}/book`, { waitUntil: 'load' });
+    await page.goto(`/salons/${DEMO_SALON_ID}/book`, { waitUntil: 'load' });
     await expect(page.getByTestId('booking-step-service')).toBeVisible({ timeout: 30000 });
   }
 

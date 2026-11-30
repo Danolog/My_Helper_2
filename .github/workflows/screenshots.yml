@@ -66,6 +66,11 @@ jobs:
       - name: Seed check
         run: pnpm exec tsx scripts/verify-seed.ts
 
+      # Salon demo „Pracownia Urody Lena” tylko do zrzutów (dane E2E bez zmian).
+      # Hasło konta demo: domyślne testowe z scripts/seed-demo-constants.ts.
+      - name: Seed demo salon
+        run: pnpm exec tsx scripts/seed-demo.ts
+
       # Bez --with-deps — jak w e2e-smoke.
       - name: Install Chromium (no apt)
         timeout-minutes: 3
