@@ -83,7 +83,7 @@ export function PushNotificationManager() {
           ...s,
           permission,
           isLoading: false,
-          error: "Odmowiono dostępu do powiadomień. Zmień ustawienia przeglądarki.",
+          error: "Odmówiono dostępu do powiadomień. Zmień ustawienia przeglądarki.",
         }));
         return;
       }
