@@ -30,17 +30,23 @@
 //   `treatment_history`, `appointmentMaterials` / `appointment_materials`,
 //   `buildClientContext`, `includeBirthday` oraz samo słowo `preferences` albo
 //   `allergies` (klucz selectu, pole wiersza, kolumna w surowym SQL).
+// Za odwołanie uznawany jest też odczyt pełnego wiersza klienta albo wizyty
+// (FULL_ROW_PATTERNS), bo niesie wszystkie pola kartoteki bez ich nazw:
+//   cała tabela jako wartość w selekcie (`client: clients`),
+//   `select()` bez listy kolumn z `clients` / `appointments`, spread wiersza
+//   (`...row.client`, `...appointment`), zapytanie relacyjne
+//   `query.clients.findFirst` / `findMany` i `with: { client: true }`.
 // Dozwolone są wyłącznie odwołania z ALLOWED_REFERENCES, z dokładną liczbą
 // wystąpień w każdym pliku; zniknięcie dzisiejszego odwołania z widoku skanu
 // też jest czerwone (lista nie gnije, a skan nie przechodzi cicho na „0”).
-// Liczby dotyczą tylko odwołań po nazwie: wiersze czytane całe (w podsumowaniu
-// `appointment: appointments, client: clients`) nie są w liczbach. Pola, które
+// Podsumowanie wizyty czyta wiersze klienta i wizyty całe
+// (`appointment: appointments, client: clients`) i ma je w liczbach. Pola, które
 // podsumowanie wysyła do modelu, pilnuje test zakresu (`ai-auto-summary-scope`).
 //
 // Ograniczenia skanu tekstowego (odwołanie niewidoczne): `select()` bez listy
-// kolumn albo zapytanie relacyjne `with: { client: true }` (cały wiersz bez
-// nazwy pola), pole czytane z wiersza pod inną nazwą (`row.notes` z pełnego
-// wiersza wizyty), surowy SQL z samą kolumną `notes`
+// kolumn z tabeli łączonej z klientem w `leftJoin` (`select().from(reviews)
+// .leftJoin(clients, …)`), pole czytane z wiersza pod inną nazwą (`row.notes`
+// z pełnego wiersza wizyty), surowy SQL z samą kolumną `notes`
 // (`` sql`SELECT notes FROM appointments` ``; `notes` jest wzorcem tylko
 // z przedrostkiem `clients.` albo `appointments.`), `//` w napisie bez
 // dwukropka przed sobą wycina resztę linii, tabela importowana pod aliasem,
@@ -73,6 +79,8 @@ const ALLOWED_REFERENCES: Record<string, Record<string, number>> = {
   "src/app/api/ai/appointments/auto-summary/route.ts": {
     appointmentMaterials: 6,
     "appointments.notes": 1,
+    "cały wiersz appointments": 1,
+    "cały wiersz clients": 1,
     buildClientContext: 2,
     preferences: 1,
     treatmentHistory: 3,
@@ -111,6 +119,22 @@ const REFERENCE_PATTERNS: RegExp[] = [
   /\bincludeBirthday\b/g,
   // Samo słowo, gdy nie jest częścią `clients.preferences` (to łapie wzorzec wyżej).
   /(?<!\bclients\.)\b(?:preferences|allergies)\b/g,
+];
+
+/**
+ * Odczyt pełnego wiersza klienta albo wizyty; nazwa odwołania to przedrostek
+ * i grupa 1 dopasowania (tabela albo pole wiersza).
+ */
+const FULL_ROW_PATTERNS: [pattern: RegExp, prefix: string][] = [
+  // Cała tabela jako wartość klucza w selekcie: `client: clients,`.
+  [/(?<=\b[\w$]+\s*:\s*)\b(clients|appointments)\b(?=\s*[,}])/g, "cały wiersz "],
+  // `select()` bez listy kolumn, także z `.from(...)` w następnej linii.
+  [/\.select\(\s*\)\s*\.from\(\s*(clients|appointments)\b/g, "select().from "],
+  // Spread wiersza do obiektu albo promptu: `...row.client`, `...appointment`.
+  [/\.\.\.\s*(?:[\w$]+\.)*(clients?|appointments?)\b/g, "spread "],
+  // Zapytania relacyjne Drizzle.
+  [/\bquery\.(clients|appointments)\.find(?:First|Many)\b/g, "query "],
+  [/\b(clients?|appointments?)\s*:\s*true\b/g, "with "],
 ];
 
 /**
@@ -165,6 +189,11 @@ function findClientRecordReferences(file: string, text: string): Reference[] {
   for (const pattern of REFERENCE_PATTERNS) {
     for (const m of code.matchAll(pattern)) {
       refs.push({ file, line: lineAt(code, m.index!), name: m[0] });
+    }
+  }
+  for (const [pattern, prefix] of FULL_ROW_PATTERNS) {
+    for (const m of code.matchAll(pattern)) {
+      refs.push({ file, line: lineAt(code, m.index!), name: prefix + m[1] });
     }
   }
   return refs.sort((a, b) => a.line - b.line);
@@ -283,6 +312,46 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
 
   it("`/*` w napisie ukrywa kod do najbliższego `*/` (ograniczenie; pilnuje test zbioru skanowanego)", () => {
     const src = 'const a = "image/*";\nconst b = clients.notes;\n/** opis */';
+    expect(findClientRecordReferences("x.ts", src)).toEqual([]);
+  });
+
+  it("dawny odczyt odpowiedzi na opinię (pełne wiersze klienta i wizyty) → wykryty", () => {
+    const src = [
+      "tx.select({",
+      "  review: reviews,",
+      "  client: clients,",
+      "  employee: employees,",
+      "  service: services,",
+      "  appointment: appointments,",
+      "})",
+    ].join("\n");
+    expect(findClientRecordReferences("x.ts", src)).toEqual([
+      { file: "x.ts", line: 3, name: "cały wiersz clients" },
+      { file: "x.ts", line: 6, name: "cały wiersz appointments" },
+    ]);
+  });
+
+  it("select() bez kolumn, spread wiersza i zapytania relacyjne → wykryte", () => {
+    const src = [
+      "tx.select()\n  .from(clients);",
+      "const p = { ...row.client, ...appointment };",
+      "db.query.appointments.findFirst({ with: { client: true } });",
+    ].join("\n");
+    expect(findClientRecordReferences("x.ts", src).map((r) => r.name)).toEqual([
+      "select().from clients",
+      "spread client",
+      "spread appointment",
+      "query appointments",
+      "with client",
+    ]);
+  });
+
+  it("zawężony select i pełne wiersze innych tabel → pomijane", () => {
+    const src = [
+      "tx.select({ client: { firstName: clients.firstName }, service: services });",
+      "tx.select().from(services);",
+      "const r = { ...row.review, ...clientName };",
+    ].join("\n");
     expect(findClientRecordReferences("x.ts", src)).toEqual([]);
   });
 

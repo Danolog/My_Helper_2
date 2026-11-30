@@ -14,6 +14,8 @@
  * - Request sent to the model: only the first name of the client and of the
  *   employee, never last names, contact data or health data; without a first
  *   name the system prompt asks to address the client without a name
+ * - Database read: the select lists only the fields used in the reply, never
+ *   whole client or appointment rows
  *
  * Prawdziwe: `generateText` z paczki `ai` i mapowanie błędów z `@/lib/ai/model`;
  * model to `MockLanguageModelV2` zamiast `getChatModel()`. `fetch` rzuca błąd.
@@ -160,7 +162,10 @@ function setModel(next: MockLanguageModelV2) {
   model = next;
 }
 
-/** Full client record as returned by `select()` from the clients table. */
+/**
+ * Pełny wiersz klienta: więcej, niż zwraca zawężony select trasy. Sprawdza,
+ * że nawet przy nadmiarowych danych do modelu trafia tylko imię.
+ */
 function makeClient(overrides: Record<string, unknown> = {}) {
   return {
     id: TEST_IDS.CLIENT_UUID,
@@ -177,7 +182,7 @@ function makeClient(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Full employee record as returned by `select()` from the employees table. */
+/** Pełny wiersz pracownika (więcej, niż zwraca zawężony select trasy). */
 function makeEmployee(overrides: Record<string, unknown> = {}) {
   return {
     id: TEST_IDS.EMPLOYEE_UUID,
@@ -642,6 +647,67 @@ describe("POST /api/ai/content/generate-review-response", () => {
 
       expect(system).not.toContain(ADDRESS_BY_NAME);
       expect(system).toContain(ADDRESS_WITHOUT_NAME);
+    });
+  });
+
+  describe("database read", () => {
+    /** Kolumny (liście obiektu selectu) w kolejności kluczy. */
+    function selectedColumns(selection: unknown): string[] {
+      if (typeof selection === "string") return [selection];
+      if (!selection || typeof selection !== "object") return [];
+      return Object.values(selection).flatMap(selectedColumns);
+    }
+
+    it("selects only the fields used in the reply, no whole rows", async () => {
+      setupAuthenticatedPro();
+      mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
+
+      const response = await POST(makeRequest());
+
+      expect(response.status).toBe(200);
+      expect(mockDbSelect).toHaveBeenCalledTimes(1);
+      const selection = mockDbSelect.mock.calls[0]![0] as Record<string, unknown>;
+      expect(selectedColumns(selection)).toEqual([
+        "reviews.rating",
+        "reviews.comment",
+        "clients.firstName",
+        "employees.firstName",
+        "services.name",
+      ]);
+      // Tabela przekazana w całości to obiekt bez listy kolumn (Proxy schematu).
+      for (const group of Object.values(selection)) {
+        expect(Object.keys(group as object).length).toBeGreaterThan(0);
+      }
+    });
+
+    it("client allergies, notes and appointment notes never reach the model", async () => {
+      setupAuthenticatedPro();
+      const row = makeRow({
+        client: makeClient({
+          allergies: "Uczulenie na lateks ZNACZNIK_ALERGII",
+          notes: "Ciaza, 2 trymestr ZNACZNIK_NOTATKI",
+          preferences: "ZNACZNIK_PREFERENCJI",
+        }),
+        appointment: { id: TEST_IDS.APPOINTMENT_UUID, notes: "Reakcja skorna ZNACZNIK_WIZYTY" },
+      });
+
+      const { status } = await callAndGetRequest(row);
+
+      expect(status).toBe(200);
+      const sent = JSON.stringify(model.doGenerateCalls);
+      for (const value of [
+        "ZNACZNIK_ALERGII",
+        "lateks",
+        "ZNACZNIK_NOTATKI",
+        "Ciaza",
+        "ZNACZNIK_PREFERENCJI",
+        "ZNACZNIK_WIZYTY",
+        "Reakcja skorna",
+        ...FORBIDDEN_VALUES,
+      ]) {
+        expect(sent).not.toContain(value);
+      }
+      expect(sent).toContain("Imie klienta: Anna");
     });
   });
 
