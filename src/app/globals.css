@@ -324,3 +324,13 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Przyklejony pasek rezerwacji (wizytówka salonu, telefon): miejsce na dole strony, żeby nie zasłaniał stopki. */
+body:has([data-sticky-cta]) {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  body:has([data-sticky-cta]) {
+    padding-bottom: 0;
+  }
+}

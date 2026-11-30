@@ -56,7 +56,7 @@ export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
         ))}
       </ol>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0">
+      <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0">
         <Button asChild size="lg" className="w-full text-base">
           <Link href={`/salons/${salon.id}/book`} data-testid="salon-book-cta">
             Zarezerwuj wizytę

@@ -89,7 +89,7 @@ export default function SalonProfilePage() {
       data-testid="salon-page"
     >
       {/* Dolny odstęp na telefonie: miejsce na przyklejony przycisk rezerwacji */}
-      <div className="mx-auto max-w-5xl pb-28 sm:px-6 sm:pt-5 md:pb-16">
+      <div className="mx-auto max-w-5xl pb-10 sm:px-6 sm:pt-5 md:pb-16">
         {catalogOpen && (
           <div className="px-4 pt-3 pb-2 sm:px-0 sm:pt-0">
             <Button variant="ghost" size="sm" asChild>

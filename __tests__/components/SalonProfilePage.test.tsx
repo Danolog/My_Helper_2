@@ -225,6 +225,15 @@ describe("SalonVisitPanel — „Twoja wizyta”", () => {
     expect(links[0]).toHaveAttribute("href", `/salons/${SALON_ID}/book`);
   });
 
+  it("pasek rezerwacji ma znacznik data-sticky-cta i znika na komputerze (md)", () => {
+    render(<SalonVisitPanel salon={makeSalon()} />);
+    // Reguła body:has([data-sticky-cta]) w globals.css zostawia na dole miejsce na pasek,
+    // żeby nie zasłaniał stopki — znacznik musi być na elemencie z przyciskiem.
+    const bar = screen.getByRole("link", { name: /zarezerwuj wizytę/i }).closest("[data-sticky-cta]");
+    expect(bar).not.toBeNull();
+    expect(bar).toHaveClass("fixed", "bottom-0", "md:static");
+  });
+
   it("telefon jako link tel: bez spacji, e-mail jako mailto:", () => {
     render(<SalonVisitPanel salon={makeSalon({ phone: "+48 600 100 200" })} />);
     expect(screen.getByRole("link", { name: "+48 600 100 200" })).toHaveAttribute("href", "tel:+48600100200");
