@@ -25,10 +25,13 @@ vi.mock("lucide-react", () => ({
 }));
 
 // Mock subscription hook
-let mockSubscriptionState = {
-  isProPlan: false,
+let mockSubscriptionState: Record<string, unknown> = {
+  aiAvailable: false,
   loading: false,
 };
+
+const ACCESS_MESSAGE =
+  "Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.";
 
 vi.mock("@/hooks/use-subscription", () => ({
   useSubscription: () => mockSubscriptionState,
@@ -36,7 +39,7 @@ vi.mock("@/hooks/use-subscription", () => ({
 
 describe("ProPlanGate", () => {
   beforeEach(() => {
-    mockSubscriptionState = { isProPlan: false, loading: false };
+    mockSubscriptionState = { aiAvailable: false, loading: false };
   });
 
   const defaultProps = {
@@ -49,8 +52,8 @@ describe("ProPlanGate", () => {
     children: <div data-testid="pro-content">Pro content here</div>,
   };
 
-  it("renders children when user has Pro plan", () => {
-    mockSubscriptionState = { isProPlan: true, loading: false };
+  it("aiAvailable true: renders children", () => {
+    mockSubscriptionState = { aiAvailable: true, loading: false };
     render(<ProPlanGate {...defaultProps} />);
 
     expect(screen.getByTestId("pro-content")).toBeInTheDocument();
@@ -58,7 +61,7 @@ describe("ProPlanGate", () => {
   });
 
   it("renders loading skeleton when subscription is loading", () => {
-    mockSubscriptionState = { isProPlan: false, loading: true };
+    mockSubscriptionState = { aiAvailable: false, loading: true };
     const { container } = render(<ProPlanGate {...defaultProps} />);
 
     // Should not render children
@@ -67,7 +70,7 @@ describe("ProPlanGate", () => {
     expect(container.querySelector("[data-slot='skeleton']")).toBeInTheDocument();
   });
 
-  it("renders feature name, description and AI unavailability message for Basic plan users", () => {
+  it("aiAvailable false: renders feature name, description and the access message", () => {
     render(<ProPlanGate {...defaultProps} />);
 
     expect(screen.getByText("Asystent AI")).toBeInTheDocument();
@@ -75,7 +78,7 @@ describe("ProPlanGate", () => {
       screen.getByText("Zaawansowany asystent sztucznej inteligencji")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Funkcje AI nie są jeszcze dostępne w Twoim planie.")
+      screen.getByText(ACCESS_MESSAGE)
     ).toBeInTheDocument();
   });
 
@@ -114,7 +117,7 @@ describe("ProPlanGate", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("does not show children for Basic plan users", () => {
+  it("aiAvailable false: does not show children", () => {
     render(<ProPlanGate {...defaultProps} />);
 
     expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
@@ -124,5 +127,37 @@ describe("ProPlanGate", () => {
     render(<ProPlanGate {...defaultProps} />);
 
     expect(screen.getByTestId("lock-icon")).toBeInTheDocument();
+  });
+
+  it("ładowanie przy aiAvailable true: szkielet, bez treści AI (bez migotania)", () => {
+    mockSubscriptionState = { aiAvailable: true, loading: true };
+    const { container } = render(<ProPlanGate {...defaultProps} />);
+
+    expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
+    expect(screen.queryByText(ACCESS_MESSAGE)).not.toBeInTheDocument();
+    expect(container.querySelector("[data-slot='skeleton']")).toBeInTheDocument();
+  });
+
+  it("brak pola aiAvailable: bramka, bez treści AI", () => {
+    mockSubscriptionState = { loading: false };
+    render(<ProPlanGate {...defaultProps} />);
+
+    expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
+    expect(screen.getByText(ACCESS_MESSAGE)).toBeInTheDocument();
+  });
+
+  it("plan Pro bez aiAvailable: bramka (dostęp nie wynika z planu)", () => {
+    mockSubscriptionState = { isProPlan: true, aiAvailable: false, loading: false };
+    render(<ProPlanGate {...defaultProps} />);
+
+    expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
+    expect(screen.getByText(ACCESS_MESSAGE)).toBeInTheDocument();
+  });
+
+  it("aiAvailable inną wartością niż true (np. napis \"true\"): bramka", () => {
+    mockSubscriptionState = { aiAvailable: "true", loading: false };
+    render(<ProPlanGate {...defaultProps} />);
+
+    expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
   });
 });

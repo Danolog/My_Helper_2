@@ -108,7 +108,7 @@ test.describe('Flow 6: AI Tools (Pro Plan)', () => {
       const chatInput = page.locator(
         'textarea, input[type="text"][placeholder*="pytanie"], input[placeholder*="wpisz"], input[placeholder*="message"]'
       ).first();
-      const proGate = page.getByText('Funkcje AI nie są jeszcze dostępne w Twoim planie.');
+      const proGate = page.getByText('Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.');
 
       await expect(
         chatInput.or(proGate).first()
@@ -127,7 +127,7 @@ test.describe('Flow 6: AI Tools (Pro Plan)', () => {
       // Should either show chat (Pro user) or the gate message (Basic user)
       await expect(
         page.getByText(/czat|chat/i).first()
-          .or(page.getByText('Funkcje AI nie są jeszcze dostępne w Twoim planie.'))
+          .or(page.getByText('Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.'))
           .first()
       ).toBeVisible({ timeout: 5000 });
     });

@@ -17,6 +17,7 @@
  *
  * Strażnik: `__tests__/api/ai-gate-guard.test.ts`.
  */
+import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 import { checkAIBudget, type AIOperation } from "@/lib/ai/usage-limits";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
@@ -24,8 +25,7 @@ import { aiRateLimit } from "@/lib/rate-limit";
 import { hasAIAccess } from "@/lib/subscription";
 
 /** Komunikat 403 `PLAN_UPGRADE_REQUIRED`, gdy salon nie ma dostępu do AI. */
-export const AI_ACCESS_REQUIRED_MESSAGE =
-  "Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.";
+export { AI_ACCESS_REQUIRED_MESSAGE };
 
 export type ProAIContext = {
   salonId: string;

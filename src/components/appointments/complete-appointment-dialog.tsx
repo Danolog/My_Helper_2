@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 // Moduł bez importów serwerowych — bezpieczny w kodzie klienta.
 import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
@@ -250,7 +251,7 @@ export function CompleteAppointmentDialog({
         summaryAvailability.markDisabled();
         toast.error(disabledMessage);
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
-        toast.error("Podsumowanie AI dostępne tylko w Planie Pro");
+        toast.error(AI_ACCESS_REQUIRED_MESSAGE);
       } else {
         toast.error(data.error || "Nie udało się wygenerować podsumowania");
       }

@@ -7,6 +7,9 @@
  *   rozmowa, rozmowa w toku, ładowanie; w palecie: brak wyników AI, wyniki AI,
  *   szukanie w toku).
  * - Pole ma aria-describedby wskazujące na element z tą linią.
+ * - Paleta chowa linię tylko, gdy serwer potwierdził brak dostępu do AI
+ *   (`aiAvailable` false po udanym odczycie). Ładowanie albo błąd odczytu =
+ *   linia zostaje.
  * - Napis ma jedno źródło: stałą `AI_STAFF_INPUT_NOTICE`; komponenty czatu
  *   nie trzymają własnej kopii.
  *
@@ -32,6 +35,16 @@ const aiSearchState = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-ai-search", () => ({
   useAISearch: () => aiSearchState,
+}));
+
+const subscriptionState = vi.hoisted(() => ({
+  loading: false,
+  error: null as string | null,
+  aiAvailable: true,
+}));
+
+vi.mock("@/hooks/use-subscription", () => ({
+  useSubscription: () => subscriptionState,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -142,6 +155,9 @@ describe("CommandPalette (wyszukiwanie AI)", () => {
     aiSearchState.results = [];
     aiSearchState.isSearching = false;
     aiSearchState.description = "";
+    subscriptionState.loading = false;
+    subscriptionState.error = null;
+    subscriptionState.aiAvailable = true;
   });
 
   afterEach(() => {
@@ -188,5 +204,26 @@ describe("CommandPalette (wyszukiwanie AI)", () => {
   it("zamknięta paleta nie pokazuje linii", () => {
     render(<CommandPalette />);
     expect(screen.queryByText(EXPECTED_NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("serwer potwierdził brak dostępu do AI: bez linii i bez aria-describedby", () => {
+    subscriptionState.aiAvailable = false;
+    const field = openPalette();
+    expect(screen.queryByText(EXPECTED_NOTICE)).not.toBeInTheDocument();
+    expect(field.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("odczyt dostępu w toku: linia widoczna", () => {
+    subscriptionState.loading = true;
+    subscriptionState.aiAvailable = false;
+    const field = openPalette();
+    expect(describedBy(field)).toHaveTextContent(EXPECTED_NOTICE);
+  });
+
+  it("błąd odczytu dostępu: linia widoczna", () => {
+    subscriptionState.error = "HTTP 500";
+    subscriptionState.aiAvailable = false;
+    const field = openPalette();
+    expect(describedBy(field)).toHaveTextContent(EXPECTED_NOTICE);
   });
 });
