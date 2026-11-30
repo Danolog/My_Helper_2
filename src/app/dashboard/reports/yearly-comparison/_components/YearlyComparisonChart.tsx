@@ -49,7 +49,7 @@ interface MetricConfig {
 export const METRIC_CONFIGS: MetricConfig[] = [
   {
     key: "totalRevenue",
-    label: "Przychod roczny",
+    label: "Przychód roczny",
     icon: DollarSign,
     iconColor: "text-green-600",
     format: (v) => `${parseFloat(String(v)).toFixed(2)} PLN`,
@@ -84,7 +84,7 @@ export const METRIC_CONFIGS: MetricConfig[] = [
   },
   {
     key: "uniqueClients",
-    label: "Unikalnych klientow",
+    label: "Unikalnych klientów",
     icon: Users,
     iconColor: "text-indigo-600",
     format: (v) => String(v),
@@ -208,7 +208,7 @@ export function YearlyComparisonChart({ comparisonData }: YearlyComparisonChartP
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
               <Scissors className="h-4 w-4 text-purple-600" />
-              Najpopularniejsza usluga
+              Najpopularniejsza usługa
             </CardTitle>
           </CardHeader>
           <CardContent>

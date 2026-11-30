@@ -28,10 +28,10 @@ export function PopularityHeader({
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Trophy className="h-6 w-6 text-yellow-500" />
-          Ranking popularnosci pracownikow
+          Ranking popularności pracowników
         </h1>
         <p className="text-muted-foreground text-sm">
-          Najczesciej wybierani pracownicy z retencja klientow i ocenami
+          Najczęściej wybierani pracownicy z retencją klientów i ocenami
         </p>
       </div>
       <div className="flex gap-2">

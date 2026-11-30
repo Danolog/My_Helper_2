@@ -23,7 +23,7 @@ export function MarginBadge({ margin }: MarginBadgeProps) {
   if (margin >= 30)
     return (
       <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">
-        Sredni zysk
+        Średni zysk
       </Badge>
     );
   if (margin >= 0)

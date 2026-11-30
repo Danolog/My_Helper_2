@@ -65,13 +65,13 @@ export function TrendTab({ reportData }: TrendTabProps) {
                       {parseFloat(point.revenue) / maxTrendRevenue >
                         0.25 && (
                         <span className="text-xs text-white font-medium pl-2 whitespace-nowrap">
-                          {parseFloat(point.revenue).toFixed(0)} PLN
+                          {parseFloat(point.revenue).toFixed(0)} zł
                         </span>
                       )}
                     </div>
                   </div>
                   <span className="text-sm font-medium w-24 text-right shrink-0">
-                    {parseFloat(point.revenue).toFixed(2)} PLN
+                    {parseFloat(point.revenue).toFixed(2)} zł
                   </span>
                   <Badge variant="outline" className="shrink-0">
                     {point.count} wiz.
@@ -89,7 +89,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                       Data
                     </th>
                     <th className="text-right py-2 px-2 font-medium">
-                      Przychod
+                      Przychód
                     </th>
                     <th className="text-right py-2 px-2 font-medium">
                       Liczba wizyt
@@ -113,7 +113,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                         })}
                       </td>
                       <td className="py-2 px-2 text-right font-medium text-green-700">
-                        {parseFloat(point.revenue).toFixed(2)} PLN
+                        {parseFloat(point.revenue).toFixed(2)} zł
                       </td>
                       <td className="py-2 px-2 text-right">
                         {point.count}
@@ -128,7 +128,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                       {parseFloat(
                         reportData.summary.totalRevenue,
                       ).toFixed(2)}{" "}
-                      PLN
+                      zł
                     </td>
                     <td className="py-2 px-2 text-right">
                       {reportData.summary.totalAppointments}

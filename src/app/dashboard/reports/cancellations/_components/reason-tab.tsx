@@ -15,14 +15,14 @@ export function ReasonTab({ reportData }: ReasonTabProps) {
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <AlertTriangle className="h-5 w-5" />
-            Podzial wg powodu
+            Podział wg powodu
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8 text-muted-foreground">
             <XCircle className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak anulowanych wizyt w wybranym okresie</p>
-            <p className="text-sm mt-1">To swietny wynik!</p>
+            <p className="text-sm mt-1">To świetny wynik!</p>
           </div>
         </CardContent>
       </Card>
@@ -34,7 +34,7 @@ export function ReasonTab({ reportData }: ReasonTabProps) {
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <AlertTriangle className="h-5 w-5" />
-          Podzial wg powodu
+          Podział wg powodu
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -56,7 +56,7 @@ export function ReasonTab({ reportData }: ReasonTabProps) {
                 <div className="text-sm text-muted-foreground">
                   {item.reason === "cancelled"
                     ? "Wizyty anulowane przez klienta lub personel"
-                    : "Klient nie pojawil sie na wizycie"}
+                    : "Klient nie pojawił się na wizycie"}
                 </div>
               </div>
               <div className="text-right">

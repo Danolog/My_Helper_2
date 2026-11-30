@@ -39,7 +39,7 @@ export function ComparisonPeriodFilter({
           </button>
           <label className="text-sm font-medium flex items-center gap-1">
             <Scale className="h-4 w-4" />
-            Porownaj z innym okresem
+            Porównaj z innym okresem
           </label>
         </div>
 
@@ -47,7 +47,7 @@ export function ComparisonPeriodFilter({
           <div className="flex flex-wrap items-end gap-4 ml-14">
             <div className="flex-1 min-w-[200px]">
               <label className="text-sm font-medium mb-1 block text-muted-foreground">
-                Okres porownawczy od
+                Okres porównawczy od
               </label>
               <Input
                 type="date"
@@ -57,7 +57,7 @@ export function ComparisonPeriodFilter({
             </div>
             <div className="flex-1 min-w-[200px]">
               <label className="text-sm font-medium mb-1 block text-muted-foreground">
-                Okres porownawczy do
+                Okres porównawczy do
               </label>
               <Input
                 type="date"

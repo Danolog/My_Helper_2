@@ -98,7 +98,7 @@ export default function ServicePopularityReportPage() {
       }
       setReportData(json.data);
     } catch {
-      setError("Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -137,7 +137,7 @@ export default function ServicePopularityReportPage() {
 
       toast.success("Raport wyeksportowany do CSV");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -188,7 +188,7 @@ export default function ServicePopularityReportPage() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 
@@ -224,10 +224,10 @@ export default function ServicePopularityReportPage() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <TrendingUp className="h-6 w-6 text-blue-600" />
-            Popularnosc uslug
+            Popularność usług
           </h1>
           <p className="text-muted-foreground text-sm">
-            Ranking najczesciej rezerwowanych uslug w salonie
+            Ranking najczęściej rezerwowanych usług w salonie
           </p>
         </div>
         <div className="flex gap-2">
@@ -285,7 +285,7 @@ export default function ServicePopularityReportPage() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Laczna liczba rezerwacji
+                  Łączna liczba rezerwacji
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -298,7 +298,7 @@ export default function ServicePopularityReportPage() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Liczba uslug
+                  Liczba usług
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -311,7 +311,7 @@ export default function ServicePopularityReportPage() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Srednia rezerwacji / usluge
+                  Średnia rezerwacji / usługę
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -324,13 +324,13 @@ export default function ServicePopularityReportPage() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Przychod z uslug
+                  Przychód z usług
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
                   <TrendingUp className="h-5 w-5 text-green-600" />
-                  {parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN
+                  {parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł
                 </div>
               </CardContent>
             </Card>
@@ -342,7 +342,7 @@ export default function ServicePopularityReportPage() {
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Trophy className="h-5 w-5 text-yellow-500" />
-                  Top 3 najpopularniejsze uslugi
+                  Top 3 najpopularniejsze usługi
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -378,9 +378,9 @@ export default function ServicePopularityReportPage() {
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span>Przychod:</span>
+                          <span>Przychód:</span>
                           <span className="font-semibold text-green-700">
-                            {parseFloat(svc.revenue).toFixed(2)} PLN
+                            {parseFloat(svc.revenue).toFixed(2)} zł
                           </span>
                         </div>
                         <div className="flex justify-between">
@@ -399,7 +399,7 @@ export default function ServicePopularityReportPage() {
                           </div>
                         )}
                         <div className="flex justify-between">
-                          <span>Udzial:</span>
+                          <span>Udział:</span>
                           <span className="font-semibold text-foreground">
                             {svc.share}%
                           </span>
@@ -417,7 +417,7 @@ export default function ServicePopularityReportPage() {
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <BarChart3 className="h-5 w-5" />
-                Pelny ranking uslug
+                Pełny ranking usług
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -426,7 +426,7 @@ export default function ServicePopularityReportPage() {
                   <Scissors className="h-12 w-12 mx-auto mb-2 opacity-50" />
                   <p>Brak danych w wybranym okresie</p>
                   <p className="text-sm mt-1">
-                    Zmien zakres dat lub sprawdz czy istnieja rezerwacje
+                    Zmień zakres dat lub sprawdź czy istnieją rezerwacje
                   </p>
                 </div>
               ) : (
@@ -438,16 +438,16 @@ export default function ServicePopularityReportPage() {
                           #
                         </th>
                         <th className="text-left py-3 px-2 font-medium">
-                          Usluga
+                          Usługa
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
                           Rezerwacje
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Ukonczone
+                          Ukończone
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Przychod
+                          Przychód
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
                           Klienci
@@ -456,7 +456,7 @@ export default function ServicePopularityReportPage() {
                           Ocena
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Udzial
+                          Udział
                         </th>
                       </tr>
                     </thead>
@@ -478,7 +478,7 @@ export default function ServicePopularityReportPage() {
                               {svc.categoryName && (
                                 <span>{svc.categoryName} &middot; </span>
                               )}
-                              {parseFloat(svc.basePrice).toFixed(0)} PLN &middot;{" "}
+                              {parseFloat(svc.basePrice).toFixed(0)} zł &middot;{" "}
                               {formatDuration(svc.baseDuration)}
                               {svc.topEmployee && (
                                 <span>
@@ -511,7 +511,7 @@ export default function ServicePopularityReportPage() {
                             {svc.completedCount}
                           </td>
                           <td className="py-3 px-2 text-right font-medium text-green-700">
-                            {parseFloat(svc.revenue).toFixed(2)} PLN
+                            {parseFloat(svc.revenue).toFixed(2)} zł
                           </td>
                           <td className="py-3 px-2 text-right">
                             <div className="flex items-center justify-end gap-1">
@@ -565,7 +565,7 @@ export default function ServicePopularityReportPage() {
                           {parseFloat(
                             reportData.summary.totalRevenue
                           ).toFixed(2)}{" "}
-                          PLN
+                          zł
                         </td>
                         <td className="py-3 px-2 text-right">-</td>
                         <td className="py-3 px-2 text-right">-</td>

@@ -35,7 +35,7 @@ export function PayrollTable({
             <Users className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak danych w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Zmien zakres dat lub sprawdz czy istnieja ukonczone wizyty
+              Zmień zakres dat lub sprawdź czy istnieją ukończone wizyty
               z prowizjami
             </p>
           </div>
@@ -54,16 +54,16 @@ export function PayrollTable({
                     Czas pracy
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Przychod
+                    Przychód
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Prowizja
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Wyplacona
+                    Wypłacona
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Do wyplaty
+                    Do wypłaty
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Stawka
@@ -90,23 +90,23 @@ export function PayrollTable({
                         {emp.hoursWorked}
                       </td>
                       <td className="py-3 px-2 text-right">
-                        {parseFloat(emp.totalRevenue).toFixed(2)} PLN
+                        {parseFloat(emp.totalRevenue).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right font-medium text-emerald-700">
-                        {parseFloat(emp.totalCommission).toFixed(2)} PLN
+                        {parseFloat(emp.totalCommission).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right text-green-600">
-                        {parseFloat(emp.paidCommission).toFixed(2)} PLN
+                        {parseFloat(emp.paidCommission).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right">
                         {parseFloat(emp.unpaidCommission) > 0 ? (
                           <Badge variant="outline" className="text-orange-600 border-orange-300">
                             {parseFloat(emp.unpaidCommission).toFixed(2)}{" "}
-                            PLN
+                            zł
                           </Badge>
                         ) : (
                           <span className="text-muted-foreground">
-                            0.00 PLN
+                            0.00 zł
                           </span>
                         )}
                       </td>
@@ -130,20 +130,20 @@ export function PayrollTable({
                           <td colSpan={9} className="p-0">
                             <div className="bg-muted/30 px-6 py-3 border-b">
                               <p className="text-xs font-medium text-muted-foreground mb-2">
-                                Uslugi wykonane przez{" "}
+                                Usługi wykonane przez{" "}
                                 {emp.employeeName}:
                               </p>
                               <table className="w-full text-xs">
                                 <thead>
                                   <tr className="border-b border-muted">
                                     <th className="text-left py-1 px-2 font-medium">
-                                      Usluga
+                                      Usługa
                                     </th>
                                     <th className="text-right py-1 px-2 font-medium">
                                       Liczba
                                     </th>
                                     <th className="text-right py-1 px-2 font-medium">
-                                      Przychod
+                                      Przychód
                                     </th>
                                     <th className="text-right py-1 px-2 font-medium">
                                       Prowizja
@@ -166,13 +166,13 @@ export function PayrollTable({
                                         {parseFloat(
                                           svc.revenue
                                         ).toFixed(2)}{" "}
-                                        PLN
+                                        zł
                                       </td>
                                       <td className="py-1 px-2 text-right text-emerald-700">
                                         {parseFloat(
                                           svc.commission
                                         ).toFixed(2)}{" "}
-                                        PLN
+                                        zł
                                       </td>
                                     </tr>
                                   ))}
@@ -198,25 +198,25 @@ export function PayrollTable({
                     {parseFloat(
                       reportData.summary.totalRevenue
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right text-emerald-700">
                     {parseFloat(
                       reportData.summary.totalCommission
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right text-green-600">
                     {parseFloat(
                       reportData.summary.paidCommission
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right text-orange-600">
                     {parseFloat(
                       reportData.summary.unpaidCommission
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right"></td>
                   <td className="py-3 px-2"></td>

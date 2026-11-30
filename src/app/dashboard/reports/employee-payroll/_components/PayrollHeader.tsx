@@ -37,10 +37,10 @@ export function PayrollHeader({
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Wallet className="h-6 w-6 text-emerald-600" />
-          Raport wynagrodzen
+          Raport wynagrodzeń
         </h1>
         <p className="text-muted-foreground text-sm">
-          Podsumowanie prowizji, godzin pracy i wynagrodzen pracownikow
+          Podsumowanie prowizji, godzin pracy i wynagrodzeń pracowników
         </p>
       </div>
       <div className="flex gap-2">

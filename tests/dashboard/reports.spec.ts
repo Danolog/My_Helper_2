@@ -7,9 +7,9 @@ import { test, expect } from '../fixtures';
 // All report routes
 // Keywords use flexible regex to match both diacritic and non-diacritic UI text
 const REPORT_ROUTES = [
-  { path: '/dashboard/reports/revenue', name: 'Revenue', keywords: /przychod|revenue|obr[oó]t/i },
-  { path: '/dashboard/reports/employee-occupancy', name: 'Employee Occupancy', keywords: /obciaz|ob[lł]o[zż]en|occupancy|wykorzyst/i },
-  { path: '/dashboard/reports/employee-payroll', name: 'Employee Payroll', keywords: /wynagrodzen|payroll|prowizj/i },
+  { path: '/dashboard/reports/revenue', name: 'Revenue', keywords: /przych[oó]d|revenue|obr[oó]t/i },
+  { path: '/dashboard/reports/employee-occupancy', name: 'Employee Occupancy', keywords: /obci[aą][zż]|ob[lł]o[zż]en|occupancy|wykorzyst/i },
+  { path: '/dashboard/reports/employee-payroll', name: 'Employee Payroll', keywords: /wynagrodze[nń]|payroll|prowizj/i },
   { path: '/dashboard/reports/employee-popularity', name: 'Employee Popularity', keywords: /popularn|popularity|ranking/i },
   { path: '/dashboard/reports/services-popularity', name: 'Services Popularity', keywords: /us[lł]ug|services|popularn/i },
   { path: '/dashboard/reports/service-profitability', name: 'Service Profitability', keywords: /rentown|profitab|zysk/i },
@@ -65,7 +65,7 @@ test.describe('Flow 8: Reports & Finance', () => {
 
       // Should have filter options
       await expect(
-        page.getByText(/wynagrodzen|payroll|prowizj/i).first()
+        page.getByText(/wynagrodze[nń]|payroll|prowizj/i).first()
           .or(page.getByText(/pracowni|employee/i).first())
           .first()
       ).toBeVisible({ timeout: 15000 });

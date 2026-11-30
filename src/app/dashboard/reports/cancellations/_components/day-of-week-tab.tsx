@@ -85,11 +85,11 @@ export function DayOfWeekTab({ reportData }: DayOfWeekTabProps) {
           <div className="flex items-center gap-4 mt-4 pt-4 border-t text-xs text-muted-foreground">
             <div className="flex items-center gap-1">
               <div className="w-3 h-3 rounded bg-blue-200" />
-              Laczne wizyty
+              Łączne wizyty
             </div>
             <div className="flex items-center gap-1">
               <div className="w-3 h-3 rounded bg-red-500" />
-              Anulowane + nieobecnosci
+              Anulowane + nieobecności
             </div>
           </div>
         </div>

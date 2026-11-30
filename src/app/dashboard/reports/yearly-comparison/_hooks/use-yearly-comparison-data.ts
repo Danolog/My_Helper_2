@@ -35,15 +35,15 @@ export function useYearlyComparisonData() {
         `/api/reports/yearly-comparison?${params.toString()}`
       );
       if (!res.ok) {
-        throw new Error("Nie udalo sie pobrac porownania");
+        throw new Error("Nie udało się pobrać porównania");
       }
       const json = await res.json();
       if (!json.success) {
-        throw new Error("Nie udalo sie pobrac porownania. Sprobuj ponownie pozniej.");
+        throw new Error("Nie udało się pobrać porównania. Spróbuj ponownie później.");
       }
       setComparisonData(json.data as ComparisonData);
     } catch {
-      const message = "Nie udalo sie zaladowac porownania. Sprobuj ponownie pozniej.";
+      const message = "Nie udało się załadować porównania. Spróbuj ponownie później.";
       setError(message);
       toast.error(message);
     } finally {
@@ -133,7 +133,7 @@ export function useYearlyComparisonData() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 

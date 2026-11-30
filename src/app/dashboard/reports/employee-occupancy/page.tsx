@@ -113,7 +113,7 @@ function EmployeeOccupancyReportPageInner() {
       }
       setReportData(json.data);
     } catch {
-      setError("Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -152,7 +152,7 @@ function EmployeeOccupancyReportPageInner() {
 
       toast.success("Raport wyeksportowany do CSV");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -199,7 +199,7 @@ function EmployeeOccupancyReportPageInner() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 
@@ -215,10 +215,10 @@ function EmployeeOccupancyReportPageInner() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Users className="h-6 w-6 text-blue-600" />
-            Raport obciazenia pracownikow
+            Raport obciążenia pracowników
           </h1>
           <p className="text-muted-foreground text-sm">
-            Analiza wykorzystania czasu pracy pracownikow
+            Analiza wykorzystania czasu pracy pracowników
           </p>
         </div>
         <div className="flex gap-2">
@@ -289,7 +289,7 @@ function EmployeeOccupancyReportPageInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Srednie obciazenie
+                  Średnie obciążenie
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -302,7 +302,7 @@ function EmployeeOccupancyReportPageInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Godziny dostepne
+                  Godziny dostępne
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -332,13 +332,13 @@ function EmployeeOccupancyReportPageInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Przychod
+                  Przychód
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
                   <DollarSign className="h-5 w-5 text-green-600" />
-                  {parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN
+                  {parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł
                 </div>
               </CardContent>
             </Card>
@@ -349,7 +349,7 @@ function EmployeeOccupancyReportPageInner() {
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <Users className="h-5 w-5" />
-                Obciazenie pracownikow
+                Obciążenie pracowników
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -358,7 +358,7 @@ function EmployeeOccupancyReportPageInner() {
                   <Users className="h-12 w-12 mx-auto mb-2 opacity-50" />
                   <p>Brak danych w wybranym okresie</p>
                   <p className="text-sm mt-1">
-                    Sprawdz czy istnieja aktywni pracownicy z ustawionymi
+                    Sprawdź czy istnieją aktywni pracownicy z ustawionymi
                     godzinami pracy
                   </p>
                 </div>
@@ -371,7 +371,7 @@ function EmployeeOccupancyReportPageInner() {
                           Pracownik
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Godziny dostepne
+                          Godziny dostępne
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
                           Godziny wizyt
@@ -380,10 +380,10 @@ function EmployeeOccupancyReportPageInner() {
                           Liczba wizyt
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Przychod
+                          Przychód
                         </th>
                         <th className="text-right py-3 px-2 font-medium min-w-[200px]">
-                          Obciazenie
+                          Obciążenie
                         </th>
                       </tr>
                     </thead>
@@ -418,7 +418,7 @@ function EmployeeOccupancyReportPageInner() {
                               {emp.appointmentCount}
                             </td>
                             <td className="py-3 px-2 text-right font-medium text-green-700">
-                              {parseFloat(emp.revenue).toFixed(2)} PLN
+                              {parseFloat(emp.revenue).toFixed(2)} zł
                             </td>
                             <td className="py-3 px-2 text-right">
                               <div className="flex items-center justify-end gap-2">
@@ -444,7 +444,7 @@ function EmployeeOccupancyReportPageInner() {
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 font-bold">
-                        <td className="py-3 px-2">RAZEM / SREDNIA</td>
+                        <td className="py-3 px-2">RAZEM / ŚREDNIA</td>
                         <td className="py-3 px-2 text-right">
                           {parseFloat(
                             reportData.summary.totalAvailableHours
@@ -467,7 +467,7 @@ function EmployeeOccupancyReportPageInner() {
                           {parseFloat(reportData.summary.totalRevenue).toFixed(
                             2
                           )}{" "}
-                          PLN
+                          zł
                         </td>
                         <td className="py-3 px-2 text-right">
                           <Badge
@@ -493,7 +493,7 @@ function EmployeeOccupancyReportPageInner() {
             <div className="mt-6">
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <BarChart3 className="h-5 w-5" />
-                Porownanie pracownikow
+                Porównanie pracowników
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {reportData.employees.map((emp) => {
@@ -516,7 +516,7 @@ function EmployeeOccupancyReportPageInner() {
                         <div className="mb-3">
                           <div className="flex justify-between text-sm mb-1">
                             <span className="text-muted-foreground">
-                              Obciazenie
+                              Obciążenie
                             </span>
                             <span
                               className={`font-bold ${occupancy >= 80 ? "text-green-700" : occupancy >= 50 ? "text-blue-700" : occupancy >= 25 ? "text-yellow-700" : "text-red-700"}`}
@@ -538,7 +538,7 @@ function EmployeeOccupancyReportPageInner() {
                         <div className="grid grid-cols-2 gap-2 text-sm">
                           <div className="flex items-center gap-1 text-muted-foreground">
                             <Clock className="h-3 w-3" />
-                            Dostepne:
+                            Dostępne:
                           </div>
                           <div className="text-right font-medium">
                             {parseFloat(emp.availableHours).toFixed(1)} h
@@ -555,10 +555,10 @@ function EmployeeOccupancyReportPageInner() {
 
                           <div className="flex items-center gap-1 text-muted-foreground">
                             <DollarSign className="h-3 w-3" />
-                            Przychod:
+                            Przychód:
                           </div>
                           <div className="text-right font-medium text-green-700">
-                            {parseFloat(emp.revenue).toFixed(2)} PLN
+                            {parseFloat(emp.revenue).toFixed(2)} zł
                           </div>
                         </div>
                       </CardContent>

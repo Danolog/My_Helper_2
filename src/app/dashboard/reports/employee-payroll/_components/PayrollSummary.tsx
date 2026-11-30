@@ -25,42 +25,42 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Calkowita prowizja
+              Całkowita prowizja
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
               <Banknote className="h-5 w-5 text-emerald-600" />
               {parseFloat(summary.totalCommission).toFixed(2)}{" "}
-              PLN
+              zł
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Do wyplaty
+              Do wypłaty
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
               <AlertCircle className="h-5 w-5 text-orange-600" />
               {parseFloat(summary.unpaidCommission).toFixed(2)}{" "}
-              PLN
+              zł
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Wyplacona prowizja
+              Wypłacona prowizja
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
               <CheckCircle2 className="h-5 w-5 text-green-600" />
               {parseFloat(summary.paidCommission).toFixed(2)}{" "}
-              PLN
+              zł
             </div>
           </CardContent>
         </Card>
@@ -87,23 +87,23 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Calkowity przychod
+              Całkowity przychód
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
               <DollarSign className="h-5 w-5 text-green-600" />
-              {parseFloat(summary.totalRevenue).toFixed(2)} PLN
+              {parseFloat(summary.totalRevenue).toFixed(2)} zł
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Przychod wygenerowany przez pracownikow
+              Przychód wygenerowany przez pracowników
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Liczba pracownikow
+              Liczba pracowników
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -112,7 +112,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
               {byEmployee.length}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Pracownicy z ukonczonym wizytami w okresie
+              Pracownicy z ukończonymi wizytami w okresie
             </p>
           </CardContent>
         </Card>

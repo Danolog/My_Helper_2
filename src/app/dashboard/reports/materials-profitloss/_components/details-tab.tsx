@@ -17,14 +17,14 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">
-          Szczegolowe zuzycie z zyskiem/strata
+          Szczegółowe zużycie z zyskiem/stratą
         </CardTitle>
       </CardHeader>
       <CardContent>
         {details.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <Package className="h-12 w-12 mx-auto mb-2 opacity-50" />
-            <p>Brak szczegolowych danych w wybranym okresie</p>
+            <p>Brak szczegółowych danych w wybranym okresie</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -33,14 +33,14 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                 <tr className="border-b">
                   <th className="text-left py-3 px-2 font-medium">Data</th>
                   <th className="text-left py-3 px-2 font-medium">Produkt</th>
-                  <th className="text-left py-3 px-2 font-medium">Usluga</th>
+                  <th className="text-left py-3 px-2 font-medium">Usługa</th>
                   <th className="text-left py-3 px-2 font-medium">
                     Pracownik
                   </th>
-                  <th className="text-right py-3 px-2 font-medium">Zuzycie</th>
+                  <th className="text-right py-3 px-2 font-medium">Zużycie</th>
                   <th className="text-right py-3 px-2 font-medium">Koszt</th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Przychod
+                    Przychód
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Zysk/Strata
@@ -68,10 +68,10 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                         {record.product.unit || "szt."}
                       </td>
                       <td className="py-3 px-2 text-right text-orange-600">
-                        {parseFloat(record.materialCost).toFixed(2)} PLN
+                        {parseFloat(record.materialCost).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right text-blue-600">
-                        {parseFloat(record.attributedRevenue).toFixed(2)} PLN
+                        {parseFloat(record.attributedRevenue).toFixed(2)} zł
                       </td>
                       <td
                         className={`py-3 px-2 text-right font-medium ${
@@ -79,7 +79,7 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                         }`}
                       >
                         {profitLoss >= 0 ? "+" : ""}
-                        {profitLoss.toFixed(2)} PLN
+                        {profitLoss.toFixed(2)} zł
                       </td>
                     </tr>
                   );
@@ -91,10 +91,10 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                     RAZEM
                   </td>
                   <td className="py-3 px-2 text-right text-orange-600">
-                    {parseFloat(totals.totalMaterialCost).toFixed(2)} PLN
+                    {parseFloat(totals.totalMaterialCost).toFixed(2)} zł
                   </td>
                   <td className="py-3 px-2 text-right text-blue-600">
-                    {parseFloat(totals.totalRevenue).toFixed(2)} PLN
+                    {parseFloat(totals.totalRevenue).toFixed(2)} zł
                   </td>
                   <td
                     className={`py-3 px-2 text-right ${
@@ -102,7 +102,7 @@ export function DetailsTab({ details, totals }: DetailsTabProps) {
                     }`}
                   >
                     {totalProfitLoss >= 0 ? "+" : ""}
-                    {totalProfitLoss.toFixed(2)} PLN
+                    {totalProfitLoss.toFixed(2)} zł
                   </td>
                 </tr>
               </tfoot>

@@ -17,10 +17,10 @@ interface TabNavigationProps {
 }
 
 const TABS: { key: ActiveTab; label: string; icon: React.ElementType }[] = [
-  { key: "lostrevenue", label: "Utracony przychod", icon: DollarSign },
+  { key: "lostrevenue", label: "Utracony przychód", icon: DollarSign },
   { key: "reason", label: "Wg powodu", icon: AlertTriangle },
   { key: "employee", label: "Wg pracownika", icon: Users },
-  { key: "service", label: "Wg uslugi", icon: Scissors },
+  { key: "service", label: "Wg usługi", icon: Scissors },
   { key: "dayofweek", label: "Wg dnia tygodnia", icon: Calendar },
   { key: "trend", label: "Trend dzienny", icon: TrendingDown },
 ];

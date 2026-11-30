@@ -26,27 +26,27 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Przychod
+              Przychód
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
               <DollarSign className="h-4 w-4 text-green-600" />
-              {parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN
+              {parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Koszty materialow
+              Koszty materiałów
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
               <Package className="h-4 w-4 text-orange-600" />
               {parseFloat(reportData.summary.totalMaterialCost).toFixed(2)}{" "}
-              PLN
+              zł
             </div>
           </CardContent>
         </Card>
@@ -59,7 +59,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
               <Users className="h-4 w-4 text-blue-600" />
-              {parseFloat(reportData.summary.totalLaborCost).toFixed(2)} PLN
+              {parseFloat(reportData.summary.totalLaborCost).toFixed(2)} zł
             </div>
           </CardContent>
         </Card>
@@ -82,14 +82,14 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
               ) : (
                 <ArrowDownRight className="h-4 w-4" />
               )}
-              {parseFloat(reportData.summary.totalProfit).toFixed(2)} PLN
+              {parseFloat(reportData.summary.totalProfit).toFixed(2)} zł
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Marza zysku
+              Marża zysku
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -122,7 +122,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <Scissors className="h-5 w-5" />
-            Rentownosc wg uslugi
+            Rentowność wg usługi
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -131,7 +131,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
               <Scissors className="h-12 w-12 mx-auto mb-2 opacity-50" />
               <p>Brak danych w wybranym okresie</p>
               <p className="text-sm mt-1">
-                Zmien zakres dat lub sprawdz czy istnieja ukonczone wizyty
+                Zmień zakres dat lub sprawdź czy istnieją ukończone wizyty
               </p>
             </div>
           ) : (
@@ -179,7 +179,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                                 style={{
                                   width: `${(profit / revenue) * 100}%`,
                                 }}
-                                title={`Zysk: ${profit.toFixed(2)} PLN`}
+                                title={`Zysk: ${profit.toFixed(2)} zł`}
                               />
                             )}
                             {materialCost > 0 && (
@@ -188,7 +188,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                                 style={{
                                   width: `${(materialCost / revenue) * 100}%`,
                                 }}
-                                title={`Materialy: ${materialCost.toFixed(2)} PLN`}
+                                title={`Materiały: ${materialCost.toFixed(2)} zł`}
                               />
                             )}
                             {laborCost > 0 && (
@@ -197,7 +197,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                                 style={{
                                   width: `${(laborCost / revenue) * 100}%`,
                                 }}
-                                title={`Praca: ${laborCost.toFixed(2)} PLN`}
+                                title={`Praca: ${laborCost.toFixed(2)} zł`}
                               />
                             )}
                           </>
@@ -208,18 +208,18 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                       <div className="flex flex-wrap gap-4 mt-2 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
                           <span className="w-2 h-2 rounded-full bg-green-500" />
-                          Zysk: {profit.toFixed(2)} PLN
+                          Zysk: {profit.toFixed(2)} zł
                         </span>
                         <span className="flex items-center gap-1">
                           <span className="w-2 h-2 rounded-full bg-orange-400" />
-                          Materialy: {materialCost.toFixed(2)} PLN
+                          Materiały: {materialCost.toFixed(2)} zł
                         </span>
                         <span className="flex items-center gap-1">
                           <span className="w-2 h-2 rounded-full bg-blue-400" />
-                          Praca: {laborCost.toFixed(2)} PLN
+                          Praca: {laborCost.toFixed(2)} zł
                         </span>
                         <span className="ml-auto font-medium text-foreground">
-                          Przychod: {revenue.toFixed(2)} PLN
+                          Przychód: {revenue.toFixed(2)} zł
                         </span>
                       </div>
                     </div>

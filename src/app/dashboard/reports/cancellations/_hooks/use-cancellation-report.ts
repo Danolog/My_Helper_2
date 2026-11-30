@@ -117,7 +117,7 @@ export function useCancellationReport() {
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
         setError(
-          "Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.",
+          "Nie udało się załadować raportu. Spróbuj ponownie później.",
         );
       } finally {
         setLoading(false);
@@ -173,7 +173,7 @@ export function useCancellationReport() {
 
       toast.success("Raport wyeksportowany do CSV");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -325,7 +325,7 @@ export function useCancellationReport() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 

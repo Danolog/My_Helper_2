@@ -14,7 +14,7 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Scissors className="h-5 w-5" />
-          Przychod wg uslugi
+          Przychód wg usługi
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -23,7 +23,7 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
             <Scissors className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak danych w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Zmien zakres dat lub sprawdz czy istnieja ukonczone wizyty
+              Zmień zakres dat lub sprawdź czy istnieją ukończone wizyty
             </p>
           </div>
         ) : (
@@ -32,19 +32,19 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
               <thead>
                 <tr className="border-b">
                   <th className="text-left py-3 px-2 font-medium">
-                    Usluga
+                    Usługa
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Liczba wizyt
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Przychod
+                    Przychód
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Srednia cena
+                    Średnia cena
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Udzial
+                    Udział
                   </th>
                 </tr>
               </thead>
@@ -61,10 +61,10 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
                       {svc.count}
                     </td>
                     <td className="py-3 px-2 text-right font-medium text-green-700">
-                      {parseFloat(svc.revenue).toFixed(2)} PLN
+                      {parseFloat(svc.revenue).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
-                      {parseFloat(svc.avgPrice).toFixed(2)} PLN
+                      {parseFloat(svc.avgPrice).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
                       <div className="flex items-center justify-end gap-2">
@@ -94,13 +94,13 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
                     {parseFloat(
                       reportData.summary.totalRevenue,
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right">
                     {parseFloat(
                       reportData.summary.avgRevenuePerAppointment,
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right">100%</td>
                 </tr>

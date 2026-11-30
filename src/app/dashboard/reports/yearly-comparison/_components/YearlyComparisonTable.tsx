@@ -43,7 +43,7 @@ export function YearlyComparisonTable({ comparisonData }: YearlyComparisonTableP
         <CardHeader>
           <CardTitle className="text-sm font-medium flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-blue-600" />
-            Porownanie miesiac po miesiacu
+            Porównanie miesiąc po miesiącu
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -51,12 +51,12 @@ export function YearlyComparisonTable({ comparisonData }: YearlyComparisonTableP
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b">
-                  <th className="text-left py-2 px-3 font-medium">Miesiac</th>
+                  <th className="text-left py-2 px-3 font-medium">Miesiąc</th>
                   <th className="text-right py-2 px-3 font-medium">
-                    Przychod {comparisonData.year1.label}
+                    Przychód {comparisonData.year1.label}
                   </th>
                   <th className="text-right py-2 px-3 font-medium">
-                    Przychod {comparisonData.year2.label}
+                    Przychód {comparisonData.year2.label}
                   </th>
                   <th className="text-right py-2 px-3 font-medium">Zmiana %</th>
                   <th className="text-right py-2 px-3 font-medium">
@@ -79,10 +79,10 @@ export function YearlyComparisonTable({ comparisonData }: YearlyComparisonTableP
                     <tr key={entry.month} className="border-b last:border-0 hover:bg-muted/50">
                       <td className="py-2 px-3 font-medium">{entry.monthLabel}</td>
                       <td className="py-2 px-3 text-right">
-                        {parseFloat(entry.year1Revenue).toFixed(2)} PLN
+                        {parseFloat(entry.year1Revenue).toFixed(2)} zł
                       </td>
                       <td className="py-2 px-3 text-right">
-                        {parseFloat(entry.year2Revenue).toFixed(2)} PLN
+                        {parseFloat(entry.year2Revenue).toFixed(2)} zł
                       </td>
                       <td className={`py-2 px-3 text-right ${revColor}`}>
                         <span className="inline-flex items-center gap-0.5">
@@ -119,11 +119,11 @@ export function YearlyComparisonTable({ comparisonData }: YearlyComparisonTableP
               <div className="text-center text-muted-foreground">
                 <BarChart3 className="h-12 w-12 mx-auto mb-2 opacity-50" />
                 <p className="text-lg font-medium">
-                  Brak danych do porownania
+                  Brak danych do porównania
                 </p>
                 <p className="text-sm mt-1">
-                  Nie znaleziono wizyt w wybranych latach. Zmien zakres
-                  lat lub sprawdz czy istnieja ukonczone wizyty.
+                  Nie znaleziono wizyt w wybranych latach. Zmień zakres
+                  lat lub sprawdź czy istnieją ukończone wizyty.
                 </p>
               </div>
             </CardContent>

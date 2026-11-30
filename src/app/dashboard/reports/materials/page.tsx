@@ -117,7 +117,7 @@ function MaterialsReportPageInner() {
       }
       setReportData(json.data);
     } catch {
-      setError("Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -154,7 +154,7 @@ function MaterialsReportPageInner() {
 
       toast.success("Raport wyeksportowany do CSV");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -230,7 +230,7 @@ function MaterialsReportPageInner() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 
@@ -256,10 +256,10 @@ function MaterialsReportPageInner() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-primary" />
-            Raport zuzycia materialow
+            Raport zużycia materiałów
           </h1>
           <p className="text-muted-foreground text-sm">
-            Analiza zuzycia produktow w wybranym okresie
+            Analiza zużycia produktów w wybranym okresie
           </p>
         </div>
         <div className="flex gap-2">
@@ -317,20 +317,20 @@ function MaterialsReportPageInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Calkowity koszt
+                  Całkowity koszt
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
                   <DollarSign className="h-5 w-5 text-green-600" />
-                  {parseFloat(reportData.totals.totalCost).toFixed(2)} PLN
+                  {parseFloat(reportData.totals.totalCost).toFixed(2)} zł
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Liczba uzyc
+                  Liczba użyć
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -369,7 +369,7 @@ function MaterialsReportPageInner() {
               size="sm"
               onClick={() => setActiveTab("details")}
             >
-              Szczegolowe zuzycie
+              Szczegółowe zużycie
             </Button>
           </div>
 
@@ -378,17 +378,17 @@ function MaterialsReportPageInner() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">
-                  Zuzycie wg produktu
+                  Zużycie wg produktu
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 {reportData.summary.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
                     <Package className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                    <p>Brak danych o zuzyciu w wybranym okresie</p>
+                    <p>Brak danych o zużyciu w wybranym okresie</p>
                     <p className="text-sm mt-1">
-                      Zmien zakres dat lub sprawdz czy produkty sa
-                      uzywane podczas wizyt
+                      Zmień zakres dat lub sprawdź czy produkty są
+                      używane podczas wizyt
                     </p>
                   </div>
                 ) : (
@@ -403,7 +403,7 @@ function MaterialsReportPageInner() {
                             Kategoria
                           </th>
                           <th className="text-right py-3 px-2 font-medium">
-                            Zuzycie
+                            Zużycie
                           </th>
                           <th className="text-right py-3 px-2 font-medium">
                             Cena/jedn.
@@ -415,7 +415,7 @@ function MaterialsReportPageInner() {
                             Aktualny stan
                           </th>
                           <th className="text-right py-3 px-2 font-medium">
-                            Liczba uzyc
+                            Liczba użyć
                           </th>
                         </tr>
                       </thead>
@@ -445,10 +445,10 @@ function MaterialsReportPageInner() {
                             </td>
                             <td className="py-3 px-2 text-right">
                               {parseFloat(item.pricePerUnit || "0").toFixed(2)}{" "}
-                              PLN
+                              zł
                             </td>
                             <td className="py-3 px-2 text-right font-medium">
-                              {item.totalCost.toFixed(2)} PLN
+                              {item.totalCost.toFixed(2)} zł
                             </td>
                             <td className="py-3 px-2 text-right">
                               {parseFloat(item.currentStock || "0").toFixed(2)}{" "}
@@ -469,7 +469,7 @@ function MaterialsReportPageInner() {
                             {parseFloat(
                               reportData.totals.totalCost
                             ).toFixed(2)}{" "}
-                            PLN
+                            zł
                           </td>
                           <td className="py-3 px-2"></td>
                           <td className="py-3 px-2 text-right">
@@ -489,14 +489,14 @@ function MaterialsReportPageInner() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">
-                  Szczegolowe zuzycie materialow
+                  Szczegółowe zużycie materiałów
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 {reportData.details.length === 0 ? (
                   <div className="text-center py-8 text-muted-foreground">
                     <Package className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                    <p>Brak szczegolowych danych w wybranym okresie</p>
+                    <p>Brak szczegółowych danych w wybranym okresie</p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -510,13 +510,13 @@ function MaterialsReportPageInner() {
                             Produkt
                           </th>
                           <th className="text-left py-3 px-2 font-medium">
-                            Usluga
+                            Usługa
                           </th>
                           <th className="text-left py-3 px-2 font-medium">
                             Pracownik
                           </th>
                           <th className="text-right py-3 px-2 font-medium">
-                            Zuzycie
+                            Zużycie
                           </th>
                           <th className="text-right py-3 px-2 font-medium">
                             Koszt
@@ -546,7 +546,7 @@ function MaterialsReportPageInner() {
                               {record.product.unit || "szt."}
                             </td>
                             <td className="py-3 px-2 text-right font-medium">
-                              {parseFloat(record.cost).toFixed(2)} PLN
+                              {parseFloat(record.cost).toFixed(2)} zł
                             </td>
                           </tr>
                         ))}
@@ -561,7 +561,7 @@ function MaterialsReportPageInner() {
                             {parseFloat(
                               reportData.totals.totalCost
                             ).toFixed(2)}{" "}
-                            PLN
+                            zł
                           </td>
                         </tr>
                       </tfoot>

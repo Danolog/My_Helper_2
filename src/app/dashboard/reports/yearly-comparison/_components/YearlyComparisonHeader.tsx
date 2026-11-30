@@ -28,10 +28,10 @@ export function YearlyComparisonHeader({
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <BarChart3 className="h-6 w-6 text-purple-600" />
-          Porownanie roczne
+          Porównanie roczne
         </h1>
         <p className="text-muted-foreground text-sm">
-          Porownaj metryki salonu rok do roku
+          Porównaj metryki salonu rok do roku
         </p>
       </div>
       <Button

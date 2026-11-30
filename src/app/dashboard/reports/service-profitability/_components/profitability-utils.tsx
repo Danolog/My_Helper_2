@@ -24,7 +24,7 @@ export function getMarginBadge(margin: number) {
   if (margin >= 30)
     return (
       <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">
-        Srednia
+        Średnia
       </Badge>
     );
   if (margin >= 0)

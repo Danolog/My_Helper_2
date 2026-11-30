@@ -34,10 +34,10 @@ export function ProfitabilityHeader({
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <PieChart className="h-6 w-6 text-emerald-600" />
-          Rentownosc uslug
+          Rentowność usług
         </h1>
         <p className="text-muted-foreground text-sm">
-          Marze zysku na uslugach - przychod minus koszty
+          Marże zysku na usługach - przychód minus koszty
         </p>
       </div>
       <div className="flex gap-2">

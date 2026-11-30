@@ -34,10 +34,10 @@ describe("DateRangeFilter", () => {
     expect(screen.getByText("7 dni")).toBeInTheDocument();
     expect(screen.getByText("30 dni")).toBeInTheDocument();
     expect(screen.getByText("90 dni")).toBeInTheDocument();
-    expect(screen.getByText("Ten tydzien")).toBeInTheDocument();
-    expect(screen.getByText("Ten miesiac")).toBeInTheDocument();
+    expect(screen.getByText("Ten tydzień")).toBeInTheDocument();
+    expect(screen.getByText("Ten miesiąc")).toBeInTheDocument();
     expect(screen.getByText("Ten rok")).toBeInTheDocument();
-    expect(screen.getByText("Wlasny zakres")).toBeInTheDocument();
+    expect(screen.getByText("Własny zakres")).toBeInTheDocument();
   });
 
   it("renders date inputs", () => {
@@ -59,7 +59,7 @@ describe("DateRangeFilter", () => {
     render(<DateRangeFilter {...defaultProps} loading />);
 
     expect(
-      screen.getByRole("button", { name: /Ladowanie/ })
+      screen.getByRole("button", { name: /Ładowanie/ })
     ).toBeDisabled();
   });
 

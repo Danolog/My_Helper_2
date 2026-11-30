@@ -97,15 +97,15 @@ export function TrendTab({ reportData }: TrendTabProps) {
               <thead>
                 <tr className="border-b">
                   <th className="text-left py-2 px-2 font-medium">Data</th>
-                  <th className="text-right py-2 px-2 font-medium">Laczne</th>
+                  <th className="text-right py-2 px-2 font-medium">Łączne</th>
                   <th className="text-right py-2 px-2 font-medium">
                     Anulowane
                   </th>
                   <th className="text-right py-2 px-2 font-medium">
-                    Nieobecnosci
+                    Nieobecności
                   </th>
                   <th className="text-right py-2 px-2 font-medium">
-                    Wskaznik
+                    Wskaźnik
                   </th>
                   <th className="text-right py-2 px-2 font-medium">
                     Strata netto
@@ -141,7 +141,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                       </span>
                     </td>
                     <td className="py-2 px-2 text-right font-medium text-red-700">
-                      {parseFloat(point.netLostRevenue).toFixed(2)} PLN
+                      {parseFloat(point.netLostRevenue).toFixed(2)} zł
                     </td>
                   </tr>
                 ))}
@@ -169,7 +169,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                   </td>
                   <td className="py-2 px-2 text-right text-red-700">
                     {parseFloat(reportData.summary.netLostRevenue).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                 </tr>
               </tfoot>

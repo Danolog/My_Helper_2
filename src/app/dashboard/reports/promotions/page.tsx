@@ -126,15 +126,15 @@ function PromotionsReportPageInner() {
 
       const res = await fetch(`/api/reports/promotions?${params.toString()}`);
       if (!res.ok) {
-        throw new Error("Nie udalo sie pobrac raportu");
+        throw new Error("Nie udało się pobrać raportu");
       }
       const json = await res.json();
       if (!json.success) {
-        throw new Error("Nie udalo sie pobrac raportu. Sprobuj ponownie pozniej.");
+        throw new Error("Nie udało się pobrać raportu. Spróbuj ponownie później.");
       }
       setReportData(json.data);
     } catch {
-      setError("Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -171,7 +171,7 @@ function PromotionsReportPageInner() {
 
       toast.success("Raport wyeksportowany do CSV");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -224,7 +224,7 @@ function PromotionsReportPageInner() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 
@@ -246,10 +246,10 @@ function PromotionsReportPageInner() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Tag className="h-6 w-6 text-purple-600" />
-            Raport efektywnosci promocji
+            Raport efektywności promocji
           </h1>
           <p className="text-muted-foreground text-sm">
-            ROI i skutecznosc promocji w wybranym okresie
+            ROI i skuteczność promocji w wybranym okresie
           </p>
         </div>
         <div className="flex gap-2">
@@ -307,20 +307,20 @@ function PromotionsReportPageInner() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Laczna kwota znizek
+                  Łączna kwota zniżek
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
                   <Percent className="h-5 w-5 text-orange-600" />
-                  {parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} PLN
+                  {parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} zł
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Przychod z promocji
+                  Przychód z promocji
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -329,14 +329,14 @@ function PromotionsReportPageInner() {
                   {parseFloat(reportData.summary.totalRevenueFromPromos).toFixed(
                     2
                   )}{" "}
-                  PLN
+                  zł
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
-                  Uzycie promocji
+                  Użycie promocji
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -345,7 +345,7 @@ function PromotionsReportPageInner() {
                   {reportData.summary.totalPromoUsage}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {reportData.summary.totalCompletedWithPromo} ukonczonych
+                  {reportData.summary.totalCompletedWithPromo} ukończonych
                 </p>
               </CardContent>
             </Card>
@@ -373,7 +373,7 @@ function PromotionsReportPageInner() {
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <BarChart3 className="h-5 w-5" />
-                  Uzycie promocji
+                  Użycie promocji
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -418,14 +418,14 @@ function PromotionsReportPageInner() {
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <Activity className="h-5 w-5" />
-                Szczegoly promocji
+                Szczegóły promocji
               </CardTitle>
             </CardHeader>
             <CardContent>
               {reportData.promotions.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <Tag className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                  <p>Brak promocji do wyswietlenia</p>
+                  <p>Brak promocji do wyświetlenia</p>
                   <p className="text-sm mt-1">
                     Dodaj promocje w sekcji Promocje
                   </p>
@@ -442,21 +442,21 @@ function PromotionsReportPageInner() {
                           Typ
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Uzycie
+                          Użycie
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
                           <CheckCircle2 className="h-3 w-3 inline mr-1" />
-                          Ukonczone
+                          Ukończone
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
                           <XCircle className="h-3 w-3 inline mr-1" />
                           Anulowane
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Koszt znizek
+                          Koszt zniżek
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
-                          Przychod
+                          Przychód
                         </th>
                         <th className="text-right py-3 px-2 font-medium">
                           ROI
@@ -494,11 +494,11 @@ function PromotionsReportPageInner() {
                             {promo.cancelledCount}
                           </td>
                           <td className="py-3 px-2 text-right text-orange-700">
-                            {parseFloat(promo.totalDiscountGiven).toFixed(2)} PLN
+                            {parseFloat(promo.totalDiscountGiven).toFixed(2)} zł
                           </td>
                           <td className="py-3 px-2 text-right font-medium text-green-700">
                             {parseFloat(promo.totalRevenueGenerated).toFixed(2)}{" "}
-                            PLN
+                            zł
                           </td>
                           <td className="py-3 px-2 text-right">
                             {formatROI(promo.roi)}
@@ -524,13 +524,13 @@ function PromotionsReportPageInner() {
                           {parseFloat(
                             reportData.summary.totalDiscountGiven
                           ).toFixed(2)}{" "}
-                          PLN
+                          zł
                         </td>
                         <td className="py-3 px-2 text-right text-green-700">
                           {parseFloat(
                             reportData.summary.totalRevenueFromPromos
                           ).toFixed(2)}{" "}
-                          PLN
+                          zł
                         </td>
                         <td className="py-3 px-2 text-right">
                           {formatROI(reportData.summary.overallROI)}
@@ -549,7 +549,7 @@ function PromotionsReportPageInner() {
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <BarChart3 className="h-5 w-5" />
-                Porownanie: z promocja vs bez promocji
+                Porównanie: z promocją vs bez promocji
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -561,27 +561,27 @@ function PromotionsReportPageInner() {
                   </h3>
                   <div className="text-sm space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Wizyty ukonczone:</span>
+                      <span className="text-muted-foreground">Wizyty ukończone:</span>
                       <span className="font-medium">
                         {reportData.summary.totalCompletedWithPromo}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Przychod:</span>
+                      <span className="text-muted-foreground">Przychód:</span>
                       <span className="font-medium text-green-700">
                         {parseFloat(
                           reportData.summary.totalRevenueFromPromos
                         ).toFixed(2)}{" "}
-                        PLN
+                        zł
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Znizki udzielone:</span>
+                      <span className="text-muted-foreground">Zniżki udzielone:</span>
                       <span className="font-medium text-orange-700">
                         -{parseFloat(
                           reportData.summary.totalDiscountGiven
                         ).toFixed(2)}{" "}
-                        PLN
+                        zł
                       </span>
                     </div>
                   </div>
@@ -593,28 +593,28 @@ function PromotionsReportPageInner() {
                   </h3>
                   <div className="text-sm space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Wizyty ukonczone:</span>
+                      <span className="text-muted-foreground">Wizyty ukończone:</span>
                       <span className="font-medium">
                         {reportData.summary.totalNoPromoAppointments}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Przychod:</span>
+                      <span className="text-muted-foreground">Przychód:</span>
                       <span className="font-medium text-green-700">
                         {(
                           parseFloat(reportData.summary.avgNoPromoPrice) *
                           reportData.summary.totalNoPromoAppointments
                         ).toFixed(2)}{" "}
-                        PLN
+                        zł
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Srednia cena:</span>
+                      <span className="text-muted-foreground">Średnia cena:</span>
                       <span className="font-medium">
                         {parseFloat(reportData.summary.avgNoPromoPrice).toFixed(
                           2
                         )}{" "}
-                        PLN
+                        zł
                       </span>
                     </div>
                   </div>

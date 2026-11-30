@@ -45,13 +45,13 @@ export function EmployeeTab({ reportData }: EmployeeTabProps) {
               <tr className="border-b">
                 <th className="text-left py-3 px-2 font-medium">Pracownik</th>
                 <th className="text-right py-3 px-2 font-medium">
-                  Laczne wizyty
+                  Łączne wizyty
                 </th>
                 <th className="text-right py-3 px-2 font-medium">Anulowane</th>
                 <th className="text-right py-3 px-2 font-medium">
-                  Nieobecnosci
+                  Nieobecności
                 </th>
-                <th className="text-right py-3 px-2 font-medium">Wskaznik</th>
+                <th className="text-right py-3 px-2 font-medium">Wskaźnik</th>
               </tr>
             </thead>
             <tbody>

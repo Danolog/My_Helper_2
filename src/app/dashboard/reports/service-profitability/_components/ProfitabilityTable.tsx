@@ -15,7 +15,7 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <PieChart className="h-5 w-5" />
-          Szczegoly kosztow i zyskow
+          Szczegóły kosztów i zysków
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -30,13 +30,13 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
               <thead>
                 <tr className="border-b">
                   <th className="text-left py-3 px-2 font-medium">
-                    Usluga
+                    Usługa
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Wizyty
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Przychod
+                    Przychód
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Koszty mat.
@@ -48,7 +48,7 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                     Zysk
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Marza
+                    Marża
                   </th>
                 </tr>
               </thead>
@@ -66,29 +66,29 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                           {svc.serviceName}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          sr. przychod: {parseFloat(svc.avgRevenue).toFixed(2)} PLN |
-                          sr. zysk: {parseFloat(svc.avgProfit).toFixed(2)} PLN
+                          śr. przychód: {parseFloat(svc.avgRevenue).toFixed(2)} zł |
+                          śr. zysk: {parseFloat(svc.avgProfit).toFixed(2)} zł
                         </div>
                       </td>
                       <td className="py-3 px-2 text-right">
                         {svc.appointmentCount}
                       </td>
                       <td className="py-3 px-2 text-right font-medium text-green-700">
-                        {parseFloat(svc.totalRevenue).toFixed(2)} PLN
+                        {parseFloat(svc.totalRevenue).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right text-orange-600">
                         {parseFloat(svc.totalMaterialCost).toFixed(2)}{" "}
-                        PLN
+                        zł
                       </td>
                       <td className="py-3 px-2 text-right text-blue-600">
-                        {parseFloat(svc.totalLaborCost).toFixed(2)} PLN
+                        {parseFloat(svc.totalLaborCost).toFixed(2)} zł
                       </td>
                       <td
                         className={`py-3 px-2 text-right font-medium ${
                           profit >= 0 ? "text-green-700" : "text-red-600"
                         }`}
                       >
-                        {parseFloat(svc.totalProfit).toFixed(2)} PLN
+                        {parseFloat(svc.totalProfit).toFixed(2)} zł
                       </td>
                       <td className="py-3 px-2 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -114,19 +114,19 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                     {parseFloat(
                       reportData.summary.totalRevenue
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right text-orange-600">
                     {parseFloat(
                       reportData.summary.totalMaterialCost
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right text-blue-600">
                     {parseFloat(
                       reportData.summary.totalLaborCost
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td
                     className={`py-3 px-2 text-right ${
@@ -138,7 +138,7 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                     {parseFloat(
                       reportData.summary.totalProfit
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td
                     className={`py-3 px-2 text-right ${getMarginColor(

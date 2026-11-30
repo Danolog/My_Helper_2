@@ -31,7 +31,7 @@ export function ProfitabilityFilters({
         onClick={() => onTabChange("details")}
       >
         <PieChart className="h-4 w-4 mr-1" />
-        Szczegoly kosztow
+        Szczegóły kosztów
       </Button>
     </div>
   );
