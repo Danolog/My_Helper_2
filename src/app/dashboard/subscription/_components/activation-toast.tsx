@@ -17,9 +17,9 @@ export function ActivationToast() {
 
   useEffect(() => {
     if (upgraded === "true") {
+      // Bez obietnicy funkcji AI: o dostępie do AI decyduje serwer (aiAvailable), nie plan.
       toast.success("Plan zmieniony na Pro!", {
-        description:
-          "Twoj plan zostal pomyslnie zmieniony. Funkcje Pro sa juz dostepne.",
+        description: "Twoj plan zostal pomyslnie zmieniony.",
       });
       window.history.replaceState(null, "", "/dashboard/subscription");
     } else if (activated === "true") {

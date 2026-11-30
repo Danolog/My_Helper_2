@@ -21,6 +21,7 @@ export default function SubscriptionPage() {
     scheduledPlan,
     access,
     purchaseBlockedUntil,
+    aiAvailable,
     loading,
     error,
     expirationData,
@@ -73,6 +74,7 @@ export default function SubscriptionPage() {
             scheduledPlan={scheduledPlan}
             access={access}
             purchaseBlockedUntil={purchaseBlockedUntil}
+            aiAvailable={aiAvailable}
             changePlanLoading={changePlanLoading}
             downgradeLoading={downgradeLoading}
             cancelLoading={cancelLoading}

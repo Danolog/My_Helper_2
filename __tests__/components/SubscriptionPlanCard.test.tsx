@@ -97,6 +97,7 @@ function renderCard(
       scheduledPlan={null}
       access={accessData}
       purchaseBlockedUntil={purchaseBlockedUntil}
+      aiAvailable={false}
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}

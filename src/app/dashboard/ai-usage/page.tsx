@@ -434,7 +434,7 @@ function AIUsageContent() {
 }
 
 // ────────────────────────────────────────────────────────────
-// Page export — gated behind Pro plan
+// Page export — AI access gate (aiAvailable z serwera, nie plan)
 // ────────────────────────────────────────────────────────────
 
 export default function AIUsagePage() {

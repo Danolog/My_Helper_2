@@ -82,6 +82,7 @@ function renderActions(
   plan: PlanFixture,
   status: "active" | "trialing" | "canceled",
   purchaseBlockedUntil: string | null = null,
+  aiAvailable = false,
 ) {
   render(
     <PlanActions
@@ -96,6 +97,7 @@ function renderActions(
       plan={plan as never}
       allPlans={{ basic, pro } as never}
       purchaseBlockedUntil={purchaseBlockedUntil as never}
+      aiAvailable={aiAvailable}
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
@@ -163,6 +165,20 @@ describe("PlanActions — przycisk „Zmien na Pro” a lista PLANS_ON_SALE", ()
       expect(
         await screen.findByRole("button", { name: "Potwierdz upgrade do Pro" })
       ).not.toBeNull();
+    });
+
+    it.each([
+      [true, "Przejdź na plan Pro. Funkcje AI masz w cenie planu."],
+      [false, "Przejdź na plan Pro."],
+    ])("aiAvailable=%s: opis w oknie zmiany planu nie sprzedaje AI jako zalety Pro", async (aiAvailable, expected) => {
+      const user = userEvent.setup();
+      renderActions(basic, "active", null, aiAvailable);
+
+      await user.click(upgradeButton() as HTMLElement);
+
+      const intro = await screen.findByTestId("upgrade-intro");
+      expect(intro).toHaveTextContent(expected);
+      expect(intro.textContent).not.toMatch(/odblokuj/i);
     });
 
     it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmien na Pro”, jest przycisk „Zmien na Basic”", () => {
