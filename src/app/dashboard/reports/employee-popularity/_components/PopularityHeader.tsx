@@ -27,7 +27,7 @@ export function PopularityHeader({
       </Button>
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Trophy className="h-6 w-6 text-yellow-500" />
+          <Trophy className="h-6 w-6 text-warning" />
           Ranking popularności pracowników
         </h1>
         <p className="text-muted-foreground text-sm">

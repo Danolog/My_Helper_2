@@ -29,7 +29,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1">
-            <BarChart3 className="h-5 w-5 text-blue-600" />
+            <BarChart3 className="h-5 w-5 text-info" />
             {summary.totalAppointments}
           </div>
           <p className="text-xs text-muted-foreground mt-1">
@@ -55,7 +55,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1">
-            <XCircle className="h-5 w-5 text-red-600" />
+            <XCircle className="h-5 w-5 text-destructive" />
             {summary.cancellationCount}
           </div>
           <p className="text-xs text-muted-foreground mt-1">
@@ -103,14 +103,14 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
       </Card>
 
       {/* Net lost revenue */}
-      <Card className="border-red-200 bg-red-50/50">
+      <Card className="border-destructive/30 bg-destructive/5">
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-red-700">
+          <CardTitle className="text-sm font-medium text-destructive">
             Rzeczywisty utracony przychód
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold flex items-center gap-1 text-red-600">
+          <div className="text-2xl font-bold flex items-center gap-1 text-destructive">
             <DollarSign className="h-5 w-5" />
             {parseFloat(summary.netLostRevenue).toFixed(2)} zł
           </div>

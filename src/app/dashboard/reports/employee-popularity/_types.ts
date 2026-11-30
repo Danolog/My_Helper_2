@@ -43,18 +43,18 @@ export interface ReportData {
 }
 
 export function getRankIcon(rank: number): React.ReactNode {
-  if (rank === 1) return createElement(Crown, { className: "h-5 w-5 text-yellow-500" });
-  if (rank === 2) return createElement(Trophy, { className: "h-5 w-5 text-gray-400" });
-  if (rank === 3) return createElement(Trophy, { className: "h-5 w-5 text-amber-700" });
+  if (rank === 1) return createElement(Crown, { className: "h-5 w-5 text-warning" });
+  if (rank === 2) return createElement(Trophy, { className: "h-5 w-5 text-muted-foreground" });
+  if (rank === 3) return createElement(Trophy, { className: "h-5 w-5 text-warning" });
   return createElement("span", {
     className: "text-sm font-bold text-muted-foreground w-5 text-center inline-block",
   }, rank);
 }
 
 export function getRankBadgeColor(rank: number): string {
-  if (rank === 1) return "bg-yellow-100 text-yellow-800 border-yellow-300";
-  if (rank === 2) return "bg-gray-100 text-gray-700 border-gray-300";
-  if (rank === 3) return "bg-amber-100 text-amber-800 border-amber-300";
+  if (rank === 1) return "bg-warning/15 text-warning border-warning/40";
+  if (rank === 2) return "bg-muted text-muted-foreground border-border";
+  if (rank === 3) return "bg-warning/15 text-warning border-warning/40";
   return "bg-muted text-muted-foreground border-border";
 }
 
@@ -65,15 +65,15 @@ export function renderStars(rating: number): React.ReactNode {
   for (let i = 0; i < 5; i++) {
     if (i < fullStars) {
       stars.push(
-        createElement(Star, { key: i, className: "h-3.5 w-3.5 fill-yellow-400 text-yellow-400" })
+        createElement(Star, { key: i, className: "h-3.5 w-3.5 fill-warning text-warning" })
       );
     } else if (i === fullStars && hasHalf) {
       stars.push(
-        createElement(Star, { key: i, className: "h-3.5 w-3.5 fill-yellow-400/50 text-yellow-400" })
+        createElement(Star, { key: i, className: "h-3.5 w-3.5 fill-warning/50 text-warning" })
       );
     } else {
       stars.push(
-        createElement(Star, { key: i, className: "h-3.5 w-3.5 text-gray-300" })
+        createElement(Star, { key: i, className: "h-3.5 w-3.5 text-muted-foreground" })
       );
     }
   }

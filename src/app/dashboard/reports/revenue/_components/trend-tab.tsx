@@ -52,7 +52,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                   </span>
                   <div className="flex-1 bg-muted rounded-full h-6 relative overflow-hidden">
                     <div
-                      className="bg-green-500 h-6 rounded-full flex items-center transition-all"
+                      className="bg-success h-6 rounded-full flex items-center transition-all"
                       style={{
                         width: `${Math.max(
                           (parseFloat(point.revenue) /
@@ -64,7 +64,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                     >
                       {parseFloat(point.revenue) / maxTrendRevenue >
                         0.25 && (
-                        <span className="text-xs text-white font-medium pl-2 whitespace-nowrap">
+                        <span className="text-xs text-success-foreground font-medium pl-2 whitespace-nowrap">
                           {parseFloat(point.revenue).toFixed(0)} zł
                         </span>
                       )}
@@ -112,7 +112,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                           day: "2-digit",
                         })}
                       </td>
-                      <td className="py-2 px-2 text-right font-medium text-green-700">
+                      <td className="py-2 px-2 text-right font-medium text-success">
                         {parseFloat(point.revenue).toFixed(2)} zł
                       </td>
                       <td className="py-2 px-2 text-right">
@@ -124,7 +124,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                 <tfoot>
                   <tr className="border-t-2 font-bold">
                     <td className="py-2 px-2">RAZEM</td>
-                    <td className="py-2 px-2 text-right text-green-700">
+                    <td className="py-2 px-2 text-right text-success">
                       {parseFloat(
                         reportData.summary.totalRevenue,
                       ).toFixed(2)}{" "}

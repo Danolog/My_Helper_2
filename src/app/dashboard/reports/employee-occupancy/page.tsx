@@ -52,17 +52,17 @@ interface ReportData {
 }
 
 function getOccupancyColor(percentage: number): string {
-  if (percentage >= 80) return "text-green-700 bg-green-100";
-  if (percentage >= 50) return "text-blue-700 bg-blue-100";
-  if (percentage >= 25) return "text-yellow-700 bg-yellow-100";
-  return "text-red-700 bg-red-100";
+  if (percentage >= 80) return "text-success bg-success/15";
+  if (percentage >= 50) return "text-info bg-info/15";
+  if (percentage >= 25) return "text-warning bg-warning/15";
+  return "text-destructive bg-destructive/15";
 }
 
 function getBarColor(percentage: number): string {
-  if (percentage >= 80) return "bg-green-500";
-  if (percentage >= 50) return "bg-blue-500";
-  if (percentage >= 25) return "bg-yellow-500";
-  return "bg-red-400";
+  if (percentage >= 80) return "bg-success";
+  if (percentage >= 50) return "bg-info";
+  if (percentage >= 25) return "bg-warning";
+  return "bg-destructive/70";
 }
 
 export default function EmployeeOccupancyReportPage() {
@@ -214,7 +214,7 @@ function EmployeeOccupancyReportPageInner() {
         </Button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Users className="h-6 w-6 text-blue-600" />
+            <Users className="h-6 w-6 text-info" />
             Raport obciążenia pracowników
           </h1>
           <p className="text-muted-foreground text-sm">
@@ -253,7 +253,7 @@ function EmployeeOccupancyReportPageInner() {
 
       {/* Error */}
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg mb-6">
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive p-4 rounded-lg mb-6">
           {error}
         </div>
       )}
@@ -276,7 +276,7 @@ function EmployeeOccupancyReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <Users className="h-5 w-5 text-blue-600" />
+                  <Users className="h-5 w-5 text-info" />
                   {reportData.summary.totalEmployees}
                 </div>
               </CardContent>
@@ -289,7 +289,7 @@ function EmployeeOccupancyReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <BarChart3 className="h-5 w-5 text-purple-600" />
+                  <BarChart3 className="h-5 w-5 text-chart-4" />
                   {parseFloat(reportData.summary.avgOccupancy).toFixed(1)}%
                 </div>
               </CardContent>
@@ -302,7 +302,7 @@ function EmployeeOccupancyReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <Clock className="h-5 w-5 text-green-600" />
+                  <Clock className="h-5 w-5 text-success" />
                   {parseFloat(reportData.summary.totalAvailableHours).toFixed(1)}{" "}
                   h
                 </div>
@@ -316,7 +316,7 @@ function EmployeeOccupancyReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <Briefcase className="h-5 w-5 text-orange-600" />
+                  <Briefcase className="h-5 w-5 text-warning" />
                   {parseFloat(
                     reportData.summary.totalAppointmentHours
                   ).toFixed(1)}{" "}
@@ -332,7 +332,7 @@ function EmployeeOccupancyReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <DollarSign className="h-5 w-5 text-green-600" />
+                  <DollarSign className="h-5 w-5 text-success" />
                   {parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł
                 </div>
               </CardContent>
@@ -412,7 +412,7 @@ function EmployeeOccupancyReportPageInner() {
                             <td className="py-3 px-2 text-right">
                               {emp.appointmentCount}
                             </td>
-                            <td className="py-3 px-2 text-right font-medium text-green-700">
+                            <td className="py-3 px-2 text-right font-medium text-success">
                               {parseFloat(emp.revenue).toFixed(2)} zł
                             </td>
                             <td className="py-3 px-2 text-right">
@@ -458,7 +458,7 @@ function EmployeeOccupancyReportPageInner() {
                             0
                           )}
                         </td>
-                        <td className="py-3 px-2 text-right text-green-700">
+                        <td className="py-3 px-2 text-right text-success">
                           {parseFloat(reportData.summary.totalRevenue).toFixed(
                             2
                           )}{" "}
@@ -514,7 +514,7 @@ function EmployeeOccupancyReportPageInner() {
                               Obciążenie
                             </span>
                             <span
-                              className={`font-bold ${occupancy >= 80 ? "text-green-700" : occupancy >= 50 ? "text-blue-700" : occupancy >= 25 ? "text-yellow-700" : "text-red-700"}`}
+                              className={`font-bold ${occupancy >= 80 ? "text-success" : occupancy >= 50 ? "text-info" : occupancy >= 25 ? "text-warning" : "text-destructive"}`}
                             >
                               {occupancy.toFixed(1)}%
                             </span>
@@ -552,7 +552,7 @@ function EmployeeOccupancyReportPageInner() {
                             <DollarSign className="h-3 w-3" />
                             Przychód:
                           </div>
-                          <div className="text-right font-medium text-green-700">
+                          <div className="text-right font-medium text-success">
                             {parseFloat(emp.revenue).toFixed(2)} zł
                           </div>
                         </div>

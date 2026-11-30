@@ -28,7 +28,7 @@ export function ReportHeader({
       </Button>
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <TrendingDown className="h-6 w-6 text-red-600" />
+          <TrendingDown className="h-6 w-6 text-destructive" />
           Utracony przychód z anulacji
         </h1>
         <p className="text-muted-foreground text-sm">

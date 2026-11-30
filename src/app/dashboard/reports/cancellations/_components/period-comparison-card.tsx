@@ -17,10 +17,10 @@ export function PeriodComparisonCard({
   const deltaNetLost = parseFloat(comparison.deltas.netLostRevenue);
 
   return (
-    <Card className="mb-6 border-blue-200 bg-blue-50/30">
+    <Card className="mb-6 border-info/30 bg-info/5">
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
-          <Scale className="h-5 w-5 text-blue-600" />
+          <Scale className="h-5 w-5 text-info" />
           Porównanie okresów
         </CardTitle>
       </CardHeader>
@@ -32,7 +32,7 @@ export function PeriodComparisonCard({
             <p className="text-sm font-medium">
               {reportData.filters.dateFrom} - {reportData.filters.dateTo}
             </p>
-            <p className="text-lg font-bold text-red-600 mt-1">
+            <p className="text-lg font-bold text-destructive mt-1">
               {parseFloat(reportData.summary.netLostRevenue).toFixed(2)} zł
             </p>
             <p className="text-xs text-muted-foreground">
@@ -49,7 +49,7 @@ export function PeriodComparisonCard({
             <p className="text-sm font-medium">
               {comparison.period.dateFrom} - {comparison.period.dateTo}
             </p>
-            <p className="text-lg font-bold text-red-600 mt-1">
+            <p className="text-lg font-bold text-destructive mt-1">
               {parseFloat(comparison.summary.netLostRevenue).toFixed(2)} zł
             </p>
             <p className="text-xs text-muted-foreground">
@@ -63,18 +63,18 @@ export function PeriodComparisonCard({
             <p className="text-sm text-muted-foreground mb-1">Zmiana</p>
             <div className="flex items-center gap-2 mt-1">
               {deltaNetLost > 0 ? (
-                <TrendingUp className="h-5 w-5 text-red-600" />
+                <TrendingUp className="h-5 w-5 text-destructive" />
               ) : deltaNetLost < 0 ? (
-                <TrendingDown className="h-5 w-5 text-green-600" />
+                <TrendingDown className="h-5 w-5 text-success" />
               ) : (
                 <Minus className="h-5 w-5 text-muted-foreground" />
               )}
               <span
                 className={`text-lg font-bold ${
                   deltaNetLost > 0
-                    ? "text-red-600"
+                    ? "text-destructive"
                     : deltaNetLost < 0
-                      ? "text-green-600"
+                      ? "text-success"
                       : "text-muted-foreground"
                 }`}
               >

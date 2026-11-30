@@ -107,10 +107,10 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                       <span
                         className={
                           parseFloat(emp.retentionRate) >= 50
-                            ? "text-green-600 font-medium"
+                            ? "text-success font-medium"
                             : parseFloat(emp.retentionRate) >= 25
-                              ? "text-yellow-600"
-                              : "text-red-500"
+                              ? "text-warning"
+                              : "text-destructive"
                         }
                       >
                         {emp.retentionRate}%
@@ -132,14 +132,14 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-2 text-right font-medium text-green-700">
+                    <td className="py-3 px-2 text-right font-medium text-success">
                       {parseFloat(emp.revenue).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <div className="w-12 bg-muted rounded-full h-2">
                           <div
-                            className="bg-blue-500 h-2 rounded-full"
+                            className="bg-info h-2 rounded-full"
                             style={{
                               width: `${Math.min(
                                 parseFloat(emp.bookingShare),
@@ -188,7 +188,7 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                   <td className="py-3 px-2 text-center">
                     {parseFloat(reportData.summary.avgRating).toFixed(1)}
                   </td>
-                  <td className="py-3 px-2 text-right text-green-700">
+                  <td className="py-3 px-2 text-right text-success">
                     {parseFloat(reportData.summary.totalRevenue).toFixed(
                       2
                     )}{" "}

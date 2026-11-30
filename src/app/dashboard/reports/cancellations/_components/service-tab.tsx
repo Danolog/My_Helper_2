@@ -74,7 +74,7 @@ export function ServiceTab({ reportData }: ServiceTabProps) {
                       </span>
                     </Badge>
                   </td>
-                  <td className="py-3 px-2 text-right font-medium text-red-700">
+                  <td className="py-3 px-2 text-right font-medium text-destructive">
                     {parseFloat(svc.netLostRevenue).toFixed(2)} zł
                   </td>
                 </tr>

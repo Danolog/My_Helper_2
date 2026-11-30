@@ -28,7 +28,7 @@ export function ComparisonPeriodFilter({
           <button
             onClick={onToggleComparison}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-              showComparison ? "bg-blue-600" : "bg-gray-300"
+              showComparison ? "bg-info" : "bg-muted-foreground/40"
             }`}
           >
             <span

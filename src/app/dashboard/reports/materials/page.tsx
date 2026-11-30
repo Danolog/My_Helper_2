@@ -294,7 +294,7 @@ function MaterialsReportPageInner() {
 
       {/* Error */}
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg mb-6">
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive p-4 rounded-lg mb-6">
           {error}
         </div>
       )}
@@ -317,7 +317,7 @@ function MaterialsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <DollarSign className="h-5 w-5 text-green-600" />
+                  <DollarSign className="h-5 w-5 text-success" />
                   {parseFloat(reportData.totals.totalCost).toFixed(2)} zł
                 </div>
               </CardContent>
@@ -330,7 +330,7 @@ function MaterialsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <TrendingUp className="h-5 w-5 text-blue-600" />
+                  <TrendingUp className="h-5 w-5 text-info" />
                   {reportData.totals.totalUsages}
                 </div>
               </CardContent>
@@ -343,7 +343,7 @@ function MaterialsReportPageInner() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold flex items-center gap-1">
-                  <Package className="h-5 w-5 text-purple-600" />
+                  <Package className="h-5 w-5 text-chart-4" />
                   {reportData.totals.uniqueProducts}
                 </div>
               </CardContent>

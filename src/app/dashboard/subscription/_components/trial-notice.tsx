@@ -155,7 +155,7 @@ export function TrialNotice({
             onClick={() => onChangePlan(soldSlug)}
             disabled={changePlanLoading}
             className={
-              isNearEnd ? "bg-amber-600 hover:bg-amber-700 text-white" : ""
+              isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : ""
             }
           >
             {changePlanLoading ? (

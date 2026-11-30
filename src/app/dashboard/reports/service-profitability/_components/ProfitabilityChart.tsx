@@ -31,7 +31,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
-              <DollarSign className="h-4 w-4 text-green-600" />
+              <DollarSign className="h-4 w-4 text-success" />
               {parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł
             </div>
           </CardContent>
@@ -44,7 +44,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
-              <Package className="h-4 w-4 text-orange-600" />
+              <Package className="h-4 w-4 text-warning" />
               {parseFloat(reportData.summary.totalMaterialCost).toFixed(2)}{" "}
               zł
             </div>
@@ -58,7 +58,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
-              <Users className="h-4 w-4 text-blue-600" />
+              <Users className="h-4 w-4 text-info" />
               {parseFloat(reportData.summary.totalLaborCost).toFixed(2)} zł
             </div>
           </CardContent>
@@ -73,8 +73,8 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
             <div
               className={`text-xl font-bold flex items-center gap-1 ${
                 parseFloat(reportData.summary.totalProfit) >= 0
-                  ? "text-green-700"
-                  : "text-red-600"
+                  ? "text-success"
+                  : "text-destructive"
               }`}
             >
               {parseFloat(reportData.summary.totalProfit) >= 0 ? (
@@ -110,7 +110,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
-              <TrendingUp className="h-4 w-4 text-purple-600" />
+              <TrendingUp className="h-4 w-4 text-chart-4" />
               {reportData.summary.totalAppointments}
             </div>
           </CardContent>
@@ -175,7 +175,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                           <>
                             {profit > 0 && (
                               <div
-                                className="bg-green-500 h-6 transition-all"
+                                className="bg-success h-6 transition-all"
                                 style={{
                                   width: `${(profit / revenue) * 100}%`,
                                 }}
@@ -184,7 +184,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                             )}
                             {materialCost > 0 && (
                               <div
-                                className="bg-orange-400 h-6 transition-all"
+                                className="bg-warning/70 h-6 transition-all"
                                 style={{
                                   width: `${(materialCost / revenue) * 100}%`,
                                 }}
@@ -193,7 +193,7 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                             )}
                             {laborCost > 0 && (
                               <div
-                                className="bg-blue-400 h-6 transition-all"
+                                className="bg-info/70 h-6 transition-all"
                                 style={{
                                   width: `${(laborCost / revenue) * 100}%`,
                                 }}
@@ -207,15 +207,15 @@ export function ProfitabilityChart({ reportData }: ProfitabilityChartProps) {
                       {/* Legend row */}
                       <div className="flex flex-wrap gap-4 mt-2 text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-green-500" />
+                          <span className="w-2 h-2 rounded-full bg-success" />
                           Zysk: {profit.toFixed(2)} zł
                         </span>
                         <span className="flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-orange-400" />
+                          <span className="w-2 h-2 rounded-full bg-warning/70" />
                           Materiały: {materialCost.toFixed(2)} zł
                         </span>
                         <span className="flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-blue-400" />
+                          <span className="w-2 h-2 rounded-full bg-info/70" />
                           Praca: {laborCost.toFixed(2)} zł
                         </span>
                         <span className="ml-auto font-medium text-foreground">

@@ -95,7 +95,7 @@ export function NewsletterPreviewCard({
               {generatedNewsletter.savedId && (
                 <Badge
                   variant="default"
-                  className="bg-green-600 hover:bg-green-700"
+                  className="bg-success text-success-foreground hover:bg-success/90"
                 >
                   <Check className="h-3 w-3 mr-1" />
                   Zapisany

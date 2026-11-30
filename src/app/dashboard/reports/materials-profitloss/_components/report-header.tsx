@@ -27,7 +27,7 @@ export function ReportHeader({
       </Button>
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <BarChart3 className="h-6 w-6 text-emerald-600" />
+          <BarChart3 className="h-6 w-6 text-success" />
           Zysk/Strata materiałów
         </h1>
         <p className="text-muted-foreground text-sm">

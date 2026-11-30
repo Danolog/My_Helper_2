@@ -493,7 +493,7 @@ function ReviewModerationPageInner() {
                           size="sm"
                           onClick={() => handleModerate(review.id, "approve")}
                           disabled={moderatingId === review.id}
-                          className="bg-green-600 hover:bg-green-700 text-white"
+                          className="bg-success hover:bg-success/90 text-success-foreground"
                         >
                           <Check className="w-4 h-4 mr-1" />
                           Zatwierdz
