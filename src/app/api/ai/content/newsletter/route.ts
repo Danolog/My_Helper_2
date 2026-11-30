@@ -129,6 +129,10 @@ export async function POST(req: Request) {
   // błąd usług ich nie unieważnia. Promocje w osobnej transakcji: błąd w
   // transakcji Postgresa przerywa ją całą, a błąd promocji ma nie unieważniać
   // salonu i usług.
+  // UWAGA: dane salonu są przypisywane do zmiennych przed zapytaniem o usługi,
+  // dlatego przetrwają błąd usług. Kolejne zapytania dopisane po usługach w tej
+  // transakcji zmienią to zachowanie (błąd przerwie transakcję po przypisaniu
+  // tylko tego, co już zostało przypisane).
   try {
     await forSalon(salonId).raw(async (tx) => {
       const salonInfo = await tx

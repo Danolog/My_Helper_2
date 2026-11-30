@@ -242,8 +242,9 @@ export async function gatherSalonData(salonId: string): Promise<SalonDataSummary
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
   try {
-    // Jedna transakcja `forSalon(...).raw`: jedno ustawienie kontekstu RLS
-    // salonu dla wszystkich odczytów i spójna migawka salonu z agregatami.
+    // Jedna transakcja `forSalon(...).raw`: jeden kontekst RLS salonu i jedno
+    // połączenie dla wszystkich odczytów. Transakcja działa w READ COMMITTED,
+    // więc każde zapytanie widzi własny stan danych (to nie jest migawka).
     // `forSalon` w `try`, bo przy pustym salonId rzuca synchronicznie (wtedy
     // komunikat o braku danych). Warunki `eq(...salonId, salonId)` zostają
     // jako druga warstwa.
@@ -272,6 +273,9 @@ export async function gatherSalonData(salonId: string): Promise<SalonDataSummary
         .where(eq(salons.id, salonId))
         .then((r) => r[0] ?? { name: "Salon", industryType: null });
 
+      // Promise.all na jednym `tx` jest bezpieczne, bo sterownik postgres-js
+      // kolejkuje zapytania transakcji na jednym połączeniu (przy zmianie
+      // sterownika, np. na pg, trzeba to przejrzeć).
       const aggregateRows = await Promise.all([
         tx
           .select({ count: count() })
