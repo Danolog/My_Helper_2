@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { eq, sql, and, lt, isNull, or, inArray } from "drizzle-orm";
 import { isValidUuid, validateBody, weMissYouNotificationSchema } from "@/lib/api-validation";
 import { requireCronSecret } from "@/lib/auth-middleware";
+import { pastVisitCondition } from "@/lib/last-visit";
 import { logger } from "@/lib/logger";
 import { clients, appointments, notifications, salons } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
@@ -35,8 +36,13 @@ const SPAM_GUARD_DAYS = 7;
  * Find inactive clients for a salon based on "we miss you" settings.
  *
  * A client is considered inactive when:
- * - Their most recent appointment started before the cutoff date, OR
- * - They have no appointments at all and were created before the cutoff date.
+ * - Their most recent visit started before the cutoff date, OR
+ * - They have no visits at all and were created before the cutoff date.
+ *
+ * A visit is an appointment that already took place: future, cancelled and
+ * no-show appointments do not count (pastVisitCondition), so an upcoming
+ * booking does not make a long-absent client "active" and a fresh
+ * cancellation does not hide a client who has not been in for months.
  */
 async function findInactiveClients(tx: SalonTx, salonId: string, inactiveDays: number) {
   const now = new Date();
@@ -44,14 +50,14 @@ async function findInactiveClients(tx: SalonTx, salonId: string, inactiveDays: n
   cutoffDate.setDate(cutoffDate.getDate() - inactiveDays);
   const cutoffISO = cutoffDate.toISOString();
 
-  // Subquery: get the latest appointment start time per client
+  // Subquery: get the latest visit (already taken place) start time per client
   const lastVisitSubquery = tx
     .select({
       clientId: appointments.clientId,
       lastVisit: sql<string>`MAX(${appointments.startTime})`.as("last_visit"),
     })
     .from(appointments)
-    .where(eq(appointments.salonId, salonId))
+    .where(and(eq(appointments.salonId, salonId), pastVisitCondition(now)))
     .groupBy(appointments.clientId)
     .as("last_visit_sq");
 

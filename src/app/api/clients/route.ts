@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { createClientSchema } from "@/lib/api-validation";
 import { DEPOSITS_DISABLED_CODE, DEPOSITS_DISABLED_MESSAGE, isDepositEnabled } from "@/lib/features";
 import { healthDataConsentRequiredBody, normalizeAllergies } from "@/lib/health-data-consent";
+import { pastVisitCondition } from "@/lib/last-visit";
 import { logger } from "@/lib/logger";
 import { getSalonContext } from "@/lib/salon-context";
 import { apiRateLimit } from "@/lib/rate-limit";
@@ -60,14 +61,15 @@ export const GET = withApiHandler(
     });
 
     const result = await forSalon(salonId).raw((tx) => {
-      // Subquery: compute the most recent appointment start_time per client
+      // Subquery: most recent visit per client — only visits that already took
+      // place (no future, cancelled or no-show appointments; see last-visit.ts)
       const lastVisitSubquery = tx
         .select({
           clientId: appointments.clientId,
           lastVisit: sql<string>`MAX(${appointments.startTime})`.as("last_visit"),
         })
         .from(appointments)
-        .where(eq(appointments.salonId, salonId))
+        .where(and(eq(appointments.salonId, salonId), pastVisitCondition(new Date())))
         .groupBy(appointments.clientId)
         .as("last_visit_sq");
 
