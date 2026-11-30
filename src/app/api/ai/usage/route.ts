@@ -2,6 +2,7 @@ import { eq, and, gte, count } from "drizzle-orm";
 import { isProAIError, requireProPlan } from "@/lib/ai/gate";
 // Cost-per-use map shared with the hard budget limits (single source of truth)
 import { COST_MAP, DEFAULT_COST_PER_USE } from "@/lib/ai/usage-limits";
+import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
@@ -71,13 +72,16 @@ export async function GET(req: Request) {
       0,
     );
 
+    const textCostPerUse =
+      COST_MAP[`text:${CHAT_PROVIDER_ID}`] ?? DEFAULT_COST_PER_USE;
+
     return Response.json({
       success: true,
       period,
       startDate: startDate.toISOString(),
       usage,
       totalMediaCost: totalCost.toFixed(2),
-      note: "Koszty obejmuja media (obrazy, wideo, banery) oraz tekst AI (podsumowania, wyszukiwanie, opisy itp.). Szacunek tekstu: ~$0.002/zapytanie.",
+      note: `Koszty obejmują media (obrazy, banery) oraz tekst AI (asystent, podsumowania wizyt, wyszukiwanie). Szacunek tekstu: ~$${textCostPerUse}/zapytanie.`,
     });
   } catch (error) {
     logger.error("[AI Usage] Error fetching usage stats", { error });

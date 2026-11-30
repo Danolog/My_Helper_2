@@ -14,7 +14,8 @@ Ten dotyczy tego, czego kod nie pokazuje: działania na produkcji, pieniędzy, p
 > 1. **Asystent AI przechodzi z OpenRouter na Claude Sonnet 5.5 (`claude-sonnet-5-5`) przez Google Vertex AI** —
 >    w ramach zadania 2.5. Szczegóły w 4.2. *(Nieaktualne od 1.5 — patrz niżej.)*
 > 2. **Pomocniki AI:** zostają `appointments/auto-summary` i `search`; `categorize` i `clients/insights`
->    wchodzą do asystenta. Reszta endpointów AI (głos, wideo, obrazy, newsletter, powiadomienia) znika albo
+>    są usunięte bez zastępstwa (nie wchodzą do asystenta). Reszta endpointów AI (głos, wideo, obrazy, newsletter,
+>    powiadomienia) znika albo
 >    zostaje zamrożona zgodnie z D4 i zadaniami 2.3–2.4.
 > 3. **Pytanie 6 rozstrzygnięte:** dane z Neon do Cloud SQL przenosi Ethan (delegacja v1.26, bramka (j)).
 >    Skasowanie Neon i instancji Cloud SQL — tylko Darek (zadanie 0.13).
@@ -38,7 +39,7 @@ Ten dotyczy tego, czego kod nie pokazuje: działania na produkcji, pieniędzy, p
 > 1. **Asystent AI przechodzi na Gemini 3.8 Flash (`gemini-3.8-flash`) przez Google Vertex AI**, lokalizacja `eu`,
 >    zamiast Claude Sonnet 5.5. Logowanie kontem usługi Cloud Run, bez klucza. Czat asystenta woła już Vertex AI,
 >    pomocniki jeszcze OpenRouter do kolejnej zmiany. Szczegóły w 4.2.
-> 2. **Pomocniki `categorize` i `clients/insights` są usunięte bez zastępstwa** — nie wchodzą do asystenta.
+> 2. **Pomocniki `categorize` i `clients/insights` są usunięte bez zastępstwa** — w kodzie ich już nie ma.
 >
 > Otwarcie AI w planie w sprzedaży: dopiero po zmianie polityki prywatności i umowy powierzenia oraz po ocenie
 > zgodności. Ta zmiana nie udostępnia AI salonom.

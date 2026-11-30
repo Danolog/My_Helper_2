@@ -98,7 +98,6 @@ const ALLOWED_REFERENCES: Record<string, Record<string, number>> = {
   // Pomocnik z białą listą pól klienta, używany tylko przez podsumowanie wizyty.
   "src/lib/ai/client-context.ts": {
     buildClientContext: 1,
-    includeBirthday: 2,
     preferences: 7,
   },
 };

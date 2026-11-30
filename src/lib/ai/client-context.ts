@@ -19,7 +19,7 @@
  */
 
 /** Pola rekordu klienta, które wolno przekazać do modelu. */
-export const CLIENT_CONTEXT_FIELDS = ["preferences", "birthday"] as const;
+export const CLIENT_CONTEXT_FIELDS = ["preferences"] as const;
 
 export type ClientContextField = (typeof CLIENT_CONTEXT_FIELDS)[number];
 
@@ -35,14 +35,10 @@ export type ClientContextInput = {
 export const CLIENT_LABEL = "Klient";
 
 export type ClientContextOptions = {
-  /** Dołącz urodziny (tylko dzień i miesiąc, bez roku). Domyślnie nie. */
-  includeBirthday?: boolean;
   /** Etykiety linii, żeby trasy zachowały swoje dotychczasowe brzmienie. */
   labels?: {
     /** Domyślnie „Preferencje”. */
     preferences?: string;
-    /** Domyślnie „Urodziny”. */
-    birthday?: string;
   };
 };
 
@@ -60,21 +56,6 @@ function toSingleLine(value: string | null | undefined): string | null {
 }
 
 /**
- * Dzień i miesiąc z daty `YYYY-MM-DD` (także z doklejonym czasem) jako `DD.MM`.
- * Wartość w innym formacie albo nieprawidłowa daje `null` — surowa wartość
- * nigdy nie trafia do zapytania.
- */
-function toDayMonth(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  const match = /^\s*\d{4}-(\d{2})-(\d{2})(?:$|[T\s])/.exec(value);
-  if (!match) return null;
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return `${match[2]}.${match[1]}`;
-}
-
-/**
  * Linie kontekstu klienta do zapytania. Brak klienta = brak linii; dla
  * klienta pierwsza linia to zawsze `CLIENT_LABEL`.
  */
@@ -89,13 +70,6 @@ export function buildClientContext(
   const preferences = toSingleLine(client.preferences);
   if (preferences) {
     lines.push(`${opts.labels?.preferences ?? "Preferencje"}: ${preferences}`);
-  }
-
-  if (opts.includeBirthday) {
-    const birthday = toDayMonth(client.birthday);
-    if (birthday) {
-      lines.push(`${opts.labels?.birthday ?? "Urodziny"}: ${birthday}`);
-    }
   }
 
   return lines;
