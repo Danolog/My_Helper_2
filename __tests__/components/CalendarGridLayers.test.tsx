@@ -159,7 +159,9 @@ describe.each([
     const el = container.querySelector<HTMLElement>(`[data-event-id="${cancelled.id}"]`)!;
     expect(el).toBeInTheDocument();
     expect(el.getAttribute("data-status")).toBe("cancelled");
-    expect(el.className).toMatch(/\bopacity-60\b/);
+    // Greyed out with the muted theme token (contrast-tested), not with opacity.
+    expect(el).toHaveClass("bg-muted", "text-muted-foreground");
+    expect(screen.getByText(cancelled.title)).toHaveClass("line-through");
   });
 
   it("click on the active event opens its details", async () => {

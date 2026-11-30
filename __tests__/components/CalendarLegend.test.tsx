@@ -5,16 +5,11 @@ import { CalendarLegend } from "@/components/calendar/calendar-legend";
 // Mock the calendar-event module for STATUS_COLORS and STATUS_LABELS exports
 vi.mock("@/components/calendar/calendar-event", () => ({
   STATUS_COLORS: {
-    scheduled: { bg: "#f59e0b", border: "#d97706", text: "white" },
-    confirmed: { bg: "#3b82f6", border: "#2563eb", text: "white" },
-    completed: { bg: "#10b981", border: "#059669", text: "white" },
-    cancelled: {
-      bg: "#9ca3af",
-      border: "#6b7280",
-      text: "white",
-      striped: true,
-    },
-    no_show: { bg: "#ef4444", border: "#dc2626", text: "white" },
+    scheduled: { token: "warning", surface: "surface-warning", bar: "border-l-warning", dot: "bg-warning" },
+    confirmed: { token: "info", surface: "surface-info", bar: "border-l-info", dot: "bg-info" },
+    completed: { token: "success", surface: "surface-success", bar: "border-l-success", dot: "bg-success" },
+    cancelled: { token: "muted", surface: "bg-muted", bar: "border-l-muted-foreground", dot: "bg-muted-foreground" },
+    no_show: { token: "destructive", surface: "surface-destructive", bar: "border-l-destructive", dot: "bg-destructive" },
   },
   STATUS_LABELS: {
     scheduled: "Zaplanowana",
@@ -51,6 +46,25 @@ describe("CalendarLegend", () => {
         ".w-3.h-3.rounded-sm"
       );
       expect(colorIndicators).toHaveLength(5);
+    });
+
+    it("draws each swatch with the status surface and bar classes, no inline colours", () => {
+      const { container } = render(<CalendarLegend colorMode="status" />);
+
+      const scheduled = container.querySelector('[data-status="scheduled"]') as HTMLElement;
+      expect(scheduled).toHaveClass("surface-warning", "border-l-warning");
+      expect(scheduled.style.backgroundColor).toBe("");
+
+      const cancelled = container.querySelector('[data-status="cancelled"]') as HTMLElement;
+      expect(cancelled).toHaveClass("bg-muted", "border-l-muted-foreground");
+      expect(cancelled.style.backgroundImage).toBe("");
+    });
+
+    it("strikes through the cancelled label only", () => {
+      render(<CalendarLegend colorMode="status" />);
+
+      expect(screen.getByText("Anulowana")).toHaveClass("line-through");
+      expect(screen.getByText("Zaplanowana")).not.toHaveClass("line-through");
     });
 
     it("explains the deposit pending marker", () => {

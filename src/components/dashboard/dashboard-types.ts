@@ -78,12 +78,20 @@ export function formatTime(isoString: string): string {
 // Status badge color mapping
 // ────────────────────────────────────────────────────────────
 
+// Same token per status as the calendar blocks (calendar-event.tsx), same opaque surface:
+// 15% of the token mixed into --card. Opaque on purpose: the badge also sits on the
+// highlighted "next visit" row (--accent), and a translucent tint would take its colour
+// from whatever is underneath. The explicit hover: repeats the surface because
+// Badge variant="secondary" brings hover:bg-secondary/80, which twMerge keeps otherwise.
+// Contrast (text-foreground on this surface, both themes) is pinned in
+// __tests__/lib/theme-contrast.test.ts; token parity with the calendar in
+// __tests__/lib/status-styles-parity.test.ts.
 export const STATUS_STYLES: Record<string, string> = {
-  scheduled: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-  confirmed: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-  completed: "bg-muted text-muted-foreground",
-  cancelled: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
-  no_show: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+  scheduled: "bg-[color:color-mix(in_srgb,var(--warning)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--warning)_15%,var(--card))] text-foreground",
+  confirmed: "bg-[color:color-mix(in_srgb,var(--info)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--info)_15%,var(--card))] text-foreground",
+  completed: "bg-[color:color-mix(in_srgb,var(--success)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--success)_15%,var(--card))] text-foreground",
+  cancelled: "bg-muted hover:bg-muted text-muted-foreground line-through",
+  no_show: "bg-[color:color-mix(in_srgb,var(--destructive)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--destructive)_15%,var(--card))] text-foreground",
 };
 
 export const STATUS_LABELS: Record<string, string> = {
