@@ -145,27 +145,27 @@ export default function ServicePopularityReportPage() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Popularnosc uslug",
-        subtitle: "Ranking najczesciej rezerwowanych uslug w salonie",
+        title: "Popularność usług",
+        subtitle: "Ranking najczęściej rezerwowanych usług w salonie",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
-          { label: "Laczna liczba rezerwacji", value: `${reportData.summary.totalBookings}` },
-          { label: "Liczba uslug", value: `${reportData.summary.totalUniqueServices}` },
-          { label: "Srednia rezerwacji / usluge", value: `${reportData.summary.avgBookingsPerService}` },
-          { label: "Przychod z uslug", value: `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN` },
+          { label: "Łączna liczba rezerwacji", value: `${reportData.summary.totalBookings}` },
+          { label: "Liczba usług", value: `${reportData.summary.totalUniqueServices}` },
+          { label: "Średnia rezerwacji / usługę", value: `${reportData.summary.avgBookingsPerService}` },
+          { label: "Przychód z usług", value: `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł` },
         ],
         tables: [
           ...(reportData.rankings.length > 0
             ? [
                 {
-                  title: "Pelny ranking uslug",
-                  headers: ["#", "Usluga", "Rezerwacje", "Ukonczone", "Przychod", "Klienci", "Ocena", "Udzial"],
+                  title: "Pełny ranking usług",
+                  headers: ["#", "Usługa", "Rezerwacje", "Ukończone", "Przychód", "Klienci", "Ocena", "Udział"],
                   rows: reportData.rankings.map((svc) => [
                     `${svc.rank}`,
                     svc.serviceName,
                     `${svc.bookingCount}`,
                     `${svc.completedCount}`,
-                    `${parseFloat(svc.revenue).toFixed(2)} PLN`,
+                    `${parseFloat(svc.revenue).toFixed(2)} zł`,
                     `${svc.uniqueClients}`,
                     svc.avgRating ? `${svc.avgRating} (${svc.ratingCount})` : "-",
                     `${svc.share}%`,
@@ -175,7 +175,7 @@ export default function ServicePopularityReportPage() {
                     "RAZEM",
                     `${reportData.summary.totalBookings}`,
                     "-",
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
                     "-",
                     "-",
                     "100%",

@@ -160,35 +160,35 @@ function EmployeeOccupancyReportPageInner() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Raport obciazenia pracownikow",
-        subtitle: "Analiza wykorzystania czasu pracy pracownikow",
+        title: "Raport obciążenia pracowników",
+        subtitle: "Analiza wykorzystania czasu pracy pracowników",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
           { label: "Pracownicy", value: `${reportData.summary.totalEmployees}` },
-          { label: "Srednie obciazenie", value: `${parseFloat(reportData.summary.avgOccupancy).toFixed(1)}%` },
-          { label: "Godziny dostepne", value: `${parseFloat(reportData.summary.totalAvailableHours).toFixed(1)} h` },
+          { label: "Średnie obciążenie", value: `${parseFloat(reportData.summary.avgOccupancy).toFixed(1)}%` },
+          { label: "Godziny dostępne", value: `${parseFloat(reportData.summary.totalAvailableHours).toFixed(1)} h` },
           { label: "Godziny wizyt", value: `${parseFloat(reportData.summary.totalAppointmentHours).toFixed(1)} h` },
         ],
         tables: [
           ...(reportData.employees.length > 0
             ? [
                 {
-                  title: "Obciazenie pracownikow",
-                  headers: ["Pracownik", "Godziny dostepne", "Godziny wizyt", "Liczba wizyt", "Przychod", "Obciazenie"],
+                  title: "Obciążenie pracowników",
+                  headers: ["Pracownik", "Godziny dostępne", "Godziny wizyt", "Liczba wizyt", "Przychód", "Obciążenie"],
                   rows: reportData.employees.map((emp) => [
                     emp.employeeName,
                     `${parseFloat(emp.availableHours).toFixed(1)} h`,
                     `${parseFloat(emp.appointmentHours).toFixed(1)} h`,
                     `${emp.appointmentCount}`,
-                    `${parseFloat(emp.revenue).toFixed(2)} PLN`,
+                    `${parseFloat(emp.revenue).toFixed(2)} zł`,
                     `${parseFloat(emp.occupancyPercentage).toFixed(1)}%`,
                   ]),
                   footerRow: [
-                    "RAZEM / SREDNIA",
+                    "RAZEM / ŚREDNIA",
                     `${parseFloat(reportData.summary.totalAvailableHours).toFixed(1)} h`,
                     `${parseFloat(reportData.summary.totalAppointmentHours).toFixed(1)} h`,
                     `${reportData.employees.reduce((sum, e) => sum + e.appointmentCount, 0)}`,
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
                     `${parseFloat(reportData.summary.avgOccupancy).toFixed(1)}%`,
                   ],
                 },

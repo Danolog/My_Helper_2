@@ -111,21 +111,21 @@ export function usePopularityData(): UsePopularityDataReturn {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Ranking popularnosci pracownikow",
-        subtitle: "Najczesciej wybierani pracownicy z retencja klientow i ocenami",
+        title: "Ranking popularności pracowników",
+        subtitle: "Najczęściej wybierani pracownicy z retencją klientów i ocenami",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
-          { label: "Laczne rezerwacje", value: `${reportData.summary.totalBookings}` },
-          { label: "Pracownikow", value: `${reportData.summary.totalEmployees}` },
-          { label: "Srednia retencja klientow", value: `${reportData.summary.avgRetentionRate}%` },
-          { label: "Srednia ocena", value: `${parseFloat(reportData.summary.avgRating).toFixed(1)} / 5` },
+          { label: "Łączne rezerwacje", value: `${reportData.summary.totalBookings}` },
+          { label: "Pracowników", value: `${reportData.summary.totalEmployees}` },
+          { label: "Średnia retencja klientów", value: `${reportData.summary.avgRetentionRate}%` },
+          { label: "Średnia ocena", value: `${parseFloat(reportData.summary.avgRating).toFixed(1)} / 5` },
         ],
         tables: [
           ...(reportData.employees.length > 0
             ? [
                 {
-                  title: "Szczegolowy ranking pracownikow",
-                  headers: ["#", "Pracownik", "Rezerwacje", "Ukonczone", "Unikalni klienci", "Powracajacy", "Retencja", "Ocena", "Przychod", "Udzial"],
+                  title: "Szczegółowy ranking pracowników",
+                  headers: ["#", "Pracownik", "Rezerwacje", "Ukończone", "Unikalni klienci", "Powracający", "Retencja", "Ocena", "Przychód", "Udział"],
                   rows: reportData.employees.map((emp) => [
                     `${emp.rank}`,
                     emp.employeeName,
@@ -135,7 +135,7 @@ export function usePopularityData(): UsePopularityDataReturn {
                     `${emp.returningClients}`,
                     `${emp.retentionRate}%`,
                     emp.reviewCount > 0 ? `${emp.avgRating} (${emp.reviewCount})` : "Brak",
-                    `${parseFloat(emp.revenue).toFixed(2)} PLN`,
+                    `${parseFloat(emp.revenue).toFixed(2)} zł`,
                     `${emp.bookingShare}%`,
                   ]),
                   footerRow: [
@@ -147,7 +147,7 @@ export function usePopularityData(): UsePopularityDataReturn {
                     `${reportData.employees.reduce((sum, e) => sum + e.returningClients, 0)}`,
                     `${reportData.summary.avgRetentionRate}%`,
                     `${parseFloat(reportData.summary.avgRating).toFixed(1)}`,
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
                     "100%",
                   ],
                 },

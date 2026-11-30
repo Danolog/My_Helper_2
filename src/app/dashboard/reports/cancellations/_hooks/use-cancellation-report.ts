@@ -183,33 +183,33 @@ export function useCancellationReport() {
       generateReportPDF({
         title: "Analiza anulacji",
         subtitle:
-          "Utracony przychod z anulowanych wizyt z uwzglednieniem zastepstw",
+          "Utracony przychód z anulowanych wizyt z uwzględnieniem zastępstw",
         dateRange:
           dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
           {
-            label: "Laczna liczba wizyt",
+            label: "Łączna liczba wizyt",
             value: `${reportData.summary.totalAppointments}`,
           },
           {
-            label: "Anulowane + nieobecnosci",
+            label: "Anulowane + nieobecności",
             value: `${reportData.summary.cancellationCount}`,
           },
           {
-            label: "Wskaznik anulacji",
+            label: "Wskaźnik anulacji",
             value: `${reportData.summary.cancellationRate}%`,
           },
           {
-            label: "Rzeczywisty utracony przychod",
-            value: `${parseFloat(reportData.summary.netLostRevenue).toFixed(2)} PLN`,
+            label: "Rzeczywisty utracony przychód",
+            value: `${parseFloat(reportData.summary.netLostRevenue).toFixed(2)} zł`,
           },
         ],
         tables: [
           ...(reportData.byReason.length > 0
             ? [
                 {
-                  title: "Podzial wg powodu",
-                  headers: ["Powod", "Liczba", "Udzial"],
+                  title: "Podział wg powodu",
+                  headers: ["Powód", "Liczba", "Udział"],
                   rows: reportData.byReason.map((item) => [
                     item.reasonLabel,
                     `${item.count}`,
@@ -224,10 +224,10 @@ export function useCancellationReport() {
                   title: "Anulacje wg pracownika",
                   headers: [
                     "Pracownik",
-                    "Laczne wizyty",
+                    "Łączne wizyty",
                     "Anulowane",
-                    "Nieobecnosci",
-                    "Wskaznik",
+                    "Nieobecności",
+                    "Wskaźnik",
                   ],
                   rows: reportData.byEmployee.map((emp) => [
                     emp.employeeName,
@@ -242,13 +242,13 @@ export function useCancellationReport() {
           ...(reportData.byService.length > 0
             ? [
                 {
-                  title: "Anulacje wg uslugi",
+                  title: "Anulacje wg usługi",
                   headers: [
-                    "Usluga",
-                    "Laczne wizyty",
+                    "Usługa",
+                    "Łączne wizyty",
                     "Anulowane",
-                    "Nieobecnosci",
-                    "Wskaznik",
+                    "Nieobecności",
+                    "Wskaźnik",
                     "Strata netto",
                   ],
                   rows: reportData.byService.map((svc) => [
@@ -257,7 +257,7 @@ export function useCancellationReport() {
                     `${svc.cancelled}`,
                     `${svc.noShow}`,
                     `${svc.rate}%`,
-                    `${parseFloat(svc.netLostRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(svc.netLostRevenue).toFixed(2)} zł`,
                   ]),
                 },
               ]
@@ -267,10 +267,10 @@ export function useCancellationReport() {
                 {
                   title: "Anulacje wg dnia tygodnia",
                   headers: [
-                    "Dzien",
-                    "Laczne wizyty",
+                    "Dzień",
+                    "Łączne wizyty",
                     "Anulowane",
-                    "Wskaznik",
+                    "Wskaźnik",
                   ],
                   rows: reportData.byDayOfWeek.map((day) => [
                     day.dayLabel,
@@ -287,10 +287,10 @@ export function useCancellationReport() {
                   title: "Trend dzienny",
                   headers: [
                     "Data",
-                    "Laczne",
+                    "Łączne",
                     "Anulowane",
-                    "Nieobecnosci",
-                    "Wskaznik",
+                    "Nieobecności",
+                    "Wskaźnik",
                     "Strata netto",
                   ],
                   rows: reportData.trend.map((point) => [
@@ -307,7 +307,7 @@ export function useCancellationReport() {
                     `${point.cancelled}`,
                     `${point.noShow}`,
                     `${point.rate}%`,
-                    `${parseFloat(point.netLostRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(point.netLostRevenue).toFixed(2)} zł`,
                   ]),
                   footerRow: [
                     "RAZEM",
@@ -315,7 +315,7 @@ export function useCancellationReport() {
                     `${reportData.summary.cancelledCount}`,
                     `${reportData.summary.noShowCount}`,
                     `${reportData.summary.cancellationRate}%`,
-                    `${parseFloat(reportData.summary.netLostRevenue).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.netLostRevenue).toFixed(2)} zł`,
                   ],
                 },
               ]

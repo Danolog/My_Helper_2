@@ -107,22 +107,22 @@ export function usePayrollData() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Raport wynagrodzen pracownikow",
+        title: "Raport wynagrodzeń pracowników",
         subtitle: "Podsumowanie prowizji i godzin pracy",
         dateRange:
           dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
           {
-            label: "Calkowita prowizja",
-            value: `${parseFloat(reportData.summary.totalCommission).toFixed(2)} PLN`,
+            label: "Całkowita prowizja",
+            value: `${parseFloat(reportData.summary.totalCommission).toFixed(2)} zł`,
           },
           {
-            label: "Do wyplaty",
-            value: `${parseFloat(reportData.summary.unpaidCommission).toFixed(2)} PLN`,
+            label: "Do wypłaty",
+            value: `${parseFloat(reportData.summary.unpaidCommission).toFixed(2)} zł`,
           },
           {
-            label: "Wyplacona",
-            value: `${parseFloat(reportData.summary.paidCommission).toFixed(2)} PLN`,
+            label: "Wypłacona",
+            value: `${parseFloat(reportData.summary.paidCommission).toFixed(2)} zł`,
           },
           {
             label: "Liczba wizyt",
@@ -138,27 +138,27 @@ export function usePayrollData() {
                     "Pracownik",
                     "Wizyty",
                     "Czas pracy",
-                    "Przychod",
+                    "Przychód",
                     "Prowizja",
-                    "Do wyplaty",
+                    "Do wypłaty",
                     "Stawka",
                   ],
                   rows: reportData.byEmployee.map((emp) => [
                     emp.employeeName,
                     `${emp.completedAppointments}`,
                     emp.hoursWorked,
-                    `${parseFloat(emp.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(emp.totalCommission).toFixed(2)} PLN`,
-                    `${parseFloat(emp.unpaidCommission).toFixed(2)} PLN`,
+                    `${parseFloat(emp.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(emp.totalCommission).toFixed(2)} zł`,
+                    `${parseFloat(emp.unpaidCommission).toFixed(2)} zł`,
                     `${parseFloat(emp.avgCommissionRate).toFixed(1)}%`,
                   ]),
                   footerRow: [
                     "RAZEM",
                     `${reportData.summary.totalCompletedAppointments}`,
                     reportData.summary.totalHoursWorked,
-                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.totalCommission).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.unpaidCommission).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.totalCommission).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.unpaidCommission).toFixed(2)} zł`,
                     "",
                   ],
                 },

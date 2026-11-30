@@ -179,29 +179,29 @@ function PromotionsReportPageInner() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Raport efektywnosci promocji",
-        subtitle: "ROI i skutecznosc promocji w wybranym okresie",
+        title: "Raport efektywności promocji",
+        subtitle: "ROI i skuteczność promocji w wybranym okresie",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
-          { label: "Laczna kwota znizek", value: `${parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} PLN` },
-          { label: "Przychod z promocji", value: `${parseFloat(reportData.summary.totalRevenueFromPromos).toFixed(2)} PLN` },
-          { label: "Uzycie promocji", value: `${reportData.summary.totalPromoUsage}` },
+          { label: "Łączna kwota zniżek", value: `${parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} zł` },
+          { label: "Przychód z promocji", value: `${parseFloat(reportData.summary.totalRevenueFromPromos).toFixed(2)} zł` },
+          { label: "Użycie promocji", value: `${reportData.summary.totalPromoUsage}` },
           { label: "ROI", value: `${reportData.summary.overallROI}%` },
         ],
         tables: [
           ...(reportData.promotions.length > 0
             ? [
                 {
-                  title: "Szczegoly promocji",
-                  headers: ["Promocja", "Typ", "Uzycie", "Ukonczone", "Anulowane", "Koszt znizek", "Przychod", "ROI", "Klienci"],
+                  title: "Szczegóły promocji",
+                  headers: ["Promocja", "Typ", "Użycie", "Ukończone", "Anulowane", "Koszt zniżek", "Przychód", "ROI", "Klienci"],
                   rows: reportData.promotions.map((promo) => [
                     promo.promotionName,
                     promo.promotionType,
                     `${promo.totalUsageCount}`,
                     `${promo.completedCount}`,
                     `${promo.cancelledCount}`,
-                    `${parseFloat(promo.totalDiscountGiven).toFixed(2)} PLN`,
-                    `${parseFloat(promo.totalRevenueGenerated).toFixed(2)} PLN`,
+                    `${parseFloat(promo.totalDiscountGiven).toFixed(2)} zł`,
+                    `${parseFloat(promo.totalRevenueGenerated).toFixed(2)} zł`,
                     `${promo.roi}%`,
                     `${promo.uniqueClients}`,
                   ]),
@@ -211,8 +211,8 @@ function PromotionsReportPageInner() {
                     `${reportData.summary.totalPromoUsage}`,
                     `${reportData.summary.totalCompletedWithPromo}`,
                     "",
-                    `${parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.summary.totalRevenueFromPromos).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.summary.totalDiscountGiven).toFixed(2)} zł`,
+                    `${parseFloat(reportData.summary.totalRevenueFromPromos).toFixed(2)} zł`,
                     `${reportData.summary.overallROI}%`,
                     "",
                   ],

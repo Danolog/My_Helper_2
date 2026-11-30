@@ -95,26 +95,26 @@ export function useMaterialsData() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Zysk/Strata materialow",
+        title: "Zysk/Strata materiałów",
         subtitle:
-          "Koszt materialow vs przychod z uslug - analiza rentownosci produktow",
+          "Koszt materiałów vs przychód z usług - analiza rentowności produktów",
         dateRange:
           dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
           {
-            label: "Koszt materialow",
-            value: `${parseFloat(reportData.totals.totalMaterialCost).toFixed(2)} PLN`,
+            label: "Koszt materiałów",
+            value: `${parseFloat(reportData.totals.totalMaterialCost).toFixed(2)} zł`,
           },
           {
-            label: "Przychod z uslug",
-            value: `${parseFloat(reportData.totals.totalRevenue).toFixed(2)} PLN`,
+            label: "Przychód z usług",
+            value: `${parseFloat(reportData.totals.totalRevenue).toFixed(2)} zł`,
           },
           {
             label: "Zysk / Strata",
-            value: `${parseFloat(reportData.totals.totalProfitLoss).toFixed(2)} PLN`,
+            value: `${parseFloat(reportData.totals.totalProfitLoss).toFixed(2)} zł`,
           },
           {
-            label: "Marza zysku",
+            label: "Marża zysku",
             value: `${reportData.totals.profitMargin}%`,
           },
         ],
@@ -122,29 +122,29 @@ export function useMaterialsData() {
           ...(reportData.summary.length > 0
             ? [
                 {
-                  title: "Rentownosc wg produktu",
+                  title: "Rentowność wg produktu",
                   headers: [
                     "Produkt",
-                    "Zuzycie",
+                    "Zużycie",
                     "Koszt mat.",
-                    "Przychod",
+                    "Przychód",
                     "Zysk/Strata",
-                    "Marza",
+                    "Marża",
                   ],
                   rows: reportData.summary.map((item) => [
                     item.productName,
                     `${item.totalQuantityUsed.toFixed(2)} ${item.unit || "szt."}`,
-                    `${parseFloat(item.totalMaterialCost).toFixed(2)} PLN`,
-                    `${parseFloat(item.attributedRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(item.profitLoss) >= 0 ? "+" : ""}${parseFloat(item.profitLoss).toFixed(2)} PLN`,
+                    `${parseFloat(item.totalMaterialCost).toFixed(2)} zł`,
+                    `${parseFloat(item.attributedRevenue).toFixed(2)} zł`,
+                    `${parseFloat(item.profitLoss) >= 0 ? "+" : ""}${parseFloat(item.profitLoss).toFixed(2)} zł`,
                     `${item.profitMargin}%`,
                   ]),
                   footerRow: [
                     "RAZEM",
                     "",
-                    `${parseFloat(reportData.totals.totalMaterialCost).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.totals.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.totals.totalProfitLoss) >= 0 ? "+" : ""}${parseFloat(reportData.totals.totalProfitLoss).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.totals.totalMaterialCost).toFixed(2)} zł`,
+                    `${parseFloat(reportData.totals.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(reportData.totals.totalProfitLoss) >= 0 ? "+" : ""}${parseFloat(reportData.totals.totalProfitLoss).toFixed(2)} zł`,
                     `${reportData.totals.profitMargin}%`,
                   ],
                 },
@@ -153,15 +153,15 @@ export function useMaterialsData() {
           ...(reportData.details.length > 0
             ? [
                 {
-                  title: "Szczegolowe zuzycie z zyskiem/strata",
+                  title: "Szczegółowe zużycie z zyskiem/stratą",
                   headers: [
                     "Data",
                     "Produkt",
-                    "Usluga",
+                    "Usługa",
                     "Pracownik",
-                    "Zuzycie",
+                    "Zużycie",
                     "Koszt",
-                    "Przychod",
+                    "Przychód",
                     "Zysk/Strata",
                   ],
                   rows: reportData.details.map((record) => [
@@ -174,9 +174,9 @@ export function useMaterialsData() {
                     record.service || "-",
                     record.employee || "-",
                     `${parseFloat(record.quantityUsed).toFixed(2)} ${record.product.unit || "szt."}`,
-                    `${parseFloat(record.materialCost).toFixed(2)} PLN`,
-                    `${parseFloat(record.attributedRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(record.profitLoss) >= 0 ? "+" : ""}${parseFloat(record.profitLoss).toFixed(2)} PLN`,
+                    `${parseFloat(record.materialCost).toFixed(2)} zł`,
+                    `${parseFloat(record.attributedRevenue).toFixed(2)} zł`,
+                    `${parseFloat(record.profitLoss) >= 0 ? "+" : ""}${parseFloat(record.profitLoss).toFixed(2)} zł`,
                   ]),
                   footerRow: [
                     "RAZEM",
@@ -184,9 +184,9 @@ export function useMaterialsData() {
                     "",
                     "",
                     "",
-                    `${parseFloat(reportData.totals.totalMaterialCost).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.totals.totalRevenue).toFixed(2)} PLN`,
-                    `${parseFloat(reportData.totals.totalProfitLoss) >= 0 ? "+" : ""}${parseFloat(reportData.totals.totalProfitLoss).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.totals.totalMaterialCost).toFixed(2)} zł`,
+                    `${parseFloat(reportData.totals.totalRevenue).toFixed(2)} zł`,
+                    `${parseFloat(reportData.totals.totalProfitLoss) >= 0 ? "+" : ""}${parseFloat(reportData.totals.totalProfitLoss).toFixed(2)} zł`,
                   ],
                 },
               ]

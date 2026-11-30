@@ -1,6 +1,6 @@
 /**
  * Raport przychodu na ekranie i w PDF: karty podsumowania, karta metod płatności
- * i tabele PDF (bez polskich liter, stopki RAZEM z jedną regułą udziału).
+ * i tabele PDF (z polskimi literami — czcionka Noto Sans, stopki RAZEM z jedną regułą udziału).
  */
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { SummaryCards } from "@/app/dashboard/reports/revenue/_components/summar
 import { useRevenueData } from "@/app/dashboard/reports/revenue/_hooks/use-revenue-data";
 import type { PaymentMethodBreakdown, ReportData } from "@/app/dashboard/reports/revenue/_types";
 import type { PDFReportOptions } from "@/lib/pdf-export";
-import { REVENUE_NO_RECORD_NOTE, REVENUE_SOURCE_NOTE } from "@/lib/reports/revenue-amount";
+import { REVENUE_METHOD_LABELS, REVENUE_NO_RECORD_NOTE, REVENUE_SOURCE_NOTE } from "@/lib/reports/revenue-amount";
 
 const pdf = vi.hoisted(() => ({ generateReportPDF: vi.fn() }));
 
@@ -140,30 +140,34 @@ describe("useRevenueData — PDF z tabelą metod płatności", () => {
     return found!;
   }
 
-  it("tabela metod bez polskich liter, 4 wiersze przy grupie bez zapisu, stopki RAZEM 100.0%", async () => {
+  it("tabela metod z polskimi literami i „zł”, 4 wiersze przy grupie bez zapisu, stopki RAZEM 100.0%", async () => {
     const options = await exportPdf(reportData({ byPaymentMethod: methods(1) }));
 
-    expect(options.tables?.[0]?.title).toBe("Przychod wg metody platnosci");
-    const methodsTable = table(options, "Przychod wg metody platnosci");
-    expect(methodsTable.headers).toEqual(["Metoda platnosci", "Liczba wizyt", "Przychod", "Udzial"]);
+    expect(options.tables?.[0]?.title).toBe("Przychód wg metody płatności");
+    const methodsTable = table(options, "Przychód wg metody płatności");
+    expect(methodsTable.headers).toEqual(["Metoda płatności", "Liczba wizyt", "Przychód", "Udział"]);
     expect(methodsTable.rows).toEqual([
-      ["Gotowka", "2", "80.00 PLN", "40.0%"],
-      ["Karta", "1", "60.00 PLN", "30.0%"],
-      ["BLIK", "1", "20.00 PLN", "10.0%"],
-      ["Bez zapisu platnosci", "1", "40.00 PLN", "20.0%"],
+      ["Gotówka", "2", "80.00 zł", "40.0%"],
+      ["Karta", "1", "60.00 zł", "30.0%"],
+      ["BLIK", "1", "20.00 zł", "10.0%"],
+      ["Bez zapisu płatności", "1", "40.00 zł", "20.0%"],
     ]);
-    expect(methodsTable.footerRow).toEqual(["RAZEM", "5", "200.00 PLN", "100.0%"]);
-    expect(table(options, "Przychod wg uslugi").footerRow).toEqual(["RAZEM", "5", "200.00 PLN", "40.00 PLN", "100.0%"]);
-    expect(table(options, "Przychod wg pracownika").footerRow).toEqual(["RAZEM", "5", "200.00 PLN", "40.00 PLN", "100.0%"]);
+    expect(methodsTable.footerRow).toEqual(["RAZEM", "5", "200.00 zł", "100.0%"]);
+    expect(table(options, "Przychód wg usługi").footerRow).toEqual(["RAZEM", "5", "200.00 zł", "40.00 zł", "100.0%"]);
+    expect(table(options, "Przychód wg pracownika").footerRow).toEqual(["RAZEM", "5", "200.00 zł", "40.00 zł", "100.0%"]);
 
-    // Helvetica w PDF nie ma polskich liter: żadna komórka tabeli metod ich nie zawiera
-    const cells = [methodsTable.title, ...methodsTable.headers, ...methodsTable.rows.flat(), ...(methodsTable.footerRow ?? [])];
-    expect(cells.filter((c) => /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(c))).toEqual([]);
+    // Etykiety metod w PDF to te same co na ekranie i w eksportach (REVENUE_METHOD_LABELS)
+    expect(methodsTable.rows.map((r) => r[0])).toEqual([
+      REVENUE_METHOD_LABELS.cash,
+      REVENUE_METHOD_LABELS.card,
+      REVENUE_METHOD_LABELS.blik,
+      REVENUE_METHOD_LABELS.none,
+    ]);
   });
 
   it("grupa bez zapisu z 0 wizyt: w PDF 3 wiersze metod", async () => {
     const options = await exportPdf(reportData({ byPaymentMethod: methods(0) }));
-    expect(table(options, "Przychod wg metody platnosci").rows.map((r) => r[0])).toEqual(["Gotowka", "Karta", "BLIK"]);
+    expect(table(options, "Przychód wg metody płatności").rows.map((r) => r[0])).toEqual(["Gotówka", "Karta", "BLIK"]);
   });
 
   it("okres bez przychodu (wizyty za 0 zł): stopki RAZEM z udziałem 0.0%", async () => {
@@ -180,13 +184,13 @@ describe("useRevenueData — PDF z tabelą metod płatności", () => {
     );
 
     // wiersze metod z zerem zostają, a grupa „bez zapisu” z 0 wizyt jest pominięta
-    expect(table(options, "Przychod wg metody platnosci").rows).toEqual([
-      ["Gotowka", "2", "0.00 PLN", "0.0%"],
-      ["Karta", "0", "0.00 PLN", "0.0%"],
-      ["BLIK", "0", "0.00 PLN", "0.0%"],
+    expect(table(options, "Przychód wg metody płatności").rows).toEqual([
+      ["Gotówka", "2", "0.00 zł", "0.0%"],
+      ["Karta", "0", "0.00 zł", "0.0%"],
+      ["BLIK", "0", "0.00 zł", "0.0%"],
     ]);
-    expect(table(options, "Przychod wg metody platnosci").footerRow).toEqual(["RAZEM", "2", "0.00 PLN", "0.0%"]);
-    expect(table(options, "Przychod wg uslugi").footerRow).toEqual(["RAZEM", "2", "0.00 PLN", "0.00 PLN", "0.0%"]);
-    expect(table(options, "Przychod wg pracownika").footerRow).toEqual(["RAZEM", "2", "0.00 PLN", "0.00 PLN", "0.0%"]);
+    expect(table(options, "Przychód wg metody płatności").footerRow).toEqual(["RAZEM", "2", "0.00 zł", "0.0%"]);
+    expect(table(options, "Przychód wg usługi").footerRow).toEqual(["RAZEM", "2", "0.00 zł", "0.00 zł", "0.0%"]);
+    expect(table(options, "Przychód wg pracownika").footerRow).toEqual(["RAZEM", "2", "0.00 zł", "0.00 zł", "0.0%"]);
   });
 });

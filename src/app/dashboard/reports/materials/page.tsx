@@ -162,26 +162,26 @@ function MaterialsReportPageInner() {
     if (!reportData) return;
     try {
       generateReportPDF({
-        title: "Raport zuzycia materialow",
-        subtitle: "Analiza zuzycia produktow w wybranym okresie",
+        title: "Raport zużycia materiałów",
+        subtitle: "Analiza zużycia produktów w wybranym okresie",
         dateRange: dateFrom && dateTo ? { from: dateFrom, to: dateTo } : undefined,
         summaryCards: [
-          { label: "Calkowity koszt", value: `${parseFloat(reportData.totals.totalCost).toFixed(2)} PLN` },
-          { label: "Liczba uzyc", value: `${reportData.totals.totalUsages}` },
+          { label: "Całkowity koszt", value: `${parseFloat(reportData.totals.totalCost).toFixed(2)} zł` },
+          { label: "Liczba użyć", value: `${reportData.totals.totalUsages}` },
           { label: "Unikalne produkty", value: `${reportData.totals.uniqueProducts}` },
         ],
         tables: [
           ...(reportData.summary.length > 0
             ? [
                 {
-                  title: "Zuzycie wg produktu",
-                  headers: ["Produkt", "Kategoria", "Zuzycie", "Cena/jedn.", "Koszt", "Aktualny stan", "Liczba uzyc"],
+                  title: "Zużycie wg produktu",
+                  headers: ["Produkt", "Kategoria", "Zużycie", "Cena/jedn.", "Koszt", "Aktualny stan", "Liczba użyć"],
                   rows: reportData.summary.map((item) => [
                     item.productName,
                     item.category || "-",
                     `${item.totalUsed.toFixed(2)} ${item.unit || "szt."}`,
-                    `${parseFloat(item.pricePerUnit || "0").toFixed(2)} PLN`,
-                    `${item.totalCost.toFixed(2)} PLN`,
+                    `${parseFloat(item.pricePerUnit || "0").toFixed(2)} zł`,
+                    `${item.totalCost.toFixed(2)} zł`,
                     `${parseFloat(item.currentStock || "0").toFixed(2)} ${item.unit || "szt."}`,
                     `${item.usageCount}`,
                   ]),
@@ -190,7 +190,7 @@ function MaterialsReportPageInner() {
                     "",
                     "",
                     "",
-                    `${parseFloat(reportData.totals.totalCost).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.totals.totalCost).toFixed(2)} zł`,
                     "",
                     `${reportData.totals.totalUsages}`,
                   ],
@@ -200,8 +200,8 @@ function MaterialsReportPageInner() {
           ...(reportData.details.length > 0
             ? [
                 {
-                  title: "Szczegolowe zuzycie",
-                  headers: ["Data", "Produkt", "Usluga", "Pracownik", "Zuzycie", "Koszt"],
+                  title: "Szczegółowe zużycie",
+                  headers: ["Data", "Produkt", "Usługa", "Pracownik", "Zużycie", "Koszt"],
                   rows: reportData.details.map((record) => [
                     new Date(record.date).toLocaleDateString("pl-PL", {
                       year: "numeric",
@@ -212,7 +212,7 @@ function MaterialsReportPageInner() {
                     record.service || "-",
                     record.employee || "-",
                     `${parseFloat(record.quantityUsed).toFixed(2)} ${record.product.unit || "szt."}`,
-                    `${parseFloat(record.cost).toFixed(2)} PLN`,
+                    `${parseFloat(record.cost).toFixed(2)} zł`,
                   ]),
                   footerRow: [
                     "RAZEM",
@@ -220,7 +220,7 @@ function MaterialsReportPageInner() {
                     "",
                     "",
                     "",
-                    `${parseFloat(reportData.totals.totalCost).toFixed(2)} PLN`,
+                    `${parseFloat(reportData.totals.totalCost).toFixed(2)} zł`,
                   ],
                 },
               ]
