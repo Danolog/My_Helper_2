@@ -16,9 +16,5 @@ export default async function RegisterPage({
   const params = await searchParams
   const preselectedPlan = params.plan || null
 
-  return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-      <RegistrationFlow preselectedPlan={preselectedPlan} />
-    </div>
-  )
+  return <RegistrationFlow preselectedPlan={preselectedPlan} />
 }

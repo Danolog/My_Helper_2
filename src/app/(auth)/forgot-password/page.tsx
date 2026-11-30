@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation"
+import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles"
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form"
 import {
   Card,
@@ -17,18 +18,16 @@ export default async function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle>Forgot password</CardTitle>
-          <CardDescription>
-            Enter your email address and we&apos;ll send you a reset link
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center">
-          <ForgotPasswordForm />
-        </CardContent>
-      </Card>
-    </div>
+    <Card className={AUTH_CARD_CLASS}>
+      <CardHeader className="text-center">
+        <CardTitle className={AUTH_TITLE_CLASS}>Nie pamiętasz hasła?</CardTitle>
+        <CardDescription>
+          Podaj adres email konta, a wyślemy link do ustawienia nowego hasła.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col items-center">
+        <ForgotPasswordForm />
+      </CardContent>
+    </Card>
   )
 }

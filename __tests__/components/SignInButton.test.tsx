@@ -105,7 +105,7 @@ describe("SignInButton", () => {
 
     expect(
       screen.getByText(
-        "Wpisz adres email powiazany z kontem, np. jan@example.com"
+        "Wpisz adres email powiązany z kontem, np. jan@example.com"
       )
     ).toBeInTheDocument();
     expect(
@@ -124,7 +124,7 @@ describe("SignInButton", () => {
 
     expect(
       screen.getByText(
-        "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
+        "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl"
       )
     ).toBeInTheDocument();
   });
@@ -358,7 +358,7 @@ describe("SignInButton", () => {
     await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
     expect(
       screen.getByText(
-        "Wpisz adres email powiazany z kontem, np. jan@example.com"
+        "Wpisz adres email powiązany z kontem, np. jan@example.com"
       )
     ).toBeInTheDocument();
 
@@ -366,7 +366,7 @@ describe("SignInButton", () => {
 
     expect(
       screen.queryByText(
-        "Wpisz adres email powiazany z kontem, np. jan@example.com"
+        "Wpisz adres email powiązany z kontem, np. jan@example.com"
       )
     ).not.toBeInTheDocument();
   });

@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
+import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles"
 import { ResetPasswordForm } from "@/components/auth/reset-password-form"
 import {
   Card,
@@ -18,18 +19,16 @@ export default async function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle>Reset password</CardTitle>
-          <CardDescription>Enter your new password below</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center">
-          <Suspense fallback={<div>Loading...</div>}>
-            <ResetPasswordForm />
-          </Suspense>
-        </CardContent>
-      </Card>
-    </div>
+    <Card className={AUTH_CARD_CLASS}>
+      <CardHeader className="text-center">
+        <CardTitle className={AUTH_TITLE_CLASS}>Ustaw nowe hasło</CardTitle>
+        <CardDescription>Wpisz nowe hasło i powtórz je w drugim polu.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col items-center">
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Ładowanie...</p>}>
+          <ResetPasswordForm />
+        </Suspense>
+      </CardContent>
+    </Card>
   )
 }

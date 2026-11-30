@@ -122,6 +122,10 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
   ["info-foreground", "info"],
   ["chart-4", "background"],
   ["chart-4", "card"],
+  // Panel wartości obok logowania i rejestracji (zadanie 3.8): nagłówek i opis
+  // punktów na tle --secondary, ikona --primary na kółku --card.
+  ["foreground", "secondary"],
+  ["muted-foreground", "secondary"],
   // Tekst na wypełnionym tokenie (słupki raportów, toasty, plakietki): w ciemnym
   // motywie tokeny są jasne, więc biały tekst by tu nie przeszedł (zob. PR #582).
   ["success-foreground", "success"],

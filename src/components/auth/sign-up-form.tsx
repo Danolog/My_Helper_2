@@ -70,12 +70,12 @@ export function SignUpForm({
     // Validate required fields
     const errors: Record<string, string> = {}
     if (!name.trim()) {
-      errors.name = "Wpisz swoje imie i nazwisko, np. Jan Kowalski"
+      errors.name = "Wpisz swoje imię i nazwisko, np. Jan Kowalski"
     }
     if (!email.trim()) {
       errors.email = "Podaj adres email, np. jan@example.com"
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
+      errors.email = "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl"
     }
     if (!password) {
       errors.password = "Podaj hasło (minimum 8 znaków)"
@@ -125,11 +125,11 @@ export function SignUpForm({
   if (showVerificationMessage) {
     return (
       <div className="space-y-4 w-full max-w-sm text-center">
-        <div className="rounded-lg border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950 p-4">
-          <h3 className="font-semibold text-green-800 dark:text-green-200 mb-2">
+        <div className="rounded-lg border border-success/30 bg-success/10 p-4">
+          <h3 className="font-semibold text-success mb-2">
             Konto zostało utworzone!
           </h3>
-          <p className="text-sm text-green-700 dark:text-green-300">
+          <p className="text-sm text-foreground">
             Wysłaliśmy email weryfikacyjny na adres <strong>{email}</strong>.
             Sprawdź skrzynkę pocztową i kliknij link, aby aktywować konto.
           </p>
@@ -142,10 +142,10 @@ export function SignUpForm({
             router.refresh()
           }}
         >
-          Przejdz do aplikacji
+          Przejdź do aplikacji
         </Button>
         <div className="text-center text-sm text-muted-foreground">
-          Nie otrzymales emaila?{" "}
+          Email nie dotarł?{" "}
           <button
             type="button"
             className="text-primary hover:underline"
@@ -169,11 +169,11 @@ export function SignUpForm({
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4 w-full max-w-sm">
       <div className="space-y-2">
-        <Label htmlFor="name">Imie i nazwisko</Label>
+        <Label htmlFor="name">Imię i nazwisko</Label>
         <Input
           id="name"
           type="text"
-          placeholder="Twoje imie i nazwisko"
+          placeholder="Twoje imię i nazwisko"
           value={name}
           onChange={(e) => {
             setName(e.target.value)

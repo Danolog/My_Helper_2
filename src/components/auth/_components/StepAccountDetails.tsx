@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Loader2,
 } from "lucide-react";
+import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
 import { FormRecoveryBanner } from "@/components/form-recovery-banner";
 import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,7 @@ export function StepAccountDetails({
   onDismissRecovery,
 }: StepAccountDetailsProps) {
   return (
-    <Card className="w-full max-w-md">
+    <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
         {/* Step indicator */}
         <div className="flex items-center justify-center gap-3 mb-4">
@@ -102,12 +103,12 @@ export function StepAccountDetails({
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center justify-center gap-2 mx-auto mb-2 px-3 py-1.5 rounded-full border bg-muted/50 hover:bg-muted transition-colors"
+            className="flex items-center justify-center gap-2 mx-auto mb-2 px-3 py-1.5 rounded-full border border-border bg-muted/50 hover:bg-muted transition-colors"
           >
             {selectedPlan === "pro" ? (
               <Crown className="h-4 w-4 text-primary" />
             ) : (
-              <Zap className="h-4 w-4 text-blue-600" />
+              <Zap className="h-4 w-4 text-info" />
             )}
             <span className="text-sm font-medium">
               Plan {selectedPlanData.name}
@@ -118,8 +119,8 @@ export function StepAccountDetails({
           </button>
         )}
 
-        <CardTitle>Utwórz konto</CardTitle>
-        <CardDescription>Wypelnij dane, aby rozpoczac</CardDescription>
+        <CardTitle className={AUTH_TITLE_CLASS}>Utwórz konto</CardTitle>
+        <CardDescription>Wypełnij dane, aby rozpocząć</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center">
         {wasRecovered && (
@@ -132,7 +133,7 @@ export function StepAccountDetails({
         )}
         <form onSubmit={onSubmit} noValidate className="space-y-4 w-full max-w-sm">
           <div className="space-y-2">
-            <Label htmlFor="name">Imie i nazwisko</Label>
+            <Label htmlFor="name">Imię i nazwisko</Label>
             <Input
               id="name"
               type="text"
@@ -174,7 +175,7 @@ export function StepAccountDetails({
             <Input
               id="password"
               type="password"
-              placeholder="Minimum 8 znakow"
+              placeholder="Minimum 8 znaków"
               value={password}
               onChange={(e) => {
                 onPasswordChange(e.target.value);

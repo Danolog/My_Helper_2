@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles"
 import { SignInButton } from "@/components/auth/sign-in-button"
 import {
   Card,
@@ -36,43 +37,41 @@ export default async function LoginPage({
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle>Panel salonu</CardTitle>
-          <CardDescription>Zaloguj się do panelu zarządzania salonem</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center">
-          {reset === "success" && (
-            <p className="mb-4 text-sm text-green-600 dark:text-green-400">
-              Hasło zostało zresetowane. Zaloguj się nowym hasłem.
-            </p>
-          )}
-          <SignInButton
-            returnTo={returnTo}
-            defaultRedirect="/dashboard"
-            registerHref="/register"
-            googleEnabled={isGoogleAuthConfigured()}
-          />
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            Jestes klientem?{" "}
-            <Link href="/portal/login" className="text-primary hover:underline">
-              Przejdz do portalu klienta
-            </Link>
+    <Card className={AUTH_CARD_CLASS}>
+      <CardHeader className="text-center">
+        <CardTitle className={AUTH_TITLE_CLASS}>Panel salonu</CardTitle>
+        <CardDescription>Zaloguj się do panelu zarządzania salonem</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col items-center">
+        {reset === "success" && (
+          <p role="status" className="mb-4 text-sm text-success">
+            Hasło zostało zresetowane. Zaloguj się nowym hasłem.
           </p>
-          <div className="mt-3 flex flex-col items-center gap-1 text-sm text-muted-foreground">
-            {/* Katalog salonów zamrożony (`salonCatalog`) — bez linku do listy. */}
-            {!isModuleFrozen("salonCatalog") && (
-              <Link href="/salons" className="text-primary hover:underline">
-                Przegladaj salony bez logowania
-              </Link>
-            )}
-            <Link href="/" className="hover:underline">
-              Powrot do strony glownej
+        )}
+        <SignInButton
+          returnTo={returnTo}
+          defaultRedirect="/dashboard"
+          registerHref="/register"
+          googleEnabled={isGoogleAuthConfigured()}
+        />
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          Jesteś klientem?{" "}
+          <Link href="/portal/login" className="text-primary hover:underline">
+            Przejdź do portalu klienta
+          </Link>
+        </p>
+        <div className="mt-3 flex flex-col items-center gap-1 text-sm text-muted-foreground">
+          {/* Katalog salonów zamrożony (`salonCatalog`) — bez linku do listy. */}
+          {!isModuleFrozen("salonCatalog") && (
+            <Link href="/salons" className="text-primary hover:underline">
+              Przeglądaj salony bez logowania
             </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+          <Link href="/" className="hover:underline">
+            Powrót do strony głównej
+          </Link>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

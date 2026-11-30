@@ -79,7 +79,7 @@ describe("SignUpForm", () => {
   it("renders all form fields correctly", () => {
     render(<SignUpForm />);
 
-    expect(screen.getByLabelText("Imie i nazwisko")).toBeInTheDocument();
+    expect(screen.getByLabelText("Imię i nazwisko")).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByLabelText("Hasło")).toBeInTheDocument();
     expect(screen.getByLabelText("Potwierdź hasło")).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("SignUpForm", () => {
     await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
-      screen.getByText("Wpisz swoje imie i nazwisko, np. Jan Kowalski")
+      screen.getByText("Wpisz swoje imię i nazwisko, np. Jan Kowalski")
     ).toBeInTheDocument();
     expect(
       screen.getByText("Podaj adres email, np. jan@example.com")
@@ -135,14 +135,14 @@ describe("SignUpForm", () => {
     render(<SignUpForm />);
 
     await user.type(screen.getByLabelText("Email"), "invalid-email");
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
     await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
       screen.getByText(
-        "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
+        "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl"
       )
     ).toBeInTheDocument();
   });
@@ -150,7 +150,7 @@ describe("SignUpForm", () => {
   it("validates password length", async () => {
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "short");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "short");
@@ -164,7 +164,7 @@ describe("SignUpForm", () => {
   it("validates password confirmation match", async () => {
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "different123");
@@ -183,15 +183,15 @@ describe("SignUpForm", () => {
     // Submit empty to trigger errors
     await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
     expect(
-      screen.getByText("Wpisz swoje imie i nazwisko, np. Jan Kowalski")
+      screen.getByText("Wpisz swoje imię i nazwisko, np. Jan Kowalski")
     ).toBeInTheDocument();
 
     // Start typing in name field
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "J");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "J");
 
     // The name error should be cleared
     expect(
-      screen.queryByText("Wpisz swoje imie i nazwisko, np. Jan Kowalski")
+      screen.queryByText("Wpisz swoje imię i nazwisko, np. Jan Kowalski")
     ).not.toBeInTheDocument();
   });
 
@@ -200,7 +200,7 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
@@ -224,7 +224,7 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
@@ -240,7 +240,7 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
@@ -263,7 +263,7 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
@@ -279,7 +279,7 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
@@ -299,7 +299,7 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm redirectTo="/custom-redirect" />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
@@ -319,14 +319,14 @@ describe("SignUpForm", () => {
 
     render(<SignUpForm />);
 
-    await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.type(screen.getByLabelText("Hasło"), "password123");
     await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
     await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     // All inputs should be disabled while pending
-    expect(screen.getByLabelText("Imie i nazwisko")).toBeDisabled();
+    expect(screen.getByLabelText("Imię i nazwisko")).toBeDisabled();
     expect(screen.getByLabelText("Email")).toBeDisabled();
     expect(screen.getByLabelText("Hasło")).toBeDisabled();
     expect(screen.getByLabelText("Potwierdź hasło")).toBeDisabled();
