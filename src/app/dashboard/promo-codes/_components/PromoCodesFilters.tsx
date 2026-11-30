@@ -35,7 +35,7 @@ export function PromoCodesFilters({ codesList }: PromoCodesFiltersProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold text-green-600">
+          <div className="text-2xl font-bold text-success">
             {activeCodes.length}
           </div>
         </CardContent>

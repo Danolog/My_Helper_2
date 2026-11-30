@@ -71,8 +71,8 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
     <Card
       className={`border-2 transition-all ${
         isCritical
-          ? "border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50"
-          : "border-orange-300 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/50"
+          ? "border-destructive/40 bg-destructive/10"
+          : "border-warning/40 bg-warning/10"
       }`}
     >
       <CardContent className="p-4">
@@ -80,8 +80,8 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
           <div
             className={`mt-0.5 ${
               isCritical
-                ? "text-red-600 dark:text-red-400"
-                : "text-orange-600 dark:text-orange-400"
+                ? "text-destructive"
+                : "text-warning"
             }`}
           >
             <ThumbsDown className="h-5 w-5" />
@@ -176,7 +176,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
                   >
                     {responseCopied ? (
                       <>
-                        <Check className="h-3 w-3 text-green-500" />
+                        <Check className="h-3 w-3 text-success" />
                         Skopiowano
                       </>
                     ) : (
@@ -268,7 +268,7 @@ export function ReviewAlerts() {
     return (
       <Card>
         <CardContent className="py-12 text-center">
-          <Star className="h-10 w-10 text-green-500 mx-auto mb-3" />
+          <Star className="h-10 w-10 text-success mx-auto mb-3" />
           <h3 className="font-medium mb-1">Brak negatywnych opinii!</h3>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
             W ostatnich 30 dniach nie znaleziono opinii z ocena 3 lub nizej.

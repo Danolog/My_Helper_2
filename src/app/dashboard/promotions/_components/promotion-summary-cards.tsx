@@ -31,9 +31,9 @@ export function PromotionSummaryCards({ promotionsList }: PromotionSummaryCardsP
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Aktywne</p>
-              <p className="text-2xl font-bold text-green-600">{activePromotions.length}</p>
+              <p className="text-2xl font-bold text-success">{activePromotions.length}</p>
             </div>
-            <Percent className="w-8 h-8 text-green-600" />
+            <Percent className="w-8 h-8 text-success" />
           </div>
         </CardContent>
       </Card>

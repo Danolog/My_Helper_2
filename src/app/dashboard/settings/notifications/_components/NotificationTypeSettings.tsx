@@ -29,12 +29,12 @@ export function NotificationTypeSettings({
 
   return (
     <div
-      className="mb-6 border rounded-lg p-6 bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800"
+      className="mb-6 border rounded-lg p-6 bg-info/10 border-info/40"
       data-testid="notification-channels-settings"
     >
       <div className="flex items-center gap-2 mb-4">
-        <Bell className="w-5 h-5 text-blue-600" />
-        <h2 className="text-xl font-semibold text-blue-800 dark:text-blue-300">
+        <Bell className="w-5 h-5 text-info" />
+        <h2 className="text-xl font-semibold text-info">
           Kanały powiadomień
         </h2>
       </div>
@@ -45,7 +45,7 @@ export function NotificationTypeSettings({
         {/* SMS Reminders */}
         <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
           <div className="flex items-center gap-3">
-            <Smartphone className="w-5 h-5 text-blue-600" />
+            <Smartphone className="w-5 h-5 text-info" />
             <div>
               <div className="font-medium">Przypomnienia SMS</div>
               <div className="text-sm text-muted-foreground">
@@ -64,7 +64,7 @@ export function NotificationTypeSettings({
         {pushEnabled && (
           <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
             <div className="flex items-center gap-3">
-              <Bell className="w-5 h-5 text-blue-600" />
+              <Bell className="w-5 h-5 text-info" />
               <div>
                 <div className="font-medium">Powiadomienia Push</div>
                 <div className="text-sm text-muted-foreground">
@@ -83,7 +83,7 @@ export function NotificationTypeSettings({
         {/* Payment Confirmations */}
         <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
           <div className="flex items-center gap-3">
-            <CreditCard className="w-5 h-5 text-blue-600" />
+            <CreditCard className="w-5 h-5 text-info" />
             <div>
               <div className="font-medium">Potwierdzenia płatności</div>
               <div className="text-sm text-muted-foreground">
@@ -106,7 +106,7 @@ export function NotificationTypeSettings({
         <Button
           onClick={onSave}
           disabled={savingChannels}
-          className="bg-blue-600 hover:bg-blue-700 text-white"
+          className="bg-info text-info-foreground hover:bg-info/90"
           data-testid="save-channels-settings-btn"
         >
           {savingChannels ? (
@@ -125,7 +125,7 @@ export function NotificationTypeSettings({
         </Button>
         {channelsSavedSuccessfully && (
           <span
-            className="text-sm text-green-600 font-medium"
+            className="text-sm text-success font-medium"
             data-testid="channels-save-success-message"
           >
             Ustawienia zostały zapisane pomyślnie

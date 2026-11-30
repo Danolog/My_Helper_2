@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -58,8 +59,8 @@ function AlertCard({ alert }: { alert: BusinessAlertData }) {
                   variant="secondary"
                   className={`text-[10px] px-1.5 py-0 ${
                     alert.metric.changePercent < 0
-                      ? "text-red-700 dark:text-red-300"
-                      : "text-green-700 dark:text-green-300"
+                      ? TINT_BADGE.destructive
+                      : TINT_BADGE.success
                   }`}
                 >
                   {alert.metric.changePercent > 0 ? "+" : ""}
@@ -221,7 +222,7 @@ export function BusinessAlerts() {
     return (
       <Card>
         <CardContent className="py-12 text-center">
-          <ShieldAlert className="h-10 w-10 text-green-500 mx-auto mb-3" />
+          <ShieldAlert className="h-10 w-10 text-success mx-auto mb-3" />
           <h3 className="font-medium mb-1">Brak wykrytych problemow!</h3>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
             AI przeanalizowalo dane Twojego salonu i nie znalazlo zadnych
@@ -248,17 +249,17 @@ export function BusinessAlerts() {
           </p>
           <div className="flex items-center gap-1.5">
             {counts.critical > 0 && (
-              <Badge className="bg-destructive text-destructive-foreground text-[10px] px-1.5 py-0">
+              <Badge className="bg-destructive text-destructive-foreground hover:bg-destructive text-[10px] px-1.5 py-0">
                 {counts.critical} krytycznych
               </Badge>
             )}
             {counts.warning > 0 && (
-              <Badge className="bg-warning text-warning-foreground text-[10px] px-1.5 py-0">
+              <Badge className="bg-warning text-warning-foreground hover:bg-warning text-[10px] px-1.5 py-0">
                 {counts.warning} ostrzezen
               </Badge>
             )}
             {counts.info > 0 && (
-              <Badge className="bg-blue-500 text-white text-[10px] px-1.5 py-0">
+              <Badge className="bg-info text-info-foreground hover:bg-info text-[10px] px-1.5 py-0">
                 {counts.info} informacji
               </Badge>
             )}

@@ -265,7 +265,7 @@ function LoyaltySettingsPageInner() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             {settings.enabled ? (
-              <ToggleRight className="w-6 h-6 text-green-500" />
+              <ToggleRight className="w-6 h-6 text-success" />
             ) : (
               <ToggleLeft className="w-6 h-6 text-muted-foreground" />
             )}

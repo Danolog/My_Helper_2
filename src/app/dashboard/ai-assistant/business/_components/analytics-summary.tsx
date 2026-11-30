@@ -81,11 +81,11 @@ export function AnalyticsSummary({
             {revenueGrowth !== "N/A" && (
               <div className="flex items-center gap-1 mt-1">
                 {Number(revenueGrowth) > 0 ? (
-                  <TrendingUp className="h-3 w-3 text-green-600" />
+                  <TrendingUp className="h-3 w-3 text-success" />
                 ) : Number(revenueGrowth) < 0 ? (
-                  <TrendingDown className="h-3 w-3 text-red-500" />
+                  <TrendingDown className="h-3 w-3 text-destructive" />
                 ) : (
-                  <Minus className="h-3 w-3 text-yellow-500" />
+                  <Minus className="h-3 w-3 text-muted-foreground" />
                 )}
                 <span className="text-xs text-muted-foreground">
                   {Number(revenueGrowth) > 0 ? "+" : ""}
@@ -106,11 +106,11 @@ export function AnalyticsSummary({
             {growthPercent !== "N/A" && (
               <div className="flex items-center gap-1 mt-1">
                 {Number(growthPercent) > 0 ? (
-                  <TrendingUp className="h-3 w-3 text-green-600" />
+                  <TrendingUp className="h-3 w-3 text-success" />
                 ) : Number(growthPercent) < 0 ? (
-                  <TrendingDown className="h-3 w-3 text-red-500" />
+                  <TrendingDown className="h-3 w-3 text-destructive" />
                 ) : (
-                  <Minus className="h-3 w-3 text-yellow-500" />
+                  <Minus className="h-3 w-3 text-muted-foreground" />
                 )}
                 <span className="text-xs text-muted-foreground">
                   {Number(growthPercent) > 0 ? "+" : ""}
@@ -220,7 +220,7 @@ export function AnalyticsSummary({
           </CardHeader>
           <CardContent className="px-4 pb-3">
             {data.inventory.lowStockCount === 0 ? (
-              <p className="text-xs text-green-600">
+              <p className="text-xs text-success">
                 Wszystkie produkty w normie
               </p>
             ) : (
@@ -230,7 +230,7 @@ export function AnalyticsSummary({
                     key={idx}
                     className="flex items-center justify-between text-xs"
                   >
-                    <span className="truncate text-red-600">{p.name}</span>
+                    <span className="truncate text-warning">{p.name}</span>
                     <span className="text-muted-foreground ml-2">
                       {p.quantity} {p.unit || "szt."}
                     </span>

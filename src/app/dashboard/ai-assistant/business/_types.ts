@@ -1,3 +1,5 @@
+import { TINT_BADGE } from "@/lib/status-tint";
+
 // ────────────────────────────────────────────────────────────
 // Shared types and constants for the Business Assistant page
 // ────────────────────────────────────────────────────────────
@@ -118,33 +120,33 @@ export const SEVERITY_STYLES: Record<
   }
 > = {
   critical: {
-    border: "border-red-300 dark:border-red-800",
-    bg: "bg-red-50 dark:bg-red-950/50",
-    icon: "text-red-600 dark:text-red-400",
+    border: "border-destructive/40",
+    bg: "bg-destructive/10",
+    icon: "text-destructive",
     badge: "bg-destructive text-destructive-foreground",
     badgeText: "Krytyczny",
   },
   warning: {
-    border: "border-orange-300 dark:border-orange-800",
-    bg: "bg-orange-50 dark:bg-orange-950/50",
-    icon: "text-orange-600 dark:text-orange-400",
+    border: "border-warning/40",
+    bg: "bg-warning/10",
+    icon: "text-warning",
     badge: "bg-warning text-warning-foreground",
     badgeText: "Ostrzezenie",
   },
   info: {
-    border: "border-blue-200 dark:border-blue-800",
-    bg: "bg-blue-50 dark:bg-blue-950/50",
-    icon: "text-blue-600 dark:text-blue-400",
-    badge: "bg-blue-500 text-white",
+    border: "border-info/40",
+    bg: "bg-info/10",
+    icon: "text-info",
+    badge: "bg-info text-info-foreground hover:bg-info",
     badgeText: "Informacja",
   },
 };
 
 export const DEFAULT_SEVERITY_STYLE = {
-  border: "border-blue-200 dark:border-blue-800",
-  bg: "bg-blue-50 dark:bg-blue-950/50",
-  icon: "text-blue-600 dark:text-blue-400",
-  badge: "bg-blue-500 text-white",
+  border: "border-info/40",
+  bg: "bg-info/10",
+  icon: "text-info",
+  badge: "bg-info text-info-foreground hover:bg-info",
   badgeText: "Informacja",
 };
 
@@ -152,27 +154,30 @@ export const DEFAULT_SEVERITY_STYLE = {
 // Style constants for suggestion types and priorities
 // ────────────────────────────────────────────────────────────
 
+// Znaczenie, nie stary kolor: "warning" = ostrzeżenie (bursztyn, jak SEVERITY_STYLES.warning),
+// "insight" = informacja (info). "action" też jest info — typy nie mają osobnego tokenu,
+// a rozróżnia je ikona; decyzja o odrębnym kolorze akcji należy do Mili.
 export const SUGGESTION_COLORS: Record<string, string> = {
-  warning: "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950",
+  warning: "border-warning/40 bg-warning/10",
   opportunity:
-    "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950",
+    "border-success/40 bg-success/10",
   action:
-    "border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950",
+    "border-info/40 bg-info/10",
   insight:
-    "border-yellow-200 bg-yellow-50 dark:border-yellow-900 dark:bg-yellow-950",
+    "border-info/40 bg-info/10",
 };
 
 export const SUGGESTION_ICON_COLORS: Record<string, string> = {
-  warning: "text-red-600 dark:text-red-400",
-  opportunity: "text-green-600 dark:text-green-400",
-  action: "text-blue-600 dark:text-blue-400",
-  insight: "text-yellow-600 dark:text-yellow-400",
+  warning: "text-warning",
+  opportunity: "text-success",
+  action: "text-info",
+  insight: "text-info",
 };
 
 export const PRIORITY_BADGES: Record<string, string> = {
-  high: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+  high: TINT_BADGE.destructive,
   medium:
-    "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
+    TINT_BADGE.warning,
   low: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
 };
 

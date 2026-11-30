@@ -53,7 +53,7 @@ export function WeMissYouSettings({
         <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
           <div className="flex items-center gap-3">
             {settings.enabled ? (
-              <ToggleRight className="w-6 h-6 text-green-600" />
+              <ToggleRight className="w-6 h-6 text-success" />
             ) : (
               <ToggleLeft className="w-6 h-6 text-gray-400" />
             )}
@@ -207,7 +207,7 @@ export function WeMissYouSettings({
         <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
           <div className="flex items-center gap-3">
             {settings.autoSend ? (
-              <ToggleRight className="w-6 h-6 text-green-600" />
+              <ToggleRight className="w-6 h-6 text-success" />
             ) : (
               <ToggleLeft className="w-6 h-6 text-gray-400" />
             )}
@@ -282,7 +282,7 @@ export function WeMissYouSettings({
           </Button>
           {savedSuccessfully && (
             <span
-              className="text-sm text-green-600 font-medium"
+              className="text-sm text-success font-medium"
               data-testid="we-miss-you-save-success-message"
             >
               Ustawienia zostały zapisane pomyślnie

@@ -427,6 +427,62 @@ describe.each([
   });
 });
 
+// Partia 3 (panel: asystent AI, opinie, promocje, ustawienia, lista oczekujących): pełne plakietki
+// bg-<token> text-<token>-foreground (hover powtarza tło) oraz wyspy bg-<token>/10 nad --card
+// i --background z tekstem w kolorze tokenu albo --foreground. Podłoża z tintą nie są pokryte.
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: tokeny znaczeniowe w panelu (partia 3)", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+  const semantic = ["success", "warning", "info", "destructive"] as const;
+
+  it.each(semantic)("pełna plakietka %s: --%s-foreground na --%s ≥ 4,5:1", (t) => {
+    const ratio = contrastRatio(token(tokens, `${t}-foreground`), token(tokens, t));
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+
+  const islands = semantic.flatMap((t) =>
+    ["background", "card"].flatMap((s) =>
+      ["foreground", t].map((fg) => [t, s, fg] as const),
+    ),
+  );
+  it.each(islands)("wyspa %s/10 nad --%s: tekst --%s ≥ 4,5:1", (t, surface, fg) => {
+    const island = mixHex(token(tokens, t), 0.1, token(tokens, surface));
+    const ratio = contrastRatio(token(tokens, fg), island);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+});
+
+// Najazd (hover) w partii 3: nadpisania muszą zastępować hover wariantu, inaczej tło wraca do primary/foreground.
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: najazd w partii 3", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+  const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, "../..", rel), "utf8");
+
+  it("„Usuń odpowiedź” w opiniach: --destructive na nieprzezroczystym hover (10% w --card) ≥ 4,5:1", () => {
+    const page = read("src/app/dashboard/reviews/page.tsx");
+    expect(page).toContain("hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))]");
+    expect(page).toContain("dark:hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))]");
+    expect(page).toContain("hover:text-destructive\"");
+    const hoverBg = mixHex(token(tokens, "destructive"), 0.1, token(tokens, "card"));
+    const ratio = contrastRatio(token(tokens, "destructive"), hoverBg);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+
+  it.each(["destructive", "warning", "info"] as const)(
+    "licznik %s w alertach: hover powtarza tło, a --%s-foreground na nim ≥ 4,5:1",
+    (t) => {
+      const src = read("src/app/dashboard/ai-assistant/business/_components/business-alerts.tsx");
+      expect(src).toMatch(new RegExp(`bg-${t} text-${t}-foreground hover:bg-${t} `));
+      const ratio = contrastRatio(token(tokens, `${t}-foreground`), token(tokens, t));
+      expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    },
+  );
+});
+
 describe("tokeny wariantów z makiet 3.1", () => {
   it("jasny motyw ma terakotę #A9492A z białym tekstem", () => {
     const light = readTokens(css, ":root");

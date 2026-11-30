@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import {
   TrendingUp,
   TrendingDown,
@@ -15,9 +16,9 @@ import type { TrendDirection, Insight } from "../_types";
 // ────────────────────────────────────────────────────────────
 
 export function TrendIcon({ trend, size = 16 }: { trend: TrendDirection; size?: number }) {
-  if (trend === "up") return <TrendingUp className="text-green-600" style={{ width: size, height: size }} />;
-  if (trend === "down") return <TrendingDown className="text-red-500" style={{ width: size, height: size }} />;
-  return <Minus className="text-yellow-500" style={{ width: size, height: size }} />;
+  if (trend === "up") return <TrendingUp className="text-success" style={{ width: size, height: size }} />;
+  if (trend === "down") return <TrendingDown className="text-destructive" style={{ width: size, height: size }} />;
+  return <Minus className="text-muted-foreground" style={{ width: size, height: size }} />;
 }
 
 // ────────────────────────────────────────────────────────────
@@ -27,10 +28,10 @@ export function TrendIcon({ trend, size = 16 }: { trend: TrendDirection; size?: 
 export function TrendBadge({ trend, percent }: { trend: TrendDirection; percent: number }) {
   const colors =
     trend === "up"
-      ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
+      ? TINT_BADGE.success
       : trend === "down"
-      ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400"
-      : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400";
+      ? TINT_BADGE.destructive
+      : "bg-muted text-muted-foreground";
 
   const icon =
     trend === "up" ? (
@@ -56,18 +57,18 @@ export function TrendBadge({ trend, percent }: { trend: TrendDirection; percent:
 export function InsightCard({ insight }: { insight: Insight }) {
   const colors =
     insight.type === "positive"
-      ? "border-l-green-500 bg-green-50 dark:bg-green-900/10"
+      ? "border-l-success bg-success/10"
       : insight.type === "negative"
-      ? "border-l-red-500 bg-red-50 dark:bg-red-900/10"
-      : "border-l-blue-500 bg-blue-50 dark:bg-blue-900/10";
+      ? "border-l-destructive bg-destructive/10"
+      : "border-l-info bg-info/10";
 
   const icon =
     insight.type === "positive" ? (
-      <TrendingUp className="h-4 w-4 text-green-600" />
+      <TrendingUp className="h-4 w-4 text-success" />
     ) : insight.type === "negative" ? (
-      <TrendingDown className="h-4 w-4 text-red-500" />
+      <TrendingDown className="h-4 w-4 text-destructive" />
     ) : (
-      <Sparkles className="h-4 w-4 text-blue-500" />
+      <Sparkles className="h-4 w-4 text-info" />
     );
 
   return (

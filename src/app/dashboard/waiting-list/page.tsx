@@ -48,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
+import { TINT_BADGE } from "@/lib/status-tint";
 
 const ANY_OPTION = "any";
 const CLIENT_REQUEST_CONFIRM_LABEL =
@@ -93,13 +94,13 @@ interface EmployeeOption {
 
 function getStatusBadge(entry: WaitingListEntry) {
   if (entry.accepted === true) {
-    return <Badge className="bg-green-500 text-white">Zaakceptowane</Badge>;
+    return <Badge className={TINT_BADGE.success}>Zaakceptowane</Badge>;
   }
   if (entry.accepted === false) {
     return <Badge variant="destructive">Odrzucone</Badge>;
   }
   if (entry.notifiedAt) {
-    return <Badge className="bg-yellow-500 text-white">Powiadomiony</Badge>;
+    return <Badge className={TINT_BADGE.warning}>Powiadomiony</Badge>;
   }
   return <Badge variant="secondary">Oczekuje</Badge>;
 }
@@ -474,12 +475,12 @@ function WaitingListPageInner() {
                     <Bell className="w-3 h-3" />
                     Powiadomiono: {formatDate(entry.notifiedAt)}
                     {entry.accepted === true && (
-                      <span className="flex items-center gap-1 text-green-600 ml-2">
+                      <span className="flex items-center gap-1 text-success ml-2">
                         <Check className="w-3 h-3" /> Zaakceptowane
                       </span>
                     )}
                     {entry.accepted === false && (
-                      <span className="flex items-center gap-1 text-red-600 ml-2">
+                      <span className="flex items-center gap-1 text-destructive ml-2">
                         <X className="w-3 h-3" /> Odrzucone
                       </span>
                     )}

@@ -90,7 +90,7 @@ export function ProactiveSuggestions() {
     return (
       <Card>
         <CardContent className="py-12 text-center">
-          <Sparkles className="h-10 w-10 text-green-500 mx-auto mb-3" />
+          <Sparkles className="h-10 w-10 text-success mx-auto mb-3" />
           <h3 className="font-medium mb-1">Wszystko wyglada swietnie!</h3>
           <p className="text-sm text-muted-foreground">
             Nie znaleziono zadnych pilnych sugestii. Twoj salon dziala
