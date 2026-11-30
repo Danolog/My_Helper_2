@@ -1,9 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { RefreshCw } from "lucide-react";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { DateRangeFilter } from "@/components/reports/date-range-filter";
+import { ReportSkeleton } from "@/components/skeletons";
 import { ComparisonPeriodFilter } from "./_components/comparison-period-filter";
 import { EmployeeFilterCard } from "./_components/employee-filter-card";
 import { PeriodComparisonCard } from "./_components/period-comparison-card";
@@ -92,12 +92,7 @@ function CancellationReportPageInner() {
 
       {/* Loading */}
       {(salonLoading || loading) && (
-        <div className="flex justify-center items-center py-12">
-          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">
-            Generowanie raportu...
-          </span>
-        </div>
+        <ReportSkeleton />
       )}
 
       {/* Report content */}

@@ -13,6 +13,7 @@ import {
   Plus,
 } from "lucide-react";
 import { NetworkErrorHandler } from "@/components/network-error-handler";
+import { ListSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -72,9 +73,7 @@ export function ClientList({
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-48">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <ListSkeleton label="Ładowanie klientów…" />
     );
   }
 

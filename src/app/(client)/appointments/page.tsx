@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { SessionCheckError } from "@/components/client/session-check-error";
+import { ListSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -163,9 +164,7 @@ export default function ClientAppointmentsPage() {
   if (isPending || loading || signedOut) {
     return (
       <div className="container mx-auto p-6">
-        <div className="flex justify-center items-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-        </div>
+        <ListSkeleton rows={4} withAvatar={false} label="Ładowanie wizyt…" />
       </div>
     );
   }

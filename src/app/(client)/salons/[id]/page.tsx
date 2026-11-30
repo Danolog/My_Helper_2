@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { PageSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { isModuleFrozen } from "@/lib/features";
 import { SalonBookingCta } from "./_components/SalonBookingCta";
@@ -27,11 +28,7 @@ export default function SalonProfilePage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto p-6">
-        <div className="text-center py-12 text-muted-foreground">
-          Ladowanie profilu salonu...
-        </div>
-      </div>
+      <PageSkeleton variant="detail" label="Ładowanie profilu salonu…" />
     );
   }
 

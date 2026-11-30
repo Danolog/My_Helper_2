@@ -6,6 +6,7 @@ import { Lock, Users, Clock, UserPlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { useSalonRole } from "@/components/dashboard/role-provider";
+import { FormSkeleton, ListSkeleton, PageSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -247,9 +248,7 @@ function EmployeesPageInner() {
 
   if (isPending) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <PageSkeleton variant="list" withAction label="Ładowanie pracowników…" />
     );
   }
 
@@ -294,9 +293,7 @@ function EmployeesPageInner() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center items-center h-48">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-        </div>
+        <ListSkeleton label="Ładowanie pracowników…" />
       ) : employees.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
@@ -373,9 +370,7 @@ function EmployeesPageInner() {
           </DialogHeader>
 
           {editLoading ? (
-            <div className="flex justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-            </div>
+            <FormSkeleton fields={6} label="Ładowanie danych pracownika…" className="py-2" />
           ) : editData ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">

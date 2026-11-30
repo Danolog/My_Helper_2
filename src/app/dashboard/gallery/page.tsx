@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus, Loader2, Image as ImageIcon, Folder, FolderPlus } from "lucide-react";
+import { ArrowLeft, Plus, Image as ImageIcon, Folder, FolderPlus } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import {
   GalleryToolbar,
@@ -16,6 +16,7 @@ import {
   PhotoEnhanceDialog,
 } from "@/components/gallery";
 import type { GalleryPhoto, Employee, Service, Album } from "@/components/gallery";
+import { PageSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -244,9 +245,7 @@ function GalleryPageInner() {
 
   if (isPending || salonLoading) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <Loader2 className="w-6 h-6 animate-spin" />
-      </div>
+      <PageSkeleton variant="grid" withAction label="Ładowanie galerii…" />
     );
   }
 

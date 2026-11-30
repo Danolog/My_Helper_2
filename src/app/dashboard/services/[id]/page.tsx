@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
+import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { EmployeeAssignmentCard } from "./_components/employee-assignment-card";
@@ -85,9 +86,7 @@ function ServiceDetailPageInner() {
   // Loading state
   if (isPending || salonLoading || loading) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <PageSkeleton variant="detail" label="Ładowanie usługi…" />
     );
   }
 

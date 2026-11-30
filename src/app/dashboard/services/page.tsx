@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Lock, Scissors, FolderOpen } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
+import { PageSkeleton } from "@/components/skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
@@ -40,9 +41,7 @@ function ServicesPageInner() {
 
   if (isPending || salonLoading) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <PageSkeleton variant="list" withAction label="Ładowanie usług…" />
     );
   }
 

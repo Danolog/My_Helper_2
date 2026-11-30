@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Lock, CalendarPlus } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
+import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { BookingModeToggle } from "./_components/booking-mode-toggle";
@@ -38,9 +39,7 @@ function BookingPageInner() {
 
   if (isPending) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <PageSkeleton variant="grid" label="Ładowanie rezerwacji…" />
     );
   }
 

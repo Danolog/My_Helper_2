@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Search, MapPin, Phone, Star, Heart, Scissors, ArrowRight, Clock } from "lucide-react";
 import { NetworkErrorHandler } from "@/components/network-error-handler";
+import { CardGridSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -181,9 +182,7 @@ export default function SalonsListPage() {
   if (loading) {
     return (
       <div className="container mx-auto p-6">
-        <div className="text-center py-12 text-muted-foreground">
-          Ladowanie salonow...
-        </div>
+        <CardGridSkeleton size="media" label="Ładowanie salonów…" />
       </div>
     );
   }

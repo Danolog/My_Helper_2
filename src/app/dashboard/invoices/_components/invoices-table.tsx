@@ -4,7 +4,6 @@ import Link from "next/link";
 import {
   FileText,
   Search,
-  RefreshCw,
   ChevronDown,
   ChevronUp,
   Receipt,
@@ -15,6 +14,7 @@ import {
   Hash,
   Eye,
 } from "lucide-react";
+import { TableSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,9 +44,7 @@ export function InvoicesTable({
 }: InvoicesTableProps) {
   if (loading) {
     return (
-      <div className="flex justify-center py-12">
-        <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
+      <TableSkeleton columns={6} label="Ładowanie faktur…" />
     );
   }
 

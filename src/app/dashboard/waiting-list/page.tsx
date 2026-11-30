@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ModuleGate } from "@/components/dashboard/module-gate";
+import { ListSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -403,9 +404,7 @@ function WaitingListPageInner() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-        </div>
+        <ListSkeleton label="Ładowanie listy oczekujących…" />
       ) : entries.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground">

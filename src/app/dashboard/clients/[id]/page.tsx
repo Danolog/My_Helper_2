@@ -27,6 +27,7 @@ import {
   serializeCommaSeparated,
 } from "@/components/clients/utils";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
+import { PageSkeleton } from "@/components/skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { mutationFetch } from "@/lib/api-client";
@@ -267,9 +268,7 @@ export default function ClientProfilePage() {
 
   if (isPending || salonLoading || loading) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <PageSkeleton variant="detail" label="Ładowanie profilu klienta…" />
     );
   }
 

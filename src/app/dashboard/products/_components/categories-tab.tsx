@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Edit, Trash2, Tag, FolderOpen } from "lucide-react";
+import { ListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ProductCategory } from "../_types";
@@ -41,9 +42,7 @@ export function CategoriesTab({
       </div>
 
       {categoriesLoading ? (
-        <div className="flex justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-        </div>
+        <ListSkeleton rows={4} withAvatar={false} label="Ładowanie kategorii…" />
       ) : categories.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">

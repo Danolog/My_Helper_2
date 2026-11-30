@@ -7,7 +7,6 @@ import {
   Download,
   Users,
   Clock,
-  RefreshCw,
   BarChart3,
   DollarSign,
   Briefcase,
@@ -16,6 +15,7 @@ import { FileText } from "lucide-react";
 import { toast } from "sonner";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { DateRangeFilter } from "@/components/reports/date-range-filter";
+import { ReportSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -260,12 +260,7 @@ function EmployeeOccupancyReportPageInner() {
 
       {/* Loading */}
       {(salonLoading || loading) && (
-        <div className="flex justify-center items-center py-12">
-          <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">
-            Generowanie raportu...
-          </span>
-        </div>
+        <ReportSkeleton />
       )}
 
       {/* Report content */}
