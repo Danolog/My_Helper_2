@@ -48,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
+import { TINT_BADGE } from "@/lib/status-tint";
 
 const ANY_OPTION = "any";
 const CLIENT_REQUEST_CONFIRM_LABEL =
@@ -93,13 +94,13 @@ interface EmployeeOption {
 
 function getStatusBadge(entry: WaitingListEntry) {
   if (entry.accepted === true) {
-    return <Badge className="bg-success text-success-foreground hover:bg-success">Zaakceptowane</Badge>;
+    return <Badge className={TINT_BADGE.success}>Zaakceptowane</Badge>;
   }
   if (entry.accepted === false) {
     return <Badge variant="destructive">Odrzucone</Badge>;
   }
   if (entry.notifiedAt) {
-    return <Badge className="bg-warning text-warning-foreground hover:bg-warning">Powiadomiony</Badge>;
+    return <Badge className={TINT_BADGE.warning}>Powiadomiony</Badge>;
   }
   return <Badge variant="secondary">Oczekuje</Badge>;
 }

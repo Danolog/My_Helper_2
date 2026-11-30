@@ -230,7 +230,7 @@ export function AnalyticsSummary({
                     key={idx}
                     className="flex items-center justify-between text-xs"
                   >
-                    <span className="truncate text-destructive">{p.name}</span>
+                    <span className="truncate text-warning">{p.name}</span>
                     <span className="text-muted-foreground ml-2">
                       {p.quantity} {p.unit || "szt."}
                     </span>

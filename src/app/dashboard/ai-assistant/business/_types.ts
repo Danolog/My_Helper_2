@@ -154,21 +154,24 @@ export const DEFAULT_SEVERITY_STYLE = {
 // Style constants for suggestion types and priorities
 // ────────────────────────────────────────────────────────────
 
+// Znaczenie, nie stary kolor: "warning" = ostrzeżenie (bursztyn, jak SEVERITY_STYLES.warning),
+// "insight" = informacja (info). "action" też jest info — typy nie mają osobnego tokenu,
+// a rozróżnia je ikona; decyzja o odrębnym kolorze akcji należy do Mili.
 export const SUGGESTION_COLORS: Record<string, string> = {
-  warning: "border-destructive/40 bg-destructive/10",
+  warning: "border-warning/40 bg-warning/10",
   opportunity:
     "border-success/40 bg-success/10",
   action:
     "border-info/40 bg-info/10",
   insight:
-    "border-warning/40 bg-warning/10",
+    "border-info/40 bg-info/10",
 };
 
 export const SUGGESTION_ICON_COLORS: Record<string, string> = {
-  warning: "text-destructive",
+  warning: "text-warning",
   opportunity: "text-success",
   action: "text-info",
-  insight: "text-warning",
+  insight: "text-info",
 };
 
 export const PRIORITY_BADGES: Record<string, string> = {

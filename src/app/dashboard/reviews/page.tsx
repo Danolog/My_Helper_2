@@ -406,7 +406,7 @@ function ReviewModerationPageInner() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="text-xs text-destructive hover:text-destructive/80"
+                          className="text-xs border-destructive/30 text-destructive hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] dark:hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] hover:text-destructive"
                           onClick={() => handleDeleteResponse(review.id)}
                           disabled={savingId === review.id}
                         >

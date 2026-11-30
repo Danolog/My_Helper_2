@@ -249,12 +249,12 @@ export function BusinessAlerts() {
           </p>
           <div className="flex items-center gap-1.5">
             {counts.critical > 0 && (
-              <Badge className="bg-destructive text-destructive-foreground text-[10px] px-1.5 py-0">
+              <Badge className="bg-destructive text-destructive-foreground hover:bg-destructive text-[10px] px-1.5 py-0">
                 {counts.critical} krytycznych
               </Badge>
             )}
             {counts.warning > 0 && (
-              <Badge className="bg-warning text-warning-foreground text-[10px] px-1.5 py-0">
+              <Badge className="bg-warning text-warning-foreground hover:bg-warning text-[10px] px-1.5 py-0">
                 {counts.warning} ostrzezen
               </Badge>
             )}
