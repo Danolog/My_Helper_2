@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { getWeekDays, isSameDay } from "@/lib/date-utils";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
-import { getNowLineTop, NowIndicator, useCurrentTime } from "./now-indicator";
+import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
 
 interface WeekTimeGridProps {
   weekStart: Date;
@@ -25,6 +25,11 @@ interface WeekTimeGridProps {
 
 const DAY_NAMES = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Ndz"];
 
+// Noop drag handlers for CalendarEventComponent (drag disabled in week view). Module-level, so
+// they keep their identity across renders and the memoised event component can skip re-renders.
+const noopDragStart = () => {};
+const noopDragEnd = () => {};
+
 export function WeekTimeGrid({
   weekStart,
   employees,
@@ -41,8 +46,9 @@ export function WeekTimeGrid({
   slotDuration = 30,
 }: WeekTimeGridProps) {
   const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
-  // Ticking clock (not a frozen "today"), so the highlight and the "now" line survive midnight
-  const now = useCurrentTime();
+  // Refreshed at midnight (not frozen at mount), so the "today" highlight survives midnight
+  // while the grid renders once a day; the minute clock lives in <NowLine> only
+  const today = useToday();
 
   // Generate time slots (shared for every day column)
   const timeSlots: TimeSlot[] = useMemo(() => {
@@ -67,6 +73,17 @@ export function WeekTimeGrid({
   }, [weekStart, startHour, endHour, slotDuration]);
 
   const slotHeight = (slotDuration / 30) * 40;
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  useScrollToNowOnOpen({
+    containerRef: scrollContainerRef,
+    days: weekDays,
+    scrollKey: weekStart.toDateString(),
+    startHour,
+    endHour,
+    slotDuration,
+    slotHeight,
+  });
 
   // Group events by day
   const eventsByDay = useMemo(() => {
@@ -211,10 +228,6 @@ export function WeekTimeGrid({
     };
   };
 
-  // Noop drag handlers for CalendarEventComponent (drag disabled in week view)
-  const noopDragStart = () => {};
-  const noopDragEnd = () => {};
-
   return (
     <div className="flex flex-col border border-border rounded-lg overflow-hidden bg-background">
       {/* Header row: time label + 7 day columns */}
@@ -223,7 +236,7 @@ export function WeekTimeGrid({
           Czas
         </div>
         {weekDays.map((day, i) => {
-          const isToday = isSameDay(day, now);
+          const isToday = isSameDay(day, today);
           return (
             <div
               key={i}
@@ -244,7 +257,7 @@ export function WeekTimeGrid({
       </div>
 
       {/* Grid body */}
-      <div className="flex flex-1 overflow-auto">
+      <div ref={scrollContainerRef} className="flex flex-1 overflow-auto">
         {/* Time labels */}
         <div className="w-16 flex-shrink-0 border-r border-border">
           {timeSlots.map((slot, idx) => (
@@ -263,8 +276,7 @@ export function WeekTimeGrid({
           const dayEvents = eventsByDay.get(dayIdx) || [];
           const dayBlocks = blocksByDay.get(dayIdx) || [];
           const layoutItems = layoutEvents(dayEvents);
-          const isToday = isSameDay(day, now);
-          const nowLineTop = getNowLineTop({ now, day, startHour, endHour, slotDuration, slotHeight });
+          const isToday = isSameDay(day, today);
 
           return (
             <div
@@ -366,9 +378,15 @@ export function WeekTimeGrid({
                 );
               })}
 
-              {/* Only today's column gets a line, so it can drive the scroll on its own */}
-              {nowLineTop !== null && (
-                <NowIndicator top={nowLineTop} autoScroll scrollKey={day.toDateString()} />
+              {/* Only today's column mounts a line, so the week runs a single minute clock */}
+              {isToday && (
+                <NowLine
+                  day={day}
+                  startHour={startHour}
+                  endHour={endHour}
+                  slotDuration={slotDuration}
+                  slotHeight={slotHeight}
+                />
               )}
             </div>
           );

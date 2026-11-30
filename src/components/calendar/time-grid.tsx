@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
-import { getNowLineTop, NowIndicator, useCurrentTime } from "./now-indicator";
+import { NowLine, useScrollToNowOnOpen } from "./now-indicator";
 
 interface TimeGridProps {
   date: Date;
@@ -68,10 +68,19 @@ export function TimeGrid({
   // Calculate slot height (30 min = 40px)
   const slotHeight = (slotDuration / 30) * 40;
 
-  // "Now" line: one shared clock for every employee column (all columns show the same day)
-  const now = useCurrentTime();
-  const nowLineTop = getNowLineTop({ now, day: date, startHour, endHour, slotDuration, slotHeight });
-  const scrollKey = date.toDateString();
+  // "Now" line: the clock lives in <NowLine>, so the grid itself does not re-render every minute
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const gridBodyRef = useRef<HTMLDivElement>(null);
+  useScrollToNowOnOpen({
+    containerRef: scrollContainerRef,
+    contentRef: gridBodyRef,
+    days: [date],
+    scrollKey: date.toDateString(),
+    startHour,
+    endHour,
+    slotDuration,
+    slotHeight,
+  });
 
   // Build schedule lookup: employeeId -> { startTime, endTime } for this day
   const dayOfWeek = date.getDay(); // 0=Sun, 1=Mon, etc.
@@ -175,7 +184,7 @@ export function TimeGrid({
   };
 
   return (
-    <div className="border border-border rounded-lg overflow-auto bg-background" role="grid" aria-label="Kalendarz wizyt">
+    <div ref={scrollContainerRef} className="border border-border rounded-lg overflow-auto bg-background" role="grid" aria-label="Kalendarz wizyt">
       <div className="flex flex-col min-w-fit">
       {/* Header with employee names */}
       <div className="flex border-b border-border bg-muted/50 sticky top-0 z-10">
@@ -205,7 +214,7 @@ export function TimeGrid({
       </div>
 
       {/* Time slots grid */}
-      <div className="flex flex-1">
+      <div ref={gridBodyRef} className="flex flex-1 relative">
         {/* Time labels column */}
         <div className="w-20 flex-shrink-0 border-r border-border sticky left-0 bg-background z-[5]">
           {timeSlots.map((slot, index) => (
@@ -220,7 +229,7 @@ export function TimeGrid({
         </div>
 
         {/* Employee columns */}
-        {employees.map((employee, employeeIndex) => {
+        {employees.map((employee) => {
           const employeeEvents = getEmployeeEvents(employee.id);
           const employeeBlocks = getEmployeeTimeBlocks(employee.id);
           const empDayOff = isDayOff(employee.id);
@@ -337,17 +346,19 @@ export function TimeGrid({
                   </div>
                 );
               })}
-
-              {nowLineTop !== null && (
-                <NowIndicator
-                  top={nowLineTop}
-                  autoScroll={employeeIndex === 0}
-                  scrollKey={scrollKey}
-                />
-              )}
             </div>
           );
         })}
+
+        {/* One line across all employee columns (they all show the same day), after the time labels */}
+        <NowLine
+          day={date}
+          startHour={startHour}
+          endHour={endHour}
+          slotDuration={slotDuration}
+          slotHeight={slotHeight}
+          className="left-20 right-0"
+        />
       </div>
       </div>
     </div>
