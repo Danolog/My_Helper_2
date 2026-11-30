@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { aiGeneratedMedia, salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -133,9 +134,13 @@ export type TrackedAIUsageProvider = (typeof TRACKED_AI_USAGE_PROVIDERS)[number]
  * Non-blocking — database errors are logged but never propagated to the caller.
  * A `type`/`provider` outside the allowlists above is a programming error:
  * nothing is written, one `logger.error` is emitted and the promise still
- * resolves. Callers use `void trackAIUsage(...)`, so a rejection would be
- * unhandled — Node ends the process on those by default, and we do not rely
+ * resolves. Most callers use `void trackAIUsage(...)` (czat trzyma obietnicę
+ * id do `recordAIUsageTokens`), so a rejection would be unhandled — Node ends the process on those by default, and we do not rely
  * on the Next.js handler to catch it (decyzja produktowa, #117).
+ *
+ * Zwraca id zapisanego wiersza (do późniejszego dopisania tokenów przez
+ * `recordAIUsageTokens`) albo `undefined`, gdy nic nie zapisano. Id powstaje
+ * po stronie aplikacji, więc wołający zna je bez `RETURNING`.
  *
  * @param salonId  - Salon that initiated the AI call
  * @param feature  - Feature identifier for grouping (e.g. "auto_summary", "search")
@@ -146,7 +151,7 @@ export async function trackAIUsage(
   feature: string,
   metadata?: Record<string, unknown>,
   options?: { type?: TrackedAIUsageType; provider?: TrackedAIUsageProvider },
-): Promise<void> {
+): Promise<string | undefined> {
   const type: unknown = options?.type ?? "text";
   const provider: unknown = options?.provider ?? CHAT_PROVIDER_ID;
   if (
@@ -159,13 +164,16 @@ export async function trackAIUsage(
       type: String(type).slice(0, 64),
       provider: String(provider).slice(0, 64),
     });
-    return;
+    return undefined;
   }
   // `forSalon` w `try`: pusty salonId rzuca synchronicznie, a ta funkcja nigdy
-  // nie rzuca (wołający używają `void trackAIUsage(...)`).
+  // nie rzuca (większość wołających używa `void trackAIUsage(...)`, czat trzyma
+  // obietnicę id bez `catch`).
   try {
+    const id = crypto.randomUUID();
     await forSalon(salonId).raw((tx) =>
       tx.insert(aiGeneratedMedia).values({
+        id,
         salonId,
         type: type as TrackedAIUsageType,
         provider: provider as TrackedAIUsageProvider,
@@ -174,7 +182,85 @@ export async function trackAIUsage(
         metadata: { feature, ...metadata },
       }),
     );
+    return id;
   } catch (error) {
-    logger.warn("[AI] Failed to track usage", { error, feature });
+    // Bez obiektu błędu: błąd zapytania może nieść jego parametry (metadata).
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.warn("[AI] Failed to track usage", { feature, errorName, code: errorCode });
+    return undefined;
+  }
+}
+
+/** Tokeny jednego wywołania modelu (pola `LanguageModelUsage` z AI SDK). */
+export type AIUsageTokens = {
+  inputTokens?: number | undefined;
+  outputTokens?: number | undefined;
+  reasoningTokens?: number | undefined;
+  totalTokens?: number | undefined;
+};
+
+const USAGE_TOKEN_KEYS = [
+  "inputTokens",
+  "outputTokens",
+  "reasoningTokens",
+  "totalTokens",
+] as const;
+
+/**
+ * Tylko znane pola z nieujemną liczbą całkowitą. Typ nie chroni przed
+ * `NaN` ani przed dodatkowymi polami z SDK, a do bazy idą wyłącznie liczby.
+ */
+function pickUsageTokens(usage: AIUsageTokens | undefined): AIUsageTokens | null {
+  if (!usage || typeof usage !== "object") return null;
+  const picked: AIUsageTokens = {};
+  for (const key of USAGE_TOKEN_KEYS) {
+    const value: unknown = usage[key];
+    if (typeof value === "number" && Number.isInteger(value) && value >= 0) {
+      picked[key] = value;
+    }
+  }
+  return Object.keys(picked).length > 0 ? picked : null;
+}
+
+/**
+ * Dopisuje rzeczywiste zużycie tokenów do `metadata.usage` wiersza z
+ * `trackAIUsage` (tokeny znane dopiero po zakończeniu strumienia). Służy
+ * kalibracji szacunku kosztu; budżet nadal liczy stały koszt z `COST_MAP`.
+ *
+ * Nigdy nie rzuca: błąd zapisu nie może zepsuć odpowiedzi czatu. W logu tylko
+ * id wiersza i nazwa/kod błędu — bez obiektu błędu, który mógłby nieść
+ * parametry zapytania. Brak liczb w `usage` → nic nie zapisuje.
+ * UPDATE ma warunek salonu obok id wiersza (filtr aplikacyjny obok RLS).
+ */
+export async function recordAIUsageTokens(
+  salonId: string,
+  usageId: string,
+  usage: AIUsageTokens | undefined,
+): Promise<void> {
+  const tokens = pickUsageTokens(usage);
+  if (!tokens || !usageId) return;
+  try {
+    // `||` na JSONB dokłada klucz `usage` i zostawia resztę metadata.
+    const patch = JSON.stringify({ usage: tokens });
+    await forSalon(salonId).raw((tx) =>
+      tx
+        .update(aiGeneratedMedia)
+        .set({
+          metadata: sql`coalesce(${aiGeneratedMedia.metadata}, '{}'::jsonb) || ${patch}::jsonb`,
+        })
+        .where(
+          and(
+            eq(aiGeneratedMedia.id, usageId),
+            eq(aiGeneratedMedia.salonId, salonId),
+          ),
+        ),
+    );
+  } catch (error) {
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.warn("[AI] Failed to record usage tokens", {
+      usageId,
+      errorName,
+      code: errorCode,
+    });
   }
 }

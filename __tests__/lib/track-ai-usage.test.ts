@@ -8,19 +8,23 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockValues, mockInsert, mockForSalon } = vi.hoisted(() => {
+const { mockValues, mockInsert, mockForSalon, mockUpdate, mockSet, mockWhere } = vi.hoisted(() => {
   const mockValues = vi.fn().mockResolvedValue(undefined);
   const mockInsert = vi.fn(() => ({ values: mockValues }));
+  const mockWhere = vi.fn().mockResolvedValue(undefined);
+  const mockSet = vi.fn(() => ({ where: mockWhere }));
+  const mockUpdate = vi.fn((_table: unknown) => ({ set: mockSet }));
   // Atrapa bramy: jak prawdziwa rzuca synchronicznie przy pustym salonId,
   // a zapytanie dostaje klienta transakcyjnego (`tx`), nie surowe `db`.
   const mockForSalon = vi.fn((salonId: string) => {
     if (!salonId) throw new Error("repository.forSalon: salonId wymagany");
     return {
       salonId,
-      raw: (fn: (tx: unknown) => unknown) => fn({ insert: () => mockInsert() }),
+      raw: (fn: (tx: unknown) => unknown) =>
+        fn({ insert: () => mockInsert(), update: (table: unknown) => mockUpdate(table) }),
     };
   });
-  return { mockValues, mockInsert, mockForSalon };
+  return { mockValues, mockInsert, mockForSalon, mockUpdate, mockSet, mockWhere };
 });
 
 vi.mock("@/lib/server/repository", () => ({
@@ -34,14 +38,18 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 import { CHAT_PROVIDER_ID as MODEL_CHAT_PROVIDER_ID } from "@/lib/ai/model";
 import {
+  recordAIUsageTokens,
   trackAIUsage,
   TRACKED_AI_USAGE_PROVIDERS,
   TRACKED_AI_USAGE_TYPES,
 } from "@/lib/ai/helpers";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
+import { aiGeneratedMedia } from "@/lib/schema";
 
 describe("trackAIUsage", () => {
   beforeEach(() => {
@@ -164,7 +172,7 @@ describe("trackAIUsage", () => {
           mockValues.mockClear();
           await expect(
             trackAIUsage("salon-1", "f", {}, { type, provider }),
-          ).resolves.toBeUndefined();
+          ).resolves.toEqual(expect.any(String));
           expect(mockValues).toHaveBeenCalledWith(
             expect.objectContaining({ type, provider }),
           );
@@ -241,6 +249,15 @@ describe("trackAIUsage", () => {
     await expect(trackAIUsage("salon-1", "chat")).resolves.toBeUndefined();
   });
 
+  it("zwraca id zapisanego wiersza (to samo id trafia do INSERT)", async () => {
+    const id = await trackAIUsage("salon-1", "business_chat");
+
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ id }));
+    // Każde wywołanie ma własne id.
+    expect(await trackAIUsage("salon-1", "business_chat")).not.toBe(id);
+  });
+
   describe("zapis przez forSalon (rozdzielenie salonów)", () => {
     it("zapis idzie przez forSalon z salonId wołającego, raz", async () => {
       await trackAIUsage("salon-1", "search");
@@ -268,6 +285,120 @@ describe("trackAIUsage", () => {
         "[AI] Failed to track usage",
         expect.objectContaining({ feature: "chat" }),
       );
+      const fields = vi.mocked(logger.warn).mock.calls[0]![1] as Record<string, unknown>;
+      expect(fields).not.toHaveProperty("error");
     });
+  });
+});
+
+describe("recordAIUsageTokens — dopisanie tokenów do metadata", () => {
+  const dialect = new PgDialect();
+  const render = (value: unknown) => dialect.sqlToQuery(value as SQL);
+  const USAGE_ID = "11111111-1111-4111-8111-111111111111";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("tokeny dopisane pod metadata.usage, przez forSalon salonu wołającego", async () => {
+    await recordAIUsageTokens("salon-1", USAGE_ID, {
+      inputTokens: 8000,
+      outputTokens: 1500,
+      reasoningTokens: 300,
+      totalTokens: 9500,
+    });
+
+    expect(mockForSalon).toHaveBeenCalledTimes(1);
+    expect(mockForSalon).toHaveBeenCalledWith("salon-1");
+    expect(mockUpdate).toHaveBeenCalledWith(aiGeneratedMedia);
+    const { metadata } = (mockSet.mock.calls[0] as unknown as [{ metadata: SQL }])[0];
+    const query = render(metadata);
+    // Scalanie JSONB: reszta metadata (feature, messageCount) zostaje.
+    expect(query.sql).toContain("||");
+    expect(query.sql).toContain("::jsonb");
+    expect(query.params).toEqual([
+      JSON.stringify({
+        usage: { inputTokens: 8000, outputTokens: 1500, reasoningTokens: 300, totalTokens: 9500 },
+      }),
+    ]);
+  });
+
+  it("UPDATE ma warunek id wiersza ORAZ salonu", async () => {
+    await recordAIUsageTokens("salon-1", USAGE_ID, { inputTokens: 1, outputTokens: 1, totalTokens: 2 });
+
+    expect(mockWhere).toHaveBeenCalledTimes(1);
+    const query = render(mockWhere.mock.calls[0]![0]);
+    expect(query.sql).toMatch(/"ai_generated_media"\."id" = \$\d+ and "ai_generated_media"\."salon_id" = \$\d+/);
+    expect(query.params).toEqual([USAGE_ID, "salon-1"]);
+  });
+
+  it("bez reasoningTokens: zapis tylko obecnych pól", async () => {
+    await recordAIUsageTokens("salon-1", USAGE_ID, {
+      inputTokens: 10,
+      outputTokens: 3,
+      reasoningTokens: undefined,
+      totalTokens: 13,
+    });
+
+    const { metadata } = (mockSet.mock.calls[0] as unknown as [{ metadata: SQL }])[0];
+    expect(render(metadata).params).toEqual([
+      JSON.stringify({ usage: { inputTokens: 10, outputTokens: 3, totalTokens: 13 } }),
+    ]);
+  });
+
+  it("pola spoza listy i wartości nieliczbowe nie trafiają do bazy", async () => {
+    await recordAIUsageTokens("salon-1", USAGE_ID, {
+      inputTokens: Number.NaN,
+      outputTokens: -1,
+      totalTokens: 5,
+      cachedInputTokens: 4,
+      text: "treść rozmowy",
+    } as unknown as Parameters<typeof recordAIUsageTokens>[2]);
+
+    const { metadata } = (mockSet.mock.calls[0] as unknown as [{ metadata: SQL }])[0];
+    expect(render(metadata).params).toEqual([JSON.stringify({ usage: { totalTokens: 5 } })]);
+  });
+
+  it.each([
+    ["brak usage", undefined],
+    ["usage bez liczb", { inputTokens: undefined, outputTokens: undefined, totalTokens: undefined }],
+  ])("%s → bez zapisu i bez logu", async (_label, usage) => {
+    await expect(recordAIUsageTokens("salon-1", USAGE_ID, usage)).resolves.toBeUndefined();
+
+    expect(mockForSalon).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("puste id wiersza → bez zapisu", async () => {
+    await recordAIUsageTokens("salon-1", "", { totalTokens: 5 });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("błąd zapisu: obietnica rozwiązana, w logu tylko id wiersza i kod błędu", async () => {
+    const dbError = Object.assign(new Error("update failed: Ile zarobiłam w tym miesiącu?"), { code: "57014" });
+    mockWhere.mockRejectedValueOnce(dbError);
+
+    await expect(
+      recordAIUsageTokens("salon-1", USAGE_ID, { inputTokens: 1, outputTokens: 1, totalTokens: 2 }),
+    ).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith("[AI] Failed to record usage tokens", {
+      usageId: USAGE_ID,
+      errorName: "Error",
+      code: "57014",
+    });
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain("Ile zarobiłam");
+  });
+
+  it("pusty salonId (forSalon rzuca synchronicznie) → nie rzuca, log z id wiersza", async () => {
+    await expect(recordAIUsageTokens("", USAGE_ID, { totalTokens: 2 })).resolves.toBeUndefined();
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[AI] Failed to record usage tokens",
+      expect.objectContaining({ usageId: USAGE_ID }),
+    );
   });
 });
