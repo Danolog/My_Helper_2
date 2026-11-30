@@ -1,4 +1,4 @@
-import { Playfair_Display, DM_Sans } from "next/font/google";
+import { Figtree, Playfair_Display } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -21,8 +21,10 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
+// Figtree — font tekstu z wariantu „Pracownia” (makiety 3.1). Przez next/font,
+// więc plik fontu serwujemy sami (bez zewnętrznego arkusza Google, CSP bez zmian).
+const figtree = Figtree({
+  variable: "--font-figtree",
   subsets: ["latin", "latin-ext"],
   display: "swap",
 });
@@ -94,7 +96,7 @@ export default async function RootLayout({
   return (
     <html lang="pl" suppressHydrationWarning>
       <head>
-        <meta name="theme-color" content="#C4704B" />
+        <meta name="theme-color" content="#A9492A" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
         <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
@@ -108,7 +110,7 @@ export default async function RootLayout({
         />
       </head>
       <body
-        className={`${playfair.variable} ${dmSans.variable} font-[family-name:var(--font-dm-sans)] antialiased`}
+        className={`${playfair.variable} ${figtree.variable} font-[family-name:var(--font-figtree)] antialiased`}
       >
         <ThemeProvider
           attribute="class"

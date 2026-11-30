@@ -12,6 +12,7 @@ import { DashboardTodayAppointments } from "@/components/dashboard/dashboard-tod
 import { DashboardTrialBanner } from "@/components/dashboard/dashboard-trial-banner";
 import { SalonProfileBanner } from "@/components/dashboard/salon-profile-banner";
 import type { DashboardStats, UserSalon } from "@/components/dashboard/dashboard-types";
+import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -145,11 +146,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Dashboard</h1>
-      </div>
-
+    <PageShell title="Dashboard" width="wide">
       <DashboardTrialBanner />
 
       <SalonProfileBanner salon={salon} />
@@ -167,6 +164,6 @@ export default function DashboardPage() {
       <DashboardTodayAppointments stats={stats} statsLoading={statsLoading} statsError={statsError} />
 
       <DashboardEmployeesToday stats={stats} statsLoading={statsLoading} statsError={statsError} />
-    </div>
+    </PageShell>
   );
 }

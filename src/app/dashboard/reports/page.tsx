@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import {
-  ArrowLeft,
   BarChart3,
   DollarSign,
   Package,
@@ -17,7 +16,7 @@ import {
 } from "lucide-react";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
-import { Button } from "@/components/ui/button";
+import { PageShell } from "@/components/layout/page-shell";
 import { BASIC_REPORT_SLUGS } from "@/lib/features";
 
 const REPORT_GROUPS = [
@@ -135,24 +134,14 @@ function ReportsHubPageInner() {
       })).filter((group) => group.items.length > 0);
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <BarChart3 className="h-6 w-6 text-primary" />
-            Raporty
-          </h1>
-          <p className="text-muted-foreground">
-            Analizuj wyniki salonu i podejmuj lepsze decyzje
-          </p>
-        </div>
-      </div>
-
+    <PageShell
+      title="Raporty"
+      description="Analizuj wyniki salonu i podejmuj lepsze decyzje"
+      icon={BarChart3}
+      backHref="/dashboard"
+      backLabel="Wróć do pulpitu"
+      width="wide"
+    >
       <div className="space-y-8">
         {groups.map((group) => (
           <div key={group.title}>
@@ -182,6 +171,6 @@ function ReportsHubPageInner() {
           </div>
         ))}
       </div>
-    </div>
+    </PageShell>
   );
 }

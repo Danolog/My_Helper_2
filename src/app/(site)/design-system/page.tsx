@@ -311,7 +311,7 @@ export default function DesignSystemPage() {
             </span>
           </h1>
 
-          <p className="text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed font-[family-name:var(--font-dm-sans)]" style={{ color: "#6B5B4D" }}>
+          <p className="text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed font-[family-name:var(--font-figtree)]" style={{ color: "#6B5B4D" }}>
             A comprehensive visual language crafted for premium salon
             management. Every color, typeface, and component is designed to
             convey warmth, trust, and sophistication.
@@ -526,7 +526,7 @@ export default function DesignSystemPage() {
           <Card className="overflow-hidden">
             <CardHeader className="pb-4">
               <p
-                className="font-[family-name:var(--font-dm-sans)] text-8xl font-light leading-none mb-4"
+                className="font-[family-name:var(--font-figtree)] text-8xl font-light leading-none mb-4"
                 style={{ color: "#C17A4A" }}
               >
                 Aa
@@ -610,7 +610,7 @@ export default function DesignSystemPage() {
               </Badge>
             </div>
             <p
-              className="font-[family-name:var(--font-dm-sans)] text-xs font-semibold uppercase tracking-widest"
+              className="font-[family-name:var(--font-figtree)] text-xs font-semibold uppercase tracking-widest"
               style={{ color: "#C17A4A" }}
             >
               Curated Collection
@@ -627,7 +627,7 @@ export default function DesignSystemPage() {
                 DM Sans 400
               </Badge>
             </div>
-            <p className="font-[family-name:var(--font-dm-sans)] text-lg leading-relaxed max-w-2xl">
+            <p className="font-[family-name:var(--font-figtree)] text-lg leading-relaxed max-w-2xl">
               Experience the art of beauty with our carefully curated treatments.
               Each service is designed to rejuvenate your skin, lift your spirits,
               and leave you feeling absolutely radiant.
@@ -644,7 +644,7 @@ export default function DesignSystemPage() {
                 DM Sans 400
               </Badge>
             </div>
-            <p className="font-[family-name:var(--font-dm-sans)] text-base leading-relaxed max-w-2xl">
+            <p className="font-[family-name:var(--font-figtree)] text-base leading-relaxed max-w-2xl">
               Our team of certified professionals uses only the finest organic
               products to deliver results that exceed expectations. Book your
               appointment today and discover the difference.
@@ -661,7 +661,7 @@ export default function DesignSystemPage() {
                 DM Sans 400
               </Badge>
             </div>
-            <p className="font-[family-name:var(--font-dm-sans)] text-sm" style={{ color: "#6B5B4D" }}>
+            <p className="font-[family-name:var(--font-figtree)] text-sm" style={{ color: "#6B5B4D" }}>
               Available Mon-Sat &middot; 9:00 AM - 7:00 PM
             </p>
           </div>

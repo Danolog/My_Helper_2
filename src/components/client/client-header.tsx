@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Menu, Scissors, LogOut } from "lucide-react";
 import { UserProfile } from "@/components/auth/user-profile";
 import { Button } from "@/components/ui/button";
+import { ModeToggle } from "@/components/ui/mode-toggle";
 import {
   Sheet,
   SheetContent,
@@ -64,6 +65,7 @@ export function ClientHeader() {
 
         {/* Desktop right side */}
         <div className="hidden md:flex items-center gap-3">
+          <ModeToggle />
           {session ? (
             <UserProfile />
           ) : (
@@ -79,7 +81,8 @@ export function ClientHeader() {
         </div>
 
         {/* Mobile hamburger */}
-        <div className="md:hidden">
+        <div className="flex items-center gap-2 md:hidden">
+          <ModeToggle />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon">
