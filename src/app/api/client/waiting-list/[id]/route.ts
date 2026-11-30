@@ -46,7 +46,7 @@ export async function POST(
 
     if (!entry) {
       return NextResponse.json(
-        { success: false, error: "Wpis na liscie oczekujacych nie zostal znaleziony" },
+        { success: false, error: "Wpis na liście oczekujących nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -54,7 +54,7 @@ export async function POST(
     // Verify the entry belongs to a client linked to this user (by email)
     if (!userEmail || entry.client.email !== userEmail) {
       return NextResponse.json(
-        { success: false, error: "Brak dostepu do tego wpisu" },
+        { success: false, error: "Brak dostępu do tego wpisu" },
         { status: 403 }
       );
     }
@@ -64,7 +64,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: "Ten wpis nie zostal jeszcze powiadomiony o dostepnym terminie",
+          error: "Ten wpis nie został jeszcze powiadomiony o dostępnym terminie",
         },
         { status: 400 }
       );
@@ -78,7 +78,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: `Ten wpis zostal juz ${previousDecision}`,
+          error: `Ten wpis został już ${previousDecision}`,
         },
         { status: 409 }
       );
@@ -153,13 +153,13 @@ export async function POST(
       success: true,
       data: updatedEntry,
       message: accepted
-        ? "Termin zostal zaakceptowany. Skontaktuj sie z salonem, aby potwierdzic rezerwacje."
-        : "Termin zostal odrzucony.",
+        ? "Termin został zaakceptowany. Skontaktuj się z salonem, aby potwierdzić rezerwację."
+        : "Termin został odrzucony.",
     });
   } catch (error) {
     logger.error("[Client WaitingList API] POST [id] Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie zaktualizowac wpisu" },
+      { success: false, error: "Nie udało się zaktualizować wpisu" },
       { status: 500 }
     );
   }
@@ -191,7 +191,7 @@ export async function DELETE(
 
     if (!entry) {
       return NextResponse.json(
-        { success: false, error: "Wpis na liscie oczekujacych nie zostal znaleziony" },
+        { success: false, error: "Wpis na liście oczekujących nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -199,7 +199,7 @@ export async function DELETE(
     // Verify the entry belongs to a client linked to this user (by email)
     if (!userEmail || entry.client.email !== userEmail) {
       return NextResponse.json(
-        { success: false, error: "Brak dostepu do tego wpisu" },
+        { success: false, error: "Brak dostępu do tego wpisu" },
         { status: 403 }
       );
     }
@@ -214,12 +214,12 @@ export async function DELETE(
     return NextResponse.json({
       success: true,
       data: deletedEntry,
-      message: "Zostales usuniety z listy oczekujacych",
+      message: "Zostałeś usunięty z listy oczekujących",
     });
   } catch (error) {
     logger.error("[Client WaitingList API] DELETE Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie usunac wpisu" },
+      { success: false, error: "Nie udało się usunąć wpisu" },
       { status: 500 }
     );
   }

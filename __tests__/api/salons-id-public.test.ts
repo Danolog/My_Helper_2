@@ -429,7 +429,7 @@ describe("PUT /api/salons/[id]", () => {
   it("403 — cudzy salon (RLS po id widzi wiersz, właściciel się nie zgadza); bez zapisu", async () => {
     const res = await put(SALON_B);
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ success: false, error: "Brak uprawnien" });
+    expect(await res.json()).toEqual({ success: false, error: "Brak uprawnień" });
     expect(tables.salons!.find((s) => s.id === SALON_B)!.name).toBe("SalonB");
     expect(vi.mocked(forSalon)).toHaveBeenCalledTimes(1);
   });

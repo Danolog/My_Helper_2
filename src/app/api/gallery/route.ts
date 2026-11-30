@@ -33,7 +33,7 @@ export const GET = withApiHandler(
     }
     if (requestedSalonId && requestedSalonId !== ctx.salonId) {
       return NextResponse.json(
-        { success: false, error: "Brak dostepu do tego salonu" },
+        { success: false, error: "Brak dostępu do tego salonu" },
         { status: 403 }
       );
     }
@@ -42,7 +42,7 @@ export const GET = withApiHandler(
     // Filtry trafiają do kolumn uuid — śmieć dałby 500 z Postgresa.
     if ((employeeId && !isValidUuid(employeeId)) || (serviceId && !isValidUuid(serviceId))) {
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowy filtr" },
+        { success: false, error: "Nieprawidłowy filtr" },
         { status: 400 }
       );
     }
@@ -118,7 +118,7 @@ export const POST = withApiHandler(
       body.salonId !== ctx.salonId
     ) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -144,7 +144,7 @@ export const POST = withApiHandler(
           .from(employees)
           .where(and(eq(employees.id, employeeId), eq(employees.salonId, salonId)))
           .limit(1);
-        if (!emp) return { error: "Pracownik nie nalezy do salonu" } as const;
+        if (!emp) return { error: "Pracownik nie należy do salonu" } as const;
       }
       if (serviceId) {
         const [svc] = await tx
@@ -152,12 +152,12 @@ export const POST = withApiHandler(
           .from(services)
           .where(and(eq(services.id, serviceId), eq(services.salonId, salonId)))
           .limit(1);
-        if (!svc) return { error: "Usluga nie nalezy do salonu" } as const;
+        if (!svc) return { error: "Usługa nie należy do salonu" } as const;
       }
       // Plik przypięty już do innego wpisu tego salonu — DELETE jednego
       // kasowałby zdjęcie drugiego (kontekst salonu, RLS).
       if (await hasGalleryUrlConflict(tx, salonId, [beforePhotoUrl, afterPhotoUrl])) {
-        return { error: "Ten plik zdjecia jest juz uzyty w innym wpisie galerii" } as const;
+        return { error: "Ten plik zdjęcia jest już użyty w innym wpisie galerii" } as const;
       }
 
       const [photo] = await tx

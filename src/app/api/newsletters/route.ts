@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     const saved = result[0];
     if (!saved) {
       return Response.json(
-        { error: "Nie udalo sie zapisac newslettera" },
+        { error: "Nie udało się zapisać newslettera" },
         { status: 500 }
       );
     }
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   } catch (error) {
     logger.error("[Newsletter Save] Error", { error: error });
     return Response.json(
-      { error: "Blad podczas zapisywania newslettera" },
+      { error: "Błąd podczas zapisywania newslettera" },
       { status: 500 }
     );
   }

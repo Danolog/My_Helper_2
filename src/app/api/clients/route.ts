@@ -37,7 +37,7 @@ export const GET = withApiHandler(
     }
     if (ctx.role === "employee") {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -162,7 +162,7 @@ export const POST = withApiHandler(
     // Employee nie moze dodawac klientow.
     if (ctx.role === "employee" || salonId !== ctx.salonId) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }

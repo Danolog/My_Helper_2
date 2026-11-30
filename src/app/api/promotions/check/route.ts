@@ -138,7 +138,7 @@ export async function GET(request: Request) {
         originalPrice: servicePrice,
         discountAmount: Math.round(discountAmount * 100) / 100,
         finalPrice: Math.round(finalPrice * 100) / 100,
-        reason: `Promocja 2+1: ${discountPercent}% znizki na 3. wizyte!`,
+        reason: `Promocja 2+1: ${discountPercent}% zniżki na 3. wizytę!`,
       };
     });
 

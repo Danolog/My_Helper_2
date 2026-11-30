@@ -330,25 +330,25 @@ export async function GET(request: Request) {
       const BOM = "\uFEFF";
 
       // Summary section
-      csvRows.push("RAPORT OBCIAZENIA PRACOWNIKOW");
+      csvRows.push("RAPORT OBCIĄŻENIA PRACOWNIKÓW");
       csvRows.push(
         `Okres,${dateFrom || startDate.toISOString().split("T")[0]},-,${dateTo || endDate.toISOString().split("T")[0]}`
       );
-      csvRows.push(`Liczba pracownikow,${employeeMetrics.length}`);
-      csvRows.push(`Srednie obciazenie,${avgOccupancy.toFixed(1)}%`);
+      csvRows.push(`Liczba pracowników,${employeeMetrics.length}`);
+      csvRows.push(`Średnie obciążenie,${avgOccupancy.toFixed(1)}%`);
       csvRows.push(
-        `Laczne godziny dostepne,${totalAvailableHours.toFixed(1)} h`
+        `Łączne godziny dostępne,${totalAvailableHours.toFixed(1)} h`
       );
       csvRows.push(
-        `Laczne godziny wizyt,${totalAppointmentHours.toFixed(1)} h`
+        `Łączne godziny wizyt,${totalAppointmentHours.toFixed(1)} h`
       );
-      csvRows.push(`Laczny przychod,${totalRevenue.toFixed(2)} PLN`);
+      csvRows.push(`Łączny przychód,${totalRevenue.toFixed(2)} PLN`);
       csvRows.push("");
 
       // Employee details
-      csvRows.push("SZCZEGOLY WG PRACOWNIKA");
+      csvRows.push("SZCZEGÓŁY WG PRACOWNIKA");
       csvRows.push(
-        "Pracownik,Godziny dostepne,Godziny wizyt,Liczba wizyt,Obciazenie (%),Przychod (PLN),Wizyty zakonczone"
+        "Pracownik,Godziny dostępne,Godziny wizyt,Liczba wizyt,Obciążenie (%),Przychód (PLN),Wizyty zakończone"
       );
 
       for (const emp of employeeMetrics) {

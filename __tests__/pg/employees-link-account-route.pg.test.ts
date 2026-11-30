@@ -145,7 +145,7 @@ suite("PUT /api/employees/[id]/link-account: salony A i B, prawdziwy Postgres", 
       await route.PUT(putReq(ids.empA, emailOf(STAFF_B)), createRouteParams(ids.empA))
     );
     expect(status, JSON.stringify(body)).toBe(409);
-    expect(body.error).toBe("To konto jest juz przypisane do innego pracownika");
+    expect(body.error).toBe("To konto jest już przypisane do innego pracownika");
     expect(await linkedUserOf(ids.empA)).toBeNull();
     expect(await linkedUserOf(ids.empB)).toBe(STAFF_B);
   });
@@ -156,7 +156,7 @@ suite("PUT /api/employees/[id]/link-account: salony A i B, prawdziwy Postgres", 
       await route.PUT(putReq(ids.empA, emailOf(OWNER_B)), createRouteParams(ids.empA))
     );
     expect(status, JSON.stringify(body)).toBe(409);
-    expect(body.error).toBe("Wlasciciel salonu nie moze byc pracownikiem innego salonu");
+    expect(body.error).toBe("Właściciel salonu nie może być pracownikiem innego salonu");
     expect(await linkedUserOf(ids.empA)).toBeNull();
   });
 

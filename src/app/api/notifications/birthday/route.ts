@@ -239,7 +239,7 @@ export async function POST(request: Request) {
         success: true,
         data: {
           notificationsSent: 0,
-          message: "Brak klientow z urodzinami dzisiaj",
+          message: "Brak klientów z urodzinami dzisiaj",
         },
       });
     }
@@ -402,7 +402,7 @@ export async function POST(request: Request) {
       data: {
         notificationsSent: createdNotifications.length,
         notifications: createdNotifications,
-        message: `Wyslano ${createdNotifications.length} powiadomien urodzinowych`,
+        message: `Wysłano ${createdNotifications.length} powiadomień urodzinowych`,
       },
     });
   } catch (error) {

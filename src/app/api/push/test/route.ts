@@ -54,8 +54,8 @@ export async function POST(request: Request) {
           : {
               error:
                 result.error === NO_SUBSCRIPTIONS_ERROR
-                  ? "Brak zarejestrowanych urzadzen dla powiadomien push"
-                  : "Nie udalo sie wyslac powiadomienia testowego",
+                  ? "Brak zarejestrowanych urządzeń dla powiadomień push"
+                  : "Nie udało się wysłać powiadomienia testowego",
             }),
       },
     });

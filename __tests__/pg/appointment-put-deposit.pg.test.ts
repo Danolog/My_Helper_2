@@ -302,7 +302,7 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
       const res = await parseResponse(await put(appt, { depositPaid: true, notes: "it-aput recepcja" }));
 
       expect(res.status).toBe(403);
-      expect(res.body).toEqual({ success: false, error: "Tylko wlasciciel salonu moze zmieniac zadatek" });
+      expect(res.body).toEqual({ success: false, error: "Tylko właściciel salonu może zmieniać zadatek" });
       expect(await stateOf(appt)).toMatchObject({ depositPaid: false, notes: null });
       expect(ctl.recordCalls).toBe(0);
       expect(await eventsOf(appt)).toHaveLength(0);

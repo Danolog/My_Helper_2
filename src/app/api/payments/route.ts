@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
 
         const description = row.serviceName
           ? `Zadatek - ${row.serviceName}`
-          : "Zadatek za wizyte";
+          : "Zadatek za wizytę";
 
         transactions.push({
           id: row.id,
@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
           paymentMethod: "stripe",
           description: row.planName
             ? `Subskrypcja - ${row.planName}`
-            : "Platnosc subskrypcji",
+            : "Płatność subskrypcji",
           clientName: null,
           date: row.paidAt || row.createdAt,
           createdAt: row.createdAt,

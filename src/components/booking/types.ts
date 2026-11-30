@@ -95,11 +95,11 @@ export interface AvailableSlotsData {
 
 export const DAY_NAMES = [
   "Niedziela",
-  "Poniedzialek",
+  "Poniedziałek",
   "Wtorek",
-  "Sroda",
+  "Środa",
   "Czwartek",
-  "Piatek",
+  "Piątek",
   "Sobota",
 ];
 
@@ -113,7 +113,7 @@ export const MONTH_ABBRS = [
   "lip",
   "sie",
   "wrz",
-  "paz",
+  "paź",
   "lis",
   "gru",
 ];

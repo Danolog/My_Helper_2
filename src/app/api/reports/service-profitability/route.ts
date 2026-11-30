@@ -145,7 +145,7 @@ export async function GET(request: Request) {
 
     for (const appt of completedAppointments) {
       const svcId = appt.serviceId || "unknown";
-      const svcName = appt.serviceName || "Usluga usuneta";
+      const svcName = appt.serviceName || "Usługa usunięta";
       const duration = appt.baseDuration || 0;
 
       const price = parseFloat(appt.basePrice || "0");
@@ -216,23 +216,23 @@ export async function GET(request: Request) {
       const csvRows: string[] = [];
       const BOM = "\uFEFF";
 
-      csvRows.push("RAPORT RENTOWNOSCI USLUG");
+      csvRows.push("RAPORT RENTOWNOŚCI USŁUG");
       csvRows.push(
         `Okres,${dateFrom || "poczatek"},-,${dateTo || "koniec"}`
       );
-      csvRows.push(`Calkowity przychod,${grandTotalRevenue.toFixed(2)} PLN`);
+      csvRows.push(`Całkowity przychód,${grandTotalRevenue.toFixed(2)} PLN`);
       csvRows.push(
-        `Koszty materialow,${grandTotalMaterialCost.toFixed(2)} PLN`
+        `Koszty materiałów,${grandTotalMaterialCost.toFixed(2)} PLN`
       );
       csvRows.push(`Koszty pracy,${grandTotalLaborCost.toFixed(2)} PLN`);
-      csvRows.push(`Zysk calkowity,${grandTotalProfit.toFixed(2)} PLN`);
-      csvRows.push(`Marza,${grandProfitMargin.toFixed(1)}%`);
+      csvRows.push(`Zysk całkowity,${grandTotalProfit.toFixed(2)} PLN`);
+      csvRows.push(`Marża,${grandProfitMargin.toFixed(1)}%`);
       csvRows.push(`Liczba wizyt,${totalAppointments}`);
       csvRows.push("");
 
-      csvRows.push("RENTOWNOSC WG USLUGI");
+      csvRows.push("RENTOWNOŚĆ WG USŁUGI");
       csvRows.push(
-        "Usluga,Liczba wizyt,Przychod (PLN),Koszty materialow (PLN),Koszty pracy (PLN),Zysk (PLN),Marza (%)"
+        "Usługa,Liczba wizyt,Przychód (PLN),Koszty materiałów (PLN),Koszty pracy (PLN),Zysk (PLN),Marża (%)"
       );
       for (const svc of serviceArray) {
         csvRows.push(

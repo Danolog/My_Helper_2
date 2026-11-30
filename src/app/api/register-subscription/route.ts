@@ -52,7 +52,7 @@ function alreadySubscribed() {
   return NextResponse.json(
     {
       success: false,
-      error: "Salon ma juz subskrypcje. Zmiana planu odbywa sie w ustawieniach subskrypcji.",
+      error: "Salon ma już subskrypcję. Zmiana planu odbywa się w ustawieniach subskrypcji.",
     },
     { status: 409 }
   );
@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
       if (isSubscriptionLockFailure(error) || isSalonSlugConflict(error)) {
         logger.warn("[Register Subscription] Lock failure or slug conflict — retry", { userId: account.id });
         return NextResponse.json(
-          { success: false, code: "LOCK_BUSY", error: "Rejestracja jest w toku. Sprobuj ponownie za chwile." },
+          { success: false, code: "LOCK_BUSY", error: "Rejestracja jest w toku. Spróbuj ponownie za chwilę." },
           { status: 503 }
         );
       }

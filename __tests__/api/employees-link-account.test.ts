@@ -180,7 +180,7 @@ describe("PUT /api/employees/[id]/link-account", () => {
     expect(status).toBe(409);
     expect(body.success).toBe(false);
     expect(body.error).toBe(
-      "To konto nie ma potwierdzonego adresu e-mail. Popros pracownika o potwierdzenie adresu (link z wiadomosci po rejestracji) i sprobuj ponownie."
+      "To konto nie ma potwierdzonego adresu e-mail. Poproś pracownika o potwierdzenie adresu (link z wiadomości po rejestracji) i spróbuj ponownie."
     );
     expect(m.updateOwned).not.toHaveBeenCalled();
   });
@@ -202,7 +202,7 @@ describe("PUT /api/employees/[id]/link-account", () => {
 
     expect(status).toBe(409);
     expect(body.success).toBe(false);
-    expect(body.error).toBe("To konto jest juz przypisane do innego pracownika");
+    expect(body.error).toBe("To konto jest już przypisane do innego pracownika");
     expect(m.updateOwned).not.toHaveBeenCalled();
     expect(m.revokeGrants).not.toHaveBeenCalled();
   });
@@ -213,7 +213,7 @@ describe("PUT /api/employees/[id]/link-account", () => {
     const { status, body } = await parseResponse(await callPut({ email: "anna@example.invalid" }));
 
     expect(status).toBe(409);
-    expect(body.error).toBe("To konto jest juz przypisane do innego pracownika");
+    expect(body.error).toBe("To konto jest już przypisane do innego pracownika");
   });
 
   it("zwraca 409, gdy konto nalezy do wlasciciela innego salonu", async () => {
@@ -224,7 +224,7 @@ describe("PUT /api/employees/[id]/link-account", () => {
 
     expect(status).toBe(409);
     expect(body.success).toBe(false);
-    expect(body.error).toBe("Wlasciciel salonu nie moze byc pracownikiem innego salonu");
+    expect(body.error).toBe("Właściciel salonu nie może być pracownikiem innego salonu");
     expect(m.updateOwned).not.toHaveBeenCalled();
     expect(m.revokeGrants).not.toHaveBeenCalled();
   });

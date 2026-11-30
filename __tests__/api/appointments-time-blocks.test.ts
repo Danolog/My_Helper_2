@@ -210,7 +210,7 @@ describe("PUT /api/appointments/[id] — blokady czasu (#168)", () => {
     h.queue.push([appt("10:30", "11:30")], [block("10:00", "11:00")]);
     const { status, body } = await parseResponse<{ error: string }>(await move("10:00", "11:00"));
     expect(status).toBe(409);
-    expect(body.error).toBe("Termin koliduje z istniejaca wizyta. Wybierz inna godzine");
+    expect(body.error).toBe("Termin koliduje z istniejącą wizytą. Wybierz inną godzinę");
     expect(h.selectCalls).toBe(1);
   });
 

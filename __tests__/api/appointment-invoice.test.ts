@@ -160,7 +160,7 @@ describe("GET /api/appointments/[id]/invoice", () => {
     mockTxSelect.mockReturnValueOnce(failingChain());
     const { status, body } = await parseResponse(await get());
     expect(status).toBe(500);
-    expect(body).toEqual({ success: false, error: "Nie udalo sie pobrac faktury" });
+    expect(body).toEqual({ success: false, error: "Nie udało się pobrać faktury" });
   });
 });
 
@@ -195,7 +195,7 @@ describe("POST /api/appointments/[id]/invoice", () => {
     mockTxSelect.mockReturnValueOnce(chainMock([]));
     const { status, body } = await parseResponse(await post({ type: "paragon", clientName: "Jan" }));
     expect(status).toBe(404);
-    expect(body).toEqual({ success: false, error: "Wizyta nie zostala znaleziona" });
+    expect(body).toEqual({ success: false, error: "Wizyta nie została znaleziona" });
     expect(mockTxInsert).not.toHaveBeenCalled();
   });
 
@@ -203,7 +203,7 @@ describe("POST /api/appointments/[id]/invoice", () => {
     mockTxSelect.mockReturnValueOnce(chainMock([{ ...APPT, status: "scheduled" }]));
     const { status, body } = await parseResponse(await post({ type: "paragon", clientName: "Jan" }));
     expect(status).toBe(400);
-    expect(body.error).toContain("zakonczonych");
+    expect(body.error).toContain("zakończonych");
     expect(mockTxInsert).not.toHaveBeenCalled();
   });
 
@@ -216,7 +216,7 @@ describe("POST /api/appointments/[id]/invoice", () => {
     expect(body).toEqual({
       success: true,
       data: existing,
-      message: "Faktura juz istnieje dla tej wizyty",
+      message: "Faktura już istnieje dla tej wizyty",
       alreadyExists: true,
     });
     expect(mockTxInsert).not.toHaveBeenCalled();
@@ -256,7 +256,7 @@ describe("POST /api/appointments/[id]/invoice", () => {
     expect(body.invoiceData.invoiceNumber).toMatch(/^PAR\/\d{4}\/\d{2}\/00004$/);
     expect(body.invoiceData.items.map((i) => i.name)).toEqual(["Strzyżenie", "Materialy uzyte podczas zabiegu"]);
     expect(body.invoiceData.summary.totalAmount).toBe("210.00");
-    expect(body.message).toContain("zostala wygenerowana");
+    expect(body.message).toContain("została wygenerowana");
     // Wszystkie odczyty i zapis w kontekście salonu: 5 transakcji × 2 instrukcje SET.
     expect(mockExecute).toHaveBeenCalledTimes(10);
   });
@@ -285,6 +285,6 @@ describe("POST /api/appointments/[id]/invoice", () => {
     mockTxSelect.mockReturnValueOnce(failingChain());
     const { status, body } = await parseResponse(await post({ type: "paragon", clientName: "Jan" }));
     expect(status).toBe(500);
-    expect(body).toEqual({ success: false, error: "Nie udalo sie wygenerowac faktury" });
+    expect(body).toEqual({ success: false, error: "Nie udało się wygenerować faktury" });
   });
 });

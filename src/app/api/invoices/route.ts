@@ -19,7 +19,7 @@ export const GET = withApiHandler(
   {
     auth: "user",
     logLabel: "[Invoices API] GET",
-    errorMessage: "Nie udalo sie pobrac faktur",
+    errorMessage: "Nie udało się pobrać faktur",
   },
   async ({ request }) => {
     // Resolve salon from authenticated user (auth: "user" gwarantuje sesje).
@@ -28,13 +28,13 @@ export const GET = withApiHandler(
 
     if (!ctx) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
     if (ctx.role !== "owner" && !(await hasFeatureAccess(ctx, "invoices"))) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }

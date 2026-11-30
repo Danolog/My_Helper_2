@@ -63,7 +63,7 @@ export async function POST(
   if (!parsed.success) {
     return Response.json(
       {
-        error: "Nieprawidlowe dane",
+        error: "Nieprawidłowe dane",
         details: parsed.error.flatten().fieldErrors,
       },
       { status: 400 }
@@ -89,7 +89,7 @@ export async function POST(
 
     if (!newsletter) {
       return Response.json(
-        { error: "Newsletter nie zostal znaleziony" },
+        { error: "Newsletter nie został znaleziony" },
         { status: 404 }
       );
     }
@@ -130,7 +130,7 @@ export async function POST(
       return Response.json(
         {
           error:
-            "Brak odbiorcow z aktywna zgoda na email. Dodaj zgody marketingowe dla klientow.",
+            "Brak odbiorców z aktywną zgodą na email. Dodaj zgody marketingowe dla klientów.",
         },
         { status: 400 }
       );
@@ -220,7 +220,7 @@ export async function POST(
 
     return Response.json({
       success: true,
-      message: `Newsletter wyslany do ${sentCount} odbiorcow`,
+      message: `Newsletter wysłany do ${sentCount} odbiorców`,
       sentCount,
       failedCount,
       totalRecipients: recipients.length,
@@ -229,7 +229,7 @@ export async function POST(
   } catch (error) {
     logger.error("Newsletter send error", { error });
     return Response.json(
-      { error: "Blad podczas wysylania newslettera" },
+      { error: "Błąd podczas wysyłania newslettera" },
       { status: 500 }
     );
   }

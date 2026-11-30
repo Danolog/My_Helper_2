@@ -171,7 +171,7 @@ export async function GET(request: Request) {
 
       // Service breakdown per employee
       const svcId = appt.serviceId || "unknown";
-      const svcName = appt.serviceName || "Usluga usunieta";
+      const svcName = appt.serviceName || "Usługa usunięta";
       if (!emp.services[svcId]) {
         emp.services[svcId] = {
           serviceId: svcId,
@@ -235,31 +235,31 @@ export async function GET(request: Request) {
       const csvRows: string[] = [];
       const BOM = "\uFEFF";
 
-      csvRows.push("RAPORT WYNAGRODZEN PRACOWNIKOW");
+      csvRows.push("RAPORT WYNAGRODZEŃ PRACOWNIKÓW");
       csvRows.push(
         `Okres,${dateFrom || "poczatek"},-,${dateTo || "koniec"}`
       );
       csvRows.push(
-        `Calkowity przychod,${totalRevenue.toFixed(2)} PLN`
+        `Całkowity przychód,${totalRevenue.toFixed(2)} PLN`
       );
       csvRows.push(
-        `Calkowita prowizja,${totalCommission.toFixed(2)} PLN`
+        `Całkowita prowizja,${totalCommission.toFixed(2)} PLN`
       );
       csvRows.push(
-        `Wyplacona prowizja,${totalPaidCommission.toFixed(2)} PLN`
+        `Wypłacona prowizja,${totalPaidCommission.toFixed(2)} PLN`
       );
       csvRows.push(
-        `Do wyplaty,${totalUnpaidCommission.toFixed(2)} PLN`
+        `Do wypłaty,${totalUnpaidCommission.toFixed(2)} PLN`
       );
       csvRows.push(
-        `Laczna liczba wizyt,${totalCompletedAppointments}`
+        `Łączna liczba wizyt,${totalCompletedAppointments}`
       );
-      csvRows.push(`Laczny czas pracy,${formatHours(totalHoursWorked)}`);
+      csvRows.push(`Łączny czas pracy,${formatHours(totalHoursWorked)}`);
       csvRows.push("");
 
       csvRows.push("WYNAGRODZENIA WG PRACOWNIKA");
       csvRows.push(
-        "Pracownik,Wizyty,Czas pracy,Przychod (PLN),Prowizja (PLN),Wyplacona (PLN),Do wyplaty (PLN),Srednia stawka (%)"
+        "Pracownik,Wizyty,Czas pracy,Przychód (PLN),Prowizja (PLN),Wypłacona (PLN),Do wypłaty (PLN),Średnia stawka (%)"
       );
       for (const emp of employeeArray) {
         csvRows.push(
@@ -277,8 +277,8 @@ export async function GET(request: Request) {
           (a, b) => b.revenue - a.revenue
         );
         if (serviceList.length > 0) {
-          csvRows.push(`USLUGI - ${emp.employeeName}`);
-          csvRows.push("Usluga,Liczba,Przychod (PLN),Prowizja (PLN)");
+          csvRows.push(`USŁUGI - ${emp.employeeName}`);
+          csvRows.push("Usługa,Liczba,Przychód (PLN),Prowizja (PLN)");
           for (const svc of serviceList) {
             csvRows.push(
               `"${svc.serviceName}",${svc.count},${svc.revenue.toFixed(2)},${svc.commission.toFixed(2)}`
@@ -303,16 +303,16 @@ export async function GET(request: Request) {
       const sheets = [
         {
           name: "Podsumowanie",
-          headers: ["Metryka", "Wartosc"],
+          headers: ["Metryka", "Wartość"],
           rows: [
-            ["Okres od", dateFrom || "poczatek"],
+            ["Okres od", dateFrom || "początek"],
             ["Okres do", dateTo || "koniec"],
-            ["Calkowity przychod (PLN)", totalRevenue.toFixed(2)],
-            ["Calkowita prowizja (PLN)", totalCommission.toFixed(2)],
-            ["Wyplacona prowizja (PLN)", totalPaidCommission.toFixed(2)],
-            ["Do wyplaty (PLN)", totalUnpaidCommission.toFixed(2)],
-            ["Laczna liczba wizyt", totalCompletedAppointments],
-            ["Laczny czas pracy", formatHours(totalHoursWorked)],
+            ["Całkowity przychód (PLN)", totalRevenue.toFixed(2)],
+            ["Całkowita prowizja (PLN)", totalCommission.toFixed(2)],
+            ["Wypłacona prowizja (PLN)", totalPaidCommission.toFixed(2)],
+            ["Do wypłaty (PLN)", totalUnpaidCommission.toFixed(2)],
+            ["Łączna liczba wizyt", totalCompletedAppointments],
+            ["Łączny czas pracy", formatHours(totalHoursWorked)],
           ] as (string | number)[][],
         },
         {
@@ -321,11 +321,11 @@ export async function GET(request: Request) {
             "Pracownik",
             "Wizyty",
             "Czas pracy",
-            "Przychod (PLN)",
+            "Przychód (PLN)",
             "Prowizja (PLN)",
-            "Wyplacona (PLN)",
-            "Do wyplaty (PLN)",
-            "Srednia stawka (%)",
+            "Wypłacona (PLN)",
+            "Do wypłaty (PLN)",
+            "Średnia stawka (%)",
           ],
           rows: [
             ...employeeArray.map((emp) => [

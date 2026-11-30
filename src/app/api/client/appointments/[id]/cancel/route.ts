@@ -79,7 +79,7 @@ export async function GET(
     // Already cancelled?
     if (appointment.status === "cancelled") {
       return NextResponse.json(
-        { success: false, error: "Wizyta jest juz anulowana" },
+        { success: false, error: "Wizyta jest już anulowana" },
         { status: 400 }
       );
     }
@@ -87,7 +87,7 @@ export async function GET(
     // Already completed?
     if (appointment.status === "completed") {
       return NextResponse.json(
-        { success: false, error: "Nie mozna anulowac zakonczonej wizyty" },
+        { success: false, error: "Nie można anulować zakończonej wizyty" },
         { status: 400 }
       );
     }
@@ -183,7 +183,7 @@ export async function POST(
     // Already cancelled?
     if (appointment.status === "cancelled") {
       return NextResponse.json(
-        { success: false, error: "Wizyta jest juz anulowana" },
+        { success: false, error: "Wizyta jest już anulowana" },
         { status: 400 }
       );
     }
@@ -191,7 +191,7 @@ export async function POST(
     // Already completed?
     if (appointment.status === "completed") {
       return NextResponse.json(
-        { success: false, error: "Nie mozna anulowac zakonczonej wizyty" },
+        { success: false, error: "Nie można anulować zakończonej wizyty" },
         { status: 400 }
       );
     }
@@ -210,7 +210,7 @@ export async function POST(
 
     if (hoursUntilAppointment < 0) {
       return NextResponse.json(
-        { success: false, error: "Nie mozna anulowac wizyty, ktora juz sie rozpoczela" },
+        { success: false, error: "Nie można anulować wizyty, która już się rozpoczęła" },
         { status: 400 }
       );
     }
@@ -349,7 +349,7 @@ export async function POST(
         startTime: cancelledAppointment.startTime,
         endTime: cancelledAppointment.endTime,
       },
-      message: "Wizyta zostala anulowana",
+      message: "Wizyta została anulowana",
       cancellationDetails: {
         hoursUntilAppointment: Math.max(0, hoursUntilAppointment),
         isMoreThan24h,

@@ -235,7 +235,7 @@ describe("odmrożone: check (2+1)", () => {
           originalPrice: 100,
           discountAmount: 20,
           finalPrice: 80,
-          reason: "Promocja 2+1: 20% znizki na 3. wizyte!",
+          reason: "Promocja 2+1: 20% zniżki na 3. wizytę!",
         },
       });
 

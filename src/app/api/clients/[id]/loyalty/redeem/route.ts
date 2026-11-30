@@ -111,7 +111,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: `Niewystarczajaca liczba punktow. Wymagane: ${rewardTier.pointsRequired}, dostepne: 0`,
+          error: `Niewystarczająca liczba punktów. Wymagane: ${rewardTier.pointsRequired}, dostępne: 0`,
         },
         { status: 400 }
       );
@@ -121,7 +121,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: `Niewystarczajaca liczba punktow. Wymagane: ${rewardTier.pointsRequired}, dostepne: ${loyaltyRecord.points}`,
+          error: `Niewystarczająca liczba punktów. Wymagane: ${rewardTier.pointsRequired}, dostępne: ${loyaltyRecord.points}`,
         },
         { status: 400 }
       );
@@ -140,8 +140,8 @@ export async function POST(
       rewardTier.rewardType === "discount"
         ? `Rabat ${rewardTier.rewardValue}%`
         : rewardTier.rewardType === "free_service"
-          ? `Darmowa usluga do ${rewardTier.rewardValue} PLN`
-          : `Produkt gratis do ${rewardTier.rewardValue} PLN`;
+          ? `Darmowa usługa do ${rewardTier.rewardValue} zł`
+          : `Produkt gratis do ${rewardTier.rewardValue} zł`;
 
     const transactionResult = await forSalon(salonId).raw((tx) =>
       tx
@@ -149,7 +149,7 @@ export async function POST(
       .values({
         loyaltyId: loyaltyRecord.id,
         pointsChange: -rewardTier.pointsRequired,
-        reason: `Wymiana punktow: ${rewardTier.name} (${rewardTypeLabel})`,
+        reason: `Wymiana punktów: ${rewardTier.name} (${rewardTypeLabel})`,
         appointmentId: null,
       })
       .returning()
@@ -179,12 +179,12 @@ export async function POST(
           currentPoints: newBalance,
         },
       },
-      message: `Nagroda "${rewardTier.name}" zostala zrealizowana! Wykorzystano ${rewardTier.pointsRequired} punktow.`,
+      message: `Nagroda "${rewardTier.name}" została zrealizowana! Wykorzystano ${rewardTier.pointsRequired} punktów.`,
     });
   } catch (error) {
     logger.error("[Loyalty Redeem API] Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Blad podczas realizacji nagrody" },
+      { success: false, error: "Błąd podczas realizacji nagrody" },
       { status: 500 }
     );
   }
@@ -278,7 +278,7 @@ export async function GET(
   } catch (error) {
     logger.error("[Loyalty Redeem API] GET Error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Blad podczas pobierania nagrod" },
+      { success: false, error: "Błąd podczas pobierania nagród" },
       { status: 500 }
     );
   }

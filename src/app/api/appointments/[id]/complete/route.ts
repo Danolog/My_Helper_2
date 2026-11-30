@@ -576,7 +576,7 @@ export async function POST(
               appointmentId: id,
               productId: linked.productId,
               quantityUsed: qtyToDeduct.toString(),
-              notes: "Automatyczne zuzycie (usluga)",
+              notes: "Automatyczne zużycie (usługa)",
             });
 
           // Check for low stock and notify. Najlepszy wysiłek w zagnieżdżonej
@@ -722,7 +722,7 @@ export async function POST(
               .values({
                 loyaltyId: loyaltyRecord.id,
                 pointsChange: pointsToAward,
-                reason: `Wizyta: ${service.name} (${priceForPoints.toFixed(2)} PLN)`,
+                reason: `Wizyta: ${service.name} (${priceForPoints.toFixed(2)} zł)`,
                 appointmentId: id,
               })
               .returning();

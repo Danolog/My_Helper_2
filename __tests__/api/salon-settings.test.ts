@@ -133,7 +133,7 @@ describe("P0-A authorization — /api/salons/[id]/birthday-settings", () => {
 
     expect(status).toBe(403);
     expect(body.success).toBe(false);
-    expect(body.error).toContain("uprawnien");
+    expect(body.error).toContain("uprawnień");
   });
 
   it("PUT returns 403 when a NON-owner tries to mutate another salon's settings", async () => {

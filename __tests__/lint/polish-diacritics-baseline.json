@@ -83,399 +83,46 @@
   "src/app/api/ai/usage/route.ts": {
     "blad": 1
   },
-  "src/app/api/appointments/[id]/cancel-info/route.ts": {
-    "juz": 1
-  },
-  "src/app/api/appointments/[id]/complete/route.ts": {
-    "usluga": 1
-  },
-  "src/app/api/appointments/[id]/deposit/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "zmienic": 1
-  },
-  "src/app/api/appointments/[id]/invoice/route.ts": {
-    "juz": 1,
-    "sie": 2,
-    "udalo": 2,
-    "usluga": 2,
-    "zostala": 2
-  },
-  "src/app/api/appointments/[id]/materials/route.ts": {
-    "dostepne": 1,
-    "ilosc": 1
-  },
   "src/app/api/appointments/[id]/route.ts": {
-    "godzine": 2,
-    "moze": 1,
-    "niz": 1,
-    "odwolanie": 1,
-    "wlasciciel": 1
-  },
-  "src/app/api/appointments/book-package/route.ts": {
-    "godzine": 2
-  },
-  "src/app/api/appointments/route.ts": {
-    "dostepu": 1,
-    "godzine": 2,
-    "juz": 1,
-    "sie": 2,
-    "usluga": 1,
-    "uslugi": 3,
-    "zostal": 1
+    "odwolanie": 1
   },
   "src/app/api/client/appointments/[id]/cancel/route.ts": {
-    "juz": 3,
-    "ktora": 1,
     "niz": 2,
     "ponizej": 1,
-    "sie": 1,
-    "wiecej": 1,
-    "zostala": 1
-  },
-  "src/app/api/client/appointments/[id]/review/route.ts": {
-    "calkowita": 1,
-    "juz": 1,
-    "pomyslnie": 1,
-    "sie": 2,
-    "udalo": 2,
-    "zostala": 4
-  },
-  "src/app/api/client/appointments/[id]/route.ts": {
-    "usluga": 1
-  },
-  "src/app/api/client/appointments/route.ts": {
-    "usluga": 1
-  },
-  "src/app/api/client/reviews/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "usluga": 1
-  },
-  "src/app/api/client/waiting-list/[id]/route.ts": {
-    "dostepnym": 1,
-    "dostepu": 2,
-    "juz": 1,
-    "sie": 3,
-    "udalo": 2,
-    "usunac": 1,
-    "usuniety": 1,
-    "zostal": 6
-  },
-  "src/app/api/client/waiting-list/route.ts": {
-    "sie": 3,
-    "udalo": 3,
-    "usluga": 1,
-    "zostal": 2,
-    "zostala": 1
-  },
-  "src/app/api/clients/[id]/consents/route.ts": {
-    "blad": 2,
-    "zostal": 2
-  },
-  "src/app/api/clients/[id]/loyalty/redeem/route.ts": {
-    "blad": 2,
-    "dostepne": 2,
-    "usluga": 1,
-    "zostala": 1
-  },
-  "src/app/api/clients/[id]/route.ts": {
-    "hasla": 1,
-    "haslem": 1,
-    "haslo": 2,
-    "usunac": 1,
-    "usuniecia": 1
-  },
-  "src/app/api/cron/cleanup-expired-auth/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "usunac": 1,
-    "usunieto": 1
-  },
-  "src/app/api/cron/cleanup-pending-deposits/route.ts": {
-    "sie": 1,
-    "udalo": 1
-  },
-  "src/app/api/dashboard/stats/route.ts": {
-    "dostepu": 1,
-    "sie": 1,
-    "udalo": 1,
-    "uslugi": 1
-  },
-  "src/app/api/deposits/blik-booking/route.ts": {
-    "dostepna": 1,
-    "dostepny": 2,
-    "juz": 4,
-    "sie": 3,
-    "sprobuj": 2,
-    "udalo": 2,
-    "usluga": 2,
-    "uslugi": 1
-  },
-  "src/app/api/deposits/confirm/route.ts": {
-    "moze": 1,
-    "platnosc": 2
-  },
-  "src/app/api/deposits/create-session/route.ts": {
-    "dostepny": 1,
-    "juz": 2,
-    "platnosci": 2,
-    "sie": 1,
-    "sprobuj": 2,
-    "udalo": 1
-  },
-  "src/app/api/employees/[id]/link-account/route.ts": {
-    "juz": 1,
-    "moze": 1,
-    "sie": 1,
-    "sprobuj": 1,
-    "udalo": 1,
-    "wiadomosci": 1,
-    "wlasciciel": 1
-  },
-  "src/app/api/employees/[id]/route.ts": {
-    "moze": 2,
-    "sie": 2,
-    "udalo": 2
-  },
-  "src/app/api/gallery/[id]/route.ts": {
-    "juz": 1
-  },
-  "src/app/api/gallery/route.ts": {
-    "dostepu": 1,
-    "juz": 1,
-    "usluga": 1
-  },
-  "src/app/api/invoices/[id]/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "zostala": 1
-  },
-  "src/app/api/invoices/[id]/send-email/route.ts": {
-    "platnosci": 1,
-    "sie": 2,
-    "udalo": 2,
-    "uslug": 1,
-    "wyslac": 2,
-    "wyslana": 1,
-    "zostala": 1
-  },
-  "src/app/api/invoices/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "uzytkownika": 1
-  },
-  "src/app/api/newsletters/[id]/recipients/route.ts": {
-    "blad": 1,
-    "zostal": 1
-  },
-  "src/app/api/newsletters/[id]/send/route.ts": {
-    "blad": 1,
-    "klientow": 1,
-    "wyslany": 1,
-    "wysylania": 1,
-    "zostal": 1
-  },
-  "src/app/api/newsletters/route.ts": {
-    "blad": 1,
-    "sie": 1,
-    "udalo": 1
+    "wiecej": 1
   },
   "src/app/api/notifications/birthday/route.ts": {
-    "klientow": 1,
     "nastepna": 1,
     "wiadomosc": 1,
     "wiadomosci": 1,
-    "wizyte": 2,
-    "wyslano": 1
+    "wizyte": 2
   },
   "src/app/api/notifications/we-miss-you/route.ts": {
     "juz": 1,
-    "klientow": 1,
     "wiadomosc": 2,
     "wiadomosci": 1,
-    "wizyte": 1,
-    "wyslano": 1
-  },
-  "src/app/api/payments/route.ts": {
-    "platnosc": 1,
     "wizyte": 1
-  },
-  "src/app/api/product-categories/[id]/route.ts": {
-    "juz": 1,
-    "produktow": 1,
-    "usun": 1,
-    "usunac": 1
-  },
-  "src/app/api/product-categories/route.ts": {
-    "juz": 1
-  },
-  "src/app/api/promo-codes/validate/route.ts": {
-    "juz": 3,
-    "moze": 1,
-    "sie": 2,
-    "sprawdz": 1,
-    "waznosc": 1,
-    "zostal": 1
-  },
-  "src/app/api/promotions/check/route.ts": {
-    "wizyte": 1
-  },
-  "src/app/api/push/test/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "wyslac": 1
-  },
-  "src/app/api/register-subscription/route.ts": {
-    "juz": 1,
-    "sie": 1,
-    "sprobuj": 1
   },
   "src/app/api/reports/cancellations/route.ts": {
-    "calkowita": 1,
-    "calkowity": 1,
-    "dzien": 1,
-    "laczna": 4,
-    "nieobecnosc": 2,
-    "nieobecnosci": 5,
-    "porownanie": 1,
-    "porownawczy": 3,
-    "powod": 1,
-    "przychod": 4,
-    "usluga": 2,
-    "uslugi": 1,
-    "wartosc": 2
+    "przychod": 1
   },
   "src/app/api/reports/employee-occupancy/route.ts": {
-    "dostepne": 2,
-    "laczne": 2,
-    "laczny": 1,
-    "pracownikow": 3,
-    "przychod": 2,
-    "srednie": 1
-  },
-  "src/app/api/reports/employee-payroll/route.ts": {
-    "calkowita": 2,
-    "calkowity": 2,
-    "laczna": 2,
-    "laczny": 2,
-    "pracownikow": 1,
-    "przychod": 5,
-    "srednia": 2,
-    "usluga": 2,
-    "uslugi": 1,
-    "usunieta": 1,
-    "wartosc": 1
+    "pracownikow": 1
   },
   "src/app/api/reports/employee-popularity/route.ts": {
-    "klientow": 2,
-    "laczna": 1,
-    "laczny": 1,
-    "popularnosci": 2,
-    "pracownikow": 3,
-    "przychod": 2,
-    "srednia": 3,
-    "usluga": 1
-  },
-  "src/app/api/reports/materials-profitloss/route.ts": {
-    "calkowity": 1,
-    "marza": 2,
-    "przychod": 2
-  },
-  "src/app/api/reports/materials/route.ts": {
-    "calkowite": 1,
-    "calkowity": 1
-  },
-  "src/app/api/reports/monthly-comparison/route.ts": {
-    "usluga": 1
-  },
-  "src/app/api/reports/promotions/route.ts": {
-    "efektywnosci": 1,
-    "laczna": 1,
-    "laczne": 1,
-    "przychod": 2,
-    "wartosc": 1
+    "popularnosci": 1,
+    "pracownikow": 1
   },
   "src/app/api/reports/revenue/route.ts": {
     "przychodow": 1
   },
   "src/app/api/reports/service-profitability/route.ts": {
-    "calkowity": 2,
-    "marza": 2,
-    "przychod": 2,
-    "rentownosc": 1,
-    "rentownosci": 2,
-    "uslug": 2,
-    "usluga": 2,
-    "uslugi": 1
+    "rentownosci": 1,
+    "uslug": 1
   },
   "src/app/api/reports/services-popularity/route.ts": {
-    "calkowity": 1,
-    "laczna": 1,
     "popularnosc": 1,
-    "popularnosci": 1,
-    "przychod": 2,
-    "srednia": 2,
-    "uslug": 4,
-    "usluga": 2,
-    "usluge": 1
-  },
-  "src/app/api/reports/yearly-comparison/route.ts": {
-    "usluga": 1
-  },
-  "src/app/api/reviews/[id]/moderate/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "uzytkownika": 1,
-    "zostala": 3
-  },
-  "src/app/api/reviews/[id]/respond/route.ts": {
-    "sie": 2,
-    "udalo": 2,
-    "usunac": 1,
-    "usunieta": 1,
-    "uzytkownika": 2,
-    "zostala": 4
-  },
-  "src/app/api/reviews/route.ts": {
-    "sie": 1,
-    "udalo": 1,
-    "usluga": 1,
-    "uzytkownika": 1
-  },
-  "src/app/api/salon/blik-deposit/route.ts": {
-    "prywatnosci": 1,
-    "sie": 2,
-    "udalo": 2,
-    "ustawien": 2
-  },
-  "src/app/api/salons/[id]/birthday-settings/route.ts": {
-    "zostaly": 1
-  },
-  "src/app/api/salons/[id]/loyalty-settings/route.ts": {
-    "zostaly": 1
-  },
-  "src/app/api/salons/[id]/modules/route.ts": {
-    "zostaly": 1
-  },
-  "src/app/api/salons/[id]/notification-type-settings/route.ts": {
-    "zostaly": 1
-  },
-  "src/app/api/salons/[id]/route.ts": {
-    "sie": 1,
-    "udalo": 1
-  },
-  "src/app/api/salons/[id]/we-miss-you-settings/route.ts": {
-    "zostaly": 1
-  },
-  "src/app/api/salons/mine/route.ts": {
-    "sie": 1,
-    "udalo": 1
-  },
-  "src/app/api/service-categories/[id]/route.ts": {
-    "uslug": 1,
-    "uslugi": 1,
-    "usunac": 1
+    "uslug": 1
   },
   "src/app/api/stripe/status/route.ts": {
     "sie": 1,
@@ -530,31 +177,6 @@
   "src/app/api/subscriptions/renew/route.ts": {
     "sie": 1,
     "udalo": 1
-  },
-  "src/app/api/temporary-access/route.ts": {
-    "dostep": 5,
-    "dostepne": 1,
-    "dostepy": 1,
-    "moze": 3,
-    "uzytkownik": 1,
-    "wlasciciel": 3,
-    "zostal": 3
-  },
-  "src/app/api/waiting-list/[id]/route.ts": {
-    "sie": 3,
-    "udalo": 3,
-    "usunac": 1,
-    "usuniety": 1,
-    "uzytkownika": 3,
-    "zostal": 5
-  },
-  "src/app/api/waiting-list/route.ts": {
-    "sie": 2,
-    "udalo": 2,
-    "usluga": 1,
-    "uzytkownika": 2,
-    "zostal": 3,
-    "zostala": 1
   },
   "src/app/dashboard/ai-assistant/business/_components/analytics-summary.tsx": {
     "przychod": 1,
@@ -843,45 +465,6 @@
     "sprawdz": 1,
     "zarzadzania": 1,
     "zostala": 1
-  },
-  "src/components/booking/booking-confirmation.tsx": {
-    "jesli": 1,
-    "platnosci": 1,
-    "pomyslnie": 1,
-    "sie": 2,
-    "udalo": 1,
-    "usluga": 1,
-    "wizyte": 1,
-    "wyslemy": 1,
-    "wyswietlic": 1,
-    "zostal": 1
-  },
-  "src/components/booking/booking-summary.tsx": {
-    "platna": 1,
-    "platnosc": 1,
-    "platnosci": 2,
-    "usluga": 1,
-    "wizyte": 2,
-    "zaplac": 1,
-    "zmien": 1
-  },
-  "src/components/booking/employee-selector.tsx": {
-    "dostepnych": 1,
-    "pracownikow": 1,
-    "usluge": 3,
-    "uslugi": 2,
-    "wlasciciel": 1,
-    "zmien": 1
-  },
-  "src/components/booking/service-selector.tsx": {
-    "dostepnych": 1,
-    "nastepnym": 1,
-    "uslug": 1,
-    "usluge": 1
-  },
-  "src/components/booking/time-slot-picker.tsx": {
-    "godzine": 1,
-    "zmien": 1
   },
   "src/components/booking/types.ts": {
     "sie": 1

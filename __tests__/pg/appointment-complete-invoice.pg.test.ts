@@ -291,7 +291,7 @@ suite("complete i invoice wizyty pod rolą aplikacji — prawdziwy Postgres (#19
       const res = await parseResponse(await issue(appt, { type: "paragon", clientName: "IT B" }));
 
       expect(res.status).toBe(404);
-      expect(res.body).toEqual({ success: false, error: "Wizyta nie zostala znaleziona" });
+      expect(res.body).toEqual({ success: false, error: "Wizyta nie została znaleziona" });
       expect(await h!.db.select().from(invoices).where(eq(invoices.appointmentId, appt))).toHaveLength(0);
     });
 

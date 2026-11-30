@@ -13,7 +13,7 @@ const saveResponse = withApiHandler(
   {
     auth: "user",
     logLabel: "[Reviews API] PATCH Respond",
-    errorMessage: "Nie udalo sie zapisac odpowiedzi",
+    errorMessage: "Nie udało się zapisać odpowiedzi",
   },
   async ({ request, params }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -44,7 +44,7 @@ const saveResponse = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -54,7 +54,7 @@ const saveResponse = withApiHandler(
 
     if (!review) {
       return NextResponse.json(
-        { success: false, error: "Opinia nie zostala znaleziona" },
+        { success: false, error: "Opinia nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -70,7 +70,7 @@ const saveResponse = withApiHandler(
     return NextResponse.json({
       success: true,
       data: updatedReview,
-      message: "Odpowiedz zostala zapisana",
+      message: "Odpowiedź została zapisana",
     });
   }
 );
@@ -80,7 +80,7 @@ const removeResponse = withApiHandler(
   {
     auth: "user",
     logLabel: "[Reviews API] DELETE Respond",
-    errorMessage: "Nie udalo sie usunac odpowiedzi",
+    errorMessage: "Nie udało się usunąć odpowiedzi",
   },
   async ({ params }) => {
     const session = await auth.api.getSession({ headers: await headers() });
@@ -99,7 +99,7 @@ const removeResponse = withApiHandler(
 
     if (!salon) {
       return NextResponse.json(
-        { success: false, error: "Nie znaleziono salonu dla tego uzytkownika" },
+        { success: false, error: "Nie znaleziono salonu dla tego użytkownika" },
         { status: 403 }
       );
     }
@@ -109,7 +109,7 @@ const removeResponse = withApiHandler(
 
     if (!review) {
       return NextResponse.json(
-        { success: false, error: "Opinia nie zostala znaleziona" },
+        { success: false, error: "Opinia nie została znaleziona" },
         { status: 404 }
       );
     }
@@ -125,7 +125,7 @@ const removeResponse = withApiHandler(
     return NextResponse.json({
       success: true,
       data: updatedReview,
-      message: "Odpowiedz zostala usunieta",
+      message: "Odpowiedź została usunięta",
     });
   }
 );

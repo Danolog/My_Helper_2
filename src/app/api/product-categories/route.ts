@@ -90,7 +90,7 @@ export const POST = withApiHandler(
 
     if (existing.length > 0) {
       return NextResponse.json(
-        { success: false, error: "Kategoria o tej nazwie juz istnieje" },
+        { success: false, error: "Kategoria o tej nazwie już istnieje" },
         { status: 409 }
       );
     }

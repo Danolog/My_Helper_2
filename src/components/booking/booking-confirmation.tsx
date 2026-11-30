@@ -104,7 +104,7 @@ export function BookingConfirmation({
               <span className="font-medium">{salonName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Usluga:</span>
+              <span className="text-muted-foreground">Usługa:</span>
               <span className="font-medium">
                 {selectedService.name}
                 {selectedVariant ? ` - ${selectedVariant.name}` : ""}
@@ -135,7 +135,7 @@ export function BookingConfirmation({
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Cena regularna:</span>
                   <span className="font-medium line-through text-muted-foreground">
-                    {baseEffectivePrice.toFixed(0)} PLN
+                    {baseEffectivePrice.toFixed(0)} zł
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -145,7 +145,7 @@ export function BookingConfirmation({
                       : `Happy Hours -${happyHoursPromo?.discountPercent}%`}
                   </span>
                   <span className="font-medium text-green-600">
-                    -{bestDiscountAmount.toFixed(0)} PLN
+                    -{bestDiscountAmount.toFixed(0)} zł
                   </span>
                 </div>
               </>
@@ -155,7 +155,7 @@ export function BookingConfirmation({
                 {bestDiscountAmount > 0 ? "Cena po rabacie:" : "Cena:"}
               </span>
               <span className={`font-medium ${bestDiscountAmount > 0 ? "text-green-600 font-bold" : ""}`}>
-                {effectivePrice.toFixed(0)} PLN
+                {effectivePrice.toFixed(0)} zł
               </span>
             </div>
             <div className="flex justify-between">
@@ -167,10 +167,10 @@ export function BookingConfirmation({
                 <Separator className="my-2" />
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Zadatek:</span>
-                  <span className="font-medium text-green-600">{depositAmount} PLN (oplacony)</span>
+                  <span className="font-medium text-green-600">{depositAmount} zł (opłacony)</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Metoda platnosci:</span>
+                  <span className="text-muted-foreground">Metoda płatności:</span>
                   <span className="font-medium">
                     {selectedPaymentMethod === "blik" ? "BLIK P2P" : "Karta"}
                   </span>
@@ -182,8 +182,8 @@ export function BookingConfirmation({
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Pozostalo do zaplaty:</span>
-                  <span className="font-medium">{(effectivePrice - depositAmount).toFixed(0)} PLN</span>
+                  <span className="text-muted-foreground">Pozostało do zapłaty:</span>
+                  <span className="font-medium">{(effectivePrice - depositAmount).toFixed(0)} zł</span>
                 </div>
               </>
             )}
@@ -192,12 +192,12 @@ export function BookingConfirmation({
                 <Separator className="my-2" />
                 {blikInstructions ? (
                   <div className="space-y-2" data-testid="blik-instructions">
-                    <p className="font-semibold text-left">Zadatek do wplaty BLIK-iem</p>
+                    <p className="font-semibold text-left">Zadatek do wpłaty BLIK-iem</p>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Kwota:</span>
                       {/* Amount from the server's 201, never the client-side estimate. */}
                       <span className="font-medium" data-testid="blik-amount">
-                        {blikInstructions.depositAmount.toFixed(2)} PLN
+                        {blikInstructions.depositAmount.toFixed(2)} zł
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -209,22 +209,22 @@ export function BookingConfirmation({
                       <span className="font-medium" data-testid="blik-recipient">{blikInstructions.recipient}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Tytul przelewu:</span>
+                      <span className="text-muted-foreground">Tytuł przelewu:</span>
                       <span className="font-medium" data-testid="blik-title">{blikInstructions.title}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Pozostalo do zaplaty w salonie:</span>
+                      <span className="text-muted-foreground">Pozostało do zapłaty w salonie:</span>
                       <span className="font-medium">
-                        {(effectivePrice - blikInstructions.depositAmount).toFixed(0)} PLN
+                        {(effectivePrice - blikInstructions.depositAmount).toFixed(0)} zł
                       </span>
                     </div>
-                    <p className="text-left">Salon oznaczy zadatek jako wplacony po otrzymaniu przelewu.</p>
+                    <p className="text-left">Salon oznaczy zadatek jako wpłacony po otrzymaniu przelewu.</p>
                   </div>
                 ) : (
                   // Also reached by a plain booking after DEPOSIT_NOT_APPLICABLE,
                   // so the text must stay true when no deposit was due.
                   <p className="text-left" data-testid="blik-instructions-missing">
-                    Nie udalo sie wyswietlic danych przelewu zadatku. Jesli salon wymaga zadatku, skontaktuj sie z salonem.
+                    Nie udało się wyświetlić danych przelewu zadatku. Jeśli salon wymaga zadatku, skontaktuj się z salonem.
                   </p>
                 )}
                 <p className="text-left" data-testid="blik-refund-notice">
@@ -233,7 +233,7 @@ export function BookingConfirmation({
                 {/* Guests get no SMS sentence: delivery is not guaranteed. */}
                 {isLoggedIn && blikInstructions && (
                   <p className="text-left" data-testid="blik-save-notice">
-                    Zapisz dane przelewu — nie wyslemy ich SMS-em.
+                    Zapisz dane przelewu — nie wyślemy ich SMS-em.
                   </p>
                 )}
               </>
@@ -244,7 +244,7 @@ export function BookingConfirmation({
             <div className="flex items-center gap-2 p-3 bg-green-50 dark:bg-green-900/20 rounded-md border border-green-200 dark:border-green-800 mb-4">
               <ShieldCheck className="w-5 h-5 text-green-600" />
               <span className="text-sm text-green-800 dark:text-green-300">
-                Zadatek {depositAmount} PLN zostal pomyslnie oplacony
+                Zadatek {depositAmount} zł został pomyślnie opłacony
                 {selectedPaymentMethod === "blik" ? " przez BLIK P2P" : " karta"}.
                 Wizyta jest potwierdzona.
               </span>
@@ -253,12 +253,12 @@ export function BookingConfirmation({
           <div className="flex flex-col gap-3">
             <Button onClick={onReset} size="lg">
               <CalendarPlus className="w-5 h-5 mr-2" />
-              Zarezerwuj kolejna wizyte
+              Zarezerwuj kolejną wizytę
             </Button>
             <Button variant="outline" asChild>
               <Link href={`/salons/${salonId}`}>
                 <ArrowLeft className="w-4 h-4 mr-2" />
-                Powrot do salonu
+                Powrót do salonu
               </Link>
             </Button>
           </div>

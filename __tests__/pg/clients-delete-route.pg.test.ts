@@ -161,7 +161,7 @@ suite("DELETE /api/clients/[id]: salony A i B, prawdziwy Postgres", () => {
       await route.DELETE(deleteReq(ids.clientB2, PASSWORD_A), createRouteParams(ids.clientB2))
     );
     expect(status, JSON.stringify(body)).toBe(403);
-    expect(body.error).toBe("Nieprawidlowe haslo");
+    expect(body.error).toBe("Nieprawidłowe hasło");
     expect(await clientExists(ids.clientB2)).toBe(true);
   });
 

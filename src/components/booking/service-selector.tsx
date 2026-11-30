@@ -144,7 +144,7 @@ export function ServiceSelector({
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="font-semibold whitespace-nowrap">
-              {parseFloat(service.basePrice).toFixed(0)} PLN
+              {parseFloat(service.basePrice).toFixed(0)} zł
             </Badge>
             {isSelected && <Check className="w-5 h-5 text-primary" />}
             {hasServiceVariants && (
@@ -189,13 +189,13 @@ export function ServiceSelector({
             1
           </Badge>
           <Scissors className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">Wybierz usluge</CardTitle>
+          <CardTitle className="text-lg">Wybierz usługę</CardTitle>
         </div>
       </CardHeader>
       <CardContent>
         {services.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Brak dostepnych uslug w tym salonie.
+            Brak dostępnych usług w tym salonie.
           </p>
         ) : hasMultipleCategories ? (
           <div className="space-y-5">
@@ -238,7 +238,7 @@ function VariantPreview({
   return (
     <div className="px-3 pb-3 border-t bg-muted/30">
       <p className="text-xs font-medium text-muted-foreground mt-2 mb-1.5 uppercase tracking-wider">
-        Warianty (wybierzesz w nastepnym kroku)
+        Warianty (wybierzesz w następnym kroku)
       </p>
       <div className="space-y-1.5">
         {variants.map((variant) => {
@@ -264,7 +264,7 @@ function VariantPreview({
                 </div>
               </div>
               <Badge variant="outline" className="text-xs">
-                {totalPrice.toFixed(0)} PLN
+                {totalPrice.toFixed(0)} zł
               </Badge>
             </div>
           );

@@ -85,7 +85,7 @@ async function markDeposit(
     salonId = ctx.salonId;
 
     if (!isDepositMarkRole(ctx.role)) {
-      return NextResponse.json({ success: false, error: "Brak uprawnien" }, { status: 403 });
+      return NextResponse.json({ success: false, error: "Brak uprawnień" }, { status: 403 });
     }
     const actor: DepositStatusEventActor = { userId: ctx.userId, role: ctx.role };
 
@@ -210,7 +210,7 @@ async function markDeposit(
       ...toErrorIdentity(error),
     });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie zmienic stanu zadatku" },
+      { success: false, error: "Nie udało się zmienić stanu zadatku" },
       { status: 500 }
     );
   }

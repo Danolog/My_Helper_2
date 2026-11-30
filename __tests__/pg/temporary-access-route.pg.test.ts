@@ -169,7 +169,7 @@ suite("/api/temporary-access: salony A i B, prawdziwy Postgres", () => {
     as("B");
     const res = await post({ userId: STAFF_A, featureName: "reports", durationMinutes: 60 });
     expect(res.status, JSON.stringify(res.body)).toBe(404);
-    expect(res.body.error).toBe("Uzytkownik nie jest pracownikiem tego salonu");
+    expect(res.body.error).toBe("Użytkownik nie jest pracownikiem tego salonu");
     expect((await grantsOf(STAFF_A)).filter((g) => g.grantedBy === OWNER_B)).toEqual([]);
   });
 
@@ -182,7 +182,7 @@ suite("/api/temporary-access: salony A i B, prawdziwy Postgres", () => {
     const [before] = (await grantsOf(STAFF_A)).filter((g) => g.id === ids.grantA);
     res = await post({ userId: STAFF_A, featureName: "reports", durationMinutes: 120 });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.message).toBe("Czasowy dostep zostal zaktualizowany");
+    expect(res.body.message).toBe("Czasowy dostęp został zaktualizowany");
     expect((res.body.data as { id: string }).id).toBe(ids.grantA);
     const [after] = (await grantsOf(STAFF_A)).filter((g) => g.id === ids.grantA);
     expect(after!.expiresAt.getTime()).toBeGreaterThan(before!.expiresAt.getTime());

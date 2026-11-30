@@ -114,7 +114,7 @@ function renderVariantOption(
               className={`text-sm ${priceModifier > 0 ? "text-red-500" : "text-green-600"}`}
             >
               ({priceModifier > 0 ? "+" : ""}
-              {priceModifier.toFixed(0)} PLN)
+              {priceModifier.toFixed(0)} zł)
             </span>
           )}
           {durationModifier !== 0 && (
@@ -127,7 +127,7 @@ function renderVariantOption(
       </div>
       <div className="flex items-center gap-2">
         <Badge variant="outline" className="font-semibold">
-          {totalPrice.toFixed(0)} PLN
+          {totalPrice.toFixed(0)} zł
         </Badge>
         {isSelected && (
           <Check className="w-5 h-5 text-primary" />

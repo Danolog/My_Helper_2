@@ -441,7 +441,7 @@ describe("409: obie ścieżki kolizji (recenzja, #65)", () => {
     const { status, body } = await parseResponse<{ error: string }>(res);
 
     expect(status).toBe(409);
-    expect(body.error).toMatch(/zajety/);
+    expect(body.error).toMatch(/zajęty/);
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
@@ -454,7 +454,7 @@ describe("409: obie ścieżki kolizji (recenzja, #65)", () => {
     const { status, body } = await parseResponse<{ error: string }>(res);
 
     expect(status).toBe(409);
-    expect(body.error).toMatch(/nie jest dostepny/);
+    expect(body.error).toMatch(/nie jest dostępny/);
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 });

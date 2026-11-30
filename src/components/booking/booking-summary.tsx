@@ -166,7 +166,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
             {canShow && (
               <Button variant="ghost" size="sm" onClick={onBackToDateTime}>
                 <ArrowLeft className="h-3.5 w-3.5 mr-1" />
-                Zmien termin
+                Zmień termin
               </Button>
             )}
           </div>
@@ -174,7 +174,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
         <CardContent>
           {!canShow ? (
             <p className="text-muted-foreground text-sm">
-              Wypelnij wszystkie poprzednie kroki, aby zobaczyc podsumowanie.
+              Wypełnij wszystkie poprzednie kroki, aby zobaczyć podsumowanie.
             </p>
           ) : selectedService ? (
             <div>
@@ -185,7 +185,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                   <span className="font-medium">{salon.name}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Usluga:</span>
+                  <span className="text-muted-foreground">Usługa:</span>
                   <span className="font-medium">
                     {selectedService.name}
                     {selectedVariant ? ` - ${selectedVariant.name}` : ""}
@@ -223,7 +223,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Cena regularna:</span>
                       <span className="font-medium line-through text-muted-foreground">
-                        {baseEffectivePrice.toFixed(0)} PLN
+                        {baseEffectivePrice.toFixed(0)} zł
                       </span>
                     </div>
                     <div className="flex justify-between text-sm" data-testid="discount-row">
@@ -233,7 +233,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                           : `Happy Hours -${happyHoursPromo?.discountPercent}%`}
                       </span>
                       <span className="font-medium text-green-600">
-                        -{bestDiscountAmount.toFixed(0)} PLN
+                        -{bestDiscountAmount.toFixed(0)} zł
                       </span>
                     </div>
                   </>
@@ -243,7 +243,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                     {bestDiscountAmount > 0 ? "Cena po rabacie:" : "Cena:"}
                   </span>
                   <span className={`font-medium ${bestDiscountAmount > 0 ? "text-green-600 font-bold" : ""}`}>
-                    {effectivePrice.toFixed(0)} PLN
+                    {effectivePrice.toFixed(0)} zł
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
@@ -266,12 +266,12 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                     <div>
                       <p className="text-sm font-semibold text-green-800 dark:text-green-300">
                         {activePromoType === "first_visit"
-                          ? (firstVisitPromo?.promotionName || "Znizka na pierwsza wizyte")
+                          ? (firstVisitPromo?.promotionName || "Zniżka na pierwszą wizytę")
                           : (happyHoursPromo?.promotionName || "Happy Hours")}
                       </p>
                       <p className="text-xs text-green-600 dark:text-green-400">
                         {activePromoType === "first_visit"
-                          ? (firstVisitPromo?.reason || `Znizka ${firstVisitPromo?.discountPercent}% na pierwsza wizyte!`)
+                          ? (firstVisitPromo?.reason || `Zniżka ${firstVisitPromo?.discountPercent}% na pierwszą wizytę!`)
                           : (happyHoursPromo?.reason || `Happy Hours -${happyHoursPromo?.discountPercent}%`)}
                       </p>
                     </div>
@@ -294,23 +294,23 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                       <div className="flex justify-between text-sm">
                         <span className="text-amber-700 dark:text-amber-400">Kwota zadatku ({depositPercentage}%):</span>
                         <span className="font-bold text-amber-800 dark:text-amber-200" data-testid="deposit-amount-display">
-                          {depositAmount} PLN
+                          {depositAmount} zł
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-amber-700 dark:text-amber-400">Pozostalo do zaplaty w salonie:</span>
+                        <span className="text-amber-700 dark:text-amber-400">Pozostało do zapłaty w salonie:</span>
                         <span className="font-medium text-amber-800 dark:text-amber-200">
-                          {(effectivePrice - depositAmount).toFixed(0)} PLN
+                          {(effectivePrice - depositAmount).toFixed(0)} zł
                         </span>
                       </div>
                     </div>
                     <p className="text-xs text-amber-600 dark:text-amber-400 mb-4">
-                      Zadatek jest wymagany do potwierdzenia rezerwacji. Pozostala kwota platna w salonie.
+                      Zadatek jest wymagany do potwierdzenia rezerwacji. Pozostała kwota płatna w salonie.
                     </p>
 
                     {blikFlow ? (
                       <div className="space-y-1 text-sm text-amber-800 dark:text-amber-300" data-testid="blik-deposit-notice">
-                        <p>Zadatek wplacisz BLIK-iem na telefon salonu. Numer, odbiorce i tytul przelewu pokazemy po rezerwacji.</p>
+                        <p>Zadatek wpłacisz BLIK-iem na telefon salonu. Numer, odbiorcę i tytuł przelewu pokażemy po rezerwacji.</p>
                         <p>Zadatek rozliczany poza MyHelper — zwrot ustala salon.</p>
                       </div>
                     ) : (
@@ -320,7 +320,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                         as payment methods inside Stripe Checkout, so a single
                         online payment entry is enough. */
                     <div className="space-y-2">
-                      <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Metoda platnosci:</p>
+                      <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Metoda płatności:</p>
                       <div className="grid grid-cols-1 gap-2">
                         <div
                           className={`flex items-center gap-2 p-3 border rounded-lg cursor-pointer transition-colors ${
@@ -336,7 +336,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                         >
                           <CreditCard className="w-5 h-5 text-primary" />
                           <div>
-                            <p className="text-sm font-medium">Platnosc online</p>
+                            <p className="text-sm font-medium">Płatność online</p>
                             <p className="text-xs text-muted-foreground">Karta, BLIK, Przelewy24</p>
                           </div>
                           {payment.selectedPaymentMethod === "stripe" && (
@@ -359,19 +359,19 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                     Dane kontaktowe
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    Podaj swoje dane, abysmy mogli potwierdzic rezerwacje.
+                    Podaj swoje dane, abyśmy mogli potwierdzić rezerwację.
                   </p>
                   <div>
-                    <label className="text-sm font-medium mb-1 block">Imie *</label>
+                    <label className="text-sm font-medium mb-1 block">Imię *</label>
                     <Input
                       value={guest.guestName}
                       onChange={(e) => guest.onGuestNameChange(e.target.value)}
-                      placeholder="Twoje imie"
+                      placeholder="Twoje imię"
                       required
                       aria-invalid={guest.guestName.length > 0 && guest.guestName.trim().length < 2}
                     />
                     {guest.guestName.length > 0 && guest.guestName.trim().length < 2 && (
-                      <p className="text-xs text-destructive mt-1">Imie musi miec co najmniej 2 znaki.</p>
+                      <p className="text-xs text-destructive mt-1">Imię musi mieć co najmniej 2 znaki.</p>
                     )}
                   </div>
                   <div>
@@ -439,22 +439,22 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                   <div className="flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     {/* Nothing is paid online in the BLIK flow. */}
-                    {isProcessingPayment && !blikFlow ? "Przetwarzanie platnosci..." : "Rezerwowanie..."}
+                    {isProcessingPayment && !blikFlow ? "Przetwarzanie płatności..." : "Rezerwowanie..."}
                   </div>
                 ) : blikFlow && depositRequired && depositAmount > 0 ? (
                   <div className="flex items-center gap-2">
                     <CalendarPlus className="h-5 w-5" />
-                    Zarezerwuj — zadatek {depositAmount} PLN BLIK-iem
+                    Zarezerwuj — zadatek {depositAmount} zł BLIK-iem
                   </div>
                 ) : depositRequired && depositAmount > 0 ? (
                   <div className="flex items-center gap-2">
                     <CreditCard className="h-5 w-5" />
-                    Zaplac zadatek {depositAmount} PLN i zarezerwuj
+                    Zapłać zadatek {depositAmount} zł i zarezerwuj
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
                     <CalendarPlus className="h-5 w-5" />
-                    Potwierdz rezerwacje
+                    Potwierdź rezerwację
                   </div>
                 )}
               </Button>

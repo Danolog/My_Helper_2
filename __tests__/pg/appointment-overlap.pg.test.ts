@@ -147,7 +147,7 @@ const RUN = randomUUID().slice(0, 8);
 const USER_ID = `it-t3-ovl-${RUN}`;
 const OWNER_B_ID = `it-t3-ovl-b-${RUN}`;
 const OWNER_C_ID = `it-t3-ovl-c-${RUN}`;
-const MSG = "Termin koliduje z istniejaca wizyta. Wybierz inna godzine";
+const MSG = "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę";
 let salonId = "";
 let employeeId = "";
 let employee2Id = "";
@@ -680,7 +680,7 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
   });
 
   describe("POST /api/deposits/create-session — wyścig (gość, symulacja płatności)", () => {
-    const DEP_MSG = "Wybrany termin jest juz zajety. Wybierz inny termin.";
+    const DEP_MSG = "Wybrany termin jest już zajęty. Wybierz inny termin.";
     beforeEach(() => {
       session.ctx = null;
       deposit.override = { ok: true, required: true, amount: 50, serviceName: "IT Usługa 30" };
@@ -770,7 +770,7 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
   describe("POST /api/deposits/blik-booking (gość, forSalon)", () => {
     const BLIK_PHONE = "+48000600703";
     const SALON_C_PHONE = "+48000600704";
-    const BLIK_MSG = "Wybrany termin jest juz zajety. Wybierz inny termin.";
+    const BLIK_MSG = "Wybrany termin jest już zajęty. Wybierz inny termin.";
     let salonCId = "";
     let employeeCId = "";
     let serviceCId = "";

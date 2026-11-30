@@ -405,7 +405,7 @@ describe("POST /api/client/appointments/[id]/cancel", () => {
     given(found({ hoursAhead }));
     const { status, body } = await post();
     expect(status).toBe(200);
-    expect(body.message).toBe("Wizyta zostala anulowana");
+    expect(body.message).toBe("Wizyta została anulowana");
     expect(body.cancellationDetails).toMatchObject({
       depositPaid: true,
       depositAmount: 50,
@@ -532,8 +532,8 @@ describe("POST /api/client/appointments/[id]/cancel", () => {
   });
 
   it.each([
-    ["cancelled", "Wizyta jest juz anulowana"],
-    ["completed", "Nie mozna anulowac zakonczonej wizyty"],
+    ["cancelled", "Wizyta jest już anulowana"],
+    ["completed", "Nie można anulować zakończonej wizyty"],
   ])("400: wizyta %s, bez zapisu", async (appointmentStatus, error) => {
     given(found({ hoursAhead: 48, status: appointmentStatus }));
     const { status, body } = await post();

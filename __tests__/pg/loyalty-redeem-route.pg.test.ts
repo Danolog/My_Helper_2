@@ -144,7 +144,7 @@ suite("loyalty/redeem: salony A i B, prawdziwy Postgres", () => {
   it("POST A, klient B: 400 (dostępne 0); saldo i transakcje B bez zmian", async () => {
     const { status, body } = await parseResponse(await redeem.POST(postReq(ids.clientB, TIER_A.id), createRouteParams(ids.clientB)));
     expect(status, JSON.stringify(body)).toBe(400);
-    expect(body.error).toBe("Niewystarczajaca liczba punktow. Wymagane: 100, dostepne: 0");
+    expect(body.error).toBe("Niewystarczająca liczba punktów. Wymagane: 100, dostępne: 0");
     expect(await pointsOf(ids.loyaltyB)).toBe(300);
     expect(await transactionsOf(ids.loyaltyB)).toEqual([]);
   });

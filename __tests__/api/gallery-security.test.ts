@@ -405,7 +405,7 @@ describe("PATCH/POST /api/gallery — plik przypięty do innego wpisu salonu", (
     const { status, body } = await patch({ beforePhotoUrl: url });
 
     expect(status).toBe(400);
-    expect(body.error).toBe("Ten plik zdjecia jest juz uzyty w innym wpisie galerii");
+    expect(body.error).toBe("Ten plik zdjęcia jest już użyty w innym wpisie galerii");
     expect(mockDbUpdate).not.toHaveBeenCalled();
     // zapytanie w kontekście salonu sesji, z pominięciem edytowanego wpisu
     expect(mockEq).toHaveBeenCalledWith("galleryPhotos.salonId", SALON_A);
@@ -444,7 +444,7 @@ describe("PATCH/POST /api/gallery — plik przypięty do innego wpisu salonu", (
     });
 
     expect(status).toBe(400);
-    expect(body.error).toBe("Ten plik zdjecia jest juz uzyty w innym wpisie galerii");
+    expect(body.error).toBe("Ten plik zdjęcia jest już użyty w innym wpisie galerii");
     expect(mockDbInsert).not.toHaveBeenCalled();
     expect(mockEq).toHaveBeenCalledWith("galleryPhotos.salonId", SALON_A);
     expect(mockInArray).toHaveBeenCalledWith("galleryPhotos.afterPhotoUrl", [url]);

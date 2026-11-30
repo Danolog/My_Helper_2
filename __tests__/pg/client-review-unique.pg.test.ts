@@ -64,7 +64,7 @@ const ids = { salon: "", emp: "", svc: "", race: "", direct: "" };
 const HOUR = 60 * 60 * 1000;
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR);
 const BASE = "http://localhost/api/client/appointments";
-const ALREADY_EXISTS = { success: false, error: "Opinia dla tej wizyty zostala juz wystawiona" };
+const ALREADY_EXISTS = { success: false, error: "Opinia dla tej wizyty została już wystawiona" };
 
 const post = async (id: string, body: unknown) =>
   parseResponse<Record<string, unknown>>(

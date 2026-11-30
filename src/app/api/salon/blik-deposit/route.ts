@@ -99,7 +99,7 @@ export async function GET() {
   } catch (error) {
     logger.error("[BlikDeposit API] GET Error", { error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie pobrac ustawien zadatku BLIK" },
+      { success: false, error: "Nie udało się pobrać ustawień zadatku BLIK" },
       { status: 500 }
     );
   }
@@ -124,7 +124,7 @@ export async function PUT(request: Request) {
       body = await request.json();
     } catch {
       return NextResponse.json(
-        { success: false, error: "Nieprawidlowe dane zadania" },
+        { success: false, error: "Nieprawidłowe dane żądania" },
         { status: 400 }
       );
     }
@@ -138,7 +138,7 @@ export async function PUT(request: Request) {
         return conflict(
           salonId,
           BLIK_SETTINGS_NOT_AVAILABLE,
-          "Numer BLIK bedzie mozna zapisac po publikacji polityki prywatnosci"
+          "Numer BLIK będzie można zapisać po publikacji polityki prywatności"
         );
       }
       if (parsed.data.consentVersion !== BLIK_CONSENT_VERSION) {
@@ -183,7 +183,7 @@ export async function PUT(request: Request) {
   } catch (error) {
     logger.error("[BlikDeposit API] PUT Error", { error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie zapisac ustawien zadatku BLIK" },
+      { success: false, error: "Nie udało się zapisać ustawień zadatku BLIK" },
       { status: 500 }
     );
   }

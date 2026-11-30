@@ -127,7 +127,7 @@ export async function GET(request: Request) {
 
     for (const appt of appointmentData) {
       const svcId = appt.serviceId || "unknown";
-      const svcName = appt.serviceName || "Usluga usuneta";
+      const svcName = appt.serviceName || "Usługa usunięta";
       const price = parseFloat(appt.basePrice || "0");
       const discount = parseFloat(appt.discountAmount || "0");
       const effectivePrice = Math.max(0, price - discount);
@@ -239,21 +239,21 @@ export async function GET(request: Request) {
       const csvRows: string[] = [];
       const BOM = "\uFEFF";
 
-      csvRows.push("RAPORT POPULARNOSCI USLUG");
+      csvRows.push("RAPORT POPULARNOŚCI USŁUG");
       csvRows.push(
         `Okres,${dateFrom || "poczatek"},-,${dateTo || "koniec"}`
       );
-      csvRows.push(`Laczna liczba rezerwacji,${totalBookings}`);
-      csvRows.push(`Liczba uslug,${totalUniqueServices}`);
+      csvRows.push(`Łączna liczba rezerwacji,${totalBookings}`);
+      csvRows.push(`Liczba usług,${totalUniqueServices}`);
       csvRows.push(
-        `Srednia rezerwacji na usluge,${avgBookingsPerService.toFixed(1)}`
+        `Średnia rezerwacji na usługę,${avgBookingsPerService.toFixed(1)}`
       );
-      csvRows.push(`Calkowity przychod,${totalRevenue.toFixed(2)} PLN`);
+      csvRows.push(`Całkowity przychód,${totalRevenue.toFixed(2)} PLN`);
       csvRows.push("");
 
-      csvRows.push("RANKING USLUG");
+      csvRows.push("RANKING USŁUG");
       csvRows.push(
-        "Pozycja,Usluga,Kategoria,Liczba rezerwacji,Ukonczone,Przychod (PLN),Unikalni klienci,Srednia ocena,Udzial (%)"
+        "Pozycja,Usługa,Kategoria,Liczba rezerwacji,Ukończone,Przychód (PLN),Unikalni klienci,Średnia ocena,Udział (%)"
       );
       for (const svc of rankedServices) {
         csvRows.push(

@@ -55,7 +55,7 @@ export async function GET(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -123,7 +123,7 @@ export async function PUT(
 
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json(
-        { success: false, error: "Brak uprawnien" },
+        { success: false, error: "Brak uprawnień" },
         { status: 403 }
       );
     }
@@ -182,7 +182,7 @@ export async function PUT(
     return NextResponse.json({
       success: true,
       data: newWeMissYouSettings,
-      message: "Ustawienia re-engagement zostaly zapisane",
+      message: "Ustawienia re-engagement zostały zapisane",
     });
   } catch (error) {
     logger.error("[We Miss You Settings API] PUT Error", { error: error });
