@@ -32,21 +32,44 @@ export const COST_MAP: Record<string, number> = {
   // (`ai_generated_media.type = 'video'`): bez niego budżet bieżącego miesiąca
   // i raport GET /api/ai/usage liczyłyby je po DEFAULT_COST_PER_USE.
   "video:google_veo": 0.15,
-  // Text AI: Gemini 3.8 Flash na Vertex AI (`eu`). Szacunek celowo zawyżony:
-  // cennik Vertex AI (cloud.google.com/vertex-ai/generative-ai/pricing, odczyt
-  // 2026-11-28), stawka od 2027-01-01 (wyższa od obecnej promocyjnej):
-  // 1,50 USD / 1M tokenów wejścia, 7,50 USD / 1M tokenów wyjścia (myślenie liczy
-  // się jako wyjście). Wejście: ~8000 tokenów (prompt systemowy z danymi
-  // `gatherSalonData` i kilka wiadomości rozmowy) × 1,50e-6 = 0,012 USD.
-  // Wyjście: pełne `maxOutputTokens` czatu, 2000 × 7,50e-6 = 0,015 USD.
-  // Razem 0,027 USD, w górę do 0,03. Do korekty po testach na żywo, przed
-  // otwarciem AI dla salonów.
+  // Text AI: Gemini 3.8 Flash na Vertex AI (`eu`). Szacunek celowo zawyżony,
+  // rozbity na stawki i założone tokeny w `CHAT_CALL_ESTIMATE` niżej:
+  // 0,0297 USD w górę do pełnego centa.
   [`text:${CHAT_PROVIDER_ID}`]: 0.03,
   // Tylko dane historyczne: wiersze dawnego dostawcy tekstu (Claude Sonnet).
   // Dostawcy już nie ma, nowych wierszy nie ma (trackAIUsage go odrzuca), ale
   // stare nadal liczą się do budżetu miesiąca i raportu GET /api/ai/usage.
   "text:openrouter": 0.002,
 };
+
+/**
+ * Skąd się bierze koszt tekstu w `COST_MAP` (test pilnuje, że wpis pokrywa
+ * szacunek i nie przekracza go o więcej niż cent).
+ *
+ * Stawki: cennik Vertex AI (cloud.google.com/vertex-ai/generative-ai/pricing),
+ * odczyt 2026-11-30 z fragmentów wyników wyszukiwania, niepotwierdzony na
+ * pełnej stronie cennika. Gemini 3.8 Flash: do 2026-12-31 cena wprowadzająca
+ * 0,75 / 3,75 USD za 1M tokenów wejścia / wyjścia, od 2027-01-01 standard
+ * 1,50 / 7,50 USD. Bierzemy wyższą, standardową, z dopłatą ~10% za lokalizację
+ * regionalną (`eu`, nie `global`): 1,65 / 8,25 USD. Tokeny myślenia liczą się
+ * jako wyjście.
+ *
+ * Tokeny na wywołanie: wejście ~8000 (prompt systemowy czatu z danymi salonu
+ * i kilka wiadomości rozmowy; krótsze zapytania innych funkcji AI liczą się
+ * tą samą stawką, więc dla nich szacunek jest wyraźnie za wysoki). Wyjście:
+ * pełne `maxOutputTokens` czatu, 2000, razem z myśleniem.
+ * Wejście 8000 × 1,65e-6 = 0,0132 USD, wyjście 2000 × 8,25e-6 = 0,0165 USD.
+ *
+ * Najgorszy przypadek czatu jest droższy: limit 60 000 znaków rozmowy to około
+ * 20 000 tokenów wejścia ponad prompt systemowy (~0,05 USD za wywołanie).
+ * Do korekty po pomiarze tokenów na żywo, przed otwarciem AI dla salonów.
+ */
+export const CHAT_CALL_ESTIMATE = {
+  inputUSDPerMillionTokens: 1.65,
+  outputUSDPerMillionTokens: 8.25,
+  inputTokens: 8000,
+  outputTokens: 2000,
+} as const;
 
 /** Fallback cost when the type:provider combination is not in the map. */
 export const DEFAULT_COST_PER_USE = 0.002;

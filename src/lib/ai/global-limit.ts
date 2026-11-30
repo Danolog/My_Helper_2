@@ -21,8 +21,12 @@ import { logger } from "@/lib/logger";
 import { createRateLimit } from "@/lib/rate-limit";
 
 /**
- * Domyślny limit na dobę. Przy szacunku 0,03 USD za wywołanie (`COST_MAP`)
- * to najwyżej ~60 USD na dobę w najgorszym przypadku.
+ * Domyślny limit na dobę. Przy szacunku 0,03 USD za wywołanie (`COST_MAP`,
+ * stawki od 2027-01-01 z dopłatą za `eu`) pełny sufit kosztuje ~60 USD na dobę,
+ * przy cenie wprowadzającej (do 2026-12-31) ~30 USD. Długie rozmowy czatu
+ * (~0,05 USD za wywołanie) mogą podnieść to do ~100 USD. Doba pełnego sufitu
+ * kosztuje więcej niż miesięczny próg kosztów chmury, więc limit jest
+ * hamulcem awaryjnym, a nie budżetem.
  */
 export const AI_GLOBAL_DAILY_REQUEST_LIMIT_DEFAULT = 2000;
 
