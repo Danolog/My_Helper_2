@@ -149,7 +149,7 @@ function BlockedRangesInfo({ blockedRanges }: { blockedRanges: NonNullable<Avail
       <p className="text-xs font-medium text-warning mb-1">Zajęte terminy:</p>
       {blockedRanges.map((range, i) => (
         <div key={i} className="text-xs text-warning flex items-center gap-1 mb-0.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-warning inline-block" />
+          <span className="w-1.5 h-1.5 rounded-full bg-destructive inline-block" />
           {range.start} - {range.end}
           <span className="text-warning">
             ({range.type === "appointment" ? "wizyta" : range.type === "vacation" ? "urlop" : range.type === "break" ? "przerwa" : range.label})

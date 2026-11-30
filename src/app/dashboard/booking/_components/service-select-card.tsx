@@ -105,7 +105,7 @@ function PromotionIndicator({ promoCheck }: { promoCheck: PromotionCheck }) {
             <p className="font-semibold text-success">
               Promocja 2+1: {promoCheck.discountPercent}% zniżki!
             </p>
-            <p className="text-success text-xs mt-0.5">
+            <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
               {promoCheck.promotionName} - Cena po rabacie:{" "}
               <span className="font-bold">{promoCheck.finalPrice?.toFixed(2)} zł</span>
               {" "}(zamiast {promoCheck.originalPrice?.toFixed(2)} zł)

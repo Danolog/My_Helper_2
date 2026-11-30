@@ -34,7 +34,6 @@ const FILES = [
   "src/app/(client)/portal/verify-email/page.tsx",
   "src/app/(client)/waiting-list/page.tsx",
   "src/app/dashboard/booking/_components/promo-code-card.tsx",
-  "src/app/dashboard/booking/_components/service-select-card.tsx",
   "src/app/dashboard/booking/_components/time-slots-card.tsx",
   "src/components/booking/time-slot-picker.tsx"
 ];
@@ -45,7 +44,9 @@ const FILES = [
 const PARTIAL_FILES: Record<string, string[]> = {
   "src/app/(client)/appointments/page.tsx": ["text-green-600","text-green-400","text-amber-600","text-amber-400"],
   "src/app/(client)/appointments/[id]/_components/review-section.tsx": ["fill-yellow-400","text-yellow-400","fill-yellow-400","text-yellow-400"],
-  "src/app/dashboard/booking/_components/package-booking-flow.tsx": ["text-green-600","text-green-600","text-green-600"]
+  "src/app/dashboard/booking/_components/package-booking-flow.tsx": ["text-green-600","text-green-600","text-green-600"],
+  // „Cena po rabacie” zostaje surowa jak inne ceny; reszta wskaźnika promocji jest na tokenach.
+  "src/app/dashboard/booking/_components/service-select-card.tsx": ["text-green-700","text-green-400"]
 };
 
 const RAW = /\b(?:text|bg|border|ring|fill|stroke)-(?:orange|amber|yellow|green|emerald|red|rose|blue|sky)-\d{2,3}\b/g;

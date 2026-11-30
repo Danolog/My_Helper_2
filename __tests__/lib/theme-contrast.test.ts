@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { STATUS_STYLES } from "../../src/components/dashboard/dashboard-types";
-import { TINT_BADGE } from "../../src/lib/status-tint";
+import { STATUS_BADGE, TINT_BADGE } from "../../src/lib/status-tint";
 import { PRIORITY_BADGE_STYLES as DAILY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/daily-recommendations";
 import { PRIORITY_BADGE_STYLES as WEEKLY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/weekly-recommendations";
 
@@ -351,7 +351,8 @@ describe.each([
   );
 });
 
-// Plakietki statusu portalu klienta (TINT_BADGE): tło nieprzezroczyste, tekst --foreground.
+// Plakietki statusu portalu klienta (STATUS_BADGE dla wizyt, TINT_BADGE dla listy oczekujących
+// i opinii): tło nieprzezroczyste, także po najechaniu, więc nie zależy od karty pod spodem.
 // Ramki ostrzeżeń w portalu i rezerwacji (bg-<token>/10 + tekst <token>) leżą na --card albo
 // --background, więc pokrywa je test wysp powyżej; na podłożach z tintą nie są sprawdzane.
 describe.each([
@@ -359,14 +360,36 @@ describe.each([
   ["ciemny", ".dark" as const],
 ])("motyw %s: plakietki statusu portalu klienta", (_name, selector) => {
   const tokens = readTokens(css, selector);
+  const badges = [
+    ...Object.entries(STATUS_BADGE).map(([k, v]) => [`wizyta ${k}`, v] as const),
+    ...Object.entries(TINT_BADGE).map(([k, v]) => [`tinta ${k}`, v] as const),
+  ];
 
-  it.each(Object.entries(TINT_BADGE))("plakietka %s: --foreground na swoim tle ≥ 4,5:1", (_status, classes) => {
+  it.each(badges)("plakietka %s: tekst na swoim tle ≥ 4,5:1, także po najechaniu", (label, classes) => {
     expect(classes).not.toMatch(/(^|\s)(hover:)?bg-[\w-]+\/\d+/);
-    const surface = badgeSurface(classes, false);
-    expect(surface, "brak nieprzezroczystego tła").not.toBeNull();
-    const m = /var\(--([\w-]+)\)_(\d+)%,var\(--([\w-]+)\)/.exec(surface!);
-    const background = mixHex(token(tokens, m![1]!), Number(m![2]) / 100, token(tokens, m![3]!));
-    const ratio = contrastRatio(token(tokens, "foreground"), background);
+    const textToken = classes.includes("text-muted-foreground") ? "muted-foreground" : "foreground";
+    for (const hover of [false, true]) {
+      const surface = badgeSurface(classes, hover);
+      let background: string;
+      if (surface) {
+        const m = /var\(--([\w-]+)\)_(\d+)%,var\(--([\w-]+)\)/.exec(surface);
+        background = mixHex(token(tokens, m![1]!), Number(m![2]) / 100, token(tokens, m![3]!));
+      } else {
+        const solid = new RegExp(`(^|\\s)${hover ? "hover:" : ""}bg-([\\w-]+)(?=\\s|$)`).exec(classes);
+        expect(solid, `${label}: brak ${hover ? "hover:" : ""}tła`).not.toBeNull();
+        background = token(tokens, solid![2]!);
+      }
+      const ratio = contrastRatio(token(tokens, textToken), background);
+      expect(ratio, `${label}${hover ? " hover" : ""}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    }
+  });
+
+  it("„Odrzuć” na liście oczekujących: --destructive na nieprzezroczystym hover (10% w --card) ≥ 4,5:1", () => {
+    const page = fs.readFileSync(path.resolve(__dirname, "../../src/app/(client)/waiting-list/page.tsx"), "utf8");
+    expect(page).toContain("hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))]");
+    expect(page).toContain("dark:hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))]");
+    const hoverBg = mixHex(token(tokens, "destructive"), 0.1, token(tokens, "card"));
+    const ratio = contrastRatio(token(tokens, "destructive"), hoverBg);
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
 });

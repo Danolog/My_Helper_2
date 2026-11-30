@@ -1,6 +1,5 @@
 "use client";
 
-import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -12,15 +11,12 @@ import {
   Scissors,
   ChevronRight,
   CalendarCheck,
-  CalendarX,
-  AlertCircle,
-  CheckCircle2,
-  Timer,
   Wallet,
 } from "lucide-react";
 import { SessionCheckError } from "@/components/client/session-check-error";
 import { ListSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "./[id]/_components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -72,48 +68,6 @@ function formatDuration(minutes: number): string {
   const remaining = minutes % 60;
   if (remaining === 0) return `${hours}h`;
   return `${hours}h ${remaining}min`;
-}
-
-function getStatusBadge(status: string) {
-  switch (status) {
-    case "scheduled":
-      return (
-        <Badge variant="outline" className={TINT_BADGE.info}>
-          <Timer className="w-3 h-3 mr-1" />
-          Zaplanowana
-        </Badge>
-      );
-    case "confirmed":
-      return (
-        <Badge variant="outline" className={TINT_BADGE.success}>
-          <CalendarCheck className="w-3 h-3 mr-1" />
-          Potwierdzona
-        </Badge>
-      );
-    case "completed":
-      return (
-        <Badge variant="outline" className={TINT_BADGE.success}>
-          <CheckCircle2 className="w-3 h-3 mr-1" />
-          Zakonczona
-        </Badge>
-      );
-    case "cancelled":
-      return (
-        <Badge variant="outline" className={TINT_BADGE.destructive}>
-          <CalendarX className="w-3 h-3 mr-1" />
-          Anulowana
-        </Badge>
-      );
-    case "no_show":
-      return (
-        <Badge variant="outline" className={TINT_BADGE.warning}>
-          <AlertCircle className="w-3 h-3 mr-1" />
-          Nieobecność
-        </Badge>
-      );
-    default:
-      return <Badge variant="outline">{status}</Badge>;
-  }
 }
 
 function isUpcoming(startTime: string): boolean {
@@ -325,7 +279,7 @@ export default function ClientAppointmentsPage() {
 
                     {/* Right side: status + arrow */}
                     <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                      {getStatusBadge(apt.status)}
+                      <StatusBadge status={apt.status} />
                       <ChevronRight className="w-5 h-5 text-muted-foreground" />
                     </div>
                   </div>

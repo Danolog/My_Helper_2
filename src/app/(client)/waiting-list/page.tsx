@@ -394,7 +394,7 @@ export default function WaitingListPage() {
                           onClick={() => handleDecline(entry.id)}
                           disabled={actionLoading === entry.id}
                           variant="outline"
-                          className="flex-1 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          className="flex-1 border-destructive/30 text-destructive hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] dark:hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] hover:text-destructive"
                         >
                           {actionLoading === entry.id ? (
                             <Loader2 className="w-4 h-4 animate-spin mr-1" />

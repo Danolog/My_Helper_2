@@ -201,7 +201,7 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                                 key={i}
                                 className="text-xs text-warning flex items-center gap-1 mb-0.5"
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-warning inline-block" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-destructive inline-block" />
                                 {range.start} - {range.end}
                                 <span className="text-warning">
                                   (

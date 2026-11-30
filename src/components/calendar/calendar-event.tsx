@@ -3,6 +3,7 @@
 import { memo } from "react";
 import { Coins } from "lucide-react";
 import { useDraggable } from "@/hooks/use-draggable";
+import { STATUS_TOKEN, TINT, type AppointmentStatus, type StatusToken } from "@/lib/status-tint";
 import type { CalendarEvent } from "@/types/calendar";
 
 interface CalendarEventProps {
@@ -15,11 +16,9 @@ interface CalendarEventProps {
   colorMode?: "employee" | "status"; // Color by employee or by status
 }
 
-type AppointmentStatus = "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
-
 interface StatusStyle {
   /** Theme token behind the status (globals.css), named for tests and docs. */
-  token: "warning" | "info" | "success" | "muted" | "destructive";
+  token: StatusToken;
   /** Block surface: 15% of the token mixed into --card, so the block stays opaque
    * over hatched off-hours and "today" tints. The share is pinned by the contrast
    * test in __tests__/lib/theme-contrast.test.ts (text-foreground on this surface). */
@@ -32,46 +31,20 @@ interface StatusStyle {
   text: "text-foreground" | "text-muted-foreground";
 }
 
-// Status colours come from the "Pracownia" / "Wieczór" theme tokens so blocks
-// follow the theme; class strings are literal so Tailwind can see them.
+// Status → token and the literal class names live in src/lib/status-tint.ts, shared with
+// the "Today" badges and the client portal, so one visit has one colour everywhere.
+function statusStyle(status: AppointmentStatus): StatusStyle {
+  const token = STATUS_TOKEN[status];
+  const { surface, bar, dot, text } = TINT[token];
+  return { token, surface, bar, dot, text };
+}
+
 const STATUS_COLORS: Record<AppointmentStatus, StatusStyle> = {
-  scheduled: {
-    token: "warning",
-    surface: "bg-[color:color-mix(in_srgb,var(--warning)_15%,var(--card))]",
-    bar: "border-l-warning",
-    dot: "bg-warning",
-    text: "text-foreground",
-  },
-  confirmed: {
-    token: "info",
-    surface: "bg-[color:color-mix(in_srgb,var(--info)_15%,var(--card))]",
-    bar: "border-l-info",
-    dot: "bg-info",
-    text: "text-foreground",
-  },
-  completed: {
-    token: "success",
-    surface: "bg-[color:color-mix(in_srgb,var(--success)_15%,var(--card))]",
-    bar: "border-l-success",
-    dot: "bg-success",
-    text: "text-foreground",
-  },
-  cancelled: {
-    // --muted is close to the page background, so the bar uses its foreground to stay
-    // visible; muted text plus the struck-through title is what greys the visit out.
-    token: "muted",
-    surface: "bg-muted",
-    bar: "border-l-muted-foreground",
-    dot: "bg-muted-foreground",
-    text: "text-muted-foreground",
-  },
-  no_show: {
-    token: "destructive",
-    surface: "bg-[color:color-mix(in_srgb,var(--destructive)_15%,var(--card))]",
-    bar: "border-l-destructive",
-    dot: "bg-destructive",
-    text: "text-foreground",
-  },
+  scheduled: statusStyle("scheduled"),
+  confirmed: statusStyle("confirmed"),
+  completed: statusStyle("completed"),
+  cancelled: statusStyle("cancelled"),
+  no_show: statusStyle("no_show"),
 };
 
 // Status labels for display
