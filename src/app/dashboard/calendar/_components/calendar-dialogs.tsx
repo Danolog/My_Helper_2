@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { CalendarEvent, Employee } from "@/types/calendar";
+import type { NewAppointmentDefaults } from "../_hooks/use-calendar-navigation";
 
 // Lazy-load dialog components (only rendered when user triggers an action)
 const RescheduleDialog = dynamic(
@@ -47,6 +48,8 @@ interface CalendarDialogsProps {
   onNewAppointmentOpenChange: (open: boolean) => void;
   onAppointmentCreated: () => void;
   defaultDate: Date;
+  /** Date, time and employee of a clicked free slot; null when opened from the toolbar */
+  newAppointmentDefaults: NewAppointmentDefaults | null;
   scheduleNextData: {
     clientId: string;
     serviceId: string;
@@ -99,6 +102,7 @@ export function CalendarDialogs({
   onNewAppointmentOpenChange,
   onAppointmentCreated,
   defaultDate,
+  newAppointmentDefaults,
   scheduleNextData,
   cancelDialogOpen,
   onCancelDialogOpenChange,
@@ -134,10 +138,11 @@ export function CalendarDialogs({
         open={newAppointmentDialogOpen}
         onOpenChange={onNewAppointmentOpenChange}
         onAppointmentCreated={onAppointmentCreated}
-        defaultDate={defaultDate}
+        defaultDate={newAppointmentDefaults?.date ?? defaultDate}
+        defaultTime={newAppointmentDefaults?.time}
         defaultClientId={scheduleNextData?.clientId}
         defaultServiceId={scheduleNextData?.serviceId}
-        defaultEmployeeId={scheduleNextData?.employeeId || undefined}
+        defaultEmployeeId={scheduleNextData?.employeeId || newAppointmentDefaults?.employeeId || undefined}
         defaultDateString={scheduleNextData?.suggestedDate}
         title={scheduleNextData ? "Następna wizyta" : undefined}
       />

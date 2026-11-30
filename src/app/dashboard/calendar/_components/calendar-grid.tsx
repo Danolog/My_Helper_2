@@ -27,6 +27,7 @@ interface CalendarGridProps {
   onEventCancel: (event: CalendarEvent) => void;
   onEventComplete: (event: CalendarEvent) => void;
   onDayClick: (date: Date) => void;
+  onSlotClick: (time: Date, employeeId?: string) => void;
 }
 
 export function CalendarGrid({
@@ -48,6 +49,7 @@ export function CalendarGrid({
   onEventCancel,
   onEventComplete,
   onDayClick,
+  onSlotClick,
 }: CalendarGridProps) {
   return (
     <>
@@ -84,6 +86,7 @@ export function CalendarGrid({
           onEventClick={onEventClick}
           onEventCancel={onEventCancel}
           onEventComplete={onEventComplete}
+          onSlotClick={onSlotClick}
           draggedEvent={draggedEvent}
           colorMode={colorMode}
         />
@@ -98,6 +101,7 @@ export function CalendarGrid({
           onEventCancel={onEventCancel}
           onEventComplete={onEventComplete}
           onDayClick={onDayClick}
+          onSlotClick={onSlotClick}
           colorMode={colorMode}
         />
       )}

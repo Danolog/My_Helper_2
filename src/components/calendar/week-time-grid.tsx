@@ -17,6 +17,11 @@ interface WeekTimeGridProps {
   onEventCancel?: (event: CalendarEvent) => void;
   onEventComplete?: (event: CalendarEvent) => void;
   onDayClick: (date: Date) => void;
+  /**
+   * Click (or Enter/Space) on a free slot: quick add at this day and time. The employee is
+   * passed only when the filter shows exactly one, otherwise the slot does not say whose it is.
+   */
+  onSlotClick?: (time: Date, employeeId?: string) => void;
   colorMode?: "employee" | "status";
   startHour?: number;
   endHour?: number;
@@ -40,6 +45,7 @@ export function WeekTimeGrid({
   onEventCancel,
   onEventComplete,
   onDayClick,
+  onSlotClick,
   colorMode = "status",
   startHour = 8,
   endHour = 20,
@@ -147,6 +153,42 @@ export function WeekTimeGrid({
     const m = slotTime.getMinutes();
     const slotStr = `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
     return slotStr < schedule.startTime || slotStr >= schedule.endTime;
+  };
+
+  // Only a single shown employee owns the slot; with several, the dialog asks for one
+  const singleEmployee = employees.length === 1 ? employees[0] : undefined;
+
+  // Same rules as the day view: a slot is unavailable when a time block or an appointment
+  // that still holds the time (not cancelled) overlaps it. With several employees shown, the
+  // day column mixes them, so anything drawn over the slot makes it unavailable.
+  const isSlotTaken = (
+    dayEvents: CalendarEvent[],
+    dayBlocks: TimeBlock[],
+    slotTime: Date
+  ): boolean => {
+    const slotEnd = new Date(slotTime.getTime() + slotDuration * 60 * 1000);
+    const blocked = dayBlocks.some(
+      (block) => new Date(block.startTime) < slotEnd && new Date(block.endTime) > slotTime
+    );
+    if (blocked) return true;
+    return dayEvents.some(
+      (event) =>
+        event.appointment.status !== "cancelled" &&
+        new Date(event.start) < slotEnd &&
+        new Date(event.end) > slotTime
+    );
+  };
+
+  const activateSlot = (slotTime: Date) => {
+    onSlotClick?.(slotTime, singleEmployee?.id);
+  };
+
+  const handleSlotKeyDown = (e: React.KeyboardEvent, slotTime: Date) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      activateSlot(slotTime);
+    }
   };
 
   // Overlap layout algorithm: assign column index to overlapping events
@@ -288,13 +330,35 @@ export function WeekTimeGrid({
               {/* Slot backgrounds */}
               {timeSlots.map((slot, idx) => {
                 const outside = isOutsideWorkingHours(day, slot.time);
+                // timeSlots are built on weekStart, so the slot's hour is moved onto this day
+                const slotTime = new Date(day);
+                slotTime.setHours(slot.time.getHours(), slot.time.getMinutes(), 0, 0);
+                const canQuickAdd =
+                  Boolean(onSlotClick) && !outside && !isSlotTaken(dayEvents, dayBlocks, slotTime);
+                const dayLabel = `${DAY_NAMES[dayIdx]} ${day.getDate()}.${String(day.getMonth() + 1).padStart(2, "0")}`;
+                const who = singleEmployee ? `${singleEmployee.firstName} ${singleEmployee.lastName}, ` : "";
                 return (
                   <div
                     key={idx}
                     className={`border-b border-border last:border-b-0 ${
                       outside ? "bg-muted/40" : ""
+                    } ${
+                      canQuickAdd
+                        ? "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                        : ""
                     }`}
                     style={{ height: slotHeight }}
+                    {...(canQuickAdd
+                      ? {
+                          role: "button",
+                          tabIndex: 0,
+                          "aria-label": `Dodaj wizytę: ${who}${dayLabel}, ${slot.displayTime}`,
+                          onClick: () => activateSlot(slotTime),
+                          onKeyDown: (e: React.KeyboardEvent) => handleSlotKeyDown(e, slotTime),
+                        }
+                      : {})}
+                    data-time={slotTime.toISOString()}
+                    data-quick-add={canQuickAdd ? "true" : undefined}
                   >
                     {outside && (
                       <div

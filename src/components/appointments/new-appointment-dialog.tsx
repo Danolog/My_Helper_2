@@ -153,8 +153,10 @@ export function NewAppointmentDialog({
         const dd = String(dateToUse.getDate()).padStart(2, "0");
         setAppointmentDate(`${yyyy}-${mm}-${dd}`);
       }
-      if (defaultTime) setAppointmentTime(defaultTime);
-      if (defaultEmployeeId) setSelectedEmployeeId(defaultEmployeeId);
+      // Always overwrite: resetForm() on close keeps the previous opening's defaults, so a
+      // toolbar opening after a quick add from a slot would otherwise inherit its time and employee
+      setAppointmentTime(defaultTime || "");
+      setSelectedEmployeeId(defaultEmployeeId || "");
       if (defaultClientId) setSelectedClientId(defaultClientId);
       if (defaultServiceId) setSelectedServiceId(defaultServiceId);
     }

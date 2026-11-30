@@ -196,6 +196,54 @@ test.describe('Flow 4: Appointment System', () => {
       await expect(dialog).toBeHidden();
     });
 
+    test('should open new appointment dialog with time from a free slot', { tag: '@full' }, async ({ page }) => {
+      // Zadanie 3.5: klik w wolny termin otwiera okno z wypelniona data i godzina.
+      // Bez zapisu do bazy: okno zamykamy "Anuluj". Jutro, zeby slot nie byl w przeszlosci.
+      await navigateToCalendar(page);
+      await navButtons(page).next.click();
+      await expectDayHeader(page, 1);
+
+      // Siatka z wolnymi slotami renderuje sie po pobraniu danych w przegladarce,
+      // wiec jej obecnosc oznacza, ze strona jest juz zhydratowana.
+      const freeSlots = page.locator('[data-quick-add="true"][data-employee-id]');
+      await expect(freeSlots.first(), 'wolny termin na jutrzejszym kalendarzu').toBeVisible({ timeout: 15000 });
+
+      // Anulowane wizyty z poprzednich przebiegow zwalniaja termin, ale nadal leza nad
+      // slotem (klik trafilby w wizyte). Bierzemy slot, ktorego nie przykrywa zadna wizyta.
+      const target = await page.evaluate(() => {
+        const slots = Array.from(document.querySelectorAll<HTMLElement>('[data-quick-add="true"][data-employee-id]'));
+        for (const s of slots) {
+          const r = s.getBoundingClientRect();
+          const column = s.parentElement;
+          const covered = Array.from(column?.querySelectorAll<HTMLElement>('[data-event-id]') ?? []).some((ev) => {
+            const e = ev.getBoundingClientRect();
+            return e.top < r.bottom && e.bottom > r.top;
+          });
+          if (!covered) {
+            const d = new Date(s.dataset.time!);
+            return {
+              employeeId: s.dataset.employeeId!,
+              iso: s.dataset.time!,
+              time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+            };
+          }
+        }
+        return null;
+      });
+      expect(target, 'wolny slot bez wizyty nad nim').not.toBeNull();
+      const slot = page.locator(`[data-quick-add="true"][data-employee-id="${target!.employeeId}"][data-time="${target!.iso}"]`);
+      const expectedTime = target!.time;
+
+      await slot.click();
+      const dialog = page.getByTestId('new-appointment-dialog');
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog.getByTestId('appointment-time-input')).toHaveValue(expectedTime);
+      await expect(dialog.getByTestId('appointment-date-input')).toHaveValue(tomorrowInWarsaw());
+
+      await dialog.getByTestId('cancel-appointment-btn').click();
+      await expect(dialog).toBeHidden();
+    });
+
     test('should create a new appointment', { tag: '@full' }, async ({ page }) => {
       // Realny zapis z dialogu (#105 cz. 1). Poprzednia wersja byla w warunkach
       // `if (await x.isVisible())`, ktore nie czekaja: gdy dialog jeszcze sie nie

@@ -83,7 +83,7 @@ export default function CalendarPage() {
         onViewChange={nav.setCurrentView}
         onEmployeeFilterChange={nav.setSelectedEmployeeFilter}
         onToggleColorMode={nav.toggleColorMode}
-        onNewAppointment={() => nav.setNewAppointmentDialogOpen(true)}
+        onNewAppointment={nav.openNewAppointment}
         onBlockTime={() => nav.setBlockTimeDialogOpen(true)}
         onGoToPrevious={nav.goToPrevious}
         onGoToToday={nav.goToToday}
@@ -109,6 +109,7 @@ export default function CalendarPage() {
         onEventCancel={nav.handleEventCancel}
         onEventComplete={nav.handleEventComplete}
         onDayClick={(date) => { nav.setCurrentDate(date); nav.setCurrentView("day"); }}
+        onSlotClick={nav.handleSlotClick}
       />
 
       <CalendarDialogs
@@ -121,13 +122,18 @@ export default function CalendarPage() {
         newAppointmentDialogOpen={nav.newAppointmentDialogOpen}
         onNewAppointmentOpenChange={(v) => {
           nav.setNewAppointmentDialogOpen(v);
-          if (!v) nav.setScheduleNextData(null);
+          if (!v) {
+            nav.setScheduleNextData(null);
+            nav.setNewAppointmentDefaults(null);
+          }
         }}
         onAppointmentCreated={() => {
           fetchAppointments();
           nav.setScheduleNextData(null);
+          nav.setNewAppointmentDefaults(null);
         }}
         defaultDate={nav.currentDate}
+        newAppointmentDefaults={nav.newAppointmentDefaults}
         scheduleNextData={nav.scheduleNextData}
         cancelDialogOpen={nav.cancelDialogOpen}
         onCancelDialogOpenChange={nav.setCancelDialogOpen}
@@ -153,6 +159,7 @@ export default function CalendarPage() {
             employeeId: data.employeeId,
             suggestedDate: data.suggestedDate,
           });
+          nav.setNewAppointmentDefaults(null);
           nav.setCompleteAppointment(null);
           nav.setNewAppointmentDialogOpen(true);
         }}
