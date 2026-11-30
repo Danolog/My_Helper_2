@@ -114,6 +114,8 @@ vi.mock("drizzle-orm", () => ({
   eq: vi.fn((...args: unknown[]) => ({ type: "eq", args })),
   and: vi.fn((...args: unknown[]) => ({ type: "and", args })),
   desc: vi.fn((...args: unknown[]) => ({ type: "desc", args })),
+  ne: vi.fn((...args: unknown[]) => ({ type: "ne", args })),
+  lt: vi.fn((...args: unknown[]) => ({ type: "lt", args })),
   sql: Object.assign(
     vi.fn((...args: unknown[]) => ({ type: "sql", args })),
     { raw: vi.fn((...args: unknown[]) => ({ type: "sql_raw", args })) },
@@ -152,7 +154,9 @@ const SCOPE_BY_VERSION: Record<string, Scope> = {
       "appointments: leftJoin clients on eq(appointments.clientId, clients.id); leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.id, <wizyta>), eq(appointments.salonId, <salon>), eq(appointments.status, completed))",
       "treatmentHistory: where eq(treatmentHistory.appointmentId, <wizyta>)",
       "appointmentMaterials: leftJoin products on eq(appointmentMaterials.productId, products.id); where eq(appointmentMaterials.appointmentId, <wizyta>)",
-      "appointments: leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.clientId, [[clients.id]]), eq(appointments.salonId, <salon>), eq(appointments.status, completed)); orderBy desc(appointments.startTime)",
+      // Zawężenie przy tej samej wersji: bez bieżącej wizyty i bez wizyt
+      // późniejszych niż bieżąca (tylko poprzednie, jak mówi ostrzeżenie).
+      "appointments: leftJoin services on eq(appointments.serviceId, services.id); where and(eq(appointments.clientId, [[clients.id]]), eq(appointments.salonId, <salon>), eq(appointments.status, completed), ne(appointments.id, <wizyta>), lt(appointments.startTime, [[appointments.startTime]])); orderBy desc(appointments.startTime)",
     ],
     sentFields: [
       "appointmentMaterials.notes",

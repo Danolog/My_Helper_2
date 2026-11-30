@@ -1,5 +1,5 @@
 import { NoObjectGeneratedError, Output, generateText } from "ai";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { buildClientContext } from "@/lib/ai/client-context";
 import {
@@ -241,7 +241,10 @@ export async function POST(req: Request) {
         .where(eq(appointmentMaterials.appointmentId, appointmentId))
     );
 
-    // Fetch client's previous completed appointments (last 5) for context
+    // Pięć ostatnich zakończonych wizyt klienta sprzed bieżącej. Bez bieżącej
+    // (jej notatki są już wyżej w kontekście) i bez wizyt późniejszych:
+    // ostrzeżenie dla salonu mówi o wizytach poprzednich, więc warunek idzie
+    // w zapytaniu, a nie po odczycie.
     let previousAppointments: Array<{
       serviceName: string | null;
       startTime: Date;
@@ -262,6 +265,8 @@ export async function POST(req: Request) {
               eq(appointments.clientId, appointmentData.client!.id),
               eq(appointments.salonId, salonId),
               eq(appointments.status, COMPLETED_STATUS),
+              ne(appointments.id, appointmentId),
+              lt(appointments.startTime, appointmentData.appointment.startTime),
             ),
           )
           .orderBy(desc(appointments.startTime))
