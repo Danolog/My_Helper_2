@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
+import { getNowLineTop, NowIndicator, useCurrentTime } from "./now-indicator";
 
 interface TimeGridProps {
   date: Date;
@@ -66,6 +67,11 @@ export function TimeGrid({
 
   // Calculate slot height (30 min = 40px)
   const slotHeight = (slotDuration / 30) * 40;
+
+  // "Now" line: one shared clock for every employee column (all columns show the same day)
+  const now = useCurrentTime();
+  const nowLineTop = getNowLineTop({ now, day: date, startHour, endHour, slotDuration, slotHeight });
+  const scrollKey = date.toDateString();
 
   // Build schedule lookup: employeeId -> { startTime, endTime } for this day
   const dayOfWeek = date.getDay(); // 0=Sun, 1=Mon, etc.
@@ -214,7 +220,7 @@ export function TimeGrid({
         </div>
 
         {/* Employee columns */}
-        {employees.map((employee) => {
+        {employees.map((employee, employeeIndex) => {
           const employeeEvents = getEmployeeEvents(employee.id);
           const employeeBlocks = getEmployeeTimeBlocks(employee.id);
           const empDayOff = isDayOff(employee.id);
@@ -331,6 +337,14 @@ export function TimeGrid({
                   </div>
                 );
               })}
+
+              {nowLineTop !== null && (
+                <NowIndicator
+                  top={nowLineTop}
+                  autoScroll={employeeIndex === 0}
+                  scrollKey={scrollKey}
+                />
+              )}
             </div>
           );
         })}

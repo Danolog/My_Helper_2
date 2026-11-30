@@ -5,6 +5,7 @@ import { getWeekDays, isSameDay } from "@/lib/date-utils";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
+import { getNowLineTop, NowIndicator, useCurrentTime } from "./now-indicator";
 
 interface WeekTimeGridProps {
   weekStart: Date;
@@ -40,7 +41,8 @@ export function WeekTimeGrid({
   slotDuration = 30,
 }: WeekTimeGridProps) {
   const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
-  const today = useMemo(() => new Date(), []);
+  // Ticking clock (not a frozen "today"), so the highlight and the "now" line survive midnight
+  const now = useCurrentTime();
 
   // Generate time slots (shared for every day column)
   const timeSlots: TimeSlot[] = useMemo(() => {
@@ -221,7 +223,7 @@ export function WeekTimeGrid({
           Czas
         </div>
         {weekDays.map((day, i) => {
-          const isToday = isSameDay(day, today);
+          const isToday = isSameDay(day, now);
           return (
             <div
               key={i}
@@ -261,7 +263,8 @@ export function WeekTimeGrid({
           const dayEvents = eventsByDay.get(dayIdx) || [];
           const dayBlocks = blocksByDay.get(dayIdx) || [];
           const layoutItems = layoutEvents(dayEvents);
-          const isToday = isSameDay(day, today);
+          const isToday = isSameDay(day, now);
+          const nowLineTop = getNowLineTop({ now, day, startHour, endHour, slotDuration, slotHeight });
 
           return (
             <div
@@ -362,6 +365,11 @@ export function WeekTimeGrid({
                   </div>
                 );
               })}
+
+              {/* Only today's column gets a line, so it can drive the scroll on its own */}
+              {nowLineTop !== null && (
+                <NowIndicator top={nowLineTop} autoScroll scrollKey={day.toDateString()} />
+              )}
             </div>
           );
         })}
