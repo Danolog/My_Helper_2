@@ -61,6 +61,7 @@ export function DlaSalonowFeatures() {
           <p className="mt-4 text-lg text-muted-foreground">
             Poniżej prawdziwe ekrany aplikacji — bez makiet i zdjęć z banku.
           </p>
+          <p className="mt-2 text-sm text-muted-foreground">Salon demonstracyjny, dane przykładowe.</p>
         </div>
 
         <div className="mx-auto max-w-6xl space-y-24 md:space-y-32">

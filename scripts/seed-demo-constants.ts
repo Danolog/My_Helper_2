@@ -11,7 +11,8 @@ export const DEMO_SALON_NAME = "Pracownia Urody Lena";
 export const DEMO_OWNER_EMAIL = "demo-zrzuty@example.com";
 
 // Hasło wyłącznie testowe: konto istnieje tylko w bazie CI joba zrzutów
-// (.github/workflows/screenshots.yml). DEMO_PASSWORD pozwala je nadpisać.
+// (workflow Marketing Screenshots z gałęzi feat/zrzuty-ci, push na feat/zrzuty-*;
+// poza main, bo strażnik jobów z bazą #190/#194). DEMO_PASSWORD pozwala je nadpisać.
 const DEMO_PASSWORD_TEST_ONLY_DEFAULT = "DemoZrzuty123!";
 
 export function demoOwnerPassword(): string {

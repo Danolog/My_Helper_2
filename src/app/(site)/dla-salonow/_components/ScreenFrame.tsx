@@ -2,8 +2,9 @@ import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 /**
- * Ramki na prawdziwe zrzuty aplikacji (public/marketing/, workflow
- * .github/workflows/screenshots.yml). Wymiary to wymiary plików PNG —
+ * Ramki na prawdziwe zrzuty aplikacji (public/marketing/; robi je workflow
+ * Marketing Screenshots z gałęzi feat/zrzuty-ci, start po wypchnięciu feat/zrzuty-*; poza main,
+ * bo strażnik jobów z bazą #190/#194; docs/marketing/zrzuty.md). Wymiary to wymiary plików PNG —
  * next/image rezerwuje miejsce i nie przesuwa układu przy wczytaniu.
  */
 const DESKTOP_SIZE = { width: 1440, height: 900 } as const;
@@ -15,21 +16,27 @@ type ShotProps = {
   /** Wariant do ciemnego motywu; bez niego jasny zrzut zostaje w obu motywach. */
   darkSrc?: string;
   sizes: string;
-  priority?: boolean;
+  /** Preload (Next 16 `preload`, dawne `priority`) — tylko obraz LCP w hero. */
+  preload?: boolean;
   className?: string;
 };
 
 /**
  * Jasny i ciemny zrzut przełączane klasą `dark` (next-themes), a nie
  * `prefers-color-scheme`: motyw strony może być wybrany ręcznie.
+ *
+ * Preload dostaje tylko wariant jasny. Ciemny jest lazy: ukryty (`display:none`)
+ * obraz lazy przeglądarka pobiera dopiero, gdy stanie się widoczny, więc w jasnym
+ * motywie nie ściągamy drugiego pliku na ścieżce LCP. Koszt: w ciemnym motywie
+ * hero ładuje się bez preloadu.
  */
-function ThemedImage({ src, darkSrc, alt, sizes, priority = false, size }: ShotProps & { size: { width: number; height: number } }) {
-  const common = { alt, sizes, priority, width: size.width, height: size.height, className: "h-auto w-full" };
-  if (!darkSrc) return <Image src={src} {...common} />;
+function ThemedImage({ src, darkSrc, alt, sizes, preload = false, size }: ShotProps & { size: { width: number; height: number } }) {
+  const common = { alt, sizes, width: size.width, height: size.height, className: "h-auto w-full" };
+  if (!darkSrc) return <Image src={src} {...common} preload={preload} />;
   return (
     <>
-      <Image src={src} {...common} className={cn(common.className, "dark:hidden")} />
-      <Image src={darkSrc} {...common} className={cn(common.className, "hidden dark:block")} />
+      <Image src={src} {...common} preload={preload} className={cn(common.className, "dark:hidden")} />
+      <Image src={darkSrc} {...common} loading="lazy" className={cn(common.className, "hidden dark:block")} />
     </>
   );
 }

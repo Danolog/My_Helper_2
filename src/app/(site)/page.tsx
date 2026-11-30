@@ -9,8 +9,10 @@ import { DlaSalonowPricing } from "./dla-salonow/_components/DlaSalonowPricing";
  * (`salonCatalog` w src/lib/features.ts), a klient rezerwuje z linku
  * swojego salonu. Dawny adres `/dla-salonow` przekierowuje tutaj.
  *
- * Obrazy to prawdziwe zrzuty aplikacji z public/marketing/ (workflow
- * .github/workflows/screenshots.yml, dane scripts/seed-demo.ts).
+ * Obrazy to prawdziwe zrzuty aplikacji z public/marketing/ (dane
+ * scripts/seed-demo.ts). Zrzuty robi workflow Marketing Screenshots z gałęzi
+ * feat/zrzuty-ci (start po wypchnięciu feat/zrzuty-*); poza main, bo strażnik jobów z bazą
+ * (#190/#194). Instrukcja: docs/marketing/zrzuty.md.
  */
 export default function Home() {
   return (

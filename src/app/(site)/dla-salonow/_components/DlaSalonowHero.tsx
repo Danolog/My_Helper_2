@@ -43,7 +43,7 @@ export function DlaSalonowHero() {
             darkSrc="/marketing/dzis-desktop-dark.png"
             alt="Ekran „Dziś” w panelu salonu: tabela dzisiejszych wizyt z godziną, klientką, usługą, pracownicą, statusem i ceną oraz statystyki z ostatnich 30 dni"
             sizes="(min-width: 1024px) 860px, 86vw"
-            priority
+            preload
           />
           <PhoneShot
             src="/marketing/kalendarz-telefon-light.png"
@@ -52,6 +52,8 @@ export function DlaSalonowHero() {
             className="absolute right-0 -bottom-10 w-[26%] max-w-[220px]"
           />
         </div>
+        {/* Salon na zrzutach nie jest klientem MyHelper — nie udajemy dowodu społecznego. */}
+        <p className="mt-16 text-center text-sm text-muted-foreground">Salon demonstracyjny, dane przykładowe.</p>
       </div>
     </section>
   );

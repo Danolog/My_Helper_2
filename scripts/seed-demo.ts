@@ -1,6 +1,8 @@
 /**
  * Idempotentny seed salonu demo WYŁĄCZNIE do zrzutów ekranu strony sprzedażowej
- * (tests/marketing/screenshots.spec.ts, .github/workflows/screenshots.yml).
+ * (tests/marketing/screenshots.spec.ts). Zrzuty robi workflow Marketing Screenshots
+ * z gałęzi feat/zrzuty-ci (push na feat/zrzuty-*); poza main, bo strażnik jobów
+ * z bazą (#190/#194). Instrukcja: docs/marketing/zrzuty.md.
  *
  * Osobny od scripts/seed-test.ts: dane E2E zostają bez zmian. Tworzy salon
  * „Pracownia Urody Lena” z właścicielką (własne konto), trzema pracownicami,
@@ -387,7 +389,9 @@ async function seedSalon() {
     name: DEMO_SALON_NAME,
     phone: displayPhone(SALON_PHONE),
     email: "kontakt@pracownia-lena.example.com",
-    address: "ul. Długa 14, 31-147 Kraków",
+    // Adres jawnie fikcyjny: zrzuty trafiają na publiczną stronę, a prawdziwa
+    // ulica z kodem pocztowym mogłaby wskazać istniejący lokal.
+    address: "ul. Przykładowa 1, 00-000 Miasto",
     industryType: "beauty_salon",
     ownerId: OWNER_USER_ID,
     slug: SALON_SLUG,

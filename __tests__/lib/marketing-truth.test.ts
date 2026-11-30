@@ -153,7 +153,8 @@ describe("prawda w marketingu", () => {
     });
 
     // Obrazy strony to prawdziwe zrzuty aplikacji z public/marketing/
-    // (.github/workflows/screenshots.yml). Literówka w ścieżce dałaby pusty
+    // (workflow Marketing Screenshots z gałęzi feat/zrzuty-ci, docs/marketing/zrzuty.md).
+    // Literówka w ścieżce dałaby pusty
     // kadr bez błędu budowy, a zdjęcia z banku nie pokazują produktu.
     const MARKETING_IMAGE = /["'`](\/marketing\/[^"'`]+)["'`]/g;
     const marketingImages = SALES_FILES.flatMap((file) =>
@@ -162,6 +163,25 @@ describe("prawda w marketingu", () => {
 
     it("strona pokazuje zrzuty z /marketing/ (strażnik, żeby test nie przechodził pusto)", () => {
       expect(marketingImages.length).toBeGreaterThanOrEqual(5);
+    });
+
+    // Salon na zrzutach jest fikcyjny (scripts/seed-demo.ts). Bez dopisku
+    // czytelnik uznałby go za istniejącego klienta — zmyślony dowód społeczny.
+    const DEMO_NOTE = "Salon demonstracyjny, dane przykładowe.";
+    const filesWithShots = [...new Set(marketingImages.map(([file]) => file))];
+
+    it("strażnik dopisku ma pliki do sprawdzenia", () => {
+      expect(filesWithShots.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it.each(filesWithShots)("%s: przy zrzutach jest dopisek o salonie demonstracyjnym", (file) => {
+      expect(read(file)).toContain(DEMO_NOTE);
+    });
+
+    it("seed salonu demo ma jawnie fikcyjny adres", () => {
+      const seed = read("scripts/seed-demo.ts");
+      expect(seed).toMatch(/address: "ul\. Przykładowa 1, 00-000 Miasto"/);
+      expect(seed).not.toMatch(/Długa 14|31-147|Kraków/);
     });
 
     it.each(marketingImages)("%s: obraz %s istnieje w public", (_file, src) => {

@@ -12,6 +12,11 @@ export default defineConfig({
   globalSetup: './tests/global-setup.ts',
   // #175: twarde usunięcie wizyt E2E ze znacznikiem [E2E] (tylko lokalna pos_dev / baza CI).
   globalTeardown: './tests/global-teardown.ts',
+  // Zrzuty do strony sprzedażowej (@screenshots) wymagają salonu demo
+  // (scripts/seed-demo.ts), więc zwykłe `pnpm test:e2e` ich nie uruchamia.
+  // Tylko z SCREENSHOTS=1 (docs/marketing/zrzuty.md).
+  // (spread, bo exactOptionalPropertyTypes nie przyjmuje grepInvert: undefined).
+  ...(process.env.SCREENSHOTS ? {} : { grepInvert: /@screenshots/ }),
   reporter: [['html'], ['json', { outputFile: 'test-results.json' }]],
   use: {
     baseURL,
@@ -59,7 +64,9 @@ export default defineConfig({
       testMatch: /client-portal\/.*\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
-    // Zrzuty do strony sprzedażowej (@screenshots, tylko .github/workflows/screenshots.yml).
+    // Zrzuty do strony sprzedażowej (@screenshots, tylko z SCREENSHOTS=1): workflow
+    // Marketing Screenshots z gałęzi feat/zrzuty-ci (push na feat/zrzuty-*); poza main,
+    // bo strażnik jobów z bazą (#190/#194). Instrukcja: docs/marketing/zrzuty.md.
     // Sesja właściciela ustawiana w spec tylko dla panelu — portal klienta bez logowania.
     {
       name: 'marketing',

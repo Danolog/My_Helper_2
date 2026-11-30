@@ -13,9 +13,12 @@ import { isLocalBaseURL } from '../global-setup';
 
 // ---------------------------------------------------------------------------
 // Zrzuty ekranu do strony sprzedażowej (zadanie 3.8). NIE jest testem
-// regresji: tag @screenshots jest poza @smoke i @full, więc quality-gate go
-// nie uruchamia. Biegnie tylko w .github/workflows/screenshots.yml (CI z bazą
-// po seedzie) i zapisuje pliki do screenshots/marketing/ (artefakt joba).
+// regresji: tag @screenshots jest poza @smoke i @full, a playwright.config.ts
+// wyklucza go (grepInvert), dopóki nie ustawiono SCREENSHOTS=1. Zrzuty robi
+// workflow Marketing Screenshots z gałęzi feat/zrzuty-ci (push na feat/zrzuty-*;
+// CI z bazą po seedzie); poza main, bo strażnik jobów z bazą (#190/#194).
+// Pliki trafiają do screenshots/marketing/ (artefakt marketing-screenshots).
+// Instrukcja: docs/marketing/zrzuty.md.
 //
 // Dane: scripts/seed-demo.ts — salon "Pracownia Urody Lena" z własną
 // właścicielką (nie konto E2E z seed-test). Spec tylko czyta, niczego nie
@@ -143,14 +146,7 @@ test.describe('Zrzuty: panel salonu (ciemny)', () => {
     await openToday(page);
     await expect(page.locator('html')).toHaveClass(/\bdark\b/);
     await shoot(page, 'dzis-desktop-dark');
-  });
-
-  test('kalendarz dnia', { tag: TAG }, async ({ page }) => {
-    await openCalendar(page);
-    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
-    await shoot(page, 'kalendarz-desktop-dark');
-  });
-});
+  });});
 
 test.describe('Zrzuty: portal klienta (jasny, bez logowania)', () => {
   test.use({ colorScheme: 'light' });
@@ -165,20 +161,6 @@ test.describe('Zrzuty: portal klienta (jasny, bez logowania)', () => {
     await page.goto(`/salons/${DEMO_SALON_ID}/book`, { waitUntil: 'load' });
     await expect(page.getByTestId('booking-step-service')).toBeVisible({ timeout: 30000 });
   }
-
-  test.describe('komputer', () => {
-    test.use({ viewport: DESKTOP });
-
-    test('wizytówka salonu', { tag: TAG }, async ({ page }) => {
-      await openSalon(page);
-      await shoot(page, 'wizytowka-desktop-light');
-    });
-
-    test('rezerwacja — wybór usługi', { tag: TAG }, async ({ page }) => {
-      await openBooking(page);
-      await shoot(page, 'rezerwacja-desktop-light');
-    });
-  });
 
   test.describe('telefon', () => {
     test.use(PHONE_DEVICE);
