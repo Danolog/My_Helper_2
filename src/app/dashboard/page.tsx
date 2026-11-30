@@ -6,9 +6,10 @@ import { Lock } from "lucide-react";
 import { UserProfile } from "@/components/auth/user-profile";
 import { DashboardDepositsPending } from "@/components/dashboard/dashboard-deposits-pending";
 import { DashboardEmployeesToday } from "@/components/dashboard/dashboard-employees-today";
-import { DashboardFirstSteps } from "@/components/dashboard/dashboard-first-steps";
+import { DashboardFirstSteps, DashboardFirstStepsPlaceholder } from "@/components/dashboard/dashboard-first-steps";
 import { DashboardNextAppointment } from "@/components/dashboard/dashboard-next-appointment";
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
+import { DashboardStaffToday } from "@/components/dashboard/dashboard-staff-today";
 import { DashboardStatsRow } from "@/components/dashboard/dashboard-stats-row";
 import { DashboardTodayAppointments } from "@/components/dashboard/dashboard-today-appointments";
 import { DashboardTrialBanner } from "@/components/dashboard/dashboard-trial-banner";
@@ -18,7 +19,7 @@ import { SalonProfileBanner } from "@/components/dashboard/salon-profile-banner"
 import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSalonSetup } from "@/hooks/use-salon-setup";
+import { markFirstStepsDone, useSalonSetup } from "@/hooks/use-salon-setup";
 import { useSubscription } from "@/hooks/use-subscription";
 import { useSession } from "@/lib/auth-client";
 import { computeFirstSteps } from "@/lib/dashboard-first-steps";
@@ -59,6 +60,8 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
   const [statsError, setStatsError] = useState<string | null>(null);
+  // Statystyki są tylko dla właścicielki; 403 = pracownik albo recepcja.
+  const [staffView, setStaffView] = useState(false);
 
   // Fetch the user's salon, then dashboard stats
   useEffect(() => {
@@ -96,6 +99,10 @@ export default function DashboardPage() {
           `/api/dashboard/stats?salonId=${salonJson.salon.id}`,
           { signal: abortController.signal }
         );
+        if (res.status === 403) {
+          setStaffView(true);
+          return;
+        }
         if (!res.ok) {
           const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
           throw new Error(err.error || "Nie udało się pobrać statystyk");
@@ -127,7 +134,12 @@ export default function DashboardPage() {
   const hasRecentAppointments = stats
     ? stats.last30Days.totalAppointments > 0 || stats.todayAppointments.length > 0
     : null;
-  const salonSetup = useSalonSetup(salon?.id ?? null, hasRecentAppointments);
+  // Salon z wizytami i pracownikami ma pierwsze kroki za sobą (wizyta wymaga
+  // usługi i grafiku) — wtedy hook kroków nie wysyła żadnego zapytania.
+  const isWorkingSalon = stats
+    ? stats.last30Days.totalAppointments > 0 && stats.employeesToday.length > 0
+    : false;
+  const salonSetup = useSalonSetup(salon?.id ?? null, { hasRecentAppointments, isWorkingSalon });
   const firstSteps = useMemo(() => {
     if (!stats || !salonSetup.data) return null;
     return computeFirstSteps({
@@ -138,6 +150,16 @@ export default function DashboardPage() {
     });
   }, [stats, salonSetup.data, hasRecentAppointments]);
   const showFirstSteps = firstSteps?.isNewSalon === true;
+  // Kroki jeszcze się liczą: rezerwujemy kolumnę, żeby lista wizyt nie skakała.
+  const firstStepsPending = stats !== null && !salonSetup.skipped && salonSetup.loading;
+  const reserveFirstStepsColumn = showFirstSteps || firstStepsPending;
+  const allFirstStepsDone = firstSteps?.isNewSalon === false;
+  const salonId = salon?.id ?? null;
+
+  // Komplet kroków zapamiętujemy per salon — następne wejścia już nie pytają.
+  useEffect(() => {
+    if (allFirstStepsDone && salonId) markFirstStepsDone(salonId);
+  }, [allFirstStepsDone, salonId]);
 
   if (isPending) {
     return (
@@ -173,19 +195,33 @@ export default function DashboardPage() {
 
       <SalonProfileBanner salon={salon} />
 
-      <DashboardNextAppointment stats={stats} statsLoading={statsLoading} statsError={statsError} />
+      {staffView ? (
+        <DashboardStaffToday />
+      ) : (
+        <>
+          <DashboardNextAppointment stats={stats} statsLoading={statsLoading} statsError={statsError} />
 
-      {/* Nowy salon: kroki obok (komputer) albo nad (telefon) pustą listą wizyt */}
-      <div className={showFirstSteps ? "grid gap-x-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start" : undefined}>
-        <DashboardTodayAppointments stats={stats} statsLoading={statsLoading} statsError={statsError} />
-        {showFirstSteps && firstSteps && (
-          <div className="order-first lg:order-none">
-            <DashboardFirstSteps progress={firstSteps} />
+          {/* Nowy salon: kroki obok (komputer) albo nad (telefon) pustą listą wizyt */}
+          <div
+            className={
+              reserveFirstStepsColumn ? "grid gap-x-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start" : undefined
+            }
+          >
+            <DashboardTodayAppointments stats={stats} statsLoading={statsLoading} statsError={statsError} />
+            {reserveFirstStepsColumn && (
+              <div className="order-first lg:order-none">
+                {showFirstSteps && firstSteps ? (
+                  <DashboardFirstSteps progress={firstSteps} />
+                ) : (
+                  <DashboardFirstStepsPlaceholder />
+                )}
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <DashboardStatsRow stats={stats} statsLoading={statsLoading} statsError={statsError} />
+          <DashboardStatsRow stats={stats} statsLoading={statsLoading} statsError={statsError} />
+        </>
+      )}
 
       <DashboardDepositsPending />
 
@@ -193,7 +229,9 @@ export default function DashboardPage() {
       {aiAvailable && <DailyRecommendations />}
       {aiAvailable && <WeeklyRecommendations />}
 
-      <DashboardEmployeesToday stats={stats} statsLoading={statsLoading} statsError={statsError} />
+      {!staffView && (
+        <DashboardEmployeesToday stats={stats} statsLoading={statsLoading} statsError={statsError} />
+      )}
 
       <DashboardQuickActions />
     </PageShell>

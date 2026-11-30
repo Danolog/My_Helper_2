@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { FirstStepsProgress } from "@/lib/dashboard-first-steps";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +89,39 @@ export function DashboardFirstSteps({ progress }: DashboardFirstStepsProps) {
             </li>
           ))}
         </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Kroki widoczne w szkielecie — tyle, ile ma lista `computeFirstSteps`. */
+const PLACEHOLDER_STEP_ROWS = 4;
+
+/**
+ * Miejsce na kartę kroków, zanim hook policzy, czy salon jest nowy — lista
+ * wizyt obok nie zwęża się wtedy po załadowaniu. Szkielet jest ukryty przed
+ * czytnikiem ekranu: pulpit ma jeden region ładowania (statystyki).
+ */
+export function DashboardFirstStepsPlaceholder() {
+  return (
+    <Card className="mb-6" aria-hidden="true" data-testid="first-steps-placeholder">
+      <CardHeader className="pb-2">
+        <Skeleton className="h-6 w-3/4" />
+      </CardHeader>
+      <CardContent>
+        <Skeleton className="h-2 w-full rounded-full" />
+        <Skeleton className="mt-2 h-4 w-12" />
+        <div className="mt-3">
+          {Array.from({ length: PLACEHOLDER_STEP_ROWS }, (_, i) => (
+            <div key={i} className="grid grid-cols-[28px_1fr] gap-3 border-t py-3">
+              <Skeleton className="h-7 w-7 rounded-full" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="h-3 w-full" />
+              </div>
+            </div>
+          ))}
+        </div>
       </CardContent>
     </Card>
   );

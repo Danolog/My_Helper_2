@@ -100,6 +100,23 @@ describe("telHref", () => {
     expect(telHref("   ")).toBeNull();
     expect(telHref("brak")).toBeNull();
   });
+
+  it("nie skleja numeru wewnętrznego ani drugiego numeru", () => {
+    expect(telHref("600 100 200 wew. 12")).toBe("tel:600100200");
+    expect(telHref("600 100 200, 700 800 900")).toBe("tel:600100200");
+  });
+
+  it("null przy za krótkim albo za długim numerze i numerze po literach", () => {
+    expect(telHref("1")).toBeNull();
+    expect(telHref("60 010 020")).toBeNull();
+    expect(telHref("+48 600 100 200 300 400")).toBeNull();
+    expect(telHref("tel. 600 100 200")).toBeNull();
+  });
+
+  it("do adresu trafiają tylko cyfry i plus", () => {
+    expect(telHref("+48 600-100-200;ext=1")).toBe("tel:+48600100200");
+    expect(telHref("+48 (600) 100.200")).toBe("tel:+48600100200");
+  });
 });
 
 describe("formatowanie po polsku", () => {
@@ -111,7 +128,9 @@ describe("formatowanie po polsku", () => {
 
   it("kwoty w zł", () => {
     expect(formatPrice(120)).toBe("120 zł");
-    expect(formatPrice(89.5)).toBe("89,5 zł");
+    expect(formatPrice(89.5)).toBe("89,50 zł");
+    expect(formatPrice(0)).toBe("0 zł");
+    expect(formatPrice(12.3)).toBe("12,30 zł");
   });
 });
 

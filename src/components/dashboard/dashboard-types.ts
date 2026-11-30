@@ -112,9 +112,13 @@ export function formatTodayHeading(date: Date): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Kwota w złotych: „120 zł”, „89,50 zł”. */
+/** Kwota w złotych: „120 zł”, „89,50 zł” — grosze zawsze dwiema cyframi. */
 export function formatPrice(amount: number): string {
-  return `${amount.toLocaleString("pl-PL", { maximumFractionDigits: 2 })} zł`;
+  const fractionDigits = Number.isInteger(amount) ? 0 : 2;
+  return `${amount.toLocaleString("pl-PL", {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  })} zł`;
 }
 
 /** Wizyty, które już się odbyły albo się nie odbędą — nie są „następne”. */
@@ -135,14 +139,27 @@ export function pickNextAppointment(
   return next;
 }
 
+/** Polski numer bez kierunkowego ma 9 cyfr; E.164 dopuszcza najwyżej 15. */
+const MIN_PHONE_DIGITS = 9;
+const MAX_PHONE_DIGITS = 15;
+
+/**
+ * Początek wpisu, który jest numerem: cyfry, „+” i separatory. Kończy się na
+ * pierwszej literze albo innym znaku („wew. 12”, „, 700 800 900”), więc numer
+ * wewnętrzny ani drugi numer nie dokleją się do pierwszego.
+ */
+const LEADING_PHONE_NUMBER = /^\+?[\d\s().-]+/;
+
 /**
  * Adres `tel:` z numeru wpisanego przez salon („+48 600-100-200” → „tel:+48600100200”).
- * Null, gdy w numerze nie ma cyfr — wtedy nie pokazujemy przycisku „Zadzwoń”.
+ * Do adresu trafiają tylko cyfry i opcjonalny „+” na początku. Null, gdy numer
+ * ma mniej niż 9 albo więcej niż 15 cyfr — wtedy nie pokazujemy przycisku „Zadzwoń”.
  */
 export function telHref(phone: string | null | undefined): string | null {
   if (!phone) return null;
-  const trimmed = phone.trim();
-  const digits = trimmed.replace(/\D/g, "");
-  if (digits.length === 0) return null;
-  return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
+  const leading = phone.trim().match(LEADING_PHONE_NUMBER)?.[0];
+  if (!leading) return null;
+  const digits = leading.replace(/\D/g, "");
+  if (digits.length < MIN_PHONE_DIGITS || digits.length > MAX_PHONE_DIGITS) return null;
+  return `tel:${leading.startsWith("+") ? "+" : ""}${digits}`;
 }
