@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import Link from "next/link";
 import { Star, MessageSquare, RefreshCw, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -134,10 +135,10 @@ function ExistingReviewDisplay({ review }: { review: ReviewInfo }) {
           variant="outline"
           className={
             review.status === "pending"
-              ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700"
+              ? TINT_BADGE.warning
               : review.status === "approved"
-                ? "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700"
-                : "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700"
+                ? TINT_BADGE.success
+                : TINT_BADGE.destructive
           }
           data-testid="review-status-badge"
         >

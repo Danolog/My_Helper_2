@@ -88,10 +88,10 @@ export function TimeSlotsCard({
             </div>
 
             {selectedTimeSlot && selectedService && (
-              <div className="mt-4 p-3 bg-green-50 dark:bg-green-900/20 rounded-md border border-green-200 dark:border-green-800" data-testid="selected-slot-summary">
+              <div className="mt-4 p-3 bg-success/10 rounded-md border border-success/30" data-testid="selected-slot-summary">
                 <div className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-green-600" />
-                  <span className="text-sm font-medium text-green-800 dark:text-green-300">
+                  <Check className="h-4 w-4 text-success" />
+                  <span className="text-sm font-medium text-success">
                     Wybrany termin: {selectedTimeSlot} - {calculateEndTime(selectedTimeSlot, selectedService.baseDuration)}
                   </span>
                 </div>
@@ -107,7 +107,7 @@ export function TimeSlotsCard({
 function DayOffMessage({ message }: { message?: string | undefined }) {
   return (
     <div className="text-center py-6" data-testid="day-off-message">
-      <AlertCircle className="w-10 h-10 text-orange-500 mx-auto mb-3" />
+      <AlertCircle className="w-10 h-10 text-warning mx-auto mb-3" />
       <p className="text-muted-foreground font-medium">
         {message || "Pracownik nie pracuje w tym dniu"}
       </p>
@@ -133,7 +133,7 @@ function NoSlotsMessage({ blockedRanges }: { blockedRanges?: AvailableSlotsData[
           <p className="text-xs text-muted-foreground mb-2 font-medium">Zajęte terminy:</p>
           {blockedRanges.map((range, i) => (
             <div key={i} className="text-xs text-muted-foreground flex items-center gap-1 mb-1">
-              <span className="w-2 h-2 rounded-full bg-red-400 inline-block" />
+              <span className="w-2 h-2 rounded-full bg-destructive inline-block" />
               {range.start} - {range.end} ({range.type === "appointment" ? "wizyta" : range.label})
             </div>
           ))}
@@ -145,13 +145,13 @@ function NoSlotsMessage({ blockedRanges }: { blockedRanges?: AvailableSlotsData[
 
 function BlockedRangesInfo({ blockedRanges }: { blockedRanges: NonNullable<AvailableSlotsData["blockedRanges"]> }) {
   return (
-    <div className="mb-4 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-md border border-orange-200 dark:border-orange-800" data-testid="blocked-ranges-info">
-      <p className="text-xs font-medium text-orange-800 dark:text-orange-300 mb-1">Zajęte terminy:</p>
+    <div className="mb-4 p-3 bg-warning/10 rounded-md border border-warning/30" data-testid="blocked-ranges-info">
+      <p className="text-xs font-medium text-warning mb-1">Zajęte terminy:</p>
       {blockedRanges.map((range, i) => (
-        <div key={i} className="text-xs text-orange-700 dark:text-orange-400 flex items-center gap-1 mb-0.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-orange-500 inline-block" />
+        <div key={i} className="text-xs text-warning flex items-center gap-1 mb-0.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-warning inline-block" />
           {range.start} - {range.end}
-          <span className="text-orange-500">
+          <span className="text-warning">
             ({range.type === "appointment" ? "wizyta" : range.type === "vacation" ? "urlop" : range.type === "break" ? "przerwa" : range.label})
           </span>
         </div>

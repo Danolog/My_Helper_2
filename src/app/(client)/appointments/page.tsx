@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -77,35 +78,35 @@ function getStatusBadge(status: string) {
   switch (status) {
     case "scheduled":
       return (
-        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700">
+        <Badge variant="outline" className={TINT_BADGE.info}>
           <Timer className="w-3 h-3 mr-1" />
           Zaplanowana
         </Badge>
       );
     case "confirmed":
       return (
-        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700">
+        <Badge variant="outline" className={TINT_BADGE.success}>
           <CalendarCheck className="w-3 h-3 mr-1" />
           Potwierdzona
         </Badge>
       );
     case "completed":
       return (
-        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700">
+        <Badge variant="outline" className={TINT_BADGE.success}>
           <CheckCircle2 className="w-3 h-3 mr-1" />
           Zakonczona
         </Badge>
       );
     case "cancelled":
       return (
-        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700">
+        <Badge variant="outline" className={TINT_BADGE.destructive}>
           <CalendarX className="w-3 h-3 mr-1" />
           Anulowana
         </Badge>
       );
     case "no_show":
       return (
-        <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-700">
+        <Badge variant="outline" className={TINT_BADGE.warning}>
           <AlertCircle className="w-3 h-3 mr-1" />
           Nieobecność
         </Badge>

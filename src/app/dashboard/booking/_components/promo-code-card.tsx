@@ -111,20 +111,20 @@ function PromoCodeResult({
     <div
       className={`mt-3 p-3 rounded-md border ${
         validation.valid
-          ? "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800"
-          : "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800"
+          ? "bg-success/10 border-success/30"
+          : "bg-destructive/10 border-destructive/30"
       }`}
       data-testid="promo-code-result"
     >
       {validation.valid ? (
         <div className="flex items-start gap-2">
-          <Check className="h-4 w-4 text-green-600 shrink-0 mt-0.5" />
+          <Check className="h-4 w-4 text-success shrink-0 mt-0.5" />
           <div className="text-sm">
-            <p className="font-semibold text-green-800 dark:text-green-300">
+            <p className="font-semibold text-success">
               Kod &quot;{validation.code}&quot; zastosowany!
             </p>
             {validation.promotionName && (
-              <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
+              <p className="text-success text-xs mt-0.5">
                 {validation.promotionName}
                 {validation.discountType === "percentage" && validation.discountValue
                   ? ` - ${validation.discountValue}% zniżki`
@@ -134,7 +134,7 @@ function PromoCodeResult({
               </p>
             )}
             {validation.usageLimit != null && (
-              <p className="text-green-600 dark:text-green-500 text-xs mt-0.5">
+              <p className="text-success text-xs mt-0.5">
                 Użyto: {validation.usedCount || 0}/{validation.usageLimit}
               </p>
             )}
@@ -143,7 +143,7 @@ function PromoCodeResult({
               const discount = getPromoCodeDiscount();
               if (!discount && selectedServiceId) {
                 return (
-                  <p className="text-orange-600 dark:text-orange-400 text-xs mt-1">
+                  <p className="text-warning text-xs mt-1">
                     <AlertCircle className="h-3 w-3 inline mr-1" />
                     Ta usługa nie kwalifikuje się do tej promocji
                   </p>
@@ -155,9 +155,9 @@ function PromoCodeResult({
         </div>
       ) : (
         <div className="flex items-start gap-2">
-          <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+          <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
           <div className="text-sm">
-            <p className="font-semibold text-red-800 dark:text-red-300" data-testid="promo-error-title">
+            <p className="font-semibold text-destructive" data-testid="promo-error-title">
               {validation.errorType === "expired"
                 ? "Kod wygasł"
                 : validation.errorType === "usage_limit"
@@ -170,7 +170,7 @@ function PromoCodeResult({
                         ? "Promocja zakończona"
                         : "Nieprawidłowy kod"}
             </p>
-            <p className="text-red-700 dark:text-red-400 text-xs mt-0.5" data-testid="promo-error-reason">
+            <p className="text-destructive text-xs mt-0.5" data-testid="promo-error-reason">
               {validation.reason || "Kod nie istnieje lub jest nieważny"}
             </p>
           </div>

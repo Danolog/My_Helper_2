@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { STATUS_STYLES } from "../../src/components/dashboard/dashboard-types";
+import { TINT_BADGE } from "../../src/lib/status-tint";
 import { PRIORITY_BADGE_STYLES as DAILY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/daily-recommendations";
 import { PRIORITY_BADGE_STYLES as WEEKLY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/weekly-recommendations";
 
@@ -348,6 +349,26 @@ describe.each([
       }
     },
   );
+});
+
+// Plakietki statusu portalu klienta (TINT_BADGE): tło nieprzezroczyste, tekst --foreground.
+// Ramki ostrzeżeń w portalu i rezerwacji (bg-<token>/10 + tekst <token>) leżą na --card albo
+// --background, więc pokrywa je test wysp powyżej; na podłożach z tintą nie są sprawdzane.
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: plakietki statusu portalu klienta", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it.each(Object.entries(TINT_BADGE))("plakietka %s: --foreground na swoim tle ≥ 4,5:1", (_status, classes) => {
+    expect(classes).not.toMatch(/(^|\s)(hover:)?bg-[\w-]+\/\d+/);
+    const surface = badgeSurface(classes, false);
+    expect(surface, "brak nieprzezroczystego tła").not.toBeNull();
+    const m = /var\(--([\w-]+)\)_(\d+)%,var\(--([\w-]+)\)/.exec(surface!);
+    const background = mixHex(token(tokens, m![1]!), Number(m![2]) / 100, token(tokens, m![3]!));
+    const ratio = contrastRatio(token(tokens, "foreground"), background);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
 });
 
 // Tła z tego PR leżące na innym podłożu niż --card/--background (dwie warstwy kryjące):

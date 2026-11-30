@@ -27,8 +27,26 @@ const FILES = [
   "src/components/network-error-handler.tsx",
   "src/components/push-notification-manager.tsx",
   "src/components/setup-checklist.tsx",
-  "src/components/unsaved-changes-dialog.tsx"
+  "src/components/unsaved-changes-dialog.tsx",
+  // Portal klienta i rezerwacja (bez płatności/zadatków/cen — te czekają na pełny proces)
+  "src/app/(client)/appointments/[id]/_types.ts",
+  "src/app/(client)/portal/login/page.tsx",
+  "src/app/(client)/portal/verify-email/page.tsx",
+  "src/app/(client)/waiting-list/page.tsx",
+  "src/app/dashboard/booking/_components/promo-code-card.tsx",
+  "src/app/dashboard/booking/_components/service-select-card.tsx",
+  "src/app/dashboard/booking/_components/time-slots-card.tsx",
+  "src/components/booking/time-slot-picker.tsx"
 ];
+
+// Pliki, w których zostały świadomie surowe kolory: gwiazdki ocen (nie status), etykiety
+// płatności i ceny (pełny proces). Test przypina dokładną listę, więc nowy surowy kolor
+// w takim pliku też go wywala.
+const PARTIAL_FILES: Record<string, string[]> = {
+  "src/app/(client)/appointments/page.tsx": ["text-green-600","text-green-400","text-amber-600","text-amber-400"],
+  "src/app/(client)/appointments/[id]/_components/review-section.tsx": ["fill-yellow-400","text-yellow-400","fill-yellow-400","text-yellow-400"],
+  "src/app/dashboard/booking/_components/package-booking-flow.tsx": ["text-green-600","text-green-600","text-green-600"]
+};
 
 const RAW = /\b(?:text|bg|border|ring|fill|stroke)-(?:orange|amber|yellow|green|emerald|red|rose|blue|sky)-\d{2,3}\b/g;
 
@@ -36,5 +54,10 @@ describe("brak surowych kolorów statusów w plikach na tokenach", () => {
   it.each(FILES)("%s", (f) => {
     const src = readFileSync(join(process.cwd(), f), "utf8");
     expect(src.match(RAW) ?? []).toEqual([]);
+  });
+
+  it.each(Object.entries(PARTIAL_FILES))("%s: tylko przypięte wyjątki", (f, expected) => {
+    const src = readFileSync(join(process.cwd(), f), "utf8");
+    expect(src.match(RAW) ?? []).toEqual(expected);
   });
 });

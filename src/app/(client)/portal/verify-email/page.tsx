@@ -68,7 +68,7 @@ function VerifyEmailContent() {
           )}
           {status === "success" && (
             <>
-              <CheckCircle2 className="h-12 w-12 text-green-500" />
+              <CheckCircle2 className="h-12 w-12 text-success" />
               <p className="text-sm text-muted-foreground text-center">
                 Your email address has been successfully verified. You can now access all features.
               </p>

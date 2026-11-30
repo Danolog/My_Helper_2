@@ -48,7 +48,7 @@ export default async function ClientLoginPage({
         </CardHeader>
         <CardContent className="flex flex-col items-center">
           {reset === "success" && (
-            <p className="mb-4 text-sm text-green-600 dark:text-green-400">
+            <p className="mb-4 text-sm text-success">
               Hasło zostało zresetowane. Zaloguj się nowym hasłem.
             </p>
           )}
