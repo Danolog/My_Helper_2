@@ -1,32 +1,145 @@
 "use client";
 
 import Link from "next/link";
-import { Calendar, ArrowRight } from "lucide-react";
+import { Calendar, ArrowRight, Plus } from "lucide-react";
 import { ListBones } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatTime, STATUS_STYLES, STATUS_LABELS } from "./dashboard-types";
-import type { StatsProps } from "./dashboard-types";
+import { cn } from "@/lib/utils";
+import { formatPrice, formatTime, pickNextAppointment, STATUS_STYLES, STATUS_LABELS } from "./dashboard-types";
+import type { StatsProps, TodayAppointment } from "./dashboard-types";
 
-export function DashboardTodayAppointments({ stats, statsLoading, statsError }: StatsProps) {
+interface DashboardTodayAppointmentsProps extends StatsProps {
+  /** Chwila odniesienia do wyróżnienia następnej wizyty; w testach stała. */
+  now?: Date;
+}
+
+/** Kolor pracownika, gdy nie ma własnego — token akcentu zamiast stałej barwy. */
+const FALLBACK_EMPLOYEE_COLOR = "var(--primary)";
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <Badge variant="secondary" className={cn("text-[11px] px-1.5 py-0", STATUS_STYLES[status])}>
+      {STATUS_LABELS[status] ?? status}
+    </Badge>
+  );
+}
+
+function EmployeeDot({ color }: { color: string | null }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ backgroundColor: color || FALLBACK_EMPLOYEE_COLOR }}
+    />
+  );
+}
+
+/** Komputer (≥ md): tabela — wiele wizyt naraz, kolumny do porównania. */
+function AppointmentsTable({ appointments, nextId }: { appointments: TodayAppointment[]; nextId: string | null }) {
+  return (
+    <div className="hidden md:block" data-testid="today-appointments-table">
+      <table className="w-full text-sm">
+        <caption className="sr-only">Dzisiejsze wizyty</caption>
+        <thead>
+          <tr className="border-b text-left text-xs text-muted-foreground">
+            <th scope="col" className="py-2 pr-3 font-medium">Godzina</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Klientka</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Usługa</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Pracownik</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Status</th>
+            <th scope="col" className="py-2 text-right font-medium">Cena</th>
+          </tr>
+        </thead>
+        <tbody>
+          {appointments.map((appt) => (
+            <tr
+              key={appt.id}
+              aria-current={appt.id === nextId ? "true" : undefined}
+              className={cn("border-b last:border-0", appt.id === nextId && "bg-accent text-accent-foreground")}
+            >
+              <td className="py-2.5 pr-3 font-semibold tabular-nums whitespace-nowrap">
+                {formatTime(appt.startTime)}
+                <span className="ml-1 font-normal text-muted-foreground">– {formatTime(appt.endTime)}</span>
+              </td>
+              <td className="py-2.5 pr-3 font-medium">{appt.clientName}</td>
+              <td className="py-2.5 pr-3">{appt.serviceName}</td>
+              <td className="py-2.5 pr-3">
+                <span className="inline-flex items-center gap-2">
+                  <EmployeeDot color={appt.employeeColor} />
+                  {appt.employeeName}
+                </span>
+              </td>
+              <td className="py-2.5 pr-3">
+                <StatusBadge status={appt.status} />
+              </td>
+              <td className="py-2.5 text-right tabular-nums whitespace-nowrap">{formatPrice(appt.servicePrice)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Telefon (< md): karty — tabela z 6 kolumnami nie mieści się na 390 px. */
+function AppointmentsCards({ appointments, nextId }: { appointments: TodayAppointment[]; nextId: string | null }) {
+  return (
+    <ul className="space-y-2 md:hidden" data-testid="today-appointments-cards">
+      {appointments.map((appt) => (
+        <li
+          key={appt.id}
+          aria-current={appt.id === nextId ? "true" : undefined}
+          className={cn(
+            "flex items-center gap-3 rounded-lg border bg-card p-3",
+            appt.id === nextId && "border-primary/40 bg-accent text-accent-foreground",
+          )}
+        >
+          <div className="min-w-[56px] shrink-0">
+            <div className="text-sm font-semibold tabular-nums">{formatTime(appt.startTime)}</div>
+            <div className="text-xs text-muted-foreground tabular-nums">{formatTime(appt.endTime)}</div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{appt.clientName}</div>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <EmployeeDot color={appt.employeeColor} />
+              <span className="truncate">
+                {appt.serviceName} · {appt.employeeName}
+              </span>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <StatusBadge status={appt.status} />
+            <span className="text-xs tabular-nums text-muted-foreground">{formatPrice(appt.servicePrice)}</span>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DashboardTodayAppointments({ stats, statsLoading, statsError, now }: DashboardTodayAppointmentsProps) {
+  const appointments = stats?.todayAppointments ?? [];
+  const nextId = stats ? (pickNextAppointment(appointments, now ?? new Date())?.id ?? null) : null;
+
   return (
     <Card className="mb-6" data-testid="today-appointments">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <Calendar className="h-5 w-5 text-primary" />
-            Dzisiejsze wizyty
+            <Calendar className="h-5 w-5 text-primary" aria-hidden="true" />
+            Wizyty dziś
             {stats && (
               <Badge variant="secondary" className="text-xs">
-                {stats.todayAppointments.length}
+                {appointments.length}
               </Badge>
             )}
           </CardTitle>
           <Button variant="outline" size="sm" asChild>
             <Link href="/dashboard/calendar">
               Otwórz kalendarz
-              <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+              <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -36,60 +149,24 @@ export function DashboardTodayAppointments({ stats, statsLoading, statsError }: 
           <ListBones rows={3} withAvatar={false} />
         ) : statsError ? (
           <p className="text-sm text-destructive py-4">{statsError}</p>
-        ) : stats && stats.todayAppointments.length === 0 ? (
+        ) : stats && appointments.length === 0 ? (
           <div className="text-center py-8">
-            <Calendar className="h-10 w-10 text-muted-foreground/40 mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">
-              Brak zaplanowanych wizyt na dzisiaj
+            <p className="font-semibold">Dziś nie masz jeszcze wizyt</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Rezerwacje od klientek pojawią się tutaj.
             </p>
+            <Button variant="outline" size="sm" className="mt-4" asChild>
+              <Link href="/dashboard/calendar">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Dodaj wizytę ręcznie
+              </Link>
+            </Button>
           </div>
         ) : stats ? (
-          <div className="space-y-2">
-            {stats.todayAppointments.map((appt) => (
-              <div
-                key={appt.id}
-                className="flex items-center gap-3 p-3 rounded-lg border bg-card hover:bg-muted/30 transition-colors"
-              >
-                {/* Employee color indicator */}
-                <div
-                  className="w-1 h-10 rounded-full shrink-0"
-                  style={{ backgroundColor: appt.employeeColor || "#3b82f6" }}
-                />
-                {/* Time */}
-                <div className="shrink-0 text-center min-w-[60px]">
-                  <div className="text-sm font-semibold">
-                    {formatTime(appt.startTime)}
-                  </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {appt.serviceDuration} min
-                  </div>
-                </div>
-                {/* Details */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-sm truncate">
-                      {appt.clientName}
-                    </span>
-                    <Badge
-                      variant="secondary"
-                      className={`text-[10px] px-1.5 py-0 ${STATUS_STYLES[appt.status] || ""}`}
-                    >
-                      {STATUS_LABELS[appt.status] || appt.status}
-                    </Badge>
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {appt.serviceName} - {appt.employeeName}
-                  </div>
-                </div>
-                {/* Price */}
-                <div className="shrink-0 text-right">
-                  <div className="text-sm font-semibold">
-                    {appt.servicePrice.toFixed(0)} zł
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <>
+            <AppointmentsTable appointments={appointments} nextId={nextId} />
+            <AppointmentsCards appointments={appointments} nextId={nextId} />
+          </>
         ) : null}
       </CardContent>
     </Card>

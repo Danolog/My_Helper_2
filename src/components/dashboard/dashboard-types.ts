@@ -93,3 +93,56 @@ export const STATUS_LABELS: Record<string, string> = {
   cancelled: "Anulowana",
   no_show: "Nieobecność",
 };
+
+// ────────────────────────────────────────────────────────────
+// Ekran „Dziś” (zadanie 3.4)
+// ────────────────────────────────────────────────────────────
+
+/** Strefa czasowa salonów — ta sama, w której /api/dashboard/stats liczy „dziś”. */
+export const SALON_TIME_ZONE = "Europe/Warsaw";
+
+/** „Poniedziałek, 30 listopada” — data pod nagłówkiem „Dziś”. */
+export function formatTodayHeading(date: Date): string {
+  const text = date.toLocaleDateString("pl-PL", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: SALON_TIME_ZONE,
+  });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Kwota w złotych: „120 zł”, „89,50 zł”. */
+export function formatPrice(amount: number): string {
+  return `${amount.toLocaleString("pl-PL", { maximumFractionDigits: 2 })} zł`;
+}
+
+/** Wizyty, które już się odbyły albo się nie odbędą — nie są „następne”. */
+const FINISHED_STATUSES: ReadonlySet<string> = new Set(["completed", "cancelled", "no_show"]);
+
+/** Pierwsza wizyta, która zaczyna się po `now` i nie jest zamknięta. */
+export function pickNextAppointment(
+  appointments: readonly TodayAppointment[],
+  now: Date,
+): TodayAppointment | null {
+  const nowMs = now.getTime();
+  let next: TodayAppointment | null = null;
+  for (const appt of appointments) {
+    const startMs = new Date(appt.startTime).getTime();
+    if (Number.isNaN(startMs) || startMs <= nowMs || FINISHED_STATUSES.has(appt.status)) continue;
+    if (!next || startMs < new Date(next.startTime).getTime()) next = appt;
+  }
+  return next;
+}
+
+/**
+ * Adres `tel:` z numeru wpisanego przez salon („+48 600-100-200” → „tel:+48600100200”).
+ * Null, gdy w numerze nie ma cyfr — wtedy nie pokazujemy przycisku „Zadzwoń”.
+ */
+export function telHref(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 0) return null;
+  return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
+}
