@@ -2,7 +2,7 @@
 
 ## Overview
 
-MyHelper to alternatywa dla Booksy dla malych firm uslugowych (salony kosmetyczne, fryzjerzy, gabinety). Model subskrypcyjny: Basic (49 PLN/mies.) i Pro (149 PLN/mies. z AI). 14-dniowy trial. Panel salonu, portal klienta z rezerwacja online i platnoscia zadatkow, magazyn, promocje, raporty.
+MyHelper to alternatywa dla Booksy dla malych firm uslugowych (salony kosmetyczne, fryzjerzy, gabinety). Model subskrypcyjny: jeden plan za 49 PLN/mies. netto z AI w cenie (AI za flagą AI_IN_PLAN; Pro uśpiony). 14-dniowy trial. Panel salonu, portal klienta z rezerwacja online i platnoscia zadatkow, magazyn, promocje, raporty.
 
 ## Technology Stack
 
