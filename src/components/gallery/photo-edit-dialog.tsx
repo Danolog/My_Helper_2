@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Image from "next/image";
 import { Loader2, Check, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { AI_GALLERY_INPUT_NOTICE } from "@/lib/ai/staff-input-notice";
 import { mutationFetch } from "@/lib/api-client";
 import type { GalleryPhoto, Employee, Service } from "./gallery-types";
 
@@ -48,6 +49,7 @@ export function PhotoEditDialog({
   const [editDuration, setEditDuration] = useState(photo?.duration ? String(photo.duration) : "");
   const [editShowProductsToClients, setEditShowProductsToClients] = useState(photo?.showProductsToClients ?? true);
   const [editSaving, setEditSaving] = useState(false);
+  const aiNoticeId = useId();
 
   const handleSaveEdit = async () => {
     if (!photo) return;
@@ -107,6 +109,7 @@ export function PhotoEditDialog({
             <Textarea
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
+              aria-describedby={aiNoticeId}
               placeholder="Opis zabiegu, efektu..."
               rows={2}
             />
@@ -118,6 +121,7 @@ export function PhotoEditDialog({
             <Input
               value={editTechniques}
               onChange={(e) => setEditTechniques(e.target.value)}
+              aria-describedby={aiNoticeId}
               placeholder="Uzyte techniki"
             />
           </div>
@@ -128,9 +132,14 @@ export function PhotoEditDialog({
             <Input
               value={editProductsUsed}
               onChange={(e) => setEditProductsUsed(e.target.value)}
+              aria-describedby={aiNoticeId}
               placeholder="Produkty uzyte podczas zabiegu"
             />
           </div>
+
+          <p id={aiNoticeId} className="text-xs text-muted-foreground">
+            {AI_GALLERY_INPUT_NOTICE}
+          </p>
 
           {/* Duration */}
           <div>

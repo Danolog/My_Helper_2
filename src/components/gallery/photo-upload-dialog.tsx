@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useId, useState, useRef } from "react";
 import Image from "next/image";
 import { Upload, X, Loader2, Link2 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { AI_GALLERY_INPUT_NOTICE } from "@/lib/ai/staff-input-notice";
 import { mutationFetch } from "@/lib/api-client";
 import type { Employee, Service } from "./gallery-types";
 
@@ -71,6 +72,7 @@ export function PhotoUploadDialog({
   const [productsUsed, setProductsUsed] = useState("");
   const [uploadDuration, setUploadDuration] = useState("");
   const [uploading, setUploading] = useState(false);
+  const aiNoticeId = useId();
 
   const afterInputRef = useRef<HTMLInputElement>(null);
   const beforeInputRef = useRef<HTMLInputElement>(null);
@@ -344,6 +346,7 @@ export function PhotoUploadDialog({
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              aria-describedby={aiNoticeId}
               placeholder="Opis zabiegu, efektu..."
               rows={2}
             />
@@ -355,6 +358,7 @@ export function PhotoUploadDialog({
             <Input
               value={techniques}
               onChange={(e) => setTechniques(e.target.value)}
+              aria-describedby={aiNoticeId}
               placeholder="Uzyte techniki"
             />
           </div>
@@ -365,9 +369,14 @@ export function PhotoUploadDialog({
             <Input
               value={productsUsed}
               onChange={(e) => setProductsUsed(e.target.value)}
+              aria-describedby={aiNoticeId}
               placeholder="Produkty uzyte podczas zabiegu"
             />
           </div>
+
+          <p id={aiNoticeId} className="text-xs text-muted-foreground">
+            {AI_GALLERY_INPUT_NOTICE}
+          </p>
 
           {/* Duration */}
           <div>
