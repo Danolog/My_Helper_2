@@ -109,7 +109,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 1. Salon ma podstawę prawną do przetwarzania danych wpisywanych do Aplikacji i informuje o nim swoich klientów i pracowników (art. 13–14 RODO).
 2. Salon wpisuje do Aplikacji tylko dane potrzebne do celu. W szczególności nie wpisuje informacji o zdrowiu do pól, które nie są na nie przeznaczone, ani bez zgody klienta (§ 4).
-3. Salon nie wpisuje informacji o zdrowiu klientów do rozmowy z asystentem AI, do zapytań wyszukiwania ani do opisów zdjęć w galerii, w tym technik i użytych produktów.
+3. Salon nie wpisuje informacji o zdrowiu ani danych kontaktowych klientów do rozmowy z asystentem AI, do zapytań wyszukiwania ani do opisów zdjęć w galerii, w tym technik i użytych produktów.
 4. Salon nadaje pracownikom role i uprawnienia adekwatne do ich zadań i odbiera dostęp osobom, które przestały pracować w Salonie.
 5. Salon niezwłocznie przekazuje MyHelper polecenia potrzebne do realizacji żądań osób (§ 9 ust. 4).
 
