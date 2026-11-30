@@ -23,7 +23,7 @@ export function TabNavigation({ activeTab, onTabChange }: TabNavigationProps) {
         size="sm"
         onClick={() => onTabChange("details")}
       >
-        Szczegolowe zuzycie
+        Szczegółowe zużycie
       </Button>
     </div>
   );

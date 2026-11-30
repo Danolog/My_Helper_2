@@ -19,15 +19,15 @@ export function ProductSummaryTab({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Rentownosc wg produktu</CardTitle>
+        <CardTitle className="text-lg">Rentowność wg produktu</CardTitle>
       </CardHeader>
       <CardContent>
         {summary.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <Package className="h-12 w-12 mx-auto mb-2 opacity-50" />
-            <p>Brak danych o zuzyciu w wybranym okresie</p>
+            <p>Brak danych o zużyciu w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Zmien zakres dat lub sprawdz czy produkty sa uzywane podczas wizyt
+              Zmień zakres dat lub sprawdź, czy produkty są używane podczas wizyt
             </p>
           </div>
         ) : (
@@ -52,7 +52,7 @@ export function ProductSummaryTab({
                           </Badge>
                         )}
                         <Badge variant="outline" className="text-xs">
-                          {item.usageCount} uzyc
+                          {item.usageCount} użyć
                         </Badge>
                       </div>
                       <div className="flex items-center gap-2">
@@ -63,7 +63,7 @@ export function ProductSummaryTab({
                           }`}
                         >
                           {profitLoss >= 0 ? "+" : ""}
-                          {profitLoss.toFixed(2)} PLN
+                          {profitLoss.toFixed(2)} zł
                         </span>
                       </div>
                     </div>
@@ -83,12 +83,12 @@ export function ProductSummaryTab({
                           />
                         </div>
                         <span className="text-xs font-medium w-24 text-right">
-                          {materialCost.toFixed(2)} PLN
+                          {materialCost.toFixed(2)} zł
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs w-20 text-muted-foreground">
-                          Przychod:
+                          Przychód:
                         </span>
                         <div className="flex-1 bg-muted rounded-full h-4 relative overflow-hidden">
                           <div
@@ -99,7 +99,7 @@ export function ProductSummaryTab({
                           />
                         </div>
                         <span className="text-xs font-medium w-24 text-right">
-                          {revenue.toFixed(2)} PLN
+                          {revenue.toFixed(2)} zł
                         </span>
                       </div>
                     </div>
@@ -107,21 +107,21 @@ export function ProductSummaryTab({
                     {/* Stats row */}
                     <div className="flex flex-wrap gap-4 mt-2 text-xs text-muted-foreground">
                       <span>
-                        Zuzycie: {item.totalQuantityUsed.toFixed(2)}{" "}
+                        Zużycie: {item.totalQuantityUsed.toFixed(2)}{" "}
                         {item.unit || "szt."}
                       </span>
                       <span>
-                        Sr. koszt/uzycie:{" "}
-                        {parseFloat(item.avgCostPerUse).toFixed(2)} PLN
+                        Śr. koszt/użycie:{" "}
+                        {parseFloat(item.avgCostPerUse).toFixed(2)} zł
                       </span>
                       <span>
-                        Sr. przychod/uzycie:{" "}
-                        {parseFloat(item.avgRevenuePerUse).toFixed(2)} PLN
+                        Śr. przychód/użycie:{" "}
+                        {parseFloat(item.avgRevenuePerUse).toFixed(2)} zł
                       </span>
                       <span
                         className={`ml-auto font-medium ${getMarginColor(margin)}`}
                       >
-                        Marza: {item.profitMargin}%
+                        Marża: {item.profitMargin}%
                       </span>
                     </div>
                   </div>
@@ -154,11 +154,11 @@ function ProductSummaryTable({
         <thead>
           <tr className="border-b">
             <th className="text-left py-3 px-2 font-medium">Produkt</th>
-            <th className="text-right py-3 px-2 font-medium">Zuzycie</th>
+            <th className="text-right py-3 px-2 font-medium">Zużycie</th>
             <th className="text-right py-3 px-2 font-medium">Koszt mat.</th>
-            <th className="text-right py-3 px-2 font-medium">Przychod</th>
+            <th className="text-right py-3 px-2 font-medium">Przychód</th>
             <th className="text-right py-3 px-2 font-medium">Zysk/Strata</th>
-            <th className="text-right py-3 px-2 font-medium">Marza</th>
+            <th className="text-right py-3 px-2 font-medium">Marża</th>
           </tr>
         </thead>
         <tbody>
@@ -182,10 +182,10 @@ function ProductSummaryTable({
                   {item.totalQuantityUsed.toFixed(2)} {item.unit || "szt."}
                 </td>
                 <td className="py-3 px-2 text-right text-orange-600">
-                  {parseFloat(item.totalMaterialCost).toFixed(2)} PLN
+                  {parseFloat(item.totalMaterialCost).toFixed(2)} zł
                 </td>
                 <td className="py-3 px-2 text-right text-blue-600">
-                  {parseFloat(item.attributedRevenue).toFixed(2)} PLN
+                  {parseFloat(item.attributedRevenue).toFixed(2)} zł
                 </td>
                 <td
                   className={`py-3 px-2 text-right font-medium ${
@@ -193,7 +193,7 @@ function ProductSummaryTable({
                   }`}
                 >
                   {profitLoss >= 0 ? "+" : ""}
-                  {profitLoss.toFixed(2)} PLN
+                  {profitLoss.toFixed(2)} zł
                 </td>
                 <td className="py-3 px-2 text-right">
                   <div className="flex items-center justify-end gap-2">
@@ -214,10 +214,10 @@ function ProductSummaryTable({
             <td className="py-3 px-2">RAZEM</td>
             <td className="py-3 px-2"></td>
             <td className="py-3 px-2 text-right text-orange-600">
-              {parseFloat(totals.totalMaterialCost).toFixed(2)} PLN
+              {parseFloat(totals.totalMaterialCost).toFixed(2)} zł
             </td>
             <td className="py-3 px-2 text-right text-blue-600">
-              {parseFloat(totals.totalRevenue).toFixed(2)} PLN
+              {parseFloat(totals.totalRevenue).toFixed(2)} zł
             </td>
             <td
               className={`py-3 px-2 text-right ${
@@ -225,7 +225,7 @@ function ProductSummaryTable({
               }`}
             >
               {totalProfitLoss >= 0 ? "+" : ""}
-              {totalProfitLoss.toFixed(2)} PLN
+              {totalProfitLoss.toFixed(2)} zł
             </td>
             <td
               className={`py-3 px-2 text-right ${getMarginColor(

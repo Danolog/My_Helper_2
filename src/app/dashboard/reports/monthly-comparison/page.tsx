@@ -122,7 +122,7 @@ interface MetricConfig {
 const METRIC_CONFIGS: MetricConfig[] = [
   {
     key: "totalRevenue",
-    label: "Przychod",
+    label: "Przychód",
     icon: DollarSign,
     iconColor: "text-green-600",
     format: (v) => `${parseFloat(String(v)).toFixed(2)} PLN`,
@@ -157,7 +157,7 @@ const METRIC_CONFIGS: MetricConfig[] = [
   },
   {
     key: "uniqueClients",
-    label: "Unikalnych klientow",
+    label: "Unikalnych klientów",
     icon: Users,
     iconColor: "text-indigo-600",
     format: (v) => String(v),
@@ -231,15 +231,15 @@ function MonthlyComparisonPageInner() {
         `/api/reports/monthly-comparison?${params.toString()}`
       );
       if (!res.ok) {
-        throw new Error("Nie udalo sie pobrac porownania");
+        throw new Error("Nie udało się pobrać porównania");
       }
       const json = await res.json();
       if (!json.success) {
-        throw new Error("Nie udalo sie pobrac porownania. Sprobuj ponownie pozniej.");
+        throw new Error("Nie udało się pobrać porównania. Spróbuj ponownie później.");
       }
       setComparisonData(json.data as ComparisonData);
     } catch {
-      const message = "Nie udalo sie zaladowac porownania. Sprobuj ponownie pozniej.";
+      const message = "Nie udało się załadować porównania. Spróbuj ponownie później.";
       setError(message);
       toast.error(message);
     } finally {
@@ -304,7 +304,7 @@ function MonthlyComparisonPageInner() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 
@@ -326,10 +326,10 @@ function MonthlyComparisonPageInner() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-purple-600" />
-            Porownanie miesieczne
+            Porównanie miesięczne
           </h1>
           <p className="text-muted-foreground text-sm">
-            Porownaj metryki salonu miesiac do miesiaca
+            Porównaj metryki salonu miesiąc do miesiąca
           </p>
         </div>
         <Button
@@ -349,7 +349,7 @@ function MonthlyComparisonPageInner() {
             <div className="flex-1 min-w-[200px]">
               <label className="text-sm font-medium mb-1 block">
                 <Calendar className="h-3 w-3 inline mr-1" />
-                Miesiac 1
+                Miesiąc 1
               </label>
               <Input
                 type="month"
@@ -360,7 +360,7 @@ function MonthlyComparisonPageInner() {
             <div className="flex-1 min-w-[200px]">
               <label className="text-sm font-medium mb-1 block">
                 <Calendar className="h-3 w-3 inline mr-1" />
-                Miesiac 2
+                Miesiąc 2
               </label>
               <Input
                 type="month"
@@ -370,7 +370,7 @@ function MonthlyComparisonPageInner() {
             </div>
             <Button onClick={fetchComparison} disabled={loading}>
               <Search className="h-4 w-4 mr-2" />
-              {loading ? "Ladowanie..." : "Generuj porownanie"}
+              {loading ? "Ładowanie..." : "Generuj porównanie"}
             </Button>
           </div>
         </CardContent>
@@ -388,7 +388,7 @@ function MonthlyComparisonPageInner() {
         <div className="flex justify-center items-center py-12">
           <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
           <span className="ml-2 text-muted-foreground">
-            Generowanie porownania...
+            Generowanie porównania...
           </span>
         </div>
       )}
@@ -479,7 +479,7 @@ function MonthlyComparisonPageInner() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
                   <Scissors className="h-4 w-4 text-purple-600" />
-                  Najpopularniejsza usluga
+                  Najpopularniejsza usługa
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -587,11 +587,11 @@ function MonthlyComparisonPageInner() {
                   <div className="text-center text-muted-foreground">
                     <BarChart3 className="h-12 w-12 mx-auto mb-2 opacity-50" />
                     <p className="text-lg font-medium">
-                      Brak danych do porownania
+                      Brak danych do porównania
                     </p>
                     <p className="text-sm mt-1">
-                      Nie znaleziono wizyt w wybranych miesiacach. Zmien zakres
-                      dat lub sprawdz czy istnieja ukonczone wizyty.
+                      Nie znaleziono wizyt w wybranych miesiącach. Zmień zakres
+                      dat lub sprawdź, czy istnieją ukończone wizyty.
                     </p>
                   </div>
                 </CardContent>

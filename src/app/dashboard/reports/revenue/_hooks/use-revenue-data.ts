@@ -64,15 +64,15 @@ export function useRevenueData() {
 
       const res = await fetch(`/api/reports/revenue?${params.toString()}`);
       if (!res.ok) {
-        throw new Error("Nie udalo sie pobrac raportu");
+        throw new Error("Nie udało się pobrać raportu");
       }
       const json = await res.json();
       if (!json.success) {
-        throw new Error("Nie udalo sie pobrac raportu. Sprobuj ponownie pozniej.");
+        throw new Error("Nie udało się pobrać raportu. Spróbuj ponownie później.");
       }
       setReportData(json.data);
     } catch {
-      setError("Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -130,7 +130,7 @@ export function useRevenueData() {
           : "Raport wyeksportowany do CSV",
       );
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -243,7 +243,7 @@ export function useRevenueData() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 

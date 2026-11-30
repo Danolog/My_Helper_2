@@ -14,7 +14,7 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Users className="h-5 w-5" />
-          Przychod wg pracownika
+          Przychód wg pracownika
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -35,13 +35,13 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
                     Liczba wizyt
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Przychod
+                    Przychód
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Srednia cena
+                    Średnia cena
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Udzial
+                    Udział
                   </th>
                 </tr>
               </thead>
@@ -58,10 +58,10 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
                       {emp.count}
                     </td>
                     <td className="py-3 px-2 text-right font-medium text-green-700">
-                      {parseFloat(emp.revenue).toFixed(2)} PLN
+                      {parseFloat(emp.revenue).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
-                      {parseFloat(emp.avgPrice).toFixed(2)} PLN
+                      {parseFloat(emp.avgPrice).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
                       <div className="flex items-center justify-end gap-2">
@@ -91,13 +91,13 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
                     {parseFloat(
                       reportData.summary.totalRevenue,
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right">
                     {parseFloat(
                       reportData.summary.avgRevenuePerAppointment,
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right">100%</td>
                 </tr>

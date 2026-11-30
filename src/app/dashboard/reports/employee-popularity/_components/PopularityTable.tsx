@@ -15,7 +15,7 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Users className="h-5 w-5" />
-          Szczegolowy ranking
+          Szczegółowy ranking
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -37,13 +37,13 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                     Rezerwacje
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Ukonczone
+                    Ukończone
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Unikalni klienci
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Powracajacy
+                    Powracający
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
                     Retencja
@@ -52,10 +52,10 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                     Ocena
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Przychod
+                    Przychód
                   </th>
                   <th className="text-right py-3 px-2 font-medium">
-                    Udzial
+                    Udział
                   </th>
                 </tr>
               </thead>
@@ -133,7 +133,7 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                       </div>
                     </td>
                     <td className="py-3 px-2 text-right font-medium text-green-700">
-                      {parseFloat(emp.revenue).toFixed(2)} PLN
+                      {parseFloat(emp.revenue).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
                       <div className="flex items-center justify-end gap-2">
@@ -192,7 +192,7 @@ export function PopularityTable({ reportData }: PopularityTableProps) {
                     {parseFloat(reportData.summary.totalRevenue).toFixed(
                       2
                     )}{" "}
-                    PLN
+                    zł
                   </td>
                   <td className="py-3 px-2 text-right">100%</td>
                 </tr>

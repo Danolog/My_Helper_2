@@ -22,7 +22,7 @@ export function SecondaryStats({ totals }: SecondaryStatsProps) {
 
       <Card>
         <CardContent className="pt-4 pb-4">
-          <div className="text-sm text-muted-foreground">Liczba uzyc</div>
+          <div className="text-sm text-muted-foreground">Liczba użyć</div>
           <div className="text-lg font-bold">{totals.totalUsages}</div>
         </CardContent>
       </Card>

@@ -26,7 +26,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
             <Users className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak danych w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Zmien zakres dat lub sprawdz czy istnieja rezerwacje
+              Zmień zakres dat lub sprawdź, czy istnieją rezerwacje
             </p>
           </div>
         ) : (
@@ -87,7 +87,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
                   <Badge
                     variant="outline"
                     className="text-xs"
-                    title="Retencja klientow"
+                    title="Retencja klientów"
                   >
                     <UserCheck className="h-3 w-3 mr-1" />
                     {emp.retentionRate}%
@@ -96,7 +96,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
                     <Badge
                       variant="outline"
                       className="text-xs"
-                      title="Srednia ocena"
+                      title="Średnia ocena"
                     >
                       <Star className="h-3 w-3 mr-1 fill-yellow-400 text-yellow-400" />
                       {emp.avgRating}

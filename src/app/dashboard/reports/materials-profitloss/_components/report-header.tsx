@@ -28,10 +28,10 @@ export function ReportHeader({
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <BarChart3 className="h-6 w-6 text-emerald-600" />
-          Zysk/Strata materialow
+          Zysk/Strata materiałów
         </h1>
         <p className="text-muted-foreground text-sm">
-          Koszt materialow vs przychod z uslug - analiza rentownosci produktow
+          Koszt materiałów vs przychód z usług — analiza rentowności produktów
         </p>
       </div>
       <div className="flex gap-2">

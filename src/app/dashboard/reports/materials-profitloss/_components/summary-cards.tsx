@@ -22,13 +22,13 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Koszt materialow
+            Koszt materiałów
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1 text-orange-600">
             <Package className="h-5 w-5" />
-            {parseFloat(totals.totalMaterialCost).toFixed(2)} PLN
+            {parseFloat(totals.totalMaterialCost).toFixed(2)} zł
           </div>
         </CardContent>
       </Card>
@@ -36,13 +36,13 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Przychod z uslug
+            Przychód z usług
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1 text-blue-600">
             <DollarSign className="h-5 w-5" />
-            {parseFloat(totals.totalRevenue).toFixed(2)} PLN
+            {parseFloat(totals.totalRevenue).toFixed(2)} zł
           </div>
         </CardContent>
       </Card>
@@ -64,7 +64,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
             ) : (
               <ArrowDownRight className="h-5 w-5" />
             )}
-            {totalProfitLoss.toFixed(2)} PLN
+            {totalProfitLoss.toFixed(2)} zł
           </div>
         </CardContent>
       </Card>
@@ -72,7 +72,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Marza zysku
+            Marża zysku
           </CardTitle>
         </CardHeader>
         <CardContent>

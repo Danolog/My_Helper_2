@@ -59,7 +59,7 @@ export function YearlyComparisonFilters({
           </div>
           <Button onClick={onGenerate} disabled={loading}>
             <Search className="h-4 w-4 mr-2" />
-            {loading ? "Ladowanie..." : "Generuj porownanie"}
+            {loading ? "Ładowanie..." : "Generuj porównanie"}
           </Button>
         </div>
       </CardContent>

@@ -26,7 +26,7 @@ export function EmployeeFilterCard({
         </div>
         {selectedEmployeeIds.length > 0 && (
           <p className="text-xs text-muted-foreground mt-2">
-            Raport pokazuje dane tylko dla wybranych pracownikow.
+            Raport pokazuje dane tylko dla wybranych pracowników.
           </p>
         )}
       </CardContent>

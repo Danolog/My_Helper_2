@@ -17,7 +17,7 @@ export function ServiceTab({ reportData }: ServiceTabProps) {
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <Scissors className="h-5 w-5" />
-            Anulacje wg uslugi
+            Anulacje wg usługi
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -35,7 +35,7 @@ export function ServiceTab({ reportData }: ServiceTabProps) {
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Scissors className="h-5 w-5" />
-          Anulacje wg uslugi
+          Anulacje wg usługi
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -43,15 +43,15 @@ export function ServiceTab({ reportData }: ServiceTabProps) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b">
-                <th className="text-left py-3 px-2 font-medium">Usluga</th>
+                <th className="text-left py-3 px-2 font-medium">Usługa</th>
                 <th className="text-right py-3 px-2 font-medium">
-                  Laczne wizyty
+                  Łączne wizyty
                 </th>
                 <th className="text-right py-3 px-2 font-medium">Anulowane</th>
                 <th className="text-right py-3 px-2 font-medium">
-                  Nieobecnosci
+                  Nieobecności
                 </th>
-                <th className="text-right py-3 px-2 font-medium">Wskaznik</th>
+                <th className="text-right py-3 px-2 font-medium">Wskaźnik</th>
                 <th className="text-right py-3 px-2 font-medium">
                   Strata netto
                 </th>
@@ -75,7 +75,7 @@ export function ServiceTab({ reportData }: ServiceTabProps) {
                     </Badge>
                   </td>
                   <td className="py-3 px-2 text-right font-medium text-red-700">
-                    {parseFloat(svc.netLostRevenue).toFixed(2)} PLN
+                    {parseFloat(svc.netLostRevenue).toFixed(2)} zł
                   </td>
                 </tr>
               ))}

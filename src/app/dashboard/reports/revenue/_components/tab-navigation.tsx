@@ -18,7 +18,7 @@ export function TabNavigation({ activeTab, onTabChange }: TabNavigationProps) {
         onClick={() => onTabChange("service")}
       >
         <Scissors className="h-4 w-4 mr-1" />
-        Wg uslugi
+        Wg usługi
       </Button>
       <Button
         variant={activeTab === "employee" ? "default" : "outline"}

@@ -14,7 +14,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Laczne rezerwacje
+            Łączne rezerwacje
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -27,7 +27,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Pracownikow
+            Pracowników
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -40,7 +40,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Srednia retencja klientow
+            Średnia retencja klientów
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -53,7 +53,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Srednia ocena
+            Średnia ocena
           </CardTitle>
         </CardHeader>
         <CardContent>

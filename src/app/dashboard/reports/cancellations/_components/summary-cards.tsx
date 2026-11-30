@@ -24,7 +24,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Laczna liczba wizyt
+            Łączna liczba wizyt
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -50,7 +50,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Anulowane + nieobecnosci
+            Anulowane + nieobecności
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -60,7 +60,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           </div>
           <p className="text-xs text-muted-foreground mt-1">
             {summary.cancelledCount} anulowanych, {summary.noShowCount}{" "}
-            nieobecnosci
+            nieobecności
           </p>
           {comparison && (
             <div className="mt-1">
@@ -74,7 +74,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Wskaznik anulacji
+            Wskaźnik anulacji
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -106,23 +106,23 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
       <Card className="border-red-200 bg-red-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-red-700">
-            Rzeczywisty utracony przychod
+            Rzeczywisty utracony przychód
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1 text-red-600">
             <DollarSign className="h-5 w-5" />
-            {parseFloat(summary.netLostRevenue).toFixed(2)} PLN
+            {parseFloat(summary.netLostRevenue).toFixed(2)} zł
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Po uwzglednieniu {summary.replacedCount} zastepstw
+            Po uwzględnieniu {summary.replacedCount} zastępstw
           </p>
           {comparison && (
             <div className="mt-1">
               <DeltaIndicator
                 value={parseFloat(comparison.deltas.netLostRevenue)}
               />
-              <span className="text-xs text-muted-foreground ml-1">PLN</span>
+              <span className="text-xs text-muted-foreground ml-1">zł</span>
             </div>
           )}
         </CardContent>

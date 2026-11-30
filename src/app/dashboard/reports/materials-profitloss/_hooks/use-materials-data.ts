@@ -48,7 +48,7 @@ export function useMaterialsData() {
       }
       setReportData(json.data);
     } catch {
-      setError("Nie udalo sie zaladowac raportu. Sprobuj ponownie pozniej.");
+      setError("Nie udało się załadować raportu. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ export function useMaterialsData() {
 
       toast.success("Raport wyeksportowany do CSV");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu");
+      toast.error("Nie udało się wyeksportować raportu");
     }
   };
 
@@ -196,7 +196,7 @@ export function useMaterialsData() {
       });
       toast.success("Raport wyeksportowany do PDF");
     } catch {
-      toast.error("Nie udalo sie wyeksportowac raportu do PDF");
+      toast.error("Nie udało się wyeksportować raportu do PDF");
     }
   };
 

@@ -68,7 +68,7 @@ const QUICK_FILTERS: QuickFilterDef[] = [
   },
   {
     key: "thisWeek",
-    label: "Ten tydzien",
+    label: "Ten tydzień",
     getRange: () => {
       const to = new Date();
       const from = getStartOfWeek(to);
@@ -77,7 +77,7 @@ const QUICK_FILTERS: QuickFilterDef[] = [
   },
   {
     key: "thisMonth",
-    label: "Ten miesiac",
+    label: "Ten miesiąc",
     getRange: () => {
       const to = new Date();
       const from = new Date(to.getFullYear(), to.getMonth(), 1);
@@ -197,7 +197,7 @@ export function DateRangeFilter({
             onClick={() => setActiveQuickFilter("custom")}
             className="h-8 text-xs"
           >
-            Wlasny zakres
+            Własny zakres
           </Button>
         </div>
 
@@ -231,7 +231,7 @@ export function DateRangeFilter({
           </div>
           <Button onClick={onApply} disabled={loading}>
             <Search className="h-4 w-4 mr-2" />
-            {loading ? "Ladowanie..." : "Generuj raport"}
+            {loading ? "Ładowanie..." : "Generuj raport"}
           </Button>
         </div>
 

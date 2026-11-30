@@ -30,7 +30,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
             <DollarSign className="h-12 w-12 mx-auto mb-2 opacity-50" />
             <p>Brak anulowanych wizyt w wybranym okresie</p>
             <p className="text-sm mt-1">
-              Nie utracono przychodu - swietny wynik!
+              Nie utracono przychodu — świetny wynik!
             </p>
           </div>
         </CardContent>
@@ -60,25 +60,25 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
             <div className="p-4 rounded-lg border bg-red-50 border-red-200">
               <div className="flex items-center gap-2 text-sm text-red-700 font-medium mb-1">
                 <XCircle className="h-4 w-4" />
-                Calkowita wartosc anulacji
+                Całkowita wartość anulacji
               </div>
               <div className="text-2xl font-bold text-red-700">
-                {grossLost.toFixed(2)} PLN
+                {grossLost.toFixed(2)} zł
               </div>
               <p className="text-xs text-red-600 mt-1">
-                Na podstawie cen uslug ({summary.cancellationCount} wizyt)
+                Na podstawie cen usług ({summary.cancellationCount} wizyt)
               </p>
             </div>
             <div className="p-4 rounded-lg border bg-green-50 border-green-200">
               <div className="flex items-center gap-2 text-sm text-green-700 font-medium mb-1">
                 <Replace className="h-4 w-4" />
-                Odzyskane przez zastepstwa
+                Odzyskane przez zastępstwa
               </div>
               <div className="text-2xl font-bold text-green-700">
-                -{replaced.toFixed(2)} PLN
+                -{replaced.toFixed(2)} zł
               </div>
               <p className="text-xs text-green-600 mt-1">
-                {summary.replacedCount} wizyt zastapionych nowymi rezerwacjami
+                {summary.replacedCount} wizyt zastąpionych nowymi rezerwacjami
               </p>
             </div>
             <div className="p-4 rounded-lg border-2 bg-orange-50 border-orange-300">
@@ -87,10 +87,10 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                 Rzeczywista strata
               </div>
               <div className="text-2xl font-bold text-orange-700">
-                {netLost.toFixed(2)} PLN
+                {netLost.toFixed(2)} zł
               </div>
               <p className="text-xs text-orange-600 mt-1">
-                Wartosc niewypelnionych terminow
+                Wartość niewypełnionych terminów
               </p>
             </div>
           </div>
@@ -98,7 +98,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
           {/* Revenue bar */}
           <div>
             <p className="text-sm font-medium mb-2">
-              Podzial utraconego przychodu
+              Podział utraconego przychodu
             </p>
             <div className="w-full bg-muted rounded-lg h-10 relative overflow-hidden">
               {grossLost > 0 && (
@@ -110,7 +110,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                   >
                     {netPercent > 15 && (
                       <span className="text-xs text-white font-medium">
-                        {netLost.toFixed(0)} PLN
+                        {netLost.toFixed(0)} zł
                       </span>
                     )}
                   </div>
@@ -124,7 +124,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                   >
                     {replacedPercent > 15 && (
                       <span className="text-xs text-white font-medium">
-                        {replaced.toFixed(0)} PLN
+                        {replaced.toFixed(0)} zł
                       </span>
                     )}
                   </div>
@@ -147,20 +147,20 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
           {byService.length > 0 && (
             <div>
               <p className="text-sm font-medium mb-2">
-                Utracony przychod wg uslugi
+                Utracony przychód wg usługi
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b">
                       <th className="text-left py-2 px-2 font-medium">
-                        Usluga
+                        Usługa
                       </th>
                       <th className="text-right py-2 px-2 font-medium">
                         Anulowane
                       </th>
                       <th className="text-right py-2 px-2 font-medium">
-                        Calkowita wartosc
+                        Całkowita wartość
                       </th>
                       <th className="text-right py-2 px-2 font-medium">
                         Odzyskane
@@ -192,15 +192,15 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                             {svc.cancelled + svc.noShow}
                           </td>
                           <td className="py-2 px-2 text-right text-red-600">
-                            {parseFloat(svc.grossLostRevenue).toFixed(2)} PLN
+                            {parseFloat(svc.grossLostRevenue).toFixed(2)} zł
                           </td>
                           <td className="py-2 px-2 text-right text-green-600">
                             {parseFloat(svc.replacedRevenue) > 0
-                              ? `-${parseFloat(svc.replacedRevenue).toFixed(2)} PLN`
+                              ? `-${parseFloat(svc.replacedRevenue).toFixed(2)} zł`
                               : "-"}
                           </td>
                           <td className="py-2 px-2 text-right font-bold text-orange-700">
-                            {parseFloat(svc.netLostRevenue).toFixed(2)} PLN
+                            {parseFloat(svc.netLostRevenue).toFixed(2)} zł
                           </td>
                         </tr>
                       ))}
@@ -212,15 +212,15 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                         {summary.cancellationCount}
                       </td>
                       <td className="py-2 px-2 text-right text-red-600">
-                        {grossLost.toFixed(2)} PLN
+                        {grossLost.toFixed(2)} zł
                       </td>
                       <td className="py-2 px-2 text-right text-green-600">
                         {replaced > 0
-                          ? `-${replaced.toFixed(2)} PLN`
+                          ? `-${replaced.toFixed(2)} zł`
                           : "-"}
                       </td>
                       <td className="py-2 px-2 text-right text-orange-700">
-                        {netLost.toFixed(2)} PLN
+                        {netLost.toFixed(2)} zł
                       </td>
                     </tr>
                   </tfoot>

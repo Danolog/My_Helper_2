@@ -99,7 +99,7 @@ export function EmployeeFilter({
             <div className="flex items-center gap-2 truncate">
               <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate">
-                {loading ? "Ladowanie..." : getSelectedNames()}
+                {loading ? "Ładowanie..." : getSelectedNames()}
               </span>
             </div>
             <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50 ml-2" />
@@ -124,7 +124,7 @@ export function EmployeeFilter({
                   className="h-7 text-xs"
                   onClick={clearSelection}
                 >
-                  Wyczysc
+                  Wyczyść
                 </Button>
               </div>
             </div>
@@ -132,7 +132,7 @@ export function EmployeeFilter({
           <div className="max-h-[300px] overflow-y-auto p-1">
             {employees.length === 0 && !loading && (
               <div className="text-center py-4 text-sm text-muted-foreground">
-                Brak pracownikow
+                Brak pracowników
               </div>
             )}
             {employees.map((employee) => {
@@ -189,7 +189,7 @@ export function EmployeeFilter({
               ))}
             {selectedEmployeeIds.length > 3 && (
               <Badge variant="outline" className="text-xs">
-                +{selectedEmployeeIds.length - 3} wiecej
+                +{selectedEmployeeIds.length - 3} więcej
               </Badge>
             )}
             <Button
@@ -199,7 +199,7 @@ export function EmployeeFilter({
               onClick={clearSelection}
             >
               <X className="h-3 w-3 mr-1" />
-              Wyczysc filtr
+              Wyczyść filtr
             </Button>
           </div>
         )}

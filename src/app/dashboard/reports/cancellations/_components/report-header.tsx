@@ -29,11 +29,11 @@ export function ReportHeader({
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <TrendingDown className="h-6 w-6 text-red-600" />
-          Utracony przychod z anulacji
+          Utracony przychód z anulacji
         </h1>
         <p className="text-muted-foreground text-sm">
-          Analiza utraconego przychodu z anulowanych wizyt z uwzglednieniem
-          zastepstw
+          Analiza utraconego przychodu z anulowanych wizyt z uwzględnieniem
+          zastępstw
         </p>
       </div>
       <div className="flex gap-2">

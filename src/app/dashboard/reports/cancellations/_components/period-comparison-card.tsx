@@ -21,19 +21,19 @@ export function PeriodComparisonCard({
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           <Scale className="h-5 w-5 text-blue-600" />
-          Porownanie okresow
+          Porównanie okresów
         </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Current period */}
           <div>
-            <p className="text-sm text-muted-foreground mb-1">Biezacy okres</p>
+            <p className="text-sm text-muted-foreground mb-1">Bieżący okres</p>
             <p className="text-sm font-medium">
               {reportData.filters.dateFrom} - {reportData.filters.dateTo}
             </p>
             <p className="text-lg font-bold text-red-600 mt-1">
-              {parseFloat(reportData.summary.netLostRevenue).toFixed(2)} PLN
+              {parseFloat(reportData.summary.netLostRevenue).toFixed(2)} zł
             </p>
             <p className="text-xs text-muted-foreground">
               {reportData.summary.cancellationCount} anulacji (
@@ -44,13 +44,13 @@ export function PeriodComparisonCard({
           {/* Comparison period */}
           <div>
             <p className="text-sm text-muted-foreground mb-1">
-              Okres porownawczy
+              Okres porównawczy
             </p>
             <p className="text-sm font-medium">
               {comparison.period.dateFrom} - {comparison.period.dateTo}
             </p>
             <p className="text-lg font-bold text-red-600 mt-1">
-              {parseFloat(comparison.summary.netLostRevenue).toFixed(2)} PLN
+              {parseFloat(comparison.summary.netLostRevenue).toFixed(2)} zł
             </p>
             <p className="text-xs text-muted-foreground">
               {comparison.summary.cancellationCount} anulacji (
@@ -79,7 +79,7 @@ export function PeriodComparisonCard({
                 }`}
               >
                 {deltaNetLost > 0 ? "+" : ""}
-                {deltaNetLost.toFixed(2)} PLN
+                {deltaNetLost.toFixed(2)} zł
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -88,7 +88,7 @@ export function PeriodComparisonCard({
             </p>
             <p className="text-xs text-muted-foreground">
               {parseFloat(comparison.deltas.cancellationRate) > 0 ? "+" : ""}
-              {comparison.deltas.cancellationRate} pp zmiana wskaznika anulacji
+              {comparison.deltas.cancellationRate} pp zmiana wskaźnika anulacji
             </p>
           </div>
         </div>
