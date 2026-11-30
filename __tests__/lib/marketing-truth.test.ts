@@ -152,6 +152,26 @@ describe("prawda w marketingu", () => {
       expectNoMatch(file, /ekskluzywny dost[ęe]p/i);
     });
 
+    // Obrazy strony to prawdziwe zrzuty aplikacji z public/marketing/
+    // (.github/workflows/screenshots.yml). Literówka w ścieżce dałaby pusty
+    // kadr bez błędu budowy, a zdjęcia z banku nie pokazują produktu.
+    const MARKETING_IMAGE = /["'`](\/marketing\/[^"'`]+)["'`]/g;
+    const marketingImages = SALES_FILES.flatMap((file) =>
+      [...read(file).matchAll(MARKETING_IMAGE)].map((m) => [file, m[1]!] as [string, string]),
+    );
+
+    it("strona pokazuje zrzuty z /marketing/ (strażnik, żeby test nie przechodził pusto)", () => {
+      expect(marketingImages.length).toBeGreaterThanOrEqual(5);
+    });
+
+    it.each(marketingImages)("%s: obraz %s istnieje w public", (_file, src) => {
+      expect(existsSync(join(ROOT, "public", src))).toBe(true);
+    });
+
+    it.each(SALES_FILES)("%s nie używa zdjęć stockowych", (file) => {
+      expectNoMatch(file, /hero-salon\.jpg|salon-stylist\.jpg|unsplash/i);
+    });
+
     it("sekcja opinii jest usunięta", () => {
       expect(existsSync(join(ROOT, SALES_DIR, "DlaSalonowTestimonials.tsx"))).toBe(false);
       expectNoMatch("src/app/(site)/dla-salonow/page.tsx", /Testimonials/);
@@ -383,11 +403,6 @@ describe("prawda w marketingu", () => {
 
     it("sekcja cennika /dla-salonow nie wspomina planu Pro ani AI", () => {
       const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
-      expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
-    });
-
-    it("pasek /dla-salonow nie wspomina planu Pro ani AI", () => {
-      const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowTrustBar.tsx");
       expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
     });
   });

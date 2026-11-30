@@ -104,3 +104,5 @@ scratchpad/
 
 # Plik generowany lokalnie przez next dev (nie commitowac)
 /AGENTS.md
+# Prawdziwe zrzuty aplikacji na stronie sprzedażowej (tests/marketing/screenshots.spec.ts)
+!public/marketing/*.png

@@ -41,6 +41,7 @@ import {
   SEED_SERVER_PROBE_SQL,
 } from "./seed-host-guard";
 import { seedPlans } from "./seed-plans";
+import { TEST_PHONE_NUMBERS } from "../src/lib/test-phone";
 import { DEMO_OWNER_EMAIL, DEMO_SALON_ID, DEMO_SALON_NAME, demoOwnerPassword } from "./seed-demo-constants";
 
 const LOG = "[seed-demo]";
@@ -109,9 +110,26 @@ const PAST_WINDOW_DAYS = 30;
 const MORNING_END_MINUTES = 11 * 60;
 
 // ---------------------------------------------------------------------------
-// Dane salonu (fikcyjne). Telefony +48 500 000 xxx — wymyślone na potrzeby zrzutów;
-// seed nie wysyła SMS, a joba zrzutów nie obsługują crony przypomnień.
+// Dane salonu (fikcyjne). Telefony z puli TEST_PHONE_NUMBERS (src/lib/test-phone.ts):
+// `sendSms` blokuje je przed dostawcą, a numer +48 000 … nie należy do abonenta.
+// Pula ma mniej numerów niż klientek, więc numery się powtarzają (pole bez UNIQUE).
 // ---------------------------------------------------------------------------
+
+// 704 — „telefon salonu w seedach” (opis listy w test-phone.ts).
+const SALON_PHONE = TEST_PHONE_NUMBERS[4] ?? "";
+// Klientki: 701–703 i 705 (bez 700 — formularze E2E — i bez 704 — salon).
+const CLIENT_PHONES = TEST_PHONE_NUMBERS.filter((n) => n !== SALON_PHONE && n !== TEST_PHONE_NUMBERS[0]);
+
+function clientPhone(index: number): string {
+  const phone = CLIENT_PHONES[index % CLIENT_PHONES.length];
+  if (!phone) throw new Error(`${LOG} Pusta pula TEST_PHONE_NUMBERS`);
+  return phone;
+}
+
+/** E.164 "+48000600701" → "+48 000 600 701", jak numery wpisywane w panelu. */
+function displayPhone(e164: string): string {
+  return e164.replace(/^\+48(\d{3})(\d{3})(\d{3})$/, "+48 $1 $2 $3");
+}
 
 type CategoryKey = "hair" | "nails" | "beauty";
 
@@ -367,7 +385,7 @@ async function seedSalon() {
   // settingsJson bez nadpisanych modułów: zrzuty pokazują domyślny wygląd nowego salonu.
   const row = {
     name: DEMO_SALON_NAME,
-    phone: "+48 500 000 100",
+    phone: displayPhone(SALON_PHONE),
     email: "kontakt@pracownia-lena.example.com",
     address: "ul. Długa 14, 31-147 Kraków",
     industryType: "beauty_salon",
@@ -449,7 +467,7 @@ async function seedClients() {
       salonId: DEMO_SALON_ID,
       firstName: c.firstName,
       lastName: c.lastName,
-      phone: `+48 500 000 ${String(101 + i).padStart(3, "0")}`,
+      phone: displayPhone(clientPhone(i)),
     };
     await db
       .insert(clients)
