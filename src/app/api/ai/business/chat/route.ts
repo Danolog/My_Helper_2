@@ -2,7 +2,12 @@ import { UIMessage } from "ai";
 import { z } from "zod";
 import { streamBusinessChat } from "@/lib/ai/business/chat";
 import { aiErrorResponse, getChatModel, type ChatModel } from "@/lib/ai/model";
-import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/helpers";
+import {
+  isProAIError,
+  recordAIUsageTokens,
+  requireProAI,
+  trackAIUsage,
+} from "@/lib/ai/helpers";
 // Limity wejścia
 const MAX_PART_TEXT = 10_000;
 const MAX_PARTS = 20;
@@ -101,11 +106,21 @@ export async function POST(req: Request) {
     return aiErrorResponse(error, { feature: "business_chat", salonId });
   }
 
-  // Fire-and-forget: liczy sie w /dashboard/ai-usage i budzecie AI (UAT B-9)
-  void trackAIUsage(salonId, "business_chat", {
+  // Bez czekania: wiersz liczy się w /dashboard/ai-usage i budżecie AI
+  // (UAT B-9) także przy przerwanym strumieniu. Obietnicę id czeka dopiero
+  // dopisanie tokenów po strumieniu, więc UPDATE nie wyprzedzi INSERT.
+  const usageId = trackAIUsage(salonId, "business_chat", {
     messageCount: messages.length,
   });
 
   // Gather salon data, build the industry-aware prompt and stream the answer
-  return streamBusinessChat({ salonId, model, messages });
+  return streamBusinessChat({
+    salonId,
+    model,
+    messages,
+    onUsage: async (usage) => {
+      const id = await usageId;
+      if (id) await recordAIUsageTokens(salonId, id, usage);
+    },
+  });
 }

@@ -28,6 +28,7 @@ const m = vi.hoisted(() => ({
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
+  recordAIUsageTokens: vi.fn(),
   getChatModel: vi.fn(),
   forSalon: vi.fn(),
   eq: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/ai/helpers", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/ai/helpers")>()),
   trackAIUsage: (...a: unknown[]) => m.trackAIUsage(...a),
+  recordAIUsageTokens: (...a: unknown[]) => m.recordAIUsageTokens(...a),
 }));
 vi.mock("@/lib/ai/model", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/ai/model")>()),
@@ -103,6 +105,7 @@ function fakeTx(): unknown {
 }
 
 const USAGE = { inputTokens: 10, outputTokens: 3, totalTokens: 13 };
+const USAGE_ROW_ID = "usage-row-1";
 
 /** Część strumienia modelu (typ z interfejsu modelu, bez importu paczki dostawcy). */
 type StreamPart =
@@ -189,7 +192,8 @@ beforeEach(() => {
   m.isProPlan.mockResolvedValue(true);
   m.rateCheck.mockResolvedValue({ success: true, reset: 0 });
   m.checkAIBudget.mockResolvedValue({ allowed: true });
-  m.trackAIUsage.mockResolvedValue(undefined);
+  m.trackAIUsage.mockResolvedValue(USAGE_ROW_ID);
+  m.recordAIUsageTokens.mockResolvedValue(undefined);
   model = streamingModel(textChunks(["Przychód ", "rośnie."]));
   m.getChatModel.mockImplementation(() => model as unknown as LanguageModel);
 });
@@ -432,5 +436,113 @@ describe("ai/business/chat — rozdzielenie salonów", () => {
     expect(m.eq).not.toHaveBeenCalledWith(expect.anything(), SALON_B);
     expect(m.trackAIUsage).toHaveBeenCalledWith(SALON_A, "business_chat", expect.anything());
     expect(JSON.stringify(model.doStreamCalls[0]!.prompt)).not.toContain(SALON_B);
+  });
+});
+
+describe("ai/business/chat — zapis tokenów po strumieniu", () => {
+  /** onFinish SDK może skończyć się chwilę po zamknięciu strumienia odpowiedzi. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("zakończony strumień → tokeny dopisane do wiersza z trackAIUsage, salon z bramki", async () => {
+    model = streamingModel([
+      ...textChunks(["Odpowiedź"]).slice(0, -1),
+      { type: "finish", finishReason: "stop", usage: { ...USAGE, reasoningTokens: 2 } },
+    ] as StreamPart[]);
+
+    const res = await POST(chatReq({ ...okBody(), salonId: SALON_B }));
+    const stream = await readUIStream(res);
+
+    expect(stream.text).toBe("Odpowiedź");
+    await vi.waitFor(() => expect(m.recordAIUsageTokens).toHaveBeenCalledTimes(1));
+    expect(m.recordAIUsageTokens).toHaveBeenCalledWith(
+      SALON_A,
+      USAGE_ROW_ID,
+      expect.objectContaining({ ...USAGE, reasoningTokens: 2 }),
+    );
+  });
+
+  it("filtr treści dostawcy (tokeny zużyte) → tokeny dopisane", async () => {
+    model = streamingModel(textChunks([], "content-filter"));
+
+    const stream = await readUIStream(await POST(chatReq(okBody())));
+
+    expect(stream.errors).toEqual([AI_ERROR_MESSAGES.AI_RESPONSE_BLOCKED]);
+    await vi.waitFor(() => expect(m.recordAIUsageTokens).toHaveBeenCalledTimes(1));
+  });
+
+  it("brak id wiersza (zapis zużycia nie wyszedł) → bez dopisania, odpowiedź bez zmian", async () => {
+    m.trackAIUsage.mockResolvedValue(undefined);
+
+    const stream = await readUIStream(await POST(chatReq(okBody())));
+    await settle();
+
+    expect(stream.text).toBe("Przychód rośnie.");
+    expect(m.recordAIUsageTokens).not.toHaveBeenCalled();
+  });
+
+  it("błąd zapisu tokenów → odpowiedź 200 z pełnym tekstem, log bez treści rozmowy", async () => {
+    m.recordAIUsageTokens.mockRejectedValue(new Error("Jak idzie salon? zapis padł"));
+
+    const res = await POST(chatReq(okBody()));
+    const stream = await readUIStream(res);
+    await vi.waitFor(() => expect(m.recordAIUsageTokens).toHaveBeenCalledTimes(1));
+    await settle();
+
+    expect(res.status).toBe(200);
+    expect(stream.text).toBe("Przychód rośnie.");
+    expect(stream.errors).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith("[AI Business] Usage callback failed", { errorName: "Error", code: undefined });
+    const logged = JSON.stringify([vi.mocked(logger.warn).mock.calls, vi.mocked(logger.error).mock.calls]);
+    expect(logged).not.toContain("Jak idzie salon");
+    expect(logged).not.toContain("Przychód");
+  });
+
+  it("błąd dostawcy w trakcie strumienia → bez dopisania, bez wyjątku", async () => {
+    model = streamingModel([
+      { type: "stream-start", warnings: [] },
+      { type: "text-start", id: "t1" },
+      { type: "text-delta", id: "t1", delta: "Przychód " },
+      { type: "error", error: providerError(500, "INTERNAL", "Internal error") },
+    ] as StreamPart[]);
+
+    const res = await POST(chatReq(okBody()));
+    const stream = await readUIStream(res);
+    await settle();
+
+    expect(res.status).toBe(200);
+    expect(stream.errors).toEqual([AI_ERROR_MESSAGES.AI_PROVIDER_ERROR]);
+    expect(m.recordAIUsageTokens).not.toHaveBeenCalled();
+  });
+
+  it("błąd wywołania modelu przed strumieniem → bez dopisania", async () => {
+    model = failingModel(providerError(429, "RESOURCE_EXHAUSTED", "Quota exceeded"));
+
+    await readUIStream(await POST(chatReq(okBody())));
+    await settle();
+
+    expect(m.recordAIUsageTokens).not.toHaveBeenCalled();
+  });
+
+  it("klient przerywa strumień przed końcem → bez dopisania, bez wyjątku", async () => {
+    // Strumień modelu bez `finish`: zostaje otwarty, aż klient się rozłączy.
+    model = new MockLanguageModelV2({
+      doStream: async () => ({
+        stream: new ReadableStream<StreamPart>({
+          start(controller) {
+            controller.enqueue({ type: "stream-start", warnings: [] } as StreamPart);
+            controller.enqueue({ type: "text-start", id: "t1" } as StreamPart);
+            controller.enqueue({ type: "text-delta", id: "t1", delta: "Przy" } as StreamPart);
+          },
+        }),
+      }),
+    });
+
+    const res = await POST(chatReq(okBody()));
+    const reader = res.body!.getReader();
+    await reader.read();
+    await expect(reader.cancel()).resolves.toBeUndefined();
+    await settle();
+
+    expect(m.recordAIUsageTokens).not.toHaveBeenCalled();
   });
 });

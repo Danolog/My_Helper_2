@@ -7,7 +7,12 @@
  * not know the provider or the model id.
  */
 
-import { streamText, UIMessage, convertToModelMessages } from "ai";
+import {
+  streamText,
+  UIMessage,
+  convertToModelMessages,
+  type LanguageModelUsage,
+} from "ai";
 import { eq, and, gte, sql, count, desc } from "drizzle-orm";
 import { firstNameForReply } from "@/lib/ai/client-context";
 import { aiErrorMessage, contentFilterTransform, type ChatModel } from "@/lib/ai/model";
@@ -557,6 +562,12 @@ export interface BusinessChatOptions {
   /** Model z `getChatModel()` (niski poziom myślenia wbudowany w model). */
   model: ChatModel;
   messages: UIMessage[];
+  /**
+   * Rzeczywiste zużycie tokenów po zakończeniu strumienia. Nie wołane przy
+   * błędzie strumienia ani przy przerwaniu (rozłączenie klienta, abort).
+   * Wyjątek z tej funkcji jest połykany — zapis danych nie psuje odpowiedzi.
+   */
+  onUsage?: (usage: LanguageModelUsage) => Promise<void> | void;
 }
 
 /**
@@ -567,6 +578,7 @@ export async function streamBusinessChat({
   salonId,
   model,
   messages,
+  onUsage,
 }: BusinessChatOptions): Promise<Response> {
   // Gather real salon data for context (includes industry type)
   const {
@@ -596,6 +608,18 @@ export async function streamBusinessChat({
     // zapytania i odpowiedzią dostawcy). Błąd loguje `aiErrorMessage` niżej,
     // tylko stałymi polami.
     onError: () => {},
+    // Przerwanie wywołuje `onAbort`, nie `onFinish`. Błąd strumienia kończy
+    // się `finishReason: "error"` (bez liczb) — wtedy nic nie dopisujemy.
+    // Filtr treści dostawcy ma liczby tokenów i liczy się jak zwykłe zakończenie.
+    onFinish: async ({ finishReason, totalUsage }) => {
+      if (!onUsage || finishReason === "error") return;
+      try {
+        await onUsage(totalUsage);
+      } catch (error) {
+        const { errorName, errorCode } = toErrorIdentity(error);
+        logger.warn("[AI Business] Usage callback failed", { errorName, code: errorCode });
+      }
+    },
   });
 
   return result.toUIMessageStreamResponse({
