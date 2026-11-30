@@ -20,9 +20,9 @@ import type { GalleryPhoto } from "./gallery-types";
  * Available enhancement presets with user-facing labels and descriptions.
  */
 const PRESET_OPTIONS = [
-  { value: "auto", label: "Automatyczny", description: "Jasnosc, kontrast, ostrosc" },
-  { value: "brighten", label: "Rozjasnij", description: "Zwieksz jasnosc i gamma" },
-  { value: "sharpen", label: "Wyostrz", description: "Zwieksz ostrosc detali" },
+  { value: "auto", label: "Automatyczny", description: "Jasność, kontrast, ostrość" },
+  { value: "brighten", label: "Rozjaśnij", description: "Zwiększ jasność i gamma" },
+  { value: "sharpen", label: "Wyostrz", description: "Zwiększ ostrość detali" },
   { value: "warm", label: "Cieple tony", description: "Cieple, przytulne odcienie" },
   { value: "cool", label: "Chlodne tony", description: "Chlodne, swieze odcienie" },
   { value: "vibrant", label: "Zywe kolory", description: "Intensywne, nasycone kolory" },
@@ -71,10 +71,10 @@ export function PhotoEnhanceDialog({
         setEnhancedUrl(data.enhancedUrl);
         toast.success("Zdjecie ulepszone!");
       } else {
-        toast.error(data.error || "Nie udalo sie ulepszyc zdjecia");
+        toast.error(data.error || "Nie udało się ulepszyć zdjęcia");
       }
     } catch {
-      toast.error("Blad podczas ulepszania zdjecia");
+      toast.error("Błąd podczas ulepszania zdjęcia");
     } finally {
       setEnhancing(false);
     }
@@ -103,7 +103,7 @@ export function PhotoEnhanceDialog({
             Ulepsz zdjecie
           </DialogTitle>
           <DialogDescription>
-            Wybierz preset i porownaj oryginalne zdjecie z ulepszonym
+            Wybierz preset i porównaj oryginalne zdjęcie z ulepszonym
           </DialogDescription>
         </DialogHeader>
 

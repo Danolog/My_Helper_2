@@ -81,7 +81,7 @@ export default function AppointmentDetailPage() {
         <div className="flex items-center gap-3">
           <Receipt className="w-8 h-8 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold">Szczegoly wizyty</h1>
+            <h1 className="text-2xl font-bold">Szczegóły wizyty</h1>
             <p className="text-sm text-muted-foreground">
               Zarezerwowano{" "}
               {new Date(appointment.createdAt).toLocaleDateString("pl-PL")}

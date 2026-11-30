@@ -50,10 +50,10 @@ function CreateAlbumDialog({ open, onOpenChange, onCreated, salonId }: CreateAlb
         setCategory("");
         onOpenChange(false);
       } else {
-        toast.error("Nie udalo sie utworzyc albumu. Sprobuj ponownie.");
+        toast.error("Nie udało się utworzyć albumu. Spróbuj ponownie.");
       }
     } catch {
-      toast.error("Nie udalo sie utworzyc albumu. Sprawdz polaczenie i sprobuj ponownie.");
+      toast.error("Nie udało się utworzyć albumu. Sprawdź połączenie i spróbuj ponownie.");
     } finally {
       setCreating(false);
     }
@@ -135,7 +135,7 @@ function AddToAlbumDialog({ open, onOpenChange, albums, onAdd, onCreateAlbum, ad
             </div>
           ) : (
             <>
-              <p className="text-sm text-muted-foreground">Wybierz album, do ktorego chcesz dodac zdjecie:</p>
+              <p className="text-sm text-muted-foreground">Wybierz album, do którego chcesz dodać zdjęcie:</p>
               <div className="space-y-2 max-h-[300px] overflow-y-auto">
                 {albums.map((album) => (
                   <button
@@ -178,10 +178,10 @@ function DeleteAlbumDialog({ album, onClose, onConfirm }: DeleteAlbumDialogProps
     <Dialog open={!!album} onOpenChange={() => onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Usun album</DialogTitle>
+          <DialogTitle>Usuń album</DialogTitle>
         </DialogHeader>
         <p className="text-muted-foreground">
-          Czy na pewno chcesz usunac album <strong>&quot;{album.name}&quot;</strong>?
+          Czy na pewno chcesz usunąć album <strong>&quot;{album.name}&quot;</strong>?
           Zdjecia nie zostana usuniete - tylko album.
         </p>
         <div className="flex gap-2 justify-end mt-4">
@@ -193,7 +193,7 @@ function DeleteAlbumDialog({ album, onClose, onConfirm }: DeleteAlbumDialogProps
             onClick={() => onConfirm(album)}
           >
             <Trash2 className="w-4 h-4 mr-2" />
-            Usun album
+            Usuń album
           </Button>
         </div>
       </DialogContent>
@@ -321,7 +321,7 @@ export function AlbumManager({
           fetchAlbumPhotos(viewingAlbum.id);
         }
       } else {
-        toast.error("Nie udalo sie dodac zdjecia do albumu. Sprobuj ponownie.");
+        toast.error("Nie udało się dodać zdjęcia do albumu. Spróbuj ponownie.");
       }
     } catch {
       // silently ignore
@@ -412,7 +412,7 @@ export function AlbumManager({
                       setDeleteAlbumConfirm(album);
                     }}
                     className="absolute top-2 right-2 bg-destructive/80 text-destructive-foreground p-1.5 rounded hover:bg-destructive/90 transition-colors opacity-0 group-hover:opacity-100"
-                    title="Usun album"
+                    title="Usuń album"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -517,7 +517,7 @@ export function AlbumManager({
                         handleRemoveFromAlbum(photo.id);
                       }}
                       className="absolute top-2 right-2 bg-orange-500/80 text-white p-1.5 rounded hover:bg-orange-600/90 transition-colors opacity-0 group-hover:opacity-100"
-                      title="Usun z albumu"
+                      title="Usuń z albumu"
                       disabled={removingFromAlbum === photo.id}
                     >
                       {removingFromAlbum === photo.id ? (

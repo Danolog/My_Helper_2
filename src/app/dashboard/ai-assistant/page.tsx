@@ -50,10 +50,10 @@ const AI_TILES: AiTile[] = [
   },
   {
     icon: BarChart3,
-    title: "Zuzycie i koszty AI",
+    title: "Zużycie i koszty AI",
     description: "Monitoruj wykorzystanie funkcji AI i limity planu",
     href: "/dashboard/ai-usage",
-    cta: "Zobacz zuzycie",
+    cta: "Zobacz zużycie",
   },
 ];
 

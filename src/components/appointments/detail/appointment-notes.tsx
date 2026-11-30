@@ -132,7 +132,7 @@ export function AppointmentNotes({
             <Textarea
               value={notesValue}
               onChange={(e) => setNotesValue(e.target.value)}
-              placeholder="Dodaj notatki wewnetrzne dla personelu (np. preferencje klienta, szczegoly zabiegu, uwagi)..."
+              placeholder="Dodaj notatki wewnętrzne dla personelu (np. preferencje klienta, szczegóły zabiegu, uwagi)..."
               className="min-h-[120px]"
               data-testid="notes-textarea"
               autoFocus

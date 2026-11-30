@@ -74,10 +74,10 @@ export function PhotoEditDialog({
       if (data.success) {
         onSave(data.data);
       } else {
-        toast.error("Nie udalo sie zapisac zmian. Sprobuj ponownie.");
+        toast.error("Nie udało się zapisać zmian. Spróbuj ponownie.");
       }
     } catch {
-      toast.error("Nie udalo sie zapisac zmian. Sprawdz polaczenie i sprobuj ponownie.");
+      toast.error("Nie udało się zapisać zmian. Sprawdź połączenie i spróbuj ponownie.");
     } finally {
       setEditSaving(false);
     }
@@ -199,10 +199,10 @@ export function PhotoEditDialog({
 
           {/* Service selection */}
           <div>
-            <Label className="mb-2 block">Usluga</Label>
+            <Label className="mb-2 block">Usługa</Label>
             <Select value={editServiceId} onValueChange={setEditServiceId}>
               <SelectTrigger>
-                <SelectValue placeholder="Wybierz usluge" />
+                <SelectValue placeholder="Wybierz usługę" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Brak</SelectItem>

@@ -108,6 +108,12 @@ export const INDICATOR_WORDS: readonly string[] = [
   "zl",
   // rzeczowniki na -ość bez ogonków: wartosc, ilosc, popularnosc, skutecznosci…
   "[a-z]+osc(?:i|ia|iach|iami)?",
+  // zużycie, bieżący, śledź, szczegółowy, rozkład (znalezione w recenzji partii f)
+  "zuzy[a-z]*",
+  "biezac[a-z]*",
+  "sledz[a-z]*",
+  "szczegol[a-z]*",
+  "rozklad[a-z]*",
 ];
 
 const INDICATOR_RE = new RegExp(

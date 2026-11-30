@@ -38,6 +38,7 @@
     "sie": 2,
     "sprobuj": 1,
     "sredni": 1,
+    "szczegolowy": 1,
     "uslugi": 2,
     "uslugowy": 1,
     "uslugowych": 1,
@@ -112,6 +113,9 @@
   "src/app/api/reports/employee-popularity/route.ts": {
     "popularnosci": 1,
     "pracownikow": 1
+  },
+  "src/app/api/reports/materials/route.ts": {
+    "zuzycie": 1
   },
   "src/app/api/reports/revenue/route.ts": {
     "przychodow": 1
@@ -195,10 +199,12 @@
     "zaplacono": 1
   },
   "src/app/dashboard/subscription/_components/activation-toast.tsx": {
+    "biezacego": 1,
     "pomyslnie": 2,
     "zostal": 2
   },
   "src/app/dashboard/subscription/_components/current-plan-card.tsx": {
+    "biezacego": 1,
     "dostep": 1,
     "platnosc": 1
   },
@@ -216,6 +222,7 @@
     "platnosci": 2
   },
   "src/app/dashboard/subscription/_components/plan-actions.tsx": {
+    "biezacego": 2,
     "dostep": 2,
     "zmien": 2
   },
@@ -233,6 +240,7 @@
     "sie": 1
   },
   "src/app/dashboard/subscription/_hooks/use-subscription-data.ts": {
+    "biezacego": 1,
     "blad": 4,
     "sie": 6,
     "sprobuj": 1,
@@ -242,6 +250,7 @@
     "zmienic": 1
   },
   "src/app/dashboard/subscription/_types.ts": {
+    "biezacego": 1,
     "dostep": 4,
     "nastepna": 1,
     "platnosc": 3,
@@ -276,12 +285,8 @@
     "zostala": 1
   },
   "src/app/error.tsx": {
-    "blad": 1,
     "jesli": 1,
-    "niedogodnosc": 1,
-    "sie": 2,
-    "sprobuj": 2,
-    "wystapil": 1
+    "sie": 2
   },
   "src/app/global-error.tsx": {
     "blad": 2,
@@ -314,37 +319,6 @@
     "juz": 2,
     "usun": 2
   },
-  "src/components/clients/client-history-tab.tsx": {
-    "blad": 2,
-    "laczny": 1,
-    "sie": 2,
-    "udalo": 2,
-    "usluga": 1,
-    "uslugi": 2,
-    "zaladowac": 1,
-    "zostala": 1
-  },
-  "src/components/clients/client-loyalty-tab.tsx": {
-    "blad": 1,
-    "dostepna": 1,
-    "dostepne": 1,
-    "dostepnych": 1,
-    "sie": 1,
-    "udalo": 1,
-    "usluga": 2
-  },
-  "src/components/clients/client-profile-header.tsx": {
-    "blad": 1,
-    "haslo": 5,
-    "sie": 1,
-    "sprobuj": 1,
-    "udalo": 1,
-    "usun": 2,
-    "usunac": 2,
-    "usuniecie": 1,
-    "usuniety": 1,
-    "zostal": 1
-  },
   "src/components/dashboard/command-palette.tsx": {
     "efektywnosc": 1,
     "miesieczne": 1,
@@ -358,16 +332,10 @@
     "uslugami": 1,
     "uslugi": 2,
     "ustawien": 1,
-    "zarzadzaj": 1
+    "zarzadzaj": 1,
+    "zuzycie": 1
   },
   "src/components/gallery/album-manager.tsx": {
-    "ktorego": 1,
-    "sie": 3,
-    "sprawdz": 1,
-    "sprobuj": 3,
-    "udalo": 3,
-    "usun": 4,
-    "usunac": 1,
     "usuniete": 1
   },
   "src/components/gallery/caption-dialog.tsx": {
@@ -381,61 +349,15 @@
   "src/components/gallery/gallery-toolbar.tsx": {
     "uslugi": 2
   },
-  "src/components/gallery/photo-edit-dialog.tsx": {
-    "sie": 2,
-    "sprawdz": 1,
-    "sprobuj": 2,
-    "udalo": 2,
-    "usluga": 1,
-    "usluge": 1
-  },
-  "src/components/gallery/photo-enhance-dialog.tsx": {
-    "blad": 1,
-    "jasnosc": 2,
-    "ostrosc": 2,
-    "porownaj": 1,
-    "sie": 1,
-    "udalo": 1
-  },
   "src/components/gallery/photo-lightbox.tsx": {
     "klientow": 1,
     "porownania": 1,
     "usluga": 1,
     "usun": 1
   },
-  "src/components/gallery/photo-link-dialog.tsx": {
-    "sie": 3,
-    "sprawdz": 1,
-    "sprobuj": 3,
-    "udalo": 3
-  },
-  "src/components/gallery/photo-upload-dialog.tsx": {
-    "sie": 4,
-    "sprawdz": 1,
-    "sprobuj": 4,
-    "udalo": 4,
-    "usluga": 1,
-    "usluge": 1
-  },
-  "src/components/network-error-handler.tsx": {
-    "blad": 2,
-    "sprawdz": 1,
-    "sprobuj": 4,
-    "wystapil": 1
-  },
   "src/components/offline-banner.tsx": {
     "sprawdz": 1,
     "sprobuj": 1
-  },
-  "src/components/push-notification-manager.tsx": {
-    "blad": 2,
-    "dostepu": 1,
-    "sie": 2,
-    "sprawdz": 1,
-    "sprobuj": 1,
-    "udalo": 2,
-    "wysylania": 1,
-    "zmien": 1
   },
   "src/components/reload-button.tsx": {
     "sprobuj": 1
@@ -493,7 +415,8 @@
     "wplyw": 1,
     "wyslij": 4,
     "zarzadzaj": 1,
-    "zmienic": 1
+    "zmienic": 1,
+    "zuzycie": 1
   },
   "src/lib/ai/business/chat.ts": {
     "dzialalnosci": 1,
@@ -513,7 +436,9 @@
     "klientow": 3,
     "pracownikow": 2,
     "produktow": 2,
+    "rozklad": 1,
     "sie": 4,
+    "szczegolnej": 1,
     "usluga": 1,
     "wiecej": 2,
     "wizyte": 1,
@@ -557,6 +482,7 @@
     "pracownikow": 4,
     "produktow": 2,
     "przychodow": 2,
+    "rozklad": 1,
     "sie": 3,
     "srednia": 1,
     "tydzien": 5,

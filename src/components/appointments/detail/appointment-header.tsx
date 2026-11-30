@@ -50,7 +50,7 @@ export function AppointmentHeader({
       </Button>
       <div className="flex-1">
         <h1 className="text-2xl font-bold" data-testid="appointment-title">
-          Szczegoly wizyty
+          Szczegóły wizyty
         </h1>
         <p className="text-muted-foreground text-sm">
           {appointment.service?.name || "Wizyta"} -{" "}

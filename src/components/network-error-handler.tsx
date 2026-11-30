@@ -37,16 +37,16 @@ export function NetworkErrorHandler({
   isTimeout = false,
 }: NetworkErrorProps) {
   const defaultMessage = isTimeout
-    ? "Serwer nie odpowiedzial w wymaganym czasie. Sprobuj ponownie pozniej."
+    ? "Serwer nie odpowiedział w wymaganym czasie. Spróbuj ponownie później."
     : isNetworkError
-      ? "Brak polaczenia z serwerem. Sprawdz polaczenie internetowe i sprobuj ponownie."
-      : "Wystapil blad podczas ladowania danych. Sprobuj ponownie.";
+      ? "Brak połączenia z serwerem. Sprawdź połączenie internetowe i spróbuj ponownie."
+      : "Wystąpił błąd podczas ładowania danych. Spróbuj ponownie.";
 
   const title = isTimeout
     ? "Przekroczony czas oczekiwania"
     : isNetworkError
       ? "Brak polaczenia"
-      : "Blad ladowania";
+      : "Błąd ładowania";
 
   return (
     <Card className="border-destructive/50 bg-destructive/5 max-w-lg mx-auto my-8">
@@ -83,7 +83,7 @@ export function NetworkErrorHandler({
           <RefreshCw
             className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`}
           />
-          {isRetrying ? "Ponawiam..." : "Sprobuj ponownie"}
+          {isRetrying ? "Ponawiam..." : "Spróbuj ponownie"}
         </Button>
       </CardFooter>
     </Card>

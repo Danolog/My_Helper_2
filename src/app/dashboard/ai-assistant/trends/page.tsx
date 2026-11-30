@@ -104,7 +104,7 @@ function TrendsContent() {
       <Tabs defaultValue="overview" className="space-y-6">
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="overview">Przeglad</TabsTrigger>
-          <TabsTrigger value="details">Szczegoly</TabsTrigger>
+          <TabsTrigger value="details">Szczegóły</TabsTrigger>
           <TabsTrigger value="insights">Wnioski AI</TabsTrigger>
           <TabsTrigger value="ask">Zapytaj AI</TabsTrigger>
         </TabsList>

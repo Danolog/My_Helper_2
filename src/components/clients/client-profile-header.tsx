@@ -111,7 +111,7 @@ export function ClientProfileHeader({
 
   const handleDeleteClient = async () => {
     if (!deletePassword.trim()) {
-      setDeleteError("Wpisz haslo, aby potwierdzic usuniecie");
+      setDeleteError("Wpisz hasło, aby potwierdzić usunięcie");
       return;
     }
 
@@ -130,7 +130,7 @@ export function ClientProfileHeader({
 
       if (data.success) {
         toast.success(
-          `Klient "${client.firstName} ${client.lastName}" zostal usuniety`
+          `Klient "${client.firstName} ${client.lastName}" został usunięty`
         );
         setDeleteDialogOpen(false);
         router.replace("/dashboard/clients");
@@ -141,13 +141,13 @@ export function ClientProfileHeader({
         } else if (res.status === 503) {
           setDeleteError(RETRY_MESSAGE);
         } else if (res.status === 403) {
-          setDeleteError("Nieprawidlowe haslo. Sprobuj ponownie.");
+          setDeleteError("Nieprawidłowe hasło. Spróbuj ponownie.");
         } else {
-          setDeleteError(data.error || "Nie udalo sie usunac klienta");
+          setDeleteError(data.error || "Nie udało się usunąć klienta");
         }
       }
     } catch {
-      setDeleteError("Blad podczas usuwania klienta");
+      setDeleteError("Błąd podczas usuwania klienta");
     } finally {
       setDeleting(false);
     }
@@ -191,7 +191,7 @@ export function ClientProfileHeader({
             data-testid="delete-client-btn"
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            Usun klienta
+            Usuń klienta
           </Button>
           <Button
             onClick={onSave}
@@ -213,11 +213,11 @@ export function ClientProfileHeader({
               Usuwanie klienta
             </DialogTitle>
             <DialogDescription>
-              Czy na pewno chcesz usunac klienta{" "}
+              Czy na pewno chcesz usunąć klienta{" "}
               <strong>
                 {client.firstName} {client.lastName}
               </strong>
-              ? Ta operacja jest nieodwracalna. Wpisz swoje haslo, aby
+              ? Ta operacja jest nieodwracalna. Wpisz swoje hasło, aby
               potwierdzic.
             </DialogDescription>
           </DialogHeader>
@@ -264,11 +264,11 @@ export function ClientProfileHeader({
               </div>
             )}
             <div className="grid gap-2">
-              <Label htmlFor="delete-password">Twoje haslo</Label>
+              <Label htmlFor="delete-password">Twoje hasło</Label>
               <Input
                 id="delete-password"
                 type="password"
-                placeholder="Wpisz swoje haslo..."
+                placeholder="Wpisz swoje hasło..."
                 value={deletePassword}
                 onChange={(e) => {
                   setDeletePassword(e.target.value);
@@ -309,7 +309,7 @@ export function ClientProfileHeader({
               data-testid="confirm-delete-btn"
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              {deleting ? "Usuwanie..." : "Usun klienta"}
+              {deleting ? "Usuwanie..." : "Usuń klienta"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -168,7 +168,7 @@ function AIUsageContent() {
             Koszty AI
           </h1>
           <p className="text-muted-foreground">
-            Monitoring zuzycia i szacowane koszty funkcji AI
+            Monitoring zużycia i szacowane koszty funkcji AI
           </p>
         </div>
         <Select value={period} onValueChange={setPeriod}>
@@ -255,7 +255,7 @@ function AIUsageContent() {
                   {formatCost(monthlyProjection)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Na podstawie biezacego tempa zuzycia
+                  Na podstawie bieżącego tempa zużycia
                 </p>
               </CardContent>
             </Card>
@@ -291,14 +291,14 @@ function AIUsageContent() {
           {/* Usage breakdown */}
           <div>
             <h2 className="text-lg font-semibold mb-3">
-              Szczegoly zuzycia
+              Szczegóły zużycia
             </h2>
 
             {data.usage.length === 0 ? (
               <Card>
                 <CardContent className="py-10 text-center text-muted-foreground">
                   <BarChart3 className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                  <p>Brak danych o zuzyciu w wybranym okresie.</p>
+                  <p>Brak danych o zużyciu w wybranym okresie.</p>
                   <p className="text-xs mt-1">
                     Korzystaj z funkcji AI, aby zobaczyć statystyki.
                   </p>
@@ -441,11 +441,11 @@ export default function AIUsagePage() {
   return (
     <ProPlanGate
       featureName="Koszty AI"
-      featureDescription="Monitoruj zuzycie funkcji AI w Twoim salonie i sledz szacowane koszty."
+      featureDescription="Monitoruj zużycie funkcji AI w Twoim salonie i śledź szacowane koszty."
       proBenefits={[
         "Podgląd kosztów funkcji AI w wybranym okresie",
-        "Prognoza miesięczna na podstawie biezacego zuzycia",
-        "Szczegolowy rozklad zuzycia wg typu i dostawcy",
+        "Prognoza miesięczna na podstawie bieżącego zużycia",
+        "Szczegółowy rozkład zużycia wg typu i dostawcy",
         "Cennik referencyjny wszystkich funkcji AI",
       ]}
     >
