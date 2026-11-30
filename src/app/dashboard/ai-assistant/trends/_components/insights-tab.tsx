@@ -26,7 +26,7 @@ export function InsightsTab({ insights }: InsightsTabProps) {
       {insights.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            Brak wnioskow do wyswietlenia. Dodaj wiecej danych do systemu.
+            Brak wniosków do wyświetlenia. Dodaj więcej danych do systemu.
           </CardContent>
         </Card>
       ) : (

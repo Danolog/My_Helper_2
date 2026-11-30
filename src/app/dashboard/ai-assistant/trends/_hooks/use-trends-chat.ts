@@ -99,7 +99,7 @@ export function useTrendsChat(data: TrendsData | null): UseTrendsChatReturn {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
-        throw new Error(errData?.error || "Blad komunikacji z AI");
+        throw new Error(errData?.error || "Błąd komunikacji z AI");
       }
 
       // Read streaming response
@@ -142,7 +142,7 @@ export function useTrendsChat(data: TrendsData | null): UseTrendsChatReturn {
       const errorMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
-        text: getUserFriendlyMessage(e, "Wystapil blad podczas komunikacji z asystentem AI. Sprobuj ponownie."),
+        text: getUserFriendlyMessage(e, "Wystąpił błąd podczas komunikacji z asystentem AI. Spróbuj ponownie."),
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMsg]);

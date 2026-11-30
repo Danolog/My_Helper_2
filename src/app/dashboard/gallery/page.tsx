@@ -254,7 +254,7 @@ function GalleryPageInner() {
       <div className="container mx-auto px-4 py-12 text-center">
         <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
         <p className="text-muted-foreground mb-4">
-          Zaloguj sie, aby uzyskac dostep do galerii
+          Zaloguj się, aby uzyskać dostęp do galerii
         </p>
         <Button asChild>
           <Link href="/dashboard">Powrot do panelu</Link>
@@ -400,10 +400,10 @@ function GalleryPageInner() {
             <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Potwierdz usuniecie</DialogTitle>
+                  <DialogTitle>Potwierdź usunięcie</DialogTitle>
                 </DialogHeader>
                 <p className="text-muted-foreground">
-                  Czy na pewno chcesz usunac to zdjecie? Tej operacji nie mozna cofnac.
+                  Czy na pewno chcesz usunąć to zdjęcie? Tej operacji nie można cofnąć.
                 </p>
                 <div className="flex gap-2 justify-end mt-4">
                   <Button variant="outline" onClick={() => setDeleteConfirm(null)}>
@@ -413,7 +413,7 @@ function GalleryPageInner() {
                     variant="destructive"
                     onClick={() => handleDelete(deleteConfirm)}
                   >
-                    Usun
+                    Usuń
                   </Button>
                 </div>
               </DialogContent>

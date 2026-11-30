@@ -53,7 +53,7 @@ export function AnalyticsSummary({
           <XCircle className="h-8 w-8 text-destructive mx-auto mb-2" />
           <p className="text-sm text-destructive mb-3">{error}</p>
           <Button variant="outline" size="sm" onClick={onRefresh}>
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
         </CardContent>
       </Card>
@@ -72,7 +72,7 @@ export function AnalyticsSummary({
         <Card>
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground">Przychod (30 dni)</span>
+              <span className="text-xs text-muted-foreground">Przychód (30 dni)</span>
               <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
             </div>
             <div className="text-lg font-bold">
@@ -137,7 +137,7 @@ export function AnalyticsSummary({
         <Card>
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground">Srednia ocena</span>
+              <span className="text-xs text-muted-foreground">Średnia ocena</span>
               <Star className="h-3.5 w-3.5 text-muted-foreground" />
             </div>
             <div className="text-lg font-bold">
@@ -156,7 +156,7 @@ export function AnalyticsSummary({
         <Card>
           <CardHeader className="pb-2 pt-4 px-4">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Najpopularniejsze uslugi
+              Najpopularniejsze usługi
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -238,7 +238,7 @@ export function AnalyticsSummary({
                 ))}
                 {data.inventory.lowStockCount > 3 && (
                   <p className="text-xs text-muted-foreground">
-                    +{data.inventory.lowStockCount - 3} wiecej
+                    +{data.inventory.lowStockCount - 3} więcej
                   </p>
                 )}
               </div>

@@ -32,7 +32,7 @@ export function useTrendsData(): UseTrendsDataReturn {
       if (!signal?.aborted) setData(json.data);
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      if (!signal?.aborted) setError("Nie udalo sie zaladowac danych. Sprobuj ponownie pozniej.");
+      if (!signal?.aborted) setError("Nie udało się załadować danych. Spróbuj ponownie później.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }

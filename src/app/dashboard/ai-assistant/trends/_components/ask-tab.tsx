@@ -52,10 +52,10 @@ export function AskTab({
                     &quot;Jakie trendy widzisz w moich danych?&quot;
                   </button>
                   <button
-                    onClick={() => setInput("Ktore uslugi rosna, a ktore spadaja?")}
+                    onClick={() => setInput("Które usługi rosną, a które spadają?")}
                     className="block mx-auto text-xs text-primary hover:underline"
                   >
-                    &quot;Ktore uslugi rosna, a ktore spadaja?&quot;
+                    &quot;Które usługi rosną, a które spadają?&quot;
                   </button>
                   <button
                     onClick={() => setInput("Jak poprawic wskaznik anulacji?")}

@@ -63,7 +63,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
       toast.success("Sugerowana odpowiedz skopiowana");
       setTimeout(() => setResponseCopied(false), 2000);
     } catch {
-      toast.error("Nie udalo sie skopiowac");
+      toast.error("Nie udało się skopiować");
     }
   };
 
@@ -222,14 +222,14 @@ export function ReviewAlerts() {
     try {
       const res = await fetch("/api/ai/business/review-alerts");
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-        throw new Error(err.error || "Nie udalo sie pobrac alertow o opiniach");
+        const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+        throw new Error(err.error || "Nie udało się pobrać alertów o opiniach");
       }
       const json = await res.json();
       setAlerts(json.alerts || []);
       setTotalNegative(json.totalNegativeReviews || 0);
     } catch {
-      setError("Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.");
+      setError("Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.");
     } finally {
       setLoading(false);
     }
@@ -244,7 +244,7 @@ export function ReviewAlerts() {
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span className="ml-3 text-sm text-muted-foreground">
-          Skanuje opinie klientow...
+          Skanuję opinie klientów...
         </span>
       </div>
     );
@@ -257,7 +257,7 @@ export function ReviewAlerts() {
           <XCircle className="h-8 w-8 text-destructive mx-auto mb-2" />
           <p className="text-sm text-destructive mb-3">{error}</p>
           <Button variant="outline" size="sm" onClick={fetchReviewAlerts}>
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
         </CardContent>
       </Card>

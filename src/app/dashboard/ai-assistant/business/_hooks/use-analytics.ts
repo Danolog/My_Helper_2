@@ -26,8 +26,8 @@ export function useAnalytics(): UseAnalyticsReturn {
     try {
       const res = await fetch("/api/ai/business/analytics");
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-        throw new Error(err.error || "Nie udalo sie pobrac danych");
+        const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+        throw new Error(err.error || "Nie udało się pobrać danych");
       }
       const json = await res.json();
       setAnalytics(json.analytics);
@@ -35,7 +35,7 @@ export function useAnalytics(): UseAnalyticsReturn {
       setError(
         getUserFriendlyMessage(
           e,
-          "Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.",
+          "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.",
         ),
       );
     } finally {

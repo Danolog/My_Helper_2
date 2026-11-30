@@ -81,7 +81,7 @@ export function useBusinessChat(): UseBusinessChatReturn {
         if (!res.ok) {
           const errData = await res.json().catch(() => null);
           throw new Error(
-            errData?.error || "Blad komunikacji z asystentem AI",
+            errData?.error || "Błąd komunikacji z asystentem AI",
           );
         }
 
@@ -134,7 +134,7 @@ export function useBusinessChat(): UseBusinessChatReturn {
           role: "assistant",
           text: getUserFriendlyMessage(
             e,
-            "Wystapil blad podczas komunikacji z asystentem AI. Sprobuj ponownie.",
+            "Wystąpił błąd podczas komunikacji z asystentem AI. Spróbuj ponownie.",
           ),
           timestamp: new Date(),
         };

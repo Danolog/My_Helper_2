@@ -161,10 +161,10 @@ export default function BusinessAssistantPage() {
       featureName="Asystent biznesowy AI"
       featureDescription="Asystent biznesowy AI analizuje dane Twojego salonu i pomaga podejmowac lepsze decyzje."
       proBenefits={[
-        "Analiza przychodow, wizyt i trendow",
+        "Analiza przychodów, wizyt i trendów",
         "Rekomendacje optymalizacji biznesu",
-        "Informacje o popularnosci uslug",
-        "Analiza wynikow pracownikow",
+        "Informacje o popularności usług",
+        "Analiza wyników pracowników",
         "Monitoring stanu magazynowego",
       ]}
     >

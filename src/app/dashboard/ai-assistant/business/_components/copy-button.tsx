@@ -13,7 +13,7 @@ export function CopyButton({ text }: { text: string }) {
       toast.success("Skopiowano do schowka");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Nie udalo sie skopiowac");
+      toast.error("Nie udało się skopiować");
     }
   };
   return (

@@ -46,8 +46,8 @@ export function ChatTab({
               </h3>
               <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
                 Zapytaj o wyniki Twojego salonu. AI analizuje rzeczywiste
-                dane z bazy danych - wizyty, przychody, klientow,
-                pracownikow, opinie i magazyn.
+                dane z bazy danych - wizyty, przychody, klientów,
+                pracowników, opinie i magazyn.
               </p>
 
               {/* Suggested prompts */}

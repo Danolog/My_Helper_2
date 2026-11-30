@@ -108,7 +108,7 @@ function AlertCard({ alert }: { alert: BusinessAlertData }) {
                 {/* Impact */}
                 <div className="p-3 rounded-lg bg-background/50 border">
                   <p className="text-xs font-medium mb-1 text-muted-foreground">
-                    Potencjalny wplyw:
+                    Potencjalny wpływ:
                   </p>
                   <p className="text-sm">{alert.impact}</p>
                 </div>
@@ -168,8 +168,8 @@ export function BusinessAlerts() {
     try {
       const res = await fetch("/api/ai/business/alerts");
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-        throw new Error(err.error || "Nie udalo sie pobrac alertow");
+        const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+        throw new Error(err.error || "Nie udało się pobrać alertów");
       }
       const json = await res.json();
       setAlerts(json.alerts || []);
@@ -181,7 +181,7 @@ export function BusinessAlerts() {
       });
     } catch (e) {
       setError(
-        getUserFriendlyMessage(e, "Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej."),
+        getUserFriendlyMessage(e, "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później."),
       );
     } finally {
       setLoading(false);
@@ -210,7 +210,7 @@ export function BusinessAlerts() {
           <XCircle className="h-8 w-8 text-destructive mx-auto mb-2" />
           <p className="text-sm text-destructive mb-3">{error}</p>
           <Button variant="outline" size="sm" onClick={fetchAlerts}>
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
         </CardContent>
       </Card>

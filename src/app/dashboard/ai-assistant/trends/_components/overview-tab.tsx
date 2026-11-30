@@ -33,7 +33,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
           trend={data.revenue.trend}
           changePercent={data.revenue.changePercent}
           suffix=" PLN"
-          weeklyLabel="Ten tydzien"
+          weeklyLabel="Ten tydzień"
           weeklyCurrent={data.revenue.weeklyCurrentRevenue.toFixed(2)}
           weeklyPrevious={data.revenue.weeklyPreviousRevenue.toFixed(2)}
           weeklyTrend={data.revenue.weeklyTrend}
@@ -46,7 +46,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
           previous={data.appointments.previousMonth}
           trend={data.appointments.trend}
           changePercent={data.appointments.changePercent}
-          weeklyLabel="Ten tydzien"
+          weeklyLabel="Ten tydzień"
           weeklyCurrent={data.appointments.weeklyCurrentCount}
           weeklyPrevious={data.appointments.weeklyPreviousCount}
           weeklyTrend={data.appointments.weeklyTrend}
@@ -61,7 +61,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
           changePercent={data.clients.changePercent}
         />
         <MetricCard
-          title="Srednia ocena"
+          title="Średnia ocena"
           icon={<Star className="h-4 w-4" />}
           current={data.ratings.currentAvg.toFixed(1)}
           previous={data.ratings.previousAvg.toFixed(1)}
@@ -100,7 +100,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
               />
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Poprz. miesiac: {data.cancellations.previousRate}%
+              Poprz. miesiąc: {data.cancellations.previousRate}%
             </p>
             <p className="text-xs text-muted-foreground mt-1">
               {data.cancellations.trend === "down"
@@ -142,7 +142,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
               )}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Poprz. miesiac: {data.clients.returningClientsPrevMonth} | Ogolem: {data.clients.totalClients}
+              Poprz. miesiąc: {data.clients.returningClientsPrevMonth} | Ogółem: {data.clients.totalClients}
             </p>
           </CardContent>
         </Card>
@@ -152,7 +152,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
       {data.revenue.monthlyBreakdown.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Przychod miesiecznie (ostatnie 3 miesiace)</CardTitle>
+            <CardTitle className="text-sm font-medium">Przychód miesięcznie (ostatnie 3 miesiące)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">

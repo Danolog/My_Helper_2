@@ -37,7 +37,7 @@ const AI_TILES: AiTile[] = [
     icon: TrendingUp,
     title: "Analiza trendow",
     description:
-      "Identyfikuj wzorce i trendy w danych salonu - porownania miesieczne i tygodniowe",
+      "Identyfikuj wzorce i trendy w danych salonu - porównania miesięczne i tygodniowe",
     href: "/dashboard/ai-assistant/trends",
     cta: "Analizuj trendy",
   },
@@ -102,7 +102,7 @@ export default function AiAssistantPage() {
   return (
     <ProPlanGate
       featureName="Asystent AI"
-      featureDescription="Asystent AI pomaga w zarzadzaniu salonem - tworzy tresci marketingowe, analizuje dane i podpowiada najlepsze decyzje biznesowe."
+      featureDescription="Asystent AI pomaga w zarządzaniu salonem - tworzy treści marketingowe, analizuje dane i podpowiada najlepsze decyzje biznesowe."
       proBenefits={[
         "Generator treści — opisy usług",
         "Analiza danych biznesowych i rekomendacje",

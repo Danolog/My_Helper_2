@@ -43,14 +43,14 @@ export function ProactiveSuggestions() {
     try {
       const res = await fetch("/api/ai/business/suggestions");
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Blad serwera" }));
-        throw new Error(err.error || "Nie udalo sie pobrac sugestii");
+        const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
+        throw new Error(err.error || "Nie udało się pobrać sugestii");
       }
       const json = await res.json();
       setSuggestions(json.suggestions || []);
     } catch (e) {
       setError(
-        getUserFriendlyMessage(e, "Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej."),
+        getUserFriendlyMessage(e, "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później."),
       );
     } finally {
       setLoading(false);
@@ -79,7 +79,7 @@ export function ProactiveSuggestions() {
           <XCircle className="h-8 w-8 text-destructive mx-auto mb-2" />
           <p className="text-sm text-destructive mb-3">{error}</p>
           <Button variant="outline" size="sm" onClick={fetchSuggestions}>
-            Sprobuj ponownie
+            Spróbuj ponownie
           </Button>
         </CardContent>
       </Card>

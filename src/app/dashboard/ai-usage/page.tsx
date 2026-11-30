@@ -63,8 +63,8 @@ const TYPE_LABELS: Record<
 };
 
 const PERIOD_LABELS: Record<string, string> = {
-  week: "Ostatni tydzien",
-  month: "Ostatni miesiac",
+  week: "Ostatni tydzień",
+  month: "Ostatni miesiąc",
   year: "Ostatni rok",
 };
 
@@ -117,14 +117,14 @@ function AIUsageContent() {
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         throw new Error(
-          body?.error ?? `Blad serwera (${res.status})`,
+          body?.error ?? `Błąd serwera (${res.status})`,
         );
       }
       const json: UsageResponse = await res.json();
       setData(json);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Nie udalo sie pobrac danych",
+        err instanceof Error ? err.message : "Nie udało się pobrać danych",
       );
     } finally {
       setLoading(false);
@@ -176,8 +176,8 @@ function AIUsageContent() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="week">Ostatni tydzien</SelectItem>
-            <SelectItem value="month">Ostatni miesiac</SelectItem>
+            <SelectItem value="week">Ostatni tydzień</SelectItem>
+            <SelectItem value="month">Ostatni miesiąc</SelectItem>
             <SelectItem value="year">Ostatni rok</SelectItem>
           </SelectContent>
         </Select>
@@ -201,7 +201,7 @@ function AIUsageContent() {
               className="mt-3"
               onClick={fetchUsage}
             >
-              Sprobuj ponownie
+              Spróbuj ponownie
             </Button>
           </CardContent>
         </Card>
@@ -247,7 +247,7 @@ function AIUsageContent() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
                   <TrendingUp className="h-3.5 w-3.5" />
-                  Prognoza miesieczna
+                  Prognoza miesięczna
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -281,7 +281,7 @@ function AIUsageContent() {
                       : mostUsed.count < 5
                         ? "uzycia"
                         : "uzyc"}{" "}
-                    &middot; {formatCost(mostUsed.estimatedCost)} laczny koszt
+                    &middot; {formatCost(mostUsed.estimatedCost)} łączny koszt
                   </p>
                 </div>
               </CardContent>
@@ -310,9 +310,9 @@ function AIUsageContent() {
                 <div className="hidden md:grid md:grid-cols-5 gap-4 px-4 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   <span>Typ</span>
                   <span>Dostawca</span>
-                  <span className="text-right">Ilosc</span>
+                  <span className="text-right">Ilość</span>
                   <span className="text-right">Koszt/szt.</span>
-                  <span className="text-right">Laczny koszt</span>
+                  <span className="text-right">Łączny koszt</span>
                 </div>
 
                 {data.usage.map((stat) => {
@@ -339,7 +339,7 @@ function AIUsageContent() {
                           {/* Count */}
                           <div className="md:text-right">
                             <span className="md:hidden text-xs text-muted-foreground mr-1">
-                              Ilosc:
+                              Ilość:
                             </span>
                             <span className="font-medium">{stat.count}</span>
                           </div>
@@ -359,7 +359,7 @@ function AIUsageContent() {
                           {/* Total cost */}
                           <div className="md:text-right">
                             <span className="md:hidden text-xs text-muted-foreground mr-1">
-                              Laczny:
+                              Łączny:
                             </span>
                             <span className="font-semibold">
                               {formatCost(stat.estimatedCost)}
@@ -444,7 +444,7 @@ export default function AIUsagePage() {
       featureDescription="Monitoruj zuzycie funkcji AI w Twoim salonie i sledz szacowane koszty."
       proBenefits={[
         "Podgląd kosztów funkcji AI w wybranym okresie",
-        "Prognoza miesieczna na podstawie biezacego zuzycia",
+        "Prognoza miesięczna na podstawie biezacego zuzycia",
         "Szczegolowy rozklad zuzycia wg typu i dostawcy",
         "Cennik referencyjny wszystkich funkcji AI",
       ]}
