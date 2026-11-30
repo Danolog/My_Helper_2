@@ -123,8 +123,8 @@ export function CalendarToolbar({
           <span className="hidden sm:inline">{colorMode === "status" ? "Status" : "Pracownik"}</span>
         </Button>
 
-        {/* View toggle */}
-        <div className="flex items-center rounded-md border border-border">
+        {/* View toggle: hidden below md, where the calendar always shows a day */}
+        <div className="hidden md:flex items-center rounded-md border border-border">
           <Button
             variant={currentView === "day" ? "default" : "ghost"}
             size="sm"

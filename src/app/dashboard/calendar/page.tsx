@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Lock } from "lucide-react";
 import { PageSkeleton } from "@/components/skeletons";
+import { useIsBelowMd } from "@/hooks/use-media-query";
 import { CalendarDialogs } from "./_components/calendar-dialogs";
 import { CalendarGrid } from "./_components/calendar-grid";
 import { CalendarToolbar } from "./_components/calendar-toolbar";
@@ -13,7 +14,8 @@ export default function CalendarPage() {
   // Okienko wizyty („Nie przyszedł”) odświeża wizyty przez ref: nawigacja
   // powstaje przed danymi kalendarza, które zależą od jej daty i widoku.
   const appointmentsChangedRef = useRef<(() => void) | null>(null);
-  const nav = useCalendarNavigation({ appointmentsChangedRef });
+  const isBelowMd = useIsBelowMd();
+  const nav = useCalendarNavigation({ appointmentsChangedRef, forceDayView: isBelowMd });
 
   const {
     session,
@@ -110,6 +112,8 @@ export default function CalendarPage() {
         onEventComplete={nav.handleEventComplete}
         onDayClick={(date) => { nav.setCurrentDate(date); nav.setCurrentView("day"); }}
         onSlotClick={nav.handleSlotClick}
+        mobileEmployeeId={nav.mobileEmployeeId}
+        onMobileEmployeeChange={nav.setMobileEmployeeId}
       />
 
       <CalendarDialogs
