@@ -122,6 +122,13 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
   ["info-foreground", "info"],
   ["chart-4", "background"],
   ["chart-4", "card"],
+  // Tekst na wypełnionym tokenie (słupki raportów, toasty, plakietki): w ciemnym
+  // motywie tokeny są jasne, więc biały tekst by tu nie przeszedł (zob. PR #582).
+  ["success-foreground", "success"],
+  ["warning-foreground", "warning"],
+  ["info-foreground", "info"],
+  ["destructive-foreground", "destructive"],
+  ["chart-4-foreground", "chart-4"],
 ];
 
 const css = fs.readFileSync(CSS_PATH, "utf8");
@@ -196,6 +203,30 @@ describe("ciemny motyw: biały tekst na przycisku destructive z kryciem 60%", ()
     const button = mixHex(token(dark, "destructive"), 0.6, token(dark, surface));
     expect(contrastRatio("#FFFFFF", button)).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
+});
+
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: wyspy statusów z kryciem na karcie i tle", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  // Spoczynek /10, najazd /15 (hover:bg-destructive/15 w plakietkach marży).
+  it.each(["success", "warning", "info", "destructive"])(
+    "--%s na własnej wyspie /10 i /15 ma co najmniej 4,5:1",
+    (status) => {
+      for (const surface of ["background", "card"]) {
+        for (const share of [0.1, 0.15]) {
+          const island = mixHex(token(tokens, status), share, token(tokens, surface));
+          const ratio = contrastRatio(token(tokens, status), island);
+          expect(
+            ratio,
+            `${status} na ${status}/${share * 100} nad ${surface}: ${ratio.toFixed(2)}:1`,
+          ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+        }
+      }
+    },
+  );
 });
 
 describe("tokeny wariantów z makiet 3.1", () => {

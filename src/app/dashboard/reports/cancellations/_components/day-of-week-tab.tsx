@@ -65,7 +65,7 @@ export function DayOfWeekTab({ reportData }: DayOfWeekTabProps) {
                 >
                   {day.cancelled > 0 &&
                     (day.cancelled / maxTotal) * 100 > 8 && (
-                      <span className="text-xs text-white font-medium pl-2">
+                      <span className="text-xs text-destructive-foreground font-medium pl-2">
                         {day.cancelled}
                       </span>
                     )}

@@ -34,7 +34,7 @@ export function getMarginBadge(margin: number) {
       </Badge>
     );
   return (
-    <Badge className="bg-destructive/15 text-destructive hover:bg-destructive/20">
+    <Badge className="bg-destructive/10 text-destructive hover:bg-destructive/15">
       Strata
     </Badge>
   );

@@ -30,6 +30,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  --color-chart-4-foreground: var(--chart-4-foreground);
   --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -101,6 +102,7 @@
   --chart-3: #5B7F57;
   /* Szałwia */
   --chart-4: #7A5C8E;
+  --chart-4-foreground: #FFFFFF;
   /* Śliwka */
   --chart-5: #6B5D52;
   /* Ciepły brąz */
@@ -162,6 +164,7 @@
   --chart-2: #E8C07A;
   --chart-3: #9CC49A;
   --chart-4: #C3A3D6;
+  --chart-4-foreground: #1F1426;
   --chart-5: #B9ADB6;
   /* Supplementary dark */
   --sage: oklch(0.50 0.08 145);

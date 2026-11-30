@@ -91,7 +91,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span
                 className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                  isCritical ? "bg-destructive text-destructive-foreground" : "bg-orange-500 text-white"
+                  isCritical ? "bg-destructive text-destructive-foreground" : "bg-warning text-warning-foreground"
                 }`}
               >
                 {isCritical ? "Krytyczny" : "Ostrzezenie"}

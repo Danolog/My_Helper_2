@@ -69,7 +69,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                     >
                       {lostCount > 0 &&
                         (lostCount / maxTrendTotal) * 100 > 10 && (
-                          <span className="text-xs text-white font-medium pl-2">
+                          <span className="text-xs text-destructive-foreground font-medium pl-2">
                             {lostCount}
                           </span>
                         )}

@@ -273,7 +273,7 @@ export default function WaitingListPage() {
       {/* Toast notification */}
       {toast && (
         <div
-          className={`fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg text-white font-medium transition-all duration-300 ${
+          className={`fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg font-medium transition-all duration-300 ${
             toast.type === "success" ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground"
           }`}
         >

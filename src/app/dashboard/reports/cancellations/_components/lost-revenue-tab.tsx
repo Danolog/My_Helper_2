@@ -109,7 +109,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                     style={{ width: `${netPercent}%` }}
                   >
                     {netPercent > 15 && (
-                      <span className="text-xs text-white font-medium">
+                      <span className="text-xs text-warning-foreground font-medium">
                         {netLost.toFixed(0)} zł
                       </span>
                     )}
@@ -123,7 +123,7 @@ export function LostRevenueTab({ reportData }: LostRevenueTabProps) {
                     }}
                   >
                     {replacedPercent > 15 && (
-                      <span className="text-xs text-white font-medium">
+                      <span className="text-xs text-success-foreground font-medium">
                         {replaced.toFixed(0)} zł
                       </span>
                     )}

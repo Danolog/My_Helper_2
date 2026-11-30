@@ -71,7 +71,7 @@ export function PopularityChart({ employees, maxBookings }: PopularityChartProps
                       }}
                     >
                       {emp.totalBookings / maxBookings > 0.2 && (
-                        <span className="text-xs text-white font-medium pl-2 whitespace-nowrap">
+                        <span className="text-xs text-info-foreground font-medium pl-2 whitespace-nowrap">
                           {emp.totalBookings} rez.
                         </span>
                       )}

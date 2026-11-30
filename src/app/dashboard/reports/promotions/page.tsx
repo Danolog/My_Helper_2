@@ -389,7 +389,7 @@ function PromotionsReportPageInner() {
                           }}
                         >
                           {promo.totalUsageCount / maxUsage > 0.2 && (
-                            <span className="text-xs text-white font-medium pl-2 whitespace-nowrap">
+                            <span className="text-xs text-chart-4-foreground font-medium pl-2 whitespace-nowrap">
                               {promo.totalUsageCount}x
                             </span>
                           )}

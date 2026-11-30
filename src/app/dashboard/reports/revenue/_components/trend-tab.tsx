@@ -64,7 +64,7 @@ export function TrendTab({ reportData }: TrendTabProps) {
                     >
                       {parseFloat(point.revenue) / maxTrendRevenue >
                         0.25 && (
-                        <span className="text-xs text-white font-medium pl-2 whitespace-nowrap">
+                        <span className="text-xs text-success-foreground font-medium pl-2 whitespace-nowrap">
                           {parseFloat(point.revenue).toFixed(0)} zł
                         </span>
                       )}
