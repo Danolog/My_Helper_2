@@ -1,14 +1,17 @@
 /**
- * POST ai/content/newsletter — warunek salonu w WHERE odczytów.
+ * ai/content/newsletter — warunek salonu w WHERE odczytów.
  *
- * Trzy odczyty (salon, usługi, promocje) idą przez `forSalon(salonId).raw(...)`
- * (RLS na bazie) i mają dodatkowo w WHERE równość kolumny salonu z salonem
- * z bramki. Test bazy tego nie sprawdzi (RLS sam odcina cudze wiersze), więc
+ * POST: trzy odczyty (salon, usługi, promocje) idą przez
+ * `forSalon(salonId).raw(...)` (RLS na bazie) i mają dodatkowo w WHERE
+ * równość kolumny salonu z salonem z bramki. GET (lista zapisanych
+ * newsletterów): jeden odczyt z równością `newsletters.salon_id` z salonem
+ * zalogowanego użytkownika. Test bazy tego nie sprawdzi (RLS sam odcina cudze wiersze), więc
  * sprawdza to ten test: dla każdego odczytu osobno, z tabelą rozpoznaną po
  * `.from(...)`.
  *
  * Moduł newsletterów jest zamrożony (`hardOff` w `src/lib/features.ts`):
- * test podmienia flagę na włączoną. Bramka i zapis zużycia mockowane,
+ * test podmienia flagę na włączoną. Bramka, logowanie, salon użytkownika
+ * i zapis zużycia mockowane,
  * prawdziwe `generateText` z `MockLanguageModelV2`, `fetch` rzuca błąd.
  * Atrapy: `eq`/`and` zwracają węzły (zob. ../lib/salon-where-conditions),
  * schema prawdziwa, surowe `db` bez metod.
@@ -44,6 +47,7 @@ const m = vi.hoisted(() => {
         query.where.push(w);
         return chain;
       };
+      chain.orderBy = () => chain;
       chain.limit = () => next();
       chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
         next().then(resolve, reject);
@@ -61,6 +65,8 @@ const m = vi.hoisted(() => {
     raw,
     forSalon,
     requireProAI: vi.fn(),
+    requireAuth: vi.fn(),
+    getUserSalonId: vi.fn(),
     trackAIUsage: vi.fn(),
     getChatModel: vi.fn(),
   };
@@ -88,6 +94,13 @@ vi.mock("@/lib/ai/helpers", () => ({
   isProAIError: (r: unknown) => r instanceof Response,
   trackAIUsage: (...a: unknown[]) => m.trackAIUsage(...a),
 }));
+vi.mock("@/lib/auth-middleware", () => ({
+  requireAuth: (...a: unknown[]) => m.requireAuth(...a),
+  isAuthError: (r: unknown) => r instanceof Response,
+}));
+vi.mock("@/lib/get-user-salon", () => ({
+  getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
+}));
 vi.mock("@/lib/ai/model", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/ai/model")>()),
   getChatModel: (...a: unknown[]) => m.getChatModel(...a),
@@ -96,8 +109,9 @@ vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { POST } from "@/app/api/ai/content/newsletter/route";
-import { promotions, salons, services } from "@/lib/schema";
+import { GET, POST } from "@/app/api/ai/content/newsletter/route";
+import { logger } from "@/lib/logger";
+import { newsletters, promotions, salons, services } from "@/lib/schema";
 import { expectSalonCondition, salonEqualities } from "../lib/salon-where-conditions";
 
 const SALON_A = "salon-A";
@@ -144,6 +158,8 @@ beforeEach(() => {
     }),
   );
   m.requireProAI.mockResolvedValue({ salonId: SALON_A });
+  m.requireAuth.mockResolvedValue({ userId: "user-A" });
+  m.getUserSalonId.mockResolvedValue(SALON_A);
   m.trackAIUsage.mockResolvedValue(undefined);
   model = textModel("TEMAT: Nowosci\n\nTresc newslettera.");
   m.getChatModel.mockImplementation(() => model as unknown as LanguageModel);
@@ -201,5 +217,66 @@ describe("POST newsletter — warunek salonu w każdym odczycie", () => {
     expect(prompt).toContain("Adres: ul. Testowa 1");
     expect(prompt).not.toContain("Dostepne uslugi");
     expect(prompt).not.toContain("Aktywne promocje");
+  });
+});
+
+describe("GET newsletter — lista z warunkiem salonu", () => {
+  const SAVED = [{ id: "nl-1", salonId: SALON_A, subject: "Jesien", content: "Tresc" }];
+
+  it("jeden odczyt przez forSalon: WHERE newsletters.salon_id = salon użytkownika", async () => {
+    m.results.push(SAVED);
+
+    const res = await GET();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ newsletters: SAVED });
+    expect(m.forSalon).toHaveBeenCalledTimes(1);
+    expect(m.forSalon).toHaveBeenCalledWith(SALON_A);
+    expect(m.queries).toHaveLength(1);
+    expect(m.queries[0]?.from).toBe(newsletters);
+    expect(m.queries[0]?.where).toHaveLength(1);
+    expectSalonCondition(m.queries[0]?.where[0], "newsletters.salon_id", SALON_A);
+  });
+
+  it("inny użytkownik (salon B): warunek z salonem B, bez salonu A", async () => {
+    m.getUserSalonId.mockResolvedValue(SALON_B);
+    m.results.push([]);
+
+    const res = await GET();
+
+    expect(res.status).toBe(200);
+    expect(m.forSalon).toHaveBeenCalledWith(SALON_B);
+    expectSalonCondition(m.queries[0]?.where[0], "newsletters.salon_id", SALON_B);
+    const values = salonEqualities(m.queries[0]?.where[0]).map((e) => e.value);
+    expect(values).not.toContain(SALON_A);
+  });
+
+  it("401 bez logowania: bez odczytu", async () => {
+    m.requireAuth.mockResolvedValue(Response.json({ error: "Unauthorized" }, { status: 401 }));
+
+    const res = await GET();
+
+    expect(res.status).toBe(401);
+    expect(m.getUserSalonId).not.toHaveBeenCalled();
+    expect(m.forSalon).not.toHaveBeenCalled();
+  });
+
+  it("404 bez salonu użytkownika: bez odczytu", async () => {
+    m.getUserSalonId.mockResolvedValue(null);
+
+    const res = await GET();
+
+    expect(res.status).toBe(404);
+    expect(m.forSalon).not.toHaveBeenCalled();
+  });
+
+  it("500 przy błędzie odczytu, z wpisem w logu", async () => {
+    m.results.push(new Error("db down"));
+
+    const res = await GET();
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Blad podczas pobierania newsletterow" });
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });
