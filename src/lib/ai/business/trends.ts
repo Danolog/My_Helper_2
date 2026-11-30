@@ -7,6 +7,7 @@
  */
 
 import { eq, and, gte, lte, sql, count } from "drizzle-orm";
+import { employeeLabelsForModel } from "@/lib/ai/employee-labels";
 import { appointments, services, employees, clients, reviews } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -61,7 +62,10 @@ export interface ServicePopularityTrend {
 }
 
 export interface EmployeePerformanceTrend {
+  /** Imię i nazwisko do interfejsu właściciela; nie trafia do tekstu dla modelu. */
   employeeName: string;
+  /** Oznaczenie do tekstu dla modelu z `employeeLabelsForModel` (bez nazwiska). */
+  employeeLabel: string;
   currentRevenue: number;
   previousRevenue: number;
   changePercent: number;
@@ -84,7 +88,10 @@ export interface RatingTrends {
 
 export interface TrendInsight {
   type: "positive" | "negative" | "info";
+  /** Treść do interfejsu właściciela (może zawierać imię i nazwisko pracownika). */
   message: string;
+  /** Treść do tekstu dla modelu: pracownicy tylko jako `employeeLabel`. */
+  messageForModel: string;
 }
 
 export interface BusinessTrendsData {
@@ -195,6 +202,82 @@ function getTrendsDateBoundaries(now: Date) {
 }
 
 type TrendsDateBoundaries = ReturnType<typeof getTrendsDateBoundaries>;
+
+/** Wiersz przychodu pracownika z jednego miesiąca (wynik zapytania). */
+export interface EmployeeRevenueRow {
+  employeeId: string;
+  firstName: string | null;
+  lastName: string | null;
+  revenue: string | null;
+}
+
+/**
+ * Wyniki pracowników z bieżącego i poprzedniego miesiąca, posortowane malejąco
+ * po przychodzie bieżącym. `employeeName` (imię i nazwisko) jest dla interfejsu;
+ * `employeeLabel` dla modelu liczy `employeeLabelsForModel` na całej liście,
+ * więc inicjał nazwiska pojawia się tylko przy powtórzonym imieniu.
+ */
+export function buildEmployeePerformance(
+  currentRows: readonly EmployeeRevenueRow[],
+  previousRows: readonly EmployeeRevenueRow[]
+): EmployeePerformanceTrend[] {
+  const currentById = new Map(currentRows.map((e) => [e.employeeId, e]));
+  const previousById = new Map(previousRows.map((e) => [e.employeeId, e]));
+  const employeeIds = Array.from(
+    new Set([...currentById.keys(), ...previousById.keys()])
+  );
+
+  // Dane osoby z bieżącego miesiąca, a gdy jej tam nie ma — z poprzedniego.
+  const people = employeeIds.map(
+    (id) => currentById.get(id) ?? previousById.get(id)
+  );
+  const labels = employeeLabelsForModel(
+    people.map((p) => ({
+      firstName: p?.firstName ?? null,
+      lastName: p?.lastName ?? null,
+    }))
+  );
+
+  const performance = employeeIds.map((employeeId, i) => {
+    const person = people[i];
+    const currentRevenue = parseFloat(currentById.get(employeeId)?.revenue ?? "0");
+    const previousRevenue = parseFloat(previousById.get(employeeId)?.revenue ?? "0");
+    const fullName = [person?.firstName, person?.lastName]
+      .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+      .join(" ");
+
+    return {
+      employeeName: fullName || "Nieznany pracownik",
+      employeeLabel: labels[i]!,
+      currentRevenue: round(currentRevenue, 2),
+      previousRevenue: round(previousRevenue, 2),
+      changePercent: round(computeChange(currentRevenue, previousRevenue)),
+      trend: classifyTrend(currentRevenue, previousRevenue),
+    };
+  });
+
+  performance.sort((a, b) => b.currentRevenue - a.currentRevenue);
+  return performance;
+}
+
+/**
+ * Wniosek o pracowniku z najwyższym przychodem w bieżącym miesiącu (lista
+ * posortowana jak z `buildEmployeePerformance`). Interfejs dostaje imię
+ * i nazwisko, model tylko `employeeLabel`. Brak przychodu daje `null`.
+ */
+export function topPerformerInsight(
+  employeePerformance: readonly EmployeePerformanceTrend[]
+): TrendInsight | null {
+  const top = employeePerformance[0];
+  if (!top || top.currentRevenue <= 0) return null;
+  const prefix = "Najlepszy wynik przychodowy:";
+  const amount = `(${top.currentRevenue} PLN)`;
+  return {
+    type: "info",
+    message: `${prefix} ${top.employeeName} ${amount}`,
+    messageForModel: `${prefix} ${top.employeeLabel} ${amount}`,
+  };
+}
 
 /** Pobiera rownolegle wszystkie agregaty potrzebne do wyliczenia trendow. */
 async function fetchTrendsData(
@@ -825,43 +908,10 @@ function buildTrendsData(
   // Sort by current count descending so most popular services appear first
   servicePopularity.sort((a, b) => b.currentCount - a.currentCount);
 
-  // Employee performance trends - merge current and previous month data
-  const empCurrentMap = new Map(
-    employeeRevenueCurrentMonth.map((e) => [e.employeeId, e])
+  const employeePerformance = buildEmployeePerformance(
+    employeeRevenueCurrentMonth,
+    employeeRevenuePreviousMonth
   );
-  const empPreviousMap = new Map(
-    employeeRevenuePreviousMonth.map((e) => [e.employeeId, e])
-  );
-
-  const allEmployeeIds = new Set([
-    ...empCurrentMap.keys(),
-    ...empPreviousMap.keys(),
-  ]);
-
-  const employeePerformance = Array.from(allEmployeeIds).map(
-    (employeeId) => {
-      const current = empCurrentMap.get(employeeId);
-      const previous = empPreviousMap.get(employeeId);
-      const currentRevenue = parseFloat(current?.revenue ?? "0");
-      const previousRevenue = parseFloat(previous?.revenue ?? "0");
-      const name = current
-        ? `${current.firstName} ${current.lastName}`
-        : previous
-          ? `${previous.firstName} ${previous.lastName}`
-          : "Nieznany pracownik";
-
-      return {
-        employeeName: name,
-        currentRevenue: round(currentRevenue, 2),
-        previousRevenue: round(previousRevenue, 2),
-        changePercent: round(computeChange(currentRevenue, previousRevenue)),
-        trend: classifyTrend(currentRevenue, previousRevenue),
-      };
-    }
-  );
-
-  // Sort by current revenue descending
-  employeePerformance.sort((a, b) => b.currentRevenue - a.currentRevenue);
 
   // Cancellation trends
   const currentCancellationRate =
@@ -892,7 +942,9 @@ function buildTrendsData(
   };
 
   // --- Generate insights in Polish ---
-  const insights: { type: "positive" | "negative" | "info"; message: string }[] = [];
+  // Wnioski bez danych osobowych: ten sam tekst dla interfejsu i modelu
+  // (`messageForModel` dopisywany na końcu); wniosek o pracowniku osobno.
+  const insights: Omit<TrendInsight, "messageForModel">[] = [];
 
   // Revenue insights
   if (revenue.trend === "up") {
@@ -995,16 +1047,7 @@ function buildTrendsData(
     });
   }
 
-  // Employee performance insights - highlight top performer
-  if (employeePerformance.length > 0) {
-    const topPerformer = employeePerformance[0]!;
-    if (topPerformer.currentRevenue > 0) {
-      insights.push({
-        type: "info",
-        message: `Najlepszy wynik przychodowy: ${topPerformer.employeeName} (${topPerformer.currentRevenue} PLN)`,
-      });
-    }
-  }
+  const topPerformer = topPerformerInsight(employeePerformance);
 
   // --- Build period labels ---
   const period = {
@@ -1023,7 +1066,10 @@ function buildTrendsData(
     employeePerformance,
     cancellations,
     ratings,
-    insights,
+    insights: [
+      ...insights.map((i) => ({ ...i, messageForModel: i.message })),
+      ...(topPerformer ? [topPerformer] : []),
+    ],
   };
 }
 
