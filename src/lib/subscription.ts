@@ -1,4 +1,5 @@
 import { eq, desc } from "drizzle-orm";
+import { isAIInPlanOpen } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
@@ -70,6 +71,31 @@ async function readSalonAccess(salonId: string): Promise<AccessRead> {
  */
 export async function getSalonAccess(salonId: string): Promise<SalonAccess> {
   return (await readSalonAccess(salonId)).access;
+}
+
+/**
+ * Czy stan dostępu salonu daje funkcje AI. Jedna reguła dla bramki tras AI
+ * (`hasAIAccess` w `requireProPlan()`) i pola `aiAvailable` w
+ * `GET /api/subscriptions/current`, żeby interfejs nie liczył dostępu sam:
+ * - bez pełnego dostępu (okres próbny po terminie, tylko odczyt, błąd
+ *   odczytu) → nie, także przy otwartym AI w cenie planu;
+ * - plan Pro z pełnym dostępem → tak, niezależnie od flagi;
+ * - AI w cenie planu (`isAIInPlanOpen()`) → tak dla każdego planu z pełnym
+ *   dostępem (trwający okres próbny albo opłacona subskrypcja).
+ * Flaga czytana przy każdym wywołaniu.
+ */
+export function aiAvailableFor(access: SalonAccess): boolean {
+  if (access.mode !== "full") return false;
+  return access.planSlug === "pro" || isAIInPlanOpen();
+}
+
+/**
+ * Czy salon ma dostęp do funkcji AI: `aiAvailableFor` na stanie dostępu
+ * z jednego odczytu subskrypcji. Nie rzuca — błąd odczytu daje `unavailable`,
+ * czyli brak dostępu (bez otwierania AI przy błędzie).
+ */
+export async function hasAIAccess(salonId: string): Promise<boolean> {
+  return aiAvailableFor(await getSalonAccess(salonId));
 }
 
 function basicPlan(status: string): CurrentPlan {

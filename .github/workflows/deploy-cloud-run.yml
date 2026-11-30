@@ -185,6 +185,8 @@ jobs:
           AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
           AI_MONTHLY_IMAGE_LIMIT: ${{ vars.AI_MONTHLY_IMAGE_LIMIT }}
           AI_GLOBAL_DAILY_REQUEST_LIMIT: ${{ vars.AI_GLOBAL_DAILY_REQUEST_LIMIT }}
+          # Otwarcie AI w cenie planu: tylko dokładne "on"; brak zmiennej = zamknięte.
+          AI_IN_PLAN: ${{ vars.AI_IN_PLAN }}
           TRUSTED_PROXIES: ${{ vars.TRUSTED_PROXIES }}
           AUTH_RATE_LIMIT_STORE: ${{ vars.AUTH_RATE_LIMIT_STORE }}
         run: |

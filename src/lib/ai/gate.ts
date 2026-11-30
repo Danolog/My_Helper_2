@@ -2,10 +2,16 @@
  * Bramka tras AI — jedno miejsce decyzji o dostępie, niezależne od dostawcy
  * modelu (nie importuje żadnego SDK AI).
  *
- * - `requireProPlan()` — sesja + salon + plan Pro. Dla tras, które czytają
- *   tylko bazę (analityka, rekomendacje regułowe) i nie wołają modelu.
+ * - `requireProPlan()` — sesja + salon + dostęp do AI wg subskrypcji
+ *   (`hasAIAccess` z `@/lib/subscription`). Dla tras, które czytają tylko
+ *   bazę (analityka, rekomendacje regułowe) i nie wołają modelu.
  * - `requireProAI()` — `requireProPlan()` + limit zapytań na salon + budżet
  *   AI. Dla każdej trasy, która woła model.
+ *
+ * Nazwy `requireProPlan` / `requireProAI` są historyczne: AI było kiedyś tylko
+ * w planie Pro. Dziś dostęp daje plan Pro, a przy AI w cenie planu
+ * (`isAIInPlanOpen()`) także każdy salon w trwającym okresie próbnym albo
+ * z opłaconą subskrypcją. Nazwy zostają, bo wołają je dziesiątki tras i testów.
  *
  * Strażnik: `__tests__/api/ai-gate-guard.test.ts`.
  */
@@ -13,7 +19,11 @@ import { checkAIBudget, type AIOperation } from "@/lib/ai/usage-limits";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { aiRateLimit } from "@/lib/rate-limit";
-import { isProPlan } from "@/lib/subscription";
+import { hasAIAccess } from "@/lib/subscription";
+
+/** Komunikat 403 `PLAN_UPGRADE_REQUIRED`, gdy salon nie ma dostępu do AI. */
+export const AI_ACCESS_REQUIRED_MESSAGE =
+  "Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.";
 
 export type ProAIContext = {
   salonId: string;
@@ -29,9 +39,11 @@ export type ProAIOptions = {
 };
 
 /**
- * Auth + salon + Pro plan. Returns `{ salonId }` on success, or a Response:
+ * Auth + salon + dostęp do AI (`hasAIAccess`). Returns `{ salonId }` on
+ * success, or a Response:
  * - 401/404 — auth / salon missing
- * - 403 `PLAN_UPGRADE_REQUIRED` — not on Pro plan
+ * - 403 `PLAN_UPGRADE_REQUIRED` — salon has no AI access (kod bez zmian:
+ *   rozpoznaje go interfejs)
  */
 export async function requireProPlan(): Promise<ProAIContext | Response> {
   const authResult = await requireAuth();
@@ -42,11 +54,10 @@ export async function requireProPlan(): Promise<ProAIContext | Response> {
     return Response.json({ error: "Salon not found" }, { status: 404 });
   }
 
-  const hasPro = await isProPlan();
-  if (!hasPro) {
+  if (!(await hasAIAccess(salonId))) {
     return Response.json(
       {
-        error: "Funkcje AI sa dostepne tylko w Planie Pro.",
+        error: AI_ACCESS_REQUIRED_MESSAGE,
         code: "PLAN_UPGRADE_REQUIRED",
       },
       { status: 403 },
@@ -60,7 +71,7 @@ export async function requireProPlan(): Promise<ProAIContext | Response> {
  * `requireProPlan()` + rate limit + AI budget, for every route that calls
  * a model. Returns `{ salonId }` on success, or a Response (error):
  * - 401/404 — auth / salon missing
- * - 403 `PLAN_UPGRADE_REQUIRED` — not on Pro plan
+ * - 403 `PLAN_UPGRADE_REQUIRED` — salon has no AI access
  * - 429 `RATE_LIMITED` (with Retry-After) — too many AI requests per minute
  * - 429 `AI_BUDGET_EXCEEDED` — monthly budget or unit limit exhausted
  * - 503 `AI_UNAVAILABLE` — budget could not be computed (fail-closed)
