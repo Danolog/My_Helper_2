@@ -1,6 +1,8 @@
 "use client";
 
+import { useId } from "react";
 import { Loader2, Send, Sparkles, MessageSquare } from "lucide-react";
+import { AI_STAFF_INPUT_NOTICE } from "@/components/dashboard/command-palette";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ChatMessage } from "../_types";
@@ -26,6 +28,7 @@ export function AskTab({
   sendMessage,
   chatEndRef,
 }: AskTabProps) {
+  const noticeId = useId();
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2">
@@ -99,6 +102,7 @@ export function AskTab({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Zapytaj o trendy..."
+              aria-describedby={noticeId}
               className="flex-1 p-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-sm"
               disabled={loading}
             />
@@ -106,6 +110,9 @@ export function AskTab({
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             </Button>
           </form>
+          <p id={noticeId} className="mt-2 text-xs text-muted-foreground">
+            {AI_STAFF_INPUT_NOTICE}
+          </p>
         </CardContent>
       </Card>
     </div>

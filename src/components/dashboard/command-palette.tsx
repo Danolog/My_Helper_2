@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -53,6 +53,15 @@ import {
 import { useAISearch } from "@/hooks/use-ai-search";
 import { BASIC_REPORT_SLUGS, isRouteEnabledForModules } from "@/lib/features";
 import { isRouteAllowedForRole } from "@/lib/role-access";
+
+/**
+ * Stała linia przy polach, z których tekst personelu idzie do modelu AI bez
+ * filtra: wyszukiwanie AI w tej palecie oraz czaty asystenta biznesowego
+ * i analizy trendów. To informacja, nie blokada. Jedno źródło napisu dla
+ * wszystkich tych pól; stoi tutaj, bo paleta jest wspólnym komponentem panelu.
+ */
+export const AI_STAFF_INPUT_NOTICE =
+  "Treść trafia do Google (AI). Nie wpisuj informacji o zdrowiu ani danych kontaktowych klientów.";
 
 interface CommandPage {
   label: string;
@@ -124,6 +133,7 @@ const QUICK_ACTIONS: CommandPage[] = [
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const aiNoticeId = useId();
   const router = useRouter();
   const modules = useModules();
   const role = useSalonRole();
@@ -183,7 +193,11 @@ export function CommandPalette() {
         placeholder="Szukaj stron, raportow, ustawien..."
         value={search}
         onValueChange={setSearch}
+        aria-describedby={aiNoticeId}
       />
+      <p id={aiNoticeId} className="border-b px-3 py-2 text-xs text-muted-foreground">
+        {AI_STAFF_INPUT_NOTICE}
+      </p>
       <CommandList>
         <CommandEmpty>Nie znaleziono wynikow.</CommandEmpty>
 
