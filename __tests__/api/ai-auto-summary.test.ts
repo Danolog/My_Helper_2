@@ -104,6 +104,8 @@ vi.mock("drizzle-orm", () => ({
   eq: vi.fn((...args: unknown[]) => ({ type: "eq", args })),
   and: vi.fn((...args: unknown[]) => ({ type: "and", args })),
   desc: vi.fn((...args: unknown[]) => ({ type: "desc", args })),
+  ne: vi.fn((...args: unknown[]) => ({ type: "ne", args })),
+  lt: vi.fn((...args: unknown[]) => ({ type: "lt", args })),
   // sql + sql.raw — używane przez warstwę repo (withSalonContext: SET LOCAL ROLE
   // + set_config). Bez tego forSalon().raw() rzuca i trasa zwraca 500.
   sql: Object.assign(
@@ -133,7 +135,7 @@ import {
   AI_VISIT_SUMMARY_NOTICE_VERSION,
 } from "@/lib/ai/visit-summary-option";
 import { logger } from "@/lib/logger";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, ne, sql } from "drizzle-orm";
 
 // -------------------------------------------------------
 // Chain builder (same pattern as other API tests)
@@ -613,6 +615,172 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       expect(body.success).toBe(true);
       expect(model.doGenerateCalls).toHaveLength(1);
       expect(sentRequest(model).prompt).toContain(VISIT_NOTE);
+    });
+  });
+
+  describe("history: only visits before the current one", () => {
+    const CURRENT_START = new Date("2026-04-01T10:00:00Z");
+
+    interface HistoryVisit {
+      id: string;
+      clientId: string;
+      salonId: string;
+      status: string;
+      startTime: Date;
+      serviceName: string;
+      notes: string;
+    }
+
+    /** Wizyta klienta z historii; notatka niesie etykietę, żeby było widać, która poszła do modelu. */
+    function visit(label: string, startTime: Date, overrides: Partial<HistoryVisit> = {}): HistoryVisit {
+      return {
+        id: `historia-${label}`,
+        clientId: TEST_IDS.CLIENT_UUID,
+        salonId: TEST_IDS.SALON_UUID,
+        status: "completed",
+        startTime,
+        serviceName: "Strzyżenie",
+        notes: `notatka-${label}`,
+        ...overrides,
+      };
+    }
+
+    /** Czy wiersz spełnia warunek z atrap `eq`/`ne`/`lt`/`and` na kolumnach `appointments.*`. */
+    function matches(row: HistoryVisit, condition: unknown): boolean {
+      const { type, args } = condition as { type: string; args: unknown[] };
+      if (type === "and") return args.every((arg) => matches(row, arg));
+      const column = typeof args[0] === "string" && args[0].startsWith("appointments.")
+        ? (args[0].slice("appointments.".length) as keyof HistoryVisit)
+        : null;
+      if (!column) return true;
+      const value = row[column];
+      if (type === "eq") return value === args[1];
+      if (type === "ne") return value !== args[1];
+      if (type === "lt") return (value as Date).getTime() < (args[1] as Date).getTime();
+      throw new Error(`nieobsłużony warunek ${type}`);
+    }
+
+    /**
+     * Odczyt historii, który jak baza filtruje wiersze warunkiem `where`,
+     * sortuje malejąco po `startTime` i ucina do `limit`.
+     */
+    function filteringHistoryRead(rows: HistoryVisit[]) {
+      const chain = chainMock();
+      let condition: unknown = null;
+      let limit = Infinity;
+      chain.where = vi.fn((arg: unknown) => {
+        condition = arg;
+        return chain;
+      });
+      chain.limit = vi.fn((n: number) => {
+        limit = n;
+        return chain;
+      });
+      chain.then = (resolve: (val: unknown[]) => unknown) =>
+        resolve(
+          rows
+            .filter((row) => condition !== null && matches(row, condition))
+            .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
+            .slice(0, limit)
+            .map(({ serviceName, startTime, notes }) => ({ serviceName, startTime, notes })),
+        );
+      return chain;
+    }
+
+    /** Bieżąca wizyta: zakończona, z id z żądania i z `CURRENT_START`. */
+    function currentVisitData() {
+      const data = makeAppointmentData();
+      return {
+        ...data,
+        appointment: { ...data.appointment, id: VALID_APPOINTMENT_ID, startTime: CURRENT_START, notes: "notatka-biezaca" },
+      };
+    }
+
+    function queueWithHistory(rows: HistoryVisit[]) {
+      queueOption();
+      mockDbSelect.mockReturnValueOnce(chainMock([currentVisitData()]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+      mockDbSelect.mockReturnValueOnce(chainMock([]));
+      mockDbSelect.mockReturnValueOnce(filteringHistoryRead(rows));
+    }
+
+    /** Część zapytania z historią klienta (po nagłówku „Poprzednie wizyty klienta”). */
+    function sentHistory(): string {
+      const prompt = sentRequest(model).prompt;
+      const start = prompt.indexOf("Poprzednie wizyty klienta:");
+      return start === -1 ? "" : prompt.slice(start);
+    }
+
+    const daysBefore = (days: number) => new Date(CURRENT_START.getTime() - days * 24 * 60 * 60 * 1000);
+    const daysAfter = (days: number) => new Date(CURRENT_START.getTime() + days * 24 * 60 * 60 * 1000);
+
+    it("the query excludes the current visit and takes only visits started before it", async () => {
+      setupAuthenticatedPro();
+      queueWithHistory([]);
+
+      await postSummary();
+
+      expect(ne).toHaveBeenCalledWith("appointments.id", VALID_APPOINTMENT_ID);
+      expect(lt).toHaveBeenCalledWith("appointments.startTime", CURRENT_START);
+    });
+
+    it("the current visit is not in the history (its notes are sent once)", async () => {
+      setupAuthenticatedPro();
+      // Bieżąca wizyta jest też zakończoną wizytą tego klienta w bazie.
+      queueWithHistory([
+        visit("biezaca", CURRENT_START, { id: VALID_APPOINTMENT_ID }),
+        visit("wczesniejsza", daysBefore(30)),
+      ]);
+
+      const { status } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      const prompt = sentRequest(model).prompt;
+      expect(prompt.split("notatka-biezaca")).toHaveLength(2);
+      expect(sentHistory()).not.toContain("notatka-biezaca");
+      expect(sentHistory()).toContain("notatka-wczesniejsza");
+    });
+
+    it("a visit completed later than the current one is not in the history", async () => {
+      setupAuthenticatedPro();
+      queueWithHistory([visit("pozniejsza", daysAfter(14)), visit("wczesniejsza", daysBefore(30))]);
+
+      const { status } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(sentRequest(model).prompt).not.toContain("notatka-pozniejsza");
+      expect(sentHistory()).toContain("notatka-wczesniejsza");
+    });
+
+    it("keeps the limit of 5: the five most recent earlier visits, none older", async () => {
+      setupAuthenticatedPro();
+      const earlier = ["a", "bb", "ccc", "dddd", "eeeee", "ffffff"].map((label, i) => visit(label, daysBefore(7 * (i + 1))));
+      queueWithHistory([visit("pozniejsza", daysAfter(7)), ...earlier]);
+
+      const { status } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      const history = sentHistory();
+      for (const label of ["a", "bb", "ccc", "dddd", "eeeee"]) {
+        expect(history).toContain(`notatka-${label}`);
+      }
+      expect(history).not.toContain("notatka-ffffff");
+      expect(history).not.toContain("notatka-pozniejsza");
+    });
+
+    it("no earlier visits (only the current and later ones) → empty history, 200", async () => {
+      setupAuthenticatedPro();
+      queueWithHistory([
+        visit("biezaca", CURRENT_START, { id: VALID_APPOINTMENT_ID }),
+        visit("pozniejsza", daysAfter(7)),
+      ]);
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(sentHistory()).toBe("");
+      expect(sentRequest(model).prompt).not.toContain("notatka-pozniejsza");
     });
   });
 
