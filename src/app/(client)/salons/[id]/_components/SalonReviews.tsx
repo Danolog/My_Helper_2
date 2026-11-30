@@ -1,40 +1,32 @@
 "use client";
 
-import Link from "next/link";
-import { Image as ImageIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Star } from "lucide-react";
+import { HEADING_FONT_CLASS, formatRating } from "../_lib/salon-profile";
 
 interface SalonReviewsProps {
-  salonId: string;
+  averageRating: number | null;
 }
 
-export function SalonReviews({ salonId }: SalonReviewsProps) {
+/**
+ * Opinie: średnia ocena z katalogu (/api/salons/[id]). Treści opinii nie ma w
+ * żadnym publicznym endpoincie, a moduł opinii jest zamrożony (`reviews`) —
+ * wtedy średnia przychodzi jako null i sekcja się nie pokazuje.
+ */
+export function SalonReviews({ averageRating }: SalonReviewsProps) {
+  if (averageRating === null || averageRating <= 0) return null;
+
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <ImageIcon className="w-5 h-5" />
-            Galeria
-          </CardTitle>
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/salons/${salonId}/gallery`} data-testid="gallery-link">
-              Zobacz pelna galerie
-            </Link>
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">
-          Przegladaj portfolio zdjec salonu - efekty zabiegow, metamorfozy przed i po.
+    <section aria-labelledby="salon-opinie" data-testid="salon-reviews">
+      <h2 id="salon-opinie" className={`${HEADING_FONT_CLASS} mb-3 text-2xl`}>
+        Opinie
+      </h2>
+      <div className="flex items-center gap-3 rounded-2xl border bg-card px-5 py-4">
+        <Star className="size-6 fill-current text-primary" aria-hidden="true" />
+        <p>
+          <span className={`${HEADING_FONT_CLASS} text-2xl tabular-nums`}>{formatRating(averageRating)}</span>
+          <span className="text-muted-foreground"> / 5 — średnia ocen klientów salonu</span>
         </p>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
