@@ -15,38 +15,67 @@ interface CalendarEventProps {
   colorMode?: "employee" | "status"; // Color by employee or by status
 }
 
-// Status-based color scheme
-const STATUS_COLORS = {
+type AppointmentStatus = "scheduled" | "confirmed" | "completed" | "cancelled" | "no_show";
+
+interface StatusStyle {
+  /** Theme token behind the status (globals.css), named for tests and docs. */
+  token: "warning" | "info" | "success" | "muted" | "destructive";
+  /** Block surface: 15% of the token mixed into --card, so the block stays opaque
+   * over hatched off-hours and "today" tints. The share is pinned by the contrast
+   * test in __tests__/lib/theme-contrast.test.ts (text-foreground on this surface). */
+  surface: string;
+  /** Left bar in the token's full colour. */
+  bar: string;
+  /** Small swatch/dot in the token's full colour (employee mode, legend). */
+  dot: string;
+  /** Text colour on the surface; both pairs are in the contrast test. */
+  text: "text-foreground" | "text-muted-foreground";
+}
+
+// Status colours come from the "Pracownia" / "Wieczór" theme tokens so blocks
+// follow the theme; class strings are literal so Tailwind can see them.
+const STATUS_COLORS: Record<AppointmentStatus, StatusStyle> = {
   scheduled: {
-    bg: "#f59e0b", // Amber - pending/scheduled
-    border: "#d97706",
-    text: "white",
+    token: "warning",
+    surface: "bg-[color:color-mix(in_srgb,var(--warning)_15%,var(--card))]",
+    bar: "border-l-warning",
+    dot: "bg-warning",
+    text: "text-foreground",
   },
   confirmed: {
-    bg: "#3b82f6", // Blue - confirmed
-    border: "#2563eb",
-    text: "white",
+    token: "info",
+    surface: "bg-[color:color-mix(in_srgb,var(--info)_15%,var(--card))]",
+    bar: "border-l-info",
+    dot: "bg-info",
+    text: "text-foreground",
   },
   completed: {
-    bg: "#10b981", // Green - completed
-    border: "#059669",
-    text: "white",
+    token: "success",
+    surface: "bg-[color:color-mix(in_srgb,var(--success)_15%,var(--card))]",
+    bar: "border-l-success",
+    dot: "bg-success",
+    text: "text-foreground",
   },
   cancelled: {
-    bg: "#9ca3af", // Gray - cancelled
-    border: "#6b7280",
-    text: "white",
-    striped: true,
+    // --muted is close to the page background, so the bar uses its foreground to stay
+    // visible; muted text plus the struck-through title is what greys the visit out.
+    token: "muted",
+    surface: "bg-muted",
+    bar: "border-l-muted-foreground",
+    dot: "bg-muted-foreground",
+    text: "text-muted-foreground",
   },
   no_show: {
-    bg: "#ef4444", // Red - no show
-    border: "#dc2626",
-    text: "white",
+    token: "destructive",
+    surface: "bg-[color:color-mix(in_srgb,var(--destructive)_15%,var(--card))]",
+    bar: "border-l-destructive",
+    dot: "bg-destructive",
+    text: "text-foreground",
   },
 };
 
 // Status labels for display
-const STATUS_LABELS = {
+const STATUS_LABELS: Record<AppointmentStatus, string> = {
   scheduled: "Zaplanowana",
   confirmed: "Potwierdzona",
   completed: "Zakończona",
@@ -83,16 +112,13 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
   const status = event.appointment.status || "scheduled";
   const statusColors = STATUS_COLORS[status] || STATUS_COLORS.scheduled;
 
-  const backgroundColor = colorMode === "status"
-    ? statusColors.bg
-    : (event.employeeColor || "#3b82f6");
+  const isStatusMode = colorMode === "status";
+  // Employee mode keeps the salon's own employee colour with white text, as before.
+  const employeeColor = event.employeeColor || "#3b82f6";
 
-  const borderColor = colorMode === "status"
-    ? statusColors.border
-    : backgroundColor;
-
-  // Cancelled appointments have striped pattern
   const isCancelled = status === "cancelled";
+  // Dimming only on salon colours; on theme surfaces it would push text below WCAG AA.
+  const secondaryTextClass = isStatusMode ? "" : "opacity-80";
 
   // Check if appointment is draggable (only scheduled or confirmed can be rescheduled)
   const isDraggable = status === "scheduled" || status === "confirmed";
@@ -142,27 +168,33 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
         transition-all duration-200 border-l-4
         ${isDraggable ? "cursor-grab" : "cursor-pointer"}
         ${isDragging ? "opacity-50 cursor-grabbing shadow-lg scale-105 z-50" : "hover:shadow-md"}
-        ${isCancelled ? "opacity-60" : ""}
+        ${isStatusMode ? `${statusColors.surface} ${statusColors.bar} ${statusColors.text}` : "text-white"}
+        ${isCancelled && !isStatusMode ? "opacity-60" : ""}
         focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1
       `}
       style={{
-        backgroundColor,
-        borderLeftColor: borderColor,
-        color: statusColors.text,
+        // In status mode the colours come from the classes above; employee mode
+        // needs inline colours because they are salon data, not theme tokens.
+        ...(isStatusMode
+          ? {}
+          : {
+              backgroundColor: employeeColor,
+              borderLeftColor: employeeColor,
+              backgroundImage: isCancelled
+                ? "repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.1) 5px, rgba(0,0,0,0.1) 10px)"
+                : undefined,
+            }),
         minHeight: Math.max(duration * 1.5, 24) + "px",
-        backgroundImage: isCancelled
-          ? "repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.1) 5px, rgba(0,0,0,0.1) 10px)"
-          : undefined,
       }}
       data-event-id={event.id}
       data-status={status}
     >
       <div className="flex items-center gap-1">
-        <div className="font-medium truncate flex-1">{event.title}</div>
+        <div className={`font-medium truncate flex-1 ${isCancelled ? "line-through" : ""}`}>{event.title}</div>
         {/* Deposit pending marker - in the title row so it stays visible on short visits */}
         {isDepositPending && (
           <span
-            className="shrink-0 w-4 h-4 rounded-full bg-white text-amber-700 flex items-center justify-center"
+            className="shrink-0 w-4 h-4 rounded-full bg-card text-warning border border-border flex items-center justify-center"
             title="Czeka na zadatek"
             data-testid="deposit-pending-marker"
           >
@@ -177,7 +209,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
               e.stopPropagation();
               onComplete(event);
             }}
-            className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-green-500 flex items-center justify-center"
+            className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-success hover:text-success-foreground flex items-center justify-center"
             title="Zakończ wizytę"
             aria-label={`Zakończ wizytę: ${event.title}`}
             data-testid="complete-event-btn"
@@ -192,7 +224,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
               e.stopPropagation();
               onCancel(event);
             }}
-            className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-red-500 flex items-center justify-center"
+            className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center"
             title="Anuluj wizytę"
             aria-label={`Anuluj wizytę: ${event.title}`}
             data-testid="cancel-event-btn"
@@ -203,23 +235,23 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
         {/* Status indicator dot for employee color mode */}
         {colorMode === "employee" && (
           <div
-            className="w-2 h-2 rounded-full flex-shrink-0"
-            style={{ backgroundColor: statusColors.bg }}
+            className={`w-2 h-2 rounded-full flex-shrink-0 ring-1 ring-white/70 ${statusColors.dot}`}
             title={STATUS_LABELS[status]}
+            data-testid="status-dot"
           />
         )}
       </div>
-      <div className="opacity-80 truncate">
+      <div className={`${secondaryTextClass} truncate`}>
         {formatTime(startTime)} - {formatTime(endTime)}
       </div>
       {event.appointment.client && (
-        <div className="opacity-80 truncate">
+        <div className={`${secondaryTextClass} truncate`}>
           {event.appointment.client.firstName} {event.appointment.client.lastName}
         </div>
       )}
       {/* Show status label for cancelled/completed */}
       {(isCancelled || status === "completed" || status === "no_show") && (
-        <div className="text-[10px] opacity-90 mt-0.5 font-medium uppercase tracking-wide">
+        <div className={`text-[10px] ${isStatusMode ? "" : "opacity-90"} mt-0.5 font-medium uppercase tracking-wide`}>
           {STATUS_LABELS[status]}
         </div>
       )}
@@ -244,3 +276,4 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
 
 // Export status colors for legend component
 export { STATUS_COLORS, STATUS_LABELS };
+export type { AppointmentStatus, StatusStyle };

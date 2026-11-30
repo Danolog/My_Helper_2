@@ -341,10 +341,14 @@ describe("CalendarEventComponent", () => {
     expect(element?.getAttribute("data-status")).toBe("scheduled");
   });
 
-  it("applies status-based colors by default", () => {
-    const event = createMockEvent({
-      appointmentOverrides: { status: "confirmed" },
-    });
+  // Status colours come from theme tokens (globals.css), never from raw hex values.
+  it.each([
+    ["scheduled", "warning", "text-foreground"],
+    ["confirmed", "info", "text-foreground"],
+    ["completed", "success", "text-foreground"],
+    ["no_show", "destructive", "text-foreground"],
+  ] as const)("status %s uses the --%s token surface and bar", (status, tokenName, textClass) => {
+    const event = createMockEvent({ appointmentOverrides: { status } });
 
     const { container } = render(
       <CalendarEventComponent
@@ -356,8 +360,51 @@ describe("CalendarEventComponent", () => {
     );
 
     const element = container.firstChild as HTMLElement;
-    // Confirmed status should use blue (#3b82f6)
-    expect(element.style.backgroundColor).toBe("#3b82f6");
+    expect(element).toHaveClass(
+      `bg-[color:color-mix(in_srgb,var(--${tokenName})_15%,var(--card))]`,
+      `border-l-${tokenName}`,
+      textClass
+    );
+    expect(element).not.toHaveClass("text-white", "opacity-60");
+    expect(element.style.backgroundColor).toBe("");
+    expect(element.style.borderLeftColor).toBe("");
+    expect(screen.getByText("Strzyzenie damskie")).not.toHaveClass("line-through");
+  });
+
+  it("cancelled status uses the muted token, struck-through title and no stripes", () => {
+    const event = createMockEvent({ appointmentOverrides: { status: "cancelled" } });
+
+    const { container } = render(
+      <CalendarEventComponent
+        event={event}
+        onDragStart={mockOnDragStart}
+        onDragEnd={mockOnDragEnd}
+        onClick={mockOnClick}
+      />
+    );
+
+    const element = container.firstChild as HTMLElement;
+    expect(element).toHaveClass("bg-muted", "border-l-muted-foreground", "text-muted-foreground");
+    expect(element).not.toHaveClass("opacity-60");
+    expect(element.style.backgroundImage).toBe("");
+    expect(screen.getByText("Strzyzenie damskie")).toHaveClass("line-through");
+  });
+
+  it("falls back to the scheduled style for an unknown status", () => {
+    const event = createMockEvent({
+      appointmentOverrides: { status: "archived" as unknown as CalendarEvent["appointment"]["status"] },
+    });
+
+    const { container } = render(
+      <CalendarEventComponent
+        event={event}
+        onDragStart={mockOnDragStart}
+        onDragEnd={mockOnDragEnd}
+        onClick={mockOnClick}
+      />
+    );
+
+    expect(container.firstChild as HTMLElement).toHaveClass("border-l-warning");
   });
 
   it("applies employee color when colorMode is 'employee'", () => {
@@ -374,7 +421,34 @@ describe("CalendarEventComponent", () => {
     );
 
     const element = container.firstChild as HTMLElement;
+    // Salon data stays as it is: inline employee colour with white text.
     expect(element.style.backgroundColor).toBe("#ff0000");
+    expect(element).toHaveClass("text-white");
+    expect(element).not.toHaveClass("text-foreground");
+    // The status still shows as a token-coloured dot.
+    expect(screen.getByTestId("status-dot")).toHaveClass("bg-warning");
+  });
+
+  it("keeps the stripes and dimming for a cancelled visit in employee mode", () => {
+    const event = createMockEvent({
+      employeeColor: "#ff0000",
+      appointmentOverrides: { status: "cancelled" },
+    });
+
+    const { container } = render(
+      <CalendarEventComponent
+        event={event}
+        onDragStart={mockOnDragStart}
+        onDragEnd={mockOnDragEnd}
+        onClick={mockOnClick}
+        colorMode="employee"
+      />
+    );
+
+    const element = container.firstChild as HTMLElement;
+    expect(element).toHaveClass("opacity-60");
+    expect(element.style.backgroundImage).toContain("repeating-linear-gradient");
+    expect(screen.getByTestId("status-dot")).toHaveClass("bg-muted-foreground");
   });
 
   // #164 - keyboard on the inner complete/cancel buttons must not open details
