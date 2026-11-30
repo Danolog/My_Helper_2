@@ -107,7 +107,7 @@ export function InstallPrompt() {
           <div className="flex-1">
             <p className="font-semibold">Zainstaluj MyHelper</p>
             <p className="text-sm text-muted-foreground">
-              Dodaj aplikacje do ekranu glownego, aby miec szybki dostep.
+              Dodaj aplikację do ekranu głównego, aby mieć szybki dostęp.
             </p>
           </div>
 

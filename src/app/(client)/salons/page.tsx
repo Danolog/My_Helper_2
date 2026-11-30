@@ -109,7 +109,7 @@ export default function SalonsListPage() {
     e.stopPropagation();
 
     if (!session) {
-      alert("Zaloguj sie, aby dodac salon do ulubionych");
+      alert("Zaloguj się, aby dodać salon do ulubionych");
       return;
     }
 
@@ -197,7 +197,7 @@ export default function SalonsListPage() {
             Znajdz idealny salon
           </h1>
           <p className="text-muted-foreground text-lg mb-8 max-w-lg mx-auto">
-            Przegladaj salony, porownuj uslugi i rezerwuj wizyty online.
+            Przeglądaj salony, porównuj usługi i rezerwuj wizyty online.
           </p>
           <div className="relative max-w-xl mx-auto">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
@@ -244,7 +244,7 @@ export default function SalonsListPage() {
 
         {filteredSalons.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
-            {search || selectedCategory ? "Brak wynikow wyszukiwania" : "Brak dostepnych salonow"}
+            {search || selectedCategory ? "Brak wyników wyszukiwania" : "Brak dostępnych salonów"}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -259,7 +259,7 @@ export default function SalonsListPage() {
                     {!hasServices && (
                       <Badge variant="secondary" className="absolute top-3 right-3 text-xs gap-1">
                         <Clock className="w-3 h-3" />
-                        Wkrotce dostepne
+                        Wkrótce dostępne
                       </Badge>
                     )}
                   </div>
@@ -280,7 +280,7 @@ export default function SalonsListPage() {
                         className="p-1.5 hover:bg-muted rounded-full transition-colors"
                         aria-label={
                           favoriteIds.has(salon.id)
-                            ? "Usun z ulubionych"
+                            ? "Usuń z ulubionych"
                             : "Dodaj do ulubionych"
                         }
                       >
@@ -317,7 +317,7 @@ export default function SalonsListPage() {
                     {hasServices && (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Scissors className="w-4 h-4 flex-shrink-0" />
-                        <span>{salon.serviceCount} {salon.serviceCount === 1 ? "usluga" : (salon.serviceCount ?? 0) < 5 ? "uslugi" : "uslug"}</span>
+                        <span>{salon.serviceCount} {salon.serviceCount === 1 ? "usługa" : (salon.serviceCount ?? 0) < 5 ? "usługi" : "usług"}</span>
                       </div>
                     )}
                     <div className="pt-3">
@@ -328,7 +328,7 @@ export default function SalonsListPage() {
                         </Button>
                       ) : (
                         <Button variant="outline" size="sm" className="w-full rounded-full" disabled>
-                          Wkrotce dostepne
+                          Wkrótce dostępne
                         </Button>
                       )}
                     </div>

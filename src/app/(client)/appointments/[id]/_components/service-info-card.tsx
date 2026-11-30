@@ -14,7 +14,7 @@ export function ServiceInfoCard({ appointment }: ServiceInfoCardProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <Scissors className="w-5 h-5 text-primary" />
-          Usluga
+          Usługa
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -22,7 +22,7 @@ export function ServiceInfoCard({ appointment }: ServiceInfoCardProps) {
           className="flex justify-between text-sm"
           data-testid="detail-service"
         >
-          <span className="text-muted-foreground">Usluga:</span>
+          <span className="text-muted-foreground">Usługa:</span>
           <span className="font-medium">{appointment.serviceName}</span>
         </div>
         {appointment.variantName && (

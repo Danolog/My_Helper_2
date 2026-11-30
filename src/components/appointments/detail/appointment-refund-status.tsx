@@ -45,12 +45,12 @@ export function AppointmentRefundStatus({
               <p className="font-semibold" data-testid="deposit-outside-app-label">
                 {refundStatus.depositPaid
                   ? "Zadatek rozliczany poza MyHelper — zwrot ustala salon"
-                  : "Zadatek nie zostal oznaczony jako wplacony"}
+                  : "Zadatek nie został oznaczony jako wpłacony"}
               </p>
               <div className="text-sm">
                 <span className="text-muted-foreground">Kwota zadatku: </span>
                 <span className="font-medium" data-testid="deposit-outside-app-amount">
-                  {refundStatus.depositAmount?.toFixed(2)} PLN
+                  {refundStatus.depositAmount?.toFixed(2)} zł
                 </span>
               </div>
             </div>
@@ -113,11 +113,11 @@ export function AppointmentRefundStatus({
                     <div>
                       <span className="text-muted-foreground">Kwota zadatku: </span>
                       <span className="font-medium" data-testid="refund-amount">
-                        {refundStatus.depositAmount?.toFixed(2)} PLN
+                        {refundStatus.depositAmount?.toFixed(2)} zł
                       </span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground">Metoda platnosci: </span>
+                      <span className="text-muted-foreground">Metoda płatności: </span>
                       <span className="font-medium">
                         {refundStatus.paymentMethod === "stripe" ? "Karta (Stripe)" : "BLIK P2P"}
                       </span>
@@ -147,7 +147,7 @@ export function AppointmentRefundStatus({
                   </div>
                   {refundStatus.refundReason && (
                     <p className="text-sm text-muted-foreground mt-1" data-testid="refund-reason">
-                      Powod: {refundStatus.refundReason}
+                      Powód: {refundStatus.refundReason}
                     </p>
                   )}
                 </div>
@@ -170,7 +170,7 @@ export function AppointmentRefundStatus({
             <div className="flex flex-wrap items-center gap-4">
               <div>
                 <span className="text-muted-foreground text-sm">Kwota: </span>
-                <span className="font-semibold">{parseFloat(appointment.depositAmount).toFixed(2)} PLN</span>
+                <span className="font-semibold">{parseFloat(appointment.depositAmount).toFixed(2)} zł</span>
               </div>
               <Badge variant={appointment.depositPaid ? "default" : "outline"} data-testid="deposit-paid-badge">
                 {appointment.depositPaid ? "Oplacony" : "Nieoplacony"}

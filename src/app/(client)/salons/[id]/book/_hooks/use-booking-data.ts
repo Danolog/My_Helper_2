@@ -24,7 +24,7 @@ import type {
 
 /** Kod 409 trasy blik-booking, gdy salon nie ma numeru BLIK. */
 const DEPOSIT_BLIK_NOT_CONFIGURED_CODE = "DEPOSIT_BLIK_NOT_CONFIGURED";
-const BLIK_BOOKING_FAILED_MESSAGE = "Nie udalo sie zarezerwowac wizyty z zadatkiem";
+const BLIK_BOOKING_FAILED_MESSAGE = "Nie udało się zarezerwować wizyty z zadatkiem";
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
@@ -248,12 +248,12 @@ export function useBookingData(): UseBookingDataReturn {
 
     if (depositResult === "success") {
       toast.success(
-        "Zadatek oplacony! Wizyta zostala potwierdzona. Szczegoly wyslemy SMS-em.",
+        "Zadatek opłacony! Wizyta została potwierdzona. Szczegóły wyślemy SMS-em.",
         { duration: 8000 },
       );
     } else if (depositResult === "cancelled") {
       toast.warning(
-        "Platnosc zadatku zostala anulowana. Rezerwacja nie jest potwierdzona — sprobuj ponownie.",
+        "Płatność zadatku została anulowana. Rezerwacja nie jest potwierdzona — spróbuj ponownie.",
         { duration: 8000 },
       );
     }
@@ -350,12 +350,12 @@ export function useBookingData(): UseBookingDataReturn {
         if (json.success) {
           setSlotsData(json.data);
         } else {
-          toast.error(json.error || "Nie udalo sie zaladowac dostepnych terminow");
+          toast.error(json.error || "Nie udało się załadować dostępnych terminów");
           setSlotsData(null);
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
-        toast.error("Blad pobierania dostepnych terminow");
+        toast.error("Błąd pobierania dostępnych terminów");
         setSlotsData(null);
       } finally {
         setLoadingSlots(false);
@@ -597,7 +597,7 @@ export function useBookingData(): UseBookingDataReturn {
           toast.success("Wizyta zarezerwowana. Oplac zadatek BLIK-iem wedlug instrukcji.");
         } else {
           toast.warning(
-            "Wizyta zarezerwowana, ale nie udalo sie wyswietlic danych przelewu zadatku. Skontaktuj sie z salonem.",
+            "Wizyta zarezerwowana, ale nie udało się wyświetlić danych przelewu zadatku. Skontaktuj się z salonem.",
           );
         }
         return false;
@@ -611,14 +611,14 @@ export function useBookingData(): UseBookingDataReturn {
         toast.error(
           json.code === DEPOSIT_BLIK_NOT_CONFIGURED_CODE
             ? json.error || BLIK_BOOKING_FAILED_MESSAGE
-            : json.error || "Wybrany termin jest juz zajety. Wybierz inny termin.",
+            : json.error || "Wybrany termin jest już zajęty. Wybierz inny termin.",
         );
       } else {
         toast.error(json.error || BLIK_BOOKING_FAILED_MESSAGE);
       }
       return false;
     } catch {
-      toast.error("Blad rezerwacji z zadatkiem");
+      toast.error("Błąd rezerwacji z zadatkiem");
       return false;
     } finally {
       setIsProcessingPayment(false);
@@ -701,10 +701,10 @@ export function useBookingData(): UseBookingDataReturn {
           fallBackToStandardBooking = true;
         } else if (!sessionJson.success) {
           if (sessionRes.status === 409) {
-            toast.error("Wybrany termin jest juz zajety. Wybierz inny termin.");
+            toast.error("Wybrany termin jest już zajęty. Wybierz inny termin.");
           } else {
             toast.error(
-              sessionJson.error || "Nie udalo sie utworzyc sesji platnosci",
+              sessionJson.error || "Nie udało się utworzyć sesji płatności",
             );
           }
           setIsProcessingPayment(false);
@@ -726,7 +726,7 @@ export function useBookingData(): UseBookingDataReturn {
           // back to this page with ?deposit=success|cancelled.
           if (!simulated && paymentUrl) {
             redirectingToStripe = true;
-            toast.info("Przekierowanie do bezpiecznej platnosci...", {
+            toast.info("Przekierowanie do bezpiecznej płatności...", {
               duration: 3000,
             });
             window.location.href = paymentUrl;
@@ -734,7 +734,7 @@ export function useBookingData(): UseBookingDataReturn {
           }
 
           // Step 2b: Dev fallback (Stripe not configured) — simulate processing
-          toast.info("Przetwarzanie platnosci zadatku...", { duration: 2000 });
+          toast.info("Przetwarzanie płatności zadatku...", { duration: 2000 });
           await new Promise((resolve) => setTimeout(resolve, 1500));
 
           // Step 3: Confirm the payment via the dev-only endpoint
@@ -752,12 +752,12 @@ export function useBookingData(): UseBookingDataReturn {
             setBookingSuccess(true);
           } else {
             toast.error(
-              confirmJson.error || "Nie udalo sie potwierdzic platnosci",
+              confirmJson.error || "Nie udało się potwierdzić płatności",
             );
           }
         }
       } catch {
-        toast.error("Blad przetwarzania platnosci");
+        toast.error("Błąd przetwarzania płatności");
       } finally {
         // Keep the processing state while the browser navigates to Stripe
         if (!redirectingToStripe) {
@@ -799,17 +799,17 @@ export function useBookingData(): UseBookingDataReturn {
 
       const json = await res.json();
       if (json.success) {
-        toast.success("Wizyta zarezerwowana pomyslnie!", { duration: 4000 });
+        toast.success("Wizyta zarezerwowana pomyślnie!", { duration: 4000 });
         setBookingSuccess(true);
       } else {
         if (res.status === 409) {
-          toast.error("Wybrany termin jest juz zajety. Wybierz inny termin.");
+          toast.error("Wybrany termin jest już zajęty. Wybierz inny termin.");
         } else {
-          toast.error(json.error || "Nie udalo sie zarezerwowac wizyty");
+          toast.error(json.error || "Nie udało się zarezerwować wizyty");
         }
       }
     } catch {
-      toast.error("Blad rezerwacji wizyty");
+      toast.error("Błąd rezerwacji wizyty");
     } finally {
       setIsBooking(false);
     }

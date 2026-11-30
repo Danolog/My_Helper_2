@@ -60,12 +60,12 @@ export function ResetPasswordForm() {
       <div className="space-y-4 w-full max-w-sm text-center">
         <p className="text-sm text-destructive">
           {invalidLink
-            ? "Ten link do resetowania hasla jest nieprawidlowy lub wygasl."
-            : "Brak tokenu resetowania. Uzyj linku z wiadomosci email."}
+            ? "Ten link do resetowania hasła jest nieprawidłowy lub wygasł."
+            : "Brak tokenu resetowania. Użyj linku z wiadomości email."}
         </p>
         <Link href="/forgot-password">
           <Button variant="outline" className="w-full">
-            Wyslij nowy link
+            Wyślij nowy link
           </Button>
         </Link>
       </div>
@@ -79,14 +79,14 @@ export function ResetPasswordForm() {
     // Validate required fields
     const errors: Record<string, string> = {}
     if (!password) {
-      errors.password = "Podaj nowe haslo (minimum 8 znakow)"
+      errors.password = "Podaj nowe hasło (minimum 8 znaków)"
     } else if (password.length < 8) {
-      errors.password = "Haslo jest za krotkie. Wpisz co najmniej 8 znakow"
+      errors.password = "Hasło jest za krótkie. Wpisz co najmniej 8 znaków"
     }
     if (!confirmPassword) {
-      errors.confirmPassword = "Wpisz haslo ponownie w celu potwierdzenia"
+      errors.confirmPassword = "Wpisz hasło ponownie w celu potwierdzenia"
     } else if (password !== confirmPassword) {
-      errors.confirmPassword = "Hasla nie sa identyczne. Upewnij sie, ze oba pola zawieraja to samo haslo"
+      errors.confirmPassword = "Hasła nie są identyczne. Upewnij się, że oba pola zawierają to samo hasło"
     }
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
@@ -102,12 +102,12 @@ export function ResetPasswordForm() {
       })
 
       if (result.error) {
-        setFormError(sanitizeAuthError(result.error.message, "Nie udalo sie zresetowac hasla. Sprobuj ponownie."))
+        setFormError(sanitizeAuthError(result.error.message, "Nie udało się zresetować hasła. Spróbuj ponownie."))
       } else {
         router.replace("/login?reset=success")
       }
     } catch {
-      setFormError("Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.")
+      setFormError("Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.")
     } finally {
       setIsPending(false)
     }
@@ -116,11 +116,11 @@ export function ResetPasswordForm() {
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4 w-full max-w-sm">
       <div className="space-y-2">
-        <Label htmlFor="password">Nowe haslo</Label>
+        <Label htmlFor="password">Nowe hasło</Label>
         <Input
           id="password"
           type="password"
-          placeholder="Wprowadz nowe haslo"
+          placeholder="Wprowadź nowe hasło"
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
@@ -135,11 +135,11 @@ export function ResetPasswordForm() {
         )}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="confirmPassword">Potwierdz nowe haslo</Label>
+        <Label htmlFor="confirmPassword">Potwierdź nowe hasło</Label>
         <Input
           id="confirmPassword"
           type="password"
-          placeholder="Potwierdz nowe haslo"
+          placeholder="Potwierdź nowe hasło"
           value={confirmPassword}
           onChange={(e) => {
             setConfirmPassword(e.target.value)
@@ -157,7 +157,7 @@ export function ResetPasswordForm() {
         <p className="text-sm text-destructive">{formError}</p>
       )}
       <Button type="submit" className="w-full" disabled={isPending}>
-        {isPending ? "Resetowanie..." : "Zresetuj haslo"}
+        {isPending ? "Resetowanie..." : "Zresetuj hasło"}
       </Button>
     </form>
   )

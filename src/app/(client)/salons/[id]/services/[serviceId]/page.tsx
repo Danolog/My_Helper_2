@@ -77,10 +77,10 @@ export default function ServiceDetailPage() {
       if (json.success) {
         setService(json.data);
       } else {
-        setError(json.error || "Nie udalo sie zaladowac uslugi");
+        setError(json.error || "Nie udało się załadować usługi");
       }
     } catch {
-      setError("Blad polaczenia z serwerem");
+      setError("Błąd połączenia z serwerem");
     } finally {
       setLoading(false);
     }
@@ -94,7 +94,7 @@ export default function ServiceDetailPage() {
     return (
       <div className="container mx-auto p-6">
         <div className="text-center py-12 text-muted-foreground">
-          Ladowanie szczegulow uslugi...
+          Ładowanie szczegółów usługi...
         </div>
       </div>
     );
@@ -105,7 +105,7 @@ export default function ServiceDetailPage() {
       <div className="container mx-auto p-6">
         <div className="text-center py-12">
           <h2 className="text-xl font-semibold mb-2">
-            {error || "Usluga nie znaleziona"}
+            {error || "Usługa nie znaleziona"}
           </h2>
           <Button asChild>
             <Link href={`/salons/${salonId}`}>Powrot do salonu</Link>
@@ -149,7 +149,7 @@ export default function ServiceDetailPage() {
             </div>
             <div className="text-right">
               <div className="text-2xl font-bold text-primary" data-testid="service-base-price">
-                {parseFloat(service.basePrice).toFixed(0)} PLN
+                {parseFloat(service.basePrice).toFixed(0)} zł
               </div>
               <div className="flex items-center gap-1 text-sm text-muted-foreground justify-end mt-1">
                 <Clock className="w-4 h-4" />
@@ -177,7 +177,7 @@ export default function ServiceDetailPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <Layers className="w-5 h-5" />
-            Warianty uslugi
+            Warianty usługi
             {service.variants.length > 0 && (
               <Badge variant="secondary">{service.variants.length}</Badge>
             )}
@@ -186,7 +186,7 @@ export default function ServiceDetailPage() {
         <CardContent>
           {service.variants.length === 0 ? (
             <p className="text-sm text-muted-foreground" data-testid="no-variants">
-              Ta usluga nie posiada wariantow - dostepna jest w jednej wersji.
+              Ta usługa nie posiada wariantów - dostępna jest w jednej wersji.
             </p>
           ) : (
             <div className="space-y-3" data-testid="variants-list">
@@ -217,7 +217,7 @@ export default function ServiceDetailPage() {
                             className={`text-sm ${priceModifier > 0 ? "text-red-500" : "text-green-600"}`}
                           >
                             ({priceModifier > 0 ? "+" : ""}
-                            {priceModifier.toFixed(0)} PLN do bazowej)
+                            {priceModifier.toFixed(0)} zł do bazowej)
                           </span>
                         )}
                         {durationModifier !== 0 && (
@@ -233,7 +233,7 @@ export default function ServiceDetailPage() {
                       className="font-semibold text-base px-3 py-1"
                       data-testid={`variant-price-${variant.id}`}
                     >
-                      {totalPrice.toFixed(0)} PLN
+                      {totalPrice.toFixed(0)} zł
                     </Badge>
                   </div>
                 );
@@ -248,7 +248,7 @@ export default function ServiceDetailPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <Users className="w-5 h-5" />
-            Dostepni specjalisci
+            Dostępni specjaliści
             {service.employees.length > 0 && (
               <Badge variant="secondary">{service.employees.length}</Badge>
             )}
@@ -257,7 +257,7 @@ export default function ServiceDetailPage() {
         <CardContent>
           {service.employees.length === 0 ? (
             <p className="text-sm text-muted-foreground" data-testid="no-employees">
-              Wszyscy pracownicy salonu wykonuja te usluge.
+              Wszyscy pracownicy salonu wykonują tę usługę.
             </p>
           ) : (
             <div className="space-y-3" data-testid="employees-list">
@@ -283,7 +283,7 @@ export default function ServiceDetailPage() {
                       </p>
                       <p className="text-xs text-muted-foreground capitalize">
                         {emp.role === "owner"
-                          ? "Wlasciciel"
+                          ? "Właściciel"
                           : emp.role === "employee"
                             ? "Pracownik"
                             : emp.role}
@@ -294,7 +294,7 @@ export default function ServiceDetailPage() {
                     <div className="flex items-center gap-1">
                       <BadgeDollarSign className="w-4 h-4 text-muted-foreground" />
                       <Badge variant="outline" className="font-semibold">
-                        {parseFloat(emp.customPrice).toFixed(0)} PLN
+                        {parseFloat(emp.customPrice).toFixed(0)} zł
                       </Badge>
                     </div>
                   )}
@@ -310,12 +310,12 @@ export default function ServiceDetailPage() {
       {/* Booking Button */}
       <div className="text-center" data-testid="booking-section">
         <p className="text-muted-foreground mb-4">
-          Chcesz zarezerwowac te usluge?
+          Chcesz zarezerwować tę usługę?
         </p>
         <Button asChild size="lg" className="gap-2">
           <Link href={`/dashboard/booking?serviceId=${service.id}&salonId=${salonId}`}>
             <CalendarPlus className="w-5 h-5" />
-            Zarezerwuj wizyte
+            Zarezerwuj wizytę
           </Link>
         </Button>
       </div>

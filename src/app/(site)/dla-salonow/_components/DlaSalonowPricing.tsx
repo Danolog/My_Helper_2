@@ -34,7 +34,7 @@ type Plan = {
   isActive: boolean;
 };
 
-const LOAD_ERROR = "Nie udalo sie zaladowac planow cenowych. Sprobuj ponownie pozniej.";
+const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 
 export function DlaSalonowPricing() {
   const [plans, setPlans] = useState<Plan[]>([]);

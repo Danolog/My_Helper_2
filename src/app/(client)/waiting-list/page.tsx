@@ -75,7 +75,7 @@ function getStatusInfo(entry: WaitingListEntry) {
   }
   if (entry.notifiedAt) {
     return {
-      label: "Dostepny termin!",
+      label: "Dostępny termin!",
       color: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
       icon: BellRing,
     };
@@ -120,7 +120,7 @@ export default function WaitingListPage() {
           setSessionRejected(true);
           return;
         }
-        throw new Error("Blad pobierania danych");
+        throw new Error("Błąd pobierania danych");
       }
       setSessionRejected(false);
       const data = await res.json();
@@ -164,19 +164,19 @@ export default function WaitingListPage() {
       const data = await res.json();
       if (data.success) {
         setToast({
-          message: data.message || "Termin zostal zaakceptowany!",
+          message: data.message || "Termin został zaakceptowany!",
           type: "success",
         });
         await fetchEntries();
       } else {
         setToast({
-          message: data.error || "Nie udalo sie zaakceptowac terminu",
+          message: data.error || "Nie udało się zaakceptować terminu",
           type: "error",
         });
       }
     } catch (error) {
       setToast({
-        message: "Wystapil blad podczas akceptacji terminu",
+        message: "Wystąpił błąd podczas akceptacji terminu",
         type: "error",
       });
     } finally {
@@ -195,19 +195,19 @@ export default function WaitingListPage() {
       const data = await res.json();
       if (data.success) {
         setToast({
-          message: data.message || "Termin zostal odrzucony",
+          message: data.message || "Termin został odrzucony",
           type: "success",
         });
         await fetchEntries();
       } else {
         setToast({
-          message: data.error || "Nie udalo sie odrzucic terminu",
+          message: data.error || "Nie udało się odrzucić terminu",
           type: "error",
         });
       }
     } catch (error) {
       setToast({
-        message: "Wystapil blad podczas odrzucania terminu",
+        message: "Wystąpił błąd podczas odrzucania terminu",
         type: "error",
       });
     } finally {
@@ -224,19 +224,19 @@ export default function WaitingListPage() {
       const data = await res.json();
       if (data.success) {
         setToast({
-          message: "Usuniety z listy oczekujacych",
+          message: "Usunięty z listy oczekujących",
           type: "success",
         });
         await fetchEntries();
       } else {
         setToast({
-          message: data.error || "Nie udalo sie usunac",
+          message: data.error || "Nie udało się usunąć",
           type: "error",
         });
       }
     } catch (error) {
       setToast({
-        message: "Wystapil blad podczas usuwania",
+        message: "Wystąpił błąd podczas usuwania",
         type: "error",
       });
     } finally {
@@ -296,7 +296,7 @@ export default function WaitingListPage() {
             Lista oczekujacych
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">
-            Otrzymuj powiadomienia o wczesniejszych dostepnych terminach
+            Otrzymuj powiadomienia o wcześniejszych dostępnych terminach
           </p>
         </div>
 
@@ -305,7 +305,7 @@ export default function WaitingListPage() {
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
               <BellRing className="w-5 h-5 text-amber-500" />
-              Dostepne terminy ({notifiedEntries.length})
+              Dostępne terminy ({notifiedEntries.length})
             </h2>
             <div className="space-y-4">
               {notifiedEntries.map((entry) => {
@@ -525,8 +525,8 @@ export default function WaitingListPage() {
               Brak wpisow na liscie oczekujacych
             </h3>
             <p className="text-gray-400 dark:text-gray-500 mt-2 max-w-md mx-auto">
-              Mozesz dopisac sie do listy oczekujacych podczas rezerwacji wizyty.
-              Gdy zwolni sie wczesniejszy termin, otrzymasz powiadomienie.
+              Możesz dopisać się do listy oczekujących podczas rezerwacji wizyty.
+              Gdy zwolni się wcześniejszy termin, otrzymasz powiadomienie.
             </p>
             <Link href="/appointments">
               <Button variant="outline" className="mt-4">

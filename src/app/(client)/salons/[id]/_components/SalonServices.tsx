@@ -73,7 +73,7 @@ function ServiceCard({
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="font-semibold whitespace-nowrap">
-            {parseFloat(service.basePrice).toFixed(0)} PLN
+            {parseFloat(service.basePrice).toFixed(0)} zł
           </Badge>
           {!hasDetails && (
             <Link
@@ -138,7 +138,7 @@ function ServiceCard({
                               className={`text-xs ${priceModifier > 0 ? "text-red-500" : "text-green-600"}`}
                             >
                               ({priceModifier > 0 ? "+" : ""}
-                              {priceModifier.toFixed(0)} PLN)
+                              {priceModifier.toFixed(0)} zł)
                             </span>
                           )}
                           {durationModifier !== 0 && (
@@ -150,7 +150,7 @@ function ServiceCard({
                         </div>
                       </div>
                       <Badge variant="outline" className="text-xs">
-                        {totalPrice.toFixed(0)} PLN
+                        {totalPrice.toFixed(0)} zł
                       </Badge>
                     </div>
                   );
@@ -166,7 +166,7 @@ function ServiceCard({
               data-testid={`service-details-link-${service.id}`}
             >
               <Eye className="w-3.5 h-3.5" />
-              Szczegoly uslugi
+              Szczegóły usługi
             </Link>
           </div>
         </div>
@@ -215,7 +215,7 @@ function getCategorizedServices(salon: SalonDetail): CategorizedServiceGroup[] {
     const servicesInCat = servicesByCategory.get(catId) || [];
     categorizedServices.push({
       categoryId: catId,
-      categoryName: catId ? categoryMap.get(catId) || "Inne" : "Inne uslugi",
+      categoryName: catId ? categoryMap.get(catId) || "Inne" : "Inne usługi",
       services: servicesInCat,
     });
   }
@@ -237,13 +237,13 @@ export function SalonServices({
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <Scissors className="w-5 h-5" />
-          Uslugi ({salon.services.length})
+          Usługi ({salon.services.length})
         </CardTitle>
       </CardHeader>
       <CardContent>
         {salon.services.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Brak dostepnych uslug
+            Brak dostępnych usług
           </p>
         ) : hasMultipleCategories ? (
           // Show services grouped by category

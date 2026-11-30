@@ -78,14 +78,14 @@ export function SignUpForm({
       errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
     }
     if (!password) {
-      errors.password = "Podaj haslo (minimum 8 znakow)"
+      errors.password = "Podaj hasło (minimum 8 znaków)"
     } else if (password.length < 8) {
-      errors.password = "Haslo jest za krotkie. Wpisz co najmniej 8 znakow"
+      errors.password = "Hasło jest za krótkie. Wpisz co najmniej 8 znaków"
     }
     if (!confirmPassword) {
-      errors.confirmPassword = "Wpisz haslo ponownie w celu potwierdzenia"
+      errors.confirmPassword = "Wpisz hasło ponownie w celu potwierdzenia"
     } else if (password !== confirmPassword) {
-      errors.confirmPassword = "Hasla nie sa identyczne. Upewnij sie, ze oba pola zawieraja to samo haslo"
+      errors.confirmPassword = "Hasła nie są identyczne. Upewnij się, że oba pola zawierają to samo hasło"
     }
     if (showPhone && phone.trim()) {
       const phoneError = validatePhone(phone)
@@ -110,13 +110,13 @@ export function SignUpForm({
       })
 
       if (result.error) {
-        setError(sanitizeAuthError(result.error.message, "Nie udalo sie utworzyc konta. Sprobuj ponownie."))
+        setError(sanitizeAuthError(result.error.message, "Nie udało się utworzyć konta. Spróbuj ponownie."))
       } else {
         // Show verification message instead of immediately redirecting
         setShowVerificationMessage(true)
       }
     } catch {
-      setError("Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.")
+      setError("Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.")
     } finally {
       setIsPending(false)
     }
@@ -127,11 +127,11 @@ export function SignUpForm({
       <div className="space-y-4 w-full max-w-sm text-center">
         <div className="rounded-lg border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950 p-4">
           <h3 className="font-semibold text-green-800 dark:text-green-200 mb-2">
-            Konto zostalo utworzone!
+            Konto zostało utworzone!
           </h3>
           <p className="text-sm text-green-700 dark:text-green-300">
-            Wyslalismy email weryfikacyjny na adres <strong>{email}</strong>.
-            Sprawdz skrzynke pocztowa i kliknij link, aby aktywowac konto.
+            Wysłaliśmy email weryfikacyjny na adres <strong>{email}</strong>.
+            Sprawdź skrzynkę pocztową i kliknij link, aby aktywować konto.
           </p>
         </div>
         <Button
@@ -155,11 +155,11 @@ export function SignUpForm({
                 await sendVerificationEmail({ email, callbackURL: redirectTo })
                 setError("")
               } catch {
-                setError("Nie udalo sie wyslac ponownie emaila weryfikacyjnego. Sprobuj pozniej.")
+                setError("Nie udało się wysłać ponownie emaila weryfikacyjnego. Spróbuj później.")
               }
             }}
           >
-            Wyslij ponownie
+            Wyślij ponownie
           </button>
         </div>
       </div>
@@ -227,11 +227,11 @@ export function SignUpForm({
         </div>
       )}
       <div className="space-y-2">
-        <Label htmlFor="password">Haslo</Label>
+        <Label htmlFor="password">Hasło</Label>
         <Input
           id="password"
           type="password"
-          placeholder="Utworz haslo"
+          placeholder="Utwórz hasło"
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
@@ -246,11 +246,11 @@ export function SignUpForm({
         )}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="confirmPassword">Potwierdz haslo</Label>
+        <Label htmlFor="confirmPassword">Potwierdź hasło</Label>
         <Input
           id="confirmPassword"
           type="password"
-          placeholder="Potwierdz haslo"
+          placeholder="Potwierdź hasło"
           value={confirmPassword}
           onChange={(e) => {
             setConfirmPassword(e.target.value)
@@ -301,12 +301,12 @@ export function SignUpForm({
         <p className="text-sm text-destructive">{error}</p>
       )}
       <Button type="submit" className="w-full" disabled={isPending || !legalAcceptanceComplete}>
-        {isPending ? "Tworzenie konta..." : "Utworz konto"}
+        {isPending ? "Tworzenie konta..." : "Utwórz konto"}
       </Button>
       <div className="text-center text-sm text-muted-foreground">
-        Masz juz konto?{" "}
+        Masz już konto?{" "}
         <Link href={loginHref} className="text-primary hover:underline">
-          Zaloguj sie
+          Zaloguj się
         </Link>
       </div>
     </form>

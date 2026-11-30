@@ -123,7 +123,7 @@ describe("useBookingData — zadatek niepobierany po stronie serwera (#67)", () 
     });
 
     expect(calledUrls()).toEqual(["/api/deposits/create-session"]);
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/zajety/));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/zajęty/));
   });
 
   it("404 MODULE_DISABLED z create-session (stara karta po wyłączeniu płatności online) → komunikat, nie pusty ekran", async () => {

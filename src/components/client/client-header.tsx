@@ -69,10 +69,10 @@ export function ClientHeader() {
           ) : (
             <>
               <Button variant="outline" size="sm" asChild>
-                <Link href="/portal/login">Zaloguj sie</Link>
+                <Link href="/portal/login">Zaloguj się</Link>
               </Button>
               <Button size="sm" asChild>
-                <Link href="/portal/register">Zarejestruj sie</Link>
+                <Link href="/portal/register">Zarejestruj się</Link>
               </Button>
             </>
           )}

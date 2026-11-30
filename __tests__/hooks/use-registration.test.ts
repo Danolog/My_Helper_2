@@ -387,7 +387,7 @@ describe("useRegistration — sesja po rejestracji", () => {
     await fillAndSubmit(result);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(false);
-    expect(result.current.error).toBe("Wystapil nieoczekiwany blad");
+    expect(result.current.error).toBe("Wystąpił nieoczekiwany błąd");
   });
 
   it("odpowiedź bez pola token (data: {}): traktowana jak brak sesji", async () => {

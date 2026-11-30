@@ -44,12 +44,12 @@ export default async function ClientLoginPage({
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle>Konto klienta</CardTitle>
-          <CardDescription>Zaloguj sie, aby zobaczyc swoje wizyty</CardDescription>
+          <CardDescription>Zaloguj się, aby zobaczyć swoje wizyty</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center">
           {reset === "success" && (
             <p className="mb-4 text-sm text-green-600 dark:text-green-400">
-              Haslo zostalo zresetowane. Zaloguj sie nowym haslem.
+              Hasło zostało zresetowane. Zaloguj się nowym hasłem.
             </p>
           )}
           <SignInButton
@@ -62,7 +62,7 @@ export default async function ClientLoginPage({
           <p className="mt-4 text-center text-sm text-muted-foreground">
             Prowadzisz salon?{" "}
             <Link href="/login" className="text-primary hover:underline">
-              Zaloguj sie tutaj
+              Zaloguj się tutaj
             </Link>
           </p>
           <div className="mt-3 flex flex-col items-center gap-1 text-sm text-muted-foreground">

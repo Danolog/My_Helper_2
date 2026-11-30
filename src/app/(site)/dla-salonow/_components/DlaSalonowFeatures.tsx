@@ -22,12 +22,12 @@ const FEATURES = [
   {
     icon: Calendar,
     title: "Kalendarz i grafiki",
-    description: "Zarzadzaj wizytami, grafikami pracownikow i dostepnoscia w jednym miejscu.",
+    description: "Zarządzaj wizytami, grafikami pracowników i dostępnością w jednym miejscu.",
     color: "rose" as const,
   },
   {
     icon: Users,
-    title: "Kartoteka klientow",
+    title: "Kartoteka klientów",
     description: "Pelna historia wizyt, preferencje, notatki i automatyczne przypomnienia.",
     color: "sage" as const,
   },

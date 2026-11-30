@@ -148,7 +148,7 @@ export default function EmployeeProfilePage() {
   function getRoleLabel(role: string) {
     switch (role) {
       case "owner":
-        return "Wlasciciel";
+        return "Właściciel";
       case "employee":
         return "Pracownik";
       case "receptionist":
@@ -248,7 +248,7 @@ export default function EmployeeProfilePage() {
           <CardContent>
             {employee.specialties.length === 0 ? (
               <p className="text-sm text-muted-foreground" data-testid="no-specialties">
-                Brak przypisanych uslug
+                Brak przypisanych usług
               </p>
             ) : (
               <div className="space-y-2" data-testid="specialties-list">
@@ -267,7 +267,7 @@ export default function EmployeeProfilePage() {
                       </div>
                     </div>
                     <Badge variant="outline" className="text-xs">
-                      {parseFloat(spec.basePrice).toFixed(0)} PLN
+                      {parseFloat(spec.basePrice).toFixed(0)} zł
                     </Badge>
                   </div>
                 ))}
@@ -393,7 +393,7 @@ export default function EmployeeProfilePage() {
             <div className="text-center py-4" data-testid="no-reviews">
               <MessageSquare className="w-10 h-10 text-muted-foreground mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">
-                Brak opinii - badz pierwsza osoba, ktora wystawi ocene!
+                Brak opinii - bądź pierwszą osobą, która wystawi ocenę!
               </p>
               <Button
                 variant="outline"
@@ -449,12 +449,12 @@ export default function EmployeeProfilePage() {
       {/* Book appointment CTA */}
       <div className="text-center">
         <p className="text-muted-foreground mb-4">
-          Chcesz umowic sie na wizyte z {employee.firstName}?
+          Chcesz umówić się na wizytę z {employee.firstName}?
         </p>
         <Button asChild size="lg">
           <Link href="/dashboard/booking">
             <User className="w-4 h-4 mr-2" />
-            Zarezerwuj wizyte
+            Zarezerwuj wizytę
           </Link>
         </Button>
       </div>

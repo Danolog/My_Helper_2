@@ -77,7 +77,7 @@ const PUBLISHED: LegalDocuments = {
 const SUBMIT = /Utwórz konto/;
 const TERMS_BOX = /Akceptuję regulamin/;
 const DPA_BOX = /Akceptuję umowę powierzenia/;
-const CONFIRMATION = "Konto zostalo utworzone pomyslnie!";
+const CONFIRMATION = "Konto zostało utworzone pomyślnie!";
 
 beforeEach(() => {
   legal.published = false;
@@ -101,8 +101,8 @@ function renderFlow(legalForm?: LegalAcceptanceForm | null) {
 async function fillAccount(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Imie i nazwisko"), "Anna Nowak");
   await user.type(screen.getByLabelText("Email"), "anna@example.com");
-  await user.type(screen.getByLabelText("Haslo"), "Haslo12345");
-  await user.type(screen.getByLabelText("Powtorz haslo"), "Haslo12345");
+  await user.type(screen.getByLabelText("Hasło"), "Haslo12345");
+  await user.type(screen.getByLabelText("Powtórz hasło"), "Haslo12345");
 }
 
 function sentBody(): Record<string, unknown> {

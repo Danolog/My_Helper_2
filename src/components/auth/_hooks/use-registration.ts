@@ -197,14 +197,14 @@ export function useRegistration(
       errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl";
     }
     if (!password) {
-      errors.password = "Podaj haslo (minimum 8 znakow)";
+      errors.password = "Podaj hasło (minimum 8 znaków)";
     } else if (password.length < 8) {
-      errors.password = "Haslo jest za krotkie. Wpisz co najmniej 8 znakow";
+      errors.password = "Hasło jest za krótkie. Wpisz co najmniej 8 znaków";
     }
     if (!confirmPassword) {
-      errors.confirmPassword = "Wpisz haslo ponownie w celu potwierdzenia";
+      errors.confirmPassword = "Wpisz hasło ponownie w celu potwierdzenia";
     } else if (password !== confirmPassword) {
-      errors.confirmPassword = "Hasla nie sa identyczne. Upewnij sie, ze oba pola zawieraja to samo haslo";
+      errors.confirmPassword = "Hasła nie są identyczne. Upewnij się, że oba pola zawierają to samo hasło";
     }
     if (!legalAcceptanceComplete) {
       errors.legalAcceptance =
@@ -234,7 +234,7 @@ export function useRegistration(
       });
 
       if (result.error) {
-        setError(sanitizeAuthError(result.error.message, "Nie udalo sie utworzyc konta"));
+        setError(sanitizeAuthError(result.error.message, "Nie udało się utworzyć konta"));
       } else {
         // Przy włączonym potwierdzaniu e-maila better-auth zwraca token: null, także
         // przy zajętym adresie (celowo ta sama odpowiedź). Bez sesji trasa salonu
@@ -268,7 +268,7 @@ export function useRegistration(
         setShowVerificationMessage(true);
       }
     } catch {
-      setError("Wystapil nieoczekiwany blad");
+      setError("Wystąpił nieoczekiwany błąd");
     } finally {
       setIsPending(false);
     }

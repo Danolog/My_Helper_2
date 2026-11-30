@@ -106,7 +106,7 @@ function getStatusBadge(status: string) {
       return (
         <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-700">
           <AlertCircle className="w-3 h-3 mr-1" />
-          Nieobecnosc
+          Nieobecność
         </Badge>
       );
     default:
@@ -228,9 +228,9 @@ export default function ClientAppointmentsPage() {
             <p className="text-muted-foreground mb-4">
               {activeTab === "upcoming"
                 ? catalogOpen
-                  ? "Zarezerwuj wizyte w jednym z naszych salonow."
-                  : "Wizyte zarezerwujesz z linku, ktory udostepnia Twoj salon."
-                : "Twoja historia wizyt pojawi sie tutaj."}
+                  ? "Zarezerwuj wizytę w jednym z naszych salonów."
+                  : "Wizytę zarezerwujesz z linku, który udostępnia Twój salon."
+                : "Twoja historia wizyt pojawi się tutaj."}
             </p>
             {catalogOpen && (
               <Button asChild>
@@ -278,7 +278,7 @@ export default function ClientAppointmentsPage() {
                         <span className="text-sm font-medium">{apt.serviceName}</span>
                         {apt.servicePrice && (
                           <Badge variant="secondary" className="text-xs">
-                            {parseFloat(apt.servicePrice).toFixed(0)} PLN
+                            {parseFloat(apt.servicePrice).toFixed(0)} zł
                           </Badge>
                         )}
                       </div>
@@ -312,7 +312,7 @@ export default function ClientAppointmentsPage() {
                         <div className="flex items-center gap-2 mt-1">
                           <Wallet className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                           <span className="text-xs text-muted-foreground">
-                            Zadatek: {parseFloat(apt.depositAmount).toFixed(0)} PLN
+                            Zadatek: {parseFloat(apt.depositAmount).toFixed(0)} zł
                             {apt.depositPaid ? (
                               <span className="text-green-600 dark:text-green-400 ml-1">(oplacony)</span>
                             ) : (

@@ -116,8 +116,8 @@ export default function FavoritesPage() {
               Nie masz jeszcze ulubionych salonow
             </h2>
             <p className="text-muted-foreground mb-4">
-              Przegladaj salony i dodawaj je do ulubionych, aby miec do nich
-              szybki dostep.
+              Przeglądaj salony i dodawaj je do ulubionych, aby mieć do nich
+              szybki dostęp.
             </p>
             <Button asChild>
               <Link href="/salons">Przegladaj salony</Link>
@@ -143,8 +143,8 @@ export default function FavoritesPage() {
                   <button
                     onClick={() => removeFavorite(fav.salonId)}
                     className="p-1 hover:bg-muted rounded-md transition-colors"
-                    aria-label="Usun z ulubionych"
-                    title="Usun z ulubionych"
+                    aria-label="Usuń z ulubionych"
+                    title="Usuń z ulubionych"
                   >
                     <Heart className="w-5 h-5 fill-red-500 text-red-500" />
                   </button>

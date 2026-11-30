@@ -44,11 +44,11 @@ export function StepConfirmation({
       <CardContent className="space-y-4">
         <div className="rounded-lg border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950 p-4 text-center">
           <h3 className="font-semibold text-green-800 dark:text-green-200 mb-2">
-            Konto zostalo utworzone pomyslnie!
+            Konto zostało utworzone pomyślnie!
           </h3>
           <p className="text-sm text-green-700 dark:text-green-300">
-            Wyslalismy email weryfikacyjny na adres{" "}
-            <strong>{email}</strong>. Kliknij link w wiadomosci, aby
+            Wysłaliśmy email weryfikacyjny na adres{" "}
+            <strong>{email}</strong>. Kliknij link w wiadomości, aby
             aktywowac konto.
           </p>
         </div>
@@ -104,11 +104,11 @@ export function StepConfirmation({
                 });
                 onSetError("");
               } catch {
-                onSetError("Nie udalo sie ponownie wyslac emaila");
+                onSetError("Nie udało się ponownie wysłać emaila");
               }
             }}
           >
-            Wyslij ponownie
+            Wyślij ponownie
           </button>
         </div>
       </CardContent>

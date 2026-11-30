@@ -211,7 +211,7 @@ test.describe('Flow 1: Authentication', () => {
       // Should display an error message — sanitized to Polish:
       // "Nieprawidlowy email lub haslo" or "Nie udalo sie zalogowac"
       await expect(
-        page.getByText(/nieprawidl|nie udalo|blad|invalid|nie znaleziono/i)
+        page.getByText(/nieprawid[lł]|nie uda[lł]o|b[lł][aą]d|invalid|nie znaleziono/i)
       ).toBeVisible({ timeout: 30000 });
       // Should NOT redirect
       await expect(page).toHaveURL(/\/login/);
@@ -377,7 +377,7 @@ test.describe('Flow 1: Authentication', () => {
       expect(response?.headers()['referrer-policy']).toBe('no-referrer');
       await expect(page).toHaveURL(/\/reset-password\?error=INVALID_TOKEN$/);
       await expect(
-        page.getByText('Ten link do resetowania hasla jest nieprawidlowy lub wygasl.')
+        page.getByText('Ten link do resetowania hasła jest nieprawidłowy lub wygasł.')
       ).toBeVisible({ timeout: 15000 });
       await expect(page.getByText(/brak tokenu/i)).toHaveCount(0);
     });

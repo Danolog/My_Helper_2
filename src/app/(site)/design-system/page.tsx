@@ -803,7 +803,7 @@ export default function DesignSystemPage() {
                   className="font-[family-name:var(--font-playfair)] text-2xl font-bold"
                   style={{ color: "#C17A4A" }}
                 >
-                  249 zl
+                  249 zł
                 </span>
                 <a
                   href="#"

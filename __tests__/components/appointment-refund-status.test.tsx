@@ -65,7 +65,7 @@ describe("wizyta anulowana, zadatek poza MyHelper", () => {
     expect(screen.getByTestId("deposit-outside-app-label").textContent).toBe(
       "Zadatek rozliczany poza MyHelper — zwrot ustala salon"
     );
-    expect(screen.getByTestId("deposit-outside-app-amount").textContent).toBe("50.00 PLN");
+    expect(screen.getByTestId("deposit-outside-app-amount").textContent).toBe("50.00 zł");
     expect(screen.queryByTestId("refund-status-card")).toBeNull();
     expectNoRefundWording(container);
   });
@@ -75,7 +75,7 @@ describe("wizyta anulowana, zadatek poza MyHelper", () => {
       <AppointmentRefundStatus appointment={appointment()} refundStatus={outsideApp(false)} />
     );
 
-    expect(screen.getByTestId("deposit-outside-app-label").textContent).toBe("Zadatek nie zostal oznaczony jako wplacony");
+    expect(screen.getByTestId("deposit-outside-app-label").textContent).toBe("Zadatek nie został oznaczony jako wpłacony");
     expect(screen.queryByTestId("refund-status-card")).toBeNull();
     expect(container.textContent).not.toContain("poza MyHelper");
     expectNoRefundWording(container);

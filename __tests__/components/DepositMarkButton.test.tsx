@@ -12,8 +12,8 @@ vi.mock("sonner", () => ({
 
 const APPOINTMENT_ID = "11111111-1111-4111-8111-111111111111";
 const DEPOSIT_URL = `/api/appointments/${APPOINTMENT_ID}/deposit`;
-const ONLINE_PAYMENT_MESSAGE = "Zadatek ma platnosc online — oznaczenie reczne niedostepne";
-const GENERIC_ERROR = "Nie udalo sie zmienic oznaczenia zadatku";
+const ONLINE_PAYMENT_MESSAGE = "Zadatek ma płatność online — oznaczenie ręczne niedostępne";
+const GENERIC_ERROR = "Nie udało się zmienić oznaczenia zadatku";
 
 function makeAppointment(overrides: Partial<AppointmentDetail> = {}): AppointmentDetail {
   return {
@@ -156,7 +156,7 @@ describe("DepositMarkButton — dzialanie", () => {
   it("niewplacony: etykieta oznaczenia i POST na trase deposit", async () => {
     const { onChanged, notifyChange } = renderButton();
     const button = screen.getByTestId("deposit-mark-btn");
-    expect(button).toHaveTextContent("Oznacz zadatek jako wplacony");
+    expect(button).toHaveTextContent("Oznacz zadatek jako wpłacony");
 
     fireEvent.click(button);
 
@@ -166,7 +166,7 @@ describe("DepositMarkButton — dzialanie", () => {
     expect(url).toBe(DEPOSIT_URL);
     expect(init.method).toBe("POST");
     expect(notifyChange).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledWith("Zadatek oznaczony jako wplacony");
+    expect(toast.success).toHaveBeenCalledWith("Zadatek oznaczony jako wpłacony");
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -175,7 +175,7 @@ describe("DepositMarkButton — dzialanie", () => {
       refundStatus: makeRefundStatus({ depositPaid: true }),
     });
     const button = screen.getByTestId("deposit-mark-btn");
-    expect(button).toHaveTextContent("Cofnij oznaczenie wplaty");
+    expect(button).toHaveTextContent("Cofnij oznaczenie wpłaty");
 
     fireEvent.click(button);
 
@@ -184,7 +184,7 @@ describe("DepositMarkButton — dzialanie", () => {
     expect(url).toBe(DEPOSIT_URL);
     expect(init.method).toBe("DELETE");
     expect(notifyChange).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledWith("Cofnieto oznaczenie wplaty");
+    expect(toast.success).toHaveBeenCalledWith("Cofnięto oznaczenie wpłaty");
   });
 
   it("wylaczony w trakcie zadania; drugie klikniecie nie wysyla drugiego zadania", async () => {

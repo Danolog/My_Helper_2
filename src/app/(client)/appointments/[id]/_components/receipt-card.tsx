@@ -30,7 +30,7 @@ export function ReceiptCard({ appointment }: ReceiptCardProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <FileText className="w-5 h-5 text-primary" />
-          Podsumowanie kosztow
+          Podsumowanie kosztów
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -40,15 +40,15 @@ export function ReceiptCard({ appointment }: ReceiptCardProps) {
             {appointment.variantName ? ` - ${appointment.variantName}` : ""}
           </span>
           <span className="font-medium">
-            {effectivePrice.toFixed(2)} PLN
+            {effectivePrice.toFixed(2)} zł
           </span>
         </div>
         {appointment.variantPriceModifier && variantPriceModifier !== 0 && (
           <div className="flex justify-between text-xs text-muted-foreground">
             <span>
-              Cena bazowa: {basePrice.toFixed(2)} PLN + wariant:{" "}
+              Cena bazowa: {basePrice.toFixed(2)} zł + wariant:{" "}
               {variantPriceModifier > 0 ? "+" : ""}
-              {variantPriceModifier.toFixed(2)} PLN
+              {variantPriceModifier.toFixed(2)} zł
             </span>
           </div>
         )}
@@ -65,7 +65,7 @@ export function ReceiptCard({ appointment }: ReceiptCardProps) {
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="font-medium">
-                    {parseFloat(appointment.depositAmount).toFixed(2)} PLN
+                    {parseFloat(appointment.depositAmount).toFixed(2)} zł
                   </span>
                   {appointment.depositPaid ? (
                     <Badge
@@ -94,7 +94,7 @@ export function ReceiptCard({ appointment }: ReceiptCardProps) {
                     {(
                       effectivePrice - parseFloat(appointment.depositAmount)
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </span>
                 </div>
               )}
@@ -107,7 +107,7 @@ export function ReceiptCard({ appointment }: ReceiptCardProps) {
           data-testid="detail-total-price"
         >
           <span>Razem:</span>
-          <span>{effectivePrice.toFixed(2)} PLN</span>
+          <span>{effectivePrice.toFixed(2)} zł</span>
         </div>
 
         {/* Deposit payment details */}
@@ -133,7 +133,7 @@ function DepositPaymentDetails({
   return (
     <div className="mt-3 p-3 bg-muted/50 rounded-md">
       <p className="text-xs font-medium text-muted-foreground mb-2">
-        Platnosc zadatku:
+        Płatność zadatku:
       </p>
       <div className="space-y-1">
         <div className="flex justify-between text-xs">
@@ -174,7 +174,7 @@ function DepositPaymentDetails({
         </div>
         {depositPayment.paidAt && (
           <div className="flex justify-between text-xs">
-            <span className="text-muted-foreground">Data platnosci:</span>
+            <span className="text-muted-foreground">Data płatności:</span>
             <span>
               {new Date(depositPayment.paidAt).toLocaleDateString("pl-PL")}
             </span>

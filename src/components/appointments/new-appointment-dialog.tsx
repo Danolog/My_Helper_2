@@ -327,15 +327,15 @@ export function NewAppointmentDialog({
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
     if (!selectedEmployeeId) {
-      errors.employee = "Wybierz pracownika z listy dostepnych";
+      errors.employee = "Wybierz pracownika z listy dostępnych";
     }
     if (!appointmentDate) {
       errors.date = "Wybierz date wizyty z kalendarza";
     } else if (appointmentDate < todayStr) {
-      errors.date = "Data nie moze byc z przeszlosci. Wybierz dzisiejsza lub przyszla date";
+      errors.date = "Data nie może być z przeszłości. Wybierz dzisiejszą lub przyszłą datę";
     }
     if (!appointmentTime) {
-      errors.time = "Wybierz godzine rozpoczecia wizyty, np. 10:00";
+      errors.time = "Wybierz godzinę rozpoczęcia wizyty, np. 10:00";
     }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -486,7 +486,7 @@ export function NewAppointmentDialog({
                 <SelectItem value="none">Bez usługi</SelectItem>
                 {allServices.map((service) => (
                   <SelectItem key={service.id} value={service.id}>
-                    {service.name} - {parseFloat(service.basePrice).toFixed(2)} PLN ({service.baseDuration} min)
+                    {service.name} - {parseFloat(service.basePrice).toFixed(2)} zł ({service.baseDuration} min)
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -510,7 +510,7 @@ export function NewAppointmentDialog({
                     const priceMod = parseFloat(variant.priceModifier || "0");
                     const durMod = variant.durationModifier || 0;
                     const modifiers = [];
-                    if (priceMod !== 0) modifiers.push(`${priceMod > 0 ? "+" : ""}${priceMod.toFixed(2)} PLN`);
+                    if (priceMod !== 0) modifiers.push(`${priceMod > 0 ? "+" : ""}${priceMod.toFixed(2)} zł`);
                     if (durMod !== 0) modifiers.push(`${durMod > 0 ? "+" : ""}${durMod} min`);
                     return (
                       <SelectItem key={variant.id} value={variant.id}>
@@ -528,7 +528,7 @@ export function NewAppointmentDialog({
             <div className="p-3 rounded-lg bg-muted/50 border text-sm" data-testid="price-duration-summary">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Cena:</span>
-                <span className="font-medium">{price.toFixed(2)} PLN</span>
+                <span className="font-medium">{price.toFixed(2)} zł</span>
               </div>
               <div className="flex justify-between mt-1">
                 <span className="text-muted-foreground">Czas trwania:</span>
@@ -617,8 +617,8 @@ export function NewAppointmentDialog({
                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>
                   {scheduleCheck.reason === "day_off"
-                    ? "Pracownik ma w tym dniu wolne. Mozesz mimo to utworzyc wizyte."
-                    : `Termin poza godzinami pracy pracownika (${scheduleCheck.workStart}–${scheduleCheck.workEnd}). Mozesz mimo to utworzyc wizyte.`}
+                    ? "Pracownik ma w tym dniu wolne. Możesz mimo to utworzyć wizytę."
+                    : `Termin poza godzinami pracy pracownika (${scheduleCheck.workStart}–${scheduleCheck.workEnd}). Możesz mimo to utworzyć wizytę.`}
                 </span>
               </div>
             )}

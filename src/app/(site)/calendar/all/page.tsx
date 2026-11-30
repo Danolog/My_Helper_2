@@ -65,7 +65,7 @@ export default function CalendarAllPage() {
         setEmployees(data.data);
       }
     } catch {
-      toast.error("Nie udalo sie pobrac listy pracownikow");
+      toast.error("Nie udało się pobrać listy pracowników");
     }
   }, [salonId]);
 
@@ -101,7 +101,7 @@ export default function CalendarAllPage() {
         setEvents(calendarEvents);
       }
     } catch {
-      toast.error("Nie udalo sie pobrac wizyt");
+      toast.error("Nie udało się pobrać wizyt");
     } finally {
       setLoading(false);
     }
@@ -178,7 +178,7 @@ export default function CalendarAllPage() {
       confirmed: "Potwierdzona",
       completed: "Zakonczona",
       cancelled: "Anulowana",
-      no_show: "Niestawienie sie",
+      no_show: "Niestawienie się",
     };
 
     toast.info(`Wizyta: ${event.title}`, {
@@ -215,7 +215,7 @@ export default function CalendarAllPage() {
       const data = await response.json();
 
       if (data.success) {
-        toast.success("Wizyta zostala przeniesiona", {
+        toast.success("Wizyta została przeniesiona", {
           description: notifyClient
             ? "Klient zostanie powiadomiony o zmianie terminu"
             : undefined,
@@ -223,12 +223,12 @@ export default function CalendarAllPage() {
         // Refresh appointments
         fetchAppointments();
       } else {
-        toast.error("Nie udalo sie przeniesc wizyty", {
+        toast.error("Nie udało się przenieść wizyty", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Wystapil blad podczas przenoszenia wizyty");
+      toast.error("Wystąpił błąd podczas przenoszenia wizyty");
     } finally {
       setIsRescheduling(false);
       setRescheduleDialogOpen(false);
@@ -268,7 +268,7 @@ export default function CalendarAllPage() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby uzyskac dostep do kalendarza
+            Musisz się zalogować, aby uzyskać dostęp do kalendarza
           </p>
         </div>
       </div>
@@ -284,7 +284,7 @@ export default function CalendarAllPage() {
           <div>
             <h1 className="text-2xl font-bold">Kalendarz - Wszyscy Pracownicy</h1>
             <p className="text-muted-foreground text-sm">
-              Widok kalendarza dla wszystkich pracownikow. Kolory oznaczaja przypisanego pracownika.
+              Widok kalendarza dla wszystkich pracowników. Kolory oznaczają przypisanego pracownika.
             </p>
           </div>
         </div>
@@ -342,7 +342,7 @@ export default function CalendarAllPage() {
       ) : employees.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-96 text-center">
           <p className="text-muted-foreground mb-4">
-            Brak pracownikow w salonie. Dodaj pracownikow, aby korzystac z kalendarza.
+            Brak pracowników w salonie. Dodaj pracowników, aby korzystać z kalendarza.
           </p>
           <Link href="/dashboard/employees/add">
             <Button>

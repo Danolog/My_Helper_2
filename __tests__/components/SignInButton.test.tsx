@@ -67,9 +67,9 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
-    expect(screen.getByLabelText("Haslo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Hasło")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Zaloguj sie" })
+      screen.getByRole("button", { name: "Zaloguj się" })
     ).toBeInTheDocument();
   });
 
@@ -78,7 +78,7 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     expect(
-      screen.getByRole("button", { name: "Ladowanie..." })
+      screen.getByRole("button", { name: "Ładowanie..." })
     ).toBeDisabled();
   });
 
@@ -101,7 +101,7 @@ describe("SignInButton", () => {
   it("shows validation errors when submitting empty form", async () => {
     render(<SignInButton />);
 
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     expect(
       screen.getByText(
@@ -110,7 +110,7 @@ describe("SignInButton", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Wpisz haslo do logowania. Jesli nie pamietasz, uzyj opcji 'Nie pamietam hasla'"
+        "Wpisz hasło do logowania. Jeśli nie pamiętasz, użyj opcji 'Nie pamiętam hasła'"
       )
     ).toBeInTheDocument();
   });
@@ -119,8 +119,8 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "bad-email");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     expect(
       screen.getByText(
@@ -135,8 +135,8 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     await waitFor(() => {
       expect(mockSignInEmail).toHaveBeenCalledWith({
@@ -153,8 +153,8 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     await waitFor(() => {
       expect(mockReplace).toHaveBeenCalledWith("/dashboard");
@@ -168,8 +168,8 @@ describe("SignInButton", () => {
     render(<SignInButton returnTo="/appointments" />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     await waitFor(() => {
       expect(mockSignInEmail).toHaveBeenCalledWith(
@@ -184,8 +184,8 @@ describe("SignInButton", () => {
     render(<SignInButton returnTo="//evil.com" />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     await waitFor(() => {
       // Should fall back to default redirect
@@ -203,8 +203,8 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "wrongpassword");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "wrongpassword");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     await waitFor(() => {
       expect(screen.getByText("Invalid credentials")).toBeInTheDocument();
@@ -219,12 +219,12 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Zbyt wiele prob logowania");
-    expect(screen.getByRole("link", { name: "zresetuj haslo" })).toHaveAttribute("href", "/forgot-password");
+    expect(alert).toHaveTextContent("Zbyt wiele prób logowania");
+    expect(screen.getByRole("link", { name: "zresetuj hasło" })).toHaveAttribute("href", "/forgot-password");
     expect(screen.queryByText(/Too many requests/)).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -237,11 +237,11 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
     await screen.findByRole("alert");
 
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
     await waitFor(() => {
       expect(screen.getByText("Invalid credentials")).toBeInTheDocument();
     });
@@ -254,13 +254,13 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej."
+          "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później."
         )
       ).toBeInTheDocument();
     });
@@ -271,7 +271,7 @@ describe("SignInButton", () => {
       render(<SignInButton />);
 
       expect(
-        screen.queryByRole("button", { name: /Zaloguj sie przez Google/ })
+        screen.queryByRole("button", { name: /Zaloguj się przez Google/ })
       ).not.toBeInTheDocument();
       expect(screen.queryByText("lub")).not.toBeInTheDocument();
     });
@@ -280,12 +280,12 @@ describe("SignInButton", () => {
       render(<SignInButton googleEnabled={false} />);
 
       expect(
-        screen.queryByRole("button", { name: /Zaloguj sie przez Google/ })
+        screen.queryByRole("button", { name: /Zaloguj się przez Google/ })
       ).not.toBeInTheDocument();
       expect(screen.queryByText("lub")).not.toBeInTheDocument();
       // Logowanie e-mailem działa bez zmian
       expect(
-        screen.getByRole("button", { name: "Zaloguj sie" })
+        screen.getByRole("button", { name: "Zaloguj się" })
       ).toBeInTheDocument();
     });
 
@@ -293,7 +293,7 @@ describe("SignInButton", () => {
       render(<SignInButton googleEnabled />);
 
       expect(
-        screen.getByRole("button", { name: /Zaloguj sie przez Google/ })
+        screen.getByRole("button", { name: /Zaloguj się przez Google/ })
       ).toBeInTheDocument();
       expect(screen.getByText("lub")).toBeInTheDocument();
     });
@@ -304,7 +304,7 @@ describe("SignInButton", () => {
       render(<SignInButton googleEnabled returnTo="//evil.com" defaultRedirect="/salons" />);
 
       await user.click(
-        screen.getByRole("button", { name: /Zaloguj sie przez Google/ })
+        screen.getByRole("button", { name: /Zaloguj się przez Google/ })
       );
 
       await waitFor(() => {
@@ -321,11 +321,11 @@ describe("SignInButton", () => {
       render(<SignInButton googleEnabled />);
 
       await user.click(
-        screen.getByRole("button", { name: /Zaloguj sie przez Google/ })
+        screen.getByRole("button", { name: /Zaloguj się przez Google/ })
       );
 
       expect(
-        await screen.findByText("Nie udalo sie zalogowac przez Google. Sprobuj ponownie.")
+        await screen.findByText("Nie udało się zalogować przez Google. Spróbuj ponownie.")
       ).toBeInTheDocument();
     });
   });
@@ -333,11 +333,11 @@ describe("SignInButton", () => {
   it("renders 'forgot password' and 'register' links", () => {
     render(<SignInButton />);
 
-    expect(screen.getByText("Nie pamietam hasla")).toHaveAttribute(
+    expect(screen.getByText("Nie pamiętam hasła")).toHaveAttribute(
       "href",
       "/forgot-password"
     );
-    expect(screen.getByText("Zarejestruj sie")).toHaveAttribute(
+    expect(screen.getByText("Zarejestruj się")).toHaveAttribute(
       "href",
       "/register"
     );
@@ -346,7 +346,7 @@ describe("SignInButton", () => {
   it("uses custom registerHref prop", () => {
     render(<SignInButton registerHref="/custom-register" />);
 
-    expect(screen.getByText("Zarejestruj sie")).toHaveAttribute(
+    expect(screen.getByText("Zarejestruj się")).toHaveAttribute(
       "href",
       "/custom-register"
     );
@@ -355,7 +355,7 @@ describe("SignInButton", () => {
   it("clears field errors when user types", async () => {
     render(<SignInButton />);
 
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
     expect(
       screen.getByText(
         "Wpisz adres email powiazany z kontem, np. jan@example.com"
@@ -379,8 +379,8 @@ describe("SignInButton", () => {
     render(<SignInButton />);
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Zaloguj sie" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
 
     expect(
       screen.getByRole("button", { name: "Logowanie..." })

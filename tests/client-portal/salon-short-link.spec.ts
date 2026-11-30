@@ -20,7 +20,7 @@ test.describe('Portal: krotki adres salonu /s/<slug>', () => {
     // Nazwa salonu jest w CardTitle (div, nie naglowek) — szukamy po tekscie.
     await expect(page.getByText('Beauty Studio Demo', { exact: true }).first()).toBeVisible({ timeout: 15000 });
 
-    const bookLink = page.getByRole('link', { name: /zarezerwuj wizyte/i });
+    const bookLink = page.getByRole('link', { name: /zarezerwuj wizytę/i });
     await expect(bookLink).toBeVisible();
     await bookLink.click();
 

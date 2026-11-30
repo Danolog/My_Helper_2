@@ -128,7 +128,7 @@ export function StepPlanSelection({
                       ))}
                       {basicPlan.features.length > 5 && (
                         <p className="text-xs text-muted-foreground pl-6">
-                          +{basicPlan.features.length - 5} wiecej funkcji
+                          +{basicPlan.features.length - 5} więcej funkcji
                         </p>
                       )}
                     </div>
@@ -183,7 +183,7 @@ export function StepPlanSelection({
                           {parseFloat(proPlan.priceMonthly).toFixed(0)}
                         </span>
                         <span className="text-muted-foreground">
-                          PLN / mies.
+                          zł / mies.
                         </span>
                       </div>
                     </div>
@@ -198,7 +198,7 @@ export function StepPlanSelection({
                       ))}
                       {proPlan.features.length > 5 && (
                         <p className="text-xs text-muted-foreground pl-6">
-                          +{proPlan.features.length - 5} wiecej funkcji
+                          +{proPlan.features.length - 5} więcej funkcji
                         </p>
                       )}
                     </div>
@@ -219,9 +219,9 @@ export function StepPlanSelection({
               <ArrowRight className="h-4 w-4 ml-2" />
             </Button>
             <div className="text-center text-sm text-muted-foreground">
-              Masz juz konto?{" "}
+              Masz już konto?{" "}
               <Link href="/login" className="text-primary hover:underline">
-                Zaloguj sie
+                Zaloguj się
               </Link>
             </div>
           </div>

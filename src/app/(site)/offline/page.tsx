@@ -23,8 +23,8 @@ export default function OfflinePage() {
             Brak polaczenia z internetem
           </h1>
           <p className="text-muted-foreground">
-            Nie mozesz teraz uzyc tej strony, poniewaz nie masz polaczenia z
-            internetem. Sprawdz polaczenie i sprobuj ponownie.
+            Nie możesz teraz użyć tej strony, ponieważ nie masz połączenia z
+            internetem. Sprawdź połączenie i spróbuj ponownie.
           </p>
         </div>
 

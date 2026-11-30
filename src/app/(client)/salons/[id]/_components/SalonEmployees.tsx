@@ -77,7 +77,7 @@ export function SalonEmployees({ employees, salonId }: SalonEmployeesProps) {
                     {/* Role */}
                     <p className="text-xs text-muted-foreground capitalize">
                       {emp.role === "owner"
-                        ? "Wlasciciel"
+                        ? "Właściciel"
                         : emp.role === "employee"
                           ? "Pracownik"
                           : emp.role === "receptionist"

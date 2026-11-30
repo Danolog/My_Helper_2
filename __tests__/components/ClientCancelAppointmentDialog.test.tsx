@@ -53,7 +53,7 @@ describe("CancelAppointmentDialog (portal klienta) — zadatek", () => {
   it("salon z telefonem: zwrot ustala salon + telefon, neutralne kolory", () => {
     renderDialog(cancelInfo({ action: "salon", settledBySalon: true }));
     expect(depositMessage()).toBe(
-      "Zwrot zadatku ustala salon, poza MyHelper. Skontaktuj sie z salonem: +48 600 100 200",
+      "Zwrot zadatku ustala salon, poza MyHelper. Skontaktuj się z salonem: +48 600 100 200",
     );
     const box = screen.getByTestId("deposit-info");
     expect(box.className).not.toMatch(/blue|red|green|orange/);
@@ -63,7 +63,7 @@ describe("CancelAppointmentDialog (portal klienta) — zadatek", () => {
 
   it("salon bez telefonu: zwrot ustala salon, bez numeru", () => {
     renderDialog(cancelInfo({ action: "salon", settledBySalon: true }, null));
-    expect(depositMessage()).toBe(`${SALON_TEXT} Skontaktuj sie z salonem.`);
+    expect(depositMessage()).toBe(`${SALON_TEXT} Skontaktuj się z salonem.`);
   });
 
   it.each([
@@ -78,17 +78,17 @@ describe("CancelAppointmentDialog (portal klienta) — zadatek", () => {
     );
     expect(policy.className).not.toMatch(/green|orange|blue|red/);
     expect(policy.innerHTML).not.toMatch(/text-(green|orange|blue|red)-/);
-    expect(document.body.textContent).not.toMatch(/bez kosztow|utrate zadatku|utrata zadatku/);
+    expect(document.body.textContent).not.toMatch(/bez kosztów|utratę zadatku|utrata zadatku/);
   });
 
   it("refund (płatność online): dotychczasowe teksty zwrotu i polityki", () => {
     renderDialog(cancelInfo({ action: "refund", settledBySalon: false }));
     expect(depositMessage()).toBe("Zadatek zostanie zwrocony na Twoje konto.");
     expect(screen.getByTestId("deposit-info").className).toMatch(/blue/);
-    expect(screen.getByTestId("cancellation-policy-title").textContent).toBe("Anulacja bez kosztow");
+    expect(screen.getByTestId("cancellation-policy-title").textContent).toBe("Anulacja bez kosztów");
     expect(screen.getByTestId("cancellation-policy").className).toMatch(/green/);
     expect(document.body.textContent).toContain(
-      "Wizyta moze byc anulowana bez kosztow (wiecej niz 24h do wizyty).",
+      "Wizyta może być anulowana bez kosztów (więcej niż 24h do wizyty).",
     );
     expect(document.body.textContent).not.toContain(SALON_TEXT);
     expect(document.body.textContent).not.toContain("Zadatek rozliczany przez salon");
@@ -101,7 +101,7 @@ describe("CancelAppointmentDialog (portal klienta) — zadatek", () => {
     expect(screen.getByTestId("cancellation-policy-title").textContent).toBe("Anulacja z utrata zadatku");
     expect(screen.getByTestId("cancellation-policy").className).toMatch(/orange/);
     expect(document.body.textContent).toContain(
-      "Uwaga: Anulacja mniej niz 24h przed wizyta oznacza utrate zadatku.",
+      "Uwaga: Anulacja mniej niż 24h przed wizytą oznacza utratę zadatku.",
     );
     expect(document.body.textContent).not.toContain(SALON_TEXT);
     expect(document.body.textContent).not.toContain("Zadatek rozliczany przez salon");
@@ -119,14 +119,14 @@ describe("CancelAppointmentDialog (portal klienta) — polityka 24 h a kwota zad
     expect(screen.queryByTestId("cancellation-policy")).toBeNull();
     expect(screen.queryByTestId("deposit-info")).toBeNull();
     expect(document.body.textContent).not.toMatch(DEPOSIT_TEXT);
-    expect(document.body.textContent).toContain("Czy na pewno chcesz anulowac te wizyte?");
+    expect(document.body.textContent).toContain("Czy na pewno chcesz anulować tę wizytę?");
   });
 
   it("wizyta z zadatkiem > 0, <24 h: ramka polityki z tekstem o utracie zadatku", () => {
     renderDialog(cancelInfo({ action: "forfeit", settledBySalon: false }, "+48 600 100 200", 5));
     expect(screen.getByTestId("cancellation-policy-title").textContent).toBe("Anulacja z utrata zadatku");
     expect(document.body.textContent).toContain(
-      "Uwaga: Anulacja mniej niz 24h przed wizyta oznacza utrate zadatku.",
+      "Uwaga: Anulacja mniej niż 24h przed wizytą oznacza utratę zadatku.",
     );
   });
 
@@ -134,6 +134,6 @@ describe("CancelAppointmentDialog (portal klienta) — polityka 24 h a kwota zad
     renderDialog(cancelInfo({ action: "salon", settledBySalon: true }, "+48 600 100 200", 5));
     expect(screen.getByTestId("cancellation-policy-title").textContent).toBe("Zadatek rozliczany przez salon");
     expect(screen.getByTestId("deposit-info")).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/utrate zadatku|utrata zadatku|bez kosztow/);
+    expect(document.body.textContent).not.toMatch(/utratę zadatku|utrata zadatku|bez kosztów/);
   });
 });
