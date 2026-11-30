@@ -220,11 +220,15 @@ test.describe('Flow 4: Appointment System', () => {
             return e.top < r.bottom && e.bottom > r.top;
           });
           if (!covered) {
+            // Data i godzina w strefie przegladarki, jak w oknie wizyty (runner CI chodzi w UTC,
+            // wiec "jutro" liczone w Europe/Warsaw rozjezdzaloby sie przez godzine na dobe)
             const d = new Date(s.dataset.time!);
+            const pad = (n: number) => String(n).padStart(2, '0');
             return {
               employeeId: s.dataset.employeeId!,
               iso: s.dataset.time!,
-              time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
+              date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+              time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
             };
           }
         }
@@ -233,12 +237,13 @@ test.describe('Flow 4: Appointment System', () => {
       expect(target, 'wolny slot bez wizyty nad nim').not.toBeNull();
       const slot = page.locator(`[data-quick-add="true"][data-employee-id="${target!.employeeId}"][data-time="${target!.iso}"]`);
       const expectedTime = target!.time;
+      const expectedDate = target!.date;
 
       await slot.click();
       const dialog = page.getByTestId('new-appointment-dialog');
       await expect(dialog).toBeVisible({ timeout: 10000 });
       await expect(dialog.getByTestId('appointment-time-input')).toHaveValue(expectedTime);
-      await expect(dialog.getByTestId('appointment-date-input')).toHaveValue(tomorrowInWarsaw());
+      await expect(dialog.getByTestId('appointment-date-input')).toHaveValue(expectedDate);
 
       await dialog.getByTestId('cancel-appointment-btn').click();
       await expect(dialog).toBeHidden();

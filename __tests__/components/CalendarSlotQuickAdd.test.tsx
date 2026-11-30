@@ -4,10 +4,15 @@
  * Wolny slot (w godzinach pracy, bez blokady, bez wizyty, która trzyma termin) jest
  * przyciskiem: klik albo Enter/Spacja przekazuje datę, godzinę i pracownika. Sloty poza
  * godzinami pracy, zablokowane i zajęte nie reagują. Wartości trafiają do okna nowej wizyty.
+ *
+ * Przeszłość (recenzja PR #580, M1): sloty dni wcześniejszych niż dziś i sloty, które już się
+ * skończyły, nie reagują; slot, w którym jest „teraz”, zostaje aktywny. Tydzień z wieloma
+ * pracownikami: slot aktywny, gdy co najmniej jeden ma go wolnego; pracownik przekazywany tylko,
+ * gdy wolny jest dokładnie jeden. Czas jest fałszywy (tylko Date), domyślnie przed całym tygodniem.
  */
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import { WeekTimeGrid } from "@/components/calendar/week-time-grid";
 import { CalendarDialogs } from "@/app/dashboard/calendar/_components/calendar-dialogs";
@@ -45,6 +50,8 @@ vi.mock("@/lib/api-client", () => ({
 
 const DAY = new Date("2026-03-03T00:00:00"); // wtorek
 const WEEK_START = new Date("2026-03-02T00:00:00"); // poniedziałek
+// Domyślne „teraz”: poniedziałek przed otwarciem siatki, więc cały tydzień leży w przyszłości
+const BEFORE_WEEK = new Date("2026-03-02T07:00:00");
 
 function makeEmployee(id: string, firstName: string, lastName: string): Employee {
   return {
@@ -201,6 +208,13 @@ function renderWeek({
 beforeEach(() => {
   vi.clearAllMocks();
   dialogProps.all = [];
+  // Tylko Date: timery zostają prawdziwe, więc userEvent i efekty działają bez przesuwania zegara
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(BEFORE_WEEK);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("TimeGrid (widok dnia) — szybkie dodawanie", () => {
@@ -324,9 +338,39 @@ describe("TimeGrid (widok dnia) — szybkie dodawanie", () => {
     const dragged = makeEvent("ev-drag", "scheduled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", marta.id);
     const { container } = renderDay({ draggedEvent: dragged });
 
-    await user.click(daySlot(container, ewa.id, "12:00"));
+    const slot = daySlot(container, ewa.id, "12:00");
+    await user.click(slot);
 
     expect(onSlotClick).not.toHaveBeenCalled();
+    // L6/L4: w trakcie przeciągania slot nie jest przyciskiem i nie ma klas szybkiego dodawania,
+    // więc podświetlenie miejsca upuszczenia nie konkuruje z podświetleniem dodawania
+    expect(slot).not.toHaveAttribute("role");
+    expect(slot).not.toHaveAttribute("tabindex");
+    expect(slot).not.toHaveAttribute("data-quick-add");
+    expect(slot.className).not.toContain("hover:bg-muted/60");
+    expect(slot.className).toContain("hover:bg-primary/10");
+  });
+
+  it("po przeciągnięciu slot znowu jest przyciskiem", () => {
+    const dragged = makeEvent("ev-drag", "scheduled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", marta.id);
+    const { container, rerender } = renderDay({ draggedEvent: dragged });
+    expect(daySlot(container, ewa.id, "12:00")).not.toHaveAttribute("role");
+
+    rerender(
+      <TimeGrid
+        date={DAY}
+        employees={[ewa]}
+        events={[]}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+        onDrop={onDrop}
+        onEventClick={onEventClick}
+        onSlotClick={onSlotClick}
+        draggedEvent={null}
+      />
+    );
+
+    expect(daySlot(container, ewa.id, "12:00")).toHaveAttribute("role", "button");
   });
 
   it("bez onSlotClick sloty nie są przyciskami", () => {
@@ -385,11 +429,11 @@ describe("WeekTimeGrid (widok tygodnia) — szybkie dodawanie", () => {
     expect(weekSlot(container, 1, "09:00")).toHaveAttribute("role", "button");
   });
 
-  it("zablokowany i zajęty slot nie reagują", async () => {
+  it("jeden pracownik: zablokowany i zajęty slot nie reagują", async () => {
     const user = userEvent.setup();
     const { container } = renderWeek({
-      employees: [ewa, marta],
-      events: [makeEvent("ev-1", "scheduled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", marta.id)],
+      employees: [ewa],
+      events: [makeEvent("ev-1", "scheduled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", ewa.id)],
       timeBlocks: [makeBlock(ewa.id, "2026-03-05T12:00:00", "2026-03-05T13:00:00")],
     });
 
@@ -398,6 +442,195 @@ describe("WeekTimeGrid (widok tygodnia) — szybkie dodawanie", () => {
 
     expect(onSlotClick).not.toHaveBeenCalled();
     expect(weekSlot(container, 1, "11:00")).toHaveAttribute("role", "button");
+  });
+});
+
+describe("WeekTimeGrid — wielu pracowników: slot aktywny, gdy co najmniej jeden ma go wolnego", () => {
+  it("jedna zajęta, druga wolna: slot aktywny, przekazuje wolną i ma jej nazwisko w opisie", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({
+      employees: [ewa, marta],
+      events: [makeEvent("ev-1", "scheduled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", ewa.id)],
+    });
+
+    await user.click(weekSlot(container, 1, "10:00"));
+
+    expect(onSlotClick).toHaveBeenCalledTimes(1);
+    expect(onSlotClick.mock.calls[0]![1]).toBe(marta.id);
+    expect(
+      screen.getByRole("button", { name: "Dodaj wizytę: Marta Nowak, Wt 3.03, 10:00" })
+    ).toBeInTheDocument();
+  });
+
+  it("blokada jednej, druga wolna: slot aktywny z tą drugą", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({
+      employees: [ewa, marta],
+      timeBlocks: [makeBlock(marta.id, "2026-03-05T12:00:00", "2026-03-05T13:00:00")],
+    });
+
+    await user.click(weekSlot(container, 3, "12:30"));
+
+    expect(onSlotClick.mock.calls[0]![1]).toBe(ewa.id);
+  });
+
+  it("obie wolne: bez pracownika i bez nazwiska w opisie", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({ employees: [ewa, marta] });
+
+    await user.click(weekSlot(container, 1, "10:00"));
+
+    expect(onSlotClick.mock.calls[0]![1]).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Dodaj wizytę: Wt 3.03, 10:00" })).toBeInTheDocument();
+  });
+
+  it("obie zajęte (wizyta i blokada): slot nie reaguje", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({
+      employees: [ewa, marta],
+      events: [makeEvent("ev-1", "confirmed", "2026-03-03T10:00:00", "2026-03-03T11:00:00", ewa.id)],
+      timeBlocks: [makeBlock(marta.id, "2026-03-03T10:00:00", "2026-03-03T10:30:00")],
+    });
+    const slot = weekSlot(container, 1, "10:00");
+
+    await user.click(slot);
+
+    expect(onSlotClick).not.toHaveBeenCalled();
+    expect(slot).not.toHaveAttribute("role");
+    expect(slot).not.toHaveAttribute("data-quick-add");
+    // 10:30: blokada Marty się skończyła (granica półotwarta), Ewa dalej zajęta
+    await user.click(weekSlot(container, 1, "10:30"));
+    expect(onSlotClick.mock.calls[0]![1]).toBe(marta.id);
+  });
+
+  it("anulowana wizyta nie trzyma terminu: obie wolne", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({
+      employees: [ewa, marta],
+      events: [
+        makeEvent("ev-c", "cancelled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", ewa.id),
+        makeEvent("ev-m", "scheduled", "2026-03-03T10:00:00", "2026-03-03T11:00:00", marta.id),
+      ],
+    });
+
+    await user.click(weekSlot(container, 1, "10:00"));
+
+    expect(onSlotClick.mock.calls[0]![1]).toBe(ewa.id);
+  });
+
+  it("godziny pracy liczą się przy wielu pracownikach", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({
+      employees: [ewa, marta],
+      workSchedules: [
+        makeSchedule(ewa.id, 2, "09:00", "17:00"), // wtorek
+        makeSchedule(marta.id, 2, "12:00", "20:00"), // wtorek
+      ],
+    });
+
+    // 08:00: nikt nie pracuje
+    expect(weekSlot(container, 1, "08:00")).not.toHaveAttribute("role");
+    // poniedziałek: obie mają grafik tylko na wtorek, więc to dzień wolny dla obu
+    expect(weekSlot(container, 0, "10:00")).not.toHaveAttribute("role");
+
+    await user.click(weekSlot(container, 1, "10:00")); // tylko Ewa
+    await user.click(weekSlot(container, 1, "13:00")); // obie
+    await user.click(weekSlot(container, 1, "18:00")); // tylko Marta
+
+    expect(onSlotClick.mock.calls.map((c) => c[1])).toEqual([ewa.id, undefined, marta.id]);
+  });
+
+  it("pracownik bez grafiku nie ma ograniczeń godzin", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeek({
+      employees: [ewa, marta],
+      workSchedules: [makeSchedule(marta.id, 2, "12:00", "20:00")],
+    });
+
+    await user.click(weekSlot(container, 0, "08:00")); // poniedziałek: Marta ma wolne, Ewa bez grafiku
+
+    expect(onSlotClick.mock.calls[0]![1]).toBe(ewa.id);
+  });
+});
+
+describe("Sloty w przeszłości (recenzja PR #580, M1)", () => {
+  it("widok dnia: dzień wcześniejszy niż dziś nie ma aktywnych slotów", () => {
+    vi.setSystemTime(new Date("2026-03-04T07:00:00")); // środa, siatka pokazuje wtorek
+    const { container } = renderDay({ employees: [ewa, marta] });
+
+    expect(screen.queryAllByRole("button", { name: /^Dodaj wizytę/ })).toHaveLength(0);
+    expect(container.querySelectorAll('[data-quick-add="true"]')).toHaveLength(0);
+    // Wieczorny slot poprzedniego dnia też jest przeszły
+    expect(daySlot(container, ewa.id, "19:30")).not.toHaveAttribute("tabindex");
+  });
+
+  it("widok dnia, dziś: zakończone sloty nieaktywne, bieżący i późniejsze aktywne", async () => {
+    vi.setSystemTime(new Date("2026-03-03T10:40:00"));
+    const user = userEvent.setup();
+    const { container } = renderDay();
+
+    expect(daySlot(container, ewa.id, "08:00")).not.toHaveAttribute("role");
+    expect(daySlot(container, ewa.id, "10:00")).not.toHaveAttribute("role"); // 10:00–10:30 minęło
+    expect(daySlot(container, ewa.id, "10:30")).toHaveAttribute("role", "button"); // trwa
+    expect(daySlot(container, ewa.id, "11:00")).toHaveAttribute("role", "button");
+
+    await user.click(daySlot(container, ewa.id, "10:00"));
+    expect(onSlotClick).not.toHaveBeenCalled();
+    await user.click(daySlot(container, ewa.id, "10:30"));
+    expect(onSlotClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("widok dnia: slot kończący się dokładnie teraz jest nieaktywny", () => {
+    vi.setSystemTime(new Date("2026-03-03T11:00:00"));
+    const { container } = renderDay();
+
+    expect(daySlot(container, ewa.id, "10:30")).not.toHaveAttribute("role");
+    expect(daySlot(container, ewa.id, "11:00")).toHaveAttribute("role", "button");
+  });
+
+  it("widok dnia: slot, który skończył się po renderze, nie otwiera dodawania przy kliknięciu", async () => {
+    vi.setSystemTime(new Date("2026-03-03T10:20:00"));
+    const user = userEvent.setup();
+    const { container } = renderDay();
+    const slot = daySlot(container, ewa.id, "10:00");
+    expect(slot).toHaveAttribute("role", "button");
+
+    vi.setSystemTime(new Date("2026-03-03T10:31:00")); // bez ponownego renderu
+    await user.click(slot);
+    slot.focus();
+    await user.keyboard("{Enter}");
+
+    expect(onSlotClick).not.toHaveBeenCalled();
+  });
+
+  it("widok tygodnia: dni wcześniejsze i zakończone sloty dziś nieaktywne, bieżący aktywny", async () => {
+    vi.setSystemTime(new Date("2026-03-04T12:10:00")); // środa
+    const user = userEvent.setup();
+    const { container } = renderWeek({ employees: [ewa, marta] });
+
+    expect(weekSlot(container, 0, "15:00")).not.toHaveAttribute("role"); // poniedziałek
+    expect(weekSlot(container, 1, "19:30")).not.toHaveAttribute("role"); // wtorek wieczorem
+    expect(weekSlot(container, 2, "11:30")).not.toHaveAttribute("role"); // środa, minęło
+    expect(weekSlot(container, 2, "12:00")).toHaveAttribute("role", "button"); // trwa
+    expect(weekSlot(container, 3, "08:00")).toHaveAttribute("role", "button"); // czwartek
+
+    await user.click(weekSlot(container, 1, "10:00"));
+    expect(onSlotClick).not.toHaveBeenCalled();
+    await user.click(weekSlot(container, 2, "12:00"));
+    expect(onSlotClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("widok tygodnia: slot, który skończył się po renderze, nie otwiera dodawania", async () => {
+    vi.setSystemTime(new Date("2026-03-04T12:10:00"));
+    const user = userEvent.setup();
+    const { container } = renderWeek();
+    const slot = weekSlot(container, 2, "12:00");
+    expect(slot).toHaveAttribute("role", "button");
+
+    vi.setSystemTime(new Date("2026-03-04T12:30:00"));
+    await user.click(slot);
+
+    expect(onSlotClick).not.toHaveBeenCalled();
   });
 });
 

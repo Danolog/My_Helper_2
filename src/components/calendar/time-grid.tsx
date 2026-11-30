@@ -4,7 +4,8 @@ import { useMemo, useRef } from "react";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
-import { NowLine, useScrollToNowOnOpen } from "./now-indicator";
+import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
+import { isSlotPast } from "./slot-availability";
 
 interface TimeGridProps {
   date: Date;
@@ -85,6 +86,12 @@ export function TimeGrid({
     slotHeight,
   });
 
+  // Past slots (days before today, or already ended today) take no quick add. useToday()
+  // re-renders the grid at midnight; within the day "now" is read at render and again on click,
+  // so the grid does not need its own minute clock.
+  const today = useToday();
+  const renderNow = new Date();
+
   // Build schedule lookup: employeeId -> { startTime, endTime } for this day
   const dayOfWeek = date.getDay(); // 0=Sun, 1=Mon, etc.
   const employeeScheduleMap = useMemo(() => {
@@ -154,10 +161,11 @@ export function TimeGrid({
     );
   };
 
-  // Quick add from a free slot. Ignored while an event is being dragged, so the end
-  // of a drag (drop on a slot) never doubles as a click that opens the new-appointment dialog.
+  // Quick add from a free slot. Slots are not quick-add targets while an event is dragged
+  // (see canQuickAdd), so the end of a drag never doubles as a click. The past check is
+  // repeated here: the render may be older than the click (slot ended since then).
   const activateSlot = (employeeId: string, slotTime: Date) => {
-    if (!onSlotClick || draggedEvent) return;
+    if (!onSlotClick || isSlotPast(slotTime, slotDuration, today, new Date())) return;
     onSlotClick(slotTime, employeeId);
   };
 
@@ -275,9 +283,15 @@ export function TimeGrid({
                 const blocked = isBlockedByTimeBlock(employee.id, slot.time);
                 // Prevent drag-drop on both outside-hours and time-blocked slots
                 const isDropDisabled = outsideHours || blocked;
-                // Quick add only in free slots: outside hours, blocked and occupied slots stay inert
+                // Quick add only in free, future slots and not during a drag: outside hours, blocked,
+                // occupied and past slots stay inert (and without hover classes that would fight the
+                // drop highlight)
                 const canQuickAdd =
-                  Boolean(onSlotClick) && !isDropDisabled && !isOccupiedByEvent(employeeEvents, slot.time);
+                  Boolean(onSlotClick) &&
+                  !draggedEvent &&
+                  !isDropDisabled &&
+                  !isSlotPast(slot.time, slotDuration, today, renderNow) &&
+                  !isOccupiedByEvent(employeeEvents, slot.time);
                 return (
                   <div
                     key={index}

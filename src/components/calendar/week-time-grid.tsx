@@ -6,6 +6,7 @@ import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from 
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
 import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
+import { getFreeEmployeeIds, isSlotPast } from "./slot-availability";
 
 interface WeekTimeGridProps {
   weekStart: Date;
@@ -19,7 +20,8 @@ interface WeekTimeGridProps {
   onDayClick: (date: Date) => void;
   /**
    * Click (or Enter/Space) on a free slot: quick add at this day and time. The employee is
-   * passed only when the filter shows exactly one, otherwise the slot does not say whose it is.
+   * passed only when exactly one shown employee has the slot free; with several, the dialog
+   * asks for one.
    */
   onSlotClick?: (time: Date, employeeId?: string) => void;
   colorMode?: "employee" | "status";
@@ -155,39 +157,41 @@ export function WeekTimeGrid({
     return slotStr < schedule.startTime || slotStr >= schedule.endTime;
   };
 
-  // Only a single shown employee owns the slot; with several, the dialog asks for one
-  const singleEmployee = employees.length === 1 ? employees[0] : undefined;
+  const employeeIds = useMemo(() => employees.map((e) => e.id), [employees]);
+  const employeesById = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
 
-  // Same rules as the day view: a slot is unavailable when a time block or an appointment
-  // that still holds the time (not cancelled) overlaps it. With several employees shown, the
-  // day column mixes them, so anything drawn over the slot makes it unavailable.
-  const isSlotTaken = (
+  // "Now" for past slots is read at render and again on click (the render may be older);
+  // useToday() re-renders the grid at midnight, so no minute clock is needed here
+  const renderNow = new Date();
+
+  // The day column mixes all shown employees, so a slot takes quick add when at least one of
+  // them has it free (working hours, no time block, no appointment holding the time), with the
+  // day view's rules per employee. That employee is preselected only when they are the only one
+  // free; with several, the dialog asks for one and the API overlap guard rejects a collision.
+  const getSlotFreeEmployeeIds = (
     dayEvents: CalendarEvent[],
     dayBlocks: TimeBlock[],
     slotTime: Date
-  ): boolean => {
-    const slotEnd = new Date(slotTime.getTime() + slotDuration * 60 * 1000);
-    const blocked = dayBlocks.some(
-      (block) => new Date(block.startTime) < slotEnd && new Date(block.endTime) > slotTime
-    );
-    if (blocked) return true;
-    return dayEvents.some(
-      (event) =>
-        event.appointment.status !== "cancelled" &&
-        new Date(event.start) < slotEnd &&
-        new Date(event.end) > slotTime
-    );
+  ): string[] =>
+    getFreeEmployeeIds({
+      employeeIds,
+      slotStart: slotTime,
+      slotDurationMinutes: slotDuration,
+      events: dayEvents,
+      timeBlocks: dayBlocks,
+      workSchedules,
+    });
+
+  const activateSlot = (slotTime: Date, employeeId: string | undefined) => {
+    if (!onSlotClick || isSlotPast(slotTime, slotDuration, today, new Date())) return;
+    onSlotClick(slotTime, employeeId);
   };
 
-  const activateSlot = (slotTime: Date) => {
-    onSlotClick?.(slotTime, singleEmployee?.id);
-  };
-
-  const handleSlotKeyDown = (e: React.KeyboardEvent, slotTime: Date) => {
+  const handleSlotKeyDown = (e: React.KeyboardEvent, slotTime: Date, employeeId: string | undefined) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      activateSlot(slotTime);
+      activateSlot(slotTime, employeeId);
     }
   };
 
@@ -333,10 +337,15 @@ export function WeekTimeGrid({
                 // timeSlots are built on weekStart, so the slot's hour is moved onto this day
                 const slotTime = new Date(day);
                 slotTime.setHours(slot.time.getHours(), slot.time.getMinutes(), 0, 0);
-                const canQuickAdd =
-                  Boolean(onSlotClick) && !outside && !isSlotTaken(dayEvents, dayBlocks, slotTime);
+                // Past slots skip the per-employee check entirely
+                const freeIds =
+                  onSlotClick && !isSlotPast(slotTime, slotDuration, today, renderNow)
+                    ? getSlotFreeEmployeeIds(dayEvents, dayBlocks, slotTime)
+                    : [];
+                const canQuickAdd = freeIds.length > 0;
+                const soleFree = freeIds.length === 1 ? employeesById.get(freeIds[0]!) : undefined;
                 const dayLabel = `${DAY_NAMES[dayIdx]} ${day.getDate()}.${String(day.getMonth() + 1).padStart(2, "0")}`;
-                const who = singleEmployee ? `${singleEmployee.firstName} ${singleEmployee.lastName}, ` : "";
+                const who = soleFree ? `${soleFree.firstName} ${soleFree.lastName}, ` : "";
                 return (
                   <div
                     key={idx}
@@ -353,8 +362,8 @@ export function WeekTimeGrid({
                           role: "button",
                           tabIndex: 0,
                           "aria-label": `Dodaj wizytę: ${who}${dayLabel}, ${slot.displayTime}`,
-                          onClick: () => activateSlot(slotTime),
-                          onKeyDown: (e: React.KeyboardEvent) => handleSlotKeyDown(e, slotTime),
+                          onClick: () => activateSlot(slotTime, soleFree?.id),
+                          onKeyDown: (e: React.KeyboardEvent) => handleSlotKeyDown(e, slotTime, soleFree?.id),
                         }
                       : {})}
                     data-time={slotTime.toISOString()}
