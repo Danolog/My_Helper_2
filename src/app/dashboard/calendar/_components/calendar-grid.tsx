@@ -5,8 +5,10 @@ import { TimeGrid } from "@/components/calendar/time-grid";
 import { WeekTimeGrid } from "@/components/calendar/week-time-grid";
 import { TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { useIsBelowMd } from "@/hooks/use-media-query";
 import { getStartOfWeek } from "@/lib/date-utils";
 import type { CalendarEvent, CalendarView, Employee, TimeBlock, WorkSchedule } from "@/types/calendar";
+import { EMPLOYEE_DAY_PANEL_ID, EmployeeDayTabs, employeeTabId } from "./employee-day-tabs";
 
 interface CalendarGridProps {
   currentDate: Date;
@@ -28,6 +30,9 @@ interface CalendarGridProps {
   onEventComplete: (event: CalendarEvent) => void;
   onDayClick: (date: Date) => void;
   onSlotClick: (time: Date, employeeId?: string) => void;
+  /** Phone day view: employee whose column is shown (null = the first one) */
+  mobileEmployeeId: string | null;
+  onMobileEmployeeChange: (employeeId: string) => void;
 }
 
 export function CalendarGrid({
@@ -50,7 +55,45 @@ export function CalendarGrid({
   onEventComplete,
   onDayClick,
   onSlotClick,
+  mobileEmployeeId,
+  onMobileEmployeeChange,
 }: CalendarGridProps) {
+  // Below md the day grid shows one employee column (a column per employee needs
+  // horizontal scrolling on a phone). With one employee there is nothing to pick.
+  const isBelowMd = useIsBelowMd();
+  const singleEmployee = currentView === "day" && isBelowMd && filteredEmployees.length > 1;
+  // A remembered employee filtered out (or removed) falls back to the first column
+  const activeEmployee = singleEmployee
+    ? (filteredEmployees.find((emp) => emp.id === mobileEmployeeId) ?? filteredEmployees[0])
+    : undefined;
+
+  const dayEmployees = activeEmployee ? [activeEmployee] : filteredEmployees;
+  const dayEvents = activeEmployee
+    ? filteredEvents.filter((event) => event.employeeId === activeEmployee.id)
+    : filteredEvents;
+  const dayTimeBlocks = activeEmployee
+    ? filteredTimeBlocks.filter((block) => block.employeeId === activeEmployee.id)
+    : filteredTimeBlocks;
+
+  const dayGrid = (
+    <TimeGrid
+      date={currentDate}
+      employees={dayEmployees}
+      events={dayEvents}
+      workSchedules={workSchedules}
+      timeBlocks={dayTimeBlocks}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDrop={onDrop}
+      onEventClick={onEventClick}
+      onEventCancel={onEventCancel}
+      onEventComplete={onEventComplete}
+      onSlotClick={onSlotClick}
+      draggedEvent={draggedEvent}
+      colorMode={colorMode}
+    />
+  );
+
   return (
     <>
       {/* Current date display */}
@@ -74,22 +117,24 @@ export function CalendarGrid({
           <Button variant="outline">Dodaj pracownika</Button>
         </div>
       ) : currentView === "day" ? (
-        <TimeGrid
-          date={currentDate}
-          employees={filteredEmployees}
-          events={filteredEvents}
-          workSchedules={workSchedules}
-          timeBlocks={filteredTimeBlocks}
-          onDragStart={onDragStart}
-          onDragEnd={onDragEnd}
-          onDrop={onDrop}
-          onEventClick={onEventClick}
-          onEventCancel={onEventCancel}
-          onEventComplete={onEventComplete}
-          onSlotClick={onSlotClick}
-          draggedEvent={draggedEvent}
-          colorMode={colorMode}
-        />
+        activeEmployee ? (
+          <>
+            <EmployeeDayTabs
+              employees={filteredEmployees}
+              activeEmployeeId={activeEmployee.id}
+              onSelect={onMobileEmployeeChange}
+            />
+            <div
+              role="tabpanel"
+              id={EMPLOYEE_DAY_PANEL_ID}
+              aria-labelledby={employeeTabId(activeEmployee.id)}
+            >
+              {dayGrid}
+            </div>
+          </>
+        ) : (
+          dayGrid
+        )
       ) : (
         <WeekTimeGrid
           weekStart={getStartOfWeek(currentDate)}

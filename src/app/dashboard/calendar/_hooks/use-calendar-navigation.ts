@@ -31,6 +31,11 @@ interface CalendarNavigationOptions {
    * odtwarza `handleEventClick` (memo wizyt w siatce) przy każdym renderze.
    */
   appointmentsChangedRef?: RefObject<(() => void) | null>;
+  /**
+   * Phone (below md): the week grid (7 × columns) is unreadable there, so the
+   * view is always "day". The chosen view is kept and comes back on a wide screen.
+   */
+  forceDayView?: boolean;
 }
 
 /**
@@ -68,12 +73,16 @@ async function markNoShowFromCalendar(
 }
 
 export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
-  const { appointmentsChangedRef } = options;
+  const { appointmentsChangedRef, forceDayView = false } = options;
   const role = useSalonRole();
   // Wizyty, dla których trwa POST „Nie przyszedł” z okienka (blokada na czas żądania).
   const noShowInFlightRef = useRef<Set<string>>(new Set());
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [currentView, setCurrentView] = useState<CalendarView>("day");
+  const [chosenView, setCurrentView] = useState<CalendarView>("day");
+  const currentView: CalendarView = forceDayView ? "day" : chosenView;
+
+  // Phone day view: employee column picked in the tabs, kept across date changes
+  const [mobileEmployeeId, setMobileEmployeeId] = useState<string | null>(null);
 
   // Employee filter: "all" shows all employees, or a specific employee ID
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string>("all");
@@ -375,6 +384,8 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     // Filter state
     selectedEmployeeFilter,
     setSelectedEmployeeFilter,
+    mobileEmployeeId,
+    setMobileEmployeeId,
     colorMode,
     toggleColorMode,
 
