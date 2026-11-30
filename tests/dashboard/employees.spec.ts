@@ -119,7 +119,7 @@ async function openAddEmployeeForm(page: Page) {
   // pod ten sam adres, a po niej czekamy na stan (URL + pole formularza).
   await page.getByRole('link', { name: /dodaj pracownika/i }).click();
   await page.waitForURL(/\/employees\/add/, { timeout: 15000 });
-  await page.getByLabel(/imie/i).or(page.locator('#edit-firstName')).or(page.locator('input[name="firstName"]')).first()
+  await page.getByLabel('Imię *', { exact: true }).or(page.locator('#edit-firstName')).or(page.locator('input[name="firstName"]')).first()
     .waitFor({ state: 'visible', timeout: 15000 });
 }
 
@@ -144,7 +144,7 @@ test.describe('Flow 2: Employee Management', () => {
     test('should open add employee dialog', { tag: '@full' }, async ({ page }) => {
       await openAddEmployeeForm(page);
       await expect(
-        page.getByLabel(/imie/i).or(page.locator('#edit-firstName')).or(page.locator('input[name="firstName"]')).first()
+        page.getByLabel('Imię *', { exact: true }).or(page.locator('#edit-firstName')).or(page.locator('input[name="firstName"]')).first()
       ).toBeVisible();
     });
 
@@ -152,8 +152,8 @@ test.describe('Flow 2: Employee Management', () => {
       await openAddEmployeeForm(page);
 
       // Fill form
-      await page.getByLabel(/imie/i).fill(NEW_EMPLOYEE.firstName);
-      await page.getByLabel(/nazwisko/i).fill(NEW_EMPLOYEE.lastName);
+      await page.getByLabel('Imię *', { exact: true }).fill(NEW_EMPLOYEE.firstName);
+      await page.getByLabel('Nazwisko *', { exact: true }).fill(NEW_EMPLOYEE.lastName);
       await page.getByLabel(/email/i).fill(NEW_EMPLOYEE.email);
       await page.getByLabel(/telefon/i).fill(NEW_EMPLOYEE.phone);
 
@@ -162,7 +162,7 @@ test.describe('Flow 2: Employee Management', () => {
 
       // Employee should be added successfully (toast appears or page redirects to /calendar/all after 2s)
       await expect(
-        page.getByText(/pracownik.*dodany|zostal dodany|dodano|zapisano/i).first()
+        page.getByText(/pracownik.*dodany|został dodany|dodano|zapisano/i).first()
           .or(page.getByText(/calendar|kalendarz/i).first())
           .first()
       ).toBeVisible({ timeout: 10000 });
@@ -291,8 +291,8 @@ test.describe('Flow 2: Employee Management', () => {
     test('should handle invalid email format for employee', { tag: '@full' }, async ({ page }) => {
       await openAddEmployeeForm(page);
 
-      await page.getByLabel(/imie/i).fill(e2eEmployeeFirstName('Test'));
-      await page.getByLabel(/nazwisko/i).fill('User');
+      await page.getByLabel('Imię *', { exact: true }).fill(e2eEmployeeFirstName('Test'));
+      await page.getByLabel('Nazwisko *', { exact: true }).fill('User');
       await page.getByLabel(/email/i).fill('invalid-email');
 
       await page.getByRole('button', { name: /dodaj pracownika/i }).click();
@@ -324,8 +324,8 @@ test.describe('Flow 2: Employee Management', () => {
       await openAddEmployeeForm(page);
 
       const longName = e2eEmployeeFirstName('A'.repeat(200));
-      await page.getByLabel(/imie/i).fill(longName);
-      await page.getByLabel(/nazwisko/i).fill('Test');
+      await page.getByLabel('Imię *', { exact: true }).fill(longName);
+      await page.getByLabel('Nazwisko *', { exact: true }).fill('Test');
       await page.getByRole('button', { name: /dodaj pracownika/i }).click();
       // Should either truncate, show error, or save — NOT crash
       await expect(page.locator('body')).not.toContainText(/Internal Server Error/i);
@@ -334,8 +334,8 @@ test.describe('Flow 2: Employee Management', () => {
     test('should handle special characters in employee name', { tag: '@full' }, async ({ page }) => {
       await openAddEmployeeForm(page);
 
-      await page.getByLabel(/imie/i).fill(e2eEmployeeFirstName("Müller-O'Brien"));
-      await page.getByLabel(/nazwisko/i).fill('Łódź-Żółć');
+      await page.getByLabel('Imię *', { exact: true }).fill(e2eEmployeeFirstName("Müller-O'Brien"));
+      await page.getByLabel('Nazwisko *', { exact: true }).fill('Łódź-Żółć');
       await page.getByRole('button', { name: /dodaj pracownika/i }).click();
       await expect(page.locator('body')).not.toContainText(/Internal Server Error/i);
     });
