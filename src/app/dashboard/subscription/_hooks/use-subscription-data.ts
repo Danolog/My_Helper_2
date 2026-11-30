@@ -20,6 +20,8 @@ interface UseSubscriptionDataReturn {
   scheduledPlan: ScheduledPlanData;
   access: AccessData | null;
   purchaseBlockedUntil: string | null;
+  /** Dostęp do AI z serwera (pole aiAvailable); brak pola albo inna wartość niż true = brak dostępu. */
+  aiAvailable: boolean;
   loading: boolean;
   error: string | null;
   expirationData: ExpirationData | null;
@@ -46,6 +48,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   const [purchaseBlockedUntil, setPurchaseBlockedUntil] = useState<
     string | null
   >(null);
+  const [aiAvailable, setAiAvailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -97,6 +100,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         setScheduledPlan(subData.scheduledPlan ?? null);
         setAccess(subData.access ?? null);
         setPurchaseBlockedUntil(subData.purchaseBlockedUntil ?? null);
+        setAiAvailable(subData.aiAvailable === true);
 
         // Build a map of all plans by slug for price comparison
         if (plansData.success && Array.isArray(plansData.data)) {
@@ -108,6 +112,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
+        setAiAvailable(false);
         setError(
           "Nie udalo sie zaladowac informacji o subskrypcji. Sprobuj ponownie pozniej.",
         );
@@ -274,6 +279,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     scheduledPlan,
     access,
     purchaseBlockedUntil,
+    aiAvailable,
     loading,
     error,
     expirationData,

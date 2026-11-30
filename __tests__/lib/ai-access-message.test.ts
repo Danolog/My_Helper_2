@@ -22,6 +22,29 @@ const RECOMMENDATION_FILES = [
   "src/components/dashboard/weekly-recommendations.tsx",
 ];
 
+// Aktywne strony AI: bramka liczy dostęp z aiAvailable, nie z planu.
+const AI_PAGE_FILES = [
+  "src/app/dashboard/ai-assistant/business/page.tsx",
+  "src/app/dashboard/ai-assistant/trends/page.tsx",
+  "src/app/dashboard/ai-usage/page.tsx",
+];
+
+// Strona subskrypcji: nazwy planów (Pro, Basic) są tu legalne, więc strażnik
+// nie zakazuje „planu Pro”, tylko zdań łączących AI z planem Pro.
+const SUBSCRIPTION_FILES = [
+  "src/app/dashboard/subscription/_components/plan-actions.tsx",
+  "src/app/dashboard/subscription/_components/current-plan-card.tsx",
+  "src/app/dashboard/subscription/_components/activation-toast.tsx",
+  "src/app/dashboard/subscription/_types.ts",
+];
+
+/** Zdania (podział na kropkach i końcach linii), w których są jednocześnie „AI” i „Pro”. */
+function sentencesWithAIAndPro(text: string): string[] {
+  return text
+    .split(/[.\r\n]/)
+    .filter((sentence) => /\bAI\b/.test(sentence) && /\bPro\b/.test(sentence));
+}
+
 const SOURCE_EXTENSION = /\.(ts|tsx)$/;
 
 function source(file: string): string {
@@ -53,7 +76,7 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
     expect(text).not.toMatch(/Plan(ie|u)? Pro/);
   });
 
-  it.each([...CLIENT_FILES, ...RECOMMENDATION_FILES])(
+  it.each([...CLIENT_FILES, ...RECOMMENDATION_FILES, ...AI_PAGE_FILES])(
     "%s: nie pokazuje plakietki ani tekstu „Pro”",
     (file) => {
       const text = source(file);
@@ -62,6 +85,29 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
       expect(text).not.toMatch(/>\s*Pro\s*</);
     },
   );
+
+  it.each(AI_PAGE_FILES)("%s: komentarze nie wiążą bramki z planem Pro", (file) => {
+    expect(source(file)).not.toMatch(/Pro plan/);
+  });
+
+  it.each(SUBSCRIPTION_FILES)(
+    "%s: żadne zdanie nie łączy AI z planem Pro",
+    (file) => {
+      const text = source(file);
+      expect(sentencesWithAIAndPro(text)).toEqual([]);
+      expect(text).not.toMatch(/odblokuj[^.]*\bAI\b/i);
+      expect(text).not.toMatch(/Funkcje Pro/);
+    },
+  );
+
+  it("strażnik zdań łapie dawny opis zmiany planu", () => {
+    expect(
+      sentencesWithAIAndPro("Przejdź na plan Pro i odblokuj funkcje AI: asystenta."),
+    ).toHaveLength(1);
+    expect(
+      sentencesWithAIAndPro("Przejdź na plan Pro. Funkcje AI masz w cenie planu."),
+    ).toEqual([]);
+  });
 
   it("nic w src nie liczy dostępu z katalogu planów (planIncludesAI)", () => {
     const offenders = listSourceFiles("src").filter((file) =>

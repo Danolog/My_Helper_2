@@ -152,7 +152,7 @@ function BusinessAssistantContent() {
 }
 
 // ────────────────────────────────────────────────────────────
-// Export with Pro plan gate
+// Export with AI access gate (aiAvailable z serwera, nie plan)
 // ────────────────────────────────────────────────────────────
 
 export default function BusinessAssistantPage() {

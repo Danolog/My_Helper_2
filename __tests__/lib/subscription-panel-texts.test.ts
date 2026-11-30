@@ -9,6 +9,7 @@ import {
   periodEndLabel,
   planFeaturesHeading,
   purchaseBlockedText,
+  upgradeDialogIntroText,
   type AccessData,
 } from "@/app/dashboard/subscription/_types";
 
@@ -299,5 +300,18 @@ describe("planFeaturesHeading", () => {
 
   it("null access returns the current plan heading", () => {
     expect(planFeaturesHeading("Pro", null)).toBe("Funkcje w Twoim planie");
+  });
+});
+
+describe("upgradeDialogIntroText", () => {
+  it("aiAvailable=true: AI w cenie planu, bez obietnicy AI w Pro", () => {
+    expect(upgradeDialogIntroText(true)).toBe(
+      "Przejdź na plan Pro. Funkcje AI masz w cenie planu.",
+    );
+  });
+
+  it("aiAvailable=false: neutralnie, bez słowa o AI", () => {
+    expect(upgradeDialogIntroText(false)).toBe("Przejdź na plan Pro.");
+    expect(upgradeDialogIntroText(false)).not.toMatch(/\bAI\b/);
   });
 });

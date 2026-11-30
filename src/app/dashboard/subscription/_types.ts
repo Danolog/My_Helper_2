@@ -208,6 +208,17 @@ export function planFeaturesHeading(
   return "Funkcje w Twoim planie";
 }
 
+/**
+ * Upgrade dialog intro (zmiana planu na Pro). Funkcje AI nie są opisywane jako
+ * zaleta droższego planu: przy aiAvailable=true są w cenie obecnego planu,
+ * przy false opis milczy o nich.
+ */
+export function upgradeDialogIntroText(aiAvailable: boolean): string {
+  return aiAvailable
+    ? "Przejdź na plan Pro. Funkcje AI masz w cenie planu."
+    : "Przejdź na plan Pro.";
+}
+
 /** Map subscription status to a Polish label */
 export function statusLabel(status: string): string {
   switch (status) {

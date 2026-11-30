@@ -34,6 +34,7 @@ import {
   cancelDialogRepurchaseText,
   formatDate,
   purchaseBlockedText,
+  upgradeDialogIntroText,
 } from "../_types";
 import type {
   SubscriptionData,
@@ -47,6 +48,8 @@ interface PlanActionsProps {
   allPlans: AllPlansMap;
   /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
   purchaseBlockedUntil: string | null;
+  /** Dostęp do AI z serwera (aiAvailable), nie z planu — steruje opisem AI w dialogu zmiany planu. */
+  aiAvailable: boolean;
   changePlanLoading: boolean;
   downgradeLoading: boolean;
   cancelLoading: boolean;
@@ -61,6 +64,7 @@ export function PlanActions({
   plan,
   allPlans,
   purchaseBlockedUntil,
+  aiAvailable,
   changePlanLoading,
   downgradeLoading,
   cancelLoading,
@@ -79,6 +83,7 @@ export function PlanActions({
         <UpgradeDialog
           plan={plan}
           allPlans={allPlans}
+          aiAvailable={aiAvailable}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
         />
@@ -139,6 +144,7 @@ export function PlanActions({
 interface UpgradeDialogProps {
   plan: PlanData;
   allPlans: AllPlansMap;
+  aiAvailable: boolean;
   changePlanLoading: boolean;
   onChangePlan: (slug: string) => Promise<void>;
 }
@@ -146,6 +152,7 @@ interface UpgradeDialogProps {
 function UpgradeDialog({
   plan,
   allPlans,
+  aiAvailable,
   changePlanLoading,
   onChangePlan,
 }: UpgradeDialogProps) {
@@ -169,9 +176,8 @@ function UpgradeDialog({
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-4">
-              <p>
-                Przejdź na plan Pro i odblokuj funkcje AI: asystenta
-                biznesowego, rekomendacje i generowanie opisów usług.
+              <p data-testid="upgrade-intro">
+                {upgradeDialogIntroText(aiAvailable)}
               </p>
 
               {/* Price comparison */}
