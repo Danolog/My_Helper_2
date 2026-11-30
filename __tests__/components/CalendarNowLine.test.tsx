@@ -429,7 +429,8 @@ describe("now line in the grids", () => {
     it("stops its clock when unmounted", () => {
       vi.useFakeTimers({ now: at("10:30:00") });
       const { unmount } = renderDay();
-      expect(vi.getTimerCount()).toBe(1);
+      // The minute clock of the line plus the grid's midnight timer (useToday, past slots)
+      expect(vi.getTimerCount()).toBe(2);
 
       unmount();
 

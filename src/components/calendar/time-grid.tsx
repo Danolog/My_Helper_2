@@ -4,7 +4,8 @@ import { useMemo, useRef } from "react";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
-import { NowLine, useScrollToNowOnOpen } from "./now-indicator";
+import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
+import { isSlotPast } from "./slot-availability";
 
 interface TimeGridProps {
   date: Date;
@@ -18,6 +19,8 @@ interface TimeGridProps {
   onEventClick: (event: CalendarEvent) => void;
   onEventCancel?: (event: CalendarEvent) => void;
   onEventComplete?: (event: CalendarEvent) => void;
+  /** Click (or Enter/Space) on a free slot: quick add of an appointment at this time for this employee */
+  onSlotClick?: (time: Date, employeeId: string) => void;
   draggedEvent: CalendarEvent | null;
   startHour?: number;
   endHour?: number;
@@ -37,6 +40,7 @@ export function TimeGrid({
   onEventClick,
   onEventCancel,
   onEventComplete,
+  onSlotClick,
   draggedEvent,
   startHour = 8,
   endHour = 20,
@@ -81,6 +85,12 @@ export function TimeGrid({
     slotDuration,
     slotHeight,
   });
+
+  // Past slots (days before today, or already ended today) take no quick add. useToday()
+  // re-renders the grid at midnight; within the day "now" is read at render and again on click,
+  // so the grid does not need its own minute clock.
+  const today = useToday();
+  const renderNow = new Date();
 
   // Build schedule lookup: employeeId -> { startTime, endTime } for this day
   const dayOfWeek = date.getDay(); // 0=Sun, 1=Mon, etc.
@@ -137,6 +147,34 @@ export function TimeGrid({
         new Date(block.startTime) < slotEnd &&
         new Date(block.endTime) > slotTime
     );
+  };
+
+  // A slot is taken when an appointment that still holds the time overlaps it
+  // (a cancelled one gives its time back, the same rule as the booking collision check)
+  const isOccupiedByEvent = (employeeEvents: CalendarEvent[], slotTime: Date): boolean => {
+    const slotEnd = new Date(slotTime.getTime() + slotDuration * 60 * 1000);
+    return employeeEvents.some(
+      (event) =>
+        event.appointment.status !== "cancelled" &&
+        new Date(event.start) < slotEnd &&
+        new Date(event.end) > slotTime
+    );
+  };
+
+  // Quick add from a free slot. Slots are not quick-add targets while an event is dragged
+  // (see canQuickAdd), so the end of a drag never doubles as a click. The past check is
+  // repeated here: the render may be older than the click (slot ended since then).
+  const activateSlot = (employeeId: string, slotTime: Date) => {
+    if (!onSlotClick || isSlotPast(slotTime, slotDuration, today, new Date())) return;
+    onSlotClick(slotTime, employeeId);
+  };
+
+  const handleSlotKeyDown = (e: React.KeyboardEvent, employeeId: string, slotTime: Date) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      activateSlot(employeeId, slotTime);
+    }
   };
 
   // Calculate time block overlay position and height (same approach as events)
@@ -245,6 +283,15 @@ export function TimeGrid({
                 const blocked = isBlockedByTimeBlock(employee.id, slot.time);
                 // Prevent drag-drop on both outside-hours and time-blocked slots
                 const isDropDisabled = outsideHours || blocked;
+                // Quick add only in free, future slots and not during a drag: outside hours, blocked,
+                // occupied and past slots stay inert (and without hover classes that would fight the
+                // drop highlight)
+                const canQuickAdd =
+                  Boolean(onSlotClick) &&
+                  !draggedEvent &&
+                  !isDropDisabled &&
+                  !isSlotPast(slot.time, slotDuration, today, renderNow) &&
+                  !isOccupiedByEvent(employeeEvents, slot.time);
                 return (
                   <div
                     key={index}
@@ -256,15 +303,29 @@ export function TimeGrid({
                           ? "hover:bg-primary/10"
                           : ""
                       }
+                      ${canQuickAdd
+                        ? "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                        : ""
+                      }
                       transition-colors
                     `}
                     style={{ height: slotHeight }}
                     onDragOver={isDropDisabled ? undefined : handleDragOver}
                     onDrop={isDropDisabled ? undefined : (e) => handleDrop(e, employee.id, slot)}
+                    {...(canQuickAdd
+                      ? {
+                          role: "button",
+                          tabIndex: 0,
+                          "aria-label": `Dodaj wizytę: ${employee.firstName} ${employee.lastName}, ${slot.displayTime}`,
+                          onClick: () => activateSlot(employee.id, slot.time),
+                          onKeyDown: (e: React.KeyboardEvent) => handleSlotKeyDown(e, employee.id, slot.time),
+                        }
+                      : {})}
                     data-employee-id={employee.id}
                     data-time={slot.time.toISOString()}
                     data-outside-hours={outsideHours ? "true" : undefined}
                     data-time-blocked={blocked ? "true" : undefined}
+                    data-quick-add={canQuickAdd ? "true" : undefined}
                   >
                     {outsideHours && (
                       <div className="absolute inset-0 flex items-center justify-center">

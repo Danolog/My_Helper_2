@@ -11,6 +11,19 @@ import type { CalendarEvent, CalendarView, Employee, TimeBlock } from "@/types/c
 
 const NO_SHOW_GENERIC_ERROR = "Nie udało się oznaczyć wizyty";
 
+/** Values a clicked free slot hands to the new-appointment dialog. */
+export interface NewAppointmentDefaults {
+  date: Date;
+  /** HH:MM, the format of the dialog's time input */
+  time: string;
+  employeeId: string | undefined;
+}
+
+/** Local HH:MM of a slot start (the grid builds slots in local time). */
+export function formatSlotTime(time: Date): string {
+  return `${String(time.getHours()).padStart(2, "0")}:${String(time.getMinutes()).padStart(2, "0")}`;
+}
+
 interface CalendarNavigationOptions {
   /**
    * Odświeżenie wizyt po zmianie z okienka wizyty („Nie przyszedł”). Ref, nie
@@ -83,6 +96,9 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
   // New appointment dialog state
   const [newAppointmentDialogOpen, setNewAppointmentDialogOpen] = useState(false);
 
+  // Pre-fill from a clicked free slot; null when the dialog is opened from the toolbar
+  const [newAppointmentDefaults, setNewAppointmentDefaults] = useState<NewAppointmentDefaults | null>(null);
+
   // Schedule next appointment data (from complete dialog)
   const [scheduleNextData, setScheduleNextData] = useState<{
     clientId: string;
@@ -154,6 +170,19 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       setRescheduleDialogOpen(true);
       return current;
     });
+  }, []);
+
+  // Toolbar "Nowa wizyta": empty form, as before quick add existed
+  const openNewAppointment = useCallback(() => {
+    setNewAppointmentDefaults(null);
+    setNewAppointmentDialogOpen(true);
+  }, []);
+
+  // Free slot clicked in the grid: open the dialog pre-filled with its date, time and employee
+  const handleSlotClick = useCallback((time: Date, employeeId?: string) => {
+    setScheduleNextData(null);
+    setNewAppointmentDefaults({ date: time, time: formatSlotTime(time), employeeId });
+    setNewAppointmentDialogOpen(true);
   }, []);
 
   // Handle opening cancel dialog
@@ -368,6 +397,10 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     // New appointment
     newAppointmentDialogOpen,
     setNewAppointmentDialogOpen,
+    newAppointmentDefaults,
+    setNewAppointmentDefaults,
+    openNewAppointment,
+    handleSlotClick,
     scheduleNextData,
     setScheduleNextData,
 
