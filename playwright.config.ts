@@ -59,6 +59,13 @@ export default defineConfig({
       testMatch: /client-portal\/.*\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
+    // Zrzuty do strony sprzedażowej (@screenshots, tylko .github/workflows/screenshots.yml).
+    // Sesja właściciela ustawiana w spec tylko dla panelu — portal klienta bez logowania.
+    {
+      name: 'marketing',
+      testMatch: /marketing\/.*\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
     // Regression, production, performance — no auth needed
     {
       name: 'other',
