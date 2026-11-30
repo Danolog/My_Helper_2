@@ -73,7 +73,7 @@ function buildCategorizedServices(
 
   return sortedCategoryIds.map((catId) => ({
     categoryId: catId,
-    categoryName: catId ? categoryMap.get(catId) || "Inne" : "Inne uslugi",
+    categoryName: catId ? categoryMap.get(catId) || "Inne" : "Inne usługi",
     services: servicesByCategory.get(catId) || [],
   }));
 }

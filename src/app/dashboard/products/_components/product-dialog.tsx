@@ -161,7 +161,7 @@ export function ProductDialog({
               }
             >
               <SelectTrigger data-testid="product-category-select">
-                <SelectValue placeholder="Wybierz kategorie" />
+                <SelectValue placeholder="Wybierz kategorię" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_CATEGORY}>Bez kategorii</SelectItem>
@@ -177,7 +177,7 @@ export function ProductDialog({
           {/* Quantity + Unit */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="product-quantity">Ilosc</Label>
+              <Label htmlFor="product-quantity">Ilość</Label>
               <Input
                 id="product-quantity"
                 type="number"
@@ -195,12 +195,12 @@ export function ProductDialog({
                   } else if (val && isNaN(Number(val))) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      quantity: "Ilosc musi byc liczba",
+                      quantity: "Ilość musi być liczbą",
                     }));
                   } else if (val && parseFloat(val) < 0) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      quantity: "Ilosc nie moze byc ujemna",
+                      quantity: "Ilość nie może być ujemna",
                     }));
                   }
                 }}
@@ -257,12 +257,12 @@ export function ProductDialog({
                   } else if (val && isNaN(Number(val))) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      minQuantity: "Minimalny stan musi byc liczba",
+                      minQuantity: "Minimalny stan musi być liczbą",
                     }));
                   } else if (val && parseFloat(val) < 0) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      minQuantity: "Minimalny stan nie moze byc ujemny",
+                      minQuantity: "Minimalny stan nie może być ujemny",
                     }));
                   }
                 }}
@@ -284,7 +284,7 @@ export function ProductDialog({
               )}
             </div>
             <div>
-              <Label htmlFor="product-price">Cena za jedn. (PLN)</Label>
+              <Label htmlFor="product-price">Cena za jedn. (zł)</Label>
               <Input
                 id="product-price"
                 type="number"
@@ -302,12 +302,12 @@ export function ProductDialog({
                   } else if (val && isNaN(Number(val))) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      pricePerUnit: "Cena musi byc liczba",
+                      pricePerUnit: "Cena musi być liczbą",
                     }));
                   } else if (val && parseFloat(val) < 0) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      pricePerUnit: "Cena nie moze byc ujemna",
+                      pricePerUnit: "Cena nie może być ujemna",
                     }));
                   }
                 }}

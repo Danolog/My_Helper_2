@@ -43,7 +43,7 @@ export function PromoCodesFilters({ codesList }: PromoCodesFiltersProps) {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            Wygasle / Wykorzystane
+            Wygasłe / Wykorzystane
           </CardTitle>
         </CardHeader>
         <CardContent>

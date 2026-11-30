@@ -32,11 +32,11 @@ export function WeMissYouSection({
         <div className="flex items-center gap-2">
           <UserX className="w-5 h-5 text-amber-600" />
           <h2 className="text-lg font-semibold text-amber-800 dark:text-amber-300">
-            Tesknimy za Toba
+            Tęsknimy za Tobą
           </h2>
           {weMissYouEnabled && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-              Wlaczone
+              Włączone
             </span>
           )}
         </div>
@@ -49,14 +49,14 @@ export function WeMissYouSection({
       </div>
 
       {loadingInactive ? (
-        <div className="text-sm text-muted-foreground">Sprawdzanie nieaktywnych klientow...</div>
+        <div className="text-sm text-muted-foreground">Sprawdzanie nieaktywnych klientów...</div>
       ) : inactiveClients.length > 0 ? (
         <div>
           <div className="mb-3">
             <p className="text-sm text-amber-700 dark:text-amber-400 mb-2" data-testid="inactive-count-message">
               <Calendar className="h-4 w-4 inline mr-1" />
               Znaleziono <strong>{inactiveClients.length}</strong>{" "}
-              nieaktywnych klientow (brak wizyty przez {inactiveDays}+ dni):
+              nieaktywnych klientów (brak wizyty przez {inactiveDays}+ dni):
             </p>
             <div className="space-y-1 max-h-48 overflow-y-auto">
               {inactiveClients.map((client) => (
@@ -93,16 +93,16 @@ export function WeMissYouSection({
               data-testid="send-we-miss-you-btn"
             >
               <Send className="h-4 w-4 mr-1" />
-              {sendingWeMissYou ? "Wysylanie..." : "Wyslij powiadomienia"}
+              {sendingWeMissYou ? "Wysyłanie..." : "Wyślij powiadomienia"}
             </Button>
             <span className="text-xs text-muted-foreground">
-              Wiadomosc zawiera link do rezerwacji
+              Wiadomość zawiera link do rezerwacji
             </span>
           </div>
         </div>
       ) : inactiveChecked ? (
         <p className="text-sm text-muted-foreground" data-testid="no-inactive-message">
-          Brak nieaktywnych klientow (prog: {inactiveDays} dni)
+          Brak nieaktywnych klientów (próg: {inactiveDays} dni)
         </p>
       ) : (
         <Button
@@ -113,7 +113,7 @@ export function WeMissYouSection({
           data-testid="check-inactive-btn"
         >
           <UserX className="h-4 w-4 mr-1" />
-          Sprawdz nieaktywnych
+          Sprawdź nieaktywnych
         </Button>
       )}
     </div>

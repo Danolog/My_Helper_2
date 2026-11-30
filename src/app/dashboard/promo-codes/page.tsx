@@ -70,7 +70,7 @@ function PromoCodesPageInner() {
             <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
             <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
             <p className="text-muted-foreground mb-6">
-              Zaloguj sie, aby zarzadzac kodami promocyjnymi
+              Zaloguj się, aby zarządzać kodami promocyjnymi
             </p>
           </div>
         </div>

@@ -61,7 +61,7 @@ describe("PromoCodesTable — promocja zamrożonego typu", () => {
 
   it("kontrola: kod bez promocji — bez ostrzeżenia", () => {
     renderTable([code(null)]);
-    expect(screen.getByText("Brak powiazanej promocji")).toBeInTheDocument();
+    expect(screen.getByText("Brak powiązanej promocji")).toBeInTheDocument();
     expect(screen.queryByText("Promocja niedostępna")).not.toBeInTheDocument();
   });
 });

@@ -60,7 +60,7 @@ function ProductsPageInner() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarzadzac magazynem
+            Musisz się zalogować, aby zarządzać magazynem
           </p>
         </div>
       </div>
@@ -77,10 +77,10 @@ function ProductsPageInner() {
           <Package className="w-8 h-8 text-primary" />
           <div>
             <h1 className="text-2xl font-bold" data-testid="products-title">
-              Magazyn produktow
+              Magazyn produktów
             </h1>
             <p className="text-muted-foreground text-sm">
-              Zarzadzaj produktami i stanem magazynowym
+              Zarządzaj produktami i stanem magazynowym
             </p>
           </div>
         </div>

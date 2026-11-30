@@ -59,7 +59,7 @@ export function InvoicesTable({
               <Search className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p className="text-lg font-medium">Nie znaleziono faktur</p>
               <p className="text-sm">
-                Zmien kryteria wyszukiwania lub wyczysc filtry
+                Zmień kryteria wyszukiwania lub wyczyść filtry
               </p>
             </>
           ) : (
@@ -67,7 +67,7 @@ export function InvoicesTable({
               <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p className="text-lg font-medium">Brak faktur</p>
               <p className="text-sm">
-                Faktury pojawia sie po ich wygenerowaniu z zakonczonych wizyt.
+                Faktury pojawią się po ich wygenerowaniu z zakończonych wizyt.
               </p>
             </>
           )}
@@ -140,7 +140,7 @@ export function InvoicesTable({
               className="text-sm font-semibold flex-shrink-0 min-w-[100px] text-right"
               data-testid={`invoice-amount-${invoice.id}`}
             >
-              {parseFloat(invoice.amount).toFixed(2)} PLN
+              {parseFloat(invoice.amount).toFixed(2)} zł
             </div>
 
             {/* Preview button */}
@@ -155,7 +155,7 @@ export function InvoicesTable({
               data-testid={`invoice-preview-btn-${invoice.id}`}
             >
               <Eye className="h-4 w-4 mr-1" />
-              Podglad
+              Podgląd
             </Button>
 
             {/* Expand icon */}
@@ -272,7 +272,7 @@ function InvoiceExpandedDetails({
                   <thead>
                     <tr className="border-b text-xs text-muted-foreground">
                       <th className="text-left p-2">Pozycja</th>
-                      <th className="text-right p-2">Ilosc</th>
+                      <th className="text-right p-2">Ilość</th>
                       <th className="text-right p-2">Cena jedn.</th>
                       <th className="text-right p-2">Netto</th>
                       <th className="text-right p-2">VAT</th>
@@ -288,16 +288,16 @@ function InvoiceExpandedDetails({
                             {item.quantity}
                           </td>
                           <td className="p-2 text-right">
-                            {item.unitPrice} PLN
+                            {item.unitPrice} zł
                           </td>
                           <td className="p-2 text-right">
-                            {item.netPrice} PLN
+                            {item.netPrice} zł
                           </td>
                           <td className="p-2 text-right">
                             {item.vatRate}
                           </td>
                           <td className="p-2 text-right font-medium">
-                            {item.total} PLN
+                            {item.total} zł
                           </td>
                         </tr>
                       )
@@ -316,7 +316,7 @@ function InvoiceExpandedDetails({
                     Netto:
                   </span>
                   <span>
-                    {invoice.invoiceDataJson.summary.netAmount} PLN
+                    {invoice.invoiceDataJson.summary.netAmount} zł
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -324,13 +324,13 @@ function InvoiceExpandedDetails({
                     VAT ({invoice.invoiceDataJson.summary.vatRate}):
                   </span>
                   <span>
-                    {invoice.invoiceDataJson.summary.vatAmount} PLN
+                    {invoice.invoiceDataJson.summary.vatAmount} zł
                   </span>
                 </div>
                 <div className="flex justify-between font-bold border-t pt-1">
                   <span>Brutto:</span>
                   <span>
-                    {invoice.invoiceDataJson.summary.totalAmount} PLN
+                    {invoice.invoiceDataJson.summary.totalAmount} zł
                   </span>
                 </div>
               </div>
@@ -343,7 +343,7 @@ function InvoiceExpandedDetails({
               <CreditCard className="h-3.5 w-3.5 text-muted-foreground" />
               <div>
                 <p className="text-xs text-muted-foreground">
-                  Platnosc
+                  Płatność
                 </p>
                 <p className="font-medium">
                   {invoice.invoiceDataJson.paymentMethod ||
@@ -399,7 +399,7 @@ function InvoiceExpandedDetails({
                 <Link
                   href={`/dashboard/appointments/${invoice.appointmentId}`}
                 >
-                  Przejdz do wizyty
+                  Przejdź do wizyty
                 </Link>
               </Button>
             </div>
@@ -417,7 +417,7 @@ function InvoiceExpandedDetails({
           <div>
             <p className="text-muted-foreground">Kwota</p>
             <p className="font-semibold">
-              {parseFloat(invoice.amount).toFixed(2)} PLN
+              {parseFloat(invoice.amount).toFixed(2)} zł
             </p>
           </div>
           <div>
@@ -429,7 +429,7 @@ function InvoiceExpandedDetails({
             </p>
           </div>
           <div>
-            <p className="text-muted-foreground">Platnosc</p>
+            <p className="text-muted-foreground">Płatność</p>
             <p>{getPaymentMethodLabel(invoice.paymentMethod)}</p>
           </div>
           {invoice.description && (

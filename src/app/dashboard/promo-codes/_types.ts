@@ -46,7 +46,7 @@ export function isExpired(expiresAt: string | null): boolean {
 export function formatPromotionValue(type: string, value: string): string {
   const numVal = parseFloat(value);
   if (type === "percentage" || type === "buy2get1" || type === "happy_hours" || type === "first_visit") return `${numVal}%`;
-  if (type === "fixed") return `${numVal.toFixed(2)} PLN`;
-  if (type === "package") return `${numVal.toFixed(2)} PLN`;
+  if (type === "fixed") return `${numVal.toFixed(2)} zł`;
+  if (type === "package") return `${numVal.toFixed(2)} zł`;
   return value;
 }

@@ -40,7 +40,7 @@ export function CategoryDialog({
       <DialogContent className="max-w-sm" data-testid="category-dialog">
         <DialogHeader>
           <DialogTitle>
-            {editingCategory ? "Zmien nazwe kategorii" : "Dodaj kategorie"}
+            {editingCategory ? "Zmień nazwę kategorii" : "Dodaj kategorię"}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
@@ -54,7 +54,7 @@ export function CategoryDialog({
                 if (e.target.value.trim())
                   clearCategoryFieldError("categoryName");
               }}
-              placeholder="np. Farby do wlosow"
+              placeholder="np. Farby do włosów"
               aria-invalid={!!categoryFormErrors.categoryName}
               className={
                 categoryFormErrors.categoryName ? "border-destructive" : ""
@@ -84,7 +84,7 @@ export function CategoryDialog({
               ? "Zapisywanie..."
               : editingCategory
                 ? "Zapisz zmiany"
-                : "Dodaj kategorie"}
+                : "Dodaj kategorię"}
           </Button>
         </DialogFooter>
       </DialogContent>

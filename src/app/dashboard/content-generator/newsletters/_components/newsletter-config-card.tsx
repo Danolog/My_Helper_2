@@ -60,7 +60,7 @@ export function NewsletterConfigCard({
           Konfiguracja newslettera
         </CardTitle>
         <CardDescription>
-          Okresl temat, cel i styl newslettera
+          Określ temat, cel i styl newslettera
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -72,7 +72,7 @@ export function NewsletterConfigCard({
           </Label>
           <Textarea
             id="topic"
-            placeholder="Np. Promocja wiosenna -30% na wszystkie zabiegi pielegnacyjne, nowy zabieg lifting twarzy, zaproszenie na dzien otwarty..."
+            placeholder="Np. Promocja wiosenna -30% na wszystkie zabiegi pielęgnacyjne, nowy zabieg lifting twarzy, zaproszenie na dzień otwarty..."
             value={topic}
             onChange={(e) => onTopicChange(e.target.value)}
             rows={3}
@@ -133,7 +133,7 @@ export function NewsletterConfigCard({
 
         {/* Length */}
         <div className="space-y-2">
-          <Label>Dlugosc</Label>
+          <Label>Długość</Label>
           <div className="flex gap-2">
             {LENGTHS.map((l) => (
               <Button
@@ -165,7 +165,7 @@ export function NewsletterConfigCard({
               }
               className="rounded border-gray-300"
             />
-            Wezwanie do dzialania (CTA)
+            Wezwanie do działania (CTA)
           </label>
         </div>
 

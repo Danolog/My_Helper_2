@@ -38,8 +38,8 @@ export function SavedNewslettersCard({
           Zapisane newslettery
         </CardTitle>
         <CardDescription>
-          Historia wygenerowanych i zapisanych newsletterow - kliknij
-          &quot;Wyslij&quot; aby wyslac do klientow ze zgoda
+          Historia wygenerowanych i zapisanych newsletterów - kliknij
+          &quot;Wyślij&quot; aby wysłać do klientów ze zgodą
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -51,7 +51,7 @@ export function SavedNewslettersCard({
           <div className="flex flex-col items-center justify-center py-12 gap-3 text-muted-foreground">
             <Mail className="h-12 w-12 opacity-20" />
             <p className="text-sm text-center">
-              Nie masz jeszcze zapisanych newsletterow.
+              Nie masz jeszcze zapisanych newsletterów.
               <br />
               Wygeneruj newsletter i kliknij &quot;Zapisz&quot;.
             </p>
@@ -76,7 +76,7 @@ export function SavedNewslettersCard({
                         variant="default"
                         className="bg-green-600 hover:bg-green-700"
                       >
-                        Wyslany
+                        Wysłany
                       </Badge>
                     ) : (
                       <Badge variant="secondary">Wersja robocza</Badge>
@@ -98,7 +98,7 @@ export function SavedNewslettersCard({
                     {nl.recipientsCount > 0 && (
                       <span className="flex items-center gap-1">
                         <Users className="h-3 w-3" />
-                        {nl.recipientsCount} odbiorcow
+                        {nl.recipientsCount} odbiorców
                       </span>
                     )}
                   </div>
@@ -109,7 +109,7 @@ export function SavedNewslettersCard({
                     className="flex items-center gap-1"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    {nl.sentAt ? "Wyslij ponownie" : "Wyslij"}
+                    {nl.sentAt ? "Wyślij ponownie" : "Wyślij"}
                   </Button>
                 </div>
               </div>

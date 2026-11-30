@@ -29,7 +29,7 @@ export function ForgotPasswordForm() {
     if (!email.trim()) {
       errors.email = "Podaj adres email przypisany do konta"
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
+      errors.email = "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl"
     }
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
@@ -65,7 +65,7 @@ export function ForgotPasswordForm() {
         </p>
         <Link href="/login">
           <Button variant="outline" className="w-full">
-            Powrot do logowania
+            Powrót do logowania
           </Button>
         </Link>
       </div>

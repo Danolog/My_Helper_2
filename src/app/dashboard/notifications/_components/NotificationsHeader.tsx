@@ -25,11 +25,11 @@ export function NotificationsHeader({ total, onRefresh }: NotificationsHeaderPro
         <div className="flex items-center gap-2">
           <MessageSquare className="w-6 h-6 text-primary" />
           <h1 className="text-2xl font-bold">Powiadomienia</h1>
-          <span className="text-muted-foreground text-sm">({total} laczne)</span>
+          <span className="text-muted-foreground text-sm">({total} łącznie)</span>
         </div>
         <Button variant="outline" size="sm" onClick={onRefresh}>
           <RefreshCw className="w-4 h-4 mr-1" />
-          Odswiez
+          Odśwież
         </Button>
       </div>
     </>

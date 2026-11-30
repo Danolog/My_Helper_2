@@ -128,20 +128,20 @@ export function PromoCodeDialog({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Kod zostanie wygenerowany automatycznie (8 znakow)
+                Kod zostanie wygenerowany automatycznie (8 znaków)
               </p>
             )}
           </div>
 
           {/* Link to promotion */}
           <div>
-            <Label htmlFor="promotion-link">Powiazana promocja</Label>
+            <Label htmlFor="promotion-link">Powiązana promocja</Label>
             <Select
               value={formPromotionId}
               onValueChange={onFormPromotionIdChange}
             >
               <SelectTrigger id="promotion-link">
-                <SelectValue placeholder="Wybierz promocje" />
+                <SelectValue placeholder="Wybierz promocję" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Brak (kod bez promocji)</SelectItem>
@@ -154,13 +154,13 @@ export function PromoCodeDialog({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground mt-1">
-              Powiaz kod z istniejaca promocja, aby zastosowac rabat
+              Powiąż kod z istniejącą promocją, aby zastosować rabat
             </p>
           </div>
 
           {/* Usage limit */}
           <div>
-            <Label htmlFor="usage-limit">Limit uzyc</Label>
+            <Label htmlFor="usage-limit">Limit użyć</Label>
             <Input
               id="usage-limit"
               type="number"
@@ -170,13 +170,13 @@ export function PromoCodeDialog({
               onChange={(e) => onFormUsageLimitChange(e.target.value)}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Pozostaw puste dla nieograniczonej liczby uzyc
+              Pozostaw puste dla nieograniczonej liczby użyć
             </p>
           </div>
 
           {/* Expiry date */}
           <div>
-            <Label htmlFor="expires-at">Data wygasniecia</Label>
+            <Label htmlFor="expires-at">Data wygaśnięcia</Label>
             <Input
               id="expires-at"
               type="date"
@@ -184,7 +184,7 @@ export function PromoCodeDialog({
               onChange={(e) => onFormExpiresAtChange(e.target.value)}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              Pozostaw puste dla kodu bez terminu wygasniecia
+              Pozostaw puste dla kodu bez terminu wygaśnięcia
             </p>
           </div>
         </div>
@@ -230,9 +230,9 @@ export function DeletePromoCodeDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Usunac kod promocyjny?</AlertDialogTitle>
+          <AlertDialogTitle>Usunąć kod promocyjny?</AlertDialogTitle>
           <AlertDialogDescription>
-            Czy na pewno chcesz usunac kod{" "}
+            Czy na pewno chcesz usunąć kod{" "}
             <strong className="font-mono">{deleteTarget?.code}</strong>? Ta
             operacja jest nieodwracalna.
           </AlertDialogDescription>
@@ -244,7 +244,7 @@ export function DeletePromoCodeDialog({
             disabled={deleting}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            {deleting ? "Usuwanie..." : "Usun"}
+            {deleting ? "Usuwanie..." : "Usuń"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

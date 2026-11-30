@@ -96,10 +96,10 @@ export function useNotificationsData(): UseNotificationsDataReturn {
         setNotifications(data.data.notifications);
         setTotal(data.data.total);
       } else {
-        setError(data.error || "Blad ladowania powiadomien");
+        setError(data.error || "Błąd ładowania powiadomień");
       }
     } catch {
-      setError("Nie mozna zaladowac powiadomien");
+      setError("Nie można załadować powiadomień");
     } finally {
       setLoading(false);
     }
@@ -131,11 +131,11 @@ export function useNotificationsData(): UseNotificationsDataReturn {
           setBirthdaySettingsLoaded(true);
         }
         if (data.data.clients.length === 0) {
-          toast.info("Brak klientow z urodzinami dzisiaj");
+          toast.info("Brak klientów z urodzinami dzisiaj");
         }
       }
     } catch {
-      toast.error("Blad sprawdzania urodzin");
+      toast.error("Błąd sprawdzania urodzin");
     } finally {
       setLoadingBirthday(false);
     }
@@ -175,10 +175,10 @@ export function useNotificationsData(): UseNotificationsDataReturn {
         // Re-check birthdays
         checkBirthdayClients();
       } else {
-        toast.error(data.error || "Blad wysylania powiadomien urodzinowych");
+        toast.error(data.error || "Błąd wysyłania powiadomień urodzinowych");
       }
     } catch {
-      toast.error("Blad wysylania powiadomien");
+      toast.error("Błąd wysyłania powiadomień");
     } finally {
       setSendingBirthday(false);
     }
@@ -199,11 +199,11 @@ export function useNotificationsData(): UseNotificationsDataReturn {
           setWeMissYouEnabled(data.data.weMissYouSettings.enabled || false);
         }
         if (data.data.clients.length === 0) {
-          toast.info("Brak nieaktywnych klientow");
+          toast.info("Brak nieaktywnych klientów");
         }
       }
     } catch {
-      toast.error("Blad sprawdzania nieaktywnych klientow");
+      toast.error("Błąd sprawdzania nieaktywnych klientów");
     } finally {
       setLoadingInactive(false);
     }
@@ -232,10 +232,10 @@ export function useNotificationsData(): UseNotificationsDataReturn {
         fetchNotifications();
         checkInactiveClients();
       } else {
-        toast.error(data.error || "Blad wysylania powiadomien");
+        toast.error(data.error || "Błąd wysyłania powiadomień");
       }
     } catch {
-      toast.error("Blad wysylania powiadomien");
+      toast.error("Błąd wysyłania powiadomień");
     } finally {
       setSendingWeMissYou(false);
     }

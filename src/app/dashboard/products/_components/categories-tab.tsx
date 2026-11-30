@@ -28,15 +28,15 @@ export function CategoriesTab({
             className="text-lg font-semibold"
             data-testid="categories-title"
           >
-            Kategorie produktow
+            Kategorie produktów
           </h2>
           <p className="text-sm text-muted-foreground">
-            Organizuj produkty wedlug typow
+            Organizuj produkty według typów
           </p>
         </div>
         <Button onClick={onAddCategory} data-testid="add-category-btn">
           <Plus className="h-4 w-4 mr-2" />
-          Dodaj kategorie
+          Dodaj kategorię
         </Button>
       </div>
 
@@ -52,7 +52,7 @@ export function CategoriesTab({
               Brak kategorii
             </p>
             <p className="text-muted-foreground text-sm mt-1">
-              Dodaj pierwsza kategorie, aby organizowac produkty
+              Dodaj pierwszą kategorię, aby organizować produkty
             </p>
           </CardContent>
         </Card>
@@ -76,8 +76,8 @@ export function CategoriesTab({
                       </p>
                       <p className="text-sm text-muted-foreground">
                         {category.productCount === 0
-                          ? "Brak produktow"
-                          : `${category.productCount} ${category.productCount === 1 ? "produkt" : category.productCount < 5 ? "produkty" : "produktow"}`}
+                          ? "Brak produktów"
+                          : `${category.productCount} ${category.productCount === 1 ? "produkt" : category.productCount < 5 ? "produkty" : "produktów"}`}
                       </p>
                     </div>
                   </div>
@@ -99,8 +99,8 @@ export function CategoriesTab({
                       disabled={category.productCount > 0}
                       title={
                         category.productCount > 0
-                          ? "Nie mozna usunac kategorii z produktami"
-                          : "Usun kategorie"
+                          ? "Nie można usunąć kategorii z produktami"
+                          : "Usuń kategorię"
                       }
                       data-testid={`delete-category-${category.id}`}
                     >

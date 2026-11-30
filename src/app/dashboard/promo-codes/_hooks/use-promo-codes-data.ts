@@ -72,10 +72,10 @@ export function usePromoCodesData(): UsePromoCodesDataReturn {
       if (data.success) {
         setCodesList(data.data);
       } else {
-        toast.error("Nie udalo sie pobrac kodow promocyjnych");
+        toast.error("Nie udało się pobrać kodów promocyjnych");
       }
     } catch {
-      toast.error("Blad podczas pobierania kodow promocyjnych");
+      toast.error("Błąd podczas pobierania kodów promocyjnych");
     } finally {
       setLoading(false);
     }
@@ -150,7 +150,7 @@ export function usePromoCodesData(): UsePromoCodesDataReturn {
       if (formUsageLimit.trim()) {
         const limit = parseInt(formUsageLimit, 10);
         if (isNaN(limit) || limit < 1) {
-          toast.error("Limit uzyc musi byc liczba wieksza od 0");
+          toast.error("Limit użyć musi być liczbą większą od 0");
           setSaving(false);
           return;
         }
@@ -173,16 +173,16 @@ export function usePromoCodesData(): UsePromoCodesDataReturn {
       if (data.success) {
         toast.success(
           isEditing
-            ? "Kod promocyjny zostal zaktualizowany"
-            : `Kod promocyjny ${data.data.code} zostal utworzony`
+            ? "Kod promocyjny został zaktualizowany"
+            : `Kod promocyjny ${data.data.code} został utworzony`
         );
         setDialogOpen(false);
         fetchCodes();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac kodu promocyjnego");
+        toast.error(data.error || "Nie udało się zapisać kodu promocyjnego");
       }
     } catch {
-      toast.error("Blad podczas zapisywania kodu promocyjnego");
+      toast.error("Błąd podczas zapisywania kodu promocyjnego");
     } finally {
       setSaving(false);
     }
@@ -197,14 +197,14 @@ export function usePromoCodesData(): UsePromoCodesDataReturn {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Kod ${deleteTarget.code} zostal usuniety`);
+        toast.success(`Kod ${deleteTarget.code} został usunięty`);
         setDeleteTarget(null);
         fetchCodes();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac kodu");
+        toast.error(data.error || "Nie udało się usunąć kodu");
       }
     } catch {
-      toast.error("Blad podczas usuwania kodu promocyjnego");
+      toast.error("Błąd podczas usuwania kodu promocyjnego");
     } finally {
       setDeleting(false);
     }
@@ -214,7 +214,7 @@ export function usePromoCodesData(): UsePromoCodesDataReturn {
     navigator.clipboard.writeText(code).then(() => {
       toast.success(`Kod ${code} skopiowany do schowka`);
     }).catch(() => {
-      toast.error("Nie udalo sie skopiowac kodu");
+      toast.error("Nie udało się skopiować kodu");
     });
   };
 

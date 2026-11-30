@@ -17,7 +17,7 @@ export function InvoicesHeader() {
           Historia faktur
         </h1>
         <p className="text-muted-foreground">
-          Przegladaj wszystkie wystawione faktury i rachunki
+          Przeglądaj wszystkie wystawione faktury i rachunki
         </p>
       </div>
     </div>

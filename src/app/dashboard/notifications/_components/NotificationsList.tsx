@@ -52,7 +52,7 @@ export function NotificationsList({ notifications, loading, error }: Notificatio
   if (loading) {
     return (
       <div className="flex justify-center items-center py-12">
-        <div className="text-muted-foreground">Ladowanie powiadomien...</div>
+        <div className="text-muted-foreground">Ładowanie powiadomień...</div>
       </div>
     );
   }
@@ -69,9 +69,9 @@ export function NotificationsList({ notifications, loading, error }: Notificatio
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
         <MessageSquare className="w-12 h-12 text-muted-foreground mb-4" />
-        <h3 className="text-lg font-medium mb-2">Brak powiadomien</h3>
+        <h3 className="text-lg font-medium mb-2">Brak powiadomień</h3>
         <p className="text-muted-foreground">
-          Powiadomienia SMS pojawia sie tutaj po potwierdzeniu platnosci.
+          Powiadomienia SMS pojawią się tutaj po potwierdzeniu płatności.
         </p>
       </div>
     );
@@ -102,7 +102,7 @@ export function NotificationsList({ notifications, loading, error }: Notificatio
             </div>
             <div className="text-right text-xs text-muted-foreground whitespace-nowrap">
               {n.sentAt ? (
-                <div>Wyslano: {formatDate(n.sentAt)}</div>
+                <div>Wysłano: {formatDate(n.sentAt)}</div>
               ) : (
                 <div>Utworzono: {formatDate(n.createdAt)}</div>
               )}

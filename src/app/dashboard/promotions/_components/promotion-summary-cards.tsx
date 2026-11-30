@@ -41,7 +41,7 @@ export function PromotionSummaryCards({ promotionsList }: PromotionSummaryCardsP
         <CardContent className="pt-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-muted-foreground">Nieaktywne / Wygasle</p>
+              <p className="text-sm text-muted-foreground">Nieaktywne / Wygasłe</p>
               <p className="text-2xl font-bold text-gray-400">{inactivePromotions.length}</p>
             </div>
             <Calendar className="w-8 h-8 text-gray-400" />

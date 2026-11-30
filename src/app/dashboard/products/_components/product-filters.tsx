@@ -63,12 +63,12 @@ export function ProductFilters({
         <SelectContent>
           <SelectItem value="name-asc">Nazwa A-Z</SelectItem>
           <SelectItem value="name-desc">Nazwa Z-A</SelectItem>
-          <SelectItem value="quantity-asc">Ilosc rosnaco</SelectItem>
-          <SelectItem value="quantity-desc">Ilosc malejaco</SelectItem>
+          <SelectItem value="quantity-asc">Ilość rosnąco</SelectItem>
+          <SelectItem value="quantity-desc">Ilość malejąco</SelectItem>
           <SelectItem value="category-asc">Kategoria A-Z</SelectItem>
           <SelectItem value="category-desc">Kategoria Z-A</SelectItem>
-          <SelectItem value="price-asc">Cena rosnaco</SelectItem>
-          <SelectItem value="price-desc">Cena malejaco</SelectItem>
+          <SelectItem value="price-asc">Cena rosnąco</SelectItem>
+          <SelectItem value="price-desc">Cena malejąco</SelectItem>
         </SelectContent>
       </Select>
     </div>

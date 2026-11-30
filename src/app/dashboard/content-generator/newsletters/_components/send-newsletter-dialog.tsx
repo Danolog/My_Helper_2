@@ -60,7 +60,7 @@ export function SendNewsletterDialog({
           setSelectedIds(new Set(data.recipients.map((r) => r.clientId)));
         })
         .catch(() => {
-          toast.error("Blad podczas pobierania odbiorcow");
+          toast.error("Błąd podczas pobierania odbiorców");
         })
         .finally(() => setLoading(false));
     }
@@ -104,7 +104,7 @@ export function SendNewsletterDialog({
       const data = await response.json();
 
       if (!response.ok) {
-        toast.error(data.error || "Blad podczas wysylania");
+        toast.error(data.error || "Błąd podczas wysyłania");
         return;
       }
 
@@ -113,11 +113,11 @@ export function SendNewsletterDialog({
         failedCount: data.failedCount,
       });
       toast.success(
-        `Newsletter wyslany do ${data.sentCount} odbiorcow!`
+        `Newsletter wysłany do ${data.sentCount} odbiorców!`
       );
       onSent();
     } catch {
-      toast.error("Blad podczas wysylania newslettera");
+      toast.error("Błąd podczas wysyłania newslettera");
     } finally {
       setSending(false);
     }
@@ -129,12 +129,12 @@ export function SendNewsletterDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Send className="h-5 w-5" />
-            Wyslij newsletter
+            Wyślij newsletter
           </DialogTitle>
           <DialogDescription>
             {newsletter?.subject
               ? `"${newsletter.subject}"`
-              : "Wybierz odbiorcow i wyslij newsletter"}
+              : "Wybierz odbiorców i wyślij newsletter"}
           </DialogDescription>
         </DialogHeader>
 
@@ -143,11 +143,11 @@ export function SendNewsletterDialog({
           <div className="space-y-4 py-4">
             <div className="flex flex-col items-center gap-3 text-center">
               <CheckCircle2 className="h-12 w-12 text-green-600" />
-              <h3 className="text-lg font-semibold">Newsletter wyslany!</h3>
+              <h3 className="text-lg font-semibold">Newsletter wysłany!</h3>
               <p className="text-sm text-muted-foreground">
-                Wyslano do {sendResult.sentCount} odbiorcow
+                Wysłano do {sendResult.sentCount} odbiorców
                 {sendResult.failedCount > 0 &&
-                  ` (${sendResult.failedCount} bledow)`}
+                  ` (${sendResult.failedCount} błędów)`}
               </p>
             </div>
             <DialogFooter>
@@ -164,7 +164,7 @@ export function SendNewsletterDialog({
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Users className="h-4 w-4" />
               <span>
-                {recipientsData.consentedCount} klientow ze zgoda email (z{" "}
+                {recipientsData.consentedCount} klientów ze zgodą email (z{" "}
                 {recipientsData.totalClientsWithEmail} z adresem email)
               </span>
             </div>
@@ -173,7 +173,7 @@ export function SendNewsletterDialog({
               <div className="flex items-center gap-2 p-3 bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-lg text-sm">
                 <AlertCircle className="h-4 w-4 text-yellow-600 flex-shrink-0" />
                 <span>
-                  Ten newsletter byl juz wczesniej wyslany. Mozesz wyslac go
+                  Ten newsletter był już wcześniej wysłany. Możesz wysłać go
                   ponownie.
                 </span>
               </div>
@@ -237,12 +237,12 @@ export function SendNewsletterDialog({
                 {sending ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Wysylanie...
+                    Wysyłanie...
                   </>
                 ) : (
                   <>
                     <Send className="h-4 w-4 mr-2" />
-                    Wyslij do {selectedIds.size} odbiorcow
+                    Wyślij do {selectedIds.size} odbiorców
                   </>
                 )}
               </Button>
@@ -253,11 +253,11 @@ export function SendNewsletterDialog({
             <div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
               <Users className="h-12 w-12 opacity-20" />
               <p className="text-sm">
-                Brak klientow z aktywna zgoda na email.
+                Brak klientów z aktywną zgodą na email.
               </p>
               <p className="text-xs">
-                Dodaj zgody marketingowe (email) w profilu klienta, aby moc
-                wysylac newslettery.
+                Dodaj zgody marketingowe (email) w profilu klienta, aby móc
+                wysyłać newslettery.
               </p>
             </div>
             <DialogFooter>

@@ -29,16 +29,16 @@ export function DeletePromotionDialog({
     <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && onOpenChange(false)}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Usunac promocje?</AlertDialogTitle>
+          <AlertDialogTitle>Usunąć promocję?</AlertDialogTitle>
           <AlertDialogDescription>
-            Czy na pewno chcesz usunac promocje{" "}
-            <strong>&ldquo;{deleteTarget?.name}&rdquo;</strong>? Tej operacji nie mozna cofnac.
+            Czy na pewno chcesz usunąć promocję{" "}
+            <strong>&ldquo;{deleteTarget?.name}&rdquo;</strong>? Tej operacji nie można cofnąć.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Anuluj</AlertDialogCancel>
           <AlertDialogAction onClick={onConfirm} disabled={deleting}>
-            {deleting ? "Usuwanie..." : "Usun"}
+            {deleting ? "Usuwanie..." : "Usuń"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
