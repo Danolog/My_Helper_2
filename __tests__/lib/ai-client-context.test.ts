@@ -57,8 +57,8 @@ function expectNoForbiddenValues(text: string) {
 }
 
 describe("buildClientContext", () => {
-  it("whitelist contains only preferences and birthday", () => {
-    expect([...CLIENT_CONTEXT_FIELDS].sort()).toEqual(["birthday", "preferences"]);
+  it("whitelist contains only preferences", () => {
+    expect([...CLIENT_CONTEXT_FIELDS].sort()).toEqual(["preferences"]);
   });
 
   it("labels the client with the constant word instead of a name", () => {
@@ -69,7 +69,7 @@ describe("buildClientContext", () => {
 
   it("full record: output has no health data, names, phone, e-mail, notes or birth year", () => {
     const record = makeFullClientRecord();
-    const text = buildClientContext(record, { includeBirthday: true }).join("\n");
+    const text = buildClientContext(record).join("\n");
     expectNoForbiddenValues(text);
   });
 
@@ -84,7 +84,7 @@ describe("buildClientContext", () => {
       medicalHistory: "Cukrzyca typu 2",
       pesel: "87031512345",
     };
-    const text = buildClientContext(record, { includeBirthday: true }).join("\n");
+    const text = buildClientContext(record).join("\n");
     expect(text).not.toContain("Cukrzyca");
     expect(text).not.toContain("87031512345");
     expectNoForbiddenValues(text);
@@ -102,61 +102,23 @@ describe("buildClientContext", () => {
     expect(lines).toContain("Preferencje klienta: Lubi kawe bez cukru");
   });
 
-  it("omits birthday when the option is not enabled", () => {
-    const lines = buildClientContext(makeFullClientRecord());
-    expect(lines.some((l) => l.startsWith("Urodziny"))).toBe(false);
-    expect(lines.join("\n")).not.toContain("15.03");
-    expect(lines.join("\n")).not.toContain("03-15");
-  });
-
-  it("includes birthday as day and month only when the option is enabled", () => {
-    const lines = buildClientContext(makeFullClientRecord(), {
-      includeBirthday: true,
-    });
-    expect(lines).toContain("Urodziny: 15.03");
-    expect(lines.join("\n")).not.toContain("1987");
-  });
-
-  it("uses a custom birthday label", () => {
-    const lines = buildClientContext(makeFullClientRecord(), {
-      includeBirthday: true,
-      labels: { birthday: "Data urodzin" },
-    });
-    expect(lines).toContain("Data urodzin: 15.03");
-  });
-
-  it("omits birthday that cannot be parsed, never echoing the raw value", () => {
-    for (const birthday of ["15 marca 1987", "1987-13-40", "abc", "1987"]) {
-      const lines = buildClientContext(
-        { preferences: null, birthday },
-        { includeBirthday: true },
-      );
-      expect(lines).toEqual([CLIENT_LABEL]);
-    }
-  });
-
-  it("accepts a full ISO timestamp birthday and keeps only day and month", () => {
-    const lines = buildClientContext(
-      { birthday: "1990-12-01T00:00:00.000Z" },
-      { includeBirthday: true },
-    );
-    expect(lines).toContain("Urodziny: 01.12");
-    expect(lines.join("\n")).not.toContain("1990");
-  });
-
   it("handles null and empty fields", () => {
-    expect(buildClientContext({ preferences: null, birthday: null }, { includeBirthday: true }))
-      .toEqual([CLIENT_LABEL]);
-    expect(buildClientContext({ preferences: "", birthday: "" }, { includeBirthday: true }))
-      .toEqual([CLIENT_LABEL]);
-    expect(buildClientContext({ preferences: "   \n\t ", birthday: "  " }, { includeBirthday: true }))
-      .toEqual([CLIENT_LABEL]);
-    expect(buildClientContext({}, { includeBirthday: true })).toEqual([CLIENT_LABEL]);
+    expect(buildClientContext({ preferences: null })).toEqual([CLIENT_LABEL]);
+    expect(buildClientContext({ preferences: "" })).toEqual([CLIENT_LABEL]);
+    expect(buildClientContext({ preferences: "   \n\t " })).toEqual([CLIENT_LABEL]);
+    expect(buildClientContext({})).toEqual([CLIENT_LABEL]);
+  });
+
+  it("never outputs birthday, even when the record carries it", () => {
+    const text = buildClientContext(makeFullClientRecord()).join("\n");
+    expect(text).not.toContain("15.03");
+    expect(text).not.toContain("03-15");
+    expect(text).not.toMatch(/urodzin/i);
   });
 
   it("returns no lines when there is no client", () => {
     expect(buildClientContext(null)).toEqual([]);
-    expect(buildClientContext(undefined, { includeBirthday: true })).toEqual([]);
+    expect(buildClientContext(undefined)).toEqual([]);
   });
 
   it("keeps special characters in preferences", () => {
