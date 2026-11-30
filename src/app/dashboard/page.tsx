@@ -46,7 +46,7 @@ const CreateSalonPrompt = dynamic(
 
 export default function DashboardPage() {
   const { data: session, isPending } = useSession();
-  const { isProPlan } = useSubscription();
+  const { aiAvailable } = useSubscription();
   const [salon, setSalon] = useState<UserSalon | null>(null);
   const [noSalon, setNoSalon] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -155,11 +155,9 @@ export default function DashboardPage() {
 
       <SalonProfileBanner salon={salon} />
 
-      {/* Daily AI Recommendations - shown for Pro plan users (Feature #32) */}
-      {isProPlan && <DailyRecommendations />}
-
-      {/* Weekly AI Recommendations - shown for Pro plan users (Feature #32) */}
-      {isProPlan && <WeeklyRecommendations />}
+      {/* Rekomendacje AI tylko przy dostępie do AI (aiAvailable z serwera) */}
+      {aiAvailable && <DailyRecommendations />}
+      {aiAvailable && <WeeklyRecommendations />}
 
       <DashboardQuickActions />
 

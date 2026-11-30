@@ -51,6 +51,7 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { useAISearch } from "@/hooks/use-ai-search";
+import { useSubscription } from "@/hooks/use-subscription";
 import { BASIC_REPORT_SLUGS, isRouteEnabledForModules } from "@/lib/features";
 import { isRouteAllowedForRole } from "@/lib/role-access";
 
@@ -137,6 +138,13 @@ export function CommandPalette() {
   const router = useRouter();
   const modules = useModules();
   const role = useSalonRole();
+  const subscription = useSubscription();
+  // Linia znika tylko, gdy serwer potwierdził brak dostępu do AI: wtedy
+  // wyszukiwanie AI kończy się na bramce i tekst nie trafia do Google.
+  // Ładowanie albo błąd odczytu = linia zostaje (ostrzeżenie na wyrost jest
+  // bezpieczniejsze niż jego brak).
+  const showAiNotice =
+    subscription.loading || subscription.error !== null || subscription.aiAvailable;
 
   const isPageVisible = (page: CommandPage) => {
     if (!isRouteAllowedForRole(page.href, role)) return false;
@@ -193,11 +201,13 @@ export function CommandPalette() {
         placeholder="Szukaj stron, raportow, ustawien..."
         value={search}
         onValueChange={setSearch}
-        aria-describedby={aiNoticeId}
+        aria-describedby={showAiNotice ? aiNoticeId : undefined}
       />
-      <p id={aiNoticeId} className="border-b px-3 py-2 text-xs text-muted-foreground">
-        {AI_STAFF_INPUT_NOTICE}
-      </p>
+      {showAiNotice && (
+        <p id={aiNoticeId} className="border-b px-3 py-2 text-xs text-muted-foreground">
+          {AI_STAFF_INPUT_NOTICE}
+        </p>
+      )}
       <CommandList>
         <CommandEmpty>Nie znaleziono wynikow.</CommandEmpty>
 

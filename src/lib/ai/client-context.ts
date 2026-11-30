@@ -124,8 +124,8 @@ export const FIRST_NAME_MAX_LENGTH = 40;
  * Zasada dla tras korzystających z tego modułu: imię klienta trafia do
  * modelu tylko w tekście skierowanym do tego klienta (odpowiedź na jego
  * opinię); imię pracownika — w odpowiedzi na opinię, w podpisie zdjęcia
- * i w danych asystenta (tam z inicjałem nazwiska tylko przy powtórzonym
- * imieniu, `employeeLabelsForModel`). Ta funkcja nie czyta nazwiska.
+ * oraz w danych asystenta i czatu trendów (tam z inicjałem nazwiska tylko
+ * przy powtórzonym imieniu, `employeeLabelsForModel`). Ta funkcja nie czyta nazwiska.
  */
 export function firstNameForReply(
   person: FirstNameInput | null | undefined,

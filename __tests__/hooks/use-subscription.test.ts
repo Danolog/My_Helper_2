@@ -395,4 +395,74 @@ describe("useSubscription", () => {
     expect(result.current.isProPlan).toBe(false);
     expect(result.current.isBasicPlan).toBe(true);
   });
+
+  // --- Dostęp do AI (aiAvailable z /api/subscriptions/current) ---
+
+  it("na starcie aiAvailable false", () => {
+    mockFetch.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useSubscription());
+    expect(result.current.aiAvailable).toBe(false);
+  });
+
+  it("aiAvailable true z serwera -> true, niezależnie od planu", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        plan: { slug: "basic", name: "Basic", priceMonthly: "49.00", features: [] },
+        subscription: { status: "trialing", trialEndsAt: null },
+        effectivePlanSlug: "basic",
+        aiAvailable: true,
+      }),
+    });
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiAvailable).toBe(true);
+    expect(result.current.isProPlan).toBe(false);
+  });
+
+  it("plan efektywny Pro, aiAvailable false -> false", async () => {
+    mockFetch.mockResolvedValueOnce(proResponse({ effectivePlanSlug: "pro", aiAvailable: false }));
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.isProPlan).toBe(true);
+    expect(result.current.aiAvailable).toBe(false);
+  });
+
+  it.each([
+    ["brak pola", {}],
+    ["null", { aiAvailable: null }],
+    ["napis", { aiAvailable: "true" }],
+    ["liczba", { aiAvailable: 1 }],
+  ])("aiAvailable: %s -> false (fail-closed)", async (_label, extra) => {
+    mockFetch.mockResolvedValueOnce(proResponse({ effectivePlanSlug: "pro", ...extra }));
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiAvailable).toBe(false);
+  });
+
+  it("błąd HTTP -> aiAvailable false", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiAvailable).toBe(false);
+  });
+
+  it("błąd sieci -> aiAvailable false", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiAvailable).toBe(false);
+  });
+
+  it("niepoprawny JSON -> aiAvailable false", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => {
+        throw new SyntaxError("Unexpected token");
+      },
+    });
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiAvailable).toBe(false);
+  });
 });

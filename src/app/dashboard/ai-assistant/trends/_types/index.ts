@@ -8,7 +8,10 @@ export type InsightType = "positive" | "negative" | "info";
 
 export interface Insight {
   type: InsightType;
+  /** Treść do wyświetlenia właścicielowi. */
   message: string;
+  /** Treść do kontekstu czatu trendów (bez nazwisk pracowników). */
+  messageForModel: string;
 }
 
 export interface RevenueTrends {
@@ -53,7 +56,10 @@ export interface ServiceTrend {
 }
 
 export interface EmployeeTrend {
+  /** Imię i nazwisko do wyświetlenia właścicielowi. */
   employeeName: string;
+  /** Oznaczenie do kontekstu czatu trendów (imię, inicjał tylko przy powtórzeniu). */
+  employeeLabel: string;
   currentRevenue: number;
   previousRevenue: number;
   changePercent: number;

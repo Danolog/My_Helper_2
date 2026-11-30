@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { CalendarDays, Users, Package, Lightbulb, AlertTriangle, Loader2, RefreshCw, ExternalLink, Sunrise, ShieldAlert, Zap, Info, Crown } from "lucide-react";
+import { CalendarDays, Users, Package, Lightbulb, AlertTriangle, Loader2, RefreshCw, ExternalLink, Sunrise, ShieldAlert, Zap, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 // ────────────────────────────────────────────────────────────
-// Daily AI Recommendations Component (Pro plan only)
+// Daily AI Recommendations Component (salons with AI access)
 // ────────────────────────────────────────────────────────────
 
 interface DailyRecommendation {
@@ -83,8 +83,8 @@ export function DailyRecommendations() {
       const res = await fetch("/api/ai/business/daily-recommendations");
       if (!res.ok) {
         if (res.status === 403) {
-          // Not Pro plan - silently hide
-          setError("not-pro");
+          // No AI access (403 from requireProAI) - silently hide
+          setError("no-ai-access");
           return;
         }
         const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
@@ -95,7 +95,7 @@ export function DailyRecommendations() {
       setRecommendations(json.recommendations || []);
     } catch (e) {
       // Use functional updater to avoid stale closure over error state
-      setError(prev => prev === "not-pro" ? prev : (e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"));
+      setError(prev => prev === "no-ai-access" ? prev : (e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"));
     } finally {
       setLoading(false);
     }
@@ -105,8 +105,8 @@ export function DailyRecommendations() {
     fetchRecommendations();
   }, [fetchRecommendations]);
 
-  // If not pro plan or error, don't render
-  if (error === "not-pro") return null;
+  // Without AI access, don't render
+  if (error === "no-ai-access") return null;
 
   if (loading) {
     return (
@@ -142,10 +142,6 @@ export function DailyRecommendations() {
           <CardTitle className="flex items-center gap-2 text-lg">
             <Sunrise className="h-5 w-5 text-primary" />
             Rekomendacje AI na jutro
-            <Badge variant="secondary" className="gap-1 text-[10px]">
-              <Crown className="h-3 w-3" />
-              Pro
-            </Badge>
           </CardTitle>
           <Button
             variant="outline"

@@ -18,6 +18,8 @@ interface UseTrendsChatReturn {
 /**
  * Builds a context string from the current trends data so the AI
  * can reference concrete numbers when answering user questions.
+ * Pracownicy tylko jako `employeeLabel`, wnioski jako `messageForModel`:
+ * pełne nazwisko (`employeeName`, `message`) zostaje w interfejsie.
  */
 function buildTrendsContext(data: TrendsData): string {
   return (
@@ -30,8 +32,8 @@ function buildTrendsContext(data: TrendsData): string {
     `Wskaznik anulacji: ${data.cancellations.currentRate}% (poprzednio: ${data.cancellations.previousRate}%)\n` +
     `Srednia ocena: ${data.ratings.currentAvg}/5 (poprzednio: ${data.ratings.previousAvg}/5)\n` +
     `\nPopularnosc uslug:\n${data.servicePopularity.map((s) => `  - ${s.serviceName}: ${s.currentCount} wizyt (${s.trend === "up" ? "\u2191" : s.trend === "down" ? "\u2193" : "\u2192"} ${s.changePercent}%)`).join("\n")}\n` +
-    `\nWyniki pracownikow:\n${data.employeePerformance.map((e) => `  - ${e.employeeName}: ${e.currentRevenue} PLN (${e.trend === "up" ? "\u2191" : e.trend === "down" ? "\u2193" : "\u2192"} ${e.changePercent}%)`).join("\n")}\n` +
-    `\nWnioski AI:\n${data.insights.map((i) => `  [${i.type}] ${i.message}`).join("\n")}`
+    `\nWyniki pracownikow:\n${data.employeePerformance.map((e) => `  - ${e.employeeLabel}: ${e.currentRevenue} PLN (${e.trend === "up" ? "\u2191" : e.trend === "down" ? "\u2193" : "\u2192"} ${e.changePercent}%)`).join("\n")}\n` +
+    `\nWnioski AI:\n${data.insights.map((i) => `  [${i.type}] ${i.messageForModel}`).join("\n")}`
   );
 }
 

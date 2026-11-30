@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { Users, Package, AlertTriangle, Loader2, RefreshCw, ExternalLink, ShieldAlert, Zap, Info, CalendarRange, TrendingUp, Megaphone, ChevronDown, ChevronUp, DollarSign, Crown } from "lucide-react";
+import { Users, Package, AlertTriangle, Loader2, RefreshCw, ExternalLink, ShieldAlert, Zap, Info, CalendarRange, TrendingUp, Megaphone, ChevronDown, ChevronUp, DollarSign } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 // ────────────────────────────────────────────────────────────
-// Weekly AI Recommendations Component (Pro plan only)
+// Weekly AI Recommendations Component (salons with AI access)
 // ────────────────────────────────────────────────────────────
 
 interface WeeklyRecommendation {
@@ -97,7 +97,7 @@ export function WeeklyRecommendations() {
       const res = await fetch("/api/ai/business/weekly-recommendations");
       if (!res.ok) {
         if (res.status === 403) {
-          setError("not-pro");
+          setError("no-ai-access");
           return;
         }
         const err = await res.json().catch(() => ({ error: "Błąd serwera" }));
@@ -109,7 +109,7 @@ export function WeeklyRecommendations() {
       setDayBreakdown(json.dayBreakdown || []);
     } catch (e) {
       // Use functional updater to avoid stale closure over error state
-      setError(prev => prev === "not-pro" ? prev : (e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"));
+      setError(prev => prev === "no-ai-access" ? prev : (e instanceof Error ? e.message : "Wystąpił nieoczekiwany błąd"));
     } finally {
       setLoading(false);
     }
@@ -119,7 +119,7 @@ export function WeeklyRecommendations() {
     fetchWeeklyRecommendations();
   }, [fetchWeeklyRecommendations]);
 
-  if (error === "not-pro") return null;
+  if (error === "no-ai-access") return null;
 
   if (loading) {
     return (
@@ -159,10 +159,6 @@ export function WeeklyRecommendations() {
           <CardTitle className="flex items-center gap-2 text-lg">
             <CalendarRange className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             Plan tygodnia AI
-            <Badge variant="secondary" className="gap-1 text-[10px]">
-              <Crown className="h-3 w-3" />
-              Pro
-            </Badge>
           </CardTitle>
           <Button
             variant="outline"
