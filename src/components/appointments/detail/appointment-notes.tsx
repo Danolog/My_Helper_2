@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { FileText, Pencil, Save, X, Sparkles, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import {
   VisitSummaryAvailabilityNote,
@@ -61,7 +61,7 @@ export function AppointmentNotes({
         summaryAvailability.markDisabled();
         toast.error(disabledMessage);
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
-        toast.error("Podsumowanie AI dostepne tylko w Planie Pro");
+        toast.error(AI_ACCESS_REQUIRED_MESSAGE);
       } else {
         toast.error(data.error || "Nie udalo sie wygenerowac podsumowania");
       }
@@ -184,7 +184,6 @@ export function AppointmentNotes({
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-primary" />
                     <span className="font-semibold text-sm">Podsumowanie AI</span>
-                    <Badge variant="secondary" className="text-xs">Pro</Badge>
                   </div>
                   <div className="flex items-center gap-1">
                     <Button

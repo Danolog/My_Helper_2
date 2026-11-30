@@ -16,6 +16,13 @@ type SubscriptionState = {
   error: string | null;
   isProPlan: boolean;
   isBasicPlan: boolean;
+  /**
+   * Czy salon ma dostęp do funkcji AI — pole `aiAvailable` z serwera, liczone
+   * tą samą regułą co bramka tras AI. Klient nie liczy dostępu sam (ani z planu,
+   * ani z katalogu planów). Brak pola, inna wartość niż `true` albo błąd
+   * odczytu = brak dostępu.
+   */
+  aiAvailable: boolean;
   isTrialing: boolean;
   trialEndsAt: string | null;
   trialDaysRemaining: number | null;
@@ -33,6 +40,7 @@ export function useSubscription(): SubscriptionState {
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
   // Plan efektywny z serwera (getCurrentPlan); `plan` to zapisany plan.
   const [effectivePlanSlug, setEffectivePlanSlug] = useState<string | null>(null);
+  const [aiAvailable, setAiAvailable] = useState(false);
 
   useEffect(() => {
     async function fetchPlan() {
@@ -41,6 +49,7 @@ export function useSubscription(): SubscriptionState {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         setEffectivePlanSlug(typeof data.effectivePlanSlug === "string" ? data.effectivePlanSlug : null);
+        setAiAvailable(data.aiAvailable === true);
         if (data.plan) {
           setPlan({
             slug: data.plan.slug,
@@ -59,6 +68,7 @@ export function useSubscription(): SubscriptionState {
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Nie udalo sie pobrac planu");
+        setAiAvailable(false);
         setPlan({ slug: PLANS.basic.slug, name: PLANS.basic.name, priceMonthly: String(PLANS.basic.priceMonthly) + ".00", features: [] });
       } finally {
         setLoading(false);
@@ -82,6 +92,7 @@ export function useSubscription(): SubscriptionState {
     // Tylko plan efektywny; brak pola albo inna wartosc = Basic (fail-closed).
     isProPlan: effectivePlanSlug === "pro",
     isBasicPlan: effectivePlanSlug !== "pro",
+    aiAvailable,
     isTrialing,
     trialEndsAt,
     trialDaysRemaining,

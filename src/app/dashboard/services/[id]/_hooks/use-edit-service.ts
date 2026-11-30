@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import type { ServiceDetail } from "../_types";
 
@@ -148,7 +149,7 @@ export function useEditService({
       const data = await res.json();
 
       if (res.status === 403 && data.code === "PLAN_UPGRADE_REQUIRED") {
-        toast.error("Generowanie opisow AI wymaga Planu Pro");
+        toast.error(AI_ACCESS_REQUIRED_MESSAGE);
         return;
       }
 

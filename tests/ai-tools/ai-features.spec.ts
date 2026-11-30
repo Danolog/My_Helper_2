@@ -28,10 +28,10 @@ const FROZEN_PAGES = [
 ];
 
 // ---------------------------------------------------------------------------
-// Flow 6: AI Tools — Pro Plan (P2)
+// Flow 6: AI Tools — dostęp do AI (P2)
 // ---------------------------------------------------------------------------
 
-test.describe('Flow 6: AI Tools (Pro Plan)', () => {
+test.describe('Flow 6: AI Tools', () => {
   // Auth handled by storageState — no login needed
 
   // ── Happy path ──────────────────────────────────────────────────────────
@@ -52,7 +52,7 @@ test.describe('Flow 6: AI Tools (Pro Plan)', () => {
       await page.goto('/dashboard/ai-assistant/business');
       await page.waitForLoadState('domcontentloaded');
 
-      // Should show chat interface or Pro gate
+      // Should show chat interface or the AI access gate
       await expect(
         page.getByText(/biznes|business|czat|chat|pro/i).first()
       ).toBeVisible({ timeout: 5000 });
@@ -100,15 +100,15 @@ test.describe('Flow 6: AI Tools (Pro Plan)', () => {
       ).toBeVisible({ timeout: 5000 });
     });
 
-    test('should show AI chat input for Pro users', { tag: '@full' }, async ({ page }) => {
+    test('should show AI chat input for salons with AI access', { tag: '@full' }, async ({ page }) => {
       await page.goto('/dashboard/ai-assistant/business');
       await page.waitForLoadState('domcontentloaded');
 
-      // Chat input field or Pro gate should be present
+      // Chat input field or the AI access gate should be present
       const chatInput = page.locator(
         'textarea, input[type="text"][placeholder*="pytanie"], input[placeholder*="wpisz"], input[placeholder*="message"]'
       ).first();
-      const proGate = page.getByText('Funkcje AI nie są jeszcze dostępne w Twoim planie.');
+      const proGate = page.getByText('Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.');
 
       await expect(
         chatInput.or(proGate).first()
@@ -119,15 +119,15 @@ test.describe('Flow 6: AI Tools (Pro Plan)', () => {
   // ── Error path ──────────────────────────────────────────────────────────
 
   test.describe('Error path', () => {
-    test('should show Pro plan gate for Basic plan users', { tag: '@full' }, async ({ page }) => {
-      // If user is on Basic plan, AI features should show the gate message
+    test('should show the AI access gate for salons without AI access', { tag: '@full' }, async ({ page }) => {
+      // Without AI access, AI features should show the gate message
       await page.goto('/dashboard/ai-assistant/business');
       await page.waitForLoadState('domcontentloaded');
 
-      // Should either show chat (Pro user) or the gate message (Basic user)
+      // Should either show chat (AI access) or the gate message (no AI access)
       await expect(
         page.getByText(/czat|chat/i).first()
-          .or(page.getByText('Funkcje AI nie są jeszcze dostępne w Twoim planie.'))
+          .or(page.getByText('Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.'))
           .first()
       ).toBeVisible({ timeout: 5000 });
     });

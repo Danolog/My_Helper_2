@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscription } from "@/hooks/use-subscription";
+import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 
 type ProPlanGateProps = {
   /** The name of the blocked feature (e.g., "Asystent AI") */
@@ -18,22 +19,23 @@ type ProPlanGateProps = {
   featureDescription: string;
   /** List of feature benefits; accepted from callers but not rendered */
   proBenefits?: string[];
-  /** Content to show when user has Pro plan */
+  /** Content to show when the salon has AI access */
   children: React.ReactNode;
 };
 
 /**
- * A gating component that blocks access to AI features when `isProPlan` is false.
- * Shows the feature name, its description and a message that AI features are
- * not available in the current plan.
- * Renders children normally when `isProPlan` is true.
+ * Bramka stron AI. Dostęp wyłącznie według `aiAvailable` z serwera (ta sama
+ * reguła co bramka tras AI), nie według planu. Podczas ładowania pokazuje
+ * szkielet, a treść AI dopiero po potwierdzeniu dostępu — bez migotania.
+ * Bez dostępu: nazwa i opis funkcji oraz informacja, co daje dostęp.
+ * Nazwa komponentu jest historyczna (AI było kiedyś tylko w planie Pro).
  */
 export function ProPlanGate({
   featureName,
   featureDescription,
   children,
 }: ProPlanGateProps) {
-  const { isProPlan, loading } = useSubscription();
+  const { aiAvailable, loading } = useSubscription();
 
   if (loading) {
     return (
@@ -44,11 +46,11 @@ export function ProPlanGate({
     );
   }
 
-  if (isProPlan) {
+  if (aiAvailable === true) {
     return <>{children}</>;
   }
 
-  // No Pro plan - show the feature and the unavailability message
+  // Brak dostępu do AI (także brak pola albo błąd odczytu)
   return (
     <div className="container mx-auto p-6">
       <div className="max-w-2xl mx-auto">
@@ -65,7 +67,7 @@ export function ProPlanGate({
           <CardContent className="space-y-6">
             <div className="text-center space-y-3">
               <p className="text-sm text-muted-foreground">
-                Funkcje AI nie są jeszcze dostępne w Twoim planie.
+                {AI_ACCESS_REQUIRED_MESSAGE}
               </p>
             </div>
           </CardContent>
