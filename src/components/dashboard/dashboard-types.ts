@@ -78,14 +78,20 @@ export function formatTime(isoString: string): string {
 // Status badge color mapping
 // ────────────────────────────────────────────────────────────
 
-// Same token per status as the calendar blocks (calendar-event.tsx). Token text on
-// its own /15 island passes 4.5:1 in both themes (__tests__/lib/theme-contrast.test.ts).
+// Same token per status as the calendar blocks (calendar-event.tsx), same opaque surface:
+// 15% of the token mixed into --card. Opaque on purpose: the badge also sits on the
+// highlighted "next visit" row (--accent), and a translucent tint would take its colour
+// from whatever is underneath. The explicit hover: repeats the surface because
+// Badge variant="secondary" brings hover:bg-secondary/80, which twMerge keeps otherwise.
+// Contrast (text-foreground on this surface, both themes) is pinned in
+// __tests__/lib/theme-contrast.test.ts; token parity with the calendar in
+// __tests__/lib/status-styles-parity.test.ts.
 export const STATUS_STYLES: Record<string, string> = {
-  scheduled: "bg-warning/15 text-warning",
-  confirmed: "bg-info/15 text-info",
-  completed: "bg-success/15 text-success",
-  cancelled: "bg-muted text-muted-foreground line-through",
-  no_show: "bg-destructive/15 text-destructive",
+  scheduled: "bg-[color:color-mix(in_srgb,var(--warning)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--warning)_15%,var(--card))] text-foreground",
+  confirmed: "bg-[color:color-mix(in_srgb,var(--info)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--info)_15%,var(--card))] text-foreground",
+  completed: "bg-[color:color-mix(in_srgb,var(--success)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--success)_15%,var(--card))] text-foreground",
+  cancelled: "bg-muted hover:bg-muted text-muted-foreground line-through",
+  no_show: "bg-[color:color-mix(in_srgb,var(--destructive)_15%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--destructive)_15%,var(--card))] text-foreground",
 };
 
 export const STATUS_LABELS: Record<string, string> = {

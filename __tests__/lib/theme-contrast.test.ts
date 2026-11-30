@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { STATUS_STYLES } from "../../src/components/dashboard/dashboard-types";
 
 const WCAG_AA_TEXT = 4.5;
 const CSS_PATH = path.resolve(__dirname, "../../src/app/globals.css");
@@ -262,6 +263,49 @@ describe.each([
 
   it("ikona zadatku (--warning na --card) ma co najmniej 3:1 (element graficzny)", () => {
     expect(contrastRatio(token(tokens, "warning"), token(tokens, "card"))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// Odznaki statusu na ekranie „Dziś” (STATUS_STYLES): tło to ta sama nieprzezroczysta
+// mieszanka co blok w kalendarzu, więc nie zależy od wiersza pod spodem (--card, --background
+// ani --accent wiersza „następna wizyta”). Test czyta faktyczne klasy, nie kopię liczb.
+const SURFACE_RE = /(^|\s)(hover:)?bg-\[color:color-mix\(in_srgb,var\(--([\w-]+)\)_(\d+)%,var\(--([\w-]+)\)\)\]/g;
+
+function badgeSurface(classes: string, hover: boolean): string | null {
+  for (const m of classes.matchAll(SURFACE_RE)) {
+    if (Boolean(m[2]) === hover) return m[0].trim();
+  }
+  return null;
+}
+
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: odznaki statusu na ekranie „Dziś”", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it.each(Object.keys(STATUS_STYLES))("odznaka %s ma tekst na swoim tle ≥ 4,5:1, także po najechaniu", (status) => {
+    const classes = STATUS_STYLES[status] ?? "";
+    // Brak klas z kryciem (bg-x/15): kontrast zależałby od wiersza pod odznaką.
+    expect(classes).not.toMatch(/(^|\s)(hover:)?bg-[\w-]+\/\d+/);
+
+    const textToken = classes.includes("text-muted-foreground") ? "muted-foreground" : "foreground";
+    for (const hover of [false, true]) {
+      const surface = badgeSurface(classes, hover);
+      let background: string;
+      if (surface) {
+        const m = /var\(--([\w-]+)\)_(\d+)%,var\(--([\w-]+)\)/.exec(surface);
+        background = mixHex(token(tokens, m![1]!), Number(m![2]) / 100, token(tokens, m![3]!));
+      } else {
+        const solid = new RegExp(`(^|\\s)${hover ? "hover:" : ""}bg-([\\w-]+)(?=\\s|$)`).exec(classes);
+        expect(solid, `${status}: brak ${hover ? "hover:" : ""}tła`).not.toBeNull();
+        background = token(tokens, solid![2]!);
+      }
+      const ratio = contrastRatio(token(tokens, textToken), background);
+      expect(ratio, `${status}${hover ? " hover" : ""}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+        WCAG_AA_TEXT,
+      );
+    }
   });
 });
 
