@@ -36,7 +36,7 @@ export function PayrollHeader({
       </Button>
       <div className="flex-1">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Wallet className="h-6 w-6 text-emerald-600" />
+          <Wallet className="h-6 w-6 text-success" />
           Raport wynagrodzeń
         </h1>
         <p className="text-muted-foreground text-sm">

@@ -40,7 +40,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <DollarSign className="h-5 w-5 text-green-600" />
+              <DollarSign className="h-5 w-5 text-success" />
               {parseFloat(summary.totalRevenue).toFixed(2)} PLN
             </div>
           </CardContent>
@@ -53,7 +53,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <TrendingUp className="h-5 w-5 text-blue-600" />
+              <TrendingUp className="h-5 w-5 text-info" />
               {summary.totalAppointments}
             </div>
           </CardContent>
@@ -66,7 +66,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <BarChart3 className="h-5 w-5 text-purple-600" />
+              <BarChart3 className="h-5 w-5 text-chart-4" />
               {parseFloat(summary.avgRevenuePerAppointment).toFixed(2)}{" "}
               PLN
             </div>
@@ -80,7 +80,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <Percent className="h-5 w-5 text-orange-600" />
+              <Percent className="h-5 w-5 text-warning" />
               {parseFloat(summary.totalDiscount).toFixed(2)} PLN
             </div>
           </CardContent>
@@ -117,7 +117,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
                       {REVENUE_METHOD_LABELS[row.method]}
                     </td>
                     <td className="py-3 px-2 text-right">{row.count}</td>
-                    <td className="py-3 px-2 text-right font-medium text-green-700">
+                    <td className="py-3 px-2 text-right font-medium text-success">
                       {parseFloat(row.revenue).toFixed(2)} PLN
                     </td>
                     <td className="py-3 px-2 text-right">{row.share}%</td>

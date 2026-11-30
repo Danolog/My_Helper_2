@@ -522,7 +522,7 @@ export default function DesignSystemPage() {
             </CardContent>
           </Card>
 
-          {/* DM Sans card */}
+          {/* Figtree card */}
           <Card className="overflow-hidden">
             <CardHeader className="pb-4">
               <p
@@ -532,7 +532,7 @@ export default function DesignSystemPage() {
                 Aa
               </p>
               <CardTitle className="font-[family-name:var(--font-playfair)] text-2xl">
-                DM Sans
+                Figtree
               </CardTitle>
               <CardDescription>
                 A clean, geometric sans-serif for body copy, UI elements, and
@@ -606,7 +606,7 @@ export default function DesignSystemPage() {
                 Section Label
               </span>
               <Badge variant="outline" className="text-[10px] px-2 py-0">
-                DM Sans 600
+                Figtree 600
               </Badge>
             </div>
             <p
@@ -624,7 +624,7 @@ export default function DesignSystemPage() {
                 Body Large
               </span>
               <Badge variant="outline" className="text-[10px] px-2 py-0">
-                DM Sans 400
+                Figtree 400
               </Badge>
             </div>
             <p className="font-[family-name:var(--font-figtree)] text-lg leading-relaxed max-w-2xl">
@@ -641,7 +641,7 @@ export default function DesignSystemPage() {
                 Body
               </span>
               <Badge variant="outline" className="text-[10px] px-2 py-0">
-                DM Sans 400
+                Figtree 400
               </Badge>
             </div>
             <p className="font-[family-name:var(--font-figtree)] text-base leading-relaxed max-w-2xl">
@@ -658,7 +658,7 @@ export default function DesignSystemPage() {
                 Caption
               </span>
               <Badge variant="outline" className="text-[10px] px-2 py-0">
-                DM Sans 400
+                Figtree 400
               </Badge>
             </div>
             <p className="font-[family-name:var(--font-figtree)] text-sm" style={{ color: "#6B5B4D" }}>

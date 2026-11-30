@@ -65,7 +65,7 @@ function ServicesPageInner() {
   return (
     <PageShell
       title="Usługi"
-      description="Zarządzaj oferta usług salonu"
+      description="Zarządzaj ofertą usług salonu"
       icon={Scissors}
       width="narrow"
       actions={

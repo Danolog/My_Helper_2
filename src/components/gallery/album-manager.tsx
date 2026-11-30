@@ -411,7 +411,7 @@ export function AlbumManager({
                       e.stopPropagation();
                       setDeleteAlbumConfirm(album);
                     }}
-                    className="absolute top-2 right-2 bg-red-500/80 text-white p-1.5 rounded hover:bg-red-600/90 transition-colors opacity-0 group-hover:opacity-100"
+                    className="absolute top-2 right-2 bg-destructive/80 text-destructive-foreground p-1.5 rounded hover:bg-destructive/90 transition-colors opacity-0 group-hover:opacity-100"
                     title="Usun album"
                   >
                     <Trash2 className="w-4 h-4" />

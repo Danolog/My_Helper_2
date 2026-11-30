@@ -60,7 +60,7 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
                     <td className="py-3 px-2 text-right">
                       {svc.count}
                     </td>
-                    <td className="py-3 px-2 text-right font-medium text-green-700">
+                    <td className="py-3 px-2 text-right font-medium text-success">
                       {parseFloat(svc.revenue).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
@@ -70,7 +70,7 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
                       <div className="flex items-center justify-end gap-2">
                         <div className="w-16 bg-muted rounded-full h-2">
                           <div
-                            className="bg-green-500 h-2 rounded-full"
+                            className="bg-success h-2 rounded-full"
                             style={{
                               width: `${Math.min(parseFloat(svc.share), 100)}%`,
                             }}
@@ -90,7 +90,7 @@ export function ServiceBreakdownTab({ reportData }: ServiceBreakdownTabProps) {
                   <td className="py-3 px-2 text-right">
                     {reportData.summary.totalAppointments}
                   </td>
-                  <td className="py-3 px-2 text-right text-green-700">
+                  <td className="py-3 px-2 text-right text-success">
                     {parseFloat(
                       reportData.summary.totalRevenue,
                     ).toFixed(2)}{" "}

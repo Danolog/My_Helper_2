@@ -30,7 +30,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <Banknote className="h-5 w-5 text-emerald-600" />
+              <Banknote className="h-5 w-5 text-success" />
               {parseFloat(summary.totalCommission).toFixed(2)}{" "}
               zł
             </div>
@@ -44,7 +44,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <AlertCircle className="h-5 w-5 text-orange-600" />
+              <AlertCircle className="h-5 w-5 text-warning" />
               {parseFloat(summary.unpaidCommission).toFixed(2)}{" "}
               zł
             </div>
@@ -58,7 +58,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              <CheckCircle2 className="h-5 w-5 text-success" />
               {parseFloat(summary.paidCommission).toFixed(2)}{" "}
               zł
             </div>
@@ -72,7 +72,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <Clock className="h-5 w-5 text-blue-600" />
+              <Clock className="h-5 w-5 text-info" />
               {summary.totalHoursWorked}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -92,7 +92,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
-              <DollarSign className="h-5 w-5 text-green-600" />
+              <DollarSign className="h-5 w-5 text-success" />
               {parseFloat(summary.totalRevenue).toFixed(2)} zł
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -108,7 +108,7 @@ export function PayrollSummary({ reportData }: PayrollSummaryProps) {
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold flex items-center gap-1">
-              <Users className="h-5 w-5 text-purple-600" />
+              <Users className="h-5 w-5 text-chart-4" />
               {byEmployee.length}
             </div>
             <p className="text-xs text-muted-foreground mt-1">

@@ -17,6 +17,12 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -24,6 +30,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
+  --color-chart-4-foreground: var(--chart-4-foreground);
   --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -34,16 +41,12 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   /* Supplementary design tokens */
-  --color-rose: var(--rose);
-  --color-rose-light: var(--rose-light);
   --color-sage: var(--sage);
   --color-sage-light: var(--sage-light);
   --color-gold: var(--gold);
   --color-gold-light: var(--gold-light);
   --color-burgundy: var(--burgundy);
-  --color-cream: var(--cream);
   --color-blush: var(--blush);
-  --color-rose-gold: var(--rose-gold);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -81,6 +84,13 @@
   --accent-foreground: #8E3B20;
   --destructive: #B42318;
   --destructive-foreground: #FFFFFF;
+  /* Statusy (AA ≥ 4,5:1 jako tekst na tle i karcie oraz pod tekstem *-foreground) */
+  --success: #166534;
+  --success-foreground: #FFFFFF;
+  --warning: #8A5200;
+  --warning-foreground: #FFFFFF;
+  --info: #1D4E89;
+  --info-foreground: #FFFFFF;
   /* Obramowania dekoracyjne (ok. 1,4:1); pola formularzy wyraźniejsze */
   --border: #E6DCD0;
   --input: #D9CBBB;
@@ -92,20 +102,17 @@
   --chart-3: #5B7F57;
   /* Szałwia */
   --chart-4: #7A5C8E;
+  --chart-4-foreground: #FFFFFF;
   /* Śliwka */
   --chart-5: #6B5D52;
   /* Ciepły brąz */
   /* Supplementary Terracotta Palette */
-  --rose: oklch(0.65 0.10 45);
-  --rose-light: oklch(0.80 0.06 45);
   --sage: oklch(0.60 0.12 145);
   --sage-light: oklch(0.85 0.06 145);
   --gold: oklch(0.73 0.14 80);
   --gold-light: oklch(0.88 0.08 80);
   --burgundy: oklch(0.38 0.08 45);
-  --cream: oklch(0.98 0.01 75);
   --blush: oklch(0.92 0.03 55);
-  --rose-gold: oklch(0.70 0.10 45);
   /* Sidebar — biała powierzchnia jak karty, aktywna pozycja na akcencie miękkim */
   --sidebar: #FFFFFF;
   --sidebar-foreground: #2A211B;
@@ -143,6 +150,12 @@
      przycisku (button.tsx kładzie ją z kryciem 60% — biały ma tam 5,78:1) */
   --destructive: #EF7A6E;
   --destructive-foreground: #2A1810;
+  --success: #86D39A;
+  --success-foreground: #0F2418;
+  --warning: #E8C07A;
+  --warning-foreground: #2A1810;
+  --info: #8DB8EA;
+  --info-foreground: #0E1B2E;
   --border: #3D3343;
   --input: #4A3F50;
   --ring: #F0B7A0;
@@ -151,18 +164,15 @@
   --chart-2: #E8C07A;
   --chart-3: #9CC49A;
   --chart-4: #C3A3D6;
+  --chart-4-foreground: #1F1426;
   --chart-5: #B9ADB6;
   /* Supplementary dark */
-  --rose: oklch(0.65 0.08 45);
-  --rose-light: oklch(0.50 0.06 45);
   --sage: oklch(0.50 0.08 145);
   --sage-light: oklch(0.35 0.05 145);
   --gold: oklch(0.73 0.12 80);
   --gold-light: oklch(0.55 0.08 80);
   --burgundy: oklch(0.45 0.06 45);
-  --cream: oklch(0.14 0.02 50);
   --blush: oklch(0.24 0.02 50);
-  --rose-gold: oklch(0.70 0.08 50);
   /* Sidebar — o ton jaśniejszy od tła, ciemniejszy od kart */
   --sidebar: #1D1820;
   --sidebar-foreground: #F5EFF3;

@@ -91,7 +91,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span
                 className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                  isCritical ? "bg-red-600 text-white" : "bg-orange-500 text-white"
+                  isCritical ? "bg-destructive text-destructive-foreground" : "bg-warning text-warning-foreground"
                 }`}
               >
                 {isCritical ? "Krytyczny" : "Ostrzezenie"}
@@ -295,7 +295,7 @@ export function ReviewAlerts() {
           </p>
           <div className="flex items-center gap-1.5">
             {criticalCount > 0 && (
-              <Badge className="bg-red-600 text-white text-[10px] px-1.5 py-0">
+              <Badge className="bg-destructive text-destructive-foreground text-[10px] px-1.5 py-0">
                 {criticalCount} krytycznych
               </Badge>
             )}

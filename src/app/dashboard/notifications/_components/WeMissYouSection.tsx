@@ -89,7 +89,7 @@ export function WeMissYouSection({
               size="sm"
               onClick={onSendWeMissYou}
               disabled={sendingWeMissYou}
-              className="bg-amber-600 hover:bg-amber-700 text-white"
+              className="bg-warning hover:bg-warning/90 text-warning-foreground"
               data-testid="send-we-miss-you-btn"
             >
               <Send className="h-4 w-4 mr-1" />

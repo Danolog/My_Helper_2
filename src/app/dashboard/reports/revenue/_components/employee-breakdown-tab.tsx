@@ -57,7 +57,7 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
                     <td className="py-3 px-2 text-right">
                       {emp.count}
                     </td>
-                    <td className="py-3 px-2 text-right font-medium text-green-700">
+                    <td className="py-3 px-2 text-right font-medium text-success">
                       {parseFloat(emp.revenue).toFixed(2)} zł
                     </td>
                     <td className="py-3 px-2 text-right">
@@ -67,7 +67,7 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
                       <div className="flex items-center justify-end gap-2">
                         <div className="w-16 bg-muted rounded-full h-2">
                           <div
-                            className="bg-blue-500 h-2 rounded-full"
+                            className="bg-info h-2 rounded-full"
                             style={{
                               width: `${Math.min(parseFloat(emp.share), 100)}%`,
                             }}
@@ -87,7 +87,7 @@ export function EmployeeBreakdownTab({ reportData }: EmployeeBreakdownTabProps) 
                   <td className="py-3 px-2 text-right">
                     {reportData.summary.totalAppointments}
                   </td>
-                  <td className="py-3 px-2 text-right text-green-700">
+                  <td className="py-3 px-2 text-right text-success">
                     {parseFloat(
                       reportData.summary.totalRevenue,
                     ).toFixed(2)}{" "}

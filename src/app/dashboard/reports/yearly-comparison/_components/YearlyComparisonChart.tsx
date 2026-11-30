@@ -24,12 +24,12 @@ function getChangeColor(
   direction: "up" | "down" | "neutral",
   metricKey: string
 ): string {
-  if (direction === "neutral") return "text-gray-500";
+  if (direction === "neutral") return "text-muted-foreground";
   const isInverse = INVERSE_METRICS.has(metricKey);
   if (direction === "up") {
-    return isInverse ? "text-red-600" : "text-green-600";
+    return isInverse ? "text-destructive" : "text-success";
   }
-  return isInverse ? "text-green-600" : "text-red-600";
+  return isInverse ? "text-success" : "text-destructive";
 }
 
 function getChangeIcon(direction: "up" | "down" | "neutral") {
@@ -51,35 +51,35 @@ export const METRIC_CONFIGS: MetricConfig[] = [
     key: "totalRevenue",
     label: "Przychód roczny",
     icon: DollarSign,
-    iconColor: "text-green-600",
+    iconColor: "text-success",
     format: (v) => `${parseFloat(String(v)).toFixed(2)} zł`,
   },
   {
     key: "totalAppointments",
     label: "Wizyty",
     icon: TrendingUp,
-    iconColor: "text-blue-600",
+    iconColor: "text-info",
     format: (v) => String(v),
   },
   {
     key: "avgRevenuePerAppointment",
     label: "Średnia / wizytę",
     icon: BarChart3,
-    iconColor: "text-purple-600",
+    iconColor: "text-chart-4",
     format: (v) => `${parseFloat(String(v)).toFixed(2)} zł`,
   },
   {
     key: "totalCancellations",
     label: "Anulacje",
     icon: XCircle,
-    iconColor: "text-red-600",
+    iconColor: "text-destructive",
     format: (v) => String(v),
   },
   {
     key: "cancellationRate",
     label: "Wskaźnik anulacji",
     icon: Percent,
-    iconColor: "text-orange-600",
+    iconColor: "text-warning",
     format: (v) => `${parseFloat(String(v)).toFixed(1)}%`,
   },
   {
@@ -190,7 +190,7 @@ export function YearlyComparisonChart({ comparisonData }: YearlyComparisonChartP
                     </span>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-center gap-1 text-sm text-gray-500">
+                  <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground">
                     <Minus className="h-4 w-4" />
                     <span>Brak danych</span>
                   </div>
@@ -207,7 +207,7 @@ export function YearlyComparisonChart({ comparisonData }: YearlyComparisonChartP
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Scissors className="h-4 w-4 text-purple-600" />
+              <Scissors className="h-4 w-4 text-chart-4" />
               Najpopularniejsza usługa
             </CardTitle>
           </CardHeader>
@@ -259,7 +259,7 @@ export function YearlyComparisonChart({ comparisonData }: YearlyComparisonChartP
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Users className="h-4 w-4 text-blue-600" />
+              <Users className="h-4 w-4 text-info" />
               Najbardziej zapracowany pracownik
             </CardTitle>
           </CardHeader>

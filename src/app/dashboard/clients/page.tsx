@@ -93,7 +93,7 @@ function ClientsPageInner() {
   return (
     <PageShell
       title="Klienci"
-      description="Zarządzaj baza klientów salonu"
+      description="Zarządzaj bazą klientów salonu"
       icon={Users}
       width="narrow"
       actions={

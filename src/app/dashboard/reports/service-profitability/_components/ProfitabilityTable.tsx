@@ -73,19 +73,19 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                       <td className="py-3 px-2 text-right">
                         {svc.appointmentCount}
                       </td>
-                      <td className="py-3 px-2 text-right font-medium text-green-700">
+                      <td className="py-3 px-2 text-right font-medium text-success">
                         {parseFloat(svc.totalRevenue).toFixed(2)} zł
                       </td>
-                      <td className="py-3 px-2 text-right text-orange-600">
+                      <td className="py-3 px-2 text-right text-warning">
                         {parseFloat(svc.totalMaterialCost).toFixed(2)}{" "}
                         zł
                       </td>
-                      <td className="py-3 px-2 text-right text-blue-600">
+                      <td className="py-3 px-2 text-right text-info">
                         {parseFloat(svc.totalLaborCost).toFixed(2)} zł
                       </td>
                       <td
                         className={`py-3 px-2 text-right font-medium ${
-                          profit >= 0 ? "text-green-700" : "text-red-600"
+                          profit >= 0 ? "text-success" : "text-destructive"
                         }`}
                       >
                         {parseFloat(svc.totalProfit).toFixed(2)} zł
@@ -110,19 +110,19 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                   <td className="py-3 px-2 text-right">
                     {reportData.summary.totalAppointments}
                   </td>
-                  <td className="py-3 px-2 text-right text-green-700">
+                  <td className="py-3 px-2 text-right text-success">
                     {parseFloat(
                       reportData.summary.totalRevenue
                     ).toFixed(2)}{" "}
                     zł
                   </td>
-                  <td className="py-3 px-2 text-right text-orange-600">
+                  <td className="py-3 px-2 text-right text-warning">
                     {parseFloat(
                       reportData.summary.totalMaterialCost
                     ).toFixed(2)}{" "}
                     zł
                   </td>
-                  <td className="py-3 px-2 text-right text-blue-600">
+                  <td className="py-3 px-2 text-right text-info">
                     {parseFloat(
                       reportData.summary.totalLaborCost
                     ).toFixed(2)}{" "}
@@ -131,8 +131,8 @@ export function ProfitabilityTable({ reportData }: ProfitabilityTableProps) {
                   <td
                     className={`py-3 px-2 text-right ${
                       parseFloat(reportData.summary.totalProfit) >= 0
-                        ? "text-green-700"
-                        : "text-red-600"
+                        ? "text-success"
+                        : "text-destructive"
                     }`}
                   >
                     {parseFloat(

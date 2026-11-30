@@ -19,7 +19,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1">
-            <TrendingUp className="h-5 w-5 text-blue-600" />
+            <TrendingUp className="h-5 w-5 text-info" />
             {reportData.summary.totalBookings}
           </div>
         </CardContent>
@@ -32,7 +32,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1">
-            <Users className="h-5 w-5 text-purple-600" />
+            <Users className="h-5 w-5 text-chart-4" />
             {reportData.summary.totalEmployees}
           </div>
         </CardContent>
@@ -45,7 +45,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1">
-            <Heart className="h-5 w-5 text-red-500" />
+            <Heart className="h-5 w-5 text-destructive" />
             {reportData.summary.avgRetentionRate}%
           </div>
         </CardContent>
@@ -58,7 +58,7 @@ export function PopularityFilters({ reportData }: PopularityFiltersProps) {
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold flex items-center gap-1">
-            <Star className="h-5 w-5 fill-yellow-400 text-yellow-400" />
+            <Star className="h-5 w-5 fill-warning text-warning" />
             {parseFloat(reportData.summary.avgRating).toFixed(1)} / 5
           </div>
         </CardContent>

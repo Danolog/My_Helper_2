@@ -64,11 +64,11 @@ export type ActiveTab = "summary" | "details";
 
 /** Get Tailwind text color class based on profit margin severity */
 export function getMarginColor(margin: number): string {
-  if (margin >= 70) return "text-green-700";
-  if (margin >= 50) return "text-green-600";
-  if (margin >= 30) return "text-yellow-600";
-  if (margin >= 0) return "text-orange-600";
-  return "text-red-600";
+  if (margin >= 70) return "text-success";
+  if (margin >= 50) return "text-success";
+  if (margin >= 30) return "text-warning";
+  if (margin >= 0) return "text-warning";
+  return "text-destructive";
 }
 
 /** Format a date string to Polish locale with date and time */
