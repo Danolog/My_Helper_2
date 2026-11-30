@@ -15,16 +15,54 @@ import { NO_CATEGORY } from "../_types";
 import type { Service, ServiceCategory } from "../_types";
 
 /** Format a price string to two decimal places */
-function formatPrice(price: string): string {
+export function formatPrice(price: string): string {
   return parseFloat(price).toFixed(2);
 }
 
 /** Format a duration in minutes to a human-readable string */
-function formatDuration(minutes: number): string {
+export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
   const hrs = Math.floor(minutes / 60);
   const mins = minutes % 60;
   return mins > 0 ? `${hrs}h ${mins}min` : `${hrs}h`;
+}
+
+interface ServiceCategoryAssignProps {
+  service: Service;
+  categories: ServiceCategory[];
+  onAssignCategory: (serviceId: string, categoryId: string | null) => Promise<void>;
+}
+
+/** Szybkie przypisanie kategorii — wspólne dla karty (telefon) i wiersza tabeli. */
+export function ServiceCategoryAssign({
+  service,
+  categories,
+  onAssignCategory,
+}: ServiceCategoryAssignProps) {
+  return (
+    <Select
+      value={service.categoryId || NO_CATEGORY}
+      onValueChange={(value) =>
+        onAssignCategory(service.id, value === NO_CATEGORY ? null : value)
+      }
+    >
+      <SelectTrigger
+        className="h-8 w-8 p-0 border-0 bg-transparent [&>svg]:hidden"
+        aria-label="Przypisz kategorię"
+        data-testid={`assign-category-${service.id}`}
+      >
+        <Tag className="h-4 w-4 text-muted-foreground" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_CATEGORY}>Bez kategorii</SelectItem>
+        {categories.map((cat) => (
+          <SelectItem key={cat.id} value={cat.id}>
+            {cat.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }
 
 interface ServiceCardProps {
@@ -81,27 +119,11 @@ export function ServiceCard({
             onClick={(e) => e.stopPropagation()}
             className="mr-1"
           >
-            <Select
-              value={service.categoryId || NO_CATEGORY}
-              onValueChange={(value) =>
-                onAssignCategory(service.id, value === NO_CATEGORY ? null : value)
-              }
-            >
-              <SelectTrigger
-                className="h-8 w-8 p-0 border-0 bg-transparent [&>svg]:hidden"
-                data-testid={`assign-category-${service.id}`}
-              >
-                <Tag className="h-4 w-4 text-muted-foreground" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NO_CATEGORY}>Bez kategorii</SelectItem>
-                {categories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ServiceCategoryAssign
+              service={service}
+              categories={categories}
+              onAssignCategory={onAssignCategory}
+            />
           </div>
           <Button
             variant="ghost"
@@ -111,6 +133,7 @@ export function ServiceCard({
               e.stopPropagation();
               onDelete(service);
             }}
+            aria-label="Usuń usługę"
             data-testid={`delete-service-${service.id}`}
           >
             <Trash2 className="h-4 w-4 text-destructive" />

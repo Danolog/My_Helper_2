@@ -136,6 +136,8 @@ function ProductsPageInner() {
               <ProductList
                 filteredProducts={products.filteredProducts}
                 totalCount={products.productsData.length}
+                sortBy={products.sortBy}
+                onSortChange={products.setSortBy}
                 onEdit={products.openEditDialog}
                 onDelete={(product) => {
                   products.setProductToDelete(product);

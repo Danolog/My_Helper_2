@@ -22,7 +22,7 @@ export function ProductCard({ product, onEdit, onDelete }: ProductCardProps) {
 
   return (
     <Card
-      className={`relative ${isLowStock ? "border-orange-300 dark:border-orange-700" : ""}`}
+      className={`relative ${isLowStock ? "border-warning/60" : ""}`}
       data-testid={`product-card-${product.id}`}
     >
       <CardHeader className="pb-3">
@@ -70,12 +70,12 @@ export function ProductCard({ product, onEdit, onDelete }: ProductCardProps) {
           <div className="flex justify-between items-center">
             <span className="text-sm text-muted-foreground">Stan:</span>
             <span
-              className={`text-sm font-medium ${isLowStock ? "text-orange-600" : ""}`}
+              className={`text-sm font-medium ${isLowStock ? "text-warning" : ""}`}
               data-testid="product-quantity"
             >
               {qty} {product.unit || "szt."}
               {isLowStock && (
-                <AlertTriangle className="inline h-3.5 w-3.5 ml-1 text-orange-500" />
+                <AlertTriangle className="inline h-3.5 w-3.5 ml-1 text-warning" />
               )}
             </span>
           </div>
