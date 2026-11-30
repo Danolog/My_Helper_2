@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio Urody Malwa — wizytówka, wariant B „Rejestr”</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.45;font-size:15px}
+a{color:inherit}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+.mk{font:12px/1.3 ui-monospace,Menlo,monospace;background:#FFF8D6;color:#3D3300;border-bottom:1px dashed #B8A440;padding:6px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mk b{font-weight:700}
+.mk button{border:1px solid #B8A440;border-radius:4px;padding:2px 8px;background:#fff;color:#3D3300}
+.mk button[aria-pressed=true]{background:#3D3300;color:#FFF8D6}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+body[data-stan=praca] .st-nowy{display:none!important}
+body[data-stan=nowy] .st-praca{display:none!important}
+
+:root{--bg:#F2F4F6;--surface:#FFFFFF;--text:#141A21;--muted:#55606D;--accent:#0D6B63;--on-accent:#FFFFFF;--border:#D6DCE3;--accent-soft:#E0F0EE;--accent-ink:#0A5A53}
+:root{--font:'IBM Plex Sans',system-ui,sans-serif;--accent-soft:color-mix(in srgb,var(--accent) 9%,#fff)}
+
+.ph{position:relative;overflow:hidden;background:#C9B6A3}
+.ph::after{content:attr(data-alt);position:absolute;left:8px;bottom:6px;font:11px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:4px}
+.ph-wnetrze{background:radial-gradient(circle at 75% 30%,#F3E3CF 0 14%,transparent 15%),linear-gradient(180deg,#D9C2A7 0 58%,#B89878 58% 100%),#CDB497}
+.ph-wnetrze::before{content:"";position:absolute;left:12%;top:22%;width:22%;height:46%;border-radius:50% 50% 6px 6px;background:#EFE4D6;box-shadow:inset 0 0 0 6px #B08D6B}
+.ph-wlosy{background:radial-gradient(ellipse at 50% 45%,#6B4429 0 28%,transparent 29%),radial-gradient(circle at 50% 75%,#E9CDB5 0 25%,transparent 26%),linear-gradient(160deg,#C7A588,#8F6A4E)}
+.ph-paznokcie{background:radial-gradient(ellipse at 30% 50%,#B84A5A 0 6%,transparent 7%),radial-gradient(ellipse at 42% 40%,#B84A5A 0 6%,transparent 7%),radial-gradient(ellipse at 54% 38%,#B84A5A 0 6%,transparent 7%),radial-gradient(ellipse at 45% 62%,#EAC9B4 0 30%,transparent 31%),linear-gradient(135deg,#F1E1D6,#D8BBA8)}
+.ph-brwi{background:radial-gradient(ellipse at 35% 45%,#4A3326 0 10%,transparent 11%),radial-gradient(ellipse at 65% 45%,#4A3326 0 10%,transparent 11%),radial-gradient(circle at 50% 55%,#EBCFB9 0 45%,transparent 46%),linear-gradient(180deg,#D8B89E,#BE9A7E)}
+.ph-zespol{background:radial-gradient(circle at 50% 38%,#E6C8AF 0 18%,transparent 19%),radial-gradient(ellipse at 50% 95%,#7F6554 0 40%,transparent 41%),linear-gradient(180deg,#D2BDA8,#B9A08A)}
+
+body{font-size:14px}
+.hd{background:var(--surface);border-bottom:1px solid var(--border)}
+.hd .in{max-width:1120px;margin:0 auto;padding:16px 24px 0;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center}
+.logo{width:56px;height:56px;border-radius:10px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:22px}
+h1{font-size:22px;font-weight:600}
+.sub{color:var(--muted);font-size:13px;display:flex;gap:12px;flex-wrap:wrap}
+.open{font-size:13px;color:var(--muted);text-align:right}
+.open b{color:var(--text)}
+.thumbs{display:flex;gap:6px}
+.thumbs .ph{width:72px;height:56px;border-radius:6px}
+.thumbs .ph::after{display:none}
+.tabs{max-width:1120px;margin:12px auto 0;padding:0 24px;display:flex;gap:4px}
+.tabs a{text-decoration:none;padding:10px 12px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent}
+.tabs a[aria-current]{color:var(--text);border-color:var(--accent);font-weight:600}
+.main{max-width:1120px;margin:0 auto;padding:20px 24px 64px;display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start}
+.search{display:flex;align-items:center;height:40px;border:1px solid #8A94A3;border-radius:6px;padding:0 12px;color:var(--muted);background:var(--surface);margin-bottom:14px}
+.grp{background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:14px;overflow:hidden}
+.grp h2{font-size:13px;font-weight:600;padding:10px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between}
+.grp h2 span{color:var(--muted);font-weight:400}
+.row{display:grid;grid-template-columns:1fr auto auto;gap:16px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--border)}
+.row:last-child{border-bottom:0}
+.row .n{font-weight:600}
+.row .d{color:var(--muted);font-size:12px}
+.row .p{font-weight:600;text-align:right;min-width:72px}
+.row.sel{background:var(--accent-soft)}
+.pick{height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--accent);color:var(--accent);font-weight:600;background:var(--surface)}
+.sel .pick{background:var(--accent);color:#fff}
+.sum{position:sticky;top:16px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.sum h2{font-size:13px;font-weight:600;padding:10px 14px;border-bottom:1px solid var(--border)}
+.stepper{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:12px 14px 0;font-size:12px;color:var(--muted)}
+.stepper span{border-top:3px solid var(--border);padding-top:6px}
+.stepper span.on{border-color:var(--accent);color:var(--text);font-weight:600}
+.sum .body{padding:12px 14px}
+.line{display:flex;justify-content:space-between;padding:6px 0}
+.line.tot{border-top:1px solid var(--border);margin-top:6px;padding-top:10px;font-weight:700}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.slots a{text-align:center;text-decoration:none;padding:8px 0;border:1px solid var(--border);border-radius:6px;font-weight:600}
+.slots a.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.lbl{font-size:12px;color:var(--muted);margin-top:8px}
+.go{width:100%;height:46px;border-radius:6px;background:var(--accent);color:#fff;font-weight:700;font-size:15px;margin-top:10px}
+.small{font-size:12px;color:var(--muted);margin-top:8px}
+.team{display:flex;gap:8px;margin:4px 0 8px;flex-wrap:wrap}
+.team button{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:4px 10px 4px 4px;font-size:13px}
+.team button i{width:24px;height:24px;border-radius:50%;background:#E3E7EC;font-style:normal;font-size:10px;display:grid;place-items:center;font-weight:600}
+.team button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.mbar{display:none}
+@media (max-width:760px){
+ .hd .in{grid-template-columns:auto 1fr;padding:12px 16px 0}
+ .logo{width:48px;height:48px;font-size:18px}
+ h1{font-size:18px}
+ .open{grid-column:1/-1;text-align:left}
+ .thumbs{grid-column:1/-1;overflow-x:auto}
+ .thumbs .ph{flex:0 0 96px;height:72px}
+ .tabs{padding:0 12px;overflow-x:auto}
+ .tabs a{white-space:nowrap}
+ .main{grid-template-columns:1fr;padding:12px 12px 100px}
+ .sum{display:none}
+ .row{grid-template-columns:1fr auto;gap:4px 12px}
+ .row .p{grid-row:1/3;grid-column:2;display:none}
+ .row .pick{grid-column:2;grid-row:1/3}
+ .row .d::after{content:" · " attr(data-p);font-weight:600;color:var(--text)}
+ .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:12px;align-items:center}
+ .mbar .m{flex:1;font-size:13px;color:var(--muted)}
+ .mbar .m b{display:block;color:var(--text);font-size:15px}
+ .mbar .go{width:auto;padding:0 22px;margin:0}
+}</style></head>
+<body>
+<div class="mk"><b>Makieta 3.1</b> · Wizytówka · wariant B „Rejestr” · motyw salonu: <button data-motyw="terakota">Terakota</button><button data-motyw="szalwia">Szałwia</button><button data-motyw="sliwka">Śliwka</button><button data-motyw="granat">Granat</button><button data-motyw="grafit">Grafit</button></div>
+<header class="hd"><div class="in">
+ <div class="logo" aria-hidden="true">M</div>
+ <div><h1>Studio Urody Malwa</h1><div class="sub"><span>ul. Szeroka 14, Toruń</span><span>★ 4,8 (36)</span><span>tel. 600 100 200</span></div></div>
+ <div class="open"><b>Otwarte do 19:00</b><br>pon.–pt. 9–19 · sob. 9–14</div>
+ <div class="thumbs" style="grid-column:1/-1"><div class="ph ph-wnetrze" role="img" aria-label="zdjęcie: wnętrze salonu"></div><div class="ph ph-wlosy" role="img" aria-label="zdjęcie: koloryzacja"></div><div class="ph ph-paznokcie" role="img" aria-label="zdjęcie: manicure hybrydowy"></div><div class="ph ph-brwi" role="img" aria-label="zdjęcie: henna brwi"></div></div>
+</div>
+<nav class="tabs" aria-label="Sekcje"><a href="#" aria-current="page">Usługi</a><a href="#">Zespół</a><a href="#">Opinie (36)</a><a href="#">Zdjęcia</a><a href="#">Informacje</a></nav></header>
+<div class="main">
+ <div>
+  <div class="search" role="search">Szukaj usługi, np. „manicure”</div>
+  <section class="grp" aria-label="Włosy"><h2>Włosy <span>3 usługi</span></h2><div class="row"><div><div class="n">Strzyżenie damskie</div><div class="d" data-p="120 zł">60 min</div></div><div class="p num">120 zł</div><button class="pick" aria-pressed="false">Wybierz</button></div><div class="row"><div><div class="n">Strzyżenie męskie</div><div class="d" data-p="60 zł">30 min</div></div><div class="p num">60 zł</div><button class="pick" aria-pressed="false">Wybierz</button></div><div class="row"><div><div class="n">Koloryzacja</div><div class="d" data-p="od 260 zł">120 min</div></div><div class="p num">od 260 zł</div><button class="pick" aria-pressed="false">Wybierz</button></div></section><section class="grp" aria-label="Paznokcie"><h2>Paznokcie <span>2 usługi</span></h2><div class="row sel"><div><div class="n">Manicure hybrydowy</div><div class="d" data-p="110 zł">75 min</div></div><div class="p num">110 zł</div><button class="pick" aria-pressed="true">Wybrano</button></div><div class="row"><div><div class="n">Pedicure</div><div class="d" data-p="140 zł">90 min</div></div><div class="p num">140 zł</div><button class="pick" aria-pressed="false">Wybierz</button></div></section><section class="grp" aria-label="Brwi i rzęsy"><h2>Brwi i rzęsy <span>2 usługi</span></h2><div class="row"><div><div class="n">Henna i regulacja brwi</div><div class="d" data-p="75 zł">30 min</div></div><div class="p num">75 zł</div><button class="pick" aria-pressed="false">Wybierz</button></div><div class="row"><div><div class="n">Laminacja rzęs</div><div class="d" data-p="150 zł">60 min</div></div><div class="p num">150 zł</div><button class="pick" aria-pressed="false">Wybierz</button></div></section>
+ </div>
+ <aside class="sum" aria-labelledby="h-s"><h2 id="h-s">Twoja wizyta</h2>
+  <div class="stepper"><span class="on">1. Usługa</span><span class="on">2. Termin</span><span>3. Dane</span></div>
+  <div class="body">
+   <div class="line"><span>Manicure hybrydowy</span><span class="num">110 zł</span></div>
+   <div class="lbl">Kto</div>
+   <div class="team"><button aria-pressed="false"><i>?</i>Dowolna osoba</button><button aria-pressed="true"><i>OW</i>Ola</button></div>
+   <div class="lbl">Dziś, pon. 30.11</div>
+   <div class="slots"><a href="#" class="num">13:00</a><a href="#" class="num on">15:30</a><a href="#" class="num">17:00</a></div>
+   <div class="line tot"><span>Razem · 75 min</span><span class="num">110 zł</span></div>
+   <button class="go">Dalej: Twoje dane</button>
+   <p class="small">Płacisz w salonie. Potwierdzenie przyjdzie SMS-em.</p>
+  </div></aside>
+</div>
+<div class="mbar"><div class="m"><b>Manicure hybrydowy</b>110 zł · krok 1 z 3</div><button class="go">Wybierz termin</button></div>
+<script>
+(function(){var T={"terakota":"#A9492A","szalwia":"#3F6B4F","sliwka":"#7A3B69","granat":"#2B4C8C","grafit":"#3A3A3A"};var r=document.documentElement;
+function set(k){r.style.setProperty('--accent',T[k]);document.querySelectorAll('[data-motyw]').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.motyw===k)})}
+document.querySelectorAll('[data-motyw]').forEach(function(x){x.addEventListener('click',function(){set(x.dataset.motyw)})});
+var p=new URLSearchParams(location.search);set(p.get('motyw')||'terakota');
+if(p.get('bez-paska'))document.querySelector('.mk').style.display='none';})();
+</script>
+</body></html>

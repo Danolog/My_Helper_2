@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dziś — wariant A „Pracownia”</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.45;font-size:15px}
+a{color:inherit}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+.mk{font:12px/1.3 ui-monospace,Menlo,monospace;background:#FFF8D6;color:#3D3300;border-bottom:1px dashed #B8A440;padding:6px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mk b{font-weight:700}
+.mk button{border:1px solid #B8A440;border-radius:4px;padding:2px 8px;background:#fff;color:#3D3300}
+.mk button[aria-pressed=true]{background:#3D3300;color:#FFF8D6}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+body[data-stan=praca] .st-nowy{display:none!important}
+body[data-stan=nowy] .st-praca{display:none!important}
+
+:root{--bg:#F8F4EE;--surface:#FFFFFF;--text:#2A211B;--muted:#6B5D52;--accent:#A9492A;--on-accent:#FFFFFF;--border:#E6DCD0;--accent-soft:#F7E8DF;--accent-ink:#8E3B20}
+:root{--font:'Figtree',system-ui,sans-serif;--serif:'Fraunces',Georgia,serif}
+.pill-ok{color:#2E6A44;background:#E4F1E8}
+.pill-warn{color:#7A4F00;background:#FBEFD6}
+.pill-bad{color:#A1372A;background:#F9E3DF}
+.pill-neu{color:#564C45;background:#EFEAE4}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:var(--surface);border-right:1px solid var(--border);padding:20px 14px;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:700;font-size:15px;padding:4px 10px 18px;display:flex;flex-direction:column}
+.brand small{font-weight:400;color:var(--muted);font-size:13px}
+.side a{display:block;text-decoration:none;padding:9px 12px;border-radius:10px;color:var(--text);font-weight:500}
+.side a[aria-current]{background:var(--accent-soft);color:var(--accent-ink);font-weight:700}
+.side .more{margin-top:auto;color:var(--muted)}
+main{padding:28px 36px 48px;max-width:1120px;width:100%}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+h1{font-size:26px;font-weight:700;letter-spacing:-.01em}
+.date{color:var(--muted);font-size:14px;margin-top:2px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;font-weight:600;font-size:14px;background:var(--surface);border:1px solid var(--border);color:var(--text)}
+.btn-main{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 18px}
+.stat .k{font-size:13px;color:var(--muted);font-weight:500}
+.stat .v{font-family:var(--serif);font-size:34px;font-weight:600;line-height:1.1;margin-top:4px}
+.stat .s{font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px}
+.card h2{font-size:15px;font-weight:700;padding:16px 18px 10px}
+.tl{list-style:none;padding:0 8px 8px}
+.tl li{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:12px}
+.tl li+li{border-top:1px solid var(--border)}
+.tl .tm{font-weight:600;font-size:14px}
+.tl .tm small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+.tl .who{font-weight:600}
+.tl .what{color:var(--muted);font-size:13px}
+.tl .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.tl .zl{font-size:13px;color:var(--muted)}
+.tl li.past .who{font-weight:500}
+.tl li.nxt{background:var(--accent-soft)}
+.now{display:flex;align-items:center;gap:8px;color:var(--accent-ink);font-weight:700;font-size:12px;padding:2px 10px;list-style:none}
+.now::after{content:"";flex:1;height:2px;background:var(--accent)}
+.now::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.tl li.now{display:flex;padding:4px 10px;border:0}
+.tl li.now+li{border-top:0}
+.side-col{display:flex;flex-direction:column;gap:16px}
+.ai{padding:16px 18px}
+.ai .lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.ai p{margin:8px 0 12px}
+.ai .row{display:flex;gap:8px}
+.ai .btn{min-height:40px;font-size:13px}
+.free{list-style:none;padding:0 18px 14px}
+.free li{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.free li:first-child{border-top:0}
+.free .muted{color:var(--muted);font-size:13px}
+.free a{font-size:13px;font-weight:600;color:var(--accent-ink)}
+.steps{padding:4px 18px 18px}
+.bar{height:8px;background:var(--accent-soft);border-radius:999px;overflow:hidden;margin:4px 0 6px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.steps ol{list-style:none;margin-top:12px}
+.steps li{display:grid;grid-template-columns:28px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.steps .dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--border);font-weight:700;font-size:13px}
+.steps li.ok .dot{background:var(--text);border-color:var(--text);color:var(--surface)}
+.steps li.ok .tt{color:var(--muted);text-decoration:line-through}
+.steps .tt{font-weight:600}
+.steps .dd{font-size:13px;color:var(--muted)}
+.steps .btn{margin-top:10px}
+.empty{padding:28px 18px 32px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--text);font-size:16px;margin-bottom:4px}
+.empty .btn{margin-top:14px}
+.big-serif{font-family:var(--serif);font-size:22px;font-weight:600}
+.tabbar{display:none}
+@media (max-width:760px){
+ .app{grid-template-columns:1fr}
+ .side{display:none}
+ main{padding:16px 16px 96px}
+ h1{font-size:22px}
+ .top{margin-bottom:14px}
+ .actions{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+ .actions .btn{flex-direction:column;justify-content:center;gap:4px;padding:8px 4px;font-size:12px;min-height:64px;text-align:center}
+ .stats{gap:8px;margin-bottom:16px}
+ .stat{padding:10px 12px;border-radius:12px}
+ .stat .k{font-size:12px}
+ .stat .v{font-size:24px}
+ .stat .s{display:none}
+ .grid{grid-template-columns:1fr}
+ .tl li{grid-template-columns:48px 1fr;}
+ .tl .rt{grid-column:2;flex-direction:row;align-items:center;justify-content:space-between}
+ .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+ .tabbar a{text-decoration:none;font-size:11px;text-align:center;padding:6px 0;color:var(--muted);font-weight:500;display:flex;flex-direction:column;align-items:center;gap:3px}
+ .tabbar a::before{content:"";width:22px;height:4px;border-radius:2px;background:transparent}
+ .tabbar a[aria-current]{color:var(--accent-ink);font-weight:700}
+ .tabbar a[aria-current]::before{background:var(--accent)}
+}</style></head>
+<body>
+<div class="mk"><b>Makieta 3.1</b> · Dziś · wariant A „Pracownia” · stan: <button data-set-stan="praca">Dzień pracy</button><button data-set-stan="nowy">Nowy salon</button></div>
+<div class="app">
+<nav class="side" aria-label="Menu główne"><div class="brand">Studio Urody Malwa<small>Toruń</small></div>
+<a href="#" aria-current="page">Dziś</a><a href="#">Kalendarz</a><a href="#">Klienci</a><a href="#">Usługi</a><a href="#">Raporty</a><a href="#" class="more">Więcej</a></nav>
+<main>
+ <div class="top"><div><h1>Dzień dobry, Kasiu</h1><div class="date">Poniedziałek, 30 listopada</div></div>
+ <div class="actions"><button class="btn btn-main"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nowa wizyta</button><button class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>Zablokuj czas</button><button class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Wyślij link</button></div></div>
+
+ <section class="stats st-praca" aria-label="Dzisiaj w liczbach">
+  <div class="stat"><div class="k">Wizyty dziś</div><div class="v num">8</div><div class="s">2 zakończone, 1 nieobecność</div></div>
+  <div class="stat"><div class="k">Utarg dziś</div><div class="v num">380 zł</div><div class="s">z planowanych 1085 zł</div></div>
+  <div class="stat"><div class="k">Wolne okna</div><div class="v num">3</div><div class="s">razem 4,5 godziny</div></div>
+ </section>
+
+ <div class="grid">
+  <section class="card" aria-labelledby="h-wiz">
+   <h2 id="h-wiz">Wizyty dziś</h2>
+   <ol class="tl st-praca"><li class="past "><div class="tm num">09:00<small>10:00</small></div><div><div class="who">Anna Zielińska</div><div class="what">Strzyżenie damskie · Kasia</div></div><div class="rt"><span class="pill pill-neu">Zakończona</span><span class="zl num">120 zł</span></div></li><li class="past "><div class="tm num">10:00<small>11:30</small></div><div><div class="who">Marta Kowalczyk</div><div class="what">Koloryzacja — odrost · Kasia</div></div><div class="rt"><span class="pill pill-neu">Zakończona</span><span class="zl num">260 zł</span></div></li><li class="past "><div class="tm num">10:30<small>11:45</small></div><div><div class="who">Ewelina Dudek</div><div class="what">Manicure hybrydowy · Ola</div></div><div class="rt"><span class="pill pill-bad">Nie przyszła</span><span class="zl num">110 zł</span></div></li><li class="now" aria-label="Teraz 11:20">teraz 11:20</li><li class=" nxt"><div class="tm num">11:45<small>13:00</small></div><div><div class="who">Joanna Wiśniewska</div><div class="what">Manicure hybrydowy · Ola</div></div><div class="rt"><span class="pill pill-ok">Potwierdzona</span><span class="zl num">110 zł</span></div></li><li class=" "><div class="tm num">12:00<small>12:30</small></div><div><div class="who">Beata Lis</div><div class="what">Henna i regulacja brwi · Kasia</div></div><div class="rt"><span class="pill pill-ok">Potwierdzona</span><span class="zl num">75 zł</span></div></li><li class=" "><div class="tm num">14:00<small>15:30</small></div><div><div class="who">Karolina Mazur</div><div class="what">Pedicure · Ola</div></div><div class="rt"><span class="pill pill-warn">Czeka na zadatek</span><span class="zl num">140 zł</span></div></li><li class=" "><div class="tm num">14:00<small>16:00</small></div><div><div class="who">Patrycja Górska</div><div class="what">Koloryzacja · Kasia</div></div><div class="rt"><span class="pill pill-ok">Potwierdzona</span><span class="zl num">260 zł</span></div></li><li class=" "><div class="tm num">16:00<small>17:00</small></div><div><div class="who">Zofia Krawczyk</div><div class="what">Strzyżenie damskie · Kasia</div></div><div class="rt"><span class="pill pill-ok">Potwierdzona</span><span class="zl num">120 zł</span></div></li></ol>
+   <div class="empty st-nowy"><b>Dziś nie masz jeszcze wizyt</b>Pierwsza rezerwacja od klientki pojawi się tutaj, a my wyślemy Ci SMS.<br><button class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj wizytę ręcznie</button></div>
+  </section>
+  <div class="side-col">
+   <section class="card st-nowy" aria-labelledby="h-kroki">
+    <h2 id="h-kroki">3 kroki do pierwszej rezerwacji</h2>
+    <div class="steps"><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2" aria-label="Postęp"><i style="width:66%"></i></div><div class="dd">Zostało 1 z 3</div>
+    <ol><li class="ok"><span class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><div><div class="tt">Dodaj usługi z cenami</div><div class="dd">Masz 7 usług w cenniku.</div></div></li><li class="ok"><span class="dot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span><div><div class="tt">Ustaw godziny otwarcia</div><div class="dd">Pon.–pt. 9:00–19:00, sob. 9:00–14:00.</div></div></li><li class=""><span class="dot">3</span><div><div class="tt">Wyślij klientkom link do rezerwacji</div><div class="dd">Skopiuj link albo wydrukuj plakat z kodem QR przy lustrze.</div><button class="btn btn-main"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Udostępnij link</button></div></li></ol></div>
+   </section>
+   <section class="card ai st-praca" aria-labelledby="h-ai"><div class="lbl" id="h-ai">Asystent</div>
+    <p>Ewelina Dudek nie przyszła drugi raz w tym roku. Przy jej następnej rezerwacji poprosić o zadatek 30 zł?</p>
+    <div class="row"><button class="btn btn-main">Tak, poproś</button><button class="btn">Nie teraz</button></div></section>
+   <section class="card st-praca" aria-labelledby="h-okna"><h2 id="h-okna">Wolne okna</h2>
+    <ul class="free"><li><div><div class="num">12:30–14:00</div><div class="muted">Kasia</div></div><a href="#">Wpisz wizytę</a></li><li><div><div class="num">13:00–14:00</div><div class="muted">Ola</div></div><a href="#">Wpisz wizytę</a></li><li><div><div class="num">17:00–19:00</div><div class="muted">Kasia</div></div><a href="#">Wpisz wizytę</a></li></ul></section>
+  </div>
+ </div>
+</main>
+<nav class="tabbar" aria-label="Menu główne"><a href="#" aria-current="page">Dziś</a><a href="#">Kalendarz</a><a href="#">Klienci</a><a href="#">Usługi</a><a href="#">Więcej</a></nav>
+</div>
+<script>
+(function(){var p=new URLSearchParams(location.search);var b=document.body;
+function set(s){b.dataset.stan=s;document.querySelectorAll('[data-set-stan]').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.setStan===s)})}
+document.querySelectorAll('[data-set-stan]').forEach(function(x){x.addEventListener('click',function(){set(x.dataset.setStan)})});
+set(p.get('stan')||'praca');
+if(p.get('bez-paska'))document.querySelector('.mk').style.display='none';})();
+</script>
+</body></html>
