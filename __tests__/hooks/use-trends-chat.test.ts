@@ -26,10 +26,10 @@ const DATA: TrendsData = {
     totalClients: 120, returningClientsThisMonth: 30, returningClientsPrevMonth: 28,
   },
   servicePopularity: [{ serviceName: "Manicure hybrydowy", currentCount: 40, previousCount: 35, ...trend }],
-  employeePerformance: [{ employeeName: "Anna", currentRevenue: 5000, previousRevenue: 4500, ...trend }],
+  employeePerformance: [{ employeeName: "Anna", employeeLabel: "Anna", currentRevenue: 5000, previousRevenue: 4500, ...trend }],
   cancellations: { currentRate: 4, previousRate: 6, trend: "down" },
   ratings: { currentAvg: 4.8, previousAvg: 4.7, currentCount: 10, previousCount: 9, trend: "up" },
-  insights: [{ type: "positive", message: "Rosnie liczba wizyt" }],
+  insights: [{ type: "positive", message: "Rosnie liczba wizyt", messageForModel: "Rosnie liczba wizyt" }],
 };
 
 function streamResponse(deltas: string[]): Response {
