@@ -300,7 +300,7 @@ export function ReviewAlerts() {
               </Badge>
             )}
             {warningCount > 0 && (
-              <Badge className="bg-orange-500 text-white text-[10px] px-1.5 py-0">
+              <Badge className="bg-warning text-warning-foreground text-[10px] px-1.5 py-0">
                 {warningCount} ostrzezen
               </Badge>
             )}

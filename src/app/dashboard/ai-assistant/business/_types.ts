@@ -128,7 +128,7 @@ export const SEVERITY_STYLES: Record<
     border: "border-orange-300 dark:border-orange-800",
     bg: "bg-orange-50 dark:bg-orange-950/50",
     icon: "text-orange-600 dark:text-orange-400",
-    badge: "bg-orange-500 text-white",
+    badge: "bg-warning text-warning-foreground",
     badgeText: "Ostrzezenie",
   },
   info: {
