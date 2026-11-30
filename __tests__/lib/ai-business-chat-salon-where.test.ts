@@ -1,7 +1,8 @@
 /**
  * gatherSalonData (@/lib/ai/business/chat) — warunek salonu w WHERE.
  *
- * Odczyty idą przez `forSalon(salonId).raw(...)` (RLS na bazie), a każde
+ * Odczyty idą przez jedno `forSalon(salonId).raw(...)` (jedna transakcja,
+ * jedno ustawienie kontekstu RLS na bazie), a każde
  * z 11 zapytań ma dodatkowo w WHERE równość kolumny salonu z salonId
  * wołającego. Test bazy tego nie sprawdzi (RLS sam odcina cudze wiersze),
  * więc sprawdza to ten test: dla każdego zapytania osobno, z tabelą zapytania
@@ -186,6 +187,16 @@ describe("gatherSalonData — warunek salonu w każdym zapytaniu", () => {
       expectSalonCondition(query?.where[0], column, SALON_A, { allowedFragments: fragments ?? [] });
     },
   );
+
+  it("jedna transakcja: forSalon i raw dokładnie raz, w niej wszystkie 11 zapytań", async () => {
+    await gatherSalonData(SALON_A);
+
+    expect(m.forSalon).toHaveBeenCalledTimes(1);
+    // `tx` istnieje tylko w callbacku `raw`, a surowe `db` nie ma metod:
+    // jedno wywołanie `raw` i 11 zapytań = wszystkie w tej jednej transakcji.
+    expect(m.raw).toHaveBeenCalledTimes(1);
+    expect(m.queries).toHaveLength(QUERIES.length);
+  });
 
   it("inny wołający (salon B): każde zapytanie z salonem B, bez salonu A", async () => {
     await gatherSalonData(SALON_B);

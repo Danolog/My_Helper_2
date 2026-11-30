@@ -124,11 +124,14 @@ export async function POST(req: Request) {
   let salonServices: string[] = [];
   let activePromotions: string[] = [];
 
-  // Każde zapytanie w osobnej `forSalon(...).raw` (kontekst RLS salonu): błąd
-  // promocji ma nie unieważniać odczytu salonu i usług, jak przed zmianą.
+  // Salon i usługi w jednej transakcji `forSalon(...).raw` (jedno ustawienie
+  // kontekstu RLS salonu). Dane salonu przypisujemy przed odczytem usług, więc
+  // błąd usług ich nie unieważnia. Promocje w osobnej transakcji: błąd w
+  // transakcji Postgresa przerywa ją całą, a błąd promocji ma nie unieważniać
+  // salonu i usług.
   try {
-    const salonInfo = await forSalon(salonId).raw((tx) =>
-      tx
+    await forSalon(salonId).raw(async (tx) => {
+      const salonInfo = await tx
         .select({
           name: salons.name,
           industryType: salons.industryType,
@@ -137,33 +140,31 @@ export async function POST(req: Request) {
         })
         .from(salons)
         .where(eq(salons.id, salonId))
-        .then((r) => r[0]),
-    );
+        .then((r) => r[0]);
 
-    if (salonInfo) {
-      salonName = salonInfo.name;
-      salonAddress = salonInfo.address || "";
-      salonPhone = salonInfo.phone || "";
-      const iType = salonInfo.industryType;
-      if (iType && INDUSTRY_LABELS[iType]) {
-        industryLabel = INDUSTRY_LABELS[iType];
+      if (salonInfo) {
+        salonName = salonInfo.name;
+        salonAddress = salonInfo.address || "";
+        salonPhone = salonInfo.phone || "";
+        const iType = salonInfo.industryType;
+        if (iType && INDUSTRY_LABELS[iType]) {
+          industryLabel = INDUSTRY_LABELS[iType];
+        }
       }
-    }
 
-    // Fetch top services
-    const serviceList = await forSalon(salonId).raw((tx) =>
-      tx
+      // Fetch top services
+      const serviceList = await tx
         .select({ name: services.name, basePrice: services.basePrice })
         .from(services)
         .where(
           and(eq(services.salonId, salonId), eq(services.isActive, true))
         )
-        .limit(10)
-    );
+        .limit(10);
 
-    salonServices = serviceList.map(
-      (s) => `${s.name} (${s.basePrice} PLN)`
-    );
+      salonServices = serviceList.map(
+        (s) => `${s.name} (${s.basePrice} PLN)`
+      );
+    });
 
     // Fetch active promotions
     try {
