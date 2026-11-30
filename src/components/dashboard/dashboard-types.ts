@@ -78,12 +78,14 @@ export function formatTime(isoString: string): string {
 // Status badge color mapping
 // ────────────────────────────────────────────────────────────
 
+// Same token per status as the calendar blocks (calendar-event.tsx). Token text on
+// its own /15 island passes 4.5:1 in both themes (__tests__/lib/theme-contrast.test.ts).
 export const STATUS_STYLES: Record<string, string> = {
-  scheduled: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-  confirmed: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-  completed: "bg-muted text-muted-foreground",
-  cancelled: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
-  no_show: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+  scheduled: "bg-warning/15 text-warning",
+  confirmed: "bg-info/15 text-info",
+  completed: "bg-success/15 text-success",
+  cancelled: "bg-muted text-muted-foreground line-through",
+  no_show: "bg-destructive/15 text-destructive",
 };
 
 export const STATUS_LABELS: Record<string, string> = {

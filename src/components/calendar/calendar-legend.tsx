@@ -13,7 +13,7 @@ interface CalendarLegendProps {
 function DepositPendingLegendItem() {
   return (
     <div className="flex items-center gap-1.5" data-testid="legend-deposit-pending">
-      <span className="w-4 h-4 rounded-full bg-white text-amber-700 border border-border flex items-center justify-center">
+      <span className="w-4 h-4 rounded-full bg-card text-warning border border-border flex items-center justify-center">
         <Coins className="w-3 h-3" aria-hidden="true" />
       </span>
       <span className="text-xs">Czeka na zadatek</span>
@@ -28,17 +28,12 @@ export function CalendarLegend({ colorMode, employees = [] }: CalendarLegendProp
         <span className="text-muted-foreground font-medium">Legenda:</span>
         {(Object.keys(STATUS_COLORS) as Array<keyof typeof STATUS_COLORS>).map((status) => (
           <div key={status} className="flex items-center gap-1.5">
+            {/* Same surface and left bar as the visit block, so the swatch reads as a tiny block */}
             <div
-              className="w-3 h-3 rounded-sm border"
-              style={{
-                backgroundColor: STATUS_COLORS[status].bg,
-                borderColor: STATUS_COLORS[status].border,
-                backgroundImage: status === "cancelled"
-                  ? "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.1) 2px, rgba(0,0,0,0.1) 4px)"
-                  : undefined,
-              }}
+              className={`w-3 h-3 rounded-sm border-l-[3px] ${STATUS_COLORS[status].surface} ${STATUS_COLORS[status].bar}`}
+              data-status={status}
             />
-            <span className="text-xs">{STATUS_LABELS[status]}</span>
+            <span className={`text-xs ${status === "cancelled" ? "line-through" : ""}`}>{STATUS_LABELS[status]}</span>
           </div>
         ))}
         <DepositPendingLegendItem />

@@ -233,6 +233,38 @@ describe.each([
   );
 });
 
+// Bloki wizyt w kalendarzu (calendar-event.tsx): tło to 15% tokenu statusu
+// zmieszane z --card (color-mix in srgb, czyli to samo co mixHex), tekst
+// --foreground. Anulowana: --muted-foreground na --muted.
+const CALENDAR_BLOCK_SHARE = 0.15;
+
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: bloki wizyt w kalendarzu", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it.each(["warning", "info", "success", "destructive"])(
+    "--foreground na bloku --%s/15 nad --card ma co najmniej 4,5:1",
+    (status) => {
+      const block = mixHex(token(tokens, status), CALENDAR_BLOCK_SHARE, token(tokens, "card"));
+      const ratio = contrastRatio(token(tokens, "foreground"), block);
+      expect(ratio, `foreground na ${status}/15: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+        WCAG_AA_TEXT,
+      );
+    },
+  );
+
+  it("--muted-foreground na bloku anulowanej wizyty (--muted) ma co najmniej 4,5:1", () => {
+    const ratio = contrastRatio(token(tokens, "muted-foreground"), token(tokens, "muted"));
+    expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+
+  it("ikona zadatku (--warning na --card) ma co najmniej 3:1 (element graficzny)", () => {
+    expect(contrastRatio(token(tokens, "warning"), token(tokens, "card"))).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("tokeny wariantów z makiet 3.1", () => {
   it("jasny motyw ma terakotę #A9492A z białym tekstem", () => {
     const light = readTokens(css, ":root");
