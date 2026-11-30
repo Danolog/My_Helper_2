@@ -22,6 +22,7 @@ export interface PDFReportOptions {
  * WinAnsi, więc „ą”, „ł”, „ż” wychodziły w PDF jako krzaki. Pliki TTF leżą
  * w `public/fonts/` (Noto Sans, licencja OFL — `public/fonts/OFL.txt`) i są
  * pobierane z własnej domeny przy generowaniu (CSP: connect-src 'self').
+ * Sumy sha256 plików pilnuje `__tests__/lib/pdf-export-fonts.test.ts`.
  */
 const REPORT_FONT_FAMILY = "NotoSans";
 const FALLBACK_FONT_FAMILY = "helvetica";
@@ -65,10 +66,21 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 /**
- * Pobiera oba kroje czcionki. Zwraca `null`, gdy którykolwiek się nie pobierze:
- * raport i tak powstaje (Helvetica bez polskich liter), a powód trafia do logu.
+ * Sygnatura sfnt pliku TrueType (wersja 1.0: bajty 00 01 00 00). Odpowiedź 200,
+ * która nie jest TTF (strona błędu hostingu, przepisana ścieżka), nie wywołuje
+ * wyjątku w jsPDF — psuje tylko tekst w PDF, więc sprawdzamy ją przed rejestracją.
  */
-async function loadReportFonts(): Promise<LoadedFontFile[] | null> {
+const TRUETYPE_SIGNATURE = [0x00, 0x01, 0x00, 0x00] as const;
+
+function hasTrueTypeSignature(buffer: ArrayBuffer): boolean {
+  const header = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, TRUETYPE_SIGNATURE.length));
+  return (
+    header.length === TRUETYPE_SIGNATURE.length &&
+    TRUETYPE_SIGNATURE.every((byte, index) => header[index] === byte)
+  );
+}
+
+async function fetchReportFonts(): Promise<LoadedFontFile[] | null> {
   try {
     return await Promise.all(
       REPORT_FONT_FILES.map(async ({ style, fileName }) => {
@@ -77,7 +89,11 @@ async function loadReportFonts(): Promise<LoadedFontFile[] | null> {
         if (!response.ok) {
           throw new Error(`Pobranie czcionki ${url} nie powiodło się (HTTP ${response.status})`);
         }
-        return { style, fileName, base64: arrayBufferToBase64(await response.arrayBuffer()) };
+        const buffer = await response.arrayBuffer();
+        if (!hasTrueTypeSignature(buffer)) {
+          throw new Error(`Plik ${url} nie jest czcionką TrueType (zła sygnatura)`);
+        }
+        return { style, fileName, base64: arrayBufferToBase64(buffer) };
       })
     );
   } catch (error) {
@@ -87,6 +103,28 @@ async function loadReportFonts(): Promise<LoadedFontFile[] | null> {
     );
     return null;
   }
+}
+
+/**
+ * Pobrane czcionki na czas życia strony. VFS jsPDF jest osobny dla każdego
+ * dokumentu, więc rejestracja się powtarza, ale pobranie i base64 (~1 MB) nie.
+ * Nieudane pobranie nie zostaje w pamięci: kolejny eksport próbuje od nowa.
+ */
+let reportFontsCache: Promise<LoadedFontFile[] | null> | null = null;
+
+/**
+ * Pobiera oba kroje czcionki. Zwraca `null`, gdy którykolwiek się nie pobierze
+ * albo nie jest plikiem TTF: raport i tak powstaje (Helvetica bez polskich liter),
+ * a powód trafia do logu.
+ */
+function loadReportFonts(): Promise<LoadedFontFile[] | null> {
+  if (!reportFontsCache) {
+    reportFontsCache = fetchReportFonts().then((fonts) => {
+      if (!fonts) reportFontsCache = null;
+      return fonts;
+    });
+  }
+  return reportFontsCache;
 }
 
 /**

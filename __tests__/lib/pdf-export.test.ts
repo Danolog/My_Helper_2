@@ -5,7 +5,11 @@
  * bez ogonków i PDF zapisany mimo to.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateReportPDF, type PDFReportOptions } from "@/lib/pdf-export";
+import type { PDFReportOptions } from "@/lib/pdf-export";
+
+// Moduł trzyma pobrane czcionki w pamięci między eksportami, więc każdy test
+// ładuje go od nowa (`vi.resetModules`), żeby zaczynać od pustego cache.
+let generateReportPDF: typeof import("@/lib/pdf-export").generateReportPDF;
 
 const POLISH = "ąćęłńóśźż";
 const POLISH_UPPER = "ĄĆĘŁŃÓŚŹŻ";
@@ -98,7 +102,9 @@ function autoTableOptions() {
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules();
+  ({ generateReportPDF } = await import("@/lib/pdf-export"));
   for (const list of Object.values(mocks.calls)) list.length = 0;
   mocks.autoTable.mockReset();
   mocks.logger.warn.mockReset();
@@ -183,6 +189,38 @@ describe("generateReportPDF — nieudane pobranie czcionki", () => {
     expect(mocks.logger.error).not.toHaveBeenCalled();
   });
 
+  it("odpowiedź 200, która nie jest plikiem TTF (np. strona HTML): Helvetica, ostrzeżenie, PDF zapisany", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response("<!DOCTYPE html><html></html>", { status: 200 }))
+    );
+
+    await generateReportPDF(OPTIONS);
+
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+    expect(String((mocks.logger.warn.mock.calls[0]![1] as { error: Error }).error)).toMatch(/nie jest czcionką TrueType/);
+    expect(mocks.calls.addFileToVFS).toEqual([]);
+    expect(mocks.calls.addFont).toEqual([]);
+    expect(mocks.calls.setFont.every(([family]) => family === "helvetica")).toBe(true);
+    expect(autoTableOptions().styles.font).toBe("helvetica");
+    expect(mocks.calls.text).toContain("Raport acelnoszz");
+    expect(mocks.calls.save).toEqual(["raport.pdf"]);
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("plik krótszy niż sygnatura TTF też trafia na ścieżkę awaryjną", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(new Uint8Array([0x00, 0x01]).buffer, { status: 200 }))
+    );
+
+    await generateReportPDF(OPTIONS);
+
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+    expect(mocks.calls.addFileToVFS).toEqual([]);
+    expect(mocks.calls.save).toEqual(["raport.pdf"]);
+  });
+
   it("błąd samego generowania (jsPDF) nadal kończy się komunikatem dla użytkownika", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => fontResponse()));
     mocks.autoTable.mockImplementation(() => {
@@ -194,5 +232,46 @@ describe("generateReportPDF — nieudane pobranie czcionki", () => {
     expect(mocks.logger.error).toHaveBeenCalledWith("PDF export failed", expect.any(Object));
     expect(mocks.toast.error).toHaveBeenCalledWith("Nie udało się wygenerować pliku PDF");
     expect(mocks.calls.save).toEqual([]);
+  });
+});
+
+describe("generateReportPDF — pamięć czcionek między eksportami", () => {
+  it("drugi eksport nie pobiera czcionek ponownie, ale rejestruje je w nowym dokumencie", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => fontResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateReportPDF(OPTIONS);
+    await generateReportPDF(OPTIONS);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(mocks.calls.addFileToVFS).toEqual([
+      ["NotoSans-Regular.ttf", FONT_BASE64],
+      ["NotoSans-Bold.ttf", FONT_BASE64],
+      ["NotoSans-Regular.ttf", FONT_BASE64],
+      ["NotoSans-Bold.ttf", FONT_BASE64],
+    ]);
+    expect(mocks.calls.save).toEqual(["raport.pdf", "raport.pdf"]);
+  });
+
+  it("nieudane pobranie nie zostaje w pamięci: kolejny eksport próbuje od nowa i dostaje Noto Sans", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockImplementation(async () => fontResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    await generateReportPDF(OPTIONS);
+    expect(mocks.calls.addFileToVFS).toEqual([]);
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+
+    await generateReportPDF(OPTIONS);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(mocks.calls.addFont).toEqual([
+      ["NotoSans-Regular.ttf", "NotoSans", "normal"],
+      ["NotoSans-Bold.ttf", "NotoSans", "bold"],
+    ]);
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
+    expect(mocks.calls.save).toEqual(["raport.pdf", "raport.pdf"]);
   });
 });
