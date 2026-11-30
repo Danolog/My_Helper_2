@@ -674,13 +674,9 @@ describe("POST /api/ai/content/generate-review-response", () => {
         "employees.firstName",
         "services.name",
       ]);
-      // Tabela przekazana w całości to obiekt bez listy kolumn (Proxy schematu).
-      for (const group of Object.values(selection)) {
-        expect(Object.keys(group as object).length).toBeGreaterThan(0);
-      }
     });
 
-    it("client allergies, notes and appointment notes never reach the model", async () => {
+    it("prompt keeps out client allergies, notes and appointment notes even if the row carries them (second line of defence; the read is checked above)", async () => {
       setupAuthenticatedPro();
       const row = makeRow({
         client: makeClient({

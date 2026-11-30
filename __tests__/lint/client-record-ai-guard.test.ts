@@ -32,10 +32,17 @@
 //   `allergies` (klucz selectu, pole wiersza, kolumna w surowym SQL).
 // Za odwołanie uznawany jest też odczyt pełnego wiersza klienta albo wizyty
 // (FULL_ROW_PATTERNS), bo niesie wszystkie pola kartoteki bez ich nazw:
-//   cała tabela jako wartość w selekcie (`client: clients`),
-//   `select()` bez listy kolumn z `clients` / `appointments`, spread wiersza
-//   (`...row.client`, `...appointment`), zapytanie relacyjne
-//   `query.clients.findFirst` / `findMany` i `with: { client: true }`.
+//   cała tabela jako wartość w selekcie (`client: clients`, także
+//   `client: schema.clients`) albo skrót właściwości (`{ review: reviews,
+//   clients }`), `getTableColumns(clients)`, `select()` / `selectDistinct()` /
+//   `selectDistinctOn([…])` bez listy kolumn z `clients` / `appointments`
+//   (także `schema.clients`), spread wiersza (`...row.client`,
+//   `...appointment`), zapytanie relacyjne `query.clients.findFirst` /
+//   `findMany` oraz w `with` relacja klienta albo wizyty podana jako `true`,
+//   jako obiekt bez `columns` (`client: {}`, `client: { with: … }`) albo
+//   z `columns`, które wybierają `notes` / `allergies` / `preferences` /
+//   `blockNote` lub wykluczają cokolwiek (`false`, czyli reszta kolumn).
+// Importy (`import { clients } from …`) są pomijane przy tych wzorcach.
 // Dozwolone są wyłącznie odwołania z ALLOWED_REFERENCES, z dokładną liczbą
 // wystąpień w każdym pliku; zniknięcie dzisiejszego odwołania z widoku skanu
 // też jest czerwone (lista nie gnije, a skan nie przechodzi cicho na „0”).
@@ -45,7 +52,10 @@
 //
 // Ograniczenia skanu tekstowego (odwołanie niewidoczne): `select()` bez listy
 // kolumn z tabeli łączonej z klientem w `leftJoin` (`select().from(reviews)
-// .leftJoin(clients, …)`), pole czytane z wiersza pod inną nazwą (`row.notes`
+// .leftJoin(clients, …)` zwraca też cały wiersz klienta), `.returning()` bez
+// listy kolumn po `insert` / `update` / `delete` na `clients` albo
+// `appointments`, pełny wiersz przekazany bez nazwy pola
+// (`JSON.stringify(row.client)`, `Object.assign({}, client)`), pole czytane z wiersza pod inną nazwą (`row.notes`
 // z pełnego wiersza wizyty), surowy SQL z samą kolumną `notes`
 // (`` sql`SELECT notes FROM appointments` ``; `notes` jest wzorcem tylko
 // z przedrostkiem `clients.` albo `appointments.`), `//` w napisie bez
@@ -127,15 +137,88 @@ const REFERENCE_PATTERNS: RegExp[] = [
  */
 const FULL_ROW_PATTERNS: [pattern: RegExp, prefix: string][] = [
   // Cała tabela jako wartość klucza w selekcie: `client: clients,`.
-  [/(?<=\b[\w$]+\s*:\s*)\b(clients|appointments)\b(?=\s*[,}])/g, "cały wiersz "],
-  // `select()` bez listy kolumn, także z `.from(...)` w następnej linii.
-  [/\.select\(\s*\)\s*\.from\(\s*(clients|appointments)\b/g, "select().from "],
+  // Także z przestrzeni nazw: `client: schema.clients`.
+  [/(?<=\b[\w$]+\s*:\s*)(?:[\w$]+\.)?\b(clients|appointments)\b(?=\s*[,}])/g, "cały wiersz "],
+  // Skrót właściwości w selekcie: `{ review: reviews, clients }`; `${appointments}`
+  // w szablonie `sql` (nazwa tabeli w zapytaniu) to nie skrót.
+  [/(?<=(?:(?<!\$)\{|,)\s*)\b(clients|appointments)\b(?=\s*[,}])/g, "skrót "],
+  // `getTableColumns(clients)` (spread albo wartość klucza).
+  [/\bgetTableColumns\(\s*(?:[\w$]+\.)?(clients|appointments)\b/g, "getTableColumns "],
+  // `select()` / `selectDistinct()` / `selectDistinctOn([…])` bez listy kolumn,
+  // także z `.from(...)` w następnej linii i z `schema.clients`.
+  [
+    /\.(?:select(?:Distinct)?\(\s*\)|selectDistinctOn\(\s*\[[^\]]*\]\s*\))\s*\.from\(\s*(?:[\w$]+\.)?(clients|appointments)\b/g,
+    "select().from ",
+  ],
   // Spread wiersza do obiektu albo promptu: `...row.client`, `...appointment`.
   [/\.\.\.\s*(?:[\w$]+\.)*(clients?|appointments?)\b/g, "spread "],
   // Zapytania relacyjne Drizzle.
   [/\bquery\.(clients|appointments)\.find(?:First|Many)\b/g, "query "],
   [/\b(clients?|appointments?)\s*:\s*true\b/g, "with "],
 ];
+
+/** Relacja klienta albo wizyty w `with` zapytania relacyjnego. */
+const WITH_OPEN = /\bwith\s*:\s*\{/g;
+const WITH_RELATION = /\b(clients?|appointments?)\s*:\s*\{/g;
+/** `columns`, które wybierają pole kartoteki albo cokolwiek wykluczają (reszta kolumn wraca). */
+const SENSITIVE_COLUMNS = /\b(?:notes|allergies|preferences|blockNote)\s*:\s*true\b|:\s*false\b/;
+
+/** Indeks klamry zamykającej dla `{` pod `open` (bez analizy napisów); -1 bez pary. */
+function closingBrace(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "{") depth++;
+    else if (code[i] === "}" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** Głębokość klamer w `code` od `start` do `end` (bez `end`). */
+function braceDepth(code: string, start: number, end: number): number {
+  let depth = 0;
+  for (let i = start; i < end; i++) {
+    if (code[i] === "{") depth++;
+    else if (code[i] === "}") depth--;
+  }
+  return depth;
+}
+
+/**
+ * Relacje klienta albo wizyty podane w `with` jako obiekt, które zwracają pełny
+ * wiersz albo pole kartoteki: obiekt bez `columns` (`client: {}`,
+ * `client: { with: … }`) albo `columns` z polem kartoteki lub wykluczeniem.
+ * Forma `client: true` łapie FULL_ROW_PATTERNS.
+ */
+function findWithRelations(code: string): { index: number; name: string }[] {
+  const found: { index: number; name: string }[] = [];
+  for (const w of code.matchAll(WITH_OPEN)) {
+    const open = w.index! + w[0].length - 1;
+    const close = closingBrace(code, open);
+    if (close < 0) continue;
+    const body = code.slice(open + 1, close);
+    for (const rel of body.matchAll(WITH_RELATION)) {
+      const relOpen = open + 1 + rel.index! + rel[0].length - 1;
+      // Tylko klucze najwyższego poziomu tego `with`; zagnieżdżone łapie ich własne `with`.
+      if (braceDepth(code, open, relOpen) !== 1) continue;
+      const relClose = closingBrace(code, relOpen);
+      if (relClose < 0) continue;
+      const relBody = code.slice(relOpen + 1, relClose);
+      const cols = /\bcolumns\s*:\s*\{/.exec(relBody);
+      let full = !cols;
+      if (cols) {
+        const colsOpen = relOpen + 1 + cols.index + cols[0].length - 1;
+        full = SENSITIVE_COLUMNS.test(code.slice(colsOpen + 1, closingBrace(code, colsOpen)));
+      }
+      if (full) found.push({ index: open + 1 + rel.index!, name: "with " + rel[1] });
+    }
+  }
+  return found;
+}
+
+/** Tekst z wyczyszczonymi deklaracjami importu (`import { clients } from …` to nie skrót w selekcie). */
+function stripImports(code: string): string {
+  return code.replace(/\bimport\s+(?:type\s+)?\{[^}]*\}\s*from\s*["'][^"']+["']/g, (m) => m.replace(/[^\n]/g, " "));
+}
 
 /**
  * Import, po którym plik uznawany jest za wołający model (punkt 1 nagłówka):
@@ -191,10 +274,14 @@ function findClientRecordReferences(file: string, text: string): Reference[] {
       refs.push({ file, line: lineAt(code, m.index!), name: m[0] });
     }
   }
+  const rowCode = stripImports(code);
   for (const [pattern, prefix] of FULL_ROW_PATTERNS) {
-    for (const m of code.matchAll(pattern)) {
-      refs.push({ file, line: lineAt(code, m.index!), name: prefix + m[1] });
+    for (const m of rowCode.matchAll(pattern)) {
+      refs.push({ file, line: lineAt(rowCode, m.index!), name: prefix + m[1] });
     }
+  }
+  for (const r of findWithRelations(rowCode)) {
+    refs.push({ file, line: lineAt(rowCode, r.index), name: r.name });
   }
   return refs.sort((a, b) => a.line - b.line);
 }
@@ -344,6 +431,65 @@ describe("findClientRecordReferences — rozpoznawanie wzorców", () => {
       "query appointments",
       "with client",
     ]);
+  });
+
+  it("skrót właściwości, getTableColumns, selectDistinct i tabela z przestrzeni nazw → wykryte", () => {
+    const src = [
+      "tx.select({ review: reviews, clients });",
+      "tx.select({ appointments, s: services });",
+      "tx.select({ ...getTableColumns(clients) });",
+      "tx.select({ a: getTableColumns(schema.appointments) });",
+      "tx.selectDistinct()\n  .from(clients);",
+      "tx.selectDistinctOn([appointments.clientId]).from(appointments);",
+      "tx.select().from(schema.clients);",
+      "tx.select({ client: schema.clients });",
+    ].join("\n");
+    expect(findClientRecordReferences("x.ts", src).map((r) => r.name)).toEqual([
+      "skrót clients",
+      "skrót appointments",
+      "getTableColumns clients",
+      "getTableColumns appointments",
+      "select().from clients",
+      "select().from appointments",
+      "select().from clients",
+      "cały wiersz clients",
+    ]);
+  });
+
+  it("relacja klienta albo wizyty w `with` jako obiekt z pełnym wierszem albo polem kartoteki → wykryta", () => {
+    const src = [
+      "db.query.reviews.findFirst({ with: { client: {} } });",
+      "db.query.reviews.findMany({ with: { client: { with: { salon: true } } } });",
+      "db.query.reviews.findFirst({ with: { appointment: { columns: { notes: true } } } });",
+      "db.query.reviews.findFirst({ with: { client: { columns: { firstName: true, allergies: true } } } });",
+      "db.query.reviews.findFirst({ with: { client: { columns: { phone: false } } } });",
+      "db.query.reviews.findFirst({\n  with: {\n    appointment: { with: { client: { where: x } } },\n  },\n});",
+    ].join("\n");
+    expect(findClientRecordReferences("x.ts", src).map((r) => `${r.line} ${r.name}`)).toEqual([
+      "1 with client",
+      "2 with client",
+      "3 with appointment",
+      "4 allergies",
+      "4 with client",
+      "5 with client",
+      "8 with appointment",
+      "8 with client",
+    ]);
+  });
+
+  it("`with` z bezpiecznymi kolumnami, import tabel i inne tabele → pomijane", () => {
+    const src = [
+      'import { appointments, clients, reviews } from "@/lib/schema";',
+      'import type { clients as C } from "@/lib/schema";',
+      "db.query.reviews.findFirst({ with: { client: { columns: { firstName: true } } } });",
+      "db.query.reviews.findFirst({ with: { appointment: { columns: { id: true }, with: { service: true } } } });",
+      "db.query.reviews.findFirst({ with: { service: {}, employee: { with: { salon: true } } } });",
+      "tx.select({ ...getTableColumns(services) }).from(services);",
+      "tx.selectDistinct().from(services);",
+      "tx.select({ s: schema.services, n: clients.firstName });",
+      "sql`SELECT DISTINCT ${appointments.clientId} FROM ${appointments}`;",
+    ].join("\n");
+    expect(findClientRecordReferences("x.ts", src)).toEqual([]);
   });
 
   it("zawężony select i pełne wiersze innych tabel → pomijane", () => {
