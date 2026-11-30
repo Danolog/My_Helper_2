@@ -261,14 +261,14 @@ export function useServicesData(salonId: string | null): UseServicesDataReturn {
     if (!formPrice) {
       errors.price = "Podaj cenę usługi w zł, np. 50.00";
     } else if (isNaN(parseFloat(formPrice)) || isNaN(Number(formPrice))) {
-      errors.price = "Cena musi być liczba. Wpisz wartość, np. 50.00";
+      errors.price = "Cena musi być liczbą. Wpisz wartość, np. 50.00";
     } else if (parseFloat(formPrice) < 0) {
       errors.price = "Cena nie może być ujemna. Wpisz wartość większa lub równa 0";
     }
     if (!formDuration) {
       errors.duration = "Podaj czas trwania w minutach, np. 30";
     } else if (isNaN(parseInt(formDuration, 10)) || isNaN(Number(formDuration))) {
-      errors.duration = "Czas trwania musi być liczba minut, np. 30 lub 60";
+      errors.duration = "Czas trwania musi być liczbą minut, np. 30 lub 60";
     } else if (parseInt(formDuration, 10) <= 0) {
       errors.duration = "Czas trwania musi być większy niż 0 minut";
     }

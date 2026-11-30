@@ -176,7 +176,7 @@ export function AddServiceDialog({
                   if (val && !isNaN(Number(val)) && parseFloat(val) >= 0) {
                     clearFieldError("price");
                   } else if (val && (isNaN(Number(val)))) {
-                    setFormErrors((prev) => ({ ...prev, price: "Cena musi być liczba" }));
+                    setFormErrors((prev) => ({ ...prev, price: "Cena musi być liczbą" }));
                   } else if (val && parseFloat(val) < 0) {
                     setFormErrors((prev) => ({ ...prev, price: "Cena nie może być ujemna" }));
                   }
@@ -223,7 +223,7 @@ export function AddServiceDialog({
                   if (val && !isNaN(Number(val)) && parseInt(val, 10) > 0) {
                     clearFieldError("duration");
                   } else if (val && isNaN(Number(val))) {
-                    setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi być liczba" }));
+                    setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi być liczbą" }));
                   } else if (val && parseInt(val, 10) <= 0) {
                     setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi być większy niż 0" }));
                   }

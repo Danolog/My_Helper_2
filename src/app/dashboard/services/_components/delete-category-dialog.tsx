@@ -56,7 +56,7 @@ export function DeleteCategoryDialog({
               className="bg-destructive text-white hover:bg-destructive/90"
               data-testid="confirm-delete-category-btn"
             >
-              {deletingCategory ? "Usuwanie..." : "Usuń kategorie"}
+              {deletingCategory ? "Usuwanie..." : "Usuń kategorię"}
             </AlertDialogAction>
           )}
         </AlertDialogFooter>

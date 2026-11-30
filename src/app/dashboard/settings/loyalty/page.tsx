@@ -342,7 +342,7 @@ function LoyaltySettingsPageInner() {
         <div className="mt-4 p-3 bg-muted rounded-md">
           <p className="text-sm">
             <Star className="w-4 h-4 inline mr-1 text-yellow-500" />
-            Przykład: Klient placi <strong>100 zł</strong> za wizytę i otrzymuje{" "}
+            Przykład: Klient płaci <strong>100 zł</strong> za wizytę i otrzymuje{" "}
             <strong>
               {Math.floor(100 / settings.currencyUnit) * settings.pointsPerCurrencyUnit}{" "}
               punktów

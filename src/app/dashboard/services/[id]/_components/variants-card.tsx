@@ -150,7 +150,7 @@ export function VariantsCard({
                         setVariantErrors((prev) => ({
                           ...prev,
                           variantPriceModifier:
-                            "Modyfikator ceny musi być liczba",
+                            "Modyfikator ceny musi być liczbą",
                         }));
                       }
                     }}
@@ -217,7 +217,7 @@ export function VariantsCard({
                         setVariantErrors((prev) => ({
                           ...prev,
                           variantDurationModifier:
-                            "Modyfikator czasu musi być liczba",
+                            "Modyfikator czasu musi być liczbą",
                         }));
                       }
                     }}

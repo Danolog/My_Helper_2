@@ -64,7 +64,7 @@ export function useEditService({
       errors.name = "Wpisz nazwę usługi, np. Strzyżenie damskie";
     }
     if (!editServicePrice || parseFloat(editServicePrice) < 0) {
-      errors.price = "Podaj cenę bazowa w zł (wartość >= 0), np. 50.00";
+      errors.price = "Podaj cenę bazową w zł (wartość >= 0), np. 50.00";
     }
     if (!editServiceDuration || parseInt(editServiceDuration, 10) <= 0) {
       errors.duration = "Podaj czas trwania w minutach (> 0), np. 30";

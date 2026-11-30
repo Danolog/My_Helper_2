@@ -16,7 +16,7 @@ const LABELS: Record<string, string> = {
   reports: "Raporty",
   revenue: "Przychody",
   cancellations: "Anulacje",
-  "employee-occupancy": "Obłożenie",
+  "employee-occupancy": "Obciążenie pracowników",
   "employee-payroll": "Wynagrodzenia",
   "employee-popularity": "Popularność pracowników",
   materials: "Materiały",

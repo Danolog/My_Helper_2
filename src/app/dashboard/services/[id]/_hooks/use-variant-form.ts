@@ -54,11 +54,11 @@ export function useVariantForm({ serviceId, onSuccess }: UseVariantFormParams) {
     }
     if (variantPriceModifier && isNaN(Number(variantPriceModifier))) {
       errors.variantPriceModifier =
-        "Modyfikator ceny musi być liczba, np. 10.00 lub -5.00";
+        "Modyfikator ceny musi być liczbą, np. 10.00 lub -5.00";
     }
     if (variantDurationModifier && isNaN(Number(variantDurationModifier))) {
       errors.variantDurationModifier =
-        "Modyfikator czasu musi być liczba minut, np. 15 lub -10";
+        "Modyfikator czasu musi być liczbą minut, np. 15 lub -10";
     }
     setVariantErrors(errors);
     if (Object.keys(errors).length > 0) {

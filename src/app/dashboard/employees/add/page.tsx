@@ -167,7 +167,7 @@ export default function AddEmployeePage() {
     }
 
     if (!salonId) {
-      toast.error("Nie znaleziono salonu. Odswież stronę.");
+      toast.error("Nie znaleziono salonu. Odśwież stronę.");
       return;
     }
 
