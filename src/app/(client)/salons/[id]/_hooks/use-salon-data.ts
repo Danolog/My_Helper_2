@@ -6,6 +6,7 @@ import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import { isModuleFrozen } from "@/lib/features";
 import type { SalonDetail } from "../_types";
+import type { GalleryPhoto } from "../gallery/_hooks/use-gallery-data";
 
 export function useSalonData() {
   const params = useParams();
@@ -15,9 +16,7 @@ export function useSalonData() {
   const [loading, setLoading] = useState(true);
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
-  const [expandedServices, setExpandedServices] = useState<Set<string>>(
-    new Set()
-  );
+  const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhoto[]>([]);
 
   const fetchSalon = useCallback(async () => {
     try {
@@ -55,17 +54,23 @@ export function useSalonData() {
     checkFavoriteStatus();
   }, [checkFavoriteStatus]);
 
-  function toggleServiceExpanded(serviceId: string) {
-    setExpandedServices((prev) => {
-      const next = new Set(prev);
-      if (next.has(serviceId)) {
-        next.delete(serviceId);
-      } else {
-        next.add(serviceId);
+  // Podgląd galerii na wizytówce: ten sam publiczny endpoint co pełna galeria.
+  // Błąd albo pusta odpowiedź = sekcja z tekstem „nie dodał jeszcze zdjęć”,
+  // strona salonu działa dalej.
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch(`/api/salons/${salonId}/gallery`, { signal: controller.signal });
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          setGalleryPhotos(json.data);
+        }
+      } catch {
       }
-      return next;
-    });
-  }
+    })();
+    return () => controller.abort();
+  }, [salonId]);
 
   async function toggleFavorite() {
     if (!session) {
@@ -105,14 +110,11 @@ export function useSalonData() {
     salonId,
     salon,
     loading,
+    galleryPhotos,
 
     // Favorites
     isFavorite,
     favoriteLoading,
     toggleFavorite,
-
-    // Service expansion
-    expandedServices,
-    toggleServiceExpanded,
   };
 }

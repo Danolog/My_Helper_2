@@ -1,21 +1,14 @@
 "use client";
 
-import {
-  Heart,
-  MapPin,
-  Phone,
-  Mail,
-  Star,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Heart, MapPin, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { isModuleFrozen } from "@/lib/features";
+import {
+  HEADING_FONT_CLASS,
+  formatRating,
+  getIndustryLabel,
+  salonMonogram,
+} from "../_lib/salon-profile";
 import type { SalonDetail } from "../_types";
 
 interface SalonHeaderProps {
@@ -25,83 +18,82 @@ interface SalonHeaderProps {
   onToggleFavorite: () => void;
 }
 
-function getIndustryLabel(type: string | null) {
-  if (!type) return null;
-  const labels: Record<string, string> = {
-    hair_salon: "Salon fryzjerski",
-    beauty: "Salon kosmetyczny",
-    beauty_salon: "Salon kosmetyczny",
-    medical: "Gabinet lekarski",
-    spa: "SPA",
-    barbershop: "Barber",
-    nails: "Paznokcie",
-  };
-  return labels[type] || type;
-}
-
+/**
+ * Nagłówek wizytówki: okładka, znak z monogramem, nazwa, branża, adres, ocena.
+ * Salon nie ma dziś zdjęcia okładki ani logo w danych katalogu, więc okładka
+ * jest w kolorze motywu z monogramem (README makiet 3.1, „Salon bez zdjęć”).
+ */
 export function SalonHeader({
   salon,
   isFavorite,
   favoriteLoading,
   onToggleFavorite,
 }: SalonHeaderProps) {
+  const industry = getIndustryLabel(salon.industryType);
+  const monogram = salonMonogram(salon.name);
+
   return (
-    <Card className="mb-6">
-      <CardHeader>
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <CardTitle className="text-2xl mb-2">{salon.name}</CardTitle>
-            <div className="flex flex-wrap gap-2">
-              {salon.industryType && (
-                <Badge variant="secondary">
-                  {getIndustryLabel(salon.industryType)}
-                </Badge>
+    <header data-testid="salon-header">
+      <div
+        aria-hidden="true"
+        className="relative h-40 overflow-hidden rounded-none bg-secondary sm:rounded-[20px] md:h-56"
+      >
+        <span
+          className={`${HEADING_FONT_CLASS} absolute -bottom-8 right-6 select-none text-[10rem] leading-none text-secondary-foreground/15 md:text-[14rem]`}
+        >
+          {monogram}
+        </span>
+      </div>
+
+      <div className="relative -mt-10 flex flex-col gap-3 px-4 sm:flex-row sm:items-end sm:gap-5 sm:px-6">
+        <div
+          aria-hidden="true"
+          className={`${HEADING_FONT_CLASS} grid size-20 shrink-0 place-items-center rounded-full border-4 border-background bg-card text-3xl text-primary md:size-24 md:text-4xl`}
+        >
+          {monogram}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className={`${HEADING_FONT_CLASS} text-3xl leading-tight md:text-4xl`}>
+              {salon.name}
+            </h1>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              {industry && <span>{industry}</span>}
+              {salon.address && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="size-4" aria-hidden="true" />
+                  {salon.address}
+                </span>
               )}
-              {salon.averageRating && (
-                <Badge variant="outline" className="gap-1">
-                  <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-                  {salon.averageRating.toFixed(1)}
-                </Badge>
+              {salon.averageRating !== null && salon.averageRating > 0 && (
+                <span className="inline-flex items-center gap-1" data-testid="salon-rating">
+                  <Star className="size-4 fill-current text-primary" aria-hidden="true" />
+                  <span className="sr-only">Ocena</span>
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {formatRating(salon.averageRating)}
+                  </span>
+                </span>
               )}
-            </div>
+            </p>
           </div>
+
           {/* Ulubione zamrożone (`favoriteSalons`) — bez przycisku. */}
           {!isModuleFrozen("favoriteSalons") && (
             <Button
-              variant={isFavorite ? "default" : "outline"}
+              variant={isFavorite ? "secondary" : "outline"}
               size="sm"
               onClick={onToggleFavorite}
               disabled={favoriteLoading}
-              className="gap-2"
+              aria-pressed={isFavorite}
+              className="self-start sm:self-auto"
             >
-              <Heart
-                className={`w-4 h-4 ${isFavorite ? "fill-white" : ""}`}
-              />
+              <Heart className={isFavorite ? "fill-current" : ""} aria-hidden="true" />
               {isFavorite ? "W ulubionych" : "Dodaj do ulubionych"}
             </Button>
           )}
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {salon.address && (
-          <div className="flex items-center gap-2 text-sm">
-            <MapPin className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-            <span>{salon.address}</span>
-          </div>
-        )}
-        {salon.phone && (
-          <div className="flex items-center gap-2 text-sm">
-            <Phone className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-            <span>{salon.phone}</span>
-          </div>
-        )}
-        {salon.email && (
-          <div className="flex items-center gap-2 text-sm">
-            <Mail className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-            <span>{salon.email}</span>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      </div>
+    </header>
   );
 }

@@ -184,6 +184,32 @@
   --sidebar-ring: #F0B7A0;
 }
 
+/*
+ * Motyw wizytówki salonu (zadanie 3.7). Kontener strony salonu ma
+ * data-motyw i zmienne --motyw-* / --motyw-dark-* w stylu (src/lib/salon-themes.ts).
+ * Nadpisujemy tylko akcent; tło, karty i tekst zostają z :root / .dark.
+ * Kontrast każdego motywu pilnuje __tests__/lib/salon-themes.test.ts.
+ */
+[data-motyw] {
+  --primary: var(--motyw-primary);
+  --primary-foreground: var(--motyw-primary-foreground);
+  --ring: var(--motyw-primary);
+  --secondary: var(--motyw-secondary);
+  --secondary-foreground: var(--motyw-secondary-foreground);
+  --accent: var(--motyw-secondary);
+  --accent-foreground: var(--motyw-secondary-foreground);
+}
+
+.dark [data-motyw] {
+  --primary: var(--motyw-dark-primary);
+  --primary-foreground: var(--motyw-dark-primary-foreground);
+  --ring: var(--motyw-dark-primary);
+  --secondary: var(--motyw-dark-secondary);
+  --secondary-foreground: var(--motyw-dark-secondary-foreground);
+  --accent: var(--motyw-dark-secondary);
+  --accent-foreground: var(--motyw-dark-secondary-foreground);
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -296,5 +322,15 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Przyklejony pasek rezerwacji (wizytówka salonu, telefon): miejsce na dole strony, żeby nie zasłaniał stopki. */
+body:has([data-sticky-cta]) {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  body:has([data-sticky-cta]) {
+    padding-bottom: 0;
   }
 }
