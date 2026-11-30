@@ -70,10 +70,15 @@ const WEEKLY_TYPE_BG: Record<string, string> = {
   warning: "bg-destructive/10 border-destructive/40",
 };
 
-const PRIORITY_BADGE_STYLES: Record<string, string> = {
-  high: "bg-destructive/10 text-destructive",
-  medium: "bg-warning/10 text-warning",
-  low: "bg-muted text-muted-foreground",
+// Opaque surface (10% of the token mixed into --card), same pattern as STATUS_STYLES in
+// dashboard-types.ts: the badge sits on a row tinted with bg-<type>/10, and a translucent
+// badge would stack two tints and drop below 4.5:1 in the dark theme. The explicit hover:
+// repeats the surface because Badge variant="secondary" brings hover:bg-secondary/80.
+// Contrast is pinned in __tests__/lib/theme-contrast.test.ts, which reads these classes.
+export const PRIORITY_BADGE_STYLES: Record<string, string> = {
+  high: "bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--destructive)_10%,var(--card))] text-destructive",
+  medium: "bg-[color:color-mix(in_srgb,var(--warning)_10%,var(--card))] hover:bg-[color:color-mix(in_srgb,var(--warning)_10%,var(--card))] text-warning",
+  low: "bg-muted hover:bg-muted text-muted-foreground",
 };
 
 const PRIORITY_LABELS: Record<string, string> = {

@@ -46,7 +46,7 @@ export function FormRecoveryBanner({
           type="button"
           size="sm"
           variant="outline"
-          className="h-7 text-xs border-info/40 text-info hover:bg-info/20"
+          className="h-7 text-xs border-info/40 text-info hover:text-info hover:bg-info/20 dark:hover:bg-info/20"
           onClick={handleRestore}
         >
           <RotateCcw className="h-3 w-3 mr-1" />
@@ -55,7 +55,7 @@ export function FormRecoveryBanner({
         <button
           type="button"
           onClick={handleDismiss}
-          className="text-info hover:text-info"
+          className="rounded text-info hover:bg-info/10"
           aria-label="Odrzuc zapisane dane"
         >
           <X className="h-4 w-4" />

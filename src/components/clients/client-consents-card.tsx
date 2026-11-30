@@ -101,8 +101,8 @@ export function ClientConsentsCard({ clientId }: ClientConsentsCardProps) {
             {/* Email consent */}
             <div className="flex items-center justify-between p-3 rounded-lg border" data-testid="consent-email">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-full bg-info/10">
-                  <Mail className="h-4 w-4 text-info" />
+                <div className="p-2 rounded-full bg-muted">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div>
                   <p className="font-medium text-sm">Marketing e-mail</p>
@@ -136,8 +136,8 @@ export function ClientConsentsCard({ clientId }: ClientConsentsCardProps) {
             {/* SMS consent */}
             <div className="flex items-center justify-between p-3 rounded-lg border" data-testid="consent-sms">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-full bg-success/10">
-                  <MessageSquare className="h-4 w-4 text-success" />
+                <div className="p-2 rounded-full bg-muted">
+                  <MessageSquare className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div>
                   <p className="font-medium text-sm">Marketing SMS</p>

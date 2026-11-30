@@ -130,7 +130,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-warning" />
+              <Award className="h-5 w-5 text-primary" />
               <CardTitle className="text-lg">Saldo punktow lojalnosciowych</CardTitle>
             </div>
           </div>
@@ -143,11 +143,11 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
           ) : (
             <div className="flex items-center gap-6">
               <div className="flex items-center gap-3">
-                <div className="p-3 rounded-full bg-warning/10">
-                  <TrendingUp className="h-8 w-8 text-warning" />
+                <div className="p-3 rounded-full bg-primary/10">
+                  <TrendingUp className="h-8 w-8 text-primary" />
                 </div>
                 <div>
-                  <p className="text-4xl font-bold text-warning" data-testid="loyalty-points-balance">
+                  <p className="text-4xl font-bold text-primary" data-testid="loyalty-points-balance">
                     {loyaltyData?.points ?? 0}
                   </p>
                   <p className="text-sm text-muted-foreground">punktow</p>
@@ -308,7 +308,7 @@ export function ClientLoyaltyTab({ clientId, salonId }: ClientLoyaltyTabProps) {
                     </div>
                     <div className="flex justify-between items-center text-sm border-t pt-2">
                       <span>Saldo po realizacji:</span>
-                      <span className="font-bold text-warning">
+                      <span className="font-bold text-primary">
                         {(loyaltyData?.points ?? 0) - selectedReward.pointsRequired} pkt
                       </span>
                     </div>

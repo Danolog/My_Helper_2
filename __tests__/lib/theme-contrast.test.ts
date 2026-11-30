@@ -13,6 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { STATUS_STYLES } from "../../src/components/dashboard/dashboard-types";
+import { PRIORITY_BADGE_STYLES as DAILY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/daily-recommendations";
+import { PRIORITY_BADGE_STYLES as WEEKLY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/weekly-recommendations";
 
 const WCAG_AA_TEXT = 4.5;
 const CSS_PATH = path.resolve(__dirname, "../../src/app/globals.css");
@@ -306,6 +308,78 @@ describe.each([
         WCAG_AA_TEXT,
       );
     }
+  });
+});
+
+// Plakietki priorytetu w rekomendacjach: nieprzezroczyste tło niezależne od wiersza z tintą
+// bg-<typ>/10, więc test czyta faktyczne klasy z obu plików.
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: plakietki priorytetu rekomendacji", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+  const sets = [
+    ["dzienne", DAILY_PRIORITY_BADGE_STYLES],
+    ["tygodniowe", WEEKLY_PRIORITY_BADGE_STYLES],
+  ] as const;
+
+  it.each(sets.flatMap(([label, styles]) => Object.keys(styles).map((p) => [label, p, styles] as const)))(
+    "%s: priorytet %s ma tekst na swoim tle ≥ 4,5:1, także po najechaniu",
+    (_label, priority, styles) => {
+      const classes = styles[priority] ?? "";
+      expect(classes).not.toMatch(/(^|\s)(hover:)?bg-[\w-]+\/\d+/);
+      const textMatch = /(?:^|\s)text-([\w-]+)(?=\s|$)/.exec(classes);
+      expect(textMatch, `${priority}: brak koloru tekstu`).not.toBeNull();
+      for (const hover of [false, true]) {
+        const surface = badgeSurface(classes, hover);
+        let background: string;
+        if (surface) {
+          const m = /var\(--([\w-]+)\)_(\d+)%,var\(--([\w-]+)\)/.exec(surface);
+          background = mixHex(token(tokens, m![1]!), Number(m![2]) / 100, token(tokens, m![3]!));
+        } else {
+          const solid = new RegExp(`(^|\\s)${hover ? "hover:" : ""}bg-([\\w-]+)(?=\\s|$)`).exec(classes);
+          expect(solid, `${priority}: brak ${hover ? "hover:" : ""}tła`).not.toBeNull();
+          background = token(tokens, solid![2]!);
+        }
+        const ratio = contrastRatio(token(tokens, textMatch![1]!), background);
+        expect(ratio, `${priority}${hover ? " hover" : ""}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+          WCAG_AA_TEXT,
+        );
+      }
+    },
+  );
+});
+
+// Tła z tego PR leżące na innym podłożu niż --card/--background (dwie warstwy kryjące):
+// karta błędu dashboard/error.tsx (ikona warning/10 na bg-destructive/5) i sekcja urodzin
+// (success/10 na surowym pink-50 w jasnym i pink-950/20 w ciemnym). Inne podłoża nie są pokryte.
+const PINK_50 = "#fdf2f8";
+const PINK_950 = "#510424";
+
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: wyspy na podłożach z tintą", (name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it.each(["background", "card"])("karta błędu: --warning na warning/10 nad destructive/5 nad --%s ≥ 4,5:1", (surface) => {
+    const cardBg = mixHex(token(tokens, "destructive"), 0.05, token(tokens, surface));
+    const island = mixHex(token(tokens, "warning"), 0.1, cardBg);
+    const ratio = contrastRatio(token(tokens, "warning"), island);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+
+  it("zakładka lojalności: --primary na primary/10 nad --card ≥ 4,5:1 (tylko /10, bez najazdu)", () => {
+    const island = mixHex(token(tokens, "primary"), 0.1, token(tokens, "card"));
+    const ratio = contrastRatio(token(tokens, "primary"), island);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+
+  it("sekcja urodzin: --success na success/10 nad różowym tłem ≥ 4,5:1", () => {
+    const pinkBg = name === "jasny" ? PINK_50 : mixHex(PINK_950, 0.2, token(tokens, "background"));
+    const island = mixHex(token(tokens, "success"), 0.1, pinkBg);
+    const ratio = contrastRatio(token(tokens, "success"), island);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
 });
 
