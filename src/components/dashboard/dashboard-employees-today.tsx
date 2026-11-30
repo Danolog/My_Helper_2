@@ -1,7 +1,7 @@
 "use client";
 
 import { Users, UserCheck, UserX } from "lucide-react";
-import { CardGridSkeleton } from "@/components/skeletons";
+import { CardGridBones } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { StatsProps } from "./dashboard-types";
@@ -22,11 +22,10 @@ export function DashboardEmployeesToday({ stats, statsLoading, statsError }: Sta
       </CardHeader>
       <CardContent>
         {statsLoading ? (
-          <CardGridSkeleton
+          <CardGridBones
             cards={3}
             size="compact"
             gridClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
-            label="Ładowanie pracowników…"
           />
         ) : statsError ? (
           <p className="text-sm text-destructive py-4">{statsError}</p>

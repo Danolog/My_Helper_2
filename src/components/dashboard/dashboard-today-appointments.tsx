@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Calendar, ArrowRight } from "lucide-react";
-import { ListSkeleton } from "@/components/skeletons";
+import { ListBones } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +33,7 @@ export function DashboardTodayAppointments({ stats, statsLoading, statsError }: 
       </CardHeader>
       <CardContent>
         {statsLoading ? (
-          <ListSkeleton rows={3} withAvatar={false} label="Ładowanie wizyt…" />
+          <ListBones rows={3} withAvatar={false} />
         ) : statsError ? (
           <p className="text-sm text-destructive py-4">{statsError}</p>
         ) : stats && stats.todayAppointments.length === 0 ? (

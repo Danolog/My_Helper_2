@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import { Bone, clampCount, LoadingRegion } from "./loading-region";
 
 interface ListBonesProps {
@@ -35,7 +34,7 @@ export function ListBones({ rows, withAvatar = true }: ListBonesProps) {
 /** Lista kart w jednej kolumnie (klienci, usługi, wizyty, lista oczekujących). */
 export function ListSkeleton({ rows, withAvatar, label, className }: ListSkeletonProps) {
   return (
-    <LoadingRegion label={label} className={cn(className)}>
+    <LoadingRegion label={label} className={className}>
       <ListBones rows={rows} withAvatar={withAvatar} />
     </LoadingRegion>
   );

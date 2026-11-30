@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { XCircle, TrendingUp, ArrowRight } from "lucide-react";
-import { CardGridSkeleton } from "@/components/skeletons";
+import { CardGridBones, CardGridSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { StatsProps } from "./dashboard-types";
@@ -24,7 +24,7 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
               cards={6}
               size="compact"
               gridClassName="grid grid-cols-2 sm:grid-cols-3 gap-4"
-              label="Ładowanie statystyk…"
+              label="Ładowanie pulpitu…"
             />
           ) : statsError ? (
             <p className="text-sm text-destructive py-4">{statsError}</p>
@@ -81,12 +81,7 @@ export function DashboardStatsRow({ stats, statsLoading, statsError }: StatsProp
         </CardHeader>
         <CardContent>
           {statsLoading ? (
-            <CardGridSkeleton
-              cards={4}
-              size="compact"
-              gridClassName="grid grid-cols-2 gap-4"
-              label="Ładowanie statystyk anulacji…"
-            />
+            <CardGridBones cards={4} size="compact" gridClassName="grid grid-cols-2 gap-4" />
           ) : statsError ? (
             <p className="text-sm text-destructive py-4">{statsError}</p>
           ) : stats ? (

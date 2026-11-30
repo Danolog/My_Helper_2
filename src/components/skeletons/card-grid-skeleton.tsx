@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import { Bone, clampCount, LoadingRegion } from "./loading-region";
 
 const DEFAULT_GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
@@ -45,7 +44,7 @@ export function CardGridBones({ cards, gridClassName, size = "default" }: CardGr
 /** Siatka kart (salony, produkty, galeria, kafelki statystyk). */
 export function CardGridSkeleton({ cards, gridClassName, size, label, className }: CardGridSkeletonProps) {
   return (
-    <LoadingRegion label={label} className={cn(className)}>
+    <LoadingRegion label={label} className={className}>
       <CardGridBones cards={cards} gridClassName={gridClassName} size={size} />
     </LoadingRegion>
   );
