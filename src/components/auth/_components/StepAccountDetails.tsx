@@ -170,7 +170,7 @@ export function StepAccountDetails({
             )}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="password">Haslo</Label>
+            <Label htmlFor="password">Hasło</Label>
             <Input
               id="password"
               type="password"
@@ -189,11 +189,11 @@ export function StepAccountDetails({
             )}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Powtorz haslo</Label>
+            <Label htmlFor="confirmPassword">Powtórz hasło</Label>
             <Input
               id="confirmPassword"
               type="password"
-              placeholder="Powtorz haslo"
+              placeholder="Powtórz hasło"
               value={confirmPassword}
               onChange={(e) => {
                 onConfirmPasswordChange(e.target.value);
@@ -249,9 +249,9 @@ export function StepAccountDetails({
             </Button>
           </div>
           <div className="text-center text-sm text-muted-foreground">
-            Masz juz konto?{" "}
+            Masz już konto?{" "}
             <Link href="/login" className="text-primary hover:underline">
-              Zaloguj sie
+              Zaloguj się
             </Link>
           </div>
         </form>

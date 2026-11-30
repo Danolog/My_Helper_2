@@ -69,7 +69,7 @@ export function useSalonData() {
 
   async function toggleFavorite() {
     if (!session) {
-      alert("Zaloguj sie, aby dodac salon do ulubionych");
+      alert("Zaloguj się, aby dodać salon do ulubionych");
       return;
     }
 

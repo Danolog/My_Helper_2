@@ -102,7 +102,7 @@ const PRO = {
   isActive: true,
 };
 
-const LOAD_ERROR = "Nie udalo sie zaladowac planow cenowych. Sprobuj ponownie pozniej.";
+const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 const CARD_BUTTON = "Zacznij za darmo";
 const BOTTOM_BUTTON = `Zacznij ${TRIAL_DAYS} dni za darmo`;
 const PAID_BUTTON = "Wykup subskrypcję";

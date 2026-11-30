@@ -93,7 +93,7 @@ describe("InstallPrompt", () => {
     expect(screen.getByText("Zainstaluj MyHelper")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Dodaj aplikacje do ekranu glownego, aby miec szybki dostep."
+        "Dodaj aplikację do ekranu głównego, aby mieć szybki dostęp."
       )
     ).toBeInTheDocument();
   });

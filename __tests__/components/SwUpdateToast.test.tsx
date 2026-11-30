@@ -28,7 +28,7 @@ describe("SwUpdateToast", () => {
     });
 
     expect(
-      screen.getByText("Dostepna nowa wersja aplikacji")
+      screen.getByText("Dostępna nowa wersja aplikacji")
     ).toBeInTheDocument();
     expect(screen.getByText("Odswierz")).toBeInTheDocument();
   });

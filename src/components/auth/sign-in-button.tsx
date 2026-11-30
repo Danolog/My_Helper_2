@@ -67,7 +67,7 @@ export function SignInButton({
   }
 
   if (sessionPending) {
-    return <Button disabled>Ladowanie...</Button>
+    return <Button disabled>Ładowanie...</Button>
   }
 
   if (session) {
@@ -88,7 +88,7 @@ export function SignInButton({
       errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
     }
     if (!password) {
-      errors.password = "Wpisz haslo do logowania. Jesli nie pamietasz, uzyj opcji 'Nie pamietam hasla'"
+      errors.password = "Wpisz hasło do logowania. Jeśli nie pamiętasz, użyj opcji 'Nie pamiętam hasła'"
     }
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) {
@@ -110,13 +110,13 @@ export function SignInButton({
           setTooManyAttempts(true)
           return
         }
-        setError(sanitizeAuthError(result.error.message, "Nie udalo sie zalogowac. Sprawdz dane i sprobuj ponownie."))
+        setError(sanitizeAuthError(result.error.message, "Nie udało się zalogować. Sprawdź dane i spróbuj ponownie."))
       } else {
         router.replace(redirectTo)
         router.refresh()
       }
     } catch {
-      setError("Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.")
+      setError("Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.")
     } finally {
       setIsPending(false)
     }
@@ -144,11 +144,11 @@ export function SignInButton({
         )}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="password">Haslo</Label>
+        <Label htmlFor="password">Hasło</Label>
         <Input
           id="password"
           type="password"
-          placeholder="Twoje haslo"
+          placeholder="Twoje hasło"
           value={password}
           onChange={(e) => {
             setPassword(e.target.value)
@@ -167,15 +167,15 @@ export function SignInButton({
       )}
       {tooManyAttempts && (
         <p role="alert" className="text-sm text-destructive">
-          Zbyt wiele prob logowania. Sprobuj ponownie za kilka minut albo{" "}
+          Zbyt wiele prób logowania. Spróbuj ponownie za kilka minut albo{" "}
           <Link href="/forgot-password" className="underline">
-            zresetuj haslo
+            zresetuj hasło
           </Link>
           .
         </p>
       )}
       <Button type="submit" className="w-full" disabled={isPending || isGooglePending}>
-        {isPending ? "Logowanie..." : "Zaloguj sie"}
+        {isPending ? "Logowanie..." : "Zaloguj się"}
       </Button>
       {googleEnabled && (
         <>
@@ -200,7 +200,7 @@ export function SignInButton({
                   callbackURL: redirectTo,
                 })
               } catch {
-                setError("Nie udalo sie zalogowac przez Google. Sprobuj ponownie.")
+                setError("Nie udało się zalogować przez Google. Spróbuj ponownie.")
               } finally {
                 setIsGooglePending(false)
               }
@@ -224,7 +224,7 @@ export function SignInButton({
                 fill="#EA4335"
               />
             </svg>
-            {isGooglePending ? "Logowanie..." : "Zaloguj sie przez Google"}
+            {isGooglePending ? "Logowanie..." : "Zaloguj się przez Google"}
           </Button>
           {googleLegalNotice && (
             <p
@@ -256,13 +256,13 @@ export function SignInButton({
       )}
       <div className="text-center text-sm text-muted-foreground">
         <Link href="/forgot-password" className="hover:underline">
-          Nie pamietam hasla
+          Nie pamiętam hasła
         </Link>
       </div>
       <div className="text-center text-sm text-muted-foreground">
         Nie masz konta?{" "}
         <Link href={registerHref} className="text-primary hover:underline">
-          Zarejestruj sie
+          Zarejestruj się
         </Link>
       </div>
     </form>

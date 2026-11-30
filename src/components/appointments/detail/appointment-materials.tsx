@@ -63,7 +63,7 @@ export function AppointmentMaterials({
       return;
     }
     if (!materialQuantity || parseFloat(materialQuantity) <= 0) {
-      toast.error("Podaj ilosc wieksza od 0");
+      toast.error("Podaj ilość większą od 0");
       return;
     }
 
@@ -88,10 +88,10 @@ export function AppointmentMaterials({
         setMaterialNotes("");
         onMaterialsChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie dodac materialu");
+        toast.error(data.error || "Nie udało się dodać materiału");
       }
     } catch {
-      toast.error("Blad podczas dodawania materialu");
+      toast.error("Błąd podczas dodawania materiału");
     } finally {
       setAddingMaterial(false);
     }
@@ -105,13 +105,13 @@ export function AppointmentMaterials({
       );
       const data = await res.json();
       if (data.success) {
-        toast.success("Material usuniety, stan magazynowy przywrocony");
+        toast.success("Materiał usunięty, stan magazynowy przywrócony");
         onMaterialsChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac materialu");
+        toast.error(data.error || "Nie udało się usunąć materiału");
       }
     } catch {
-      toast.error("Blad podczas usuwania materialu");
+      toast.error("Błąd podczas usuwania materiału");
     }
   };
 
@@ -179,7 +179,7 @@ export function AppointmentMaterials({
                             parseFloat(material.quantityUsed) *
                             parseFloat(material.product.pricePerUnit)
                           ).toFixed(2)}{" "}
-                          PLN
+                          zł
                         </span>
                       )}
                       {material.product && (
@@ -217,9 +217,9 @@ export function AppointmentMaterials({
                 <>
                   <Separator />
                   <div className="flex justify-between items-center px-3">
-                    <span className="font-medium">Laczny koszt materialow:</span>
+                    <span className="font-medium">Łączny koszt materiałów:</span>
                     <span className="font-bold" data-testid="total-material-cost">
-                      {totalMaterialCost.toFixed(2)} PLN
+                      {totalMaterialCost.toFixed(2)} zł
                     </span>
                   </div>
                 </>
@@ -263,16 +263,16 @@ export function AppointmentMaterials({
                 if (!selected) return null;
                 return (
                   <p className="text-xs text-muted-foreground mt-1">
-                    Dostepne w magazynie: {selected.quantity || "0"}{" "}
+                    Dostępne w magazynie: {selected.quantity || "0"}{" "}
                     {selected.unit || "szt."}
                     {selected.pricePerUnit &&
-                      ` | Cena: ${parseFloat(selected.pricePerUnit).toFixed(2)} PLN/${selected.unit || "szt."}`}
+                      ` | Cena: ${parseFloat(selected.pricePerUnit).toFixed(2)} zł/${selected.unit || "szt."}`}
                   </p>
                 );
               })()}
             </div>
             <div>
-              <Label>Ilosc *</Label>
+              <Label>Ilość *</Label>
               <Input
                 type="number"
                 step="0.01"

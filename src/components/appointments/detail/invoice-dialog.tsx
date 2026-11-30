@@ -95,13 +95,13 @@ export function InvoiceDialog({
       const data = await res.json();
       if (data.success) {
         onInvoiceGenerated(data.data);
-        toast.success(data.message || "Faktura zostala wygenerowana");
+        toast.success(data.message || "Faktura została wygenerowana");
         onOpenChange(false);
       } else {
-        toast.error(data.error || "Nie udalo sie wygenerowac faktury");
+        toast.error(data.error || "Nie udało się wygenerować faktury");
       }
     } catch {
-      toast.error("Blad podczas generowania faktury");
+      toast.error("Błąd podczas generowania faktury");
     } finally {
       setGeneratingInvoice(false);
     }
@@ -193,7 +193,7 @@ export function InvoiceDialog({
                     <span>
                       {item.name} x{item.quantity}
                     </span>
-                    <span>{item.total} PLN</span>
+                    <span>{item.total} zł</span>
                   </div>
                 ))}
               </div>
@@ -204,17 +204,17 @@ export function InvoiceDialog({
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Netto:</span>
-                  <span>{invoice.invoiceDataJson?.summary.netAmount} PLN</span>
+                  <span>{invoice.invoiceDataJson?.summary.netAmount} zł</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     VAT ({invoice.invoiceDataJson?.summary.vatRate}):
                   </span>
-                  <span>{invoice.invoiceDataJson?.summary.vatAmount} PLN</span>
+                  <span>{invoice.invoiceDataJson?.summary.vatAmount} zł</span>
                 </div>
                 <div className="flex justify-between font-bold text-base">
                   <span>RAZEM:</span>
-                  <span>{invoice.invoiceDataJson?.summary.totalAmount} PLN</span>
+                  <span>{invoice.invoiceDataJson?.summary.totalAmount} zł</span>
                 </div>
               </div>
 
@@ -223,7 +223,7 @@ export function InvoiceDialog({
               {/* Payment and Appointment info */}
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
-                  <span className="text-muted-foreground">Platnosc: </span>
+                  <span className="text-muted-foreground">Płatność: </span>
                   <span>{invoice.invoiceDataJson?.paymentMethod}</span>
                 </div>
                 <div>
@@ -244,14 +244,14 @@ export function InvoiceDialog({
                   <div className="flex justify-between">
                     <span>{appointment.service.name}</span>
                     <span>
-                      {parseFloat(appointment.service.basePrice).toFixed(2)} PLN
+                      {parseFloat(appointment.service.basePrice).toFixed(2)} zł
                     </span>
                   </div>
                 )}
                 {totalMaterialCost > 0 && (
                   <div className="flex justify-between">
-                    <span>Materialy</span>
-                    <span>{totalMaterialCost.toFixed(2)} PLN</span>
+                    <span>Materiały</span>
+                    <span>{totalMaterialCost.toFixed(2)} zł</span>
                   </div>
                 )}
                 <Separator className="my-2" />
@@ -262,7 +262,7 @@ export function InvoiceDialog({
                       parseFloat(appointment.service?.basePrice || "0") +
                       totalMaterialCost
                     ).toFixed(2)}{" "}
-                    PLN
+                    zł
                   </span>
                 </div>
               </div>
@@ -368,7 +368,7 @@ export function InvoiceDialog({
 
             {/* Payment method */}
             <div>
-              <Label className="text-sm font-medium">Metoda platnosci</Label>
+              <Label className="text-sm font-medium">Metoda płatności</Label>
               <Select
                 value={invoicePaymentMethod}
                 onValueChange={setInvoicePaymentMethod}

@@ -18,8 +18,8 @@ const MARKABLE_STATUSES: readonly string[] = ["scheduled", "confirmed"];
 const DEPOSIT_ONLINE_PAYMENT_CODE = "DEPOSIT_ONLINE_PAYMENT";
 
 const DEPOSIT_ONLINE_PAYMENT_MESSAGE =
-  "Zadatek ma platnosc online — oznaczenie reczne niedostepne";
-const DEPOSIT_MARK_GENERIC_ERROR = "Nie udalo sie zmienic oznaczenia zadatku";
+  "Zadatek ma płatność online — oznaczenie ręczne niedostępne";
+const DEPOSIT_MARK_GENERIC_ERROR = "Nie udało się zmienić oznaczenia zadatku";
 
 interface DepositMarkButtonProps {
   appointment: AppointmentDetail;
@@ -74,7 +74,7 @@ export function DepositMarkButton({
       const data = await readJson(res);
 
       if (res.ok && data?.success === true) {
-        toast.success(isPaid ? "Cofnieto oznaczenie wplaty" : "Zadatek oznaczony jako wplacony");
+        toast.success(isPaid ? "Cofnięto oznaczenie wpłaty" : "Zadatek oznaczony jako wpłacony");
         notifyChange();
         // Przycisk zostaje wylaczony do konca odswiezenia, zeby drugie
         // klikniecie nie poszlo ze starym stanem wplaty.
@@ -106,7 +106,7 @@ export function DepositMarkButton({
       ) : (
         <CheckCircle className="h-4 w-4 mr-1" />
       )}
-      {isPaid ? "Cofnij oznaczenie wplaty" : "Oznacz zadatek jako wplacony"}
+      {isPaid ? "Cofnij oznaczenie wpłaty" : "Oznacz zadatek jako wpłacony"}
     </Button>
   );
 }

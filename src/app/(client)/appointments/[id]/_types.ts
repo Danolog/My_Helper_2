@@ -165,7 +165,7 @@ export const STATUS_CONFIG = {
   },
   no_show: {
     icon: AlertCircle,
-    label: "Nieobecnosc",
+    label: "Nieobecność",
     className:
       "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300",
   },

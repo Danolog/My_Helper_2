@@ -81,24 +81,24 @@ describe("SignUpForm", () => {
 
     expect(screen.getByLabelText("Imie i nazwisko")).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
-    expect(screen.getByLabelText("Haslo")).toBeInTheDocument();
-    expect(screen.getByLabelText("Potwierdz haslo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Hasło")).toBeInTheDocument();
+    expect(screen.getByLabelText("Potwierdź hasło")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Utworz konto" })
+      screen.getByRole("button", { name: "Utwórz konto" })
     ).toBeInTheDocument();
   });
 
   it("renders login link with default href", () => {
     render(<SignUpForm />);
 
-    const loginLink = screen.getByText("Zaloguj sie");
+    const loginLink = screen.getByText("Zaloguj się");
     expect(loginLink).toHaveAttribute("href", "/login");
   });
 
   it("renders login link with custom href", () => {
     render(<SignUpForm loginHref="/custom-login" />);
 
-    const loginLink = screen.getByText("Zaloguj sie");
+    const loginLink = screen.getByText("Zaloguj się");
     expect(loginLink).toHaveAttribute("href", "/custom-login");
   });
 
@@ -115,7 +115,7 @@ describe("SignUpForm", () => {
   it("shows validation errors when submitting empty form", async () => {
     render(<SignUpForm />);
 
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
       screen.getByText("Wpisz swoje imie i nazwisko, np. Jan Kowalski")
@@ -124,10 +124,10 @@ describe("SignUpForm", () => {
       screen.getByText("Podaj adres email, np. jan@example.com")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Podaj haslo (minimum 8 znakow)")
+      screen.getByText("Podaj hasło (minimum 8 znaków)")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Wpisz haslo ponownie w celu potwierdzenia")
+      screen.getByText("Wpisz hasło ponownie w celu potwierdzenia")
     ).toBeInTheDocument();
   });
 
@@ -136,9 +136,9 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "invalid-email");
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
       screen.getByText(
@@ -152,12 +152,12 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "short");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "short");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "short");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "short");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
-      screen.getByText("Haslo jest za krotkie. Wpisz co najmniej 8 znakow")
+      screen.getByText("Hasło jest za krótkie. Wpisz co najmniej 8 znaków")
     ).toBeInTheDocument();
   });
 
@@ -166,13 +166,13 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "different123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "different123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
       screen.getByText(
-        "Hasla nie sa identyczne. Upewnij sie, ze oba pola zawieraja to samo haslo"
+        "Hasła nie są identyczne. Upewnij się, że oba pola zawierają to samo hasło"
       )
     ).toBeInTheDocument();
   });
@@ -181,7 +181,7 @@ describe("SignUpForm", () => {
     render(<SignUpForm />);
 
     // Submit empty to trigger errors
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
     expect(
       screen.getByText("Wpisz swoje imie i nazwisko, np. Jan Kowalski")
     ).toBeInTheDocument();
@@ -202,9 +202,9 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     await waitFor(() => {
       expect(mockSignUpEmail).toHaveBeenCalledWith({
@@ -226,9 +226,9 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     expect(
       screen.getByRole("button", { name: "Tworzenie konta..." })
@@ -242,13 +242,13 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     await waitFor(() => {
       expect(
-        screen.getByText("Konto zostalo utworzone!")
+        screen.getByText("Konto zostało utworzone!")
       ).toBeInTheDocument();
     });
 
@@ -265,9 +265,9 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     await waitFor(() => {
       expect(screen.getByText("User already exists")).toBeInTheDocument();
@@ -281,14 +281,14 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej."
+          "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później."
         )
       ).toBeInTheDocument();
     });
@@ -301,9 +301,9 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     await waitFor(() => {
       expect(mockSignUpEmail).toHaveBeenCalledWith(
@@ -321,14 +321,14 @@ describe("SignUpForm", () => {
 
     await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
-    await user.type(screen.getByLabelText("Haslo"), "password123");
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "password123");
-    await user.click(screen.getByRole("button", { name: "Utworz konto" }));
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
 
     // All inputs should be disabled while pending
     expect(screen.getByLabelText("Imie i nazwisko")).toBeDisabled();
     expect(screen.getByLabelText("Email")).toBeDisabled();
-    expect(screen.getByLabelText("Haslo")).toBeDisabled();
-    expect(screen.getByLabelText("Potwierdz haslo")).toBeDisabled();
+    expect(screen.getByLabelText("Hasło")).toBeDisabled();
+    expect(screen.getByLabelText("Potwierdź hasło")).toBeDisabled();
   });
 });

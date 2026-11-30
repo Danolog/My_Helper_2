@@ -45,21 +45,21 @@ describe("ForgotPasswordForm", () => {
 
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     ).toBeInTheDocument();
   });
 
   it("renders link back to login", () => {
     render(<ForgotPasswordForm />);
 
-    expect(screen.getByText("Zaloguj sie")).toHaveAttribute("href", "/login");
+    expect(screen.getByText("Zaloguj się")).toHaveAttribute("href", "/login");
   });
 
   it("shows validation error for empty email", async () => {
     render(<ForgotPasswordForm />);
 
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     expect(
@@ -72,7 +72,7 @@ describe("ForgotPasswordForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "not-an-email");
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     expect(
@@ -89,7 +89,7 @@ describe("ForgotPasswordForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     await waitFor(() => {
@@ -107,12 +107,12 @@ describe("ForgotPasswordForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     await waitFor(() => {
       expect(
-        screen.getByText(/link do resetowania hasla zostal wyslany/)
+        screen.getByText(/link do resetowania hasła został wysłany/)
       ).toBeInTheDocument();
     });
 
@@ -129,7 +129,7 @@ describe("ForgotPasswordForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     await waitFor(() => {
@@ -144,13 +144,13 @@ describe("ForgotPasswordForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej."
+          "Wystąpił nieoczekiwany błąd. Spróbuj ponownie później."
         )
       ).toBeInTheDocument();
     });
@@ -165,11 +165,11 @@ describe("ForgotPasswordForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "jan@example.com");
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
 
     expect(
-      screen.getByRole("button", { name: "Wysylanie..." })
+      screen.getByRole("button", { name: "Wysyłanie..." })
     ).toBeDisabled();
   });
 
@@ -177,7 +177,7 @@ describe("ForgotPasswordForm", () => {
     render(<ForgotPasswordForm />);
 
     await user.click(
-      screen.getByRole("button", { name: "Wyslij link resetowania" })
+      screen.getByRole("button", { name: "Wyślij link resetowania" })
     );
     expect(
       screen.getByText("Podaj adres email przypisany do konta")

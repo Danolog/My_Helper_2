@@ -41,7 +41,7 @@ export default function AuthLayout({
         </svg>
         <div className="relative z-10 flex flex-col justify-end p-12 text-white">
           <h2 className="font-[family-name:var(--font-playfair)] text-4xl font-bold mb-3 leading-tight">
-            Zarzadzaj salonem
+            Zarządzaj salonem
             <br />z elegancja
           </h2>
           <p className="text-white/80 text-lg max-w-md mb-8">

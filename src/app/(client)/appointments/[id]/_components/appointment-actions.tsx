@@ -33,7 +33,7 @@ export function AppointmentActions({
           data-testid="cancel-appointment-btn"
         >
           <Ban className="w-4 h-4 mr-2" />
-          Anuluj wizyte
+          Anuluj wizytę
         </Button>
       )}
 
@@ -75,7 +75,7 @@ function CancelledStatusCard({
       <CardContent className="py-4">
         <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
           <CalendarX className="w-5 h-5" />
-          <span className="font-medium">Ta wizyta zostala anulowana</span>
+          <span className="font-medium">Ta wizyta została anulowana</span>
         </div>
 
         {/* Show forfeited deposit info */}
@@ -89,11 +89,11 @@ function CancelledStatusCard({
                 <DollarSign className="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
                 <div className="text-sm">
                   <p className="font-medium text-red-700 dark:text-red-400">
-                    Zadatek przepadl:{" "}
-                    {parseFloat(appointment.depositAmount).toFixed(2)} PLN
+                    Zadatek przepadł:{" "}
+                    {parseFloat(appointment.depositAmount).toFixed(2)} zł
                   </p>
                   <p className="text-red-600 dark:text-red-400 text-xs mt-1">
-                    Anulacja mniej niz 24h przed wizyta - zadatek nie podlega
+                    Anulacja mniej niż 24h przed wizytą - zadatek nie podlega
                     zwrotowi i zostaje zatrzymany przez salon.
                   </p>
                 </div>
@@ -112,8 +112,8 @@ function CancelledStatusCard({
                 <DollarSign className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
                 <div className="text-sm">
                   <p className="font-medium text-blue-700 dark:text-blue-400">
-                    Zadatek zwrocony:{" "}
-                    {parseFloat(appointment.depositAmount).toFixed(2)} PLN
+                    Zadatek zwrócony:{" "}
+                    {parseFloat(appointment.depositAmount).toFixed(2)} zł
                   </p>
                   <p className="text-blue-600 dark:text-blue-400 text-xs mt-1">
                     Zwrot zostanie przetworzony w ciagu 5-10 dni roboczych.

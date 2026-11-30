@@ -40,12 +40,12 @@ export default async function LoginPage({
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle>Panel salonu</CardTitle>
-          <CardDescription>Zaloguj sie do panelu zarzadzania salonem</CardDescription>
+          <CardDescription>Zaloguj się do panelu zarządzania salonem</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center">
           {reset === "success" && (
             <p className="mb-4 text-sm text-green-600 dark:text-green-400">
-              Haslo zostalo zresetowane. Zaloguj sie nowym haslem.
+              Hasło zostało zresetowane. Zaloguj się nowym hasłem.
             </p>
           )}
           <SignInButton

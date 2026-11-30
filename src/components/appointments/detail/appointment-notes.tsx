@@ -63,10 +63,10 @@ export function AppointmentNotes({
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
         toast.error(AI_ACCESS_REQUIRED_MESSAGE);
       } else {
-        toast.error(data.error || "Nie udalo sie wygenerowac podsumowania");
+        toast.error(data.error || "Nie udało się wygenerować podsumowania");
       }
     } catch {
-      toast.error("Blad podczas generowania podsumowania AI");
+      toast.error("Błąd podczas generowania podsumowania AI");
     } finally {
       setGeneratingSummary(false);
     }
@@ -92,14 +92,14 @@ export function AppointmentNotes({
       });
       const data = await res.json();
       if (data.success) {
-        toast.success("Notatki zostaly zapisane");
+        toast.success("Notatki zostały zapisane");
         setEditingNotes(false);
         onNotesSaved();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac notatek");
+        toast.error(data.error || "Nie udało się zapisać notatek");
       }
     } catch {
-      toast.error("Blad podczas zapisywania notatek");
+      toast.error("Błąd podczas zapisywania notatek");
     } finally {
       setSavingNotes(false);
     }
@@ -220,7 +220,7 @@ export function AppointmentNotes({
 
                 {aiSummary.productRecommendations.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-1">Rekomendacje produktow:</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Rekomendacje produktów:</p>
                     <ul className="text-sm space-y-1">
                       {aiSummary.productRecommendations.map((rec, i) => (
                         <li key={i} className="flex items-start gap-1.5">
@@ -233,7 +233,7 @@ export function AppointmentNotes({
                 )}
 
                 <p className="text-xs text-muted-foreground">
-                  <span className="font-medium">Nastepna wizyta:</span> {aiSummary.followUpTiming}
+                  <span className="font-medium">Następna wizyta:</span> {aiSummary.followUpTiming}
                 </p>
               </div>
             ) : (

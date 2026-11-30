@@ -57,7 +57,7 @@ export function BookingHeader({
       <BookingProgressBar
         steps={[
           {
-            label: "Usluga",
+            label: "Usługa",
             completed: selectedServiceId !== "" && variantStepSatisfied,
             active: selectedServiceId === "" || !variantStepSatisfied,
           },

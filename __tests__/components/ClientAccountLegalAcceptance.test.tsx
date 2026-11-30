@@ -59,7 +59,7 @@ const PUBLISHED: LegalDocuments = {
 };
 
 const GOOGLE_SENTENCE = "Kontynuując, akceptujesz regulamin i politykę prywatności";
-const SUBMIT = "Utworz konto";
+const SUBMIT = "Utwórz konto";
 const CHECKBOX = /Akceptuję regulamin i politykę prywatności/;
 
 beforeEach(() => {
@@ -72,8 +72,8 @@ afterEach(cleanup);
 async function fillSignUp(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Imie i nazwisko"), "Jan Kowalski");
   await user.type(screen.getByLabelText("Email"), "jan@example.com");
-  await user.type(screen.getByLabelText("Haslo"), "haslo1234");
-  await user.type(screen.getByLabelText("Potwierdz haslo"), "haslo1234");
+  await user.type(screen.getByLabelText("Hasło"), "haslo1234");
+  await user.type(screen.getByLabelText("Potwierdź hasło"), "haslo1234");
 }
 
 describe("pomocniki", () => {
@@ -147,7 +147,7 @@ describe("formularz e-mailowy konta klienta: flaga włączona", () => {
     await fillSignUp(user);
     expect(screen.getByRole("button", { name: SUBMIT })).toBeDisabled();
 
-    await user.type(screen.getByLabelText("Potwierdz haslo"), "{enter}");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "{enter}");
     expect(signUp.email).not.toHaveBeenCalled();
   });
 
@@ -188,7 +188,7 @@ describe("przycisk Google na logowaniu klienta", () => {
       <SignInButton googleEnabled googleLegalNotice={clientAccountLegalNotice(false, LEGAL_DOCUMENTS)} />,
     );
 
-    expect(screen.getByRole("button", { name: /Zaloguj sie przez Google/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Zaloguj się przez Google/ })).toBeEnabled();
     expect(screen.queryByTestId("google-legal-notice")).toBeNull();
     expect(container.textContent).not.toContain(GOOGLE_SENTENCE);
     expect(container.querySelector('a[href="/terms"]')).toBeNull();
@@ -205,7 +205,7 @@ describe("przycisk Google na logowaniu klienta", () => {
       "href",
       "/privacy",
     );
-    expect(screen.getByRole("button", { name: /Zaloguj sie przez Google/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Zaloguj się przez Google/ })).toBeEnabled();
   });
 
   it("bez przycisku Google nie ma też zdania", () => {

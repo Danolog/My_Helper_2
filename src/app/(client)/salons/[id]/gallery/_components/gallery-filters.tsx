@@ -78,13 +78,13 @@ export function GalleryFilters({
           onValueChange={onServiceFilterChange}
         >
           <SelectTrigger className="w-[200px]" data-testid="filter-service">
-            <SelectValue placeholder="Wszystkie uslugi" />
+            <SelectValue placeholder="Wszystkie usługi" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">
               <span className="flex items-center gap-2">
                 <Scissors className="w-4 h-4" />
-                Wszystkie uslugi
+                Wszystkie usługi
               </span>
             </SelectItem>
             {filterServices.map((svc) => (

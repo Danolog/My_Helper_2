@@ -77,7 +77,7 @@ export function AppointmentHeader({
               data-testid="complete-appointment-btn"
             >
               <CheckCircle className="h-4 w-4 mr-2" />
-              Zakoncz wizyte
+              Zakończ wizytę
             </Button>
           )}
         </div>

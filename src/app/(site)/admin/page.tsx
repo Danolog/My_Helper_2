@@ -30,10 +30,10 @@ export default async function AdminPage() {
                 <ShieldAlert className="h-8 w-8 text-destructive" />
               </div>
             </div>
-            <CardTitle className="text-2xl">Brak dostepu</CardTitle>
+            <CardTitle className="text-2xl">Brak dostępu</CardTitle>
             <CardDescription className="text-base">
-              Nie masz uprawnien do wyswietlenia panelu administracyjnego.
-              Ta strona jest dostepna tylko dla wlascicieli salonow.
+              Nie masz uprawnień do wyświetlenia panelu administracyjnego.
+              Ta strona jest dostępna tylko dla właścicieli salonów.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -79,7 +79,7 @@ export default async function AdminPage() {
       : []),
     {
       title: "Pracownicy",
-      description: "Zarzadzaj pracownikami, uprawnieniami i harmonogramami",
+      description: "Zarządzaj pracownikami, uprawnieniami i harmonogramami",
       icon: Users,
       href: "/dashboard/employees",
       badge: null,
@@ -100,21 +100,21 @@ export default async function AdminPage() {
     },
     {
       title: "Kalendarz",
-      description: "Widok kalendarza i zarzadzanie wizytami",
+      description: "Widok kalendarza i zarządzanie wizytami",
       icon: Calendar,
       href: "/dashboard/calendar",
       badge: null,
     },
     {
       title: "Finanse",
-      description: "Platnosci, faktury i rozliczenia",
+      description: "Płatności, faktury i rozliczenia",
       icon: CreditCard,
       href: "/dashboard/finance",
       badge: null,
     },
     {
       title: "Subskrypcja",
-      description: "Zarzadzaj planem i platnoscia",
+      description: "Zarządzaj planem i płatnością",
       icon: Shield,
       href: "/dashboard/subscription",
       badge: "Pro",
@@ -130,7 +130,7 @@ export default async function AdminPage() {
         <div>
           <h1 className="text-3xl font-bold">Panel administracyjny</h1>
           <p className="text-muted-foreground">
-            Zarzadzaj swoim salonem i zespolem
+            Zarządzaj swoim salonem i zespołem
           </p>
         </div>
       </div>

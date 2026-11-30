@@ -57,7 +57,7 @@ export function useAppointmentDetail() {
         setError(json.error || "Nie znaleziono wizyty");
       }
     } catch {
-      setError("Blad ladowania danych wizyty");
+      setError("Błąd ładowania danych wizyty");
     } finally {
       setLoading(false);
     }
@@ -108,7 +108,7 @@ export function useAppointmentDetail() {
       );
       const json = await res.json();
       if (json.success) {
-        toast.success("Opinia zostala dodana!", {
+        toast.success("Opinia została dodana!", {
           description:
             "Dziekujemy za Twoja opinie. Opinia oczekuje na moderacje.",
         });
@@ -117,12 +117,12 @@ export function useAppointmentDetail() {
         setReviewRating(0);
         setReviewComment("");
       } else {
-        toast.error("Nie udalo sie dodac opinii", {
+        toast.error("Nie udało się dodać opinii", {
           description: json.error,
         });
       }
     } catch {
-      toast.error("Blad podczas dodawania opinii");
+      toast.error("Błąd podczas dodawania opinii");
     } finally {
       setSubmittingReview(false);
     }
@@ -144,11 +144,11 @@ export function useAppointmentDetail() {
         setCancelInfo(data.data);
       } else {
         setCancelError(
-          data.error || "Nie udalo sie pobrac informacji o anulowaniu",
+          data.error || "Nie udało się pobrać informacji o anulowaniu",
         );
       }
     } catch {
-      setCancelError("Blad polaczenia z serwerem");
+      setCancelError("Błąd połączenia z serwerem");
     } finally {
       setCancelLoading(false);
     }
@@ -171,14 +171,14 @@ export function useAppointmentDetail() {
 
       if (data.success) {
         const details = data.cancellationDetails;
-        let description = "Twoja wizyta zostala pomyslnie anulowana.";
+        let description = "Twoja wizyta została pomyślnie anulowana.";
 
         if (details?.depositSettledBySalon) {
           description += " Zwrot zadatku ustala salon, poza MyHelper.";
         } else if (details?.depositRefunded) {
-          description += ` Zadatek ${details.depositAmount.toFixed(2)} PLN zostanie zwrocony.`;
+          description += ` Zadatek ${details.depositAmount.toFixed(2)} zł zostanie zwrócony.`;
         } else if (details?.depositForfeited) {
-          description += ` Zadatek ${details.depositAmount.toFixed(2)} PLN nie podlega zwrotowi.`;
+          description += ` Zadatek ${details.depositAmount.toFixed(2)} zł nie podlega zwrotowi.`;
         }
 
         toast.success("Wizyta anulowana", { description });
@@ -186,12 +186,12 @@ export function useAppointmentDetail() {
         // Refresh appointment data to show updated status
         fetchAppointment();
       } else {
-        toast.error("Nie udalo sie anulowac wizyty", {
+        toast.error("Nie udało się anulować wizyty", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Blad podczas anulowania wizyty");
+      toast.error("Błąd podczas anulowania wizyty");
     } finally {
       setCancelling(false);
     }

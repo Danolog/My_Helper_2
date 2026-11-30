@@ -48,7 +48,7 @@ export function SwUpdateToast() {
       <div className="bg-background border shadow-lg rounded-lg p-4">
         <div className="flex items-center gap-3">
           <p className="text-sm font-medium">
-            Dostepna nowa wersja aplikacji
+            Dostępna nowa wersja aplikacji
           </p>
           <Button size="sm" onClick={refresh}>
             <RefreshCw className="h-4 w-4" />

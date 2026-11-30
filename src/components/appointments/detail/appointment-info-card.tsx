@@ -81,7 +81,7 @@ export function AppointmentInfoCard({ appointment }: AppointmentInfoCardProps) {
 
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase mb-1">
-                Usluga
+                Usługa
               </p>
               {appointment.service ? (
                 <div>
@@ -90,12 +90,12 @@ export function AppointmentInfoCard({ appointment }: AppointmentInfoCardProps) {
                     {appointment.service.name}
                   </p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    {parseFloat(appointment.service.basePrice).toFixed(2)} PLN |{" "}
+                    {parseFloat(appointment.service.basePrice).toFixed(2)} zł |{" "}
                     {formatDuration(appointment.service.baseDuration)}
                   </p>
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground italic">Brak uslugi</p>
+                <p className="text-sm text-muted-foreground italic">Brak usługi</p>
               )}
             </div>
 

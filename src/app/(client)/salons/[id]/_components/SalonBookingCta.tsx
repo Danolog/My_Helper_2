@@ -14,10 +14,10 @@ export function SalonBookingCta({ salonId }: SalonBookingCtaProps) {
       <Separator className="my-6" />
       <div className="text-center">
         <p className="text-muted-foreground mb-4">
-          Chcesz zarezerwowac wizyte w tym salonie?
+          Chcesz zarezerwować wizytę w tym salonie?
         </p>
         <Button asChild size="lg">
-          <Link href={`/salons/${salonId}/book`}>Zarezerwuj wizyte</Link>
+          <Link href={`/salons/${salonId}/book`}>Zarezerwuj wizytę</Link>
         </Button>
       </div>
     </>

@@ -45,12 +45,12 @@ export function ForgotPasswordForm() {
       })
 
       if (result.error) {
-        setError(sanitizeAuthError(result.error.message, "Nie udalo sie wyslac linku resetowania hasla. Sprobuj ponownie."))
+        setError(sanitizeAuthError(result.error.message, "Nie udało się wysłać linku resetowania hasła. Spróbuj ponownie."))
       } else {
         setSuccess(true)
       }
     } catch {
-      setError("Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.")
+      setError("Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.")
     } finally {
       setIsPending(false)
     }
@@ -60,8 +60,8 @@ export function ForgotPasswordForm() {
     return (
       <div className="space-y-4 w-full max-w-sm text-center">
         <p className="text-sm text-muted-foreground">
-          Jesli konto z tym adresem email istnieje, link do resetowania hasla zostal wyslany.
-          Sprawdz skrzynke pocztowa.
+          Jeśli konto z tym adresem email istnieje, link do resetowania hasła został wysłany.
+          Sprawdź skrzynkę pocztową.
         </p>
         <Link href="/login">
           <Button variant="outline" className="w-full">
@@ -97,12 +97,12 @@ export function ForgotPasswordForm() {
         <p className="text-sm text-destructive">{error}</p>
       )}
       <Button type="submit" className="w-full" disabled={!hydrated || isPending}>
-        {isPending ? "Wysylanie..." : "Wyslij link resetowania"}
+        {isPending ? "Wysyłanie..." : "Wyślij link resetowania"}
       </Button>
       <div className="text-center text-sm text-muted-foreground">
-        Pamietasz haslo?{" "}
+        Pamiętasz hasło?{" "}
         <Link href="/login" className="text-primary hover:underline">
-          Zaloguj sie
+          Zaloguj się
         </Link>
       </div>
     </form>

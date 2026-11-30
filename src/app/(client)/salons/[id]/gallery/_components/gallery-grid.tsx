@@ -45,7 +45,7 @@ export function GalleryGrid({
         </h2>
         <p className="text-muted-foreground">
           {hasActiveFilters
-            ? "Sprobuj inne kryteria wyszukiwania"
+            ? "Spróbuj inne kryteria wyszukiwania"
             : "Ten salon nie dodal jeszcze zdjec do galerii"}
         </p>
         {hasActiveFilters && (

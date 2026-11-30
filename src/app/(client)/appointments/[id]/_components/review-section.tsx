@@ -70,7 +70,7 @@ export function ReviewSection({
         {!reviewLoading && !existingReview && !showReviewForm && (
           <div className="text-center py-4">
             <p className="text-sm text-muted-foreground mb-3">
-              Podziel sie swoimi wrazeniami z wizyty
+              Podziel się swoimi wrażeniami z wizyty
             </p>
             <Button onClick={onShowReviewForm} data-testid="leave-review-btn">
               <MessageSquare className="w-4 h-4 mr-2" />
@@ -266,12 +266,12 @@ function ReviewForm({
           {submittingReview ? (
             <>
               <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-              Wysylanie...
+              Wysyłanie...
             </>
           ) : (
             <>
               <Send className="w-4 h-4 mr-2" />
-              Wyslij opinie
+              Wyślij opinię
             </>
           )}
         </Button>

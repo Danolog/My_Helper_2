@@ -51,9 +51,9 @@ function openAt(search: string) {
 }
 
 async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Nowe haslo"), "newpassword123");
-  await user.type(screen.getByLabelText("Potwierdz nowe haslo"), "newpassword123");
-  await user.click(screen.getByRole("button", { name: "Zresetuj haslo" }));
+  await user.type(screen.getByLabelText("Nowe hasło"), "newpassword123");
+  await user.type(screen.getByLabelText("Potwierdź nowe hasło"), "newpassword123");
+  await user.click(screen.getByRole("button", { name: "Zresetuj hasło" }));
 }
 
 describe("ResetPasswordForm", () => {
@@ -75,10 +75,10 @@ describe("ResetPasswordForm", () => {
   it("renders the form with password fields when token is present", () => {
     render(<ResetPasswordForm />);
 
-    expect(screen.getByLabelText("Nowe haslo")).toBeInTheDocument();
-    expect(screen.getByLabelText("Potwierdz nowe haslo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nowe hasło")).toBeInTheDocument();
+    expect(screen.getByLabelText("Potwierdź nowe hasło")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Zresetuj haslo" })
+      screen.getByRole("button", { name: "Zresetuj hasło" })
     ).toBeInTheDocument();
   });
 
@@ -89,10 +89,10 @@ describe("ResetPasswordForm", () => {
 
     expect(
       screen.getByText(
-        "Brak tokenu resetowania. Uzyj linku z wiadomosci email."
+        "Brak tokenu resetowania. Użyj linku z wiadomości email."
       )
     ).toBeInTheDocument();
-    expect(screen.getByText("Wyslij nowy link")).toBeInTheDocument();
+    expect(screen.getByText("Wyślij nowy link")).toBeInTheDocument();
     // Bez tokenu w adresie nie ma czego usuwać.
     expect(spy).not.toHaveBeenCalled();
   });
@@ -103,7 +103,7 @@ describe("ResetPasswordForm", () => {
 
     expect(
       screen.getByText(
-        "Brak tokenu resetowania. Uzyj linku z wiadomosci email."
+        "Brak tokenu resetowania. Użyj linku z wiadomości email."
       )
     ).toBeInTheDocument();
     expect(window.location.search).toBe("");
@@ -115,7 +115,7 @@ describe("ResetPasswordForm", () => {
 
     expect(
       screen.getByText(
-        "Ten link do resetowania hasla jest nieprawidlowy lub wygasl."
+        "Ten link do resetowania hasła jest nieprawidłowy lub wygasł."
       )
     ).toBeInTheDocument();
   });
@@ -128,13 +128,13 @@ describe("ResetPasswordForm", () => {
 
     expect(
       screen.getByText(
-        "Ten link do resetowania hasla jest nieprawidlowy lub wygasl."
+        "Ten link do resetowania hasła jest nieprawidłowy lub wygasł."
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByText("Brak tokenu resetowania. Uzyj linku z wiadomosci email.")
+      screen.queryByText("Brak tokenu resetowania. Użyj linku z wiadomości email.")
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Wyslij nowy link")).toBeInTheDocument();
+    expect(screen.getByText("Wyślij nowy link")).toBeInTheDocument();
   });
 
   // --- token poza adresem (Referer, historia przeglądarki) -------------------
@@ -179,7 +179,7 @@ describe("ResetPasswordForm", () => {
     expect(window.location.href).not.toContain("valid-token-123");
     expect(
       screen.getByText(
-        "Ten link do resetowania hasla jest nieprawidlowy lub wygasl."
+        "Ten link do resetowania hasła jest nieprawidłowy lub wygasł."
       )
     ).toBeInTheDocument();
   });
@@ -196,7 +196,7 @@ describe("ResetPasswordForm", () => {
     rerender(<ResetPasswordForm />);
 
     expect(
-      screen.queryByText("Brak tokenu resetowania. Uzyj linku z wiadomosci email.")
+      screen.queryByText("Brak tokenu resetowania. Użyj linku z wiadomości email.")
     ).not.toBeInTheDocument();
     await fillAndSubmit(user);
 
@@ -224,11 +224,11 @@ describe("ResetPasswordForm", () => {
       expect(screen.getByText("Token expired")).toBeInTheDocument();
     });
     expect(
-      screen.queryByText("Brak tokenu resetowania. Uzyj linku z wiadomosci email.")
+      screen.queryByText("Brak tokenu resetowania. Użyj linku z wiadomości email.")
     ).not.toBeInTheDocument();
 
     // Ponowna próba nadal wysyła ten sam token.
-    await user.click(screen.getByRole("button", { name: "Zresetuj haslo" }));
+    await user.click(screen.getByRole("button", { name: "Zresetuj hasło" }));
     await waitFor(() => {
       expect(mockResetPassword).toHaveBeenCalledTimes(2);
     });
@@ -246,7 +246,7 @@ describe("ResetPasswordForm", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Wystapil nieoczekiwany blad. Sprobuj ponownie pozniej.")
+        screen.getByText("Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.")
       ).toBeInTheDocument();
     });
     expect(screen.queryByText("network down")).not.toBeInTheDocument();
@@ -257,41 +257,41 @@ describe("ResetPasswordForm", () => {
   it("shows validation errors for empty password fields", async () => {
     render(<ResetPasswordForm />);
 
-    await user.click(screen.getByRole("button", { name: "Zresetuj haslo" }));
+    await user.click(screen.getByRole("button", { name: "Zresetuj hasło" }));
 
     expect(
-      screen.getByText("Podaj nowe haslo (minimum 8 znakow)")
+      screen.getByText("Podaj nowe hasło (minimum 8 znaków)")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Wpisz haslo ponownie w celu potwierdzenia")
+      screen.getByText("Wpisz hasło ponownie w celu potwierdzenia")
     ).toBeInTheDocument();
   });
 
   it("validates minimum password length", async () => {
     render(<ResetPasswordForm />);
 
-    await user.type(screen.getByLabelText("Nowe haslo"), "short");
-    await user.type(screen.getByLabelText("Potwierdz nowe haslo"), "short");
-    await user.click(screen.getByRole("button", { name: "Zresetuj haslo" }));
+    await user.type(screen.getByLabelText("Nowe hasło"), "short");
+    await user.type(screen.getByLabelText("Potwierdź nowe hasło"), "short");
+    await user.click(screen.getByRole("button", { name: "Zresetuj hasło" }));
 
     expect(
-      screen.getByText("Haslo jest za krotkie. Wpisz co najmniej 8 znakow")
+      screen.getByText("Hasło jest za krótkie. Wpisz co najmniej 8 znaków")
     ).toBeInTheDocument();
   });
 
   it("validates password confirmation match", async () => {
     render(<ResetPasswordForm />);
 
-    await user.type(screen.getByLabelText("Nowe haslo"), "password123");
+    await user.type(screen.getByLabelText("Nowe hasło"), "password123");
     await user.type(
-      screen.getByLabelText("Potwierdz nowe haslo"),
+      screen.getByLabelText("Potwierdź nowe hasło"),
       "different123"
     );
-    await user.click(screen.getByRole("button", { name: "Zresetuj haslo" }));
+    await user.click(screen.getByRole("button", { name: "Zresetuj hasło" }));
 
     expect(
       screen.getByText(
-        "Hasla nie sa identyczne. Upewnij sie, ze oba pola zawieraja to samo haslo"
+        "Hasła nie są identyczne. Upewnij się, że oba pola zawierają to samo hasło"
       )
     ).toBeInTheDocument();
   });
@@ -354,15 +354,15 @@ describe("ResetPasswordForm", () => {
   it("clears field errors when user types", async () => {
     render(<ResetPasswordForm />);
 
-    await user.click(screen.getByRole("button", { name: "Zresetuj haslo" }));
+    await user.click(screen.getByRole("button", { name: "Zresetuj hasło" }));
     expect(
-      screen.getByText("Podaj nowe haslo (minimum 8 znakow)")
+      screen.getByText("Podaj nowe hasło (minimum 8 znaków)")
     ).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Nowe haslo"), "a");
+    await user.type(screen.getByLabelText("Nowe hasło"), "a");
 
     expect(
-      screen.queryByText("Podaj nowe haslo (minimum 8 znakow)")
+      screen.queryByText("Podaj nowe hasło (minimum 8 znaków)")
     ).not.toBeInTheDocument();
   });
 });

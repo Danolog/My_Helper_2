@@ -60,9 +60,9 @@ describe("useAppointmentDetail — komunikat po anulowaniu", () => {
       depositSettledBySalon: true,
     });
     expect(description).toBe(
-      "Twoja wizyta zostala pomyslnie anulowana. Zwrot zadatku ustala salon, poza MyHelper.",
+      "Twoja wizyta została pomyślnie anulowana. Zwrot zadatku ustala salon, poza MyHelper.",
     );
-    expect(description).not.toMatch(/zostanie zwrocony|nie podlega zwrotowi/);
+    expect(description).not.toMatch(/zostanie zwrócony|nie podlega zwrotowi/);
   });
 
   it("zwrot online: dotychczasowy tekst", async () => {
@@ -72,7 +72,7 @@ describe("useAppointmentDetail — komunikat po anulowaniu", () => {
       depositForfeited: false,
       depositSettledBySalon: false,
     });
-    expect(description).toBe("Twoja wizyta zostala pomyslnie anulowana. Zadatek 50.00 PLN zostanie zwrocony.");
+    expect(description).toBe("Twoja wizyta została pomyślnie anulowana. Zadatek 50.00 zł zostanie zwrócony.");
   });
 
   it("zatrzymanie online: dotychczasowy tekst", async () => {
@@ -82,11 +82,11 @@ describe("useAppointmentDetail — komunikat po anulowaniu", () => {
       depositForfeited: true,
       depositSettledBySalon: false,
     });
-    expect(description).toBe("Twoja wizyta zostala pomyslnie anulowana. Zadatek 50.00 PLN nie podlega zwrotowi.");
+    expect(description).toBe("Twoja wizyta została pomyślnie anulowana. Zadatek 50.00 zł nie podlega zwrotowi.");
   });
 
   it("bez zadatku: tylko potwierdzenie anulowania", async () => {
     const description = await cancelWith({ depositAmount: 0, depositRefunded: false, depositForfeited: false });
-    expect(description).toBe("Twoja wizyta zostala pomyslnie anulowana.");
+    expect(description).toBe("Twoja wizyta została pomyślnie anulowana.");
   });
 });

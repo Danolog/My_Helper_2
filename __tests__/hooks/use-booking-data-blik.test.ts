@@ -84,7 +84,7 @@ const EXPECTED_INSTRUCTIONS = {
   title: "Zadatek MH-APTBLI",
 };
 
-const GENERIC_ERROR = "Nie udalo sie zarezerwowac wizyty z zadatkiem";
+const GENERIC_ERROR = "Nie udało się zarezerwować wizyty z zadatkiem";
 
 function response(status: number, json: unknown) {
   return { status, ok: status < 400, json: async () => json } as Response;
@@ -331,7 +331,7 @@ describe("useBookingData — zadatek BLIK na telefon salonu", () => {
 
     await book(result);
 
-    expect(toast.error).toHaveBeenCalledWith("Wybrany termin jest juz zajety. Wybierz inny termin.");
+    expect(toast.error).toHaveBeenCalledWith("Wybrany termin jest już zajęty. Wybierz inny termin.");
     expectFormKeptAfterError(result);
   });
 
@@ -368,7 +368,7 @@ describe("useBookingData — zadatek BLIK na telefon salonu", () => {
 
     await book(result);
 
-    expect(toast.error).toHaveBeenCalledWith("Blad rezerwacji z zadatkiem");
+    expect(toast.error).toHaveBeenCalledWith("Błąd rezerwacji z zadatkiem");
     expectFormKeptAfterError(result);
   });
 
@@ -384,7 +384,7 @@ describe("useBookingData — zadatek BLIK na telefon salonu", () => {
 
     await book(result);
 
-    expect(toast.error).toHaveBeenCalledWith("Blad rezerwacji z zadatkiem");
+    expect(toast.error).toHaveBeenCalledWith("Błąd rezerwacji z zadatkiem");
     expectFormKeptAfterError(result);
   });
 
@@ -402,7 +402,7 @@ describe("useBookingData — zadatek BLIK na telefon salonu", () => {
     expect(result.current.blikInstructions).toBeNull();
     expect(result.current.isProcessingPayment).toBe(false);
     expect(toast.warning).toHaveBeenCalledWith(
-      "Wizyta zarezerwowana, ale nie udalo sie wyswietlic danych przelewu zadatku. Skontaktuj sie z salonem.",
+      "Wizyta zarezerwowana, ale nie udało się wyświetlić danych przelewu zadatku. Skontaktuj się z salonem.",
     );
     expect(toast.success).not.toHaveBeenCalled();
   });

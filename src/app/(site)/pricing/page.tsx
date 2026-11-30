@@ -62,7 +62,7 @@ export default function PricingPage() {
           throw new Error(data.error || "Unknown error");
         }
       } catch (err) {
-        setError("Nie udalo sie zaladowac planow cenowych. Sprobuj ponownie pozniej.");
+        setError("Nie udało się załadować planów cenowych. Spróbuj ponownie później.");
       } finally {
         setLoading(false);
       }
@@ -96,7 +96,7 @@ export default function PricingPage() {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          toast.error(data.error || "Nie udalo sie rozpoczac platnosci");
+          toast.error(data.error || "Nie udało się rozpocząć płatności");
           return;
         }
 
@@ -105,7 +105,7 @@ export default function PricingPage() {
           window.location.href = data.url;
         }
       } catch {
-        toast.error("Wystapil blad podczas laczenia z systemem platnosci");
+        toast.error("Wystąpił błąd podczas łączenia z systemem płatności");
       } finally {
         setCheckoutLoading(null);
       }
@@ -141,9 +141,9 @@ export default function PricingPage() {
       <div className="container mx-auto px-4 py-16">
         <div className="max-w-md mx-auto text-center space-y-4">
           <p className="text-destructive font-medium">
-            {error ?? "Nie udalo sie zaladowac planow cenowych. Sprobuj ponownie pozniej."}
+            {error ?? "Nie udało się załadować planów cenowych. Spróbuj ponownie później."}
           </p>
-          <Button onClick={() => window.location.reload()}>Sprobuj ponownie</Button>
+          <Button onClick={() => window.location.reload()}>Spróbuj ponownie</Button>
         </div>
       </div>
     );

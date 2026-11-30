@@ -83,7 +83,7 @@ export function CancelAppointmentDialog({
             disabled={cancelling || cancelLoading || !!cancelError}
             data-testid="confirm-cancel-btn"
           >
-            {cancelling ? "Anulowanie..." : "Anuluj wizyte"}
+            {cancelling ? "Anulowanie..." : "Anuluj wizytę"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -105,7 +105,7 @@ function CancelInfoDetails({ cancelInfo }: { cancelInfo: CancelInfo }) {
             <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="font-medium">{cancelInfo.service.name}</span>
             <span className="text-muted-foreground ml-auto">
-              {parseFloat(cancelInfo.service.price).toFixed(2)} PLN
+              {parseFloat(cancelInfo.service.price).toFixed(2)} zł
             </span>
           </div>
         )}
@@ -148,7 +148,7 @@ function CancelInfoDetails({ cancelInfo }: { cancelInfo: CancelInfo }) {
           <div className="text-sm">
             <p className="font-medium" data-testid="cancellation-policy-title">
               {cancelInfo.isMoreThan24h
-                ? "Anulacja bez kosztow"
+                ? "Anulacja bez kosztów"
                 : "Anulacja z utrata zadatku"}
             </p>
             <p className="text-muted-foreground mt-1">
@@ -157,8 +157,8 @@ function CancelInfoDetails({ cancelInfo }: { cancelInfo: CancelInfo }) {
             </p>
             <p className="text-muted-foreground mt-1">
               {cancelInfo.isMoreThan24h
-                ? "Wizyta moze byc anulowana bez kosztow (wiecej niz 24h do wizyty)."
-                : "Uwaga: Anulacja mniej niz 24h przed wizyta oznacza utrate zadatku."}
+                ? "Wizyta może być anulowana bez kosztów (więcej niż 24h do wizyty)."
+                : "Uwaga: Anulacja mniej niż 24h przed wizytą oznacza utratę zadatku."}
             </p>
           </div>
         </div>
@@ -172,7 +172,7 @@ function CancelInfoDetails({ cancelInfo }: { cancelInfo: CancelInfo }) {
 
       {/* Warning */}
       <p className="text-sm text-muted-foreground text-center">
-        Czy na pewno chcesz anulowac te wizyte? Tej operacji nie mozna cofnac.
+        Czy na pewno chcesz anulować tę wizytę? Tej operacji nie można cofnąć.
       </p>
     </div>
   );
@@ -211,7 +211,7 @@ function SalonSettledPolicy({ cancelInfo }: { cancelInfo: CancelInfo }) {
 // przepadku (czerwony) — tylko neutralna informacja i kontakt do salonu.
 function DepositInfo({ cancelInfo }: { cancelInfo: CancelInfo }) {
   const { deposit, salon } = cancelInfo;
-  const amountLabel = `Zadatek: ${deposit.amount.toFixed(2)} PLN`;
+  const amountLabel = `Zadatek: ${deposit.amount.toFixed(2)} zł`;
 
   if (deposit.settledBySalon) {
     return (
@@ -228,8 +228,8 @@ function DepositInfo({ cancelInfo }: { cancelInfo: CancelInfo }) {
               data-testid="deposit-action-message"
             >
               {salon?.phone
-                ? `Zwrot zadatku ustala salon, poza MyHelper. Skontaktuj sie z salonem: ${salon.phone}`
-                : "Zwrot zadatku ustala salon, poza MyHelper. Skontaktuj sie z salonem."}
+                ? `Zwrot zadatku ustala salon, poza MyHelper. Skontaktuj się z salonem: ${salon.phone}`
+                : "Zwrot zadatku ustala salon, poza MyHelper. Skontaktuj się z salonem."}
             </p>
           </div>
         </div>
