@@ -2,7 +2,8 @@
  * ai/content/newsletter — warunek salonu w WHERE odczytów.
  *
  * POST: trzy odczyty (salon, usługi, promocje) idą przez
- * `forSalon(salonId).raw(...)` (RLS na bazie) i mają dodatkowo w WHERE
+ * `forSalon(salonId).raw(...)` (RLS na bazie) — salon i usługi w jednej
+ * transakcji, promocje w osobnej — i mają dodatkowo w WHERE
  * równość kolumny salonu z salonem z bramki. GET (lista zapisanych
  * newsletterów): jeden odczyt z równością `newsletters.salon_id` z salonem
  * zalogowanego użytkownika. Test bazy tego nie sprawdzi (RLS sam odcina cudze wiersze), więc
@@ -26,6 +27,8 @@ const m = vi.hoisted(() => {
   interface Query {
     from: unknown;
     where: unknown[];
+    /** Numer wywołania `raw` (transakcji), w którym poszło zapytanie. */
+    txId: number;
   }
   const queries: Query[] = [];
   /** Wyniki zapytań w kolejności wykonania (wspólna kolejka dla wszystkich tx). */
@@ -34,9 +37,10 @@ const m = vi.hoisted(() => {
     const r = results.shift();
     return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
   };
-  const makeTx = () => ({
+  let txCount = 0;
+  const makeTx = (txId: number) => ({
     select: () => {
-      const query: Query = { from: undefined, where: [] };
+      const query: Query = { from: undefined, where: [], txId };
       queries.push(query);
       const chain: Record<string, unknown> = {};
       chain.from = (table: unknown) => {
@@ -54,7 +58,7 @@ const m = vi.hoisted(() => {
       return chain;
     },
   });
-  const raw = vi.fn((fn: (tx: unknown) => unknown) => fn(makeTx()));
+  const raw = vi.fn((fn: (tx: unknown) => unknown) => fn(makeTx(++txCount)));
   const forSalon = vi.fn((salonId: string) => {
     if (!salonId) throw new Error("repository.forSalon: salonId wymagany");
     return { salonId, raw };
@@ -62,6 +66,9 @@ const m = vi.hoisted(() => {
   return {
     queries,
     results,
+    resetTx: () => {
+      txCount = 0;
+    },
     raw,
     forSalon,
     requireProAI: vi.fn(),
@@ -149,6 +156,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.queries.length = 0;
   m.results.length = 0;
+  m.resetTx();
   vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
   vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", undefined);
   vi.stubGlobal(
@@ -177,7 +185,8 @@ describe("POST newsletter — warunek salonu w każdym odczycie", () => {
     const res = await post();
 
     expect(res.status).toBe(200);
-    expect(m.forSalon).toHaveBeenCalledTimes(READS.length);
+    // Salon i usługi w jednej transakcji, promocje w drugiej.
+    expect(m.forSalon).toHaveBeenCalledTimes(2);
     for (const [salonId] of m.forSalon.mock.calls) expect(salonId).toBe(SALON_A);
     expect(m.queries.map((q) => q.from)).toEqual(READS.map((r) => r.from));
   });
@@ -196,6 +205,20 @@ describe("POST newsletter — warunek salonu w każdym odczycie", () => {
     },
   );
 
+  it("salon i usługi: forSalon raz, oba odczyty w tej samej transakcji; promocje osobno", async () => {
+    m.results.push([SALON_ROW], SERVICES, PROMOS);
+
+    await post();
+
+    expect(m.forSalon).toHaveBeenCalledTimes(2);
+    expect(m.raw).toHaveBeenCalledTimes(2);
+    expect(m.queries.map((q) => [q.from, q.txId])).toEqual([
+      [salons, 1],
+      [services, 1],
+      [promotions, 2],
+    ]);
+  });
+
   it("salon B z ciała żądania nie trafia do żadnego warunku", async () => {
     m.results.push([SALON_ROW], SERVICES, PROMOS);
 
@@ -212,6 +235,8 @@ describe("POST newsletter — warunek salonu w każdym odczycie", () => {
 
     expect(res.status).toBe(200);
     expect(m.queries.map((q) => q.from)).toEqual([salons, services]);
+    // Błąd usług przerywa wspólną transakcję; promocje nie startują.
+    expect(m.forSalon).toHaveBeenCalledTimes(1);
     const { prompt } = sentRequest(model);
     expect(prompt).toContain('Salon: "Salon Testowy" (salon fryzjerski)');
     expect(prompt).toContain("Adres: ul. Testowa 1");

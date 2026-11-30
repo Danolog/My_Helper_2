@@ -220,8 +220,8 @@ describe("gatherSalonData — odczyty przez forSalon (rozdzielenie salonów)", (
 
     expect(mockForSalon).toHaveBeenCalledTimes(1);
     expect(mockForSalon).toHaveBeenCalledWith("salon-1");
-    // Salon osobno, potem 10 agregatów w jednej transakcji.
-    expect(mockRaw).toHaveBeenCalledTimes(2);
+    // Salon i 10 agregatów w jednej transakcji.
+    expect(mockRaw).toHaveBeenCalledTimes(1);
     expect(mockDbSelect).toHaveBeenCalledTimes(11);
     expect(result.salonName).toBe("Salon Testowy");
     expect(result.industryType).toBe("hair_salon");

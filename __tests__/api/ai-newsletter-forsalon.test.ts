@@ -2,7 +2,8 @@
  * ai/content/newsletter — odczyty i zapis danych salonu przez forSalon.
  *
  * Każde zapytanie trasy (salon, usługi, promocje, zapis newslettera, lista)
- * idzie przez `forSalon(salonId).raw(...)` z salonem z bramki albo z sesji,
+ * idzie przez `forSalon(salonId).raw(...)` z salonem z bramki albo z sesji
+ * (salon i usługi w jednej transakcji, promocje i zapis w osobnych),
  * nigdy z treści ani z parametrów żądania. Wyniki i odpowiedzi jak przed
  * przeniesieniem; błąd odczytu promocji nie unieważnia salonu i usług.
  *
@@ -271,7 +272,8 @@ describe("POST — odczyty i zapis przez forSalon", () => {
     expect(res.status).toBe(200);
     expect(res.body.savedId).toBe("nl-1");
     expect(res.body.subject).toBe("Nowosci");
-    expect(m.forSalon).toHaveBeenCalledTimes(4);
+    // Salon + usługi, promocje, zapis: trzy transakcje.
+    expect(m.forSalon).toHaveBeenCalledTimes(3);
     for (const call of m.forSalon.mock.calls) expect(call[0]).toBe(SALON);
     expect(m.calls.values).toEqual([
       { salonId: SALON, subject: "Nowosci", content: "Tresc newslettera." },
@@ -282,13 +284,13 @@ describe("POST — odczyty i zapis przez forSalon", () => {
     expect(prompt).toContain("Aktywne promocje: Jesien (-10%)");
   });
 
-  it("bez zapisu: trzy odczyty przez forSalon, brak insertu", async () => {
+  it("bez zapisu: trzy odczyty w dwóch transakcjach forSalon, brak insertu", async () => {
     m.results.push([SALON_ROW], SERVICES, PROMOS);
 
     const res = await post({ topic: "Nowosci" });
 
     expect(res.status).toBe(200);
-    expect(m.forSalon).toHaveBeenCalledTimes(3);
+    expect(m.forSalon).toHaveBeenCalledTimes(2);
     expect(m.calls.values).toEqual([]);
   });
 

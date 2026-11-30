@@ -247,173 +247,182 @@ export async function gatherSalonData(salonId: string): Promise<SalonDataSummary
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
   try {
-    // Wszystkie odczyty w kontekście RLS salonu; `forSalon` w `try`, bo przy
-    // pustym salonId rzuca synchronicznie (wtedy komunikat o braku danych).
-    // Warunki `eq(...salonId, salonId)` zostają jako druga warstwa.
-    const scoped = forSalon(salonId);
-
-    // Fetch salon info first
-    const salonInfo = await scoped.raw((tx) =>
-      tx
+    // Jedna transakcja `forSalon(...).raw`: jeden kontekst RLS salonu i jedno
+    // połączenie dla wszystkich odczytów. Transakcja działa w READ COMMITTED,
+    // więc każde zapytanie widzi własny stan danych (to nie jest migawka).
+    // `forSalon` w `try`, bo przy pustym salonId rzuca synchronicznie (wtedy
+    // komunikat o braku danych). Warunki `eq(...salonId, salonId)` zostają
+    // jako druga warstwa.
+    const {
+      salonInfo,
+      aggregates: [
+        totalClients,
+        totalEmployees,
+        activeServices,
+        recentAppointmentsCount,
+        appointmentsByStatus,
+        topServicesList,
+        topEmployeesList,
+        avgRatingResult,
+        lowStockItems,
+        revenueResult,
+      ],
+    } = await forSalon(salonId).raw(async (tx) => {
+      // Salon najpierw, potem agregaty (kolejność zapytań jak przed zmianą).
+      const salonRow = await tx
         .select({
           name: salons.name,
           industryType: salons.industryType,
         })
         .from(salons)
         .where(eq(salons.id, salonId))
-        .then((r) => r[0] ?? { name: "Salon", industryType: null }),
-    );
+        .then((r) => r[0] ?? { name: "Salon", industryType: null });
 
-    const [
-      totalClients,
-      totalEmployees,
-      activeServices,
-      recentAppointmentsCount,
-      appointmentsByStatus,
-      topServicesList,
-      topEmployeesList,
-      avgRatingResult,
-      lowStockItems,
-      revenueResult,
-    ] = await scoped.raw((tx) => Promise.all([
-      tx
-        .select({ count: count() })
-        .from(clients)
-        .where(eq(clients.salonId, salonId))
-        .then((r) => r[0]?.count ?? 0),
+      // Promise.all na jednym `tx` jest bezpieczne, bo sterownik postgres-js
+      // kolejkuje zapytania transakcji na jednym połączeniu (przy zmianie
+      // sterownika, np. na pg, trzeba to przejrzeć).
+      const aggregateRows = await Promise.all([
+        tx
+          .select({ count: count() })
+          .from(clients)
+          .where(eq(clients.salonId, salonId))
+          .then((r) => r[0]?.count ?? 0),
 
-      tx
-        .select({ count: count() })
-        .from(employees)
-        .where(
-          and(
-            eq(employees.salonId, salonId),
-            eq(employees.isActive, true),
-          ),
-        )
-        .then((r) => r[0]?.count ?? 0),
+        tx
+          .select({ count: count() })
+          .from(employees)
+          .where(
+            and(
+              eq(employees.salonId, salonId),
+              eq(employees.isActive, true),
+            ),
+          )
+          .then((r) => r[0]?.count ?? 0),
 
-      tx
-        .select({ count: count() })
-        .from(services)
-        .where(
-          and(
-            eq(services.salonId, salonId),
-            eq(services.isActive, true),
-          ),
-        )
-        .then((r) => r[0]?.count ?? 0),
+        tx
+          .select({ count: count() })
+          .from(services)
+          .where(
+            and(
+              eq(services.salonId, salonId),
+              eq(services.isActive, true),
+            ),
+          )
+          .then((r) => r[0]?.count ?? 0),
 
-      tx
-        .select({ count: count() })
-        .from(appointments)
-        .where(
-          and(
-            eq(appointments.salonId, salonId),
-            gte(appointments.startTime, thirtyDaysAgo),
-          ),
-        )
-        .then((r) => r[0]?.count ?? 0),
+        tx
+          .select({ count: count() })
+          .from(appointments)
+          .where(
+            and(
+              eq(appointments.salonId, salonId),
+              gte(appointments.startTime, thirtyDaysAgo),
+            ),
+          )
+          .then((r) => r[0]?.count ?? 0),
 
-      tx
-        .select({
-          status: appointments.status,
-          count: count(),
-        })
-        .from(appointments)
-        .where(
-          and(
-            eq(appointments.salonId, salonId),
-            gte(appointments.startTime, thirtyDaysAgo),
-          ),
-        )
-        .groupBy(appointments.status),
+        tx
+          .select({
+            status: appointments.status,
+            count: count(),
+          })
+          .from(appointments)
+          .where(
+            and(
+              eq(appointments.salonId, salonId),
+              gte(appointments.startTime, thirtyDaysAgo),
+            ),
+          )
+          .groupBy(appointments.status),
 
-      tx
-        .select({
-          serviceName: services.name,
-          servicePrice: services.basePrice,
-          count: count(),
-        })
-        .from(appointments)
-        .innerJoin(services, eq(appointments.serviceId, services.id))
-        .where(
-          and(
-            eq(appointments.salonId, salonId),
-            gte(appointments.startTime, thirtyDaysAgo),
-          ),
-        )
-        .groupBy(services.name, services.basePrice)
-        .orderBy(desc(count()))
-        .limit(5),
+        tx
+          .select({
+            serviceName: services.name,
+            servicePrice: services.basePrice,
+            count: count(),
+          })
+          .from(appointments)
+          .innerJoin(services, eq(appointments.serviceId, services.id))
+          .where(
+            and(
+              eq(appointments.salonId, salonId),
+              gte(appointments.startTime, thirtyDaysAgo),
+            ),
+          )
+          .groupBy(services.name, services.basePrice)
+          .orderBy(desc(count()))
+          .limit(5),
 
-      tx
-        .select({
-          firstName: employees.firstName,
-          lastName: employees.lastName,
-          count: count(),
-        })
-        .from(appointments)
-        .innerJoin(employees, eq(appointments.employeeId, employees.id))
-        .where(
-          and(
-            eq(appointments.salonId, salonId),
-            gte(appointments.startTime, thirtyDaysAgo),
-          ),
-        )
-        .groupBy(employees.firstName, employees.lastName)
-        .orderBy(desc(count()))
-        .limit(5),
+        tx
+          .select({
+            firstName: employees.firstName,
+            lastName: employees.lastName,
+            count: count(),
+          })
+          .from(appointments)
+          .innerJoin(employees, eq(appointments.employeeId, employees.id))
+          .where(
+            and(
+              eq(appointments.salonId, salonId),
+              gte(appointments.startTime, thirtyDaysAgo),
+            ),
+          )
+          .groupBy(employees.firstName, employees.lastName)
+          .orderBy(desc(count()))
+          .limit(5),
 
-      tx
-        .select({
-          avg: sql<string>`COALESCE(AVG(${reviews.rating}), 0)`,
-          count: count(),
-        })
-        .from(reviews)
-        .where(
-          and(
-            eq(reviews.salonId, salonId),
-            sql`${reviews.rating} IS NOT NULL`,
-          ),
-        )
-        .then((r) => ({
-          average: parseFloat(r[0]?.avg ?? "0").toFixed(1),
-          total: r[0]?.count ?? 0,
-        })),
+        tx
+          .select({
+            avg: sql<string>`COALESCE(AVG(${reviews.rating}), 0)`,
+            count: count(),
+          })
+          .from(reviews)
+          .where(
+            and(
+              eq(reviews.salonId, salonId),
+              sql`${reviews.rating} IS NOT NULL`,
+            ),
+          )
+          .then((r) => ({
+            average: parseFloat(r[0]?.avg ?? "0").toFixed(1),
+            total: r[0]?.count ?? 0,
+          })),
 
-      tx
-        .select({
-          name: products.name,
-          quantity: products.quantity,
-          minQuantity: products.minQuantity,
-          unit: products.unit,
-        })
-        .from(products)
-        .where(
-          and(
-            eq(products.salonId, salonId),
-            sql`CAST(${products.quantity} AS numeric) <= COALESCE(CAST(${products.minQuantity} AS numeric), 5)`,
-          ),
-        )
-        .limit(10),
+        tx
+          .select({
+            name: products.name,
+            quantity: products.quantity,
+            minQuantity: products.minQuantity,
+            unit: products.unit,
+          })
+          .from(products)
+          .where(
+            and(
+              eq(products.salonId, salonId),
+              sql`CAST(${products.quantity} AS numeric) <= COALESCE(CAST(${products.minQuantity} AS numeric), 5)`,
+            ),
+          )
+          .limit(10),
 
-      tx
-        .select({
-          total:
-            sql<string>`COALESCE(SUM(CAST(${services.basePrice} AS numeric)), 0)`,
-        })
-        .from(appointments)
-        .innerJoin(services, eq(appointments.serviceId, services.id))
-        .where(
-          and(
-            eq(appointments.salonId, salonId),
-            eq(appointments.status, "completed"),
-            gte(appointments.startTime, thirtyDaysAgo),
-          ),
-        )
-        .then((r) => parseFloat(r[0]?.total ?? "0")),
-    ]));
+        tx
+          .select({
+            total:
+              sql<string>`COALESCE(SUM(CAST(${services.basePrice} AS numeric)), 0)`,
+          })
+          .from(appointments)
+          .innerJoin(services, eq(appointments.serviceId, services.id))
+          .where(
+            and(
+              eq(appointments.salonId, salonId),
+              eq(appointments.status, "completed"),
+              gte(appointments.startTime, thirtyDaysAgo),
+            ),
+          )
+          .then((r) => parseFloat(r[0]?.total ?? "0")),
+      ]);
+
+      return { salonInfo: salonRow, aggregates: aggregateRows };
+    });
 
     // Build status breakdown string
     const statusMap: Record<string, number> = {};
