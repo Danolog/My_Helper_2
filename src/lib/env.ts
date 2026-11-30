@@ -19,12 +19,15 @@ const serverEnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-  // AI (Pro plan only): projekt GCP dla Vertex AI. Opcjonalny — bez niego
+  // AI: projekt GCP dla Vertex AI. Opcjonalny — bez niego
   // aplikacja startuje, a funkcje AI odpowiadają AI_UNAVAILABLE (getChatModel()).
   GOOGLE_VERTEX_PROJECT: z.string().optional(),
   // Globalny dzienny sufit wywołań modelu (lib/ai/global-limit). Napis, nie
   // liczba: zła wartość daje domyślną 2000 i nie zatrzymuje startu.
   AI_GLOBAL_DAILY_REQUEST_LIMIT: z.string().optional(),
+  // AI w cenie planu (lib/features.isAIInPlanOpen). Tylko dokładnie "on"
+  // otwiera AI dla salonów z pełnym dostępem; inna wartość = tylko plan Pro.
+  AI_IN_PLAN: z.string().optional(),
 
   // Storage (sterownik: lib/storage.resolveStorageDriver)
   STORAGE_DRIVER: z.string().optional(),

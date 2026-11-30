@@ -55,8 +55,11 @@ vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...args: unknown[]) => mockGetUserSalonId(...args),
 }));
 
-// Szpieg: trasa nie liczy planu przez `getCurrentPlan`.
-vi.mock("@/lib/subscription", () => ({
+// Szpieg: trasa nie liczy planu przez `getCurrentPlan`. Reguła dostępu do AI
+// (`aiAvailableFor`) zostaje prawdziwa — `aiAvailable` liczy ta sama funkcja
+// co bramka tras AI.
+vi.mock("@/lib/subscription", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/subscription")>()),
   getCurrentPlan: vi.fn(async () => ({ slug: "basic", name: "Basic", status: "none" })),
 }));
 
@@ -185,6 +188,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("GET /api/subscriptions/current — listy funkcji z kodu", () => {
@@ -298,6 +302,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       plan: null,
       effectivePlanSlug: "basic",
       access: { state: "none", mode: "read_only", planSlug: null, until: null },
+      aiAvailable: false,
       purchaseBlockedUntil: null,
     });
   });
@@ -525,7 +530,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
     queue.push([row({ currentPeriodEnd: end })]);
     const b = await body();
     expect(Object.keys(b).sort()).toEqual(
-      ["access", "effectivePlanSlug", "plan", "purchaseBlockedUntil", "scheduledPlan", "subscription", "success"].sort(),
+      ["access", "aiAvailable", "effectivePlanSlug", "plan", "purchaseBlockedUntil", "scheduledPlan", "subscription", "success"].sort(),
     );
     expect(Object.keys(b.subscription).sort()).toEqual(Object.keys(subscriptionRow()).sort());
     expect(Object.keys(b.plan).sort()).toEqual(["features", "id", "isActive", "name", "priceMonthly", "slug"]);
@@ -537,12 +542,52 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
     const b = await body();
     expect(Object.keys(b).sort()).toEqual([
       "access",
+      "aiAvailable",
       "effectivePlanSlug",
       "plan",
       "purchaseBlockedUntil",
       "subscription",
       "success",
     ]);
+  });
+});
+
+describe("GET /api/subscriptions/current — aiAvailable (ta sama reguła co bramka AI)", () => {
+  const future = new Date(NOW.getTime() + 7 * 86_400_000);
+  const past = new Date(NOW.getTime() - 86_400_000);
+
+  it("flaga wyłączona: Pro aktywny → true, Basic w okresie próbnym → false", async () => {
+    queue.push([row({}, "pro")]);
+    expect((await body()).aiAvailable).toBe(true);
+    queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiAvailable).toBe(false);
+  });
+
+  it("flaga on: Basic w okresie próbnym i Basic opłacony → true", async () => {
+    vi.stubEnv("AI_IN_PLAN", "on");
+    queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiAvailable).toBe(true);
+    queue.push([row({ planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiAvailable).toBe(true);
+  });
+
+  it("flaga on: okres próbny po terminie, anulowana po okresie, brak subskrypcji → false", async () => {
+    vi.stubEnv("AI_IN_PLAN", "on");
+    queue.push([row({ status: "trialing", trialEndsAt: past, planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiAvailable).toBe(false);
+    queue.push([row({ status: "canceled", currentPeriodEnd: past }, "pro")]);
+    expect((await body()).aiAvailable).toBe(false);
+    const empty = await body();
+    expect(empty.subscription).toBeNull();
+    expect(empty.aiAvailable).toBe(false);
+  });
+
+  it("flaga z inną wartością niż dokładne \"on\" → Basic false", async () => {
+    for (const value of ["ON", " on", "true", "1", ""]) {
+      vi.stubEnv("AI_IN_PLAN", value);
+      queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
+      expect((await body()).aiAvailable, JSON.stringify(value)).toBe(false);
+    }
   });
 });
 

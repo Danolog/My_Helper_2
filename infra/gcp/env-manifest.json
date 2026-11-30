@@ -12,6 +12,11 @@
       "required": false,
       "note": "Globalny dzienny sufit wywołań modelu AI dla całej aplikacji (lib/ai/global-limit). Brak albo zła wartość (nie liczba całkowita > 0) = 2000."
     },
+    "AI_IN_PLAN": {
+      "class": "var",
+      "required": false,
+      "note": "AI w cenie planu (lib/features.isAIInPlanOpen). Tylko dokładnie \"on\" otwiera funkcje AI dla salonów z pełnym dostępem wg resolveSalonAccess (okres próbny, opłacona subskrypcja, okres łaski po nieudanej płatności, do końca okresu po anulowaniu); brak, pusta albo inna wartość = AI tylko w planie Pro. Wyłącznik awaryjny AI bez wdrożenia kodu: zmiana wartości na usłudze."
+    },
     "AI_MONTHLY_BUDGET_USD": {
       "class": "var",
       "required": false

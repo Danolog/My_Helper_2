@@ -24,7 +24,7 @@ import { createMockRequest, parseResponse } from "./helpers";
 const m = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   getUserSalonId: vi.fn(),
-  isProPlan: vi.fn(),
+  hasAIAccess: vi.fn(),
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
 }));
 vi.mock("@/lib/subscription", () => ({
-  isProPlan: (...a: unknown[]) => m.isProPlan(...a),
+  hasAIAccess: (...a: unknown[]) => m.hasAIAccess(...a),
 }));
 // Prawdziwy `createRateLimit` zostaje: z niego liczy globalny sufit dzienny
 // w modelu z getChatModel() (global-limit.ts). Atrapa tylko limitu na salon.
@@ -189,7 +189,7 @@ beforeEach(() => {
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON_A);
-  m.isProPlan.mockResolvedValue(true);
+  m.hasAIAccess.mockResolvedValue(true);
   m.rateCheck.mockResolvedValue({ success: true, reset: 0 });
   m.checkAIBudget.mockResolvedValue({ allowed: true });
   m.trackAIUsage.mockResolvedValue(USAGE_ROW_ID);
@@ -359,7 +359,7 @@ describe("ai/business/chat — konfiguracja modelu", () => {
 
 describe("ai/business/chat — bramka", () => {
   it("salon Basic → 403 PLAN_UPGRADE_REQUIRED, model niewołany", async () => {
-    m.isProPlan.mockResolvedValue(false);
+    m.hasAIAccess.mockResolvedValue(false);
 
     const { status, body } = await parseResponse(await POST(chatReq(okBody())));
 

@@ -11,7 +11,7 @@ import { createMockRequest, parseResponse } from "./helpers";
 const m = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   getUserSalonId: vi.fn(),
-  isProPlan: vi.fn(),
+  hasAIAccess: vi.fn(),
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
 }));
 vi.mock("@/lib/subscription", () => ({
-  isProPlan: (...a: unknown[]) => m.isProPlan(...a),
+  hasAIAccess: (...a: unknown[]) => m.hasAIAccess(...a),
 }));
 vi.mock("@/lib/rate-limit", () => ({
   aiRateLimit: { checkAsync: (...a: unknown[]) => m.rateCheck(...a) },
@@ -119,7 +119,7 @@ beforeEach(() => {
   m.getChatModel.mockReturnValue({ modelId: "test-model" });
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
-  m.isProPlan.mockResolvedValue(true);
+  m.hasAIAccess.mockResolvedValue(true);
   m.rateCheck.mockResolvedValue({ success: true, reset: 0 });
   m.checkAIBudget.mockResolvedValue({ allowed: true });
   m.trackAIUsage.mockResolvedValue(undefined);
@@ -149,8 +149,8 @@ describe("requireProPlan", () => {
     expect((r as Response).status).toBe(404);
   });
 
-  it("403 PLAN_UPGRADE_REQUIRED bez Pro", async () => {
-    m.isProPlan.mockResolvedValue(false);
+  it("403 PLAN_UPGRADE_REQUIRED bez dostępu do AI", async () => {
+    m.hasAIAccess.mockResolvedValue(false);
     const r = (await requireProPlan()) as Response;
     expect(r.status).toBe(403);
     expect((await r.json()).code).toBe("PLAN_UPGRADE_REQUIRED");
@@ -166,8 +166,8 @@ describe("requireProPlan", () => {
 });
 
 describe("requireProAI", () => {
-  it("bez Pro: 403 i bez limitu zapytań", async () => {
-    m.isProPlan.mockResolvedValue(false);
+  it("bez dostępu do AI: 403 i bez limitu zapytań", async () => {
+    m.hasAIAccess.mockResolvedValue(false);
     const r = (await requireProAI({ op: "text" })) as Response;
     expect(r.status).toBe(403);
     expect(m.rateCheck).not.toHaveBeenCalled();
@@ -221,8 +221,8 @@ describe("trasy SQL i strona zużycia — requireProPlan", () => {
     expect(m.generateBusinessTrends).toHaveBeenCalledWith(SALON);
   });
 
-  it("trends: bez Pro → 403", async () => {
-    m.isProPlan.mockResolvedValue(false);
+  it("trends: bez dostępu do AI → 403", async () => {
+    m.hasAIAccess.mockResolvedValue(false);
     const res = await trends(createMockRequest("http://localhost/api/ai/business/trends"));
     expect(res.status).toBe(403);
     expect(m.generateBusinessTrends).not.toHaveBeenCalled();
@@ -235,8 +235,8 @@ describe("trasy SQL i strona zużycia — requireProPlan", () => {
     expect(m.checkAIBudget).not.toHaveBeenCalled();
   });
 
-  it("ai/usage: bez Pro → 403", async () => {
-    m.isProPlan.mockResolvedValue(false);
+  it("ai/usage: bez dostępu do AI → 403", async () => {
+    m.hasAIAccess.mockResolvedValue(false);
     const res = await usage(createMockRequest("http://localhost/api/ai/usage"));
     expect(res.status).toBe(403);
   });
