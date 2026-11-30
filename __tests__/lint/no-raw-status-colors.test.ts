@@ -35,7 +35,22 @@ const FILES = [
   "src/app/(client)/waiting-list/page.tsx",
   "src/app/dashboard/booking/_components/promo-code-card.tsx",
   "src/app/dashboard/booking/_components/time-slots-card.tsx",
-  "src/components/booking/time-slot-picker.tsx"
+  "src/components/booking/time-slot-picker.tsx",
+  // Partia 3: asystent AI, promocje, kody, ustawienia, lista oczekujących
+  "src/app/dashboard/ai-assistant/business/_components/analytics-summary.tsx",
+  "src/app/dashboard/ai-assistant/business/_components/business-alerts.tsx",
+  "src/app/dashboard/ai-assistant/business/_components/copy-button.tsx",
+  "src/app/dashboard/ai-assistant/business/_components/proactive-suggestions.tsx",
+  "src/app/dashboard/ai-assistant/business/_types.ts",
+  "src/app/dashboard/ai-assistant/trends/_components/trend-indicators.tsx",
+  "src/app/dashboard/content-generator/newsletters/_components/send-newsletter-dialog.tsx",
+  "src/app/dashboard/promo-codes/_components/PromoCodesFilters.tsx",
+  "src/app/dashboard/promo-codes/_components/PromoCodesTable.tsx",
+  "src/app/dashboard/promotions/_components/promotion-summary-cards.tsx",
+  "src/app/dashboard/settings/ai/_components/ai-visit-summary-section.tsx",
+  "src/app/dashboard/settings/notifications/_components/BirthdaySettings.tsx",
+  "src/app/dashboard/settings/notifications/_components/NotificationTypeSettings.tsx",
+  "src/app/dashboard/waiting-list/page.tsx"
 ];
 
 // Pliki, w których zostały świadomie surowe kolory: gwiazdki ocen (nie status), etykiety
@@ -44,6 +59,11 @@ const FILES = [
 const PARTIAL_FILES: Record<string, string[]> = {
   "src/app/(client)/appointments/page.tsx": ["text-green-600","text-green-400","text-amber-600","text-amber-400"],
   "src/app/(client)/appointments/[id]/_components/review-section.tsx": ["fill-yellow-400","text-yellow-400","fill-yellow-400","text-yellow-400"],
+  // Partia 3: gwiazdki ocen i nagrody oraz akcent funkcji „Tęsknimy za Tobą” (kategoria) zostają surowe.
+  "src/app/dashboard/ai-assistant/business/_components/review-alerts.tsx": ["text-yellow-500", "fill-yellow-500"],
+  "src/app/dashboard/reviews/page.tsx": ["fill-yellow-400", "text-yellow-400"],
+  "src/app/dashboard/settings/loyalty/page.tsx": ["text-yellow-500"],
+  "src/app/dashboard/settings/notifications/_components/WeMissYouSettings.tsx": ["bg-amber-50", "bg-amber-950", "border-amber-200", "border-amber-800", "text-amber-600", "text-amber-800", "text-amber-300", "text-amber-600", "border-amber-400", "text-amber-600", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "bg-amber-100", "bg-amber-900", "text-amber-700", "text-amber-300", "text-amber-600", "border-amber-300", "text-amber-700", "text-amber-300", "bg-amber-50", "bg-amber-950", "text-amber-600"],
   "src/app/dashboard/booking/_components/package-booking-flow.tsx": ["text-green-600","text-green-600","text-green-600"],
   // „Cena po rabacie” zostaje surowa jak inne ceny; reszta wskaźnika promocji jest na tokenach.
   "src/app/dashboard/booking/_components/service-select-card.tsx": ["text-green-700","text-green-400"]

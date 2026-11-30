@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -247,14 +248,14 @@ function ReviewModerationPageInner() {
     switch (status) {
       case "pending":
         return (
-          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-300">
+          <Badge variant="outline" className={TINT_BADGE.warning}>
             <Clock className="w-3 h-3 mr-1" />
             Oczekuje
           </Badge>
         );
       case "approved":
         return (
-          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-300">
+          <Badge variant="outline" className={TINT_BADGE.success}>
             <CheckCircle className="w-3 h-3 mr-1" />
             Zatwierdzona
           </Badge>
@@ -377,19 +378,19 @@ function ReviewModerationPageInner() {
 
                   {/* Existing owner response display */}
                   {review.ownerResponse && respondingId !== review.id && (
-                    <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-md p-3 mb-3">
+                    <div className="bg-info/10 border border-info/40 rounded-md p-3 mb-3">
                       <div className="flex items-center gap-2 mb-2">
-                        <MessageSquareReply className="w-4 h-4 text-blue-600" />
-                        <span className="text-sm font-medium text-blue-700 dark:text-blue-400">
+                        <MessageSquareReply className="w-4 h-4 text-info" />
+                        <span className="text-sm font-medium text-info">
                           Odpowiedź właściciela
                         </span>
                         {review.ownerResponseAt && (
-                          <span className="text-xs text-blue-500">
+                          <span className="text-xs text-info">
                             {formatDate(review.ownerResponseAt)}
                           </span>
                         )}
                       </div>
-                      <p className="text-sm whitespace-pre-wrap text-blue-900 dark:text-blue-100">
+                      <p className="text-sm whitespace-pre-wrap text-foreground">
                         {review.ownerResponse}
                       </p>
                       <div className="flex gap-2 mt-2">
@@ -405,7 +406,7 @@ function ReviewModerationPageInner() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="text-xs text-red-600 hover:text-red-700"
+                          className="text-xs text-destructive hover:text-destructive/80"
                           onClick={() => handleDeleteResponse(review.id)}
                           disabled={savingId === review.id}
                         >

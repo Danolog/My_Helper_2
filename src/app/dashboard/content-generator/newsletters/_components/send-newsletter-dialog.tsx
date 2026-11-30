@@ -142,7 +142,7 @@ export function SendNewsletterDialog({
         {sendResult ? (
           <div className="space-y-4 py-4">
             <div className="flex flex-col items-center gap-3 text-center">
-              <CheckCircle2 className="h-12 w-12 text-green-600" />
+              <CheckCircle2 className="h-12 w-12 text-success" />
               <h3 className="text-lg font-semibold">Newsletter wysłany!</h3>
               <p className="text-sm text-muted-foreground">
                 Wysłano do {sendResult.sentCount} odbiorców
@@ -170,8 +170,8 @@ export function SendNewsletterDialog({
             </div>
 
             {recipientsData.alreadySent && (
-              <div className="flex items-center gap-2 p-3 bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-lg text-sm">
-                <AlertCircle className="h-4 w-4 text-yellow-600 flex-shrink-0" />
+              <div className="flex items-center gap-2 p-3 bg-warning/10 border border-warning/40 rounded-lg text-sm">
+                <AlertCircle className="h-4 w-4 text-warning flex-shrink-0" />
                 <span>
                   Ten newsletter był już wcześniej wysłany. Możesz wysłać go
                   ponownie.

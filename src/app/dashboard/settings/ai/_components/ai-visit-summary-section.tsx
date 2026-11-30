@@ -227,7 +227,7 @@ export function AiVisitSummarySection() {
         {outdatedMessage && (
           <div
             role="alert"
-            className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+            className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between"
           >
             <span>{outdatedMessage}</span>
             <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
@@ -273,7 +273,7 @@ export function AiVisitSummarySection() {
             {noticeChangedSinceLastChange && (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-foreground"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{AI_VISIT_SUMMARY_NOTICE_CHANGED_TEXT}</span>

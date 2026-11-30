@@ -1,5 +1,6 @@
 "use client";
 
+import { TINT_BADGE } from "@/lib/status-tint";
 import { Tag, Edit, Trash2, Calendar, Copy, Plus, Ticket } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ export function PromoCodesTable({
                     <Badge variant="secondary">Wykorzystany</Badge>
                   )}
                   {!isInactive && (
-                    <Badge className="bg-green-100 text-green-800">
+                    <Badge className={TINT_BADGE.success}>
                       Aktywny
                     </Badge>
                   )}
