@@ -227,7 +227,7 @@ export function usePromotionForm(): UsePromotionFormReturn {
 
   const handleSave = async (salonId: string | null, onSuccess: () => void) => {
     if (!formName.trim()) {
-      toast.error("Wpisz nazwe promocji, np. Rabat letni");
+      toast.error("Wpisz nazwę promocji, np. Rabat letni");
       return;
     }
     const valueError = validateValueField(formValue, formType);
@@ -237,11 +237,11 @@ export function usePromotionForm(): UsePromotionFormReturn {
       return;
     }
     if (formType === "buy2get1" && formSelectedServiceIds.length === 0) {
-      toast.error("Wybierz co najmniej jedna usluge dla promocji 2+1");
+      toast.error("Wybierz co najmniej jedną usługę dla promocji 2+1");
       return;
     }
     if (formType === "package" && formSelectedServiceIds.length < 2) {
-      toast.error("Pakiet musi zawierac co najmniej 2 uslugi");
+      toast.error("Pakiet musi zawierać co najmniej 2 usługi");
       return;
     }
     if (formType === "happy_hours") {
@@ -250,11 +250,11 @@ export function usePromotionForm(): UsePromotionFormReturn {
         return;
       }
       if (formHappyHoursStart >= formHappyHoursEnd) {
-        toast.error("Godzina rozpoczecia musi byc wczesniejsza niz zakonczenia");
+        toast.error("Godzina rozpoczęcia musi być wcześniejsza niż zakończenia");
         return;
       }
       if (formHappyHoursDays.length === 0) {
-        toast.error("Wybierz co najmniej jeden dzien tygodnia");
+        toast.error("Wybierz co najmniej jeden dzień tygodnia");
         return;
       }
     }
@@ -317,10 +317,10 @@ export function usePromotionForm(): UsePromotionFormReturn {
         setDialogOpen(false);
         onSuccess();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac promocji");
+        toast.error(data.error || "Nie udało się zapisać promocji");
       }
     } catch {
-      toast.error("Blad podczas zapisywania promocji");
+      toast.error("Błąd podczas zapisywania promocji");
     } finally {
       setSaving(false);
     }

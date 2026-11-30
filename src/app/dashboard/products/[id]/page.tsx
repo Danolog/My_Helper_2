@@ -63,9 +63,9 @@ function getStatusLabel(status: string): string {
   const labels: Record<string, string> = {
     scheduled: "Zaplanowana",
     confirmed: "Potwierdzona",
-    completed: "Zakonczona",
+    completed: "Zakończona",
     cancelled: "Anulowana",
-    no_show: "Nieobecnosc",
+    no_show: "Nieobecność",
   };
   return labels[status] || status;
 }
@@ -118,7 +118,7 @@ function ProductDetailPageInner() {
         router.replace("/dashboard/products");
       }
     } catch {
-      toast.error("Blad podczas ladowania historii zuzycia");
+      toast.error("Błąd podczas ładowania historii zużycia");
     } finally {
       setLoading(false);
     }
@@ -176,7 +176,7 @@ function ProductDetailPageInner() {
             {product.name}
           </h1>
           <p className="text-muted-foreground text-sm">
-            Szczegoly produktu i historia zuzycia
+            Szczegóły produktu i historia zużycia
           </p>
         </div>
       </div>
@@ -238,11 +238,11 @@ function ProductDetailPageInner() {
             </div>
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase mb-1">
-                Cena za jednostke
+                Cena za jednostkę
               </p>
               <p className="text-sm" data-testid="price-per-unit">
                 {product.pricePerUnit
-                  ? `${parseFloat(product.pricePerUnit).toFixed(2)} PLN/${product.unit || "szt."}`
+                  ? `${parseFloat(product.pricePerUnit).toFixed(2)} zł/${product.unit || "szt."}`
                   : "Nie ustawiono"}
               </p>
             </div>
@@ -270,7 +270,7 @@ function ProductDetailPageInner() {
                 {totalUsed.toFixed(2)}
               </p>
               <p className="text-sm text-muted-foreground">
-                Lacznie zuzyto ({product.unit || "szt."})
+                Łącznie zużyto ({product.unit || "szt."})
               </p>
             </div>
           </CardContent>
@@ -283,7 +283,7 @@ function ProductDetailPageInner() {
                 {history.length}
               </p>
               <p className="text-sm text-muted-foreground">
-                Liczba wizyt z uzyciem
+                Liczba wizyt z użyciem
               </p>
             </div>
           </CardContent>
@@ -298,7 +298,7 @@ function ProductDetailPageInner() {
                   : "0.00"}
               </p>
               <p className="text-sm text-muted-foreground">
-                Srednie zuzycie / wizyte ({product.unit || "szt."})
+                Średnie zużycie / wizytę ({product.unit || "szt."})
               </p>
             </div>
           </CardContent>
@@ -310,7 +310,7 @@ function ProductDetailPageInner() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <History className="h-5 w-5 text-primary" />
-            <CardTitle className="text-lg">Historia zuzycia</CardTitle>
+            <CardTitle className="text-lg">Historia zużycia</CardTitle>
             <Badge variant="secondary" data-testid="history-count">
               {history.length}
             </Badge>
@@ -320,9 +320,9 @@ function ProductDetailPageInner() {
           {history.length === 0 ? (
             <div className="text-center py-8" data-testid="no-usage-history">
               <History className="h-10 w-10 mx-auto mb-3 text-muted-foreground/50" />
-              <p className="text-muted-foreground">Brak historii zuzycia</p>
+              <p className="text-muted-foreground">Brak historii zużycia</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Produkt nie byl jeszcze uzywany podczas wizyt
+                Produkt nie był jeszcze używany podczas wizyt
               </p>
             </div>
           ) : (
@@ -350,7 +350,7 @@ function ProductDetailPageInner() {
                         </span>
                         {cost && (
                           <span className="text-sm text-muted-foreground">
-                            ({cost} PLN)
+                            ({cost} zł)
                           </span>
                         )}
                         <Badge
@@ -421,14 +421,14 @@ function ProductDetailPageInner() {
               {/* Total summary */}
               <Separator />
               <div className="flex justify-between items-center px-3">
-                <span className="font-medium">Lacznie zuzyto:</span>
+                <span className="font-medium">Łącznie zużyto:</span>
                 <span className="font-bold" data-testid="usage-total">
                   {totalUsed.toFixed(2)} {product.unit || "szt."}
                   {product.pricePerUnit && (
                     <span className="text-muted-foreground font-normal ml-2">
                       (
                       {(totalUsed * parseFloat(product.pricePerUnit)).toFixed(2)}{" "}
-                      PLN)
+                      zł)
                     </span>
                   )}
                 </span>

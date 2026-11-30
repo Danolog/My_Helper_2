@@ -31,7 +31,7 @@ import type { Promotion, Service } from "../_types";
  */
 const PROMOTION_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "percentage", label: "Procentowa (%)" },
-  { value: "fixed", label: "Kwotowa (PLN)" },
+  { value: "fixed", label: "Kwotowa (zł)" },
   { value: "package", label: "Pakiet" },
   { value: "buy2get1", label: "2+1 gratis" },
   { value: "happy_hours", label: "Happy Hours" },
@@ -112,7 +112,7 @@ export function PromotionDialog({
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {editingPromotion ? "Edytuj promocje" : "Nowa promocja"}
+            {editingPromotion ? "Edytuj promocję" : "Nowa promocja"}
           </DialogTitle>
         </DialogHeader>
         {promoWasRecovered && !editingPromotion && (
@@ -129,7 +129,7 @@ export function PromotionDialog({
               id="promo-name"
               value={formName}
               onChange={(e) => onNameChange(e.target.value)}
-              placeholder={formType === "buy2get1" ? "np. Kup 2, 3. gratis" : "np. Znizka letnia 20%"}
+              placeholder={formType === "buy2get1" ? "np. Kup 2, 3. gratis" : "np. Zniżka letnia 20%"}
             />
           </div>
 
@@ -153,7 +153,7 @@ export function PromotionDialog({
               servicesList={servicesList}
               selectedServiceIds={formSelectedServiceIds}
               onToggle={onToggleServiceSelection}
-              label="Wybierz uslugi objete promocja *"
+              label="Wybierz usługi objęte promocją *"
               idPrefix="svc"
             />
           )}
@@ -182,7 +182,7 @@ export function PromotionDialog({
 
           {/* Date fields */}
           <div>
-            <Label htmlFor="promo-start">Data rozpoczecia</Label>
+            <Label htmlFor="promo-start">Data rozpoczęcia</Label>
             <Input
               id="promo-start"
               type="date"
@@ -192,7 +192,7 @@ export function PromotionDialog({
           </div>
 
           <div>
-            <Label htmlFor="promo-end">Data zakonczenia</Label>
+            <Label htmlFor="promo-end">Data zakończenia</Label>
             <Input
               id="promo-end"
               type="date"
@@ -216,7 +216,7 @@ export function PromotionDialog({
             Anuluj
           </Button>
           <Button onClick={onSave} disabled={saving}>
-            {saving ? "Zapisywanie..." : editingPromotion ? "Zapisz zmiany" : "Utworz promocje"}
+            {saving ? "Zapisywanie..." : editingPromotion ? "Zapisz zmiany" : "Utwórz promocję"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -252,22 +252,22 @@ function TypeSelector({
       </Select>
       {formType === "buy2get1" && (
         <p className="text-xs text-muted-foreground mt-1">
-          Klient kupuje 2 wizyty tej samej uslugi, 3. wizyta z rabatem
+          Klient kupuje 2 wizyty tej samej usługi, 3. wizyta z rabatem
         </p>
       )}
       {formType === "package" && (
         <p className="text-xs text-muted-foreground mt-1">
-          Pakiet kilku uslug w obnizanej cenie. Klient rezerwuje wszystkie uslugi naraz.
+          Pakiet kilku usług w obniżonej cenie. Klient rezerwuje wszystkie usługi naraz.
         </p>
       )}
       {formType === "happy_hours" && (
         <p className="text-xs text-muted-foreground mt-1">
-          Rabat procentowy obowiazujacy w wybranych godzinach i dniach tygodnia
+          Rabat procentowy obowiązujący w wybranych godzinach i dniach tygodnia
         </p>
       )}
       {formType === "first_visit" && (
         <p className="text-xs text-muted-foreground mt-1">
-          Rabat procentowy dla nowych klientow przy pierwszej wizycie w salonie
+          Rabat procentowy dla nowych klientów przy pierwszej wizycie w salonie
         </p>
       )}
     </div>
@@ -295,14 +295,14 @@ function ValueField({
     <div>
       <Label htmlFor="promo-value">
         {formType === "buy2get1"
-          ? "Znizka na 3. wizyte * (%)"
+          ? "Zniżka na 3. wizytę * (%)"
           : formType === "happy_hours"
             ? "Rabat happy hours * (%)"
             : formType === "first_visit"
-              ? "Znizka na pierwsza wizyte * (%)"
+              ? "Zniżka na pierwszą wizytę * (%)"
               : formType === "package"
-                ? "Cena pakietu * (PLN)"
-                : `Wartosc rabatu * ${formType === "percentage" ? "(%)" : formType === "fixed" ? "(PLN)" : ""}`
+                ? "Cena pakietu * (zł)"
+                : `Wartość rabatu * ${formType === "percentage" ? "(%)" : formType === "fixed" ? "(zł)" : ""}`
         }
       </Label>
       <Input
@@ -317,7 +317,7 @@ function ValueField({
         className={formValueError ? "border-destructive" : ""}
         placeholder={
           formType === "buy2get1"
-            ? "100 = calkowicie gratis"
+            ? "100 = całkowicie gratis"
             : formType === "happy_hours"
               ? "np. 20"
               : formType === "first_visit"
@@ -334,7 +334,7 @@ function ValueField({
       )}
       {formType === "buy2get1" && !formValueError && (
         <p className="text-xs text-muted-foreground mt-1">
-          100 = 3. wizyta calkowicie za darmo, 50 = 50% znizki na 3. wizyte
+          100 = 3. wizyta całkowicie za darmo, 50 = 50% zniżki na 3. wizytę
         </p>
       )}
     </div>
@@ -363,7 +363,7 @@ function ServiceCheckboxList({
       <Label className="mb-2 block">{label}</Label>
       {servicesList.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Brak dostepnych uslug. Dodaj uslugi w panelu uslug.
+          Brak dostępnych usług. Dodaj usługi w panelu usług.
         </p>
       ) : (
         <div className="space-y-2 max-h-48 overflow-y-auto border rounded-md p-3">
@@ -384,7 +384,7 @@ function ServiceCheckboxList({
               >
                 {svc.name}{" "}
                 <span className="text-muted-foreground">
-                  ({parseFloat(svc.basePrice).toFixed(2)} PLN, {svc.baseDuration} min)
+                  ({parseFloat(svc.basePrice).toFixed(2)} zł, {svc.baseDuration} min)
                 </span>
               </label>
             </div>
@@ -393,7 +393,7 @@ function ServiceCheckboxList({
       )}
       {selectedServiceIds.length > 0 && (
         <p className="text-xs text-muted-foreground mt-1">
-          Wybrano: {selectedServiceIds.length} uslug(i)
+          Wybrano: {selectedServiceIds.length} usług(i)
         </p>
       )}
     </div>
@@ -434,12 +434,12 @@ function PackageConfiguration({
       <div className="flex items-center gap-2 mb-2">
         <Package className="w-4 h-4 text-blue-600" />
         <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">
-          Uslugi w pakiecie (min. 2) *
+          Usługi w pakiecie (min. 2) *
         </p>
       </div>
       {servicesList.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Brak dostepnych uslug. Dodaj uslugi w panelu uslug.
+          Brak dostępnych usług. Dodaj usługi w panelu usług.
         </p>
       ) : (
         <div className="space-y-2 max-h-48 overflow-y-auto border rounded-md p-3 bg-background">
@@ -460,7 +460,7 @@ function PackageConfiguration({
               >
                 {svc.name}{" "}
                 <span className="text-muted-foreground">
-                  ({parseFloat(svc.basePrice).toFixed(2)} PLN, {svc.baseDuration} min)
+                  ({parseFloat(svc.basePrice).toFixed(2)} zł, {svc.baseDuration} min)
                 </span>
               </label>
             </div>
@@ -471,19 +471,19 @@ function PackageConfiguration({
         <div className="mt-2 p-3 bg-background rounded-md border space-y-1">
           <p className="text-sm">
             <span className="text-muted-foreground">Wybrano: </span>
-            <span className="font-medium">{selectedServiceIds.length} uslug</span>
+            <span className="font-medium">{selectedServiceIds.length} usług</span>
           </p>
           <p className="text-sm">
-            <span className="text-muted-foreground">Laczna cena indywidualna: </span>
-            <span className="font-medium">{totalPrice.toFixed(2)} PLN</span>
+            <span className="text-muted-foreground">Łączna cena indywidualna: </span>
+            <span className="font-medium">{totalPrice.toFixed(2)} zł</span>
           </p>
           <p className="text-sm">
-            <span className="text-muted-foreground">Laczny czas: </span>
+            <span className="text-muted-foreground">Łączny czas: </span>
             <span className="font-medium">{totalDuration} min</span>
           </p>
           {packagePrice > 0 && (
             <p className="text-sm font-semibold text-green-600">
-              Oszczednosc klienta: {savings.toFixed(2)} PLN
+              Oszczędność klienta: {savings.toFixed(2)} zł
               ({totalPrice > 0 ? Math.round((savings / totalPrice) * 100) : 0}%)
             </p>
           )}

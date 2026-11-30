@@ -66,7 +66,7 @@ function PromotionsPageInner() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground">
-            Zaloguj sie, aby zarzadzac promocjami
+            Zaloguj się, aby zarządzać promocjami
           </p>
         </div>
       </div>
@@ -80,7 +80,7 @@ function PromotionsPageInner() {
         <div>
           <h1 className="text-3xl font-bold">Promocje</h1>
           <p className="text-muted-foreground mt-1">
-            Zarzadzaj promocjami i rabatami salonu
+            Zarządzaj promocjami i rabatami salonu
           </p>
         </div>
         <div className="flex gap-2">
@@ -116,13 +116,13 @@ function PromotionsPageInner() {
         <>
           <Separator className="my-8" />
           <ProPlanGate
-            featureName="Generator banerow AI"
-            featureDescription="Tworzenie profesjonalnych banerow promocyjnych z pomoca AI — tlo generowane przez Imagen, tekst nakladany automatycznie."
+            featureName="Generator banerów AI"
+            featureDescription="Tworzenie profesjonalnych banerów promocyjnych z pomocą AI — tło generowane przez Imagen, tekst nakładany automatycznie."
             proBenefits={[
-              "Generowanie tla baneru za pomoca AI (Google Imagen)",
-              "Automatyczna nakladka tekstu na obraz",
+              "Generowanie tła baneru za pomocą AI (Google Imagen)",
+              "Automatyczna nakładka tekstu na obraz",
               "Formaty: Instagram, Facebook Post, Facebook Cover",
-              "Rozne style: nowoczesny, vintage, luksusowy i wiecej",
+              "Różne style: nowoczesny, vintage, luksusowy i więcej",
             ]}
           >
             <BannerGenerator />

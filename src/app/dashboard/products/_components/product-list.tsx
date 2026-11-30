@@ -22,11 +22,11 @@ export function ProductList({
     return (
       <EmptyState
         icon={Package}
-        title={totalCount === 0 ? "Brak produktow" : "Brak wynikow"}
+        title={totalCount === 0 ? "Brak produktów" : "Brak wyników"}
         description={
           totalCount === 0
             ? "Dodaj pierwszy produkt do magazynu."
-            : "Zmien kryteria wyszukiwania."
+            : "Zmień kryteria wyszukiwania."
         }
       />
     );

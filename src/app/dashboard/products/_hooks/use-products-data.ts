@@ -386,17 +386,17 @@ export function useProductsData(salonId: string | null): UseProductsDataReturn {
   const validateProductForm = useCallback((): boolean => {
     const errors: Record<string, string> = {};
     if (!formName.trim()) {
-      errors.name = "Wpisz nazwe produktu, np. Szampon nawilzajacy";
+      errors.name = "Wpisz nazwę produktu, np. Szampon nawilżający";
     }
     if (formQuantity) {
       if (
         isNaN(Number(formQuantity)) ||
         isNaN(parseFloat(formQuantity))
       ) {
-        errors.quantity = "Ilosc musi byc liczba calkowita, np. 10";
+        errors.quantity = "Ilość musi być liczbą całkowitą, np. 10";
       } else if (parseFloat(formQuantity) < 0) {
         errors.quantity =
-          "Ilosc nie moze byc ujemna. Wpisz wartosc 0 lub wieksza";
+          "Ilość nie może być ujemna. Wpisz wartość 0 lub większą";
       }
     }
     if (formMinQuantity) {
@@ -404,10 +404,10 @@ export function useProductsData(salonId: string | null): UseProductsDataReturn {
         isNaN(Number(formMinQuantity)) ||
         isNaN(parseFloat(formMinQuantity))
       ) {
-        errors.minQuantity = "Minimalny stan musi byc liczba, np. 5";
+        errors.minQuantity = "Minimalny stan musi być liczbą, np. 5";
       } else if (parseFloat(formMinQuantity) < 0) {
         errors.minQuantity =
-          "Minimalny stan nie moze byc ujemny. Wpisz wartosc 0 lub wieksza";
+          "Minimalny stan nie może być ujemny. Wpisz wartość 0 lub większą";
       }
     }
     if (formPricePerUnit) {
@@ -415,10 +415,10 @@ export function useProductsData(salonId: string | null): UseProductsDataReturn {
         isNaN(Number(formPricePerUnit)) ||
         isNaN(parseFloat(formPricePerUnit))
       ) {
-        errors.pricePerUnit = "Cena jednostkowa musi byc liczba, np. 25.00";
+        errors.pricePerUnit = "Cena jednostkowa musi być liczbą, np. 25.00";
       } else if (parseFloat(formPricePerUnit) < 0) {
         errors.pricePerUnit =
-          "Cena jednostkowa nie moze byc ujemna. Wpisz wartosc 0 lub wieksza";
+          "Cena jednostkowa nie może być ujemna. Wpisz wartość 0 lub większą";
       }
     }
     setFormErrors(errors);
@@ -496,7 +496,7 @@ export function useProductsData(salonId: string | null): UseProductsDataReturn {
         // Show low-stock alert toast if notification was sent
         if (data.lowStockAlert?.notificationSent) {
           toast.warning(
-            `Niski stan magazynowy: "${formName}" - wyslano powiadomienie`,
+            `Niski stan magazynowy: "${formName}" - wysłano powiadomienie`,
             { duration: 6000 },
           );
         }
@@ -507,17 +507,17 @@ export function useProductsData(salonId: string | null): UseProductsDataReturn {
         fetchLowStockNotifications();
         notifyProductsChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac produktu");
+        toast.error(data.error || "Nie udało się zapisać produktu");
       }
     } catch (error) {
       const errInfo = getNetworkErrorMessage(error);
       toast.error(
         errInfo.isNetwork
           ? errInfo.message
-          : "Blad podczas zapisywania produktu",
+          : "Błąd podczas zapisywania produktu",
         {
           action: {
-            label: "Sprobuj ponownie",
+            label: "Spróbuj ponownie",
             onClick: () => handleSave(),
           },
         },
@@ -551,15 +551,15 @@ export function useProductsData(salonId: string | null): UseProductsDataReturn {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Produkt "${productToDelete.name}" usuniety`);
+        toast.success(`Produkt "${productToDelete.name}" usunięty`);
         fetchProducts();
         fetchCategories();
         notifyProductsChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac produktu");
+        toast.error(data.error || "Nie udało się usunąć produktu");
       }
     } catch {
-      toast.error("Blad podczas usuwania produktu");
+      toast.error("Błąd podczas usuwania produktu");
     } finally {
       setDeleteDialogOpen(false);
       setProductToDelete(null);

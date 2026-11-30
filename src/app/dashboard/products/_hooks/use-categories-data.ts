@@ -69,7 +69,7 @@ export function useCategoriesData(
     const errors: Record<string, string> = {};
     if (!categoryFormName.trim()) {
       errors.categoryName =
-        "Wpisz nazwe kategorii, np. Kosmetyki lub Narzedzia";
+        "Wpisz nazwę kategorii, np. Kosmetyki lub Narzędzia";
     }
     setCategoryFormErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -111,10 +111,10 @@ export function useCategoriesData(
         fetchCategories();
         fetchProducts(); // Refresh products in case category was renamed
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac kategorii");
+        toast.error(data.error || "Nie udało się zapisać kategorii");
       }
     } catch {
-      toast.error("Blad podczas zapisywania kategorii");
+      toast.error("Błąd podczas zapisywania kategorii");
     } finally {
       setSavingCategory(false);
     }
@@ -138,13 +138,13 @@ export function useCategoriesData(
       );
       const data = await res.json();
       if (data.success) {
-        toast.success(`Kategoria "${categoryToDelete.name}" usunieta`);
+        toast.success(`Kategoria "${categoryToDelete.name}" usunięta`);
         fetchCategories();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac kategorii");
+        toast.error(data.error || "Nie udało się usunąć kategorii");
       }
     } catch {
-      toast.error("Blad podczas usuwania kategorii");
+      toast.error("Błąd podczas usuwania kategorii");
     } finally {
       setDeleteCategoryDialogOpen(false);
       setCategoryToDelete(null);

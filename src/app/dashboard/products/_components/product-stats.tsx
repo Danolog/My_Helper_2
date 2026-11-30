@@ -25,7 +25,7 @@ export function ProductStats({
             >
               {productsData.length}
             </p>
-            <p className="text-sm text-muted-foreground">Produktow lacznie</p>
+            <p className="text-sm text-muted-foreground">Produktów łącznie</p>
           </div>
         </CardContent>
       </Card>

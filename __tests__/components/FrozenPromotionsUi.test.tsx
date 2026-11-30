@@ -83,13 +83,13 @@ describe("strona promocji — generator banerów (imageGen)", () => {
   it("moduł zamrożony: brak sekcji generatora banerów", async () => {
     await renderPage(PROMOTIONS_ON);
     expect(await screen.findByText("Promocje")).toBeInTheDocument();
-    expect(screen.queryByText(/Generator banerow AI/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Generator baner[oó]w AI/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Imagen/)).not.toBeInTheDocument();
   });
 
   it("kontrola: po odmrożeniu imageGen sekcja wraca", async () => {
     await renderPage({ ...PROMOTIONS_ON, imageGen: true });
-    expect((await screen.findAllByText(/Generator banerow AI/i)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Generator baner[oó]w AI/i)).length).toBeGreaterThan(0);
   });
 });
 

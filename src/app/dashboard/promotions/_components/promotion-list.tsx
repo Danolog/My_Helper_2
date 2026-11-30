@@ -26,7 +26,7 @@ export function PromotionList({
 }: PromotionListProps) {
   if (loading) {
     return (
-      <div className="text-center py-12 text-muted-foreground">Ladowanie promocji...</div>
+      <div className="text-center py-12 text-muted-foreground">Ładowanie promocji...</div>
     );
   }
 
@@ -35,9 +35,9 @@ export function PromotionList({
       <EmptyState
         icon={Tag}
         title="Brak promocji"
-        description="Utworz pierwsza promocje, aby przyciagnac klientow."
+        description="Utwórz pierwszą promocję, aby przyciągnąć klientów."
         action={{
-          label: "Utworz promocje",
+          label: "Utwórz promocję",
           icon: Plus,
           onClick: onCreateNew,
         }}

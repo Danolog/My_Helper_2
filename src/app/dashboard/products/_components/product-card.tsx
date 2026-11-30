@@ -93,7 +93,7 @@ export function ProductCard({ product, onEdit, onDelete }: ProductCardProps) {
                 Cena/jedn.:
               </span>
               <span className="text-sm">
-                {parseFloat(product.pricePerUnit).toFixed(2)} PLN
+                {parseFloat(product.pricePerUnit).toFixed(2)} zł
               </span>
             </div>
           )}
@@ -108,7 +108,7 @@ export function ProductCard({ product, onEdit, onDelete }: ProductCardProps) {
               data-testid={`usage-history-${product.id}`}
             >
               <History className="h-3.5 w-3.5 mr-1" />
-              Historia zuzycia
+              Historia zużycia
             </Button>
           </div>
         </div>

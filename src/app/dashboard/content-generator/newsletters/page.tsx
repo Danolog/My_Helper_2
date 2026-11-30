@@ -101,13 +101,13 @@ function NewslettersPageInner() {
       featureName="Newslettery AI"
       featureDescription="AI tworzy profesjonalne newslettery emailowe dopasowane do Twojego salonu - promocyjne, informacyjne i sezonowe."
       proBenefits={[
-        "Generowanie newsletterow promocyjnych i informacyjnych",
-        "6 celow newslettera (promocja, reaktywacja, nowosci i wiecej)",
-        "5 tonow komunikacji do wyboru",
-        "Automatyczny tytul i wezwanie do dzialania",
-        "Zapis i historia newsletterow",
-        "Kontekst salonu i uslug wbudowany w AI",
-        "Wysylanie do klientow ze zgoda marketingowa",
+        "Generowanie newsletterów promocyjnych i informacyjnych",
+        "6 celów newslettera (promocja, reaktywacja, nowości i więcej)",
+        "5 tonów komunikacji do wyboru",
+        "Automatyczny tytuł i wezwanie do działania",
+        "Zapis i historia newsletterów",
+        "Kontekst salonu i usług wbudowany w AI",
+        "Wysyłanie do klientów ze zgodą marketingową",
       ]}
     >
       <Suspense fallback={<div className="container mx-auto p-6"><Loader2 className="h-6 w-6 animate-spin" /></div>}>

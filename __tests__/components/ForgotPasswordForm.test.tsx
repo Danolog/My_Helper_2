@@ -77,7 +77,7 @@ describe("ForgotPasswordForm", () => {
 
     expect(
       screen.getByText(
-        "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl"
+        "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl"
       )
     ).toBeInTheDocument();
   });
@@ -117,7 +117,7 @@ describe("ForgotPasswordForm", () => {
     });
 
     // Should show button to go back to login
-    expect(screen.getByText("Powrot do logowania")).toBeInTheDocument();
+    expect(screen.getByText("Powrót do logowania")).toBeInTheDocument();
   });
 
   it("shows error message when API returns error", async () => {

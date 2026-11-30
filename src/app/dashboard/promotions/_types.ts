@@ -60,11 +60,11 @@ export function formatDate(dateStr: string | null): string {
 export function formatValue(type: string, value: string): string {
   const numVal = parseFloat(value);
   if (type === "percentage") return `${numVal}%`;
-  if (type === "fixed") return `${numVal.toFixed(2)} PLN`;
+  if (type === "fixed") return `${numVal.toFixed(2)} zł`;
   if (type === "buy2get1") return `${numVal}% zn. na 3.`;
   if (type === "happy_hours") return `-${numVal}%`;
   if (type === "first_visit") return `-${numVal}%`;
-  if (type === "package") return `${numVal.toFixed(2)} PLN`;
+  if (type === "package") return `${numVal.toFixed(2)} zł`;
   return value;
 }
 
@@ -81,21 +81,21 @@ export function isUpcoming(startDate: string | null): boolean {
 /** Validate the value field based on promotion type */
 export function validateValueField(value: string, type: string): string {
   if (!value || value.trim() === "") {
-    return "Podaj wartosc rabatu, np. 10 (dla 10% lub 10 PLN)";
+    return "Podaj wartość rabatu, np. 10 (dla 10% lub 10 zł)";
   }
   const numVal = parseFloat(value);
   if (isNaN(numVal)) {
-    return "Wartosc musi byc liczba. Wpisz np. 10 lub 25.50";
+    return "Wartość musi być liczbą. Wpisz np. 10 lub 25.50";
   }
   if (numVal < 0) {
-    return "Wartosc rabatu nie moze byc ujemna. Wpisz liczbe wieksza od 0";
+    return "Wartość rabatu nie może być ujemna. Wpisz liczbę większą od 0";
   }
   if (numVal === 0) {
-    return "Wartosc musi byc wieksza od zera. Wpisz np. 5, 10 lub 20";
+    return "Wartość musi być większa od zera. Wpisz np. 5, 10 lub 20";
   }
   const isPercentageType = type === "percentage" || type === "buy2get1" || type === "happy_hours" || type === "first_visit";
   if (isPercentageType && numVal > 100) {
-    return "Rabat procentowy nie moze przekraczac 100%. Wpisz wartosc od 1 do 100";
+    return "Rabat procentowy nie może przekraczać 100%. Wpisz wartość od 1 do 100";
   }
   return "";
 }

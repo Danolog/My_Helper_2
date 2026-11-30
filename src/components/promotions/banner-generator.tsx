@@ -86,7 +86,7 @@ export function BannerGenerator() {
 
   const handleGenerate = useCallback(async () => {
     if (!title.trim()) {
-      toast.error("Wpisz tytul promocji");
+      toast.error("Wpisz tytuł promocji");
       return;
     }
 
@@ -110,12 +110,12 @@ export function BannerGenerator() {
         setBanner({ url: data.bannerUrl, prompt: data.prompt ?? title });
         toast.success("Baner wygenerowany!");
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
-        toast.error("Generowanie banerow dostepne tylko w Planie Pro");
+        toast.error("Generowanie banerów dostępne tylko w Planie Pro");
       } else {
-        toast.error(data.error ?? "Nie udalo sie wygenerowac baneru");
+        toast.error(data.error ?? "Nie udało się wygenerować baneru");
       }
     } catch {
-      toast.error("Blad podczas generowania baneru");
+      toast.error("Błąd podczas generowania baneru");
     } finally {
       setGenerating(false);
     }
@@ -133,7 +133,7 @@ export function BannerGenerator() {
     if (!banner) return;
     navigator.clipboard.writeText(banner.url).then(
       () => toast.success("URL skopiowany"),
-      () => toast.error("Nie udalo sie skopiowac URL"),
+      () => toast.error("Nie udało się skopiować URL"),
     );
   }, [banner]);
 
@@ -150,7 +150,7 @@ export function BannerGenerator() {
         <CardContent className="space-y-4">
           {/* Title */}
           <div className="space-y-2">
-            <Label htmlFor="banner-title">Tytul promocji</Label>
+            <Label htmlFor="banner-title">Tytuł promocji</Label>
             <Input
               id="banner-title"
               value={title}
@@ -175,7 +175,7 @@ export function BannerGenerator() {
               id="banner-subtitle"
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
-              placeholder="np. -20% na wszystkie uslugi"
+              placeholder="np. -20% na wszystkie usługi"
               maxLength={200}
             />
           </div>
@@ -217,7 +217,7 @@ export function BannerGenerator() {
 
           {/* Overlay colour */}
           <div className="space-y-2">
-            <Label>Kolor nakladki tekstu</Label>
+            <Label>Kolor nakładki tekstu</Label>
             <Select value={overlayColor} onValueChange={setOverlayColor}>
               <SelectTrigger>
                 <SelectValue />
@@ -259,7 +259,7 @@ export function BannerGenerator() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ImageIcon className="h-5 w-5" />
-            Podglad
+            Podgląd
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -276,7 +276,7 @@ export function BannerGenerator() {
 
               {banner.prompt && (
                 <p className="text-xs text-muted-foreground">
-                  Prompt tla: {banner.prompt}
+                  Prompt tła: {banner.prompt}
                 </p>
               )}
 
@@ -304,7 +304,7 @@ export function BannerGenerator() {
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <ImageIcon className="h-12 w-12 text-muted-foreground/30 mb-4" />
               <p className="text-muted-foreground">
-                Wygeneruj baner aby zobaczyc podglad
+                Wygeneruj baner aby zobaczyć podgląd
               </p>
             </div>
           )}

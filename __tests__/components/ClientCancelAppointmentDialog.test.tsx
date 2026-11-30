@@ -58,7 +58,7 @@ describe("CancelAppointmentDialog (portal klienta) — zadatek", () => {
     const box = screen.getByTestId("deposit-info");
     expect(box.className).not.toMatch(/blue|red|green|orange/);
     expect(box.innerHTML).not.toMatch(/text-(blue|red|green)-/);
-    expect(document.body.textContent).not.toMatch(/zostanie zwrocony|nie podlega zwrotowi/);
+    expect(document.body.textContent).not.toMatch(/zostanie zwr[oó]cony|nie podlega zwrotowi/);
   });
 
   it("salon bez telefonu: zwrot ustala salon, bez numeru", () => {
@@ -83,7 +83,7 @@ describe("CancelAppointmentDialog (portal klienta) — zadatek", () => {
 
   it("refund (płatność online): dotychczasowe teksty zwrotu i polityki", () => {
     renderDialog(cancelInfo({ action: "refund", settledBySalon: false }));
-    expect(depositMessage()).toBe("Zadatek zostanie zwrocony na Twoje konto.");
+    expect(depositMessage()).toBe("Zadatek zostanie zwrócony na Twoje konto.");
     expect(screen.getByTestId("deposit-info").className).toMatch(/blue/);
     expect(screen.getByTestId("cancellation-policy-title").textContent).toBe("Anulacja bez kosztów");
     expect(screen.getByTestId("cancellation-policy").className).toMatch(/green/);

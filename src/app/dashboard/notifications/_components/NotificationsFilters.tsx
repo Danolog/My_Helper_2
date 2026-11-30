@@ -37,8 +37,8 @@ export function NotificationsFilters({
         onChange={(e) => onStatusFilterChange(e.target.value)}
       >
         <option value="">Wszystkie statusy</option>
-        <option value="sent">Wyslane</option>
-        <option value="pending">Oczekujace</option>
+        <option value="sent">Wysłane</option>
+        <option value="pending">Oczekujące</option>
         <option value="failed">Nieudane</option>
       </select>
     </div>

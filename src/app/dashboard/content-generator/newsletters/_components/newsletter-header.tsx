@@ -28,7 +28,7 @@ export function NewsletterHeader({
             Newslettery
           </h1>
           <p className="text-muted-foreground">
-            Tworzenie newsletterow promocyjnych i informacyjnych z pomoca AI
+            Tworzenie newsletterów promocyjnych i informacyjnych z pomocą AI
           </p>
         </div>
       </div>
@@ -47,7 +47,7 @@ export function NewsletterHeader({
             className="h-7 px-2 text-muted-foreground hover:text-foreground"
           >
             <X className="h-3.5 w-3.5 mr-1" />
-            Wyczysc
+            Wyczyść
           </Button>
         </div>
       )}

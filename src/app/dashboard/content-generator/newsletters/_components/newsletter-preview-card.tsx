@@ -66,7 +66,7 @@ export function NewsletterPreviewCard({
           Wygenerowany newsletter
         </CardTitle>
         <CardDescription>
-          Podglad wygenerowanej tresci - zapisz lub skopiuj
+          Podgląd wygenerowanej treści - zapisz lub skopiuj
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -90,7 +90,7 @@ export function NewsletterPreviewCard({
                   ?.label || generatedNewsletter.tone}
               </Badge>
               <Badge variant="secondary">
-                {generatedNewsletter.wordCount} slow
+                {generatedNewsletter.wordCount} słów
               </Badge>
               {generatedNewsletter.savedId && (
                 <Badge
@@ -129,7 +129,7 @@ export function NewsletterPreviewCard({
             {/* Content */}
             <div className="space-y-1">
               <Label className="text-xs text-muted-foreground">
-                Tresc newslettera
+                Treść newslettera
               </Label>
               {isEditingNewsletter ? (
                 <div className="space-y-2">
@@ -142,7 +142,7 @@ export function NewsletterPreviewCard({
                   />
                   <div className="flex items-center justify-between">
                     <Badge variant="secondary">
-                      {editedContent.split(/\s+/).filter(Boolean).length} slow
+                      {editedContent.split(/\s+/).filter(Boolean).length} słów
                     </Badge>
                     <div className="flex gap-2">
                       <Button
@@ -172,7 +172,7 @@ export function NewsletterPreviewCard({
                   <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                     <Badge variant="secondary" className="text-xs">
                       <Pencil className="h-3 w-3 mr-1" />
-                      Kliknij aby edytowac
+                      Kliknij aby edytować
                     </Badge>
                   </div>
                 </div>
@@ -234,7 +234,7 @@ export function NewsletterPreviewCard({
             <Mail className="h-12 w-12 opacity-20" />
             <p className="text-sm text-center">
               Podaj temat i kliknij &quot;Wygeneruj newsletter&quot; aby
-              otrzymac tresc gotowa do wyslania
+              otrzymać treść gotową do wysłania
             </p>
           </div>
         )}

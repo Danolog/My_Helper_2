@@ -26,15 +26,15 @@ interface GeneratorTile {
 const GENERATOR_TILES: GeneratorTile[] = [
   {
     icon: FileText,
-    title: "Opisy uslug",
+    title: "Opisy usług",
     description:
-      "Generuj profesjonalne opisy AI w edycji uslugi - otworz usluge i kliknij \"Generuj opis\"",
+      "Generuj profesjonalne opisy AI w edycji usługi - otwórz usługę i kliknij \"Generuj opis\"",
     href: "/dashboard/services",
   },
   {
     icon: Mail,
     title: "Newslettery",
-    description: "Tworzenie newsletterow promocyjnych i informacyjnych",
+    description: "Tworzenie newsletterów promocyjnych i informacyjnych",
     href: "/dashboard/content-generator/newsletters",
     module: "newsletters",
   },
@@ -57,10 +57,10 @@ function ContentGeneratorContent() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <PenTool className="h-6 w-6 text-primary" />
-            Generator tresci
+            Generator treści
           </h1>
           <p className="text-muted-foreground">
-            Tworzenie tresci marketingowych z pomoca AI
+            Tworzenie treści marketingowych z pomocą AI
           </p>
         </div>
       </div>
@@ -88,11 +88,11 @@ function ContentGeneratorContent() {
 export default function ContentGeneratorPage() {
   return (
     <ProPlanGate
-      featureName="Generator tresci"
+      featureName="Generator treści"
       featureDescription="AI tworzy profesjonalne opisy usług dopasowane do Twojego salonu."
       proBenefits={[
-        "Profesjonalne opisy uslug",
-        "Dostosowane do branzy beauty i wellness",
+        "Profesjonalne opisy usług",
+        "Dostosowane do branży beauty i wellness",
       ]}
     >
       <ContentGeneratorContent />

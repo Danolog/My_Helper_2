@@ -44,7 +44,7 @@ export function BirthdaySection({
           </h2>
           {birthdayEnabled && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-              Wlaczone
+              Włączone
             </span>
           )}
         </div>
@@ -64,7 +64,7 @@ export function BirthdaySection({
             <p className="text-sm text-pink-700 dark:text-pink-400 mb-2" data-testid="birthday-count-message">
               <Cake className="h-4 w-4 inline mr-1" />
               Dzisiaj urodziny obchodzi <strong>{birthdayClients.length}</strong>{" "}
-              {birthdayClients.length === 1 ? "klient" : birthdayClients.length >= 2 && birthdayClients.length <= 4 ? "klientow" : "klientow"}:
+              {birthdayClients.length === 1 ? "klient" : birthdayClients.length >= 2 && birthdayClients.length <= 4 ? "klientów" : "klientów"}:
             </p>
             <div className="space-y-1">
               {birthdayClients.map((client) => (
@@ -119,13 +119,13 @@ export function BirthdaySection({
               data-testid="send-birthday-notifications-btn"
             >
               <Send className="h-4 w-4 mr-1" />
-              {sendingBirthday ? "Wysylanie..." : "Wyslij zyczenia"}
+              {sendingBirthday ? "Wysyłanie..." : "Wyślij życzenia"}
             </Button>
           </div>
         </div>
       ) : birthdayChecked ? (
         <p className="text-sm text-muted-foreground" data-testid="no-birthdays-message">
-          Brak klientow z urodzinami dzisiaj
+          Brak klientów z urodzinami dzisiaj
         </p>
       ) : (
         <Button
@@ -136,7 +136,7 @@ export function BirthdaySection({
           data-testid="check-birthdays-btn"
         >
           <Cake className="h-4 w-4 mr-1" />
-          Sprawdz urodziny
+          Sprawdź urodziny
         </Button>
       )}
     </div>

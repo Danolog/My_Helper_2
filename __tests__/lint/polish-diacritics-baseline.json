@@ -699,59 +699,6 @@
   "src/app/dashboard/appointments/[id]/page.tsx": {
     "blad": 1
   },
-  "src/app/dashboard/content-generator/newsletters/_components/newsletter-config-card.tsx": {
-    "dlugosc": 1,
-    "dzien": 1
-  },
-  "src/app/dashboard/content-generator/newsletters/_components/newsletter-preview-card.tsx": {
-    "wyslania": 1
-  },
-  "src/app/dashboard/content-generator/newsletters/_components/saved-newsletters-card.tsx": {
-    "klientow": 1,
-    "wyslac": 1,
-    "wyslany": 1,
-    "wyslij": 3
-  },
-  "src/app/dashboard/content-generator/newsletters/_components/send-newsletter-dialog.tsx": {
-    "blad": 3,
-    "bledow": 1,
-    "juz": 1,
-    "klientow": 2,
-    "wyslac": 1,
-    "wyslano": 1,
-    "wyslany": 3,
-    "wyslij": 3,
-    "wysylac": 1,
-    "wysylania": 2,
-    "wysylanie": 1
-  },
-  "src/app/dashboard/content-generator/newsletters/_hooks/use-newsletter-generator.ts": {
-    "blad": 2,
-    "pomyslnie": 1,
-    "sie": 3,
-    "sprobuj": 1,
-    "udalo": 3
-  },
-  "src/app/dashboard/content-generator/newsletters/_types.ts": {
-    "klientow": 1,
-    "lojalnosc": 1,
-    "nowosci": 1,
-    "nowosciach": 1,
-    "sredni": 1,
-    "uslugi": 1
-  },
-  "src/app/dashboard/content-generator/newsletters/page.tsx": {
-    "klientow": 1,
-    "nowosci": 1,
-    "uslug": 1,
-    "wiecej": 1,
-    "wysylanie": 1
-  },
-  "src/app/dashboard/content-generator/page.tsx": {
-    "uslug": 2,
-    "usluge": 1,
-    "uslugi": 1
-  },
   "src/app/dashboard/error.tsx": {
     "blad": 1,
     "moze": 1,
@@ -766,65 +713,6 @@
     "usunac": 1,
     "usuniecie": 1
   },
-  "src/app/dashboard/invoices/[id]/page.tsx": {
-    "blad": 3,
-    "ilosc": 1,
-    "platnosci": 1,
-    "sie": 4,
-    "udalo": 4,
-    "wyslac": 1,
-    "wyslana": 3,
-    "wyslano": 1,
-    "wyslij": 3,
-    "wysylanie": 1,
-    "wysylki": 1,
-    "zaladowac": 1
-  },
-  "src/app/dashboard/invoices/_components/invoices-table.tsx": {
-    "ilosc": 1,
-    "platnosc": 2,
-    "sie": 1,
-    "zmien": 1
-  },
-  "src/app/dashboard/invoices/_hooks/use-invoices-data.ts": {
-    "blad": 1,
-    "sie": 1,
-    "udalo": 1
-  },
-  "src/app/dashboard/notifications/_components/BirthdaySection.tsx": {
-    "klientow": 3,
-    "sprawdz": 1,
-    "wyslij": 1,
-    "wysylanie": 1
-  },
-  "src/app/dashboard/notifications/_components/NotificationsFilters.tsx": {
-    "wyslane": 1
-  },
-  "src/app/dashboard/notifications/_components/NotificationsHeader.tsx": {
-    "laczne": 1
-  },
-  "src/app/dashboard/notifications/_components/NotificationsList.tsx": {
-    "platnosci": 1,
-    "sie": 1,
-    "wyslano": 1
-  },
-  "src/app/dashboard/notifications/_components/WeMissYouSection.tsx": {
-    "klientow": 3,
-    "sprawdz": 1,
-    "wiadomosc": 1,
-    "wyslij": 1,
-    "wysylanie": 1
-  },
-  "src/app/dashboard/notifications/_hooks/use-notifications-data.ts": {
-    "blad": 7,
-    "klientow": 3,
-    "wysylania": 4,
-    "zaladowac": 1
-  },
-  "src/app/dashboard/notifications/_types.ts": {
-    "blad": 1,
-    "wyslano": 1
-  },
   "src/app/dashboard/payments/page.tsx": {
     "blad": 2,
     "nastepna": 1,
@@ -832,145 +720,6 @@
     "sprobuj": 1,
     "zaplacone": 1,
     "zaplacono": 1
-  },
-  "src/app/dashboard/products/[id]/page.tsx": {
-    "blad": 1,
-    "lacznie": 2,
-    "nieobecnosc": 1,
-    "srednie": 1,
-    "wizyte": 1
-  },
-  "src/app/dashboard/products/_components/categories-tab.tsx": {
-    "produktow": 3,
-    "usun": 1,
-    "usunac": 1
-  },
-  "src/app/dashboard/products/_components/category-dialog.tsx": {
-    "zmien": 1
-  },
-  "src/app/dashboard/products/_components/delete-category-dialog.tsx": {
-    "usun": 1,
-    "usunac": 2
-  },
-  "src/app/dashboard/products/_components/delete-product-dialog.tsx": {
-    "usun": 1,
-    "usunac": 2
-  },
-  "src/app/dashboard/products/_components/product-dialog.tsx": {
-    "ilosc": 3,
-    "moze": 3
-  },
-  "src/app/dashboard/products/_components/product-filters.tsx": {
-    "ilosc": 2
-  },
-  "src/app/dashboard/products/_components/product-list.tsx": {
-    "produktow": 1,
-    "zmien": 1
-  },
-  "src/app/dashboard/products/_components/product-stats.tsx": {
-    "lacznie": 1,
-    "produktow": 1
-  },
-  "src/app/dashboard/products/_hooks/use-categories-data.ts": {
-    "blad": 2,
-    "sie": 2,
-    "udalo": 2,
-    "usunac": 1,
-    "usunieta": 1
-  },
-  "src/app/dashboard/products/_hooks/use-products-data.ts": {
-    "blad": 2,
-    "calkowita": 1,
-    "ilosc": 2,
-    "moze": 3,
-    "sie": 2,
-    "sprobuj": 1,
-    "udalo": 2,
-    "usunac": 1,
-    "usuniety": 1,
-    "wartosc": 3,
-    "wyslano": 1
-  },
-  "src/app/dashboard/products/page.tsx": {
-    "produktow": 1,
-    "sie": 1,
-    "zarzadzac": 1,
-    "zarzadzaj": 1
-  },
-  "src/app/dashboard/promo-codes/_components/PromoCodeDialog.tsx": {
-    "usun": 1,
-    "usunac": 2
-  },
-  "src/app/dashboard/promo-codes/_components/PromoCodesHeader.tsx": {
-    "zarzadzaj": 1
-  },
-  "src/app/dashboard/promo-codes/_components/PromoCodesTable.tsx": {
-    "klientow": 1
-  },
-  "src/app/dashboard/promo-codes/_hooks/use-promo-codes-data.ts": {
-    "blad": 3,
-    "sie": 4,
-    "udalo": 4,
-    "usunac": 1,
-    "usuniety": 1,
-    "zostal": 3
-  },
-  "src/app/dashboard/promo-codes/page.tsx": {
-    "sie": 1,
-    "zarzadzac": 1
-  },
-  "src/app/dashboard/promotions/_components/delete-promotion-dialog.tsx": {
-    "usun": 1,
-    "usunac": 2
-  },
-  "src/app/dashboard/promotions/_components/promotion-card.tsx": {
-    "laczny": 1,
-    "oszczednosc": 1,
-    "uslug": 1,
-    "uslugi": 1,
-    "wartosc": 1,
-    "wizyte": 4
-  },
-  "src/app/dashboard/promotions/_components/promotion-dialog.tsx": {
-    "dostepnych": 2,
-    "klientow": 1,
-    "laczna": 1,
-    "laczny": 1,
-    "oszczednosc": 1,
-    "uslug": 7,
-    "uslugi": 6,
-    "wartosc": 1,
-    "wizyte": 3
-  },
-  "src/app/dashboard/promotions/_components/promotion-list.tsx": {
-    "klientow": 1
-  },
-  "src/app/dashboard/promotions/_hooks/use-promotion-form.ts": {
-    "blad": 1,
-    "dzien": 1,
-    "niz": 1,
-    "sie": 1,
-    "udalo": 1,
-    "usluge": 1,
-    "uslugi": 1
-  },
-  "src/app/dashboard/promotions/_hooks/use-promotions-data.ts": {
-    "blad": 3,
-    "sie": 3,
-    "udalo": 3,
-    "usunac": 1,
-    "usunieta": 1,
-    "zmienic": 1
-  },
-  "src/app/dashboard/promotions/_types.ts": {
-    "moze": 2,
-    "wartosc": 5
-  },
-  "src/app/dashboard/promotions/page.tsx": {
-    "sie": 1,
-    "wiecej": 1,
-    "zarzadzac": 1,
-    "zarzadzaj": 1
   },
   "src/app/dashboard/reviews/page.tsx": {
     "blad": 4,
@@ -1128,8 +877,7 @@
     "dostepnych": 1,
     "nastepnym": 1,
     "uslug": 1,
-    "usluge": 1,
-    "uslugi": 1
+    "usluge": 1
   },
   "src/components/booking/time-slot-picker.tsx": {
     "godzine": 1,
@@ -1265,13 +1013,6 @@
   "src/components/offline-banner.tsx": {
     "sprawdz": 1,
     "sprobuj": 1
-  },
-  "src/components/promotions/banner-generator.tsx": {
-    "blad": 1,
-    "dostepne": 1,
-    "sie": 2,
-    "udalo": 2,
-    "uslugi": 1
   },
   "src/components/push-notification-manager.tsx": {
     "blad": 2,

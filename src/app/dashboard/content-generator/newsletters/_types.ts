@@ -66,32 +66,32 @@ export const GOALS: GoalOption[] = [
   {
     value: "promotion",
     label: "Promocja",
-    description: "Promocja uslugi, produktu lub oferty specjalnej",
+    description: "Promocja usługi, produktu lub oferty specjalnej",
   },
   {
     value: "seasonal",
     label: "Sezonowy",
-    description: "Oferta sezonowa lub swiateczna",
+    description: "Oferta sezonowa lub świąteczna",
   },
   {
     value: "loyalty",
-    label: "Lojalnosc",
+    label: "Lojalność",
     description: "Budowanie relacji z obecnymi klientami",
   },
   {
     value: "reactivation",
     label: "Reaktywacja",
-    description: "Zachecenie nieaktywnych klientow do powrotu",
+    description: "Zachęcenie nieaktywnych klientów do powrotu",
   },
   {
     value: "news",
-    label: "Nowosci",
-    description: "Informacje o nowosciach w salonie",
+    label: "Nowości",
+    description: "Informacje o nowościach w salonie",
   },
   {
     value: "tips",
     label: "Porady",
-    description: "Wskazowki i porady pielegnacyjne",
+    description: "Wskazówki i porady pielęgnacyjne",
   },
 ];
 
@@ -104,9 +104,9 @@ export const TONES: ToneOption[] = [
 ];
 
 export const LENGTHS: LengthOption[] = [
-  { value: "short", label: "Krotki", description: "150-250 slow" },
-  { value: "medium", label: "Sredni", description: "250-400 slow" },
-  { value: "long", label: "Dlugi", description: "400-600 slow" },
+  { value: "short", label: "Krótki", description: "150-250 słów" },
+  { value: "medium", label: "Średni", description: "250-400 słów" },
+  { value: "long", label: "Długi", description: "400-600 słów" },
 ];
 
 /** Helper to validate whether a raw string is a recognised GoalType value. */

@@ -45,11 +45,11 @@ export function usePromotionsData(): UsePromotionsDataReturn {
       if (data.success) {
         setPromotionsList(data.data);
       } else {
-        toast.error("Nie udalo sie pobrac promocji");
+        toast.error("Nie udało się pobrać promocji");
       }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      toast.error("Blad podczas pobierania promocji");
+      toast.error("Błąd podczas pobierania promocji");
     } finally {
       setLoading(false);
     }
@@ -90,15 +90,15 @@ export function usePromotionsData(): UsePromotionsDataReturn {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Promocja "${deleteTarget.name}" usunieta`);
+        toast.success(`Promocja "${deleteTarget.name}" usunięta`);
         setDeleteTarget(null);
         fetchPromotions();
         notifyPromotionsChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac promocji");
+        toast.error(data.error || "Nie udało się usunąć promocji");
       }
     } catch {
-      toast.error("Blad podczas usuwania promocji");
+      toast.error("Błąd podczas usuwania promocji");
     } finally {
       setDeleting(false);
     }
@@ -121,10 +121,10 @@ export function usePromotionsData(): UsePromotionsDataReturn {
         fetchPromotions();
         notifyPromotionsChanged();
       } else {
-        toast.error("Nie udalo sie zmienic statusu");
+        toast.error("Nie udało się zmienić statusu");
       }
     } catch {
-      toast.error("Blad podczas zmiany statusu");
+      toast.error("Błąd podczas zmiany statusu");
     }
   };
 

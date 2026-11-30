@@ -128,10 +128,10 @@ export function useInvoicesData(): UseInvoicesDataReturn {
         setInvoicesList(json.data);
         setSummary(json.summary);
       } else {
-        toast.error(json.error || "Nie udalo sie pobrac faktur");
+        toast.error(json.error || "Nie udało się pobrać faktur");
       }
     } catch {
-      toast.error("Blad polaczenia z serwerem");
+      toast.error("Błąd połączenia z serwerem");
     } finally {
       setLoading(false);
     }

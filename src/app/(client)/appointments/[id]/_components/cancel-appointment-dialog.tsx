@@ -266,7 +266,7 @@ function DepositInfo({ cancelInfo }: { cancelInfo: CancelInfo }) {
             data-testid="deposit-action-message"
           >
             {isRefund
-              ? "Zadatek zostanie zwrocony na Twoje konto."
+              ? "Zadatek zostanie zwrócony na Twoje konto."
               : "Zadatek nie podlega zwrotowi (anulacja < 24h)."}
           </p>
         </div>

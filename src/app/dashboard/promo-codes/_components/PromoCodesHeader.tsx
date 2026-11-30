@@ -20,7 +20,7 @@ export function PromoCodesHeader({ onCreateClick }: PromoCodesHeaderProps) {
       <div className="flex-1">
         <h1 className="text-3xl font-bold">Kody promocyjne</h1>
         <p className="text-muted-foreground">
-          Generuj i zarzadzaj kodami rabatowymi
+          Generuj i zarządzaj kodami rabatowymi
         </p>
       </div>
       <Button onClick={onCreateClick}>

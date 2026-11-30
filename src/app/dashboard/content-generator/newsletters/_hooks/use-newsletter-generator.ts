@@ -80,7 +80,7 @@ export function useNewsletterGenerator(onSaved: () => void) {
       const data = await response.json();
 
       if (!response.ok) {
-        toast.error(data.error || "Blad podczas generowania newslettera");
+        toast.error(data.error || "Błąd podczas generowania newslettera");
         return;
       }
 
@@ -88,10 +88,10 @@ export function useNewsletterGenerator(onSaved: () => void) {
       setEditedSubject(data.subject);
       setEditedContent(data.content);
       setIsEditingNewsletter(false);
-      toast.success("Newsletter wygenerowany pomyslnie!");
+      toast.success("Newsletter wygenerowany pomyślnie!");
     } catch {
       toast.error(
-        "Nie udalo sie wygenerowac newslettera. Sprobuj ponownie."
+        "Nie udało się wygenerować newslettera. Spróbuj ponownie."
       );
     } finally {
       setIsGenerating(false);
@@ -119,7 +119,7 @@ export function useNewsletterGenerator(onSaved: () => void) {
       const data = await response.json();
 
       if (!response.ok) {
-        toast.error(data.error || "Blad podczas zapisywania");
+        toast.error(data.error || "Błąd podczas zapisywania");
         return;
       }
 
@@ -137,7 +137,7 @@ export function useNewsletterGenerator(onSaved: () => void) {
         onSaved();
       }
     } catch {
-      toast.error("Nie udalo sie zapisac newslettera.");
+      toast.error("Nie udało się zapisać newslettera.");
     } finally {
       setIsSaving(false);
     }
@@ -154,7 +154,7 @@ export function useNewsletterGenerator(onSaved: () => void) {
       toast.success("Skopiowano do schowka!");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Nie udalo sie skopiowac");
+      toast.error("Nie udało się skopiować");
     }
   }, [generatedNewsletter, editedSubject, editedContent]);
 

@@ -29,9 +29,9 @@ export function DeleteProductDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Usunac produkt?</AlertDialogTitle>
+          <AlertDialogTitle>Usunąć produkt?</AlertDialogTitle>
           <AlertDialogDescription>
-            Czy na pewno chcesz usunac produkt{" "}
+            Czy na pewno chcesz usunąć produkt{" "}
             <strong>{product?.name}</strong>? Ta operacja jest nieodwracalna.
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -42,7 +42,7 @@ export function DeleteProductDialog({
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             data-testid="confirm-delete-product"
           >
-            Usun
+            Usuń
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

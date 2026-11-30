@@ -99,7 +99,7 @@ export function InvoicesFilters({
               data-testid="refresh-btn"
             >
               <RefreshCw className="h-4 w-4 mr-2" />
-              Odswiez
+              Odśwież
             </Button>
           </div>
         </CardContent>
@@ -128,7 +128,7 @@ export function InvoicesFilters({
                 Kwota brutto
               </p>
               <div className="text-2xl font-bold mt-2" data-testid="total-amount">
-                {parseFloat(summary.totalAmount).toFixed(2)} PLN
+                {parseFloat(summary.totalAmount).toFixed(2)} zł
               </div>
             </CardContent>
           </Card>
@@ -139,7 +139,7 @@ export function InvoicesFilters({
                 Kwota netto
               </p>
               <div className="text-2xl font-bold mt-2" data-testid="total-net">
-                {parseFloat(summary.totalNet).toFixed(2)} PLN
+                {parseFloat(summary.totalNet).toFixed(2)} zł
               </div>
             </CardContent>
           </Card>
@@ -150,7 +150,7 @@ export function InvoicesFilters({
                 VAT
               </p>
               <div className="text-2xl font-bold mt-2" data-testid="total-vat">
-                {parseFloat(summary.totalVat).toFixed(2)} PLN
+                {parseFloat(summary.totalVat).toFixed(2)} zł
               </div>
             </CardContent>
           </Card>

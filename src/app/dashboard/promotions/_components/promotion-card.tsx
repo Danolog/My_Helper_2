@@ -49,7 +49,7 @@ export function PromotionCard({
                 <Badge variant="outline">{TYPE_LABELS[promo.type] || promo.type}</Badge>
                 <Badge variant={promo.isActive && !expired ? "default" : "secondary"}>
                   {expired
-                    ? "Wygasla"
+                    ? "Wygasła"
                     : upcoming
                       ? "Nadchodzaca"
                       : promo.isActive
@@ -63,7 +63,7 @@ export function PromotionCard({
             <Switch
               checked={promo.isActive}
               onCheckedChange={() => onToggleActive(promo)}
-              aria-label={`Przelacz status promocji ${promo.name}`}
+              aria-label={`Przełącz status promocji ${promo.name}`}
             />
             <Button
               variant="outline"
@@ -86,16 +86,16 @@ export function PromotionCard({
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
           <div>
             <p className="text-muted-foreground">
-              {promo.type === "buy2get1" ? "Znizka na 3. wizyte" : promo.type === "first_visit" ? "Znizka na 1. wizyte" : promo.type === "package" ? "Cena pakietu" : "Wartosc rabatu"}
+              {promo.type === "buy2get1" ? "Zniżka na 3. wizytę" : promo.type === "first_visit" ? "Zniżka na 1. wizytę" : promo.type === "package" ? "Cena pakietu" : "Wartość rabatu"}
             </p>
             <p className="font-semibold text-lg">{formatValue(promo.type, promo.value)}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Data rozpoczecia</p>
+            <p className="text-muted-foreground">Data rozpoczęcia</p>
             <p className="font-medium">{formatDate(promo.startDate)}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Data zakonczenia</p>
+            <p className="text-muted-foreground">Data zakończenia</p>
             <p className="font-medium">{formatDate(promo.endDate)}</p>
           </div>
           <div>
@@ -151,7 +151,7 @@ function Buy2Get1Details({ services, value }: { services: string[]; value: strin
       <div className="flex items-center gap-2 mb-2">
         <Scissors className="w-4 h-4 text-muted-foreground" />
         <p className="text-sm text-muted-foreground font-medium">
-          Dotyczy uslug:
+          Dotyczy usług:
         </p>
       </div>
       <div className="flex flex-wrap gap-1">
@@ -188,7 +188,7 @@ function PackageDetails({ promo, servicesList }: { promo: Promotion; servicesLis
       <div className="flex items-center gap-2 mb-2">
         <Package className="w-4 h-4 text-blue-500" />
         <p className="text-sm text-muted-foreground font-medium">
-          Uslugi w pakiecie ({packageServices.length}):
+          Usługi w pakiecie ({packageServices.length}):
         </p>
       </div>
       <div className="space-y-1 mb-2">
@@ -196,7 +196,7 @@ function PackageDetails({ promo, servicesList }: { promo: Promotion; servicesLis
           <div key={i} className="flex items-center justify-between text-sm">
             <span>{svc.name}</span>
             <span className="text-muted-foreground line-through">
-              {parseFloat(svc.basePrice).toFixed(2)} PLN
+              {parseFloat(svc.basePrice).toFixed(2)} zł
             </span>
           </div>
         ))}
@@ -204,17 +204,17 @@ function PackageDetails({ promo, servicesList }: { promo: Promotion; servicesLis
       <div className="flex items-center justify-between text-sm pt-2 border-t">
         <span className="text-muted-foreground">Suma indywidualna:</span>
         <span className="line-through text-muted-foreground">
-          {totalIndividualPrice.toFixed(2)} PLN
+          {totalIndividualPrice.toFixed(2)} zł
         </span>
       </div>
       <div className="flex items-center justify-between text-sm font-semibold">
         <span>Cena pakietu:</span>
-        <span className="text-green-600">{packagePrice.toFixed(2)} PLN</span>
+        <span className="text-green-600">{packagePrice.toFixed(2)} zł</span>
       </div>
       {savings > 0 && (
         <p className="text-xs text-green-600 mt-1">
-          Oszczednosc: {savings.toFixed(2)} PLN ({Math.round((savings / totalIndividualPrice) * 100)}%)
-          {totalDuration > 0 && ` | Laczny czas: ${totalDuration} min`}
+          Oszczędność: {savings.toFixed(2)} zł ({Math.round((savings / totalIndividualPrice) * 100)}%)
+          {totalDuration > 0 && ` | Łączny czas: ${totalDuration} min`}
         </p>
       )}
     </div>
@@ -227,11 +227,11 @@ function FirstVisitDetails({ value }: { value: string }) {
       <div className="flex items-center gap-2 mb-2">
         <UserPlus className="w-4 h-4 text-blue-500" />
         <p className="text-sm text-muted-foreground font-medium">
-          Znizka na pierwsza wizyte
+          Zniżka na pierwszą wizytę
         </p>
       </div>
       <p className="text-xs text-muted-foreground">
-        Nowi klienci otrzymuja {parseFloat(value)}% znizki na swoja pierwsza wizyte w salonie.
+        Nowi klienci otrzymują {parseFloat(value)}% zniżki na swoją pierwszą wizytę w salonie.
         Rabat jest automatycznie naliczany podczas rezerwacji online.
       </p>
     </div>

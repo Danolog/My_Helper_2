@@ -28,7 +28,7 @@ export function PromoCodesTable({
   if (loading) {
     return (
       <p className="text-center text-muted-foreground py-8">
-        Ladowanie kodow promocyjnych...
+        Ładowanie kodów promocyjnych...
       </p>
     );
   }
@@ -37,9 +37,9 @@ export function PromoCodesTable({
     return (
       <div className="text-center py-12 border border-dashed rounded-lg">
         <Ticket className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-        <h3 className="text-lg font-semibold mb-2">Brak kodow promocyjnych</h3>
+        <h3 className="text-lg font-semibold mb-2">Brak kodów promocyjnych</h3>
         <p className="text-muted-foreground mb-4">
-          Utworz pierwszy kod promocyjny dla swoich klientow
+          Utwórz pierwszy kod promocyjny dla swoich klientów
         </p>
         <Button onClick={onCreateClick}>
           <Plus className="w-4 h-4 mr-2" />
@@ -76,7 +76,7 @@ export function PromoCodesTable({
                 </div>
                 <div className="flex gap-1">
                   {expired && (
-                    <Badge variant="secondary">Wygasly</Badge>
+                    <Badge variant="secondary">Wygasły</Badge>
                   )}
                   {usedUp && (
                     <Badge variant="secondary">Wykorzystany</Badge>
@@ -121,13 +121,13 @@ export function PromoCodesTable({
                   </div>
                 ) : (
                   <div className="text-muted-foreground">
-                    Brak powiazanej promocji
+                    Brak powiązanej promocji
                   </div>
                 )}
 
                 {/* Usage */}
                 <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">Uzycia:</span>
+                  <span className="text-muted-foreground">Użycia:</span>
                   <span className="font-medium">
                     {promoCode.usedCount ?? 0}
                     {promoCode.usageLimit != null

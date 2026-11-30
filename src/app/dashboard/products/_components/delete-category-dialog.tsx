@@ -29,9 +29,9 @@ export function DeleteCategoryDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Usunac kategorie?</AlertDialogTitle>
+          <AlertDialogTitle>Usunąć kategorię?</AlertDialogTitle>
           <AlertDialogDescription>
-            Czy na pewno chcesz usunac kategorie{" "}
+            Czy na pewno chcesz usunąć kategorię{" "}
             <strong>{category?.name}</strong>? Ta operacja jest nieodwracalna.
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -42,7 +42,7 @@ export function DeleteCategoryDialog({
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             data-testid="confirm-delete-category"
           >
-            Usun
+            Usuń
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

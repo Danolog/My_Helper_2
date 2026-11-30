@@ -121,12 +121,12 @@ function InvoicePreviewPageInner() {
           setEmailTo(json.data.clientEmail);
         }
       } else {
-        setError(json.error || "Nie udalo sie pobrac faktury");
-        toast.error(json.error || "Nie udalo sie pobrac faktury");
+        setError(json.error || "Nie udało się pobrać faktury");
+        toast.error(json.error || "Nie udało się pobrać faktury");
       }
     } catch {
-      setError("Blad polaczenia z serwerem");
-      toast.error("Blad polaczenia z serwerem");
+      setError("Błąd połączenia z serwerem");
+      toast.error("Błąd połączenia z serwerem");
     } finally {
       setLoading(false);
     }
@@ -144,7 +144,7 @@ function InvoicePreviewPageInner() {
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTo.trim())) {
-      toast.error("Wprowadz poprawny adres email");
+      toast.error("Wprowadź poprawny adres email");
       return;
     }
 
@@ -157,15 +157,15 @@ function InvoicePreviewPageInner() {
       });
       const json = await res.json();
       if (json.success) {
-        toast.success(json.message || "Faktura wyslana emailem");
+        toast.success(json.message || "Faktura wysłana emailem");
         setShowEmailDialog(false);
         // Refresh invoice data to get updated emailSentAt
         fetchInvoice();
       } else {
-        toast.error(json.error || "Nie udalo sie wyslac emaila");
+        toast.error(json.error || "Nie udało się wysłać emaila");
       }
     } catch {
-      toast.error("Blad polaczenia z serwerem");
+      toast.error("Błąd połączenia z serwerem");
     } finally {
       setSending(false);
     }
@@ -182,7 +182,7 @@ function InvoicePreviewPageInner() {
   if (!session) {
     return (
       <div className="container mx-auto p-6 text-center">
-        <p>Musisz byc zalogowany aby zobaczyc fakture.</p>
+        <p>Musisz być zalogowany aby zobaczyć fakturę.</p>
       </div>
     );
   }
@@ -193,7 +193,7 @@ function InvoicePreviewPageInner() {
         <FileText className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
         <p className="text-lg font-medium">Faktura nie znaleziona</p>
         <p className="text-sm text-muted-foreground mt-1">
-          {error || "Nie udalo sie zaladowac danych faktury."}
+          {error || "Nie udało się załadować danych faktury."}
         </p>
         <Button
           variant="outline"
@@ -201,7 +201,7 @@ function InvoicePreviewPageInner() {
           onClick={() => router.push("/dashboard/invoices")}
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Powrot do listy faktur
+          Powrót do listy faktur
         </Button>
       </div>
     );
@@ -228,7 +228,7 @@ function InvoicePreviewPageInner() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">Podglad faktury</h1>
+            <h1 className="text-2xl font-bold">Podgląd faktury</h1>
             <p className="text-muted-foreground text-sm">
               {invoice.invoiceNumber}
             </p>
@@ -239,7 +239,7 @@ function InvoicePreviewPageInner() {
           {invoice.emailSentAt && (
             <Badge variant="outline" className="gap-1 text-green-600 border-green-300" data-testid="email-sent-badge">
               <CheckCircle2 className="h-3 w-3" />
-              Wyslano {new Date(invoice.emailSentAt).toLocaleDateString("pl-PL")}
+              Wysłano {new Date(invoice.emailSentAt).toLocaleDateString("pl-PL")}
             </Badge>
           )}
           <Button
@@ -248,7 +248,7 @@ function InvoicePreviewPageInner() {
             data-testid="send-email-btn"
           >
             <Mail className="h-4 w-4 mr-2" />
-            Wyslij emailem
+            Wyślij emailem
           </Button>
           <Button
             onClick={() => window.print()}
@@ -269,7 +269,7 @@ function InvoicePreviewPageInner() {
           <CheckCircle2 className="h-5 w-5 text-green-600 flex-shrink-0" />
           <div className="text-sm">
             <span className="font-medium text-green-800 dark:text-green-200">
-              Faktura wyslana emailem
+              Faktura wysłana emailem
             </span>
             <span className="text-green-600 dark:text-green-400 ml-2">
               do {invoice.emailSentTo} dnia{" "}
@@ -371,7 +371,7 @@ function InvoicePreviewPageInner() {
                     Nazwa
                   </th>
                   <th className="text-right p-2 text-xs font-semibold text-muted-foreground uppercase print:text-gray-600">
-                    Ilosc
+                    Ilość
                   </th>
                   <th className="text-right p-2 text-xs font-semibold text-muted-foreground uppercase print:text-gray-600">
                     Cena jedn.
@@ -393,10 +393,10 @@ function InvoicePreviewPageInner() {
                     <td className="p-2">{idx + 1}</td>
                     <td className="p-2">{item.name}</td>
                     <td className="p-2 text-right">{item.quantity}</td>
-                    <td className="p-2 text-right">{item.unitPrice} PLN</td>
-                    <td className="p-2 text-right">{item.netPrice} PLN</td>
+                    <td className="p-2 text-right">{item.unitPrice} zł</td>
+                    <td className="p-2 text-right">{item.netPrice} zł</td>
                     <td className="p-2 text-right">{item.vatRate}</td>
-                    <td className="p-2 text-right font-medium">{item.total} PLN</td>
+                    <td className="p-2 text-right font-medium">{item.total} zł</td>
                   </tr>
                 ))}
               </tbody>
@@ -410,18 +410,18 @@ function InvoicePreviewPageInner() {
             <div className="w-72 space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground print:text-gray-600">Netto:</span>
-                <span>{data.summary.netAmount} PLN</span>
+                <span>{data.summary.netAmount} zł</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground print:text-gray-600">
                   VAT ({data.summary.vatRate}):
                 </span>
-                <span>{data.summary.vatAmount} PLN</span>
+                <span>{data.summary.vatAmount} zł</span>
               </div>
               <Separator />
               <div className="flex justify-between font-bold text-base">
                 <span>RAZEM:</span>
-                <span>{data.summary.totalAmount} PLN</span>
+                <span>{data.summary.totalAmount} zł</span>
               </div>
             </div>
           </div>
@@ -434,7 +434,7 @@ function InvoicePreviewPageInner() {
           {data?.paymentMethod && (
             <div>
               <p className="text-xs font-semibold text-muted-foreground uppercase mb-1 print:text-gray-600">
-                Metoda platnosci
+                Metoda płatności
               </p>
               <p className="font-medium">{data.paymentMethod}</p>
             </div>
@@ -470,9 +470,9 @@ function InvoicePreviewPageInner() {
       <Dialog open={showEmailDialog} onOpenChange={setShowEmailDialog}>
         <DialogContent data-testid="send-email-dialog">
           <DialogHeader>
-            <DialogTitle>Wyslij fakture emailem</DialogTitle>
+            <DialogTitle>Wyślij fakturę emailem</DialogTitle>
             <DialogDescription>
-              Faktura {invoice.invoiceNumber} zostanie wyslana na podany adres email.
+              Faktura {invoice.invoiceNumber} zostanie wysłana na podany adres email.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -492,17 +492,17 @@ function InvoicePreviewPageInner() {
                   className="text-xs text-blue-600 hover:underline"
                   onClick={() => setEmailTo(invoice.clientEmail!)}
                 >
-                  Uzyj adresu klienta: {invoice.clientEmail}
+                  Użyj adresu klienta: {invoice.clientEmail}
                 </button>
               )}
             </div>
             <div className="bg-muted/50 rounded-lg p-3 space-y-1 text-sm">
-              <p className="font-medium">Szczegoly wysylki:</p>
+              <p className="font-medium">Szczegóły wysyłki:</p>
               <p className="text-muted-foreground">
                 Dokument: {invoice.type === "faktura" ? "Faktura VAT" : "Rachunek"} {invoice.invoiceNumber}
               </p>
               <p className="text-muted-foreground">
-                Kwota: {parseFloat(invoice.amount).toFixed(2)} PLN
+                Kwota: {parseFloat(invoice.amount).toFixed(2)} zł
               </p>
               <p className="text-muted-foreground">
                 Odbiorca: {invoice.companyName || invoice.clientName || `${invoice.clientFirstName || ""} ${invoice.clientLastName || ""}`.trim() || "Klient"}
@@ -525,12 +525,12 @@ function InvoicePreviewPageInner() {
               {sending ? (
                 <>
                   <Spinner size="sm" className="mr-2" />
-                  Wysylanie...
+                  Wysyłanie...
                 </>
               ) : (
                 <>
                   <Send className="h-4 w-4 mr-2" />
-                  Wyslij
+                  Wyślij
                 </>
               )}
             </Button>

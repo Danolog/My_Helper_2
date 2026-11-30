@@ -45,7 +45,7 @@ function InvoicesPageInner() {
   if (!session) {
     return (
       <div className="container mx-auto p-6 text-center">
-        <p>Musisz byc zalogowany aby zobaczyc faktury.</p>
+        <p>Musisz być zalogowany aby zobaczyć faktury.</p>
       </div>
     );
   }
