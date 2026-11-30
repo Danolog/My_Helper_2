@@ -293,13 +293,16 @@ describe("COST_MAP", () => {
     const estimate =
       (e.inputTokens * e.inputUSDPerMillionTokens + e.outputTokens * e.outputUSDPerMillionTokens) /
       1_000_000;
-    // 8000 × 1,65e-6 + 2000 × 8,25e-6 = 0,0132 + 0,0165 = 0,0297 USD
+    // 8000 × 1,65e-6 + 2000 × 8,25e-6 = 0,0132 + 0,0165 = 0,0297 USD.
+    // Stała liczbowa celowo, nie wzór z kodu (test nie może być kopią implementacji).
     expect(estimate).toBeCloseTo(0.0297, 6);
     expect(COST_MAP["text:vertex"]!).toBeGreaterThanOrEqual(estimate);
     expect(COST_MAP["text:vertex"]! - estimate).toBeLessThan(0.01);
   });
 
   it("szacunek bierze wyższą, standardową stawkę (nie wprowadzającą 0,75 / 3,75 USD)", () => {
+    // Progi 1,5 / 7,5 to stawki standardowe bez dopłaty eu: dopłata ~10% jest
+    // założeniem niepotwierdzonym w cenniku, więc test jej nie wymusza.
     expect(CHAT_CALL_ESTIMATE.inputUSDPerMillionTokens).toBeGreaterThanOrEqual(1.5);
     expect(CHAT_CALL_ESTIMATE.outputUSDPerMillionTokens).toBeGreaterThanOrEqual(7.5);
     // Wyjście liczone jako pełny limit odpowiedzi czatu (maxOutputTokens 2000).

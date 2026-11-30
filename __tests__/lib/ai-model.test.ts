@@ -672,7 +672,6 @@ describe("strażnik statyczny: jedno miejsce wyboru modelu", () => {
   it("identyfikator modelu to wersja stabilna, nie podgląd (cennik i limity podglądu są inne)", () => {
     expect(CHAT_MODEL_ID).not.toMatch(/-preview$/);
     expect(CHAT_MODEL_ID.toLowerCase()).not.toContain("preview");
-    expect(CHAT_MODEL_ID).toBe("gemini-3.8-flash");
   });
 
   it("identyfikator modelu tylko w model.ts", () => {

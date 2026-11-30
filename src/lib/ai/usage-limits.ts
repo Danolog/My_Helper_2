@@ -51,17 +51,21 @@ export const COST_MAP: Record<string, number> = {
  * pełnej stronie cennika. Gemini 3.8 Flash: do 2026-12-31 cena wprowadzająca
  * 0,75 / 3,75 USD za 1M tokenów wejścia / wyjścia, od 2027-01-01 standard
  * 1,50 / 7,50 USD. Bierzemy wyższą, standardową, z dopłatą ~10% za lokalizację
- * regionalną (`eu`, nie `global`): 1,65 / 8,25 USD. Tokeny myślenia liczą się
- * jako wyjście.
+ * regionalną (`eu`, nie `global`): 1,65 / 8,25 USD. Dopłata ~10% to ZAŁOŻENIE:
+ * niepotwierdzone w cenniku (kierunek bezpieczny, zawyża szacunek; bez niej
+ * 1,50 / 7,50 daje 0,027 USD). Tokeny myślenia liczą się jako wyjście.
  *
  * Tokeny na wywołanie: wejście ~8000 (prompt systemowy czatu z danymi salonu
  * i kilka wiadomości rozmowy; krótsze zapytania innych funkcji AI liczą się
  * tą samą stawką, więc dla nich szacunek jest wyraźnie za wysoki). Wyjście:
- * pełne `maxOutputTokens` czatu, 2000, razem z myśleniem.
+ * pełne `maxOutputTokens` czatu, 2000, razem z myśleniem (założenie do
+ * potwierdzenia pomiarem na żywo: gdyby myślenie liczyło się poza tym limitem,
+ * wyjście byłoby większe).
  * Wejście 8000 × 1,65e-6 = 0,0132 USD, wyjście 2000 × 8,25e-6 = 0,0165 USD.
  *
  * Najgorszy przypadek czatu jest droższy: limit 60 000 znaków rozmowy to około
- * 20 000 tokenów wejścia ponad prompt systemowy (~0,05 USD za wywołanie).
+ * 20 000 tokenów wejścia ponad prompt systemowy, czyli ~28 000 tokenów wejścia
+ * razem z bazowymi 8000: 28 000 × 1,65e-6 + 0,0165 = ~0,06 USD za wywołanie.
  * Do korekty po pomiarze tokenów na żywo, przed otwarciem AI dla salonów.
  */
 export const CHAT_CALL_ESTIMATE = {
