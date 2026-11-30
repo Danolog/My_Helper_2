@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { eq, and, gte, lte, isNotNull, sql } from "drizzle-orm";
+import { eq, and, gte, lt, lte, isNotNull, sql } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { createClientSchema } from "@/lib/api-validation";
 import { DEPOSITS_DISABLED_CODE, DEPOSITS_DISABLED_MESSAGE, isDepositEnabled } from "@/lib/features";
 import { healthDataConsentRequiredBody, normalizeAllergies } from "@/lib/health-data-consent";
-import { pastVisitCondition } from "@/lib/last-visit";
+import { dayAfter, pastVisitCondition } from "@/lib/last-visit";
 import { logger } from "@/lib/logger";
 import { getSalonContext } from "@/lib/salon-context";
 import { apiRateLimit } from "@/lib/rate-limit";
@@ -17,7 +17,7 @@ import type { z } from "zod";
 //   dateAddedFrom  - clients added on or after this ISO date
 //   dateAddedTo    - clients added on or before this ISO date
 //   lastVisitFrom  - clients whose last visit is on or after this ISO date
-//   lastVisitTo    - clients whose last visit is on or before this ISO date
+//   lastVisitTo    - clients whose last visit is on or before this ISO date (whole day)
 //   hasAllergies   - "true" to return only clients with allergies set
 export const GET = withApiHandler(
   {
@@ -89,7 +89,14 @@ export const GET = withApiHandler(
       }
 
       if (lastVisitTo) {
-        conditions.push(lte(lastVisitSubquery.lastVisit, lastVisitTo));
+        // Cały dzień lastVisitTo: < początek następnego dnia (samo <= data
+        // to <= północ, bez wizyt z tego dnia). Inny zapis — porównanie jak było.
+        const dayAfterTo = dayAfter(lastVisitTo);
+        conditions.push(
+          dayAfterTo
+            ? lt(lastVisitSubquery.lastVisit, dayAfterTo)
+            : lte(lastVisitSubquery.lastVisit, lastVisitTo)
+        );
       }
 
       if (hasAllergies === "true") {

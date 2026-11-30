@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { eq, sql, and, lt, isNull, or, inArray } from "drizzle-orm";
+import { eq, sql, and, lt, isNull, or, inArray, notExists } from "drizzle-orm";
 import { isValidUuid, validateBody, weMissYouNotificationSchema } from "@/lib/api-validation";
 import { requireCronSecret } from "@/lib/auth-middleware";
-import { pastVisitCondition } from "@/lib/last-visit";
+import { pastVisitCondition, upcomingVisitCondition } from "@/lib/last-visit";
 import { logger } from "@/lib/logger";
 import { clients, appointments, notifications, salons } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
@@ -35,14 +35,16 @@ const SPAM_GUARD_DAYS = 7;
 /**
  * Find inactive clients for a salon based on "we miss you" settings.
  *
- * A client is considered inactive when:
+ * A client is considered inactive when they have no upcoming booking AND:
  * - Their most recent visit started before the cutoff date, OR
  * - They have no visits at all and were created before the cutoff date.
  *
  * A visit is an appointment that already took place: future, cancelled and
- * no-show appointments do not count (pastVisitCondition), so an upcoming
- * booking does not make a long-absent client "active" and a fresh
- * cancellation does not hide a client who has not been in for months.
+ * no-show appointments do not count (pastVisitCondition), so a fresh
+ * cancellation or no-show does not hide a client who has not been in for
+ * months. A client with an upcoming, not cancelled booking
+ * (upcomingVisitCondition) is excluded outright: she is coming back, and
+ * "we miss you, book a visit" would be wrong for her.
  */
 async function findInactiveClients(tx: SalonTx, salonId: string, inactiveDays: number) {
   const now = new Date();
@@ -77,6 +79,19 @@ async function findInactiveClients(tx: SalonTx, salonId: string, inactiveDays: n
     .where(
       and(
         eq(clients.salonId, salonId),
+        // No upcoming booking in this salon (explicit salon scope, raw() contract)
+        notExists(
+          tx
+            .select({ one: sql`1` })
+            .from(appointments)
+            .where(
+              and(
+                eq(appointments.salonId, salonId),
+                eq(appointments.clientId, clients.id),
+                upcomingVisitCondition(now)
+              )
+            )
+        ),
         or(
           // Has appointments but the latest one is before the cutoff
           and(
