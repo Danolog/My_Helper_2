@@ -14,7 +14,7 @@ import { formatTime } from "./dashboard-types";
 /** Role, ktore moga recznie oznaczyc zadatek (jak przycisk oznaczenia) — tylko one widza liste. */
 const DEPOSITS_PENDING_ROLES: readonly SalonRole[] = ["owner", "receptionist"];
 
-const DEPOSITS_PENDING_ERROR = "Nie udalo sie pobrac wizyt czekajacych na zadatek";
+const DEPOSITS_PENDING_ERROR = "Nie udało się pobrać wizyt czekających na zadatek";
 
 /** Pola wiersza z GET /api/appointments, z ktorych korzysta karta. */
 interface PendingDepositAppointment {
@@ -88,7 +88,7 @@ export function DashboardDepositsPending() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <CardTitle className="flex items-center gap-2 text-lg">
             <Wallet className="h-5 w-5 text-primary" />
-            Czekaja na zadatek
+            Czekają na zadatek
             {!error && (
               <Badge variant="secondary" className="text-xs" data-testid="deposits-pending-count">
                 {appointments.length}
@@ -97,7 +97,7 @@ export function DashboardDepositsPending() {
           </CardTitle>
           <Button variant="outline" size="sm" asChild>
             <Link href="/dashboard/calendar">
-              Otworz kalendarz
+              Otwórz kalendarz
               <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
             </Link>
           </Button>
@@ -123,12 +123,12 @@ export function DashboardDepositsPending() {
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-sm truncate">{clientLabel(appt)}</div>
                   <div className="text-xs text-muted-foreground mt-0.5 truncate">
-                    {appt.service?.name ?? "Usluga"}
+                    {appt.service?.name ?? "Usługa"}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-sm font-semibold">
-                    {parseFloat(appt.depositAmount ?? "0").toFixed(2)} PLN
+                    {parseFloat(appt.depositAmount ?? "0").toFixed(2)} zł
                   </div>
                   <div className="text-[10px] text-muted-foreground">zadatek</div>
                 </div>

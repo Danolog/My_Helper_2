@@ -51,7 +51,7 @@ function BookingPageInner() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarezerwowac wizyte
+            Musisz się zalogować, aby zarezerwować wizytę
           </p>
         </div>
       </div>
@@ -65,7 +65,7 @@ function BookingPageInner() {
         <div>
           <h1 className="text-2xl font-bold">Rezerwacja wizyty</h1>
           <p className="text-muted-foreground text-sm">
-            Wybierz klienta, usluge, pracownika i dostepny termin
+            Wybierz klienta, usługę, pracownika i dostępny termin
           </p>
         </div>
       </div>

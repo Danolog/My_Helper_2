@@ -32,8 +32,8 @@ export function ScheduleGrid({
           <div>
             <CardTitle>Godziny pracy</CardTitle>
             <CardDescription>
-              Ustaw regularne godziny pracy dla kazdego dnia tygodnia.
-              Dni oznaczone jako wolne nie beda dostepne dla rezerwacji.
+              Ustaw regularne godziny pracy dla każdego dnia tygodnia.
+              Dni oznaczone jako wolne nie będą dostępne dla rezerwacji.
             </CardDescription>
           </div>
         </div>
@@ -64,7 +64,7 @@ export function ScheduleGrid({
                     : "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900"
                 }`}
               >
-                {day.isDayOff ? "Dzien wolny" : "Pracujacy"}
+                {day.isDayOff ? "Dzień wolny" : "Pracujący"}
               </button>
 
               {!day.isDayOff ? (
@@ -113,7 +113,7 @@ export function ScheduleGrid({
           </Button>
           {saved && (
             <span className="text-sm text-green-600 dark:text-green-400">
-              Harmonogram zostal zapisany pomyslnie
+              Harmonogram został zapisany pomyślnie
             </span>
           )}
         </div>

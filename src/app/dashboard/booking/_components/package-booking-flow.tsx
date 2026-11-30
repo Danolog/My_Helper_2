@@ -141,7 +141,7 @@ export function PackageBookingFlow({
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
               </div>
             ) : allEmployees.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Brak dostepnych pracownikow.</p>
+              <p className="text-muted-foreground text-sm">Brak dostępnych pracowników.</p>
             ) : (
               <div className="space-y-2">
                 {allEmployees.map((emp) => (
@@ -180,7 +180,7 @@ export function PackageBookingFlow({
           <CardHeader>
             <div className="flex items-center gap-2">
               <CalendarDays className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">4. Wybierz date</CardTitle>
+              <CardTitle className="text-lg">4. Wybierz datę</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
@@ -247,10 +247,10 @@ function PackageOption({
         <h3 className="font-semibold">{pkg.name}</h3>
         <div className="text-right">
           <span className="text-lg font-bold text-green-600">
-            {pkg.packagePrice.toFixed(2)} PLN
+            {pkg.packagePrice.toFixed(2)} zł
           </span>
           <span className="text-xs text-muted-foreground line-through ml-2">
-            {pkg.totalIndividualPrice.toFixed(2)} PLN
+            {pkg.totalIndividualPrice.toFixed(2)} zł
           </span>
         </div>
       </div>
@@ -262,8 +262,8 @@ function PackageOption({
         ))}
       </div>
       <div className="flex items-center gap-4 text-xs text-muted-foreground">
-        <span>Oszczedzasz: {pkg.savings.toFixed(2)} PLN</span>
-        <span>Laczny czas: {pkg.totalDuration} min</span>
+        <span>Oszczędzasz: {pkg.savings.toFixed(2)} zł</span>
+        <span>Łączny czas: {pkg.totalDuration} min</span>
       </div>
       {isSelected && (
         <Badge variant="default" className="mt-2">Wybrany</Badge>
@@ -288,10 +288,10 @@ function PackageTimeSlotsCard({
       <CardHeader>
         <div className="flex items-center gap-2">
           <Clock className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">5. Wybierz godzine</CardTitle>
+          <CardTitle className="text-lg">5. Wybierz godzinę</CardTitle>
           {packageSlotsData && !packageSlotsData.dayOff && (
             <Badge variant="outline">
-              {packageSlotsData.slots.length} wolnych terminow
+              {packageSlotsData.slots.length} wolnych terminów
             </Badge>
           )}
         </div>
@@ -311,7 +311,7 @@ function PackageTimeSlotsCard({
         ) : packageSlotsData && packageSlotsData.slots.length === 0 ? (
           <div className="text-center py-6">
             <Clock className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground font-medium">Brak wolnych terminow</p>
+            <p className="text-muted-foreground font-medium">Brak wolnych terminów</p>
           </div>
         ) : packageSlotsData ? (
           <div>
@@ -388,28 +388,28 @@ function PackageSummaryCard({
             <span className="font-medium">{packageTimeSlot} - {endTimeStr}</span>
           </div>
           <div className="border-t pt-2 mt-2">
-            <p className="text-xs text-muted-foreground mb-1">Uslugi w pakiecie:</p>
+            <p className="text-xs text-muted-foreground mb-1">Usługi w pakiecie:</p>
             {selectedPackage.services.map((svc) => (
               <div key={svc.id} className="flex justify-between text-xs">
                 <span>{svc.name} ({svc.baseDuration} min)</span>
-                <span className="line-through text-muted-foreground">{parseFloat(svc.basePrice).toFixed(2)} PLN</span>
+                <span className="line-through text-muted-foreground">{parseFloat(svc.basePrice).toFixed(2)} zł</span>
               </div>
             ))}
           </div>
           <div className="flex justify-between text-sm pt-2 border-t">
             <span className="text-muted-foreground">Suma indywidualna:</span>
-            <span className="line-through text-muted-foreground">{selectedPackage.totalIndividualPrice.toFixed(2)} PLN</span>
+            <span className="line-through text-muted-foreground">{selectedPackage.totalIndividualPrice.toFixed(2)} zł</span>
           </div>
           <div className="flex justify-between text-sm font-bold">
             <span>Cena pakietu:</span>
-            <span className="text-green-600" data-testid="package-price">{selectedPackage.packagePrice.toFixed(2)} PLN</span>
+            <span className="text-green-600" data-testid="package-price">{selectedPackage.packagePrice.toFixed(2)} zł</span>
           </div>
           <div className="flex justify-between text-xs text-green-600">
-            <span>Oszczednosc:</span>
-            <span>{selectedPackage.savings.toFixed(2)} PLN</span>
+            <span>Oszczędność:</span>
+            <span>{selectedPackage.savings.toFixed(2)} zł</span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Laczny czas:</span>
+            <span className="text-muted-foreground">Łączny czas:</span>
             <span className="font-medium">{selectedPackage.totalDuration} min</span>
           </div>
         </div>
@@ -428,7 +428,7 @@ function PackageSummaryCard({
           ) : (
             <div className="flex items-center gap-2">
               <Package className="h-5 w-5" />
-              Zarezerwuj pakiet ({selectedPackage.packagePrice.toFixed(2)} PLN)
+              Zarezerwuj pakiet ({selectedPackage.packagePrice.toFixed(2)} zł)
             </div>
           )}
         </Button>

@@ -329,13 +329,13 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
   const validateClientForm = useCallback((): boolean => {
     const errors: Record<string, string> = {};
     if (!formFirstName.trim()) {
-      errors.firstName = "Wpisz imie klienta, np. Anna";
+      errors.firstName = "Wpisz imię klienta, np. Anna";
     }
     if (!formLastName.trim()) {
       errors.lastName = "Wpisz nazwisko klienta, np. Kowalska";
     }
     if (formEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim())) {
-      errors.email = "Nieprawidlowy format email. Wpisz adres w formacie: nazwa@domena.pl";
+      errors.email = "Nieprawidłowy format email. Wpisz adres w formacie: nazwa@domena.pl";
     }
     if (formPhone.trim()) {
       const phoneError = validatePhone(formPhone);
@@ -374,7 +374,7 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
 
       if (data.success) {
         toast.success(
-          `Klient "${formFirstName.trim()} ${formLastName.trim()}" zostal dodany`
+          `Klient "${formFirstName.trim()} ${formLastName.trim()}" został dodany`
         );
         clearClientSavedForm();
         resetForm();
@@ -382,15 +382,15 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
         await fetchClients();
         notifyClientsChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie dodac klienta");
+        toast.error(data.error || "Nie udało się dodać klienta");
       }
     } catch (error) {
       const errInfo = getNetworkErrorMessage(error);
       toast.error(errInfo.isNetwork
         ? errInfo.message
-        : "Blad podczas zapisywania klienta", {
+        : "Błąd podczas zapisywania klienta", {
         action: {
-          label: "Sprobuj ponownie",
+          label: "Spróbuj ponownie",
           onClick: () => handleSaveClient(),
         },
       });

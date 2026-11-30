@@ -93,10 +93,10 @@ export default function EmployeeSchedulePage({
       {/* Quick actions */}
       <div className="mt-6 flex gap-4">
         <Button variant="outline" asChild>
-          <Link href="/dashboard/calendar">Otworz kalendarz</Link>
+          <Link href="/dashboard/calendar">Otwórz kalendarz</Link>
         </Button>
         <Button variant="outline" asChild>
-          <Link href="/dashboard/employees">Lista pracownikow</Link>
+          <Link href="/dashboard/employees">Lista pracowników</Link>
         </Button>
       </div>
     </div>

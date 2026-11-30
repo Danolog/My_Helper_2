@@ -34,7 +34,7 @@ export function EmployeeSelectCard({
           <CardTitle className="text-lg">{stepNumber}. Wybierz pracownika</CardTitle>
           {hasServiceSelected && (
             <Badge variant="outline" data-testid="available-employees-count">
-              {employees.length} dostepnych
+              {employees.length} dostępnych
             </Badge>
           )}
         </div>
@@ -42,7 +42,7 @@ export function EmployeeSelectCard({
       <CardContent>
         {!hasServiceSelected ? (
           <p className="text-muted-foreground text-sm" data-testid="select-service-first-message">
-            Najpierw wybierz usluge, aby zobaczyc dostepnych pracownikow.
+            Najpierw wybierz usługę, aby zobaczyć dostępnych pracowników.
           </p>
         ) : loadingEmployees ? (
           <div className="flex justify-center py-4">
@@ -52,8 +52,8 @@ export function EmployeeSelectCard({
           <div className="text-center py-6">
             <Users className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
             <p className="text-muted-foreground text-sm" data-testid="no-employees-for-service-message">
-              Brak przypisanych pracownikow do tej uslugi.
-              Przypisz pracownikow w ustawieniach uslugi.
+              Brak przypisanych pracowników do tej usługi.
+              Przypisz pracowników w ustawieniach usługi.
             </p>
           </div>
         ) : (
@@ -94,7 +94,7 @@ export function EmployeeSelectCard({
                   )}
                   {emp.role === "owner" && (
                     <Badge variant="outline" className="text-xs">
-                      wlasciciel
+                      właściciel
                     </Badge>
                   )}
                   {selectedEmployeeId === emp.id && (

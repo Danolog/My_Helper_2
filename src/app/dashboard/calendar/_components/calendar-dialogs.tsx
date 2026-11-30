@@ -139,7 +139,7 @@ export function CalendarDialogs({
         defaultServiceId={scheduleNextData?.serviceId}
         defaultEmployeeId={scheduleNextData?.employeeId || undefined}
         defaultDateString={scheduleNextData?.suggestedDate}
-        title={scheduleNextData ? "Nastepna wizyta" : undefined}
+        title={scheduleNextData ? "Następna wizyta" : undefined}
       />
 
       {/* Cancel appointment dialog */}

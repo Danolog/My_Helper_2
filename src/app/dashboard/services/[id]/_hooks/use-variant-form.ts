@@ -50,15 +50,15 @@ export function useVariantForm({ serviceId, onSuccess }: UseVariantFormParams) {
   const handleSaveVariant = async () => {
     const errors: Record<string, string> = {};
     if (!variantName.trim()) {
-      errors.variantName = "Wpisz nazwe wariantu, np. Krotkie wlosy";
+      errors.variantName = "Wpisz nazwę wariantu, np. Krótkie włosy";
     }
     if (variantPriceModifier && isNaN(Number(variantPriceModifier))) {
       errors.variantPriceModifier =
-        "Modyfikator ceny musi byc liczba, np. 10.00 lub -5.00";
+        "Modyfikator ceny musi być liczbą, np. 10.00 lub -5.00";
     }
     if (variantDurationModifier && isNaN(Number(variantDurationModifier))) {
       errors.variantDurationModifier =
-        "Modyfikator czasu musi byc liczba minut, np. 15 lub -10";
+        "Modyfikator czasu musi być liczbą minut, np. 15 lub -10";
     }
     setVariantErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -96,17 +96,17 @@ export function useVariantForm({ serviceId, onSuccess }: UseVariantFormParams) {
         setVariantDialogOpen(false);
         await onSuccess();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac wariantu");
+        toast.error(data.error || "Nie udało się zapisać wariantu");
       }
     } catch {
-      toast.error("Blad podczas zapisywania wariantu");
+      toast.error("Błąd podczas zapisywania wariantu");
     } finally {
       setSavingVariant(false);
     }
   };
 
   const handleDeleteVariant = async (variant: ServiceVariant) => {
-    if (!confirm(`Czy na pewno chcesz usunac wariant "${variant.name}"?`)) {
+    if (!confirm(`Czy na pewno chcesz usunąć wariant "${variant.name}"?`)) {
       return;
     }
 
@@ -119,13 +119,13 @@ export function useVariantForm({ serviceId, onSuccess }: UseVariantFormParams) {
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Wariant "${variant.name}" usuniety`);
+        toast.success(`Wariant "${variant.name}" usunięty`);
         await onSuccess();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac wariantu");
+        toast.error(data.error || "Nie udało się usunąć wariantu");
       }
     } catch {
-      toast.error("Blad podczas usuwania wariantu");
+      toast.error("Błąd podczas usuwania wariantu");
     }
   };
 

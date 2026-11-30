@@ -39,13 +39,13 @@ export function WeMissYouSettings({
       <div className="flex items-center gap-2 mb-4">
         <UserX className="w-5 h-5 text-amber-600" />
         <h2 className="text-xl font-semibold text-amber-800 dark:text-amber-300">
-          Powiadomienia &quot;Tesknimy&quot;
+          Powiadomienia &quot;Tęsknimy&quot;
         </h2>
       </div>
 
       <p className="text-sm text-muted-foreground mb-6">
-        Skonfiguruj automatyczne powiadomienia re-engagement dla klientow,
-        ktorzy dawno nie odwiedzili salonu. Zachecaj ich do powrotu!
+        Skonfiguruj automatyczne powiadomienia re-engagement dla klientów,
+        którzy dawno nie odwiedzili salonu. Zachęcaj ich do powrotu!
       </p>
 
       <div className="space-y-6">
@@ -66,8 +66,8 @@ export function WeMissYouSettings({
               </div>
               <div className="text-sm text-muted-foreground">
                 {settings.enabled
-                  ? "Wlaczone - nieaktywni klienci otrzymaja wiadomosc"
-                  : "Wylaczone - brak powiadomien re-engagement"}
+                  ? "Włączone - nieaktywni klienci otrzymają wiadomość"
+                  : "Wyłączone - brak powiadomień re-engagement"}
               </div>
             </div>
           </div>
@@ -82,7 +82,7 @@ export function WeMissYouSettings({
                 : ""
             }
           >
-            {settings.enabled ? "Wlaczone" : "Wylaczone"}
+            {settings.enabled ? "Włączone" : "Wyłączone"}
           </Button>
         </div>
 
@@ -91,7 +91,7 @@ export function WeMissYouSettings({
           <div className="flex items-center gap-2 mb-3">
             <Calendar className="w-5 h-5 text-amber-600" />
             <label htmlFor="inactive-days" className="font-medium">
-              Prog nieaktywnosci (dni)
+              Próg nieaktywności (dni)
             </label>
           </div>
           <div className="flex items-center gap-3">
@@ -140,7 +140,7 @@ export function WeMissYouSettings({
           <div className="flex items-center gap-2 mb-3">
             <MessageSquare className="w-5 h-5 text-amber-600" />
             <label htmlFor="we-miss-you-message" className="font-medium">
-              Tresc wiadomosci
+              Treść wiadomości
             </label>
           </div>
           <textarea
@@ -153,7 +153,7 @@ export function WeMissYouSettings({
           />
           <div className="flex flex-wrap gap-2 mt-2">
             <span className="text-xs text-muted-foreground">
-              Dostepne zmienne:
+              Dostępne zmienne:
             </span>
             <code className="text-xs bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 rounded text-amber-700 dark:text-amber-300">
               {"{imie}"}
@@ -178,8 +178,8 @@ export function WeMissYouSettings({
               <div className="font-medium">Link do rezerwacji</div>
               <div className="text-sm text-muted-foreground">
                 {settings.includeBookingLink
-                  ? "Wiadomosc bedzie zawierac link do rezerwacji online"
-                  : "Brak linku do rezerwacji w wiadomosci"}
+                  ? "Wiadomość będzie zawierać link do rezerwacji online"
+                  : "Brak linku do rezerwacji w wiadomości"}
               </div>
             </div>
           </div>
@@ -199,7 +199,7 @@ export function WeMissYouSettings({
                 : ""
             }
           >
-            {settings.includeBookingLink ? "Wlaczone" : "Wylaczone"}
+            {settings.includeBookingLink ? "Włączone" : "Wyłączone"}
           </Button>
         </div>
 
@@ -212,11 +212,11 @@ export function WeMissYouSettings({
               <ToggleLeft className="w-6 h-6 text-gray-400" />
             )}
             <div>
-              <div className="font-medium">Automatyczne wysylanie</div>
+              <div className="font-medium">Automatyczne wysyłanie</div>
               <div className="text-sm text-muted-foreground">
                 {settings.autoSend
-                  ? "Powiadomienia beda wysylane automatycznie co tydzien"
-                  : "Powiadomienia musisz wyslac recznie ze strony powiadomien"}
+                  ? "Powiadomienia będą wysyłane automatycznie co tydzień"
+                  : "Powiadomienia musisz wysłać ręcznie ze strony powiadomień"}
               </div>
             </div>
           </div>
@@ -231,7 +231,7 @@ export function WeMissYouSettings({
                 : ""
             }
           >
-            {settings.autoSend ? "Wlaczone" : "Wylaczone"}
+            {settings.autoSend ? "Włączone" : "Wyłączone"}
           </Button>
         </div>
 
@@ -239,13 +239,13 @@ export function WeMissYouSettings({
         {settings.enabled && (
           <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border border-dashed border-amber-300">
             <div className="text-sm font-medium text-amber-700 dark:text-amber-300 mb-2">
-              Podglad wiadomosci:
+              Podgląd wiadomości:
             </div>
             <div className="text-sm text-foreground bg-amber-50 dark:bg-amber-950/20 p-3 rounded">
               {settings.customMessage
                 .replace("{imie}", "Anna")
                 .replace("{nazwisko}", "Kowalska")
-                .replace("{salon}", "Salon Pieknosci")
+                .replace("{salon}", "Salon Piękności")
                 .replace("{dni}", String(settings.inactiveDays))}
               {settings.includeBookingLink && (
                 <span className="text-amber-600">
@@ -285,7 +285,7 @@ export function WeMissYouSettings({
               className="text-sm text-green-600 font-medium"
               data-testid="we-miss-you-save-success-message"
             >
-              Ustawienia zostaly zapisane pomyslnie
+              Ustawienia zostały zapisane pomyślnie
             </span>
           )}
         </div>

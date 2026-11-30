@@ -79,7 +79,7 @@ export function ClientForm({
         <DialogHeader>
           <DialogTitle>Dodaj nowego klienta</DialogTitle>
           <DialogDescription>
-            Wypelnij formularz, aby dodac nowego klienta do bazy salonu.
+            Wypełnij formularz, aby dodać nowego klienta do bazy salonu.
           </DialogDescription>
         </DialogHeader>
         {clientWasRecovered && (
@@ -91,7 +91,7 @@ export function ClientForm({
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="client-first-name">Imie *</Label>
+              <Label htmlFor="client-first-name">Imię *</Label>
               <Input
                 id="client-first-name"
                 placeholder="np. Jan"
@@ -189,7 +189,7 @@ export function ClientForm({
               className="text-xs text-muted-foreground"
               data-testid="client-notes-draft-hint"
             >
-              Notatki nie sa zapisywane w szkicu formularza.
+              Notatki nie są zapisywane w szkicu formularza.
             </p>
           </div>
         </div>

@@ -45,8 +45,8 @@ export function BirthdaySettings({
       </div>
 
       <p className="text-sm text-muted-foreground mb-6">
-        Skonfiguruj prezenty i rabaty urodzinowe dla swoich klientow. Ustawienia
-        beda automatycznie stosowane przy wysylaniu powiadomien urodzinowych.
+        Skonfiguruj prezenty i rabaty urodzinowe dla swoich klientów. Ustawienia
+        będą automatycznie stosowane przy wysyłaniu powiadomień urodzinowych.
       </p>
 
       <div className="space-y-6">
@@ -64,8 +64,8 @@ export function BirthdaySettings({
               </div>
               <div className="text-sm text-muted-foreground">
                 {settings.enabled
-                  ? "Wlaczone - klienci otrzymaja zyczenia i prezenty"
-                  : "Wylaczone - brak powiadomien urodzinowych"}
+                  ? "Włączone - klienci otrzymają życzenia i prezenty"
+                  : "Wyłączone - brak powiadomień urodzinowych"}
               </div>
             </div>
           </div>
@@ -80,7 +80,7 @@ export function BirthdaySettings({
                 : ""
             }
           >
-            {settings.enabled ? "Wlaczone" : "Wylaczone"}
+            {settings.enabled ? "Włączone" : "Wyłączone"}
           </Button>
         </div>
 
@@ -105,7 +105,7 @@ export function BirthdaySettings({
                 <span className="font-medium">Rabat procentowy</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Zaoferuj znizkowy rabat na nastepna wizyte
+                Zaoferuj zniżkowy rabat na następną wizytę
               </p>
             </button>
             <button
@@ -119,7 +119,7 @@ export function BirthdaySettings({
             >
               <div className="flex items-center gap-2 mb-1">
                 <Package className="w-5 h-5 text-pink-600" />
-                <span className="font-medium">Darmowy produkt/usluga</span>
+                <span className="font-medium">Darmowy produkt/usługa</span>
               </div>
               <p className="text-sm text-muted-foreground">
                 Podaruj darmowy produkt lub zabiegu
@@ -155,7 +155,7 @@ export function BirthdaySettings({
               />
               <span className="text-muted-foreground">%</span>
               <span className="text-sm text-muted-foreground">
-                (np. {settings.discountPercentage}% rabatu na nastepna wizyte)
+                (np. {settings.discountPercentage}% rabatu na następną wizytę)
               </span>
             </div>
             {/* Quick presets */}
@@ -184,7 +184,7 @@ export function BirthdaySettings({
             <div className="flex items-center gap-2 mb-3">
               <Package className="w-5 h-5 text-pink-600" />
               <label htmlFor="product-name" className="font-medium">
-                Nazwa produktu/uslugi
+                Nazwa produktu/usługi
               </label>
             </div>
             <input
@@ -192,12 +192,12 @@ export function BirthdaySettings({
               type="text"
               value={settings.productName}
               onChange={(e) => onUpdateSetting("productName", e.target.value)}
-              placeholder="np. Darmowy zabieg pielegnacyjny, Maska regenerujaca"
+              placeholder="np. Darmowy zabieg pielęgnacyjny, Maska regenerująca"
               className="w-full border rounded-md px-3 py-2 text-sm bg-background"
               data-testid="product-name-input"
             />
             <p className="text-xs text-muted-foreground mt-2">
-              Podaj nazwe produktu lub uslugi, ktora klient otrzyma jako prezent
+              Podaj nazwę produktu lub usługi, która klient otrzyma jako prezent
               urodzinowy.
             </p>
           </div>
@@ -208,7 +208,7 @@ export function BirthdaySettings({
           <div className="flex items-center gap-2 mb-3">
             <MessageSquare className="w-5 h-5 text-pink-600" />
             <label htmlFor="custom-message" className="font-medium">
-              Tresc wiadomosci urodzinowej
+              Treść wiadomości urodzinowej
             </label>
           </div>
           <textarea
@@ -221,7 +221,7 @@ export function BirthdaySettings({
           />
           <div className="flex flex-wrap gap-2 mt-2">
             <span className="text-xs text-muted-foreground">
-              Dostepne zmienne:
+              Dostępne zmienne:
             </span>
             <code className="text-xs bg-pink-100 dark:bg-pink-900/30 px-1.5 py-0.5 rounded text-pink-700 dark:text-pink-300">
               {"{imie}"}
@@ -244,11 +244,11 @@ export function BirthdaySettings({
               <ToggleLeft className="w-6 h-6 text-gray-400" />
             )}
             <div>
-              <div className="font-medium">Automatyczne wysylanie</div>
+              <div className="font-medium">Automatyczne wysyłanie</div>
               <div className="text-sm text-muted-foreground">
                 {settings.autoSend
-                  ? "Wiadomosci beda wysylane automatycznie rano w dniu urodzin"
-                  : "Wiadomosci musisz wyslac recznie ze strony powiadomien"}
+                  ? "Wiadomości będą wysyłane automatycznie rano w dniu urodzin"
+                  : "Wiadomości musisz wysłać ręcznie ze strony powiadomień"}
               </div>
             </div>
           </div>
@@ -263,7 +263,7 @@ export function BirthdaySettings({
                 : ""
             }
           >
-            {settings.autoSend ? "Wlaczone" : "Wylaczone"}
+            {settings.autoSend ? "Włączone" : "Wyłączone"}
           </Button>
         </div>
 
@@ -271,7 +271,7 @@ export function BirthdaySettings({
         {settings.enabled && (
           <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border border-dashed border-pink-300">
             <div className="text-sm font-medium text-pink-700 dark:text-pink-300 mb-2">
-              Podglad wiadomosci:
+              Podgląd wiadomości:
             </div>
             <div className="text-sm text-foreground bg-pink-50 dark:bg-pink-950/20 p-3 rounded">
               {settings.customMessage
@@ -282,15 +282,15 @@ export function BirthdaySettings({
                 settings.discountPercentage > 0 && (
                   <span>
                     {" "}
-                    Z tej okazji przygotowalismy dla Ciebie{" "}
-                    {settings.discountPercentage}% rabatu na nastepna wizyte.
+                    Z tej okazji przygotowaliśmy dla Ciebie{" "}
+                    {settings.discountPercentage}% rabatu na następną wizytę.
                     Zapraszamy!
                   </span>
                 )}
               {settings.giftType === "product" && settings.productName && (
                 <span>
                   {" "}
-                  Z tej okazji przygotowalismy dla Ciebie prezent:{" "}
+                  Z tej okazji przygotowaliśmy dla Ciebie prezent:{" "}
                   {settings.productName}. Zapraszamy!
                 </span>
               )}
@@ -325,7 +325,7 @@ export function BirthdaySettings({
               className="text-sm text-green-600 font-medium"
               data-testid="save-success-message"
             >
-              Ustawienia zostaly zapisane pomyslnie
+              Ustawienia zostały zapisane pomyślnie
             </span>
           )}
         </div>

@@ -8,7 +8,7 @@ const LABELS: Record<string, string> = {
   dashboard: "Dziś",
   calendar: "Kalendarz",
   clients: "Klienci",
-  services: "Uslugi",
+  services: "Usługi",
   employees: "Pracownicy",
   gallery: "Galeria",
   products: "Magazyn",
@@ -16,35 +16,35 @@ const LABELS: Record<string, string> = {
   reports: "Raporty",
   revenue: "Przychody",
   cancellations: "Anulacje",
-  "employee-occupancy": "Oblozenosc",
+  "employee-occupancy": "Obciążenie pracowników",
   "employee-payroll": "Wynagrodzenia",
-  "employee-popularity": "Popularnosc pracownikow",
-  materials: "Materialy",
-  "materials-profitloss": "Rentownosc materialow",
-  "monthly-comparison": "Porownanie miesiecy",
-  "yearly-comparison": "Porownanie lat",
-  "service-profitability": "Rentownosc uslug",
-  "services-popularity": "Popularnosc uslug",
+  "employee-popularity": "Popularność pracowników",
+  materials: "Materiały",
+  "materials-profitloss": "Rentowność materiałów",
+  "monthly-comparison": "Porównanie miesięcy",
+  "yearly-comparison": "Porównanie lat",
+  "service-profitability": "Rentowność usług",
+  "services-popularity": "Popularność usług",
   "ai-assistant": "Asystent AI",
   "ai-recommendations": "Rekomendacje AI",
-  "content-generator": "Generator tresci",
+  "content-generator": "Generator treści",
   subscription: "Subskrypcja",
   settings: "Ustawienia",
   booking: "Rezerwacja",
   appointments: "Wizyty",
   invoices: "Faktury",
-  payments: "Platnosci",
+  payments: "Płatności",
   notifications: "Powiadomienia",
   schedule: "Grafik",
   newsletters: "Newslettery",
   business: "Biznes",
   trends: "Trendy",
-  loyalty: "Lojalnosc",
+  loyalty: "Lojalność",
   salon: "Salon",
   "promo-codes": "Kody promocyjne",
   finance: "Prowizje",
   reviews: "Opinie",
-  "waiting-list": "Lista oczekujacych",
+  "waiting-list": "Lista oczekujących",
   offer: "Oferta",
   results: "Wyniki",
 };
@@ -63,7 +63,7 @@ export function DashboardBreadcrumbs() {
   const crumbs = segments.map((segment, index) => {
     const href = "/" + segments.slice(0, index + 1).join("/");
     const label = isUuid(segment)
-      ? "Szczegoly"
+      ? "Szczegóły"
       : LABELS[segment] || segment;
     const isLast = index === segments.length - 1;
 
@@ -72,7 +72,7 @@ export function DashboardBreadcrumbs() {
 
   return (
     <nav
-      aria-label="Sciezka nawigacji"
+      aria-label="Ścieżka nawigacji"
       className="flex items-center gap-1 px-4 md:px-6 py-2 text-sm text-muted-foreground border-b bg-background/50"
     >
       {crumbs.map((crumb, i) => (

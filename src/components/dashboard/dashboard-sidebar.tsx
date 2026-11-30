@@ -340,7 +340,7 @@ export function DashboardMobileHeader() {
             variant="ghost"
             size="icon"
             className="h-9 w-9"
-            aria-label="Otworz menu nawigacyjne"
+            aria-label="Otwórz menu nawigacyjne"
           >
             <Menu className="h-5 w-5" />
           </Button>

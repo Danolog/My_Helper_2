@@ -87,21 +87,21 @@ export function BlockTimeDialog({
       return;
     }
     if (!blockDate) {
-      toast.error("Wybierz date");
+      toast.error("Wybierz datę");
       return;
     }
     if (!startTime) {
-      toast.error("Wybierz godzine rozpoczecia");
+      toast.error("Wybierz godzinę rozpoczęcia");
       return;
     }
     if (!endTime) {
-      toast.error("Wybierz godzine zakonczenia");
+      toast.error("Wybierz godzinę zakończenia");
       return;
     }
 
     // Validate time range
     if (startTime >= endTime) {
-      toast.error("Godzina rozpoczecia musi byc wczesniejsza niz zakonczenia");
+      toast.error("Godzina rozpoczęcia musi być wcześniejsza niż zakończenia");
       return;
     }
 
@@ -126,19 +126,19 @@ export function BlockTimeDialog({
 
       if (data.success) {
         const typeLabel = BLOCK_TYPES.find((t) => t.value === blockType)?.label || blockType;
-        toast.success("Czas zostal zablokowany", {
+        toast.success("Czas został zablokowany", {
           description: `${typeLabel}: ${startTime} - ${endTime}`,
         });
         resetForm();
         onOpenChange(false);
         onBlockCreated();
       } else {
-        toast.error("Nie udalo sie zablokowac czasu", {
+        toast.error("Nie udało się zablokować czasu", {
           description: data.error,
         });
       }
     } catch {
-      toast.error("Blad podczas blokowania czasu");
+      toast.error("Błąd podczas blokowania czasu");
     } finally {
       setSubmitting(false);
     }
@@ -249,7 +249,7 @@ export function BlockTimeDialog({
 
           {/* Reason */}
           <div>
-            <Label className="mb-1.5 block">Powod (opcjonalnie)</Label>
+            <Label className="mb-1.5 block">Powód (opcjonalnie)</Label>
             <Input
               value={reason}
               onChange={(e) => setReason(e.target.value)}

@@ -70,7 +70,7 @@ export function VariantsCard({
       <CardHeader className="flex flex-row items-center justify-between">
         <div className="flex items-center gap-2">
           <Layers className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">Warianty uslugi</CardTitle>
+          <CardTitle className="text-lg">Warianty usługi</CardTitle>
           <Badge variant="outline" data-testid="variants-count">
             {service.variants.length}
           </Badge>
@@ -95,8 +95,8 @@ export function VariantsCard({
               </DialogTitle>
               <DialogDescription>
                 {editingVariant
-                  ? "Zmien szczegoly wariantu uslugi."
-                  : "Dodaj wariant uslugi, np. 'Krotkie wlosy', 'Dlugie wlosy'."}
+                  ? "Zmień szczegóły wariantu usługi."
+                  : "Dodaj wariant usługi, np. 'Krótkie włosy', 'Długie włosy'."}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
@@ -104,7 +104,7 @@ export function VariantsCard({
                 <Label htmlFor="variant-name">Nazwa wariantu *</Label>
                 <Input
                   id="variant-name"
-                  placeholder="np. Krotkie wlosy"
+                  placeholder="np. Krótkie włosy"
                   value={variantName}
                   onChange={(e) => {
                     setVariantName(e.target.value);
@@ -129,7 +129,7 @@ export function VariantsCard({
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="variant-price-modifier">
-                    Modyfikator ceny (PLN)
+                    Modyfikator ceny (zł)
                   </Label>
                   <Input
                     id="variant-price-modifier"
@@ -150,7 +150,7 @@ export function VariantsCard({
                         setVariantErrors((prev) => ({
                           ...prev,
                           variantPriceModifier:
-                            "Modyfikator ceny musi byc liczba",
+                            "Modyfikator ceny musi być liczbą",
                         }));
                       }
                     }}
@@ -191,7 +191,7 @@ export function VariantsCard({
                     </p>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    Dodatnia wartosc podwyzsza cene, ujemna obniza
+                    Dodatnia wartość podwyższa cenę, ujemna obniża
                   </p>
                 </div>
                 <div className="grid gap-2">
@@ -217,7 +217,7 @@ export function VariantsCard({
                         setVariantErrors((prev) => ({
                           ...prev,
                           variantDurationModifier:
-                            "Modyfikator czasu musi byc liczba",
+                            "Modyfikator czasu musi być liczbą",
                         }));
                       }
                     }}
@@ -251,7 +251,7 @@ export function VariantsCard({
                     data-testid="variant-duration-modifier-input"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Dodatnia wartosc wydluza czas, ujemna skraca
+                    Dodatnia wartość wydłuża czas, ujemna skraca
                   </p>
                 </div>
               </div>
@@ -289,8 +289,8 @@ export function VariantsCard({
               className="text-muted-foreground mb-4"
               data-testid="no-variants-message"
             >
-              Brak wariantow. Dodaj warianty, np. &quot;Krotkie wlosy&quot;,
-              &quot;Srednie wlosy&quot;, &quot;Dlugie wlosy&quot;.
+              Brak wariantów. Dodaj warianty, np. &quot;Krótkie włosy&quot;,
+              &quot;Średnie włosy&quot;, &quot;Długie włosy&quot;.
             </p>
             <Button
               variant="outline"
@@ -331,14 +331,14 @@ export function VariantsCard({
                         <span
                           data-testid={`variant-price-${variant.id}`}
                         >
-                          {formatPrice(finalPrice.toString())} PLN
+                          {formatPrice(finalPrice.toString())} zł
                         </span>
                         <span className="text-xs">
                           (
                           {formatModifier(
                             variant.priceModifier,
                             "",
-                            " PLN",
+                            " zł",
                           )}
                           )
                         </span>

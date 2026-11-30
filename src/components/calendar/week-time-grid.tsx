@@ -22,7 +22,7 @@ interface WeekTimeGridProps {
   slotDuration?: number;
 }
 
-const DAY_NAMES = ["Pon", "Wt", "Sr", "Czw", "Pt", "Sob", "Ndz"];
+const DAY_NAMES = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Ndz"];
 
 export function WeekTimeGrid({
   weekStart,

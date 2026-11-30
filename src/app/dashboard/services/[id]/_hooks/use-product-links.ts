@@ -32,7 +32,7 @@ export function useProductLinks({
       return;
     }
     if (!productLinkQuantity || parseFloat(productLinkQuantity) <= 0) {
-      toast.error("Podaj prawidlowa ilosc");
+      toast.error("Podaj prawidłowa ilość");
       return;
     }
 
@@ -54,17 +54,17 @@ export function useProductLinks({
         const productName = product ? product.name : "produkt";
         toast.success(
           data.updated
-            ? `Ilosc dla "${productName}" zaktualizowana`
-            : `Produkt "${productName}" powiazany z usluga`,
+            ? `Ilość dla "${productName}" zaktualizowana`
+            : `Produkt "${productName}" powiązany z usługą`,
         );
         resetProductLinkForm();
         setProductLinkDialogOpen(false);
         await onSuccess();
       } else {
-        toast.error(data.error || "Nie udalo sie powiazac produktu");
+        toast.error(data.error || "Nie udało się powiązać produktu");
       }
     } catch {
-      toast.error("Blad podczas wiazania produktu z usluga");
+      toast.error("Błąd podczas wiązania produktu z usługą");
     } finally {
       setSavingProductLink(false);
     }
@@ -74,7 +74,7 @@ export function useProductLinks({
     const productName = link.productName || "ten produkt";
 
     if (
-      !confirm(`Czy na pewno chcesz usunac powiazanie z "${productName}"?`)
+      !confirm(`Czy na pewno chcesz usunąć powiązanie z "${productName}"?`)
     ) {
       return;
     }
@@ -88,13 +88,13 @@ export function useProductLinks({
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Powiazanie z "${productName}" usuniete`);
+        toast.success(`Powiązanie z "${productName}" usunięte`);
         await onSuccess();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac powiazania");
+        toast.error(data.error || "Nie udało się usunąć powiązania");
       }
     } catch {
-      toast.error("Blad podczas usuwania powiazania");
+      toast.error("Błąd podczas usuwania powiązania");
     }
   };
 

@@ -31,12 +31,12 @@ export function DeleteServiceDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Usunac usluge?</AlertDialogTitle>
+          <AlertDialogTitle>Usunąć usługę?</AlertDialogTitle>
           <AlertDialogDescription>
-            Czy na pewno chcesz usunac usluge &quot;{service?.name}
-            &quot;? Ta operacja jest nieodwracalna. Zostan rowniez usuniete
-            wszystkie warianty, przypisania pracownikow i indywidualne ceny
-            powiazane z ta usluga. Istniejace wizyty zachowaja swoja historie.
+            Czy na pewno chcesz usunąć usługę &quot;{service?.name}
+            &quot;? Ta operacja jest nieodwracalna. Zostaną również usunięte
+            wszystkie warianty, przypisania pracowników i indywidualne ceny
+            powiązane z tą usługą. Istniejące wizyty zachowają swoją historię.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -49,7 +49,7 @@ export function DeleteServiceDialog({
             className="bg-destructive text-white hover:bg-destructive/90"
             data-testid="confirm-delete-service-btn"
           >
-            {deletingService ? "Usuwanie..." : "Usun usluge"}
+            {deletingService ? "Usuwanie..." : "Usuń usługę"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

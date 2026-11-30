@@ -59,7 +59,7 @@ const SERVICE = {
   variants: [],
 };
 
-const DENIAL_TEXT = "Brak uprawnien do tej sekcji";
+const DENIAL_TEXT = "Brak uprawnień do tej sekcji";
 const BASE_PRICE_TEXT = /cenę bazową/;
 const PRICES_URL = "/api/services/svc-1/employee-prices";
 
@@ -101,7 +101,7 @@ describe("ServiceDetailPage — dostęp tylko dla właściciela", () => {
     renderAs("owner");
 
     expect(await screen.findByTestId("employee-pricing-section")).toBeInTheDocument();
-    expect(screen.getByText(BASE_PRICE_TEXT)).toHaveTextContent("120.00 PLN");
+    expect(screen.getByText(BASE_PRICE_TEXT)).toHaveTextContent("120.00 zł");
     expect(screen.queryByText(DENIAL_TEXT)).not.toBeInTheDocument();
     expect(fetchedUrls()).toContain(PRICES_URL);
   });

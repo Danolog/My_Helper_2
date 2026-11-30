@@ -35,7 +35,7 @@ export function ScheduleHeader({
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarzadzac harmonogramem
+            Musisz się zalogować, aby zarządzać harmonogramem
           </p>
         </div>
       </div>
@@ -51,7 +51,7 @@ export function ScheduleHeader({
             Nie znaleziono pracownika o podanym ID
           </p>
           <Button asChild>
-            <Link href="/dashboard/employees">Powrot do listy</Link>
+            <Link href="/dashboard/employees">Powrót do listy</Link>
           </Button>
         </div>
       </div>
@@ -66,7 +66,7 @@ export function ScheduleHeader({
         className="inline-flex items-center text-muted-foreground hover:text-foreground mb-6"
       >
         <ArrowLeft className="h-4 w-4 mr-2" />
-        Powrot do listy pracownikow
+        Powrót do listy pracowników
       </Link>
 
       {/* Employee info header */}

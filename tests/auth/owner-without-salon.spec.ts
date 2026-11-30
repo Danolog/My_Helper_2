@@ -58,7 +58,7 @@ test.describe('Panel: konto bez salonu', () => {
         expect(signIn.status(), 'rejestracja albo logowanie konta testu').toBe(200);
       }
 
-      const createHeading = page.getByText('Utworz swoj salon');
+      const createHeading = page.getByText('Utwórz swój salon');
       const sidebar = page.locator('aside[aria-label="Panel nawigacyjny"]');
       const clientLink = page.getByRole('link', { name: /Jestem klientem/ });
 
@@ -89,7 +89,7 @@ test.describe('Panel: konto bez salonu', () => {
 
       // 3. Założenie salonu. Pola akceptacji regulaminu i DPA są tylko po
       //    publikacji dokumentów — zaznaczamy wszystkie, które są.
-      const createButton = page.getByRole('button', { name: /Utworz salon z/ });
+      const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
       await acceptLegalDocuments(page);
       await expect(createButton).toBeEnabled({ timeout: 15000 });
 
@@ -121,9 +121,9 @@ test.describe('Panel: konto bez salonu', () => {
       expect(signUp.status(), 'rejestracja konta testu').toBe(200);
 
       await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('Utworz swoj salon')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText('Utwórz swój salon')).toBeVisible({ timeout: 15000 });
 
-      const createButton = page.getByRole('button', { name: /Utworz salon z/ });
+      const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
       await acceptLegalDocuments(page);
       await expect(createButton).toBeEnabled({ timeout: 15000 });
 

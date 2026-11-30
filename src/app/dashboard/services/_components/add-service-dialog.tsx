@@ -84,14 +84,14 @@ export function AddServiceDialog({
       <DialogTrigger asChild>
         <Button data-testid="add-service-btn">
           <Plus className="h-4 w-4 mr-2" />
-          Dodaj usluge
+          Dodaj usługę
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Dodaj nowa usluge</DialogTitle>
+          <DialogTitle>Dodaj nowa usługę</DialogTitle>
           <DialogDescription>
-            Wypelnij formularz, aby dodac nowa usluge do oferty salonu.
+            Wypełnij formularz, aby dodać nowa usługę do oferty salonu.
           </DialogDescription>
         </DialogHeader>
         {serviceWasRecovered && (
@@ -102,10 +102,10 @@ export function AddServiceDialog({
         )}
         <div className="grid gap-4 py-4">
           <div className="grid gap-2">
-            <Label htmlFor="service-name">Nazwa uslugi *</Label>
+            <Label htmlFor="service-name">Nazwa usługi *</Label>
             <Input
               id="service-name"
-              placeholder="np. Strzyzenie meskie"
+              placeholder="np. Strzyżenie męskie"
               value={formName}
               onChange={(e) => {
                 onFormNameChange(e.target.value);
@@ -126,7 +126,7 @@ export function AddServiceDialog({
             <Label htmlFor="service-description">Opis</Label>
             <Textarea
               id="service-description"
-              placeholder="Krotki opis uslugi..."
+              placeholder="Krótki opis usługi..."
               value={formDescription}
               onChange={(e) => onFormDescriptionChange(e.target.value)}
               rows={3}
@@ -148,7 +148,7 @@ export function AddServiceDialog({
               <SelectContent>
                 {categories.length === 0 ? (
                   <SelectItem value="__none" disabled>
-                    Brak kategorii - dodaj je w zakladce Kategorie
+                    Brak kategorii - dodaj je w zakładce Kategorie
                   </SelectItem>
                 ) : (
                   categories.map((cat) => (
@@ -162,7 +162,7 @@ export function AddServiceDialog({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="service-price">Cena bazowa (PLN) *</Label>
+              <Label htmlFor="service-price">Cena bazowa (zł) *</Label>
               <Input
                 id="service-price"
                 type="number"
@@ -176,9 +176,9 @@ export function AddServiceDialog({
                   if (val && !isNaN(Number(val)) && parseFloat(val) >= 0) {
                     clearFieldError("price");
                   } else if (val && (isNaN(Number(val)))) {
-                    setFormErrors((prev) => ({ ...prev, price: "Cena musi byc liczba" }));
+                    setFormErrors((prev) => ({ ...prev, price: "Cena musi być liczbą" }));
                   } else if (val && parseFloat(val) < 0) {
-                    setFormErrors((prev) => ({ ...prev, price: "Cena nie moze byc ujemna" }));
+                    setFormErrors((prev) => ({ ...prev, price: "Cena nie może być ujemna" }));
                   }
                 }}
                 onKeyDown={(e) => {
@@ -223,9 +223,9 @@ export function AddServiceDialog({
                   if (val && !isNaN(Number(val)) && parseInt(val, 10) > 0) {
                     clearFieldError("duration");
                   } else if (val && isNaN(Number(val))) {
-                    setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi byc liczba" }));
+                    setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi być liczbą" }));
                   } else if (val && parseInt(val, 10) <= 0) {
-                    setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi byc wiekszy niz 0" }));
+                    setFormErrors((prev) => ({ ...prev, duration: "Czas trwania musi być większy niż 0" }));
                   }
                 }}
                 onKeyDown={(e) => {
@@ -262,7 +262,7 @@ export function AddServiceDialog({
             disabled={saving}
             data-testid="save-service-btn"
           >
-            {saving ? "Zapisywanie..." : "Zapisz usluge"}
+            {saving ? "Zapisywanie..." : "Zapisz usługę"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -48,7 +48,7 @@ export function CalendarToolbar({
         <div>
           <h1 className="text-2xl font-bold">Kalendarz</h1>
           <p className="text-muted-foreground text-sm">
-            Przeciagnij wizyte, aby zmienic jej termin
+            Przeciągnij wizytę, aby zmienić jej termin
           </p>
         </div>
       </div>
@@ -131,7 +131,7 @@ export function CalendarToolbar({
             onClick={() => onViewChange("day")}
             className="rounded-r-none"
           >
-            Dzien
+            Dzień
           </Button>
           <Button
             variant={currentView === "week" ? "default" : "ghost"}
@@ -139,7 +139,7 @@ export function CalendarToolbar({
             onClick={() => onViewChange("week")}
             className="rounded-l-none"
           >
-            Tydzien
+            Tydzień
           </Button>
         </div>
 

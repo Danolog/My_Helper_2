@@ -66,7 +66,7 @@ export function useCategoriesData(
 
   const handleSaveCategory = useCallback(async () => {
     if (!categoryFormName.trim()) {
-      toast.error("Wpisz nazwe kategorii, np. Fryzjerstwo lub Kosmetyka");
+      toast.error("Wpisz nazwę kategorii, np. Fryzjerstwo lub Kosmetyka");
       return;
     }
 
@@ -87,7 +87,7 @@ export function useCategoriesData(
           setCategoryDialogOpen(false);
           await Promise.all([fetchCategories(), fetchServices()]);
         } else {
-          toast.error(data.error || "Nie udalo sie zaktualizowac kategorii");
+          toast.error(data.error || "Nie udało się zaktualizować kategorii");
         }
       } else {
         // Create new category
@@ -103,16 +103,16 @@ export function useCategoriesData(
         const data = await res.json();
 
         if (data.success) {
-          toast.success(`Kategoria "${categoryFormName.trim()}" zostala dodana`);
+          toast.success(`Kategoria "${categoryFormName.trim()}" została dodana`);
           resetCategoryForm();
           setCategoryDialogOpen(false);
           await fetchCategories();
         } else {
-          toast.error(data.error || "Nie udalo sie dodac kategorii");
+          toast.error(data.error || "Nie udało się dodać kategorii");
         }
       }
     } catch {
-      toast.error("Blad podczas zapisywania kategorii");
+      toast.error("Błąd podczas zapisywania kategorii");
     } finally {
       setSavingCategory(false);
     }
@@ -136,13 +136,13 @@ export function useCategoriesData(
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Kategoria "${categoryToDelete.name}" zostala usunieta`);
+        toast.success(`Kategoria "${categoryToDelete.name}" została usunięta`);
         await fetchCategories();
       } else {
-        toast.error(data.error || "Nie mozna usunac kategorii");
+        toast.error(data.error || "Nie można usunąć kategorii");
       }
     } catch {
-      toast.error("Blad podczas usuwania kategorii");
+      toast.error("Błąd podczas usuwania kategorii");
     } finally {
       setDeletingCategory(false);
       setDeleteCategoryDialogOpen(false);

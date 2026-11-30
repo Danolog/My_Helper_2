@@ -39,7 +39,7 @@ describe("ClientForm — notes draft hint", () => {
     renderClientForm();
 
     expect(
-      screen.getByText("Notatki nie sa zapisywane w szkicu formularza."),
+      screen.getByText("Notatki nie są zapisywane w szkicu formularza."),
     ).toBeInTheDocument();
   });
 

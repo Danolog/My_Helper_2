@@ -134,12 +134,12 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
       if (data.success) {
         setSlotsData(data.data);
       } else {
-        toast.error(data.error || "Nie udalo sie zaladowac dostepnych terminow");
+        toast.error(data.error || "Nie udało się załadować dostępnych terminów");
         setSlotsData(null);
       }
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      toast.error("Blad pobierania dostepnych terminow");
+      toast.error("Błąd pobierania dostępnych terminów");
       setSlotsData(null);
     } finally {
       setLoadingSlots(false);
@@ -323,16 +323,16 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
       if (data.success && data.data) {
         setPromoCodeValidation(data.data);
         if (data.data.valid) {
-          toast.success(`Kod "${data.data.code}" zastosowany! ${data.data.promotionName || "Znizka aktywna"}`);
+          toast.success(`Kod "${data.data.code}" zastosowany! ${data.data.promotionName || "Zniżka aktywna"}`);
         } else {
-          toast.error(data.data.reason || "Nieprawidlowy kod promocyjny");
+          toast.error(data.data.reason || "Nieprawidłowy kod promocyjny");
         }
       } else {
-        toast.error("Nie udalo sie zwalidowac kodu");
+        toast.error("Nie udało się zweryfikować kodu");
         setPromoCodeValidation(null);
       }
     } catch {
-      toast.error("Blad walidacji kodu promocyjnego");
+      toast.error("Błąd walidacji kodu promocyjnego");
       setPromoCodeValidation(null);
     } finally {
       setValidatingPromoCode(false);
@@ -348,7 +348,7 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
 
   const handleBookAppointment = async () => {
     if (!selectedService || !selectedEmployeeId || !selectedDate || !selectedTimeSlot) {
-      toast.error("Wypelnij wszystkie wymagane pola");
+      toast.error("Wypełnij wszystkie wymagane pola");
       return;
     }
 
@@ -383,18 +383,18 @@ export function useServiceBooking({ salonId }: UseServiceBookingParams) {
       const data = await res.json();
       if (data.success) {
         const discountMsg = promoDiscount
-          ? ` Zastosowano znizke: -${promoDiscount.discountAmount.toFixed(2)} PLN`
+          ? ` Zastosowano zniżkę: -${promoDiscount.discountAmount.toFixed(2)} zł`
           : "";
-        toast.success(`Wizyta zarezerwowana pomyslnie!${discountMsg}`, { duration: 4000 });
+        toast.success(`Wizyta zarezerwowana pomyślnie!${discountMsg}`, { duration: 4000 });
         // Refresh slots to show the newly booked slot as unavailable
         fetchAvailableSlots(selectedEmployeeId, selectedDate, selectedService.baseDuration);
         setSelectedTimeSlot("");
         handleClearPromoCode();
       } else {
-        toast.error(data.error || "Nie udalo sie zarezerwowac wizyty");
+        toast.error(data.error || "Nie udało się zarezerwować wizyty");
       }
     } catch {
-      toast.error("Blad rezerwacji wizyty");
+      toast.error("Błąd rezerwacji wizyty");
     } finally {
       setIsBooking(false);
     }

@@ -85,7 +85,7 @@ describe("zakup zamknięty (wartość z modułu)", () => {
     expect(screen.getByText(READ_ONLY_TEXT)).toBeInTheDocument();
   });
 
-  it("baner, 10 dni do końca: zdanie bez liczby dni okresu próbnego, etykieta „Zarzadzaj”", () => {
+  it("baner, 10 dni do końca: zdanie bez liczby dni okresu próbnego, etykieta „Zarządzaj”", () => {
     hoisted.subscription = { isTrialing: true, trialDaysRemaining: 10 };
     render(<DashboardTrialBanner />);
 
@@ -93,7 +93,7 @@ describe("zakup zamknięty (wartość z modułu)", () => {
       screen.getByText("Korzystasz z pełnych funkcji w okresie próbnym."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/14-dniowego/)).toBeNull();
-    expect(screen.getByRole("link", { name: /Zarzadzaj/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Zarządzaj/ })).toBeInTheDocument();
   });
 
   it("baner bez okresu próbnego albo bez liczby dni: nic nie renderuje", () => {

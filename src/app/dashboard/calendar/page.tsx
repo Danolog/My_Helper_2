@@ -67,7 +67,7 @@ export default function CalendarPage() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby uzyskac dostep do kalendarza
+            Musisz się zalogować, aby uzyskać dostęp do kalendarza
           </p>
         </div>
       </div>

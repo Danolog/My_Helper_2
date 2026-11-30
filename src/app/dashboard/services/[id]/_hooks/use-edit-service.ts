@@ -62,10 +62,10 @@ export function useEditService({
   const handleSaveService = async () => {
     const errors: Record<string, string> = {};
     if (!editServiceName.trim()) {
-      errors.name = "Wpisz nazwe uslugi, np. Strzyzenie damskie";
+      errors.name = "Wpisz nazwę usługi, np. Strzyżenie damskie";
     }
     if (!editServicePrice || parseFloat(editServicePrice) < 0) {
-      errors.price = "Podaj cene bazowa w PLN (wartosc >= 0), np. 50.00";
+      errors.price = "Podaj cenę bazową w zł (wartość >= 0), np. 50.00";
     }
     if (!editServiceDuration || parseInt(editServiceDuration, 10) <= 0) {
       errors.duration = "Podaj czas trwania w minutach (> 0), np. 30";
@@ -93,14 +93,14 @@ export function useEditService({
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Usluga "${editServiceName.trim()}" zaktualizowana`);
+        toast.success(`Usługa "${editServiceName.trim()}" zaktualizowana`);
         setEditServiceDialogOpen(false);
         await onSuccess();
       } else {
-        toast.error(data.error || "Nie udalo sie zapisac uslugi");
+        toast.error(data.error || "Nie udało się zapisać usługi");
       }
     } catch {
-      toast.error("Blad podczas zapisywania uslugi");
+      toast.error("Błąd podczas zapisywania usługi");
     } finally {
       setSavingService(false);
     }
@@ -115,13 +115,13 @@ export function useEditService({
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Usluga "${service?.name}" zostala usunieta`);
+        toast.success(`Usługa "${service?.name}" została usunięta`);
         router.replace("/dashboard/services");
       } else {
-        toast.error(data.error || "Nie udalo sie usunac uslugi");
+        toast.error(data.error || "Nie udało się usunąć usługi");
       }
     } catch {
-      toast.error("Blad podczas usuwania uslugi");
+      toast.error("Błąd podczas usuwania usługi");
     } finally {
       setDeletingService(false);
       setDeleteDialogOpen(false);
@@ -154,14 +154,14 @@ export function useEditService({
       }
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Nie udalo sie wygenerowac opisu");
+        toast.error(data.error || "Nie udało się wygenerować opisu");
         return;
       }
 
       setEditServiceDescription(data.description);
       toast.success("Opis wygenerowany przez AI");
     } catch {
-      toast.error("Blad podczas generowania opisu AI");
+      toast.error("Błąd podczas generowania opisu AI");
     } finally {
       setGeneratingDescription(false);
     }

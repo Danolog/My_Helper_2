@@ -256,21 +256,21 @@ export function useServicesData(salonId: string | null): UseServicesDataReturn {
   const validateServiceForm = useCallback((): boolean => {
     const errors: Record<string, string> = {};
     if (!formName.trim()) {
-      errors.name = "Wpisz nazwe uslugi, np. Strzyzenie damskie";
+      errors.name = "Wpisz nazwę usługi, np. Strzyżenie damskie";
     }
     if (!formPrice) {
-      errors.price = "Podaj cene uslugi w PLN, np. 50.00";
+      errors.price = "Podaj cenę usługi w zł, np. 50.00";
     } else if (isNaN(parseFloat(formPrice)) || isNaN(Number(formPrice))) {
-      errors.price = "Cena musi byc liczba. Wpisz wartosc, np. 50.00";
+      errors.price = "Cena musi być liczbą. Wpisz wartość, np. 50.00";
     } else if (parseFloat(formPrice) < 0) {
-      errors.price = "Cena nie moze byc ujemna. Wpisz wartosc wieksza lub rowna 0";
+      errors.price = "Cena nie może być ujemna. Wpisz wartość większa lub równa 0";
     }
     if (!formDuration) {
       errors.duration = "Podaj czas trwania w minutach, np. 30";
     } else if (isNaN(parseInt(formDuration, 10)) || isNaN(Number(formDuration))) {
-      errors.duration = "Czas trwania musi byc liczba minut, np. 30 lub 60";
+      errors.duration = "Czas trwania musi być liczbą minut, np. 30 lub 60";
     } else if (parseInt(formDuration, 10) <= 0) {
-      errors.duration = "Czas trwania musi byc wiekszy niz 0 minut";
+      errors.duration = "Czas trwania musi być większy niż 0 minut";
     }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -302,22 +302,22 @@ export function useServicesData(salonId: string | null): UseServicesDataReturn {
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Usluga "${formName}" zostala dodana`);
+        toast.success(`Usługa "${formName}" została dodana`);
         clearServiceSavedForm();
         resetForm();
         setDialogOpen(false);
         await fetchServices();
         notifyServicesChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie dodac uslugi");
+        toast.error(data.error || "Nie udało się dodać usługi");
       }
     } catch (error) {
       const errInfo = getNetworkErrorMessage(error);
       toast.error(errInfo.isNetwork
         ? errInfo.message
-        : "Blad podczas zapisywania uslugi", {
+        : "Błąd podczas zapisywania usługi", {
         action: {
-          label: "Sprobuj ponownie",
+          label: "Spróbuj ponownie",
           onClick: () => handleSaveService(),
         },
       });
@@ -348,14 +348,14 @@ export function useServicesData(salonId: string | null): UseServicesDataReturn {
       const data = await res.json();
 
       if (data.success) {
-        toast.success(`Usluga "${serviceToDelete.name}" zostala usunieta`);
+        toast.success(`Usługa "${serviceToDelete.name}" została usunięta`);
         await fetchServices();
         notifyServicesChanged();
       } else {
-        toast.error(data.error || "Nie udalo sie usunac uslugi");
+        toast.error(data.error || "Nie udało się usunąć usługi");
       }
     } catch {
-      toast.error("Blad podczas usuwania uslugi");
+      toast.error("Błąd podczas usuwania usługi");
     } finally {
       setDeletingService(false);
       setDeleteDialogOpen(false);
@@ -372,13 +372,13 @@ export function useServicesData(salonId: string | null): UseServicesDataReturn {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success("Kategoria uslugi zostala zmieniona");
+        toast.success("Kategoria usługi została zmieniona");
         await fetchServices();
       } else {
-        toast.error(data.error || "Nie udalo sie zmienic kategorii");
+        toast.error(data.error || "Nie udało się zmienić kategorii");
       }
     } catch {
-      toast.error("Blad podczas przypisywania kategorii");
+      toast.error("Błąd podczas przypisywania kategorii");
     }
   }, [fetchServices]);
 

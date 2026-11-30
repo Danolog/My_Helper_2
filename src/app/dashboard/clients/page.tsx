@@ -83,7 +83,7 @@ function ClientsPageInner() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarzadzac klientami
+            Musisz się zalogować, aby zarządzać klientami
           </p>
         </div>
       </div>
@@ -99,7 +99,7 @@ function ClientsPageInner() {
           <div>
             <h1 className="text-2xl font-bold">Klienci</h1>
             <p className="text-muted-foreground text-sm">
-              Zarzadzaj baza klientow salonu
+              Zarządzaj baza klientów salonu
             </p>
           </div>
         </div>

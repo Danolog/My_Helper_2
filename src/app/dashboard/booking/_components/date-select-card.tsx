@@ -28,13 +28,13 @@ export function DateSelectCard({
       <CardHeader>
         <div className="flex items-center gap-2">
           <CalendarDays className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">{stepNumber}. Wybierz date</CardTitle>
+          <CardTitle className="text-lg">{stepNumber}. Wybierz datę</CardTitle>
         </div>
       </CardHeader>
       <CardContent>
         {!selectedEmployeeId ? (
           <p className="text-muted-foreground text-sm" data-testid="select-employee-first-message">
-            Najpierw wybierz pracownika, aby zobaczyc dostepne daty.
+            Najpierw wybierz pracownika, aby zobaczyć dostępne daty.
           </p>
         ) : (
           <div>

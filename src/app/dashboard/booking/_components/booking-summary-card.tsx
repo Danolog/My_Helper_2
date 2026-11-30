@@ -55,7 +55,7 @@ export function BookingSummaryCard({
           {selectedClient && (
             <SummaryRow label="Klient" value={`${selectedClient.firstName} ${selectedClient.lastName}`} />
           )}
-          <SummaryRow label="Usluga" value={selectedService.name} />
+          <SummaryRow label="Usługa" value={selectedService.name} />
           <SummaryRow
             label="Pracownik"
             value={employee ? `${employee.firstName} ${employee.lastName}` : ""}
@@ -81,7 +81,7 @@ export function BookingSummaryCard({
                 Kod: {promoCodeValidation?.code}
               </span>
               <span className="font-medium text-green-600">
-                -{promoDiscount.discountAmount.toFixed(2)} PLN
+                -{promoDiscount.discountAmount.toFixed(2)} zł
                 {promoDiscount.discountType === "percentage" ? ` (${promoDiscount.discountValue}%)` : ""}
               </span>
             </div>
@@ -95,7 +95,7 @@ export function BookingSummaryCard({
                 Promocja 2+1:
               </span>
               <span className="font-medium text-green-600">
-                -{promoCheck.discountAmount?.toFixed(2)} PLN ({promoCheck.discountPercent}%)
+                -{promoCheck.discountAmount?.toFixed(2)} zł ({promoCheck.discountPercent}%)
               </span>
             </div>
           )}
@@ -117,7 +117,7 @@ export function BookingSummaryCard({
           ) : (
             <div className="flex items-center gap-2">
               <CalendarPlus className="h-5 w-5" />
-              Zarezerwuj wizyte
+              Zarezerwuj wizytę
             </div>
           )}
         </Button>
@@ -148,10 +148,10 @@ function PriceDisplay({
     return (
       <div className="text-right">
         <span className="font-medium line-through text-muted-foreground mr-2">
-          {promoDiscount.originalPrice.toFixed(2)} PLN
+          {promoDiscount.originalPrice.toFixed(2)} zł
         </span>
         <span className="font-bold text-green-600" data-testid="discounted-price">
-          {promoDiscount.finalPrice.toFixed(2)} PLN
+          {promoDiscount.finalPrice.toFixed(2)} zł
         </span>
       </div>
     );
@@ -160,15 +160,15 @@ function PriceDisplay({
     return (
       <div className="text-right">
         <span className="font-medium line-through text-muted-foreground mr-2">
-          {parseFloat(selectedService.basePrice).toFixed(2)} PLN
+          {parseFloat(selectedService.basePrice).toFixed(2)} zł
         </span>
         <span className="font-bold text-green-600" data-testid="discounted-price">
-          {promoCheck.finalPrice?.toFixed(2)} PLN
+          {promoCheck.finalPrice?.toFixed(2)} zł
         </span>
       </div>
     );
   }
   return (
-    <span className="font-medium">{parseFloat(selectedService.basePrice).toFixed(2)} PLN</span>
+    <span className="font-medium">{parseFloat(selectedService.basePrice).toFixed(2)} zł</span>
   );
 }

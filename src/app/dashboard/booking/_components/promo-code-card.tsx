@@ -67,7 +67,7 @@ export function PromoCodeCard({
               data-testid="promo-code-clear-btn"
             >
               <X className="h-4 w-4 mr-1" />
-              Usun
+              Usuń
             </Button>
           ) : (
             <Button
@@ -127,15 +127,15 @@ function PromoCodeResult({
               <p className="text-green-700 dark:text-green-400 text-xs mt-0.5">
                 {validation.promotionName}
                 {validation.discountType === "percentage" && validation.discountValue
-                  ? ` - ${validation.discountValue}% znizki`
+                  ? ` - ${validation.discountValue}% zniżki`
                   : validation.discountType === "fixed" && validation.discountValue
-                    ? ` - ${validation.discountValue.toFixed(2)} PLN znizki`
+                    ? ` - ${validation.discountValue.toFixed(2)} zł zniżki`
                     : ""}
               </p>
             )}
             {validation.usageLimit != null && (
               <p className="text-green-600 dark:text-green-500 text-xs mt-0.5">
-                Uzyto: {validation.usedCount || 0}/{validation.usageLimit}
+                Użyto: {validation.usedCount || 0}/{validation.usageLimit}
               </p>
             )}
             {/* Show if service is not eligible */}
@@ -145,7 +145,7 @@ function PromoCodeResult({
                 return (
                   <p className="text-orange-600 dark:text-orange-400 text-xs mt-1">
                     <AlertCircle className="h-3 w-3 inline mr-1" />
-                    Ta usluga nie kwalifikuje sie do tej promocji
+                    Ta usługa nie kwalifikuje się do tej promocji
                   </p>
                 );
               }
@@ -159,19 +159,19 @@ function PromoCodeResult({
           <div className="text-sm">
             <p className="font-semibold text-red-800 dark:text-red-300" data-testid="promo-error-title">
               {validation.errorType === "expired"
-                ? "Kod wygasl"
+                ? "Kod wygasł"
                 : validation.errorType === "usage_limit"
-                  ? "Limit uzycia wyczerpany"
+                  ? "Limit użycia wyczerpany"
                   : validation.errorType === "promotion_inactive"
                     ? "Promocja nieaktywna"
                     : validation.errorType === "promotion_not_started"
-                      ? "Promocja jeszcze nie rozpoczeta"
+                      ? "Promocja jeszcze nie rozpoczęta"
                       : validation.errorType === "promotion_ended"
-                        ? "Promocja zakonczona"
-                        : "Nieprawidlowy kod"}
+                        ? "Promocja zakończona"
+                        : "Nieprawidłowy kod"}
             </p>
             <p className="text-red-700 dark:text-red-400 text-xs mt-0.5" data-testid="promo-error-reason">
-              {validation.reason || "Kod nie istnieje lub jest niewazny"}
+              {validation.reason || "Kod nie istnieje lub jest nieważny"}
             </p>
           </div>
         </div>

@@ -47,10 +47,10 @@ export function EmployeeAssignmentCard({
           });
           const emp = allEmployees.find((e) => e.id === employeeId);
           toast.success(
-            `${emp ? `${emp.firstName} ${emp.lastName}` : "Pracownik"} odlaczony od uslugi`,
+            `${emp ? `${emp.firstName} ${emp.lastName}` : "Pracownik"} odłączony od usługi`,
           );
         } else {
-          toast.error(data.error || "Nie udalo sie odlaczyc pracownika");
+          toast.error(data.error || "Nie udało się odłączyć pracownika");
         }
       } else {
         // Assign
@@ -67,16 +67,16 @@ export function EmployeeAssignmentCard({
           setAssignedEmployeeIds((prev) => new Set([...prev, employeeId]));
           const emp = allEmployees.find((e) => e.id === employeeId);
           toast.success(
-            `${emp ? `${emp.firstName} ${emp.lastName}` : "Pracownik"} przypisany do uslugi`,
+            `${emp ? `${emp.firstName} ${emp.lastName}` : "Pracownik"} przypisany do usługi`,
           );
         } else {
           toast.error(
-            data.error || "Nie udalo sie przypisac pracownika",
+            data.error || "Nie udało się przypisać pracownika",
           );
         }
       }
     } catch {
-      toast.error("Blad podczas zmiany przypisania pracownika");
+      toast.error("Błąd podczas zmiany przypisania pracownika");
     } finally {
       setTogglingAssignment(null);
     }
@@ -93,8 +93,8 @@ export function EmployeeAssignmentCard({
           </Badge>
         </div>
         <p className="text-sm text-muted-foreground mt-1">
-          Zaznacz pracownikow, ktorzy oferuja ta usluge. Tylko przypisani
-          pracownicy beda dostepni podczas rezerwacji.
+          Zaznacz pracowników, którzy oferują ta usługę. Tylko przypisani
+          pracownicy będą dostępni podczas rezerwacji.
         </p>
       </CardHeader>
       <CardContent>
@@ -105,8 +105,8 @@ export function EmployeeAssignmentCard({
               className="text-muted-foreground"
               data-testid="no-employees-message"
             >
-              Brak pracownikow w salonie. Dodaj pracownikow, aby moc ich
-              przypisac do uslug.
+              Brak pracowników w salonie. Dodaj pracowników, aby móc ich
+              przypisać do usług.
             </p>
           </div>
         ) : (
@@ -149,7 +149,7 @@ export function EmployeeAssignmentCard({
                       </span>
                       {emp.role === "owner" && (
                         <Badge variant="outline" className="text-xs">
-                          wlasciciel
+                          właściciel
                         </Badge>
                       )}
                     </label>

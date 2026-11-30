@@ -53,7 +53,7 @@ function ServicesPageInner() {
           <Lock className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
           <h1 className="text-2xl font-bold mb-2">Wymagane logowanie</h1>
           <p className="text-muted-foreground mb-6">
-            Musisz sie zalogowac, aby zarzadzac uslugami
+            Musisz się zalogować, aby zarządzać usługami
           </p>
         </div>
       </div>
@@ -68,9 +68,9 @@ function ServicesPageInner() {
         <div className="flex items-center gap-3">
           <Scissors className="w-8 h-8 text-primary" />
           <div>
-            <h1 className="text-2xl font-bold">Uslugi</h1>
+            <h1 className="text-2xl font-bold">Usługi</h1>
             <p className="text-muted-foreground text-sm">
-              Zarzadzaj oferta uslug salonu
+              Zarządzaj oferta usług salonu
             </p>
           </div>
         </div>
@@ -107,7 +107,7 @@ function ServicesPageInner() {
         <TabsList className="mb-4">
           <TabsTrigger value="services" data-testid="tab-services">
             <Scissors className="h-4 w-4 mr-2" />
-            Uslugi ({servicesData.services.length})
+            Usługi ({servicesData.services.length})
           </TabsTrigger>
           <TabsTrigger value="categories" data-testid="tab-categories">
             <FolderOpen className="h-4 w-4 mr-2" />

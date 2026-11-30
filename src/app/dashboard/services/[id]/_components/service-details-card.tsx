@@ -13,7 +13,7 @@ export function ServiceDetailsCard({ service }: ServiceDetailsCardProps) {
   return (
     <Card className="mb-6">
       <CardHeader>
-        <CardTitle className="text-lg">Szczegoly uslugi</CardTitle>
+        <CardTitle className="text-lg">Szczegóły usługi</CardTitle>
       </CardHeader>
       <CardContent>
         {service.description && (
@@ -23,7 +23,7 @@ export function ServiceDetailsCard({ service }: ServiceDetailsCardProps) {
           <div className="flex items-center gap-2">
             <DollarSign className="h-4 w-4 text-muted-foreground" />
             <span className="font-medium" data-testid="service-base-price">
-              {formatPrice(service.basePrice)} PLN
+              {formatPrice(service.basePrice)} zł
             </span>
             <span className="text-sm text-muted-foreground">(cena bazowa)</span>
           </div>

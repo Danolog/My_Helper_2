@@ -57,7 +57,7 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
       }
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      toast.error("Nie udalo sie pobrac listy pracownikow");
+      toast.error("Nie udało się pobrać listy pracowników");
     }
   }, [salonId]);
 
@@ -156,7 +156,7 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
       }
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      toast.error("Nie udalo sie pobrac wizyt");
+      toast.error("Nie udało się pobrać wizyt");
     } finally {
       setLoading(false);
     }
@@ -209,7 +209,7 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
       const data = await response.json();
 
       if (data.success) {
-        toast.success("Wizyta zostala przeniesiona", {
+        toast.success("Wizyta została przeniesiona", {
           description: notifyClient
             ? "Klient zostanie powiadomiony o zmianie terminu"
             : undefined,
@@ -219,13 +219,13 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
         notifyCalendarChanged();
         return true;
       } else {
-        toast.error("Nie udalo sie przeniesc wizyty", {
+        toast.error("Nie udało się przenieść wizyty", {
           description: data.error,
         });
         return false;
       }
     } catch {
-      toast.error("Wystapil blad podczas przenoszenia wizyty");
+      toast.error("Wystąpił błąd podczas przenoszenia wizyty");
       return false;
     }
   };

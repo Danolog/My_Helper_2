@@ -58,7 +58,7 @@ export function LinkedProductsCard({
       <CardHeader className="flex flex-row items-center justify-between">
         <div className="flex items-center gap-2">
           <Package className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">Powiazane produkty</CardTitle>
+          <CardTitle className="text-lg">Powiązane produkty</CardTitle>
           <Badge variant="outline" data-testid="service-products-count">
             {serviceProductLinks.length}
           </Badge>
@@ -78,10 +78,10 @@ export function LinkedProductsCard({
           </DialogTrigger>
           <DialogContent className="sm:max-w-[450px]">
             <DialogHeader>
-              <DialogTitle>Powiaz produkt z usluga</DialogTitle>
+              <DialogTitle>Powiąż produkt z usługą</DialogTitle>
               <DialogDescription>
-                Po zakonczeniu wizyty z ta usluga, powiazane produkty zostana
-                automatycznie odliczone z magazynu o podana ilosc.
+                Po zakończeniu wizyty z tą usługą, powiązane produkty zostaną
+                automatycznie odliczone z magazynu o podana ilość.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
@@ -100,7 +100,7 @@ export function LinkedProductsCard({
                   <SelectContent>
                     {allProducts.length === 0 ? (
                       <SelectItem value="__none" disabled>
-                        Brak produktow w magazynie
+                        Brak produktów w magazynie
                       </SelectItem>
                     ) : (
                       allProducts.map((prod) => (
@@ -126,7 +126,7 @@ export function LinkedProductsCard({
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="product-link-quantity">
-                  Ilosc do odliczenia *
+                  Ilość do odliczenia *
                 </Label>
                 <Input
                   id="product-link-quantity"
@@ -140,7 +140,7 @@ export function LinkedProductsCard({
                 />
                 <p className="text-xs text-muted-foreground">
                   Ile jednostek produktu zostanie automatycznie odliczone z
-                  magazynu po zakonczeniu wizyty.
+                  magazynu po zakończeniu wizyty.
                 </p>
               </div>
             </div>
@@ -159,7 +159,7 @@ export function LinkedProductsCard({
                 disabled={savingProductLink}
                 data-testid="save-product-link-btn"
               >
-                {savingProductLink ? "Zapisywanie..." : "Powiaz produkt"}
+                {savingProductLink ? "Zapisywanie..." : "Powiąż produkt"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -167,8 +167,8 @@ export function LinkedProductsCard({
       </CardHeader>
       <CardContent>
         <p className="text-sm text-muted-foreground mb-4">
-          Produkty powiazane z usluga sa automatycznie odliczane z magazynu po
-          zakonczeniu wizyty.
+          Produkty powiązane z usługą są automatycznie odliczane z magazynu po
+          zakończeniu wizyty.
         </p>
         {serviceProductLinks.length === 0 ? (
           <div className="text-center py-8">
@@ -177,9 +177,9 @@ export function LinkedProductsCard({
               className="text-muted-foreground mb-4"
               data-testid="no-product-links-message"
             >
-              Brak powiazanych produktow. Dodaj produkty, ktore beda
-              automatycznie odliczane z magazynu po zakonczeniu wizyty z ta
-              usluga.
+              Brak powiązanych produktów. Dodaj produkty, które będą
+              automatycznie odliczane z magazynu po zakończeniu wizyty z ta
+              usługa.
             </p>
             <Button
               variant="outline"
@@ -187,7 +187,7 @@ export function LinkedProductsCard({
               data-testid="empty-state-add-product-link-btn"
             >
               <Plus className="h-4 w-4 mr-2" />
-              Powiaz pierwszy produkt
+              Powiąż pierwszy produkt
             </Button>
           </div>
         ) : (
@@ -213,7 +213,7 @@ export function LinkedProductsCard({
                         className="font-medium"
                         data-testid={`product-link-name-${link.id}`}
                       >
-                        {link.productName || "Usuniety produkt"}
+                        {link.productName || "Usunięty produkt"}
                       </span>
                       {link.productCategory && (
                         <Badge variant="outline" className="text-xs">

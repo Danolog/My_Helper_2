@@ -35,11 +35,11 @@ export function NotificationTypeSettings({
       <div className="flex items-center gap-2 mb-4">
         <Bell className="w-5 h-5 text-blue-600" />
         <h2 className="text-xl font-semibold text-blue-800 dark:text-blue-300">
-          Kanaly powiadomien
+          Kanały powiadomień
         </h2>
       </div>
       <p className="text-sm text-muted-foreground mb-6">
-        Wybierz jakie kanaly powiadomien maja byc aktywne dla Twojego salonu.
+        Wybierz jakie kanały powiadomień maja być aktywne dla Twojego salonu.
       </p>
       <div className="space-y-4">
         {/* SMS Reminders */}
@@ -49,7 +49,7 @@ export function NotificationTypeSettings({
             <div>
               <div className="font-medium">Przypomnienia SMS</div>
               <div className="text-sm text-muted-foreground">
-                Wysylaj SMS z przypomnieniem 1h przed wizyta
+                Wysyłaj SMS z przypomnieniem 1h przed wizyta
               </div>
             </div>
           </div>
@@ -68,7 +68,7 @@ export function NotificationTypeSettings({
               <div>
                 <div className="font-medium">Powiadomienia Push</div>
                 <div className="text-sm text-muted-foreground">
-                  Wysylaj push 1h i 24h przed wizyta
+                  Wysyłaj push 1h i 24h przed wizyta
                 </div>
               </div>
             </div>
@@ -85,9 +85,9 @@ export function NotificationTypeSettings({
           <div className="flex items-center gap-3">
             <CreditCard className="w-5 h-5 text-blue-600" />
             <div>
-              <div className="font-medium">Potwierdzenia platnosci</div>
+              <div className="font-medium">Potwierdzenia płatności</div>
               <div className="text-sm text-muted-foreground">
-                Wysylaj potwierdzenia po oplaceniu zadatku
+                Wysyłaj potwierdzenia po opłaceniu zadatku
               </div>
             </div>
           </div>
@@ -128,7 +128,7 @@ export function NotificationTypeSettings({
             className="text-sm text-green-600 font-medium"
             data-testid="channels-save-success-message"
           >
-            Ustawienia zostaly zapisane pomyslnie
+            Ustawienia zostały zapisane pomyślnie
           </span>
         )}
       </div>

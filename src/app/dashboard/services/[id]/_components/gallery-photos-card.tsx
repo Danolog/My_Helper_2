@@ -18,7 +18,7 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
       <CardHeader className="flex flex-row items-center justify-between">
         <div className="flex items-center gap-2">
           <ImageIcon className="h-5 w-5 text-primary" />
-          <CardTitle className="text-lg">Galeria zdjec</CardTitle>
+          <CardTitle className="text-lg">Galeria zdjęć</CardTitle>
           <Badge variant="outline" data-testid="gallery-photos-count">
             {galleryPhotos.length}
           </Badge>
@@ -26,7 +26,7 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
         <Button size="sm" variant="outline" asChild>
           <Link href={`/dashboard/gallery`}>
             <ImageIcon className="h-4 w-4 mr-2" />
-            Otworz galerie
+            Otwórz galerie
           </Link>
         </Button>
       </CardHeader>
@@ -38,11 +38,11 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
               className="text-muted-foreground mb-2"
               data-testid="no-gallery-photos-message"
             >
-              Brak zdjec powiazanych z ta usluga.
+              Brak zdjęć powiązanych z tą usługą.
             </p>
             <p className="text-xs text-muted-foreground">
-              Dodaj zdjecia w galerii i oznacz je ta usluga, aby sie tutaj
-              pojawily.
+              Dodaj zdjęcia w galerii i oznacz je ta usługa, aby się tutaj
+              pojawiły.
             </p>
           </div>
         ) : (
@@ -57,7 +57,7 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
                   {photo.afterPhotoUrl ? (
                     <Image
                       src={photo.afterPhotoUrl}
-                      alt={photo.description || "Zdjecie uslugi"}
+                      alt={photo.description || "Zdjęcie usługi"}
                       fill
                       className="object-cover"
                       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -65,7 +65,7 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
                   ) : photo.beforePhotoUrl ? (
                     <Image
                       src={photo.beforePhotoUrl}
-                      alt={photo.description || "Zdjecie uslugi"}
+                      alt={photo.description || "Zdjęcie usługi"}
                       fill
                       className="object-cover"
                       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"

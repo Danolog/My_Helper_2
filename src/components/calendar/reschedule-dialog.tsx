@@ -67,9 +67,9 @@ export function RescheduleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Potwierdz zmiane terminu</DialogTitle>
+          <DialogTitle>Potwierdź zmianę terminu</DialogTitle>
           <DialogDescription>
-            Czy na pewno chcesz przesunac wizyte?
+            Czy na pewno chcesz przesunąć wizytę?
           </DialogDescription>
         </DialogHeader>
 
@@ -125,7 +125,7 @@ export function RescheduleDialog({
             Anuluj
           </Button>
           <Button onClick={() => onConfirm(notifyClient)} disabled={isLoading}>
-            {isLoading ? "Zapisywanie..." : "Potwierdz zmiane"}
+            {isLoading ? "Zapisywanie..." : "Potwierdź zmianę"}
           </Button>
         </DialogFooter>
       </DialogContent>

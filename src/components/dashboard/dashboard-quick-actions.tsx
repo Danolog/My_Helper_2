@@ -31,7 +31,7 @@ export function DashboardQuickActions() {
           <Button variant="outline" asChild>
             <Link href="/dashboard/services">
               <Scissors className="h-4 w-4 mr-2" />
-              Zarzadzaj uslugami
+              Zarządzaj usługami
             </Link>
           </Button>
           <Button variant="outline" asChild>

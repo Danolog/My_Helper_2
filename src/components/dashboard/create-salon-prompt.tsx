@@ -100,10 +100,10 @@ export function CreateSalonPrompt({
         // Beta na zaproszenie: e-mail konta spoza listy, komunikat z kontaktem.
         setError(BETA_INVITE_ONLY_MESSAGE);
       } else {
-        setError(data.error || "Nie udalo sie utworzyc salonu");
+        setError(data.error || "Nie udało się utworzyć salonu");
       }
     } catch {
-      setError("Wystapil blad polaczenia");
+      setError("Wystąpił błąd połączenia");
     } finally {
       setIsCreating(false);
     }
@@ -122,11 +122,11 @@ export function CreateSalonPrompt({
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
               <Building2 className="h-8 w-8 text-muted-foreground" />
             </div>
-            <CardTitle>Utworz swoj salon</CardTitle>
+            <CardTitle>Utwórz swój salon</CardTitle>
             <p className="text-muted-foreground text-sm">
               {plans.length === 1
-                ? `Rozpocznij ${TRIAL_DAYS}-dniowy okres probny`
-                : `Wybierz plan i rozpocznij ${TRIAL_DAYS}-dniowy okres probny`}
+                ? `Rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`
+                : `Wybierz plan i rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -184,7 +184,7 @@ export function CreateSalonPrompt({
               ) : (
                 <>
                   <Building2 className="h-4 w-4 mr-2" />
-                  Utworz salon z {TRIAL_DAYS}-dniowym trialem
+                  Utwórz salon z {TRIAL_DAYS}-dniowym trialem
                 </>
               )}
             </Button>

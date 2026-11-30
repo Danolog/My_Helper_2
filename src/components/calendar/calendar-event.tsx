@@ -49,7 +49,7 @@ const STATUS_COLORS = {
 const STATUS_LABELS = {
   scheduled: "Zaplanowana",
   confirmed: "Potwierdzona",
-  completed: "Zakonczona",
+  completed: "Zakończona",
   cancelled: "Anulowana",
   no_show: "Nie przyszedł",
 };
@@ -178,8 +178,8 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
               onComplete(event);
             }}
             className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-green-500 flex items-center justify-center"
-            title="Zakoncz wizyte"
-            aria-label={`Zakoncz wizyte: ${event.title}`}
+            title="Zakończ wizytę"
+            aria-label={`Zakończ wizytę: ${event.title}`}
             data-testid="complete-event-btn"
           >
             <span className="text-[10px] leading-none font-bold">✓</span>
@@ -193,8 +193,8 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
               onCancel(event);
             }}
             className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-red-500 flex items-center justify-center"
-            title="Anuluj wizyte"
-            aria-label={`Anuluj wizyte: ${event.title}`}
+            title="Anuluj wizytę"
+            aria-label={`Anuluj wizytę: ${event.title}`}
             data-testid="cancel-event-btn"
           >
             <span className="text-[10px] leading-none font-bold">✕</span>

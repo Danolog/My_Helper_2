@@ -200,7 +200,7 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     const statusLabels: Record<string, string> = {
       scheduled: "Zaplanowana",
       confirmed: "Potwierdzona",
-      completed: "Zakonczona",
+      completed: "Zakończona",
       cancelled: "Anulowana",
       no_show: NO_SHOW_LABEL,
     };
@@ -255,10 +255,10 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
         description,
         duration: 8000,
         action: isCompletable ? {
-          label: "Zakoncz wizyte",
+          label: "Zakończ wizytę",
           onClick: () => handleCompleteAppointment(event),
         } : {
-          label: "Szczegoly",
+          label: "Szczegóły",
           onClick: () => window.location.href = `/dashboard/appointments/${event.id}`,
         },
         ...noShowButton,
@@ -268,10 +268,10 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
         description,
         duration: 6000,
         action: isCompletable ? {
-          label: "Zakoncz wizyte",
+          label: "Zakończ wizytę",
           onClick: () => handleCompleteAppointment(event),
         } : {
-          label: "Szczegoly",
+          label: "Szczegóły",
           onClick: () => window.location.href = `/dashboard/appointments/${event.id}`,
         },
         ...noShowButton,
@@ -280,10 +280,10 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       toast.info(`Wizyta: ${event.title}`, {
         description,
         action: isCompletable ? {
-          label: "Zakoncz wizyte",
+          label: "Zakończ wizytę",
           onClick: () => handleCompleteAppointment(event),
         } : {
-          label: "Szczegoly",
+          label: "Szczegóły",
           onClick: () => window.location.href = `/dashboard/appointments/${event.id}`,
         },
         ...noShowButton,

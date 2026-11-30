@@ -124,7 +124,7 @@ describe("ClientProfilePage — pola zadatku przy zapisie", () => {
     expect(body).not.toHaveProperty("requireDeposit");
     expect(body).not.toHaveProperty("depositType");
     expect(body).not.toHaveProperty("depositValue");
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dane klienta zostaly zapisane"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Dane klienta zostały zapisane"));
   });
 
   it("zadatek włączony: PUT wysyła zapisane pola zadatku", async () => {
@@ -151,7 +151,7 @@ describe("ClientProfilePage — pola zadatku przy zapisie", () => {
     expect(message).toMatch(/odznacz zadatek/i);
     expect(message).toContain("„Wymagaj zadatku” na „Nie”");
     expect(toast.error).not.toHaveBeenCalledWith(DEPOSITS_DISABLED_MESSAGE);
-    expect(toast.error).not.toHaveBeenCalledWith("Nie udalo sie zapisac danych klienta");
+    expect(toast.error).not.toHaveBeenCalledWith("Nie udało się zapisać danych klienta");
   });
 
   it("409 DEPOSITS_DISABLED bez tekstu w odpowiedzi: ten sam komunikat o odznaczeniu", async () => {

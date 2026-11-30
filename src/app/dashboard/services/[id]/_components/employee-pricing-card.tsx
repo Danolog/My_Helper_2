@@ -163,7 +163,7 @@ export function EmployeePricingCard({
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="emp-price-value">
-                  Cena indywidualna (PLN) *
+                  Cena indywidualna (zł) *
                 </Label>
                 <Input
                   id="emp-price-value"
@@ -199,7 +199,7 @@ export function EmployeePricingCard({
                   data-testid="employee-price-input"
                 />
                 <p className="text-xs text-muted-foreground">
-                  Cena bazowa usługi: {formatPrice(service.basePrice)} PLN.
+                  Cena bazowa usługi: {formatPrice(service.basePrice)} zł.
                   Wprowadź cenę, która będzie stosowana zamiast niej dla tego
                   pracownika.
                 </p>
@@ -235,7 +235,7 @@ export function EmployeePricingCard({
               data-testid="no-employee-prices-message"
             >
               Brak indywidualnych cen. Wszyscy pracownicy stosują cenę bazową (
-              {formatPrice(service.basePrice)} PLN).
+              {formatPrice(service.basePrice)} zł).
             </p>
             <Button
               variant="outline"
@@ -293,7 +293,7 @@ export function EmployeePricingCard({
                           className="font-medium text-foreground"
                           data-testid={`employee-price-value-${ep.id}`}
                         >
-                          {formatPrice(ep.customPrice)} PLN
+                          {formatPrice(ep.customPrice)} zł
                         </span>
                       </span>
                       <span
@@ -307,7 +307,7 @@ export function EmployeePricingCard({
                         data-testid={`employee-price-diff-${ep.id}`}
                       >
                         {diff > 0 ? "+" : ""}
-                        {diff.toFixed(2)} PLN ({diff >= 0 ? "+" : ""}
+                        {diff.toFixed(2)} zł ({diff >= 0 ? "+" : ""}
                         {diffPercent}% od ceny bazowej)
                       </span>
                     </div>
