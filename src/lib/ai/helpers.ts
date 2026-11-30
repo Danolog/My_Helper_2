@@ -134,8 +134,8 @@ export type TrackedAIUsageProvider = (typeof TRACKED_AI_USAGE_PROVIDERS)[number]
  * Non-blocking — database errors are logged but never propagated to the caller.
  * A `type`/`provider` outside the allowlists above is a programming error:
  * nothing is written, one `logger.error` is emitted and the promise still
- * resolves. Callers use `void trackAIUsage(...)`, so a rejection would be
- * unhandled — Node ends the process on those by default, and we do not rely
+ * resolves. Most callers use `void trackAIUsage(...)` (czat trzyma obietnicę
+ * id do `recordAIUsageTokens`), so a rejection would be unhandled — Node ends the process on those by default, and we do not rely
  * on the Next.js handler to catch it (decyzja produktowa, #117).
  *
  * Zwraca id zapisanego wiersza (do późniejszego dopisania tokenów przez
@@ -167,7 +167,8 @@ export async function trackAIUsage(
     return undefined;
   }
   // `forSalon` w `try`: pusty salonId rzuca synchronicznie, a ta funkcja nigdy
-  // nie rzuca (wołający używają `void trackAIUsage(...)`).
+  // nie rzuca (większość wołających używa `void trackAIUsage(...)`, czat trzyma
+  // obietnicę id bez `catch`).
   try {
     const id = crypto.randomUUID();
     await forSalon(salonId).raw((tx) =>
@@ -183,7 +184,9 @@ export async function trackAIUsage(
     );
     return id;
   } catch (error) {
-    logger.warn("[AI] Failed to track usage", { error, feature });
+    // Bez obiektu błędu: błąd zapytania może nieść jego parametry (metadata).
+    const { errorName, errorCode } = toErrorIdentity(error);
+    logger.warn("[AI] Failed to track usage", { feature, errorName, code: errorCode });
     return undefined;
   }
 }

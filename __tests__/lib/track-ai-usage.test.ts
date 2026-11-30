@@ -285,6 +285,8 @@ describe("trackAIUsage", () => {
         "[AI] Failed to track usage",
         expect.objectContaining({ feature: "chat" }),
       );
+      const fields = vi.mocked(logger.warn).mock.calls[0]![1] as Record<string, unknown>;
+      expect(fields).not.toHaveProperty("error");
     });
   });
 });

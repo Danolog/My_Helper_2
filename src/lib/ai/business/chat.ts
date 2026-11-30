@@ -608,7 +608,8 @@ export async function streamBusinessChat({
     // zapytania i odpowiedzią dostawcy). Błąd loguje `aiErrorMessage` niżej,
     // tylko stałymi polami.
     onError: () => {},
-    // Przerwanie wywołuje `onAbort`, nie `onFinish`. Błąd strumienia kończy
+    // Rozłączenie klienta anuluje strumień odpowiedzi — `flush` i `onFinish`
+    // nie ruszają (streamText nie dostaje `abortSignal`). Błąd strumienia kończy
     // się `finishReason: "error"` (bez liczb) — wtedy nic nie dopisujemy.
     // Filtr treści dostawcy ma liczby tokenów i liczy się jak zwykłe zakończenie.
     onFinish: async ({ finishReason, totalUsage }) => {
