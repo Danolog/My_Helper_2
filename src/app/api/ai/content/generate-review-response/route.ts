@@ -31,15 +31,17 @@ const requestSchema = z.object({
  * `null`; błąd bazy jest rzucany dalej.
  */
 async function loadReviewContext(salonId: string, reviewId: string) {
-  // Fetch the review with related data
+  // Tylko pola, z których składa się zapytanie do modelu. Pełne wiersze
+  // klienta i wizyty niosą alergie, notatki i dane kontaktowe (dane o zdrowiu,
+  // art. 9 RODO); nie wychodzą z bazy, więc nie mogą trafić do promptu.
+  // Wizyta jest dołączana wyłącznie po to, by dojść do nazwy usługi.
   const [reviewData] = await forSalon(salonId).raw((tx) =>
     tx
       .select({
-        review: reviews,
-        client: clients,
-        employee: employees,
-        service: services,
-        appointment: appointments,
+        review: { rating: reviews.rating, comment: reviews.comment },
+        client: { firstName: clients.firstName },
+        employee: { firstName: employees.firstName },
+        service: { name: services.name },
       })
       .from(reviews)
       .leftJoin(clients, eq(reviews.clientId, clients.id))
