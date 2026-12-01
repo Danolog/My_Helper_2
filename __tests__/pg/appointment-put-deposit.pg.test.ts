@@ -7,9 +7,12 @@
  * - recepcja: pola zadatku w PUT → 403 przed zapisem (wpis `owner_edit` tylko właściciela),
  *   PUT recepcji bez pól zadatku → zapis bez wpisu.
  * - DELETE (#193) pod rolą aplikacji: wizyta z opłaconym zadatkiem i klientem → 200,
- *   nazwa salonu A odczytana w kontekście salonu (SMS, lista oczekujących), wpis
- *   `notifications` z `salon_id` A widoczny w kontekście A, niewidoczny w kontekście B;
- *   sesja salonu B na wizycie A → 404, wizyta bez zmian, zero wpisów i efektów ubocznych.
+ *   nazwa salonu A odczytana w kontekście salonu (SMS, lista oczekujących), SMS faktycznie
+ *   wysłany (`clientNotified: true`), wiersz historii `sent` zapisany przez `sendSms`
+ *   z `salon_id` A, widoczny w kontekście A, niewidoczny w kontekście B; sesja salonu B
+ *   na wizycie A → 404, wizyta bez zmian, zero wpisów i efektów ubocznych. Kanał SMS
+ *   o odwołaniu włączony (`CANCELLATION_SMS_ENABLED=true`), dostawca w symulacji
+ *   (pusty `SMSAPI_TOKEN`, bez zmiennych hostingu).
  *
  * Zwrot zadatku (`@/lib/refund`) i lista oczekujących (`@/lib/waiting-list`) to atrapy
  * z podglądem wywołań: zwrot zmienia osobny krok, lista ma własne testy pg.
@@ -26,7 +29,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { asc, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as appointmentRoute from "@/app/api/appointments/[id]/route";
 import { appointments, clients, depositStatusEvents, employees, notifications, salons, user } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
@@ -339,6 +342,19 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
         createRouteParams(id)
       );
 
+    // Kanał SMS o odwołaniu włączony; dostawca w symulacji (bez tokenu, poza hostingiem),
+    // więc `sendSms` zapisuje wiersz historii przez prawdziwą bazę.
+    beforeEach(() => {
+      vi.stubEnv("CANCELLATION_SMS_ENABLED", "true");
+      vi.stubEnv("SMSAPI_TOKEN", "");
+      vi.stubEnv("VERCEL", "");
+      vi.stubEnv("K_SERVICE", "");
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     async function statusOf(appt: string) {
       const [a] = await h!.db
         .select({ status: appointments.status, depositPaid: appointments.depositPaid })
@@ -360,12 +376,23 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
 
       const res = await parseResponse<{
         data: { status: string };
-        cancellationDetails: { depositVariant: string; clientNotified: boolean; depositPaid: boolean };
+        cancellationDetails: {
+          depositVariant: string;
+          clientNotified: boolean;
+          depositPaid: boolean;
+          clientNotification: { notified: boolean; sms: string; push: string } | null;
+        };
       }>(await del(appt, "?notifyClient=true"));
 
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.data.status).toBe("cancelled");
-      expect(res.body.cancellationDetails).toMatchObject({ depositPaid: true, depositVariant: "manual", clientNotified: true });
+      // Klient bez e-maila: push pominięty, powiadomienie = SMS faktycznie wysłany.
+      expect(res.body.cancellationDetails).toMatchObject({
+        depositPaid: true,
+        depositVariant: "manual",
+        clientNotified: true,
+        clientNotification: { notified: true, sms: "sent", push: "skipped" },
+      });
       expect(await statusOf(appt)).toMatchObject({ status: "cancelled" });
       expect(mocks.refund).toHaveBeenCalledTimes(1);
       expect(mocks.refund.mock.calls[0]![0]).toBe(appt);
@@ -375,7 +402,7 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
 
       const sms = await smsOf(salonAName);
       expect(sms).toHaveLength(1);
-      expect(sms[0]).toMatchObject({ salonId: ids.salonA, clientId: ids.clientA, type: "sms", status: "pending" });
+      expect(sms[0]).toMatchObject({ salonId: ids.salonA, clientId: ids.clientA, type: "sms", status: "sent" });
 
       const inA = await forSalon(ids.salonA).listOwned(notifications, eq(notifications.id, sms[0]!.id));
       // Celowo bez filtra salonu: niewidoczność w kontekście B daje sama polityka RLS.

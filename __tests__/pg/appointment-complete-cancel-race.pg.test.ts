@@ -26,8 +26,12 @@
  * wiersz bez zmian; ta sama wartość z dialogu → 200.
  *
  * Kontrola pozytywna `notifications`: właściciel odwołuje wizytę klienta
- * z SMS-em → jeden nowy wiersz (zapytanie użyte w przypadkach „bez wpisu” widzi
- * wiersze).
+ * z SMS-em → jeden nowy wiersz `sent` zapisany przez `sendSms` po faktycznej
+ * (symulowanej) wysyłce, `clientNotified: true` (zapytanie użyte w przypadkach
+ * „bez wpisu” widzi wiersze). Kanał SMS o odwołaniu włączony w całym pliku
+ * (`CANCELLATION_SMS_ENABLED=true`), dostawca w trybie symulacji (pusty
+ * `SMSAPI_TOKEN`, bez zmiennych hostingu) — przypadki „bez wpisu” sprawdzają
+ * więc kanał, który naprawdę pisze historię.
  *
  * Kolejność wymusza obserwator: trzyma blokadę wiersza wizyty w swojej
  * transakcji, uruchamia pierwsze żądanie, czeka, aż stanie za jego blokadą,
@@ -45,13 +49,14 @@
  * testową, kontekst salonu i `forSalon` prawdziwe.
  *
  * Dane: konta `it-t3-ccr-…` (właściciel i pracownik), salon, trzech
- * pracowników (jeden z kontem), dwóch klientów bez telefonu, usługa, wizyty w 2097
+ * pracowników (jeden z kontem), dwóch klientów bez e-maila (klient wizyt
+ * z telefonem spoza listy numerów testowych, drugi bez telefonu), usługa, wizyty w 2097
  * z zadatkiem 50.00 i płatnością `pending`. Salon usuwany w `afterAll` (kaskada);
  * konta usuwane także wtedy, gdy usunięcie salonu się nie uda.
  */
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as completeRoute from "@/app/api/appointments/[id]/complete/route";
 import * as appointmentRoute from "@/app/api/appointments/[id]/route";
 import { APPOINTMENT_ERROR_CODES } from "@/lib/appointment-codes";
@@ -119,7 +124,13 @@ const EMP_USER = `it-t3-ccr-e-${RUN}`;
 const ids = { salon: "", emp: "", service: "", empOwn: "", empOther: "", client: "", clientOther: "" };
 let slot = 0;
 
-type Body = { success: boolean; code?: string; error?: string; data?: Record<string, unknown> };
+type Body = {
+  success: boolean;
+  code?: string;
+  error?: string;
+  data?: Record<string, unknown>;
+  cancellationDetails?: { clientNotified?: boolean; clientNotification?: Record<string, unknown> | null };
+};
 type Outcome = { status: number; body: Body };
 type ObserverTx = { unsafe: (query: string, params?: unknown[]) => Promise<unknown> };
 
@@ -166,7 +177,7 @@ const cancel = (id: string) =>
     createRouteParams(id)
   );
 
-/** Odwołanie z SMS-em do klienta (wpis w `notifications`). */
+/** Odwołanie z SMS-em do klienta (`sendSms` zapisuje wiersz w `notifications`). */
 const cancelNotify = (id: string) =>
   appointmentRoute.DELETE(
     createMockRequest(`http://localhost/api/appointments/${id}?notifyClient=true`, { method: "DELETE" }),
@@ -336,7 +347,10 @@ async function rowOf(appt: string) {
 }
 
 async function notificationsOfClient() {
-  return h!.db.select({ id: notifications.id }).from(notifications).where(eq(notifications.clientId, ids.client));
+  return h!.db
+    .select({ id: notifications.id, salonId: notifications.salonId, type: notifications.type, status: notifications.status })
+    .from(notifications)
+    .where(eq(notifications.clientId, ids.client));
 }
 
 async function treatmentsOf(appt: string) {
@@ -383,7 +397,8 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
     ids.empOther = other!.id;
     const [c] = await db
       .insert(clients)
-      .values({ salonId: ids.salon, firstName: "IT", lastName: "Klient ccr" })
+      // Numer spoza listy testowych: `sendSms` (symulacja) zapisuje wiersz historii.
+      .values({ salonId: ids.salon, firstName: "IT", lastName: "Klient ccr", phone: "+48000600798" })
       .returning({ id: clients.id });
     ids.client = c!.id;
     const [c2] = await db
@@ -420,6 +435,15 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
     mocks.refund.mockReset();
     mocks.notifyWaitingList.mockReset();
     mocks.notifyWaitingList.mockResolvedValue({ notified: 0, smsCount: 0, pushCount: 0, errors: 0 });
+    // Kanał SMS o odwołaniu włączony; dostawca w symulacji (bez tokenu, poza hostingiem).
+    vi.stubEnv("CANCELLATION_SMS_ENABLED", "true");
+    vi.stubEnv("SMSAPI_TOKEN", "");
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("K_SERVICE", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it(
@@ -718,15 +742,24 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
     expect(row.employeeId).toBe(ids.empOwn);
   });
 
-  it("kontrola pozytywna: właściciel odwołuje wizytę klienta z SMS-em → jeden nowy wiersz notifications", async () => {
+  it("kontrola pozytywna: właściciel odwołuje wizytę klienta z SMS-em → jeden nowy wiersz notifications sent", async () => {
     const { appt } = await appointmentWithPendingDeposit({ clientId: ids.client });
-    const before = (await notificationsOfClient()).length;
+    const before = await notificationsOfClient();
 
     const res = await parseResponse<Body>(await cancelNotify(appt));
 
     expect(res.status, outcomeSummary(res)).toBe(200);
     expect(await statusOf(appt)).toBe("cancelled");
-    expect(await notificationsOfClient()).toHaveLength(before + 1);
+    // Klient bez e-maila: push pominięty, powiadomienie = SMS faktycznie wysłany.
+    expect(res.body.cancellationDetails).toMatchObject({
+      clientNotified: true,
+      clientNotification: { notified: true, sms: "sent", push: "skipped" },
+    });
+    const after = await notificationsOfClient();
+    expect(after).toHaveLength(before.length + 1);
+    const added = after.filter((n) => !before.some((b) => b.id === n.id));
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ salonId: ids.salon, type: "sms", status: "sent" });
     expect(mocks.error).not.toHaveBeenCalled();
   });
 });
