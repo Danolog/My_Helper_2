@@ -4,6 +4,14 @@ import { isValidUuid } from "@/lib/api-validation";
 import { rangesOverlap } from "@/lib/appointment-overlap";
 import { logger } from "@/lib/logger";
 import { apiRateLimit, getClientIp } from "@/lib/rate-limit";
+import {
+  addDaysToDayKey,
+  dayKeyInSalonZone,
+  isValidDayKey,
+  minutesOfDayInSalonZone,
+  salonDayStart,
+  weekdayOfDayKey,
+} from "@/lib/salon-clock";
 import { appointments, employees, workSchedules, timeBlocks } from "@/lib/schema";
 // Publiczny endpoint bookingu (bez auth, bez sesji salonu): wszystkie odczyty
 // w jednej transakcji forSalon(salonId z zapytania). RLS przy salonId z URL
@@ -14,6 +22,15 @@ import { forSalon } from "@/lib/server/repository";
 // Ta sama odpowiedź dla pracownika nieistniejącego i pracownika z obcego
 // salonu — inaczej trasa byłaby wyrocznią do wyliczania pracowników.
 const EMPLOYEE_NOT_FOUND_BODY = { success: false, error: "Employee not found" } as const;
+
+const MINUTES_PER_DAY = 24 * 60;
+
+/** Minuty od północy → "HH:MM". */
+function formatMinutes(total: number): string {
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}`;
+}
 
 // GET /api/available-slots?salonId=xxx&employeeId=xxx&date=2026-02-10&duration=60
 // Returns available time slots for booking
@@ -50,9 +67,9 @@ export async function GET(request: Request) {
       );
     }
 
-    // Parse the date
-    const requestedDate = new Date(date + "T00:00:00");
-    if (isNaN(requestedDate.getTime())) {
+    // Dzień jako klucz YYYY-MM-DD w strefie salonu — nie parsujemy go do Date
+    // w strefie procesu (serwer działa w UTC, grafik w czasie warszawskim).
+    if (!isValidDayKey(date)) {
       return NextResponse.json(
         { success: false, error: "Invalid date format. Use YYYY-MM-DD" },
         { status: 400 }
@@ -78,12 +95,13 @@ export async function GET(request: Request) {
       );
     }
 
-    const dayOfWeek = requestedDate.getDay(); // 0=Sunday, 1=Monday, ...
+    const dayOfWeek = weekdayOfDayKey(date); // 0=Sunday, 1=Monday, ...
 
     logger.info(`[AvailableSlots API] Query for salon=${salonId}, employee=${employeeId}, date=${date}, duration=${duration}min, dayOfWeek=${dayOfWeek}`);
 
-    const dayStart = new Date(date + "T00:00:00");
-    const dayEnd = new Date(date + "T23:59:59");
+    // Granice doby salonu jako chwile: [00:00 tego dnia, 00:00 następnego) w Warszawie.
+    const dayStart = salonDayStart(date);
+    const dayEnd = salonDayStart(addDaysToDayKey(date, 1));
 
     // Jedna transakcja forSalon: najpierw przynależność pracownika do salonu,
     // dopiero potem grafik, wizyty i blokady tego (sprawdzonego) pracownika.
@@ -187,30 +205,29 @@ export async function GET(request: Request) {
 
     const blockedRanges: TimeRange[] = [];
 
+    // Minuty od północy na zegarze salonu, przycięte do żądanego dnia: początek
+    // przed tym dniem = 0, koniec po nim = koniec doby.
+    const startMinutesInDay = (instant: Date) =>
+      dayKeyInSalonZone(instant) === date ? minutesOfDayInSalonZone(instant) : 0;
+    const endMinutesInDay = (instant: Date) =>
+      dayKeyInSalonZone(instant) === date ? minutesOfDayInSalonZone(instant) : MINUTES_PER_DAY;
+
     // Add appointments as blocked ranges
     for (const appt of existingAppointments) {
-      const apptStart = new Date(appt.startTime);
-      const apptEnd = new Date(appt.endTime);
+      const start = startMinutesInDay(new Date(appt.startTime));
+      const end = endMinutesInDay(new Date(appt.endTime));
       blockedRanges.push({
-        start: apptStart.getHours() * 60 + apptStart.getMinutes(),
-        end: apptEnd.getHours() * 60 + apptEnd.getMinutes(),
+        start,
+        end,
         type: "appointment",
-        label: `Wizyta ${apptStart.getHours().toString().padStart(2, "0")}:${apptStart.getMinutes().toString().padStart(2, "0")}-${apptEnd.getHours().toString().padStart(2, "0")}:${apptEnd.getMinutes().toString().padStart(2, "0")}`,
+        label: `Wizyta ${formatMinutes(start)}-${formatMinutes(end)}`,
       });
     }
 
     // Add time blocks as blocked ranges
     for (const block of existingBlocks) {
-      const blockStart = new Date(block.startTime);
-      const blockEnd = new Date(block.endTime);
-
-      // Clamp to the current day
-      const startMinutes = blockStart.toDateString() === requestedDate.toDateString()
-        ? blockStart.getHours() * 60 + blockStart.getMinutes()
-        : 0;
-      const endMinutes = blockEnd.toDateString() === requestedDate.toDateString()
-        ? blockEnd.getHours() * 60 + blockEnd.getMinutes()
-        : 24 * 60;
+      const startMinutes = startMinutesInDay(new Date(block.startTime));
+      const endMinutes = endMinutesInDay(new Date(block.endTime));
 
       blockedRanges.push({
         start: startMinutes,
@@ -236,12 +253,13 @@ export async function GET(request: Request) {
     const slots: Array<{ time: string; available: boolean }> = [];
 
     // Sloty z przeszlosci nie sa rezerwowalne: dla dnia dzisiejszego odcinamy
-    // godziny <= teraz, dla dat wstecznych caly dzien (UAT B-5)
+    // godziny <= teraz, dla dat wstecznych caly dzien (UAT B-5). „Dziś” i „teraz”
+    // na zegarze salonu, nie procesu.
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const isPastDay = requestedDate < todayStart;
-    const isToday = requestedDate.getTime() === todayStart.getTime();
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const todayKey = dayKeyInSalonZone(now);
+    const isPastDay = date < todayKey;
+    const isToday = date === todayKey;
+    const nowMinutes = minutesOfDayInSalonZone(now);
 
     for (let slotStart = workStartMinutes; slotStart + duration <= workEndMinutes; slotStart += SLOT_INTERVAL) {
       const slotEnd = slotStart + duration;
@@ -253,12 +271,8 @@ export async function GET(request: Request) {
         rangesOverlap(slotStart, slotEnd, range.start, range.end)
       );
 
-      const hours = Math.floor(slotStart / 60);
-      const mins = slotStart % 60;
-      const timeStr = `${hours.toString().padStart(2, "0")}:${mins.toString().padStart(2, "0")}`;
-
       slots.push({
-        time: timeStr,
+        time: formatMinutes(slotStart),
         available: !isBlocked,
       });
     }
@@ -279,8 +293,8 @@ export async function GET(request: Request) {
         slots: availableSlots,
         allSlots: slots,
         blockedRanges: blockedRanges.map((r) => ({
-          start: `${Math.floor(r.start / 60).toString().padStart(2, "0")}:${(r.start % 60).toString().padStart(2, "0")}`,
-          end: `${Math.floor(r.end / 60).toString().padStart(2, "0")}:${(r.end % 60).toString().padStart(2, "0")}`,
+          start: formatMinutes(r.start),
+          end: formatMinutes(r.end),
           type: r.type,
           label: r.label,
         })),

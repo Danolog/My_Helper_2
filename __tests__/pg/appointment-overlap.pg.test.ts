@@ -1003,7 +1003,8 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
   // Publiczne wolne terminy przez forSalon(salonId z zapytania), pod rolą
   // aplikacji. Salon B istnieje tylko po to, żeby zapytać o pracownika salonu A
   // w kontekście cudzego salonu. Daty w kwietniu 2099 (testy wyżej: marzec);
-  // trasa liczy dzień w czasie lokalnym, więc terminy wizyt też lokalnie (bez Z).
+  // trasa liczy dzień na zegarze salonu (Europe/Warsaw, w kwietniu +02:00),
+  // więc terminy wizyt z jawnym przesunięciem — wynik nie zależy od strefy CI.
   describe("GET /api/available-slots (publiczne, forSalon)", () => {
     const DATE = "2099-04-15";
     let salonBId = "";
@@ -1036,7 +1037,7 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
         startTime: "09:00",
         endTime: "17:00",
       });
-      await insertAppt(`${DATE}T10:00:00`, `${DATE}T11:00:00`);
+      await insertAppt(`${DATE}T10:00:00+02:00`, `${DATE}T11:00:00+02:00`);
     });
 
     afterAll(async () => {

@@ -163,8 +163,9 @@ beforeEach(() => {
 describe("GET /api/available-slots — past slots", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    // Poniedzialek 2026-07-06, 12:00 czasu lokalnego
-    vi.setSystemTime(new Date("2026-07-06T12:00:00"));
+    // Poniedzialek 2026-07-06, 12:00 w Warszawie (chwile z jawnym przesunięciem,
+    // bo trasa liczy na zegarze salonu niezależnie od strefy procesu)
+    vi.setSystemTime(new Date("2026-07-06T12:00:00+02:00"));
   });
 
   afterEach(() => {
@@ -209,7 +210,7 @@ describe("GET /api/available-slots — past slots", () => {
 describe("GET /api/available-slots — time block privacy", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-06T08:00:00"));
+    vi.setSystemTime(new Date("2026-07-06T08:00:00+02:00"));
   });
 
   afterEach(() => {
@@ -220,8 +221,8 @@ describe("GET /api/available-slots — time block privacy", () => {
     mockDay();
     tables.timeBlocks!.push({
       employeeId: EMPLOYEE_ID,
-      startTime: new Date("2026-07-07T13:00:00"),
-      endTime: new Date("2026-07-07T14:00:00"),
+      startTime: new Date("2026-07-07T13:00:00+02:00"),
+      endTime: new Date("2026-07-07T14:00:00+02:00"),
       blockType: "personal",
       reason: "Wizyta u lekarza - onkolog",
     });
@@ -243,14 +244,14 @@ describe("GET /api/available-slots — time block privacy", () => {
 describe("GET /api/available-slots — kolizja półotwarta (#165)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-06T08:00:00"));
+    vi.setSystemTime(new Date("2026-07-06T08:00:00+02:00"));
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  // Wtorek 2026-07-07, czas lokalny (trasa liczy minuty od północy lokalnie).
+  // Wtorek 2026-07-07, czas warszawski (trasa liczy minuty od północy na zegarze salonu).
   async function slotsWith(appointmentsRows: Row[], blocks: Row[] = []) {
     mockDay();
     tables.appointments!.push(...appointmentsRows);
@@ -262,8 +263,8 @@ describe("GET /api/available-slots — kolizja półotwarta (#165)", () => {
     salonId,
     employeeId: EMPLOYEE_ID,
     status,
-    startTime: new Date(`2026-07-07T${start}:00`),
-    endTime: new Date(`2026-07-07T${end}:00`),
+    startTime: new Date(`2026-07-07T${start}:00+02:00`),
+    endTime: new Date(`2026-07-07T${end}:00+02:00`),
   });
 
   it("slot na styku po wizycie (11:00 po 10–11) i przed nią (09:00) jest wolny", async () => {
@@ -290,8 +291,8 @@ describe("GET /api/available-slots — kolizja półotwarta (#165)", () => {
   it("blokada czasu na styku (12–13) zwalnia 11:00 i 13:00", async () => {
     const times = await slotsWith([], [{
       employeeId: EMPLOYEE_ID,
-      startTime: new Date("2026-07-07T12:00:00"),
-      endTime: new Date("2026-07-07T13:00:00"),
+      startTime: new Date("2026-07-07T12:00:00+02:00"),
+      endTime: new Date("2026-07-07T13:00:00+02:00"),
       blockType: "break",
       reason: null,
     }]);
@@ -305,7 +306,7 @@ describe("GET /api/available-slots — kolizja półotwarta (#165)", () => {
 describe("GET /api/available-slots — salonId i przynależność pracownika", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-07-06T08:00:00"));
+    vi.setSystemTime(new Date("2026-07-06T08:00:00+02:00"));
   });
 
   afterEach(() => {
@@ -486,5 +487,97 @@ describe("GET /api/available-slots — salonId i przynależność pracownika", (
     expect(res.headers.get("Retry-After")).toBe("30");
     expect(await res.json()).toEqual({ success: false, error: "Zbyt wiele żądań. Spróbuj ponownie później." });
     expect(forSalon).not.toHaveBeenCalled();
+  });
+});
+
+// Cloud Run (i Vercel) uruchamia proces w UTC, a godziny grafiku i slotów to
+// czas warszawski. Wizyty zapisujemy jako chwile (przeglądarka w Warszawie
+// wysyła toISOString()), więc wizyta 10:00 Warszawa to 08:00Z latem i 09:00Z
+// zimą. Test sam wymusza TZ=UTC i sprawdza to przed każdym przypadkiem.
+describe("GET /api/available-slots — strefa czasowa (proces w UTC)", () => {
+  function assertProcessInUtc() {
+    const d = new Date("2026-07-15T08:30:00Z");
+    expect(d.getHours(), "proces nie jest w UTC — test przeszedłby na pusto").toBe(8);
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("TZ", "UTC");
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  async function slotTimes(date: string, appts: Row[], blocks: Row[] = []) {
+    mockDay("07:00", "17:00");
+    tables.appointments!.push(...appts);
+    tables.timeBlocks!.push(...blocks);
+    const body = await (await GET(requestFor(date))).json();
+    return body.data.slots.map((s: { time: string }) => s.time) as string[];
+  }
+  const apptAt = (start: string, end: string) => ({
+    salonId: SALON_A,
+    employeeId: EMPLOYEE_ID,
+    status: "scheduled",
+    startTime: new Date(start),
+    endTime: new Date(end),
+  });
+
+  it.each([
+    { label: "lato (CEST, +02:00)", now: "2026-07-06T06:00:00Z", date: "2026-07-07", start: "2026-07-07T08:00:00Z", end: "2026-07-07T09:00:00Z" },
+    { label: "zima (CET, +01:00)", now: "2026-01-12T06:00:00Z", date: "2026-01-13", start: "2026-01-13T09:00:00Z", end: "2026-01-13T10:00:00Z" },
+  ])("wizyta 10:00–11:00 Warszawa zajmuje slot 10:00, nie przesuwa się o strefę — $label", async (c) => {
+    assertProcessInUtc();
+    vi.setSystemTime(new Date(c.now));
+    const times = await slotTimes(c.date, [apptAt(c.start, c.end)]);
+
+    expect(times).not.toContain("10:00");
+    expect(times).not.toContain("10:45");
+    expect(times).toContain("11:00");
+    // Godzina wizyty w UTC (08:00 latem, 09:00 zimą) nie jest zajęta.
+    expect(times).toContain("08:00");
+  });
+
+  it("blokada 12:00–13:00 Warszawa zajmuje sloty 12:00, a nie 10:00", async () => {
+    assertProcessInUtc();
+    vi.setSystemTime(new Date("2026-07-06T06:00:00Z"));
+    const times = await slotTimes("2026-07-07", [], [{
+      employeeId: EMPLOYEE_ID,
+      startTime: new Date("2026-07-07T10:00:00Z"),
+      endTime: new Date("2026-07-07T11:00:00Z"),
+      blockType: "break",
+      reason: null,
+    }]);
+
+    expect(times).not.toContain("12:00");
+    expect(times).not.toContain("11:15");
+    expect(times).toContain("10:00");
+    expect(times).toContain("13:00");
+  });
+
+  it("dziś: odcina sloty do bieżącej godziny w Warszawie (12:00), nie w UTC (10:00)", async () => {
+    assertProcessInUtc();
+    vi.setSystemTime(new Date("2026-07-06T10:00:00Z")); // 12:00 w Warszawie
+    const times = await slotTimes("2026-07-06", []);
+
+    expect(times).not.toContain("11:00");
+    expect(times).not.toContain("12:00");
+    expect(times[0]).toBe("12:15");
+  });
+
+  it("granica dnia w Warszawie: wizyta 00:30 Warszawa (22:30Z dnia poprzedniego) należy do swojego dnia", async () => {
+    assertProcessInUtc();
+    vi.setSystemTime(new Date("2026-07-05T06:00:00Z"));
+    tables.employees!.push({ id: EMPLOYEE_ID, salonId: SALON_A });
+    tables.workSchedules!.push({ employeeId: EMPLOYEE_ID, dayOfWeek: 2, startTime: "00:00", endTime: "06:00" });
+    tables.appointments!.push(apptAt("2026-07-06T22:30:00Z", "2026-07-06T23:30:00Z"));
+    const body = await (await GET(requestFor("2026-07-07"))).json();
+    const times = body.data.slots.map((s: { time: string }) => s.time) as string[];
+
+    expect(times).not.toContain("00:30");
+    expect(times).not.toContain("01:15");
+    expect(times).toContain("01:30");
   });
 });
