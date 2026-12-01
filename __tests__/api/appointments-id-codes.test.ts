@@ -571,8 +571,8 @@ describe("PUT — 404 przed 409 na wizycie zakończonej", () => {
 
   it("pracownik: wizyta przepisana na innego w trakcie zapisu, a potem zakończona → 404, nie 409", async () => {
     h.salonCtx.mockResolvedValue(EMPLOYEE_CTX);
-    // 1) kolizje, 2) blokady czasu, 3) ponowny odczyt po UPDATE bez wiersza.
-    h.selectResults = [[], [], [appt({ status: "completed", employeeId: OTHER_EMPLOYEE })]];
+    // 1) kolizje, 2) blokady czasu, 3) grafik (pusty = bez ograniczeń), 4) ponowny odczyt po UPDATE bez wiersza.
+    h.selectResults = [[], [], [], [appt({ status: "completed", employeeId: OTHER_EMPLOYEE })]];
     h.updateResults = [[]];
 
     const { status, body } = await parseResponse<Err>(await put({ startTime: "2026-04-01T10:30:00.000Z" }));
@@ -711,8 +711,8 @@ describe("PUT — zapis bez wiersza nie daje 200 z data: null", () => {
 
   it("pracownik: zapis terminu nie trafił w wiersz, wizyta przepisana na innego → 404, jeden zapis, bez logu błędu", async () => {
     h.salonCtx.mockResolvedValue(EMPLOYEE_CTX);
-    // 1) kolizje, 2) blokady czasu, 3) ponowny odczyt po UPDATE bez wiersza.
-    h.selectResults = [[], [], [appt({ employeeId: OTHER_EMPLOYEE })]];
+    // 1) kolizje, 2) blokady czasu, 3) grafik (pusty = bez ograniczeń), 4) ponowny odczyt po UPDATE bez wiersza.
+    h.selectResults = [[], [], [], [appt({ employeeId: OTHER_EMPLOYEE })]];
     h.updateResults = [[]];
 
     const { status, body } = await parseResponse<Err>(await put(NEW_SLOT));
@@ -783,8 +783,8 @@ describe("PUT — dialog edycji przy zakończeniu w trakcie zapisu", () => {
   });
 
   it("dialog zmienia termin, zakończenie przed zapisem → 409 APPOINTMENT_COMPLETED, notatka nie zapisana", async () => {
-    // 1) kolizje, 2) blokady czasu, 3) ponowny odczyt.
-    h.selectResults = [[], [], [appt({ status: "completed" })]];
+    // 1) kolizje, 2) blokady czasu, 3) grafik (pusty = bez ograniczeń), 4) ponowny odczyt.
+    h.selectResults = [[], [], [], [appt({ status: "completed" })]];
     h.updateResults = [[]];
 
     const { status, body } = await parseResponse<Err>(

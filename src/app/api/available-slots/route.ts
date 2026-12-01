@@ -15,6 +15,7 @@ import {
 } from "@/lib/salon-clock";
 import { getSalonContext } from "@/lib/salon-context";
 import { appointments, employees, workSchedules, timeBlocks } from "@/lib/schema";
+import { EMPLOYEE_DAY_OFF_MESSAGE } from "@/lib/work-schedule-fit";
 // Publiczny endpoint bookingu (bez wymaganego logowania; sesję czytamy tylko,
 // by rozpoznać personel salonu z zapytania): wszystkie odczyty
 // w jednej transakcji forSalon(salonId z zapytania). RLS przy salonId z URL
@@ -27,8 +28,6 @@ import { forSalon } from "@/lib/server/repository";
 const EMPLOYEE_NOT_FOUND_BODY = { success: false, error: "Employee not found" } as const;
 
 const MINUTES_PER_DAY = 24 * 60;
-
-const DAY_OFF_MESSAGE = "Pracownik nie pracuje w tym dniu";
 
 /** Minuty od północy → "HH:MM". */
 function formatMinutes(total: number): string {
@@ -199,7 +198,7 @@ export async function GET(request: Request) {
       if (!isSalonStaff) {
         return NextResponse.json({
           success: true,
-          data: { date, duration, dayOff: true, slots: [], message: DAY_OFF_MESSAGE },
+          data: { date, duration, dayOff: true, slots: [], message: EMPLOYEE_DAY_OFF_MESSAGE },
         });
       }
       return NextResponse.json({
@@ -212,7 +211,7 @@ export async function GET(request: Request) {
           workStart: null,
           workEnd: null,
           slots: [],
-          message: DAY_OFF_MESSAGE,
+          message: EMPLOYEE_DAY_OFF_MESSAGE,
         },
       });
     }

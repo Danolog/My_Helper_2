@@ -424,8 +424,8 @@ describe("PUT /api/appointments/[id] — przeniesienie równolegle z zakończeni
   });
 
   it("zakończenie weszło przed UPDATE terminu → 409, czytelny komunikat dla toastu", async () => {
-    // 1) kolizje, 2) blokady czasu, 3) ponowny odczyt statusu po UPDATE bez wiersza.
-    h.selectResults = [[], [], [{ status: "completed" }]];
+    // 1) kolizje, 2) blokady czasu, 3) grafik (pusty = bez ograniczeń), 4) ponowny odczyt statusu po UPDATE bez wiersza.
+    h.selectResults = [[], [], [], [{ status: "completed" }]];
     h.updated = [];
 
     const { status, body } = await parseResponse<Err>(

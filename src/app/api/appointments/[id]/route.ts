@@ -48,11 +48,12 @@ import {
 import type { RescheduleNotificationResult } from "@/lib/reschedule-notification-result";
 import { getSalonContext, type SalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
-import { appointments, clients, employees, services, salons, timeBlocks } from "@/lib/schema";
+import { appointments, clients, employees, services, salons, timeBlocks, workSchedules } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { timeBlockConflictMessage } from "@/lib/time-block-conflict";
 import { isValidUuid } from "@/lib/validations";
 import { notifyWaitingList } from "@/lib/waiting-list";
+import { checkWorkScheduleFit, workScheduleConflictMessage, type WorkScheduleConflict } from "@/lib/work-schedule-fit";
 
 // Faza 3 (role): employee widzi/modyfikuje wyłącznie WŁASNE wizyty.
 // Cudza wizyta = 404 (nie 403 — nie zdradzamy istnienia zasobu). Warunek
@@ -398,7 +399,7 @@ export async function PUT(
       );
     }
 
-    // #168: blokady czasu (urlop, przerwa…) sprawdzamy, gdy wizyta zmienia
+    // #168: blokady czasu (urlop, przerwa…) i grafik pracownika sprawdzamy, gdy wizyta zmienia
     // termin albo pracownika (porównanie WARTOŚCI — dialog edycji wysyła czas
     // i pracownika także przy samej zmianie notatki) albo gdy anulowana wizyta
     // wraca do kalendarza. Wizyta, która już leży na blokadzie dodanej później,
@@ -467,7 +468,12 @@ export async function PUT(
         );
 
       if (overlapping.length > 0) {
-        return { conflicting: overlapping[0], blocked: null, updated: null as typeof appointments.$inferSelect | null };
+        return {
+          conflicting: overlapping[0],
+          blocked: null,
+          offSchedule: null as WorkScheduleConflict | null,
+          updated: null as typeof appointments.$inferSelect | null,
+        };
       }
 
       // #168: ta sama reguła co POST — blokada NOWEGO pracownika, [start, end)
@@ -485,7 +491,26 @@ export async function PUT(
           )
           .limit(1);
         if (block) {
-          return { conflicting: null, blocked: block, updated: null };
+          return { conflicting: null, blocked: block, offSchedule: null, updated: null };
+        }
+
+        // Grafik NOWEGO pracownika: cała wizyta w godzinach jego zmiany tego
+        // dnia, na zegarze salonu (Europe/Warsaw), nie procesu (UTC). Ten sam
+        // warunek co blokady wyżej — zmiana terminu albo pracownika, powrót
+        // anulowanej wizyty; sama notatka czy status grafiku nie odpytuje.
+        // Pracownik bez żadnego grafiku: bez ograniczeń (jak siatka kalendarza).
+        // work_schedules nie ma salonId: zakres jak przy blokadach.
+        const shifts = await tx
+          .select({
+            dayOfWeek: workSchedules.dayOfWeek,
+            startTime: workSchedules.startTime,
+            endTime: workSchedules.endTime,
+          })
+          .from(workSchedules)
+          .where(eq(workSchedules.employeeId, newEmployeeId));
+        const fit = checkWorkScheduleFit(shifts, newStartTime, newEndTime);
+        if (!fit.fits) {
+          return { conflicting: null, blocked: null, offSchedule: fit, updated: null };
         }
       }
 
@@ -558,7 +583,7 @@ export async function PUT(
             ? await tx.select().from(appointments).where(callerRowWhere(ctx, id)).limit(1)
             : await tx.update(appointments).set({ notes }).where(callerRowWhere(ctx, id)).returning();
         if (!saved) throw new AppointmentGoneError();
-        return { conflicting: null, blocked: null, updated: saved };
+        return { conflicting: null, blocked: null, offSchedule: null, updated: saved };
       }
 
       if (
@@ -578,7 +603,7 @@ export async function PUT(
         });
       }
 
-      return { conflicting: null, blocked: null, updated: updatedAppointment };
+      return { conflicting: null, blocked: null, offSchedule: null, updated: updatedAppointment };
     });
 
     if (conflict.conflicting) {
@@ -591,6 +616,13 @@ export async function PUT(
     if (conflict.blocked) {
       return NextResponse.json(
         { success: false, error: timeBlockConflictMessage(conflict.blocked) },
+        { status: 409 }
+      );
+    }
+
+    if (conflict.offSchedule) {
+      return NextResponse.json(
+        { success: false, error: workScheduleConflictMessage(conflict.offSchedule) },
         { status: 409 }
       );
     }

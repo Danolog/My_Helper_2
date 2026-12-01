@@ -55,8 +55,11 @@ export function dayLabel(dayOfWeek: number): string {
   return DAY_LABELS[dayOfWeek] ?? "";
 }
 
-/** "09:00" → 540. Nieczytelna godzina → null (wpis pomijany, nie psuje dnia). */
-function toMinutes(time: string): number | null {
+/**
+ * "09:00" → 540. Nieczytelna godzina → null (wpis pomijany, nie psuje dnia).
+ * Wspólne z kontrolą terminu wizyty w grafiku (`@/lib/work-schedule-fit`).
+ */
+export function scheduleTimeToMinutes(time: string): number | null {
   const match = TIME_PATTERN.exec(time.trim());
   if (!match) return null;
   const hours = Number(match[1]);
@@ -84,8 +87,8 @@ export function aggregateSalonWorkingHours(entries: readonly WorkScheduleEntry[]
   for (const entry of entries) {
     if (!entry.employeeActive) continue;
     if (!Number.isInteger(entry.dayOfWeek) || !(entry.dayOfWeek in DAY_LABELS)) continue;
-    const start = toMinutes(entry.startTime);
-    const end = toMinutes(entry.endTime);
+    const start = scheduleTimeToMinutes(entry.startTime);
+    const end = scheduleTimeToMinutes(entry.endTime);
     if (start === null || end === null || end <= start) continue;
 
     const span = spanByDay.get(entry.dayOfWeek);
