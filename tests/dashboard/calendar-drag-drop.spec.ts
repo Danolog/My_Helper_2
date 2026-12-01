@@ -27,7 +27,11 @@ async function csrfHeaders(page: Page): Promise<Record<string, string>> {
   return { 'x-csrf-token': decodeURIComponent(token) };
 }
 
-/** Data lokalna (kontekst = Europe/Warsaw) jutra albo dnia przyszłego tygodnia, liczona w przeglądarce. */
+/**
+ * Data lokalna (kontekst = Europe/Warsaw) jutra albo dnia przyszłego tygodnia, liczona w przeglądarce.
+ * Zegar przeglądarki stoi (freezeBrowserDate), więc "jutro" i dzień, na którym otwiera się kalendarz,
+ * nie rozjadą się przy przebiegu tuż przed północą.
+ */
 async function localDate(page: Page, which: 'tomorrow' | { nextWeekDay: number }): Promise<string> {
   return page.evaluate((w) => {
     const d = new Date();
@@ -41,6 +45,17 @@ async function localDate(page: Page, which: 'tomorrow' | { nextWeekDay: number }
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }, which);
+}
+
+/**
+ * Zatrzymuje Date w przeglądarce na chwili startu testu (timery chodzą dalej). Dzień liczony raz:
+ * kalendarz otwiera się na "dziś" z new Date(), a spec liczy od niego "jutro" i "przyszły tydzień";
+ * bez tego przebieg o 23:59:5x czasu warszawskiego mógłby otworzyć kalendarz już na nowym dniu,
+ * a strzałka "dalej" przeskoczyłaby o dzień za daleko. Terminy wizyt leżą co najmniej jutro po
+ * 15:00, więc serwer z prawdziwym zegarem nadal widzi je w przyszłości.
+ */
+async function freezeBrowserDate(page: Page) {
+  await page.clock.setFixedTime(new Date());
 }
 
 async function localToIso(page: Page, local: string): Promise<string> {
@@ -110,14 +125,14 @@ async function clickNext(page: Page) {
 }
 
 /**
- * Natywne HTML5 DnD myszą: chwyt karty 10 px pod jej górną krawędzią (poza przyciskami
- * w prawym górnym rogu), upuszczenie w punkcie (x, y). Krokowy ruch, żeby Chromium
- * wysłał dragover nad kolumną przed drop.
+ * Natywne HTML5 DnD myszą: chwyt karty grabY px pod jej górną krawędzią (domyślnie 10 px,
+ * 16 px od lewej, poza przyciskami w prawym górnym rogu), upuszczenie w punkcie (x, y).
+ * Krokowy ruch, żeby Chromium wysłał dragover nad kolumną przed drop.
  */
-async function dragCardTo(page: Page, card: ReturnType<Page['locator']>, to: { x: number; y: number }) {
+async function dragCardTo(page: Page, card: ReturnType<Page['locator']>, to: { x: number; y: number }, grabY = 10) {
   const box = await card.boundingBox();
   expect(box, 'karta wizyty ma wymiary na ekranie').not.toBeNull();
-  const from = { x: box!.x + 16, y: box!.y + 10 };
+  const from = { x: box!.x + 16, y: box!.y + grabY };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x, from.y + 5, { steps: 2 });
@@ -163,11 +178,12 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
   });
 
   test('widok dnia: przeciągnięcie w dół, także na własną kartę, zmienia godziny', { tag: '@smoke' }, async ({ page }) => {
+    await freezeBrowserDate(page);
     await openCalendar(page);
     const day = await localDate(page, 'tomorrow');
     const startIso = await localToIso(page, `${day}T15:00:00`);
-    // Wizyta 15:00–16:00, potem 15:30–16:30, na końcu 16:30–17:30
-    await clearE2eLeftovers(page, startIso, addMinutes(startIso, 150));
+    // Wizyta 15:00–16:00, potem 15:30–16:30, 16:30–17:30, na końcu 17:00–18:00
+    await clearE2eLeftovers(page, startIso, addMinutes(startIso, 180));
     const id = await createAppointment(page, startIso, 'kalendarz DnD dzień');
     createdIds.push(id);
 
@@ -200,12 +216,35 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
       await expectCardOnSlot(card, slotAt(newStart));
     });
 
-    const finalStart = addMinutes(startIso, 3 * SLOT_MINUTES);
+    const midStart = addMinutes(startIso, 3 * SLOT_MINUTES);
     await test.step('o 2 sloty — upuszczenie na wolny slot pod kartą', async () => {
       const box = (await card.boundingBox())!;
       const slotBox = (await slotAt(addMinutes(startIso, SLOT_MINUTES)).boundingBox())!;
       await dragCardTo(page, card, { x: box.x + 16, y: box.y + 10 + 2 * slotBox.height });
 
+      await confirmReschedule(page, id, await hhmm(page, midStart), await hhmm(page, addMinutes(midStart, 60)));
+      await expect(card).toContainText(`${await hhmm(page, midStart)} - ${await hhmm(page, addMinutes(midStart, 60))}`);
+      await expectCardOnSlot(card, slotAt(midStart));
+    });
+
+    // Termin liczony z przesunięcia karty, nie z miejsca chwytu (recenzja PR #603, MEDIUM-1)
+    const finalStart = addMinutes(midStart, SLOT_MINUTES);
+    await test.step('chwyt w dolnej połowie karty: bez ruchu nic, o 1 slot w dół — +30 min', async () => {
+      const box = (await card.boundingBox())!;
+      const slotBox = (await slotAt(midStart).boundingBox())!;
+      // Drugi slot wizyty 60 min, z dala od dolnej krawędzi karty
+      const grabY = slotBox.height + slotBox.height / 2;
+      expect(box.height, 'karta wizyty 60 min sięga do drugiego slotu').toBeGreaterThan(grabY);
+
+      // Puszczenie prawie w miejscu chwytu (ten sam slot): ten sam termin, okno się nie otwiera
+      await dragCardTo(page, card, { x: box.x + 16, y: box.y + grabY + 3 }, grabY);
+      const dialog = page.getByRole('dialog', { name: 'Potwierdź zmianę terminu' });
+      await expect(card, 'koniec przeciągania').not.toHaveClass(/opacity-50/);
+      await page.waitForTimeout(500);
+      await expect(dialog, 'bez zmiany terminu nie ma okna potwierdzenia').toBeHidden();
+      await expectCardOnSlot(card, slotAt(midStart));
+
+      await dragCardTo(page, card, { x: box.x + 16, y: box.y + grabY + slotBox.height }, grabY);
       await confirmReschedule(page, id, await hhmm(page, finalStart), await hhmm(page, addMinutes(finalStart, 60)));
       await expect(card).toContainText(`${await hhmm(page, finalStart)} - ${await hhmm(page, addMinutes(finalStart, 60))}`);
       await expectCardOnSlot(card, slotAt(finalStart));
@@ -225,6 +264,7 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
   });
 
   test('widok tygodnia: przeciągnięcie na inny dzień, ten sam pracownik', { tag: '@smoke' }, async ({ page }) => {
+    await freezeBrowserDate(page);
     await openCalendar(page);
     // Przyszły tydzień: środa -> czwartek, 16:00 (zawsze w przyszłości i w jednym tygodniu)
     const wed = await localDate(page, { nextWeekDay: 2 });

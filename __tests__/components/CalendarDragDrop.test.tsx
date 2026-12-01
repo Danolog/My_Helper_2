@@ -197,11 +197,25 @@ function pointerDragEvent(type: "dragover" | "drop", clientY: number, dt: Return
   return event;
 }
 
+interface Pointer {
+  /** Wysokość kursora przy upuszczeniu (bez niej cel to element pod kursorem). */
+  clientY?: number;
+  /** Chwyt karty: wysokość kursora przy dragstart i górna krawędź karty (happy-dom nie liczy układu). */
+  grab?: { clientY: number; cardTop: number };
+}
+
 /** Pełne przeciągnięcie myszą: start na karcie, nad celem, upuszczenie, koniec. */
-function dragAndDrop(source: HTMLElement, target: HTMLElement, pointer: { clientY?: number } = {}) {
+function dragAndDrop(source: HTMLElement, target: HTMLElement, pointer: Pointer = {}) {
   const dt = dataTransfer();
-  fireEvent.dragStart(source, { dataTransfer: dt });
-  const { clientY } = pointer;
+  const { clientY, grab } = pointer;
+  if (grab) {
+    vi.spyOn(source, "getBoundingClientRect").mockReturnValue(new DOMRect(0, grab.cardTop, 100, 2 * SLOT_PX));
+    const start = new MouseEvent("dragstart", { bubbles: true, cancelable: true, clientY: grab.clientY });
+    Object.defineProperty(start, "dataTransfer", { value: dt });
+    fireEvent(source, start);
+  } else {
+    fireEvent.dragStart(source, { dataTransfer: dt });
+  }
   const over =
     clientY === undefined
       ? fireEvent.dragOver(target, { dataTransfer: dt })
@@ -362,6 +376,147 @@ describe("Widok tygodnia — przeciągnięcie myszą", () => {
     const { container } = render(<CalendarPage view="week" />);
 
     const { dropAllowed } = dragAndDrop(card(container, ewaVisit.id), weekSlot(container, "2026-03-04T18:00:00"));
+
+    expect(dropAllowed).toBe(false);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+  });
+});
+
+describe("Miejsce chwytu karty — termin z przesunięcia, nie z pozycji kursora", () => {
+  // Karta 10:00–11:00 zaczyna się w slocie 4 (160 px); chwyt w jej drugim slocie (dolna połowa)
+  const grabSecondSlot = { clientY: 5 * SLOT_PX + 10, cardTop: 4 * SLOT_PX };
+
+  it("widok dnia: chwyt w dolnej połowie i puszczenie bez ruchu nie otwiera okna", () => {
+    const { container } = render(<CalendarPage view="day" />);
+    const source = card(container, ewaVisit.id);
+
+    const { dropAllowed } = dragAndDrop(source, source, { clientY: grabSecondSlot.clientY, grab: grabSecondSlot });
+
+    expect(dropAllowed).toBe(true);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+    expect(nav().pendingReschedule).toBeNull();
+    expect(nav().draggedEvent).toBeNull();
+  });
+
+  it("widok dnia: chwyt w dolnej połowie, kursor o 1 slot niżej — wizyta o 30 min później", () => {
+    const { container } = render(<CalendarPage view="day" />);
+    const source = card(container, ewaVisit.id);
+
+    dragAndDrop(source, source, { clientY: grabSecondSlot.clientY + SLOT_PX, grab: grabSecondSlot });
+
+    expect(nav().rescheduleDialogOpen).toBe(true);
+    expect(nav().pendingReschedule?.newEmployeeId).toBe(ewa.id);
+    expect(nav().pendingReschedule?.newStartTime).toEqual(new Date("2026-03-03T10:30:00"));
+  });
+
+  it("widok dnia: upuszczenie na element slotu też odejmuje miejsce chwytu", () => {
+    const { container } = render(<CalendarPage view="day" />);
+
+    // Kursor na slocie 14:00 Marty, chwyt o slot niżej niż górna krawędź karty → start 13:30
+    dragAndDrop(card(container, ewaVisit.id), daySlot(container, marta.id, "2026-03-03T14:00:00"), { grab: grabSecondSlot });
+
+    expect(nav().pendingReschedule?.newEmployeeId).toBe(marta.id);
+    expect(nav().pendingReschedule?.newStartTime).toEqual(new Date("2026-03-03T13:30:00"));
+  });
+
+  it("widok tygodnia: chwyt w dolnej połowie i puszczenie bez ruchu nie otwiera okna", () => {
+    const { container } = render(<CalendarPage view="week" />);
+    const source = card(container, ewaVisit.id);
+
+    dragAndDrop(source, source, { clientY: grabSecondSlot.clientY, grab: grabSecondSlot });
+
+    expect(nav().rescheduleDialogOpen).toBe(false);
+    expect(nav().draggedEvent).toBeNull();
+  });
+
+  it("widok tygodnia: chwyt w dolnej połowie, upuszczenie na slot czwartku 14:00 — start 13:30", () => {
+    const { container } = render(<CalendarPage view="week" />);
+
+    dragAndDrop(card(container, ewaVisit.id), weekSlot(container, "2026-03-05T14:00:00"), { grab: grabSecondSlot });
+
+    expect(nav().pendingReschedule?.newEmployeeId).toBe(ewa.id);
+    expect(nav().pendingReschedule?.newStartTime).toEqual(new Date("2026-03-05T13:30:00"));
+  });
+});
+
+describe("Odmowa upuszczenia — cała wizyta w grafiku, bez blokad, nie w przeszłości", () => {
+  const martaBlock = (start: string, end: string, employeeId = marta.id): TimeBlock => ({
+    id: `tb-${employeeId}-${start}`,
+    employeeId,
+    startTime: new Date(start),
+    endTime: new Date(end),
+    blockType: "break",
+    reason: null,
+    createdAt: new Date(),
+  });
+
+  it("widok dnia: wizyta 60 min na ostatni slot przed końcem grafiku (16:30) — odmowa; 16:00 przyjęte", () => {
+    const { container } = render(<CalendarPage view="day" />);
+    const source = card(container, ewaVisit.id);
+
+    expect(dragAndDrop(source, daySlot(container, ewa.id, "2026-03-03T16:30:00")).dropAllowed).toBe(false);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+
+    expect(dragAndDrop(source, daySlot(container, ewa.id, "2026-03-03T16:00:00")).dropAllowed).toBe(true);
+    expect(nav().pendingReschedule?.newStartTime).toEqual(new Date("2026-03-03T16:00:00"));
+  });
+
+  it("widok dnia: blokada na drugiej połowie wizyty — odmowa, choć slot startu jest wolny", () => {
+    const block = martaBlock("2026-03-03T14:30:00", "2026-03-03T15:00:00");
+    const { container } = render(<CalendarPage view="day" timeBlocks={[block]} />);
+
+    const { dropAllowed } = dragAndDrop(card(container, ewaVisit.id), daySlot(container, marta.id, "2026-03-03T14:00:00"));
+
+    expect(dropAllowed).toBe(false);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+  });
+
+  it("widok dnia: nowy start w przeszłości — odmowa", () => {
+    vi.setSystemTime(new Date("2026-03-03T12:10:00"));
+    const { container } = render(<CalendarPage view="day" />);
+    const source = card(container, martaVisit.id);
+
+    expect(dragAndDrop(source, daySlot(container, marta.id, "2026-03-03T12:00:00")).dropAllowed).toBe(false);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+
+    expect(dragAndDrop(source, daySlot(container, marta.id, "2026-03-03T12:30:00")).dropAllowed).toBe(true);
+    expect(nav().pendingReschedule?.newStartTime).toEqual(new Date("2026-03-03T12:30:00"));
+  });
+
+  it("widok tygodnia: blokada czasu pracownika wizyty — odmowa, także na drugiej połowie wizyty", () => {
+    const block = martaBlock("2026-03-05T14:00:00", "2026-03-05T15:00:00", ewa.id);
+    const { container } = render(<CalendarPage view="week" timeBlocks={[block]} />);
+    const source = card(container, ewaVisit.id);
+
+    expect(dragAndDrop(source, weekSlot(container, "2026-03-05T14:00:00")).dropAllowed).toBe(false);
+    expect(dragAndDrop(source, weekSlot(container, "2026-03-05T13:30:00")).dropAllowed).toBe(false);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+
+    // Tuż przed blokadą: 13:00–14:00 mieści się
+    expect(dragAndDrop(source, weekSlot(container, "2026-03-05T13:00:00")).dropAllowed).toBe(true);
+    expect(nav().pendingReschedule?.newStartTime).toEqual(new Date("2026-03-05T13:00:00"));
+  });
+
+  it("widok tygodnia: blokada innego pracownika nie odmawia", () => {
+    const block = martaBlock("2026-03-05T14:00:00", "2026-03-05T15:00:00", marta.id);
+    const { container } = render(<CalendarPage view="week" timeBlocks={[block]} />);
+
+    expect(dragAndDrop(card(container, ewaVisit.id), weekSlot(container, "2026-03-05T14:00:00")).dropAllowed).toBe(true);
+  });
+
+  it("widok tygodnia: wizyta wychodząca poza grafik (16:30 + 60 min) — odmowa", () => {
+    const { container } = render(<CalendarPage view="week" />);
+
+    const { dropAllowed } = dragAndDrop(card(container, ewaVisit.id), weekSlot(container, "2026-03-04T16:30:00"));
+
+    expect(dropAllowed).toBe(false);
+    expect(nav().rescheduleDialogOpen).toBe(false);
+  });
+
+  it("widok tygodnia: dzień w przeszłości (poniedziałek) — odmowa", () => {
+    const { container } = render(<CalendarPage view="week" />);
+
+    const { dropAllowed } = dragAndDrop(card(container, ewaVisit.id), weekSlot(container, "2026-03-02T10:00:00"));
 
     expect(dropAllowed).toBe(false);
     expect(nav().rescheduleDialogOpen).toBe(false);

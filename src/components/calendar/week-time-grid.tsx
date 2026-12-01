@@ -5,9 +5,9 @@ import { getWeekDays, isSameDay } from "@/lib/date-utils";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
-import { getDropSlotIndex } from "./drop-slot";
+import { canMoveAppointmentTo, getDropSlotIndex, getDurationMinutes, getGrabSlotOffset } from "./drop-slot";
 import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
-import { getFreeEmployeeIds, isSlotPast, isWithinWorkingHours } from "./slot-availability";
+import { getFreeEmployeeIds, isSlotPast } from "./slot-availability";
 
 interface WeekTimeGridProps {
   weekStart: Date;
@@ -212,26 +212,34 @@ export function WeekTimeGrid({
   // Slot highlighted under a dragged appointment (hover styles do not apply during a native drag)
   const [dropTarget, setDropTarget] = useState<{ dayIdx: number; index: number } | null>(null);
 
-  // The day column takes the drop (a card covering the slot still gives the slot under the
-  // pointer). The appointment keeps its employee, so the day view's rules are checked for
-  // that employee: working hours (a day off included) and their time blocks.
+  // Slots between the dragged card's top edge and the point where it was grabbed (see the
+  // day view). A ref: read on every dragover, never drawn.
+  const grabSlotsRef = useRef(0);
+  const handleColumnDragStartCapture = (e: React.DragEvent<HTMLElement>) => {
+    grabSlotsRef.current = getGrabSlotOffset(e, slotHeight);
+  };
+
+  // The day column takes the drop (a card covering the slot still gives the slot the dragged
+  // card's top moves to). The appointment keeps its employee, so the day view's rules are
+  // checked for that employee over the whole visit: working hours (a day off included), their
+  // time blocks, and no start in the past.
   const getDropTime = (e: React.DragEvent<HTMLElement>, day: Date, dayBlocks: TimeBlock[]) => {
     if (!draggedEvent || !onDrop) return null;
-    const index = getDropSlotIndex(e, slotHeight, timeSlots.length);
+    const index = getDropSlotIndex(e, slotHeight, timeSlots.length, grabSlotsRef.current);
     const slot = index === null ? undefined : timeSlots[index];
     if (index === null || !slot) return null;
     const time = new Date(day);
     time.setHours(slot.time.getHours(), slot.time.getMinutes(), 0, 0);
-    const end = time.getTime() + slotDuration * 60 * 1000;
     const employeeId = draggedEvent.employeeId;
-    const blocked = dayBlocks.some(
-      (b) =>
-        b.employeeId === employeeId &&
-        new Date(b.startTime).getTime() < end &&
-        new Date(b.endTime).getTime() > time.getTime()
-    );
-    if (blocked || !isWithinWorkingHours(employeeId, time, workSchedules)) return null;
-    return { index, time, employeeId };
+    const allowed = canMoveAppointmentTo({
+      employeeId,
+      start: time,
+      durationMinutes: getDurationMinutes(draggedEvent),
+      workSchedules,
+      timeBlocks: dayBlocks,
+      now: new Date(),
+    });
+    return allowed ? { index, time, employeeId } : null;
   };
 
   const handleColumnDragOver = (e: React.DragEvent<HTMLElement>, day: Date, dayIdx: number, dayBlocks: TimeBlock[]) => {
@@ -396,6 +404,7 @@ export function WeekTimeGrid({
               className={`flex-1 min-w-[120px] border-r border-border last:border-r-0 relative ${
                 isToday ? "bg-primary/5" : ""
               }`}
+              onDragStartCapture={handleColumnDragStartCapture}
               onDragOver={(e) => handleColumnDragOver(e, day, dayIdx, dayBlocks)}
               onDragLeave={handleColumnDragLeave}
               onDrop={(e) => handleColumnDrop(e, day, dayBlocks)}
