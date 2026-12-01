@@ -103,15 +103,28 @@ export function weekdayOfDayKey(dayKey: string): number {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
+/** Doba ma 1440 minut; 1440 („24:00”) to północ dnia następnego. */
+const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
+
 /**
- * Chwila, w której w salonie zaczyna się dzień `dayKey` (00:00 czasu salonu).
- * Przesunięcie strefy liczymy z zegara salonu w pobliżu tej chwili; druga
- * iteracja poprawia wynik, gdy zgadnięcie wypadło po drugiej stronie zmiany
- * czasu. Zmiana czasu w Polsce jest o 2:00/3:00, więc północ zawsze istnieje.
+ * Chwila, w której zegar salonu w dniu `dayKey` pokazuje `minutes` minut od
+ * północy (np. 540 → 09:00 czasu salonu). Do zamiany godzin grafiku na chwile
+ * po stronie serwera: `salonDayStart(d) + minuty` myli się o godzinę w dni
+ * zmiany czasu dla godzin po 02:00.
+ *
+ * Przesunięcie strefy liczymy z zegara salonu w pobliżu szukanej chwili; druga
+ * iteracja poprawia wynik, gdy pierwsze zgadnięcie wypadło po drugiej stronie
+ * zmiany czasu. Godziny, których w salonie nie ma albo są dwa razy (02:00–03:00
+ * w dni zmiany czasu), dostają przesunięcie sprzed lub po zmianie — grafik
+ * salonu tych godzin nie używa. 1440 (koniec zmiany „24:00”) daje północ
+ * następnego dnia.
  */
-export function salonDayStart(dayKey: string): Date {
+export function salonWallClockToInstant(dayKey: string, minutes: number): Date {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > MINUTES_PER_DAY) {
+    throw new RangeError(`Niepoprawna liczba minut: ${minutes}`);
+  }
   const { year, month, day } = requireDayKey(dayKey);
-  const wallClockAsUtc = Date.UTC(year, month - 1, day);
+  const wallClockAsUtc = Date.UTC(year, month - 1, day, 0, minutes);
 
   const offsetAt = (instant: number): number => {
     const p = salonClockParts(new Date(instant));
@@ -123,4 +136,12 @@ export function salonDayStart(dayKey: string): Date {
   const corrected = wallClockAsUtc - offsetAt(instant);
   if (corrected !== instant) instant = corrected;
   return new Date(instant);
+}
+
+/**
+ * Chwila, w której w salonie zaczyna się dzień `dayKey` (00:00 czasu salonu).
+ * Zmiana czasu w Polsce jest o 2:00/3:00, więc północ zawsze istnieje.
+ */
+export function salonDayStart(dayKey: string): Date {
+  return salonWallClockToInstant(dayKey, 0);
 }
