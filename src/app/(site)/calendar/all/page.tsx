@@ -10,6 +10,7 @@ import { TimeGrid } from "@/components/calendar/time-grid";
 import { Button } from "@/components/ui/button";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { rescheduleNotificationDescription } from "@/lib/reschedule-notification-result";
 import type { Appointment, CalendarEvent, Employee } from "@/types/calendar";
 
 export default function CalendarAllPage() {
@@ -209,16 +210,16 @@ export default function CalendarAllPage() {
           startTime: newStartTime.toISOString(),
           endTime: newEndTime.toISOString(),
           employeeId: newEmployeeId,
+          notifyClient,
         }),
       });
 
       const data = await response.json();
 
       if (data.success) {
+        // Opis według faktycznego wyniku wysyłki z API, nie według zaznaczenia w oknie.
         toast.success("Wizyta została przeniesiona", {
-          description: notifyClient
-            ? "Klient zostanie powiadomiony o zmianie terminu"
-            : undefined,
+          description: rescheduleNotificationDescription(notifyClient, data.clientNotification),
         });
         // Refresh appointments
         fetchAppointments();
