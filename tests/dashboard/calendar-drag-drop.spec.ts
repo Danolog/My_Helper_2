@@ -130,12 +130,20 @@ async function clickNext(page: Page) {
  * Krokowy ruch, żeby Chromium wysłał dragover nad kolumną przed drop.
  */
 async function dragCardTo(page: Page, card: ReturnType<Page['locator']>, to: { x: number; y: number }, grabY = 10) {
+  // Po zamknięciu okna potwierdzenia Radix zdejmuje pointer-events: none z <body> dopiero po
+  // odmontowaniu okna. Wciśnięcie myszy w tej chwili nie trafia w kartę i przeciąganie nie rusza.
+  await expect(page.getByRole('dialog'), 'żadne okno nie zasłania kalendarza').toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents), { message: '<body> przyjmuje mysz' })
+    .not.toBe('none');
   const box = await card.boundingBox();
   expect(box, 'karta wizyty ma wymiary na ekranie').not.toBeNull();
   const from = { x: box!.x + 16, y: box!.y + grabY };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x, from.y + 5, { steps: 2 });
+  // dragstart doszedł do karty (useDraggable przyciemnia przeciąganą kartę)
+  await expect(card, 'przeciąganie karty się zaczęło').toHaveClass(/opacity-50/);
   await page.mouse.move(to.x, to.y, { steps: 10 });
   await page.mouse.up();
 }
