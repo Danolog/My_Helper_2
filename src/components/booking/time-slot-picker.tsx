@@ -20,7 +20,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { formatDateDisplay, calcEndTime, getTodayStr } from "./types";
+import { publicSlotsWindow } from "@/lib/public-slots-window";
+import { formatDateDisplay, calcEndTime } from "./types";
 import type { AvailableSlotsData } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -66,7 +67,8 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
     },
     ref
   ) {
-    const todayStr = getTodayStr();
+    // Okno dat jak na serwerze (strefa salonu): od dziś do dziś + 90 dni.
+    const { from: todayStr, to: maxDateStr } = publicSlotsWindow();
 
     return (
       <Card ref={ref} className="mb-6" data-testid="booking-step-datetime">
@@ -114,6 +116,7 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                     type="date"
                     value={selectedDate}
                     min={todayStr}
+                    max={maxDateStr}
                     onChange={(e) => onDateChange(e.target.value)}
                     className="flex-1"
                     data-testid="booking-date-input"
@@ -122,7 +125,7 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                     variant="outline"
                     size="icon"
                     onClick={() => onNavigateDate(1)}
-                    disabled={!selectedDate}
+                    disabled={!selectedDate || selectedDate >= maxDateStr}
                     data-testid="date-next-btn"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -177,48 +180,6 @@ export const TimeSlotPicker = forwardRef<HTMLDivElement, TimeSlotPickerProps>(
                     </div>
                   ) : slotsData ? (
                     <div>
-                      {/* Work hours info */}
-                      <div className="flex items-center gap-2 mb-3 text-sm text-muted-foreground">
-                        <Clock className="h-4 w-4" />
-                        <span>
-                          Godziny pracy: {slotsData.workStart} -{" "}
-                          {slotsData.workEnd}
-                        </span>
-                      </div>
-
-                      {/* Blocked ranges */}
-                      {slotsData.blockedRanges &&
-                        slotsData.blockedRanges.length > 0 && (
-                          <div
-                            className="mb-4 p-3 bg-warning/10 rounded-md border border-warning/30"
-                            data-testid="blocked-ranges-info"
-                          >
-                            <p className="text-xs font-medium text-warning mb-1">
-                              Zajęte terminy:
-                            </p>
-                            {slotsData.blockedRanges.map((range, i) => (
-                              <div
-                                key={i}
-                                className="text-xs text-warning flex items-center gap-1 mb-0.5"
-                              >
-                                <span className="w-1.5 h-1.5 rounded-full bg-destructive inline-block" />
-                                {range.start} - {range.end}
-                                <span className="text-warning">
-                                  (
-                                  {range.type === "appointment"
-                                    ? "wizyta"
-                                    : range.type === "vacation"
-                                      ? "urlop"
-                                      : range.type === "break"
-                                        ? "przerwa"
-                                        : range.label}
-                                  )
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
                       {/* Time slot grid */}
                       <div
                         className="grid grid-cols-4 gap-2"

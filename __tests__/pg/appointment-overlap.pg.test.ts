@@ -11,6 +11,7 @@
  * - zakleszczenie przy sprawdzaniu EXCLUDE (40P01, main `db71a43`): przepis na
  *   pewne 40P01 + wyścigi w pętli (PUT, POST, pakiet, zadatek) — zero 500;
  * - wolne terminy pod rolą aplikacji: pracownik salonu A zapytany z salonId = B → 404;
+ *   gość dostaje same wolne godziny, właściciel pełną odpowiedź (godziny w strefie salonu);
  * - publiczny katalog (GET salons/[id], usługa, profil pracownika): dane salonu A
  *   niewidoczne pod adresem salonu B, bez settingsJson/ownerId, zły format id → 400;
  * - galeria salonu (GET salons/[id]/gallery, forSalon): zdjęcia A, nie D; filtr
@@ -63,6 +64,7 @@ import {
   user,
   workSchedules,
 } from "@/lib/schema";
+import { addDaysToDayKey, dayKeyInSalonZone, salonDayStart, weekdayOfDayKey } from "@/lib/salon-clock";
 import { sendBookingConfirmationSms } from "@/lib/sms";
 // Godzina `hh:mm` w dniu `day` (UTC) marca 2099 r.; dzień spoza 1–31 = wyjątek (CI @ cf2ee2e: 2099-03-32).
 import { at, dayRange } from "./pg-dates";
@@ -1000,12 +1002,18 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
     });
   });
 
-  // Publiczne wolne terminy przez forSalon(salonId z zapytania), pod rolą
-  // aplikacji. Salon B istnieje tylko po to, żeby zapytać o pracownika salonu A
-  // w kontekście cudzego salonu. Daty w kwietniu 2099 (testy wyżej: marzec);
-  // trasa liczy dzień w czasie lokalnym, więc terminy wizyt też lokalnie (bez Z).
-  describe("GET /api/available-slots (publiczne, forSalon)", () => {
-    const DATE = "2099-04-15";
+  // Wolne terminy przez forSalon(salonId z zapytania), pod rolą aplikacji.
+  // Salon B istnieje tylko po to, żeby zapytać o pracownika salonu A
+  // w kontekście cudzego salonu. Widok publiczny przyjmuje tylko daty od dziś
+  // do dziś + 90 dni, więc dzień to najbliższa środa za co najmniej tydzień
+  // (w środę nie ma zmiany czasu, więc 10:00 = początek doby + 10 h). Trasa
+  // liczy na zegarze salonu (Europe/Warsaw) — wynik nie zależy od strefy CI.
+  describe("GET /api/available-slots (forSalon, widok publiczny i salonu)", () => {
+    const WEDNESDAY = 3;
+    let DATE = addDaysToDayKey(dayKeyInSalonZone(new Date()), 7);
+    while (weekdayOfDayKey(DATE) !== WEDNESDAY) DATE = addDaysToDayKey(DATE, 1);
+    const HOUR_MS = 60 * 60 * 1000;
+    const warsawAt = (hours: number) => new Date(salonDayStart(DATE).getTime() + hours * HOUR_MS).toISOString();
     let salonBId = "";
 
     async function slots(querySalonId: string) {
@@ -1019,7 +1027,11 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
         body: (await res.json()) as {
           success: boolean;
           error?: string;
-          data?: { dayOff: boolean; slots: { time: string }[] };
+          data?: {
+            dayOff: boolean;
+            slots: { time: string }[];
+            blockedRanges?: { start: string; end: string; type: string }[];
+          };
         },
       };
     }
@@ -1032,11 +1044,15 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
       salonBId = salonB!.id;
       await db.insert(workSchedules).values({
         employeeId,
-        dayOfWeek: new Date(`${DATE}T00:00:00`).getDay(),
+        dayOfWeek: WEDNESDAY,
         startTime: "09:00",
         endTime: "17:00",
       });
-      await insertAppt(`${DATE}T10:00:00`, `${DATE}T11:00:00`);
+      await insertAppt(warsawAt(10), warsawAt(11));
+    });
+
+    beforeEach(() => {
+      session.ctx = null;
     });
 
     afterAll(async () => {
@@ -1051,15 +1067,25 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
       expect(res.body).toEqual({ success: false, error: "Employee not found" });
     });
 
-    it("salonId = A → 200 ze slotami pod rolą aplikacji (grafik, wizyta)", async () => {
+    it("gość, salonId = A → 200 z samymi wolnymi slotami (wizyta 10–11 Warszawa zajmuje 10:00)", async () => {
       const res = await slots(salonId);
       expect(res.status, res.body.error).toBe(200);
+      expect(Object.keys(res.body.data!)).toEqual(["date", "duration", "dayOff", "slots"]);
       expect(res.body.data?.dayOff).toBe(false);
       const times = res.body.data!.slots.map((s) => s.time);
       expect(times).toContain("09:00");
       expect(times).toContain("11:00");
-      expect(times).not.toContain("10:00"); // wizyta 10–11 widoczna w kontekście salonu A
+      expect(times).not.toContain("10:00");
       expect(times).not.toContain("10:30");
+    });
+
+    it("właściciel salonu A → pełna odpowiedź; wizyta z bazy to 10:00–11:00 czasu salonu", async () => {
+      session.ctx = owner();
+      const res = await slots(salonId);
+      expect(res.status, res.body.error).toBe(200);
+      expect(res.body.data?.blockedRanges).toEqual([
+        expect.objectContaining({ start: "10:00", end: "11:00", type: "appointment" }),
+      ]);
     });
   });
 
