@@ -71,6 +71,7 @@ const SVC_A_INACTIVE = "66666666-6666-4666-8666-666666666666";
 const SVC_B = "55555555-5555-4555-8555-555555555555";
 const CAT_A = "77777777-7777-4777-8777-777777777777";
 const VAR_A = "88888888-8888-4888-8888-888888888888";
+const EMP_A_INACTIVE = "33333333-3333-4333-8333-333333333333";
 
 const CREATED = new Date("2026-01-01T08:00:00Z");
 const UPDATED = new Date("2026-01-05T08:00:00Z");
@@ -114,7 +115,22 @@ function seed() {
     serviceVariants: [
       { id: VAR_A, serviceId: SVC_A, name: "Długie", priceModifier: "20.00", durationModifier: 15 },
     ],
-    employees: [employeeRow(EMP_A, SALON_A, "Anna"), employeeRow(EMP_B, SALON_B, "Beata")],
+    employees: [
+      employeeRow(EMP_A, SALON_A, "Anna"),
+      { ...employeeRow(EMP_A_INACTIVE, SALON_A, "Ola"), isActive: false },
+      employeeRow(EMP_B, SALON_B, "Beata"),
+    ],
+    // Grafiki (dayOfWeek jak w schemacie: 0 = niedziela, 1 = poniedziałek).
+    workSchedules: [
+      { id: "ws1", employeeId: EMP_A, dayOfWeek: 1, startTime: "09:00", endTime: "17:00" },
+      // Dwie nakładające się zmiany we wtorek → 08:00–19:00.
+      { id: "ws2", employeeId: EMP_A, dayOfWeek: 2, startTime: "08:00", endTime: "12:00" },
+      { id: "ws3", employeeId: EMP_A, dayOfWeek: 2, startTime: "11:00", endTime: "19:00" },
+      // Nieaktywna pracownica w niedzielę — niedziela zostaje zamknięta.
+      { id: "ws4", employeeId: EMP_A_INACTIVE, dayOfWeek: 0, startTime: "10:00", endTime: "14:00" },
+      // Grafik salonu B w środę — nie może trafić do salonu A.
+      { id: "ws5", employeeId: EMP_B, dayOfWeek: 3, startTime: "10:00", endTime: "14:00" },
+    ],
     employeeServices: [
       { employeeId: EMP_A, serviceId: SVC_A },
       // Wadliwe przypisanie do usługi obcego salonu — jawne eq(services.salonId) je odcina.
@@ -162,6 +178,15 @@ const EXPECTED_A = {
     },
   ],
   averageRating: 4.5,
+  workingHours: [
+    { dayOfWeek: 1, opensAt: "09:00", closesAt: "17:00" },
+    { dayOfWeek: 2, opensAt: "08:00", closesAt: "19:00" },
+    { dayOfWeek: 3, opensAt: null, closesAt: null },
+    { dayOfWeek: 4, opensAt: null, closesAt: null },
+    { dayOfWeek: 5, opensAt: null, closesAt: null },
+    { dayOfWeek: 6, opensAt: null, closesAt: null },
+    { dayOfWeek: 0, opensAt: null, closesAt: null },
+  ],
 };
 
 const get = (id: string) =>
@@ -234,12 +259,45 @@ describe("GET /api/salons/[id] — publiczny katalog", () => {
       ["serviceCategories", "serviceCategories.salonId"],
       ["employees", "employees.salonId"],
       ["galleryPhotos", "galleryPhotos.salonId"],
+      ["workSchedules", "employees.salonId"],
     ] as const) {
       expect(byTable(table).length, table).toBeGreaterThan(0);
       for (const q of byTable(table)) expect(whereHasEq(q.where, col, SALON_A), table).toBe(true);
     }
     for (const q of byTable("reviews")) expect(whereHasEq(q.where, "reviews.salonId", SALON_A)).toBe(true);
     for (const q of byTable("employeeServices")) expect(whereHasEq(q.where, "services.salonId", SALON_A)).toBe(true);
+  });
+
+  it("godziny pracy: jedno zapytanie o grafiki, tylko aktywni pracownicy salonu", async () => {
+    await get(SALON_A);
+    const scheduleQueries = selectCalls.filter((c) => c.table === "workSchedules");
+    expect(scheduleQueries).toHaveLength(1);
+    expect(scheduleQueries[0]!.joins).toEqual(["employees"]);
+    expect(whereHasEq(scheduleQueries[0]!.where, "employees.salonId", SALON_A)).toBe(true);
+    expect(whereHasEq(scheduleQueries[0]!.where, "employees.isActive", true)).toBe(true);
+  });
+
+  it("godziny pracy bez danych pracowników: zapytanie i odpowiedź tylko z dniami i godzinami", async () => {
+    const body = await (await get(SALON_A)).json();
+    expect(columnsReadFrom("workSchedules")).toEqual([
+      ["workSchedules.dayOfWeek", "workSchedules.startTime", "workSchedules.endTime", "employees.isActive"],
+    ]);
+    for (const day of body.data.workingHours) {
+      expect(Object.keys(day).sort()).toEqual(["closesAt", "dayOfWeek", "opensAt"]);
+    }
+  });
+
+  it("godziny pracy: salon bez grafików → pusta lista (sekcja ukryta)", async () => {
+    tables.workSchedules = tables.workSchedules!.filter((s) => s.employeeId !== EMP_A);
+    const body = await (await get(SALON_A)).json();
+    expect(body.data.workingHours).toEqual([]);
+  });
+
+  it("godziny pracy: grafik salonu B nie przecieka do A i odwrotnie", async () => {
+    const b = await (await get(SALON_B)).json();
+    expect(b.data.workingHours.filter((d: { opensAt: string | null }) => d.opensAt !== null)).toEqual([
+      { dayOfWeek: 3, opensAt: "10:00", closesAt: "14:00" },
+    ]);
   });
 
   it("forSalon wołany raz, z id z URL; jedna transakcja", async () => {

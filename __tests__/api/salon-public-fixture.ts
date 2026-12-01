@@ -300,6 +300,7 @@ export const schemaMock = {
   employeeServicePrices: createTable("employeeServicePrices"),
   galleryPhotos: createTable("galleryPhotos"),
   clients: createTable("clients"),
+  workSchedules: createTable("workSchedules"),
 };
 
 const node = (type: string) => vi.fn((...args: unknown[]) => ({ type, args }));

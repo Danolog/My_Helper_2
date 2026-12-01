@@ -5,7 +5,8 @@ import { validateBody, updateSalonSchema, isValidUuid } from "@/lib/api-validati
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
-import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos } from "@/lib/schema";
+import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
+import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
 // GET (katalog, bez sesji) i PUT czytają przez forSalon(id z URL). Polityka RLS
 // `salons` przepuszcza wiersz o id = kontekst, więc salon jest widoczny
 // niezależnie od właściciela: PUT nadal rozróżnia 404 i 403. W katalogu RLS przy
@@ -216,11 +217,26 @@ async function loadSalonDetail(id: string) {
           .from(reviews)
           .where(and(eq(reviews.salonId, id), eq(reviews.status, "approved")));
 
+    // Godziny pracy: jedno zapytanie o grafiki aktywnych pracowników salonu
+    // (work_schedules nie ma salon_id — zakres przez employees z jawnym
+    // eq(salonId)). Do odpowiedzi trafia tylko agregat dni, bez pracowników.
+    const scheduleRows = await tx
+      .select({
+        dayOfWeek: workSchedules.dayOfWeek,
+        startTime: workSchedules.startTime,
+        endTime: workSchedules.endTime,
+        employeeActive: employees.isActive,
+      })
+      .from(workSchedules)
+      .innerJoin(employees, eq(workSchedules.employeeId, employees.id))
+      .where(and(eq(employees.salonId, id), eq(employees.isActive, true)));
+
     return {
       ...salon,
       services: servicesWithVariants,
       categories,
       employees: enrichedEmployees,
+      workingHours: aggregateSalonWorkingHours(scheduleRows),
       averageRating: ratingResult?.avgRating
         ? parseFloat(String(ratingResult.avgRating))
         : null,
