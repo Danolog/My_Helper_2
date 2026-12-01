@@ -1352,7 +1352,8 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
 
    Oczekiwane: `ON_DEMAND`, `SUCCESSFUL`. Inny wynik = stop, bez zmiany.
    Id kopii trafia do wpisu z kroku 5. Potem sesja główna przekazuje
-   właścicielowi parametry: id salonu i nową datę w UTC (patrz „Data w UTC”).
+   właścicielowi parametry: id salonu (w Cloud SQL Studio: id albo slug,
+   `docs/runbook-admin-cloud-sql-studio.md`, „Jak wskazać salon”) i nową datę w UTC (patrz „Data w UTC”).
 
 2. **Otwarcie transakcji i odczyt przed zmianą** (właściciel, w sesji `psql`
    z bloku połączenia z zapisem wyżej):
@@ -1410,8 +1411,9 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
    ```
 
    Oczekiwane: jeden wiersz z nową datą oraz `po_teraz = t`,
-   `po_starej = t` i `okres_rowny = t`. Wtedy `COMMIT;`. Każda rozbieżność, także `f` albo
-   pusta wartość w `po_teraz` lub `po_starej`, = `ROLLBACK;` i stop.
+   `po_starej = t` i `okres_rowny = t`. Wtedy `COMMIT;`. Każda rozbieżność,
+   także `f` albo pusta wartość w `po_teraz`, `po_starej` lub `okres_rowny`,
+   = `ROLLBACK;` i stop.
    `po_teraz = f` oznacza datę w przeszłości (np. literówka w roku), która po
    `COMMIT;` od razu przełączyłaby salon w tryb tylko do odczytu. Po `COMMIT;` wyjście z `psql`, a proxy zamyka
    `kill %1`. Właściciel przekazuje sesji głównej tylko starą datę, nową datę

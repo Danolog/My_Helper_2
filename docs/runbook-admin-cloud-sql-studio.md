@@ -58,7 +58,7 @@ Uwaga: jako właściciel omijasz RLS także przy zapisie. **Każda zmiana musi m
 | Przedłużenie triala (zapytanie 2) | CTO (9a „Kto”) | tak, krok 1 z 9a (sesja główna, `gcloud`, bez połączenia z bazą) | tak, krok 5 z 9a |
 | Zmiana planu (zapytanie 3), wyłączenie (4a), włączenie (4b) | CTO, tak jak przy przedłużeniu (9a obejmuje przedłużenie; reszta zmian subskrypcji idzie tą samą drogą, dopóki nie ma osobnej decyzji) | tak, jak krok 1 z 9a. Propozycja: przy zmianie jednego wiersza zastąpić kopię starymi wartościami we wpisie i PITR (7 dni); to decyzja Darka i CTO, obowiązuje dopiero po zapisie w 9a | tak, sekcja 6 |
 
-Odczyt (zapytania 0, 1, A, 5) nie wymaga decyzji CTO, kopii ani wpisu o zmianie. Odczyt hasła z `postgres-url` ma zawsze wpis w rejestrze 9c.
+Odczyt (zapytania 0, 1, A, B) nie wymaga decyzji CTO, kopii ani wpisu o zmianie. Odczyt hasła z `postgres-url` ma zawsze wpis w rejestrze 9c.
 
 Ta sama reguła co w 9a: sesja główna i agenci nie łączą się z bazą ani nie uruchamiają zapytań; Studio uruchamia właściciel. Sesja główna robi kopię (jeśli wymagana) i wpis w dzienniku.
 
@@ -77,6 +77,7 @@ Nie otwieraj podglądu tabel (`clients`, `appointments` i innych z danymi klient
 Jak wskazać salon: w każdym zapytaniu jest jedno miejsce `'<SLUG>'` (adres salonu, np. z `/s/<slug>`). Slug jest unikalny, więc podzapytanie zwraca jeden salon albo błąd.
 
 - Po nazwie (znajdź slug): zapytanie 0.
+- Po id salonu (tak przekazuje parametr 9a krok 1): zamień `(SELECT id FROM salons WHERE slug = '<SLUG>')` na `'<ID_SALONU>'`. Błędne id daje 0 wierszy, nie wszystkie salony.
 - Po e-mailu właściciela: zamień `(SELECT id FROM salons WHERE slug = '<SLUG>')` na
   `(SELECT s.id FROM salons s JOIN "user" u ON u.id = s.owner_id WHERE lower(u.email) = lower('<EMAIL>'))`. Jedno konto = jeden salon (`salons_owner_id_uq`), e-mail konta jest unikalny.
 
@@ -116,7 +117,7 @@ ORDER BY name;
 
 ### 1. Lista salonów: plan, status, koniec triala, dostęp
 
-Odpowiednik `listSalonPlansForAdmin` (`/admin/plany`), z dodatkiem wyliczonego dostępu (reguły z tabeli w sekcji 3). Kolumna `wiersz` mówi, z którego wiersza liczony jest stan (bieżący albo najnowszy).
+Odpowiednik `listSalonPlansForAdmin` (`/admin/plany`), z dodatkiem wyliczonego dostępu (reguły z tabeli w sekcji 3). Stan liczony jest z wiersza bieżącego (`trialing`/`active`), a bez niego z najnowszego, jak w `pickSalonAccessRow`.
 
 ```sql
 SELECT s.name,
@@ -278,14 +279,18 @@ WHERE id = (
   ORDER BY created_at DESC, id DESC
   LIMIT 1
 )
+  AND status = 'canceled'
+  AND stripe_subscription_id IS NULL
 RETURNING id, status, trial_ends_at, current_period_end, canceled_at;
 
 ROLLBACK;  -- po sprawdzeniu zmień na COMMIT; i uruchom blok jeszcze raz
 ```
 
+Warunki `status` i `stripe_subscription_id` są powtórzone poza podzapytaniem celowo: przy równoległej zmianie wiersza Postgres sprawdza ponownie tylko warunki zewnętrznego `WHERE`, nie podzapytania.
+
 Włączenie zawsze jako okres próbny. Stanu „opłacony ręcznie” (`active` bez Stripe) nie ustawiamy w SQL: nie ma go w kodzie ani w gotowych zapytaniach. Taka potrzeba = pytanie do CTO, nie ręcznie pisany UPDATE.
 
-### 5. Podgląd salonu (bez danych osobowych klientów)
+### B. Podgląd salonu (bez danych osobowych klientów)
 
 Dane salonu i same liczby. Nie ma tu żadnej kolumny z tabeli klientów.
 
@@ -331,7 +336,7 @@ Zmiana w Studio nie zostawia śladu w logach aplikacji (trasa administratora log
 Dziś: logowanie jako `myhelper_svc` (login aplikacji z pełnym zapisem) przez hasło z `postgres-url`. Akceptowalne przy zerze prawdziwych salonów i warunkach z sekcji 1, nie przed pierwszym prawdziwym salonem. Plan docelowy (rekomendacja Ryana, PR #623):
 
 1. **Logowanie IAM** zamiast hasła: flaga instancji `cloudsql.iam_authentication=on` i użytkownik IAM (`CLOUD_IAM_USER`) dla osobnego konta administratora Google, nie konta zalogowanego na Macu, na którym pracują agenci. Odpada hasło, schowek i odczyt `postgres-url`.
-2. **Rola `myhelper_admin`** (NOLOGIN, NOBYPASSRLS) z minimalnymi prawami: `SELECT` na `salons` i `subscription_plans`; `SELECT` i `UPDATE` tylko na kolumnach `status, trial_ends_at, current_period_start, current_period_end, canceled_at, plan_id` w `salon_subscriptions`; polityki RLS `TO myhelper_admin USING (true)` na tych trzech tabelach. Bez praw do `clients`, `appointments` i innych tabel z danymi klientów; liczniki z zapytania 5 przez funkcję `SECURITY DEFINER` zwracającą same liczby. Wtedy zasada RODO jest egzekwowana przez bazę.
+2. **Rola `myhelper_admin`** (NOLOGIN, NOBYPASSRLS) z minimalnymi prawami: `SELECT` na `salons` i `subscription_plans`; `SELECT` i `UPDATE` tylko na kolumnach `status, trial_ends_at, current_period_start, current_period_end, canceled_at, plan_id` w `salon_subscriptions`; polityki RLS `TO myhelper_admin USING (true)` na tych trzech tabelach. Bez praw do `clients`, `appointments` i innych tabel z danymi klientów; liczniki z zapytania B przez funkcję `SECURITY DEFINER` zwracającą same liczby. Wtedy zasada RODO jest egzekwowana przez bazę.
 3. **pgaudit** (flaga `cloudsql.enable_pgaudit`, restart instancji), włączony na poziomie roli: `ALTER ROLE myhelper_admin SET pgaudit.log = 'write, ddl'`. Zapisuje treść zapytań tej roli, więc zastępuje ręczny wpis jako dowód zmiany (wpis w #121 zostaje jako decyzja). Dodatkowo audyt Data Access dla `cloudsql.googleapis.com` (zakres wpisów sprawdzić w dokumentacji Cloud SQL przed włączeniem).
 4. Zakres: migracja (rola, polityki, funkcja) i zmiana flag instancji produkcyjnej, więc pełny proces z Ethanem i zgoda Darka, razem z decyzją o osobnym koncie administratora GCP.
 
