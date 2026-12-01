@@ -52,27 +52,30 @@ const WEEKLY_TYPE_ICONS: Record<string, React.ElementType> = {
   warning: AlertTriangle,
 };
 
-const WEEKLY_TYPE_COLORS: Record<string, string> = {
-  strategy: "text-indigo-600 dark:text-indigo-400",
-  staffing: "text-purple-600 dark:text-purple-400",
-  marketing: "text-pink-600 dark:text-pink-400",
+// Typ rekomendacji rozróżniają ikona i lewy pasek w kolorze tokenu; sama karta ma jedną
+// powierzchnię (--card z ramką --border) dla wszystkich typów, więc tekst zawsze stoi na
+// tym samym tle (pary tekst/--card sprawdza __tests__/lib/theme-contrast.test.ts).
+export const WEEKLY_TYPE_COLORS: Record<string, string> = {
+  strategy: "text-primary",
+  staffing: "text-info",
+  marketing: "text-chart-4",
   revenue: "text-success",
   preparation: "text-warning",
   warning: "text-destructive",
 };
 
-const WEEKLY_TYPE_BG: Record<string, string> = {
-  strategy: "bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800",
-  staffing: "bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800",
-  marketing: "bg-pink-50 dark:bg-pink-950/30 border-pink-200 dark:border-pink-800",
-  revenue: "bg-success/10 border-success/40",
-  preparation: "bg-warning/10 border-warning/40",
-  warning: "bg-destructive/10 border-destructive/40",
+export const WEEKLY_TYPE_ACCENT: Record<string, string> = {
+  strategy: "border-l-primary",
+  staffing: "border-l-info",
+  marketing: "border-l-chart-4",
+  revenue: "border-l-success",
+  preparation: "border-l-warning",
+  warning: "border-l-destructive",
 };
 
 // Opaque surface (10% of the token mixed into --card), same pattern as STATUS_STYLES in
-// dashboard-types.ts: the badge sits on a row tinted with bg-<type>/10, and a translucent
-// badge would stack two tints and drop below 4.5:1 in the dark theme. The explicit hover:
+// dashboard-types.ts: the badge colour does not depend on what lies under it, so it keeps
+// 4.5:1 in both themes on the --card row. The explicit hover:
 // repeats the surface because Badge variant="secondary" brings hover:bg-secondary/80.
 // Contrast is pinned in __tests__/lib/theme-contrast.test.ts, which reads these classes.
 export const PRIORITY_BADGE_STYLES: Record<string, string> = {
@@ -128,9 +131,9 @@ export function WeeklyRecommendations() {
 
   if (loading) {
     return (
-      <Card className="mb-6 border-indigo-200 dark:border-indigo-800 bg-gradient-to-r from-indigo-50/50 to-transparent dark:from-indigo-950/20">
+      <Card className="mb-6">
         <CardContent className="py-8 flex items-center justify-center">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-600 dark:text-indigo-400 mr-3" />
+          <Loader2 className="h-5 w-5 animate-spin text-primary mr-3" />
           <span className="text-sm text-muted-foreground">
             Przygotowuje plan na przyszły tydzień...
           </span>
@@ -158,11 +161,11 @@ export function WeeklyRecommendations() {
     : recommendations.slice(0, 3);
 
   return (
-    <Card className="mb-6 border-indigo-200 dark:border-indigo-800 overflow-hidden" data-testid="weekly-recommendations">
-      <CardHeader className="pb-3 bg-gradient-to-r from-indigo-50/50 to-transparent dark:from-indigo-950/20">
+    <Card className="mb-6 overflow-hidden" data-testid="weekly-recommendations">
+      <CardHeader className="pb-3 border-b border-border">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <CalendarRange className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+            <CalendarRange className="h-5 w-5 text-primary" />
             Plan tygodnia AI
           </CardTitle>
           <Button
@@ -184,19 +187,19 @@ export function WeeklyRecommendations() {
               {summary.weekStart} - {summary.weekEnd}
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="text-center p-2 rounded-lg bg-muted/50">
+              <div className="text-center p-2 rounded-lg bg-muted">
                 <div className="text-lg font-bold">{summary.totalAppointments}</div>
                 <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
                   Wizyt
                 </div>
               </div>
-              <div className="text-center p-2 rounded-lg bg-muted/50">
+              <div className="text-center p-2 rounded-lg bg-muted">
                 <div className="text-lg font-bold">{summary.estimatedRevenue.toFixed(0)} zł</div>
                 <div className="text-[10px] text-muted-foreground uppercase tracking-wider">
                   Szac. przychód
                 </div>
               </div>
-              <div className="text-center p-2 rounded-lg bg-muted/50">
+              <div className="text-center p-2 rounded-lg bg-muted">
                 <div className="text-lg font-bold">
                   {summary.busiestDay || "-"}
                 </div>
@@ -204,7 +207,7 @@ export function WeeklyRecommendations() {
                   {summary.busiestDay ? `Szczyt (${summary.busiestDayCount})` : "Szczyt"}
                 </div>
               </div>
-              <div className="text-center p-2 rounded-lg bg-muted/50">
+              <div className="text-center p-2 rounded-lg bg-muted">
                 <div className="text-lg font-bold">
                   {summary.daysWithNoAppointments}
                 </div>
@@ -230,8 +233,8 @@ export function WeeklyRecommendations() {
                   <div
                     className={`w-full rounded-t transition-all ${
                       day.appointmentCount === 0
-                        ? "bg-muted/40"
-                        : "bg-indigo-400 dark:bg-indigo-500"
+                        ? "bg-border"
+                        : "bg-primary"
                     }`}
                     style={{ height: `${heightPct}%`, minHeight: "4px" }}
                   />
@@ -257,14 +260,16 @@ export function WeeklyRecommendations() {
             {visibleRecommendations.map((rec) => {
               const Icon = WEEKLY_TYPE_ICONS[rec.type] || Info;
               const iconColor = WEEKLY_TYPE_COLORS[rec.type] || "text-muted-foreground";
-              const bgColor = WEEKLY_TYPE_BG[rec.type] || "";
+              const accent = WEEKLY_TYPE_ACCENT[rec.type] || "border-l-border";
               const priorityBadge = PRIORITY_BADGE_STYLES[rec.priority] || "";
               const priorityLabel = PRIORITY_LABELS[rec.priority] || "";
 
               return (
                 <div
                   key={rec.id}
-                  className={`flex items-start gap-3 p-3 rounded-lg border ${bgColor} transition-colors`}
+                  className={`flex items-start gap-3 p-3 rounded-lg border border-border border-l-4 bg-card ${accent} transition-colors`}
+                  data-testid="weekly-recommendation"
+                  data-type={rec.type}
                 >
                   <div className={`mt-0.5 shrink-0 ${iconColor}`}>
                     <Icon className="h-4 w-4" />

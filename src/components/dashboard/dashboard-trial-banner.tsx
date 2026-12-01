@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AlertTriangle, Timer, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { trialTone } from "@/components/subscription/trial-tone";
 import { useSubscription } from "@/hooks/use-subscription";
 import { isPlanPurchaseOpen } from "@/lib/features";
 
@@ -12,35 +13,29 @@ export function DashboardTrialBanner() {
   if (!isTrialing || trialDaysRemaining === null) return null;
 
   const purchaseOpen = isPlanPurchaseOpen();
+  const isNearEnd = trialDaysRemaining <= 3;
+  const tone = trialTone(isNearEnd);
 
   return (
-    <div className={`flex items-center gap-3 p-4 rounded-lg border mb-6 ${
-      trialDaysRemaining <= 3
-        ? "bg-amber-50 border-amber-200 dark:bg-amber-950/20 dark:border-amber-800"
-        : "bg-blue-50 border-blue-200 dark:bg-blue-950/20 dark:border-blue-800"
-    }`}>
-      {trialDaysRemaining <= 3 ? (
-        <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
+    <div
+      className={`flex items-center gap-3 p-4 rounded-lg mb-6 ${tone.surface}`}
+      data-testid="dashboard-trial-banner"
+      data-tone={isNearEnd ? "near-end" : "normal"}
+    >
+      {isNearEnd ? (
+        <AlertTriangle className={`h-5 w-5 shrink-0 ${tone.icon}`} />
       ) : (
-        <Timer className="h-5 w-5 text-blue-600 shrink-0" />
+        <Timer className={`h-5 w-5 shrink-0 ${tone.icon}`} />
       )}
       <div className="flex-1">
-        <p className={`text-sm font-medium ${
-          trialDaysRemaining <= 3
-            ? "text-amber-800 dark:text-amber-200"
-            : "text-blue-800 dark:text-blue-200"
-        }`}>
-          {trialDaysRemaining <= 3
+        <p className={`text-sm font-semibold ${tone.title}`}>
+          {isNearEnd
             ? `Okres próbny kończy się za ${trialDaysRemaining} ${trialDaysRemaining === 1 ? "dzień" : "dni"}!`
             : `Okres próbny - pozostało ${trialDaysRemaining} ${trialDaysRemaining === 1 ? "dzień" : "dni"}`
           }
         </p>
-        <p className={`text-xs mt-0.5 ${
-          trialDaysRemaining <= 3
-            ? "text-amber-600 dark:text-amber-300"
-            : "text-blue-600 dark:text-blue-300"
-        }`}>
-          {trialDaysRemaining <= 3
+        <p className={`text-sm mt-0.5 ${tone.body}`}>
+          {isNearEnd
             ? purchaseOpen
               ? "Wykup subskrypcję, aby zachować pełny dostęp po okresie próbnym."
               : "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu."
@@ -49,10 +44,10 @@ export function DashboardTrialBanner() {
           }
         </p>
       </div>
-      <Button asChild size="sm" variant={trialDaysRemaining <= 3 ? "default" : "outline"}>
+      <Button asChild size="sm" variant={isNearEnd ? "default" : "outline"}>
         <Link href="/dashboard/subscription">
           <CreditCard className="h-3 w-3 mr-2" />
-          {trialDaysRemaining <= 3
+          {isNearEnd
             ? purchaseOpen ? "Wykup teraz" : "Szczegóły"
             : "Zarządzaj"}
         </Link>

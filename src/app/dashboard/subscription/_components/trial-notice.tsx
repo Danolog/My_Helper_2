@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Timer, CreditCard, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { planOnSaleOr } from "@/lib/plan-catalog";
 import { planPriceText } from "@/lib/plan-price";
@@ -58,6 +59,7 @@ export function TrialNotice({
     Math.max(0, ((totalTrialDays - daysRemaining) / totalTrialDays) * 100),
   );
   const isNearEnd = daysRemaining <= 3;
+  const tone = trialTone(isNearEnd);
   const soldSlug = planOnSaleOr(plan.slug);
   const soldPriceText = priceTextOrNull(allPlans[soldSlug]?.priceMonthly);
   const purchaseOpen = isPlanPurchaseOpen();
@@ -66,37 +68,23 @@ export function TrialNotice({
 
   return (
     <div
-      className={`flex flex-col gap-4 p-4 rounded-lg border ${
-        isNearEnd
-          ? "bg-amber-50 border-amber-200 dark:bg-amber-950/20 dark:border-amber-800"
-          : "bg-blue-50 border-blue-200 dark:bg-blue-950/20 dark:border-blue-800"
-      }`}
+      className={`flex flex-col gap-4 p-4 rounded-lg ${tone.surface}`}
+      data-testid="trial-notice"
+      data-tone={isNearEnd ? "near-end" : "normal"}
     >
       <div className="flex items-start gap-3">
         {isNearEnd ? (
-          <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+          <AlertTriangle className={`h-5 w-5 shrink-0 mt-0.5 ${tone.icon}`} />
         ) : (
-          <Timer className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+          <Timer className={`h-5 w-5 shrink-0 mt-0.5 ${tone.icon}`} />
         )}
         <div className="flex-1">
-          <p
-            className={`text-sm font-medium ${
-              isNearEnd
-                ? "text-amber-800 dark:text-amber-200"
-                : "text-blue-800 dark:text-blue-200"
-            }`}
-          >
+          <p className={`text-sm font-semibold ${tone.title}`}>
             {isNearEnd
-              ? `Okres probny konczy sie za ${daysRemaining} ${daysRemaining === 1 ? "dzien" : "dni"}!`
-              : `Okres probny - pozostalo ${daysRemaining} ${daysRemaining === 1 ? "dzien" : "dni"}`}
+              ? `Okres próbny kończy się za ${daysRemaining} ${daysRemaining === 1 ? "dzień" : "dni"}!`
+              : `Okres próbny - pozostało ${daysRemaining} ${daysRemaining === 1 ? "dzień" : "dni"}`}
           </p>
-          <p
-            className={`text-sm mt-1 ${
-              isNearEnd
-                ? "text-amber-600 dark:text-amber-300"
-                : "text-blue-600 dark:text-blue-300"
-            }`}
-          >
+          <p className={`text-sm mt-1 ${tone.body}`}>
             {isNearEnd
               ? purchaseOpen
                 ? `${readOnlyAfterTrial} Aby zachować pełny dostęp, wykup subskrypcję.`
@@ -110,37 +98,21 @@ export function TrialNotice({
       {/* Trial progress bar */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span
-            className={
-              isNearEnd
-                ? "text-amber-700 dark:text-amber-300"
-                : "text-blue-700 dark:text-blue-300"
-            }
-          >
-            Poczatek: {formatDate(subscription.createdAt)}
+          <span className={tone.body}>
+            Początek: {formatDate(subscription.createdAt)}
           </span>
-          <span
-            className={`font-medium ${isNearEnd ? "text-amber-700 dark:text-amber-300" : "text-blue-700 dark:text-blue-300"}`}
-          >
+          <span className={`font-medium ${tone.body}`}>
             Koniec: {formatDate(subscription.trialEndsAt)}
           </span>
         </div>
         <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
           <div
-            className={`h-2.5 rounded-full transition-all ${
-              isNearEnd ? "bg-amber-500" : "bg-blue-500"
-            }`}
+            className={`h-2.5 rounded-full transition-all ${tone.progress}`}
             style={{ width: `${progressPercent}%` }}
           />
         </div>
         <div className="text-xs text-center">
-          <span
-            className={
-              isNearEnd
-                ? "text-amber-700 dark:text-amber-300"
-                : "text-blue-700 dark:text-blue-300"
-            }
-          >
+          <span className={tone.body}>
             {totalTrialDays - daysRemaining} z {totalTrialDays} dni
             wykorzystanych
           </span>
@@ -166,16 +138,14 @@ export function TrialNotice({
             Wykup subskrypcję
           </Button>
           {soldPriceText && (
-            <span
-              className={`text-xs ${isNearEnd ? "text-amber-600 dark:text-amber-300" : "text-blue-600 dark:text-blue-300"}`}
-            >
+            <span className={`text-xs ${tone.body}`}>
               {soldPriceText} / miesiąc po okresie próbnym
             </span>
           )}
         </div>
       ) : (
         <p
-          className={`text-sm mt-1 ${isNearEnd ? "text-amber-700 dark:text-amber-300" : "text-blue-700 dark:text-blue-300"}`}
+          className={`text-sm mt-1 ${tone.body}`}
           data-testid="trial-purchase-closed"
         >
           {PURCHASE_CLOSED_CONTACT_TEXT}

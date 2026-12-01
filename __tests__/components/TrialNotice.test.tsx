@@ -128,7 +128,7 @@ describe("TrialNotice — zakup zamknięty (wartość z modułu)", () => {
   it("2 dni do końca: zdanie o trybie tylko do odczytu bez wezwania do zakupu", () => {
     renderNotice(nearEndSubscription(), planWithSlug("basic"));
 
-    expect(screen.getByText("Okres probny konczy sie za 2 dni!")).toBeInTheDocument();
+    expect(screen.getByText("Okres próbny kończy się za 2 dni!")).toBeInTheDocument();
     expect(screen.getByText(READ_ONLY_TEXT)).toBeInTheDocument();
     expect(screen.queryByText(/wykup subskrypcję/i)).toBeNull();
     expect(screen.getByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeInTheDocument();
@@ -250,7 +250,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     ).toBeInTheDocument();
   });
 
-  it('2 dni do końca okresu próbnego na planie "pro" 149.00, wiersz "basic" na liście 49.00: komunikat „konczy sie za 2 dni”, wezwanie do zakupu i tekst ceny', () => {
+  it('2 dni do końca okresu próbnego na planie "pro" 149.00, wiersz "basic" na liście 49.00: komunikat „kończy się za 2 dni”, wezwanie do zakupu i tekst ceny', () => {
     renderNotice(
       nearEndSubscription(),
       planWithSlug("pro", "149.00"),
@@ -258,7 +258,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     );
 
     expect(
-      screen.getByText("Okres probny konczy sie za 2 dni!"),
+      screen.getByText("Okres próbny kończy się za 2 dni!"),
     ).toBeInTheDocument();
     expect(
       screen.getByText(`${READ_ONLY_TEXT} Aby zachować pełny dostęp, wykup subskrypcję.`),
@@ -274,5 +274,28 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     });
 
     expect(screen.queryByText(/PLN/)).toBeNull();
+  });
+});
+
+describe("TrialNotice — wygląd na tokenach motywu", () => {
+  it("zwykły stan: powierzchnia --accent z paskiem --primary, bez surowej palety", () => {
+    renderNotice(trialSubscription(), planWithSlug("basic"));
+
+    const notice = screen.getByTestId("trial-notice");
+    expect(notice).toHaveAttribute("data-tone", "normal");
+    expect(notice.className).toContain("bg-accent");
+    expect(notice.className).toContain("border-l-primary");
+    expect(notice.outerHTML).not.toMatch(/\b(?:bg|text|border)-(?:blue|amber|indigo)-\d/);
+  });
+
+  it("ostatnie dni: wyspa --warning z pełną ramką, nagłówek w kolorze ostrzeżenia", () => {
+    renderNotice(nearEndSubscription(), planWithSlug("basic"));
+
+    const notice = screen.getByTestId("trial-notice");
+    expect(notice).toHaveAttribute("data-tone", "near-end");
+    expect(notice.className).toContain("bg-warning/10");
+    expect(notice.className).toContain("border-warning");
+    expect(screen.getByText("Okres próbny kończy się za 2 dni!").className).toContain("text-warning");
+    expect(notice.outerHTML).not.toMatch(/\b(?:bg|text|border)-(?:blue|amber|indigo)-\d/);
   });
 });

@@ -72,7 +72,7 @@ beforeEach(() => {
 describe("weekly-recommendations — zamrożone typy promocji", () => {
   it("model widzi tylko rabat procentowy i kwotowy", async () => {
     const rec = promoRecommendation(await generateWeeklyRecommendations("salon-1"));
-    expect(rec?.title).toBe("2 aktywnych promocji w tym tygodniu");
+    expect(rec?.title).toBe("2 aktywne promocje w tym tygodniu");
     expect(rec?.description).toContain("Rabat -10%, Minus 20 zł.");
     for (const name of ["Pakiet 5 wizyt", "Happy hours", "Pierwsza wizyta", "2+1"]) {
       expect(rec?.description).not.toContain(name);

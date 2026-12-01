@@ -15,7 +15,11 @@ import { describe, expect, it } from "vitest";
 import { STATUS_STYLES } from "../../src/components/dashboard/dashboard-types";
 import { STATUS_BADGE, TINT_BADGE } from "../../src/lib/status-tint";
 import { PRIORITY_BADGE_STYLES as DAILY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/daily-recommendations";
-import { PRIORITY_BADGE_STYLES as WEEKLY_PRIORITY_BADGE_STYLES } from "../../src/components/dashboard/weekly-recommendations";
+import {
+  PRIORITY_BADGE_STYLES as WEEKLY_PRIORITY_BADGE_STYLES,
+  WEEKLY_TYPE_COLORS,
+} from "../../src/components/dashboard/weekly-recommendations";
+import { TRIAL_TONES } from "../../src/components/subscription/trial-tone";
 
 const WCAG_AA_TEXT = 4.5;
 const CSS_PATH = path.resolve(__dirname, "../../src/app/globals.css");
@@ -481,6 +485,45 @@ describe.each([
       expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
     },
   );
+});
+
+// Komunikat okresu próbnego (baner panelu i ramka w subskrypcji): zwykły stan to tekst
+// --accent-foreground na pełnym --accent, ostatnie dni to wyspa warning/10 nad tłem strony
+// albo kartą z nagłówkiem --warning i treścią --foreground. Test czyta klasy TRIAL_TONES.
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: komunikat okresu próbnego", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+  const textToken = (classes: string) => {
+    const m = /(?:^|\s)text-([\w-]+)(?=\s|$)/.exec(classes);
+    expect(m, `brak koloru tekstu w "${classes}"`).not.toBeNull();
+    return m![1]!;
+  };
+
+  it("zwykły stan: nagłówek i treść na pełnym --accent ≥ 4,5:1", () => {
+    expect(TRIAL_TONES.normal.surface).toMatch(/(^|\s)bg-accent(\s|$)/);
+    for (const part of [TRIAL_TONES.normal.title, TRIAL_TONES.normal.body]) {
+      const ratio = contrastRatio(token(tokens, textToken(part)), token(tokens, "accent"));
+      expect(ratio, `${part}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    }
+  });
+
+  it.each(["background", "card"])("ostatnie dni: nagłówek i treść na warning/10 nad --%s ≥ 4,5:1", (surface) => {
+    expect(TRIAL_TONES.nearEnd.surface).toMatch(/(^|\s)bg-warning\/10(\s|$)/);
+    const island = mixHex(token(tokens, "warning"), 0.1, token(tokens, surface));
+    for (const part of [TRIAL_TONES.nearEnd.title, TRIAL_TONES.nearEnd.body]) {
+      const ratio = contrastRatio(token(tokens, textToken(part)), island);
+      expect(ratio, `${part}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    }
+  });
+
+  it("ikony typów w „Planie tygodnia AI” na --card ≥ 4,5:1", () => {
+    for (const [type, classes] of Object.entries(WEEKLY_TYPE_COLORS)) {
+      const ratio = contrastRatio(token(tokens, textToken(classes)), token(tokens, "card"));
+      expect(ratio, `${type}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    }
+  });
 });
 
 describe("tokeny wariantów z makiet 3.1", () => {

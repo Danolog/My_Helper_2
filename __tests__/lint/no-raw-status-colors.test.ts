@@ -21,9 +21,12 @@ const FILES = [
   "src/components/dashboard/daily-recommendations.tsx",
   "src/components/dashboard/dashboard-employees-today.tsx",
   "src/components/dashboard/dashboard-stats-row.tsx",
+  "src/components/dashboard/dashboard-trial-banner.tsx",
   "src/components/dashboard/salon-profile-banner.tsx",
   "src/components/dashboard/weekly-recommendations.tsx",
   "src/components/form-recovery-banner.tsx",
+  "src/components/subscription/trial-tone.ts",
+  "src/app/dashboard/subscription/_components/trial-notice.tsx",
   "src/components/network-error-handler.tsx",
   "src/components/push-notification-manager.tsx",
   "src/components/setup-checklist.tsx",
@@ -121,10 +124,27 @@ const PARTIAL_FILES: Record<string, string[]> = {
 
 const RAW = /\b(?:text|bg|border|ring|fill|stroke)-(?:orange|amber|yellow|green|emerald|red|rose|blue|sky)-\d{2,3}\b/g;
 
+// Akcenty spoza palety „Pracowni” (indigo, fiolet, róż, niebieski) w kartach panelu, które
+// przeszły na tokeny (--primary, --info, --chart-4…): także w gradientach (from/via/to).
+const ACCENT_FILES = [
+  "src/app/dashboard/subscription/_components/trial-notice.tsx",
+  "src/components/dashboard/daily-recommendations.tsx",
+  "src/components/dashboard/dashboard-trial-banner.tsx",
+  "src/components/dashboard/weekly-recommendations.tsx",
+  "src/components/subscription/trial-tone.ts",
+];
+
+const RAW_ACCENT = /\b(?:text|bg|border|ring|fill|stroke|from|via|to)-(?:indigo|purple|pink|violet|fuchsia|blue|sky)-\d{2,3}\b/g;
+
 describe("brak surowych kolorów statusów w plikach na tokenach", () => {
   it.each(FILES)("%s", (f) => {
     const src = readFileSync(join(process.cwd(), f), "utf8");
     expect(src.match(RAW) ?? []).toEqual([]);
+  });
+
+  it.each(ACCENT_FILES)("%s: bez surowych akcentów indigo/fiolet/róż/niebieski", (f) => {
+    const src = readFileSync(join(process.cwd(), f), "utf8");
+    expect(src.match(RAW_ACCENT) ?? []).toEqual([]);
   });
 
   it.each(Object.entries(PARTIAL_FILES))("%s: tylko przypięte wyjątki", (f, expected) => {
