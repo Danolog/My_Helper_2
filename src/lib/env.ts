@@ -31,6 +31,9 @@ const serverEnvSchema = z.object({
   // SMS o przeniesieniu wizyty (lib/appointment-reschedule-notification).
   // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
   RESCHEDULE_SMS_ENABLED: z.string().optional(),
+  // SMS o odwołaniu wizyty przez salon (lib/appointment-cancellation-notification).
+  // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
+  CANCELLATION_SMS_ENABLED: z.string().optional(),
 
   // Storage (sterownik: lib/storage.resolveStorageDriver)
   STORAGE_DRIVER: z.string().optional(),

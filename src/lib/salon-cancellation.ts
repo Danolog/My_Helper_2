@@ -8,9 +8,9 @@
  *   dostaje `failed`; po commicie otwarta sesja Checkout jest wygaszana
  *   (`checkout.sessions.expire`). Gdy klient zdążył zapłacić, webhook zapisze
  *   wpłatę i zwróci ją automatycznie (`confirmDepositPayment`, #70 pkt 2).
- * - RF2: jeden SMS do klienta (zamiast anulowania + osobnego SMS o zwrocie),
- *   tekst z §6 specyfikacji 1.1, bez polskich znaków (GSM-7), bez linku do
- *   rezerwacji.
+ * - RF2: jedno powiadomienie klienta (odwołanie + ewentualny zwrot) wysyła
+ *   `src/lib/appointment-cancellation-notification.ts` po zatwierdzeniu
+ *   anulowania; treść SMS w `buildAppointmentCancelledSms` (`src/lib/sms.ts`).
  *
  * Kolejność blokad jak w `confirmDepositPayment`, cronie i webhooku
  * `expired`: najpierw płatność (UPDATE), potem wizyta (`FOR UPDATE`).
@@ -206,63 +206,4 @@ export async function expireCheckoutSessions(
       });
     }
   }
-}
-
-// ---------------------------------------------------------------- SMS (RF2)
-
-const PL_TO_ASCII: Record<string, string> = {
-  ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z",
-  Ą: "A", Ć: "C", Ę: "E", Ł: "L", Ń: "N", Ó: "O", Ś: "S", Ź: "Z", Ż: "Z",
-};
-
-/**
- * Tekst SMS bez polskich znaków. Znak spoza GSM-7 przełącza SMS na UCS-2
- * (70 zamiast 160 znaków na część) — spec 1.1 §6. Polskie litery →
- * odpowiedniki ASCII, inne znaki diakrytyczne → bez akcentu.
- */
-export function toGsm7Text(text: string): string {
-  return text
-    .replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, (ch) => PL_TO_ASCII[ch] ?? ch)
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
-}
-
-const MONTHS_GENITIVE = [
-  "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
-  "lipca", "sierpnia", "wrzesnia", "pazdziernika", "listopada", "grudnia",
-];
-
-/** „17 listopada 2026” w strefie Europe/Warsaw (spec §6). */
-export function formatSmsDate(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Warsaw",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).formatToParts(date);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  return `${get("day")} ${MONTHS_GENITIVE[get("month") - 1]} ${get("year")}`;
-}
-
-export interface SalonCancellationSmsInput {
-  salonName: string;
-  salonPhone?: string | null;
-  serviceName: string;
-  startTime: Date;
-  variant: CancellationDepositVariant;
-  depositAmount: number;
-}
-
-/** Jeden SMS o odwołaniu przez salon — 3 warianty z §6, bez linku do rezerwacji. */
-export function buildSalonCancellationSms(input: SalonCancellationSmsInput): string {
-  const phone = input.salonPhone?.trim() ? `: ${input.salonPhone.trim()}` : "";
-  const amount = input.depositAmount.toFixed(2);
-  const head = `${input.salonName}: Twoja wizyta ${input.serviceName} ${formatSmsDate(input.startTime)} zostala odwolana przez salon.`;
-  const tail =
-    input.variant === "online"
-      ? ` Zadatek ${amount} PLN wroci w calosci w ciagu 5-10 dni roboczych.`
-      : input.variant === "manual"
-        ? ` W sprawie zwrotu zadatku ${amount} PLN skontaktuj sie z salonem${phone}.`
-        : ` W sprawie nowego terminu skontaktuj sie z salonem${phone}.`;
-  return toGsm7Text(head + tail);
 }

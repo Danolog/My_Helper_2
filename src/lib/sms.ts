@@ -1,6 +1,7 @@
 import { type HostingPlatform, hostingPlatform } from "@/lib/hosting";
 import { logger } from "@/lib/logger";
 import { maskPhoneNumber, normalizePolishPhoneNumber } from "@/lib/phone";
+import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isTestPhoneNumber } from "@/lib/test-phone";
@@ -500,6 +501,76 @@ export async function sendAppointmentRescheduledSms(params: AppointmentReschedul
   return sendSms({
     to: params.clientPhone,
     message: buildAppointmentRescheduledSms(params),
+    salonId: params.salonId,
+    clientId: params.clientId,
+  });
+}
+
+/**
+ * Parametry SMS o odwołaniu wizyty przez salon. Celowo bez imienia klienta,
+ * usługi i pracownika: treść niesie nazwę salonu, termin odwołanej wizyty
+ * i informację o zadatku według wariantu (`CancellationDepositVariant`).
+ */
+export interface AppointmentCancelledSmsParams {
+  clientPhone: string;
+  salonName: string | null | undefined;
+  salonPhone?: string | null | undefined;
+  startTime: Date;
+  depositVariant: CancellationDepositVariant;
+  depositAmount: number;
+  salonId: string;
+  clientId: string;
+}
+
+/**
+ * Treść SMS o odwołaniu wizyty przez salon (czysta funkcja, bez wysyłki).
+ * Nazwa salonu przez `salonNameForSms`; dzień tygodnia, data i godzina
+ * w strefie SMS_TIME_ZONE; telefon salonu tylko, gdy w całości pasuje do
+ * SMS_SALON_PHONE. Zdanie o zadatku według wariantu: zwrot online —
+ * „wróci w całości”; zadatek wpłacony do salonu — kontakt z salonem w sprawie
+ * zwrotu; bez zadatku — kontakt w sprawie nowego terminu. Bez linku do
+ * rezerwacji. Cała treść przez `toGsm7Basic` (GSM-7, bez ogonków).
+ */
+export function buildAppointmentCancelledSms(
+  params: Pick<
+    AppointmentCancelledSmsParams,
+    "salonName" | "salonPhone" | "startTime" | "depositVariant" | "depositAmount"
+  >
+): string {
+  const formattedDate = params.startTime.toLocaleDateString("pl-PL", {
+    timeZone: SMS_TIME_ZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  const formattedTime = params.startTime.toLocaleTimeString("pl-PL", {
+    timeZone: SMS_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const salon = salonPart(salonNameForSms(params.salonName));
+  const rawPhone = (params.salonPhone ?? "").trim();
+  const phonePart = SMS_SALON_PHONE.test(rawPhone) ? `: ${rawPhone}` : "";
+  const amount = params.depositAmount.toFixed(2);
+
+  const depositSentence =
+    params.depositVariant === "online"
+      ? `Zadatek ${amount} PLN wróci w całości w ciągu 5-10 dni roboczych.`
+      : params.depositVariant === "manual"
+        ? `W sprawie zwrotu zadatku ${amount} PLN skontaktuj się z salonem${phonePart}.`
+        : `W sprawie nowego terminu skontaktuj się z salonem${phonePart}.`;
+
+  return toGsm7Basic(
+    `Odwołanie wizyty: Twoja wizyta${salon} (${formattedDate}, godz. ${formattedTime}) została odwołana przez salon. ` +
+      depositSentence
+  );
+}
+
+/** Wysyłka SMS o odwołaniu wizyty; treść wyłącznie z `buildAppointmentCancelledSms`. */
+export async function sendAppointmentCancelledSms(params: AppointmentCancelledSmsParams): Promise<SmsResult> {
+  return sendSms({
+    to: params.clientPhone,
+    message: buildAppointmentCancelledSms(params),
     salonId: params.salonId,
     clientId: params.clientId,
   });

@@ -34,6 +34,8 @@ import {
   CANCEL_DIALOG_BACK,
   CANCEL_DIALOG_CONFIRM,
   CANCEL_DIALOG_TITLE,
+  CANCEL_NOTIFY_HINT,
+  CANCEL_NOTIFY_LABEL,
   cancelDialogBody,
   salonCancelToast,
 } from "./cancel-appointment-texts";
@@ -140,6 +142,8 @@ export function CancelAppointmentDialog({
         const notice = salonCancelToast(data.cancellationDetails);
         if (notice.kind === "error") {
           toast.error(notice.title, { description: notice.description, duration: notice.duration });
+        } else if (notice.kind === "warning") {
+          toast.warning(notice.title, { description: notice.description, duration: notice.duration });
         } else {
           toast.success(notice.title, notice.description ? { description: notice.description } : undefined);
         }
@@ -281,11 +285,10 @@ export function CancelAppointmentDialog({
                     className="text-sm font-medium flex items-center gap-1.5 cursor-pointer"
                   >
                     <Bell className="h-3.5 w-3.5 text-primary" />
-                    Powiadom klienta o odwołaniu
+                    {CANCEL_NOTIFY_LABEL}
                   </label>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {cancelInfo.client.name}
-                    {cancelInfo.client.phone ? ` - ${cancelInfo.client.phone}` : ""}
+                  <p className="text-xs text-muted-foreground mt-0.5" data-testid="cancel-notify-hint">
+                    {CANCEL_NOTIFY_HINT}
                   </p>
                 </div>
               </div>

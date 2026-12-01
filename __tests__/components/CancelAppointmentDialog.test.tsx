@@ -12,7 +12,10 @@ import {
   CANCEL_DIALOG_BODY_NO_DEPOSIT,
   CANCEL_DIALOG_CONFIRM,
   CANCEL_DIALOG_TITLE,
+  CANCEL_NOTIFY_HINT,
+  CANCEL_NOTIFY_LABEL,
   CANCELLED_TOAST_TITLE,
+  CLIENT_NOT_NOTIFIED_TEXT,
   REFUND_FAILED_TOAST_TITLE,
   cancelDialogBodyManual,
   cancelDialogBodyOnline,
@@ -20,14 +23,20 @@ import {
   refundFailedToastDescription,
 } from "@/components/appointments/cancel-appointment-texts";
 
-const { toastSuccess, toastError, toastInfo } = vi.hoisted(() => ({
+const { toastSuccess, toastError, toastInfo, toastWarning } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
+  toastWarning: vi.fn(),
 }));
-vi.mock("sonner", () => ({ toast: { success: toastSuccess, error: toastError, info: toastInfo } }));
+vi.mock("sonner", () => ({
+  toast: { success: toastSuccess, error: toastError, info: toastInfo, warning: toastWarning },
+}));
 
-function cancelInfo(deposit: { amount: number; paid: boolean; variant: "online" | "manual" | "none" }) {
+function cancelInfo(
+  deposit: { amount: number; paid: boolean; variant: "online" | "manual" | "none" },
+  phone: string | null = null
+) {
   return {
     success: true,
     data: {
@@ -39,7 +48,7 @@ function cancelInfo(deposit: { amount: number; paid: boolean; variant: "online" 
       isMoreThan24h: false,
       isPast: false,
       deposit: { ...deposit, action: deposit.paid ? "refund" : "none" },
-      client: { id: "c-1", name: "Anna Test", phone: null, email: null },
+      client: { id: "c-1", name: "Anna Test", phone, email: null },
       employee: null,
       service: { id: "s-1", name: "Strzyżenie", price: "100.00" },
     },
@@ -75,6 +84,7 @@ beforeEach(() => {
   toastSuccess.mockClear();
   toastError.mockClear();
   toastInfo.mockClear();
+  toastWarning.mockClear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -325,5 +335,89 @@ describe("CancelAppointmentDialog — odmowa serwera", () => {
       expect(toastInfo).not.toHaveBeenCalled();
       expect(toastError).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("CancelAppointmentDialog — powiadomienie klienta o odwołaniu", () => {
+  const PHONE = "+48 600 100 200";
+
+  it("pole „Powiadom klienta o odwołaniu” z podpowiedzią, bez numeru telefonu i bez „SMS”", async () => {
+    mockFetch(cancelInfo(NO_DEPOSIT, PHONE));
+    renderDialog();
+
+    expect(await screen.findByText(CANCEL_NOTIFY_LABEL)).toBeTruthy();
+    expect(screen.getByTestId("cancel-notify-hint").textContent).toBe(CANCEL_NOTIFY_HINT);
+    const section = screen.getByTestId("notify-client-section").textContent ?? "";
+    expect(section).not.toContain(PHONE);
+    expect(section).not.toMatch(/SMS/);
+  });
+
+  it("zaznaczone pole → DELETE z notifyClient=true; odznaczone → bez parametru", async () => {
+    mockFetch(cancelInfo(NO_DEPOSIT), { success: true, cancellationDetails: { depositAmount: 0, depositVariant: "none" } });
+    const { unmount } = renderDialog();
+    fireEvent.click(await screen.findByText(CANCEL_DIALOG_CONFIRM));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledTimes(1));
+    const deleteUrl = () =>
+      String(
+        (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find(
+          (c) => (c[1] as RequestInit | undefined)?.method === "DELETE"
+        )![0]
+      );
+    expect(deleteUrl()).toContain("notifyClient=true");
+    unmount();
+
+    mockFetch(cancelInfo(NO_DEPOSIT), { success: true, cancellationDetails: { depositAmount: 0, depositVariant: "none" } });
+    renderDialog();
+    fireEvent.click(await screen.findByTestId("cancel-notify-checkbox"));
+    fireEvent.click(screen.getByText(CANCEL_DIALOG_CONFIRM));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledTimes(2));
+    expect(deleteUrl()).not.toContain("notifyClient");
+  });
+
+  it("powiadomienie nie dotarło → ostrzeżenie „zadzwoń” bez auto-zamknięcia, okno zamknięte", async () => {
+    const { onOpenChange, onAppointmentCancelled } = await confirmWith(
+      {
+        success: true,
+        cancellationDetails: {
+          depositAmount: 0,
+          depositVariant: "none",
+          clientNotified: false,
+          clientNotification: { notified: false, sms: "skipped", push: "skipped" },
+        },
+      },
+      200
+    );
+
+    await waitFor(() =>
+      expect(toastWarning).toHaveBeenCalledWith(CANCELLED_TOAST_TITLE, {
+        description: CLIENT_NOT_NOTIFIED_TEXT,
+        duration: Infinity,
+      })
+    );
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onAppointmentCancelled).toHaveBeenCalledTimes(1);
+  });
+
+  it("powiadomienie dotarło → sukces z kanałem", async () => {
+    await confirmWith(
+      {
+        success: true,
+        cancellationDetails: {
+          depositAmount: 0,
+          depositVariant: "none",
+          clientNotified: true,
+          clientNotification: { notified: true, sms: "skipped", push: "sent" },
+        },
+      },
+      200
+    );
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(CANCELLED_TOAST_TITLE, {
+        description: "Klient otrzymał powiadomienie o odwołaniu (push).",
+      })
+    );
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 });

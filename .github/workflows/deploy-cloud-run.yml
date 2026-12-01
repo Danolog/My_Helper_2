@@ -174,6 +174,8 @@ jobs:
           SMSAPI_SENDER: ${{ vars.SMSAPI_SENDER }}
           # SMS o przeniesieniu wizyty: tylko dokładne "true"; brak zmiennej = tylko push.
           RESCHEDULE_SMS_ENABLED: ${{ vars.RESCHEDULE_SMS_ENABLED }}
+          # SMS o odwołaniu wizyty przez salon: tylko dokładne "true"; brak zmiennej = tylko push.
+          CANCELLATION_SMS_ENABLED: ${{ vars.CANCELLATION_SMS_ENABLED }}
           VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
           UPSTASH_REDIS_REST_URL: ${{ vars.UPSTASH_REDIS_REST_URL }}
           # Projekt Vertex AI = projekt wdrożenia; bez osobnej zmiennej repo.

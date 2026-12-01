@@ -127,6 +127,17 @@ const TEMPLATES: Record<string, (mod: typeof sms, salonName: string) => Promise<
       salonId: SALON_ID,
       clientId: "client-1",
     }),
+  sendAppointmentCancelledSms: (mod, salonName) =>
+    mod.sendAppointmentCancelledSms({
+      clientPhone: PHONE,
+      salonName,
+      salonPhone: "+48 600 700 800",
+      startTime: DATE,
+      depositVariant: "manual",
+      depositAmount: 50,
+      salonId: SALON_ID,
+      clientId: "client-1",
+    }),
   sendDepositMarkedSms: (mod, salonName) =>
     mod.sendDepositMarkedSms({
       clientPhone: PHONE,
