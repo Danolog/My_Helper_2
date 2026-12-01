@@ -73,6 +73,16 @@ describe("CommandPalette — wyszukiwanie", () => {
     expect(screen.getByRole("option", { name: "Koszty AI" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["zespol", "Oferta"],
+    ["zespol", "Pracownicy"],
+    ["platnosci", "Wyniki"],
+    ["platnosc", "Subskrypcja"],
+  ])("słowo kluczowe z „ł”/„ó” bez ogonków „%s” znajduje „%s”", (query, label) => {
+    search(query);
+    expect(screen.getByRole("option", { name: label })).toBeInTheDocument();
+  });
+
   it("zapytanie bez dopasowania pokazuje pusty stan", () => {
     search("qqqxyz");
     expect(screen.queryByRole("option", { name: "Usługi" })).not.toBeInTheDocument();

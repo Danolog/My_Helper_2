@@ -105,14 +105,10 @@ describe("skaner polskich znaków — przykłady", () => {
     expect(scan('const k = "zdjecia_salonu"; const u = "/przeglad";', "a.ts")).toEqual([]);
   });
 
-  it("nie łapie słów kluczowych wyszukiwarki w tablicy keywords", () => {
-    expect(scan('const p = { label: "Koszty", keywords: ["zuzycie"] };', "a.ts")).toEqual([]);
-    expect(scan('const p = { "keywords": ["zuzycie", "zużycie"] };', "a.ts")).toEqual([]);
-    // Inne tablice i etykieta obok keywords nadal są tekstem.
-    expect(scan('const p = { label: "Zuzycie", tags: ["zuzycie"], keywords: ["zuzycie"] };', "a.ts")).toEqual([
-      "Zuzycie",
-      "zuzycie",
-    ]);
+  it("tablica keywords nie ma wyjątku — wersje bez ogonków są łapane", () => {
+    expect(scan('const p = { label: "Koszty", keywords: ["zuzycie"] };', "a.ts")).toEqual(["zuzycie"]);
+    expect(scan('const p = { "keywords": ["zuzycie", "zużycie"] };', "a.ts")).toEqual(["zuzycie"]);
+    expect(scan('const p = { keywords: ["zużycie", "koszt"] };', "a.ts")).toEqual([]);
   });
 
   it("nie łapie nazwy pliku w filename= (Content-Disposition), a łapie resztę tekstu", () => {
@@ -122,6 +118,9 @@ describe("skaner polskich znaków — przykłady", () => {
     expect(scan('const h = "attachment; filename=raport-uslug.csv";', "a.ts")).toEqual([]);
     expect(scan("const h = `attachment; filename*=UTF-8''raport-uslug.csv`;", "a.ts")).toEqual([]);
     expect(scan('const h = "Blad pobierania; filename=\\"raport-uslug.csv\\"";', "a.ts")).toEqual(["Blad"]);
+    // Bez zamykającego cudzysłowu w tym samym fragmencie reszta napisu nadal jest sprawdzana.
+    expect(scan('const h = "filename=\\"raport-uslug.csv; Blad pobierania";', "a.ts")).toEqual(["Blad"]);
+    expect(scan("const h = `filename=\"raport-${od}.csv; Blad`;", "a.ts")).toEqual(["Blad"]);
   });
 
   it("łapie jednowyrazowe etykiety z interpunkcją i alternatywy z ukośnikiem", () => {

@@ -68,7 +68,7 @@ interface CommandPage {
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
-  /** Słowa dla wyszukiwarki: wersja z ogonkami i bez (`"zużycie", "zuzycie"`). */
+  /** Słowa dla wyszukiwarki, z polskimi znakami — kopię bez ogonków dokleja `commandSearchValue`. */
   keywords?: string[];
 }
 
@@ -95,18 +95,18 @@ export function commandSearchValue(page: Pick<CommandPage, "label" | "keywords">
 const NAV_PAGES: CommandPage[] = [
   { label: "Pulpit", href: "/dashboard", icon: LayoutDashboard },
   { label: "Kalendarz", href: "/dashboard/calendar", icon: Calendar },
-  { label: "Oferta", href: "/dashboard/offer", icon: Store, keywords: ["uslugi", "usługi", "zespol", "zespół"] },
-  { label: "Wyniki", href: "/dashboard/results", icon: TrendingUp, keywords: ["raporty", "platnosci", "płatności", "rozliczenia"] },
+  { label: "Oferta", href: "/dashboard/offer", icon: Store, keywords: ["usługi", "zespół"] },
+  { label: "Wyniki", href: "/dashboard/results", icon: TrendingUp, keywords: ["raporty", "płatności", "rozliczenia"] },
   { label: "Rezerwacja", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["wizyta", "termin"] },
   { label: "Klienci", href: "/dashboard/clients", icon: UserRound },
   { label: "Usługi", href: "/dashboard/services", icon: Scissors },
-  { label: "Pracownicy", href: "/dashboard/employees", icon: UserCog, keywords: ["zespol", "zespół", "grafik"] },
+  { label: "Pracownicy", href: "/dashboard/employees", icon: UserCog, keywords: ["zespół", "grafik"] },
   { label: "Magazyn", href: "/dashboard/products", icon: Package, keywords: ["produkty", "stan"] },
   { label: "Powiadomienia", href: "/dashboard/notifications", icon: Bell, keywords: ["sms", "email", "push"] },
-  { label: "Galeria", href: "/dashboard/gallery", icon: Image, keywords: ["zdjecia", "zdjęcia", "portfolio"] },
-  { label: "Promocje", href: "/dashboard/promotions", icon: Percent, keywords: ["rabat", "znizka", "zniżka"] },
+  { label: "Galeria", href: "/dashboard/gallery", icon: Image, keywords: ["zdjęcia", "portfolio"] },
+  { label: "Promocje", href: "/dashboard/promotions", icon: Percent, keywords: ["rabat", "zniżka"] },
   { label: "Faktury", href: "/dashboard/invoices", icon: FileText },
-  { label: "Subskrypcja", href: "/dashboard/subscription", icon: CreditCard, keywords: ["plan", "platnosc", "płatność"] },
+  { label: "Subskrypcja", href: "/dashboard/subscription", icon: CreditCard, keywords: ["plan", "płatność"] },
   { label: "Opinie", href: "/dashboard/reviews", icon: Star, keywords: ["recenzje", "moderacja"] },
   { label: "Lista oczekujących", href: "/dashboard/waiting-list", icon: Clock },
   { label: "Kody promocyjne", href: "/dashboard/promo-codes", icon: Ticket, keywords: ["kupony", "rabat"] },
@@ -143,11 +143,11 @@ const AI_PAGES: CommandPage[] = [
   { label: "Asystent biznesowy", href: "/dashboard/ai-assistant/business", icon: Brain, keywords: ["chat", "czat", "rozmowa"] },
   { label: "Rekomendacje AI", href: "/dashboard/ai-recommendations", icon: Lightbulb },
   { label: "Generator treści", href: "/dashboard/content-generator", icon: PenTool },
-  { label: "Koszty AI", href: "/dashboard/ai-usage", icon: DollarSign, keywords: ["monitoring", "zuzycie", "zużycie", "koszt"] },
+  { label: "Koszty AI", href: "/dashboard/ai-usage", icon: DollarSign, keywords: ["monitoring", "zużycie", "koszt"] },
 ];
 
 const QUICK_ACTIONS: CommandPage[] = [
-  { label: "Nowa wizyta", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["rezerwacja", "umow", "umów"] },
+  { label: "Nowa wizyta", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["rezerwacja", "umów"] },
   { label: "Dodaj klienta", href: "/dashboard/clients", icon: UserRound, keywords: ["nowy klient"] },
   { label: "Zarządzaj usługami", href: "/dashboard/services", icon: Scissors },
 ];
