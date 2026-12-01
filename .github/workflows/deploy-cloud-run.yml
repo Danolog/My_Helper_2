@@ -172,6 +172,8 @@ jobs:
           STRIPE_PRICE_PRO: ${{ vars.STRIPE_PRICE_PRO }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           SMSAPI_SENDER: ${{ vars.SMSAPI_SENDER }}
+          # SMS o przeniesieniu wizyty: tylko dokładne "true"; brak zmiennej = tylko push.
+          RESCHEDULE_SMS_ENABLED: ${{ vars.RESCHEDULE_SMS_ENABLED }}
           VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
           UPSTASH_REDIS_REST_URL: ${{ vars.UPSTASH_REDIS_REST_URL }}
           # Projekt Vertex AI = projekt wdrożenia; bez osobnej zmiennej repo.

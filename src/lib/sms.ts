@@ -454,6 +454,58 @@ export function buildWaitingListSms(params: WaitingListSmsParams): string {
 }
 
 /**
+ * Parametry SMS o przeniesieniu wizyty przez salon na inny termin. Celowo bez
+ * imienia klienta, usługi i pracownika: treść niesie tylko nazwę salonu
+ * i nowy termin.
+ */
+export interface AppointmentRescheduledSmsParams {
+  clientPhone: string;
+  salonName: string | null | undefined;
+  newStartTime: Date;
+  salonId: string;
+  clientId: string;
+}
+
+/**
+ * Treść SMS o przeniesieniu wizyty (czysta funkcja, bez wysyłki). Nazwa
+ * salonu przez `salonNameForSms` (pusta po przygotowaniu = bez fragmentu
+ * „w <salon>”); dzień tygodnia, data i godzina w strefie SMS_TIME_ZONE. Cała
+ * treść przez `toGsm7Basic` — jak pozostałe szablony, kodowanie GSM-7 zamiast
+ * UCS-2 (mniej segmentów; polskie litery tracą ogonki dopiero w wysyłanym tekście).
+ */
+export function buildAppointmentRescheduledSms(
+  params: Pick<AppointmentRescheduledSmsParams, "salonName" | "newStartTime">
+): string {
+  const formattedDate = params.newStartTime.toLocaleDateString("pl-PL", {
+    timeZone: SMS_TIME_ZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+  const formattedTime = params.newStartTime.toLocaleTimeString("pl-PL", {
+    timeZone: SMS_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const salon = salonPart(salonNameForSms(params.salonName));
+
+  return toGsm7Basic(
+    `Zmiana terminu: Twoja wizyta${salon} została przeniesiona na ${formattedDate}, godz. ${formattedTime}. ` +
+      "W razie pytań skontaktuj się z salonem."
+  );
+}
+
+/** Wysyłka SMS o przeniesieniu wizyty; treść wyłącznie z `buildAppointmentRescheduledSms`. */
+export async function sendAppointmentRescheduledSms(params: AppointmentRescheduledSmsParams): Promise<SmsResult> {
+  return sendSms({
+    to: params.clientPhone,
+    message: buildAppointmentRescheduledSms(params),
+    salonId: params.salonId,
+    clientId: params.clientId,
+  });
+}
+
+/**
  * Send an appointment reminder SMS to the client 1 hour before the appointment.
  * Imię przez `clientNameForSms`, usługa i pracownik przez regułę tekstu
  * właściciela, salon przez `salonNameForSms`, data przez `toGsm7Basic`; puste

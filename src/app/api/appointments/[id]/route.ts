@@ -36,6 +36,11 @@ import {
   cancelAppointmentInTx,
   expireCheckoutSessions,
 } from "@/lib/salon-cancellation";
+import {
+  notifyClientAboutReschedule,
+  rescheduledClientId,
+} from "@/lib/appointment-reschedule-notification";
+import type { RescheduleNotificationResult } from "@/lib/reschedule-notification-result";
 import { getSalonContext, type SalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
 import { appointments, clients, employees, services, notifications, salons, timeBlocks } from "@/lib/schema";
@@ -274,7 +279,8 @@ export async function PUT(
       return NextResponse.json(parsed.error, { status: 400 });
     }
 
-    const { startTime, endTime, employeeId, clientId, serviceId, notes, status, depositAmount, depositPaid } = parsed.data;
+    const { startTime, endTime, employeeId, clientId, serviceId, notes, status, depositAmount, depositPaid, notifyClient } =
+      parsed.data;
 
     // P1: pola zadatku zmienia tylko wlasciciel (reczne rozliczenie).
     // Poza ta trasa depositPaid ustawia potwierdzenie platnosci (webhook Stripe
@@ -590,10 +596,38 @@ export async function PUT(
 
     logger.info(`[Appointments API] Updated appointment ${id} successfully`);
 
+    // Powiadomienie klienta o nowym terminie (okno przeniesienia, `notifyClient`):
+    // po zatwierdzonym zapisie, tylko gdy zapisany wiersz ma inny start albo
+    // pracownika, ma tego samego klienta, jest zaplanowany i zaczyna się
+    // w przyszłości (rescheduledClientId). Przeniesienie jest już zapisane,
+    // więc wynik wysyłki nie zmienia odpowiedzi 200 — trafia do
+    // `clientNotification` (i do logu). Pole tylko przy zamówionym powiadomieniu.
+    let clientNotification: RescheduleNotificationResult | null = null;
+    const notifiedClientId =
+      notifyClient === true && updatedAppointment ? rescheduledClientId(existing, updatedAppointment, new Date()) : null;
+    if (notifiedClientId && updatedAppointment) {
+      try {
+        clientNotification = await notifyClientAboutReschedule({
+          salonId,
+          appointmentId: id,
+          clientId: notifiedClientId,
+          newStartTime: new Date(updatedAppointment.startTime),
+        });
+      } catch (notifyError) {
+        // `notifyClientAboutReschedule` nie rzuca; obrona przed 500 po zapisie.
+        logger.error("[Appointments API] Reschedule notification threw", {
+          ...toErrorIdentity(notifyError),
+          appointmentId: id,
+        });
+        clientNotification = { notified: false, sms: "failed", push: "failed" };
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: updatedAppointment,
       message: "Appointment rescheduled successfully",
+      ...(notifyClient === true ? { clientNotification } : {}),
     });
   } catch (error) {
     // Zakończenie weszło między odczytem a zapisem statusu — nic nie zapisane.

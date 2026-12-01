@@ -163,6 +163,11 @@
       "secretName": "postgres-url",
       "required": true
     },
+    "RESCHEDULE_SMS_ENABLED": {
+      "class": "var",
+      "required": false,
+      "note": "SMS do klienta o przeniesieniu wizyty (lib/appointment-reschedule-notification.isRescheduleSmsEnabled). Tylko dokładnie \"true\" włącza SMS; brak, pusta albo inna wartość = tylko push. SMS kosztuje salon: włączenie to decyzja właściciela."
+    },
     "RESEND_API_KEY": {
       "class": "secret",
       "secretName": "resend-api-key",

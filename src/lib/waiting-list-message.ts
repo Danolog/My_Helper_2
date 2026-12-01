@@ -1,7 +1,7 @@
 import { looksLikeAddress, SMS_TIME_ZONE } from "@/lib/sms";
 
 /** Maksymalna długość nazwy salonu w treści push. */
-const PUSH_SALON_NAME_MAX = 40;
+export const PUSH_SALON_NAME_MAX = 40;
 
 /** Maksymalna długość nazwy usługi w treści push. */
 const PUSH_SERVICE_NAME_MAX = 60;
@@ -39,8 +39,10 @@ const GRAPHEMES = new Intl.Segmenter("pl", { granularity: "grapheme" });
  * → pierwsze `max - 1` (bez spacji na końcu) + "…"; obcięcie przebiega
  * wyłącznie na granicy widocznego znaku, więc emoji złożone z kilku punktów
  * kodowych, flaga ani litera ze znakiem łączącym nie są rozcinane.
+ * Wspólna reguła dla każdej treści push z tekstem właściciela salonu
+ * (lista oczekujących, przeniesienie wizyty).
  */
-function ownerTextForPush(text: string, max: number): string {
+export function ownerTextForPush(text: string, max: number): string {
   const cleaned = text
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
     .replace(/\s+/g, " ")

@@ -420,6 +420,10 @@ export const updateAppointmentSchema = z.object({
   }).optional(),
   depositAmount: z.string().nullable().optional(),
   depositPaid: z.boolean().optional(),
+  // Okno przeniesienia w kalendarzu: true = po zapisie nowego terminu klient
+  // dostaje SMS/push. Brak pola = bez powiadomienia (dialog edycji, notatki).
+  // Tylko boolean — "true" jako tekst to 400, nie ciche pominięcie.
+  notifyClient: z.boolean({ message: "Pole notifyClient musi być wartością logiczną" }).optional(),
 });
 
 /** Metody płatności przy zakończeniu wizyty — ta sama lista co CHECK `appointments_payment_method_valid`. */

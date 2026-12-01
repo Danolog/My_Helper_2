@@ -6,6 +6,7 @@ import { useTabSync } from "@/hooks/use-tab-sync";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import { getStartOfWeek, getEndOfWeek } from "@/lib/date-utils";
+import { rescheduleNotificationDescription } from "@/lib/reschedule-notification-result";
 import type { Appointment, CalendarEvent, CalendarView, Employee, TimeBlock, WorkSchedule } from "@/types/calendar";
 
 interface UseCalendarDataParams {
@@ -203,16 +204,16 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
           startTime: newStartTime.toISOString(),
           endTime: newEndTime.toISOString(),
           employeeId: newEmployeeId,
+          notifyClient,
         }),
       });
 
       const data = await response.json();
 
       if (data.success) {
+        // Opis według faktycznego wyniku wysyłki z API, nie według zaznaczenia w oknie.
         toast.success("Wizyta została przeniesiona", {
-          description: notifyClient
-            ? "Klient zostanie powiadomiony o zmianie terminu"
-            : undefined,
+          description: rescheduleNotificationDescription(notifyClient, data.clientNotification),
         });
         // Refresh appointments
         fetchAppointments();
