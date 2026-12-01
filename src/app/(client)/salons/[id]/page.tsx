@@ -18,6 +18,7 @@ import { SalonHeader } from "./_components/SalonHeader";
 import { SalonReviews } from "./_components/SalonReviews";
 import { SalonServices } from "./_components/SalonServices";
 import { SalonVisitPanel } from "./_components/SalonVisitPanel";
+import { SalonWorkingHours } from "./_components/SalonWorkingHours";
 import { useSalonData } from "./_hooks/use-salon-data";
 import { wizytowkaFont } from "./_lib/fonts";
 
@@ -113,6 +114,7 @@ export default function SalonProfilePage() {
             <SalonServices salon={salon} salonId={salonId} />
             <SalonGallery salonId={salonId} photos={galleryPhotos} />
             <SalonEmployees employees={salon.employees} salonId={salonId} />
+            <SalonWorkingHours workingHours={salon.workingHours} />
             <SalonReviews averageRating={salon.averageRating} />
           </div>
           <SalonVisitPanel salon={salon} />

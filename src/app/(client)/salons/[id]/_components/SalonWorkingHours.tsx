@@ -1,0 +1,70 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import {
+  dayLabel,
+  formatHour,
+  weekdayInSalonZone,
+  type WorkingDay,
+} from "@/lib/salon-working-hours";
+import { HEADING_FONT_CLASS } from "../_lib/salon-profile";
+
+interface SalonWorkingHoursProps {
+  /** Brak pola (stary wpis cache katalogu) traktujemy jak brak grafików. */
+  workingHours: WorkingDay[] | undefined;
+}
+
+/** Dzień nie zmienia się bez nawigacji na tyle często, by go subskrybować. */
+const subscribeToNothing = () => () => {};
+const readToday = () => weekdayInSalonZone(new Date());
+/** Serwer i hydratacja bez wyróżnienia — data serwera mogłaby się różnić od klienta. */
+const readTodayOnServer = () => null;
+
+/**
+ * „Godziny pracy” wyliczone z grafików zespołu. Salon bez grafików — sekcji
+ * nie ma wcale. Dzień bez zmian przy grafikach w inne dni — „Zamknięte”.
+ * Godziny to rozpiętość pracy zespołu, nie wolne terminy: stąd zdanie
+ * o rezerwacji pod nagłówkiem.
+ */
+export function SalonWorkingHours({ workingHours }: SalonWorkingHoursProps) {
+  const today = useSyncExternalStore(subscribeToNothing, readToday, readTodayOnServer);
+
+  if (!workingHours || workingHours.length === 0) return null;
+
+  return (
+    <section aria-labelledby="salon-godziny-pracy" data-testid="salon-working-hours">
+      <h2 id="salon-godziny-pracy" className={`${HEADING_FONT_CLASS} text-2xl`}>
+        Godziny pracy
+      </h2>
+      <p className="mt-1 mb-3 text-sm text-muted-foreground">
+        Dokładne wolne terminy zobaczysz przy rezerwacji.
+      </p>
+      <dl className="rounded-2xl border bg-card px-5 py-1 text-sm">
+        {workingHours.map((day) => {
+          const isToday = day.dayOfWeek === today;
+          const isOpen = day.opensAt !== null && day.closesAt !== null;
+          return (
+            <div
+              key={day.dayOfWeek}
+              aria-current={isToday ? "date" : undefined}
+              data-testid={`working-hours-day-${day.dayOfWeek}`}
+              className={`flex items-center justify-between gap-4 border-t py-2 first:border-t-0 ${isToday ? "font-semibold" : ""}`}
+            >
+              <dt className="flex items-center gap-2">
+                {dayLabel(day.dayOfWeek)}
+                {isToday && (
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
+                    dziś
+                  </span>
+                )}
+              </dt>
+              <dd className={`text-right tabular-nums ${isOpen ? "" : "text-muted-foreground"}`}>
+                {isOpen ? `${formatHour(day.opensAt!)}–${formatHour(day.closesAt!)}` : "Zamknięte"}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}

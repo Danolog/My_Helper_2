@@ -1,3 +1,5 @@
+import type { WorkingDay } from "@/lib/salon-working-hours";
+
 export interface ServiceVariant {
   id: string;
   serviceId: string;
@@ -47,6 +49,11 @@ export interface SalonDetail {
   categories: ServiceCategory[];
   employees: EmployeeProfile[];
   averageRating: number | null;
+  /**
+   * Godziny pracy z grafików zespołu (7 dni od poniedziałku albo pusta lista).
+   * Opcjonalne: wpis cache katalogu sprzed tego pola go nie ma.
+   */
+  workingHours?: WorkingDay[];
 }
 
 export interface CategorizedServiceGroup {
