@@ -80,7 +80,8 @@ function hhmm(d: Date): string {
  * Refused when the new start is already in the past, when [start, end) leaves the employee's
  * working hours for that weekday (a day off included; an employee with no schedule at all has
  * no restrictions, as in the grid), or when any time block of the employee overlaps it. The
- * API does not check working hours, so this is the only place that keeps a visit inside them.
+ * API (PUT /api/appointments/[id]) refuses the same cases on the salon clock with a 409; this
+ * check keeps such a drop from opening the reschedule window at all.
  * Collisions with other appointments are left to the API (409), the reschedule window says why.
  */
 export function canMoveAppointmentTo({
