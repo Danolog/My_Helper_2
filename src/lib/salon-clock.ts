@@ -97,6 +97,20 @@ export function addDaysToDayKey(dayKey: string, days: number): string {
   return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
 }
 
+/**
+ * Ten sam dzień miesiąca `months` miesięcy później (albo wcześniej, gdy
+ * ujemne). Dzień, którego w docelowym miesiącu nie ma, przycina się do jego
+ * ostatniego dnia (31.05 − 3 mies. → 28.02), zamiast przelewać się na marzec.
+ */
+export function addMonthsToDayKey(dayKey: string, months: number): string {
+  const { year, month, day } = requireDayKey(dayKey);
+  const firstOfTarget = new Date(Date.UTC(year, month - 1 + months, 1));
+  const targetYear = firstOfTarget.getUTCFullYear();
+  const targetMonth = firstOfTarget.getUTCMonth();
+  const daysInTarget = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  return `${targetYear}-${pad2(targetMonth + 1)}-${pad2(Math.min(day, daysInTarget))}`;
+}
+
 /** Dzień tygodnia klucza dnia (konwencja getDay: 0 = niedziela). Nie zależy od strefy. */
 export function weekdayOfDayKey(dayKey: string): number {
   const { year, month, day } = requireDayKey(dayKey);
@@ -114,10 +128,13 @@ const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
  *
  * Przesunięcie strefy liczymy z zegara salonu w pobliżu szukanej chwili; druga
  * iteracja poprawia wynik, gdy pierwsze zgadnięcie wypadło po drugiej stronie
- * zmiany czasu. Godziny, których w salonie nie ma albo są dwa razy (02:00–03:00
- * w dni zmiany czasu), dostają przesunięcie sprzed lub po zmianie — grafik
- * salonu tych godzin nie używa. 1440 (koniec zmiany „24:00”) daje północ
- * następnego dnia.
+ * zmiany czasu. Godziny 02:00–03:00 w dni zmiany czasu (grafik salonu ich nie
+ * używa) rozstrzygamy stale:
+ * - godzina, której nie ma (29.03, 02:30), przesuwa się do przodu o godzinę
+ *   (03:30 CEST), jak `disambiguation: "compatible"` w Temporal;
+ * - godzina podwójna (25.10, 02:30) dostaje późniejsze wystąpienie (CET,
+ *   01:30Z) — Temporal i java.time wybrałyby wcześniejsze.
+ * 1440 (koniec zmiany „24:00”) daje północ następnego dnia.
  */
 export function salonWallClockToInstant(dayKey: string, minutes: number): Date {
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > MINUTES_PER_DAY) {
@@ -144,4 +161,57 @@ export function salonWallClockToInstant(dayKey: string, minutes: number): Date {
  */
 export function salonDayStart(dayKey: string): Date {
   return salonWallClockToInstant(dayKey, 0);
+}
+
+/**
+ * Ostatnia milisekunda dnia `dayKey` w salonie — koniec zakresu „włącznie”
+ * (`lte`). Doba ma 23 h albo 25 h w dni zmiany czasu, więc liczymy od północy
+ * następnego dnia, a nie `setHours(23, 59, 59, 999)` w strefie procesu.
+ */
+export function salonDayEnd(dayKey: string): Date {
+  return new Date(salonDayStart(addDaysToDayKey(dayKey, 1)).getTime() - 1);
+}
+
+/** Poniedziałek tygodnia (polska konwencja), w którym leży `dayKey`. */
+export function mondayOfDayKey(dayKey: string): string {
+  const weekday = weekdayOfDayKey(dayKey);
+  const daysSinceMonday = weekday === 0 ? 6 : weekday - 1;
+  return addDaysToDayKey(dayKey, -daysSinceMonday);
+}
+
+/**
+ * Pierwszy dzień miesiąca (`YYYY-MM-01`), który w salonie trwa w chwili
+ * `date`, przesunięty o `monthOffset` miesięcy (np. -1 → poprzedni miesiąc).
+ */
+export function salonMonthStartDayKey(date: Date, monthOffset = 0): string {
+  const { year, month } = requireDayKey(dayKeyInSalonZone(date));
+  const shifted = new Date(Date.UTC(year, month - 1 + monthOffset, 1));
+  return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-01`;
+}
+
+/** Północ salonu w pierwszym dniu miesiąca z {@link salonMonthStartDayKey}. */
+export function salonMonthStart(date: Date, monthOffset = 0): Date {
+  return salonDayStart(salonMonthStartDayKey(date, monthOffset));
+}
+
+/**
+ * Początek zakresu z parametru `dateFrom`. Dzień z formularza (`YYYY-MM-DD`)
+ * to północ salonu — `new Date("2026-07-07")` dałoby północ UTC, czyli 02:00
+ * w Warszawie. Inna postać (pełna data z godziną) zostaje dokładną chwilą, a
+ * napis nieczytelny daje Invalid Date jak dotąd (trasy walidują go wcześniej).
+ */
+export function salonRangeStart(value: string): Date {
+  return isValidDayKey(value) ? salonDayStart(value) : new Date(value);
+}
+
+/**
+ * Koniec zakresu „włącznie” z parametru `dateTo`: ostatnia milisekunda dnia
+ * salonu. Dla pełnej daty z godziną — koniec dnia salonu, w którym ta chwila
+ * wypada; napis nieczytelny → Invalid Date jak dotąd.
+ */
+export function salonRangeEnd(value: string): Date {
+  if (isValidDayKey(value)) return salonDayEnd(value);
+  const instant = new Date(value);
+  if (Number.isNaN(instant.getTime())) return instant;
+  return salonDayEnd(dayKeyInSalonZone(instant));
 }
