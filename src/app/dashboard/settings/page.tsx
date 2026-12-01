@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import {
-  ArrowLeft,
   Settings,
   Building2,
   CreditCard,
@@ -17,7 +16,6 @@ import {
 } from "lucide-react";
 import { useModules } from "@/components/dashboard/modules-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
-import { Button } from "@/components/ui/button";
 
 // Usługi i pracownicy pierwsze: to ustawienia, od których salon zaczyna
 // (dawny hub „Oferta”, /dashboard/offer przekierowuje tutaj).
@@ -102,11 +100,6 @@ function SettingsHubPageInner() {
   return (
     <div className="container mx-auto p-6">
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Settings className="h-6 w-6 text-primary" />

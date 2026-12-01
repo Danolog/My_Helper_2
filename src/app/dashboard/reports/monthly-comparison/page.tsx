@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   Calendar,
   TrendingUp,
   TrendingDown,
@@ -22,6 +20,7 @@ import {
 } from "lucide-react";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -311,18 +310,14 @@ function MonthlyComparisonPageInner() {
   // Suppress unused-import warnings for icons used only in the config array
   // by referencing them in the module scope via METRIC_CONFIGS above.
   // The following are used inside JSX or helper functions:
-  // ArrowLeft, Calendar, Search, RefreshCw, BarChart3, Scissors,
+  // Calendar, Search, RefreshCw, BarChart3, Scissors,
   // ArrowUpRight, ArrowDownRight, Minus, TrendingDown, Badge, Input, toast
 
   return (
     <div className="container mx-auto p-6">
       {/* Header */}
+      <BackLink {...BACK_TARGETS.reports} className="mb-2" />
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-chart-4" />

@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   User,
   AlertTriangle,
   Save,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -65,7 +65,7 @@ interface ClientProfileHeaderProps {
 
 /**
  * Header section of the client profile page.
- * Includes back button, client name display, save/delete action buttons,
+ * Includes the back link, client name display, save/delete action buttons,
  * and the password-protected delete confirmation dialog.
  */
 export function ClientProfileHeader({
@@ -162,16 +162,9 @@ export function ClientProfileHeader({
 
   return (
     <>
-      {/* Header with back button */}
+      {/* Powrót do listy klientów i nagłówek z akcjami */}
+      <BackLink {...BACK_TARGETS.clients} className="mb-2" />
       <div className="flex items-center gap-4 mb-6">
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => router.push("/dashboard/clients")}
-          data-testid="back-to-clients-btn"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
         <div className="flex items-center gap-3 flex-1">
           <User className="w-8 h-8 text-primary" />
           <div>

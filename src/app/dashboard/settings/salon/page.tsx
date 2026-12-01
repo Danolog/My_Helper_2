@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Save, RefreshCw, Building2 } from "lucide-react";
+import { Save, RefreshCw, Building2 } from "lucide-react";
 import { toast } from "sonner";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { NoShowAutoBlockCard } from "@/components/settings/no-show-auto-block-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -125,9 +125,7 @@ export default function SalonSettingsPage() {
         <div className="text-center py-12">
           <Building2 className="h-10 w-10 text-muted-foreground/40 mx-auto mb-3" />
           <p className="text-muted-foreground">Nie znaleziono salonu</p>
-          <Button variant="outline" size="sm" className="mt-4" asChild>
-            <Link href="/dashboard">Powrót do dashboardu</Link>
-          </Button>
+          <BackLink {...BACK_TARGETS.settings} className="mt-4" />
         </div>
       </div>
     );
@@ -136,13 +134,8 @@ export default function SalonSettingsPage() {
   return (
     <div className="container mx-auto p-6 max-w-2xl">
       {/* Header */}
+      <BackLink {...BACK_TARGETS.settings} className="mb-2" />
       <div className="flex items-center gap-4 mb-8">
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Dashboard
-          </Link>
-        </Button>
         <div>
           <h1 className="text-3xl font-bold">Dane salonu</h1>
           <p className="text-muted-foreground">

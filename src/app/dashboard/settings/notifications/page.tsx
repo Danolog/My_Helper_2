@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Settings, MessageSquare } from "lucide-react";
+import { Settings, MessageSquare } from "lucide-react";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { Button } from "@/components/ui/button";
 import { BirthdaySettings } from "./_components/BirthdaySettings";
@@ -44,14 +45,7 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="container mx-auto p-6 max-w-3xl">
-      <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            Dashboard
-          </Link>
-        </Button>
-      </div>
+      <BackLink {...BACK_TARGETS.settings} className="mb-4" />
 
       <div className="flex items-center gap-2 mb-6">
         <Settings className="w-6 h-6 text-primary" />

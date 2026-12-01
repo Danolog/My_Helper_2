@@ -1,23 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 
 export function FinanceHeader() {
   return (
-    <div className="flex items-center gap-4 mb-6">
-      <Button variant="ghost" size="icon" asChild>
-        <Link href="/dashboard">
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-      </Button>
-      <div>
-        <h1 className="text-3xl font-bold">Finanse - Prowizje</h1>
-        <p className="text-muted-foreground">
-          Zarządzaj prowizjami pracowników
-        </p>
+    <>
+      <BackLink {...BACK_TARGETS.results} className="mb-2" />
+      <div className="flex items-center gap-4 mb-6">
+        <div>
+          <h1 className="text-3xl font-bold">Finanse - Prowizje</h1>
+          <p className="text-muted-foreground">
+            Zarządzaj prowizjami pracowników
+          </p>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

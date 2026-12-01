@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   Download,
   TrendingUp,
   Star,
@@ -16,6 +14,7 @@ import {
 } from "lucide-react";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { DateRangeFilter } from "@/components/reports/date-range-filter";
 import { ReportSkeleton } from "@/components/skeletons";
 import { Badge } from "@/components/ui/badge";
@@ -215,12 +214,8 @@ export default function ServicePopularityReportPage() {
   return (
     <div className="container mx-auto p-6">
       {/* Header */}
+      <BackLink {...BACK_TARGETS.reports} className="mb-2" />
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <TrendingUp className="h-6 w-6 text-info" />

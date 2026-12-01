@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { ArrowLeft, Plus, Image as ImageIcon, Folder, FolderPlus } from "lucide-react";
+import { Plus, Image as ImageIcon, Folder, FolderPlus } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import {
   GalleryToolbar,
@@ -268,12 +268,6 @@ function GalleryPageInner() {
       {/* Page header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/dashboard">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Powrot
-            </Link>
-          </Button>
           <div>
             <h1 className="text-2xl font-bold">Galeria</h1>
             <p className="text-muted-foreground text-sm">

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Lock, Users, Clock, UserPlus, Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { BACK_TARGETS } from "@/components/dashboard/back-link";
 import { EmptyCell, ResponsiveList, ResponsiveListSkeleton } from "@/components/data-list/responsive-list";
 import type { ResponsiveListColumn } from "@/components/data-list/responsive-list";
 import { RoleGate } from "@/components/dashboard/role-gate";
@@ -404,6 +405,8 @@ function EmployeesPageInner() {
   return (
     <PageShell
       title="Pracownicy"
+      backHref={BACK_TARGETS.settings.href}
+      backLabel={BACK_TARGETS.settings.label}
       description="Zarządzaj zespołem i harmonogramem pracy"
       icon={Users}
       width="narrow"

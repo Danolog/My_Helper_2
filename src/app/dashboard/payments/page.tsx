@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
-import { ArrowLeft, CreditCard, Clock, CheckCircle, XCircle, RefreshCw, Filter, DollarSign, TrendingUp, AlertCircle } from "lucide-react";
+import { CreditCard, Clock, CheckCircle, XCircle, RefreshCw, Filter, DollarSign, TrendingUp, AlertCircle } from "lucide-react";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -237,13 +237,8 @@ export default function PaymentsPage() {
   return (
     <div className="container mx-auto p-6 max-w-6xl">
       {/* Header */}
+      <BackLink {...BACK_TARGETS.results} className="mb-2" />
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            Powrot
-          </Link>
-        </Button>
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <CreditCard className="w-6 h-6" />
