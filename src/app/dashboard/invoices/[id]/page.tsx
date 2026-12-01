@@ -21,6 +21,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { TINT_BADGE } from "@/lib/status-tint";
 
 interface InvoiceItem {
   name: string;
@@ -237,7 +238,7 @@ function InvoicePreviewPageInner() {
         <div className="flex items-center gap-2">
           {/* Email sent status badge */}
           {invoice.emailSentAt && (
-            <Badge variant="outline" className="gap-1 text-green-600 border-green-300" data-testid="email-sent-badge">
+            <Badge variant="outline" className={`gap-1 ${TINT_BADGE.success}`} data-testid="email-sent-badge">
               <CheckCircle2 className="h-3 w-3" />
               Wysłano {new Date(invoice.emailSentAt).toLocaleDateString("pl-PL")}
             </Badge>
@@ -263,15 +264,15 @@ function InvoicePreviewPageInner() {
       {/* Email sent info banner */}
       {invoice.emailSentAt && invoice.emailSentTo && (
         <div
-          className="mb-4 p-3 bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-3 print:hidden"
+          className="mb-4 p-3 bg-success/10 border border-success/40 rounded-lg flex items-center gap-3 print:hidden"
           data-testid="email-sent-info"
         >
-          <CheckCircle2 className="h-5 w-5 text-green-600 flex-shrink-0" />
+          <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0" />
           <div className="text-sm">
-            <span className="font-medium text-green-800 dark:text-green-200">
+            <span className="font-medium text-foreground">
               Faktura wysłana emailem
             </span>
-            <span className="text-green-600 dark:text-green-400 ml-2">
+            <span className="text-foreground ml-2">
               do {invoice.emailSentTo} dnia{" "}
               {new Date(invoice.emailSentAt).toLocaleDateString("pl-PL", {
                 day: "numeric",
@@ -489,7 +490,7 @@ function InvoicePreviewPageInner() {
               {invoice.clientEmail && emailTo !== invoice.clientEmail && (
                 <button
                   type="button"
-                  className="text-xs text-blue-600 hover:underline"
+                  className="text-xs text-primary hover:underline"
                   onClick={() => setEmailTo(invoice.clientEmail!)}
                 >
                   Użyj adresu klienta: {invoice.clientEmail}

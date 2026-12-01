@@ -264,10 +264,10 @@ function TimeBlockRow({
         size="sm"
         onClick={() => onDelete(block.id)}
         disabled={deletingBlockId === block.id}
-        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950 flex-shrink-0"
+        className="text-destructive hover:text-destructive hover:bg-destructive/10 flex-shrink-0"
       >
         {deletingBlockId === block.id ? (
-          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-red-500" />
+          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-destructive" />
         ) : (
           <Trash2 className="h-4 w-4" />
         )}

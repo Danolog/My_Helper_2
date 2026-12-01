@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { UserX, Settings, Calendar, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TINT_BADGE } from "@/lib/status-tint";
 import type { InactiveClient } from "../_types";
 
 interface WeMissYouSectionProps {
@@ -35,7 +36,7 @@ export function WeMissYouSection({
             Tęsknimy za Tobą
           </h2>
           {weMissYouEnabled && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-medium ${TINT_BADGE.success}`}>
               Włączone
             </span>
           )}
@@ -62,7 +63,7 @@ export function WeMissYouSection({
               {inactiveClients.map((client) => (
                 <div
                   key={client.id}
-                  className="flex items-center gap-2 text-sm px-2 py-1 bg-white dark:bg-gray-900 rounded border border-amber-200 dark:border-amber-700"
+                  className="flex items-center gap-2 text-sm px-2 py-1 bg-card rounded border border-amber-200 dark:border-amber-700"
                   data-testid={`inactive-client-${client.id}`}
                 >
                   <UserX className="h-3.5 w-3.5 text-amber-500 shrink-0" />

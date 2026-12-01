@@ -66,7 +66,15 @@ const FILES = [
   "src/components/gallery/gallery-toolbar.tsx",
   "src/components/gallery/gallery-types.ts",
   "src/components/gallery/photo-edit-dialog.tsx",
-  "src/components/gallery/photo-enhance-dialog.tsx"
+  "src/components/gallery/photo-enhance-dialog.tsx",
+  // Partia 5: wizyty (alergie, anulowana), grafik pracownika, faktury, produkt, „Tęsknimy” (neutralne tła)
+  "src/app/dashboard/employees/[id]/schedule/_components/schedule-grid.tsx",
+  "src/app/dashboard/employees/add/page.tsx",
+  "src/app/dashboard/invoices/[id]/page.tsx",
+  "src/app/dashboard/products/[id]/page.tsx",
+  "src/components/appointments/detail/appointment-info-card.tsx",
+  "src/components/appointments/edit-appointment-dialog.tsx",
+  "src/components/appointments/new-appointment-dialog.tsx"
 ];
 
 // Pliki, w których zostały świadomie surowe kolory: gwiazdki ocen (nie status), etykiety
@@ -96,7 +104,19 @@ const PARTIAL_FILES: Record<string, string[]> = {
   // Partia 4, karta klienta: gwiazdka ulubionego pracownika (jak oceny) zostaje surowa;
   // w historii wizyt status zadatku (płatności, pełny proces) i ramka materiałów z kosztami.
   "src/components/clients/client-favorite-employee-card.tsx": ["text-yellow-500", "text-yellow-500", "fill-yellow-500", "bg-yellow-100", "text-yellow-800", "bg-yellow-900", "text-yellow-300"],
-  "src/components/clients/client-history-tab.tsx": ["text-green-600", "text-orange-600", "text-green-600", "bg-green-50", "bg-green-950", "border-green-200", "border-green-800", "text-green-600", "border-green-300", "border-green-700"]
+  "src/components/clients/client-history-tab.tsx": ["text-green-600", "text-orange-600", "text-green-600", "bg-green-50", "bg-green-950", "border-green-200", "border-green-800", "text-green-600", "border-green-300", "border-green-700"],
+  // Partia 5: ramki zadatku i zwrotu przy anulowaniu (płatności, pełny proces); karta anulowanej
+  // wizyty przeszła na muted, ramki zadatku przepadłego/zwróconego w niej zostają.
+  "src/app/(client)/appointments/[id]/_components/cancel-appointment-dialog.tsx": ["bg-green-50", "bg-green-950", "border-green-300", "border-green-700", "bg-orange-50", "bg-orange-950", "border-orange-300", "border-orange-700", "text-green-600", "text-green-400", "text-orange-600", "text-orange-400", "bg-blue-50", "bg-blue-950", "border-blue-300", "border-blue-700", "bg-red-50", "bg-red-950", "border-red-300", "border-red-700", "text-blue-600", "text-blue-400", "text-red-600", "text-red-400", "text-blue-700", "text-blue-400", "text-red-700", "text-red-400"],
+  "src/app/(client)/appointments/[id]/_components/appointment-actions.tsx": ["bg-red-100", "bg-red-900", "border-red-200", "border-red-800", "text-red-600", "text-red-400", "text-red-700", "text-red-400", "text-red-600", "text-red-400", "bg-blue-100", "bg-blue-900", "border-blue-200", "border-blue-800", "text-blue-600", "text-blue-400", "text-blue-700", "text-blue-400", "text-blue-600", "text-blue-400"],
+  // Grafik: typy blokad czasu (urlop, dzień wolny, przerwa…) i ikona urlopów to kategorie, nie status.
+  "src/app/dashboard/employees/[id]/schedule/_hooks/use-schedule-data.ts": ["bg-orange-100", "text-orange-800", "bg-orange-950", "text-orange-300", "bg-red-100", "text-red-800", "bg-red-950", "text-red-300", "bg-yellow-100", "text-yellow-800", "bg-yellow-950", "text-yellow-300"],
+  "src/app/dashboard/employees/[id]/schedule/_components/schedule-time-blocks.tsx": ["text-orange-500"],
+  // Gwiazdki ocen pracownika; ikony typu dokumentu (faktura / paragon) to kategoria.
+  "src/app/(client)/salons/[id]/employees/[employeeId]/page.tsx": ["fill-yellow-400", "text-yellow-400"],
+  "src/app/dashboard/invoices/_components/invoices-table.tsx": ["text-blue-600", "text-green-600"],
+  // „Tęsknimy za Tobą”: bursztyn to akcent funkcji (jak w ustawieniach); plakietka „Włączone” na TINT_BADGE.
+  "src/app/dashboard/notifications/_components/WeMissYouSection.tsx": ["bg-amber-50", "bg-amber-950", "border-amber-200", "border-amber-800", "text-amber-600", "text-amber-800", "text-amber-300", "text-amber-700", "text-amber-400", "border-amber-200", "border-amber-700", "text-amber-500"]
 };
 
 const RAW = /\b(?:text|bg|border|ring|fill|stroke)-(?:orange|amber|yellow|green|emerald|red|rose|blue|sky)-\d{2,3}\b/g;

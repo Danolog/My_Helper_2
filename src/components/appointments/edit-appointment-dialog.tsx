@@ -692,11 +692,11 @@ export function EditAppointmentDialog({
 
             {/* Allergy warning */}
             {selectedClient?.allergies && (
-              <div className="flex items-start gap-2 mt-2 p-2 rounded-md bg-orange-50 dark:bg-orange-950/30 border border-orange-300 dark:border-orange-700 text-sm" data-testid="edit-client-allergy-warning">
-                <AlertTriangle className="h-4 w-4 text-orange-600 dark:text-orange-400 mt-0.5 shrink-0" />
+              <div className="flex items-start gap-2 mt-2 p-2 rounded-md bg-warning/10 border border-warning/40 text-sm" data-testid="edit-client-allergy-warning">
+                <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
                 <div>
-                  <span className="font-medium text-orange-800 dark:text-orange-300">Alergie: </span>
-                  <span className="text-orange-700 dark:text-orange-400">{selectedClient.allergies}</span>
+                  <span className="font-medium text-foreground">Alergie: </span>
+                  <span className="text-foreground">{selectedClient.allergies}</span>
                 </div>
               </div>
             )}
