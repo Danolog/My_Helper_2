@@ -13,7 +13,7 @@ import {
 import { TRIAL_DAYS } from "@/lib/constants";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { planHighlights } from "@/lib/plan-features";
-import { planPriceText } from "@/lib/plan-price";
+import { PRICE_NET_FOOTNOTE, planPriceHeadline } from "@/lib/plan-price";
 
 // Lista funkcji pochodzi z src/lib/plan-features.ts — tu nie wpisujemy
 // własnych pozycji (pilnuje PlanFeaturesSingleSource.test.tsx). Nazwa i cena
@@ -91,12 +91,9 @@ export function DlaSalonowPricing() {
               </CardHeader>
               <CardContent className="flex flex-1 flex-col px-8 pb-8">
                 <div className="mb-6 border-b border-border pb-6">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-4xl font-bold tracking-tight" data-testid="plan-price">
-                      {planPriceText(soldPlan.priceMonthly)}
-                    </span>
-                    <span className="text-base text-muted-foreground"> / mies.</span>
-                  </div>
+                  <span className="text-4xl font-bold tracking-tight" data-testid="plan-price">
+                    {planPriceHeadline(soldPlan.priceMonthly)}
+                  </span>
                 </div>
                 <ul className="flex-1 space-y-3">
                   {planHighlights(SOLD_PLAN_SLUG, 5).map((feature) => (
@@ -114,6 +111,9 @@ export function DlaSalonowPricing() {
                     <ArrowRight className="ml-2 size-5" aria-hidden="true" />
                   </Link>
                 </Button>
+                <p className="mt-4 text-xs text-muted-foreground" data-testid="plan-price-footnote">
+                  {PRICE_NET_FOOTNOTE}
+                </p>
               </CardContent>
             </Card>
           )}

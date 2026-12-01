@@ -80,6 +80,24 @@ export function planPriceText(
   return `${formatZl(netGrosze(price))} netto + ${rate}% VAT`;
 }
 
+/**
+ * Przypis pod kartą planu. Karta pokazuje samą cenę netto z gwiazdką, bez
+ * stawki VAT i bez kwoty brutto; gwiazdka odsyła do tego przypisu. Każde
+ * miejsce z planPriceHeadline() musi pokazać też ten przypis (pilnuje
+ * marketing-truth.test.ts), żeby cena nigdy nie stała bez dopisku „netto”.
+ */
+export const PRICE_NET_FOOTNOTE = "*ceny netto";
+
+/** Cena na karcie planu, np. "49 zł/miesiąc*"; gwiazdka odsyła do PRICE_NET_FOOTNOTE. */
+export function planPriceHeadline(price: string | number): string {
+  return `${formatZl(netGrosze(price))}/miesiąc*`;
+}
+
+/** Cena netto w tekście ciągłym (opis strony, manifest), np. "49 zł netto". */
+export function planNetText(price: string | number): string {
+  return `${formatZl(netGrosze(price))} netto`;
+}
+
 /** Tekst ceny brutto, np. "60,27 zł brutto". */
 export function planGrossText(
   price: string | number,
