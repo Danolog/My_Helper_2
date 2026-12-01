@@ -1294,6 +1294,12 @@ właściciela (sekcje 7b, 9, 9b i 9c). Logi produkcji: sekcja 9c, „Logi produk
 w rozmowie”. Logów hostingu poprzedniej platformy nie czytamy narzędziami;
 obowiązuje tylko filtr maskujący.
 
+**Wykonanie w Cloud SQL Studio.** Kroki 2–4 można wykonać także w Cloud
+SQL Studio zamiast w `psql`: gotowy blok z tymi samymi kontrolami jest
+w `docs/runbook-admin-cloud-sql-studio.md` (zapytanie 2). Reguły (decyzja CTO,
+kopia z kroku 1, wpis z kroku 5, rejestr 9c) zostają tutaj i obowiązują bez
+zmian; tamten runbook tylko na nie wskazuje.
+
 **Połączenie z zapisem — uruchamia wyłącznie właściciel, we własnym
 terminalu.** Rola kontroli 7b (`myhelper_7b_ro`, sekcja 9) nie ma zapisu,
 więc do tej procedury się nie nadaje. Właściciel łączy się loginem aplikacji
