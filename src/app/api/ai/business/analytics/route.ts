@@ -11,6 +11,7 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonMonthStart } from "@/lib/salon-clock";
 export async function GET(_request: Request) {
   const gate = await requireProPlan();
   if (isProAIError(gate)) return gate;
@@ -243,10 +244,8 @@ export async function GET(_request: Request) {
         .where(
           and(
             eq(clients.salonId, salonId),
-            gte(
-              clients.createdAt,
-              new Date(now.getFullYear(), now.getMonth(), 1)
-            )
+            // Początek miesiąca w kalendarzu salonu, nie w strefie procesu (UTC).
+            gte(clients.createdAt, salonMonthStart(now))
           )
         )
         .then((r) => r[0]?.count ?? 0),

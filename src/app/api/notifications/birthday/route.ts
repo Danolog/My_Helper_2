@@ -9,6 +9,12 @@ import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 // w raw jawny warunek salonu w każdym zapytaniu; odczyty kończą się przed
 // sprawdzeniem planu i personalizacją AI, zapis notyfikacji osobno na końcu.
 import { forSalon } from "@/lib/server/repository";
+import { dayKeyInSalonZone, salonDayStart } from "@/lib/salon-clock";
+
+/** Końcówka `-MM-DD` daty urodzin dla dnia salonu `YYYY-MM-DD` (wzorzec LIKE). */
+function birthdayMonthDaySuffix(dayKey: string): string {
+  return dayKey.slice(4);
+}
 
 /** Nazwa funkcji AI w logu błędów modelu. */
 const AI_FEATURE = "birthday_wishes";
@@ -53,11 +59,10 @@ export async function GET(request: Request) {
       );
     }
 
-    // Find clients whose birthday month and day match today
-    const today = new Date();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-    const todayMonthDay = `-${month}-${day}`;
+    // Urodziny „dziś” w kalendarzu salonu: proces działa w UTC, więc między
+    // 00:00 a 01:00/02:00 w Warszawie dzień procesu to jeszcze wczoraj.
+    const todayKey = dayKeyInSalonZone(new Date());
+    const todayMonthDay = birthdayMonthDaySuffix(todayKey);
 
     const { salon, birthdayClients } = await forSalon(salonId).raw(async (tx) => {
       // Get salon with settings
@@ -96,7 +101,7 @@ export async function GET(request: Request) {
       data: {
         clients: birthdayClients,
         count: birthdayClients.length,
-        todayDate: today.toISOString().split("T")[0],
+        todayDate: todayKey,
         birthdaySettings: birthdayGiftSettings,
       },
     });
@@ -157,17 +162,14 @@ export async function POST(request: Request) {
     };
     const { salonId } = validated;
 
-    // Find clients with birthday today
-    const today = new Date();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-    const todayMonthDay = `-${month}-${day}`;
+    // Find clients with birthday today (dzień w kalendarzu salonu)
+    const todayKey = dayKeyInSalonZone(new Date());
+    const todayMonthDay = birthdayMonthDaySuffix(todayKey);
 
     // Batch-check for existing birthday notifications sent today for this salon
-    // (single query instead of N individual checks per client)
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayStartISO = todayStart.toISOString();
+    // (single query instead of N individual checks per client). „Dziś” od
+    // północy salonu, nie od północy UTC.
+    const todayStartISO = salonDayStart(todayKey).toISOString();
 
     // Odczyty w jednej transakcji bramy, zakończone przed planem i AI.
     const { salon, birthdayClients, alreadyNotifiedIds } = await forSalon(salonId).raw(async (tx) => {

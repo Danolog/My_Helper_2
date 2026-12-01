@@ -15,6 +15,7 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonMonthStart } from "@/lib/salon-clock";
 
 export interface Suggestion {
   id: string;
@@ -208,10 +209,8 @@ async function gatherSuggestionsData(
       .where(
         and(
           eq(clients.salonId, salonId),
-          gte(
-            clients.createdAt,
-            new Date(now.getFullYear(), now.getMonth(), 1)
-          )
+          // Początek miesiąca w kalendarzu salonu, nie w strefie procesu (UTC).
+          gte(clients.createdAt, salonMonthStart(now))
         )
       )
       .then((r) => r[0]?.count ?? 0),

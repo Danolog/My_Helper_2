@@ -5,10 +5,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addDaysToDayKey,
+  addMonthsToDayKey,
   dayKeyInSalonZone,
   isValidDayKey,
   minutesOfDayInSalonZone,
+  mondayOfDayKey,
+  salonDayEnd,
   salonDayStart,
+  salonMonthStart,
+  salonMonthStartDayKey,
+  salonRangeEnd,
+  salonRangeStart,
   salonWallClockToInstant,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
@@ -103,10 +110,18 @@ describe("salonWallClockToInstant", () => {
     expect(minutesOfDayInSalonZone(salonWallClockToInstant("2026-03-29", 540))).toBe(540);
   });
 
-  it("godzina, której nie ma (02:30 w dniu zmiany na czas letni), wypada tuż obok", () => {
+  it("godzina, której nie ma (02:30 w dniu zmiany na czas letni), przesuwa się do przodu: 03:30 CEST", () => {
     const instant = salonWallClockToInstant("2026-03-29", 150);
+    expect(instant.toISOString()).toBe("2026-03-29T01:30:00.000Z");
     expect(dayKeyInSalonZone(instant)).toBe("2026-03-29");
-    expect([90, 210]).toContain(minutesOfDayInSalonZone(instant));
+    expect(minutesOfDayInSalonZone(instant)).toBe(210);
+  });
+
+  it("godzina podwójna (02:30 w dniu zmiany na czas zimowy) to późniejsze wystąpienie, CET", () => {
+    // 02:30 CEST = 00:30Z, 02:30 CET = 01:30Z; funkcja wybiera drugie.
+    const instant = salonWallClockToInstant("2026-10-25", 150);
+    expect(instant.toISOString()).toBe("2026-10-25T01:30:00.000Z");
+    expect(minutesOfDayInSalonZone(instant)).toBe(150);
   });
 
   it.each([-1, 1441, 1.5, Number.NaN])("minuty %s → RangeError", (minutes) => {
@@ -136,6 +151,14 @@ describe("klucze dnia", () => {
     expect(addDaysToDayKey("2026-03-01", -1)).toBe("2026-02-28");
   });
 
+  it("addMonthsToDayKey przycina do końca miesiąca i przechodzi przez rok", () => {
+    expect(addMonthsToDayKey("2026-07-15", -3)).toBe("2026-04-15");
+    expect(addMonthsToDayKey("2026-05-31", -3)).toBe("2026-02-28");
+    expect(addMonthsToDayKey("2028-05-31", -3)).toBe("2028-02-29");
+    expect(addMonthsToDayKey("2026-02-15", -3)).toBe("2025-11-15");
+    expect(addMonthsToDayKey("2026-11-30", 3)).toBe("2027-02-28");
+  });
+
   it("weekdayOfDayKey nie zależy od strefy procesu", () => {
     expect(weekdayOfDayKey("2026-07-07")).toBe(2); // wtorek
     expect(weekdayOfDayKey("2026-07-05")).toBe(0); // niedziela
@@ -144,5 +167,99 @@ describe("klucze dnia", () => {
   it("zły klucz w arytmetyce → RangeError", () => {
     expect(() => addDaysToDayKey("x", 1)).toThrow(RangeError);
     expect(() => weekdayOfDayKey("2026-13-01")).toThrow(RangeError);
+  });
+});
+
+describe("salonDayEnd — ostatnia ms dnia salonu", () => {
+  it.each([
+    ["2026-07-07", "2026-07-07T21:59:59.999Z"],
+    ["2026-01-13", "2026-01-13T22:59:59.999Z"],
+    // 29.03.2026 trwa 23 h: 23:00Z poprzedniego dnia – 22:00Z.
+    ["2026-03-29", "2026-03-29T21:59:59.999Z"],
+    // 25.10.2026 trwa 25 h: 22:00Z poprzedniego dnia – 23:00Z.
+    ["2026-10-25", "2026-10-25T22:59:59.999Z"],
+    ["2026-12-31", "2026-12-31T22:59:59.999Z"],
+  ])("%s kończy się o %s", (dayKey, iso) => {
+    expect(salonDayEnd(dayKey).toISOString()).toBe(iso);
+  });
+
+  it("długość doby: 24 h, 23 h (29.03) i 25 h (25.10)", () => {
+    const hours = (d: string) => (salonDayEnd(d).getTime() + 1 - salonDayStart(d).getTime()) / 3_600_000;
+    expect(hours("2026-07-07")).toBe(24);
+    expect(hours("2026-03-29")).toBe(23);
+    expect(hours("2026-10-25")).toBe(25);
+  });
+
+  it("stare setHours(23,59,59,999) w UTC kończyło dzień o 01:59 następnego dnia w Warszawie", () => {
+    const naive = new Date("2026-07-07");
+    naive.setHours(23, 59, 59, 999);
+    expect(dayKeyInSalonZone(naive)).toBe("2026-07-08");
+    expect(dayKeyInSalonZone(salonDayEnd("2026-07-07"))).toBe("2026-07-07");
+  });
+
+  it("zły dzień → RangeError", () => {
+    expect(() => salonDayEnd("2026-02-30")).toThrow(RangeError);
+  });
+});
+
+describe("salonRangeStart / salonRangeEnd — parametry dateFrom/dateTo", () => {
+  it("dzień z formularza → północ i koniec dnia salonu", () => {
+    expect(salonRangeStart("2026-07-07").toISOString()).toBe("2026-07-06T22:00:00.000Z");
+    expect(salonRangeEnd("2026-07-07").toISOString()).toBe("2026-07-07T21:59:59.999Z");
+  });
+
+  it("dni zmiany czasu", () => {
+    expect(salonRangeStart("2026-03-29").toISOString()).toBe("2026-03-28T23:00:00.000Z");
+    expect(salonRangeEnd("2026-03-29").toISOString()).toBe("2026-03-29T21:59:59.999Z");
+    expect(salonRangeStart("2026-10-25").toISOString()).toBe("2026-10-24T22:00:00.000Z");
+    expect(salonRangeEnd("2026-10-25").toISOString()).toBe("2026-10-25T22:59:59.999Z");
+  });
+
+  it("pełna data z godziną: start dokładny, koniec = koniec dnia salonu tej chwili", () => {
+    expect(salonRangeStart("2026-07-07T10:15:00Z").toISOString()).toBe("2026-07-07T10:15:00.000Z");
+    // 22:30Z 06.07 to w Warszawie już 07.07, 00:30 — granica doby.
+    expect(salonRangeEnd("2026-07-06T22:30:00Z").toISOString()).toBe("2026-07-07T21:59:59.999Z");
+  });
+
+  it("napis nieczytelny → Invalid Date, bez wyjątku (jak dotąd)", () => {
+    expect(Number.isNaN(salonRangeStart("nie-data").getTime())).toBe(true);
+    expect(Number.isNaN(salonRangeEnd("nie-data").getTime())).toBe(true);
+  });
+});
+
+describe("salonMonthStart / salonMonthStartDayKey", () => {
+  it("23:30 31.07 w Warszawie (21:30Z) to jeszcze lipiec, 22:30Z to już sierpień", () => {
+    expect(salonMonthStartDayKey(new Date("2026-07-31T21:30:00Z"))).toBe("2026-07-01");
+    expect(salonMonthStartDayKey(new Date("2026-07-31T22:30:00Z"))).toBe("2026-08-01");
+  });
+
+  it("północ salonu pierwszego dnia: lato +02:00, zima +01:00", () => {
+    expect(salonMonthStart(new Date("2026-07-15T12:00:00Z")).toISOString()).toBe("2026-06-30T22:00:00.000Z");
+    expect(salonMonthStart(new Date("2026-01-15T12:00:00Z")).toISOString()).toBe("2025-12-31T23:00:00.000Z");
+  });
+
+  it("przesunięcie o miesiące przez granicę roku", () => {
+    const now = new Date("2026-01-15T12:00:00Z");
+    expect(salonMonthStartDayKey(now, -1)).toBe("2025-12-01");
+    expect(salonMonthStartDayKey(now, -2)).toBe("2025-11-01");
+    expect(salonMonthStartDayKey(now, 1)).toBe("2026-02-01");
+    expect(salonMonthStartDayKey(new Date("2026-12-15T12:00:00Z"), 1)).toBe("2027-01-01");
+  });
+
+  it("miesiąc ze zmianą czasu: koniec marca = północ 1.04 CEST minus 1 ms", () => {
+    const end = new Date(salonMonthStart(new Date("2026-03-15T12:00:00Z"), 1).getTime() - 1);
+    expect(end.toISOString()).toBe("2026-03-31T21:59:59.999Z");
+  });
+});
+
+describe("mondayOfDayKey", () => {
+  it.each([
+    ["2026-07-06", "2026-07-06"], // poniedziałek
+    ["2026-07-08", "2026-07-06"], // środa
+    ["2026-07-12", "2026-07-06"], // niedziela należy do tygodnia od poniedziałku
+    ["2026-03-29", "2026-03-23"], // niedziela zmiany czasu
+    ["2027-01-01", "2026-12-28"], // przez granicę roku
+  ])("%s → %s", (dayKey, monday) => {
+    expect(mondayOfDayKey(dayKey)).toBe(monday);
   });
 });

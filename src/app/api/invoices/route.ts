@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { getSalonContext, hasFeatureAccess } from "@/lib/salon-context";
 import { invoices, clients, appointments, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 /**
  * GET /api/invoices
  *
@@ -51,12 +52,11 @@ export const GET = withApiHandler(
     const conditions = [eq(invoices.salonId, salonId)];
 
     if (dateFrom) {
-      conditions.push(gte(invoices.issuedAt, new Date(dateFrom)));
+      conditions.push(gte(invoices.issuedAt, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
       // Include entire day
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       conditions.push(lte(invoices.issuedAt, endDate));
     }
     if (type && ["paragon", "faktura"].includes(type)) {

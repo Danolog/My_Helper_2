@@ -5,6 +5,8 @@ import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
 import { appointments, services, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { dayKeyInSalonZone, salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
+import { weekdayInSalonZone } from "@/lib/salon-working-hours";
 const DAY_LABELS_PL = [
   "Niedziela",
   "Poniedziałek",
@@ -209,7 +211,9 @@ function calculateReportMetrics(allAppointments: CancelledApptInfo[]) {
     // Day of week breakdown
     const startDate = appt.startTime ? new Date(appt.startTime) : null;
     if (startDate) {
-      const dow = startDate.getDay();
+      // Dzień tygodnia w kalendarzu salonu — proces działa w UTC, więc wizyta
+      // 00:00–02:00 w Warszawie trafiałaby do poprzedniego dnia.
+      const dow = weekdayInSalonZone(startDate);
       if (!dayOfWeekMap[dow]) {
         dayOfWeekMap[dow] = {
           dayOfWeek: dow,
@@ -224,8 +228,8 @@ function calculateReportMetrics(allAppointments: CancelledApptInfo[]) {
         if (isLost) dayEntry.cancelled += 1;
       }
 
-      // Daily trend
-      const dayKey = startDate.toISOString().split("T")[0] ?? "unknown";
+      // Daily trend — ten sam dzień salonu co rozkład dni tygodnia wyżej.
+      const dayKey = dayKeyInSalonZone(startDate);
       if (!trendMap[dayKey]) {
         trendMap[dayKey] = {
           date: dayKey,
@@ -397,11 +401,10 @@ export async function GET(request: Request) {
       ];
 
       if (from) {
-        conditions.push(gte(appointments.startTime, new Date(from)));
+        conditions.push(gte(appointments.startTime, salonRangeStart(from)));
       }
       if (to) {
-        const endDate = new Date(to);
-        endDate.setHours(23, 59, 59, 999);
+        const endDate = salonRangeEnd(to);
         conditions.push(lte(appointments.startTime, endDate));
       }
 

@@ -10,6 +10,15 @@ import { eq, and, gte, lte, sql, count } from "drizzle-orm";
 import { employeeLabelsForModel } from "@/lib/ai/employee-labels";
 import { appointments, services, employees, clients, reviews } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  addDaysToDayKey,
+  dayKeyInSalonZone,
+  mondayOfDayKey,
+  salonDayEnd,
+  salonDayStart,
+  salonMonthStart,
+  salonMonthStartDayKey,
+} from "@/lib/salon-clock";
 
 export type TrendDirection = "up" | "down" | "stable";
 
@@ -138,59 +147,43 @@ function round(value: number, decimals = 1): number {
 }
 
 /**
- * Returns the Monday of the week that contains the given date.
- * Uses ISO week definition (Monday = start of week).
+ * Granice czasowe dla porownan miesiac/tydzien w kalendarzu salonu
+ * (Europe/Warsaw). Proces dziala w UTC, wiec `new Date(y, m, 1)` i
+ * `setHours` przesuwaly granice o 1–2 h, a etykiety z `toISOString()`
+ * polnocy salonu pokazywaly poprzedni dzien. Obok chwil zwracamy klucze dni
+ * (`YYYY-MM-DD`) do etykiet okresu.
  */
-function getMonday(date: Date): Date {
-  const d = new Date(date);
-  const day = d.getDay();
-  // getDay() returns 0 for Sunday, so shift to make Monday=0
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
+export function getTrendsDateBoundaries(now: Date) {
+  const todayKey = dayKeyInSalonZone(now);
 
-/** Format a date as YYYY-MM for monthly labels. */
-function formatYearMonth(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
-}
-
-/** Granice czasowe dla porownan miesiac/tydzien. */
-function getTrendsDateBoundaries(now: Date) {
   // Current month: first day of this month to now
-  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const currentMonthStart = salonMonthStart(now);
 
   // Previous month: first day to last day of previous month
-  const previousMonthStart = new Date(
-    now.getFullYear(),
-    now.getMonth() - 1,
-    1
-  );
-  const previousMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
-  previousMonthEnd.setHours(23, 59, 59, 999);
+  const previousMonthStartKey = salonMonthStartDayKey(now, -1);
+  const previousMonthStart = salonDayStart(previousMonthStartKey);
+  const previousMonthEnd = new Date(currentMonthStart.getTime() - 1);
 
-  // Current week: Monday of this week to now
-  const currentWeekStart = getMonday(now);
+  // Current week: Monday of this week to now (tydzien od poniedzialku)
+  const currentWeekStartKey = mondayOfDayKey(todayKey);
+  const currentWeekStart = salonDayStart(currentWeekStartKey);
 
   // Previous week: Monday of previous week to Sunday of previous week
-  const previousWeekStart = new Date(currentWeekStart);
-  previousWeekStart.setDate(previousWeekStart.getDate() - 7);
-  const previousWeekEnd = new Date(currentWeekStart);
-  previousWeekEnd.setDate(previousWeekEnd.getDate() - 1);
-  previousWeekEnd.setHours(23, 59, 59, 999);
+  const previousWeekStartKey = addDaysToDayKey(currentWeekStartKey, -7);
+  const previousWeekEndKey = addDaysToDayKey(currentWeekStartKey, -1);
+  const previousWeekStart = salonDayStart(previousWeekStartKey);
+  const previousWeekEnd = salonDayEnd(previousWeekEndKey);
 
   // Last 3 months boundary (for monthly breakdown)
-  const threeMonthsAgoStart = new Date(
-    now.getFullYear(),
-    now.getMonth() - 2,
-    1
-  );
+  const threeMonthsAgoStart = salonMonthStart(now, -2);
 
   return {
     now,
+    todayKey,
+    previousMonthStartKey,
+    currentWeekStartKey,
+    previousWeekStartKey,
+    previousWeekEndKey,
     currentMonthStart,
     previousMonthStart,
     previousMonthEnd,
@@ -800,11 +793,11 @@ function buildTrendsData(
   } = data;
 
   const {
-    now,
-    previousMonthStart,
-    currentWeekStart,
-    previousWeekStart,
-    previousWeekEnd,
+    todayKey,
+    previousMonthStartKey,
+    currentWeekStartKey,
+    previousWeekStartKey,
+    previousWeekEndKey,
   } = boundaries;
 
   // --- Compute derived metrics ---
@@ -1051,10 +1044,10 @@ function buildTrendsData(
 
   // --- Build period labels ---
   const period = {
-    currentMonth: formatYearMonth(now),
-    previousMonth: formatYearMonth(previousMonthStart),
-    currentWeek: `${currentWeekStart.toISOString().split("T")[0]} - ${now.toISOString().split("T")[0]}`,
-    previousWeek: `${previousWeekStart.toISOString().split("T")[0]} - ${previousWeekEnd.toISOString().split("T")[0]}`,
+    currentMonth: todayKey.slice(0, 7),
+    previousMonth: previousMonthStartKey.slice(0, 7),
+    currentWeek: `${currentWeekStartKey} - ${todayKey}`,
+    previousWeek: `${previousWeekStartKey} - ${previousWeekEndKey}`,
   };
 
   return {

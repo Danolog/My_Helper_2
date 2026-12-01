@@ -5,6 +5,7 @@ import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
 import { promotions, promoCodes, appointments, services, clients } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/reports/promotions - Promotion effectiveness report (ROI on promotions)
 export async function GET(request: Request) {
   try {
@@ -65,11 +66,10 @@ export async function GET(request: Request) {
     ];
 
     if (dateFrom) {
-      conditions.push(gte(appointments.startTime, new Date(dateFrom)));
+      conditions.push(gte(appointments.startTime, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       conditions.push(lte(appointments.startTime, endDate));
     }
 
@@ -102,11 +102,10 @@ export async function GET(request: Request) {
       sql`${appointments.promoCodeId} IS NULL`,
     ];
     if (dateFrom) {
-      noPromoConditions.push(gte(appointments.startTime, new Date(dateFrom)));
+      noPromoConditions.push(gte(appointments.startTime, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       noPromoConditions.push(lte(appointments.startTime, endDate));
     }
 

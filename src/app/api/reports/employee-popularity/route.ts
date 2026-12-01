@@ -10,6 +10,14 @@ import {
   services,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  addMonthsToDayKey,
+  dayKeyInSalonZone,
+  salonDayEnd,
+  salonDayStart,
+  salonRangeEnd,
+  salonRangeStart,
+} from "@/lib/salon-clock";
 // GET /api/reports/employee-popularity - Employee popularity ranking report
 export async function GET(request: Request) {
   try {
@@ -33,15 +41,17 @@ export async function GET(request: Request) {
     }
 
     // Default date range: last 90 days
-    const endDate = dateTo ? new Date(dateTo) : new Date();
-    endDate.setHours(23, 59, 59, 999);
+    // Granice w kalendarzu salonu (Europe/Warsaw), nie w strefie procesu (UTC).
+    const todayKey = dayKeyInSalonZone(new Date());
+    const defaultFromKey = addMonthsToDayKey(todayKey, -3);
+    const endDate = dateTo ? salonRangeEnd(dateTo) : salonDayEnd(todayKey);
     const startDate = dateFrom
-      ? new Date(dateFrom)
-      : new Date(
-          new Date().getFullYear(),
-          new Date().getMonth() - 3,
-          new Date().getDate()
-        );
+      ? salonRangeStart(dateFrom)
+      : salonDayStart(defaultFromKey);
+    // Etykiety okresu to dni salonu: `toISOString()` północy salonu dałoby
+    // poprzedni dzień kalendarza UTC.
+    const fromLabel = dateFrom || defaultFromKey;
+    const toLabel = dateTo || todayKey;
 
     // 1. Get all active employees for the salon
     const activeEmployees = await forSalon(salonId).raw((tx) =>
@@ -71,8 +81,8 @@ export async function GET(request: Request) {
           },
           filters: {
             salonId,
-            dateFrom: dateFrom || startDate.toISOString().split("T")[0],
-            dateTo: dateTo || endDate.toISOString().split("T")[0],
+            dateFrom: fromLabel,
+            dateTo: toLabel,
           },
         },
       });
@@ -282,7 +292,7 @@ export async function GET(request: Request) {
 
       csvRows.push("RANKING POPULARNOŚCI PRACOWNIKÓW");
       csvRows.push(
-        `Okres,${dateFrom || startDate.toISOString().split("T")[0]},-,${dateTo || endDate.toISOString().split("T")[0]}`
+        `Okres,${fromLabel},-,${toLabel}`
       );
       csvRows.push(`Liczba pracowników,${employeeMetrics.length}`);
       csvRows.push(`Łączna liczba rezerwacji,${totalBookingsAll}`);
@@ -348,8 +358,8 @@ export async function GET(request: Request) {
         },
         filters: {
           salonId,
-          dateFrom: dateFrom || startDate.toISOString().split("T")[0],
-          dateTo: dateTo || endDate.toISOString().split("T")[0],
+          dateFrom: fromLabel,
+          dateTo: toLabel,
         },
       },
     });

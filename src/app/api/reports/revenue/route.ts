@@ -17,6 +17,7 @@ import {
 } from "@/lib/reports/revenue-amount";
 import { appointments, services, employees, clients } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { dayKeyInSalonZone, salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/reports/revenue - Revenue report with breakdowns by service/employee/payment method and trends
 //
 // Kwota wizyty z `appointmentRevenueCents`: wpisana przy zakończeniu, a bez
@@ -51,11 +52,10 @@ export async function GET(request: Request) {
     ];
 
     if (dateFrom) {
-      conditions.push(gte(appointments.startTime, new Date(dateFrom)));
+      conditions.push(gte(appointments.startTime, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       conditions.push(lte(appointments.startTime, endDate));
     }
 
@@ -178,9 +178,10 @@ export async function GET(request: Request) {
       employeeBreakdown[empId].count += 1;
       employeeBreakdown[empId].revenueCents += effectiveCents;
 
-      // Daily trend
+      // Daily trend — dzień w kalendarzu salonu, tak jak zakres dateFrom–dateTo;
+      // data UTC wrzucałaby wizyty 00:00–02:00 do dnia spoza zakresu.
       const dayKey = appt.startTime
-        ? (new Date(appt.startTime).toISOString().split("T")[0] ?? "unknown")
+        ? dayKeyInSalonZone(new Date(appt.startTime))
         : "unknown";
       if (!dailyTrend[dayKey]) {
         dailyTrend[dayKey] = {

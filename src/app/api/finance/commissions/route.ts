@@ -10,6 +10,7 @@ import {
   clients,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/finance/commissions - List commissions with employee totals
 export const GET = withApiHandler(
   {
@@ -44,11 +45,10 @@ export const GET = withApiHandler(
     // Build conditions (salon scope always applied via the employees join)
     const conditions = [eq(employees.salonId, salonId)];
     if (dateFrom) {
-      conditions.push(gte(employeeCommissions.createdAt, new Date(dateFrom)));
+      conditions.push(gte(employeeCommissions.createdAt, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
-      const toDate = new Date(dateTo);
-      toDate.setHours(23, 59, 59, 999);
+      const toDate = salonRangeEnd(dateTo);
       conditions.push(lte(employeeCommissions.createdAt, toDate));
     }
     if (employeeId) {

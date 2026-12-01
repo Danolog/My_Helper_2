@@ -20,6 +20,14 @@ import {
   promotions,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  addDaysToDayKey,
+  dayKeyInSalonZone,
+  salonDayEnd,
+  salonDayStart,
+  weekdayOfDayKey,
+} from "@/lib/salon-clock";
+import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 
 export interface WeeklyRecommendation {
   id: string;
@@ -76,27 +84,29 @@ const DAY_NAMES = [
   "Sobota",
 ];
 
-/** Granice czasowe: nadchodzacy tydzien + okresy historyczne do porownan. */
-function getWeeklyDateBoundaries(now: Date) {
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Granice czasowe: nadchodzacy tydzien + okresy historyczne do porownan.
+ * Dni liczone w kalendarzu salonu (Europe/Warsaw), nie w strefie procesu (UTC):
+ * „jutro” zaczyna sie o polnocy salonu, a tydzien konczy ostatnia ms 7. dnia
+ * (doba 23 h albo 25 h w dni zmiany czasu).
+ */
+export function getWeeklyDateBoundaries(now: Date) {
+  const todayKey = dayKeyInSalonZone(now);
+
   // Calculate the upcoming 7 days (starting tomorrow)
-  const weekStart = new Date(now);
-  weekStart.setDate(weekStart.getDate() + 1);
-  weekStart.setHours(0, 0, 0, 0);
+  const weekStartKey = addDaysToDayKey(todayKey, 1);
+  const weekStart = salonDayStart(weekStartKey);
+  const weekEnd = salonDayEnd(addDaysToDayKey(weekStartKey, 6));
 
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 6);
-  weekEnd.setHours(23, 59, 59, 999);
-
-  // Last 30 days for historical comparison
-  const thirtyDaysAgo = new Date(now);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  // Last 30 days for historical comparison (okno kroczace od teraz, nie granica dnia)
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * MS_PER_DAY);
 
   // Previous week for comparison
-  const prevWeekStart = new Date(now);
-  prevWeekStart.setDate(prevWeekStart.getDate() - 6);
-  prevWeekStart.setHours(0, 0, 0, 0);
+  const prevWeekStart = salonDayStart(addDaysToDayKey(todayKey, -6));
 
-  return { now, weekStart, weekEnd, thirtyDaysAgo, prevWeekStart };
+  return { now, weekStartKey, weekStart, weekEnd, thirtyDaysAgo, prevWeekStart };
 }
 
 type WeeklyDateBoundaries = ReturnType<typeof getWeeklyDateBoundaries>;
@@ -406,7 +416,7 @@ function buildWeeklyAnalysis(
   recommendations: WeeklyRecommendation[];
   dayBreakdown: WeeklyDayBreakdown[];
 } {
-  const { weekStart, weekEnd } = boundaries;
+  const { weekStartKey, weekStart, weekEnd } = boundaries;
   const {
     weekAppointments,
     prevWeekAppointmentCount,
@@ -429,15 +439,14 @@ function buildWeeklyAnalysis(
 
   // Group appointments by day of week
   const appointmentsByDay: Record<string, typeof weekAppointments> = {};
+  // Klucze to dni salonu: wizyta 00:30 w Warszawie (22:30Z) nalezy do swojego
+  // dnia, a nie do poprzedniego dnia kalendarza UTC.
   for (let i = 0; i < 7; i++) {
-    const day = new Date(weekStart);
-    day.setDate(day.getDate() + i);
-    const dayKey = day.toISOString().split("T")[0] as string;
-    appointmentsByDay[dayKey] = [];
+    appointmentsByDay[addDaysToDayKey(weekStartKey, i)] = [];
   }
 
   for (const apt of weekAppointments) {
-    const dayKey = apt.startTime.toISOString().split("T")[0] as string;
+    const dayKey = dayKeyInSalonZone(apt.startTime);
     if (appointmentsByDay[dayKey]) {
       appointmentsByDay[dayKey]!.push(apt);
     }
@@ -445,8 +454,7 @@ function buildWeeklyAnalysis(
 
   // Calculate per-day stats
   const dayStats = Object.entries(appointmentsByDay).map(([dateStr, apts]) => {
-    const date = new Date(dateStr + "T00:00:00");
-    const dayOfWeek = date.getDay();
+    const dayOfWeek = weekdayOfDayKey(dateStr);
     const dayName = DAY_NAMES[dayOfWeek] ?? "Nieznany";
     const revenue = apts.reduce(
       (sum, apt) => sum + (apt.servicePrice ? parseFloat(apt.servicePrice) : 0),
@@ -488,10 +496,12 @@ function buildWeeklyAnalysis(
   // Build summary
   const summary: WeeklySummary = {
     weekStart: weekStart.toLocaleDateString("pl-PL", {
+      timeZone: SALON_TIME_ZONE,
       day: "numeric",
       month: "long",
     }),
     weekEnd: weekEnd.toLocaleDateString("pl-PL", {
+      timeZone: SALON_TIME_ZONE,
       day: "numeric",
       month: "long",
       year: "numeric",
