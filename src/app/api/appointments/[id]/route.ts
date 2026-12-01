@@ -35,10 +35,12 @@ import {
   cancelAppointmentInTx,
   expireCheckoutSessions,
 } from "@/lib/salon-cancellation";
+import { notifyClientAboutCancellation } from "@/lib/appointment-cancellation-notification";
 import {
-  notifyClientAboutCancellation,
+  appointmentStartedNotificationResult,
+  notificationDepositVariant,
   type CancellationNotificationResult,
-} from "@/lib/appointment-cancellation-notification";
+} from "@/lib/cancellation-notification-result";
 import {
   notifyClientAboutReschedule,
   rescheduledClientId,
@@ -891,6 +893,11 @@ export async function DELETE(
     // porządkowanie minionego grafiku nie wysyła wiadomości o terminie, który
     // minął. `clientNotification` = faktyczny wynik kanałów; `null` = nie
     // podjęto wysyłki. `clientNotified` tylko, gdy coś naprawdę wyszło.
+    // Salon zaznaczył „Powiadom”, a wizyta już się zaczęła: wynik z powodem
+    // `appointment_started` (oba kanały skipped), żeby panel powiedział dlaczego.
+    // Treść: zadatek online, którego zwrot się nie udał, bez obietnicy
+    // automatycznego zwrotu (`notificationDepositVariant`); logika zwrotu
+    // i `depositVariant` w odpowiedzi bez zmian.
     const notifiedClientId = cancelledClientId(row, cancelledAppointment);
     const requested = notifyClient || refundResult?.refunded === true;
     const isUpcoming = startTime.getTime() > now.getTime();
@@ -902,7 +909,7 @@ export async function DELETE(
           appointmentId: id,
           clientId: notifiedClientId,
           startTime,
-          depositVariant: variant,
+          depositVariant: notificationDepositVariant(variant, refundFailed),
           depositAmount,
         });
       } catch (notifyError) {
@@ -914,6 +921,8 @@ export async function DELETE(
         skipped("client_notification");
         clientNotification = { notified: false, sms: "failed", push: "failed" };
       }
+    } else if (notifiedClientId && notifyClient && !isUpcoming) {
+      clientNotification = appointmentStartedNotificationResult();
     }
     const clientNotified = clientNotification?.notified === true;
 

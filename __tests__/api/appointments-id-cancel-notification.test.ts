@@ -6,7 +6,11 @@
  *   i zaczyna się po „teraz” (zegar zamrożony na NOW); argumenty z wiersza
  *   spod blokady (termin, wariant i kwota zadatku).
  * - `clientNotified` zgodne z prawdą (true tylko, gdy coś wyszło),
- *   `clientNotification` = wynik kanałów albo `null`, gdy wysyłki nie podjęto.
+ *   `clientNotification` = wynik kanałów albo `null`, gdy wysyłki nie podjęto;
+ *   zaznaczone „Powiadom” przy wizycie, która już się zaczęła → wynik z
+ *   `reason: "appointment_started"` (bez wysyłki).
+ * - Zadatek online, którego zwrot się nie udał (wyjątek, `success: false`) →
+ *   treść jak „manual” (bez obietnicy zwrotu); `depositVariant` w odpowiedzi bez zmian.
  * - Bez wpisu `pending` w notifications (trasa nie robi tx.insert).
  * - Wynik wysyłki (także rzucony błąd) nie zmienia odpowiedzi 200.
  * - Flaga CANCELLATION_SMS_ENABLED (prawdziwy moduł, atrapy sms/push):
@@ -282,7 +286,7 @@ describe("DELETE /api/appointments/[id] — powiadomienie o odwołaniu (200)", (
     expect(JSON.stringify([h.logger.error.mock.calls, h.logger.warn.mock.calls])).not.toContain(PHONE);
   });
 
-  it("wizyta w przeszłości (także ze zwrotem) → bez wysyłki, clientNotification null", async () => {
+  it("wizyta w przeszłości, „Powiadom” zaznaczone (także ze zwrotem) → bez wysyłki, powód appointment_started", async () => {
     arrange({
       variant: "online",
       depositAmount: "50.00",
@@ -293,14 +297,59 @@ describe("DELETE /api/appointments/[id] — powiadomienie o odwołaniu (200)", (
     expect(status).toBe(200);
     expect(h.notify).not.toHaveBeenCalled();
     expect(body.cancellationDetails.clientNotified).toBe(false);
+    expect(body.cancellationDetails.clientNotification).toEqual({
+      notified: false,
+      sms: "skipped",
+      push: "skipped",
+      reason: "appointment_started",
+    });
+  });
+
+  it("wizyta w przeszłości bez „Powiadom” (tylko zwrot) → bez wysyłki, clientNotification null", async () => {
+    arrange({
+      variant: "online",
+      depositAmount: "50.00",
+      overrides: { startTime: PAST_START, endTime: new Date(PAST_START.getTime() + 3600e3) },
+    });
+    const { status, body } = await parseResponse<Body>(await del());
+
+    expect(status).toBe(200);
+    expect(h.refund).toHaveBeenCalledTimes(1);
+    expect(h.notify).not.toHaveBeenCalled();
     expect(body.cancellationDetails.clientNotification).toBeNull();
   });
 
-  it("start równy „teraz” → bez wysyłki (granica)", async () => {
+  it("start równy „teraz” → bez wysyłki (granica), powód appointment_started", async () => {
     arrange({ overrides: { startTime: NOW, endTime: new Date(NOW.getTime() + 3600e3) } });
-    await del("?notifyClient=true");
+    const { body } = await parseResponse<Body>(await del("?notifyClient=true"));
 
     expect(h.notify).not.toHaveBeenCalled();
+    expect(body.cancellationDetails.clientNotification).toMatchObject({ reason: "appointment_started" });
+  });
+
+  it("zadatek online, zwrot rzuca → treść jak „manual” (bez obietnicy zwrotu), odpowiedź bez zmian", async () => {
+    arrange({ variant: "online", depositAmount: "50.00", overrides: { depositAmount: "50.00", depositPaid: true } });
+    h.refund.mockRejectedValue(new Error("stripe down"));
+    const { status, body } = await parseResponse<Body & { cancellationDetails: { refundFailed: boolean } }>(
+      await del("?notifyClient=true")
+    );
+
+    expect(status).toBe(200);
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ depositVariant: "manual", depositAmount: 50 }));
+    expect(body.cancellationDetails).toMatchObject({ depositVariant: "online", refundFailed: true, depositRefunded: false });
+  });
+
+  it("zadatek online, zwrot success:false (także częściowy) → treść jak „manual”", async () => {
+    arrange({ variant: "online", depositAmount: "50.00", overrides: { depositAmount: "50.00", depositPaid: true } });
+    h.refund.mockResolvedValue({ success: false, refunded: true, amount: 20, failedAmount: 30, message: "partial" });
+    const { status, body } = await parseResponse<Body & { cancellationDetails: { refundFailed: boolean } }>(
+      await del("?notifyClient=true")
+    );
+
+    expect(status).toBe(200);
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ depositVariant: "manual", depositAmount: 50 }));
+    expect(body.cancellationDetails).toMatchObject({ depositVariant: "online", refundFailed: true });
   });
 
   it("wizyta bez klienta → bez wysyłki, clientNotification null", async () => {

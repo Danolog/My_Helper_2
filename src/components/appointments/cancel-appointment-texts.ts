@@ -7,7 +7,7 @@
  * Okno nie zapowiada kanału powiadomienia; po odwołaniu komunikat mówi, co
  * faktycznie dotarło do klienta (`clientNotification` z odpowiedzi API).
  */
-import type { CancellationNotificationResult } from "@/lib/appointment-cancellation-notification";
+import type { CancellationNotificationResult } from "@/lib/cancellation-notification-result";
 import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
@@ -75,15 +75,20 @@ export const ALREADY_CANCELLED_TOAST_DESCRIPTION =
 /** 8: powiadomienie o odwołaniu nie dotarło do klienta żadnym kanałem. */
 export const CLIENT_NOT_NOTIFIED_TEXT = "Klient nie otrzymał powiadomienia o odwołaniu — zadzwoń do niego.";
 
+/** 8a: salon zaznaczył „Powiadom”, ale wizyta już się zaczęła — trasa nic nie wysłała. */
+export const CLIENT_NOT_NOTIFIED_STARTED_TEXT = "Wizyta już się zaczęła — powiadomienia nie wysłano.";
+
 /**
  * Opis wyniku powiadomienia klienta zgodny z faktyczną wysyłką. `undefined`,
- * gdy trasa nie podjęła wysyłki (bez zaznaczenia, wizyta bez klienta albo
- * w przeszłości) — komunikat nie obiecuje wtedy niczego.
+ * gdy trasa nie podjęła wysyłki (bez zaznaczenia albo wizyta bez klienta) —
+ * komunikat nie obiecuje wtedy niczego. Zaznaczone „Powiadom” przy wizycie,
+ * która już się zaczęła, daje zdanie, dlaczego nic nie wyszło.
  */
 export function cancellationNotificationDescription(
   result: CancellationNotificationResult | null | undefined
 ): string | undefined {
   if (!result) return undefined;
+  if (result.reason === "appointment_started") return CLIENT_NOT_NOTIFIED_STARTED_TEXT;
   if (!result.notified) return CLIENT_NOT_NOTIFIED_TEXT;
   const channels = [result.sms === "sent" ? "SMS" : null, result.push === "sent" ? "push" : null].filter(Boolean);
   return `Klient otrzymał powiadomienie o odwołaniu (${channels.join(" i ")}).`;
@@ -131,7 +136,8 @@ export function salonCancelToast(details: SalonCancellationDetails | undefined):
   }
   const refundText =
     details?.depositVariant === "online" && details.depositRefunded ? cancelledToastRefundDescription(amount) : undefined;
-  if (notification && !notification.notified) {
+  // Wizyta już trwała: nikt nie próbował wysłać, więc to informacja, nie ostrzeżenie „zadzwoń”.
+  if (notification && !notification.notified && notification.reason !== "appointment_started") {
     return {
       kind: "warning",
       title: CANCELLED_TOAST_TITLE,

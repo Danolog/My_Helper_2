@@ -54,6 +54,7 @@ import {
   isCancellationSmsEnabled,
   notifyClientAboutCancellation,
 } from "@/lib/appointment-cancellation-notification";
+import { appointmentStartedNotificationResult, notificationDepositVariant } from "@/lib/cancellation-notification-result";
 import { buildAppointmentCancelledSms, SMS_PROVIDER_UNAVAILABLE_ERROR, SMS_TEST_PHONE_ERROR } from "@/lib/sms";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
@@ -95,6 +96,43 @@ afterEach(() => {
 function queueRecipient(client: Record<string, unknown> = { phone: PHONE, email: EMAIL }, account: unknown[] = [{ id: "u-1" }]) {
   h.selectResults = [[client], [{ name: "Studio Ania", phone: SALON_PHONE }], account];
 }
+
+describe("wariant treści (notificationDepositVariant)", () => {
+  it("online i zwrot się nie udał → manual; online i zwrot udany → online", () => {
+    expect(notificationDepositVariant("online", true)).toBe("manual");
+    expect(notificationDepositVariant("online", false)).toBe("online");
+  });
+
+  it("manual i none bez zmian, niezależnie od wyniku zwrotu", () => {
+    expect(notificationDepositVariant("manual", true)).toBe("manual");
+    expect(notificationDepositVariant("manual", false)).toBe("manual");
+    expect(notificationDepositVariant("none", true)).toBe("none");
+    expect(notificationDepositVariant("none", false)).toBe("none");
+  });
+
+  it("nieudany zwrot online → push i SMS bez obietnicy zwrotu, z kontaktem do salonu", () => {
+    const depositVariant = notificationDepositVariant("online", true);
+    const push = buildAppointmentCancelledPush({ salonName: "Studio Ania", startTime: START, depositVariant, depositAmount: 50 });
+    const sms = buildAppointmentCancelledSms({
+      salonName: "Studio Ania",
+      salonPhone: SALON_PHONE,
+      startTime: START,
+      depositVariant,
+      depositAmount: 50,
+    });
+
+    expect(push.body).toBe(`${PUSH_HEAD} W sprawie zwrotu zadatku 50.00 PLN skontaktuj się z salonem.`);
+    expect(push.body).not.toContain("wróci");
+    expect(sms).not.toMatch(/wroci/i);
+    expect(sms).toContain(SALON_PHONE);
+  });
+
+  it("wizyta już się zaczęła → oba kanały skipped z powodem, za każdym razem nowy obiekt", () => {
+    const result = appointmentStartedNotificationResult();
+    expect(result).toEqual({ notified: false, sms: "skipped", push: "skipped", reason: "appointment_started" });
+    expect(appointmentStartedNotificationResult()).not.toBe(result);
+  });
+});
 
 describe("treść SMS (buildAppointmentCancelledSms)", () => {
   const sms = (patch: Partial<Parameters<typeof buildAppointmentCancelledSms>[0]> = {}) =>

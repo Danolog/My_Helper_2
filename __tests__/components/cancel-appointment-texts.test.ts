@@ -12,6 +12,7 @@ import {
   CANCELLED_TOAST_TITLE,
   CANCEL_NOTIFY_HINT,
   CANCEL_NOTIFY_LABEL,
+  CLIENT_NOT_NOTIFIED_STARTED_TEXT,
   CLIENT_NOT_NOTIFIED_TEXT,
   REFUND_FAILED_TOAST_TITLE,
   SUPPORT_CONTACT,
@@ -164,6 +165,25 @@ describe("wynik powiadomienia klienta o odwołaniu", () => {
       kind: "error",
       title: REFUND_FAILED_TOAST_TITLE,
       description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_TEXT}`,
+      duration: Infinity,
+    });
+  });
+
+  it("„Powiadom” zaznaczone, wizyta już się zaczęła → zdanie o powodzie, toast sukcesu (nie „zadzwoń”)", () => {
+    const started = { notified: false, sms: "skipped", push: "skipped", reason: "appointment_started" } as const;
+    expect(CLIENT_NOT_NOTIFIED_STARTED_TEXT).toBe("Wizyta już się zaczęła — powiadomienia nie wysłano.");
+    expect(cancellationNotificationDescription(started)).toBe(CLIENT_NOT_NOTIFIED_STARTED_TEXT);
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: started })).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_NOT_NOTIFIED_STARTED_TEXT,
+    });
+    expect(
+      salonCancelToast({ depositAmount: 50, refundFailed: true, depositVariant: "online", clientNotification: started })
+    ).toEqual({
+      kind: "error",
+      title: REFUND_FAILED_TOAST_TITLE,
+      description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_STARTED_TEXT}`,
       duration: Infinity,
     });
   });

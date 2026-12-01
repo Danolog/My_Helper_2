@@ -2539,7 +2539,7 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(notifyCalls()).toEqual([expect.objectContaining({ depositVariant: "none", depositAmount: 0 })]);
   });
 
-  it("wizyta w przeszłości z notifyClient — bez powiadomienia, clientNotified false", async () => {
+  it("wizyta w przeszłości z notifyClient — bez powiadomienia, clientNotified false, powód appointment_started", async () => {
     queueSalonCancel({ appointment: makeAppointment({ startTime: new Date(Date.now() - 3600e3) }) });
 
     const { status, body } = await callDelete("?notifyClient=true");
@@ -2547,7 +2547,10 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(status).toBe(200);
     expect(mockNotifyCancellation).not.toHaveBeenCalled();
     expect((body as any).cancellationDetails).toEqual(
-      expect.objectContaining({ clientNotified: false, clientNotification: null })
+      expect.objectContaining({
+        clientNotified: false,
+        clientNotification: { notified: false, sms: "skipped", push: "skipped", reason: "appointment_started" },
+      })
     );
   });
 

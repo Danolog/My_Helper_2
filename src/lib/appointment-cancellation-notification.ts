@@ -2,10 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { NO_SUBSCRIPTIONS_ERROR, sendPushNotification } from "@/lib/push";
-import type {
-  RescheduleChannelStatus,
-  RescheduleNotificationResult,
-} from "@/lib/reschedule-notification-result";
+import type { CancellationNotificationResult } from "@/lib/cancellation-notification-result";
+import type { RescheduleChannelStatus } from "@/lib/reschedule-notification-result";
 import { toErrorIdentity } from "@/lib/safe-error";
 import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
 import { clients, salons, user } from "@/lib/schema";
@@ -35,8 +33,11 @@ import { ownerTextForPush, PUSH_SALON_NAME_MAX } from "@/lib/waiting-list-messag
 /** Stan jednego kanału — ten sam co przy przeniesieniu wizyty. */
 export type CancellationChannelStatus = RescheduleChannelStatus;
 
-/** Wynik wysyłki — ten sam kształt co przy przeniesieniu (`clientNotification` w API). */
-export type CancellationNotificationResult = RescheduleNotificationResult;
+/** Wynik wysyłki (`clientNotification` w API) — definicja w module bez zależności serwerowych. */
+export type {
+  CancellationNotificationResult,
+  CancellationNotificationSkipReason,
+} from "@/lib/cancellation-notification-result";
 
 /** Wartość `CANCELLATION_SMS_ENABLED`, przy której wychodzi SMS o odwołaniu. */
 export const CANCELLATION_SMS_ENABLED_VALUE = "true";
