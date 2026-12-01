@@ -144,9 +144,10 @@ const SECONDS_PER_DAY = 24 * 60 * 60;
 const MIDNIGHT_MARGIN_MS = MS_PER_SECOND;
 
 /**
- * Ile ms do najbliższej północy w strefie salonu (z małym zapasem). W noc zmiany
- * czasu wynik może się mylić o godzinę — po odpaleniu timera odczyt się powtarza
- * i planuje kolejny, więc dzień i tak zmienia się o właściwej porze.
+ * Ile ms do najbliższej północy w strefie salonu (z małym zapasem). Liczy dobę
+ * jako 24 h, więc w noc zmiany czasu (23 h wiosną, 25 h jesienią) wynik myli się
+ * o godzinę. Funkcja tego nie koryguje — wywołujący musi ograniczyć opóźnienie
+ * (np. do godziny) i przeliczać je po każdym odpaleniu timera.
  */
 export function msUntilSalonMidnight(now: Date): number {
   const parts = Object.fromEntries(CLOCK_FORMAT.formatToParts(now).map((p) => [p.type, Number(p.value)]));

@@ -75,6 +75,27 @@ describe("SalonWorkingHours", () => {
     expect(screen.getAllByText("dziś")).toHaveLength(1);
   });
 
+  it.each([
+    // Wiosna: doba 23 h, strona otwarta o 00:30 w niedzielę 28.03.2027 (CET).
+    ["wiosenna zmiana czasu", "2027-03-27T23:30:00Z", "2027-03-28T22:00:00Z", 0, 1],
+    // Jesień: doba 25 h, strona otwarta o 00:30 w niedzielę 25.10.2026 (CEST).
+    ["jesienna zmiana czasu", "2026-10-24T22:30:00Z", "2026-10-25T23:00:00Z", 0, 1],
+  ])("%s: znacznik „dziś” zmienia się zaraz po północy w Warszawie", (_name, openedAt, midnightUtc, before, after) => {
+    vi.setSystemTime(new Date(openedAt));
+    render(<SalonWorkingHours workingHours={WEEK} />);
+    expect(screen.getByTestId(`working-hours-day-${before}`)).toHaveAttribute("aria-current", "date");
+    const msToMidnight = new Date(midnightUtc).getTime() - Date.now();
+    act(() => {
+      vi.advanceTimersByTime(msToMidnight - 1000);
+    });
+    expect(screen.getByTestId(`working-hours-day-${before}`)).toHaveAttribute("aria-current", "date");
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByTestId(`working-hours-day-${after}`)).toHaveAttribute("aria-current", "date");
+    expect(screen.getAllByText("dziś")).toHaveLength(1);
+  });
+
   it("po odmontowaniu timer północy jest sprzątany", () => {
     const { unmount } = render(<SalonWorkingHours workingHours={WEEK} />);
     expect(vi.getTimerCount()).toBe(1);

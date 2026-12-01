@@ -15,9 +15,14 @@ interface SalonWorkingHoursProps {
   workingHours: WorkingDay[] | undefined;
 }
 
+const MAX_MIDNIGHT_TIMER_MS = 60 * 60 * 1000;
+
 /**
  * Powiadamia o zmianie dnia: jeden timer do najbliższej północy w strefie salonu
- * (bez interwału co sekundę), po odpaleniu planuje następny. Sprzątany przy odmontowaniu.
+ * (bez interwału co sekundę), po odpaleniu planuje następny. Opóźnienie ograniczone
+ * do godziny: w noc zmiany czasu (doba 23 h lub 25 h) i po uśpieniu urządzenia
+ * wyliczenie „do północy” może się mylić, a krótki krok je koryguje.
+ * Sprzątany przy odmontowaniu.
  */
 function subscribeToMidnight(onChange: () => void) {
   let timer: ReturnType<typeof setTimeout>;
@@ -25,7 +30,7 @@ function subscribeToMidnight(onChange: () => void) {
     timer = setTimeout(() => {
       onChange();
       schedule();
-    }, msUntilSalonMidnight(new Date()));
+    }, Math.min(msUntilSalonMidnight(new Date()), MAX_MIDNIGHT_TIMER_MS));
   };
   schedule();
   return () => clearTimeout(timer);
