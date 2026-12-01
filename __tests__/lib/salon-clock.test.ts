@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -48,6 +49,15 @@ describe("dayKeyInSalonZone / minutesOfDayInSalonZone", () => {
     const d = new Date("2026-07-06T22:30:00Z");
     expect(dayKeyInSalonZone(d)).toBe("2026-07-07");
     expect(minutesOfDayInSalonZone(d)).toBe(30);
+  });
+
+  it("23:30Z 1 grudnia: proces jeszcze 12-01, dzień salonu już 12-02 (urodziny \"dziś\")", () => {
+    vi.setSystemTime(new Date("2026-12-01T23:30:00Z"));
+    const now = new Date();
+    expect(now.getMonth() + 1).toBe(12);
+    expect(now.getDate()).toBe(1);
+    expect(dayKeyInSalonZone(now)).toBe("2026-12-02");
+    expect(dayKeyInSalonZone(now).slice(5)).toBe("12-02");
   });
 
   it("północ w Warszawie to minuta 0", () => {
