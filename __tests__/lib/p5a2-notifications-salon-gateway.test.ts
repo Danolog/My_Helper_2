@@ -83,6 +83,7 @@ vi.mock("@/lib/features", async (importActual) => {
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 import * as birthday from "@/app/api/notifications/birthday/route";
+import { dayKeyInSalonZone } from "@/lib/salon-clock";
 import * as lowStock from "@/app/api/notifications/low-stock/route";
 import * as weMissYou from "@/app/api/notifications/we-miss-you/route";
 
@@ -131,8 +132,8 @@ function expectSalonScoped(salon: string) {
   }
 }
 
-const today = new Date();
-const mmdd = `${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+// Dzień salonu (jak w trasie), nie strefa procesu.
+const mmdd = dayKeyInSalonZone(new Date()).slice(5);
 
 beforeEach(() => {
   vi.clearAllMocks();
