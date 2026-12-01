@@ -101,7 +101,7 @@ test.describe('AI Features Smoke Tests', () => {
 
     await page.keyboard.press('Meta+k');
 
-    // Palette input placeholder: "Szukaj stron, raportow, ustawien..."
+    // Palette input placeholder: "Szukaj stron, raportów, ustawień..."
     await expect(
       page.getByPlaceholder(/szukaj/i)
     ).toBeVisible({ timeout: 5000 });

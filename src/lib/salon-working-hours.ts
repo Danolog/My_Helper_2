@@ -130,3 +130,27 @@ const SHORT_WEEKDAY_INDEX: Readonly<Record<string, number>> = {
 export function weekdayInSalonZone(date: Date): number {
   return SHORT_WEEKDAY_INDEX[WEEKDAY_FORMAT.format(date)] ?? date.getDay();
 }
+
+const CLOCK_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: SALON_TIME_ZONE,
+  hourCycle: "h23",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+});
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_DAY = 24 * 60 * 60;
+/** Zapas po północy, by odczyt po timerze na pewno trafił w nowy dzień. */
+const MIDNIGHT_MARGIN_MS = MS_PER_SECOND;
+
+/**
+ * Ile ms do najbliższej północy w strefie salonu (z małym zapasem). W noc zmiany
+ * czasu wynik może się mylić o godzinę — po odpaleniu timera odczyt się powtarza
+ * i planuje kolejny, więc dzień i tak zmienia się o właściwej porze.
+ */
+export function msUntilSalonMidnight(now: Date): number {
+  const parts = Object.fromEntries(CLOCK_FORMAT.formatToParts(now).map((p) => [p.type, Number(p.value)]));
+  const secondsIntoDay = (parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0);
+  const msIntoSecond = now.getMilliseconds();
+  return (SECONDS_PER_DAY - secondsIntoDay) * MS_PER_SECOND - msIntoSecond + MIDNIGHT_MARGIN_MS;
+}

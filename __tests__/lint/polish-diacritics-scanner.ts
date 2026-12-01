@@ -11,8 +11,6 @@
  *   - ścieżki importów i eksportów, typy literalne (`type T = "uslugi"`),
  *   - porównania (`x === "uslugi"`, `case "uslugi":`, `"uslugi" in obj`),
  *   - techniczne atrybuty JSX (`className`, `href`, `value`, `data-*`…),
- *   - elementy tablicy `keywords` (słowa dla wyszukiwarki, nie tekst ekranu —
- *     wersja bez ogonków jest tam celowo, obok wersji z ogonkami),
  *   - nazwa pliku w `filename=` (nagłówek `Content-Disposition` celowo w ASCII),
  *   - szablony z tagiem (`sql\`…\``),
  *   - pojedyncze „słowa” o kształcie identyfikatora albo ścieżki
@@ -186,17 +184,13 @@ const TECHNICAL_JSX_ATTRIBUTES = new Set([
 ]);
 
 /**
- * Właściwości, których tablica napisów to dane wyszukiwarki, nie tekst ekranu
- * (`keywords: ["zuzycie", "zużycie"]` — wersja bez ogonków jest celowa).
- */
-const TECHNICAL_ARRAY_PROPERTIES = new Set(["keywords"]);
-
-/**
  * Nazwa pliku w nagłówku `Content-Disposition` (`filename="raport-uslug-…csv"`,
- * także `filename*=`). ASCII jest tu celowe; cudzysłów zamykający może być
- * w dalszej części szablonu, więc dopasowanie kończy się na nim albo na końcu fragmentu.
+ * także `filename*=`). ASCII jest tu celowe. Wartość w cudzysłowie
+ * kończy się na zamykającym cudzysłowie; bez zamknięcia w tym samym fragmencie
+ * (szablon `filename="raport-${od}.csv"`) obejmuje tylko do spacji albo `;`,
+ * żeby reszta tekstu zostawała sprawdzona.
  */
-const FILENAME_PARAMETER_RE = /filename\*?=(?:"[^"]*"?|[^\s;]*)/giu;
+const FILENAME_PARAMETER_RE = /filename\*?=(?:"[^"]*"|"?[^\s;"]*)/giu;
 
 const COMPARISON_OPERATORS = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
@@ -221,13 +215,6 @@ export function findIndicatorWords(text: string): string[] {
 function isJsxAttributeTechnical(name: ts.JsxAttributeName): boolean {
   const attr = ts.isIdentifier(name) ? name.text : `${name.namespace.text}:${name.name.text}`;
   return TECHNICAL_JSX_ATTRIBUTES.has(attr) || attr.startsWith("data-");
-}
-
-/** Czy tablica jest wartością właściwości z `TECHNICAL_ARRAY_PROPERTIES` (`keywords: […]`). */
-function isTechnicalArrayProperty(node: ts.Node): boolean {
-  if (!ts.isPropertyAssignment(node)) return false;
-  const name = node.name;
-  return (ts.isIdentifier(name) || ts.isStringLiteral(name)) && TECHNICAL_ARRAY_PROPERTIES.has(name.text);
 }
 
 /** Tekst bez nazw plików z `filename=`; reszta fragmentu zostaje sprawdzona. */
@@ -257,7 +244,6 @@ function isTechnicalPosition(node: ts.Node): boolean {
   if (ts.isCaseClause(parent) && parent.expression === node) return true;
   if (ts.isBinaryExpression(parent) && COMPARISON_OPERATORS.has(parent.operatorToken.kind)) return true;
   if (ts.isJsxAttribute(parent) && isJsxAttributeTechnical(parent.name)) return true;
-  if (ts.isArrayLiteralExpression(parent) && isTechnicalArrayProperty(parent.parent)) return true;
   if (ts.isCallExpression(parent)) {
     const callee = parent.expression;
     if (callee.kind === ts.SyntaxKind.ImportKeyword) return true;

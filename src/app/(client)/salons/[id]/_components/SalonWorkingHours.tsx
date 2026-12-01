@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import {
   dayLabel,
   formatHour,
+  msUntilSalonMidnight,
   weekdayInSalonZone,
   type WorkingDay,
 } from "@/lib/salon-working-hours";
@@ -14,8 +15,21 @@ interface SalonWorkingHoursProps {
   workingHours: WorkingDay[] | undefined;
 }
 
-/** Dzień nie zmienia się bez nawigacji na tyle często, by go subskrybować. */
-const subscribeToNothing = () => () => {};
+/**
+ * Powiadamia o zmianie dnia: jeden timer do najbliższej północy w strefie salonu
+ * (bez interwału co sekundę), po odpaleniu planuje następny. Sprzątany przy odmontowaniu.
+ */
+function subscribeToMidnight(onChange: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  const schedule = () => {
+    timer = setTimeout(() => {
+      onChange();
+      schedule();
+    }, msUntilSalonMidnight(new Date()));
+  };
+  schedule();
+  return () => clearTimeout(timer);
+}
 const readToday = () => weekdayInSalonZone(new Date());
 /** Serwer i hydratacja bez wyróżnienia — data serwera mogłaby się różnić od klienta. */
 const readTodayOnServer = () => null;
@@ -27,7 +41,7 @@ const readTodayOnServer = () => null;
  * o rezerwacji pod nagłówkiem.
  */
 export function SalonWorkingHours({ workingHours }: SalonWorkingHoursProps) {
-  const today = useSyncExternalStore(subscribeToNothing, readToday, readTodayOnServer);
+  const today = useSyncExternalStore(subscribeToMidnight, readToday, readTodayOnServer);
 
   if (!workingHours || workingHours.length === 0) return null;
 
@@ -58,7 +72,10 @@ export function SalonWorkingHours({ workingHours }: SalonWorkingHoursProps) {
                   </span>
                 )}
               </dt>
-              <dd className={`text-right tabular-nums ${isOpen ? "" : "text-muted-foreground"}`}>
+              <dd
+                aria-label={isOpen ? `od ${formatHour(day.opensAt!)} do ${formatHour(day.closesAt!)}` : undefined}
+                className={`text-right tabular-nums ${isOpen ? "" : "text-muted-foreground"}`}
+              >
                 {isOpen ? `${formatHour(day.opensAt!)}–${formatHour(day.closesAt!)}` : "Zamknięte"}
               </dd>
             </div>

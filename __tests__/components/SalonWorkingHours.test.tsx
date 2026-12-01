@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SalonWorkingHours } from "@/app/(client)/salons/[id]/_components/SalonWorkingHours";
 import type { WorkingDay } from "@/lib/salon-working-hours";
@@ -16,7 +16,7 @@ const WEEK: WorkingDay[] = [
 
 describe("SalonWorkingHours", () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     // Wtorek 1.12.2026, 10:00 w Warszawie.
     vi.setSystemTime(new Date("2026-12-01T09:00:00Z"));
   });
@@ -50,6 +50,36 @@ describe("SalonWorkingHours", () => {
     expect(within(tuesday).getByText("dziś")).toBeInTheDocument();
     expect(screen.getByTestId("working-hours-day-1")).not.toHaveAttribute("aria-current");
     expect(screen.getAllByText("dziś")).toHaveLength(1);
+  });
+
+  it("zakres godzin ma etykietę dla czytnika ekranu: od … do …", () => {
+    render(<SalonWorkingHours workingHours={WEEK} />);
+    const hours = within(screen.getByTestId("working-hours-day-2")).getByText("8:30–19:00");
+    expect(hours).toHaveAttribute("aria-label", "od 8:30 do 19:00");
+    expect(within(screen.getByTestId("working-hours-day-3")).getByText("Zamknięte")).not.toHaveAttribute("aria-label");
+  });
+
+  it("znacznik „dziś” przechodzi na następny dzień o północy w Warszawie", () => {
+    render(<SalonWorkingHours workingHours={WEEK} />);
+    expect(screen.getByTestId("working-hours-day-2")).toHaveAttribute("aria-current", "date");
+    // 10:00 → północ to 14 h; tuż przed nią nadal wtorek.
+    act(() => {
+      vi.advanceTimersByTime(14 * 60 * 60 * 1000 - 1000);
+    });
+    expect(screen.getByTestId("working-hours-day-2")).toHaveAttribute("aria-current", "date");
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByTestId("working-hours-day-3")).toHaveAttribute("aria-current", "date");
+    expect(screen.getByTestId("working-hours-day-2")).not.toHaveAttribute("aria-current");
+    expect(screen.getAllByText("dziś")).toHaveLength(1);
+  });
+
+  it("po odmontowaniu timer północy jest sprzątany", () => {
+    const { unmount } = render(<SalonWorkingHours workingHours={WEEK} />);
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("salon bez grafików (pusta lista) → sekcji nie ma", () => {
