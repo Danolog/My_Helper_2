@@ -3,7 +3,8 @@
  *
  * Cost accounting mirrors GET /api/ai/usage: every tracked AI call is a row
  * in `aiGeneratedMedia`, and the estimated cost is `count * COST_MAP[type:provider]`.
- * The budget window is the current calendar month (from the 1st, 00:00 local).
+ * The budget window is the current calendar month (from the 1st, północ salonu —
+ * Europe/Warsaw, see `checkAIBudget`).
  *
  * Limits are configured via env vars (with safe defaults):
  * - AI_MONTHLY_BUDGET_USD   — total monthly budget in USD (default 20)

@@ -189,6 +189,70 @@ describe("raporty: zakres dateFrom–dateTo = doba salonu", () => {
   });
 });
 
+describe("trend dzienny: kubełek = dzień salonu, nie data UTC", () => {
+  // pon 06.07 22:30Z = wt 07.07 00:30 w Warszawie; 07.07 21:30Z = 07.07 23:30.
+  const AT_0030 = new Date("2026-07-06T22:30:00Z");
+  const AT_2330 = new Date("2026-07-07T21:30:00Z");
+  const query = "dateFrom=2026-07-07&dateTo=2026-07-07";
+
+  it("revenue: wizyty 00:30 i 23:30 w Warszawie w jednym kubełku 2026-07-07", async () => {
+    m.asOwnerOf(SALON_A);
+    const row = (appointmentId: string, startTime: Date) => ({
+      appointmentId,
+      startTime,
+      endTime: new Date(startTime.getTime() + 60 * 60 * 1000),
+      serviceId: "svc-1",
+      serviceName: "Strzyżenie",
+      basePrice: "100.00",
+      employeeId: "emp-1",
+      employeeFirstName: "Anna",
+      employeeLastName: "Nowak",
+      clientId: "cl-1",
+      clientFirstName: "Ewa",
+      clientLastName: "Kowalska",
+      discountAmount: null,
+      depositAmount: null,
+      depositPaid: false,
+      paidAmount: null,
+      paymentMethod: null,
+    });
+    m.txRows.push([row("a-0030", AT_0030), row("a-2330", AT_2330)]);
+    const res = await callReport("revenue", revenue, query);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { trend: { date: string; count: number }[] } };
+    expect(body.data.trend.map((t) => t.date)).toEqual(["2026-07-07"]);
+    expect(body.data.trend[0]!.count).toBe(2);
+  });
+
+  it("cancellations: trend dzienny zgodny z dniem tygodnia salonu (wtorek 07.07)", async () => {
+    m.asOwnerOf(SALON_A);
+    const row = (appointmentId: string, startTime: Date, status: string) => ({
+      appointmentId,
+      startTime,
+      endTime: new Date(startTime.getTime() + 60 * 60 * 1000),
+      status,
+      serviceId: "svc-1",
+      serviceName: "Strzyżenie",
+      basePrice: "100.00",
+      employeeId: "emp-1",
+      employeeFirstName: "Anna",
+      employeeLastName: "Nowak",
+    });
+    m.txRows.push([row("c-0030", AT_0030, "cancelled"), row("c-2330", AT_2330, "completed")]);
+    const res = await callReport("cancellations", cancellations, query);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: {
+        trend: { date: string; total: number; cancelled: number }[];
+        byDayOfWeek: { dayOfWeek: number; total: number }[];
+      };
+    };
+    expect(body.data.trend.map((t) => t.date)).toEqual(["2026-07-07"]);
+    expect(body.data.trend[0]).toMatchObject({ total: 2, cancelled: 1 });
+    expect(body.data.byDayOfWeek).toEqual([expect.objectContaining({ dayOfWeek: 2, total: 2 })]);
+  });
+});
+
 describe("employee-occupancy: wizyty, blokady i grafik na jednym oknie [północ, następna północ)", () => {
   const EMPLOYEE = { id: "emp-1", firstName: "Anna", lastName: "Nowak", color: "#ff0000" };
 

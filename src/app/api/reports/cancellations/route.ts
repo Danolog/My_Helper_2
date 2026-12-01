@@ -5,7 +5,7 @@ import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
 import { appointments, services, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
+import { dayKeyInSalonZone, salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 import { weekdayInSalonZone } from "@/lib/salon-working-hours";
 const DAY_LABELS_PL = [
   "Niedziela",
@@ -228,8 +228,8 @@ function calculateReportMetrics(allAppointments: CancelledApptInfo[]) {
         if (isLost) dayEntry.cancelled += 1;
       }
 
-      // Daily trend
-      const dayKey = startDate.toISOString().split("T")[0] ?? "unknown";
+      // Daily trend — ten sam dzień salonu co rozkład dni tygodnia wyżej.
+      const dayKey = dayKeyInSalonZone(startDate);
       if (!trendMap[dayKey]) {
         trendMap[dayKey] = {
           date: dayKey,
