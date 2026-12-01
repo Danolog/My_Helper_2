@@ -1294,6 +1294,12 @@ właściciela (sekcje 7b, 9, 9b i 9c). Logi produkcji: sekcja 9c, „Logi produk
 w rozmowie”. Logów hostingu poprzedniej platformy nie czytamy narzędziami;
 obowiązuje tylko filtr maskujący.
 
+**Wykonanie w Cloud SQL Studio.** Kroki 2–4 można wykonać także w Cloud
+SQL Studio zamiast w `psql`: gotowy blok z tymi samymi kontrolami jest
+w `docs/runbook-admin-cloud-sql-studio.md` (zapytanie 2). Reguły (decyzja CTO,
+kopia z kroku 1, wpis z kroku 5, rejestr 9c) zostają tutaj i obowiązują bez
+zmian; tamten runbook tylko na nie wskazuje.
+
 **Połączenie z zapisem — uruchamia wyłącznie właściciel, we własnym
 terminalu.** Rola kontroli 7b (`myhelper_7b_ro`, sekcja 9) nie ma zapisu,
 więc do tej procedury się nie nadaje. Właściciel łączy się loginem aplikacji
@@ -1346,7 +1352,8 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
 
    Oczekiwane: `ON_DEMAND`, `SUCCESSFUL`. Inny wynik = stop, bez zmiany.
    Id kopii trafia do wpisu z kroku 5. Potem sesja główna przekazuje
-   właścicielowi parametry: id salonu i nową datę w UTC (patrz „Data w UTC”).
+   właścicielowi parametry: id salonu (w Cloud SQL Studio: id albo slug,
+   `docs/runbook-admin-cloud-sql-studio.md`, „Jak wskazać salon”) i nową datę w UTC (patrz „Data w UTC”).
 
 2. **Otwarcie transakcji i odczyt przed zmianą** (właściciel, w sesji `psql`
    z bloku połączenia z zapisem wyżej):
@@ -1372,9 +1379,15 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
 3. **Zmiana** (właściciel, ta sama sesja i ta sama transakcja):
 
    ```sql
-   UPDATE salon_subscriptions SET trial_ends_at = '<data UTC, np. 2027-03-01 23:00:00>'
+   UPDATE salon_subscriptions SET trial_ends_at = '<data UTC, np. 2027-03-01 23:00:00>',
+                                  current_period_end = '<ta sama data UTC>'
    WHERE salon_id = '<id salonu>' AND status = 'trialing';
    ```
+
+   Obie kolumny dostają tę samą datę, tak jak przy rejestracji
+   (`register-subscription`: koniec okresu = koniec triala). Dostęp przy
+   `trialing` liczy się tylko z `trial_ends_at`; `current_period_end` trzyma
+   spójność wiersza dla widoków okresu i późniejszej zmiany statusu.
 
    `psql` ma wypisać `UPDATE 1`. Każdy inny wynik = `ROLLBACK;` i stop.
    Jeśli wyszło `UPDATE 0`, choć odczyt z kroku 2 pokazał ten wiersz,
@@ -1391,14 +1404,16 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
    ```sql
    SELECT status, trial_ends_at,
           trial_ends_at > (now() AT TIME ZONE 'UTC') AS po_teraz,
-          trial_ends_at > '<stara wartość trial_ends_at z kroku 2>' AS po_starej
+          trial_ends_at > '<stara wartość trial_ends_at z kroku 2>' AS po_starej,
+          current_period_end = trial_ends_at AS okres_rowny
    FROM salon_subscriptions
    WHERE salon_id = '<id salonu>' AND status = 'trialing';
    ```
 
-   Oczekiwane: jeden wiersz z nową datą oraz `po_teraz = t`
-   i `po_starej = t`. Wtedy `COMMIT;`. Każda rozbieżność, także `f` albo
-   pusta wartość w `po_teraz` lub `po_starej`, = `ROLLBACK;` i stop.
+   Oczekiwane: jeden wiersz z nową datą oraz `po_teraz = t`,
+   `po_starej = t` i `okres_rowny = t`. Wtedy `COMMIT;`. Każda rozbieżność,
+   także `f` albo pusta wartość w `po_teraz`, `po_starej` lub `okres_rowny`,
+   = `ROLLBACK;` i stop.
    `po_teraz = f` oznacza datę w przeszłości (np. literówka w roku), która po
    `COMMIT;` od razu przełączyłaby salon w tryb tylko do odczytu. Po `COMMIT;` wyjście z `psql`, a proxy zamyka
    `kill %1`. Właściciel przekazuje sesji głównej tylko starą datę, nową datę
