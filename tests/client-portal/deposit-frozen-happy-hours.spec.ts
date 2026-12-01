@@ -164,7 +164,7 @@ test.describe('Portal: zadatek przy zamrozonych happy hours', () => {
     if (tampered.json.data?.appointmentId) createdAppointmentIds.push(tampered.json.data.appointmentId);
     expect(tampered.status, `kwota z rabatem happy hours powinna byc odrzucona: ${JSON.stringify(tampered.json)}`).toBe(400);
     expect(tampered.json.success).toBe(false);
-    expect(String(tampered.json.error)).toMatch(/nieprawidlowa kwota zadatku/i);
+    expect(String(tampered.json.error)).toMatch(/nieprawid[lł]owa kwota zadatku/i);
 
     // Pelna cena: przyjeta, odpowiedz niesie dane przelewu BLIK na telefon salonu.
     const accepted = await postBlikBooking(page, FULL_PRICE_DEPOSIT, localStart);

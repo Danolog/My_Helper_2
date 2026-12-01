@@ -177,8 +177,8 @@ test.describe('Flow 7: Client Portal', () => {
       await page.locator('form button[type="submit"]').click();
 
       await expect(
-        // UI shows: "Nie udalo sie zalogowac. Sprawdz dane i sprobuj ponownie."
-        page.getByText(/nie uda[lł]o si[eę]|nieprawidl|bl[aą]d|error|invalid/i).first()
+        // UI shows e.g.: "Nieprawidłowy email lub hasło. Sprawdź dane i spróbuj ponownie."
+        page.getByText(/nie uda[lł]o si[eę]|nieprawid[lł]|bl[aą]d|error|invalid/i).first()
       ).toBeVisible({ timeout: 15000 });
     });
 
