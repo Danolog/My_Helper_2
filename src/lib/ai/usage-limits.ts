@@ -15,6 +15,7 @@ import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonMonthStart } from "@/lib/salon-clock";
 
 // ────────────────────────────────────────────────────────────
 // Cost-per-use map keyed by "type:provider"
@@ -158,9 +159,9 @@ export async function checkAIBudget(
 ): Promise<AIBudgetCheck> {
   const budget = getAIBudgetLimits();
 
-  // Start of the current calendar month
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // Start of the current calendar month — północ salonu 1. dnia miesiąca
+  // (proces działa w UTC, a miesiąc limitu to miesiąc w kalendarzu salonu).
+  const monthStart = salonMonthStart(new Date());
 
   let usage: AIBudgetUsage = { totalCostUSD: 0, imageCount: 0 };
 
