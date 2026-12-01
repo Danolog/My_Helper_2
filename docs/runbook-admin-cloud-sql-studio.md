@@ -56,7 +56,7 @@ Uwaga: jako właściciel omijasz RLS także przy zapisie. **Każda zmiana musi m
 | Zmiana | Decyzja | Kopia na żądanie przed zmianą | Wpis w dzienniku audytu |
 |---|---|---|---|
 | Przedłużenie triala (zapytanie 2) | CTO (9a „Kto”) | tak, krok 1 z 9a (sesja główna, `gcloud`, bez połączenia z bazą) | tak, krok 5 z 9a |
-| Zmiana planu (zapytanie 3), wyłączenie (4a), włączenie (4b) | CTO, tak jak przy przedłużeniu (9a obejmuje przedłużenie; reszta zmian subskrypcji idzie tą samą drogą, dopóki nie ma osobnej decyzji) | nie: zmiana jednego wiersza, odtwarzamy ze starych wartości we wpisie i z PITR (7 dni). Zastąpienie kopii wpisem to decyzja Darka i CTO; do czasu zapisu w 9a obowiązuje kopia | tak, sekcja 6 |
+| Zmiana planu (zapytanie 3), wyłączenie (4a), włączenie (4b) | CTO, tak jak przy przedłużeniu (9a obejmuje przedłużenie; reszta zmian subskrypcji idzie tą samą drogą, dopóki nie ma osobnej decyzji) | tak, jak krok 1 z 9a. Propozycja: przy zmianie jednego wiersza zastąpić kopię starymi wartościami we wpisie i PITR (7 dni); to decyzja Darka i CTO, obowiązuje dopiero po zapisie w 9a | tak, sekcja 6 |
 
 Odczyt (zapytania 0, 1, A, 5) nie wymaga decyzji CTO, kopii ani wpisu o zmianie. Odczyt hasła z `postgres-url` ma zawsze wpis w rejestrze 9c.
 
@@ -195,12 +195,13 @@ WHERE ss.id = przed.id
 RETURNING current_user AS login, ss.status,
           przed.stara, ss.trial_ends_at AS nowa,
           ss.trial_ends_at > (now() AT TIME ZONE 'UTC') AS po_teraz,
-          ss.trial_ends_at > przed.stara AS po_starej;
+          ss.trial_ends_at > przed.stara AS po_starej,
+          ss.current_period_end = ss.trial_ends_at AS okres_rowny;
 
 ROLLBACK;  -- po sprawdzeniu zmień na COMMIT; i uruchom blok jeszcze raz
 ```
 
-Oczekiwane: dokładnie 1 wiersz, `login` = `myhelper_svc`, `status` = `trialing`, `nowa` równa wpisanej dacie, `po_teraz` = `t`, `po_starej` = `t`. Każda rozbieżność albo 0 wierszy (salon nie jest w `trialing`, ma Stripe, slug błędny albo data nie jest późniejsza od starej i od teraz) = zostaw `ROLLBACK;`, sprawdź zapytaniem A i zapytaj CTO. Przy `active` salon już płaci i nie ma czego przedłużać. Zapisz `stara` dokładnie tak, jak wypisał Studio (do wpisu w dzienniku). Po `COMMIT` salon ma pełny dostęp (stan `trialing`).
+Oczekiwane: dokładnie 1 wiersz, `login` = `myhelper_svc`, `status` = `trialing`, `nowa` równa wpisanej dacie, `po_teraz` = `t`, `po_starej` = `t`, `okres_rowny` = `t`. Każda rozbieżność albo 0 wierszy (salon nie jest w `trialing`, ma Stripe, slug błędny albo data nie jest późniejsza od starej i od teraz) = zostaw `ROLLBACK;`, sprawdź zapytaniem A i zapytaj CTO. Przy `active` salon już płaci i nie ma czego przedłużać. Zapisz `stara` dokładnie tak, jak wypisał Studio (do wpisu w dzienniku). Po `COMMIT` salon ma pełny dostęp (stan `trialing`).
 
 ### 3. Zmień plan Basic na Pro (albo Pro na Basic)
 
@@ -282,7 +283,7 @@ RETURNING id, status, trial_ends_at, current_period_end, canceled_at;
 ROLLBACK;  -- po sprawdzeniu zmień na COMMIT; i uruchom blok jeszcze raz
 ```
 
-Wariant „opłacony ręcznie" (salon nie ma być w trialu): w tym samym bloku ustaw `status = 'active'` i zostaw `trial_ends_at` oraz `current_period_end` bez zmian z poprzedniego wiersza (`active` daje pełny dostęp niezależnie od dat). Zrób to tylko na wyraźną decyzję właściciela.
+Włączenie zawsze jako okres próbny. Stanu „opłacony ręcznie” (`active` bez Stripe) nie ustawiamy w SQL: nie ma go w kodzie ani w gotowych zapytaniach. Taka potrzeba = pytanie do CTO, nie ręcznie pisany UPDATE.
 
 ### 5. Podgląd salonu (bez danych osobowych klientów)
 

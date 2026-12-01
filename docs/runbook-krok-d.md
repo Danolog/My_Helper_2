@@ -1378,9 +1378,15 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
 3. **Zmiana** (właściciel, ta sama sesja i ta sama transakcja):
 
    ```sql
-   UPDATE salon_subscriptions SET trial_ends_at = '<data UTC, np. 2027-03-01 23:00:00>'
+   UPDATE salon_subscriptions SET trial_ends_at = '<data UTC, np. 2027-03-01 23:00:00>',
+                                  current_period_end = '<ta sama data UTC>'
    WHERE salon_id = '<id salonu>' AND status = 'trialing';
    ```
+
+   Obie kolumny dostają tę samą datę, tak jak przy rejestracji
+   (`register-subscription`: koniec okresu = koniec triala). Dostęp przy
+   `trialing` liczy się tylko z `trial_ends_at`; `current_period_end` trzyma
+   spójność wiersza dla widoków okresu i późniejszej zmiany statusu.
 
    `psql` ma wypisać `UPDATE 1`. Każdy inny wynik = `ROLLBACK;` i stop.
    Jeśli wyszło `UPDATE 0`, choć odczyt z kroku 2 pokazał ten wiersz,
@@ -1397,13 +1403,14 @@ i od razu przełącza salon w tryb tylko do odczytu. Krok 4 dodatkowo wymaga,
    ```sql
    SELECT status, trial_ends_at,
           trial_ends_at > (now() AT TIME ZONE 'UTC') AS po_teraz,
-          trial_ends_at > '<stara wartość trial_ends_at z kroku 2>' AS po_starej
+          trial_ends_at > '<stara wartość trial_ends_at z kroku 2>' AS po_starej,
+          current_period_end = trial_ends_at AS okres_rowny
    FROM salon_subscriptions
    WHERE salon_id = '<id salonu>' AND status = 'trialing';
    ```
 
-   Oczekiwane: jeden wiersz z nową datą oraz `po_teraz = t`
-   i `po_starej = t`. Wtedy `COMMIT;`. Każda rozbieżność, także `f` albo
+   Oczekiwane: jeden wiersz z nową datą oraz `po_teraz = t`,
+   `po_starej = t` i `okres_rowny = t`. Wtedy `COMMIT;`. Każda rozbieżność, także `f` albo
    pusta wartość w `po_teraz` lub `po_starej`, = `ROLLBACK;` i stop.
    `po_teraz = f` oznacza datę w przeszłości (np. literówka w roku), która po
    `COMMIT;` od razu przełączyłaby salon w tryb tylko do odczytu. Po `COMMIT;` wyjście z `psql`, a proxy zamyka
