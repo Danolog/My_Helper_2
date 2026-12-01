@@ -1,11 +1,12 @@
 import { test, expect } from '../fixtures';
 
 // ---------------------------------------------------------------------------
-// Nawigacja panelu: 5 pozycji + „Więcej”, strony zbiorcze Oferta i Wyniki,
+// Nawigacja panelu: 5 pozycji + „Więcej”, strona zbiorcza Wyniki, usługi
+// i pracownicy w Ustawieniach (dawne /dashboard/offer przekierowuje),
 // dolny pasek na telefonie. Auth przez storageState (właściciel).
 // ---------------------------------------------------------------------------
 
-const PRIMARY_LABELS = ['Dziś', 'Kalendarz', 'Klienci', 'Oferta', 'Wyniki'];
+const PRIMARY_LABELS = ['Dziś', 'Kalendarz', 'Klienci', 'Wyniki'];
 
 test.describe('Nawigacja panelu', () => {
   test.describe('Menu boczne (desktop)', () => {
@@ -19,6 +20,9 @@ test.describe('Nawigacja panelu', () => {
       for (const label of PRIMARY_LABELS) {
         await expect(sidebar.getByRole('link', { name: label, exact: true })).toBeVisible();
       }
+      // Asystent AI w głównej liście; nazwa zawiera oznaczenie planu.
+      await expect(sidebar.getByRole('link', { name: /^Asystent AI/ })).toBeVisible();
+      await expect(sidebar.getByRole('link', { name: 'Oferta', exact: true })).toHaveCount(0);
       const more = sidebar.getByRole('button', { name: 'Więcej' });
       await expect(more).toHaveAttribute('aria-expanded', 'false');
       // Przy 900 px wysokości ostatnia pozycja i wylogowanie mieszczą się na ekranie.
@@ -43,11 +47,14 @@ test.describe('Nawigacja panelu', () => {
       await expect(page).toHaveURL(/\/dashboard\/settings/, { timeout: 30000 });
     });
 
-    test('Oferta prowadzi do usług i zespołu', { tag: '@full' }, async ({ page }) => {
+    test('dawna Oferta przekierowuje do Ustawień z usługami i pracownikami', { tag: '@full' }, async ({ page }) => {
       await page.goto('/dashboard/offer', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByRole('heading', { level: 1, name: 'Oferta' })).toBeVisible({ timeout: 30000 });
+      await expect(page).toHaveURL(/\/dashboard\/settings$/, { timeout: 30000 });
+      await expect(page.getByRole('heading', { level: 1, name: 'Ustawienia' })).toBeVisible({ timeout: 30000 });
 
-      await page.getByRole('link', { name: /Usługi/ }).first().click();
+      // Menu boczne nie linkuje do tych podstron, więc to kafelki huba.
+      await expect(page.locator('a[href="/dashboard/employees"]')).toBeVisible();
+      await page.locator('a[href="/dashboard/services"]').click();
       await expect(page).toHaveURL(/\/dashboard\/services/, { timeout: 30000 });
     });
 

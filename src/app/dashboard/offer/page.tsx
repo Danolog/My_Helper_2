@@ -1,30 +1,13 @@
 "use client";
 
-import { Scissors, Store, UserCog } from "lucide-react";
-import { NavHubPage, type NavHubTile } from "@/components/dashboard/nav-hub";
+import { redirect } from "next/navigation";
 
-const TILES: NavHubTile[] = [
-  {
-    label: "Usługi",
-    description: "Cennik, czas trwania i kategorie usług salonu",
-    href: "/dashboard/services",
-    icon: Scissors,
-  },
-  {
-    label: "Zespół",
-    description: "Pracownicy, ich usługi i harmonogram pracy",
-    href: "/dashboard/employees",
-    icon: UserCog,
-  },
-];
-
-export default function OfferHubPage() {
-  return (
-    <NavHubPage
-      title="Oferta"
-      description="Co salon oferuje i kto to wykonuje"
-      icon={Store}
-      tiles={TILES}
-    />
-  );
+/**
+ * Dawny hub „Oferta” (usługi + pracownicy). Kafelki są teraz w „Ustawieniach”;
+ * adres zostaje jako przekierowanie, żeby stare linki i zakładki nie dawały 404.
+ * Kliencki jak inne podstrony panelu (strażnik dashboard-pages-guard);
+ * `redirect` działa w komponencie klienckim w trakcie renderowania.
+ */
+export default function OfferHubRedirect(): never {
+  redirect("/dashboard/settings");
 }

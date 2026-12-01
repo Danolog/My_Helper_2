@@ -45,8 +45,17 @@ const LABELS: Record<string, string> = {
   finance: "Prowizje",
   reviews: "Opinie",
   "waiting-list": "Lista oczekujących",
-  offer: "Oferta",
   results: "Wyniki",
+};
+
+/**
+ * Sekcje, których strony nie leżą pod adresem rodzica w menu: okruszek
+ * rodzica wchodzi przed nie, żeby powrót prowadził tam, skąd się wchodzi
+ * (usługi i pracownicy są kafelkami huba „Ustawienia”).
+ */
+const SECTION_PARENTS: Record<string, { href: string; label: string }> = {
+  services: { href: "/dashboard/settings", label: "Ustawienia" },
+  employees: { href: "/dashboard/settings", label: "Ustawienia" },
 };
 
 function isUuid(segment: string) {
@@ -60,14 +69,18 @@ export function DashboardBreadcrumbs() {
   // Skip if we're on exact /dashboard
   if (segments.length <= 1) return null;
 
-  const crumbs = segments.map((segment, index) => {
+  const crumbs = segments.flatMap((segment, index) => {
     const href = "/" + segments.slice(0, index + 1).join("/");
     const label = isUuid(segment)
       ? "Szczegóły"
       : LABELS[segment] || segment;
     const isLast = index === segments.length - 1;
+    const crumb = { href, label, isLast };
+    // Rodzic tylko dla sekcji tuż pod /dashboard, nie dla zagnieżdżonych
+    // segmentów o tej samej nazwie (np. /dashboard/reports/…/services).
+    const parent = index === 1 ? SECTION_PARENTS[segment] : undefined;
 
-    return { href, label, isLast };
+    return parent ? [{ ...parent, isLast: false }, crumb] : [crumb];
   });
 
   return (

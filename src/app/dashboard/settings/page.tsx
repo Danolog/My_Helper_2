@@ -12,12 +12,28 @@ import {
   Blocks,
   Link2,
   Sparkles,
+  Scissors,
+  UserCog,
 } from "lucide-react";
 import { useModules } from "@/components/dashboard/modules-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { Button } from "@/components/ui/button";
 
+// Usługi i pracownicy pierwsze: to ustawienia, od których salon zaczyna
+// (dawny hub „Oferta”, /dashboard/offer przekierowuje tutaj).
 const SETTINGS_ITEMS = [
+  {
+    label: "Usługi",
+    description: "Cennik, czas trwania i kategorie usług salonu",
+    href: "/dashboard/services",
+    icon: Scissors,
+  },
+  {
+    label: "Pracownicy",
+    description: "Zespół, usługi pracowników i harmonogram pracy",
+    href: "/dashboard/employees",
+    icon: UserCog,
+  },
   {
     label: "Moduły",
     description: "Włącz tylko te funkcje, których używasz w salonie",

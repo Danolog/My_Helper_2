@@ -1,26 +1,29 @@
 /**
  * Układ nawigacji panelu (plan wejścia na rynek, 4.3).
  *
- * Menu boczne: pięć pozycji (Dziś, Kalendarz, Klienci, Oferta, Wyniki) i pod
- * nimi rozwijane „Więcej” z dodatkami i ustawieniami. Dolny pasek na
- * telefonie: Dziś, Kalendarz, „+ Wizyta”, Klienci, Więcej. „Oferta” i
- * „Wyniki” to strony z kafelkami do istniejących podstron — żaden dawny
- * adres z menu nie znika. Role i filtr modułów jak dotąd.
+ * Menu boczne: pięć pozycji (Dziś, Kalendarz, Klienci, Wyniki, Asystent AI)
+ * i pod nimi rozwijane „Więcej” z dodatkami i ustawieniami. Dolny pasek na
+ * telefonie: Dziś, Kalendarz, „+ Wizyta”, Klienci, Więcej. „Wyniki” to strona
+ * z kafelkami do istniejących podstron; usługi i pracownicy są pierwszymi
+ * kafelkami „Ustawień”, a dawny adres /dashboard/offer przekierowuje do nich.
+ * Żaden dawny adres z menu nie znika. Role i filtr modułów jak dotąd.
  * Atrapy: `next/link`, `next/navigation`, `@/lib/auth-client`.
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import OfferHubPage from "@/app/dashboard/offer/page";
+import OfferHubRedirect from "@/app/dashboard/offer/page";
 import ResultsHubPage from "@/app/dashboard/results/page";
+import SettingsHubPage from "@/app/dashboard/settings/page";
 import { DashboardBottomNav } from "@/components/dashboard/dashboard-bottom-nav";
+import { DashboardBreadcrumbs } from "@/components/dashboard/dashboard-breadcrumbs";
 import { SidebarNav } from "@/components/dashboard/dashboard-sidebar";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import { DEFAULT_MODULES, MODULES, type ModulesState } from "@/lib/features";
 import type { SalonRole } from "@/lib/salon-context";
 
-const nav = vi.hoisted(() => ({ pathname: "/dashboard" }));
+const nav = vi.hoisted(() => ({ pathname: "/dashboard", redirect: vi.fn() }));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -40,6 +43,7 @@ vi.mock("next/link", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
+  redirect: nav.redirect,
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }),
 }));
 
@@ -54,7 +58,7 @@ afterEach(() => {
 
 const ALL_ON = Object.fromEntries(MODULES.map((m) => [m.key, true])) as ModulesState;
 
-const PRIMARY_LABELS = ["Dziś", "Kalendarz", "Klienci", "Oferta", "Wyniki"];
+const PRIMARY_LABELS = ["Dziś", "Kalendarz", "Klienci", "Wyniki", "Asystent AI"];
 
 function renderSidebar({
   role = "owner",
@@ -97,22 +101,34 @@ describe("menu boczne: pięć pozycji", () => {
     );
   });
 
-  it("„Oferta” i „Wyniki” prowadzą na strony zbiorcze", () => {
+  it("„Wyniki” prowadzą na stronę zbiorczą, bez „Oferty” w menu", () => {
     renderSidebar();
 
-    expect(screen.getByRole("link", { name: "Oferta" })).toHaveAttribute(
-      "href",
-      "/dashboard/offer"
-    );
     expect(screen.getByRole("link", { name: "Wyniki" })).toHaveAttribute(
       "href",
       "/dashboard/results"
     );
+    expect(screen.queryByRole("link", { name: "Oferta" })).not.toBeInTheDocument();
+  });
+
+  it("„Asystent AI” w głównej liście po „Wyniki”, z oznaczeniem planu", () => {
+    renderSidebar();
+
+    const assistant = screen.getByRole("link", { name: /^Asystent AI/ });
+    expect(assistant).toHaveAttribute("href", "/dashboard/ai-assistant");
+    expect(assistant).toHaveTextContent("PRO");
+    // Główna lista jest widoczna przy zwiniętym „Więcej”.
+    expect(screen.getByRole("button", { name: "Więcej" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
   });
 
   it.each([
-    ["/dashboard/services", "Oferta"],
-    ["/dashboard/employees/abc", "Oferta"],
+    ["/dashboard/services", "Ustawienia"],
+    ["/dashboard/services/abc", "Ustawienia"],
+    ["/dashboard/employees", "Ustawienia"],
+    ["/dashboard/employees/abc", "Ustawienia"],
     ["/dashboard/reports/revenue", "Wyniki"],
     ["/dashboard/payments", "Wyniki"],
     ["/dashboard/finance", "Wyniki"],
@@ -121,6 +137,23 @@ describe("menu boczne: pięć pozycji", () => {
 
     expect(screen.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
   });
+
+  it.each(["/dashboard/ai-assistant/business", "/dashboard/content-generator"])(
+    "na %s aktywny jest „Asystent AI”",
+    (pathname) => {
+      renderSidebar({ pathname });
+
+      expect(screen.getByRole("link", { name: /^Asystent AI/ })).toHaveAttribute(
+        "aria-current",
+        "page"
+      );
+      // Aktywna pozycja jest w głównej liście, więc „Więcej” zostaje zwinięte.
+      expect(screen.getByRole("button", { name: "Więcej" })).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      );
+    }
+  );
 });
 
 describe("„Więcej” zawiera dodatki i ustawienia", () => {
@@ -139,12 +172,13 @@ describe("„Więcej” zawiera dodatki i ustawienia", () => {
       "/dashboard/waiting-list",
       "/dashboard/gallery",
       "/dashboard/notifications",
-      "/dashboard/ai-assistant",
       "/dashboard/subscription",
       "/dashboard/settings",
     ]) {
       expect(hrefs, href).toContain(href);
     }
+    // „Asystent AI” tylko raz: w głównej liście, nie w „Więcej”.
+    expect(hrefs.filter((href) => href === "/dashboard/ai-assistant")).toHaveLength(1);
   });
 
   it("na podstronie z „Więcej” grupa startuje rozwinięta", () => {
@@ -262,13 +296,25 @@ describe("dolny pasek na telefonie", () => {
 });
 
 describe("strony zbiorcze i dawne adresy", () => {
-  it("Oferta: kafelki do usług i zespołu", () => {
-    render(<OfferHubPage />);
+  it("Ustawienia: pierwsze kafelki to usługi i pracownicy", () => {
+    render(<SettingsHubPage />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Oferta" })).toBeInTheDocument();
-    expect(linkHrefs()).toEqual(
-      expect.arrayContaining(["/dashboard/services", "/dashboard/employees"])
-    );
+    expect(screen.getByRole("heading", { level: 1, name: "Ustawienia" })).toBeInTheDocument();
+    // Pierwszy link to strzałka powrotu, potem kafelki w kolejności.
+    expect(linkHrefs().slice(1, 3)).toEqual(["/dashboard/services", "/dashboard/employees"]);
+    expect(screen.getByRole("heading", { name: "Usługi" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pracownicy" })).toBeInTheDocument();
+  });
+
+  it("dawny adres /dashboard/offer przekierowuje do Ustawień", () => {
+    nav.redirect.mockClear();
+    try {
+      OfferHubRedirect();
+    } catch {
+      // Prawdziwy redirect rzuca; atrapa nie, ale test nie zależy od tego.
+    }
+
+    expect(nav.redirect).toHaveBeenCalledWith("/dashboard/settings");
   });
 
   it("Wyniki: kafelki do raportów, płatności i rozliczeń", () => {
@@ -285,7 +331,7 @@ describe("strony zbiorcze i dawne adresy", () => {
     (role) => {
       render(
         <RoleProvider role={role}>
-          <OfferHubPage />
+          <SettingsHubPage />
           <ResultsHubPage />
         </RoleProvider>
       );
@@ -322,7 +368,7 @@ describe("strony zbiorcze i dawne adresy", () => {
     cleanup();
     render(
       <>
-        <OfferHubPage />
+        <SettingsHubPage />
         <ResultsHubPage />
       </>
     );
@@ -331,5 +377,40 @@ describe("strony zbiorcze i dawne adresy", () => {
     for (const href of formerHrefs) {
       expect(reachable.has(href), href).toBe(true);
     }
+  });
+});
+
+describe("okruszki usług i pracowników prowadzą do Ustawień", () => {
+  it.each([
+    ["/dashboard/services", "Usługi"],
+    ["/dashboard/employees", "Pracownicy"],
+  ])("na %s: Dziś › Ustawienia › %s", (pathname, label) => {
+    nav.pathname = pathname;
+    render(<DashboardBreadcrumbs />);
+    const trail = screen.getByRole("navigation", { name: "Ścieżka nawigacji" });
+
+    expect(linkHrefs(trail)).toEqual(["/dashboard", "/dashboard/settings"]);
+    expect(trail).toHaveTextContent(`DziśUstawienia${label}`);
+  });
+
+  it("na szczegółach pracownika: powrót do listy i do Ustawień", () => {
+    nav.pathname = "/dashboard/employees/0b6f1c2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b/schedule";
+    render(<DashboardBreadcrumbs />);
+    const trail = screen.getByRole("navigation", { name: "Ścieżka nawigacji" });
+
+    expect(linkHrefs(trail)).toEqual([
+      "/dashboard",
+      "/dashboard/settings",
+      "/dashboard/employees",
+      "/dashboard/employees/0b6f1c2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+    ]);
+  });
+
+  it("inne sekcje bez dodatkowego okruszka", () => {
+    nav.pathname = "/dashboard/reports/services-popularity";
+    render(<DashboardBreadcrumbs />);
+    const trail = screen.getByRole("navigation", { name: "Ścieżka nawigacji" });
+
+    expect(linkHrefs(trail)).toEqual(["/dashboard", "/dashboard/reports"]);
   });
 });

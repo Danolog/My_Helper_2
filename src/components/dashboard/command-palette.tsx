@@ -37,7 +37,6 @@ import {
   Lightbulb,
   Search,
   Sparkles,
-  Store,
 } from "lucide-react";
 import { useModules } from "@/components/dashboard/modules-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
@@ -95,7 +94,6 @@ export function commandSearchValue(page: Pick<CommandPage, "label" | "keywords">
 const NAV_PAGES: CommandPage[] = [
   { label: "Pulpit", href: "/dashboard", icon: LayoutDashboard },
   { label: "Kalendarz", href: "/dashboard/calendar", icon: Calendar },
-  { label: "Oferta", href: "/dashboard/offer", icon: Store, keywords: ["usługi", "zespół"] },
   { label: "Wyniki", href: "/dashboard/results", icon: TrendingUp, keywords: ["raporty", "płatności", "rozliczenia"] },
   { label: "Rezerwacja", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["wizyta", "termin"] },
   { label: "Klienci", href: "/dashboard/clients", icon: UserRound },

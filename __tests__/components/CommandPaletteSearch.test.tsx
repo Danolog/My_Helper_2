@@ -74,7 +74,6 @@ describe("CommandPalette — wyszukiwanie", () => {
   });
 
   it.each([
-    ["zespol", "Oferta"],
     ["zespol", "Pracownicy"],
     ["platnosci", "Wyniki"],
     ["platnosc", "Subskrypcja"],
