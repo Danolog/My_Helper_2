@@ -3,13 +3,14 @@
  *
  * Grafik to godziny ściennego zegara salonu („09:00”–„17:00” w dniu tygodnia),
  * więc termin czytamy na zegarze salonu (Europe/Warsaw, `@/lib/salon-clock`),
- * a nie procesu — serwer działa w UTC. Te same zasady co w wolnych terminach
- * (GET /api/available-slots): dzień bez zmiany = dzień wolny, cała wizyta
- * [start, end) w godzinach jednej zmiany tego dnia.
+ * a nie procesu — serwer działa w UTC. Dla pracownika z grafikiem te same
+ * zasady co w wolnych terminach (GET /api/available-slots): dzień bez zmiany
+ * = dzień wolny, cała wizyta [start, end) w godzinach jednej zmiany tego dnia.
  *
  * Pracownik bez żadnego wpisu grafiku nie ma ograniczeń — tak jak siatka
  * kalendarza (`canMoveAppointmentTo`) i zapis nowej wizyty: salon, który nie
- * ustawił grafików, dalej przenosi wizyty.
+ * ustawił grafików, dalej przenosi wizyty. Tu zasady różnią się od
+ * available-slots, które taki dzień traktuje jako wolny.
  *
  * Moduł jest czysty (bez bazy i Reacta). Nieobecności (`time_blocks`) sprawdza
  * trasa osobno (`overlapsRange`, komunikat z `@/lib/time-block-conflict`).
