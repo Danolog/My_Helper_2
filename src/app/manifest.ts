@@ -1,5 +1,5 @@
 import { PLANS } from "@/lib/constants";
-import { planPriceText } from "@/lib/plan-price";
+import { planNetText } from "@/lib/plan-price";
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "MyHelper",
     short_name: "MyHelper",
     // Ten sam opis co w metadanych strony (layout.tsx), cena z funkcji cennika.
-    description: `MyHelper — system rezerwacji online dla salonów usługowych. Jeden plan, ${planPriceText(PLANS.basic.priceMonthly)} miesięcznie.`,
+    description: `MyHelper — system rezerwacji online dla salonów usługowych. Jeden plan, ${planNetText(PLANS.basic.priceMonthly)} miesięcznie.`,
     // Strona główna: katalog salonów (`/salons`) jest zamrożony i przekierowuje.
     start_url: "/",
     scope: "/",

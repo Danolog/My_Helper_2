@@ -7,6 +7,9 @@ import {
   formatZl,
   planPriceText,
   planGrossText,
+  planPriceHeadline,
+  planNetText,
+  PRICE_NET_FOOTNOTE,
   priceFor,
 } from "@/lib/plan-price";
 
@@ -192,6 +195,55 @@ describe("plan-price", () => {
 
     it('planPriceText("49.00", 23.5) rzuca wyjątek', () => {
       expect(() => planPriceText("49.00", 23.5)).toThrow();
+    });
+  });
+
+  describe("planPriceHeadline", () => {
+    it('planPriceHeadline("49.00") → "49 zł/miesiąc*"', () => {
+      expect(planPriceHeadline("49.00")).toBe("49 zł/miesiąc*");
+    });
+
+    it('planPriceHeadline(priceFor("pro", "149.00")) → "79 zł/miesiąc*"', () => {
+      expect(planPriceHeadline(priceFor("pro", "149.00"))).toBe("79 zł/miesiąc*");
+    });
+
+    it('planPriceHeadline("49.50") → "49,50 zł/miesiąc*"', () => {
+      expect(planPriceHeadline("49.50")).toBe("49,50 zł/miesiąc*");
+    });
+
+    it("bez stawki VAT, kwoty brutto i słowa „netto” — to mówi przypis", () => {
+      expect(planPriceHeadline("49.00")).not.toMatch(/VAT|brutto|netto|%/);
+    });
+
+    it('planPriceHeadline("49,00") rzuca wyjątek', () => {
+      expect(() => planPriceHeadline("49,00")).toThrow();
+    });
+  });
+
+  describe("PRICE_NET_FOOTNOTE", () => {
+    it('= "*ceny netto", bez stawki VAT', () => {
+      expect(PRICE_NET_FOOTNOTE).toBe("*ceny netto");
+      expect(PRICE_NET_FOOTNOTE).not.toMatch(/VAT|%/);
+    });
+
+    it("gwiazdka przypisu odpowiada gwiazdce przy cenie", () => {
+      expect(planPriceHeadline(49).endsWith("*")).toBe(true);
+      expect(PRICE_NET_FOOTNOTE.startsWith("*")).toBe(true);
+    });
+  });
+
+  describe("planNetText", () => {
+    it('planNetText(49) → "49 zł netto"', () => {
+      expect(planNetText(49)).toBe("49 zł netto");
+    });
+
+    it('planNetText("79.00") → "79 zł netto", bez stawki VAT', () => {
+      expect(planNetText("79.00")).toBe("79 zł netto");
+      expect(planNetText("79.00")).not.toMatch(/VAT|%/);
+    });
+
+    it('planNetText("-1") rzuca wyjątek', () => {
+      expect(() => planNetText("-1")).toThrow();
     });
   });
 

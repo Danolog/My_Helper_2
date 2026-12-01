@@ -27,7 +27,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { featuresFor } from "@/lib/plan-features";
-import { planGrossText, planPriceText } from "@/lib/plan-price";
+import { PRICE_NET_FOOTNOTE, planPriceHeadline } from "@/lib/plan-price";
 
 /** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
 const CONTACT_EMAIL = "kontakt@nordsignal.cc";
@@ -176,15 +176,12 @@ export default function PricingPage() {
             </CardHeader>
             <CardContent className="flex-1 flex flex-col">
               <div className="mb-6">
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-bold" data-testid="plan-price">
-                    {planPriceText(soldPlan.priceMonthly)}
-                  </span>
-                  <span className="text-lg text-muted-foreground"> / mies.</span>
-                </div>
+                <span className="text-3xl font-bold" data-testid="plan-price">
+                  {planPriceHeadline(soldPlan.priceMonthly)}
+                </span>
                 <p className="text-sm text-muted-foreground mt-1" data-testid="plan-billing-note">
                   {purchaseOpen
-                    ? `Płatność kartą co miesiąc, ${planGrossText(soldPlan.priceMonthly)}.`
+                    ? "Płatność kartą co miesiąc."
                     : "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat."}
                 </p>
               </div>
@@ -232,6 +229,9 @@ export default function PricingPage() {
                     14 dni okresu probnego bez zobowiazan
                   </p>
                 )}
+                <p className="text-xs text-center text-muted-foreground mt-4" data-testid="plan-price-footnote">
+                  {PRICE_NET_FOOTNOTE}
+                </p>
               </div>
             </CardContent>
           </Card>

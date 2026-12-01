@@ -399,9 +399,9 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/name:\s*["'`][^"'`]+["'`],\s*basic:/);
     });
 
-    it("cennik woła planPriceText i nie ma tekstu „PLN / mies.”", () => {
+    it("cennik woła planPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/pricing/page.tsx");
-      expect(source).toMatch(/\bplanPriceText\(/);
+      expect(source).toMatch(/\bplanPriceHeadline\(/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
@@ -410,15 +410,10 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
     });
 
-    it("sekcja cennika /dla-salonow woła planPriceText i nie ma tekstu „PLN / mies.”", () => {
+    it("sekcja cennika /dla-salonow woła planPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
-      expect(source).toMatch(/\bplanPriceText\(/);
+      expect(source).toMatch(/\bplanPriceHeadline\(/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
-    });
-
-    it("sekcja cennika /dla-salonow ma tekst „ / mies.”", () => {
-      const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
-      expect(source).toMatch(/ \/ mies\./);
     });
 
     it("sekcja cennika /dla-salonow nie wspomina planu Pro ani AI", () => {
@@ -426,4 +421,47 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
     });
   });
+});
+
+describe("cena netto na kartach planu", () => {
+  /** Źródło bez komentarzy: wzmianka w komentarzu nie jest wywołaniem. */
+  const code = (relPath: string) =>
+    read(relPath)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  const SOURCE_FILE = /\.(ts|tsx)$/;
+  const headlineFiles = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+    .filter((f) => SOURCE_FILE.test(f))
+    .map((f) => join("src", f))
+    // Wywołanie, nie definicja w src/lib/plan-price.ts.
+    .filter((f) => /(?<!function )\bplanPriceHeadline\(/.test(code(f)));
+
+  it("cena z gwiazdką jest co najmniej na cenniku i na /dla-salonow", () => {
+    expect(headlineFiles).toEqual(
+      expect.arrayContaining([
+        join("src", "app", "(site)", "pricing", "page.tsx"),
+        join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx"),
+      ])
+    );
+  });
+
+  // Cena z gwiazdką bez przypisu „*ceny netto” byłaby ceną bez dopisku netto.
+  it.each(headlineFiles.map((f) => [f]))("%s pokazuje przypis PRICE_NET_FOOTNOTE", (file) => {
+    expect(code(file)).toMatch(/\{PRICE_NET_FOOTNOTE\}/);
+  });
+
+  it.each(headlineFiles.map((f) => [f]))("%s nie podaje stawki VAT ani kwoty brutto", (file) => {
+    const source = code(file);
+    expect(source).not.toMatch(/\bplanPriceText\(|\bplanGrossText\(|VAT|brutto/);
+  });
+
+  it.each(["src/app/layout.tsx", "src/app/manifest.ts"])(
+    "%s: opis strony z ceną przez planNetText, bez stawki VAT",
+    (file) => {
+      const source = code(file);
+      expect(source).toMatch(/\bplanNetText\(/);
+      expect(source).not.toMatch(/\bplanPriceText\(|VAT/);
+    }
+  );
 });

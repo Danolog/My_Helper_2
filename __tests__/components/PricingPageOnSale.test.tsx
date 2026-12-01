@@ -3,7 +3,9 @@
  *
  * Test renderuje PricingPage i sprawdza, który plan z odpowiedzi
  * /api/subscription-plans trafia na kartę, jaki tekst ceny stoi w
- * data-testid="plan-price", czy na stronie nie ma planu Pro, tekstu „AI”
+ * data-testid="plan-price", czy na dole karty stoi przypis „*ceny netto”
+ * (data-testid="plan-price-footnote"), czy na stronie nie ma tekstu „VAT”
+ * ani „brutto” (przy zakupie zamkniętym i otwartym), czy na stronie nie ma planu Pro, tekstu „AI”
  * ani opisu PLAN_SUMMARY.basic, jaki adres dostaje router.push po kliknięciu
  * każdego z dwóch przycisków zakupu przez niezalogowanego użytkownika, czy
  * niezalogowany widzi pod przyciskiem karty tekst o okresie próbnym, jakie
@@ -108,7 +110,8 @@ const BOTTOM_BUTTON = `Zacznij ${TRIAL_DAYS} dni za darmo`;
 const PAID_BUTTON = "Wykup subskrypcję";
 const TRIAL_NOTE = "14 dni okresu probnego bez zobowiazan";
 const CLOSED_NOTE = "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat.";
-const OPEN_NOTE = "Płatność kartą co miesiąc, 60,27 zł brutto.";
+const OPEN_NOTE = "Płatność kartą co miesiąc.";
+const FOOTNOTE = "*ceny netto";
 const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
 
 function stubPlans(plans: unknown[]) {
@@ -133,12 +136,20 @@ afterEach(() => {
 });
 
 describe("PricingPage — SOLD_PLAN_SLUG z modułu", () => {
-  it('plan-price = "49 zł netto + 23% VAT"; na stronie brak tekstu pasującego do /49 PLN|149/', async () => {
+  it('plan-price = "49 zł/miesiąc*"; na stronie brak tekstu pasującego do /49 PLN|149/', async () => {
     render(<PricingPage />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł netto + 23% VAT");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc*");
     expect(document.body.textContent).not.toMatch(/49 PLN|149/);
     expect(screen.queryAllByText(/49 PLN|149/)).toHaveLength(0);
+  });
+
+  it('na dole karty przypis "*ceny netto"; na stronie brak tekstu /VAT|brutto/', async () => {
+    render(<PricingPage />);
+
+    await screen.findByTestId("plan-price");
+    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
+    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
   });
 
   it("brak PLAN_SUMMARY.pro, przycisku z „Pro” w nazwie i tekstu /\\bPro\\b/", async () => {
@@ -198,10 +209,11 @@ describe('PricingPage — SOLD_PLAN_SLUG przełączony na "pro"', () => {
     hoisted.soldPlanSlug.current = hoisted.soldPlanSlug.real;
   });
 
-  it('karta pokazuje nazwę "Pro" i plan-price = "149 zł netto + 23% VAT"', async () => {
+  it('karta pokazuje nazwę "Pro", plan-price = "149 zł/miesiąc*" i przypis "*ceny netto"', async () => {
     render(<PricingPage />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł netto + 23% VAT");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc*");
+    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
     expect(screen.getByText("Pro")).toBeInTheDocument();
     expect(screen.queryByText("Basic")).not.toBeInTheDocument();
   });
@@ -272,10 +284,12 @@ describe("PricingPage — użytkownik zalogowany, zakup otwarty (atrapa)", () =>
     hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
   });
 
-  it("zdanie o płatności kartą z kwotą brutto, brak zdania kontaktowego", async () => {
+  it("zdanie o płatności kartą bez kwoty brutto i stawki VAT, przypis netto, brak zdania kontaktowego", async () => {
     render(<PricingPage />);
 
     expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(OPEN_NOTE);
+    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
+    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
     expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
   });
 

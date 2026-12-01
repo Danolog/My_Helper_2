@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from "vitest";
 import manifest from "@/app/manifest";
+import { PLANS } from "@/lib/constants";
 import sitemap from "@/app/sitemap";
 
 const BASE = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
@@ -26,5 +27,11 @@ describe("sitemap", () => {
 describe("manifest", () => {
   it("start_url to strona główna, nie lista salonów", () => {
     expect(manifest().start_url).toBe("/");
+  });
+
+  it("opis z ceną netto planu Basic, bez stawki VAT", () => {
+    const description = manifest().description ?? "";
+    expect(description).toContain(`${PLANS.basic.priceMonthly} zł netto miesięcznie`);
+    expect(description).not.toMatch(/VAT|brutto/);
   });
 });
