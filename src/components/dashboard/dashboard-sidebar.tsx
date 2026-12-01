@@ -8,7 +8,6 @@ import {
   Calendar,
   CalendarPlus,
   UserRound,
-  Store,
   TrendingUp,
   Package,
   Bell,
@@ -58,9 +57,11 @@ function startsWithAny(pathname: string, prefixes: ReadonlyArray<string>): boole
 }
 
 /**
- * Pięć głównych pozycji menu (plan wejścia na rynek, 4.3). „Oferta” i „Wyniki”
- * prowadzą na strony zbiorcze z kafelkami do istniejących podstron, więc są
- * aktywne także na tych podstronach.
+ * Główne pozycje menu (plan wejścia na rynek, 4.3). „Wyniki” prowadzi na
+ * stronę zbiorczą z kafelkami do istniejących podstron, więc jest aktywne
+ * także na tych podstronach. „Asystent AI” stoi tu, a nie w „Więcej”, żeby
+ * był widoczny bez rozwijania grupy; widoczność nadal wg roli i modułów
+ * (`filterNavItems`), a oznaczenie planu bez zmian.
  */
 export const PRIMARY_NAV: ReadonlyArray<NavItem> = [
   {
@@ -82,13 +83,6 @@ export const PRIMARY_NAV: ReadonlyArray<NavItem> = [
     isActive: (pathname) => pathname.startsWith("/dashboard/clients"),
   },
   {
-    label: "Oferta",
-    href: "/dashboard/offer",
-    icon: Store,
-    isActive: (pathname) =>
-      startsWithAny(pathname, ["/dashboard/offer", "/dashboard/services", "/dashboard/employees"]),
-  },
-  {
     label: "Wyniki",
     href: "/dashboard/results",
     icon: TrendingUp,
@@ -98,6 +92,19 @@ export const PRIMARY_NAV: ReadonlyArray<NavItem> = [
         "/dashboard/reports",
         "/dashboard/payments",
         "/dashboard/finance",
+      ]),
+  },
+  {
+    label: "Asystent AI",
+    href: "/dashboard/ai-assistant",
+    icon: Bot,
+    badge: "PRO",
+    isActive: (pathname) =>
+      startsWithAny(pathname, [
+        "/dashboard/ai-assistant",
+        "/dashboard/ai-recommendations",
+        "/dashboard/content-generator",
+        "/dashboard/ai-usage",
       ]),
   },
 ];
@@ -142,19 +149,6 @@ export const MORE_NAV: ReadonlyArray<NavItem> = [
     isActive: (pathname) => pathname.startsWith("/dashboard/notifications"),
   },
   {
-    label: "Asystent AI",
-    href: "/dashboard/ai-assistant",
-    icon: Bot,
-    badge: "PRO",
-    isActive: (pathname) =>
-      startsWithAny(pathname, [
-        "/dashboard/ai-assistant",
-        "/dashboard/ai-recommendations",
-        "/dashboard/content-generator",
-        "/dashboard/ai-usage",
-      ]),
-  },
-  {
     label: "Faktury",
     href: "/dashboard/invoices",
     icon: FileText,
@@ -176,7 +170,14 @@ export const MORE_NAV: ReadonlyArray<NavItem> = [
     label: "Ustawienia",
     href: "/dashboard/settings",
     icon: Settings,
-    isActive: (pathname) => pathname.startsWith("/dashboard/settings"),
+    // Usługi i pracownicy są kafelkami huba ustawień (dawna „Oferta”).
+    isActive: (pathname) =>
+      startsWithAny(pathname, [
+        "/dashboard/settings",
+        "/dashboard/offer",
+        "/dashboard/services",
+        "/dashboard/employees",
+      ]),
   },
 ];
 

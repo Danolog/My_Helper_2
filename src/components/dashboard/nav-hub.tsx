@@ -13,7 +13,7 @@ export interface NavHubTile {
 
 /**
  * Strona zbiorcza pozycji menu, która łączy kilka istniejących podstron
- * (np. „Oferta” = usługi + zespół). Same kafelki z linkami — logika
+ * (np. „Wyniki” = raporty + płatności + rozliczenia). Same kafelki z linkami — logika
  * zostaje na podstronach. Dostęp tylko dla właściciela, tak jak do
  * podstron, na które prowadzą kafelki.
  */
