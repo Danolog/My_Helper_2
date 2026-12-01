@@ -7,7 +7,7 @@
  */
 import { NextRequest } from "next/server";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET } from "@/app/api/subscriptions/payments/route";
 import { logger } from "@/lib/logger";
 import type { SQL } from "drizzle-orm";
@@ -113,6 +113,12 @@ beforeEach(() => {
   mockRequireAuth.mockReset().mockResolvedValue({ user: { id: "user-1" } });
   mockIsAuthError.mockReset().mockReturnValue(false);
   mockGetUserSalonId.mockReset().mockResolvedValue(SALON);
+  // Serwer (Cloud Run) działa w UTC; granice dni filtrów liczymy w kalendarzu salonu.
+  vi.stubEnv("TZ", "UTC");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("GET /api/subscriptions/payments — odpowiedź", () => {
@@ -185,7 +191,7 @@ describe("GET /api/subscriptions/payments — odpowiedź", () => {
     expect(log.orderBy).toEqual([['"subscription_payments"."created_at" desc']]);
   });
 
-  it("filtry: status, dateFrom (>=) i dateTo (<= dzień po dacie)", async () => {
+  it("filtry: status, dateFrom (>= północ salonu) i dateTo (<= koniec dnia salonu), proces w UTC", async () => {
     queue.push([]);
 
     await GET(req("?status=failed&dateFrom=2026-11-01&dateTo=2026-11-10"));
@@ -196,8 +202,32 @@ describe("GET /api/subscriptions/payments — odpowiedź", () => {
     expect(sql).toContain('"subscription_payments"."created_at" >= $');
     expect(sql).toContain('"subscription_payments"."created_at" <= $');
     expect(params).toContain("failed");
-    expect(params).toContain(new Date("2026-11-01").toISOString());
-    expect(params).toContain(new Date("2026-11-11").toISOString());
+    // 01.11 00:00 w Warszawie (CET) = 31.10 23:00 UTC; 10.11 23:59:59.999 = 22:59:59.999 UTC.
+    expect(params).toContain("2026-10-31T23:00:00.000Z");
+    expect(params).toContain("2026-11-10T22:59:59.999Z");
+  });
+
+  it("granica doby: 23:30 w Warszawie mieści się w dateTo, 00:30 następnego dnia już nie", async () => {
+    queue.push([]);
+
+    await GET(req("?dateTo=2026-11-10"));
+
+    const end = new Date(log.where[0]!.params.at(-1) as string).getTime();
+    // 10.11 23:30 Warszawa = 22:30 UTC tego samego dnia.
+    expect(Date.parse("2026-11-10T22:30:00.000Z")).toBeLessThanOrEqual(end);
+    // 11.11 00:30 Warszawa = 10.11 23:30 UTC — w UTC wciąż „10.11”, ale to już dzień następny salonu.
+    expect(Date.parse("2026-11-10T23:30:00.000Z")).toBeGreaterThan(end);
+  });
+
+  it.each([
+    ["29.03 (zmiana na czas letni, doba 23 h)", "2026-03-29", "2026-03-28T23:00:00.000Z", "2026-03-29T21:59:59.999Z"],
+    ["25.10 (zmiana na czas zimowy, doba 25 h)", "2026-10-25", "2026-10-24T22:00:00.000Z", "2026-10-25T22:59:59.999Z"],
+  ])("dzień zmiany czasu %s: zakres to pełna doba salonu", async (_label, day, start, end) => {
+    queue.push([]);
+
+    await GET(req(`?dateFrom=${day}&dateTo=${day}`));
+
+    expect(log.where[0]!.params).toEqual([SALON, start, end]);
   });
 });
 

@@ -76,21 +76,6 @@ const BASELINE: Record<string, BaselineEntry> = {
   "src/lib/ai/business/alerts.ts": { count: 10, reason: ROLLING_WINDOW },
   "src/lib/ai/business/chat.ts": { count: 2, reason: ROLLING_WINDOW },
   "src/lib/ai/business/suggestions.ts": { count: 6, reason: ROLLING_WINDOW },
-  "src/app/api/payments/route.ts": {
-    count: 4,
-    reason:
-      "dług: koniec zakresu dat listy płatności w strefie procesu (dateTo + 1 dzień); ścieżka płatności — osobne zadanie z recenzją płatności, nie ten PR",
-  },
-  "src/app/api/subscriptions/payments/route.ts": {
-    count: 2,
-    reason:
-      "dług: koniec zakresu dat historii płatności subskrypcji w strefie procesu; ścieżka płatności — osobne zadanie z recenzją płatności",
-  },
-  "src/app/api/subscriptions/payments/[id]/receipt/route.ts": {
-    count: 2,
-    reason:
-      "dług: rok i miesiąc w numerze potwierdzenia płatności subskrypcji z getFullYear/getMonth procesu; ścieżka płatności — osobny PR z Ethanem",
-  },
   "src/app/api/reports/services-popularity/route.ts": {
     count: 1,
     reason:
@@ -172,11 +157,6 @@ const FORMAT_BASELINE: Record<string, BaselineEntry> = {
     count: 2,
     reason:
       "kod przeglądarki: importują go tylko strony raportów panelu (src/app/dashboard/reports), PDF powstaje w przeglądarce w strefie użytkownika",
-  },
-  "src/app/api/subscriptions/payments/[id]/receipt/route.ts": {
-    count: 1,
-    reason:
-      "dług: daty na potwierdzeniu płatności subskrypcji bez strefy salonu; ścieżka płatności — osobny PR z Ethanem",
   },
 };
 

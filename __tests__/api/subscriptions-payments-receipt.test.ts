@@ -7,7 +7,7 @@
  */
 import { NextRequest } from "next/server";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET } from "@/app/api/subscriptions/payments/[id]/receipt/route";
 import { logger } from "@/lib/logger";
 import type { SQL } from "drizzle-orm";
@@ -118,6 +118,12 @@ beforeEach(() => {
   mockRequireAuth.mockReset().mockResolvedValue({ user: { id: "user-1" } });
   mockIsAuthError.mockReset().mockReturnValue(false);
   mockGetUserSalonId.mockReset().mockResolvedValue(SALON);
+  // Serwer (Cloud Run) działa w UTC; numer i daty potwierdzenia — kalendarz salonu.
+  vi.stubEnv("TZ", "UTC");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("GET /api/subscriptions/payments/[id]/receipt — odpowiedź", () => {
@@ -147,6 +153,62 @@ describe("GET /api/subscriptions/payments/[id]/receipt — odpowiedź", () => {
     expect(html).toContain("Subskrypcja MyHelper");
     expect(html).toContain("<strong>Salon</strong>");
     expect(html).not.toContain("ID transakcji");
+  });
+});
+
+describe("GET /api/subscriptions/payments/[id]/receipt — numer i daty w kalendarzu salonu (proces w UTC)", () => {
+  async function receiptHtml(overrides: Record<string, unknown>) {
+    queue.push([receiptRow(overrides)]);
+    const res = await call();
+    expect(res.status).toBe(200);
+    return res.text();
+  }
+
+  it("płatność 01.11 00:30 w Warszawie (31.10 23:30 UTC): listopad w numerze i data 01.11", async () => {
+    const html = await receiptHtml({ paidAt: new Date("2026-10-31T23:30:00.000Z") });
+
+    expect(html).toContain("Nr: SUB/2026/11/3F2B8C1E");
+    expect(html).toContain("Data: 01.11.2026");
+  });
+
+  it("płatność 31.10 23:30 w Warszawie (22:30 UTC): nadal październik", async () => {
+    const html = await receiptHtml({ paidAt: new Date("2026-10-31T22:30:00.000Z") });
+
+    expect(html).toContain("Nr: SUB/2026/10/3F2B8C1E");
+    expect(html).toContain("Data: 31.10.2026");
+  });
+
+  it("przełom roku: 01.01 00:30 w Warszawie (31.12 23:30 UTC) → rok 2027, styczeń", async () => {
+    const html = await receiptHtml({ paidAt: new Date("2026-12-31T23:30:00.000Z") });
+
+    expect(html).toContain("Nr: SUB/2027/01/3F2B8C1E");
+    expect(html).toContain("Data: 01.01.2027");
+  });
+
+  it.each([
+    ["29.03 (czas letni od 02:00)", "2026-03-29T22:30:00.000Z", "30.03.2026", "SUB/2026/03/"],
+    ["25.10 (czas zimowy od 03:00)", "2026-10-24T22:30:00.000Z", "25.10.2026", "SUB/2026/10/"],
+  ])("dzień zmiany czasu %s: 00:30 salonu to już nowa data", async (_label, paidAt, date, prefix) => {
+    const html = await receiptHtml({ paidAt: new Date(paidAt) });
+
+    expect(html).toContain(`Data: ${date}`);
+    expect(html).toContain(`Nr: ${prefix}3F2B8C1E`);
+  });
+
+  it("bez paidAt numer i data z createdAt (też w kalendarzu salonu)", async () => {
+    const html = await receiptHtml({ paidAt: null, createdAt: new Date("2026-10-31T23:30:00.000Z") });
+
+    expect(html).toContain("Nr: SUB/2026/11/3F2B8C1E");
+    expect(html).toContain("Data: 01.11.2026");
+  });
+
+  it("okres subskrypcji pokazany w dniach salonu (wartości Stripe bez zmian)", async () => {
+    const html = await receiptHtml({
+      currentPeriodStart: new Date("2026-10-31T23:00:00.000Z"),
+      currentPeriodEnd: new Date("2026-11-30T23:00:00.000Z"),
+    });
+
+    expect(html).toContain("01.11.2026 - 01.12.2026");
   });
 });
 

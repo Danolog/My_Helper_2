@@ -3,6 +3,7 @@ import { eq, and, gte, lte, desc } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { depositPayments, subscriptionPayments, appointments, clients, services, salonSubscriptions, subscriptionPlans } from "@/lib/schema";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 import { forSalon } from "@/lib/server/repository";
 /**
  * GET /api/payments
@@ -13,8 +14,8 @@ import { forSalon } from "@/lib/server/repository";
  *    zawsze z sesji (requireSalonStaff). Dostep: wlasciciel albo grant "finance".
  *  - type: 'deposit' | 'subscription' | 'all' (default: 'all')
  *  - status: payment status filter
- *  - dateFrom: ISO date string for start date filter
- *  - dateTo: ISO date string for end date filter
+ *  - dateFrom: dzień YYYY-MM-DD — od północy salonu (Europe/Warsaw)
+ *  - dateTo: dzień YYYY-MM-DD — do końca tego dnia salonu włącznie
  *  - page: pagination page number (default: 1)
  *  - limit: items per page (default: 20)
  */
@@ -60,13 +61,10 @@ export async function GET(request: NextRequest) {
         depositConditions.push(eq(depositPayments.status, status));
       }
       if (dateFrom) {
-        depositConditions.push(gte(depositPayments.createdAt, new Date(dateFrom)));
+        depositConditions.push(gte(depositPayments.createdAt, salonRangeStart(dateFrom)));
       }
       if (dateTo) {
-        // Add 1 day to include the end date fully
-        const endDate = new Date(dateTo);
-        endDate.setDate(endDate.getDate() + 1);
-        depositConditions.push(lte(depositPayments.createdAt, endDate));
+        depositConditions.push(lte(depositPayments.createdAt, salonRangeEnd(dateTo)));
       }
 
       const depositRows = await forSalon(salonId).raw((tx) =>
@@ -128,12 +126,10 @@ export async function GET(request: NextRequest) {
         subConditions.push(eq(subscriptionPayments.status, status));
       }
       if (dateFrom) {
-        subConditions.push(gte(subscriptionPayments.createdAt, new Date(dateFrom)));
+        subConditions.push(gte(subscriptionPayments.createdAt, salonRangeStart(dateFrom)));
       }
       if (dateTo) {
-        const endDate = new Date(dateTo);
-        endDate.setDate(endDate.getDate() + 1);
-        subConditions.push(lte(subscriptionPayments.createdAt, endDate));
+        subConditions.push(lte(subscriptionPayments.createdAt, salonRangeEnd(dateTo)));
       }
 
       const subRows = await forSalon(salonId).raw((tx) =>
