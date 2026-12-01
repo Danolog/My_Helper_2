@@ -35,7 +35,7 @@ const h = vi.hoisted(() => ({
   updated: [] as Record<string, unknown>[],
   transactions: 0,
   cancelInTx: vi.fn(),
-  buildSms: vi.fn(),
+  notifyCancel: vi.fn(),
   expireSessions: vi.fn(),
   notifyWaitingList: vi.fn(),
   refund: vi.fn(),
@@ -89,9 +89,11 @@ vi.mock("@/lib/server/repository", () => {
 });
 vi.mock("@/lib/deposit-status-events", () => ({ recordDepositStatusEvent: vi.fn() }));
 vi.mock("@/lib/refund", () => ({ refundAppointmentDeposits: (...a: unknown[]) => h.refund(...a) }));
+vi.mock("@/lib/appointment-cancellation-notification", () => ({
+  notifyClientAboutCancellation: (...a: unknown[]) => h.notifyCancel(...a),
+}));
 vi.mock("@/lib/salon-cancellation", () => ({
   AppointmentMarkedNoShowError: h.NoShowError,
-  buildSalonCancellationSms: (...a: unknown[]) => h.buildSms(...a),
   cancelAppointmentInTx: (...a: unknown[]) => h.cancelInTx(...a),
   expireCheckoutSessions: (...a: unknown[]) => h.expireSessions(...a),
 }));
@@ -475,7 +477,7 @@ describe("DELETE /api/appointments/[id] — anulowanie wizyty zakończonej", () 
     );
     expect(h.expireSessions).not.toHaveBeenCalled();
     expect(h.refund).not.toHaveBeenCalled();
-    expect(h.buildSms).not.toHaveBeenCalled();
+    expect(h.notifyCancel).not.toHaveBeenCalled();
     expect(h.notifyWaitingList).not.toHaveBeenCalled();
     expect(h.logger.error).not.toHaveBeenCalled();
   });

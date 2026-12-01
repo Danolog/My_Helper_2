@@ -2,9 +2,12 @@
  * Teksty okna odwołania wizyty przez salon i toastów po odwołaniu
  * (refund-fix RF3; brzmienie z decyzji produktowej, 2026-11-15 — dosłownie).
  *
- * Bez zdania o SMS i bez wariantu „utrata zadatku”: odwołanie przez salon
+ * Bez obietnicy SMS i bez wariantu „utrata zadatku”: odwołanie przez salon
  * zawsze zwraca zadatek w całości (RF1, `depositForfeited` zawsze false).
+ * Okno nie zapowiada kanału powiadomienia; po odwołaniu komunikat mówi, co
+ * faktycznie dotarło do klienta (`clientNotification` z odpowiedzi API).
  */
+import type { CancellationNotificationResult } from "@/lib/cancellation-notification-result";
 import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
@@ -13,6 +16,10 @@ export { SUPPORT_CONTACT };
 export const CANCEL_DIALOG_TITLE = "Odwołać wizytę?";
 export const CANCEL_DIALOG_CONFIRM = "Odwołaj wizytę";
 export const CANCEL_DIALOG_BACK = "Wróć";
+
+/** Pole „powiadom klienta” w oknie: bez numeru telefonu i bez obietnicy SMS. */
+export const CANCEL_NOTIFY_LABEL = "Powiadom klienta o odwołaniu";
+export const CANCEL_NOTIFY_HINT = "Po odwołaniu zobaczysz, czy powiadomienie dotarło do klienta.";
 
 function formatAmount(amount: number): string {
   return amount.toFixed(2);
@@ -65,33 +72,81 @@ export const ALREADY_CANCELLED_TOAST_TITLE = "Ta wizyta jest już odwołana";
 export const ALREADY_CANCELLED_TOAST_DESCRIPTION =
   "Ktoś zrobił to wcześniej, nic więcej nie trzeba robić. Odświeżyliśmy kalendarz.";
 
+/** 8: powiadomienie o odwołaniu nie dotarło do klienta żadnym kanałem. */
+export const CLIENT_NOT_NOTIFIED_TEXT = "Klient nie otrzymał powiadomienia o odwołaniu — zadzwoń do niego.";
+
+/** 8a: salon zaznaczył „Powiadom”, ale wizyta już się zaczęła — trasa nic nie wysłała. */
+export const CLIENT_NOT_NOTIFIED_STARTED_TEXT = "Wizyta już się zaczęła — powiadomienia nie wysłano.";
+
+/**
+ * Opis wyniku powiadomienia klienta zgodny z faktyczną wysyłką. `undefined`,
+ * gdy trasa nie podjęła wysyłki (bez zaznaczenia albo wizyta bez klienta) —
+ * komunikat nie obiecuje wtedy niczego. Zaznaczone „Powiadom” przy wizycie,
+ * która już się zaczęła, daje zdanie, dlaczego nic nie wyszło.
+ */
+export function cancellationNotificationDescription(
+  result: CancellationNotificationResult | null | undefined
+): string | undefined {
+  if (!result) return undefined;
+  if (result.reason === "appointment_started") return CLIENT_NOT_NOTIFIED_STARTED_TEXT;
+  if (!result.notified) return CLIENT_NOT_NOTIFIED_TEXT;
+  const channels = [result.sms === "sent" ? "SMS" : null, result.push === "sent" ? "push" : null].filter(Boolean);
+  return `Klient otrzymał powiadomienie o odwołaniu (${channels.join(" i ")}).`;
+}
+
 export interface SalonCancellationDetails {
   depositAmount: number;
   depositRefunded?: boolean;
   depositVariant?: CancellationDepositVariant;
   refundFailed?: boolean;
   refund?: { amount?: number | null; failedAmount?: number | null } | null;
+  /** Wynik wysyłki powiadomienia; `null`/brak = wysyłki nie podjęto. */
+  clientNotification?: CancellationNotificationResult | null;
 }
 
 export type CancelToast =
   | { kind: "error"; title: string; description: string; duration: number }
+  | { kind: "warning"; title: string; description: string; duration: number }
   | { kind: "success"; title: string; description?: string };
 
-/** Który toast pokazać po udanym DELETE (RF3). */
+/** Zdania opisu w kolejności; puste pomijane. */
+function joinSentences(...parts: Array<string | undefined>): string | undefined {
+  const text = parts.filter(Boolean).join(" ");
+  return text || undefined;
+}
+
+/**
+ * Który toast pokazać po udanym DELETE (RF3). Nieudany zwrot — błąd bez
+ * auto-zamknięcia; powiadomienie, które nie dotarło — ostrzeżenie bez
+ * auto-zamknięcia (salon musi zadzwonić); w obu opis wyniku powiadomienia.
+ */
 export function salonCancelToast(details: SalonCancellationDetails | undefined): CancelToast {
   const amount = details?.refund?.amount ?? details?.depositAmount ?? 0;
+  const notification = details?.clientNotification;
+  const notificationText = cancellationNotificationDescription(notification);
   if (details?.refundFailed) {
     // Kwota, która NIE wróciła — nie suma udanych zwrotów (recenzja, #98).
     const failedAmount = details?.refund?.failedAmount ?? details?.depositAmount ?? 0;
     return {
       kind: "error",
       title: REFUND_FAILED_TOAST_TITLE,
-      description: refundFailedToastDescription(failedAmount),
+      description: joinSentences(refundFailedToastDescription(failedAmount), notificationText)!,
       duration: Infinity,
     };
   }
-  if (details?.depositVariant === "online" && details.depositRefunded) {
-    return { kind: "success", title: CANCELLED_TOAST_TITLE, description: cancelledToastRefundDescription(amount) };
+  const refundText =
+    details?.depositVariant === "online" && details.depositRefunded ? cancelledToastRefundDescription(amount) : undefined;
+  // Wizyta już trwała: nikt nie próbował wysłać, więc to informacja, nie ostrzeżenie „zadzwoń”.
+  if (notification && !notification.notified && notification.reason !== "appointment_started") {
+    return {
+      kind: "warning",
+      title: CANCELLED_TOAST_TITLE,
+      description: joinSentences(refundText, notificationText)!,
+      duration: Infinity,
+    };
   }
-  return { kind: "success", title: CANCELLED_TOAST_TITLE };
+  const description = joinSentences(refundText, notificationText);
+  return description
+    ? { kind: "success", title: CANCELLED_TOAST_TITLE, description }
+    : { kind: "success", title: CANCELLED_TOAST_TITLE };
 }

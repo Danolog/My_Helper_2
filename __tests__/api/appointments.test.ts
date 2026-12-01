@@ -240,6 +240,13 @@ vi.mock("@/lib/sms", () => ({
   sendBookingConfirmationSms: (...args: unknown[]) => mockSendBookingSms(...args),
 }));
 
+// Powiadomienie o odwołaniu — moduł ma własne testy
+// (__tests__/lib/appointment-cancellation-notification.test.ts); tu: czy i z czym trasa go woła.
+const mockNotifyCancellation = vi.fn(async (..._args: unknown[]) => ({ notified: true, sms: "skipped", push: "sent" }));
+vi.mock("@/lib/appointment-cancellation-notification", () => ({
+  notifyClientAboutCancellation: (...args: unknown[]) => mockNotifyCancellation(...args),
+}));
+
 // #63: strażnik zadatku testowany w appointments-deposit-guard.test.ts;
 // tu domyślnie "można zapisać bez zadatku" (null).
 const mockDepositGuard = vi.fn(async (..._args: unknown[]): Promise<Response | null> => null);
@@ -2368,7 +2375,7 @@ describe("DELETE /api/appointments/[id]", () => {
   /**
    * Kolejność zapytań trasy (refund-fix): odczyt wizyty z joinami →
    * transakcja [płatność pending→failed, wizyta FOR UPDATE, płatności
-   * succeeded, wizyta→cancelled] → nazwa i telefon salonu → (SMS).
+   * succeeded, wizyta→cancelled] → nazwa salonu → (powiadomienie, atrapa modułu).
    */
   function queueSalonCancel(opts: {
     appointment: ReturnType<typeof makeAppointment>;
@@ -2398,12 +2405,11 @@ describe("DELETE /api/appointments/[id]", () => {
     return parseResponse(response);
   }
 
-  const smsInserts = () =>
-    mockDbInsert.mock.results.flatMap((r) =>
-      (r.value as { values: ReturnType<typeof vi.fn> }).values.mock.calls.map((c) => c[0] as Record<string, unknown>)
-    );
+  /** Argumenty kolejnych wysyłek powiadomienia o odwołaniu. */
+  const notifyCalls = () => mockNotifyCancellation.mock.calls.map((c) => c[0] as Record<string, unknown>);
+  const upcoming = () => new Date(Date.now() + 48 * 3600e3);
 
-  it("200: odwołanie bez zadatku — bez zwrotu, bez SMS bez notifyClient", async () => {
+  it("200: odwołanie bez zadatku — bez zwrotu, bez powiadomienia bez notifyClient", async () => {
     queueSalonCancel({ appointment: makeAppointment({ startTime: new Date(Date.now() + 48 * 3600e3) }) });
 
     const { status, body } = await callDelete();
@@ -2414,13 +2420,14 @@ describe("DELETE /api/appointments/[id]", () => {
     const details = (body as any).cancellationDetails;
     expect(details).toEqual(expect.objectContaining({
       hasDeposit: false, depositRefunded: false, depositForfeited: false, depositVariant: "none",
-      refundFailed: false, clientNotified: false, refund: null,
+      refundFailed: false, clientNotified: false, clientNotification: null, refund: null,
     }));
     expect(mockProcessAutomaticRefund).not.toHaveBeenCalled();
+    expect(mockNotifyCancellation).not.toHaveBeenCalled();
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
-  it("RF1: wizyta za 2 h, zadatek online — salon zwraca 100% (bez reguły 24 h), jeden SMS ze zwrotem", async () => {
+  it("RF1: wizyta za 2 h, zadatek online — salon zwraca 100% (bez reguły 24 h), jedno powiadomienie ze zwrotem", async () => {
     const appointment = makeAppointment({
       startTime: new Date("2026-11-17T09:00:00Z"),
       depositAmount: "50.00",
@@ -2443,20 +2450,25 @@ describe("DELETE /api/appointments/[id]", () => {
         depositRefunded: true, depositForfeited: false, depositVariant: "online", refundFailed: false, clientNotified: true,
       }));
       expect(mockProcessAutomaticRefund).toHaveBeenCalledWith(TEST_IDS.APPOINTMENT_UUID, expect.stringContaining("pelny zwrot"));
-      // RF2: dokładnie jeden SMS, dosłowny tekst §6, GSM-7, bez linku
-      const sms = smsInserts();
-      expect(sms).toHaveLength(1);
-      expect(sms[0]).toEqual(expect.objectContaining({ type: "sms", clientId: TEST_IDS.CLIENT_UUID }));
-      expect(sms[0]!.message).toBe(
-        "Salon Lodz: Twoja wizyta Strzyzenie 17 listopada 2026 zostala odwolana przez salon. Zadatek 50.00 PLN wroci w calosci w ciagu 5-10 dni roboczych."
-      );
+      // RF2: dokładnie jedno powiadomienie z wariantem zwrotu online; bez wpisu pending
+      expect(notifyCalls()).toEqual([
+        {
+          salonId: TEST_IDS.SALON_UUID,
+          appointmentId: TEST_IDS.APPOINTMENT_UUID,
+          clientId: TEST_IDS.CLIENT_UUID,
+          startTime: new Date("2026-11-17T09:00:00Z"),
+          depositVariant: "online",
+          depositAmount: 50,
+        },
+      ]);
+      expect(mockDbInsert).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("RF3 (backend): zwrot się nie udał → 200 z refundFailed, logger.error z appointmentId", async () => {
-    const appointment = makeAppointment({ depositAmount: "50.00", depositPaid: true });
+    const appointment = makeAppointment({ startTime: upcoming(), depositAmount: "50.00", depositPaid: true });
     queueSalonCancel({ appointment, paidMethods: ["stripe"] });
     mockProcessAutomaticRefund.mockResolvedValueOnce({
       success: false, refunded: false, message: "Zwrot Stripe nie powiodl sie",
@@ -2467,7 +2479,7 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(status).toBe(200);
     const details = (body as any).cancellationDetails;
     expect(details).toEqual(expect.objectContaining({ depositRefunded: false, refundFailed: true, depositVariant: "online" }));
-    expect(smsInserts()).toHaveLength(1);
+    expect(notifyCalls()).toHaveLength(1);
   });
 
   // Recenzja (blokada #98): toast po nieudanym zwrocie pokazuje kwotę, która NIE
@@ -2507,29 +2519,39 @@ describe("DELETE /api/appointments/[id]", () => {
     expect((toast as { description: string }).description).not.toContain("Zadatek 0.00 PLN");
   });
 
-  it("RF2: zadatek wpłacony poza MyHelper (bez płatności Stripe) — wariant ręczny z telefonem salonu", async () => {
-    const appointment = makeAppointment({ startTime: new Date("2026-11-17T09:00:00Z"), depositAmount: "30.00", depositPaid: true });
+  it("RF2: zadatek wpłacony poza MyHelper (bez płatności Stripe) — powiadomienie w wariancie ręcznym z kwotą", async () => {
+    const appointment = makeAppointment({ startTime: upcoming(), depositAmount: "30.00", depositPaid: true });
     queueSalonCancel({ appointment, paidMethods: [] });
 
     const { body } = await callDelete("?notifyClient=true");
 
     expect((body as any).cancellationDetails.depositVariant).toBe("manual");
-    expect(smsInserts().map((s) => s.message)).toEqual([
-      "Salon Lodz: Twoja wizyta Strzyzenie 17 listopada 2026 zostala odwolana przez salon. W sprawie zwrotu zadatku 30.00 PLN skontaktuj sie z salonem: +48 600 100 200.",
-    ]);
+    expect(notifyCalls()).toEqual([expect.objectContaining({ depositVariant: "manual", depositAmount: 30 })]);
   });
 
-  it("RF2: bez zadatku z notifyClient — jeden SMS „nowy termin”, bez linku /book", async () => {
-    queueSalonCancel({ appointment: makeAppointment({ startTime: new Date("2026-11-17T09:00:00Z") }) });
+  it("RF2: bez zadatku z notifyClient — jedno powiadomienie w wariancie „nowy termin”", async () => {
+    queueSalonCancel({ appointment: makeAppointment({ startTime: upcoming() }) });
 
     const { body } = await callDelete("?notifyClient=true");
 
     expect((body as any).cancellationDetails.clientNotified).toBe(true);
-    const messages = smsInserts().map((s) => s.message as string);
-    expect(messages).toEqual([
-      "Salon Lodz: Twoja wizyta Strzyzenie 17 listopada 2026 zostala odwolana przez salon. W sprawie nowego terminu skontaktuj sie z salonem: +48 600 100 200.",
-    ]);
-    expect(messages[0]).not.toContain("/book");
+    expect((body as any).cancellationDetails.clientNotification).toEqual({ notified: true, sms: "skipped", push: "sent" });
+    expect(notifyCalls()).toEqual([expect.objectContaining({ depositVariant: "none", depositAmount: 0 })]);
+  });
+
+  it("wizyta w przeszłości z notifyClient — bez powiadomienia, clientNotified false, powód appointment_started", async () => {
+    queueSalonCancel({ appointment: makeAppointment({ startTime: new Date(Date.now() - 3600e3) }) });
+
+    const { status, body } = await callDelete("?notifyClient=true");
+
+    expect(status).toBe(200);
+    expect(mockNotifyCancellation).not.toHaveBeenCalled();
+    expect((body as any).cancellationDetails).toEqual(
+      expect.objectContaining({
+        clientNotified: false,
+        clientNotification: { notified: false, sms: "skipped", push: "skipped", reason: "appointment_started" },
+      })
+    );
   });
 
   it("#70 pkt 1: płatność pending → failed w transakcji, potem expire sesji cs_", async () => {
@@ -2592,12 +2614,13 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });
 
-  it("400 gdy anulowano równolegle (stan po blokadzie) — bez zwrotu i SMS", async () => {
+  it("400 gdy anulowano równolegle (stan po blokadzie) — bez zwrotu i powiadomienia", async () => {
     const appointment = makeAppointment({ depositAmount: "50.00", depositPaid: true });
     queueSalonCancel({ appointment, current: { ...appointment, status: "cancelled" } });
     const { status } = await callDelete("?notifyClient=true");
     expect(status).toBe(400);
     expect(mockProcessAutomaticRefund).not.toHaveBeenCalled();
+    expect(mockNotifyCancellation).not.toHaveBeenCalled();
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
@@ -2613,22 +2636,23 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(body.error).toBe("Nie udało się odwołać wizyty. Spróbuj ponownie.");
   });
 
-  // #193: efekty uboczne anulacji (nazwa salonu, wpis powiadomienia) w kontekście
-  // RLS salonu z sesji — każde otwarcie bramy z salonem sesji, wpis z salon_id sesji.
-  it("#193: odczyt wizyty, transakcja, nazwa salonu i wpis SMS przez forSalon(salon z sesji)", async () => {
-    queueSalonCancel({ appointment: makeAppointment({ startTime: new Date("2026-11-17T09:00:00Z") }) });
+  // #193: efekty uboczne anulacji (nazwa salonu, powiadomienie) w kontekście
+  // RLS salonu z sesji — każde otwarcie bramy z salonem sesji, wysyłka z salonem sesji.
+  it("#193: odczyt wizyty, transakcja i nazwa salonu przez forSalon(salon z sesji); powiadomienie z salonem sesji, bez wpisu pending", async () => {
+    queueSalonCancel({ appointment: makeAppointment({ startTime: upcoming() }) });
 
     const { status, body } = await callDelete("?notifyClient=true");
 
     expect(status).toBe(200);
     expect((body as any).cancellationDetails.clientNotified).toBe(true);
     const calls = vi.mocked(forSalon).mock.calls;
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(3);
     expect(calls.every(([salonId]) => salonId === TEST_IDS.SALON_UUID)).toBe(true);
-    expect(smsInserts()).toEqual([expect.objectContaining({ salonId: TEST_IDS.SALON_UUID, type: "sms" })]);
+    expect(notifyCalls()).toEqual([expect.objectContaining({ salonId: TEST_IDS.SALON_UUID })]);
+    expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
-  it("#193: bez SMS brama otwierana 3 razy (bez wpisu powiadomienia)", async () => {
+  it("#193: bez powiadomienia brama otwierana 3 razy (bez wpisu powiadomienia)", async () => {
     queueSalonCancel({ appointment: makeAppointment({ startTime: new Date(Date.now() + 48 * 3600e3) }) });
 
     const { status } = await callDelete();
@@ -2638,12 +2662,9 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
-  it("#193: błąd wpisu powiadomienia w transakcji salonu → nadal 200, clientNotified false", async () => {
-    queueSalonCancel({ appointment: makeAppointment({ startTime: new Date("2026-11-17T09:00:00Z") }) });
-    const failing = chainMock([]);
-    (failing as Record<string, unknown>).then = (_: unknown, reject: (err: Error) => void) =>
-      reject(new Error("notif insert failure"));
-    mockDbInsert.mockReturnValue(failing);
+  it("powiadomienie nie dotarło żadnym kanałem → nadal 200, clientNotified false", async () => {
+    queueSalonCancel({ appointment: makeAppointment({ startTime: upcoming() }) });
+    mockNotifyCancellation.mockResolvedValueOnce({ notified: false, sms: "skipped", push: "failed" });
 
     const { status, body } = await callDelete("?notifyClient=true");
 

@@ -10,11 +10,16 @@ import {
   CANCEL_DIALOG_CONFIRM,
   CANCEL_DIALOG_TITLE,
   CANCELLED_TOAST_TITLE,
+  CANCEL_NOTIFY_HINT,
+  CANCEL_NOTIFY_LABEL,
+  CLIENT_NOT_NOTIFIED_STARTED_TEXT,
+  CLIENT_NOT_NOTIFIED_TEXT,
   REFUND_FAILED_TOAST_TITLE,
   SUPPORT_CONTACT,
   cancelDialogBody,
   cancelDialogBodyManual,
   cancelDialogBodyOnline,
+  cancellationNotificationDescription,
   cancelledToastRefundDescription,
   refundFailedToastDescription,
   salonCancelToast,
@@ -68,8 +73,126 @@ describe("RF3 — teksty (dosłownie)", () => {
     const all = [
       cancelDialogBodyOnline(1), cancelDialogBodyManual(1), CANCEL_DIALOG_BODY_NO_DEPOSIT,
       cancelledToastRefundDescription(1), refundFailedToastDescription(1),
+      CANCEL_NOTIFY_LABEL, CANCEL_NOTIFY_HINT,
     ].join(" ");
     expect(all).not.toMatch(/SMS|utrat/i);
+  });
+
+  it("pole powiadomienia: etykieta i podpowiedź bez numeru telefonu i bez obietnicy kanału", () => {
+    expect(CANCEL_NOTIFY_LABEL).toBe("Powiadom klienta o odwołaniu");
+    expect(CANCEL_NOTIFY_HINT).toBe("Po odwołaniu zobaczysz, czy powiadomienie dotarło do klienta.");
+    expect(CANCEL_NOTIFY_HINT).not.toMatch(/\d/);
+  });
+});
+
+describe("wynik powiadomienia klienta o odwołaniu", () => {
+  it("bez wyniku (wysyłki nie podjęto) → brak opisu", () => {
+    expect(cancellationNotificationDescription(null)).toBeUndefined();
+    expect(cancellationNotificationDescription(undefined)).toBeUndefined();
+  });
+
+  it("wysłane → kanały, które faktycznie wyszły", () => {
+    expect(cancellationNotificationDescription({ notified: true, sms: "sent", push: "sent" })).toBe(
+      "Klient otrzymał powiadomienie o odwołaniu (SMS i push)."
+    );
+    expect(cancellationNotificationDescription({ notified: true, sms: "skipped", push: "sent" })).toBe(
+      "Klient otrzymał powiadomienie o odwołaniu (push)."
+    );
+    expect(cancellationNotificationDescription({ notified: true, sms: "sent", push: "failed" })).toBe(
+      "Klient otrzymał powiadomienie o odwołaniu (SMS)."
+    );
+  });
+
+  it("nic nie wyszło → „zadzwoń”", () => {
+    expect(CLIENT_NOT_NOTIFIED_TEXT).toBe("Klient nie otrzymał powiadomienia o odwołaniu — zadzwoń do niego.");
+    expect(cancellationNotificationDescription({ notified: false, sms: "skipped", push: "skipped" })).toBe(
+      CLIENT_NOT_NOTIFIED_TEXT
+    );
+    expect(cancellationNotificationDescription({ notified: false, sms: "failed", push: "failed" })).toBe(
+      CLIENT_NOT_NOTIFIED_TEXT
+    );
+  });
+
+  it("toast: powiadomienie nie dotarło → ostrzeżenie bez auto-zamknięcia, z opisem zwrotu, jeśli był", () => {
+    const failed = { notified: false, sms: "skipped", push: "failed" } as const;
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: failed })).toEqual({
+      kind: "warning",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_NOT_NOTIFIED_TEXT,
+      duration: Infinity,
+    });
+    expect(
+      salonCancelToast({
+        depositAmount: 50,
+        depositRefunded: true,
+        depositVariant: "online",
+        refund: { amount: 50 },
+        clientNotification: failed,
+      })
+    ).toEqual({
+      kind: "warning",
+      title: CANCELLED_TOAST_TITLE,
+      description: `${cancelledToastRefundDescription(50)} ${CLIENT_NOT_NOTIFIED_TEXT}`,
+      duration: Infinity,
+    });
+  });
+
+  it("toast: powiadomienie dotarło → sukces z kanałem (i opisem zwrotu)", () => {
+    const sent = { notified: true, sms: "skipped", push: "sent" } as const;
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: sent })).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: "Klient otrzymał powiadomienie o odwołaniu (push).",
+    });
+    expect(
+      salonCancelToast({ depositAmount: 50, depositRefunded: true, depositVariant: "online", refund: { amount: 50 }, clientNotification: sent })
+    ).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: `${cancelledToastRefundDescription(50)} Klient otrzymał powiadomienie o odwołaniu (push).`,
+    });
+  });
+
+  it("toast: zwrot nieudany i powiadomienie nie dotarło → błąd zwrotu z dopiskiem „zadzwoń”", () => {
+    expect(
+      salonCancelToast({
+        depositAmount: 50,
+        refundFailed: true,
+        depositVariant: "online",
+        clientNotification: { notified: false, sms: "failed", push: "skipped" },
+      })
+    ).toEqual({
+      kind: "error",
+      title: REFUND_FAILED_TOAST_TITLE,
+      description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_TEXT}`,
+      duration: Infinity,
+    });
+  });
+
+  it("„Powiadom” zaznaczone, wizyta już się zaczęła → zdanie o powodzie, toast sukcesu (nie „zadzwoń”)", () => {
+    const started = { notified: false, sms: "skipped", push: "skipped", reason: "appointment_started" } as const;
+    expect(CLIENT_NOT_NOTIFIED_STARTED_TEXT).toBe("Wizyta już się zaczęła — powiadomienia nie wysłano.");
+    expect(cancellationNotificationDescription(started)).toBe(CLIENT_NOT_NOTIFIED_STARTED_TEXT);
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: started })).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_NOT_NOTIFIED_STARTED_TEXT,
+    });
+    expect(
+      salonCancelToast({ depositAmount: 50, refundFailed: true, depositVariant: "online", clientNotification: started })
+    ).toEqual({
+      kind: "error",
+      title: REFUND_FAILED_TOAST_TITLE,
+      description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_STARTED_TEXT}`,
+      duration: Infinity,
+    });
+  });
+
+  it("toast: wysyłki nie podjęto (null) → jak dotąd, bez zdania o powiadomieniu", () => {
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: null })).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+    });
   });
 });
 

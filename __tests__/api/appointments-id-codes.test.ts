@@ -13,8 +13,8 @@
  *   sama wartość przechodzi).
  * - Teksty odpowiedzi po polsku; wizyta cudza i nieistniejąca — to samo body.
  * - DELETE po zatwierdzeniu anulowania odpowiada zawsze 200: błąd odczytu
- *   nazw, zwrotu, SMS-a, powiadomienia albo listy oczekujących zostawia ślad
- *   w logu, a nie 500. Ślad ma stały tekst z nazwą kroku (sześć tekstów,
+ *   nazw, zwrotu, powiadomienia klienta albo listy oczekujących zostawia ślad
+ *   w logu, a nie 500. Ślad ma stały tekst z nazwą kroku (pięć tekstów,
  *   dosłownie), bo odczyt logów produkcji pokazuje komunikat, a nie pola wpisu.
  * - DELETE ze złym identyfikatorem → 400 `INVALID_APPOINTMENT_ID` bez odczytu wizyty.
  * - Kolejność: wizyta zakończona innego salonu albo innego pracownika → 404,
@@ -24,7 +24,7 @@
  *   pracownika → 404).
  * - DELETE: wizyta zniknęła albo, przy odwołaniu przez pracownika, przepisana
  *   na innego pracownika pod blokadą → 404, to samo body co wizyta
- *   nieistniejąca, bez zwrotu, SMS-a, listy oczekujących i bez logu.
+ *   nieistniejąca, bez zwrotu, powiadomienia, listy oczekujących i bez logu.
  * - DELETE po transakcji bierze kwotę, termin, pracownika, usługę i klienta
  *   ze stanu spod blokady.
  * - Dialog edycji wysyła termin, pracownika, klienta i usługę także przy samej
@@ -65,7 +65,7 @@ const h = vi.hoisted(() => ({
   /** Błąd zwracany przez tx.insert (null = zapis bez błędu). */
   insertError: null as Error | null,
   cancelInTx: vi.fn(),
-  buildSms: vi.fn(),
+  notifyCancel: vi.fn(),
   expireSessions: vi.fn(),
   notifyWaitingList: vi.fn(),
   refund: vi.fn(),
@@ -136,11 +136,13 @@ vi.mock("@/lib/deposit-status-events", () => ({ recordDepositStatusEvent: vi.fn(
 vi.mock("@/lib/refund", () => ({ refundAppointmentDeposits: (...a: unknown[]) => h.refund(...a) }));
 vi.mock("@/lib/salon-cancellation", () => ({
   AppointmentMarkedNoShowError: h.NoShowError,
-  buildSalonCancellationSms: (...a: unknown[]) => h.buildSms(...a),
   cancelAppointmentInTx: (...a: unknown[]) => h.cancelInTx(...a),
   expireCheckoutSessions: (...a: unknown[]) => h.expireSessions(...a),
 }));
 vi.mock("@/lib/waiting-list", () => ({ notifyWaitingList: (...a: unknown[]) => h.notifyWaitingList(...a) }));
+vi.mock("@/lib/appointment-cancellation-notification", () => ({
+  notifyClientAboutCancellation: (...a: unknown[]) => h.notifyCancel(...a),
+}));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 
 import { eq } from "drizzle-orm";
@@ -190,10 +192,12 @@ const SKIPPED_TRACE = {
   expire_checkout_sessions: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: expire_checkout_sessions",
   refund: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: refund",
   read_names: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: read_names",
-  sms: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: sms",
-  notification: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: notification",
+  client_notification: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: client_notification",
   waiting_list: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: waiting_list",
 } as const;
+
+/** Start wizyty w przyszłości — powiadomienie o odwołaniu tylko przed wizytą. */
+const UPCOMING_START = new Date("2097-05-04T09:00:00.000Z");
 type SkippedStep = keyof typeof SKIPPED_TRACE;
 
 /**
@@ -289,6 +293,7 @@ beforeEach(() => {
   });
   h.expireSessions.mockResolvedValue(undefined);
   h.notifyWaitingList.mockResolvedValue({ notified: 0, smsCount: 0, pushCount: 0, errors: 0 });
+  h.notifyCancel.mockResolvedValue({ notified: true, sms: "skipped", push: "sent" });
 });
 
 describe("appointment-codes — mapa kod → status HTTP", () => {
@@ -1243,13 +1248,18 @@ describe("DELETE — role, 200 i 500", () => {
     ]);
   });
 
-  it("błąd zapisu powiadomienia (notifyClient) → 200, jeden log z nazwą błędu i id wizyty, bez parametrów", async () => {
+  it("wysyłka powiadomienia rzuca (notifyClient) → 200, jeden log z nazwą błędu i id wizyty, bez parametrów", async () => {
     h.selectResults = [
-      [{ appointment: appt(), client: { id: TEST_IDS.CLIENT_UUID }, employee: null, service: null }],
+      [{ appointment: appt({ startTime: UPCOMING_START }), client: { id: TEST_IDS.CLIENT_UUID }, employee: null, service: null }],
       [{ name: "Salon", phone: null }],
     ];
-    h.buildSms.mockReturnValue("tekst");
-    h.insertError = new Error("Failed query: insert into notifications ...\nparams: Anna,tekst");
+    h.cancelInTx.mockResolvedValue({
+      cancelled: appt({ status: "cancelled", startTime: UPCOMING_START }),
+      depositPaid: false,
+      variant: "none",
+      failedPayments: [],
+    });
+    h.notifyCancel.mockRejectedValue(new Error("Failed query: select ...\nparams: Anna,+48600100200"));
 
     const res = await DELETE(
       new Request(`http://localhost:3000/api/appointments/${APPOINTMENT}?notifyClient=true`, { method: "DELETE" }),
@@ -1259,14 +1269,19 @@ describe("DELETE — role, 200 i 500", () => {
 
     expect(status).toBe(200);
     expect(body.cancellationDetails.clientNotified).toBe(false);
-    expect(h.insertValues).toHaveBeenCalledTimes(1);
+    // Bez wpisu „pending” w notifications.
+    expect(h.insertValues).not.toHaveBeenCalled();
     expect(h.logger.error).toHaveBeenCalledTimes(1);
-    expect(h.logger.error.mock.calls[0]![0]).toBe("[Appointments API] Failed to create notification");
+    expect(h.logger.error.mock.calls[0]![0]).toBe("[Appointments API] Cancellation notification threw");
     expect(h.logger.error.mock.calls[0]![1]).toEqual({ errorName: "Error", appointmentId: APPOINTMENT });
     expect(loggedText(h.logger.error.mock.calls)).not.toContain("Anna");
-    // Ślad: anulowanie zatwierdzone, wpis powiadomienia pominięty.
+    expect(loggedText(h.logger.error.mock.calls)).not.toContain("+48600100200");
+    // Ślad: anulowanie zatwierdzone, powiadomienie klienta pominięte.
     expect(h.logger.warn.mock.calls).toEqual([
-      [SKIPPED_TRACE.notification, { appointmentId: APPOINTMENT, step: "notification", hasDeposit: false, depositPaid: false }],
+      [
+        SKIPPED_TRACE.client_notification,
+        { appointmentId: APPOINTMENT, step: "client_notification", hasDeposit: false, depositPaid: false },
+      ],
     ]);
   });
 });
@@ -1324,7 +1339,7 @@ describe("DELETE — pracownik i wizyta przepisana pod blokadą", () => {
     expect(caller).toMatchObject({ role: "employee", employeeId: EMPLOYEE });
   });
 
-  it("pracownik: wizyta przepisana pod blokadą → 404, bez zwrotu, SMS-a, listy oczekujących i bez logu z pracownikiem", async () => {
+  it("pracownik: wizyta przepisana pod blokadą → 404, bez zwrotu, powiadomienia, listy oczekujących i bez logu z pracownikiem", async () => {
     h.salonCtx.mockResolvedValue(EMPLOYEE_CTX);
     h.selectResults = [
       [{ appointment: appt({ depositAmount: "40.00", depositPaid: true }), client: { id: TEST_IDS.CLIENT_UUID }, employee: null, service: null }],
@@ -1341,7 +1356,7 @@ describe("DELETE — pracownik i wizyta przepisana pod blokadą", () => {
     expect(body.code).toBe("APPOINTMENT_NOT_FOUND");
     expect(h.expireSessions).not.toHaveBeenCalled();
     expect(h.refund).not.toHaveBeenCalled();
-    expect(h.buildSms).not.toHaveBeenCalled();
+    expect(h.notifyCancel).not.toHaveBeenCalled();
     expect(h.insertValues).not.toHaveBeenCalled();
     expect(h.notifyWaitingList).not.toHaveBeenCalled();
     expect(h.logger.error).not.toHaveBeenCalled();
@@ -1417,7 +1432,6 @@ describe("DELETE — po transakcji dane spod blokady", () => {
     ];
     h.cancelInTx.mockResolvedValue(lockedCancel());
     h.refund.mockResolvedValue({ success: true, refunded: true, refundId: null, amount: 40, message: "ok" });
-    h.buildSms.mockReturnValue("tekst");
 
     const { status, body } = await parseResponse<
       Ok & { cancellationDetails: { depositAmount: number; hasDeposit: boolean; clientNotified: boolean } }
@@ -1427,10 +1441,15 @@ describe("DELETE — po transakcji dane spod blokady", () => {
     // Decyzja o zwrocie na kwocie spod blokady (odczyt sprzed transakcji: brak zadatku).
     expect(h.refund).toHaveBeenCalledTimes(1);
     expect(body.cancellationDetails).toMatchObject({ depositAmount: 40, hasDeposit: true, clientNotified: true });
-    expect(h.buildSms).toHaveBeenCalledWith(
-      expect.objectContaining({ startTime: LOCKED_START, serviceName: "Usługa spod blokady", depositAmount: 40 })
-    );
-    expect(h.insertValues).toHaveBeenCalledWith(expect.objectContaining({ clientId: LOCKED_CLIENT, salonId: SALON }));
+    expect(h.notifyCancel).toHaveBeenCalledWith({
+      salonId: SALON,
+      appointmentId: APPOINTMENT,
+      clientId: LOCKED_CLIENT,
+      startTime: LOCKED_START,
+      depositVariant: "manual",
+      depositAmount: 40,
+    });
+    expect(h.insertValues).not.toHaveBeenCalled();
     expect(h.notifyWaitingList).toHaveBeenCalledWith({
       salonId: SALON,
       serviceId: LOCKED_SERVICE,
@@ -1494,14 +1513,19 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
   /** Wizyta z opłaconym zadatkiem; pod blokadą usługa zmieniona, więc trasa czyta jej nazwę ponownie. */
   function arrangePaidCancel() {
     h.cancelInTx.mockResolvedValue({
-      cancelled: appt({ status: "cancelled", serviceId: CHANGED_SERVICE, depositAmount: "40.00", depositPaid: true }),
+      cancelled: appt({
+        status: "cancelled",
+        serviceId: CHANGED_SERVICE,
+        startTime: UPCOMING_START,
+        depositAmount: "40.00",
+        depositPaid: true,
+      }),
       depositPaid: true,
       depositAmount: "40.00",
       variant: "manual",
       failedPayments: [],
     });
     h.refund.mockResolvedValue({ success: true, refunded: true, refundId: null, amount: 40, message: "ok" });
-    h.buildSms.mockReturnValue("tekst");
   }
 
   const preRead = () => [
@@ -1524,7 +1548,7 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
     { appointmentId: APPOINTMENT, step, hasDeposit: true, depositPaid: true },
   ];
 
-  it("odczyt nazw rzuca → 200; zwrot i wygaszenie sesji przed odczytem; SMS i lista z tekstem domyślnym; jeden log i ślad", async () => {
+  it("odczyt nazw rzuca → 200; zwrot i wygaszenie sesji przed odczytem; powiadomienie wysłane, lista z tekstem domyślnym; jeden log i ślad", async () => {
     arrangePaidCancel();
     const namesError = Object.assign(new Error("Failed query: select ...\nparams: Anna"), { cause: { code: "57P01" } });
     // 1) odczyt sprzed transakcji, 2) ponowny odczyt nazwy usługi — błąd.
@@ -1549,10 +1573,10 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
     // Odczyt nazw jeszcze nie wystartował, gdy szedł zwrot i wygaszenie sesji.
     expect(queuedAtRefund).toBe(1);
     expect(queuedAtExpire).toBe(1);
-    expect(h.buildSms).toHaveBeenCalledWith(
-      expect.objectContaining({ serviceName: "Wizyta", salonName: "Salon", salonPhone: null })
+    expect(h.notifyCancel).toHaveBeenCalledWith(
+      expect.objectContaining({ startTime: UPCOMING_START, depositVariant: "manual", depositAmount: 40 })
     );
-    expect(h.insertValues).toHaveBeenCalledTimes(1);
+    expect(h.insertValues).not.toHaveBeenCalled();
     expect(h.notifyWaitingList).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: "Wizyta", employeeName: "Pracownik", salonName: "Salon" })
     );
@@ -1573,14 +1597,14 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
     const { status } = await parseResponse<CancelOk>(await delNotify());
 
     expect(status).toBe(200);
-    expect(h.buildSms).toHaveBeenCalledWith(expect.objectContaining({ serviceName: "Nowa usługa", salonName: "Salon" }));
+    expect(h.notifyCancel).toHaveBeenCalledTimes(1);
     expect(h.notifyWaitingList).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: "Nowa usługa", employeeName: "Ta Sama", salonName: "Salon" })
     );
     expect(h.logger.warn.mock.calls).toEqual([trace("read_names")]);
   });
 
-  it("zwrot rzuca → 200 z refundFailed, ślad „refund”, SMS i lista nadal wysłane", async () => {
+  it("zwrot rzuca → 200 z refundFailed, ślad „refund”, powiadomienie (notifyClient) i lista nadal wysłane", async () => {
     arrangePaidCancel();
     h.selectResults = [preRead(), [{ name: "Nowa usługa" }], [{ name: "Salon A", phone: null }]];
     h.refund.mockRejectedValue(new Error("operator płatności niedostępny"));
@@ -1619,19 +1643,17 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
     expect(h.logger.warn.mock.calls).toEqual([trace("expire_checkout_sessions")]);
   });
 
-  it("budowa SMS-a rzuca → 200, bez wpisu powiadomienia, ślad „sms”", async () => {
+  it("wysyłka powiadomienia rzuca → 200, clientNotified false, ślad „client_notification”", async () => {
     arrangePaidCancel();
     h.selectResults = [preRead(), [{ name: "Nowa usługa" }], [{ name: "Salon A", phone: null }]];
-    h.buildSms.mockImplementation(() => {
-      throw new Error("sms");
-    });
+    h.notifyCancel.mockRejectedValue(new Error("notify"));
 
     const { status, body } = await parseResponse<CancelOk>(await delNotify());
 
     expect(status).toBe(200);
     expect(body.cancellationDetails.clientNotified).toBe(false);
     expect(h.insertValues).not.toHaveBeenCalled();
-    expect(h.logger.warn.mock.calls).toEqual([trace("sms")]);
+    expect(h.logger.warn.mock.calls).toEqual([trace("client_notification")]);
   });
 
   it("każdy krok po zatwierdzeniu rzuca → nadal 200 z sukcesem, ślad każdego kroku", async () => {
@@ -1639,9 +1661,7 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
     h.selectResults = [preRead(), new Error("names") as unknown as unknown[]];
     h.expireSessions.mockRejectedValue(new Error("stripe"));
     h.refund.mockRejectedValue(new Error("refund"));
-    h.buildSms.mockImplementation(() => {
-      throw new Error("sms");
-    });
+    h.notifyCancel.mockRejectedValue(new Error("notify"));
     h.notifyWaitingList.mockRejectedValue(new Error("list"));
 
     const { status, body } = await parseResponse<CancelOk>(await delNotify());
@@ -1652,43 +1672,30 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
       trace("expire_checkout_sessions"),
       trace("refund"),
       trace("read_names"),
-      trace("sms"),
+      trace("client_notification"),
       trace("waiting_list"),
     ]);
   });
 
-  it("ślad: sześć kroków, każdy z własnym stałym tekstem, czytelnym z odczytu logów, bez danych w tekście", async () => {
-    // 1) Kroki rzucają po kolei: wygaszenie sesji, zwrot, odczyt nazw, SMS, lista.
+  it("ślad: pięć kroków, każdy z własnym stałym tekstem, czytelnym z odczytu logów, bez danych w tekście", async () => {
+    // Kroki rzucają po kolei: wygaszenie sesji, zwrot, odczyt nazw, powiadomienie, lista.
     arrangePaidCancel();
     h.selectResults = [preRead(), new Error("names") as unknown as unknown[]];
     h.expireSessions.mockRejectedValue(new Error("stripe"));
     h.refund.mockRejectedValue(new Error("refund"));
-    h.buildSms.mockImplementation(() => {
-      throw new Error("sms");
-    });
+    h.notifyCancel.mockRejectedValue(new Error("notify"));
     h.notifyWaitingList.mockRejectedValue(new Error("list"));
     expect((await delNotify()).status).toBe(200);
     const emitted = h.logger.warn.mock.calls.map((call) => call[0]);
-
-    // 2) Wpis powiadomienia rzuca (SMS zbudowany) — jedyny krok, którego (1) nie obejmuje.
-    vi.clearAllMocks();
-    arrangePaidCancel();
-    h.selectResults = [preRead(), [{ name: "Nowa usługa" }], [{ name: "Salon A", phone: null }]];
-    h.expireSessions.mockResolvedValue(undefined);
-    h.notifyWaitingList.mockResolvedValue({ notified: 0, smsCount: 0, pushCount: 0, errors: 0 });
-    h.insertError = new Error("insert");
-    expect((await delNotify()).status).toBe(200);
-    emitted.push(...h.logger.warn.mock.calls.map((call) => call[0]));
 
     expect(emitted).toEqual([
       "[Appointments API] anulowanie zatwierdzone, skutek pominięty: expire_checkout_sessions",
       "[Appointments API] anulowanie zatwierdzone, skutek pominięty: refund",
       "[Appointments API] anulowanie zatwierdzone, skutek pominięty: read_names",
-      "[Appointments API] anulowanie zatwierdzone, skutek pominięty: sms",
+      "[Appointments API] anulowanie zatwierdzone, skutek pominięty: client_notification",
       "[Appointments API] anulowanie zatwierdzone, skutek pominięty: waiting_list",
-      "[Appointments API] anulowanie zatwierdzone, skutek pominięty: notification",
     ]);
-    expect(Object.keys(SKIPPED_TRACE)).toHaveLength(6);
+    expect(Object.keys(SKIPPED_TRACE)).toHaveLength(5);
     expect(new Set(emitted)).toEqual(new Set(Object.values(SKIPPED_TRACE)));
 
     // Odczyt logów produkcji (biała lista pól, `--message`) pokazuje tekst bez
@@ -1716,7 +1723,7 @@ describe("DELETE — po zatwierdzeniu anulowania zawsze 200, ślad pominiętego 
 
     expect(status).toBe(200);
     expect(body.cancellationDetails).toMatchObject({ refundFailed: false, clientNotified: true });
-    expect(h.buildSms).toHaveBeenCalledWith(expect.objectContaining({ serviceName: "Nowa usługa", salonName: "Salon A" }));
+    expect(h.notifyCancel).toHaveBeenCalledTimes(1);
     expect(h.logger.warn).not.toHaveBeenCalled();
     expect(h.logger.error).not.toHaveBeenCalled();
   });

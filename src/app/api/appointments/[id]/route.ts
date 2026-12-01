@@ -32,10 +32,15 @@ import { refundAppointmentDeposits, type AppointmentDepositsRefund } from "@/lib
 import { toErrorIdentity } from "@/lib/safe-error";
 import {
   AppointmentMarkedNoShowError,
-  buildSalonCancellationSms,
   cancelAppointmentInTx,
   expireCheckoutSessions,
 } from "@/lib/salon-cancellation";
+import { notifyClientAboutCancellation } from "@/lib/appointment-cancellation-notification";
+import {
+  appointmentStartedNotificationResult,
+  notificationDepositVariant,
+  type CancellationNotificationResult,
+} from "@/lib/cancellation-notification-result";
 import {
   notifyClientAboutReschedule,
   rescheduledClientId,
@@ -43,7 +48,7 @@ import {
 import type { RescheduleNotificationResult } from "@/lib/reschedule-notification-result";
 import { getSalonContext, type SalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
-import { appointments, clients, employees, services, notifications, salons, timeBlocks } from "@/lib/schema";
+import { appointments, clients, employees, services, salons, timeBlocks } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { timeBlockConflictMessage } from "@/lib/time-block-conflict";
 import { isValidUuid } from "@/lib/validations";
@@ -147,8 +152,7 @@ type CancelFollowUpStep =
   | "expire_checkout_sessions"
   | "refund"
   | "read_names"
-  | "sms"
-  | "notification"
+  | "client_notification"
   | "waiting_list";
 
 /**
@@ -160,8 +164,7 @@ const CANCEL_COMMITTED_STEP_SKIPPED: Record<CancelFollowUpStep, string> = {
   expire_checkout_sessions: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: expire_checkout_sessions",
   refund: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: refund",
   read_names: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: read_names",
-  sms: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: sms",
-  notification: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: notification",
+  client_notification: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: client_notification",
   waiting_list: "[Appointments API] anulowanie zatwierdzone, skutek pominięty: waiting_list",
 };
 
@@ -666,9 +669,9 @@ type CancelReadRow = {
 };
 
 /**
- * Klient do SMS-a o odwołaniu — z wiersza spod blokady (`cancelled`). Gdy
- * identyfikator jest taki jak w odczycie sprzed transakcji, klient z tego
- * odczytu (brak wiersza klienta = bez SMS-a). Bez zapytania.
+ * Klient do powiadomienia o odwołaniu — z wiersza spod blokady (`cancelled`).
+ * Gdy identyfikator jest taki jak w odczycie sprzed transakcji, klient z tego
+ * odczytu (brak wiersza klienta = bez powiadomienia). Bez zapytania.
  */
 function cancelledClientId(before: CancelReadRow, cancelled: typeof appointments.$inferSelect): string | null {
   return cancelled.clientId === before.appointment.clientId ? (before.client?.id ?? null) : cancelled.clientId;
@@ -820,7 +823,7 @@ export async function DELETE(
     }
 
     // RF1: odwołanie przez salon = pełny zwrot, niezależnie od reguły 24 h.
-    // Zwrot przed odczytem nazw: nazwy są potrzebne dopiero w SMS-ie.
+    // Zwrot przed powiadomieniem: jego wynik decyduje, czy klient je dostaje.
     let refundResult: AppointmentDepositsRefund | null = null;
     let refundThrew = false;
     if (hasDeposit && depositPaid) {
@@ -845,17 +848,17 @@ export async function DELETE(
     }
     const refundFailed = refundThrew || refundResult?.success === false;
 
-    // Nazwy usługi, pracownika i salonu do SMS-a i listy oczekujących. Błąd
-    // odczytu nie cofa odwołania: wartości zapasowe, jeden log, ślad.
+    // Nazwy usługi, pracownika i salonu do listy oczekujących. Błąd odczytu
+    // nie cofa odwołania: wartości zapasowe, jeden log, ślad.
     let labels: Awaited<ReturnType<typeof cancelledLabels>> = { serviceName: null, employee: null };
-    let salon: { name: string | null; phone: string | null } | undefined;
+    let salon: { name: string | null } | undefined;
     try {
       labels = await cancelledLabels(salonId, row, cancelledAppointment);
-      // Efekty uboczne anulacji w kontekscie RLS salonu z sesji (#193): nazwa
-      // salonu (polityka `tenant_self`) i wpis powiadomienia; jawny filtr zostaje.
+      // Efekt uboczny anulacji w kontekscie RLS salonu z sesji (#193): nazwa
+      // salonu (polityka `tenant_self`); jawny filtr zostaje.
       [salon] = await forSalon(salonId).raw((tx) =>
         tx
-          .select({ name: salons.name, phone: salons.phone })
+          .select({ name: salons.name })
           .from(salons)
           .where(eq(salons.id, salonId))
           .limit(1)
@@ -883,42 +886,45 @@ export async function DELETE(
     const salonName = salon?.name || "Salon";
     const serviceName = labels.serviceName || "Wizyta";
 
-    // RF2: JEDEN SMS (odwołanie + ewentualny zwrot), bez linku do rezerwacji.
+    // RF2: JEDNO powiadomienie (odwołanie + ewentualny zwrot), bez linku do
+    // rezerwacji — wysyłane teraz, poza transakcją (push; SMS za flagą
+    // CANCELLATION_SMS_ENABLED). Tylko gdy salon zaznaczył „powiadom” albo
+    // zadatek wrócił online, wizyta ma klienta i jeszcze się nie zaczęła:
+    // porządkowanie minionego grafiku nie wysyła wiadomości o terminie, który
+    // minął. `clientNotification` = faktyczny wynik kanałów; `null` = nie
+    // podjęto wysyłki. `clientNotified` tylko, gdy coś naprawdę wyszło.
+    // Salon zaznaczył „Powiadom”, a wizyta już się zaczęła: wynik z powodem
+    // `appointment_started` (oba kanały skipped), żeby panel powiedział dlaczego.
+    // Treść: zadatek online, którego zwrot się nie udał, bez obietnicy
+    // automatycznego zwrotu (`notificationDepositVariant`); logika zwrotu
+    // i `depositVariant` w odpowiedzi bez zmian.
     const notifiedClientId = cancelledClientId(row, cancelledAppointment);
-    const shouldNotify = !!notifiedClientId && (notifyClient || refundResult?.refunded === true);
-    let clientNotified = false;
-    if (shouldNotify && notifiedClientId) {
-      let smsStep: CancelFollowUpStep = "sms";
+    const requested = notifyClient || refundResult?.refunded === true;
+    const isUpcoming = startTime.getTime() > now.getTime();
+    let clientNotification: CancellationNotificationResult | null = null;
+    if (notifiedClientId && requested && isUpcoming) {
       try {
-        const message = buildSalonCancellationSms({
-          salonName,
-          salonPhone: salon?.phone ?? null,
-          serviceName,
+        clientNotification = await notifyClientAboutCancellation({
+          salonId,
+          appointmentId: id,
+          clientId: notifiedClientId,
           startTime,
-          variant,
+          depositVariant: notificationDepositVariant(variant, refundFailed),
           depositAmount,
         });
-        const clientId = notifiedClientId;
-        smsStep = "notification";
-        await forSalon(salonId).raw((tx) =>
-          tx.insert(notifications).values({
-            salonId,
-            clientId,
-            type: "sms",
-            message,
-            status: "pending",
-          })
-        );
-        clientNotified = true;
-      } catch (notifError) {
-        logger.error("[Appointments API] Failed to create notification", {
-          ...toErrorIdentity(notifError),
+      } catch (notifyError) {
+        // `notifyClientAboutCancellation` nie rzuca; obrona przed utratą 200 po zatwierdzeniu.
+        logger.error("[Appointments API] Cancellation notification threw", {
+          ...toErrorIdentity(notifyError),
           appointmentId: id,
         });
-        skipped(smsStep);
-        // Don't fail the cancellation if notification creation fails
+        skipped("client_notification");
+        clientNotification = { notified: false, sms: "failed", push: "failed" };
       }
+    } else if (notifiedClientId && notifyClient && !isUpcoming) {
+      clientNotification = appointmentStartedNotificationResult();
     }
+    const clientNotified = clientNotification?.notified === true;
 
     // Notify waiting list entries about the freed slot
     try {
@@ -962,6 +968,7 @@ export async function DELETE(
         depositVariant: variant,
         refundFailed,
         clientNotified,
+        clientNotification,
         refund: refundResult ? {
           processed: refundResult.refunded,
           refundId: refundResult.refundId,
@@ -974,7 +981,7 @@ export async function DELETE(
     });
   } catch (error) {
     // Oznaczenie „Nie przyszedł” weszło po wczesnym sprawdzeniu: transakcja
-    // anulowania jest wycofana, bez zwrotu, SMS-a i listy oczekujących.
+    // anulowania jest wycofana, bez zwrotu, powiadomienia klienta i listy oczekujących.
     if (error instanceof AppointmentMarkedNoShowError) {
       return noShowCancelResponse();
     }

@@ -68,6 +68,11 @@
       "class": "image",
       "note": "Ustawiane w Dockerfile (builder); włącza output: standalone."
     },
+    "CANCELLATION_SMS_ENABLED": {
+      "class": "var",
+      "required": false,
+      "note": "SMS do klienta o odwołaniu wizyty przez salon (lib/appointment-cancellation-notification.isCancellationSmsEnabled). Tylko dokładnie \"true\" włącza SMS; brak, pusta albo inna wartość = tylko push. SMS kosztuje salon: włączenie to decyzja właściciela (po przejściu na JustSend)."
+    },
     "COMPANY_ADDRESS": {
       "class": "var",
       "required": false
