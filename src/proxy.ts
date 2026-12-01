@@ -160,6 +160,9 @@ export function buildCsp(nonce: string): string {
 
   return [
     "default-src 'self'",
+    // Bez base-uri wstrzyknięty <base href> przestawiłby względne adresy
+    // skryptów i linków na obcy host; własnego <base> aplikacja nie używa.
+    "base-uri 'self'",
     // Bez hostów: 'strict-dynamic' i tak je ignoruje w przeglądarkach CSP3,
     // a w starszych host storage.googleapis.com dopuszczałby skrypt z dowolnego
     // zasobnika GCS (audyt bezpieczeństwa, P3). /sw.js ładuje Workbox z własnego originu

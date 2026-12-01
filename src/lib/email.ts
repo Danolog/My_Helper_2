@@ -1,3 +1,4 @@
+import { escapeHtml, safeHttpUrl } from "@/lib/escape-html";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { notifications } from "@/lib/schema";
@@ -263,6 +264,9 @@ export async function sendEmail(msg: EmailMessage): Promise<EmailResult> {
 
 /**
  * Shared minimal HTML layout for transactional emails (Polish).
+ *
+ * `title` is plain text and is escaped here (a newsletter subject comes from
+ * the salon). `bodyHtml` is trusted HTML: callers escape their own values.
  */
 export function renderEmailLayout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
@@ -272,7 +276,7 @@ export function renderEmailLayout(title: string, bodyHtml: string): string {
     <tr>
       <td align="center">
         <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px;">
-          <tr><td style="font-size:20px;font-weight:bold;color:#111;padding-bottom:16px;">${title}</td></tr>
+          <tr><td style="font-size:20px;font-weight:bold;color:#111;padding-bottom:16px;">${escapeHtml(title)}</td></tr>
           <tr><td style="font-size:14px;color:#333;line-height:1.6;">${bodyHtml}</td></tr>
           <tr><td style="font-size:12px;color:#999;padding-top:24px;">MyHelper — system rezerwacji dla salonów</td></tr>
         </table>
@@ -285,12 +289,21 @@ export function renderEmailLayout(title: string, bodyHtml: string): string {
 
 /**
  * Render a call-to-action button for transactional emails.
+ *
+ * Only absolute http(s) URLs are accepted: a `javascript:` or `data:` link
+ * in an email from our domain is never legitimate, so it throws instead of
+ * rendering. Both the URL and the label are escaped.
  */
 export function renderEmailButton(url: string, label: string): string {
+  const safeUrl = safeHttpUrl(url);
+  if (safeUrl === null) {
+    throw new Error("renderEmailButton: only absolute http(s) URLs are allowed");
+  }
+  const href = escapeHtml(safeUrl);
   return `<p style="margin:24px 0;">
-    <a href="${url}" style="background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;display:inline-block;font-size:14px;">${label}</a>
+    <a href="${href}" style="background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;display:inline-block;font-size:14px;">${escapeHtml(label)}</a>
   </p>
-  <p style="font-size:12px;color:#666;">Jeśli przycisk nie działa, skopiuj ten link do przeglądarki:<br/>${url}</p>`;
+  <p style="font-size:12px;color:#666;">Jeśli przycisk nie działa, skopiuj ten link do przeglądarki:<br/>${href}</p>`;
 }
 
 /**

@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { DEFAULT_VAT_RATE } from "@/lib/constants";
+import { escapeHtml } from "@/lib/escape-html";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { formatSalonDate, salonYearMonth } from "@/lib/salon-clock";
@@ -14,14 +15,22 @@ import {
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
+/** Nonce z src/proxy.ts: UUID bez myślników (32 znaki hex). */
+const NONCE_PATTERN = /^[0-9a-f]{32}$/;
+
 /**
  * GET /api/subscriptions/payments/[id]/receipt
  *
  * Generates a downloadable receipt/invoice for a subscription payment.
  * Returns HTML that can be printed or saved as PDF.
+ *
+ * Każda wartość wstawiana do HTML przechodzi przez escapeHtml (dane salonu
+ * wpisuje właściciel). Inline <style> i <script> dostają nonce z nagłówka
+ * x-nonce, który ustawia src/proxy.ts razem z CSP tej odpowiedzi; atrybutów
+ * on* nie ma, bo CSP z nonce ich nie wykona.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -135,13 +144,25 @@ export async function GET(
       parseFloat(payment.amount) - parseFloat(netAmount)
     ).toFixed(2);
 
+    // Nonce ma format z proxy (hex); inny albo brak => bez atrybutu, a CSP
+    // zablokuje inline <style>/<script> zamiast wpuścić cudzą wartość.
+    const nonceHeader = request.headers.get("x-nonce");
+    const nonceAttr = nonceHeader && NONCE_PATTERN.test(nonceHeader) ? ` nonce="${nonceHeader}"` : "";
+
+    const salonName = escapeHtml(payment.salonName || "Salon");
+    const planName = escapeHtml(payment.planName || "MyHelper");
+    const planVariant = escapeHtml(payment.planName || "Standard");
+    const currency = escapeHtml(payment.currency);
+    const grossAmount = escapeHtml(parseFloat(payment.amount).toFixed(2));
+    const receiptNumberHtml = escapeHtml(receiptNumber);
+
     const html = `<!DOCTYPE html>
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Potwierdzenie platnosci - ${receiptNumber}</title>
-  <style>
+  <title>Potwierdzenie platnosci - ${receiptNumberHtml}</title>
+  <style${nonceAttr}>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; background: #fff; padding: 40px; max-width: 800px; margin: 0 auto; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 40px; padding-bottom: 20px; border-bottom: 2px solid #e5e7eb; }
@@ -180,25 +201,25 @@ export async function GET(
     </div>
     <div class="receipt-info">
       <h2>Potwierdzenie platnosci</h2>
-      <p>Nr: ${receiptNumber}</p>
-      <p>Data: ${formatDate(paymentDate)}</p>
+      <p>Nr: ${receiptNumberHtml}</p>
+      <p>Data: ${escapeHtml(formatDate(paymentDate))}</p>
     </div>
   </div>
 
   <div class="parties">
     <div class="party">
       <h3>Sprzedawca</h3>
-      <p><strong>${process.env.COMPANY_NAME || "MyHelper"}</strong></p>
-      <p>${process.env.COMPANY_ADDRESS || ""}</p>
-      <p>${process.env.COMPANY_POSTAL_CITY || ""}</p>
-      <p>NIP: ${process.env.COMPANY_NIP || ""}</p>
+      <p><strong>${escapeHtml(process.env.COMPANY_NAME || "MyHelper")}</strong></p>
+      <p>${escapeHtml(process.env.COMPANY_ADDRESS || "")}</p>
+      <p>${escapeHtml(process.env.COMPANY_POSTAL_CITY || "")}</p>
+      <p>NIP: ${escapeHtml(process.env.COMPANY_NIP || "")}</p>
     </div>
     <div class="party">
       <h3>Nabywca</h3>
-      <p><strong>${payment.salonName || "Salon"}</strong></p>
-      ${payment.salonAddress ? `<p>${payment.salonAddress}</p>` : ""}
-      ${payment.salonEmail ? `<p>${payment.salonEmail}</p>` : ""}
-      ${payment.salonPhone ? `<p>Tel: ${payment.salonPhone}</p>` : ""}
+      <p><strong>${salonName}</strong></p>
+      ${payment.salonAddress ? `<p>${escapeHtml(payment.salonAddress)}</p>` : ""}
+      ${payment.salonEmail ? `<p>${escapeHtml(payment.salonEmail)}</p>` : ""}
+      ${payment.salonPhone ? `<p>Tel: ${escapeHtml(payment.salonPhone)}</p>` : ""}
     </div>
   </div>
 
@@ -214,12 +235,12 @@ export async function GET(
     <tbody>
       <tr>
         <td>
-          <strong>Subskrypcja ${payment.planName || "MyHelper"}</strong>
-          <br><span style="font-size: 12px; color: #6b7280;">Plan miesiczny - ${payment.planName || "Standard"}</span>
+          <strong>Subskrypcja ${planName}</strong>
+          <br><span style="font-size: 12px; color: #6b7280;">Plan miesiczny - ${planVariant}</span>
         </td>
-        <td>${formatDate(payment.currentPeriodStart)} - ${formatDate(payment.currentPeriodEnd)}</td>
-        <td><span class="status status-${payment.status}">${statusLabel(payment.status)}</span></td>
-        <td class="text-right">${parseFloat(payment.amount).toFixed(2)} ${payment.currency}</td>
+        <td>${escapeHtml(formatDate(payment.currentPeriodStart))} - ${escapeHtml(formatDate(payment.currentPeriodEnd))}</td>
+        <td><span class="status status-${escapeHtml(payment.status)}">${escapeHtml(statusLabel(payment.status))}</span></td>
+        <td class="text-right">${grossAmount} ${currency}</td>
       </tr>
     </tbody>
   </table>
@@ -228,22 +249,22 @@ export async function GET(
     <table>
       <tr>
         <td>Kwota netto</td>
-        <td class="text-right">${netAmount} ${payment.currency}</td>
+        <td class="text-right">${escapeHtml(netAmount)} ${currency}</td>
       </tr>
       <tr>
-        <td>VAT (${DEFAULT_VAT_RATE}%)</td>
-        <td class="text-right">${vatAmount} ${payment.currency}</td>
+        <td>VAT (${escapeHtml(DEFAULT_VAT_RATE)}%)</td>
+        <td class="text-right">${escapeHtml(vatAmount)} ${currency}</td>
       </tr>
       <tr class="total-row">
         <td>Razem brutto</td>
-        <td class="text-right">${parseFloat(payment.amount).toFixed(2)} ${payment.currency}</td>
+        <td class="text-right">${grossAmount} ${currency}</td>
       </tr>
     </table>
   </div>
 
   ${payment.stripePaymentIntentId ? `
   <div style="margin-top: 24px; padding: 12px 16px; background: #f9fafb; border-radius: 8px; font-size: 12px; color: #6b7280;">
-    <strong>ID transakcji:</strong> ${payment.stripePaymentIntentId}
+    <strong>ID transakcji:</strong> ${escapeHtml(payment.stripePaymentIntentId)}
   </div>
   ` : ""}
 
@@ -252,7 +273,8 @@ export async function GET(
     <p>Ten dokument stanowi potwierdzenie platnosci za subskrypcje.</p>
   </div>
 
-  <button class="print-btn no-print" onclick="window.print()">Drukuj / Zapisz jako PDF</button>
+  <button type="button" id="print-btn" class="print-btn no-print">Drukuj / Zapisz jako PDF</button>
+  <script${nonceAttr}>document.getElementById("print-btn").addEventListener("click", function () { window.print(); });</script>
 </body>
 </html>`;
 

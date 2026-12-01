@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { sendInvoiceEmailSchema, validateBody } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { renderEmailLayout, sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/escape-html";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
@@ -147,11 +148,7 @@ export async function POST(
     const emailSubject = `${invoiceType} ${invoice.invoiceNumber} - ${amount} zł`;
     const emailBody = buildEmailBody(invoice, invoiceType, clientDisplayName);
 
-    const escapedBody = emailBody
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\n/g, "<br/>");
+    const escapedBody = escapeHtml(emailBody).replace(/\n/g, "<br/>");
 
     const sendResult = await sendEmail({
       to: recipientEmail,

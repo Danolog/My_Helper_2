@@ -45,6 +45,7 @@ import {
   sendVerificationEmail,
   sendPasswordResetEmail,
   isEmailConfigured,
+  renderEmailButton,
   renderEmailLayout,
 } from "@/lib/email";
 import { logger } from "@/lib/logger";
@@ -231,6 +232,36 @@ describe("renderEmailLayout", () => {
     expect(html).toContain("Tytuł");
     expect(html).toContain("<p>Body</p>");
   });
+
+  it("escapuje tytuł (temat newslettera od salonu): <script>, cudzysłów, &, '", () => {
+    const html = renderEmailLayout(`Promocja <script>alert(1)</script> "Ola" & 'Ala'`, "<p>Body</p>");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain(
+      "Promocja &lt;script&gt;alert(1)&lt;/script&gt; &quot;Ola&quot; &amp; &#39;Ala&#39;",
+    );
+  });
+
+  it("tytuł z linkiem/obrazem zostaje tekstem", () => {
+    const html = renderEmailLayout('<a href="https://evil.example">Kliknij</a><img src="https://t.example/p.gif">', "");
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("<img");
+  });
+});
+
+describe("renderEmailButton", () => {
+  it("escapuje adres w href i w tekście oraz etykietę", () => {
+    const html = renderEmailButton('https://app.pl/r?a=1&b="x"', `Ustaw <b>hasło</b> & 'już'`);
+    expect(html).toContain('href="https://app.pl/r?a=1&amp;b=&quot;x&quot;"');
+    expect(html).toContain("Ustaw &lt;b&gt;hasło&lt;/b&gt; &amp; &#39;już&#39;");
+    expect(html).not.toContain("<b>");
+  });
+
+  it.each(["javascript:alert(1)", "data:text/html,x", "/reset?token=1"])(
+    "odrzuca adres spoza http(s): %s",
+    (url) => {
+      expect(() => renderEmailButton(url, "Kliknij")).toThrow(/http\(s\)/);
+    },
+  );
 });
 
 describe("logi e-maila bez pełnego adresu (hotfix P1)", () => {

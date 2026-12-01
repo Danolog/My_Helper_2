@@ -99,11 +99,14 @@ function receiptRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function call(id = PAYMENT_ID) {
-  return GET(new NextRequest(`http://localhost/api/subscriptions/payments/${id}/receipt`), {
+function call(id = PAYMENT_ID, headers: Record<string, string> = {}) {
+  return GET(new NextRequest(`http://localhost/api/subscriptions/payments/${id}/receipt`, { headers }), {
     params: Promise.resolve({ id }),
   });
 }
+
+// Nonce w formacie z src/proxy.ts (UUID bez myślników).
+const NONCE = "0123456789abcdef0123456789abcdef";
 
 beforeEach(() => {
   queue.length = 0;
@@ -209,6 +212,80 @@ describe("GET /api/subscriptions/payments/[id]/receipt — numer i daty w kalend
     });
 
     expect(html).toContain("01.11.2026 - 01.12.2026");
+  });
+});
+
+describe("GET /api/subscriptions/payments/[id]/receipt — escapowanie HTML i CSP", () => {
+  const XSS = `<script>alert(1)</script>"><img src=x onerror=alert(2)> & 'x'`;
+  const XSS_ESCAPED =
+    "&lt;script&gt;alert(1)&lt;/script&gt;&quot;&gt;&lt;img src=x onerror=alert(2)&gt; &amp; &#39;x&#39;";
+
+  it("pola salonu i planu są escapowane (<script>, cudzysłów, &, ')", async () => {
+    queue.push([
+      receiptRow({
+        salonName: XSS,
+        salonAddress: XSS,
+        salonEmail: XSS,
+        salonPhone: XSS,
+        planName: XSS,
+        stripePaymentIntentId: XSS,
+      }),
+    ]);
+
+    const html = await (await call()).text();
+
+    expect(html).not.toContain("<script>alert");
+    expect(html).not.toContain("<img");
+    // 4 pola salonu, 2 miejsca planu, ID transakcji
+    expect(html.split(XSS_ESCAPED)).toHaveLength(8);
+  });
+
+  it("status w atrybucie class i waluta są escapowane", async () => {
+    queue.push([receiptRow({ status: '"><script>alert(1)</script>', currency: "<b>PLN</b>" })]);
+
+    const html = await (await call()).text();
+
+    expect(html).toContain('class="status status-&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
+    expect(html).toContain("&lt;b&gt;PLN&lt;/b&gt;");
+    expect(html).not.toContain("<b>PLN</b>");
+  });
+
+  it("dane sprzedawcy z env są escapowane", async () => {
+    vi.stubEnv("COMPANY_NAME", "Firma <i>&</i>");
+    queue.push([receiptRow()]);
+
+    const html = await (await call()).text();
+
+    expect(html).toContain("Firma &lt;i&gt;&amp;&lt;/i&gt;");
+  });
+
+  it("brak inline handlerów on*; przycisk Drukuj działa przez <script> z nonce", async () => {
+    queue.push([receiptRow()]);
+
+    const html = await (await call(PAYMENT_ID, { "x-nonce": NONCE })).text();
+
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(html).toContain('id="print-btn"');
+    expect(html).toContain(`<script nonce="${NONCE}">`);
+    expect(html).toContain(`<style nonce="${NONCE}">`);
+    expect(html).toContain("window.print()");
+    // każdy <script> i <style> ma nonce
+    expect(html.match(/<script(?![^>]*nonce=)[^>]*>/g)).toBeNull();
+    expect(html.match(/<style(?![^>]*nonce=)[^>]*>/g)).toBeNull();
+  });
+
+  it.each([
+    ["brak nagłówka", undefined],
+    ["nonce w złym formacie", '"><script>alert(1)</script>'],
+  ])("%s: <script> i <style> bez atrybutu nonce", async (_label, nonce) => {
+    queue.push([receiptRow()]);
+
+    const res = await call(PAYMENT_ID, nonce === undefined ? {} : { "x-nonce": nonce });
+    const html = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(html).not.toContain("nonce=");
+    expect(html).not.toContain("<script>alert");
   });
 });
 
