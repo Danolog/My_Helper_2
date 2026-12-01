@@ -11,37 +11,31 @@ import {
   salons,
   workSchedules,
 } from "@/lib/schema";
+import {
+  addDaysToDayKey,
+  dayKeyInSalonZone,
+  salonDayEnd,
+  salonDayStart,
+  salonMonthStart,
+  weekdayOfDayKey,
+} from "@/lib/salon-clock";
 /**
- * Compute date boundaries in the Europe/Warsaw timezone.
- * This ensures correct "today" boundaries regardless of the server's local timezone.
+ * Granice „dziś”, 30 dni i bieżącego miesiąca w kalendarzu salonu
+ * (Europe/Warsaw) jako chwile. Wcześniej data była warszawska, ale północ
+ * liczona `new Date(y, m, d)` w strefie procesu (UTC), więc „dziś” zaczynało
+ * się o 01:00/02:00 czasu salonu.
  */
-function getWarsawDateBoundaries() {
-  const now = new Date();
+function getWarsawDateBoundaries(now: Date = new Date()) {
+  const todayKey = dayKeyInSalonZone(now);
 
-  // Get current date parts in Warsaw timezone
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Warsaw",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const warsawDateStr = formatter.format(now); // "YYYY-MM-DD"
-  const parts = warsawDateStr.split("-");
-  const year = parseInt(parts[0] ?? "2026", 10);
-  const month = parseInt(parts[1] ?? "1", 10) - 1; // 0-indexed
-  const day = parseInt(parts[2] ?? "1", 10);
+  const todayStart = salonDayStart(todayKey);
+  const todayEnd = salonDayEnd(todayKey);
+  const thirtyDaysAgo = salonDayStart(addDaysToDayKey(todayKey, -30));
+  const monthStart = salonMonthStart(now);
+  // Ostatnia ms miesiąca = północ salonu 1. dnia następnego miesiąca − 1 ms.
+  const monthEnd = new Date(salonMonthStart(now, 1).getTime() - 1);
 
-  // Create date boundaries using Warsaw date parts
-  // These Date objects represent midnight in the server's local time for the Warsaw calendar date
-  const todayStart = new Date(year, month, day, 0, 0, 0, 0);
-  const todayEnd = new Date(year, month, day, 23, 59, 59, 999);
-
-  const thirtyDaysAgo = new Date(year, month, day - 30, 0, 0, 0, 0);
-  const monthStart = new Date(year, month, 1, 0, 0, 0, 0);
-  const monthEnd = new Date(year, month + 1, 0, 23, 59, 59, 999);
-
-  // Get day of week for Warsaw's "today"
-  const todayDow = todayStart.getDay();
+  const todayDow = weekdayOfDayKey(todayKey);
 
   return { now, todayStart, todayEnd, thirtyDaysAgo, monthStart, monthEnd, todayDow };
 }
