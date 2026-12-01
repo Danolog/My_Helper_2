@@ -99,12 +99,12 @@ export async function fetchWithRetry<T = unknown>(
   return {
     data: null,
     error: timeoutErr
-      ? "Serwer nie odpowiedzial w wymaganym czasie. Sprobuj ponownie pozniej."
+      ? "Serwer nie odpowiedział w wymaganym czasie. Spróbuj ponownie później."
       : networkErr
-        ? "Brak polaczenia z serwerem. Sprawdz polaczenie internetowe i sprobuj ponownie."
+        ? "Brak połączenia z serwerem. Sprawdź połączenie internetowe i spróbuj ponownie."
         : lastError instanceof Error
           ? lastError.message
-          : "Wystapil nieznany blad",
+          : "Wystąpił nieznany błąd",
     isNetworkError: networkErr,
     isTimeout: timeoutErr,
     retry: () => fetchWithRetry<T>(url, options),
@@ -124,7 +124,7 @@ export function getNetworkErrorMessage(error: unknown): {
   if (isTimeoutError(error)) {
     return {
       message:
-        "Serwer nie odpowiedzial w wymaganym czasie. Sprobuj ponownie pozniej.",
+        "Serwer nie odpowiedział w wymaganym czasie. Spróbuj ponownie później.",
       isNetwork: true,
       isTimeout: true,
     };
@@ -133,7 +133,7 @@ export function getNetworkErrorMessage(error: unknown): {
   if (isNetworkError(error)) {
     return {
       message:
-        "Brak polaczenia z serwerem. Sprawdz polaczenie internetowe i sprobuj ponownie.",
+        "Brak połączenia z serwerem. Sprawdź połączenie internetowe i spróbuj ponownie.",
       isNetwork: true,
       isTimeout: false,
     };
@@ -141,7 +141,7 @@ export function getNetworkErrorMessage(error: unknown): {
 
   return {
     message:
-      error instanceof Error ? error.message : "Wystapil nieznany blad",
+      error instanceof Error ? error.message : "Wystąpił nieznany błąd",
     isNetwork: false,
     isTimeout: false,
   };

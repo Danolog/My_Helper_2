@@ -120,7 +120,7 @@ export default function FavoritesPage() {
               szybki dostęp.
             </p>
             <Button asChild>
-              <Link href="/salons">Przegladaj salony</Link>
+              <Link href="/salons">Przeglądaj salony</Link>
             </Button>
           </CardContent>
         </Card>

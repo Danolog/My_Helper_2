@@ -117,10 +117,10 @@ export function GalleryFilters({
       <span className="text-xs text-muted-foreground ml-auto">
         {photosCount}{" "}
         {photosCount === 1
-          ? "zdjecie"
+          ? "zdjęcie"
           : photosCount < 5
-            ? "zdjecia"
-            : "zdjec"}
+            ? "zdjęcia"
+            : "zdjęć"}
       </span>
     </div>
   );

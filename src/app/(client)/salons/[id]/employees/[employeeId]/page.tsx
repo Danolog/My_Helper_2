@@ -290,10 +290,10 @@ export default function EmployeeProfilePage() {
                 <p className="text-sm text-muted-foreground mb-3">
                   {employee.galleryCount}{" "}
                   {employee.galleryCount === 1
-                    ? "zdjecie"
+                    ? "zdjęcie"
                     : employee.galleryCount < 5
-                      ? "zdjecia"
-                      : "zdjec"}{" "}
+                      ? "zdjęcia"
+                      : "zdjęć"}{" "}
                   w portfolio
                 </p>
                 {/* Show a preview grid of gallery photos */}
@@ -349,7 +349,7 @@ export default function EmployeeProfilePage() {
               <div className="text-center py-4" data-testid="no-portfolio">
                 <Camera className="w-10 h-10 text-muted-foreground mx-auto mb-2" />
                 <p className="text-sm text-muted-foreground">
-                  Brak zdjec w portfolio
+                  Brak zdjęć w portfolio
                 </p>
                 <Button
                   variant="outline"

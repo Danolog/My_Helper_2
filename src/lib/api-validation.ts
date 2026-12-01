@@ -132,7 +132,7 @@ const priceField = (fieldName: string) =>
     },
     z
       .number({ message: `${fieldName} musi byc liczba` })
-      .nonnegative(`${fieldName} nie moze byc ujemna`)
+      .nonnegative(`${fieldName} nie może być ujemna`)
       .max(99999999.99, `${fieldName} jest zbyt duza (max 99 999 999.99)`)
   );
 
@@ -175,7 +175,7 @@ export const createEmployeeSchema = z.object({
   lastName: requiredString("Nazwisko"),
   phone: phoneField,
   email: emailField,
-  photoUrl: z.string().url("Nieprawidlowy URL zdjecia").nullable().optional().or(z.literal("")),
+  photoUrl: z.string().url("Nieprawidłowy URL zdjęcia").nullable().optional().or(z.literal("")),
   role: z.string().optional(),
   color: z.string().optional(),
 });
@@ -200,9 +200,9 @@ export const createProductSchema = z.object({
         const num = parseFloat(val);
         return !isNaN(num) && num >= 0;
       },
-      { message: "Ilosc musi byc prawidlowa liczba nieujemna" }
+      { message: "Ilość musi być prawidłową liczbą nieujemną" }
     ),
-    z.number().nonnegative("Ilosc musi byc prawidlowa liczba nieujemna"),
+    z.number().nonnegative("Ilość musi być prawidłową liczbą nieujemną"),
   ]).optional().nullable(),
   minQuantity: z.union([
     z.string().refine(
@@ -356,7 +356,7 @@ export const createAppointmentSchema = z.object({
     const end = new Date(data.endTime);
     return end > start;
   },
-  { message: "Czas zakonczenia musi byc pozniej niz czas rozpoczecia", path: ["endTime"] }
+  { message: "Czas zakończenia musi być później niż czas rozpoczęcia", path: ["endTime"] }
 );
 
 export const createPromotionSchema = z.object({
@@ -371,7 +371,7 @@ export const createPromotionSchema = z.object({
       if (typeof val === "string" && val.trim() !== "") return Number(val);
       return undefined;
     },
-    z.number({ message: "Wartosc musi byc liczba" })
+    z.number({ message: "Wartość musi być liczbą" })
   ),
   startDate: z.string().nullable().optional(),
   endDate: z.string().nullable().optional(),
@@ -387,7 +387,7 @@ export const createPromotionSchema = z.object({
     if (isNaN(start.getTime()) || isNaN(end.getTime())) return true;
     return end >= start;
   },
-  { message: "Data zakonczenia nie moze byc wczesniejsza niz rozpoczecia", path: ["endDate"] }
+  { message: "Data zakończenia nie może być wcześniejsza niż rozpoczęcia", path: ["endDate"] }
 );
 
 // ==========================================
@@ -522,9 +522,9 @@ export const addAppointmentMaterialSchema = z.object({
         const num = parseFloat(val);
         return !isNaN(num) && num > 0;
       },
-      { message: "Ilosc musi byc wieksza od 0" }
+      { message: "Ilość musi być większa od 0" }
     ),
-    z.number().positive("Ilosc musi byc wieksza od 0"),
+    z.number().positive("Ilość musi być większa od 0"),
   ]),
   notes: z.string().nullable().optional(),
 });
@@ -594,9 +594,9 @@ export const updateProductSchema = z.object({
         const num = parseFloat(val);
         return !isNaN(num) && num >= 0;
       },
-      { message: "Ilosc musi byc prawidlowa liczba nieujemna" }
+      { message: "Ilość musi być prawidłową liczbą nieujemną" }
     ),
-    z.number().nonnegative("Ilosc musi byc prawidlowa liczba nieujemna"),
+    z.number().nonnegative("Ilość musi być prawidłową liczbą nieujemną"),
   ]).optional().nullable(),
   minQuantity: z.union([
     z.string().refine(
@@ -627,7 +627,7 @@ export const updateProductSchema = z.object({
  * Schema for PUT /api/salons/[id] — update salon basic data.
  */
 export const updateSalonSchema = z.object({
-  name: z.string().min(1, "Nazwa salonu jest wymagana").max(100, "Nazwa salonu moze miec maksymalnie 100 znakow"),
+  name: z.string().min(1, "Nazwa salonu jest wymagana").max(100, "Nazwa salonu może mieć maksymalnie 100 znaków"),
   phone: z.string().max(20).nullable().optional(),
   email: z.string().max(100).nullable().optional(),
   address: z.string().max(200).nullable().optional(),
@@ -677,7 +677,7 @@ export const updatePromotionSchema = z.object({
     if (isNaN(start.getTime()) || isNaN(end.getTime())) return true;
     return end >= start;
   },
-  { message: "Data zakonczenia nie moze byc wczesniejsza niz rozpoczecia", path: ["endDate"] }
+  { message: "Data zakończenia nie może być wcześniejsza niż rozpoczęcia", path: ["endDate"] }
 );
 
 /**
@@ -687,7 +687,7 @@ export const createPromoCodeSchema = z.object({
   salonId: requiredString("Salon ID"),
   code: z.string().optional(),
   promotionId: z.string().nullable().optional(),
-  usageLimit: z.number().int().nonnegative("Limit uzycia nie moze byc ujemny").nullable().optional(),
+  usageLimit: z.number().int().nonnegative("Limit użycia nie może być ujemny").nullable().optional(),
   expiresAt: z.string().nullable().optional(),
 });
 
@@ -722,7 +722,7 @@ export const updateWaitingListSchema = z.object({
  * Schema for PATCH /api/reviews/[id]/respond — owner response to a review.
  */
 export const reviewRespondSchema = z.object({
-  response: z.string().min(1, "Odpowiedz nie moze byc pusta").max(2000, "Odpowiedz nie moze byc dluzsza niz 2000 znakow"),
+  response: z.string().min(1, "Odpowiedź nie może być pusta").max(2000, "Odpowiedź nie może być dłuższa niż 2000 znaków"),
 });
 
 /**
@@ -748,7 +748,7 @@ const rewardTierSchema = z.object({
   name: z.string().min(1, "Nazwa nagrody jest wymagana"),
   pointsRequired: z.number().int().positive("Wymagane punkty musza byc wieksze od 0"),
   rewardType: z.enum(["discount", "free_service", "product"]),
-  rewardValue: z.number().positive("Wartosc nagrody musi byc wieksza od 0"),
+  rewardValue: z.number().positive("Wartość nagrody musi być większa od 0"),
   description: z.string().optional().default(""),
 });
 
@@ -984,7 +984,7 @@ export const bookPackageSchema = z.object({
   salonId: requiredString("Salon ID"),
   clientId: requiredString("Klient"),
   employeeId: requiredString("Pracownik"),
-  serviceId: requiredString("Usluga"),
+  serviceId: requiredString("Usługa"),
   dates: z.array(z.string()).min(1, "Wymagana co najmniej jedna data"),
   notes: z.string().nullable().optional(),
 });
@@ -1066,7 +1066,7 @@ export const updateAlbumSchema = z.object({
 });
 
 export const albumPhotosSchema = z.object({
-  photoIds: z.array(z.string()).min(1, "Wymagane co najmniej jedno zdjecie"),
+  photoIds: z.array(z.string()).min(1, "Wymagane co najmniej jedno zdjęcie"),
 });
 
 // Id pracownika/uslugi: kolumny uuid w bazie (defaultRandom = v4), wiec smiec
@@ -1075,10 +1075,10 @@ export const albumPhotosSchema = z.object({
 const uuidId = z.uuid("Nieprawidlowy identyfikator");
 const optionalUuidId = uuidId.nullable().optional();
 
-// Adres zdjecia: wylacznie to, co zwrocil nasz upload galerii (lib/upload-url).
+// Adres zdjęcia: wyłącznie to, co zwrócił nasz upload galerii (lib/upload-url).
 const galleryUploadUrl = z
   .string()
-  .refine((url) => isOwnUploadUrl(url, { folder: "gallery" }).ok, "Adres zdjecia musi pochodzic z uploadu galerii")
+  .refine((url) => isOwnUploadUrl(url, { folder: "gallery" }).ok, "Adres zdjęcia musi pochodzić z uploadu galerii")
   .nullable()
   .optional();
 
@@ -1096,7 +1096,7 @@ export const createGalleryPhotoSchema = z
     duration: z.number().int().min(0).max(1440, "Czas trwania maksymalnie 1440 minut").nullable().optional(),
   })
   .refine((d) => Boolean(d.beforePhotoUrl || d.afterPhotoUrl), {
-    message: "Wymagane co najmniej jedno zdjecie (przed lub po)",
+    message: "Wymagane co najmniej jedno zdjęcie (przed lub po)",
     path: ["afterPhotoUrl"],
   });
 
@@ -1244,7 +1244,7 @@ export const downgradeSubscriptionSchema = z.object({
 // ==========================================
 
 export const clientWaitingListResponseSchema = z.object({
-  accepted: z.boolean({ message: "Pole 'accepted' jest wymagane i musi byc wartoscia logiczna (true/false)" }),
+  accepted: z.boolean({ message: "Pole 'accepted' jest wymagane i musi być wartością logiczną (true/false)" }),
 });
 
 // Konto bierze trasa z sesji. `email` zostaje opcjonalne tylko dla zgodnosci
@@ -1276,7 +1276,7 @@ export const pushSubscribeSchema = z.object({
     .string({ message: "Endpoint jest wymagane" })
     .min(1, "Endpoint jest wymagane")
     .max(PUSH_ENDPOINT_MAX_LENGTH, "Endpoint jest zbyt dlugi")
-    .refine(isValidPushEndpoint, "Nieobslugiwany adres uslugi push"),
+    .refine(isValidPushEndpoint, "Nieobsługiwany adres usługi push"),
   keys: z.object({
     p256dh: requiredString("Klucz p256dh").refine(isValidP256dh, "Nieprawidlowy klucz p256dh"),
     auth: requiredString("Klucz auth").refine(isValidPushAuth, "Nieprawidlowy klucz auth"),
@@ -1295,7 +1295,7 @@ export const pushUnsubscribeSchema = z.object({
 });
 
 export const temporaryAccessSchema = z.object({
-  userId: requiredString("Uzytkownik"),
+  userId: requiredString("Użytkownik"),
   featureName: requiredString("Funkcja"),
   durationMinutes: z.number().int().positive().optional(),
 });
@@ -1321,7 +1321,7 @@ export const createTimeBlockSchema = z.object({
 export const createWorkScheduleSchema = z.object({
   employeeId: requiredString("Pracownik"),
   schedules: z.array(z.object({
-    dayOfWeek: z.number().int().min(0).max(6, "Dzien tygodnia musi byc 0-6"),
+    dayOfWeek: z.number().int().min(0).max(6, "Dzień tygodnia musi być 0-6"),
     startTime: z.string().optional(),
     endTime: z.string().optional(),
     isDayOff: z.boolean().optional(),
