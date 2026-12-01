@@ -21,7 +21,7 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
+import { formatSalonDate, formatSalonTime, salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 
 // ────────────────────────────────────────────────────────────
 // AI intent schema — the structured filter AI must produce
@@ -458,15 +458,12 @@ async function searchAppointments(
       ? `${r.clientFirstName} ${r.clientLastName ?? ""}`.trim()
       : r.guestName ?? "Brak klienta";
     const serviceName = r.serviceName ?? "Brak uslugi";
-    const dateStr = r.startTime.toLocaleDateString("pl-PL", {
+    const dateStr = formatSalonDate(r.startTime, {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
     });
-    const timeStr = r.startTime.toLocaleTimeString("pl-PL", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const timeStr = formatSalonTime(r.startTime);
 
     return {
       id: r.id,

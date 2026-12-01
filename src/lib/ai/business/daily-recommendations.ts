@@ -21,11 +21,12 @@ import { forSalon } from "@/lib/server/repository";
 import {
   addDaysToDayKey,
   dayKeyInSalonZone,
+  formatSalonDate,
+  formatSalonTime,
   minutesOfDayInSalonZone,
   salonDayStart,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
-import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 
 export interface DailyRecommendation {
   id: string;
@@ -299,19 +300,14 @@ function buildDailyAnalysis(
       : null;
 
   const formatTime = (date: Date) => {
-    return date.toLocaleTimeString("pl-PL", {
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone: SALON_TIME_ZONE,
-    });
+    return formatSalonTime(date);
   };
 
   const summary: TomorrowSummary = {
-    date: tomorrowStart.toLocaleDateString("pl-PL", {
+    date: formatSalonDate(tomorrowStart, {
       day: "numeric",
       month: "long",
       year: "numeric",
-      timeZone: SALON_TIME_ZONE,
     }),
     dayOfWeek: tomorrowDayName,
     totalAppointments: tomorrowAppointments.length,

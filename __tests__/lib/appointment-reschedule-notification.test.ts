@@ -342,3 +342,23 @@ describe("rescheduleNotificationDescription — komunikat w kalendarzu", () => {
     );
   });
 });
+
+describe("push o przeniesieniu: data i godzina na zegarze salonu przy procesie w UTC", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "UTC");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["lato (CEST)", "2026-07-07T08:00:00Z", "wtorek, 7 lipca, godz. 10:00"],
+    ["29.03.2026, zmiana na czas letni", "2026-03-29T08:00:00Z", "niedziela, 29 marca, godz. 10:00"],
+    ["25.10.2026, zmiana na czas zimowy", "2026-10-25T09:00:00Z", "niedziela, 25 października, godz. 10:00"],
+    ["granica doby: 00:30 w Warszawie", "2026-07-07T22:30:00Z", "środa, 8 lipca, godz. 00:30"],
+  ])("%s", (_label, iso, expected) => {
+    expect(new Date(iso).getHours()).toBe(new Date(iso).getUTCHours());
+    const push = buildAppointmentRescheduledPush({ salonName: "Studio Ania", newStartTime: new Date(iso) });
+    expect(push.body).toContain(expected);
+  });
+});

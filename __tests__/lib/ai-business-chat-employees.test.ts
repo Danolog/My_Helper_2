@@ -7,7 +7,7 @@
  * - `gatherSalonData`: the salon data text sent to the model lists employees
  *   by those labels and never contains a last name.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // -------------------------------------------------------
 // Mocks
@@ -269,5 +269,29 @@ describe("gatherSalonData — odczyty przez forSalon (rozdzielenie salonów)", (
     expect(message).toBe("[AI Business] Error gathering salon data");
     expect(meta).toEqual({ errorName: "Error", code: "57014" });
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toMatch(/Anna|params|Failed query/);
+  });
+});
+
+describe("gatherSalonData — data aktualizacji na zegarze salonu", () => {
+  beforeEach(() => {
+    mockDbSelect.mockReset();
+    vi.stubEnv("TZ", "UTC");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["granica doby: 00:30 w Warszawie, w UTC jeszcze 7 lipca", "2026-07-07T22:30:00Z", "8.07.2026"],
+    ["23:30 w Warszawie, ten sam dzień", "2026-07-07T21:30:00Z", "7.07.2026"],
+    ["25.10.2026, zmiana na czas zimowy, 00:30 CEST", "2026-10-24T22:30:00Z", "25.10.2026"],
+  ])("%s", async (_label, iso, expected) => {
+    vi.useFakeTimers({ now: new Date(iso), toFake: ["Date"] });
+    mockSalonQueries([]);
+
+    const { data } = await gatherSalonData("salon-1");
+
+    expect(data).toContain(`DANE SALONU "Salon Testowy" (aktualizacja: ${expected}):`);
   });
 });

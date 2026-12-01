@@ -459,6 +459,27 @@ describe("POST /api/ai/notifications/personalize", () => {
       expect(Object.keys(selectArg!).sort()).toEqual(["firstName", "id"]);
     });
 
+    it("visit dates in the history are on the salon's calendar (TZ=UTC: 00:30 Warsaw, DST day)", async () => {
+      vi.stubEnv("TZ", "UTC");
+      // Proces naprawdę w UTC: 31.03 22:30Z to w UTC jeszcze 31 marca.
+      expect(new Date("2026-03-31T22:30:00Z").getDate()).toBe(31);
+      setupAuthenticatedPro();
+      mockDbSelect.mockReturnValueOnce(chainMock([makeFullClient()]));
+      mockDbSelect.mockReturnValueOnce(
+        chainMock([
+          { serviceName: "Manicure", startTime: new Date("2026-03-31T22:30:00Z"), status: "completed" },
+          { serviceName: "Pedicure", startTime: new Date("2026-10-25T09:00:00Z"), status: "completed" },
+        ]),
+      );
+
+      const { status } = await parseResponse(await POST(makeRequest()));
+
+      expect(status).toBe(200);
+      expect(sentRequest(model).prompt).toContain(
+        "Ostatnie wizyty: 1.04.2026: Manicure (completed); 25.10.2026: Pedicure (completed)",
+      );
+    });
+
     it("sends only the salon line and the client label for a client without visits", async () => {
       const { status, prompt } = await callRoute({});
 

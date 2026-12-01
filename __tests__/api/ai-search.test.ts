@@ -466,6 +466,54 @@ describe("POST /api/ai/search", () => {
     expect(group.label).toBe("Uslugi");
   });
 
+  it("appointment results: date and time on the salon clock (TZ=UTC: 10:00 Warsaw → „10:00”, 00:30 → next day)", async () => {
+    vi.stubEnv("TZ", "UTC");
+    expect(new Date("2026-07-07T08:00:00Z").getHours()).toBe(8);
+    setupAuthenticatedPro();
+    useModel(
+      textModel(
+        JSON.stringify({
+          entity: "appointments",
+          filters: { nameContains: null, status: null, dateFrom: null, dateTo: null },
+          sort: "date",
+          limit: 10,
+          description: "Ostatnie wizyty",
+        }),
+      ),
+    );
+    const row = (id: string, iso: string) => ({
+      id,
+      startTime: new Date(iso),
+      status: "scheduled",
+      clientFirstName: "Anna",
+      clientLastName: "K",
+      serviceName: "Strzyzenie",
+      guestName: null,
+    });
+    mockDbSelect.mockReturnValueOnce(
+      chainMock([
+        row("a-lato", "2026-07-07T08:00:00Z"),
+        row("a-zima", "2026-01-13T09:00:00Z"),
+        row("a-29-03", "2026-03-29T08:00:00Z"),
+        row("a-25-10", "2026-10-25T09:00:00Z"),
+        row("a-granica", "2026-07-07T22:30:00Z"),
+      ]),
+    );
+
+    const { status, body } = await parseResponse(await postSearch("ostatnie wizyty"));
+
+    expect(status).toBe(200);
+    const group = (body.results as Array<{ type: string; items: Array<{ id: string; subtitle: string }> }>)[0]!;
+    expect(group.type).toBe("appointments");
+    expect(Object.fromEntries(group.items.map((i) => [i.id, i.subtitle]))).toEqual({
+      "a-lato": "07.07.2026 10:00",
+      "a-zima": "13.01.2026 10:00",
+      "a-29-03": "29.03.2026 10:00",
+      "a-25-10": "25.10.2026 10:00",
+      "a-granica": "08.07.2026 00:30",
+    });
+  });
+
   it("should return 422 when AI intent parse fails", async () => {
     setupAuthenticatedPro();
     useModel(textModel("Przepraszam, nie rozumiem tego zapytania."));

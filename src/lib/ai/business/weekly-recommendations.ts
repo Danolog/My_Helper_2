@@ -23,11 +23,11 @@ import { forSalon } from "@/lib/server/repository";
 import {
   addDaysToDayKey,
   dayKeyInSalonZone,
+  formatSalonDate,
   salonDayEnd,
   salonDayStart,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
-import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 
 export interface WeeklyRecommendation {
   id: string;
@@ -495,13 +495,11 @@ function buildWeeklyAnalysis(
 
   // Build summary
   const summary: WeeklySummary = {
-    weekStart: weekStart.toLocaleDateString("pl-PL", {
-      timeZone: SALON_TIME_ZONE,
+    weekStart: formatSalonDate(weekStart, {
       day: "numeric",
       month: "long",
     }),
-    weekEnd: weekEnd.toLocaleDateString("pl-PL", {
-      timeZone: SALON_TIME_ZONE,
+    weekEnd: formatSalonDate(weekEnd, {
       day: "numeric",
       month: "long",
       year: "numeric",

@@ -4,14 +4,21 @@
  * godzin, dni, miesięcy ani lat zegarem procesu. Serwer (Cloud Run) działa
  * w UTC, a kalendarz salonu to Europe/Warsaw — `getHours/setHours/getDay/
  * getDate/setDate/getMonth/setMonth/getFullYear/setFullYear`,
- * `new Date(rok, miesiąc, dzień)` i cięcie dnia z `toISOString()`
- * (`.split("T")[0]`, `.slice(0, 10)`, `.slice(0, 7)`) dają wynik
+ * `new Date(rok, miesiąc, dzień)` i cięcie dnia z `toISOString()` albo
+ * `toJSON()` (`.split("T")[0]`, `.split("T").at(0)`, `.slice(0, 10)`,
+ * `.slice(0, 7)`) dają wynik
  * przesunięty o 1–2 h albo o dzień (miesiąc, rok) przy granicy doby. Zamiast
  * nich: `@/lib/salon-clock` (`dayKeyInSalonZone`, `salonYearMonth`,
  * `salonDayStart/End`, `salonRangeStart/End`, `salonMonthStart`,
  * `weekdayOfDayKey`…).
  *
- * Wyjątki (BASELINE) to miejsca świadomie zostawione, każde z uzasadnieniem.
+ * Druga część: data i godzina w tekście (SMS, push, e-mail, prompt AI)
+ * formatowane bez strefy — `toLocaleDateString/toLocaleTimeString/
+ * toLocaleString` i `Intl.DateTimeFormat` bez `timeZone` w argumentach —
+ * pokazują godzinę UTC (wizyta 10:00 → „08:00” latem). Zamiast nich:
+ * `formatSalonDate/formatSalonTime/formatSalonDateTime` z `@/lib/salon-clock`.
+ *
+ * Wyjątki (BASELINE, FORMAT_BASELINE) to miejsca świadomie zostawione, każde z uzasadnieniem.
  * Liczba wystąpień w pliku jest zapadką: więcej = nowe naruszenie, mniej =
  * nieaktualny wyjątek do obniżenia albo usunięcia.
  */
@@ -29,13 +36,14 @@ const SCANNED_DIRS = ["src/app/api", "src/lib"];
  *   miesiąc, dzień w strefie procesu). Pierwszy argument może zawierać jedno
  *   wywołanie z nawiasami, np. `new Date(now.getFullYear(), …)`;
  *   `new Date(Date.UTC(y, m, d))` i `new Date(iso)` nie pasują;
- * - dzień albo miesiąc wycięty z `toISOString()` — to data UTC, nie salonu.
+ * - dzień albo miesiąc wycięty z `toISOString()` / `toJSON()` (`[0]`,
+ *   `.at(0)`, `slice/substring(0, 10|7)`) — to data UTC, nie salonu.
  */
 const PROCESS_CLOCK = new RegExp(
   [
     /\.(?:getHours|setHours|getDay|getDate|setDate|getMonth|setMonth|getFullYear|setFullYear)\(/.source,
     /new Date\(\s*[^()"'`,]+(?:\([^()]*\))?[^()"'`,]*,/.source,
-    /\.toISOString\(\)\s*\.(?:split\(\s*["'`]T["'`]\s*\)\s*\[\s*0\s*\]|(?:slice|substring)\(\s*0\s*,\s*(?:7|10)\s*\))/.source,
+    /\.(?:toISOString|toJSON)\(\)\s*\.(?:split\(\s*["'`]T["'`]\s*\)\s*(?:\[\s*0\s*\]|\.at\(\s*0\s*\))|(?:slice|substring)\(\s*0\s*,\s*(?:7|10)\s*\))/.source,
   ].join("|"),
   "g"
 );
@@ -146,6 +154,68 @@ export function findProcessClockViolations(files: Record<string, string>): strin
   return out;
 }
 
+/**
+ * Formatowanie daty do tekstu: `toLocaleDateString/toLocaleTimeString/
+ * toLocaleString` i `Intl.DateTimeFormat` (z `new` albo bez). Wywołanie bez
+ * `timeZone` w argumentach formatuje w strefie procesu, czyli w UTC.
+ * Opcje w zmiennej (`toLocaleDateString("pl-PL", OPTS)`) strażnik uzna za brak
+ * strefy — wtedy `formatSalonDate` albo `timeZone` wprost w wywołaniu.
+ */
+const DATE_FORMAT_CALL = /\.toLocale(?:Date|Time)?String\(|\bIntl\.DateTimeFormat\(/g;
+const TIME_ZONE_OPTION = /\btimeZone\s*:/;
+/** `toLocaleString` liczby (kwota, ocena) — nie data, strażnik go pomija. */
+const NUMBER_FORMAT_OPTION =
+  /\b(?:minimumFractionDigits|maximumFractionDigits|minimumIntegerDigits|style|currency|useGrouping)\s*:/;
+
+const FORMAT_BASELINE: Record<string, BaselineEntry> = {
+  "src/lib/pdf-export.ts": {
+    count: 2,
+    reason:
+      "kod przeglądarki: importują go tylko strony raportów panelu (src/app/dashboard/reports), PDF powstaje w przeglądarce w strefie użytkownika",
+  },
+  "src/app/api/subscriptions/payments/[id]/receipt/route.ts": {
+    count: 1,
+    reason:
+      "dług: daty na potwierdzeniu płatności subskrypcji bez strefy salonu; ścieżka płatności — osobny PR z Ethanem",
+  },
+};
+
+/** Tekst argumentów wywołania od nawiasu `(` pod `openParen` do pasującego `)`. */
+function callArguments(src: string, openParen: number): string {
+  let depth = 0;
+  for (let i = openParen; i < src.length; i++) {
+    if (src[i] === "(") depth++;
+    else if (src[i] === ")" && --depth === 0) return src.slice(openParen + 1, i);
+  }
+  return src.slice(openParen + 1);
+}
+
+export function countUntimedDateFormats(src: string): number {
+  const code = stripComments(src);
+  let count = 0;
+  for (const match of code.matchAll(DATE_FORMAT_CALL)) {
+    const args = callArguments(code, (match.index ?? 0) + match[0].length - 1);
+    if (TIME_ZONE_OPTION.test(args)) continue;
+    if (match[0].includes("toLocaleString") && NUMBER_FORMAT_OPTION.test(args)) continue;
+    count++;
+  }
+  return count;
+}
+
+export function findUntimedDateFormatViolations(files: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [file, src] of Object.entries(files)) {
+    const found = countUntimedDateFormats(src);
+    const allowed = FORMAT_BASELINE[file]?.count ?? 0;
+    if (found > allowed) {
+      out.push(
+        `${file}: ${found} formatowań daty bez strefy (dozwolone ${allowed}) — użyj formatSalonDate/formatSalonTime z @/lib/salon-clock`
+      );
+    }
+  }
+  return out;
+}
+
 function walk(dir: string): string[] {
   const abs = path.join(ROOT, dir);
   return fs.readdirSync(abs, { withFileTypes: true }).flatMap((e) => {
@@ -205,6 +275,9 @@ describe("strażnik zegara procesu — test kontrolny (podrzucone naruszenia są
     ["const day = d.toISOString().slice(0, 10);"],
     ["const monthKey = new Date(t).toISOString().slice(0, 7);"],
     ["const day = d.toISOString().substring(0, 10);"],
+    ['const day = d.toISOString().split("T").at(0);'],
+    ['const day = d.toJSON().slice(0, 10);'],
+    ['const day = d.toJSON().split("T")[0];'],
   ])("%s", (line) => {
     const v = findProcessClockViolations({ "src/app/api/x/route.ts": `const a = 1;\n${line}\n` });
     expect(v).toHaveLength(1);
@@ -227,10 +300,74 @@ describe("strażnik zegara procesu — test kontrolny (podrzucone naruszenia są
     ["d.getUTCMonth(); d.getUTCFullYear(); d.setUTCMonth(1); d.setUTCFullYear(2027);"],
     ["const at = d.toISOString();"],
     ["const s = d.toISOString().slice(11, 16);"],
+    ['const t = d.toISOString().split("T").at(1);'],
+    ["const at = d.toJSON();"],
     ["// komentarz: d.getHours()"],
     ["/* blok: new Date(y, m, d) */"],
     ['const url = "https://example.invalid"; // d.getDay()'],
   ])("nie łapie: %s", (code) => {
     expect(countProcessClockCalls(code)).toBe(0);
+  });
+});
+
+describe("strażnik: data i godzina w tekście serwera w strefie salonu (toLocale*String / Intl.DateTimeFormat z timeZone)", () => {
+  const sources = readSources();
+
+  it("repo: zero nowych formatowań bez strefy", () => {
+    expect(findUntimedDateFormatViolations(sources)).toEqual([]);
+  });
+
+  it("wyjątki są aktualne: liczba wystąpień równa wpisowi", () => {
+    const stale = Object.entries(FORMAT_BASELINE)
+      .filter(([file, entry]) => countUntimedDateFormats(sources[file] ?? "") !== entry.count)
+      .map(([file, entry]) => `${file}: wpis ${entry.count}, w kodzie ${countUntimedDateFormats(sources[file] ?? "")}`);
+    expect(stale).toEqual([]);
+  });
+
+  it("każdy wyjątek ma uzasadnienie", () => {
+    for (const [file, entry] of Object.entries(FORMAT_BASELINE)) {
+      expect(entry.reason.length, file).toBeGreaterThan(20);
+      expect(entry.count, file).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("strażnik formatowania daty — test kontrolny", () => {
+  it.each([
+    ['const t = d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });'],
+    ['const day = d.toLocaleDateString("pl-PL");'],
+    ["const day = d.toLocaleDateString();"],
+    ['const at = d.toLocaleString("pl-PL");'],
+    ['const f = new Intl.DateTimeFormat("pl-PL", { day: "2-digit" });'],
+    ['const f = Intl.DateTimeFormat("pl-PL");'],
+    ['const day = d.toLocaleDateString("pl-PL", {\n  weekday: "long",\n  day: "numeric",\n});'],
+    ['const s = `${d.toLocaleDateString("pl-PL")}: ${name} (${status})`;'],
+  ])("%s", (line) => {
+    const v = findUntimedDateFormatViolations({ "src/lib/x.ts": `const a = 1;\n${line}\n` });
+    expect(v).toHaveLength(1);
+    expect(v[0]).toContain("src/lib/x.ts");
+  });
+
+  it.each([
+    ['d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: SALON_TIME_ZONE });'],
+    ['d.toLocaleDateString("pl-PL", {\n  timeZone: SMS_TIME_ZONE,\n  day: "numeric",\n});'],
+    ['new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw", year: "numeric" });'],
+    ['d.toLocaleString("pl-PL", { timeZone: tz });'],
+    ['rating.toLocaleString("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });'],
+    ['amount.toLocaleString("pl-PL", { style: "currency", currency: "PLN" });'],
+    ["formatSalonDate(d); formatSalonTime(d); formatSalonDateTime(d);"],
+    ['// komentarz: d.toLocaleDateString("pl-PL")'],
+    ['/* blok: new Intl.DateTimeFormat("pl-PL") */'],
+  ])("nie łapie: %s", (code) => {
+    expect(countUntimedDateFormats(code)).toBe(0);
+  });
+
+  it("nowe wystąpienie w pliku z wyjątkiem przekracza zapadkę", () => {
+    const file = "src/lib/pdf-export.ts";
+    const src = readSources()[file]!;
+    expect(findUntimedDateFormatViolations({ [file]: src })).toEqual([]);
+    expect(
+      findUntimedDateFormatViolations({ [file]: `${src}\nconst x = new Date().toLocaleTimeString("pl-PL");\n` })
+    ).toHaveLength(1);
   });
 });

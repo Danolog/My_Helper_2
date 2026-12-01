@@ -6,11 +6,11 @@ import type { CancellationNotificationResult } from "@/lib/cancellation-notifica
 import type { RescheduleChannelStatus } from "@/lib/reschedule-notification-result";
 import { toErrorIdentity } from "@/lib/safe-error";
 import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
+import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { clients, salons, user } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
-  SMS_TIME_ZONE,
   sendAppointmentCancelledSms,
 } from "@/lib/sms";
 import { ownerTextForPush, PUSH_SALON_NAME_MAX } from "@/lib/waiting-list-message";
@@ -70,7 +70,7 @@ export interface CancelledPushContent {
 /**
  * Tytuł i treść push o odwołaniu wizyty (czysta funkcja). Nazwa salonu przez
  * `ownerTextForPush` (polskie znaki zostają, adres pomijany); dzień tygodnia,
- * data i godzina w strefie SMS_TIME_ZONE — tej samej co w SMS. Zdanie
+ * data i godzina na zegarze salonu (`formatSalonDate`/`formatSalonTime`) — tak samo jak w SMS. Zdanie
  * o zadatku według wariantu, jak w SMS; bez telefonu salonu (push otwiera
  * wizytę w aplikacji, gdzie kontakt do salonu jest na wizytówce).
  */
@@ -80,17 +80,12 @@ export function buildAppointmentCancelledPush(params: {
   depositVariant: CancellationDepositVariant;
   depositAmount: number;
 }): CancelledPushContent {
-  const formattedDate = params.startTime.toLocaleDateString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
+  const formattedDate = formatSalonDate(params.startTime, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const formattedTime = params.startTime.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.startTime);
   const salon = ownerTextForPush(params.salonName ?? "", PUSH_SALON_NAME_MAX);
   const salonPrefix = salon ? `${salon}: ` : "";
   const amount = params.depositAmount.toFixed(2);

@@ -8,6 +8,7 @@ import {
   runWithConcurrency,
   withPushDeadline,
 } from "@/lib/push-subscription";
+import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { deleteUndeliverablePushSubscriptions, getPushSubscriptionsForUser } from "@/lib/server/system";
@@ -242,10 +243,7 @@ export async function sendAppointmentReminderPush(params: {
   clientId?: string | undefined;
   appointmentId?: string | undefined;
 }): Promise<PushResult> {
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
 
   return sendPushNotification(params.userId, {
     title: `Przypomnienie o wizycie`,
@@ -276,15 +274,12 @@ export async function sendAppointmentReminder24hPush(params: {
   clientId?: string | undefined;
   appointmentId?: string | undefined;
 }): Promise<PushResult> {
-  const formattedDate = params.appointmentDate.toLocaleDateString("pl-PL", {
+  const formattedDate = formatSalonDate(params.appointmentDate, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
 
   return sendPushNotification(params.userId, {
     title: `Przypomnienie: wizyta jutro`,
