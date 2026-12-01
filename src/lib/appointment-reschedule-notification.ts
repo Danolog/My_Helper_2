@@ -18,9 +18,11 @@ import { ownerTextForPush, PUSH_SALON_NAME_MAX } from "@/lib/waiting-list-messag
 
 /**
  * Powiadomienie klienta o przeniesieniu wizyty przez salon (okno przeniesienia
- * w kalendarzu, `notifyClient` w PUT /api/appointments/[id]). Kanały: SMS na
- * numer z kartoteki klienta i push na konto klienta ze zweryfikowanym
- * e-mailem (ta sama reguła co lista oczekujących). Wołane po zatwierdzonym
+ * w kalendarzu, `notifyClient` w PUT /api/appointments/[id]). Kanały: push na
+ * konto klienta ze zweryfikowanym e-mailem (ta sama reguła co lista
+ * oczekujących) i — tylko przy `RESCHEDULE_SMS_ENABLED=true` — SMS na numer
+ * z kartoteki klienta (SMS kosztuje salon; decyzja o włączeniu należy do
+ * właściciela, więc domyślnie kanał jest wyłączony). Wołane po zatwierdzonym
  * zapisie: żaden błąd stąd nie wychodzi do trasy — wynik kanałów wraca
  * w `RescheduleNotificationResult`, a w logu zostają tylko stany kanałów
  * i identyfikator wizyty (bez numeru, e-maila i treści).
@@ -29,19 +31,42 @@ import { ownerTextForPush, PUSH_SALON_NAME_MAX } from "@/lib/waiting-list-messag
 /** Statusy wizyty, o której przeniesieniu klient dostaje wiadomość. */
 const NOTIFIABLE_STATUSES: ReadonlySet<string> = new Set(["scheduled", "confirmed"]);
 
-type SlotFields = { startTime: Date | string; employeeId: string | null };
+/** Wartość `RESCHEDULE_SMS_ENABLED`, przy której wychodzi SMS o przeniesieniu. */
+export const RESCHEDULE_SMS_ENABLED_VALUE = "true";
+
+/**
+ * Kanał SMS powiadomienia o przeniesieniu. Włączony wyłącznie przy
+ * `RESCHEDULE_SMS_ENABLED` równym dokładnie "true"; brak, pusta albo inna
+ * wartość = tylko push. Zmiana bez wdrożenia kodu: zmienna usługi.
+ */
+export function isRescheduleSmsEnabled(): boolean {
+  return process.env.RESCHEDULE_SMS_ENABLED === RESCHEDULE_SMS_ENABLED_VALUE;
+}
+
+type SlotFields = { startTime: Date | string; employeeId: string | null; clientId: string | null };
 
 /**
  * Klient do powiadomienia o przeniesieniu albo `null`. Termin liczy się jako
  * zmieniony, gdy zapisany wiersz ma inny start albo innego pracownika niż
  * przed zapisem (porównanie wartości — dialog edycji wysyła termin także przy
- * samej zmianie notatki). Wizyta bez klienta albo odwołana/zakończona — `null`.
+ * samej zmianie notatki). `null` także gdy:
+ * - wizyta nie ma klienta albo jest odwołana/zakończona;
+ * - w tym samym zapisie zmienił się klient — nowy klient nie miał tej wizyty,
+ *   więc „przeniesiona” go wprowadzi w błąd;
+ * - nowy start nie jest w przyszłości (`<= now`) — porządkowanie minionego
+ *   grafiku nie powinno wysyłać wiadomości o terminie, który już minął.
+ *   Rozstrzyga wyłącznie nowy start: wizyta z przeszłości przeniesiona na
+ *   przyszły termin to prawdziwa nadchodząca wizyta, więc klient ją dostaje.
+ * `now` jest parametrem, żeby wynik nie zależał od zegara w testach.
  */
 export function rescheduledClientId(
   before: SlotFields,
-  after: SlotFields & { clientId: string | null; status: string }
+  after: SlotFields & { status: string },
+  now: Date
 ): string | null {
   if (!after.clientId || !NOTIFIABLE_STATUSES.has(after.status)) return null;
+  if (after.clientId !== before.clientId) return null;
+  if (new Date(after.startTime).getTime() <= now.getTime()) return null;
   const startChanged = new Date(after.startTime).getTime() !== new Date(before.startTime).getTime();
   const employeeChanged = after.employeeId !== before.employeeId;
   return startChanged || employeeChanged ? after.clientId : null;
@@ -132,7 +157,7 @@ async function sendSmsChannel(
   input: RescheduleNotificationInput,
   recipient: Recipient
 ): Promise<RescheduleChannelStatus> {
-  if (!recipient.phone) return "skipped";
+  if (!isRescheduleSmsEnabled() || !recipient.phone) return "skipped";
   try {
     const result = await sendAppointmentRescheduledSms({
       clientPhone: recipient.phone,
@@ -198,7 +223,7 @@ function toResult(sms: RescheduleChannelStatus, push: RescheduleChannelStatus): 
 }
 
 /**
- * Wysyłka powiadomienia o przeniesieniu: SMS i push równolegle. Nie rzuca —
+ * Wysyłka powiadomienia o przeniesieniu: SMS (za flagą) i push równolegle. Nie rzuca —
  * błąd odczytu danych klienta daje oba kanały `failed`; klient usunięty
  * z kartoteki między zapisem a odczytem — oba `skipped`.
  */

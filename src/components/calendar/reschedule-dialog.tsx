@@ -114,7 +114,7 @@ export function RescheduleDialog({
                 onCheckedChange={(checked) => setNotifyClient(checked as boolean)}
               />
               <Label htmlFor="notify-client" className="text-sm cursor-pointer">
-                Powiadom klienta o zmianie terminu (SMS)
+                Powiadom klienta o zmianie terminu
               </Label>
             </div>
           )}

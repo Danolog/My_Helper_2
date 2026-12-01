@@ -8,9 +8,9 @@
  * Stan jednego kanału:
  * - `sent` — wiadomość przyjęta (SMS przez dostawcę albo symulację poza
  *   hostingiem, push dostarczony na co najmniej jedno urządzenie);
- * - `skipped` — kanał nie dotyczy (brak numeru, numer testowy, brak dostawcy
- *   SMS na hostingu, brak konta ze zweryfikowanym e-mailem, brak subskrypcji,
- *   moduł push wyłączony);
+ * - `skipped` — kanał nie dotyczy (SMS wyłączony flagą RESCHEDULE_SMS_ENABLED,
+ *   brak numeru, numer testowy, brak dostawcy SMS na hostingu, brak konta
+ *   ze zweryfikowanym e-mailem, brak subskrypcji, moduł push wyłączony);
  * - `failed` — próba wysyłki nie powiodła się.
  */
 export type RescheduleChannelStatus = "sent" | "skipped" | "failed";

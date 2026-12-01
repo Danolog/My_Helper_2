@@ -28,6 +28,9 @@ const serverEnvSchema = z.object({
   // AI w cenie planu (lib/features.isAIInPlanOpen). Tylko dokładnie "on"
   // otwiera AI dla salonów z pełnym dostępem; inna wartość = tylko plan Pro.
   AI_IN_PLAN: z.string().optional(),
+  // SMS o przeniesieniu wizyty (lib/appointment-reschedule-notification).
+  // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
+  RESCHEDULE_SMS_ENABLED: z.string().optional(),
 
   // Storage (sterownik: lib/storage.resolveStorageDriver)
   STORAGE_DRIVER: z.string().optional(),

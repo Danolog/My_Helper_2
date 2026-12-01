@@ -5,12 +5,14 @@
  * - Treść SMS i push: nazwa salonu, nowy dzień tygodnia, data i godzina w strefie
  *   Europe/Warsaw; SMS w GSM-7 (bez ogonków), push z polskimi znakami; nazwa
  *   wyglądająca na adres pominięta.
- * - Kiedy powiadamiać: zmiana startu albo pracownika, klient, status zaplanowany.
+ * - Kiedy powiadamiać: zmiana startu albo pracownika, ten sam klient, status
+ *   zaplanowany, nowy start w przyszłości względem `now` (parametr).
+ * - Flaga RESCHEDULE_SMS_ENABLED: tylko "true" włącza SMS, brak = tylko push.
  * - Kanały: stany sent/skipped/failed (numer testowy i brak dostawcy SMS = skipped,
  *   brak konta lub subskrypcji = skipped), błąd nie wychodzi poza funkcję.
  * - Logi: bez numeru telefonu, e-maila i treści wiadomości.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const h = vi.hoisted(() => ({
   /** Kolejne wyniki tx.select: klient, salon, konto. */
@@ -49,6 +51,7 @@ vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 
 import {
   buildAppointmentRescheduledPush,
+  isRescheduleSmsEnabled,
   notifyClientAboutReschedule,
   rescheduledClientId,
 } from "@/lib/appointment-reschedule-notification";
@@ -70,10 +73,16 @@ const INPUT = { salonId: SALON, appointmentId: APPOINTMENT, clientId: CLIENT, ne
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Kanał SMS włączony we wszystkich testach kanałów; stan wyłączony — osobny blok.
+  vi.stubEnv("RESCHEDULE_SMS_ENABLED", "true");
   h.selectResults = [];
   h.frozen.mockReturnValue(false);
   h.sendSms.mockResolvedValue({ success: true, notificationId: "n-1" });
   h.sendPush.mockResolvedValue({ success: true, sent: 1, failed: 0 });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 /** Klient z telefonem i e-mailem, salon, konto ze zweryfikowanym e-mailem. */
@@ -119,7 +128,9 @@ describe("treść wiadomości", () => {
 });
 
 describe("rescheduledClientId — kiedy powiadamiać", () => {
-  const before = { startTime: new Date("2026-12-07T09:00:00Z"), employeeId: "e-1" };
+  /** „Teraz”: 1 grudnia 2026, przed oboma terminami. */
+  const NOW = new Date("2026-12-01T12:00:00Z");
+  const before = { startTime: new Date("2026-12-07T09:00:00Z"), employeeId: "e-1", clientId: CLIENT };
   const after = (o: Record<string, unknown> = {}) => ({
     startTime: NEW_START,
     employeeId: "e-1",
@@ -128,16 +139,69 @@ describe("rescheduledClientId — kiedy powiadamiać", () => {
     ...o,
   });
 
-  it("nowy start → klient", () => expect(rescheduledClientId(before, after())).toBe(CLIENT));
+  it("nowy start → klient", () => expect(rescheduledClientId(before, after(), NOW)).toBe(CLIENT));
   it("nowy pracownik przy tym samym starcie → klient", () =>
-    expect(rescheduledClientId(before, after({ startTime: before.startTime, employeeId: "e-2" }))).toBe(CLIENT));
-  it("wizyta potwierdzona → klient", () => expect(rescheduledClientId(before, after({ status: "confirmed" }))).toBe(CLIENT));
+    expect(rescheduledClientId(before, after({ startTime: before.startTime, employeeId: "e-2" }), NOW)).toBe(CLIENT));
+  it("wizyta potwierdzona → klient", () => expect(rescheduledClientId(before, after({ status: "confirmed" }), NOW)).toBe(CLIENT));
   it("start jako tekst ISO równy dacie → bez zmiany", () =>
-    expect(rescheduledClientId(before, after({ startTime: before.startTime.toISOString() }))).toBeNull());
-  it("bez klienta → null", () => expect(rescheduledClientId(before, after({ clientId: null }))).toBeNull());
+    expect(rescheduledClientId(before, after({ startTime: before.startTime.toISOString() }), NOW)).toBeNull());
+  it("bez klienta → null", () => expect(rescheduledClientId(before, after({ clientId: null }), NOW)).toBeNull());
   it.each(["cancelled", "completed", "no_show"])("status %s → null", (status) =>
-    expect(rescheduledClientId(before, after({ status }))).toBeNull()
+    expect(rescheduledClientId(before, after({ status }), NOW)).toBeNull()
   );
+
+  it("nowy start w przeszłości → null", () =>
+    expect(rescheduledClientId(before, after({ startTime: new Date("2026-11-30T13:30:00Z") }), NOW)).toBeNull());
+  it("nowy start równy „teraz” → null (granica)", () =>
+    expect(rescheduledClientId(before, after({ startTime: NOW }), NOW)).toBeNull());
+  it("nowy start minutę po „teraz” → klient", () =>
+    expect(rescheduledClientId(before, after({ startTime: new Date(NOW.getTime() + 60_000) }), NOW)).toBe(CLIENT));
+  it("wizyta z przeszłości przeniesiona na przyszły termin → klient", () => {
+    const past = { ...before, startTime: new Date("2026-11-30T09:00:00Z") };
+    expect(rescheduledClientId(past, after(), NOW)).toBe(CLIENT);
+  });
+  it("wizyta z przeszłości przesunięta w przeszłości (porządkowanie grafiku) → null", () => {
+    const past = { ...before, startTime: new Date("2026-11-30T09:00:00Z") };
+    expect(rescheduledClientId(past, after({ startTime: new Date("2026-11-30T10:00:00Z"), employeeId: "e-2" }), NOW)).toBeNull();
+  });
+  it("zmiana klienta w tym samym zapisie → null", () =>
+    expect(rescheduledClientId(before, after({ clientId: "44444444-4444-4444-8444-444444444444" }), NOW)).toBeNull());
+  it("klient dopisany do wizyty bez klienta → null", () =>
+    expect(rescheduledClientId({ ...before, clientId: null }, after(), NOW)).toBeNull());
+});
+
+describe("RESCHEDULE_SMS_ENABLED — kanał SMS za flagą", () => {
+  it.each([[undefined], [""], ["false"], ["TRUE"], ["1"], ["on"]])("wartość %j → SMS wyłączony", (value) => {
+    vi.stubEnv("RESCHEDULE_SMS_ENABLED", value);
+    expect(isRescheduleSmsEnabled()).toBe(false);
+  });
+
+  it('"true" → SMS włączony', () => {
+    vi.stubEnv("RESCHEDULE_SMS_ENABLED", "true");
+    expect(isRescheduleSmsEnabled()).toBe(true);
+  });
+
+  it("brak zmiennej → bez wywołania SMS, push wysłany", async () => {
+    vi.stubEnv("RESCHEDULE_SMS_ENABLED", undefined);
+    queueRecipient();
+    await expect(notifyClientAboutReschedule(INPUT)).resolves.toEqual({ notified: true, sms: "skipped", push: "sent" });
+    expect(h.sendSms).not.toHaveBeenCalled();
+    expect(h.sendPush).toHaveBeenCalledTimes(1);
+  });
+
+  it("brak zmiennej i brak konta push → nikt nie powiadomiony, bez SMS", async () => {
+    vi.stubEnv("RESCHEDULE_SMS_ENABLED", undefined);
+    queueRecipient({ phone: PHONE, email: EMAIL }, []);
+    await expect(notifyClientAboutReschedule(INPUT)).resolves.toEqual({ notified: false, sms: "skipped", push: "skipped" });
+    expect(h.sendSms).not.toHaveBeenCalled();
+  });
+
+  it('"true" → SMS wysłany obok push', async () => {
+    vi.stubEnv("RESCHEDULE_SMS_ENABLED", "true");
+    queueRecipient();
+    await expect(notifyClientAboutReschedule(INPUT)).resolves.toEqual({ notified: true, sms: "sent", push: "sent" });
+    expect(h.sendSms).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("notifyClientAboutReschedule — kanały", () => {

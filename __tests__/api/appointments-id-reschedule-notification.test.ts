@@ -2,7 +2,8 @@
  * PUT /api/appointments/[id] z `notifyClient` — powiadomienie klienta o przeniesieniu.
  *
  * - Wysyłka po udanym zapisie, tylko gdy zapisany wiersz ma inny start albo
- *   pracownika, ma klienta i jest zaplanowany; argumenty z zapisanego wiersza.
+ *   pracownika, tego samego klienta, jest zaplanowany i zaczyna się po „teraz”
+ *   (zegar zamrożony na NOW); argumenty z zapisanego wiersza.
  * - Bez flagi (dialog edycji, notatki) — bez wysyłki i bez pola `clientNotification`.
  * - Wynik wysyłki (także rzucony błąd) nie zmienia odpowiedzi 200.
  * - Flaga inna niż boolean → 400; 401, 403, 404 i 409 — bez wysyłki.
@@ -10,7 +11,7 @@
  * Atrapą jest baza (forSalon), sesja, kontekst salonu i sama wysyłka
  * (`notifyClientAboutReschedule`); `rescheduledClientId` jest prawdziwy.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextResponse } from "next/server";
 import { createMockRequest, createRouteParams, makeAppointment, parseResponse } from "./helpers";
 
@@ -19,6 +20,7 @@ const APPOINTMENT = "66666666-6666-4666-8666-666666666666";
 const EMPLOYEE = "22222222-2222-4222-8222-222222222222";
 const OTHER_EMPLOYEE = "77777777-7777-4777-8777-777777777777";
 const CLIENT = "33333333-3333-4333-8333-333333333333";
+const OTHER_CLIENT = "44444444-4444-4444-8444-444444444444";
 
 const h = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -87,6 +89,11 @@ const OLD_END = "2026-12-07T10:00:00.000Z";
 const NEW_START = "2026-12-08T13:30:00.000Z";
 const NEW_END = "2026-12-08T14:30:00.000Z";
 
+/** „Teraz” w trasie: przed OLD_START i NEW_START. */
+const NOW = new Date("2026-12-01T12:00:00.000Z");
+const PAST_START = "2026-11-30T09:00:00.000Z";
+const PAST_END = "2026-11-30T10:00:00.000Z";
+
 const SENT = { notified: true, sms: "sent", push: "skipped" };
 
 const existing = (overrides: Record<string, unknown> = {}) =>
@@ -120,6 +127,9 @@ type Body = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Tylko Date: trasa liczy „teraz” przez new Date(); timery i mikrozadania bez zmian.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   h.auth.mockResolvedValue(AUTH);
   h.salonCtx.mockResolvedValue(OWNER_CTX);
   h.refs.mockResolvedValue(null);
@@ -127,6 +137,10 @@ beforeEach(() => {
   h.selectResults = [];
   h.updated = [savedRow()];
   h.notify.mockResolvedValue(SENT);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("PUT /api/appointments/[id] — powiadomienie o przeniesieniu (200)", () => {
@@ -194,6 +208,40 @@ describe("PUT /api/appointments/[id] — powiadomienie o przeniesieniu (200)", (
     h.updated = [savedRow({ clientId: null })];
     const { status, body } = await parseResponse<Body>(
       await put({ startTime: NEW_START, endTime: NEW_END, notifyClient: true })
+    );
+
+    expect(status).toBe(200);
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(body.clientNotification).toBeNull();
+  });
+
+  it("nowy start w przeszłości → bez wysyłki, clientNotification: null", async () => {
+    h.updated = [savedRow({ startTime: new Date(PAST_START), endTime: new Date(PAST_END) })];
+    const { status, body } = await parseResponse<Body>(
+      await put({ startTime: PAST_START, endTime: PAST_END, employeeId: EMPLOYEE, notifyClient: true })
+    );
+
+    expect(status).toBe(200);
+    expect(h.notify).not.toHaveBeenCalled();
+    expect(body.clientNotification).toBeNull();
+  });
+
+  it("wizyta z przeszłości przeniesiona na przyszły termin → wysyłka", async () => {
+    h.findOne.mockResolvedValue(existing({ startTime: new Date(PAST_START), endTime: new Date(PAST_END) }));
+    const { status, body } = await parseResponse<Body>(
+      await put({ startTime: NEW_START, endTime: NEW_END, employeeId: EMPLOYEE, notifyClient: true })
+    );
+
+    expect(status).toBe(200);
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ newStartTime: new Date(NEW_START) }));
+    expect(body.clientNotification).toEqual(SENT);
+  });
+
+  it("zmiana klienta w tym samym żądaniu → bez wysyłki, clientNotification: null", async () => {
+    h.updated = [savedRow({ clientId: OTHER_CLIENT })];
+    const { status, body } = await parseResponse<Body>(
+      await put({ startTime: NEW_START, endTime: NEW_END, employeeId: EMPLOYEE, clientId: OTHER_CLIENT, notifyClient: true })
     );
 
     expect(status).toBe(200);

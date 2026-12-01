@@ -598,12 +598,13 @@ export async function PUT(
 
     // Powiadomienie klienta o nowym terminie (okno przeniesienia, `notifyClient`):
     // po zatwierdzonym zapisie, tylko gdy zapisany wiersz ma inny start albo
-    // pracownika, ma klienta i jest zaplanowany. Przeniesienie jest już zapisane,
+    // pracownika, ma tego samego klienta, jest zaplanowany i zaczyna się
+    // w przyszłości (rescheduledClientId). Przeniesienie jest już zapisane,
     // więc wynik wysyłki nie zmienia odpowiedzi 200 — trafia do
     // `clientNotification` (i do logu). Pole tylko przy zamówionym powiadomieniu.
     let clientNotification: RescheduleNotificationResult | null = null;
     const notifiedClientId =
-      notifyClient === true && updatedAppointment ? rescheduledClientId(existing, updatedAppointment) : null;
+      notifyClient === true && updatedAppointment ? rescheduledClientId(existing, updatedAppointment, new Date()) : null;
     if (notifiedClientId && updatedAppointment) {
       try {
         clientNotification = await notifyClientAboutReschedule({
