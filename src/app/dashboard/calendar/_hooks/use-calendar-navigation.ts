@@ -171,6 +171,10 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
   const handleDrop = useCallback((employeeId: string, time: Date) => {
     setDraggedEvent((current) => {
       if (!current) return current;
+      // Dropped back where it started (a short drag over its own card): nothing to move
+      if (current.employeeId === employeeId && new Date(current.start).getTime() === time.getTime()) {
+        return null;
+      }
       setPendingReschedule({
         event: current,
         newStartTime: time,

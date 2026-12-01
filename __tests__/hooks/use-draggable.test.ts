@@ -25,23 +25,6 @@ function makeDragEvent(
 }
 
 /**
- * Creates a minimal synthetic TouchEvent with touches[0].
- */
-function makeTouchEvent(
-  overrides: Partial<{ clientX: number; clientY: number }> = {}
-) {
-  return {
-    stopPropagation: vi.fn(),
-    touches: [
-      {
-        clientX: overrides.clientX ?? 50,
-        clientY: overrides.clientY ?? 75,
-      },
-    ],
-  } as unknown as React.TouchEvent;
-}
-
-/**
  * Creates a minimal MouseEvent (no dataTransfer, has clientX/clientY).
  */
 function makeMouseEvent(
@@ -74,8 +57,6 @@ describe("useDraggable", () => {
     expect(result.current.dragProps.draggable).toBe(true);
     expect(typeof result.current.dragProps.onDragStart).toBe("function");
     expect(typeof result.current.dragProps.onDragEnd).toBe("function");
-    expect(typeof result.current.dragProps.onTouchStart).toBe("function");
-    expect(typeof result.current.dragProps.onTouchEnd).toBe("function");
   });
 
   // --- Happy path: native drag events ---
@@ -119,37 +100,13 @@ describe("useDraggable", () => {
     expect(result.current.isDragging).toBe(false);
   });
 
-  // --- Touch events ---
+  // --- Touch: no fake drag ---
 
-  it("should set isDragging=true on touch start", () => {
-    const { result } = renderHook(() => useDraggable());
-    const event = makeTouchEvent({ clientX: 50, clientY: 75 });
-
-    act(() => {
-      result.current.dragProps.onTouchStart(event);
-    });
-
-    expect(result.current.isDragging).toBe(true);
-    expect(event.stopPropagation).toHaveBeenCalled();
-  });
-
-  it("should set isDragging=false on touch end", () => {
+  it("should not attach touch handlers (a tap or scroll must not start a drag)", () => {
     const { result } = renderHook(() => useDraggable());
 
-    act(() => {
-      result.current.dragProps.onTouchStart(makeTouchEvent());
-    });
-    expect(result.current.isDragging).toBe(true);
-
-    // Touch end events typically have no touches
-    const endEvent = {
-      stopPropagation: vi.fn(),
-    } as unknown as React.TouchEvent;
-
-    act(() => {
-      result.current.dragProps.onTouchEnd(endEvent);
-    });
-    expect(result.current.isDragging).toBe(false);
+    expect(result.current.dragProps).not.toHaveProperty("onTouchStart");
+    expect(result.current.dragProps).not.toHaveProperty("onTouchEnd");
   });
 
   // --- Mouse events (no dataTransfer) ---
@@ -159,7 +116,7 @@ describe("useDraggable", () => {
     const event = makeMouseEvent({ clientX: 30, clientY: 40 });
 
     act(() => {
-      // Cast needed because dragProps types expect DragEvent/TouchEvent
+      // Cast needed because dragProps types expect DragEvent
       (result.current.dragProps.onDragStart as (e: React.MouseEvent) => void)(
         event
       );

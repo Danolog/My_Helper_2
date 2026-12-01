@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { getWeekDays, isSameDay } from "@/lib/date-utils";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
+import { getDropSlotIndex } from "./drop-slot";
 import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
-import { getFreeEmployeeIds, isSlotPast } from "./slot-availability";
+import { getFreeEmployeeIds, isSlotPast, isWithinWorkingHours } from "./slot-availability";
 
 interface WeekTimeGridProps {
   weekStart: Date;
@@ -25,6 +26,15 @@ interface WeekTimeGridProps {
    */
   onSlotClick?: (time: Date, employeeId?: string) => void;
   colorMode?: "employee" | "status";
+  /**
+   * Drag and drop reschedule. A day column mixes employees, so a drop keeps the dragged
+   * appointment's employee and changes only the day and time. Without these the cards
+   * still render, but nothing takes a drop.
+   */
+  onDragStart?: (event: CalendarEvent) => void;
+  onDragEnd?: () => void;
+  onDrop?: (employeeId: string, time: Date) => void;
+  draggedEvent?: CalendarEvent | null;
   startHour?: number;
   endHour?: number;
   slotDuration?: number;
@@ -32,8 +42,8 @@ interface WeekTimeGridProps {
 
 const DAY_NAMES = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Ndz"];
 
-// Noop drag handlers for CalendarEventComponent (drag disabled in week view). Module-level, so
-// they keep their identity across renders and the memoised event component can skip re-renders.
+// Fallback drag handlers when the parent passes none. Module-level, so they keep their identity
+// across renders and the memoised event component can skip re-renders.
 const noopDragStart = () => {};
 const noopDragEnd = () => {};
 
@@ -49,6 +59,10 @@ export function WeekTimeGrid({
   onDayClick,
   onSlotClick,
   colorMode = "status",
+  onDragStart = noopDragStart,
+  onDragEnd = noopDragEnd,
+  onDrop,
+  draggedEvent = null,
   startHour = 8,
   endHour = 20,
   slotDuration = 30,
@@ -195,6 +209,58 @@ export function WeekTimeGrid({
     }
   };
 
+  // Slot highlighted under a dragged appointment (hover styles do not apply during a native drag)
+  const [dropTarget, setDropTarget] = useState<{ dayIdx: number; index: number } | null>(null);
+
+  // The day column takes the drop (a card covering the slot still gives the slot under the
+  // pointer). The appointment keeps its employee, so the day view's rules are checked for
+  // that employee: working hours (a day off included) and their time blocks.
+  const getDropTime = (e: React.DragEvent<HTMLElement>, day: Date, dayBlocks: TimeBlock[]) => {
+    if (!draggedEvent || !onDrop) return null;
+    const index = getDropSlotIndex(e, slotHeight, timeSlots.length);
+    const slot = index === null ? undefined : timeSlots[index];
+    if (index === null || !slot) return null;
+    const time = new Date(day);
+    time.setHours(slot.time.getHours(), slot.time.getMinutes(), 0, 0);
+    const end = time.getTime() + slotDuration * 60 * 1000;
+    const employeeId = draggedEvent.employeeId;
+    const blocked = dayBlocks.some(
+      (b) =>
+        b.employeeId === employeeId &&
+        new Date(b.startTime).getTime() < end &&
+        new Date(b.endTime).getTime() > time.getTime()
+    );
+    if (blocked || !isWithinWorkingHours(employeeId, time, workSchedules)) return null;
+    return { index, time, employeeId };
+  };
+
+  const handleColumnDragOver = (e: React.DragEvent<HTMLElement>, day: Date, dayIdx: number, dayBlocks: TimeBlock[]) => {
+    const drop = getDropTime(e, day, dayBlocks);
+    if (!drop) {
+      if (dropTarget) setDropTarget(null);
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    if (dropTarget?.dayIdx !== dayIdx || dropTarget.index !== drop.index) {
+      setDropTarget({ dayIdx, index: drop.index });
+    }
+  };
+
+  const handleColumnDragLeave = (e: React.DragEvent<HTMLElement>) => {
+    // Leaving for a child (slot, card) is not leaving the column
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+    setDropTarget(null);
+  };
+
+  const handleColumnDrop = (e: React.DragEvent<HTMLElement>, day: Date, dayBlocks: TimeBlock[]) => {
+    const drop = getDropTime(e, day, dayBlocks);
+    setDropTarget(null);
+    if (!drop || !onDrop) return;
+    e.preventDefault();
+    onDrop(drop.employeeId, drop.time);
+  };
+
   // Overlap layout algorithm: assign column index to overlapping events
   const layoutEvents = (dayEvents: CalendarEvent[]) => {
     if (dayEvents.length === 0) return [];
@@ -330,6 +396,9 @@ export function WeekTimeGrid({
               className={`flex-1 min-w-[120px] border-r border-border last:border-r-0 relative ${
                 isToday ? "bg-primary/5" : ""
               }`}
+              onDragOver={(e) => handleColumnDragOver(e, day, dayIdx, dayBlocks)}
+              onDragLeave={handleColumnDragLeave}
+              onDrop={(e) => handleColumnDrop(e, day, dayBlocks)}
             >
               {/* Slot backgrounds */}
               {timeSlots.map((slot, idx) => {
@@ -338,20 +407,23 @@ export function WeekTimeGrid({
                 const slotTime = new Date(day);
                 slotTime.setHours(slot.time.getHours(), slot.time.getMinutes(), 0, 0);
                 // Past slots skip the per-employee check entirely
+                // Not during a drag, as in the day view: the end of a drag never doubles as a click
                 const freeIds =
-                  onSlotClick && !isSlotPast(slotTime, slotDuration, today, renderNow)
+                  onSlotClick && !draggedEvent && !isSlotPast(slotTime, slotDuration, today, renderNow)
                     ? getSlotFreeEmployeeIds(dayEvents, dayBlocks, slotTime)
                     : [];
                 const canQuickAdd = freeIds.length > 0;
                 const soleFree = freeIds.length === 1 ? employeesById.get(freeIds[0]!) : undefined;
                 const dayLabel = `${DAY_NAMES[dayIdx]} ${day.getDate()}.${String(day.getMonth() + 1).padStart(2, "0")}`;
                 const who = soleFree ? `${soleFree.firstName} ${soleFree.lastName}, ` : "";
+                const isDropTarget =
+                  Boolean(draggedEvent) && dropTarget?.dayIdx === dayIdx && dropTarget.index === idx;
                 return (
                   <div
                     key={idx}
                     className={`border-b border-border last:border-b-0 ${
                       outside ? "bg-muted/40" : ""
-                    } ${
+                    } ${isDropTarget ? "bg-primary/15" : ""} ${
                       canQuickAdd
                         ? "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                         : ""
@@ -367,6 +439,8 @@ export function WeekTimeGrid({
                         }
                       : {})}
                     data-time={slotTime.toISOString()}
+                    data-slot-index={idx}
+                    data-drop-target={isDropTarget ? "true" : undefined}
                     data-quick-add={canQuickAdd ? "true" : undefined}
                   >
                     {outside && (
@@ -440,8 +514,8 @@ export function WeekTimeGrid({
                   >
                     <CalendarEventComponent
                       event={event}
-                      onDragStart={noopDragStart}
-                      onDragEnd={noopDragEnd}
+                      onDragStart={onDragStart}
+                      onDragEnd={onDragEnd}
                       onClick={onEventClick}
                       {...(onEventCancel ? { onCancel: onEventCancel } : {})}
                       {...(onEventComplete ? { onComplete: onEventComplete } : {})}
