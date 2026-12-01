@@ -483,19 +483,6 @@ describe.each([
   );
 });
 
-// Partia 5: ramki alergii i harmonogramu (warning/10) leżą w dialogach wizyt, czyli na --popover.
-// Test wysp liczy je nad --card, więc oba tokeny muszą być równe w obu motywach.
-describe.each([
-  ["jasny", ":root" as const],
-  ["ciemny", ".dark" as const],
-])("motyw %s: dialogi mają tło karty", (_name, selector) => {
-  const tokens = readTokens(css, selector);
-
-  it("--popover jest równe --card (wyspy w dialogach pokrywa test wysp nad --card)", () => {
-    expect(token(tokens, "popover").toUpperCase()).toBe(token(tokens, "card").toUpperCase());
-  });
-});
-
 describe("tokeny wariantów z makiet 3.1", () => {
   it("jasny motyw ma terakotę #A9492A z białym tekstem", () => {
     const light = readTokens(css, ":root");

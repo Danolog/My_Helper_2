@@ -59,9 +59,9 @@ export function ScheduleGrid({
               <button
                 type="button"
                 onClick={() => onDayOffToggle(day.dayOfWeek)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                className={`px-3 py-1 rounded-full border text-xs font-medium transition-opacity hover:opacity-80 ${
                   day.isDayOff
-                    ? "bg-muted text-muted-foreground hover:bg-muted"
+                    ? "bg-muted text-muted-foreground"
                     : TINT_BADGE.success
                 }`}
               >
