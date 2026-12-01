@@ -8,7 +8,7 @@
  * brutto licznik i dzielnik są podwojone), więc połówka grosza jest
  * zaokrąglana w górę.
  */
-import { DEFAULT_VAT_RATE } from "@/lib/constants";
+import { DEFAULT_VAT_RATE, PLANS } from "@/lib/constants";
 
 const NET_PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
 
@@ -86,4 +86,24 @@ export function planGrossText(
   rate: number = DEFAULT_VAT_RATE
 ): string {
   return `${formatZl(grossGrosze(price, rate))} brutto`;
+}
+
+/**
+ * Cena netto planu do pokazania w interfejsie, w kształcie kolumny
+ * `subscription_plans.price_monthly` (napis z dwoma miejscami po przecinku).
+ * Dla planów z `PLANS` zawsze cena z kodu — `stored` jest ignorowane, bo
+ * wiersz założony wcześniej przez `ensurePlansExist()` (`ON CONFLICT DO
+ * NOTHING`) zachowuje cenę z chwili założenia. Plan o nieznanym slugu
+ * zachowuje cenę z bazy. Ten sam wzorzec co `featuresFor()`.
+ *
+ * Tylko do wyświetlania: trasy płatności nadal czytają cenę z bazy.
+ *
+ * `Object.hasOwn`, nie `in`: operator `in` uznaje też nazwy odziedziczone
+ * (`"constructor"`, `"toString"`) za znane plany.
+ */
+export function priceFor(slug: string, stored: string): string {
+  if (Object.hasOwn(PLANS, slug)) {
+    return PLANS[slug as keyof typeof PLANS].priceMonthly.toFixed(2);
+  }
+  return stored;
 }

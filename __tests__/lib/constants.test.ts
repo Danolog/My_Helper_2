@@ -23,8 +23,8 @@ describe("constants", () => {
       expect(PLANS.pro).toBeDefined();
       expect(PLANS.pro.slug).toBe("pro");
       expect(PLANS.pro.name).toBe("Pro");
-      expect(PLANS.pro.priceMonthly).toBe(149);
-      expect(PLANS.pro.priceLabel).toBe("149 PLN/mies.");
+      expect(PLANS.pro.priceMonthly).toBe(79);
+      expect(PLANS.pro.priceLabel).toBe("79 PLN/mies.");
     });
 
     it("should have pro plan priced higher than basic plan", () => {

@@ -37,6 +37,7 @@ import * as weMissYou from "@/app/api/notifications/we-miss-you/route";
 import * as smsCron from "@/app/api/cron/sms-reminders/route";
 import * as reminders from "@/app/api/reminders/appointment/route";
 import { logger } from "@/lib/logger";
+import { dayKeyInSalonZone } from "@/lib/salon-clock";
 import { appointments, clients, employees, notifications, products, salons, services, user } from "@/lib/schema";
 import { createMockRequest, parseResponse } from "../api/helpers";
 
@@ -177,9 +178,9 @@ suite("P5a-2: trasy z sekretem crona — salony A i B, prawdziwy Postgres", () =
     ids.svcA = sa!.id;
     ids.svcB = sb!.id;
 
-    // Urodziny „dziś” liczone jak w trasie (strefa procesu).
-    const now = new Date();
-    const bday = `1990-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    // Urodziny „dziś” liczone jak w trasie: dzień salonu (Europe/Warsaw), nie strefa procesu —
+    // w CI (UTC) między 23:00 a 24:00 UTC oba dni się różnią.
+    const bday = `1990${dayKeyInSalonZone(new Date()).slice(4)}`;
     const old = new Date(Date.now() - 60 * DAY_MS);
     const [ia] = await db
       .insert(clients)
