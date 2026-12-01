@@ -2,8 +2,8 @@
  * Wygląd komunikatu o okresie próbnym (baner na stronie głównej panelu i ramka
  * w panelu subskrypcji) na tokenach motywu: jasny „Pracownia” i ciemny „Wieczór”.
  *
- * - zwykły stan: powierzchnia --accent z tekstem --accent-foreground i terakotowym
- *   paskiem z lewej (--primary), czytelna na ciepłym tle strony;
+ * - zwykły stan: terakotowa powierzchnia --primary/15 (odcina się od tła strony,
+ *   samo --accent zlewało się z nim) z tekstem --accent-foreground i paskiem z lewej;
  * - ostatnie dni (`isNearEnd`): wyspa --warning/10 z grubą ramką --warning,
  *   nagłówek w kolorze ostrzeżenia, treść w --foreground — wyraźniejsza niż zwykły stan.
  *
@@ -25,7 +25,7 @@ export interface TrialTone {
 
 export const TRIAL_TONES = {
   normal: {
-    surface: "bg-accent border border-primary/30 border-l-4 border-l-primary",
+    surface: "bg-primary/15 border border-primary/50 border-l-4 border-l-primary",
     icon: "text-primary",
     title: "text-accent-foreground",
     body: "text-accent-foreground",

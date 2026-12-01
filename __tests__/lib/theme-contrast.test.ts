@@ -488,7 +488,7 @@ describe.each([
 });
 
 // Komunikat okresu próbnego (baner panelu i ramka w subskrypcji): zwykły stan to tekst
-// --accent-foreground na pełnym --accent, ostatnie dni to wyspa warning/10 nad tłem strony
+// --accent-foreground na wyspie primary/15 (samo --accent zlewało się z tłem strony), ostatnie dni to wyspa warning/10 nad tłem strony
 // albo kartą z nagłówkiem --warning i treścią --foreground. Test czyta klasy TRIAL_TONES.
 describe.each([
   ["jasny", ":root" as const],
@@ -501,12 +501,18 @@ describe.each([
     return m![1]!;
   };
 
-  it("zwykły stan: nagłówek i treść na pełnym --accent ≥ 4,5:1", () => {
-    expect(TRIAL_TONES.normal.surface).toMatch(/(^|\s)bg-accent(\s|$)/);
+  it.each(["background", "card"])("zwykły stan: nagłówek i treść na primary/15 nad --%s ≥ 4,5:1", (surface) => {
+    expect(TRIAL_TONES.normal.surface).toMatch(/(^|\s)bg-primary\/15(\s|$)/);
+    const island = mixHex(token(tokens, "primary"), 0.15, token(tokens, surface));
     for (const part of [TRIAL_TONES.normal.title, TRIAL_TONES.normal.body]) {
-      const ratio = contrastRatio(token(tokens, textToken(part)), token(tokens, "accent"));
+      const ratio = contrastRatio(token(tokens, textToken(part)), island);
       expect(ratio, `${part}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
     }
+  });
+
+  it("zwykły stan: tło banera odcina się od tła strony (≥ 1,2:1)", () => {
+    const island = mixHex(token(tokens, "primary"), 0.15, token(tokens, "background"));
+    expect(contrastRatio(island, token(tokens, "background"))).toBeGreaterThanOrEqual(1.2);
   });
 
   it.each(["background", "card"])("ostatnie dni: nagłówek i treść na warning/10 nad --%s ≥ 4,5:1", (surface) => {

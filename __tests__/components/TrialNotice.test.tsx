@@ -283,7 +283,7 @@ describe("TrialNotice — wygląd na tokenach motywu", () => {
 
     const notice = screen.getByTestId("trial-notice");
     expect(notice).toHaveAttribute("data-tone", "normal");
-    expect(notice.className).toContain("bg-accent");
+    expect(notice.className).toContain("bg-primary/15");
     expect(notice.className).toContain("border-l-primary");
     expect(notice.outerHTML).not.toMatch(/\b(?:bg|text|border)-(?:blue|amber|indigo)-\d/);
   });
