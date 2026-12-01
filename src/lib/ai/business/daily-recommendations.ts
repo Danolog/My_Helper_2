@@ -18,6 +18,14 @@ import {
   reviews,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  addDaysToDayKey,
+  dayKeyInSalonZone,
+  minutesOfDayInSalonZone,
+  salonDayStart,
+  weekdayOfDayKey,
+} from "@/lib/salon-clock";
+import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 
 export interface DailyRecommendation {
   id: string;
@@ -61,29 +69,24 @@ const DAY_NAMES = [
   "Sobota",
 ];
 
-/** Granice czasowe jutrzejszego dnia + jego nazwa i numer dnia tygodnia. */
-function getDailyDateBoundaries(now: Date) {
-  // Calculate tomorrow's date range
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStart = new Date(
-    tomorrow.getFullYear(),
-    tomorrow.getMonth(),
-    tomorrow.getDate(),
-    0,
-    0,
-    0
-  );
+const MINUTES_PER_HOUR = 60;
+
+/**
+ * Granice czasowe jutrzejszego dnia + jego nazwa i numer dnia tygodnia.
+ *
+ * „Jutro” to następny dzień w kalendarzu salonu (Europe/Warsaw), a nie procesu:
+ * serwer działa w UTC, więc o 00:30 w Warszawie UTC jest jeszcze wczoraj.
+ * Doba trwa od północy salonu do ostatniej milisekundy przed następną północą —
+ * w dni zmiany czasu 23 albo 25 godzin.
+ */
+export function getDailyDateBoundaries(now: Date) {
+  const tomorrowKey = addDaysToDayKey(dayKeyInSalonZone(now), 1);
+  const tomorrowStart = salonDayStart(tomorrowKey);
   const tomorrowEnd = new Date(
-    tomorrow.getFullYear(),
-    tomorrow.getMonth(),
-    tomorrow.getDate(),
-    23,
-    59,
-    59
+    salonDayStart(addDaysToDayKey(tomorrowKey, 1)).getTime() - 1
   );
 
-  const tomorrowDayOfWeek = tomorrowStart.getDay(); // 0=Sunday
+  const tomorrowDayOfWeek = weekdayOfDayKey(tomorrowKey); // 0=Sunday
   const tomorrowDayName = DAY_NAMES[tomorrowDayOfWeek]!;
 
   return { now, tomorrowStart, tomorrowEnd, tomorrowDayOfWeek, tomorrowDayName };
@@ -299,7 +302,7 @@ function buildDailyAnalysis(
     return date.toLocaleTimeString("pl-PL", {
       hour: "2-digit",
       minute: "2-digit",
-      timeZone: "Europe/Warsaw",
+      timeZone: SALON_TIME_ZONE,
     });
   };
 
@@ -308,6 +311,7 @@ function buildDailyAnalysis(
       day: "numeric",
       month: "long",
       year: "numeric",
+      timeZone: SALON_TIME_ZONE,
     }),
     dayOfWeek: tomorrowDayName,
     totalAppointments: tomorrowAppointments.length,
@@ -566,7 +570,10 @@ function buildDailyAnalysis(
   if (tomorrowAppointments.length >= 3) {
     const hourBuckets: Record<number, number> = {};
     for (const apt of tomorrowAppointments) {
-      const hour = apt.startTime.getHours();
+      // Godzina na zegarze salonu; getHours() na serwerze dałby godzinę UTC.
+      const hour = Math.floor(
+        minutesOfDayInSalonZone(apt.startTime) / MINUTES_PER_HOUR
+      );
       hourBuckets[hour] = (hourBuckets[hour] || 0) + 1;
     }
 

@@ -11,6 +11,14 @@ import {
   timeBlocks,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  addDaysToDayKey,
+  dayKeyInSalonZone,
+  isValidDayKey,
+  salonWallClockToInstant,
+  weekdayOfDayKey,
+} from "@/lib/salon-clock";
+
 /**
  * Parses a time string like "09:00" into total minutes since midnight.
  */
@@ -63,6 +71,17 @@ export async function GET(request: Request) {
       : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const endDate = dateTo ? new Date(dateTo) : new Date();
     endDate.setHours(23, 59, 59, 999);
+
+    // Dni raportu w kalendarzu salonu. Data z formularza („YYYY-MM-DD”) jest
+    // dniem salonu wprost; inna postać daty albo brak parametru → dzień, który
+    // trwa w salonie w tej chwili. Z `endDate` nie liczymy: przesunięte
+    // setHours w strefie procesu (UTC) wypada już następnego dnia w Warszawie.
+    const firstDayKey =
+      dateFrom && isValidDayKey(dateFrom) ? dateFrom : dayKeyInSalonZone(startDate);
+    const lastDayKey =
+      dateTo && isValidDayKey(dateTo)
+        ? dateTo
+        : dayKeyInSalonZone(dateTo ? new Date(dateTo) : new Date());
 
     // 1. Get all active employees for the salon
     const activeEmployees = await forSalon(salonId).raw((tx) =>
@@ -205,12 +224,15 @@ export async function GET(request: Request) {
       const empBlocks = blocksByEmployee[emp.id] || [];
       const empAppointments = appointmentsByEmployee[emp.id] || [];
 
-      // Calculate available hours by iterating through each day in the range
+      // Calculate available hours by iterating through each salon day in the range
       let totalAvailableMinutes = 0;
-      const currentDay = new Date(startDate);
 
-      while (currentDay <= endDate) {
-        const dayOfWeek = currentDay.getDay(); // 0=Sunday, 1=Monday, etc.
+      for (
+        let dayKey = firstDayKey;
+        dayKey <= lastDayKey;
+        dayKey = addDaysToDayKey(dayKey, 1)
+      ) {
+        const dayOfWeek = weekdayOfDayKey(dayKey); // 0=Sunday, 1=Monday, etc.
 
         // Find work schedule for this day of week
         const daySchedule = empSchedules.find(
@@ -225,22 +247,11 @@ export async function GET(request: Request) {
           let dayAvailableMinutes = scheduleEndMinutes - scheduleStartMinutes;
 
           if (dayAvailableMinutes > 0) {
-            // Subtract time blocks that overlap with this day's work hours
-            const dayStart = new Date(currentDay);
-            dayStart.setHours(
-              Math.floor(scheduleStartMinutes / 60),
-              scheduleStartMinutes % 60,
-              0,
-              0
-            );
-
-            const dayEnd = new Date(currentDay);
-            dayEnd.setHours(
-              Math.floor(scheduleEndMinutes / 60),
-              scheduleEndMinutes % 60,
-              0,
-              0
-            );
+            // Subtract time blocks that overlap with this day's work hours.
+            // Grafik to czas salonu, a blokady to chwile — zamiana przez zegar
+            // salonu, nie setHours procesu (serwer działa w UTC).
+            const dayStart = salonWallClockToInstant(dayKey, scheduleStartMinutes);
+            const dayEnd = salonWallClockToInstant(dayKey, scheduleEndMinutes);
 
             for (const block of empBlocks) {
               const overlapMinutes = calculateOverlapMinutes(
@@ -256,9 +267,6 @@ export async function GET(request: Request) {
             totalAvailableMinutes += Math.max(0, dayAvailableMinutes);
           }
         }
-
-        // Move to next day
-        currentDay.setDate(currentDay.getDate() + 1);
       }
 
       // Calculate appointment hours (non-cancelled)
