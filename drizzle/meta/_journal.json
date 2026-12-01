@@ -148,6 +148,13 @@
       "when": 1795806447048,
       "tag": "0020_appointments_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796137296107,
+      "tag": "0021_notifications_cancel_pending_failed",
+      "breakpoints": true
     }
   ]
 }
