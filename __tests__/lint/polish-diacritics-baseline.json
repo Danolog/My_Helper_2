@@ -215,10 +215,6 @@
     "platnosciami": 1,
     "zarzadzaj": 1
   },
-  "src/app/dashboard/subscription/_components/trial-notice.tsx": {
-    "dzien": 2,
-    "sie": 1
-  },
   "src/app/dashboard/subscription/_hooks/use-subscription-data.ts": {
     "biezacego": 1,
     "blad": 4,
@@ -415,29 +411,6 @@
     "srednia": 2,
     "usluga": 3
   },
-  "src/lib/ai/business/weekly-recommendations.ts": {
-    "dostepnych": 2,
-    "dzien": 3,
-    "klientow": 8,
-    "ktorzy": 1,
-    "moze": 1,
-    "niz": 3,
-    "obslugi": 1,
-    "pracownikow": 4,
-    "produktow": 2,
-    "przychodow": 2,
-    "rozklad": 1,
-    "sie": 3,
-    "srednia": 1,
-    "tydzien": 5,
-    "uslug": 1,
-    "uslugami": 2,
-    "usluge": 1,
-    "uslugi": 2,
-    "wiecej": 4,
-    "wyslanie": 1,
-    "zarzadzaj": 3
-  },
   "src/lib/ai/gate.ts": {
     "miesiaca": 1,
     "miesieczny": 1,
@@ -498,12 +471,6 @@
     "obsluga": 2,
     "sie": 2,
     "zostal": 2
-  },
-  "src/lib/salon-cancellation.ts": {
-    "calosci": 1,
-    "odwolana": 1,
-    "sie": 2,
-    "zostala": 1
   },
   "src/lib/salon-context.ts": {
     "dostep": 1,

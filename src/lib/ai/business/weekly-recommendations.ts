@@ -19,6 +19,7 @@ import {
   reviews,
   promotions,
 } from "@/lib/schema";
+import { pluralPl } from "@/lib/dashboard-first-steps";
 import { forSalon } from "@/lib/server/repository";
 import {
   addDaysToDayKey,
@@ -76,11 +77,11 @@ export interface WeeklyRecommendationsResult {
 
 const DAY_NAMES = [
   "Niedziela",
-  "Poniedzialek",
+  "Poniedziałek",
   "Wtorek",
-  "Sroda",
+  "Środa",
   "Czwartek",
-  "Piatek",
+  "Piątek",
   "Sobota",
 ];
 
@@ -531,27 +532,27 @@ function buildWeeklyAnalysis(
       id: "empty-week",
       type: "warning",
       priority: "high",
-      title: "Brak zaplanowanych wizyt na przyszly tydzien",
-      description: `Na okres ${summary.weekStart} - ${summary.weekEnd} nie ma jeszcze zadnych rezerwacji. Pilnie uruchom kampanie marketingowa lub kontakt z klientami, aby wypelnic grafik.`,
-      actionLabel: "Dodaj promocje",
+      title: "Brak zaplanowanych wizyt na przyszły tydzień",
+      description: `Na okres ${summary.weekStart} - ${summary.weekEnd} nie ma jeszcze żadnych rezerwacji. Pilnie uruchom kampanię marketingową lub kontakt z klientami, aby wypełnić grafik.`,
+      actionLabel: "Dodaj promocję",
       actionHref: "/dashboard/promotions",
     });
   } else {
     const trend =
       weekVolumeDiff > 0
-        ? `o ${weekVolumeDiff} wiecej niz w ubieglym tygodniu (+${weekVolumePct}%)`
+        ? `o ${weekVolumeDiff} więcej niż w ubiegłym tygodniu (+${weekVolumePct}%)`
         : weekVolumeDiff < 0
-        ? `o ${Math.abs(weekVolumeDiff)} mniej niz w ubieglym tygodniu (${weekVolumePct}%)`
-        : "tyle samo co w ubieglym tygodniu";
+        ? `o ${Math.abs(weekVolumeDiff)} mniej niż w ubiegłym tygodniu (${weekVolumePct}%)`
+        : "tyle samo co w ubiegłym tygodniu";
 
     recommendations.push({
       id: "week-overview",
       type: "strategy",
       priority: weekVolumeDiff < -3 ? "high" : "low",
-      title: `${weekAppointments.length} wizyt zaplanowanych na przyszly tydzien`,
-      description: `Na okres ${summary.weekStart} - ${summary.weekEnd} zaplanowano ${weekAppointments.length} wizyt z szacowanym przychodem ${totalWeekRevenue.toFixed(0)} PLN - ${trend}. ${busiestDay && busiestDay.appointmentCount > 0 ? `Najintensywniejszy dzien: ${busiestDay.dayName} (${busiestDay.appointmentCount} wizyt).` : ""}`,
+      title: `${weekAppointments.length} ${pluralPl(weekAppointments.length, "wizyta zaplanowana", "wizyty zaplanowane", "wizyt zaplanowanych")} na przyszły tydzień`,
+      description: `Na okres ${summary.weekStart} - ${summary.weekEnd} zaplanowano ${weekAppointments.length} ${pluralPl(weekAppointments.length, "wizytę", "wizyty", "wizyt")} z szacowanym przychodem ${totalWeekRevenue.toFixed(0)} PLN - ${trend}. ${busiestDay && busiestDay.appointmentCount > 0 ? `Najintensywniejszy dzień: ${busiestDay.dayName} (${busiestDay.appointmentCount} ${pluralPl(busiestDay.appointmentCount, "wizyta", "wizyty", "wizyt")}).` : ""}`,
       metric: `${totalWeekRevenue.toFixed(0)} PLN`,
-      actionLabel: "Otworz kalendarz",
+      actionLabel: "Otwórz kalendarz",
       actionHref: "/dashboard/calendar",
     });
   }
@@ -571,9 +572,9 @@ function buildWeeklyAnalysis(
         id: "empty-days",
         type: "marketing",
         priority: "high",
-        title: `${emptyDayNames.length} ${emptyDayNames.length === 1 ? "dzien" : "dni"} bez wizyt w przyszlym tygodniu`,
-        description: `${emptyDayNames.join(", ")} - brak zaplanowanych wizyt mimo dostepnych pracownikow. Rozważ promocje last-minute lub kontakt z klientami, ktorzy dawno nie odwiedzili salonu.`,
-        metric: `${emptyDayNames.length} ${emptyDayNames.length === 1 ? "dzien" : "dni"}`,
+        title: `${emptyDayNames.length} ${pluralPl(emptyDayNames.length, "dzień", "dni", "dni")} bez wizyt w przyszłym tygodniu`,
+        description: `${emptyDayNames.join(", ")} - brak zaplanowanych wizyt mimo dostępnych pracowników. Rozważ promocje last-minute lub kontakt z klientami, którzy dawno nie odwiedzili salonu.`,
+        metric: `${emptyDayNames.length} ${pluralPl(emptyDayNames.length, "dzień", "dni", "dni")}`,
         actionLabel: "Uruchom promocje",
         actionHref: "/dashboard/promotions",
       });
@@ -601,10 +602,10 @@ function buildWeeklyAnalysis(
       id: "vacation-impact",
       type: "staffing",
       priority: conflictApts.length > 0 ? "high" : "medium",
-      title: `${vacEmployeeNames.length} ${vacEmployeeNames.length === 1 ? "pracownik nieobecny" : "pracownikow nieobecnych"} w przyszlym tygodniu`,
-      description: `Nieobecni: ${vacEmployeeNames.join(", ")}. ${conflictApts.length > 0 ? `UWAGA: ${conflictApts.length} wizyt jest przypisanych do nieobecnych pracownikow - wymagaja przeniescienia!` : "Upewnij sie, ze pozostali pracownicy moga obslużyc wszystkie wizyty."}`,
-      ...(conflictApts.length > 0 ? { metric: `${conflictApts.length} konfliktow` } : {}),
-      actionLabel: "Grafik pracownikow",
+      title: `${vacEmployeeNames.length} ${pluralPl(vacEmployeeNames.length, "pracownik nieobecny", "pracownicy nieobecni", "pracowników nieobecnych")} w przyszłym tygodniu`,
+      description: `Nieobecni: ${vacEmployeeNames.join(", ")}. ${conflictApts.length > 0 ? `UWAGA: ${conflictApts.length} ${pluralPl(conflictApts.length, "wizyta jest przypisana", "wizyty są przypisane", "wizyt jest przypisanych")} do nieobecnych pracowników - wymagają przeniesienia!` : "Upewnij się, że pozostali pracownicy mogą obsłużyć wszystkie wizyty."}`,
+      ...(conflictApts.length > 0 ? { metric: `${conflictApts.length} ${pluralPl(conflictApts.length, "konflikt", "konflikty", "konfliktów")}` } : {}),
+      actionLabel: "Grafik pracowników",
       actionHref: "/dashboard/employees",
     });
   }
@@ -628,10 +629,10 @@ function buildWeeklyAnalysis(
         id: "workload-balance",
         type: "strategy",
         priority: "medium",
-        title: "Nierowny rozklad wizyt w tygodniu",
-        description: `${overloadedDays.map((d) => `${d.dayName} (${d.appointmentCount})`).join(", ")} ${overloadedDays.length === 1 ? "ma" : "maja"} duzo wiecej wizyt niz ${underloadedDays.map((d) => `${d.dayName} (${d.appointmentCount})`).join(", ")}. Rozważ oferowanie znizek w mniej popularne dni, aby wyrownac obciazenie.`,
+        title: "Nierówny rozkład wizyt w tygodniu",
+        description: `${overloadedDays.map((d) => `${d.dayName} (${d.appointmentCount})`).join(", ")} ${overloadedDays.length === 1 ? "ma" : "mają"} dużo więcej wizyt niż ${underloadedDays.map((d) => `${d.dayName} (${d.appointmentCount})`).join(", ")}. Rozważ oferowanie zniżek w mniej popularne dni, aby wyrównać obciążenie.`,
         metric: `${busiestDay?.appointmentCount}:${quietestDay?.appointmentCount}`,
-        actionLabel: "Dodaj promocje",
+        actionLabel: "Dodaj promocję",
         actionHref: "/dashboard/promotions",
       });
     }
@@ -647,8 +648,8 @@ function buildWeeklyAnalysis(
         id: "revenue-strategy",
         type: "revenue",
         priority: "high",
-        title: "Trend spadkowy przychodow - zaplanuj dzialania",
-        description: `Przychody spadly o ${Math.abs(revenueGrowth).toFixed(0)}% w ostatnich 30 dniach (${recentRevenue.toFixed(0)} vs ${prevPeriodRevenue.toFixed(0)} PLN). W tym tygodniu zaplanuj: promocje na popularne uslugi, kampanie reaktywacyjne dla nieaktywnych klientow, lub pakiety uslug premium.`,
+        title: "Trend spadkowy przychodów - zaplanuj działania",
+        description: `Przychody spadły o ${Math.abs(revenueGrowth).toFixed(0)}% w ostatnich 30 dniach (${recentRevenue.toFixed(0)} vs ${prevPeriodRevenue.toFixed(0)} PLN). W tym tygodniu zaplanuj: promocje na popularne usługi, kampanie reaktywacyjne dla nieaktywnych klientów lub pakiety usług premium.`,
         metric: `${revenueGrowth.toFixed(0)}%`,
         actionLabel: "Zobacz raporty",
         actionHref: "/dashboard/reports",
@@ -658,10 +659,10 @@ function buildWeeklyAnalysis(
         id: "revenue-momentum",
         type: "revenue",
         priority: "low",
-        title: "Utrzymaj pozytywny trend przychodow",
-        description: `Przychody wzrosly o ${revenueGrowth.toFixed(0)}% w ostatnim miesiącu. Wykorzystaj ten moment - rozważ wprowadzenie programu lojalnosciowego lub uslugi premium, aby utrzymac wzrost.`,
+        title: "Utrzymaj pozytywny trend przychodów",
+        description: `Przychody wzrosły o ${revenueGrowth.toFixed(0)}% w ostatnim miesiącu. Wykorzystaj ten moment - rozważ wprowadzenie programu lojalnościowego lub usługi premium, aby utrzymać wzrost.`,
         metric: `+${revenueGrowth.toFixed(0)}%`,
-        actionLabel: "Zarzadzaj uslugami",
+        actionLabel: "Zarządzaj usługami",
         actionHref: "/dashboard/services",
       });
     }
@@ -681,8 +682,8 @@ function buildWeeklyAnalysis(
         id: "cancellation-risk",
         type: "warning",
         priority: "medium",
-        title: "Prognoza anulacji na ten tydzien",
-        description: `Na podstawie wskaznika anulacji ${cancRate.toFixed(0)}% z ostatnich 30 dni, szacujemy ~${expectedCancels} anulacji w tym tygodniu. Rozważ wyslanie przypomnien SMS na 24h przed wizyta i wpro wadzenie obowiazkowych zadatkow.`,
+        title: "Prognoza anulacji na ten tydzień",
+        description: `Na podstawie wskaźnika anulacji ${cancRate.toFixed(0)}% z ostatnich 30 dni szacujemy ~${expectedCancels} anulacji w tym tygodniu. Rozważ wysłanie przypomnień SMS na 24 h przed wizytą i wprowadzenie obowiązkowych zadatków.`,
         metric: `~${expectedCancels} prognoza`,
         actionLabel: "Konfiguruj przypomnienia",
         actionHref: "/dashboard/notifications",
@@ -698,10 +699,10 @@ function buildWeeklyAnalysis(
         id: "client-reactivation",
         type: "marketing",
         priority: "medium",
-        title: "Reaktywuj nieaktywnych klientow",
-        description: `${inactiveClients} klientow (${inactivePct.toFixed(0)}%) nie odwiedzilo salonu od 60 dni. Zaplanuj w tym tygodniu kampanie SMS lub email z oferta specjalna "Wracamy do formy" - to moze wypelnic wolne terminy.`,
-        metric: `${inactiveClients} klientow`,
-        actionLabel: "Lista klientow",
+        title: "Reaktywuj nieaktywnych klientów",
+        description: `${inactiveClients} ${pluralPl(inactiveClients, "klient", "klientów", "klientów")} (${inactivePct.toFixed(0)}%) nie ${inactiveClients === 1 ? "odwiedził" : "odwiedziło"} salonu od 60 dni. Zaplanuj w tym tygodniu kampanię SMS lub e-mail z ofertą specjalną "Wracamy do formy" - to może wypełnić wolne terminy.`,
+        metric: `${inactiveClients} ${pluralPl(inactiveClients, "klient", "klientów", "klientów")}`,
+        actionLabel: "Lista klientów",
         actionHref: "/dashboard/clients",
       });
     }
@@ -718,10 +719,10 @@ function buildWeeklyAnalysis(
       id: "inventory-prep",
       type: "preparation",
       priority: lowStockProducts.length >= 3 ? "high" : "medium",
-      title: "Uzupelnij magazyn przed poczatkiem tygodnia",
-      description: `${lowStockProducts.length} ${lowStockProducts.length === 1 ? "produkt ma" : "produktow ma"} niski stan: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} wiecej` : ""}. Zamow produkty teraz, aby uniknac problemow w trakcie tygodnia.`,
-      metric: `${lowStockProducts.length} produktow`,
-      actionLabel: "Przejdz do magazynu",
+      title: "Uzupełnij magazyn przed początkiem tygodnia",
+      description: `${lowStockProducts.length} ${pluralPl(lowStockProducts.length, "produkt ma", "produkty mają", "produktów ma")} niski stan: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} więcej` : ""}. Zamów produkty teraz, aby uniknąć problemów w trakcie tygodnia.`,
+      metric: `${lowStockProducts.length} ${pluralPl(lowStockProducts.length, "produkt", "produkty", "produktów")}`,
+      actionLabel: "Przejdź do magazynu",
       actionHref: "/dashboard/products",
     });
   }
@@ -737,10 +738,10 @@ function buildWeeklyAnalysis(
       id: "service-strategy",
       type: "strategy",
       priority: "low",
-      title: `Promuj najpopularniejsza usluge: ${topService.serviceName}`,
-      description: `"${topService.serviceName}" to hit ostatnich 30 dni (${topService.count} rezerwacji). Na ten tydzien zaplanowano ${weekTopServiceApts.length} takich wizyt. Rozważ pakiet "tydzien ${topService.serviceName}" ze znizka lub dodanie wariantu premium.`,
+      title: `Promuj najpopularniejszą usługę: ${topService.serviceName}`,
+      description: `"${topService.serviceName}" to hit ostatnich 30 dni (${topService.count} ${pluralPl(topService.count, "rezerwacja", "rezerwacje", "rezerwacji")}). Na ten tydzień zaplanowano ${weekTopServiceApts.length} ${pluralPl(weekTopServiceApts.length, "taką wizytę", "takie wizyty", "takich wizyt")}. Rozważ pakiet "tydzień ${topService.serviceName}" ze zniżką lub dodanie wariantu premium.`,
       metric: `${topService.count} rez./mies.`,
-      actionLabel: "Zarzadzaj uslugami",
+      actionLabel: "Zarządzaj usługami",
       actionHref: "/dashboard/services",
     });
   }
@@ -751,8 +752,8 @@ function buildWeeklyAnalysis(
       id: "rating-improvement",
       type: "strategy",
       priority: avgRating.average < 4.0 ? "high" : "low",
-      title: "Plan poprawy opinii klientow",
-      description: `Srednia ocena salonu wynosi ${avgRating.average.toFixed(1)}/5.0 (${avgRating.totalReviews} opinii). W tym tygodniu skup sie na: personalizacji obslugi, pytaniu zadowolonych klientow o opinie, i szybkim reagowaniu na uwagi.`,
+      title: "Plan poprawy opinii klientów",
+      description: `Średnia ocena salonu wynosi ${avgRating.average.toFixed(1)}/5.0 (${avgRating.totalReviews} ${pluralPl(avgRating.totalReviews, "opinia", "opinie", "opinii")}). W tym tygodniu skup się na: personalizacji obsługi, pytaniu zadowolonych klientów o opinie i szybkim reagowaniu na uwagi.`,
       metric: `${avgRating.average.toFixed(1)}/5.0`,
       actionLabel: "Moderuj opinie",
       actionHref: "/dashboard/reviews",
@@ -770,9 +771,9 @@ function buildWeeklyAnalysis(
       id: "active-promotions",
       type: "marketing",
       priority: "low",
-      title: `${activePromotions.length} aktywnych promocji w tym tygodniu`,
-      description: `Trwajace promocje: ${promoNames}${activePromotions.length > 3 ? ` i ${activePromotions.length - 3} wiecej` : ""}. Upewnij sie, ze pracownicy znaja warunki i informuja klientow o dostepnych ofertach.`,
-      actionLabel: "Zarzadzaj promocjami",
+      title: `${activePromotions.length} ${pluralPl(activePromotions.length, "aktywna promocja", "aktywne promocje", "aktywnych promocji")} w tym tygodniu`,
+      description: `Trwające promocje: ${promoNames}${activePromotions.length > 3 ? ` i ${activePromotions.length - 3} więcej` : ""}. Upewnij się, że pracownicy znają warunki i informują klientów o dostępnych ofertach.`,
+      actionLabel: "Zarządzaj promocjami",
       actionHref: "/dashboard/promotions",
     });
   }

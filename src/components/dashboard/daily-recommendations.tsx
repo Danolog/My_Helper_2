@@ -44,7 +44,7 @@ const REC_TYPE_ICONS: Record<string, React.ElementType> = {
 
 const REC_TYPE_COLORS: Record<string, string> = {
   schedule: "text-info",
-  client: "text-purple-600 dark:text-purple-400",
+  client: "text-chart-4",
   preparation: "text-warning",
   opportunity: "text-success",
   warning: "text-destructive",
@@ -52,7 +52,7 @@ const REC_TYPE_COLORS: Record<string, string> = {
 
 const REC_TYPE_BG: Record<string, string> = {
   schedule: "bg-info/10 border-info/40",
-  client: "bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800",
+  client: "bg-chart-4/10 border-chart-4/40",
   preparation: "bg-warning/10 border-warning/40",
   opportunity: "bg-success/10 border-success/40",
   warning: "bg-destructive/10 border-destructive/40",

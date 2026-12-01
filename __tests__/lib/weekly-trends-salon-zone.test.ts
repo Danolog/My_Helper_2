@@ -122,7 +122,7 @@ describe("generateWeeklyRecommendations — dni rozbicia to dni salonu", () => {
     ]);
     const byDate = Object.fromEntries(result.dayBreakdown.map((d) => [d.date, d]));
     expect(byDate["2026-07-07"]).toMatchObject({ dayName: "Wtorek", appointmentCount: 1 });
-    expect(byDate["2026-07-08"]).toMatchObject({ dayName: "Sroda", appointmentCount: 2 });
+    expect(byDate["2026-07-08"]).toMatchObject({ dayName: "Środa", appointmentCount: 2 });
     expect(result.summary.weekStart).toBe("7 lipca");
     expect(result.summary.weekEnd).toBe("13 lipca 2026");
     expect(result.weekRange).toEqual({
