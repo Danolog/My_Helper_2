@@ -105,15 +105,15 @@ const CHANGED: Seed[] = [
   { key: "v1-no-last-name", type: "sms", message: v1("Anna ", "Strzyżenie", DATE_AT), status: "pending" },
   // Szablon 2: wszystkie warianty, z telefonem i bez.
   { key: "v2-none", type: "sms", message: V2_NONE, status: "pending" },
-  { key: "v2-none-phone", type: "sms", message: v2("Studio Ania", "Manicure", "9 grudnia 2026", v2None(": +48 600 100 200")), status: "pending" },
+  { key: "v2-none-phone", type: "sms", message: v2("Studio Ania", "Manicure", "9 grudnia 2026", v2None(": +48 000 600 701")), status: "pending" },
   { key: "v2-online", type: "sms", message: V2_ONLINE, status: "pending" },
-  { key: "v2-manual", type: "sms", message: v2("Studio Ania", "Manicure", "1 pazdziernika 2026", v2Manual("30.00", ": 600100200")), status: "pending" },
+  { key: "v2-manual", type: "sms", message: v2("Studio Ania", "Manicure", "1 pazdziernika 2026", v2Manual("30.00", ": 000600702")), status: "pending" },
   { key: "v2-manual-no-phone", type: "sms", message: v2("Salon", "Wizyta", "30 wrzesnia 2026", v2Manual("0.50")), status: "pending" },
   // Szablon 2: trudne znaki w nazwach salonu i usługi oraz w telefonie.
   { key: "v2-salon-colon", type: "sms", message: v2(SALON_COLON_GSM, SERVICE_QUOTED_GSM, "25 pazdziernika 2026", v2Online("1234.57")), status: "pending" },
   { key: "v2-salon-newline", type: "sms", message: v2(SALON_NEWLINE_GSM, "Peeling: \"kawowy\"", "9 grudnia 2026", v2None()), status: "pending" },
-  { key: "v2-phone-trailing-dot", type: "sms", message: v2("Studio Ania", "Manicure", "9 grudnia 2026", v2None(": 600 100 200.")), status: "pending" },
-  { key: "v2-phone-newline", type: "sms", message: v2("Studio Ania", "Manicure", "9 grudnia 2026", v2Manual("50.00", ": 600 100 200\nwew. 12")), status: "pending" },
+  { key: "v2-phone-trailing-dot", type: "sms", message: v2("Studio Ania", "Manicure", "9 grudnia 2026", v2None(": 000 600 703.")), status: "pending" },
+  { key: "v2-phone-newline", type: "sms", message: v2("Studio Ania", "Manicure", "9 grudnia 2026", v2Manual("50.00", ": 000 600 704\nwew. 12")), status: "pending" },
 ];
 
 const SENT_AT = new Date("2026-11-20T10:00:00.000Z");
