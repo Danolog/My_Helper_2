@@ -12,6 +12,8 @@ W praktyce: zapytania poniżej czytają tylko tabele `salons`, `salon_subscripti
 
 ## 1. Jak wejść
 
+**Kto uruchamia.** Wyłącznie właściciel, ręcznie, w przeglądarce (profil bez rozszerzenia Claude, którym agenci mogą sterować). Sesja główna i agenci nie logują się do Studio i nie uruchamiają tych zapytań (DPA § 9 ust. 1 i 10). Do rozmowy z sesją główną trafiają tylko liczby i wyniki kontroli („1 wiersz", `COMMIT`, stara i nowa data), bez wierszy z bazy, nazw, slugów i e-maili (jak `docs/runbook-krok-d.md`, sekcja 9a).
+
 Wartości (nie wpisuj ich do repo, notatek ani czatu):
 
 | Symbol | Skąd wziąć |
@@ -23,7 +25,7 @@ Wartości (nie wpisuj ich do repo, notatek ani czatu):
 Kroki:
 
 1. Konsola GCP, projekt `<PROJECT_ID>`, SQL, instancja `<INSTANCE>`, w menu po lewej **Cloud SQL Studio**.
-2. Baza: `<DB>`. Użytkownik: patrz niżej. Hasło: z Secret Manager, sekret `postgres-url` (hasło jest wewnątrz adresu; skopiuj tylko hasło, nie wklejaj całego adresu nigdzie indziej).
+2. Baza: `<DB>`. Użytkownik: patrz niżej. Hasło: z Secret Manager, sekret `postgres-url` (hasło jest wewnątrz adresu; skopiuj tylko hasło, nie wklejaj całego adresu nigdzie indziej, po zalogowaniu wyczyść schowek). Każdy odczyt `postgres-url` = wpis w rejestrze odczytów sekretów (`docs/runbook-krok-d.md`, sekcja 9c), przed zamknięciem sesji. Odczyt bez wpisu = incydent P0.
 3. Na początek sprawdź, kim jesteś i czy widzisz dane:
 
 ```sql
@@ -52,6 +54,10 @@ Uwaga: jako właściciel omijasz RLS także przy zapisie. **Każda zmiana musi m
 3. Wątpliwość, 0 wierszy, więcej wierszy niż jeden, dziwna data: `ROLLBACK;`.
 
 Czy Studio trzyma jedną sesję między kolejnymi uruchomieniami, nie jest sprawdzone. Dlatego każda zmiana poniżej jest **jednym blokiem** zakończonym `ROLLBACK;` (próba: widzisz wynik po zmianie, nic się nie zapisuje). Gdy wynik jest dobry, uruchom ten sam blok jeszcze raz, zmieniając ostatnią linię na `COMMIT;`. Potem sprawdź zapytaniem A.
+
+Uruchamiaj zawsze **cały blok**, bez zaznaczania fragmentu. Zaznaczony i uruchomiony sam `UPDATE` wykona się bez `BEGIN`, czyli od razu na stałe. Pierwsze polecenia po `BEGIN;` (`SET LOCAL ...`) ustawiają limity czasu: zapis nie zawiśnie na blokadzie wiersza trzymanej przez aplikację.
+
+Nie otwieraj podglądu tabel (`clients`, `appointments` i innych z danymi klientów) w panelu bocznym Studio: podgląd pokazuje wiersze z danymi osobowymi (sekcja RODO wyżej).
 
 Jak wskazać salon: w każdym zapytaniu jest jedno miejsce `'<SLUG>'` (adres salonu, np. z `/s/<slug>`). Slug jest unikalny, więc podzapytanie zwraca jeden salon albo błąd.
 
@@ -152,6 +158,8 @@ Nowy koniec = późniejsza z dat (stary koniec, teraz) + N dni, więc trial już
 
 ```sql
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
 
 UPDATE salon_subscriptions
 SET trial_ends_at      = GREATEST(trial_ends_at, (now() AT TIME ZONE 'UTC')) + make_interval(days => <N>),
@@ -172,6 +180,8 @@ To samo, co robi `POST /api/admin/salon-plans`: zmienia **tylko** `plan_id` bie�
 
 ```sql
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
 
 UPDATE salon_subscriptions
 SET plan_id = (SELECT id FROM subscription_plans WHERE slug = '<pro albo basic>')
@@ -198,6 +208,8 @@ Zanim uruchomisz: zapisz sobie wynik zapytania A (stare `status`, `trial_ends_at
 
 ```sql
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
 
 UPDATE salon_subscriptions
 SET status             = 'canceled',
@@ -219,6 +231,8 @@ Przywraca ostatnio anulowany wiersz salonu (bez Stripe) jako okres próbny na N 
 
 ```sql
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
 
 UPDATE salon_subscriptions
 SET status               = 'trialing',
