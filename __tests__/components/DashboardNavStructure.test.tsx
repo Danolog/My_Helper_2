@@ -300,8 +300,10 @@ describe("strony zbiorcze i dawne adresy", () => {
     render(<SettingsHubPage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Ustawienia" })).toBeInTheDocument();
-    // Pierwszy link to strzałka powrotu, potem kafelki w kolejności.
-    expect(linkHrefs().slice(1, 3)).toEqual(["/dashboard/services", "/dashboard/employees"]);
+    // Strona pierwszego poziomu (pozycja menu): bez przycisku powrotu,
+    // pierwsze linki to kafelki w kolejności.
+    expect(linkHrefs().slice(0, 2)).toEqual(["/dashboard/services", "/dashboard/employees"]);
+    expect(screen.queryByRole("link", { name: /wróć/i })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Usługi" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Pracownicy" })).toBeInTheDocument();
   });

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import {
   Clock,
   Bell,
@@ -9,7 +8,6 @@ import {
   X,
   Trash2,
   Plus,
-  ArrowLeft,
   Users,
   Scissors,
   User,
@@ -261,11 +259,6 @@ function WaitingListPageInner() {
   return (
     <div className="container mx-auto p-6">
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-        </Button>
         <h1 className="text-3xl font-bold">Lista oczekujacych</h1>
       </div>
 

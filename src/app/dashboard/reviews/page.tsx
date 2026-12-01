@@ -2,9 +2,7 @@
 
 import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   Star,
   Check,
   X,
@@ -291,12 +289,6 @@ function ReviewModerationPageInner() {
   return (
     <div className="container mx-auto p-6">
       <div className="flex items-center gap-4 mb-6">
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            Powrot
-          </Link>
-        </Button>
         <div>
           <h1 className="text-2xl font-bold">Moderacja opinii</h1>
           <p className="text-muted-foreground text-sm">

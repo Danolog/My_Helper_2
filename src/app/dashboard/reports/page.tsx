@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Wallet,
 } from "lucide-react";
+import { BACK_TARGETS } from "@/components/dashboard/back-link";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PageShell } from "@/components/layout/page-shell";
@@ -138,8 +139,8 @@ function ReportsHubPageInner() {
       title="Raporty"
       description="Analizuj wyniki salonu i podejmuj lepsze decyzje"
       icon={BarChart3}
-      backHref="/dashboard"
-      backLabel="Wróć do pulpitu"
+      backHref={BACK_TARGETS.results.href}
+      backLabel={BACK_TARGETS.results.label}
       width="wide"
     >
       <div className="space-y-8">

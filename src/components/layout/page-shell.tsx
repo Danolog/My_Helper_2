@@ -1,6 +1,4 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BackLink } from "@/components/dashboard/back-link";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
@@ -28,9 +26,12 @@ export interface PageShellProps {
   description?: React.ReactNode;
   /** Ikona przed tytułem (dekoracyjna, ukryta przed czytnikiem ekranu). */
   icon?: LucideIcon;
-  /** Adres przycisku „Wróć”; bez niego przycisk się nie pokazuje. */
+  /**
+   * Adres rodzica w hierarchii panelu (podstrony). Strony pierwszego poziomu
+   * (pozycje menu) go nie podają — wtedy przycisk się nie pokazuje.
+   */
   backHref?: string;
-  /** Dostępna nazwa przycisku „Wróć”, np. „Wróć do raportów”. */
+  /** Widoczny tekst przycisku powrotu, np. „Wróć do ustawień”. */
   backLabel?: string;
   /** Przyciski po prawej stronie nagłówka (na telefonie pod tytułem). */
   actions?: React.ReactNode;
@@ -42,8 +43,9 @@ export interface PageShellProps {
 }
 
 /**
- * Wspólny szablon strony panelu: szerokość, odstępy i nagłówek (powrót,
- * ikona, tytuł, opis, akcje). Kolory wyłącznie z tokenów motywu, więc
+ * Wspólny szablon strony panelu: szerokość, odstępy, powrót do rodzica
+ * (`BackLink` nad nagłówkiem) i nagłówek (ikona, tytuł, opis, akcje).
+ * Kolory wyłącznie z tokenów motywu, więc
  * szablon działa w jasnym i ciemnym motywie bez dodatkowych klas `dark:`.
  */
 export function PageShell({
@@ -63,15 +65,9 @@ export function PageShell({
       data-slot="page-shell"
       className={cn("mx-auto w-full px-4 py-6 md:px-6", PAGE_SHELL_WIDTHS[width], className)}
     >
+      {backHref && <BackLink href={backHref} label={backLabel} className="mb-2" />}
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          {backHref && (
-            <Button variant="ghost" size="icon" asChild>
-              <Link href={backHref} aria-label={backLabel}>
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </Button>
-          )}
           {Icon && <Icon className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />}
           <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight" data-testid={titleTestId}>

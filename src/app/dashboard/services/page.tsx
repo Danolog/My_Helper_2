@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Lock, Scissors, FolderOpen } from "lucide-react";
+import { BACK_TARGETS } from "@/components/dashboard/back-link";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/skeletons";
@@ -65,6 +66,8 @@ function ServicesPageInner() {
   return (
     <PageShell
       title="Usługi"
+      backHref={BACK_TARGETS.settings.href}
+      backLabel={BACK_TARGETS.settings.label}
       description="Zarządzaj ofertą usług salonu"
       icon={Scissors}
       width="narrow"

@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   Gift,
   Save,
   Award,
@@ -17,6 +15,7 @@ import {
   Coins,
 } from "lucide-react";
 import { toast } from "sonner";
+import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -243,12 +242,8 @@ function LoyaltySettingsPageInner() {
   return (
     <div className="container mx-auto p-6 max-w-4xl">
       {/* Header */}
+      <BackLink {...BACK_TARGETS.settings} className="mb-2" />
       <div className="flex items-center gap-4 mb-8">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-        </Button>
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
             <Gift className="w-8 h-8 text-primary" />
@@ -550,13 +545,7 @@ function LoyaltySettingsPageInner() {
       </div>
 
       {/* Save Button */}
-      <div className="flex items-center justify-between">
-        <Button variant="ghost" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="w-4 h-4 mr-1" />
-            Powrót do dashboardu
-          </Link>
-        </Button>
+      <div className="flex items-center justify-end">
         <Button onClick={handleSave} disabled={saving} size="lg">
           {saving ? (
             "Zapisywanie..."

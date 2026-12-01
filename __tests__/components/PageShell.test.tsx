@@ -64,14 +64,28 @@ describe("PageShell", () => {
     expect(back).toHaveAttribute("href", "/dashboard");
   });
 
-  it("przyjmuje własną nazwę przycisku „Wróć”", () => {
+  it("przyjmuje własną nazwę przycisku „Wróć” i pokazuje ją jako tekst", () => {
     render(
-      <PageShell title="Raporty" backHref="/dashboard" backLabel="Wróć do pulpitu">
+      <PageShell title="Raporty" backHref="/dashboard/results" backLabel="Wróć do wyników">
         treść
       </PageShell>,
     );
 
-    expect(screen.getByRole("link", { name: "Wróć do pulpitu" })).toBeInTheDocument();
+    const back = screen.getByRole("link", { name: "Wróć do wyników" });
+    expect(back).toHaveAttribute("href", "/dashboard/results");
+    expect(back).toHaveTextContent("Wróć do wyników");
+  });
+
+  it("powrót stoi nad nagłówkiem (poza wierszem tytułu i akcji)", () => {
+    render(
+      <PageShell title="Usługi" backHref="/dashboard/settings" backLabel="Wróć do ustawień">
+        treść
+      </PageShell>,
+    );
+
+    const back = screen.getByRole("link", { name: "Wróć do ustawień" });
+    expect(screen.getByRole("banner")).not.toContainElement(back);
+    expect(back).toHaveAttribute("data-slot", "back-link");
   });
 
   it("umieszcza akcje w nagłówku strony", () => {
