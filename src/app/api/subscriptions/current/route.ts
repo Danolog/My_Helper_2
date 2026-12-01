@@ -4,6 +4,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { featuresFor } from "@/lib/plan-features";
+import { priceFor } from "@/lib/plan-price";
 import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { aiAvailableFor } from "@/lib/subscription";
@@ -41,7 +42,8 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  *     wiersz), effectivePlanSlug, access: { state, mode, planSlug, until },
  *     aiAvailable: boolean, purchaseBlockedUntil: string | null }
  *
- * `plan` opisuje plan wybranego wiersza. `access` — stan dostępu wyliczony
+ * `plan` opisuje plan wybranego wiersza; cena planów Basic i Pro pochodzi
+ * z kodu (`priceFor`), nie z kolumny `price_monthly`. `access` — stan dostępu wyliczony
  * tą samą regułą co bramki serwerowe; karta planu w panelu bierze z niego
  * termin dostępu dla anulowanej i zaległej subskrypcji.
  * Liczy go `resolveSalonAccess` na tych samych wierszach. `effectivePlanSlug`
@@ -123,7 +125,7 @@ export async function GET() {
           id: targetPlan.id,
           name: targetPlan.name,
           slug: targetPlan.slug,
-          priceMonthly: targetPlan.priceMonthly,
+          priceMonthly: priceFor(targetPlan.slug, targetPlan.priceMonthly),
           features: featuresFor(targetPlan.slug, targetPlan.featuresJson),
         }
       : null;
@@ -149,7 +151,7 @@ export async function GET() {
         id: row.plan.id,
         name: row.plan.name,
         slug: row.plan.slug,
-        priceMonthly: row.plan.priceMonthly,
+        priceMonthly: priceFor(row.plan.slug, row.plan.priceMonthly),
         features: featuresFor(row.plan.slug, row.plan.featuresJson),
         isActive: row.plan.isActive,
       },

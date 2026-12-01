@@ -218,6 +218,32 @@ describe("GET /api/subscriptions/current — listy funkcji z kodu", () => {
   });
 });
 
+describe("GET /api/subscriptions/current — cena z kodu", () => {
+  it("plan Pro z wierszem 149.00 → priceMonthly 79.00", async () => {
+    queue.push([row({}, "pro")]);
+    const b = await body();
+    expect(b.plan.slug).toBe("pro");
+    expect(b.plan.priceMonthly).toBe("79.00");
+    expect(JSON.stringify(b.plan)).not.toContain("149");
+  });
+
+  it("scheduledPlan Pro z wierszem 149.00 → priceMonthly 79.00", async () => {
+    queue.push(
+      [row({ status: "trialing", trialEndsAt: new Date(NOW.getTime() + 7 * DAY), planId: "plan-basic", scheduledPlanId: "plan-pro" }, "basic")],
+      [planRow("pro")],
+    );
+    const b = await body();
+    expect(b.plan.priceMonthly).toBe("49.00");
+    expect(b.scheduledPlan.slug).toBe("pro");
+    expect(b.scheduledPlan.priceMonthly).toBe("79.00");
+  });
+
+  it("plan spoza PLANS zachowuje cenę z bazy", async () => {
+    queue.push([{ subscription: subscriptionRow({ planId: "plan-enterprise" }), plan: { ...planRow("enterprise"), priceMonthly: "199.00" } }]);
+    expect((await body()).plan.priceMonthly).toBe("199.00");
+  });
+});
+
 describe("GET /api/subscriptions/current — sesja i błędy", () => {
   it("brak sesji -> 401 bez odczytu przez repozytorium salonu", async () => {
     mockRequireAuth.mockResolvedValue(Response.json({ success: false, error: "Unauthorized" }, { status: 401 }));

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { PLANS } from "@/lib/constants";
 import {
   netGrosze,
   grossGrosze,
@@ -6,6 +7,7 @@ import {
   formatZl,
   planPriceText,
   planGrossText,
+  priceFor,
 } from "@/lib/plan-price";
 
 describe("plan-price", () => {
@@ -204,6 +206,38 @@ describe("plan-price", () => {
 
     it('planGrossText("100.00", 8) → "108 zł brutto"', () => {
       expect(planGrossText("100.00", 8)).toBe("108 zł brutto");
+    });
+
+    it('planGrossText(priceFor("pro", "149.00")) → "97,17 zł brutto"', () => {
+      expect(planGrossText(priceFor("pro", "149.00"))).toBe("97,17 zł brutto");
+    });
+  });
+
+  describe("priceFor", () => {
+    it('Pro: wiersz z bazy "149.00" → cena z kodu "79.00"', () => {
+      expect(priceFor("pro", "149.00")).toBe("79.00");
+    });
+
+    it('Basic: wiersz z bazy "59.00" → cena z kodu "49.00"', () => {
+      expect(priceFor("basic", "59.00")).toBe("49.00");
+    });
+
+    it("cena z kodu równa PLANS w kształcie kolumny price_monthly", () => {
+      expect(priceFor("basic", "")).toBe(PLANS.basic.priceMonthly.toFixed(2));
+      expect(priceFor("pro", "")).toBe(PLANS.pro.priceMonthly.toFixed(2));
+    });
+
+    it("plan spoza PLANS zachowuje cenę z bazy", () => {
+      expect(priceFor("enterprise", "199.00")).toBe("199.00");
+    });
+
+    it("slug będący nazwą odziedziczoną (constructor, toString) zachowuje cenę z bazy", () => {
+      expect(priceFor("constructor", "12.00")).toBe("12.00");
+      expect(priceFor("toString", "13.00")).toBe("13.00");
+    });
+
+    it("slug wielkimi literami nie jest znanym planem", () => {
+      expect(priceFor("PRO", "149.00")).toBe("149.00");
     });
   });
 });

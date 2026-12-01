@@ -22,12 +22,12 @@ vi.mock("@/lib/logger", () => ({
 
 const STALE = ["Asystent głosowy AI", "Publikacja postów social", "Drukarka fiskalna"];
 
-function row(slug: string, featuresJson: unknown) {
+function row(slug: string, featuresJson: unknown, priceMonthly = "49.00") {
   return {
     id: `id-${slug}`,
     name: slug,
     slug,
-    priceMonthly: "49.00",
+    priceMonthly,
     featuresJson,
     isActive: true,
   };
@@ -49,6 +49,24 @@ describe("GET /api/subscription-plans", () => {
     expect(bySlug.basic).toEqual([...PLAN_FEATURES.basic]);
     expect(bySlug.pro).toEqual([...PLAN_FEATURES.pro]);
     expect(JSON.stringify(body)).not.toContain("głosowy");
+  });
+
+  it("ceny Basic i Pro z kodu, nie z wiersza: Pro 149.00 w bazie → 79.00, Basic 59.00 → 49.00", async () => {
+    rows.push(row("basic", null, "59.00"), row("pro", null, "149.00"));
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const bySlug = Object.fromEntries(
+      body.data.map((p: { slug: string; priceMonthly: string }) => [p.slug, p.priceMonthly]),
+    );
+    expect(bySlug).toEqual({ basic: "49.00", pro: "79.00" });
+    expect(JSON.stringify(body)).not.toContain("149");
+  });
+
+  it("plan spoza PLANS zachowuje cenę z bazy", async () => {
+    rows.push(row("enterprise", null, "199.00"));
+    const body = await (await GET()).json();
+    expect(body.data[0].priceMonthly).toBe("199.00");
   });
 
   it("plan spoza PLAN_FEATURES zachowuje listę z bazy", async () => {
