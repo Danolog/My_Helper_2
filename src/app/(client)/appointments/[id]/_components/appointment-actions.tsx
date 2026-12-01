@@ -69,11 +69,11 @@ function CancelledStatusCard({
 }) {
   return (
     <Card
-      className="border-red-200 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20"
+      className="border-border bg-muted"
       data-testid="cancelled-status-card"
     >
       <CardContent className="py-4">
-        <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
+        <div className="flex items-center gap-2 text-muted-foreground">
           <CalendarX className="w-5 h-5" />
           <span className="font-medium">Ta wizyta została anulowana</span>
         </div>

@@ -4,6 +4,7 @@ import { Clock, Save, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { TINT_BADGE } from "@/lib/status-tint";
 import { DAY_NAMES } from "../_hooks/use-schedule-data";
 import type { DaySchedule } from "../_hooks/use-schedule-data";
 
@@ -60,8 +61,8 @@ export function ScheduleGrid({
                 onClick={() => onDayOffToggle(day.dayOfWeek)}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   day.isDayOff
-                    ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900"
-                    : "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900"
+                    ? "bg-muted text-muted-foreground hover:bg-muted"
+                    : TINT_BADGE.success
                 }`}
               >
                 {day.isDayOff ? "Dzień wolny" : "Pracujący"}
@@ -112,7 +113,7 @@ export function ScheduleGrid({
             )}
           </Button>
           {saved && (
-            <span className="text-sm text-green-600 dark:text-green-400">
+            <span className="text-sm text-success">
               Harmonogram został zapisany pomyślnie
             </span>
           )}

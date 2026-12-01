@@ -50,12 +50,12 @@ export function WeMissYouSettings({
 
       <div className="space-y-6">
         {/* Enable/Disable Toggle */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="flex items-center justify-between p-4 bg-card rounded-lg border">
           <div className="flex items-center gap-3">
             {settings.enabled ? (
               <ToggleRight className="w-6 h-6 text-success" />
             ) : (
-              <ToggleLeft className="w-6 h-6 text-gray-400" />
+              <ToggleLeft className="w-6 h-6 text-muted-foreground" />
             )}
             <div>
               <div
@@ -87,7 +87,7 @@ export function WeMissYouSettings({
         </div>
 
         {/* Inactive Period Threshold */}
-        <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="p-4 bg-card rounded-lg border">
           <div className="flex items-center gap-2 mb-3">
             <Calendar className="w-5 h-5 text-amber-600" />
             <label htmlFor="inactive-days" className="font-medium">
@@ -136,7 +136,7 @@ export function WeMissYouSettings({
         </div>
 
         {/* Custom Message Template */}
-        <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="p-4 bg-card rounded-lg border">
           <div className="flex items-center gap-2 mb-3">
             <MessageSquare className="w-5 h-5 text-amber-600" />
             <label htmlFor="we-miss-you-message" className="font-medium">
@@ -171,7 +171,7 @@ export function WeMissYouSettings({
         </div>
 
         {/* Include Booking Link Toggle */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="flex items-center justify-between p-4 bg-card rounded-lg border">
           <div className="flex items-center gap-3">
             <Link2 className="w-5 h-5 text-amber-600" />
             <div>
@@ -204,12 +204,12 @@ export function WeMissYouSettings({
         </div>
 
         {/* Auto-send Toggle */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="flex items-center justify-between p-4 bg-card rounded-lg border">
           <div className="flex items-center gap-3">
             {settings.autoSend ? (
               <ToggleRight className="w-6 h-6 text-success" />
             ) : (
-              <ToggleLeft className="w-6 h-6 text-gray-400" />
+              <ToggleLeft className="w-6 h-6 text-muted-foreground" />
             )}
             <div>
               <div className="font-medium">Automatyczne wysyłanie</div>
@@ -237,7 +237,7 @@ export function WeMissYouSettings({
 
         {/* Preview Section */}
         {settings.enabled && (
-          <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border border-dashed border-amber-300">
+          <div className="p-4 bg-card rounded-lg border border-dashed border-amber-300">
             <div className="text-sm font-medium text-amber-700 dark:text-amber-300 mb-2">
               Podgląd wiadomości:
             </div>

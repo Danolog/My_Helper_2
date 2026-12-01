@@ -183,15 +183,15 @@ function ProductDetailPageInner() {
       {/* Low stock warning */}
       {isLowStock && (
         <div
-          className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-orange-300 bg-orange-50 dark:border-orange-700 dark:bg-orange-950/30"
+          className="flex items-start gap-3 p-4 mb-6 rounded-lg border border-warning/40 bg-warning/10"
           data-testid="low-stock-warning"
         >
-          <AlertTriangle className="h-5 w-5 text-orange-600 dark:text-orange-400 mt-0.5 shrink-0" />
+          <AlertTriangle className="h-5 w-5 text-warning mt-0.5 shrink-0" />
           <div>
-            <p className="font-semibold text-orange-800 dark:text-orange-300">
+            <p className="font-semibold text-foreground">
               Niski stan magazynowy
             </p>
-            <p className="text-sm text-orange-700 dark:text-orange-400 mt-1">
+            <p className="text-sm text-foreground mt-1">
               Pozostalo {qty} {product.unit || "szt."} (minimum: {minQty}{" "}
               {product.unit || "szt."})
             </p>
@@ -226,12 +226,12 @@ function ProductDetailPageInner() {
                 Stan magazynowy
               </p>
               <p
-                className={`text-sm font-medium ${isLowStock ? "text-orange-600" : ""}`}
+                className={`text-sm font-medium ${isLowStock ? "text-warning" : ""}`}
                 data-testid="current-stock"
               >
                 {qty} {product.unit || "szt."}
                 {isLowStock && (
-                  <AlertTriangle className="inline h-3.5 w-3.5 ml-1 text-orange-500" />
+                  <AlertTriangle className="inline h-3.5 w-3.5 ml-1 text-warning" />
                 )}
               </p>
             </div>

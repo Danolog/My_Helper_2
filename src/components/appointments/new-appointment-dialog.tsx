@@ -461,11 +461,11 @@ export function NewAppointmentDialog({
 
             {/* Allergy warning */}
             {selectedClient?.allergies && (
-              <div className="flex items-start gap-2 mt-2 p-2 rounded-md bg-orange-50 dark:bg-orange-950/30 border border-orange-300 dark:border-orange-700 text-sm" data-testid="client-allergy-warning">
-                <AlertTriangle className="h-4 w-4 text-orange-600 dark:text-orange-400 mt-0.5 shrink-0" />
+              <div className="flex items-start gap-2 mt-2 p-2 rounded-md bg-warning/10 border border-warning/40 text-sm" data-testid="client-allergy-warning">
+                <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
                 <div>
-                  <span className="font-medium text-orange-800 dark:text-orange-300">Alergie: </span>
-                  <span className="text-orange-700 dark:text-orange-400">{selectedClient.allergies}</span>
+                  <span className="font-medium text-foreground">Alergie: </span>
+                  <span className="text-foreground">{selectedClient.allergies}</span>
                 </div>
               </div>
             )}
@@ -613,10 +613,10 @@ export function NewAppointmentDialog({
             </div>
             {scheduleCheck?.outside && (
               <div
-                className="mt-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200"
+                className="mt-2 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground"
                 data-testid="schedule-warning"
               >
-                <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
                 <span>
                   {scheduleCheck.reason === "day_off"
                     ? "Pracownik ma w tym dniu wolne. Możesz mimo to utworzyć wizytę."
