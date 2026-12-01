@@ -277,7 +277,7 @@ function GalleryPageInner() {
           <div>
             <h1 className="text-2xl font-bold">Galeria</h1>
             <p className="text-muted-foreground text-sm">
-              Portfolio zdjec - przed i po zabiegach
+              Portfolio zdjęć - przed i po zabiegach
             </p>
           </div>
         </div>
@@ -291,7 +291,7 @@ function GalleryPageInner() {
           )}
           <Button onClick={() => setDialogOpen(true)}>
             <Plus className="w-4 h-4 mr-2" />
-            Dodaj zdjecie
+            Dodaj zdjęcie
           </Button>
         </div>
       </div>
@@ -307,7 +307,7 @@ function GalleryPageInner() {
           onClick={() => setActiveTab("photos")}
         >
           <ImageIcon className="w-4 h-4 inline-block mr-2" />
-          Zdjecia
+          Zdjęcia
         </button>
         <button
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${

@@ -1,26 +1,4 @@
 {
-  "src/app/(client)/appointments/page.tsx": {
-    "przegladaj": 1
-  },
-  "src/app/(client)/favorites/page.tsx": {
-    "przegladaj": 1
-  },
-  "src/app/(client)/portal/login/page.tsx": {
-    "przegladaj": 1
-  },
-  "src/app/(client)/salons/[id]/employees/[employeeId]/page.tsx": {
-    "zdjec": 2,
-    "zdjecia": 1,
-    "zdjecie": 1
-  },
-  "src/app/(client)/salons/[id]/gallery/_components/gallery-filters.tsx": {
-    "zdjec": 1,
-    "zdjecia": 1,
-    "zdjecie": 1
-  },
-  "src/app/(client)/salons/[id]/gallery/_components/gallery-photo-modal.tsx": {
-    "zdjecie": 1
-  },
   "src/app/api/ai/appointments/auto-summary/route.ts": {
     "blad": 1,
     "sprobuj": 1,
@@ -77,12 +55,8 @@
     "sprobuj": 1
   },
   "src/app/api/ai/image/enhance/route.ts": {
-    "blad": 1,
-    "obslugiwanym": 1,
     "sie": 1,
-    "sprobuj": 1,
-    "udalo": 1,
-    "zdjecia": 1
+    "udalo": 1
   },
   "src/app/api/ai/image/generate/route.ts": {
     "blad": 1,
@@ -192,11 +166,6 @@
     "przychod": 1,
     "srednia": 1,
     "uslug": 1
-  },
-  "src/app/dashboard/gallery/page.tsx": {
-    "zdjec": 1,
-    "zdjecia": 1,
-    "zdjecie": 1
   },
   "src/app/dashboard/payments/page.tsx": {
     "blad": 2,
@@ -332,9 +301,6 @@
   },
   "src/components/reload-button.tsx": {
     "sprobuj": 1
-  },
-  "src/components/site-footer.tsx": {
-    "przegladaj": 1
   },
   "src/hooks/use-subscription.ts": {
     "sie": 1,
@@ -497,18 +463,7 @@
     "zostal": 2
   },
   "src/lib/api-validation.ts": {
-    "dzien": 1,
-    "ilosc": 6,
-    "moze": 7,
-    "niz": 4,
-    "platnosci": 2,
-    "usluga": 1,
-    "uslugi": 1,
-    "uzytkownik": 1,
-    "wartosc": 2,
-    "wartoscia": 1,
-    "zdjecia": 2,
-    "zdjecie": 2
+    "platnosci": 2
   },
   "src/lib/content-templates.ts": {
     "codziennosc": 1,
@@ -525,32 +480,11 @@
     "wizyte": 1
   },
   "src/lib/error-messages.ts": {
-    "blad": 5,
-    "haslo": 2,
-    "juz": 1,
     "obsluga": 1,
     "platnosci": 3,
-    "polaczenia": 1,
-    "polaczenie": 1,
-    "porownania": 1,
-    "przegladarki": 1,
-    "sie": 30,
-    "sprawdz": 4,
-    "sprobuj": 36,
-    "udalo": 25,
-    "usluga": 1,
-    "uslugi": 1,
-    "usunac": 2,
-    "wystapil": 6,
-    "zostal": 1
-  },
-  "src/lib/fetch-with-retry.ts": {
-    "blad": 2,
-    "polaczenia": 2,
-    "polaczenie": 2,
-    "sprawdz": 2,
-    "sprobuj": 4,
-    "wystapil": 2
+    "sie": 4,
+    "sprobuj": 1,
+    "udalo": 2
   },
   "src/lib/legal/acceptance.ts": {
     "zrodla": 1

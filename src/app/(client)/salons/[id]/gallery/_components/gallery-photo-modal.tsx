@@ -303,7 +303,7 @@ export function GalleryPhotoModal({
           <div className="relative w-full" style={{ height: "60vh" }}>
             <Image
               src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
-              alt={photo.description || "Zdjecie galerii"}
+              alt={photo.description || "Zdjęcie galerii"}
               fill
               className="rounded-lg object-contain"
               sizes="(max-width: 768px) 100vw, 80vw"

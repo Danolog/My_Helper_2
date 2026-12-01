@@ -33,7 +33,7 @@ describe("getNetworkErrorMessage", () => {
     const result = getNetworkErrorMessage(error);
     expect(result.isNetwork).toBe(true);
     expect(result.isTimeout).toBe(true);
-    expect(result.message).toContain("nie odpowiedzial");
+    expect(result.message).toContain("nie odpowiedział");
   });
 
   it("should identify network errors", () => {
@@ -41,7 +41,7 @@ describe("getNetworkErrorMessage", () => {
     const result = getNetworkErrorMessage(error);
     expect(result.isNetwork).toBe(true);
     expect(result.isTimeout).toBe(false);
-    expect(result.message).toContain("polaczenie");
+    expect(result.message).toContain("połączenie");
   });
 
   it("should handle non-network Error objects", () => {
@@ -56,13 +56,13 @@ describe("getNetworkErrorMessage", () => {
     const result = getNetworkErrorMessage("string error");
     expect(result.isNetwork).toBe(false);
     expect(result.isTimeout).toBe(false);
-    expect(result.message).toBe("Wystapil nieznany blad");
+    expect(result.message).toBe("Wystąpił nieznany błąd");
   });
 
   it("should handle null/undefined", () => {
     const nullResult = getNetworkErrorMessage(null);
     expect(nullResult.isNetwork).toBe(false);
-    expect(nullResult.message).toBe("Wystapil nieznany blad");
+    expect(nullResult.message).toBe("Wystąpił nieznany błąd");
 
     const undefinedResult = getNetworkErrorMessage(undefined);
     expect(undefinedResult.isNetwork).toBe(false);
@@ -148,7 +148,7 @@ describe("fetchWithRetry", () => {
       expect(result.data).toBeNull();
       expect(result.isNetworkError).toBe(true);
       expect(result.isTimeout).toBe(false);
-      expect(result.error).toContain("polaczenie");
+      expect(result.error).toContain("połączenie");
       expect(typeof result.retry).toBe("function");
     });
 
@@ -183,7 +183,7 @@ describe("fetchWithRetry", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(0); // bez drugiego backoffu (2000 ms)
       expect(result.isNetworkError).toBe(true);
-      expect(result.error).toContain("polaczenie");
+      expect(result.error).toContain("połączenie");
     });
 
     it("should still retry network errors while online (fake timers)", async () => {
@@ -336,7 +336,7 @@ describe("fetchWithRetry", () => {
       expect(result.data).toBeNull();
       expect(result.isNetworkError).toBe(true);
       expect(result.isTimeout).toBe(false);
-      expect(result.error).toContain("polaczenie");
+      expect(result.error).toContain("połączenie");
       expect(fetch).toHaveBeenCalledTimes(3); // initial + 2 retries
       expect(typeof result.retry).toBe("function");
     });
@@ -371,7 +371,7 @@ describe("fetchWithRetry", () => {
 
       expect(result.data).toBeNull();
       expect(result.isNetworkError).toBe(false);
-      expect(result.error).toBe("Wystapil nieznany blad");
+      expect(result.error).toBe("Wystąpił nieznany błąd");
     });
   });
 

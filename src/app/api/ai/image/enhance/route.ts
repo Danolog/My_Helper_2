@@ -109,7 +109,7 @@ export async function POST(req: Request) {
           : loaded.reason === "too_large"
             ? "Obraz jest zbyt duzy. Maksymalny rozmiar to 10 MB."
             : loaded.reason === "not_image"
-              ? "Plik nie jest obslugiwanym obrazem"
+              ? "Plik nie jest obsługiwanym obrazem"
               : "Nie udalo sie pobrac obrazu";
       if (loaded.reason === "not_allowed") {
         logger.warn("[AI Image] Enhance: rejected image source", { salonId });
@@ -169,7 +169,7 @@ export async function POST(req: Request) {
   } catch (error) {
     logger.error("[AI Image] Enhancement error", { error });
     return Response.json(
-      { error: "Blad podczas ulepszania zdjecia. Sprobuj ponownie." },
+      { error: "Błąd podczas ulepszania zdjęcia. Spróbuj ponownie." },
       { status: 500 },
     );
   }

@@ -69,7 +69,7 @@ export default async function ClientLoginPage({
             {/* Katalog salonów zamrożony (`salonCatalog`) — bez linku do listy. */}
             {!isModuleFrozen("salonCatalog") && (
               <Link href="/salons" className="text-primary hover:underline">
-                Przegladaj salony bez logowania
+                Przeglądaj salony bez logowania
               </Link>
             )}
             <Link href="/" className="hover:underline">

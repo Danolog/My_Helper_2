@@ -188,7 +188,7 @@ export default function ClientAppointmentsPage() {
             </p>
             {catalogOpen && (
               <Button asChild>
-                <Link href="/salons">Przegladaj salony</Link>
+                <Link href="/salons">Przeglądaj salony</Link>
               </Button>
             )}
           </CardContent>
