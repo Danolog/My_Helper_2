@@ -142,6 +142,10 @@ export function CalendarGrid({
           events={filteredEvents}
           workSchedules={workSchedules}
           timeBlocks={filteredTimeBlocks}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onDrop={onDrop}
+          draggedEvent={draggedEvent}
           onEventClick={onEventClick}
           onEventCancel={onEventCancel}
           onEventComplete={onEventComplete}

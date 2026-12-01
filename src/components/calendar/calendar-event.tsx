@@ -139,7 +139,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
       className={`
         group/event absolute left-1 right-1 rounded-md px-2 py-1 text-xs overflow-hidden
         transition-all duration-200 border-l-4
-        ${isDraggable ? "cursor-grab" : "cursor-pointer"}
+        ${isDraggable ? "cursor-pointer pointer-fine:cursor-grab" : "cursor-pointer"}
         ${isDragging ? "opacity-50 cursor-grabbing shadow-lg scale-105 z-50" : "hover:shadow-md"}
         ${isStatusMode ? `${statusColors.surface} ${statusColors.bar} ${statusColors.text}` : "text-white"}
         ${isCancelled && !isStatusMode ? "opacity-60" : ""}
@@ -234,6 +234,9 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
   return (
     prev.event.id === next.event.id &&
     prev.event.appointment.status === next.event.appointment.status &&
+    // A moved visit keeps its id; without the times the card would keep showing the old hours.
+    new Date(prev.event.start).getTime() === new Date(next.event.start).getTime() &&
+    new Date(prev.event.end).getTime() === new Date(next.event.end).getTime() &&
     // Deposit fields drive the pending marker; without them a marked payment would not re-render.
     prev.event.appointment.depositAmount === next.event.appointment.depositAmount &&
     prev.event.appointment.depositPaid === next.event.appointment.depositPaid &&

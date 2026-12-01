@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
+import { canMoveAppointmentTo, getDropSlotIndex, getDurationMinutes, getGrabSlotOffset } from "./drop-slot";
 import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
 import { isSlotPast } from "./slot-availability";
 
@@ -211,12 +212,61 @@ export function TimeGrid({
     return { top };
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
+  // Slot highlighted under a dragged appointment (hover styles do not apply during a native drag)
+  const [dropTarget, setDropTarget] = useState<{ employeeId: string; index: number } | null>(null);
+
+  // Slots between the dragged card's top edge and the point where it was grabbed. A ref, not
+  // state: it is read on every dragover and never drawn.
+  const grabSlotsRef = useRef(0);
+  const handleColumnDragStartCapture = (e: React.DragEvent<HTMLElement>) => {
+    grabSlotsRef.current = getGrabSlotOffset(e, slotHeight);
   };
 
-  const handleDrop = (e: React.DragEvent, employeeId: string, slot: TimeSlot) => {
+  // Drops are taken by the whole employee column, so a drop on an appointment card (which
+  // covers the slots) still lands in the right slot: the one the card's top moves to. The
+  // whole visit has to fit: in working hours (not a day off), clear of time blocks, and not
+  // starting in the past. Without a dragged appointment (a file dragged in from the desktop)
+  // nothing is accepted.
+  const getDropSlot = (e: React.DragEvent<HTMLElement>, employeeId: string): number | null => {
+    if (!draggedEvent) return null;
+    const index = getDropSlotIndex(e, slotHeight, timeSlots.length, grabSlotsRef.current);
+    const slot = index === null ? undefined : timeSlots[index];
+    if (index === null || !slot) return null;
+    const allowed = canMoveAppointmentTo({
+      employeeId,
+      start: slot.time,
+      durationMinutes: getDurationMinutes(draggedEvent),
+      workSchedules,
+      timeBlocks,
+      now: new Date(),
+    });
+    return allowed ? index : null;
+  };
+
+  const handleColumnDragOver = (e: React.DragEvent<HTMLElement>, employeeId: string) => {
+    const index = getDropSlot(e, employeeId);
+    if (index === null) {
+      if (dropTarget) setDropTarget(null);
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    if (dropTarget?.employeeId !== employeeId || dropTarget.index !== index) {
+      setDropTarget({ employeeId, index });
+    }
+  };
+
+  const handleColumnDragLeave = (e: React.DragEvent<HTMLElement>) => {
+    // Leaving for a child (slot, card) is not leaving the column
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+    setDropTarget(null);
+  };
+
+  const handleColumnDrop = (e: React.DragEvent<HTMLElement>, employeeId: string) => {
+    const index = getDropSlot(e, employeeId);
+    setDropTarget(null);
+    const slot = index === null ? undefined : timeSlots[index];
+    if (!slot) return;
     e.preventDefault();
     onDrop(employeeId, slot.time);
   };
@@ -276,13 +326,18 @@ export function TimeGrid({
             <div
               key={employee.id}
               className="flex-1 min-w-[150px] border-r border-border last:border-r-0 relative"
+              onDragStartCapture={handleColumnDragStartCapture}
+              onDragOver={(e) => handleColumnDragOver(e, employee.id)}
+              onDragLeave={handleColumnDragLeave}
+              onDrop={(e) => handleColumnDrop(e, employee.id)}
             >
               {/* Time slots */}
               {timeSlots.map((slot, index) => {
                 const outsideHours = empDayOff || isOutsideWorkingHours(employee.id, slot.time);
                 const blocked = isBlockedByTimeBlock(employee.id, slot.time);
-                // Prevent drag-drop on both outside-hours and time-blocked slots
                 const isDropDisabled = outsideHours || blocked;
+                const isDropTarget =
+                  Boolean(draggedEvent) && dropTarget?.employeeId === employee.id && dropTarget.index === index;
                 // Quick add only in free, future slots and not during a drag: outside hours, blocked,
                 // occupied and past slots stay inert (and without hover classes that would fight the
                 // drop highlight)
@@ -303,6 +358,7 @@ export function TimeGrid({
                           ? "hover:bg-primary/10"
                           : ""
                       }
+                      ${isDropTarget ? "bg-primary/15" : ""}
                       ${canQuickAdd
                         ? "cursor-pointer hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                         : ""
@@ -310,8 +366,6 @@ export function TimeGrid({
                       transition-colors
                     `}
                     style={{ height: slotHeight }}
-                    onDragOver={isDropDisabled ? undefined : handleDragOver}
-                    onDrop={isDropDisabled ? undefined : (e) => handleDrop(e, employee.id, slot)}
                     {...(canQuickAdd
                       ? {
                           role: "button",
@@ -323,6 +377,8 @@ export function TimeGrid({
                       : {})}
                     data-employee-id={employee.id}
                     data-time={slot.time.toISOString()}
+                    data-slot-index={index}
+                    data-drop-target={isDropTarget ? "true" : undefined}
                     data-outside-hours={outsideHours ? "true" : undefined}
                     data-time-blocked={blocked ? "true" : undefined}
                     data-quick-add={canQuickAdd ? "true" : undefined}
