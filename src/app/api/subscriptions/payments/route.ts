@@ -8,6 +8,7 @@ import {
   salonSubscriptions,
   subscriptionPlans,
 } from "@/lib/schema";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 import { forSalon } from "@/lib/server/repository";
 
 /**
@@ -16,8 +17,8 @@ import { forSalon } from "@/lib/server/repository";
  * Returns subscription payment history for the salon.
  *
  * Query params:
- *  - dateFrom: ISO date string (filter createdAt >= dateFrom)
- *  - dateTo: ISO date string (filter createdAt <= dateTo + 1 day)
+ *  - dateFrom: dzień YYYY-MM-DD (createdAt >= północ salonu tego dnia)
+ *  - dateTo: dzień YYYY-MM-DD (createdAt <= koniec tego dnia salonu)
  *  - status: payment status filter ('succeeded' | 'pending' | 'failed')
  *  - page: pagination page number (default: 1)
  *  - limit: items per page (default: 20)
@@ -50,13 +51,13 @@ export async function GET(request: NextRequest) {
     }
     if (dateFrom) {
       conditions.push(
-        gte(subscriptionPayments.createdAt, new Date(dateFrom)),
+        gte(subscriptionPayments.createdAt, salonRangeStart(dateFrom)),
       );
     }
     if (dateTo) {
-      const endDate = new Date(dateTo);
-      endDate.setDate(endDate.getDate() + 1);
-      conditions.push(lte(subscriptionPayments.createdAt, endDate));
+      conditions.push(
+        lte(subscriptionPayments.createdAt, salonRangeEnd(dateTo)),
+      );
     }
 
     // Query subscription payments with plan info

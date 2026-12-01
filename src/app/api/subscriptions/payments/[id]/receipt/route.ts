@@ -5,6 +5,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { DEFAULT_VAT_RATE } from "@/lib/constants";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { formatSalonDate, salonYearMonth } from "@/lib/salon-clock";
 import {
   subscriptionPayments,
   salonSubscriptions,
@@ -95,13 +96,15 @@ export async function GET(
 
     const payment = rows[0];
 
+    // Daty na potwierdzeniu w kalendarzu salonu: płatność 00:30 w Warszawie
+    // to na serwerze w UTC jeszcze dzień poprzedni.
     const formatDate = (date: Date | null) => {
       if (!date) return "-";
-      return new Intl.DateTimeFormat("pl-PL", {
+      return formatSalonDate(new Date(date), {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
-      }).format(new Date(date));
+      });
     };
 
     const statusLabel = (s: string) => {
@@ -117,13 +120,13 @@ export async function GET(
       }
     };
 
-    // Generate receipt number from payment ID and date
+    // Numer potwierdzenia: rok i miesiąc płatności w kalendarzu salonu
+    // (płatność 1. dnia miesiąca przed 01:00/02:00 należy do nowego miesiąca),
+    // dalej 8 znaków ID płatności — bez licznika, więc przełom miesiąca nie
+    // grozi duplikatem.
     const paymentDate = payment.paidAt || payment.createdAt;
-    const year = new Date(paymentDate).getFullYear();
-    const month = String(new Date(paymentDate).getMonth() + 1).padStart(
-      2,
-      "0",
-    );
+    const { year, month: monthNumber } = salonYearMonth(new Date(paymentDate));
+    const month = String(monthNumber).padStart(2, "0");
     const shortId = payment.id.slice(0, 8).toUpperCase();
     const receiptNumber = `SUB/${year}/${month}/${shortId}`;
 
