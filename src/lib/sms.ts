@@ -2,6 +2,8 @@ import { type HostingPlatform, hostingPlatform } from "@/lib/hosting";
 import { logger } from "@/lib/logger";
 import { maskPhoneNumber, normalizePolishPhoneNumber } from "@/lib/phone";
 import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
+import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
+import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isTestPhoneNumber } from "@/lib/test-phone";
@@ -257,9 +259,10 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
 
 /**
  * Strefa czasowa daty i godziny w treści SMS (#232): zawsze czas warszawski,
- * niezależnie od strefy procesu.
+ * niezależnie od strefy procesu. Ta sama co zegar salonu — datę i godzinę
+ * formatują `formatSalonDate` / `formatSalonTime` z `@/lib/salon-clock`.
  */
-export const SMS_TIME_ZONE = "Europe/Warsaw";
+export const SMS_TIME_ZONE = SALON_TIME_ZONE;
 
 /** Podstawowa tabela GSM 03.38 bez znaków sterujących (LF, CR, ESC). */
 const GSM7_BASIC = new Set(
@@ -427,17 +430,12 @@ export interface WaitingListSmsParams {
  */
 export function buildWaitingListSms(params: WaitingListSmsParams): string {
   const formattedDate = toGsm7Basic(
-    params.startTime.toLocaleDateString("pl-PL", {
-      timeZone: SMS_TIME_ZONE,
+    formatSalonDate(params.startTime, {
       day: "numeric",
       month: "long",
     })
   );
-  const formattedTime = params.startTime.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.startTime);
 
   const salon = salonPart(salonNameForSms(params.salonName));
 
@@ -477,17 +475,12 @@ export interface AppointmentRescheduledSmsParams {
 export function buildAppointmentRescheduledSms(
   params: Pick<AppointmentRescheduledSmsParams, "salonName" | "newStartTime">
 ): string {
-  const formattedDate = params.newStartTime.toLocaleDateString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
+  const formattedDate = formatSalonDate(params.newStartTime, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const formattedTime = params.newStartTime.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.newStartTime);
   const salon = salonPart(salonNameForSms(params.salonName));
 
   return toGsm7Basic(
@@ -537,17 +530,12 @@ export function buildAppointmentCancelledSms(
     "salonName" | "salonPhone" | "startTime" | "depositVariant" | "depositAmount"
   >
 ): string {
-  const formattedDate = params.startTime.toLocaleDateString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
+  const formattedDate = formatSalonDate(params.startTime, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const formattedTime = params.startTime.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.startTime);
   const salon = salonPart(salonNameForSms(params.salonName));
   const rawPhone = (params.salonPhone ?? "").trim();
   const phonePart = SMS_SALON_PHONE.test(rawPhone) ? `: ${rawPhone}` : "";
@@ -592,14 +580,9 @@ export async function sendAppointmentReminderSms(params: {
   salonId: string;
   clientId?: string;
 }): Promise<SmsResult> {
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
   const formattedDate = toGsm7Basic(
-    params.appointmentDate.toLocaleDateString("pl-PL", {
-      timeZone: SMS_TIME_ZONE,
+    formatSalonDate(params.appointmentDate, {
       day: "numeric",
       month: "long",
     })
@@ -652,19 +635,14 @@ export interface AppointmentReminder24hSmsParams {
  */
 export function buildAppointmentReminder24hSms(params: AppointmentReminder24hSmsParams): string {
   const formattedDate = toGsm7Basic(
-    params.appointmentDate.toLocaleDateString("pl-PL", {
-      timeZone: SMS_TIME_ZONE,
+    formatSalonDate(params.appointmentDate, {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
     })
   );
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
 
   const greeting = greetingPart(params.clientName);
   const service = serviceNameForSms(params.serviceName ?? "");
@@ -705,19 +683,14 @@ export async function sendBookingConfirmationSms(params: {
   clientId?: string;
 }): Promise<SmsResult> {
   const formattedDate = toGsm7Basic(
-    params.appointmentDate.toLocaleDateString("pl-PL", {
-      timeZone: SMS_TIME_ZONE,
+    formatSalonDate(params.appointmentDate, {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
     })
   );
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
@@ -757,8 +730,7 @@ export async function sendPaymentConfirmationSms(params: {
   clientId?: string;
 }): Promise<SmsResult> {
   const formattedDate = toGsm7Basic(
-    params.appointmentDate.toLocaleDateString("pl-PL", {
-      timeZone: SMS_TIME_ZONE,
+    formatSalonDate(params.appointmentDate, {
       weekday: "long",
       day: "numeric",
       month: "long",
@@ -818,17 +790,12 @@ export interface BlikDepositBookingSmsParams {
  */
 export function buildBlikDepositBookingSms(params: BlikDepositBookingSmsParams): string {
   const formattedDate = toGsm7Basic(
-    params.appointmentDate.toLocaleDateString("pl-PL", {
-      timeZone: SMS_TIME_ZONE,
+    formatSalonDate(params.appointmentDate, {
       day: "numeric",
       month: "long",
     })
   );
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
@@ -889,11 +856,9 @@ export interface DepositMarkedSmsParams {
  */
 export function buildDepositMarkedSms(params: DepositMarkedSmsParams): string {
   const formattedDate = toGsm7Basic(
-    params.appointmentDate.toLocaleDateString("pl-PL", { timeZone: SMS_TIME_ZONE, day: "numeric", month: "long" })
+    formatSalonDate(params.appointmentDate, { day: "numeric", month: "long" })
   );
-  const formattedTime = params.appointmentDate.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE, hour: "2-digit", minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.appointmentDate);
   const salon = salonPart(salonNameForSms(params.salonName));
   return `Zadatek ${params.amount.toFixed(2)} PLN za wizyte ${formattedDate} o ${formattedTime}${salon} zostal potwierdzony przez salon. Do zobaczenia!`;
 }

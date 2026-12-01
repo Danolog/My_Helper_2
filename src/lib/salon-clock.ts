@@ -226,3 +226,39 @@ export function salonRangeEnd(value: string): Date {
   if (Number.isNaN(instant.getTime())) return instant;
   return salonDayEnd(dayKeyInSalonZone(instant));
 }
+
+/** Język tekstów dla klienta i salonu (SMS, push, e-mail, AI). */
+const SALON_LOCALE = "pl-PL";
+
+/** Opcje formatu daty bez strefy: strefę zawsze dokłada helper. */
+export type SalonDateFormatOptions = Omit<Intl.DateTimeFormatOptions, "timeZone" | "timeZoneName">;
+
+/**
+ * Data chwili `date` do tekstu (SMS, push, e-mail, prompt AI) na zegarze
+ * salonu. Zamiast `toLocaleDateString("pl-PL", …)` bez `timeZone`: na
+ * serwerze w UTC wizyta 00:30 w Warszawie dostałaby datę dnia poprzedniego.
+ * Bez opcji — domyślny format `pl-PL` (np. „7.07.2026”).
+ */
+export function formatSalonDate(date: Date, options: SalonDateFormatOptions = {}): string {
+  return date.toLocaleDateString(SALON_LOCALE, { ...options, timeZone: SALON_TIME_ZONE });
+}
+
+/**
+ * Godzina `HH:MM` chwili `date` na zegarze salonu (wizyta 10:00 w Warszawie
+ * → „10:00” także na serwerze w UTC, latem i zimą).
+ */
+export function formatSalonTime(date: Date): string {
+  return date.toLocaleTimeString(SALON_LOCALE, {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: SALON_TIME_ZONE,
+  });
+}
+
+/**
+ * Data i godzina chwili `date` na zegarze salonu; bez opcji — domyślny format
+ * `toLocaleString("pl-PL")` (np. „7.07.2026, 10:00:00”).
+ */
+export function formatSalonDateTime(date: Date, options: SalonDateFormatOptions = {}): string {
+  return date.toLocaleString(SALON_LOCALE, { ...options, timeZone: SALON_TIME_ZONE });
+}

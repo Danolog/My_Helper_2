@@ -19,6 +19,7 @@ import { aiErrorMessage, contentFilterTransform, type ChatModel } from "@/lib/ai
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
+import { formatSalonDate } from "@/lib/salon-clock";
 import {
   appointments,
   clients,
@@ -436,7 +437,7 @@ export async function gatherSalonData(salonId: string): Promise<SalonDataSummary
       .join("\n");
 
     const dataStr = `
-DANE SALONU "${salonInfo.name}" (aktualizacja: ${now.toLocaleDateString("pl-PL")}):
+DANE SALONU "${salonInfo.name}" (aktualizacja: ${formatSalonDate(now)}):
 Typ dzialalnosci: ${salonInfo.industryType ? (INDUSTRY_CONTEXT[salonInfo.industryType]?.label ?? salonInfo.industryType) : "Nie okreslono"}
 
 PODSUMOWANIE:

@@ -7,11 +7,11 @@ import type {
   RescheduleNotificationResult,
 } from "@/lib/reschedule-notification-result";
 import { toErrorIdentity } from "@/lib/safe-error";
+import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { clients, salons, user } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
-  SMS_TIME_ZONE,
   sendAppointmentRescheduledSms,
 } from "@/lib/sms";
 import { ownerTextForPush, PUSH_SALON_NAME_MAX } from "@/lib/waiting-list-message";
@@ -87,23 +87,18 @@ export interface RescheduledPushContent {
 /**
  * Tytuł i treść push o przeniesieniu wizyty (czysta funkcja). Nazwa salonu
  * przez `ownerTextForPush` (polskie znaki zostają, adres pomijany); dzień
- * tygodnia, data i godzina w strefie SMS_TIME_ZONE — tej samej co w SMS.
+ * tygodnia, data i godzina na zegarze salonu (`formatSalonDate`/`formatSalonTime`) — tak samo jak w SMS.
  */
 export function buildAppointmentRescheduledPush(params: {
   salonName: string | null | undefined;
   newStartTime: Date;
 }): RescheduledPushContent {
-  const formattedDate = params.newStartTime.toLocaleDateString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
+  const formattedDate = formatSalonDate(params.newStartTime, {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const formattedTime = params.newStartTime.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.newStartTime);
   const salon = ownerTextForPush(params.salonName ?? "", PUSH_SALON_NAME_MAX);
   const salonPrefix = salon ? `${salon}: ` : "";
 

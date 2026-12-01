@@ -768,6 +768,25 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       expect(history).not.toContain("notatka-pozniejsza");
     });
 
+    it("visit dates in the history are on the salon's calendar (TZ=UTC: 00:30 Warsaw, DST day)", async () => {
+      vi.stubEnv("TZ", "UTC");
+      // Proces naprawdę w UTC: 13.03 23:30Z to w UTC jeszcze 13 marca (w Warszawie 14.03 00:30).
+      expect(new Date("2026-03-13T23:30:00Z").getDate()).toBe(13);
+      setupAuthenticatedPro();
+      queueWithHistory([
+        visit("granica", new Date("2026-03-13T23:30:00Z")),
+        visit("zmiana", new Date("2026-03-29T08:00:00Z")),
+      ]);
+
+      const { status } = await parseResponse(await postSummary());
+
+      expect(status).toBe(200);
+      const history = sentHistory();
+      expect(history).toContain("29.03.2026: Strzyżenie - notatka-zmiana");
+      expect(history).toContain("14.03.2026: Strzyżenie - notatka-granica");
+      expect(history).not.toContain("13.03.2026");
+    });
+
     it("no earlier visits (only the current and later ones) → empty history, 200", async () => {
       setupAuthenticatedPro();
       queueWithHistory([

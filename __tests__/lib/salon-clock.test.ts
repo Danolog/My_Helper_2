@@ -7,6 +7,9 @@ import {
   addDaysToDayKey,
   addMonthsToDayKey,
   dayKeyInSalonZone,
+  formatSalonDate,
+  formatSalonDateTime,
+  formatSalonTime,
   isValidDayKey,
   minutesOfDayInSalonZone,
   mondayOfDayKey,
@@ -19,6 +22,7 @@ import {
   salonWallClockToInstant,
   salonYearMonth,
   weekdayOfDayKey,
+  type SalonDateFormatOptions,
 } from "@/lib/salon-clock";
 
 beforeEach(() => {
@@ -287,5 +291,57 @@ describe("salonYearMonth", () => {
     const d = new Date("2026-03-31T22:30:00Z");
     expect(d.getMonth() + 1).toBe(3);
     expect(salonYearMonth(d).month).toBe(4);
+  });
+});
+
+describe("formatSalonDate / formatSalonTime / formatSalonDateTime (tekst dla klienta i salonu)", () => {
+  it("proces naprawdę w UTC (bez tego test przeszedłby na pusto)", () => {
+    expect(new Date("2026-07-07T08:00:00Z").getHours()).toBe(8);
+  });
+
+  it.each([
+    ["lato (CEST)", "2026-07-07T08:00:00Z"],
+    ["zima (CET)", "2026-01-13T09:00:00Z"],
+    ["29.03.2026, zmiana na czas letni", "2026-03-29T08:00:00Z"],
+    ["25.10.2026, zmiana na czas zimowy", "2026-10-25T09:00:00Z"],
+  ])("wizyta 10:00 w Warszawie → „10:00”: %s", (_label, iso) => {
+    expect(formatSalonTime(new Date(iso))).toBe("10:00");
+  });
+
+  it("noc zmiany czasu: 01:30 CET i 03:30 CEST (godziny 02:00–03:00 nie ma)", () => {
+    expect(formatSalonTime(new Date("2026-03-29T00:30:00Z"))).toBe("01:30");
+    expect(formatSalonTime(new Date("2026-03-29T01:30:00Z"))).toBe("03:30");
+  });
+
+  it("granica doby: 00:30 w Warszawie to w UTC jeszcze dzień poprzedni", () => {
+    const at = new Date("2026-07-07T22:30:00Z");
+    expect(at.toLocaleDateString("pl-PL")).toBe("7.07.2026");
+    expect(formatSalonDate(at)).toBe("8.07.2026");
+    expect(formatSalonTime(at)).toBe("00:30");
+    expect(formatSalonDate(at, { weekday: "long", day: "numeric", month: "long" })).toBe("środa, 8 lipca");
+  });
+
+  it("23:30 w Warszawie zostaje tym samym dniem (21:30Z latem, 22:30Z zimą)", () => {
+    expect(formatSalonDate(new Date("2026-07-07T21:30:00Z"))).toBe("7.07.2026");
+    expect(formatSalonTime(new Date("2026-07-07T21:30:00Z"))).toBe("23:30");
+    expect(formatSalonDate(new Date("2026-12-31T22:30:00Z"))).toBe("31.12.2026");
+    expect(formatSalonTime(new Date("2026-12-31T22:30:00Z"))).toBe("23:30");
+  });
+
+  it("sylwester: 00:30 1 stycznia w Warszawie to inny rok w UTC", () => {
+    expect(formatSalonDate(new Date("2026-12-31T23:30:00Z"), { day: "numeric", month: "long", year: "numeric" })).toBe(
+      "1 stycznia 2027"
+    );
+  });
+
+  it("formatSalonDateTime bez opcji: domyślny format pl-PL w strefie salonu", () => {
+    expect(formatSalonDateTime(new Date("2026-07-07T22:30:00Z"))).toBe("8.07.2026, 00:30:00");
+  });
+
+  it("strefy nie da się nadpisać opcjami (strefa salonu ma pierwszeństwo)", () => {
+    const at = new Date("2026-07-07T22:30:00Z");
+    const smuggled = { timeZone: "UTC" } as unknown as SalonDateFormatOptions;
+    expect(formatSalonDate(at, smuggled)).toBe("8.07.2026");
+    expect(formatSalonDateTime(at, smuggled)).toBe("8.07.2026, 00:30:00");
   });
 });

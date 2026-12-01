@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Use vi.hoisted for mock variables
 const {
@@ -426,5 +426,74 @@ describe("push zamrożony (prawdziwy rejestr)", () => {
     expect(Object.keys(frozen).sort()).toEqual(Object.keys(noSubscriptions).sort());
     expect(frozen.success).toBe(noSubscriptions.success);
     expect(frozen.sent).toBe(0);
+  });
+});
+
+describe("przypomnienia push: data i godzina na zegarze salonu przy procesie w UTC", () => {
+  const PARAMS = {
+    userId: "user-1",
+    clientName: "Jan",
+    serviceName: "Strzyzenie",
+    employeeName: "Anna",
+    salonName: "Salon Uroda",
+    salonId: "salon-1",
+    clientId: "client-1",
+    appointmentId: "appt-1",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("TZ", "UTC");
+    pushThaw.on = true;
+    mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
+    mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
+    mockDbInsertInto.mockReturnValue({ values: mockDbValues });
+    mockDbValues.mockReturnValue({ returning: mockDbReturning });
+    mockDbSelectWhere.mockResolvedValue([{ id: "sub-1", ...SUB_ROW_1 }]);
+    mockWebpushSendNotification.mockResolvedValue({});
+    mockDbReturning.mockResolvedValue([{ id: "notif-1" }]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** Treść push przekazana do web-push (drugi argument to JSON ładunku). */
+  function sentBody(): string {
+    const payload = mockWebpushSendNotification.mock.calls[0]?.[1];
+    return (JSON.parse(String(payload)) as { body: string }).body;
+  }
+
+  it.each([
+    ["lato (CEST)", "2026-07-07T08:00:00Z"],
+    ["zima (CET)", "2026-01-13T09:00:00Z"],
+    ["29.03.2026, zmiana na czas letni", "2026-03-29T08:00:00Z"],
+    ["25.10.2026, zmiana na czas zimowy", "2026-10-25T09:00:00Z"],
+  ])("1 h przed, %s: wizyta 10:00 w Warszawie → „o 10:00”", async (_label, iso) => {
+    // Proces naprawdę w UTC: godzina procesu to nie 10.
+    expect(new Date(iso).getHours()).toBe(new Date(iso).getUTCHours());
+
+    const result = await sendAppointmentReminderPush({ ...PARAMS, appointmentDate: new Date(iso) });
+
+    expect(result.success).toBe(true);
+    expect(sentBody()).toBe(
+      'Jan, za godzine masz wizyte "Strzyzenie" u Anna w Salon Uroda o 10:00. Do zobaczenia!'
+    );
+  });
+
+  it.each([
+    ["lato (CEST)", "2026-07-07T08:00:00Z", "wtorek, 7 lipca o 10:00"],
+    ["zima (CET)", "2026-01-13T09:00:00Z", "wtorek, 13 stycznia o 10:00"],
+    ["29.03.2026, zmiana na czas letni", "2026-03-29T08:00:00Z", "niedziela, 29 marca o 10:00"],
+    ["25.10.2026, zmiana na czas zimowy", "2026-10-25T09:00:00Z", "niedziela, 25 października o 10:00"],
+    ["granica doby: 00:30 w Warszawie, w UTC jeszcze 7 lipca", "2026-07-07T22:30:00Z", "środa, 8 lipca o 00:30"],
+    ["23:30 w Warszawie, ten sam dzień", "2026-07-07T21:30:00Z", "wtorek, 7 lipca o 23:30"],
+  ])("24 h przed, %s", async (_label, iso, expected) => {
+    const result = await sendAppointmentReminder24hPush({ ...PARAMS, appointmentDate: new Date(iso) });
+
+    expect(result.success).toBe(true);
+    expect(sentBody()).toBe(
+      `Jan, jutro masz wizyte "Strzyzenie" u Anna w Salon Uroda - ${expected}. Do zobaczenia!`
+    );
   });
 });

@@ -1,4 +1,5 @@
-import { looksLikeAddress, SMS_TIME_ZONE } from "@/lib/sms";
+import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
+import { looksLikeAddress } from "@/lib/sms";
 
 /** Maksymalna długość nazwy salonu w treści push. */
 export const PUSH_SALON_NAME_MAX = 40;
@@ -84,20 +85,15 @@ export interface WaitingListPushContent {
  * Tytuł i treść push o zwolnionym terminie (czysta funkcja, bez wysyłki).
  * Nazwa salonu i usługi przez `ownerTextForPush` (z polskimi znakami; adres
  * pomijany; limity PUSH_SALON_NAME_MAX i PUSH_SERVICE_NAME_MAX); pusty
- * fragment jest pomijany. Data i godzina w strefie SMS_TIME_ZONE — tej samej
- * co w SMS.
+ * fragment jest pomijany. Data i godzina na zegarze salonu
+ * (`formatSalonDate`/`formatSalonTime`) — tak samo jak w SMS.
  */
 export function buildWaitingListPush(params: WaitingListPushParams): WaitingListPushContent {
-  const formattedDate = params.startTime.toLocaleDateString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
+  const formattedDate = formatSalonDate(params.startTime, {
     day: "numeric",
     month: "long",
   });
-  const formattedTime = params.startTime.toLocaleTimeString("pl-PL", {
-    timeZone: SMS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatSalonTime(params.startTime);
 
   const salon = ownerTextForPush(params.salonName ?? "", PUSH_SALON_NAME_MAX);
   const service = ownerTextForPush(params.serviceName ?? "", PUSH_SERVICE_NAME_MAX);

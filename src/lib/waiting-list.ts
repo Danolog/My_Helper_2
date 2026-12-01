@@ -18,6 +18,7 @@ import {
   notifications,
   salons,
 } from "@/lib/schema";
+import { formatSalonDateTime } from "@/lib/salon-clock";
 import { getSalonModules } from "@/lib/server/modules";
 import { forSalon } from "@/lib/server/repository";
 import { resolveWaitingListToken } from "@/lib/server/system";
@@ -971,7 +972,7 @@ export async function acceptEarlierSlot(
         salonId,
         clientId: entry.clientId,
         type: "system",
-        message: `Klient zaakceptowal wczesniejszy termin z listy oczekujacych. Wizyta ${appointmentId} ${outcome} na ${offeredStart.toLocaleString("pl-PL", { timeZone: SMS_TIME_ZONE })}.`,
+        message: `Klient zaakceptowal wczesniejszy termin z listy oczekujacych. Wizyta ${appointmentId} ${outcome} na ${formatSalonDateTime(offeredStart)}.`,
         status: "sent",
         sentAt: new Date(),
       })

@@ -15,6 +15,7 @@ import {
   trackAIUsage,
 } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
+import { formatSalonDate } from "@/lib/salon-clock";
 import { clients, appointments, services } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
@@ -155,7 +156,7 @@ export async function POST(req: Request) {
     const historyStr = recentAppointments
       .map(
         (a) =>
-          `${new Date(a.startTime).toLocaleDateString("pl-PL")}: ${a.serviceName || "?"} (${a.status})`
+          `${formatSalonDate(new Date(a.startTime))}: ${a.serviceName || "?"} (${a.status})`
       )
       .join("; ");
     contextParts.push(`Ostatnie wizyty: ${historyStr}`);

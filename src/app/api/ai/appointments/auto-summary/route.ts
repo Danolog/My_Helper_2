@@ -21,6 +21,7 @@ import {
 } from "@/lib/ai/visit-summary-option";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
+import { formatSalonDate } from "@/lib/salon-clock";
 import {
   appointments,
   clients,
@@ -322,7 +323,7 @@ export async function POST(req: Request) {
       const historyInfo = previousAppointments
         .map(
           (a) =>
-            `${a.startTime.toLocaleDateString("pl-PL")}: ${a.serviceName || "?"}${a.notes ? ` - ${a.notes}` : ""}`,
+            `${formatSalonDate(a.startTime)}: ${a.serviceName || "?"}${a.notes ? ` - ${a.notes}` : ""}`,
         )
         .join("\n");
       contextParts.push(`Poprzednie wizyty klienta:\n${historyInfo}`);
