@@ -23,9 +23,9 @@ const PRESET_OPTIONS = [
   { value: "auto", label: "Automatyczny", description: "Jasność, kontrast, ostrość" },
   { value: "brighten", label: "Rozjaśnij", description: "Zwiększ jasność i gamma" },
   { value: "sharpen", label: "Wyostrz", description: "Zwiększ ostrość detali" },
-  { value: "warm", label: "Cieple tony", description: "Cieple, przytulne odcienie" },
-  { value: "cool", label: "Chlodne tony", description: "Chlodne, swieze odcienie" },
-  { value: "vibrant", label: "Zywe kolory", description: "Intensywne, nasycone kolory" },
+  { value: "warm", label: "Ciepłe tony", description: "Ciepłe, przytulne odcienie" },
+  { value: "cool", label: "Chłodne tony", description: "Chłodne, świeże odcienie" },
+  { value: "vibrant", label: "Żywe kolory", description: "Intensywne, nasycone kolory" },
   { value: "bw", label: "Czarno-bialy", description: "Klasyczny monochromatyczny" },
 ] as const;
 
@@ -69,7 +69,7 @@ export function PhotoEnhanceDialog({
 
       if (data.success) {
         setEnhancedUrl(data.enhancedUrl);
-        toast.success("Zdjecie ulepszone!");
+        toast.success("Zdjęcie ulepszone!");
       } else {
         toast.error(data.error || "Nie udało się ulepszyć zdjęcia");
       }
@@ -100,7 +100,7 @@ export function PhotoEnhanceDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5" />
-            Ulepsz zdjecie
+            Ulepsz zdjęcie
           </DialogTitle>
           <DialogDescription>
             Wybierz preset i porównaj oryginalne zdjęcie z ulepszonym
@@ -135,11 +135,11 @@ export function PhotoEnhanceDialog({
             {/* Side-by-side comparison */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-sm font-medium mb-2">Oryginal</p>
+                <p className="text-sm font-medium mb-2">Oryginał</p>
                 <div className="rounded-lg border overflow-hidden bg-muted relative aspect-[3/4]">
                   <Image
                     src={photoUrl}
-                    alt="Oryginal"
+                    alt="Oryginał"
                     fill
                     className="object-cover"
                     sizes="(max-width: 768px) 45vw, 30vw"
@@ -148,7 +148,7 @@ export function PhotoEnhanceDialog({
               </div>
               <div>
                 <p className="text-sm font-medium mb-2">
-                  {enhancedUrl ? "Ulepszone" : "Podglad"}
+                  {enhancedUrl ? "Ulepszone" : "Podgląd"}
                 </p>
                 <div className="rounded-lg border overflow-hidden bg-muted relative aspect-[3/4]">
                   {enhancedUrl ? (

@@ -171,14 +171,14 @@ export function PhotoUploadDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Dodaj zdjecie do galerii</DialogTitle>
+          <DialogTitle>Dodaj zdjęcie do galerii</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 mt-4">
           {/* Before photo */}
           <div>
             <Label className="mb-2 block">
-              Zdjecie PRZED zabiegem
+              Zdjęcie PRZED zabiegem
             </Label>
             <input
               ref={beforeInputRef}
@@ -192,7 +192,7 @@ export function PhotoUploadDialog({
                 {/* eslint-disable-next-line @next/next/no-img-element -- data URI from FileReader */}
                 <img
                   src={beforePreview}
-                  alt="Podglad przed"
+                  alt="Podgląd przed"
                   className="w-full h-40 object-cover rounded-lg border"
                 />
                 <div className="absolute top-2 left-2 bg-orange-500 text-white text-xs font-semibold px-2 py-1 rounded">
@@ -218,7 +218,7 @@ export function PhotoUploadDialog({
               >
                 <Upload className="w-6 h-6 text-orange-400" />
                 <span className="text-sm text-orange-600 font-medium">
-                  Zdjecie PRZED
+                  Zdjęcie PRZED
                 </span>
                 <span className="text-xs text-muted-foreground">
                   JPEG, PNG, WebP, GIF (max 10MB)
@@ -230,7 +230,7 @@ export function PhotoUploadDialog({
           {/* After photo */}
           <div>
             <Label className="mb-2 block">
-              Zdjecie PO zabiegu
+              Zdjęcie PO zabiegu
             </Label>
             <input
               ref={afterInputRef}
@@ -244,7 +244,7 @@ export function PhotoUploadDialog({
                 {/* eslint-disable-next-line @next/next/no-img-element -- data URI from FileReader */}
                 <img
                   src={uploadPreview}
-                  alt="Podglad po"
+                  alt="Podgląd po"
                   className="w-full h-40 object-cover rounded-lg border"
                 />
                 <div className="absolute top-2 left-2 bg-green-500 text-white text-xs font-semibold px-2 py-1 rounded">
@@ -270,7 +270,7 @@ export function PhotoUploadDialog({
               >
                 <Upload className="w-6 h-6 text-green-400" />
                 <span className="text-sm text-green-600 font-medium">
-                  Zdjecie PO
+                  Zdjęcie PO
                 </span>
                 <span className="text-xs text-muted-foreground">
                   JPEG, PNG, WebP, GIF (max 10MB)
@@ -284,7 +284,7 @@ export function PhotoUploadDialog({
             <div className="p-3 bg-info/10 border border-info/30 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <Link2 className="w-4 h-4 text-info" />
-                <span className="text-sm font-medium text-foreground">Para przed/po zostanie polaczona</span>
+                <span className="text-sm font-medium text-foreground">Para przed/po zostanie połączona</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="relative">
@@ -302,7 +302,7 @@ export function PhotoUploadDialog({
           {/* Info about partial uploads */}
           {!beforePreview && !uploadPreview && (
             <p className="text-xs text-muted-foreground text-center">
-              Mozesz dodac samo zdjecie &quot;przed&quot; lub &quot;po&quot;, a drugie dolaczyc pozniej
+              Możesz dodać samo zdjęcie &quot;przed&quot; lub &quot;po&quot;, a drugie dołączyć później
             </p>
           )}
 
@@ -359,18 +359,18 @@ export function PhotoUploadDialog({
               value={techniques}
               onChange={(e) => setTechniques(e.target.value)}
               aria-describedby={aiNoticeId}
-              placeholder="Uzyte techniki"
+              placeholder="Użyte techniki"
             />
           </div>
 
           {/* Products used */}
           <div>
-            <Label className="mb-2 block">Uzyte produkty</Label>
+            <Label className="mb-2 block">Użyte produkty</Label>
             <Input
               value={productsUsed}
               onChange={(e) => setProductsUsed(e.target.value)}
               aria-describedby={aiNoticeId}
-              placeholder="Produkty uzyte podczas zabiegu"
+              placeholder="Produkty użyte podczas zabiegu"
             />
           </div>
 
@@ -398,16 +398,16 @@ export function PhotoUploadDialog({
             {uploading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Przesylanie...
+                Przesyłanie...
               </>
             ) : (
               <>
                 <Upload className="w-4 h-4 mr-2" />
                 {beforeFile && uploadFile
-                  ? "Dodaj pare przed/po"
+                  ? "Dodaj parę przed/po"
                   : beforeFile
-                  ? "Dodaj zdjecie (przed)"
-                  : "Dodaj zdjecie (po)"}
+                  ? "Dodaj zdjęcie (przed)"
+                  : "Dodaj zdjęcie (po)"}
               </>
             )}
           </Button>

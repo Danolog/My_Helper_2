@@ -218,7 +218,7 @@ export function ClientProfileHeader({
                 {client.firstName} {client.lastName}
               </strong>
               ? Ta operacja jest nieodwracalna. Wpisz swoje hasło, aby
-              potwierdzic.
+              potwierdzić.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">

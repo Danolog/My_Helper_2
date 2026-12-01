@@ -80,7 +80,7 @@ function CreateAlbumDialog({ open, onOpenChange, onCreated, salonId }: CreateAlb
             <Input
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder="np. Koloryzacja, Strzyzenie"
+              placeholder="np. Koloryzacja, Strzyżenie"
             />
           </div>
           <div className="flex gap-2 justify-end">
@@ -96,7 +96,7 @@ function CreateAlbumDialog({ open, onOpenChange, onCreated, salonId }: CreateAlb
               ) : (
                 <>
                   <FolderPlus className="w-4 h-4 mr-2" />
-                  Utworz album
+                  Utwórz album
                 </>
               )}
             </Button>
@@ -127,7 +127,7 @@ function AddToAlbumDialog({ open, onOpenChange, albums, onAdd, onCreateAlbum, ad
           {albums.length === 0 ? (
             <div className="text-center py-6">
               <Folder className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-              <p className="text-sm text-muted-foreground mb-3">Brak albumow. Utworz pierwszy album.</p>
+              <p className="text-sm text-muted-foreground mb-3">Brak albumów. Utwórz pierwszy album.</p>
               <Button size="sm" onClick={onCreateAlbum}>
                 <FolderPlus className="w-4 h-4 mr-2" />
                 Nowy album
@@ -148,7 +148,7 @@ function AddToAlbumDialog({ open, onOpenChange, albums, onAdd, onCreateAlbum, ad
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm truncate">{album.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {album.photoCount} {album.photoCount === 1 ? "zdjecie" : "zdjec"}
+                        {album.photoCount} {album.photoCount === 1 ? "zdjęcie" : "zdjęć"}
                         {album.category && ` · ${album.category}`}
                       </p>
                     </div>
@@ -182,7 +182,7 @@ function DeleteAlbumDialog({ album, onClose, onConfirm }: DeleteAlbumDialogProps
         </DialogHeader>
         <p className="text-muted-foreground">
           Czy na pewno chcesz usunąć album <strong>&quot;{album.name}&quot;</strong>?
-          Zdjecia nie zostana usuniete - tylko album.
+          Zdjęcia nie zostaną usunięte - tylko album.
         </p>
         <div className="flex gap-2 justify-end mt-4">
           <Button variant="outline" onClick={onClose}>
@@ -373,9 +373,9 @@ export function AlbumManager({
           ) : albums.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-center">
               <Folder className="w-16 h-16 text-muted-foreground mb-4" />
-              <h2 className="text-lg font-semibold mb-2">Brak albumow</h2>
+              <h2 className="text-lg font-semibold mb-2">Brak albumów</h2>
               <p className="text-muted-foreground mb-4">
-                Utworz pierwszy album, aby pogrupowac zdjecia
+                Utwórz pierwszy album, aby pogrupować zdjęcia
               </p>
               <Button onClick={() => onCreateAlbumOpenChange(true)}>
                 <FolderPlus className="w-4 h-4 mr-2" />
@@ -393,7 +393,7 @@ export function AlbumManager({
                   <div className="aspect-video bg-muted flex flex-col items-center justify-center gap-2">
                     <FolderOpen className="w-12 h-12 text-muted-foreground" />
                     <span className="text-sm text-muted-foreground">
-                      {album.photoCount} {album.photoCount === 1 ? "zdjecie" : "zdjec"}
+                      {album.photoCount} {album.photoCount === 1 ? "zdjęcie" : "zdjęć"}
                     </span>
                   </div>
                   <div className="p-3">
@@ -445,7 +445,7 @@ export function AlbumManager({
               )}
             </div>
             <span className="text-xs text-muted-foreground ml-auto">
-              {albumPhotos.length} {albumPhotos.length === 1 ? "zdjecie" : "zdjec"}
+              {albumPhotos.length} {albumPhotos.length === 1 ? "zdjęcie" : "zdjęć"}
             </span>
           </div>
 
@@ -458,7 +458,7 @@ export function AlbumManager({
               <ImageIcon className="w-16 h-16 text-muted-foreground mb-4" />
               <h2 className="text-lg font-semibold mb-2">Album jest pusty</h2>
               <p className="text-muted-foreground mb-4">
-                Dodaj zdjecia do tego albumu z zakladki Zdjecia
+                Dodaj zdjęcia do tego albumu z zakładki Zdjęcia
               </p>
             </div>
           ) : (
@@ -484,9 +484,9 @@ export function AlbumManager({
                           </div>
                         </div>
                       ) : photo.afterPhotoUrl ? (
-                        <Image src={photo.afterPhotoUrl} alt={photo.description || "Zdjecie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
+                        <Image src={photo.afterPhotoUrl} alt={photo.description || "Zdjęcie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
                       ) : photo.beforePhotoUrl ? (
-                        <Image src={photo.beforePhotoUrl} alt={photo.description || "Zdjecie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
+                        <Image src={photo.beforePhotoUrl} alt={photo.description || "Zdjęcie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center bg-muted">
                           <ImageIcon className="w-12 h-12 text-muted-foreground" />

@@ -39,8 +39,8 @@ export function UnsavedChangesDialog({
             <AlertDialogTitle>Niezapisane zmiany</AlertDialogTitle>
           </div>
           <AlertDialogDescription>
-            Masz niezapisane zmiany w formularzu. Czy na pewno chcesz opuscic te
-            strone? Wszystkie niezapisane dane zostana utracone.
+            Masz niezapisane zmiany w formularzu. Czy na pewno chcesz opuścić tę
+            stronę? Wszystkie niezapisane dane zostaną utracone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -48,14 +48,14 @@ export function UnsavedChangesDialog({
             onClick={onCancel}
             data-testid="unsaved-stay-btn"
           >
-            Zostac na stronie
+            Zostać na stronie
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={onConfirm}
             variant="destructive"
             data-testid="unsaved-leave-btn"
           >
-            Opusc strone
+            Opuść stronę
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

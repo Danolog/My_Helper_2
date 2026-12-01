@@ -39,7 +39,7 @@ export function OfflineBanner() {
       >
         <div className="flex items-center justify-center gap-2">
           <Wifi className="h-4 w-4" />
-          <span>Polaczenie przywrocone. Mozesz kontynuowac prace.</span>
+          <span>Połączenie przywrócone. Możesz kontynuować pracę.</span>
         </div>
       </div>
     );
@@ -54,7 +54,7 @@ export function OfflineBanner() {
       <div className="flex items-center justify-center gap-2">
         <WifiOff className="h-4 w-4" />
         <span>
-          Brak polaczenia z internetem. Sprawdz polaczenie sieciowe i sprobuj
+          Brak połączenia z internetem. Sprawdź połączenie sieciowe i spróbuj
           ponownie.
         </span>
         <button
@@ -62,7 +62,7 @@ export function OfflineBanner() {
           className="ml-2 inline-flex items-center gap-1 rounded-md bg-white/20 px-2 py-0.5 text-xs font-medium hover:bg-white/30 transition-colors"
         >
           <RefreshCw className="h-3 w-3" />
-          Odswierz
+          Odśwież
         </button>
       </div>
     </div>

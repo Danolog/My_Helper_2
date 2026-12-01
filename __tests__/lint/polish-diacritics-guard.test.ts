@@ -87,6 +87,43 @@ describe("skaner polskich znaków — przykłady", () => {
     expect(scan('const k = "zuzycie_biezace"; const u = "/rozklad";', "a.ts")).toEqual([]);
   });
 
+  it("łapie słowa zdjęcie, połączenie, zostaną, przegląd, materiałów, obsługa, potwierdzić", () => {
+    expect(scan('const t = "Zdjecia nie zostana usuniete";', "a.ts")).toEqual(["Zdjecia", "zostana", "usuniete"]);
+    expect(scan('const t = "Brak polaczenia, przeglad materialow";', "a.ts")).toEqual([
+      "polaczenia",
+      "przeglad",
+      "materialow",
+    ]);
+    expect(scan('const t = "Skontaktuj sie z obsluga, aby potwierdzic";', "a.ts")).toEqual([
+      "sie",
+      "obsluga",
+      "potwierdzic",
+    ]);
+    // „materiał” i „materiały” bez ogonków to też angielskie „material(s)” — poza wzorcem.
+    expect(scan('const t = "Material i materialy";', "a.ts")).toEqual([]);
+    expect(scan('const t = "Zmiana zostanie zapisana, zostaniesz wylogowany";', "a.ts")).toEqual([]);
+    expect(scan('const k = "zdjecia_salonu"; const u = "/przeglad";', "a.ts")).toEqual([]);
+  });
+
+  it("nie łapie słów kluczowych wyszukiwarki w tablicy keywords", () => {
+    expect(scan('const p = { label: "Koszty", keywords: ["zuzycie"] };', "a.ts")).toEqual([]);
+    expect(scan('const p = { "keywords": ["zuzycie", "zużycie"] };', "a.ts")).toEqual([]);
+    // Inne tablice i etykieta obok keywords nadal są tekstem.
+    expect(scan('const p = { label: "Zuzycie", tags: ["zuzycie"], keywords: ["zuzycie"] };', "a.ts")).toEqual([
+      "Zuzycie",
+      "zuzycie",
+    ]);
+  });
+
+  it("nie łapie nazwy pliku w filename= (Content-Disposition), a łapie resztę tekstu", () => {
+    expect(
+      scan('const h = `attachment; filename="raport-zuzycie-materialow-${od}-${do_}.csv"`;', "a.ts"),
+    ).toEqual([]);
+    expect(scan('const h = "attachment; filename=raport-uslug.csv";', "a.ts")).toEqual([]);
+    expect(scan("const h = `attachment; filename*=UTF-8''raport-uslug.csv`;", "a.ts")).toEqual([]);
+    expect(scan('const h = "Blad pobierania; filename=\\"raport-uslug.csv\\"";', "a.ts")).toEqual(["Blad"]);
+  });
+
   it("łapie jednowyrazowe etykiety z interpunkcją i alternatywy z ukośnikiem", () => {
     expect(scan('const b = "Blad:";', "a.ts")).toEqual(["Blad"]);
     expect(scan("const b = `Blad:${x}`;", "a.ts")).toEqual(["Blad"]);

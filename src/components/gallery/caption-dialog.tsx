@@ -77,10 +77,10 @@ export function CaptionDialog({
         setIsEditing(false);
         setHashtags(data.hashtags || []);
       } else {
-        toast.error(data.error || "Blad podczas generowania podpisu");
+        toast.error(data.error || "Błąd podczas generowania podpisu");
       }
     } catch {
-      toast.error("Blad podczas generowania podpisu");
+      toast.error("Błąd podczas generowania podpisu");
     } finally {
       setLoading(false);
     }
@@ -95,7 +95,7 @@ export function CaptionDialog({
       toast.success("Skopiowano do schowka!");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Nie udalo sie skopiowac");
+      toast.error("Nie udało się skopiować");
     }
   };
 
@@ -131,7 +131,7 @@ export function CaptionDialog({
               <div className="relative w-32 h-32 rounded-lg overflow-hidden border flex-shrink-0">
                 <Image
                   src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
-                  alt={photo.description || "Zdjecie"}
+                  alt={photo.description || "Zdjęcie"}
                   fill
                   className="object-cover"
                   sizes="128px"
@@ -234,7 +234,7 @@ export function CaptionDialog({
                   <Label className="text-sm font-medium">Wygenerowany podpis</Label>
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="text-xs">
-                      {(isEditing ? editedCaption : generatedCaption).length} znakow
+                      {(isEditing ? editedCaption : generatedCaption).length} znaków
                     </Badge>
                     <Button
                       variant="outline"

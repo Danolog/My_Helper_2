@@ -101,20 +101,20 @@ export function PhotoLinkDialog({
         <DialogHeader>
           <DialogTitle>
             {photo.beforePhotoUrl && !photo.afterPhotoUrl
-              ? "Dodaj zdjecie PO zabiegu"
-              : "Dodaj zdjecie PRZED zabiegiem"}
+              ? "Dodaj zdjęcie PO zabiegu"
+              : "Dodaj zdjęcie PRZED zabiegiem"}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 mt-4">
           {/* Show existing photo */}
           <div>
             <Label className="mb-2 block text-sm text-muted-foreground">
-              Istniejace zdjecie ({photo.beforePhotoUrl ? "przed" : "po"}):
+              Istniejące zdjęcie ({photo.beforePhotoUrl ? "przed" : "po"}):
             </Label>
             <div className="relative h-40 rounded-lg border overflow-hidden">
               <Image
                 src={photo.beforePhotoUrl || photo.afterPhotoUrl || ""}
-                alt="Istniejace zdjecie"
+                alt="Istniejące zdjęcie"
                 fill
                 className="object-cover"
                 sizes="(max-width: 768px) 100vw, 448px"
@@ -131,8 +131,8 @@ export function PhotoLinkDialog({
           <div>
             <Label className="mb-2 block">
               {photo.beforePhotoUrl && !photo.afterPhotoUrl
-                ? "Zdjecie PO zabiegu"
-                : "Zdjecie PRZED zabiegiem"}
+                ? "Zdjęcie PO zabiegu"
+                : "Zdjęcie PRZED zabiegiem"}
               <span className="text-destructive ml-1">*</span>
             </Label>
             <input
@@ -155,7 +155,7 @@ export function PhotoLinkDialog({
                 {/* eslint-disable-next-line @next/next/no-img-element -- data URI from FileReader */}
                 <img
                   src={linkPreview}
-                  alt="Nowe zdjecie"
+                  alt="Nowe zdjęcie"
                   className="w-full h-40 object-cover rounded-lg border"
                 />
                 <div className={`absolute top-2 left-2 text-white text-xs font-semibold px-2 py-1 rounded ${
@@ -184,7 +184,7 @@ export function PhotoLinkDialog({
               >
                 <Upload className={`w-6 h-6 ${photo.beforePhotoUrl ? "text-green-400" : "text-orange-400"}`} />
                 <span className={`text-sm font-medium ${photo.beforePhotoUrl ? "text-green-600" : "text-orange-600"}`}>
-                  {photo.beforePhotoUrl ? "Zdjecie PO" : "Zdjecie PRZED"}
+                  {photo.beforePhotoUrl ? "Zdjęcie PO" : "Zdjęcie PRZED"}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   JPEG, PNG, WebP, GIF (max 10MB)
@@ -198,7 +198,7 @@ export function PhotoLinkDialog({
             <div className="p-3 bg-info/10 border border-info/30 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <Link2 className="w-4 h-4 text-info" />
-                <span className="text-sm font-medium text-foreground">Podglad pary</span>
+                <span className="text-sm font-medium text-foreground">Podgląd pary</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="relative">
@@ -231,12 +231,12 @@ export function PhotoLinkDialog({
               {linkUploading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Laczenie...
+                  Łączenie...
                 </>
               ) : (
                 <>
                   <Link2 className="w-4 h-4 mr-2" />
-                  Polacz zdjecia
+                  Połącz zdjęcia
                 </>
               )}
             </Button>

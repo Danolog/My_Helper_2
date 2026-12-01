@@ -41,7 +41,7 @@ function PageHeader({
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <TrendingUp className="h-6 w-6 text-primary" />
-            Analiza trendow
+            Analiza trendów
           </h1>
           {subtitle && (
             <p className="text-muted-foreground text-sm">{subtitle}</p>
@@ -97,13 +97,13 @@ function TrendsContent() {
       >
         <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-          Odswiez
+          Odśwież
         </Button>
       </PageHeader>
 
       <Tabs defaultValue="overview" className="space-y-6">
         <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="overview">Przeglad</TabsTrigger>
+          <TabsTrigger value="overview">Przegląd</TabsTrigger>
           <TabsTrigger value="details">Szczegóły</TabsTrigger>
           <TabsTrigger value="insights">Wnioski AI</TabsTrigger>
           <TabsTrigger value="ask">Zapytaj AI</TabsTrigger>
@@ -143,8 +143,8 @@ function TrendsContent() {
 export default function BusinessTrendsPage() {
   return (
     <ProPlanGate
-      featureName="Analiza trendow"
-      featureDescription="Analiza trendow biznesowych pomaga identyfikowac wzorce i podejmowac lepsze decyzje."
+      featureName="Analiza trendów"
+      featureDescription="Analiza trendów biznesowych pomaga identyfikować wzorce i podejmować lepsze decyzje."
       proBenefits={[
         "Analiza trendów przychodów i wizyt",
         "Porównania miesięczne i tygodniowe",

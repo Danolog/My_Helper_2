@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Offline",
-  description: "Brak polaczenia z internetem",
+  description: "Brak połączenia z internetem",
 };
 
 /**
@@ -20,7 +20,7 @@ export default function OfflinePage() {
 
         <div className="space-y-2">
           <h1 className="text-2xl font-bold">
-            Brak polaczenia z internetem
+            Brak połączenia z internetem
           </h1>
           <p className="text-muted-foreground">
             Nie możesz teraz użyć tej strony, ponieważ nie masz połączenia z
@@ -34,7 +34,7 @@ export default function OfflinePage() {
           href="/dashboard"
           className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground transition-colors"
         >
-          Wroc do panelu
+          Wróć do panelu
         </Link>
       </div>
     </div>
