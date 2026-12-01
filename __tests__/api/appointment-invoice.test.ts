@@ -5,7 +5,7 @@
  * `forSalon(...).raw`); wywołanie `db.select/insert` poza transakcją rzuca, więc
  * każdy test pilnuje też, że trasa nie czyta surowym `db` (#193).
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET, POST } from "@/app/api/appointments/[id]/invoice/route";
 import { createMockRequest, createRouteParams, parseResponse, TEST_IDS } from "./helpers";
 
@@ -286,5 +286,75 @@ describe("POST /api/appointments/[id]/invoice", () => {
     const { status, body } = await parseResponse(await post({ type: "paragon", clientName: "Jan" }));
     expect(status).toBe(500);
     expect(body).toEqual({ success: false, error: "Nie udało się wygenerować faktury" });
+  });
+});
+
+describe("POST — numer i daty dokumentu w kalendarzu salonu (proces w UTC)", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "UTC");
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  type IssuedInvoice = {
+    invoiceData: { invoiceNumber: string; issueDate: string; appointmentDate: string; appointmentTime: string };
+  };
+
+  /** Ścieżka bez klienta, pracownika i usługi: 5 odczytów, licznik faktur = 0. */
+  async function issueAt(nowIso: string, appt: { startTime: Date; endTime: Date } = APPT) {
+    vi.setSystemTime(new Date(nowIso));
+    mockTxSelect
+      .mockReturnValueOnce(chainMock([{ ...APPT, ...appt, clientId: null, employeeId: null, serviceId: null }]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([{ count: 0 }]));
+    mockTxInsert.mockReturnValueOnce(chainMock([{ id: "inv-tz" }]));
+    const { status, body } = await parseResponse<IssuedInvoice>(await post({ type: "paragon", clientName: "Gość" }));
+    expect(status).toBe(200);
+    const values = (mockTxInsert.mock.results[0]!.value as { values: ReturnType<typeof vi.fn> }).values;
+    const saved = values.mock.calls[0]![0] as { invoiceNumber: string };
+    return { invoiceData: body.invoiceData, savedNumber: saved.invoiceNumber };
+  }
+
+  it("proces naprawdę działa w UTC", () => {
+    vi.setSystemTime(new Date("2026-10-31T23:30:00Z"));
+    expect(new Date().getMonth() + 1).toBe(10);
+  });
+
+  it.each([
+    // 1.11 00:30 CET (po zmianie czasu 25.10) — UTC widzi jeszcze 31.10.
+    ["2026-10-31T23:30:00Z", "PAR/2026/11/00001", "01.11.2026"],
+    // 1.04 00:30 CEST (po zmianie czasu 29.03) — UTC widzi jeszcze 31.03.
+    ["2026-03-31T22:30:00Z", "PAR/2026/04/00001", "01.04.2026"],
+    // 1.01.2027 00:30 CET — UTC widzi jeszcze 2026 rok.
+    ["2026-12-31T23:30:00Z", "PAR/2027/01/00001", "01.01.2027"],
+    // Granica doby z drugiej strony: 31.03 23:30 CEST to jeszcze marzec.
+    ["2026-03-31T21:30:00Z", "PAR/2026/03/00001", "31.03.2026"],
+  ])("wystawienie %s → %s, data wystawienia %s", async (nowIso, number, issueDate) => {
+    const { invoiceData, savedNumber } = await issueAt(nowIso);
+    expect(invoiceData.invoiceNumber).toBe(number);
+    expect(savedNumber).toBe(number);
+    expect(invoiceData.issueDate).toBe(issueDate);
+  });
+
+  it.each([
+    // 25.10.2026 (zmiana na czas zimowy): 08:00Z to 09:00 CET.
+    ["2026-10-25T08:00:00Z", "2026-10-25T09:00:00Z", "25.10.2026", "09:00 - 10:00"],
+    // 29.03.2026 (zmiana na czas letni): 01:30Z to 03:30 CEST.
+    ["2026-03-29T01:30:00Z", "2026-03-29T02:30:00Z", "29.03.2026", "03:30 - 04:30"],
+    // Wizyta 00:30 CEST 30.03 — w UTC to jeszcze 29.03, 22:30.
+    ["2026-03-29T22:30:00Z", "2026-03-29T23:30:00Z", "30.03.2026", "00:30 - 01:30"],
+  ])("wizyta %s → data %s, godziny %s", async (start, end, date, time) => {
+    const { invoiceData } = await issueAt("2026-11-02T10:00:00Z", {
+      startTime: new Date(start),
+      endTime: new Date(end),
+    });
+    expect(invoiceData.appointmentDate).toBe(date);
+    expect(invoiceData.appointmentTime).toBe(time);
   });
 });

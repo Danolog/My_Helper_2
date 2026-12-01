@@ -5,6 +5,8 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { DEFAULT_VAT_RATE } from "@/lib/constants";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { salonYearMonth } from "@/lib/salon-clock";
+import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 import {
   appointments,
   clients,
@@ -293,10 +295,13 @@ export async function POST(
     const netAmount = totalAmount / (1 + vatRate / 100);
     const vatAmount = totalAmount - netAmount;
 
-    // 7. Generate invoice number
+    // 7. Generate invoice number. Rok i miesiąc w numerze oraz daty dokumentu
+    // liczymy w kalendarzu salonu: serwer działa w UTC, więc 1. dnia miesiąca
+    // przed 01:00/02:00 czasu salonu dostałby jeszcze miesiąc poprzedni.
     const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const issueYearMonth = salonYearMonth(now);
+    const year = issueYearMonth.year;
+    const month = String(issueYearMonth.month).padStart(2, "0");
 
     // Count existing invoices for this salon
     const [invoiceCount] = await forSalon(salonId).raw((tx) =>
@@ -343,6 +348,7 @@ export async function POST(
       },
       invoiceNumber,
       issueDate: now.toLocaleDateString("pl-PL", {
+        timeZone: SALON_TIME_ZONE,
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
@@ -383,12 +389,13 @@ export async function POST(
       employee: employeeName,
       appointmentDate: new Date(appointment.startTime).toLocaleDateString(
         "pl-PL",
-        { day: "2-digit", month: "2-digit", year: "numeric" }
+        { timeZone: SALON_TIME_ZONE, day: "2-digit", month: "2-digit", year: "numeric" }
       ),
       appointmentTime: `${new Date(appointment.startTime).toLocaleTimeString(
         "pl-PL",
-        { hour: "2-digit", minute: "2-digit" }
+        { timeZone: SALON_TIME_ZONE, hour: "2-digit", minute: "2-digit" }
       )} - ${new Date(appointment.endTime).toLocaleTimeString("pl-PL", {
+        timeZone: SALON_TIME_ZONE,
         hour: "2-digit",
         minute: "2-digit",
       })}`,

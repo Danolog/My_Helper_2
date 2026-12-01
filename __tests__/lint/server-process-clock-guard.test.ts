@@ -1,12 +1,15 @@
 // @vitest-environment node
 /**
  * Strażnik statyczny: kod serwera (`src/app/api/**`, `src/lib/**`) nie liczy
- * godzin ani dni zegarem procesu. Serwer (Cloud Run) działa w UTC, a godziny
- * i dni salonu to czas Europe/Warsaw — `getHours/setHours/getDay/getDate/
- * setDate` i `new Date(rok, miesiąc, dzień)` dają wynik przesunięty o 1–2 h
- * albo o dzień przy granicy doby. Zamiast nich: `@/lib/salon-clock`
- * (`dayKeyInSalonZone`, `salonDayStart/End`, `salonRangeStart/End`,
- * `salonMonthStart`, `weekdayOfDayKey`…).
+ * godzin, dni, miesięcy ani lat zegarem procesu. Serwer (Cloud Run) działa
+ * w UTC, a kalendarz salonu to Europe/Warsaw — `getHours/setHours/getDay/
+ * getDate/setDate/getMonth/setMonth/getFullYear/setFullYear`,
+ * `new Date(rok, miesiąc, dzień)` i cięcie dnia z `toISOString()`
+ * (`.split("T")[0]`, `.slice(0, 10)`, `.slice(0, 7)`) dają wynik
+ * przesunięty o 1–2 h albo o dzień (miesiąc, rok) przy granicy doby. Zamiast
+ * nich: `@/lib/salon-clock` (`dayKeyInSalonZone`, `salonYearMonth`,
+ * `salonDayStart/End`, `salonRangeStart/End`, `salonMonthStart`,
+ * `weekdayOfDayKey`…).
  *
  * Wyjątki (BASELINE) to miejsca świadomie zostawione, każde z uzasadnieniem.
  * Liczba wystąpień w pliku jest zapadką: więcej = nowe naruszenie, mniej =
@@ -20,13 +23,22 @@ const ROOT = path.resolve(__dirname, "../..");
 const SCANNED_DIRS = ["src/app/api", "src/lib"];
 
 /**
- * Metoda zegara procesu albo konstruktor `new Date(a, b, …)` z co najmniej
- * dwoma argumentami (rok, miesiąc, dzień w strefie procesu). Pierwszy argument
- * może zawierać jedno wywołanie z nawiasami, np. `new Date(now.getFullYear(), …)`;
- * `new Date(Date.UTC(y, m, d))` i `new Date(iso)` nie pasują.
+ * Trzy postaci zegara procesu:
+ * - metoda lokalna Date (`getUTC*`/`setUTC*` nie pasują);
+ * - konstruktor `new Date(a, b, …)` z co najmniej dwoma argumentami (rok,
+ *   miesiąc, dzień w strefie procesu). Pierwszy argument może zawierać jedno
+ *   wywołanie z nawiasami, np. `new Date(now.getFullYear(), …)`;
+ *   `new Date(Date.UTC(y, m, d))` i `new Date(iso)` nie pasują;
+ * - dzień albo miesiąc wycięty z `toISOString()` — to data UTC, nie salonu.
  */
-const PROCESS_CLOCK =
-  /\.(getHours|setHours|getDay|getDate|setDate)\(|new Date\(\s*[^()"'`,]+(?:\([^()]*\))?[^()"'`,]*,/g;
+const PROCESS_CLOCK = new RegExp(
+  [
+    /\.(?:getHours|setHours|getDay|getDate|setDate|getMonth|setMonth|getFullYear|setFullYear)\(/.source,
+    /new Date\(\s*[^()"'`,]+(?:\([^()]*\))?[^()"'`,]*,/.source,
+    /\.toISOString\(\)\s*\.(?:split\(\s*["'`]T["'`]\s*\)\s*\[\s*0\s*\]|(?:slice|substring)\(\s*0\s*,\s*(?:7|10)\s*\))/.source,
+  ].join("|"),
+  "g"
+);
 
 interface BaselineEntry {
   count: number;
@@ -39,8 +51,16 @@ const ROLLING_WINDOW =
 const BASELINE: Record<string, BaselineEntry> = {
   "src/app/api/ai/business/analytics/route.ts": { count: 4, reason: ROLLING_WINDOW },
   "src/app/api/ai/business/review-alerts/route.ts": { count: 2, reason: ROLLING_WINDOW },
-  "src/app/api/ai/usage/route.ts": { count: 2, reason: ROLLING_WINDOW },
-  "src/app/api/notifications/we-miss-you/route.ts": { count: 4, reason: ROLLING_WINDOW },
+  "src/app/api/ai/usage/route.ts": {
+    count: 6,
+    reason:
+      "okno kroczące od teraz (setDate −7, setMonth −1, setFullYear −1 na chwili now) dla licznika zużycia AI, nie granica dnia ani miesiąca salonu",
+  },
+  "src/app/api/notifications/we-miss-you/route.ts": {
+    count: 6,
+    reason:
+      "4 × okno kroczące N dni od teraz (próg nieaktywności); 2 × dług: lastVisitDate i cutoffDate w odpowiedzi cięte z toISOString (data UTC, wizyta 00:00–02:00 pokazuje dzień wcześniej) — moduł zamrożony (clientMarketing), osobne zadanie",
+  },
   "src/app/api/register-subscription/route.ts": {
     count: 2,
     reason: "koniec triala = chwila rejestracji + 14 dni (okno kroczące), nie granica dnia salonu",
@@ -58,15 +78,25 @@ const BASELINE: Record<string, BaselineEntry> = {
     reason:
       "dług: koniec zakresu dat historii płatności subskrypcji w strefie procesu; ścieżka płatności — osobne zadanie z recenzją płatności",
   },
-  "src/app/api/reports/monthly-comparison/route.ts": {
+  "src/app/api/subscriptions/payments/[id]/receipt/route.ts": {
     count: 2,
     reason:
-      "dług: granice porównywanych miesięcy w strefie procesu (razem z kubełkami getMonth w yearly-comparison) — osobne zadanie, poza listą tego PR",
+      "dług: rok i miesiąc w numerze potwierdzenia płatności subskrypcji z getFullYear/getMonth procesu; ścieżka płatności — osobny PR z Ethanem",
   },
-  "src/app/api/reports/yearly-comparison/route.ts": {
+  "src/app/api/reports/services-popularity/route.ts": {
+    count: 1,
+    reason:
+      "dług: kubełek miesiąca trendu usługi z toISOString().slice(0, 7) (miesiąc UTC) — osobne zadanie, poza zakresem tego PR",
+  },
+  "src/lib/ai/search.ts": {
+    count: 1,
+    reason:
+      "isoDay czyta tylko daty z calendarDay (północ UTC z klucza dnia) — zapis i odczyt w UTC, wynik poprawny",
+  },
+  "src/lib/last-visit.ts": {
     count: 2,
     reason:
-      "dług: granice roku w strefie procesu i miesiąc wizyty z getMonth — osobne zadanie, poza listą tego PR",
+      "dayAfter: arytmetyka klucza dnia w UTC (parsowanie z \"Z\", setUTCDate, odczyt toISOString) — wynik poprawny niezależnie od strefy",
   },
   "src/app/api/promotions/check-happy-hours/route.ts": {
     count: 1,
@@ -83,7 +113,7 @@ const BASELINE: Record<string, BaselineEntry> = {
     reason: "awaryjny powrót, gdy Intl zwróci nieznany skrót dnia (w praktyce nieosiągalny)",
   },
   "src/lib/date-utils.ts": {
-    count: 11,
+    count: 15,
     reason:
       "kod przeglądarki: importują go tylko komponenty kalendarza panelu (src/app/dashboard/calendar, src/components/calendar), liczy w strefie użytkownika",
   },
@@ -130,7 +160,7 @@ function readSources(): Record<string, string> {
   return Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(ROOT, f), "utf8")]));
 }
 
-describe("strażnik: kod serwera bez zegara procesu (getHours/setHours/getDay/getDate/setDate/new Date(y,m,d))", () => {
+describe("strażnik: kod serwera bez zegara procesu (getHours/…/getMonth/getFullYear, new Date(y,m,d), toISOString().slice(0,10))", () => {
   const sources = readSources();
 
   it("skan widzi pliki serwera (strażnik nie sprawdza pustki)", () => {
@@ -166,6 +196,15 @@ describe("strażnik zegara procesu — test kontrolny (podrzucone naruszenia są
     ["weekStart.setDate(weekStart.getDate() + 1);"],
     ["const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);"],
     ["const start = new Date(year, month - 1, 1, 0, 0, 0, 0);"],
+    ["const year = now.getFullYear();"],
+    ['const month = String(now.getMonth() + 1).padStart(2, "0");'],
+    ["startDate.setMonth(startDate.getMonth() - 1);"],
+    ["d.setFullYear(2027);"],
+    ['const day = d.toISOString().split("T")[0];'],
+    ["const day = d.toISOString().split('T')[0];"],
+    ["const day = d.toISOString().slice(0, 10);"],
+    ["const monthKey = new Date(t).toISOString().slice(0, 7);"],
+    ["const day = d.toISOString().substring(0, 10);"],
   ])("%s", (line) => {
     const v = findProcessClockViolations({ "src/app/api/x/route.ts": `const a = 1;\n${line}\n` });
     expect(v).toHaveLength(1);
@@ -185,6 +224,9 @@ describe("strażnik zegara procesu — test kontrolny (podrzucone naruszenia są
     ["new Date(start.getTime() + 60_000)"],
     ["new Date(value)"],
     ["d.getUTCDay(); d.setUTCDate(1); d.getUTCHours();"],
+    ["d.getUTCMonth(); d.getUTCFullYear(); d.setUTCMonth(1); d.setUTCFullYear(2027);"],
+    ["const at = d.toISOString();"],
+    ["const s = d.toISOString().slice(11, 16);"],
     ["// komentarz: d.getHours()"],
     ["/* blok: new Date(y, m, d) */"],
     ['const url = "https://example.invalid"; // d.getDay()'],

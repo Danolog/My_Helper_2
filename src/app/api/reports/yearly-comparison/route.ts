@@ -3,6 +3,7 @@ import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
+import { salonDayEnd, salonDayStart, salonYearMonth } from "@/lib/salon-clock";
 import { appointments, services, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 interface YearMetrics {
@@ -77,14 +78,19 @@ function computeChange(
 
 /**
  * Computes all metrics for a single year within the given salon.
+ *
+ * Rok i miesiące liczymy w kalendarzu salonu (Europe/Warsaw): serwer działa
+ * w UTC, więc `new Date(y, 0, 1)` i `getMonth()` procesu przesuwałyby
+ * granice o 1–2 h, a wizytę 1. dnia miesiąca przed 01:00/02:00 wkładały do
+ * miesiąca poprzedniego.
  */
 async function computeYearMetrics(
   salonId: string,
   year: number,
   clientFirstAppointmentMap: Map<string, Date>
 ): Promise<YearMetrics> {
-  const yearStart = new Date(year, 0, 1, 0, 0, 0, 0);
-  const yearEnd = new Date(year, 11, 31, 23, 59, 59, 999);
+  const yearStart = salonDayStart(`${year}-01-01`);
+  const yearEnd = salonDayEnd(`${year}-12-31`);
 
   // Fetch all completed appointments with joined details
   const completedAppts = await forSalon(salonId).raw((tx) =>
@@ -219,7 +225,7 @@ async function computeYearMetrics(
 
   for (const appt of completedAppts) {
     if (appt.startTime) {
-      const month = new Date(appt.startTime).getMonth();
+      const month = salonYearMonth(new Date(appt.startTime)).month - 1;
       const price = parseFloat(appt.basePrice || "0");
       const discount = parseFloat(appt.discountAmount || "0");
       monthlyMap[month]!.revenue += Math.max(0, price - discount);
@@ -229,7 +235,7 @@ async function computeYearMetrics(
 
   for (const appt of cancelledAppts) {
     if (appt.startTime) {
-      const month = new Date(appt.startTime).getMonth();
+      const month = salonYearMonth(new Date(appt.startTime)).month - 1;
       monthlyMap[month]!.cancellations += 1;
     }
   }

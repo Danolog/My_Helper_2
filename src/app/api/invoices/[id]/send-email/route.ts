@@ -5,6 +5,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { renderEmailLayout, sendEmail } from "@/lib/email";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
 import { invoices, clients } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
@@ -215,7 +216,9 @@ function buildEmailBody(
   invoiceType: string,
   clientDisplayName: string
 ): string {
+  // Data wystawienia w kalendarzu salonu — serwer działa w UTC.
   const issuedDate = new Date(invoice.issuedAt).toLocaleDateString("pl-PL", {
+    timeZone: SALON_TIME_ZONE,
     day: "numeric",
     month: "long",
     year: "numeric",

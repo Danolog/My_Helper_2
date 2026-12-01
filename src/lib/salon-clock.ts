@@ -84,6 +84,17 @@ export function dayKeyInSalonZone(date: Date): string {
   return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
 }
 
+/**
+ * Rok i miesiąc (1–12) chwili `date` w kalendarzu salonu. Zamiast
+ * `getFullYear()/getMonth()` procesu: na serwerze w UTC 1. dnia miesiąca
+ * między 00:00 a 01:00/02:00 czasu salonu dałyby jeszcze miesiąc poprzedni
+ * (a 1 stycznia — poprzedni rok).
+ */
+export function salonYearMonth(date: Date): { year: number; month: number } {
+  const p = salonClockParts(date);
+  return { year: p.year, month: p.month };
+}
+
 /** Minuty od północy (0–1439) chwili `date` na zegarze salonu. */
 export function minutesOfDayInSalonZone(date: Date): number {
   const p = salonClockParts(date);

@@ -3,6 +3,7 @@ import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
+import { addMonthsToDayKey, salonDayStart } from "@/lib/salon-clock";
 import { appointments, services, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 const MONTH_NAMES_PL = [
@@ -23,6 +24,11 @@ const MONTH_NAMES_PL = [
 /**
  * Parses a "YYYY-MM" string into start and end Date objects for that month.
  * Returns null if the format is invalid.
+ *
+ * Granice to północ salonu (Europe/Warsaw), nie procesu: serwer działa w UTC,
+ * więc `new Date(y, m, 1)` zaczynałby miesiąc o 01:00/02:00 czasu salonu.
+ * Koniec = ostatnia milisekunda przed północą salonu 1. dnia następnego
+ * miesiąca (miesiąc ze zmianą czasu ma o godzinę mniej albo więcej).
  */
 function parseMonthRange(
   monthStr: string
@@ -30,14 +36,13 @@ function parseMonthRange(
   const match = monthStr.match(/^(\d{4})-(\d{2})$/);
   if (!match) return null;
 
-  const year = parseInt(match[1]!, 10);
   const month = parseInt(match[2]!, 10);
 
   if (month < 1 || month > 12) return null;
 
-  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  // Last moment of the last day of the month
-  const end = new Date(year, month, 0, 23, 59, 59, 999);
+  const firstDay = `${match[1]}-${match[2]}-01`;
+  const start = salonDayStart(firstDay);
+  const end = new Date(salonDayStart(addMonthsToDayKey(firstDay, 1)).getTime() - 1);
 
   return { start, end };
 }

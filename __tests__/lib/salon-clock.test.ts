@@ -17,6 +17,7 @@ import {
   salonRangeEnd,
   salonRangeStart,
   salonWallClockToInstant,
+  salonYearMonth,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
 
@@ -261,5 +262,30 @@ describe("mondayOfDayKey", () => {
     ["2027-01-01", "2026-12-28"], // przez granicę roku
   ])("%s → %s", (dayKey, monday) => {
     expect(mondayOfDayKey(dayKey)).toBe(monday);
+  });
+});
+
+describe("salonYearMonth", () => {
+  it.each([
+    // 1.04 00:30 CEST — proces w UTC widzi jeszcze 31.03.
+    ["2026-03-31T22:30:00Z", 2026, 4],
+    // 31.03 23:30 CEST — granica doby: jeszcze marzec.
+    ["2026-03-31T21:30:00Z", 2026, 3],
+    // Dzień zmiany na czas letni (29.03): 03:30 CEST.
+    ["2026-03-29T01:30:00Z", 2026, 3],
+    // 1.01.2027 00:30 CET — proces w UTC widzi jeszcze 31.12.2026.
+    ["2026-12-31T23:30:00Z", 2027, 1],
+    // 31.10 po zmianie na czas zimowy (25.10): 23:30 CET to jeszcze październik…
+    ["2026-10-31T22:30:00Z", 2026, 10],
+    // …a 00:00 CET 1.11 to już listopad.
+    ["2026-10-31T23:00:00Z", 2026, 11],
+  ])("%s → %i-%i", (iso, year, month) => {
+    expect(salonYearMonth(new Date(iso))).toEqual({ year, month });
+  });
+
+  it("proces w UTC dałby miesiąc poprzedni", () => {
+    const d = new Date("2026-03-31T22:30:00Z");
+    expect(d.getMonth() + 1).toBe(3);
+    expect(salonYearMonth(d).month).toBe(4);
   });
 });
