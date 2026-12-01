@@ -21,6 +21,7 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 
 // ────────────────────────────────────────────────────────────
 // AI intent schema — the structured filter AI must produce
@@ -416,17 +417,16 @@ async function searchAppointments(
     conditions.push(eq(appointments.status, intent.filters.status));
   }
 
-  const dateFrom = parseSafeDate(intent.filters.dateFrom);
-  const dateTo = parseSafeDate(intent.filters.dateTo);
+  // Granice dnia w kalendarzu salonu: model podaje daty „YYYY-MM-DD”, a proces
+  // działa w UTC. Nieczytelna data jest pomijana jak dotąd.
+  const rawDateFrom = intent.filters.dateFrom;
+  const rawDateTo = intent.filters.dateTo;
 
-  if (dateFrom) {
-    conditions.push(gte(appointments.startTime, dateFrom));
+  if (rawDateFrom && parseSafeDate(rawDateFrom)) {
+    conditions.push(gte(appointments.startTime, salonRangeStart(rawDateFrom)));
   }
-  if (dateTo) {
-    // Include the entire day by setting to end of day
-    const endOfDay = new Date(dateTo);
-    endOfDay.setHours(23, 59, 59, 999);
-    conditions.push(lte(appointments.startTime, endOfDay));
+  if (rawDateTo && parseSafeDate(rawDateTo)) {
+    conditions.push(lte(appointments.startTime, salonRangeEnd(rawDateTo)));
   }
 
   // Sort by date (default: most recent first)

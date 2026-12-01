@@ -11,6 +11,7 @@ import {
   services,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/reports/materials-profitloss - Material profit/loss report
 // Tracks product costs vs. revenue generated from appointments using those products
 export async function GET(request: Request) {
@@ -41,12 +42,11 @@ export async function GET(request: Request) {
 
     if (dateFrom) {
       conditions.push(
-        gte(appointmentMaterials.createdAt, new Date(dateFrom))
+        gte(appointmentMaterials.createdAt, salonRangeStart(dateFrom))
       );
     }
     if (dateTo) {
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       conditions.push(lte(appointmentMaterials.createdAt, endDate));
     }
 

@@ -5,6 +5,7 @@ import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
 import { appointmentMaterials, products, appointments, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/reports/materials - Materials consumption report
 export async function GET(request: Request) {
   try {
@@ -32,12 +33,11 @@ export async function GET(request: Request) {
     const conditions = [eq(products.salonId, salonId)];
 
     if (dateFrom) {
-      conditions.push(gte(appointmentMaterials.createdAt, new Date(dateFrom)));
+      conditions.push(gte(appointmentMaterials.createdAt, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
       // End of day for dateTo
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       conditions.push(lte(appointmentMaterials.createdAt, endDate));
     }
 

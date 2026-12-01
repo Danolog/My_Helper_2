@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, and, gte, lte, ne, inArray } from "drizzle-orm";
+import { eq, and, gt, gte, lt, ne, inArray } from "drizzle-orm";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
@@ -15,6 +15,8 @@ import {
   addDaysToDayKey,
   dayKeyInSalonZone,
   isValidDayKey,
+  salonDayStart,
+  salonMonthStartDayKey,
   salonWallClockToInstant,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
@@ -65,23 +67,19 @@ export async function GET(request: Request) {
       );
     }
 
-    // Default date range: current month if not specified
-    const startDate = dateFrom
-      ? new Date(dateFrom)
-      : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const endDate = dateTo ? new Date(dateTo) : new Date();
-    endDate.setHours(23, 59, 59, 999);
-
     // Dni raportu w kalendarzu salonu. Data z formularza („YYYY-MM-DD”) jest
-    // dniem salonu wprost; inna postać daty albo brak parametru → dzień, który
-    // trwa w salonie w tej chwili. Z `endDate` nie liczymy: przesunięte
-    // setHours w strefie procesu (UTC) wypada już następnego dnia w Warszawie.
-    const firstDayKey =
-      dateFrom && isValidDayKey(dateFrom) ? dateFrom : dayKeyInSalonZone(startDate);
-    const lastDayKey =
-      dateTo && isValidDayKey(dateTo)
-        ? dateTo
-        : dayKeyInSalonZone(dateTo ? new Date(dateTo) : new Date());
+    // dniem salonu wprost; inna postać daty → dzień salonu, w którym wypada ta
+    // chwila. Bez parametrów: od 1. dnia bieżącego miesiąca salonu do dziś.
+    const now = new Date();
+    const toSalonDayKey = (value: string) =>
+      isValidDayKey(value) ? value : dayKeyInSalonZone(new Date(value));
+    const firstDayKey = dateFrom ? toSalonDayKey(dateFrom) : salonMonthStartDayKey(now);
+    const lastDayKey = dateTo ? toSalonDayKey(dateTo) : dayKeyInSalonZone(now);
+
+    // Wizyty, blokady i grafik na jednym oknie: przedział półotwarty
+    // [północ salonu pierwszego dnia, północ salonu dnia po ostatnim).
+    const rangeStart = salonDayStart(firstDayKey);
+    const rangeEnd = salonDayStart(addDaysToDayKey(lastDayKey, 1));
 
     // 1. Get all active employees for the salon
     const activeEmployees = await forSalon(salonId).raw((tx) =>
@@ -111,8 +109,8 @@ export async function GET(request: Request) {
           },
           filters: {
             salonId,
-            dateFrom: dateFrom || startDate.toISOString().split("T")[0],
-            dateTo: dateTo || endDate.toISOString().split("T")[0],
+            dateFrom: dateFrom || firstDayKey,
+            dateTo: dateTo || lastDayKey,
           },
         },
       });
@@ -154,8 +152,8 @@ export async function GET(request: Request) {
       .where(
         and(
           inArray(timeBlocks.employeeId, employeeIds),
-          lte(timeBlocks.startTime, endDate),
-          gte(timeBlocks.endTime, startDate)
+          lt(timeBlocks.startTime, rangeEnd),
+          gt(timeBlocks.endTime, rangeStart)
         )
       )
     );
@@ -186,8 +184,8 @@ export async function GET(request: Request) {
           eq(appointments.salonId, salonId),
           inArray(appointments.employeeId, employeeIds),
           ne(appointments.status, "cancelled"),
-          gte(appointments.startTime, startDate),
-          lte(appointments.startTime, endDate)
+          gte(appointments.startTime, rangeStart),
+          lt(appointments.startTime, rangeEnd)
         )
       )
     );
@@ -250,8 +248,21 @@ export async function GET(request: Request) {
             // Subtract time blocks that overlap with this day's work hours.
             // Grafik to czas salonu, a blokady to chwile — zamiana przez zegar
             // salonu, nie setHours procesu (serwer działa w UTC).
-            const dayStart = salonWallClockToInstant(dayKey, scheduleStartMinutes);
-            const dayEnd = salonWallClockToInstant(dayKey, scheduleEndMinutes);
+            // Wpis grafiku spoza doby (np. koniec po 24:00) nie wywraca całego
+            // raportu do 500: dzień jest pomijany z ostrzeżeniem w logu.
+            let dayStart: Date;
+            let dayEnd: Date;
+            try {
+              dayStart = salonWallClockToInstant(dayKey, scheduleStartMinutes);
+              dayEnd = salonWallClockToInstant(dayKey, scheduleEndMinutes);
+            } catch (error) {
+              logger.warn("[Employee Occupancy Report API] Invalid work schedule, day skipped", {
+                employeeId: emp.id,
+                dayKey,
+                error,
+              });
+              continue;
+            }
 
             for (const block of empBlocks) {
               const overlapMinutes = calculateOverlapMinutes(
@@ -340,7 +351,7 @@ export async function GET(request: Request) {
       // Summary section
       csvRows.push("RAPORT OBCIĄŻENIA PRACOWNIKÓW");
       csvRows.push(
-        `Okres,${dateFrom || startDate.toISOString().split("T")[0]},-,${dateTo || endDate.toISOString().split("T")[0]}`
+        `Okres,${dateFrom || firstDayKey},-,${dateTo || lastDayKey}`
       );
       csvRows.push(`Liczba pracowników,${employeeMetrics.length}`);
       csvRows.push(`Średnie obciążenie,${avgOccupancy.toFixed(1)}%`);
@@ -399,8 +410,8 @@ export async function GET(request: Request) {
         },
         filters: {
           salonId,
-          dateFrom: dateFrom || startDate.toISOString().split("T")[0],
-          dateTo: dateTo || endDate.toISOString().split("T")[0],
+          dateFrom: dateFrom || firstDayKey,
+          dateTo: dateTo || lastDayKey,
         },
       },
     });

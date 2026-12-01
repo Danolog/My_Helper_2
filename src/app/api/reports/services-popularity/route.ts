@@ -5,6 +5,7 @@ import { requireReportSalon } from "@/lib/reports/require-report-salon";
 import { logger } from "@/lib/logger";
 import { appointments, services, employees, clients, reviews, serviceCategories } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonRangeEnd, salonRangeStart } from "@/lib/salon-clock";
 // GET /api/reports/services-popularity - Service popularity report: most booked services
 export async function GET(request: Request) {
   try {
@@ -35,11 +36,10 @@ export async function GET(request: Request) {
     ];
 
     if (dateFrom) {
-      conditions.push(gte(appointments.startTime, new Date(dateFrom)));
+      conditions.push(gte(appointments.startTime, salonRangeStart(dateFrom)));
     }
     if (dateTo) {
-      const endDate = new Date(dateTo);
-      endDate.setHours(23, 59, 59, 999);
+      const endDate = salonRangeEnd(dateTo);
       conditions.push(lte(appointments.startTime, endDate));
     }
 
