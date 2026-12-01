@@ -68,45 +68,66 @@ interface CommandPage {
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Słowa dla wyszukiwarki: wersja z ogonkami i bez (`"zużycie", "zuzycie"`). */
   keywords?: string[];
+}
+
+/** „Zużycie łączne” → „Zuzycie laczne”: bez znaków diakrytycznych (ł nie rozkłada się w NFD). */
+function withoutDiacritics(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L");
+}
+
+/**
+ * Tekst, po którym paleta (cmdk) dopasowuje pozycję: etykieta i słowa kluczowe,
+ * a gdy mają polskie znaki — też ich kopia bez ogonków. Filtr cmdk zmienia tylko
+ * wielkość liter, więc bez tej kopii zapytanie „uslugi” nie znalazłoby „Usługi”.
+ */
+export function commandSearchValue(page: Pick<CommandPage, "label" | "keywords">): string {
+  const text = [page.label, ...(page.keywords ?? [])].join(" ");
+  const folded = withoutDiacritics(text);
+  return folded === text ? text : `${text} ${folded}`;
 }
 
 const NAV_PAGES: CommandPage[] = [
   { label: "Pulpit", href: "/dashboard", icon: LayoutDashboard },
   { label: "Kalendarz", href: "/dashboard/calendar", icon: Calendar },
-  { label: "Oferta", href: "/dashboard/offer", icon: Store, keywords: ["uslugi", "zespol"] },
-  { label: "Wyniki", href: "/dashboard/results", icon: TrendingUp, keywords: ["raporty", "platnosci", "rozliczenia"] },
+  { label: "Oferta", href: "/dashboard/offer", icon: Store, keywords: ["uslugi", "usługi", "zespol", "zespół"] },
+  { label: "Wyniki", href: "/dashboard/results", icon: TrendingUp, keywords: ["raporty", "platnosci", "płatności", "rozliczenia"] },
   { label: "Rezerwacja", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["wizyta", "termin"] },
   { label: "Klienci", href: "/dashboard/clients", icon: UserRound },
-  { label: "Uslugi", href: "/dashboard/services", icon: Scissors },
-  { label: "Pracownicy", href: "/dashboard/employees", icon: UserCog, keywords: ["zespol", "grafik"] },
+  { label: "Usługi", href: "/dashboard/services", icon: Scissors },
+  { label: "Pracownicy", href: "/dashboard/employees", icon: UserCog, keywords: ["zespol", "zespół", "grafik"] },
   { label: "Magazyn", href: "/dashboard/products", icon: Package, keywords: ["produkty", "stan"] },
   { label: "Powiadomienia", href: "/dashboard/notifications", icon: Bell, keywords: ["sms", "email", "push"] },
-  { label: "Galeria", href: "/dashboard/gallery", icon: Image, keywords: ["zdjecia", "portfolio"] },
-  { label: "Promocje", href: "/dashboard/promotions", icon: Percent, keywords: ["rabat", "znizka"] },
+  { label: "Galeria", href: "/dashboard/gallery", icon: Image, keywords: ["zdjecia", "zdjęcia", "portfolio"] },
+  { label: "Promocje", href: "/dashboard/promotions", icon: Percent, keywords: ["rabat", "znizka", "zniżka"] },
   { label: "Faktury", href: "/dashboard/invoices", icon: FileText },
-  { label: "Subskrypcja", href: "/dashboard/subscription", icon: CreditCard, keywords: ["plan", "platnosc"] },
+  { label: "Subskrypcja", href: "/dashboard/subscription", icon: CreditCard, keywords: ["plan", "platnosc", "płatność"] },
   { label: "Opinie", href: "/dashboard/reviews", icon: Star, keywords: ["recenzje", "moderacja"] },
-  { label: "Lista oczekujacych", href: "/dashboard/waiting-list", icon: Clock },
+  { label: "Lista oczekujących", href: "/dashboard/waiting-list", icon: Clock },
   { label: "Kody promocyjne", href: "/dashboard/promo-codes", icon: Ticket, keywords: ["kupony", "rabat"] },
-  { label: "Historia platnosci", href: "/dashboard/payments", icon: Receipt },
+  { label: "Historia płatności", href: "/dashboard/payments", icon: Receipt },
   { label: "Prowizje", href: "/dashboard/finance", icon: DollarSign, keywords: ["wynagrodzenia"] },
 ];
 
 const REPORT_PAGES: CommandPage[] = [
   { label: "Raporty", href: "/dashboard/reports", icon: BarChart3 },
   { label: "Przychody", href: "/dashboard/reports/revenue", icon: DollarSign },
-  { label: "Materialy", href: "/dashboard/reports/materials", icon: Package },
-  { label: "Rentownosc uslug", href: "/dashboard/reports/service-profitability", icon: TrendingUp },
-  { label: "Zysk/Strata materialow", href: "/dashboard/reports/materials-profitloss", icon: BarChart3 },
-  { label: "Obciazenie pracownikow", href: "/dashboard/reports/employee-occupancy", icon: Users },
-  { label: "Popularnosc pracownikow", href: "/dashboard/reports/employee-popularity", icon: Users },
+  { label: "Materiały", href: "/dashboard/reports/materials", icon: Package },
+  { label: "Rentowność usług", href: "/dashboard/reports/service-profitability", icon: TrendingUp },
+  { label: "Zysk/Strata materiałów", href: "/dashboard/reports/materials-profitloss", icon: BarChart3 },
+  { label: "Obciążenie pracowników", href: "/dashboard/reports/employee-occupancy", icon: Users },
+  { label: "Popularność pracowników", href: "/dashboard/reports/employee-popularity", icon: Users },
   { label: "Wynagrodzenia", href: "/dashboard/reports/employee-payroll", icon: Wallet },
-  { label: "Popularnosc uslug", href: "/dashboard/reports/services-popularity", icon: Scissors },
-  { label: "Efektywnosc promocji", href: "/dashboard/reports/promotions", icon: Percent },
+  { label: "Popularność usług", href: "/dashboard/reports/services-popularity", icon: Scissors },
+  { label: "Efektywność promocji", href: "/dashboard/reports/promotions", icon: Percent },
   { label: "Anulacje", href: "/dashboard/reports/cancellations", icon: XCircle },
-  { label: "Porownanie miesieczne", href: "/dashboard/reports/monthly-comparison", icon: CalendarRange },
-  { label: "Porownanie roczne", href: "/dashboard/reports/yearly-comparison", icon: CalendarDays },
+  { label: "Porównanie miesięczne", href: "/dashboard/reports/monthly-comparison", icon: CalendarRange },
+  { label: "Porównanie roczne", href: "/dashboard/reports/yearly-comparison", icon: CalendarDays },
 ];
 
 const SETTINGS_PAGES: CommandPage[] = [
@@ -114,21 +135,21 @@ const SETTINGS_PAGES: CommandPage[] = [
   { label: "Dane salonu", href: "/dashboard/settings/salon", icon: Building2 },
   { label: "Płatności i zadatki", href: "/dashboard/settings/payments", icon: CreditCard },
   { label: "Powiadomienia (ustawienia)", href: "/dashboard/settings/notifications", icon: Bell, keywords: ["sms", "przypomnienia"] },
-  { label: "Program lojalnosciowy", href: "/dashboard/settings/loyalty", icon: Gift, keywords: ["punkty", "nagrody"] },
+  { label: "Program lojalnościowy", href: "/dashboard/settings/loyalty", icon: Gift, keywords: ["punkty", "nagrody"] },
 ];
 
 const AI_PAGES: CommandPage[] = [
   { label: "Asystent AI", href: "/dashboard/ai-assistant", icon: Bot },
   { label: "Asystent biznesowy", href: "/dashboard/ai-assistant/business", icon: Brain, keywords: ["chat", "czat", "rozmowa"] },
   { label: "Rekomendacje AI", href: "/dashboard/ai-recommendations", icon: Lightbulb },
-  { label: "Generator tresci", href: "/dashboard/content-generator", icon: PenTool },
-  { label: "Koszty AI", href: "/dashboard/ai-usage", icon: DollarSign, keywords: ["monitoring", "zuzycie", "koszt"] },
+  { label: "Generator treści", href: "/dashboard/content-generator", icon: PenTool },
+  { label: "Koszty AI", href: "/dashboard/ai-usage", icon: DollarSign, keywords: ["monitoring", "zuzycie", "zużycie", "koszt"] },
 ];
 
 const QUICK_ACTIONS: CommandPage[] = [
-  { label: "Nowa wizyta", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["rezerwacja", "umow"] },
+  { label: "Nowa wizyta", href: "/dashboard/booking", icon: CalendarPlus, keywords: ["rezerwacja", "umow", "umów"] },
   { label: "Dodaj klienta", href: "/dashboard/clients", icon: UserRound, keywords: ["nowy klient"] },
-  { label: "Zarzadzaj uslugami", href: "/dashboard/services", icon: Scissors },
+  { label: "Zarządzaj usługami", href: "/dashboard/services", icon: Scissors },
 ];
 
 export function CommandPalette() {
@@ -198,7 +219,7 @@ export function CommandPalette() {
   return (
     <CommandDialog open={open} onOpenChange={handleOpenChange}>
       <CommandInput
-        placeholder="Szukaj stron, raportow, ustawien..."
+        placeholder="Szukaj stron, raportów, ustawień..."
         value={search}
         onValueChange={setSearch}
         aria-describedby={showAiNotice ? aiNoticeId : undefined}
@@ -209,7 +230,7 @@ export function CommandPalette() {
         </p>
       )}
       <CommandList>
-        <CommandEmpty>Nie znaleziono wynikow.</CommandEmpty>
+        <CommandEmpty>Nie znaleziono wyników.</CommandEmpty>
 
         {/* AI Search Results — shown when the query is natural language (> 3 words) */}
         {(aiResults.length > 0 || aiSearching) && (
@@ -258,7 +279,7 @@ export function CommandPalette() {
             return (
               <CommandItem
                 key={`quick-${page.href}`}
-                value={[page.label, ...(page.keywords || [])].join(" ")}
+                value={commandSearchValue(page)}
                 onSelect={() => navigateTo(page.href)}
               >
                 <Icon className="mr-2 h-4 w-4 shrink-0" />
@@ -276,7 +297,7 @@ export function CommandPalette() {
             return (
               <CommandItem
                 key={page.href}
-                value={[page.label, ...(page.keywords || [])].join(" ")}
+                value={commandSearchValue(page)}
                 onSelect={() => navigateTo(page.href)}
               >
                 <Icon className="mr-2 h-4 w-4 shrink-0" />
@@ -294,7 +315,7 @@ export function CommandPalette() {
             return (
               <CommandItem
                 key={page.href}
-                value={[page.label, ...(page.keywords || [])].join(" ")}
+                value={commandSearchValue(page)}
                 onSelect={() => navigateTo(page.href)}
               >
                 <Icon className="mr-2 h-4 w-4 shrink-0" />
@@ -312,7 +333,7 @@ export function CommandPalette() {
             return (
               <CommandItem
                 key={page.href}
-                value={[page.label, ...(page.keywords || [])].join(" ")}
+                value={commandSearchValue(page)}
                 onSelect={() => navigateTo(page.href)}
               >
                 <Icon className="mr-2 h-4 w-4 shrink-0" />
@@ -330,7 +351,7 @@ export function CommandPalette() {
             return (
               <CommandItem
                 key={page.href}
-                value={[page.label, ...(page.keywords || [])].join(" ")}
+                value={commandSearchValue(page)}
                 onSelect={() => navigateTo(page.href)}
               >
                 <Icon className="mr-2 h-4 w-4 shrink-0" />
@@ -346,7 +367,7 @@ export function CommandPalette() {
         <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
           <span className="text-xs">⌘</span>K
         </kbd>
-        <span>aby otworzyc</span>
+        <span>aby otworzyć</span>
       </div>
     </CommandDialog>
   );

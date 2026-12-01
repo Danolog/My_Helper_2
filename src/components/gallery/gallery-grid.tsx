@@ -42,10 +42,10 @@ export function GalleryGrid({
         icon={ImageIcon}
         title={filterPairsOnly ? "Brak par przed/po" : "Galeria jest pusta"}
         description={filterPairsOnly
-          ? "Dodaj zdjecia przed i po zabiegu, aby utworzyc pary."
-          : "Dodaj pierwsze zdjecie do portfolio salonu."}
+          ? "Dodaj zdjęcia przed i po zabiegu, aby utworzyć pary."
+          : "Dodaj pierwsze zdjęcie do portfolio salonu."}
         action={{
-          label: "Dodaj zdjecie",
+          label: "Dodaj zdjęcie",
           icon: Plus,
           onClick: onOpenUploadDialog,
         }}
@@ -91,7 +91,7 @@ export function GalleryGrid({
               ) : photo.afterPhotoUrl ? (
                 <Image
                   src={photo.afterPhotoUrl}
-                  alt={photo.description || "Zdjecie galerii"}
+                  alt={photo.description || "Zdjęcie galerii"}
                   fill
                   className="object-cover"
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -99,7 +99,7 @@ export function GalleryGrid({
               ) : photo.beforePhotoUrl ? (
                 <Image
                   src={photo.beforePhotoUrl}
-                  alt={photo.description || "Zdjecie galerii"}
+                  alt={photo.description || "Zdjęcie galerii"}
                   fill
                   className="object-cover"
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -165,7 +165,7 @@ export function GalleryGrid({
                     onLinkPhoto(photo);
                   }}
                   className="bg-blue-500/80 text-white p-1.5 rounded hover:bg-blue-600/90 transition-colors"
-                  title={isBeforeOnly ? "Dodaj zdjecie 'po'" : "Dodaj zdjecie 'przed'"}
+                  title={isBeforeOnly ? "Dodaj zdjęcie 'po'" : "Dodaj zdjęcie 'przed'"}
                 >
                   <Link2 className="w-4 h-4" />
                 </button>
@@ -186,7 +186,7 @@ export function GalleryGrid({
                   onEditPhoto(photo);
                 }}
                 className="bg-blue-500/80 text-white p-1.5 rounded hover:bg-blue-600/90 transition-colors"
-                title="Edytuj zdjecie"
+                title="Edytuj zdjęcie"
               >
                 <Pencil className="w-4 h-4" />
               </button>
@@ -196,7 +196,7 @@ export function GalleryGrid({
                   onDeletePhoto(photo.id);
                 }}
                 className="bg-destructive/80 text-destructive-foreground p-1.5 rounded hover:bg-destructive/90 transition-colors"
-                title="Usun zdjecie"
+                title="Usuń zdjęcie"
               >
                 <Trash2 className="w-4 h-4" />
               </button>

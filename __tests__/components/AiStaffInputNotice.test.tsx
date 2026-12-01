@@ -169,7 +169,7 @@ describe("CommandPalette (wyszukiwanie AI)", () => {
     act(() => {
       fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     });
-    return screen.getByPlaceholderText("Szukaj stron, raportow, ustawien...");
+    return screen.getByPlaceholderText("Szukaj stron, raportów, ustawień...");
   }
 
   it("bez wyników AI (krótkie zapytanie albo AI niedostępne): linia widoczna i powiązana z polem", () => {

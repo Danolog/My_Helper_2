@@ -44,7 +44,7 @@ export function PhotoLightbox({
         <div className="overflow-y-auto max-h-[calc(90vh-4rem)] p-6">
         <DialogHeader>
           <DialogTitle>
-            {photo.description || "Zdjecie galerii"}
+            {photo.description || "Zdjęcie galerii"}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 mt-4">
@@ -53,7 +53,7 @@ export function PhotoLightbox({
             <div>
               {/* Comparison mode toggle */}
               <div className="flex items-center gap-2 mb-3">
-                <span className="text-sm font-medium">Widok porownania:</span>
+                <span className="text-sm font-medium">Widok porównania:</span>
                 <Button
                   variant={comparisonMode === "slider" ? "default" : "outline"}
                   size="sm"
@@ -111,7 +111,7 @@ export function PhotoLightbox({
               <div className="relative w-full" style={{ height: "50vh" }}>
                 <Image
                   src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
-                  alt={photo.description || "Zdjecie"}
+                  alt={photo.description || "Zdjęcie"}
                   fill
                   className="object-contain rounded-lg"
                   sizes="(max-width: 768px) 100vw, 60vw"
@@ -122,7 +122,7 @@ export function PhotoLightbox({
                 <div className="mt-2 p-3 bg-info/10 border border-info/30 rounded-lg flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="bg-orange-500 text-white text-xs font-semibold px-2 py-1 rounded">PRZED</span>
-                    <span className="text-sm text-foreground">Brak zdjecia &quot;po&quot; - dodaj aby utworzyc pare</span>
+                    <span className="text-sm text-foreground">Brak zdjęcia &quot;po&quot; - dodaj aby utworzyć parę</span>
                   </div>
                   <Button
                     variant="outline"
@@ -138,7 +138,7 @@ export function PhotoLightbox({
                 <div className="mt-2 p-3 bg-info/10 border border-info/30 rounded-lg flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="bg-green-500 text-white text-xs font-semibold px-2 py-1 rounded">PO</span>
-                    <span className="text-sm text-foreground">Brak zdjecia &quot;przed&quot; - dodaj aby utworzyc pare</span>
+                    <span className="text-sm text-foreground">Brak zdjęcia &quot;przed&quot; - dodaj aby utworzyć parę</span>
                   </div>
                   <Button
                     variant="outline"
@@ -162,7 +162,7 @@ export function PhotoLightbox({
             )}
             {photo.serviceName && (
               <p className="text-sm">
-                <span className="font-medium">Usluga:</span> {photo.serviceName}
+                <span className="font-medium">Usługa:</span> {photo.serviceName}
               </p>
             )}
             {photo.techniques && (
@@ -176,7 +176,7 @@ export function PhotoLightbox({
                 <span className="ml-2 inline-flex items-center gap-1 text-xs">
                   {photo.showProductsToClients ? (
                     <span className="text-success flex items-center gap-1">
-                      <Eye className="w-3 h-3" /> widoczne dla klientow
+                      <Eye className="w-3 h-3" /> widoczne dla klientów
                     </span>
                   ) : (
                     <span className="text-muted-foreground flex items-center gap-1">
@@ -215,7 +215,7 @@ export function PhotoLightbox({
               className="text-amber-600 border-amber-200 hover:bg-amber-50"
             >
               <Wand2 className="w-4 h-4 mr-2" />
-              Ulepsz zdjecie
+              Ulepsz zdjęcie
             </Button>
             <Button
               variant="outline"
@@ -248,7 +248,7 @@ export function PhotoLightbox({
               onClick={() => onDelete(photo.id)}
             >
               <Trash2 className="w-4 h-4 mr-2" />
-              Usun zdjecie
+              Usuń zdjęcie
             </Button>
           </div>
         </div>

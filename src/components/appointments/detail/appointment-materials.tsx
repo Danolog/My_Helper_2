@@ -122,7 +122,7 @@ export function AppointmentMaterials({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Package className="h-5 w-5 text-primary" />
-              <CardTitle className="text-lg">Uzyte materialy</CardTitle>
+              <CardTitle className="text-lg">Użyte materiały</CardTitle>
               <Badge variant="secondary" data-testid="materials-count">
                 {materials.length}
               </Badge>
@@ -143,7 +143,7 @@ export function AppointmentMaterials({
           {materials.length === 0 ? (
             <div className="text-center py-8" data-testid="no-materials">
               <Package className="h-10 w-10 mx-auto mb-3 text-muted-foreground/50" />
-              <p className="text-muted-foreground">Nie dodano jeszcze materialow</p>
+              <p className="text-muted-foreground">Nie dodano jeszcze materiałów</p>
               <p className="text-sm text-muted-foreground mt-1">
                 Dodaj użyte produkty, aby śledzić stan magazynowy
               </p>

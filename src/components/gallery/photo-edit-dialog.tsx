@@ -87,7 +87,7 @@ export function PhotoEditDialog({
     <Dialog open={!!photo} onOpenChange={() => onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edytuj zdjecie</DialogTitle>
+          <DialogTitle>Edytuj zdjęcie</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 mt-4">
           {/* Photo preview */}
@@ -95,7 +95,7 @@ export function PhotoEditDialog({
             <div className="relative h-40 rounded-lg overflow-hidden border">
               <Image
                 src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
-                alt="Edytowane zdjecie"
+                alt="Edytowane zdjęcie"
                 fill
                 className="object-cover"
                 sizes="(max-width: 768px) 100vw, 448px"
@@ -122,18 +122,18 @@ export function PhotoEditDialog({
               value={editTechniques}
               onChange={(e) => setEditTechniques(e.target.value)}
               aria-describedby={aiNoticeId}
-              placeholder="Uzyte techniki"
+              placeholder="Użyte techniki"
             />
           </div>
 
           {/* Products used */}
           <div>
-            <Label className="mb-2 block">Uzyte produkty</Label>
+            <Label className="mb-2 block">Użyte produkty</Label>
             <Input
               value={editProductsUsed}
               onChange={(e) => setEditProductsUsed(e.target.value)}
               aria-describedby={aiNoticeId}
-              placeholder="Produkty uzyte podczas zabiegu"
+              placeholder="Produkty użyte podczas zabiegu"
             />
           </div>
 
@@ -163,11 +163,11 @@ export function PhotoEditDialog({
               )}
               <div>
                 <Label className="text-sm font-medium cursor-pointer">
-                  Pokaz produkty klientom
+                  Pokaż produkty klientom
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   {editShowProductsToClients
-                    ? "Klienci widza uzyte produkty"
+                    ? "Klienci widzą użyte produkty"
                     : "Produkty ukryte przed klientami"}
                 </p>
               </div>

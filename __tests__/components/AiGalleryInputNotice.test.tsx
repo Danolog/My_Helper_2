@@ -52,8 +52,8 @@ const PHOTO: GalleryPhoto = {
 
 const GALLERY_FIELD_PLACEHOLDERS = [
   "Opis zabiegu, efektu...",
-  "Uzyte techniki",
-  "Produkty uzyte podczas zabiegu",
+  "Użyte techniki",
+  "Produkty użyte podczas zabiegu",
 ];
 
 function expectFieldsDescribedByNotice() {

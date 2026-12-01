@@ -45,7 +45,7 @@ export function NetworkErrorHandler({
   const title = isTimeout
     ? "Przekroczony czas oczekiwania"
     : isNetworkError
-      ? "Brak polaczenia"
+      ? "Brak połączenia"
       : "Błąd ładowania";
 
   return (

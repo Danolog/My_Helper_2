@@ -44,7 +44,7 @@ describe("OfflineBanner", () => {
     render(<OfflineBanner />);
 
     expect(
-      screen.getByText(/Brak polaczenia z internetem/)
+      screen.getByText(/Brak połączenia z internetem/)
     ).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
@@ -70,7 +70,7 @@ describe("OfflineBanner", () => {
 
     render(<OfflineBanner />);
 
-    expect(screen.getByText("Odswierz")).toBeInTheDocument();
+    expect(screen.getByText("Odśwież")).toBeInTheDocument();
   });
 
   it("renders reconnected message when back online after being offline", async () => {
@@ -84,7 +84,7 @@ describe("OfflineBanner", () => {
 
     // Baner pojawia sie po odroczonym setState (timer 0 ms) — findBy czeka.
     expect(
-      await screen.findByText(/Polaczenie przywrocone/)
+      await screen.findByText(/Połączenie przywrócone/)
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeInTheDocument();
   });

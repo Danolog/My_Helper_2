@@ -1,4 +1,26 @@
 {
+  "src/app/(client)/appointments/page.tsx": {
+    "przegladaj": 1
+  },
+  "src/app/(client)/favorites/page.tsx": {
+    "przegladaj": 1
+  },
+  "src/app/(client)/portal/login/page.tsx": {
+    "przegladaj": 1
+  },
+  "src/app/(client)/salons/[id]/employees/[employeeId]/page.tsx": {
+    "zdjec": 2,
+    "zdjecia": 1,
+    "zdjecie": 1
+  },
+  "src/app/(client)/salons/[id]/gallery/_components/gallery-filters.tsx": {
+    "zdjec": 1,
+    "zdjecia": 1,
+    "zdjecie": 1
+  },
+  "src/app/(client)/salons/[id]/gallery/_components/gallery-photo-modal.tsx": {
+    "zdjecie": 1
+  },
   "src/app/api/ai/appointments/auto-summary/route.ts": {
     "blad": 1,
     "sprobuj": 1,
@@ -47,7 +69,8 @@
   },
   "src/app/api/ai/content/photo-caption/route.ts": {
     "blad": 1,
-    "sprobuj": 1
+    "sprobuj": 1,
+    "zdjecia": 3
   },
   "src/app/api/ai/image/banner/route.ts": {
     "blad": 1,
@@ -55,9 +78,11 @@
   },
   "src/app/api/ai/image/enhance/route.ts": {
     "blad": 1,
+    "obslugiwanym": 1,
     "sie": 1,
     "sprobuj": 1,
-    "udalo": 1
+    "udalo": 1,
+    "zdjecia": 1
   },
   "src/app/api/ai/image/generate/route.ts": {
     "blad": 1,
@@ -104,31 +129,8 @@
     "wiadomosci": 1,
     "wizyte": 1
   },
-  "src/app/api/reports/cancellations/route.ts": {
-    "przychod": 1
-  },
-  "src/app/api/reports/employee-occupancy/route.ts": {
-    "pracownikow": 1
-  },
-  "src/app/api/reports/employee-popularity/route.ts": {
-    "popularnosci": 1,
-    "pracownikow": 1
-  },
-  "src/app/api/reports/materials/route.ts": {
-    "zuzycie": 1
-  },
-  "src/app/api/reports/revenue/route.ts": {
-    "przychodow": 1
-  },
-  "src/app/api/reports/service-profitability/route.ts": {
-    "rentownosci": 1,
-    "uslug": 1
-  },
-  "src/app/api/reports/services-popularity/route.ts": {
-    "popularnosc": 1,
-    "uslug": 1
-  },
   "src/app/api/stripe/status/route.ts": {
+    "polaczyc": 1,
     "sie": 1,
     "sprawdz": 1,
     "udalo": 1
@@ -146,6 +148,7 @@
     "zostal": 1
   },
   "src/app/api/subscriptions/confirm/route.ts": {
+    "potwierdzic": 1,
     "sie": 2,
     "udalo": 2
   },
@@ -190,10 +193,17 @@
     "srednia": 1,
     "uslug": 1
   },
+  "src/app/dashboard/gallery/page.tsx": {
+    "zdjec": 1,
+    "zdjecia": 1,
+    "zdjecie": 1
+  },
   "src/app/dashboard/payments/page.tsx": {
     "blad": 2,
     "nastepna": 1,
     "platnosci": 5,
+    "polaczenia": 1,
+    "przegladaj": 1,
     "sprobuj": 1,
     "zaplacone": 1,
     "zaplacono": 1
@@ -219,7 +229,8 @@
     "uslug": 1
   },
   "src/app/dashboard/subscription/_components/payment-history-card.tsx": {
-    "platnosci": 2
+    "platnosci": 2,
+    "przegladaj": 1
   },
   "src/app/dashboard/subscription/_components/plan-actions.tsx": {
     "biezacego": 2,
@@ -253,6 +264,7 @@
     "biezacego": 1,
     "dostep": 4,
     "nastepna": 1,
+    "obsluga": 1,
     "platnosc": 3,
     "platnosci": 1,
     "sie": 2,
@@ -262,6 +274,7 @@
     "nastepna": 1,
     "platnosc": 1,
     "platnosci": 11,
+    "przegladaj": 1,
     "sie": 2,
     "sprobuj": 2,
     "udalo": 2,
@@ -274,8 +287,10 @@
     "jesli": 1,
     "juz": 1,
     "moze": 1,
+    "obsluga": 1,
     "platnosc": 2,
     "platnosci": 1,
+    "potwierdzic": 1,
     "sie": 2,
     "sprobuj": 1,
     "udalo": 1,
@@ -283,10 +298,6 @@
     "zarzadzaj": 1,
     "zarzadzania": 1,
     "zostala": 1
-  },
-  "src/app/error.tsx": {
-    "jesli": 1,
-    "sie": 2
   },
   "src/app/global-error.tsx": {
     "blad": 2,
@@ -319,48 +330,11 @@
     "juz": 2,
     "usun": 2
   },
-  "src/components/dashboard/command-palette.tsx": {
-    "efektywnosc": 1,
-    "miesieczne": 1,
-    "platnosc": 1,
-    "platnosci": 2,
-    "popularnosc": 2,
-    "porownanie": 2,
-    "pracownikow": 2,
-    "rentownosc": 1,
-    "uslug": 2,
-    "uslugami": 1,
-    "uslugi": 2,
-    "ustawien": 1,
-    "zarzadzaj": 1,
-    "zuzycie": 1
-  },
-  "src/components/gallery/album-manager.tsx": {
-    "usuniete": 1
-  },
-  "src/components/gallery/caption-dialog.tsx": {
-    "blad": 2,
-    "sie": 1,
-    "udalo": 1
-  },
-  "src/components/gallery/gallery-grid.tsx": {
-    "usun": 1
-  },
-  "src/components/gallery/gallery-toolbar.tsx": {
-    "uslugi": 2
-  },
-  "src/components/gallery/photo-lightbox.tsx": {
-    "klientow": 1,
-    "porownania": 1,
-    "usluga": 1,
-    "usun": 1
-  },
-  "src/components/offline-banner.tsx": {
-    "sprawdz": 1,
-    "sprobuj": 1
-  },
   "src/components/reload-button.tsx": {
     "sprobuj": 1
+  },
+  "src/components/site-footer.tsx": {
+    "przegladaj": 1
   },
   "src/hooks/use-subscription.ts": {
     "sie": 1,
@@ -387,6 +361,7 @@
     "nastepnym": 1,
     "nieobecnosci": 2,
     "niz": 4,
+    "obslugi": 2,
     "odwolan": 1,
     "odwolania": 2,
     "odwolanie": 1,
@@ -434,6 +409,8 @@
   "src/lib/ai/business/daily-recommendations.ts": {
     "dostepne": 1,
     "klientow": 3,
+    "obsluge": 1,
+    "obslugi": 1,
     "pracownikow": 2,
     "produktow": 2,
     "rozklad": 1,
@@ -479,6 +456,7 @@
     "ktorzy": 1,
     "moze": 1,
     "niz": 3,
+    "obslugi": 1,
     "pracownikow": 4,
     "produktow": 2,
     "przychodow": 2,
@@ -528,7 +506,9 @@
     "uslugi": 1,
     "uzytkownik": 1,
     "wartosc": 2,
-    "wartoscia": 1
+    "wartoscia": 1,
+    "zdjecia": 2,
+    "zdjecie": 2
   },
   "src/lib/content-templates.ts": {
     "codziennosc": 1,
@@ -548,8 +528,12 @@
     "blad": 5,
     "haslo": 2,
     "juz": 1,
+    "obsluga": 1,
     "platnosci": 3,
+    "polaczenia": 1,
+    "polaczenie": 1,
     "porownania": 1,
+    "przegladarki": 1,
     "sie": 30,
     "sprawdz": 4,
     "sprobuj": 36,
@@ -562,6 +546,8 @@
   },
   "src/lib/fetch-with-retry.ts": {
     "blad": 2,
+    "polaczenia": 2,
+    "polaczenie": 2,
     "sprawdz": 2,
     "sprobuj": 4,
     "wystapil": 2
@@ -575,6 +561,7 @@
   },
   "src/lib/refund.ts": {
     "blad": 2,
+    "obsluga": 2,
     "sie": 2,
     "zostal": 2
   },
@@ -600,6 +587,7 @@
   },
   "src/lib/subscription-confirmation.ts": {
     "juz": 1,
+    "obsluga": 3,
     "platnosc": 1,
     "platnosci": 2,
     "sie": 4,

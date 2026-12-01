@@ -32,7 +32,7 @@ export function PushNotificationManager() {
           ...s,
           isSupported: false,
           isLoading: false,
-          error: "Przegladarka nie obsluguje powiadomien push",
+          error: "Przeglądarka nie obsługuje powiadomień push",
         }));
         return;
       }
@@ -198,7 +198,7 @@ export function PushNotificationManager() {
         <div className="flex items-center gap-2 text-muted-foreground">
           <BellOff className="w-5 h-5" />
           <span className="text-sm">
-            Powiadomienia push nie sa obslugiwane w tej przegladarce
+            Powiadomienia push nie są obsługiwane w tej przeglądarce
           </span>
         </div>
       </div>
@@ -218,8 +218,8 @@ export function PushNotificationManager() {
             <h3 className="font-medium text-sm">Powiadomienia Push</h3>
             <p className="text-xs text-muted-foreground">
               {state.isSubscribed
-                ? `Wlaczone (${state.subscriptionCount} ${state.subscriptionCount === 1 ? "urzadzenie" : "urzadzen"})`
-                : "Wylaczone - wlacz aby otrzymywac przypomnienia o wizytach"}
+                ? `Włączone (${state.subscriptionCount} ${state.subscriptionCount === 1 ? "urządzenie" : "urządzeń"})`
+                : "Wyłączone - włącz, aby otrzymywać przypomnienia o wizytach"}
             </p>
           </div>
         </div>
@@ -252,7 +252,7 @@ export function PushNotificationManager() {
             ) : (
               <Bell className="w-4 h-4 mr-1" />
             )}
-            {state.isSubscribed ? "Wylacz" : "Wlacz"}
+            {state.isSubscribed ? "Wyłącz" : "Włącz"}
           </Button>
         </div>
       </div>

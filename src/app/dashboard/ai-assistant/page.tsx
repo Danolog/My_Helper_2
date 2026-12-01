@@ -31,11 +31,11 @@ const AI_TILES: AiTile[] = [
     title: "Asystent biznesowy",
     description: "Analizuj dane salonu i pytaj AI o wyniki biznesowe",
     href: "/dashboard/ai-assistant/business",
-    cta: "Otworz asystenta",
+    cta: "Otwórz asystenta",
   },
   {
     icon: TrendingUp,
-    title: "Analiza trendow",
+    title: "Analiza trendów",
     description:
       "Identyfikuj wzorce i trendy w danych salonu - porównania miesięczne i tygodniowe",
     href: "/dashboard/ai-assistant/trends",
@@ -44,7 +44,7 @@ const AI_TILES: AiTile[] = [
   {
     icon: Lightbulb,
     title: "Rekomendacje AI",
-    description: "Codzienne i tygodniowe rekomendacje dzialan dla Twojego salonu",
+    description: "Codzienne i tygodniowe rekomendacje działań dla Twojego salonu",
     href: "/dashboard/ai-recommendations",
     cta: "Zobacz rekomendacje",
   },
@@ -77,7 +77,7 @@ function AiAssistantContent() {
             Asystent AI
           </h1>
           <p className="text-muted-foreground">
-            Twoj inteligentny asystent biznesowy
+            Twój inteligentny asystent biznesowy
           </p>
         </div>
       </div>
@@ -108,7 +108,7 @@ export default function AiAssistantPage() {
         "Analiza danych biznesowych i rekomendacje",
         "Asystent biznesowy: rozmowa z AI o danych Twojego salonu",
         "Proaktywne sugestie optymalizacji",
-        "Analiza trendow i konkurencji",
+        "Analiza trendów i konkurencji",
       ]}
     >
       <AiAssistantContent />

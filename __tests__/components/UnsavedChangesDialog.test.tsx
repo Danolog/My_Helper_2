@@ -66,8 +66,8 @@ describe("UnsavedChangesDialog", () => {
       />
     );
 
-    expect(screen.getByText("Zostac na stronie")).toBeInTheDocument();
-    expect(screen.getByText("Opusc strone")).toBeInTheDocument();
+    expect(screen.getByText("Zostać na stronie")).toBeInTheDocument();
+    expect(screen.getByText("Opuść stronę")).toBeInTheDocument();
   });
 
   it("calls onCancel when stay button is clicked", async () => {

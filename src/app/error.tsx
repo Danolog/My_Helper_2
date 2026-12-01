@@ -28,7 +28,7 @@ export default function Error({
         <h1 className="text-2xl font-bold mb-3">Wystąpił nieoczekiwany błąd</h1>
         <p className="text-muted-foreground mb-6">
           Przepraszamy za niedogodność. Spróbuj ponownie lub wróć na stronę główną.
-          Jesli problem sie powtarza, skontaktuj sie z obsluga.
+          Jeśli problem się powtarza, skontaktuj się z obsługą.
         </p>
         <div className="flex gap-4 justify-center">
           <Button onClick={reset} className="gap-2">
@@ -37,7 +37,7 @@ export default function Error({
           </Button>
           <Button variant="outline" onClick={() => (window.location.href = "/")} className="gap-2">
             <Home className="h-4 w-4" />
-            Strona glowna
+            Strona główna
           </Button>
         </div>
       </div>

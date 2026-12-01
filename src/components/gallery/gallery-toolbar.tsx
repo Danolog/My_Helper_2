@@ -67,13 +67,13 @@ export function GalleryToolbar({
       </Select>
       <Select value={filterServiceId || "all"} onValueChange={onServiceFilterChange}>
         <SelectTrigger className="w-[220px]">
-          <SelectValue placeholder="Wszystkie uslugi" />
+          <SelectValue placeholder="Wszystkie usługi" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">
             <span className="flex items-center gap-2">
               <Scissors className="w-4 h-4" />
-              Wszystkie uslugi
+              Wszystkie usługi
             </span>
           </SelectItem>
           {services.map((svc) => (
@@ -99,11 +99,11 @@ export function GalleryToolbar({
           onClick={onClearFilters}
         >
           <X className="w-4 h-4 mr-1" />
-          Wyczysc filtry
+          Wyczyść filtry
         </Button>
       )}
       <span className="text-xs text-muted-foreground ml-auto">
-        {displayPhotosCount} {displayPhotosCount === 1 ? "zdjecie" : "zdjec"}
+        {displayPhotosCount} {displayPhotosCount === 1 ? "zdjęcie" : "zdjęć"}
       </span>
     </div>
   );
