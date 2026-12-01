@@ -3,6 +3,7 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { renderEmailLayout, sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/escape-html";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -146,11 +147,9 @@ export async function POST(
       status: string;
     }[] = [];
 
-    const escapedContent = newsletter.content
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\n/g, "<br/>");
+    // Treść newslettera to zwykły tekst od salonu: escapowana, nowe linie jako <br/>.
+    // Temat (title) escapuje renderEmailLayout.
+    const escapedContent = escapeHtml(newsletter.content).replace(/\n/g, "<br/>");
     const newsletterHtml = renderEmailLayout(newsletter.subject, `<p>${escapedContent}</p>`);
 
     for (const recipient of recipients) {

@@ -95,6 +95,10 @@ describe("buildCsp — produkcja", () => {
     expect(d.get("worker-src")).toBe("'self'");
   });
 
+  it("base-uri 'self': wstrzyknięty <base href> nie przestawi względnych adresów", () => {
+    expect(d.get("base-uri")).toBe("'self'");
+  });
+
   it("img-src: zasobnik GCS (C2) obok Vercel Blob — stare adresy ładują się do C4", () => {
     const img = (d.get("img-src") ?? "").split(" ");
     expect(img).toContain("storage.googleapis.com");
@@ -151,6 +155,7 @@ describe("buildCsp — development bez zmian", () => {
     expect(d.get("style-src")).toBe("'self' 'unsafe-inline' fonts.googleapis.com");
     expect(d.has("style-src-elem")).toBe(false);
     expect(d.has("style-src-attr")).toBe(false);
+    expect(d.get("base-uri")).toBe("'self'");
     expect(d.get("script-src")).toBe(
       `'self' 'nonce-${NONCE}' 'strict-dynamic' 'unsafe-eval'`,
     );
