@@ -1,7 +1,9 @@
 /**
  * Tests for GET /api/available-slots: walidacja salonId, przynależność
  * pracownika do salonu (forSalon), odcięcie przeszłych slotów (UAT B-5),
- * prywatność blokad i kolizja półotwarta (#165).
+ * prywatność blokad, kolizja półotwarta (#165), widok publiczny (gość i personel
+ * innego salonu: same wolne godziny w oknie od dziś do +90 dni) i strefa
+ * czasowa (proces w UTC, zegar salonu w Warszawie).
  *
  * Atrapa bazy to tabele-fikstury: każde zapytanie `tx.select(cols)` filtruje
  * wiersze ZBUDOWANYM przez trasę warunkiem WHERE (predicate-tree) i zwraca
@@ -122,9 +124,17 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// Kontekst salonu z sesji. Domyślnie właściciel salonu A (widok panelu —
+// pełna odpowiedź, dowolna data); testy widoku publicznego ustawiają null
+// (gość) albo salon B (personel innego salonu).
+vi.mock("@/lib/salon-context", () => ({
+  getSalonContext: vi.fn(),
+}));
+
 import { GET } from "@/app/api/available-slots/route";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { forSalon } from "@/lib/server/repository";
+import { getSalonContext } from "@/lib/salon-context";
 import { matchesPredicate } from "./predicate-tree";
 
 const SALON_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -155,9 +165,18 @@ function requestFor(date: string, overrides: Record<string, string> = {}) {
   return slotsUrl({ salonId: SALON_A, employeeId: EMPLOYEE_ID, date, duration: "60", ...overrides });
 }
 
+type SalonCtx = Awaited<ReturnType<typeof getSalonContext>>;
+const staffOf = (salonId: string, role: "owner" | "employee" | "receptionist" = "owner"): SalonCtx => ({
+  salonId,
+  role,
+  employeeId: null,
+  userId: `user-${salonId.slice(0, 4)}`,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetTables();
+  vi.mocked(getSalonContext).mockResolvedValue(staffOf(SALON_A));
 });
 
 describe("GET /api/available-slots — past slots", () => {
@@ -579,5 +598,171 @@ describe("GET /api/available-slots — strefa czasowa (proces w UTC)", () => {
     expect(times).not.toContain("00:30");
     expect(times).not.toContain("01:15");
     expect(times).toContain("01:30");
+  });
+});
+
+describe("GET /api/available-slots — widok publiczny (bez sesji salonu z zapytania)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // Poniedziałek 2026-07-06, 08:00 w Warszawie
+    vi.setSystemTime(new Date("2026-07-06T08:00:00+02:00"));
+    vi.mocked(getSalonContext).mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function busyDay() {
+    mockDay();
+    tables.appointments!.push({
+      salonId: SALON_A,
+      employeeId: EMPLOYEE_ID,
+      status: "scheduled",
+      startTime: new Date("2026-07-07T10:00:00+02:00"),
+      endTime: new Date("2026-07-07T11:00:00+02:00"),
+    });
+    tables.timeBlocks!.push({
+      employeeId: EMPLOYEE_ID,
+      startTime: new Date("2026-07-07T13:00:00+02:00"),
+      endTime: new Date("2026-07-07T14:00:00+02:00"),
+      blockType: "vacation",
+      reason: "Urlop",
+    });
+  }
+
+  it("gość: tylko data, długość, dzień wolny i wolne sloty", async () => {
+    busyDay();
+    const res = await GET(requestFor("2026-07-07"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(Object.keys(body.data)).toEqual(["date", "duration", "dayOff", "slots"]);
+    expect(body.data).toMatchObject({ date: "2026-07-07", duration: 60, dayOff: false });
+    const times = body.data.slots.map((s: { time: string }) => s.time);
+    expect(times).toContain("09:00");
+    expect(times).toContain("11:00");
+    expect(times).not.toContain("10:00");
+    expect(times).not.toContain("13:00");
+    expect(body.data.slots.every((s: { available: boolean }) => s.available)).toBe(true);
+    // Bez grafiku, rozkładu wizyt i typu nieobecności — nawet w etykietach.
+    const json = JSON.stringify(body);
+    expect(json).not.toMatch(/workStart|workEnd|blockedRanges|allSlots|employeeId|Wizyta|vacation/);
+  });
+
+  it("gość: dzień wolny bez godzin pracy", async () => {
+    tables.employees!.push({ id: EMPLOYEE_ID, salonId: SALON_A });
+    const res = await GET(requestFor("2026-07-07"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      data: {
+        date: "2026-07-07",
+        duration: 60,
+        dayOff: true,
+        slots: [],
+        message: "Pracownik nie pracuje w tym dniu",
+      },
+    });
+  });
+
+  it("personel innego salonu dostaje widok publiczny", async () => {
+    busyDay();
+    vi.mocked(getSalonContext).mockResolvedValue(staffOf(SALON_B));
+    const body = await (await GET(requestFor("2026-07-07"))).json();
+
+    expect(Object.keys(body.data)).toEqual(["date", "duration", "dayOff", "slots"]);
+  });
+
+  it("pracownik (nie właściciel) własnego salonu dostaje pełną odpowiedź", async () => {
+    busyDay();
+    vi.mocked(getSalonContext).mockResolvedValue(staffOf(SALON_A, "employee"));
+    const body = await (await GET(requestFor("2026-07-07"))).json();
+
+    expect(body.data).toMatchObject({ workStart: "09:00", workEnd: "17:00" });
+    expect(body.data.blockedRanges).toEqual([
+      { start: "10:00", end: "11:00", type: "appointment", label: "Wizyta 10:00-11:00" },
+      { start: "13:00", end: "14:00", type: "vacation", label: "vacation" },
+    ]);
+  });
+
+  it.each([
+    ["dziś", "2026-07-06"],
+    ["dziś + 90 dni", "2026-10-04"],
+  ])("gość: %s → 200", async (_label, date) => {
+    mockDay();
+    const res = await GET(requestFor(date));
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    ["wczoraj", "2026-07-05"],
+    ["dawna przeszłość", "2025-01-01"],
+    ["dziś + 91 dni", "2026-10-05"],
+    ["daleka przyszłość", "2099-04-15"],
+  ])("gość: %s → 400 po polsku, bez zapytań do bazy", async (_label, date) => {
+    mockDay();
+    const res = await GET(requestFor(date));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      error: "Wolne terminy można sprawdzić od dziś do 90 dni naprzód",
+    });
+    expect(forSalon).not.toHaveBeenCalled();
+  });
+
+  it("personel innego salonu: data spoza okna → 400", async () => {
+    mockDay();
+    vi.mocked(getSalonContext).mockResolvedValue(staffOf(SALON_B));
+    const res = await GET(requestFor("2026-07-05"));
+    expect(res.status).toBe(400);
+  });
+
+  it("personel własnego salonu: przeszłość i > 90 dni bez ograniczeń", async () => {
+    mockDay();
+    vi.mocked(getSalonContext).mockResolvedValue(staffOf(SALON_A));
+    const past = await GET(requestFor("2026-07-05"));
+    const far = await GET(requestFor("2027-01-05"));
+
+    expect(past.status).toBe(200);
+    expect(far.status).toBe(200);
+    expect((await far.json()).data.workStart).toBe("09:00");
+  });
+
+  it("gość: pracownik obcego salonu → 404 jak dotąd", async () => {
+    mockDay();
+    const res = await GET(requestFor("2026-07-07", { salonId: SALON_B }));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ success: false, error: "Employee not found" });
+  });
+
+  it("błąd odczytu sesji → 500", async () => {
+    mockDay();
+    vi.mocked(getSalonContext).mockRejectedValueOnce(new Error("session store down"));
+    const res = await GET(requestFor("2026-07-07"));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ success: false, error: "Failed to calculate available slots" });
+  });
+
+  it("walidacja parametrów przed sesją: 400 bez odczytu sesji", async () => {
+    const res = await GET(requestFor("2026-07-07", { employeeId: "zly" }));
+    expect(res.status).toBe(400);
+    expect(getSalonContext).not.toHaveBeenCalled();
+  });
+
+  it("okno liczone w Warszawie przy procesie w UTC: o 00:30 07.07 Warszawa dzień 06.07 jest już przeszły", async () => {
+    vi.stubEnv("TZ", "UTC");
+    try {
+      vi.setSystemTime(new Date("2026-07-06T22:30:00Z"));
+      mockDay();
+      expect((await GET(requestFor("2026-07-06"))).status).toBe(400);
+      expect((await GET(requestFor("2026-07-07"))).status).toBe(200);
+      expect((await GET(requestFor("2026-10-05"))).status).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

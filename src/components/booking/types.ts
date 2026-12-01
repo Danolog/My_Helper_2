@@ -69,23 +69,16 @@ export interface TimeSlot {
   available: boolean;
 }
 
-export interface BlockedRange {
-  start: string;
-  end: string;
-  type: string;
-  label: string;
-}
-
+/**
+ * Publiczna odpowiedź GET /api/available-slots (portal klienta): tylko wolne
+ * godziny. Grafik pracownika i zajęte przedziały dostaje wyłącznie personel
+ * salonu (panel, src/app/dashboard/booking/_types.ts).
+ */
 export interface AvailableSlotsData {
   date: string;
-  employeeId: string;
   duration: number;
   dayOff: boolean;
-  workStart: string | null;
-  workEnd: string | null;
   slots: TimeSlot[];
-  allSlots?: TimeSlot[];
-  blockedRanges?: BlockedRange[];
   message?: string;
 }
 
@@ -130,14 +123,6 @@ export function formatDateDisplay(dateStr: string): string {
   if (!dateStr) return "";
   const d = new Date(dateStr + "T12:00:00");
   return `${DAY_NAMES[d.getDay()]}, ${d.getDate()} ${MONTH_ABBRS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-export function getTodayStr(): string {
-  const today = new Date();
-  const yyyy = today.getFullYear();
-  const mm = String(today.getMonth() + 1).padStart(2, "0");
-  const dd = String(today.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
 }
 
 /** Calculate end time string from start time + duration in minutes. */

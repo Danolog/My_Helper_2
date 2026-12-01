@@ -3,6 +3,7 @@ import { eq, and, gte, lt, not } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
 import { rangesOverlap } from "@/lib/appointment-overlap";
 import { logger } from "@/lib/logger";
+import { isWithinPublicSlotsWindow, PUBLIC_SLOTS_WINDOW_ERROR } from "@/lib/public-slots-window";
 import { apiRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   addDaysToDayKey,
@@ -12,8 +13,10 @@ import {
   salonDayStart,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
+import { getSalonContext } from "@/lib/salon-context";
 import { appointments, employees, workSchedules, timeBlocks } from "@/lib/schema";
-// Publiczny endpoint bookingu (bez auth, bez sesji salonu): wszystkie odczyty
+// Publiczny endpoint bookingu (bez wymaganego logowania; sesję czytamy tylko,
+// by rozpoznać personel salonu z zapytania): wszystkie odczyty
 // w jednej transakcji forSalon(salonId z zapytania). RLS przy salonId z URL
 // niczego nie chroni (kontekst ustawia wołający) — ochroną są jawne listy
 // kolumn, jawne eq(salonId) i sprawdzenie, że pracownik należy do salonu.
@@ -25,6 +28,8 @@ const EMPLOYEE_NOT_FOUND_BODY = { success: false, error: "Employee not found" } 
 
 const MINUTES_PER_DAY = 24 * 60;
 
+const DAY_OFF_MESSAGE = "Pracownik nie pracuje w tym dniu";
+
 /** Minuty od północy → "HH:MM". */
 function formatMinutes(total: number): string {
   const hours = Math.floor(total / 60);
@@ -33,7 +38,15 @@ function formatMinutes(total: number): string {
 }
 
 // GET /api/available-slots?salonId=xxx&employeeId=xxx&date=2026-02-10&duration=60
-// Returns available time slots for booking
+// Returns available time slots for booking.
+//
+// Dwa widoki jednej trasy. Personel salonu z zapytania (właściciel albo aktywny
+// pracownik — getSalonContext, salon wyłącznie z sesji) dostaje pełną odpowiedź
+// panelu: grafik, zajęte przedziały, wszystkie sloty, dowolna data. Wszyscy inni
+// (gość, klient, personel innego salonu) dostają tylko to, czego potrzebuje
+// rezerwacja: data, długość, dzień wolny i wolne godziny, w oknie od dziś do
+// PUBLIC_SLOTS_MAX_DAYS_AHEAD dni. Bez godzin pracy, rozkładu wizyt innych
+// klientów i typów nieobecności pracownika (minimalizacja danych).
 export async function GET(request: Request) {
   try {
     // Publiczny endpoint (do 4 zapytań DB w jednej transakcji na wywołanie, employeeId z query)
@@ -93,6 +106,16 @@ export async function GET(request: Request) {
         { success: false, error: "employeeId must be a valid UUID" },
         { status: 400 }
       );
+    }
+
+    // Salon z sesji tylko porównujemy z salonem z zapytania — nigdy go nie
+    // wybieramy. Konto bez salonu albo z kilkoma rekordami pracownika (null)
+    // to widok publiczny.
+    const salonContext = await getSalonContext();
+    const isSalonStaff = salonContext?.salonId === salonId;
+
+    if (!isSalonStaff && !isWithinPublicSlotsWindow(date)) {
+      return NextResponse.json({ success: false, error: PUBLIC_SLOTS_WINDOW_ERROR }, { status: 400 });
     }
 
     const dayOfWeek = weekdayOfDayKey(date); // 0=Sunday, 1=Monday, ...
@@ -173,6 +196,12 @@ export async function GET(request: Request) {
 
     if (schedules.length === 0) {
       // Employee doesn't work on this day
+      if (!isSalonStaff) {
+        return NextResponse.json({
+          success: true,
+          data: { date, duration, dayOff: true, slots: [], message: DAY_OFF_MESSAGE },
+        });
+      }
       return NextResponse.json({
         success: true,
         data: {
@@ -183,7 +212,7 @@ export async function GET(request: Request) {
           workStart: null,
           workEnd: null,
           slots: [],
-          message: "Pracownik nie pracuje w tym dniu",
+          message: DAY_OFF_MESSAGE,
         },
       });
     }
@@ -280,6 +309,13 @@ export async function GET(request: Request) {
     const availableSlots = slots.filter((s) => s.available);
 
     logger.info(`[AvailableSlots API] Generated ${slots.length} total slots, ${availableSlots.length} available`);
+
+    if (!isSalonStaff) {
+      return NextResponse.json({
+        success: true,
+        data: { date, duration, dayOff: false, slots: availableSlots },
+      });
+    }
 
     return NextResponse.json({
       success: true,
