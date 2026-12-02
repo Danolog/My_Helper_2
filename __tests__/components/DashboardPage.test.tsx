@@ -14,6 +14,7 @@ vi.mock("@/hooks/use-subscription", () => ({
 // Karty z własnymi zapytaniami, nieistotne dla tych przypadków.
 vi.mock("@/components/dashboard/dashboard-trial-banner", () => ({ DashboardTrialBanner: () => null }));
 vi.mock("@/components/dashboard/dashboard-deposits-pending", () => ({ DashboardDepositsPending: () => null }));
+vi.mock("@/components/dashboard/dashboard-sms-outbox", () => ({ DashboardSmsOutbox: () => null }));
 vi.mock("@/components/dashboard/salon-profile-banner", () => ({ SalonProfileBanner: () => null }));
 vi.mock("@/components/dashboard/dashboard-quick-actions", () => ({ DashboardQuickActions: () => null }));
 

@@ -15,6 +15,9 @@ import { test, expect, type Page } from '../fixtures';
 // Odwołanie i przeniesienie w kalendarzu przy trybie „Z telefonu salonu” →
 // osobny komunikat z linkiem sms: i treścią (odwołanie / nowy termin).
 //
+// Pulpit: wizyta jutro trafia na kartę „SMS do wysłania”, a po „Wysłane”
+// znika (także po przeładowaniu — stan z serwera, reminder_sent_at).
+//
 // Izolacja trybu: `smsMode` to globalne ustawienie salonu seeda. Ten spec
 // ustawia je jawnie na początku każdego testu i przywraca „off” w afterEach,
 // testy idą po kolei (serial). Inne spec-e nie zależą od tego stanu: fixture
@@ -30,6 +33,9 @@ const API_EMPLOYEE_ID = '00000000-0000-4000-8000-e00000000002'; // Marta Nowak
 // Godzina i dzień, których nie używają inne spec-e (pojutrze, 17:00).
 const SMS_DAY_OFFSET = 2;
 const SMS_TIME = '17:00';
+// Wizyta jutro dla karty „SMS do wysłania” (godzina bez wizyt innych spec-ów jutro).
+const OUTBOX_DAY_OFFSET = 1;
+const OUTBOX_TIME = '13:00';
 const NOTES = e2eNotes('sms z telefonu');
 
 const SLOT_MINUTES = 30;
@@ -290,5 +296,38 @@ test.describe('SMS z telefonu salonu', () => {
     expect(body).toContain('nowy termin:');
     const newHHMM = await page.evaluate((i) => new Date(i).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }), newStart);
     expect(body).toContain(`godz. ${newHHMM}`);
+  });
+
+  test('pulpit: wizyta jutro w „SMS do wysłania”, po „Wysłane” znika', { tag: '@smoke' }, async ({ page }) => {
+    await enableSmsMode(page);
+    const startIso = await page.evaluate((l) => new Date(l).toISOString(), `${dayInWarsaw(OUTBOX_DAY_OFFSET)}T${OUTBOX_TIME}:00`);
+    // Koniec zakresu tuż przed końcem wizyty: wizyta innego spec-u stykająca się
+    // z naszą (start o pełnej godzinie) nie trafi do sprzątania.
+    await freeSlot(page, startIso, addMinutes(startIso, 59));
+    const id = await createSeedAppointment(page, startIso);
+    appointmentId = id;
+
+    await page.goto('/dashboard', { waitUntil: 'load' });
+    const card = page.getByTestId('sms-outbox');
+    await expect(card, 'karta „SMS do wysłania”').toBeVisible({ timeout: 30000 });
+    const row = card.locator(`[data-testid="sms-outbox-row"][data-appointment-id="${id}"]`);
+    await expect(row, 'wizyta jutro na liście').toBeVisible({ timeout: 15000 });
+    await expect(row).toContainText(OUTBOX_TIME);
+    await expect(row.getByTestId('sms-from-phone-open')).toHaveAttribute('href', new RegExp(`^sms:\\${SEED_CLIENT_PHONE}\\?&body=`));
+    await expect(card).not.toContainText(/MyHelper/i);
+
+    // Karta renderuje się dopiero po odczycie trybu w przeglądarce, więc przycisk ma już handler.
+    const handled = page.waitForResponse(
+      (r) => r.url().endsWith(`/api/appointments/${id}/reminder-sms-handled`) && r.request().method() === 'POST',
+    );
+    await row.getByTestId('sms-outbox-mark-sent').click();
+    const handledRes = await handled;
+    expect(handledRes.status(), `„Wysłane”: ${await handledRes.text()}`).toBe(200);
+    await expect(row, 'wiersz znika po „Wysłane”').toHaveCount(0);
+
+    // Stan z serwera: po przeładowaniu wizyty nadal nie ma na liście.
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('sms-outbox-count')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator(`[data-testid="sms-outbox-row"][data-appointment-id="${id}"]`)).toHaveCount(0);
   });
 });
