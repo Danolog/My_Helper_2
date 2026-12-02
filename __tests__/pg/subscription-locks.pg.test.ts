@@ -84,6 +84,13 @@ vi.mock("@/lib/plan-catalog", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/plan-catalog")>()),
   PLANS_ON_SALE: [testPlanSlug],
 }));
+// Zakup planu: przełącznik testu (domyślnie otwarty), żeby przypadki checkout sprawdzały
+// odczyty pod rolą aplikacji; przypadek zamkniętego zakupu ustawia false. Reszta modułu prawdziwa.
+const { purchase } = vi.hoisted(() => ({ purchase: { open: true } }));
+vi.mock("@/lib/features", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/features")>()),
+  isPlanPurchaseOpen: () => purchase.open,
+}));
 const { sessionUser, sessionSalonId } = vi.hoisted(() => ({
   sessionUser: {
     current: { id: "", name: "IT", email: "it@example.invalid" } as {
@@ -1042,6 +1049,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
     beforeEach(async () => {
       await h!.db.delete(salonSubscriptions).where(eq(salonSubscriptions.salonId, otherSalonId));
       strictRateLimit.reset();
+      purchase.open = true;
       fakeStripe.checkout.sessions.create.mockClear();
       // Bez hostingu: cena tworzona w żądaniu z planu testu (slug spoza basic/pro).
       vi.stubEnv("VERCEL", "");
@@ -1135,6 +1143,18 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
 
       expect(status).toBe(409);
       expect(fakeStripe.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it("checkout przy zamkniętym zakupie → 409 PURCHASE_CLOSED, bez sesji Checkout i bez wiersza w bazie", async () => {
+      purchase.open = false;
+
+      const { status, body } = await checkout();
+
+      expect(status).toBe(409);
+      expect(body.code).toBe("PURCHASE_CLOSED");
+      expect(fakeStripe.checkout.sessions.create).not.toHaveBeenCalled();
+      expect(await rows()).toEqual([]);
       expect(logger.error).not.toHaveBeenCalled();
     });
   });

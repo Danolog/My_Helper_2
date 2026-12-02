@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { eq, and, inArray, desc } from "drizzle-orm";
 import { validateBody, subscriptionCheckoutSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { isPlanPurchaseOpen, PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { hostingPlatform } from "@/lib/hosting";
 import { logger } from "@/lib/logger";
@@ -63,6 +64,12 @@ function stripeUnavailableResponse() {
  *
  * Creates a Stripe Checkout Session for a subscription plan. The session's
  * `expires_at` is set to 35 minutes after the moment it is created.
+ *
+ * 409 PURCHASE_CLOSED: plan purchase is closed (`isPlanPurchaseOpen()` in
+ * src/lib/features.ts). Checked after the session (401), the salon (404) and
+ * the body (400), before the plan read, any Stripe call and any write — so a
+ * closed purchase does not depend on whether a Stripe key is configured.
+ * Anonymous callers get 401, not the purchase state.
  *
  * This endpoint NEVER writes a subscription or a payment. The subscription
  * is created/updated only by /api/subscriptions/confirm after Stripe reports
@@ -128,6 +135,16 @@ export async function POST(request: Request) {
     // salonId z body (jesli ktos go wysle) schemat pomija (nieznane pola
     // znikaja z wyniku parse) — salon wylacznie z sesji (wyzej).
     const { planSlug } = subscriptionCheckoutSchema.parse(body);
+
+    // Zakup planu zamknięty: odmowa przed odczytem planu, wywołaniem Stripe
+    // i zapisem. Po sesji, żeby anonim nie poznał stanu sprzedaży.
+    if (!isPlanPurchaseOpen()) {
+      logger.warn("Subscription checkout refused: plan purchase closed", { planSlug });
+      return NextResponse.json(
+        { success: false, code: PURCHASE_CLOSED_CODE, error: PURCHASE_CLOSED_MESSAGE },
+        { status: 409 },
+      );
+    }
 
     const salon = forSalon(salonId);
 
