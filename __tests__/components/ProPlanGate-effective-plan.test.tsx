@@ -6,6 +6,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ProPlanGate } from "@/components/subscription/pro-plan-gate";
+import { AI_DISABLED_MESSAGE, AI_PRO_ONLY_MESSAGE } from "@/lib/ai/plan-ai-limits";
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
@@ -64,11 +65,39 @@ describe("ProPlanGate — aiAvailable z serwera", () => {
     expect(screen.queryByTestId("pro-content")).toBeNull();
   });
 
-  it("aiTier cheap (Basic) na stronie Pro: oznaczenie planu, bez treści AI", async () => {
+  it("aiTier cheap (Basic) na stronie Pro, Pro poza sprzedażą: tekst odmowy bez oznaczenia planu, bez treści AI", async () => {
     mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: true, aiTier: "cheap" }));
     renderGate();
-    await waitFor(() => expect(screen.getByText("Dostępne w planie Pro")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(AI_PRO_ONLY_MESSAGE)).toBeTruthy());
+    expect(screen.queryByText("Dostępne w planie Pro")).toBeNull();
     expect(screen.queryByTestId("pro-content")).toBeNull();
+  });
+
+  it("AI wyłączone przy pełnym dostępie (access.mode full, aiAvailable false): tekst o wyłączonym AI, nie o subskrypcji", async () => {
+    mockFetch.mockResolvedValueOnce(
+      currentResponse({
+        aiAvailable: false,
+        aiTier: "none",
+        access: { state: "trialing", mode: "full", planSlug: "basic", until: "2026-01-01T00:00:00Z" },
+      }),
+    );
+    renderGate();
+    await waitFor(() => expect(screen.getByText(AI_DISABLED_MESSAGE)).toBeTruthy());
+    expect(screen.queryByText(ACCESS_MESSAGE)).toBeNull();
+    expect(screen.queryByTestId("pro-content")).toBeNull();
+  });
+
+  it("brak AI przy dostępie tylko do odczytu: tekst o subskrypcji", async () => {
+    mockFetch.mockResolvedValueOnce(
+      currentResponse({
+        aiAvailable: false,
+        aiTier: "none",
+        access: { state: "trial_expired", mode: "read_only", planSlug: "basic", until: null },
+      }),
+    );
+    renderGate();
+    await waitFor(() => expect(screen.getByText(ACCESS_MESSAGE)).toBeTruthy());
+    expect(screen.queryByText(AI_DISABLED_MESSAGE)).toBeNull();
   });
 
   it("aiTier full przy aiAvailable false (sprzeczne pola): bramka (fail-closed)", async () => {

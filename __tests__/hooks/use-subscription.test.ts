@@ -504,4 +504,42 @@ describe("useSubscription", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.aiTier).toBe("none");
   });
+
+  // --- Pełny dostęp (access.mode z /api/subscriptions/current) ---
+
+  it("na starcie fullAccess false", () => {
+    mockFetch.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useSubscription());
+    expect(result.current.fullAccess).toBe(false);
+  });
+
+  it("access.mode full -> fullAccess true (także przy aiTier none)", async () => {
+    mockFetch.mockResolvedValueOnce(
+      proResponse({ aiAvailable: false, access: { state: "active", mode: "full", planSlug: "basic", until: null } }),
+    );
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.fullAccess).toBe(true);
+    expect(result.current.aiTier).toBe("none");
+  });
+
+  it.each([
+    ["read_only", { access: { state: "expired", mode: "read_only", planSlug: "basic", until: null } }],
+    ["brak pola access", {}],
+    ["access null", { access: null }],
+    ["access napis", { access: "full" }],
+    ["mode z wielkiej litery", { access: { mode: "Full" } }],
+  ])("%s -> fullAccess false", async (_label, extra) => {
+    mockFetch.mockResolvedValueOnce(proResponse(extra));
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.fullAccess).toBe(false);
+  });
+
+  it("błąd HTTP -> fullAccess false", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.fullAccess).toBe(false);
+  });
 });

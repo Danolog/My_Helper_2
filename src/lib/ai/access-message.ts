@@ -3,6 +3,13 @@
  * `PLAN_UPGRADE_REQUIRED` z bramki tras (`gate.ts`) i dla komunikatów
  * w interfejsie (bramka stron AI, toasty po odmowie serwera).
  *
+ * Tylko dla salonu bez pełnego dostępu (brak subskrypcji, koniec okresu
+ * próbnego). Salon z pełnym dostępem nie ma AI tylko przy wyłączniku
+ * `AI_IN_PLAN` zamkniętym — wtedy serwer odpowiada `AI_DISABLED`
+ * (`AI_DISABLED_MESSAGE`), a bramka stron wybiera ten tekst po
+ * `fullAccess` z `useSubscription`. Zdanie o subskrypcji byłoby
+ * nieprawdziwe dla salonu, który ją ma.
+ *
  * Moduł celowo nie ma importów: komponenty klienta biorą tekst stąd, bez
  * ciągnięcia kodu serwera, który ładuje `gate.ts`.
  */

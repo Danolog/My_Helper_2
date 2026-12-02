@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
+import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import type { ServiceDetail } from "../_types";
 
@@ -151,12 +151,13 @@ export function useEditService({
       if (res.status === 403 && data.code === "PLAN_UPGRADE_REQUIRED") {
         // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
         // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
-        toast.error(data.error || AI_ACCESS_REQUIRED_MESSAGE);
+        toast.error(aiDenialMessage(data, AI_ACCESS_REQUIRED_MESSAGE));
         return;
       }
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Nie udało się wygenerować opisu");
+        // Także 403 AI_DISABLED i 429 AI_LIMIT_REACHED: tekst serwera.
+        toast.error(aiDenialMessage(data, "Nie udało się wygenerować opisu"));
         return;
       }
 

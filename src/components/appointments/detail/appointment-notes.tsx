@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
+import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import {
   VisitSummaryAvailabilityNote,
@@ -63,9 +63,9 @@ export function AppointmentNotes({
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
         // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
         // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
-        toast.error(data.error || AI_ACCESS_REQUIRED_MESSAGE);
+        toast.error(aiDenialMessage(data, AI_ACCESS_REQUIRED_MESSAGE));
       } else {
-        toast.error(data.error || "Nie udało się wygenerować podsumowania");
+        toast.error(aiDenialMessage(data, "Nie udało się wygenerować podsumowania"));
       }
     } catch {
       toast.error("Błąd podczas generowania podsumowania AI");

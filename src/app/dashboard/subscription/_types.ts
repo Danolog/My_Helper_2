@@ -1,3 +1,4 @@
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 
 export type SubscriptionData = {
@@ -209,14 +210,22 @@ export function planFeaturesHeading(
 }
 
 /**
- * Upgrade dialog intro (zmiana planu na Pro). Funkcje AI nie są opisywane jako
- * zaleta droższego planu: przy aiAvailable=true są w cenie obecnego planu,
- * przy false opis milczy o nich.
+ * Wstęp okna zmiany planu według poziomu AI salonu z serwera (`aiTier`):
+ * - `cheap` (Basic z tanimi funkcjami): wyższy plan daje wszystkie funkcje
+ *   AI, więc zdanie to mówi; bez kwot i bez obietnicy braku limitu;
+ * - `full`: funkcje AI salon ma już w cenie planu;
+ * - `none` (także flaga wyłączona): opis milczy o AI, bo żaden plan
+ *   nie ma wtedy AI.
  */
-export function upgradeDialogIntroText(aiAvailable: boolean): string {
-  return aiAvailable
-    ? "Przejdź na plan Pro. Funkcje AI masz w cenie planu."
-    : "Przejdź na plan Pro.";
+export function upgradeDialogIntroText(aiTier: AITier): string {
+  switch (aiTier) {
+    case "cheap":
+      return "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic.";
+    case "full":
+      return "Przejdź na plan Pro. Funkcje AI masz w cenie planu.";
+    default:
+      return "Przejdź na plan Pro.";
+  }
 }
 
 /** Map subscription status to a Polish label */

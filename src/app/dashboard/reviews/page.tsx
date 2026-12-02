@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 
@@ -126,7 +127,7 @@ function ReviewModerationPageInner() {
       } else {
         // Także 403 PLAN_UPGRADE_REQUIRED i 429: tekst serwera rozróżnia brak
         // subskrypcji, funkcję spoza planu i wykorzystany limit.
-        toast.error(data.error || "Nie udało się wygenerować odpowiedzi");
+        toast.error(aiDenialMessage(data, "Nie udało się wygenerować odpowiedzi"));
       }
     } catch {
       toast.error("Wystąpił błąd podczas generowania odpowiedzi");

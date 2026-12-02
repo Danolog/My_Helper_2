@@ -28,7 +28,7 @@ const GENERATOR_TILES: GeneratorTile[] = [
     icon: FileText,
     title: "Opisy usług",
     description:
-      "Generuj profesjonalne opisy AI w edycji usługi - otwórz usługę i kliknij \"Generuj opis\"",
+      "Generuj profesjonalne opisy AI w edycji usługi - otwórz usługę i kliknij „Generuj opis AI”",
     href: "/dashboard/services",
   },
   {
@@ -89,7 +89,8 @@ export default function ContentGeneratorPage() {
   return (
     <ProPlanGate
       featureName="Generator treści"
-      featureDescription="Opisy usług z pomocą AI tworzysz w edycji usługi: otwórz usługę i kliknij „Generuj opis”."
+      featureDescription="Tworzenie treści marketingowych z pomocą AI."
+      cheapTierNote="Opisy usług z pomocą AI tworzysz w edycji usługi: otwórz usługę i kliknij „Generuj opis AI”."
       proBenefits={[
         "Profesjonalne opisy usług",
         "Dostosowane do branży beauty i wellness",

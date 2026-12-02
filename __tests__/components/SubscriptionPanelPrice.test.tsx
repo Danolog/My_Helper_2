@@ -105,7 +105,7 @@ function renderCard(
       scheduledPlan={scheduledPlan}
       access={null}
       purchaseBlockedUntil={null}
-      aiAvailable={false}
+      aiTier="none"
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
@@ -126,7 +126,7 @@ function renderActions(plan: PlanData, allPlans: AllPlansMap) {
       plan={plan}
       allPlans={allPlans}
       purchaseBlockedUntil={null}
-      aiAvailable={false}
+      aiTier="none"
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}

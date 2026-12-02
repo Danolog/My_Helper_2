@@ -34,6 +34,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import {
   canceledNoticeText,
   formatDate,
@@ -61,8 +62,8 @@ interface CurrentPlanCardProps {
   access: AccessData | null;
   /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
   purchaseBlockedUntil: string | null;
-  /** Dostęp do AI z serwera (aiAvailable); steruje opisem AI w dialogach zmiany planu. */
-  aiAvailable: boolean;
+  /** Poziom AI z serwera (aiTier); steruje opisem AI w dialogach zmiany planu. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   downgradeLoading: boolean;
   cancelLoading: boolean;
@@ -81,7 +82,7 @@ export function CurrentPlanCard({
   scheduledPlan,
   access,
   purchaseBlockedUntil,
-  aiAvailable,
+  aiTier,
   changePlanLoading,
   downgradeLoading,
   cancelLoading,
@@ -227,7 +228,7 @@ export function CurrentPlanCard({
           plan={plan}
           allPlans={allPlans}
           purchaseBlockedUntil={purchaseBlockedUntil}
-          aiAvailable={aiAvailable}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           downgradeLoading={downgradeLoading}
           cancelLoading={cancelLoading}

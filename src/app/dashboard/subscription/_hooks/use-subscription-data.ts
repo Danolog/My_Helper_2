@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
+import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { cancelSuccessDescription } from "../_types";
 import type {
@@ -20,8 +21,12 @@ interface UseSubscriptionDataReturn {
   scheduledPlan: ScheduledPlanData;
   access: AccessData | null;
   purchaseBlockedUntil: string | null;
-  /** Dostęp do AI z serwera (pole aiAvailable); brak pola albo inna wartość niż true = brak dostępu. */
-  aiAvailable: boolean;
+  /**
+   * Poziom AI z serwera (pole `aiTier`), ta sama reguła co `useSubscription`:
+   * tylko przy `aiAvailable === true` i znanej wartości poziomu; brak pola,
+   * inna wartość, sprzeczne pola albo błąd odczytu = `none` (fail-closed).
+   */
+  aiTier: AITier;
   loading: boolean;
   error: string | null;
   expirationData: ExpirationData | null;
@@ -48,7 +53,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   const [purchaseBlockedUntil, setPurchaseBlockedUntil] = useState<
     string | null
   >(null);
-  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiTier, setAiTier] = useState<AITier>("none");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -100,7 +105,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         setScheduledPlan(subData.scheduledPlan ?? null);
         setAccess(subData.access ?? null);
         setPurchaseBlockedUntil(subData.purchaseBlockedUntil ?? null);
-        setAiAvailable(subData.aiAvailable === true);
+        setAiTier(subData.aiAvailable === true ? parseAITier(subData.aiTier) : "none");
 
         // Build a map of all plans by slug for price comparison
         if (plansData.success && Array.isArray(plansData.data)) {
@@ -112,7 +117,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
-        setAiAvailable(false);
+        setAiTier("none");
         setError(
           "Nie udalo sie zaladowac informacji o subskrypcji. Sprobuj ponownie pozniej.",
         );
@@ -279,7 +284,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     scheduledPlan,
     access,
     purchaseBlockedUntil,
-    aiAvailable,
+    aiTier,
     loading,
     error,
     expirationData,

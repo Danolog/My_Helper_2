@@ -196,7 +196,7 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
         plan={plan as never}
         allPlans={{ basic, pro: plan } as never}
         purchaseBlockedUntil={null}
-        aiAvailable={false}
+        aiTier="none"
         changePlanLoading={false}
         downgradeLoading={false}
         cancelLoading={false}

@@ -304,14 +304,24 @@ describe("planFeaturesHeading", () => {
 });
 
 describe("upgradeDialogIntroText", () => {
-  it("aiAvailable=true: AI w cenie planu, bez obietnicy AI w Pro", () => {
-    expect(upgradeDialogIntroText(true)).toBe(
+  it("aiTier cheap (Basic z tanim AI): nie mówi, że AI jest w cenie planu", () => {
+    const text = upgradeDialogIntroText("cheap");
+    expect(text).toBe(
+      "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic.",
+    );
+    expect(text).not.toMatch(/w cenie planu/);
+    // Bez obietnicy braku limitu i bez kwot (Pro ma budżet AI).
+    expect(text).not.toMatch(/bez limitu|nielimit|zł|USD/i);
+  });
+
+  it("aiTier full: AI w cenie planu", () => {
+    expect(upgradeDialogIntroText("full")).toBe(
       "Przejdź na plan Pro. Funkcje AI masz w cenie planu.",
     );
   });
 
-  it("aiAvailable=false: neutralnie, bez słowa o AI", () => {
-    expect(upgradeDialogIntroText(false)).toBe("Przejdź na plan Pro.");
-    expect(upgradeDialogIntroText(false)).not.toMatch(/\bAI\b/);
+  it("aiTier none (także flaga wyłączona): neutralnie, bez słowa o AI", () => {
+    expect(upgradeDialogIntroText("none")).toBe("Przejdź na plan Pro.");
+    expect(upgradeDialogIntroText("none")).not.toMatch(/\bAI\b/);
   });
 });
