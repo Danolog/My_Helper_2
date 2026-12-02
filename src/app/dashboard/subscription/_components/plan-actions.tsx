@@ -36,7 +36,7 @@ import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC, proOnlyFeatures } from "@/lib/plan-features";
-import { PLAN_CHANGE_CONTACT_TEXT } from "@/lib/support-contact";
+import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
 import {
   cancelDialogAccessText,
   cancelDialogRepurchaseText,
@@ -120,6 +120,13 @@ export function PlanActions({
   // przycisk prowadziłby do trasy, która odmówi, więc zamiast niego jest adres.
   const offerPro = isActiveOrTrialing && plan.slug === "basic" && isPlanOnSale("pro");
   const canBuyPro = offerPro && isPlanPurchaseOpen();
+  // Obniżenie planu obsługuje trasa tylko dla opłaconej subskrypcji (`active`,
+  // na koniec okresu rozliczeniowego). Pro w okresie próbnym dostałby 404,
+  // więc zamiast przycisku jest adres, jak przy przejściu na Pro.
+  const canDowngrade =
+    subscription.status === "active" && plan.slug === "pro" && !subscription.scheduledPlanId;
+  const downgradeByContact =
+    subscription.status === "trialing" && plan.slug === "pro" && isPlanOnSale("basic");
 
   return (
     <div className="flex flex-wrap gap-3 pt-4 border-t">
@@ -141,18 +148,23 @@ export function PlanActions({
         </p>
       )}
 
-      {/* Downgrade: Pro -> Basic (only if no pending downgrade) */}
-      {isActiveOrTrialing &&
-        plan.slug === "pro" &&
-        !subscription.scheduledPlanId && (
-          <DowngradeDialog
-            subscription={subscription}
-            plan={plan}
-            allPlans={allPlans}
-            downgradeLoading={downgradeLoading}
-            onDowngrade={onDowngrade}
-          />
-        )}
+      {/* Downgrade: Pro -> Basic (paid subscription only, no pending downgrade) */}
+      {canDowngrade && (
+        <DowngradeDialog
+          subscription={subscription}
+          plan={plan}
+          allPlans={allPlans}
+          downgradeLoading={downgradeLoading}
+          onDowngrade={onDowngrade}
+        />
+      )}
+
+      {/* Pro w okresie próbnym: zmiana na Basic przez kontakt e-mail */}
+      {downgradeByContact && (
+        <p className="self-center text-sm text-muted-foreground" data-testid="plan-downgrade-contact">
+          {PLAN_DOWNGRADE_CONTACT_TEXT}
+        </p>
+      )}
 
       {/* Cancel subscription: available for an active subscription */}
       {subscription.status === "active" && (

@@ -30,7 +30,7 @@ import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
-import { featuresFor } from "@/lib/plan-features";
+import { featuresWithoutAI } from "@/lib/plan-features";
 
 /** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
 const CONTACT_EMAIL = "kontakt@nordsignal.cc";
@@ -188,7 +188,8 @@ export default function PricingPage() {
               </div>
 
               <div className="space-y-3 flex-1">
-                {featuresFor(soldPlan.slug, soldPlan.features).map((feature, idx) => (
+                {/* Bez wierszy AI: cennik nie mówi o AI, dopóki AI nie działa dla salonów. */}
+                {featuresWithoutAI(soldPlan.slug, soldPlan.features).map((feature, idx) => (
                   <div key={idx} className="flex items-start gap-2.5">
                     <Check className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
                     <span className="text-sm" data-testid="plan-feature">{feature}</span>

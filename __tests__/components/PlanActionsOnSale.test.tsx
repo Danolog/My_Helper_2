@@ -26,7 +26,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLAN_FEATURES } from "@/lib/plan-features";
-import { PLAN_CHANGE_CONTACT_TEXT, SUPPORT_CONTACT } from "@/lib/support-contact";
+import {
+  PLAN_CHANGE_CONTACT_TEXT,
+  PLAN_DOWNGRADE_CONTACT_TEXT,
+  SUPPORT_CONTACT,
+} from "@/lib/support-contact";
 
 const catalog = vi.hoisted(() => ({ withPro: false }));
 const purchase = vi.hoisted(() => ({ open: false }));
@@ -122,6 +126,7 @@ const downgradeButton = () =>
 const cancelButton = () =>
   screen.queryByRole("button", { name: "Anuluj subskrypcję" });
 const contactNote = () => screen.queryByTestId("plan-change-contact");
+const downgradeContactNote = () => screen.queryByTestId("plan-downgrade-contact");
 
 beforeEach(() => {
   catalog.withPro = false;
@@ -242,6 +247,56 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(upgradeButton()).toBeNull();
       expect(downgradeButton()).not.toBeNull();
     });
+  });
+});
+
+describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji", () => {
+  // Trasa obniżenia planu szuka wyłącznie subskrypcji `active`: w okresie
+  // próbnym przycisk prowadziłby do 404, więc zamiast niego jest adres.
+  it("plan Pro, status trialing: brak przycisku „Zmień na Basic”, jest adres do zgłoszenia zmiany planu", () => {
+    renderActions(pro, "trialing");
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+    expect(downgradeContactNote()).toHaveTextContent(SUPPORT_CONTACT);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("plan Pro, status trialing, zakup otwarty: nadal adres, bez przycisku", () => {
+    purchase.open = true;
+    catalog.withPro = true;
+    renderActions(pro, "trialing");
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).not.toBeNull();
+  });
+
+  it("plan Pro, status active: przycisk „Zmień na Basic” jak dotąd, bez adresu", () => {
+    renderActions(pro, "active");
+
+    expect(downgradeButton()).not.toBeNull();
+    expect(downgradeContactNote()).toBeNull();
+  });
+
+  it.each(["active", "trialing", "canceled"] as const)(
+    "plan Basic, status %s: brak adresu do zmiany na Basic",
+    (status) => {
+      renderActions(basic, status);
+
+      expect(downgradeContactNote()).toBeNull();
+    },
+  );
+
+  it("plan Pro, status canceled: ani przycisku, ani adresu", () => {
+    renderActions(pro, "canceled");
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toBeNull();
+  });
+
+  it("tekst adresu mówi o planie Basic i podaje adres wsparcia", () => {
+    expect(PLAN_DOWNGRADE_CONTACT_TEXT).toBe(`Zmianę planu na Basic zgłoś e-mailem na ${SUPPORT_CONTACT}.`);
+    expect(PLAN_CHANGE_CONTACT_TEXT).toBe(`Zmianę planu na Pro zgłoś e-mailem na ${SUPPORT_CONTACT}.`);
   });
 });
 

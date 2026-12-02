@@ -27,7 +27,31 @@
  * mogą tu wrócić — pilnuje tego `__tests__/lib/marketing-truth.test.ts`,
  * który listę modułów zamrożonych bierze z rejestru. Zadatków w ogóle nie
  * obiecujemy, dopóki `isDepositEnabled()` zwraca false.
+ *
+ * Cennik (Basic 49 zł netto, Pro 79 zł netto): Basic ma tanie funkcje AI
+ * z limitem wywołań, Pro — pozostałe funkcje AI z miesięcznym limitem użycia
+ * (`PLAN_AI_LIMITS` w `src/lib/ai/plan-ai-limits.ts`). Bez SMS w cenie:
+ * SMS płaci salon u dostawcy, a wysyłka jeszcze nie działa. Bez kwot w USD.
+ * Każdy wiersz o AI jest na liście `PLAN_AI_FEATURE_ROWS`, a każdy tekst
+ * z „AI” w tym pliku — na liście zatwierdzonej w
+ * `__tests__/lib/ai-access-message.test.ts` (zmiana wymaga recenzji ryzyka).
  */
+
+/**
+ * Wiersz Basic o tanich funkcjach AI. Liczba wywołań musi być równa
+ * `PLAN_AI_LIMITS.basic.monthlyCalls` — moduł jest bez importów (biorą go
+ * też skrypty seedu), więc zgodność pilnuje `marketing-truth.test.ts`.
+ */
+const BASIC_AI_ROW = "AI: wyszukiwanie, opisy usług, podpisy zdjęć — 100 wywołań/mies.";
+
+/** Wiersze Pro o AI (poza tanimi funkcjami Basic) i o limicie użycia AI. */
+const PRO_AI_ROWS = [
+  "Czat z asystentem AI o danych salonu",
+  "Analiza trendów i rekomendacje AI",
+  "Podsumowanie wizyty przez AI (opcja salonu, domyślnie wyłączona)",
+  "Miesięczny limit użycia AI, odnawiany 1. dnia miesiąca",
+] as const;
+
 export const PLAN_FEATURES = {
   basic: [
     "Pełne zarządzanie salonem",
@@ -35,24 +59,30 @@ export const PLAN_FEATURES = {
     "Kartoteka klientów",
     "System rezerwacji online",
     "Portal klienta z rezerwacją",
-    "Powiadomienia SMS i e-mail",
     "Zarządzanie usługami i wariantami",
     "Magazyn produktów",
     "Raporty podstawowe",
     "Galeria zdjęć salonu",
     "Promocje i kody rabatowe",
+    // Wiersz AI na końcu: skróty listy (planHighlights, pierwsze pozycje
+    // w rejestracji) go nie pokazują, a pełne listy na stronach publicznych
+    // biorą featuresWithoutAI().
+    BASIC_AI_ROW,
   ],
   pro: [
     // Ten wiersz jest filtrowany w dialogach zmiany planu (PRO_INCLUDES_BASIC) — nie zmieniaj brzmienia.
     "Wszystko z planu Basic",
-    "Asystent AI biznesowy (analiza danych)",
-    "Rekomendacje AI na dashboardzie",
-    "Analiza trendów i konkurencji",
-    "Generowanie opisów usług",
-    "Proaktywne sugestie biznesowe",
-    "Priorytetowe wsparcie techniczne",
+    ...PRO_AI_ROWS,
   ],
 } as const satisfies Record<"basic" | "pro", readonly string[]>;
+
+/**
+ * Wiersze list funkcji, które mówią o AI. Strony publiczne (cennik,
+ * /dla-salonow) nie pokazują AI, dopóki AI nie działa dla salonów (flaga
+ * `AI_IN_PLAN` jest tylko po stronie serwera), więc biorą listy bez tych
+ * wierszy (`featuresWithoutAI`).
+ */
+export const PLAN_AI_FEATURE_ROWS: readonly string[] = [BASIC_AI_ROW, ...PRO_AI_ROWS];
 
 /**
  * Lista funkcji planu do pokazania w interfejsie. Dla planów z
@@ -70,6 +100,14 @@ export function featuresFor(slug: string, stored: unknown): string[] {
   return Array.isArray(stored) ? (stored as string[]) : [];
 }
 
+/**
+ * Lista funkcji planu bez wierszy o AI (`PLAN_AI_FEATURE_ROWS`) — dla stron
+ * publicznych, które nie mówią o AI. Poza tym jak `featuresFor`.
+ */
+export function featuresWithoutAI(slug: string, stored: unknown): string[] {
+  return featuresFor(slug, stored).filter((feature) => !PLAN_AI_FEATURE_ROWS.includes(feature));
+}
+
 type PlanSlug = keyof typeof PLAN_FEATURES;
 
 /** Wiersz planu Pro „Wszystko z planu Basic” — pomijany tam, gdzie pokazujemy samą różnicę planów. */
@@ -77,8 +115,8 @@ export const PRO_INCLUDES_BASIC: string = PLAN_FEATURES.pro[0];
 
 /** Jednozdaniowe opisy planów (karty planów na stronie sprzedażowej i w cenniku). */
 export const PLAN_SUMMARY = {
-  basic: "Pełne zarządzanie salonem w jednym planie.",
-  pro: "Wszystko z planu Basic oraz asystent AI: analiza danych salonu, rekomendacje i opisy usług.",
+  basic: "Pełne zarządzanie salonem: kalendarz, klienci i rezerwacje online.",
+  pro: "Wszystko z planu Basic oraz pozostałe funkcje AI: asystent, analiza trendów, rekomendacje i podsumowanie wizyty, z miesięcznym limitem użycia.",
 } as const satisfies Record<PlanSlug, string>;
 
 /**

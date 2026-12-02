@@ -5,10 +5,12 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
   PLAN_SUMMARY,
   PRO_INCLUDES_BASIC,
   featuresFor,
+  featuresWithoutAI,
   planComparison,
   planHighlights,
   proOnlyFeatures,
@@ -102,5 +104,30 @@ describe("pochodne list funkcji — wszystko wynika z PLAN_FEATURES", () => {
   it("PLAN_SUMMARY ma opis każdego planu", () => {
     expect(PLAN_SUMMARY.basic.length).toBeGreaterThan(0);
     expect(PLAN_SUMMARY.pro.length).toBeGreaterThan(0);
+  });
+});
+
+describe("featuresWithoutAI", () => {
+  it.each(["basic", "pro"] as const)("%s: lista featuresFor bez wierszy PLAN_AI_FEATURE_ROWS, w tej samej kolejności", (slug) => {
+    expect(featuresWithoutAI(slug, null)).toEqual(
+      featuresFor(slug, null).filter((row) => !PLAN_AI_FEATURE_ROWS.includes(row))
+    );
+  });
+
+  it("każdy wiersz AI należy do któregoś planu, a lista Basic bez AI jest krótsza o jeden", () => {
+    const all = [...PLAN_FEATURES.basic, ...PLAN_FEATURES.pro] as string[];
+    for (const row of PLAN_AI_FEATURE_ROWS) expect(all).toContain(row);
+    expect(featuresWithoutAI("basic", null)).toHaveLength(PLAN_FEATURES.basic.length - 1);
+  });
+
+  it("plan spoza PLAN_FEATURES: lista z bazy bez zmian (także gdy wiersz brzmi jak wiersz AI)", () => {
+    const stored = ["Dedykowany opiekun", PLAN_AI_FEATURE_ROWS[0]];
+    expect(featuresWithoutAI("enterprise", stored)).toEqual(["Dedykowany opiekun"]);
+  });
+
+  it("zwraca kopię — zmiana wyniku nie rusza PLAN_FEATURES", () => {
+    const before = [...PLAN_FEATURES.basic];
+    featuresWithoutAI("basic", null).push("Dopisane");
+    expect([...PLAN_FEATURES.basic]).toEqual(before);
   });
 });

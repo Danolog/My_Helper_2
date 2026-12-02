@@ -228,7 +228,58 @@ ROLLBACK;  -- po sprawdzeniu zmień na COMMIT; i uruchom blok jeszcze raz
 ```
 
 Oczekiwane: 1 wiersz z `nowy_plan` równym wpisanemu. 0 wierszy: salon już ma ten plan, ma Stripe albo zaplanowaną zmianę (trasa zwróciłaby 409). Błąd o `NULL` w `plan_id`: literówka w slugu planu.
-Skutek: bramka planu czyta `plan_id` przy każdym sprawdzeniu, więc wystarczy ta jedna kolumna. Pro daje AI zawsze (przy pełnym dostępie), Basic tylko gdy włączona jest flaga AI w cenie planu (`AI_IN_PLAN`).
+Skutek: bramka planu czyta `plan_id` przy każdym sprawdzeniu, więc wystarczy ta jedna kolumna. Przy pełnym dostępie i otwartej fladze `AI_IN_PLAN` Basic ma tanie funkcje AI z limitem 100 wywołań w miesiącu, a Pro pełne AI z miesięcznym budżetem (`PLAN_AI_LIMITS` w `src/lib/ai/plan-ai-limits.ts`). Przy zamkniętej fladze żaden plan nie ma AI, także Pro.
+
+#### Zmiana planu na prośbę salonu: ślad i potwierdzenie
+
+Zmianę planu robimy tylko na prośbę właściciela salonu wysłaną e-mailem na `kontakt@nordsignal.cc` (tak mówi aplikacja: „Zmianę planu na Pro zgłoś e-mailem…”, „Zmianę planu na Basic zgłoś e-mailem…”, i regulamin pkt 12.10). Przy każdej zmianie planu, także z Pro na Basic:
+
+1. **Wpis audytowy** (sekcja 6, nagłówek „zmiana planu nr N”) ma dodatkowo: **kto** wykonał zmianę (rola: „właściciel, Cloud SQL Studio” albo „administrator, `/admin/plany`”), **kiedy** (data i godzina UTC `COMMIT` albo zapisu w `/admin/plany`), **na czyją prośbę** („prośba właściciela salonu e-mailem z dnia RRRR-MM-DD”). Przy zmianie w `/admin/plany`: znacznik czasu wpisu `[Admin] Salon plan changed` z logów (pole `adminUserId`, `src/app/api/admin/salon-plans/route.ts`) jako dowód. We wpisie nie ma adresu e-mail, nazwy salonu ani sluga (zasada z sekcji 6).
+2. **E-mail salonu z prośbą** trafia jako załącznik do prywatnego zgłoszenia zespołu, w którym trzymamy powiązanie numeru wpisu z salonem (sekcja 6). Do repozytorium, notatek i czatu nie trafia.
+3. **E-mail potwierdzający do salonu** wysyła właściciel z `kontakt@nordsignal.cc` po `COMMIT` i sprawdzeniu zapytaniem A, według szablonu niżej. Datę wysłania dopisujemy do zgłoszenia z punktu 2.
+
+Szablon e-maila (zmiana na Pro):
+
+> Temat: MyHelper: plan Pro w Twoim salonie
+>
+> Dzień dobry,
+>
+> zgodnie z Twoją prośbą z dnia RRRR-MM-DD Twój salon korzysta od dziś z planu Pro.
+>
+> Warunki planu Pro (regulamin, pkt 12):
+> - Cena planu Pro to 79 zł netto miesięcznie. W czasie pilotażu nie pobieramy opłat za żaden plan. Płatną subskrypcję możemy wprowadzić tylko nową wersją regulaminu i tylko za Twoją wyraźną zgodą na cenę i warunki płatności.
+> - Plan Pro obejmuje wszystko z planu Basic oraz pozostałe funkcje AI: asystenta (rozmowa o danych salonu), analizę trendów, rekomendacje i podsumowanie wizyty.
+> - Użycie AI w planie Pro ma miesięczny limit. Po jego wykorzystaniu funkcje AI są niedostępne do końca miesiąca i wracają 1. dnia następnego miesiąca. Pozostałe funkcje aplikacji działają bez zmian.
+> - Podsumowanie wizyty jest domyślnie wyłączone. Możesz je włączyć w Ustawieniach, w sekcji funkcji AI, po przeczytaniu ostrzeżenia o przekazywaniu notatek z wizyty do Google (usługa Vertex AI).
+> - W czasie pilotażu funkcje AI mogą być wyłączone dla wszystkich planów, także dla planu Pro.
+> - Okres próbny i jego termin się nie zmieniają.
+>
+> Zmianę widać po odświeżeniu strony panelu. Powrót do planu Basic zgłoś odpowiedzią na tego e-maila.
+>
+> Pozdrawiam,
+> MyHelper
+
+Szablon e-maila (zmiana na Basic):
+
+> Temat: MyHelper: plan Basic w Twoim salonie
+>
+> Dzień dobry,
+>
+> zgodnie z Twoją prośbą z dnia RRRR-MM-DD Twój salon korzysta od dziś z planu Basic.
+>
+> Warunki planu Basic (regulamin, pkt 12):
+> - Cena planu Basic to 49 zł netto miesięcznie. W czasie pilotażu nie pobieramy opłat za żaden plan. Płatną subskrypcję możemy wprowadzić tylko nową wersją regulaminu i tylko za Twoją wyraźną zgodą na cenę i warunki płatności.
+> - Funkcje AI w planie Basic to wyszukiwanie, opis usługi i podpis zdjęcia, łącznie do 100 wywołań w miesiącu, a także poprawianie zdjęć poza tym limitem. Po wykorzystaniu limitu te funkcje wracają 1. dnia następnego miesiąca.
+> - Asystent, analiza trendów, rekomendacje i podsumowanie wizyty nie działają w planie Basic. Jeśli podsumowanie wizyty było włączone, od dziś nie przekazujemy do Google notatek z wizyt. Zapytania, które Google już przechowuje, są usuwane po upływie 90 dni.
+> - W czasie pilotażu funkcje AI mogą być wyłączone dla wszystkich planów.
+> - Okres próbny i jego termin się nie zmieniają.
+>
+> Zmianę widać po odświeżeniu strony panelu. Powrót do planu Pro zgłoś odpowiedzią na tego e-maila.
+>
+> Pozdrawiam,
+> MyHelper
+
+W szablonach nie ma kwot w USD ani liczby wywołań w planie Pro (limit Pro liczymy z szacunku kosztu). Treść warunków ma być zgodna z regulaminem pkt 12. Zmiana regulaminu = zmiana szablonu w tym samym PR.
 
 ### 4a. Wyłącz subskrypcję (dostęp tylko do odczytu)
 
@@ -322,7 +373,7 @@ Do tego zapytanie A (stan subskrypcji).
    | Zmiana | Nagłówek wpisu | Stara i nowa wartość we wpisie |
    |---|---|---|
    | Przedłużenie triala | „przedłużenie pilotażu nr N” (numeracja z 9a, bez zmian) | `trial_ends_at` (stara `stara`, nowa `nowa`) |
-   | Zmiana planu | „zmiana planu nr N” | slug planu przed i po |
+   | Zmiana planu | „zmiana planu nr N” | slug planu przed i po; kto, kiedy (UTC), na czyją prośbę (sekcja 4, zapytanie 3, „Zmiana planu na prośbę salonu”) |
    | Wyłączenie | „wyłączenie dostępu nr N” | `status` i `current_period_end` przed i po |
    | Włączenie | „włączenie dostępu nr N” | `status`, `trial_ends_at` przed i po |
 
