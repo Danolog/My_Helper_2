@@ -120,6 +120,7 @@ describe("wynik powiadomienia klienta o odwołaniu", () => {
       title: CANCELLED_TOAST_TITLE,
       description: CLIENT_NOT_NOTIFIED_TEXT,
       duration: Infinity,
+      closeButton: true,
     });
     expect(
       salonCancelToast({
@@ -134,6 +135,7 @@ describe("wynik powiadomienia klienta o odwołaniu", () => {
       title: CANCELLED_TOAST_TITLE,
       description: `${cancelledToastRefundDescription(50)} ${CLIENT_NOT_NOTIFIED_TEXT}`,
       duration: Infinity,
+      closeButton: true,
     });
   });
 
@@ -166,6 +168,7 @@ describe("wynik powiadomienia klienta o odwołaniu", () => {
       title: REFUND_FAILED_TOAST_TITLE,
       description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_TEXT}`,
       duration: Infinity,
+      closeButton: true,
     });
   });
 
@@ -185,6 +188,7 @@ describe("wynik powiadomienia klienta o odwołaniu", () => {
       title: REFUND_FAILED_TOAST_TITLE,
       description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_STARTED_TEXT}`,
       duration: Infinity,
+      closeButton: true,
     });
   });
 
@@ -209,6 +213,7 @@ describe("RF3 — wybór wariantu", () => {
       title: REFUND_FAILED_TOAST_TITLE,
       description: refundFailedToastDescription(50),
       duration: Infinity,
+      closeButton: true,
     });
     expect(
       salonCancelToast({ depositAmount: 50, depositRefunded: true, depositVariant: "online", refund: { amount: 50 } })

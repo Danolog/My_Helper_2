@@ -105,8 +105,8 @@ export interface SalonCancellationDetails {
 }
 
 export type CancelToast =
-  | { kind: "error"; title: string; description: string; duration: number }
-  | { kind: "warning"; title: string; description: string; duration: number }
+  | { kind: "error"; title: string; description: string; duration: number; closeButton: true }
+  | { kind: "warning"; title: string; description: string; duration: number; closeButton: true }
   | { kind: "success"; title: string; description?: string };
 
 /** Zdania opisu w kolejności; puste pomijane. */
@@ -116,7 +116,8 @@ function joinSentences(...parts: Array<string | undefined>): string | undefined 
 }
 
 /**
- * Który toast pokazać po udanym DELETE (RF3). Nieudany zwrot — błąd bez
+ * Który toast pokazać po udanym DELETE (RF3). Toast bez auto-zamknięcia ma
+ * zawsze krzyżyk (`closeButton`) — inaczej nie da się go zamknąć. Nieudany zwrot — błąd bez
  * auto-zamknięcia; powiadomienie, które nie dotarło — ostrzeżenie bez
  * auto-zamknięcia (salon musi zadzwonić); w obu opis wyniku powiadomienia.
  */
@@ -132,6 +133,7 @@ export function salonCancelToast(details: SalonCancellationDetails | undefined):
       title: REFUND_FAILED_TOAST_TITLE,
       description: joinSentences(refundFailedToastDescription(failedAmount), notificationText)!,
       duration: Infinity,
+      closeButton: true,
     };
   }
   const refundText =
@@ -143,6 +145,7 @@ export function salonCancelToast(details: SalonCancellationDetails | undefined):
       title: CANCELLED_TOAST_TITLE,
       description: joinSentences(refundText, notificationText)!,
       duration: Infinity,
+      closeButton: true,
     };
   }
   const description = joinSentences(refundText, notificationText);

@@ -18,6 +18,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={resolvedTheme}
+      // Polska etykieta krzyżyka (domyślnie „Close toast”) dla czytników ekranu.
+      toastOptions={{ closeButtonAriaLabel: "Zamknij powiadomienie" }}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
