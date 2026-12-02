@@ -2,7 +2,8 @@
 #
 # Obraz MyHelper pod Cloud Run (brief C, zadanie 0.2).
 # Etapy: deps → builder → runner (domyślny, serwer Next.js standalone)
-#        prod-deps → migrator (Cloud Run Job, infra/db/migrate.mjs).
+#        prod-deps → migrator (Cloud Run Job, infra/db/migrate.mjs)
+#        deps → seed-demo-build → seed-demo (Cloud Run Job, scripts/seed-demo-prod.ts).
 #
 # Zasady (strażnik G-C1, __tests__/lib/container-config.test.ts):
 # - etap `runner` działa jako `USER node` (uid 1000), nigdy root;
@@ -11,8 +12,8 @@
 #   w czasie działania (Cloud Run `--set-secrets`), nie przy budowie.
 # - budowa nie potrzebuje adresu bazy ani sekretu: `src/lib/db.ts` łączy się
 #   leniwie (C3, #110), więc w Dockerfile nie ma żadnych wartości zastępczych;
-# - pliki aplikacji w `runner` i `migrator` należą do root (proces `node`
-#   nie nadpisze `server.js`); zapisywalny jest tylko `.next/cache`.
+# - pliki aplikacji w `runner`, `migrator` i `seed-demo` należą do root (proces
+#   `node` nie nadpisze `server.js`); zapisywalny jest tylko `.next/cache`.
 #
 # Debian slim, nie Alpine: sharp ma gotowe binaria pod glibc.
 
@@ -79,6 +80,29 @@ USER node
 # drizzle-orm/migrator: ta sama tabela dziennika co `drizzle-kit migrate`
 # (drizzle.__drizzle_migrations), te same pliki drizzle/ + meta/_journal.json.
 CMD ["node", "migrate.mjs"]
+
+# ---------------------------------------------------------------------------
+# Seed salonu demo na produkcji (docs/runbook-salon-demo.md). Skrypt w TypeScript
+# łączy esbuild w jeden plik ESM; pakiety zostają zewnętrzne i przychodzą
+# z prod-deps — jak migrator, obraz nie niesie narzędzi deweloperskich obok
+# produkcyjnego adresu bazy.
+FROM deps AS seed-demo-build
+COPY tsconfig.json ./
+COPY src ./src
+COPY scripts ./scripts
+COPY infra/db/pg-socket.mjs ./infra/db/pg-socket.mjs
+RUN pnpm exec esbuild scripts/seed-demo-prod.ts --bundle --platform=node --target=node22 \
+      --format=esm --packages=external --outfile=dist/seed-demo-prod.mjs
+
+FROM ${NODE_IMAGE} AS seed-demo
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=seed-demo-build /app/dist/seed-demo-prod.mjs ./seed-demo-prod.mjs
+USER node
+# Adres bazy i hasło konta demo przychodzą z Secret Manager w czasie uruchomienia Joba;
+# SEED_DEMO_TARGET i adres konta demo — z env Joba (infra/gcp/run-seed-demo.sh).
+CMD ["node", "seed-demo-prod.mjs"]
 
 # ---------------------------------------------------------------------------
 # Domyślny cel: ostatni etap w pliku.

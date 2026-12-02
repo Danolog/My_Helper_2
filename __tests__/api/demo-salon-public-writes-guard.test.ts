@@ -6,8 +6,9 @@
  * klienta portalu musi więc odmawiać salonowi demo (409 `DEMO_SALON`,
  * `isDemoSalon` + `demoSalonRefusal`) albo mieć wyjątek z uzasadnieniem niżej.
  *
- * Test czyta pliki tras (`src/app/api/**\/route.ts`) i wybiera kandydatki:
- * eksport POST/PUT/PATCH/DELETE (funkcja albo `export const X = …`), gdy trasa
+ * Test czyta pliki tras (`src/app/api/**\/route.ts`) bez komentarzy i wybiera
+ * kandydatki: eksport POST/PUT/PATCH/DELETE (funkcja, `export const X = …`,
+ * `export const { GET, POST } = …` albo `export { h as POST }`), gdy trasa
  * - wpuszcza gościa (`getOptionalSession`, `withApiHandler` z `auth: "none"`),
  * - leży pod `/api/client/` (portal klienta), albo
  * - nie bierze salonu z sesji (`getSalonContext`, `requireSalonStaff`,
@@ -54,27 +55,80 @@ const EXCEPTIONS: Record<string, string> = {
   "POST /api/ai/search": "salon z sesji przez requireProAI",
   "POST /api/ai/image/enhance": "salon z sesji przez requireProAI",
   "POST /api/ai/business/chat": "salon z sesji przez requireProAI",
+  "POST /api/auth/[...all]": "rejestracja i logowanie konta (Better Auth), bez danych salonu",
 };
 
 const API_DIR = join(process.cwd(), "src/app/api");
 
+const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MUTATION_EXPORT =
-  /export\s+(?:async\s+function\s+|function\s+|const\s+)(POST|PUT|PATCH|DELETE)\b/g;
+  /export\s+(?:async\s+function\s+|function\s+|const\s+|let\s+|var\s+)(POST|PUT|PATCH|DELETE)\b/g;
+/** `export const { GET, POST } = handler` (także `{ a: POST }`). */
+const DESTRUCTURED_EXPORT = /export\s+(?:const|let|var)\s*\{([^}]*)\}\s*=/g;
+/** `export { h as POST }`, `export { POST } from "…"`. */
+const LIST_EXPORT = /export\s*(?:type\s*)?\{([^}]*)\}/g;
 const GUEST_ENTRY = /getOptionalSession\(|auth:\s*"none"/;
 const SESSION_SALON =
   /\b(?:getSalonContext|requireSalonStaff|getUserSalon|getUserSalonId|requirePlatformAdmin|requireAdmin|requireCronSecret)\s*\(|auth:\s*"cron"/;
 
-/** Metody zapisu eksportowane przez plik trasy. */
+/**
+ * Źródło bez komentarzy `//` i `/* … *\/`; napisy i szablony zostają (`"//"` w adresie
+ * to nie komentarz). Zakomentowany eksport albo strażnik nie mogą zmienić wyniku.
+ */
+function stripComments(source: string): string {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i]!;
+    const next = source[i + 1];
+    if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      i = end === -1 ? source.length : end + 2;
+      out += " ";
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const start = i++;
+      while (i < source.length && source[i] !== ch) i += source[i] === "\\" ? 2 : 1;
+      out += source.slice(start, ++i);
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+/** Nazwy eksportowane z listy `{ a, b as POST, c: PUT }` (nazwa po `as` albo po `:`). */
+function exportedNames(list: string): string[] {
+  return list
+    .split(",")
+    .map((entry) => entry.trim().split(/\s+as\s+|\s*:\s*/).at(-1)!.split("=")[0]!.trim())
+    .filter(Boolean);
+}
+
+/** Metody zapisu eksportowane przez plik trasy (źródło bez komentarzy). */
 function mutationMethods(source: string): string[] {
-  return [...source.matchAll(MUTATION_EXPORT)].map((m) => m[1]!);
+  const code = stripComments(source);
+  const names = [
+    ...[...code.matchAll(MUTATION_EXPORT)].map((m) => m[1]!),
+    ...[...code.matchAll(DESTRUCTURED_EXPORT)].flatMap((m) => exportedNames(m[1]!)),
+    ...[...code.matchAll(LIST_EXPORT)].flatMap((m) => exportedNames(m[1]!)),
+  ];
+  return [...new Set(names.filter((name) => MUTATION_METHODS.has(name)))];
 }
 
 /** Czy trasa zapisu jest kandydatką na publiczny zapis (zob. opis pliku). */
 function isPublicWriteCandidate(apiPath: string, source: string): boolean {
   if (mutationMethods(source).length === 0) return false;
-  if (GUEST_ENTRY.test(source)) return true;
+  const code = stripComments(source);
+  if (GUEST_ENTRY.test(code)) return true;
   if (apiPath.startsWith("/api/client/")) return true;
-  return !SESSION_SALON.test(source);
+  return !SESSION_SALON.test(code);
 }
 
 interface RouteFile {
@@ -102,7 +156,8 @@ function candidates(): Map<string, string> {
   for (const route of listRouteFiles()) {
     const source = readFileSync(route.file, "utf8");
     if (!isPublicWriteCandidate(route.path, source)) continue;
-    for (const method of mutationMethods(source)) out.set(`${method} ${route.path}`, source);
+    // Bez komentarzy: zakomentowane `isDemoSalon(` nie może zaliczyć blokady niżej.
+    for (const method of mutationMethods(source)) out.set(`${method} ${route.path}`, stripComments(source));
   }
   return out;
 }
@@ -134,6 +189,25 @@ describe("heurystyka kandydatek (źródła syntetyczne)", () => {
       expect(isPublicWriteCandidate("/api/panel", `export async function PUT() { await ${guard}; }`)).toBe(false);
     }
     expect(isPublicWriteCandidate("/api/cron/x", 'export const POST = withApiHandler({ auth: "cron" }, h);')).toBe(false);
+  });
+
+  it("eksport destrukturyzowany i lista eksportu → metody zapisu (handler Better Auth)", () => {
+    expect(mutationMethods("export const { GET, POST } = toNextJsHandler(auth);")).toEqual(["POST"]);
+    expect(mutationMethods("export const { GET: g, a: PUT } = h;")).toEqual(["PUT"]);
+    expect(mutationMethods("const h = f(); export { h as POST, h as GET };")).toEqual(["POST"]);
+    expect(mutationMethods('export { DELETE } from "./inny";')).toEqual(["DELETE"]);
+    expect(isPublicWriteCandidate("/api/auth/x", "export const { GET, POST } = toNextJsHandler(auth);")).toBe(true);
+  });
+
+  it("komentarze nie liczą się ani jako eksport, ani jako strażnik salonu", () => {
+    expect(mutationMethods("// export async function POST() {}\n/* export const PUT = h; */ export function GET() {}")).toEqual([]);
+    // Strażnik tylko w komentarzu: trasa nadal jest kandydatką.
+    const src = "// await getSalonContext();\n/* requireSalonStaff() */ export async function POST() { await db.insert(x); }";
+    expect(isPublicWriteCandidate("/api/nowa", src)).toBe(true);
+    // „//” w napisie to nie komentarz: strażnik za adresem zostaje widoczny.
+    const url = 'const u = "https://x.pl/a"; export async function POST() { await getSalonContext(); }';
+    expect(isPublicWriteCandidate("/api/panel", url)).toBe(false);
+    expect(stripComments("a /* b */ c // d\ne")).toBe("a   c \ne");
   });
 
   it("sam odczyt (GET) → nie", () => {

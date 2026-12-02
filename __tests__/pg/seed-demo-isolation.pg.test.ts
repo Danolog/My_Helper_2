@@ -2,8 +2,12 @@
  * Seed salonu demo (`writeDemoSalon` z danymi `buildDemoSalonData`) na PRAWDZIWYM Postgresie.
  *
  * Kontrakt: zapis dotyka wyłącznie wierszy salonu `DEMO_SALON_ID` i konta właścicielki demo.
- * Odcisk (liczba wierszy + skrót treści) wszystkich innych wierszy w tabelach, które seed
- * zapisuje lub czyta, jest identyczny przed i po dwóch zapisach z różnych dni.
+ * Odcisk (liczba wierszy + skrót treści) wszystkich innych wierszy KAŻDEJ tabeli schematu
+ * (`fingerprintOtherRows` z scripts/seed-demo-prod-guard.ts — ten sam, którego używa Job
+ * produkcyjny) jest identyczny przed i po dwóch zapisach z różnych dni.
+ * Ścieżka produkcyjna (`runIsolatedDemoWrite`): zgoda dla czystego zapisu, odmowa i ROLLBACK
+ * przy cudzym właścicielu salonu demo, przy koncie demo z innym salonem i przy zapisie,
+ * który zmienia cudzy wiersz.
  * Przy okazji: ponowny zapis jest idempotentny, a wiersze zależne od wizyt demo
  * (materiały, zadatki) nie blokują usunięcia wizyt — kaskada (recenzja #589, L4).
  *
@@ -21,7 +25,11 @@ import {
   appointments,
   clients,
   depositPayments,
+  depositStatusEvents,
   employees,
+  invoices,
+  loyaltyPoints,
+  notifications,
   products,
   promotions,
   reviews,
@@ -30,6 +38,7 @@ import {
   subscriptionPlans,
   user,
   verification,
+  waitingList,
 } from "@/lib/schema";
 import {
   DEMO_OWNER_USER_ID,
@@ -37,7 +46,8 @@ import {
   DEMO_SALON_ID,
 } from "../../scripts/seed-demo-constants";
 import { buildDemoSalonData } from "../../scripts/seed-demo-data";
-import { writeDemoSalon } from "../../scripts/seed-demo-write";
+import { fingerprintOtherRows, runIsolatedDemoWrite } from "../../scripts/seed-demo-prod-guard";
+import { writeDemoSalon, writeDemoSalonInTx } from "../../scripts/seed-demo-write";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 
@@ -48,47 +58,9 @@ const FIRST_REF = new Date("2026-12-02T11:30:00Z");
 // Hasło nie jest tu sprawdzane; seed zapisuje gotowy skrót, więc wystarczy dowolny napis.
 const OWNER = { passwordHash: "it-t3-demo-not-a-real-hash" };
 
-/**
- * Tabele, które seed demo zapisuje albo czyta, z warunkiem „wiersz nie należy do demo”.
- * $1 = DEMO_SALON_ID, $2 = konto właścicielki demo, $3 = wiersz weryfikacji e-maila demo.
- */
-const OTHER_ROWS: Record<string, string> = {
-  salons: "id <> $1",
-  '"user"': "id <> $2",
-  account: "user_id <> $2",
-  verification: "id <> $3",
-  session: "user_id <> $2",
-  subscription_plans: "true",
-  salon_subscriptions: "salon_id <> $1",
-  service_categories: "salon_id <> $1",
-  services: "salon_id <> $1",
-  employees: "salon_id <> $1",
-  clients: "salon_id <> $1",
-  appointments: "salon_id <> $1",
-  reviews: "salon_id <> $1",
-  products: "salon_id <> $1",
-  promotions: "salon_id <> $1",
-  promo_codes: "salon_id <> $1",
-  deposit_payments: "salon_id <> $1",
-  work_schedules: "employee_id NOT IN (SELECT id FROM employees WHERE salon_id = $1)",
-  employee_services: "employee_id NOT IN (SELECT id FROM employees WHERE salon_id = $1)",
-  service_products: "service_id NOT IN (SELECT id FROM services WHERE salon_id = $1)",
-  appointment_materials: "appointment_id NOT IN (SELECT id FROM appointments WHERE salon_id = $1)",
-};
-
-async function fingerprint(): Promise<Record<string, { n: number; h: string }>> {
-  const out: Record<string, { n: number; h: string }> = {};
-  for (const [table, where] of Object.entries(OTHER_ROWS)) {
-    // Każde zapytanie dostaje te same trzy parametry, a większość warunków używa tylko $1:
-    // jawne rzutowanie wszystkich daje Postgresowi typ nieużytego parametru.
-    const [row] = await h!.observer.unsafe(
-      `SELECT count(*)::int AS n, coalesce(md5(string_agg(md5(t::text), ',' ORDER BY md5(t::text))), '') AS h
-         FROM ${table} t WHERE ($1::uuid, $2::text, $3::text) IS NOT NULL AND (${where})`,
-      [DEMO_SALON_ID, DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID],
-    );
-    out[table] = { n: Number(row!.n), h: String(row!.h) };
-  }
-  return out;
+/** Odcisk wierszy spoza demo w każdej tabeli schematu (ten sam co w Jobie produkcyjnym). */
+function fingerprint() {
+  return fingerprintOtherRows(h!.db);
 }
 
 async function demoCount(table: typeof clients | typeof appointments | typeof reviews | typeof products | typeof promotions | typeof employees) {
@@ -117,13 +89,33 @@ beforeAll(async () => {
     .values({ salonId: salon!.id, firstName: "IT", lastName: "Kontrolna", phone: "+48000600706" })
     .returning();
   const start = new Date(Date.UTC(2099, 0, 5, 9));
-  await h.db.insert(appointments).values({
+  const [appt] = await h.db.insert(appointments).values({
     salonId: salon!.id,
     employeeId: emp!.id,
     clientId: client!.id,
     startTime: start,
     endTime: new Date(start.getTime() + 3_600_000),
     status: "scheduled",
+  }).returning();
+  // Wiersze salonu kontrolnego w tabelach wskazanych w recenzji: lista oczekujących, powiadomienia,
+  // punkty lojalnościowe, faktury, historia zadatku — ich odcisk też musi zostać bez zmian.
+  await h.db.insert(waitingList).values({ salonId: salon!.id, clientId: client!.id, preferredDate: start });
+  await h.db.insert(notifications).values({ salonId: salon!.id, clientId: client!.id, type: "sms", message: "IT T3 demo" });
+  await h.db.insert(loyaltyPoints).values({ salonId: salon!.id, clientId: client!.id, points: 10 });
+  await h.db.insert(invoices).values({
+    salonId: salon!.id,
+    appointmentId: appt!.id,
+    clientId: client!.id,
+    invoiceNumber: `IT-T3-${RUN}`,
+    type: "paragon",
+    amount: "100.00",
+  });
+  await h.db.insert(depositStatusEvents).values({
+    salonId: salon!.id,
+    appointmentId: appt!.id,
+    depositPaid: true,
+    previousDepositPaid: false,
+    source: "stripe_confirmation",
   });
 
   before = await fingerprint();
@@ -220,5 +212,57 @@ describe.skipIf(!h)("seed demo (pg): nie zmienia innych salonów", () => {
     // Rollback całej transakcji: inne salony bez zmian, a demo nie zostało w stanie pośrednim.
     expect(await fingerprint()).toEqual(beforeCollision);
     expect(await demoCount(clients)).toBe(data.clients.length);
+  });
+  it("ścieżka produkcyjna (runIsolatedDemoWrite): czysty zapis przechodzi, inne salony bez zmian", async () => {
+    const beforeRun = await fingerprint();
+    const data = buildDemoSalonData(FIRST_REF);
+    const { result, checkedTables } = await runIsolatedDemoWrite(h!.db, (tx) => writeDemoSalonInTx(tx, data, OWNER));
+    expect(result.appointments).toBe(data.appointments.length);
+    expect(checkedTables).toBe(Object.keys(beforeRun).length);
+    expect(await fingerprint()).toEqual(beforeRun);
+  });
+
+  it("zapis, który zmienia cudzy wiersz: odcisk się różni, ROLLBACK całości", async () => {
+    const beforeRun = await fingerprint();
+    const data = buildDemoSalonData(FIRST_REF);
+    await expect(
+      runIsolatedDemoWrite(h!.db, async (tx) => {
+        const counts = await writeDemoSalonInTx(tx, data, OWNER);
+        // Udawany błąd zapisu: dotyka salonu kontrolnego.
+        await tx.update(notifications).set({ message: "zmienione" }).where(eq(notifications.salonId, controlSalonId));
+        return counts;
+      }),
+    ).rejects.toThrow(/notifications.*ROLLBACK/);
+    expect(await fingerprint()).toEqual(beforeRun);
+    const [note] = await h!.db.select({ message: notifications.message }).from(notifications).where(eq(notifications.salonId, controlSalonId));
+    expect(note).toEqual({ message: "IT T3 demo" });
+  });
+
+  it("salon demo należy do innego konta: odmowa przed zapisem (#655 pkt 4)", async () => {
+    const beforeRun = await fingerprint();
+    await h!.db.update(salons).set({ ownerId: CONTROL_USER }).where(eq(salons.id, DEMO_SALON_ID));
+    try {
+      const write = vi.fn(async () => 0);
+      await expect(runIsolatedDemoWrite(h!.db, write)).rejects.toThrow(/nie należy do konta demo/);
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      await h!.db.update(salons).set({ ownerId: DEMO_OWNER_USER_ID }).where(eq(salons.id, DEMO_SALON_ID));
+    }
+    expect(await fingerprint()).toEqual(beforeRun);
+  });
+
+  it("konto demo jest właścicielem innego salonu: odmowa przed zapisem, a sam zapis też odmawia", async () => {
+    await h!.db.update(salons).set({ ownerId: DEMO_OWNER_USER_ID }).where(eq(salons.id, controlSalonId));
+    try {
+      const beforeRun = await fingerprint();
+      const write = vi.fn(async () => 0);
+      await expect(runIsolatedDemoWrite(h!.db, write)).rejects.toThrow(/inny salon/);
+      expect(write).not.toHaveBeenCalled();
+      // Drugi zamek: upsert konta w writeDemoSalon (setWhere) też nie nadpisze takiego konta.
+      await expect(writeDemoSalon(h!.db, buildDemoSalonData(FIRST_REF), OWNER)).rejects.toThrow(/ma dane innego salonu/);
+      expect(await fingerprint()).toEqual(beforeRun);
+    } finally {
+      await h!.db.update(salons).set({ ownerId: CONTROL_USER }).where(eq(salons.id, controlSalonId));
+    }
   });
 });
