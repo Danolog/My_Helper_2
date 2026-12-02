@@ -96,6 +96,7 @@ vi.mock("@/lib/features", async (importOriginal) => {
   };
 });
 
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { findPublicSalonIdBySlug, listPublicSalonCatalog, pickFreeSalonSlug } from "@/lib/server/system/catalog";
 
 const node = (type: string, ...args: unknown[]) => ({ type, args });
@@ -125,6 +126,39 @@ describe("listPublicSalonCatalog — moduł opinii zamrożony", () => {
     expect(list).toEqual([
       { ...salon(SALON_A, "A"), serviceCount: 2, averageRating: null, reviewCount: 0 },
     ]);
+  });
+});
+
+/**
+ * Salon demo: dane i opinie są zmyślone (seed), więc nie trafia na publiczną
+ * listę salonów ani do zapytań o usługi i opinie — także przy odmrożonym
+ * module opinii (recenzja #653, M-R1). Wizytówka demo działa z linku.
+ */
+describe("listPublicSalonCatalog — salon demo, moduł opinii odmrożony", () => {
+  it("salon demo poza listą i poza zapytaniami o usługi i opinie", async () => {
+    results.push(
+      [salon(DEMO_SALON_ID, "Demo"), salon(SALON_A, "A")],
+      [{ salonId: SALON_A, serviceCount: 2 }],
+      [{ salonId: SALON_A, averageRating: "5", reviewCount: "1" }]
+    );
+
+    const list = await listPublicSalonCatalog();
+
+    expect(queries.map((q) => q.table)).toEqual(["salons", "services", "reviews"]);
+    expect(queries[1]!.where).toEqual(
+      node("and", node("inArray", "services.salonId", [SALON_A]), node("eq", "services.isActive", true))
+    );
+    expect(queries[2]!.where).toEqual(
+      node("and", node("inArray", "reviews.salonId", [SALON_A]), node("eq", "reviews.status", "approved"))
+    );
+    expect(list).toEqual([{ ...salon(SALON_A, "A"), serviceCount: 2, averageRating: 5, reviewCount: 1 }]);
+  });
+
+  it("sam salon demo w bazie → pusta lista, bez zapytań o usługi i opinie", async () => {
+    results.push([salon(DEMO_SALON_ID, "Demo")]);
+
+    expect(await listPublicSalonCatalog()).toEqual([]);
+    expect(queries.map((q) => q.table)).toEqual(["salons"]);
   });
 });
 

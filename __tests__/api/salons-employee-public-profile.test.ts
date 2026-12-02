@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 // vi.mock niżej jest hoistowany przez vitest — trasa importuje już atrapy.
 import { GET } from "@/app/api/salons/[id]/employees/[employeeId]/route";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { forSalon } from "@/lib/server/repository";
 import { columnsReadFrom, resetFixture, selectCalls, state, whereHasEq } from "./salon-public-fixture";
 
@@ -262,5 +263,51 @@ describe("GET /api/salons/[id]/employees/[employeeId] — publiczny profil", () 
 
     expect(res.status).toBe(500);
     expect(body.success).toBe(false);
+  });
+});
+
+/**
+ * Salon demo: opinie są zmyślone (seed), więc publiczny profil pracownicy demo
+ * nie czyta ich nigdy — także przy odmrożonym module opinii (recenzja #653, M-R1).
+ */
+describe("GET /api/salons/[id]/employees/[employeeId] — salon demo, moduł opinii odmrożony", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetFixture({
+      salons: [{ id: DEMO_SALON_ID, name: "Salon demo" }],
+      employees: [{ ...EMPLOYEE_ROW, salonId: DEMO_SALON_ID }],
+      services: [{ id: SERVICE_ID, salonId: DEMO_SALON_ID, name: "Manicure", basePrice: "100.00", baseDuration: 60 }],
+      employeeServices: [{ employeeId: EMPLOYEE_ID, serviceId: SERVICE_ID }],
+      reviews: [
+        {
+          id: "d1", salonId: DEMO_SALON_ID, employeeId: EMPLOYEE_ID, clientId: "c1", rating: 5,
+          comment: "Pani Lena jest świetna", status: "approved", createdAt: new Date("2026-01-02T10:00:00Z"),
+        },
+      ],
+      clients: [{ id: "c1", firstName: "Jan", lastName: "Nowak" }],
+      galleryPhotos: [],
+    });
+    frozenState.unfreezeReviews = true;
+  });
+
+  it("200 — profil bez ocen i bez opinii, bez zapytań do opinii", async () => {
+    const res = await call(DEMO_SALON_ID, EMPLOYEE_ID);
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.salon).toEqual({ id: DEMO_SALON_ID, name: "Salon demo" });
+    expect(body.data.averageRating).toBeNull();
+    expect(body.data.reviewCount).toBe(0);
+    expect(body.data.recentReviews).toEqual([]);
+    expect(selectCalls.filter((c) => c.table === "reviews")).toEqual([]);
+  });
+
+  it("kontrola: zwykły salon przy tym samym stanie modułu dostaje opinie", async () => {
+    seed();
+    frozenState.unfreezeReviews = true;
+    const body = await (await call()).json();
+
+    expect(body.data.reviewCount).toBe(2);
+    expect(body.data.recentReviews).toHaveLength(2);
   });
 });

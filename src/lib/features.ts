@@ -27,7 +27,9 @@
  *   naliczane (`/api/promotions`, `promo-discount.ts`, `deposit-calculation.ts`);
  * - opinie — trasy publiczne katalogu (`/api/salons/[id]`, profil
  *   pracownika, lista salonów w `catalog.ts`) nie liczą ocen i nie zwracają
- *   opinii, gdy `isModuleFrozen("reviews")`;
+ *   opinii, gdy `isModuleFrozen("reviews")`, a dla salonu demo
+ *   (`isDemoSalon`, `src/lib/demo-salon.ts`) nigdy (lista salonów pomija
+ *   salon demo w całości);
  * - interfejs — `useModuleEnabled()` / `<ModuleGate>` / `moduleForRoute()`;
  *   portal klienta (poza panelem, bez stanu modułów salonu) pyta
  *   `isModuleFrozen()` wprost;
@@ -212,6 +214,10 @@ export const MODULES: readonly ModuleDef[] = [
     //    autora od opinii, a podpis autora jest zapisany w samej opinii;
     // 2. na profilu salonu jest informacja, że opinie akceptuje salon;
     // 3. jest odpowiedź na otwartą sprawę prawną dotyczącą opinii.
+    // Przed zdjęciem sprawdź też, że KAŻDY publiczny odczyt opinii (dziś:
+    // `/api/salons/[id]`, profil pracownika, `catalog.ts`; nowy odczyt też)
+    // pomija salon demo przez `isDemoSalon`: opinie demo są zmyślone, a ich
+    // publikacja to zakazana praktyka rynkowa. Pilnują tego testy tych tras.
     key: "reviews",
     label: "Opinie",
     description: "Opinie klientów o wizytach, moderacja i odpowiedzi salonu.",

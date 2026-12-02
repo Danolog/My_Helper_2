@@ -18,6 +18,10 @@
  * - `reviews`: średnia ocena i liczba opinii `approved` na salon — tylko gdy
  *   moduł opinii nie jest zamrożony; zamrożony = bez zapytania, ocena null
  *   i liczba opinii 0;
+ * - salon demo (`isDemoSalon`) nie trafia na listę ani do zapytań o usługi
+ *   i opinie: jego dane i opinie są zmyślone, a lista jest dla klientów
+ *   szukających prawdziwego salonu. Wizytówka demo działa z linku
+ *   (`findPublicSalonIdBySlug` go nie pomija);
  * - krótkie adresy: `findPublicSalonIdBySlug` czyta samo `salons.id`, a dla
  *   dawnego adresu samo `salon_slug_history.salon_id`; `pickFreeSalonSlug`
  *   samą kolumnę `slug` z `salons` i z `salon_slug_history`.
@@ -28,6 +32,7 @@
  * Błąd bazy propaguje do wołającego.
  */
 import { and, avg, count, eq, inArray, isNotNull, like, ne, or } from "drizzle-orm";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { isModuleFrozen } from "@/lib/features";
 import { isValidSalonSlug, pickAvailableSalonSlug } from "@/lib/salon-slug";
 import { reviews, salonSlugHistory, salons, services } from "@/lib/schema";
@@ -52,7 +57,7 @@ export interface PublicSalonCatalogEntry {
  * (sortowanie stabilne, w obrębie grupy kolejność z bazy).
  */
 export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[]> {
-  const listedSalons = await dbSystem
+  const rows = await dbSystem
     .select({
       id: salons.id,
       name: salons.name,
@@ -73,6 +78,7 @@ export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[
       )
     );
 
+  const listedSalons = rows.filter((s) => !isDemoSalon(s.id));
   if (listedSalons.length === 0) return [];
 
   const salonIds = listedSalons.map((s) => s.id);

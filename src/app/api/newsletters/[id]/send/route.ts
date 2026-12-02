@@ -3,6 +3,7 @@ import { eq, and, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { renderEmailLayout, sendEmail } from "@/lib/email";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { escapeHtml } from "@/lib/escape-html";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
@@ -27,6 +28,8 @@ const sendSchema = z.object({
  * In development mode, emails are logged to the console.
  * Each send attempt is recorded in the notifications table.
  * The newsletter is updated with sentAt and recipientsCount.
+ *
+ * Salon demo dostaje 409 `DEMO_SALON` przed jakimkolwiek odczytem i wysyłką.
  */
 export async function POST(
   request: NextRequest,
@@ -48,6 +51,19 @@ export async function POST(
   const salonId = await getUserSalonId();
   if (!salonId) {
     return Response.json({ error: "Salon not found" }, { status: 404 });
+  }
+
+  // Strażnik musi stać tutaj, nie w sendEmail: wysyłka niżej celowo pomija
+  // salonId (audyt zbiorczy w notifications), więc blokada w sendEmail
+  // nie rozpoznałaby salonu demo. Bez zapisu sentAt — nic nie wyszło.
+  if (isDemoSalon(salonId)) {
+    return Response.json(
+      {
+        error: "Salon demonstracyjny nie wysyła newsletterów do klientów.",
+        code: "DEMO_SALON",
+      },
+      { status: 409 }
+    );
   }
 
   const { id: newsletterId } = await params;

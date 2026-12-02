@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { eq, and, avg, asc, inArray, count, sql } from "drizzle-orm";
 import { validateBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
@@ -141,7 +142,8 @@ async function loadSalonDetail(id: string) {
     }
 
     // Get employee ratings. Moduł opinii zamrożony — bez ocen w katalogu.
-    const reviewsFrozen = isModuleFrozen("reviews");
+    // Salon demo: opinie zmyślone, więc publicznie nigdy, niezależnie od modułu.
+    const reviewsFrozen = isModuleFrozen("reviews") || isDemoSalon(id);
     const employeeRatingMap: Record<string, { avgRating: number; reviewCount: number }> = {};
     if (!reviewsFrozen && employeeIds.length > 0) {
       const empRatings = await tx

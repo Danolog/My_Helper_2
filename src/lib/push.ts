@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import {
@@ -24,6 +25,9 @@ if (vapidPublicKey && vapidPrivateKey) {
 
 /** PushResult.error, gdy użytkownik nie ma żadnej subskrypcji. */
 export const NO_SUBSCRIPTIONS_ERROR = "No subscriptions";
+
+/** PushResult.error dla salonu demonstracyjnego (`isDemoSalon`) — push celowo nie wychodzi. */
+export const PUSH_DEMO_SALON_ERROR = "Push skipped: demo salon";
 
 export interface PushMessage {
   title: string;
@@ -106,6 +110,13 @@ export async function sendPushNotification(
   // (lista oczekujacych, przypomnienia, trasy push), takze przyszlego.
   if (isModuleFrozen("pushNotifications")) {
     return { success: false, sent: 0, failed: 0, error: "Push notifications are disabled" };
+  }
+
+  // Salon demo: bez wysyłki i bez wpisu w notifications, także do konta
+  // klienta, które zarezerwowało wizytę na publicznej wizytówce demo.
+  if (isDemoSalon(msg.salonId)) {
+    logger.info("Push skipped: demo salon", { salonId: msg.salonId });
+    return { success: false, sent: 0, failed: 0, error: PUSH_DEMO_SALON_ERROR };
   }
 
   try {

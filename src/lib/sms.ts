@@ -1,3 +1,4 @@
+import { isDemoSalon } from "@/lib/demo-salon";
 import { type HostingPlatform, hostingPlatform } from "@/lib/hosting";
 import { logger } from "@/lib/logger";
 import { maskPhoneNumber, normalizePolishPhoneNumber } from "@/lib/phone";
@@ -31,7 +32,7 @@ export interface SmsResult {
    * Wołający, który oznacza "wysłane" (przypomnienia), traktuje to jako
    * obsłużone, inaczej każdy przebieg brałby tę wizytę od nowa (#75).
    */
-  skipped?: "test_phone" | undefined;
+  skipped?: "test_phone" | "demo_salon" | undefined;
 }
 
 /**
@@ -43,6 +44,9 @@ export const SMS_SEND_FAILED_ERROR = "Nie udało się wysłać SMS.";
 
 /** Wynik dla numeru z listy TEST_PHONE_NUMBERS — SMS celowo nie wychodzi. */
 export const SMS_TEST_PHONE_ERROR = "SMS nie wysłany: numer testowy.";
+
+/** Wynik dla salonu demonstracyjnego (`isDemoSalon`) — SMS celowo nie wychodzi. */
+export const SMS_DEMO_SALON_ERROR = "SMS nie wysłany: salon demonstracyjny.";
 
 /** Wynik na hostingu bez skonfigurowanego dostawcy SMS — wiadomość nie wychodzi. */
 export const SMS_PROVIDER_UNAVAILABLE_ERROR = "Wysyłka SMS jest niedostępna.";
@@ -189,6 +193,14 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * status "sent" on success, "failed" on any error.
  */
 export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
+  // Salon demo: nic do dostawcy i bez wpisu w notifications, z każdym numerem —
+  // także prawdziwym, podanym przy obcej rezerwacji na publicznej wizytówce demo.
+  // Sprawdzane przed numerem, więc log nie niesie numeru.
+  if (isDemoSalon(msg.salonId)) {
+    logger.info("SMS skipped: demo salon", { salonId: msg.salonId });
+    return { success: false, error: SMS_DEMO_SALON_ERROR, skipped: "demo_salon" };
+  }
+
   const normalizedTo = normalizePolishPhoneNumber(msg.to);
   if (!normalizedTo) {
     // N2 (audyt bezpieczeństwa): numer zamaskowany — log i wynik błędu trafiają do
@@ -737,10 +749,11 @@ export async function sendBlikDepositBookingSms(params: BlikDepositBookingSmsPar
 }
 
 /** Powód nieudanej wysyłki z zamkniętej listy (do logu zamiast `result.error`, który może nieść zamaskowany numer). */
-export type SmsFailureReason = "test_phone" | "provider_unavailable" | "send_failed" | "rejected";
+export type SmsFailureReason = "test_phone" | "demo_salon" | "provider_unavailable" | "send_failed" | "rejected";
 
 export function smsFailureReason(result: SmsResult): SmsFailureReason {
   if (result.skipped === "test_phone") return "test_phone";
+  if (result.skipped === "demo_salon") return "demo_salon";
   if (result.error === SMS_PROVIDER_UNAVAILABLE_ERROR) return "provider_unavailable";
   if (result.error === SMS_SEND_FAILED_ERROR) return "send_failed";
   return "rejected";
