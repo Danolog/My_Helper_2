@@ -11,6 +11,8 @@
  * 7. Poziom AI każdej trasy (Basic / Pro) jest w tabeli `AI_ROUTE_TIERS` i
  *    zgadza się z funkcją, którą trasa podaje bramce. Nowa trasa AI bez wpisu
  *    czerwieni test; w działaniu i tak jest tylko dla Pro (deny by default).
+ *    Forma wywołania bramki, której strażnik nie umie odczytać, czerwieni test.
+ *    Trasa poziomu `free` nie woła modelu i nie zapisuje zużycia.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -48,6 +50,9 @@ const REQUIRE_PRO_PLAN = /\brequireProPlan\s*\(/;
 const IS_PRO_PLAN = /\bisProPlan\s*\(/;
 const TRACK_USAGE = /\btrackAIUsage\s*\(/;
 const FROZEN_GUARD = /\bfrozenModuleResponse\s*\(/;
+/** Import modułów z klientem modelu (Gemini, Imagen) albo createGoogleAIClient(. */
+const MODEL_MODULE_IMPORT =
+  /\bfrom\s*["'`]@\/lib\/ai\/(model|google-imagen|google-veo|elevenlabs)["'`]|\bcreateGoogleAIClient\s*\(/;
 
 type Route = { path: string; api: string; code: string };
 
@@ -116,36 +121,137 @@ const AI_ROUTE_TIERS: Record<string, RouteTier> = {
   "src/app/api/ai/usage/route.ts": "full",
 };
 
-/** Funkcje podane bramce `requireProAI({ feature: … })` w kodzie trasy (stała albo napis). */
-export function gateFeatures(code: string): string[] {
-  const out: string[] = [];
-  for (const call of code.matchAll(/\brequireProAI\s*\(\s*\{([^}]*)\}/g)) {
-    const arg = /\bfeature\s*:\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z_$][\w$]*))/.exec(call[1] ?? "");
-    if (!arg) continue;
-    const literal = arg[1] ?? arg[2];
-    if (literal !== undefined) {
-      out.push(literal);
+/** Błąd odczytu bramki: forma wywołania, której strażnik nie umie ocenić. */
+class GateReadError extends Error {}
+
+const IDENT = /^[A-Za-z_$][\w$]*$/;
+const STRING_LITERAL = /^(?:"([^"]*)"|'([^']*)')$/;
+
+/** Indeks nawiasu zamykającego dla `code[open]` (`{` albo `(`), z pominięciem napisów. */
+function matchingClose(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const ch = code[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // Napis: przeskok do niewyescapowanego cudzysłowu zamykającego.
+      for (i++; i < code.length && code[i] !== ch; i++) if (code[i] === "\\") i++;
       continue;
     }
-    const name = arg[3]!;
-    const decl = new RegExp(`\\bconst\\s+${name}\\s*=\\s*["'\`]([^"'\`]*)["'\`]`).exec(code);
-    // Nierozwiązana nazwa: nie wiadomo, co trafia do bramki — traktujemy jak
-    // funkcję spoza list (tylko Pro), a test pokaże rozbieżność z tabelą.
-    out.push(decl ? decl[1]! : `<nierozwiązane: ${name}>`);
+    if (ch === "{" || ch === "(" || ch === "[") depth++;
+    else if (ch === "}" || ch === ")" || ch === "]") {
+      depth--;
+      if (depth === 0) return i;
+    }
   }
-  return out;
+  throw new GateReadError("niezamknięty nawias w wywołaniu requireProAI");
+}
+
+/** Pola literału obiektu rozdzielone przecinkami najwyższego poziomu. */
+function topLevelFields(body: string): string[] {
+  const fields: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      for (i++; i < body.length && body[i] !== ch; i++) if (body[i] === "\\") i++;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") depth++;
+    else if (ch === "}" || ch === ")" || ch === "]") depth--;
+    else if (ch === "," && depth === 0) {
+      fields.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  fields.push(body.slice(start));
+  return fields.map((f) => f.trim()).filter((f) => f !== "");
+}
+
+/** Wartość lokalnej `const NAME = "…"` (sam literał napisu, jedna deklaracja). */
+function localStringConst(code: string, name: string): string {
+  const decls = [
+    ...code.matchAll(
+      new RegExp(`\\bconst\\s+${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')(?:\\s+as\\s+const)?\\s*;?[ \\t]*$`, "gm"),
+    ),
+  ];
+  // Każda inna forma (import, let, wyrażenie, kilka deklaracji): nie wiadomo,
+  // co trafia do bramki — czerwone, a nie domysł.
+  const anyDecl = new RegExp(`\\b(?:const|let|var)\\s+${name}\\b|\\bimport\\b[^;]*\\b${name}\\b`, "g");
+  const allDecls = code.match(anyDecl) ?? [];
+  if (decls.length !== 1 || allDecls.length !== 1) {
+    throw new GateReadError(`feature: ${name} nie jest jedną lokalną stałą z literałem napisu`);
+  }
+  return decls[0]![1] ?? decls[0]![2]!;
+}
+
+/**
+ * Funkcja podana każdemu wywołaniu bramki (`null` — wywołanie bez funkcji).
+ *
+ * Dozwolone formy: `requireProAI()` i `requireProAI({ klucz: wartość, … })`,
+ * gdzie `feature` to literał napisu albo nazwa lokalnej `const X = "…"`.
+ * Każda inna forma (zmienna z opcjami, rozwinięcie `...`, nazwa importowana,
+ * wyrażenie warunkowe, klucz wyliczany, alias bramki) rzuca błąd: strażnik nie
+ * zgaduje poziomu, bo pomyłka „Pro” przy funkcji taniej daje Basic więcej, niż
+ * mówi tabela.
+ */
+export function gateFeatures(code: string): (string | null)[] {
+  const withoutImports = code.replace(/\bimport\s+(?:type\s+)?\{[^}]*\}\s*from\s*["'][^"']+["'];?/g, "");
+  const refs = withoutImports.match(/\brequireProAI\b/g)?.length ?? 0;
+  const calls = [...code.matchAll(/\brequireProAI\s*\(/g)];
+  if (refs !== calls.length) {
+    throw new GateReadError("requireProAI użyte inaczej niż przez bezpośrednie wywołanie");
+  }
+
+  return calls.map((call) => {
+    const open = call.index + call[0].length - 1;
+    const close = matchingClose(code, open);
+    const arg = code.slice(open + 1, close).trim();
+    if (arg === "") return null;
+    if (!arg.startsWith("{") || matchingClose(arg, 0) !== arg.length - 1) {
+      throw new GateReadError(`argument requireProAI nie jest literałem obiektu: ${arg}`);
+    }
+
+    let feature: string | null = null;
+    let seen = false;
+    for (const field of topLevelFields(arg.slice(1, -1))) {
+      const pair = /^([A-Za-z_$][\w$]*)\s*:\s*([\s\S]+)$/.exec(field);
+      if (!pair) throw new GateReadError(`pole bramki nie ma postaci klucz: wartość: ${field}`);
+      if (pair[1] !== "feature") continue;
+      if (seen) throw new GateReadError("feature podane dwa razy");
+      seen = true;
+      const value = pair[2]!.trim();
+      const literal = STRING_LITERAL.exec(value);
+      if (literal) feature = literal[1] ?? literal[2]!;
+      else if (IDENT.test(value)) feature = localStringConst(code, value);
+      else throw new GateReadError(`feature nie jest literałem ani lokalną stałą: ${value}`);
+    }
+    return feature;
+  });
 }
 
 /** Poziom trasy z jej kodu: najwyższy wymagany przez którekolwiek wywołanie bramki. */
 export function routeTier(code: string): RouteTier {
-  const gateCalls = (code.match(/\brequireProAI\s*\(/g) ?? []).length;
   const features = gateFeatures(code);
-  // Wywołanie bez funkcji, requireProPlan albo funkcja spoza list → Pro.
-  if (REQUIRE_PRO_PLAN.test(code) || features.length < gateCalls) return "full";
-  if (features.length === 0) return "full";
-  if (features.every(isFreeAIFeature)) return "free";
-  if (features.every((f) => isCheapAIFeature(f) || isFreeAIFeature(f))) return "cheap";
+  // Brak bramki, wywołanie bez funkcji albo requireProPlan → Pro.
+  if (REQUIRE_PRO_PLAN.test(code) || features.length === 0) return "full";
+  if (features.some((f) => f === null)) return "full";
+  const named = features as string[];
+  if (named.every(isFreeAIFeature)) return "free";
+  if (named.every((f) => isCheapAIFeature(f) || isFreeAIFeature(f))) return "cheap";
   return "full";
+}
+
+/**
+ * Poziom `free` to „bez kosztu modelu”: zwolnienie z limitu wywołań i sufitu
+ * USD wynika z nazwy funkcji podanej bramce, więc trasa tego poziomu nie może
+ * wołać modelu ani zapisywać zużycia. Zwraca listę naruszeń (pusta = zgodna).
+ */
+export function freeTierViolations(code: string): string[] {
+  const out: string[] = [];
+  if (MODEL_CALL.test(code) || MODEL_MODULE_IMPORT.test(code)) out.push("woła model");
+  if (TRACK_USAGE.test(code)) out.push("zapisuje zużycie (trackAIUsage)");
+  return out;
 }
 
 /** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
@@ -288,20 +394,75 @@ describe("strażnik bramki tras AI", () => {
       }
     });
 
+    it("poziom free: trasa nie woła modelu i nie zapisuje zużycia", () => {
+      const byPath = new Map(ROUTES.map((r) => [r.path, r]));
+      const free = Object.entries(AI_ROUTE_TIERS)
+        .filter(([path, tier]) => tier === "free" || routeTier(byPath.get(path)?.code ?? "") === "free")
+        .map(([path]) => ({ path, violations: freeTierViolations(byPath.get(path)?.code ?? "") }))
+        .filter((x) => x.violations.length > 0);
+      expect(free).toEqual([]);
+    });
+
     it("kontrola: odczyt poziomu z kodu", () => {
       const route = (feature: string, call: string) => `const AI_FEATURE = "${feature}";\n${call}`;
       expect(routeTier(route("search", "await requireProAI({ feature: AI_FEATURE, op: \"text\" });"))).toBe("cheap");
       expect(routeTier(route("search", "await requireProAI({ op: \"text\", feature: AI_FEATURE });"))).toBe("cheap");
+      expect(routeTier(route("search", "await requireProAI({\n  feature: AI_FEATURE,\n  op: \"text\",\n});"))).toBe("cheap");
       expect(routeTier(`await requireProAI({ feature: "image_enhance" });`)).toBe("free");
       expect(routeTier(route("business_chat", "await requireProAI({ feature: AI_FEATURE });"))).toBe("full");
       expect(routeTier(`await requireProAI({ op: "text" });`)).toBe("full");
       expect(routeTier(`await requireProAI();`)).toBe("full");
       expect(routeTier(`await requireProPlan();`)).toBe("full");
-      expect(routeTier(`await requireProAI({ feature: UNKNOWN });`)).toBe("full");
+      expect(routeTier(`import { requireProAI, isProAIError } from "@/lib/ai/helpers";\nawait requireProAI();`)).toBe("full");
       // Dwa wywołania, jedno bez funkcji → Pro.
       expect(
         routeTier(route("search", "await requireProAI({ feature: AI_FEATURE });\nawait requireProAI();")),
       ).toBe("full");
+    });
+
+    it("kontrola: forma bramki, której strażnik nie umie odczytać, to czerwony test", () => {
+      for (const sample of [
+        // Nazwa nierozwiązana albo importowana.
+        `await requireProAI({ feature: UNKNOWN });`,
+        `import { SEARCH } from "@/lib/ai/features";\nawait requireProAI({ feature: SEARCH });`,
+        // Argument niebędący literałem obiektu.
+        `const opts = { feature: "search" };\nawait requireProAI(opts);`,
+        `await requireProAI({ ...base });`,
+        `await requireProAI({ ...base, feature: "business_chat" });`,
+        // Wyrażenie zamiast literału albo stałej.
+        `await requireProAI({ feature: cond ? "search" : "newsletter" });`,
+        `await requireProAI({ feature: "sea" + "rch" });`,
+        `await requireProAI({ feature: \`search\` });`,
+        // Skrót pola, klucz wyliczany, podwójne feature.
+        `const feature = "search";\nawait requireProAI({ feature });`,
+        `await requireProAI({ ["feature"]: "search" });`,
+        `await requireProAI({ feature: "search", feature: "business_chat" });`,
+        // Stała, która nie jest samym literałem albo ma kilka deklaracji.
+        `const AI_FEATURE = cond ? "search" : "x";\nawait requireProAI({ feature: AI_FEATURE });`,
+        `let AI_FEATURE = "search";\nawait requireProAI({ feature: AI_FEATURE });`,
+        // Alias bramki.
+        `const gate = requireProAI;\nawait gate({ feature: "search" });`,
+      ]) {
+        expect(() => routeTier(sample), sample).toThrow(GateReadError);
+      }
+    });
+
+    it("kontrola: poziom free z wywołaniem modelu albo zapisem zużycia to czerwony test", () => {
+      const enhance = `await requireProAI({ feature: "image_enhance" });\n`;
+      expect(freeTierViolations(enhance + `const out = await sharp(buf).toBuffer();`)).toEqual([]);
+      for (const sample of [
+        `const r = await generateText({ model: getChatModel(), prompt });`,
+        `return streamText({ model, messages });`,
+        `import { generateImage } from "@/lib/ai/google-imagen";`,
+        `import { getChatModel } from "@/lib/ai/model";`,
+        `const client = createGoogleAIClient();`,
+      ]) {
+        expect(routeTier(enhance + sample), sample).toBe("free");
+        expect(freeTierViolations(enhance + sample), sample).toContain("woła model");
+      }
+      expect(freeTierViolations(enhance + `await trackAIUsage(salonId, "image_enhance");`)).toEqual([
+        "zapisuje zużycie (trackAIUsage)",
+      ]);
     });
   });
 
