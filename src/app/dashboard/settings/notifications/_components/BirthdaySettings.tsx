@@ -51,7 +51,7 @@ export function BirthdaySettings({
 
       <div className="space-y-6">
         {/* Enable/Disable Toggle */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="flex items-center justify-between p-4 bg-card text-card-foreground rounded-lg border">
           <div className="flex items-center gap-3">
             {settings.enabled ? (
               <ToggleRight className="w-6 h-6 text-success" />
@@ -85,7 +85,7 @@ export function BirthdaySettings({
         </div>
 
         {/* Gift Type Selection */}
-        <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="p-4 bg-card text-card-foreground rounded-lg border">
           <div className="flex items-center gap-2 mb-3">
             <Gift className="w-5 h-5 text-pink-600" />
             <span className="font-medium">Typ prezentu</span>
@@ -130,7 +130,7 @@ export function BirthdaySettings({
 
         {/* Discount Percentage (shown when giftType === 'discount') */}
         {settings.giftType === "discount" && (
-          <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border">
+          <div className="p-4 bg-card text-card-foreground rounded-lg border">
             <div className="flex items-center gap-2 mb-3">
               <Percent className="w-5 h-5 text-pink-600" />
               <label htmlFor="discount-percentage" className="font-medium">
@@ -180,7 +180,7 @@ export function BirthdaySettings({
 
         {/* Product Name (shown when giftType === 'product') */}
         {settings.giftType === "product" && (
-          <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border">
+          <div className="p-4 bg-card text-card-foreground rounded-lg border">
             <div className="flex items-center gap-2 mb-3">
               <Package className="w-5 h-5 text-pink-600" />
               <label htmlFor="product-name" className="font-medium">
@@ -204,7 +204,7 @@ export function BirthdaySettings({
         )}
 
         {/* Custom Message Template */}
-        <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="p-4 bg-card text-card-foreground rounded-lg border">
           <div className="flex items-center gap-2 mb-3">
             <MessageSquare className="w-5 h-5 text-pink-600" />
             <label htmlFor="custom-message" className="font-medium">
@@ -236,7 +236,7 @@ export function BirthdaySettings({
         </div>
 
         {/* Auto-send Toggle */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="flex items-center justify-between p-4 bg-card text-card-foreground rounded-lg border">
           <div className="flex items-center gap-3">
             {settings.autoSend ? (
               <ToggleRight className="w-6 h-6 text-success" />
@@ -269,7 +269,7 @@ export function BirthdaySettings({
 
         {/* Preview Section */}
         {settings.enabled && (
-          <div className="p-4 bg-white dark:bg-gray-900 rounded-lg border border-dashed border-pink-300">
+          <div className="p-4 bg-card text-card-foreground rounded-lg border border-dashed border-pink-300">
             <div className="text-sm font-medium text-pink-700 dark:text-pink-300 mb-2">
               Podgląd wiadomości:
             </div>

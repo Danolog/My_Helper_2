@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/*
+ * Wariant dark: idzie za klasą .dark (next-themes, attribute="class"), a nie
+ * za @media (prefers-color-scheme) — domyślnym ustawieniem Tailwinda 4.
+ * Bez tego telefon w trybie ciemnym z motywem aplikacji „Jasny” dostawał
+ * dark:bg-* przy tekście z jasnego motywu (ciemny tekst na ciemnej karcie).
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -58,19 +58,19 @@ export function NotificationTypeSettings({
         </h2>
       </div>
       <p className="text-sm text-muted-foreground mb-6">
-        Wybierz jakie kanały powiadomień maja być aktywne dla Twojego salonu.
+        Wybierz, jakie kanały powiadomień mają być aktywne dla Twojego salonu.
       </p>
       <div className="space-y-4">
         {/* Przełącznik smsReminders ukryty: cron SMS 1h go nie czyta, a wysyłka przez MyHelper jest niedostępna (regulamin pkt 3, 12.4). Wraca razem z wysyłką przez dostawcę i podpięciem pod findDueSmsReminders. */}
         {/* Push Reminders */}
         {pushEnabled && (
-          <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+          <div className="flex items-center justify-between p-4 bg-card text-card-foreground rounded-lg border">
             <div className="flex items-center gap-3">
-              <Bell className="w-5 h-5 text-info" />
+              <Bell className="w-5 h-5 shrink-0 text-info" aria-hidden="true" />
               <div>
                 <div className="font-medium">Powiadomienia Push</div>
                 <div className="text-sm text-muted-foreground">
-                  Wysyłaj push 1h i 24h przed wizyta
+                  Wysyłaj push 1h i 24h przed wizytą
                 </div>
               </div>
             </div>
@@ -83,9 +83,9 @@ export function NotificationTypeSettings({
           </div>
         )}
         {/* Payment Confirmations */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
+        <div className="flex items-center justify-between p-4 bg-card text-card-foreground rounded-lg border">
           <div className="flex items-center gap-3">
-            <CreditCard className="w-5 h-5 text-info" />
+            <CreditCard className="w-5 h-5 shrink-0 text-info" aria-hidden="true" />
             <div>
               <div className="font-medium">Potwierdzenia płatności</div>
               <div className="text-sm text-muted-foreground">
@@ -106,12 +106,13 @@ export function NotificationTypeSettings({
       </div>
       {/* Tryb SMS do klientów (osobny klucz settingsJson.smsMode) */}
       <fieldset
-        className="mt-4 p-4 bg-white dark:bg-gray-900 rounded-lg border"
+        className="mt-4 p-4 bg-card text-card-foreground rounded-lg border"
         data-testid="sms-mode-settings"
       >
         <legend className="sr-only">SMS do klientów</legend>
         <div className="flex items-center gap-3 mb-3">
-          <MessageSquare className="w-5 h-5 text-info" aria-hidden="true" />
+          {/* shrink-0: obok długiego opisu flex ściskał ikonę do kilku pikseli. */}
+          <MessageSquare className="w-5 h-5 shrink-0 text-info" aria-hidden="true" />
           <div>
             <div className="font-medium">SMS do klientów</div>
             <div className="text-sm text-muted-foreground">
