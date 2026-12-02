@@ -7,7 +7,8 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
-import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/helpers";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
+import { isProAIError, requireProAI } from "@/lib/ai/helpers";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
@@ -244,16 +245,25 @@ ${contextParts.join("\n")}
 Wygeneruj TEMAT: na poczatku (jedna linia), potem pusta linia, potem tresc newslettera.`;
 
   // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  // Zużycie zapisane po każdej odpowiedzi modelu (także zablokowanej i pustej),
+  // liczy się w /dashboard/ai-usage i budżecie AI (UAT B-9).
   let fullContent: string;
   try {
-    const result = await generateText({
-      model,
-      system: systemPrompt,
-      prompt: userMessage,
-      maxOutputTokens: 1500,
-    });
-    assertUsableFinish(result.finishReason);
-    fullContent = result.text.trim();
+    fullContent = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const result = await generateText({
+          model,
+          system: systemPrompt,
+          prompt: userMessage,
+          maxOutputTokens: 1500,
+        });
+        assertUsableFinish(result.finishReason);
+        return result.text.trim();
+      },
+      { isUsable: (text) => text.length > 0 },
+    );
   } catch (error) {
     return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
@@ -283,9 +293,6 @@ Wygeneruj TEMAT: na poczatku (jedna linia), potem pusta linia, potem tresc newsl
 
   // Word count
   const wordCount = content.split(/\s+/).filter(Boolean).length;
-
-  // Fire-and-forget: liczy sie w /dashboard/ai-usage i budzecie AI (UAT B-9)
-  void trackAIUsage(salonId, AI_FEATURE, { wordCount });
 
   // Optionally save to database
   let savedId: string | null = null;

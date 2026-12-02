@@ -16,7 +16,7 @@
  * - Empty answer (500 with the route's own text)
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { LanguageModel } from "ai";
+import { APICallError, type LanguageModel } from "ai";
 import type { MockLanguageModelV2 } from "ai/test";
 import { createMockRequest, parseResponse, TEST_IDS } from "./helpers";
 import { failingModel, providerError, sentRequest, textModel } from "./ai-text-model";
@@ -401,6 +401,49 @@ describe("POST /api/ai/content/generate-description", () => {
       expect(body.code).toBe(code);
       expect(model.doGenerateCalls).toHaveLength(1);
       expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
+
+    describe("ponowienia SDK (RetryError)", () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      /**
+       * 503 i 429 Vertex AI tak jak na produkcji: `isRetryable: true`, więc
+       * `generateText` ponawia (domyślnie 2 razy) i rzuca `RetryError`.
+       */
+      function retryableProviderError(statusCode: number, googleStatus: string): APICallError {
+        return new APICallError({
+          message: "znacznik-bledu-dostawcy",
+          url: "https://example.invalid/v1/projects/test-project/models/x",
+          requestBodyValues: {},
+          statusCode,
+          responseBody: JSON.stringify({ error: { status: googleStatus } }),
+          isRetryable: true,
+        });
+      }
+
+      it.each([
+        ["503", 503, "UNAVAILABLE", 502, "AI_PROVIDER_ERROR"],
+        ["429", 429, "RESOURCE_EXHAUSTED", 503, "AI_PROVIDER_BUSY"],
+      ])(
+        "%s z ponowieniami → 3 wywołania modelu, kod jak dotąd, bez zapisu zużycia",
+        async (_label, statusCode, googleStatus, status, code) => {
+          setupAuthenticatedPro();
+          useModel(failingModel(retryableProviderError(statusCode, googleStatus)));
+          // Odstępy między ponowieniami (2 s, 4 s) bez czekania w teście.
+          vi.useFakeTimers();
+
+          const pending = postDescription();
+          await vi.runAllTimersAsync();
+          const { status: actual, body } = await parseResponse(await pending);
+
+          expect(actual).toBe(status);
+          expect(body.code).toBe(code);
+          expect(model.doGenerateCalls).toHaveLength(3);
+          expect(mockTrackAIUsage).not.toHaveBeenCalled();
+        },
+      );
     });
 
     it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, model not called", async () => {

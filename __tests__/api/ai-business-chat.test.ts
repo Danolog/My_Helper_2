@@ -518,6 +518,38 @@ describe("ai/business/chat — zapis tokenów po strumieniu", () => {
     expect(m.recordAIUsageTokens).not.toHaveBeenCalled();
   });
 
+  it("błąd dostawcy w trakcie strumienia → wiersz zużycia zapisany przed strumieniem zostaje", async () => {
+    // Zapis kończy się przed pierwszym kawałkiem strumienia modelu.
+    let rowWrittenBeforeStream = false;
+    m.trackAIUsage.mockImplementation(async () => USAGE_ROW_ID);
+    model = new MockLanguageModelV2({
+      doStream: async () => {
+        rowWrittenBeforeStream = m.trackAIUsage.mock.calls.length === 1;
+        return {
+          stream: convertArrayToReadableStream<StreamPart>([
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "t1" },
+            { type: "text-delta", id: "t1", delta: "Przychód " },
+            { type: "error", error: providerError(503, "UNAVAILABLE", "Service unavailable") },
+          ] as StreamPart[]),
+        };
+      },
+    });
+
+    const res = await POST(chatReq(okBody()));
+    const stream = await readUIStream(res);
+    await settle();
+
+    expect(res.status).toBe(200);
+    expect(stream.errors).toEqual([AI_ERROR_MESSAGES.AI_PROVIDER_ERROR]);
+    expect(rowWrittenBeforeStream).toBe(true);
+    // Jeden zapis, bez cofania: czat nie ma ścieżki, która usuwa albo
+    // nadpisuje wiersz po błędzie strumienia (tokeny dopisuje tylko onFinish).
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON_A, "business_chat", { messageCount: 1 });
+    expect(m.recordAIUsageTokens).not.toHaveBeenCalled();
+  });
+
   it("błąd wywołania modelu przed strumieniem → bez dopisania", async () => {
     model = failingModel(providerError(429, "RESOURCE_EXHAUSTED", "Quota exceeded"));
 

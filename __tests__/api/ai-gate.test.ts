@@ -434,7 +434,7 @@ describe("ai/business/review-alerts — requireProAI i zapis zużycia", () => {
     expect(res.status).toBe(200);
     expect(m.generateText).toHaveBeenCalledTimes(3);
     expect(m.trackAIUsage).toHaveBeenCalledTimes(2);
-    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "review_alerts");
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "review_alerts", { outcome: "ok" });
   });
 
   it("brak konfiguracji modelu: 503, bez bazy, bez modelu i bez zapisu zużycia", async () => {

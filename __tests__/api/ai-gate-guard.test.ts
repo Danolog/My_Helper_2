@@ -8,6 +8,17 @@
  * 3. Żadna trasa nie woła isProPlan( bezpośrednio.
  * 4. Każda trasa, która woła model, zapisuje zużycie (trackAIUsage( albo
  *    withCountedModelCall( z counted-model-call.ts).
+ *    4a. Zapis tylko przez withCountedModelCall: trackAIUsage wprost wyłącznie
+ *        w trasach z listy DIRECT_TRACK_EXCEPTIONS (czat, obraz baneru).
+ *    4b. Każde wywołanie modelu tekstu (SDK albo funkcja z src/lib z listy
+ *        LIB_TEXT_MODEL_FUNCTIONS) stoi w funkcji podanej withCountedModelCall;
+ *        wyjątki z listy UNCOUNTED_MODEL_CALL_EXCEPTIONS (czat).
+ *    4c. Lista modułów src/lib wołających model tekstu jest pełna.
+ *    4d. Funkcja podana withCountedModelCall wywołuje model najwyżej raz
+ *        (jeden wiersz na wywołanie pomocnika).
+ *    Reguły 4a–4d czytają drzewo składni: import z `as`, dostęp przez indeks
+ *    (`ai["generateText"]`) i import przestrzeni nazw modułu z modelem albo
+ *    z trackAIUsage to trafienie (fail-closed).
  * 5. Wyjątki tylko z jawnej listy, z powodem; wpis, który przestał być
  *    potrzebny albo prawdziwy, czerwieni test.
  * 7. Poziom AI każdej trasy (Basic / Pro) jest w tabeli `AI_ROUTE_TIERS` i
@@ -478,6 +489,194 @@ function aiLibModelHits(entry: string): string[] {
   return hits;
 }
 
+/**
+ * Wywołania modelu tekstu, które w kodzie trasy muszą stać w funkcji podanej
+ * `withCountedModelCall` (zapis zużycia raz na wywołanie, zasada liczenia
+ * z counted-model-call.ts): funkcje SDK `ai` i funkcje z `src/lib`, które
+ * same wołają model (`LIB_TEXT_MODEL_FUNCTIONS`).
+ */
+const SDK_TEXT_MODEL_FUNCTIONS = ["generateText", "streamText", "generateObject", "streamObject"] as const;
+
+/**
+ * Moduły `src/lib`, które wołają model tekstu, i ich funkcje wołane przez
+ * trasy. Nowy moduł z wywołaniem modelu bez wpisu czerwieni test: trasa
+ * mogłaby wołać go z pominięciem pomocnika i strażnik by tego nie widział.
+ */
+const LIB_TEXT_MODEL_FUNCTIONS: Record<string, readonly string[]> = {
+  "src/lib/ai/search.ts": ["parseSearchIntent"],
+  "src/lib/ai/business/chat.ts": ["streamBusinessChat"],
+};
+
+const TEXT_MODEL_INVOCATIONS: ReadonlySet<string> = new Set([
+  ...SDK_TEXT_MODEL_FUNCTIONS,
+  ...Object.values(LIB_TEXT_MODEL_FUNCTIONS).flat(),
+]);
+
+/**
+ * Moduły z funkcjami wołającymi model tekstu i z `trackAIUsage`. Import całej
+ * przestrzeni nazw takiego modułu jest trafieniem strażnika (fail-closed).
+ */
+const SDK_TEXT_MODEL_SOURCES: ReadonlySet<string> = new Set(["ai"]);
+const TEXT_MODEL_SOURCES: ReadonlySet<string> = new Set([
+  ...SDK_TEXT_MODEL_SOURCES,
+  ...Object.keys(LIB_TEXT_MODEL_FUNCTIONS).map((path) => path.replace(/^src\//, "@/").replace(/\.ts$/, "")),
+]);
+const TRACK_USAGE_SOURCES: ReadonlySet<string> = new Set(["@/lib/ai/helpers"]);
+
+/**
+ * Trasy, którym wolno wołać `trackAIUsage` wprost (z powodem). Każda inna
+ * trasa zapisuje zużycie tylko przez `withCountedModelCall`. Wpis, który
+ * przestał być potrzebny albo prawdziwy, czerwieni test.
+ */
+const DIRECT_TRACK_EXCEPTIONS: Record<string, string> = {
+  "src/app/api/ai/business/chat/route.ts":
+    "czat strumieniowy: wiersz zapisany przed strumieniem, jego id dostaje tokeny po strumieniu (recordAIUsageTokens)",
+  "src/app/api/ai/image/banner/route.ts":
+    "wiersz obrazu Imagen (type banner) po udanym obrazie; polecenie tekstowe liczy withCountedModelCall",
+};
+
+/** Wywołania modelu tekstu poza pomocnikiem: trasa → funkcja i powód. */
+const UNCOUNTED_MODEL_CALL_EXCEPTIONS: Record<string, { fn: string; reason: string }> = {
+  "src/app/api/ai/business/chat/route.ts": {
+    fn: "streamBusinessChat",
+    reason: "strumień: zapis przed strumieniem przez trackAIUsage (DIRECT_TRACK_EXCEPTIONS)",
+  },
+};
+
+/** Czy węzeł leży w funkcji podanej jako wywołanie (3. argument) `withCountedModelCall(…)`. */
+function insideCountedCall(node: ts.Node): boolean {
+  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+    if (!(ts.isArrowFunction(n) || ts.isFunctionExpression(n))) continue;
+    const call: ts.Node = n.parent;
+    if (
+      ts.isCallExpression(call) &&
+      ts.isIdentifier(call.expression) &&
+      call.expression.text === "withCountedModelCall" &&
+      call.arguments[2] === n
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Trafienie strażnika: węzeł w kodzie i nazwa, którą zgłasza test. */
+type NameHit = { node: ts.Node; text: string };
+
+/** Nazwa zgłaszana dla importu całej przestrzeni nazw modułu (`import * as x`, `import("…")`). */
+const namespaceHit = (spec: string) => `import * from "${spec}"`;
+
+/**
+ * Użycia nazw z `names` w kodzie (wywołanie, alias, przekazanie dalej,
+ * `ns.nazwa`, `ns["nazwa"]`), bez pozycji typu. Zwykły import nazwy nie jest
+ * użyciem, ale fail-closed jest trafieniem:
+ * - import z `as` (`import { generateText as gen }`): nazwa lokalna jest dla
+ *   strażnika niewidoczna, a trasa aliasu tych nazw nie potrzebuje;
+ * - import przestrzeni nazw albo `import()` modułu z `namespaceSources`:
+ *   dostęp do nazwy przez wyliczony klucz (`ns[k]`) jest nie do odczytania.
+ */
+function nameReferences(
+  code: string,
+  names: ReadonlySet<string>,
+  namespaceSources: ReadonlySet<string> = new Set(),
+): NameHit[] {
+  const out: NameHit[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isTypeQueryNode(node) || ts.isTypeReferenceNode(node)) return;
+    if (ts.isImportDeclaration(node)) {
+      const clause = node.importClause;
+      if (!clause || clause.isTypeOnly) return;
+      const spec = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "";
+      const bindings = clause.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings) && namespaceSources.has(spec)) {
+        out.push({ node: bindings, text: namespaceHit(spec) });
+      }
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const el of bindings.elements) {
+          if (!el.isTypeOnly && el.propertyName && names.has(el.propertyName.text) && el.propertyName.text !== el.name.text) {
+            out.push({ node: el, text: el.propertyName.text });
+          }
+        }
+      }
+      return;
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] &&
+      ts.isStringLiteralLike(node.arguments[0]) &&
+      namespaceSources.has(node.arguments[0].text)
+    ) {
+      out.push({ node, text: namespaceHit(node.arguments[0].text) });
+    }
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      names.has(node.argumentExpression.text)
+    ) {
+      out.push({ node, text: node.argumentExpression.text });
+    }
+    if (ts.isIdentifier(node) && names.has(node.text)) out.push({ node, text: node.text });
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(code));
+  return out;
+}
+
+/**
+ * Wywołania modelu tekstu, które nie stoją w funkcji podanej
+ * `withCountedModelCall`. Każde użycie nazwy poza pomocnikiem się liczy,
+ * także alias i funkcja nazwana przekazana pomocnikowi (fail-closed).
+ */
+export function uncountedModelCalls(code: string): string[] {
+  return nameReferences(code, TEXT_MODEL_INVOCATIONS, TEXT_MODEL_SOURCES)
+    .filter((hit) => !insideCountedCall(hit.node))
+    .map((hit) => hit.text);
+}
+
+/**
+ * Funkcje podane `withCountedModelCall`, w których jest więcej niż jedno
+ * użycie funkcji wołającej model: pomocnik zapisuje jeden wiersz na wywołanie,
+ * więc drugie wywołanie modelu w tej samej funkcji nie byłoby liczone.
+ * Zwraca nazwy użyć dla każdej takiej funkcji.
+ */
+export function multiModelCountedCalls(code: string): string[][] {
+  const hits = nameReferences(code, TEXT_MODEL_INVOCATIONS, TEXT_MODEL_SOURCES);
+  const out: string[][] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "withCountedModelCall"
+    ) {
+      const fn = node.arguments[2];
+      if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) {
+        const inside = hits.filter((hit) => hit.node.pos >= fn.pos && hit.node.end <= fn.end).map((hit) => hit.text);
+        if (inside.length > 1) out.push(inside);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(code));
+  return out;
+}
+
+/** Liczba bezpośrednich użyć `trackAIUsage` w kodzie (wywołanie, alias, przekazanie, import z `as`, przestrzeń nazw). */
+export function directTrackUses(code: string): number {
+  return nameReferences(code, new Set(["trackAIUsage"]), TRACK_USAGE_SOURCES).length;
+}
+
+/** Pliki `.ts` pod `dir` (rekurencyjnie). */
+function tsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...tsFiles(full));
+    else if (/\.tsx?$/.test(name)) out.push(full);
+  }
+  return out;
+}
+
 /** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
 function aiFeatureConst(code: string): string | null {
   return /\bconst\s+AI_FEATURE\s*=\s*["'`]([^"'`]*)["'`]/.exec(code)?.[1] ?? null;
@@ -524,6 +723,118 @@ describe("strażnik bramki tras AI", () => {
     expect(missing).toEqual([]);
   });
 
+  it("4a. żadna trasa nie zapisuje zużycia z pominięciem withCountedModelCall (trackAIUsage wprost tylko z listy)", () => {
+    const direct = ROUTES.filter(
+      (r) =>
+        !isCron(r.path) &&
+        !(r.path in FROZEN_NO_TRACK_EXCEPTIONS) &&
+        !(r.path in DIRECT_TRACK_EXCEPTIONS) &&
+        directTrackUses(r.code) > 0,
+    ).map((r) => r.path);
+    expect(direct).toEqual([]);
+  });
+
+  it("4b. każde wywołanie modelu tekstu w trasie stoi w funkcji podanej withCountedModelCall", () => {
+    const uncounted = MODEL_ROUTES.filter((r) => !isCron(r.path) && !(r.path in FROZEN_NO_TRACK_EXCEPTIONS))
+      .map((r) => ({
+        path: r.path,
+        calls: uncountedModelCalls(r.code).filter((fn) => UNCOUNTED_MODEL_CALL_EXCEPTIONS[r.path]?.fn !== fn),
+      }))
+      .filter((x) => x.calls.length > 0);
+    expect(uncounted).toEqual([]);
+  });
+
+  it("4c. lista modułów src/lib wołających model tekstu jest pełna, a ich funkcje istnieją", () => {
+    const libDir = join(ROOT, "src", "lib");
+    const calling = tsFiles(libDir)
+      .filter(
+        (file) =>
+          nameReferences(readFileSync(file, "utf8"), new Set(SDK_TEXT_MODEL_FUNCTIONS), SDK_TEXT_MODEL_SOURCES).length > 0,
+      )
+      .map((file) => relative(ROOT, file).split(sep).join("/"))
+      .sort();
+    expect(calling).toEqual(Object.keys(LIB_TEXT_MODEL_FUNCTIONS).sort());
+    for (const [path, fns] of Object.entries(LIB_TEXT_MODEL_FUNCTIONS)) {
+      const code = codeOnly(readFileSync(join(ROOT, path), "utf8"));
+      for (const fn of fns) {
+        expect(new RegExp(`\\bexport\\s+(async\\s+)?function\\s+${fn}\\b`).test(code), `${path}: ${fn}`).toBe(true);
+      }
+    }
+  });
+
+  it("4d. funkcja podana withCountedModelCall wywołuje model najwyżej raz", () => {
+    const multi = ROUTES.map((r) => ({ path: r.path, calls: multiModelCountedCalls(r.code) })).filter(
+      (x) => x.calls.length > 0,
+    );
+    expect(multi).toEqual([]);
+  });
+
+  it("kontrola 4d: dwa wywołania modelu w jednej funkcji pomocnika to czerwony test", () => {
+    expect(
+      multiModelCountedCalls(`await withCountedModelCall(s, F, async () => {\n  const r = await generateText({ model });\n  return r.text;\n});`),
+    ).toEqual([]);
+    expect(
+      multiModelCountedCalls(
+        `await withCountedModelCall(s, F, async () => {\n  await generateText({ model });\n  return generateText({ model });\n});`,
+      ),
+    ).toEqual([["generateText", "generateText"]]);
+    expect(
+      multiModelCountedCalls(`await withCountedModelCall(s, F, async () => parseSearchIntent(await streamText({ model }), model));`),
+    ).toEqual([["parseSearchIntent", "streamText"]]);
+    // Dwa osobne wywołania pomocnika, po jednym modelu: dwa wiersze, poprawnie.
+    expect(
+      multiModelCountedCalls(
+        `await withCountedModelCall(s, F, () => generateText({ model }));\nawait withCountedModelCall(s, F, () => generateText({ model }));`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("kontrola 4a/4b: wywołanie poza pomocnikiem i zapis wprost to czerwony test", () => {
+    const counted = `await withCountedModelCall(salonId, AI_FEATURE, async () => {\n  const r = await generateText({ model });\n  return r.text;\n});`;
+    expect(uncountedModelCalls(counted)).toEqual([]);
+    expect(uncountedModelCalls(`import { generateText } from "ai";\n` + counted)).toEqual([]);
+    expect(uncountedModelCalls(`await withCountedModelCall(s, F, async () => parseSearchIntent(q, model));`)).toEqual([]);
+    expect(
+      uncountedModelCalls(`async function g() {\n  return withCountedModelCall(s, F, function () {\n    return generateText({ model });\n  });\n}`),
+    ).toEqual([]);
+    for (const [sample, expected] of [
+      // Wywołanie przed pomocnikiem; pomocnik tylko „dla zapisu”.
+      [`const r = await generateText({ model });\nawait withCountedModelCall(s, F, async () => r.text);`, ["generateText"]],
+      // Jedno wywołanie przez pomocnik, drugie bez zapisu (luka reguły 4).
+      [counted + `\nconst again = await generateText({ model });`, ["generateText"]],
+      // Alias, przestrzeń nazw, funkcja nazwana przekazana pomocnikowi.
+      [`const g = generateText;\nawait withCountedModelCall(s, F, () => g({ model }));`, ["generateText"]],
+      [`import * as ai from "ai";\nawait ai.streamText({ model });`, ['import * from "ai"', "streamText"]],
+      // Import z \`as\`, dostęp przez indeks, przestrzeń nazw z wyliczonym kluczem, import().
+      [`import { generateText as gen } from "ai";\nawait gen({ model });`, ["generateText"]],
+      [
+        `import { generateText as gen } from "ai";\nawait withCountedModelCall(s, F, () => gen({ model }));`,
+        ["generateText"],
+      ],
+      [`import { streamText as st, generateObject as go } from "ai";`, ["streamText", "generateObject"]],
+      [`import { parseSearchIntent as p } from "@/lib/ai/search";`, ["parseSearchIntent"]],
+      [`ai["generateText"]({ model });`, ["generateText"]],
+      [`await withCountedModelCall(s, F, () => ai["generateText"]({ model }));`, []],
+      [`import * as ai from "ai";\nconst k = "generate" + "Text";\nawait ai[k]({ model });`, ['import * from "ai"']],
+      [`import * as chat from "@/lib/ai/business/chat";`, ['import * from "@/lib/ai/business/chat"']],
+      [`const ai = await import("ai");`, ['import * from "ai"']],
+      [`async function call() { return generateText({ model }); }\nawait withCountedModelCall(s, F, call);`, ["generateText"]],
+      // Funkcja z src/lib wołająca model; pomocnik jako 2. argument to nie zapis.
+      [`return streamBusinessChat({ salonId, model, messages });`, ["streamBusinessChat"]],
+      [`await withCountedModelCall(s, async () => parseSearchIntent(q, model), F);`, ["parseSearchIntent"]],
+    ] as const) {
+      expect(uncountedModelCalls(sample), sample).toEqual(expected);
+    }
+    expect(directTrackUses(`import { trackAIUsage } from "@/lib/ai/helpers";\nconst x = 1;`)).toBe(0);
+    expect(directTrackUses(`void trackAIUsage(salonId, AI_FEATURE);`)).toBe(1);
+    expect(directTrackUses(`const t = trackAIUsage;\nawait t(salonId, "x");`)).toBe(1);
+    expect(directTrackUses(`import * as h from "@/lib/ai/helpers";\nawait h.trackAIUsage(salonId, "x");`)).toBe(2);
+    expect(directTrackUses(`import { trackAIUsage as t } from "@/lib/ai/helpers";\nvoid t(s, F);`)).toBe(1);
+    expect(directTrackUses(`h["trackAIUsage"](s, F);`)).toBe(1);
+    expect(directTrackUses(`import { trackAIUsage as trackAIUsage } from "@/lib/ai/helpers";`)).toBe(0);
+    expect(directTrackUses(`import type { trackAIUsage as T } from "@/lib/ai/helpers";`)).toBe(0);
+  });
+
   describe("5. lista wyjątków jest aktualna", () => {
     const byPath = new Map(ROUTES.map((r) => [r.path, r]));
 
@@ -551,10 +862,31 @@ describe("strażnik bramki tras AI", () => {
       },
     );
 
+    it.each(Object.keys(DIRECT_TRACK_EXCEPTIONS))(
+      "%s woła model i nadal zapisuje zużycie wprost",
+      (path) => {
+        const r = byPath.get(path);
+        expect(r, path).toBeDefined();
+        expect(MODEL_CALL.test(r!.code)).toBe(true);
+        expect(directTrackUses(r!.code), "brak trackAIUsage wprost — usuń wpis z listy").toBeGreaterThan(0);
+      },
+    );
+
+    it.each(Object.entries(UNCOUNTED_MODEL_CALL_EXCEPTIONS))(
+      "%s nadal woła model poza pomocnikiem przez wymienioną funkcję",
+      (path, { fn }) => {
+        const r = byPath.get(path);
+        expect(r, path).toBeDefined();
+        expect(uncountedModelCalls(r!.code), "wywołanie przeszło na pomocnik — usuń wpis z listy").toContain(fn);
+      },
+    );
+
     it("każdy wpis ma powód", () => {
       for (const reason of [
         ...Object.values(CRON_EXCEPTIONS),
         ...Object.values(FROZEN_NO_TRACK_EXCEPTIONS),
+        ...Object.values(DIRECT_TRACK_EXCEPTIONS),
+        ...Object.values(UNCOUNTED_MODEL_CALL_EXCEPTIONS).map((e) => e.reason),
       ]) {
         expect(reason.trim().length).toBeGreaterThan(5);
       }

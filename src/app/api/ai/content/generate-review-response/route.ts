@@ -8,11 +8,11 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
 import {
   requireProAI,
   isProAIError,
   getSalonContext,
-  trackAIUsage,
 } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { reviews, clients, employees, services, appointments } from "@/lib/schema";
@@ -173,16 +173,24 @@ Zasady:
   const userMessage = `Napisz odpowiedz na opinie klienta:\n\n${contextParts.join("\n")}`;
 
   // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  // Zużycie zapisane po każdej odpowiedzi modelu (także zablokowanej i pustej).
   let response: string;
   try {
-    const result = await generateText({
-      model,
-      system: systemPrompt,
-      prompt: userMessage,
-      maxOutputTokens: 500,
-    });
-    assertUsableFinish(result.finishReason);
-    response = result.text.trim();
+    response = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const result = await generateText({
+          model,
+          system: systemPrompt,
+          prompt: userMessage,
+          maxOutputTokens: 500,
+        });
+        assertUsableFinish(result.finishReason);
+        return result.text.trim();
+      },
+      { isUsable: (text) => text.length > 0 },
+    );
   } catch (error) {
     return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
@@ -195,8 +203,6 @@ Zasady:
   }
 
   logger.info(`[AI Content] Generated review response for review ${reviewId} (rating: ${review.rating})`);
-
-  void trackAIUsage(salonId, AI_FEATURE);
 
   return Response.json({
     success: true,

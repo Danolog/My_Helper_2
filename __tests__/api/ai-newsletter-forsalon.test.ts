@@ -224,7 +224,7 @@ describe("POST — model", () => {
     );
   });
 
-  it("filtr treści dostawcy → 422 AI_RESPONSE_BLOCKED, bez zużycia", async () => {
+  it("filtr treści dostawcy → 422 AI_RESPONSE_BLOCKED, zużycie zapisane (model odpowiedział)", async () => {
     m.results.push([SALON_ROW], SERVICES, PROMOS);
     model = textModel("", "content-filter");
 
@@ -232,10 +232,11 @@ describe("POST — model", () => {
 
     expect(res.status).toBe(422);
     expect(res.body.code).toBe("AI_RESPONSE_BLOCKED");
-    expect(m.trackAIUsage).not.toHaveBeenCalled();
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "newsletter", { outcome: "unusable" });
   });
 
-  it("pusta odpowiedź → 500 bez zużycia", async () => {
+  it("pusta odpowiedź → 500, zużycie zapisane (model odpowiedział)", async () => {
     m.results.push([SALON_ROW], SERVICES, PROMOS);
     model = textModel("   ");
 
@@ -243,10 +244,23 @@ describe("POST — model", () => {
 
     expect(res.status).toBe(500);
     expect(res.body.error).toBe("AI nie wygenerowalo newslettera. Sprobuj ponownie.");
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "newsletter", { outcome: "unusable" });
+  });
+
+  it("503 dostawcy → 502, bez zapisu zużycia (model nie odpowiedział)", async () => {
+    m.results.push([SALON_ROW], SERVICES, PROMOS);
+    model = failingModel(providerError(503, "UNAVAILABLE"));
+
+    const res = await parseResponse<{ code: string }>(await post({ topic: "Nowosci" }));
+
+    expect(res.status).toBe(502);
+    expect(res.body.code).toBe("AI_PROVIDER_ERROR");
+    expect(model.doGenerateCalls).toHaveLength(1);
     expect(m.trackAIUsage).not.toHaveBeenCalled();
   });
 
-  it("sukces: jedno wywołanie modelu bez opcji trasy, zużycie raz z liczbą słów", async () => {
+  it("sukces: jedno wywołanie modelu bez opcji trasy, zużycie raz", async () => {
     m.results.push([SALON_ROW], SERVICES, PROMOS);
 
     const res = await post({ topic: "Nowosci" });
@@ -257,7 +271,7 @@ describe("POST — model", () => {
     // Opcje myślenia daje model z getChatModel(), nie trasa.
     expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
     expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
-    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "newsletter", { wordCount: 2 });
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "newsletter", { outcome: "ok" });
   });
 });
 

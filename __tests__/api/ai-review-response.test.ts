@@ -385,7 +385,7 @@ describe("POST /api/ai/content/generate-review-response", () => {
     // Opcje myślenia daje model z getChatModel(), nie trasa.
     expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
-    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_response");
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_response", { outcome: "ok" });
   });
 
   it("should return negative tone for a low rating", async () => {
@@ -451,7 +451,7 @@ describe("POST /api/ai/content/generate-review-response", () => {
     expect(model.doGenerateCalls).toHaveLength(0);
   });
 
-  it("should return 422 AI_RESPONSE_BLOCKED when the provider content filter blocks the answer", async () => {
+  it("should return 422 AI_RESPONSE_BLOCKED when the provider content filter blocks the answer, usage recorded", async () => {
     setupAuthenticatedPro();
     mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
     setModel(textModel("", "content-filter"));
@@ -460,10 +460,12 @@ describe("POST /api/ai/content/generate-review-response", () => {
 
     expect(status).toBe(422);
     expect(body.code).toBe("AI_RESPONSE_BLOCKED");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    // Model odpowiedział, więc wywołanie liczy się do budżetu (także zablokowane).
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_response", { outcome: "unusable" });
   });
 
-  it("should return 500 when the model returns no text", async () => {
+  it("should return 500 when the model returns no text, usage recorded", async () => {
     setupAuthenticatedPro();
     mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
     setModel(textModel("   "));
@@ -472,7 +474,8 @@ describe("POST /api/ai/content/generate-review-response", () => {
 
     expect(status).toBe(500);
     expect(body.error).toContain("AI nie wygenerowalo odpowiedzi");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_response", { outcome: "unusable" });
   });
 
   describe("request sent to the model", () => {

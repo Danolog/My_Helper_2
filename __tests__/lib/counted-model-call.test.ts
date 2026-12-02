@@ -29,15 +29,24 @@ import {
 const SALON = "salon-1";
 const FEATURE = "search";
 
-function apiError(statusCode: number | undefined): APICallError {
+function apiError(statusCode: number | undefined, cause?: unknown): APICallError {
   return new APICallError({
     message: "błąd dostawcy",
     url: "https://example.invalid/model",
     requestBodyValues: {},
     ...(statusCode === undefined ? {} : { statusCode }),
+    ...(cause === undefined ? {} : { cause }),
     isRetryable: false,
   });
 }
+
+/** Błąd gniazda z kodem, jak `cause` z undici / Node. */
+function socketError(code: string): Error {
+  return Object.assign(new Error("socket"), { code });
+}
+
+/** Błąd sieci tak, jak SDK go opakowuje: `APICallError` bez statusu z przyczyną. */
+const networkError = (code = "ECONNRESET") => apiError(undefined, socketError(code));
 
 function retryError(lastError: unknown): RetryError {
   return new RetryError({
@@ -65,10 +74,23 @@ describe("isNoModelResponseError — zamknięta lista „model nie odpowiedział
     ["APICallError 504", () => apiError(504)],
     ["APICallError 599", () => apiError(599)],
     ["APICallError 429", () => apiError(429)],
-    ["APICallError bez statusu (błąd sieci)", () => apiError(undefined)],
+    ["APICallError bez statusu, przyczyna ECONNRESET", () => networkError("ECONNRESET")],
+    ["APICallError bez statusu, przyczyna ECONNREFUSED", () => networkError("ECONNREFUSED")],
+    ["APICallError bez statusu, przyczyna EPIPE", () => networkError("EPIPE")],
+    ["APICallError bez statusu, przyczyna ETIMEDOUT", () => networkError("ETIMEDOUT")],
+    ["APICallError bez statusu, przyczyna ENOTFOUND", () => networkError("ENOTFOUND")],
+    ["APICallError bez statusu, przyczyna EAI_AGAIN", () => networkError("EAI_AGAIN")],
+    ["APICallError bez statusu, przyczyna UND_ERR_SOCKET", () => networkError("UND_ERR_SOCKET")],
+    ["APICallError bez statusu, przyczyna TypeError fetch failed", () => apiError(undefined, new TypeError("fetch failed"))],
+    [
+      "APICallError bez statusu, kod głębiej w łańcuchu cause",
+      () => apiError(undefined, new TypeError("x", { cause: socketError("UND_ERR_CONNECT_TIMEOUT") })),
+    ],
     ["RetryError, ostatni błąd 503", () => retryError(apiError(503))],
     ["RetryError, ostatni błąd 429", () => retryError(apiError(429))],
-    ["RetryError, ostatni błąd sieci (bez statusu)", () => retryError(apiError(undefined))],
+    ["RetryError, ostatni błąd sieci (bez statusu)", () => retryError(networkError())],
+    // Próba po 503 zatrzymana przez middleware sufitu, zanim zapytanie wyszło.
+    ["RetryError, ostatni błąd to odmowa sufitu dziennego", () => retryError(new AIDailyLimitError())],
     ["AbortError (DOMException)", () => new DOMException("aborted", "AbortError")],
     ["TimeoutError (DOMException)", () => new DOMException("timed out", "TimeoutError")],
     ["AbortError (Error z nazwą)", () => Object.assign(new Error("aborted"), { name: "AbortError" })],
@@ -92,9 +114,21 @@ describe("isNoModelResponseError — zamknięta lista „model nie odpowiedział
     ["SyntaxError (parser JSON)", () => new SyntaxError("Unexpected token")],
     ["zwykły Error", () => new Error("coś poszło nie tak")],
     ["TypeError (np. fetch failed poza SDK)", () => new TypeError("fetch failed")],
+    // Brak statusu sam nie wystarcza: błąd sieci rozpoznajemy po typie i kodzie.
+    ["APICallError bez statusu i bez przyczyny", () => apiError(undefined)],
+    ["APICallError bez statusu, przyczyna zwykły Error", () => apiError(undefined, new Error("x"))],
+    ["APICallError bez statusu, kod spoza listy", () => apiError(undefined, socketError("EACCES"))],
+    ["zwykły Error z kodem sieci (poza APICallError)", () => socketError("ECONNRESET")],
+    ["RetryError, ostatni błąd bez statusu i bez przyczyny", () => retryError(apiError(undefined))],
+    // Decyduje tylko lastError: odmowa sufitu wcześniej w errors nie wystarcza.
+    [
+      "RetryError, odmowa sufitu nie jako ostatni błąd",
+      () => new RetryError({ message: "x", reason: "maxRetriesExceeded", errors: [new AIDailyLimitError(), apiError(400)] }),
+    ],
     ["RetryError, ostatni błąd 400", () => retryError(apiError(400))],
     ["RetryError, ostatni błąd zwykły Error", () => retryError(new Error("x"))],
     ["RetryError, ostatni błąd AbortError (poza listą dla RetryError)", () => retryError(new DOMException("a", "AbortError"))],
+    ["RetryError, ostatni błąd to brak konfiguracji (poza listą dla RetryError)", () => retryError(new AIUnavailableError("missing_project"))],
     ["napis", () => "error"],
     ["null", () => null],
     ["undefined", () => undefined],
@@ -177,6 +211,7 @@ describe("withCountedModelCall — jeden zapis na wywołanie modelu", () => {
     ["429 dostawcy", () => apiError(429)],
     ["limit czasu", () => new DOMException("timed out", "TimeoutError")],
     ["RetryError po 503", () => retryError(apiError(503))],
+    ["RetryError: 503, potem odmowa sufitu dziennego", () => retryError(new AIDailyLimitError())],
     ["odmowa sufitu dziennego", () => new AIDailyLimitError()],
   ])("model nie odpowiedział (%s) → bez zapisu, ten sam wyjątek dalej", async (_label, make) => {
     const error = make();

@@ -9,7 +9,8 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
-import { isProAIError, requireProAI, trackAIUsage } from "@/lib/ai/helpers";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
+import { isProAIError, requireProAI } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { reviews, clients, employees, services, appointments } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
@@ -80,33 +81,38 @@ async function generateResponseSuggestion(
   salonId: string
 ): Promise<{ text: string; type: "ai" | "template" }> {
   try {
-    const result = await generateText({
-      model,
-      maxOutputTokens: 300,
-      system: [
-        "Jestes asystentem salonu kosmetycznego/fryzjerskiego.",
-        "Twoim zadaniem jest napisanie profesjonalnej, empatycznej odpowiedzi na negatywna opinie klienta.",
-        "Odpowiedz musi byc w jezyku polskim, uprzejma i konstruktywna.",
-        "Zachowaj dlugosc do 3 zdan.",
-      ].join(" "),
-      prompt: [
-        ...(review.clientFirstName ? [`Klient: ${review.clientFirstName}`] : []),
-        `Usluga: ${review.serviceName}`,
-        `Ocena: ${review.rating}/5`,
-        `Komentarz: ${reviewCommentForModel(review.comment) ?? "(brak komentarza)"}`,
-        "",
-        "Napisz profesjonalna odpowiedz od wlasciciela salonu, ktora:",
-        "- Odnosi sie do konkretnych uwag klienta (jesli podane)",
-        "- Wyrazha empatia i przeprosiny",
-        "- Proponuje rozwiazanie lub zaprasza do kontaktu",
-      ].join("\n"),
-    });
-
-    assertUsableFinish(result.finishReason);
-    const text = result.text.trim();
-
-    // Jeden wiersz zużycia na każde wywołanie modelu (budżet AI salonu)
-    void trackAIUsage(salonId, AI_FEATURE);
+    // Jeden wiersz zużycia na każde wywołanie modelu, na które model
+    // odpowiedział (także zablokowane i puste), przez withCountedModelCall.
+    const text = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const result = await generateText({
+          model,
+          maxOutputTokens: 300,
+          system: [
+            "Jestes asystentem salonu kosmetycznego/fryzjerskiego.",
+            "Twoim zadaniem jest napisanie profesjonalnej, empatycznej odpowiedzi na negatywna opinie klienta.",
+            "Odpowiedz musi byc w jezyku polskim, uprzejma i konstruktywna.",
+            "Zachowaj dlugosc do 3 zdan.",
+          ].join(" "),
+          prompt: [
+            ...(review.clientFirstName ? [`Klient: ${review.clientFirstName}`] : []),
+            `Usluga: ${review.serviceName}`,
+            `Ocena: ${review.rating}/5`,
+            `Komentarz: ${reviewCommentForModel(review.comment) ?? "(brak komentarza)"}`,
+            "",
+            "Napisz profesjonalna odpowiedz od wlasciciela salonu, ktora:",
+            "- Odnosi sie do konkretnych uwag klienta (jesli podane)",
+            "- Wyrazha empatia i przeprosiny",
+            "- Proponuje rozwiazanie lub zaprasza do kontaktu",
+          ].join("\n"),
+        });
+        assertUsableFinish(result.finishReason);
+        return result.text.trim();
+      },
+      { isUsable: (answer) => answer.length > 0 },
+    );
     if (text) return { text, type: "ai" };
   } catch (error) {
     // Wspólny log błędu modelu: kod i status dostawcy, bez komunikatu wyjątku

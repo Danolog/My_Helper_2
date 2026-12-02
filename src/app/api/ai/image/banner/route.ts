@@ -12,6 +12,7 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
 import {
   requireProAI,
   isProAIError,
@@ -22,7 +23,7 @@ import { logger } from "@/lib/logger";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { resolveStorageDriver, upload } from "@/lib/storage";
 
-/** Nazwa funkcji AI w logu błędów modelu (polecenie do tła baneru). */
+/** Nazwa funkcji AI w zapisie zużycia i w logu błędów modelu (polecenie do tła baneru). */
 const AI_FEATURE = "banner_prompt";
 
 // ────────────────────────────────────────────────────────────
@@ -165,22 +166,30 @@ export async function POST(req: Request) {
   // ── Step 1: Generate an optimised background prompt using AI ──
   // The LLM converts the Polish promotion text into an English prompt
   // suitable for Imagen, avoiding text/people/faces in the background.
+  // Zużycie zapisane po każdej odpowiedzi modelu (także zablokowanej i pustej),
+  // osobno od wiersza wygenerowanego obrazu.
   let bgPrompt: string;
   try {
-    const promptResult = await generateText({
-      model,
-      system: [
-        `You create short image generation prompts for promotional banners of a ${industryLabel} called "${salonName}".`,
-        "The background should be abstract/decorative (no text, no people, no faces).",
-        "Return ONLY the English prompt, nothing else.",
-      ].join(" "),
-      prompt: `Create a banner background for promotion: "${title}"${subtitle ? ` - ${subtitle}` : ""}`,
-      maxOutputTokens: 500,
-    });
-    assertUsableFinish(promptResult.finishReason);
-    bgPrompt =
-      promptResult.text.trim() ||
-      `elegant ${industryLabel} promotional background`;
+    const promptText = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const promptResult = await generateText({
+          model,
+          system: [
+            `You create short image generation prompts for promotional banners of a ${industryLabel} called "${salonName}".`,
+            "The background should be abstract/decorative (no text, no people, no faces).",
+            "Return ONLY the English prompt, nothing else.",
+          ].join(" "),
+          prompt: `Create a banner background for promotion: "${title}"${subtitle ? ` - ${subtitle}` : ""}`,
+          maxOutputTokens: 500,
+        });
+        assertUsableFinish(promptResult.finishReason);
+        return promptResult.text.trim();
+      },
+      { isUsable: (text) => text.length > 0 },
+    );
+    bgPrompt = promptText || `elegant ${industryLabel} promotional background`;
   } catch (error) {
     // Fallback prompt when the model call fails (rate limit, timeout, content
     // filter). Wspólny log błędu modelu: kod i status dostawcy, bez komunikatu

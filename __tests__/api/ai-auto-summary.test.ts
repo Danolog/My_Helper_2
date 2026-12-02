@@ -828,7 +828,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
     expect(mockGetChatModel).toHaveBeenCalledTimes(1);
     expect(model.doGenerateCalls).toHaveLength(1);
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
-    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "auto_summary");
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "auto_summary", { outcome: "ok" });
   });
 
   it("should not pass own thinking options (the model from getChatModel() carries them)", async () => {
@@ -1244,7 +1244,7 @@ describe("POST /api/ai/appointments/auto-summary", () => {
       expect(model.doGenerateCalls).toHaveLength(0);
     });
 
-    it("answer blocked by the provider content filter → 422 AI_RESPONSE_BLOCKED", async () => {
+    it("answer blocked by the provider content filter → 422 AI_RESPONSE_BLOCKED, usage recorded", async () => {
       setupAuthenticatedPro();
       queueAppointmentReads();
       useModel(textModel("", "content-filter"));
@@ -1253,6 +1253,21 @@ describe("POST /api/ai/appointments/auto-summary", () => {
 
       expect(status).toBe(422);
       expect(body.code).toBe("AI_RESPONSE_BLOCKED");
+      // Model odpowiedział, więc wywołanie liczy się do budżetu (także zablokowane).
+      expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+      expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "auto_summary", { outcome: "unusable" });
+    });
+
+    it("provider 503 → 502 AI_PROVIDER_ERROR, no usage recorded (model did not answer)", async () => {
+      setupAuthenticatedPro();
+      queueAppointmentReads();
+      useModel(failingModel(providerError(503, "UNAVAILABLE")));
+
+      const { status, body } = await parseResponse(await postSummary());
+
+      expect(status).toBe(502);
+      expect(body.code).toBe("AI_PROVIDER_ERROR");
+      expect(model.doGenerateCalls).toHaveLength(1);
       expect(mockTrackAIUsage).not.toHaveBeenCalled();
     });
   });
