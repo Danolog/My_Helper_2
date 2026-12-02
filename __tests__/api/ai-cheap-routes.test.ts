@@ -8,6 +8,10 @@
  * subskrypcja, zużycie miesiąca, dane trasy), limit zapytań na minutę,
  * model, zapis zużycia.
  *
+ * Zasada liczenia: odpowiedź modelu bezużyteczna („zepsuta”) też zużywa limit
+ * (counted-model-call.ts), więc po 100 takich wywołaniach 101. dostaje 429
+ * bez wywołania modelu.
+ *
  * Mutacje kontrolne: trasa bez `feature` w bramce → czerwone „Basic: 200”;
  * odpowiedź 429 z `usage` / `budget` dla Basic → czerwone „bez USD”;
  * `image_enhance` liczone do limitu → czerwone „poprawianie zdjęć poza
@@ -131,6 +135,10 @@ const CHEAP_ROUTES = [
     call: () =>
       search(createMockRequest("http://localhost/api/ai/search", { method: "POST", body: { query: "klientki z dzisiaj" } })),
     modelCalled: () => m.parseSearchIntent.mock.calls.length > 0,
+    modelCalls: () => m.parseSearchIntent.mock.calls.length,
+    /** Odpowiedź bez intencji → 422. */
+    breakModel: () => m.parseSearchIntent.mockResolvedValue(null),
+    brokenStatus: 422,
   },
   {
     feature: "generate_description",
@@ -142,6 +150,10 @@ const CHEAP_ROUTES = [
         }),
       ),
     modelCalled: () => m.generateText.mock.calls.length > 0,
+    modelCalls: () => m.generateText.mock.calls.length,
+    /** Odpowiedź zatrzymana filtrem treści → 422 AI_RESPONSE_BLOCKED. */
+    breakModel: () => m.generateText.mockResolvedValue({ text: "", finishReason: "content-filter" }),
+    brokenStatus: 422,
   },
   {
     feature: "photo_caption",
@@ -153,6 +165,10 @@ const CHEAP_ROUTES = [
         }),
       ),
     modelCalled: () => m.generateText.mock.calls.length > 0,
+    modelCalls: () => m.generateText.mock.calls.length,
+    /** Odpowiedź zatrzymana filtrem treści → 422 AI_RESPONSE_BLOCKED. */
+    breakModel: () => m.generateText.mockResolvedValue({ text: "", finishReason: "content-filter" }),
+    brokenStatus: 422,
   },
 ] as const;
 
@@ -197,7 +213,29 @@ describe.each(CHEAP_ROUTES)("tania funkcja $feature — prawdziwa bramka i limit
     const res = await route.call();
     expect(res.status).toBe(200);
     expect(route.modelCalled()).toBe(true);
-    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, route.feature);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, route.feature, { outcome: "ok" });
+  });
+
+  it("Basic: „zepsuta” odpowiedź modelu zużywa limit; przy 100 zapisanych 101. (też zepsute) → 429 bez modelu", async () => {
+    flagOn();
+    route.breakModel();
+
+    // 100. wywołanie (99 zapisanych): model odpowiada bezużytecznie, kod jak dotąd, wiersz zapisany.
+    reads(BASIC_TRIAL, used(route.feature, 99));
+    expect((await route.call()).status).toBe(route.brokenStatus);
+    expect(route.modelCalls()).toBe(1);
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, route.feature, { outcome: "unusable" });
+
+    // 101. wywołanie: licznik widzi 100 wierszy (także „zepsute”) → 429, model nie wołany.
+    vi.clearAllMocks();
+    m.raw.mockReset();
+    reads(BASIC_TRIAL, used(route.feature, 100));
+    const { status, body } = await parseResponse(await route.call());
+    expect(status).toBe(429);
+    expect(body.code).toBe("AI_LIMIT_REACHED");
+    expect(route.modelCalls()).toBe(0);
+    expect(m.trackAIUsage).not.toHaveBeenCalled();
   });
 
   it("Basic, 101. wywołanie (100 w miesiącu) → 429 AI_LIMIT_REACHED, bez kwot USD, bez modelu", async () => {
@@ -284,6 +322,35 @@ describe.each(CHEAP_ROUTES)("tania funkcja $feature — prawdziwa bramka i limit
     expect(status).toBe(503);
     expect(body.code).toBe("AI_UNAVAILABLE");
     expect(route.modelCalled()).toBe(false);
+  });
+});
+
+describe("wyszukiwanie — zapis zaraz po odpowiedzi modelu, przed bazą", () => {
+  beforeEach(flagOn);
+
+  const call = () =>
+    search(createMockRequest("http://localhost/api/ai/search", { method: "POST", body: { query: "klientki z dzisiaj" } }));
+
+  it("400 „Nieznany typ encji” po intencji → wiersz zapisany", async () => {
+    reads(BASIC_TRIAL, used("search", 10));
+    m.searchByIntent.mockResolvedValue(null);
+    const { status, body } = await parseResponse(await call());
+    expect(status).toBe(400);
+    expect(body).toEqual({ error: "Nieznany typ encji" });
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "search", { outcome: "ok" });
+  });
+
+  it("błąd bazy w searchByIntent po odpowiedzi modelu → 500, wiersz zapisany przed zapytaniem", async () => {
+    reads(BASIC_TRIAL, used("search", 10));
+    let recordedBeforeQuery = -1;
+    m.searchByIntent.mockImplementation(async () => {
+      recordedBeforeQuery = m.trackAIUsage.mock.calls.length;
+      throw new Error("db down");
+    });
+    expect((await call()).status).toBe(500);
+    expect(recordedBeforeQuery).toBe(1);
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
   });
 });
 

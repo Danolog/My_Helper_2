@@ -6,7 +6,8 @@
  * 2. Każda trasa w src/app/api/**, która woła model, woła requireProAI(
  *    (requireProPlan nie wystarcza — bez limitu zapytań i budżetu).
  * 3. Żadna trasa nie woła isProPlan( bezpośrednio.
- * 4. Każda trasa, która woła model, zapisuje zużycie (trackAIUsage().
+ * 4. Każda trasa, która woła model, zapisuje zużycie (trackAIUsage( albo
+ *    withCountedModelCall( z counted-model-call.ts).
  * 5. Wyjątki tylko z jawnej listy, z powodem; wpis, który przestał być
  *    potrzebny albo prawdziwy, czerwieni test.
  * 7. Poziom AI każdej trasy (Basic / Pro) jest w tabeli `AI_ROUTE_TIERS` i
@@ -53,7 +54,8 @@ const REQUIRE_PRO_AI = /\brequireProAI\s*\(/;
 const REQUIRE_PRO_PLAN = /\brequireProPlan\s*\(/;
 const REQUIRE_AI_ACCESS = /\brequireAIAccess\s*\(/;
 const IS_PRO_PLAN = /\bisProPlan\s*\(/;
-const TRACK_USAGE = /\btrackAIUsage\s*\(/;
+/** Zapis zużycia wprost albo przez pomocnik liczący wywołanie modelu. */
+const TRACK_USAGE = /\b(trackAIUsage|withCountedModelCall)\s*\(/;
 const FROZEN_GUARD = /\bfrozenModuleResponse\s*\(/;
 /** Import modułów z klientem modelu (Gemini, Imagen) albo createGoogleAIClient(. */
 const MODEL_MODULE_IMPORT =

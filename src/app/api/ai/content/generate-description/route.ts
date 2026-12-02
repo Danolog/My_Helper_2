@@ -6,11 +6,11 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
 import {
   requireProAI,
   isProAIError,
   getSalonContext,
-  trackAIUsage,
 } from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 
@@ -98,16 +98,24 @@ export async function POST(req: Request) {
   const userMessage = `Napisz opis usługi na podstawie danych:\n\n${wrapUntrustedData(SERVICE_DATA_TAG, dataLines.join("\n"))}`;
 
   // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  // Zużycie zapisane po każdej odpowiedzi modelu (także zablokowanej i pustej).
   let description: string;
   try {
-    const result = await generateText({
-      model,
-      system: systemPrompt,
-      prompt: userMessage,
-      maxOutputTokens: 500,
-    });
-    assertUsableFinish(result.finishReason);
-    description = result.text.trim();
+    description = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const result = await generateText({
+          model,
+          system: systemPrompt,
+          prompt: userMessage,
+          maxOutputTokens: 500,
+        });
+        assertUsableFinish(result.finishReason);
+        return result.text.trim();
+      },
+      { isUsable: (text) => text.length > 0 },
+    );
   } catch (error) {
     return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
@@ -118,8 +126,6 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
-
-  void trackAIUsage(salonId, AI_FEATURE);
 
   return Response.json({ success: true, description });
 }

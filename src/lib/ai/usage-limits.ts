@@ -270,8 +270,10 @@ export async function getMonthlyAIUsage(salonId: string): Promise<AIBudgetUsage>
  *                      i funkcją. Bramka (`requireProAI`) zawsze podaje plan.
  *
  * Limit wywołań Basic dotyczy tylko funkcji z `CHEAP_AI_FEATURES`; wywołanie
- * liczy się, gdy zostało zapisane (`trackAIUsage` po udanej odpowiedzi
- * modelu). Równoległe wywołania mogą przekroczyć limit najwyżej o tyle, ile
+ * liczy się, gdy zostało zapisane. Zapis robi `withCountedModelCall`
+ * (counted-model-call.ts) po każdej odpowiedzi modelu, także bezużytecznej
+ * (filtr, ucięcie, pusta, zły JSON); bez zapisu zostają tylko błędy, przy
+ * których model nie odpowiedział (`isNoModelResponseError`). Równoległe wywołania mogą przekroczyć limit najwyżej o tyle, ile
  * przepuści limit zapytań na minutę w bramce (`aiRateLimit`, dziś ~30/min).
  *
  * Fail-closed: on a DB error (or an empty salonId) the check returns

@@ -342,7 +342,7 @@ describe("POST /api/ai/content/photo-caption", () => {
     // Opcje myślenia daje model z getChatModel(), nie trasa.
     expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
-    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "photo_caption");
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "photo_caption", { outcome: "ok" });
   });
 
   it("should return 502 AI_PROVIDER_ERROR with Polish text when the provider fails", async () => {
@@ -364,6 +364,25 @@ describe("POST /api/ai/content/photo-caption", () => {
       "[AI] Model call failed",
       expect.objectContaining({ feature: "photo_caption", salonId: TEST_IDS.SALON_UUID }),
     );
+  });
+
+  describe("model errors without a model answer", () => {
+    it.each([
+      ["503 dostawcy", () => providerError(503, "UNAVAILABLE"), 502, "AI_PROVIDER_ERROR"],
+      ["429 dostawcy", () => providerError(429, "RESOURCE_EXHAUSTED"), 503, "AI_PROVIDER_BUSY"],
+      ["limit czasu", () => new DOMException("The operation timed out.", "TimeoutError"), 502, "AI_PROVIDER_ERROR"],
+    ])("%s → bez odpowiedzi modelu: kod jak dotąd, bez zapisu zużycia", async (_label, error, status, code) => {
+      setupAuthenticatedPro();
+      mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
+      useModel(failingModel(error()));
+
+      const { status: actual, body } = await parseResponse(await POST(makeRequest()));
+
+      expect(actual).toBe(status);
+      expect(body.code).toBe(code);
+      expect(model.doGenerateCalls).toHaveLength(1);
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
   });
 
   it("should return 503 AI_UNAVAILABLE without GOOGLE_VERTEX_PROJECT, no usage recorded, model not called", async () => {
@@ -389,11 +408,12 @@ describe("POST /api/ai/content/photo-caption", () => {
     const { status, body } = await parseResponse(await POST(makeRequest()));
 
     expect(status).toBe(422);
-    expect(body.code).toBe("AI_RESPONSE_BLOCKED");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(body).toEqual({ error: AI_ERROR_MESSAGES.AI_RESPONSE_BLOCKED, code: "AI_RESPONSE_BLOCKED" });
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "photo_caption", { outcome: "unusable" });
   });
 
-  it("should return 500 when the model returns no text", async () => {
+  it("should return 500 when the model returns no text, usage recorded", async () => {
     setupAuthenticatedPro();
     mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
     useModel(textModel("   "));
@@ -402,7 +422,21 @@ describe("POST /api/ai/content/photo-caption", () => {
 
     expect(status).toBe(500);
     expect(body.error).toContain("AI nie wygenerowalo podpisu");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "photo_caption", { outcome: "unusable" });
+  });
+
+  it("answer cut by the output limit → 200 as before, usage recorded once", async () => {
+    setupAuthenticatedPro();
+    mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
+    useModel(textModel("Nowy look! #koloryzacja", "length"));
+
+    const { status, body } = await parseResponse(await POST(makeRequest()));
+
+    expect(status).toBe(200);
+    expect(body.caption).toBe("Nowy look! #koloryzacja");
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "photo_caption", { outcome: "ok" });
   });
 
   describe("request sent to the model", () => {
