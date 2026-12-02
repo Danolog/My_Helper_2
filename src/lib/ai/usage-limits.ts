@@ -258,6 +258,31 @@ export async function getMonthlyAIUsage(salonId: string): Promise<AIBudgetUsage>
 }
 
 // ────────────────────────────────────────────────────────────
+// Limit rules (shared by checkAIBudget and GET /api/ai/usage)
+// ────────────────────────────────────────────────────────────
+
+/** Plan z limitem wywołań (Basic) wykorzystał limit wywołań tanich funkcji. */
+export function isCallLimitReached(usage: AIBudgetUsage, budget: AIBudgetLimits): boolean {
+  return budget.monthlyCallLimit !== undefined && usage.cheapCallCount >= budget.monthlyCallLimit;
+}
+
+/** Zużycie miesiąca osiągnęło budżet USD planu (Basic: sufit, Pro: budżet). */
+export function isBudgetReached(usage: AIBudgetUsage, budget: AIBudgetLimits): boolean {
+  return usage.totalCostUSD >= budget.monthlyBudgetUSD;
+}
+
+/**
+ * Czy kolejne wywołanie funkcji z kosztem modelu dostanie 429 z powodu limitu
+ * miesiąca: limit wywołań (Basic) albo budżet USD. Ta sama reguła co
+ * `checkAIBudget` dla funkcji liczonej do limitu; strona zużycia pokazuje
+ * z niej stan „limit wykorzystany” także wtedy, gdy Basic trafi na sufit USD
+ * przed setnym wywołaniem. Limit obrazów nie wchodzi (dotyczy tylko obrazów).
+ */
+export function isMonthlyAILimitReached(usage: AIBudgetUsage, budget: AIBudgetLimits): boolean {
+  return isCallLimitReached(usage, budget) || isBudgetReached(usage, budget);
+}
+
+// ────────────────────────────────────────────────────────────
 // Budget check
 // ────────────────────────────────────────────────────────────
 
@@ -329,7 +354,7 @@ export async function checkAIBudget(
   if (
     budget.monthlyCallLimit !== undefined &&
     isCheapAIFeature(options.feature) &&
-    usage.cheapCallCount >= budget.monthlyCallLimit
+    isCallLimitReached(usage, budget)
   ) {
     return {
       allowed: false,
@@ -344,7 +369,7 @@ export async function checkAIBudget(
   // Funkcja bez kosztu (`FREE_AI_FEATURES`) nie wydaje budżetu, więc go nie
   // sprawdza — inaczej Basic po 100 wywołaniach (= sufit 3 USD) traciłby też
   // poprawianie zdjęć.
-  if (!isFreeAIFeature(options.feature) && usage.totalCostUSD >= budget.monthlyBudgetUSD) {
+  if (!isFreeAIFeature(options.feature) && isBudgetReached(usage, budget)) {
     // Plan z limitem wywołań (Basic): sufit USD nie jest komunikowany salonowi,
     // odmowa wygląda jak wykorzystany limit miesięczny.
     if (budget.monthlyCallLimit !== undefined) {

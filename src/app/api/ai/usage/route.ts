@@ -7,6 +7,7 @@ import {
   DEFAULT_COST_PER_USE,
   getMonthlyAIUsage,
   getPlanAIBudgetLimits,
+  isMonthlyAILimitReached,
   type AIBudgetUsage,
 } from "@/lib/ai/usage-limits";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
@@ -18,12 +19,18 @@ import { forSalon } from "@/lib/server/repository";
 // ────────────────────────────────────────────────────────────
 // GET /api/ai/usage — AI usage statistics for the current salon
 //
-// Basic (poziom `cheap`): `{ success, tier, cheapCalls, cheapLimit }` —
-// sam licznik wywołań tanich funkcji w bieżącym miesiącu; bez żadnych kwot
-// USD, bo sufit USD Basic nie jest komunikowany salonowi.
-// Pro (poziom `full`): `{ success, tier, costUSD, budgetUSD, … }` — koszt
-// i budżet bieżącego miesiąca (te same, które liczy bramka) oraz statystyki
-// z okresu `period`.
+// Basic (poziom `cheap`): `{ success, tier, cheapCalls, cheapLimit,
+// limitReached }` — sam licznik wywołań tanich funkcji w bieżącym miesiącu;
+// bez żadnych kwot USD, bo sufit USD Basic nie jest komunikowany salonowi.
+// `cheapCalls` jest przycięte do `cheapLimit` (równoległe wywołania mogą
+// przekroczyć limit o kilka), a `limitReached` mówi, czy bramka odmówi
+// kolejnego wywołania — także gdy odmowa wynika z sufitu USD przed setnym
+// wywołaniem (np. po zmianie z Pro na Basic w trakcie miesiąca).
+// Pro (poziom `full`): `{ success, tier, costUSD, budgetUSD, limitReached, … }`
+// — koszt i budżet bieżącego miesiąca (te same, które liczy bramka) oraz
+// statystyki z okresu `period`.
+// `limitReached` liczy `isMonthlyAILimitReached` — ta sama reguła co
+// `checkAIBudget`.
 // ────────────────────────────────────────────────────────────
 
 const STATS_ERROR_MESSAGE = "Błąd pobierania statystyk";
@@ -57,16 +64,18 @@ export async function GET(req: Request) {
     return statsError(error);
   }
 
+  const planBudget = getPlanAIBudgetLimits(planLimits);
+  const limitReached = isMonthlyAILimitReached(month, planBudget);
+
   if (planLimits.tier === "cheap") {
     return Response.json({
       success: true,
       tier: planLimits.tier,
-      cheapCalls: month.cheapCallCount,
+      cheapCalls: Math.min(month.cheapCallCount, planLimits.monthlyCalls),
       cheapLimit: planLimits.monthlyCalls,
+      limitReached,
     });
   }
-
-  const planBudget = getPlanAIBudgetLimits(planLimits);
 
   const { searchParams } = new URL(req.url);
   const period = searchParams.get("period") || "month";
@@ -131,6 +140,7 @@ export async function GET(req: Request) {
       tier: planLimits.tier,
       costUSD: month.totalCostUSD,
       budgetUSD: planBudget.monthlyBudgetUSD,
+      limitReached,
       period,
       startDate: startDate.toISOString(),
       usage,

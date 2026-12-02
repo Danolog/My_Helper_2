@@ -52,6 +52,9 @@ import {
   checkAIBudget,
   getAIBudgetLimits,
   getPlanAIBudgetLimits,
+  isBudgetReached,
+  isCallLimitReached,
+  isMonthlyAILimitReached,
   CHAT_CALL_ESTIMATE,
   COST_MAP,
   DEFAULT_COST_PER_USE,
@@ -529,5 +532,47 @@ describe("COST_MAP", () => {
 
   it("klucz kosztu tekstu to text:<CHAT_PROVIDER_ID> — ten sam dostawca co zapis użycia", () => {
     expect(COST_MAP[`text:${CHAT_PROVIDER_ID}`]).toBe(0.03);
+  });
+});
+// ────────────────────────────────────────────────────────────
+// Reguła „limit wykorzystany” (checkAIBudget i GET /api/ai/usage)
+// ────────────────────────────────────────────────────────────
+
+describe("isMonthlyAILimitReached", () => {
+  const basic = getPlanAIBudgetLimits(PLAN_AI_LIMITS.basic);
+  const pro = getPlanAIBudgetLimits(PLAN_AI_LIMITS.pro);
+  const usage = (cheapCallCount: number, totalCostUSD: number) => ({ cheapCallCount, totalCostUSD, imageCount: 0 });
+
+  it("Basic: 99 wywołań → nie; 100 → tak (limit wywołań)", () => {
+    expect(isMonthlyAILimitReached(usage(99, 2.97), basic)).toBe(false);
+    expect(isCallLimitReached(usage(100, 3), basic)).toBe(true);
+    expect(isMonthlyAILimitReached(usage(100, 3), basic)).toBe(true);
+  });
+
+  it("Basic: sufit USD przed limitem wywołań → tak (przy 40 wywołaniach)", () => {
+    expect(isCallLimitReached(usage(40, 3), basic)).toBe(false);
+    expect(isBudgetReached(usage(40, 3), basic)).toBe(true);
+    expect(isMonthlyAILimitReached(usage(40, 3), basic)).toBe(true);
+  });
+
+  it("Pro: bez limitu wywołań, sam budżet 8 USD", () => {
+    expect(isCallLimitReached(usage(500, 1), pro)).toBe(false);
+    expect(isMonthlyAILimitReached(usage(500, 7.99), pro)).toBe(false);
+    expect(isMonthlyAILimitReached(usage(0, 8), pro)).toBe(true);
+  });
+
+  it("ta sama reguła co checkAIBudget dla taniej funkcji Basic", async () => {
+    for (const [calls, cost] of [[99, 2.97], [100, 3], [40, 3]] as const) {
+      const rows: UsageRow[] = [
+        { type: "text", provider: CHAT_PROVIDER_ID, prompt: "search", count: calls },
+        // Dopełnienie kosztu wierszami spoza tanich funkcji (np. z czasu planu Pro).
+        ...(cost > calls * 0.03
+          ? [{ type: "text", provider: CHAT_PROVIDER_ID, prompt: "business_chat", count: Math.round((cost - calls * 0.03) / 0.03) }]
+          : []),
+      ];
+      mockUsageRows(rows);
+      const check = await checkAIBudget(SALON_ID, { plan: "basic", feature: "search" });
+      expect(check.allowed).toBe(!isMonthlyAILimitReached(check.usage, check.budget));
+    }
   });
 });
