@@ -24,6 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AI_BUDGET_EXHAUSTED_MESSAGE,
+  CHEAP_AI_FEATURES,
+  type CheapAIFeature,
+} from "@/lib/ai/plan-ai-limits";
 import { PROVIDER_LABELS } from "@/lib/ai/provider-labels";
 
 // ────────────────────────────────────────────────────────────
@@ -38,13 +43,63 @@ interface UsageStat {
   costPerUse: number;
 }
 
+/** Odpowiedź dla planu z pełnym AI (Pro): koszty i statystyki okresu. */
 interface UsageResponse {
   success: boolean;
+  tier: "full";
   period: string;
   startDate: string;
   usage: UsageStat[];
   totalMediaCost: string;
   note: string;
+  /** Budżet miesiąca wykorzystany — bramka odmawia kolejnych wywołań (429). */
+  limitReached?: boolean;
+}
+
+/**
+ * Odpowiedź dla planu z tanimi funkcjami (Basic): sam licznik wywołań
+ * w bieżącym miesiącu, bez żadnych kwot (sufit USD Basic nie jest
+ * komunikowany salonowi).
+ */
+interface CheapUsageResponse {
+  success: boolean;
+  tier: "cheap";
+  cheapCalls: number;
+  cheapLimit: number;
+  /** Kolejne wywołanie dostanie odmowę — także przy suficie przed limitem wywołań. */
+  limitReached: boolean;
+}
+
+type ParsedUsage =
+  | { kind: "cheap"; data: CheapUsageResponse }
+  | { kind: "full"; data: UsageResponse };
+
+/**
+ * Rozpoznaje kształt odpowiedzi `GET /api/ai/usage` po poziomie AI. Nieznany
+ * kształt to błąd czytelny dla użytkownika, a nie TypeError przy renderze.
+ */
+function parseUsageResponse(json: unknown): ParsedUsage {
+  const body = (json ?? {}) as Record<string, unknown>;
+  if (
+    body.tier === "cheap" &&
+    typeof body.cheapCalls === "number" &&
+    typeof body.cheapLimit === "number"
+  ) {
+    return {
+      kind: "cheap",
+      data: {
+        success: body.success === true,
+        tier: "cheap",
+        cheapCalls: body.cheapCalls,
+        cheapLimit: body.cheapLimit,
+        limitReached: body.limitReached === true,
+      },
+    };
+  }
+  if (Array.isArray(body.usage)) {
+    return { kind: "full", data: body as unknown as UsageResponse };
+  }
+  throw new Error("Nieprawidłowa odpowiedź serwera");
 }
 
 // ────────────────────────────────────────────────────────────
@@ -61,6 +116,16 @@ const TYPE_LABELS: Record<
   banner: { label: "Banery", icon: Image },
   text: { label: "Tekst AI", icon: Sparkles },
 };
+
+/** Tanie funkcje AI liczone do miesięcznego limitu wywołań (Basic). */
+const CHEAP_FEATURE_LABELS: Record<CheapAIFeature, string> = {
+  search: "wyszukiwanie AI",
+  generate_description: "opisy usług",
+  photo_caption: "podpisy zdjęć",
+};
+
+const CHEAP_LIMIT_REACHED_TEXT =
+  "Limit wywołań AI w tym miesiącu został wykorzystany. Limit odnowi się 1. dnia miesiąca.";
 
 const PERIOD_LABELS: Record<string, string> = {
   week: "Ostatni tydzień",
@@ -99,12 +164,81 @@ function formatCost(cost: string | number): string {
 }
 
 // ────────────────────────────────────────────────────────────
+// Basic: licznik „x / 100 w tym miesiącu”
+// ────────────────────────────────────────────────────────────
+
+function CheapUsageView({ data }: { data: CheapUsageResponse }) {
+  // Serwer przycina licznik do limitu; tu drugi raz, żeby pasek nie wyszedł
+  // poza 100% przy starszej odpowiedzi.
+  const limit = Math.max(0, data.cheapLimit);
+  const calls = Math.min(Math.max(0, data.cheapCalls), limit);
+  const percent = limit > 0 ? Math.round((calls / limit) * 100) : 100;
+  const featureList = CHEAP_AI_FEATURES.map((f) => CHEAP_FEATURE_LABELS[f]).join(", ");
+
+  return (
+    <div className="space-y-6" data-testid="ai-usage-cheap">
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium text-muted-foreground">
+            Wywołania AI w tym miesiącu
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="text-2xl font-bold" data-testid="ai-usage-cheap-counter">
+            {calls} / {limit}
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Wykorzystanie miesięcznego limitu wywołań AI"
+            aria-valuemin={0}
+            aria-valuemax={limit}
+            aria-valuenow={calls}
+            className="h-2 w-full overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className={data.limitReached ? "h-full bg-warning" : "h-full bg-primary"}
+              style={{ width: `${data.limitReached ? 100 : percent}%` }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {calls} / {limit} w tym miesiącu
+          </p>
+        </CardContent>
+      </Card>
+
+      {data.limitReached && (
+        <Card className="border-warning bg-warning/10" data-testid="ai-usage-limit-reached">
+          <CardContent className="py-4 text-sm text-warning">
+            {CHEAP_LIMIT_REACHED_TEXT}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="border-dashed">
+        <CardContent className="py-4">
+          <div className="flex gap-3">
+            <Info className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs text-muted-foreground">
+              <p className="text-sm font-medium text-foreground">Co liczy się do limitu</p>
+              <p>Do limitu liczą się: {featureList}.</p>
+              <p>Poprawianie zdjęć nie liczy się do limitu.</p>
+              <p>Licznik odnawia się 1. dnia każdego miesiąca.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────────
 // Main content (wrapped by ProPlanGate)
 // ────────────────────────────────────────────────────────────
 
 function AIUsageContent() {
   const [period, setPeriod] = useState<string>("month");
   const [data, setData] = useState<UsageResponse | null>(null);
+  const [cheap, setCheap] = useState<CheapUsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,8 +254,14 @@ function AIUsageContent() {
           body?.error ?? `Błąd serwera (${res.status})`,
         );
       }
-      const json: UsageResponse = await res.json();
-      setData(json);
+      const parsed = parseUsageResponse(await res.json());
+      if (parsed.kind === "cheap") {
+        setCheap(parsed.data);
+        setData(null);
+      } else {
+        setData(parsed.data);
+        setCheap(null);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Nie udało się pobrać danych",
@@ -165,22 +305,27 @@ function AIUsageContent() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-primary" />
-            Koszty AI
+            {cheap ? "Zużycie AI" : "Koszty AI"}
           </h1>
           <p className="text-muted-foreground">
-            Monitoring zużycia i szacowane koszty funkcji AI
+            {cheap
+              ? "Miesięczny limit wywołań funkcji AI"
+              : "Monitoring zużycia i szacowane koszty funkcji AI"}
           </p>
         </div>
-        <Select value={period} onValueChange={setPeriod}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="week">Ostatni tydzień</SelectItem>
-            <SelectItem value="month">Ostatni miesiąc</SelectItem>
-            <SelectItem value="year">Ostatni rok</SelectItem>
-          </SelectContent>
-        </Select>
+        {/* Licznik Basic jest miesięczny — wybór okresu dotyczy tylko kosztów */}
+        {!cheap && (
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="week">Ostatni tydzień</SelectItem>
+              <SelectItem value="month">Ostatni miesiąc</SelectItem>
+              <SelectItem value="year">Ostatni rok</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {/* Loading state */}
@@ -207,9 +352,20 @@ function AIUsageContent() {
         </Card>
       )}
 
+      {/* Basic: licznik wywołań */}
+      {cheap && !loading && !error && <CheapUsageView data={cheap} />}
+
       {/* Data loaded */}
       {data && !loading && !error && (
         <div className="space-y-6">
+          {data.limitReached === true && (
+            <Card className="border-warning bg-warning/10" data-testid="ai-usage-limit-reached">
+              <CardContent className="py-4 text-sm text-warning">
+                {AI_BUDGET_EXHAUSTED_MESSAGE}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Summary cards */}
           <div className="grid gap-4 md:grid-cols-3">
             <Card>

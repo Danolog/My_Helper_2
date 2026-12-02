@@ -124,11 +124,9 @@ function ReviewModerationPageInner() {
         setResponseText(data.response);
         toast.success("Odpowiedz AI wygenerowana");
       } else {
-        if (data.code === "PLAN_UPGRADE_REQUIRED") {
-          toast.error("Generowanie odpowiedzi AI wymaga Planu Pro");
-        } else {
-          toast.error(data.error || "Nie udało się wygenerować odpowiedzi");
-        }
+        // Także 403 PLAN_UPGRADE_REQUIRED i 429: tekst serwera rozróżnia brak
+        // subskrypcji, funkcję spoza planu i wykorzystany limit.
+        toast.error(data.error || "Nie udało się wygenerować odpowiedzi");
       }
     } catch {
       toast.error("Wystąpił błąd podczas generowania odpowiedzi");

@@ -390,20 +390,43 @@ describe("GET /api/ai/usage — Basic: licznik x / 100, Pro: budżet", () => {
     reads(BASIC_TRIAL, [...used("search", 30), ...used("photo_caption", 12), ...used("image_enhance", 5)]);
     const { status, body } = await parseResponse(await get());
     expect(status).toBe(200);
-    expect(body).toEqual({ success: true, tier: "cheap", cheapCalls: 42, cheapLimit: 100 });
+    expect(body).toEqual({ success: true, tier: "cheap", cheapCalls: 42, cheapLimit: 100, limitReached: false });
     expectNoUSD(body);
     // Jeden odczyt zużycia: Basic nie dostaje statystyk z kosztami.
     expect(m.raw).toHaveBeenCalledTimes(2);
   });
 
-  it("Basic po wykorzystaniu limitu → nadal 200 (strona zużycia bez limitów)", async () => {
+  it("Basic po wykorzystaniu limitu → nadal 200 (strona zużycia bez limitów), licznik przycięty do limitu", async () => {
     flagOn();
     m.rateCheck.mockResolvedValue({ success: false, reset: 5000 });
     reads(BASIC_TRIAL, used("search", 130));
     const { status, body } = await parseResponse(await get());
     expect(status).toBe(200);
-    expect(body).toEqual({ success: true, tier: "cheap", cheapCalls: 130, cheapLimit: 100 });
+    // Równoległe wywołania przekroczyły 100 — salon widzi 100 / 100, nie 130 / 100.
+    expect(body).toEqual({ success: true, tier: "cheap", cheapCalls: 100, cheapLimit: 100, limitReached: true });
     expect(m.rateCheck).not.toHaveBeenCalled();
+  });
+
+  it("Basic: dokładnie 100 wywołań → limitReached; 99 → jeszcze nie", async () => {
+    flagOn();
+    reads(BASIC_TRIAL, used("search", 100));
+    expect((await parseResponse(await get())).body).toMatchObject({ cheapCalls: 100, limitReached: true });
+    reads(BASIC_TRIAL, used("search", 99));
+    expect((await parseResponse(await get())).body).toMatchObject({ cheapCalls: 99, limitReached: false });
+  });
+
+  it("Basic: sufit USD przed limitem wywołań (Pro→Basic w miesiącu) → limitReached przy 40 / 100, bez USD", async () => {
+    flagOn();
+    // 100 wywołań czatu z czasu planu Pro (3,00 USD = sufit Basic) + 40 tanich.
+    reads(BASIC_TRIAL, [...used("business_chat", 100), ...used("search", 40)]);
+    const { status, body } = await parseResponse(await get());
+    expect(status).toBe(200);
+    expect(body).toEqual({ success: true, tier: "cheap", cheapCalls: 40, cheapLimit: 100, limitReached: true });
+    expectNoUSD(body);
+    // Ta sama reguła co bramka: tanie wywołanie dostaje teraz 429.
+    reads(BASIC_TRIAL, [...used("business_chat", 100), ...used("search", 40)]);
+    const denied = await requireProAI({ feature: "search" });
+    expect((denied as Response).status).toBe(429);
   });
 
   it("Pro → tier full, koszt i budżet miesiąca (8 USD) oraz statystyki okresu", async () => {
@@ -412,7 +435,14 @@ describe("GET /api/ai/usage — Basic: licznik x / 100, Pro: budżet", () => {
     m.raw.mockResolvedValueOnce([{ type: "text", provider: CHAT_PROVIDER_ID, count: 150 }]);
     const { status, body } = await parseResponse(await get());
     expect(status).toBe(200);
-    expect(body).toMatchObject({ success: true, tier: "full", costUSD: 4.5, budgetUSD: 8, period: "month" });
+    expect(body).toMatchObject({
+      success: true,
+      tier: "full",
+      costUSD: 4.5,
+      budgetUSD: 8,
+      limitReached: false,
+      period: "month",
+    });
     expect(body.usage).toEqual([
       expect.objectContaining({ type: "text", provider: CHAT_PROVIDER_ID, count: 150 }),
     ]);
@@ -426,6 +456,15 @@ describe("GET /api/ai/usage — Basic: licznik x / 100, Pro: budżet", () => {
     m.raw.mockResolvedValueOnce([]);
     const { body } = await parseResponse(await get());
     expect(body).toMatchObject({ tier: "full", costUSD: 0, budgetUSD: 5 });
+  });
+
+  it("Pro: budżet miesiąca wykorzystany → 200 z limitReached: true", async () => {
+    flagOn();
+    reads(PRO_ACTIVE, used("business_chat", 267)); // 8,01 USD
+    m.raw.mockResolvedValueOnce([]);
+    const { status, body } = await parseResponse(await get());
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ tier: "full", budgetUSD: 8, limitReached: true });
   });
 
   it("flaga zamknięta → 403 AI_DISABLED", async () => {

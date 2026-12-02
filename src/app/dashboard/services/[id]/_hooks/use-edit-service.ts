@@ -149,7 +149,9 @@ export function useEditService({
       const data = await res.json();
 
       if (res.status === 403 && data.code === "PLAN_UPGRADE_REQUIRED") {
-        toast.error(AI_ACCESS_REQUIRED_MESSAGE);
+        // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
+        // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
+        toast.error(data.error || AI_ACCESS_REQUIRED_MESSAGE);
         return;
       }
 

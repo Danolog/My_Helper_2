@@ -37,6 +37,8 @@ import {
   useVisitSummaryAvailability,
 } from "@/components/appointments/visit-summary-availability";
 import { RoleProvider } from "@/components/dashboard/role-provider";
+import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
+import { AI_PRO_ONLY_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import {
   AI_VISIT_SUMMARY_DISABLED,
   AI_VISIT_SUMMARY_DISABLED_MESSAGE,
@@ -271,6 +273,30 @@ describe.each(DIALOGS)("%s — właściciel",(_name, renderButton) => {
       expect(button).toBeDisabled();
       expect(screen.queryByText(VISIT_SUMMARY_GENERATE_NOTICE)).not.toBeInTheDocument();
     });
+  });
+
+  it("403 PLAN_UPGRADE_REQUIRED (Basic, funkcja Pro) — toast z tekstem serwera o planie, nie o subskrypcji", async () => {
+    routeFetch(
+      optionResponse(true),
+      jsonResponse(403, { code: "PLAN_UPGRADE_REQUIRED", error: AI_PRO_ONLY_MESSAGE })
+    );
+    const button = await renderButton(role);
+    await waitFor(() => expect(button).toBeEnabled());
+
+    fireEvent.click(button);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(AI_PRO_ONLY_MESSAGE));
+    expect(toast.error).not.toHaveBeenCalledWith(AI_ACCESS_REQUIRED_MESSAGE);
+  });
+
+  it("403 PLAN_UPGRADE_REQUIRED bez tekstu serwera — stały komunikat o dostępie", async () => {
+    routeFetch(optionResponse(true), jsonResponse(403, { code: "PLAN_UPGRADE_REQUIRED" }));
+    const button = await renderButton(role);
+    await waitFor(() => expect(button).toBeEnabled());
+
+    fireEvent.click(button);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(AI_ACCESS_REQUIRED_MESSAGE));
   });
 
   it("błąd odczytu opcji — przycisk nieaktywny z informacją", async () => {

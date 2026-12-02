@@ -109,9 +109,9 @@ export function BannerGenerator() {
       if (data.success && data.bannerUrl) {
         setBanner({ url: data.bannerUrl, prompt: data.prompt ?? title });
         toast.success("Baner wygenerowany!");
-      } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
-        toast.error("Generowanie banerów dostępne tylko w Planie Pro");
       } else {
+        // Także 403 PLAN_UPGRADE_REQUIRED i 429: tekst serwera rozróżnia brak
+        // subskrypcji, funkcję spoza planu i wykorzystany limit.
         toast.error(data.error ?? "Nie udało się wygenerować baneru");
       }
     } catch {
