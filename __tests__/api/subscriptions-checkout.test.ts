@@ -1456,6 +1456,9 @@ describe("POST /api/subscriptions/checkout", () => {
       expectNoWrites();
     }
 
+    // Celowy wyzwalacz: zaczerwieni się, gdy ktoś otworzy zakup planu. Otwarcie
+    // zakupu = świadoma zmiana tego testu w pełnym procesie płatności (Leo,
+    // Ethan, Ryan), a nie jego usunięcie.
     it("prawdziwy isPlanPurchaseOpen() zwraca false (zakup dziś zamknięty)", async () => {
       const actual = await vi.importActual<typeof import("@/lib/features")>("@/lib/features");
       expect(actual.isPlanPurchaseOpen()).toBe(false);
