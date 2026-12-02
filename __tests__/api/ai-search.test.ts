@@ -13,9 +13,11 @@
  * - Happy path (successful search with results, usage tracked once)
  * - Fallback (422, plain search in the panel) when the answer is truncated by
  *   the output limit, blocked, not JSON or not a valid intent; the raw model
- *   answer never reaches the log
- * - Model errors (502 provider error, 503 missing configuration)
- * - Server error handling (500 for database errors)
+ *   answer never reaches the log. Każda taka odpowiedź modelu zużywa limit:
+ *   jeden wiersz z `outcome: "unusable"`, zapisany przed zapytaniem do bazy.
+ * - Model errors (502 provider error, 503 missing configuration); 5xx, 429
+ *   dostawcy i limit czasu bez zapisu zużycia (model nie odpowiedział)
+ * - Server error handling (500 for database errors, zużycie zapisane)
  *
  * Mutacje kontrolne: usunięta obsługa `finishReason === "length"` → czerwony
  * test „answer truncated by the output limit”; `responseText` w logu →
@@ -319,7 +321,7 @@ describe("POST /api/ai/search", () => {
     expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
     expect(model.doGenerateCalls[0]!.maxOutputTokens).toBe(300);
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
-    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search");
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search", { outcome: "ok" });
   });
 
   describe("prompt sent to the model", () => {
@@ -516,15 +518,21 @@ describe("POST /api/ai/search", () => {
     });
   });
 
-  it("should return 422 when AI intent parse fails", async () => {
+  it("should return 422 when AI intent parse fails (parsedIntent null), usage recorded once", async () => {
     setupAuthenticatedPro();
     useModel(textModel("Przepraszam, nie rozumiem tego zapytania."));
 
     const { status, body } = await parseResponse(await postSearch("pokaz mi cos ciekawego"));
 
     expect(status).toBe(422);
-    expect(body.error).toContain(FALLBACK_ERROR);
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(body).toEqual({
+      error: "Nie udalo sie zinterpretowac zapytania. Sprobuj inaczej sformulowac.",
+    });
+    // Model odpowiedział, więc wywołanie zużywa limit; w metadanych sam wynik.
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search", { outcome: "unusable" });
+    expect(mockDbSelect).not.toHaveBeenCalled();
   });
 
   it("should return 422 when AI returns invalid intent structure", async () => {
@@ -551,10 +559,11 @@ describe("POST /api/ai/search", () => {
     expect(status).toBe(422);
     expect(body.error).toContain(FALLBACK_ERROR);
     expect(mockDbSelect).not.toHaveBeenCalled();
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search", { outcome: "unusable" });
   });
 
-  it("should fall back (422) when the answer is blocked by the provider content filter", async () => {
+  it("should fall back (422) when the answer is blocked by the provider content filter, usage recorded", async () => {
     setupAuthenticatedPro();
     useModel(textModel("", "content-filter"));
 
@@ -563,6 +572,8 @@ describe("POST /api/ai/search", () => {
     expect(status).toBe(422);
     expect(body.error).toContain(FALLBACK_ERROR);
     expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search", { outcome: "unusable" });
   });
 
   it("raw model answer is not logged when it cannot be parsed", async () => {
@@ -675,6 +686,22 @@ describe("POST /api/ai/search", () => {
       expect(everythingLogged()).not.toContain("znacznik");
     });
 
+    it.each([
+      ["503 dostawcy", () => providerError(503, "UNAVAILABLE"), 502, "AI_PROVIDER_ERROR"],
+      ["429 dostawcy", () => providerError(429, "RESOURCE_EXHAUSTED"), 503, "AI_PROVIDER_BUSY"],
+      ["limit czasu", () => new DOMException("The operation timed out.", "TimeoutError"), 502, "AI_PROVIDER_ERROR"],
+    ])("%s → bez odpowiedzi modelu: kod jak dotąd, bez zapisu zużycia", async (_label, error, status, code) => {
+      setupAuthenticatedPro();
+      useModel(failingModel(error()));
+
+      const { status: actual, body } = await parseResponse(await postSearch("wizyty na jutro"));
+
+      expect(actual).toBe(status);
+      expect(body.code).toBe(code);
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(mockDbSelect).not.toHaveBeenCalled();
+    });
+
     it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, model not called", async () => {
       setupAuthenticatedPro();
       vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
@@ -701,7 +728,9 @@ describe("POST /api/ai/search", () => {
 
     expect(status).toBe(500);
     expect(body.error).toContain("Blad podczas wyszukiwania");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    // Błąd bazy po odpowiedzi modelu: wywołanie już zapisane (przed zapytaniem).
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "search", { outcome: "ok" });
   });
 
   it("database error log has only errorName and code, not the query parameters", async () => {

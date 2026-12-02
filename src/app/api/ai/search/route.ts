@@ -1,10 +1,7 @@
 import { z } from "zod";
 import { aiErrorResponse, getChatModel, type ChatModel } from "@/lib/ai/model";
-import {
-  requireProAI,
-  isProAIError,
-  trackAIUsage,
-} from "@/lib/ai/helpers";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
+import { requireProAI, isProAIError } from "@/lib/ai/helpers";
 import {
   parseSearchIntent,
   searchByIntent,
@@ -68,9 +65,16 @@ export async function POST(req: Request) {
   // Ask AI to parse the natural language query into a structured intent.
   // Błąd dostawcy → kod AI_* z polskim tekstem; panel przy każdej odpowiedzi
   // innej niż 200 zostaje przy zwykłym wyszukiwaniu, bez komunikatu.
+  // Zużycie zapisane zaraz po odpowiedzi modelu, także przy intencji `null`,
+  // przed 422/400 i zapytaniem do bazy: każda odpowiedź modelu zużywa limit.
   let parsedIntent: Awaited<ReturnType<typeof parseSearchIntent>>;
   try {
-    parsedIntent = await parseSearchIntent(model, query);
+    parsedIntent = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      () => parseSearchIntent(model, query),
+      { isUsable: (intent) => intent !== null },
+    );
   } catch (error) {
     return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
@@ -94,8 +98,6 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-
-    void trackAIUsage(salonId, AI_FEATURE);
 
     return Response.json({
       success: true,

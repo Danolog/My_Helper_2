@@ -200,7 +200,7 @@ describe("POST /api/ai/content/generate-description", () => {
     expect(mockGetChatModel).toHaveBeenCalledTimes(1);
     expect(model.doGenerateCalls).toHaveLength(1);
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
-    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "generate_description");
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "generate_description", { outcome: "ok" });
   });
 
   it("sends the service name and context to the model, without own thinking options", async () => {
@@ -321,7 +321,7 @@ describe("POST /api/ai/content/generate-description", () => {
     });
   });
 
-  it("should return 500 with the route's text when the model returns no text", async () => {
+  it("should return 500 with the route's text when the model returns no text, usage recorded", async () => {
     setupAuthenticatedPro();
     useModel(textModel("   "));
 
@@ -329,7 +329,20 @@ describe("POST /api/ai/content/generate-description", () => {
 
     expect(status).toBe(500);
     expect(body.error).toBe("AI nie wygenerowalo opisu. Sprobuj ponownie.");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "generate_description", { outcome: "unusable" });
+  });
+
+  it("answer cut by the output limit → 200 as before, usage recorded once", async () => {
+    setupAuthenticatedPro();
+    useModel(textModel(DESCRIPTION, "length"));
+
+    const { status, body } = await parseResponse(await postDescription());
+
+    expect(status).toBe(200);
+    expect(body).toEqual({ success: true, description: DESCRIPTION });
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "generate_description", { outcome: "ok" });
   });
 
   describe("model errors", () => {
@@ -374,6 +387,22 @@ describe("POST /api/ai/content/generate-description", () => {
       expect(mockTrackAIUsage).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ["503 dostawcy", () => providerError(503, "UNAVAILABLE"), 502, "AI_PROVIDER_ERROR"],
+      ["429 dostawcy", () => providerError(429, "RESOURCE_EXHAUSTED"), 503, "AI_PROVIDER_BUSY"],
+      ["limit czasu", () => new DOMException("The operation timed out.", "TimeoutError"), 502, "AI_PROVIDER_ERROR"],
+    ])("%s → bez odpowiedzi modelu: kod jak dotąd, bez zapisu zużycia", async (_label, error, status, code) => {
+      setupAuthenticatedPro();
+      useModel(failingModel(error()));
+
+      const { status: actual, body } = await parseResponse(await postDescription());
+
+      expect(actual).toBe(status);
+      expect(body.code).toBe(code);
+      expect(model.doGenerateCalls).toHaveLength(1);
+      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    });
+
     it("missing GOOGLE_VERTEX_PROJECT → 503 AI_UNAVAILABLE, no usage recorded, model not called", async () => {
       setupAuthenticatedPro();
       vi.stubEnv("GOOGLE_VERTEX_PROJECT", "");
@@ -389,7 +418,7 @@ describe("POST /api/ai/content/generate-description", () => {
       expect(model.doGenerateCalls).toHaveLength(0);
     });
 
-    it("answer blocked by the provider content filter → 422 AI_RESPONSE_BLOCKED", async () => {
+    it("answer blocked by the provider content filter → 422 AI_RESPONSE_BLOCKED, usage recorded", async () => {
       setupAuthenticatedPro();
       useModel(textModel("", "content-filter"));
 
@@ -400,7 +429,8 @@ describe("POST /api/ai/content/generate-description", () => {
         error: AI_ERROR_MESSAGES.AI_RESPONSE_BLOCKED,
         code: "AI_RESPONSE_BLOCKED",
       });
-      expect(mockTrackAIUsage).not.toHaveBeenCalled();
+      expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+      expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "generate_description", { outcome: "unusable" });
     });
   });
 });

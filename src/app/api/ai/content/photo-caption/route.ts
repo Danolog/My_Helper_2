@@ -8,11 +8,11 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
 import {
   requireProAI,
   isProAIError,
   getSalonContext,
-  trackAIUsage,
 } from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import { logger } from "@/lib/logger";
@@ -228,16 +228,24 @@ Podpis jest publiczny, więc:
   const userMessage = `Wygeneruj podpis do zdjęcia na podstawie danych:\n\n${wrapUntrustedData(PHOTO_DATA_TAG, photoContextParts.join("\n"))}\n\nOdpowiedz samym tekstem podpisu, bez dodatkowych komentarzy.`;
 
   // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  // Zużycie zapisane po każdej odpowiedzi modelu (także zablokowanej i pustej).
   let caption: string;
   try {
-    const result = await generateText({
-      model,
-      system: systemPrompt,
-      prompt: userMessage,
-      maxOutputTokens: 1000,
-    });
-    assertUsableFinish(result.finishReason);
-    caption = result.text.trim();
+    caption = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const result = await generateText({
+          model,
+          system: systemPrompt,
+          prompt: userMessage,
+          maxOutputTokens: 1000,
+        });
+        assertUsableFinish(result.finishReason);
+        return result.text.trim();
+      },
+      { isUsable: (text) => text.length > 0 },
+    );
   } catch (error) {
     return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
@@ -255,8 +263,6 @@ Podpis jest publiczny, więc:
     "g"
   );
   const hashtags = caption.match(hashtagRegex) || [];
-
-  void trackAIUsage(salonId, AI_FEATURE);
 
   return Response.json({
     success: true,
