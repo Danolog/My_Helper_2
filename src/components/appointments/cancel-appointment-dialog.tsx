@@ -148,9 +148,17 @@ export function CancelAppointmentDialog({
         // RF3: toast zależny od wyniku zwrotu; nieudany zwrot bez auto-zamknięcia.
         const notice = salonCancelToast(data.cancellationDetails);
         if (notice.kind === "error") {
-          toast.error(notice.title, { description: notice.description, duration: notice.duration });
+          toast.error(notice.title, {
+            description: notice.description,
+            duration: notice.duration,
+            closeButton: notice.closeButton,
+          });
         } else if (notice.kind === "warning") {
-          toast.warning(notice.title, { description: notice.description, duration: notice.duration });
+          toast.warning(notice.title, {
+            description: notice.description,
+            duration: notice.duration,
+            closeButton: notice.closeButton,
+          });
         } else {
           toast.success(notice.title, notice.description ? { description: notice.description } : undefined);
         }

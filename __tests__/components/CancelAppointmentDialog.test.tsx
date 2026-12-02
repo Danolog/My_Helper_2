@@ -156,6 +156,7 @@ describe("CancelAppointmentDialog (RF3)", () => {
       expect(toastError).toHaveBeenCalledWith(REFUND_FAILED_TOAST_TITLE, {
         description: refundFailedToastDescription(50),
         duration: Infinity,
+        closeButton: true,
       })
     );
     expect(toastSuccess).not.toHaveBeenCalled();
@@ -411,6 +412,7 @@ describe("CancelAppointmentDialog — powiadomienie klienta o odwołaniu", () =>
       expect(toastWarning).toHaveBeenCalledWith(CANCELLED_TOAST_TITLE, {
         description: CLIENT_NOT_NOTIFIED_TEXT,
         duration: Infinity,
+        closeButton: true,
       })
     );
     expect(toastSuccess).not.toHaveBeenCalled();
@@ -492,6 +494,7 @@ describe("CancelAppointmentDialog — SMS z telefonu salonu po odwołaniu", () =
     expect(toastError).toHaveBeenCalledWith(REFUND_FAILED_TOAST_TITLE, {
       description: refundFailedToastDescription(50),
       duration: Infinity,
+      closeButton: true,
     });
     expect(toastPlain).toHaveBeenCalledTimes(1);
   });
