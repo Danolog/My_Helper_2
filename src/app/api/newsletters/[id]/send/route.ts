@@ -53,9 +53,9 @@ export async function POST(
     return Response.json({ error: "Salon not found" }, { status: 404 });
   }
 
-  // Strażnik musi stać tutaj, nie w sendEmail: wysyłka niżej celowo pomija
-  // salonId (audyt zbiorczy w notifications), więc blokada w sendEmail
-  // nie rozpoznałaby salonu demo. Bez zapisu sentAt — nic nie wyszło.
+  // Strażnik przed odczytem i wysyłką: salon demo nie czyta odbiorców i nie
+  // zapisuje sentAt, bo nic nie wychodzi. Blokada w sendEmail (salonId niżej)
+  // jest drugą linią. Bez zapisu sentAt — nic nie wyszło.
   if (isDemoSalon(salonId)) {
     return Response.json(
       {
@@ -172,10 +172,12 @@ export async function POST(
       const fullName = `${recipient.firstName} ${recipient.lastName}`;
       const email = recipient.email || "";
 
-      // No salonId here on purpose: the notifications audit trail for the whole
-      // batch is inserted transactionally below, not per-recipient in sendEmail.
+      // salonId dla blokady salonu demo w sendEmail; wpis w notifications robi
+      // trasa zbiorczo w transakcji niżej, więc sendEmail go nie zapisuje.
       const result = await sendEmail({
         to: email,
+        salonId,
+        recordNotification: false,
         subject: newsletter.subject,
         html: newsletterHtml,
         text: newsletter.content,

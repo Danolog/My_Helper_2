@@ -114,7 +114,10 @@ describe("POST /api/newsletters/[id]/send — salon demo", () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({ success: true, sentCount: 1, failedCount: 0 });
     expect(h.sendEmail).toHaveBeenCalledTimes(1);
-    expect(h.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "anna@example.com" }));
+    // salonId dla blokady demo w sendEmail; wpis w notifications robi trasa zbiorczo (jeden insert niżej).
+    expect(h.sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "anna@example.com", salonId: OTHER_SALON_ID, recordNotification: false })
+    );
     expect(h.raw).toHaveBeenCalledWith(OTHER_SALON_ID);
     expect(h.insertValues).toHaveBeenCalledTimes(1);
     expect(h.updateSet).toHaveBeenCalledWith(expect.objectContaining({ recipientsCount: 1 }));

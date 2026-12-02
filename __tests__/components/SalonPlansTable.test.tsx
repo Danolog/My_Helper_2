@@ -1,7 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { SalonPlansTable, isTrialExpired, type SalonPlanRow } from "@/components/admin/salon-plans-table";
+import {
+  DEMO_SALON_PLAN_LOCKED,
+  SalonPlansTable,
+  disabledReason,
+  isTrialExpired,
+  type SalonPlanRow,
+} from "@/components/admin/salon-plans-table";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 
 const { mockMutationFetch } = vi.hoisted(() => ({ mockMutationFetch: vi.fn() }));
 
@@ -185,5 +192,34 @@ describe("SalonPlansTable — zmiana planu", () => {
     fireEvent.click(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Nie udało się zmienić planu"));
+  });
+});
+
+// Salon demo: znacznik i wyłączony przycisk; trasa odpowiada wtedy 409 DEMO_SALON
+// (__tests__/api/admin-salon-plans.test.ts).
+describe("SalonPlansTable — salon demo", () => {
+  it("wiersz demo: znacznik „Demo”, podpis i wyłączony przycisk; zwykły salon bez znacznika", () => {
+    render(
+      <SalonPlansTable
+        initialRows={[makeRow({ id: DEMO_SALON_ID, name: "Pracownia Urody Lena", plan: "pro", status: "active" }), makeRow()]}
+      />
+    );
+    expect(rowOf(DEMO_SALON_ID).getByText("Demo")).toBeInTheDocument();
+    expect(rowOf(DEMO_SALON_ID).getByText(DEMO_SALON_PLAN_LOCKED)).toBeInTheDocument();
+    expect(rowOf(DEMO_SALON_ID).getByRole("button")).toBeDisabled();
+    expect(rowOf("s-basic").queryByText("Demo")).not.toBeInTheDocument();
+    expect(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" })).toBeEnabled();
+  });
+
+  it("kliknięcie wyłączonego przycisku demo nie wysyła żądania", () => {
+    render(<SalonPlansTable initialRows={[makeRow({ id: DEMO_SALON_ID, plan: "pro" })]} />);
+    fireEvent.click(rowOf(DEMO_SALON_ID).getByRole("button"));
+    expect(mockMutationFetch).not.toHaveBeenCalled();
+  });
+
+  it("disabledReason: demo także przy id wielkimi literami i bez subskrypcji (demo ma pierwszeństwo)", () => {
+    expect(disabledReason(makeRow({ id: DEMO_SALON_ID.toUpperCase(), plan: "pro" }))).toBe(DEMO_SALON_PLAN_LOCKED);
+    expect(disabledReason(makeRow({ id: DEMO_SALON_ID, plan: null }))).toBe(DEMO_SALON_PLAN_LOCKED);
+    expect(disabledReason(makeRow())).toBeNull();
   });
 });

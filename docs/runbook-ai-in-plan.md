@@ -41,11 +41,13 @@ Jak działa limit (stan kodu): `requireProAI()` (`src/lib/ai/gate.ts`) woła `ch
    JOIN subscription_plans p ON p.id = s.plan_id
    WHERE p.slug = 'pro'
      AND s.status = 'trialing'
-     AND s.trial_ends_at > (now() AT TIME ZONE 'UTC');
+     AND s.trial_ends_at > (now() AT TIME ZONE 'UTC')
+     -- Bez salonu demo: DEMO_SALON_ID z src/lib/demo-salon.ts (stała, nie dane klienta).
+     AND s.salon_id <> '00000000-0000-4000-8000-d00000000001'::uuid;
    ROLLBACK;
    ```
 
-   Do sesji głównej trafia tylko liczba. Darek zatwierdza kwotę miesięczną (liczba × 8 USD) przed włączeniem; nowe okresy próbne Pro po włączeniu powiększają ją bez kolejnej zgody, więc kwotę sprawdzamy ponownie przy każdym przeglądzie kosztów. Po otwarciu zakupu (`isPlanPurchaseOpen() = true`) do kosztu dolicza się też płacące salony Pro (status poza okresem próbnym z pełnym dostępem), więc wzór „liczba triali × 8 USD” przestaje wystarczać.
+   Salon demonstracyjny jest wykluczony jawnie: ma plan Pro i zużywa AI na pokazach, ale to koszt pokazów, liczony osobno (jeden salon, do 8 USD/mies.), a nie koszt okresów próbnych. Do sesji głównej trafia tylko liczba. Darek zatwierdza kwotę miesięczną (liczba × 8 USD) przed włączeniem; nowe okresy próbne Pro po włączeniu powiększają ją bez kolejnej zgody, więc kwotę sprawdzamy ponownie przy każdym przeglądzie kosztów. Po otwarciu zakupu (`isPlanPurchaseOpen() = true`) do kosztu dolicza się też płacące salony Pro (status poza okresem próbnym z pełnym dostępem), więc wzór „liczba triali × 8 USD” przestaje wystarczać.
 
 2. **`AI_MONTHLY_BUDGET_USD` — świadomie ustawić albo świadomie zostawić pustą.** Zmienna repo (`vars.AI_MONTHLY_BUDGET_USD`), przekazywana do usługi przez `deploy-cloud-run.yml`. Działanie w kodzie (`getPlanAIBudgetLimits()`): jest **sufitem awaryjnym** budżetu USD każdego salonu, limit = min(budżet planu, zmienna). Pusta, nieliczbowa albo ujemna = brak sufitu, działa sam limit planu (Basic 3 USD, Pro 8 USD). Nie podnosi limitu planu (np. 20 nie da Pro 20 USD) i nie zmienia limitu 100 wywołań Basic. Wartość `0` blokuje AI wszystkim salonom (429) mimo `AI_IN_PLAN=on`; to nie jest „brak sufitu”. Wartość domyślna 20 USD z `getAIBudgetLimits()` dotyczy tylko wywołań bez planu — dziś żadna trasa tak nie woła. Sprawdzenie: `gh variable get AI_MONTHLY_BUDGET_USD --repo Danolog/My_Helper_2`. Zmiana idzie tą samą drogą co `AI_IN_PLAN` (najpierw vars, potem wdrożenie).
 
@@ -61,7 +63,9 @@ Jak działa limit (stan kodu): `requireProAI()` (`src/lib/ai/gate.ts`) woła `ch
      count(*) FILTER (
        WHERE settings_json -> 'aiVisitSummary' ->> 'enabled' = 'true'
      ) AS wlaczone_dowolna_wersja
-   FROM salons;
+   FROM salons
+   -- Bez salonu demo: DEMO_SALON_ID z src/lib/demo-salon.ts (stała, nie dane klienta).
+   WHERE id <> '00000000-0000-4000-8000-d00000000001'::uuid;
    ROLLBACK;
    ```
 

@@ -132,9 +132,9 @@ function reminderPush(salonId: string) {
   });
 }
 
-// E-mail do klientki z salonId (jak faktura). Newsletter salonId nie przekazuje,
-// więc tej blokady nie dotyczy: jego strażnik i test są w trasie
-// (__tests__/api/newsletters-send-demo.test.ts).
+// E-mail do klientki z salonId (jak faktura). Newsletter przekazuje salonId
+// z recordNotification: false (test niżej); jego 409 przed odczytem odbiorców
+// sprawdza __tests__/api/newsletters-send-demo.test.ts.
 function clientEmail(salonId: string) {
   return sendEmail({ to: GUEST_EMAIL, subject: "Twoja faktura", html: "<p>Faktura w załączniku</p>", salonId });
 }
@@ -209,7 +209,21 @@ describe("E-mail — salon demo", () => {
     expect(h.insert).not.toHaveBeenCalled();
   });
 
-  it("e-mail konta (bez salonId) wychodzi normalnie — właścicielka demo dostaje reset hasła", async () => {
+  it("e-mail jak z newslettera (salonId demo, recordNotification: false): też bez dostawcy", async () => {
+    const result = await sendEmail({
+      to: GUEST_EMAIL,
+      subject: "Newsletter",
+      html: "<p>x</p>",
+      salonId: DEMO_SALON_ID,
+      recordNotification: false,
+    });
+
+    expect(result).toEqual({ success: false, error: EMAIL_DEMO_SALON_ERROR, skipped: "demo_salon" });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it("e-mail konta (salonId: null) wychodzi normalnie — właścicielka demo dostaje reset hasła", async () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ id: "email-1" }), { status: 200 }));
     const result = await sendPasswordResetEmail({ to: "wlascicielka@example.com", url: "https://app.example.com/r" });
 

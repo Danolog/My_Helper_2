@@ -10,6 +10,7 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET, POST } from "@/app/api/admin/salon-plans/route";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { createMockRequest } from "./helpers";
 import type { SQL } from "drizzle-orm";
 
@@ -385,6 +386,45 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
     expect(status).toBe(500);
     expect(body).toEqual({ success: false, error: "Nie udało się zmienić planu" });
     expect(f.committed).toEqual([]);
+  });
+
+  it.each([
+    ["id salonu demo", DEMO_SALON_ID],
+    ["id salonu demo wielkimi literami", DEMO_SALON_ID.toUpperCase()],
+  ])("409 DEMO_SALON: %s → bez transakcji, odczytu, zapisu i śladu zmiany", async (_n, salonId) => {
+    queueHappyPath();
+
+    const { status, body } = await post({ salonId, plan: "basic" });
+
+    expect(status).toBe(409);
+    expect(body).toEqual({
+      success: false,
+      code: "DEMO_SALON",
+      error: "Salon demonstracyjny ma stały plan, zmiana jest wyłączona",
+    });
+    expect(f.state.transactions).toBe(0);
+    expect(f.log).toEqual([]);
+    expect(subWrites()).toEqual([]);
+    expect(h.logger.info).not.toHaveBeenCalledWith("[Admin] Salon plan changed", expect.anything());
+  });
+
+  it.each([
+    ["401 bez sesji", null, 401],
+    ["403 dla właściciela spoza ADMIN_EMAILS", { user: OWNER }, 403],
+  ] as const)("salon demo: %s — dostęp sprawdzany przed blokadą demo", async (_n, session, expected) => {
+    h.getSession.mockResolvedValue(session);
+
+    const { status, body } = await post({ salonId: DEMO_SALON_ID, plan: "basic" });
+
+    expect(status).toBe(expected);
+    expect(body.code).not.toBe("DEMO_SALON");
+    expect(f.state.transactions).toBe(0);
+  });
+
+  it("salon demo: 400 przy złym planie — walidacja przed blokadą demo", async () => {
+    const { status } = await post({ salonId: DEMO_SALON_ID, plan: "enterprise" });
+    expect(status).toBe(400);
+    expect(f.state.transactions).toBe(0);
   });
 
   it.each(["40P01", "55P03"])("503: %s przy blokadzie → LOCK_BUSY, bez odczytu i zapisu", async (code) => {

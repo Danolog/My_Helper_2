@@ -1,0 +1,179 @@
+/**
+ * Strażnik publicznych zapisów w salonie demo.
+ *
+ * Salon demo jest na produkcji z publicznym linkiem, a jego kartotekę
+ * pokazujemy innym właścicielkom. Każda trasa zapisu dostępna dla gościa albo
+ * klienta portalu musi więc odmawiać salonowi demo (409 `DEMO_SALON`,
+ * `isDemoSalon` + `demoSalonRefusal`) albo mieć wyjątek z uzasadnieniem niżej.
+ *
+ * Test czyta pliki tras (`src/app/api/**\/route.ts`) i wybiera kandydatki:
+ * eksport POST/PUT/PATCH/DELETE (funkcja albo `export const X = …`), gdy trasa
+ * - wpuszcza gościa (`getOptionalSession`, `withApiHandler` z `auth: "none"`),
+ * - leży pod `/api/client/` (portal klienta), albo
+ * - nie bierze salonu z sesji (`getSalonContext`, `requireSalonStaff`,
+ *   `getUserSalon`/`getUserSalonId`, administrator, cron).
+ *
+ * Heurystyka nie musi być doskonała: ma zmusić autora nowej trasy do
+ * świadomej decyzji. Nowa kandydatka spoza obu list = czerwony test.
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/** Trasy zapisu, które odpowiadają salonowi demo 409 `DEMO_SALON`. */
+const GUARDED: Record<string, string> = {
+  "POST /api/appointments": "rezerwacja gościa i klienta portalu; personel salonu demo (sesja) przechodzi",
+  "POST /api/deposits/blik-booking": "rezerwacja z zadatkiem BLIK; personel salonu demo przechodzi",
+  "POST /api/deposits/create-session": "rezerwacja z zadatkiem online; personel salonu demo przechodzi",
+  "POST /api/client/waiting-list": "zapis na listę oczekujących tworzy kartę klienta z e-mailem konta",
+  "POST /api/client/waiting-list/[id]": "przyjęcie terminu z listy tworzy wizytę (odrzucenie przechodzi)",
+  "POST /api/client/appointments/[id]/review": "opinia klienta o wizycie",
+};
+
+/** Kandydatki bez blokady demo — każda z uzasadnieniem, dlaczego jej nie potrzebuje. */
+const EXCEPTIONS: Record<string, string> = {
+  "POST /api/client/appointments/[id]/cancel":
+    "działa tylko na wizycie przypisanej do konta i nie tworzy danych; w demo takiej wizyty nie da się mieć",
+  "DELETE /api/client/waiting-list/[id]": "usuwa wpis konta, nie tworzy danych osobowych",
+  "POST /api/favorites/salons": "zapisuje dane konta (ulubione), nie dane salonu",
+  "DELETE /api/favorites/salons": "usuwa dane konta (ulubione), nie dane salonu",
+  "POST /api/deposits/confirm": "symulator tylko lokalnie; na hostingu i w produkcji 404",
+  "POST /api/stripe/webhook": "zdarzenia Stripe z podpisem, bez danych od gościa",
+  "POST /api/register-subscription": "właściciel salonu (ownerId z sesji), nie gość",
+  "PUT /api/salons/[id]": "edycja salonu tylko przez właściciela (ownerId z sesji)",
+  "PUT /api/salons/[id]/slug": "tylko właściciel salonu (ownerId z sesji)",
+  "PUT /api/salons/[id]/loyalty-settings": "tylko właściciel salonu (ownerId z sesji)",
+  "PUT /api/salons/[id]/birthday-settings": "tylko właściciel salonu (ownerId z sesji)",
+  "PUT /api/salons/[id]/notification-type-settings": "tylko właściciel salonu (ownerId z sesji)",
+  "PUT /api/salons/[id]/we-miss-you-settings": "tylko właściciel salonu (ownerId z sesji)",
+  "PUT /api/salons/[id]/modules": "tylko właściciel salonu (ownerId z sesji)",
+  "POST /api/gallery/upload": "plik zalogowanego użytkownika, bez zapisu w danych salonu",
+  "POST /api/push/subscribe": "subskrypcja push urządzenia konta",
+  "POST /api/push/unsubscribe": "subskrypcja push urządzenia konta",
+  "POST /api/push/test": "test push na własne urządzenie; wysyłka w salonie demo i tak pominięta (lib/push.ts)",
+  "POST /api/ai/search": "salon z sesji przez requireProAI",
+  "POST /api/ai/image/enhance": "salon z sesji przez requireProAI",
+  "POST /api/ai/business/chat": "salon z sesji przez requireProAI",
+};
+
+const API_DIR = join(process.cwd(), "src/app/api");
+
+const MUTATION_EXPORT =
+  /export\s+(?:async\s+function\s+|function\s+|const\s+)(POST|PUT|PATCH|DELETE)\b/g;
+const GUEST_ENTRY = /getOptionalSession\(|auth:\s*"none"/;
+const SESSION_SALON =
+  /\b(?:getSalonContext|requireSalonStaff|getUserSalon|getUserSalonId|requirePlatformAdmin|requireAdmin|requireCronSecret)\s*\(|auth:\s*"cron"/;
+
+/** Metody zapisu eksportowane przez plik trasy. */
+function mutationMethods(source: string): string[] {
+  return [...source.matchAll(MUTATION_EXPORT)].map((m) => m[1]!);
+}
+
+/** Czy trasa zapisu jest kandydatką na publiczny zapis (zob. opis pliku). */
+function isPublicWriteCandidate(apiPath: string, source: string): boolean {
+  if (mutationMethods(source).length === 0) return false;
+  if (GUEST_ENTRY.test(source)) return true;
+  if (apiPath.startsWith("/api/client/")) return true;
+  return !SESSION_SALON.test(source);
+}
+
+interface RouteFile {
+  file: string;
+  /** Ścieżka API z nawiasami segmentów dynamicznych, np. `/api/client/waiting-list/[id]`. */
+  path: string;
+}
+
+function listRouteFiles(dir: string = API_DIR): RouteFile[] {
+  const out: RouteFile[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...listRouteFiles(full));
+    else if (name === "route.ts") {
+      const rel = relative(API_DIR, dir).split(sep).join("/");
+      out.push({ file: full, path: rel ? `/api/${rel}` : "/api" });
+    }
+  }
+  return out;
+}
+
+/** Kandydatki jako `METODA /ścieżka` z treścią pliku. */
+function candidates(): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const route of listRouteFiles()) {
+    const source = readFileSync(route.file, "utf8");
+    if (!isPublicWriteCandidate(route.path, source)) continue;
+    for (const method of mutationMethods(source)) out.set(`${method} ${route.path}`, source);
+  }
+  return out;
+}
+
+describe("heurystyka kandydatek (źródła syntetyczne)", () => {
+  it("trasa bez salonu z sesji z POST → kandydatka", () => {
+    const src = "export async function POST(req: Request) { await requireAuth(); await db.insert(x); }";
+    expect(isPublicWriteCandidate("/api/nowa", src)).toBe(true);
+  });
+
+  it("wejście gościa wygrywa z salonem z sesji (rezerwacja: personel i gość w jednej trasie)", () => {
+    const src = "export async function POST() { await getOptionalSession(); await getSalonContext(); }";
+    expect(isPublicWriteCandidate("/api/rezerwacja", src)).toBe(true);
+  });
+
+  it("withApiHandler z auth: \"none\" i `export const` → kandydatka", () => {
+    const src = 'export const PATCH = withApiHandler({ auth: "none" }, async () => { await getUserSalonId(); });';
+    expect(isPublicWriteCandidate("/api/x", src)).toBe(true);
+    expect(mutationMethods(src)).toEqual(["PATCH"]);
+  });
+
+  it("portal klienta → kandydatka nawet z salonem z sesji", () => {
+    const src = "export async function DELETE() { await getUserSalonId(); }";
+    expect(isPublicWriteCandidate("/api/client/cos", src)).toBe(true);
+  });
+
+  it("trasa panelu (salon z sesji) → nie", () => {
+    for (const guard of ["getSalonContext()", "requireSalonStaff()", "getUserSalonId()", "requirePlatformAdmin()"]) {
+      expect(isPublicWriteCandidate("/api/panel", `export async function PUT() { await ${guard}; }`)).toBe(false);
+    }
+    expect(isPublicWriteCandidate("/api/cron/x", 'export const POST = withApiHandler({ auth: "cron" }, h);')).toBe(false);
+  });
+
+  it("sam odczyt (GET) → nie", () => {
+    expect(isPublicWriteCandidate("/api/client/x", "export async function GET() { await getOptionalSession(); }")).toBe(
+      false
+    );
+  });
+});
+
+describe("publiczne trasy zapisu a salon demo (system plików)", () => {
+  const found = candidates();
+
+  it("lista kandydatek nie jest pusta (heurystyka nadal coś widzi)", () => {
+    expect(found.size).toBeGreaterThanOrEqual(Object.keys(GUARDED).length);
+  });
+
+  it("każda kandydatka jest na liście blokad albo wyjątków", () => {
+    const unknown = [...found.keys()].filter((key) => !(key in GUARDED) && !(key in EXCEPTIONS)).sort();
+    expect(
+      unknown,
+      "Nowa publiczna trasa zapisu: dopisz isDemoSalon + demoSalonRefusal (409 DEMO_SALON) i dodaj ją do GUARDED albo uzasadnij wyjątek w EXCEPTIONS"
+    ).toEqual([]);
+  });
+
+  it.each(Object.keys(GUARDED))("%s: trasa sprawdza isDemoSalon i odpowiada demoSalonRefusal", (key) => {
+    const source = found.get(key);
+    expect(source, `${key} nie jest już kandydatką albo nie istnieje — popraw listę GUARDED`).toBeDefined();
+    expect(source).toMatch(/isDemoSalon\(/);
+    expect(source).toMatch(/demoSalonRefusal\(/);
+  });
+
+  it("wyjątki nie są przestarzałe: każdy wskazuje istniejącą kandydatkę", () => {
+    const stale = Object.keys(EXCEPTIONS).filter((key) => !found.has(key));
+    expect(stale, "Usuń z EXCEPTIONS trasy, których już nie ma albo które nie są kandydatkami").toEqual([]);
+  });
+
+  it("listy są rozłączne, a każdy wpis ma uzasadnienie", () => {
+    expect(Object.keys(GUARDED).filter((key) => key in EXCEPTIONS)).toEqual([]);
+    for (const reason of [...Object.values(GUARDED), ...Object.values(EXCEPTIONS)]) {
+      expect(reason.trim().length).toBeGreaterThan(10);
+    }
+  });
+});

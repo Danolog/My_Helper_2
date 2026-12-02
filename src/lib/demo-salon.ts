@@ -11,10 +11,11 @@
  * - `sendSms` i `sendPushNotification` (`lib/push.ts`) niczego nie wysyłają
  *   i nie zapisują w `notifications` (dane demo są fikcyjne, a obca
  *   rezerwacja w demo mogła podać prawdziwy numer lub adres);
- * - `sendEmail` blokuje tylko wywołania z `salonId` salonu demo: bez
- *   `salonId` e-mail wychodzi (e-maile konta, np. reset hasła). Trasy, które
- *   wysyłają klientom bez `salonId`, muszą same sprawdzić `isDemoSalon`;
- *   dziś to newsletter (`/api/newsletters/[id]/send`, odpowiedź 409);
+ * - `sendEmail` blokuje wywołania z `salonId` salonu demo. Pole jest
+ *   wymagane w typie (`string | null`); `null` mają tylko e-maile konta
+ *   (weryfikacja, reset hasła), które idą do właściciela konta. Newsletter
+ *   (`/api/newsletters/[id]/send`) odpowiada dla demo 409 jeszcze przed
+ *   odczytem odbiorców;
  * - publiczne odczyty opinii (`/api/salons/[id]`, profil pracownika) pomijają
  *   opinie demo niezależnie od modułu opinii: opinie demo są zmyślone, a panel
  *   i AI czytają je normalnie;
