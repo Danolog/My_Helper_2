@@ -145,8 +145,13 @@ export function CancelAppointmentDialog({
       const data = await res.json();
 
       if (data.success) {
+        // Tryb SMS z telefonu salonu: osobny komunikat z treścią o odwołaniu.
+        // Liczony przed toastem wyniku, bo od niego zależy jego treść.
+        const sms = cancelInfo
+          ? followUpSms(smsInfo, "cancelled", cancelInfo, new Date(cancelInfo.startTime))
+          : null;
         // RF3: toast zależny od wyniku zwrotu; nieudany zwrot bez auto-zamknięcia.
-        const notice = salonCancelToast(data.cancellationDetails);
+        const notice = salonCancelToast(data.cancellationDetails, { smsFromPhone: sms !== null });
         if (notice.kind === "error") {
           toast.error(notice.title, {
             description: notice.description,
@@ -162,10 +167,6 @@ export function CancelAppointmentDialog({
         } else {
           toast.success(notice.title, notice.description ? { description: notice.description } : undefined);
         }
-        // Tryb SMS z telefonu salonu: osobny komunikat z treścią o odwołaniu.
-        const sms = cancelInfo
-          ? followUpSms(smsInfo, "cancelled", cancelInfo, new Date(cancelInfo.startTime))
-          : null;
         if (sms) showSmsFromPhoneToast(sms);
         onOpenChange(false);
         onAppointmentCancelled();

@@ -13,6 +13,7 @@ import {
   CANCEL_NOTIFY_HINT,
   CANCEL_NOTIFY_LABEL,
   CLIENT_NOT_NOTIFIED_STARTED_TEXT,
+  CLIENT_SMS_FROM_PHONE_HINT,
   CLIENT_NOT_NOTIFIED_TEXT,
   REFUND_FAILED_TOAST_TITLE,
   SUPPORT_CONTACT,
@@ -196,6 +197,113 @@ describe("wynik powiadomienia klienta o odwołaniu", () => {
     expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: null })).toEqual({
       kind: "success",
       title: CANCELLED_TOAST_TITLE,
+    });
+  });
+});
+
+describe("toast po odwołaniu — tryb „SMS z telefonu salonu” (okienko SMS obok)", () => {
+  const PHONE = { smsFromPhone: true } as const;
+  const skipped = { notified: false, sms: "skipped", push: "skipped" } as const;
+
+  it("tekst odesłania do okienka (dosłownie)", () => {
+    expect(CLIENT_SMS_FROM_PHONE_HINT).toBe("Wyślij klientowi SMS z okienka obok.");
+  });
+
+  it("okienko SMS + nic nie dotarło (SMS pominięty) → sukces z auto-zamknięciem, bez „zadzwoń”", () => {
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: skipped }, PHONE)).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_SMS_FROM_PHONE_HINT,
+    });
+    // push nieudany, SMS aplikacji pominięty — ten sam przypadek
+    expect(
+      salonCancelToast(
+        { depositAmount: 0, depositVariant: "none", clientNotification: { notified: false, sms: "skipped", push: "failed" } },
+        PHONE
+      )
+    ).toEqual({ kind: "success", title: CANCELLED_TOAST_TITLE, description: CLIENT_SMS_FROM_PHONE_HINT });
+  });
+
+  it("okienko SMS + zwrot online udany + nic nie dotarło → opis zwrotu i odesłanie do okienka", () => {
+    expect(
+      salonCancelToast(
+        { depositAmount: 50, depositRefunded: true, depositVariant: "online", refund: { amount: 50 }, clientNotification: skipped },
+        PHONE
+      )
+    ).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: `${cancelledToastRefundDescription(50)} ${CLIENT_SMS_FROM_PHONE_HINT}`,
+    });
+  });
+
+  it("okienko SMS, ale SMS aplikacji nieudany (failed) → ostrzeżenie „zadzwoń” jak dotąd", () => {
+    expect(
+      salonCancelToast(
+        { depositAmount: 0, depositVariant: "none", clientNotification: { notified: false, sms: "failed", push: "skipped" } },
+        PHONE
+      )
+    ).toEqual({
+      kind: "warning",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_NOT_NOTIFIED_TEXT,
+      duration: Infinity,
+      closeButton: true,
+    });
+  });
+
+  it("bez okienka SMS (smsFromPhone false / brak opcji) → ostrzeżenie „zadzwoń” jak dotąd", () => {
+    const warning = {
+      kind: "warning",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_NOT_NOTIFIED_TEXT,
+      duration: Infinity,
+      closeButton: true,
+    };
+    const details = { depositAmount: 0, depositVariant: "none" as const, clientNotification: skipped };
+    expect(salonCancelToast(details, { smsFromPhone: false })).toEqual(warning);
+    expect(salonCancelToast(details, {})).toEqual(warning);
+    expect(salonCancelToast(details)).toEqual(warning);
+  });
+
+  it("okienko SMS + powiadomienie dotarło → sukces z kanałem, bez odesłania", () => {
+    expect(
+      salonCancelToast(
+        { depositAmount: 0, depositVariant: "none", clientNotification: { notified: true, sms: "skipped", push: "sent" } },
+        PHONE
+      )
+    ).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: "Klient otrzymał powiadomienie o odwołaniu (push).",
+    });
+  });
+
+  it("okienko SMS + wizyta już się zaczęła → zdanie o powodzie jak dotąd", () => {
+    const started = { ...skipped, reason: "appointment_started" } as const;
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: started }, PHONE)).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+      description: CLIENT_NOT_NOTIFIED_STARTED_TEXT,
+    });
+  });
+
+  it("okienko SMS + wysyłki nie podjęto (null) → sam tytuł jak dotąd", () => {
+    expect(salonCancelToast({ depositAmount: 0, depositVariant: "none", clientNotification: null }, PHONE)).toEqual({
+      kind: "success",
+      title: CANCELLED_TOAST_TITLE,
+    });
+  });
+
+  it("okienko SMS + nieudany zwrot → błąd z krzyżykiem bez zmian (z dopiskiem „zadzwoń”)", () => {
+    expect(
+      salonCancelToast({ depositAmount: 50, refundFailed: true, depositVariant: "online", clientNotification: skipped }, PHONE)
+    ).toEqual({
+      kind: "error",
+      title: REFUND_FAILED_TOAST_TITLE,
+      description: `${refundFailedToastDescription(50)} ${CLIENT_NOT_NOTIFIED_TEXT}`,
+      duration: Infinity,
+      closeButton: true,
     });
   });
 });
