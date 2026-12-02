@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { CHEAP_AI_FEATURES, PLAN_AI_LIMITS, type CheapAIFeature } from "@/lib/ai/plan-ai-limits";
 import { MODULES, isDepositEnabled } from "@/lib/features";
+import { AI_TOPIC } from "../helpers/ai-topic";
 import {
   PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
@@ -417,6 +418,8 @@ describe("prawda w marketingu", () => {
       ["src/components/dashboard/create-salon-prompt.tsx", /\bplanHighlights\(/],
       ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
       ["src/components/auth/_components/StepPlanSelection.tsx", /PLAN_SUMMARY\.(basic|pro)/],
+      // Korzyści planu Pro na bramce huba AI.
+      ["src/app/dashboard/ai-assistant/page.tsx", /\bproOnlyFeatures\(/],
     ];
 
     it("wybór planu przy rejestracji bierze opisy planów z PLAN_SUMMARY, nie z ręki", () => {
@@ -624,8 +627,6 @@ describe("listy funkcji a poziomy AI planów", () => {
     photo_caption: /podpis\w* zdj[ęe]/i,
   };
   const ALL_TEXTS = [...PLAN_FEATURES.basic, ...PLAN_FEATURES.pro, ...Object.values(PLAN_SUMMARY)];
-  /** Tekst, który mówi o AI, nawet bez słowa „AI”. */
-  const AI_TOPIC = /\bAI\b|asystent|wyszukiw|podsumowan|opis\w* us[łl]ug|podpis\w* zdj[ęe]|rekomendac|trend/i;
 
   it("mapa tekstów tanich funkcji obejmuje dokładnie CHEAP_AI_FEATURES", () => {
     expect(Object.keys(CHEAP_FEATURE_TEXT).sort()).toEqual([...CHEAP_AI_FEATURES].sort());

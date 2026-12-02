@@ -17,8 +17,16 @@ describe("plan-catalog", () => {
       expect(isPlanOnSale("basic")).toBe(true);
     });
 
-    it('isPlanOnSale("pro") → false', () => {
-      expect(isPlanOnSale("pro")).toBe(false);
+    it('isPlanOnSale("pro") → true', () => {
+      expect(isPlanOnSale("pro")).toBe(true);
+    });
+
+    it('isPlanOnSale("gold") → false', () => {
+      expect(isPlanOnSale("gold")).toBe(false);
+    });
+
+    it('isPlanOnSale("Pro") → false', () => {
+      expect(isPlanOnSale("Pro")).toBe(false);
     });
 
     it("isPlanOnSale(undefined) → false", () => {
@@ -59,8 +67,12 @@ describe("plan-catalog", () => {
       expect(planOnSaleOr("basic")).toBe("basic");
     });
 
-    it('planOnSaleOr("pro") → "basic"', () => {
-      expect(planOnSaleOr("pro")).toBe("basic");
+    it('planOnSaleOr("pro") → "pro"', () => {
+      expect(planOnSaleOr("pro")).toBe("pro");
+    });
+
+    it('planOnSaleOr("gold") → "basic"', () => {
+      expect(planOnSaleOr("gold")).toBe("basic");
     });
 
     it('planOnSaleOr(undefined) → "basic"', () => {
@@ -73,8 +85,8 @@ describe("plan-catalog", () => {
   });
 
   describe("stałe", () => {
-    it('PLANS_ON_SALE → ["basic"]', () => {
-      expect(PLANS_ON_SALE).toEqual(["basic"]);
+    it('PLANS_ON_SALE → ["basic", "pro"]', () => {
+      expect(PLANS_ON_SALE).toEqual(["basic", "pro"]);
     });
 
     it('SOLD_PLAN_SLUG → "basic"', () => {

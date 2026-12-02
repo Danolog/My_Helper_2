@@ -34,7 +34,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import type { AITier } from "@/lib/ai/plan-ai-limits";
+import { AI_DISABLED_MESSAGE, type AITier } from "@/lib/ai/plan-ai-limits";
+import { PLAN_AI_FEATURE_ROWS } from "@/lib/plan-features";
 import {
   canceledNoticeText,
   formatDate,
@@ -62,7 +63,10 @@ interface CurrentPlanCardProps {
   access: AccessData | null;
   /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
   purchaseBlockedUntil: string | null;
-  /** Poziom AI z serwera (aiTier); steruje opisem AI w dialogach zmiany planu. */
+  /**
+   * Poziom AI z serwera (aiTier); steruje opisem AI w dialogach zmiany planu
+   * i zastrzeżeniem przy wierszach AI listy funkcji (`none` = AI nie działa).
+   */
   aiTier: AITier;
   changePlanLoading: boolean;
   downgradeLoading: boolean;
@@ -216,7 +220,18 @@ export function CurrentPlanCard({
             {plan.features.map((feature, idx) => (
               <div key={idx} className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-green-600 shrink-0 mt-0.5" />
-                <span className="text-sm">{feature}</span>
+                <span className="text-sm">
+                  {feature}
+                  {/* Wiersz AI przy poziomie none: lista nie może sugerować, że AI działa. */}
+                  {aiTier === "none" && PLAN_AI_FEATURE_ROWS.includes(feature) && (
+                    <span
+                      className="block text-xs text-muted-foreground"
+                      data-testid="plan-ai-disabled-note"
+                    >
+                      {AI_DISABLED_MESSAGE}
+                    </span>
+                  )}
+                </span>
               </div>
             ))}
           </div>

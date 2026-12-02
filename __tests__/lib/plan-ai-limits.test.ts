@@ -139,9 +139,9 @@ describe("komunikaty po polsku", () => {
     expect(AI_BUDGET_EXHAUSTED_MESSAGE).not.toMatch(/USD|\$|\d+[.,]\d{2}/);
   });
 
-  it("limit wywołań: tekst z planu cennika (Pro nie jest w sprzedaży — bez zdania o Pro)", () => {
+  it("limit wywołań: tekst z planu cennika (Pro w sprzedaży — ze zdaniem o Pro)", () => {
     expect(aiCallLimitReachedMessage(100)).toBe(
-      "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca.",
+      "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca. Pełne AI bez tego limitu w planie Pro.",
     );
   });
 });

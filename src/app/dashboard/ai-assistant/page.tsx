@@ -13,6 +13,7 @@ import { useModules } from "@/components/dashboard/modules-provider";
 import { ProPlanGate } from "@/components/subscription/pro-plan-gate";
 import { Button } from "@/components/ui/button";
 import type { ModuleKey } from "@/lib/features";
+import { proOnlyFeatures } from "@/lib/plan-features";
 
 interface AiTile {
   icon: LucideIcon;
@@ -92,18 +93,14 @@ function AiAssistantContent() {
   );
 }
 
+// Korzyści planu Pro z jednego źródła list funkcji (plan-features.ts), pod tymi
+// samymi strażnikami co cennik — bez obietnic, których kod nie spełnia.
 export default function AiAssistantPage() {
   return (
     <ProPlanGate
       featureName="Asystent AI"
       featureDescription="Asystent AI pomaga w zarządzaniu salonem - tworzy treści marketingowe, analizuje dane i podpowiada najlepsze decyzje biznesowe."
-      proBenefits={[
-        "Generator treści — opisy usług",
-        "Analiza danych biznesowych i rekomendacje",
-        "Asystent biznesowy: rozmowa z AI o danych Twojego salonu",
-        "Proaktywne sugestie optymalizacji",
-        "Analiza trendów i konkurencji",
-      ]}
+      proBenefits={proOnlyFeatures()}
     >
       <AiAssistantContent />
     </ProPlanGate>

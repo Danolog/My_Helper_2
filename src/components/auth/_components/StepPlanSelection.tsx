@@ -21,6 +21,7 @@ import {
   PlanPriceFootnote,
   PlanPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
+import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PLAN_SUMMARY } from "@/lib/plan-features";
 import type { Plan } from "../_hooks/use-registration";
@@ -32,6 +33,14 @@ interface StepPlanSelectionProps {
   proPlan: Plan | undefined;
   onSelectPlan: (slug: string) => void;
   onContinue: () => void;
+  /**
+   * Czy wyłącznik `AI_IN_PLAN` jest otwarty (`isAIInPlanOpen()` z serwera).
+   * Przy zamkniętym karta Pro mówi, że funkcje AI są obecnie wyłączone — cała
+   * różnica planu Pro to AI, a lista funkcji (z `GET /api/subscription-plans`)
+   * wymienia wiersze AI. Bez wartości: zastrzeżenie widoczne (nie obiecujemy AI,
+   * gdy stan wyłącznika jest nieznany).
+   */
+  aiInPlanOpen?: boolean | undefined;
 }
 
 export function StepPlanSelection({
@@ -41,6 +50,7 @@ export function StepPlanSelection({
   proPlan,
   onSelectPlan,
   onContinue,
+  aiInPlanOpen = false,
 }: StepPlanSelectionProps) {
   return (
     <div className="w-full max-w-3xl">
@@ -84,6 +94,7 @@ export function StepPlanSelection({
                 type="button"
                 onClick={() => onSelectPlan("basic")}
                 className="text-left"
+                data-testid="plan-card-basic"
               >
                 <Card
                   className={`relative flex flex-col h-full rounded-[20px] shadow-none transition-all cursor-pointer ${
@@ -144,6 +155,7 @@ export function StepPlanSelection({
                 type="button"
                 onClick={() => onSelectPlan("pro")}
                 className="text-left"
+                data-testid="plan-card-pro"
               >
                 <Card
                   className={`relative flex flex-col h-full rounded-[20px] shadow-none transition-all cursor-pointer ${
@@ -176,6 +188,14 @@ export function StepPlanSelection({
                     <CardDescription>
                       {PLAN_SUMMARY.pro}
                     </CardDescription>
+                    {!aiInPlanOpen && (
+                      <p
+                        className="text-sm font-medium text-muted-foreground"
+                        data-testid="plan-ai-disabled-note"
+                      >
+                        {AI_DISABLED_MESSAGE}
+                      </p>
+                    )}
                   </CardHeader>
                   <CardContent className="flex-1 flex flex-col">
                     <div className="mb-4">

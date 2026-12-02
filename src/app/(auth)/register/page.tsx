@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
 import { RegistrationFlow } from "@/components/auth/registration-flow"
+import { isAIInPlanOpen } from "@/lib/features"
 import { hasActiveSession } from "@/lib/session"
 
 export default async function RegisterPage({
@@ -16,5 +17,9 @@ export default async function RegisterPage({
   const params = await searchParams
   const preselectedPlan = params.plan || null
 
-  return <RegistrationFlow preselectedPlan={preselectedPlan} />
+  // Wyłącznik AI czytany na serwerze przy każdym żądaniu (strona jest dynamiczna:
+  // sesja i searchParams), więc karta Pro pokazuje bieżący stan, nie stan z buildu.
+  return (
+    <RegistrationFlow preselectedPlan={preselectedPlan} aiInPlanOpen={isAIInPlanOpen()} />
+  )
 }

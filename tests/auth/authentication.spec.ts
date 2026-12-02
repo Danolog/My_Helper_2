@@ -61,9 +61,18 @@ test.describe('Flow 1: Authentication', () => {
       await expect(page.getByRole('button', { name: /^zaloguj si[eę]$/i })).toBeVisible();
     });
 
-    test('should display account form fields on registration page', { tag: '@full' }, async ({ page }) => {
+    test('should display plan selection with Basic and Pro, then account form fields', { tag: '@full' }, async ({ page }) => {
       await page.goto('/register');
-      // Registration opens on the account form
+      // Dwa plany w sprzedaży: rejestracja zaczyna się od wyboru planu, „Dalej” nieaktywne bez wyboru.
+      await expect(page.getByTestId('plan-card-basic')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('plan-card-pro')).toBeVisible();
+      const dalej = page.getByRole('button', { name: /^dalej$/i });
+      await expect(dalej).toBeDisabled();
+      await expect(async () => {
+        await page.getByTestId('plan-card-basic').click();
+        await expect(dalej).toBeEnabled({ timeout: 1000 });
+      }).toPass({ timeout: 15000 });
+      await dalej.click();
       await expect(page.locator('#name')).toBeVisible({ timeout: 10000 });
       await expect(page.locator('#email')).toBeVisible();
       await expect(page.locator('#password')).toBeVisible();
@@ -71,7 +80,8 @@ test.describe('Flow 1: Authentication', () => {
     });
 
     test('should go back from account form to plan selection and continue to account form', { tag: '@full' }, async ({ page }) => {
-      await page.goto('/register');
+      // Plan w adresie (link z cennika): rejestracja otwiera się na danych konta.
+      await page.goto('/register?plan=basic');
       // Wait for the account form submit button, then 500 ms
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 15000 });
       await page.waitForTimeout(500);
@@ -86,6 +96,16 @@ test.describe('Flow 1: Authentication', () => {
 
     test('should register a new owner account', { tag: '@smoke' }, async ({ page }) => {
       await page.goto('/register');
+      // Step 1 - wybór planu (dwa plany w sprzedaży). Karty pojawiają się po
+      // pobraniu planów, czyli po hydratacji; klik ponawiany do aktywnego „Dalej”.
+      const proCard = page.getByTestId('plan-card-pro');
+      await expect(proCard).toBeVisible({ timeout: 15000 });
+      const dalej = page.getByRole('button', { name: /^dalej$/i });
+      await expect(async () => {
+        await proCard.click();
+        await expect(dalej).toBeEnabled({ timeout: 1000 });
+      }).toPass({ timeout: 15000 });
+      await dalej.click();
       // Step 2 - fill form (wait for the submit button, then 500 ms)
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 15000 });
       await page.waitForTimeout(500);
@@ -119,7 +139,8 @@ test.describe('Flow 1: Authentication', () => {
         if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentLoads += 1;
       });
 
-      await page.goto('/register');
+      // Plan w adresie: test dotyczy wpisanych danych konta, nie wyboru planu.
+      await page.goto('/register?plan=basic');
       const nameInput = page.locator('#name');
       const emailInput = page.locator('#email');
       await expect(nameInput).toBeVisible({ timeout: 15000 });
@@ -272,7 +293,8 @@ test.describe('Flow 1: Authentication', () => {
     });
 
     test('should show error for password mismatch during registration', { tag: '@full' }, async ({ page }) => {
-      await page.goto('/register');
+      // Plan w adresie: test dotyczy walidacji danych konta, nie wyboru planu.
+      await page.goto('/register?plan=basic');
       await page.waitForSelector('#name', { state: 'visible', timeout: 10000 });
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 10000 });
       await page.waitForTimeout(500);
@@ -289,7 +311,8 @@ test.describe('Flow 1: Authentication', () => {
     });
 
     test('should reject password shorter than 8 characters', { tag: '@full' }, async ({ page }) => {
-      await page.goto('/register');
+      // Plan w adresie: test dotyczy walidacji danych konta, nie wyboru planu.
+      await page.goto('/register?plan=basic');
       await page.waitForSelector('#name', { state: 'visible', timeout: 10000 });
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 10000 });
       await page.waitForTimeout(500);

@@ -7,11 +7,10 @@
  * otwiera się okno z przyciskiem „Potwierdź upgrade do Pro”.
  *
  * Atrapa: `@/lib/plan-catalog` zachowuje resztę modułu, a `isPlanOnSale`
- * zależy od przełącznika `catalog.withPro`. Przy `false` (ustawianym
- * w `beforeEach` i `afterEach`) wywołanie trafia do prawdziwego
- * `isPlanOnSale`, czyli do listy z modułu („prawdziwa lista”). Przy `true`
- * zwraca true dla "pro", a dla pozostałych slugów woła prawdziwe
- * `isPlanOnSale` („lista z pro”). Atrapą jest też `next/link`.
+ * dla "pro" zwraca przełącznik `catalog.withPro` (`false` ustawiany
+ * w `beforeEach` i `afterEach`: „Pro poza sprzedażą”, `true`: „lista
+ * z pro”, jak dziś w module). Dla pozostałych slugów woła prawdziwe
+ * `isPlanOnSale`. Atrapą jest też `next/link`.
  *
  * Przycisk „Zmień na Pro” wymaga też otwartego zakupu (`purchase.open`,
  * atrapa `isPlanPurchaseOpen`): Pro w sprzedaży przy zamkniętym zakupie
@@ -45,7 +44,7 @@ vi.mock("@/lib/plan-catalog", async (importOriginal) => {
   return {
     ...actual,
     isPlanOnSale: (slug: unknown) =>
-      catalog.withPro && slug === "pro" ? true : actual.isPlanOnSale(slug),
+      slug === "pro" ? catalog.withPro : actual.isPlanOnSale(slug),
   };
 });
 
@@ -139,7 +138,7 @@ afterEach(() => {
 });
 
 describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", () => {
-  describe("prawdziwa lista", () => {
+  describe("Pro poza sprzedażą", () => {
     it("plan Basic, status active: brak przycisku „Zmień na Pro”, jest przycisk „Anuluj subskrypcję”", () => {
       renderActions(basic, "active");
 

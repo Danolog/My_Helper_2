@@ -24,6 +24,7 @@ import { upgradeDialogIntroText } from "@/app/dashboard/subscription/_types";
 import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { AI_ACCESS_REQUIRED_MESSAGE as GATE_MESSAGE } from "@/lib/ai/gate";
 import { PLAN_FEATURES, PLAN_SUMMARY } from "@/lib/plan-features";
+import { AI_TOPIC } from "../helpers/ai-topic";
 
 const PRO_PLAN_GATE = "src/components/subscription/pro-plan-gate.tsx";
 
@@ -78,7 +79,8 @@ const PLAN_PRO_EXCEPTIONS: Record<string, string[]> = {
 
 /**
  * Listy funkcji i opisy planów (`src/lib/plan-features.ts`) pokazują cennik,
- * rejestracja i panel subskrypcji. Każdy ich tekst o AI — także wiersze
+ * rejestracja i panel subskrypcji. Każdy ich tekst o AI (`AI_TOPIC`: także
+ * bez słowa „AI”, np. rekomendacje, podsumowanie wizyty, czat) — także wiersze
  * planu Pro, które z natury łączą AI z Pro — jest na tej liście. Nowy albo
  * zmieniony tekst o AI w tym pliku wymaga wpisu tutaj i recenzji ryzyka
  * (CRCO) w PR, który go dodaje; opis PR ma wtedy zdanie „nowy tekst AI+Pro
@@ -191,15 +193,34 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
 
   it("plan-features.ts: teksty list funkcji i opisów planów o AI są dokładnie na liście zatwierdzonej", () => {
     const planTexts = [...PLAN_FEATURES.basic, ...PLAN_FEATURES.pro, ...Object.values(PLAN_SUMMARY)];
-    const aiTexts = planTexts.filter((text) => /\bAI\b|asystent/i.test(text));
+    const aiTexts = planTexts.filter((text) => AI_TOPIC.test(text));
     expect([...aiTexts].sort()).toEqual([...PLAN_AI_TEXTS_REVIEWED].sort());
   });
 
   it("plan-features.ts: w źródle nie ma tekstu o AI spoza listy zatwierdzonej", () => {
     const code = stripComments(without(source(PLAN_FEATURES_FILE), PLAN_AI_TEXTS_REVIEWED));
     const literals = code.match(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g) ?? [];
-    expect(literals.filter((literal) => /\bAI\b|asystent/i.test(literal))).toEqual([]);
+    expect(literals.filter((literal) => AI_TOPIC.test(literal))).toEqual([]);
   });
+
+  it.each([
+    "Rekomendacje dla salonu",
+    "Podsumowanie wizyty",
+    "Analiza trendów",
+    "Czat o danych salonu",
+    "Inteligentne wyszukiwanie klientów",
+    "Opisy usług jednym kliknięciem",
+    "Podpisy zdjęć do galerii",
+  ])("wzorzec tematu AI rozpoznaje tekst o funkcji AI bez słowa „AI”: „%s”", (text) => {
+    expect(text).toMatch(AI_TOPIC);
+  });
+
+  it.each(["Kalendarz i grafiki pracowników", "Raporty podstawowe", "Galeria zdjęć salonu"])(
+    "wzorzec tematu AI nie łapie funkcji bez AI: „%s”",
+    (text) => {
+      expect(text).not.toMatch(AI_TOPIC);
+    },
+  );
 
   it("lista dozwolonych to dokładnie wstęp okna dla cheap i full", () => {
     expect(AI_PRO_ALLOWED_TEXTS).toEqual([

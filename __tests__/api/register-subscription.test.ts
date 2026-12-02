@@ -23,6 +23,7 @@ const EMAIL_B = "bartek@example.com";
 const SALON_A = crypto.randomUUID();
 const SALON_B = crypto.randomUUID();
 const PLAN_BASIC = { id: crypto.randomUUID(), slug: "basic", name: "Basic" };
+const PLAN_PRO = { id: crypto.randomUUID(), slug: "pro", name: "Pro" };
 
 // Stan "bazy": wynik db.select(...) zależy od tabeli w `from` (mock ignoruje
 // where — co trasa filtruje, sprawdzamy przez wywołania eq).
@@ -516,10 +517,24 @@ describe("POST /api/register-subscription — konto tylko z sesji", () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('planSlug "pro" (poza PLANS_ON_SALE) => 400 z walidacji, bez zapytań i bez zapisu', async () => {
-    tableRows = { subscriptionPlans: [{ id: crypto.randomUUID(), slug: "pro", name: "Pro" }] };
+  it('planSlug "pro" (Pro w PLANS_ON_SALE) => 200, salon i okres próbny na planie Pro', async () => {
+    tableRows = { subscriptionPlans: [PLAN_PRO] };
 
-    const { status } = await post({ planSlug: "pro" });
+    const { status, body } = await post({ planSlug: "pro" });
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockEq).toHaveBeenCalledWith("subscriptionPlans.slug", "pro");
+    expect(mockInsertValues).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ salonId: SALON_A, planId: PLAN_PRO.id, status: "trialing" })
+    );
+  });
+
+  it('planSlug "Pro" (wielkość liter) => 400 z walidacji, bez zapytań i bez zapisu', async () => {
+    tableRows = { subscriptionPlans: [PLAN_PRO] };
+
+    const { status } = await post({ planSlug: "Pro" });
 
     expect(status).toBe(400);
     expect(opLog).toEqual([]);

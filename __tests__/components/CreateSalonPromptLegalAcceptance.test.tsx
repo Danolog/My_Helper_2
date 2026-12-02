@@ -6,8 +6,9 @@
  * `legalAcceptanceForm` jako parametr. Wartość domyślną komponentu ustawia test
  * (atrapa `legalAcceptanceForm` przekazuje jawną flagę do prawdziwej funkcji), więc
  * wynik nie zależy od wartości flagi w module. Poza tym atrapą jest `mutationFetch`.
+ * Po renderze test wybiera kartę Basic (w sprzedaży są dwa plany).
  */
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
@@ -79,6 +80,8 @@ function renderPrompt(legalForm?: LegalAcceptanceForm | null) {
       {...extra}
     />
   );
+  // Dwa plany w sprzedaży: bez wybranej karty przycisk tworzenia jest nieaktywny.
+  fireEvent.click(screen.getByRole("button", { name: /^Basic/ }));
   return { onCreated };
 }
 
