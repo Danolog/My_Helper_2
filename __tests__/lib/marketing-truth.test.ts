@@ -283,6 +283,12 @@ describe("prawda w marketingu", () => {
       expect(withoutVoiceTile).not.toMatch(/Posty social/i);
     });
 
+    it("bramka huba AI: opis z PLAN_SUMMARY.pro, bez obietnicy treści marketingowych", () => {
+      const source = stripComments(read("src/app/dashboard/ai-assistant/page.tsx"));
+      expect(source).toMatch(/featureDescription=\{PLAN_SUMMARY\.pro\}/);
+      expect(source).not.toMatch(/tre[śs]ci marketingow/i);
+    });
+
     it("bramka Pro generatora treści nie obiecuje postów social ani widgetu planowania", () => {
       const source = read("src/app/dashboard/content-generator/page.tsx");
       const gate = source.slice(source.indexOf("proBenefits"));

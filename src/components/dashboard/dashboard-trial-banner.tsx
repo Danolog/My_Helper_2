@@ -40,7 +40,8 @@ export function DashboardTrialBanner() {
               ? "Wykup subskrypcję, aby zachować pełny dostęp po okresie próbnym."
               : "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu."
             : // Bez liczby dni: salon może mieć indywidualną datę końca okresu próbnego.
-              "Korzystasz z pełnych funkcji w okresie próbnym."
+              // Bez „pełnych funkcji”: przy wyłączonym AI nie byłoby to prawdą.
+              "Korzystasz z Aplikacji w okresie próbnym."
           }
         </p>
       </div>

@@ -95,7 +95,7 @@ export function TrialNotice({
                 ? `${readOnlyAfterTrial} Aby zachować pełny dostęp, wykup subskrypcję.`
                 : readOnlyAfterTrial
               : // Bez liczby dni: salon może mieć indywidualną datę końca okresu próbnego.
-                `Korzystasz z pełnych funkcji planu ${plan.name} w okresie próbnym. Okres próbny kończy się ${formatDate(subscription.trialEndsAt)}.`}
+                `Korzystasz z planu ${plan.name} w okresie próbnym. Okres próbny kończy się ${formatDate(subscription.trialEndsAt)}.`}
           </p>
         </div>
       </div>

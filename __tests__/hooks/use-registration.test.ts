@@ -1,6 +1,6 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
-import { useRegistration } from "@/components/auth/_hooks/use-registration";
+import { PLANS_FETCH_ERROR, useRegistration } from "@/components/auth/_hooks/use-registration";
 import { mutationFetch } from "@/lib/api-client";
 import { signUp } from "@/lib/auth-client";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
@@ -450,5 +450,83 @@ describe("useRegistration — sesja po rejestracji", () => {
     await fillAndSubmit(result);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(true);
+  });
+});
+
+// Rejestracja bez planu w adresie zaczyna się od kroku wyboru planu. Bez listy
+// planów krok nie ma kart, a „Dalej” zostaje nieaktywne — dlatego błąd pobrania
+// daje komunikat (plansError), a retryPlans pobiera listę od nowa.
+describe("useRegistration — błąd pobrania listy planów i ponowienie", () => {
+  const plansCalls = () =>
+    mockFetch.mock.calls.filter(([input]) => String(input) === "/api/subscription-plans").length;
+
+  it("odpowiedź 200 z planami: plansError null", async () => {
+    const { result } = await renderLoaded(null);
+    expect(result.current.plansError).toBeNull();
+  });
+
+  it.each([
+    ["odpowiedź 500", async () => new Response("{}", { status: 500 })],
+    ["błąd sieci", async () => {
+      throw new TypeError("Failed to fetch");
+    }],
+    ["success: false", async () => new Response(JSON.stringify({ success: false }), { status: 200 })],
+    ["data nie jest tablicą", async () => new Response(JSON.stringify({ success: true, data: null }), { status: 200 })],
+    [
+      "lista bez planu w sprzedaży",
+      async () =>
+        new Response(JSON.stringify({ success: true, data: [{ ...PLAN_BASIC, slug: "gold" }] }), {
+          status: 200,
+        }),
+    ],
+  ])("%s: plansError z komunikatem, plansLoading false, bez planów", async (_label, impl) => {
+    mockFetch.mockImplementationOnce(impl);
+    const { result } = await renderLoaded(null);
+    expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
+    expect(result.current.basicPlan).toBeUndefined();
+    expect(result.current.proPlan).toBeUndefined();
+    expect(result.current.step).toBe(1);
+  });
+
+  it("retryPlans po błędzie: pobiera listę ponownie, czyści błąd i daje plany", async () => {
+    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
+    const { result } = await renderLoaded(null);
+    expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
+    expect(plansCalls()).toBe(1);
+
+    act(() => {
+      result.current.retryPlans();
+    });
+    // Ponowienie od razu pokazuje ładowanie zamiast starego błędu.
+    expect(result.current.plansLoading).toBe(true);
+    expect(result.current.plansError).toBeNull();
+
+    await waitFor(() => expect(result.current.plansLoading).toBe(false));
+    expect(plansCalls()).toBe(2);
+    expect(result.current.plansError).toBeNull();
+    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
+    expect(result.current.proPlan).toEqual(PLAN_PRO);
+  });
+
+  it("retryPlans, które znów kończy się błędem: komunikat wraca", async () => {
+    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
+    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
+    const { result } = await renderLoaded(null);
+
+    act(() => {
+      result.current.retryPlans();
+    });
+    await waitFor(() => expect(result.current.plansLoading).toBe(false));
+    expect(plansCalls()).toBe(2);
+    expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
+  });
+
+  it('błąd listy przy planie w adresie ("pro"): krok 2 i założenie salonu z planSlug "pro" działają', async () => {
+    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 500 }));
+    const { result } = await renderLoaded("pro");
+    expect(result.current.step).toBe(2);
+    expect(result.current.selectedPlanData).toBeUndefined();
+    await fillAndSubmit(result);
+    expect(sentPlanSlug()).toBe("pro");
   });
 });

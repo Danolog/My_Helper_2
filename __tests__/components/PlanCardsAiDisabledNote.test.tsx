@@ -60,6 +60,7 @@ vi.mock("@/lib/legal/documents", async (importOriginal) => {
 });
 
 const NOTE = "plan-ai-disabled-note";
+const PRO_BADGE = "Z asystentem AI";
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -129,6 +130,17 @@ describe("StepPlanSelection — zastrzeżenie o AI na karcie Pro", () => {
     expect(within(card).getByTestId(NOTE)).toBeInTheDocument();
   });
 
+  // Plakietka mówi o AI wprost, więc stoi tylko przy otwartym AI (recenzja CRCO #638, pkt 3a).
+  it.each([false, undefined])("aiInPlanOpen %s: karta Pro bez plakietki „Z asystentem AI”", (open) => {
+    renderSelection(open);
+    expect(screen.queryByText(PRO_BADGE)).toBeNull();
+  });
+
+  it("aiInPlanOpen true: karta Pro z plakietką „Z asystentem AI”", () => {
+    renderSelection(true);
+    expect(within(screen.getByTestId("plan-card-pro")).getByText(PRO_BADGE)).toBeInTheDocument();
+  });
+
   it("bez planu Pro (Pro poza sprzedażą): bez zastrzeżenia", () => {
     render(
       <StepPlanSelection
@@ -177,6 +189,17 @@ describe("CreateSalonPrompt — zastrzeżenie o AI na karcie Pro", () => {
   it("AI włączone: bez zastrzeżenia", () => {
     renderPrompt(true);
     expect(screen.queryByTestId(NOTE)).toBeNull();
+  });
+
+  // Plakietka „AI” z koroną tylko przy otwartym AI (recenzja CRCO #638, pkt 3a).
+  it.each([false, undefined])("aiInPlanOpen %s: karta Pro bez plakietki „AI”", (open) => {
+    renderPrompt(open);
+    expect(within(screen.getByRole("button", { name: PRO_CARD })).queryByText("AI")).toBeNull();
+  });
+
+  it("aiInPlanOpen true: karta Pro z plakietką „AI”", () => {
+    renderPrompt(true);
+    expect(within(screen.getByRole("button", { name: PRO_CARD })).getByText("AI")).toBeInTheDocument();
   });
 });
 

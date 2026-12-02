@@ -329,6 +329,14 @@ export const PURCHASE_CLOSED_CODE = "PURCHASE_CLOSED";
 export const PURCHASE_CLOSED_MESSAGE =
   `Zakup planu nie jest jeszcze dostępny. Nic nie zostało pobrane, a plan się nie zmienił. W sprawie planu napisz na ${SUPPORT_CONTACT}.`;
 
+/**
+ * Zdanie przy cenach planów, gdy zakup planu jest zamknięty
+ * (`isPlanPurchaseOpen()`): cennik `/pricing` i wybór planu przy rejestracji
+ * mówią to samo — w pilotażu nie pobieramy opłat (regulamin pkt 12.2).
+ */
+export const PURCHASE_CLOSED_NO_CHARGE_TEXT =
+  "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat.";
+
 /** Wartość `AI_IN_PLAN`, przy której funkcje AI są w cenie planu. */
 export const AI_IN_PLAN_OPEN_VALUE = "on";
 

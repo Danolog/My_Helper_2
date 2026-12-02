@@ -132,8 +132,10 @@ describe("TrialNotice — zakup zamknięty (wartość z modułu)", () => {
     renderNotice(trialSubscription(), planWithSlug("basic"));
 
     expect(
-      screen.getByText(/^Korzystasz z pełnych funkcji planu Plan w okresie próbnym\. Okres próbny kończy się /),
+      screen.getByText(/^Korzystasz z planu Plan w okresie próbnym\. Okres próbny kończy się /),
     ).toBeInTheDocument();
+    // Przy wyłączonym AI plan nie działa w pełni (recenzja CRCO #638, M1).
+    expect(screen.queryByText(/pełnych funkcji/)).toBeNull();
     expect(screen.queryByText(/14-dniowego/)).toBeNull();
   });
 

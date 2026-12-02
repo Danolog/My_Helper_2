@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useFormRecovery } from "@/hooks/use-form-recovery";
 import { mutationFetch } from "@/lib/api-client";
@@ -35,6 +35,10 @@ function hasFormData(
 ): boolean {
   return !!state.name || !!state.email || (!singlePlanOnSale && !!state.selectedPlan);
 }
+
+/** Komunikat kroku wyboru planu, gdy listy planów nie udało się pobrać. */
+export const PLANS_FETCH_ERROR =
+  "Nie udało się wczytać planów. Spróbuj ponownie za chwilę.";
 
 const SALON_SETUP_FALLBACK_ERROR =
   "Nie udało się założyć salonu. Po zalogowaniu załóż go w panelu.";
@@ -80,6 +84,9 @@ export function useRegistration(
   // Plans data
   const [plans, setPlans] = useState<Plan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState<string | null>(null);
+  // Zwiększany przez retryPlans: każda zmiana pobiera listę planów od nowa.
+  const [plansRequest, setPlansRequest] = useState(0);
 
   // Account form state
   const [name, setName] = useState("");
@@ -138,23 +145,43 @@ export function useRegistration(
     setDirty(hasData);
   }, [step, selectedPlan, name, email, singlePlanOnSale, saveFormState, setDirty]);
 
-  // Fetch subscription plans
+  // Lista planów do kroku wyboru planu. Bez niej krok 1 nie ma kart, a „Dalej”
+  // zostaje nieaktywne — rejestracja bez planu w adresie by utknęła. Dlatego
+  // błąd (sieć, odpowiedź inna niż 2xx, brak success albo brak planu
+  // w sprzedaży na liście) daje komunikat i ponowienie (retryPlans). Krok 2
+  // (plan z adresu albo jedyny w sprzedaży) nie potrzebuje listy: trasa
+  // salonu dostaje slug, a brakuje tylko ceny w podsumowaniu planu.
   useEffect(() => {
+    let cancelled = false;
     async function fetchPlans() {
       try {
         const res = await fetch("/api/subscription-plans");
         if (!res.ok) throw new Error("Failed to fetch plans");
-        const data = await res.json();
-        if (data.success) {
-          setPlans(data.data);
+        const data: unknown = await res.json();
+        const list =
+          typeof data === "object" && data !== null && (data as { success?: unknown }).success
+            ? (data as { data?: unknown }).data
+            : undefined;
+        if (!Array.isArray(list) || !list.some((p) => isPlanOnSale(p?.slug))) {
+          throw new Error("No plan on sale in response");
         }
+        if (!cancelled) setPlans(list as Plan[]);
       } catch {
-        // Plans will show empty - user can still register
+        if (!cancelled) setPlansError(PLANS_FETCH_ERROR);
       } finally {
-        setPlansLoading(false);
+        if (!cancelled) setPlansLoading(false);
       }
     }
     fetchPlans();
+    return () => {
+      cancelled = true;
+    };
+  }, [plansRequest]);
+
+  const retryPlans = useCallback(() => {
+    setPlansError(null);
+    setPlansLoading(true);
+    setPlansRequest((n) => n + 1);
   }, []);
 
   const basicPlan = plans.find((p) => p.slug === "basic");
@@ -283,6 +310,8 @@ export function useRegistration(
     // Plans data
     plans,
     plansLoading,
+    plansError,
+    retryPlans,
     basicPlan,
     proPlan,
 

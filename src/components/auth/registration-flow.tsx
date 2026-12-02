@@ -24,6 +24,8 @@ export function RegistrationFlow({
     selectedPlan,
     selectedPlanData,
     plansLoading,
+    plansError,
+    retryPlans,
     basicPlan,
     proPlan,
     name,
@@ -78,6 +80,8 @@ export function RegistrationFlow({
       <StepPlanSelection
         selectedPlan={selectedPlan}
         plansLoading={plansLoading}
+        plansError={plansError}
+        onRetryPlans={retryPlans}
         basicPlan={basicPlan}
         proPlan={proPlan}
         onSelectPlan={handleSelectPlan}

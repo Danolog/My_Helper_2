@@ -96,6 +96,58 @@ const PLAN_AI_TEXTS_REVIEWED = [
   "Wszystko z planu Basic oraz pozostałe funkcje AI: asystent, analiza trendów, rekomendacje i podsumowanie wizyty, z miesięcznym limitem użycia.",
 ];
 
+/**
+ * Karty planów w rejestracji i w oknie zakładania salonu mają własne teksty
+ * (plakietki, nagłówki) poza `plan-features.ts`. Każdy ich widoczny tekst
+ * o AI (`AI_TOPIC`) jest na tej liście (recenzja CRCO #638, pkt 3b); nowy
+ * wymaga wpisu tutaj i recenzji ryzyka w PR, który go dodaje. Że plakietki
+ * stoją tylko przy otwartym `AI_IN_PLAN`, sprawdza render
+ * w PlanCardsAiDisabledNote.test.tsx.
+ */
+const PLAN_CARD_FILES = [
+  "src/components/auth/_components/StepPlanSelection.tsx",
+  "src/components/dashboard/create-salon-prompt.tsx",
+];
+const PLAN_CARD_AI_TEXTS_REVIEWED = ["Z asystentem AI", "AI"];
+
+/**
+ * Atrybuty, których wartość nie jest widocznym tekstem (identyfikatory, klasy,
+ * adresy, warianty komponentów). Literał tuż po nich strażnik kart pomija.
+ */
+const NON_TEXT_ATTRIBUTE = /\b(?:data-[\w-]+|className|href|key|variant|size|type|id|htmlFor|role|name|src)\s*=\s*\{?\s*$/;
+/** Literał porównywany (`slug === "pro"`, `"pro" !== slug`) to wartość w kodzie, nie tekst. */
+const COMPARISON_BEFORE = /[!=]==?\s*$/;
+const COMPARISON_AFTER = /^\s*[!=]==?/;
+/** Ile znaków przed i po literale wystarcza, żeby rozpoznać atrybut albo porównanie. */
+const LITERAL_CONTEXT_BEFORE = 40;
+const LITERAL_CONTEXT_AFTER = 10;
+
+/**
+ * Widoczne teksty pliku, bez komentarzy i importów, przycięte:
+ * - literały napisów, także jednowyrazowe (`{"Asystent"}`), poza wartościami
+ *   atrybutów nietekstowych (`NON_TEXT_ATTRIBUTE`) i porównaniami;
+ * - tekst JSX: odcinki między granicami `>` albo `}` a `<` albo `{`, więc
+ *   tekst ze wstawką (`Plan {name} z asystentem AI`) daje części przed i po
+ *   wstawce.
+ */
+function uiTexts(text: string): string[] {
+  const code = stripComments(text).replace(/^import[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "");
+  const literals = [...code.matchAll(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g)]
+    .filter((match) => {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      const before = code.slice(Math.max(0, start - LITERAL_CONTEXT_BEFORE), start);
+      const after = code.slice(end, end + LITERAL_CONTEXT_AFTER);
+      return !NON_TEXT_ATTRIBUTE.test(before) && !COMPARISON_BEFORE.test(before) && !COMPARISON_AFTER.test(after);
+    })
+    .map((match) => match[0].slice(1, -1));
+  // Bez „=” i „;”: odcinek z kodem (np. „=> x;” przed kolejnym znacznikiem)
+  // to nie tekst JSX. Granica zamykająca w lookahead, żeby „{” wstawki mogło
+  // otworzyć następny odcinek po jej „}”.
+  const jsxText = [...code.matchAll(/[>}]([^<>{}=;]+)(?=[<{])/g)].map((match) => match[1] ?? "");
+  return [...literals, ...jsxText].map((fragment) => fragment.trim()).filter(Boolean);
+}
+
 /** „plan Pro”, „planie Pro”, „planu Pro” — bez względu na wielkość liter. */
 const PLAN_PRO = /plan(ie|u)? pro\b/i;
 /** Widoczny tekst JSX „Pro” między znacznikami, np. <Badge>…Pro</Badge>. */
@@ -201,6 +253,34 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
     const code = stripComments(without(source(PLAN_FEATURES_FILE), PLAN_AI_TEXTS_REVIEWED));
     const literals = code.match(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g) ?? [];
     expect(literals.filter((literal) => AI_TOPIC.test(literal))).toEqual([]);
+  });
+
+  it.each(PLAN_CARD_FILES)("%s: widoczne teksty o AI tylko z listy zatwierdzonej", (file) => {
+    const aiTexts = uiTexts(source(file)).filter((text) => AI_TOPIC.test(text));
+    expect(aiTexts.filter((text) => !PLAN_CARD_AI_TEXTS_REVIEWED.includes(text))).toEqual([]);
+  });
+
+  it("lista tekstów kart nie jest martwa: każdy wpis stoi w którymś pliku kart", () => {
+    const all = PLAN_CARD_FILES.flatMap((file) => uiTexts(source(file)));
+    for (const text of PLAN_CARD_AI_TEXTS_REVIEWED) expect(all).toContain(text);
+  });
+
+  it("strażnik kart widzi tekst JSX (także ze wstawką) i literał (także jednowyrazowy), pomija komentarz, import i data-testid", () => {
+    const sample = [
+      'import { X } from "@/lib/ai/plan-ai-limits";',
+      "// Pełne AI w planie",
+      '<Badge>\n  Nowy czat AI\n</Badge>',
+      'const t = "Rekomendacje dla salonu";',
+      '<p data-testid="plan-ai-disabled-note">x</p>',
+      "<p>Plan {name} z asystentem AI</p>",
+      '<Badge>{"Asystent"}</Badge>',
+    ].join("\n");
+    const texts = uiTexts(sample);
+    expect(texts.filter((text) => AI_TOPIC.test(text)).sort()).toEqual(
+      ["Asystent", "Nowy czat AI", "Rekomendacje dla salonu", "z asystentem AI"].sort(),
+    );
+    expect(texts).toContain("Plan");
+    expect(texts).not.toContain("plan-ai-disabled-note");
   });
 
   it.each([

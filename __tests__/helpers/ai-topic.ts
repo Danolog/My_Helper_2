@@ -5,7 +5,8 @@
  *
  * Wspólny wzorzec strażników tekstów o AI: `marketing-truth.test.ts` (strony
  * publiczne bez AI) i `ai-access-message.test.ts` (teksty AI z list planów
- * tylko z listy zatwierdzonej przez recenzję ryzyka). Jedna kopia, żeby
+ * i z kart planów w rejestracji i w oknie zakładania salonu tylko z listy
+ * zatwierdzonej przez recenzję ryzyka). Jedna kopia, żeby
  * strażniki nie rozjechały się przy dopisaniu nowej funkcji AI.
  */
 export const AI_TOPIC =
