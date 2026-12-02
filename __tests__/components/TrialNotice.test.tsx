@@ -41,6 +41,18 @@ const BUY_BUTTON = /Wykup subskrypcję/;
 const READ_ONLY_TEXT =
   "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
 
+/**
+ * Widoczny tekst zdania z ceną po okresie próbnym (bez sr-only „netto”),
+ * np. „49 zł/miesiąc* po okresie próbnym”. Przypis „*ceny netto” renderuje
+ * karta planu, w której stoi komunikat (SubscriptionPanelPrice.test.tsx).
+ */
+function priceSentence(): string {
+  const sentence = screen.getByText(/po okresie próbnym/);
+  const clone = sentence.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll(".sr-only").forEach((node) => node.remove());
+  return clone.textContent ?? "";
+}
+
 function trialSubscription(
   overrides: Partial<SubscriptionData> = {},
 ): SubscriptionData {
@@ -193,16 +205,14 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it('okres próbny na planie "pro" 149.00, wiersz "basic" na liście 49.00: tekst „49 zł netto + 23% VAT / miesiąc po okresie próbnym”, brak tekstu z 149, klik woła onChangePlan z "basic"', () => {
+  it('okres próbny na planie "pro" 149.00, wiersz "basic" na liście 49.00: tekst „49 zł/miesiąc* po okresie próbnym”, brak tekstu z 149, klik woła onChangePlan z "basic"', () => {
     const onChangePlan = renderNotice(
       trialSubscription(),
       planWithSlug("pro", "149.00"),
       { basic: planWithSlug("basic", "49.00") },
     );
 
-    expect(
-      screen.getByText("49 zł netto + 23% VAT / miesiąc po okresie próbnym"),
-    ).toBeInTheDocument();
+    expect(priceSentence()).toBe("49 zł/miesiąc* po okresie próbnym");
     expect(screen.queryByText(/149/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
@@ -211,14 +221,12 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(onChangePlan).toHaveBeenCalledWith("basic");
   });
 
-  it('okres próbny na planie "basic" 49.00, wiersz "basic" na liście 59.00: tekst „59 zł netto + 23% VAT / miesiąc po okresie próbnym”', () => {
+  it('okres próbny na planie "basic" 49.00, wiersz "basic" na liście 59.00: tekst „59 zł/miesiąc* po okresie próbnym”', () => {
     renderNotice(trialSubscription(), planWithSlug("basic", "49.00"), {
       basic: planWithSlug("basic", "59.00"),
     });
 
-    expect(
-      screen.getByText("59 zł netto + 23% VAT / miesiąc po okresie próbnym"),
-    ).toBeInTheDocument();
+    expect(priceSentence()).toBe("59 zł/miesiąc* po okresie próbnym");
     expect(screen.queryByText(/49 zł/)).toBeNull();
   });
 
@@ -263,17 +271,16 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(
       screen.getByText(`${READ_ONLY_TEXT} Aby zachować pełny dostęp, wykup subskrypcję.`),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("49 zł netto + 23% VAT / miesiąc po okresie próbnym"),
-    ).toBeInTheDocument();
+    expect(priceSentence()).toBe("49 zł/miesiąc* po okresie próbnym");
   });
 
-  it('okres próbny na planie "basic" 49.00, wiersz "basic" na liście 49.00: żaden tekst komponentu nie zawiera „PLN”', () => {
+  it('okres próbny na planie "basic" 49.00, wiersz "basic" na liście 49.00: żaden tekst komponentu nie zawiera „PLN”, stawki VAT ani kwoty brutto', () => {
     renderNotice(trialSubscription(), planWithSlug("basic", "49.00"), {
       basic: planWithSlug("basic", "49.00"),
     });
 
     expect(screen.queryByText(/PLN/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
   });
 });
 

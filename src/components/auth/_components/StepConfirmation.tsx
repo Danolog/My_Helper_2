@@ -6,6 +6,10 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,7 +18,6 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
-import { planPriceText } from "@/lib/plan-price";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepConfirmationProps {
@@ -77,9 +80,10 @@ export function StepConfirmation({
                 {selectedPlanData.name}
               </span>
               <span className="text-muted-foreground">
-                - {planPriceText(selectedPlanData.priceMonthly)} / mies.
+                - <PlanPriceHeadline price={selectedPlanData.priceMonthly} />
               </span>
             </div>
+            <PlanPriceFootnote className="mt-2" />
           </div>
         )}
 

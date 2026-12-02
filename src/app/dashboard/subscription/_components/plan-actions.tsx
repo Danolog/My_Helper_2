@@ -24,10 +24,15 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { isPlanOnSale } from "@/lib/plan-catalog";
+import { planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC, proOnlyFeatures } from "@/lib/plan-features";
 import {
   cancelDialogAccessText,
@@ -156,6 +161,8 @@ function UpgradeDialog({
   changePlanLoading,
   onChangePlan,
 }: UpgradeDialogProps) {
+  const proPrice = allPlans["pro"]?.priceMonthly ?? PLANS.pro.priceMonthly;
+  const priceIncrease = planPriceDifference(proPrice, plan.priceMonthly);
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -187,31 +194,38 @@ function UpgradeDialog({
                     <Zap className="h-4 w-4 text-blue-600" />
                     <span className="font-medium">Obecny plan: Basic</span>
                   </span>
-                  <span className="font-semibold">
-                    {parseFloat(plan.priceMonthly).toFixed(0)} PLN / mies.
-                  </span>
+                  <PlanPriceHeadline
+                    price={plan.priceMonthly}
+                    className="font-semibold"
+                    data-testid="plan-price-current"
+                  />
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2">
                     <Crown className="h-4 w-4 text-primary" />
                     <span className="font-medium">Nowy plan: Pro</span>
                   </span>
-                  <span className="font-semibold">
-                    {allPlans["pro"]
-                      ? `${parseFloat(allPlans["pro"].priceMonthly).toFixed(0)} PLN / mies.`
-                      : `${PLANS.pro.priceMonthly} PLN / mies.`}
-                  </span>
+                  <PlanPriceHeadline
+                    price={proPrice}
+                    className="font-semibold"
+                    data-testid="plan-price-new"
+                  />
                 </div>
-                <div className="border-t pt-2 flex items-center justify-between text-sm">
-                  <span className="font-medium text-primary">
-                    Roznica w cenie
-                  </span>
-                  <span className="font-bold text-primary">
-                    {allPlans["pro"]
-                      ? `+${(parseFloat(allPlans["pro"].priceMonthly) - parseFloat(plan.priceMonthly)).toFixed(0)} PLN / mies.`
-                      : `+${PLANS.pro.priceMonthly - PLANS.basic.priceMonthly} PLN / mies.`}
-                  </span>
-                </div>
+                {priceIncrease !== null && (
+                  <div className="border-t pt-2 flex items-center justify-between text-sm">
+                    <span className="font-medium text-primary">
+                      Roznica w cenie
+                    </span>
+                    <span className="font-bold text-primary">
+                      +
+                      <PlanPriceHeadline
+                        price={priceIncrease}
+                        data-testid="plan-price-difference"
+                      />
+                    </span>
+                  </div>
+                )}
+                <PlanPriceFootnote />
               </div>
 
               {/* Extra features gained */}
@@ -280,6 +294,8 @@ function DowngradeDialog({
   downgradeLoading,
   onDowngrade,
 }: DowngradeDialogProps) {
+  const basicPrice = allPlans["basic"]?.priceMonthly ?? PLANS.basic.priceMonthly;
+  const savings = planPriceDifference(plan.priceMonthly, basicPrice);
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -327,31 +343,36 @@ function DowngradeDialog({
                     <Crown className="h-4 w-4 text-primary" />
                     <span className="font-medium">Obecny plan: Pro</span>
                   </span>
-                  <span className="font-semibold">
-                    {parseFloat(plan.priceMonthly).toFixed(0)} PLN / mies.
-                  </span>
+                  <PlanPriceHeadline
+                    price={plan.priceMonthly}
+                    className="font-semibold"
+                    data-testid="plan-price-current"
+                  />
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2">
                     <Zap className="h-4 w-4 text-blue-600" />
                     <span className="font-medium">Nowy plan: Basic</span>
                   </span>
-                  <span className="font-semibold">
-                    {allPlans["basic"]
-                      ? `${parseFloat(allPlans["basic"].priceMonthly).toFixed(0)} PLN / mies.`
-                      : `${PLANS.basic.priceMonthly} PLN / mies.`}
-                  </span>
+                  <PlanPriceHeadline
+                    price={basicPrice}
+                    className="font-semibold"
+                    data-testid="plan-price-new"
+                  />
                 </div>
-                <div className="border-t pt-2 flex items-center justify-between text-sm">
-                  <span className="font-medium text-green-600">
-                    Oszczedzasz
-                  </span>
-                  <span className="font-bold text-green-600">
-                    {allPlans["basic"]
-                      ? `${(parseFloat(plan.priceMonthly) - parseFloat(allPlans["basic"].priceMonthly)).toFixed(0)} PLN / mies.`
-                      : "100 PLN / mies."}
-                  </span>
-                </div>
+                {savings !== null && (
+                  <div className="border-t pt-2 flex items-center justify-between text-sm">
+                    <span className="font-medium text-green-600">
+                      Oszczedzasz
+                    </span>
+                    <PlanPriceHeadline
+                      price={savings}
+                      className="font-bold text-green-600"
+                      data-testid="plan-price-difference"
+                    />
+                  </div>
+                )}
+                <PlanPriceFootnote />
               </div>
 
               {/* When it takes effect */}

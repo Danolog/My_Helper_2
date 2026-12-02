@@ -88,9 +88,36 @@ export function planPriceText(
  */
 export const PRICE_NET_FOOTNOTE = "*ceny netto";
 
+/**
+ * Cena miesięczna bez gwiazdki, np. "49 zł/miesiąc". Woła ją tylko komponent
+ * PlanPriceHeadline (src/components/subscription/plan-price-headline.tsx),
+ * który sam dokłada gwiazdkę i „netto” dla czytnika ekranu. Gdzie indziej
+ * byłaby ceną bez dopisku netto (pilnuje marketing-truth.test.ts).
+ */
+export function planPriceMonthly(price: string | number): string {
+  return `${formatZl(netGrosze(price))}/miesiąc`;
+}
+
 /** Cena na karcie planu, np. "49 zł/miesiąc*"; gwiazdka odsyła do PRICE_NET_FOOTNOTE. */
 export function planPriceHeadline(price: string | number): string {
-  return `${formatZl(netGrosze(price))}/miesiąc*`;
+  return `${planPriceMonthly(price)}*`;
+}
+
+/**
+ * Różnica cen netto dwóch planów w kształcie ceny planu, np. ("79.00", "49.00")
+ * → "30.00". Liczona na groszach, więc bez błędów ułamków. Zwraca null, gdy
+ * `higher` jest tańszy od `lower` — okno zmiany planu nie pokazuje wtedy
+ * różnicy zamiast ujemnej kwoty. Nieprawidłowa cena rzuca wyjątek jak netGrosze.
+ */
+export function planPriceDifference(
+  higher: string | number,
+  lower: string | number
+): string | null {
+  const diff = netGrosze(higher) - netGrosze(lower);
+  if (diff < 0) {
+    return null;
+  }
+  return (diff / 100).toFixed(2);
 }
 
 /** Cena netto w tekście ciągłym (opis strony, manifest), np. "49 zł netto". */
