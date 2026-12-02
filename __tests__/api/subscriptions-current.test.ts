@@ -582,15 +582,17 @@ describe("GET /api/subscriptions/current — aiAvailable (ta sama reguła co bra
   const future = new Date(NOW.getTime() + 7 * 86_400_000);
   const past = new Date(NOW.getTime() - 86_400_000);
 
-  it("flaga wyłączona: Pro aktywny → true, Basic w okresie próbnym → false", async () => {
+  it("flaga wyłączona (wyłącznik AI): Pro aktywny i Basic w okresie próbnym → false", async () => {
     queue.push([row({}, "pro")]);
-    expect((await body()).aiAvailable).toBe(true);
+    expect((await body()).aiAvailable).toBe(false);
     queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
     expect((await body()).aiAvailable).toBe(false);
   });
 
-  it("flaga on: Basic w okresie próbnym i Basic opłacony → true", async () => {
+  it("flaga on: Pro aktywny, Basic w okresie próbnym i Basic opłacony → true", async () => {
     vi.stubEnv("AI_IN_PLAN", "on");
+    queue.push([row({}, "pro")]);
+    expect((await body()).aiAvailable).toBe(true);
     queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
     expect((await body()).aiAvailable).toBe(true);
     queue.push([row({ planId: "plan-basic" }, "basic")]);

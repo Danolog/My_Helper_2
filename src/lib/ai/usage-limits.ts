@@ -6,12 +6,27 @@
  * The budget window is the current calendar month (from the 1st, północ salonu —
  * Europe/Warsaw, see `checkAIBudget`).
  *
- * Limits are configured via env vars (with safe defaults):
- * - AI_MONTHLY_BUDGET_USD   — total monthly budget in USD (default 20)
+ * Limity planu (`PLAN_AI_LIMITS` w `plan-ai-limits.ts`), gdy wołający poda plan:
+ * - Basic: limit wywołań tanich funkcji (`CHEAP_AI_FEATURES`) — liczba wierszy
+ *   miesiąca z `prompt` z tej listy — i sufit USD jako bezpiecznik;
+ * - Pro: budżet USD planu.
+ *
+ * Env vars (with safe defaults):
+ * - AI_MONTHLY_BUDGET_USD   — z planem: sufit awaryjny, limit = min(plan, zmienna);
+ *                             bez zmiennej działa limit planu. Bez planu (wołający
+ *                             sprzed poziomów AI): budżet miesiąca, domyślnie 20
  * - AI_MONTHLY_IMAGE_LIMIT  — hard cap on generated images+banners/month (default 100)
  */
 
 import { eq, and, gte, count } from "drizzle-orm";
+import {
+  AI_LIMIT_REACHED_CODE,
+  aiCallLimitReachedMessage,
+  isCheapAIFeature,
+  isFreeAIFeature,
+  planAILimitsFor,
+  type PlanAILimits,
+} from "@/lib/ai/plan-ai-limits";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
 import { aiGeneratedMedia } from "@/lib/schema";
@@ -100,15 +115,37 @@ export type AIBudgetUsage = {
   totalCostUSD: number;
   /** Number of generated images + banners this month (API-cost-bearing only) */
   imageCount: number;
+  /** Wywołania tanich funkcji (`CHEAP_AI_FEATURES`) w tym miesiącu — licznik Basic. */
+  cheapCallCount: number;
 };
 
 export type AIBudgetLimits = {
   monthlyBudgetUSD: number;
   monthlyImageLimit: number;
+  /** Limit wywołań tanich funkcji — tylko plan z poziomem `cheap` (Basic). */
+  monthlyCallLimit?: number;
+};
+
+/** Zakres sprawdzenia: plan salonu, funkcja i rodzaj operacji. */
+export type AIBudgetOptions = {
+  /**
+   * Plan salonu (slug). Podany → limity z `PLAN_AI_LIMITS`, plan spoza rejestru
+   * → odmowa (fail-closed). Pominięty → tylko budżet z env (wołający sprzed
+   * poziomów AI).
+   */
+  plan?: string;
+  /** Funkcja AI (`AI_FEATURE` trasy) — tania liczy się do limitu wywołań Basic. */
+  feature?: string;
+  op?: AIOperation;
 };
 
 export type AIBudgetCheck = {
   allowed: boolean;
+  /**
+   * `AI_LIMIT_REACHED`, gdy odmowa wynika z limitu wywołań planu (Basic);
+   * brak przy budżecie USD i limicie obrazów (bramka: `AI_BUDGET_EXCEEDED`).
+   */
+  code?: typeof AI_LIMIT_REACHED_CODE;
   /** Human-readable (PL) reason when not allowed */
   reason?: string;
   /**
@@ -131,12 +168,27 @@ function envNumber(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-/** Current AI budget limits (env-configurable with defaults). */
+/** Current AI budget limits (env-configurable with defaults), bez planu. */
 export function getAIBudgetLimits(): AIBudgetLimits {
   return {
     monthlyBudgetUSD: envNumber("AI_MONTHLY_BUDGET_USD", 20),
     monthlyImageLimit: envNumber("AI_MONTHLY_IMAGE_LIMIT", 100),
   };
+}
+
+/**
+ * Limity dla planu: budżet planu obniżony przez `AI_MONTHLY_BUDGET_USD`, gdy
+ * zmienna jest ustawiona i poprawna (sufit awaryjny); limit wywołań tylko dla
+ * poziomu `cheap`.
+ */
+export function getPlanAIBudgetLimits(planLimits: PlanAILimits): AIBudgetLimits {
+  const envCeiling = envNumber("AI_MONTHLY_BUDGET_USD", Number.POSITIVE_INFINITY);
+  const limits: AIBudgetLimits = {
+    monthlyBudgetUSD: Math.min(planLimits.monthlyBudgetUSD, envCeiling),
+    monthlyImageLimit: envNumber("AI_MONTHLY_IMAGE_LIMIT", 100),
+  };
+  if (planLimits.tier === "cheap") limits.monthlyCallLimit = planLimits.monthlyCalls;
+  return limits;
 }
 
 // ────────────────────────────────────────────────────────────
@@ -146,9 +198,15 @@ export function getAIBudgetLimits(): AIBudgetLimits {
 /**
  * Check whether the salon is within its monthly AI budget and unit limits.
  *
- * @param salonId - Salon to check
- * @param op      - Optional operation about to be performed; "image" / "banner"
- *                  additionally enforce the per-unit monthly cap.
+ * @param salonId     - Salon to check
+ * @param opOrOptions - Operacja (`"image"` / `"banner"` additionally enforce the
+ *                      per-unit monthly cap) albo `AIBudgetOptions` z planem
+ *                      i funkcją. Bramka (`requireProAI`) zawsze podaje plan.
+ *
+ * Limit wywołań Basic dotyczy tylko funkcji z `CHEAP_AI_FEATURES`; wywołanie
+ * liczy się, gdy zostało zapisane (`trackAIUsage` po udanej odpowiedzi
+ * modelu). Równoległe wywołania mogą przekroczyć limit o kilka — ogranicza to
+ * limit zapytań na minutę w bramce.
  *
  * Fail-closed: on a DB error (or an empty salonId) the check returns
  * `allowed: false, unavailable: true` (with a warning logged). Usage that
@@ -156,15 +214,26 @@ export function getAIBudgetLimits(): AIBudgetLimits {
  */
 export async function checkAIBudget(
   salonId: string,
-  op?: AIOperation,
+  opOrOptions: AIOperation | AIBudgetOptions = {},
 ): Promise<AIBudgetCheck> {
-  const budget = getAIBudgetLimits();
+  const options: AIBudgetOptions =
+    typeof opOrOptions === "string" ? { op: opOrOptions } : opOrOptions;
+  const { op } = options;
+  const planLimits = options.plan === undefined ? undefined : planAILimitsFor(options.plan);
+  const budget = planLimits ? getPlanAIBudgetLimits(planLimits) : getAIBudgetLimits();
+
+  let usage: AIBudgetUsage = { totalCostUSD: 0, imageCount: 0, cheapCallCount: 0 };
+
+  if (planLimits === null) {
+    // Plan podany, ale spoza rejestru: bez limitów nie ma czego pilnować,
+    // więc odmowa (fail-closed), jak przy błędzie odczytu.
+    logger.warn("[AI Budget] Unknown plan — failing closed", { salonId });
+    return { allowed: false, unavailable: true, reason: BUDGET_UNAVAILABLE_MESSAGE, usage, budget };
+  }
 
   // Start of the current calendar month — północ salonu 1. dnia miesiąca
   // (proces działa w UTC, a miesiąc limitu to miesiąc w kalendarzu salonu).
   const monthStart = salonMonthStart(new Date());
-
-  let usage: AIBudgetUsage = { totalCostUSD: 0, imageCount: 0 };
 
   // `forSalon` w `try`: pusty salonId rzuca synchronicznie i ma dać tę samą
   // odmowę co błąd bazy, a nie wyjątek u wołającego.
@@ -174,6 +243,8 @@ export async function checkAIBudget(
         .select({
           type: aiGeneratedMedia.type,
           provider: aiGeneratedMedia.provider,
+          // Nazwa funkcji z `trackAIUsage` — licznik tanich wywołań Basic.
+          prompt: aiGeneratedMedia.prompt,
           count: count(),
         })
         .from(aiGeneratedMedia)
@@ -183,13 +254,16 @@ export async function checkAIBudget(
             gte(aiGeneratedMedia.createdAt, monthStart),
           ),
         )
-        .groupBy(aiGeneratedMedia.type, aiGeneratedMedia.provider),
+        .groupBy(aiGeneratedMedia.type, aiGeneratedMedia.provider, aiGeneratedMedia.prompt),
     );
 
     let totalCostUSD = 0;
     let imageCount = 0;
+    let cheapCallCount = 0;
 
     for (const stat of stats) {
+      if (isCheapAIFeature(stat.prompt)) cheapCallCount += stat.count;
+
       const costPerUse =
         COST_MAP[`${stat.type}:${stat.provider}`] ?? DEFAULT_COST_PER_USE;
       totalCostUSD += stat.count * costPerUse;
@@ -205,6 +279,7 @@ export async function checkAIBudget(
     usage = {
       totalCostUSD: Math.round(totalCostUSD * 100) / 100,
       imageCount,
+      cheapCallCount,
     };
   } catch (error) {
     // Alert w Cloud Logging filtruje po podciągu
@@ -222,8 +297,27 @@ export async function checkAIBudget(
     };
   }
 
-  // Total monthly budget (applies to every AI operation)
-  if (usage.totalCostUSD >= budget.monthlyBudgetUSD) {
+  // Limit wywołań planu (Basic) — tylko dla tanich funkcji; funkcje bez
+  // kosztu (`FREE_AI_FEATURES`) się nie liczą i nie są nim blokowane.
+  if (
+    budget.monthlyCallLimit !== undefined &&
+    isCheapAIFeature(options.feature) &&
+    usage.cheapCallCount >= budget.monthlyCallLimit
+  ) {
+    return {
+      allowed: false,
+      code: AI_LIMIT_REACHED_CODE,
+      reason: aiCallLimitReachedMessage(budget.monthlyCallLimit),
+      usage,
+      budget,
+    };
+  }
+
+  // Total monthly budget (applies to every AI operation with a model cost).
+  // Funkcja bez kosztu (`FREE_AI_FEATURES`) nie wydaje budżetu, więc go nie
+  // sprawdza — inaczej Basic po 100 wywołaniach (= sufit 3 USD) traciłby też
+  // poprawianie zdjęć.
+  if (!isFreeAIFeature(options.feature) && usage.totalCostUSD >= budget.monthlyBudgetUSD) {
     return {
       allowed: false,
       reason: `Miesieczny budzet AI zostal wyczerpany (${usage.totalCostUSD.toFixed(2)} / ${budget.monthlyBudgetUSD} USD). Limit odnowi sie na poczatku nastepnego miesiaca.`,

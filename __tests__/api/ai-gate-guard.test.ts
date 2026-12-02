@@ -8,10 +8,18 @@
  * 4. Każda trasa, która woła model, zapisuje zużycie (trackAIUsage().
  * 5. Wyjątki tylko z jawnej listy, z powodem; wpis, który przestał być
  *    potrzebny albo prawdziwy, czerwieni test.
+ * 7. Poziom AI każdej trasy (Basic / Pro) jest w tabeli `AI_ROUTE_TIERS` i
+ *    zgadza się z funkcją, którą trasa podaje bramce. Nowa trasa AI bez wpisu
+ *    czerwieni test; w działaniu i tak jest tylko dla Pro (deny by default).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, it, expect } from "vitest";
+import {
+  CHEAP_AI_FEATURES,
+  isCheapAIFeature,
+  isFreeAIFeature,
+} from "@/lib/ai/plan-ai-limits";
 import { frozenModuleForApiPath } from "@/lib/features";
 
 const ROOT = process.cwd();
@@ -68,6 +76,82 @@ const FROZEN_NO_TRACK_EXCEPTIONS: Record<string, string> = {
 };
 
 const isCron = (p: string) => p in CRON_EXCEPTIONS;
+
+/**
+ * Poziom trasy w bramce: `cheap` — Basic i Pro, liczona do limitu wywołań
+ * Basic; `free` — Basic i Pro, bez kosztu modelu, poza limitem; `full` —
+ * tylko Pro (bramka bez funkcji albo z funkcją spoza list).
+ */
+type RouteTier = "cheap" | "free" | "full";
+
+/**
+ * Tabela poziomów tras AI — przegląd przy każdej nowej trasie. Zmiana poziomu
+ * trasy to zmiana tego, za co salon płaci: wpis tutaj i funkcja podana bramce
+ * (`requireProAI({ feature: AI_FEATURE })`) muszą się zgadzać.
+ *
+ * Trasy tanich funkcji (wyszukiwanie, opis usługi, podpis zdjęcia) i
+ * poprawianie zdjęcia przejdą na `cheap` / `free` razem z podaniem funkcji
+ * bramce — do tego czasu są, jak każda trasa bez funkcji, tylko dla Pro.
+ */
+const AI_ROUTE_TIERS: Record<string, RouteTier> = {
+  "src/app/api/ai/appointments/auto-summary/route.ts": "full",
+  "src/app/api/ai/business/alerts/route.ts": "full",
+  "src/app/api/ai/business/analytics/route.ts": "full",
+  "src/app/api/ai/business/chat/route.ts": "full",
+  "src/app/api/ai/business/daily-recommendations/route.ts": "full",
+  "src/app/api/ai/business/review-alerts/route.ts": "full",
+  "src/app/api/ai/business/suggestions/route.ts": "full",
+  "src/app/api/ai/business/trends/route.ts": "full",
+  "src/app/api/ai/business/weekly-recommendations/route.ts": "full",
+  "src/app/api/ai/content/generate-description/route.ts": "full",
+  "src/app/api/ai/content/generate-review-response/route.ts": "full",
+  "src/app/api/ai/content/newsletter/route.ts": "full",
+  "src/app/api/ai/content/photo-caption/route.ts": "full",
+  "src/app/api/ai/image/banner/route.ts": "full",
+  "src/app/api/ai/image/enhance/route.ts": "full",
+  "src/app/api/ai/image/generate/route.ts": "full",
+  "src/app/api/ai/image/service-illustration/route.ts": "full",
+  "src/app/api/ai/notifications/personalize/route.ts": "full",
+  "src/app/api/ai/search/route.ts": "full",
+  "src/app/api/ai/usage/route.ts": "full",
+};
+
+/** Funkcje podane bramce `requireProAI({ feature: … })` w kodzie trasy (stała albo napis). */
+export function gateFeatures(code: string): string[] {
+  const out: string[] = [];
+  for (const call of code.matchAll(/\brequireProAI\s*\(\s*\{([^}]*)\}/g)) {
+    const arg = /\bfeature\s*:\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z_$][\w$]*))/.exec(call[1] ?? "");
+    if (!arg) continue;
+    const literal = arg[1] ?? arg[2];
+    if (literal !== undefined) {
+      out.push(literal);
+      continue;
+    }
+    const name = arg[3]!;
+    const decl = new RegExp(`\\bconst\\s+${name}\\s*=\\s*["'\`]([^"'\`]*)["'\`]`).exec(code);
+    // Nierozwiązana nazwa: nie wiadomo, co trafia do bramki — traktujemy jak
+    // funkcję spoza list (tylko Pro), a test pokaże rozbieżność z tabelą.
+    out.push(decl ? decl[1]! : `<nierozwiązane: ${name}>`);
+  }
+  return out;
+}
+
+/** Poziom trasy z jej kodu: najwyższy wymagany przez którekolwiek wywołanie bramki. */
+export function routeTier(code: string): RouteTier {
+  const gateCalls = (code.match(/\brequireProAI\s*\(/g) ?? []).length;
+  const features = gateFeatures(code);
+  // Wywołanie bez funkcji, requireProPlan albo funkcja spoza list → Pro.
+  if (REQUIRE_PRO_PLAN.test(code) || features.length < gateCalls) return "full";
+  if (features.length === 0) return "full";
+  if (features.every(isFreeAIFeature)) return "free";
+  if (features.every((f) => isCheapAIFeature(f) || isFreeAIFeature(f))) return "cheap";
+  return "full";
+}
+
+/** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
+function aiFeatureConst(code: string): string | null {
+  return /\bconst\s+AI_FEATURE\s*=\s*["'`]([^"'`]*)["'`]/.exec(code)?.[1] ?? null;
+}
 
 describe("strażnik bramki tras AI", () => {
   it("kontrola: skaner widzi trasy (test nie jest pusty)", () => {
@@ -171,6 +255,53 @@ describe("strażnik bramki tras AI", () => {
       expect(gate).toBeLessThan(at(/\bgetChatModel\s*\(/));
       expect(gate).toBeLessThan(at(/\.from\(\s*appointments\s*\)/));
       expect(gate).toBeLessThan(at(/\bgenerateText\s*\(/));
+    });
+  });
+
+  describe("7. poziom AI każdej trasy (Basic / Pro) — tabela AI_ROUTE_TIERS", () => {
+    const tiered = [
+      ...new Set([...AI_ROUTES, ...MODEL_ROUTES.filter((r) => !isCron(r.path))].map((r) => r.path)),
+    ];
+
+    it("każda trasa AI i każda trasa wołająca model ma wpis (nowa trasa bez wpisu = czerwone)", () => {
+      const missing = tiered.filter((p) => !(p in AI_ROUTE_TIERS));
+      expect(missing).toEqual([]);
+    });
+
+    it("tabela nie ma wpisów dla tras, których nie ma", () => {
+      const known = new Set(tiered);
+      expect(Object.keys(AI_ROUTE_TIERS).filter((p) => !known.has(p))).toEqual([]);
+    });
+
+    it("poziom z tabeli = poziom z kodu (funkcja podana bramce)", () => {
+      const byPath = new Map(ROUTES.map((r) => [r.path, r]));
+      const mismatched = Object.entries(AI_ROUTE_TIERS)
+        .map(([path, tier]) => ({ path, tier, actual: routeTier(byPath.get(path)?.code ?? "") }))
+        .filter((x) => x.tier !== x.actual);
+      expect(mismatched).toEqual([]);
+    });
+
+    it("każda tania funkcja to stała AI_FEATURE dokładnie jednej trasy (licznik Basic liczy po tej nazwie)", () => {
+      for (const feature of CHEAP_AI_FEATURES) {
+        const owners = ROUTES.filter((r) => aiFeatureConst(r.code) === feature).map((r) => r.path);
+        expect(owners, feature).toHaveLength(1);
+      }
+    });
+
+    it("kontrola: odczyt poziomu z kodu", () => {
+      const route = (feature: string, call: string) => `const AI_FEATURE = "${feature}";\n${call}`;
+      expect(routeTier(route("search", "await requireProAI({ feature: AI_FEATURE, op: \"text\" });"))).toBe("cheap");
+      expect(routeTier(route("search", "await requireProAI({ op: \"text\", feature: AI_FEATURE });"))).toBe("cheap");
+      expect(routeTier(`await requireProAI({ feature: "image_enhance" });`)).toBe("free");
+      expect(routeTier(route("business_chat", "await requireProAI({ feature: AI_FEATURE });"))).toBe("full");
+      expect(routeTier(`await requireProAI({ op: "text" });`)).toBe("full");
+      expect(routeTier(`await requireProAI();`)).toBe("full");
+      expect(routeTier(`await requireProPlan();`)).toBe("full");
+      expect(routeTier(`await requireProAI({ feature: UNKNOWN });`)).toBe("full");
+      // Dwa wywołania, jedno bez funkcji → Pro.
+      expect(
+        routeTier(route("search", "await requireProAI({ feature: AI_FEATURE });\nawait requireProAI();")),
+      ).toBe("full");
     });
   });
 

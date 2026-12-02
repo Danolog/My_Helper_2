@@ -73,10 +73,13 @@ beforeEach(() => {
   mockRequireAuth.mockReset().mockResolvedValue({ user: { id: "u1" } });
   mockRateCheck.mockReset().mockResolvedValue({ success: true, reset: 0 });
   mockBudget.mockReset().mockResolvedValue({ allowed: true });
+  // Wyłącznik AI otwarty: test dotyczy końca okresu próbnego, nie flagi.
+  vi.stubEnv("AI_IN_PLAN", "on");
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("koniec okresu próbnego — getCurrentPlan / isProPlan", () => {

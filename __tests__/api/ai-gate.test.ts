@@ -11,7 +11,7 @@ import { createMockRequest, parseResponse } from "./helpers";
 const m = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   getUserSalonId: vi.fn(),
-  hasAIAccess: vi.fn(),
+  getSalonAIAccess: vi.fn(),
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
 }));
 vi.mock("@/lib/subscription", () => ({
-  hasAIAccess: (...a: unknown[]) => m.hasAIAccess(...a),
+  getSalonAIAccess: (...a: unknown[]) => m.getSalonAIAccess(...a),
 }));
 vi.mock("@/lib/rate-limit", () => ({
   aiRateLimit: { checkAsync: (...a: unknown[]) => m.rateCheck(...a) },
@@ -114,12 +114,16 @@ import { newsletters } from "@/lib/schema";
 
 const SALON = "salon-1";
 
+/** Dostęp do AI z `getSalonAIAccess`: Pro z pełnym AI / brak dostępu. */
+const PRO_AI = { tier: "full", planSlug: "pro", switchedOff: false } as const;
+const NO_AI = { tier: "none", planSlug: null, switchedOff: false } as const;
+
 beforeEach(() => {
   vi.clearAllMocks();
   m.getChatModel.mockReturnValue({ modelId: "test-model" });
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
-  m.hasAIAccess.mockResolvedValue(true);
+  m.getSalonAIAccess.mockResolvedValue(PRO_AI);
   m.rateCheck.mockResolvedValue({ success: true, reset: 0 });
   m.checkAIBudget.mockResolvedValue({ allowed: true });
   m.trackAIUsage.mockResolvedValue(undefined);
@@ -150,7 +154,7 @@ describe("requireProPlan", () => {
   });
 
   it("403 PLAN_UPGRADE_REQUIRED bez dostępu do AI", async () => {
-    m.hasAIAccess.mockResolvedValue(false);
+    m.getSalonAIAccess.mockResolvedValue(NO_AI);
     const r = (await requireProPlan()) as Response;
     expect(r.status).toBe(403);
     expect((await r.json()).code).toBe("PLAN_UPGRADE_REQUIRED");
@@ -167,7 +171,7 @@ describe("requireProPlan", () => {
 
 describe("requireProAI", () => {
   it("bez dostępu do AI: 403 i bez limitu zapytań", async () => {
-    m.hasAIAccess.mockResolvedValue(false);
+    m.getSalonAIAccess.mockResolvedValue(NO_AI);
     const r = (await requireProAI({ op: "text" })) as Response;
     expect(r.status).toBe(403);
     expect(m.rateCheck).not.toHaveBeenCalled();
@@ -188,7 +192,7 @@ describe("requireProAI", () => {
     const r = (await requireProAI({ op: "image" })) as Response;
     expect(r.status).toBe(429);
     expect((await r.json()).code).toBe("AI_BUDGET_EXCEEDED");
-    expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, "image");
+    expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, { plan: "pro", op: "image" });
   });
 
   it("503 AI_UNAVAILABLE, gdy budżetu nie da się policzyć (fail-closed)", async () => {
@@ -222,7 +226,7 @@ describe("trasy SQL i strona zużycia — requireProPlan", () => {
   });
 
   it("trends: bez dostępu do AI → 403", async () => {
-    m.hasAIAccess.mockResolvedValue(false);
+    m.getSalonAIAccess.mockResolvedValue(NO_AI);
     const res = await trends(createMockRequest("http://localhost/api/ai/business/trends"));
     expect(res.status).toBe(403);
     expect(m.generateBusinessTrends).not.toHaveBeenCalled();
@@ -236,7 +240,7 @@ describe("trasy SQL i strona zużycia — requireProPlan", () => {
   });
 
   it("ai/usage: bez dostępu do AI → 403", async () => {
-    m.hasAIAccess.mockResolvedValue(false);
+    m.getSalonAIAccess.mockResolvedValue(NO_AI);
     const res = await usage(createMockRequest("http://localhost/api/ai/usage"));
     expect(res.status).toBe(403);
   });
@@ -262,7 +266,7 @@ describe("ai/business/chat — bramka i walidacja wejścia", () => {
     budgetOut();
     const res = await businessChat(chatReq({ messages: [user("hej")] }));
     expect(res.status).toBe(429);
-    expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, "text");
+    expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, { plan: "pro", op: "text" });
     expect(m.streamBusinessChat).not.toHaveBeenCalled();
     expect(m.trackAIUsage).not.toHaveBeenCalled();
   });
@@ -385,7 +389,7 @@ describe("ai/business/review-alerts — requireProAI i zapis zużycia", () => {
     budgetOut();
     const res = await get();
     expect(res.status).toBe(429);
-    expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, "text");
+    expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, { plan: "pro", op: "text" });
     expect(m.generateText).not.toHaveBeenCalled();
   });
 

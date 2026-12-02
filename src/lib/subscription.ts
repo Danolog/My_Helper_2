@@ -1,4 +1,5 @@
 import { eq, desc } from "drizzle-orm";
+import { planAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { isAIInPlanOpen } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
@@ -74,29 +75,69 @@ export async function getSalonAccess(salonId: string): Promise<SalonAccess> {
 }
 
 /**
- * Czy stan dostępu salonu daje funkcje AI. Jedna reguła dla bramki tras AI
- * (`hasAIAccess` w `requireProPlan()`) i pola `aiAvailable` w
- * `GET /api/subscriptions/current`, żeby interfejs nie liczył dostępu sam:
+ * Dostęp salonu do AI: poziom (`AITier` z `@/lib/ai/plan-ai-limits`), plan
+ * do limitów zużycia i powód odmowy. Jedna reguła dla bramki tras AI
+ * (`requireProAI` / `requireProPlan`) i pola `aiAvailable` w
+ * `GET /api/subscriptions/current`, żeby interfejs nie liczył dostępu sam.
+ */
+export type SalonAIAccess = {
+  tier: AITier;
+  /** Plan salonu przy poziomie innym niż `none` (limity zużycia), inaczej null. */
+  planSlug: string | null;
+  /**
+   * true, gdy salon ma pełny dostęp wg subskrypcji, ale AI jest wyłączone
+   * flagą `AI_IN_PLAN` — bramka odpowiada wtedy `AI_DISABLED`, nie prośbą
+   * o subskrypcję.
+   */
+  switchedOff: boolean;
+};
+
+const NO_AI: SalonAIAccess = { tier: "none", planSlug: null, switchedOff: false };
+
+/**
+ * Poziom AI ze stanu dostępu salonu:
  * - bez pełnego dostępu (okres próbny po terminie, tylko odczyt, błąd
- *   odczytu) → nie, także przy otwartym AI w cenie planu;
- * - plan Pro z pełnym dostępem → tak, niezależnie od flagi;
- * - AI w cenie planu (`isAIInPlanOpen()`) → tak dla każdego planu z pełnym
- *   dostępem wg `resolveSalonAccess` (okres próbny, opłacona subskrypcja,
- *   okres łaski po nieudanej płatności, do końca okresu po anulowaniu).
+ *   odczytu) → `none`;
+ * - flaga `AI_IN_PLAN` zamknięta (`isAIInPlanOpen()` false) → `none` dla
+ *   KAŻDEGO planu, także Pro: flaga jest wyłącznikiem AI całej aplikacji;
+ * - inaczej poziom planu z `PLAN_AI_LIMITS` (Basic `cheap`, Pro `full`);
+ *   plan spoza rejestru → `none` (deny by default).
  * Flaga czytana przy każdym wywołaniu.
  */
-export function aiAvailableFor(access: SalonAccess): boolean {
-  if (access.mode !== "full") return false;
-  return access.planSlug === "pro" || isAIInPlanOpen();
+export function aiAccessFor(access: SalonAccess): SalonAIAccess {
+  if (access.mode !== "full") return NO_AI;
+  if (!isAIInPlanOpen()) return { ...NO_AI, switchedOff: true };
+  const tier = planAITier(access.planSlug);
+  if (tier === "none") return NO_AI;
+  return { tier, planSlug: access.planSlug, switchedOff: false };
+}
+
+/** Poziom AI ze stanu dostępu salonu (`aiAccessFor`). */
+export function aiTierFor(access: SalonAccess): AITier {
+  return aiAccessFor(access).tier;
 }
 
 /**
- * Czy salon ma dostęp do funkcji AI: `aiAvailableFor` na stanie dostępu
- * z jednego odczytu subskrypcji. Nie rzuca — błąd odczytu daje `unavailable`,
- * czyli brak dostępu (bez otwierania AI przy błędzie).
+ * Czy stan dostępu daje jakąkolwiek funkcję AI (poziom inny niż `none`).
+ * Pole `aiAvailable` w `GET /api/subscriptions/current`; które funkcje — mówi
+ * poziom (`aiTierFor`).
  */
+export function aiAvailableFor(access: SalonAccess): boolean {
+  return aiTierFor(access) !== "none";
+}
+
+/**
+ * Dostęp salonu do AI (`aiAccessFor`) z jednego odczytu subskrypcji. Nie
+ * rzuca — błąd odczytu daje `unavailable`, czyli `none` (bez otwierania AI
+ * przy błędzie).
+ */
+export async function getSalonAIAccess(salonId: string): Promise<SalonAIAccess> {
+  return aiAccessFor(await getSalonAccess(salonId));
+}
+
+/** Czy salon ma jakąkolwiek funkcję AI (`getSalonAIAccess`, poziom ≠ `none`). */
 export async function hasAIAccess(salonId: string): Promise<boolean> {
-  return aiAvailableFor(await getSalonAccess(salonId));
+  return (await getSalonAIAccess(salonId)).tier !== "none";
 }
 
 function basicPlan(status: string): CurrentPlan {
