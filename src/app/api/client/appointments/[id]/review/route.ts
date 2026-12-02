@@ -4,6 +4,7 @@ import { validateBody, clientReviewSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 // ADR-001: ścieżka user-scoped (nie salon-scoped) — świadomie surowe db
 import { db } from "@/lib/db";
+import { DEMO_SALON_REVIEW_MESSAGE, demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { appointments, reviews } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
@@ -134,6 +135,12 @@ export async function POST(
         { success: false, error: "Wizyta nie została znaleziona" },
         { status: 404 }
       );
+    }
+
+    // Salon demo: opinie demo są zmyślone, a prawdziwa opinia trafiłaby do
+    // kartoteki pokazowej. Po sprawdzeniu własności wizyty (cudza = 404).
+    if (isDemoSalon(appointment.salonId)) {
+      return NextResponse.json(demoSalonRefusal(DEMO_SALON_REVIEW_MESSAGE), { status: 409 });
     }
 
     // Verify the appointment is completed

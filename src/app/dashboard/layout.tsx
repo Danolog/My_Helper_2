@@ -7,6 +7,8 @@ import { DashboardBreadcrumbs } from "@/components/dashboard/dashboard-breadcrum
 import { DashboardSidebar, DashboardMobileHeader } from "@/components/dashboard/dashboard-sidebar";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
+import { DemoSalonBanner } from "@/components/demo-salon-banner";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { DEFAULT_MODULES, clientHomePath, isAIInPlanOpen } from "@/lib/features";
 import { getSalonContext } from "@/lib/salon-context";
 import { getSalonModules } from "@/lib/server/modules";
@@ -61,6 +63,8 @@ export default async function DashboardLayout({
           <DashboardSidebar />
           <div className="flex-1 flex flex-col overflow-auto pb-20 md:pb-0">
             <DashboardMobileHeader />
+            {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
+            {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
             <DashboardBreadcrumbs />
             {children}
           </div>

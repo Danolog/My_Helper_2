@@ -96,6 +96,7 @@ vi.mock("@/lib/online-booking-block", () => ({
 }));
 
 import { GET, POST } from "@/app/api/client/waiting-list/route";
+import { DEMO_SALON_BOOKING_MESSAGE, DEMO_SALON_CODE, DEMO_SALON_ID } from "@/lib/demo-salon";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import { acceptEarlierSlot } from "@/lib/waiting-list";
 import {
@@ -558,5 +559,117 @@ describe("POST/DELETE /api/client/waiting-list/[id] — wlasnosc tylko po zweryf
 
     expect(res.status).toBe(403);
     expect(vi.mocked(acceptEarlierSlot)).not.toHaveBeenCalled();
+  });
+});
+
+describe("/api/client/waiting-list — salon demonstracyjny (409 DEMO_SALON)", () => {
+  const DEMO_REFUSAL = { success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_BOOKING_MESSAGE };
+  const params = { params: Promise.resolve({ id: ENTRY_UUID }) };
+  const notifiedDemoEntry = (existingAppointmentId: string | null = null) => [
+    {
+      entry: { ...entryRowOfB.entry, salonId: DEMO_SALON_ID, notifiedAt: new Date(), existingAppointmentId },
+      client: { email: EMAIL_B },
+    },
+  ];
+  const respond = (accepted: boolean) =>
+    respondToEntry(createMockRequest("http://localhost/x", { method: "POST", body: { accepted } }), params);
+
+  it("POST zapis na listę w salonie demo → 409, bez odczytu salonu, karty i bez zapisu", async () => {
+    sessionUser(true);
+
+    const { status, body } = await parseResponse(
+      await POST(
+        createMockRequest("http://localhost:3000/api/client/waiting-list", {
+          method: "POST",
+          body: { salonId: DEMO_SALON_ID },
+        })
+      )
+    );
+
+    expect(status).toBe(409);
+    expect(body).toEqual(DEMO_REFUSAL);
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(vi.mocked(onlineBookingBlockResponse)).not.toHaveBeenCalled();
+  });
+
+  it("POST zapis bez zweryfikowanego e-maila w salonie demo → nadal 403 (przed blokadą demo)", async () => {
+    sessionUser(false);
+
+    const res = await POST(
+      createMockRequest("http://localhost:3000/api/client/waiting-list", {
+        method: "POST",
+        body: { salonId: DEMO_SALON_ID },
+      })
+    );
+
+    expect(res.status).toBe(403);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("POST zapis z niepoprawnym body w salonie demo → 400 z walidacji (przed blokadą demo)", async () => {
+    sessionUser(true);
+
+    const res = await POST(
+      createMockRequest("http://localhost:3000/api/client/waiting-list", {
+        method: "POST",
+        body: { salonId: DEMO_SALON_ID, preferredDate: 20261201 },
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("przyjęcie terminu z listy salonu demo → 409, bez acceptEarlierSlot i bez zmiany wpisu", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedDemoEntry());
+
+    const { status, body } = await parseResponse(await respond(true));
+
+    expect(status).toBe(409);
+    expect(body).toEqual(DEMO_REFUSAL);
+    expect(vi.mocked(acceptEarlierSlot)).not.toHaveBeenCalled();
+    expect(vi.mocked(onlineBookingBlockResponse)).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("przyjęcie przeniesienia istniejącej wizyty w salonie demo → też 409", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedDemoEntry("appt-old"));
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(409);
+    expect(vi.mocked(acceptEarlierSlot)).not.toHaveBeenCalled();
+  });
+
+  it("odrzucenie oferty w salonie demo → bez blokady (nic nie powstaje)", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedDemoEntry());
+
+    const res = await respond(false);
+
+    expect(res.status).not.toBe(409);
+  });
+
+  it("cudzy wpis w salonie demo → 403 przed blokadą demo", async () => {
+    sessionUser(true, "inna@example.com");
+    selectResults.push(notifiedDemoEntry());
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(403);
+  });
+
+  it("kontrola: przyjęcie terminu w zwykłym salonie → 200 jak dotąd", async () => {
+    sessionUser(true);
+    selectResults.push([{ entry: { ...entryRowOfB.entry, notifiedAt: new Date() }, client: { email: EMAIL_B } }]);
+    vi.mocked(acceptEarlierSlot).mockResolvedValue({ success: true, message: "Utworzono", appointmentId: "appt-new" });
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(acceptEarlierSlot)).toHaveBeenCalledTimes(1);
   });
 });

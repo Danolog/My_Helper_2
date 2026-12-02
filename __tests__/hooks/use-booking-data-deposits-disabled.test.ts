@@ -58,6 +58,7 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
 global.fetch = mockFetch as unknown as typeof fetch;
 
 import { useBookingData } from "@/app/(client)/salons/[id]/book/_hooks/use-booking-data";
+import { DEMO_SALON_BOOKING_MESSAGE, DEMO_SALON_CODE } from "@/lib/demo-salon";
 
 function response(status: number, json: unknown) {
   return { status, ok: status < 400, json: async () => json } as Response;
@@ -113,6 +114,32 @@ describe("useBookingData — zadatek wyłączony", () => {
     expect(mutatedUrls()).toEqual(["/api/appointments"]);
     expect(result.current.bookingSuccess).toBe(true);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("409 DEMO_SALON z /api/appointments → komunikat serwera o salonie demo", async () => {
+    mutationFetch.mockResolvedValueOnce(
+      response(409, { success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_BOOKING_MESSAGE }),
+    );
+    const { result } = await readyToBook();
+
+    await act(async () => {
+      await result.current.handleBookAppointment();
+    });
+
+    expect(mutatedUrls()).toEqual(["/api/appointments"]);
+    expect(toast.error).toHaveBeenCalledWith(DEMO_SALON_BOOKING_MESSAGE);
+    expect(result.current.bookingSuccess).toBe(false);
+  });
+
+  it("409 bez kodu z /api/appointments → komunikat o zajętym terminie (jak dotąd)", async () => {
+    mutationFetch.mockResolvedValueOnce(response(409, { success: false, error: "Termin koliduje" }));
+    const { result } = await readyToBook();
+
+    await act(async () => {
+      await result.current.handleBookAppointment();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith("Wybrany termin jest już zajęty. Wybierz inny termin.");
   });
 
   it("zalogowany klient: bez zapytania o ustawienia zadatku i bez zadatku klienta", async () => {

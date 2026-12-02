@@ -55,6 +55,7 @@ global.fetch = vi.fn(async (input: RequestInfo | URL) => {
 }) as unknown as typeof fetch;
 
 import { useBookingData } from "@/app/(client)/salons/[id]/book/_hooks/use-booking-data";
+import { DEMO_SALON_BOOKING_MESSAGE, DEMO_SALON_CODE } from "@/lib/demo-salon";
 
 function response(status: number, json: unknown) {
   return { status, ok: status < 400, json: async () => json } as Response;
@@ -124,6 +125,21 @@ describe("useBookingData — zadatek niepobierany po stronie serwera (#67)", () 
 
     expect(calledUrls()).toEqual(["/api/deposits/create-session"]);
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/zajęty/));
+  });
+
+  it("409 DEMO_SALON z create-session → komunikat serwera o salonie demo, nie „termin zajęty”", async () => {
+    mutationFetch.mockResolvedValueOnce(
+      response(409, { success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_BOOKING_MESSAGE }),
+    );
+    const { result } = await readyToBook();
+
+    await act(async () => {
+      await result.current.handleBookAppointment();
+    });
+
+    expect(calledUrls()).toEqual(["/api/deposits/create-session"]);
+    expect(toast.error).toHaveBeenCalledWith(DEMO_SALON_BOOKING_MESSAGE);
+    expect(result.current.bookingSuccess).toBe(false);
   });
 
   it("404 MODULE_DISABLED z create-session (stara karta po wyłączeniu płatności online) → komunikat, nie pusty ekran", async () => {

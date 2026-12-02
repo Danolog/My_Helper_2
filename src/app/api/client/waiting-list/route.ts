@@ -5,6 +5,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { verifiedClientMatchEmail } from "@/lib/client-match";
 // ADR-001: ścieżka user-scoped (nie salon-scoped) — świadomie surowe db
 import { db } from "@/lib/db";
+import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import {
@@ -143,6 +144,12 @@ export async function POST(request: Request) {
       return NextResponse.json(validationError, { status: 400 });
     }
     const { salonId, serviceId, preferredEmployeeId, preferredDate } = body;
+
+    // Salon demo: zapis na listę tworzy kartę klienta z e-mailem konta
+    // w kartotece pokazowej, a oferta z listy — wizytę. Przed odczytem salonu.
+    if (isDemoSalon(salonId)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
+    }
 
     const [salon] = await db
       .select()

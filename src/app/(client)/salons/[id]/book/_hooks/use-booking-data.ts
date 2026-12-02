@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import { DEFAULT_DEPOSIT_PERCENTAGE } from "@/lib/constants";
+import { DEMO_SALON_CODE } from "@/lib/demo-salon";
 import { isBlikDepositFlow, isDepositEnabled, isPromotionTypeFrozen } from "@/lib/features";
 import { buildDepositBody, isDepositNotApplicable } from "../_lib/deposit-body";
 import type {
@@ -25,6 +26,18 @@ import type {
 /** Kod 409 trasy blik-booking, gdy salon nie ma numeru BLIK. */
 const DEPOSIT_BLIK_NOT_CONFIGURED_CODE = "DEPOSIT_BLIK_NOT_CONFIGURED";
 const BLIK_BOOKING_FAILED_MESSAGE = "Nie udało się zarezerwować wizyty z zadatkiem";
+
+const SLOT_TAKEN_MESSAGE = "Wybrany termin jest już zajęty. Wybierz inny termin.";
+
+/**
+ * Komunikat dla 409 z rezerwacji. Salon demonstracyjny (`DEMO_SALON`) nie
+ * przyjmuje rezerwacji online i podaje to w komunikacie; każde inne 409 to
+ * zajęty termin.
+ */
+function conflictMessage(json: { code?: unknown; error?: unknown }): string {
+  if (json.code === DEMO_SALON_CODE && isNonEmptyString(json.error)) return json.error;
+  return SLOT_TAKEN_MESSAGE;
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
@@ -701,7 +714,7 @@ export function useBookingData(): UseBookingDataReturn {
           fallBackToStandardBooking = true;
         } else if (!sessionJson.success) {
           if (sessionRes.status === 409) {
-            toast.error("Wybrany termin jest już zajęty. Wybierz inny termin.");
+            toast.error(conflictMessage(sessionJson));
           } else {
             toast.error(
               sessionJson.error || "Nie udało się utworzyć sesji płatności",
@@ -803,7 +816,7 @@ export function useBookingData(): UseBookingDataReturn {
         setBookingSuccess(true);
       } else {
         if (res.status === 409) {
-          toast.error("Wybrany termin jest już zajęty. Wybierz inny termin.");
+          toast.error(conflictMessage(json));
         } else {
           toast.error(json.error || "Nie udało się zarezerwować wizyty");
         }

@@ -54,7 +54,14 @@ vi.mock("@/lib/features", async (importOriginal) => {
 });
 
 import { DEMO_SALON_ID as SCRIPTS_DEMO_SALON_ID } from "../../scripts/seed-demo-constants";
-import { DEMO_SALON_ID, isDemoSalon } from "@/lib/demo-salon";
+import {
+  DEMO_SALON_BOOKING_MESSAGE,
+  DEMO_SALON_CODE,
+  DEMO_SALON_ID,
+  DEMO_SALON_REVIEW_MESSAGE,
+  demoSalonRefusal,
+  isDemoSalon,
+} from "@/lib/demo-salon";
 import { EMAIL_DEMO_SALON_ERROR, sendEmail, sendPasswordResetEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { PUSH_DEMO_SALON_ERROR, sendAppointmentReminderPush } from "@/lib/push";
@@ -234,5 +241,23 @@ describe("Push — salon demo", () => {
 
     expect(result.success).toBe(true);
     expect(h.webpushSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("demoSalonRefusal — treść 409 dla publicznych zapisów w salonie demo", () => {
+  it("domyślnie komunikat o rezerwacjach, kod DEMO_SALON", () => {
+    expect(demoSalonRefusal()).toEqual({
+      success: false,
+      code: "DEMO_SALON",
+      error: DEMO_SALON_BOOKING_MESSAGE,
+    });
+  });
+
+  it("z własnym komunikatem (opinie)", () => {
+    expect(demoSalonRefusal(DEMO_SALON_REVIEW_MESSAGE)).toEqual({
+      success: false,
+      code: DEMO_SALON_CODE,
+      error: DEMO_SALON_REVIEW_MESSAGE,
+    });
   });
 });
