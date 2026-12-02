@@ -111,18 +111,40 @@ const PLAN_CARD_FILES = [
 const PLAN_CARD_AI_TEXTS_REVIEWED = ["Z asystentem AI", "AI"];
 
 /**
- * Widoczne teksty pliku: tekst JSX między znacznikami i literały napisów ze
- * spacją (zdania; ścieżki importu, klucze i data-testid spacji nie mają),
- * bez komentarzy i importów, przycięte.
+ * Atrybuty, których wartość nie jest widocznym tekstem (identyfikatory, klasy,
+ * adresy, warianty komponentów). Literał tuż po nich strażnik kart pomija.
+ */
+const NON_TEXT_ATTRIBUTE = /\b(?:data-[\w-]+|className|href|key|variant|size|type|id|htmlFor|role|name|src)\s*=\s*\{?\s*$/;
+/** Literał porównywany (`slug === "pro"`, `"pro" !== slug`) to wartość w kodzie, nie tekst. */
+const COMPARISON_BEFORE = /[!=]==?\s*$/;
+const COMPARISON_AFTER = /^\s*[!=]==?/;
+/** Ile znaków przed i po literale wystarcza, żeby rozpoznać atrybut albo porównanie. */
+const LITERAL_CONTEXT_BEFORE = 40;
+const LITERAL_CONTEXT_AFTER = 10;
+
+/**
+ * Widoczne teksty pliku, bez komentarzy i importów, przycięte:
+ * - literały napisów, także jednowyrazowe (`{"Asystent"}`), poza wartościami
+ *   atrybutów nietekstowych (`NON_TEXT_ATTRIBUTE`) i porównaniami;
+ * - tekst JSX: odcinki między granicami `>` albo `}` a `<` albo `{`, więc
+ *   tekst ze wstawką (`Plan {name} z asystentem AI`) daje części przed i po
+ *   wstawce.
  */
 function uiTexts(text: string): string[] {
   const code = stripComments(text).replace(/^import[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "");
-  const literals = (code.match(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g) ?? [])
-    .map((literal) => literal.slice(1, -1))
-    .filter((literal) => /\s/.test(literal));
-  // Bez „=” i „;”: odcinek między „>” a „<” z kodem (np. „=> x;” przed
-  // kolejnym znacznikiem) to nie tekst JSX.
-  const jsxText = [...code.matchAll(/>([^<>{}=;]+)</g)].map((match) => match[1] ?? "");
+  const literals = [...code.matchAll(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g)]
+    .filter((match) => {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      const before = code.slice(Math.max(0, start - LITERAL_CONTEXT_BEFORE), start);
+      const after = code.slice(end, end + LITERAL_CONTEXT_AFTER);
+      return !NON_TEXT_ATTRIBUTE.test(before) && !COMPARISON_BEFORE.test(before) && !COMPARISON_AFTER.test(after);
+    })
+    .map((match) => match[0].slice(1, -1));
+  // Bez „=” i „;”: odcinek z kodem (np. „=> x;” przed kolejnym znacznikiem)
+  // to nie tekst JSX. Granica zamykająca w lookahead, żeby „{” wstawki mogło
+  // otworzyć następny odcinek po jej „}”.
+  const jsxText = [...code.matchAll(/[>}]([^<>{}=;]+)(?=[<{])/g)].map((match) => match[1] ?? "");
   return [...literals, ...jsxText].map((fragment) => fragment.trim()).filter(Boolean);
 }
 
@@ -243,17 +265,22 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
     for (const text of PLAN_CARD_AI_TEXTS_REVIEWED) expect(all).toContain(text);
   });
 
-  it("strażnik kart widzi tekst JSX i literał, pomija komentarz, import i data-testid", () => {
+  it("strażnik kart widzi tekst JSX (także ze wstawką) i literał (także jednowyrazowy), pomija komentarz, import i data-testid", () => {
     const sample = [
       'import { X } from "@/lib/ai/plan-ai-limits";',
       "// Pełne AI w planie",
       '<Badge>\n  Nowy czat AI\n</Badge>',
       'const t = "Rekomendacje dla salonu";',
       '<p data-testid="plan-ai-disabled-note">x</p>',
+      "<p>Plan {name} z asystentem AI</p>",
+      '<Badge>{"Asystent"}</Badge>',
     ].join("\n");
-    expect(uiTexts(sample).filter((text) => AI_TOPIC.test(text)).sort()).toEqual(
-      ["Nowy czat AI", "Rekomendacje dla salonu"].sort(),
+    const texts = uiTexts(sample);
+    expect(texts.filter((text) => AI_TOPIC.test(text)).sort()).toEqual(
+      ["Asystent", "Nowy czat AI", "Rekomendacje dla salonu", "z asystentem AI"].sort(),
     );
+    expect(texts).toContain("Plan");
+    expect(texts).not.toContain("plan-ai-disabled-note");
   });
 
   it.each([

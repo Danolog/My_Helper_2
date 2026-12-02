@@ -38,7 +38,7 @@ function hasFormData(
 
 /** Komunikat kroku wyboru planu, gdy listy planów nie udało się pobrać. */
 export const PLANS_FETCH_ERROR =
-  "Nie udało się wczytać planów. Sprawdź połączenie z internetem i spróbuj ponownie.";
+  "Nie udało się wczytać planów. Spróbuj ponownie za chwilę.";
 
 const SALON_SETUP_FALLBACK_ERROR =
   "Nie udało się założyć salonu. Po zalogowaniu załóż go w panelu.";
