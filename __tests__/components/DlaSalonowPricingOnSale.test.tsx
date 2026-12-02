@@ -121,19 +121,19 @@ afterEach(() => {
 });
 
 describe("DlaSalonowPricing — SOLD_PLAN_SLUG z modułu", () => {
-  it('plan-price = "49 zł/miesiąc*"; brak tekstu /PLN|149/', async () => {
+  it('plan-price = "49 zł/miesiąc* netto"; brak tekstu /PLN|149/', async () => {
     render(<DlaSalonowPricing />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc*");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc* netto");
     expect(document.body.textContent).not.toMatch(/PLN|149/);
     expect(screen.queryAllByText(/PLN|149/)).toHaveLength(0);
   });
 
-  it('cena z odpowiedzi API: Basic 59.00 → plan-price "59 zł/miesiąc*"', async () => {
+  it('cena z odpowiedzi API: Basic 59.00 → plan-price "59 zł/miesiąc* netto"', async () => {
     stubPlans([{ ...BASIC, priceMonthly: "59.00" }, PRO]);
     render(<DlaSalonowPricing />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("59 zł/miesiąc*");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("59 zł/miesiąc* netto");
   });
 
   it('pod kartą przypis "*ceny netto"; w sekcji brak tekstu /VAT|brutto/', async () => {
@@ -204,10 +204,10 @@ describe('DlaSalonowPricing — SOLD_PLAN_SLUG przełączony na "pro"', () => {
     hoisted.soldPlanSlug.current = hoisted.soldPlanSlug.real;
   });
 
-  it('karta "Pro", plan-price "149 zł/miesiąc*" z przypisem "*ceny netto", href /register?plan=pro', async () => {
+  it('karta "Pro", plan-price "149 zł/miesiąc* netto" z przypisem "*ceny netto", href /register?plan=pro', async () => {
     render(<DlaSalonowPricing />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc*");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc* netto");
     expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
     expect(screen.getByText("Pro")).toBeInTheDocument();
     expect(screen.queryByText("Basic")).not.toBeInTheDocument();

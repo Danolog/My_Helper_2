@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { Building2, Crown, Loader2, Zap } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,13 +56,13 @@ export function CreateSalonPrompt({
     {
       slug: PLANS.basic.slug,
       name: PLANS.basic.name,
-      price: PLANS.basic.priceLabel,
+      price: PLANS.basic.priceMonthly,
       features: planHighlights("basic", 4),
     },
     {
       slug: PLANS.pro.slug,
       name: PLANS.pro.name,
-      price: PLANS.pro.priceLabel,
+      price: PLANS.pro.priceMonthly,
       features: planHighlights("pro", 4),
     },
   ].filter((plan) => isPlanOnSale(plan.slug));
@@ -151,7 +155,9 @@ export function CreateSalonPrompt({
                       </Badge>
                     )}
                   </div>
-                  <p className="text-lg font-bold mb-3">{plan.price}</p>
+                  <p className="text-lg font-bold mb-3">
+                    <PlanPriceHeadline price={plan.price} />
+                  </p>
                   <ul className="text-sm text-muted-foreground space-y-1">
                     {plan.features.map((f) => (
                       <li key={f} className="flex items-center gap-2">
@@ -163,6 +169,8 @@ export function CreateSalonPrompt({
                 </button>
               ))}
             </div>
+            {/* Przypis poza przyciskami kart: nie trafia do ich nazwy dostępnej. */}
+            <PlanPriceFootnote />
             <LegalAcceptanceFields
               form={legalForm}
               checks={legalChecks}

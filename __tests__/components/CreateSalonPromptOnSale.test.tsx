@@ -3,7 +3,8 @@
  *
  * Test renderuje CreateSalonPrompt i sprawdza, karty których planów są
  * pokazane, który z dwóch tekstów o okresie próbnym jest w oknie, czy
- * przycisk tworzenia salonu jest aktywny przed kliknięciem karty oraz jaki
+ * przycisk tworzenia salonu jest aktywny przed kliknięciem karty, jaką cenę
+ * i jaki przypis „*ceny netto” pokazuje karta Basic oraz jaki
  * planSlug trafia w body wywołania mutationFetch na adres
  * /api/register-subscription. Atrapą jest tylko @/lib/api-client
  * (mutationFetch zwraca odpowiedź, której json() daje { success: true }).
@@ -93,6 +94,20 @@ describe("CreateSalonPrompt — lista PLANS_ON_SALE z modułu", () => {
     expect(mutationFetch).toHaveBeenCalledTimes(1);
     expect(vi.mocked(mutationFetch).mock.calls[0]?.[0]).toBe("/api/register-subscription");
     expect(sentPlanSlug()).toBe("basic");
+  });
+
+  it("karta Basic: cena „49 zł/miesiąc*” z „netto” dla czytnika, przypis „*ceny netto” poza przyciskiem karty, bez „PLN”", () => {
+    renderPrompt();
+
+    const card = screen.getByRole("button", { name: BASIC_CARD });
+    const price = screen.getByTestId("plan-price");
+    expect(card).toContainElement(price);
+    expect(price.textContent).toBe("49 zł/miesiąc* netto");
+    expect(price.querySelector('[aria-hidden="true"]')?.textContent).toBe("*");
+    const footnote = screen.getByTestId("plan-price-footnote");
+    expect(footnote.textContent).toBe("*ceny netto");
+    expect(card).not.toContainElement(footnote);
+    expect(document.body.textContent).not.toMatch(/PLN|\/\s*mies\./);
   });
 
   it("kontener kart nie ma klasy sm:grid-cols-2", () => {
