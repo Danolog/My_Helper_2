@@ -260,12 +260,25 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
     expect(w.state("mh-future").state).toBe("PAUSED");
   });
 
+  it("mh-sms-reminders: w tabeli PAUSED; ponowny bootstrap wstrzymuje włączone zadanie (E-2/JustSend)", () => {
+    expect(TABLE.find((j) => j.name === "mh-sms-reminders")?.state).toBe("PAUSED");
+    const job = TABLE.find((j) => j.name === "mh-sms-reminders")!;
+    const w = world();
+    w.seed(job.name, { schedule: job.schedule, timeZone: "Europe/Warsaw", uri: SERVICE_URL + job.path, method: "GET", state: "ENABLED" });
+    const r = w.run([]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(w.state(job.name).state).toBe("PAUSED");
+    expect(w.calls().some((c) => verbOf(c).startsWith("resume"))).toBe(false);
+  });
+
   it("--check: dryf przed --resume; --resume wszystkich nazw; potem --check = 0", () => {
     const w = world();
     expect(w.run([]).status).toBe(0);
     const pre = w.run(["--check"]);
     expect(pre.status).toBe(1);
-    expect(pre.stdout).toMatch(/DRIFT mh-sms-reminders/);
+    expect(pre.stdout).toMatch(/DRIFT mh-cleanup-pending-deposits/);
+    // mh-sms-reminders jest PAUSED w tabeli, więc po przebiegu domyślnym nie ma dryfu.
+    expect(pre.stdout).toMatch(/OK +mh-sms-reminders/);
     const res = w.run(["--resume", ...NAMES]);
     expect(res.status, res.stderr).toBe(0);
     for (const job of TABLE) expect(w.state(job.name).state, job.name).toBe(job.state);
@@ -293,10 +306,11 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
   it.each([
     ["bez nazw", ["--resume"]],
     ["nazwa nieznana", ["--resume", "mh-sms-reminder"]],
-    ["nazwa poprawna + nieznana", ["--resume", "mh-sms-reminders", "mh-notify-birthday"]],
+    ["nazwa poprawna + nieznana", ["--resume", "mh-cleanup-expired-auth", "mh-notify-birthday"]],
+    ["wstrzymane do E-2/JustSend mh-sms-reminders", ["--resume", "mh-sms-reminders"]],
     ["opcja zamiast nazwy", ["--resume", "--all"]],
     ["zadanie zamrożonego modułu push", ["--resume", "mh-push-reminders"]],
-    ["poprawna + zamrożona push-24h", ["--resume", "mh-sms-reminders", "mh-push-reminders-24h"]],
+    ["poprawna + zamrożona push-24h", ["--resume", "mh-cleanup-expired-auth", "mh-push-reminders-24h"]],
   ])("--resume %s → kod 2 przed gcloud, nic nie wznowione", (_l, args) => {
     const w = world();
     expect(w.run([]).status).toBe(0);
