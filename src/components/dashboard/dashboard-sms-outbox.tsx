@@ -33,7 +33,12 @@ export const SMS_OUTBOX_TEXTS = {
   marked: "Oznaczono jako wysłane",
   alreadyHandled: "Ta wizyta jest już obsłużona albo odwołana",
   markFailed: "Nie udało się oznaczyć przypomnienia. Spróbuj ponownie.",
-  quietHours: "Jest późno: SMS-y najlepiej wysłać po 8:00.",
+  // 21:00–24:00: lista pokazuje jutro, a o północy przełączy się na kolejny
+  // dzień — „wróć po 8:00” zgubiłoby nieobsłużone wizyty z tej listy.
+  quietHoursEvening:
+    "Jest po 21:00. O północy lista przełączy się na kolejny dzień. Jeśli nie chcesz pisać tak późno, wyślij przypomnienie jutro po 8:00 ze szczegółów wizyty (przycisk „Przypomnienie”).",
+  // 0:00–8:00: lista pokazuje już dzień, którego dotyczy poranna wysyłka.
+  quietHoursNight: "Jest późno: SMS-y najlepiej wysłać po 8:00.",
   clientFallback: "Klient",
 } as const;
 
@@ -93,6 +98,18 @@ async function fetchOutbox(signal: AbortSignal): Promise<LoadResult | null> {
 export function isQuietHours(now: Date): boolean {
   const minutes = minutesOfDayInSalonZone(now);
   return minutes >= QUIET_FROM_MINUTES || minutes < QUIET_UNTIL_MINUTES;
+}
+
+/**
+ * Podpowiedź ciszy nocnej dla chwili `now` (zegar salonu) albo null w dzień.
+ * Wieczór (21–24) i noc (0–8) mają różne teksty: wieczorem lista dotyczy dnia,
+ * który o północy z niej zniknie.
+ */
+export function quietHoursHint(now: Date): string | null {
+  if (!isQuietHours(now)) return null;
+  return minutesOfDayInSalonZone(now) >= QUIET_FROM_MINUTES
+    ? SMS_OUTBOX_TEXTS.quietHoursEvening
+    : SMS_OUTBOX_TEXTS.quietHoursNight;
 }
 
 /** „czwartek, 3 grudnia” z klucza dnia (północ salonu). */
@@ -174,6 +191,7 @@ function SmsOutboxCard({ info }: { info: SmsFromPhoneInfo }) {
 
   const rows = data?.appointments ?? [];
   const dayLabel = data ? formatDay(data.day) : "";
+  const quietHint = quietHoursHint(openedAt);
 
   return (
     <Card className="mb-6" data-testid="sms-outbox">
@@ -203,9 +221,9 @@ function SmsOutboxCard({ info }: { info: SmsFromPhoneInfo }) {
           </p>
         ) : (
           <>
-            {isQuietHours(openedAt) && (
+            {quietHint && (
               <p className="text-sm text-muted-foreground" data-testid="sms-outbox-quiet-hours">
-                {SMS_OUTBOX_TEXTS.quietHours}
+                {quietHint}
               </p>
             )}
             <p className="text-xs text-muted-foreground">{SMS_FROM_PHONE_TEXTS.senderNotice}</p>

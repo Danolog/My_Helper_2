@@ -14,7 +14,7 @@
  * kontekst na salon, który mu podamy.
  */
 import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
-import { callerAppointmentWhere, hasFullAppointmentAccess } from "@/lib/appointment-access";
+import { callerAppointmentWhere, restrictedEmployeeId } from "@/lib/appointment-access";
 import type { SalonContext } from "@/lib/salon-context";
 import { addDaysToDayKey, dayKeyInSalonZone, salonDayStart } from "@/lib/salon-clock";
 import { appointments, clients } from "@/lib/schema";
@@ -66,8 +66,9 @@ function phoneOrNull(value: string | null): string | null {
  * (fail-closed, ta sama zasada co odczyt wizyty).
  */
 export async function findSmsOutbox(caller: SmsOutboxCaller, now: Date): Promise<SmsOutboxItem[]> {
-  // null = każda wizyta salonu (właściciel, recepcja); "" = żadna.
-  const restrictTo = hasFullAppointmentAccess(caller) ? null : caller.employeeId || "";
+  // null = każda wizyta salonu (właściciel, recepcja); "" = żadna. Ta sama
+  // reguła co odczyt i zapis wizyty (`callerAppointmentWhere`).
+  const restrictTo = restrictedEmployeeId(caller);
   if (restrictTo === "") return [];
 
   const { salonId } = caller;

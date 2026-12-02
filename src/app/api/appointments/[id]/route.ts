@@ -7,6 +7,7 @@ import {
   hasFullAppointmentAccess,
   isForeignAppointment,
 } from "@/lib/appointment-access";
+import { REMINDER_MARKS_RESET } from "@/lib/appointment-reminder-marks";
 import { appointmentError, type AppointmentErrorKey } from "@/lib/appointment-codes";
 import {
   APPOINTMENT_COMPLETED_CODE,
@@ -440,6 +441,14 @@ export async function PUT(
     if (status) updateData.status = status;
     if (depositAmount !== undefined) updateData.depositAmount = depositAmount;
     if (depositPaid !== undefined) updateData.depositPaid = depositPaid;
+    // Nowy termin albo powrót z odwołanych: przypomnienie o dawnym terminie nie
+    // dotyczy nowego, więc wizyta wraca na listę „SMS do wysłania” i do okien
+    // przypomnień. Porównanie WARTOŚCI startu (jak `slotChanged`): dialog
+    // edycji wysyła czas także przy samej zmianie notatki, a wtedy znacznik
+    // zostaje — inaczej klient dostałby drugi SMS o tym samym terminie. Sama
+    // zmiana pracownika albo końca wizyty też go nie zeruje.
+    const startChanged = newStartTime.getTime() !== new Date(existing.startTime).getTime();
+    if (startChanged || revived) Object.assign(updateData, REMINDER_MARKS_RESET);
 
     // Body bez żadnego pola do zapisu: nic się nie zmienia, odpowiedź z wizytą
     // z odczytu (UPDATE bez kolumn byłby błędem zapytania i 500).

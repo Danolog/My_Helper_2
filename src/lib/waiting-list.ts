@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { eq, and, asc, gt, isNull, isNotNull, not, or, sql } from "drizzle-orm";
 import { appointmentConflictWhere, dbErrorCode, isAppointmentSlotTaken } from "@/lib/appointment-overlap";
+import { REMINDER_MARKS_RESET } from "@/lib/appointment-reminder-marks";
 import { onlineBookingUnavailableMessage, ONLINE_BOOKING_UNAVAILABLE_CODE } from "@/lib/client-block";
 import {
   checkBookingWithoutDeposit,
@@ -899,6 +900,9 @@ export async function acceptEarlierSlot(
               endTime: offeredEnd,
               employeeId,
               notes: `${existingAppt.notes || ""} [Przeniesiony z listy oczekujacych]`.trim(),
+              // Nowy termin (warunek niżej: start zawsze późniejszy niż oferta):
+              // przypomnienie o dawnym terminie nie dotyczy nowego.
+              ...REMINDER_MARKS_RESET,
             })
             .where(
               and(

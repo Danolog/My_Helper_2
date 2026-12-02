@@ -691,7 +691,13 @@ describe("PUT — zapis bez wiersza nie daje 200 z data: null", () => {
 
     expect(status).toBe(200);
     expect(h.update).toHaveBeenCalledTimes(1);
-    expect(Object.keys(h.set.mock.calls[0]![0] as object).sort()).toEqual(["endTime", "startTime"]);
+    // Nowy start zeruje znaczniki przypomnień SMS (wizyta wraca na listę „SMS do wysłania”).
+    expect(Object.keys(h.set.mock.calls[0]![0] as object).sort()).toEqual([
+      "endTime",
+      "reminder1hSentAt",
+      "reminderSentAt",
+      "startTime",
+    ]);
     const inWhere = updateWhereEqCalls();
     expect(inWhere).toContainEqual([appointments.employeeId.name, EMPLOYEE]);
     expect(inWhere).toContainEqual([appointments.id.name, APPOINTMENT]);
@@ -906,7 +912,14 @@ describe("PUT — pracownika, klienta i usługę zmienia właściciel albo recep
 
     expect(status).toBe(200);
     expect(h.set).toHaveBeenCalledTimes(1);
-    expect(Object.keys(h.set.mock.calls[0]![0] as object).sort()).toEqual(["endTime", "notes", "startTime"]);
+    // Termin, notatka i — przy nowym starcie — wyzerowane znaczniki przypomnień SMS.
+    expect(Object.keys(h.set.mock.calls[0]![0] as object).sort()).toEqual([
+      "endTime",
+      "notes",
+      "reminder1hSentAt",
+      "reminderSentAt",
+      "startTime",
+    ]);
   });
 
   it("pracownik: puste employeeId (trasa go nie zapisuje) nie jest zmianą → 200", async () => {

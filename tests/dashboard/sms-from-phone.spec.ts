@@ -16,7 +16,8 @@ import { test, expect, type Page } from '../fixtures';
 // osobny komunikat z linkiem sms: i treścią (odwołanie / nowy termin).
 //
 // Pulpit: wizyta jutro trafia na kartę „SMS do wysłania”, a po „Wysłane”
-// znika (także po przeładowaniu — stan z serwera, reminder_sent_at).
+// znika (także po przeładowaniu — stan z serwera, reminder_sent_at). Edycja
+// z tym samym startem jej nie przywraca; przeniesienie na nową godzinę tak.
 //
 // Izolacja trybu: `smsMode` to globalne ustawienie salonu seeda. Ten spec
 // ustawia je jawnie na początku każdego testu i przywraca „off” w afterEach,
@@ -298,7 +299,7 @@ test.describe('SMS z telefonu salonu', () => {
     expect(body).toContain(`godz. ${newHHMM}`);
   });
 
-  test('pulpit: wizyta jutro w „SMS do wysłania”, po „Wysłane” znika', { tag: '@smoke' }, async ({ page }) => {
+  test('pulpit: wizyta jutro w „SMS do wysłania”, po „Wysłane” znika, po przeniesieniu wraca', { tag: '@smoke' }, async ({ page }) => {
     await enableSmsMode(page);
     const startIso = await page.evaluate((l) => new Date(l).toISOString(), `${dayInWarsaw(OUTBOX_DAY_OFFSET)}T${OUTBOX_TIME}:00`);
     // Koniec zakresu tuż przed końcem wizyty: wizyta innego spec-u stykająca się
@@ -329,5 +330,32 @@ test.describe('SMS z telefonu salonu', () => {
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByTestId('sms-outbox-count')).toBeVisible({ timeout: 30000 });
     await expect(page.locator(`[data-testid="sms-outbox-row"][data-appointment-id="${id}"]`)).toHaveCount(0);
+
+    // Edycja z tym samym startem (jak dialog przy samej notatce): wizyta nie wraca.
+    const headers = await csrfHeaders(page);
+    const endIso = addMinutes(startIso, 60);
+    const same = await page.request.put(`/api/appointments/${id}`, {
+      headers,
+      data: { startTime: startIso, endTime: endIso, notes: NOTES },
+    });
+    expect(same.status(), `edycja bez zmiany startu: ${await same.text()}`).toBe(200);
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByTestId('sms-outbox-count')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator(`[data-testid="sms-outbox-row"][data-appointment-id="${id}"]`)).toHaveCount(0);
+
+    // Przeniesienie: nowy start w obrębie własnego terminu (13:15–14:00), więc
+    // bez kolizji z wizytami innych spec-ów jutro. Przypomnienie o dawnej
+    // godzinie nie dotyczy nowej — wizyta wraca na listę.
+    const movedStart = addMinutes(startIso, 15);
+    const moved = await page.request.put(`/api/appointments/${id}`, {
+      headers,
+      data: { startTime: movedStart, endTime: endIso },
+    });
+    expect(moved.status(), `przeniesienie: ${await moved.text()}`).toBe(200);
+    await page.reload({ waitUntil: 'load' });
+    const movedRow = page.locator(`[data-testid="sms-outbox-row"][data-appointment-id="${id}"]`);
+    await expect(movedRow, 'wizyta po przeniesieniu znowu na liście').toBeVisible({ timeout: 30000 });
+    const movedHHMM = await page.evaluate((i) => new Date(i).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }), movedStart);
+    await expect(movedRow).toContainText(movedHHMM);
   });
 });
