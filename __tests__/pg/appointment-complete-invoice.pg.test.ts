@@ -148,7 +148,7 @@ suite("complete i invoice wizyty pod rolą aplikacji — prawdziwy Postgres (#19
     ids.empA = e!.id;
     const [c] = await db
       .insert(clients)
-      .values({ salonId: ids.salonA, firstName: "IT", lastName: "Klient", phone: "+48000600731" })
+      .values({ salonId: ids.salonA, firstName: "IT", lastName: "Klient", phone: "+48000600931" })
       .returning({ id: clients.id });
     ids.clientA = c!.id;
     ids.serviceA = await serviceA("IT a3 usługa");

@@ -546,7 +546,8 @@ describe("TEST_PHONE: numery testowe", () => {
 
   it("numery spoza listy i puste wejście nie są testowe", () => {
     expect(isTestPhoneNumber("+48 500 600 700")).toBe(false);
-    expect(isTestPhoneNumber("+48 000 600 799")).toBe(false);
+    expect(isTestPhoneNumber("+48 000 600 900")).toBe(false);
+    expect(isTestPhoneNumber("+48 000 600 699")).toBe(false);
     expect(isTestPhoneNumber("")).toBe(false);
     expect(isTestPhoneNumber(null)).toBe(false);
     expect(isTestPhoneNumber(undefined)).toBe(false);
@@ -600,7 +601,7 @@ describe("sendSms: blokada numerów testowych", () => {
   });
 
   it("numer spoza listy nadal wychodzi przez dostawcę", async () => {
-    const result = await sendSms({ to: "+48 000 600 799", message: "Hello", salonId: "salon-1" });
+    const result = await sendSms({ to: "+48 000 600 900", message: "Hello", salonId: "salon-1" });
 
     expect(result.success).toBe(true);
     expect(mockFetch).toHaveBeenCalledTimes(1);

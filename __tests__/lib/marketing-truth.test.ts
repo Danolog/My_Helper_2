@@ -227,7 +227,8 @@ describe("prawda w marketingu", () => {
     });
 
     it("seed salonu demo ma jawnie fikcyjny adres", () => {
-      const seed = read("scripts/seed-demo.ts");
+      // Dane salonu demo (z adresem) powstają w generatorze; seed-demo.ts tylko je zapisuje.
+      const seed = read("scripts/seed-demo-data.ts");
       expect(seed).toMatch(/address: "ul\. Przykładowa 1, 00-000 Miasto"/);
       expect(seed).not.toMatch(/Długa 14|31-147|Kraków/);
     });
