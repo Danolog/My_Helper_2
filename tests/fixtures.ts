@@ -67,7 +67,22 @@ declare global {
   }
 }
 
-export const test = base.extend<{ clientIp: string }>({
+/**
+ * Tryb SMS salonu w przeglądarce testu (GET /api/salon/sms-mode).
+ *
+ * Dlaczego: `smsMode` to globalne ustawienie salonu seeda, a spec
+ * tests/dashboard/sms-from-phone.spec.ts włącza go na czas swoich testów.
+ * Przy kilku workerach inny spec (np. odwołanie albo przeniesienie wizyty
+ * w kalendarzu) dostałby wtedy losowo dodatkowy komunikat z przyciskami SMS,
+ * który może zasłonić kalendarz. Dlatego domyślnie strona testu widzi tryb
+ * "off" niezależnie od bazy — żaden spec nie zależy od stanu ustawionego
+ * przez inny. Spec SMS włącza prawdziwy odczyt: `test.use({ realSmsMode: true })`.
+ * Dotyczy tylko żądań strony; `page.request` (API z testu) idzie do serwera.
+ */
+const SMS_MODE_ROUTE = '**/api/salon/sms-mode';
+
+export const test = base.extend<{ clientIp: string; realSmsMode: boolean }>({
+  realSmsMode: [false, { option: true }],
   // Drugi parametr to playwrightowe "use"; nazwane inaczej, bo regula ESLint
   // react-hooks bierze "use(...)" za hook Reacta.
   clientIp: async ({}, provide) => {
@@ -76,7 +91,13 @@ export const test = base.extend<{ clientIp: string }>({
   extraHTTPHeaders: async ({ extraHTTPHeaders, clientIp }, provide) => {
     await provide({ ...extraHTTPHeaders, 'X-Forwarded-For': clientIp });
   },
-  page: async ({ page }, provide, testInfo) => {
+  page: async ({ page, realSmsMode }, provide, testInfo) => {
+    if (!realSmsMode) {
+      await page.route(SMS_MODE_ROUTE, (route) =>
+        route.fulfill({ json: { success: true, data: { smsMode: 'off' } } })
+      );
+    }
+
     if (!testInfo.tags.includes(CSP_TAG)) {
       await provide(page);
       return;

@@ -53,9 +53,46 @@ export function parseSmsModeResponse(body: unknown): SmsFromPhoneInfo | null {
   };
 }
 
+const SMS_MODE_URL = "/api/salon/sms-mode";
+
+/** Jeden odczyt trybu dzielony przez wszystkie komponenty na stronie. */
+interface SharedSmsModeLoad {
+  promise: Promise<SmsFromPhoneInfo | null>;
+  controller: AbortController;
+  subscribers: number;
+}
+
 /**
- * Tryb SMS salonu z sesji dla komponentów wizyty. Jedno pobranie na
- * zamontowanie; przerwane przy odmontowaniu (AbortController).
+ * Odczyt trwający albo zakończony, dopóki na stronie jest choć jeden
+ * komponent z `useSmsMode`. Gdy ostatni się odmontuje (np. przejście do
+ * ustawień), odczyt jest przerywany i zapominany — kolejna strona pobierze
+ * tryb od nowa, więc zmiana trybu w ustawieniach jest widoczna od razu.
+ */
+let sharedLoad: SharedSmsModeLoad | null = null;
+
+function subscribeSmsModeLoad(): SharedSmsModeLoad {
+  if (!sharedLoad) {
+    const controller = new AbortController();
+    const promise = fetch(SMS_MODE_URL, { signal: controller.signal }).then(async (res) =>
+      parseSmsModeResponse(res.ok ? await res.json() : null)
+    );
+    sharedLoad = { promise, controller, subscribers: 0 };
+  }
+  sharedLoad.subscribers += 1;
+  return sharedLoad;
+}
+
+function unsubscribeSmsModeLoad(load: SharedSmsModeLoad): void {
+  load.subscribers -= 1;
+  if (load.subscribers > 0) return;
+  load.controller.abort();
+  if (sharedLoad === load) sharedLoad = null;
+}
+
+/**
+ * Tryb SMS salonu z sesji dla komponentów wizyty. Jedno pobranie na stronę:
+ * karty, okno odwołania i kalendarz korzystają z tego samego odczytu.
+ * Przerwane, gdy odmontuje się ostatni komponent (AbortController).
  * `info` = null, gdy tryb jest wyłączony, trwa ładowanie albo odczyt się nie
  * udał — przycisków SMS wtedy nie pokazujemy.
  */
@@ -64,22 +101,27 @@ export function useSmsMode(): { info: SmsFromPhoneInfo | null; loading: boolean 
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
+    const load = subscribeSmsModeLoad();
 
-    async function load() {
-      try {
-        const res = await fetch("/api/salon/sms-mode", { signal: controller.signal });
-        const body: unknown = res.ok ? await res.json() : null;
-        setInfo(parseSmsModeResponse(body));
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") return;
+    load.promise.then(
+      (value) => {
+        if (!active) return;
+        setInfo(value);
+        setLoading(false);
+      },
+      () => {
+        // Błąd sieci albo przerwanie: fail-closed, bez przycisków.
+        if (!active) return;
         setInfo(null);
+        setLoading(false);
       }
-      setLoading(false);
-    }
+    );
 
-    void load();
-    return () => controller.abort();
+    return () => {
+      active = false;
+      unsubscribeSmsModeLoad(load);
+    };
   }, []);
 
   return { info, loading };

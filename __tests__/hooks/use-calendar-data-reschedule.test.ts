@@ -5,14 +5,16 @@
  * - Komunikat sukcesu opisuje FAKTYCZNY wynik wysyłki z odpowiedzi API
  *   (`clientNotification`), a nie samo zaznaczenie w oknie.
  * - Błąd zapisu → komunikat błędu, wynik false.
+ * - Tryb SMS z telefonu salonu → osobny komunikat z treścią o nowym terminie
+ *   (pracownik po zmianie, bez komunikatu przy trybie off i przy błędzie).
  */
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CalendarEvent } from "@/types/calendar";
 
 const h = vi.hoisted(() => ({
   mutationFetch: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }),
 }));
 
 vi.mock("sonner", () => ({ toast: h.toast }));
@@ -112,5 +114,77 @@ describe("useCalendarData — przeniesienie z powiadomieniem", () => {
     expect(h.toast.error).toHaveBeenCalledWith("Nie udało się przenieść wizyty", {
       description: "Termin koliduje z istniejącą wizytą. Wybierz inną godzinę",
     });
+  });
+});
+
+describe("useCalendarData — SMS z telefonu salonu po przeniesieniu", () => {
+  const SMS_EVENT = {
+    ...EVENT,
+    appointment: {
+      status: "scheduled",
+      employeeId: "emp-1",
+      client: { firstName: "Anna", lastName: "Test", phone: "+48 000 600 701" },
+    },
+  } as unknown as CalendarEvent;
+
+  function smsMode(data: Record<string, unknown>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/salon/sms-mode"
+          ? { ok: true, json: async () => ({ success: true, data }) }
+          : { ok: false, json: async () => ({}) }
+      )
+    );
+  }
+
+  async function confirmWithSms(newEmployeeId = "emp-2") {
+    const { result } = renderHook(() => useCalendarData({ currentDate: new Date("2026-12-07"), currentView: "day" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/salon/sms-mode", expect.anything()));
+    await act(async () => {});
+    await act(async () => {
+      await result.current.handleConfirmReschedule({ event: SMS_EVENT, newStartTime: NEW_START, newEmployeeId }, false);
+    });
+  }
+
+  const PHONE_MODE = { smsMode: "phone", salonName: "Salon Ewa", salonSlug: "salon-ewa", restrictToEmployeeId: null };
+
+  it("tryb phone → komunikat z nowym terminem obok komunikatu o przeniesieniu", async () => {
+    smsMode(PHONE_MODE);
+    respond({ success: true });
+    await confirmWithSms();
+
+    expect(h.toast.success).toHaveBeenCalledWith("Wizyta została przeniesiona", { description: undefined });
+    expect(h.toast).toHaveBeenCalledTimes(1);
+    const [title, options] = vi.mocked(h.toast).mock.calls[0]!;
+    expect(title).toBe("Wyślij klientowi SMS o nowym terminie");
+    expect(options).toMatchObject({ id: "sms-from-phone" });
+  });
+
+  it("pracownik: przeniesienie do siebie → komunikat; do kogoś innego → bez komunikatu", async () => {
+    smsMode({ ...PHONE_MODE, restrictToEmployeeId: "emp-2" });
+    respond({ success: true });
+    await confirmWithSms("emp-2");
+    expect(h.toast).toHaveBeenCalledTimes(1);
+
+    vi.mocked(h.toast).mockClear();
+    await confirmWithSms("emp-3");
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it("tryb off → bez komunikatu SMS", async () => {
+    smsMode({ smsMode: "off" });
+    respond({ success: true });
+    await confirmWithSms();
+    expect(h.toast.success).toHaveBeenCalledTimes(1);
+    expect(h.toast).not.toHaveBeenCalled();
+  });
+
+  it("błąd zapisu → bez komunikatu SMS", async () => {
+    smsMode(PHONE_MODE);
+    respond({ success: false, error: "Kolizja" });
+    await confirmWithSms();
+    expect(h.toast.error).toHaveBeenCalledTimes(1);
+    expect(h.toast).not.toHaveBeenCalled();
   });
 });

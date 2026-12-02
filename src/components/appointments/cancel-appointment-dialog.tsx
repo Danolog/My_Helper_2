@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { followUpSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -21,6 +22,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { useSmsMode } from "@/hooks/use-sms-mode";
 import { mutationFetch } from "@/lib/api-client";
 import { APPOINTMENT_ERROR_CODES } from "@/lib/appointment-codes";
 import type { CancellationDepositVariant } from "@/lib/salon-cancellation";
@@ -43,6 +45,9 @@ import {
 interface CancellationInfo {
   appointmentId: string;
   status: string;
+  employeeId: string;
+  guestName: string | null;
+  guestPhone: string | null;
   startTime: string;
   endTime: string;
   hoursUntilAppointment: number;
@@ -57,6 +62,7 @@ interface CancellationInfo {
   client: {
     id: string;
     name: string;
+    firstName: string;
     phone: string | null;
     email: string | null;
   } | null;
@@ -89,6 +95,7 @@ export function CancelAppointmentDialog({
   const [cancelling, setCancelling] = useState(false);
   const [notifyClient, setNotifyClient] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { info: smsInfo } = useSmsMode();
 
   // Fetch cancellation info when dialog opens
   const fetchCancelInfo = useCallback(async () => {
@@ -147,6 +154,11 @@ export function CancelAppointmentDialog({
         } else {
           toast.success(notice.title, notice.description ? { description: notice.description } : undefined);
         }
+        // Tryb SMS z telefonu salonu: osobny komunikat z treścią o odwołaniu.
+        const sms = cancelInfo
+          ? followUpSms(smsInfo, "cancelled", cancelInfo, new Date(cancelInfo.startTime))
+          : null;
+        if (sms) showSmsFromPhoneToast(sms);
         onOpenChange(false);
         onAppointmentCancelled();
       } else if (data.code === APPOINTMENT_ERROR_CODES.appointmentNotFound) {

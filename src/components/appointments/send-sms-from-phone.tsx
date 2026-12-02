@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSmsMode, type SmsFromPhoneInfo } from "@/hooks/use-sms-mode";
 import {
+  buildPhoneCancelledSms,
   buildPhoneConfirmationSms,
   buildPhoneReminderSms,
+  buildPhoneRescheduledSms,
   buildSmsHref,
   type PhoneSmsParams,
 } from "@/lib/salon-phone-sms";
@@ -22,7 +24,11 @@ import type { AppointmentDetail } from "./detail/types";
  *
  * Zawsze dwa przyciski obok siebie: „Otwórz SMS” (link `sms:`) i „Kopiuj
  * treść” (schowek). Urządzenia nie wykrywamy — na komputerze `sms:` może nic
- * nie otworzyć, kopiowanie działa zawsze.
+ * nie otworzyć (albo otworzyć Wiadomości połączone z telefonem), kopiowanie
+ * działa zawsze.
+ *
+ * Po odwołaniu i przeniesieniu wizyty przez salon te same przyciski pokazuje
+ * komunikat (`showSmsFromPhoneToast`) z treścią o odwołaniu albo nowym terminie.
  */
 
 export const SMS_FROM_PHONE_TEXTS = {
@@ -30,13 +36,24 @@ export const SMS_FROM_PHONE_TEXTS = {
   cardDescription: "Aplikacja przygotuje treść, a wiadomość wyślesz ze swojego telefonu.",
   openSms: "Otwórz SMS",
   copyBody: "Kopiuj treść",
-  senderNotice: "SMS wyjdzie z numeru tego telefonu.",
+  senderNotice: "SMS wyjdzie z Twojego telefonu lub połączonego z nim urządzenia.",
   noPhone: "Brak poprawnego numeru telefonu klienta. Możesz skopiować treść.",
   copied: "Skopiowano treść SMS",
   copyFailed: "Nie udało się skopiować. Zaznacz treść i skopiuj ją ręcznie.",
   bodyLabel: "Treść",
   phoneLabel: "Numer",
+  cancelledToastTitle: "Wyślij klientowi SMS o odwołaniu",
+  rescheduledToastTitle: "Wyślij klientowi SMS o nowym terminie",
 } as const;
+
+/** Jeden komunikat SMS naraz: kolejny (np. następne przeniesienie) zastępuje poprzedni. */
+const SMS_TOAST_ID = "sms-from-phone";
+
+/**
+ * Komunikat z przyciskami SMS znika po minucie, a nie po kilku sekundach jak
+ * zwykły toast: personel musi zdążyć sięgnąć po telefon albo skopiować treść.
+ */
+const SMS_TOAST_DURATION_MS = 60_000;
 
 /** Statusy wizyty, przy których przypomnienie i potwierdzenie mają sens. */
 const ACTIVE_STATUSES: readonly string[] = ["scheduled", "confirmed"];
@@ -49,6 +66,12 @@ const TEMPLATES: Record<TemplateKind, { label: string; build: (p: PhoneSmsParams
 };
 
 const TEMPLATE_ORDER: readonly TemplateKind[] = ["reminder", "confirmation"];
+
+/**
+ * Szablony przy wizycie, której termin minął: przypomnienie o przeszłym
+ * terminie wprowadzałoby klienta w błąd, potwierdzenie zostaje.
+ */
+const PAST_TEMPLATE_ORDER: readonly TemplateKind[] = ["confirmation"];
 
 /** Dane wizyty potrzebne do adresata SMS. */
 type SmsAppointment = Pick<AppointmentDetail, "employeeId" | "guestName" | "guestPhone"> & {
@@ -146,11 +169,10 @@ export function SendSmsFromPhone({ phone, body }: SendSmsFromPhoneProps) {
         </Button>
       </div>
 
-      {href && (
-        <p className="text-xs text-muted-foreground" data-testid="sms-from-phone-sender">
-          {SMS_FROM_PHONE_TEXTS.senderNotice}
-        </p>
-      )}
+      {/* Zawsze, także przy samym kopiowaniu: skopiowana treść też wyjdzie z numeru personelu. */}
+      <p className="text-xs text-muted-foreground" data-testid="sms-from-phone-sender">
+        {SMS_FROM_PHONE_TEXTS.senderNotice}
+      </p>
     </div>
   );
 }
@@ -163,22 +185,29 @@ interface SendSmsFromPhoneCardProps {
  * Karta w szczegółach wizyty: wybór szablonu (przypomnienie, potwierdzenie)
  * i przyciski wysyłki z telefonu. Nie renderuje się, gdy tryb SMS salonu jest
  * wyłączony (albo jeszcze się ładuje), wizyta nie jest zaplanowana ani
- * potwierdzona, albo pracownik ogląda cudzą wizytę.
+ * potwierdzona, albo pracownik ogląda cudzą wizytę. Przy minionym terminie
+ * zostaje samo potwierdzenie.
  */
 export function SendSmsFromPhoneCard({ appointment }: SendSmsFromPhoneCardProps) {
   const { info } = useSmsMode();
   const [template, setTemplate] = useState<TemplateKind>("reminder");
+  // Chwila otwarcia karty: czy termin minął, liczymy względem niej (stabilnie między renderami).
+  const [openedAt] = useState(() => Date.now());
 
   if (!info) return null;
   if (!ACTIVE_STATUSES.includes(appointment.status)) return null;
   if (!canSendSmsForAppointment(info, appointment.employeeId)) return null;
 
+  const startTime = new Date(appointment.startTime);
+  const templateOrder = startTime.getTime() <= openedAt ? PAST_TEMPLATE_ORDER : TEMPLATE_ORDER;
+  const activeTemplate = templateOrder.includes(template) ? template : templateOrder[0]!;
+
   const recipient = smsRecipient(appointment);
-  const body = TEMPLATES[template].build({
+  const body = TEMPLATES[activeTemplate].build({
     clientName: recipient.name,
     salonName: info.salonName,
     salonSlug: info.salonSlug,
-    startTime: new Date(appointment.startTime),
+    startTime,
   });
 
   return (
@@ -189,13 +218,13 @@ export function SendSmsFromPhoneCard({ appointment }: SendSmsFromPhoneCardProps)
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Rodzaj wiadomości">
-          {TEMPLATE_ORDER.map((kind) => (
+          {templateOrder.map((kind) => (
             <Button
               key={kind}
               type="button"
               size="sm"
-              variant={template === kind ? "default" : "outline"}
-              aria-pressed={template === kind}
+              variant={activeTemplate === kind ? "default" : "outline"}
+              aria-pressed={activeTemplate === kind}
               onClick={() => setTemplate(kind)}
               data-testid={`sms-from-phone-template-${kind}`}
             >
@@ -207,4 +236,104 @@ export function SendSmsFromPhoneCard({ appointment }: SendSmsFromPhoneCardProps)
       </CardContent>
     </Card>
   );
+}
+
+/** Zdarzenie, po którym salon może chcieć napisać do klienta. */
+export type FollowUpSmsKind = "cancelled" | "rescheduled";
+
+const FOLLOW_UP_TEMPLATES: Record<FollowUpSmsKind, { title: string; build: (p: PhoneSmsParams) => string }> = {
+  cancelled: { title: SMS_FROM_PHONE_TEXTS.cancelledToastTitle, build: buildPhoneCancelledSms },
+  rescheduled: { title: SMS_FROM_PHONE_TEXTS.rescheduledToastTitle, build: buildPhoneRescheduledSms },
+};
+
+/** Wizyta w chwili odwołania albo przeniesienia (stan sprzed zmiany). */
+export type FollowUpSmsAppointment = SmsAppointment & { status: string };
+
+/** Numer i treść SMS do komunikatu po odwołaniu albo przeniesieniu. */
+export interface FollowUpSms {
+  kind: FollowUpSmsKind;
+  phone: string | null;
+  body: string;
+}
+
+/**
+ * SMS do klienta po odwołaniu albo przeniesieniu wizyty przez salon albo null,
+ * gdy komunikatu nie pokazujemy:
+ * - tryb SMS salonu wyłączony, w trakcie ładowania albo nieodczytany (`info` null),
+ * - wizyta nie była zaplanowana ani potwierdzona,
+ * - pracownik przy cudzej wizycie (przy przeniesieniu liczy się pracownik
+ *   po zmianie — `employeeId` przekazuje wołający),
+ * - termin (przy przeniesieniu: nowy) już minął — informacja o przeszłej
+ *   wizycie nic klientowi nie daje,
+ * - wizyta bez klienta i bez gościa (nie ma do kogo pisać).
+ */
+export function followUpSms(
+  info: SmsFromPhoneInfo | null,
+  kind: FollowUpSmsKind,
+  appointment: FollowUpSmsAppointment,
+  startTime: Date,
+  now: Date = new Date()
+): FollowUpSms | null {
+  if (!info) return null;
+  if (!ACTIVE_STATUSES.includes(appointment.status)) return null;
+  if (!canSendSmsForAppointment(info, appointment.employeeId)) return null;
+  if (startTime.getTime() <= now.getTime()) return null;
+
+  const recipient = smsRecipient(appointment);
+  if (!recipient.name && !recipient.phone) return null;
+
+  const body = FOLLOW_UP_TEMPLATES[kind].build({
+    clientName: recipient.name,
+    salonName: info.salonName,
+    salonSlug: info.salonSlug,
+    startTime,
+  });
+  return { kind, phone: recipient.phone, body };
+}
+
+/** Wizyta z kalendarza (lista wizyt) w kształcie potrzebnym do SMS. */
+interface CalendarSmsAppointment {
+  status: string;
+  client?: Pick<NonNullable<AppointmentDetail["client"]>, "firstName" | "phone"> | null;
+  guestName?: string | null;
+  guestPhone?: string | null;
+}
+
+/**
+ * SMS po przeniesieniu wizyty w kalendarzu: nowy termin i pracownik po
+ * zmianie (pracownik, który oddał wizytę komuś innemu, przycisków nie dostaje).
+ */
+export function rescheduledSms(
+  info: SmsFromPhoneInfo | null,
+  appointment: CalendarSmsAppointment,
+  newEmployeeId: string,
+  newStartTime: Date
+): FollowUpSms | null {
+  return followUpSms(
+    info,
+    "rescheduled",
+    {
+      status: appointment.status,
+      employeeId: newEmployeeId,
+      client: appointment.client ?? null,
+      guestName: appointment.guestName ?? null,
+      guestPhone: appointment.guestPhone ?? null,
+    },
+    newStartTime
+  );
+}
+
+/**
+ * Komunikat z przyciskami „Otwórz SMS” / „Kopiuj treść” po odwołaniu albo
+ * przeniesieniu. Osobny od komunikatu o wyniku operacji, żeby jego treść
+ * i czas wyświetlania (np. ostrzeżenie o zwrocie bez auto-zamknięcia) zostały
+ * bez zmian.
+ */
+export function showSmsFromPhoneToast(sms: FollowUpSms): void {
+  toast(FOLLOW_UP_TEMPLATES[sms.kind].title, {
+    id: SMS_TOAST_ID,
+    description: <SendSmsFromPhone phone={sms.phone} body={sms.body} />,
+    duration: SMS_TOAST_DURATION_MS,
+    closeButton: true,
+  });
 }

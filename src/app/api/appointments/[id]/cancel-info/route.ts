@@ -91,6 +91,11 @@ export async function GET(
       data: {
         appointmentId: appointment.id,
         status: appointment.status,
+        // Adresat i pracownik do SMS z telefonu salonu po odwołaniu (te same dane,
+        // które personel widzi w szczegółach wizyty).
+        employeeId: appointment.employeeId,
+        guestName: appointment.guestName,
+        guestPhone: appointment.guestPhone,
         startTime: appointment.startTime,
         endTime: appointment.endTime,
         hoursUntilAppointment: Math.max(0, hoursUntilAppointment),
@@ -105,6 +110,8 @@ export async function GET(
         client: row.client ? {
           id: row.client.id,
           name: `${row.client.firstName} ${row.client.lastName}`,
+          // Samo imię do treści SMS (bez nazwiska).
+          firstName: row.client.firstName,
           phone: row.client.phone,
           email: row.client.email,
         } : null,
