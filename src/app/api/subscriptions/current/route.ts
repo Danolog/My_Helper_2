@@ -7,7 +7,7 @@ import { featuresFor } from "@/lib/plan-features";
 import { priceFor } from "@/lib/plan-price";
 import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { aiAvailableFor } from "@/lib/subscription";
+import { aiTierFor } from "@/lib/subscription";
 import {
   pickSalonAccessRow,
   purchaseBlock,
@@ -40,7 +40,8 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  * Response shape:
  *   { subscription: {...} | null, plan: {...} | null, scheduledPlan (gdy jest
  *     wiersz), effectivePlanSlug, access: { state, mode, planSlug, until },
- *     aiAvailable: boolean, purchaseBlockedUntil: string | null }
+ *     aiAvailable: boolean, aiTier: "none" | "cheap" | "full",
+ *     purchaseBlockedUntil: string | null }
  *
  * `plan` opisuje plan wybranego wiersza; cena planów Basic i Pro pochodzi
  * z kodu (`priceFor`), nie z kolumny `price_monthly`. `access` — stan dostępu wyliczony
@@ -49,9 +50,11 @@ function toAccessRow(source: SubscriptionWithPlan): AccessRow {
  * Liczy go `resolveSalonAccess` na tych samych wierszach. `effectivePlanSlug`
  * to plan przy pełnym dostępie, inaczej "basic" (np. trial po terminie albo
  * `canceled` po końcu okresu). UI decyduje o funkcjach Pro wyłącznie na podstawie
- * `effectivePlanSlug`. `aiAvailable` mówi, czy salon ma dostęp do funkcji AI;
- * liczy go `aiAvailableFor` z `access` — ta sama reguła co bramka tras AI
- * (`requireProPlan()`), więc interfejs nie liczy dostępu sam.
+ * `effectivePlanSlug`. `aiTier` mówi, które funkcje AI salon ma (`none` —
+ * żadnej, `cheap` — tanie funkcje Basic, `full` — pełne AI); liczy go
+ * `aiTierFor` z `access` — ta sama reguła co bramka tras AI (`requireProAI`),
+ * więc interfejs nie liczy dostępu sam. `aiAvailable` (= `aiTier` inny niż
+ * `none`) zostaje dla zgodności i jest liczone z tego samego odczytu poziomu.
  * `purchaseBlockedUntil` (ISO albo null) to termin, do
  * którego trasa zakupu odmawia nowego zakupu; liczy go `purchaseBlock`, ta
  * sama funkcja co odmowę, na tych samych wierszach i w tej samej chwili co
@@ -104,7 +107,10 @@ export async function GET() {
     const now = new Date();
     const access = resolveSalonAccess(rows, now);
     const effectivePlanSlug = access.planSlug ?? "basic";
-    const aiAvailable = aiAvailableFor(access);
+    // Jeden odczyt poziomu (flaga `AI_IN_PLAN` czytana raz), więc oba pola
+    // zawsze się zgadzają — ta sama definicja co `aiAvailableFor`.
+    const aiTier = aiTierFor(access);
+    const aiAvailable = aiTier !== "none";
     const purchaseBlockedUntil = purchaseBlock(rows, now)?.until.toISOString() ?? null;
 
     if (!picked) {
@@ -115,6 +121,7 @@ export async function GET() {
         effectivePlanSlug,
         access,
         aiAvailable,
+        aiTier,
         purchaseBlockedUntil,
       });
     }
@@ -159,6 +166,7 @@ export async function GET() {
       effectivePlanSlug,
       access,
       aiAvailable,
+      aiTier,
       purchaseBlockedUntil,
     });
   } catch (error) {

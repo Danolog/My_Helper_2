@@ -56,8 +56,8 @@ vi.mock("@/lib/get-user-salon", () => ({
 }));
 
 // Szpieg: trasa nie liczy planu przez `getCurrentPlan`. Reguła dostępu do AI
-// (`aiAvailableFor`) zostaje prawdziwa — `aiAvailable` liczy ta sama funkcja
-// co bramka tras AI.
+// (`aiTierFor`) zostaje prawdziwa — `aiTier` i `aiAvailable` liczy ta sama
+// funkcja co bramka tras AI.
 vi.mock("@/lib/subscription", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/subscription")>()),
   getCurrentPlan: vi.fn(async () => ({ slug: "basic", name: "Basic", status: "none" })),
@@ -329,6 +329,7 @@ describe("GET /api/subscriptions/current — wiersz karty i access", () => {
       effectivePlanSlug: "basic",
       access: { state: "none", mode: "read_only", planSlug: null, until: null },
       aiAvailable: false,
+      aiTier: "none",
       purchaseBlockedUntil: null,
     });
   });
@@ -556,7 +557,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
     queue.push([row({ currentPeriodEnd: end })]);
     const b = await body();
     expect(Object.keys(b).sort()).toEqual(
-      ["access", "aiAvailable", "effectivePlanSlug", "plan", "purchaseBlockedUntil", "scheduledPlan", "subscription", "success"].sort(),
+      ["access", "aiAvailable", "aiTier", "effectivePlanSlug", "plan", "purchaseBlockedUntil", "scheduledPlan", "subscription", "success"].sort(),
     );
     expect(Object.keys(b.subscription).sort()).toEqual(Object.keys(subscriptionRow()).sort());
     expect(Object.keys(b.plan).sort()).toEqual(["features", "id", "isActive", "name", "priceMonthly", "slug"]);
@@ -569,6 +570,7 @@ describe("GET /api/subscriptions/current — kształt odpowiedzi", () => {
     expect(Object.keys(b).sort()).toEqual([
       "access",
       "aiAvailable",
+      "aiTier",
       "effectivePlanSlug",
       "plan",
       "purchaseBlockedUntil",
@@ -615,6 +617,48 @@ describe("GET /api/subscriptions/current — aiAvailable (ta sama reguła co bra
       vi.stubEnv("AI_IN_PLAN", value);
       queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
       expect((await body()).aiAvailable, JSON.stringify(value)).toBe(false);
+    }
+  });
+});
+
+describe("GET /api/subscriptions/current — aiTier (poziom AI, ta sama reguła co bramka AI)", () => {
+  const future = new Date(NOW.getTime() + 7 * 86_400_000);
+  const past = new Date(NOW.getTime() - 86_400_000);
+
+  it("flaga wyłączona: Pro aktywny i Basic w okresie próbnym → none", async () => {
+    queue.push([row({}, "pro")]);
+    expect((await body()).aiTier).toBe("none");
+    queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiTier).toBe("none");
+  });
+
+  it("flaga on: Pro aktywny → full; Basic w okresie próbnym i opłacony → cheap", async () => {
+    vi.stubEnv("AI_IN_PLAN", "on");
+    queue.push([row({}, "pro")]);
+    expect((await body()).aiTier).toBe("full");
+    queue.push([row({ status: "trialing", trialEndsAt: future, planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiTier).toBe("cheap");
+    queue.push([row({ planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiTier).toBe("cheap");
+  });
+
+  it("flaga on: okres próbny po terminie, anulowana po okresie, brak subskrypcji → none", async () => {
+    vi.stubEnv("AI_IN_PLAN", "on");
+    queue.push([row({ status: "trialing", trialEndsAt: past, planId: "plan-basic" }, "basic")]);
+    expect((await body()).aiTier).toBe("none");
+    queue.push([row({ status: "canceled", currentPeriodEnd: past }, "pro")]);
+    expect((await body()).aiTier).toBe("none");
+    expect((await body()).aiTier).toBe("none");
+  });
+
+  it("aiAvailable zawsze = aiTier inny niż none", async () => {
+    for (const flag of ["on", "off"]) {
+      vi.stubEnv("AI_IN_PLAN", flag);
+      for (const slug of ["pro", "basic"] as const) {
+        queue.push([row({ planId: `plan-${slug}` }, slug)]);
+        const b = await body();
+        expect(b.aiAvailable, `${flag}/${slug}`).toBe(b.aiTier !== "none");
+      }
     }
   });
 });

@@ -1,6 +1,6 @@
 /**
- * ProPlanGate z prawdziwym useSubscription: bramka w UI wpuszcza według pola
- * `aiAvailable` z /api/subscriptions/current (ta sama reguła co bramka tras
+ * ProPlanGate z prawdziwym useSubscription: bramka w UI wpuszcza według pól
+ * `aiTier` i `aiAvailable` z /api/subscriptions/current (ta sama reguła co bramka tras
  * AI), a nie według planu (`plan.slug` ani `effectivePlanSlug`).
  */
 import { render, screen, waitFor } from "@testing-library/react";
@@ -47,8 +47,8 @@ describe("ProPlanGate — aiAvailable z serwera", () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it("plan Basic w okresie próbnym, aiAvailable true: treść AI", async () => {
-    mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: true }));
+  it("plan efektywny Basic, aiTier full z serwera: treść AI (dostęp nie wynika z planu)", async () => {
+    mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: true, aiTier: "full" }));
     renderGate();
     await waitFor(() => expect(screen.getByTestId("pro-content")).toBeTruthy());
     expect(screen.queryByText(ACCESS_MESSAGE)).toBeNull();
@@ -59,6 +59,27 @@ describe("ProPlanGate — aiAvailable z serwera", () => {
     mockFetch.mockResolvedValueOnce(
       currentResponse({ effectivePlanSlug: "pro", aiAvailable: false }),
     );
+    renderGate();
+    await waitFor(() => expect(screen.getByText(ACCESS_MESSAGE)).toBeTruthy());
+    expect(screen.queryByTestId("pro-content")).toBeNull();
+  });
+
+  it("aiTier cheap (Basic) na stronie Pro: oznaczenie planu, bez treści AI", async () => {
+    mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: true, aiTier: "cheap" }));
+    renderGate();
+    await waitFor(() => expect(screen.getByText("Dostępne w planie Pro")).toBeTruthy());
+    expect(screen.queryByTestId("pro-content")).toBeNull();
+  });
+
+  it("aiTier full przy aiAvailable false (sprzeczne pola): bramka (fail-closed)", async () => {
+    mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: false, aiTier: "full" }));
+    renderGate();
+    await waitFor(() => expect(screen.getByText(ACCESS_MESSAGE)).toBeTruthy());
+    expect(screen.queryByTestId("pro-content")).toBeNull();
+  });
+
+  it("aiAvailable true bez pola aiTier (starsza odpowiedź): bramka", async () => {
+    mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: true }));
     renderGate();
     await waitFor(() => expect(screen.getByText(ACCESS_MESSAGE)).toBeTruthy());
     expect(screen.queryByTestId("pro-content")).toBeNull();

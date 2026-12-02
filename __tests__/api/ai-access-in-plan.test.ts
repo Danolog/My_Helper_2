@@ -203,10 +203,10 @@ describe("poziomy AI per plan — bramka (flaga on)", () => {
     expect(await requireProAI({ feature })).toEqual({ salonId: SALON });
   });
 
-  it("Basic: droga funkcja → 403 PLAN_UPGRADE_REQUIRED z komunikatem o Pro, bez limitu zapytań i budżetu", async () => {
+  it("Basic: droga funkcja → 403 PLAN_UPGRADE_REQUIRED z komunikatem odmowy, bez limitu zapytań i budżetu", async () => {
     rows(BASIC_TRIAL);
     await expectProOnly(await requireProAI(EXPENSIVE));
-    expect(AI_PRO_ONLY_MESSAGE).toMatch(/planie Pro/);
+    expect(AI_PRO_ONLY_MESSAGE).toMatch(/W planie Basic AI obejmuje/);
     expect(m.rateCheck).not.toHaveBeenCalled();
     expect(m.checkAIBudget).not.toHaveBeenCalled();
   });
@@ -255,9 +255,8 @@ describe("poziomy AI per plan — bramka (flaga on)", () => {
     expect(r.status).toBe(429);
     const json = await r.json();
     expect(json.code).toBe("AI_LIMIT_REACHED");
-    expect(json.error).toBe(
-      "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca. Pełne AI bez tego limitu w planie Pro.",
-    );
+    // Tekst zależny od sprzedaży planu Pro — sprawdza plan-ai-limits.test.ts.
+    expect(json.error).toBe(aiCallLimitReachedMessage(100));
     expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, { plan: "basic", ...CHEAP });
   });
 });

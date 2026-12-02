@@ -7,6 +7,8 @@
  * - Debounce: waits 500ms before sending the request
  * - Abort: cancels previous request when query changes
  * - Error handling: clears results on failed fetch
+ * - Denial (403/429): exposes the server's message as `error` for the palette
+ * - enabled: false (no AI for the salon): no request, no denial message
  * - Cleanup: aborts in-flight request on unmount
  */
 import { renderHook, act } from "@testing-library/react";
@@ -16,7 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-import { useAISearch } from "@/hooks/use-ai-search";
+import { AI_SEARCH_DENIED_FALLBACK, useAISearch } from "@/hooks/use-ai-search";
 
 describe("useAISearch", () => {
   beforeEach(() => {
@@ -247,6 +249,166 @@ describe("useAISearch", () => {
 
     expect(result.current.results).toEqual([]);
     expect(result.current.description).toBe("");
+  });
+
+  // --- Odmowa bramki AI (403/429): tekst serwera w palecie zamiast „brak wyników” ---
+
+  async function searchWith(response: unknown) {
+    mockFetch.mockResolvedValue(response);
+    const hook = renderHook(
+      ({ query }: { query: string }) => useAISearch(query),
+      { initialProps: { query: "pokaz klientow z wizytami dzisiaj" } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    return hook;
+  }
+
+  it("429 AI_LIMIT_REACHED → error = tekst serwera, bez wyników", async () => {
+    const message = "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca.";
+    const { result } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({ success: false, code: "AI_LIMIT_REACHED", error: message }),
+    });
+
+    expect(result.current.error).toBe(message);
+    expect(result.current.results).toEqual([]);
+  });
+
+  it("403 PLAN_UPGRADE_REQUIRED → error = tekst serwera", async () => {
+    const message = "Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.";
+    const { result } = await searchWith({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ code: "PLAN_UPGRADE_REQUIRED", error: message }),
+    });
+
+    expect(result.current.error).toBe(message);
+  });
+
+  it.each([
+    ["bez pola error", { code: "AI_DISABLED" }],
+    ["error nie jest napisem", { error: { message: "x" } }],
+    ["pusty error", { error: "  " }],
+  ])("403 %s → ogólny komunikat", async (_label, body) => {
+    const { result } = await searchWith({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue(body),
+    });
+
+    expect(result.current.error).toBe(AI_SEARCH_DENIED_FALLBACK);
+  });
+
+  it("429 z ciałem, które nie jest JSON → ogólny komunikat", async () => {
+    const { result } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockRejectedValue(new SyntaxError("Unexpected token")),
+    });
+
+    expect(result.current.error).toBe(AI_SEARCH_DENIED_FALLBACK);
+  });
+
+  it("500 → bez komunikatu odmowy (error null)", async () => {
+    const { result } = await searchWith({
+      ok: false,
+      status: 500,
+      json: vi.fn().mockResolvedValue({ error: "Server error" }),
+    });
+
+    expect(result.current.error).toBeNull();
+  });
+
+  it("odmowa znika po skróceniu zapytania i po udanym wyszukiwaniu", async () => {
+    const { result, rerender } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({ error: "Limit" }),
+    });
+    expect(result.current.error).toBe("Limit");
+
+    rerender({ query: "klienci" });
+    expect(result.current.error).toBeNull();
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ success: true, results: [], description: "ok" }),
+    });
+    rerender({ query: "znajdz klientki z zeszlego tygodnia" });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.description).toBe("ok");
+  });
+
+  it("nowe zapytanie czyści odmowę poprzedniego od startu wyszukiwania", async () => {
+    const { result, rerender } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({ error: "Limit" }),
+    });
+    expect(result.current.error).toBe("Limit");
+
+    // Zapytanie w toku: bez starej odmowy obok „Szukanie AI...”
+    mockFetch.mockImplementation(() => new Promise(() => {}));
+    rerender({ query: "znajdz klientki z zeszlego tygodnia" });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.isSearching).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  // --- enabled: false (serwer potwierdził brak AI) ---
+
+  it("enabled: false → bez zapytania, error null", async () => {
+    const { result } = renderHook(() =>
+      useAISearch("pokaz klientow z wizytami dzisiaj", { enabled: false }),
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(result.current.error).toBeNull();
+    expect(result.current.isSearching).toBe(false);
+    expect(result.current.results).toEqual([]);
+  });
+
+  it("przejście na enabled: false czyści odmowę i nie wysyła kolejnych zapytań", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ error: "Odmowa" }),
+    });
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useAISearch("pokaz klientow z wizytami dzisiaj", { enabled }),
+      { initialProps: { enabled: true } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error).toBe("Odmowa");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    rerender({ enabled: false });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   // --- Cleanup on unmount ---

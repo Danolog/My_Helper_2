@@ -76,15 +76,19 @@ const DENIAL_SITES = [
 describe("strażnik: odmowa AI pokazuje tekst serwera", () => {
   it.each(DENIAL_SITES)("%s: bez własnego tekstu o planie Pro", (file) => {
     const text = readFileSync(join(process.cwd(), file), "utf8");
-    expect(text).not.toMatch(/Plan(ie|u)? Pro/);
+    // Flaga i: łapie też „w planie Pro”, formę używaną przez serwer.
+    expect(text).not.toMatch(/Plan(ie|u)? Pro/i);
   });
 
   it.each(DENIAL_SITES)("%s: gałąź PLAN_UPGRADE_REQUIRED (gdy jest) bierze data.error", (file) => {
     const text = readFileSync(join(process.cwd(), file), "utf8");
     const branches = text.split('"PLAN_UPGRADE_REQUIRED"').slice(1);
     for (const branch of branches) {
-      // Pierwsze wywołanie toast.error po sprawdzeniu kodu.
-      const call = branch.slice(branch.indexOf("toast.error("), branch.indexOf(");", branch.indexOf("toast.error(")));
+      // Pierwsze wywołanie toast.error po sprawdzeniu kodu; brak wywołania =
+      // błąd strażnika, a nie przypadkowy wycinek z indexOf = -1.
+      const start = branch.indexOf("toast.error(");
+      expect(start).toBeGreaterThan(-1);
+      const call = branch.slice(start, branch.indexOf(");", start));
       expect(call).toContain("data.error");
     }
   });

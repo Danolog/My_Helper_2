@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 
 // ────────────────────────────────────────────────────────────
 // useAISearch — debounced hook that sends natural language queries
@@ -27,6 +28,13 @@ interface UseAISearchReturn {
   results: AISearchResultGroup[];
   isSearching: boolean;
   description: string;
+  /**
+   * Odmowa wyszukiwania AI do pokazania w palecie (403 — funkcja poza planem
+   * albo AI wyłączone, 429 — limit wywołań albo zbyt wiele zapytań): tekst
+   * serwera, a bez niego ogólny komunikat. Inne błędy → null (paleta zostaje
+   * przy zwykłym wyszukiwaniu stron).
+   */
+  error: string | null;
 }
 
 /** Minimum word count to trigger AI search (natural language threshold) */
@@ -35,11 +43,25 @@ const MIN_WORD_COUNT = 4;
 const MIN_CHAR_COUNT = 10;
 /** Debounce delay in milliseconds */
 const DEBOUNCE_MS = 500;
+/** Statusy odmowy bramki AI: brak dostępu (403) i limit (429). */
+const DENIAL_STATUSES = new Set([403, 429]);
+/** Odmowa bez tekstu serwera. */
+export const AI_SEARCH_DENIED_FALLBACK = "Wyszukiwanie AI jest teraz niedostępne.";
 
-export function useAISearch(query: string): UseAISearchReturn {
+interface UseAISearchOptions {
+  /**
+   * Czy wyszukiwanie AI może pytać serwer. `false` (np. serwer potwierdził
+   * brak AI dla salonu) = bez zapytania i bez komunikatu odmowy, jak przy
+   * krótkim zapytaniu. Domyślnie `true`.
+   */
+  enabled?: boolean;
+}
+
+export function useAISearch(query: string, { enabled = true }: UseAISearchOptions = {}): UseAISearchReturn {
   const [results, setResults] = useState<AISearchResultGroup[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -47,9 +69,10 @@ export function useAISearch(query: string): UseAISearchReturn {
     const trimmed = query.trim();
     const wordCount = trimmed.split(/\s+/).length;
 
-    if (wordCount < MIN_WORD_COUNT || trimmed.length < MIN_CHAR_COUNT) {
+    if (!enabled || wordCount < MIN_WORD_COUNT || trimmed.length < MIN_CHAR_COUNT) {
       setResults([]);
       setDescription("");
+      setError(null);
       return;
     }
 
@@ -61,6 +84,9 @@ export function useAISearch(query: string): UseAISearchReturn {
       abortRef.current = controller;
 
       setIsSearching(true);
+      // Odmowa poprzedniego zapytania nie dotyczy nowego — bez tego alert
+      // stałby obok „Szukanie AI...”.
+      setError(null);
       try {
         const res = await fetch("/api/ai/search", {
           method: "POST",
@@ -72,10 +98,19 @@ export function useAISearch(query: string): UseAISearchReturn {
         if (!res.ok) {
           setResults([]);
           setDescription("");
+          // Odmowa bramki (np. wykorzystany limit) musi być widoczna — bez niej
+          // salon widzi „brak wyników” i nie wie dlaczego.
+          if (DENIAL_STATUSES.has(res.status)) {
+            const body: unknown = await res.json().catch(() => null);
+            setError(aiDenialMessage(body, AI_SEARCH_DENIED_FALLBACK));
+          } else {
+            setError(null);
+          }
           return;
         }
 
         const data = await res.json();
+        setError(null);
         if (data.success) {
           setResults(data.results ?? []);
           setDescription(data.description ?? "");
@@ -85,6 +120,7 @@ export function useAISearch(query: string): UseAISearchReturn {
         if (error instanceof Error && error.name === "AbortError") return;
         setResults([]);
         setDescription("");
+        setError(null);
       } finally {
         setIsSearching(false);
       }
@@ -94,7 +130,7 @@ export function useAISearch(query: string): UseAISearchReturn {
       clearTimeout(timer);
       abortRef.current?.abort();
     };
-  }, [query]);
+  }, [query, enabled]);
 
-  return { results, isSearching, description };
+  return { results, isSearching, description, error };
 }

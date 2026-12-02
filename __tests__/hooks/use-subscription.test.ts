@@ -462,5 +462,46 @@ describe("useSubscription", () => {
     const { result } = renderHook(() => useSubscription());
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.aiAvailable).toBe(false);
+    expect(result.current.aiTier).toBe("none");
+  });
+
+  // --- Poziom AI (aiTier z /api/subscriptions/current) ---
+
+  it("na starcie aiTier none", () => {
+    mockFetch.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useSubscription());
+    expect(result.current.aiTier).toBe("none");
+  });
+
+  it.each([
+    ["cheap", "basic"],
+    ["full", "pro"],
+  ] as const)("aiTier %s z serwera -> %s (przy aiAvailable true)", async (tier, slug) => {
+    mockFetch.mockResolvedValueOnce(
+      proResponse({ effectivePlanSlug: slug, aiAvailable: true, aiTier: tier }),
+    );
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiTier).toBe(tier);
+  });
+
+  it.each([
+    ["brak pola aiTier", { aiAvailable: true }],
+    ["aiTier spoza typu", { aiAvailable: true, aiTier: "pro" }],
+    ["aiTier z wielkiej litery", { aiAvailable: true, aiTier: "Full" }],
+    ["aiTier full przy aiAvailable false", { aiAvailable: false, aiTier: "full" }],
+    ["aiTier cheap bez aiAvailable", { aiTier: "cheap" }],
+  ])("%s -> none (fail-closed)", async (_label, extra) => {
+    mockFetch.mockResolvedValueOnce(proResponse({ effectivePlanSlug: "pro", ...extra }));
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiTier).toBe("none");
+  });
+
+  it("błąd HTTP -> aiTier none", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    const { result } = renderHook(() => useSubscription());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.aiTier).toBe("none");
   });
 });

@@ -141,7 +141,7 @@ const AI_PAGES: CommandPage[] = [
   { label: "Asystent biznesowy", href: "/dashboard/ai-assistant/business", icon: Brain, keywords: ["chat", "czat", "rozmowa"] },
   { label: "Rekomendacje AI", href: "/dashboard/ai-recommendations", icon: Lightbulb },
   { label: "Generator treści", href: "/dashboard/content-generator", icon: PenTool },
-  { label: "Koszty AI", href: "/dashboard/ai-usage", icon: DollarSign, keywords: ["monitoring", "zużycie", "koszt"] },
+  { label: "Zużycie AI", href: "/dashboard/ai-usage", icon: BarChart3, keywords: ["monitoring", "koszt", "limit"] },
 ];
 
 const QUICK_ACTIONS: CommandPage[] = [
@@ -179,12 +179,16 @@ export function CommandPalette() {
   const visibleSettingsPages = SETTINGS_PAGES.filter(isPageVisible);
   const visibleAiPages = AI_PAGES.filter(isPageVisible);
 
-  // AI-powered natural language search (activates for queries > 3 words)
+  // AI-powered natural language search (activates for queries > 3 words).
+  // Wyłączone, gdy serwer potwierdził brak AI (`none`, także w czasie ładowania
+  // i przy błędzie odczytu): bramka i tak odmówi, a paleta nawigacji nie
+  // powinna pokazywać alertu o wyłączonym AI każdemu salonowi.
   const {
     results: aiResults,
     isSearching: aiSearching,
     description: aiDescription,
-  } = useAISearch(search);
+    error: aiError,
+  } = useAISearch(search, { enabled: subscription.aiTier !== "none" });
 
   // Reset search when dialog reopens
   const handleOpenChange = useCallback(
@@ -227,8 +231,14 @@ export function CommandPalette() {
           {AI_STAFF_INPUT_NOTICE}
         </p>
       )}
+      {/* Odmowa wyszukiwania AI (np. wykorzystany limit) zamiast „brak wyników” */}
+      {aiError && (
+        <p role="alert" className="border-b px-3 py-2 text-sm text-warning">
+          {aiError}
+        </p>
+      )}
       <CommandList>
-        <CommandEmpty>Nie znaleziono wyników.</CommandEmpty>
+        {!aiError && <CommandEmpty>Nie znaleziono wyników.</CommandEmpty>}
 
         {/* AI Search Results — shown when the query is natural language (> 3 words) */}
         {(aiResults.length > 0 || aiSearching) && (

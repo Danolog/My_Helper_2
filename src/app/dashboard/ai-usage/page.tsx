@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 import {
   AI_BUDGET_EXHAUSTED_MESSAGE,
   CHEAP_AI_FEATURES,
@@ -241,6 +242,10 @@ function AIUsageContent() {
   const [cheap, setCheap] = useState<CheapUsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Wybór okresu dotyczy tylko kosztów (Pro). Pokazujemy go dopiero po
+  // odpowiedzi z pełnym AI i nie chowamy przy przeładowaniu po zmianie okresu,
+  // więc Basic nie widzi go ani w czasie ładowania, ani przy błędzie.
+  const [showPeriod, setShowPeriod] = useState(false);
 
   const fetchUsage = useCallback(async () => {
     setLoading(true);
@@ -249,18 +254,18 @@ function AIUsageContent() {
     try {
       const res = await fetch(`/api/ai/usage?period=${period}`);
       if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(
-          body?.error ?? `Błąd serwera (${res.status})`,
-        );
+        const body: unknown = await res.json().catch(() => null);
+        throw new Error(aiDenialMessage(body, `Błąd serwera (${res.status})`));
       }
       const parsed = parseUsageResponse(await res.json());
       if (parsed.kind === "cheap") {
         setCheap(parsed.data);
         setData(null);
+        setShowPeriod(false);
       } else {
         setData(parsed.data);
         setCheap(null);
+        setShowPeriod(true);
       }
     } catch (err) {
       setError(
@@ -305,16 +310,18 @@ function AIUsageContent() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-primary" />
-            {cheap ? "Zużycie AI" : "Koszty AI"}
+            Zużycie AI
           </h1>
           <p className="text-muted-foreground">
             {cheap
               ? "Miesięczny limit wywołań funkcji AI"
-              : "Monitoring zużycia i szacowane koszty funkcji AI"}
+              : showPeriod
+                ? "Monitoring zużycia i szacowane koszty funkcji AI"
+                : "Wykorzystanie funkcji AI w Twoim salonie"}
           </p>
         </div>
         {/* Licznik Basic jest miesięczny — wybór okresu dotyczy tylko kosztów */}
-        {!cheap && (
+        {showPeriod && (
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-[180px]">
               <SelectValue />
@@ -596,8 +603,9 @@ function AIUsageContent() {
 export default function AIUsagePage() {
   return (
     <ProPlanGate
-      featureName="Koszty AI"
-      featureDescription="Monitoruj zużycie funkcji AI w Twoim salonie i śledź szacowane koszty."
+      featureName="Zużycie AI"
+      featureDescription="Monitoruj zużycie funkcji AI w Twoim salonie."
+      requiredTier="cheap"
       proBenefits={[
         "Podgląd kosztów funkcji AI w wybranym okresie",
         "Prognoza miesięczna na podstawie bieżącego zużycia",
