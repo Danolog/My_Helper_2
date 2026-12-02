@@ -390,7 +390,7 @@ test.describe('Flow 4: Appointment System', () => {
       await expect(page.locator('body')).not.toContainText(/Internal Server Error/i);
     });
 
-    test('should view appointment details', { tag: '@full' }, async ({ page }) => {
+    test('should view appointment details', { tag: ['@smoke', '@full'] }, async ({ page }) => {
       const id = await createAppointmentViaApi(page, '10:00');
       createdAppointmentIds.push(id);
       const event = await openTomorrowWithEvent(page, id);
@@ -399,7 +399,16 @@ test.describe('Flow 4: Appointment System', () => {
       // Prawdziwy klik. Anulowane wizyty z poprzednich przebiegow w tym samym
       // terminie sa nadal rysowane, ale warstwe nizej (#164) — klik trafia w aktywna.
       await event.click();
-      await expect(page.getByText('Klient: Maria Kaczmarek | Status: Zaplanowana')).toBeVisible({ timeout: 10000 });
+      const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Klient: Maria Kaczmarek | Status: Zaplanowana' });
+      await expect(toast).toBeVisible({ timeout: 10000 });
+
+      // Zaplanowana wizyta: przyciski to "Zakoncz wizyte" (i "Nie przyszedl" w dniu
+      // wizyty), wiec szczegoly sa odnosnikiem w opisie okienka.
+      await expect(toast.getByRole('button', { name: 'Zakończ wizytę' })).toBeVisible();
+      await toast.getByTestId('calendar-toast-details-link').click();
+      await expect(page).toHaveURL(new RegExp(`/dashboard/appointments/${id}$`), { timeout: 15000 });
+      await expect(page.getByText('Maria Kaczmarek').first()).toBeVisible({ timeout: 15000 });
+      await expect(toast).toBeHidden();
     });
 
     test('should open details of a cancelled appointment by click', { tag: '@full' }, async ({ page }) => {
