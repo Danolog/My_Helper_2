@@ -89,7 +89,7 @@ export default function ContentGeneratorPage() {
   return (
     <ProPlanGate
       featureName="Generator treści"
-      featureDescription="AI tworzy profesjonalne opisy usług dopasowane do Twojego salonu."
+      featureDescription="Opisy usług z pomocą AI tworzysz w edycji usługi: otwórz usługę i kliknij „Generuj opis”."
       proBenefits={[
         "Profesjonalne opisy usług",
         "Dostosowane do branży beauty i wellness",

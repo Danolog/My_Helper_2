@@ -207,6 +207,9 @@ describe("ProPlanGate — poziom AI (requiredTier)", () => {
   });
 
   it("Basic na stronie Pro, Pro w sprzedaży: przycisk do planu", () => {
+    // Tylko przycisk: AI_PRO_ONLY_MESSAGE policzono przy imporcie (Pro poza
+    // sprzedażą), więc tekst karty tu nie odpowiada stanowi „Pro w sprzedaży”.
+    // Asercje na tekst w obu stanach katalogu: __tests__/lib/plan-ai-limits.test.ts.
     catalog.proOnSale = true;
     mockSubscriptionState = { aiAvailable: true, aiTier: "cheap", loading: false };
     render(<ProPlanGate {...props} />);

@@ -54,7 +54,7 @@ const CreateSalonPrompt = dynamic(
 
 export default function DashboardPage() {
   const { data: session, isPending } = useSession();
-  const { aiAvailable } = useSubscription();
+  const { aiTier } = useSubscription();
   const [salon, setSalon] = useState<UserSalon | null>(null);
   const [noSalon, setNoSalon] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -225,9 +225,9 @@ export default function DashboardPage() {
 
       <DashboardDepositsPending />
 
-      {/* Rekomendacje AI tylko przy dostępie do AI (aiAvailable z serwera) */}
-      {aiAvailable && <DailyRecommendations />}
-      {aiAvailable && <WeeklyRecommendations />}
+      {/* Rekomendacje AI to funkcja pełnego AI (trasy za requireProPlan): tylko przy aiTier full z serwera */}
+      {aiTier === "full" && <DailyRecommendations />}
+      {aiTier === "full" && <WeeklyRecommendations />}
 
       {!staffView && (
         <DashboardEmployeesToday stats={stats} statsLoading={statsLoading} statsError={statsError} />

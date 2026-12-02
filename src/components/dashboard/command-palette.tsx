@@ -179,13 +179,16 @@ export function CommandPalette() {
   const visibleSettingsPages = SETTINGS_PAGES.filter(isPageVisible);
   const visibleAiPages = AI_PAGES.filter(isPageVisible);
 
-  // AI-powered natural language search (activates for queries > 3 words)
+  // AI-powered natural language search (activates for queries > 3 words).
+  // Wyłączone, gdy serwer potwierdził brak AI (`none`, także w czasie ładowania
+  // i przy błędzie odczytu): bramka i tak odmówi, a paleta nawigacji nie
+  // powinna pokazywać alertu o wyłączonym AI każdemu salonowi.
   const {
     results: aiResults,
     isSearching: aiSearching,
     description: aiDescription,
     error: aiError,
-  } = useAISearch(search);
+  } = useAISearch(search, { enabled: subscription.aiTier !== "none" });
 
   // Reset search when dialog reopens
   const handleOpenChange = useCallback(

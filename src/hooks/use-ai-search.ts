@@ -48,11 +48,20 @@ const DENIAL_STATUSES = new Set([403, 429]);
 /** Odmowa bez tekstu serwera. */
 export const AI_SEARCH_DENIED_FALLBACK = "Wyszukiwanie AI jest teraz niedostępne.";
 
-export function useAISearch(query: string): UseAISearchReturn {
+interface UseAISearchOptions {
+  /**
+   * Czy wyszukiwanie AI może pytać serwer. `false` (np. serwer potwierdził
+   * brak AI dla salonu) = bez zapytania i bez komunikatu odmowy, jak przy
+   * krótkim zapytaniu. Domyślnie `true`.
+   */
+  enabled?: boolean;
+}
+
+export function useAISearch(query: string, { enabled = true }: UseAISearchOptions = {}): UseAISearchReturn {
   const [results, setResults] = useState<AISearchResultGroup[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [description, setDescription] = useState("");
-  const [denialMessage, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -60,7 +69,7 @@ export function useAISearch(query: string): UseAISearchReturn {
     const trimmed = query.trim();
     const wordCount = trimmed.split(/\s+/).length;
 
-    if (wordCount < MIN_WORD_COUNT || trimmed.length < MIN_CHAR_COUNT) {
+    if (!enabled || wordCount < MIN_WORD_COUNT || trimmed.length < MIN_CHAR_COUNT) {
       setResults([]);
       setDescription("");
       setError(null);
@@ -75,6 +84,9 @@ export function useAISearch(query: string): UseAISearchReturn {
       abortRef.current = controller;
 
       setIsSearching(true);
+      // Odmowa poprzedniego zapytania nie dotyczy nowego — bez tego alert
+      // stałby obok „Szukanie AI...”.
+      setError(null);
       try {
         const res = await fetch("/api/ai/search", {
           method: "POST",
@@ -118,7 +130,7 @@ export function useAISearch(query: string): UseAISearchReturn {
       clearTimeout(timer);
       abortRef.current?.abort();
     };
-  }, [query]);
+  }, [query, enabled]);
 
-  return { results, isSearching, description, error: denialMessage };
+  return { results, isSearching, description, error };
 }

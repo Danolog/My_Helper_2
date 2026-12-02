@@ -11,13 +11,20 @@ import { CommandPalette, commandSearchValue } from "@/components/dashboard/comma
 
 const aiSearch = vi.hoisted(() => ({
   state: { results: [], isSearching: false, description: "", error: null as string | null },
+  useAISearch: vi.fn(),
 }));
 vi.mock("@/hooks/use-ai-search", () => ({
-  useAISearch: () => aiSearch.state,
+  useAISearch: (...args: unknown[]) => {
+    aiSearch.useAISearch(...args);
+    return aiSearch.state;
+  },
 }));
 
+const subscription = vi.hoisted(() => ({
+  state: { loading: false, error: null as string | null, aiAvailable: true, aiTier: "cheap" as string },
+}));
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ loading: false, error: null, aiAvailable: true }),
+  useSubscription: () => subscription.state,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -99,6 +106,25 @@ describe("CommandPalette — wyszukiwanie", () => {
   describe("odmowa wyszukiwania AI", () => {
     afterEach(() => {
       aiSearch.state = { results: [], isSearching: false, description: "", error: null };
+      aiSearch.useAISearch.mockClear();
+      subscription.state = { loading: false, error: null, aiAvailable: true, aiTier: "cheap" };
+    });
+
+    it.each(["cheap", "full"])("aiTier %s: wyszukiwanie AI włączone", (aiTier) => {
+      subscription.state = { ...subscription.state, aiTier };
+      search("qqqxyz zzz www vvv");
+
+      expect(aiSearch.useAISearch).toHaveBeenLastCalledWith("qqqxyz zzz www vvv", { enabled: true });
+    });
+
+    it("aiTier none (AI wyłączone): wyszukiwanie AI wyłączone, bez alertu, zwykły pusty stan", () => {
+      subscription.state = { ...subscription.state, aiAvailable: false, aiTier: "none" };
+      search("qqqxyz zzz www vvv");
+
+      expect(aiSearch.useAISearch).toHaveBeenLastCalledWith("qqqxyz zzz www vvv", { enabled: false });
+      expect(aiSearch.useAISearch).not.toHaveBeenCalledWith(expect.anything(), { enabled: true });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByText("Nie znaleziono wyników.")).toBeInTheDocument();
     });
 
     it("pokazuje tekst serwera zamiast „Nie znaleziono wyników.”", () => {

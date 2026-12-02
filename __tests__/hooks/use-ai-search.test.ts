@@ -8,6 +8,7 @@
  * - Abort: cancels previous request when query changes
  * - Error handling: clears results on failed fetch
  * - Denial (403/429): exposes the server's message as `error` for the palette
+ * - enabled: false (no AI for the salon): no request, no denial message
  * - Cleanup: aborts in-flight request on unmount
  */
 import { renderHook, act } from "@testing-library/react";
@@ -344,6 +345,70 @@ describe("useAISearch", () => {
     });
     expect(result.current.error).toBeNull();
     expect(result.current.description).toBe("ok");
+  });
+
+  it("nowe zapytanie czyści odmowę poprzedniego od startu wyszukiwania", async () => {
+    const { result, rerender } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({ error: "Limit" }),
+    });
+    expect(result.current.error).toBe("Limit");
+
+    // Zapytanie w toku: bez starej odmowy obok „Szukanie AI...”
+    mockFetch.mockImplementation(() => new Promise(() => {}));
+    rerender({ query: "znajdz klientki z zeszlego tygodnia" });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.isSearching).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  // --- enabled: false (serwer potwierdził brak AI) ---
+
+  it("enabled: false → bez zapytania, error null", async () => {
+    const { result } = renderHook(() =>
+      useAISearch("pokaz klientow z wizytami dzisiaj", { enabled: false }),
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(result.current.error).toBeNull();
+    expect(result.current.isSearching).toBe(false);
+    expect(result.current.results).toEqual([]);
+  });
+
+  it("przejście na enabled: false czyści odmowę i nie wysyła kolejnych zapytań", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ error: "Odmowa" }),
+    });
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useAISearch("pokaz klientow z wizytami dzisiaj", { enabled }),
+      { initialProps: { enabled: true } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error).toBe("Odmowa");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    rerender({ enabled: false });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   // --- Cleanup on unmount ---
