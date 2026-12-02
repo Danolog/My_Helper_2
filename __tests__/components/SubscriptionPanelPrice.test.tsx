@@ -105,7 +105,7 @@ function renderCard(
       scheduledPlan={scheduledPlan}
       access={null}
       purchaseBlockedUntil={null}
-      aiAvailable={false}
+      aiTier="none"
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
@@ -126,7 +126,7 @@ function renderActions(plan: PlanData, allPlans: AllPlansMap) {
       plan={plan}
       allPlans={allPlans}
       purchaseBlockedUntil={null}
-      aiAvailable={false}
+      aiTier="none"
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
@@ -219,7 +219,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions(basic, { basic, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     const dialog = await screen.findByRole("alertdialog");
 
     expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("49 zł/miesiąc*");
@@ -234,7 +234,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions(basic, { basic });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     const dialog = await screen.findByRole("alertdialog");
 
     expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toMatch(/^\d+ zł\/miesiąc\*$/);
@@ -245,7 +245,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions({ ...basic, priceMonthly: "99.00" }, { basic, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     const dialog = await screen.findByRole("alertdialog");
 
     expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
@@ -256,7 +256,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions(pro, { basic, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Basic" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Basic" }));
     const dialog = await screen.findByRole("alertdialog");
 
     expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("79 zł/miesiąc*");
@@ -271,13 +271,13 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions({ ...basic, priceMonthly: "49,00" }, { basic, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     const dialog = await screen.findByRole("alertdialog");
 
     expect(within(dialog).queryByTestId("plan-price-current")).toBeNull();
     expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
     expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe("79 zł/miesiąc*");
-    expect(within(dialog).getByRole("button", { name: "Potwierdz upgrade do Pro" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeInTheDocument();
     expect(warn).toHaveBeenCalledWith(
       "Nieprawidłowa cena planu w oknie zmiany planu",
       expect.objectContaining({ dialog: "upgrade", plan: "basic", price: "49,00" })
@@ -289,7 +289,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions(pro, { basic: { ...basic, priceMonthly: "abc" }, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Basic" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Basic" }));
     const dialog = await screen.findByRole("alertdialog");
 
     expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("79 zł/miesiąc*");
@@ -307,7 +307,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const user = userEvent.setup();
     renderActions(basic, { basic, pro });
 
-    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     await screen.findByRole("alertdialog");
 
     expect(warn).not.toHaveBeenCalled();

@@ -15,13 +15,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSubscription } from "@/hooks/use-subscription";
 import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 import {
+  AI_DISABLED_MESSAGE,
   AI_PRO_ONLY_MESSAGE,
   aiTierMeets,
   type RequiredAITier,
 } from "@/lib/ai/plan-ai-limits";
+import { isPlanPurchaseOpen } from "@/lib/features";
 import { isPlanOnSale } from "@/lib/plan-catalog";
+import { PLAN_CHANGE_CONTACT_TEXT } from "@/lib/support-contact";
 
-/** Oznaczenie funkcji spoza planu Basic. Informacja, nie oferta zakupu. */
+/**
+ * Oznaczenie funkcji spoza planu Basic. Informacja, nie oferta zakupu —
+ * tylko gdy Pro jest w sprzedaży; inaczej wskazywałoby plan, którego nie ma
+ * w cenniku, obok neutralnego tekstu odmowy.
+ */
 export const PRO_FEATURE_BADGE = "Dostępne w planie Pro";
 
 type ProPlanGateProps = {
@@ -31,6 +38,12 @@ type ProPlanGateProps = {
   featureDescription: string;
   /** List of feature benefits; accepted from callers but not rendered */
   proBenefits?: string[];
+  /**
+   * Zdanie tylko dla salonu z tanim AI (`cheap`), np. gdzie w planie Basic
+   * jest funkcja z tej strony. Salon bez AI go nie widzi — nie kierujemy go
+   * do funkcji, która odmówi.
+   */
+  cheapTierNote?: string;
   /**
    * Poziom AI potrzebny stronie. Domyślnie `full` (pełne AI, plan Pro) — jak
    * bramka tras: strona bez wpisu jest tylko dla Pro (deny by default).
@@ -77,12 +90,15 @@ function GateCard({
  * potwierdzeniu poziomu — bez migotania.
  *
  * - poziom wystarcza → treść strony;
- * - Basic (`cheap`) na stronie Pro → oznaczenie „Dostępne w planie Pro” i tekst
- *   odmowy serwera (`AI_PRO_ONLY_MESSAGE`); przycisk do planu tylko wtedy,
- *   gdy Pro jest w sprzedaży (`isPlanOnSale("pro")`) — bez obietnicy zakupu,
+ * - Basic (`cheap`) na stronie Pro → tekst odmowy serwera
+ *   (`AI_PRO_ONLY_MESSAGE`). Gdy Pro jest w sprzedaży
+ *   (`isPlanOnSale("pro")`): oznaczenie „Dostępne w planie Pro”, a dalej
+ *   przycisk do planu tylko przy otwartym zakupie (`isPlanPurchaseOpen()`),
+ *   przy zamkniętym — adres do zgłoszenia zmiany planu. Bez obietnicy zakupu,
  *   którego nie ma;
- * - brak AI (`none`, także brak pola albo błąd odczytu) → tekst o subskrypcji,
- *   bez cen i bez przycisków.
+ * - brak AI (`none`, także brak pola albo błąd odczytu) → bez cen i bez
+ *   przycisków; salon z pełnym dostępem (`fullAccess`) czyta, że AI jest
+ *   wyłączone, pozostałe — tekst o subskrypcji.
  *
  * Nazwa komponentu jest historyczna (AI było kiedyś tylko w planie Pro).
  */
@@ -90,9 +106,10 @@ export function ProPlanGate({
   featureName,
   featureDescription,
   requiredTier = "full",
+  cheapTierNote,
   children,
 }: ProPlanGateProps) {
-  const { aiTier, loading } = useSubscription();
+  const { aiTier, fullAccess, loading } = useSubscription();
 
   if (loading) {
     return (
@@ -108,17 +125,27 @@ export function ProPlanGate({
   }
 
   if (aiTier === "cheap") {
+    const proOnSale = isPlanOnSale("pro");
+    const canBuyPro = proOnSale && isPlanPurchaseOpen();
     return (
       <GateCard featureName={featureName} featureDescription={featureDescription}>
         <div className="text-center space-y-3">
-          <Badge variant="secondary">{PRO_FEATURE_BADGE}</Badge>
+          {proOnSale && <Badge variant="secondary">{PRO_FEATURE_BADGE}</Badge>}
           <p className="text-sm text-muted-foreground">{AI_PRO_ONLY_MESSAGE}</p>
+          {cheapTierNote && (
+            <p className="text-sm text-muted-foreground">{cheapTierNote}</p>
+          )}
+          {proOnSale && !canBuyPro && (
+            <p className="text-sm text-muted-foreground" data-testid="plan-change-contact">
+              {PLAN_CHANGE_CONTACT_TEXT}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap justify-center gap-3">
           <Button variant="outline" size="sm" asChild>
             <Link href="/dashboard/ai-usage">Zobacz zużycie AI</Link>
           </Button>
-          {isPlanOnSale("pro") && (
+          {canBuyPro && (
             <Button size="sm" asChild>
               <Link href="/dashboard/subscription">Zobacz plan Pro</Link>
             </Button>
@@ -133,7 +160,7 @@ export function ProPlanGate({
     <GateCard featureName={featureName} featureDescription={featureDescription}>
       <div className="text-center space-y-3">
         <p className="text-sm text-muted-foreground">
-          {AI_ACCESS_REQUIRED_MESSAGE}
+          {fullAccess === true ? AI_DISABLED_MESSAGE : AI_ACCESS_REQUIRED_MESSAGE}
         </p>
       </div>
     </GateCard>

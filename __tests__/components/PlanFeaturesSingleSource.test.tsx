@@ -196,7 +196,7 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
         plan={plan as never}
         allPlans={{ basic, pro: plan } as never}
         purchaseBlockedUntil={null}
-        aiAvailable={false}
+        aiTier="none"
         changePlanLoading={false}
         downgradeLoading={false}
         cancelLoading={false}
@@ -207,7 +207,7 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
       />
     );
 
-    await user.click(screen.getByRole("button", { name: /Zmien na Basic/i }));
+    await user.click(screen.getByRole("button", { name: /Zmień na Basic/i }));
 
     const list = await screen.findByTestId("downgrade-lost-features");
     expect(texts(within(list).getAllByRole("listitem"))).toEqual(proOnlyFeatures());

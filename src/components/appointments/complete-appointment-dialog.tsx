@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
+import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 // Moduł bez importów serwerowych — bezpieczny w kodzie klienta.
 import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
@@ -253,9 +253,9 @@ export function CompleteAppointmentDialog({
       } else if (data.code === "PLAN_UPGRADE_REQUIRED") {
         // Tekst serwera: brak subskrypcji albo funkcja spoza planu to różne
         // komunikaty tego samego kodu; własny tekst tylko, gdy serwer go nie podał.
-        toast.error(data.error || AI_ACCESS_REQUIRED_MESSAGE);
+        toast.error(aiDenialMessage(data, AI_ACCESS_REQUIRED_MESSAGE));
       } else {
-        toast.error(data.error || "Nie udało się wygenerować podsumowania");
+        toast.error(aiDenialMessage(data, "Nie udało się wygenerować podsumowania"));
       }
     } catch {
       toast.error("Błąd generowania podsumowania AI");

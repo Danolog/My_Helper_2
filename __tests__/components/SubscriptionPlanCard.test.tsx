@@ -97,7 +97,7 @@ function renderCard(
       scheduledPlan={null}
       access={accessData}
       purchaseBlockedUntil={purchaseBlockedUntil}
-      aiAvailable={false}
+      aiTier="none"
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
@@ -211,7 +211,7 @@ describe("karta planu: dialog anulowania", () => {
     renderCard(subscription({ status: "active", canceledAt: null }), access({ state: "active" }), null);
 
     expect(screen.queryByText(/Nowy zakup bedzie mozliwy/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Anuluj subskrypcje/ }));
+    await user.click(screen.getByRole("button", { name: /Anuluj subskrypcję/ }));
 
     expect(
       await screen.findByText(
@@ -230,7 +230,7 @@ describe("karta planu: dialog anulowania", () => {
       null,
     );
 
-    await user.click(screen.getByRole("button", { name: /Anuluj subskrypcje/ }));
+    await user.click(screen.getByRole("button", { name: /Anuluj subskrypcję/ }));
 
     expect(
       await screen.findByText("Mozesz ponownie aktywowac subskrypcje w dowolnym momencie."),
@@ -246,13 +246,13 @@ describe("karta planu: dialog anulowania", () => {
       null,
     );
 
-    await user.click(screen.getByRole("button", { name: /Anuluj subskrypcje/ }));
+    await user.click(screen.getByRole("button", { name: /Anuluj subskrypcję/ }));
 
     expect(await screen.findByText("Subskrypcja nie zostanie odnowiona.")).toBeInTheDocument();
     expect(screen.queryByText(/Zachowasz dostep/)).toBeNull();
   });
 
-  it("trialing: brak przycisku „Anuluj subskrypcje”", () => {
+  it("trialing: brak przycisku „Anuluj subskrypcję”", () => {
     renderCard(
       subscription({
         status: "trialing",
@@ -264,7 +264,7 @@ describe("karta planu: dialog anulowania", () => {
       null,
     );
 
-    expect(screen.queryByRole("button", { name: /Anuluj subskrypcje/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Anuluj subskrypcję/ })).toBeNull();
   });
 });
 

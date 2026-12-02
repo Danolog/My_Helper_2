@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
+import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { cancelSuccessDescription } from "../_types";
 import type {
@@ -20,8 +21,12 @@ interface UseSubscriptionDataReturn {
   scheduledPlan: ScheduledPlanData;
   access: AccessData | null;
   purchaseBlockedUntil: string | null;
-  /** Dostęp do AI z serwera (pole aiAvailable); brak pola albo inna wartość niż true = brak dostępu. */
-  aiAvailable: boolean;
+  /**
+   * Poziom AI z serwera (pole `aiTier`), ta sama reguła co `useSubscription`:
+   * tylko przy `aiAvailable === true` i znanej wartości poziomu; brak pola,
+   * inna wartość, sprzeczne pola albo błąd odczytu = `none` (fail-closed).
+   */
+  aiTier: AITier;
   loading: boolean;
   error: string | null;
   expirationData: ExpirationData | null;
@@ -48,7 +53,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   const [purchaseBlockedUntil, setPurchaseBlockedUntil] = useState<
     string | null
   >(null);
-  const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiTier, setAiTier] = useState<AITier>("none");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
@@ -91,7 +96,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
 
         if (!subRes.ok || !subData.success) {
           throw new Error(
-            subData.error || "Nie udalo sie pobrac subskrypcji",
+            subData.error || "Nie udało się pobrać subskrypcji",
           );
         }
 
@@ -100,7 +105,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         setScheduledPlan(subData.scheduledPlan ?? null);
         setAccess(subData.access ?? null);
         setPurchaseBlockedUntil(subData.purchaseBlockedUntil ?? null);
-        setAiAvailable(subData.aiAvailable === true);
+        setAiTier(subData.aiAvailable === true ? parseAITier(subData.aiTier) : "none");
 
         // Build a map of all plans by slug for price comparison
         if (plansData.success && Array.isArray(plansData.data)) {
@@ -112,9 +117,9 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") return;
-        setAiAvailable(false);
+        setAiTier("none");
         setError(
-          "Nie udalo sie zaladowac informacji o subskrypcji. Sprobuj ponownie pozniej.",
+          "Nie udało się załadować informacji o subskrypcji. Spróbuj ponownie później.",
         );
       } finally {
         setLoading(false);
@@ -140,7 +145,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Nie udalo sie anulowac subskrypcji");
+        toast.error(data.error || "Nie udało się anulować subskrypcji");
         return;
       }
 
@@ -156,7 +161,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       setLoading(true);
       await fetchSubscription();
     } catch {
-      toast.error("Wystapil blad podczas anulowania subskrypcji");
+      toast.error("Wystąpił błąd podczas anulowania subskrypcji");
     } finally {
       setCancelLoading(false);
     }
@@ -178,7 +183,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          toast.error(data.error || "Nie udalo sie zmienic planu");
+          toast.error(data.error || "Nie udało się zmienić planu");
           // 409: the purchase was refused; refresh the current subscription data.
           if (res.status === 409) {
             await fetchSubscription();
@@ -197,7 +202,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
           }
         }
       } catch {
-        toast.error("Wystapil blad podczas zmiany planu");
+        toast.error("Wystąpił błąd podczas zmiany planu");
       } finally {
         setChangePlanLoading(false);
       }
@@ -222,21 +227,21 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
 
         if (!res.ok || !data.success) {
           toast.error(
-            data.error || "Nie udalo sie zaplanowac obnizenia planu",
+            data.error || "Nie udało się zaplanować obniżenia planu",
           );
           return;
         }
 
-        toast.success("Obnizenie planu zaplanowane", {
+        toast.success("Obniżenie planu zaplanowane", {
           description:
-            "Plan zostanie zmieniony na Basic po zakonczeniu biezacego okresu rozliczeniowego.",
+            "Plan zostanie zmieniony na Basic po zakończeniu bieżącego okresu rozliczeniowego.",
         });
 
         // Refresh subscription data
         setLoading(true);
         await fetchSubscription();
       } catch {
-        toast.error("Wystapil blad podczas obnizania planu");
+        toast.error("Wystąpił błąd podczas obniżania planu");
       } finally {
         setDowngradeLoading(false);
       }
@@ -254,19 +259,19 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Nie udalo sie anulowac obnizenia planu");
+        toast.error(data.error || "Nie udało się anulować obniżenia planu");
         return;
       }
 
-      toast.success("Obnizenie planu anulowane", {
-        description: "Twoj plan Pro pozostaje aktywny.",
+      toast.success("Obniżenie planu anulowane", {
+        description: "Twój plan Pro pozostaje aktywny.",
       });
 
       // Refresh subscription data
       setLoading(true);
       await fetchSubscription();
     } catch {
-      toast.error("Wystapil blad podczas anulowania obnizenia planu");
+      toast.error("Wystąpił błąd podczas anulowania obniżenia planu");
     } finally {
       setCancelDowngradeLoading(false);
     }
@@ -279,7 +284,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     scheduledPlan,
     access,
     purchaseBlockedUntil,
-    aiAvailable,
+    aiTier,
     loading,
     error,
     expirationData,

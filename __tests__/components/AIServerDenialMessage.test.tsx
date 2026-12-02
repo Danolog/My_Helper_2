@@ -10,7 +10,9 @@
  * render wymaga całej strony (opis usługi, odpowiedź na opinię).
  *
  * Mutacje kontrolne: powrót gałęzi `PLAN_UPGRADE_REQUIRED` z własnym tekstem
- * „…w Planie Pro” → czerwone testy banera i strażnika.
+ * „…w Planie Pro” → czerwone testy banera i strażnika; powrót `data.error ||`
+ * albo `data.error ??` (obiekt w `error` wywraca toast) → czerwony strażnik
+ * `aiDenialMessage` i test „error obiektem”.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -62,6 +64,15 @@ describe("generator banerów — tekst serwera przy odmowie", () => {
     await generateBanner();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Nie udało się wygenerować baneru"));
   });
+
+  it.each([
+    ["error obiektem", { code: "AI_DISABLED", error: { message: "x" } }],
+    ["error pustym napisem", { code: "AI_DISABLED", error: "" }],
+  ])("%s → ogólny komunikat (napis, nie obiekt)", async (_label, body) => {
+    mutationFetch.mockResolvedValue(jsonResponse(403, body));
+    await generateBanner();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Nie udało się wygenerować baneru"));
+  });
 });
 
 /** Pliki z odmową AI w kliencie: żaden nie podmienia tekstu serwera własnym. */
@@ -71,6 +82,10 @@ const DENIAL_SITES = [
   "src/components/promotions/banner-generator.tsx",
   "src/components/appointments/detail/appointment-notes.tsx",
   "src/components/appointments/complete-appointment-dialog.tsx",
+  // Tanie funkcje Basic: pierwsze 429 po otwarciu AI_IN_PLAN trafi tutaj.
+  "src/components/gallery/caption-dialog.tsx",
+  "src/components/gallery/photo-enhance-dialog.tsx",
+  "src/app/dashboard/content-generator/newsletters/_hooks/use-newsletter-generator.ts",
 ];
 
 describe("strażnik: odmowa AI pokazuje tekst serwera", () => {
@@ -80,7 +95,13 @@ describe("strażnik: odmowa AI pokazuje tekst serwera", () => {
     expect(text).not.toMatch(/Plan(ie|u)? Pro/i);
   });
 
-  it.each(DENIAL_SITES)("%s: gałąź PLAN_UPGRADE_REQUIRED (gdy jest) bierze data.error", (file) => {
+  it.each(DENIAL_SITES)("%s: odmowa AI przez aiDenialMessage (kontrola typu error)", (file) => {
+    const text = readFileSync(join(process.cwd(), file), "utf8");
+    expect(text).toMatch(/import \{[^}]*\baiDenialMessage\b[^}]*\} from "@\/lib\/ai\/access-message"/);
+    expect(text).toContain("aiDenialMessage(data, ");
+  });
+
+  it.each(DENIAL_SITES)("%s: gałąź PLAN_UPGRADE_REQUIRED (gdy jest) bierze tekst serwera", (file) => {
     const text = readFileSync(join(process.cwd(), file), "utf8");
     const branches = text.split('"PLAN_UPGRADE_REQUIRED"').slice(1);
     for (const branch of branches) {
@@ -89,7 +110,7 @@ describe("strażnik: odmowa AI pokazuje tekst serwera", () => {
       const start = branch.indexOf("toast.error(");
       expect(start).toBeGreaterThan(-1);
       const call = branch.slice(start, branch.indexOf(");", start));
-      expect(call).toContain("data.error");
+      expect(call).toContain("aiDenialMessage(data, ");
     }
   });
 });

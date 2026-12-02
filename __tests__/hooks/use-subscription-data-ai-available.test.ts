@@ -2,9 +2,11 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useSubscriptionData } from "@/app/dashboard/subscription/_hooks/use-subscription-data";
 
-// Dostęp do AI na stronie subskrypcji pochodzi wyłącznie z pola `aiAvailable`
-// odpowiedzi GET /api/subscriptions/current. Tylko `true` daje dostęp; brak
-// pola, inna wartość albo błąd odczytu = brak dostępu.
+// Poziom AI na stronie subskrypcji (opis w oknie zmiany planu) pochodzi
+// wyłącznie z pól `aiAvailable` i `aiTier` odpowiedzi GET
+// /api/subscriptions/current — ta sama reguła co `useSubscription`: poziom
+// tylko przy `aiAvailable === true` i znanej wartości; brak pola, inna
+// wartość, sprzeczne pola albo błąd odczytu = `none`.
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -72,35 +74,38 @@ async function loaded() {
   return hook;
 }
 
-describe("useSubscriptionData — aiAvailable z odpowiedzi serwera", () => {
-  it("aiAvailable: true → true", async () => {
-    currentBody = currentResponse({ aiAvailable: true });
+describe("useSubscriptionData — aiTier z odpowiedzi serwera", () => {
+  it.each(["cheap", "full"] as const)("aiAvailable true, aiTier %s → %s", async (tier) => {
+    currentBody = currentResponse({ aiAvailable: true, aiTier: tier });
     const { result } = await loaded();
-    expect(result.current.aiAvailable).toBe(true);
+    expect(result.current.aiTier).toBe(tier);
   });
 
   it.each([
-    ["false", false],
-    ["napis \"true\"", "true"],
-    ["liczba 1", 1],
-    ["null", null],
-  ])("aiAvailable: %s → false", async (_label, value) => {
-    currentBody = currentResponse({ aiAvailable: value });
+    ["brak pola aiTier (starsza odpowiedź)", { aiAvailable: true }],
+    ["aiTier spoza typu", { aiAvailable: true, aiTier: "pro" }],
+    ["aiTier z wielkiej litery", { aiAvailable: true, aiTier: "Cheap" }],
+    ["aiTier full przy aiAvailable false", { aiAvailable: false, aiTier: "full" }],
+    ["aiTier cheap bez aiAvailable", { aiTier: "cheap" }],
+    ["aiAvailable napis \"true\"", { aiAvailable: "true", aiTier: "cheap" }],
+    ["aiAvailable null", { aiAvailable: null, aiTier: "cheap" }],
+  ])("%s → none (fail-closed)", async (_label, extra) => {
+    currentBody = currentResponse(extra);
     const { result } = await loaded();
-    expect(result.current.aiAvailable).toBe(false);
+    expect(result.current.aiTier).toBe("none");
   });
 
-  it("odpowiedź bez pola → false", async () => {
+  it("odpowiedź bez pól → none", async () => {
     currentBody = currentResponse({});
     const { result } = await loaded();
     expect(result.current.subscription).not.toBeNull();
-    expect(result.current.aiAvailable).toBe(false);
+    expect(result.current.aiTier).toBe("none");
   });
 
-  it("błąd serwera po wcześniejszym true → false", async () => {
-    currentBody = currentResponse({ aiAvailable: true });
+  it("błąd serwera po wcześniejszym cheap → none", async () => {
+    currentBody = currentResponse({ aiAvailable: true, aiTier: "cheap" });
     const { result } = await loaded();
-    expect(result.current.aiAvailable).toBe(true);
+    expect(result.current.aiTier).toBe("cheap");
 
     currentStatus = 500;
     currentBody = { success: false, error: "boom" };
@@ -109,6 +114,6 @@ describe("useSubscriptionData — aiAvailable z odpowiedzi serwera", () => {
     });
 
     expect(result.current.error).not.toBeNull();
-    expect(result.current.aiAvailable).toBe(false);
+    expect(result.current.aiTier).toBe("none");
   });
 });

@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PRO_FEATURE_BADGE, ProPlanGate } from "@/components/subscription/pro-plan-gate";
-import { AI_PRO_ONLY_MESSAGE } from "@/lib/ai/plan-ai-limits";
+import { AI_DISABLED_MESSAGE, AI_PRO_ONLY_MESSAGE } from "@/lib/ai/plan-ai-limits";
+import { PLAN_CHANGE_CONTACT_TEXT } from "@/lib/support-contact";
 
 // Mock Next.js Link
 vi.mock("next/link", () => ({
@@ -38,8 +39,14 @@ vi.mock("@/hooks/use-subscription", () => ({
   useSubscription: () => mockSubscriptionState,
 }));
 
-// Sprzedaż planu Pro: przycisk do planu tylko wtedy, gdy Pro jest w sprzedaży.
+// Sprzedaż planu Pro: przycisk do planu tylko wtedy, gdy Pro jest w sprzedaży
+// i zakup planu jest otwarty (`isPlanPurchaseOpen`).
 const catalog = vi.hoisted(() => ({ proOnSale: false }));
+const purchase = vi.hoisted(() => ({ open: false }));
+vi.mock("@/lib/features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features")>();
+  return { ...actual, isPlanPurchaseOpen: () => purchase.open };
+});
 vi.mock("@/lib/plan-catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/plan-catalog")>();
   return {
@@ -52,6 +59,7 @@ describe("ProPlanGate", () => {
   beforeEach(() => {
     mockSubscriptionState = { aiAvailable: false, loading: false };
     catalog.proOnSale = false;
+    purchase.open = false;
   });
 
   const defaultProps = {
@@ -177,6 +185,7 @@ describe("ProPlanGate", () => {
 describe("ProPlanGate — poziom AI (requiredTier)", () => {
   beforeEach(() => {
     catalog.proOnSale = false;
+    purchase.open = false;
   });
 
   const props = {
@@ -185,36 +194,66 @@ describe("ProPlanGate — poziom AI (requiredTier)", () => {
     children: <div data-testid="pro-content">Pro content here</div>,
   };
 
-  it("domyślnie wymaga full: Basic (cheap) widzi oznaczenie i tekst odmowy, bez treści", () => {
+  it("domyślnie wymaga full: Basic (cheap) widzi tekst odmowy, bez treści", () => {
     mockSubscriptionState = { aiAvailable: true, aiTier: "cheap", loading: false };
     render(<ProPlanGate {...props} />);
 
     expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
-    expect(screen.getByText(PRO_FEATURE_BADGE)).toBeInTheDocument();
     expect(screen.getByText(AI_PRO_ONLY_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(ACCESS_MESSAGE)).not.toBeInTheDocument();
   });
 
-  it("Basic na stronie Pro, Pro poza sprzedażą: bez przycisku kupna, tylko link do zużycia AI", () => {
+  it("Basic na stronie Pro, Pro poza sprzedażą: bez oznaczenia, przycisku i adresu, tylko link do zużycia AI", () => {
+    purchase.open = true;
     mockSubscriptionState = { aiAvailable: true, aiTier: "cheap", loading: false };
     render(<ProPlanGate {...props} />);
 
     const links = screen.getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/dashboard/ai-usage"]);
     expect(screen.queryByText("Zobacz plan Pro")).not.toBeInTheDocument();
-    // Jedyne „Pro” na karcie to oznaczenie funkcji (tekst odmowy jest neutralny).
-    expect(screen.getAllByText(/\bPro\b/).map((el) => el.textContent)).toEqual([PRO_FEATURE_BADGE]);
+    expect(screen.queryByText(PRO_FEATURE_BADGE)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("plan-change-contact")).not.toBeInTheDocument();
+    // Żadne „Pro” na karcie: oznaczenie wskazywałoby plan spoza cennika,
+    // obok neutralnego tekstu odmowy.
+    expect(screen.queryAllByText(/\bPro\b/)).toEqual([]);
   });
 
-  it("Basic na stronie Pro, Pro w sprzedaży: przycisk do planu", () => {
-    // Tylko przycisk: AI_PRO_ONLY_MESSAGE policzono przy imporcie (Pro poza
-    // sprzedażą), więc tekst karty tu nie odpowiada stanowi „Pro w sprzedaży”.
-    // Asercje na tekst w obu stanach katalogu: __tests__/lib/plan-ai-limits.test.ts.
+  it("Basic na stronie Pro, Pro w sprzedaży, zakup zamknięty: oznaczenie i adres, bez przycisku do planu", () => {
     catalog.proOnSale = true;
     mockSubscriptionState = { aiAvailable: true, aiTier: "cheap", loading: false };
     render(<ProPlanGate {...props} />);
 
+    expect(screen.getByText(PRO_FEATURE_BADGE)).toBeInTheDocument();
+    expect(screen.getByTestId("plan-change-contact")).toHaveTextContent(PLAN_CHANGE_CONTACT_TEXT);
+    expect(screen.queryByText("Zobacz plan Pro")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/dashboard/ai-usage"]);
+  });
+
+  it("Basic na stronie Pro, Pro w sprzedaży, zakup otwarty: oznaczenie i przycisk do planu, bez adresu", () => {
+    // Tylko przycisk i oznaczenie: AI_PRO_ONLY_MESSAGE policzono przy imporcie
+    // (Pro poza sprzedażą), więc tekst karty tu nie odpowiada stanowi „Pro
+    // w sprzedaży”. Asercje na tekst w obu stanach katalogu:
+    // __tests__/lib/plan-ai-limits.test.ts.
+    catalog.proOnSale = true;
+    purchase.open = true;
+    mockSubscriptionState = { aiAvailable: true, aiTier: "cheap", loading: false };
+    render(<ProPlanGate {...props} />);
+
+    expect(screen.getByText(PRO_FEATURE_BADGE)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Zobacz plan Pro" })).toHaveAttribute("href", "/dashboard/subscription");
+    expect(screen.queryByTestId("plan-change-contact")).not.toBeInTheDocument();
+  });
+
+  it("cheapTierNote: widzi go tylko Basic (cheap), nie salon bez AI", () => {
+    const note = "Opisy usług tworzysz w edycji usługi.";
+    mockSubscriptionState = { aiAvailable: true, aiTier: "cheap", loading: false };
+    const { unmount } = render(<ProPlanGate {...props} cheapTierNote={note} />);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    unmount();
+
+    mockSubscriptionState = { aiAvailable: false, aiTier: "none", loading: false };
+    render(<ProPlanGate {...props} cheapTierNote={note} />);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 
   it("requiredTier cheap: Basic i Pro widzą treść", () => {
@@ -233,6 +272,28 @@ describe("ProPlanGate — poziom AI (requiredTier)", () => {
     expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
     expect(screen.getByText(ACCESS_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByText(PRO_FEATURE_BADGE)).not.toBeInTheDocument();
+  });
+
+  it("brak AI przy pełnym dostępie (flaga wyłączona, salon płaci albo w okresie próbnym): tekst o wyłączonym AI, nie o subskrypcji", () => {
+    mockSubscriptionState = { aiAvailable: false, aiTier: "none", fullAccess: true, loading: false };
+    render(<ProPlanGate {...props} />);
+
+    expect(screen.queryByTestId("pro-content")).not.toBeInTheDocument();
+    expect(screen.getByText(AI_DISABLED_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(ACCESS_MESSAGE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/subskrypcji/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["brak pełnego dostępu", { fullAccess: false }],
+    ["brak pola fullAccess", {}],
+    ["fullAccess napisem", { fullAccess: "true" }],
+  ])("brak AI, %s: tekst o subskrypcji", (_label, extra) => {
+    mockSubscriptionState = { aiAvailable: false, aiTier: "none", loading: false, ...extra };
+    render(<ProPlanGate {...props} />);
+
+    expect(screen.getByText(ACCESS_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(AI_DISABLED_MESSAGE)).not.toBeInTheDocument();
   });
 
   it("poziom spoza typu (np. \"pro\"): bramka bez treści", () => {

@@ -1,10 +1,10 @@
 /**
- * Przycisk „Zmien na Pro” w panelu subskrypcji a lista PLANS_ON_SALE.
+ * Przycisk „Zmień na Pro” w panelu subskrypcji a lista PLANS_ON_SALE.
  *
  * Test renderuje `PlanActions` dla planu Basic albo Pro i sprawdza, które
- * przyciski akcji są na stronie: „Zmien na Pro”, „Zmien na Basic”,
- * „Anuluj subskrypcje”, a w jednym przypadku — że po kliknięciu „Zmien na Pro”
- * otwiera się okno z przyciskiem „Potwierdz upgrade do Pro”.
+ * przyciski akcji są na stronie: „Zmień na Pro”, „Zmień na Basic”,
+ * „Anuluj subskrypcję”, a w jednym przypadku — że po kliknięciu „Zmień na Pro”
+ * otwiera się okno z przyciskiem „Potwierdź upgrade do Pro”.
  *
  * Atrapa: `@/lib/plan-catalog` zachowuje resztę modułu, a `isPlanOnSale`
  * zależy od przełącznika `catalog.withPro`. Przy `false` (ustawianym
@@ -13,6 +13,10 @@
  * zwraca true dla "pro", a dla pozostałych slugów woła prawdziwe
  * `isPlanOnSale` („lista z pro”). Atrapą jest też `next/link`.
  *
+ * Przycisk „Zmień na Pro” wymaga też otwartego zakupu (`purchase.open`,
+ * atrapa `isPlanPurchaseOpen`): Pro w sprzedaży przy zamkniętym zakupie
+ * daje adres do zgłoszenia zmiany planu zamiast przycisku.
+ *
  * Test NIE sprawdza trasy zakupu ani zawartości okien poza nazwanym
  * przyciskiem potwierdzenia.
  */
@@ -20,7 +24,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLAN_FEATURES } from "@/lib/plan-features";
+import { PLAN_CHANGE_CONTACT_TEXT, SUPPORT_CONTACT } from "@/lib/support-contact";
 
 const catalog = vi.hoisted(() => ({ withPro: false }));
 const purchase = vi.hoisted(() => ({ open: false }));
@@ -82,7 +88,7 @@ function renderActions(
   plan: PlanFixture,
   status: "active" | "trialing" | "canceled",
   purchaseBlockedUntil: string | null = null,
-  aiAvailable = false,
+  aiTier: AITier = "none",
 ) {
   render(
     <PlanActions
@@ -97,7 +103,7 @@ function renderActions(
       plan={plan as never}
       allPlans={{ basic, pro } as never}
       purchaseBlockedUntil={purchaseBlockedUntil as never}
-      aiAvailable={aiAvailable}
+      aiTier={aiTier}
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
@@ -110,11 +116,12 @@ function renderActions(
 }
 
 const upgradeButton = () =>
-  screen.queryByRole("button", { name: "Zmien na Pro" });
+  screen.queryByRole("button", { name: "Zmień na Pro" });
 const downgradeButton = () =>
-  screen.queryByRole("button", { name: "Zmien na Basic" });
+  screen.queryByRole("button", { name: "Zmień na Basic" });
 const cancelButton = () =>
-  screen.queryByRole("button", { name: "Anuluj subskrypcje" });
+  screen.queryByRole("button", { name: "Anuluj subskrypcję" });
+const contactNote = () => screen.queryByTestId("plan-change-contact");
 
 beforeEach(() => {
   catalog.withPro = false;
@@ -126,22 +133,30 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("PlanActions — przycisk „Zmien na Pro” a lista PLANS_ON_SALE", () => {
+describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", () => {
   describe("prawdziwa lista", () => {
-    it("plan Basic, status active: brak przycisku „Zmien na Pro”, jest przycisk „Anuluj subskrypcje”", () => {
+    it("plan Basic, status active: brak przycisku „Zmień na Pro”, jest przycisk „Anuluj subskrypcję”", () => {
       renderActions(basic, "active");
 
       expect(upgradeButton()).toBeNull();
       expect(cancelButton()).not.toBeNull();
     });
 
-    it("plan Basic, status trialing: brak przycisku „Zmien na Pro”", () => {
+    it("plan Basic, status trialing: brak przycisku „Zmień na Pro”", () => {
       renderActions(basic, "trialing");
 
       expect(upgradeButton()).toBeNull();
     });
 
-    it("plan Pro, status active, bez zaplanowanej zmiany: jest przycisk „Zmien na Basic”, brak przycisku „Zmien na Pro”", () => {
+    it("Pro poza sprzedażą: brak adresu do zmiany planu, także przy otwartym zakupie", () => {
+      purchase.open = true;
+      renderActions(basic, "active");
+
+      expect(upgradeButton()).toBeNull();
+      expect(contactNote()).toBeNull();
+    });
+
+    it("plan Pro, status active, bez zaplanowanej zmiany: jest przycisk „Zmień na Basic”, brak przycisku „Zmień na Pro”", () => {
       renderActions(pro, "active");
 
       expect(downgradeButton()).not.toBeNull();
@@ -149,12 +164,51 @@ describe("PlanActions — przycisk „Zmien na Pro” a lista PLANS_ON_SALE", ()
     });
   });
 
-  describe("lista z pro (atrapa)", () => {
+  describe("lista z pro (atrapa), zakup zamknięty", () => {
     beforeEach(() => {
       catalog.withPro = true;
     });
 
-    it("plan Basic, status active: jest przycisk „Zmien na Pro”, po kliknięciu okno ma przycisk „Potwierdz upgrade do Pro”", async () => {
+    it.each(["active", "trialing"] as const)(
+      "plan Basic, status %s: brak przycisku „Zmień na Pro”, jest adres do zgłoszenia zmiany planu",
+      (status) => {
+        renderActions(basic, status, null, "cheap");
+
+        expect(upgradeButton()).toBeNull();
+        expect(contactNote()).toHaveTextContent(PLAN_CHANGE_CONTACT_TEXT);
+        expect(contactNote()).toHaveTextContent(SUPPORT_CONTACT);
+        // Bez odnośnika do zakupu.
+        expect(screen.queryByRole("link")).toBeNull();
+      },
+    );
+
+    it("plan Pro: brak adresu do zmiany planu", () => {
+      renderActions(pro, "active");
+
+      expect(contactNote()).toBeNull();
+    });
+
+    it("plan Basic, subskrypcja anulowana: brak adresu do zmiany planu", () => {
+      renderActions(basic, "canceled");
+
+      expect(contactNote()).toBeNull();
+    });
+  });
+
+  describe("lista z pro (atrapa), zakup otwarty", () => {
+    beforeEach(() => {
+      catalog.withPro = true;
+      purchase.open = true;
+    });
+
+    it("plan Basic: przycisk zamiast adresu", () => {
+      renderActions(basic, "active");
+
+      expect(upgradeButton()).not.toBeNull();
+      expect(contactNote()).toBeNull();
+    });
+
+    it("plan Basic, status active: jest przycisk „Zmień na Pro”, po kliknięciu okno ma przycisk „Potwierdź upgrade do Pro”", async () => {
       const user = userEvent.setup();
       renderActions(basic, "active");
 
@@ -163,16 +217,17 @@ describe("PlanActions — przycisk „Zmien na Pro” a lista PLANS_ON_SALE", ()
       await user.click(button as HTMLElement);
 
       expect(
-        await screen.findByRole("button", { name: "Potwierdz upgrade do Pro" })
+        await screen.findByRole("button", { name: "Potwierdź upgrade do Pro" })
       ).not.toBeNull();
     });
 
     it.each([
-      [true, "Przejdź na plan Pro. Funkcje AI masz w cenie planu."],
-      [false, "Przejdź na plan Pro."],
-    ])("aiAvailable=%s: opis w oknie zmiany planu nie sprzedaje AI jako zalety Pro", async (aiAvailable, expected) => {
+      ["cheap", "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic."],
+      ["full", "Przejdź na plan Pro. Funkcje AI masz w cenie planu."],
+      ["none", "Przejdź na plan Pro."],
+    ] as const)("aiTier=%s: opis w oknie zmiany planu według poziomu AI", async (aiTier, expected) => {
       const user = userEvent.setup();
-      renderActions(basic, "active", null, aiAvailable);
+      renderActions(basic, "active", null, aiTier);
 
       await user.click(upgradeButton() as HTMLElement);
 
@@ -181,7 +236,7 @@ describe("PlanActions — przycisk „Zmien na Pro” a lista PLANS_ON_SALE", ()
       expect(intro.textContent).not.toMatch(/odblokuj/i);
     });
 
-    it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmien na Pro”, jest przycisk „Zmien na Basic”", () => {
+    it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmień na Pro”, jest przycisk „Zmień na Basic”", () => {
       renderActions(pro, "active");
 
       expect(upgradeButton()).toBeNull();

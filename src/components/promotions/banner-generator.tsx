@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 
 // ────────────────────────────────────────────────────────────
@@ -112,7 +113,7 @@ export function BannerGenerator() {
       } else {
         // Także 403 PLAN_UPGRADE_REQUIRED i 429: tekst serwera rozróżnia brak
         // subskrypcji, funkcję spoza planu i wykorzystany limit.
-        toast.error(data.error ?? "Nie udało się wygenerować baneru");
+        toast.error(aiDenialMessage(data, "Nie udało się wygenerować baneru"));
       }
     } catch {
       toast.error("Błąd podczas generowania baneru");

@@ -29,12 +29,14 @@ import {
   PlanPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
+import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC, proOnlyFeatures } from "@/lib/plan-features";
+import { PLAN_CHANGE_CONTACT_TEXT } from "@/lib/support-contact";
 import {
   cancelDialogAccessText,
   cancelDialogRepurchaseText,
@@ -87,8 +89,8 @@ interface PlanActionsProps {
   allPlans: AllPlansMap;
   /** End of the period in which the purchase route refuses a new purchase (from the server), or null. */
   purchaseBlockedUntil: string | null;
-  /** Dostęp do AI z serwera (aiAvailable), nie z planu — steruje opisem AI w dialogu zmiany planu. */
-  aiAvailable: boolean;
+  /** Poziom AI z serwera (aiTier), nie z planu — steruje opisem AI w dialogu zmiany planu. */
+  aiTier: AITier;
   changePlanLoading: boolean;
   downgradeLoading: boolean;
   cancelLoading: boolean;
@@ -103,7 +105,7 @@ export function PlanActions({
   plan,
   allPlans,
   purchaseBlockedUntil,
-  aiAvailable,
+  aiTier,
   changePlanLoading,
   downgradeLoading,
   cancelLoading,
@@ -114,18 +116,29 @@ export function PlanActions({
 }: PlanActionsProps) {
   const isActiveOrTrialing =
     subscription.status === "active" || subscription.status === "trialing";
+  // „W sprzedaży” to nie to samo co „można kupić”: przy zamkniętym zakupie
+  // przycisk prowadziłby do trasy, która odmówi, więc zamiast niego jest adres.
+  const offerPro = isActiveOrTrialing && plan.slug === "basic" && isPlanOnSale("pro");
+  const canBuyPro = offerPro && isPlanPurchaseOpen();
 
   return (
     <div className="flex flex-wrap gap-3 pt-4 border-t">
-      {/* Upgrade: Basic -> Pro (only if "pro" is in PLANS_ON_SALE) */}
-      {isActiveOrTrialing && plan.slug === "basic" && isPlanOnSale("pro") && (
+      {/* Upgrade: Basic -> Pro (Pro w PLANS_ON_SALE i otwarty zakup planu) */}
+      {canBuyPro && (
         <UpgradeDialog
           plan={plan}
           allPlans={allPlans}
-          aiAvailable={aiAvailable}
+          aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
         />
+      )}
+
+      {/* Pro w sprzedaży, zakup zamknięty: zmiana planu przez kontakt e-mail */}
+      {offerPro && !canBuyPro && (
+        <p className="self-center text-sm text-muted-foreground" data-testid="plan-change-contact">
+          {PLAN_CHANGE_CONTACT_TEXT}
+        </p>
       )}
 
       {/* Downgrade: Pro -> Basic (only if no pending downgrade) */}
@@ -183,7 +196,7 @@ export function PlanActions({
 interface UpgradeDialogProps {
   plan: PlanData;
   allPlans: AllPlansMap;
-  aiAvailable: boolean;
+  aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: (slug: string) => Promise<void>;
 }
@@ -191,7 +204,7 @@ interface UpgradeDialogProps {
 function UpgradeDialog({
   plan,
   allPlans,
-  aiAvailable,
+  aiTier,
   changePlanLoading,
   onChangePlan,
 }: UpgradeDialogProps) {
@@ -210,7 +223,7 @@ function UpgradeDialog({
           ) : (
             <Crown className="h-4 w-4 mr-2" />
           )}
-          Zmien na Pro
+          Zmień na Pro
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent className="max-w-lg">
@@ -222,7 +235,7 @@ function UpgradeDialog({
           <AlertDialogDescription asChild>
             <div className="space-y-4">
               <p data-testid="upgrade-intro">
-                {upgradeDialogIntroText(aiAvailable)}
+                {upgradeDialogIntroText(aiTier)}
               </p>
 
               {/* Price comparison */}
@@ -309,7 +322,7 @@ function UpgradeDialog({
             ) : (
               <Crown className="h-4 w-4 mr-2" />
             )}
-            Potwierdz upgrade do Pro
+            Potwierdź upgrade do Pro
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -351,7 +364,7 @@ function DowngradeDialog({
           ) : (
             <ArrowDownRight className="h-4 w-4 mr-2" />
           )}
-          Zmien na Basic
+          Zmień na Basic
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent className="max-w-lg">
@@ -452,7 +465,7 @@ function DowngradeDialog({
             ) : (
               <ArrowDownRight className="h-4 w-4 mr-2" />
             )}
-            Potwierdz obnizenie planu
+            Potwierdź obniżenie planu
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -487,7 +500,7 @@ function CancelDialog({
           ) : (
             <XCircle className="h-4 w-4 mr-2" />
           )}
-          Anuluj subskrypcje
+          Anuluj subskrypcję
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>

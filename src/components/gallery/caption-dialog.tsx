@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 import { AI_CAPTION_NOTICE } from "@/lib/ai/staff-input-notice";
 import { mutationFetch } from "@/lib/api-client";
 import type { GalleryPhoto, CaptionPlatform } from "./gallery-types";
@@ -77,7 +78,7 @@ export function CaptionDialog({
         setIsEditing(false);
         setHashtags(data.hashtags || []);
       } else {
-        toast.error(data.error || "Błąd podczas generowania podpisu");
+        toast.error(aiDenialMessage(data, "Błąd podczas generowania podpisu"));
       }
     } catch {
       toast.error("Błąd podczas generowania podpisu");

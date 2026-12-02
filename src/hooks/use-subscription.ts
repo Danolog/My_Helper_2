@@ -30,6 +30,13 @@ type SubscriptionState = {
    * wartość, `aiAvailable` różne od `true` albo błąd odczytu = `none`.
    */
   aiTier: AITier;
+  /**
+   * Czy salon ma pełny dostęp wg serwera (`access.mode === "full"`: okres
+   * próbny, opłacona subskrypcja, okres łaski). Pozwala odróżnić brak AI
+   * z powodu subskrypcji od AI wyłączonego dla wszystkich planów. Brak pola,
+   * inna wartość albo błąd odczytu = false.
+   */
+  fullAccess: boolean;
   isTrialing: boolean;
   trialEndsAt: string | null;
   trialDaysRemaining: number | null;
@@ -49,6 +56,7 @@ export function useSubscription(): SubscriptionState {
   const [effectivePlanSlug, setEffectivePlanSlug] = useState<string | null>(null);
   const [aiAvailable, setAiAvailable] = useState(false);
   const [aiTier, setAiTier] = useState<AITier>("none");
+  const [fullAccess, setFullAccess] = useState(false);
 
   useEffect(() => {
     async function fetchPlan() {
@@ -60,6 +68,7 @@ export function useSubscription(): SubscriptionState {
         setAiAvailable(data.aiAvailable === true);
         // Oba pola muszą się zgadzać; sprzeczność = brak AI (fail-closed).
         setAiTier(data.aiAvailable === true ? parseAITier(data.aiTier) : "none");
+        setFullAccess(data.access?.mode === "full");
         if (data.plan) {
           setPlan({
             slug: data.plan.slug,
@@ -80,6 +89,7 @@ export function useSubscription(): SubscriptionState {
         setError(e instanceof Error ? e.message : "Nie udalo sie pobrac planu");
         setAiAvailable(false);
         setAiTier("none");
+        setFullAccess(false);
         setPlan({ slug: PLANS.basic.slug, name: PLANS.basic.name, priceMonthly: String(PLANS.basic.priceMonthly) + ".00", features: [] });
       } finally {
         setLoading(false);
@@ -105,6 +115,7 @@ export function useSubscription(): SubscriptionState {
     isBasicPlan: effectivePlanSlug !== "pro",
     aiAvailable,
     aiTier,
+    fullAccess,
     isTrialing,
     trialEndsAt,
     trialDaysRemaining,

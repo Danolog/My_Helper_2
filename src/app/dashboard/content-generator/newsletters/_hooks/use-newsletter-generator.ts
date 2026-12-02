@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import { getTemplateById } from "@/lib/content-templates";
 import { isValidGoal, isValidTone, isValidLength } from "../_types";
@@ -80,7 +81,7 @@ export function useNewsletterGenerator(onSaved: () => void) {
       const data = await response.json();
 
       if (!response.ok) {
-        toast.error(data.error || "Błąd podczas generowania newslettera");
+        toast.error(aiDenialMessage(data, "Błąd podczas generowania newslettera"));
         return;
       }
 
