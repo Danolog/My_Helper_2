@@ -82,22 +82,40 @@ pierwszego zaproszenia nie wysyłamy.**
 
 Dowód: wynik bloku (liczby usuniętych wierszy) w prywatnym systemie zadań
 oraz niezależny odczyt kontrolny właściciela po bloku (połączenie jak
-w sekcji 0):
+w sekcji 0).
+
+Salon demonstracyjny zostaje na produkcji celowo (pokaz dla właścicielek,
+dane przykładowe), więc nie jest daną testową do usunięcia. Zapytanie liczy
+wszystko poza nim, a sam salon demo liczy w osobnej kolumnie. Id salonu demo
+to stała `DEMO_SALON_ID` z `src/lib/demo-salon.ts` (wartość fikcyjna, ta sama
+w każdym środowisku). Przed odczytem sprawdzamy, że stała w zapytaniu jest
+równa tej z main. Każdy wpis akceptacji ma `salon_id` (kolumna wymagana),
+a seed demo akceptacji nie zapisuje, więc warunek na `salon_id` wystarcza
+także dla akceptacji.
 
 ```sql
 BEGIN READ ONLY;
+-- Id salonu demo: DEMO_SALON_ID z src/lib/demo-salon.ts (stała, nie dane klienta).
+WITH demo AS (SELECT '00000000-0000-4000-8000-d00000000001'::uuid AS id)
 SELECT
-  (SELECT count(*) FROM salons)            AS salony,
-  (SELECT count(*) FROM appointments)      AS wizyty,
-  (SELECT count(*) FROM clients)           AS klienci,
-  (SELECT count(*) FROM legal_acceptances) AS akceptacje;
+  (SELECT count(*) FROM salons            WHERE id       <> (SELECT id FROM demo)) AS salony,
+  (SELECT count(*) FROM appointments      WHERE salon_id <> (SELECT id FROM demo)) AS wizyty,
+  (SELECT count(*) FROM clients           WHERE salon_id <> (SELECT id FROM demo)) AS klienci,
+  (SELECT count(*) FROM legal_acceptances WHERE salon_id <> (SELECT id FROM demo)) AS akceptacje,
+  (SELECT count(*) FROM salons            WHERE id        = (SELECT id FROM demo)) AS salon_demo;
 ROLLBACK;
 ```
 
-Oczekiwane: cztery zera. Na produkcji nie było prawdziwego salonu, więc każdy
-wiersz jest testowy, także salon demonstracyjny z danych startowych
-i rezerwacje gości. Warunek nie zależy więc od tego, czy blok trafił we
-wszystkie salony testowe. Wynik różny od zera = stop.
+Oczekiwane: cztery zera w kolumnach `salony`, `wizyty`, `klienci`
+i `akceptacje`. Na produkcji nie było prawdziwego salonu, więc każdy wiersz
+poza salonem demo jest testowy, także rezerwacje gości. Warunek nie zależy
+więc od tego, czy blok trafił we wszystkie salony testowe. Wynik różny od zera
+= stop.
+
+Osobny wiersz: **salon demo = 1** (kolumna `salon_demo`), gdy salon demo jest
+już na produkcji, a 0, zanim go tam wgramy. Wartość inna niż 0 albo 1 jest
+niemożliwa (klucz główny), a 0 po wgraniu salonu demo = stop i sprawdzenie,
+czy blok porządkowy nie usunął salonu demo.
 
 ### 1b. Publiczny katalog pusty
 
@@ -108,7 +126,9 @@ testowego:
 curl -s "https://<adres aplikacji>/api/salons" | grep -o '"count":[0-9]*'
 ```
 
-Oczekiwane: `"count":0`. Odpowiedź katalogu jest buforowana do 60 sekund, więc
+Oczekiwane: `"count":0`, także po wgraniu salonu demo: publiczna lista salonów
+pomija go zawsze (`src/lib/server/system/catalog.ts`, `isDemoSalon`), a jego
+wizytówka działa tylko z linku. Odpowiedź katalogu jest buforowana do 60 sekund, więc
 odczyt robimy co najmniej minutę po bloku z 1a. Wynik inny niż `0` = stop
 i sprawdzenie, który salon jest widoczny. Nie zapraszamy, dopóki katalog nie
 jest pusty.

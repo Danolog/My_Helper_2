@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { mutationFetch } from "@/lib/api-client";
+import { isDemoSalon } from "@/lib/demo-salon";
 
 /** Wiersz tabeli — pozycja `GET /api/admin/salon-plans` po JSON (data jako napis ISO). */
 export interface SalonPlanRow {
@@ -28,11 +29,15 @@ const PLAN_LABELS = { basic: "Basic", pro: "Pro" } as const;
 
 const GENERIC_ERROR = "Nie udało się zmienić planu";
 
+/** Powód blokady dla salonu demonstracyjnego (trasa odpowiada wtedy 409 DEMO_SALON). */
+export const DEMO_SALON_PLAN_LOCKED = "Salon demonstracyjny: plan stały";
+
 /**
  * Powód, dla którego przełącznik jest wyłączony, albo null. Te same warunki
  * co w trasie (409/404) — interfejs nie proponuje zmiany, którą trasa odrzuci.
  */
 export function disabledReason(row: SalonPlanRow): string | null {
+  if (isDemoSalon(row.id)) return DEMO_SALON_PLAN_LOCKED;
   if (row.plan === null) return "Brak bieżącej subskrypcji";
   if (row.hasStripe) return "Subskrypcja płatna przez Stripe, plan zmienia się tam";
   if (row.hasScheduledChange) return "Zaplanowana zmiana planu";
@@ -126,7 +131,10 @@ export function SalonPlansTable({ initialRows }: { initialRows: SalonPlanRow[] }
             return (
               <tr key={row.id} className="border-t" data-testid={`salon-plan-row-${row.id}`}>
                 <td className="px-4 py-3">
-                  <div className="font-medium">{row.name}</div>
+                  <div className="flex items-center gap-2 font-medium">
+                    {row.name}
+                    {isDemoSalon(row.id) && <Badge variant="outline">Demo</Badge>}
+                  </div>
                   {row.slug && <div className="text-xs text-muted-foreground">/s/{row.slug}</div>}
                 </td>
                 <td className="px-4 py-3">

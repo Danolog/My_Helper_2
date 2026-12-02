@@ -78,10 +78,12 @@ describe("isEmailConfigured", () => {
 });
 
 describe("sendEmail", () => {
+  // salonId: null — jak e-mail konta (bez wpisu w notifications).
   const baseMsg = {
     to: "klient@example.com",
     subject: "Testowy temat",
     html: "<p>Treść</p>",
+    salonId: null,
   };
 
   it("simulates the send without RESEND_API_KEY (no fetch, success)", async () => {
@@ -91,7 +93,26 @@ describe("sendEmail", () => {
 
     expect(result.success).toBe(true);
     expect(mockFetch).not.toHaveBeenCalled();
-    // No salonId → no notifications insert
+    // salonId: null → no notifications insert
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+
+  it("recordNotification: false — wysyła, ale nie zapisuje w notifications (zapis robi wywołujący)", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+
+    const result = await sendEmail({ ...baseMsg, salonId: "salon-1", recordNotification: false });
+
+    expect(result).toEqual({ success: true, notificationId: undefined });
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+
+  it("recordNotification: false — błąd wysyłki też bez wpisu failed", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    mockFetch.mockRejectedValue(new Error("network down"));
+
+    const result = await sendEmail({ ...baseMsg, salonId: "salon-1", recordNotification: false });
+
+    expect(result.success).toBe(false);
     expect(mockDbInsertInto).not.toHaveBeenCalled();
   });
 
@@ -207,6 +228,8 @@ describe("transactional templates", () => {
     });
 
     expect(result.success).toBe(true);
+    // E-mail konta (salonId: null): bez wpisu w notifications salonu.
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
     const body = JSON.parse(mockFetch.mock.calls[0]![1].body);
     expect(body.html).toContain("https://app.pl/verify?token=abc");
     expect(body.subject).toContain("potwierdź");
@@ -219,6 +242,7 @@ describe("transactional templates", () => {
     });
 
     expect(result.success).toBe(true);
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
     const body = JSON.parse(mockFetch.mock.calls[0]![1].body);
     expect(body.html).toContain("https://app.pl/reset?token=xyz");
     expect(body.subject).toContain("reset");
@@ -279,8 +303,8 @@ describe("logi e-maila bez pełnego adresu (hotfix P1)", () => {
   ])("%s: żaden log nie zawiera adresu klienta", async (_label, key, response) => {
     vi.stubEnv("RESEND_API_KEY", key);
     if (response) mockFetch.mockResolvedValue(response);
-    await sendEmail({ to: "anna.kowalska@example.com", subject: "Temat", html: "<p>x</p>" });
-    await sendEmail({ to: "anna.kowalska-bez-domeny", subject: "Temat", html: "<p>x</p>" });
+    await sendEmail({ to: "anna.kowalska@example.com", subject: "Temat", html: "<p>x</p>", salonId: null });
+    await sendEmail({ to: "anna.kowalska-bez-domeny", subject: "Temat", html: "<p>x</p>", salonId: null });
 
     const logged = JSON.stringify(
       [logger.info, logger.warn, logger.error, logger.debug].flatMap((fn) => vi.mocked(fn).mock.calls)
@@ -311,7 +335,7 @@ describe("komunikaty błędów wysyłki poczty bez treści dostawcy", () => {
       json: async () => ({ name: "validation_error", message: `Invalid \`to\` field: ${RECIPIENT} is not allowed` }),
     });
 
-    const result = await sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>" });
+    const result = await sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>", salonId: null });
 
     expect(result).toEqual({ success: false, error: "provider_http_422_validation_error" });
     expect(logger.error).toHaveBeenCalledWith(
@@ -326,7 +350,7 @@ describe("komunikaty błędów wysyłki poczty bez treści dostawcy", () => {
   async function failWithName(name: unknown) {
     vi.stubEnv("RESEND_API_KEY", "re_test_key");
     mockFetch.mockResolvedValue({ ok: false, status: 403, json: async () => ({ name, message: "x" }) });
-    return sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>" });
+    return sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>", salonId: null });
   }
 
   it("typ błędu dostawcy spoza listy z adresem e-mail → other; adresu nie ma w logach ani w result.error", async () => {
@@ -363,7 +387,7 @@ describe("komunikaty błędów wysyłki poczty bez treści dostawcy", () => {
         throw new Error("not json");
       },
     });
-    const result = await sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>" });
+    const result = await sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>", salonId: null });
     expect(result.error).toBe("provider_http_502_other");
   });
 
@@ -381,7 +405,7 @@ describe("komunikaty błędów wysyłki poczty bez treści dostawcy", () => {
       new Error(`fetch failed for ${RECIPIENT}`, { cause: { code: "ENOTFOUND" } })
     );
 
-    const result = await sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>" });
+    const result = await sendEmail({ to: RECIPIENT, subject: "Temat", html: "<p>x</p>", salonId: null });
 
     expect(result).toEqual({ success: false, error: "send_failed" });
     expect(logger.error).toHaveBeenCalledWith(

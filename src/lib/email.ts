@@ -10,9 +10,22 @@ export interface EmailMessage {
   subject: string;
   html: string;
   text?: string | undefined;
-  /** When provided, the send is recorded in the notifications table (audit trail). */
-  salonId?: string | undefined;
+  /**
+   * Salon, w imieniu którego idzie e-mail. Pole wymagane, żeby każde wywołanie
+   * świadomie wybrało jedno z dwóch:
+   * - id salonu: e-mail do klienta salonu. Salon demo (`isDemoSalon`) niczego
+   *   nie wysyła, a wysyłka trafia do `notifications` (zob. `recordNotification`);
+   * - `null`: tylko e-maile konta (weryfikacja adresu, reset hasła), które idą
+   *   do właściciela konta, a nie do klienta żadnego salonu.
+   */
+  salonId: string | null;
   clientId?: string | undefined;
+  /**
+   * `false`: `sendEmail` nie zapisuje wysyłki w `notifications`, bo robi to
+   * wywołujący (newsletter zapisuje całą partię w jednej transakcji). Blokada
+   * salonu demo działa niezależnie od tego pola. Domyślnie zapis jest.
+   */
+  recordNotification?: boolean | undefined;
 }
 
 /**
@@ -170,14 +183,15 @@ async function sendViaResend(apiKey: string, msg: EmailMessage): Promise<void> {
  * Only called when the message carries a salon context.
  *
  * Zapis przez bramę salonu wiadomości (#193). Bez salonId (e-mail weryfikacji
- * konta i resetu hasła) — żadnego zapisu i żadnej puli.
+ * konta i resetu hasła) albo przy `recordNotification: false` — żadnego
+ * zapisu i żadnej puli.
  */
 async function saveNotification(
   msg: EmailMessage,
   status: "sent" | "failed"
 ): Promise<string | undefined> {
   const salonId = msg.salonId;
-  if (!salonId) return undefined;
+  if (!salonId || msg.recordNotification === false) return undefined;
 
   const [notification] = await forSalon(salonId).raw((tx) =>
     tx
@@ -216,12 +230,13 @@ async function saveFailedNotification(msg: EmailMessage): Promise<void> {
  * Without a key (e.g. local development), the message is only logged -
  * consistent with the SMS module's simulation mode.
  *
- * When `salonId` is provided, the send is saved to the notifications table:
- * status "sent" on success, "failed" on any error.
+ * When `salonId` is set (and `recordNotification` is not `false`), the send
+ * is saved to the notifications table: status "sent" on success, "failed" on
+ * any error.
  *
  * Salon demonstracyjny (`isDemoSalon(salonId)`): nic nie wychodzi i nic nie
- * jest zapisywane, tylko log. E-maile konta (weryfikacja, reset hasła) idą bez
- * `salonId`, więc właścicielka demo dostaje je normalnie.
+ * jest zapisywane, tylko log. E-maile konta (weryfikacja, reset hasła) idą
+ * z `salonId: null`, więc właścicielka demo dostaje je normalnie.
  */
 export async function sendEmail(msg: EmailMessage): Promise<EmailResult> {
   if (isDemoSalon(msg.salonId)) {
@@ -337,6 +352,8 @@ export async function sendVerificationEmail(params: {
 
   return sendEmail({
     to: params.to,
+    // E-mail konta: idzie do właściciela konta, nie do klienta salonu.
+    salonId: null,
     subject: "MyHelper — potwierdź swój adres email",
     html,
     text: `Potwierdź swój adres email w MyHelper: ${params.url}`,
@@ -360,6 +377,8 @@ export async function sendPasswordResetEmail(params: {
 
   return sendEmail({
     to: params.to,
+    // E-mail konta: idzie do właściciela konta, nie do klienta salonu.
+    salonId: null,
     subject: "MyHelper — reset hasła",
     html,
     text: `Ustaw nowe hasło w MyHelper: ${params.url}`,

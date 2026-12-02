@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { parseBody } from "@/lib/api-validation";
 import { requirePlatformAdmin, isAuthError } from "@/lib/auth-middleware";
+import { DEMO_SALON_CODE, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { salonSubscriptions, salons, subscriptionPlans } from "@/lib/schema";
@@ -28,6 +29,9 @@ import { CURRENT_LOCAL_STATUSES } from "@/lib/subscription-predicates";
  * zmianą planu są poza przełącznikiem: plan takiego wiersza zmienia Stripe
  * albo zaplanowana zmiana na koniec okresu, a ręczna zmiana rozjechałaby
  * stan bazy z rozliczeniem.
+ *
+ * Salon demonstracyjny (`isDemoSalon`) też: jego plan ustawia seed demo,
+ * a przełączenie w trakcie pokazu wyłączyłoby funkcje planu (np. asystenta).
  */
 
 const adminSalonPlanSchema = z.object({
@@ -40,6 +44,7 @@ const CONFLICT = {
   stripe: { code: "STRIPE_MANAGED", error: "Subskrypcja jest płatna przez Stripe, plan zmienia się tam" },
   scheduled: { code: "SCHEDULED_CHANGE", error: "Subskrypcja ma zaplanowaną zmianę planu" },
   samePlan: { code: "ALREADY_ON_PLAN", error: "Salon ma już ten plan" },
+  demo: { code: DEMO_SALON_CODE, error: "Salon demonstracyjny ma stały plan, zmiana jest wyłączona" },
 } as const;
 
 function fail(status: number, body: { error: string; code?: string }) {
@@ -74,7 +79,8 @@ export async function GET() {
 /**
  * POST /api/admin/salon-plans — `{ salonId, plan }` ustawia plan bieżącej
  * subskrypcji salonu. 200 z nowym stanem wiersza; 404 bez salonu albo bez
- * bieżącej subskrypcji; 409 dla Stripe, zaplanowanej zmiany albo tego samego planu.
+ * bieżącej subskrypcji; 409 dla salonu demo, Stripe, zaplanowanej zmiany albo
+ * tego samego planu.
  */
 export async function POST(request: Request) {
   const authResult = await requirePlatformAdmin();
@@ -89,6 +95,11 @@ export async function POST(request: Request) {
   const parsed = parseBody(adminSalonPlanSchema, rawBody);
   if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
   const { salonId, plan: targetSlug } = parsed.data;
+
+  // Przed blokadą i odczytem: salon demo rozpoznajemy po id, bez bazy.
+  if (isDemoSalon(salonId)) {
+    return NextResponse.json({ success: false, ...CONFLICT.demo }, { status: 409 });
+  }
 
   try {
     let result;

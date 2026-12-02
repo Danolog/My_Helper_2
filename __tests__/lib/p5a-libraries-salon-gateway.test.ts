@@ -133,8 +133,8 @@ describe("email.ts: zapis tylko z salonId, przez forSalon(salonId wiadomości)",
     expect(gateway.inserted).toEqual([expect.objectContaining({ salonId: SALON_A, status: "failed" })]);
   });
 
-  it("bez salonId → brak zapisu i brak bramy", async () => {
-    const r = await sendEmail({ to: "a@example.com", subject: "Temat", html: "x" });
+  it("salonId: null (e-mail konta) → brak zapisu i brak bramy", async () => {
+    const r = await sendEmail({ to: "a@example.com", subject: "Temat", html: "x", salonId: null });
     expect(r.success).toBe(true);
     expect(gateway.salonIds).toEqual([]);
     expect(gateway.inserted).toEqual([]);
