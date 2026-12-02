@@ -19,8 +19,8 @@ vi.mock("@/lib/api-client", () => ({
 const FIRST_UNTIL = "2026-12-19T12:00:00.000Z";
 const SECOND_UNTIL = "2027-01-19T12:00:00.000Z";
 const ROUTE_ERROR = "Tekst odmowy z trasy zakupu.";
-const FALLBACK_ERROR = "Nie udalo sie zmienic planu";
-const EXCEPTION_ERROR = "Wystapil blad podczas zmiany planu";
+const FALLBACK_ERROR = "Nie udało się zmienić planu";
+const EXCEPTION_ERROR = "Wystąpił błąd podczas zmiany planu";
 
 const SUBSCRIPTION = {
   id: "sub-row-1",

@@ -203,8 +203,7 @@
   },
   "src/app/dashboard/subscription/_components/plan-actions.tsx": {
     "biezacego": 2,
-    "dostep": 2,
-    "zmien": 2
+    "dostep": 2
   },
   "src/app/dashboard/subscription/_components/renewal-card.tsx": {
     "miesiac": 1,
@@ -214,16 +213,6 @@
   "src/app/dashboard/subscription/_components/subscription-header.tsx": {
     "platnosciami": 1,
     "zarzadzaj": 1
-  },
-  "src/app/dashboard/subscription/_hooks/use-subscription-data.ts": {
-    "biezacego": 1,
-    "blad": 4,
-    "sie": 6,
-    "sprobuj": 1,
-    "udalo": 6,
-    "wystapil": 4,
-    "zaladowac": 1,
-    "zmienic": 1
   },
   "src/app/dashboard/subscription/_types.ts": {
     "biezacego": 1,

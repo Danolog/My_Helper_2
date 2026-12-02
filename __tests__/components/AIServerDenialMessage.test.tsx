@@ -82,6 +82,10 @@ const DENIAL_SITES = [
   "src/components/promotions/banner-generator.tsx",
   "src/components/appointments/detail/appointment-notes.tsx",
   "src/components/appointments/complete-appointment-dialog.tsx",
+  // Tanie funkcje Basic: pierwsze 429 po otwarciu AI_IN_PLAN trafi tutaj.
+  "src/components/gallery/caption-dialog.tsx",
+  "src/components/gallery/photo-enhance-dialog.tsx",
+  "src/app/dashboard/content-generator/newsletters/_hooks/use-newsletter-generator.ts",
 ];
 
 describe("strażnik: odmowa AI pokazuje tekst serwera", () => {

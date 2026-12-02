@@ -96,7 +96,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
 
         if (!subRes.ok || !subData.success) {
           throw new Error(
-            subData.error || "Nie udalo sie pobrac subskrypcji",
+            subData.error || "Nie udało się pobrać subskrypcji",
           );
         }
 
@@ -119,7 +119,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         if (error instanceof Error && error.name === "AbortError") return;
         setAiTier("none");
         setError(
-          "Nie udalo sie zaladowac informacji o subskrypcji. Sprobuj ponownie pozniej.",
+          "Nie udało się załadować informacji o subskrypcji. Spróbuj ponownie później.",
         );
       } finally {
         setLoading(false);
@@ -145,7 +145,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Nie udalo sie anulowac subskrypcji");
+        toast.error(data.error || "Nie udało się anulować subskrypcji");
         return;
       }
 
@@ -161,7 +161,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       setLoading(true);
       await fetchSubscription();
     } catch {
-      toast.error("Wystapil blad podczas anulowania subskrypcji");
+      toast.error("Wystąpił błąd podczas anulowania subskrypcji");
     } finally {
       setCancelLoading(false);
     }
@@ -183,7 +183,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-          toast.error(data.error || "Nie udalo sie zmienic planu");
+          toast.error(data.error || "Nie udało się zmienić planu");
           // 409: the purchase was refused; refresh the current subscription data.
           if (res.status === 409) {
             await fetchSubscription();
@@ -202,7 +202,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
           }
         }
       } catch {
-        toast.error("Wystapil blad podczas zmiany planu");
+        toast.error("Wystąpił błąd podczas zmiany planu");
       } finally {
         setChangePlanLoading(false);
       }
@@ -227,21 +227,21 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
 
         if (!res.ok || !data.success) {
           toast.error(
-            data.error || "Nie udalo sie zaplanowac obnizenia planu",
+            data.error || "Nie udało się zaplanować obniżenia planu",
           );
           return;
         }
 
-        toast.success("Obnizenie planu zaplanowane", {
+        toast.success("Obniżenie planu zaplanowane", {
           description:
-            "Plan zostanie zmieniony na Basic po zakonczeniu biezacego okresu rozliczeniowego.",
+            "Plan zostanie zmieniony na Basic po zakończeniu bieżącego okresu rozliczeniowego.",
         });
 
         // Refresh subscription data
         setLoading(true);
         await fetchSubscription();
       } catch {
-        toast.error("Wystapil blad podczas obnizania planu");
+        toast.error("Wystąpił błąd podczas obniżania planu");
       } finally {
         setDowngradeLoading(false);
       }
@@ -259,19 +259,19 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        toast.error(data.error || "Nie udalo sie anulowac obnizenia planu");
+        toast.error(data.error || "Nie udało się anulować obniżenia planu");
         return;
       }
 
-      toast.success("Obnizenie planu anulowane", {
-        description: "Twoj plan Pro pozostaje aktywny.",
+      toast.success("Obniżenie planu anulowane", {
+        description: "Twój plan Pro pozostaje aktywny.",
       });
 
       // Refresh subscription data
       setLoading(true);
       await fetchSubscription();
     } catch {
-      toast.error("Wystapil blad podczas anulowania obnizenia planu");
+      toast.error("Wystąpił błąd podczas anulowania obniżenia planu");
     } finally {
       setCancelDowngradeLoading(false);
     }

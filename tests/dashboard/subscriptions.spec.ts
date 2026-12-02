@@ -55,20 +55,20 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await navigateToSubscription(page);
       // Salon testowy ma po seedzie aktywny plan Basic, a "pro" nie jest na liście PLANS_ON_SALE:
       // najpierw karta planu (przycisk anulowania), potem brak przycisku przejścia na Pro.
-      await expect(page.getByRole('button', { name: 'Anuluj subskrypcje', exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Zmien na Pro', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Zmień na Pro', exact: true })).toHaveCount(0);
     });
 
     test('should not show downgrade button on Basic plan', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
       // Najpierw karta planu (przycisk anulowania, koniec ładowania), potem brak przycisku obniżenia planu.
-      await expect(page.getByRole('button', { name: 'Anuluj subskrypcje', exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Zmien na Basic', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Zmień na Basic', exact: true })).toHaveCount(0);
     });
 
     test('should show cancel subscription option', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
-      const cancelBtn = page.getByRole('button', { name: 'Anuluj subskrypcje', exact: true });
+      const cancelBtn = page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true });
       await expect(cancelBtn).toBeVisible();
       await cancelBtn.click();
 
@@ -133,7 +133,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await navigateToSubscription(page);
 
       // Subskrypcja aktywna: karta planu zamiast wyboru planu, bez ponownej aktywacji i bez zakupu z okresu próbnego.
-      await expect(page.getByRole('button', { name: 'Anuluj subskrypcje', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
       await expect(page.getByText('Brak aktywnej subskrypcji', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Wybierz plan', exact: true })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Aktywuj ponownie', exact: true })).toHaveCount(0);
@@ -148,7 +148,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
     test('should open one dialog on double-click of cancel subscription button', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
 
-      const cancelBtn = page.getByRole('button', { name: 'Anuluj subskrypcje', exact: true });
+      const cancelBtn = page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true });
       await expect(cancelBtn).toBeVisible();
       await cancelBtn.dblclick();
       await expect(page.locator('body')).not.toContainText(/Internal Server Error/i);
@@ -178,7 +178,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await navigateToSubscription(page);
 
       // Salon testowy ma po seedzie aktywną subskrypcję, więc przycisk jest na stronie.
-      await page.getByRole('button', { name: 'Anuluj subskrypcje', exact: true }).click();
+      await page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true }).click();
 
       const dialog = page.getByRole('alertdialog');
       await expect(dialog).toBeVisible();

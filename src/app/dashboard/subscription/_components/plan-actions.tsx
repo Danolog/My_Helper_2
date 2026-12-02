@@ -223,7 +223,7 @@ function UpgradeDialog({
           ) : (
             <Crown className="h-4 w-4 mr-2" />
           )}
-          Zmien na Pro
+          Zmień na Pro
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent className="max-w-lg">
@@ -322,7 +322,7 @@ function UpgradeDialog({
             ) : (
               <Crown className="h-4 w-4 mr-2" />
             )}
-            Potwierdz upgrade do Pro
+            Potwierdź upgrade do Pro
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -364,7 +364,7 @@ function DowngradeDialog({
           ) : (
             <ArrowDownRight className="h-4 w-4 mr-2" />
           )}
-          Zmien na Basic
+          Zmień na Basic
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent className="max-w-lg">
@@ -465,7 +465,7 @@ function DowngradeDialog({
             ) : (
               <ArrowDownRight className="h-4 w-4 mr-2" />
             )}
-            Potwierdz obnizenie planu
+            Potwierdź obniżenie planu
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -500,7 +500,7 @@ function CancelDialog({
           ) : (
             <XCircle className="h-4 w-4 mr-2" />
           )}
-          Anuluj subskrypcje
+          Anuluj subskrypcję
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>

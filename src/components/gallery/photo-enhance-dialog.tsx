@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { aiDenialMessage } from "@/lib/ai/access-message";
 import { mutationFetch } from "@/lib/api-client";
 import type { GalleryPhoto } from "./gallery-types";
 
@@ -71,7 +72,7 @@ export function PhotoEnhanceDialog({
         setEnhancedUrl(data.enhancedUrl);
         toast.success("Zdjęcie ulepszone!");
       } else {
-        toast.error(data.error || "Nie udało się ulepszyć zdjęcia");
+        toast.error(aiDenialMessage(data, "Nie udało się ulepszyć zdjęcia"));
       }
     } catch {
       toast.error("Błąd podczas ulepszania zdjęcia");

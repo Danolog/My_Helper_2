@@ -1,16 +1,33 @@
 /**
- * Jeden tekst o braku dostępu do AI: odpowiedź 403 bramki tras i komunikaty
- * w interfejsie biorą go z `@/lib/ai/access-message`. Aktywne miejsca AI
- * w kliencie nie mówią już o planie Pro.
+ * Teksty o AI i planach zgodne z cennikiem: Basic (49 zł netto) ma tanie
+ * funkcje AI z limitem wywołań, Pro (79 zł netto) — pełne AI.
+ *
+ * - Jeden tekst o braku dostępu do AI: odpowiedź 403 bramki tras i komunikaty
+ *   w interfejsie biorą go z `@/lib/ai/access-message`.
+ * - Plan Pro pojawia się w tekstach tylko wtedy, gdy jest w sprzedaży
+ *   (`isPlanOnSale("pro")`), a przycisk zakupu tylko przy otwartym zakupie
+ *   (`isPlanPurchaseOpen()`). Te warunki pilnują testy renderu
+ *   (ProPlanGate.test.tsx, PlanActionsOnSale.test.tsx); ten plik pilnuje
+ *   tekstów w źródłach.
+ * - Na stronie subskrypcji AI łączy się z planem Pro tylko w zdaniach z jawnej
+ *   listy (`AI_PRO_ALLOWED_TEXTS`). Sprawdzamy całe napisy i linie, nie zdania
+ *   po kropkach, więc rozbicie zdania interpunkcją nie omija strażnika.
+ *
+ * Mutacje kontrolne: „W planie Pro masz wszystkie funkcje AI.” w `_types.ts`
+ * → czerwone; „w planie Pro” (dowolna wielkość liter) w
+ * complete-appointment-dialog.tsx → czerwone.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { upgradeDialogIntroText } from "@/app/dashboard/subscription/_types";
 import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { AI_ACCESS_REQUIRED_MESSAGE as GATE_MESSAGE } from "@/lib/ai/gate";
 
+const PRO_PLAN_GATE = "src/components/subscription/pro-plan-gate.tsx";
+
 const CLIENT_FILES = [
-  "src/components/subscription/pro-plan-gate.tsx",
+  PRO_PLAN_GATE,
   "src/components/appointments/complete-appointment-dialog.tsx",
   "src/components/appointments/detail/appointment-notes.tsx",
   "src/app/dashboard/services/[id]/_hooks/use-edit-service.ts",
@@ -30,7 +47,7 @@ const AI_PAGE_FILES = [
 ];
 
 // Strona subskrypcji: nazwy planów (Pro, Basic) są tu legalne, więc strażnik
-// nie zakazuje „planu Pro”, tylko zdań łączących AI z planem Pro.
+// nie zakazuje „planu Pro”, tylko tekstów łączących AI z planem Pro spoza listy.
 const SUBSCRIPTION_FILES = [
   "src/app/dashboard/subscription/_components/plan-actions.tsx",
   "src/app/dashboard/subscription/_components/current-plan-card.tsx",
@@ -38,12 +55,30 @@ const SUBSCRIPTION_FILES = [
   "src/app/dashboard/subscription/_types.ts",
 ];
 
-/** Zdania (podział na kropkach i końcach linii), w których są jednocześnie „AI” i „Pro”. */
-function sentencesWithAIAndPro(text: string): string[] {
-  return text
-    .split(/[.\r\n]/)
-    .filter((sentence) => /\bAI\b/.test(sentence) && /\bPro\b/.test(sentence));
-}
+/**
+ * Jedyne dozwolone teksty łączące AI z planem Pro: wstęp okna zmiany planu
+ * dla salonu z tanim (`cheap`) i pełnym (`full`) AI. Nowy tekst AI+Pro
+ * wymaga wpisu tutaj (regułę treści zatwierdza recenzja ryzyka).
+ */
+const AI_PRO_ALLOWED_TEXTS = [
+  "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic.",
+  "Przejdź na plan Pro. Funkcje AI masz w cenie planu.",
+];
+
+/**
+ * Wyjątek od zakazu „planu Pro” w plikach AI klienta: bramka stron AI pokazuje
+ * oznaczenie tylko pod `isPlanOnSale("pro")`, a przycisk tylko pod
+ * `isPlanPurchaseOpen()`. Warunki sprawdza render w ProPlanGate.test.tsx
+ * („brak słowa Pro” przy Pro poza sprzedażą). Tu: tylko te dwa teksty.
+ */
+const PLAN_PRO_EXCEPTIONS: Record<string, string[]> = {
+  [PRO_PLAN_GATE]: ['"Dostępne w planie Pro"', ">Zobacz plan Pro<"],
+};
+
+/** „plan Pro”, „planie Pro”, „planu Pro” — bez względu na wielkość liter. */
+const PLAN_PRO = /plan(ie|u)? pro\b/i;
+/** Widoczny tekst JSX „Pro” między znacznikami, np. <Badge>…Pro</Badge>. */
+const JSX_PRO_TEXT = />\s*Pro\s*</i;
 
 const SOURCE_EXTENSION = /\.(ts|tsx)$/;
 
@@ -58,6 +93,35 @@ function listSourceFiles(dir: string): string[] {
     .map((entry) => join(dir, entry));
 }
 
+/** Kod bez komentarzy (blokowych, JSX i liniowych; `://` w adresach zostaje). */
+function stripComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+/** Wycina z tekstu każde wystąpienie podanych napisów. */
+function without(text: string, fragments: readonly string[]): string {
+  return fragments.reduce((rest, fragment) => rest.split(fragment).join(""), text);
+}
+
+/**
+ * Teksty AI+Pro spoza listy: całe literały napisów i całe linie kodu (tekst
+ * JSX) bez komentarzy, w których są jednocześnie „AI” i „Pro”.
+ */
+function aiProTexts(text: string, allowed: readonly string[]): string[] {
+  const code = stripComments(without(text, allowed));
+  const literals = code.match(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g) ?? [];
+  return [...literals, ...code.split(/\r?\n/)].filter(
+    (fragment) => /\bAI\b/.test(fragment) && /\bpro\b/i.test(fragment),
+  );
+}
+
+/** Źródło pliku AI klienta bez jego jawnych wyjątków (dla wyjątku także bez komentarzy). */
+function clientSource(file: string): string {
+  const exceptions = PLAN_PRO_EXCEPTIONS[file];
+  const text = source(file);
+  return exceptions ? without(stripComments(text), exceptions) : text;
+}
+
 describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
   it("ma uzgodniony, neutralny tekst", () => {
     expect(AI_ACCESS_REQUIRED_MESSAGE).toBe(
@@ -69,20 +133,26 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
     expect(GATE_MESSAGE).toBe(AI_ACCESS_REQUIRED_MESSAGE);
   });
 
-  it.each(CLIENT_FILES)("%s: importuje stałą i nie mówi o planie Pro", (file) => {
+  it.each(CLIENT_FILES)("%s: importuje stałą", (file) => {
     const text = source(file);
     expect(text).toContain('from "@/lib/ai/access-message"');
     expect(text).toContain("AI_ACCESS_REQUIRED_MESSAGE");
-    expect(text).not.toMatch(/Plan(ie|u)? Pro/);
   });
 
   it.each([...CLIENT_FILES, ...RECOMMENDATION_FILES, ...AI_PAGE_FILES])(
-    "%s: nie pokazuje plakietki ani tekstu „Pro”",
+    "%s: nie mówi o planie Pro i nie pokazuje tekstu „Pro” (poza jawnym wyjątkiem)",
     (file) => {
-      const text = source(file);
-      expect(text).not.toMatch(/Plan(ie|u)? Pro/);
-      // Widoczny tekst JSX „Pro” między znacznikami, np. <Badge>…Pro</Badge>.
-      expect(text).not.toMatch(/>\s*Pro\s*</);
+      const text = clientSource(file);
+      expect(text).not.toMatch(PLAN_PRO);
+      expect(text).not.toMatch(JSX_PRO_TEXT);
+    },
+  );
+
+  it.each(Object.entries(PLAN_PRO_EXCEPTIONS))(
+    "%s: każdy wyjątek „planu Pro” nadal jest w pliku (lista nie jest martwa)",
+    (file, exceptions) => {
+      const code = stripComments(source(file));
+      for (const exception of exceptions) expect(code).toContain(exception);
     },
   );
 
@@ -91,22 +161,39 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
   });
 
   it.each(SUBSCRIPTION_FILES)(
-    "%s: żadne zdanie nie łączy AI z planem Pro",
+    "%s: AI łączy się z planem Pro tylko w tekstach z jawnej listy",
     (file) => {
       const text = source(file);
-      expect(sentencesWithAIAndPro(text)).toEqual([]);
+      expect(aiProTexts(text, AI_PRO_ALLOWED_TEXTS)).toEqual([]);
       expect(text).not.toMatch(/odblokuj[^.]*\bAI\b/i);
       expect(text).not.toMatch(/Funkcje Pro/);
     },
   );
 
-  it("strażnik zdań łapie dawny opis zmiany planu", () => {
+  it("lista dozwolonych to dokładnie wstęp okna dla cheap i full", () => {
+    expect(AI_PRO_ALLOWED_TEXTS).toEqual([
+      upgradeDialogIntroText("cheap"),
+      upgradeDialogIntroText("full"),
+    ]);
+  });
+
+  it("strażnik AI+Pro łapie teksty spoza listy bez względu na interpunkcję", () => {
+    expect(aiProTexts('const t = "W planie Pro masz wszystkie funkcje AI.";', [])).not.toEqual([]);
     expect(
-      sentencesWithAIAndPro("Przejdź na plan Pro i odblokuj funkcje AI: asystenta."),
-    ).toHaveLength(1);
-    expect(
-      sentencesWithAIAndPro("Przejdź na plan Pro. Funkcje AI masz w cenie planu."),
-    ).toEqual([]);
+      aiProTexts('const t = "Przejdź na plan Pro. Masz w nim funkcje AI.";', AI_PRO_ALLOWED_TEXTS),
+    ).not.toEqual([]);
+    expect(aiProTexts("<p>Przejdź na plan PRO i odblokuj funkcje AI</p>", [])).not.toEqual([]);
+    for (const allowed of AI_PRO_ALLOWED_TEXTS) {
+      expect(aiProTexts(`return "${allowed}";`, AI_PRO_ALLOWED_TEXTS)).toEqual([]);
+    }
+    // Komentarz nie jest tekstem UI.
+    expect(aiProTexts("// Pro ma pełne AI\nconst x = 1;", [])).toEqual([]);
+  });
+
+  it("zakaz „planu Pro” nie zależy od wielkości liter", () => {
+    expect("Dostępne w Planie Pro").toMatch(PLAN_PRO);
+    expect("dostępne w planie pro").toMatch(PLAN_PRO);
+    expect("Basic albo produkt").not.toMatch(PLAN_PRO);
   });
 
   it("nic w src nie liczy dostępu z katalogu planów (planIncludesAI)", () => {
