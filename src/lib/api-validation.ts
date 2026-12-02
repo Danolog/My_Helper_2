@@ -16,6 +16,7 @@ import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import { SMS_MODES } from "@/lib/salon-phone-sms";
 import { salonSlugProblem, salonSlugProblemMessage } from "@/lib/salon-slug";
 import { isOwnUploadUrl } from "@/lib/upload-url";
 
@@ -760,12 +761,20 @@ export const loyaltySettingsSchema = z.object({
   rewardTiers: z.array(rewardTierSchema).optional(),
 });
 
+// Tryb SMS do klientów (Ustawienia -> Powiadomienia). Tylko wartości z SMS_MODES;
+// wartość dla wysyłki przez dostawcę dojdzie razem z tą wysyłką.
+export const smsModeSchema = z.enum(SMS_MODES, {
+  error: "Nieznany tryb SMS",
+});
+
 export const notificationTypeSettingsSchema = z.object({
   smsReminders: z.boolean().optional(),
   pushReminders: z.boolean().optional(),
   birthdayNotifications: z.boolean().optional(),
   weMissYouNotifications: z.boolean().optional(),
   paymentConfirmations: z.boolean().optional(),
+  // Osobny klucz settings_json.smsMode — trasa zapisuje go tylko, gdy podany.
+  smsMode: smsModeSchema.optional(),
 });
 
 // Feature flags per salon (Ustawienia -> Moduły): mapa klucz modułu -> bool.

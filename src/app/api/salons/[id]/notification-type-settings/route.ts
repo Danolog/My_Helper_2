@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { validateBody, notificationTypeSettingsSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
+import { parseSmsMode, type SmsMode } from "@/lib/salon-phone-sms";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 export interface NotificationTypeSettings {
@@ -21,11 +22,17 @@ export const DEFAULT_NOTIFICATION_TYPE_SETTINGS: NotificationTypeSettings = {
   paymentConfirmations: true,
 };
 
+/** Pola klucza `notificationTypes` — reszta body (np. `smsMode`) to inne klucze. */
+const NOTIFICATION_TYPE_KEYS = Object.keys(
+  DEFAULT_NOTIFICATION_TYPE_SETTINGS
+) as (keyof NotificationTypeSettings)[];
+
 /**
  * GET /api/salons/[id]/notification-type-settings
  *
  * Returns the notification type configuration for a salon.
  * Each notification type can be individually enabled/disabled.
+ * Zwraca też tryb SMS do klientów (`smsMode`, osobny klucz settingsJson).
  */
 export async function GET(
   _request: Request,
@@ -68,7 +75,7 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      data: notificationTypeSettings,
+      data: { ...notificationTypeSettings, smsMode: parseSmsMode(settings?.smsMode) },
     });
   } catch (error) {
     logger.error("[Notification Type Settings API] GET Error", { error: error });
@@ -85,7 +92,12 @@ export async function GET(
  * Updates the notification type configuration for a salon.
  * Saves into the salon's settingsJson field under the "notificationTypes" key.
  *
- * Body: Partial<NotificationTypeSettings>
+ * Body: Partial<NotificationTypeSettings> & { smsMode?: SmsMode }
+ *
+ * `smsMode` to osobny klucz settingsJson, zapisywany tylko, gdy jest w body.
+ * Body z samym `smsMode` nie rusza `notificationTypes` (inaczej zapis trybu
+ * przywróciłby domyślne typy), a body bez `smsMode` nie rusza trybu — zapis
+ * typów ze starego klienta nie wyłączy SMS z telefonu.
  */
 export async function PUT(
   request: Request,
@@ -159,25 +171,49 @@ export async function PUT(
           : DEFAULT_NOTIFICATION_TYPE_SETTINGS.paymentConfirmations,
     };
 
-    // Zapis atomowy jednym UPDATE (jsonb_set): podmienia tylko klucz `notificationTypes`.
+    const smsMode: SmsMode | undefined = body.smsMode;
+    const writeSmsMode = smsMode !== undefined;
+    // Body bez żadnego pola typów i bez trybu (np. {}) zachowuje się jak przed
+    // dodaniem trybu: zapisuje typy domyślne.
+    const writeTypes =
+      NOTIFICATION_TYPE_KEYS.some((key) => key in body) || !writeSmsMode;
+
+    // Zapis atomowy (jsonb_set): każdy UPDATE podmienia tylko swój klucz.
     // Zapis całego settingsJson ze starej kopii mógłby przywrócić inne klucze
     // (np. numer BLIK w `deposits`) usunięte równolegle przez właściciela.
+    // Oba UPDATE-y idą w jednej transakcji forSalon.
     // salons: tabela nadrzędna — filtr jawny po id = salonId.
-    await forSalon(id).raw((tx) =>
-      tx
-        .update(salons)
-        .set({
-          settingsJson: sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), '{notificationTypes}', ${JSON.stringify(newSettings)}::jsonb)`,
-        })
-        .where(eq(salons.id, id))
-    );
+    await forSalon(id).raw(async (tx) => {
+      if (writeTypes) {
+        await tx
+          .update(salons)
+          .set({
+            settingsJson: sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), '{notificationTypes}', ${JSON.stringify(newSettings)}::jsonb)`,
+          })
+          .where(eq(salons.id, id));
+      }
+      if (writeSmsMode) {
+        await tx
+          .update(salons)
+          .set({
+            settingsJson: sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), '{smsMode}', ${JSON.stringify(smsMode)}::jsonb)`,
+          })
+          .where(eq(salons.id, id));
+      }
+    });
+
+    // Odpowiedź opisuje tylko to, co zostało zapisane.
+    const saved = {
+      ...(writeTypes ? newSettings : {}),
+      ...(writeSmsMode ? { smsMode } : {}),
+    };
 
     logger.info(`[Notification Type Settings API] Updated notification type settings for salon ${id}`,
-      { settings: newSettings as unknown as Record<string, unknown> });
+      { settings: saved as Record<string, unknown> });
 
     return NextResponse.json({
       success: true,
-      data: newSettings,
+      data: saved,
       message: "Ustawienia typów powiadomień zostały zapisane",
     });
   } catch (error) {

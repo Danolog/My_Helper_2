@@ -41,6 +41,7 @@ vi.mock("@/lib/schema", () => ({
 import {
   DEFAULT_NOTIFICATION_TYPE_SETTINGS,
   getNotificationTypeSettings,
+  getSmsMode,
 } from "@/lib/notification-settings";
 
 describe("DEFAULT_NOTIFICATION_TYPE_SETTINGS", () => {
@@ -114,5 +115,46 @@ describe("getNotificationTypeSettings", () => {
 
     const settings = await getNotificationTypeSettings("salon-123");
     expect(settings).toEqual(DEFAULT_NOTIFICATION_TYPE_SETTINGS);
+  });
+});
+
+describe("getSmsMode", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReturnValue({ from: mockDbFrom });
+    mockDbFrom.mockReturnValue({ where: mockDbWhere });
+    mockDbWhere.mockReturnValue({ limit: mockDbLimit });
+  });
+
+  it("zwraca zapisany tryb \"phone\" (osobny klucz, niezależny od notificationTypes)", async () => {
+    mockDbLimit.mockResolvedValue([
+      { settingsJson: { smsMode: "phone", notificationTypes: { smsReminders: false } } },
+    ]);
+
+    expect(await getSmsMode("salon-123")).toBe("phone");
+    expect(mockDbWhere).toHaveBeenCalledWith({ type: "eq", args: ["salons.id", "salon-123"] });
+  });
+
+  it.each([
+    ["brak klucza", { notificationTypes: { smsReminders: true } }],
+    ["settingsJson null", null],
+    ["nieznana wartość", { smsMode: "provider" }],
+    ["zapisane \"off\"", { smsMode: "off" }],
+  ])("%s → \"off\"", async (_, settingsJson) => {
+    mockDbLimit.mockResolvedValue([{ settingsJson }]);
+
+    expect(await getSmsMode("salon-123")).toBe("off");
+  });
+
+  it("salon nie istnieje → \"off\"", async () => {
+    mockDbLimit.mockResolvedValue([]);
+
+    expect(await getSmsMode("nonexistent-salon")).toBe("off");
+  });
+
+  it("błąd bazy → \"off\" (bez przycisków SMS przy niepewnym odczycie)", async () => {
+    mockDbLimit.mockRejectedValue(new Error("DB connection failed"));
+
+    expect(await getSmsMode("salon-123")).toBe("off");
   });
 });

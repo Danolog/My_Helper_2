@@ -15,6 +15,27 @@ import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { isValidSalonSlug, salonShortUrl } from "@/lib/salon-slug";
 import { clientNameForSms, salonNameForSms, toGsm7Basic } from "@/lib/sms-text";
 
+/**
+ * Tryb SMS do klientów salonu (klucz `smsMode` w `salons.settings_json`):
+ * - "off": wyłączony (domyślnie; salon włącza go świadomie),
+ * - "phone": aplikacja przygotowuje treść, salon wysyła ją ze swojego telefonu.
+ * Wysyłki przez dostawcę dziś nie ma (regulamin pkt 12.4); jej wartość dojdzie
+ * razem z nią.
+ */
+export const SMS_MODES = ["off", "phone"] as const;
+
+export type SmsMode = (typeof SMS_MODES)[number];
+
+export const DEFAULT_SMS_MODE: SmsMode = "off";
+
+/**
+ * Tryb z zapisanych ustawień; brak, null albo nieznana wartość (np. zapis
+ * z przyszłej wersji) → "off", żeby nie pokazywać przycisków bez zgody salonu.
+ */
+export function parseSmsMode(value: unknown): SmsMode {
+  return SMS_MODES.find((mode) => mode === value) ?? DEFAULT_SMS_MODE;
+}
+
 /** Jeden segment SMS w podstawowej tabeli GSM-7. */
 export const PHONE_SMS_MAX_LENGTH = 160;
 
