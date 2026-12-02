@@ -93,13 +93,25 @@ SECRET_NAME="cron-secret"
 
 # nazwa|ścieżka|harmonogram (Europe/Warsaw)|stan (ENABLED|PAUSED)
 JOBS=(
-  "mh-sms-reminders|/api/cron/sms-reminders|*/5 * * * *|ENABLED"
+  "mh-sms-reminders|/api/cron/sms-reminders|*/5 * * * *|PAUSED"
   "mh-push-reminders|/api/cron/push-reminders|*/5 * * * *|PAUSED"
   "mh-push-reminders-24h|/api/cron/push-reminders-24h|13,43 * * * *|PAUSED"
   "mh-cleanup-pending-deposits|/api/cron/cleanup-pending-deposits|*/15 * * * *|ENABLED"
   "mh-cleanup-temporary-access|/api/cron/cleanup-temporary-access|7 * * * *|ENABLED"
   "mh-cleanup-expired-auth|/api/cron/cleanup-expired-auth|17 3 * * *|ENABLED"
 )
+# Stan PAUSED w tabeli = zadanie utrzymywane jako wstrzymane: tryb domyślny
+# (też ponowny bootstrap) wymusza PAUSED i nigdy nie wznawia, a --resume
+# odrzuca je przed gcloud. Jeden mechanizm dla wszystkich zadań poniżej.
+#
+# mh-sms-reminders: PAUSED do czasu spełnienia obu warunków (zadanie ENABLED
+# wysyła prawdziwe SMS-y u dostawcy):
+#  1. dostawca SMS JustSend jest podłączony (decyzja właściciela; Ryan),
+#  2. zasada „jeden kanał na salon” działa w cronie: dług E-2 —
+#     findDueAppointmentReminders ma czytać smsMode salonu (dziś nie czyta).
+# Po obu warunkach: zmiana stanu w tabeli na ENABLED, potem
+# --resume mh-sms-reminders (runbook-krok-d.md, „Warunek przed --resume”).
+#
 # mh-push-reminders i mh-push-reminders-24h: PAUSED, dopóki moduł
 # pushNotifications ma `hardOff` w src/lib/features.ts (crony i tak nic nie
 # wysyłają). Tryb domyślny wymusza PAUSED, --resume odrzuca je przed gcloud.

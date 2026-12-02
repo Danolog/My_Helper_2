@@ -1003,9 +1003,8 @@ wywołaniem gcloud (#143 pkt 1).
 Kolejność w bloku: 1. utworzenie/aktualizacja — wszystkie 6 zadań `PAUSED`;
 2. `--check`: dryf ENABLED→PAUSED oczekiwany, innego dryfu brak; 3. `--resume`
 dopiero po decyzji właściciela — jawne nazwy (W-3), tu wyłącznie zadania
-porządkowe; 4. `--check`: dryf zostaje tylko dla `mh-sms-reminders` (w tabeli
-`ENABLED`, w Scheduler `PAUSED` do bramki bety), innego dryfu brak; 5. lista
-zadań ze stanem.
+porządkowe; 4. `--check`: pełna zgodność (kod 0) — `mh-sms-reminders` jest w tabeli `PAUSED`
+i w Scheduler `PAUSED`; 5. lista zadań ze stanem.
 
 ```bash
 set +x
@@ -1019,8 +1018,11 @@ gcloud --project=my-helper-2-488419 scheduler jobs list --location=europe-centra
 ```
 
 **Osobny krok: `mh-sms-reminders` przy bramce bety, decyzja właściciela.**
-Nie razem z zadaniami porządkowymi. Najpierw warunek niżej („Warunek przed
-`--resume mh-sms-reminders`”), potem:
+Nie razem z zadaniami porządkowymi. Dziś `--resume mh-sms-reminders` kończy
+się kodem 2 przed gcloud: zadanie jest w tabeli `PAUSED` do czasu dostawcy
+JustSend i długu E-2 (cron ma czytać `smsMode` salonu — „jeden kanał na
+salon”). Po spełnieniu obu warunków: zmiana stanu w tabeli `JOBS` na `ENABLED`
+(osobny PR), warunek niżej („Warunek przed `--resume mh-sms-reminders`”), potem:
 
 ```bash
 set +x
