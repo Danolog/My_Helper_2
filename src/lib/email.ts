@@ -1,3 +1,4 @@
+import { isDemoSalon } from "@/lib/demo-salon";
 import { escapeHtml, safeHttpUrl } from "@/lib/escape-html";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
@@ -28,7 +29,12 @@ export interface EmailResult {
   success: boolean;
   notificationId?: string | undefined;
   error?: string | undefined;
+  /** Wysyłka świadomie pominięta (salon demonstracyjny) — nie błąd do ponawiania. */
+  skipped?: "demo_salon" | undefined;
 }
+
+/** Kod wyniku dla salonu demonstracyjnego (`isDemoSalon`) — e-mail celowo nie wychodzi. */
+export const EMAIL_DEMO_SALON_ERROR = "demo_salon";
 
 const RESEND_URL = "https://api.resend.com/emails";
 const DEFAULT_FROM = "MyHelper <onboarding@resend.dev>";
@@ -212,8 +218,17 @@ async function saveFailedNotification(msg: EmailMessage): Promise<void> {
  *
  * When `salonId` is provided, the send is saved to the notifications table:
  * status "sent" on success, "failed" on any error.
+ *
+ * Salon demonstracyjny (`isDemoSalon(salonId)`): nic nie wychodzi i nic nie
+ * jest zapisywane, tylko log. E-maile konta (weryfikacja, reset hasła) idą bez
+ * `salonId`, więc właścicielka demo dostaje je normalnie.
  */
 export async function sendEmail(msg: EmailMessage): Promise<EmailResult> {
+  if (isDemoSalon(msg.salonId)) {
+    logger.info("Email skipped: demo salon", { salonId: msg.salonId });
+    return { success: false, error: EMAIL_DEMO_SALON_ERROR, skipped: "demo_salon" };
+  }
+
   if (!EMAIL_REGEX.test(msg.to)) {
     logger.warn("Invalid email address", { to: maskEmailAddress(msg.to), salonId: msg.salonId });
     await saveFailedNotification(msg);

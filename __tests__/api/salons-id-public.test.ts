@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // vi.mock niżej jest hoistowany przez vitest — trasa importuje już atrapy.
 import { GET, PUT } from "@/app/api/salons/[id]/route";
 import { requireAuth } from "@/lib/auth-middleware";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { forSalon } from "@/lib/server/repository";
 import {
   cacheConfigs,
@@ -524,5 +525,47 @@ describe("PUT /api/salons/[id]", () => {
       keyParts: ["salon-detail"],
       options: { revalidate: 30, tags: ["salon-detail"] },
     });
+  });
+});
+
+/**
+ * Salon demo: opinie są zmyślone (seed), więc publiczny katalog salonu nie
+ * czyta ich nigdy — także przy odmrożonym module opinii (recenzja #653, M-R1).
+ */
+describe("GET /api/salons/[id] — salon demo, moduł opinii odmrożony", () => {
+  const DEMO_EMP = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+    resetFixture({
+      salons: [salonRow(DEMO_SALON_ID, "demo-owner", "Demo"), salonRow(SALON_A, OWNER_A, "SalonA")],
+      services: [serviceRow(SVC_A, SALON_A, "Strzyżenie A")],
+      employees: [employeeRow(DEMO_EMP, DEMO_SALON_ID, "Lena"), employeeRow(EMP_A, SALON_A, "Anna")],
+      reviews: [
+        { id: "d1", salonId: DEMO_SALON_ID, employeeId: DEMO_EMP, rating: 5, status: "approved" },
+        { id: "d2", salonId: DEMO_SALON_ID, employeeId: DEMO_EMP, rating: 4, status: "approved" },
+        { id: "r1", salonId: SALON_A, employeeId: EMP_A, rating: 5, status: "approved" },
+      ],
+    });
+    frozenState.unfreezeReviews = true;
+  });
+
+  it("200 — salon demo bez ocen salonu i pracownic, bez zapytań do opinii", async () => {
+    const res = await get(DEMO_SALON_ID);
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.averageRating).toBeNull();
+    expect(body.data.employees).toHaveLength(1);
+    expect(body.data.employees[0]).toMatchObject({ id: DEMO_EMP, averageRating: null, reviewCount: 0 });
+    expect(selectCalls.filter((c) => c.table === "reviews")).toEqual([]);
+  });
+
+  it("kontrola: zwykły salon przy tym samym stanie modułu dostaje oceny", async () => {
+    const body = await (await get(SALON_A)).json();
+
+    expect(body.data.averageRating).toBe(5);
+    expect(body.data.employees[0]).toMatchObject({ id: EMP_A, averageRating: 5, reviewCount: 1 });
   });
 });

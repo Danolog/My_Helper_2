@@ -17,7 +17,8 @@
  * - `services`: liczba aktywnych usług na salon;
  * - `reviews`: średnia ocena i liczba opinii `approved` na salon — tylko gdy
  *   moduł opinii nie jest zamrożony; zamrożony = bez zapytania, ocena null
- *   i liczba opinii 0;
+ *   i liczba opinii 0. Salon demo (`isDemoSalon`) nigdy nie wchodzi do
+ *   zapytania o opinie (opinie zmyślone), więc ma ocenę null i 0 opinii;
  * - krótkie adresy: `findPublicSalonIdBySlug` czyta samo `salons.id`, a dla
  *   dawnego adresu samo `salon_slug_history.salon_id`; `pickFreeSalonSlug`
  *   samą kolumnę `slug` z `salons` i z `salon_slug_history`.
@@ -28,6 +29,7 @@
  * Błąd bazy propaguje do wołającego.
  */
 import { and, avg, count, eq, inArray, isNotNull, like, ne, or } from "drizzle-orm";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { isModuleFrozen } from "@/lib/features";
 import { isValidSalonSlug, pickAvailableSalonSlug } from "@/lib/salon-slug";
 import { reviews, salonSlugHistory, salons, services } from "@/lib/schema";
@@ -86,7 +88,9 @@ export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[
     .where(and(inArray(services.salonId, salonIds), eq(services.isActive, true)))
     .groupBy(services.salonId);
 
-  const reviewStats = isModuleFrozen("reviews")
+  // Salon demo poza zapytaniem o opinie, niezależnie od modułu opinii.
+  const reviewSalonIds = salonIds.filter((id) => !isDemoSalon(id));
+  const reviewStats = isModuleFrozen("reviews") || reviewSalonIds.length === 0
     ? []
     : await dbSystem
         .select({
@@ -95,7 +99,7 @@ export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[
           reviewCount: count(reviews.id),
         })
         .from(reviews)
-        .where(and(inArray(reviews.salonId, salonIds), eq(reviews.status, "approved")))
+        .where(and(inArray(reviews.salonId, reviewSalonIds), eq(reviews.status, "approved")))
         .groupBy(reviews.salonId);
 
   const serviceCountMap = new Map(serviceCounts.map((sc) => [sc.salonId, Number(sc.serviceCount)]));

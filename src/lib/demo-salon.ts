@@ -1,0 +1,27 @@
+/**
+ * Salon demonstracyjny: jeden salon na produkcji o stałym id, z danymi
+ * przykładowymi (seed w `scripts/seed-demo.ts`). Pokazujemy go właścicielkom
+ * salonów i daje asystentowi AI historię do odpowiedzi.
+ *
+ * Jedyne źródło id salonu demo dla aplikacji i skryptów
+ * (`scripts/seed-demo-constants.ts` je stąd re-eksportuje). Bez kolumny w bazie
+ * i bez migracji: salon demo to zwykły salon rozpoznawany po id.
+ *
+ * Co aplikacja robi inaczej dla salonu demo (`isDemoSalon`):
+ * - `sendSms`, `sendEmail` i `sendPushNotification` niczego nie wysyłają
+ *   i nie zapisują w `notifications` (dane demo są fikcyjne, a obca
+ *   rezerwacja w demo mogła podać prawdziwy numer lub adres);
+ * - publiczne odczyty opinii (`/api/salons/[id]`, profil pracownika, lista
+ *   salonów w `catalog.ts`) pomijają opinie demo niezależnie od modułu opinii:
+ *   opinie demo są zmyślone, a panel i AI czytają je normalnie.
+ *
+ * Moduł bez importów i efektów ubocznych: importują go skrypty seeda i spec
+ * Playwrighta.
+ */
+
+export const DEMO_SALON_ID = "00000000-0000-4000-8000-d00000000001";
+
+/** Czy to salon demonstracyjny. Puste lub brakujące id to nie salon demo. */
+export function isDemoSalon(salonId: string | null | undefined): boolean {
+  return salonId === DEMO_SALON_ID;
+}

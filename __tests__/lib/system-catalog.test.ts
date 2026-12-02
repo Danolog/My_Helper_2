@@ -96,6 +96,7 @@ vi.mock("@/lib/features", async (importOriginal) => {
   };
 });
 
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { findPublicSalonIdBySlug, listPublicSalonCatalog, pickFreeSalonSlug } from "@/lib/server/system/catalog";
 
 const node = (type: string, ...args: unknown[]) => ({ type, args });
@@ -125,6 +126,40 @@ describe("listPublicSalonCatalog — moduł opinii zamrożony", () => {
     expect(list).toEqual([
       { ...salon(SALON_A, "A"), serviceCount: 2, averageRating: null, reviewCount: 0 },
     ]);
+  });
+});
+
+/**
+ * Salon demo: opinie są zmyślone (seed), więc lista salonów nie liczy ich
+ * nigdy — także przy odmrożonym module opinii (recenzja #653, M-R1).
+ */
+describe("listPublicSalonCatalog — salon demo, moduł opinii odmrożony", () => {
+  it("salon demo poza zapytaniem o opinie; ocena null i 0 opinii", async () => {
+    results.push(
+      [salon(DEMO_SALON_ID, "Demo"), salon(SALON_A, "A")],
+      [{ salonId: DEMO_SALON_ID, serviceCount: 15 }],
+      [{ salonId: SALON_A, averageRating: "5", reviewCount: "1" }]
+    );
+
+    const list = await listPublicSalonCatalog();
+
+    expect(queries[2]!.table).toBe("reviews");
+    expect(queries[2]!.where).toEqual(
+      node("and", node("inArray", "reviews.salonId", [SALON_A]), node("eq", "reviews.status", "approved"))
+    );
+    expect(list).toEqual([
+      { ...salon(DEMO_SALON_ID, "Demo"), serviceCount: 15, averageRating: null, reviewCount: 0 },
+      { ...salon(SALON_A, "A"), serviceCount: 0, averageRating: 5, reviewCount: 1 },
+    ]);
+  });
+
+  it("sam salon demo na liście → bez zapytania o opinie", async () => {
+    results.push([salon(DEMO_SALON_ID, "Demo")], [{ salonId: DEMO_SALON_ID, serviceCount: 15 }]);
+
+    const list = await listPublicSalonCatalog();
+
+    expect(queries.map((q) => q.table)).toEqual(["salons", "services"]);
+    expect(list).toEqual([{ ...salon(DEMO_SALON_ID, "Demo"), serviceCount: 15, averageRating: null, reviewCount: 0 }]);
   });
 });
 

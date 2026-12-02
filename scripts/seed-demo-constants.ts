@@ -7,7 +7,9 @@
  * Playwrighta może go importować — w odróżnieniu od samego seeda.
  */
 
-export const DEMO_SALON_ID = "00000000-0000-4000-8000-d00000000001";
+// Id salonu demo żyje w aplikacji (`isDemoSalon` wyłącza dla niego wysyłki
+// i publiczne opinie); skrypty biorą je stamtąd, żeby było jedno źródło.
+export { DEMO_SALON_ID } from "../src/lib/demo-salon";
 export const DEMO_SALON_NAME = "Pracownia Urody Lena";
 export const DEMO_SALON_SLUG = "pracownia-urody-lena";
 export const DEMO_OWNER_EMAIL = "demo-zrzuty@example.com";

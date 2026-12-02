@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq, and, avg, count, desc } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
+import { isDemoSalon } from "@/lib/demo-salon";
 import { isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import {
@@ -87,7 +88,8 @@ export async function GET(
         );
 
       // Moduł opinii zamrożony — bez ocen i opinii na profilu (bez zapytań).
-      const reviewsFrozen = isModuleFrozen("reviews");
+      // Salon demo: opinie zmyślone, więc publicznie nigdy, niezależnie od modułu.
+      const reviewsFrozen = isModuleFrozen("reviews") || isDemoSalon(salonId);
 
       // Get rating stats
       const [ratingStats] = reviewsFrozen
