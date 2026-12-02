@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
+import { isForeignAppointment } from "@/lib/appointment-access";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
-import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { depositVariantFor } from "@/lib/salon-cancellation";
 import { appointments, clients, depositPayments, employees, services } from "@/lib/schema";
+import { getSalonContext } from "@/lib/salon-context";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/appointments/[id]/cancel-info - Get cancellation policy details for an appointment
 export async function GET(
@@ -15,14 +16,17 @@ export async function GET(
     const authResult = await requireAuth();
     if (isAuthError(authResult)) return authResult;
 
-    const salonId = await getUserSalonId();
-    if (!salonId) {
+    // Kontekst z rolą: pracownik widzi tylko własne wizyty (ta sama reguła co
+    // GET /api/appointments/[id]).
+    const ctx = await getSalonContext();
+    if (!ctx) {
       return NextResponse.json(
         { success: false, error: "Salon not found" },
         { status: 404 }
       );
     }
 
+    const salonId = ctx.salonId;
     const { id } = await params;
 
     const [result, paidPayments] = await forSalon(salonId).raw(async (tx) => [
@@ -52,7 +56,9 @@ export async function GET(
     ] as const);
 
     const row = result[0];
-    if (!row) {
+    // Cudza wizyta pracownika (także konto bez rekordu employees) = ta sama
+    // odpowiedź co nieistniejąca, zanim trafią tu dane klienta lub gościa.
+    if (!row || isForeignAppointment(ctx, row.appointment.employeeId)) {
       return NextResponse.json(
         { success: false, error: "Appointment not found" },
         { status: 404 }
