@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CreditCard, MessageSquare, Smartphone, Save, CheckCircle } from "lucide-react";
+import { Bell, CreditCard, MessageSquare, Save, CheckCircle } from "lucide-react";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -21,7 +21,7 @@ const SMS_MODE_OPTIONS: { value: SmsMode; label: string; description: string }[]
     value: "phone",
     label: "Z telefonu salonu",
     description:
-      "Aplikacja przygotuje treść SMS-a do wizyty, a Ty wyślesz go ze swojego telefonu jak zwykłą wiadomość. MyHelper nie pobiera za to opłat, SMS rozlicza Twój operator.",
+      "Aplikacja przygotuje treść SMS-a do wizyty, a Ty wyślesz go ze swojego telefonu jak zwykłą wiadomość. Klient zobaczy numer, z którego wysyłasz, i może na niego odpisać lub zadzwonić. Jeśli nie chcesz pokazywać prywatnego numeru, wysyłaj z telefonu salonu. MyHelper nie pobiera za to opłat, SMS rozlicza Twój operator.",
   },
 ];
 
@@ -61,24 +61,7 @@ export function NotificationTypeSettings({
         Wybierz jakie kanały powiadomień maja być aktywne dla Twojego salonu.
       </p>
       <div className="space-y-4">
-        {/* SMS Reminders */}
-        <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
-          <div className="flex items-center gap-3">
-            <Smartphone className="w-5 h-5 text-info" />
-            <div>
-              <div className="font-medium">Przypomnienia SMS</div>
-              <div className="text-sm text-muted-foreground">
-                Wysyłaj SMS z przypomnieniem 1h przed wizyta
-              </div>
-            </div>
-          </div>
-          <Switch
-            checked={channelSettings.smsReminders}
-            onCheckedChange={(checked) =>
-              onChannelChange((prev) => ({ ...prev, smsReminders: checked }))
-            }
-          />
-        </div>
+        {/* Przełącznik smsReminders ukryty: cron SMS 1h go nie czyta, a wysyłka przez MyHelper jest niedostępna (regulamin pkt 3, 12.4). Wraca razem z wysyłką przez dostawcę i podpięciem pod findDueSmsReminders. */}
         {/* Push Reminders */}
         {pushEnabled && (
           <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-900 rounded-lg border">
@@ -132,8 +115,8 @@ export function NotificationTypeSettings({
           <div>
             <div className="font-medium">SMS do klientów</div>
             <div className="text-sm text-muted-foreground">
-              Wiadomości o wizytach, np. przypomnienie dzień przed, wysyłasz ze
-              swojego telefonu.
+              Możesz wysyłać klientom wiadomości o wizytach, np. przypomnienie dzień
+              przed, ze swojego telefonu.
             </div>
           </div>
         </div>

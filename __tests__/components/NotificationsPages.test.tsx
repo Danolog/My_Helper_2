@@ -141,9 +141,10 @@ describe("Ustawienia powiadomień (/dashboard/settings/notifications)", () => {
     expect(await screen.findByTestId("notification-channels-settings")).toBeInTheDocument();
 
     // Rdzeń zostaje.
-    expect(screen.getByText("Przypomnienia SMS")).toBeInTheDocument();
+    // Stary przełącznik smsReminders jest ukryty (cron SMS 1h go nie czyta).
+    expect(screen.queryByText("Przypomnienia SMS")).toBeNull();
     expect(screen.getByText("Potwierdzenia płatności")).toBeInTheDocument();
-    expect(screen.getAllByRole("switch")).toHaveLength(2);
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
 
     expect(screen.queryByText("Powiadomienia Push")).not.toBeInTheDocument();
     expect(screen.queryByTestId("birthday-gift-settings")).not.toBeInTheDocument();
@@ -178,6 +179,12 @@ describe("Ustawienia powiadomień — tryb SMS do klientów", () => {
     expect(section.textContent).toMatch(/przez MyHelper jest obecnie niedostępna/);
     // Żadne zdanie typu „MyHelper wyśle / wysyła SMS”.
     expect(section.textContent).not.toMatch(/MyHelper (wy)?śle|MyHelper wysyła|wyślemy/i);
+    // Strażnik na całym bloku kanałów: stary przełącznik obiecywał wysyłkę.
+    const channels = screen.getByTestId("notification-channels-settings");
+    expect(channels.textContent).not.toMatch(/Wysyłaj SMS/i);
+    expect(channels.textContent).not.toMatch(/MyHelper (wy)?śle/i);
+    // Przejrzystość: właściciel wie, że klient zobaczy jego numer.
+    expect(section.textContent).toContain("Klient zobaczy numer, z którego wysyłasz");
   });
 
   it("zapisany tryb „phone” → zaznaczona opcja telefonu salonu", async () => {
