@@ -8,6 +8,7 @@ import {
   overlapsRange,
 } from "@/lib/appointment-overlap";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { depositGuardResponse } from "@/lib/deposit-guard";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
@@ -231,6 +232,14 @@ export async function POST(request: Request) {
       // zostaje jawne (nie !!staffCtx), żeby wyjątek od zadatku (#63) nie
       // zależał od tego, że 403 wyżej zawsze wyprzedza tę linię.
       isStaff = staffCtx?.salonId === salonId;
+    }
+
+    // Salon demo nie przyjmuje rezerwacji gości ani klientów portalu: obca
+    // osoba zostawiłaby imię i numer w kartotece pokazywanej innym salonom.
+    // Personel salonu demo (panel) dodaje wizyty normalnie. Przed odczytem
+    // i zapisem danych salonu.
+    if (!isStaff && isDemoSalon(salonId)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
     }
 
     // bookedByUserId WYLACZNIE z sesji (null dla goscia). Wartosc z body jest

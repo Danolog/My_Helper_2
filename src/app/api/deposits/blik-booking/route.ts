@@ -6,6 +6,7 @@ import {
   isAppointmentSlotTaken,
   overlapsRange,
 } from "@/lib/appointment-overlap";
+import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { calculateExpectedDeposit } from "@/lib/deposit-calculation";
 import {
   DEPOSIT_CHECK_UNAVAILABLE_MESSAGE,
@@ -427,6 +428,13 @@ export async function POST(request: Request) {
     // nie podpinają kartoteki klienta — opisują go pola guest*.
     const staffCtx = session ? await getSalonContext() : null;
     const isSalonStaff = staffCtx?.salonId === salonId;
+
+    // Salon demo: rezerwacja z zadatkiem tylko z panelu salonu demo (jak
+    // w POST /api/appointments). Przed odczytem danych salonu i zapisem.
+    if (!isSalonStaff && isDemoSalon(salonId)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
+    }
+
     const clientId: string | null = isSalonStaff && bodyClientId ? bodyClientId : null;
     if (!isSalonStaff && bodyClientId) {
       logger.warn("[BlikBooking API] Ignored client-supplied clientId (non-staff booking)", { salonId });

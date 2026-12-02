@@ -107,6 +107,7 @@ vi.mock("@/lib/features", async (orig) => ({
 }));
 
 import { POST } from "@/app/api/deposits/create-session/route";
+import { DEMO_SALON_BOOKING_MESSAGE, DEMO_SALON_CODE, DEMO_SALON_ID } from "@/lib/demo-salon";
 
 const body = {
   salonId: SALON,
@@ -255,5 +256,73 @@ describe("POST /api/deposits/create-session: referencje salonu", () => {
       .flatMap(([q]) => (q as { queryChunks?: unknown[] }).queryChunks ?? [])
       .filter((c) => typeof c === "string" && /^[0-9a-f-]{36}$/.test(c));
     expect(new Set(rlsSalon)).toEqual(new Set([SALON]));
+  });
+});
+
+describe("POST /api/deposits/create-session: salon demonstracyjny (409 DEMO_SALON)", () => {
+  beforeEach(() => {
+    vi.stubEnv("ALLOW_PAYMENT_SIMULATION", "1");
+    h.routeRows.length = 0;
+    h.refRows.length = 0;
+    h.insertedValues.length = 0;
+    h.tx.select.mockClear();
+    h.db.select.mockClear();
+    h.calcDeposit.mockReset();
+    h.calcDeposit.mockResolvedValue({ ok: true, required: true, amount: 50, serviceName: "Strzyzenie" });
+  });
+
+  function expectNothingTouched() {
+    expect(h.tx.select).not.toHaveBeenCalled();
+    expect(h.db.select).not.toHaveBeenCalled();
+    expect(h.calcDeposit).not.toHaveBeenCalled();
+    expect(h.insertedValues).toEqual([]);
+  }
+
+  it("gość → 409 DEMO_SALON, bez refów, wyliczenia, Stripe i zapisu", async () => {
+    asGuest();
+
+    const { status, body: json } = await parseResponse(await post({ salonId: DEMO_SALON_ID }));
+
+    expect(status).toBe(409);
+    expect(json).toEqual({ success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_BOOKING_MESSAGE });
+    expectNothingTouched();
+  });
+
+  it("klient portalu → 409 DEMO_SALON", async () => {
+    asPortalClient();
+
+    const res = await post({ salonId: DEMO_SALON_ID });
+
+    expect(res.status).toBe(409);
+    expectNothingTouched();
+  });
+
+  it("personel innego salonu → 409 DEMO_SALON", async () => {
+    asStaffOf(OTHER_SALON);
+
+    const res = await post({ salonId: DEMO_SALON_ID });
+
+    expect(res.status).toBe(409);
+    expectNothingTouched();
+  });
+
+  it("personel salonu demo → 201, wizyta z zadatkiem w salonie demo", async () => {
+    asStaffOf(DEMO_SALON_ID);
+    h.refRows.push([{ id: EMPLOYEE }], [{ id: SERVICE }]);
+
+    const res = await post({ salonId: DEMO_SALON_ID });
+
+    expect(res.status).toBe(201);
+    expect(appointmentInsert()?.salonId).toBe(DEMO_SALON_ID);
+  });
+
+  it("kontrola: gość w zwykłym salonie → 201 jak dotąd", async () => {
+    asGuest();
+    h.refRows.push([{ id: EMPLOYEE }], [{ id: SERVICE }]);
+
+    const res = await post();
+
+    expect(res.status).toBe(201);
+    expect(appointmentInsert()?.salonId).toBe(SALON);
   });
 });

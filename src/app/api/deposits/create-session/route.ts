@@ -10,6 +10,7 @@ import {
 } from "@/lib/appointment-overlap";
 // ADR-001 sekcja 4: publiczna ścieżka rezerwacji gościa (brak sesji właściciela salonu) — świadomie surowe db
 import { db } from "@/lib/db";
+import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { calculateExpectedDeposit } from "@/lib/deposit-calculation";
 import {
   DEPOSIT_CHECK_UNAVAILABLE_MESSAGE,
@@ -223,6 +224,13 @@ export async function POST(request: Request) {
     // Wczesniej wystarczylo znac id klienta salonu, by podpiac jego kartoteke.
     const staffCtx = session ? await getSalonContext() : null;
     const isSalonStaff = staffCtx?.salonId === salonId;
+
+    // Salon demo: sesja płatności tylko z panelu salonu demo (jak
+    // w POST /api/appointments). Przed odczytem danych salonu i zapisem.
+    if (!isSalonStaff && isDemoSalon(salonId)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
+    }
+
     const clientId: string | null = isSalonStaff && bodyClientId ? bodyClientId : null;
     if (!isSalonStaff && bodyClientId) {
       logger.warn("[Deposits API] Ignored client-supplied clientId (non-staff booking)", { salonId });

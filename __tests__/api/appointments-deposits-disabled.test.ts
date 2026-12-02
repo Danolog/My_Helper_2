@@ -12,8 +12,9 @@
  *
  * Kody: 201 (gość, klient portalu z flagą), 400 (walidacja, brak usługi),
  * 401 nie dotyczy (trasa publiczna — gość), 403 (personel innego salonu),
- * 404 (usługa nieaktywna/usunięta, wariant), 409 (kolizja), 503 (błąd odczytu
- * usługi przy wyliczeniu).
+ * 404 (usługa nieaktywna/usunięta, wariant), 409 (kolizja; salon demo
+ * `DEMO_SALON` dla gościa i klienta portalu), 503 (błąd odczytu usługi przy
+ * wyliczeniu).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockRequest, parseResponse, createChainMock } from "./helpers";
@@ -86,6 +87,7 @@ vi.mock("@/lib/salon-refs", () => ({ assertSalonRefs: (...a: unknown[]) => h.ref
 vi.mock("@/lib/sms", () => ({ sendBookingConfirmationSms: (...a: unknown[]) => h.sms(...a) }));
 
 import { POST } from "@/app/api/appointments/route";
+import { DEMO_SALON_BOOKING_MESSAGE, DEMO_SALON_CODE, DEMO_SALON_ID } from "@/lib/demo-salon";
 import { isDepositEnabled } from "@/lib/features";
 import { clients, depositPayments, promotions, serviceVariants, services } from "@/lib/schema";
 
@@ -275,5 +277,94 @@ describe("POST /api/appointments — zadatek wyłączony, ścieżki błędu", ()
     expect(res.status).toBe(409);
     expect(h.readFrom).toContain(services);
     expect(h.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/appointments — salon demonstracyjny (409 DEMO_SALON)", () => {
+  const DEMO_REFUSAL = { success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_BOOKING_MESSAGE };
+
+  it("gość → 409 DEMO_SALON, bez sprawdzania refów, bez odczytu i bez zapisu", async () => {
+    const { status, body: json } = await parseResponse(await post(body({ ...GUEST, salonId: DEMO_SALON_ID })));
+
+    expect(status).toBe(409);
+    expect(json).toEqual(DEMO_REFUSAL);
+    expect(h.refs).not.toHaveBeenCalled();
+    expect(h.readFrom).toEqual([]);
+    expect(h.insert).not.toHaveBeenCalled();
+    expect(h.sms).not.toHaveBeenCalled();
+  });
+
+  it("id salonu demo wielkimi literami → też 409 (Postgres porówna uuid bez wielkości liter)", async () => {
+    const res = await post(body({ ...GUEST, salonId: DEMO_SALON_ID.toUpperCase() }));
+
+    expect(res.status).toBe(409);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["w klamrach", `{${DEMO_SALON_ID.toUpperCase()}}`],
+    ["32 znaki bez myślników", DEMO_SALON_ID.replace(/-/g, "")],
+  ])("id salonu demo %s → też 409 (Postgres przyjmuje ten zapis uuid)", async (_label, salonId) => {
+    const { status, body: json } = await parseResponse(await post(body({ ...GUEST, salonId })));
+
+    expect(status).toBe(409);
+    expect(json).toEqual(DEMO_REFUSAL);
+    expect(h.readFrom).toEqual([]);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it("klient portalu (sesja bez salonu) → 409 DEMO_SALON, bez zapisu", async () => {
+    h.session.mockResolvedValue(PORTAL_CLIENT);
+
+    const { status, body: json } = await parseResponse(await post(body({ salonId: DEMO_SALON_ID })));
+
+    expect(status).toBe(409);
+    expect(json).toEqual(DEMO_REFUSAL);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it("gość z błędnymi danymi w salonie demo → nadal 400 z walidacji schematu", async () => {
+    const res = await post(body({ ...GUEST, salonId: DEMO_SALON_ID, employeeId: undefined }));
+
+    expect(res.status).toBe(400);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it("personel innego salonu wysyłający do salonu demo → 403 (przed blokadą demo)", async () => {
+    h.session.mockResolvedValue(STAFF_OTHER);
+    h.salonCtx.mockResolvedValue({ salonId: OTHER_SALON, role: "owner" });
+
+    const res = await post(body({ salonId: DEMO_SALON_ID }));
+
+    expect(res.status).toBe(403);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it("właścicielka salonu demo z panelu → 201, wizyta zapisana w salonie demo", async () => {
+    h.session.mockResolvedValue({ user: { id: "u-demo-owner", email: "demo@test.pl", emailVerified: true } });
+    h.salonCtx.mockResolvedValue({ salonId: DEMO_SALON_ID, role: "owner" });
+
+    const res = await post(body({ salonId: DEMO_SALON_ID }));
+
+    expect(res.status).toBe(201);
+    expect(h.insert).toHaveBeenCalledTimes(1);
+    expect(inserted()).toMatchObject({ salonId: DEMO_SALON_ID, bookedByUserId: null });
+  });
+
+  it("pracownica salonu demo z panelu → 201", async () => {
+    h.session.mockResolvedValue({ user: { id: "u-demo-emp", email: "emp@test.pl", emailVerified: true } });
+    h.salonCtx.mockResolvedValue({ salonId: DEMO_SALON_ID, role: "employee" });
+
+    const res = await post(body({ salonId: DEMO_SALON_ID }));
+
+    expect(res.status).toBe(201);
+    expect(h.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it("kontrola: gość w zwykłym salonie → 201 jak dotąd", async () => {
+    const res = await post(body(GUEST));
+
+    expect(res.status).toBe(201);
+    expect(h.insert).toHaveBeenCalledTimes(1);
   });
 });

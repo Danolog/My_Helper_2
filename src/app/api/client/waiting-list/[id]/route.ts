@@ -6,6 +6,7 @@ import { ONLINE_BOOKING_UNAVAILABLE_CODE } from "@/lib/client-block";
 import { verifiedClientMatchEmail } from "@/lib/client-match";
 // ADR-001: ścieżka user-scoped (nie salon-scoped) — świadomie surowe db
 import { db } from "@/lib/db";
+import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import { waitingList, clients } from "@/lib/schema";
@@ -82,6 +83,12 @@ export async function POST(
         },
         { status: 409 }
       );
+    }
+
+    // Salon demo: przyjęcie terminu zapisuje albo przenosi wizytę, więc go
+    // nie przyjmujemy. Odrzucenie oferty niczego nie tworzy i przechodzi.
+    if (accepted && isDemoSalon(entry.entry.salonId)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
     }
 
     // Przyjęcie terminu, które tworzy NOWĄ wizytę (wpis bez powiązanej

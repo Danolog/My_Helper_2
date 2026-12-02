@@ -54,7 +54,14 @@ vi.mock("@/lib/features", async (importOriginal) => {
 });
 
 import { DEMO_SALON_ID as SCRIPTS_DEMO_SALON_ID } from "../../scripts/seed-demo-constants";
-import { DEMO_SALON_ID, isDemoSalon } from "@/lib/demo-salon";
+import {
+  DEMO_SALON_BOOKING_MESSAGE,
+  DEMO_SALON_CODE,
+  DEMO_SALON_ID,
+  DEMO_SALON_REVIEW_MESSAGE,
+  demoSalonRefusal,
+  isDemoSalon,
+} from "@/lib/demo-salon";
 import { EMAIL_DEMO_SALON_ERROR, sendEmail, sendPasswordResetEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { PUSH_DEMO_SALON_ERROR, sendAppointmentReminderPush } from "@/lib/push";
@@ -234,5 +241,49 @@ describe("Push — salon demo", () => {
 
     expect(result.success).toBe(true);
     expect(h.webpushSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("demoSalonRefusal — treść 409 dla publicznych zapisów w salonie demo", () => {
+  it("domyślnie komunikat o rezerwacjach, kod DEMO_SALON", () => {
+    expect(demoSalonRefusal()).toEqual({
+      success: false,
+      code: "DEMO_SALON",
+      error: DEMO_SALON_BOOKING_MESSAGE,
+    });
+  });
+
+  it("z własnym komunikatem (opinie)", () => {
+    expect(demoSalonRefusal(DEMO_SALON_REVIEW_MESSAGE)).toEqual({
+      success: false,
+      code: DEMO_SALON_CODE,
+      error: DEMO_SALON_REVIEW_MESSAGE,
+    });
+  });
+});
+
+describe("isDemoSalon — zapisy uuid, które przyjmuje Postgres", () => {
+  const compact = DEMO_SALON_ID.replace(/-/g, "");
+
+  it.each([
+    ["w klamrach", `{${DEMO_SALON_ID}}`],
+    ["w klamrach, wielkimi literami", `{${DEMO_SALON_ID.toUpperCase()}}`],
+    ["32 znaki bez myślników", compact],
+    ["32 znaki bez myślników, wielkimi literami", compact.toUpperCase()],
+    ["myślniki co 4 znaki", compact.match(/.{4}/g)!.join("-")],
+    ["klamry bez myślników", `{${compact}}`],
+    ["spacje na brzegach", ` ${DEMO_SALON_ID} `],
+  ])("%s → salon demo", (_label, id) => {
+    expect(isDemoSalon(id)).toBe(true);
+  });
+
+  it.each([
+    ["inny salon w klamrach", `{${OTHER_SALON_ID}}`],
+    ["inny salon bez myślników", OTHER_SALON_ID.replace(/-/g, "")],
+    ["o jeden znak krótszy", compact.slice(0, -1)],
+    ["o jeden znak dłuższy", compact + "1"],
+    ["same klamry i myślniki", "{-}"],
+  ])("%s → nie salon demo", (_label, id) => {
+    expect(isDemoSalon(id)).toBe(false);
   });
 });

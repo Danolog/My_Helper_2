@@ -14,7 +14,8 @@
  *
  * Kody: 400 (brak zadatku, walidacja, termin w przeszłości, gość bez telefonu,
  * obce refy), 401/403 nie dotyczą (trasa publiczna), 404 (usługa nieaktywna
- * albo usunięta, wariant), 429 (limit IP), 503 (błąd odczytu usługi).
+ * albo usunięta, wariant), 409 (salon demo, `DEMO_SALON`), 429 (limit IP),
+ * 503 (błąd odczytu usługi).
  */
 import { NextResponse } from "next/server";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -108,6 +109,7 @@ vi.mock("@/lib/sms", async (importOriginal) => ({
 }));
 
 import { POST } from "@/app/api/deposits/blik-booking/route";
+import { DEMO_SALON_BOOKING_MESSAGE, DEMO_SALON_CODE, DEMO_SALON_ID } from "@/lib/demo-salon";
 import { isBlikDepositFlow, isDepositEnabled } from "@/lib/features";
 import { appointments, clients, promotions, salons, serviceVariants, services } from "@/lib/schema";
 import { TEST_PHONE } from "@/lib/test-phone";
@@ -339,5 +341,55 @@ describe("POST /api/deposits/blik-booking — zadatek wyłączony, ścieżki bł
     expect(status).toBe(400);
     expect(json.error).toBe("Nieprawidlowe dane dla tego salonu");
     expect(h.readFrom).not.toContain(services);
+  });
+});
+
+describe("POST /api/deposits/blik-booking — salon demonstracyjny (409 DEMO_SALON)", () => {
+  it("gość → 409 DEMO_SALON przed refami, wyliczeniem i odczytem salonu", async () => {
+    const { status, body: json } = await parseResponse<Err>(await post(body({ salonId: DEMO_SALON_ID })));
+
+    expect(status).toBe(409);
+    expect(json).toEqual({ success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_BOOKING_MESSAGE });
+    expect(h.refs).not.toHaveBeenCalled();
+    expect(h.forSalon).not.toHaveBeenCalled();
+  });
+
+  it("klient portalu (sesja bez salonu) → 409 DEMO_SALON", async () => {
+    h.session.mockResolvedValue(PORTAL_CLIENT);
+
+    const { status, body: json } = await parseResponse<Err>(
+      await post(body({ salonId: DEMO_SALON_ID, guestName: undefined, guestPhone: undefined }))
+    );
+
+    expect(status).toBe(409);
+    expect(json.code).toBe(DEMO_SALON_CODE);
+    expect(h.forSalon).not.toHaveBeenCalled();
+  });
+
+  it("personel innego salonu → 409 DEMO_SALON (to nie personel salonu demo)", async () => {
+    h.session.mockResolvedValue({ user: { id: "u-other", email: "owner@inny.pl", emailVerified: true } });
+    h.salonCtx.mockResolvedValue({ salonId: SALON, role: "owner" });
+
+    const res = await post(body({ salonId: DEMO_SALON_ID }));
+
+    expect(res.status).toBe(409);
+    expect(h.forSalon).not.toHaveBeenCalled();
+  });
+
+  it("personel salonu demo → przechodzi blokadę demo (dziś 400 DEPOSIT_NOT_APPLICABLE jak w zwykłym salonie)", async () => {
+    h.session.mockResolvedValue({ user: { id: "u-demo", email: "demo@salon.pl", emailVerified: true } });
+    h.salonCtx.mockResolvedValue({ salonId: DEMO_SALON_ID, role: "owner" });
+
+    const { status, body: json } = await parseResponse<Err>(await post(body({ salonId: DEMO_SALON_ID })));
+
+    expect(status).toBe(400);
+    expect(json.code).toBe("DEPOSIT_NOT_APPLICABLE");
+    expect(h.refs).toHaveBeenCalledTimes(1);
+  });
+
+  it("gość bez telefonu w salonie demo → 400 z walidacji gościa (przed blokadą demo)", async () => {
+    const { status } = await parseResponse<Err>(await post(body({ salonId: DEMO_SALON_ID, guestPhone: undefined })));
+
+    expect(status).toBe(400);
   });
 });

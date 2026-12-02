@@ -82,6 +82,7 @@ vi.mock("@/lib/logger", () => ({
 
 import { GET, POST } from "@/app/api/client/appointments/[id]/review/route";
 import { isAuthError, requireAuth } from "@/lib/auth-middleware";
+import { DEMO_SALON_CODE, DEMO_SALON_ID, DEMO_SALON_REVIEW_MESSAGE } from "@/lib/demo-salon";
 
 const APPOINTMENT_ID = crypto.randomUUID();
 const completedAppointment = {
@@ -230,5 +231,32 @@ describe("POST /api/client/appointments/[id]/review — jedna opinia na wizytę"
     const { status, body } = await post({ rating: 5, comment: null });
     expect(status).toBe(500);
     expect(body).toEqual({ success: false, error: "Nie udało się dodać opinii" });
+  });
+});
+
+describe("POST /api/client/appointments/[id]/review — salon demonstracyjny (409 DEMO_SALON)", () => {
+  it("wizyta w salonie demo → 409 z komunikatem o opiniach, bez zapisu", async () => {
+    selectQueue = [[{ ...completedAppointment, salonId: DEMO_SALON_ID }], []];
+
+    const { status, body } = await post({ rating: 5, comment: "Prawdziwa opinia" });
+
+    expect(status).toBe(409);
+    expect(body).toEqual({ success: false, code: DEMO_SALON_CODE, error: DEMO_SALON_REVIEW_MESSAGE });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("cudza wizyta w salonie demo → 404 (blokada demo nie zdradza istnienia wizyty)", async () => {
+    selectQueue = [[]];
+
+    const { status } = await post({ rating: 5, comment: null });
+
+    expect(status).toBe(404);
+  });
+
+  it("kontrola: wizyta w zwykłym salonie → 200 jak dotąd", async () => {
+    const { status } = await post({ rating: 5, comment: null });
+
+    expect(status).toBe(200);
+    expect(mockInsertValues).toHaveBeenCalledTimes(1);
   });
 });

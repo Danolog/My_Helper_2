@@ -16,6 +16,7 @@ import type { ReactElement, ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardLayout from "@/app/dashboard/layout";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 
 const mocks = vi.hoisted(() => ({
   requireDashboardAccess: vi.fn(),
@@ -152,5 +153,37 @@ describe.each([
     expect(screen.queryByTestId("create-salon-prompt")).toBeNull();
     expect(screen.queryByRole("link", { name: /Jestem klientem/ })).toBeNull();
     expect(mocks.getSalonModules).toHaveBeenCalledWith("salon-1");
+  });
+});
+
+describe("salon demonstracyjny w panelu", () => {
+  beforeEach(() => {
+    mocks.requireDashboardAccess.mockResolvedValue({ session: SESSION, allowed: true, role: "owner" });
+  });
+
+  it.each(["owner", "employee"] as const)("%s salonu demo → pasek panelu nad podstroną", async (role) => {
+    mocks.requireDashboardAccess.mockResolvedValue({ session: SESSION, allowed: true, role });
+    mocks.getSalonContext.mockResolvedValue({ salonId: DEMO_SALON_ID, role });
+
+    await renderLayout("/dashboard");
+
+    expect(screen.getByTestId("demo-salon-banner")).toHaveAttribute("data-variant", "panel");
+    expect(screen.getByTestId("subpage")).toBeInTheDocument();
+  });
+
+  it("zwykły salon → bez paska demo", async () => {
+    mocks.getSalonContext.mockResolvedValue({ salonId: "salon-1", role: "owner" });
+
+    await renderLayout("/dashboard");
+
+    expect(screen.queryByTestId("demo-salon-banner")).toBeNull();
+  });
+
+  it("konto bez salonu → bez paska demo", async () => {
+    mocks.requireDashboardAccess.mockResolvedValue({ session: SESSION, allowed: false, role: null });
+
+    await renderLayout("/dashboard");
+
+    expect(screen.queryByTestId("demo-salon-banner")).toBeNull();
   });
 });

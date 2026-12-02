@@ -5,6 +5,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { verifiedClientMatchEmail } from "@/lib/client-match";
 // ADR-001: ścieżka user-scoped (nie salon-scoped) — świadomie surowe db
 import { db } from "@/lib/db";
+import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import {
@@ -144,6 +145,12 @@ export async function POST(request: Request) {
     }
     const { salonId, serviceId, preferredEmployeeId, preferredDate } = body;
 
+    // Salon demo: zapis na listę tworzy kartę klienta z e-mailem konta
+    // w kartotece pokazowej, a oferta z listy — wizytę. Przed odczytem salonu.
+    if (isDemoSalon(salonId)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
+    }
+
     const [salon] = await db
       .select()
       .from(salons)
@@ -155,6 +162,12 @@ export async function POST(request: Request) {
         { success: false, error: "Salon nie został znaleziony" },
         { status: 404 }
       );
+    }
+
+    // Druga linia: id z bazy, w postaci kanonicznej. salonId z body nie
+    // przechodzi walidacji formatu, a baza przyjmuje też inne zapisy uuid.
+    if (isDemoSalon(salon.id)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
     }
 
     // Zablokowany klient nie dołącza do listy: oferta z listy tworzy nową
