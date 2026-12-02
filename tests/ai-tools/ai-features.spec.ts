@@ -1,5 +1,10 @@
 import { test, expect } from '../fixtures';
 
+// Bramka AI: bez subskrypcji/trialu albo (salon z dostępem) przy zamkniętej fladze AI_IN_PLAN.
+// Teksty z src/lib/ai/access-message.ts i src/lib/ai/plan-ai-limits.ts (AI_DISABLED_MESSAGE).
+const AI_GATE_TEXT =
+  /Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego\.|Funkcje AI są obecnie wyłączone\./;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -108,7 +113,7 @@ test.describe('Flow 6: AI Tools', () => {
       const chatInput = page.locator(
         'textarea, input[type="text"][placeholder*="pytanie"], input[placeholder*="wpisz"], input[placeholder*="message"]'
       ).first();
-      const proGate = page.getByText('Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.');
+      const proGate = page.getByText(AI_GATE_TEXT);
 
       await expect(
         chatInput.or(proGate).first()
@@ -127,7 +132,7 @@ test.describe('Flow 6: AI Tools', () => {
       // Should either show chat (AI access) or the gate message (no AI access)
       await expect(
         page.getByText(/czat|chat/i).first()
-          .or(page.getByText('Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.'))
+          .or(page.getByText(AI_GATE_TEXT))
           .first()
       ).toBeVisible({ timeout: 5000 });
     });
