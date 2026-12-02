@@ -27,6 +27,7 @@ import type {
 } from "@/components/appointments/detail";
 // Wprost z pliku, nie z indeksu: przycisk ma własną logikę widoczności (rola, status, dzień wizyty).
 import { NoShowButton } from "@/components/appointments/detail/no-show-button";
+import { SendSmsFromPhoneCard } from "@/components/appointments/send-sms-from-phone";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
@@ -275,6 +276,9 @@ export default function AppointmentDetailPage() {
       />
 
       <AppointmentInfoCard appointment={appointment} />
+
+      {/* SMS z telefonu salonu: karta sama się ukrywa przy trybie „off”. */}
+      <SendSmsFromPhoneCard appointment={appointment} />
 
       <AppointmentRefundStatus
         appointment={appointment}

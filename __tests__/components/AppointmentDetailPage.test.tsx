@@ -252,3 +252,53 @@ describe("AppointmentDetailPage — wizyty nie ma po zapisie w oknie edycji", ()
     expect(fetchedUrls().filter((u) => u === "/api/appointments/appt-1")).toHaveLength(appointmentFetches);
   });
 });
+
+describe("AppointmentDetailPage — SMS z telefonu salonu", () => {
+  const SCHEDULED = {
+    ...APPOINTMENT,
+    employeeId: "emp-1",
+    status: "scheduled",
+    client: { id: "c-1", firstName: "Anna", lastName: "Nowak", phone: "+48000600701", email: null, allergies: null },
+  };
+
+  function fetchWithSmsMode(smsModeData: unknown) {
+    return vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/appointments/appt-1")) {
+        return { ok: true, json: async () => ({ success: true, data: SCHEDULED }) } as Response;
+      }
+      if (url === "/api/salon/sms-mode") {
+        return { ok: true, json: async () => ({ success: true, data: smsModeData }) } as Response;
+      }
+      return { ok: true, json: async () => ({ success: true, data: [] }) } as Response;
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("tryb phone: karta SMS z linkiem sms: do klienta wizyty", async () => {
+    vi.stubGlobal(
+      "fetch",
+      fetchWithSmsMode({ smsMode: "phone", salonName: "Salon Ewa", salonSlug: "salon-ewa", restrictToEmployeeId: null })
+    );
+    renderPage();
+
+    const open = await screen.findByTestId("sms-from-phone-open");
+    expect(open.getAttribute("href")).toMatch(/^sms:\+48000600701\?&body=/);
+  });
+
+  it("tryb off: strona bez karty SMS", async () => {
+    vi.stubGlobal("fetch", fetchWithSmsMode({ smsMode: "off" }));
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("stub-header")).toBeInTheDocument();
+    });
+    await waitFor(() => expect(fetchedUrls()).toContain("/api/salon/sms-mode"));
+    await act(async () => {});
+    expect(screen.queryByTestId("sms-from-phone-card")).not.toBeInTheDocument();
+  });
+});

@@ -16,6 +16,9 @@ export interface AppointmentDetail {
   discountAmount?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Rezerwacja gościa bez konta: imię i telefon z formularza (GET zwraca je z wierszem). */
+  guestName?: string | null;
+  guestPhone?: string | null;
   client: {
     id: string;
     firstName: string;

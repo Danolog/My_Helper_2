@@ -57,6 +57,10 @@ export async function getNotificationTypeSettings(
  * Tryb SMS do klientów salonu (`settingsJson.smsMode`, zob. SMS_MODES).
  * Brak salonu, brak klucza, nieznana wartość albo błąd odczytu → "off":
  * bez pewności, że salon włączył tryb, nie pokazujemy przycisków SMS.
+ *
+ * `salonId` musi pochodzić z sesji (`requireSalonStaff()` → `ctx.salonId`),
+ * nigdy z adresu ani body: `forSalon(salonId)` ustawia kontekst na salon,
+ * który mu podamy, więc nie chroni przed identyfikatorem od klienta.
  */
 export async function getSmsMode(salonId: string): Promise<SmsMode> {
   try {

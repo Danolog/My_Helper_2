@@ -1,0 +1,67 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { hasFullAppointmentAccess } from "@/lib/appointment-access";
+import { logger } from "@/lib/logger";
+import { getSmsMode } from "@/lib/notification-settings";
+import { requireSalonStaff } from "@/lib/salon-context";
+import { salons } from "@/lib/schema";
+import { forSalon } from "@/lib/server/repository";
+
+/**
+ * GET /api/salon/sms-mode — tryb SMS do klientów salonu z sesji, dla
+ * przycisków „Otwórz SMS” / „Kopiuj treść” przy wizycie.
+ *
+ * Tylko odczyt, dla każdego personelu salonu (requireSalonStaff: 401 bez
+ * sesji, 404 konto bez salonu, 403 konto z kilkoma rekordami pracownika).
+ * Salon WYŁĄCZNIE z sesji — trasa nie przyjmuje salonId z żądania.
+ * Zapis trybu zostaje w trasie właściciela (notification-type-settings),
+ * bo ta zwraca też resztę konfiguracji powiadomień.
+ *
+ * Odpowiedź:
+ * - tryb "off": `{ smsMode: "off" }` — nic więcej, przyciski się nie pokazują;
+ * - tryb "phone": dodatkowo nazwa i slug salonu (do treści SMS, te same co na
+ *   publicznej stronie salonu) oraz `restrictToEmployeeId`: null, gdy wołający
+ *   działa na każdej wizycie (właściciel, recepcja), inaczej id jego rekordu
+ *   pracownika (pusty tekst, gdy go nie ma — wtedy żadna wizyta). Zasada ta
+ *   sama co przy odczycie wizyty (`hasFullAppointmentAccess`).
+ */
+export async function GET() {
+  try {
+    const guard = await requireSalonStaff();
+    if (guard.error) return guard.error;
+    const { salonId } = guard.ctx;
+
+    const smsMode = await getSmsMode(salonId);
+    if (smsMode === "off") {
+      return NextResponse.json({ success: true, data: { smsMode } });
+    }
+
+    // salons: tabela nadrzędna — filtr jawny po id = salonId z sesji (#193).
+    const [salon] = await forSalon(salonId).raw((tx) =>
+      tx
+        .select({ name: salons.name, slug: salons.slug })
+        .from(salons)
+        .where(eq(salons.id, salonId))
+        .limit(1)
+    );
+    if (!salon) {
+      return NextResponse.json({ success: false, error: "Salon not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        smsMode,
+        salonName: salon.name,
+        salonSlug: salon.slug,
+        restrictToEmployeeId: hasFullAppointmentAccess(guard.ctx) ? null : (guard.ctx.employeeId ?? ""),
+      },
+    });
+  } catch (error) {
+    logger.error("[SmsMode API] GET Error", { error });
+    return NextResponse.json(
+      { success: false, error: "Nie udało się pobrać trybu SMS" },
+      { status: 500 }
+    );
+  }
+}
