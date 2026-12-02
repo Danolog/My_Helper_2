@@ -39,22 +39,24 @@ Jak działa limit (stan kodu): `requireProAI()` (`src/lib/ai/gate.ts`) woła `ch
    SELECT count(*) AS salony_pro_w_okresie_probnym
    FROM salon_subscriptions s
    JOIN subscription_plans p ON p.id = s.plan_id
-   WHERE p.slug = 'pro' AND s.status = 'trialing';
+   WHERE p.slug = 'pro'
+     AND s.status = 'trialing'
+     AND s.trial_ends_at > (now() AT TIME ZONE 'UTC');
    ROLLBACK;
    ```
 
-   Do sesji głównej trafia tylko liczba. Darek zatwierdza kwotę miesięczną (liczba × 8 USD) przed włączeniem; nowe okresy próbne Pro po włączeniu powiększają ją bez kolejnej zgody, więc kwotę sprawdzamy ponownie przy każdym przeglądzie kosztów.
+   Do sesji głównej trafia tylko liczba. Darek zatwierdza kwotę miesięczną (liczba × 8 USD) przed włączeniem; nowe okresy próbne Pro po włączeniu powiększają ją bez kolejnej zgody, więc kwotę sprawdzamy ponownie przy każdym przeglądzie kosztów. Po otwarciu zakupu (`isPlanPurchaseOpen() = true`) do kosztu dolicza się też płacące salony Pro (status poza okresem próbnym z pełnym dostępem), więc wzór „liczba triali × 8 USD” przestaje wystarczać.
 
-2. **`AI_MONTHLY_BUDGET_USD` — świadomie ustawić albo świadomie zostawić pustą.** Zmienna repo (`vars.AI_MONTHLY_BUDGET_USD`), przekazywana do usługi przez `deploy-cloud-run.yml`. Działanie w kodzie (`getPlanAIBudgetLimits()`): jest **sufitem awaryjnym** budżetu USD każdego salonu, limit = min(budżet planu, zmienna). Pusta, nieliczbowa albo ujemna = brak sufitu, działa sam limit planu (Basic 3 USD, Pro 8 USD). Nie podnosi limitu planu (np. 20 nie da Pro 20 USD) i nie zmienia limitu 100 wywołań Basic. Wartość domyślna 20 USD z `getAIBudgetLimits()` dotyczy tylko wywołań bez planu — dziś żadna trasa tak nie woła. Sprawdzenie: `gh variable get AI_MONTHLY_BUDGET_USD --repo Danolog/My_Helper_2`. Zmiana idzie tą samą drogą co `AI_IN_PLAN` (najpierw vars, potem wdrożenie).
+2. **`AI_MONTHLY_BUDGET_USD` — świadomie ustawić albo świadomie zostawić pustą.** Zmienna repo (`vars.AI_MONTHLY_BUDGET_USD`), przekazywana do usługi przez `deploy-cloud-run.yml`. Działanie w kodzie (`getPlanAIBudgetLimits()`): jest **sufitem awaryjnym** budżetu USD każdego salonu, limit = min(budżet planu, zmienna). Pusta, nieliczbowa albo ujemna = brak sufitu, działa sam limit planu (Basic 3 USD, Pro 8 USD). Nie podnosi limitu planu (np. 20 nie da Pro 20 USD) i nie zmienia limitu 100 wywołań Basic. Wartość `0` blokuje AI wszystkim salonom (429) mimo `AI_IN_PLAN=on`; to nie jest „brak sufitu”. Wartość domyślna 20 USD z `getAIBudgetLimits()` dotyczy tylko wywołań bez planu — dziś żadna trasa tak nie woła. Sprawdzenie: `gh variable get AI_MONTHLY_BUDGET_USD --repo Danolog/My_Helper_2`. Zmiana idzie tą samą drogą co `AI_IN_PLAN` (najpierw vars, potem wdrożenie).
 
-3. **Liczba salonów z włączonym podsumowaniem wizyty.** Podsumowanie wizyty jest opcją salonu, domyślnie wyłączoną (`src/lib/ai/visit-summary-option.ts`); zapis w `salons.settings_json -> 'aiVisitSummary'`. Opcja działa tylko przy `enabled = true` i wersji ostrzeżenia równej `AI_VISIT_SUMMARY_NOTICE_VERSION` z tego pliku (dziś `2026-11-29`; przed odczytem sprawdź wartość na main). Odczyt jak w pkt 1 (Cloud SQL Studio, projekt `<PROJECT_ID>`, tylko liczby):
+3. **Liczba salonów z włączonym podsumowaniem wizyty.** Podsumowanie wizyty jest opcją salonu, domyślnie wyłączoną (`src/lib/ai/visit-summary-option.ts`); zapis w `salons.settings_json -> 'aiVisitSummary'`. Opcja działa tylko przy `enabled = true` i wersji ostrzeżenia równej `AI_VISIT_SUMMARY_NOTICE_VERSION` z tego pliku (przed odczytem podstaw jej bieżącą wartość z main w miejsce `<AI_VISIT_SUMMARY_NOTICE_VERSION>`). Odczyt jak w pkt 1 (Cloud SQL Studio, projekt `<PROJECT_ID>`, tylko liczby):
 
    ```sql
    BEGIN READ ONLY;
    SELECT
      count(*) FILTER (
        WHERE settings_json -> 'aiVisitSummary' ->> 'enabled' = 'true'
-         AND settings_json -> 'aiVisitSummary' ->> 'noticeVersion' = '2026-11-29'
+         AND settings_json -> 'aiVisitSummary' ->> 'noticeVersion' = '<AI_VISIT_SUMMARY_NOTICE_VERSION>'
      ) AS podsumowanie_dziala,
      count(*) FILTER (
        WHERE settings_json -> 'aiVisitSummary' ->> 'enabled' = 'true'
