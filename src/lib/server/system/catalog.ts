@@ -17,8 +17,11 @@
  * - `services`: liczba aktywnych usług na salon;
  * - `reviews`: średnia ocena i liczba opinii `approved` na salon — tylko gdy
  *   moduł opinii nie jest zamrożony; zamrożony = bez zapytania, ocena null
- *   i liczba opinii 0. Salon demo (`isDemoSalon`) nigdy nie wchodzi do
- *   zapytania o opinie (opinie zmyślone), więc ma ocenę null i 0 opinii;
+ *   i liczba opinii 0;
+ * - salon demo (`isDemoSalon`) nie trafia na listę ani do zapytań o usługi
+ *   i opinie: jego dane i opinie są zmyślone, a lista jest dla klientów
+ *   szukających prawdziwego salonu. Wizytówka demo działa z linku
+ *   (`findPublicSalonIdBySlug` go nie pomija);
  * - krótkie adresy: `findPublicSalonIdBySlug` czyta samo `salons.id`, a dla
  *   dawnego adresu samo `salon_slug_history.salon_id`; `pickFreeSalonSlug`
  *   samą kolumnę `slug` z `salons` i z `salon_slug_history`.
@@ -54,7 +57,7 @@ export interface PublicSalonCatalogEntry {
  * (sortowanie stabilne, w obrębie grupy kolejność z bazy).
  */
 export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[]> {
-  const listedSalons = await dbSystem
+  const rows = await dbSystem
     .select({
       id: salons.id,
       name: salons.name,
@@ -75,6 +78,7 @@ export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[
       )
     );
 
+  const listedSalons = rows.filter((s) => !isDemoSalon(s.id));
   if (listedSalons.length === 0) return [];
 
   const salonIds = listedSalons.map((s) => s.id);
@@ -88,9 +92,7 @@ export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[
     .where(and(inArray(services.salonId, salonIds), eq(services.isActive, true)))
     .groupBy(services.salonId);
 
-  // Salon demo poza zapytaniem o opinie, niezależnie od modułu opinii.
-  const reviewSalonIds = salonIds.filter((id) => !isDemoSalon(id));
-  const reviewStats = isModuleFrozen("reviews") || reviewSalonIds.length === 0
+  const reviewStats = isModuleFrozen("reviews")
     ? []
     : await dbSystem
         .select({
@@ -99,7 +101,7 @@ export async function listPublicSalonCatalog(): Promise<PublicSalonCatalogEntry[
           reviewCount: count(reviews.id),
         })
         .from(reviews)
-        .where(and(inArray(reviews.salonId, reviewSalonIds), eq(reviews.status, "approved")))
+        .where(and(inArray(reviews.salonId, salonIds), eq(reviews.status, "approved")))
         .groupBy(reviews.salonId);
 
   const serviceCountMap = new Map(serviceCounts.map((sc) => [sc.salonId, Number(sc.serviceCount)]));

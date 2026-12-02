@@ -28,7 +28,8 @@
  * - opinie — trasy publiczne katalogu (`/api/salons/[id]`, profil
  *   pracownika, lista salonów w `catalog.ts`) nie liczą ocen i nie zwracają
  *   opinii, gdy `isModuleFrozen("reviews")`, a dla salonu demo
- *   (`isDemoSalon`, `src/lib/demo-salon.ts`) nigdy;
+ *   (`isDemoSalon`, `src/lib/demo-salon.ts`) nigdy (lista salonów pomija
+ *   salon demo w całości);
  * - interfejs — `useModuleEnabled()` / `<ModuleGate>` / `moduleForRoute()`;
  *   portal klienta (poza panelem, bez stanu modułów salonu) pyta
  *   `isModuleFrozen()` wprost;

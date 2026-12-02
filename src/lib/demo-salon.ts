@@ -11,9 +11,11 @@
  * - `sendSms`, `sendEmail` i `sendPushNotification` niczego nie wysyłają
  *   i nie zapisują w `notifications` (dane demo są fikcyjne, a obca
  *   rezerwacja w demo mogła podać prawdziwy numer lub adres);
- * - publiczne odczyty opinii (`/api/salons/[id]`, profil pracownika, lista
- *   salonów w `catalog.ts`) pomijają opinie demo niezależnie od modułu opinii:
- *   opinie demo są zmyślone, a panel i AI czytają je normalnie.
+ * - publiczne odczyty opinii (`/api/salons/[id]`, profil pracownika) pomijają
+ *   opinie demo niezależnie od modułu opinii: opinie demo są zmyślone, a panel
+ *   i AI czytają je normalnie;
+ * - publiczna lista salonów (`catalog.ts`) w ogóle pomija salon demo;
+ *   wizytówka demo działa z linku.
  *
  * Moduł bez importów i efektów ubocznych: importują go skrypty seeda i spec
  * Playwrighta.
