@@ -5,10 +5,12 @@
  * w kontekście (symulacja odmrożenia) sekcje wracają.
  */
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import NotificationsPage from "@/app/dashboard/notifications/page";
 import NotificationSettingsPage from "@/app/dashboard/settings/notifications/page";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
+import { mutationFetch } from "@/lib/api-client";
 import { DEFAULT_MODULES, type ModulesState } from "@/lib/features";
 
 vi.mock("next/link", () => ({
@@ -162,5 +164,66 @@ describe("Ustawienia powiadomień (/dashboard/settings/notifications)", () => {
     expect(screen.getByText("Powiadomienia Push")).toBeInTheDocument();
     expect(fetchedUrls().some((u) => u.includes("/birthday-settings"))).toBe(true);
     expect(fetchedUrls().some((u) => u.includes("/we-miss-you-settings"))).toBe(true);
+  });
+});
+
+describe("Ustawienia powiadomień — tryb SMS do klientów", () => {
+  it("bez zapisanego trybu: zaznaczone „Wyłączone”; teksty nie obiecują wysyłki przez MyHelper", async () => {
+    withModules(<NotificationSettingsPage />);
+
+    const section = await screen.findByTestId("sms-mode-settings");
+    expect(screen.getByTestId("sms-mode-off")).toBeChecked();
+    expect(screen.getByTestId("sms-mode-phone")).not.toBeChecked();
+    expect(section.textContent).toMatch(/ze swojego telefonu/);
+    expect(section.textContent).toMatch(/przez MyHelper jest obecnie niedostępna/);
+    // Żadne zdanie typu „MyHelper wyśle / wysyła SMS”.
+    expect(section.textContent).not.toMatch(/MyHelper (wy)?śle|MyHelper wysyła|wyślemy/i);
+  });
+
+  it("zapisany tryb „phone” → zaznaczona opcja telefonu salonu", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const json = (body: unknown) => ({ ok: true, json: async () => body }) as Response;
+        if (url.includes("/notification-type-settings")) {
+          return json({
+            success: true,
+            data: { smsReminders: true, pushReminders: true, paymentConfirmations: true, smsMode: "phone" },
+          });
+        }
+        if (url.includes("/api/salons/mine")) {
+          return json({ success: true, salon: { id: SALON_ID, ownerId: "user-1" } });
+        }
+        return json({ success: false });
+      })
+    );
+    withModules(<NotificationSettingsPage />);
+
+    expect(await screen.findByTestId("sms-mode-phone")).toBeChecked();
+    expect(screen.getByTestId("sms-mode-off")).not.toBeChecked();
+  });
+
+  it("wybór „Z telefonu salonu” i zapis → jeden PUT z smsMode obok typów", async () => {
+    vi.mocked(mutationFetch).mockResolvedValue({
+      json: async () => ({ success: true, message: "ok" }),
+    } as Response);
+    const user = userEvent.setup();
+    withModules(<NotificationSettingsPage />);
+
+    await user.click(await screen.findByTestId("sms-mode-phone"));
+    expect(screen.getByTestId("sms-mode-phone")).toBeChecked();
+    await user.click(screen.getByTestId("save-channels-settings-btn"));
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    const [url, init] = vi.mocked(mutationFetch).mock.calls[0]!;
+    expect(url).toBe(`/api/salons/${SALON_ID}/notification-type-settings`);
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      smsReminders: true,
+      pushReminders: true,
+      paymentConfirmations: true,
+      smsMode: "phone",
+    });
   });
 });

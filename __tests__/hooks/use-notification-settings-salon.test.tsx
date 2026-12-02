@@ -49,7 +49,12 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
     return new Response(
       JSON.stringify({
         success: true,
-        data: { smsReminders: false, pushReminders: true, paymentConfirmations: false },
+        data: {
+          smsReminders: false,
+          pushReminders: true,
+          paymentConfirmations: false,
+          smsMode: "phone",
+        },
       }),
       { status: 200 },
     );
@@ -94,6 +99,7 @@ describe("useNotificationSettings — salon konta", () => {
       smsReminders: false,
       pushReminders: true,
       paymentConfirmations: false,
+      smsMode: "phone",
     });
   }, 15_000);
 

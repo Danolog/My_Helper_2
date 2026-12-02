@@ -13,9 +13,12 @@ import {
   buildPhoneReminderSms,
   buildPhoneRescheduledSms,
   buildSmsHref,
+  DEFAULT_SMS_MODE,
+  parseSmsMode,
   PHONE_SMS_MAX_LENGTH,
   type PhoneSmsParams,
   salonLinkForSms,
+  SMS_MODES,
 } from "@/lib/salon-phone-sms";
 import * as sms from "@/lib/sms";
 import * as smsText from "@/lib/sms-text";
@@ -164,6 +167,80 @@ describe("długość: jeden segment GSM-7 przy najdłuższych danych", () => {
   });
 });
 
+describe("skracanie nazwy salonu: najkrótszy sensowny fragment (≥ 10 znaków z „...”)", () => {
+  /** 40 znaków, bez spacji przy 7. znaku — ucięcie nie skraca fragmentu przez trimEnd. */
+  const SALON_40 = "Kosmetologia Estetyczna Premium Warszawa";
+  /** Najdłuższy termin w roku (poniedziałek, październik, 23:59). */
+  const LONG_WHEN = new Date("2028-10-30T22:59:00Z");
+  const originWithPad = (pad: number) => `https://${"a".repeat(pad)}.pl`;
+
+  /** Miejsce na nazwę salonu przy danym adresie aplikacji (jak liczy fitToSegment). */
+  function roomForSalon(origin: string): { room: number; withoutSalon: string } {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+    const withoutSalon = buildPhoneConfirmationSms({
+      clientName: null,
+      salonName: null,
+      salonSlug: "salon-ewa",
+      startTime: LONG_WHEN,
+    });
+    return { room: PHONE_SMS_MAX_LENGTH - withoutSalon.length - " w ".length, withoutSalon };
+  }
+
+  /** Adres aplikacji, przy którym na nazwę zostaje dokładnie `room` znaków. */
+  function originForRoom(room: number): string {
+    for (let pad = 1; pad < 150; pad++) {
+      const origin = originWithPad(pad);
+      if (roomForSalon(origin).room === room) return origin;
+    }
+    throw new Error(`brak adresu dla miejsca ${room}`);
+  }
+
+  const build = () =>
+    buildPhoneConfirmationSms({
+      clientName: MAX_NAME,
+      salonName: SALON_40,
+      salonSlug: "salon-ewa",
+      startTime: LONG_WHEN,
+    });
+
+  it("miejsce 10: nazwa skrócona do 10 znaków razem z „...”, link zostaje", () => {
+    const origin = originForRoom(10);
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+    const text = build();
+    expect(text).toContain(" w Kosmeto...: ");
+    expect(text).toContain(`${origin}/s/salon-ewa`);
+    expect(text.length).toBe(PHONE_SMS_MAX_LENGTH);
+  });
+
+  it("miejsce 9: fragment byłby krótszy niż 10 znaków → treść bez nazwy, z linkiem", () => {
+    const origin = originForRoom(9);
+    const { withoutSalon } = roomForSalon(origin);
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+    const text = build();
+    expect(text).toBe(withoutSalon);
+    expect(text).not.toContain(" w ");
+    expect(text).toContain(`${origin}/s/salon-ewa`);
+  });
+
+  it("dowolny adres aplikacji i dzień roku: każda skrócona nazwa ma co najmniej 10 znaków", () => {
+    let shortened = 0;
+    for (let pad = 1; pad < 60; pad += 3) {
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", originWithPad(pad));
+      for (const startTime of everyDayOf2028().filter((_, i) => i % 15 === 0)) {
+        for (const builder of [buildPhoneConfirmationSms, buildPhoneReminderSms]) {
+          const text = builder({ clientName: MAX_NAME, salonName: SALON_40, salonSlug: "salon-ewa", startTime });
+          const name = / w (.*?\.\.\.): /.exec(text)?.[1];
+          if (name === undefined) continue;
+          shortened++;
+          expect(name.length, text).toBeGreaterThanOrEqual(10);
+        }
+      }
+    }
+    // Pętla naprawdę trafia w skracanie (test nie przechodzi „na pusto”).
+    expect(shortened).toBeGreaterThan(0);
+  });
+});
+
 describe("minimalizacja treści", () => {
   it.each(BUILDER_ENTRIES)("%s: nie przyjmuje i nie wypisuje usługi ani pracownika", (_, build) => {
     // Pola spoza PhoneSmsParams (np. przekazany cały obiekt wizyty) nie trafiają do treści.
@@ -263,6 +340,17 @@ describe("termin na zegarze Warszawy (niezależnie od strefy procesu)", () => {
       ": niedziela, 29 marca, godz. 03:30."
     );
   });
+
+  it.each([
+    ["przed cofnięciem (CEST): 24.10 23:30Z → 01:30", "2026-10-24T23:30:00Z", "01:30"],
+    ["pierwsza 02:30 (CEST, UTC+2): 00:30Z", "2026-10-25T00:30:00Z", "02:30"],
+    ["druga 02:30 po cofnięciu (CET, UTC+1): 01:30Z", "2026-10-25T01:30:00Z", "02:30"],
+    ["po cofnięciu (CET): 02:30Z → 03:30", "2026-10-25T02:30:00Z", "03:30"],
+  ])("jesienna zmiana czasu (25.10.2026), %s", (_, iso, time) => {
+    expect(buildPhoneReminderSms({ ...typical, startTime: new Date(iso) })).toContain(
+      `: niedziela, 25 pazdziernika, godz. ${time}.`
+    );
+  });
 });
 
 describe("buildSmsHref", () => {
@@ -300,12 +388,103 @@ describe("buildSmsHref", () => {
 });
 
 describe("moduły bez zależności serwerowych (do użycia w komponencie klienta)", () => {
-  const ALLOWED = new Set(["@/lib/phone", "@/lib/salon-clock", "@/lib/salon-slug", "@/lib/sms-text"]);
+  /**
+   * Cały graf importów (tranzytywnie) z obu modułów. Dokładna lista: nowy
+   * import gdziekolwiek w grafie — także w module pośrednim, np. salon-clock —
+   * wymaga świadomego dopisania tutaj i sprawdzenia, że nie ciągnie bazy,
+   * sesji ani loggera serwera do bundla klienta.
+   */
+  const EXPECTED_GRAPH = [
+    "src/lib/phone.ts",
+    "src/lib/salon-clock.ts",
+    "src/lib/salon-phone-sms.ts",
+    "src/lib/salon-slug.ts",
+    "src/lib/salon-working-hours.ts",
+    "src/lib/sms-text.ts",
+  ];
+  const ROOTS = ["src/lib/salon-phone-sms.ts", "src/lib/sms-text.ts"];
 
-  it.each(["src/lib/salon-phone-sms.ts", "src/lib/sms-text.ts"])("%s importuje tylko czyste moduły", (file) => {
-    const source = readFileSync(path.join(process.cwd(), file), "utf8");
-    const imports = [...source.matchAll(/^import[^;]*?from "([^"]+)";/gm)].map((m) => m[1]);
-    for (const spec of imports) expect(ALLOWED.has(spec ?? ""), `${file}: ${spec}`).toBe(true);
+  /** Specyfikatory importów statycznych, re-eksportów, importów bez nazw i dynamicznych. */
+  function importSpecifiers(source: string): string[] {
+    const patterns = [
+      /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
+      /^\s*import\s*["']([^"']+)["']/gm,
+      /\b(?:import|require)\(\s*["']([^"']+)["']\s*\)/g,
+    ];
+    return patterns.flatMap((re) => [...source.matchAll(re)].map((m) => m[1]!));
+  }
+
+  /** Plik modułu lokalnego (`@/…` albo względny) lub null dla pakietu z zewnątrz. */
+  function resolveLocal(fromFile: string, spec: string): string | null {
+    let base: string;
+    if (spec.startsWith("@/")) base = path.join("src", spec.slice(2));
+    else if (spec.startsWith(".")) base = path.join(path.dirname(fromFile), spec);
+    else return null;
+    for (const candidate of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) {
+      try {
+        readFileSync(path.join(process.cwd(), candidate));
+        return candidate.split(path.sep).join("/");
+      } catch {
+        // następny kandydat
+      }
+    }
+    throw new Error(`${fromFile}: nie znaleziono modułu ${spec}`);
+  }
+
+  function importGraph(): { files: string[]; external: string[] } {
+    const seen = new Set<string>();
+    const external: string[] = [];
+    const queue = [...ROOTS];
+    while (queue.length > 0) {
+      const file = queue.shift()!;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const source = readFileSync(path.join(process.cwd(), file), "utf8");
+      for (const spec of importSpecifiers(source)) {
+        const local = resolveLocal(file, spec);
+        if (local) queue.push(local);
+        else external.push(`${file}: ${spec}`);
+      }
+    }
+    return { files: [...seen].sort(), external };
+  }
+
+  it("graf importów (tranzytywnie) to dokładnie czyste moduły z listy", () => {
+    expect(importGraph().files).toEqual(EXPECTED_GRAPH);
+  });
+
+  it("żaden moduł w grafie nie importuje pakietu z zewnątrz (drizzle, next/headers, node:…)", () => {
+    expect(importGraph().external).toEqual([]);
+  });
+
+  it("skaner rozpoznaje import, re-eksport, import bez nazw i import dynamiczny", () => {
+    expect(importSpecifiers('import { X } from "@/lib/a";\nexport { Y } from "./b";\nimport "server-only";\nconst z = await import("@/lib/db");')).toEqual([
+      "@/lib/a",
+      "./b",
+      "server-only",
+      "@/lib/db",
+    ]);
+  });
+});
+
+describe("tryb SMS salonu (smsMode)", () => {
+  it("tylko \"off\" i \"phone\"; domyślnie \"off\" — bez trybu wysyłki przez dostawcę", () => {
+    expect([...SMS_MODES]).toEqual(["off", "phone"]);
+    expect(DEFAULT_SMS_MODE).toBe("off");
+  });
+
+  it.each([
+    ["phone", "phone"],
+    ["off", "off"],
+    ["provider", "off"],
+    ["PHONE", "off"],
+    ["", "off"],
+    [null, "off"],
+    [undefined, "off"],
+    [1, "off"],
+    [{ mode: "phone" }, "off"],
+  ])("parseSmsMode(%j) → %s", (value, expected) => {
+    expect(parseSmsMode(value)).toBe(expected);
   });
 });
 

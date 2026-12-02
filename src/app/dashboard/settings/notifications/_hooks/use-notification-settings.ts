@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { mutationFetch } from "@/lib/api-client";
+import { parseSmsMode } from "@/lib/salon-phone-sms";
 import {
   DEFAULT_BIRTHDAY_SETTINGS,
   DEFAULT_WE_MISS_YOU_SETTINGS,
@@ -120,6 +121,7 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
             smsReminders: channelsData.data.smsReminders,
             pushReminders: channelsData.data.pushReminders,
             paymentConfirmations: channelsData.data.paymentConfirmations,
+            smsMode: parseSmsMode(channelsData.data.smsMode),
           });
         }
       } catch (err) {

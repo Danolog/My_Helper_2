@@ -1,10 +1,29 @@
 "use client";
 
-import { Bell, CreditCard, Smartphone, Save, CheckCircle } from "lucide-react";
+import { Bell, CreditCard, MessageSquare, Smartphone, Save, CheckCircle } from "lucide-react";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import type { SmsMode } from "@/lib/salon-phone-sms";
 import type { NotificationChannelSettings } from "../_types";
+
+/**
+ * Opcje trybu SMS. Teksty nie mogą obiecywać, że MyHelper wysyła SMS:
+ * w trybie "phone" wysyła salon ze swojego telefonu (regulamin pkt 3 i 12.4).
+ */
+const SMS_MODE_OPTIONS: { value: SmsMode; label: string; description: string }[] = [
+  {
+    value: "off",
+    label: "Wyłączone",
+    description: "Aplikacja nie przygotowuje SMS-ów do klientów.",
+  },
+  {
+    value: "phone",
+    label: "Z telefonu salonu",
+    description:
+      "Aplikacja przygotuje treść SMS-a do wizyty, a Ty wyślesz go ze swojego telefonu jak zwykłą wiadomość. MyHelper nie pobiera za to opłat, SMS rozlicza Twój operator.",
+  },
+];
 
 interface NotificationTypeSettingsProps {
   channelSettings: NotificationChannelSettings;
@@ -102,6 +121,52 @@ export function NotificationTypeSettings({
           />
         </div>
       </div>
+      {/* Tryb SMS do klientów (osobny klucz settingsJson.smsMode) */}
+      <fieldset
+        className="mt-4 p-4 bg-white dark:bg-gray-900 rounded-lg border"
+        data-testid="sms-mode-settings"
+      >
+        <legend className="sr-only">SMS do klientów</legend>
+        <div className="flex items-center gap-3 mb-3">
+          <MessageSquare className="w-5 h-5 text-info" aria-hidden="true" />
+          <div>
+            <div className="font-medium">SMS do klientów</div>
+            <div className="text-sm text-muted-foreground">
+              Wiadomości o wizytach, np. przypomnienie dzień przed, wysyłasz ze
+              swojego telefonu.
+            </div>
+          </div>
+        </div>
+        <div className="space-y-2">
+          {SMS_MODE_OPTIONS.map((option) => (
+            <label
+              key={option.value}
+              className="flex items-start gap-3 p-3 rounded-md border cursor-pointer has-[:checked]:border-info has-[:checked]:bg-info/5"
+            >
+              <input
+                type="radio"
+                name="smsMode"
+                value={option.value}
+                checked={channelSettings.smsMode === option.value}
+                onChange={() =>
+                  onChannelChange((prev) => ({ ...prev, smsMode: option.value }))
+                }
+                className="mt-1 accent-info"
+                data-testid={`sms-mode-${option.value}`}
+              />
+              <span>
+                <span className="block font-medium">{option.label}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {option.description}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="text-sm text-muted-foreground mt-3">
+          Wysyłka SMS-ów przez MyHelper jest obecnie niedostępna.
+        </p>
+      </fieldset>
       <div className="flex items-center gap-3 pt-4">
         <Button
           onClick={onSave}

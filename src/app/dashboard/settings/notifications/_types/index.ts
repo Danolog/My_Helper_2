@@ -1,3 +1,5 @@
+import { DEFAULT_SMS_MODE, type SmsMode } from "@/lib/salon-phone-sms";
+
 export interface BirthdaySettings {
   enabled: boolean;
   giftType: "discount" | "product";
@@ -19,6 +21,8 @@ export interface NotificationChannelSettings {
   smsReminders: boolean;
   pushReminders: boolean;
   paymentConfirmations: boolean;
+  /** Tryb SMS do klientów (osobny klucz settingsJson.smsMode). */
+  smsMode: SmsMode;
 }
 
 /** Default values for birthday notification settings */
@@ -47,4 +51,5 @@ export const DEFAULT_CHANNEL_SETTINGS: NotificationChannelSettings = {
   smsReminders: true,
   pushReminders: false,
   paymentConfirmations: true,
+  smsMode: DEFAULT_SMS_MODE,
 };
