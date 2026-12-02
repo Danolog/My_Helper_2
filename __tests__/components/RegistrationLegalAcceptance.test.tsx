@@ -95,7 +95,8 @@ afterEach(() => {
 
 function renderFlow(legalForm?: LegalAcceptanceForm | null) {
   const extra = legalForm === undefined ? {} : { legalForm };
-  render(<RegistrationFlow preselectedPlan={null} {...extra} />);
+  // Plan z adresu (jak link z cennika): formularz otwiera się na danych konta.
+  render(<RegistrationFlow preselectedPlan="basic" {...extra} />);
 }
 
 async function fillAccount(user: ReturnType<typeof userEvent.setup>) {

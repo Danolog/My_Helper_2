@@ -159,8 +159,8 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     flags.purchaseOpen = true;
   });
 
-  it('okres próbny na planie "pro": klik „Wykup subskrypcję” woła onChangePlan raz z "basic"', () => {
-    const onChangePlan = renderNotice(trialSubscription(), planWithSlug("pro"));
+  it('okres próbny na planie "gold" (poza sprzedażą): klik „Wykup subskrypcję” woła onChangePlan raz z "basic"', () => {
+    const onChangePlan = renderNotice(trialSubscription(), planWithSlug("gold"));
 
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
@@ -205,10 +205,10 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it('okres próbny na planie "pro" 149.00, wiersz "basic" na liście 49.00: tekst „49 zł/miesiąc* po okresie próbnym”, brak tekstu z 149, klik woła onChangePlan z "basic"', () => {
+  it('okres próbny na planie "gold" (poza sprzedażą) 149.00, wiersz "basic" na liście 49.00: tekst „49 zł/miesiąc* po okresie próbnym”, brak tekstu z 149, klik woła onChangePlan z "basic"', () => {
     const onChangePlan = renderNotice(
       trialSubscription(),
-      planWithSlug("pro", "149.00"),
+      planWithSlug("gold", "149.00"),
       { basic: planWithSlug("basic", "49.00") },
     );
 
@@ -233,7 +233,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
   it('pusta lista planów: brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest i klik woła onChangePlan z "basic"', () => {
     const onChangePlan = renderNotice(
       trialSubscription(),
-      planWithSlug("pro", "149.00"),
+      planWithSlug("gold", "149.00"),
       {},
     );
 
@@ -258,10 +258,10 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     ).toBeInTheDocument();
   });
 
-  it('2 dni do końca okresu próbnego na planie "pro" 149.00, wiersz "basic" na liście 49.00: komunikat „kończy się za 2 dni”, wezwanie do zakupu i tekst ceny', () => {
+  it('2 dni do końca okresu próbnego na planie "gold" (poza sprzedażą) 149.00, wiersz "basic" na liście 49.00: komunikat „kończy się za 2 dni”, wezwanie do zakupu i tekst ceny', () => {
     renderNotice(
       nearEndSubscription(),
-      planWithSlug("pro", "149.00"),
+      planWithSlug("gold", "149.00"),
       { basic: planWithSlug("basic", "49.00") },
     );
 

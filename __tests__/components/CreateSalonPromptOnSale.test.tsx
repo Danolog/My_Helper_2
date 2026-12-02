@@ -9,9 +9,10 @@
  * /api/register-subscription. Atrapą jest tylko @/lib/api-client
  * (mutationFetch zwraca odpowiedź, której json() daje { success: true }).
  * Moduł @/lib/plan-catalog jest prawdziwy: pierwsza grupa biegnie na liście
- * PLANS_ON_SALE z modułu, druga na czas swoich przypadków dopisuje "pro" do
- * tablicy PLANS_ON_SALE modułu (lista ["basic", "pro"]) i po nich ją
- * przywraca. Pola akceptacji dokumentów prawnych są wyłączone jawnie (atrapa
+ * PLANS_ON_SALE z modułu (["basic", "pro"]), druga na czas swoich przypadków
+ * usuwa "pro" z tablicy PLANS_ON_SALE modułu (lista ["basic"]) i po nich je
+ * przywraca. Zastrzeżenie o AI na karcie Pro sprawdza
+ * PlanCardsAiDisabledNote.test.tsx. Pola akceptacji dokumentów prawnych są wyłączone jawnie (atrapa
  * `legalAcceptanceForm` przekazuje flagę `false` do prawdziwej funkcji), więc
  * wynik nie zależy od wartości flagi w module; akceptację sprawdza
  * CreateSalonPromptLegalAcceptance.test.tsx. Test NIE sprawdza trasy
@@ -70,78 +71,26 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("CreateSalonPrompt — lista PLANS_ON_SALE z modułu", () => {
-  it("karta Basic jest, karty Pro i odznaki AI nie ma; pozycje listy = planHighlights(\"basic\", 4)", () => {
+describe('CreateSalonPrompt — lista PLANS_ON_SALE z modułu (["basic", "pro"])', () => {
+  it("lista z modułu to basic i pro", () => {
+    expect([...PLANS_ON_SALE]).toEqual(["basic", "pro"]);
+  });
+
+  it("karty Basic i Pro; pozycje list = planHighlights basic i pro (po 4)", () => {
     renderPrompt();
-
-    expect(screen.getByRole("button", { name: BASIC_CARD })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: PRO_CARD })).not.toBeInTheDocument();
-    expect(screen.queryByText("AI")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem").map((el) => el.textContent?.trim())).toEqual(
-      planHighlights("basic", 4)
-    );
-  });
-
-  it("przycisk tworzenia aktywny bez kliknięcia karty; po kliknięciu mutationFetch raz na /api/register-subscription z planSlug \"basic\" i onCreated raz", async () => {
-    const user = userEvent.setup();
-    const { onCreated } = renderPrompt();
-
-    const create = screen.getByRole("button", { name: CREATE_BUTTON });
-    expect(create).toBeEnabled();
-    await user.click(create);
-
-    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
-    expect(mutationFetch).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(mutationFetch).mock.calls[0]?.[0]).toBe("/api/register-subscription");
-    expect(sentPlanSlug()).toBe("basic");
-  });
-
-  it("karta Basic: cena „49 zł/miesiąc*” z „netto” dla czytnika, przypis „*ceny netto” poza przyciskiem karty, bez „PLN”", () => {
-    renderPrompt();
-
-    const card = screen.getByRole("button", { name: BASIC_CARD });
-    const price = screen.getByTestId("plan-price");
-    expect(card).toContainElement(price);
-    expect(price.textContent).toBe("49 zł/miesiąc* netto");
-    expect(price.querySelector('[aria-hidden="true"]')?.textContent).toBe("*");
-    const footnote = screen.getByTestId("plan-price-footnote");
-    expect(footnote.textContent).toBe("*ceny netto");
-    expect(card).not.toContainElement(footnote);
-    expect(document.body.textContent).not.toMatch(/PLN|\/\s*mies\./);
-  });
-
-  it("kontener kart nie ma klasy sm:grid-cols-2", () => {
-    renderPrompt();
-
-    const grid = screen.getByRole("button", { name: BASIC_CARD }).parentElement;
-    expect(grid).not.toHaveClass("sm:grid-cols-2");
-  });
-
-  it(`jest element o całym tekście „${SHORT_TEXT}”, elementu o całym tekście „${LONG_TEXT}” nie ma`, () => {
-    renderPrompt();
-
-    expect(screen.getByText(SHORT_TEXT, { exact: true })).toBeInTheDocument();
-    expect(screen.queryByText(LONG_TEXT, { exact: true })).not.toBeInTheDocument();
-  });
-});
-
-describe('CreateSalonPrompt — PLANS_ON_SALE podmieniona na ["basic", "pro"]', () => {
-  const list = PLANS_ON_SALE as unknown as string[];
-
-  beforeAll(() => {
-    list.push("pro");
-  });
-
-  afterAll(() => {
-    list.splice(1);
-  });
-
-  it("karty Basic i Pro; przycisk tworzenia nieaktywny przed wyborem; po kliknięciu karty Pro i przycisku planSlug \"pro\"", async () => {
-    const user = userEvent.setup();
-    const { onCreated } = renderPrompt();
 
     expect(screen.getByRole("button", { name: BASIC_CARD })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: PRO_CARD })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((el) => el.textContent?.trim())).toEqual([
+      ...planHighlights("basic", 4),
+      ...planHighlights("pro", 4),
+    ]);
+  });
+
+  it("przycisk tworzenia nieaktywny przed wyborem; po kliknięciu karty Pro i przycisku planSlug \"pro\"", async () => {
+    const user = userEvent.setup();
+    const { onCreated } = renderPrompt();
+
     const create = screen.getByRole("button", { name: CREATE_BUTTON });
     expect(create).toBeDisabled();
 
@@ -149,6 +98,8 @@ describe('CreateSalonPrompt — PLANS_ON_SALE podmieniona na ["basic", "pro"]', 
     await user.click(create);
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(mutationFetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mutationFetch).mock.calls[0]?.[0]).toBe("/api/register-subscription");
     expect(sentPlanSlug()).toBe("pro");
   });
 
@@ -163,10 +114,83 @@ describe('CreateSalonPrompt — PLANS_ON_SALE podmieniona na ["basic", "pro"]', 
     expect(sentPlanSlug()).toBe("basic");
   });
 
+  it("karta Basic: cena „49 zł/miesiąc*” z „netto” dla czytnika, jeden przypis „*ceny netto” poza przyciskami kart, bez „PLN”", () => {
+    renderPrompt();
+
+    const card = screen.getByRole("button", { name: BASIC_CARD });
+    const [basicPrice] = screen.getAllByTestId("plan-price");
+    expect(card).toContainElement(basicPrice!);
+    expect(basicPrice!.textContent).toBe("49 zł/miesiąc* netto");
+    expect(basicPrice!.querySelector('[aria-hidden="true"]')?.textContent).toBe("*");
+    const footnotes = screen.getAllByTestId("plan-price-footnote");
+    expect(footnotes).toHaveLength(1);
+    expect(footnotes[0]!.textContent).toBe("*ceny netto");
+    expect(card).not.toContainElement(footnotes[0]!);
+    expect(screen.getByRole("button", { name: PRO_CARD })).not.toContainElement(footnotes[0]!);
+    expect(document.body.textContent).not.toMatch(/PLN|\/\s*mies\./);
+  });
+
+  it("kontener kart ma klasę sm:grid-cols-2", () => {
+    renderPrompt();
+
+    const grid = screen.getByRole("button", { name: BASIC_CARD }).parentElement;
+    expect(grid).toHaveClass("sm:grid-cols-2");
+  });
+
   it(`jest element o całym tekście „${LONG_TEXT}”, elementu o całym tekście „${SHORT_TEXT}” nie ma`, () => {
     renderPrompt();
 
     expect(screen.getByText(LONG_TEXT, { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(SHORT_TEXT, { exact: true })).not.toBeInTheDocument();
+  });
+});
+
+describe('CreateSalonPrompt — PLANS_ON_SALE podmieniona na ["basic"]', () => {
+  const list = PLANS_ON_SALE as unknown as string[];
+
+  beforeAll(() => {
+    list.splice(1);
+  });
+
+  afterAll(() => {
+    list.push("pro");
+  });
+
+  it("karta Basic jest, karty Pro i odznaki AI nie ma; pozycje listy = planHighlights(\"basic\", 4)", () => {
+    expect(list).toEqual(["basic"]);
+    renderPrompt();
+
+    expect(screen.getByRole("button", { name: BASIC_CARD })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: PRO_CARD })).not.toBeInTheDocument();
+    expect(screen.queryByText("AI")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((el) => el.textContent?.trim())).toEqual(
+      planHighlights("basic", 4)
+    );
+  });
+
+  it("przycisk tworzenia aktywny bez kliknięcia karty; po kliknięciu planSlug \"basic\" i onCreated raz", async () => {
+    const user = userEvent.setup();
+    const { onCreated } = renderPrompt();
+
+    const create = screen.getByRole("button", { name: CREATE_BUTTON });
+    expect(create).toBeEnabled();
+    await user.click(create);
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(sentPlanSlug()).toBe("basic");
+  });
+
+  it("kontener kart nie ma klasy sm:grid-cols-2", () => {
+    renderPrompt();
+
+    const grid = screen.getByRole("button", { name: BASIC_CARD }).parentElement;
+    expect(grid).not.toHaveClass("sm:grid-cols-2");
+  });
+
+  it(`jest element o całym tekście „${SHORT_TEXT}”, elementu o całym tekście „${LONG_TEXT}” nie ma`, () => {
+    renderPrompt();
+
+    expect(screen.getByText(SHORT_TEXT, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(LONG_TEXT, { exact: true })).not.toBeInTheDocument();
   });
 });

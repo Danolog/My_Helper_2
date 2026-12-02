@@ -32,8 +32,10 @@ afterEach(() => {
 const CREATE_BUTTON = /Utwórz salon z/;
 const SESSION = { user: { name: "Anna", email: "anna@example.com" } };
 
+/** Wybiera kartę Basic (w sprzedaży są dwa plany) i klika przycisk tworzenia. */
 async function clickCreate() {
   const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /^Basic/ }));
   await user.click(screen.getByRole("button", { name: CREATE_BUTTON }));
 }
 

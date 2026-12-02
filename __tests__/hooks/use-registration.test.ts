@@ -12,8 +12,10 @@ import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 // zwracany do kroku wyboru planu, argument setDirty z atrapy
 // use-form-recovery i wasRecovered zwracane przez hak przy zapisanym stanie
 // z danymi, bez danych i bez zapisanego stanu. Grupa główna biegnie na prawdziwej liście
-// PLANS_ON_SALE; ostatnia grupa na czas swoich przypadków dopisuje "pro" do
-// tablicy PLANS_ON_SALE prawdziwego modułu (lista ["basic", "pro"]) i potem ją przywraca.
+// PLANS_ON_SALE (["basic", "pro"]); druga grupa na czas swoich przypadków usuwa "pro"
+// z tablicy PLANS_ON_SALE prawdziwego modułu (lista ["basic"]) i potem je przywraca.
+// Grupa sesji podaje plan w adresie ("basic"), bo przy dwóch planach w sprzedaży
+// bez wyboru planu formularz nie zakłada salonu.
 
 type Recovered = {
   step: number;
@@ -130,23 +132,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("useRegistration — lista PLANS_ON_SALE z modułu", () => {
-  it('useRegistration("pro"): step 2 i selectedPlan "basic"', async () => {
-    const { result } = await renderLoaded("pro");
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("basic");
+describe('useRegistration — lista PLANS_ON_SALE z modułu (["basic", "pro"])', () => {
+  it("lista z modułu to basic i pro", () => {
+    expect([...PLANS_ON_SALE]).toEqual(["basic", "pro"]);
   });
 
-  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: jedno wywołanie mutationFetch z /api/register-subscription i planSlug "basic"', async () => {
-    const { result } = await renderLoaded("pro");
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
-  });
-
-  it('useRegistration(null): step 2 i selectedPlan "basic"', async () => {
+  it("useRegistration(null): step 1 (wybór planu nie jest pomijany) i selectedPlan null", async () => {
     const { result } = await renderLoaded(null);
+    expect(result.current.step).toBe(1);
+    expect(result.current.selectedPlan).toBeNull();
+  });
+
+  it('useRegistration("pro"): step 2 i selectedPlan "pro"', async () => {
+    const { result } = await renderLoaded("pro");
     expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("basic");
+    expect(result.current.selectedPlan).toBe("pro");
   });
 
   it('useRegistration("basic"): step 2 i selectedPlan "basic"', async () => {
@@ -155,38 +155,63 @@ describe("useRegistration — lista PLANS_ON_SALE z modułu", () => {
     expect(result.current.selectedPlan).toBe("basic");
   });
 
-  it('handleRestoreForm z zapisanym selectedPlan "pro": selectedPlan "basic"', async () => {
+  it('useRegistration("gold") (plan spoza sprzedaży w adresie): step 2 i selectedPlan "basic"', async () => {
+    const { result } = await renderLoaded("gold");
+    expect(result.current.step).toBe(2);
+    expect(result.current.selectedPlan).toBe("basic");
+  });
+
+  it("odpowiedź /api/subscription-plans z planami basic i pro: basicPlan i proPlan zdefiniowane", async () => {
+    const { result } = await renderLoaded(null);
+    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
+    expect(result.current.proPlan).toEqual(PLAN_PRO);
+  });
+
+  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: jedno wywołanie mutationFetch z /api/register-subscription i planSlug "pro"', async () => {
+    const { result } = await renderLoaded("pro");
+    await fillAndSubmit(result);
+    expect(sentPlanSlug()).toBe("pro");
+  });
+
+  it('useRegistration(null), handleSelectPlan("pro"), Dalej i handleSubmit: step 2 i planSlug "pro"', async () => {
+    const { result } = await renderLoaded(null);
+    act(() => {
+      result.current.handleSelectPlan("pro");
+    });
+    act(() => {
+      result.current.handleContinueToAccount();
+    });
+    expect(result.current.step).toBe(2);
+    await fillAndSubmit(result);
+    expect(sentPlanSlug()).toBe("pro");
+  });
+
+  it("useRegistration(null) bez wyboru planu: Dalej nie przechodzi do kroku 2, handleSubmit nie zakłada salonu", async () => {
+    const { result } = await renderLoaded(null);
+    act(() => {
+      result.current.handleContinueToAccount();
+    });
+    expect(result.current.step).toBe(1);
+    await fillAndSubmit(result);
+    expect(mutationFetch).not.toHaveBeenCalled();
+  });
+
+  it('handleRestoreForm z zapisanym selectedPlan "pro": selectedPlan "pro"', async () => {
     recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
+    const { result } = await renderLoaded(null);
+    act(() => {
+      result.current.handleRestoreForm();
+    });
+    expect(result.current.selectedPlan).toBe("pro");
+  });
+
+  it('handleRestoreForm z zapisanym selectedPlan "gold": selectedPlan "basic"', async () => {
+    recovery.state = { step: 2, selectedPlan: "gold", name: "Anna Nowak", email: "anna@example.com" };
     const { result } = await renderLoaded(null);
     act(() => {
       result.current.handleRestoreForm();
     });
     expect(result.current.selectedPlan).toBe("basic");
-  });
-
-  it('handleRestoreForm z zapisanym selectedPlan "pro", potem handleSubmit: planSlug "basic"', async () => {
-    recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleRestoreForm();
-    });
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
-  });
-
-  it("odpowiedź /api/subscription-plans z planami basic i pro: basicPlan zdefiniowany, proPlan undefined", async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
-    expect(result.current.proPlan).toBeUndefined();
-  });
-
-  it('useRegistration(null), handleSelectPlan("pro") i handleSubmit z poprawnymi danymi: jedno wywołanie mutationFetch z /api/register-subscription i planSlug "basic"', async () => {
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleSelectPlan("pro");
-    });
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
   });
 
   it('useRegistration(null) bez wpisu: ostatnie wywołanie setDirty z false; po setName("Anna"): z true', async () => {
@@ -198,10 +223,15 @@ describe("useRegistration — lista PLANS_ON_SALE z modułu", () => {
     expect(vi.mocked(recovery.setDirty).mock.calls.at(-1)).toEqual([true]);
   });
 
-  it('zapisany stan { step: 2, selectedPlan: "basic", name: "", email: "" }: wasRecovered false', async () => {
-    recovery.state = { step: 2, selectedPlan: "basic", name: "", email: "" };
+  it('useRegistration("pro") bez wpisu: ostatnie wywołanie setDirty z true (wybrany plan to dane formularza)', async () => {
+    await renderLoaded("pro");
+    expect(vi.mocked(recovery.setDirty).mock.calls.at(-1)).toEqual([true]);
+  });
+
+  it('zapisany stan { step: 1, selectedPlan: "pro", name: "", email: "" }: wasRecovered true', async () => {
+    recovery.state = { step: 1, selectedPlan: "pro", name: "", email: "" };
     const { result } = await renderLoaded(null);
-    expect(result.current.wasRecovered).toBe(false);
+    expect(result.current.wasRecovered).toBe(true);
   });
 
   it('zapisany stan { step: 2, selectedPlan: "basic", name: "Anna Nowak", email: "" }: wasRecovered true', async () => {
@@ -216,44 +246,68 @@ describe("useRegistration — lista PLANS_ON_SALE z modułu", () => {
   });
 });
 
-describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic", "pro"]', () => {
+// Jeden plan w sprzedaży (stan sprzed dopisania "pro"): krok wyboru planu
+// pominięty, każdy plan spoza listy zamieniany na "basic".
+describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic"]', () => {
   const list = PLANS_ON_SALE as unknown as string[];
 
   beforeAll(() => {
-    list.push("pro");
-  });
-
-  afterAll(() => {
     list.splice(1);
   });
 
-  it("useRegistration(null): step 1 i selectedPlan null", async () => {
-    expect(list).toEqual(["basic", "pro"]);
-    const { result } = await renderLoaded(null);
-    expect(result.current.step).toBe(1);
-    expect(result.current.selectedPlan).toBeNull();
+  afterAll(() => {
+    list.push("pro");
   });
 
-  it('useRegistration("pro"): step 2 i selectedPlan "pro"', async () => {
+  it('useRegistration("pro"): step 2 i selectedPlan "basic"', async () => {
+    expect(list).toEqual(["basic"]);
     const { result } = await renderLoaded("pro");
     expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("pro");
+    expect(result.current.selectedPlan).toBe("basic");
   });
 
-  it("odpowiedź /api/subscription-plans z planami basic i pro: proPlan zdefiniowany", async () => {
+  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: planSlug "basic"', async () => {
+    const { result } = await renderLoaded("pro");
+    await fillAndSubmit(result);
+    expect(sentPlanSlug()).toBe("basic");
+  });
+
+  it('useRegistration(null): step 2 i selectedPlan "basic"', async () => {
     const { result } = await renderLoaded(null);
-    expect(result.current.proPlan).toEqual(PLAN_PRO);
+    expect(result.current.step).toBe(2);
+    expect(result.current.selectedPlan).toBe("basic");
   });
 
-  it('useRegistration("pro") bez wpisu: ostatnie wywołanie setDirty z true', async () => {
-    await renderLoaded("pro");
-    expect(vi.mocked(recovery.setDirty).mock.calls.at(-1)).toEqual([true]);
-  });
-
-  it('zapisany stan { step: 1, selectedPlan: "pro", name: "", email: "" }: wasRecovered true', async () => {
-    recovery.state = { step: 1, selectedPlan: "pro", name: "", email: "" };
+  it('handleRestoreForm z zapisanym selectedPlan "pro", potem handleSubmit: planSlug "basic"', async () => {
+    recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
     const { result } = await renderLoaded(null);
-    expect(result.current.wasRecovered).toBe(true);
+    act(() => {
+      result.current.handleRestoreForm();
+    });
+    expect(result.current.selectedPlan).toBe("basic");
+    await fillAndSubmit(result);
+    expect(sentPlanSlug()).toBe("basic");
+  });
+
+  it("odpowiedź /api/subscription-plans z planami basic i pro: basicPlan zdefiniowany, proPlan undefined", async () => {
+    const { result } = await renderLoaded(null);
+    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
+    expect(result.current.proPlan).toBeUndefined();
+  });
+
+  it('handleSelectPlan("pro") i handleSubmit: planSlug "basic"', async () => {
+    const { result } = await renderLoaded(null);
+    act(() => {
+      result.current.handleSelectPlan("pro");
+    });
+    await fillAndSubmit(result);
+    expect(sentPlanSlug()).toBe("basic");
+  });
+
+  it('zapisany stan { step: 2, selectedPlan: "basic", name: "", email: "" }: wasRecovered false', async () => {
+    recovery.state = { step: 2, selectedPlan: "basic", name: "", email: "" };
+    const { result } = await renderLoaded(null);
+    expect(result.current.wasRecovered).toBe(false);
   });
 });
 
@@ -277,7 +331,7 @@ describe("useRegistration — sesja po rejestracji", () => {
 
   it("token null: bez wywołania /api/register-subscription, ekran potwierdzenia bez błędów", async () => {
     signUpReturnsNoSession();
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(signUp.email).toHaveBeenCalledTimes(1);
     expect(mutationFetch).not.toHaveBeenCalled();
@@ -290,7 +344,7 @@ describe("useRegistration — sesja po rejestracji", () => {
   it("token null przy opublikowanych dokumentach i zaznaczonej akceptacji: bez żądania z akceptacją regulaminu i DPA", async () => {
     expect(PUBLISHED_FORM).not.toBeNull();
     signUpReturnsNoSession();
-    const hook = renderHook(() => useRegistration(null, PUBLISHED_FORM));
+    const hook = renderHook(() => useRegistration("basic", PUBLISHED_FORM));
     await waitFor(() => expect(hook.result.current.plansLoading).toBe(false));
     act(() => {
       hook.result.current.setLegalChecks({ terms: true, dpa: true });
@@ -302,10 +356,10 @@ describe("useRegistration — sesja po rejestracji", () => {
 
   it("token null dwa razy (nowy i zajęty adres dają tę samą odpowiedź): ten sam stan haka", async () => {
     signUpReturnsNoSession();
-    const first = await renderLoaded(null);
+    const first = await renderLoaded("basic");
     await fillAndSubmit(first.result);
     signUpReturnsNoSession();
-    const second = await renderLoaded(null);
+    const second = await renderLoaded("basic");
     await fillAndSubmit(second.result);
     const pick = (r: ReturnType<typeof useRegistration>) => ({
       showVerificationMessage: r.showVerificationMessage,
@@ -317,7 +371,7 @@ describe("useRegistration — sesja po rejestracji", () => {
   });
 
   it("token obecny: jedno wywołanie /api/register-subscription i ekran potwierdzenia", async () => {
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(sentPlanSlug()).toBe("basic");
     expect(result.current.showVerificationMessage).toBe(true);
@@ -325,7 +379,7 @@ describe("useRegistration — sesja po rejestracji", () => {
   });
 
   it("token obecny przy opublikowanych dokumentach: żądanie z akceptacją", async () => {
-    const hook = renderHook(() => useRegistration(null, PUBLISHED_FORM));
+    const hook = renderHook(() => useRegistration("basic", PUBLISHED_FORM));
     await waitFor(() => expect(hook.result.current.plansLoading).toBe(false));
     act(() => {
       hook.result.current.setLegalChecks({ terms: true, dpa: true });
@@ -344,7 +398,7 @@ describe("useRegistration — sesja po rejestracji", () => {
 
   it("token obecny, błąd sieci przy POST: ekran potwierdzenia z komunikatem o salonie", async () => {
     vi.mocked(mutationFetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(mutationFetch).toHaveBeenCalledTimes(1);
     expect(result.current.showVerificationMessage).toBe(true);
@@ -360,7 +414,7 @@ describe("useRegistration — sesja po rejestracji", () => {
         status: 403,
       })
     );
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(mutationFetch).toHaveBeenCalledTimes(1);
     expect(result.current.showVerificationMessage).toBe(true);
@@ -373,7 +427,7 @@ describe("useRegistration — sesja po rejestracji", () => {
       data: null,
       error: { message: "Invalid email", status: 400, statusText: "Bad Request" },
     } as never);
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(false);
@@ -383,7 +437,7 @@ describe("useRegistration — sesja po rejestracji", () => {
 
   it("signUp rzuca wyjątek: komunikat nieoczekiwanego błędu, bez wywołania /api/register-subscription", async () => {
     vi.mocked(signUp.email).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(false);
@@ -392,7 +446,7 @@ describe("useRegistration — sesja po rejestracji", () => {
 
   it("odpowiedź bez pola token (data: {}): traktowana jak brak sesji", async () => {
     vi.mocked(signUp.email).mockResolvedValueOnce({ data: {}, error: null } as never);
-    const { result } = await renderLoaded(null);
+    const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(true);

@@ -10,11 +10,14 @@ interface RegistrationFlowProps {
   preselectedPlan: string | null
   /** Pola akceptacji regulaminu i DPA; bez wartości stan z rejestru dokumentów. */
   legalForm?: LegalAcceptanceForm | null
+  /** Stan wyłącznika `AI_IN_PLAN` z serwera; steruje zastrzeżeniem o AI na karcie Pro. */
+  aiInPlanOpen?: boolean | undefined
 }
 
 export function RegistrationFlow({
   preselectedPlan,
   legalForm: legalFormOverride,
+  aiInPlanOpen,
 }: RegistrationFlowProps) {
   const {
     step,
@@ -79,6 +82,7 @@ export function RegistrationFlow({
         proPlan={proPlan}
         onSelectPlan={handleSelectPlan}
         onContinue={handleContinueToAccount}
+        aiInPlanOpen={aiInPlanOpen}
       />
     )
   }

@@ -6,6 +6,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ProPlanGate } from "@/components/subscription/pro-plan-gate";
+import { PRO_FEATURE_BADGE } from "@/components/subscription/pro-plan-gate";
 import { AI_DISABLED_MESSAGE, AI_PRO_ONLY_MESSAGE } from "@/lib/ai/plan-ai-limits";
 
 vi.mock("next/link", () => ({
@@ -65,11 +66,12 @@ describe("ProPlanGate — aiAvailable z serwera", () => {
     expect(screen.queryByTestId("pro-content")).toBeNull();
   });
 
-  it("aiTier cheap (Basic) na stronie Pro, Pro poza sprzedażą: tekst odmowy bez oznaczenia planu, bez treści AI", async () => {
+  it("aiTier cheap (Basic) na stronie Pro, Pro w sprzedaży: tekst odmowy z planem Pro i oznaczenie planu, bez treści AI", async () => {
     mockFetch.mockResolvedValueOnce(currentResponse({ aiAvailable: true, aiTier: "cheap" }));
     renderGate();
     await waitFor(() => expect(screen.getByText(AI_PRO_ONLY_MESSAGE)).toBeTruthy());
-    expect(screen.queryByText("Dostępne w planie Pro")).toBeNull();
+    expect(AI_PRO_ONLY_MESSAGE).toContain("w planie Pro");
+    expect(screen.getByText(PRO_FEATURE_BADGE)).toBeTruthy();
     expect(screen.queryByTestId("pro-content")).toBeNull();
   });
 

@@ -12,6 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
 import { PLANS, TRIAL_DAYS } from "@/lib/constants";
@@ -41,12 +42,20 @@ interface CreateSalonPromptProps {
    * e-maila i przy logowaniu Google, więc to główne miejsce akceptacji.
    */
   legalForm?: LegalAcceptanceForm | null;
+  /**
+   * Czy wyłącznik `AI_IN_PLAN` jest otwarty (`isAIInPlanOpen()` z layoutu
+   * panelu). Przy zamkniętym karta Pro mówi, że funkcje AI są obecnie
+   * wyłączone — jej skrót listy to wiersze AI. Bez wartości (np. okno
+   * otwarte ze strony klienckiej): zastrzeżenie widoczne.
+   */
+  aiInPlanOpen?: boolean | undefined;
 }
 
 export function CreateSalonPrompt({
   session,
   onCreated,
   legalForm = legalAcceptanceForm(),
+  aiInPlanOpen = false,
 }: CreateSalonPromptProps) {
   const router = useRouter();
   // Listy funkcji pochodza z src/lib/plan-features.ts — tu nie wpisujemy
@@ -158,6 +167,14 @@ export function CreateSalonPrompt({
                   <p className="text-lg font-bold mb-3">
                     <PlanPriceHeadline price={plan.price} />
                   </p>
+                  {plan.slug === "pro" && !aiInPlanOpen && (
+                    <p
+                      className="text-sm font-medium text-muted-foreground mb-2"
+                      data-testid="plan-ai-disabled-note"
+                    >
+                      {AI_DISABLED_MESSAGE}
+                    </p>
+                  )}
                   <ul className="text-sm text-muted-foreground space-y-1">
                     {plan.features.map((f) => (
                       <li key={f} className="flex items-center gap-2">

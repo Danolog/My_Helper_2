@@ -51,11 +51,13 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       ).toBeVisible({ timeout: 5000 });
     });
 
-    test('should not show upgrade button for Basic users when pro is not on sale', { tag: '@full' }, async ({ page }) => {
+    test('should show plan change contact instead of upgrade button for Basic users while purchase is closed', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
-      // Salon testowy ma po seedzie aktywny plan Basic, a "pro" nie jest na liście PLANS_ON_SALE:
-      // najpierw karta planu (przycisk anulowania), potem brak przycisku przejścia na Pro.
+      // Salon testowy ma po seedzie aktywny plan Basic; "pro" jest na liście PLANS_ON_SALE,
+      // ale zakup planu jest zamknięty (isPlanPurchaseOpen() = false): najpierw karta planu
+      // (przycisk anulowania), potem adres do zgłoszenia zmiany zamiast przycisku przejścia na Pro.
       await expect(page.getByRole('button', { name: 'Anuluj subskrypcję', exact: true })).toBeVisible();
+      await expect(page.getByTestId('plan-change-contact')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Zmień na Pro', exact: true })).toHaveCount(0);
     });
 

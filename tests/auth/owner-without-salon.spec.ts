@@ -87,11 +87,17 @@ test.describe('Panel: konto bez salonu', () => {
         await expect(clientLink).toHaveAttribute('href', '/appointments');
       }
 
-      // 3. Założenie salonu. Pola akceptacji regulaminu i DPA są tylko po
+      // 3. Założenie salonu. Dwa plany w sprzedaży: przycisk aktywny dopiero po
+      //    wyborze karty planu. Pola akceptacji regulaminu i DPA są tylko po
       //    publikacji dokumentów — zaznaczamy wszystkie, które są.
       const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
       await acceptLegalDocuments(page);
-      await expect(createButton).toBeEnabled({ timeout: 15000 });
+      // Klik przed hydratacją nie wybiera planu: ponawiany do aktywnego przycisku.
+      const basicCard = page.getByRole('button', { name: /^Basic/ });
+      await expect(async () => {
+        await basicCard.click();
+        await expect(createButton).toBeEnabled({ timeout: 1000 });
+      }).toPass({ timeout: 15000 });
 
       const createResponse = page.waitForResponse(
         (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/register-subscription'
@@ -125,7 +131,12 @@ test.describe('Panel: konto bez salonu', () => {
 
       const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
       await acceptLegalDocuments(page);
-      await expect(createButton).toBeEnabled({ timeout: 15000 });
+      // Plan Pro (w sprzedaży): bramka bety odmawia tak samo jak dla Basic.
+      const proCard = page.getByRole('button', { name: /^Pro/ });
+      await expect(async () => {
+        await proCard.click();
+        await expect(createButton).toBeEnabled({ timeout: 1000 });
+      }).toPass({ timeout: 15000 });
 
       const createResponse = page.waitForResponse(
         (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/register-subscription'
