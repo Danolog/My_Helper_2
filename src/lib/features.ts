@@ -37,6 +37,7 @@
  */
 
 import { decodedCanonicalPath, literalCanonicalPath } from "@/lib/path-normalize";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 export type ModuleKey =
   | "products"
@@ -306,11 +307,27 @@ export const DEPOSITS_DISABLED_MESSAGE =
  * Czy salon może kupić plan. Zakup planu jest zamknięty do uruchomienia
  * płatności: dopóki funkcja zwraca false, cennik i panel subskrypcji nie
  * pokazują przycisku zakupu i mówią wprost, że zakupu jeszcze nie ma.
- * Przełącza tylko interfejs; trasa zakupu zostaje bez zmian.
+ *
+ * Tę samą funkcję czyta trasa zakupu `POST /api/subscriptions/checkout`:
+ * przy zamkniętym zakupie odpowiada 409 `PURCHASE_CLOSED` (po sesji,
+ * salonie i walidacji body, przed odczytem planu, wywołaniem Stripe
+ * i zapisem). Zamknięcie nie zależy więc od tego, czy na hostingu jest klucz
+ * Stripe. Strażnik `__tests__/lint/subscription-purchase-open-guard.test.ts`
+ * pilnuje, że każda trasa subskrypcji korzystająca ze Stripe woła tę funkcję
+ * albo jest na jawnej liście wyjątków z uzasadnieniem.
  */
 export function isPlanPurchaseOpen(): boolean {
   return false;
 }
+
+/**
+ * Kod błędu i komunikat trasy zakupu planu, gdy zakup jest zamknięty
+ * (`isPlanPurchaseOpen()`). Komunikat mówi, że nic nie zostało pobrane, i
+ * podaje adres wsparcia; nie obiecuje terminu ani ceny.
+ */
+export const PURCHASE_CLOSED_CODE = "PURCHASE_CLOSED";
+export const PURCHASE_CLOSED_MESSAGE =
+  `Zakup planu nie jest jeszcze dostępny. Nic nie zostało pobrane, a plan się nie zmienił. W sprawie planu napisz na ${SUPPORT_CONTACT}.`;
 
 /** Wartość `AI_IN_PLAN`, przy której funkcje AI są w cenie planu. */
 export const AI_IN_PLAN_OPEN_VALUE = "on";

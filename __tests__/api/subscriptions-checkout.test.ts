@@ -24,14 +24,21 @@
  * W tym pliku lista PLANS_ON_SALE z @/lib/plan-catalog jest podmieniona na
  * ["basic", "pro"]; zachowanie schematu dla prawdziwej listy sprawdza
  * __tests__/lib/plans-on-sale-schemas.test.ts.
+ *
+ * `isPlanPurchaseOpen()` z @/lib/features jest przełącznikiem testu
+ * (`purchase.open`, domyślnie true = zakup otwarty), żeby przypadki ścieżki
+ * zakupu sprawdzały zachowanie przy otwartym zakupie. Zakup zamknięty
+ * (409 PURCHASE_CLOSED) — blok (j); prawdziwa wartość funkcji — tamże.
  */
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import Stripe from "stripe";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/subscriptions/checkout/route";
+import { PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { STRIPE_LOCKED_READ_OPTIONS } from "@/lib/subscription-locks";
 
 const {
@@ -189,6 +196,13 @@ vi.mock("@/lib/rate-limit", () => ({
   getClientIp: () => "127.0.0.1",
 }));
 
+// Zakup planu: przełącznik testu zamiast stałej z modułu; reszta modułu prawdziwa.
+const { purchase } = vi.hoisted(() => ({ purchase: { open: true } }));
+vi.mock("@/lib/features", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/features")>()),
+  isPlanPurchaseOpen: () => purchase.open,
+}));
+
 // Atrapa klienta Stripe — zero wywołań sieciowych.
 vi.mock("@/lib/stripe", () => ({
   getStripe: (...a: unknown[]) => mockGetStripe(...a),
@@ -266,6 +280,7 @@ describe("POST /api/subscriptions/checkout", () => {
     vi.stubEnv("K_SERVICE", "");
     vi.stubEnv("STRIPE_PRICE_BASIC", "");
     vi.stubEnv("STRIPE_PRICE_PRO", "");
+    purchase.open = true;
     selectQueue.length = 0;
     selectWheres.length = 0;
     accessQueue.length = 0;
@@ -1420,6 +1435,134 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(body.code).toBe("PLAN_CHANGE_UNSUPPORTED");
       expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
       expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  // Zakup planu zamknięty (`isPlanPurchaseOpen()` = false): 409 PURCHASE_CLOSED
+  // po sesji, salonie i walidacji body, przed odczytem planu, wywołaniem Stripe
+  // i zapisem — także przy skonfigurowanym Stripe i cenie na hostingu.
+  describe("(j) zakup planu zamknięty", () => {
+    beforeEach(() => {
+      purchase.open = false;
+      mockGetStripe.mockReturnValue(stripeClient());
+    });
+
+    function expectNoPurchaseSideEffects() {
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+      expect(mockForSalon).not.toHaveBeenCalled();
+      expect(mockRaw).not.toHaveBeenCalled();
+      expectNoWrites();
+    }
+
+    // Celowy wyzwalacz: zaczerwieni się, gdy ktoś otworzy zakup planu. Otwarcie
+    // zakupu = świadoma zmiana tego testu w pełnym procesie płatności (Leo,
+    // Ethan, Ryan), a nie jego usunięcie.
+    it("prawdziwy isPlanPurchaseOpen() zwraca false (zakup dziś zamknięty)", async () => {
+      const actual = await vi.importActual<typeof import("@/lib/features")>("@/lib/features");
+      expect(actual.isPlanPurchaseOpen()).toBe(false);
+    });
+
+    it.each(["basic", "pro"])(
+      "plan %s przy skonfigurowanym Stripe: 409 PURCHASE_CLOSED, bez Stripe, odczytów planu i zapisów",
+      async (planSlug) => {
+        selectQueue.push([planSlug === "pro" ? PLAN_PRO : PLAN_BASIC], []);
+
+        const res = await POST(checkoutRequest(planSlug));
+        const body = await res.json();
+
+        expect(res.status).toBe(409);
+        expect(body).toEqual({ success: false, code: PURCHASE_CLOSED_CODE, error: PURCHASE_CLOSED_MESSAGE });
+        expect(body.url).toBeUndefined();
+        expectNoPurchaseSideEffects();
+        // Kolejka odczytów nietknięta: trasa nie czytała planu ani wierszy salonu.
+        expect(selectQueue).toHaveLength(2);
+        expect(logger.warn).toHaveBeenCalledWith("Subscription checkout refused: plan purchase closed", { planSlug });
+      },
+    );
+
+    it("na hostingu z ceną Stripe: nadal 409 PURCHASE_CLOSED (zamknięcie nie zależy od konfiguracji Stripe)", async () => {
+      vi.stubEnv("K_SERVICE", "myhelper");
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_basic_123");
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.code).toBe(PURCHASE_CLOSED_CODE);
+      expectNoPurchaseSideEffects();
+    });
+
+    it("komunikat po polsku: adres wsparcia, bez obietnicy terminu ani ceny", () => {
+      expect(PURCHASE_CLOSED_MESSAGE).toContain(SUPPORT_CONTACT);
+      expect(PURCHASE_CLOSED_MESSAGE).toMatch(/Nic nie zostało pobrane/);
+      expect(PURCHASE_CLOSED_MESSAGE).not.toMatch(/wkrótce|niedługo|zł|PLN|netto|brutto|\d/i);
+    });
+
+    it("401 bez sesji: odpowiedź logowania, nie stan sprzedaży", async () => {
+      const { NextResponse } = await import("next/server");
+      mockRequireAuth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+      mockIsAuthError.mockReturnValue(true);
+
+      const res = await POST(checkoutRequest("pro"));
+      const body = await res.json();
+
+      expect(res.status).toBe(401);
+      expect(JSON.stringify(body)).not.toContain(PURCHASE_CLOSED_CODE);
+      expectNoPurchaseSideEffects();
+    });
+
+    it("404 gdy użytkownik nie ma salonu (przed kontrolą zakupu)", async () => {
+      mockGetUserSalonId.mockResolvedValue(null);
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(404);
+      expectNoPurchaseSideEffects();
+    });
+
+    it("400 przy niepoprawnym planSlug (przed kontrolą zakupu)", async () => {
+      const res = await POST(checkoutRequest("enterprise"));
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body.code).not.toBe(PURCHASE_CLOSED_CODE);
+      expectNoPurchaseSideEffects();
+    });
+
+    it("429 przy przekroczonym limicie (przed sesją i kontrolą zakupu)", async () => {
+      mockRateLimitCheck.mockReturnValue({ success: false, remaining: 0, reset: 30000 });
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(429);
+      expect(mockRequireAuth).not.toHaveBeenCalled();
+      expectNoPurchaseSideEffects();
+    });
+
+    it("500 gdy body nie jest JSON-em (przed kontrolą zakupu)", async () => {
+      const res = await POST(
+        new Request("http://localhost:3000/api/subscriptions/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{nie-json",
+        }),
+      );
+
+      expect(res.status).toBe(500);
+      expectNoPurchaseSideEffects();
+    });
+
+    it("zakup otwarty: ta sama ścieżka daje sesję Checkout (200)", async () => {
+      purchase.open = true;
+      selectQueue.push([PLAN_BASIC], []);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expectNoWrites();
     });
   });
 });
