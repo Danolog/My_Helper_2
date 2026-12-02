@@ -56,6 +56,9 @@ export interface Appointment {
   depositPaid: boolean;
   /** Rabat z kodu promocyjnego (numeric jako tekst); lista wizyt zwraca go z wierszem. */
   discountAmount?: string | null;
+  /** Gość bez konta (rezerwacja bez kartoteki klienta); lista wizyt zwraca go z wierszem. */
+  guestName?: string | null;
+  guestPhone?: string | null;
   createdAt: Date;
   updatedAt: Date;
   client?: Client | null;

@@ -5,9 +5,11 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Calendar, Lock, Palette, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { CalendarLegend } from "@/components/calendar/calendar-legend";
+import { rescheduledSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
 import { RescheduleDialog } from "@/components/calendar/reschedule-dialog";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import { Button } from "@/components/ui/button";
+import { useSmsMode } from "@/hooks/use-sms-mode";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import { rescheduleNotificationDescription } from "@/lib/reschedule-notification-result";
@@ -20,6 +22,7 @@ export default function CalendarAllPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [salonId, setSalonId] = useState<string | null>(null);
+  const { info: smsInfo } = useSmsMode();
 
   // Fetch the user's salon
   useEffect(() => {
@@ -221,6 +224,9 @@ export default function CalendarAllPage() {
         toast.success("Wizyta została przeniesiona", {
           description: rescheduleNotificationDescription(notifyClient, data.clientNotification),
         });
+        // Tryb SMS z telefonu salonu: osobny komunikat z nowym terminem.
+        const sms = rescheduledSms(smsInfo, event.appointment, newEmployeeId, newStartTime);
+        if (sms) showSmsFromPhoneToast(sms);
         // Refresh appointments
         fetchAppointments();
       } else {

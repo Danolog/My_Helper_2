@@ -7,9 +7,14 @@
  * - zły numer → bez „Otwórz SMS”, kopiowanie zostaje;
  * - pracownik: tylko przy własnej wizycie (zawężenie z serwera);
  * - „Kopiuj treść” woła schowek i pokazuje toast; błąd schowka → toast błędu;
- * - teksty nie mówią, że wysyła MyHelper.
+ * - teksty nie mówią, że wysyła MyHelper;
+ * - zdanie o nadawcy zawsze widoczne, także przy samym kopiowaniu;
+ * - przy minionym terminie bez szablonu „Przypomnienie”;
+ * - komunikat po odwołaniu i przeniesieniu (followUpSms, rescheduledSms);
+ * - jeden odczyt trybu na stronę (wspólny dla wielu komponentów).
  */
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,11 +22,14 @@ import {
   SendSmsFromPhone,
   SendSmsFromPhoneCard,
   canSendSmsForAppointment,
+  followUpSms,
+  rescheduledSms,
+  showSmsFromPhoneToast,
   smsRecipient,
 } from "@/components/appointments/send-sms-from-phone";
 import { parseSmsModeResponse, useSmsMode } from "@/hooks/use-sms-mode";
 
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 const SMS_MODE_URL = "/api/salon/sms-mode";
 const CLIENT_PHONE = "+48 000 600 701";
@@ -37,7 +45,7 @@ const PHONE_INFO = {
 const APPOINTMENT = {
   employeeId: "emp-1",
   status: "scheduled",
-  startTime: "2026-12-03T13:30:00.000Z",
+  startTime: "2099-12-03T13:30:00.000Z",
   guestName: null as string | null,
   guestPhone: null as string | null,
   client: { firstName: "Anna", phone: CLIENT_PHONE } as { firstName: string; phone: string | null } | null,
@@ -137,10 +145,28 @@ describe("SendSmsFromPhoneCard — link i treść", () => {
     expect(body.length).toBeLessThanOrEqual(160);
   });
 
-  it("zdanie o numerze nadawcy przy przycisku „Otwórz SMS”", async () => {
+  it("zdanie o nadawcy przy przycisku „Otwórz SMS”, poprawne także na komputerze", async () => {
     respondPhone();
     await renderCard();
-    expect(screen.getByTestId("sms-from-phone-sender")).toHaveTextContent("SMS wyjdzie z numeru tego telefonu.");
+    expect(screen.getByTestId("sms-from-phone-sender")).toHaveTextContent(
+      "SMS wyjdzie z Twojego telefonu lub połączonego z nim urządzenia."
+    );
+  });
+
+  it("minął termin wizyty → bez „Przypomnienie”, treść potwierdzenia", async () => {
+    respondPhone();
+    await renderCard({ startTime: "2020-01-07T09:00:00.000Z" });
+
+    expect(screen.queryByTestId("sms-from-phone-template-reminder")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sms-from-phone-template-confirmation")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("sms-from-phone-body").textContent!.startsWith("Potwierdzenie rezerwacji:")).toBe(true);
+  });
+
+  it("przyszły termin → oba szablony, domyślnie przypomnienie", async () => {
+    respondPhone();
+    await renderCard();
+    expect(screen.getByTestId("sms-from-phone-template-reminder")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("sms-from-phone-template-confirmation")).toBeInTheDocument();
   });
 
   it("przełączenie na potwierdzenie zmienia treść i link", async () => {
@@ -175,7 +201,8 @@ describe("SendSmsFromPhoneCard — link i treść", () => {
     await renderCard({ client: { firstName: "Anna", phone: "123" } });
 
     expect(screen.queryByTestId("sms-from-phone-open")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("sms-from-phone-sender")).not.toBeInTheDocument();
+    // Skopiowana treść też wyjdzie z numeru personelu — zdanie zostaje.
+    expect(screen.getByTestId("sms-from-phone-sender")).toHaveTextContent(SMS_FROM_PHONE_TEXTS.senderNotice);
     expect(screen.getByTestId("sms-from-phone-no-phone")).toHaveTextContent(SMS_FROM_PHONE_TEXTS.noPhone);
     expect(screen.getByTestId("sms-from-phone-copy")).toBeInTheDocument();
   });
@@ -265,5 +292,164 @@ describe("useSmsMode", () => {
     const { result } = renderHook(() => useSmsMode());
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.info).toEqual(PHONE_INFO);
+  });
+});
+
+describe("useSmsMode — jeden odczyt na stronę", () => {
+  it("dwa komponenty naraz → jedno pobranie, oba dostają dane", async () => {
+    respondPhone();
+    const first = renderHook(() => useSmsMode());
+    const second = renderHook(() => useSmsMode());
+
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+    await waitFor(() => expect(second.result.current.loading).toBe(false));
+    expect(first.result.current.info).toEqual(PHONE_INFO);
+    expect(second.result.current.info).toEqual(PHONE_INFO);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("komponent dołączony po odczycie → bez drugiego pobrania", async () => {
+    respondPhone();
+    const first = renderHook(() => useSmsMode());
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+
+    const late = renderHook(() => useSmsMode());
+    await waitFor(() => expect(late.result.current.info).toEqual(PHONE_INFO));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("odmontowanie jednego z dwóch nie przerywa odczytu drugiego", async () => {
+    let signal: AbortSignal | undefined;
+    let resolve: (r: Response) => void = () => {};
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>((r) => {
+        resolve = r;
+      });
+    });
+
+    const first = renderHook(() => useSmsMode());
+    const second = renderHook(() => useSmsMode());
+    await waitFor(() => expect(signal).toBeDefined());
+    first.unmount();
+    expect(signal!.aborted).toBe(false);
+
+    await act(async () => {
+      resolve({ ok: true, status: 200, json: async () => ({ success: true, data: PHONE_INFO }) } as unknown as Response);
+    });
+    await waitFor(() => expect(second.result.current.info).toEqual(PHONE_INFO));
+  });
+
+  it("po odmontowaniu wszystkich następna strona pobiera tryb od nowa (zmiana w ustawieniach widoczna)", async () => {
+    respondPhone();
+    const page1 = renderHook(() => useSmsMode());
+    await waitFor(() => expect(page1.result.current.info).toEqual(PHONE_INFO));
+    page1.unmount();
+
+    respond(200, { success: true, data: { smsMode: "off" } });
+    const page2 = renderHook(() => useSmsMode());
+    await waitFor(() => expect(page2.result.current.loading).toBe(false));
+    expect(page2.result.current.info).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("followUpSms — komunikat po odwołaniu i przeniesieniu", () => {
+  const INFO = { ...PHONE_INFO, smsMode: "phone" as const };
+  const NOW = new Date("2026-12-02T12:00:00.000Z");
+  const FUTURE = new Date("2026-12-05T15:00:00.000Z");
+  const APPT = {
+    status: "scheduled",
+    employeeId: "emp-1",
+    client: { firstName: "Anna", phone: CLIENT_PHONE },
+    guestName: null,
+    guestPhone: null,
+  };
+
+  it("odwołanie: numer klienta i treść o odwołaniu z terminem", () => {
+    const sms = followUpSms(INFO, "cancelled", APPT, FUTURE, NOW);
+    expect(sms).not.toBeNull();
+    expect(sms!.kind).toBe("cancelled");
+    expect(sms!.phone).toBe(CLIENT_PHONE);
+    expect(sms!.body.startsWith("Odwolanie: Anna, wizyta w Salon Ewa")).toBe(true);
+    expect(sms!.body).toContain("zostala odwolana");
+    expect(sms!.body.length).toBeLessThanOrEqual(160);
+  });
+
+  it("przeniesienie: treść z nowym terminem", () => {
+    const sms = followUpSms(INFO, "rescheduled", APPT, FUTURE, NOW);
+    expect(sms!.body.startsWith("Zmiana terminu: Anna")).toBe(true);
+    expect(sms!.body).toContain("nowy termin:");
+    expect(sms!.body).toContain("godz. 16:00");
+  });
+
+  it("tryb off / nieodczytany → null", () => {
+    expect(followUpSms(null, "cancelled", APPT, FUTURE, NOW)).toBeNull();
+  });
+
+  it.each(["completed", "cancelled", "no_show"])("wizyta %s → null", (status) => {
+    expect(followUpSms(INFO, "cancelled", { ...APPT, status }, FUTURE, NOW)).toBeNull();
+  });
+
+  it("pracownik przy cudzej wizycie → null; przy własnej → SMS", () => {
+    expect(followUpSms({ ...INFO, restrictToEmployeeId: "emp-2" }, "cancelled", APPT, FUTURE, NOW)).toBeNull();
+    expect(followUpSms({ ...INFO, restrictToEmployeeId: "emp-1" }, "cancelled", APPT, FUTURE, NOW)).not.toBeNull();
+  });
+
+  it("pracownik bez rekordu (pusty tekst zawężenia) → null", () => {
+    expect(followUpSms({ ...INFO, restrictToEmployeeId: "" }, "cancelled", APPT, FUTURE, NOW)).toBeNull();
+  });
+
+  it("termin minął albo równy teraz → null", () => {
+    expect(followUpSms(INFO, "cancelled", APPT, new Date("2026-12-01T10:00:00.000Z"), NOW)).toBeNull();
+    expect(followUpSms(INFO, "rescheduled", APPT, NOW, NOW)).toBeNull();
+  });
+
+  it("gość bez konta → guestPhone i guestName", () => {
+    const sms = followUpSms(INFO, "cancelled", { ...APPT, client: null, guestName: "Ola", guestPhone: GUEST_PHONE }, FUTURE, NOW);
+    expect(sms!.phone).toBe(GUEST_PHONE);
+    expect(sms!.body).toContain("Ola,");
+  });
+
+  it("wizyta bez klienta i bez gościa → null (nie ma do kogo pisać)", () => {
+    expect(followUpSms(INFO, "cancelled", { ...APPT, client: null }, FUTURE, NOW)).toBeNull();
+  });
+
+  it("klient bez telefonu → SMS bez numeru (zostaje kopiowanie)", () => {
+    const sms = followUpSms(INFO, "cancelled", { ...APPT, client: { firstName: "Anna", phone: null } }, FUTURE, NOW);
+    expect(sms).not.toBeNull();
+    expect(sms!.phone).toBeNull();
+  });
+
+  it("rescheduledSms: zawężenie liczone dla pracownika po zmianie", () => {
+    const restricted = { ...INFO, restrictToEmployeeId: "emp-1" };
+    const calendarAppt = { status: "confirmed", client: { firstName: "Anna", phone: CLIENT_PHONE } };
+    const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    expect(rescheduledSms(restricted, calendarAppt, "emp-1", future)).not.toBeNull();
+    expect(rescheduledSms(restricted, calendarAppt, "emp-2", future)).toBeNull();
+    expect(rescheduledSms(INFO, { status: "scheduled", guestName: "Ola", guestPhone: GUEST_PHONE }, "emp-2", future)!.phone).toBe(
+      GUEST_PHONE
+    );
+  });
+});
+
+describe("showSmsFromPhoneToast", () => {
+  it("toast z tytułem, stałym id, minutą wyświetlania i przyciskami SMS w opisie", () => {
+    showSmsFromPhoneToast({ kind: "rescheduled", phone: CLIENT_PHONE, body: "Zmiana terminu: test" });
+
+    const call = vi.mocked(toast).mock.calls[0]!;
+    expect(call[0]).toBe(SMS_FROM_PHONE_TEXTS.rescheduledToastTitle);
+    expect(call[1]).toMatchObject({ id: "sms-from-phone", duration: 60_000, closeButton: true });
+
+    render(<>{(call[1] as { description: ReactNode }).description}</>);
+    expect(screen.getByTestId("sms-from-phone-open").getAttribute("href")).toBe(
+      `sms:+48000600701?&body=${encodeURIComponent("Zmiana terminu: test")}`
+    );
+    expect(screen.getByTestId("sms-from-phone-sender")).toHaveTextContent(SMS_FROM_PHONE_TEXTS.senderNotice);
+  });
+
+  it("tytuł odwołania", () => {
+    showSmsFromPhoneToast({ kind: "cancelled", phone: null, body: "x" });
+    expect(vi.mocked(toast).mock.calls[0]![0]).toBe(SMS_FROM_PHONE_TEXTS.cancelledToastTitle);
   });
 });

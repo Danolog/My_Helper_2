@@ -4,9 +4,11 @@
  * bez auto-zamknięcia. Odmowa serwera: wizyty nie ma / już odwołana zamyka
  * okno i odświeża kalendarz; 500 z opisem bez powtórzenia tytułu.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { CancelAppointmentDialog } from "@/components/appointments/cancel-appointment-dialog";
+import { SMS_FROM_PHONE_TEXTS } from "@/components/appointments/send-sms-from-phone";
 import {
   CANCEL_DIALOG_BACK,
   CANCEL_DIALOG_BODY_NO_DEPOSIT,
@@ -23,44 +25,59 @@ import {
   refundFailedToastDescription,
 } from "@/components/appointments/cancel-appointment-texts";
 
-const { toastSuccess, toastError, toastInfo, toastWarning } = vi.hoisted(() => ({
+const { toastPlain, toastSuccess, toastError, toastInfo, toastWarning } = vi.hoisted(() => ({
+  toastPlain: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
   toastWarning: vi.fn(),
 }));
 vi.mock("sonner", () => ({
-  toast: { success: toastSuccess, error: toastError, info: toastInfo, warning: toastWarning },
+  toast: Object.assign(toastPlain, { success: toastSuccess, error: toastError, info: toastInfo, warning: toastWarning }),
 }));
 
 function cancelInfo(
   deposit: { amount: number; paid: boolean; variant: "online" | "manual" | "none" },
-  phone: string | null = null
+  phone: string | null = null,
+  overrides: Record<string, unknown> = {}
 ) {
   return {
     success: true,
     data: {
       appointmentId: "appt-1",
       status: "scheduled",
-      startTime: "2026-11-20T10:00:00Z",
+      employeeId: "emp-1",
+      guestName: null,
+      guestPhone: null,
+      startTime: "2099-11-20T10:00:00Z",
       endTime: "2026-11-20T11:00:00Z",
       hoursUntilAppointment: 2,
       isMoreThan24h: false,
       isPast: false,
       deposit: { ...deposit, action: deposit.paid ? "refund" : "none" },
-      client: { id: "c-1", name: "Anna Test", phone, email: null },
+      client: { id: "c-1", name: "Anna Test", firstName: "Anna", phone, email: null },
       employee: null,
       service: { id: "s-1", name: "Strzyżenie", price: "100.00" },
+      ...overrides,
     },
   };
 }
+
+/** Odpowiedź GET /api/salon/sms-mode; domyślnie `{}` = brak trybu (fail-closed). */
+let smsModeBody: unknown = {};
 
 function mockFetch(info: unknown, deleteBody?: unknown, deleteStatus = 200) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const isDelete = init?.method === "DELETE";
-      const body = isDelete ? deleteBody : String(url).includes("cancel-info") ? info : {};
+      const body = isDelete
+        ? deleteBody
+        : String(url).includes("cancel-info")
+          ? info
+          : String(url).includes("/api/salon/sms-mode")
+            ? smsModeBody
+            : {};
       return new Response(JSON.stringify(body), {
         status: isDelete ? deleteStatus : 200,
         headers: { "content-type": "application/json" },
@@ -81,6 +98,8 @@ function renderDialog(onOpenChange: (open: boolean) => void = () => {}, onAppoin
 }
 
 beforeEach(() => {
+  smsModeBody = {};
+  toastPlain.mockClear();
   toastSuccess.mockClear();
   toastError.mockClear();
   toastInfo.mockClear();
@@ -419,5 +438,95 @@ describe("CancelAppointmentDialog — powiadomienie klienta o odwołaniu", () =>
       })
     );
     expect(toastWarning).not.toHaveBeenCalled();
+  });
+});
+
+describe("CancelAppointmentDialog — SMS z telefonu salonu po odwołaniu", () => {
+  const PHONE = "+48 000 600 701";
+  const SMS_PHONE_MODE = {
+    success: true,
+    data: { smsMode: "phone", salonName: "Salon Ewa", salonSlug: "salon-ewa", restrictToEmployeeId: null },
+  };
+  const OK_DELETE = { success: true, cancellationDetails: { depositAmount: 0, depositVariant: "none" } };
+
+  async function cancelWith(info: unknown, deleteBody: unknown = OK_DELETE) {
+    const onAppointmentCancelled = vi.fn();
+    mockFetch(info, deleteBody);
+    renderDialog(() => {}, onAppointmentCancelled);
+    const confirm = await screen.findByText(CANCEL_DIALOG_CONFIRM);
+    // Tryb SMS czytany równolegle z informacją o wizycie — czekamy na oba odczyty.
+    await waitFor(() =>
+      expect(
+        (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some((c) => String(c[0]) === "/api/salon/sms-mode")
+      ).toBe(true)
+    );
+    await act(async () => {});
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onAppointmentCancelled).toHaveBeenCalledTimes(1));
+  }
+
+  it("tryb phone → osobny komunikat z linkiem sms: i treścią o odwołaniu, wynik odwołania bez zmian", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE));
+
+    expect(toastSuccess).toHaveBeenCalledWith("Wizyta odwołana", undefined);
+    expect(toastPlain).toHaveBeenCalledTimes(1);
+    const [title, options] = toastPlain.mock.calls[0]!;
+    expect(title).toBe(SMS_FROM_PHONE_TEXTS.cancelledToastTitle);
+
+    render(<>{(options as { description: ReactNode }).description}</>);
+    const href = screen.getByTestId("sms-from-phone-open").getAttribute("href")!;
+    expect(href.startsWith("sms:+48000600701?")).toBe(true);
+    const body = decodeURIComponent(href.split("&body=")[1]!);
+    expect(body.startsWith("Odwolanie: Anna, wizyta")).toBe(true);
+    expect(body).not.toContain("Test"); // bez nazwiska
+  });
+
+  it("ostrzeżenie o nieudanym zwrocie zostaje, a komunikat SMS dochodzi obok", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo({ amount: 50, paid: true, variant: "online" }, PHONE), {
+      success: true,
+      cancellationDetails: { depositAmount: 50, depositRefunded: false, depositVariant: "online", refundFailed: true, refund: { amount: null } },
+    });
+
+    expect(toastError).toHaveBeenCalledWith(REFUND_FAILED_TOAST_TITLE, {
+      description: refundFailedToastDescription(50),
+      duration: Infinity,
+    });
+    expect(toastPlain).toHaveBeenCalledTimes(1);
+  });
+
+  it("gość bez konta → numer gościa", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo(NO_DEPOSIT, null, { client: null, guestName: "Ola", guestPhone: "+48000600702" }));
+
+    render(<>{(toastPlain.mock.calls[0]![1] as { description: ReactNode }).description}</>);
+    expect(screen.getByTestId("sms-from-phone-open").getAttribute("href")!.startsWith("sms:+48000600702?")).toBe(true);
+  });
+
+  it("tryb off → bez komunikatu SMS", async () => {
+    smsModeBody = { success: true, data: { smsMode: "off" } };
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE));
+    expect(toastSuccess).toHaveBeenCalledTimes(1);
+    expect(toastPlain).not.toHaveBeenCalled();
+  });
+
+  it("pracownik przy cudzej wizycie → bez komunikatu SMS", async () => {
+    smsModeBody = { ...SMS_PHONE_MODE, data: { ...SMS_PHONE_MODE.data, restrictToEmployeeId: "emp-2" } };
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE));
+    expect(toastPlain).not.toHaveBeenCalled();
+  });
+
+  it("wizyta z minionym terminem → bez komunikatu SMS", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE, { startTime: "2020-01-07T09:00:00Z", isPast: true }));
+    expect(toastPlain).not.toHaveBeenCalled();
+  });
+
+  it("odmowa serwera (wizyta już odwołana) → bez komunikatu SMS", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE), { success: false, code: "APPOINTMENT_CANCELLED", error: "x" });
+    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(toastPlain).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { rescheduledSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
+import { useSmsMode } from "@/hooks/use-sms-mode";
 import { useTabSync } from "@/hooks/use-tab-sync";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
@@ -22,6 +24,7 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>([]);
   const [loading, setLoading] = useState(true);
   const [salonId, setSalonId] = useState<string | null>(null);
+  const { info: smsInfo } = useSmsMode();
 
   // Fetch the user's salon
   useEffect(() => {
@@ -215,6 +218,9 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
         toast.success("Wizyta została przeniesiona", {
           description: rescheduleNotificationDescription(notifyClient, data.clientNotification),
         });
+        // Tryb SMS z telefonu salonu: osobny komunikat z nowym terminem.
+        const sms = rescheduledSms(smsInfo, event.appointment, newEmployeeId, newStartTime);
+        if (sms) showSmsFromPhoneToast(sms);
         // Refresh appointments
         fetchAppointments();
         notifyCalendarChanged();

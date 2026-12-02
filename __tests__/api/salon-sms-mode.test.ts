@@ -126,6 +126,16 @@ describe("GET /api/salon/sms-mode", () => {
     });
   });
 
+  it("200 phone dla roli ograniczonej bez rekordu pracownika: pusty tekst zawężenia (żadna wizyta), nie null", async () => {
+    m.signIn("staff-a");
+    m.ctxRows.push([], [{ id: null, salonId: SALON_A, role: "employee" }]);
+    m.txRows.push(PHONE_SETTINGS, SALON_ROW);
+
+    const { status, body } = await getJson();
+    expect(status).toBe(200);
+    expect(body.data.restrictToEmployeeId).toBe("");
+  });
+
   it("200: błąd odczytu trybu → off (fail-closed), bez odczytu salonu", async () => {
     m.asOwnerOf(SALON_A);
     h.state.failOnCall = 1;
