@@ -17,8 +17,16 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
+import { CHEAP_AI_FEATURES, PLAN_AI_LIMITS, type CheapAIFeature } from "@/lib/ai/plan-ai-limits";
 import { MODULES, isDepositEnabled } from "@/lib/features";
-import { PLAN_FEATURES, PLAN_SUMMARY } from "@/lib/plan-features";
+import {
+  PLAN_AI_FEATURE_ROWS,
+  PLAN_FEATURES,
+  PLAN_SUMMARY,
+  featuresWithoutAI,
+  planHighlights,
+  proOnlyFeatures,
+} from "@/lib/plan-features";
 
 const ROOT = process.cwd();
 const read = (relPath: string) => readFileSync(join(ROOT, relPath), "utf8");
@@ -379,8 +387,9 @@ describe("prawda w marketingu", () => {
       if (!isDepositEnabled()) expect(feature).not.toMatch(ANY_DEPOSIT);
     });
 
-    it("plan Pro nadal obiecuje generowanie opisów usług (jedyne, co zostało z „AI content”)", () => {
-      expect(PLAN_FEATURES.pro).toContain("Generowanie opisów usług");
+    it("opisy usług (jedyne, co zostało z „AI content”) są w planie Basic, nie jako różnica Pro", () => {
+      expect(PLAN_FEATURES.basic.some((row) => /opis\w* us[łl]ug/i.test(row))).toBe(true);
+      expect(proOnlyFeatures().some((row) => /opis\w* us[łl]ug/i.test(row))).toBe(false);
     });
 
     it("plan Pro zaczyna się od wiersza, który filtruje dialog upgrade'u", () => {
@@ -404,7 +413,7 @@ describe("prawda w marketingu", () => {
       // Seed zapisuje plany przez scripts/seed-plans.ts (seed-test.ts tylko woła seedPlans — pilnuje __tests__/lib/seed-plans.test.ts).
       ["scripts/seed-plans.ts", /PLAN_FEATURES\[slug\]|PLAN_FEATURES\.(basic|pro)/],
       ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bplanHighlights\(/],
-      ["src/app/(site)/pricing/page.tsx", /\bfeaturesFor\(/],
+      ["src/app/(site)/pricing/page.tsx", /\bfeaturesWithoutAI\(/],
       ["src/components/dashboard/create-salon-prompt.tsx", /\bplanHighlights\(/],
       ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
       ["src/components/auth/_components/StepPlanSelection.tsx", /PLAN_SUMMARY\.(basic|pro)/],
@@ -438,6 +447,12 @@ describe("prawda w marketingu", () => {
       const source = code("src/app/(site)/pricing/page.tsx");
       expect(source).toMatch(/<PlanPriceHeadline\b/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
+    });
+
+    it("cennik bierze listę bez wierszy AI (featuresWithoutAI), nie pełną listę", () => {
+      const source = code("src/app/(site)/pricing/page.tsx");
+      expect(source).toMatch(/\bfeaturesWithoutAI\(/);
+      expect(source).not.toMatch(/\bfeaturesFor\(/);
     });
 
     it("cennik nie wspomina planu Pro ani AI", () => {
@@ -592,4 +607,82 @@ describe("cena netto na kartach planu", () => {
       expect(source).not.toMatch(/\bplanPriceText\(|VAT/);
     }
   );
+});
+
+/**
+ * Listy funkcji a cennik (Basic 49 zł netto: tanie AI z limitem wywołań;
+ * Pro 79 zł netto: pozostałe AI z miesięcznym limitem użycia). Warunki
+ * recenzji ryzyka (M3 z #628): Basic wymienia trzy tanie funkcje i limit,
+ * lista Pro nie przedstawia tanich funkcji jako różnicy planów, Pro mówi
+ * o limicie bez kwot w USD. SMS nie jest w cenie planu.
+ */
+describe("listy funkcji a poziomy AI planów", () => {
+  /** Po czym poznać w tekście każdą tanią funkcję AI (`CHEAP_AI_FEATURES`). */
+  const CHEAP_FEATURE_TEXT: Record<CheapAIFeature, RegExp> = {
+    search: /wyszukiw/i,
+    generate_description: /opis\w* us[łl]ug/i,
+    photo_caption: /podpis\w* zdj[ęe]/i,
+  };
+  const ALL_TEXTS = [...PLAN_FEATURES.basic, ...PLAN_FEATURES.pro, ...Object.values(PLAN_SUMMARY)];
+  /** Tekst, który mówi o AI, nawet bez słowa „AI”. */
+  const AI_TOPIC = /\bAI\b|asystent|wyszukiw|podsumowan|opis\w* us[łl]ug|podpis\w* zdj[ęe]|rekomendac|trend/i;
+
+  it("mapa tekstów tanich funkcji obejmuje dokładnie CHEAP_AI_FEATURES", () => {
+    expect(Object.keys(CHEAP_FEATURE_TEXT).sort()).toEqual([...CHEAP_AI_FEATURES].sort());
+  });
+
+  it("Basic: jeden wiersz AI wymienia każdą tanią funkcję i limit wywołań z PLAN_AI_LIMITS", () => {
+    const aiRows = PLAN_FEATURES.basic.filter((row) => /\bAI\b/.test(row));
+    expect(aiRows).toHaveLength(1);
+    const [row] = aiRows as [string];
+    for (const feature of CHEAP_AI_FEATURES) expect(row).toMatch(CHEAP_FEATURE_TEXT[feature]);
+    expect(row).toContain(`${PLAN_AI_LIMITS.basic.monthlyCalls} wywołań/mies.`);
+  });
+
+  it("Pro: funkcje tylko w Pro nie wymieniają tanich funkcji Basic", () => {
+    for (const row of proOnlyFeatures()) {
+      for (const feature of CHEAP_AI_FEATURES) {
+        expect(row, `${row}: ${feature}`).not.toMatch(CHEAP_FEATURE_TEXT[feature]);
+      }
+    }
+  });
+
+  it("Pro: lista i opis mówią o miesięcznym limicie użycia AI", () => {
+    expect(proOnlyFeatures().some((row) => /miesi[ęe]czn\w* limit/i.test(row))).toBe(true);
+    expect(PLAN_SUMMARY.pro).toMatch(/miesi[ęe]czn\w* limit/i);
+  });
+
+  it("Pro: podsumowanie wizyty opisane jako opcja salonu, domyślnie wyłączona", () => {
+    const row = proOnlyFeatures().find((r) => /podsumowan/i.test(r));
+    expect(row).toMatch(/opcja salonu/);
+    expect(row).toMatch(/domy[śs]lnie wy[łl][ąa]czon/);
+  });
+
+  it.each(ALL_TEXTS)("„%s”: bez kwot w USD", (text) => {
+    expect(text).not.toMatch(/USD|\$|dolar/i);
+  });
+
+  it.each(ALL_TEXTS)("„%s”: bez SMS w cenie planu", (text) => {
+    expect(text).not.toMatch(/\bSMS/i);
+  });
+
+  it("PLAN_AI_FEATURE_ROWS to dokładnie wiersze list z „AI”", () => {
+    const aiRows = [...PLAN_FEATURES.basic, ...PLAN_FEATURES.pro].filter((row) => /\bAI\b/.test(row));
+    expect([...PLAN_AI_FEATURE_ROWS].sort()).toEqual(aiRows.sort());
+  });
+
+  it.each(["basic", "pro"] as const)(
+    "featuresWithoutAI(%s): żaden wiersz nie mówi o AI (strony publiczne)",
+    (slug) => {
+      for (const row of featuresWithoutAI(slug, null)) expect(row).not.toMatch(AI_TOPIC);
+    },
+  );
+
+  it("/dla-salonow: skrót listy Basic (5 pozycji) nie mówi o AI", () => {
+    for (const row of planHighlights("basic", 5)) expect(row).not.toMatch(AI_TOPIC);
+  });
+
+  it("opis Basic nie mówi o AI (wybór planu w rejestracji jest publiczny)", () => {
+    expect(PLAN_SUMMARY.basic).not.toMatch(AI_TOPIC);
+  });
 });

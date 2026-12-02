@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const TERMS_CONTENT = `Wersja: 28.11.2026 · obowiązuje od: 28.11.2026
+export const TERMS_CONTENT = `Wersja: 02.12.2026 · obowiązuje od: 02.12.2026
 
 ## 1. Kim jesteśmy
 
@@ -27,7 +27,7 @@ MyHelper to aplikacja internetowa:
 - **dla salonów:** kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online, SMS z potwierdzeniem rezerwacji, zadatki BLIK na telefon salonu (obecnie niedostępne, pkt 8.2), opinie, galeria, podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących i raporty zaawansowane;
 - **dla klientów salonów:** wyszukanie salonu, rezerwacja wizyty (z kontem albo jako gość), podgląd i odwołanie wizyt w portalu klienta, ulubione salony, lista oczekujących, opinie.
 
-Zakres usługi to funkcje opisane powyżej.
+Zakres usługi to funkcje opisane powyżej oraz funkcje AI według planu salonu (pkt 12.4–12.9).
 
 ## 4. Wymagania techniczne
 
@@ -110,11 +110,18 @@ Salon korzysta z panelu, w którym prowadzi kalendarz, kartotekę, usługi i pra
 6. Salon oznacza wizytę jako zrealizowaną zgodnie z faktami, bo od tego zależy możliwość wystawienia opinii. Salon moderuje opinie według zasad z pkt 8.3.4.
 7. Salon odpowiada za treści, które publikuje: nazwę, opisy usług, zdjęcia w galerii i odpowiedzi na opinie. Publikując zdjęcia z wizerunkiem klienta, salon musi mieć jego zgodę.
 
-## 12. Okres próbny i opłaty (salon)
+## 12. Okres próbny, plany i opłaty (salon)
 
 1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu.
 2. W czasie pilotażu nie pobieramy opłat przez Aplikację. Dalsze bezpłatne korzystanie po okresie próbnym ustalamy z salonem e-mailem i wtedy przedłużamy dostęp.
 3. Płatną subskrypcję wprowadzimy tylko nową wersją regulaminu (pkt 19). Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.
+4. **Plany.** Salon korzysta z planu Basic albo Pro. Cena planu Basic to 49 zł netto miesięcznie, a planu Pro 79 zł netto miesięcznie. Ceny dotyczą płatnej subskrypcji, którą możemy wprowadzić tylko w trybie pkt 12.3. W czasie pilotażu nie pobieramy opłat za żaden plan.
+5. **Plan Basic** obejmuje funkcje z pkt 3 oraz funkcje AI: wyszukiwanie, opis usługi i podpis zdjęcia, łącznie do 100 wywołań w miesiącu kalendarzowym, a także poprawianie zdjęć poza tym limitem.
+6. **Plan Pro** obejmuje wszystko z planu Basic oraz pozostałe funkcje AI: asystenta (rozmowa o danych salonu), analizę trendów, rekomendacje i podsumowanie wizyty. Użycie AI w planie Pro ma miesięczny limit.
+7. **Po wykorzystaniu limitu** funkcje AI objęte limitem są niedostępne do końca miesiąca kalendarzowego i wracają 1. dnia następnego miesiąca (według czasu polskiego). Pozostałe funkcje Aplikacji działają bez zmian.
+8. **Podsumowanie wizyty** jest domyślnie wyłączone. Włącza je właściciel salonu w ustawieniach, po przeczytaniu ostrzeżenia: funkcja przekazuje notatki z wizyty do Google Cloud (usługa Vertex AI), a Google może przechowywać te dane do 90 dni w Unii Europejskiej w celu wykrywania nadużyć. Szczegóły opisują [umowa powierzenia](/dpa) (§ 4 ust. 5–7) i [Polityka prywatności](/privacy).
+9. **Wyłączenie AI.** W czasie pilotażu funkcje AI mogą być wyłączone dla wszystkich planów, także dla planu Pro. Wyłączenie nie zmienia pozostałych funkcji Aplikacji.
+10. **Zmiana planu.** Salon dostaje plan wybrany przy zakładaniu salonu. Zmianę planu w czasie pilotażu salon zgłasza e-mailem na kontakt@nordsignal.cc. Zmianę wykonujemy ręcznie i potwierdzamy e-mailem z warunkami nowego planu.
 
 ## 13. Zmiany zakresu usługi
 

@@ -23,6 +23,7 @@ import { describe, expect, it } from "vitest";
 import { upgradeDialogIntroText } from "@/app/dashboard/subscription/_types";
 import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { AI_ACCESS_REQUIRED_MESSAGE as GATE_MESSAGE } from "@/lib/ai/gate";
+import { PLAN_FEATURES, PLAN_SUMMARY } from "@/lib/plan-features";
 
 const PRO_PLAN_GATE = "src/components/subscription/pro-plan-gate.tsx";
 
@@ -74,6 +75,24 @@ const AI_PRO_ALLOWED_TEXTS = [
 const PLAN_PRO_EXCEPTIONS: Record<string, string[]> = {
   [PRO_PLAN_GATE]: ['"Dostępne w planie Pro"', ">Zobacz plan Pro<"],
 };
+
+/**
+ * Listy funkcji i opisy planów (`src/lib/plan-features.ts`) pokazują cennik,
+ * rejestracja i panel subskrypcji. Każdy ich tekst o AI — także wiersze
+ * planu Pro, które z natury łączą AI z Pro — jest na tej liście. Nowy albo
+ * zmieniony tekst o AI w tym pliku wymaga wpisu tutaj i recenzji ryzyka
+ * (CRCO) w PR, który go dodaje; opis PR ma wtedy zdanie „nowy tekst AI+Pro
+ * na liście dozwolonych”.
+ */
+const PLAN_FEATURES_FILE = "src/lib/plan-features.ts";
+const PLAN_AI_TEXTS_REVIEWED = [
+  "AI: wyszukiwanie, opisy usług, podpisy zdjęć — 100 wywołań/mies.",
+  "Czat z asystentem AI o danych salonu",
+  "Analiza trendów i rekomendacje AI",
+  "Podsumowanie wizyty przez AI (opcja salonu, domyślnie wyłączona)",
+  "Miesięczny limit użycia AI, odnawiany 1. dnia miesiąca",
+  "Wszystko z planu Basic oraz pozostałe funkcje AI: asystent, analiza trendów, rekomendacje i podsumowanie wizyty, z miesięcznym limitem użycia.",
+];
 
 /** „plan Pro”, „planie Pro”, „planu Pro” — bez względu na wielkość liter. */
 const PLAN_PRO = /plan(ie|u)? pro\b/i;
@@ -169,6 +188,18 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
       expect(text).not.toMatch(/Funkcje Pro/);
     },
   );
+
+  it("plan-features.ts: teksty list funkcji i opisów planów o AI są dokładnie na liście zatwierdzonej", () => {
+    const planTexts = [...PLAN_FEATURES.basic, ...PLAN_FEATURES.pro, ...Object.values(PLAN_SUMMARY)];
+    const aiTexts = planTexts.filter((text) => /\bAI\b|asystent/i.test(text));
+    expect([...aiTexts].sort()).toEqual([...PLAN_AI_TEXTS_REVIEWED].sort());
+  });
+
+  it("plan-features.ts: w źródle nie ma tekstu o AI spoza listy zatwierdzonej", () => {
+    const code = stripComments(without(source(PLAN_FEATURES_FILE), PLAN_AI_TEXTS_REVIEWED));
+    const literals = code.match(/"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g) ?? [];
+    expect(literals.filter((literal) => /\bAI\b|asystent/i.test(literal))).toEqual([]);
+  });
 
   it("lista dozwolonych to dokładnie wstęp okna dla cheap i full", () => {
     expect(AI_PRO_ALLOWED_TEXTS).toEqual([

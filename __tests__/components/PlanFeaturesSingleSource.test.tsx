@@ -15,8 +15,9 @@ import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actio
 import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import {
+  PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
-  featuresFor,
+  featuresWithoutAI,
   planHighlights,
   proOnlyFeatures,
 } from "@/lib/plan-features";
@@ -152,7 +153,7 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
       );
     });
 
-    it('karta planu pokazuje listę featuresFor("basic", …), a nie listę features z odpowiedzi API', async () => {
+    it('karta planu pokazuje listę featuresWithoutAI("basic", …), a nie listę features z odpowiedzi API', async () => {
       render(<PricingPage />);
 
       await waitFor(() => {
@@ -160,9 +161,20 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
       });
 
       expect(texts(screen.getAllByTestId("plan-feature"))).toEqual(
-        featuresFor("basic", ["Pozycja z bazy"])
+        featuresWithoutAI("basic", ["Pozycja z bazy"])
       );
       expect(screen.queryByText("Pozycja z bazy")).not.toBeInTheDocument();
+    });
+
+    it("karta planu nie pokazuje wierszy o AI (cennik nie mówi o AI)", async () => {
+      render(<PricingPage />);
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId("plan-feature").length).toBeGreaterThan(0);
+      });
+
+      const shown = texts(screen.getAllByTestId("plan-feature"));
+      for (const row of PLAN_AI_FEATURE_ROWS) expect(shown).not.toContain(row);
     });
   });
 

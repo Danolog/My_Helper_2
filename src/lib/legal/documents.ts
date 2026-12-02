@@ -50,7 +50,7 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/terms",
     title: "Regulamin",
     requiresVersion: true,
-    version: "2026-11-28",
+    version: "2026-12-02",
   },
   dpa: {
     href: "/dpa",
