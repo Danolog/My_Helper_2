@@ -136,7 +136,7 @@ describe("isDemoSalon", () => {
   it("rozpoznaje wyłącznie id salonu demo", () => {
     expect(isDemoSalon(DEMO_SALON_ID)).toBe(true);
     expect(isDemoSalon(OTHER_SALON_ID)).toBe(false);
-    expect(isDemoSalon(DEMO_SALON_ID.toUpperCase())).toBe(false);
+    expect(isDemoSalon(DEMO_SALON_ID.toUpperCase())).toBe(true);
     expect(isDemoSalon("")).toBe(false);
     expect(isDemoSalon(null)).toBe(false);
     expect(isDemoSalon(undefined)).toBe(false);

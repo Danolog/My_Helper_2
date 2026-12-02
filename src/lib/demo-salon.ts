@@ -27,7 +27,11 @@
 
 export const DEMO_SALON_ID = "00000000-0000-4000-8000-d00000000001";
 
-/** Czy to salon demonstracyjny. Puste lub brakujące id to nie salon demo. */
+/**
+ * Czy to salon demonstracyjny. Puste lub brakujące id to nie salon demo.
+ * Wielkość liter nie ma znaczenia: UUID w adresie może przyjść wielkimi
+ * literami, a Postgres porówna je jak małe (inaczej omija się blokady demo).
+ */
 export function isDemoSalon(salonId: string | null | undefined): boolean {
-  return salonId === DEMO_SALON_ID;
+  return typeof salonId === "string" && salonId.toLowerCase() === DEMO_SALON_ID;
 }

@@ -562,6 +562,24 @@ describe("GET /api/salons/[id] — salon demo, moduł opinii odmrożony", () => 
     expect(selectCalls.filter((c) => c.table === "reviews")).toEqual([]);
   });
 
+  it("200 — id salonu demo wielkimi literami też bez ocen i bez zapytań do opinii", async () => {
+    // Postgres porówna uuid bez względu na wielkość liter, więc w fikstury wkładamy id tak, jak je poda adres.
+    const upper = DEMO_SALON_ID.toUpperCase();
+    resetFixture({
+      salons: [salonRow(upper, "demo-owner", "Demo")],
+      services: [],
+      employees: [employeeRow(DEMO_EMP, upper, "Lena")],
+      reviews: [{ id: "d1", salonId: upper, employeeId: DEMO_EMP, rating: 5, status: "approved" }],
+    });
+    const res = await get(upper);
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.averageRating).toBeNull();
+    expect(body.data.employees[0]).toMatchObject({ id: DEMO_EMP, averageRating: null, reviewCount: 0 });
+    expect(selectCalls.filter((c) => c.table === "reviews")).toEqual([]);
+  });
+
   it("kontrola: zwykły salon przy tym samym stanie modułu dostaje oceny", async () => {
     const body = await (await get(SALON_A)).json();
 
