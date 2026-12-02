@@ -8,3 +8,17 @@
  */
 export const AI_ACCESS_REQUIRED_MESSAGE =
   "Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.";
+
+/**
+ * Tekst odmowy AI do pokazania w interfejsie: pole `error` z ciała odpowiedzi
+ * serwera, gdy jest niepustym napisem, inaczej `fallback`. Kontrola typu
+ * chroni render: obiekt w `error` przekazany do toastu albo JSX wywróciłby
+ * komponent. Ciało może być czymkolwiek (także `null` po nieudanym `json()`).
+ */
+export function aiDenialMessage(body: unknown, fallback: string): string {
+  if (typeof body === "object" && body !== null && "error" in body) {
+    const { error } = body as { error: unknown };
+    if (typeof error === "string" && error.trim() !== "") return error;
+  }
+  return fallback;
+}

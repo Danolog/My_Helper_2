@@ -7,6 +7,7 @@
  * - Debounce: waits 500ms before sending the request
  * - Abort: cancels previous request when query changes
  * - Error handling: clears results on failed fetch
+ * - Denial (403/429): exposes the server's message as `error` for the palette
  * - Cleanup: aborts in-flight request on unmount
  */
 import { renderHook, act } from "@testing-library/react";
@@ -16,7 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-import { useAISearch } from "@/hooks/use-ai-search";
+import { AI_SEARCH_DENIED_FALLBACK, useAISearch } from "@/hooks/use-ai-search";
 
 describe("useAISearch", () => {
   beforeEach(() => {
@@ -247,6 +248,102 @@ describe("useAISearch", () => {
 
     expect(result.current.results).toEqual([]);
     expect(result.current.description).toBe("");
+  });
+
+  // --- Odmowa bramki AI (403/429): tekst serwera w palecie zamiast „brak wyników” ---
+
+  async function searchWith(response: unknown) {
+    mockFetch.mockResolvedValue(response);
+    const hook = renderHook(
+      ({ query }: { query: string }) => useAISearch(query),
+      { initialProps: { query: "pokaz klientow z wizytami dzisiaj" } },
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    return hook;
+  }
+
+  it("429 AI_LIMIT_REACHED → error = tekst serwera, bez wyników", async () => {
+    const message = "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca.";
+    const { result } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({ success: false, code: "AI_LIMIT_REACHED", error: message }),
+    });
+
+    expect(result.current.error).toBe(message);
+    expect(result.current.results).toEqual([]);
+  });
+
+  it("403 PLAN_UPGRADE_REQUIRED → error = tekst serwera", async () => {
+    const message = "Funkcje AI wymagają aktywnej subskrypcji albo trwającego okresu próbnego.";
+    const { result } = await searchWith({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ code: "PLAN_UPGRADE_REQUIRED", error: message }),
+    });
+
+    expect(result.current.error).toBe(message);
+  });
+
+  it.each([
+    ["bez pola error", { code: "AI_DISABLED" }],
+    ["error nie jest napisem", { error: { message: "x" } }],
+    ["pusty error", { error: "  " }],
+  ])("403 %s → ogólny komunikat", async (_label, body) => {
+    const { result } = await searchWith({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue(body),
+    });
+
+    expect(result.current.error).toBe(AI_SEARCH_DENIED_FALLBACK);
+  });
+
+  it("429 z ciałem, które nie jest JSON → ogólny komunikat", async () => {
+    const { result } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockRejectedValue(new SyntaxError("Unexpected token")),
+    });
+
+    expect(result.current.error).toBe(AI_SEARCH_DENIED_FALLBACK);
+  });
+
+  it("500 → bez komunikatu odmowy (error null)", async () => {
+    const { result } = await searchWith({
+      ok: false,
+      status: 500,
+      json: vi.fn().mockResolvedValue({ error: "Server error" }),
+    });
+
+    expect(result.current.error).toBeNull();
+  });
+
+  it("odmowa znika po skróceniu zapytania i po udanym wyszukiwaniu", async () => {
+    const { result, rerender } = await searchWith({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({ error: "Limit" }),
+    });
+    expect(result.current.error).toBe("Limit");
+
+    rerender({ query: "klienci" });
+    expect(result.current.error).toBeNull();
+
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ success: true, results: [], description: "ok" }),
+    });
+    rerender({ query: "znajdz klientki z zeszlego tygodnia" });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.description).toBe("ok");
   });
 
   // --- Cleanup on unmount ---

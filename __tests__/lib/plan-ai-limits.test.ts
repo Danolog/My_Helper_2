@@ -2,17 +2,21 @@
  * Rejestr poziomów AI per plan (`@/lib/ai/plan-ai-limits`): lista tanich
  * funkcji Basic, limity planów i reguła deny by default.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   AI_BUDGET_EXHAUSTED_MESSAGE,
+  AI_DISABLED_MESSAGE,
+  AI_MONTHLY_LIMIT_REACHED_MESSAGE,
   AI_PRO_ONLY_MESSAGE,
   CHEAP_AI_FEATURES,
   FREE_AI_FEATURES,
   PLAN_AI_LIMITS,
   aiCallLimitReachedMessage,
+  aiTierMeets,
   isCheapAIFeature,
   isFreeAIFeature,
   planAILimitsFor,
+  parseAITier,
   planAITier,
   tierAllowsFeature,
   type AITier,
@@ -93,9 +97,33 @@ describe("tierAllowsFeature — deny by default", () => {
   });
 });
 
+describe("parseAITier / aiTierMeets", () => {
+  it("parseAITier: tylko dokładne \"cheap\" i \"full\", reszta → none", () => {
+    expect(parseAITier("cheap")).toBe("cheap");
+    expect(parseAITier("full")).toBe("full");
+    for (const v of ["none", "Full", " full", "pro", "", null, undefined, true, 1, {}, ["full"]]) {
+      expect(parseAITier(v), JSON.stringify(v)).toBe("none");
+    }
+  });
+
+  it("aiTierMeets: full ⊃ cheap ⊃ none", () => {
+    expect(aiTierMeets("full", "full")).toBe(true);
+    expect(aiTierMeets("full", "cheap")).toBe(true);
+    expect(aiTierMeets("cheap", "cheap")).toBe(true);
+    expect(aiTierMeets("cheap", "full")).toBe(false);
+    expect(aiTierMeets("none", "cheap")).toBe(false);
+    expect(aiTierMeets("none", "full")).toBe(false);
+  });
+
+  it("aiTierMeets: wartość spoza typu (np. brak pola w atrapie) → false", () => {
+    expect(aiTierMeets(undefined as unknown as AITier, "cheap")).toBe(false);
+    expect(aiTierMeets("toString" as unknown as AITier, "cheap")).toBe(false);
+  });
+});
+
 describe("komunikaty po polsku", () => {
-  it("droga funkcja w Basic mówi o planie Pro i wymienia tanie funkcje", () => {
-    expect(AI_PRO_ONLY_MESSAGE).toContain("planie Pro");
+  it("droga funkcja w Basic wymienia wszystko, co Basic ma w AI", () => {
+    expect(AI_PRO_ONLY_MESSAGE).toContain("W planie Basic AI obejmuje");
     expect(AI_PRO_ONLY_MESSAGE).toContain("wyszukiwanie");
     expect(AI_PRO_ONLY_MESSAGE).toContain("opisy usług");
     expect(AI_PRO_ONLY_MESSAGE).toContain("podpisy zdjęć");
@@ -111,9 +139,77 @@ describe("komunikaty po polsku", () => {
     expect(AI_BUDGET_EXHAUSTED_MESSAGE).not.toMatch(/USD|\$|\d+[.,]\d{2}/);
   });
 
-  it("limit wywołań: tekst z planu cennika", () => {
+  it("limit wywołań: tekst z planu cennika (Pro nie jest w sprzedaży — bez zdania o Pro)", () => {
     expect(aiCallLimitReachedMessage(100)).toBe(
+      "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca.",
+    );
+  });
+});
+
+/**
+ * Komunikaty odmowy trafiają do interfejsu bez zmian, więc nie mogą obiecywać
+ * planu, którego nie można kupić: „Pro” pojawia się wtedy i tylko wtedy, gdy
+ * `isPlanOnSale("pro")`. Katalog podstawiony w obu stanach; moduł ładowany
+ * od nowa, bo teksty liczy przy imporcie.
+ *
+ * Mutacja kontrolna: stałe zdanie o Pro w którymkolwiek komunikacie →
+ * czerwony stan „Pro poza sprzedażą”.
+ */
+describe("komunikaty odmowy a sprzedaż planu Pro", () => {
+  async function messagesWith(proOnSale: boolean) {
+    vi.resetModules();
+    vi.doMock("@/lib/plan-catalog", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/plan-catalog")>();
+      return {
+        ...actual,
+        isPlanOnSale: (slug: unknown) => (slug === "pro" ? proOnSale : actual.isPlanOnSale(slug)),
+      };
+    });
+    try {
+      const m = await import("@/lib/ai/plan-ai-limits");
+      return {
+        proOnly: m.AI_PRO_ONLY_MESSAGE,
+        monthly: m.AI_MONTHLY_LIMIT_REACHED_MESSAGE,
+        calls: m.aiCallLimitReachedMessage(100),
+        budget: m.AI_BUDGET_EXHAUSTED_MESSAGE,
+        disabled: m.AI_DISABLED_MESSAGE,
+      };
+    } finally {
+      vi.doUnmock("@/lib/plan-catalog");
+      vi.resetModules();
+    }
+  }
+
+  it("Pro poza sprzedażą: żaden komunikat nie wspomina Pro; teksty neutralne", async () => {
+    const t = await messagesWith(false);
+    for (const [name, text] of Object.entries(t)) expect(text, name).not.toMatch(/\bPro\b/);
+    expect(t.proOnly).toBe(
+      "Ta funkcja AI nie jest dostępna w Twoim planie. W planie Basic AI obejmuje wyszukiwanie, opisy usług, podpisy zdjęć i poprawianie zdjęć.",
+    );
+    expect(t.monthly).toBe("Wykorzystano miesięczny limit AI. Limit odnowi się 1. dnia miesiąca.");
+    expect(t.calls).toBe("Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca.");
+  });
+
+  it("Pro w sprzedaży: odmowa funkcji i oba komunikaty 429 Basic wskazują plan Pro", async () => {
+    const t = await messagesWith(true);
+    expect(t.proOnly).toBe(
+      "Ta funkcja AI jest dostępna w planie Pro. W planie Basic AI obejmuje wyszukiwanie, opisy usług, podpisy zdjęć i poprawianie zdjęć.",
+    );
+    expect(t.monthly).toBe(
+      "Wykorzystano miesięczny limit AI. Limit odnowi się 1. dnia miesiąca. Pełne AI bez tego limitu w planie Pro.",
+    );
+    expect(t.calls).toBe(
       "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca. Pełne AI bez tego limitu w planie Pro.",
     );
+    // Komunikaty spoza Basic nie zmieniają się ze sprzedażą.
+    expect(t.budget).toBe(AI_BUDGET_EXHAUSTED_MESSAGE);
+    expect(t.disabled).toBe(AI_DISABLED_MESSAGE);
+  });
+
+  it("stałe z importu (prawdziwy katalog) = stan bieżącego katalogu", async () => {
+    const { isPlanOnSale } = await import("@/lib/plan-catalog");
+    const current = await messagesWith(isPlanOnSale("pro"));
+    expect(AI_PRO_ONLY_MESSAGE).toBe(current.proOnly);
+    expect(AI_MONTHLY_LIMIT_REACHED_MESSAGE).toBe(current.monthly);
   });
 });

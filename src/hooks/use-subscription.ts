@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { parseAITier, type AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 
 type PlanData = {
@@ -23,6 +24,12 @@ type SubscriptionState = {
    * odczytu = brak dostępu.
    */
   aiAvailable: boolean;
+  /**
+   * Poziom AI salonu — pole `aiTier` z serwera (ta sama reguła co bramka tras
+   * AI): `cheap` = tanie funkcje Basic, `full` = pełne AI. Brak pola, inna
+   * wartość, `aiAvailable` różne od `true` albo błąd odczytu = `none`.
+   */
+  aiTier: AITier;
   isTrialing: boolean;
   trialEndsAt: string | null;
   trialDaysRemaining: number | null;
@@ -41,6 +48,7 @@ export function useSubscription(): SubscriptionState {
   // Plan efektywny z serwera (getCurrentPlan); `plan` to zapisany plan.
   const [effectivePlanSlug, setEffectivePlanSlug] = useState<string | null>(null);
   const [aiAvailable, setAiAvailable] = useState(false);
+  const [aiTier, setAiTier] = useState<AITier>("none");
 
   useEffect(() => {
     async function fetchPlan() {
@@ -50,6 +58,8 @@ export function useSubscription(): SubscriptionState {
         const data = await res.json();
         setEffectivePlanSlug(typeof data.effectivePlanSlug === "string" ? data.effectivePlanSlug : null);
         setAiAvailable(data.aiAvailable === true);
+        // Oba pola muszą się zgadzać; sprzeczność = brak AI (fail-closed).
+        setAiTier(data.aiAvailable === true ? parseAITier(data.aiTier) : "none");
         if (data.plan) {
           setPlan({
             slug: data.plan.slug,
@@ -69,6 +79,7 @@ export function useSubscription(): SubscriptionState {
       } catch (e) {
         setError(e instanceof Error ? e.message : "Nie udalo sie pobrac planu");
         setAiAvailable(false);
+        setAiTier("none");
         setPlan({ slug: PLANS.basic.slug, name: PLANS.basic.name, priceMonthly: String(PLANS.basic.priceMonthly) + ".00", features: [] });
       } finally {
         setLoading(false);
@@ -93,6 +104,7 @@ export function useSubscription(): SubscriptionState {
     isProPlan: effectivePlanSlug === "pro",
     isBasicPlan: effectivePlanSlug !== "pro",
     aiAvailable,
+    aiTier,
     isTrialing,
     trialEndsAt,
     trialDaysRemaining,

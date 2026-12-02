@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
+import { AI_ACCESS_REQUIRED_MESSAGE, aiDenialMessage } from "@/lib/ai/access-message";
 import { AI_ACCESS_REQUIRED_MESSAGE as GATE_MESSAGE } from "@/lib/ai/gate";
 
 const CLIENT_FILES = [
@@ -114,5 +114,28 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
       source(file).includes("planIncludesAI"),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("aiDenialMessage — tekst odmowy z ciała odpowiedzi", () => {
+  const FALLBACK = "Ogólny komunikat";
+
+  it("niepusty napis w error → ten napis", () => {
+    expect(aiDenialMessage({ error: "Tekst serwera" }, FALLBACK)).toBe("Tekst serwera");
+  });
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["napis zamiast obiektu", "error"],
+    ["liczba", 403],
+    ["brak pola", { code: "AI_DISABLED" }],
+    ["error null", { error: null }],
+    ["error obiekt", { error: { message: "x" } }],
+    ["error liczba", { error: 1 }],
+    ["error pusty", { error: "" }],
+    ["error same spacje", { error: "   " }],
+  ])("%s → fallback", (_label, body) => {
+    expect(aiDenialMessage(body, FALLBACK)).toBe(FALLBACK);
   });
 });

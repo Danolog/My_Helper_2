@@ -6,11 +6,14 @@
  * musi nadal trafiać — dlatego wartość pozycji ma też kopię bez ogonków.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CommandPalette, commandSearchValue } from "@/components/dashboard/command-palette";
 
+const aiSearch = vi.hoisted(() => ({
+  state: { results: [], isSearching: false, description: "", error: null as string | null },
+}));
 vi.mock("@/hooks/use-ai-search", () => ({
-  useAISearch: () => ({ results: [], isSearching: false, description: "" }),
+  useAISearch: () => aiSearch.state,
 }));
 
 vi.mock("@/hooks/use-subscription", () => ({
@@ -68,9 +71,14 @@ describe("CommandPalette — wyszukiwanie", () => {
     expect(screen.getByRole("option", { name: "Usługi" })).toBeInTheDocument();
   });
 
-  it.each(["zuzycie", "zużycie"])("słowo kluczowe „%s” znajduje „Koszty AI”", (query) => {
+  it.each(["zuzycie", "zużycie", "koszt"])("„%s” znajduje „Zużycie AI”", (query) => {
     search(query);
-    expect(screen.getByRole("option", { name: "Koszty AI" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Zużycie AI" })).toBeInTheDocument();
+  });
+
+  it("paleta nie ma już etykiety „Koszty AI”", () => {
+    search("koszt");
+    expect(screen.queryByRole("option", { name: "Koszty AI" })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -86,5 +94,25 @@ describe("CommandPalette — wyszukiwanie", () => {
     search("qqqxyz");
     expect(screen.queryByRole("option", { name: "Usługi" })).not.toBeInTheDocument();
     expect(screen.getByText("Nie znaleziono wyników.")).toBeInTheDocument();
+  });
+
+  describe("odmowa wyszukiwania AI", () => {
+    afterEach(() => {
+      aiSearch.state = { results: [], isSearching: false, description: "", error: null };
+    });
+
+    it("pokazuje tekst serwera zamiast „Nie znaleziono wyników.”", () => {
+      const message = "Wykorzystano 100 wywołań AI w tym miesiącu. Limit odnowi się 1. dnia miesiąca.";
+      aiSearch.state = { ...aiSearch.state, error: message };
+      search("qqqxyz zzz www vvv");
+
+      expect(screen.getByRole("alert")).toHaveTextContent(message);
+      expect(screen.queryByText("Nie znaleziono wyników.")).not.toBeInTheDocument();
+    });
+
+    it("bez odmowy: brak komunikatu", () => {
+      search("qqqxyz");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 });

@@ -141,7 +141,7 @@ const AI_PAGES: CommandPage[] = [
   { label: "Asystent biznesowy", href: "/dashboard/ai-assistant/business", icon: Brain, keywords: ["chat", "czat", "rozmowa"] },
   { label: "Rekomendacje AI", href: "/dashboard/ai-recommendations", icon: Lightbulb },
   { label: "Generator treści", href: "/dashboard/content-generator", icon: PenTool },
-  { label: "Koszty AI", href: "/dashboard/ai-usage", icon: DollarSign, keywords: ["monitoring", "zużycie", "koszt"] },
+  { label: "Zużycie AI", href: "/dashboard/ai-usage", icon: BarChart3, keywords: ["monitoring", "koszt", "limit"] },
 ];
 
 const QUICK_ACTIONS: CommandPage[] = [
@@ -184,6 +184,7 @@ export function CommandPalette() {
     results: aiResults,
     isSearching: aiSearching,
     description: aiDescription,
+    error: aiError,
   } = useAISearch(search);
 
   // Reset search when dialog reopens
@@ -227,8 +228,14 @@ export function CommandPalette() {
           {AI_STAFF_INPUT_NOTICE}
         </p>
       )}
+      {/* Odmowa wyszukiwania AI (np. wykorzystany limit) zamiast „brak wyników” */}
+      {aiError && (
+        <p role="alert" className="border-b px-3 py-2 text-sm text-warning">
+          {aiError}
+        </p>
+      )}
       <CommandList>
-        <CommandEmpty>Nie znaleziono wyników.</CommandEmpty>
+        {!aiError && <CommandEmpty>Nie znaleziono wyników.</CommandEmpty>}
 
         {/* AI Search Results — shown when the query is natural language (> 3 words) */}
         {(aiResults.length > 0 || aiSearching) && (
