@@ -23,6 +23,44 @@ import { PLAN_FEATURES, PLAN_SUMMARY } from "@/lib/plan-features";
 const ROOT = process.cwd();
 const read = (relPath: string) => readFileSync(join(ROOT, relPath), "utf8");
 
+/**
+ * Źródło bez komentarzy `//` i `/* *\/`. Skaner idzie znak po znaku i omija
+ * literały napisów ('…', "…", `…`), więc „/*” albo „//” w napisie (glob
+ * ścieżki, adres URL) nie zjada kodu za sobą, jak robiło to wyrażenie
+ * regularne. Zwykły napis kończy się najpóźniej na końcu linii, żeby
+ * niedomknięty cudzysłów (np. apostrof w tekście JSX) nie połknął reszty
+ * pliku. Nie rozpoznaje literałów wyrażeń regularnych ani backticka wewnątrz
+ * `${…}` — w plikach, które sprawdza ten strażnik, ich nie ma.
+ */
+function stripComments(source: string): string {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const start = i;
+      i++;
+      while (i < source.length && source[i] !== ch) {
+        if (ch !== "`" && source[i] === "\n") break;
+        if (source[i] === "\\") i++;
+        i++;
+      }
+      i++;
+      out += source.slice(start, i);
+    } else if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") i++;
+    } else if (ch === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      i = end === -1 ? source.length : end + 2;
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
 const SALES_DIR = "src/app/(site)/dla-salonow/_components";
 // Strona sprzedażowa jest na `/` (`(site)/page.tsx`); `/dla-salonow`
 // przekierowuje tam, a sekcje zostały w `dla-salonow/_components`.
@@ -379,11 +417,8 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/Pe[łl]ne zarz[ąa]dzanie salonem|Pe[łl]na funkcjonalno[śs][ćc]/);
     });
 
-    /** Źródło bez komentarzy blokowych i bez linii zaczynających się od // — słowo w takim komentarzu nie jest wywołaniem; komentarz // na końcu linii z kodem zostaje. */
-    const code = (relPath: string) =>
-      read(relPath)
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "");
+    /** Źródło bez komentarzy (stripComments): słowo w komentarzu nie jest wywołaniem. */
+    const code = (relPath: string) => stripComments(read(relPath));
 
     it.each(CONSUMERS)("%s importuje i woła jedno źródło list funkcji", (file, call) => {
       const source = code(file);
@@ -423,37 +458,124 @@ describe("prawda w marketingu", () => {
   });
 });
 
+describe("stripComments (pomocnik strażnika)", () => {
+  it("usuwa komentarze // i /* */, zostawia kod", () => {
+    expect(stripComments("a(); // planPriceHeadline(1)\nb(); /* planPriceHeadline(2) */ c();")).toBe(
+      "a(); \nb();  c();"
+    );
+  });
+
+  it("nie zjada kodu między „/*” w napisie a późniejszym „*/”", () => {
+    const source = 'const glob = "src/**/*.tsx"; planPriceHeadline(x); /* koniec */';
+    expect(stripComments(source)).toContain("planPriceHeadline(x)");
+  });
+
+  it("„//” w napisie (adres URL) nie jest komentarzem", () => {
+    expect(stripComments('fetch("https://x.pl"); planPriceHeadline(x);')).toContain("planPriceHeadline(x)");
+  });
+
+  it("niedomknięty apostrof kończy się na końcu linii", () => {
+    expect(stripComments("<p>Don't</p>\nplanPriceHeadline(x);")).toContain("planPriceHeadline(x)");
+  });
+});
+
 describe("cena netto na kartach planu", () => {
-  /** Źródło bez komentarzy: wzmianka w komentarzu nie jest wywołaniem. */
-  const code = (relPath: string) =>
-    read(relPath)
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*\/\/.*$/gm, "");
+  const code = (relPath: string) => stripComments(read(relPath));
 
   const SOURCE_FILE = /\.(ts|tsx)$/;
-  const headlineFiles = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+  const sourceFiles = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter((f) => SOURCE_FILE.test(f))
-    .map((f) => join("src", f))
-    // Wywołanie, nie definicja w src/lib/plan-price.ts.
-    .filter((f) => /(?<!function )\bplanPriceHeadline\(/.test(code(f)));
+    .map((f) => join("src", f));
 
-  it("cena z gwiazdką jest co najmniej na cenniku i na /dla-salonow", () => {
+  const COMPONENT_FILE = join("src", "components", "subscription", "plan-price-headline.tsx");
+  const PRICE_LIB_FILE = join("src", "lib", "plan-price.ts");
+
+  /**
+   * Plik pokazuje cenę z gwiazdką, gdy woła planPriceHeadline() (także jako
+   * `moduł.planPriceHeadline(`), renderuje <PlanPriceHeadline> albo importuje
+   * którąś z tych nazw. Import łapie wywołanie przez alias
+   * (`import { planPriceHeadline as h }`) i przekazanie funkcji dalej, bo nazwa
+   * oryginału stoi w klamrach importu.
+   */
+  const PRICE_IMPORT = /import\s*\{[^}]*\b(?:planPriceHeadline|PlanPriceHeadline)\b[^}]*\}\s*from/;
+  const showsPrice = (source: string) =>
+    /(?<!function )\bplanPriceHeadline\(/.test(source) ||
+    /<PlanPriceHeadline\b/.test(source) ||
+    PRICE_IMPORT.test(source);
+  const headlineFiles = sourceFiles.filter((f) => f !== COMPONENT_FILE && showsPrice(code(f)));
+
+  const FOOTNOTE = /\{PRICE_NET_FOOTNOTE\}|<PlanPriceFootnote\b/;
+
+  /**
+   * Komponenty z ceną bez własnego przypisu, bo zawsze stoją w karcie, która
+   * go renderuje: plik → karta-rodzic i znacznik komponentu w niej.
+   */
+  const RENDERED_INSIDE: Record<string, { parent: string; tag: RegExp }> = {
+    [join(SUBSCRIPTION_DIR, "trial-notice.tsx")]: {
+      parent: join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
+      tag: /<TrialNotice\b/,
+    },
+  };
+
+  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji i w panelu subskrypcji", () => {
     expect(headlineFiles).toEqual(
       expect.arrayContaining([
         join("src", "app", "(site)", "pricing", "page.tsx"),
         join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx"),
+        join("src", "components", "auth", "_components", "StepPlanSelection.tsx"),
+        join("src", "components", "auth", "_components", "StepAccountDetails.tsx"),
+        join("src", "components", "auth", "_components", "StepConfirmation.tsx"),
+        join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
+        join(SUBSCRIPTION_DIR, "trial-notice.tsx"),
+        join(SUBSCRIPTION_DIR, "plan-actions.tsx"),
       ])
     );
   });
 
+  it("strażnik widzi wywołanie przez alias importu", () => {
+    const aliased = 'import { planPriceHeadline as h } from "@/lib/plan-price";\nh(49);';
+    expect(showsPrice(stripComments(aliased))).toBe(true);
+  });
+
   // Cena z gwiazdką bez przypisu „*ceny netto” byłaby ceną bez dopisku netto.
-  it.each(headlineFiles.map((f) => [f]))("%s pokazuje przypis PRICE_NET_FOOTNOTE", (file) => {
-    expect(code(file)).toMatch(/\{PRICE_NET_FOOTNOTE\}/);
+  it.each(headlineFiles.map((f) => [f]))("%s pokazuje przypis „*ceny netto”", (file) => {
+    const inside = RENDERED_INSIDE[file];
+    if (inside) {
+      const parent = code(inside.parent);
+      expect(parent).toMatch(inside.tag);
+      expect(parent).toMatch(FOOTNOTE);
+      return;
+    }
+    expect(code(file)).toMatch(FOOTNOTE);
+  });
+
+  it("wyjątki RENDERED_INSIDE to pliki z ceną (bez martwych wpisów)", () => {
+    for (const file of Object.keys(RENDERED_INSIDE)) {
+      expect(headlineFiles).toContain(file);
+    }
   });
 
   it.each(headlineFiles.map((f) => [f]))("%s nie podaje stawki VAT ani kwoty brutto", (file) => {
     const source = code(file);
     expect(source).not.toMatch(/\bplanPriceText\(|\bplanGrossText\(|VAT|brutto/);
+  });
+
+  it("cenę bez gwiazdki (planPriceMonthly) składa tylko PlanPriceHeadline", () => {
+    const users = sourceFiles.filter(
+      (f) => f !== COMPONENT_FILE && f !== PRICE_LIB_FILE && /\bplanPriceMonthly\b/.test(code(f))
+    );
+    expect(users).toEqual([]);
+  });
+
+  // „PLN / mies.” i „zł / mies.” to stary format ceny, często bez „netto”.
+  // Wyjątek: priceLabel w constants.ts (cena w create-salon-prompt), do
+  // usunięcia, gdy ten ekran przejdzie na PlanPriceHeadline.
+  it("w src nie ma ceny w formacie „PLN / mies.” ani „zł / mies.” (poza constants.ts)", () => {
+    const offenders = sourceFiles.filter(
+      (f) =>
+        f !== join("src", "lib", "constants.ts") && /(?:PLN|zł)\s*\/\s*mies\b/.test(code(f))
+    );
+    expect(offenders).toEqual([]);
   });
 
   it.each(["src/app/layout.tsx", "src/app/manifest.ts"])(

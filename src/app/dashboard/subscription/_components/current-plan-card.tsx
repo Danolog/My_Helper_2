@@ -22,6 +22,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -39,7 +43,6 @@ import {
   statusColor,
   statusLabel,
 } from "../_types";
-import { planPriceText } from "@/lib/plan-price";
 import { PlanActions } from "./plan-actions";
 import { TrialNotice } from "./trial-notice";
 import type {
@@ -104,7 +107,7 @@ export function CurrentPlanCard({
             <div>
               <CardTitle className="text-xl">Plan {plan.name}</CardTitle>
               <CardDescription>
-                {planPriceText(plan.priceMonthly)} / miesiąc
+                <PlanPriceHeadline price={plan.priceMonthly} />
               </CardDescription>
             </div>
           </div>
@@ -148,7 +151,7 @@ export function CurrentPlanCard({
                   : "Kwota"}
               </p>
               <p className="text-sm text-muted-foreground">
-                {planPriceText(plan.priceMonthly)} / mies.
+                <PlanPriceHeadline price={plan.priceMonthly} />
               </p>
             </div>
           </div>
@@ -233,6 +236,9 @@ export function CurrentPlanCard({
           onCancel={onCancel}
           onRefresh={onRefresh}
         />
+
+        {/* Przypis do każdej ceny z gwiazdką w tej karcie, także w TrialNotice i w zaplanowanym obniżeniu planu. */}
+        <PlanPriceFootnote />
       </CardContent>
     </Card>
   );
@@ -265,7 +271,7 @@ function PendingDowngradeNotice({
         <p className="text-sm text-amber-600 dark:text-amber-300">
           Twoj plan zostanie zmieniony na{" "}
           <span className="font-semibold">{scheduledPlan.name}</span>{" "}
-          ({parseFloat(scheduledPlan.priceMonthly).toFixed(0)} PLN / mies.)
+          (<PlanPriceHeadline price={scheduledPlan.priceMonthly} />)
           {subscription.scheduledChangeAt
             ? ` dnia ${formatDate(subscription.scheduledChangeAt)}`
             : " po zakonczeniu biezacego okresu rozliczeniowego"}

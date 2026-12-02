@@ -1,11 +1,12 @@
 "use client";
 
 import { AlertTriangle, Timer, CreditCard, Loader2 } from "lucide-react";
+import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { planOnSaleOr } from "@/lib/plan-catalog";
-import { planPriceText } from "@/lib/plan-price";
+import { netGrosze } from "@/lib/plan-price";
 import { formatDate } from "../_types";
 import type { SubscriptionData, PlanData, AllPlansMap } from "../_types";
 
@@ -21,13 +22,17 @@ interface TrialNoticeProps {
   onChangePlan: (slug: string) => Promise<void>;
 }
 
-/** planPriceText(price), or null when price is missing or cannot be formatted. */
-function priceTextOrNull(price: string | undefined): string | null {
+/**
+ * Cena z wiersza planu, albo null, gdy jej brak lub ma zły format — wtedy
+ * komunikat pomija cenę zamiast wysypać cały panel.
+ */
+function validPriceOrNull(price: string | undefined): string | null {
   if (price === undefined) {
     return null;
   }
   try {
-    return planPriceText(price);
+    netGrosze(price);
+    return price;
   } catch {
     return null;
   }
@@ -61,7 +66,7 @@ export function TrialNotice({
   const isNearEnd = daysRemaining <= 3;
   const tone = trialTone(isNearEnd);
   const soldSlug = planOnSaleOr(plan.slug);
-  const soldPriceText = priceTextOrNull(allPlans[soldSlug]?.priceMonthly);
+  const soldPrice = validPriceOrNull(allPlans[soldSlug]?.priceMonthly);
   const purchaseOpen = isPlanPurchaseOpen();
   const readOnlyAfterTrial =
     "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
@@ -137,9 +142,10 @@ export function TrialNotice({
             )}
             Wykup subskrypcję
           </Button>
-          {soldPriceText && (
+          {/* Przypis „*ceny netto” renderuje karta planu (CurrentPlanCard), w której stoi ten komunikat. */}
+          {soldPrice && (
             <span className={`text-xs ${tone.body}`}>
-              {soldPriceText} / miesiąc po okresie próbnym
+              <PlanPriceHeadline price={soldPrice} /> po okresie próbnym
             </span>
           )}
         </div>

@@ -8,6 +8,8 @@ import {
   planPriceText,
   planGrossText,
   planPriceHeadline,
+  planPriceMonthly,
+  planPriceDifference,
   planNetText,
   PRICE_NET_FOOTNOTE,
   priceFor,
@@ -217,6 +219,42 @@ describe("plan-price", () => {
 
     it('planPriceHeadline("49,00") rzuca wyjątek', () => {
       expect(() => planPriceHeadline("49,00")).toThrow();
+    });
+  });
+
+  describe("planPriceMonthly", () => {
+    it('planPriceMonthly("49.00") → "49 zł/miesiąc" (bez gwiazdki)', () => {
+      expect(planPriceMonthly("49.00")).toBe("49 zł/miesiąc");
+    });
+
+    it("planPriceHeadline = planPriceMonthly + gwiazdka", () => {
+      expect(planPriceHeadline("79.00")).toBe(`${planPriceMonthly("79.00")}*`);
+    });
+
+    it('planPriceMonthly("-1") rzuca wyjątek', () => {
+      expect(() => planPriceMonthly("-1")).toThrow();
+    });
+  });
+
+  describe("planPriceDifference", () => {
+    it('("79.00", "49.00") → "30.00"', () => {
+      expect(planPriceDifference("79.00", "49.00")).toBe("30.00");
+    });
+
+    it('liczy na groszach: ("49.99", "0.33") → "49.66"', () => {
+      expect(planPriceDifference("49.99", "0.33")).toBe("49.66");
+    });
+
+    it('równe ceny → "0.00"', () => {
+      expect(planPriceDifference(49, "49.00")).toBe("0.00");
+    });
+
+    it("tańszy od odejmowanego → null zamiast ujemnej kwoty", () => {
+      expect(planPriceDifference("49.00", "79.00")).toBeNull();
+    });
+
+    it("nieprawidłowa cena rzuca wyjątek", () => {
+      expect(() => planPriceDifference("abc", "49.00")).toThrow();
     });
   });
 

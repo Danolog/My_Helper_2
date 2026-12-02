@@ -11,6 +11,10 @@ import {
 import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
 import { FormRecoveryBanner } from "@/components/form-recovery-banner";
 import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,7 +25,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { LegalAcceptanceChecks, LegalAcceptanceForm } from "@/lib/legal/documents";
-import { planPriceText } from "@/lib/plan-price";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepAccountDetailsProps {
@@ -112,11 +115,13 @@ export function StepAccountDetails({
             <span className="text-sm font-medium">
               Plan {selectedPlanData.name}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {planPriceText(selectedPlanData.priceMonthly)} / mies.
-            </span>
+            <PlanPriceHeadline
+              price={selectedPlanData.priceMonthly}
+              className="text-xs text-muted-foreground"
+            />
           </button>
         )}
+        {selectedPlanData && <PlanPriceFootnote className="mb-2" />}
 
         <h1 className={AUTH_TITLE_CLASS}>Utwórz konto</h1>
         <CardDescription>Wypełnij dane, aby rozpocząć</CardDescription>

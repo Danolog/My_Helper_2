@@ -17,9 +17,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PLAN_SUMMARY } from "@/lib/plan-features";
-import { planPriceText } from "@/lib/plan-price";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepPlanSelectionProps {
@@ -111,14 +114,11 @@ export function StepPlanSelection({
                   </CardHeader>
                   <CardContent className="flex-1 flex flex-col">
                     <div className="mb-4">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-bold">
-                          {planPriceText(basicPlan.priceMonthly)}
-                        </span>
-                        <span className="text-muted-foreground">
-                          / mies.
-                        </span>
-                      </div>
+                      <PlanPriceHeadline
+                        price={basicPlan.priceMonthly}
+                        className="text-3xl font-bold"
+                        data-testid="plan-price-basic"
+                      />
                     </div>
                     <div className="space-y-2 flex-1">
                       {basicPlan.features.slice(0, 5).map((feature, idx) => (
@@ -179,14 +179,11 @@ export function StepPlanSelection({
                   </CardHeader>
                   <CardContent className="flex-1 flex flex-col">
                     <div className="mb-4">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-bold">
-                          {parseFloat(proPlan.priceMonthly).toFixed(0)}
-                        </span>
-                        <span className="text-muted-foreground">
-                          zł / mies.
-                        </span>
-                      </div>
+                      <PlanPriceHeadline
+                        price={proPlan.priceMonthly}
+                        className="text-3xl font-bold"
+                        data-testid="plan-price-pro"
+                      />
                     </div>
                     <div className="space-y-2 flex-1">
                       {proPlan.features.slice(0, 5).map((feature, idx) => (
@@ -208,6 +205,11 @@ export function StepPlanSelection({
               </button>
             )}
           </div>
+
+          {/* Jeden przypis pod kartami: gwiazdka przy każdej cenie odsyła tutaj. */}
+          {(basicPlan || proPlan) && (
+            <PlanPriceFootnote className="-mt-4 mb-6 text-center" />
+          )}
 
           <div className="flex flex-col items-center gap-4">
             <Button
