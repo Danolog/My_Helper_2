@@ -90,8 +90,10 @@ describe("zakup zamknięty (wartość z modułu)", () => {
     render(<DashboardTrialBanner />);
 
     expect(
-      screen.getByText("Korzystasz z pełnych funkcji w okresie próbnym."),
+      screen.getByText("Korzystasz z Aplikacji w okresie próbnym."),
     ).toBeInTheDocument();
+    // Przy wyłączonym AI plan nie działa w pełni (recenzja CRCO #638, M1).
+    expect(screen.queryByText(/pełnych funkcji/)).toBeNull();
     expect(screen.queryByText(/14-dniowego/)).toBeNull();
     expect(screen.getByRole("link", { name: /Zarządzaj/ })).toBeInTheDocument();
   });

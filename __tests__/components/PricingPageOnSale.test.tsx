@@ -38,6 +38,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } 
 import PricingPage from "@/app/(site)/pricing/page";
 import { mutationFetch } from "@/lib/api-client";
 import { TRIAL_DAYS } from "@/lib/constants";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
 import { PLAN_SUMMARY } from "@/lib/plan-features";
 
 const hoisted = vi.hoisted(() => ({
@@ -109,7 +110,8 @@ const CARD_BUTTON = "Zacznij za darmo";
 const BOTTOM_BUTTON = `Zacznij ${TRIAL_DAYS} dni za darmo`;
 const PAID_BUTTON = "Wykup subskrypcję";
 const TRIAL_NOTE = "14 dni okresu probnego bez zobowiazan";
-const CLOSED_NOTE = "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat.";
+// To samo zdanie pokazuje wybór planu przy rejestracji (StepPlanSelection).
+const CLOSED_NOTE = PURCHASE_CLOSED_NO_CHARGE_TEXT;
 const OPEN_NOTE = "Płatność kartą co miesiąc.";
 const FOOTNOTE = "*ceny netto";
 const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";

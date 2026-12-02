@@ -46,7 +46,8 @@ interface CreateSalonPromptProps {
    * Czy wyłącznik `AI_IN_PLAN` jest otwarty (`isAIInPlanOpen()` z layoutu
    * panelu). Przy zamkniętym karta Pro mówi, że funkcje AI są obecnie
    * wyłączone — jej skrót listy to wiersze AI. Bez wartości (np. okno
-   * otwarte ze strony klienckiej): zastrzeżenie widoczne.
+   * otwarte ze strony klienckiej): zastrzeżenie widoczne. Plakietka „AI”
+   * na karcie Pro tylko przy otwartym wyłączniku.
    */
   aiInPlanOpen?: boolean | undefined;
 }
@@ -157,7 +158,7 @@ export function CreateSalonPrompt({
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-semibold">{plan.name}</span>
-                    {plan.slug === "pro" && (
+                    {plan.slug === "pro" && aiInPlanOpen && (
                       <Badge variant="secondary">
                         <Crown className="h-3 w-3 mr-1" />
                         AI

@@ -23,12 +23,20 @@ import {
 } from "@/components/subscription/plan-price-headline";
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { TRIAL_DAYS } from "@/lib/constants";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLAN_SUMMARY } from "@/lib/plan-features";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepPlanSelectionProps {
   selectedPlan: string | null;
   plansLoading: boolean;
+  /**
+   * Komunikat błędu pobrania planów (`null`/brak: plany pobrane). Zamiast
+   * pustego kroku bez kart i z nieaktywnym „Dalej” pokazujemy komunikat
+   * i przycisk ponowienia (`onRetryPlans`).
+   */
+  plansError?: string | null | undefined;
+  onRetryPlans?: (() => void) | undefined;
   basicPlan: Plan | undefined;
   proPlan: Plan | undefined;
   onSelectPlan: (slug: string) => void;
@@ -38,7 +46,8 @@ interface StepPlanSelectionProps {
    * Przy zamkniętym karta Pro mówi, że funkcje AI są obecnie wyłączone — cała
    * różnica planu Pro to AI, a lista funkcji (z `GET /api/subscription-plans`)
    * wymienia wiersze AI. Bez wartości: zastrzeżenie widoczne (nie obiecujemy AI,
-   * gdy stan wyłącznika jest nieznany).
+   * gdy stan wyłącznika jest nieznany). Plakietka „Z asystentem AI” tylko przy
+   * otwartym — przy zamkniętym obiecywałaby funkcję, która nie działa.
    */
   aiInPlanOpen?: boolean | undefined;
 }
@@ -46,12 +55,16 @@ interface StepPlanSelectionProps {
 export function StepPlanSelection({
   selectedPlan,
   plansLoading,
+  plansError = null,
+  onRetryPlans,
   basicPlan,
   proPlan,
   onSelectPlan,
   onContinue,
   aiInPlanOpen = false,
 }: StepPlanSelectionProps) {
+  const purchaseOpen = isPlanPurchaseOpen();
+
   return (
     <div className="w-full max-w-3xl">
       {/* Step indicator */}
@@ -83,6 +96,19 @@ export function StepPlanSelection({
       {plansLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      ) : plansError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-4 rounded-lg border border-destructive/50 bg-destructive/10 p-6 text-center"
+          data-testid="plans-load-error"
+        >
+          <p className="text-sm text-destructive">{plansError}</p>
+          {onRetryPlans && (
+            <Button variant="outline" onClick={onRetryPlans}>
+              Spróbuj ponownie
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -164,11 +190,13 @@ export function StepPlanSelection({
                       : "border-2 border-border hover:border-muted-foreground/40"
                   }`}
                 >
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <Badge className="px-3 py-0.5 text-xs shadow-sm">
-                      Z asystentem AI
-                    </Badge>
-                  </div>
+                  {aiInPlanOpen && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                      <Badge className="px-3 py-0.5 text-xs shadow-sm">
+                        Z asystentem AI
+                      </Badge>
+                    </div>
+                  )}
                   {selectedPlan === "pro" && (
                     <div className="absolute top-3 right-3">
                       <div className="flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground">
@@ -226,9 +254,20 @@ export function StepPlanSelection({
             )}
           </div>
 
-          {/* Jeden przypis pod kartami: gwiazdka przy każdej cenie odsyła tutaj. */}
+          {/* Jeden przypis pod kartami: gwiazdka przy każdej cenie odsyła tutaj.
+              Przy zamkniętym zakupie pod nim to samo zdanie co na /pricing. */}
           {(basicPlan || proPlan) && (
-            <PlanPriceFootnote className="-mt-4 mb-6 text-center" />
+            <div className="-mt-4 mb-6 space-y-1 text-center">
+              <PlanPriceFootnote />
+              {!purchaseOpen && (
+                <p
+                  className="text-xs text-muted-foreground"
+                  data-testid="plan-purchase-closed-note"
+                >
+                  {PURCHASE_CLOSED_NO_CHARGE_TEXT}
+                </p>
+              )}
+            </div>
           )}
 
           <div className="flex flex-col items-center gap-4">
