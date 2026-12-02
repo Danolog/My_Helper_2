@@ -76,11 +76,13 @@ export const ALREADY_CANCELLED_TOAST_DESCRIPTION =
 export const CLIENT_NOT_NOTIFIED_TEXT = "Klient nie otrzymał powiadomienia o odwołaniu — zadzwoń do niego.";
 
 /**
- * 8b: tryb „SMS z telefonu salonu”, aplikacja nie powiadomiła klienta — obok
- * stoi okienko z gotowym SMS-em, więc zamiast „zadzwoń” odsyłamy do niego.
- * Bez sugestii, że wiadomość wysyła MyHelper.
+ * 8b: tryb „SMS z telefonu salonu”, aplikacja nie powiadomiła klienta —
+ * zamiast „zadzwoń” salon ma wysłać SMS ze swojego telefonu. Tekst mówi
+ * wprost, że klient nie dostał powiadomienia, i nie sugeruje, że wiadomość
+ * wysyła MyHelper.
  */
-export const CLIENT_SMS_FROM_PHONE_HINT = "Wyślij klientowi SMS z okienka obok.";
+export const CLIENT_SMS_FROM_PHONE_HINT =
+  "Klient nie otrzymał powiadomienia o odwołaniu — wyślij mu SMS ze swojego telefonu.";
 
 /** 8a: salon zaznaczył „Powiadom”, ale wizyta już się zaczęła — trasa nic nie wysłała. */
 export const CLIENT_NOT_NOTIFIED_STARTED_TEXT = "Wizyta już się zaczęła — powiadomienia nie wysłano.";

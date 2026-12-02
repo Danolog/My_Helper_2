@@ -206,7 +206,7 @@ describe("toast po odwołaniu — tryb „SMS z telefonu salonu” (okienko SMS 
   const skipped = { notified: false, sms: "skipped", push: "skipped" } as const;
 
   it("tekst odesłania do okienka (dosłownie)", () => {
-    expect(CLIENT_SMS_FROM_PHONE_HINT).toBe("Wyślij klientowi SMS z okienka obok.");
+    expect(CLIENT_SMS_FROM_PHONE_HINT).toBe("Klient nie otrzymał powiadomienia o odwołaniu — wyślij mu SMS ze swojego telefonu.");
   });
 
   it("okienko SMS + nic nie dotarło (SMS pominięty) → sukces z auto-zamknięciem, bez „zadzwoń”", () => {
