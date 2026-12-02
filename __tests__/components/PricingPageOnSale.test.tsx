@@ -1,45 +1,38 @@
 /**
- * Cennik (PricingPage) a SOLD_PLAN_SLUG.
+ * Cennik /pricing (PricingPage i PricingPlans): dwie karty planów z PLANS_ON_SALE.
  *
- * Test renderuje PricingPage i sprawdza, który plan z odpowiedzi
- * /api/subscription-plans trafia na kartę, jaki tekst ceny stoi w
- * data-testid="plan-price", czy na dole karty stoi przypis „*ceny netto”
- * (data-testid="plan-price-footnote"), czy na stronie nie ma tekstu „VAT”
- * ani „brutto” (przy zakupie zamkniętym i otwartym), czy na stronie nie ma planu Pro, tekstu „AI”
- * ani opisu PLAN_SUMMARY.basic, jaki adres dostaje router.push po kliknięciu
- * każdego z dwóch przycisków zakupu przez niezalogowanego użytkownika, czy
- * niezalogowany widzi pod przyciskiem karty tekst o okresie próbnym, jakie
- * nazwy mają oba przyciski dla zalogowanego, czy zalogowany nie widzi tekstu
- * o okresie próbnym i czy kliknięcie przycisku przez zalogowanego woła
- * mutationFetch, a nie router.push, oraz co strona pokazuje, gdy odpowiedź
- * API nie ma planu o slugu SOLD_PLAN_SLUG.
+ * Test renderuje PricingPlans (a w jednej grupie stronę PricingPage, która
+ * przekazuje wyłącznik AI z serwera) i sprawdza: po jednej karcie na plan
+ * w sprzedaży w kolejności PLANS_ON_SALE, cenę każdej karty z odpowiedzi
+ * /api/subscription-plans, jeden przypis „*ceny netto” bez stawki VAT i kwoty
+ * brutto, listy funkcji z featuresWithoutAI (nie z API), zastrzeżenie
+ * AI_DISABLED_MESSAGE na karcie planu rozszerzającego Basic przy zamkniętym
+ * (albo nieznanym) AI_IN_PLAN i jego brak przy otwartym, brak innego tekstu
+ * „AI” na stronie, adresy router.push po kliknięciu przycisków przez
+ * niezalogowanego, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym
+ * zakupie, zachowanie zalogowanego przy zakupie zamkniętym i otwartym oraz
+ * komunikat błędu, gdy odpowiedź API nie ma któregoś planu w sprzedaży.
  *
- * Atrapy: globalny fetch (odpowiedź /api/subscription-plans z planami Basic
- * 49.00 i Pro 149.00, w jednym przypadku tylko z planem Pro), next/navigation
- * (useRouter().push to jedno współdzielone vi.fn), @/lib/auth-client (sesja
- * z przełącznika: domyślnie brak sesji, w grupie zalogowanego obiekt z polem
- * user), @/lib/api-client (mutationFetch to vi.fn; w grupie zalogowanego
- * zwraca odpowiedź { success: true } bez adresu płatności), sonner oraz
- * @/lib/plan-catalog. Atrapa @/lib/plan-catalog przepuszcza prawdziwy moduł,
- * a SOLD_PLAN_SLUG czyta z przełącznika, który domyślnie ma wartość
- * z prawdziwego modułu. Grupa z przełącznikiem w beforeAll ustawia go na
- * "pro", a w afterAll przywraca wartość z prawdziwego modułu. Atrapa
- * @/lib/features przepuszcza prawdziwy moduł, a isPlanPurchaseOpen() czyta
- * z przełącznika (domyślnie wartość z prawdziwego modułu); grupa „zakup
- * otwarty” ustawia go na true.
+ * Atrapy: globalny fetch (Basic 49.00 i Pro 149.00 z listą z bazy, w dwóch
+ * przypadkach bez jednego z planów), next/navigation, @/lib/auth-client
+ * (sesja z przełącznika), @/lib/api-client (mutationFetch to vi.fn), sonner,
+ * @/lib/plan-catalog (SOLD_PLAN_SLUG z przełącznika, reszta prawdziwa) oraz
+ * @/lib/features (isPlanPurchaseOpen() z przełącznika, reszta prawdziwa).
  *
- * Test NIE sprawdza trasy /api/subscription-plans, argumentów wywołania
- * mutationFetch, przekierowania do płatności, komunikatów błędów zakupu ani
- * szkieletu ładowania.
+ * Test NIE sprawdza trasy /api/subscription-plans, argumentów mutationFetch,
+ * przekierowania do płatności ani szkieletu ładowania.
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
+import { PricingPlans } from "@/app/(site)/pricing/_components/PricingPlans";
 import PricingPage from "@/app/(site)/pricing/page";
+import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
-import { PLAN_SUMMARY } from "@/lib/plan-features";
+import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import { PLAN_SUMMARY, featuresWithoutAI } from "@/lib/plan-features";
 
 const hoisted = vi.hoisted(() => ({
   push: vi.fn(),
@@ -101,7 +94,7 @@ const PRO = {
   name: "Pro",
   slug: "pro",
   priceMonthly: "149.00",
-  features: ["Pozycja z bazy"],
+  features: ["Pozycja z bazy", "Czat z asystentem AI o danych salonu"],
   isActive: true,
 };
 
@@ -115,6 +108,7 @@ const CLOSED_NOTE = PURCHASE_CLOSED_NO_CHARGE_TEXT;
 const OPEN_NOTE = "Płatność kartą co miesiąc.";
 const FOOTNOTE = "*ceny netto";
 const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
+const AI_NOTE = "plan-extras-disabled-note";
 
 function stubPlans(plans: unknown[]) {
   vi.stubGlobal(
@@ -128,81 +122,153 @@ function stubPlans(plans: unknown[]) {
   );
 }
 
+/** Tekst strony bez zastrzeżeń o wyłączonym AI. */
+function textWithoutAiNotes(): string {
+  const clone = document.body.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll(`[data-testid="${AI_NOTE}"]`).forEach((node) => node.remove());
+  return clone.textContent ?? "";
+}
+
 beforeEach(() => {
   stubPlans([BASIC, PRO]);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
-describe("PricingPage — SOLD_PLAN_SLUG z modułu", () => {
-  it('plan-price = "49 zł/miesiąc* netto"; na stronie brak tekstu pasującego do /49 PLN|149/', async () => {
-    render(<PricingPage />);
-
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc* netto");
-    expect(document.body.textContent).not.toMatch(/49 PLN|149/);
-    expect(screen.queryAllByText(/49 PLN|149/)).toHaveLength(0);
+describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
+  it("katalog ma w sprzedaży Basic i Pro (założenie tej grupy)", () => {
+    expect([...PLANS_ON_SALE]).toEqual(["basic", "pro"]);
   });
 
-  it('na dole karty przypis "*ceny netto"; na stronie brak tekstu /VAT|brutto/', async () => {
-    render(<PricingPage />);
+  it("karta na każdy plan w sprzedaży, w kolejności PLANS_ON_SALE, z nazwą i ceną z API", async () => {
+    render(<PricingPlans />);
 
-    await screen.findByTestId("plan-price");
+    const basic = await screen.findByTestId("plan-card-basic");
+    const pro = screen.getByTestId("plan-card-pro");
+    expect(basic.compareDocumentPosition(pro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(basic).getByText("Basic")).toBeInTheDocument();
+    expect(within(pro).getByText("Pro")).toBeInTheDocument();
+    expect(within(basic).getByTestId("plan-price").textContent).toBe("49 zł/miesiąc* netto");
+    expect(within(pro).getByTestId("plan-price").textContent).toBe("149 zł/miesiąc* netto");
+  });
+
+  it('jeden przypis "*ceny netto" pod kartami; na stronie brak /VAT|brutto|PLN/', async () => {
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
     expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
-    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
+    expect(document.body.textContent).not.toMatch(/VAT|brutto|PLN/);
   });
 
-  it("brak PLAN_SUMMARY.pro, przycisku z „Pro” w nazwie i tekstu /\\bPro\\b/", async () => {
-    render(<PricingPage />);
+  it("listy funkcji to featuresWithoutAI(slug) — nie lista z API", async () => {
+    render(<PricingPlans />);
 
-    await screen.findByTestId("plan-price");
+    for (const slug of PLANS_ON_SALE) {
+      const card = await screen.findByTestId(`plan-card-${slug}`);
+      expect(within(card).getAllByTestId("plan-feature").map((el) => el.textContent)).toEqual(
+        featuresWithoutAI(slug, null)
+      );
+    }
+    expect(screen.queryByText("Pozycja z bazy")).not.toBeInTheDocument();
+  });
+
+  it("brak opisów PLAN_SUMMARY (opis Pro mówi o AI)", async () => {
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-pro");
     expect(screen.queryByText(PLAN_SUMMARY.pro)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Pro/ })).not.toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/\bPro\b/);
-    expect(screen.queryAllByText(/\bPro\b/)).toHaveLength(0);
-  });
-
-  it("na stronie brak tekstu pasującego do /\\bAI\\b/ i opisu PLAN_SUMMARY.basic", async () => {
-    render(<PricingPage />);
-
-    await screen.findByTestId("plan-price");
-    expect(document.body.textContent).not.toMatch(/\bAI\b/);
-    expect(screen.queryAllByText(/\bAI\b/)).toHaveLength(0);
     expect(screen.queryByText(PLAN_SUMMARY.basic)).not.toBeInTheDocument();
   });
 
-  it.each([CARD_BUTTON, BOTTOM_BUTTON])(
-    "kliknięcie przycisku „%s” przez niezalogowanego → push raz z /register?plan=basic",
-    async (name) => {
-      const user = userEvent.setup();
-      render(<PricingPage />);
+  it.each([false, undefined])(
+    "aiInPlanOpen %s: karta Pro ma AI_DISABLED_MESSAGE, Basic nie; poza nim brak tekstu „AI”",
+    async (open) => {
+      render(<PricingPlans aiInPlanOpen={open} />);
 
-      await user.click(await screen.findByRole("button", { name }));
-
-      expect(hoisted.push).toHaveBeenCalledTimes(1);
-      expect(hoisted.push).toHaveBeenCalledWith("/register?plan=basic");
+      const pro = await screen.findByTestId("plan-card-pro");
+      expect(within(pro).getByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
+      expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(AI_NOTE)).toBeNull();
+      expect(screen.getAllByTestId(AI_NOTE)).toHaveLength(1);
+      expect(textWithoutAiNotes()).not.toMatch(/\bAI\b|asystent/i);
     }
   );
 
-  it("niezalogowany widzi tekst „14 dni okresu probnego bez zobowiazan”", async () => {
-    render(<PricingPage />);
+  it("aiInPlanOpen true: bez zastrzeżenia i nadal bez wierszy AI (mechanizm bez zmian)", async () => {
+    render(<PricingPlans aiInPlanOpen />);
 
-    await screen.findByTestId("plan-price");
-    expect(screen.getByText(TRIAL_NOTE)).toBeInTheDocument();
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.queryByTestId(AI_NOTE)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\bAI\b|asystent/i);
   });
 
-  it("odpowiedź API tylko z planem Pro → komunikat błędu ładowania planów, brak plan-price", async () => {
-    stubPlans([PRO]);
-    render(<PricingPage />);
+  it.each([
+    [0, "/register?plan=basic"],
+    [1, "/register?plan=pro"],
+  ])("niezalogowany: przycisk karty nr %i → push raz z %s", async (index, href) => {
+    const user = userEvent.setup();
+    render(<PricingPlans />);
+
+    const buttons = await screen.findAllByRole("button", { name: CARD_BUTTON });
+    expect(buttons).toHaveLength(PLANS_ON_SALE.length);
+    await user.click(buttons[index]!);
+
+    expect(hoisted.push).toHaveBeenCalledTimes(1);
+    expect(hoisted.push).toHaveBeenCalledWith(href);
+  });
+
+  it("niezalogowany: przycisk na dole strony → /register?plan=basic (SOLD_PLAN_SLUG)", async () => {
+    const user = userEvent.setup();
+    render(<PricingPlans />);
+
+    await user.click(await screen.findByRole("button", { name: BOTTOM_BUTTON }));
+
+    expect(hoisted.push).toHaveBeenCalledTimes(1);
+    expect(hoisted.push).toHaveBeenCalledWith("/register?plan=basic");
+  });
+
+  it("niezalogowany widzi raz tekst „14 dni okresu probnego bez zobowiazan”", async () => {
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.getAllByText(TRIAL_NOTE)).toHaveLength(1);
+  });
+
+  it.each([
+    ["tylko Pro", [PRO]],
+    ["tylko Basic", [BASIC]],
+  ])("odpowiedź API %s → komunikat błędu, brak kart", async (_label, plans) => {
+    stubPlans(plans);
+    render(<PricingPlans />);
 
     expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
     expect(screen.queryByTestId("plan-price")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("plan-card-basic")).not.toBeInTheDocument();
   });
 });
 
-describe('PricingPage — SOLD_PLAN_SLUG przełączony na "pro"', () => {
+describe("PricingPage — wyłącznik AI z serwera", () => {
+  it("AI_IN_PLAN nieustawione: karta Pro z zastrzeżeniem", async () => {
+    vi.stubEnv("AI_IN_PLAN", "");
+    render(<PricingPage />);
+
+    expect(await screen.findByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
+  });
+
+  it('AI_IN_PLAN="on": bez zastrzeżenia', async () => {
+    vi.stubEnv("AI_IN_PLAN", "on");
+    render(<PricingPage />);
+
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.queryByTestId(AI_NOTE)).toBeNull();
+  });
+});
+
+describe('PricingPlans — SOLD_PLAN_SLUG przełączony na "pro"', () => {
   beforeAll(() => {
     hoisted.soldPlanSlug.current = "pro";
   });
@@ -211,39 +277,29 @@ describe('PricingPage — SOLD_PLAN_SLUG przełączony na "pro"', () => {
     hoisted.soldPlanSlug.current = hoisted.soldPlanSlug.real;
   });
 
-  it('karta pokazuje nazwę "Pro", plan-price = "149 zł/miesiąc* netto" i przypis "*ceny netto"', async () => {
-    render(<PricingPage />);
+  it("przycisk na dole strony → /register?plan=pro; karty nadal obie", async () => {
+    const user = userEvent.setup();
+    render(<PricingPlans />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc* netto");
-    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
-    expect(screen.getByText("Pro")).toBeInTheDocument();
-    expect(screen.queryByText("Basic")).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: BOTTOM_BUTTON }));
+
+    expect(hoisted.push).toHaveBeenCalledWith("/register?plan=pro");
+    expect(screen.getByTestId("plan-card-basic")).toBeInTheDocument();
+    expect(screen.getByTestId("plan-card-pro")).toBeInTheDocument();
   });
-
-  it.each([CARD_BUTTON, BOTTOM_BUTTON])(
-    "kliknięcie przycisku „%s” przez niezalogowanego → push raz z /register?plan=pro",
-    async (name) => {
-      const user = userEvent.setup();
-      render(<PricingPage />);
-
-      await user.click(await screen.findByRole("button", { name }));
-
-      expect(hoisted.push).toHaveBeenCalledTimes(1);
-      expect(hoisted.push).toHaveBeenCalledWith("/register?plan=pro");
-    }
-  );
 });
 
-describe("PricingPage — zakup zamknięty (wartość z modułu)", () => {
+describe("PricingPlans — zakup zamknięty (wartość z modułu)", () => {
   it("prawdziwy isPlanPurchaseOpen() zwraca false", () => {
     expect(hoisted.purchaseOpen.real).toBe(false);
   });
 
-  it("niezalogowany: zdanie o zamkniętym zakupie, oba przyciski rejestracji zostają, brak zdania kontaktowego", async () => {
-    render(<PricingPage />);
+  it("niezalogowany: zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT raz, przyciski rejestracji zostają, brak zdania kontaktowego", async () => {
+    render(<PricingPlans />);
 
     expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(CLOSED_NOTE);
-    expect(screen.getByRole("button", { name: CARD_BUTTON })).toBeInTheDocument();
+    expect(screen.getAllByText(CLOSED_NOTE)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: CARD_BUTTON })).toHaveLength(PLANS_ON_SALE.length);
     expect(screen.getByRole("button", { name: BOTTOM_BUTTON })).toBeInTheDocument();
     expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Stripe/);
@@ -258,11 +314,10 @@ describe("PricingPage — zakup zamknięty (wartość z modułu)", () => {
       hoisted.session.current = null;
     });
 
-    it("brak przycisku „Wykup subskrypcję” i jakiegokolwiek przycisku, jest zdanie kontaktowe z linkiem mailto", async () => {
-      render(<PricingPage />);
+    it("brak jakiegokolwiek przycisku, jest zdanie kontaktowe z linkiem mailto", async () => {
+      render(<PricingPlans />);
 
-      await screen.findByTestId("plan-price");
-      expect(screen.queryByRole("button", { name: /Wykup subskrypcj/ })).not.toBeInTheDocument();
+      await screen.findByTestId("plan-card-pro");
       expect(screen.queryAllByRole("button")).toHaveLength(0);
       expect(screen.getByTestId("plan-purchase-closed").textContent).toBe(CONTACT_TEXT);
       expect(screen.getByRole("link", { name: "kontakt@nordsignal.cc" })).toHaveAttribute(
@@ -270,12 +325,13 @@ describe("PricingPage — zakup zamknięty (wartość z modułu)", () => {
         "mailto:kontakt@nordsignal.cc"
       );
       expect(screen.getByTestId("plan-billing-note").textContent).toBe(CLOSED_NOTE);
+      expect(screen.queryByText(TRIAL_NOTE)).not.toBeInTheDocument();
       expect(mutationFetch).not.toHaveBeenCalled();
     });
   });
 });
 
-describe("PricingPage — użytkownik zalogowany, zakup otwarty (atrapa)", () => {
+describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () => {
   beforeAll(() => {
     hoisted.session.current = { user: { id: "u1" } };
     hoisted.purchaseOpen.current = true;
@@ -286,15 +342,6 @@ describe("PricingPage — użytkownik zalogowany, zakup otwarty (atrapa)", () =>
     hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
   });
 
-  it("zdanie o płatności kartą bez kwoty brutto i stawki VAT, przypis netto, brak zdania kontaktowego", async () => {
-    render(<PricingPage />);
-
-    expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(OPEN_NOTE);
-    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
-    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
-    expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
-  });
-
   beforeEach(() => {
     vi.mocked(mutationFetch).mockResolvedValue({
       ok: true,
@@ -302,20 +349,32 @@ describe("PricingPage — użytkownik zalogowany, zakup otwarty (atrapa)", () =>
     } as Response);
   });
 
-  it("dwa przyciski „Wykup subskrypcje”, brak przycisku z „za darmo” w nazwie i tekstu „14 dni okresu probnego bez zobowiazan”", async () => {
-    render(<PricingPage />);
+  it("zdanie o płatności kartą bez kwoty brutto i stawki VAT, przypis netto, brak zdania kontaktowego", async () => {
+    render(<PricingPlans />);
 
-    await screen.findByTestId("plan-price");
-    expect(screen.getAllByRole("button", { name: PAID_BUTTON })).toHaveLength(2);
+    expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(OPEN_NOTE);
+    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
+    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
+    expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
+  });
+
+  it("przycisk „Wykup subskrypcję” na każdej karcie i na dole, brak „za darmo” i tekstu o okresie próbnym", async () => {
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-pro");
+    for (const slug of PLANS_ON_SALE) {
+      expect(within(screen.getByTestId(`plan-card-${slug}`)).getByRole("button", { name: PAID_BUTTON })).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole("button", { name: PAID_BUTTON })).toHaveLength(PLANS_ON_SALE.length + 1);
     expect(screen.queryByRole("button", { name: /za darmo/ })).not.toBeInTheDocument();
     expect(screen.queryByText(TRIAL_NOTE)).not.toBeInTheDocument();
   });
 
-  it.each([0, 1])(
-    "kliknięcie przycisku „Wykup subskrypcje” nr %i → mutationFetch raz, push ani razu",
+  it.each([0, 1, 2])(
+    "kliknięcie przycisku „Wykup subskrypcję” nr %i → mutationFetch raz, push ani razu",
     async (index) => {
       const user = userEvent.setup();
-      render(<PricingPage />);
+      render(<PricingPlans />);
 
       const buttons = await screen.findAllByRole("button", { name: PAID_BUTTON });
       await user.click(buttons[index]!);
@@ -323,7 +382,7 @@ describe("PricingPage — użytkownik zalogowany, zakup otwarty (atrapa)", () =>
       await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
       expect(hoisted.push).not.toHaveBeenCalled();
       await waitFor(() =>
-        expect(screen.getAllByRole("button", { name: PAID_BUTTON })).toHaveLength(2)
+        expect(screen.getAllByRole("button", { name: PAID_BUTTON })).toHaveLength(PLANS_ON_SALE.length + 1)
       );
     }
   );

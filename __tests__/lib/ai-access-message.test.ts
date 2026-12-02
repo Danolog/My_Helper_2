@@ -111,10 +111,27 @@ const PLAN_CARD_FILES = [
 const PLAN_CARD_AI_TEXTS_REVIEWED = ["Z asystentem AI", "AI"];
 
 /**
- * Atrybuty, których wartość nie jest widocznym tekstem (identyfikatory, klasy,
- * adresy, warianty komponentów). Literał tuż po nich strażnik kart pomija.
+ * Karty planów na stronach publicznych (cennik `/pricing` i sekcja cennika
+ * strony głównej, dawniej `/dla-salonow`). Nie mają żadnego własnego tekstu
+ * o AI: listy funkcji biorą z `featuresWithoutAI()`, a zastrzeżenie przy
+ * zamkniętym `AI_IN_PLAN` ze stałej `AI_DISABLED_MESSAGE`. Lista dozwolonych
+ * jest pusta celowo — wpis tu wymaga recenzji ryzyka (CRCO) w PR, który go dodaje.
  */
-const NON_TEXT_ATTRIBUTE = /\b(?:data-[\w-]+|className|href|key|variant|size|type|id|htmlFor|role|name|src)\s*=\s*\{?\s*$/;
+const PUBLIC_PLAN_CARD_FILES = [
+  "src/app/(site)/pricing/_components/PricingPlans.tsx",
+  "src/app/(site)/pricing/page.tsx",
+  "src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx",
+];
+const PUBLIC_PLAN_CARD_AI_TEXTS_REVIEWED: string[] = [];
+
+/**
+ * Atrybuty JSX, których wartość nie jest widocznym tekstem (identyfikatory,
+ * klasy, adresy, warianty komponentów). Literał tuż po nich strażnik kart
+ * pomija. Zmienna o tej samej nazwie (`const name = "…"`) to nie atrybut:
+ * deklaracja `const`/`let`/`var` przed nazwą wyłącza pominięcie (Leo L3, #639).
+ */
+const NON_TEXT_ATTRIBUTE =
+  /(?<!\b(?:const|let|var)\s+)\b(?:data-[\w-]+|className|href|key|variant|size|type|id|htmlFor|role|name|src)\s*=\s*\{?\s*$/;
 /** Literał porównywany (`slug === "pro"`, `"pro" !== slug`) to wartość w kodzie, nie tekst. */
 const COMPARISON_BEFORE = /[!=]==?\s*$/;
 const COMPARISON_AFTER = /^\s*[!=]==?/;
@@ -260,6 +277,11 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
     expect(aiTexts.filter((text) => !PLAN_CARD_AI_TEXTS_REVIEWED.includes(text))).toEqual([]);
   });
 
+  it.each(PUBLIC_PLAN_CARD_FILES)("%s: strona publiczna nie ma własnych tekstów o AI", (file) => {
+    const aiTexts = uiTexts(source(file)).filter((text) => AI_TOPIC.test(text));
+    expect(aiTexts.filter((text) => !PUBLIC_PLAN_CARD_AI_TEXTS_REVIEWED.includes(text))).toEqual([]);
+  });
+
   it("lista tekstów kart nie jest martwa: każdy wpis stoi w którymś pliku kart", () => {
     const all = PLAN_CARD_FILES.flatMap((file) => uiTexts(source(file)));
     for (const text of PLAN_CARD_AI_TEXTS_REVIEWED) expect(all).toContain(text);
@@ -274,13 +296,17 @@ describe("AI_ACCESS_REQUIRED_MESSAGE", () => {
       '<p data-testid="plan-ai-disabled-note">x</p>',
       "<p>Plan {name} z asystentem AI</p>",
       '<Badge>{"Asystent"}</Badge>',
+      'const name = "Plan z asystentem AI";',
+      'let type = "Czat AI";',
+      '<input name="ai-search" type="search" />',
     ].join("\n");
     const texts = uiTexts(sample);
     expect(texts.filter((text) => AI_TOPIC.test(text)).sort()).toEqual(
-      ["Asystent", "Nowy czat AI", "Rekomendacje dla salonu", "z asystentem AI"].sort(),
+      ["Asystent", "Czat AI", "Nowy czat AI", "Plan z asystentem AI", "Rekomendacje dla salonu", "z asystentem AI"].sort(),
     );
     expect(texts).toContain("Plan");
     expect(texts).not.toContain("plan-ai-disabled-note");
+    expect(texts).not.toContain("ai-search");
   });
 
   it.each([

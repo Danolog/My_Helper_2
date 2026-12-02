@@ -1,14 +1,39 @@
 /**
  * Cena planu przy rejestracji (wybór planu, dane konta, potwierdzenie):
  * „49 zł/miesiąc*” przez wspólny PlanPriceHeadline, przypis „*ceny netto”
- * w tym samym kroku, bez stawki VAT, kwoty brutto i „PLN”.
+ * w tym samym kroku, bez stawki VAT, kwoty brutto i „PLN”. Przy zamkniętym
+ * zakupie (`isPlanPurchaseOpen()`) dane konta i potwierdzenie mają pod ceną
+ * zdanie o braku opłat (`PURCHASE_CLOSED_NO_CHARGE_TEXT`): wejście z `?plan=`
+ * pomija krok wyboru planu, który to zdanie już ma.
+ *
+ * Atrapa @/lib/features przepuszcza prawdziwy moduł, a isPlanPurchaseOpen()
+ * czyta z przełącznika (domyślnie wartość z prawdziwego modułu).
  */
 import { render, screen } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { StepAccountDetails } from "@/components/auth/_components/StepAccountDetails";
 import { StepConfirmation } from "@/components/auth/_components/StepConfirmation";
 import { StepPlanSelection } from "@/components/auth/_components/StepPlanSelection";
 import type { Plan } from "@/components/auth/_hooks/use-registration";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
+
+const hoisted = vi.hoisted(() => ({
+  purchaseOpen: { real: false, current: false },
+}));
+
+vi.mock("@/lib/features", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/features")>();
+  hoisted.purchaseOpen.real = actual.isPlanPurchaseOpen();
+  hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
+  return {
+    ...actual,
+    isPlanPurchaseOpen: () => hoisted.purchaseOpen.current,
+  };
+});
+
+afterEach(() => {
+  hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
+});
 
 vi.mock("@/lib/auth-client", () => ({ sendVerificationEmail: vi.fn() }));
 
@@ -191,5 +216,40 @@ describe("StepConfirmation — cena wybranego planu", () => {
 
     expect(screen.queryByTestId("plan-price")).toBeNull();
     expect(screen.queryByTestId("plan-price-footnote")).toBeNull();
+  });
+});
+
+describe("zdanie o braku opłat przy cenie (wejście z ?plan= pomija wybór planu)", () => {
+  it("prawdziwy isPlanPurchaseOpen() zwraca false", () => {
+    expect(hoisted.purchaseOpen.real).toBe(false);
+  });
+
+  it.each([
+    ["StepAccountDetails", renderAccountDetails],
+    ["StepConfirmation", renderConfirmation],
+  ] as const)("%s, zakup zamknięty: zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT pod ceną Pro", (_name, renderStep) => {
+    renderStep(proPlan);
+
+    expect(screen.getByTestId("plan-purchase-closed-note")).toHaveTextContent(PURCHASE_CLOSED_NO_CHARGE_TEXT);
+  });
+
+  it.each([
+    ["StepAccountDetails", renderAccountDetails],
+    ["StepConfirmation", renderConfirmation],
+  ] as const)("%s, bez wybranego planu: bez zdania o braku opłat", (_name, renderStep) => {
+    renderStep(undefined);
+
+    expect(screen.queryByTestId("plan-purchase-closed-note")).toBeNull();
+  });
+
+  it.each([
+    ["StepAccountDetails", renderAccountDetails],
+    ["StepConfirmation", renderConfirmation],
+  ] as const)("%s, zakup otwarty (atrapa): bez zdania o braku opłat", (_name, renderStep) => {
+    hoisted.purchaseOpen.current = true;
+    renderStep(basicPlan);
+
+    expect(screen.getByTestId("plan-price-footnote")).toBeInTheDocument();
+    expect(screen.queryByTestId("plan-purchase-closed-note")).toBeNull();
   });
 });

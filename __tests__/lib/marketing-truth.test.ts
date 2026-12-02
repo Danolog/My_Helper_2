@@ -85,6 +85,7 @@ const SUBSCRIPTION_DIR = "src/app/dashboard/subscription/_components";
 const PLAN_OFFER_FILES = [
   ...SALES_FILES,
   "src/app/(site)/pricing/page.tsx",
+  "src/app/(site)/pricing/_components/PricingPlans.tsx",
   "src/components/auth/_components/StepPlanSelection.tsx",
   "src/components/dashboard/create-salon-prompt.tsx",
   "src/components/subscription/pro-plan-gate.tsx",
@@ -247,7 +248,7 @@ describe("prawda w marketingu", () => {
   });
 
   describe("cennik /pricing", () => {
-    const file = "src/app/(site)/pricing/page.tsx";
+    const file = "src/app/(site)/pricing/_components/PricingPlans.tsx";
 
     it("nie obiecuje wyłączonych funkcji ani zadatków online", () => {
       expectNoMatch(file, VOICE);
@@ -419,8 +420,8 @@ describe("prawda w marketingu", () => {
       ["src/app/api/subscriptions/current/route.ts", /\bfeaturesFor\(/],
       // Seed zapisuje plany przez scripts/seed-plans.ts (seed-test.ts tylko woła seedPlans — pilnuje __tests__/lib/seed-plans.test.ts).
       ["scripts/seed-plans.ts", /PLAN_FEATURES\[slug\]|PLAN_FEATURES\.(basic|pro)/],
-      ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bplanHighlights\(/],
-      ["src/app/(site)/pricing/page.tsx", /\bfeaturesWithoutAI\(/],
+      ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bfeaturesWithoutAI\(/],
+      ["src/app/(site)/pricing/_components/PricingPlans.tsx", /\bfeaturesWithoutAI\(/],
       ["src/components/dashboard/create-salon-prompt.tsx", /\bplanHighlights\(/],
       ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
       ["src/components/auth/_components/StepPlanSelection.tsx", /PLAN_SUMMARY\.(basic|pro)/],
@@ -453,20 +454,49 @@ describe("prawda w marketingu", () => {
     });
 
     it("cennik renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
-      const source = code("src/app/(site)/pricing/page.tsx");
+      const source = code("src/app/(site)/pricing/_components/PricingPlans.tsx");
       expect(source).toMatch(/<PlanPriceHeadline\b/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
-    it("cennik bierze listę bez wierszy AI (featuresWithoutAI), nie pełną listę", () => {
+    // Strony publiczne z kartami planów (cennik i sekcja cennika strony głównej).
+    const PUBLIC_PRICING_FILES = [
+      "src/app/(site)/pricing/_components/PricingPlans.tsx",
+      "src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx",
+    ];
+    /** Kod bez komentarzy i bez linii importu (ścieżka „@/lib/ai/…” to nie tekst). */
+    const codeWithoutImports = (relPath: string) =>
+      code(relPath).replace(/^import[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "");
+
+    it.each(PUBLIC_PRICING_FILES)(
+      "%s: listy bez wierszy AI (featuresWithoutAI), nie pełne listy, skróty z wierszami AI ani lista z API",
+      (file) => {
+        const source = code(file);
+        expect(source).toMatch(/\bfeaturesWithoutAI\(/);
+        expect(source).not.toMatch(/\bfeaturesFor\(|\bplanHighlights\(|\bproOnlyFeatures\(|\bPLAN_FEATURES\b|\bPLAN_SUMMARY\b/);
+        // Ethan E2 (#637): lista funkcji nie przychodzi wprost z GET /api/subscription-plans.
+        expect(source).not.toMatch(/\.features\b/);
+      },
+    );
+
+    it.each(PUBLIC_PRICING_FILES)(
+      "%s: w kodzie nie ma tekstu o planie Pro ani AI (nazwa planu z API, zastrzeżenie AI ze stałej)",
+      (file) => {
+        expect(codeWithoutImports(file)).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
+      },
+    );
+
+    it("cennik /pricing czyta wyłącznik AI na serwerze przy każdym żądaniu", () => {
       const source = code("src/app/(site)/pricing/page.tsx");
-      expect(source).toMatch(/\bfeaturesWithoutAI\(/);
-      expect(source).not.toMatch(/\bfeaturesFor\(/);
+      expect(source).not.toMatch(/["']use client["']/);
+      expect(source).toMatch(/aiInPlanOpen=\{isAIInPlanOpen\(\)\}/);
+      expect(source).toMatch(/export const dynamic = "force-dynamic"/);
     });
 
-    it("cennik nie wspomina planu Pro ani AI", () => {
-      const source = code("src/app/(site)/pricing/page.tsx");
-      expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
+    it("strona główna przekazuje wyłącznik AI do sekcji cennika przy każdym żądaniu", () => {
+      const source = code("src/app/(site)/page.tsx");
+      expect(source).toMatch(/<DlaSalonowPricing aiInPlanOpen=\{isAIInPlanOpen\(\)\} \/>/);
+      expect(source).toMatch(/export const dynamic = "force-dynamic"/);
     });
 
     it("sekcja cennika /dla-salonow renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
@@ -475,10 +505,6 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
-    it("sekcja cennika /dla-salonow nie wspomina planu Pro ani AI", () => {
-      const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
-      expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
-    });
   });
 });
 
@@ -544,7 +570,7 @@ describe("cena netto na kartach planu", () => {
   it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji, w oknie tworzenia salonu i w panelu subskrypcji", () => {
     expect(headlineFiles).toEqual(
       expect.arrayContaining([
-        join("src", "app", "(site)", "pricing", "page.tsx"),
+        join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx"),
         join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx"),
         join("src", "components", "auth", "_components", "StepPlanSelection.tsx"),
         join("src", "components", "auth", "_components", "StepAccountDetails.tsx"),
