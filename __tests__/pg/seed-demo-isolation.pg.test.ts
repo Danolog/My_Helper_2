@@ -79,9 +79,11 @@ const OTHER_ROWS: Record<string, string> = {
 async function fingerprint(): Promise<Record<string, { n: number; h: string }>> {
   const out: Record<string, { n: number; h: string }> = {};
   for (const [table, where] of Object.entries(OTHER_ROWS)) {
+    // Każde zapytanie dostaje te same trzy parametry, a większość warunków używa tylko $1:
+    // jawne rzutowanie wszystkich daje Postgresowi typ nieużytego parametru.
     const [row] = await h!.observer.unsafe(
       `SELECT count(*)::int AS n, coalesce(md5(string_agg(md5(t::text), ',' ORDER BY md5(t::text))), '') AS h
-         FROM ${table} t WHERE ${where}`,
+         FROM ${table} t WHERE ($1::uuid, $2::text, $3::text) IS NOT NULL AND (${where})`,
       [DEMO_SALON_ID, DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID],
     );
     out[table] = { n: Number(row!.n), h: String(row!.h) };
