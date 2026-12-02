@@ -50,7 +50,13 @@ export async function POST(
     const result = await markReminderHandled(ctx, id, new Date());
     switch (result.kind) {
       case "handled":
-        logger.info("[SmsOutbox API] Reminder marked as handled", { salonId: ctx.salonId, appointmentId: id });
+        // Kto oznaczył (identyfikator konta personelu) — jedyny ślad do czasu
+        // dziennika SMS; bez danych klienta (telefonu, imienia).
+        logger.info("[SmsOutbox API] Reminder marked as handled", {
+          salonId: ctx.salonId,
+          appointmentId: id,
+          userId: ctx.userId,
+        });
         return NextResponse.json({ success: true, data: { id, reminderSentAt: result.reminderSentAt } });
       case "notFound":
         return NextResponse.json(NOT_FOUND_BODY, { status: 404 });

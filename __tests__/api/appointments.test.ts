@@ -3568,3 +3568,161 @@ describe("POST /api/appointments — blokada rezerwacji online", () => {
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 });
+
+// -------------------------------------------------------
+// Znaczniki przypomnień SMS po zmianie terminu: lista „SMS do wysłania”
+// (reminder_sent_at) i przypomnienie godzinę przed (reminder_1h_sent_at).
+// Nowy start albo powrót z odwołanych zeruje oba; edycja bez zmiany startu
+// (dialog wysyła czas także przy samej notatce) ich nie dotyka.
+// -------------------------------------------------------
+
+describe("PUT /api/appointments/[id] — znaczniki przypomnień po przeniesieniu", () => {
+  const HANDLED = new Date("2026-03-31T09:00:00Z");
+  const RESET = { reminderSentAt: null, reminder1hSentAt: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    mockDbUpdate.mockReset();
+    mockGetSalonContext.mockResolvedValue(OWNER_CTX);
+  });
+  afterEach(() => {
+    mockDbSelect.mockReset();
+    mockDbUpdate.mockReset();
+    mockGetSalonContext.mockResolvedValue(OWNER_CTX);
+  });
+
+  /**
+   * PUT na wizycie 10:00–11:00 z obsłużonym przypomnieniem. Odczyty:
+   * findOne, kolizje, a przy zmianie terminu, pracownika albo powrocie —
+   * blokady czasu i grafik (puste). Zwraca status i SET zapisu.
+   */
+  async function put(body: Record<string, unknown>, existingOverrides: Record<string, unknown> = {}) {
+    const existing = makeAppointment({ reminderSentAt: HANDLED, reminder1hSentAt: HANDLED, ...existingOverrides });
+    const updateChain = chainMock([existing]);
+    mockDbSelect
+      .mockReturnValueOnce(chainMock([existing]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]));
+    mockDbUpdate.mockReturnValue(updateChain);
+    const response = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, { method: "PUT", body }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+    const set = (updateChain.set?.mock.calls[0]?.[0] ?? null) as Record<string, unknown> | null;
+    return { status: response.status, set };
+  }
+
+  it("przeniesienie na inny dzień → oba znaczniki null w SET", async () => {
+    const { status, set } = await put({ startTime: "2026-04-08T10:00:00Z", endTime: "2026-04-08T11:00:00Z" });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining({ startTime: new Date("2026-04-08T10:00:00Z"), ...RESET }));
+  });
+
+  it("przeniesienie tego samego dnia na inną godzinę → oba znaczniki null", async () => {
+    const { status, set } = await put({ startTime: "2026-04-01T16:00:00Z", endTime: "2026-04-01T17:00:00Z" });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining(RESET));
+  });
+
+  it("przeciąganie w kalendarzu (start, koniec, pracownik, notifyClient) → oba znaczniki null", async () => {
+    const { status, set } = await put({
+      startTime: "2026-04-02T12:00:00Z",
+      endTime: "2026-04-02T13:00:00Z",
+      employeeId: TEST_IDS.EMPLOYEE_UUID,
+      notifyClient: false,
+    });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining(RESET));
+  });
+
+  it("ten sam start + nowa notatka (dialog edycji) → znaczniki nietknięte", async () => {
+    const { status, set } = await put({
+      startTime: "2026-04-01T10:00:00Z",
+      endTime: "2026-04-01T11:00:00Z",
+      employeeId: TEST_IDS.EMPLOYEE_UUID,
+      notes: "Prosi o ciszę",
+    });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining({ notes: "Prosi o ciszę" }));
+    expect(set).not.toHaveProperty("reminderSentAt");
+    expect(set).not.toHaveProperty("reminder1hSentAt");
+  });
+
+  it("ten sam start w innym zapisie strefy (+02:00) → znaczniki nietknięte", async () => {
+    const { status, set } = await put({ startTime: "2026-04-01T12:00:00+02:00", notes: "x" });
+    expect(status).toBe(200);
+    expect(set).not.toHaveProperty("reminderSentAt");
+    expect(set).not.toHaveProperty("reminder1hSentAt");
+  });
+
+  it("zmiana bez startTime (sama notatka) → znaczniki nietknięte", async () => {
+    const { status, set } = await put({ notes: "Alergia" });
+    expect(status).toBe(200);
+    expect(set).not.toHaveProperty("reminderSentAt");
+    expect(set).not.toHaveProperty("reminder1hSentAt");
+  });
+
+  it("zmiana samego pracownika (ten sam termin) → znaczniki nietknięte", async () => {
+    const { status, set } = await put({ employeeId: "bbbbbbbb-0000-4000-8000-000000000002" });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining({ employeeId: "bbbbbbbb-0000-4000-8000-000000000002" }));
+    expect(set).not.toHaveProperty("reminderSentAt");
+    expect(set).not.toHaveProperty("reminder1hSentAt");
+  });
+
+  it("zmiana samego końca (ten sam start) → znaczniki nietknięte", async () => {
+    const { status, set } = await put({ endTime: "2026-04-01T11:30:00Z" });
+    expect(status).toBe(200);
+    expect(set).not.toHaveProperty("reminderSentAt");
+  });
+
+  it("przywrócenie odwołanej wizyty (cancelled → scheduled) → oba znaczniki null", async () => {
+    const { status, set } = await put({ status: "scheduled" }, { status: "cancelled" });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining({ status: "scheduled", ...RESET }));
+  });
+
+  it("odwołanie przez PUT (scheduled → cancelled, ten sam termin) → znaczniki nietknięte", async () => {
+    const { status, set } = await put({ status: "cancelled" });
+    expect(status).toBe(200);
+    expect(set).not.toHaveProperty("reminderSentAt");
+  });
+
+  it("pracownik przenosi własną wizytę → oba znaczniki null", async () => {
+    mockGetSalonContext.mockResolvedValue(EMPLOYEE_CTX);
+    const { status, set } = await put({ startTime: "2026-04-03T10:00:00Z", endTime: "2026-04-03T11:00:00Z" });
+    expect(status).toBe(200);
+    expect(set).toEqual(expect.objectContaining(RESET));
+  });
+
+  it("kolizja przy przeniesieniu → 409, bez zapisu znaczników", async () => {
+    const existing = makeAppointment({ reminderSentAt: HANDLED });
+    mockDbSelect
+      .mockReturnValueOnce(chainMock([existing]))
+      .mockReturnValueOnce(chainMock([makeAppointment({ id: "conflict-id" })]));
+    const response = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, {
+        method: "PUT",
+        body: { startTime: "2026-04-08T10:00:00Z", endTime: "2026-04-08T11:00:00Z" },
+      }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+    expect(response.status).toBe(409);
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+
+  it("wizyta innego salonu / cudza → 404, bez zapisu", async () => {
+    mockDbSelect.mockReturnValue(chainMock([]));
+    const response = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, {
+        method: "PUT",
+        body: { startTime: "2026-04-08T10:00:00Z", endTime: "2026-04-08T11:00:00Z" },
+      }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+    expect(response.status).toBe(404);
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+});

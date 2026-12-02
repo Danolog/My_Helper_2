@@ -38,7 +38,7 @@ export function hasFullAppointmentAccess(caller: Pick<AppointmentCaller, "role">
  * `null`, gdy wołający działa na każdej wizycie salonu. Pusty tekst oznacza
  * „żadna wizyta” (rola ograniczona bez identyfikatora pracownika).
  */
-function restrictedEmployeeId(caller: AppointmentCaller): string | null {
+export function restrictedEmployeeId(caller: AppointmentCaller): string | null {
   if (FULL_ACCESS_ROLES.includes(caller.role)) return null;
   return caller.employeeId || "";
 }

@@ -10,6 +10,7 @@ import {
   AppointmentGoneError,
   callerAppointmentWhere,
   isForeignAppointment,
+  restrictedEmployeeId,
   type AppointmentCaller,
 } from "@/lib/appointment-access";
 
@@ -28,6 +29,24 @@ const dialect = new PgDialect();
 function render(caller: AppointmentCaller) {
   return dialect.sqlToQuery(callerAppointmentWhere(caller, SALON, APPOINTMENT));
 }
+
+describe("restrictedEmployeeId (wspólna reguła listy, odczytu i zapisu)", () => {
+  it.each([
+    ["właściciel bez rekordu pracownika", OWNER],
+    ["właściciel z rekordem pracownika", OWNER_WITH_RECORD],
+    ["recepcja", RECEPTION],
+  ])("%s: null — każda wizyta salonu", (_n, caller) => {
+    expect(restrictedEmployeeId(caller)).toBeNull();
+  });
+
+  it("pracownik: własny identyfikator", () => {
+    expect(restrictedEmployeeId(EMPLOYEE_CALLER)).toBe(EMPLOYEE);
+  });
+
+  it("pracownik bez identyfikatora: pusty tekst — żadna wizyta (przy błędzie zamyka)", () => {
+    expect(restrictedEmployeeId(EMPLOYEE_WITHOUT_ID)).toBe("");
+  });
+});
 
 describe("isForeignAppointment", () => {
   it.each([

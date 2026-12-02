@@ -17,18 +17,22 @@ import { SALON_A, SALON_B } from "./salon-staff-harness";
 
 const h = await vi.hoisted(async () => {
   const m = (await import("./salon-staff-harness")).createSalonStaffMocks();
-  /** Każde zapytanie w transakcji: rodzaj, WHERE i SET (dla UPDATE). */
-  const queries: { op: "select" | "update"; where?: unknown; set?: unknown }[] = [];
+  /** Każde zapytanie w transakcji: rodzaj, WHERE, SET (dla UPDATE) i warunek złączenia. */
+  const queries: { op: "select" | "update"; where?: unknown; set?: unknown; join?: unknown }[] = [];
   const rows: unknown[][] = [];
   /** Salony z set_config w kolejnych transakcjach. */
   const rlsSalons: string[] = [];
   const state = { tx: 0, failOnTx: 0 };
 
   function chain(op: "select" | "update") {
-    const rec: { op: "select" | "update"; where?: unknown; set?: unknown } = { op };
+    const rec: { op: "select" | "update"; where?: unknown; set?: unknown; join?: unknown } = { op };
     queries.push(rec);
     const c: Record<string, unknown> = {};
-    for (const method of ["from", "leftJoin", "innerJoin", "orderBy", "limit", "returning"]) c[method] = () => c;
+    for (const method of ["from", "innerJoin", "orderBy", "limit", "returning"]) c[method] = () => c;
+    c.leftJoin = (_table: unknown, on: unknown) => {
+      rec.join = on;
+      return c;
+    };
     c.where = (w: unknown) => {
       rec.where = w;
       return c;
@@ -180,6 +184,19 @@ describe("GET /api/sms-outbox", () => {
     expect(new Set(h.rlsSalons)).toEqual(new Set([SALON_A]));
   });
 
+  it("złączenie z klientem: ten sam klient i ten sam salon co wizyta (defense in depth obok RLS)", async () => {
+    m.asOwnerOf(SALON_A);
+    h.rows.push(PHONE_SETTINGS, []);
+
+    await getJson();
+
+    const join = h.queries.filter((q) => q.op === "select")[1]?.join;
+    expect(join, "leftJoin z warunkiem").toBeDefined();
+    const { sql } = render(join);
+    expect(sql).toContain('"appointments"."client_id" = "clients"."id"');
+    expect(sql).toContain('"clients"."salon_id" = "appointments"."salon_id"');
+  });
+
   it("200 pracownik: zapytanie zawężone do własnego rekordu pracownika", async () => {
     m.asStaffOf(SALON_A, "employee");
     h.rows.push(PHONE_SETTINGS, [outboxRow()]);
@@ -321,6 +338,12 @@ describe("POST /api/appointments/[id]/reminder-sms-handled", () => {
     expect(body).toEqual({ success: true, data: { id: APPT_ID, reminderSentAt: NOW.toISOString() } });
     const update = h.queries.find((q) => q.op === "update")!;
     expect(update.set).toEqual({ reminderSentAt: NOW });
+    // Ślad „kto oznaczył”: konto personelu z sesji, bez danych klienta.
+    expect(h.logger.info).toHaveBeenCalledWith("[SmsOutbox API] Reminder marked as handled", {
+      salonId: SALON_A,
+      appointmentId: APPT_ID,
+      userId: "owner-a",
+    });
     const { sql, params } = whereOf("update");
     expect(params).toEqual(expect.arrayContaining([APPT_ID, SALON_A, "scheduled", "confirmed"]));
     expect(params).not.toContain(SALON_B);

@@ -176,6 +176,23 @@ describe("acceptEarlierSlot — blokada rezerwacji online klienta", () => {
     expect(h.insert).toHaveBeenCalledTimes(1); // tylko wpis historii powiadomień
   });
 
+  it("przeniesienie istniejącej wizyty zeruje znaczniki przypomnień SMS (nowy termin)", async () => {
+    selects(
+      [entry({ existingAppointmentId: "apt-old" })],
+      [], // kolizje
+      [{ id: "apt-old", status: "scheduled", startTime: new Date(FUTURE_START.getTime() + 86400000), notes: null }]
+    );
+    const moveChain = createChainMock([{ id: "apt-old" }]);
+    h.update.mockReturnValueOnce(moveChain);
+
+    const res = await acceptEarlierSlot("wl-1", "tok");
+
+    expect(res.success).toBe(true);
+    expect(moveChain.set).toHaveBeenCalledWith(
+      expect.objectContaining({ startTime: FUTURE_START, reminderSentAt: null, reminder1hSentAt: null })
+    );
+  });
+
   it("bez blokady → nowa wizyta powstaje", async () => {
     selects([entry()], []);
 

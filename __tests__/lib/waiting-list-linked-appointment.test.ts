@@ -101,6 +101,8 @@ const COLUMN: Record<string, string> = {
   employeeId: "employee_id",
   notes: "notes",
   status: "status",
+  reminderSentAt: "reminder_sent_at",
+  reminder1hSentAt: "reminder_1h_sent_at",
 };
 
 function camel(r: Row): Row {
@@ -338,7 +340,8 @@ describe("oferta z listy oczekujących: wybór powiązanej wizyty", () => {
 describe("przyjęcie oferty: powiązana wizyta", () => {
   it("przyszła, późniejsza, zaplanowana wizyta → przeniesiona jednym warunkowym zapisem; bez nowej wizyty i bez sprawdzania zadatku", async () => {
     acceptEntry = entry("apt-old");
-    appts = [appt("apt-old", DAY, "scheduled")];
+    // Przypomnienia o dawnym terminie już obsłużone.
+    appts = [appt("apt-old", DAY, "scheduled", { reminder_sent_at: at(-HOUR), reminder_1h_sent_at: at(-HOUR) })];
 
     const res = await acceptEarlierSlot("wl-1", "tok");
 
@@ -354,6 +357,8 @@ describe("przyjęcie oferty: powiązana wizyta", () => {
     expectMovableCondition(apptUpdates[0]!.where);
     expect(hasCondition(apptUpdates[0]!.where, "id", "=", "apt-old"), "id wizyty").toBe(true);
     expect(appts[0]).toMatchObject({ start_time: START, end_time: END, employee_id: EMPLOYEE, status: "scheduled" });
+    // Nowy termin: przypomnienie o dawnym nie dotyczy nowego.
+    expect(appts[0]).toMatchObject({ reminder_sent_at: null, reminder_1h_sent_at: null });
     expect(apptInserts).toEqual([]);
     expect(st.deposit).not.toHaveBeenCalled();
     expect(entryUpdates).toEqual([{ accepted: true }]);
