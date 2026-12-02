@@ -13,7 +13,7 @@ import type { Metadata } from "next";
 
 // Opis trafia do wyników wyszukiwania i podglądów linków, więc cena idzie
 // z tej samej funkcji co cennik, żeby oba miejsca nie rozjechały się.
-const SITE_DESCRIPTION = `MyHelper — system rezerwacji online dla salonów usługowych. Jeden plan, ${planNetText(PLANS.basic.priceMonthly)} miesięcznie.`;
+const SITE_DESCRIPTION = `MyHelper — system rezerwacji online dla salonów usługowych. Dwa plany, od ${planNetText(PLANS.basic.priceMonthly)} miesięcznie.`;
 
 const playfair = Playfair_Display({
   variable: "--font-playfair",

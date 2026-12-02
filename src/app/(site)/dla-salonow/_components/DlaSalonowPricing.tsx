@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Scissors } from "lucide-react";
+import { ArrowRight, Check, Crown, Scissors } from "lucide-react";
 import {
   PlanPriceFootnote,
   PlanPriceHeadline,
@@ -14,13 +14,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { TRIAL_DAYS } from "@/lib/constants";
-import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
-import { planHighlights } from "@/lib/plan-features";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
+import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import { PRO_INCLUDES_BASIC, featuresWithoutAI } from "@/lib/plan-features";
 
-// Lista funkcji pochodzi z src/lib/plan-features.ts — tu nie wpisujemy
-// własnych pozycji (pilnuje PlanFeaturesSingleSource.test.tsx). Nazwa i cena
-// planu w sprzedaży pochodzą z /api/subscription-plans, jak na cenniku.
+// Listy funkcji pochodzą z src/lib/plan-features.ts (featuresWithoutAI) — tu
+// nie wpisujemy własnych pozycji i nie bierzemy list z API (pilnują
+// PlanFeaturesSingleSource.test.tsx i marketing-truth.test.ts). Nazwa i cena
+// planów w sprzedaży pochodzą z /api/subscription-plans, jak na cenniku.
 type Plan = {
   id: string;
   name: string;
@@ -32,7 +35,20 @@ type Plan = {
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 
-export function DlaSalonowPricing() {
+/** Ile pierwszych pozycji listy funkcji pokazuje karta; pełna lista jest na /pricing. */
+const HIGHLIGHT_COUNT = 5;
+
+interface DlaSalonowPricingProps {
+  /**
+   * Czy wyłącznik `AI_IN_PLAN` jest otwarty (`isAIInPlanOpen()` ze strony
+   * serwerowej, odczyt przy każdym żądaniu). Przy zamkniętym karta planu, który
+   * rozszerza Basic (jego dodatki to funkcje AI), mówi, że funkcje AI są
+   * obecnie wyłączone. Bez wartości: zastrzeżenie widoczne (fail-closed).
+   */
+  aiInPlanOpen?: boolean | undefined;
+}
+
+export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingProps) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,63 +77,102 @@ export function DlaSalonowPricing() {
     };
   }, []);
 
-  const soldPlan = plans.find((p) => p.slug === SOLD_PLAN_SLUG);
+  // Karty tylko wtedy, gdy API zwróciło każdy plan w sprzedaży (jak na cenniku).
+  const cards = PLANS_ON_SALE.map((slug) => plans.find((p) => p.slug === slug));
+  const allPlansLoaded = cards.every((plan): plan is Plan => plan !== undefined);
 
   return (
     <section id="pricing" className="border-t border-border bg-background py-20 md:py-28" aria-labelledby="pricing-heading">
       <div className="container mx-auto px-4">
         <div className="mx-auto mb-14 max-w-2xl text-center">
           <h2 id="pricing-heading" className="text-3xl font-bold tracking-tight text-foreground md:text-5xl">
-            Jeden plan. Wszystko z listy poniżej w cenie, bez ukrytych kosztów.
+            Dwa plany. Wszystko z listy na karcie w cenie planu, bez ukrytych kosztów.
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
             Przejrzyste zasady. {TRIAL_DAYS}-dniowy okres próbny.
           </p>
         </div>
 
-        <div className="mx-auto max-w-md">
+        <div className="mx-auto max-w-4xl">
           {loading ? (
-            <div className="h-96 animate-pulse rounded-2xl bg-muted" />
-          ) : error || !soldPlan ? (
-            <p className="font-medium text-destructive">{error ?? LOAD_ERROR}</p>
+            <div className="grid gap-6 md:grid-cols-2">
+              <div className="h-96 animate-pulse rounded-2xl bg-muted" />
+              <div className="h-96 animate-pulse rounded-2xl bg-muted" />
+            </div>
+          ) : error || !allPlansLoaded ? (
+            <p className="text-center font-medium text-destructive">{error ?? LOAD_ERROR}</p>
           ) : (
-            <Card className="flex h-full flex-col rounded-2xl border-border bg-card shadow-[var(--shadow-warm-lg)]">
-              <CardHeader className="px-8 pt-8 pb-4">
-                <div className="flex items-center gap-3">
-                  <span className="flex size-11 items-center justify-center rounded-xl bg-secondary text-primary" aria-hidden="true">
-                    <Scissors className="size-5" />
-                  </span>
-                  <CardTitle className="text-2xl font-bold tracking-tight">
-                    {soldPlan.name}
-                  </CardTitle>
-                </div>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col px-8 pb-8">
-                <div className="mb-6 border-b border-border pb-6">
-                  <PlanPriceHeadline
-                    price={soldPlan.priceMonthly}
-                    className="text-4xl font-bold tracking-tight"
-                  />
-                </div>
-                <ul className="flex-1 space-y-3">
-                  {planHighlights(SOLD_PLAN_SLUG, 5).map((feature) => (
-                    <li key={feature} className="flex items-start gap-3">
-                      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-primary" aria-hidden="true">
-                        <Check className="size-3.5" />
-                      </span>
-                      <span className="text-base" data-testid="plan-feature">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button asChild className="mt-8 h-12 w-full rounded-xl text-base" size="lg">
-                  <Link href={`/register?plan=${SOLD_PLAN_SLUG}`}>
-                    Zacznij za darmo
-                    <ArrowRight className="ml-2 size-5" aria-hidden="true" />
-                  </Link>
-                </Button>
-                <PlanPriceFootnote className="mt-4" />
-              </CardContent>
-            </Card>
+            <>
+              <div className="grid gap-6 md:grid-cols-2">
+                {cards.map((plan) => {
+                  // Bez wierszy AI: strona publiczna nie przedstawia AI jako działającego.
+                  const features = featuresWithoutAI(plan.slug, null);
+                  // Plan rozszerzający Basic: jego dodatki to funkcje AI (ukryte wyżej).
+                  const extendsBasic = features.includes(PRO_INCLUDES_BASIC);
+                  const PlanIcon = extendsBasic ? Crown : Scissors;
+                  return (
+                    <Card
+                      key={plan.slug}
+                      className="flex h-full flex-col rounded-2xl border-border bg-card shadow-[var(--shadow-warm-lg)]"
+                      data-testid={`plan-card-${plan.slug}`}
+                    >
+                      <CardHeader className="px-8 pt-8 pb-4">
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-11 items-center justify-center rounded-xl bg-secondary text-primary" aria-hidden="true">
+                            <PlanIcon className="size-5" />
+                          </span>
+                          <CardTitle className="text-2xl font-bold tracking-tight">
+                            {plan.name}
+                          </CardTitle>
+                        </div>
+                        {extendsBasic && !aiInPlanOpen && (
+                          <p
+                            className="text-sm font-medium text-muted-foreground"
+                            data-testid="plan-extras-disabled-note"
+                          >
+                            {AI_DISABLED_MESSAGE}
+                          </p>
+                        )}
+                      </CardHeader>
+                      <CardContent className="flex flex-1 flex-col px-8 pb-8">
+                        <div className="mb-6 border-b border-border pb-6">
+                          <PlanPriceHeadline
+                            price={plan.priceMonthly}
+                            className="text-4xl font-bold tracking-tight"
+                          />
+                        </div>
+                        <ul className="flex-1 space-y-3">
+                          {features.slice(0, HIGHLIGHT_COUNT).map((feature) => (
+                            <li key={feature} className="flex items-start gap-3">
+                              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-primary" aria-hidden="true">
+                                <Check className="size-3.5" />
+                              </span>
+                              <span className="text-base" data-testid="plan-feature">{feature}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <Button asChild className="mt-8 h-12 w-full rounded-xl text-base" size="lg">
+                          <Link href={`/register?plan=${plan.slug}`}>
+                            Zacznij za darmo
+                            <ArrowRight className="ml-2 size-5" aria-hidden="true" />
+                          </Link>
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+              {/* Jeden przypis pod kartami: gwiazdka przy każdej cenie odsyła tutaj.
+                  Przy zamkniętym zakupie to samo zdanie co na /pricing i w rejestracji. */}
+              <div className="mt-6 space-y-1 text-center">
+                <PlanPriceFootnote />
+                {!isPlanPurchaseOpen() && (
+                  <p className="text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
+                    {PURCHASE_CLOSED_NO_CHARGE_TEXT}
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </div>
 

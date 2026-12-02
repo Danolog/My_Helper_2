@@ -18,6 +18,7 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepConfirmationProps {
@@ -84,6 +85,11 @@ export function StepConfirmation({
               </span>
             </div>
             <PlanPriceFootnote className="mt-2" />
+            {!isPlanPurchaseOpen() && (
+              <p className="mt-1 text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
+                {PURCHASE_CLOSED_NO_CHARGE_TEXT}
+              </p>
+            )}
           </div>
         )}
 

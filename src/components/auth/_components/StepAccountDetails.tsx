@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import type { LegalAcceptanceChecks, LegalAcceptanceForm } from "@/lib/legal/documents";
 import type { Plan } from "../_hooks/use-registration";
 
@@ -122,6 +123,13 @@ export function StepAccountDetails({
           </button>
         )}
         {selectedPlanData && <PlanPriceFootnote className="mb-2" />}
+        {/* Wejście z ?plan= (cennik, strona główna) pomija wybór planu, więc zdanie
+            o braku opłat musi stać też tutaj, przy cenie. */}
+        {selectedPlanData && !isPlanPurchaseOpen() && (
+          <p className="mb-2 text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
+            {PURCHASE_CLOSED_NO_CHARGE_TEXT}
+          </p>
+        )}
 
         <h1 className={AUTH_TITLE_CLASS}>Utwórz konto</h1>
         <CardDescription>Wypełnij dane, aby rozpocząć</CardDescription>

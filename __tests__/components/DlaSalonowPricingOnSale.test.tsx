@@ -1,48 +1,45 @@
 /**
- * Sekcja cennika strony /dla-salonow (DlaSalonowPricing) a SOLD_PLAN_SLUG.
+ * Sekcja cennika strony głównej (DlaSalonowPricing): dwie karty planów
+ * z PLANS_ON_SALE.
  *
- * Test renderuje DlaSalonowPricing i sprawdza, jaki tekst ceny stoi
- * w data-testid="plan-price" dla ceny z odpowiedzi /api/subscription-plans,
- * czy pod kartą stoi przypis „*ceny netto” (data-testid="plan-price-footnote"),
- * czy w sekcji nie ma tekstu „VAT” ani „brutto”,
- * czy w sekcji nie ma tekstu „PLN” ani „149”, tekstu „Pro”, opisu
- * PLAN_SUMMARY.pro, linku z „plan=pro”, tekstu „AI” ani opisu
- * PLAN_SUMMARY.basic, jaki href ma link „Zacznij za darmo” i czy jest jedynym
- * linkiem do /register, co sekcja pokazuje, gdy odpowiedź API nie ma planu
- * o slugu SOLD_PLAN_SLUG albo gdy fetch zwraca ok: false, oraz jaką nazwę,
- * cenę i href karty pokazuje przy SOLD_PLAN_SLUG przełączonym na "pro".
+ * Test renderuje DlaSalonowPricing i sprawdza: po jednej karcie na plan
+ * w sprzedaży w kolejności PLANS_ON_SALE z nazwą i ceną z odpowiedzi
+ * /api/subscription-plans, jeden przypis „*ceny netto” bez stawki VAT, kwoty
+ * brutto i „PLN”, link „Zacznij za darmo” na każdej karcie z /register?plan=
+ * jej planu, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym zakupie
+ * i jego brak przy otwartym, zastrzeżenie AI_DISABLED_MESSAGE na karcie planu
+ * rozszerzającego Basic przy zamkniętym (albo nieznanym) AI_IN_PLAN, brak
+ * innego tekstu „AI” i opisów PLAN_SUMMARY oraz komunikat błędu, gdy
+ * odpowiedź API nie ma któregoś planu w sprzedaży albo fetch zwraca ok: false.
  *
- * Atrapy: globalny fetch (odpowiedź /api/subscription-plans z planami Basic
- * 49.00 i Pro 149.00; w jednym przypadku Basic 59.00, w jednym tylko plan
- * Pro, w jednym odpowiedź ok: false), next/link (zwykły element <a> z href),
- * framer-motion (motion.div to zwykły <div> bez animacji) oraz
- * @/lib/plan-catalog. Atrapa @/lib/plan-catalog przepuszcza prawdziwy moduł,
- * a SOLD_PLAN_SLUG czyta z przełącznika, który domyślnie ma wartość
- * z prawdziwego modułu. Grupa z przełącznikiem w beforeAll ustawia go na
- * "pro", a w afterAll przywraca wartość z prawdziwego modułu.
+ * Atrapy: globalny fetch (Basic 49.00 i Pro 149.00; w jednym przypadku Basic
+ * 59.00, w dwóch bez jednego z planów, w jednym ok: false), next/link (zwykły
+ * <a>), framer-motion oraz @/lib/features (isPlanPurchaseOpen() z przełącznika,
+ * reszta prawdziwa).
  *
- * Test NIE sprawdza trasy /api/subscription-plans, listy funkcji na karcie
- * (sprawdza ją PlanFeaturesSingleSource.test.tsx), nagłówka sekcji, linku do
- * /pricing, szkieletu ładowania ani animacji.
+ * Test NIE sprawdza trasy /api/subscription-plans, list funkcji (sprawdza je
+ * PlanFeaturesSingleSource.test.tsx), nagłówka sekcji, linku do /pricing,
+ * szkieletu ładowania ani animacji.
  */
-import { render, screen } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DlaSalonowPricing } from "@/app/(site)/dla-salonow/_components/DlaSalonowPricing";
+import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
+import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { PLAN_SUMMARY } from "@/lib/plan-features";
 
 const hoisted = vi.hoisted(() => ({
-  soldPlanSlug: { real: "", current: "" },
+  purchaseOpen: { real: false, current: false },
 }));
 
-vi.mock("@/lib/plan-catalog", async (importActual) => {
-  const actual = await importActual<typeof import("@/lib/plan-catalog")>();
-  hoisted.soldPlanSlug.real = actual.SOLD_PLAN_SLUG;
-  hoisted.soldPlanSlug.current = actual.SOLD_PLAN_SLUG;
+vi.mock("@/lib/features", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/features")>();
+  hoisted.purchaseOpen.real = actual.isPlanPurchaseOpen();
+  hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
   return {
     ...actual,
-    get SOLD_PLAN_SLUG() {
-      return hoisted.soldPlanSlug.current;
-    },
+    isPlanPurchaseOpen: () => hoisted.purchaseOpen.current,
   };
 });
 
@@ -83,13 +80,14 @@ const PRO = {
   name: "Pro",
   slug: "pro",
   priceMonthly: "149.00",
-  features: ["Pozycja z bazy"],
+  features: ["Pozycja z bazy", "Czat z asystentem AI o danych salonu"],
   isActive: true,
 };
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 const CARD_LINK = "Zacznij za darmo";
 const FOOTNOTE = "*ceny netto";
+const AI_NOTE = "plan-extras-disabled-note";
 
 function stubPlans(plans: unknown[]) {
   vi.stubGlobal(
@@ -111,70 +109,116 @@ function registerLinks(): HTMLAnchorElement[] {
     );
 }
 
+/** Tekst sekcji bez zastrzeżeń o wyłączonym AI. */
+function textWithoutAiNotes(): string {
+  const clone = document.body.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll(`[data-testid="${AI_NOTE}"]`).forEach((node) => node.remove());
+  return clone.textContent ?? "";
+}
+
 beforeEach(() => {
   stubPlans([BASIC, PRO]);
 });
 
 afterEach(() => {
+  hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-describe("DlaSalonowPricing — SOLD_PLAN_SLUG z modułu", () => {
-  it('plan-price = "49 zł/miesiąc* netto"; brak tekstu /PLN|149/', async () => {
+describe("DlaSalonowPricing — dwie karty z PLANS_ON_SALE", () => {
+  it("karta na każdy plan w sprzedaży, w kolejności PLANS_ON_SALE, z nazwą i ceną z API", async () => {
     render(<DlaSalonowPricing />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc* netto");
-    expect(document.body.textContent).not.toMatch(/PLN|149/);
-    expect(screen.queryAllByText(/PLN|149/)).toHaveLength(0);
+    const basic = await screen.findByTestId("plan-card-basic");
+    const pro = screen.getByTestId("plan-card-pro");
+    expect(basic.compareDocumentPosition(pro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(basic).getByText("Basic")).toBeInTheDocument();
+    expect(within(pro).getByText("Pro")).toBeInTheDocument();
+    expect(within(basic).getByTestId("plan-price").textContent).toBe("49 zł/miesiąc* netto");
+    expect(within(pro).getByTestId("plan-price").textContent).toBe("149 zł/miesiąc* netto");
   });
 
-  it('cena z odpowiedzi API: Basic 59.00 → plan-price "59 zł/miesiąc* netto"', async () => {
+  it('cena z odpowiedzi API: Basic 59.00 → "59 zł/miesiąc* netto"', async () => {
     stubPlans([{ ...BASIC, priceMonthly: "59.00" }, PRO]);
     render(<DlaSalonowPricing />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("59 zł/miesiąc* netto");
+    const basic = await screen.findByTestId("plan-card-basic");
+    expect(within(basic).getByTestId("plan-price").textContent).toBe("59 zł/miesiąc* netto");
   });
 
-  it('pod kartą przypis "*ceny netto"; w sekcji brak tekstu /VAT|brutto/', async () => {
+  it('jeden przypis "*ceny netto" pod kartami; brak /VAT|brutto|PLN/', async () => {
     render(<DlaSalonowPricing />);
 
-    await screen.findByTestId("plan-price");
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
     expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
-    expect(document.body.textContent).not.toMatch(/VAT|brutto/);
+    expect(document.body.textContent).not.toMatch(/VAT|brutto|PLN/);
   });
 
-  it('na wyrenderowanej sekcji brak tekstu pasującego do /\\bPro\\b/, brak PLAN_SUMMARY.pro, brak linku z "plan=pro"', async () => {
+  it("link „Zacznij za darmo” na każdej karcie prowadzi do /register?plan=<slug>; innych linków do /register nie ma", async () => {
     render(<DlaSalonowPricing />);
 
-    await screen.findByTestId("plan-price");
-    expect(document.body.textContent).not.toMatch(/\bPro\b/);
-    expect(screen.queryAllByText(/\bPro\b/)).toHaveLength(0);
+    await screen.findByTestId("plan-card-pro");
+    const links = PLANS_ON_SALE.map((slug) => {
+      const link = within(screen.getByTestId(`plan-card-${slug}`)).getByRole("link", { name: CARD_LINK });
+      expect(link.getAttribute("href")).toBe(`/register?plan=${slug}`);
+      return link;
+    });
+    expect(registerLinks()).toEqual(links);
+  });
+
+  it("zakup zamknięty (wartość z modułu): raz zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT", async () => {
+    expect(hoisted.purchaseOpen.real).toBe(false);
+    render(<DlaSalonowPricing />);
+
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.getByTestId("plan-purchase-closed-note")).toHaveTextContent(PURCHASE_CLOSED_NO_CHARGE_TEXT);
+    expect(screen.getAllByText(PURCHASE_CLOSED_NO_CHARGE_TEXT)).toHaveLength(1);
+  });
+
+  it("zakup otwarty (atrapa): bez zdania o braku opłat", async () => {
+    hoisted.purchaseOpen.current = true;
+    render(<DlaSalonowPricing />);
+
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.queryByTestId("plan-purchase-closed-note")).toBeNull();
+  });
+
+  it.each([false, undefined])(
+    "aiInPlanOpen %s: karta Pro ma AI_DISABLED_MESSAGE, Basic nie; poza nim brak tekstu „AI”",
+    async (open) => {
+      render(<DlaSalonowPricing aiInPlanOpen={open} />);
+
+      const pro = await screen.findByTestId("plan-card-pro");
+      expect(within(pro).getByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
+      expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(AI_NOTE)).toBeNull();
+      expect(textWithoutAiNotes()).not.toMatch(/\bAI\b|asystent/i);
+    }
+  );
+
+  it("aiInPlanOpen true: bez zastrzeżenia i bez tekstu „AI”", async () => {
+    render(<DlaSalonowPricing aiInPlanOpen />);
+
+    await screen.findByTestId("plan-card-pro");
+    expect(screen.queryByTestId(AI_NOTE)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\bAI\b|asystent/i);
+  });
+
+  it("brak opisów PLAN_SUMMARY i listy z API", async () => {
+    render(<DlaSalonowPricing />);
+
+    await screen.findByTestId("plan-card-pro");
     expect(screen.queryByText(PLAN_SUMMARY.pro)).not.toBeInTheDocument();
-    expect(
-      screen.queryAllByRole("link").filter((el) => (el.getAttribute("href") ?? "").includes("plan=pro"))
-    ).toHaveLength(0);
-  });
-
-  it("brak tekstu /\\bAI\\b/ i opisu PLAN_SUMMARY.basic", async () => {
-    render(<DlaSalonowPricing />);
-
-    await screen.findByTestId("plan-price");
-    expect(document.body.textContent).not.toMatch(/\bAI\b/);
-    expect(screen.queryAllByText(/\bAI\b/)).toHaveLength(0);
     expect(screen.queryByText(PLAN_SUMMARY.basic)).not.toBeInTheDocument();
+    expect(screen.queryByText("Pozycja z bazy")).not.toBeInTheDocument();
   });
 
-  it('link "Zacznij za darmo" ma href /register?plan=basic; jedyny link do /register', async () => {
-    render(<DlaSalonowPricing />);
-
-    const link = await screen.findByRole("link", { name: CARD_LINK });
-    expect(link.getAttribute("href")).toBe("/register?plan=basic");
-    expect(registerLinks()).toEqual([link]);
-  });
-
-  it("odpowiedź API tylko z planem Pro → komunikat błędu, brak plan-price i brak linku /register", async () => {
-    stubPlans([PRO]);
+  it.each([
+    ["tylko Pro", [PRO]],
+    ["tylko Basic", [BASIC]],
+  ])("odpowiedź API %s → komunikat błędu, brak cen, przypisu i linków /register", async (_label, plans) => {
+    stubPlans(plans);
     render(<DlaSalonowPricing />);
 
     expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
@@ -192,27 +236,5 @@ describe("DlaSalonowPricing — SOLD_PLAN_SLUG z modułu", () => {
 
     expect(await screen.findByText(LOAD_ERROR)).toBeInTheDocument();
     expect(screen.queryByTestId("plan-price")).not.toBeInTheDocument();
-  });
-});
-
-describe('DlaSalonowPricing — SOLD_PLAN_SLUG przełączony na "pro"', () => {
-  beforeAll(() => {
-    hoisted.soldPlanSlug.current = "pro";
-  });
-
-  afterAll(() => {
-    hoisted.soldPlanSlug.current = hoisted.soldPlanSlug.real;
-  });
-
-  it('karta "Pro", plan-price "149 zł/miesiąc* netto" z przypisem "*ceny netto", href /register?plan=pro', async () => {
-    render(<DlaSalonowPricing />);
-
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc* netto");
-    expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
-    expect(screen.getByText("Pro")).toBeInTheDocument();
-    expect(screen.queryByText("Basic")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: CARD_LINK }).getAttribute("href")).toBe(
-      "/register?plan=pro"
-    );
   });
 });

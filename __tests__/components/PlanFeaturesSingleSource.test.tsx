@@ -10,10 +10,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DlaSalonowPricing } from "@/app/(site)/dla-salonow/_components/DlaSalonowPricing";
-import PricingPage from "@/app/(site)/pricing/page";
+import { PricingPlans } from "@/app/(site)/pricing/_components/PricingPlans";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
-import { isPlanOnSale } from "@/lib/plan-catalog";
+import { PLANS_ON_SALE, isPlanOnSale } from "@/lib/plan-catalog";
 import {
   PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe("jedno źródło list funkcji planów — to, co widzi użytkownik", () => {
-  it("strona sprzedażowa: karta planu w sprzedaży pokazuje skrót z plan-features", async () => {
+  it("strona sprzedażowa: karta każdego planu w sprzedaży pokazuje skrót featuresWithoutAI, nie listę z API", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({
@@ -105,7 +105,15 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
       expect(screen.getAllByTestId("plan-feature").length).toBeGreaterThan(0);
     });
 
-    expect(texts(screen.getAllByTestId("plan-feature"))).toEqual(planHighlights("basic", 5));
+    for (const slug of PLANS_ON_SALE) {
+      const card = screen.getByTestId(`plan-card-${slug}`);
+      expect(texts(within(card).getAllByTestId("plan-feature"))).toEqual(
+        featuresWithoutAI(slug, null).slice(0, 5)
+      );
+    }
+    expect(screen.queryByText("Pozycja z bazy")).not.toBeInTheDocument();
+    const shown = texts(screen.getAllByTestId("plan-feature"));
+    for (const row of PLAN_AI_FEATURE_ROWS) expect(shown).not.toContain(row);
   });
 
   it("tworzenie salonu: karty planów z PLANS_ON_SALE pokazują skrót z plan-features", () => {
@@ -153,21 +161,22 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
       );
     });
 
-    it('karta planu pokazuje listę featuresWithoutAI("basic", …), a nie listę features z odpowiedzi API', async () => {
-      render(<PricingPage />);
+    it("karta każdego planu w sprzedaży pokazuje listę featuresWithoutAI(slug), a nie listę features z odpowiedzi API", async () => {
+      render(<PricingPlans />);
 
       await waitFor(() => {
         expect(screen.getAllByTestId("plan-feature").length).toBeGreaterThan(0);
       });
 
-      expect(texts(screen.getAllByTestId("plan-feature"))).toEqual(
-        featuresWithoutAI("basic", ["Pozycja z bazy"])
-      );
+      for (const slug of PLANS_ON_SALE) {
+        const card = screen.getByTestId(`plan-card-${slug}`);
+        expect(texts(within(card).getAllByTestId("plan-feature"))).toEqual(featuresWithoutAI(slug, null));
+      }
       expect(screen.queryByText("Pozycja z bazy")).not.toBeInTheDocument();
     });
 
-    it("karta planu nie pokazuje wierszy o AI (cennik nie mówi o AI)", async () => {
-      render(<PricingPage />);
+    it("karty planów nie pokazują wierszy o AI, także gdy API zwraca pełną listę Pro", async () => {
+      render(<PricingPlans />);
 
       await waitFor(() => {
         expect(screen.getAllByTestId("plan-feature").length).toBeGreaterThan(0);
