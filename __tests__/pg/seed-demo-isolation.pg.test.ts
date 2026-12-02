@@ -239,20 +239,27 @@ describe.skipIf(!h)("seed demo (pg): nie zmienia innych salonów", () => {
   });
 
   it("salon demo należy do innego konta: odmowa przed zapisem (#655 pkt 4)", async () => {
-    const beforeRun = await fingerprint();
-    await h!.db.update(salons).set({ ownerId: CONTROL_USER }).where(eq(salons.id, DEMO_SALON_ID));
+    // Jedno konto = jeden salon (salons_owner_id_uq): obcy właściciel to osobne konto bez salonu.
+    const stranger = `${CONTROL_USER}-obcy`;
+    await h!.db.insert(user).values({ id: stranger, name: "IT T3 obcy", email: `${stranger}@example.invalid` });
+    await h!.db.update(salons).set({ ownerId: stranger }).where(eq(salons.id, DEMO_SALON_ID));
     try {
+      const beforeRun = await fingerprint();
       const write = vi.fn(async () => 0);
       await expect(runIsolatedDemoWrite(h!.db, write)).rejects.toThrow(/nie należy do konta demo/);
       expect(write).not.toHaveBeenCalled();
+      expect(await fingerprint()).toEqual(beforeRun);
     } finally {
       await h!.db.update(salons).set({ ownerId: DEMO_OWNER_USER_ID }).where(eq(salons.id, DEMO_SALON_ID));
+      await h!.db.delete(user).where(eq(user.id, stranger));
     }
-    expect(await fingerprint()).toEqual(beforeRun);
   });
 
-  it("konto demo jest właścicielem innego salonu: odmowa przed zapisem, a sam zapis też odmawia", async () => {
-    await h!.db.update(salons).set({ ownerId: DEMO_OWNER_USER_ID }).where(eq(salons.id, controlSalonId));
+  it("konto demo w personelu innego salonu: odmowa przed zapisem, a sam zapis też odmawia", async () => {
+    const [staff] = await h!.db
+      .insert(employees)
+      .values({ salonId: controlSalonId, userId: DEMO_OWNER_USER_ID, firstName: "IT", lastName: "Demo w obcym" })
+      .returning();
     try {
       const beforeRun = await fingerprint();
       const write = vi.fn(async () => 0);
@@ -262,7 +269,7 @@ describe.skipIf(!h)("seed demo (pg): nie zmienia innych salonów", () => {
       await expect(writeDemoSalon(h!.db, buildDemoSalonData(FIRST_REF), OWNER)).rejects.toThrow(/ma dane innego salonu/);
       expect(await fingerprint()).toEqual(beforeRun);
     } finally {
-      await h!.db.update(salons).set({ ownerId: CONTROL_USER }).where(eq(salons.id, controlSalonId));
+      await h!.db.delete(employees).where(eq(employees.id, staff!.id));
     }
   });
 });

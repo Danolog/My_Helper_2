@@ -65,7 +65,7 @@ echo "backup: on-demand Cloud SQL backup before demo seed"
   --tasks=1 \
   --max-retries=0 \
   --task-timeout=900s \
-  --set-secrets="POSTGRES_URL=postgres-url:latest,DEMO_OWNER_PASSWORD=demo-owner-password:latest" \
+  --set-secrets="DEMO_OWNER_PASSWORD=demo-owner-password:latest,POSTGRES_URL=postgres-url:latest" \
   --env-vars-file="$workdir/seed-env.yaml" \
   --set-cloudsql-instances="$CLOUDSQL_INSTANCE" \
   ${network[@]+"${network[@]}"}

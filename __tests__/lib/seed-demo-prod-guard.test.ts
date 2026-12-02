@@ -219,7 +219,7 @@ describe("uruchomienie: infra/gcp/run-seed-demo.sh", () => {
   it("Job: jedno zadanie bez ponowień, sekrety po nazwie, gniazdo Cloud SQL, cel produkcja", () => {
     expect(sh).toContain("--max-retries=0");
     expect(sh).toContain("--tasks=1");
-    expect(sh).toContain('--set-secrets="POSTGRES_URL=postgres-url:latest,DEMO_OWNER_PASSWORD=demo-owner-password:latest"');
+    expect(sh).toContain('--set-secrets="DEMO_OWNER_PASSWORD=demo-owner-password:latest,POSTGRES_URL=postgres-url:latest"');
     expect(sh).toContain("--set-cloudsql-instances=");
     expect(sh).toContain('SEED_DEMO_TARGET: "production"');
     expect(sh).toMatch(/^set -euo pipefail$/m);
