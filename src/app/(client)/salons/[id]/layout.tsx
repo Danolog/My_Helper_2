@@ -6,8 +6,9 @@ import { isDemoSalon } from "@/lib/demo-salon";
  * usługa, galeria). Jedyne zadanie: pasek salonu demonstracyjnego nad treścią.
  * `/s/<slug>` przekierowuje tutaj, więc krótki adres też go pokazuje.
  *
- * Rozpoznanie po id z adresu (bez odczytu bazy), bez względu na wielkość
- * liter — tak jak `isDemoSalon` w publicznych trasach API.
+ * Rozpoznanie po id z adresu (bez odczytu bazy) przez `isDemoSalon`, które
+ * przyjmuje każdy zapis uuid czytany przez Postgres (wielkość liter, klamry,
+ * brak myślników) — tak jak w publicznych trasach API.
  */
 export default async function SalonLayout({
   children,

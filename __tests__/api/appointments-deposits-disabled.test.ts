@@ -301,6 +301,18 @@ describe("POST /api/appointments — salon demonstracyjny (409 DEMO_SALON)", () 
     expect(h.insert).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["w klamrach", `{${DEMO_SALON_ID.toUpperCase()}}`],
+    ["32 znaki bez myślników", DEMO_SALON_ID.replace(/-/g, "")],
+  ])("id salonu demo %s → też 409 (Postgres przyjmuje ten zapis uuid)", async (_label, salonId) => {
+    const { status, body: json } = await parseResponse(await post(body({ ...GUEST, salonId })));
+
+    expect(status).toBe(409);
+    expect(json).toEqual(DEMO_REFUSAL);
+    expect(h.readFrom).toEqual([]);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
   it("klient portalu (sesja bez salonu) → 409 DEMO_SALON, bez zapisu", async () => {
     h.session.mockResolvedValue(PORTAL_CLIENT);
 

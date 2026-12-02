@@ -593,6 +593,42 @@ describe("/api/client/waiting-list — salon demonstracyjny (409 DEMO_SALON)", (
     expect(vi.mocked(onlineBookingBlockResponse)).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["w klamrach", `{${DEMO_SALON_ID.toUpperCase()}}`],
+    ["32 znaki bez myślników", DEMO_SALON_ID.replace(/-/g, "")],
+  ])("POST zapis z id salonu demo %s → 409 przed odczytem salonu", async (_label, salonId) => {
+    sessionUser(true);
+
+    const res = await POST(
+      createMockRequest("http://localhost:3000/api/client/waiting-list", { method: "POST", body: { salonId } })
+    );
+
+    expect(res.status).toBe(409);
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("POST zapis: baza zwraca wiersz salonu demo dla id z body → 409 po id z bazy, bez karty i wpisu", async () => {
+    sessionUser(true);
+    // Zapis id, którego strażnik na wejściu nie rozpozna, a baza dopasuje do salonu demo.
+    selectResults.push([{ id: DEMO_SALON_ID }]);
+
+    const { status, body } = await parseResponse(
+      await POST(
+        createMockRequest("http://localhost:3000/api/client/waiting-list", {
+          method: "POST",
+          body: { salonId: SALON_UUID },
+        })
+      )
+    );
+
+    expect(status).toBe(409);
+    expect(body).toEqual(DEMO_REFUSAL);
+    expect(mockSelect).toHaveBeenCalledTimes(1);
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(vi.mocked(onlineBookingBlockResponse)).not.toHaveBeenCalled();
+  });
+
   it("POST zapis bez zweryfikowanego e-maila w salonie demo → nadal 403 (przed blokadą demo)", async () => {
     sessionUser(false);
 

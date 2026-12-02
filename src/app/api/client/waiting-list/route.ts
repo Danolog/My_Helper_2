@@ -164,6 +164,12 @@ export async function POST(request: Request) {
       );
     }
 
+    // Druga linia: id z bazy, w postaci kanonicznej. salonId z body nie
+    // przechodzi walidacji formatu, a baza przyjmuje też inne zapisy uuid.
+    if (isDemoSalon(salon.id)) {
+      return NextResponse.json(demoSalonRefusal(), { status: 409 });
+    }
+
     // Zablokowany klient nie dołącza do listy: oferta z listy tworzy nową
     // wizytę, czyli rezerwację online. To samo sprawdzenie, ten sam 403 i
     // komunikat co przy rezerwacji w portalu — dopasowanie po zweryfikowanym

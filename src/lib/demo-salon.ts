@@ -38,13 +38,26 @@
 
 export const DEMO_SALON_ID = "00000000-0000-4000-8000-d00000000001";
 
+/** Id salonu demo bez myślników: postać, do której `isDemoSalon` sprowadza wejście. */
+const DEMO_SALON_KEY = DEMO_SALON_ID.replace(/-/g, "");
+
+/** Znaki, które Postgres pomija przy czytaniu `uuid`: klamry i myślniki. */
+const UUID_DECORATION = /[{}-]/g;
+
 /**
  * Czy to salon demonstracyjny. Puste lub brakujące id to nie salon demo.
- * Wielkość liter nie ma znaczenia: UUID w adresie może przyjść wielkimi
- * literami, a Postgres porówna je jak małe (inaczej omija się blokady demo).
+ *
+ * Porównanie w tej samej postaci, w jakiej Postgres czyta `uuid`: bez
+ * względu na wielkość liter, z klamrami albo bez, z myślnikami w dowolnych
+ * miejscach albo bez nich (`{D0…}`, 32 znaki bez myślników). Trasa, która
+ * nie sprawdza formatu id, przekazuje do bazy taki zapis, a baza trafia
+ * w salon demo; porównanie samych napisów przepuściłoby wtedy blokadę.
+ * Szersze dopasowanie niczego nie otwiera, bo `isDemoSalon` tylko odbiera
+ * możliwości.
  */
 export function isDemoSalon(salonId: string | null | undefined): boolean {
-  return typeof salonId === "string" && salonId.toLowerCase() === DEMO_SALON_ID;
+  if (typeof salonId !== "string") return false;
+  return salonId.trim().toLowerCase().replace(UUID_DECORATION, "") === DEMO_SALON_KEY;
 }
 
 /** Kod odpowiedzi 409 dla zapisu, którego salon demo nie przyjmuje. */

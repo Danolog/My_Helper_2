@@ -580,6 +580,28 @@ describe("GET /api/salons/[id] — salon demo, moduł opinii odmrożony", () => 
     expect(selectCalls.filter((c) => c.table === "reviews")).toEqual([]);
   });
 
+  it.each([
+    ["w klamrach", `{${DEMO_SALON_ID}}`],
+    ["32 znaki bez myślników", DEMO_SALON_ID.replace(/-/g, "")],
+  ])("id salonu demo %s → bez ocen i bez zapytań do opinii", async (_label, id) => {
+    // Fikstura z id tak, jak je poda adres: gdyby trasa przepuściła ten zapis,
+    // baza dopasowałaby salon demo.
+    resetFixture({
+      salons: [salonRow(id, "demo-owner", "Demo")],
+      services: [],
+      employees: [employeeRow(DEMO_EMP, id, "Lena")],
+      reviews: [{ id: "d1", salonId: id, employeeId: DEMO_EMP, rating: 5, status: "approved" }],
+    });
+    const res = await get(id);
+    const body = await res.json();
+
+    // Walidacja id w trasie odrzuca ten zapis (400); niezależnie od niej
+    // isDemoSalon rozpoznaje go jako salon demo.
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(body)).not.toContain("averageRating");
+    expect(selectCalls.filter((c) => c.table === "reviews")).toEqual([]);
+  });
+
   it("kontrola: zwykły salon przy tym samym stanie modułu dostaje oceny", async () => {
     const body = await (await get(SALON_A)).json();
 
