@@ -1,0 +1,196 @@
+/**
+ * Seed salonu demo (`writeDemoSalon` z danymi `buildDemoSalonData`) na PRAWDZIWYM Postgresie.
+ *
+ * Kontrakt: zapis dotyka wyłącznie wierszy salonu `DEMO_SALON_ID` i konta właścicielki demo.
+ * Odcisk (liczba wierszy + skrót treści) wszystkich innych wierszy w tabelach, które seed
+ * zapisuje lub czyta, jest identyczny przed i po dwóch zapisach z różnych dni.
+ * Przy okazji: ponowny zapis jest idempotentny, a wiersze zależne od wizyt demo
+ * (materiały, zadatki) nie blokują usunięcia wizyt — kaskada (recenzja #589, L4).
+ *
+ * Dane: salon kontrolny `it-t3-demo-…` (prefiks z notatki sprzątania w pg-harness.ts)
+ * obok salonów z seed-test. `afterAll` usuwa salon kontrolny, a salon i konto demo tylko
+ * wtedy, gdy nie istniały przed testem.
+ * Uruchomienie: `INTEGRATION_POSTGRES_URL=postgresql://…@localhost:5432/pos_dev pnpm test:pg`.
+ */
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  account,
+  appointmentMaterials,
+  appointments,
+  clients,
+  depositPayments,
+  employees,
+  products,
+  promotions,
+  reviews,
+  salonSubscriptions,
+  salons,
+  subscriptionPlans,
+  user,
+  verification,
+} from "@/lib/schema";
+import {
+  DEMO_OWNER_USER_ID,
+  DEMO_OWNER_VERIFICATION_ID,
+  DEMO_SALON_ID,
+} from "../../scripts/seed-demo-constants";
+import { buildDemoSalonData } from "../../scripts/seed-demo-data";
+import { writeDemoSalon } from "../../scripts/seed-demo-write";
+
+const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
+
+const RUN = randomUUID().slice(0, 8);
+const CONTROL_USER = `it-t3-demo-${RUN}`;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FIRST_REF = new Date("2026-12-02T11:30:00Z");
+// Hasło nie jest tu sprawdzane; seed zapisuje gotowy skrót, więc wystarczy dowolny napis.
+const OWNER = { passwordHash: "it-t3-demo-not-a-real-hash" };
+
+/**
+ * Tabele, które seed demo zapisuje albo czyta, z warunkiem „wiersz nie należy do demo”.
+ * $1 = DEMO_SALON_ID, $2 = konto właścicielki demo, $3 = wiersz weryfikacji e-maila demo.
+ */
+const OTHER_ROWS: Record<string, string> = {
+  salons: "id <> $1",
+  '"user"': "id <> $2",
+  account: "user_id <> $2",
+  verification: "id <> $3",
+  session: "user_id <> $2",
+  subscription_plans: "true",
+  salon_subscriptions: "salon_id <> $1",
+  service_categories: "salon_id <> $1",
+  services: "salon_id <> $1",
+  employees: "salon_id <> $1",
+  clients: "salon_id <> $1",
+  appointments: "salon_id <> $1",
+  reviews: "salon_id <> $1",
+  products: "salon_id <> $1",
+  promotions: "salon_id <> $1",
+  promo_codes: "salon_id <> $1",
+  deposit_payments: "salon_id <> $1",
+  work_schedules: "employee_id NOT IN (SELECT id FROM employees WHERE salon_id = $1)",
+  employee_services: "employee_id NOT IN (SELECT id FROM employees WHERE salon_id = $1)",
+  service_products: "service_id NOT IN (SELECT id FROM services WHERE salon_id = $1)",
+  appointment_materials: "appointment_id NOT IN (SELECT id FROM appointments WHERE salon_id = $1)",
+};
+
+async function fingerprint(): Promise<Record<string, { n: number; h: string }>> {
+  const out: Record<string, { n: number; h: string }> = {};
+  for (const [table, where] of Object.entries(OTHER_ROWS)) {
+    // Każde zapytanie dostaje te same trzy parametry, a większość warunków używa tylko $1:
+    // jawne rzutowanie wszystkich daje Postgresowi typ nieużytego parametru.
+    const [row] = await h!.observer.unsafe(
+      `SELECT count(*)::int AS n, coalesce(md5(string_agg(md5(t::text), ',' ORDER BY md5(t::text))), '') AS h
+         FROM ${table} t WHERE ($1::uuid, $2::text, $3::text) IS NOT NULL AND (${where})`,
+      [DEMO_SALON_ID, DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID],
+    );
+    out[table] = { n: Number(row!.n), h: String(row!.h) };
+  }
+  return out;
+}
+
+async function demoCount(table: typeof clients | typeof appointments | typeof reviews | typeof products | typeof promotions | typeof employees) {
+  const rows = await h!.db.select({ id: table.id }).from(table).where(eq(table.salonId, DEMO_SALON_ID));
+  return rows.length;
+}
+
+let demoExistedBefore = false;
+let before: Awaited<ReturnType<typeof fingerprint>> = {};
+
+beforeAll(async () => {
+  if (!h) return;
+  const existing = await h.db.select({ id: salons.id }).from(salons).where(eq(salons.id, DEMO_SALON_ID));
+  demoExistedBefore = existing.length > 0;
+
+  // Salon kontrolny z klientką, pracownicą i wizytą — „inny salon z danymi” niezależnie od seeda CI.
+  await h.db.insert(user).values({ id: CONTROL_USER, name: "IT T3 demo", email: `${CONTROL_USER}@example.invalid` });
+  const [salon] = await h.db.insert(salons).values({ name: `IT T3 demo ${RUN}`, ownerId: CONTROL_USER }).returning();
+  const [emp] = await h.db.insert(employees).values({ salonId: salon!.id, firstName: "IT", lastName: "Kontrolna" }).returning();
+  const [client] = await h.db
+    .insert(clients)
+    .values({ salonId: salon!.id, firstName: "IT", lastName: "Kontrolna", phone: "+48000600999" })
+    .returning();
+  const start = new Date(Date.UTC(2099, 0, 5, 9));
+  await h.db.insert(appointments).values({
+    salonId: salon!.id,
+    employeeId: emp!.id,
+    clientId: client!.id,
+    startTime: start,
+    endTime: new Date(start.getTime() + 3_600_000),
+    status: "scheduled",
+  });
+
+  before = await fingerprint();
+});
+
+afterAll(async () => {
+  if (!h) return;
+  try {
+    await h.db.delete(salons).where(eq(salons.ownerId, CONTROL_USER));
+    await h.db.delete(user).where(eq(user.id, CONTROL_USER));
+    if (!demoExistedBefore) {
+      await h.db.delete(salons).where(eq(salons.id, DEMO_SALON_ID));
+      await h.db.delete(account).where(eq(account.userId, DEMO_OWNER_USER_ID));
+      await h.db.delete(verification).where(eq(verification.id, DEMO_OWNER_VERIFICATION_ID));
+      await h.db.delete(user).where(eq(user.id, DEMO_OWNER_USER_ID));
+    }
+  } finally {
+    await h.end();
+  }
+});
+
+describe.skipIf(!h)("seed demo (pg): nie zmienia innych salonów", () => {
+  it("dwa zapisy z różnych dni + powtórka: demo kompletne, wiersze zależne nie blokują, inne salony bez zmian", async () => {
+    const first = buildDemoSalonData(FIRST_REF);
+    await writeDemoSalon(h!.db, first, OWNER);
+
+    expect(await demoCount(clients)).toBe(first.clients.length);
+    expect(await demoCount(employees)).toBe(first.employees.length);
+    expect(await demoCount(appointments)).toBe(first.appointments.length);
+    expect(await demoCount(reviews)).toBe(first.reviews.length);
+    expect(await demoCount(products)).toBe(first.products.length);
+    expect(await demoCount(promotions)).toBe(first.promotions.length);
+
+    // L4 (#589): wiersze zależne od wizyty demo — materiały i zadatek — nie mogą zatrzymać
+    // ponownego zapisu (FK do appointments mają kaskadę albo SET NULL).
+    const completed = first.appointments.find((a) => a.status === "completed")!;
+    await h!.db
+      .insert(appointmentMaterials)
+      .values({ appointmentId: completed.id, productId: first.products[0]!.id, quantityUsed: "1" });
+    await h!.db
+      .insert(depositPayments)
+      .values({ appointmentId: completed.id, salonId: DEMO_SALON_ID, amount: "50.00", paymentMethod: "stripe" });
+
+    // Odświeżenie następnego dnia: inne terminy, te same stałe id katalogu i klientek.
+    const second = buildDemoSalonData(new Date(FIRST_REF.getTime() + DAY_MS));
+    await writeDemoSalon(h!.db, second, OWNER);
+    await writeDemoSalon(h!.db, second, OWNER); // idempotencja
+
+    expect(await demoCount(clients)).toBe(second.clients.length);
+    expect(await demoCount(appointments)).toBe(second.appointments.length);
+    expect(await demoCount(reviews)).toBe(second.reviews.length);
+    const leftovers = await h!.db
+      .select({ id: appointmentMaterials.id })
+      .from(appointmentMaterials)
+      .where(eq(appointmentMaterials.appointmentId, completed.id));
+    expect(leftovers).toEqual([]);
+
+    // Pro active bez Stripe, jeden bieżący wiersz.
+    const subs = await h!.db
+      .select({ status: salonSubscriptions.status, slug: subscriptionPlans.slug, stripe: salonSubscriptions.stripeSubscriptionId })
+      .from(salonSubscriptions)
+      .innerJoin(subscriptionPlans, eq(subscriptionPlans.id, salonSubscriptions.planId))
+      .where(and(eq(salonSubscriptions.salonId, DEMO_SALON_ID), inArray(salonSubscriptions.status, ["active", "trialing"])));
+    expect(subs).toEqual([{ status: "active", slug: "pro", stripe: null }]);
+
+    // Klientki bez e-maili.
+    const withEmail = (await h!.db.select({ email: clients.email }).from(clients).where(eq(clients.salonId, DEMO_SALON_ID))).filter(
+      (c) => c.email !== null,
+    );
+    expect(withEmail).toEqual([]);
+
+    expect(await fingerprint()).toEqual(before);
+  });
+});

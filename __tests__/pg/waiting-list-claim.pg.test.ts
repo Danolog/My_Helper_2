@@ -114,7 +114,7 @@ const PREFIX = `it-t3-claim-${RUN}`;
 const OWNER_A = `${PREFIX}-owner-a`;
 const OWNER_B = `${PREFIX}-owner-b`;
 /** Numer oczywiście fikcyjny (prefiks +48 000 nie jest przydzielany), spoza listy numerów testowych. */
-const PHONE = "+48000600799";
+const PHONE = "+48000600999";
 
 const ids = { salonA: "", salonB: "", empA: "" };
 const createdUsers: string[] = [OWNER_A, OWNER_B];

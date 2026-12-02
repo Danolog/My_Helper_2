@@ -1,6 +1,7 @@
 /**
- * Stałe salonu demo do zrzutów ekranu (zadanie 3.8): wspólne dla
- * `scripts/seed-demo.ts` i `tests/marketing/screenshots.spec.ts`.
+ * Stałe salonu demo: wspólne dla generatora danych (`scripts/seed-demo-data.ts`),
+ * zapisu (`scripts/seed-demo-write.ts`), seeda (`scripts/seed-demo.ts`),
+ * testów i `tests/marketing/screenshots.spec.ts`.
  *
  * Moduł bez efektów ubocznych (bez połączenia z bazą przy imporcie), więc spec
  * Playwrighta może go importować — w odróżnieniu od samego seeda.
@@ -8,7 +9,14 @@
 
 export const DEMO_SALON_ID = "00000000-0000-4000-8000-d00000000001";
 export const DEMO_SALON_NAME = "Pracownia Urody Lena";
+export const DEMO_SALON_SLUG = "pracownia-urody-lena";
 export const DEMO_OWNER_EMAIL = "demo-zrzuty@example.com";
+export const DEMO_OWNER_NAME = "Lena Wiśniewska";
+
+// Konto właścicielki demo (Better Auth). Stałe id: zapis seeda dotyka tylko tych wierszy.
+export const DEMO_OWNER_USER_ID = "demo-owner-user-id-00001";
+export const DEMO_OWNER_ACCOUNT_ID = "demo-owner-account-00001";
+export const DEMO_OWNER_VERIFICATION_ID = "demo-owner-email-verify-001";
 
 // Hasło wyłącznie testowe: konto istnieje tylko w bazie CI joba zrzutów
 // (workflow Marketing Screenshots z gałęzi feat/zrzuty-ci, push na feat/zrzuty-*;

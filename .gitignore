@@ -58,6 +58,8 @@ nul
 !scripts/seed-plans.ts
 !scripts/seed-demo.ts
 !scripts/seed-demo-constants.ts
+!scripts/seed-demo-data.ts
+!scripts/seed-demo-write.ts
 !scripts/verify-seed.ts
 !scripts/verify-seed-checks.ts
 !scripts/seed-host-guard.ts

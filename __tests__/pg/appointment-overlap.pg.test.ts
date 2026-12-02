@@ -1204,7 +1204,7 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
         .values({
           name: `IT T3 ovl D ${RUN}`,
           ownerId: OWNER_GALLERY_ID,
-          phone: "+48000600706",
+          phone: "+48000600906",
           address: "Ul. Testowa 4",
           industryType: "spa",
           settingsJson: { deposits: { blikPhone: BLIK_PHONE_D, blikConsentAt: "2099-01-01T00:00:00.000Z" } },
@@ -1277,7 +1277,7 @@ suite("kolizja wizyt (#165, #171), prawdziwy Postgres", () => {
       expect(d).toEqual({
         id: salonDId,
         name: `IT T3 ovl D ${RUN}`,
-        phone: "+48000600706",
+        phone: "+48000600906",
         email: null,
         address: "Ul. Testowa 4",
         industryType: "spa",

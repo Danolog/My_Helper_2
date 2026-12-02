@@ -64,8 +64,8 @@ const CLIENT_EMAIL = "osoba.b@example.com";
  * abonentom) i spoza listy numerów testowych, więc kanał SMS jest podejmowany;
  * sendSms jest atrapą.
  */
-const CLIENT_PHONE = "+48000600791";
-const CLIENT_PHONE_DIGITS = "600791";
+const CLIENT_PHONE = "+48000600991";
+const CLIENT_PHONE_DIGITS = "600991";
 /** Numer z listy numerów testowych projektu (src/lib/test-phone.ts). */
 const TEST_LIST_PHONE = "+48000600701";
 /** Numery salonów z puli testowej projektu. */

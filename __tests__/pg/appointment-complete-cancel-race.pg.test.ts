@@ -398,7 +398,7 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
     const [c] = await db
       .insert(clients)
       // Numer spoza listy testowych: `sendSms` (symulacja) zapisuje wiersz historii.
-      .values({ salonId: ids.salon, firstName: "IT", lastName: "Klient ccr", phone: "+48000600798" })
+      .values({ salonId: ids.salon, firstName: "IT", lastName: "Klient ccr", phone: "+48000600998" })
       .returning({ id: clients.id });
     ids.client = c!.id;
     const [c2] = await db

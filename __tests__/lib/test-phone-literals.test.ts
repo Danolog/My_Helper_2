@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { describe, it, expect } from "vitest";
-import { isTestPhoneNumber } from "@/lib/test-phone";
+import { isTestPhoneNumber, TEST_PHONE_NUMBERS } from "@/lib/test-phone";
 
 /**
  * Każdy telefon w seedach i w testach E2E jest na TEST_PHONE_NUMBERS (#75).
@@ -13,7 +13,13 @@ import { isTestPhoneNumber } from "@/lib/test-phone";
  * Pliki czytamy jako tekst: `scripts/seed-test.ts` po imporcie łączy się z bazą
  * (ten sam powód co w seed-ids.test.ts).
  */
-const SEED_FILES = ["scripts/seed-test.ts", "src/lib/server/system/seed.ts", "scripts/seed-demo.ts"];
+const SEED_FILES = [
+  "scripts/seed-test.ts",
+  "src/lib/server/system/seed.ts",
+  "scripts/seed-demo.ts",
+  "scripts/seed-demo-data.ts",
+  "scripts/seed-demo-write.ts",
+];
 const E2E_DIR = "tests";
 
 // Literał napisowy wyglądający na polski numer: +48 i 9 cyfr albo 9 cyfr (spacje/myślniki dozwolone).
@@ -60,11 +66,28 @@ describe("telefony w seedach i E2E są numerami testowymi", () => {
     expect(hits.some((h) => isTestPhoneNumber(h!))).toBe(false);
   });
 
-  it("seed-demo.ts bierze telefony z TEST_PHONE_NUMBERS, bez numerów zbudowanych z szablonu", () => {
+  it("salon demo bierze telefony z TEST_PHONE_NUMBERS, bez numerów zbudowanych z szablonu", () => {
     // Szablon `+48 500 000 ${n}` omija skan literałów wyżej — sprawdzamy źródło wprost.
-    const src = readFileSync(join(process.cwd(), "scripts/seed-demo.ts"), "utf8");
-    expect(src).toMatch(/import \{ TEST_PHONE_NUMBERS \} from "\.\.\/src\/lib\/test-phone"/);
-    expect(src).not.toMatch(/\+48 ?500 ?000/);
+    // Telefony salonu demo powstają w generatorze; zapis i punkt wejścia ich nie składają.
+    const data = readFileSync(join(process.cwd(), "scripts/seed-demo-data.ts"), "utf8");
+    expect(data).toMatch(/import \{ TEST_PHONE_NUMBERS \} from "\.\.\/src\/lib\/test-phone"/);
+    for (const file of ["scripts/seed-demo.ts", "scripts/seed-demo-data.ts", "scripts/seed-demo-write.ts"]) {
+      const src = readFileSync(join(process.cwd(), file), "utf8");
+      expect(src, file).not.toMatch(/\+48 ?\d{3} ?\d{3} ?\$\{|\+48\d{6}\$\{/);
+      expect(src, file).not.toMatch(/\+48 ?500 ?000/);
+    }
+  });
+
+  it("pula obejmuje cały zakres +48 000 600 700–899 i nic poza nim (blokada sendSms)", () => {
+    expect(TEST_PHONE_NUMBERS).toHaveLength(200);
+    expect(TEST_PHONE_NUMBERS[0]).toBe("+48000600700");
+    expect(TEST_PHONE_NUMBERS[TEST_PHONE_NUMBERS.length - 1]).toBe("+48000600899");
+    for (const n of ["+48 000 600 700", "+48 000 600 750", "000 600 799", "+48-000-600-800", "+48000600899"]) {
+      expect(isTestPhoneNumber(n), n).toBe(true);
+    }
+    for (const n of ["+48 000 600 699", "+48 000 600 900", "+48 000 601 700", "+48 500 600 700", "+48 000 600 70"]) {
+      expect(isTestPhoneNumber(n), n).toBe(false);
+    }
   });
 
   it("seed-test.ts aktualizuje telefon przy reseedzie (phone w set onConflictDoUpdate)", () => {

@@ -57,7 +57,7 @@ const RUN = randomUUID().slice(0, 8);
 const PREFIX = `it-t3-linked-${RUN}`;
 const OWNER = `${PREFIX}-owner`;
 /** Numer oczywiście fikcyjny (prefiks +48 000 nie jest przydzielany), spoza listy numerów testowych. */
-const PHONE = "+48000600798";
+const PHONE = "+48000600998";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -278,7 +278,7 @@ suite("lista oczekujących: powiązana wizyta przy ofercie i przyjęciu — praw
 
     it("karta wpisu zablokowana, brak wizyty do przeniesienia → bez oferty, wpis nietknięty", async () => {
       const svc = await serviceOf("blocked-new");
-      const clientId = await clientWithAccount("blocked-new", { phone: "+48000600796", ...blockedCard() });
+      const clientId = await clientWithAccount("blocked-new", { phone: "+48000600996", ...blockedCard() });
       const entry = await waitingEntry(clientId, svc);
 
       const res = await notifyRaw(svc, nextOffer());
@@ -291,7 +291,7 @@ suite("lista oczekujących: powiązana wizyta przy ofercie i przyjęciu — praw
 
     it("inna zablokowana karta z tym samym e-mailem (wielkie litery) → bez oferty nowej wizyty", async () => {
       const svc = await serviceOf("blocked-twin");
-      const clientId = await clientWithAccount("blocked-twin", { phone: "+48000600795" });
+      const clientId = await clientWithAccount("blocked-twin", { phone: "+48000600995" });
       await h!.db.insert(clients).values({
         salonId: ids.salon,
         firstName: "IT",
@@ -309,7 +309,7 @@ suite("lista oczekujących: powiązana wizyta przy ofercie i przyjęciu — praw
 
     it("karta wpisu zablokowana, późniejsza wizyta do przeniesienia → oferta przeniesienia wychodzi", async () => {
       const svc = await serviceOf("blocked-move");
-      const clientId = await clientWithAccount("blocked-move", { phone: "+48000600794", ...blockedCard() });
+      const clientId = await clientWithAccount("blocked-move", { phone: "+48000600994", ...blockedCard() });
       const offer = nextOffer();
       const apptId = await visit(clientId, svc, new Date(offer.start.getTime() + 2 * DAY), "scheduled");
       const entry = await waitingEntry(clientId, svc);

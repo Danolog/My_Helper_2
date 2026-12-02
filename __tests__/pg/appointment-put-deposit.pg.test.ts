@@ -154,7 +154,7 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
       .values({ salonId: ids.salonA, userId: RECEPTION_A, firstName: "IT", lastName: "Recepcja", role: "receptionist" });
     const [c] = await db
       .insert(clients)
-      .values({ salonId: ids.salonA, firstName: "IT", lastName: "Klient", phone: "+48000600799" })
+      .values({ salonId: ids.salonA, firstName: "IT", lastName: "Klient", phone: "+48000600999" })
       .returning({ id: clients.id });
     ids.clientA = c!.id;
   });
