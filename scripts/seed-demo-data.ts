@@ -15,6 +15,9 @@
  *   i mieszczą się w jej grafiku danego dnia;
  * - klientki nie mają adresów e-mail, a każdy telefon pochodzi z puli
  *   TEST_PHONE_NUMBERS (`sendSms` blokuje ją przed dostawcą);
+ * - wizyty jednej klientki też nie nachodzą na siebie (u różnych pracownic);
+ * - w niedziele i polskie święta ustawowe salon jest zamknięty (`isPolishPublicHoliday`);
+ * - wizyta trwająca w chwili seeda jest umówiona, nie zakończona;
  * - „zgubione” klientki nie mają żadnej wizyty w ostatnich 60 dniach ani w przyszłości.
  */
 
@@ -201,16 +204,18 @@ const REGULAR_LINES: readonly (readonly CategoryKey[])[] = [
   ["nails", "hair"],
 ];
 const LOST_CLIENT_MAX_VISITS = 4;
-/** Ostatnia planowana wizyta „zgubionej” klientki: 65–154 dni temu (przesunięcie ≤ 3 dni zostawia > 60). */
-const LOST_LAST_VISIT_MIN_DAYS_AGO = 65;
+/** Ostatnia planowana wizyta „zgubionej” klientki: 67–156 dni temu (przesunięcie ≤ 5 dni zostawia > 60). */
+const LOST_LAST_VISIT_MIN_DAYS_AGO = 67;
 const LOST_LAST_VISIT_SPREAD_DAYS = 90;
 
 /**
- * Wizyta niemieszcząca się w grafiku (pełny dzień, niedziela, koniec okna) przesuwa się
- * najwyżej o 3 dni: najpierw później, potem wcześniej. Dopiero potem wypada.
- * „Zgubiona” klientka planowana ≥ 65 dni temu po przesunięciu zostaje > 60 dni temu.
+ * Wizyta niemieszcząca się w grafiku (pełny dzień, niedziela, święto, koniec okna) przesuwa
+ * się najwyżej o 5 dni: najpierw później, potem wcześniej. Dopiero potem wypada.
+ * 5, nie 3: Boże Narodzenie z Wigilią i niedzielą zamyka salon na 4 dni z rzędu, a grudzień
+ * jest najbardziej obłożony, więc ±3 dni nie mieszczą wszystkich próśb z tych dni.
+ * „Zgubiona” klientka planowana ≥ 67 dni temu po przesunięciu zostaje > 60 dni temu.
  */
-const SHIFT_ORDER = [0, 1, 2, 3, -1, -2, -3] as const;
+const SHIFT_ORDER = [0, 1, 2, 3, 4, 5, -1, -2, -3, -4, -5] as const;
 const GAPS_AFTER_VISIT_MINUTES = [0, 15, 30, 15, 45] as const;
 
 // Statusy wizyt z przeszłości: deterministyczny rzut 0–99 na wizytę.
@@ -276,7 +281,7 @@ const SERVICE_PRODUCT_LINKS: { service: string; product: string; quantity: strin
 // ---------------------------------------------------------------------------
 
 /** Dzień kalendarzowy bez strefy; arytmetyka na Date.UTC jest wolna od DST. */
-type CalendarDay = { year: number; month: number; day: number };
+export type CalendarDay = { year: number; month: number; day: number };
 
 // Formatery tworzone raz: generator przelicza kilka tysięcy dat na przebieg.
 const WARSAW_PARTS_FORMAT = new Intl.DateTimeFormat("en-CA", {
@@ -324,6 +329,59 @@ function warsawOffsetMinutes(instant: Date): number {
 function warsawWallTime(d: CalendarDay, minutesFromMidnight: number): Date {
   const asIfUtc = Date.UTC(d.year, d.month - 1, d.day, 0, minutesFromMidnight);
   return new Date(asIfUtc - warsawOffsetMinutes(new Date(asIfUtc)) * 60_000);
+}
+
+// ---------------------------------------------------------------------------
+// Święta ustawowe (ustawa z 18.01.1951 o dniach wolnych od pracy). Salon jest
+// wtedy zamknięty jak w niedzielę: polska właścicielka od razu zauważyłaby
+// wizyty 25.12, a dane odświeżamy co miesiąc, więc trafią w każdy okres roku.
+// ---------------------------------------------------------------------------
+
+/** Święta o stałej dacie: [miesiąc, dzień]. */
+const FIXED_HOLIDAYS: readonly (readonly [month: number, day: number])[] = [
+  [1, 1], // Nowy Rok
+  [1, 6], // Trzech Króli
+  [5, 1], // Święto Pracy
+  [5, 3], // Święto Konstytucji 3 Maja
+  [8, 15], // Wniebowzięcie NMP
+  [11, 1], // Wszystkich Świętych
+  [11, 11], // Święto Niepodległości
+  [12, 25], // Boże Narodzenie (pierwszy dzień)
+  [12, 26], // Boże Narodzenie (drugi dzień)
+];
+/** Wigilia jest dniem wolnym od pracy od 2025 r. (nowelizacja z 2024 r.). */
+const CHRISTMAS_EVE_FROM_YEAR = 2025;
+/** Święta ruchome w dniach od Wielkanocy: sama Wielkanoc, Poniedziałek Wielkanocny, Zielone Świątki, Boże Ciało. */
+const EASTER_OFFSETS_DAYS = [0, 1, 49, 60] as const;
+
+/** Niedziela Wielkanocna w kalendarzu gregoriańskim (algorytm Meeusa/Jonesa/Butchera). */
+function easterSunday(year: number): CalendarDay {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return { year, month, day };
+}
+
+/** Czy dzień jest polskim świętem ustawowym (dniem wolnym od pracy). */
+export function isPolishPublicHoliday(d: CalendarDay): boolean {
+  if (FIXED_HOLIDAYS.some(([month, day]) => d.month === month && d.day === day)) return true;
+  if (d.year >= CHRISTMAS_EVE_FROM_YEAR && d.month === 12 && d.day === 24) return true;
+  const easter = easterSunday(d.year);
+  return EASTER_OFFSETS_DAYS.some((offset) => {
+    const holiday = addDays(easter, offset);
+    return holiday.month === d.month && holiday.day === d.day;
+  });
 }
 
 /** Deterministyczny „rzut” 0–99 (mnożenie Knutha), bez Math.random. */
@@ -433,10 +491,15 @@ type PlacedVisit = VisitRequest & { day: CalendarDay; dayOffset: number; employe
 /**
  * Układa prośby w grafiku. Każda pracownica ma na każdy dzień własny kursor czasu,
  * który tylko rośnie, więc jej wizyty nie nachodzą na siebie, a koniec wizyty
- * nie wychodzi poza zmianę. Brak miejsca → sąsiedni dzień roboczy (SHIFT_ORDER).
+ * nie wychodzi poza zmianę. Klientka ma osobną listę zajętych godzin na dzień:
+ * wizyta nachodząca na inną jej wizytę (u innej pracownicy) zaczyna się dopiero
+ * po tamtej. Święta i niedziele są zamknięte. Brak miejsca → sąsiedni dzień
+ * roboczy (SHIFT_ORDER).
  */
 function placeVisits(today: CalendarDay, requests: VisitRequest[]): { placed: PlacedVisit[]; unplaced: number } {
   const cursors = new Map<string, number>();
+  /** "dzień:klientka" → zajęte przedziały [start, end) tej klientki w minutach. */
+  const clientBusy = new Map<string, Shift[]>();
   const placed: PlacedVisit[] = [];
   let unplaced = 0;
 
@@ -448,17 +511,21 @@ function placeVisits(today: CalendarDay, requests: VisitRequest[]): { placed: Pl
       const dayOffset = request.dayOffset + shift;
       if (dayOffset > DEMO_FUTURE_DAYS || dayOffset < -DEMO_HISTORY_DAYS) continue;
       const day = addDays(today, dayOffset);
+      if (isPolishPublicHoliday(day)) continue;
       const weekday = dayOfWeek(day);
+      const busyKey = `${dayOffset}:${request.clientIndex}`;
+      const busy = clientBusy.get(busyKey) ?? [];
       for (const [employeeIndex, emp] of EMPLOYEES.entries()) {
         if (!emp.categories.includes(request.category)) continue;
         const hours = shiftFor(employeeIndex, weekday);
         if (!hours) continue;
         const key = `${dayOffset}:${employeeIndex}`;
-        const start = cursors.get(key) ?? hours[0];
+        const start = startAfterClientBusy(cursors.get(key) ?? hours[0], duration, busy);
         const end = start + duration;
         if (end > hours[1]) continue;
         const gap = GAPS_AFTER_VISIT_MINUTES[placed.length % GAPS_AFTER_VISIT_MINUTES.length] ?? 0;
         cursors.set(key, end + gap);
+        clientBusy.set(busyKey, [...busy, [start, end]]);
         placed.push({ ...request, day, dayOffset, employeeIndex, start, end });
         done = true;
         break;
@@ -467,6 +534,20 @@ function placeVisits(today: CalendarDay, requests: VisitRequest[]): { placed: Pl
     if (!done) unplaced++;
   }
   return { placed, unplaced };
+}
+
+/**
+ * Najwcześniejszy początek od `from`, przy którym wizyta [start, start + duration)
+ * nie nachodzi na żaden zajęty przedział klientki. Przesunięcie za koniec jednego
+ * przedziału może wpaść na następny, więc sprawdzamy do skutku (przedziałów jest kilka).
+ */
+function startAfterClientBusy(from: number, duration: number, busy: readonly Shift[]): number {
+  let start = from;
+  for (;;) {
+    const clash = busy.find(([s, e]) => start < e && s < start + duration);
+    if (!clash) return start;
+    start = clash[1];
+  }
 }
 
 function pastStatus(seed: number): DemoAppointmentStatus {
@@ -505,7 +586,9 @@ export function buildDemoSalonData(referenceDate: Date): DemoSalonData {
     const svc = SERVICES[visit.serviceIndex]!;
     const startTime = warsawWallTime(visit.day, visit.start);
     const endTime = warsawWallTime(visit.day, visit.end);
-    const isPast = visit.dayOffset < 0 || (visit.dayOffset === 0 && visit.start < nowMinutes);
+    // „Odbyta” = zakończona przed chwilą seeda. Wizyta trwająca teraz jest jeszcze umówiona:
+    // status „zakończona” z płatnością przed końcem wizyty byłby na pokazie fałszywy.
+    const isPast = visit.dayOffset < 0 || (visit.dayOffset === 0 && visit.end <= nowMinutes);
     const status: DemoAppointmentStatus = isPast ? pastStatus(i) : upcoming++ % 2 === 0 ? "confirmed" : "scheduled";
     const completed = status === "completed";
     // Rezerwacja ok. tydzień przed terminem, ale nigdy „w przyszłości” względem chwili seeda.

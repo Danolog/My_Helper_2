@@ -10,6 +10,10 @@
  * Wszystko idzie w jednej transakcji: błąd w połowie nie zostawia salonu
  * w stanie pośrednim, a wizyty z różnych dni seeda nie zderzają się w EXCLUDE.
  *
+ * Upserty po stałym id mają warunek `setWhere` na salon demo albo konto demo:
+ * kolizja id z wierszem innego salonu kończy zapis błędem (rollback), zamiast
+ * przenieść ten wiersz do demo.
+ *
  * Tabela współdzielona `subscription_plans` jest tylko czytana (plan po slugu).
  * Brak planu = błąd z podpowiedzią; seed demo nie zakłada ani nie poprawia planów.
  */
@@ -125,7 +129,7 @@ export async function writeDemoSalon<TSchema extends Record<string, unknown>>(
       .insert(user)
       .values({ id: DEMO_OWNER_USER_ID, ...ownerRow })
       .onConflictDoUpdate({ target: user.id, set: ownerRow });
-    await tx
+    const accountWritten = await tx
       .insert(account)
       .values({
         id: DEMO_OWNER_ACCOUNT_ID,
@@ -136,7 +140,16 @@ export async function writeDemoSalon<TSchema extends Record<string, unknown>>(
         createdAt: now,
         updatedAt: now,
       })
-      .onConflictDoUpdate({ target: account.id, set: { password: owner.passwordHash, updatedAt: now } });
+      .onConflictDoUpdate({
+        target: account.id,
+        set: { password: owner.passwordHash, updatedAt: now },
+        // Stałe id należy do konta demo; wiersz o tym id z innym userId zostaje nietknięty.
+        setWhere: eq(account.userId, DEMO_OWNER_USER_ID),
+      })
+      .returning({ id: account.id });
+    if (accountWritten.length !== 1) {
+      throw new Error("[seed-demo-write] Konto o id konta demo należy do innego użytkownika — odmowa zapisu");
+    }
     await tx
       .insert(verification)
       .values({
@@ -151,7 +164,14 @@ export async function writeDemoSalon<TSchema extends Record<string, unknown>>(
 
     // --- salon ---------------------------------------------------------------
     const { id: salonId, ...salonRow } = data.salon;
-    await tx.insert(salons).values(data.salon).onConflictDoUpdate({ target: salons.id, set: salonRow });
+    const salonWritten = await tx
+      .insert(salons)
+      .values(data.salon)
+      .onConflictDoUpdate({ target: salons.id, set: salonRow, setWhere: eq(salons.ownerId, DEMO_OWNER_USER_ID) })
+      .returning({ id: salons.id });
+    if (salonWritten.length !== 1) {
+      throw new Error("[seed-demo-write] Salon o id salonu demo ma innego właściciela — odmowa zapisu");
+    }
 
     // --- usunięcie danych zależnych od dnia seeda ---------------------------
     // Wizyty, opinie, promocje, magazyn i grafiki wstawiamy od nowa: daty zależą od dnia
@@ -181,10 +201,21 @@ export async function writeDemoSalon<TSchema extends Record<string, unknown>>(
     for (const { table, salonColumn, idColumn, rows } of stable) {
       await tx.delete(table).where(and(eq(salonColumn, salonId), notInArray(idColumn, rows.map((r) => r.id))));
       for (const part of chunks<Record<string, unknown>>(rows)) {
-        await tx
+        // setWhere: nadpisujemy tylko wiersz salonu demo. Wiersz innego salonu o tym samym id
+        // (kolizja stałego id) zostaje bez zmian, nie trafia do RETURNING i przerywa zapis
+        // — bez tego `SET salon_id = excluded.salon_id` przeniósłby go do demo.
+        const written = await tx
           .insert(table)
           .values(part as never)
-          .onConflictDoUpdate({ target: idColumn, set: excludedSet(table, updatableKeys(part)) });
+          .onConflictDoUpdate({
+            target: idColumn,
+            set: excludedSet(table, updatableKeys(part)),
+            setWhere: eq(salonColumn, salonId),
+          })
+          .returning({ id: idColumn });
+        if (written.length !== part.length) {
+          throw new Error("[seed-demo-write] Wiersz o id z danych demo należy do innego salonu — odmowa zapisu");
+        }
       }
     }
 
@@ -219,10 +250,18 @@ export async function writeDemoSalon<TSchema extends Record<string, unknown>>(
     await tx
       .delete(salonSubscriptions)
       .where(and(eq(salonSubscriptions.salonId, salonId), notInArray(salonSubscriptions.id, [data.subscription.id])));
-    await tx
+    const subscriptionWritten = await tx
       .insert(salonSubscriptions)
       .values({ id: data.subscription.id, ...subscriptionRow })
-      .onConflictDoUpdate({ target: salonSubscriptions.id, set: subscriptionRow });
+      .onConflictDoUpdate({
+        target: salonSubscriptions.id,
+        set: subscriptionRow,
+        setWhere: eq(salonSubscriptions.salonId, salonId),
+      })
+      .returning({ id: salonSubscriptions.id });
+    if (subscriptionWritten.length !== 1) {
+      throw new Error("[seed-demo-write] Subskrypcja o id demo należy do innego salonu — odmowa zapisu");
+    }
 
     return {
       employees: data.employees.length,

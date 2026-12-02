@@ -2,8 +2,8 @@
 
 Strona `/` pokazuje prawdziwe ekrany aplikacji z `public/marketing/`. Dane
 pochodzą z salonu demonstracyjnego `scripts/seed-demo.ts` („Pracownia Urody
-Lena”, adres fikcyjny). Na stronie przy zrzutach jest dopisek „Salon
-demonstracyjny, dane przykładowe.” (pilnuje `__tests__/lib/marketing-truth.test.ts`).
+Lena”, adres fikcyjny; same dane generuje `scripts/seed-demo-data.ts`). Na
+stronie przy zrzutach jest dopisek „Salon demonstracyjny, dane przykładowe.” (pilnuje `__tests__/lib/marketing-truth.test.ts`).
 
 ## Gdzie powstają
 
@@ -35,8 +35,9 @@ Bez `SCREENSHOTS=1` `playwright.config.ts` wyklucza tag `@screenshots`
    - `wizytowka-telefon-light.png`, `rezerwacja-telefon-light.png`
    - `klienci-desktop-light.png`
 5. **Obejrzyj każdy plik przed commitem.** Numery telefonów mogą pochodzić
-   wyłącznie z puli testowej (`+48 000 600 7xx`, `TEST_PHONE_NUMBERS`), adres
+   wyłącznie z puli testowej (`+48 000 600 700–899`, `TEST_PHONE_NUMBERS`), adres
    salonu musi być fikcyjny, żadnych danych wyglądających na prawdziwe osoby.
    Sprawdź też, czy nie ma szkieletów ładowania ani toastów.
-6. Commit z PNG ma być późniejszy niż ostatnia zmiana `scripts/seed-demo.ts`.
+6. Commit z PNG ma być późniejszy niż ostatnia zmiana `scripts/seed-demo.ts`
+   i `scripts/seed-demo-data.ts`.
    Rozmiar pliku do ok. 150 KB.

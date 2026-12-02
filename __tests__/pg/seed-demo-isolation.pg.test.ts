@@ -97,6 +97,7 @@ async function demoCount(table: typeof clients | typeof appointments | typeof re
 }
 
 let demoExistedBefore = false;
+let controlSalonId = "";
 let before: Awaited<ReturnType<typeof fingerprint>> = {};
 
 beforeAll(async () => {
@@ -107,10 +108,13 @@ beforeAll(async () => {
   // Salon kontrolny z klientką, pracownicą i wizytą — „inny salon z danymi” niezależnie od seeda CI.
   await h.db.insert(user).values({ id: CONTROL_USER, name: "IT T3 demo", email: `${CONTROL_USER}@example.invalid` });
   const [salon] = await h.db.insert(salons).values({ name: `IT T3 demo ${RUN}`, ownerId: CONTROL_USER }).returning();
+  controlSalonId = salon!.id;
   const [emp] = await h.db.insert(employees).values({ salonId: salon!.id, firstName: "IT", lastName: "Kontrolna" }).returning();
   const [client] = await h.db
     .insert(clients)
-    .values({ salonId: salon!.id, firstName: "IT", lastName: "Kontrolna", phone: "+48000600999" })
+    // Numer z puli testowej (706 — wolne dla seed-test i E2E w src/lib/test-phone.ts), jak każdy
+    // telefon w testach: SMS na niego nie wychodzi, a salon demo używa 710 i 720–899.
+    .values({ salonId: salon!.id, firstName: "IT", lastName: "Kontrolna", phone: "+48000600706" })
     .returning();
   const start = new Date(Date.UTC(2099, 0, 5, 9));
   await h.db.insert(appointments).values({
@@ -192,5 +196,29 @@ describe.skipIf(!h)("seed demo (pg): nie zmienia innych salonów", () => {
     expect(withEmail).toEqual([]);
 
     expect(await fingerprint()).toEqual(before);
+  });
+
+  it("kolizja stałego id z wierszem innego salonu: zapis odmawia, wiersz zostaje w swoim salonie", async () => {
+    // Klientka salonu kontrolnego o id, którego seed demo jeszcze nie używa; potem dane demo
+    // z dodatkową klientką o tym samym id. Bez setWhere upsert przeniósłby ją do demo.
+    const collidingId = randomUUID();
+    await h!.db
+      .insert(clients)
+      .values({ id: collidingId, salonId: controlSalonId, firstName: "IT", lastName: "Kolizja", phone: "+48000600707" });
+    const beforeCollision = await fingerprint();
+
+    const data = buildDemoSalonData(FIRST_REF);
+    const template = data.clients[0]!;
+    const tampered = {
+      ...data,
+      clients: [...data.clients, { ...template, row: { ...template.row, id: collidingId, phone: "+48 000 600 899" } }],
+    };
+    await expect(writeDemoSalon(h!.db, tampered, OWNER)).rejects.toThrow(/należy do innego salonu/);
+
+    const [row] = await h!.db.select({ salonId: clients.salonId, lastName: clients.lastName }).from(clients).where(eq(clients.id, collidingId));
+    expect(row).toEqual({ salonId: controlSalonId, lastName: "Kolizja" });
+    // Rollback całej transakcji: inne salony bez zmian, a demo nie zostało w stanie pośrednim.
+    expect(await fingerprint()).toEqual(beforeCollision);
+    expect(await demoCount(clients)).toBe(data.clients.length);
   });
 });
