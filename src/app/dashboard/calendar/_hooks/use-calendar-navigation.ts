@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, type RefObject } from "react";
 import { toast } from "sonner";
+import { appointmentToastDescription } from "@/components/calendar/appointment-toast-description";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { mutationFetch } from "@/lib/api-client";
 import { CLIENT_AUTO_BLOCKED_TOAST, isNoShowClientAutoBlocked } from "@/lib/client-block";
@@ -292,44 +293,25 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
         }
       : {};
 
+    // Szczegóły wizyty zawsze przez odnośnik w opisie (przyciski zajmują
+    // „Zakończ wizytę” i „Nie przyszedł”); id okienka znane po wywołaniu toast.*,
+    // a odnośnik kliknięty dopiero później.
+    let toastId: string | number | undefined;
+    const toastOptions = {
+      description: appointmentToastDescription(description, event.id, () => toast.dismiss(toastId)),
+      ...(isCompletable
+        ? { action: { label: "Zakończ wizytę", onClick: () => handleCompleteAppointment(event) } }
+        : {}),
+      ...noShowButton,
+    };
+    const title = `Wizyta: ${event.title}`;
+
     if (hasAllergies) {
-      toast.warning(`Wizyta: ${event.title}`, {
-        description,
-        duration: 8000,
-        action: isCompletable ? {
-          label: "Zakończ wizytę",
-          onClick: () => handleCompleteAppointment(event),
-        } : {
-          label: "Szczegóły",
-          onClick: () => window.location.href = `/dashboard/appointments/${event.id}`,
-        },
-        ...noShowButton,
-      });
+      toastId = toast.warning(title, { ...toastOptions, duration: 8000 });
     } else if (hasPreferences) {
-      toast.info(`Wizyta: ${event.title}`, {
-        description,
-        duration: 6000,
-        action: isCompletable ? {
-          label: "Zakończ wizytę",
-          onClick: () => handleCompleteAppointment(event),
-        } : {
-          label: "Szczegóły",
-          onClick: () => window.location.href = `/dashboard/appointments/${event.id}`,
-        },
-        ...noShowButton,
-      });
+      toastId = toast.info(title, { ...toastOptions, duration: 6000 });
     } else {
-      toast.info(`Wizyta: ${event.title}`, {
-        description,
-        action: isCompletable ? {
-          label: "Zakończ wizytę",
-          onClick: () => handleCompleteAppointment(event),
-        } : {
-          label: "Szczegóły",
-          onClick: () => window.location.href = `/dashboard/appointments/${event.id}`,
-        },
-        ...noShowButton,
-      });
+      toastId = toast.info(title, toastOptions);
     }
   }, [handleCompleteAppointment, role, appointmentsChangedRef]);
 

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Calendar, Lock, Palette, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { appointmentToastDescription } from "@/components/calendar/appointment-toast-description";
 import { CalendarLegend } from "@/components/calendar/calendar-legend";
 import { rescheduledSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
 import { RescheduleDialog } from "@/components/calendar/reschedule-dialog";
@@ -176,7 +177,6 @@ export default function CalendarAllPage() {
 
   // Event click handler
   const handleEventClick = (event: CalendarEvent) => {
-    // For now, just show a toast with event info
     const statusLabels: Record<string, string> = {
       scheduled: "Zaplanowana",
       confirmed: "Potwierdzona",
@@ -185,11 +185,14 @@ export default function CalendarAllPage() {
       no_show: "Niestawienie się",
     };
 
-    toast.info(`Wizyta: ${event.title}`, {
-      description: `${event.appointment.client
-        ? `Klient: ${event.appointment.client.firstName} ${event.appointment.client.lastName}`
-        : "Brak przypisanego klienta"
-      } | Status: ${statusLabels[event.appointment.status] || event.appointment.status}`,
+    const text = `${event.appointment.client
+      ? `Klient: ${event.appointment.client.firstName} ${event.appointment.client.lastName}`
+      : "Brak przypisanego klienta"
+    } | Status: ${statusLabels[event.appointment.status] || event.appointment.status}`;
+
+    // Odnośnik do szczegółów wizyty (jak w kalendarzu panelu); zamyka okienko.
+    const toastId = toast.info(`Wizyta: ${event.title}`, {
+      description: appointmentToastDescription(text, event.id, () => toast.dismiss(toastId)),
     });
   };
 
