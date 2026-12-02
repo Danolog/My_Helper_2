@@ -76,6 +76,7 @@ describe("isNoModelResponseError — zamknięta lista „model nie odpowiedział
     ["APICallError 429", () => apiError(429)],
     ["APICallError bez statusu, przyczyna ECONNRESET", () => networkError("ECONNRESET")],
     ["APICallError bez statusu, przyczyna ECONNREFUSED", () => networkError("ECONNREFUSED")],
+    ["APICallError bez statusu, przyczyna EPIPE", () => networkError("EPIPE")],
     ["APICallError bez statusu, przyczyna ETIMEDOUT", () => networkError("ETIMEDOUT")],
     ["APICallError bez statusu, przyczyna ENOTFOUND", () => networkError("ENOTFOUND")],
     ["APICallError bez statusu, przyczyna EAI_AGAIN", () => networkError("EAI_AGAIN")],
