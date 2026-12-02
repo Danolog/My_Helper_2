@@ -20,6 +20,7 @@
 
 import { eq, and, gte, count } from "drizzle-orm";
 import {
+  AI_BUDGET_EXHAUSTED_MESSAGE,
   AI_LIMIT_REACHED_CODE,
   AI_MONTHLY_LIMIT_REACHED_MESSAGE,
   aiCallLimitReachedMessage,
@@ -30,6 +31,7 @@ import {
 } from "@/lib/ai/plan-ai-limits";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { aiGeneratedMedia } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { salonMonthStart } from "@/lib/salon-clock";
@@ -194,6 +196,68 @@ export function getPlanAIBudgetLimits(planLimits: PlanAILimits): AIBudgetLimits 
 }
 
 // ────────────────────────────────────────────────────────────
+// Monthly usage
+// ────────────────────────────────────────────────────────────
+
+/**
+ * Zużycie AI salonu w bieżącym miesiącu kalendarzowym (od północy salonu
+ * 1. dnia — Europe/Warsaw): koszt USD z `COST_MAP`, liczba obrazów z kosztem
+ * API i liczba wywołań tanich funkcji (licznik Basic). Ten sam odczyt liczy
+ * limit w `checkAIBudget` i pokazuje stan w `GET /api/ai/usage`.
+ *
+ * Rzuca przy błędzie bazy albo pustym salonId — wołający decyduje o odmowie.
+ */
+export async function getMonthlyAIUsage(salonId: string): Promise<AIBudgetUsage> {
+  // Start of the current calendar month — północ salonu 1. dnia miesiąca
+  // (proces działa w UTC, a miesiąc limitu to miesiąc w kalendarzu salonu).
+  const monthStart = salonMonthStart(new Date());
+
+  const stats = await forSalon(salonId).raw((tx) =>
+    tx
+      .select({
+        type: aiGeneratedMedia.type,
+        provider: aiGeneratedMedia.provider,
+        // Nazwa funkcji z `trackAIUsage` — licznik tanich wywołań Basic.
+        prompt: aiGeneratedMedia.prompt,
+        count: count(),
+      })
+      .from(aiGeneratedMedia)
+      .where(
+        and(
+          eq(aiGeneratedMedia.salonId, salonId),
+          gte(aiGeneratedMedia.createdAt, monthStart),
+        ),
+      )
+      .groupBy(aiGeneratedMedia.type, aiGeneratedMedia.provider, aiGeneratedMedia.prompt),
+  );
+
+  let totalCostUSD = 0;
+  let imageCount = 0;
+  let cheapCallCount = 0;
+
+  for (const stat of stats) {
+    if (isCheapAIFeature(stat.prompt)) cheapCallCount += stat.count;
+
+    const costPerUse =
+      COST_MAP[`${stat.type}:${stat.provider}`] ?? DEFAULT_COST_PER_USE;
+    totalCostUSD += stat.count * costPerUse;
+
+    if (
+      (stat.type === "image" || stat.type === "banner") &&
+      stat.provider !== "sharp" // sharp is server-side, no API cost
+    ) {
+      imageCount += stat.count;
+    }
+  }
+
+  return {
+    totalCostUSD: Math.round(totalCostUSD * 100) / 100,
+    imageCount,
+    cheapCallCount,
+  };
+}
+
+// ────────────────────────────────────────────────────────────
 // Budget check
 // ────────────────────────────────────────────────────────────
 
@@ -233,61 +297,20 @@ export async function checkAIBudget(
     return { allowed: false, unavailable: true, reason: BUDGET_UNAVAILABLE_MESSAGE, usage, budget };
   }
 
-  // Start of the current calendar month — północ salonu 1. dnia miesiąca
-  // (proces działa w UTC, a miesiąc limitu to miesiąc w kalendarzu salonu).
-  const monthStart = salonMonthStart(new Date());
-
-  // `forSalon` w `try`: pusty salonId rzuca synchronicznie i ma dać tę samą
-  // odmowę co błąd bazy, a nie wyjątek u wołającego.
+  // `forSalon` (w `getMonthlyAIUsage`) w `try`: pusty salonId rzuca
+  // synchronicznie i ma dać tę samą odmowę co błąd bazy, a nie wyjątek
+  // u wołającego.
   try {
-    const stats = await forSalon(salonId).raw((tx) =>
-      tx
-        .select({
-          type: aiGeneratedMedia.type,
-          provider: aiGeneratedMedia.provider,
-          // Nazwa funkcji z `trackAIUsage` — licznik tanich wywołań Basic.
-          prompt: aiGeneratedMedia.prompt,
-          count: count(),
-        })
-        .from(aiGeneratedMedia)
-        .where(
-          and(
-            eq(aiGeneratedMedia.salonId, salonId),
-            gte(aiGeneratedMedia.createdAt, monthStart),
-          ),
-        )
-        .groupBy(aiGeneratedMedia.type, aiGeneratedMedia.provider, aiGeneratedMedia.prompt),
-    );
-
-    let totalCostUSD = 0;
-    let imageCount = 0;
-    let cheapCallCount = 0;
-
-    for (const stat of stats) {
-      if (isCheapAIFeature(stat.prompt)) cheapCallCount += stat.count;
-
-      const costPerUse =
-        COST_MAP[`${stat.type}:${stat.provider}`] ?? DEFAULT_COST_PER_USE;
-      totalCostUSD += stat.count * costPerUse;
-
-      if (
-        (stat.type === "image" || stat.type === "banner") &&
-        stat.provider !== "sharp" // sharp is server-side, no API cost
-      ) {
-        imageCount += stat.count;
-      }
-    }
-
-    usage = {
-      totalCostUSD: Math.round(totalCostUSD * 100) / 100,
-      imageCount,
-      cheapCallCount,
-    };
+    usage = await getMonthlyAIUsage(salonId);
   } catch (error) {
     // Alert w Cloud Logging filtruje po podciągu
     // "[AI Budget] Failed to compute usage" — ten początek zostaje bez zmian.
+    // Sama nazwa i kod błędu: komunikat błędu zapytania niesie jego tekst
+    // i parametry.
+    const { errorName, errorCode } = toErrorIdentity(error);
     logger.warn("[AI Budget] Failed to compute usage — failing closed", {
-      error,
+      errorName,
+      code: errorCode,
       salonId,
     });
     return {
@@ -331,9 +354,11 @@ export async function checkAIBudget(
         budget,
       };
     }
+    // Plan bez limitu wywołań (Pro): komunikat bez kwoty — salon płaci
+    // w złotych, a kwoty USD są w GET /api/ai/usage.
     return {
       allowed: false,
-      reason: `Miesieczny budzet AI zostal wyczerpany (${usage.totalCostUSD.toFixed(2)} / ${budget.monthlyBudgetUSD} USD). Limit odnowi sie na poczatku nastepnego miesiaca.`,
+      reason: AI_BUDGET_EXHAUSTED_MESSAGE,
       usage,
       budget,
     };

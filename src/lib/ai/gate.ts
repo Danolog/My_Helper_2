@@ -8,6 +8,9 @@
  * - `requireProAI({ feature, op })` — sesja + salon + poziom AI dający funkcję
  *   + limit zapytań na salon + limity zużycia planu. Dla każdej trasy, która
  *   woła model.
+ * - `requireAIAccess()` — sesja + salon + dowolny poziom AI (Basic albo Pro),
+ *   bez limitów. Tylko dla odczytu własnego zużycia (`GET /api/ai/usage`):
+ *   strona zużycia ma działać także po wyczerpaniu limitu.
  *
  * Poziomy AI per plan (`src/lib/ai/plan-ai-limits.ts`): Basic — tylko funkcje
  * z `CHEAP_AI_FEATURES` z limitem wywołań w miesiącu, Pro — pełne AI
@@ -26,8 +29,10 @@ import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
 import {
   AI_DISABLED_CODE,
   AI_DISABLED_MESSAGE,
+  AI_BUDGET_EXHAUSTED_MESSAGE,
   AI_PRO_ONLY_MESSAGE,
   tierAllowsFeature,
+  type AITier,
 } from "@/lib/ai/plan-ai-limits";
 import { checkAIBudget, type AIOperation } from "@/lib/ai/usage-limits";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
@@ -57,22 +62,24 @@ export type ProAIOptions = {
   feature?: string;
 };
 
-type AIAuthorized = ProAIContext & { planSlug: string };
+/** Salon z dostępem do AI: plan (limity zużycia) i poziom AI. */
+export type AIAccessContext = ProAIContext & {
+  planSlug: string;
+  tier: Exclude<AITier, "none">;
+};
 
 function forbidden(error: string, code: string): Response {
   return Response.json({ error, code }, { status: 403 });
 }
 
 /**
- * Sesja + salon + poziom AI salonu dający funkcję (`tierAllowsFeature`).
- * Odpowiedzi:
+ * Sesja + salon + dowolny poziom AI (`cheap` albo `full`). Odpowiedzi:
  * - 401/404 — brak sesji / salonu
  * - 403 `AI_DISABLED` — salon ma pełny dostęp, ale AI jest wyłączone flagą
- * - 403 `PLAN_UPGRADE_REQUIRED` — brak dostępu do AI (komunikat o subskrypcji)
- *   albo funkcja spoza poziomu planu (komunikat o planie Pro); kod bez zmian,
- *   rozpoznaje go interfejs
+ * - 403 `PLAN_UPGRADE_REQUIRED` — brak dostępu do AI (komunikat o subskrypcji);
+ *   kod bez zmian, rozpoznaje go interfejs
  */
-async function authorizeAI(feature: string | undefined): Promise<AIAuthorized | Response> {
+async function authorizeAnyTier(): Promise<AIAccessContext | Response> {
   const authResult = await requireAuth();
   if (isAuthError(authResult)) return authResult;
 
@@ -87,11 +94,32 @@ async function authorizeAI(feature: string | undefined): Promise<AIAuthorized | 
       ? forbidden(AI_DISABLED_MESSAGE, AI_DISABLED_CODE)
       : forbidden(AI_ACCESS_REQUIRED_MESSAGE, "PLAN_UPGRADE_REQUIRED");
   }
-  if (!tierAllowsFeature(ai.tier, feature)) {
+
+  return { salonId, planSlug: ai.planSlug, tier: ai.tier };
+}
+
+/**
+ * `authorizeAnyTier` + poziom AI salonu dający funkcję (`tierAllowsFeature`):
+ * funkcja spoza poziomu planu → 403 `PLAN_UPGRADE_REQUIRED` z komunikatem
+ * o planie Pro.
+ */
+async function authorizeAI(feature: string | undefined): Promise<AIAccessContext | Response> {
+  const authorized = await authorizeAnyTier();
+  if (isProAIError(authorized)) return authorized;
+  if (!tierAllowsFeature(authorized.tier, feature)) {
     return forbidden(AI_PRO_ONLY_MESSAGE, "PLAN_UPGRADE_REQUIRED");
   }
+  return authorized;
+}
 
-  return { salonId, planSlug: ai.planSlug };
+/**
+ * Auth + salon + dowolny poziom AI (Basic albo Pro), bez limitu zapytań
+ * i limitów zużycia. Tylko dla tras, które czytają własne zużycie salonu
+ * i nie wołają modelu — strażnik (`ai-gate-guard.test.ts`) trzyma je na
+ * poziomie `free`. Odpowiedzi błędów jak w `authorizeAnyTier` (401/404/403).
+ */
+export async function requireAIAccess(): Promise<AIAccessContext | Response> {
+  return authorizeAnyTier();
 }
 
 /**
@@ -159,15 +187,20 @@ export async function requireProAI(
     );
   }
   if (!budgetCheck.allowed) {
+    const error = budgetCheck.reason ?? AI_BUDGET_EXHAUSTED_MESSAGE;
+    const code = budgetCheck.code ?? "AI_BUDGET_EXCEEDED";
+    const callLimit = budgetCheck.budget?.monthlyCallLimit;
+    // Plan z limitem wywołań (Basic): sufit USD nie jest komunikowany
+    // salonowi — także w polach danych odpowiedzi, które widać w narzędziach
+    // przeglądarki. Zostaje sam licznik wywołań.
+    if (callLimit !== undefined) {
+      return Response.json(
+        { error, code, cheapCalls: budgetCheck.usage.cheapCallCount, cheapLimit: callLimit },
+        { status: 429 },
+      );
+    }
     return Response.json(
-      {
-        error:
-          budgetCheck.reason ??
-          "Miesieczny budzet AI zostal wyczerpany. Limit odnowi sie na poczatku nastepnego miesiaca.",
-        code: budgetCheck.code ?? "AI_BUDGET_EXCEEDED",
-        usage: budgetCheck.usage,
-        budget: budgetCheck.budget,
-      },
+      { error, code, usage: budgetCheck.usage, budget: budgetCheck.budget },
       { status: 429 },
     );
   }

@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  AI_BUDGET_EXHAUSTED_MESSAGE,
   AI_PRO_ONLY_MESSAGE,
   CHEAP_AI_FEATURES,
   FREE_AI_FEATURES,
@@ -96,6 +97,18 @@ describe("komunikaty po polsku", () => {
   it("droga funkcja w Basic mówi o planie Pro i wymienia tanie funkcje", () => {
     expect(AI_PRO_ONLY_MESSAGE).toContain("planie Pro");
     expect(AI_PRO_ONLY_MESSAGE).toContain("wyszukiwanie");
+    expect(AI_PRO_ONLY_MESSAGE).toContain("opisy usług");
+    expect(AI_PRO_ONLY_MESSAGE).toContain("podpisy zdjęć");
+    // Basic ma też funkcję bez kosztu (FREE_AI_FEATURES).
+    expect(FREE_AI_FEATURES).toEqual(["image_enhance"]);
+    expect(AI_PRO_ONLY_MESSAGE).toContain("poprawianie zdjęć");
+  });
+
+  it("budżet Pro wyczerpany: po polsku, bez kwoty i bez waluty", () => {
+    expect(AI_BUDGET_EXHAUSTED_MESSAGE).toBe(
+      "Wykorzystano miesięczny budżet AI. Limit odnowi się 1. dnia miesiąca.",
+    );
+    expect(AI_BUDGET_EXHAUSTED_MESSAGE).not.toMatch(/USD|\$|\d+[.,]\d{2}/);
   });
 
   it("limit wywołań: tekst z planu cennika", () => {

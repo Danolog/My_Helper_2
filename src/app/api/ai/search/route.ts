@@ -29,8 +29,9 @@ const requestSchema = z.object({
 // ────────────────────────────────────────────────────────────
 
 export async function POST(req: Request) {
-  // Combined auth + salon + Pro plan check
-  const proResult = await requireProAI();
+  // Sesja + salon + poziom AI: tania funkcja — Basic (z limitem wywołań
+  // w miesiącu) i Pro.
+  const proResult = await requireProAI({ feature: AI_FEATURE });
   if (isProAIError(proResult)) return proResult;
   const { salonId } = proResult;
 

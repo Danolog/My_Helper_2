@@ -195,6 +195,36 @@ describe("requireProAI", () => {
     expect(m.checkAIBudget).toHaveBeenCalledWith(SALON, { plan: "pro", op: "image" });
   });
 
+  it("429 dla planu z limitem wywołań (Basic): sam licznik, bez pól i kwot USD", async () => {
+    m.getSalonAIAccess.mockResolvedValue({ tier: "cheap", planSlug: "basic", switchedOff: false });
+    m.checkAIBudget.mockResolvedValue({
+      allowed: false,
+      code: "AI_LIMIT_REACHED",
+      reason: "Wykorzystano miesięczny limit AI.",
+      usage: { totalCostUSD: 3.3, imageCount: 0, cheapCallCount: 40 },
+      budget: { monthlyBudgetUSD: 3, monthlyImageLimit: 100, monthlyCallLimit: 100 },
+    });
+    const r = (await requireProAI({ feature: "search" })) as Response;
+    expect(r.status).toBe(429);
+    const body = await r.json();
+    expect(body).toEqual({
+      error: "Wykorzystano miesięczny limit AI.",
+      code: "AI_LIMIT_REACHED",
+      cheapCalls: 40,
+      cheapLimit: 100,
+    });
+    expect(JSON.stringify(body)).not.toMatch(/USD|budget|cost/i);
+  });
+
+  it("429 dla planu bez limitu wywołań (Pro): zużycie i budżet w polach danych", async () => {
+    const usage = { totalCostUSD: 8.01, imageCount: 0, cheapCallCount: 0 };
+    const budget = { monthlyBudgetUSD: 8, monthlyImageLimit: 100 };
+    m.checkAIBudget.mockResolvedValue({ allowed: false, reason: "x", usage, budget });
+    const r = (await requireProAI({ op: "text" })) as Response;
+    expect(r.status).toBe(429);
+    expect(await r.json()).toEqual({ error: "x", code: "AI_BUDGET_EXCEEDED", usage, budget });
+  });
+
   it("503 AI_UNAVAILABLE, gdy budżetu nie da się policzyć (fail-closed)", async () => {
     m.checkAIBudget.mockResolvedValue({
       allowed: false,

@@ -1,21 +1,72 @@
 import { eq, and, gte, count } from "drizzle-orm";
-import { isProAIError, requireProPlan } from "@/lib/ai/gate";
+import { isProAIError, requireAIAccess } from "@/lib/ai/gate";
+import { planAILimitsFor } from "@/lib/ai/plan-ai-limits";
 // Cost-per-use map shared with the hard budget limits (single source of truth)
-import { COST_MAP, DEFAULT_COST_PER_USE } from "@/lib/ai/usage-limits";
+import {
+  COST_MAP,
+  DEFAULT_COST_PER_USE,
+  getMonthlyAIUsage,
+  getPlanAIBudgetLimits,
+  type AIBudgetUsage,
+} from "@/lib/ai/usage-limits";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { aiGeneratedMedia } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
 // ────────────────────────────────────────────────────────────
 // GET /api/ai/usage — AI usage statistics for the current salon
+//
+// Basic (poziom `cheap`): `{ success, tier, cheapCalls, cheapLimit }` —
+// sam licznik wywołań tanich funkcji w bieżącym miesiącu; bez żadnych kwot
+// USD, bo sufit USD Basic nie jest komunikowany salonowi.
+// Pro (poziom `full`): `{ success, tier, costUSD, budgetUSD, … }` — koszt
+// i budżet bieżącego miesiąca (te same, które liczy bramka) oraz statystyki
+// z okresu `period`.
 // ────────────────────────────────────────────────────────────
 
+const STATS_ERROR_MESSAGE = "Błąd pobierania statystyk";
+
+function statsError(error: unknown): Response {
+  // Sama nazwa i kod błędu: komunikat błędu zapytania niesie jego parametry.
+  const { errorName, errorCode } = toErrorIdentity(error);
+  logger.error("[AI Usage] Error fetching usage stats", { errorName, code: errorCode });
+  return Response.json({ error: STATS_ERROR_MESSAGE }, { status: 500 });
+}
+
 export async function GET(req: Request) {
-  // Tylko plan: strona zużycia ma działać także przy wyczerpanym budżecie
-  const proResult = await requireProPlan();
-  if (isProAIError(proResult)) return proResult;
-  const { salonId } = proResult;
+  // Basic i Pro, bez limitów: strona zużycia ma działać także po wyczerpaniu
+  // limitu wywołań albo budżetu.
+  const access = await requireAIAccess();
+  if (isProAIError(access)) return access;
+  const { salonId, planSlug } = access;
+
+  // Bramka daje poziom tylko planom z rejestru, więc brak limitów to błąd
+  // spójności — odmowa jak przy niepoliczalnym zużyciu, bez danych.
+  const planLimits = planAILimitsFor(planSlug);
+  if (!planLimits) {
+    logger.warn("[AI Usage] Plan without AI limits", { salonId });
+    return Response.json({ error: STATS_ERROR_MESSAGE }, { status: 500 });
+  }
+
+  let month: AIBudgetUsage;
+  try {
+    month = await getMonthlyAIUsage(salonId);
+  } catch (error) {
+    return statsError(error);
+  }
+
+  if (planLimits.tier === "cheap") {
+    return Response.json({
+      success: true,
+      tier: planLimits.tier,
+      cheapCalls: month.cheapCallCount,
+      cheapLimit: planLimits.monthlyCalls,
+    });
+  }
+
+  const planBudget = getPlanAIBudgetLimits(planLimits);
 
   const { searchParams } = new URL(req.url);
   const period = searchParams.get("period") || "month";
@@ -77,6 +128,9 @@ export async function GET(req: Request) {
 
     return Response.json({
       success: true,
+      tier: planLimits.tier,
+      costUSD: month.totalCostUSD,
+      budgetUSD: planBudget.monthlyBudgetUSD,
       period,
       startDate: startDate.toISOString(),
       usage,
@@ -84,10 +138,6 @@ export async function GET(req: Request) {
       note: `Koszty obejmują media (obrazy, banery) oraz tekst AI (asystent, podsumowania wizyt, wyszukiwanie). Szacunek tekstu: ~$${textCostPerUse}/zapytanie.`,
     });
   } catch (error) {
-    logger.error("[AI Usage] Error fetching usage stats", { error });
-    return Response.json(
-      { error: "Blad pobierania statystyk" },
-      { status: 500 },
-    );
+    return statsError(error);
   }
 }

@@ -231,6 +231,8 @@ describe("POST /api/ai/content/photo-caption", () => {
     expect(body.error).toBe("Unauthorized");
     expect(mockDbSelect).not.toHaveBeenCalled();
     expect(model.doGenerateCalls).toHaveLength(0);
+    // Tania funkcja: bramka dostaje nazwę z AI_FEATURE (Basic, licznik wywołań).
+    expect(mockRequireProAI).toHaveBeenCalledWith({ feature: "photo_caption" });
   });
 
   it("should return 403 when the salon plan has no AI", async () => {

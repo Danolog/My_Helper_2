@@ -53,7 +53,8 @@ Tekst jest publiczny, więc:
 }
 
 export async function POST(req: Request) {
-  const proResult = await requireProAI();
+  // Tania funkcja: Basic (z limitem wywołań w miesiącu) i Pro.
+  const proResult = await requireProAI({ feature: AI_FEATURE });
   if (isProAIError(proResult)) return proResult;
   const { salonId } = proResult;
 
