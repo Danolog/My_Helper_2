@@ -31,8 +31,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
+import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
-import { planPriceDifference } from "@/lib/plan-price";
+import { netGrosze, planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC, proOnlyFeatures } from "@/lib/plan-features";
 import {
   cancelDialogAccessText,
@@ -46,6 +47,39 @@ import type {
   PlanData,
   AllPlansMap,
 } from "../_types";
+
+/**
+ * Cena do okna zmiany planu albo null, gdy ma zły format. PlanPriceHeadline
+ * i planPriceDifference rzucają przy złej cenie, a wyjątek w trakcie renderu
+ * wywróciłby cały panel subskrypcji. Okno pokazuje wtedy wiersz planu bez
+ * kwoty i bez wiersza różnicy, a zła wartość trafia do logu.
+ */
+function dialogPriceOrNull(
+  price: string | number,
+  context: { dialog: "upgrade" | "downgrade"; plan: string }
+): string | number | null {
+  try {
+    netGrosze(price);
+    return price;
+  } catch {
+    logger.warn("Nieprawidłowa cena planu w oknie zmiany planu", {
+      ...context,
+      price: String(price),
+    });
+    return null;
+  }
+}
+
+/** Różnica cen albo null, gdy którejś ceny brak (zły format) lub różnica jest ujemna. */
+function priceDifferenceOrNull(
+  higher: string | number | null,
+  lower: string | number | null
+): string | null {
+  if (higher === null || lower === null) {
+    return null;
+  }
+  return planPriceDifference(higher, lower);
+}
 
 interface PlanActionsProps {
   subscription: SubscriptionData;
@@ -161,8 +195,12 @@ function UpgradeDialog({
   changePlanLoading,
   onChangePlan,
 }: UpgradeDialogProps) {
-  const proPrice = allPlans["pro"]?.priceMonthly ?? PLANS.pro.priceMonthly;
-  const priceIncrease = planPriceDifference(proPrice, plan.priceMonthly);
+  const currentPrice = dialogPriceOrNull(plan.priceMonthly, { dialog: "upgrade", plan: plan.slug });
+  const proPrice = dialogPriceOrNull(allPlans["pro"]?.priceMonthly ?? PLANS.pro.priceMonthly, {
+    dialog: "upgrade",
+    plan: "pro",
+  });
+  const priceIncrease = priceDifferenceOrNull(proPrice, currentPrice);
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -194,22 +232,26 @@ function UpgradeDialog({
                     <Zap className="h-4 w-4 text-blue-600" />
                     <span className="font-medium">Obecny plan: Basic</span>
                   </span>
-                  <PlanPriceHeadline
-                    price={plan.priceMonthly}
-                    className="font-semibold"
-                    data-testid="plan-price-current"
-                  />
+                  {currentPrice !== null && (
+                    <PlanPriceHeadline
+                      price={currentPrice}
+                      className="font-semibold"
+                      data-testid="plan-price-current"
+                    />
+                  )}
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2">
                     <Crown className="h-4 w-4 text-primary" />
                     <span className="font-medium">Nowy plan: Pro</span>
                   </span>
-                  <PlanPriceHeadline
-                    price={proPrice}
-                    className="font-semibold"
-                    data-testid="plan-price-new"
-                  />
+                  {proPrice !== null && (
+                    <PlanPriceHeadline
+                      price={proPrice}
+                      className="font-semibold"
+                      data-testid="plan-price-new"
+                    />
+                  )}
                 </div>
                 {priceIncrease !== null && (
                   <div className="border-t pt-2 flex items-center justify-between text-sm">
@@ -294,8 +336,12 @@ function DowngradeDialog({
   downgradeLoading,
   onDowngrade,
 }: DowngradeDialogProps) {
-  const basicPrice = allPlans["basic"]?.priceMonthly ?? PLANS.basic.priceMonthly;
-  const savings = planPriceDifference(plan.priceMonthly, basicPrice);
+  const currentPrice = dialogPriceOrNull(plan.priceMonthly, { dialog: "downgrade", plan: plan.slug });
+  const basicPrice = dialogPriceOrNull(allPlans["basic"]?.priceMonthly ?? PLANS.basic.priceMonthly, {
+    dialog: "downgrade",
+    plan: "basic",
+  });
+  const savings = priceDifferenceOrNull(currentPrice, basicPrice);
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -343,22 +389,26 @@ function DowngradeDialog({
                     <Crown className="h-4 w-4 text-primary" />
                     <span className="font-medium">Obecny plan: Pro</span>
                   </span>
-                  <PlanPriceHeadline
-                    price={plan.priceMonthly}
-                    className="font-semibold"
-                    data-testid="plan-price-current"
-                  />
+                  {currentPrice !== null && (
+                    <PlanPriceHeadline
+                      price={currentPrice}
+                      className="font-semibold"
+                      data-testid="plan-price-current"
+                    />
+                  )}
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="flex items-center gap-2">
                     <Zap className="h-4 w-4 text-blue-600" />
                     <span className="font-medium">Nowy plan: Basic</span>
                   </span>
-                  <PlanPriceHeadline
-                    price={basicPrice}
-                    className="font-semibold"
-                    data-testid="plan-price-new"
-                  />
+                  {basicPrice !== null && (
+                    <PlanPriceHeadline
+                      price={basicPrice}
+                      className="font-semibold"
+                      data-testid="plan-price-new"
+                    />
+                  )}
                 </div>
                 {savings !== null && (
                   <div className="border-t pt-2 flex items-center justify-between text-sm">

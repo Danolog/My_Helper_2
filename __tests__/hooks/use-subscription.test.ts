@@ -12,13 +12,11 @@ vi.mock("@/lib/constants", () => ({
       slug: "basic",
       name: "Basic",
       priceMonthly: 49,
-      priceLabel: "49 PLN/mies.",
     },
     pro: {
       slug: "pro",
       name: "Pro",
       priceMonthly: 149,
-      priceLabel: "149 PLN/mies.",
     },
   },
 }));

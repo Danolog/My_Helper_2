@@ -13,6 +13,10 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  PlanPriceFootnote,
+  PlanPriceHeadline,
+} from "@/components/subscription/plan-price-headline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +31,6 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { featuresFor } from "@/lib/plan-features";
-import { PRICE_NET_FOOTNOTE, planPriceHeadline } from "@/lib/plan-price";
 
 /** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
 const CONTACT_EMAIL = "kontakt@nordsignal.cc";
@@ -176,9 +179,7 @@ export default function PricingPage() {
             </CardHeader>
             <CardContent className="flex-1 flex flex-col">
               <div className="mb-6">
-                <span className="text-3xl font-bold" data-testid="plan-price">
-                  {planPriceHeadline(soldPlan.priceMonthly)}
-                </span>
+                <PlanPriceHeadline price={soldPlan.priceMonthly} className="text-3xl font-bold" />
                 <p className="text-sm text-muted-foreground mt-1" data-testid="plan-billing-note">
                   {purchaseOpen
                     ? "Płatność kartą co miesiąc."
@@ -229,9 +230,7 @@ export default function PricingPage() {
                     14 dni okresu probnego bez zobowiazan
                   </p>
                 )}
-                <p className="text-xs text-center text-muted-foreground mt-4" data-testid="plan-price-footnote">
-                  {PRICE_NET_FOOTNOTE}
-                </p>
+                <PlanPriceFootnote className="text-center mt-4" />
               </div>
             </CardContent>
           </Card>

@@ -7,7 +7,7 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { CurrentPlanCard } from "@/app/dashboard/subscription/_components/current-plan-card";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import type {
@@ -16,6 +16,7 @@ import type {
   ScheduledPlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
+import { logger } from "@/lib/logger";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: true, withPro: true }));
 
@@ -149,6 +150,10 @@ beforeEach(() => {
   flags.withPro = true;
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("CurrentPlanCard — cena netto z gwiazdką i jeden przypis", () => {
   it("Basic w okresie próbnym, zakup otwarty: każda cena to „49 zł/miesiąc*”, w tym w komunikacie okresu próbnego; jeden przypis", () => {
     renderCard(subscription(), basic, { basic });
@@ -259,5 +264,52 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("30 zł/miesiąc*");
     expect(within(dialog).getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
     expect(dialog.textContent).not.toMatch(FORBIDDEN);
+  });
+
+  it("upgrade przy cenie obecnego planu w złym formacie: okno się otwiera, bez kwoty obecnego planu i wiersza różnicy, ostrzeżenie w logu", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderActions({ ...basic, priceMonthly: "49,00" }, { basic, pro });
+
+    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(within(dialog).queryByTestId("plan-price-current")).toBeNull();
+    expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
+    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe("79 zł/miesiąc*");
+    expect(within(dialog).getByRole("button", { name: "Potwierdz upgrade do Pro" })).toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith(
+      "Nieprawidłowa cena planu w oknie zmiany planu",
+      expect.objectContaining({ dialog: "upgrade", plan: "basic", price: "49,00" })
+    );
+  });
+
+  it("obniżenie przy cenie Basic w złym formacie: okno się otwiera, bez kwoty nowego planu i wiersza oszczędności, ostrzeżenie w logu", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderActions(pro, { basic: { ...basic, priceMonthly: "abc" }, pro });
+
+    await user.click(screen.getByRole("button", { name: "Zmien na Basic" }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("79 zł/miesiąc*");
+    expect(within(dialog).queryByTestId("plan-price-new")).toBeNull();
+    expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
+    expect(within(dialog).getByTestId("plan-price-footnote")).toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith(
+      "Nieprawidłowa cena planu w oknie zmiany planu",
+      expect.objectContaining({ dialog: "downgrade", plan: "basic", price: "abc" })
+    );
+  });
+
+  it("poprawne ceny: brak ostrzeżenia w logu", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderActions(basic, { basic, pro });
+
+    await user.click(screen.getByRole("button", { name: "Zmien na Pro" }));
+    await screen.findByRole("alertdialog");
+
+    expect(warn).not.toHaveBeenCalled();
   });
 });

@@ -12,13 +12,11 @@ export const PLANS = {
     slug: "basic" as const,
     name: "Basic",
     priceMonthly: 49,
-    priceLabel: "49 PLN/mies.",
   },
   pro: {
     slug: "pro" as const,
     name: "Pro",
     priceMonthly: 79,
-    priceLabel: "79 PLN/mies.",
   },
 } as const;
 
