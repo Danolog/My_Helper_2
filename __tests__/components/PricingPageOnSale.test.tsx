@@ -102,7 +102,7 @@ const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponow
 const CARD_BUTTON = "Zacznij za darmo";
 const BOTTOM_BUTTON = `Zacznij ${TRIAL_DAYS} dni za darmo`;
 const PAID_BUTTON = "Wykup subskrypcję";
-const TRIAL_NOTE = "14 dni okresu probnego bez zobowiazan";
+const TRIAL_NOTE = `${TRIAL_DAYS} dni okresu próbnego bez zobowiązań`;
 // To samo zdanie pokazuje wybór planu przy rejestracji (StepPlanSelection).
 const CLOSED_NOTE = PURCHASE_CLOSED_NO_CHARGE_TEXT;
 const OPEN_NOTE = "Płatność kartą co miesiąc.";
@@ -231,11 +231,19 @@ describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
     expect(hoisted.push).toHaveBeenCalledWith("/register?plan=basic");
   });
 
-  it("niezalogowany widzi raz tekst „14 dni okresu probnego bez zobowiazan”", async () => {
+  it("niezalogowany widzi raz tekst o okresie próbnym bez zobowiązań", async () => {
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
     expect(screen.getAllByText(TRIAL_NOTE)).toHaveLength(1);
+  });
+
+  it("sekcja pod kartami ma nagłówek „Gotowy, żeby zacząć?”", async () => {
+    render(<PricingPlans />);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Gotowy, żeby zacząć?" }),
+    ).toBeInTheDocument();
   });
 
   it.each([

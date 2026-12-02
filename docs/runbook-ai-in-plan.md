@@ -26,6 +26,51 @@ Najpierw sprawdź, że main = wdrożona rewizja (tag sha-<7> z ruchem ↔ `git r
 3. Jeśli przebieg skończy się błędem przed krokiem promote, ruch jest nadal na starej rewizji z AI → ścieżka awaryjna.
 4. Weryfikacja.
 
+## Przed pierwszym włączeniem przy cenniku Basic/Pro
+
+Sześć warunków przed pierwszym `AI_IN_PLAN=on` po wejściu cennika Basic 49 / Pro 79. Każdy punkt ma właściciela decyzji; bez wszystkich sześciu nie włączamy. Wynik każdego punktu (liczba, decyzja, data) → wpis w memory/linear-kolejka.md.
+
+Jak działa limit (stan kodu): `requireProAI()` (`src/lib/ai/gate.ts`) woła `checkAIBudget()` (`src/lib/ai/usage-limits.ts`) zawsze z planem salonu. Limity planu są w `PLAN_AI_LIMITS` (`src/lib/ai/plan-ai-limits.ts`): Basic — 100 wywołań tanich funkcji w miesiącu i sufit 3 USD, Pro — 8 USD. Koszt to szacunek, nie faktura: każde wywołanie liczone płasko wg `COST_MAP` (tekst 0,03 USD). Okno to miesiąc kalendarzowy czasu salonu (Europe/Warsaw), osobno dla każdego salonu.
+
+1. **Koszt okresów próbnych Pro — zgoda Darka na kwotę.** Każdy salon w okresie próbnym na planie Pro może zużyć do 8 USD miesięcznie (limit planu; mniej, gdy `AI_MONTHLY_BUDGET_USD` jest niższa — pkt 2). Najgorszy przypadek = liczba takich salonów × 8 USD/mies. Liczbę odczytuje właściciel w Cloud SQL Studio (wejście: `docs/runbook-admin-cloud-sql-studio.md`, sekcja 1), zapytaniem tylko do odczytu:
+
+   ```sql
+   BEGIN READ ONLY;
+   SELECT count(*) AS salony_pro_w_okresie_probnym
+   FROM salon_subscriptions s
+   JOIN subscription_plans p ON p.id = s.plan_id
+   WHERE p.slug = 'pro' AND s.status = 'trialing';
+   ROLLBACK;
+   ```
+
+   Do sesji głównej trafia tylko liczba. Darek zatwierdza kwotę miesięczną (liczba × 8 USD) przed włączeniem; nowe okresy próbne Pro po włączeniu powiększają ją bez kolejnej zgody, więc kwotę sprawdzamy ponownie przy każdym przeglądzie kosztów.
+
+2. **`AI_MONTHLY_BUDGET_USD` — świadomie ustawić albo świadomie zostawić pustą.** Zmienna repo (`vars.AI_MONTHLY_BUDGET_USD`), przekazywana do usługi przez `deploy-cloud-run.yml`. Działanie w kodzie (`getPlanAIBudgetLimits()`): jest **sufitem awaryjnym** budżetu USD każdego salonu, limit = min(budżet planu, zmienna). Pusta, nieliczbowa albo ujemna = brak sufitu, działa sam limit planu (Basic 3 USD, Pro 8 USD). Nie podnosi limitu planu (np. 20 nie da Pro 20 USD) i nie zmienia limitu 100 wywołań Basic. Wartość domyślna 20 USD z `getAIBudgetLimits()` dotyczy tylko wywołań bez planu — dziś żadna trasa tak nie woła. Sprawdzenie: `gh variable get AI_MONTHLY_BUDGET_USD --repo Danolog/My_Helper_2`. Zmiana idzie tą samą drogą co `AI_IN_PLAN` (najpierw vars, potem wdrożenie).
+
+3. **Liczba salonów z włączonym podsumowaniem wizyty.** Podsumowanie wizyty jest opcją salonu, domyślnie wyłączoną (`src/lib/ai/visit-summary-option.ts`); zapis w `salons.settings_json -> 'aiVisitSummary'`. Opcja działa tylko przy `enabled = true` i wersji ostrzeżenia równej `AI_VISIT_SUMMARY_NOTICE_VERSION` z tego pliku (dziś `2026-11-29`; przed odczytem sprawdź wartość na main). Odczyt jak w pkt 1 (Cloud SQL Studio, projekt `<PROJECT_ID>`, tylko liczby):
+
+   ```sql
+   BEGIN READ ONLY;
+   SELECT
+     count(*) FILTER (
+       WHERE settings_json -> 'aiVisitSummary' ->> 'enabled' = 'true'
+         AND settings_json -> 'aiVisitSummary' ->> 'noticeVersion' = '2026-11-29'
+     ) AS podsumowanie_dziala,
+     count(*) FILTER (
+       WHERE settings_json -> 'aiVisitSummary' ->> 'enabled' = 'true'
+     ) AS wlaczone_dowolna_wersja
+   FROM salons;
+   ROLLBACK;
+   ```
+
+   `podsumowanie_dziala` to salony, których notatki po włączeniu trafią do Google. Różnica między kolumnami = salony z opcją zapisaną przy starszym ostrzeżeniu (działa jak wyłączona).
+
+4. **Wiersze AI na publicznych kartach Pro — recenzja CRCO (Ryan).** Dziś `/pricing` (`PricingPlans.tsx`) i sekcja cennika strony głównej (`DlaSalonowPricing.tsx`) biorą listy z `featuresWithoutAI()` (`src/lib/plan-features.ts`) niezależnie od `AI_IN_PLAN`. Karta Pro pokazuje więc tylko „Wszystko z planu Basic”, także przy otwartym AI (znika jedynie zastrzeżenie o wyłączonym AI). Przywrócenie wierszy `PRO_AI_ROWS` na stronach publicznych to obietnica marketingowa — osobny PR po recenzji Ryana, nie część włączenia flagi.
+
+5. **Zakup Pro nie zależy od `AI_IN_PLAN` — decyzja Ethana.** `POST /api/subscriptions/checkout` przyjmuje każdy plan z `PLANS_ON_SALE`; z flag sprawdza `isPlanPurchaseOpen()` (`src/lib/features.ts`), `AI_IN_PLAN` nie czyta. Po `isPlanPurchaseOpen() = true` salon może kupić Pro także przy `AI_IN_PLAN` innym niż „on”, czyli zapłacić za plan, którego dodatki (AI) są wyłączone. Przed otwarciem zakupu Ethan decyduje: powiązać zakup Pro z flagą albo świadomie zostawić (z tekstem na karcie).
+
+6. **Dolny przycisk `/pricing` prowadzi do planu Basic — poprawka przed otwarciem zakupu (Ethan).** Przycisk pod sekcją „Gotowy, żeby zacząć?” w `PricingPlans.tsx` woła zakup (zalogowany) albo rejestrację (niezalogowany) zawsze dla `SOLD_PLAN_SLUG` (pierwszy element `PLANS_ON_SALE`, dziś `basic`). Przy zamkniętym zakupie zalogowany go nie widzi; po otwarciu „Wykup subskrypcję” na dole kupi Basic bez wyboru planu. Do poprawy przed `isPlanPurchaseOpen() = true`.
+
 ## Włączenie
 Ta sama kolejność: `gh variable set AI_IN_PLAN --body on --repo Danolog/My_Helper_2`, potem wdrożenie jak wyżej (pkt 2), potem weryfikacja: konto Basic w okresie próbnym → czat 200, wyszukiwanie 200, moduł zamrożony 404, podsumowanie wizyty odmawia przy wyłączonej opcji; GET /api/subscriptions/current → aiAvailable=true. Wpis w linear-kolejka.md.
 

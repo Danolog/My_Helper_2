@@ -141,7 +141,11 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   );
 
   // Karty tylko wtedy, gdy API zwróciło każdy plan w sprzedaży: nie pokazujemy
-  // oferty niepełnej (bez jednego z planów) jako całego cennika.
+  // oferty niepełnej (bez jednego z planów) jako całego cennika. Skutek: plan
+  // z PLANS_ON_SALE nieaktywny w bazie (subscription_plans.is_active = false,
+  // `ensurePlansExist()` zwraca tylko aktywne) zdejmuje karty z /pricing i ze
+  // strony głównej (DlaSalonowPricing, ta sama reguła) — zamiast nich komunikat
+  // błędu. Strona /admin/plany tego nie robi: zmienia plan salonu, nie katalog.
   const cards = PLANS_ON_SALE.map((slug) => plans.find((p) => p.slug === slug));
   const allPlansLoaded = cards.every((plan): plan is Plan => plan !== undefined);
   const purchaseOpen = isPlanPurchaseOpen();
@@ -279,7 +283,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           )}
           {!isLoggedIn && (
             <p className="text-xs text-muted-foreground">
-              14 dni okresu probnego bez zobowiazan
+              {TRIAL_DAYS} dni okresu próbnego bez zobowiązań
             </p>
           )}
         </div>
@@ -306,7 +310,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
         {/* CTA Section */}
         <div className="text-center space-y-6 py-12 border-t">
           <h2 className="text-2xl font-bold">
-            Gotowy, zeby zaczac?
+            Gotowy, żeby zacząć?
           </h2>
           <p className="text-muted-foreground max-w-lg mx-auto">
             Sprawdź MyHelper w swoim salonie. Zacznij z{" "}

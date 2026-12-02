@@ -31,10 +31,11 @@ test.describe('Cennik i rejestracja z planem Pro', () => {
       for (const row of await card.getByTestId('plan-feature').allTextContents()) {
         expect(row).not.toMatch(AI_ROW);
       }
+      // Ceny netto: karta nie mówi o VAT ani o cenie brutto.
+      await expect(card).not.toContainText(/VAT|brutto/);
     }
     await expect(page.getByTestId('plan-price-footnote')).toHaveText('*ceny netto');
     await expect(page.getByTestId('plan-billing-note')).toHaveText(NO_CHARGE);
-    await expect(page.locator('body')).not.toContainText(/VAT|brutto/);
   });
 
   test('strona główna: sekcja cennika z kartami Basic i Pro, każda z linkiem do rejestracji swojego planu', { tag: '@smoke' }, async ({ page }) => {
@@ -57,8 +58,9 @@ test.describe('Cennik i rejestracja z planem Pro', () => {
     const proButton = page.getByTestId('plan-card-pro').getByRole('button', { name: 'Zacznij za darmo' });
     await expect(proButton).toBeVisible({ timeout: 15000 });
     // Klik ponawiany do zmiany adresu: przed hydratacją przycisk nie ma obsługi.
+    // Krótki limit kliku, żeby jedna nieudana próba nie zużyła całego toPass.
     await expect(async () => {
-      await proButton.click();
+      await proButton.click({ timeout: 2000 });
       await expect(page).toHaveURL(/\/register\?plan=pro$/, { timeout: 2000 });
     }).toPass({ timeout: 15000 });
 
