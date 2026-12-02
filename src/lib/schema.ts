@@ -334,7 +334,7 @@ export const appointments = pgTable(
     notes: text("notes"),
     depositAmount: numeric("deposit_amount", { precision: 10, scale: 2 }),
     depositPaid: boolean("deposit_paid").default(false),
-    reminderSentAt: timestamp("reminder_sent_at"), // When the 24h SMS reminder was sent
+    reminderSentAt: timestamp("reminder_sent_at"), // Przypomnienie dzień przed obsłużone: wysłane przez dostawcę SMS (trasa 24h) albo oznaczone „Wysłane” z telefonu salonu (lista „SMS do wysłania”); NULL = do obsłużenia
     reminder1hSentAt: timestamp("reminder_1h_sent_at"), // When the 1h SMS reminder was sent
     reminderPushSentAt: timestamp("reminder_push_sent_at"), // When the 24h push notification was sent
     reminderPush1hSentAt: timestamp("reminder_push_1h_sent_at"), // When the 1h push notification was sent

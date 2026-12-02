@@ -9,6 +9,7 @@ import { DashboardEmployeesToday } from "@/components/dashboard/dashboard-employ
 import { DashboardFirstSteps, DashboardFirstStepsPlaceholder } from "@/components/dashboard/dashboard-first-steps";
 import { DashboardNextAppointment } from "@/components/dashboard/dashboard-next-appointment";
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
+import { DashboardSmsOutbox } from "@/components/dashboard/dashboard-sms-outbox";
 import { DashboardStaffToday } from "@/components/dashboard/dashboard-staff-today";
 import { DashboardStatsRow } from "@/components/dashboard/dashboard-stats-row";
 import { DashboardTodayAppointments } from "@/components/dashboard/dashboard-today-appointments";
@@ -222,6 +223,9 @@ export default function DashboardPage() {
           <DashboardStatsRow stats={stats} statsLoading={statsLoading} statsError={statsError} />
         </>
       )}
+
+      {/* Tryb SMS „z telefonu salonu”: przypomnienia o jutrzejszych wizytach (pracownik: tylko własne) */}
+      <DashboardSmsOutbox />
 
       <DashboardDepositsPending />
 

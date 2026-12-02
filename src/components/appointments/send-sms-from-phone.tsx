@@ -107,13 +107,18 @@ interface SendSmsFromPhoneProps {
   phone: string | null;
   /** Gotowa treść SMS. */
   body: string;
+  /**
+   * Bez zdania o numerze nadawcy — gdy rodzic pokazuje je raz nad listą
+   * (karta „SMS do wysłania”), zamiast przy każdym wierszu.
+   */
+  hideSenderNotice?: boolean;
 }
 
 /**
  * Przyciski „Otwórz SMS” i „Kopiuj treść” z podglądem treści. Bez poprawnego
  * numeru PL nie ma linku `sms:` — zostaje kopiowanie.
  */
-export function SendSmsFromPhone({ phone, body }: SendSmsFromPhoneProps) {
+export function SendSmsFromPhone({ phone, body, hideSenderNotice = false }: SendSmsFromPhoneProps) {
   const href = buildSmsHref(phone, body);
 
   const handleCopy = async () => {
@@ -169,10 +174,12 @@ export function SendSmsFromPhone({ phone, body }: SendSmsFromPhoneProps) {
         </Button>
       </div>
 
-      {/* Zawsze, także przy samym kopiowaniu: skopiowana treść też wyjdzie z numeru personelu. */}
-      <p className="text-xs text-muted-foreground" data-testid="sms-from-phone-sender">
-        {SMS_FROM_PHONE_TEXTS.senderNotice}
-      </p>
+      {/* Także przy samym kopiowaniu: skopiowana treść też wyjdzie z numeru personelu. */}
+      {!hideSenderNotice && (
+        <p className="text-xs text-muted-foreground" data-testid="sms-from-phone-sender">
+          {SMS_FROM_PHONE_TEXTS.senderNotice}
+        </p>
+      )}
     </div>
   );
 }
