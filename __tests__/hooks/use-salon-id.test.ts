@@ -18,6 +18,8 @@ const mockUseSession = vi.mocked(useSession);
 describe("useSalonId", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Niezużyte mockResolvedValueOnce nie mogą przechodzić do kolejnego testu.
+    mockFetch.mockReset();
   });
 
   afterEach(() => {
@@ -36,6 +38,45 @@ describe("useSalonId", () => {
 
     expect(result.current.salonId).toBeNull();
     expect(result.current.loading).toBe(true);
+  });
+
+  // --- Session still loading ---
+
+  // Better Auth zwraca na starcie { data: null, isPending: true }. Gdyby hook
+  // potraktował to jak brak sesji, strony pokazałyby formularz z domyślnymi
+  // wartościami, a zapis bez salonId nic by nie zrobił (E2E sms-from-phone).
+  it("should keep loading=true and not fetch while the session is pending", async () => {
+    mockUseSession.mockReturnValue({ data: null, isPending: true } as never);
+
+    const { result } = renderHook(() => useSalonId());
+
+    // Daj efektom szansę się wykonać — loading nie może spaść na false.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.salonId).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("should fetch the salon once the pending session resolves", async () => {
+    mockUseSession.mockReturnValue({ data: null, isPending: true } as never);
+    mockFetch.mockResolvedValueOnce({
+      json: async () => ({ success: true, salon: { id: "salon-after-pending" } }),
+    });
+
+    const { result, rerender } = renderHook(() => useSalonId());
+    expect(result.current.loading).toBe(true);
+
+    mockUseSession.mockReturnValue({
+      data: { session: {} as never, user: { id: "u1" } as never },
+      isPending: false,
+    } as never);
+    rerender();
+
+    await waitFor(() => {
+      expect(result.current.salonId).toBe("salon-after-pending");
+    });
+    expect(result.current.loading).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   // --- No session ---

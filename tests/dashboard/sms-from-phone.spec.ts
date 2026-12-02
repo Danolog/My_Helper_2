@@ -78,7 +78,13 @@ test.describe('SMS z telefonu salonu', () => {
     expect(TEST_PHONE_NUMBERS).toContain(SEED_CLIENT_PHONE);
 
     // 1. Ustawienia → Powiadomienia: tryb „Z telefonu salonu”.
+    // Formularz klikamy dopiero po wczytaniu ustawień z bazy: wcześniejszy
+    // wybór nadpisałby odczyt (tryb wróciłby na „off” przed zapisem).
+    const settingsLoaded = page.waitForResponse(
+      (r) => r.url().includes(`/api/salons/${SALON_ID}/notification-type-settings`) && r.request().method() === 'GET',
+    );
     await page.goto('/dashboard/settings/notifications', { waitUntil: 'load' });
+    expect((await settingsLoaded).status()).toBe(200);
     const phoneOption = page.getByTestId('sms-mode-phone');
     await expect(phoneOption).toBeVisible({ timeout: 30000 });
     // Klik przed hydracją nie zmienia stanu React — ponawiamy do skutku.
@@ -86,7 +92,14 @@ test.describe('SMS z telefonu salonu', () => {
       await phoneOption.check();
       await expect(phoneOption).toBeChecked({ timeout: 1000 });
     }).toPass({ timeout: 15000 });
+    const saved = page.waitForResponse(
+      (r) => r.url().includes(`/api/salons/${SALON_ID}/notification-type-settings`) && r.request().method() === 'PUT',
+    );
     await page.getByTestId('save-channels-settings-btn').click();
+    const savedRes = await saved;
+    const savedBody = await savedRes.text();
+    expect(savedRes.status(), `zapis ustawień: ${savedBody}`).toBe(200);
+    expect((JSON.parse(savedBody) as { data: { smsMode?: string } }).data.smsMode, `zapis ustawień: ${savedBody}`).toBe('phone');
     await expect(page.getByTestId('channels-save-success-message')).toBeVisible({ timeout: 15000 });
 
     const mode = await page.request.get('/api/salon/sms-mode');
