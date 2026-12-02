@@ -8,6 +8,12 @@
  * 3. Żadna trasa nie woła isProPlan( bezpośrednio.
  * 4. Każda trasa, która woła model, zapisuje zużycie (trackAIUsage( albo
  *    withCountedModelCall( z counted-model-call.ts).
+ *    4a. Zapis tylko przez withCountedModelCall: trackAIUsage wprost wyłącznie
+ *        w trasach z listy DIRECT_TRACK_EXCEPTIONS (czat, obraz baneru).
+ *    4b. Każde wywołanie modelu tekstu (SDK albo funkcja z src/lib z listy
+ *        LIB_TEXT_MODEL_FUNCTIONS) stoi w funkcji podanej withCountedModelCall;
+ *        wyjątki z listy UNCOUNTED_MODEL_CALL_EXCEPTIONS (czat).
+ *    4c. Lista modułów src/lib wołających model tekstu jest pełna.
  * 5. Wyjątki tylko z jawnej listy, z powodem; wpis, który przestał być
  *    potrzebny albo prawdziwy, czerwieni test.
  * 7. Poziom AI każdej trasy (Basic / Pro) jest w tabeli `AI_ROUTE_TIERS` i
@@ -478,6 +484,109 @@ function aiLibModelHits(entry: string): string[] {
   return hits;
 }
 
+/**
+ * Wywołania modelu tekstu, które w kodzie trasy muszą stać w funkcji podanej
+ * `withCountedModelCall` (zapis zużycia raz na wywołanie, zasada liczenia
+ * z counted-model-call.ts): funkcje SDK `ai` i funkcje z `src/lib`, które
+ * same wołają model (`LIB_TEXT_MODEL_FUNCTIONS`).
+ */
+const SDK_TEXT_MODEL_FUNCTIONS = ["generateText", "streamText", "generateObject", "streamObject"] as const;
+const SDK_TEXT_MODEL_CALL = /\b(generateText|streamText|generateObject|streamObject)\s*\(/;
+
+/**
+ * Moduły `src/lib`, które wołają model tekstu, i ich funkcje wołane przez
+ * trasy. Nowy moduł z wywołaniem modelu bez wpisu czerwieni test: trasa
+ * mogłaby wołać go z pominięciem pomocnika i strażnik by tego nie widział.
+ */
+const LIB_TEXT_MODEL_FUNCTIONS: Record<string, readonly string[]> = {
+  "src/lib/ai/search.ts": ["parseSearchIntent"],
+  "src/lib/ai/business/chat.ts": ["streamBusinessChat"],
+};
+
+const TEXT_MODEL_INVOCATIONS: ReadonlySet<string> = new Set([
+  ...SDK_TEXT_MODEL_FUNCTIONS,
+  ...Object.values(LIB_TEXT_MODEL_FUNCTIONS).flat(),
+]);
+
+/**
+ * Trasy, którym wolno wołać `trackAIUsage` wprost (z powodem). Każda inna
+ * trasa zapisuje zużycie tylko przez `withCountedModelCall`. Wpis, który
+ * przestał być potrzebny albo prawdziwy, czerwieni test.
+ */
+const DIRECT_TRACK_EXCEPTIONS: Record<string, string> = {
+  "src/app/api/ai/business/chat/route.ts":
+    "czat strumieniowy: wiersz zapisany przed strumieniem, jego id dostaje tokeny po strumieniu (recordAIUsageTokens)",
+  "src/app/api/ai/image/banner/route.ts":
+    "wiersz obrazu Imagen (type banner) po udanym obrazie; polecenie tekstowe liczy withCountedModelCall",
+};
+
+/** Wywołania modelu tekstu poza pomocnikiem: trasa → funkcja i powód. */
+const UNCOUNTED_MODEL_CALL_EXCEPTIONS: Record<string, { fn: string; reason: string }> = {
+  "src/app/api/ai/business/chat/route.ts": {
+    fn: "streamBusinessChat",
+    reason: "strumień: zapis przed strumieniem przez trackAIUsage (DIRECT_TRACK_EXCEPTIONS)",
+  },
+};
+
+/** Czy węzeł leży w funkcji podanej jako wywołanie (3. argument) `withCountedModelCall(…)`. */
+function insideCountedCall(node: ts.Node): boolean {
+  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+    if (!(ts.isArrowFunction(n) || ts.isFunctionExpression(n))) continue;
+    const call: ts.Node = n.parent;
+    if (
+      ts.isCallExpression(call) &&
+      ts.isIdentifier(call.expression) &&
+      call.expression.text === "withCountedModelCall" &&
+      call.arguments[2] === n
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Użycia nazw z `names` w kodzie (wywołanie, alias, przekazanie dalej,
+ * `ns.nazwa`), bez deklaracji importu i pozycji typu.
+ */
+function nameReferences(code: string, names: ReadonlySet<string>): ts.Identifier[] {
+  const out: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) || ts.isTypeQueryNode(node) || ts.isTypeReferenceNode(node)) return;
+    if (ts.isIdentifier(node) && names.has(node.text)) out.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(code));
+  return out;
+}
+
+/**
+ * Wywołania modelu tekstu, które nie stoją w funkcji podanej
+ * `withCountedModelCall`. Każde użycie nazwy poza pomocnikiem się liczy,
+ * także alias i funkcja nazwana przekazana pomocnikowi (fail-closed).
+ */
+export function uncountedModelCalls(code: string): string[] {
+  return nameReferences(code, TEXT_MODEL_INVOCATIONS)
+    .filter((id) => !insideCountedCall(id))
+    .map((id) => id.text);
+}
+
+/** Liczba bezpośrednich użyć `trackAIUsage` w kodzie (wywołanie, alias, przekazanie). */
+export function directTrackUses(code: string): number {
+  return nameReferences(code, new Set(["trackAIUsage"])).length;
+}
+
+/** Pliki `.ts` pod `dir` (rekurencyjnie). */
+function tsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...tsFiles(full));
+    else if (/\.tsx?$/.test(name)) out.push(full);
+  }
+  return out;
+}
+
 /** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
 function aiFeatureConst(code: string): string | null {
   return /\bconst\s+AI_FEATURE\s*=\s*["'`]([^"'`]*)["'`]/.exec(code)?.[1] ?? null;
@@ -524,6 +633,71 @@ describe("strażnik bramki tras AI", () => {
     expect(missing).toEqual([]);
   });
 
+  it("4a. żadna trasa nie zapisuje zużycia z pominięciem withCountedModelCall (trackAIUsage wprost tylko z listy)", () => {
+    const direct = ROUTES.filter(
+      (r) =>
+        !isCron(r.path) &&
+        !(r.path in FROZEN_NO_TRACK_EXCEPTIONS) &&
+        !(r.path in DIRECT_TRACK_EXCEPTIONS) &&
+        directTrackUses(r.code) > 0,
+    ).map((r) => r.path);
+    expect(direct).toEqual([]);
+  });
+
+  it("4b. każde wywołanie modelu tekstu w trasie stoi w funkcji podanej withCountedModelCall", () => {
+    const uncounted = MODEL_ROUTES.filter((r) => !isCron(r.path) && !(r.path in FROZEN_NO_TRACK_EXCEPTIONS))
+      .map((r) => ({
+        path: r.path,
+        calls: uncountedModelCalls(r.code).filter((fn) => UNCOUNTED_MODEL_CALL_EXCEPTIONS[r.path]?.fn !== fn),
+      }))
+      .filter((x) => x.calls.length > 0);
+    expect(uncounted).toEqual([]);
+  });
+
+  it("4c. lista modułów src/lib wołających model tekstu jest pełna, a ich funkcje istnieją", () => {
+    const libDir = join(ROOT, "src", "lib");
+    const calling = tsFiles(libDir)
+      .filter((file) => SDK_TEXT_MODEL_CALL.test(codeOnly(readFileSync(file, "utf8"))))
+      .map((file) => relative(ROOT, file).split(sep).join("/"))
+      .sort();
+    expect(calling).toEqual(Object.keys(LIB_TEXT_MODEL_FUNCTIONS).sort());
+    for (const [path, fns] of Object.entries(LIB_TEXT_MODEL_FUNCTIONS)) {
+      const code = codeOnly(readFileSync(join(ROOT, path), "utf8"));
+      for (const fn of fns) {
+        expect(new RegExp(`\\bexport\\s+(async\\s+)?function\\s+${fn}\\b`).test(code), `${path}: ${fn}`).toBe(true);
+      }
+    }
+  });
+
+  it("kontrola 4a/4b: wywołanie poza pomocnikiem i zapis wprost to czerwony test", () => {
+    const counted = `await withCountedModelCall(salonId, AI_FEATURE, async () => {\n  const r = await generateText({ model });\n  return r.text;\n});`;
+    expect(uncountedModelCalls(counted)).toEqual([]);
+    expect(uncountedModelCalls(`import { generateText } from "ai";\n` + counted)).toEqual([]);
+    expect(uncountedModelCalls(`await withCountedModelCall(s, F, async () => parseSearchIntent(q, model));`)).toEqual([]);
+    expect(
+      uncountedModelCalls(`async function g() {\n  return withCountedModelCall(s, F, function () {\n    return generateText({ model });\n  });\n}`),
+    ).toEqual([]);
+    for (const [sample, expected] of [
+      // Wywołanie przed pomocnikiem; pomocnik tylko „dla zapisu”.
+      [`const r = await generateText({ model });\nawait withCountedModelCall(s, F, async () => r.text);`, ["generateText"]],
+      // Jedno wywołanie przez pomocnik, drugie bez zapisu (luka reguły 4).
+      [counted + `\nconst again = await generateText({ model });`, ["generateText"]],
+      // Alias, przestrzeń nazw, funkcja nazwana przekazana pomocnikowi.
+      [`const g = generateText;\nawait withCountedModelCall(s, F, () => g({ model }));`, ["generateText"]],
+      [`import * as ai from "ai";\nawait ai.streamText({ model });`, ["streamText"]],
+      [`async function call() { return generateText({ model }); }\nawait withCountedModelCall(s, F, call);`, ["generateText"]],
+      // Funkcja z src/lib wołająca model; pomocnik jako 2. argument to nie zapis.
+      [`return streamBusinessChat({ salonId, model, messages });`, ["streamBusinessChat"]],
+      [`await withCountedModelCall(s, async () => parseSearchIntent(q, model), F);`, ["parseSearchIntent"]],
+    ] as const) {
+      expect(uncountedModelCalls(sample), sample).toEqual(expected);
+    }
+    expect(directTrackUses(`import { trackAIUsage } from "@/lib/ai/helpers";\nconst x = 1;`)).toBe(0);
+    expect(directTrackUses(`void trackAIUsage(salonId, AI_FEATURE);`)).toBe(1);
+    expect(directTrackUses(`const t = trackAIUsage;\nawait t(salonId, "x");`)).toBe(1);
+    expect(directTrackUses(`import * as h from "@/lib/ai/helpers";\nawait h.trackAIUsage(salonId, "x");`)).toBe(1);
+  });
+
   describe("5. lista wyjątków jest aktualna", () => {
     const byPath = new Map(ROUTES.map((r) => [r.path, r]));
 
@@ -551,10 +725,31 @@ describe("strażnik bramki tras AI", () => {
       },
     );
 
+    it.each(Object.keys(DIRECT_TRACK_EXCEPTIONS))(
+      "%s woła model i nadal zapisuje zużycie wprost",
+      (path) => {
+        const r = byPath.get(path);
+        expect(r, path).toBeDefined();
+        expect(MODEL_CALL.test(r!.code)).toBe(true);
+        expect(directTrackUses(r!.code), "brak trackAIUsage wprost — usuń wpis z listy").toBeGreaterThan(0);
+      },
+    );
+
+    it.each(Object.entries(UNCOUNTED_MODEL_CALL_EXCEPTIONS))(
+      "%s nadal woła model poza pomocnikiem przez wymienioną funkcję",
+      (path, { fn }) => {
+        const r = byPath.get(path);
+        expect(r, path).toBeDefined();
+        expect(uncountedModelCalls(r!.code), "wywołanie przeszło na pomocnik — usuń wpis z listy").toContain(fn);
+      },
+    );
+
     it("każdy wpis ma powód", () => {
       for (const reason of [
         ...Object.values(CRON_EXCEPTIONS),
         ...Object.values(FROZEN_NO_TRACK_EXCEPTIONS),
+        ...Object.values(DIRECT_TRACK_EXCEPTIONS),
+        ...Object.values(UNCOUNTED_MODEL_CALL_EXCEPTIONS).map((e) => e.reason),
       ]) {
         expect(reason.trim().length).toBeGreaterThan(5);
       }

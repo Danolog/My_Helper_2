@@ -365,7 +365,7 @@ describe("POST /api/ai/notifications/personalize", () => {
       );
     });
 
-    it("returns 422 AI_RESPONSE_BLOCKED when the provider content filter blocks the answer", async () => {
+    it("returns 422 AI_RESPONSE_BLOCKED when the provider content filter blocks the answer, usage recorded", async () => {
       setupClientFound();
       setModel(textModel("", "content-filter"));
 
@@ -373,6 +373,26 @@ describe("POST /api/ai/notifications/personalize", () => {
 
       expect(status).toBe(422);
       expect(body.code).toBe("AI_RESPONSE_BLOCKED");
+      // Model odpowiedział, więc wywołanie liczy się do budżetu (także zablokowane).
+      expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+      expect(mockTrackAIUsage).toHaveBeenCalledWith(
+        TEST_IDS.SALON_UUID,
+        "notifications_personalize",
+        { outcome: "unusable" },
+      );
+    });
+
+    it.each([
+      ["503 dostawcy", () => providerError(503, "UNAVAILABLE"), 502],
+      ["429 dostawcy", () => providerError(429, "RESOURCE_EXHAUSTED"), 503],
+    ])("%s → bez odpowiedzi modelu: kod jak dotąd, bez zapisu zużycia", async (_label, error, status) => {
+      setupClientFound();
+      setModel(failingModel(error()));
+
+      const response = await POST(makeRequest());
+
+      expect(response.status).toBe(status);
+      expect(model.doGenerateCalls).toHaveLength(1);
       expect(mockTrackAIUsage).not.toHaveBeenCalled();
     });
 
@@ -390,6 +410,7 @@ describe("POST /api/ai/notifications/personalize", () => {
       expect(mockTrackAIUsage).toHaveBeenCalledWith(
         TEST_IDS.SALON_UUID,
         "notifications_personalize",
+        { outcome: "ok" },
       );
     });
   });

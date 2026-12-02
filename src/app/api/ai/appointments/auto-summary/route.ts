@@ -8,11 +8,11 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
 import {
   requireProAI,
   isProAIError,
   getSalonContext,
-  trackAIUsage,
 } from "@/lib/ai/helpers";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
 import {
@@ -61,6 +61,9 @@ const visitSummarySchema = z.object({
 });
 
 type VisitSummary = z.infer<typeof visitSummarySchema>;
+
+/** Odpowiedź modelu: tekst i obiekt zgodny ze schematem (tylko przy `stop`). */
+type ModelAnswer = { responseText: string; structured: VisitSummary | undefined };
 
 /** Podsumowanie z tekstu odpowiedzi (np. JSON w bloku kodu); `null`, gdy się nie da. */
 function summaryFromText(text: string): VisitSummary | null {
@@ -330,31 +333,43 @@ export async function POST(req: Request) {
     }
 
     // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
-    // Błędy bazy wyżej zostają 500 z ogólnym tekstem trasy.
-    let responseText: string;
-    let structured: VisitSummary | undefined;
+    // Błędy bazy wyżej zostają 500 z ogólnym tekstem trasy. Zużycie zapisane
+    // po każdej odpowiedzi modelu (także zablokowanej i niezgodnej ze schematem).
+    let answer: ModelAnswer;
     try {
-      const result = await generateText({
-        model,
-        system: buildSummarySystemPrompt(industryLabel),
-        prompt: wrapUntrustedData(VISIT_DATA_TAG, contextParts.join("\n\n")),
-        maxOutputTokens: 1000,
-        experimental_output: Output.object({ schema: visitSummarySchema }),
-      });
-      assertUsableFinish(result.finishReason);
-      responseText = result.text.trim();
-      // SDK sprawdza schemat tylko przy `finishReason: "stop"`; przy innym
-      // powodzie (np. ucięcie) zostaje parser tekstu poniżej.
-      if (result.finishReason === "stop") structured = result.experimental_output;
+      answer = await withCountedModelCall(
+        salonId,
+        AI_FEATURE,
+        async (): Promise<ModelAnswer> => {
+          try {
+            const result = await generateText({
+              model,
+              system: buildSummarySystemPrompt(industryLabel),
+              prompt: wrapUntrustedData(VISIT_DATA_TAG, contextParts.join("\n\n")),
+              maxOutputTokens: 1000,
+              experimental_output: Output.object({ schema: visitSummarySchema }),
+            });
+            assertUsableFinish(result.finishReason);
+            return {
+              responseText: result.text.trim(),
+              // SDK sprawdza schemat tylko przy `finishReason: "stop"`; przy innym
+              // powodzie (np. ucięcie) zostaje parser tekstu poniżej.
+              structured: result.finishReason === "stop" ? result.experimental_output : undefined,
+            };
+          } catch (error) {
+            // Odpowiedź niezgodna ze schematem to nie błąd modelu: idzie do parsera
+            // tekstu i dotychczasowego zapasu. Wyjątek niesie treść odpowiedzi
+            // (dane klientki z notatek), więc nie trafia do logu.
+            if (!NoObjectGeneratedError.isInstance(error)) throw error;
+            return { responseText: (error.text ?? "").trim(), structured: undefined };
+          }
+        },
+        { isUsable: (a) => a.structured !== undefined || a.responseText.length > 0 },
+      );
     } catch (error) {
-      // Odpowiedź niezgodna ze schematem to nie błąd modelu: idzie do parsera
-      // tekstu i dotychczasowego zapasu. Wyjątek niesie treść odpowiedzi
-      // (dane klientki z notatek), więc nie trafia do logu.
-      if (!NoObjectGeneratedError.isInstance(error)) {
-        return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
-      }
-      responseText = (error.text ?? "").trim();
+      return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
     }
+    const { responseText, structured } = answer;
 
     let summary = structured ?? summaryFromText(responseText);
     if (!summary) {
@@ -369,8 +384,6 @@ export async function POST(req: Request) {
         fullSummary: responseText,
       };
     }
-
-    void trackAIUsage(salonId, AI_FEATURE);
 
     return Response.json({ success: true, summary: withoutNoDataEntries(summary) });
   } catch (error) {

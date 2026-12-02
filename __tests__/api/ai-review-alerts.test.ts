@@ -327,7 +327,7 @@ describe("GET /api/ai/business/review-alerts", () => {
     // Opcje myślenia daje model z getChatModel(), nie trasa.
     expect(model.doGenerateCalls[0]!.providerOptions).toBeUndefined();
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
-    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_alerts");
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_alerts", { outcome: "ok" });
   });
 
   it("calls the model once per alert and records usage for each call", async () => {
@@ -461,7 +461,9 @@ describe("GET /api/ai/business/review-alerts", () => {
     const alerts = await alertsOf(await GET(makeRequest()));
 
     expect(alerts[0]!.responseType).toBe("template");
-    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+    // Model odpowiedział, więc wywołanie liczy się do budżetu (także zablokowane).
+    expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_alerts", { outcome: "unusable" });
     expect(logger.warn).toHaveBeenCalledWith(
       "[AI] Model call failed",
       expect.objectContaining({ feature: "review_alerts", code: "AI_RESPONSE_BLOCKED" }),
@@ -479,6 +481,19 @@ describe("GET /api/ai/business/review-alerts", () => {
     expect(alerts[0]!.suggestedResponse).toContain("Anna Kowalska");
     // Model odpowiedział, więc wywołanie liczy się do budżetu.
     expect(mockTrackAIUsage).toHaveBeenCalledTimes(1);
+    expect(mockTrackAIUsage).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, "review_alerts", { outcome: "unusable" });
+  });
+
+  it("provider 503 → template response, no usage recorded (model did not answer)", async () => {
+    setupAuthenticatedPro();
+    setupReviews([makeReviewRow()]);
+    setModel(failingModel(providerError(503, "UNAVAILABLE")));
+
+    const alerts = await alertsOf(await GET(makeRequest()));
+
+    expect(alerts[0]!.responseType).toBe("template");
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
   });
 
   it("should return 500 when the database fails", async () => {

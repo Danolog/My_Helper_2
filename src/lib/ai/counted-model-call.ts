@@ -65,6 +65,9 @@ function isProviderNoResponse(error: unknown): boolean {
  * lista):
  * - `APICallError` ze statusem 5xx albo 429, błąd sieci (`APICallError` bez
  *   statusu), także jako ostatni błąd `RetryError` po ponowieniach SDK;
+ * - `RetryError`, którego ostatni błąd to odmowa globalnego sufitu: próba
+ *   ponowiona po 503/429 zatrzymana przez middleware sufitu, zanim zapytanie
+ *   wyszło (SDK opakowuje taki błąd z `reason: "errorNotRetryable"`);
  * - przerwanie i limit czasu (`AbortError`, `TimeoutError`);
  * - odmowa globalnego sufitu (`AIDailyLimitError`) i brak konfiguracji
  *   (`AIUnavailableError` z `getChatModel()`): zapytanie nie wyszło.
@@ -74,7 +77,10 @@ function isProviderNoResponse(error: unknown): boolean {
  * wartości, które nie są błędem.
  */
 export function isNoModelResponseError(error: unknown): boolean {
-  if (RetryError.isInstance(error)) return isProviderNoResponse(error.lastError);
+  if (RetryError.isInstance(error)) {
+    const { lastError } = error;
+    return isProviderNoResponse(lastError) || lastError instanceof AIDailyLimitError;
+  }
   if (error instanceof AIDailyLimitError || error instanceof AIUnavailableError) return true;
   return isProviderNoResponse(error) || isTimeoutError(error);
 }

@@ -228,6 +228,36 @@ describe("baner i ilustracja — przypadki brzegowe", () => {
       expect.any(Object),
       expect.objectContaining({ provider: "google_imagen" }),
     );
+    // Model odpowiedział (pusto), więc polecenie do tła liczy się do budżetu.
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "banner_prompt", { outcome: "unusable" });
+  });
+
+  it("baner: polecenie do tła liczy się osobno od obrazu (jeden wiersz tekstu, jeden obrazu)", async () => {
+    const res = await post(banner, "/api/ai/image/banner", { title: "Rabat 20%" });
+    expect(res.status).toBe(200);
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(2);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "banner_prompt", { outcome: "ok" });
+  });
+
+  it("baner: filtr treści dostawcy → polecenie zapasowe, wiersz polecenia zapisany (model odpowiedział)", async () => {
+    model = textModel("czesciowa odpowiedz", "content-filter");
+    const res = await post(banner, "/api/ai/image/banner", { title: "Rabat 20%" });
+    expect(res.status).toBe(200);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "banner_prompt", { outcome: "unusable" });
+  });
+
+  it.each([
+    ["503 dostawcy", () => providerError(503, "UNAVAILABLE")],
+    ["429 dostawcy", () => providerError(429, "RESOURCE_EXHAUSTED")],
+  ])("baner: %s → polecenie zapasowe, bez wiersza polecenia (model nie odpowiedział)", async (_label, error) => {
+    model = failingModel(error());
+    const res = await post(banner, "/api/ai/image/banner", { title: "Rabat 20%" });
+    expect(res.status).toBe(200);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(m.trackAIUsage).not.toHaveBeenCalledWith(SALON, "banner_prompt", expect.anything());
+    // Obraz powstał, więc jego wiersz jest zapisany jak dotąd.
+    expect(m.trackAIUsage).toHaveBeenCalledTimes(1);
+    expect(m.trackAIUsage).toHaveBeenCalledWith(SALON, "banner", expect.any(Object), expect.any(Object));
   });
 
   it("ilustracja: pusta odpowiedź modelu → polecenie z rodzaju salonu, obraz powstaje", async () => {

@@ -8,11 +8,11 @@ import {
   getChatModel,
   type ChatModel,
 } from "@/lib/ai/model";
+import { withCountedModelCall } from "@/lib/ai/counted-model-call";
 import {
   requireProAI,
   isProAIError,
   getSalonContext,
-  trackAIUsage,
 } from "@/lib/ai/helpers";
 import { logger } from "@/lib/logger";
 import { formatSalonDate } from "@/lib/salon-clock";
@@ -193,16 +193,24 @@ ${addressRule}
 - Dla follow-up: zapytaj o samopoczucie po zabiegu`;
 
   // Błąd dostawcy i odpowiedź zablokowana filtrem → polski tekst z kodem AI_*.
+  // Zużycie zapisane po każdej odpowiedzi modelu (także zablokowanej i pustej).
   let rawText: string;
   try {
-    const result = await generateText({
-      model,
-      system: systemPrompt,
-      prompt: contextParts.join("\n"),
-      maxOutputTokens: 500,
-    });
-    assertUsableFinish(result.finishReason);
-    rawText = result.text.trim();
+    rawText = await withCountedModelCall(
+      salonId,
+      AI_FEATURE,
+      async () => {
+        const result = await generateText({
+          model,
+          system: systemPrompt,
+          prompt: contextParts.join("\n"),
+          maxOutputTokens: 500,
+        });
+        assertUsableFinish(result.finishReason);
+        return result.text.trim();
+      },
+      { isUsable: (text) => text.length > 0 },
+    );
   } catch (error) {
     return aiErrorResponse(error, { feature: AI_FEATURE, salonId });
   }
@@ -240,8 +248,6 @@ ${addressRule}
   if (smsMessage.length > SMS_MAX_LENGTH) {
     smsMessage = smsMessage.slice(0, SMS_MAX_LENGTH - 3) + "...";
   }
-
-  void trackAIUsage(salonId, AI_FEATURE);
 
   return Response.json({ success: true, message, smsMessage });
 }

@@ -69,6 +69,8 @@ describe("isNoModelResponseError — zamknięta lista „model nie odpowiedział
     ["RetryError, ostatni błąd 503", () => retryError(apiError(503))],
     ["RetryError, ostatni błąd 429", () => retryError(apiError(429))],
     ["RetryError, ostatni błąd sieci (bez statusu)", () => retryError(apiError(undefined))],
+    // Próba po 503 zatrzymana przez middleware sufitu, zanim zapytanie wyszło.
+    ["RetryError, ostatni błąd to odmowa sufitu dziennego", () => retryError(new AIDailyLimitError())],
     ["AbortError (DOMException)", () => new DOMException("aborted", "AbortError")],
     ["TimeoutError (DOMException)", () => new DOMException("timed out", "TimeoutError")],
     ["AbortError (Error z nazwą)", () => Object.assign(new Error("aborted"), { name: "AbortError" })],
@@ -95,6 +97,7 @@ describe("isNoModelResponseError — zamknięta lista „model nie odpowiedział
     ["RetryError, ostatni błąd 400", () => retryError(apiError(400))],
     ["RetryError, ostatni błąd zwykły Error", () => retryError(new Error("x"))],
     ["RetryError, ostatni błąd AbortError (poza listą dla RetryError)", () => retryError(new DOMException("a", "AbortError"))],
+    ["RetryError, ostatni błąd to brak konfiguracji (poza listą dla RetryError)", () => retryError(new AIUnavailableError("missing_project"))],
     ["napis", () => "error"],
     ["null", () => null],
     ["undefined", () => undefined],
@@ -177,6 +180,7 @@ describe("withCountedModelCall — jeden zapis na wywołanie modelu", () => {
     ["429 dostawcy", () => apiError(429)],
     ["limit czasu", () => new DOMException("timed out", "TimeoutError")],
     ["RetryError po 503", () => retryError(apiError(503))],
+    ["RetryError: 503, potem odmowa sufitu dziennego", () => retryError(new AIDailyLimitError())],
     ["odmowa sufitu dziennego", () => new AIDailyLimitError()],
   ])("model nie odpowiedział (%s) → bez zapisu, ten sam wyjątek dalej", async (_label, make) => {
     const error = make();
