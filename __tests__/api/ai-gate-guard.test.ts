@@ -16,6 +16,7 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 import { describe, it, expect } from "vitest";
 import {
   CHEAP_AI_FEATURES,
@@ -68,6 +69,7 @@ const MODEL_ROUTES = ROUTES.filter((r) => MODEL_CALL.test(r.code));
 /**
  * Crony: bez sesji (CRON_SECRET), plan salonu sprawdzają przez isProPlan(salonId).
  * Zapis zużycia i budżet dla nich — osobna zmiana.
+ * Warunek odmrożenia clientMarketing: oba crony najpierw sprawdzają getSalonAIAccess (flaga AI_IN_PLAN i poziom full) oraz budżet.
  */
 const CRON_EXCEPTIONS: Record<string, string> = {
   "src/app/api/notifications/birthday/route.ts": "cron bez sesji, osobna zmiana",
@@ -168,35 +170,121 @@ function topLevelFields(body: string): string[] {
   return fields.map((f) => f.trim()).filter((f) => f !== "");
 }
 
-/** Wartość lokalnej `const NAME = "…"` (sam literał napisu, jedna deklaracja). */
-function localStringConst(code: string, name: string): string {
-  const decls = [
-    ...code.matchAll(
-      new RegExp(`\\bconst\\s+${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')(?:\\s+as\\s+const)?\\s*;?[ \\t]*$`, "gm"),
-    ),
-  ];
-  // Każda inna forma (import, let, wyrażenie, kilka deklaracji): nie wiadomo,
-  // co trafia do bramki — czerwone, a nie domysł.
-  const anyDecl = new RegExp(`\\b(?:const|let|var)\\s+${name}\\b|\\bimport\\b[^;]*\\b${name}\\b`, "g");
-  const allDecls = code.match(anyDecl) ?? [];
-  if (decls.length !== 1 || allDecls.length !== 1) {
-    throw new GateReadError(`feature: ${name} nie jest jedną lokalną stałą z literałem napisu`);
+/** Jedyna nazwa stałej, którą wolno podać bramce w `feature:`. */
+const FEATURE_CONST = "AI_FEATURE";
+
+/** Węzły, w których identyfikator wiąże nazwę (deklaracja, parametr, destrukturyzacja, import). */
+const BINDING_KINDS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.EnumDeclaration,
+  ts.SyntaxKind.ModuleDeclaration,
+  ts.SyntaxKind.ImportClause,
+  ts.SyntaxKind.ImportSpecifier,
+  ts.SyntaxKind.NamespaceImport,
+  ts.SyntaxKind.ImportEqualsDeclaration,
+]);
+
+function parse(code: string): ts.SourceFile {
+  return ts.createSourceFile("route.ts", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+}
+
+/** Wszystkie miejsca w pliku, które wiążą nazwę `name` (w dowolnym zasięgu). */
+function bindingsOf(source: ts.SourceFile, name: string): ts.Identifier[] {
+  const out: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isIdentifier(node) &&
+      node.text === name &&
+      BINDING_KINDS.has(node.parent.kind) &&
+      (node.parent as ts.NamedDeclaration).name === node
+    ) {
+      out.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return out;
+}
+
+/**
+ * Wartość stałej podanej w `feature:`. Dozwolona jest tylko `AI_FEATURE`
+ * zadeklarowana raz, na poziomie modułu, jako `const AI_FEATURE = "…"`, i
+ * nigdzie w pliku nieprzesłonięta (destrukturyzacja, parametr funkcji,
+ * ponowna deklaracja, import). Przesłonięcie sprawia, że do bramki trafia
+ * wartość z żądania albo z argumentu, a nie ta ze stałej modułu.
+ */
+function featureConst(code: string, name: string): string {
+  const fail = (why: string) => new GateReadError(`feature: ${name} — ${why}`);
+  if (name !== FEATURE_CONST) throw fail(`dozwolona jest tylko stała ${FEATURE_CONST}`);
+
+  const bindings = bindingsOf(parse(code), name);
+  if (bindings.length !== 1) throw fail(`nazwa wiązana ${bindings.length} razy (przesłonięcie albo brak deklaracji)`);
+
+  const decl = bindings[0]!.parent;
+  const list = decl.parent;
+  const statement = list?.parent;
+  if (
+    !ts.isVariableDeclaration(decl) ||
+    !ts.isVariableDeclarationList(list) ||
+    !(list.flags & ts.NodeFlags.Const) ||
+    list.declarations.length !== 1 ||
+    !statement ||
+    !ts.isVariableStatement(statement) ||
+    !ts.isSourceFile(statement.parent)
+  ) {
+    throw fail("nie jest jedną stałą const na poziomie modułu");
   }
-  return decls[0]![1] ?? decls[0]![2]!;
+  let init = decl.initializer;
+  if (init && ts.isAsExpression(init) && init.type.getText() === "const") init = init.expression;
+  if (!init || !ts.isStringLiteral(init)) throw fail("stała nie jest samym literałem napisu");
+  return init.text;
+}
+
+/**
+ * Import bramki tylko jako `{ requireProAI }` (albo `import * as …`). Alias
+ * (`requireProAI as gate`), import domyślny i `import … = require` rzucają
+ * błąd: wywołanie przez inną nazwę nie trafia do odczytu poziomu.
+ */
+function assertPlainGateImport(code: string): void {
+  const visit = (node: ts.Node) => {
+    if (ts.isImportSpecifier(node)) {
+      const names = [node.propertyName?.text, node.name.text];
+      if (names.includes("requireProAI") && (node.propertyName || node.name.text !== "requireProAI")) {
+        throw new GateReadError("import requireProAI z aliasem");
+      }
+    } else if (ts.isImportClause(node) && node.name?.text === "requireProAI") {
+      throw new GateReadError("domyślny import requireProAI");
+    } else if (ts.isImportEqualsDeclaration(node) && node.name.text === "requireProAI") {
+      throw new GateReadError("import requireProAI = require(…)");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(code));
 }
 
 /**
  * Funkcja podana każdemu wywołaniu bramki (`null` — wywołanie bez funkcji).
  *
  * Dozwolone formy: `requireProAI()` i `requireProAI({ klucz: wartość, … })`,
- * gdzie `feature` to literał napisu albo nazwa lokalnej `const X = "…"`.
- * Każda inna forma (zmienna z opcjami, rozwinięcie `...`, nazwa importowana,
- * wyrażenie warunkowe, klucz wyliczany, alias bramki) rzuca błąd: strażnik nie
+ * gdzie `feature` to literał napisu albo `AI_FEATURE` (stała modułu, bez
+ * przesłonięć). Każda inna forma (zmienna z opcjami, rozwinięcie `...`, inna
+ * nazwa, wyrażenie warunkowe, klucz wyliczany, alias bramki, alias albo
+ * domyślny import) rzuca błąd: strażnik nie
  * zgaduje poziomu, bo pomyłka „Pro” przy funkcji taniej daje Basic więcej, niż
  * mówi tabela.
  */
 export function gateFeatures(code: string): (string | null)[] {
-  const withoutImports = code.replace(/\bimport\s+(?:type\s+)?\{[^}]*\}\s*from\s*["'][^"']+["'];?/g, "");
+  assertPlainGateImport(code);
+  const withoutImports = code.replace(
+    /\bimport\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{[^}]*\}\s*from\s*["'][^"']+["'];?/g,
+    "",
+  );
   const refs = withoutImports.match(/\brequireProAI\b/g)?.length ?? 0;
   const calls = [...code.matchAll(/\brequireProAI\s*\(/g)];
   if (refs !== calls.length) {
@@ -223,8 +311,8 @@ export function gateFeatures(code: string): (string | null)[] {
       const value = pair[2]!.trim();
       const literal = STRING_LITERAL.exec(value);
       if (literal) feature = literal[1] ?? literal[2]!;
-      else if (IDENT.test(value)) feature = localStringConst(code, value);
-      else throw new GateReadError(`feature nie jest literałem ani lokalną stałą: ${value}`);
+      else if (IDENT.test(value)) feature = featureConst(code, value);
+      else throw new GateReadError(`feature nie jest literałem ani stałą AI_FEATURE: ${value}`);
     }
     return feature;
   });
@@ -414,6 +502,16 @@ describe("strażnik bramki tras AI", () => {
       expect(routeTier(`await requireProAI();`)).toBe("full");
       expect(routeTier(`await requireProPlan();`)).toBe("full");
       expect(routeTier(`import { requireProAI, isProAIError } from "@/lib/ai/helpers";\nawait requireProAI();`)).toBe("full");
+      expect(routeTier(`import * as h from "@/lib/ai/helpers";\nawait h.requireProAI({ feature: "search" });`)).toBe("cheap");
+      // Użycie stałej poza bramką (zapis zużycia, komunikat błędu) nie jest przesłonięciem.
+      expect(
+        routeTier(
+          route(
+            "search",
+            "export async function POST() {\n  await requireProAI({ feature: AI_FEATURE });\n  aiErrorResponse(e, { feature: AI_FEATURE, salonId });\n  void trackAIUsage(salonId, AI_FEATURE);\n}",
+          ),
+        ),
+      ).toBe("cheap");
       // Dwa wywołania, jedno bez funkcji → Pro.
       expect(
         routeTier(route("search", "await requireProAI({ feature: AI_FEATURE });\nawait requireProAI();")),
@@ -442,6 +540,18 @@ describe("strażnik bramki tras AI", () => {
         `let AI_FEATURE = "search";\nawait requireProAI({ feature: AI_FEATURE });`,
         // Alias bramki.
         `const gate = requireProAI;\nawait gate({ feature: "search" });`,
+        // Alias albo domyślny import bramki.
+        `import { requireProAI, requireProAI as gate } from "@/lib/ai/helpers";\nexport async function GET() { await requireProAI(); }\nexport async function POST() { await gate({ feature: "image_enhance" }); }`,
+        `import { requireProAI as gate } from "@/lib/ai/helpers";\nawait gate({ feature: "search" });`,
+        `import requireProAI from "@/lib/ai/helpers";\nawait requireProAI({ feature: "search" });`,
+        `import requireProAI, { isProAIError } from "@/lib/ai/helpers";\nawait requireProAI({ feature: "search" });`,
+        // Inna nazwa niż AI_FEATURE, nawet jako stała modułu z literałem.
+        `const SEARCH = "search";\nawait requireProAI({ feature: SEARCH });`,
+        // Przesłonięcie AI_FEATURE: destrukturyzacja z ciała żądania, parametr funkcji, deklaracja w funkcji.
+        `const AI_FEATURE = "business_chat";\nexport async function POST(req: Request) {\n  const { AI_FEATURE } = await req.json();\n  await requireProAI({ feature: AI_FEATURE });\n}`,
+        `const AI_FEATURE = "business_chat";\nasync function g(AI_FEATURE: string) {\n  return requireProAI({ feature: AI_FEATURE });\n}`,
+        `const AI_FEATURE = "business_chat";\nexport async function POST() {\n  const AI_FEATURE = "image_enhance";\n  await requireProAI({ feature: AI_FEATURE });\n}`,
+        `export async function POST() {\n  const AI_FEATURE = "search";\n  await requireProAI({ feature: AI_FEATURE });\n}`,
       ]) {
         expect(() => routeTier(sample), sample).toThrow(GateReadError);
       }
