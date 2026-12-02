@@ -331,8 +331,10 @@ export const PURCHASE_CLOSED_MESSAGE =
 
 /**
  * Zdanie przy cenach planów, gdy zakup planu jest zamknięty
- * (`isPlanPurchaseOpen()`): cennik `/pricing` i wybór planu przy rejestracji
- * mówią to samo — w pilotażu nie pobieramy opłat (regulamin pkt 12.2).
+ * (`isPlanPurchaseOpen()`): cennik `/pricing` (PricingPlans), sekcja cennika
+ * strony głównej (DlaSalonowPricing) i trzy kroki rejestracji (StepPlanSelection,
+ * StepAccountDetails, StepConfirmation) mówią to samo — w pilotażu nie
+ * pobieramy opłat (regulamin pkt 12.2).
  */
 export const PURCHASE_CLOSED_NO_CHARGE_TEXT =
   "Zakup planu nie jest jeszcze dostępny. Nie pobieramy żadnych opłat.";
