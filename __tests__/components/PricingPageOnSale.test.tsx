@@ -136,10 +136,10 @@ afterEach(() => {
 });
 
 describe("PricingPage — SOLD_PLAN_SLUG z modułu", () => {
-  it('plan-price = "49 zł/miesiąc*"; na stronie brak tekstu pasującego do /49 PLN|149/', async () => {
+  it('plan-price = "49 zł/miesiąc* netto"; na stronie brak tekstu pasującego do /49 PLN|149/', async () => {
     render(<PricingPage />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc*");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("49 zł/miesiąc* netto");
     expect(document.body.textContent).not.toMatch(/49 PLN|149/);
     expect(screen.queryAllByText(/49 PLN|149/)).toHaveLength(0);
   });
@@ -209,10 +209,10 @@ describe('PricingPage — SOLD_PLAN_SLUG przełączony na "pro"', () => {
     hoisted.soldPlanSlug.current = hoisted.soldPlanSlug.real;
   });
 
-  it('karta pokazuje nazwę "Pro", plan-price = "149 zł/miesiąc*" i przypis "*ceny netto"', async () => {
+  it('karta pokazuje nazwę "Pro", plan-price = "149 zł/miesiąc* netto" i przypis "*ceny netto"', async () => {
     render(<PricingPage />);
 
-    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc*");
+    expect((await screen.findByTestId("plan-price")).textContent).toBe("149 zł/miesiąc* netto");
     expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
     expect(screen.getByText("Pro")).toBeInTheDocument();
     expect(screen.queryByText("Basic")).not.toBeInTheDocument();

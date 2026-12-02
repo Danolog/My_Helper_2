@@ -434,9 +434,9 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/name:\s*["'`][^"'`]+["'`],\s*basic:/);
     });
 
-    it("cennik woła planPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
+    it("cennik renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/pricing/page.tsx");
-      expect(source).toMatch(/\bplanPriceHeadline\(/);
+      expect(source).toMatch(/<PlanPriceHeadline\b/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
@@ -445,9 +445,9 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/\bPro\b|["']pro["']|\bAI\b|asystent/i);
     });
 
-    it("sekcja cennika /dla-salonow woła planPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
+    it("sekcja cennika /dla-salonow renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
-      expect(source).toMatch(/\bplanPriceHeadline\(/);
+      expect(source).toMatch(/<PlanPriceHeadline\b/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
@@ -517,7 +517,7 @@ describe("cena netto na kartach planu", () => {
     },
   };
 
-  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji i w panelu subskrypcji", () => {
+  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji, w oknie tworzenia salonu i w panelu subskrypcji", () => {
     expect(headlineFiles).toEqual(
       expect.arrayContaining([
         join("src", "app", "(site)", "pricing", "page.tsx"),
@@ -525,6 +525,7 @@ describe("cena netto na kartach planu", () => {
         join("src", "components", "auth", "_components", "StepPlanSelection.tsx"),
         join("src", "components", "auth", "_components", "StepAccountDetails.tsx"),
         join("src", "components", "auth", "_components", "StepConfirmation.tsx"),
+        join("src", "components", "dashboard", "create-salon-prompt.tsx"),
         join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
         join(SUBSCRIPTION_DIR, "trial-notice.tsx"),
         join(SUBSCRIPTION_DIR, "plan-actions.tsx"),
@@ -568,12 +569,17 @@ describe("cena netto na kartach planu", () => {
   });
 
   // „PLN / mies.” i „zł / mies.” to stary format ceny, często bez „netto”.
-  // Wyjątek: priceLabel w constants.ts (cena w create-salon-prompt), do
-  // usunięcia, gdy ten ekran przejdzie na PlanPriceHeadline.
-  it("w src nie ma ceny w formacie „PLN / mies.” ani „zł / mies.” (poza constants.ts)", () => {
+  it("w src nie ma ceny w formacie „PLN / mies.” ani „zł / mies.”", () => {
+    const offenders = sourceFiles.filter((f) => /(?:PLN|zł)\s*\/\s*mies\b/.test(code(f)));
+    expect(offenders).toEqual([]);
+  });
+
+  // Kwota z wyrażenia i dopisany ukośnik („{kwota} / mies.”, „{x}/miesiąc”)
+  // omija regułę wyżej, bo przed ukośnikiem nie stoi „PLN” ani „zł”. W
+  // interfejsie cenę miesięczną składa tylko PlanPriceHeadline.
+  it("w plikach .tsx „/ mies.” i „/miesiąc” stoją tylko w PlanPriceHeadline", () => {
     const offenders = sourceFiles.filter(
-      (f) =>
-        f !== join("src", "lib", "constants.ts") && /(?:PLN|zł)\s*\/\s*mies\b/.test(code(f))
+      (f) => f.endsWith(".tsx") && f !== COMPONENT_FILE && /\/\s*mies(?:\.|iąc)/.test(code(f))
     );
     expect(offenders).toEqual([]);
   });
