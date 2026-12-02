@@ -201,7 +201,7 @@ suite("dane salonu dla AI przez forSalon — prawdziwy Postgres", () => {
   it("checkAIBudget(A): koszt i obrazy tylko z wierszy A", async () => {
     const result = await checkAIBudget(ids.salonA, "image");
 
-    expect(result.usage).toEqual({ totalCostUSD: 0.05, imageCount: 5 });
+    expect(result.usage).toEqual({ totalCostUSD: 0.05, imageCount: 5, cheapCallCount: 0 });
     expect(result.allowed).toBe(true);
   });
 
