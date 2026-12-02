@@ -21,6 +21,7 @@
 import { eq, and, gte, count } from "drizzle-orm";
 import {
   AI_LIMIT_REACHED_CODE,
+  AI_MONTHLY_LIMIT_REACHED_MESSAGE,
   aiCallLimitReachedMessage,
   isCheapAIFeature,
   isFreeAIFeature,
@@ -142,8 +143,9 @@ export type AIBudgetOptions = {
 export type AIBudgetCheck = {
   allowed: boolean;
   /**
-   * `AI_LIMIT_REACHED`, gdy odmowa wynika z limitu wywołań planu (Basic);
-   * brak przy budżecie USD i limicie obrazów (bramka: `AI_BUDGET_EXCEEDED`).
+   * `AI_LIMIT_REACHED`, gdy odmowa wynika z limitu planu z limitem wywołań
+   * (Basic: limit wywołań albo sufit USD); brak przy budżecie USD planu bez
+   * limitu wywołań i przy limicie obrazów (bramka: `AI_BUDGET_EXCEEDED`).
    */
   code?: typeof AI_LIMIT_REACHED_CODE;
   /** Human-readable (PL) reason when not allowed */
@@ -205,8 +207,8 @@ export function getPlanAIBudgetLimits(planLimits: PlanAILimits): AIBudgetLimits 
  *
  * Limit wywołań Basic dotyczy tylko funkcji z `CHEAP_AI_FEATURES`; wywołanie
  * liczy się, gdy zostało zapisane (`trackAIUsage` po udanej odpowiedzi
- * modelu). Równoległe wywołania mogą przekroczyć limit o kilka — ogranicza to
- * limit zapytań na minutę w bramce.
+ * modelu). Równoległe wywołania mogą przekroczyć limit najwyżej o tyle, ile
+ * przepuści limit zapytań na minutę w bramce (`aiRateLimit`, dziś ~30/min).
  *
  * Fail-closed: on a DB error (or an empty salonId) the check returns
  * `allowed: false, unavailable: true` (with a warning logged). Usage that
@@ -318,6 +320,17 @@ export async function checkAIBudget(
   // sprawdza — inaczej Basic po 100 wywołaniach (= sufit 3 USD) traciłby też
   // poprawianie zdjęć.
   if (!isFreeAIFeature(options.feature) && usage.totalCostUSD >= budget.monthlyBudgetUSD) {
+    // Plan z limitem wywołań (Basic): sufit USD nie jest komunikowany salonowi,
+    // odmowa wygląda jak wykorzystany limit miesięczny.
+    if (budget.monthlyCallLimit !== undefined) {
+      return {
+        allowed: false,
+        code: AI_LIMIT_REACHED_CODE,
+        reason: AI_MONTHLY_LIMIT_REACHED_MESSAGE,
+        usage,
+        budget,
+      };
+    }
     return {
       allowed: false,
       reason: `Miesieczny budzet AI zostal wyczerpany (${usage.totalCostUSD.toFixed(2)} / ${budget.monthlyBudgetUSD} USD). Limit odnowi sie na poczatku nastepnego miesiaca.`,

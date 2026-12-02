@@ -119,7 +119,16 @@ export const AI_PRO_ONLY_MESSAGE =
   "Ta funkcja AI jest dostępna w planie Pro. W planie Basic AI obejmuje wyszukiwanie, opisy usług i podpisy zdjęć.";
 
 /** Komunikat 403 `AI_DISABLED`, gdy AI jest wyłączone dla wszystkich planów. */
-export const AI_DISABLED_MESSAGE = "Funkcje AI są chwilowo wyłączone. Spróbuj ponownie później.";
+export const AI_DISABLED_MESSAGE = "Funkcje AI są obecnie wyłączone.";
+
+/**
+ * Komunikat 429 `AI_LIMIT_REACHED`, gdy salon z limitem wywołań (Basic) trafi
+ * na sufit USD planu przed limitem wywołań — np. po zmianie z Pro na Basic w
+ * trakcie miesiąca droższe wiersze z Pro wchodzą do sumy. Sufit USD Basic nie
+ * jest komunikowany salonowi, więc bez kwoty.
+ */
+export const AI_MONTHLY_LIMIT_REACHED_MESSAGE =
+  "Wykorzystano miesięczny limit AI. Limit odnowi się 1. dnia miesiąca. Pełne AI bez tego limitu w planie Pro.";
 
 /** Komunikat 429 `AI_LIMIT_REACHED` po wykorzystaniu limitu wywołań Basic. */
 export function aiCallLimitReachedMessage(limit: number): string {

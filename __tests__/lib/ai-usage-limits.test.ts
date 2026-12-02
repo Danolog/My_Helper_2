@@ -41,7 +41,11 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
-import { PLAN_AI_LIMITS, aiCallLimitReachedMessage } from "@/lib/ai/plan-ai-limits";
+import {
+  AI_MONTHLY_LIMIT_REACHED_MESSAGE,
+  PLAN_AI_LIMITS,
+  aiCallLimitReachedMessage,
+} from "@/lib/ai/plan-ai-limits";
 import { CHAT_PROVIDER_ID } from "@/lib/ai/provider-id";
 import {
   checkAIBudget,
@@ -364,14 +368,56 @@ describe("checkAIBudget — Basic: limit wywołań tanich funkcji", () => {
     expect(paid.allowed).toBe(false);
   });
 
-  it("sufit USD Basic (3 USD) działa jako bezpiecznik niezależnie od licznika", async () => {
+  it("sufit USD Basic (3 USD) działa jako bezpiecznik niezależnie od licznika, bez kwoty w komunikacie", async () => {
     // 100 wywołań funkcji spoza listy po 0,03 USD = 3 USD (np. błąd klasyfikacji).
     mockUsageRows([vertexRows("business_chat", 100)]);
     const result = await checkAIBudget(SALON_ID, { plan: "basic", feature: "search" });
     expect(result.allowed).toBe(false);
-    expect(result.code).toBeUndefined();
-    expect(result.reason).toContain("budzet");
+    expect(result.code).toBe("AI_LIMIT_REACHED");
+    expect(result.reason).toBe(AI_MONTHLY_LIMIT_REACHED_MESSAGE);
+    expect(result.reason).not.toMatch(/USD|\$|\d+[.,]\d{2}/);
     expect(result.budget.monthlyBudgetUSD).toBe(3);
+  });
+});
+
+describe("checkAIBudget — zmiana planu w trakcie miesiąca", () => {
+  beforeEach(() => vi.stubEnv("AI_MONTHLY_BUDGET_USD", ""));
+
+  it("Pro→Basic: koszt z Pro ≥ 3 USD przy 40 tanich wywołaniach → AI_LIMIT_REACHED bez kwoty USD", async () => {
+    // Wiersze z części miesiąca w Pro: 70 × 0,03 (czat) + 40 × 0,03 (tanie) = 3,30 USD.
+    mockUsageRows([vertexRows("business_chat", 70), vertexRows("search", 40)]);
+    const result = await checkAIBudget(SALON_ID, { plan: "basic", feature: "search", op: "text" });
+    expect(result.usage.cheapCallCount).toBe(40);
+    expect(result.usage.totalCostUSD).toBe(3.3);
+    expect(result.allowed).toBe(false);
+    expect(result.unavailable).toBeUndefined();
+    expect(result.code).toBe("AI_LIMIT_REACHED");
+    expect(result.reason).toBe(AI_MONTHLY_LIMIT_REACHED_MESSAGE);
+    expect(result.reason).not.toContain("USD");
+    // Ten sam stan zużycia w Pro: w budżecie 8 USD.
+    expect((await checkAIBudget(SALON_ID, { plan: "pro", feature: "search", op: "text" })).allowed).toBe(true);
+  });
+
+  it("Basic→Pro: 100 tanich wywołań (3 USD) → Pro przepuszcza do 8 USD", async () => {
+    mockUsageRows([vertexRows("search", 100)]);
+    const basic = await checkAIBudget(SALON_ID, { plan: "basic", feature: "search", op: "text" });
+    expect(basic.allowed).toBe(false);
+    expect(basic.code).toBe("AI_LIMIT_REACHED");
+
+    const pro = await checkAIBudget(SALON_ID, { plan: "pro", feature: "search", op: "text" });
+    expect(pro.usage.totalCostUSD).toBe(3);
+    expect(pro.allowed).toBe(true);
+    expect(
+      (await checkAIBudget(SALON_ID, { plan: "pro", feature: "business_chat", op: "text" })).allowed,
+    ).toBe(true);
+
+    // 100 + 166 wywołań = 266 × 0,03 = 7,98 USD → wolno; 267 = 8,01 USD → odmowa budżetu Pro.
+    mockUsageRows([vertexRows("search", 100), vertexRows("business_chat", 166)]);
+    expect((await checkAIBudget(SALON_ID, { plan: "pro", feature: "search" })).allowed).toBe(true);
+    mockUsageRows([vertexRows("search", 100), vertexRows("business_chat", 167)]);
+    const over = await checkAIBudget(SALON_ID, { plan: "pro", feature: "search" });
+    expect(over.allowed).toBe(false);
+    expect(over.code).toBeUndefined();
   });
 });
 
