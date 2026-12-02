@@ -75,6 +75,15 @@ export const ALREADY_CANCELLED_TOAST_DESCRIPTION =
 /** 8: powiadomienie o odwołaniu nie dotarło do klienta żadnym kanałem. */
 export const CLIENT_NOT_NOTIFIED_TEXT = "Klient nie otrzymał powiadomienia o odwołaniu — zadzwoń do niego.";
 
+/**
+ * 8b: tryb „SMS z telefonu salonu”, aplikacja nie powiadomiła klienta —
+ * zamiast „zadzwoń” salon ma wysłać SMS ze swojego telefonu. Tekst mówi
+ * wprost, że klient nie dostał powiadomienia, i nie sugeruje, że wiadomość
+ * wysyła MyHelper.
+ */
+export const CLIENT_SMS_FROM_PHONE_HINT =
+  "Klient nie otrzymał powiadomienia o odwołaniu — wyślij mu SMS ze swojego telefonu.";
+
 /** 8a: salon zaznaczył „Powiadom”, ale wizyta już się zaczęła — trasa nic nie wysłała. */
 export const CLIENT_NOT_NOTIFIED_STARTED_TEXT = "Wizyta już się zaczęła — powiadomienia nie wysłano.";
 
@@ -109,6 +118,15 @@ export type CancelToast =
   | { kind: "warning"; title: string; description: string; duration: number; closeButton: true }
   | { kind: "success"; title: string; description?: string };
 
+/** Kontekst okna odwołania, którego nie ma w odpowiedzi API. */
+export interface SalonCancelToastOptions {
+  /**
+   * Czy obok pokaże się okienko „SMS z telefonu salonu” (wynik `followUpSms`
+   * w oknie odwołania — liczony raz, tu tylko przekazany).
+   */
+  smsFromPhone?: boolean;
+}
+
 /** Zdania opisu w kolejności; puste pomijane. */
 function joinSentences(...parts: Array<string | undefined>): string | undefined {
   const text = parts.filter(Boolean).join(" ");
@@ -120,8 +138,14 @@ function joinSentences(...parts: Array<string | undefined>): string | undefined 
  * zawsze krzyżyk (`closeButton`) — inaczej nie da się go zamknąć. Nieudany zwrot — błąd bez
  * auto-zamknięcia; powiadomienie, które nie dotarło — ostrzeżenie bez
  * auto-zamknięcia (salon musi zadzwonić); w obu opis wyniku powiadomienia.
+ * Wyjątek: w trybie „SMS z telefonu salonu”, gdy kanał SMS aplikacji był
+ * pominięty (nie: nieudany), zwykły sukces z odesłaniem do okienka SMS —
+ * zamiast dwóch sprzecznych komunikatów naraz.
  */
-export function salonCancelToast(details: SalonCancellationDetails | undefined): CancelToast {
+export function salonCancelToast(
+  details: SalonCancellationDetails | undefined,
+  options: SalonCancelToastOptions = {}
+): CancelToast {
   const amount = details?.refund?.amount ?? details?.depositAmount ?? 0;
   const notification = details?.clientNotification;
   const notificationText = cancellationNotificationDescription(notification);
@@ -140,6 +164,13 @@ export function salonCancelToast(details: SalonCancellationDetails | undefined):
     details?.depositVariant === "online" && details.depositRefunded ? cancelledToastRefundDescription(amount) : undefined;
   // Wizyta już trwała: nikt nie próbował wysłać, więc to informacja, nie ostrzeżenie „zadzwoń”.
   if (notification && !notification.notified && notification.reason !== "appointment_started") {
+    if (options.smsFromPhone && notification.sms === "skipped") {
+      return {
+        kind: "success",
+        title: CANCELLED_TOAST_TITLE,
+        description: joinSentences(refundText, CLIENT_SMS_FROM_PHONE_HINT)!,
+      };
+    }
     return {
       kind: "warning",
       title: CANCELLED_TOAST_TITLE,

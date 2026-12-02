@@ -18,6 +18,7 @@ import {
   CANCEL_NOTIFY_LABEL,
   CANCELLED_TOAST_TITLE,
   CLIENT_NOT_NOTIFIED_TEXT,
+  CLIENT_SMS_FROM_PHONE_HINT,
   REFUND_FAILED_TOAST_TITLE,
   cancelDialogBodyManual,
   cancelDialogBodyOnline,
@@ -511,6 +512,48 @@ describe("CancelAppointmentDialog — SMS z telefonu salonu po odwołaniu", () =
     smsModeBody = { success: true, data: { smsMode: "off" } };
     await cancelWith(cancelInfo(NO_DEPOSIT, PHONE));
     expect(toastSuccess).toHaveBeenCalledTimes(1);
+    expect(toastPlain).not.toHaveBeenCalled();
+  });
+
+  const NOT_NOTIFIED_DELETE = {
+    success: true,
+    cancellationDetails: {
+      depositAmount: 0,
+      depositVariant: "none",
+      clientNotified: false,
+      clientNotification: { notified: false, sms: "skipped", push: "skipped" },
+    },
+  };
+
+  it("tryb phone + powiadomienie nie dotarło → sukces z odesłaniem do okienka SMS, bez ostrzeżenia „zadzwoń”", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE), NOT_NOTIFIED_DELETE);
+
+    expect(toastSuccess).toHaveBeenCalledWith(CANCELLED_TOAST_TITLE, { description: CLIENT_SMS_FROM_PHONE_HINT });
+    expect(toastWarning).not.toHaveBeenCalled();
+    expect(toastPlain).toHaveBeenCalledTimes(1);
+    expect(toastPlain.mock.calls[0]![0]).toBe(SMS_FROM_PHONE_TEXTS.cancelledToastTitle);
+  });
+
+  it("tryb off + powiadomienie nie dotarło → ostrzeżenie „zadzwoń” jak dotąd, bez komunikatu SMS", async () => {
+    smsModeBody = { success: true, data: { smsMode: "off" } };
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE), NOT_NOTIFIED_DELETE);
+
+    expect(toastWarning).toHaveBeenCalledWith(CANCELLED_TOAST_TITLE, {
+      description: CLIENT_NOT_NOTIFIED_TEXT,
+      duration: Infinity,
+      closeButton: true,
+    });
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(toastPlain).not.toHaveBeenCalled();
+  });
+
+  it("tryb phone, wizyta z minionym terminem (bez okienka SMS) + nie dotarło → ostrzeżenie „zadzwoń”", async () => {
+    smsModeBody = SMS_PHONE_MODE;
+    await cancelWith(cancelInfo(NO_DEPOSIT, PHONE, { startTime: "2020-01-07T09:00:00Z", isPast: true }), NOT_NOTIFIED_DELETE);
+
+    expect(toastWarning).toHaveBeenCalledTimes(1);
+    expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastPlain).not.toHaveBeenCalled();
   });
 
