@@ -224,6 +224,8 @@ describe("POST /api/ai/search", () => {
     expect(status).toBe(401);
     expect(body.error).toBe("Unauthorized");
     expect(model.doGenerateCalls).toHaveLength(0);
+    // Tania funkcja: bramka dostaje nazwę z AI_FEATURE (Basic, licznik wywołań).
+    expect(mockRequireProAI).toHaveBeenCalledWith({ feature: "search" });
   });
 
   it("should return 403 when not on Pro plan", async () => {

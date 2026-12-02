@@ -278,10 +278,16 @@ describe("POST /api/ai/image/enhance — GCS (C2b): odczyt przez SDK, bez fetch"
 });
 
 describe("POST /api/ai/image/enhance — bramka planu", () => {
-  it("bez Pro -> odpowiedź bramki, bez fetch", async () => {
+  it("bez dostępu do AI -> odpowiedź bramki, bez fetch", async () => {
     mockRequireProAI.mockResolvedValueOnce(Response.json({ error: "Pro" }, { status: 403 }));
     const res = await POST(req(GALLERY_BLOB_URL));
     expect(res.status).toBe(403);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("bramka dostaje funkcję bez kosztu image_enhance (Basic i Pro, poza limitem wywołań)", async () => {
+    mockRequireProAI.mockResolvedValueOnce(Response.json({ error: "x" }, { status: 401 }));
+    await POST(req(GALLERY_BLOB_URL));
+    expect(mockRequireProAI).toHaveBeenCalledWith({ feature: "image_enhance" });
   });
 });

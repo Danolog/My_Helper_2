@@ -1,7 +1,8 @@
 /**
  * Strażnik bramki tras AI (statyczny odczyt źródeł, wzorzec frozen-routes-guard).
  *
- * 1. Każda trasa pod src/app/api/ai/** woła requireProAI( albo requireProPlan(.
+ * 1. Każda trasa pod src/app/api/ai/** woła requireProAI(, requireProPlan(
+ *    albo requireAIAccess( (odczyt własnego zużycia, poziom free).
  * 2. Każda trasa w src/app/api/**, która woła model, woła requireProAI(
  *    (requireProPlan nie wystarcza — bez limitu zapytań i budżetu).
  * 3. Żadna trasa nie woła isProPlan( bezpośrednio.
@@ -12,10 +13,12 @@
  *    zgadza się z funkcją, którą trasa podaje bramce. Nowa trasa AI bez wpisu
  *    czerwieni test; w działaniu i tak jest tylko dla Pro (deny by default).
  *    Forma wywołania bramki, której strażnik nie umie odczytać, czerwieni test.
- *    Trasa poziomu `free` nie woła modelu i nie zapisuje zużycia.
+ *    Trasa poziomu `free` nie woła modelu, nie zapisuje zużycia i importuje
+ *    tylko moduły z białej listy `FREE_TIER_IMPORTS`; moduły `@/lib/ai/*`
+ *    z tej listy (razem z tym, co importują z `@/lib/ai`) też nie wołają modelu.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import { describe, it, expect } from "vitest";
 import {
@@ -48,6 +51,7 @@ export const MODEL_CALL =
   /\b(generateText|streamText|generateObject|streamObject|generateImage|streamBusinessChat|createAIClient|createOpenRouter|getChatModel)\s*\(|\bfrom\s*["'`](ai|@openrouter\/ai-sdk-provider|@google\/genai|@ai-sdk\/[^"'`]+)["'`]/;
 const REQUIRE_PRO_AI = /\brequireProAI\s*\(/;
 const REQUIRE_PRO_PLAN = /\brequireProPlan\s*\(/;
+const REQUIRE_AI_ACCESS = /\brequireAIAccess\s*\(/;
 const IS_PRO_PLAN = /\bisProPlan\s*\(/;
 const TRACK_USAGE = /\btrackAIUsage\s*\(/;
 const FROZEN_GUARD = /\bfrozenModuleResponse\s*\(/;
@@ -86,8 +90,9 @@ const isCron = (p: string) => p in CRON_EXCEPTIONS;
 
 /**
  * Poziom trasy w bramce: `cheap` — Basic i Pro, liczona do limitu wywołań
- * Basic; `free` — Basic i Pro, bez kosztu modelu, poza limitem; `full` —
- * tylko Pro (bramka bez funkcji albo z funkcją spoza list).
+ * Basic; `free` — Basic i Pro, bez kosztu modelu, poza limitem (funkcja
+ * z `FREE_AI_FEATURES` albo `requireAIAccess()`); `full` — tylko Pro
+ * (bramka bez funkcji albo z funkcją spoza list).
  */
 type RouteTier = "cheap" | "free" | "full";
 
@@ -96,9 +101,9 @@ type RouteTier = "cheap" | "free" | "full";
  * trasy to zmiana tego, za co salon płaci: wpis tutaj i funkcja podana bramce
  * (`requireProAI({ feature: AI_FEATURE })`) muszą się zgadzać.
  *
- * Trasy tanich funkcji (wyszukiwanie, opis usługi, podpis zdjęcia) i
- * poprawianie zdjęcia przejdą na `cheap` / `free` razem z podaniem funkcji
- * bramce — do tego czasu są, jak każda trasa bez funkcji, tylko dla Pro.
+ * Basic: trzy tanie funkcje (wyszukiwanie, opis usługi, podpis zdjęcia) —
+ * `cheap`; poprawianie zdjęcia (sharp) i odczyt własnego zużycia — `free`.
+ * Reszta — `full`.
  */
 const AI_ROUTE_TIERS: Record<string, RouteTier> = {
   "src/app/api/ai/appointments/auto-summary/route.ts": "full",
@@ -110,17 +115,17 @@ const AI_ROUTE_TIERS: Record<string, RouteTier> = {
   "src/app/api/ai/business/suggestions/route.ts": "full",
   "src/app/api/ai/business/trends/route.ts": "full",
   "src/app/api/ai/business/weekly-recommendations/route.ts": "full",
-  "src/app/api/ai/content/generate-description/route.ts": "full",
+  "src/app/api/ai/content/generate-description/route.ts": "cheap",
   "src/app/api/ai/content/generate-review-response/route.ts": "full",
   "src/app/api/ai/content/newsletter/route.ts": "full",
-  "src/app/api/ai/content/photo-caption/route.ts": "full",
+  "src/app/api/ai/content/photo-caption/route.ts": "cheap",
   "src/app/api/ai/image/banner/route.ts": "full",
-  "src/app/api/ai/image/enhance/route.ts": "full",
+  "src/app/api/ai/image/enhance/route.ts": "free",
   "src/app/api/ai/image/generate/route.ts": "full",
   "src/app/api/ai/image/service-illustration/route.ts": "full",
   "src/app/api/ai/notifications/personalize/route.ts": "full",
-  "src/app/api/ai/search/route.ts": "full",
-  "src/app/api/ai/usage/route.ts": "full",
+  "src/app/api/ai/search/route.ts": "cheap",
+  "src/app/api/ai/usage/route.ts": "free",
 };
 
 /** Błąd odczytu bramki: forma wywołania, której strażnik nie umie ocenić. */
@@ -246,26 +251,60 @@ function featureConst(code: string, name: string): string {
   return init.text;
 }
 
+/** Bramki, od których zależy poziom trasy (Basic dostaje więcej niż „Pro”). */
+const LEVEL_GATES = ["requireProAI", "requireAIAccess"] as const;
+
 /**
- * Import bramki tylko jako `{ requireProAI }` (albo `import * as …`). Alias
- * (`requireProAI as gate`), import domyślny i `import … = require` rzucają
- * błąd: wywołanie przez inną nazwę nie trafia do odczytu poziomu.
+ * Import bramki tylko jako `{ requireProAI }` / `{ requireAIAccess }` (albo
+ * `import * as …`). Alias (`requireProAI as gate`), import domyślny
+ * i `import … = require` rzucają błąd: wywołanie przez inną nazwę nie trafia
+ * do odczytu poziomu.
  */
 function assertPlainGateImport(code: string): void {
   const visit = (node: ts.Node) => {
-    if (ts.isImportSpecifier(node)) {
-      const names = [node.propertyName?.text, node.name.text];
-      if (names.includes("requireProAI") && (node.propertyName || node.name.text !== "requireProAI")) {
-        throw new GateReadError("import requireProAI z aliasem");
+    for (const gate of LEVEL_GATES) {
+      if (ts.isImportSpecifier(node)) {
+        const names = [node.propertyName?.text, node.name.text];
+        if (names.includes(gate) && (node.propertyName || node.name.text !== gate)) {
+          throw new GateReadError(`import ${gate} z aliasem`);
+        }
+      } else if (ts.isImportClause(node) && node.name?.text === gate) {
+        throw new GateReadError(`domyślny import ${gate}`);
+      } else if (ts.isImportEqualsDeclaration(node) && node.name.text === gate) {
+        throw new GateReadError(`import ${gate} = require(…)`);
       }
-    } else if (ts.isImportClause(node) && node.name?.text === "requireProAI") {
-      throw new GateReadError("domyślny import requireProAI");
-    } else if (ts.isImportEqualsDeclaration(node) && node.name.text === "requireProAI") {
-      throw new GateReadError("import requireProAI = require(…)");
     }
     ts.forEachChild(node, visit);
   };
   visit(parse(code));
+}
+
+/** Kod bez deklaracji importu z nawiasami (nazwy w imporcie to nie użycia). */
+function withoutImports(code: string): string {
+  return code.replace(
+    /\bimport\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{[^}]*\}\s*from\s*["'][^"']+["'];?/g,
+    "",
+  );
+}
+
+/**
+ * Liczba wywołań `requireAIAccess()` (Basic i Pro bez limitów). Dozwolona
+ * jest tylko forma bez argumentów, jako jedyna bramka w pliku: inne użycie
+ * nazwy (alias, przekazanie dalej) albo obok innej bramki rzuca błąd, bo
+ * tabela mówiłaby „Pro” albo „free” dla trasy, w której Basic dostaje inny
+ * zakres.
+ */
+export function aiAccessCalls(code: string): number {
+  assertPlainGateImport(code);
+  const refs = withoutImports(code).match(/\brequireAIAccess\b/g)?.length ?? 0;
+  const calls = code.match(/\brequireAIAccess\s*\(\s*\)/g)?.length ?? 0;
+  if (refs !== calls) {
+    throw new GateReadError("requireAIAccess użyte inaczej niż przez wywołanie bez argumentów");
+  }
+  if (calls > 0 && (REQUIRE_PRO_AI.test(code) || REQUIRE_PRO_PLAN.test(code))) {
+    throw new GateReadError("requireAIAccess razem z inną bramką w jednym pliku");
+  }
+  return calls;
 }
 
 /**
@@ -281,11 +320,7 @@ function assertPlainGateImport(code: string): void {
  */
 export function gateFeatures(code: string): (string | null)[] {
   assertPlainGateImport(code);
-  const withoutImports = code.replace(
-    /\bimport\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{[^}]*\}\s*from\s*["'][^"']+["'];?/g,
-    "",
-  );
-  const refs = withoutImports.match(/\brequireProAI\b/g)?.length ?? 0;
+  const refs = withoutImports(code).match(/\brequireProAI\b/g)?.length ?? 0;
   const calls = [...code.matchAll(/\brequireProAI\s*\(/g)];
   if (refs !== calls.length) {
     throw new GateReadError("requireProAI użyte inaczej niż przez bezpośrednie wywołanie");
@@ -321,6 +356,8 @@ export function gateFeatures(code: string): (string | null)[] {
 /** Poziom trasy z jej kodu: najwyższy wymagany przez którekolwiek wywołanie bramki. */
 export function routeTier(code: string): RouteTier {
   const features = gateFeatures(code);
+  // requireAIAccess() — jedyna bramka w pliku (aiAccessCalls) → free.
+  if (aiAccessCalls(code) > 0) return "free";
   // Brak bramki, wywołanie bez funkcji albo requireProPlan → Pro.
   if (REQUIRE_PRO_PLAN.test(code) || features.length === 0) return "full";
   if (features.some((f) => f === null)) return "full";
@@ -331,15 +368,112 @@ export function routeTier(code: string): RouteTier {
 }
 
 /**
+ * Biała lista importów tras poziomu `free` (z powodem). Model może się kryć
+ * w module pomocniczym, więc sam kod trasy nie wystarcza: trasa `free`
+ * importuje tylko stąd, a import względny albo spoza listy czerwieni test.
+ * Moduły `@/lib/ai/*` z listy sprawdza osobny test (bez modelu, także
+ * w tym, co importują z `@/lib/ai`).
+ */
+const FREE_TIER_IMPORTS: Record<string, string> = {
+  sharp: "obróbka zdjęcia na serwerze, bez modelu",
+  zod: "walidacja żądania",
+  "drizzle-orm": "odczyt zużycia z bazy",
+  "@/lib/ai/helpers": "bramka (re-eksport z gate)",
+  "@/lib/ai/gate": "bramka",
+  "@/lib/ai/plan-ai-limits": "limity planu",
+  "@/lib/ai/usage-limits": "zużycie miesiąca i budżet planu",
+  "@/lib/ai/provider-id": "nazwa dostawcy w kluczu kosztu",
+  "@/lib/logger": "logi błędów trasy",
+  "@/lib/safe-error": "nazwa i kod błędu do logu",
+  "@/lib/own-upload-image": "odczyt zdjęcia z magazynu salonu",
+  "@/lib/storage": "zapis poprawionego zdjęcia",
+  "@/lib/schema": "tabela zużycia",
+  "@/lib/server/repository": "odczyt w zasięgu salonu (forSalon)",
+};
+
+/** Moduły, które kod importuje: import / export … from / import() / require(). */
+export function importSpecifiers(code: string): string[] {
+  const out: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      out.push(node.moduleSpecifier.text);
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteral(node.moduleReference.expression)
+    ) {
+      out.push(node.moduleReference.expression.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
+      const [arg] = node.arguments;
+      out.push(arg && ts.isStringLiteral(arg) ? arg.text : "<wyrażenie>");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(code));
+  return out;
+}
+
+/**
  * Poziom `free` to „bez kosztu modelu”: zwolnienie z limitu wywołań i sufitu
  * USD wynika z nazwy funkcji podanej bramce, więc trasa tego poziomu nie może
- * wołać modelu ani zapisywać zużycia. Zwraca listę naruszeń (pusta = zgodna).
+ * wołać modelu ani zapisywać zużycia, a importuje tylko z `FREE_TIER_IMPORTS`.
+ * Zwraca listę naruszeń (pusta = zgodna).
  */
 export function freeTierViolations(code: string): string[] {
   const out: string[] = [];
   if (MODEL_CALL.test(code) || MODEL_MODULE_IMPORT.test(code)) out.push("woła model");
   if (TRACK_USAGE.test(code)) out.push("zapisuje zużycie (trackAIUsage)");
+  for (const spec of importSpecifiers(code)) {
+    if (!Object.hasOwn(FREE_TIER_IMPORTS, spec)) out.push(`import spoza białej listy: ${spec}`);
+  }
   return out;
+}
+
+const AI_LIB_DIR = join(ROOT, "src", "lib", "ai");
+
+/** Plik modułu `@/lib/ai/…` albo względnego importu z `src/lib/ai`; null poza `src/lib/ai`. */
+function aiLibFile(spec: string, fromDir: string): string | null {
+  let base: string;
+  if (spec.startsWith("@/lib/ai/")) base = join(ROOT, "src", spec.slice(2));
+  else if (spec.startsWith(".")) base = resolve(fromDir, spec);
+  else return null;
+  if (!base.startsWith(AI_LIB_DIR + sep)) return null;
+  for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, "index.ts")]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(`nie znaleziono modułu ${spec} (z ${relative(ROOT, fromDir)})`);
+}
+
+/**
+ * Moduły `src/lib/ai` osiągalne z `entry` przez importy w obrębie `src/lib/ai`,
+ * które wołają albo importują model. Pusta lista = moduł bezpieczny dla `free`.
+ */
+function aiLibModelHits(entry: string): string[] {
+  const start = aiLibFile(entry, ROOT);
+  if (!start) return [];
+  const seen = new Set<string>();
+  const hits: string[] = [];
+  const stack = [start];
+  while (stack.length > 0) {
+    const path = stack.pop()!;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const code = codeOnly(readFileSync(path, "utf8"));
+    if (MODEL_CALL.test(code) || MODEL_MODULE_IMPORT.test(code)) hits.push(relative(ROOT, path));
+    for (const spec of importSpecifiers(code)) {
+      const next = aiLibFile(spec, dirname(path));
+      if (next) stack.push(next);
+    }
+  }
+  return hits;
 }
 
 /** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
@@ -354,9 +488,12 @@ describe("strażnik bramki tras AI", () => {
     expect(MODEL_ROUTES.length).toBeGreaterThan(10);
   });
 
-  it("1. każda trasa pod api/ai/** woła requireProAI albo requireProPlan", () => {
+  it("1. każda trasa pod api/ai/** woła requireProAI, requireProPlan albo requireAIAccess", () => {
     const missing = AI_ROUTES.filter(
-      (r) => !REQUIRE_PRO_AI.test(r.code) && !REQUIRE_PRO_PLAN.test(r.code),
+      (r) =>
+        !REQUIRE_PRO_AI.test(r.code) &&
+        !REQUIRE_PRO_PLAN.test(r.code) &&
+        !REQUIRE_AI_ACCESS.test(r.code),
     ).map((r) => r.path);
     expect(missing).toEqual([]);
   });
@@ -394,6 +531,9 @@ describe("strażnik bramki tras AI", () => {
       expect(MODEL_CALL.test(r!.code)).toBe(true);
       expect(IS_PRO_PLAN.test(r!.code)).toBe(true);
       expect(REQUIRE_PRO_AI.test(r!.code)).toBe(false);
+      // Odmrożenie clientMarketing bez spełnienia warunku z komentarza przy
+      // CRON_EXCEPTIONS czerwieni ten test, zamiast polegać na lekturze.
+      expect(frozenModuleForApiPath(r!.api), r!.api).not.toBeNull();
     });
 
     it.each(Object.keys(FROZEN_NO_TRACK_EXCEPTIONS))(
@@ -552,6 +692,60 @@ describe("strażnik bramki tras AI", () => {
         `const AI_FEATURE = "business_chat";\nasync function g(AI_FEATURE: string) {\n  return requireProAI({ feature: AI_FEATURE });\n}`,
         `const AI_FEATURE = "business_chat";\nexport async function POST() {\n  const AI_FEATURE = "image_enhance";\n  await requireProAI({ feature: AI_FEATURE });\n}`,
         `export async function POST() {\n  const AI_FEATURE = "search";\n  await requireProAI({ feature: AI_FEATURE });\n}`,
+      ]) {
+        expect(() => routeTier(sample), sample).toThrow(GateReadError);
+      }
+    });
+
+    it("biała lista free: moduły @/lib/ai z listy nie wołają modelu (także to, co importują z @/lib/ai)", () => {
+      const aiEntries = Object.keys(FREE_TIER_IMPORTS).filter((spec) => spec.startsWith("@/lib/ai/"));
+      expect(aiEntries.length).toBeGreaterThan(0);
+      const hits = aiEntries.map((spec) => ({ spec, hits: aiLibModelHits(spec) })).filter((x) => x.hits.length > 0);
+      expect(hits).toEqual([]);
+    });
+
+    it("biała lista free: każdy wpis ma powód i jest używany przez trasę free", () => {
+      const byPath = new Map(ROUTES.map((r) => [r.path, r]));
+      const used = new Set(
+        Object.entries(AI_ROUTE_TIERS)
+          .filter(([, tier]) => tier === "free")
+          .flatMap(([path]) => importSpecifiers(byPath.get(path)?.code ?? "")),
+      );
+      for (const [spec, reason] of Object.entries(FREE_TIER_IMPORTS)) {
+        expect(reason.trim().length, spec).toBeGreaterThan(5);
+        expect(used.has(spec), `${spec} — wpis nieużywany, usuń z listy`).toBe(true);
+      }
+    });
+
+    it("kontrola: model ukryty w module pomocniczym albo import względny w trasie free to czerwony test", () => {
+      const enhance = `await requireProAI({ feature: "image_enhance" });\n`;
+      expect(freeTierViolations(`import sharp from "sharp";\n` + enhance)).toEqual([]);
+      for (const sample of [
+        `import { describeImage } from "@/lib/ai/describe";\nawait describeImage(buf);`,
+        `import { getChatModel as m } from "../../../../lib/ai/model";\nconst model = m();`,
+        `import { describeImage } from "./describe";`,
+        `export { describeImage } from "@/lib/ai/describe";`,
+        `const { describeImage } = await import("@/lib/ai/describe");`,
+        `const mod = await import(name);`,
+        `const h = require("@/lib/ai/describe");`,
+      ]) {
+        expect(routeTier(enhance + sample), sample).toBe("free");
+        expect(freeTierViolations(enhance + sample).join("; "), sample).toMatch(/import spoza białej listy/);
+      }
+      // Moduł z modelem jest wykrywany także przechodnio przez import w @/lib/ai.
+      expect(aiLibModelHits("@/lib/ai/model")).not.toEqual([]);
+    });
+
+    it("kontrola: requireAIAccess — tylko wywołanie bez argumentów, jako jedyna bramka", () => {
+      const view = `import { isProAIError, requireAIAccess } from "@/lib/ai/gate";\nconst access = await requireAIAccess();`;
+      expect(routeTier(view)).toBe("free");
+      for (const sample of [
+        `await requireAIAccess({ feature: "business_chat" });`,
+        `const g = requireAIAccess;\nawait g();`,
+        `import { requireAIAccess as gate } from "@/lib/ai/gate";\nawait gate();`,
+        `import requireAIAccess from "@/lib/ai/gate";\nawait requireAIAccess();`,
+        `await requireAIAccess();\nawait requireProAI();`,
+        `await requireAIAccess();\nawait requireProPlan();`,
       ]) {
         expect(() => routeTier(sample), sample).toThrow(GateReadError);
       }

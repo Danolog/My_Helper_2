@@ -143,6 +143,8 @@ describe("POST /api/ai/content/generate-description", () => {
     expect(body.error).toBe("Unauthorized");
     expect(mockGetChatModel).not.toHaveBeenCalled();
     expect(model.doGenerateCalls).toHaveLength(0);
+    // Tania funkcja: bramka dostaje nazwę z AI_FEATURE (Basic, licznik wywołań).
+    expect(mockRequireProAI).toHaveBeenCalledWith({ feature: "generate_description" });
   });
 
   it("should return 403 when the salon plan has no AI", async () => {

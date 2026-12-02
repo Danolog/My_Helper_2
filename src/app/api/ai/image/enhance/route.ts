@@ -6,6 +6,15 @@ import { loadOwnUploadImage } from "@/lib/own-upload-image";
 import { resolveStorageDriver, upload } from "@/lib/storage";
 
 /**
+ * Funkcja AI w bramce: poprawianie zdjęcia biblioteką sharp, bez modelu
+ * i bez kosztu (`FREE_AI_FEATURES`) — Basic i Pro, poza limitem wywołań
+ * i budżetem. Strażnik poziomu `free` (`ai-gate-guard.test.ts`) pilnuje, że
+ * trasa nie woła modelu, nie zapisuje zużycia i importuje tylko moduły
+ * z białej listy.
+ */
+const AI_FEATURE = "image_enhance";
+
+/**
  * Maximum allowed image size for enhancement (10 MB).
  * Larger files are rejected to protect server memory.
  */
@@ -70,8 +79,8 @@ const PRESETS: Record<string, (img: Sharp) => Sharp> = {
 };
 
 export async function POST(req: Request) {
-  // Auth + Pro plan gate
-  const proResult = await requireProAI();
+  // Sesja + salon + poziom AI (Basic i Pro) + limit zapytań na minutę
+  const proResult = await requireProAI({ feature: AI_FEATURE });
   if (isProAIError(proResult)) return proResult;
   const { salonId } = proResult;
 

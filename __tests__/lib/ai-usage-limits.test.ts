@@ -42,6 +42,7 @@ vi.mock("@/lib/logger", () => ({
 
 import { AI_ERROR_MESSAGES } from "@/lib/ai/model";
 import {
+  AI_BUDGET_EXHAUSTED_MESSAGE,
   AI_MONTHLY_LIMIT_REACHED_MESSAGE,
   PLAN_AI_LIMITS,
   aiCallLimitReachedMessage,
@@ -142,7 +143,9 @@ describe("checkAIBudget", () => {
     const result = await checkAIBudget(SALON_ID);
 
     expect(result.allowed).toBe(false);
-    expect(result.reason).toContain("budzet");
+    // Po polsku, bez kwoty i waluty (salon płaci w złotych).
+    expect(result.reason).toBe(AI_BUDGET_EXHAUSTED_MESSAGE);
+    expect(result.reason).not.toMatch(/USD|\$|\d+[.,]\d{2}/);
     expect(result.usage.totalCostUSD).toBe(20);
   });
 
@@ -241,7 +244,21 @@ describe("checkAIBudget", () => {
     // Alert w Cloud Logging filtruje po tym podciągu — nie zmieniać.
     expect(message).toContain("[AI Budget] Failed to compute usage");
     expect(message).toBe("[AI Budget] Failed to compute usage — failing closed");
-    expect(fields).toMatchObject({ salonId: SALON_ID });
+    expect(fields).toMatchObject({ salonId: SALON_ID, errorName: "Error" });
+  });
+
+  it("błąd bazy: w logu sama nazwa i kod błędu, bez treści zapytania i parametrów", async () => {
+    const error = Object.assign(
+      new Error('Failed query: select … where "salon_id" = $1\nparams: salon-secret-param'),
+      { code: "57014" },
+    );
+    mockGroupBy.mockRejectedValue(error);
+
+    await checkAIBudget(SALON_ID, "text");
+
+    const [, fields] = vi.mocked(logger.warn).mock.calls[0]!;
+    expect(fields).toEqual({ errorName: "Error", code: "57014", salonId: SALON_ID });
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/Failed query|params|salon-secret-param/);
   });
 
   it("odmowa wyczerpanego budżetu nie jest oznaczona jako niedostępność", async () => {

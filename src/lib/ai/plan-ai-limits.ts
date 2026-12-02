@@ -114,9 +114,13 @@ export const AI_LIMIT_REACHED_CODE = "AI_LIMIT_REACHED";
 /** Kod odpowiedzi 403, gdy wyłącznik `AI_IN_PLAN` jest zamknięty. */
 export const AI_DISABLED_CODE = "AI_DISABLED";
 
-/** Komunikat 403 `PLAN_UPGRADE_REQUIRED` dla funkcji AI spoza planu Basic. */
+/**
+ * Komunikat 403 `PLAN_UPGRADE_REQUIRED` dla funkcji AI spoza planu Basic.
+ * Wymienia wszystko, co Basic ma: tanie funkcje i poprawianie zdjęć
+ * (`FREE_AI_FEATURES`).
+ */
 export const AI_PRO_ONLY_MESSAGE =
-  "Ta funkcja AI jest dostępna w planie Pro. W planie Basic AI obejmuje wyszukiwanie, opisy usług i podpisy zdjęć.";
+  "Ta funkcja AI jest dostępna w planie Pro. W planie Basic AI obejmuje wyszukiwanie, opisy usług, podpisy zdjęć i poprawianie zdjęć.";
 
 /** Komunikat 403 `AI_DISABLED`, gdy AI jest wyłączone dla wszystkich planów. */
 export const AI_DISABLED_MESSAGE = "Funkcje AI są obecnie wyłączone.";
@@ -129,6 +133,14 @@ export const AI_DISABLED_MESSAGE = "Funkcje AI są obecnie wyłączone.";
  */
 export const AI_MONTHLY_LIMIT_REACHED_MESSAGE =
   "Wykorzystano miesięczny limit AI. Limit odnowi się 1. dnia miesiąca. Pełne AI bez tego limitu w planie Pro.";
+
+/**
+ * Komunikat 429 `AI_BUDGET_EXCEEDED`, gdy plan bez limitu wywołań (Pro)
+ * wykorzysta miesięczny budżet. Salon płaci w złotych, a budżet planu liczymy
+ * w USD z szacunku kosztu — stąd bez kwoty i bez waluty.
+ */
+export const AI_BUDGET_EXHAUSTED_MESSAGE =
+  "Wykorzystano miesięczny budżet AI. Limit odnowi się 1. dnia miesiąca.";
 
 /** Komunikat 429 `AI_LIMIT_REACHED` po wykorzystaniu limitu wywołań Basic. */
 export function aiCallLimitReachedMessage(limit: number): string {
