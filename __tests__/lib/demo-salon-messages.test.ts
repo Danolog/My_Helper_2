@@ -125,8 +125,11 @@ function reminderPush(salonId: string) {
   });
 }
 
+// E-mail do klientki z salonId (jak faktura). Newsletter salonId nie przekazuje,
+// więc tej blokady nie dotyczy: jego strażnik i test są w trasie
+// (__tests__/api/newsletters-send-demo.test.ts).
 function clientEmail(salonId: string) {
-  return sendEmail({ to: GUEST_EMAIL, subject: "Newsletter", html: "<p>Promocja</p>", salonId });
+  return sendEmail({ to: GUEST_EMAIL, subject: "Twoja faktura", html: "<p>Faktura w załączniku</p>", salonId });
 }
 
 describe("isDemoSalon", () => {

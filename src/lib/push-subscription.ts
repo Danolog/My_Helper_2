@@ -1,6 +1,6 @@
 /**
  * Walidacja subskrypcji Web Push (endpoint + klucze) — wspólna dla zapisu
- * (POST /api/push/subscribe) i wysyłki (lib/push.ts, lib/web-push.ts).
+ * (POST /api/push/subscribe) i wysyłki (lib/push.ts).
  *
  * Po co: `web-push` wysyła POST na host i port wzięte z `endpoint`
  * (url.parse + https.request). Bez allowlisty dowolne konto mogło zapisać
