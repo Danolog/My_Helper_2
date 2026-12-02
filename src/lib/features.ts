@@ -316,10 +316,13 @@ export function isPlanPurchaseOpen(): boolean {
 export const AI_IN_PLAN_OPEN_VALUE = "on";
 
 /**
- * Czy funkcje AI są w cenie planu: dostęp dostaje każdy salon, który ma
- * pełny dostęp wg `resolveSalonAccess` (okres próbny, opłacona subskrypcja,
- * okres łaski po nieudanej płatności, do końca okresu po anulowaniu), nie
- * tylko plan Pro. Otwarte wyłącznie przy `AI_IN_PLAN` równym dokładnie "on";
+ * Wyłącznik AI całej aplikacji. Otwarte: salon z pełnym dostępem wg
+ * `resolveSalonAccess` (okres próbny, opłacona subskrypcja, okres łaski po
+ * nieudanej płatności, do końca okresu po anulowaniu) dostaje AI według
+ * poziomu swojego planu (`PLAN_AI_LIMITS` w `src/lib/ai/plan-ai-limits.ts`:
+ * Basic — tanie funkcje z limitem wywołań, Pro — pełne AI z budżetem).
+ * Zamknięte: żaden plan nie ma AI, także Pro.
+ * Otwarte wyłącznie przy `AI_IN_PLAN` równym dokładnie "on";
  * brak, pusta albo inna wartość (także "On", " on", "true") = zamknięte. Zamknięcie jest
  * stanem domyślnym, więc pomyłka w zmiennej nie otwiera AI.
  *
@@ -333,7 +336,7 @@ export const AI_IN_PLAN_OPEN_VALUE = "on";
  *
  * Tylko serwer: w przeglądarce zmiennej nie ma i wynik byłby zawsze false.
  * Interfejs czyta `aiAvailable` z `GET /api/subscriptions/current`.
- * Decyzję o dostępie salonu liczy `aiAvailableFor` w `src/lib/subscription.ts`.
+ * Decyzję o dostępie salonu (poziom AI) liczy `aiAccessFor` w `src/lib/subscription.ts`.
  */
 export function isAIInPlanOpen(): boolean {
   return process.env.AI_IN_PLAN === AI_IN_PLAN_OPEN_VALUE;

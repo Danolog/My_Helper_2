@@ -8,10 +8,21 @@
  * 4. Każda trasa, która woła model, zapisuje zużycie (trackAIUsage().
  * 5. Wyjątki tylko z jawnej listy, z powodem; wpis, który przestał być
  *    potrzebny albo prawdziwy, czerwieni test.
+ * 7. Poziom AI każdej trasy (Basic / Pro) jest w tabeli `AI_ROUTE_TIERS` i
+ *    zgadza się z funkcją, którą trasa podaje bramce. Nowa trasa AI bez wpisu
+ *    czerwieni test; w działaniu i tak jest tylko dla Pro (deny by default).
+ *    Forma wywołania bramki, której strażnik nie umie odczytać, czerwieni test.
+ *    Trasa poziomu `free` nie woła modelu i nie zapisuje zużycia.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 import { describe, it, expect } from "vitest";
+import {
+  CHEAP_AI_FEATURES,
+  isCheapAIFeature,
+  isFreeAIFeature,
+} from "@/lib/ai/plan-ai-limits";
 import { frozenModuleForApiPath } from "@/lib/features";
 
 const ROOT = process.cwd();
@@ -40,6 +51,9 @@ const REQUIRE_PRO_PLAN = /\brequireProPlan\s*\(/;
 const IS_PRO_PLAN = /\bisProPlan\s*\(/;
 const TRACK_USAGE = /\btrackAIUsage\s*\(/;
 const FROZEN_GUARD = /\bfrozenModuleResponse\s*\(/;
+/** Import modułów z klientem modelu (Gemini, Imagen) albo createGoogleAIClient(. */
+const MODEL_MODULE_IMPORT =
+  /\bfrom\s*["'`]@\/lib\/ai\/(model|google-imagen|google-veo|elevenlabs)["'`]|\bcreateGoogleAIClient\s*\(/;
 
 type Route = { path: string; api: string; code: string };
 
@@ -55,6 +69,7 @@ const MODEL_ROUTES = ROUTES.filter((r) => MODEL_CALL.test(r.code));
 /**
  * Crony: bez sesji (CRON_SECRET), plan salonu sprawdzają przez isProPlan(salonId).
  * Zapis zużycia i budżet dla nich — osobna zmiana.
+ * Warunek odmrożenia clientMarketing: oba crony najpierw sprawdzają getSalonAIAccess (flaga AI_IN_PLAN i poziom full) oraz budżet.
  */
 const CRON_EXCEPTIONS: Record<string, string> = {
   "src/app/api/notifications/birthday/route.ts": "cron bez sesji, osobna zmiana",
@@ -68,6 +83,269 @@ const FROZEN_NO_TRACK_EXCEPTIONS: Record<string, string> = {
 };
 
 const isCron = (p: string) => p in CRON_EXCEPTIONS;
+
+/**
+ * Poziom trasy w bramce: `cheap` — Basic i Pro, liczona do limitu wywołań
+ * Basic; `free` — Basic i Pro, bez kosztu modelu, poza limitem; `full` —
+ * tylko Pro (bramka bez funkcji albo z funkcją spoza list).
+ */
+type RouteTier = "cheap" | "free" | "full";
+
+/**
+ * Tabela poziomów tras AI — przegląd przy każdej nowej trasie. Zmiana poziomu
+ * trasy to zmiana tego, za co salon płaci: wpis tutaj i funkcja podana bramce
+ * (`requireProAI({ feature: AI_FEATURE })`) muszą się zgadzać.
+ *
+ * Trasy tanich funkcji (wyszukiwanie, opis usługi, podpis zdjęcia) i
+ * poprawianie zdjęcia przejdą na `cheap` / `free` razem z podaniem funkcji
+ * bramce — do tego czasu są, jak każda trasa bez funkcji, tylko dla Pro.
+ */
+const AI_ROUTE_TIERS: Record<string, RouteTier> = {
+  "src/app/api/ai/appointments/auto-summary/route.ts": "full",
+  "src/app/api/ai/business/alerts/route.ts": "full",
+  "src/app/api/ai/business/analytics/route.ts": "full",
+  "src/app/api/ai/business/chat/route.ts": "full",
+  "src/app/api/ai/business/daily-recommendations/route.ts": "full",
+  "src/app/api/ai/business/review-alerts/route.ts": "full",
+  "src/app/api/ai/business/suggestions/route.ts": "full",
+  "src/app/api/ai/business/trends/route.ts": "full",
+  "src/app/api/ai/business/weekly-recommendations/route.ts": "full",
+  "src/app/api/ai/content/generate-description/route.ts": "full",
+  "src/app/api/ai/content/generate-review-response/route.ts": "full",
+  "src/app/api/ai/content/newsletter/route.ts": "full",
+  "src/app/api/ai/content/photo-caption/route.ts": "full",
+  "src/app/api/ai/image/banner/route.ts": "full",
+  "src/app/api/ai/image/enhance/route.ts": "full",
+  "src/app/api/ai/image/generate/route.ts": "full",
+  "src/app/api/ai/image/service-illustration/route.ts": "full",
+  "src/app/api/ai/notifications/personalize/route.ts": "full",
+  "src/app/api/ai/search/route.ts": "full",
+  "src/app/api/ai/usage/route.ts": "full",
+};
+
+/** Błąd odczytu bramki: forma wywołania, której strażnik nie umie ocenić. */
+class GateReadError extends Error {}
+
+const IDENT = /^[A-Za-z_$][\w$]*$/;
+const STRING_LITERAL = /^(?:"([^"]*)"|'([^']*)')$/;
+
+/** Indeks nawiasu zamykającego dla `code[open]` (`{` albo `(`), z pominięciem napisów. */
+function matchingClose(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const ch = code[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // Napis: przeskok do niewyescapowanego cudzysłowu zamykającego.
+      for (i++; i < code.length && code[i] !== ch; i++) if (code[i] === "\\") i++;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") depth++;
+    else if (ch === "}" || ch === ")" || ch === "]") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  throw new GateReadError("niezamknięty nawias w wywołaniu requireProAI");
+}
+
+/** Pola literału obiektu rozdzielone przecinkami najwyższego poziomu. */
+function topLevelFields(body: string): string[] {
+  const fields: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch === '"' || ch === "'" || ch === "`") {
+      for (i++; i < body.length && body[i] !== ch; i++) if (body[i] === "\\") i++;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") depth++;
+    else if (ch === "}" || ch === ")" || ch === "]") depth--;
+    else if (ch === "," && depth === 0) {
+      fields.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  fields.push(body.slice(start));
+  return fields.map((f) => f.trim()).filter((f) => f !== "");
+}
+
+/** Jedyna nazwa stałej, którą wolno podać bramce w `feature:`. */
+const FEATURE_CONST = "AI_FEATURE";
+
+/** Węzły, w których identyfikator wiąże nazwę (deklaracja, parametr, destrukturyzacja, import). */
+const BINDING_KINDS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.EnumDeclaration,
+  ts.SyntaxKind.ModuleDeclaration,
+  ts.SyntaxKind.ImportClause,
+  ts.SyntaxKind.ImportSpecifier,
+  ts.SyntaxKind.NamespaceImport,
+  ts.SyntaxKind.ImportEqualsDeclaration,
+]);
+
+function parse(code: string): ts.SourceFile {
+  return ts.createSourceFile("route.ts", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+}
+
+/** Wszystkie miejsca w pliku, które wiążą nazwę `name` (w dowolnym zasięgu). */
+function bindingsOf(source: ts.SourceFile, name: string): ts.Identifier[] {
+  const out: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isIdentifier(node) &&
+      node.text === name &&
+      BINDING_KINDS.has(node.parent.kind) &&
+      (node.parent as ts.NamedDeclaration).name === node
+    ) {
+      out.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return out;
+}
+
+/**
+ * Wartość stałej podanej w `feature:`. Dozwolona jest tylko `AI_FEATURE`
+ * zadeklarowana raz, na poziomie modułu, jako `const AI_FEATURE = "…"`, i
+ * nigdzie w pliku nieprzesłonięta (destrukturyzacja, parametr funkcji,
+ * ponowna deklaracja, import). Przesłonięcie sprawia, że do bramki trafia
+ * wartość z żądania albo z argumentu, a nie ta ze stałej modułu.
+ */
+function featureConst(code: string, name: string): string {
+  const fail = (why: string) => new GateReadError(`feature: ${name} — ${why}`);
+  if (name !== FEATURE_CONST) throw fail(`dozwolona jest tylko stała ${FEATURE_CONST}`);
+
+  const bindings = bindingsOf(parse(code), name);
+  if (bindings.length !== 1) throw fail(`nazwa wiązana ${bindings.length} razy (przesłonięcie albo brak deklaracji)`);
+
+  const decl = bindings[0]!.parent;
+  const list = decl.parent;
+  const statement = list?.parent;
+  if (
+    !ts.isVariableDeclaration(decl) ||
+    !ts.isVariableDeclarationList(list) ||
+    !(list.flags & ts.NodeFlags.Const) ||
+    list.declarations.length !== 1 ||
+    !statement ||
+    !ts.isVariableStatement(statement) ||
+    !ts.isSourceFile(statement.parent)
+  ) {
+    throw fail("nie jest jedną stałą const na poziomie modułu");
+  }
+  let init = decl.initializer;
+  if (init && ts.isAsExpression(init) && init.type.getText() === "const") init = init.expression;
+  if (!init || !ts.isStringLiteral(init)) throw fail("stała nie jest samym literałem napisu");
+  return init.text;
+}
+
+/**
+ * Import bramki tylko jako `{ requireProAI }` (albo `import * as …`). Alias
+ * (`requireProAI as gate`), import domyślny i `import … = require` rzucają
+ * błąd: wywołanie przez inną nazwę nie trafia do odczytu poziomu.
+ */
+function assertPlainGateImport(code: string): void {
+  const visit = (node: ts.Node) => {
+    if (ts.isImportSpecifier(node)) {
+      const names = [node.propertyName?.text, node.name.text];
+      if (names.includes("requireProAI") && (node.propertyName || node.name.text !== "requireProAI")) {
+        throw new GateReadError("import requireProAI z aliasem");
+      }
+    } else if (ts.isImportClause(node) && node.name?.text === "requireProAI") {
+      throw new GateReadError("domyślny import requireProAI");
+    } else if (ts.isImportEqualsDeclaration(node) && node.name.text === "requireProAI") {
+      throw new GateReadError("import requireProAI = require(…)");
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(code));
+}
+
+/**
+ * Funkcja podana każdemu wywołaniu bramki (`null` — wywołanie bez funkcji).
+ *
+ * Dozwolone formy: `requireProAI()` i `requireProAI({ klucz: wartość, … })`,
+ * gdzie `feature` to literał napisu albo `AI_FEATURE` (stała modułu, bez
+ * przesłonięć). Każda inna forma (zmienna z opcjami, rozwinięcie `...`, inna
+ * nazwa, wyrażenie warunkowe, klucz wyliczany, alias bramki, alias albo
+ * domyślny import) rzuca błąd: strażnik nie
+ * zgaduje poziomu, bo pomyłka „Pro” przy funkcji taniej daje Basic więcej, niż
+ * mówi tabela.
+ */
+export function gateFeatures(code: string): (string | null)[] {
+  assertPlainGateImport(code);
+  const withoutImports = code.replace(
+    /\bimport\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{[^}]*\}\s*from\s*["'][^"']+["'];?/g,
+    "",
+  );
+  const refs = withoutImports.match(/\brequireProAI\b/g)?.length ?? 0;
+  const calls = [...code.matchAll(/\brequireProAI\s*\(/g)];
+  if (refs !== calls.length) {
+    throw new GateReadError("requireProAI użyte inaczej niż przez bezpośrednie wywołanie");
+  }
+
+  return calls.map((call) => {
+    const open = call.index + call[0].length - 1;
+    const close = matchingClose(code, open);
+    const arg = code.slice(open + 1, close).trim();
+    if (arg === "") return null;
+    if (!arg.startsWith("{") || matchingClose(arg, 0) !== arg.length - 1) {
+      throw new GateReadError(`argument requireProAI nie jest literałem obiektu: ${arg}`);
+    }
+
+    let feature: string | null = null;
+    let seen = false;
+    for (const field of topLevelFields(arg.slice(1, -1))) {
+      const pair = /^([A-Za-z_$][\w$]*)\s*:\s*([\s\S]+)$/.exec(field);
+      if (!pair) throw new GateReadError(`pole bramki nie ma postaci klucz: wartość: ${field}`);
+      if (pair[1] !== "feature") continue;
+      if (seen) throw new GateReadError("feature podane dwa razy");
+      seen = true;
+      const value = pair[2]!.trim();
+      const literal = STRING_LITERAL.exec(value);
+      if (literal) feature = literal[1] ?? literal[2]!;
+      else if (IDENT.test(value)) feature = featureConst(code, value);
+      else throw new GateReadError(`feature nie jest literałem ani stałą AI_FEATURE: ${value}`);
+    }
+    return feature;
+  });
+}
+
+/** Poziom trasy z jej kodu: najwyższy wymagany przez którekolwiek wywołanie bramki. */
+export function routeTier(code: string): RouteTier {
+  const features = gateFeatures(code);
+  // Brak bramki, wywołanie bez funkcji albo requireProPlan → Pro.
+  if (REQUIRE_PRO_PLAN.test(code) || features.length === 0) return "full";
+  if (features.some((f) => f === null)) return "full";
+  const named = features as string[];
+  if (named.every(isFreeAIFeature)) return "free";
+  if (named.every((f) => isCheapAIFeature(f) || isFreeAIFeature(f))) return "cheap";
+  return "full";
+}
+
+/**
+ * Poziom `free` to „bez kosztu modelu”: zwolnienie z limitu wywołań i sufitu
+ * USD wynika z nazwy funkcji podanej bramce, więc trasa tego poziomu nie może
+ * wołać modelu ani zapisywać zużycia. Zwraca listę naruszeń (pusta = zgodna).
+ */
+export function freeTierViolations(code: string): string[] {
+  const out: string[] = [];
+  if (MODEL_CALL.test(code) || MODEL_MODULE_IMPORT.test(code)) out.push("woła model");
+  if (TRACK_USAGE.test(code)) out.push("zapisuje zużycie (trackAIUsage)");
+  return out;
+}
+
+/** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
+function aiFeatureConst(code: string): string | null {
+  return /\bconst\s+AI_FEATURE\s*=\s*["'`]([^"'`]*)["'`]/.exec(code)?.[1] ?? null;
+}
 
 describe("strażnik bramki tras AI", () => {
   it("kontrola: skaner widzi trasy (test nie jest pusty)", () => {
@@ -171,6 +449,130 @@ describe("strażnik bramki tras AI", () => {
       expect(gate).toBeLessThan(at(/\bgetChatModel\s*\(/));
       expect(gate).toBeLessThan(at(/\.from\(\s*appointments\s*\)/));
       expect(gate).toBeLessThan(at(/\bgenerateText\s*\(/));
+    });
+  });
+
+  describe("7. poziom AI każdej trasy (Basic / Pro) — tabela AI_ROUTE_TIERS", () => {
+    const tiered = [
+      ...new Set([...AI_ROUTES, ...MODEL_ROUTES.filter((r) => !isCron(r.path))].map((r) => r.path)),
+    ];
+
+    it("każda trasa AI i każda trasa wołająca model ma wpis (nowa trasa bez wpisu = czerwone)", () => {
+      const missing = tiered.filter((p) => !(p in AI_ROUTE_TIERS));
+      expect(missing).toEqual([]);
+    });
+
+    it("tabela nie ma wpisów dla tras, których nie ma", () => {
+      const known = new Set(tiered);
+      expect(Object.keys(AI_ROUTE_TIERS).filter((p) => !known.has(p))).toEqual([]);
+    });
+
+    it("poziom z tabeli = poziom z kodu (funkcja podana bramce)", () => {
+      const byPath = new Map(ROUTES.map((r) => [r.path, r]));
+      const mismatched = Object.entries(AI_ROUTE_TIERS)
+        .map(([path, tier]) => ({ path, tier, actual: routeTier(byPath.get(path)?.code ?? "") }))
+        .filter((x) => x.tier !== x.actual);
+      expect(mismatched).toEqual([]);
+    });
+
+    it("każda tania funkcja to stała AI_FEATURE dokładnie jednej trasy (licznik Basic liczy po tej nazwie)", () => {
+      for (const feature of CHEAP_AI_FEATURES) {
+        const owners = ROUTES.filter((r) => aiFeatureConst(r.code) === feature).map((r) => r.path);
+        expect(owners, feature).toHaveLength(1);
+      }
+    });
+
+    it("poziom free: trasa nie woła modelu i nie zapisuje zużycia", () => {
+      const byPath = new Map(ROUTES.map((r) => [r.path, r]));
+      const free = Object.entries(AI_ROUTE_TIERS)
+        .filter(([path, tier]) => tier === "free" || routeTier(byPath.get(path)?.code ?? "") === "free")
+        .map(([path]) => ({ path, violations: freeTierViolations(byPath.get(path)?.code ?? "") }))
+        .filter((x) => x.violations.length > 0);
+      expect(free).toEqual([]);
+    });
+
+    it("kontrola: odczyt poziomu z kodu", () => {
+      const route = (feature: string, call: string) => `const AI_FEATURE = "${feature}";\n${call}`;
+      expect(routeTier(route("search", "await requireProAI({ feature: AI_FEATURE, op: \"text\" });"))).toBe("cheap");
+      expect(routeTier(route("search", "await requireProAI({ op: \"text\", feature: AI_FEATURE });"))).toBe("cheap");
+      expect(routeTier(route("search", "await requireProAI({\n  feature: AI_FEATURE,\n  op: \"text\",\n});"))).toBe("cheap");
+      expect(routeTier(`await requireProAI({ feature: "image_enhance" });`)).toBe("free");
+      expect(routeTier(route("business_chat", "await requireProAI({ feature: AI_FEATURE });"))).toBe("full");
+      expect(routeTier(`await requireProAI({ op: "text" });`)).toBe("full");
+      expect(routeTier(`await requireProAI();`)).toBe("full");
+      expect(routeTier(`await requireProPlan();`)).toBe("full");
+      expect(routeTier(`import { requireProAI, isProAIError } from "@/lib/ai/helpers";\nawait requireProAI();`)).toBe("full");
+      expect(routeTier(`import * as h from "@/lib/ai/helpers";\nawait h.requireProAI({ feature: "search" });`)).toBe("cheap");
+      // Użycie stałej poza bramką (zapis zużycia, komunikat błędu) nie jest przesłonięciem.
+      expect(
+        routeTier(
+          route(
+            "search",
+            "export async function POST() {\n  await requireProAI({ feature: AI_FEATURE });\n  aiErrorResponse(e, { feature: AI_FEATURE, salonId });\n  void trackAIUsage(salonId, AI_FEATURE);\n}",
+          ),
+        ),
+      ).toBe("cheap");
+      // Dwa wywołania, jedno bez funkcji → Pro.
+      expect(
+        routeTier(route("search", "await requireProAI({ feature: AI_FEATURE });\nawait requireProAI();")),
+      ).toBe("full");
+    });
+
+    it("kontrola: forma bramki, której strażnik nie umie odczytać, to czerwony test", () => {
+      for (const sample of [
+        // Nazwa nierozwiązana albo importowana.
+        `await requireProAI({ feature: UNKNOWN });`,
+        `import { SEARCH } from "@/lib/ai/features";\nawait requireProAI({ feature: SEARCH });`,
+        // Argument niebędący literałem obiektu.
+        `const opts = { feature: "search" };\nawait requireProAI(opts);`,
+        `await requireProAI({ ...base });`,
+        `await requireProAI({ ...base, feature: "business_chat" });`,
+        // Wyrażenie zamiast literału albo stałej.
+        `await requireProAI({ feature: cond ? "search" : "newsletter" });`,
+        `await requireProAI({ feature: "sea" + "rch" });`,
+        `await requireProAI({ feature: \`search\` });`,
+        // Skrót pola, klucz wyliczany, podwójne feature.
+        `const feature = "search";\nawait requireProAI({ feature });`,
+        `await requireProAI({ ["feature"]: "search" });`,
+        `await requireProAI({ feature: "search", feature: "business_chat" });`,
+        // Stała, która nie jest samym literałem albo ma kilka deklaracji.
+        `const AI_FEATURE = cond ? "search" : "x";\nawait requireProAI({ feature: AI_FEATURE });`,
+        `let AI_FEATURE = "search";\nawait requireProAI({ feature: AI_FEATURE });`,
+        // Alias bramki.
+        `const gate = requireProAI;\nawait gate({ feature: "search" });`,
+        // Alias albo domyślny import bramki.
+        `import { requireProAI, requireProAI as gate } from "@/lib/ai/helpers";\nexport async function GET() { await requireProAI(); }\nexport async function POST() { await gate({ feature: "image_enhance" }); }`,
+        `import { requireProAI as gate } from "@/lib/ai/helpers";\nawait gate({ feature: "search" });`,
+        `import requireProAI from "@/lib/ai/helpers";\nawait requireProAI({ feature: "search" });`,
+        `import requireProAI, { isProAIError } from "@/lib/ai/helpers";\nawait requireProAI({ feature: "search" });`,
+        // Inna nazwa niż AI_FEATURE, nawet jako stała modułu z literałem.
+        `const SEARCH = "search";\nawait requireProAI({ feature: SEARCH });`,
+        // Przesłonięcie AI_FEATURE: destrukturyzacja z ciała żądania, parametr funkcji, deklaracja w funkcji.
+        `const AI_FEATURE = "business_chat";\nexport async function POST(req: Request) {\n  const { AI_FEATURE } = await req.json();\n  await requireProAI({ feature: AI_FEATURE });\n}`,
+        `const AI_FEATURE = "business_chat";\nasync function g(AI_FEATURE: string) {\n  return requireProAI({ feature: AI_FEATURE });\n}`,
+        `const AI_FEATURE = "business_chat";\nexport async function POST() {\n  const AI_FEATURE = "image_enhance";\n  await requireProAI({ feature: AI_FEATURE });\n}`,
+        `export async function POST() {\n  const AI_FEATURE = "search";\n  await requireProAI({ feature: AI_FEATURE });\n}`,
+      ]) {
+        expect(() => routeTier(sample), sample).toThrow(GateReadError);
+      }
+    });
+
+    it("kontrola: poziom free z wywołaniem modelu albo zapisem zużycia to czerwony test", () => {
+      const enhance = `await requireProAI({ feature: "image_enhance" });\n`;
+      expect(freeTierViolations(enhance + `const out = await sharp(buf).toBuffer();`)).toEqual([]);
+      for (const sample of [
+        `const r = await generateText({ model: getChatModel(), prompt });`,
+        `return streamText({ model, messages });`,
+        `import { generateImage } from "@/lib/ai/google-imagen";`,
+        `import { getChatModel } from "@/lib/ai/model";`,
+        `const client = createGoogleAIClient();`,
+      ]) {
+        expect(routeTier(enhance + sample), sample).toBe("free");
+        expect(freeTierViolations(enhance + sample), sample).toContain("woła model");
+      }
+      expect(freeTierViolations(enhance + `await trackAIUsage(salonId, "image_enhance");`)).toEqual([
+        "zapisuje zużycie (trackAIUsage)",
+      ]);
     });
   });
 

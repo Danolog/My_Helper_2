@@ -22,7 +22,7 @@ import { createMockRequest } from "./helpers";
 const m = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   getUserSalonId: vi.fn(),
-  hasAIAccess: vi.fn(),
+  getSalonAIAccess: vi.fn(),
   rateCheck: vi.fn(),
   checkAIBudget: vi.fn(),
   trackAIUsage: vi.fn(),
@@ -50,7 +50,7 @@ vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: (...a: unknown[]) => m.getUserSalonId(...a),
 }));
 vi.mock("@/lib/subscription", () => ({
-  hasAIAccess: (...a: unknown[]) => m.hasAIAccess(...a),
+  getSalonAIAccess: (...a: unknown[]) => m.getSalonAIAccess(...a),
 }));
 vi.mock("@/lib/rate-limit", () => ({
   aiRateLimit: { checkAsync: (...a: unknown[]) => m.rateCheck(...a) },
@@ -97,6 +97,9 @@ const MARKER =
 /** Model of the current test; `getChatModel()` returns it. */
 let model: MockLanguageModelV2;
 
+/** Dostęp do AI z `getSalonAIAccess`: Pro z pełnym AI. */
+const PRO_AI = { tier: "full", planSlug: "pro", switchedOff: false } as const;
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("GOOGLE_VERTEX_PROJECT", "test-project");
@@ -112,7 +115,7 @@ beforeEach(() => {
   m.getChatModel.mockImplementation(() => model as unknown as LanguageModel);
   m.requireAuth.mockResolvedValue({ user: { id: "u1" }, session: {} });
   m.getUserSalonId.mockResolvedValue(SALON);
-  m.hasAIAccess.mockResolvedValue(true);
+  m.getSalonAIAccess.mockResolvedValue(PRO_AI);
   m.rateCheck.mockResolvedValue({ success: true, reset: 0 });
   m.checkAIBudget.mockResolvedValue({ allowed: true });
   m.trackAIUsage.mockResolvedValue(undefined);

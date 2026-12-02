@@ -2,27 +2,38 @@
  * Bramka tras AI — jedno miejsce decyzji o dostępie, niezależne od dostawcy
  * modelu (nie importuje żadnego SDK AI).
  *
- * - `requireProPlan()` — sesja + salon + dostęp do AI wg subskrypcji
- *   (`hasAIAccess` z `@/lib/subscription`). Dla tras, które czytają tylko
- *   bazę (analityka, rekomendacje regułowe) i nie wołają modelu.
- * - `requireProAI()` — `requireProPlan()` + limit zapytań na salon + budżet
- *   AI. Dla każdej trasy, która woła model.
+ * - `requireProPlan()` — sesja + salon + poziom AI `full` (plan Pro). Dla tras,
+ *   które czytają tylko bazę (analityka, rekomendacje regułowe) i nie wołają
+ *   modelu.
+ * - `requireProAI({ feature, op })` — sesja + salon + poziom AI dający funkcję
+ *   + limit zapytań na salon + limity zużycia planu. Dla każdej trasy, która
+ *   woła model.
  *
- * Nazwy `requireProPlan` / `requireProAI` są historyczne: AI było kiedyś tylko
- * w planie Pro. Dziś dostęp daje plan Pro, a przy AI w cenie planu
- * (`isAIInPlanOpen()`) także każdy salon, który ma pełny dostęp wg
- * `resolveSalonAccess` (okres próbny, opłacona subskrypcja, okres łaski po
- * nieudanej płatności, do końca okresu po anulowaniu). Nazwy zostają, bo
- * wołają je dziesiątki tras i testów.
+ * Poziomy AI per plan (`src/lib/ai/plan-ai-limits.ts`): Basic — tylko funkcje
+ * z `CHEAP_AI_FEATURES` z limitem wywołań w miesiącu, Pro — pełne AI
+ * z budżetem USD. Deny by default: wywołanie bez `feature` albo z funkcją
+ * spoza list wymaga planu Pro, więc nowa trasa AI jest tylko dla Pro, dopóki
+ * świadomie nie poda taniej funkcji. Poziom liczy `getSalonAIAccess`
+ * (`@/lib/subscription`): pełny dostęp wg subskrypcji i otwarta flaga
+ * `AI_IN_PLAN` — zamknięta wyłącza AI w każdym planie, także w Pro.
+ *
+ * Nazwy `requireProPlan` / `requireProAI` są historyczne (AI było kiedyś tylko
+ * w Pro). Zostają, bo wołają je dziesiątki tras i testów.
  *
  * Strażnik: `__tests__/api/ai-gate-guard.test.ts`.
  */
 import { AI_ACCESS_REQUIRED_MESSAGE } from "@/lib/ai/access-message";
+import {
+  AI_DISABLED_CODE,
+  AI_DISABLED_MESSAGE,
+  AI_PRO_ONLY_MESSAGE,
+  tierAllowsFeature,
+} from "@/lib/ai/plan-ai-limits";
 import { checkAIBudget, type AIOperation } from "@/lib/ai/usage-limits";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { aiRateLimit } from "@/lib/rate-limit";
-import { hasAIAccess } from "@/lib/subscription";
+import { getSalonAIAccess } from "@/lib/subscription";
 
 /** Komunikat 403 `PLAN_UPGRADE_REQUIRED`, gdy salon nie ma dostępu do AI. */
 export { AI_ACCESS_REQUIRED_MESSAGE };
@@ -38,16 +49,30 @@ export type ProAIOptions = {
    * Omit for plain text AI calls.
    */
   op?: AIOperation;
+  /**
+   * Funkcja AI trasy (jej stała `AI_FEATURE`). Tania funkcja
+   * (`CHEAP_AI_FEATURES`) albo bez kosztu (`FREE_AI_FEATURES`) jest dostępna
+   * także w Basic; brak albo inna funkcja = tylko Pro.
+   */
+  feature?: string;
 };
 
+type AIAuthorized = ProAIContext & { planSlug: string };
+
+function forbidden(error: string, code: string): Response {
+  return Response.json({ error, code }, { status: 403 });
+}
+
 /**
- * Auth + salon + dostęp do AI (`hasAIAccess`). Returns `{ salonId }` on
- * success, or a Response:
- * - 401/404 — auth / salon missing
- * - 403 `PLAN_UPGRADE_REQUIRED` — salon has no AI access (kod bez zmian:
- *   rozpoznaje go interfejs)
+ * Sesja + salon + poziom AI salonu dający funkcję (`tierAllowsFeature`).
+ * Odpowiedzi:
+ * - 401/404 — brak sesji / salonu
+ * - 403 `AI_DISABLED` — salon ma pełny dostęp, ale AI jest wyłączone flagą
+ * - 403 `PLAN_UPGRADE_REQUIRED` — brak dostępu do AI (komunikat o subskrypcji)
+ *   albo funkcja spoza poziomu planu (komunikat o planie Pro); kod bez zmian,
+ *   rozpoznaje go interfejs
  */
-export async function requireProPlan(): Promise<ProAIContext | Response> {
+async function authorizeAI(feature: string | undefined): Promise<AIAuthorized | Response> {
   const authResult = await requireAuth();
   if (isAuthError(authResult)) return authResult;
 
@@ -56,39 +81,50 @@ export async function requireProPlan(): Promise<ProAIContext | Response> {
     return Response.json({ error: "Salon not found" }, { status: 404 });
   }
 
-  if (!(await hasAIAccess(salonId))) {
-    return Response.json(
-      {
-        error: AI_ACCESS_REQUIRED_MESSAGE,
-        code: "PLAN_UPGRADE_REQUIRED",
-      },
-      { status: 403 },
-    );
+  const ai = await getSalonAIAccess(salonId);
+  if (ai.tier === "none" || ai.planSlug === null) {
+    return ai.switchedOff
+      ? forbidden(AI_DISABLED_MESSAGE, AI_DISABLED_CODE)
+      : forbidden(AI_ACCESS_REQUIRED_MESSAGE, "PLAN_UPGRADE_REQUIRED");
+  }
+  if (!tierAllowsFeature(ai.tier, feature)) {
+    return forbidden(AI_PRO_ONLY_MESSAGE, "PLAN_UPGRADE_REQUIRED");
   }
 
-  return { salonId };
+  return { salonId, planSlug: ai.planSlug };
 }
 
 /**
- * `requireProPlan()` + rate limit + AI budget, for every route that calls
- * a model. Returns `{ salonId }` on success, or a Response (error):
+ * Auth + salon + poziom AI `full` (plan Pro). Returns `{ salonId }` on
+ * success, or a Response — see `authorizeAI` (401/404/403).
+ */
+export async function requireProPlan(): Promise<ProAIContext | Response> {
+  const result = await authorizeAI(undefined);
+  if (isProAIError(result)) return result;
+  return { salonId: result.salonId };
+}
+
+/**
+ * Poziom AI dla funkcji + rate limit + limity zużycia planu, for every route
+ * that calls a model. Returns `{ salonId }` on success, or a Response (error):
  * - 401/404 — auth / salon missing
- * - 403 `PLAN_UPGRADE_REQUIRED` — salon has no AI access
+ * - 403 `AI_DISABLED` / `PLAN_UPGRADE_REQUIRED` — see `authorizeAI`
  * - 429 `RATE_LIMITED` (with Retry-After) — too many AI requests per minute
+ * - 429 `AI_LIMIT_REACHED` — Basic: miesięczny limit wywołań tanich funkcji
  * - 429 `AI_BUDGET_EXCEEDED` — monthly budget or unit limit exhausted
  * - 503 `AI_UNAVAILABLE` — budget could not be computed (fail-closed)
  *
  * The global daily ceiling for all salons is not here: it lives in the model
  * from `getChatModel()` (model.ts), so it also covers callers without this gate.
  *
- * Backwards compatible: existing zero-argument call sites keep working.
+ * Backwards compatible: zero-argument call sites keep working — as Pro-only.
  */
 export async function requireProAI(
   options: ProAIOptions = {},
 ): Promise<ProAIContext | Response> {
-  const plan = await requireProPlan();
-  if (isProAIError(plan)) return plan;
-  const { salonId } = plan;
+  const authorized = await authorizeAI(options.feature);
+  if (isProAIError(authorized)) return authorized;
+  const { salonId, planSlug } = authorized;
 
   // Rate limit per salon (distributed via Upstash when configured)
   const rate = await aiRateLimit.checkAsync(`salon:${salonId}`);
@@ -108,8 +144,12 @@ export async function requireProAI(
     );
   }
 
-  // Hard monthly budget + per-type unit limits
-  const budgetCheck = await checkAIBudget(salonId, options.op);
+  // Limity planu: wywołania tanich funkcji (Basic), budżet USD, limit obrazów
+  const budgetCheck = await checkAIBudget(salonId, {
+    plan: planSlug,
+    ...(options.feature === undefined ? {} : { feature: options.feature }),
+    ...(options.op === undefined ? {} : { op: options.op }),
+  });
   if (budgetCheck.unavailable) {
     // Usage could not be computed: refuse (fail-closed) as "AI unavailable",
     // not as an exhausted budget.
@@ -124,7 +164,7 @@ export async function requireProAI(
         error:
           budgetCheck.reason ??
           "Miesieczny budzet AI zostal wyczerpany. Limit odnowi sie na poczatku nastepnego miesiaca.",
-        code: "AI_BUDGET_EXCEEDED",
+        code: budgetCheck.code ?? "AI_BUDGET_EXCEEDED",
         usage: budgetCheck.usage,
         budget: budgetCheck.budget,
       },
