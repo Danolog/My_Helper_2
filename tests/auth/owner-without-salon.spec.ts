@@ -29,6 +29,7 @@ const PANEL_PATHS = ['/dashboard', '/dashboard/clients'] as const;
 const LAST_PANEL_PATH = PANEL_PATHS.at(-1) ?? '/dashboard';
 const pathRegExp =(path: string) => new RegExp(`${path}$`);
 const PASSWORD = 'NoSalonPass123!';
+const SALON_NAME = 'Salon Testowy E2E';
 
 test.describe('Panel: konto bez salonu', () => {
   test(
@@ -87,14 +88,17 @@ test.describe('Panel: konto bez salonu', () => {
         await expect(clientLink).toHaveAttribute('href', '/appointments');
       }
 
-      // 3. Założenie salonu. Dwa plany w sprzedaży: przycisk aktywny dopiero po
-      //    wyborze karty planu. Pola akceptacji regulaminu i DPA są tylko po
-      //    publikacji dokumentów — zaznaczamy wszystkie, które są.
+      // 3. Założenie salonu. Nazwa salonu jest wymagana; dwa plany w sprzedaży:
+      //    przycisk aktywny dopiero po wpisaniu nazwy i wyborze karty planu. Pola
+      //    akceptacji regulaminu i DPA są tylko po publikacji dokumentów —
+      //    zaznaczamy wszystkie, które są.
       const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
+      const salonNameInput = page.getByLabel('Nazwa salonu');
       await acceptLegalDocuments(page);
-      // Klik przed hydratacją nie wybiera planu: ponawiany do aktywnego przycisku.
+      // Klik i wpis przed hydratacją przepadają: ponawiane do aktywnego przycisku.
       const basicCard = page.getByRole('button', { name: /^Basic/ });
       await expect(async () => {
+        await salonNameInput.fill(SALON_NAME);
         await basicCard.click();
         await expect(createButton).toBeEnabled({ timeout: 1000 });
       }).toPass({ timeout: 15000 });
@@ -130,10 +134,12 @@ test.describe('Panel: konto bez salonu', () => {
       await expect(page.getByText('Utwórz swój salon')).toBeVisible({ timeout: 15000 });
 
       const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
+      const salonNameInput = page.getByLabel('Nazwa salonu');
       await acceptLegalDocuments(page);
       // Plan Pro (w sprzedaży): bramka bety odmawia tak samo jak dla Basic.
       const proCard = page.getByRole('button', { name: /^Pro/ });
       await expect(async () => {
+        await salonNameInput.fill(SALON_NAME);
         await proCard.click();
         await expect(createButton).toBeEnabled({ timeout: 1000 });
       }).toPass({ timeout: 15000 });

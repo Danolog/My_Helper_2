@@ -16,6 +16,11 @@ import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import {
+  SALON_NAME_INVALID_MESSAGE,
+  SALON_NAME_MAX_LENGTH,
+  SALON_NAME_MIN_LENGTH,
+} from "@/lib/salon-name";
 import { SMS_MODES } from "@/lib/salon-phone-sms";
 import { salonSlugProblem, salonSlugProblemMessage } from "@/lib/salon-slug";
 import { isOwnUploadUrl } from "@/lib/upload-url";
@@ -1264,10 +1269,18 @@ export const clientWaitingListResponseSchema = z.object({
 // czy akceptacja obowiazuje i czy wersje sa biezace, rozstrzyga
 // checkLegalAcceptance z @/lib/legal/acceptance.
 const legalVersionField = z.string().min(1).max(64).optional();
+
 export const registerSubscriptionSchema = z.object({
   planSlug: z.enum(PLANS_ON_SALE, {
     message: `planSlug musi byc jednym z: ${PLANS_ON_SALE.join(", ")}`,
   }),
+  // Nazwa salonu podana przez właściciela: tytuł wizytówki i źródło adresu
+  // /s/<slug>. Imię i nazwisko konta nie może tu trafić.
+  salonName: z
+    .string({ message: SALON_NAME_INVALID_MESSAGE })
+    .trim()
+    .min(SALON_NAME_MIN_LENGTH, SALON_NAME_INVALID_MESSAGE)
+    .max(SALON_NAME_MAX_LENGTH, SALON_NAME_INVALID_MESSAGE),
   email: z.string().optional(),
   termsVersion: legalVersionField,
   dpaVersion: legalVersionField,

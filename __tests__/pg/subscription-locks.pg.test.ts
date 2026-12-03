@@ -648,7 +648,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
             new Request("http://localhost/api/register-subscription", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ planSlug: planRow!.slug, ...legalFields }),
+              body: JSON.stringify({ planSlug: planRow!.slug, salonName: "Salon testowy PG", ...legalFields }),
             }) as never
           );
           return res.status;

@@ -215,7 +215,21 @@ vi.mock("@/lib/email", () => ({
 
 import { POST } from "@/app/api/register-subscription/route";
 
-function post(body: unknown) {
+/**
+ * Nazwa salonu w żądaniach, które nie sprawdzają nazwy. Celowo z tym samym
+ * adresem co dawny „Salon <imię konta>” (`salon-anna`), więc testy adresów
+ * niżej się nie zmieniają; że nazwa idzie z pola, a nie z konta, sprawdza
+ * osobny blok z kontem o innym imieniu.
+ */
+const DEFAULT_SALON_NAME = "Salon Anna";
+
+/** Żądanie z domyślną nazwą salonu (o ile body jej nie podaje). */
+function post(body: Record<string, unknown>) {
+  return postRaw({ salonName: DEFAULT_SALON_NAME, ...body });
+}
+
+/** Żądanie dokładnie z podanym body (bez domyślnej nazwy salonu). */
+function postRaw(body: unknown) {
   return POST(
     createMockRequest("http://localhost:3000/api/register-subscription", { method: "POST", body }) as never
   ).then(parseResponse);
@@ -645,20 +659,16 @@ describe("POST /api/register-subscription — T3b: jedna transakcja, blokada sal
 });
 
 describe("POST /api/register-subscription — krótki adres salonu /s/<slug>", () => {
-  it("nowy salon dostaje slug z nazwy (polskie znaki → ASCII); wolny adres z wyjścia systemowego", async () => {
-    mockRequireAuth.mockResolvedValue({
-      session: { user: { ...USER_A, name: "Żaneta Łęcka" } },
-      user: { ...USER_A, name: "Żaneta Łęcka" },
-    });
+  it("nowy salon dostaje slug z nazwy salonu (polskie znaki → ASCII); wolny adres z wyjścia systemowego", async () => {
     tableRows = { subscriptionPlans: [PLAN_BASIC] };
 
-    const { status } = await post({ planSlug: "basic" });
+    const { status } = await post({ planSlug: "basic", salonName: "Pracownia Żaneta Łęcka" });
 
     expect(status).toBe(200);
     expect(mockPickFreeSalonSlug).toHaveBeenCalledTimes(1);
-    expect(mockPickFreeSalonSlug).toHaveBeenCalledWith("salon-zaneta-lecka");
+    expect(mockPickFreeSalonSlug).toHaveBeenCalledWith("pracownia-zaneta-lecka");
     expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Salon Żaneta Łęcka", slug: "salon-zaneta-lecka" })
+      expect.objectContaining({ name: "Pracownia Żaneta Łęcka", slug: "pracownia-zaneta-lecka" })
     );
   });
 
@@ -965,5 +975,121 @@ describe("POST /api/register-subscription — akceptacja regulaminu i DPA", () =
     expect(status).toBe(500);
     expect(opLog).toEqual([]);
     expect(mockInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/register-subscription — nazwa salonu z pola, nie z konta", () => {
+  // Konto z imieniem i nazwiskiem, które nie może trafić na publiczną wizytówkę.
+  const OWNER = { ...USER_A, name: "Joanna Prywatna" };
+
+  beforeEach(() => {
+    mockRequireAuth.mockResolvedValue({ session: { user: OWNER }, user: OWNER });
+    tableRows = { subscriptionPlans: [PLAN_BASIC] };
+  });
+
+  /** Wszystkie wartości zapisane w insert (salon, rejestr adresów, subskrypcja). */
+  function insertedText(): string {
+    return JSON.stringify(mockInsertValues.mock.calls);
+  }
+
+  it("nazwa i adres salonu z pola salonName; imię i nazwisko konta nigdzie w zapisie ani w adresie", async () => {
+    const { status, body } = await postRaw({ planSlug: "basic", salonName: "Studio Urody Ola" });
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockPickFreeSalonSlug).toHaveBeenCalledWith("studio-urody-ola");
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Studio Urody Ola", slug: "studio-urody-ola", ownerId: OWNER.id })
+    );
+    expect(mockInsertValues).toHaveBeenCalledWith({ slug: "studio-urody-ola", salonId: SALON_A });
+    expect(insertedText()).not.toMatch(/Joanna|Prywatna|joanna|prywatna/);
+    expect(mockPickFreeSalonSlug.mock.calls.flat().join(" ")).not.toMatch(/joanna|prywatna/);
+  });
+
+  it("nazwa przycięta ze spacji na brzegach przed zapisem i przed adresem", async () => {
+    const { status } = await postRaw({ planSlug: "basic", salonName: "   Studio Urody Ola  " });
+
+    expect(status).toBe(200);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Studio Urody Ola", slug: "studio-urody-ola" })
+    );
+  });
+
+  it("e-mail w body nie zmienia nazwy ani adresu salonu", async () => {
+    const { status } = await postRaw({ planSlug: "basic", salonName: "Studio Urody Ola", email: EMAIL_B });
+
+    expect(status).toBe(200);
+    expect(insertedText()).not.toContain(EMAIL_B);
+    expect(insertedText()).not.toContain(OWNER.email);
+  });
+
+  it.each([
+    ["dokładnie 2 znaki", "Ab", "ab"],
+    ["dokładnie 80 znaków", "S".repeat(80), "sss"],
+  ])("granica długości: %s → 200", async (_label, salonName, slug) => {
+    const { status } = await postRaw({ planSlug: "basic", salonName });
+
+    expect(status).toBe(200);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ name: salonName }));
+    // Adres bierze slugFromSalonName (z własnym limitem długości i przedrostkiem
+    // dla za krótkich), więc sprawdzamy tylko, że wyszedł z nazwy salonu.
+    expect(String(mockPickFreeSalonSlug.mock.calls[0]?.[0])).toContain(slug);
+  });
+
+  it.each([
+    ["brak pola", undefined],
+    ["pusty napis", ""],
+    ["same spacje", "     "],
+    ["jeden znak po przycięciu", "  A  "],
+    ["81 znaków", "S".repeat(81)],
+    ["liczba zamiast napisu", 123],
+    ["null", null],
+  ])("zła nazwa (%s) → 400 z polskim komunikatem, bez zapytań do bazy", async (_label, salonName) => {
+    const body = salonName === undefined ? { planSlug: "basic" } : { planSlug: "basic", salonName };
+
+    const { status, body: res } = await postRaw(body);
+
+    expect(status).toBe(400);
+    expect(res.success).toBe(false);
+    expect(res.error).toBe("Podaj nazwę salonu (od 2 do 80 znaków)");
+    expect(res.details).toMatchObject({ salonName: "Podaj nazwę salonu (od 2 do 80 znaków)" });
+    expect(opLog).toEqual([]);
+    expect(mockPickFreeSalonSlug).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("zła nazwa przy złym planie: 400 z komunikatem nazwy (pole widoczne dla właściciela)", async () => {
+    const { status, body } = await postRaw({ planSlug: "gold", salonName: "" });
+
+    expect(status).toBe(400);
+    expect(body.error).toBe("Podaj nazwę salonu (od 2 do 80 znaków)");
+    expect(body.details).toHaveProperty("planSlug");
+  });
+
+  it("zły plan przy poprawnej nazwie: 400 z ogólnym komunikatem walidacji, jak wcześniej", async () => {
+    const { status, body } = await postRaw({ planSlug: "gold", salonName: "Studio Urody Ola" });
+
+    expect(status).toBe(400);
+    expect(body.error).toBe("Validation failed");
+    expect(body.details).not.toHaveProperty("salonName");
+  });
+
+  it("bramka bety przed walidacją nazwy: konto spoza listy bez nazwy → 403, nie 400", async () => {
+    // Na liście tylko inne konto (B), więc konto z sesji jest poza listą.
+    vi.stubEnv("BETA_ALLOWED_OWNER_EMAILS", EMAIL_B);
+
+    const { status, body } = await postRaw({ planSlug: "basic" });
+
+    expect(status).toBe(403);
+    expect(body.code).toBe(BETA_INVITE_ONLY_CODE);
+  });
+
+  it("brak sesji → 401, bez walidacji nazwy i bez bazy", async () => {
+    mockRequireAuth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+
+    const { status } = await postRaw({ planSlug: "basic" });
+
+    expect(status).toBe(401);
+    expect(opLog).toEqual([]);
   });
 });

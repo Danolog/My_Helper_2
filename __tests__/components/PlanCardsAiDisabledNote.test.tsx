@@ -164,7 +164,6 @@ describe("CreateSalonPrompt — zastrzeżenie o AI na karcie Pro", () => {
   function renderPrompt(aiInPlanOpen?: boolean) {
     render(
       <CreateSalonPrompt
-        session={{ user: { name: "Anna", email: "anna@example.com" } }}
         onCreated={vi.fn()}
         aiInPlanOpen={aiInPlanOpen}
       />,

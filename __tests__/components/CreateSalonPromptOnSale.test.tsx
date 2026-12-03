@@ -19,7 +19,7 @@
  * /api/register-subscription, odpowiedzi z błędem ani stron panelu, które
  * pokazują ten komponent.
  */
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from "vitest";
 import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
@@ -53,12 +53,9 @@ const LONG_TEXT = `Wybierz plan i rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`
 
 function renderPrompt() {
   const onCreated = vi.fn();
-  render(
-    <CreateSalonPrompt
-      session={{ user: { name: "Anna", email: "anna@example.com" } }}
-      onCreated={onCreated}
-    />
-  );
+  render(<CreateSalonPrompt onCreated={onCreated} />);
+  // Nazwa salonu jest wymagana; ten plik sprawdza karty planów, więc wpisuje ją od razu.
+  fireEvent.change(screen.getByLabelText("Nazwa salonu"), { target: { value: "Studio Anny" } });
   return { onCreated };
 }
 

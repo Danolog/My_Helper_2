@@ -12,6 +12,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
@@ -27,9 +29,9 @@ import {
 } from "@/lib/legal/documents";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { planHighlights } from "@/lib/plan-features";
+import { SALON_NAME_MAX_LENGTH, SALON_NAME_MIN_LENGTH, isValidSalonName } from "@/lib/salon-name";
 
 interface CreateSalonPromptProps {
-  session: { user: { name?: string | null; email: string } };
   /**
    * Po założeniu salonu; domyślnie `router.refresh()`. Layout panelu (komponent
    * serwerowy) nie może przekazać funkcji, a odświeżenie każe mu policzyć
@@ -53,7 +55,6 @@ interface CreateSalonPromptProps {
 }
 
 export function CreateSalonPrompt({
-  session,
   onCreated,
   legalForm = legalAcceptanceForm(),
   aiInPlanOpen = false,
@@ -80,6 +81,10 @@ export function CreateSalonPrompt({
   const [selectedPlan, setSelectedPlan] = useState<string | null>(
     plans.length === 1 ? (plans[0]?.slug ?? null) : null
   );
+  // Nazwa salonu wpisana przez właściciela: tytuł wizytówki i adres /s/<slug>.
+  // Granice jak w walidacji serwera (registerSubscriptionSchema).
+  const [salonName, setSalonName] = useState("");
+  const salonNameValid = isValidSalonName(salonName);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState("");
   const [legalChecks, setLegalChecks] = useState<LegalAcceptanceChecks>({
@@ -89,7 +94,7 @@ export function CreateSalonPrompt({
   const legalAcceptanceComplete = isLegalAcceptanceComplete(legalForm, legalChecks);
 
   const handleCreate = async () => {
-    if (!selectedPlan || !legalAcceptanceComplete) return;
+    if (!selectedPlan || !salonNameValid || !legalAcceptanceComplete) return;
     setIsCreating(true);
     setError("");
 
@@ -99,7 +104,7 @@ export function CreateSalonPrompt({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           planSlug: selectedPlan,
-          email: session.user.email,
+          salonName: salonName.trim(),
           ...legalAcceptanceRequestFields(legalForm, legalChecks, "create_salon"),
         }),
       });
@@ -144,6 +149,23 @@ export function CreateSalonPrompt({
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="create-salon-name">Nazwa salonu</Label>
+              <Input
+                id="create-salon-name"
+                value={salonName}
+                onChange={(e) => setSalonName(e.target.value)}
+                required
+                minLength={SALON_NAME_MIN_LENGTH}
+                maxLength={SALON_NAME_MAX_LENGTH}
+                autoComplete="organization"
+                aria-describedby="create-salon-name-hint"
+                disabled={isCreating}
+              />
+              <p id="create-salon-name-hint" className="text-xs text-muted-foreground">
+                Nazwa pojawi się na wizytówce salonu. Z niej powstaje też adres strony salonu, który nie zmienia się po późniejszej zmianie nazwy.
+              </p>
+            </div>
             <div className={`grid grid-cols-1 gap-4${plans.length > 1 ? " sm:grid-cols-2" : ""}`}>
               {plans.map((plan) => (
                 <button
@@ -199,7 +221,7 @@ export function CreateSalonPrompt({
             {error && <p className="text-sm text-destructive text-center">{error}</p>}
             <Button
               className="w-full"
-              disabled={!selectedPlan || isCreating || !legalAcceptanceComplete}
+              disabled={!selectedPlan || !salonNameValid || isCreating || !legalAcceptanceComplete}
               onClick={handleCreate}
             >
               {isCreating ? (

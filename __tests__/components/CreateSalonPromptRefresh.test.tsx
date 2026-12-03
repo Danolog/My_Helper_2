@@ -30,18 +30,17 @@ afterEach(() => {
 });
 
 const CREATE_BUTTON = /Utwórz salon z/;
-const SESSION = { user: { name: "Anna", email: "anna@example.com" } };
-
-/** Wybiera kartę Basic (w sprzedaży są dwa plany) i klika przycisk tworzenia. */
+/** Wpisuje nazwę salonu, wybiera kartę Basic (w sprzedaży są dwa plany) i klika przycisk tworzenia. */
 async function clickCreate() {
   const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Nazwa salonu"), "Studio Anny");
   await user.click(screen.getByRole("button", { name: /^Basic/ }));
   await user.click(screen.getByRole("button", { name: CREATE_BUTTON }));
 }
 
 describe("CreateSalonPrompt bez onCreated", () => {
   it("po założeniu salonu: router.refresh() raz", async () => {
-    render(<CreateSalonPrompt session={SESSION} legalForm={null} />);
+    render(<CreateSalonPrompt legalForm={null} />);
 
     await clickCreate();
 
@@ -54,7 +53,7 @@ describe("CreateSalonPrompt bez onCreated", () => {
     vi.mocked(mutationFetch).mockResolvedValueOnce({
       json: async () => ({ success: false, error: "Plan not found" }),
     } as unknown as Response);
-    render(<CreateSalonPrompt session={SESSION} legalForm={null} />);
+    render(<CreateSalonPrompt legalForm={null} />);
 
     await clickCreate();
 
@@ -67,7 +66,7 @@ describe("CreateSalonPrompt bez onCreated", () => {
     vi.mocked(mutationFetch).mockResolvedValueOnce({
       json: async () => ({ success: false }),
     } as unknown as Response);
-    render(<CreateSalonPrompt session={SESSION} legalForm={null} />);
+    render(<CreateSalonPrompt legalForm={null} />);
 
     await clickCreate();
 
@@ -77,7 +76,7 @@ describe("CreateSalonPrompt bez onCreated", () => {
 
   it("błąd sieci: komunikat o połączeniu, bez odświeżenia", async () => {
     vi.mocked(mutationFetch).mockRejectedValueOnce(new Error("offline"));
-    render(<CreateSalonPrompt session={SESSION} legalForm={null} />);
+    render(<CreateSalonPrompt legalForm={null} />);
 
     await clickCreate();
 
@@ -89,7 +88,7 @@ describe("CreateSalonPrompt bez onCreated", () => {
 describe("CreateSalonPrompt z własnym onCreated", () => {
   it("wywołuje przekazane onCreated zamiast router.refresh()", async () => {
     const onCreated = vi.fn();
-    render(<CreateSalonPrompt session={SESSION} legalForm={null} onCreated={onCreated} />);
+    render(<CreateSalonPrompt legalForm={null} onCreated={onCreated} />);
 
     await clickCreate();
 

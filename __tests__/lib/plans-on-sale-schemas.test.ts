@@ -20,6 +20,8 @@ import {
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 
 const NOT_ON_SALE = "gold";
+// Nazwa salonu jest wymagana w registerSubscriptionSchema; testy planu podają poprawną.
+const SALON_NAME = "Studio Anny";
 
 describe("schematy planów a PLANS_ON_SALE", () => {
   it("PLANS_ON_SALE zawiera basic i pro", () => {
@@ -57,29 +59,29 @@ describe("schematy planów a PLANS_ON_SALE", () => {
   });
 
   it('registerSubscriptionSchema.safeParse({ planSlug: "pro" }).success === true (okres próbny Pro)', () => {
-    expect(registerSubscriptionSchema.safeParse({ planSlug: "pro" }).success).toBe(true);
+    expect(registerSubscriptionSchema.safeParse({ planSlug: "pro", salonName: SALON_NAME }).success).toBe(true);
   });
 
   it(`registerSubscriptionSchema.safeParse({ planSlug: "${NOT_ON_SALE}" }).success === false`, () => {
-    expect(registerSubscriptionSchema.safeParse({ planSlug: NOT_ON_SALE }).success).toBe(false);
+    expect(registerSubscriptionSchema.safeParse({ planSlug: NOT_ON_SALE, salonName: SALON_NAME }).success).toBe(false);
   });
 
   it.each(["Pro", " pro", "PRO"])(
     "registerSubscriptionSchema.safeParse({ planSlug: %j }).success === false (dokładne porównanie)",
     (slug) => {
-      expect(registerSubscriptionSchema.safeParse({ planSlug: slug }).success).toBe(false);
+      expect(registerSubscriptionSchema.safeParse({ planSlug: slug, salonName: SALON_NAME }).success).toBe(false);
     },
   );
 
   it.each(PLANS_ON_SALE)(
     "registerSubscriptionSchema.safeParse({ planSlug: %j }).success === true",
     (slug) => {
-      expect(registerSubscriptionSchema.safeParse({ planSlug: slug }).success).toBe(true);
+      expect(registerSubscriptionSchema.safeParse({ planSlug: slug, salonName: SALON_NAME }).success).toBe(true);
     },
   );
 
   it(`registerSubscriptionSchema: komunikat błędu dla planSlug "${NOT_ON_SALE}" (error.issues[0].message) zawiera każdy element PLANS_ON_SALE i nie zawiera "${NOT_ON_SALE}"`, () => {
-    const result = registerSubscriptionSchema.safeParse({ planSlug: NOT_ON_SALE });
+    const result = registerSubscriptionSchema.safeParse({ planSlug: NOT_ON_SALE, salonName: SALON_NAME });
 
     expect(result.success).toBe(false);
     const message = result.error!.issues[0]!.message;
@@ -90,14 +92,21 @@ describe("schematy planów a PLANS_ON_SALE", () => {
   });
 
   it('registerSubscriptionSchema.safeParse({ planSlug: "" }).success === false', () => {
-    expect(registerSubscriptionSchema.safeParse({ planSlug: "" }).success).toBe(false);
+    expect(registerSubscriptionSchema.safeParse({ planSlug: "", salonName: SALON_NAME }).success).toBe(false);
   });
 
   it.each(PLANS_ON_SALE)(
     "registerSubscriptionSchema: email opcjonalny — { planSlug: %j } bez email i z email: success === true",
     (slug) => {
-      expect(registerSubscriptionSchema.safeParse({ planSlug: slug }).success).toBe(true);
-      expect(registerSubscriptionSchema.safeParse({ planSlug: slug, email: "a@example.com" }).success).toBe(true);
+      expect(registerSubscriptionSchema.safeParse({ planSlug: slug, salonName: SALON_NAME }).success).toBe(true);
+      expect(registerSubscriptionSchema.safeParse({ planSlug: slug, salonName: SALON_NAME, email: "a@example.com" }).success).toBe(true);
+    },
+  );
+
+  it.each(PLANS_ON_SALE)(
+    "registerSubscriptionSchema: { planSlug: %j } bez salonName → success === false (nazwa wymagana)",
+    (slug) => {
+      expect(registerSubscriptionSchema.safeParse({ planSlug: slug }).success).toBe(false);
     },
   );
 });

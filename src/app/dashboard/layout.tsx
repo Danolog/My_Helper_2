@@ -33,14 +33,12 @@ export default async function DashboardLayout({
   if (!allowed) {
     const user = session?.user;
     if (!user) redirect("/login");
-    // Do komponentu klienckiego tylko imie i e-mail — nie caly obiekt sesji
-    // (token sesji trafilby do danych RSC wysylanych do przegladarki).
+    // Do komponentu klienckiego nic z sesji (ani token, ani e-mail czy imię
+    // konta): nazwę salonu wpisuje właściciel, a trasa zakładania salonu bierze
+    // konto z sesji po stronie serwera.
     return (
       <main>
-        <CreateSalonPrompt
-          session={{ user: { name: user.name, email: user.email } }}
-          aiInPlanOpen={isAIInPlanOpen()}
-        />
+        <CreateSalonPrompt aiInPlanOpen={isAIInPlanOpen()} />
         <p className="pb-8 text-center text-sm text-muted-foreground">
           <Link href={clientHomePath()} className="underline underline-offset-4 hover:text-foreground">
             Jestem klientem — przejdź do portalu klienta
