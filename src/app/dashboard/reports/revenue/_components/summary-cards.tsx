@@ -1,13 +1,14 @@
 "use client";
 
 import {
-  DollarSign,
+  Banknote,
   TrendingUp,
   BarChart3,
   Percent,
   Wallet,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatPLN } from "@/lib/format-pln";
 import {
   REVENUE_METHOD_LABELS,
   REVENUE_NO_RECORD_NOTE,
@@ -40,8 +41,8 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
-              <DollarSign className="h-5 w-5 text-success" />
-              {parseFloat(summary.totalRevenue).toFixed(2)} PLN
+              <Banknote className="h-5 w-5 text-success" />
+              {formatPLN(summary.totalRevenue)}
             </div>
           </CardContent>
         </Card>
@@ -67,8 +68,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
               <BarChart3 className="h-5 w-5 text-chart-4" />
-              {parseFloat(summary.avgRevenuePerAppointment).toFixed(2)}{" "}
-              PLN
+              {formatPLN(summary.avgRevenuePerAppointment)}
             </div>
           </CardContent>
         </Card>
@@ -81,7 +81,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
           <CardContent>
             <div className="text-2xl font-bold flex items-center gap-1">
               <Percent className="h-5 w-5 text-warning" />
-              {parseFloat(summary.totalDiscount).toFixed(2)} PLN
+              {formatPLN(summary.totalDiscount)}
             </div>
           </CardContent>
         </Card>
@@ -118,7 +118,7 @@ export function SummaryCards({ reportData }: SummaryCardsProps) {
                     </td>
                     <td className="py-3 px-2 text-right">{row.count}</td>
                     <td className="py-3 px-2 text-right font-medium text-success">
-                      {parseFloat(row.revenue).toFixed(2)} PLN
+                      {formatPLN(row.revenue)}
                     </td>
                     <td className="py-3 px-2 text-right">{row.share}%</td>
                   </tr>
