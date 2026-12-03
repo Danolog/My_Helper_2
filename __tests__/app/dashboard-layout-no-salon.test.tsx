@@ -114,12 +114,11 @@ describe("konto bez salonu (allowed: false)", () => {
     );
   });
 
-  it("do komponentu klienckiego trafia tylko imię i e-mail (bez tokenu sesji) i stan wyłącznika AI", async () => {
+  it("do komponentu klienckiego nie trafia nic z sesji (ani token, ani imię, ani e-mail), tylko stan wyłącznika AI", async () => {
     await renderLayout("/dashboard");
 
     expect(mocks.promptProps).toHaveBeenCalledTimes(1);
     expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({
-      session: { user: { name: "Anna", email: "anna@example.com" } },
       // AI_IN_PLAN nie jest ustawione w testach: wyłącznik zamknięty.
       aiInPlanOpen: false,
     });

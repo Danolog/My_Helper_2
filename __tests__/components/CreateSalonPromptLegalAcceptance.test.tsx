@@ -74,12 +74,10 @@ function renderPrompt(legalForm?: LegalAcceptanceForm | null) {
   const onCreated = vi.fn();
   const extra = legalForm === undefined ? {} : { legalForm };
   render(
-    <CreateSalonPrompt
-      session={{ user: { name: "Anna", email: "anna@example.com" } }}
-      onCreated={onCreated}
-      {...extra}
-    />
+    <CreateSalonPrompt onCreated={onCreated} {...extra} />
   );
+  // Nazwa salonu jest wymagana; ten plik sprawdza akceptację dokumentów.
+  fireEvent.change(screen.getByLabelText("Nazwa salonu"), { target: { value: "Studio Anny" } });
   // Dwa plany w sprzedaży: bez wybranej karty przycisk tworzenia jest nieaktywny.
   fireEvent.click(screen.getByRole("button", { name: /^Basic/ }));
   return { onCreated };

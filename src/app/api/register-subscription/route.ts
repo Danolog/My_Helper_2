@@ -67,9 +67,12 @@ function alreadySubscribed() {
  *    zwraca 401 (UI traktuje to jako niekrytyczne),
  *  - CreateSalonPrompt w panelu, gdy zalogowane konto nie ma salonu.
  *
- * Body: { planSlug, email?: string, termsVersion?, dpaVersion?, acceptanceSource? }
+ * Body: { planSlug, salonName, email?: string, termsVersion?, dpaVersion?, acceptanceSource? }
  * — planSlug to element PLANS_ON_SALE
- * z @/lib/plan-catalog, inna wartość → 400 z walidacji. `email` jest
+ * z @/lib/plan-catalog, inna wartość → 400 z walidacji. `salonName` (po
+ * przycięciu 2–80 znaków) to nazwa nowego salonu i źródło jego adresu
+ * `/s/<slug>`; brak albo zła wartość → 400 z polskim komunikatem. Imię i
+ * nazwisko konta nie trafia ani do nazwy, ani do adresu salonu. `email` jest
  * ignorowany: konto zawsze z sesji (authResult.user). Istniejącej
  * subskrypcji ta trasa nie zmienia (409) — zmiana planu tylko przez Stripe
  * (/api/subscriptions/checkout, /api/subscriptions/downgrade).
@@ -123,10 +126,17 @@ export async function POST(request: NextRequest) {
     const rawBody = await request.json();
     const validationError = validateBody(registerSubscriptionSchema, rawBody);
     if (validationError) {
-      return NextResponse.json(validationError, { status: 400 });
+      // Błąd nazwy salonu widzi właściciel w oknie zakładania salonu, więc
+      // zamiast ogólnego „Validation failed” idzie polski komunikat pola.
+      const salonNameError = validationError.details.salonName;
+      return NextResponse.json(
+        salonNameError ? { ...validationError, error: salonNameError } : validationError,
+        { status: 400 }
+      );
     }
-    const { planSlug, termsVersion, dpaVersion, acceptanceSource } = rawBody as {
+    const { planSlug, salonName, termsVersion, dpaVersion, acceptanceSource } = rawBody as {
       planSlug: string;
+      salonName: string;
     } & LegalAcceptanceInput;
     const account = authResult.user;
 
@@ -154,7 +164,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const name = `Salon ${account.name || "Nowy"}`;
+    // Walidacja sprawdziła nazwę po przycięciu; zapisujemy tę samą, przyciętą postać.
+    const name = salonName.trim();
     let result: { exists: true } | { salonId: string; subscription: SubscriptionRow };
     try {
       result = await withSlugConflictRetry(async () => {

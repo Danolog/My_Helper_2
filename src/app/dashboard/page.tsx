@@ -187,7 +187,7 @@ export default function DashboardPage() {
 
   // User has no salon yet -- show inline salon creation
   if (noSalon && !statsLoading) {
-    return <CreateSalonPrompt session={session} onCreated={() => { setNoSalon(false); window.location.reload(); }} />;
+    return <CreateSalonPrompt onCreated={() => { setNoSalon(false); window.location.reload(); }} />;
   }
 
   return (

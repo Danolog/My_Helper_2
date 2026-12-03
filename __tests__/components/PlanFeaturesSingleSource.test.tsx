@@ -119,7 +119,6 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
   it("tworzenie salonu: karty planów z PLANS_ON_SALE pokazują skrót z plan-features", () => {
     render(
       <CreateSalonPrompt
-        session={{ user: { name: "Anna", email: "anna@example.com" } }}
         onCreated={vi.fn()}
       />
     );

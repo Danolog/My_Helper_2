@@ -117,7 +117,6 @@ describe("konto bez salonu (widok zakładania salonu)", () => {
   it("ma przycisk „Wyloguj się” prowadzący na /login", async () => {
     render(
       <CreateSalonPrompt
-        session={{ user: { name: "Anna", email: "anna@example.com" } }}
         legalForm={null}
       />
     );
