@@ -1,5 +1,5 @@
 -- WARIANT: PRODUKCJA. Kończy się COMMIT: dane salonu znikają NA STAŁE.
--- Warunki przed uruchomieniem: weryfikacja prośby, kopia CSV, jeśli salon o nią prosi,
+-- Warunki przed uruchomieniem: potwierdzenie z adresu konta, kopia faktur i danych wysłana (albo pisemna rezygnacja)
 -- i zielona próba na klonie z tymi samymi id. Bez nich nie uruchamiaj.
 --
 -- Usunięcie jednego salonu na jego prośbę (regulamin pkt 6.4 i 6.6).
@@ -26,6 +26,8 @@ SET LOCAL row_security = off;
 DO $delete_salon$
 DECLARE
   rehearsal constant boolean := false;
+  -- Czas bloku do rejestru usunięć (próg przeglądu skali w runbooku).
+  started constant timestamptz := clock_timestamp();
   variant_label constant text := 'PRODUKCJA';
   -- Wpisz id z odczytu weryfikacji (runbook, krok 2). Tylko te dwie linie się zmieniają.
   salon_input constant text := '<ID_SALONU>';
@@ -48,7 +50,7 @@ DECLARE
     ['deposit_status_events', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['deposit_payments', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['fiscal_receipts', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
-    ['invoices', $w$false$w$, $w$t.salon_id = $1$w$, $w$appointment_id = NULL, client_id = NULL, email_sent_to = NULL$w$, $w$t.appointment_id IS NULL AND t.client_id IS NULL AND t.email_sent_to IS NULL$w$],
+    ['invoices', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['reviews', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['waiting_list', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['time_blocks', $w$EXISTS (SELECT 1 FROM public.employees p WHERE p.id = t.employee_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
@@ -75,12 +77,12 @@ DECLARE
     ['scheduled_posts', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['salon_slug_history', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['favorite_salons', $w$t.salon_id = $1 OR t.client_user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
-    ['salons', $w$t.id = $1 AND NOT (EXISTS (SELECT 1 FROM public.invoices d WHERE d.salon_id = t.id) OR EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id))$w$, $w$t.id = $1 AND (EXISTS (SELECT 1 FROM public.invoices d WHERE d.salon_id = t.id) OR EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id))$w$, $w$name = 'Salon usunięty', phone = NULL, email = NULL, address = NULL, industry_type = NULL, settings_json = '{}'::jsonb, owner_id = NULL, slug = NULL, updated_at = now()$w$, $w$t.name = 'Salon usunięty' AND t.phone IS NULL AND t.email IS NULL AND t.address IS NULL AND t.industry_type IS NULL AND t.settings_json = '{}'::jsonb AND t.owner_id IS NULL AND t.slug IS NULL$w$],
+    ['salons', $w$t.id = $1 AND NOT EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id)$w$, $w$t.id = $1 AND EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id)$w$, $w$name = 'Salon usunięty', phone = NULL, email = NULL, address = NULL, industry_type = NULL, settings_json = '{}'::jsonb, owner_id = NULL, slug = NULL, updated_at = now()$w$, $w$t.name = 'Salon usunięty' AND t.phone IS NULL AND t.email IS NULL AND t.address IS NULL AND t.industry_type IS NULL AND t.settings_json = '{}'::jsonb AND t.owner_id IS NULL AND t.slug IS NULL$w$],
     ['session', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['account', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['temporary_access', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users) OR t.granted_by IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['push_subscriptions', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
-    ['verification', $w$t.identifier IN (SELECT email FROM pg_temp.delete_salon_users) OR t.value IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['verification', $w$lower(t.identifier) IN (SELECT lower(email) FROM pg_temp.delete_salon_users) OR t.value IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['user', $w$t.id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_payments', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['legal_acceptances', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
@@ -177,14 +179,22 @@ BEGIN
   -- 3. Blokada zapisu wszystkich tabel z listy do końca transakcji (odczyty aplikacji działają).
   EXECUTE (SELECT 'LOCK TABLE ' || string_agg(format('public.%I', t), ', ') || ' IN SHARE MODE' FROM unnest(tables) AS t);
 
-  -- 4. Salon: dokładnie jeden wiersz o tym id i z tym właścicielem; brak paragonów fiskalnych.
+  -- 4. Salon: dokładnie jeden wiersz o tym id i z tym właścicielem; brak paragonów fiskalnych
+  --    i subskrypcji u dostawcy płatności.
   SELECT count(*) INTO n FROM public.salons WHERE id = target_salon AND owner_id = owner_input;
   IF n <> 1 THEN
     RAISE EXCEPTION '[delete-salon] Odmowa: salon o tym id nie istnieje albo nie należy do tego konta (wierszy: %)', n;
   END IF;
   SELECT count(*) INTO n FROM public.fiscal_receipts WHERE salon_id = target_salon;
   IF n <> 0 THEN
-    RAISE EXCEPTION '[delete-salon] Odmowa: salon ma paragony fiskalne (%); decyzja Ethana i Ryana przed usunięciem', n;
+    RAISE EXCEPTION '[delete-salon] Odmowa: salon ma paragony fiskalne (%); ich eksport i usunięcie wprowadzi dopiero funkcja paragonów', n;
+  END IF;
+  -- Subskrypcja Stripe: dostawca dalej pobierałby opłaty, a identyfikator klienta prowadzi
+  -- do danych osobowych u dostawcy. Najpierw anulowanie i usunięcie klienta w Stripe.
+  SELECT count(*) INTO n FROM public.salon_subscriptions
+   WHERE salon_id = target_salon AND (stripe_subscription_id IS NOT NULL OR stripe_customer_id IS NOT NULL);
+  IF n <> 0 THEN
+    RAISE EXCEPTION '[delete-salon] Odmowa: salon ma subskrypcję Stripe; najpierw anulowanie i usunięcie klienta u dostawcy';
   END IF;
 
   -- 5. Konta do usunięcia (reguła z runbooka), liczone raz, przed jakąkolwiek zmianą.
@@ -274,7 +284,7 @@ BEGIN
       other_n_after := other_n_after || n;
     END LOOP;
 
-    -- Odczyt kontrolny w tej samej transakcji: po salonie zostają tylko dokumenty rozliczeniowe.
+    -- Odczyt kontrolny w tej samej transakcji: po salonie zostają tylko płatności abonamentu.
     SELECT count(*) INTO c_salon_rows FROM public.salons WHERE id = target_salon;
     SELECT count(*) INTO c_salon_with_data FROM public.salons
      WHERE id = target_salon AND (owner_id IS NOT NULL OR slug IS NOT NULL OR name <> 'Salon usunięty');
@@ -287,9 +297,10 @@ BEGIN
     SELECT count(*) INTO c_invoices FROM public.invoices WHERE salon_id = target_salon;
     SELECT count(*) INTO c_subscription_payments FROM public.subscription_payments WHERE salon_id = target_salon;
     IF c_salon_with_data <> 0 OR c_appointments <> 0 OR c_clients <> 0 OR c_employees <> 0 OR c_slugs <> 0
-       OR c_users <> 0 OR c_salon_rows <> (CASE WHEN c_invoices + c_subscription_payments > 0 THEN 1 ELSE 0 END) THEN
-      RAISE EXCEPTION '[delete-salon] Rozbieżność: odczyt po salon=% salon_z_danymi=% wizyty=% klienci=% pracownicy=% adresy=% konta=%',
-        c_salon_rows, c_salon_with_data, c_appointments, c_clients, c_employees, c_slugs, c_users;
+       OR c_users <> 0 OR c_invoices <> 0
+       OR c_salon_rows <> (CASE WHEN c_subscription_payments > 0 THEN 1 ELSE 0 END) THEN
+      RAISE EXCEPTION '[delete-salon] Rozbieżność: odczyt po salon=% salon_z_danymi=% wizyty=% klienci=% pracownicy=% adresy=% konta=% faktury=%',
+        c_salon_rows, c_salon_with_data, c_appointments, c_clients, c_employees, c_slugs, c_users, c_invoices;
     END IF;
 
     IF rehearsal THEN
@@ -316,9 +327,9 @@ BEGIN
   CREATE TEMP TABLE delete_salon_summary (
     wariant text, konta_kandydaci bigint, konta_do_usuniecia bigint, konta_zachowane bigint,
     usuniete_razem bigint, zanonimizowane_razem bigint, salon_zachowany_bez_danych bigint,
-    zachowane_faktury bigint, zachowane_platnosci_subskrypcji bigint,
-    po_wizyty bigint, po_klienci bigint, po_pracownicy bigint, po_adresy bigint, po_konta bigint,
-    po_salon_demo bigint, tabele bigint
+    zachowane_platnosci_subskrypcji bigint,
+    po_wizyty bigint, po_klienci bigint, po_pracownicy bigint, po_adresy bigint, po_konta bigint, po_faktury bigint,
+    po_salon_demo bigint, tabele bigint, czas_bloku_s numeric
   ) ON COMMIT DROP;
   CREATE TEMP TABLE delete_salon_report (
     lp int, tabela text, do_usuniecia bigint, usuniete bigint, do_anonimizacji bigint, zanonimizowane bigint,
@@ -331,8 +342,9 @@ BEGIN
   INSERT INTO delete_salon_summary VALUES (
     variant_label, candidates, users_to_delete, candidates - users_to_delete,
     (SELECT sum(x) FROM unnest(deleted) AS x), (SELECT sum(x) FROM unnest(anonymized) AS x), c_salon_rows,
-    c_invoices, c_subscription_payments,
-    c_appointments, c_clients, c_employees, c_slugs, c_users, c_demo_salon, n_tables
+    c_subscription_payments,
+    c_appointments, c_clients, c_employees, c_slugs, c_users, c_invoices, c_demo_salon, n_tables,
+    round(extract(epoch FROM clock_timestamp() - started)::numeric, 1)
   );
 END
 $delete_salon$;

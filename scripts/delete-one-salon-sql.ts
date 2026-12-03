@@ -17,8 +17,7 @@
  * Decyzja na tabelę (`DELETE_SALON_SCOPES`):
  * - `delete`: warunek SQL na wierszu `t` do usunięcia (`$1` = id salonu, konta do usunięcia
  *   w `pg_temp.delete_salon_users`);
- * - `anonymize`: wiersz zostaje, a blok czyści w nim dane osób i powiązania (dokumenty
- *   rozliczeniowe);
+ * - `anonymize`: wiersz zostaje, a blok czyści w nim dane osób i powiązania;
  * - `split`: część wierszy salonu znika, część zostaje zanonimizowana (warunki rozłączne);
  * - `keep`: tabela bez zmian, z uzasadnieniem (np. ślady akceptacji regulaminu i DPA).
  *
@@ -28,6 +27,11 @@
  * listę oczekujących innego salonu, nie ma innego salonu w ulubionych i nie akceptowało
  * dokumentów dla innego salonu. Konta klientek portalu nie są kandydatami: zostają, a znikają
  * tylko ich dane w tym salonie (wizyty, karta klienta, ulubiony salon).
+ *
+ * Dokumenty (decyzja Ethana i Ryana): faktury salonu (`invoices`) wystawia salon swoim
+ * klientkom i to on je przechowuje, więc MyHelper oddaje je w kopii i usuwa. Zostają tylko
+ * płatności salonu za abonament (`subscription_payments`, rozliczenie MyHelper) z rodzicami:
+ * anulowaną subskrypcją i wierszem salonu bez danych. Salon z subskrypcją Stripe blok odrzuca.
  *
  * Moduł bez efektów ubocznych: test jednostkowy porównuje pliki SQL z `renderDeleteSalonSql`
  * i listę ze schematem, a test pg (`__tests__/pg/delete-one-salon.pg.test.ts`, tylko CI)
@@ -53,6 +57,10 @@ export const TX_MARKER_SETTING = "mh.delete_salon_tx";
 export const TX_MARKER_REFUSAL =
   "[delete-salon] Odmowa: blok uruchomiony poza transakcją pliku (zaznaczony fragment albo tryb autocommit)";
 
+/** Komunikat odmowy dla salonu z subskrypcją u dostawcy płatności (test pg go cytuje). */
+export const STRIPE_REFUSAL =
+  "[delete-salon] Odmowa: salon ma subskrypcję Stripe; najpierw anulowanie i usunięcie klienta u dostawcy";
+
 /** Kod wyjątku-wartownika, którym wariant próby wycofuje zmiany (klasa spoza standardu). */
 export const REHEARSAL_SQLSTATE = "MHP02";
 
@@ -63,7 +71,7 @@ export const STATEMENT_TIMEOUT = "120s";
 /** Tabela migracji drizzle-kit: jedyna tabela spoza listy, której blok nie dotyka. */
 export const MIGRATIONS_TABLE = "drizzle.__drizzle_migrations";
 
-/** Nazwa salonu zachowanego bez danych (rodzic dokumentów rozliczeniowych). */
+/** Nazwa salonu zachowanego bez danych (rodzic płatności abonamentu). */
 export const RETAINED_SALON_NAME = "Salon usunięty";
 
 /** Tabela tymczasowa z kontami do usunięcia (liczona raz, przed jakąkolwiek zmianą). */
@@ -104,9 +112,8 @@ const parentInSalon = (column: string, parent: string) =>
 const anyParentInSalon = (...parents: Array<[column: string, parentTable: string]>) =>
   parents.map(([column, parent]) => parentInSalon(column, parent)).join(" OR ");
 
-/** Salon ma dokumenty rozliczeniowe, które zostają (faktury, płatności subskrypcji). */
-const salonHasRetainedDocuments =
-  "(EXISTS (SELECT 1 FROM public.invoices d WHERE d.salon_id = t.id) OR EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id))";
+/** Salon ma płatności abonamentu, które zostają (jedyny powód zachowania wiersza salonu). */
+const salonHasSubscriptionPayments = "EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id)";
 const subscriptionHasPayments = "EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.subscription_id = t.id)";
 
 const del = (where: string): DeleteSalonScope => ({ kind: "delete", where });
@@ -163,17 +170,9 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   photo_albums: del(anyParentInSalon(["photo_id", "gallery_photos"], ["album_id", "albums"])),
   // Punkty lojalnościowe: rodzic z kaskadą to konto punktów; wizyta ma SET NULL.
   loyalty_transactions: del(anyParentInSalon(["loyalty_id", "loyalty_points"])),
-  // Dokumenty rozliczeniowe: zostają (pytanie do Ethana i Ryana w runbooku).
-  invoices: {
-    kind: "anonymize",
-    anonymize: {
-      where: inSalon,
-      set: "appointment_id = NULL, client_id = NULL, email_sent_to = NULL",
-      done: "t.appointment_id IS NULL AND t.client_id IS NULL AND t.email_sent_to IS NULL",
-      reason:
-        "Faktura i paragon salonu to dowód księgowy, więc zostaje treść dokumentu, a znikają powiązania z wizytą i kartą klienta oraz adres, na który wysłano dokument.",
-    },
-  },
+  // Faktury salonu wobec jego klientek: przechowuje je salon jako wystawca, więc MyHelper
+  // oddaje je w kopii (runbook, krok 3) i usuwa razem z resztą danych salonu.
+  invoices: del(inSalon),
   salon_subscriptions: {
     kind: "split",
     where: `${inSalon} AND NOT ${subscriptionHasPayments}`,
@@ -187,19 +186,19 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   },
   salons: {
     kind: "split",
-    where: `t.id = ${S} AND NOT ${salonHasRetainedDocuments}`,
+    where: `t.id = ${S} AND NOT ${salonHasSubscriptionPayments}`,
     anonymize: {
-      where: `t.id = ${S} AND ${salonHasRetainedDocuments}`,
+      where: `t.id = ${S} AND ${salonHasSubscriptionPayments}`,
       set: `name = '${RETAINED_SALON_NAME}', phone = NULL, email = NULL, address = NULL, industry_type = NULL, settings_json = '{}'::jsonb, owner_id = NULL, slug = NULL, updated_at = now()`,
       done: `t.name = '${RETAINED_SALON_NAME}' AND t.phone IS NULL AND t.email IS NULL AND t.address IS NULL AND t.industry_type IS NULL AND t.settings_json = '{}'::jsonb AND t.owner_id IS NULL AND t.slug IS NULL`,
       reason:
-        "Salon z zachowanymi dokumentami zostaje jako ich rodzic (klucze obce z kaskadą), bez nazwy, kontaktu, ustawień, właściciela i adresu strony.",
+        "Salon z płatnościami abonamentu zostaje jako ich rodzic (klucze obce z kaskadą), bez nazwy, kontaktu, ustawień, właściciela i adresu strony.",
     },
   },
   subscription_payments: {
     kind: "keep",
     reason:
-      "Płatność salonu za abonament to dowód rozliczenia MyHelper z salonem (rachunkowość), bez danych osób poza identyfikatorem płatności.",
+      "Płatność salonu za abonament to rozliczenie MyHelper z salonem, przechowywane do 31 grudnia roku R+6 (R = rok ostatniej płatności), bez danych osób poza identyfikatorem płatności.",
   },
   // Ślady akceptacji regulaminu i umowy powierzenia: bez FK, mają przetrwać salon i konto.
   legal_acceptances: {
@@ -212,9 +211,10 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   account: del(deletedUser("user_id")),
   push_subscriptions: del(deletedUser("user_id")),
   temporary_access: del(`${deletedUser("user_id")} OR ${deletedUser("granted_by")}`),
-  // Weryfikacja e-maila (identyfikator = adres) i reset hasła (wartość = id konta).
+  // Weryfikacja e-maila (identyfikator = adres, bez względu na wielkość liter) i reset hasła
+  // (wartość = id konta).
   verification: del(
-    `t.identifier IN (SELECT email FROM ${USERS_TEMP_TABLE}) OR t.value IN (SELECT id FROM ${USERS_TEMP_TABLE})`,
+    `lower(t.identifier) IN (SELECT lower(email) FROM ${USERS_TEMP_TABLE}) OR t.value IN (SELECT id FROM ${USERS_TEMP_TABLE})`,
   ),
   user: del(deletedUser("id")),
   // Tabele wspólne bez salon_id i user_id.
@@ -234,7 +234,6 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
  * nie jest w całości usuwana, stała na tej liście.
  */
 export const RETAINED_TABLES: readonly string[] = [
-  "invoices",
   "salon_subscriptions",
   "salons",
   "subscription_payments",
@@ -260,8 +259,8 @@ export const ACCOUNT_RULE = [
 
 /**
  * Kolejność: tabela podrzędna przed tabelą, na którą wskazuje (test sprawdza każdy klucz obcy
- * schematu). Blok najpierw anonimizuje, potem usuwa, więc SET NULL z usuwanych wizyt i kart
- * klientów nie zmienia już zachowanych faktur. Tabele `keep` na końcu.
+ * schematu). Blok najpierw anonimizuje, potem usuwa, więc kaskada z usuwanego rodzica nie
+ * trafia w zachowany wiersz, który już stracił powiązanie. Tabele `keep` na końcu.
  */
 export const DELETE_SALON_ORDER: readonly string[] = [
   "photo_albums",
@@ -328,7 +327,7 @@ const VARIANT_HEADER: Readonly<Record<DeleteSalonVariant, string[]>> = {
   ],
   production: [
     "-- WARIANT: PRODUKCJA. Kończy się COMMIT: dane salonu znikają NA STAŁE.",
-    "-- Warunki przed uruchomieniem: weryfikacja prośby, kopia CSV, jeśli salon o nią prosi,",
+    "-- Warunki przed uruchomieniem: potwierdzenie z adresu konta, kopia faktur i danych wysłana (albo pisemna rezygnacja)",
     "-- i zielona próba na klonie z tymi samymi id. Bez nich nie uruchamiaj.",
   ],
 };
@@ -400,6 +399,8 @@ SET LOCAL row_security = off;
 DO $delete_salon$
 DECLARE
   rehearsal constant boolean := ${variant === "rehearsal" ? "true" : "false"};
+  -- Czas bloku do rejestru usunięć (próg przeglądu skali w runbooku).
+  started constant timestamptz := clock_timestamp();
   variant_label constant text := '${label}';
   -- Wpisz id z odczytu weryfikacji (runbook, krok 2). Tylko te dwie linie się zmieniają.
   salon_input constant text := '${SALON_ID_PLACEHOLDER}';
@@ -502,14 +503,22 @@ BEGIN
   -- 3. Blokada zapisu wszystkich tabel z listy do końca transakcji (odczyty aplikacji działają).
   EXECUTE (SELECT 'LOCK TABLE ' || string_agg(format('public.%I', t), ', ') || ' IN SHARE MODE' FROM unnest(tables) AS t);
 
-  -- 4. Salon: dokładnie jeden wiersz o tym id i z tym właścicielem; brak paragonów fiskalnych.
+  -- 4. Salon: dokładnie jeden wiersz o tym id i z tym właścicielem; brak paragonów fiskalnych
+  --    i subskrypcji u dostawcy płatności.
   SELECT count(*) INTO n FROM public.salons WHERE id = target_salon AND owner_id = owner_input;
   IF n <> 1 THEN
     RAISE EXCEPTION '[delete-salon] Odmowa: salon o tym id nie istnieje albo nie należy do tego konta (wierszy: %)', n;
   END IF;
   SELECT count(*) INTO n FROM public.fiscal_receipts WHERE salon_id = target_salon;
   IF n <> 0 THEN
-    RAISE EXCEPTION '[delete-salon] Odmowa: salon ma paragony fiskalne (%); decyzja Ethana i Ryana przed usunięciem', n;
+    RAISE EXCEPTION '[delete-salon] Odmowa: salon ma paragony fiskalne (%); ich eksport i usunięcie wprowadzi dopiero funkcja paragonów', n;
+  END IF;
+  -- Subskrypcja Stripe: dostawca dalej pobierałby opłaty, a identyfikator klienta prowadzi
+  -- do danych osobowych u dostawcy. Najpierw anulowanie i usunięcie klienta w Stripe.
+  SELECT count(*) INTO n FROM public.salon_subscriptions
+   WHERE salon_id = target_salon AND (stripe_subscription_id IS NOT NULL OR stripe_customer_id IS NOT NULL);
+  IF n <> 0 THEN
+    RAISE EXCEPTION '${STRIPE_REFUSAL}';
   END IF;
 
   -- 5. Konta do usunięcia (reguła z runbooka), liczone raz, przed jakąkolwiek zmianą.
@@ -590,7 +599,7 @@ ${accountRule}
       other_n_after := other_n_after || n;
     END LOOP;
 
-    -- Odczyt kontrolny w tej samej transakcji: po salonie zostają tylko dokumenty rozliczeniowe.
+    -- Odczyt kontrolny w tej samej transakcji: po salonie zostają tylko płatności abonamentu.
     SELECT count(*) INTO c_salon_rows FROM public.salons WHERE id = target_salon;
     SELECT count(*) INTO c_salon_with_data FROM public.salons
      WHERE id = target_salon AND (owner_id IS NOT NULL OR slug IS NOT NULL OR name <> '${RETAINED_SALON_NAME}');
@@ -603,9 +612,10 @@ ${accountRule}
     SELECT count(*) INTO c_invoices FROM public.invoices WHERE salon_id = target_salon;
     SELECT count(*) INTO c_subscription_payments FROM public.subscription_payments WHERE salon_id = target_salon;
     IF c_salon_with_data <> 0 OR c_appointments <> 0 OR c_clients <> 0 OR c_employees <> 0 OR c_slugs <> 0
-       OR c_users <> 0 OR c_salon_rows <> (CASE WHEN c_invoices + c_subscription_payments > 0 THEN 1 ELSE 0 END) THEN
-      RAISE EXCEPTION '[delete-salon] Rozbieżność: odczyt po salon=% salon_z_danymi=% wizyty=% klienci=% pracownicy=% adresy=% konta=%',
-        c_salon_rows, c_salon_with_data, c_appointments, c_clients, c_employees, c_slugs, c_users;
+       OR c_users <> 0 OR c_invoices <> 0
+       OR c_salon_rows <> (CASE WHEN c_subscription_payments > 0 THEN 1 ELSE 0 END) THEN
+      RAISE EXCEPTION '[delete-salon] Rozbieżność: odczyt po salon=% salon_z_danymi=% wizyty=% klienci=% pracownicy=% adresy=% konta=% faktury=%',
+        c_salon_rows, c_salon_with_data, c_appointments, c_clients, c_employees, c_slugs, c_users, c_invoices;
     END IF;
 
     IF rehearsal THEN
@@ -632,9 +642,9 @@ ${accountRule}
   CREATE TEMP TABLE delete_salon_summary (
     wariant text, konta_kandydaci bigint, konta_do_usuniecia bigint, konta_zachowane bigint,
     usuniete_razem bigint, zanonimizowane_razem bigint, salon_zachowany_bez_danych bigint,
-    zachowane_faktury bigint, zachowane_platnosci_subskrypcji bigint,
-    po_wizyty bigint, po_klienci bigint, po_pracownicy bigint, po_adresy bigint, po_konta bigint,
-    po_salon_demo bigint, tabele bigint
+    zachowane_platnosci_subskrypcji bigint,
+    po_wizyty bigint, po_klienci bigint, po_pracownicy bigint, po_adresy bigint, po_konta bigint, po_faktury bigint,
+    po_salon_demo bigint, tabele bigint, czas_bloku_s numeric
   ) ON COMMIT DROP;
   CREATE TEMP TABLE delete_salon_report (
     lp int, tabela text, do_usuniecia bigint, usuniete bigint, do_anonimizacji bigint, zanonimizowane bigint,
@@ -647,8 +657,9 @@ ${accountRule}
   INSERT INTO delete_salon_summary VALUES (
     variant_label, candidates, users_to_delete, candidates - users_to_delete,
     (SELECT sum(x) FROM unnest(deleted) AS x), (SELECT sum(x) FROM unnest(anonymized) AS x), c_salon_rows,
-    c_invoices, c_subscription_payments,
-    c_appointments, c_clients, c_employees, c_slugs, c_users, c_demo_salon, n_tables
+    c_subscription_payments,
+    c_appointments, c_clients, c_employees, c_slugs, c_users, c_invoices, c_demo_salon, n_tables,
+    round(extract(epoch FROM clock_timestamp() - started)::numeric, 1)
   );
 END
 $delete_salon$;

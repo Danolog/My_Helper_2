@@ -6,14 +6,16 @@
  * Baza: własna baza testu `it_delsalon_<los>` po migracjach (`drizzle-kit migrate`). Fixture:
  * salon demo z `writeDemoSalon`, salon A do usunięcia (wiersz w każdej tabeli salonu, faktura,
  * subskrypcja z płatnością, akceptacja), salon B (ten sam zestaw, nie może się zmienić),
- * salon C bez dokumentów (wiersz salonu znika w całości). Konta: właściciel i personel A
- * (do usunięcia), pracownica A z ulubionym salonem B (zostaje), klientka portalu z wizytami
+ * salon C z fakturą, ale bez płatności abonamentu (wiersz salonu znika w całości). Konta:
+ * właściciel i personel A (do usunięcia, także weryfikacja e-maila zapisana wielkimi
+ * literami), pracownica A z ulubionym salonem B (zostaje), klientka portalu z wizytami
  * w A i B (zostaje, znika jej ulubiony salon A).
  *
  * Przypadki: próba (liczby, baza bez zmian), odmowy (znaczniki niepodmienione, salon demo,
- * obcy właściciel, paragon fiskalny, blok bez transakcji pliku), rozbieżność (SET NULL w
- * wierszu salonu B) i produkcja (C, potem A: zera, salon bez danych, B i demo bez zmian,
- * konta według reguły, ponowne uruchomienie odmawia).
+ * obcy właściciel, paragon fiskalny, subskrypcja Stripe, blok bez transakcji pliku),
+ * rozbieżność (SET NULL w wierszu salonu B) i produkcja (C, potem A: zera, faktury usunięte,
+ * salon bez danych tylko przy płatnościach, B i demo bez zmian, konta według reguły,
+ * ponowne uruchomienie odmawia).
  *
  * Bazę tworzy i usuwa sam test przez pulę zweryfikowaną w `pg-harness.ts`. Tylko CI
  * (`pnpm test:pg`).
@@ -34,6 +36,7 @@ import {
   OWNER_ID_PLACEHOLDER,
   RETAINED_SALON_NAME,
   SALON_ID_PLACEHOLDER,
+  STRIPE_REFUSAL,
   TX_MARKER_REFUSAL,
 } from "../../scripts/delete-one-salon-sql";
 import { DEMO_OWNER_USER_ID, DEMO_SALON_ID } from "../../scripts/seed-demo-constants";
@@ -158,13 +161,19 @@ async function salonFingerprint(sql: Sql, salonId: string): Promise<Record<strin
 
 const userEmail = (id: string) => `${id}@example.invalid`;
 
-/** Konto testowe z sesją, kontem logowania, subskrypcją push i wierszem weryfikacji e-maila. */
+/**
+ * Konto testowe z sesją, kontem logowania, subskrypcją push i dwoma wierszami weryfikacji
+ * e-maila (adres jak w koncie i zapisany wielkimi literami).
+ */
 async function insertAccount(db: Db, id: string) {
   await db.insert(schema.user).values({ id, name: `IT delsalon ${id}`, email: userEmail(id) });
   await db.insert(schema.session).values({ id: `${id}-s`, userId: id, token: `${id}-t`, expiresAt: new Date(Date.now() + HOUR) });
   await db.insert(schema.account).values({ id: `${id}-a`, accountId: id, providerId: "credential", userId: id });
   await db.insert(schema.pushSubscriptions).values({ userId: id, endpoint: `https://push.invalid/${id}`, p256dh: "it-p256dh", auth: "it-auth" });
-  await db.insert(schema.verification).values({ id: `${id}-v`, identifier: userEmail(id), value: "it", expiresAt: new Date(Date.now() + HOUR) });
+  await db.insert(schema.verification).values([
+    { id: `${id}-v`, identifier: userEmail(id), value: "it", expiresAt: new Date(Date.now() + HOUR) },
+    { id: `${id}-vu`, identifier: userEmail(id).toUpperCase(), value: "it", expiresAt: new Date(Date.now() + HOUR) },
+  ]);
 }
 
 interface SalonFixture {
@@ -174,10 +183,10 @@ interface SalonFixture {
 }
 
 /**
- * Salon z wierszem w każdej tabeli salonu. `documents`: faktura i subskrypcja z płatnością
- * (salon zostaje bez danych); bez nich wiersz salonu znika.
+ * Salon z wierszem w każdej tabeli salonu, także z fakturą. `payments`: subskrypcja
+ * z płatnością abonamentu (salon zostaje bez danych); bez niej wiersz salonu znika.
  */
-async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanId: string, documents: boolean): Promise<SalonFixture> {
+async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanId: string, payments: boolean): Promise<SalonFixture> {
   const owner = `it-delsalon-${RUN}-owner-${key}`;
   const staff = `it-delsalon-${RUN}-staff-${key}`;
   await insertAccount(db, owner);
@@ -192,7 +201,7 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
   await db.insert(schema.salonSlugHistory).values({ slug: `it-delsalon-${RUN}-${key}-old`, salonId, retiredAt: new Date() });
   await db.insert(schema.legalAcceptances).values({ salonId, userId: owner, document: "terms", version: "1", source: "registration" });
   const [sub] = await db.insert(schema.salonSubscriptions).values({ salonId, planId: basicPlanId, status: "active" }).returning();
-  if (documents) {
+  if (payments) {
     await db.insert(schema.subscriptionPayments).values({ subscriptionId: sub!.id, salonId, amount: "49.00", status: "succeeded" });
   }
 
@@ -242,17 +251,15 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
   await db
     .insert(schema.depositStatusEvents)
     .values({ salonId, appointmentId: visit!.id, depositPaid: true, previousDepositPaid: false, source: "stripe_confirmation" });
-  if (documents) {
-    await db.insert(schema.invoices).values({
-      salonId,
-      appointmentId: visit!.id,
-      clientId: client!.id,
-      invoiceNumber: `IT-${RUN}-${key}`,
-      type: "paragon",
-      amount: "100.00",
-      emailSentTo: userEmail(`client-${key}`),
-    });
-  }
+  await db.insert(schema.invoices).values({
+    salonId,
+    appointmentId: visit!.id,
+    clientId: client!.id,
+    invoiceNumber: `IT-${RUN}-${key}`,
+    type: "paragon",
+    amount: "100.00",
+    emailSentTo: userEmail(`client-${key}`),
+  });
   await db.insert(schema.reviews).values({ salonId, clientId: client!.id, employeeId: staffEmp!.id, appointmentId: visit!.id, rating: 5 });
   await db.insert(schema.waitingList).values({ salonId, clientId: client!.id, serviceId: service!.id, source: "legacy", createdByUserId: owner });
   const [loyalty] = await db.insert(schema.loyaltyPoints).values({ salonId, clientId: client!.id, points: 10 }).returning();
@@ -327,9 +334,9 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
       konta_do_usuniecia: 2,
       konta_zachowane: 1,
       salon_zachowany_bez_danych: 1,
-      zachowane_faktury: 1,
       zachowane_platnosci_subskrypcji: 1,
       po_wizyty: 0,
+      po_faktury: 0,
       po_klienci: 0,
       po_pracownicy: 0,
       po_adresy: 0,
@@ -337,6 +344,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
       po_salon_demo: 1,
       tabele: DELETE_SALON_ORDER.length,
     });
+    expect(summary.czas_bloku_s).toBeGreaterThanOrEqual(0);
     expect(report.map((r) => r.tabela)).toEqual([...DELETE_SALON_ORDER]);
     for (const row of report) {
       expect(row.usuniete, String(row.tabela)).toBe(row.do_usuniecia);
@@ -345,9 +353,11 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     }
     const byTable = Object.fromEntries(report.map((r) => [r.tabela, r]));
     expect(byTable.salons).toMatchObject({ do_usuniecia: 0, do_anonimizacji: 1 });
-    expect(byTable.invoices).toMatchObject({ do_usuniecia: 0, do_anonimizacji: 1 });
+    expect(byTable.invoices).toMatchObject({ do_usuniecia: 1, do_anonimizacji: 0 });
     expect(byTable.salon_subscriptions).toMatchObject({ do_usuniecia: 0, do_anonimizacji: 1 });
     expect(byTable.user).toMatchObject({ do_usuniecia: 2 });
+    // Po dwa wiersze weryfikacji na usuwane konto (adres w obu wielkościach liter).
+    expect(byTable.verification).toMatchObject({ do_usuniecia: 4 });
     expect(byTable.appointments).toMatchObject({ do_usuniecia: 2 });
     // Ulubione: tylko salon A klientki portalu (ulubiony salon B pracownicy zostaje).
     expect(byTable.favorite_salons).toMatchObject({ do_usuniecia: 1 });
@@ -381,6 +391,23 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     }
   });
 
+  it.each([
+    ["identyfikator subskrypcji", { stripeSubscriptionId: `sub_it_${RUN}` }],
+    ["identyfikator klienta", { stripeCustomerId: `cus_it_${RUN}` }],
+  ] as const)("subskrypcja Stripe salonu (%s): odmowa przed zmianą, baza bez zmian", async (_label, stripe) => {
+    await db.update(schema.salonSubscriptions).set(stripe).where(eq(schema.salonSubscriptions.salonId, A.salonId));
+    try {
+      const before = await fullFingerprint(observer);
+      await expect(runBlock(fileA.production)).rejects.toThrow(STRIPE_REFUSAL);
+      expect(await fullFingerprint(observer)).toEqual(before);
+    } finally {
+      await db
+        .update(schema.salonSubscriptions)
+        .set({ stripeSubscriptionId: null, stripeCustomerId: null })
+        .where(eq(schema.salonSubscriptions.salonId, A.salonId));
+    }
+  });
+
   it("wiersz salonu B zmieniony przez SET NULL (faktura B z kartą klienta A): rozbieżność, ROLLBACK", async () => {
     const [clientA] = await observer.unsafe("select id from clients where salon_id = $1 limit 1", [A.salonId]);
     const [invoiceB] = await observer.unsafe("select id, client_id from invoices where salon_id = $1 limit 1", [B.salonId]);
@@ -394,25 +421,26 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     }
   });
 
-  it("produkcja, salon bez dokumentów (C): wiersz salonu znika, A, B i demo bez zmian", async () => {
+  it("produkcja, salon z fakturą bez płatności abonamentu (C): wiersz salonu i faktura znikają, A, B i demo bez zmian", async () => {
     const others = await Promise.all([A.salonId, B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)));
     const { summary } = await runBlock(withIds(PRODUCTION, C.salonId, C.owner));
-    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, salon_zachowany_bez_danych: 0, po_salon_demo: 1 });
+    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, salon_zachowany_bez_danych: 0, po_faktury: 0, po_salon_demo: 1 });
     expect(await Promise.all([A.salonId, B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)))).toEqual(others);
     const [left] = await observer.unsafe(
       `select (select count(*) from salons where id = $1)::int as salon,
               (select count(*) from salon_subscriptions where salon_id = $1)::int as subscriptions,
+              (select count(*) from invoices where salon_id = $1)::int as invoices,
               (select count(*) from legal_acceptances where salon_id = $1)::int as acceptances,
               (select count(*) from "user" where id in ($2, $3))::int as users`,
       [C.salonId, C.owner, C.staff],
     );
-    expect(left).toEqual({ salon: 0, subscriptions: 0, acceptances: 1, users: 0 });
+    expect(left).toEqual({ salon: 0, subscriptions: 0, invoices: 0, acceptances: 1, users: 0 });
   });
 
-  it("produkcja, salon z dokumentami (A): salon bez danych, dokumenty zanonimizowane, konta według reguły", async () => {
+  it("produkcja, salon z płatnością abonamentu (A): salon bez danych, faktury usunięte, płatność zostaje, konta według reguły", async () => {
     const othersBefore = await Promise.all([B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)));
     const { summary, report } = await runBlock(fileA.production);
-    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, konta_zachowane: 1, salon_zachowany_bez_danych: 1, po_konta: 0 });
+    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, konta_zachowane: 1, salon_zachowany_bez_danych: 1, po_konta: 0, po_faktury: 0 });
     for (const row of report) expect(row.inne_po, String(row.tabela)).toBe(row.inne_przed);
     expect(await Promise.all([B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)))).toEqual(othersBefore);
 
@@ -422,8 +450,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     );
     expect(salon).toEqual({ name: RETAINED_SALON_NAME, phone: null, email: null, address: null, industry_type: null, owner_id: null, slug: null, settings_json: {} });
     const [docs] = await observer.unsafe(
-      `select (select count(*) from invoices where salon_id = $1 and appointment_id is null and client_id is null and email_sent_to is null)::int as invoices,
-              (select count(*) from invoices where salon_id = $1)::int as invoices_all,
+      `select (select count(*) from invoices where salon_id = $1)::int as invoices,
               (select count(*) from subscription_payments where salon_id = $1)::int as payments,
               (select count(*) from salon_subscriptions where salon_id = $1 and status = 'canceled' and canceled_at is not null)::int as subscriptions,
               (select count(*) from legal_acceptances where salon_id = $1)::int as acceptances,
@@ -432,12 +459,12 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
               (select count(*) from favorite_salons where salon_id = $1)::int as favorites`,
       [A.salonId],
     );
-    expect(docs).toEqual({ invoices: 1, invoices_all: 1, payments: 1, subscriptions: 1, acceptances: 1, slugs: 0, appointments: 0, favorites: 0 });
+    expect(docs).toEqual({ invoices: 0, payments: 1, subscriptions: 1, acceptances: 1, slugs: 0, appointments: 0, favorites: 0 });
 
     const [accounts] = await observer.unsafe(
       `select (select count(*) from "user" where id in ($1, $2))::int as deleted_left,
               (select count(*) from session where user_id in ($1, $2))::int as sessions_left,
-              (select count(*) from verification where identifier in ($5, $6))::int as verification_left,
+              (select count(*) from verification where lower(identifier) in (lower($5), lower($6)))::int as verification_left,
               (select count(*) from temporary_access where granted_by in ($1, $2) or user_id in ($1, $2))::int as access_left,
               (select count(*) from favorite_salons where client_user_id = $1)::int as owner_favorites,
               (select count(*) from "user" where id in ($3, $4))::int as kept,

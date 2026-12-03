@@ -29,6 +29,7 @@ import {
   RETAINED_SALON_NAME,
   RETAINED_TABLES,
   SALON_ID_PLACEHOLDER,
+  STRIPE_REFUSAL,
   TX_MARKER_REFUSAL,
   TX_MARKER_SETTING,
   USERS_TEMP_TABLE,
@@ -102,7 +103,6 @@ describe("zakres bloku względem schematu", () => {
 
   it("zachowane tabele: jednozdaniowe uzasadnienie i oczekiwany rodzaj decyzji", () => {
     expect(Object.fromEntries(RETAINED_TABLES.map((table) => [table, kindOf(table)]))).toEqual({
-      invoices: "anonymize",
       salon_subscriptions: "split",
       salons: "split",
       subscription_payments: "keep",
@@ -118,7 +118,7 @@ describe("zakres bloku względem schematu", () => {
   });
 
   it("tabela z salon_id: warunek dokładnie „t.salon_id = $1”, wyjątki wypisane", () => {
-    const exceptions = ["favorite_salons", "invoices", "legal_acceptances", "salon_subscriptions", "subscription_payments"];
+    const exceptions = ["favorite_salons", "legal_acceptances", "salon_subscriptions", "subscription_payments"];
     const withSalonId = configs.filter((config) => config.columns.some((c) => c.name === "salon_id")).map((c) => c.name);
     expect(withSalonId.length).toBeGreaterThan(25);
     expect(withSalonId).toEqual(expect.arrayContaining(exceptions));
@@ -127,7 +127,13 @@ describe("zakres bloku względem schematu", () => {
     }
     const usersOf = (column: string) => `t.${column} IN (SELECT id FROM ${USERS_TEMP_TABLE})`;
     expect(DELETE_SALON_SCOPES.favorite_salons).toEqual({ kind: "delete", where: `t.salon_id = $1 OR ${usersOf("client_user_id")}` });
-    expect(DELETE_SALON_SCOPES.invoices).toMatchObject({ kind: "anonymize", anonymize: { where: "t.salon_id = $1" } });
+    // Faktury salonu: oddane w kopii i usunięte w całości (decyzja Ethana i Ryana).
+    expect(DELETE_SALON_SCOPES.invoices).toEqual({ kind: "delete", where: "t.salon_id = $1" });
+  });
+
+  it("weryfikacja e-maila: adres porównany bez względu na wielkość liter", () => {
+    const scope = DELETE_SALON_SCOPES.verification!;
+    expect(scope.kind === "delete" ? scope.where : "").toContain(`lower(t.identifier) IN (SELECT lower(email) FROM ${USERS_TEMP_TABLE})`);
   });
 
   it("tabela konta bez salon_id: usuwane tylko wiersze kont z reguły (tabela tymczasowa)", () => {
@@ -244,9 +250,16 @@ describe("kolejność", () => {
   const RETAINED_CHILD_GUARDS: Readonly<Record<string, string>> = {
     "subscription_payments → salon_subscriptions": "public.subscription_payments d",
     "subscription_payments → salons": "public.subscription_payments d",
-    "invoices → salons": "public.invoices d",
     "salon_subscriptions → salons": "public.subscription_payments d",
   };
+
+  it("wiersz salonu zostaje tylko przy płatnościach abonamentu, nie przy fakturach", () => {
+    const [deleteWhere, anonymizeWhere] = planColumns(DELETE_SALON_SCOPES.salons!);
+    for (const where of [deleteWhere, anonymizeWhere]) {
+      expect(where).toContain("public.subscription_payments d");
+      expect(where).not.toContain("public.invoices");
+    }
+  });
 
   it("zachowany wiersz nie znika przez kaskadę ani nie zmienia się przez SET NULL rodzica", () => {
     const edges = configs.flatMap((config) =>
@@ -411,6 +424,11 @@ describe("pliki SQL", () => {
       "WHERE id = target_salon AND owner_id = owner_input",
       "salon o tym id nie istnieje albo nie należy do tego konta",
       "salon ma paragony fiskalne",
+      STRIPE_REFUSAL,
+      "stripe_subscription_id IS NOT NULL OR stripe_customer_id IS NOT NULL",
+      "OR c_invoices <> 0",
+      "WHEN c_subscription_payments > 0 THEN 1 ELSE 0",
+      "czas_bloku_s numeric",
       "IF deleted[i] <> to_delete[i] OR anonymized[i] <> to_anonymize[i] THEN",
       "po usunięciu zostało % wierszy do usunięcia",
       "wierszy bez pełnej anonimizacji",
@@ -424,6 +442,8 @@ describe("pliki SQL", () => {
     expect(at("salon demo i konto demo nie są usuwane")).toBeLessThan(at("LOCK TABLE"));
     expect(at("LOCK TABLE")).toBeLessThan(at("WHERE id = target_salon AND owner_id = owner_input"));
     expect(at("salon ma paragony fiskalne")).toBeLessThan(at("CREATE TEMP TABLE delete_salon_users"));
+    expect(at(STRIPE_REFUSAL)).toBeLessThan(at("CREATE TEMP TABLE delete_salon_users"));
+    expect(STRIPE_REFUSAL).not.toMatch(/['%]/);
     expect(at("CREATE TEMP TABLE delete_salon_users")).toBeLessThan(at("UPDATE public"));
   });
 });
@@ -431,7 +451,7 @@ describe("pliki SQL", () => {
 describe("runbook (docs/runbook-usuniecie-jednego-salonu.md)", () => {
   const text = read(RUNBOOK);
 
-  it("wymienia oba pliki, każdą tabelę bloku i pytania do Ethana i Ryana", () => {
+  it("wymienia oba pliki, każdą tabelę bloku i decyzje Ethana i Ryana", () => {
     expect(text).toContain(DELETE_SALON_SQL_FILES.rehearsal);
     expect(text).toContain(DELETE_SALON_SQL_FILES.production);
     for (const table of DELETE_SALON_ORDER) expect(text, table).toContain("`" + table + "`");
@@ -447,5 +467,62 @@ describe("runbook (docs/runbook-usuniecie-jednego-salonu.md)", () => {
     expect(uuids.every((uuid) => uuid === DEMO_SALON_ID)).toBe(true);
     expect(text).not.toMatch(/my-helper-2-\d+/);
     expect(text).toContain("<PROJECT_ID>");
+  });
+
+  it("faktury: eksport obowiązkowy przed blokiem, bez zdania o przepisach o rachunkowości", () => {
+    expect(text).toContain("SELECT * FROM public.invoices WHERE salon_id = '<ID_SALONU>'");
+    expect(text).toMatch(/Faktury: zawsze, gdy `faktury` > 0/);
+    expect(text).toContain("pisemnej");
+    expect(text).not.toMatch(/przepisy o rachunkowości/);
+    expect(text).not.toMatch(/Pytania do Ethana i Ryana/);
+  });
+
+  it("tożsamość: nowa wiadomość na adres konta z bazy, SPF i DKIM, personel poinformowany", () => {
+    expect(text).toContain("## 2a. Potwierdzenie z adresu konta");
+    expect(text).toContain("u.email AS adres_konta");
+    expect(text).toMatch(/SPF/);
+    expect(text).toMatch(/DKIM/);
+    expect(text).toContain("poinformował personel");
+    expect(text.indexOf("## 2a.")).toBeLessThan(text.indexOf("## 4. Próba"));
+  });
+
+  it("rejestr w repo zamiast memory/, skrót salonu liczony w odczycie", () => {
+    expect(text).toContain("docs/compliance/rejestr-usuniec-salonow.md");
+    expect(text).not.toContain("memory/");
+    expect(text).toContain("left(encode(sha256(convert_to(s.id::text, 'UTF8')), 'hex'), 12) AS skrot_rejestru");
+  });
+
+  it("pliki: osobny ls_exit ze stopem przed rm, filtr po prefiksie GCS, liczba spoza GCS, wersjonowanie", () => {
+    const bash = text.slice(text.indexOf("## 7. Pliki zasobnika"), text.indexOf("## 7a."));
+    expect(bash).toContain("LS_EXIT=$?");
+    expect(bash).not.toMatch(/storage ls[^\n]*2>\/dev\/null/);
+    expect(bash.indexOf('if [[ $LS_EXIT -ne 0 ]]')).toBeLessThan(bash.indexOf("storage rm"));
+    expect(bash).toContain("versioning_enabled");
+    expect(text).toContain("starts_with(m.url, '<PREFIKS_GCS>/gallery/')");
+    expect(text).toContain("AS spoza_gcs");
+  });
+
+  it("kopie: na żądanie do blok + 30 dni, klon bez kopii końcowej, próg skali", () => {
+    expect(text).toContain("## 7a. Kopie zapasowe na żądanie");
+    expect(text).toContain('--filter="type=ON_DEMAND"');
+    expect(text).toContain("--enable-final-backup");
+    expect(text).toContain("clone_backups_after=0");
+    expect(text).toMatch(/czas_bloku_s` > 30/);
+    expect(text).toContain("1 mln wierszy");
+  });
+});
+
+describe("rejestr usunięć (docs/compliance/rejestr-usuniec-salonow.md)", () => {
+  const text = read("docs/compliance/rejestr-usuniec-salonow.md");
+
+  it("tylko dopisywanie, bez adresów e-mail, id i identyfikatorów chmury", () => {
+    expect(text).toMatch(/Tylko dopisywanie/);
+    expect(text).toContain("usunąć po");
+    expect(text).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/);
+    expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    expect(text).not.toMatch(/my-helper-2-\d+/);
+    // Skrót salonu w wierszach wpisów: dokładnie 12 znaków szesnastkowych.
+    const rows = text.slice(text.indexOf("## Wpisy")).split("\n").filter((line) => /^\| \d+ \|/.test(line));
+    for (const row of rows) expect(row.split("|")[2]!.trim(), row).toMatch(/^`?[0-9a-f]{12}`?$/);
   });
 });
