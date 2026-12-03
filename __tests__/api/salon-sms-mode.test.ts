@@ -58,7 +58,7 @@ describe("GET /api/salon/sms-mode", () => {
 
   it("200 off: tylko { smsMode: 'off' } — bez nazwy, sluga i zawężenia; bez drugiego odczytu", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([{ settingsJson: { notificationTypes: {} } }]);
+    m.txRows.push([{ settingsJson: { smsMode: "off", notificationTypes: {} } }]);
 
     const { status, body } = await getJson();
 
@@ -66,6 +66,16 @@ describe("GET /api/salon/sms-mode", () => {
     expect(body).toEqual({ success: true, data: { smsMode: "off" } });
     expect(h.state.calls).toBe(1);
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
+  });
+
+  it("200: salon bez zapisanego trybu (nowy salon) → \"phone\" z nazwą i slugiem (decyzja 30.11)", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: { notificationTypes: {} } }], SALON_ROW);
+
+    const { status, body } = await getJson();
+
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ smsMode: "phone", salonName: "Salon Ewa", salonSlug: "salon-ewa" });
   });
 
   it.each([["provider"], ["PHONE"], [null], [1]])(

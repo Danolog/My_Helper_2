@@ -109,6 +109,9 @@ beforeEach(() => {
   vi.stubEnv("SMSAPI_TOKEN", "");
   vi.stubEnv("VERCEL", "");
   vi.stubEnv("K_SERVICE", "");
+  // Grupa „brak dostawcy na hostingu” opisuje włączoną wysyłkę; wyłączoną
+  // (domyślną) sprawdza osobna grupa niżej.
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
   vi.stubGlobal("fetch", mockFetch);
   mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ count: 1, list: [{ id: "m1" }] }) });
 });
@@ -227,5 +230,53 @@ describe("POST i GET /api/cron/sms-reminders — brak dostawcy SMS na hostingu",
     expect(updateWhere).not.toHaveBeenCalled();
     expect(mockFetch).not.toHaveBeenCalled();
     expect(insertValues).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST i GET /api/cron/sms-reminders — wysyłka przez dostawcę wyłączona (SMS_PROVIDER_ENABLED)", () => {
+  for (const [nazwa, env] of [
+    ["hosting z tokenem", { VERCEL: "1", SMSAPI_TOKEN: "test-token" }],
+    ["hosting bez tokenu", { K_SERVICE: "moja-usluga" }],
+    ["poza hostingiem", {}],
+  ] as const) {
+    it(`${nazwa}: 200 providerDisabled, wizyty nie są wybierane ani oznaczane, bez alertu`, async () => {
+      vi.stubEnv("SMS_PROVIDER_ENABLED", undefined);
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+
+      const { status, body } = await parseResponse<{ success: boolean; data: Record<string, unknown> }>(
+        await cronPost(cronRequest())
+      );
+
+      expect(status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(body.data).toMatchObject({ providerDisabled: true, processed: 0, sent: 0, failed: 0 });
+      expect(selectCalls).not.toHaveBeenCalled();
+      expect(updateSet).not.toHaveBeenCalled();
+      expect(updateWhere).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(insertValues).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+  }
+
+  it("GET bez status (wywołanie crona): 200 providerDisabled", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+    vi.stubEnv("VERCEL", "1");
+
+    const { status, body } = await parseResponse<{ success: boolean; data: Record<string, unknown> }>(
+      await cronGet(cronRequest(SECRET, "GET"))
+    );
+
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ providerDisabled: true });
+    expect(updateSet).not.toHaveBeenCalled();
+  });
+
+  it("bez poprawnego sekretu: 401 przed bramką dostawcy", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+
+    const { status } = await parseResponse(await cronPost(cronRequest("zly-sekret")));
+
+    expect(status).toBe(401);
   });
 });

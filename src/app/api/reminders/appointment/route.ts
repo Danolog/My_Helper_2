@@ -26,6 +26,9 @@ import { sendAppointmentReminder24hSms } from "@/lib/sms";
  *
  * Bez SMSAPI_TOKEN poza hostingiem (lokalnie, testy, CI) SMS jest tylko symulowany: log z zamaskowanym numerem i długością, bez treści.
  * Z ustawionym SMSAPI_TOKEN SMS wychodzi naprawdę, także lokalnie.
+ * Bez SMS_PROVIDER_ENABLED="1" nic nie wychodzi i wizyty NIE są oznaczane
+ * (reminder_sent_at zostaje pusty) — przypomnienie wysyła salon z telefonu,
+ * a lista „SMS do wysłania” w trybie "phone" opiera się na tym polu.
  */
 export async function POST(request: Request) {
   try {
@@ -92,7 +95,11 @@ export async function POST(request: Request) {
 
       // Numer testowy (#75): SMS świadomie pominięty, ale przypomnienie jest
       // obsłużone — bez oznaczenia każde wywołanie brałoby tę wizytę od nowa.
-      if (smsResult.success || smsResult.skipped) {
+      // Wyłączony dostawca to nie obsłużenie: oznaczenie wyczyściłoby listę
+      // „SMS do wysłania” salonu w trybie "phone".
+      const handled =
+        smsResult.success || (smsResult.skipped !== undefined && smsResult.skipped !== "provider_disabled");
+      if (handled) {
         // Collect for batch update instead of individual UPDATE
         idsToMarkSent.push(appt.appointmentId);
       }

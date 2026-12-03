@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { parseSmsMode, type SmsMode } from "@/lib/salon-phone-sms";
+import type { SmsMode } from "@/lib/salon-phone-sms";
 
 /**
  * Dane do przycisków SMS z telefonu salonu (GET /api/salon/sms-mode).
@@ -35,14 +35,15 @@ function textOrNull(value: unknown): string | null {
 }
 
 /**
- * Odpowiedź trasy → dane przycisków albo null. Fail-closed: błąd, nieznany
- * tryb albo brak pola zawężenia (`restrictToEmployeeId` musi być tekstem
+ * Odpowiedź trasy → dane przycisków albo null. Fail-closed: błąd, tryb inny
+ * niż jawne "phone" (także brak pola — domyślny tryb nowego salonu rozstrzyga
+ * serwer, nie ta funkcja) albo brak pola zawężenia (`restrictToEmployeeId` musi być tekstem
  * albo null) → null, czyli brak przycisków.
  */
 export function parseSmsModeResponse(body: unknown): SmsFromPhoneInfo | null {
   const data = (body as SmsModeResponse | null)?.data;
   if ((body as SmsModeResponse | null)?.success !== true || !data) return null;
-  if (parseSmsMode(data.smsMode) !== "phone") return null;
+  if (data.smsMode !== "phone") return null;
   const restrict = data.restrictToEmployeeId;
   if (restrict !== null && typeof restrict !== "string") return null;
   return {

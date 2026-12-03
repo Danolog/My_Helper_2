@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { findDueSmsReminders, getPendingCronReminders, markCronRemindersSent } from "@/lib/server/system";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
+  isSmsProviderEnabled,
   sendAppointmentReminderSms,
   smsProviderUnavailablePlatform,
 } from "@/lib/sms";
@@ -34,13 +35,28 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * Uses a 30-90 minute window to account for cron execution intervals.
  * A cron running every 5-10 minutes ensures no appointment is missed.
  *
- * Na hostingu bez dostawcy SMS odpowiada 503 zaraz po sprawdzeniu sekretu,
- * przed wyborem i oznaczeniem wizyt — przypomnienia zostają do kolejnego przebiegu.
+ * Bez SMS_PROVIDER_ENABLED="1" (wysyłka przez dostawcę wyłączona, decyzja
+ * 30.11) odpowiada 200 z `providerDisabled: true` zaraz po sprawdzeniu sekretu,
+ * przed wyborem i oznaczeniem wizyt — to stan zamierzony, nie awaria (bez
+ * alertu w logu).
+ *
+ * Na hostingu z włączonym dostawcą, ale bez SMSAPI_TOKEN odpowiada 503 zaraz
+ * po sprawdzeniu sekretu, przed wyborem i oznaczeniem wizyt — przypomnienia
+ * zostają do kolejnego przebiegu.
  */
 export async function POST(request: Request) {
   try {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
+
+    // Wysyłka przez dostawcę wyłączona: nic nie wybieramy i nic nie oznaczamy.
+    if (!isSmsProviderEnabled()) {
+      logger.info("SMS reminders cron skipped: SMS provider disabled");
+      return NextResponse.json({
+        success: true,
+        data: { providerDisabled: true, processed: 0, sent: 0, skipped: 0, failed: 0, results: [] },
+      });
+    }
 
     // Bez dostawcy SMS na hostingu żadna wiadomość nie wyjdzie: kończymy przed
     // wyborem i oznaczeniem wizyt, żeby przypomnienia nie przepadły.

@@ -169,12 +169,12 @@ describe("Ustawienia powiadomień (/dashboard/settings/notifications)", () => {
 });
 
 describe("Ustawienia powiadomień — tryb SMS do klientów", () => {
-  it("bez zapisanego trybu: zaznaczone „Wyłączone”; teksty nie obiecują wysyłki przez MyHelper", async () => {
+  it("bez zapisanego trybu: zaznaczone „Z telefonu salonu” (domyślne, decyzja 30.11); teksty nie obiecują wysyłki przez MyHelper", async () => {
     withModules(<NotificationSettingsPage />);
 
     const section = await screen.findByTestId("sms-mode-settings");
-    expect(screen.getByTestId("sms-mode-off")).toBeChecked();
-    expect(screen.getByTestId("sms-mode-phone")).not.toBeChecked();
+    expect(screen.getByTestId("sms-mode-phone")).toBeChecked();
+    expect(screen.getByTestId("sms-mode-off")).not.toBeChecked();
     expect(section.textContent).toMatch(/ze swojego telefonu/);
     expect(section.textContent).toMatch(/przez MyHelper jest obecnie niedostępna/);
     // Żadne zdanie typu „MyHelper wyśle / wysyła SMS”.

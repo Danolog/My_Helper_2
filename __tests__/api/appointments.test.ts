@@ -1788,6 +1788,62 @@ describe("POST /api/appointments — referencje z body nalezace do salonu (P1)",
     expect(inserted(insertChain).depositAmount).toBeNull();
     expect(mockSendBookingSms).toHaveBeenCalledTimes(1);
   });
+
+  // Scenariusz 4.1 z produkcji (03.12): rezerwacja gościa wysłała SMS przez
+  // SMSAPI na koszt MyHelper. Prawdziwy `sendBookingConfirmationSms` z tokenem
+  // SMSAPI i bez SMS_PROVIDER_ENABLED: 201, zero wywołań dostawcy.
+  it("gosc z tokenem SMSAPI i bez SMS_PROVIDER_ENABLED: 201, SMS nie idzie do dostawcy", async () => {
+    const actualSms = await vi.importActual<typeof import("@/lib/sms")>("@/lib/sms");
+    const providerFetch = vi.fn();
+    vi.stubGlobal("fetch", providerFetch);
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    vi.stubEnv("SMS_PROVIDER_ENABLED", undefined);
+    const smsResults: unknown[] = [];
+    mockSendBookingSms.mockImplementationOnce(async (...args: unknown[]) => {
+      const result = await actualSms.sendBookingConfirmationSms(
+        args[0] as Parameters<typeof actualSms.sendBookingConfirmationSms>[0]
+      );
+      smsResults.push(result);
+      return undefined;
+    });
+
+    try {
+      await asGuest();
+      const insertChain = chainMock([makeAppointment({ clientId: null })]);
+      mockDbSelect
+        .mockReturnValueOnce(chainMock([]))
+        .mockReturnValueOnce(chainMock([]))
+        .mockReturnValueOnce(
+          chainMock([
+            {
+              clientFirstName: null,
+              clientPhone: null,
+              serviceName: "Strzyzenie",
+              employeeFirstName: "Anna",
+              employeeLastName: "Nowak",
+              salonName: "Salon",
+            },
+          ])
+        );
+      mockDbInsert.mockReturnValue(insertChain);
+
+      const res = await createAppointment(
+        req({ clientId: undefined, guestName: "Jan Kowalski", guestPhone: "123456789" })
+      );
+
+      expect(res.status).toBe(201);
+      expect(mockSendBookingSms).toHaveBeenCalledTimes(1);
+      expect(smsResults).toEqual([
+        expect.objectContaining({ success: false, skipped: "provider_disabled" }),
+      ]);
+      expect(providerFetch).not.toHaveBeenCalled();
+      // Jedyny zapis to wizyta — bez wpisu SMS w notifications.
+      expect(mockDbInsert).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("GET /api/appointments/[id]", () => {

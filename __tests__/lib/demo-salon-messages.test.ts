@@ -98,6 +98,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mockFetch);
   // Dostawcy skonfigurowani, poza hostingiem (bez gałęzi „brak dostawcy na hostingu”).
   vi.stubEnv("SMSAPI_TOKEN", "test-token");
+  // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
   vi.stubEnv("RESEND_API_KEY", "re_test_key");
   vi.stubEnv("VERCEL", "");
   vi.stubEnv("K_SERVICE", "");

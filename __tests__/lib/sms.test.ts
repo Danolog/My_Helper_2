@@ -42,6 +42,9 @@ vi.mock("@/lib/logger", () => ({
 import { logger } from "@/lib/logger";
 import {
   sendSms,
+  isSmsProviderEnabled,
+  smsFailureReason,
+  SMS_PROVIDER_DISABLED_ERROR,
   sendAppointmentReminderSms,
   sendBookingConfirmationSms,
   sendPaymentConfirmationSms,
@@ -74,9 +77,12 @@ function resetDbMocks() {
 
 // Domyślnie środowisko nie jest hostingiem (bez względu na zmienne procesu);
 // grupy dotyczące hostingu ustawiają VERCEL albo K_SERVICE same.
+// Grupy poniżej opisują wysyłkę przy włączonym dostawcy; bramkę
+// SMS_PROVIDER_ENABLED sprawdza osobna grupa, która nadpisuje tę wartość.
 beforeEach(() => {
   vi.stubEnv("VERCEL", "");
   vi.stubEnv("K_SERVICE", "");
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
 });
 
 afterEach(() => {
@@ -105,6 +111,102 @@ describe("normalizePolishPhoneNumber", () => {
     expect(normalizePolishPhoneNumber("48123456789")).toBeNull();
     expect(normalizePolishPhoneNumber("abc123456")).toBeNull();
     expect(normalizePolishPhoneNumber("")).toBeNull();
+  });
+});
+
+describe("sendSms: bramka SMS_PROVIDER_ENABLED (decyzja 30.11)", () => {
+  beforeEach(() => {
+    resetDbMocks();
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    mockDbReturning.mockResolvedValue([{ id: "notif-gate" }]);
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ count: 1, list: [{ id: "msg-gate" }] }),
+    });
+  });
+
+  it.each([
+    ["brak zmiennej", undefined],
+    ["pusta", ""],
+    ["true zamiast 1", "true"],
+    ["0", "0"],
+    [" 1 ze spacjami", " 1 "],
+  ])("%s → z SMSAPI_TOKEN zero wywołań SMSAPI i zero wpisów w notifications", async (_label, value) => {
+    if (value === undefined) vi.stubEnv("SMS_PROVIDER_ENABLED", undefined);
+    else vi.stubEnv("SMS_PROVIDER_ENABLED", value);
+
+    const result = await sendSms({ to: "+48123456789", message: "Hello", salonId: "salon-1" });
+
+    expect(isSmsProviderEnabled()).toBe(false);
+    expect(result).toEqual({
+      success: false,
+      error: SMS_PROVIDER_DISABLED_ERROR,
+      skipped: "provider_disabled",
+    });
+    expect(smsFailureReason(result)).toBe("provider_disabled");
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+
+  it("wyłączony dostawca: zły numer nie zostawia wpisu failed", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+
+    const result = await sendSms({ to: "12345", message: "Hello", salonId: "salon-1" });
+
+    expect(result.skipped).toBe("provider_disabled");
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+
+  it("wyłączony dostawca na hostingu bez tokenu: pominięcie, nie błąd braku dostawcy", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+    vi.stubEnv("SMSAPI_TOKEN", "");
+    vi.stubEnv("K_SERVICE", "myhelper");
+
+    const result = await sendSms({ to: "+48123456789", message: "Hello", salonId: "salon-1" });
+
+    expect(result.skipped).toBe("provider_disabled");
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("log pominięcia bez numeru i bez treści", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+
+    await sendSms({ to: "+48123456789", message: "Tajna treść", salonId: "salon-1" });
+
+    const logged = loggedText(logger);
+    expect(logged).not.toContain("123456789");
+    expect(logged).not.toContain("Tajna treść");
+  });
+
+  it("SMS_PROVIDER_ENABLED=1 → wysyłka przez SMSAPI i wpis sent", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+
+    const result = await sendSms({ to: "+48123456789", message: "Hello", salonId: "salon-1" });
+
+    expect(isSmsProviderEnabled()).toBe(true);
+    expect(result).toEqual({ success: true, notificationId: "notif-gate" });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0]![0]).toBe("https://api.smsapi.pl/sms.do");
+    expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "sent" }));
+  });
+
+  it("potwierdzenie rezerwacji (scenariusz 4.1) bez flagi nie idzie do SMSAPI", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", undefined);
+
+    const result = await sendBookingConfirmationSms({
+      clientPhone: "+48123456789",
+      clientName: "Anna",
+      serviceName: "Manicure",
+      employeeName: "Ewa Nowak",
+      appointmentDate: new Date("2026-12-10T10:00:00Z"),
+      salonName: "Salon Test",
+      salonId: "salon-1",
+    });
+
+    expect(result.skipped).toBe("provider_disabled");
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
   });
 });
 

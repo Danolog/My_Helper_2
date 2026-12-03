@@ -205,6 +205,8 @@ jobs:
           STRIPE_PRICE_PRO: ${{ vars.STRIPE_PRICE_PRO }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           SMSAPI_SENDER: ${{ vars.SMSAPI_SENDER }}
+          # Wysyłka SMS przez dostawcę: tylko dokładne "1"; brak zmiennej = żaden SMS nie wychodzi.
+          SMS_PROVIDER_ENABLED: ${{ vars.SMS_PROVIDER_ENABLED }}
           # SMS o przeniesieniu wizyty: tylko dokładne "true"; brak zmiennej = tylko push.
           RESCHEDULE_SMS_ENABLED: ${{ vars.RESCHEDULE_SMS_ENABLED }}
           # SMS o odwołaniu wizyty przez salon: tylko dokładne "true"; brak zmiennej = tylko push.

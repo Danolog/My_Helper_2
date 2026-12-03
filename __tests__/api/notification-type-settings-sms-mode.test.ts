@@ -114,9 +114,20 @@ describe("GET — smsMode w odpowiedzi", () => {
     expect(data.paymentConfirmations).toBe(true);
   });
 
+  // Brak zapisanego trybu (nowy salon) → domyślny "phone" (decyzja 30.11).
   it.each([
     ["brak klucza", { notificationTypes: STORED_TYPES }],
     ["settingsJson null", null],
+  ])("200: %s → \"phone\" (tryb domyślny)", async (_, settingsJson) => {
+    storedSalonRow(settingsJson);
+
+    const res = await callGet();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.smsMode).toBe("phone");
+  });
+
+  it.each([
+    ["zapisane \"off\"", { smsMode: "off" }],
     ["nieznana wartość z przyszłej wersji", { smsMode: "provider" }],
     ["wartość nie-tekstowa", { smsMode: true }],
   ])("200: %s → \"off\"", async (_, settingsJson) => {

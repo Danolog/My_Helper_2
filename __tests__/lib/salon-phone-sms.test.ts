@@ -468,9 +468,9 @@ describe("moduły bez zależności serwerowych (do użycia w komponencie klienta
 });
 
 describe("tryb SMS salonu (smsMode)", () => {
-  it("tylko \"off\" i \"phone\"; domyślnie \"off\" — bez trybu wysyłki przez dostawcę", () => {
+  it("tylko \"off\" i \"phone\"; domyślnie \"phone\" (decyzja 30.11) — bez trybu wysyłki przez dostawcę", () => {
     expect([...SMS_MODES]).toEqual(["off", "phone"]);
-    expect(DEFAULT_SMS_MODE).toBe("off");
+    expect(DEFAULT_SMS_MODE).toBe("phone");
   });
 
   it.each([
@@ -479,8 +479,10 @@ describe("tryb SMS salonu (smsMode)", () => {
     ["provider", "off"],
     ["PHONE", "off"],
     ["", "off"],
+    // Brak klucza (nowy salon) → tryb domyślny "phone"; jawne null to wartość
+    // nieznana → "off" (fail-closed); zapisane "off" zostaje.
     [null, "off"],
-    [undefined, "off"],
+    [undefined, "phone"],
     [1, "off"],
     [{ mode: "phone" }, "off"],
   ])("parseSmsMode(%j) → %s", (value, expected) => {
