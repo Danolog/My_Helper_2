@@ -5,6 +5,7 @@ import { getWeekDays, isSameDay } from "@/lib/date-utils";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
+import { getEventGeometry, getSlotHeight } from "./calendar-geometry";
 import { canMoveAppointmentTo, getDropSlotIndex, getDurationMinutes, getGrabSlotOffset } from "./drop-slot";
 import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
 import { getFreeEmployeeIds, isSlotPast } from "./slot-availability";
@@ -94,7 +95,7 @@ export function WeekTimeGrid({
     return slots;
   }, [weekStart, startHour, endHour, slotDuration]);
 
-  const slotHeight = (slotDuration / 30) * 40;
+  const slotHeight = getSlotHeight(slotDuration);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   useScrollToNowOnOpen({
@@ -315,18 +316,6 @@ export function WeekTimeGrid({
   };
 
   // Position helpers
-  const getEventTop = (event: CalendarEvent, dayDate: Date) => {
-    const evStart = new Date(event.start);
-    const dayStart = new Date(dayDate);
-    dayStart.setHours(startHour, 0, 0, 0);
-    const minutesFromStart = (evStart.getTime() - dayStart.getTime()) / (1000 * 60);
-    return (minutesFromStart / slotDuration) * slotHeight;
-  };
-
-  const getEventHeight = (event: CalendarEvent) => {
-    const dur = (new Date(event.end).getTime() - new Date(event.start).getTime()) / (1000 * 60);
-    return (dur / slotDuration) * slotHeight;
-  };
 
   const getBlockPosition = (block: TimeBlock, dayDate: Date) => {
     const blockStart = new Date(block.startTime);
@@ -503,8 +492,7 @@ export function WeekTimeGrid({
 
               {/* Event overlays */}
               {layoutItems.map(({ event, col, totalCols }) => {
-                const top = getEventTop(event, day);
-                const height = getEventHeight(event);
+                const { top, height } = getEventGeometry(event.start, event.end, day, startHour);
                 const widthPercent = 100 / totalCols;
                 const leftPercent = col * widthPercent;
                 // Cancelled below active, same as the day view (#164)

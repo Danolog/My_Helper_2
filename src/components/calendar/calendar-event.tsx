@@ -5,6 +5,7 @@ import { Coins } from "lucide-react";
 import { useDraggable } from "@/hooks/use-draggable";
 import { STATUS_TOKEN, TINT, type AppointmentStatus, type StatusToken } from "@/lib/status-tint";
 import type { CalendarEvent } from "@/types/calendar";
+import { isCompactEvent } from "./calendar-geometry";
 
 interface CalendarEventProps {
   event: CalendarEvent;
@@ -73,6 +74,8 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
   const startTime = new Date(event.start);
   const endTime = new Date(event.end);
   const duration = (endTime.getTime() - startTime.getTime()) / (1000 * 60); // minutes
+  // The grid wrapper sets the height from the visit length; short visits have room for one line only.
+  const isCompact = isCompactEvent(duration);
 
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString("pl-PL", {
@@ -136,8 +139,11 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
       role="button"
       tabIndex={0}
       aria-label={ariaLabel}
+      // The one-line tile hides the service name and status label; the tooltip keeps them reachable by mouse.
+      title={isCompact ? ariaLabel : undefined}
       className={`
-        group/event absolute left-1 right-1 rounded-md px-2 py-1 text-xs overflow-hidden
+        group/event absolute left-1 right-1 top-0 h-full rounded-md px-2 text-xs overflow-hidden
+        ${isCompact ? "py-0.5 leading-4" : "py-1"}
         transition-all duration-200 border-l-4
         ${isDraggable ? "cursor-pointer pointer-fine:cursor-grab" : "cursor-pointer"}
         ${isDragging ? "opacity-50 cursor-grabbing shadow-lg scale-105 z-50" : "hover:shadow-md"}
@@ -157,13 +163,15 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
                 ? "repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(0,0,0,0.1) 5px, rgba(0,0,0,0.1) 10px)"
                 : undefined,
             }),
-        minHeight: Math.max(duration * 1.5, 24) + "px",
       }}
       data-event-id={event.id}
       data-status={status}
+      data-compact={isCompact ? "true" : undefined}
     >
       <div className="flex items-center gap-1">
-        <div className={`font-medium truncate flex-1 ${isCancelled ? "line-through" : ""}`}>{event.title}</div>
+        <div className={`font-medium truncate flex-1 ${isCancelled ? "line-through" : ""}`}>
+          {isCompact ? `${formatTime(startTime)} ${clientName || event.title}` : event.title}
+        </div>
         {/* Deposit pending marker - in the title row so it stays visible on short visits */}
         {isDepositPending && (
           <span
@@ -214,19 +222,23 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
           />
         )}
       </div>
-      <div className={`${secondaryTextClass} truncate`}>
-        {formatTime(startTime)} - {formatTime(endTime)}
-      </div>
-      {event.appointment.client && (
-        <div className={`${secondaryTextClass} truncate`}>
-          {event.appointment.client.firstName} {event.appointment.client.lastName}
-        </div>
-      )}
-      {/* Show status label for cancelled/completed */}
-      {(isCancelled || status === "completed" || status === "no_show") && (
-        <div className={`text-[10px] ${isStatusMode ? "" : "opacity-90"} mt-0.5 font-medium uppercase tracking-wide`}>
-          {STATUS_LABELS[status]}
-        </div>
+      {!isCompact && (
+        <>
+          <div className={`${secondaryTextClass} truncate`}>
+            {formatTime(startTime)} - {formatTime(endTime)}
+          </div>
+          {event.appointment.client && (
+            <div className={`${secondaryTextClass} truncate`}>
+              {event.appointment.client.firstName} {event.appointment.client.lastName}
+            </div>
+          )}
+          {/* Status label for cancelled/completed; in the one-line tile the colour and aria-label carry it */}
+          {(isCancelled || status === "completed" || status === "no_show") && (
+            <div className={`text-[10px] ${isStatusMode ? "" : "opacity-90"} mt-0.5 font-medium uppercase tracking-wide`}>
+              {STATUS_LABELS[status]}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
