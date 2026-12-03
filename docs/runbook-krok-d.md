@@ -361,6 +361,9 @@ assertion.actor_id == '171363250'
   za ochroną środowiska (sekcja 7).
 - `actor_id` od razu: zmiana konta wywołującego (współpracownik, konto
   maszynowe) = świadoma zmiana pliku warunku z recenzją.
+- Każdy workflow z dostępem do GCP musi być jobem w `deploy-cloud-run.yml` (np. seed demo:
+  wejście `seed_demo`), bo osobny plik warunek odrzuca („rejected by the attribute condition”,
+  przebieg 47066153704); strażnik: `__tests__/lib/workflows.test.ts`, „WIF: dostęp do GCP”.
 
 Skrypt wymaga wszystkich dziewięciu członów w dokładnie tej postaci i przyjmuje
 wyłącznie **czystą koniunkcję** równości `assertion.<pole> == '<wartość>'`

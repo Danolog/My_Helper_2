@@ -9,6 +9,10 @@
 # po nazwie (infra/gcp/run-deploy.sh + infra/gcp/env-manifest.json).
 # Akcje przypięte do pełnego skrótu commita (łańcuch dostaw).
 #
+# Seed salonu demo (wejście seed_demo, job seed-demo) żyje w tym pliku, bo
+# warunek Workload Identity wpuszcza tylko ten workflow; seed_demo=true nie
+# buduje ani nie wdraża aplikacji.
+#
 # Co wdraża: WYŁĄCZNIE commit swojego przebiegu (github.sha) uruchomionego
 # z gałęzi main — bez wejścia `ref`; job ma warunek refs/heads/main, a krok
 # „merge-base --is-ancestor" przed budową potwierdza, że commit jest na
@@ -19,6 +23,9 @@
 # Vercela (nazwy środowisk GitHuba nie rozróżniają wielkości liter; wspólna
 # nazwa łączyłaby reguły ochrony i historię wdrożeń obu hostingów).
 name: Deploy to Cloud Run
+# Nazwa przebiegu w Actions i w `gh run list` (displayTitle): seed odróżnia się
+# od wdrożenia, bo oba to ten sam plik (sprawdzenie „ostatnie udane wdrożenie").
+run-name: ${{ inputs.seed_demo && 'Seed demo salon' || 'Deploy to Cloud Run' }}
 
 on:
   workflow_dispatch:
@@ -27,9 +34,14 @@ on:
         description: "Kopia Cloud SQL + migracja (Job myhelper-migrate) przed nową wersją usługi"
         type: boolean
         default: false
+      seed_demo:
+        description: "Tylko seed salonu demo (kopia Cloud SQL + Job myhelper-seed-demo), bez wdrożenia aplikacji; nie łączyć z run_migrations"
+        type: boolean
+        default: false
 
 # Na poziomie workflow tylko odczyt; `id-token: write` (token OIDC dla WIF)
-# wyłącznie na jobie deploy — job e2e (pnpm install + Playwright) go nie widzi.
+# wyłącznie na jobach deploy i seed-demo — job e2e (pnpm install + Playwright)
+# i job inputs-check go nie widzą.
 permissions:
   contents: read
 
@@ -38,9 +50,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Sprzeczne wejścia odrzucane przed zatwierdzeniem środowiska i przed tokenem
+  # OIDC: przy seed_demo=true job deploy się nie wykonuje, więc run_migrations
+  # zostałoby po cichu pominięte.
+  inputs-check:
+    name: Check workflow inputs
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: seed_demo excludes run_migrations
+        env:
+          RUN_MIGRATIONS: ${{ inputs.run_migrations }}
+          SEED_DEMO: ${{ inputs.seed_demo }}
+        run: |
+          if [[ "$SEED_DEMO" == "true" && "$RUN_MIGRATIONS" == "true" ]]; then
+            echo "::error::seed_demo=true and run_migrations=true are mutually exclusive: deploy with the migration first, then run the seed"
+            exit 1
+          fi
+          echo "ok: seed_demo=$SEED_DEMO run_migrations=$RUN_MIGRATIONS"
+
   deploy:
     name: Build, verify, deploy
-    if: github.ref == 'refs/heads/main'
+    needs: inputs-check
+    if: github.ref == 'refs/heads/main' && !inputs.seed_demo
     permissions:
       id-token: write
       contents: read
@@ -228,3 +261,98 @@ jobs:
     # workflow_call e2e nie używa żadnego sekretu.
     with:
       base_url: ${{ needs.deploy.outputs.tag_url }}
+
+  # Seed salonu demo na produkcji (procedura: docs/runbook-salon-demo.md).
+  # Wyłącznie przy seed_demo=true; wtedy job deploy (i za nim e2e) się nie
+  # wykonuje. Ten job jest w tym pliku, bo warunek Workload Identity dopuszcza
+  # tylko workflow_ref/job_workflow_ref == deploy-cloud-run.yml@refs/heads/main
+  # (infra/gcp/bootstrap.sh, docs/runbook-krok-d.md) — osobny plik dostaje
+  # odmowę „rejected by the attribute condition" (przebieg 47066153704).
+  #
+  # Buduje obraz `seed-demo` (Dockerfile) z commita przebiegu na main, sprawdza
+  # go jak obrazy wdrożenia, wypycha do Artifact Registry i uruchamia
+  # infra/gcp/run-seed-demo.sh: kopia Cloud SQL na żądanie (pre-seed-demo) →
+  # Cloud Run Job `myhelper-seed-demo` → --wait. Job zapisuje tylko salon demo
+  # i konto demo, a przy jakiejkolwiek zmianie poza nimi wycofuje transakcję.
+  # Adres bazy i hasło konta demo żyją w Secret Manager i trafiają do Joba po
+  # nazwie — nigdy do env tego joba.
+  seed-demo:
+    name: Build, backup, seed demo salon
+    needs: inputs-check
+    if: github.ref == 'refs/heads/main' && inputs.seed_demo
+    permissions:
+      id-token: write
+      contents: read
+    environment: production-gcp
+    runs-on: ubuntu-24.04 # amd64 — Cloud Run wymaga linux/amd64
+    timeout-minutes: 40
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      AR_REPO: ${{ vars.AR_REPO }}
+      RUNTIME_SA: ${{ vars.GCP_RUNTIME_SA }}
+      SQL_INSTANCE: ${{ vars.SQL_INSTANCE }}
+      DEMO_OWNER_EMAIL: ${{ vars.DEMO_OWNER_EMAIL }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+    steps:
+      - name: Check required production-gcp environment variables
+        env:
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+        run: |
+          missing=()
+          for v in GCP_WIF_PROVIDER GCP_DEPLOY_SA PROJECT_ID REGION AR_REPO RUNTIME_SA SQL_INSTANCE DEMO_OWNER_EMAIL; do
+            if [[ -z "${!v:-}" ]]; then missing+=("$v"); fi
+          done
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Missing production-gcp environment variables: ${missing[*]}"
+            exit 1
+          fi
+
+      # Bez `ref:` — checkout commita przebiegu (github.sha); pełna historia
+      # na potrzeby sprawdzenia przodka niżej.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Commit must be on origin/main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on origin/main — refusing to seed"
+            exit 1
+          fi
+
+      - name: Resolve seed image name
+        id: img
+        run: |
+          sha="$(git rev-parse HEAD)"
+          echo "seed_demo=${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/myhelper-seed-demo:${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Build seed-demo image (linux/amd64)
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: docker build --platform linux/amd64 --target seed-demo -t "$SEED_DEMO_IMAGE" .
+
+      - name: Verify built seed-demo image (user, Env, history, .env files)
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: infra/gcp/verify-image.sh "$SEED_DEMO_IMAGE"
+
+      - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193 # v2.1.10
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a # v2.1.4
+
+      - name: Push seed-demo image to Artifact Registry
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: |
+          gcloud --project="$PROJECT_ID" --quiet auth configure-docker "${REGION}-docker.pkg.dev"
+          docker push "$SEED_DEMO_IMAGE"
+
+      - name: Backup + seed demo salon (Cloud Run Job)
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: infra/gcp/run-seed-demo.sh

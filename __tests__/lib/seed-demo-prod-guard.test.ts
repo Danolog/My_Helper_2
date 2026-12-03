@@ -1,12 +1,14 @@
 /**
  * Strażniki produkcyjnego seeda demo (scripts/seed-demo-prod-guard.ts) i jego
  * uruchomienia (Dockerfile `seed-demo`, infra/gcp/run-seed-demo.sh,
- * .github/workflows/seed-demo.yml). Czyste funkcje i pliki jako tekst — bez bazy;
+ * job seed-demo w .github/workflows/deploy-cloud-run.yml). Czyste funkcje i pliki jako tekst — bez bazy;
  * transakcję na prawdziwym Postgresie sprawdza __tests__/pg/seed-demo-isolation.pg.test.ts.
  */
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getTableName, isTable } from "drizzle-orm";
+import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 import * as schema from "@/lib/schema";
 import { DEMO_OWNER_USER_ID } from "../../scripts/seed-demo-constants";
@@ -248,33 +250,113 @@ describe("komunikat błędu do logu Joba", () => {
   });
 });
 
-describe("uruchomienie: workflow seed-demo.yml", () => {
-  const wf = read(".github/workflows/seed-demo.yml");
-  const code = wf
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*#/.test(line))
-    .join("\n");
+describe("uruchomienie: job seed-demo w deploy-cloud-run.yml", () => {
+  // Seed żyje w pliku wdrożenia, bo warunek Workload Identity wpuszcza tylko
+  // deploy-cloud-run.yml (przebieg 47066153704: osobny seed-demo.yml odrzucony).
+  type Step = { name?: string; uses?: string; run?: string; env?: Record<string, string> };
+  type Job = {
+    if?: string;
+    needs?: string | string[];
+    environment?: string;
+    permissions?: Record<string, string>;
+    env?: Record<string, string>;
+    steps?: Step[];
+    uses?: string;
+  };
+  type Workflow = {
+    on: { workflow_dispatch: { inputs: Record<string, { type: string; default: unknown }> } };
+    jobs: Record<string, Job>;
+  };
+  const wf = load(read(".github/workflows/deploy-cloud-run.yml")) as Workflow;
+  const seed = wf.jobs["seed-demo"]!;
+  const deploy = wf.jobs.deploy!;
+  const check = wf.jobs["inputs-check"]!;
+  const runText = (job: Job) => (job.steps ?? []).map((s) => s.run ?? "").join("\n");
+  const needs = (job: Job) => [job.needs ?? []].flat();
 
-  it("tylko workflow_dispatch, bez push/pull_request/schedule i bez wejść", () => {
-    const on = /^on:\n((?:[ \t]+.*\n?)*)/m.exec(code)?.[1] ?? "";
-    expect(on.trim()).toBe("workflow_dispatch:");
-    expect(code).not.toMatch(/^\s*(push|pull_request|pull_request_target|schedule|workflow_run|repository_dispatch):/m);
-    expect(code).not.toMatch(/inputs:/);
+  it("osobny plik seed-demo.yml nie istnieje", () => {
+    expect(existsSync(join(ROOT, ".github/workflows/seed-demo.yml"))).toBe(false);
   });
 
-  it("środowisko production-gcp, tylko main, akcje przypięte do pełnego skrótu", () => {
-    expect(code).toMatch(/^\s+environment: production-gcp$/m);
-    expect(code).toContain("if: github.ref == 'refs/heads/main'");
-    expect(code).toContain("git merge-base --is-ancestor");
-    const uses = [...code.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]!);
+  it("wejście seed_demo: boolean, domyślnie false", () => {
+    expect(wf.on.workflow_dispatch.inputs.seed_demo).toMatchObject({ type: "boolean", default: false });
+  });
+
+  it("job seed-demo: tylko z main i przy seed_demo, środowisko production-gcp, token OIDC", () => {
+    expect(seed.if).toBe("github.ref == 'refs/heads/main' && inputs.seed_demo");
+    expect(seed.environment).toBe("production-gcp");
+    expect(seed.permissions).toEqual({ "id-token": "write", contents: "read" });
+    expect(needs(seed)).toEqual(["inputs-check"]);
+  });
+
+  it("job seed-demo: obraz seed-demo z commita na main, weryfikacja, kopia + Job przez run-seed-demo.sh", () => {
+    const run = runText(seed);
+    expect(run).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+    expect(run).toContain('docker build --platform linux/amd64 --target seed-demo -t "$SEED_DEMO_IMAGE" .');
+    expect(run).toContain('infra/gcp/verify-image.sh "$SEED_DEMO_IMAGE"');
+    expect(seed.steps!.at(-1)!.run).toBe("infra/gcp/run-seed-demo.sh");
+    const uses = (seed.steps ?? []).flatMap((s) => (s.uses ? [s.uses] : []));
     expect(uses.length).toBeGreaterThan(0);
     for (const ref of uses) expect(ref).toMatch(/@[0-9a-f]{40}$/);
   });
 
-  it("bez sekretów repo: identyfikatory z vars.*, sekrety tylko w Secret Manager", () => {
+  it("job seed-demo nie buduje ani nie wdraża aplikacji i nie migruje", () => {
+    const run = runText(seed);
+    for (const forbidden of ["--target runner", "--target migrator", "run-deploy.sh", "run-migrate.sh", "smoke-container.sh"]) {
+      expect(run, forbidden).not.toContain(forbidden);
+    }
+    expect([...run.matchAll(/docker build/g)]).toHaveLength(1);
+    // Żaden job nie czeka na seed (np. e2e po wdrożeniu).
+    for (const [name, job] of Object.entries(wf.jobs)) expect(needs(job), name).not.toContain("seed-demo");
+  });
+
+  it("job deploy nie rusza przy seed_demo=true; e2e zależy od deploy, więc też nie", () => {
+    expect(deploy.if).toBe("github.ref == 'refs/heads/main' && !inputs.seed_demo");
+    expect(needs(deploy)).toEqual(["inputs-check"]);
+    expect(needs(wf.jobs.e2e!)).toEqual(["deploy"]);
+  });
+
+  it("adres bazy i hasło demo nigdy w env jobów GitHub ani z sekretów repo", () => {
+    const forbidden = /^(POSTGRES_URL|DATABASE_URL|INTEGRATION_POSTGRES_URL|DEMO_OWNER_PASSWORD)$/;
+    for (const [name, job] of Object.entries(wf.jobs)) {
+      const envs = [job.env ?? {}, ...(job.steps ?? []).map((s) => s.env ?? {})];
+      for (const env of envs) for (const key of Object.keys(env)) expect(key, `${name}: ${key}`).not.toMatch(forbidden);
+    }
+    const code = read(".github/workflows/deploy-cloud-run.yml")
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line))
+      .join("\n");
     expect(code).not.toMatch(/secrets\./);
-    expect(code).toContain("vars.DEMO_OWNER_EMAIL");
-    expect(code).toContain("run: infra/gcp/run-seed-demo.sh");
+    expect(seed.env?.DEMO_OWNER_EMAIL).toBe("${{ vars.DEMO_OWNER_EMAIL }}");
+  });
+
+  describe("job inputs-check: seed_demo razem z run_migrations = błąd przed zatwierdzeniem środowiska", () => {
+    const step = check.steps!.find((s) => s.run)!;
+    const runCheck = (seedDemo: string, runMigrations: string) =>
+      spawnSync("bash", ["-c", step.run!], {
+        env: { NODE_ENV: "test", SEED_DEMO: seedDemo, RUN_MIGRATIONS: runMigrations },
+        encoding: "utf8",
+      });
+
+    it("bez środowiska i bez uprawnień", () => {
+      expect(check.environment).toBeUndefined();
+      expect(check.permissions).toEqual({});
+      expect(step.env).toEqual({ RUN_MIGRATIONS: "${{ inputs.run_migrations }}", SEED_DEMO: "${{ inputs.seed_demo }}" });
+    });
+
+    it("oba true → kod 1 z komunikatem", () => {
+      const r = runCheck("true", "true");
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain("mutually exclusive");
+    });
+
+    it.each([
+      ["true", "false"],
+      ["false", "true"],
+      ["false", "false"],
+    ])("seed_demo=%s, run_migrations=%s → kod 0", (seedDemo, runMigrations) => {
+      expect(runCheck(seedDemo, runMigrations).status).toBe(0);
+    });
   });
 });
 

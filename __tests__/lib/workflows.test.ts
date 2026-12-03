@@ -15,6 +15,9 @@
  *    refs/heads/main, `merge-base --is-ancestor` przed budową; środowisko
  *    `production-gcp` (nie „Production" Vercela); jedna grupa concurrency;
  *  - e2e po wdrożeniu idzie na URL Cloud Run, nigdy na sekretny URL Vercela.
+ *  - seed_demo=true: tylko job seed-demo (production-gcp), job deploy i e2e się
+ *    nie wykonują; seed_demo razem z run_migrations odrzuca job inputs-check;
+ *  - żaden inny workflow nie loguje się do GCP (warunek WIF wpuszcza tylko ten plik).
  * Mutacje: dopisać `push:`; przywrócić wejście `ref`; usunąć warunek main;
  * usunąć krok is-ancestor; environment → production; cancel-in-progress →
  * true; base_url → vars.NEXT_PUBLIC_APP_URL; BASE_URL z sekretu w workflow_call;
@@ -71,6 +74,23 @@ const code = (text: string) =>
     .join("\n");
 
 /**
+ * Tekst jednego joba: od linii `  nazwa:` do następnego klucza joba (wcięcie 2)
+ * albo końca pliku. Strażniki jednego joba nie mogą zależeć od kolejności jobów
+ * w pliku (inputs-check, deploy, e2e, seed-demo).
+ */
+function jobText(yaml: string, name: string): string {
+  const start = yaml.indexOf(`\n  ${name}:\n`);
+  if (start < 0) throw new Error(`Brak joba ${name}`);
+  const rest = yaml.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[a-z][a-z0-9_-]*:\n/);
+  return next < 0 ? rest : rest.slice(0, next + 2);
+}
+
+const DEPLOY_JOB = jobText(DEPLOY, "deploy");
+/** Nagłówek joba deploy (bez kroków). */
+const DEPLOY_JOB_HEAD = DEPLOY_JOB.slice(0, DEPLOY_JOB.indexOf("\n    steps:"));
+
+/**
  * Wykonuje w bash skrypt kroku-allowlisty e2e-production.yml („Base URL must be
  * our tagged Cloud Run URL") dla podanego BASE_URL. Wspólne dla testów
  * allowlisty i testów run-deploy.sh (tag_url musi przejść tę samą allowlistę).
@@ -93,10 +113,11 @@ describe("G-C6: deploy-cloud-run.yml", () => {
     expect(triggers(DEPLOY)).toEqual(["workflow_dispatch"]);
   });
 
-  it("jedyne wejście: run_migrations (domyślnie false); bez wejścia ref", () => {
+  it("jedyne wejścia: run_migrations i seed_demo (oba boolean, domyślnie false); bez wejścia ref", () => {
     expect(DEPLOY).toMatch(/ {6}run_migrations:\n[\s\S]*?type: boolean\n\s+default: false/);
+    expect(DEPLOY).toMatch(/ {6}seed_demo:\n {8}description: .*\n {8}type: boolean\n {8}default: false\n/);
     const inputs = DEPLOY.match(/^ {4}inputs:\n((?: {6,}.*\n)*)/m)![1]!;
-    expect([...inputs.matchAll(/^ {6}([a-z_]+):/gm)].map((m) => m[1])).toEqual(["run_migrations"]);
+    expect([...inputs.matchAll(/^ {6}([a-z_]+):/gm)].map((m) => m[1])).toEqual(["run_migrations", "seed_demo"]);
     expect(code(DEPLOY)).not.toContain("inputs.ref");
   });
 
@@ -108,36 +129,40 @@ describe("G-C6: deploy-cloud-run.yml", () => {
     expect(DEPLOY).toMatch(/uses: actions\/checkout@[0-9a-f]{40}.*\n\s+with:\n\s+fetch-depth: 0\n/);
   });
 
-  it("job deploy tylko z main, w środowisku production-gcp", () => {
-    const job = DEPLOY.slice(DEPLOY.indexOf("\n  deploy:\n"), DEPLOY.indexOf("\n    steps:"));
-    expect(job).toContain("\n    if: github.ref == 'refs/heads/main'\n");
+  it("job deploy tylko z main i bez seed_demo, w środowisku production-gcp", () => {
+    const job = DEPLOY_JOB_HEAD;
+    expect(job).toContain("\n    if: github.ref == 'refs/heads/main' && !inputs.seed_demo\n");
+    // Każde środowisko w pliku to production-gcp (deploy i seed-demo).
     const envs = [...code(DEPLOY).matchAll(/^\s+environment:\s*(\S+)\s*$/gm)].map((m) => m[1]!);
-    expect(envs).toEqual([DEPLOY_ENVIRONMENT]);
+    expect(envs).toEqual([DEPLOY_ENVIRONMENT, DEPLOY_ENVIRONMENT]);
     expect(job).toContain(`\n    environment: ${DEPLOY_ENVIRONMENT}\n`);
     // środowisko Vercela (nazwy środowisk GitHuba nie rozróżniają wielkości liter)
     expect(DEPLOY_ENVIRONMENT.toLowerCase()).not.toBe("production");
   });
 
-  it("commit musi być na origin/main — sprawdzone przed pierwszą budową", () => {
-    const check = DEPLOY.indexOf('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+  it.each([["deploy"], ["seed-demo"]])("job %s: commit musi być na origin/main — sprawdzone przed pierwszą budową", (name) => {
+    const job = jobText(DEPLOY, name);
+    const check = job.indexOf('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
     expect(check).toBeGreaterThan(0);
-    expect(check).toBeLessThan(DEPLOY.indexOf("docker build"));
-    expect(DEPLOY.slice(check, DEPLOY.indexOf("\n\n", check))).toContain("exit 1");
+    expect(check).toBeLessThan(job.indexOf("docker build"));
+    expect(job.slice(check, job.indexOf("\n\n", check))).toContain("exit 1");
   });
 
   it("concurrency: jedna grupa wdrożeń, bez anulowania trwającego", () => {
     expect(DEPLOY).toMatch(/^concurrency:\n {2}group: deploy-cloud-run\n {2}cancel-in-progress: false\n/m);
   });
 
-  it("permissions: workflow i job e2e tylko contents: read; id-token: write wyłącznie na jobie deploy", () => {
+  it("permissions: workflow i job e2e tylko contents: read; id-token: write wyłącznie na jobach deploy i seed-demo", () => {
     expect(DEPLOY).toMatch(/^permissions:\n {2}contents: read\n(?! )/m);
-    const deployJob = DEPLOY.slice(DEPLOY.indexOf("\n  deploy:\n"), DEPLOY.indexOf("\n    steps:"));
-    expect(deployJob).toContain("\n    permissions:\n      id-token: write\n      contents: read\n");
-    const e2eJob = DEPLOY.slice(DEPLOY.indexOf("\n  e2e:\n"));
+    expect(DEPLOY_JOB_HEAD).toContain("\n    permissions:\n      id-token: write\n      contents: read\n");
+    expect(jobText(DEPLOY, "seed-demo")).toContain("\n    permissions:\n      id-token: write\n      contents: read\n");
+    // Sprawdzenie wejść biegnie przed zatwierdzeniem środowiska: bez żadnych uprawnień.
+    expect(jobText(DEPLOY, "inputs-check")).toContain("\n    permissions: {}\n");
+    const e2eJob = jobText(DEPLOY, "e2e");
     expect([...e2eJob.matchAll(/^ {4}permissions:(.*)$/gm)].map((m) => m[1])).toEqual([""]);
     expect(e2eJob).toMatch(/\n {4}permissions:\n {6}contents: read\n(?! {6})/);
     const c = code(DEPLOY);
-    expect(c.match(/id-token:/g)).toHaveLength(1);
+    expect(c.match(/id-token:/g)).toHaveLength(2);
     expect(c).not.toMatch(/write-all/);
   });
 
@@ -160,7 +185,7 @@ describe("G-C6: deploy-cloud-run.yml", () => {
 
   it("budowa linux/amd64, 3 build-argi NEXT_PUBLIC_* i GCS_BUCKET", () => {
     // polecenie z kontynuacjami `\` — do pierwszego końca linii bez `\` przed nim
-    const builds = [...DEPLOY.matchAll(/docker build ([\s\S]*?)(?<!\\)\n/g)].map((m) => m[1]!);
+    const builds = [...DEPLOY_JOB.matchAll(/docker build ([\s\S]*?)(?<!\\)\n/g)].map((m) => m[1]!);
     expect(builds).toHaveLength(2);
     for (const b of builds) expect(b).toContain("--platform linux/amd64");
     const runner = builds.find((b) => b.includes("--target runner"))!;
@@ -178,7 +203,7 @@ describe("G-C6: deploy-cloud-run.yml", () => {
 
   it("kolejność: verify-image i smoke-container przed push; deploy bez ruchu → test dymny → promote", () => {
     const at = (s: string) => {
-      const i = DEPLOY.indexOf(s);
+      const i = DEPLOY_JOB.indexOf(s);
       expect(i, s).toBeGreaterThan(0);
       return i;
     };
@@ -194,9 +219,9 @@ describe("G-C6: deploy-cloud-run.yml", () => {
     expect(push).toBeLessThan(migrate);
     expect(migrate).toBeLessThan(deploy);
     expect(deploy).toBeLessThan(promote);
-    expect(DEPLOY.indexOf("/api/health", deploy)).toBeLessThan(promote);
+    expect(DEPLOY_JOB.indexOf("/api/health", deploy)).toBeLessThan(promote);
     expect(revisionSmoke).toBeGreaterThan(0);
-    expect(DEPLOY).toContain("if: ${{ inputs.run_migrations }}");
+    expect(DEPLOY_JOB).toContain("if: ${{ inputs.run_migrations }}");
   });
 
   it("każda zmienna klasy var z manifestu idzie do usługi z vars.*", () => {
@@ -253,7 +278,7 @@ describe("G-C6: deploy-cloud-run.yml", () => {
   });
 
   it("e2e po wdrożeniu przez workflow_call na URL Cloud Run (tag rewizji), bez sekretów", () => {
-    const e2e = DEPLOY.slice(DEPLOY.indexOf("\n  e2e:\n"));
+    const e2e = jobText(DEPLOY, "e2e");
     expect(e2e).toContain("uses: ./.github/workflows/e2e-production.yml");
     expect(code(e2e)).toMatch(/\n\s+with:\n\s+base_url: \$\{\{ needs\.deploy\.outputs\.tag_url \}\}\n/);
     expect(code(e2e)).not.toContain("secrets");
@@ -862,5 +887,25 @@ exit 0
     const r = deploy(REQUIRED, { SQL_INSTANCE: "" });
     expect(r.status).toBe(2);
     expect(r.calls).toEqual([]);
+  });
+});
+
+describe("WIF: dostęp do GCP wyłącznie z deploy-cloud-run.yml", () => {
+  // Warunek Workload Identity (infra/gcp/bootstrap.sh) przyjmuje tylko
+  // workflow_ref/job_workflow_ref == deploy-cloud-run.yml@refs/heads/main. Osobny
+  // plik z logowaniem do GCP pada na „rejected by the attribute condition"
+  // (przebieg 47066153704, dawny seed-demo.yml). Mutacja: przywrócić
+  // .github/workflows/seed-demo.yml → czerwony.
+  const files = readdirSync(join(ROOT, ".github/workflows")).filter((f) => /\.ya?ml$/.test(f));
+
+  it.each(files.filter((f) => f !== "deploy-cloud-run.yml"))("%s: bez logowania do GCP i bez id-token: write", (f) => {
+    const c = code(read(`.github/workflows/${f}`));
+    expect(c).not.toContain("google-github-actions/auth");
+    expect(c).not.toContain("workload_identity_provider");
+    expect(c).not.toMatch(/id-token:\s*write/);
+  });
+
+  it("seed demo nie ma osobnego workflow", () => {
+    expect(files).not.toContain("seed-demo.yml");
   });
 });
