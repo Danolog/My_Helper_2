@@ -103,7 +103,8 @@ async function register(
     new Request("http://localhost/api/register-subscription", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ planSlug: testPlanSlug, ...body }),
+      // Nazwa salonu jest wymagana (registerSubscriptionSchema); test sprawdza akceptację.
+      body: JSON.stringify({ planSlug: testPlanSlug, salonName: "Salon testowy PG", ...body }),
     }) as never
   );
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
