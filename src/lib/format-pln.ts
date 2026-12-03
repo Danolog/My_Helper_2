@@ -27,9 +27,14 @@ const PLN_FORMAT = new Intl.NumberFormat("pl-PL", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
   useGrouping: "always",
-  // Minus tylko dla kwot ujemnych po zaokrągleniu: -0 i -0,001 dają "0,00 zł".
-  signDisplay: "negative",
 });
+
+// Bez signDisplay: "negative" — starsze silniki (Firefox < 116, Safari < 15.4)
+// rzucają przy niej RangeError już przy wczytaniu modułu. Kwoty, które zaokrąglają
+// się do zera (-0, -0,004), sprowadzamy do 0 sami, żeby nie pokazać "-0,00 zł".
+function withoutNegativeZero(value: number): number {
+  return Math.abs(value) < 0.005 ? 0 : value;
+}
 
 function toAmount(amount: number | string | null | undefined): number | null {
   if (amount === null || amount === undefined) {
@@ -50,5 +55,5 @@ function toAmount(amount: number | string | null | undefined): number | null {
 /** 32640 → "32 640,00 zł", "80.00" → "80,00 zł", null → "—". */
 export function formatPLN(amount: number | string | null | undefined): string {
   const value = toAmount(amount);
-  return value === null ? MISSING_AMOUNT : PLN_FORMAT.format(value);
+  return value === null ? MISSING_AMOUNT : PLN_FORMAT.format(withoutNegativeZero(value));
 }

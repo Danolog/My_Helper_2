@@ -45,6 +45,8 @@ describe("formatPLN — liczby", () => {
   it("minus zero i ujemna kwota zaokrąglona do zera bez minusa", () => {
     expect(fmt(-0)).toBe("0,00 zł");
     expect(fmt(-0.001)).toBe("0,00 zł");
+    expect(fmt(-0.004)).toBe("0,00 zł");
+    expect(fmt(-0.005)).toBe("-0,01 zł");
   });
 });
 
