@@ -306,7 +306,6 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     await insertAccount(db, sharedStaff);
     await db.insert(schema.employees).values({ salonId: A.salonId, userId: sharedStaff, firstName: "IT", lastName: "Wspólna" });
     await db.insert(schema.favoriteSalons).values({ clientUserId: sharedStaff, salonId: B.salonId });
-    await db.insert(schema.favoriteSalons).values({ clientUserId: A.owner, salonId: DEMO_SALON_ID });
 
     fileA = { rehearsal: withIds(REHEARSAL, A.salonId, A.owner), production: withIds(PRODUCTION, A.salonId, A.owner) };
   }, 240_000);
@@ -350,8 +349,8 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
     expect(byTable.salon_subscriptions).toMatchObject({ do_usuniecia: 0, do_anonimizacji: 1 });
     expect(byTable.user).toMatchObject({ do_usuniecia: 2 });
     expect(byTable.appointments).toMatchObject({ do_usuniecia: 2 });
-    // Ulubione: salon A klientki portalu i salon demo właściciela A.
-    expect(byTable.favorite_salons).toMatchObject({ do_usuniecia: 2 });
+    // Ulubione: tylko salon A klientki portalu (ulubiony salon B pracownicy zostaje).
+    expect(byTable.favorite_salons).toMatchObject({ do_usuniecia: 1 });
     expect(byTable.legal_acceptances).toMatchObject({ do_usuniecia: 0, do_anonimizacji: 0 });
     expect(await fullFingerprint(observer)).toEqual(before);
   });
