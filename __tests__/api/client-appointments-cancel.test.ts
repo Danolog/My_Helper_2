@@ -15,6 +15,7 @@
 import { NextResponse } from "next/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET, POST } from "@/app/api/client/appointments/[id]/cancel/route";
+import { isOnlineBookingOpen } from "@/lib/salon-write-access";
 import { createMockRequest, parseResponse } from "./helpers";
 
 const m = vi.hoisted(() => ({
@@ -494,6 +495,26 @@ describe("POST /api/client/appointments/[id]/cancel", () => {
     expect(m.notifyWaitingList).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: "Wizyta", employeeName: "Pracownik", salonName: "Salon" })
     );
+  });
+
+  // Tryb tylko do odczytu (D2): oferty z listy oczekujących nie da się przyjąć,
+  // a wpis dostałby notifiedAt — anulowanie bez powiadomienia listy.
+  it("salon bez rezerwacji online: anulowanie 200 bez powiadomienia listy oczekujących", async () => {
+    given(found({ hoursAhead: 48, depositAmount: null, depositPaid: false }));
+    vi.mocked(isOnlineBookingOpen).mockResolvedValueOnce(false);
+    const { status, body } = await post();
+    expect(status).toBe(200);
+    expect(body.data.status).toBe("cancelled");
+    expect(m.update.calls).toBe(1);
+    expect(isOnlineBookingOpen).toHaveBeenCalledWith(SALON_ID);
+    expect(m.notifyWaitingList).not.toHaveBeenCalled();
+  });
+
+  it("salon z pełnym dostępem: lista oczekujących powiadomiona po sprawdzeniu salonu wizyty", async () => {
+    given(found({ hoursAhead: 48, depositAmount: null, depositPaid: false }));
+    await post();
+    expect(isOnlineBookingOpen).toHaveBeenCalledWith(SALON_ID);
+    expect(m.notifyWaitingList).toHaveBeenCalledTimes(1);
   });
 
   it("błąd listy oczekujących nie cofa anulowania (200)", async () => {

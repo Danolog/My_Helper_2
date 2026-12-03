@@ -5,6 +5,7 @@ import { validateBody, reviewModerateSchema } from "@/lib/api-validation";
 import { auth } from "@/lib/auth";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { reviews } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
@@ -49,6 +50,8 @@ const moderateReview = withApiHandler(
       );
     }
 
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
     const repo = forSalon(salonId);
 
     // Find the review and verify it belongs to the owner's salon

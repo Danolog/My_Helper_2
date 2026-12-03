@@ -4,6 +4,7 @@ import { validateBody, notificationTypeSettingsSchema } from "@/lib/api-validati
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { parseSmsMode, type SmsMode } from "@/lib/salon-phone-sms";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 export interface NotificationTypeSettings {
@@ -138,6 +139,8 @@ export async function PUT(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     const {
       smsReminders,

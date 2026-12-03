@@ -16,6 +16,7 @@ import {
 } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments } from "@/lib/schema";
 import { applyNoShowAutoBlock, type NoShowAutoBlockOutcome } from "@/lib/server/client-auto-block";
 import { forSalon } from "@/lib/server/repository";
@@ -92,6 +93,8 @@ async function changeNoShow(
       return NextResponse.json({ success: false, error: SALON_NOT_FOUND_MESSAGE }, { status: 404 });
     }
     salonId = ctx.salonId;
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     if (!isNoShowMarkRole(ctx.role)) {
       return NextResponse.json({ success: false, error: FORBIDDEN_MESSAGE }, { status: 403 });

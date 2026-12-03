@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { NO_SHOW_STATUS } from "@/lib/no-show";
 import { refundAppointmentDeposits, selectSucceededDepositsInTx } from "@/lib/refund";
 import { toErrorIdentity } from "@/lib/safe-error";
+import { isOnlineBookingOpen } from "@/lib/salon-write-access";
 import { appointments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { findClientAppointmentForUser, type ClientAppointmentForCancel } from "@/lib/server/system";
@@ -320,22 +321,28 @@ export async function POST(
       }
     }
 
-    // Notify waiting list entries about the freed slot (salon z odczytu wizyty, nie z żądania)
+    // Notify waiting list entries about the freed slot (salon z odczytu wizyty, nie z żądania).
+    // Salon bez pełnego dostępu nie przyjmuje rezerwacji online: oferty nie da
+    // się przyjąć, a wpis dostałby notifiedAt i nie dostałby oferty po wznowieniu planu.
     try {
-      const waitingListResult = await notifyWaitingList({
-        salonId,
-        serviceId: appointment.serviceId,
-        employeeId: appointment.employeeId,
-        startTime,
-        endTime: new Date(appointment.endTime),
-        serviceName: appointment.serviceName || "Wizyta",
-        employeeName: appointment.employeeName || "Pracownik",
-        salonName: appointment.salonName || "Salon",
-      });
+      if (await isOnlineBookingOpen(salonId)) {
+        const waitingListResult = await notifyWaitingList({
+          salonId,
+          serviceId: appointment.serviceId,
+          employeeId: appointment.employeeId,
+          startTime,
+          endTime: new Date(appointment.endTime),
+          serviceName: appointment.serviceName || "Wizyta",
+          employeeName: appointment.employeeName || "Pracownik",
+          salonName: appointment.salonName || "Salon",
+        });
 
-      // Tylko liczniki — wynik nie może zawierać danych klientów z listy oczekujących.
-      const { notified, smsCount, pushCount, errors } = waitingListResult;
-      logger.info(`[Client Cancel API] Waiting list notification result`, { notified, smsCount, pushCount, errors });
+        // Tylko liczniki — wynik nie może zawierać danych klientów z listy oczekujących.
+        const { notified, smsCount, pushCount, errors } = waitingListResult;
+        logger.info(`[Client Cancel API] Waiting list notification result`, { notified, smsCount, pushCount, errors });
+      } else {
+        logger.info("[Client Cancel API] Waiting list skipped: online booking closed", { salonId });
+      }
     } catch (waitingListError) {
       logger.error("[Client Cancel API] Failed to notify waiting list", { ...toErrorIdentity(waitingListError) });
       // Don't fail the cancellation if waiting list notification fails

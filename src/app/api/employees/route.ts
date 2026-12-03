@@ -5,6 +5,7 @@ import { createEmployeeSchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { getSalonContext, requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
@@ -139,6 +140,8 @@ export const POST = withApiHandler(
     // właściciel (salons.ownerId), bez grantów — jak PUT /api/employees/[id].
     const guard = await requireSalonStaff({ roles: [], requestedSalonId: body.salonId });
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = guard.ctx.salonId;
 
     // userId celowo NIE jest przyjmowany z body — łączenie konta wyłącznie

@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { createAlbumSchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { albums, photoAlbums } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
@@ -81,6 +82,8 @@ export const POST = withApiHandler(
       requestedSalonId: body.salonId,
     });
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = guard.ctx.salonId;
 
     const { name, category } = body;

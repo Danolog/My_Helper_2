@@ -11,6 +11,7 @@ import {
 } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clients } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -74,6 +75,8 @@ async function changeBlock(method: "POST" | "DELETE", request: Request, params: 
       return NextResponse.json({ success: false, error: "Nie znaleziono salonu" }, { status: 404 });
     }
     salonId = ctx.salonId;
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     if (!isClientBlockRole(ctx.role)) {
       return NextResponse.json({ success: false, error: "Brak uprawnień" }, { status: 403 });

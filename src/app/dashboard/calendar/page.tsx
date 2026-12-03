@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import { Lock } from "lucide-react";
 import { PageSkeleton } from "@/components/skeletons";
 import { useIsBelowMd } from "@/hooks/use-media-query";
+import { useSubscription } from "@/hooks/use-subscription";
+import { readOnlyTitle } from "@/lib/salon-read-only";
 import { CalendarDialogs } from "./_components/calendar-dialogs";
 import { CalendarGrid } from "./_components/calendar-grid";
 import { CalendarToolbar } from "./_components/calendar-toolbar";
@@ -16,6 +18,8 @@ export default function CalendarPage() {
   const appointmentsChangedRef = useRef<(() => void) | null>(null);
   const isBelowMd = useIsBelowMd();
   const nav = useCalendarNavigation({ appointmentsChangedRef, forceDayView: isBelowMd });
+  // Panel tylko do odczytu (D2): przyciski zapisu w pasku nieaktywne.
+  const { readOnly, accessState } = useSubscription();
 
   const {
     session,
@@ -90,6 +94,7 @@ export default function CalendarPage() {
         onGoToPrevious={nav.goToPrevious}
         onGoToToday={nav.goToToday}
         onGoToNext={nav.goToNext}
+        readOnlyReason={readOnly ? readOnlyTitle(accessState ?? "inactive") : undefined}
       />
 
       <CalendarGrid

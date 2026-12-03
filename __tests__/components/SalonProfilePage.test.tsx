@@ -15,6 +15,7 @@ import {
 } from "@/app/(client)/salons/[id]/_lib/salon-profile";
 import type { EmployeeProfile, SalonDetail, ServiceItem } from "@/app/(client)/salons/[id]/_types";
 import type { GalleryPhoto } from "@/app/(client)/salons/[id]/gallery/_hooks/use-gallery-data";
+import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
 
 // Wizytówka salonu (zadanie 3.7): sekcje strony /salons/[id] wg makiety 3.1 A.
 
@@ -241,6 +242,19 @@ describe("SalonVisitPanel — „Twoja wizyta”", () => {
       "href",
       "mailto:kontakt@malwa.example",
     );
+  });
+
+  it("rezerwacje online wstrzymane (salon tylko do odczytu, D2): komunikat zamiast przycisku, kontakt zostaje", () => {
+    render(<SalonVisitPanel salon={makeSalon({ onlineBookingOpen: false })} />);
+    expect(screen.queryByRole("link", { name: /zarezerwuj wizytę/i })).toBeNull();
+    expect(screen.getByTestId("salon-booking-unavailable")).toHaveTextContent(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(screen.getByTestId("salon-contact")).toBeInTheDocument();
+  });
+
+  it("onlineBookingOpen: true albo brak pola — przycisk rezerwacji bez komunikatu", () => {
+    render(<SalonVisitPanel salon={makeSalon({ onlineBookingOpen: true })} />);
+    expect(screen.getByRole("link", { name: /zarezerwuj wizytę/i })).toBeInTheDocument();
+    expect(screen.queryByTestId("salon-booking-unavailable")).toBeNull();
   });
 
   it("bez danych kontaktowych — bez listy kontaktu, przycisk zostaje", () => {

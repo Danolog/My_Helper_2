@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { planOnSaleOr } from "@/lib/plan-catalog";
+import {
+  READ_ONLY_BANNER_TEXT,
+  READ_ONLY_PURCHASE_TEXT,
+  TRIAL_ENDED_READ_ONLY_TITLE,
+} from "@/lib/salon-read-only";
 import { netGrosze } from "@/lib/plan-price";
 import { formatDate } from "../_types";
 import type { SubscriptionData, PlanData, AllPlansMap } from "../_types";
@@ -63,6 +68,9 @@ export function TrialNotice({
     100,
     Math.max(0, ((totalTrialDays - daysRemaining) / totalTrialDays) * 100),
   );
+  // Termin minął: ta sama reguła co serwer (`resolveSalonAccess`: trial do
+  // `trialEndsAt`, wyłącznie) — panel jest już tylko do odczytu, nie „0 dni”.
+  const trialEnded = trialEnd.getTime() <= now.getTime();
   const isNearEnd = daysRemaining <= 3;
   const tone = trialTone(isNearEnd);
   const soldSlug = planOnSaleOr(plan.slug);
@@ -76,6 +84,7 @@ export function TrialNotice({
       className={`flex flex-col gap-4 p-4 rounded-lg ${tone.surface}`}
       data-testid="trial-notice"
       data-tone={isNearEnd ? "near-end" : "normal"}
+      data-trial-ended={trialEnded ? "true" : undefined}
     >
       <div className="flex items-start gap-3">
         {isNearEnd ? (
@@ -85,12 +94,18 @@ export function TrialNotice({
         )}
         <div className="flex-1">
           <p className={`text-sm font-semibold ${tone.title}`}>
-            {isNearEnd
-              ? `Okres próbny kończy się za ${daysRemaining} ${daysRemaining === 1 ? "dzień" : "dni"}!`
-              : `Okres próbny - pozostało ${daysRemaining} ${daysRemaining === 1 ? "dzień" : "dni"}`}
+            {trialEnded
+              ? TRIAL_ENDED_READ_ONLY_TITLE
+              : isNearEnd
+                ? `Okres próbny kończy się za ${daysRemaining} ${daysRemaining === 1 ? "dzień" : "dni"}!`
+                : `Okres próbny - pozostało ${daysRemaining} ${daysRemaining === 1 ? "dzień" : "dni"}`}
           </p>
           <p className={`text-sm mt-1 ${tone.body}`}>
-            {isNearEnd
+            {trialEnded
+              ? purchaseOpen
+                ? `${READ_ONLY_BANNER_TEXT} ${READ_ONLY_PURCHASE_TEXT}`
+                : READ_ONLY_BANNER_TEXT
+              : isNearEnd
               ? purchaseOpen
                 ? `${readOnlyAfterTrial} Aby zachować pełny dostęp, wykup subskrypcję.`
                 : readOnlyAfterTrial

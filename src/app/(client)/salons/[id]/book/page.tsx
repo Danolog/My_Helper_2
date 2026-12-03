@@ -5,6 +5,7 @@ import { BookingConfirmation } from "@/components/booking/booking-confirmation";
 import { BookingHeader } from "./_components/booking-header";
 import { BookingLoading } from "./_components/booking-loading";
 import { BookingNotFound } from "./_components/booking-not-found";
+import { BookingUnavailable } from "./_components/booking-unavailable";
 import { BookingSteps } from "./_components/booking-steps";
 import { useBookingData } from "./_hooks/use-booking-data";
 
@@ -47,6 +48,12 @@ export default function ClientBookingPage() {
 
   if (!salon) {
     return <BookingNotFound />;
+  }
+
+  // Salon w trybie tylko do odczytu (D2): rezerwacje online wstrzymane.
+  // Po udanej rezerwacji (bookingSuccess) potwierdzenie ma pierwszeństwo.
+  if (salon.onlineBookingOpen === false && !bookingSuccess) {
+    return <BookingUnavailable salonId={salonId} salonName={salon.name} />;
   }
 
   // -------------------------------------------------------------------------

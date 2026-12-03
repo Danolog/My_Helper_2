@@ -6,6 +6,7 @@ import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { getSalonContext } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { workSchedules, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
@@ -101,6 +102,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     // Insert new schedules (skip days marked as day off)
     const schedulesToInsert = schedules

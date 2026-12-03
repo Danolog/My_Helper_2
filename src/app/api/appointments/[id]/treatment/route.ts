@@ -9,6 +9,7 @@ import {
   NO_SHOW_COMPLETE_BLOCKED_MESSAGE,
   NO_SHOW_STATUS,
 } from "@/lib/no-show";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { treatmentHistory, appointments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -99,6 +100,8 @@ export async function POST(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
     const body = await request.json();
@@ -199,6 +202,8 @@ export async function DELETE(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
 

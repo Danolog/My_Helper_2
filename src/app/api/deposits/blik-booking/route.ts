@@ -19,6 +19,7 @@ import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, salons, serviceVariants, services, timeBlocks } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { getOptionalSession } from "@/lib/session";
@@ -435,6 +436,10 @@ export async function POST(request: Request) {
     if (!isSalonStaff && isDemoSalon(salonId)) {
       return NextResponse.json(demoSalonRefusal(), { status: 409 });
     }
+
+    // Salon tylko do odczytu (D2): rezerwacje online wstrzymane.
+    const salonReadOnly = await requireWritableSalon(salonId, isSalonStaff ? "staff" : "public");
+    if (salonReadOnly) return salonReadOnly;
 
     const clientId: string | null = isSalonStaff && bodyClientId ? bodyClientId : null;
     if (!isSalonStaff && bodyClientId) {

@@ -1,16 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, Timer, CreditCard } from "lucide-react";
+import { AlertTriangle, Timer, CreditCard, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { useSubscription } from "@/hooks/use-subscription";
 import { isPlanPurchaseOpen } from "@/lib/features";
+import {
+  READ_ONLY_BANNER_TEXT,
+  READ_ONLY_CONTACT_TEXT,
+  READ_ONLY_PURCHASE_TEXT,
+  readOnlyTitle,
+} from "@/lib/salon-read-only";
 
+/**
+ * Odliczanie okresu próbnego na stronie głównej panelu. Po końcu okresu
+ * próbnego (serwer: `access.mode === "read_only"`) milknie — zamiast
+ * „kończy się za 0 dni” stan opisuje `DashboardReadOnlyBanner` w layoucie.
+ */
 export function DashboardTrialBanner() {
-  const { isTrialing, trialDaysRemaining } = useSubscription();
+  const { isTrialing, trialDaysRemaining, readOnly } = useSubscription();
 
-  if (!isTrialing || trialDaysRemaining === null) return null;
+  if (readOnly || !isTrialing || trialDaysRemaining === null) return null;
 
   const purchaseOpen = isPlanPurchaseOpen();
   const isNearEnd = trialDaysRemaining <= 3;
@@ -51,6 +62,45 @@ export function DashboardTrialBanner() {
           {isNearEnd
             ? purchaseOpen ? "Wykup teraz" : "Szczegóły"
             : "Zarządzaj"}
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Baner trybu tylko do odczytu (decyzja D2) na każdej stronie panelu
+ * (layout). Pokazuje się, gdy serwer zwrócił `access.mode === "read_only"`:
+ * okres próbny po terminie albo subskrypcja nieaktywna. Zapisów i tak
+ * odmawia serwer (403 SALON_READ_ONLY), baner tylko to zapowiada.
+ */
+export function DashboardReadOnlyBanner({ className = "" }: { className?: string }) {
+  const { readOnly, accessState } = useSubscription();
+
+  if (!readOnly) return null;
+
+  const purchaseOpen = isPlanPurchaseOpen();
+  const tone = trialTone(true);
+
+  return (
+    <div
+      role="status"
+      className={`flex items-center gap-3 p-4 rounded-lg ${tone.surface} ${className}`}
+      data-testid="dashboard-read-only-banner"
+    >
+      <Lock className={`h-5 w-5 shrink-0 ${tone.icon}`} aria-hidden="true" />
+      <div className="flex-1">
+        <p className={`text-sm font-semibold ${tone.title}`}>
+          {readOnlyTitle(accessState ?? "inactive")}
+        </p>
+        <p className={`text-sm mt-0.5 ${tone.body}`}>
+          {READ_ONLY_BANNER_TEXT} {purchaseOpen ? READ_ONLY_PURCHASE_TEXT : READ_ONLY_CONTACT_TEXT}
+        </p>
+      </div>
+      <Button asChild size="sm">
+        <Link href="/dashboard/subscription">
+          <CreditCard className="h-3 w-3 mr-2" />
+          {purchaseOpen ? "Wykup teraz" : "Szczegóły"}
         </Link>
       </Button>
     </div>

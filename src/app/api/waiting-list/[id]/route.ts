@@ -6,6 +6,7 @@ import { validateBody, updateWaitingListSchema } from "@/lib/api-validation";
 import { auth } from "@/lib/auth";
 import { getUserSalon } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import {
   waitingList,
   clients,
@@ -131,6 +132,8 @@ export const PUT = withApiHandler(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Przełącznik modułu w ustawieniach salonu — przed odczytem danych i treści żądania
     const modules = await getSalonModules(salon.id);
@@ -229,6 +232,8 @@ export const DELETE = withApiHandler(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Usunięcie wpisu nie zależy od przełącznika modułu: salon może usunąć wpis
     // na prośbę klienta także przy wyłączonym module.

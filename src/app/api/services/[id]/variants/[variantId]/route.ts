@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, updateServiceVariantSchema } from "@/lib/api-validation";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { serviceVariants, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -24,6 +25,8 @@ export const PUT = withApiHandler(
     // Zapis tylko właściciel (roles: []) — personel 403 (#104).
     const guard = await requireSalonStaff({ roles: [] });
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = guard.ctx.salonId;
 
     const id = params.id!, variantId = params.variantId!; // segmenty trasy zawsze obecne (noUncheckedIndexedAccess)
@@ -92,6 +95,8 @@ export const DELETE = withApiHandler(
     // Zapis tylko właściciel (roles: []) — personel 403 (#104).
     const guard = await requireSalonStaff({ roles: [] });
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = guard.ctx.salonId;
 
     const id = params.id!, variantId = params.variantId!; // segmenty trasy zawsze obecne (noUncheckedIndexedAccess)

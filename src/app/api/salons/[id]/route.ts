@@ -6,6 +6,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
 import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
 // GET (katalog, bez sesji) i PUT czytają przez forSalon(id z URL). Polityka RLS
@@ -278,6 +279,13 @@ export async function GET(
       );
     }
 
+    // Rezerwacje online wstrzymane, gdy salon nie ma pełnego dostępu wg
+    // subskrypcji (tryb tylko do odczytu, D2). Poza cache: koniec okresu
+    // próbnego ma zamknąć rezerwację od razu, nie po odświeżeniu wpisu. Strona
+    // salonu i rezerwacji chowa wtedy formularz; zapis i tak odrzuca
+    // requireWritableSalon w trasach rezerwacji.
+    const onlineBookingOpen = await isOnlineBookingOpen(id);
+
     // Zadatek wyłączony (isDepositEnabled): flaga usługi zapisana wcześniej
     // nie trafia do portalu, więc portal ani stare PWA nie wchodzą w ścieżkę
     // płatności zadatku. Maskowanie po odczycie z cache — przełączenie flagi
@@ -288,11 +296,12 @@ export async function GET(
         data: {
           ...data,
           services: data.services.map((service) => ({ ...service, depositRequired: false })),
+          onlineBookingOpen,
         },
       });
     }
 
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({ success: true, data: { ...data, onlineBookingOpen } });
   } catch (error) {
     logger.error("[Salon Detail API] Error", { error: error });
     return NextResponse.json(
@@ -347,6 +356,8 @@ export async function PUT(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     const body = await request.json();
 

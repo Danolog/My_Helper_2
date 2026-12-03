@@ -5,6 +5,7 @@ import { validateBody, loyaltyRedeemSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { loyaltyPoints, loyaltyTransactions, salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -60,6 +61,8 @@ export async function POST(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     // 1. Fetch salon loyalty settings and find the reward tier
     const salon = await findSalonLoyaltySettings(salonId);

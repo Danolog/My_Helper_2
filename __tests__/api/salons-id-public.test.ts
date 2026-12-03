@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET, PUT } from "@/app/api/salons/[id]/route";
 import { requireAuth } from "@/lib/auth-middleware";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
+import { isOnlineBookingOpen } from "@/lib/salon-write-access";
 import { forSalon } from "@/lib/server/repository";
 import {
   cacheConfigs,
@@ -163,6 +164,8 @@ const EXPECTED_A = {
   industryType: "spa",
   createdAt: CREATED.toISOString(),
   updatedAt: UPDATED.toISOString(),
+  // Atrapa z __tests__/setup.ts: salon z pełnym dostępem (tryb tylko do odczytu, D2).
+  onlineBookingOpen: true,
   services: [
     {
       id: SVC_A, salonId: SALON_A, categoryId: CAT_A, name: "Strzyżenie A", description: "Opis",
@@ -607,5 +610,39 @@ describe("GET /api/salons/[id] — salon demo, moduł opinii odmrożony", () => 
 
     expect(body.data.averageRating).toBe(5);
     expect(body.data.employees[0]).toMatchObject({ id: EMP_A, averageRating: 5, reviewCount: 1 });
+  });
+});
+
+describe("GET /api/salons/[id] — rezerwacje online w trybie tylko do odczytu (D2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+  });
+
+  it("salon bez pełnego dostępu → onlineBookingOpen: false, reszta katalogu bez zmian", async () => {
+    vi.mocked(isOnlineBookingOpen).mockResolvedValueOnce(false);
+
+    const res = await get(SALON_A);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { ...EXPECTED_A, onlineBookingOpen: false } });
+    expect(isOnlineBookingOpen).toHaveBeenCalledWith(SALON_A);
+  });
+
+  it("stan czytany przy każdym żądaniu, także przy trafieniu w cache katalogu", async () => {
+    await get(SALON_A);
+    vi.mocked(isOnlineBookingOpen).mockResolvedValueOnce(false);
+
+    const again = await (await get(SALON_A)).json();
+
+    expect(again.data.onlineBookingOpen).toBe(false);
+    expect(isOnlineBookingOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it("404 — salon nie istnieje: bez sprawdzania subskrypcji", async () => {
+    const res = await get(MISSING_SALON);
+
+    expect(res.status).toBe(404);
+    expect(isOnlineBookingOpen).not.toHaveBeenCalled();
   });
 });

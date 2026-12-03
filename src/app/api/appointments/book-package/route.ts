@@ -13,6 +13,7 @@ import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { getSalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, promotions, services, timeBlocks } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
     const repo = forSalon(salonId);
 
     // P1 (audyt bezpieczeństwa): klient i pracownik z body musza nalezec do salonu z sesji —

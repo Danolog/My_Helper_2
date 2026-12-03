@@ -5,6 +5,7 @@ import { isPromotionTypeFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { apiRateLimit, getClientIp } from "@/lib/rate-limit";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { promotions } from "@/lib/schema";
 import { frozenPromotionTypeResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
@@ -84,6 +85,8 @@ export async function POST(request: Request) {
       requestedSalonId: typeof body?.salonId === "string" ? body.salonId : null,
     });
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = guard.ctx.salonId;
 
     // Server-side validation with Zod schema

@@ -6,6 +6,7 @@ import { validateBody, createWaitingListSchema } from "@/lib/api-validation";
 import { auth } from "@/lib/auth";
 import { getUserSalon } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import {
   waitingList,
   clients,
@@ -146,6 +147,8 @@ export const POST = withApiHandler(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Przełącznik modułu w ustawieniach salonu — przed odczytem treści żądania
     const modules = await getSalonModules(salon.id);

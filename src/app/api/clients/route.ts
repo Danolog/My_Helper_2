@@ -8,6 +8,7 @@ import { dayAfter, pastVisitCondition } from "@/lib/last-visit";
 import { logger } from "@/lib/logger";
 import { getSalonContext } from "@/lib/salon-context";
 import { apiRateLimit } from "@/lib/rate-limit";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clients, appointments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
@@ -166,6 +167,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     // UAT X-1: salonId z body musi zgadzac sie z sesja dla KAZDEJ roli
     // (wczesniej owner byl zwolniony z dopasowania -> zapis cross-tenant).
     // Employee nie moze dodawac klientow.

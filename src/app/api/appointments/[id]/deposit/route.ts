@@ -6,6 +6,7 @@ import { recordDepositStatusEvent, type DepositStatusEventActor } from "@/lib/de
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext, type SalonRole } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, depositPayments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -83,6 +84,8 @@ async function markDeposit(
       return NextResponse.json({ success: false, error: "Salon not found" }, { status: 404 });
     }
     salonId = ctx.salonId;
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     if (!isDepositMarkRole(ctx.role)) {
       return NextResponse.json({ success: false, error: "Brak uprawnień" }, { status: 403 });

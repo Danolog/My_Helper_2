@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, albumPhotosSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { albums, photoAlbums, galleryPhotos, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/albums/[id]/photos - Get all photos in an album
@@ -93,6 +94,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     const body = await request.json();
@@ -179,6 +182,8 @@ export const DELETE = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     const { searchParams } = new URL(request.url);

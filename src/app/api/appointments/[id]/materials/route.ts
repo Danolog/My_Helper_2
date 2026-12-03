@@ -4,6 +4,7 @@ import { validateBody, addAppointmentMaterialSchema } from "@/lib/api-validation
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointmentMaterials, products, appointments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/appointments/[id]/materials - List materials for an appointment
@@ -82,6 +83,8 @@ export async function POST(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
     const body = await request.json();
@@ -196,6 +199,8 @@ export async function DELETE(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id: appointmentId } = await params;
     const { searchParams } = new URL(request.url);

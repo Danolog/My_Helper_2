@@ -4,6 +4,7 @@ import { noShowSettingsSchema, validateBody } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { parseNoShowAutoBlockThreshold } from "@/lib/client-block";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { noShowAutoBlockThresholdColumn } from "@/lib/server/client-auto-block";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext } from "@/lib/salon-context";
@@ -94,6 +95,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const guard = await requireSalonOwner(params);
     if (!guard.ok) return guard.response;
     salonId = guard.salonId;
+    const salonReadOnly = await requireWritableSalon(guard.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const scopedSalonId = guard.salonId;
 
     let body: unknown;

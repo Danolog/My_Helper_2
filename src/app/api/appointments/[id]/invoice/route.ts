@@ -7,6 +7,7 @@ import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { salonYearMonth } from "@/lib/salon-clock";
 import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import {
   appointments,
   clients,
@@ -99,6 +100,8 @@ export async function POST(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(userSalonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
     const body = await request.json().catch(() => ({}));

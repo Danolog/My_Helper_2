@@ -2,6 +2,7 @@ import { z } from "zod";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { newsletters } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 const saveSchema = z.object({
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
   if (!salonId) {
     return Response.json({ error: "Salon not found" }, { status: 404 });
   }
+  const salonReadOnly = await requireWritableSalon(salonId);
+  if (salonReadOnly) return salonReadOnly;
 
   let body: unknown;
   try {

@@ -3,6 +3,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { linkEmployeeAccountSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // #193: konto po e-mailu (tabela Better Auth `user`) i reguły obejmujące wszystkie
@@ -55,7 +56,9 @@ export const PUT = withApiHandler(
       }
     };
 
-    // email = null => odłączenie konta od pracownika
+    // email = null => odłączenie konta od pracownika. Celowo przed bramką trybu
+    // tylko do odczytu: odpięcie odbiera dostęp do danych salonu (jak DELETE
+    // czasowego dostępu), więc musi działać także po końcu okresu próbnego.
     if (body.email === null) {
       if (employee.userId) await revokeGrantsOf(employee.userId);
       const updated = await forSalon(salonId).updateOwned(employees, id, {
@@ -64,6 +67,11 @@ export const PUT = withApiHandler(
       logger.info(`[Employees API] Unlinked account from employee ${id}`);
       return NextResponse.json({ success: true, data: updated });
     }
+
+    // Podpięcie daje nowej osobie dostęp do danych salonu (także kartoteki
+    // klientek) — jak nadanie czasowego dostępu, tylko przy pełnym dostępie.
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     // Konto o podanym e-mailu musi istnieć
     const account = await findAccountForEmployeeLink(body.email, id);

@@ -49,6 +49,7 @@ import {
 import type { RescheduleNotificationResult } from "@/lib/reschedule-notification-result";
 import { getSalonContext, type SalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, services, salons, timeBlocks, workSchedules } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { timeBlockConflictMessage } from "@/lib/time-block-conflict";
@@ -262,6 +263,8 @@ export async function PUT(
 
     const ctx = await getSalonContext();
     if (!ctx) return appointmentErrorResponse("salonNotFound");
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = ctx.salonId;
 
     const { id } = await params;
@@ -776,6 +779,8 @@ export async function DELETE(
 
     const ctx = await getSalonContext();
     if (!ctx) return appointmentErrorResponse("salonNotFound");
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = ctx.salonId;
 
     const { id } = await params;

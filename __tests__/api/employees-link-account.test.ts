@@ -11,7 +11,9 @@
  * konto przez wyjście systemowe findAccountForEmployeeLink. Atrapa `@/lib/db`
  * rzuca przy każdym użyciu.
  */
+import { NextResponse } from "next/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import {
   createMockRequest,
@@ -288,6 +290,44 @@ describe("PUT /api/employees/[id]/link-account", () => {
 
     expect(response.status).toBe(200);
     expect(m.revokeGrants).not.toHaveBeenCalled();
+  });
+
+  // Tryb tylko do odczytu (D2): podpięcie daje nowej osobie dostęp do danych
+  // salonu, więc stoi za bramką; odpięcie odbiera dostęp i działa zawsze.
+  it("salon tylko do odczytu: podpiecie konta => 403 SALON_READ_ONLY bez zmiany userId", async () => {
+    m.findOne.mockResolvedValue(makeEmployee({ userId: "user-old" }));
+    m.findAccount.mockResolvedValue(okAccount());
+    vi.mocked(requireWritableSalon).mockResolvedValueOnce(
+      NextResponse.json({ success: false, code: "SALON_READ_ONLY", error: "tylko do odczytu" }, { status: 403 })
+    );
+
+    const { status, body } = await parseResponse(await callPut({ email: "anna@example.invalid" }));
+
+    expect(status).toBe(403);
+    expect(body.code).toBe("SALON_READ_ONLY");
+    expect(requireWritableSalon).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+    expect(m.findAccount).not.toHaveBeenCalled();
+    expect(m.updateOwned).not.toHaveBeenCalled();
+    expect(m.revokeGrants).not.toHaveBeenCalled();
+  });
+
+  it("salon tylko do odczytu: odpiecie konta => 200 i cofniecie grantow, bez bramki", async () => {
+    m.findOne.mockResolvedValue(makeEmployee({ userId: LINKED_USER_ID }));
+    vi.mocked(requireWritableSalon).mockResolvedValue(
+      NextResponse.json({ success: false, code: "SALON_READ_ONLY", error: "tylko do odczytu" }, { status: 403 })
+    );
+
+    try {
+      const { status, body } = await parseResponse(await callPut({ email: null }));
+
+      expect(status).toBe(200);
+      expect(body.success).toBe(true);
+      expect(requireWritableSalon).not.toHaveBeenCalled();
+      expect(m.revokeGrants).toHaveBeenCalledWith(LINKED_USER_ID, OWNER_ID);
+      expect(m.updateOwned).toHaveBeenCalledWith(employees, TEST_IDS.EMPLOYEE_UUID, { userId: null });
+    } finally {
+      vi.mocked(requireWritableSalon).mockResolvedValue(null);
+    }
   });
 
   it("blad wyjscia systemowego => 500 bez zapisu", async () => {

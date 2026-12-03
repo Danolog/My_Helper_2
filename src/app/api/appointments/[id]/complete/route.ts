@@ -19,6 +19,7 @@ import {
 } from "@/lib/no-show";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext, type SalonRole } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import {
   appointments,
   treatmentHistory,
@@ -281,6 +282,8 @@ export async function POST(
     if (!ctx) {
       return errorResponse(404, COMPLETE_ERROR_CODES.salonNotFound, COMPLETE_MESSAGES.salonNotFound);
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = ctx.salonId;
     callerRole = ctx.role;
 

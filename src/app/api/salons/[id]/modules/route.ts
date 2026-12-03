@@ -4,6 +4,7 @@ import { validateBody, salonModulesSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { resolveModules, TOGGLEABLE_MODULES, type ModuleKey } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -102,6 +103,8 @@ export async function PUT(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Tylko znane, przełączalne moduły — reszta wejścia jest ignorowana.
     const requested = (body as { modules: Record<string, boolean> }).modules;

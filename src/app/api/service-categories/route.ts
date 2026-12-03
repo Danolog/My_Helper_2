@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { createServiceCategorySchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { serviceCategories } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -78,6 +79,8 @@ export const POST = withApiHandler(
     // PUT/DELETE /api/service-categories/[id].
     const guard = await requireSalonStaff({ roles: [], requestedSalonId: body.salonId });
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const salonId = guard.ctx.salonId;
 
     const { name, sortOrder } = body;

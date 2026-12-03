@@ -8,6 +8,7 @@ import { escapeHtml } from "@/lib/escape-html";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import {
   clients,
   marketingConsents,
@@ -52,6 +53,8 @@ export async function POST(
   if (!salonId) {
     return Response.json({ error: "Salon not found" }, { status: 404 });
   }
+  const salonReadOnly = await requireWritableSalon(salonId);
+  if (salonReadOnly) return salonReadOnly;
 
   // Strażnik przed odczytem i wysyłką: salon demo nie czyta odbiorców i nie
   // zapisuje sentAt, bo nic nie wychodzi. Blokada w sendEmail (salonId niżej)

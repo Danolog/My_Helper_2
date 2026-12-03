@@ -4,6 +4,7 @@ import { isValidUuid, parseBody, updateSalonSlugSchema } from "@/lib/api-validat
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { isSalonSlugConflict, SALON_SLUG_MAX_CHANGES } from "@/lib/salon-slug";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salonSlugHistory, salons } from "@/lib/schema";
 // Odczyt własności i zapis przez forSalon(id z URL), jak PUT /api/salons/[id]:
 // polityka RLS `salons` przepuszcza wiersz o id = kontekst, więc brak wiersza
@@ -146,6 +147,8 @@ export async function PUT(
     if (salon.ownerId !== authResult.user.id) {
       return NextResponse.json({ success: false, error: "Brak uprawnień" }, { status: 403 });
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     let body: unknown;
     try {

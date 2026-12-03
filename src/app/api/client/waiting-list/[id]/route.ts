@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { waitingList, clients } from "@/lib/schema";
 import {
   acceptEarlierSlot,
@@ -89,6 +90,14 @@ export async function POST(
     // nie przyjmujemy. Odrzucenie oferty niczego nie tworzy i przechodzi.
     if (accepted && isDemoSalon(entry.entry.salonId)) {
       return NextResponse.json(demoSalonRefusal(), { status: 409 });
+    }
+
+    // Przyjęcie terminu zapisuje albo przenosi wizytę — w salonie tylko do
+    // odczytu (koniec okresu próbnego) rezerwacje online są wstrzymane.
+    // Odrzucenie oferty niczego nie zapisuje w kalendarzu i przechodzi.
+    if (accepted) {
+      const salonReadOnly = await requireWritableSalon(entry.entry.salonId, "public");
+      if (salonReadOnly) return salonReadOnly;
     }
 
     // Przyjęcie terminu, które tworzy NOWĄ wizytę (wpis bez powiązanej

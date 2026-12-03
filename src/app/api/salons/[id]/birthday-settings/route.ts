@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { validateBody, birthdaySettingsSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 export interface BirthdaySettings {
@@ -129,6 +130,8 @@ export async function PUT(
         { status: 403 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Validate the input
     const {

@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { validateBody, temporaryAccessSchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff, type SalonContext } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // #193: temporary_access nie ma salon_id — granty przez wyjścia systemowe z
@@ -93,6 +94,8 @@ export async function POST(request: Request) {
       "Tylko właściciel salonu może nadawać czasowy dostęp"
     );
     if (gate.error) return gate.error;
+    const salonReadOnly = await requireWritableSalon(gate.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const { ctx } = gate;
 
     // Clean up expired entries

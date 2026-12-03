@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getSmsMode } from "@/lib/notification-settings";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { markReminderHandled } from "@/lib/sms-outbox";
 import { isValidUuid } from "@/lib/validations";
 
@@ -32,6 +33,8 @@ export async function POST(
   try {
     const guard = await requireSalonStaff();
     if (guard.error) return guard.error;
+    const salonReadOnly = await requireWritableSalon(guard.ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     const { ctx } = guard;
 
     const { id } = await params;

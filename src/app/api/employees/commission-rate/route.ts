@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, commissionRateSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // PUT /api/employees/commission-rate - Update employee's default commission rate
@@ -22,6 +23,8 @@ export const PUT = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     // Walidacja pozostaje w handlerze (nie w opcji schema): oryginalna
     // kolejnosc krokow to salon -> walidacja, a wrapper walidowalby wczesniej.
