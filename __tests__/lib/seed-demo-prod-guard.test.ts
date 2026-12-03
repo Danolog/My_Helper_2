@@ -12,6 +12,7 @@ import * as schema from "@/lib/schema";
 import { DEMO_OWNER_USER_ID } from "../../scripts/seed-demo-constants";
 import {
   checkDemoOwnerEmail,
+  COMPANY_EMAIL_DOMAINS,
   checkDemoOwnerPassword,
   checkDemoRowsState,
   checkProdTarget,
@@ -71,16 +72,47 @@ describe("adres konta demo (LOW-R9): example.com albo domena firmy", () => {
     expect(checkDemoOwnerEmail("demo+pokaz@firma.example", "MyHelper <x@firma.example>")).toEqual({ ok: true });
     expect(checkDemoOwnerEmail("demo@firma.example", "x@Firma.Example")).toEqual({ ok: true });
     expect(emailFromDomain("MyHelper <x@firma.example>")).toBe("firma.example");
+    expect(COMPANY_EMAIL_DOMAINS).toEqual(["nordsignal.cc"]);
     expect(emailFromDomain(undefined)).toBeUndefined();
+  });
+
+  it("dozwolone: domena firmy z COMPANY_EMAIL_DOMAINS, także gdy EMAIL_FROM jest inny albo go brak", () => {
+    expect(checkDemoOwnerEmail("demo@nordsignal.cc", "x@app.nordsignal.cc")).toEqual({ ok: true });
+    expect(checkDemoOwnerEmail("demo@nordsignal.cc", undefined)).toEqual({ ok: true });
+    expect(checkDemoOwnerEmail("demo@nordsignal.cc", "x@firma.example")).toEqual({ ok: true });
+  });
+
+  it("dopasowanie domeny firmy jest dokładne i małymi literami", () => {
+    // wielkie litery w domenie EMAIL_FROM są normalizowane, w adresie konta nie (kształt adresu)
+    expect(checkDemoOwnerEmail("demo@nordsignal.cc", "X@NORDSIGNAL.CC")).toEqual({ ok: true });
+    expect(checkDemoOwnerEmail("demo@NORDSIGNAL.CC", "x@firma.example").ok).toBe(false);
+  });
+
+  it("domeny nadrzędnej z EMAIL_FROM nie wyliczamy", () => {
+    expect(checkDemoOwnerEmail("demo@firma.example", "x@mail.firma.example").ok).toBe(false);
+    expect(checkDemoOwnerEmail("demo@x.nordsignal.cc", "x@app.nordsignal.cc").ok).toBe(false);
+  });
+
+  it("lista domen firmy jest zamrożona w czasie działania", () => {
+    expect(Object.isFrozen(COMPANY_EMAIL_DOMAINS)).toBe(true);
   });
 
   it.each([
     ["domena obca", "demo@gmail.com"],
+    ["prefiks doklejony do domeny firmy", "demo@evil-nordsignal.cc"],
+    ["domena firmy jako poddomena obcej", "demo@nordsignal.cc.evil.com"],
+    ["poddomena domeny firmy poza EMAIL_FROM", "demo@x.nordsignal.cc"],
     ["poddomena udająca example.com", "demo@example.com.evil.pl"],
     ["example.org", "demo@example.org"],
     ["wielkie litery", "Demo@example.com"],
     ["dwa @", "a@b@example.com"],
     ["pusty", ""],
+    ["kropka końcowa", "demo@nordsignal.cc."],
+    ["spacja na końcu", "demo@nordsignal.cc "],
+    ["spacja na początku", " demo@nordsignal.cc"],
+    ["nowa linia na końcu", "demo@nordsignal.cc\n"],
+    ["doklejona obca domena", "demo@nordsignal.cc@gmail.com"],
+    ["znak spoza ASCII (IDN)", "demo@nordsıgnal.cc"],
   ])("%s → odmowa", (_label, email) => {
     expect(checkDemoOwnerEmail(email, "x@firma.example").ok).toBe(false);
   });

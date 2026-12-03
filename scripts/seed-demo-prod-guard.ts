@@ -7,8 +7,9 @@
  *
  * 1. Cel (`resolveProdSeedConfig`): jawne `SEED_DEMO_TARGET=production` i połączenie
  *    z Cloud SQL przez gniazdo `/cloudsql/…` (sekret `postgres-url`, jak job migracji).
- *    Każdy inny cel = odmowa. Adres konta demo tylko w `example.com` albo w domenie
- *    nadawcy aplikacji (`EMAIL_FROM`, czyli domena firmy); hasło z Secret Manager.
+ *    Każdy inny cel = odmowa. Adres konta demo tylko w `example.com`, w domenie
+ *    nadawcy aplikacji (`EMAIL_FROM`) albo w domenie firmy z `COMPANY_EMAIL_DOMAINS`;
+ *    hasło z Secret Manager.
  * 2. Transakcja (`runIsolatedDemoWrite`), REPEATABLE READ, w której przed zapisem:
  *    - inwentarz bazy (`checkTableInventory`): tabele w schematach niesystemowych to
  *      dokładnie zakresy odcisku w `public` (+ tabela migracji drizzle-kit), a wyzwalaczy
@@ -44,6 +45,13 @@ export const CLOUD_SQL_SOCKET_DIR = "/cloudsql/";
 /** Domena zarezerwowana (RFC 2606): nie przyjmuje poczty, więc link resetu hasła nie trafi do nikogo. */
 export const RESERVED_EMAIL_DOMAIN = "example.com";
 /**
+ * Domeny firmy dozwolone dla konta demo obok domeny `EMAIL_FROM` (na produkcji to poddomena
+ * wysyłkowa, a skrzynka konta demo jest w domenie głównej). Lista jawna, porównanie dokładne:
+ * domeny nadrzędnej nie wyliczamy z `EMAIL_FROM` (granica public suffix), a poddomeny
+ * i domeny o podobnej nazwie nie przechodzą. Zmiana listy wymaga lektury CRCO, jak zmiana `EMAIL_FROM`.
+ */
+export const COMPANY_EMAIL_DOMAINS: readonly string[] = Object.freeze(["nordsignal.cc"]);
+/**
  * Minimalna długość hasła konta demo na produkcji. Testowe hasło domyślne
  * (`demoOwnerPassword()` bez `DEMO_PASSWORD`) jest krótsze, więc też odpada.
  */
@@ -71,7 +79,8 @@ export function emailFromDomain(emailFrom: string | undefined): string | undefin
 }
 
 /**
- * Adres konta właścicielki demo: tylko `example.com` albo domena firmy (domena `EMAIL_FROM`).
+ * Adres konta właścicielki demo: tylko `example.com`, domena firmy z `COMPANY_EMAIL_DOMAINS`
+ * albo domena `EMAIL_FROM`. Domena adresu musi być równa dokładnie jednej z nich.
  * Reset hasła idzie na ten adres, więc domena obca dałaby jej właścicielowi panel demo
  * (recenzja CRCO, LOW-R9).
  */
@@ -81,13 +90,13 @@ export function checkDemoOwnerEmail(email: string | undefined, emailFrom: string
   if (!match) {
     return { ok: false, reason: "SEED_DEMO_OWNER_EMAIL nie jest adresem e-mail zapisanym małymi literami" };
   }
-  const allowed = new Set([RESERVED_EMAIL_DOMAIN]);
+  const allowed = new Set<string>([RESERVED_EMAIL_DOMAIN, ...COMPANY_EMAIL_DOMAINS]);
   const companyDomain = emailFromDomain(emailFrom);
   if (companyDomain) allowed.add(companyDomain);
   if (!allowed.has(match[1]!)) {
     return {
       ok: false,
-      reason: "domena SEED_DEMO_OWNER_EMAIL spoza listy: dozwolone example.com i domena EMAIL_FROM (domena firmy)",
+      reason: "domena SEED_DEMO_OWNER_EMAIL spoza listy: dozwolone example.com, domeny firmy (COMPANY_EMAIL_DOMAINS) i domena EMAIL_FROM",
     };
   }
   return { ok: true };

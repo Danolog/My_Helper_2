@@ -73,8 +73,8 @@ Kod wyjścia 0 = COMMIT. Każdy inny = baza bez zmian (odmowa albo ROLLBACK).
    gh variable set DEMO_OWNER_EMAIL --env production-gcp --repo Danolog/My_Helper_2 --body '<adres>'
    ```
 
-   `EMAIL_FROM` (zmienna środowiska `production-gcp`) wyznacza domenę firmy; bez niej dozwolone jest tylko
-   `example.com`.
+   Dozwolone domeny: `example.com`, lista `COMPANY_EMAIL_DOMAINS` w kodzie i domena `EMAIL_FROM`
+   (zmienna środowiska `production-gcp`); bez `EMAIL_FROM` zostają `example.com` i lista.
 
 3. Pierwsze uruchomienie zapisuje dane na produkcji: wymaga zgody właściciela.
 
@@ -228,13 +228,16 @@ gcloud sql backups delete <BACKUP_ID> --instance=<SQL_INSTANCE> --project=<PROJE
 Adres konta właścicielki demo to tylko:
 
 - adres w `example.com` (domena zarezerwowana, poczta nie dochodzi), albo
-- alias w domenie firmy (domena `EMAIL_FROM`), do skrzynki, którą kontroluje firma.
+- alias w domenie firmy: domena z jawnej listy `COMPANY_EMAIL_DOMAINS`
+  (`scripts/seed-demo-prod-guard.ts`, dziś `nordsignal.cc`) albo dokładnie domena `EMAIL_FROM`,
+  do skrzynki, którą kontroluje firma. Porównanie jest dokładne: poddomeny (poza domeną
+  `EMAIL_FROM`) i domeny o podobnej nazwie są odrzucane.
 
 Nigdy prywatny adres osoby ani adres w obcej domenie: reset hasła wysłany na taki adres
 oddałby panel demo komuś spoza firmy. Job sam odrzuca inne domeny.
 
-Zmiana `EMAIL_FROM` zmienia dozwoloną domenę konta demo. Przed taką zmianą: lektura
-CRCO (Ryan), a do tego czasu bez odświeżeń demo.
+Zmiana `EMAIL_FROM` albo listy `COMPANY_EMAIL_DOMAINS` zmienia dozwoloną domenę konta demo.
+Przed taką zmianą: lektura CRCO (Ryan), a do tego czasu bez odświeżeń demo.
 
 ## Zużycie AI przed pokazem
 

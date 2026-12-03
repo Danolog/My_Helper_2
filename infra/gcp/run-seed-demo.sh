@@ -10,9 +10,10 @@
 #                wycofuje zapis (ROLLBACK), gdy zmieniłby cokolwiek poza demo.
 #
 # Wymagane: PROJECT_ID, REGION, SQL_INSTANCE, SEED_DEMO_IMAGE, RUNTIME_SA,
-#           DEMO_OWNER_EMAIL (adres konta demo z vars; tylko example.com albo
-#           domena EMAIL_FROM — sprawdza to też sam Job).
-# Opcjonalne: EMAIL_FROM (domena firmy), VPC_NETWORK + VPC_SUBNET (jak
+#           DEMO_OWNER_EMAIL (adres konta demo z vars; tylko example.com,
+#           domena EMAIL_FROM albo domena z COMPANY_EMAIL_DOMAINS w
+#           scripts/seed-demo-prod-guard.ts — sprawdza to sam Job).
+# Opcjonalne: EMAIL_FROM (adres nadawcy), VPC_NETWORK + VPC_SUBNET (jak
 #           run-deploy.sh), JOB (domyślnie myhelper-seed-demo).
 # Adres bazy i hasło konta demo: tylko z Secret Manager (postgres-url,
 # demo-owner-password), nigdy z argumentu ani z env workflow.
