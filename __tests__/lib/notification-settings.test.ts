@@ -135,10 +135,19 @@ describe("getSmsMode", () => {
     expect(mockDbWhere).toHaveBeenCalledWith({ type: "eq", args: ["salons.id", "salon-123"] });
   });
 
+  // Brak zapisanego trybu (nowy salon) → domyślny "phone" (decyzja 30.11).
   it.each([
     ["brak klucza", { notificationTypes: { smsReminders: true } }],
     ["settingsJson null", null],
+  ])("%s → \"phone\" (tryb domyślny)", async (_, settingsJson) => {
+    mockDbLimit.mockResolvedValue([{ settingsJson }]);
+
+    expect(await getSmsMode("salon-123")).toBe("phone");
+  });
+
+  it.each([
     ["nieznana wartość", { smsMode: "provider" }],
+    ["jawne null", { smsMode: null }],
     ["zapisane \"off\"", { smsMode: "off" }],
   ])("%s → \"off\"", async (_, settingsJson) => {
     mockDbLimit.mockResolvedValue([{ settingsJson }]);

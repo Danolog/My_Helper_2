@@ -83,6 +83,8 @@ beforeEach(() => {
   gateway.fail = false;
   vi.clearAllMocks();
   vi.stubEnv("SMSAPI_TOKEN", "");
+  // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
   vi.stubEnv("RESEND_API_KEY", "");
   vi.stubGlobal("fetch", mockFetch);
 });

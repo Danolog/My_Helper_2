@@ -161,6 +161,8 @@ function sentMessage(): string {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("SMSAPI_TOKEN", "test-token");
+  // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", APP_URL);
   vi.stubGlobal("fetch", mockFetch);
   mockFetch.mockResolvedValue({

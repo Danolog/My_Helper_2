@@ -227,6 +227,9 @@ async function deliverOffer(row: EntryRow, offer: SlotOffer, channels: EntryChan
         // wyszedł — nie błąd i nie oferta (bez innego kanału wpis zostanie
         // zwolniony).
         logger.debug("Waiting list SMS skipped: test phone number", { entryId });
+      } else if (sms.skipped === "provider_disabled") {
+        // Wysyłka przez dostawcę wyłączona: SMS celowo nie wyszedł — nie błąd.
+        logger.debug("Waiting list SMS skipped: provider disabled", { entryId });
       } else {
         logger.warn("Waiting list SMS not accepted", { entryId, errorName: "SmsNotAccepted" });
       }

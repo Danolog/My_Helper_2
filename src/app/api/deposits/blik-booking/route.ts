@@ -258,7 +258,7 @@ interface BookingSmsInput {
   title: string;
 }
 
-type BookingSmsFailureReason = "test_phone" | "provider_unavailable" | "send_failed" | "rejected";
+type BookingSmsFailureReason = "test_phone" | "provider_disabled" | "provider_unavailable" | "send_failed" | "rejected";
 
 /**
  * Powód nieudanej wysyłki z zamkniętej listy. `result.error` nie idzie do logu:
@@ -266,6 +266,7 @@ type BookingSmsFailureReason = "test_phone" | "provider_unavailable" | "send_fai
  */
 function bookingSmsFailureReason(result: SmsResult): BookingSmsFailureReason {
   if (result.skipped === "test_phone") return "test_phone";
+  if (result.skipped === "provider_disabled") return "provider_disabled";
   if (result.error === SMS_PROVIDER_UNAVAILABLE_ERROR) return "provider_unavailable";
   if (result.error === SMS_SEND_FAILED_ERROR) return "send_failed";
   return "rejected";

@@ -438,6 +438,8 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
     // Kanał SMS o odwołaniu włączony; dostawca w symulacji (bez tokenu, poza hostingiem).
     vi.stubEnv("CANCELLATION_SMS_ENABLED", "true");
     vi.stubEnv("SMSAPI_TOKEN", "");
+    // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
     vi.stubEnv("VERCEL", "");
     vi.stubEnv("K_SERVICE", "");
   });

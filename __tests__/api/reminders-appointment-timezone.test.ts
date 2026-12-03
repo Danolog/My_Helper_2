@@ -122,6 +122,8 @@ beforeEach(() => {
   vi.stubEnv("TZ", "UTC");
   vi.stubEnv("CRON_SECRET", SECRET);
   vi.stubEnv("SMSAPI_TOKEN", "test-token");
+  // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
   vi.stubGlobal("fetch", mockFetch);
   mockFetch.mockResolvedValue({
     ok: true,

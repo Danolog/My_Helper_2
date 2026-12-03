@@ -54,6 +54,8 @@ vi.mock("@/lib/sms", async (orig) => ({
   SMS_TIME_ZONE: (await orig<typeof import("@/lib/sms")>()).SMS_TIME_ZONE,
   SMS_PROVIDER_UNAVAILABLE_ERROR: (await orig<typeof import("@/lib/sms")>()).SMS_PROVIDER_UNAVAILABLE_ERROR,
   smsProviderUnavailablePlatform: () => null,
+  // Bramka SMS_PROVIDER_ENABLED włączona: te testy opisują przebieg z dostawcą.
+  isSmsProviderEnabled: () => true,
   sendSms: (...a: unknown[]) => ctl.sendSms(...a),
   sendAppointmentReminderSms: (...a: unknown[]) => ctl.sendReminderSms(...a),
   // Przypomnienie 24 h (reminders/appointment): treść z prawdziwego szablonu,

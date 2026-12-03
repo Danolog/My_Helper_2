@@ -347,6 +347,8 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
     beforeEach(() => {
       vi.stubEnv("CANCELLATION_SMS_ENABLED", "true");
       vi.stubEnv("SMSAPI_TOKEN", "");
+      // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+      vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
       vi.stubEnv("VERCEL", "");
       vi.stubEnv("K_SERVICE", "");
     });

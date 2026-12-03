@@ -46,6 +46,8 @@ vi.mock("@/lib/push", () => ({
 vi.mock("@/lib/sms", () => ({
   SMS_PROVIDER_UNAVAILABLE_ERROR: "Brak dostawcy SMS",
   smsProviderUnavailablePlatform: () => null,
+  // Bramka SMS_PROVIDER_ENABLED włączona: te testy opisują przebieg z dostawcą.
+  isSmsProviderEnabled: () => true,
   sendAppointmentReminderSms: (...a: unknown[]) => h.sms(...a),
 }));
 

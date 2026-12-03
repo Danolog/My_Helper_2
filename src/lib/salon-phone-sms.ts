@@ -17,23 +17,37 @@ import { clientNameForSms, salonNameForSms, toGsm7Basic } from "@/lib/sms-text";
 
 /**
  * Tryb SMS do klientów salonu (klucz `smsMode` w `salons.settings_json`):
- * - "off": wyłączony (domyślnie; salon włącza go świadomie),
- * - "phone": aplikacja przygotowuje treść, salon wysyła ją ze swojego telefonu.
- * Wysyłki przez dostawcę dziś nie ma (regulamin pkt 12.4); jej wartość dojdzie
- * razem z nią.
+ * - "phone": aplikacja przygotowuje treść, salon wysyła ją ze swojego telefonu
+ *   (domyślnie — decyzja 30.11: 0 SMS w cenie planu, SMS-y wysyła salon),
+ * - "off": wyłączony (salon wyłącza go świadomie w ustawieniach).
+ * Wysyłki przez dostawcę dziś nie ma (regulamin pkt 12.4, bramka
+ * SMS_PROVIDER_ENABLED w `@/lib/sms`); jej wartość dojdzie razem z nią.
  */
 export const SMS_MODES = ["off", "phone"] as const;
 
 export type SmsMode = (typeof SMS_MODES)[number];
 
-export const DEFAULT_SMS_MODE: SmsMode = "off";
+/**
+ * Tryb salonu, który trybu nie zapisał (nowy salon, brak klucza). Bez migracji
+ * i bez UPDATE: salon z zapisanym "off" zostaje przy "off".
+ */
+export const DEFAULT_SMS_MODE: SmsMode = "phone";
 
 /**
- * Tryb z zapisanych ustawień; brak, null albo nieznana wartość (np. zapis
- * z przyszłej wersji) → "off", żeby nie pokazywać przycisków bez zgody salonu.
+ * Tryb, gdy wartości nie da się odczytać: nieznana wartość (np. zapis
+ * z przyszłej wersji), zły typ albo błąd odczytu. Fail-closed — bez pewności
+ * nie pokazujemy przycisków SMS.
+ */
+export const FALLBACK_SMS_MODE: SmsMode = "off";
+
+/**
+ * Tryb z zapisanych ustawień: brak klucza (undefined, także brak całego
+ * settingsJson) → DEFAULT_SMS_MODE ("phone"); znana wartość → ona; każda inna
+ * wartość, w tym jawne null → FALLBACK_SMS_MODE ("off").
  */
 export function parseSmsMode(value: unknown): SmsMode {
-  return SMS_MODES.find((mode) => mode === value) ?? DEFAULT_SMS_MODE;
+  if (value === undefined) return DEFAULT_SMS_MODE;
+  return SMS_MODES.find((mode) => mode === value) ?? FALLBACK_SMS_MODE;
 }
 
 /** Jeden segment SMS w podstawowej tabeli GSM-7. */

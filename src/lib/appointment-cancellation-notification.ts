@@ -165,9 +165,15 @@ async function sendSmsChannel(
       clientId: input.clientId,
     });
     if (result.success) return "sent";
-    // Numer testowy i brak dostawcy SMS na hostingu to nie błąd tej wysyłki:
+    // Numer testowy, wyłączony dostawca i brak dostawcy SMS na hostingu to nie błąd tej wysyłki:
     // `sendSms` już to zalogował, wiadomość świadomie nie wychodzi.
-    if (result.skipped === "test_phone" || result.error === SMS_PROVIDER_UNAVAILABLE_ERROR) return "skipped";
+    if (
+      result.skipped === "test_phone" ||
+      result.skipped === "provider_disabled" ||
+      result.error === SMS_PROVIDER_UNAVAILABLE_ERROR
+    ) {
+      return "skipped";
+    }
     logger.warn("[Cancellation notification] SMS nie został przyjęty", { appointmentId: input.appointmentId });
     return "failed";
   } catch (error) {

@@ -263,6 +263,9 @@ describe("pomocnicze", () => {
   it("parseSmsModeResponse: tylko poprawna odpowiedź phone daje dane", () => {
     expect(parseSmsModeResponse({ success: true, data: PHONE_INFO })).toEqual(PHONE_INFO);
     expect(parseSmsModeResponse({ success: true, data: { smsMode: "off" } })).toBeNull();
+    // Brak pola trybu w odpowiedzi → brak przycisków (domyślny "phone" rozstrzyga serwer, nie klient).
+    const { smsMode: _omitted, ...withoutMode } = PHONE_INFO;
+    expect(parseSmsModeResponse({ success: true, data: withoutMode })).toBeNull();
     expect(parseSmsModeResponse({ success: false, data: PHONE_INFO })).toBeNull();
     expect(parseSmsModeResponse(null)).toBeNull();
     expect(parseSmsModeResponse({ success: true, data: { ...PHONE_INFO, restrictToEmployeeId: 5 } })).toBeNull();

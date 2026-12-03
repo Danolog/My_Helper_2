@@ -31,8 +31,11 @@ export interface SmsResult {
    * Wysyłka świadomie pominięta (numer testowy) — nie błąd do ponawiania.
    * Wołający, który oznacza "wysłane" (przypomnienia), traktuje to jako
    * obsłużone, inaczej każdy przebieg brałby tę wizytę od nowa (#75).
+   * Wyjątek: "provider_disabled" (wysyłka przez dostawcę wyłączona) NIE jest
+   * obsłużeniem — wiadomość wysyła salon ze swojego telefonu (tryb "phone"),
+   * więc wołający nie może oznaczać wizyty jako "przypomnianej".
    */
-  skipped?: "test_phone" | "demo_salon" | undefined;
+  skipped?: "test_phone" | "demo_salon" | "provider_disabled" | undefined;
 }
 
 /**
@@ -47,6 +50,13 @@ export const SMS_TEST_PHONE_ERROR = "SMS nie wysłany: numer testowy.";
 
 /** Wynik dla salonu demonstracyjnego (`isDemoSalon`) — SMS celowo nie wychodzi. */
 export const SMS_DEMO_SALON_ERROR = "SMS nie wysłany: salon demonstracyjny.";
+
+/**
+ * Wynik przy wyłączonej wysyłce przez dostawcę (brak SMS_PROVIDER_ENABLED="1").
+ * Decyzja produktowa 30.11: 0 SMS w cenie planu, SMS-y wysyła salon ze swojego
+ * telefonu; płatny dostawca (opłacany przez salon) dojdzie później.
+ */
+export const SMS_PROVIDER_DISABLED_ERROR = "SMS nie wysłany: wysyłka przez dostawcę wyłączona.";
 
 /** Wynik na hostingu bez skonfigurowanego dostawcy SMS — wiadomość nie wychodzi. */
 export const SMS_PROVIDER_UNAVAILABLE_ERROR = "Wysyłka SMS jest niedostępna.";
@@ -164,6 +174,16 @@ async function saveFailedNotification(msg: SmsMessage): Promise<void> {
 }
 
 /**
+ * Czy wysyłka SMS przez dostawcę jest włączona? Tylko dokładnie "1" włącza;
+ * brak, pusta albo inna wartość = wyłączona (domyślnie). Jedna bramka dla
+ * wszystkich wiadomości wychodzących przez `sendSms` — i dla tras, które przed
+ * wysyłką wsadową muszą wiedzieć, że nic nie wyjdzie (cron przypomnień 1 h).
+ */
+export function isSmsProviderEnabled(): boolean {
+  return process.env.SMS_PROVIDER_ENABLED === "1";
+}
+
+/**
  * Czy na tym hostingu brakuje dostawcy SMS? Zwraca nazwę platformy, gdy nie ma
  * `SMSAPI_TOKEN`, a serwer działa na hostingu (Vercel, Cloud Run); w pozostałych
  * przypadkach `null` (jest token albo działamy poza hostingiem — lokalnie, w
@@ -177,6 +197,12 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
 
 /**
  * Send an SMS message.
+ *
+ * Without SMS_PROVIDER_ENABLED="1" nothing is sent or simulated (also with
+ * SMSAPI_TOKEN set): no row in the notifications table, result
+ * `success: false` with `skipped: "provider_disabled"`. Checked right after
+ * the demo salon, before the phone number, so a disabled provider never leaves
+ * "failed" rows either.
  *
  * When `SMSAPI_TOKEN` is configured, the message is sent through the
  * SMSAPI.pl REST API (sender name taken from `SMSAPI_SENDER`, default "Info").
@@ -199,6 +225,14 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
   if (isDemoSalon(msg.salonId)) {
     logger.info("SMS skipped: demo salon", { salonId: msg.salonId });
     return { success: false, error: SMS_DEMO_SALON_ERROR, skipped: "demo_salon" };
+  }
+
+  // Bramka dostawcy (decyzja 30.11): bez jawnego włączenia żadna wiadomość nie
+  // idzie do dostawcy (koszt MyHelper) ani do symulacji, bez wpisu w
+  // notifications. Log bez numeru — wiadomość i tak nie wychodzi.
+  if (!isSmsProviderEnabled()) {
+    logger.info("SMS skipped: provider disabled", { salonId: msg.salonId });
+    return { success: false, error: SMS_PROVIDER_DISABLED_ERROR, skipped: "provider_disabled" };
   }
 
   const normalizedTo = normalizePolishPhoneNumber(msg.to);
@@ -749,11 +783,18 @@ export async function sendBlikDepositBookingSms(params: BlikDepositBookingSmsPar
 }
 
 /** Powód nieudanej wysyłki z zamkniętej listy (do logu zamiast `result.error`, który może nieść zamaskowany numer). */
-export type SmsFailureReason = "test_phone" | "demo_salon" | "provider_unavailable" | "send_failed" | "rejected";
+export type SmsFailureReason =
+  | "test_phone"
+  | "demo_salon"
+  | "provider_disabled"
+  | "provider_unavailable"
+  | "send_failed"
+  | "rejected";
 
 export function smsFailureReason(result: SmsResult): SmsFailureReason {
   if (result.skipped === "test_phone") return "test_phone";
   if (result.skipped === "demo_salon") return "demo_salon";
+  if (result.skipped === "provider_disabled") return "provider_disabled";
   if (result.error === SMS_PROVIDER_UNAVAILABLE_ERROR) return "provider_unavailable";
   if (result.error === SMS_SEND_FAILED_ERROR) return "send_failed";
   return "rejected";

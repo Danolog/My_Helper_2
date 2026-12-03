@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
-import { DEFAULT_SMS_MODE, parseSmsMode, type SmsMode } from "@/lib/salon-phone-sms";
+import { FALLBACK_SMS_MODE, parseSmsMode, type SmsMode } from "@/lib/salon-phone-sms";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -55,8 +55,9 @@ export async function getNotificationTypeSettings(
 
 /**
  * Tryb SMS do klientów salonu (`settingsJson.smsMode`, zob. SMS_MODES).
- * Brak salonu, brak klucza, nieznana wartość albo błąd odczytu → "off":
- * bez pewności, że salon włączył tryb, nie pokazujemy przycisków SMS.
+ * Brak klucza → DEFAULT_SMS_MODE ("phone", decyzja 30.11). Brak salonu,
+ * nieznana wartość albo błąd odczytu → FALLBACK_SMS_MODE ("off"): bez
+ * pewności co do ustawień salonu nie pokazujemy przycisków SMS.
  *
  * `salonId` musi pochodzić z sesji (`requireSalonStaff()` → `ctx.salonId`),
  * nigdy z adresu ani body: `forSalon(salonId)` ustawia kontekst na salon,
@@ -73,10 +74,11 @@ export async function getSmsMode(salonId: string): Promise<SmsMode> {
         .limit(1)
     );
 
-    const settings = salon?.settingsJson as Record<string, unknown> | null | undefined;
+    if (!salon) return FALLBACK_SMS_MODE;
+    const settings = salon.settingsJson as Record<string, unknown> | null | undefined;
     return parseSmsMode(settings?.smsMode);
   } catch (error) {
     logger.error("Error fetching SMS mode", { salonId, error });
-    return DEFAULT_SMS_MODE;
+    return FALLBACK_SMS_MODE;
   }
 }

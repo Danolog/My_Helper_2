@@ -178,6 +178,11 @@
       "secretName": "resend-api-key",
       "required": false
     },
+    "SMS_PROVIDER_ENABLED": {
+      "class": "var",
+      "required": false,
+      "note": "Bramka wysyłki SMS przez dostawcę (lib/sms.isSmsProviderEnabled, jedyne drzwi: sendSms). Tylko dokładnie \"1\" włącza; brak, pusta albo inna wartość = żaden SMS nie idzie do dostawcy ani do symulacji. Decyzja 30.11: 0 SMS w cenie planu, salon wysyła ze swojego telefonu (tryb phone); włączenie dopiero z dostawcą opłacanym przez salon (JustSend)."
+    },
     "SMSAPI_SENDER": {
       "class": "var",
       "required": false
