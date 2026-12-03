@@ -212,8 +212,8 @@ describe("G-D1: dry-run i parametry", () => {
     const creates = STAGES.flatMap((s) => bootstrap([...base(s), "--apply"]).calls).filter((c) =>
       / (repositories create|buckets create|secrets create|instances create|run deploy|jobs create) /.test(c),
     );
-    // ar, bucket, sekrety z manifestu + admin, instancja, usługa, job
-    expect(creates.length).toBe(1 + 1 + SECRET_NAMES.length + 1 + 1 + 1 + 1);
+    // ar, bucket, sekrety z manifestu + admin, instancja, usługa, joby migracji i seeda demo
+    expect(creates.length).toBe(1 + 1 + SECRET_NAMES.length + 1 + 1 + 1 + 2);
     for (const c of creates) {
       expect(c).toMatch(/ --(region|location|locations)=europe-central2( |$)/);
       expect(c).not.toMatch(/ --(region|location|locations)=(?!europe-central2( |$))/);
@@ -610,7 +610,7 @@ describe("G-D1: run i idempotencja pozostałych etapów", () => {
   it("run: zastępcza rewizja = próbka Google hello, min 0 / max 1, bez sekretów i zmiennych", () => {
     const r = bootstrap([...base("run"), "--apply"]);
     const creates = r.calls.filter((c) => / run (deploy|jobs create) /.test(c));
-    expect(creates).toHaveLength(2);
+    expect(creates).toHaveLength(3);
     for (const c of creates) {
       expect(c).toContain("--image=us-docker.pkg.dev/cloudrun/container/hello ");
       expect(c).toContain("--service-account=myhelper-runtime@");
@@ -628,15 +628,49 @@ describe("G-D1: run i idempotencja pozostałych etapów", () => {
     }
   });
 
-  it("run: run.developer tylko na usłudze i jobie, publiczny invoker tylko na usłudze", () => {
+  it("run: run.developer tylko na usłudze i jobach, publiczny invoker tylko na usłudze", () => {
     const r = bootstrap([...base("run"), "--apply"]);
     const dev = r.calls.filter((c) => c.includes("roles/run.developer"));
     expect(dev).toEqual([
       expect.stringContaining("run services add-iam-policy-binding myhelper "),
       expect.stringContaining("run jobs add-iam-policy-binding myhelper-migrate "),
+      expect.stringContaining("run jobs add-iam-policy-binding myhelper-seed-demo "),
     ]);
     const inv = r.calls.filter((c) => c.includes("roles/run.invoker"));
     expect(inv).toEqual([expect.stringMatching(/run services add-iam-policy-binding myhelper .*--member=allUsers/)]);
+  });
+
+  // Recenzja #660 (B1): job wdrażany przez workflow bez powłoki i wiązania w
+  // etapie run dostaje 403 na `run jobs deploy` dopiero na produkcji. Nazwy
+  // jobów czytane z infra/gcp/run-*.sh, więc zmiana nazwy w skrypcie bez
+  // bootstrapu jest czerwona.
+  describe("każdy job z infra/gcp/run-*.sh ma w etapie run powłokę i run.developer dla deploy", () => {
+    const GCP_DIR = join(ROOT, "infra/gcp");
+    const jobScripts = readdirSync(GCP_DIR)
+      .filter((f) => /^run-.*\.sh$/.test(f))
+      .map((f) => ({ file: f, text: readFileSync(join(GCP_DIR, f), "utf8") }))
+      .filter((s) => /\brun jobs (deploy|create|execute|update)\b/.test(s.text));
+    const r = bootstrap([...base("run"), "--apply"]);
+
+    it("skrypty z jobami: run-migrate.sh i run-seed-demo.sh (strażnik nie jest pusty)", () => {
+      expect(jobScripts.map((s) => s.file).sort()).toEqual(["run-migrate.sh", "run-seed-demo.sh"]);
+    });
+
+    it.each(jobScripts.map((s) => [s.file, s.text] as const))("%s", (_file, text) => {
+      // Jedna nazwa joba na skrypt, z wartością domyślną (nadpisanie tylko z env).
+      const defaults = [...text.matchAll(/^JOB="\$\{JOB:-([a-z][a-z0-9-]+)\}"$/gm)].map((m) => m[1]!);
+      expect(defaults).toHaveLength(1);
+      const job = defaults[0]!;
+      expect(text).toMatch(/ run jobs deploy "\$JOB" /);
+      expect(r.calls).toContainEqual(
+        expect.stringMatching(new RegExp(` run jobs create ${job} .*--service-account=myhelper-runtime@`)),
+      );
+      expect(r.calls).toContainEqual(
+        expect.stringMatching(
+          new RegExp(` run jobs add-iam-policy-binding ${job} .*--member=serviceAccount:myhelper-deploy@\\S+ --role=roles/run\\.developer`),
+        ),
+      );
+    });
   });
 
   it.each(STAGES)("etap %s: gdy zasoby istnieją, nic nie jest tworzone", (stage) => {

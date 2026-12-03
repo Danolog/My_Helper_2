@@ -1,7 +1,8 @@
 /**
  * Seed salonu demo NA PRODUKCJI: punkt wejścia Cloud Run Job `myhelper-seed-demo`
  * (obraz: cel `seed-demo` w Dockerfile; uruchomienie: infra/gcp/run-seed-demo.sh
- * z workflow `seed-demo.yml`; procedura: docs/runbook-salon-demo.md).
+ * z joba `seed-demo` w `deploy-cloud-run.yml`, wejście seed_demo; procedura:
+ * docs/runbook-salon-demo.md).
  *
  * Te same dane i ten sam zapis co lokalny seed (scripts/seed-demo-data.ts,
  * scripts/seed-demo-write.ts), ale inne wejście: zamiast `seed-host-guard` (który

@@ -82,7 +82,7 @@ grep -c 'CLOUDSDK_CORE_DISABLE_FILE_LOGGING=1 "${GC\[@\]}" sql users' infra/gcp/
 | D-4 | `secrets` | `$B --stage=secrets [--apply]` | `gcloud --project=… secrets list --format='value(name)'` → nazwy wszystkich sekretów z manifestu (od K-1: 10, bez `openrouter-api-key`); `… secrets versions list NAZWA` → pusto dla każdej |
 | D-4b | `sa` | `$B --stage=sa --bucket=NAZWA [--apply]` | `… iam service-accounts list` → `myhelper-runtime`, `myhelper-deploy`; `… secrets get-iam-policy NAZWA` → runtime jako `secretAccessor`, deploy jako `secretmanager.viewer` na KAŻDYM sekrecie z manifestu; `… projects get-iam-policy my-helper-2-488419` → brak nowych ról na projekcie |
 | D-4c | `sql` | po sekcji 1 pkt 3 i sprawdzeniu B-1: `$B --stage=sql [--apply]` | sekcja 3.6 (w tym Policy Troubleshooter) |
-| D-4d | `run` | `$B --stage=run [--apply]` | `… run services describe myhelper --region=europe-central2 --format='value(spec.template.spec.serviceAccountName)'` → runtime; `… run services get-iam-policy myhelper --region=…` → `allUsers` invoker, deploy `run.developer`; to samo dla `run jobs … myhelper-migrate` (bez invokera) |
+| D-4d | `run` | `$B --stage=run [--apply]` | `… run services describe myhelper --region=europe-central2 --format='value(spec.template.spec.serviceAccountName)'` → runtime; `… run services get-iam-policy myhelper --region=…` → `allUsers` invoker, deploy `run.developer`; to samo dla `run jobs … myhelper-migrate` i `run jobs … myhelper-seed-demo` (bez invokera; `run jobs get-iam-policy … --region=…` → deploy `run.developer`) |
 | D-4e | `wif` | **później**, bramka w sekcji 3.8 | `… iam workload-identity-pools providers describe github-actions --workload-identity-pool=github --location=global --format='value(attributeCondition)'` = plik warunku |
 | D-5 | wartości sekretów | sekcja 5 | `… secrets versions list NAZWA --format='value(name,state)'` → `1 ENABLED` dla ustawionych |
 | D-6 | zmienne GitHub | sekcja 6 | `gh variable list --env production-gcp` |
@@ -102,7 +102,7 @@ zasób powstał z błędną konfiguracją, której nie da się zmienić w miejsc
 
 | Etap | Cofnięcie | Pułapka |
 |---|---|---|
-| `run` | `gcloud --project=$P run services delete myhelper --region=$R` i `… run jobs delete myhelper-migrate --region=$R` | wiązania na zasobie znikają razem z nim — powtórzyć cały etap `run` |
+| `run` | `gcloud --project=$P run services delete myhelper --region=$R`, `… run jobs delete myhelper-migrate --region=$R` i `… run jobs delete myhelper-seed-demo --region=$R` (sam job seeda: tylko ten ostatni) | wiązania na zasobie znikają razem z nim — powtórzyć cały etap `run` |
 | `sql` | padło po utworzeniu instancji → **nie usuwać**; powtórzyć etap (nie tworzy loginu aplikacji — przy jego braku zatrzymuje się; nowa instancja: login i rola `myhelper_app` SQL-em, sekcja 3.6) (skrypt czeka na `RUNNABLE`, a przed bazą i loginami sprawdza stan). Usunięcie tylko po `… sql instances patch myhelper-pg --no-deletion-protection`, potem `… sql instances delete myhelper-pg` | nazwy usuniętej instancji nie da się użyć ponownie przez ok. **tydzień** → nowa nazwa: `--sql-instance=<nowa>`, zmiana `SQL_INSTANCE` w D-6 i nowa wersja `postgres-url` (skrypt ją utworzy, jeśli sekret nie ma wersji, a login `myhelper_svc` na nowej instancji już utworzył SQL-em `postgres` — sekcja 3.6; starą wyłączyć `secrets versions disable`). Wiązania z warunkiem na starą nazwę usunąć (`projects remove-iam-policy-binding … --condition=…`) |
 | `sa` | `… remove-iam-policy-binding` dla każdego wiązania z sekcji 3.5 (sekrety, zasobnik, repo, actAs); konta (`iam service-accounts delete`) **dopiero na końcu** | usunięte konto zostawia w politykach wpisy `deleted:serviceAccount:…` — dlatego najpierw wiązania |
 | `secrets` | `… secrets delete NAZWA` | usuwa wszystkie wersje — tylko przed D-5 albo z kopią wartości u źródła |
@@ -314,8 +314,11 @@ usunięcia: `gcloud --project=$P sql backups delete ID --instance=myhelper-pg`.
 Wynik przeglądu (liczba kopii, liczba usuniętych) w #121.
 
 ### 3.7 `run` (odstępstwo od listy etapów w zleceniu — uzasadnienie)
-Powłoki usługi `myhelper` i joba `myhelper-migrate`, żeby konto deploy dostało
-`roles/run.developer` **na tych dwóch zasobach**, a nie na projekcie. Warunki
+Powłoki usługi `myhelper` oraz jobów `myhelper-migrate` i `myhelper-seed-demo`
+(od #660), żeby konto deploy dostało `roles/run.developer` **na tych trzech
+zasobach**, a nie na projekcie. Każdy job z `infra/gcp/run-*.sh` musi mieć tu
+powłokę i wiązanie (strażnik: `__tests__/lib/bootstrap-config.test.ts`);
+actAs na koncie runtime (etap `sa`) obejmuje wszystkie joby. Warunki
 (Oliver, przyjęte wstępnie; oceniają Ethan i Ryan):
 - obraz zastępczy: oficjalna próbka Google `us-docker.pkg.dev/cloudrun/container/hello`
   (usługa i job; job zastępczy nigdy nie jest wykonywany);
@@ -361,6 +364,9 @@ assertion.actor_id == '171363250'
   za ochroną środowiska (sekcja 7).
 - `actor_id` od razu: zmiana konta wywołującego (współpracownik, konto
   maszynowe) = świadoma zmiana pliku warunku z recenzją.
+- Każdy workflow z dostępem do GCP musi być jobem w `deploy-cloud-run.yml` (np. seed demo:
+  wejście `seed_demo`), bo osobny plik warunek odrzuca („rejected by the attribute condition”,
+  przebieg 47066153704); strażnik: `__tests__/lib/workflows.test.ts`, „WIF: dostęp do GCP”.
 
 Skrypt wymaga wszystkich dziewięciu członów w dokładnie tej postaci i przyjmuje
 wyłącznie **czystą koniunkcję** równości `assertion.<pole> == '<wartość>'`

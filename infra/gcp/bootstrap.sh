@@ -45,7 +45,7 @@
 #            wyłącznie dla runtime (usługa i job migracji działają jako runtime)
 #            oraz kopia na żądanie dla deploy — z warunkiem na tę instancję.
 #            Rolę myhelper_app NOLOGIN tworzy migracja 0005.
-#   run      powłoka usługi i joba migracji (próbka Google `hello`, usługa
+#   run      powłoka usługi i jobów: migracji i seeda demo (próbka Google `hello`, usługa
 #            min 0 / max 1 instancja, bez sekretów i zmiennych), publiczny invoker
 #            na usłudze (ustawiany RAZ tutaj — konto deploy nie dostaje
 #            setIamPolicy), run.developer dla deploy NA ZASOBACH (nie projekt)
@@ -62,7 +62,8 @@
 # Opcje wspólne:
 #   --project-number=N   (wymagane w etapie wif)
 #   --ar-repo=myhelper --bucket=NAZWA (bucket, sa) --service=myhelper
-#   --migrate-job=myhelper-migrate --runtime-sa=myhelper-runtime --deploy-sa=myhelper-deploy
+#   --migrate-job=myhelper-migrate --seed-demo-job=myhelper-seed-demo
+#   --runtime-sa=myhelper-runtime --deploy-sa=myhelper-deploy
 #   --manifest=infra/gcp/env-manifest.json
 # Etap sql: --sql-instance=myhelper-pg (parametry instancji są stałymi niżej)
 # Etap wif:
@@ -74,6 +75,7 @@ set -euo pipefail
 APPLY=0
 PROJECT_ID="" PROJECT_NUMBER="" REGION="" STAGE=""
 AR_REPO="myhelper" BUCKET="" SERVICE="myhelper" MIGRATE_JOB="myhelper-migrate"
+SEED_DEMO_JOB="myhelper-seed-demo"
 RUNTIME_SA_NAME="myhelper-runtime" DEPLOY_SA_NAME="myhelper-deploy"
 MANIFEST="$(dirname "$0")/env-manifest.json"
 SQL_INSTANCE="myhelper-pg"
@@ -123,6 +125,7 @@ for arg in "$@"; do
     --bucket=*) BUCKET="${arg#*=}" ;;
     --service=*) SERVICE="${arg#*=}" ;;
     --migrate-job=*) MIGRATE_JOB="${arg#*=}" ;;
+    --seed-demo-job=*) SEED_DEMO_JOB="${arg#*=}" ;;
     --runtime-sa=*) RUNTIME_SA_NAME="${arg#*=}" ;;
     --deploy-sa=*) DEPLOY_SA_NAME="${arg#*=}" ;;
     --manifest=*) MANIFEST="${arg#*=}" ;;
@@ -144,7 +147,7 @@ case "$STAGE" in
   apis|ar|bucket|secrets|sa|sql|run|wif) ;;
   *) die "--stage must be one of: apis ar bucket secrets sa sql run wif" ;;
 esac
-for name in AR_REPO SERVICE MIGRATE_JOB RUNTIME_SA_NAME DEPLOY_SA_NAME SQL_INSTANCE WIF_POOL WIF_PROVIDER; do
+for name in AR_REPO SERVICE MIGRATE_JOB SEED_DEMO_JOB RUNTIME_SA_NAME DEPLOY_SA_NAME SQL_INSTANCE WIF_POOL WIF_PROVIDER; do
   [[ "${!name}" =~ ^[a-z][a-z0-9-]{2,61}$ ]] || die "invalid $name: ${!name}"
 done
 if [[ "$STAGE" == "bucket" || "$STAGE" == "sa" ]]; then
@@ -457,12 +460,19 @@ stage_run() {
     --member=allUsers --role=roles/run.invoker
   run run services add-iam-policy-binding "$SERVICE" --region="$REGION" \
     --member="serviceAccount:$DEPLOY_SA" --role=roles/run.developer
-  if ! exists run jobs describe "$MIGRATE_JOB" --region="$REGION"; then
-    run run jobs create "$MIGRATE_JOB" --region="$REGION" --image="$PLACEHOLDER_IMAGE" \
-      --service-account="$RUNTIME_SA" --tasks=1 --max-retries=0
-  fi
-  run run jobs add-iam-policy-binding "$MIGRATE_JOB" --region="$REGION" \
-    --member="serviceAccount:$DEPLOY_SA" --role=roles/run.developer
+  # Każdy job, który workflow wdraża i wykonuje (infra/gcp/run-*.sh), musi mieć
+  # tu powłokę i wiązanie — bez nich `run jobs deploy` dostaje 403 (recenzja
+  # #660, B1). actAs na koncie runtime daje etap sa (jedno wiązanie na koncie,
+  # wspólne dla usługi i wszystkich jobów).
+  local job
+  for job in "$MIGRATE_JOB" "$SEED_DEMO_JOB"; do
+    if ! exists run jobs describe "$job" --region="$REGION"; then
+      run run jobs create "$job" --region="$REGION" --image="$PLACEHOLDER_IMAGE" \
+        --service-account="$RUNTIME_SA" --tasks=1 --max-retries=0
+    fi
+    run run jobs add-iam-policy-binding "$job" --region="$REGION" \
+      --member="serviceAccount:$DEPLOY_SA" --role=roles/run.developer
+  done
 }
 
 # Warunek atrybutów WIF z pliku (CEL, jedna lub wiele linii). Warunek musi być

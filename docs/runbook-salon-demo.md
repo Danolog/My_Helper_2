@@ -5,8 +5,11 @@ wypełniony danymi z `scripts/seed-demo-data.ts` (6 miesięcy wizyt, klientki, o
 promocje, plan Pro bez Stripe). Służy do pokazów i zrzutów ekranu. Wysyłki, publiczne opinie
 i publiczne zapisy są w nim wyłączone w kodzie (`isDemoSalon`).
 
-Zapis robi Cloud Run Job `myhelper-seed-demo` uruchamiany z workflow
-`.github/workflows/seed-demo.yml` (tylko ręcznie). Skrypt: `scripts/seed-demo-prod.ts`,
+Zapis robi Cloud Run Job `myhelper-seed-demo` uruchamiany przez job `seed-demo` w workflow
+`.github/workflows/deploy-cloud-run.yml` (tylko ręcznie, wejście `seed_demo=true`; wtedy
+aplikacja nie jest budowana ani wdrażana). Seed nie ma osobnego pliku workflow, bo warunek
+Workload Identity wpuszcza do GCP tylko `deploy-cloud-run.yml` (przebieg 47066153704 z dawnym
+`seed-demo.yml` padł na „rejected by the attribute condition”). Skrypt: `scripts/seed-demo-prod.ts`,
 strażniki: `scripts/seed-demo-prod-guard.ts`, uruchomienie: `infra/gcp/run-seed-demo.sh`.
 
 Identyfikatory projektu nie trafiają do repo: `<PROJECT_ID>` bierzesz z
@@ -15,7 +18,9 @@ z `GCP_REGION`, instancję bazy z `SQL_INSTANCE` (zmienne środowiska `productio
 
 ## Co robi jedno uruchomienie
 
-1. Workflow sprawdza zmienne środowiska `production-gcp`, buduje obraz `seed-demo` z commita na `main`,
+1. Job `inputs-check` odrzuca `seed_demo=true` razem z `run_migrations=true` (przed zatwierdzeniem
+   środowiska). Job wdrożenia aplikacji i e2e się nie wykonują.
+   Job `seed-demo` sprawdza zmienne środowiska `production-gcp`, buduje obraz `seed-demo` z commita na `main`,
    sprawdza go (`infra/gcp/verify-image.sh`) i wypycha do Artifact Registry.
 2. `run-seed-demo.sh` robi kopię zapasową Cloud SQL na żądanie (opis `pre-seed-demo <sha>`).
 3. Aktualizuje Job do nowego obrazu i uruchamia go z `--wait`.
@@ -90,10 +95,11 @@ gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --json st
 
 **(b)** Ostatnie udane wdrożenie jest z HEAD `main` (z migracją, jeśli ją miał). Obraz
 seeda powstaje z HEAD `main`, więc migracja jeszcze niezastosowana na prod skończyłaby
-się błędem i ROLLBACK. Oba polecenia muszą dać ten sam skrót:
+się błędem i ROLLBACK. Seed i wdrożenie to ten sam workflow, więc filtr pomija przebiegi
+o nazwie „Seed demo salon”. Oba polecenia muszą dać ten sam skrót:
 
 ```bash
-gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --branch main --status success --limit 1 --json headSha -q '.[0].headSha'
+gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --branch main --status success --limit 20 --json headSha,displayTitle -q '[.[] | select(.displayTitle != "Seed demo salon")][0].headSha'
 git fetch origin main && git rev-parse origin/main
 ```
 
@@ -106,12 +112,15 @@ trzyma grupę i blokuje wdrożenia. Następny przebieg w grupie anuluje ten ocze
 - **przed każdym pokazem** (dzień wcześniej, żeby kalendarz pokazywał bieżący tydzień):
 
 ```bash
-gh workflow run seed-demo.yml --repo Danolog/My_Helper_2 --ref main
-gh run watch --repo Danolog/My_Helper_2 "$(gh run list --repo Danolog/My_Helper_2 --workflow=seed-demo.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+gh workflow run deploy-cloud-run.yml --repo Danolog/My_Helper_2 --ref main -f seed_demo=true -f run_migrations=false
+gh run watch --repo Danolog/My_Helper_2 "$(gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 ```
 
-Środowisko `production-gcp` wymaga zatwierdzenia przebiegu. Workflow współdzieli grupę
-współbieżności `deploy-cloud-run` z wdrożeniem i migracją, a grupa trzyma tylko jeden
+W Actions przebieg nazywa się „Seed demo salon” (workflow „Deploy to Cloud Run”, job „Build,
+backup, seed demo salon”); job „Build, verify, deploy” jest pominięty (skipped).
+
+Środowisko `production-gcp` wymaga zatwierdzenia przebiegu. Seed jest w tym samym workflow
+i tej samej grupie współbieżności `deploy-cloud-run` co wdrożenie i migracja, a grupa trzyma tylko jeden
 przebieg oczekujący: nowy przebieg anuluje poprzedni oczekujący (seed anuluje czekające
 wdrożenie i odwrotnie). Dlatego uruchamiaj tylko po sprawdzeniach z sekcji „Przed
 uruchomieniem”.
