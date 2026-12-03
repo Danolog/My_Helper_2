@@ -7,6 +7,8 @@
  * - tabela z `salon_id` ma warunek dokładnie „salon_id IS DISTINCT FROM salonu demo” (wyjątki
  *   tylko z dodatkowym warunkiem konta), a SQL runbooka ma te same id demo co kod;
  * - kolejność usuwania zgadza się z każdym kluczem obcym schematu (podrzędna przed nadrzędną);
+ * - oba pliki ustawiają znacznik transakcji zaraz po `BEGIN`, a blok `DO` bez niego odmawia
+ *   jako pierwsza kontrola (zaznaczony fragment albo autocommit nie usuwa bez raportu);
  * - pliki w repo są dokładnie wynikiem generatora, a warianty różnią się tylko nagłówkiem,
  *   stałą `rehearsal`, etykietą i ostatnią instrukcją (ROLLBACK albo COMMIT).
  * Uruchomienie na Postgresie: `__tests__/pg/cleanup-test-data.pg.test.ts` (tylko CI).
@@ -25,6 +27,8 @@ import {
   MAX_USERS_OUTSIDE_DEMO,
   REHEARSAL_SQLSTATE,
   renderCleanupSql,
+  TX_MARKER_REFUSAL,
+  TX_MARKER_SETTING,
 } from "../../scripts/cleanup-test-data-sql";
 import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from "../../scripts/seed-demo-constants";
 import { DEMO_ISOLATION_SCOPES } from "../../scripts/seed-demo-prod-guard";
@@ -198,6 +202,34 @@ describe("pliki SQL", () => {
     // Każda tabela listy w planie bloku, w kolejności CLEANUP_ORDER.
     const planTables = [...text.matchAll(/^ {4}\['([a-z_]+)', \$w\$/gm)].map((m) => m[1]);
     expect(planTables).toEqual([...CLEANUP_ORDER]);
+  });
+
+  it.each([
+    ["próba", "rehearsal"],
+    ["produkcja", "production"],
+  ] as const)("%s: znacznik transakcji pliku po BEGIN, DO bez niego odmawia przed pierwszą kontrolą", (_label, variant) => {
+    const text = read(CLEANUP_SQL_FILES[variant]);
+    const lines = text.split("\n");
+    expect(TX_MARKER_SETTING).toMatch(/^mh\.[a-z_]+$/);
+    expect(TX_MARKER_REFUSAL).toMatch(/^\[cleanup\] Odmowa: blok uruchomiony poza transakcją pliku/);
+    expect(TX_MARKER_REFUSAL).not.toMatch(/['%]/);
+    // Plik: jedno BEGIN, a zaraz po nim SET LOCAL znacznika (przed limitami czasu i blokiem DO).
+    expect(lines.filter((line) => line === "BEGIN;")).toHaveLength(1);
+    expect(lines[lines.indexOf("BEGIN;") + 1]).toBe(`SET LOCAL ${TX_MARKER_SETTING} = 'on';`);
+    // Blok DO: pierwsza instrukcja ciała to kontrola znacznika z odmową.
+    const doStart = lines.indexOf("DO $cleanup$");
+    const bodyStart = lines.indexOf("BEGIN", doStart);
+    expect(doStart).toBeGreaterThan(lines.indexOf("BEGIN;"));
+    const body = lines.slice(bodyStart + 1).filter((line) => line.trim() !== "" && !line.trim().startsWith("--"));
+    expect(body.slice(0, 3)).toEqual([
+      `  IF current_setting('${TX_MARKER_SETTING}', true) IS DISTINCT FROM 'on' THEN`,
+      `    RAISE EXCEPTION '${TX_MARKER_REFUSAL}';`,
+      "  END IF;",
+    ]);
+    const check = text.indexOf(`current_setting('${TX_MARKER_SETTING}', true)`);
+    expect(check).toBeLessThan(text.indexOf("nie jest właścicielem tabel"));
+    expect(check).toBeLessThan(text.indexOf("LOCK TABLE"));
+    expect(check).toBeLessThan(text.indexOf("DELETE FROM"));
   });
 
   it("kontrole bloku: właściciel tabel, inwentarz, wyzwalacze, blokada, demo, limity, liczby po, odczyt 1a", () => {

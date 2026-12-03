@@ -11,7 +11,9 @@
  * nadany kontu demo przez konto testowe.
  *
  * Przypadki:
- * - próba: wynik z liczbami, baza bez zmian (także sam blok DO bez BEGIN);
+ * - próba: wynik z liczbami, baza bez zmian;
+ * - sam blok DO bez BEGIN (zaznaczony fragment, autocommit) i DO w transakcji bez znacznika
+ *   `SET LOCAL mh.cleanup_tx`: odmowa w obu wariantach, baza bez zmian;
  * - odmowy przed usunięciem (brak salonu demo, obcy właściciel demo, salonów ponad limit,
  *   kont poza demo ponad limit, tabela spoza listy, wyzwalacz) i rozbieżność po usunięciu (wiersz demo zmieniony przez
  *   SET NULL): wyjątek, baza bez zmian;
@@ -32,7 +34,13 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/schema";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
-import { CLEANUP_ORDER, CLEANUP_SCOPES, CLEANUP_SQL_FILES, MAX_USERS_OUTSIDE_DEMO } from "../../scripts/cleanup-test-data-sql";
+import {
+  CLEANUP_ORDER,
+  CLEANUP_SCOPES,
+  CLEANUP_SQL_FILES,
+  MAX_USERS_OUTSIDE_DEMO,
+  TX_MARKER_REFUSAL,
+} from "../../scripts/cleanup-test-data-sql";
 import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from "../../scripts/seed-demo-constants";
 import { buildDemoSalonData } from "../../scripts/seed-demo-data";
 import { fingerprintOtherRows } from "../../scripts/seed-demo-prod-guard";
@@ -119,6 +127,14 @@ async function runBlock(text: string): Promise<{ summary: Summary; report: Repor
   } finally {
     await c.end({ timeout: 5 });
   }
+}
+
+/** Sam blok `DO $cleanup$ … $cleanup$;` z pliku, bez BEGIN i SET LOCAL (jak zaznaczony fragment). */
+function doBlockOnly(text: string): string {
+  const start = text.indexOf("DO $cleanup$");
+  const end = text.indexOf("$cleanup$;", start + "DO $cleanup$".length) + "$cleanup$;".length;
+  if (start < 0 || end < start) throw new Error("[cleanup-test] brak bloku DO w pliku");
+  return text.slice(start, end);
 }
 
 /** Liczba i skrót treści WSZYSTKICH wierszy każdej tabeli z listy bloku. */
@@ -346,12 +362,18 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     expect(await fullFingerprint(observer)).toEqual(before);
   });
 
-  it("próba: sam blok DO bez BEGIN (zaznaczony fragment) też niczego nie usuwa", async () => {
+  it.each([
+    ["próba", "rehearsal"],
+    ["produkcja", "production"],
+  ] as const)("%s: sam blok DO bez BEGIN (zaznaczony fragment, autocommit): odmowa, baza bez zmian", async (_label, variant) => {
     const before = await fullFingerprint(observer);
-    const start = REHEARSAL.indexOf("DO $cleanup$");
-    const end = REHEARSAL.indexOf("$cleanup$;", start) + "$cleanup$;".length;
-    expect(start).toBeGreaterThan(-1);
-    await runBlock(REHEARSAL.slice(start, end));
+    await expect(runBlock(doBlockOnly(variant === "rehearsal" ? REHEARSAL : PRODUCTION))).rejects.toThrow(TX_MARKER_REFUSAL);
+    expect(await fullFingerprint(observer)).toEqual(before);
+  });
+
+  it("produkcja: DO w transakcji, ale bez SET LOCAL znacznika: odmowa, COMMIT nie zapisuje zmian", async () => {
+    const before = await fullFingerprint(observer);
+    await expect(runBlock(`BEGIN;\n${doBlockOnly(PRODUCTION)}\nCOMMIT;\n`)).rejects.toThrow(TX_MARKER_REFUSAL);
     expect(await fullFingerprint(observer)).toEqual(before);
   });
 

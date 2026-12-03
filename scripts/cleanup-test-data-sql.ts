@@ -10,10 +10,13 @@
  * instrukcją:
  * - `delete-test-data.rehearsal.sql` (próba na klonie PITR): usuwa w podtransakcji, liczy,
  *   sprawdza i wycofuje podtransakcję wyjątkiem-wartownikiem; kończy się `ROLLBACK`.
- *   Niczego nie usuwa nawet wtedy, gdy ktoś uruchomi sam blok `DO` bez `BEGIN`.
  * - `delete-test-data.production.sql` (na produkcji): te same kontrole, na końcu `COMMIT`.
  *
  * Kontrole w bloku (każda rozbieżność = `RAISE EXCEPTION`, czyli ROLLBACK całości):
+ * - blok działa tylko w transakcji pliku: `SET LOCAL mh.cleanup_tx = 'on'` stoi po `BEGIN`,
+ *   a `DO` bez tego ustawienia odmawia. Sam blok `DO` (zaznaczony fragment) albo plik wykonany
+ *   instrukcja po instrukcji w trybie autocommit nie usunie więc niczego bez raportu i bez
+ *   limitów czasu (`SET LOCAL` poza transakcją daje tylko ostrzeżenie i niczego nie ustawia);
  * - rola połączenia jest właścicielem każdej tabeli z listy, a `row_security = off` zamienia
  *   ewentualne filtrowanie RLS w błąd (okrojony widok bazy dałby fałszywe zera);
  * - inwentarz bazy: tabele w schematach niesystemowych to dokładnie tabele z `CLEANUP_SCOPES`
@@ -59,6 +62,18 @@ export const MAX_USERS_OUTSIDE_DEMO = 10;
 
 /** Tabela migracji drizzle-kit: jedyna tabela spoza listy, której blok nie dotyka. */
 export const MIGRATIONS_TABLE = "drizzle.__drizzle_migrations";
+
+/**
+ * Ustawienie-znacznik transakcji pliku. Plik ustawia je przez `SET LOCAL` zaraz po `BEGIN`,
+ * a blok `DO` odmawia, gdy nie ma wartości `on`. Poza jawną transakcją `SET LOCAL` nic nie
+ * ustawia, więc blok uruchomiony bez `BEGIN` (zaznaczony fragment, autocommit) odmawia, zanim
+ * cokolwiek zablokuje albo usunie. Prefiks `mh.` nie należy do żadnego rozszerzenia.
+ */
+export const TX_MARKER_SETTING = "mh.cleanup_tx";
+
+/** Komunikat odmowy bloku uruchomionego poza transakcją pliku (test i runbook go cytują). */
+export const TX_MARKER_REFUSAL =
+  "[cleanup] Odmowa: blok uruchomiony poza transakcją pliku (zaznaczony fragment albo tryb autocommit)";
 
 /** Kod wyjątku-wartownika, którym wariant próby wycofuje usunięcie (klasa spoza standardu). */
 export const REHEARSAL_SQLSTATE = "MHP01";
@@ -283,11 +298,13 @@ export function renderCleanupSql(variant: CleanupVariant): string {
 -- Uruchamiaj CAŁY plik naraz (w Cloud SQL Studio „Run”, bez zaznaczania fragmentu),
 -- jako właściciel tabel (myhelper_svc). Wynik: dwie tabele z liczbami
 -- (cleanup_summary i cleanup_report), bez wierszy z bazy. Każda rozbieżność kontroli
--- kończy blok błędem „[cleanup] …” i niczego nie zmienia.
+-- kończy blok błędem „[cleanup] …” i niczego nie zmienia. Sam blok DO bez BEGIN i SET LOCAL
+-- z tego pliku odmawia („[cleanup] Odmowa: blok uruchomiony poza transakcją pliku …”).
 -- Id salonu demo i konta demo to stałe z repo (src/lib/demo-salon.ts,
 -- scripts/seed-demo-constants.ts), nie dane klienta.
 
 BEGIN;
+SET LOCAL ${TX_MARKER_SETTING} = 'on';
 SET LOCAL lock_timeout = '${LOCK_TIMEOUT}';
 SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}';
 SET LOCAL row_security = off;
@@ -325,6 +342,11 @@ ${plan}
   c_demo_salon bigint;
   c_demo_user bigint;
 BEGIN
+  -- 0. Tylko w transakcji pliku (BEGIN i SET LOCAL wyżej); inaczej odmowa przed czymkolwiek.
+  IF current_setting('${TX_MARKER_SETTING}', true) IS DISTINCT FROM 'on' THEN
+    RAISE EXCEPTION '${TX_MARKER_REFUSAL}';
+  END IF;
+
   FOR i IN 1..n_tables LOOP
     tables := tables || plan[i][1];
   END LOOP;

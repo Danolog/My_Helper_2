@@ -8,11 +8,13 @@
 -- Uruchamiaj CAŁY plik naraz (w Cloud SQL Studio „Run”, bez zaznaczania fragmentu),
 -- jako właściciel tabel (myhelper_svc). Wynik: dwie tabele z liczbami
 -- (cleanup_summary i cleanup_report), bez wierszy z bazy. Każda rozbieżność kontroli
--- kończy blok błędem „[cleanup] …” i niczego nie zmienia.
+-- kończy blok błędem „[cleanup] …” i niczego nie zmienia. Sam blok DO bez BEGIN i SET LOCAL
+-- z tego pliku odmawia („[cleanup] Odmowa: blok uruchomiony poza transakcją pliku …”).
 -- Id salonu demo i konta demo to stałe z repo (src/lib/demo-salon.ts,
 -- scripts/seed-demo-constants.ts), nie dane klienta.
 
 BEGIN;
+SET LOCAL mh.cleanup_tx = 'on';
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '120s';
 SET LOCAL row_security = off;
@@ -99,6 +101,11 @@ DECLARE
   c_demo_salon bigint;
   c_demo_user bigint;
 BEGIN
+  -- 0. Tylko w transakcji pliku (BEGIN i SET LOCAL wyżej); inaczej odmowa przed czymkolwiek.
+  IF current_setting('mh.cleanup_tx', true) IS DISTINCT FROM 'on' THEN
+    RAISE EXCEPTION '[cleanup] Odmowa: blok uruchomiony poza transakcją pliku (zaznaczony fragment albo tryb autocommit)';
+  END IF;
+
   FOR i IN 1..n_tables LOOP
     tables := tables || plan[i][1];
   END LOOP;

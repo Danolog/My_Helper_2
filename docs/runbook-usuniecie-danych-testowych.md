@@ -25,8 +25,8 @@ w repo nie ma żadnego adresu konta testowego.
   (`/admin`). Uprawnienie administratora wynika z listy adresów `ADMIN_EMAILS`, a nie z konta,
   więc po usunięciu wystarczy założyć konto na ten sam adres. Lista `BETA_ALLOWED_OWNER_EMAILS`
   się nie zmienia. Po ponownej rejestracji **nie zakładaj salonu** i powtórz odczyt 1a (krok 5.4).
-- **Poza blokiem:** pliki w zasobniku mediów. Po bloku do usunięcia jest każdy plik, do którego
-  nie odwołuje się demo; robi to sesja główna osobno (krok 6).
+- **Poza blokiem:** pliki w zasobniku mediów. Seed demo nie tworzy plików, więc po bloku do
+  usunięcia jest cały zasobnik poza plikami wgranymi w panelu demo (krok 6).
 
 ## Pliki
 
@@ -54,6 +54,13 @@ zrobił, więc **nic się nie zmienia**. Jak Cloud SQL Studio dzieli plik na ins
 sprawdzone; dlatego próba ma kryterium zielonego wyniku (krok 1.3), a produkcja procedurę na
 nieznany błąd (krok 4).
 
+0. Blok działa tylko w transakcji pliku. Zaraz po `BEGIN` plik ustawia znacznik
+   `SET LOCAL mh.cleanup_tx = 'on'`, a blok `DO` bez tego znacznika odmawia, zanim cokolwiek
+   zablokuje albo usunie: `[cleanup] Odmowa: blok uruchomiony poza transakcją pliku
+   (zaznaczony fragment albo tryb autocommit)`. Tak kończy się zaznaczenie samego bloku
+   („Run selected”) i wykonanie pliku instrukcja po instrukcji, każdej w osobnej transakcji
+   (`SET LOCAL` poza transakcją niczego nie ustawia). Na produkcji ten tryb nie usunie więc
+   danych bez raportu i bez limitów czasu.
 1. Login, którym jesteś zalogowany, jest właścicielem tabel (`myhelper_svc`). Inny login
    mógłby widzieć okrojoną bazę przez RLS i blok policzyłby fałszywe zera.
 2. W bazie są dokładnie tabele, które blok zna (plus tabela migracji), i nie ma wyzwalaczy.
@@ -86,12 +93,13 @@ kolejki zadań.
 
 | Krok | Kto | Zgoda |
 |---|---|---|
+| 0. Klon PITR, `rls-check`, usunięcie klonu | Darek (`gcloud` w zsh) | koszt klonu: Darek, po sprawdzeniu stawki przez sesję główną przed A5 |
 | 1. Próba na klonie PITR | Darek w Cloud SQL Studio klonu | Ethan podpisuje wynik próby |
 | 2. Kopia `pre-cleanup` | sesja główna (`gcloud`, bez połączenia z bazą); bez uprawnienia Darek | — |
 | 3. Odczyt przed | Darek w Studio | — |
 | 4. Blok produkcyjny | wyłącznie Darek (procedura 1a) | zielona próba (krok 1.3) i te same liczby w odczycie przed (krok 3) |
 | 5. Odczyty po | Darek (SQL), sesja główna (`curl`) | — |
-| 6. Zasobnik mediów | sesja główna | — |
+| 6. Zasobnik mediów | sesja główna, jeśli jej konto ma `storage.objects.delete`; inaczej Darek | — |
 | 7. Wpis w kolejce i rejestr 9c | sesja główna (kolejka), Darek (rejestr 9c) | — |
 
 Zasady z `docs/runbook-admin-cloud-sql-studio.md` obowiązują bez zmian: logowanie jako
@@ -102,14 +110,164 @@ z danymi klientów w panelu bocznym, do rozmowy z sesją główną trafiają tyl
 Identyfikatory chmury nie trafiają do repo. `<PROJECT_ID>` bierzesz z
 `gh variable get GCP_PROJECT_ID --env production-gcp --repo Danolog/My_Helper_2`, instancję
 produkcyjną `<SQL_INSTANCE>` z `gh variable get SQL_INSTANCE --env production-gcp --repo Danolog/My_Helper_2`,
-nazwę klonu `<INSTANCJA_KLONU>` z utworzenia klonu (`gcloud sql instances clone`).
+nazwę klonu `<INSTANCJA_KLONU>` ze zmiennej `H6_CLONE` (sekcja 0.1).
+
+## 0. Klon PITR (H-6, Darek w terminalu zsh z `gcloud`)
+
+Klon to osobna instancja Cloud SQL z kopią bazy produkcyjnej z chwili T. Na nim idą
+`rls-check` i próba z sekcji 1. Produkcja się przy tym nie zmienia.
+
+**Termin okna PITR.** Cloud SQL trzyma logi transakcji przez
+`transactionLogRetentionDays` dni (odczyt w 0.2; `infra/gcp/bootstrap.sh` ustawia 7). Klon
+na chwilę T musi powstać **przed T + tyle dni**, w praktyce z dniem zapasu. Po terminie
+klonu na T nie da się utworzyć: H-6 idzie wtedy na nowym T, z nowym `rls-check`. T i termin
+sesja główna zapisuje w kolejce, zanim zleci ten krok.
+
+**Koszt.** Klon dostaje tier i dysk produkcji i kosztuje za każdą godzinę istnienia. Przed
+A5 sesja główna sprawdza tier (polecenie z 0.2) i stawkę w aktualnym cenniku Cloud SQL dla
+regionu z `gh variable get GCP_REGION --env production-gcp --repo Danolog/My_Helper_2`
+i podaje Darkowi koszt klonu na czas H-6 oraz koszt zapomnianego klonu za miesiąc. Wydatek
+zatwierdza Darek. Klon usuwa się zaraz po próbie (0.6).
+
+**Terminal.** Przed pierwszym blokiem wpisz ręcznie (nie wklejaj) `unset zle_bracketed_paste`.
+Bloki wklejaj po kolei, następny dopiero po końcu poprzedniego. Zasady wklejania i pytań
+`gcloud`: `docs/runbook-przelaczenie-bazy.md`, sekcja 0. Do sesji głównej przepisujesz
+tylko wiersze z oczekiwanym wynikiem (`…=yes`, stan, tier), bez nazw instancji i projektu.
+
+### 0.1 Zmienne i strażnik
+
+`<T>` to chwila T w UTC, w formacie RFC 3339 (`RRRR-MM-DDTGG:MM:SSZ`), z wpisu w kolejce.
+
+```bash
+set +x
+H6_PROJECT="$(gh variable get GCP_PROJECT_ID --env production-gcp --repo Danolog/My_Helper_2)"
+H6_PROD="$(gh variable get SQL_INSTANCE --env production-gcp --repo Danolog/My_Helper_2)"
+H6_CLONE="myhelper-pg-h6-$(date -u +%Y%m%d%H%M)"
+H6_T='<T>'
+h6_guard() { [[ -n "$H6_PROJECT" && -n "$H6_PROD" && -n "$H6_T" && "$H6_T" != '<T>' && "$H6_CLONE" == myhelper-pg-h6-* && "$H6_CLONE" != "$H6_PROD" ]]; }
+h6_guard && echo h6_vars_ok=yes || echo h6_vars_ok=no
+echo "clone=$H6_CLONE t=$H6_T"
+```
+
+Oczekiwane: `h6_vars_ok=yes` i `clone=myhelper-pg-h6-<data i godzina>` z Twoim T. `no` = stop:
+pusta zmienna (`gh` nie odczytał wartości), niewpisane T albo nazwa klonu równa produkcji.
+Każde polecenie `gcloud` niżej zaczyna się od `h6_guard &&` w tym samym wierszu: przy
+pustej zmiennej albo nazwie klonu równej produkcji wiersz się nie wykona. W nowym terminalu
+funkcji nie ma, więc wiersz też się nie wykona; wtedy najpierw ten blok. Nazwa klonu ma datę,
+bo nazwy usuniętej instancji Cloud SQL nie można od razu użyć ponownie.
+
+### 0.2 Produkcja: tier, edycja, PITR (tylko odczyt)
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql instances describe "$H6_PROD" --format='value(settings.tier,settings.edition,settings.backupConfiguration.pointInTimeRecoveryEnabled,settings.backupConfiguration.transactionLogRetentionDays)'
+```
+
+Oczekiwane: `<tier> <edycja> True <dni>`. PITR inny niż `True` = stop. T + `<dni>` musi być
+później niż teraz (z dniem zapasu), inaczej stop i nowe T. Tier inny niż w
+`infra/gcp/bootstrap.sh`: sesja główna przelicza koszt, zanim pójdzie 0.3.
+
+### 0.3 Utworzenie klonu na chwilę T
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql instances clone "$H6_PROD" "$H6_CLONE" --point-in-time="$H6_T"
+```
+
+Kolejność argumentów: najpierw źródło (produkcja), potem nowa instancja (klon). Klon trwa
+długo (w próbie przełączenia ok. 22 min). Oczekiwane: polecenie kończy się bez błędu.
+
+Komunikat, że operacja trwa dłużej niż oczekiwano, zakończony `failed`, albo zerwany
+terminal: **klonu nie powtarzaj**, operacja w Cloud SQL trwa dalej. Operacja `CLONE` jest
+na instancji **źródłowej**:
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql operations list --instance="$H6_PROD" --filter='status!=DONE' --format='value(name,operationType,status)'
+```
+
+Wiersz `<ID> CLONE …` = czekasz na tę operację (`<ID operacji>` z komunikatu albo z listy):
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql operations wait '<ID operacji>' --timeout=unlimited
+```
+
+Pusta lista = operacja już się skończyła. W obu przypadkach dalej sam odczyt klonu:
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql instances describe "$H6_CLONE" --format='value(state,databaseVersion,settings.tier,settings.deletionProtectionEnabled)'
+```
+
+Oczekiwane: `RUNNABLE POSTGRES_18 <tier z 0.2> <True albo False>`. Ostatnie pole mówi, czy
+klon odziedziczył ochronę przed usunięciem (potrzebne w 0.6). Błąd `not found` po pustej
+liście operacji = stop i pytanie do sesji głównej, bez ponownego klonu.
+
+### 0.4 `rls-check` na klonie
+
+Kontrola izolacji salonów z drillu: polecenie w `docs/runbook-przelaczenie-bazy.md`, sekcja
+2.8 (tunel do klonu, nie do produkcji), wynik w zapisie drillu w `docs/drills/`.
+
+### 0.5 Próba
+
+Sekcja 1 na klonie `$H6_CLONE`. Cloud SQL Studio klonu: login `myhelper_svc`, hasło to samo
+co na produkcji (klon kopiuje użytkowników i hasła), z sekretu `postgres-url`. Każdy odczyt
+sekretu = wpis w rejestrze 9c (krok 7).
+
+### 0.6 Usunięcie klonu
+
+Po zapisaniu wyniku próby (zielonej albo czerwonej). Nowa próba po poprawce bloku = nowy klon
+(od 0.1), w terminie okna PITR.
+
+Gdy w 0.3 ostatnie pole było `True`, najpierw zdjęcie ochrony, tylko na klonie:
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql instances patch "$H6_CLONE" --no-deletion-protection
+```
+
+Usunięcie: `echo` przed poleceniem, polecenie z pytaniem jako ostatni wiersz bloku (wiersz
+wklejony za nim zostałby odczytany jako odpowiedź):
+
+```bash
+set +x
+echo "instance=$H6_CLONE"
+h6_guard && gcloud --project="$H6_PROJECT" sql instances delete "$H6_CLONE"
+```
+
+Oczekiwane: `instance=myhelper-pg-h6-…`. Inna nazwa = odpowiedź `n`, stop. Na pytanie
+`gcloud` wpisujesz ręcznie tylko `Y` albo `n`.
+
+### 0.7 Lista instancji (dowód)
+
+```bash
+set +x
+h6_guard && [[ "$(gcloud --project="$H6_PROJECT" sql instances list --format='value(name)')" == "$H6_PROD" ]] && echo only_prod=yes || echo only_prod=no
+```
+
+Oczekiwane: `only_prod=yes` (na liście jest tylko instancja produkcyjna). `only_prod=no` =
+powtórz sam ten blok po minucie; drugi raz `no` = pytanie do sesji głównej (klon może
+nadal istnieć i kosztować). Po `yes`:
+
+```bash
+set +x
+unset H6_PROJECT H6_PROD H6_CLONE H6_T
+unset -f h6_guard
+```
+
+**Wpis w kolejce** (sesja główna, z wierszy przepisanych przez Darka): T i termin okna PITR,
+data i godzina UTC utworzenia i usunięcia klonu, tier i edycja z 0.2, wynik `rls-check`
+(odsyłacz do zapisu drillu), wynik próby (krok 7) i `only_prod=yes`. Bez nazw instancji
+i identyfikatora projektu.
 
 ## 1. Próba na klonie PITR
 
-Na klonie z chwili T (po `rls-check`), zanim klon zostanie usunięty.
+Na klonie z sekcji 0 (po `rls-check` z 0.4), zanim klon zostanie usunięty (0.6).
 
 1. Konsola GCP, projekt `<PROJECT_ID>`, SQL, **instancja `<INSTANCJA_KLONU>`** (sprawdź nazwę
-   w nagłówku strony: to ma być klon, nie `<SQL_INSTANCE>`), Cloud SQL Studio, login `myhelper_svc`.
+   w nagłówku strony: to ma być klon, nie `<SQL_INSTANCE>`), Cloud SQL Studio, login `myhelper_svc`
+   (hasło to samo co na produkcji, odczyt sekretu = wpis w rejestrze 9c).
 2. Wklej **cały** plik `infra/db/cleanup/delete-test-data.rehearsal.sql` z `main` i kliknij
    **Run** (nie „Run selected”).
 3. **Próba jest zielona tylko wtedy, gdy w wyniku widać obie tabele**, `cleanup_summary`
@@ -121,11 +279,17 @@ Na klonie z chwili T (po `rls-check`), zanim klon zostanie usunięty.
    `appointments` takie jak w odczycie po seedzie demo (poza demo: 2 klientów, 5 wizyt).
 4. Przepisz do notatki z próby: `cleanup_summary` w całości i kolumny `tabela`, `do_usuniecia`
    z `cleanup_report` (tylko tabele z liczbą większą od 0), w tym `do_usuniecia` dla `user`
-   (liczba kont poza demo). Te liczby porównujemy w kroku 3.
+   (liczba kont poza demo). Te liczby porównujemy w kroku 3. Liczby `session`, `verification`,
+   `account` i `notifications` z próby nie służą do porównania: między T a blokiem zmieniają
+   się same (każde logowanie, reset hasła, powiadomienie) i różnica jest oczekiwana.
 5. Kontrola, że próba niczego nie usunęła: odczyt 1a (krok 3 niżej) na klonie daje
    `salony` = 2, czyli to samo co przed próbą.
 
-Błąd `[cleanup] Odmowa: …` albo `[cleanup] Rozbieżność: …`: nic się nie zmieniło. Przepisz
+Błąd `[cleanup] Odmowa: blok uruchomiony poza transakcją pliku …`: nic się nie zmieniło, ale
+Studio nie trzyma transakcji pliku (albo poszedł zaznaczony fragment). Stop przed produkcją
+i pytanie do Ethana; na produkcji ten sam tryb skończy się tą samą odmową.
+
+Inny błąd `[cleanup] Odmowa: …` albo `[cleanup] Rozbieżność: …`: nic się nie zmieniło. Przepisz
 sam komunikat (zawiera tylko nazwy tabel i liczby) do sesji głównej. Blok produkcyjny nie rusza do czasu
 poprawki bloku i nowej próby.
 
@@ -166,21 +330,28 @@ SELECT
   (SELECT count(*) FROM appointments      WHERE salon_id  = (SELECT id FROM demo)) AS demo_wizyty,
   (SELECT count(*) FROM employees         WHERE salon_id  = (SELECT id FROM demo)) AS demo_pracownicy,
   (SELECT count(*) FROM "user"            WHERE id = 'demo-owner-user-id-00001')    AS konto_demo,
-  (SELECT count(*) FROM "user"            WHERE id <> 'demo-owner-user-id-00001')   AS konta_poza_demo;
+  (SELECT count(*) FROM "user"            WHERE id <> 'demo-owner-user-id-00001')   AS konta_poza_demo,
+  (SELECT count(*) FROM gallery_photos     WHERE salon_id  = (SELECT id FROM demo))
+  + (SELECT count(*) FROM ai_generated_media WHERE salon_id = (SELECT id FROM demo))
+  + (SELECT count(*) FROM employees        WHERE salon_id  = (SELECT id FROM demo) AND photo_url IS NOT NULL)
+  + (SELECT count(*) FROM "user"           WHERE id = 'demo-owner-user-id-00001' AND image IS NOT NULL) AS demo_pliki;
 ROLLBACK;
 ```
 
 Pięć pierwszych kolumn to dokładnie zapytanie z procedury 1a. Kolumny `demo_*` i
 `konto_demo` to liczby demo do porównania po bloku. `konta_poza_demo` to konta, które blok
 usunie: rejestracja konta jest otwarta, więc obca osoba może dopisać konto bez salonu, a pięć
-kolumn z procedury 1a tego nie pokaże.
+kolumn z procedury 1a tego nie pokaże. `demo_pliki` to wiersze demo, które mogą wskazywać plik
+w zasobniku (zdjęcia galerii, media AI, zdjęcia pracowników, awatar konta demo); seed demo ich
+nie tworzy, więc oczekiwane jest 0 (krok 6).
 
 Warunek przejścia do kroku 4: `salony`, `wizyty`, `klienci`, `akceptacje` równe liczbom
 `do_usuniecia` z próby (krok 1.4) dla `salons`, `appointments`, `clients`,
 `legal_acceptances`, `konta_poza_demo` równe `do_usuniecia` dla `user` z próby (krok 1.4),
 `salon_demo` = 1, `konto_demo` = 1. Rozbieżność w którejkolwiek kolumnie (ktoś coś dopisał
 od chwili T, np. nowe konto) = stop i pytanie do Ethana: nowa próba albo świadoma zgoda na
-nowe liczby.
+nowe liczby. Tabel `session`, `verification`, `account` i `notifications` się tu nie
+porównuje: zmieniają się same od chwili T, a różnica względem próby jest oczekiwana.
 Blok produkcyjny kończy się `COMMIT`, więc to porównanie jest ostatnią chwilą na decyzję.
 
 ## 4. Blok produkcyjny (wyłącznie Darek)
@@ -189,12 +360,22 @@ Blok produkcyjny kończy się `COMMIT`, więc to porównanie jest ostatnią chwi
 2. Wklej **cały** plik `infra/db/cleanup/delete-test-data.production.sql` z `main` (pierwsza
    linia: `-- WARIANT: PRODUKCJA`) i kliknij **Run**. Nie zaznaczaj fragmentu.
 3. Oczekiwane w `cleanup_summary`: `wariant` = `PRODUKCJA`, `salony_poza_demo_przed` = 2,
-   `konta_poza_demo_przed` równe `konta_poza_demo` z kroku 3, cztery zera `po_*`, `po_salon_demo` = 1, `po_konto_demo` = 1, `usuniete_razem` równe sumie
-   z próby, o ile odczyt przed był równy próbie.
+   `konta_poza_demo_przed` równe `konta_poza_demo` z kroku 3, cztery zera `po_*`,
+   `po_salon_demo` = 1, `po_konto_demo` = 1. W `cleanup_report`: w każdym wierszu
+   `usuniete` = `do_usuniecia` i `zostaje_po` = `zostaje_przed`, a `do_usuniecia` dla
+   pięciu tabel równe krokowi 3: `salons` = `salony`, `appointments` = `wizyty`,
+   `clients` = `klienci`, `legal_acceptances` = `akceptacje`, `user` = `konta_poza_demo`.
+   `usuniete_razem` i liczby pozostałych tabel **nie** muszą być równe próbie: `session`,
+   `verification`, `account` i `notifications` zmieniają się same od chwili T (logowania,
+   reset hasła, powiadomienia), więc różnica względem próby jest oczekiwana i nie jest
+   incydentem.
 4. Przepisz `cleanup_summary` i liczby z `cleanup_report` (tabele z `usuniete` > 0) do sesji
    głównej.
 
-Błąd `[cleanup] …`: nic się nie zmieniło, przepisz komunikat do sesji głównej, bez ponawiania.
+Błąd `[cleanup] Odmowa: blok uruchomiony poza transakcją pliku …`: nic się nie zmieniło.
+Plik nie poszedł w jednej transakcji (zaznaczony fragment albo inny tryb Studio niż w próbie);
+bez ponawiania, pytanie do Ethana.
+Inny błąd `[cleanup] …`: nic się nie zmieniło, przepisz komunikat do sesji głównej, bez ponawiania.
 Błąd przekroczenia czasu blokady (`lock timeout`): aplikacja trzymała zapis dłużej niż 5 s;
 nic się nie zmieniło, można uruchomić plik ponownie po minucie.
 
@@ -204,14 +385,16 @@ ponownie.** Najpierw odczyt z kroku 5.1, wynik i komunikat do sesji głównej:
 
 - odczyt równy krokowi 3: nic się nie zmieniło; ponowienie dopiero po decyzji Ethana;
 - `salony`, `wizyty`, `klienci`, `akceptacje`, `konta_poza_demo` = 0, a liczby demo
-  równe krokowi 3: usunięcie zostało zatwierdzone bez raportu; bez ponawiania, dalej krok 5;
+  równe krokowi 3: usunięcie zostało zatwierdzone bez raportu; bez ponawiania, dalej krok 5.
+  Po kontroli znacznika transakcji (sekcja „Co sprawdza blok”, pkt 0) ta gałąź zostaje tylko
+  na zerwane połączenie po `COMMIT`, przed wyświetleniem wyniku;
 - cokolwiek innego: incydent P0 do Ethana i Darka (jak niżej, po `COMMIT`).
 
 ## 5. Odczyty po bloku
 
 1. **Procedura 1a** (Darek, Studio): ten sam blok co w kroku 3. Oczekiwane: `salony`, `wizyty`,
    `klienci`, `akceptacje`, `konta_poza_demo` = 0, `salon_demo` = 1, a `demo_klienci`, `demo_wizyty`,
-   `demo_pracownicy`, `konto_demo` **równe** wartościom z kroku 3. To jest niezależny odczyt
+   `demo_pracownicy`, `konto_demo`, `demo_pliki` **równe** wartościom z kroku 3. To jest niezależny odczyt
    kontrolny, którego wymaga procedura 1a.
 2. **Procedura 1b** (sesja główna, co najmniej 60 s po bloku):
 
@@ -236,11 +419,18 @@ w miejscu nadpisuje całą bazę, więc decyduje o nim wyłącznie Darek.
 
 ## 6. Zasobnik mediów
 
-Po bloku w bazie zostaje tylko demo, więc kryterium jest proste: do usunięcia jest **każdy plik
-w zasobniku, do którego nie odwołuje się demo** (żaden wiersz salonu demo ani konta demo). To
-obejmuje osierocone pliki z L-015, a także logo, zdjęcia pracowników i media AI salonów
-testowych. Sesja główna sprawdza zasobnik tą samą drogą co odczyt dzienny RR-003; lista przed
-blokiem nie jest potrzebna. Blok SQL nie usuwa plików.
+Seed demo nie tworzy plików (w `scripts/seed-demo-*.ts` nie ma zdjęć ani adresów plików), a po
+bloku w bazie zostaje tylko demo. Do usunięcia jest więc **cały zasobnik poza plikami wgranymi
+w panelu demo**. To obejmuje osierocone pliki z L-015, a także zdjęcia i media AI salonów
+testowych. Lista przed blokiem nie jest potrzebna.
+
+Czy w panelu demo ktoś wgrał plik, pokazuje kolumna `demo_pliki` z kroku 5.1 (odczyt Darka,
+sesja główna bazy nie czyta). `demo_pliki` = 0: usuwa się cały zasobnik. Więcej niż 0: stop,
+bez usuwania; pytanie do Ethana, które pliki zostają.
+
+Kto usuwa: sesja główna, jeśli jej konto ma uprawnienie `storage.objects.delete` w zasobniku
+(sprawdza je przed krokiem, tą samą drogą co odczyt dzienny RR-003); inaczej Darek. Blok SQL
+nie usuwa plików.
 
 ## 7. Wpisy
 
