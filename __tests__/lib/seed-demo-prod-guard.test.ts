@@ -289,6 +289,19 @@ describe("uruchomienie: job seed-demo w deploy-cloud-run.yml", () => {
     expect(needs(seed)).toEqual(["inputs-check"]);
   });
 
+  // Recenzja #660 (L1): runbooki odfiltrowują seed po nazwie przebiegu, więc
+  // zmiana tekstu w run-name po cichu wyłączyłaby filtr „ostatnie wdrożenie”.
+  it("run-name przebiegu seeda = literał filtra w runbookach (demo, sprawdzenie (b); zatrzymanie zapisów, P5)", () => {
+    const runName = (load(read(".github/workflows/deploy-cloud-run.yml")) as { "run-name": string })["run-name"];
+    const literal = runName.match(/^\$\{\{ inputs\.seed_demo && '([^']+)' \|\| '[^']+' \}\}$/)?.[1];
+    expect(literal).toBe("Seed demo salon");
+    for (const doc of ["docs/runbook-salon-demo.md", "docs/runbook-zatrzymanie-zapisow.md"]) {
+      const filters = [...read(doc).matchAll(/select\(\.displayTitle != "([^"]+)"\)/g)].map((m) => m[1]);
+      expect(filters.length, doc).toBeGreaterThan(0);
+      expect(new Set(filters), doc).toEqual(new Set([literal]));
+    }
+  });
+
   it("job seed-demo: obraz seed-demo z commita na main, weryfikacja, kopia + Job przez run-seed-demo.sh", () => {
     const run = runText(seed);
     expect(run).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
