@@ -25,9 +25,10 @@ w repo nie ma żadnego adresu konta testowego.
   (`/admin`). Uprawnienie administratora wynika z listy adresów `ADMIN_EMAILS`, a nie z konta,
   więc po usunięciu wystarczy założyć konto na ten sam adres. Lista `BETA_ALLOWED_OWNER_EMAILS`
   się nie zmienia. Po ponownej rejestracji **nie zakładaj salonu** i powtórz odczyt 1a (krok 5.4).
-- **Poza blokiem:** pliki w zasobniku mediów. Seed demo nie tworzy plików, więc po bloku do
-  usunięcia są wszystkie obiekty w zasobniku poza plikami wgranymi w panelu demo (krok 6).
-  Sam zasobnik zostaje: bez niego aplikacja nie wgra żadnego pliku.
+- **Poza blokiem:** pliki w zasobniku mediów. Seed demo nie tworzy plików. Po bloku zostają
+  obiekty salonu demo rozpoznawalne po nazwie (pliki generatorów AI mają w nazwie id salonu),
+  a reszta obiektów idzie do usunięcia (krok 6). Sam zasobnik zostaje: bez niego aplikacja
+  nie wgra żadnego pliku.
 
 ## Pliki
 
@@ -223,16 +224,54 @@ z 0.7 i wynik kontroli kopii klonu z 0.7.
 
 ### 0.4 `rls-check` na klonie
 
-Kontrola izolacji salonów z drillu: polecenie w `docs/runbook-przelaczenie-bazy.md`, sekcja
-2.8 (tunel do klonu, nie do produkcji), wynik w zapisie drillu w `docs/drills/`. Ten krok
-czyta **dwa** sekrety, `postgres-admin-password` i `postgres-url`: dwa osobne wpisy
-w rejestrze 9c (lista w kroku 7).
+Kontrola izolacji salonów z drillu. **Wariant Studio** (domyślny, bez `psql` na maszynie
+Darka; zaakceptowany przez Ethana w `docs/drills/2026-12-03-h6-proba-usuniecia-danych-testowych.md`,
+tak samo jak w A4/H-5): Cloud SQL Studio **klonu**, login `myhelper_svc`, hasło z sekretu
+`postgres-url`. To jest to samo logowanie co w 0.5 i próbie z sekcji 1: jedno logowanie
+na 0.4 i 0.5, jeden odczyt sekretu, jeden wpis w rejestrze 9c (lista w kroku 7). Sekretu
+`postgres-admin-password` w tym wariancie nie czytasz.
+
+SQL jest równoważny zapytaniu ze skryptu `infra/db/cutover/rls-check.sh` (wiersze 111–125);
+jedyna różnica to `ROLLBACK` zamiast `COMMIT` (transakcja i tak tylko czyta). Wklej całość
+i kliknij **Run**:
+
+```sql
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT 'salon_context_empty=' || CASE WHEN coalesce(current_setting('app.current_salon_id', true), '') = '' THEN 'yes' ELSE 'no' END;
+SET ROLE myhelper_app;
+SET LOCAL row_security = on;
+SELECT 'app_role_active=' || CASE WHEN current_user = 'myhelper_app' THEN 'yes' ELSE 'no' END;
+SELECT 'app_visible_clients=' || count(*) FROM public.clients;
+SELECT 'app_visible_appointments=' || count(*) FROM public.appointments;
+SELECT 'app_visible_salons=' || count(*) FROM public.salons;
+RESET ROLE;
+SELECT 'app_role_reset=' || CASE WHEN current_user = session_user THEN 'yes' ELSE 'no' END;
+SELECT 'app_rolcanlogin=' || CASE WHEN rolcanlogin THEN 'yes' ELSE 'no' END
+  || E'\n' || 'app_rolbypassrls=' || CASE WHEN rolbypassrls THEN 'yes' ELSE 'no' END
+  || E'\n' || 'app_rolsuper=' || CASE WHEN rolsuper THEN 'yes' ELSE 'no' END
+  FROM pg_roles WHERE rolname = 'myhelper_app';
+ROLLBACK;
+```
+
+Oczekiwane (jak `EXPECTED` w skrypcie): `salon_context_empty=yes`, `app_role_active=yes`,
+`app_visible_clients=0`, `app_visible_appointments=0`, `app_visible_salons=0`,
+`app_role_reset=yes`, `app_rolcanlogin=no`, `app_rolbypassrls=no`, `app_rolsuper=no`.
+Każda inna wartość albo błąd = stop przed próbą i pytanie do Ethana. Wynik (same klucze
+i wartości) trafia do zapisu drillu w `docs/drills/`. To kontrola na klonie z chwili T,
+nie na żywej produkcji.
+
+**Wariant tunel** (gdy na maszynie jest `psql`): polecenie w
+`docs/runbook-przelaczenie-bazy.md`, sekcja 2.8 (tunel do klonu, nie do produkcji). Ten
+wariant czyta **dwa** sekrety, `postgres-admin-password` i `postgres-url`: dwa osobne wpisy
+w rejestrze 9c, a logowanie do Studio w 0.5 to trzeci odczyt i trzeci wpis.
 
 ### 0.5 Próba
 
 Sekcja 1 na klonie `$H6_CLONE`. Cloud SQL Studio klonu: login `myhelper_svc`, hasło to samo
-co na produkcji (klon kopiuje użytkowników i hasła), z sekretu `postgres-url`. To nowy odczyt
-sekretu, osobny od 0.4, i osobny wpis w rejestrze 9c (lista w kroku 7).
+co na produkcji (klon kopiuje użytkowników i hasła), z sekretu `postgres-url`. W wariancie
+Studio z 0.4 to ta sama karta i to samo logowanie (bez nowego wpisu). Po wygaśnięciu sesji
+Studio albo w wariancie tunel to nowy odczyt sekretu i osobny wpis w rejestrze 9c (lista
+w kroku 7).
 
 ### 0.6 Usunięcie klonu
 
@@ -396,7 +435,6 @@ SELECT
   (SELECT count(*) FROM "user"            WHERE id = 'demo-owner-user-id-00001')    AS konto_demo,
   (SELECT count(*) FROM "user"            WHERE id <> 'demo-owner-user-id-00001')   AS konta_poza_demo,
   (SELECT count(*) FROM gallery_photos     WHERE salon_id  = (SELECT id FROM demo))
-  + (SELECT count(*) FROM ai_generated_media WHERE salon_id = (SELECT id FROM demo))
   + (SELECT count(*) FROM employees        WHERE salon_id  = (SELECT id FROM demo) AND photo_url IS NOT NULL)
   + (SELECT count(*) FROM "user"           WHERE id = 'demo-owner-user-id-00001' AND image IS NOT NULL) AS demo_pliki;
 ROLLBACK;
@@ -405,9 +443,15 @@ ROLLBACK;
 Pięć pierwszych kolumn to dokładnie zapytanie z procedury 1a. Kolumny `demo_*` i
 `konto_demo` to liczby demo do porównania po bloku. `konta_poza_demo` to konta, które blok
 usunie: rejestracja konta jest otwarta, więc obca osoba może dopisać konto bez salonu, a pięć
-kolumn z procedury 1a tego nie pokaże. `demo_pliki` to wiersze demo, które mogą wskazywać plik
-w zasobniku (zdjęcia galerii, media AI, zdjęcia pracowników, awatar konta demo); seed demo ich
-nie tworzy, więc oczekiwane jest 0 (krok 6).
+kolumn z procedury 1a tego nie pokaże. `demo_pliki` to wiersze demo, które wskazują plik
+w zasobniku, a nazwa tego pliku **nie** zawiera id salonu: zdjęcia galerii
+(`gallery/<uuid>.<rozszerzenie>`, `src/lib/upload-url.ts`), zdjęcia pracowników i awatar konta
+demo. Seed demo ich nie tworzy, więc oczekiwane jest 0 (krok 6).
+
+Tabeli `ai_generated_media` w `demo_pliki` nie ma: jej wiersz to rejestr użycia AI, nie
+odnośnik do pliku. Zapisuje go tylko `trackAIUsage` (`src/lib/ai/helpers.ts`), a kolumny
+`source_url` i `result_url` nigdy nie są wypełniane. Pliki generatorów AI rozpoznaje się po
+nazwie obiektu (krok 6).
 
 Warunek przejścia do kroku 4: `salony`, `wizyty`, `klienci`, `akceptacje` równe liczbom
 `do_usuniecia` z próby (krok 1.4) dla `salons`, `appointments`, `clients`,
@@ -463,10 +507,14 @@ ponownie.** Najpierw odczyt z kroku 5.1, wynik i komunikat do sesji głównej:
 2. **Procedura 1b** (sesja główna, co najmniej 60 s po bloku):
 
    ```bash
-   curl -s "https://<adres aplikacji>/api/salons" | grep -o '"count":[0-9]*'
+   curl -s "https://<adres aplikacji>/api/salons" | grep -oE '"count":[0-9]+|"code":"MODULE_DISABLED"'
    ```
 
-   Oczekiwane: `"count":0`.
+   Oczekiwane: `"count":0` albo `"code":"MODULE_DISABLED"`. To drugie znaczy, że publiczna
+   lista salonów jest wyłączona flagą (moduł `salonCatalog` w `src/lib/features.ts`, odpowiedź
+   404): katalogu nie ma, więc 1b nie dotyczy, a dowodem pustej bazy jest odczyt 1a (krok 5.1
+   i 5.4). Do kolejki trafia wtedy „1b nie dotyczy: `MODULE_DISABLED`”. Pusta odpowiedź albo
+   inna liczba = stop (`docs/procedura-zaproszenia-salonu.md`, 1b).
 3. Logowanie na konto demo działa, pulpit demo się ładuje (sesja główna albo Darek, bez zmian
    w danych).
 4. **Ponowna rejestracja konta administratora** (Darek, jeśli potrzebny jest `/admin`): konto
@@ -487,14 +535,22 @@ tylko porównanie na klonie.
 ## 6. Zasobnik mediów
 
 Seed demo nie tworzy plików (w `scripts/seed-demo-*.ts` nie ma zdjęć ani adresów plików), a po
-bloku w bazie zostaje tylko demo. Do usunięcia są więc **wszystkie obiekty w zasobniku poza
-plikami wgranymi w panelu demo**. Usuwamy obiekty, **nie zasobnik**: bez zasobnika aplikacja
+bloku w bazie zostaje tylko demo. Usuwamy obiekty, **nie zasobnik**: bez zasobnika aplikacja
 przestanie wgrywać pliki. To obejmuje osierocone pliki z L-015, a także zdjęcia i media AI
 salonów testowych. Lista przed blokiem nie jest potrzebna.
 
-Czy w panelu demo ktoś wgrał plik, pokazuje kolumna `demo_pliki` z kroku 5.1 (odczyt Darka,
-sesja główna bazy nie czyta). `demo_pliki` = 0: usuwa się wszystkie obiekty. Więcej niż 0:
-stop, bez usuwania; pytanie do Ethana, które pliki zostają.
+**Co zostaje.** Pliki generatorów AI mają w nazwie id salonu: `banners/banner-<salonId>-…`,
+`ai-images/ai-image-<salonId>-…`, `enhanced/enhanced-<salonId>-…`,
+`service-illustrations/service-illustration-<salonId>-…` (trasy w `src/app/api/ai/image/`).
+Zostają obiekty, których nazwa zawiera `-00000000-0000-4000-8000-d00000000001-` (`DEMO_SALON_ID` z
+`src/lib/demo-salon.ts` z myślnikami z obu stron), czyli pliki AI wygenerowane w panelu demo.
+**Reszta jest usuwana.** Wiersze `ai_generated_media` (także ten jeden w salonie demo) nie
+wskazują plików, więc o niczym tu nie decydują (krok 3).
+
+Pliki galerii, zdjęcia pracowników i awatar nie mają id salonu w nazwie, więc ich przynależności
+do demo nie da się poznać po nazwie. Pokazuje ją kolumna `demo_pliki` z kroku 5.1 (odczyt
+Darka, sesja główna bazy nie czyta). `demo_pliki` = 0: usuwa się wszystko poza obiektami
+z id demo w nazwie. Więcej niż 0: stop, bez usuwania; pytanie do Ethana, które pliki zostają.
 
 Kto usuwa: sesja główna, jeśli jej konto ma uprawnienie `storage.objects.delete` w zasobniku
 (sprawdza je przed krokiem, tą samą drogą co odczyt dzienny RR-003); inaczej Darek. Blok SQL
@@ -502,31 +558,82 @@ nie usuwa plików.
 
 **Tylko liczby.** Nazwa obiektu powstaje z nazwy pliku od użytkownika (`src/lib/storage.ts`,
 `sanitizedFilename`), więc może zawierać imię i nazwisko. Listy nazw nie wypisujemy do
-rozmowy ani do kolejki: każde polecenie niżej kończy się liczbą. `<GCS_BUCKET>` bierzesz z
+rozmowy ani do kolejki: każde polecenie niżej kończy się liczbą, a lista żyje tylko w zmiennej
+powłoki. `<GCS_BUCKET>` bierzesz z
 `gh variable get GCS_BUCKET --env production-gcp --repo Danolog/My_Helper_2`.
+
+**Pusty zasobnik to nie błąd.** `gcloud storage ls` przy braku obiektów kończy się błędem
+„One or more URLs matched no objects”, a `… 2>/dev/null | wc -l` daje wtedy 0 także przy
+braku uprawnień albo sieci (i 1, gdy komunikat idzie na wyjście). Dlatego funkcja `gcs_list`
+niżej odróżnia trzy przypadki: obiekty (same wiersze `gs://…`), pusty zasobnik (pusty wynik,
+kod 0) i każdy inny błąd (kod 1, polecenie wypisuje `list_error=yes` i jest **stopem**).
 
 ```bash
 set +x
 B='<GCS_BUCKET>'
-[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && echo "objects_before=$(gcloud --project=<PROJECT_ID> storage ls "gs://$B/**" 2>/dev/null | wc -l | tr -d ' ')"
-[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && gcloud --project=<PROJECT_ID> storage buckets describe "gs://$B" --format='value(soft_delete_policy.retentionDurationSeconds)'
+DEMO_MARK='-00000000-0000-4000-8000-d00000000001-'
+gcs_guard() { [[ -n "$B" && "$B" != '<GCS_BUCKET>' && "$DEMO_MARK" == -*-*-*-*-*- ]]; }
+gcs_list() {
+  local out rc
+  out="$(gcloud --project=<PROJECT_ID> storage ls "gs://$B/**" 2>&1)"; rc=$?
+  if [[ $rc -eq 0 ]]; then printf '%s\n' "$out" | grep '^gs://'; return 0; fi
+  [[ "$out" == *"matched no objects"* ]] && return 0
+  return 1
+}
+if gcs_guard && L="$(gcs_list)"; then
+  echo "objects_before=$(printf '%s' "$L" | grep -c .) demo_objects=$(printf '%s' "$L" | grep -cF -- "$DEMO_MARK")"
+else
+  echo "list_error=yes"
+fi
+gcs_guard && gcloud --project=<PROJECT_ID> storage buckets describe "gs://$B" --format='value(soft_delete_policy.retentionDurationSeconds)'
 ```
 
-Oczekiwane: `objects_before=<liczba>` i czas miękkiego usuwania w sekundach (`604800` = 7 dni,
-domyślne w GCS; pusta linia albo `0` = miękkie usuwanie wyłączone). Usunięcie obiektów, nie
-zasobnika (wzorzec `/**`; samo `gs://$B` z `-r` usunęłoby też zasobnik):
+Oczekiwane: `objects_before=<liczba> demo_objects=<liczba>` i czas miękkiego usuwania
+w sekundach (`604800` = 7 dni, domyślne w GCS; pusta linia albo `0` = miękkie usuwanie
+wyłączone). `list_error=yes` albo brak wiersza `objects_before` = stop: brak uprawnień,
+sieć albo zła nazwa zasobnika; bez usuwania.
+
+Usunięcie obiektów spoza demo, nie zasobnika (nazwy idą do `storage rm` przez standardowe
+wejście, `-I`; wyjście `rm` z nazwami nie trafia na ekran):
 
 ```bash
 set +x
-[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && gcloud --project=<PROJECT_ID> storage rm "gs://$B/**" 2>&1 | wc -l | tr -d ' '
-[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && echo "objects_after=$(gcloud --project=<PROJECT_ID> storage ls "gs://$B/**" 2>/dev/null | wc -l | tr -d ' ')"
-unset B
+if gcs_guard && L="$(gcs_list)"; then
+  D="$(printf '%s\n' "$L" | grep '^gs://' | grep -vF -- "$DEMO_MARK")"
+  echo "to_delete=$(printf '%s' "$D" | grep -c .)"
+  if [[ -n "$D" ]]; then
+    printf '%s\n' "$D" | gcloud --project=<PROJECT_ID> storage rm -I >/dev/null 2>&1
+    echo "rm_exit=$?"
+  else
+    echo "rm_exit=skip"
+  fi
+else
+  echo "list_error=yes"
+fi
 ```
 
-Oczekiwane: `objects_after=0`. Przy miękkim usuwaniu obiekty da się przywrócić jeszcze przez
-czas z `describe`, więc znikają na stałe dopiero po nim. Do kolejki trafiają: liczba przed
-i po, czas miękkiego usuwania i data, po której obiekty znikają na stałe (data usunięcia
-+ ten czas).
+Oczekiwane: `to_delete` = `objects_before` − `demo_objects` i `rm_exit=0` (albo `skip`, gdy
+nie było czego usuwać). `rm_exit` inny niż 0: część obiektów mogła zostać; przejdź do odczytu
+po, a różnicę zgłoś sesji głównej. `list_error=yes` = stop, bez usuwania. Odczyt po:
+
+```bash
+set +x
+if gcs_guard && L="$(gcs_list)"; then
+  echo "objects_after=$(printf '%s' "$L" | grep -c .) demo_after=$(printf '%s' "$L" | grep -cF -- "$DEMO_MARK")"
+else
+  echo "list_error=yes"
+fi
+unset B L D DEMO_MARK
+unset -f gcs_guard gcs_list
+```
+
+Oczekiwane: `objects_after` = `demo_after` = `demo_objects` sprzed usunięcia (zostały tylko
+pliki AI salonu demo; przy braku takich plików `objects_after=0 demo_after=0`).
+`list_error=yes` = stop: wynik nieznany, powtórz sam ten blok po minucie, drugi raz błąd =
+pytanie do sesji głównej. Przy miękkim usuwaniu obiekty da się przywrócić jeszcze przez czas
+z `describe`, więc znikają na stałe dopiero po nim. Do kolejki trafiają: `objects_before`,
+`demo_objects`, `to_delete`, `objects_after`, czas miękkiego usuwania i data, po której
+obiekty znikają na stałe (data usunięcia + ten czas).
 
 ## 7. Wpisy
 
@@ -555,8 +662,8 @@ i po, czas miękkiego usuwania i data, po której obiekty znikają na stałe (da
 
   | Krok | Sekret | Do czego | Wpisy |
   |---|---|---|---|
-  | 0.4 | `postgres-admin-password` i `postgres-url` | `rls-check` na klonie | dwa (po jednym na sekret) |
-  | 0.5 i 1 | `postgres-url` | logowanie do Studio klonu | jeden na logowanie |
+  | 0.4 i 0.5 (wariant Studio) i 1 | `postgres-url` | `rls-check` i próba w Studio klonu | jeden na logowanie (0.4 i 0.5 w jednym logowaniu = jeden wpis) |
+  | 0.4 (wariant tunel) | `postgres-admin-password` i `postgres-url` | `rls-check` przez tunel | dwa (po jednym na sekret); logowanie do Studio w 0.5 to kolejny wpis |
   | 3, 4 i 5.1 | `postgres-url` | logowanie do Studio produkcji | jeden na logowanie; każde ponowne logowanie (np. po wygaśnięciu sesji Studio) = nowy wpis |
   | 5.4 | `postgres-url` | ponowny odczyt 1a po rejestracji konta administratora | jeden na logowanie |
 

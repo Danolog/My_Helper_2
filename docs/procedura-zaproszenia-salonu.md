@@ -134,7 +134,7 @@ Przed pierwszym prawdziwym salonem katalog nie może pokazywać żadnego salonu
 testowego:
 
 ```bash
-curl -s "https://<adres aplikacji>/api/salons" | grep -o '"count":[0-9]*'
+curl -s "https://<adres aplikacji>/api/salons" | grep -oE '"count":[0-9]+|"code":"MODULE_DISABLED"'
 ```
 
 Oczekiwane: `"count":0`, także po wgraniu salonu demo: publiczna lista salonów
@@ -143,6 +143,15 @@ wizytówka działa tylko z linku. Odpowiedź katalogu jest buforowana do 60 seku
 odczyt robimy co najmniej minutę po bloku z 1a. Wynik inny niż `0` = stop
 i sprawdzenie, który salon jest widoczny. Nie zapraszamy, dopóki katalog nie
 jest pusty.
+
+**Katalog wyłączony flagą.** Gdy publiczna lista salonów jest wyłączona (moduł
+`salonCatalog` w `src/lib/features.ts`), `/api/salons` odpowiada 404 z
+`{"code":"MODULE_DISABLED"}` i polecenie wypisuje `"code":"MODULE_DISABLED"`. Katalogu
+wtedy nie ma, więc nie może pokazać salonu testowego: 1b nie dotyczy, a dowodem pustej
+bazy jest odczyt 1a. W prywatnym systemie zadań zapisujemy „1b nie dotyczy:
+`MODULE_DISABLED`” obok wyniku 1a. Pusta odpowiedź (bez `count` i bez `code`) = stop
+i sprawdzenie adresu oraz wdrożonej wersji. Po włączeniu katalogu 1b znów obowiązuje
+z warunkiem `"count":0`.
 
 Po pierwszym zaproszeniu liczba rośnie razem z prawdziwymi salonami, które
 uzupełnią adres, telefon i branżę. Warunek `0` dotyczy tylko chwili przed
