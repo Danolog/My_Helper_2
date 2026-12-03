@@ -41,11 +41,26 @@ Kod wyjścia 0 = COMMIT. Każdy inny = baza bez zmian (odmowa albo ROLLBACK).
    nie zapisuj go nigdzie poza Secret Manager i menedżerem haseł):
 
    ```bash
-   printf '%s' '<HASŁO>' | gcloud secrets create demo-owner-password \
-     --project=<PROJECT_ID> --replication-policy=user-managed --locations=<REGION> --data-file=-
-   gcloud secrets add-iam-policy-binding demo-owner-password --project=<PROJECT_ID> \
-     --member="serviceAccount:<RUNTIME_SA>" --role=roles/secretmanager.secretAccessor
+   P=$(gh variable get GCP_PROJECT_ID --env production-gcp --repo Danolog/My_Helper_2)
+   R=$(gh variable get GCP_REGION --env production-gcp --repo Danolog/My_Helper_2)
+   SA=<RUNTIME_SA>
+   if [ -z "$P" ] || [ -z "$R" ] || [ -z "$SA" ]; then
+     echo "STOP: brak zmiennej production-gcp"
+   else
+     read -rs "?Hasło konta demo (min. 16 znaków): " PW; echo
+     printf '%s' "$PW" | gcloud secrets create demo-owner-password \
+       --project="$P" --replication-policy=user-managed --locations="$R" --data-file=-
+     gcloud secrets add-iam-policy-binding demo-owner-password --project="$P" \
+       --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor
+   fi
+   unset PW
    ```
+
+   Strażnik pustych zmiennych jest po to, żeby przy pustej zmiennej `gcloud` nie użył
+   domyślnego projektu z konfiguracji i nie zapisał hasła w innym projekcie (bez `exit`,
+   który zamknąłby terminal). Hasła nie wpisuje się w treść polecenia ani nie wysyła do
+   sesji głównej. Rotacja = nowa wersja sekretu (`gcloud secrets versions add`) tym samym
+   blokiem (z `versions add` zamiast `create`), a potem odświeżenie demo.
 
 2. Zmienna środowiska `production-gcp` `DEMO_OWNER_EMAIL` — adres konta demo (zasada
    niżej, LOW-R9):
@@ -66,7 +81,7 @@ Przed każdym uruchomieniem, w tej kolejności:
 **(a)** W grupie `deploy-cloud-run` nic nie czeka ani nie biegnie. Wynik musi być `0`:
 
 ```bash
-gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --json status -q '[.[] | select(.status=="queued" or .status=="waiting" or .status=="in_progress")] | length'
+gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --json status -q '[.[] | select(.status != "completed")] | length'
 ```
 
 **(b)** Ostatnie udane wdrożenie jest z HEAD `main` (z migracją, jeśli ją miał). Obraz
@@ -100,6 +115,23 @@ uruchomieniem”.
 Odświeżenie jest bezpieczne do powtórzenia: katalog i klientki mają stałe id, wizyty,
 opinie i promocje demo są zastępowane nowym zestawem. Zmiany zrobione w salonie demo
 podczas pokazu (nowe wizyty, notatki) znikają przy następnym odświeżeniu.
+
+## Kto co robi
+
+| Krok | Kto | Zgoda |
+|---|---|---|
+| Sekret hasła, zmienna adresu (jednorazowo, rotacja) | Darek | — |
+| Pierwsze uruchomienie | sesja główna uruchamia workflow | „tak” Darka przed uruchomieniem i zatwierdzenie `production-gcp` |
+| Odświeżenie (co miesiąc, przed pokazem) | sesja główna | zatwierdzenie `production-gcp` (Darek) |
+| Odczyt wyniku i przegląd awarii | sesja główna przez `logs:read` albo Darek | — |
+| Przywrócenie kopii w miejscu | tylko Darek, ostatnia deska ratunku | decyzja Darka po incydencie P0 |
+| Klon do porównania | Darek | koszt = decyzja Darka |
+| Sprzątanie kopii `pre-seed-demo` starszych niż 30 dni | sesja główna | — |
+
+Po każdym uruchomieniu wpis w `memory/linear-kolejka.md`: data, sha, id przebiegu GitHub,
+nazwa wykonania Joba i przepisana linia `COMMIT …` (bez danych osobowych: liczby, N tabel,
+ms). Logi Joba leżą w zasobniku `_Default` z domyślną retencją 30 dni, a logi Actions
+90 dni, więc dowód „inne salony bez zmian” musi mieć własny ślad.
 
 ## Odczyt wyniku
 
@@ -136,16 +168,31 @@ zauważonej później pomyłki. Jak jej używać: sekcja „Awaria i odzyskanie�
 | COMMIT, ale dane demo złe (błąd generatora) | Zmienione tylko demo (dowód: odcisk). | Naprawić kod i ponownie uruchomić seed (zastępuje zestaw demo). **Nie** przywracać kopii. |
 | Podejrzenie, że zmieniło się coś poza demo, mimo odcisku | — | STOP, incydent P0 do Ethana i Darka. Kopia `pre-seed-demo <sha>` służy do **porównania na klonie**, a nie do przywrócenia w miejscu (polecenia niżej). |
 
-Porównanie na klonie: kopia przywrócona na nową instancję obok prod.
+Porównanie na klonie, droga domyślna: klon instancji prod z chwili sprzed seeda. Klon
+zawsze tworzy nową instancję, a przy istniejącej nazwie kończy się błędem. Czas bierz z
+`windowStartTime` kopii `pre-seed-demo <sha>`.
 
 ```bash
 gcloud sql backups list --instance=<SQL_INSTANCE> --project=<PROJECT_ID> --filter='description~^pre-seed-demo'
-gcloud sql backups restore <BACKUP_ID> --restore-instance=<INSTANCJA_DO_PORÓWNANIA> \
-  --backup-instance=<SQL_INSTANCE> --project=<PROJECT_ID>
+gcloud sql instances clone <SQL_INSTANCE> <INSTANCJA_DO_PORÓWNANIA> --point-in-time='<czas RFC 3339>' --project=<PROJECT_ID>
 ```
 
-Albo klon instancji prod z chwili sprzed seeda:
-`gcloud sql instances clone <SQL_INSTANCE> <INSTANCJA_DO_PORÓWNANIA> --point-in-time='<czas RFC 3339>' --project=<PROJECT_ID>`.
+`backups restore` tylko wtedy, gdy podejrzenie wyszło poza oknem PITR (logów
+transakcji). Instancję docelową tworzy się wcześniej (`gcloud sql instances create`,
+ta sama wersja i tier). Samo przywrócenie idzie ze strażnikiem: cel niepusty i różny od
+instancji prod (parametr `--restore-instance` wskazujący prod nadpisałby całą bazę):
+
+```bash
+T=<INSTANCJA_DO_PORÓWNANIA>; SQL=<SQL_INSTANCE>
+if [ -n "$T" ] && [ "$T" != "$SQL" ]; then
+  gcloud sql backups restore <BACKUP_ID> --restore-instance="$T" --backup-instance="$SQL" --project=<PROJECT_ID>
+else
+  echo "STOP: cel pusty albo równy instancji prod"
+fi
+```
+
+Klon albo nowa instancja to wydatek: koszt zatwierdza Darek. Po porównaniu instancję
+usuń, a listę instancji (`gcloud sql instances list`) zachowaj jako dowód.
 
 **Przywrócenie kopii na instancję prod nadpisuje całą bazę** do chwili kopii (wszystkie
 salony, sesje, wizyty) i wymaga restartu. Dziś, przy zerze prawdziwych salonów, byłoby to
@@ -181,6 +228,9 @@ Adres konta właścicielki demo to tylko:
 
 Nigdy prywatny adres osoby ani adres w obcej domenie: reset hasła wysłany na taki adres
 oddałby panel demo komuś spoza firmy. Job sam odrzuca inne domeny.
+
+Zmiana `EMAIL_FROM` zmienia dozwoloną domenę konta demo. Przed taką zmianą: lektura
+CRCO (Ryan), a do tego czasu bez odświeżeń demo.
 
 ## Zużycie AI przed pokazem
 
