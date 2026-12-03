@@ -33,6 +33,8 @@ interface CalendarGridProps {
   /** Phone day view: employee whose column is shown (null = the first one) */
   mobileEmployeeId: string | null;
   onMobileEmployeeChange: (employeeId: string) => void;
+  /** Read-only salon panel (D2): visits are not draggable; the server refuses a reschedule anyway. */
+  readOnly?: boolean | undefined;
 }
 
 export function CalendarGrid({
@@ -57,6 +59,7 @@ export function CalendarGrid({
   onSlotClick,
   mobileEmployeeId,
   onMobileEmployeeChange,
+  readOnly = false,
 }: CalendarGridProps) {
   // Below md the day grid shows one employee column (a column per employee needs
   // horizontal scrolling on a phone). With one employee there is nothing to pick.
@@ -91,6 +94,7 @@ export function CalendarGrid({
       onSlotClick={onSlotClick}
       draggedEvent={draggedEvent}
       colorMode={colorMode}
+      dragDisabled={readOnly}
     />
   );
 
@@ -152,6 +156,7 @@ export function CalendarGrid({
           onDayClick={onDayClick}
           onSlotClick={onSlotClick}
           colorMode={colorMode}
+          dragDisabled={readOnly}
         />
       )}
     </>

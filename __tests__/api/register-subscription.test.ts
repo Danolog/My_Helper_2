@@ -492,10 +492,11 @@ describe("POST /api/register-subscription — konto tylko z sesji", () => {
     expect(status).toBe(200);
     expect(body.success).toBe(true);
     expect(mockInsert).toHaveBeenNthCalledWith(1, "salons");
-    expect(mockInsertValues).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ ownerId: USER_A.id, email: USER_A.email })
-    );
+    expect(mockInsertValues).toHaveBeenNthCalledWith(1, expect.objectContaining({ ownerId: USER_A.id }));
+    // E-mail konta (adres logowania) nie trafia do publicznego e-maila salonu.
+    const salonValues = mockInsertValues.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(salonValues).not.toHaveProperty("email");
+    expect(JSON.stringify(salonValues)).not.toContain(USER_A.email);
     // 2. wstawienie: adres bieżący w rejestrze adresów; 3.: subskrypcja.
     expect(mockInsertValues).toHaveBeenNthCalledWith(
       3,

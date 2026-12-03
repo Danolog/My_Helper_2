@@ -28,6 +28,8 @@ interface TimeGridProps {
   endHour?: number;
   slotDuration?: number; // in minutes
   colorMode?: "employee" | "status"; // Color appointments by employee or status
+  /** Read-only salon panel (D2): visits cannot be dragged (the server refuses a reschedule anyway). */
+  dragDisabled?: boolean | undefined;
 }
 
 export function TimeGrid({
@@ -48,6 +50,7 @@ export function TimeGrid({
   endHour = 20,
   slotDuration = 30,
   colorMode = "status",
+  dragDisabled = false,
 }: TimeGridProps) {
   // Generate time slots
   const timeSlots: TimeSlot[] = useMemo(() => {
@@ -451,6 +454,7 @@ export function TimeGrid({
                       {...(onEventCancel ? { onCancel: onEventCancel } : {})}
                       {...(onEventComplete ? { onComplete: onEventComplete } : {})}
                       colorMode={colorMode}
+                      dragDisabled={dragDisabled}
                     />
                   </div>
                 );

@@ -119,6 +119,7 @@ export default function CalendarPage() {
         onSlotClick={nav.handleSlotClick}
         mobileEmployeeId={nav.mobileEmployeeId}
         onMobileEmployeeChange={nav.setMobileEmployeeId}
+        readOnly={readOnly}
       />
 
       <CalendarDialogs

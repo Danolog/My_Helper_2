@@ -251,6 +251,37 @@ describe("SalonVisitPanel — „Twoja wizyta”", () => {
     expect(screen.getByTestId("salon-contact")).toBeInTheDocument();
   });
 
+  it("rezerwacje online wstrzymane: bez kroków 1–3, telefon salonu przy komunikacie (jeden raz)", () => {
+    render(<SalonVisitPanel salon={makeSalon({ onlineBookingOpen: false, phone: "+48 600 100 200" })} />);
+    const panel = screen.getByRole("complementary", { name: "Twoja wizyta" });
+    expect(screen.queryByTestId("salon-visit-steps")).toBeNull();
+    for (const step of ["Wybierz usługę", "Wybierz termin", "Potwierdź"]) {
+      expect(within(panel).queryByText(step)).toBeNull();
+    }
+
+    const notice = screen.getByTestId("salon-booking-unavailable");
+    expect(notice).toHaveAttribute("role", "status");
+    expect(within(notice).getByRole("link", { name: "+48 600 100 200" })).toHaveAttribute("href", "tel:+48600100200");
+    // Telefon nie powtarza się w danych kontaktowych pod komunikatem.
+    expect(within(panel).getAllByRole("link", { name: "+48 600 100 200" })).toHaveLength(1);
+    expect(within(screen.getByTestId("salon-contact")).queryByText("Telefon")).toBeNull();
+  });
+
+  it("rezerwacje online wstrzymane, salon bez telefonu: sam komunikat, bez wiersza telefonu", () => {
+    render(<SalonVisitPanel salon={makeSalon({ onlineBookingOpen: false, phone: null })} />);
+    expect(screen.getByTestId("salon-booking-unavailable")).toHaveTextContent(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(screen.queryByTestId("salon-booking-unavailable-phone")).toBeNull();
+    expect(screen.queryByRole("link", { name: /zarezerwuj wizytę/i })).toBeNull();
+  });
+
+  it("salon bez publicznego e-maila (nowy salon): kontakt bez wiersza E-mail", () => {
+    render(<SalonVisitPanel salon={makeSalon({ email: null })} />);
+    const contactList = screen.getByTestId("salon-contact");
+    expect(within(contactList).queryByText("E-mail")).toBeNull();
+    expect(within(contactList).getByText("Telefon")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /@/ })).toBeNull();
+  });
+
   it("onlineBookingOpen: true albo brak pola — przycisk rezerwacji bez komunikatu", () => {
     render(<SalonVisitPanel salon={makeSalon({ onlineBookingOpen: true })} />);
     expect(screen.getByRole("link", { name: /zarezerwuj wizytę/i })).toBeInTheDocument();

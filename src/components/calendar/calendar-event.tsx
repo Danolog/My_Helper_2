@@ -15,6 +15,11 @@ interface CalendarEventProps {
   onCancel?: (event: CalendarEvent) => void;
   onComplete?: (event: CalendarEvent) => void;
   colorMode?: "employee" | "status"; // Color by employee or by status
+  /**
+   * Read-only salon panel (D2): no visit can be dragged to a new time. Convenience only:
+   * the server refuses the reschedule anyway (403 SALON_READ_ONLY).
+   */
+  dragDisabled?: boolean | undefined;
 }
 
 interface StatusStyle {
@@ -65,6 +70,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
   onCancel,
   onComplete,
   colorMode = "status",
+  dragDisabled = false,
 }: CalendarEventProps) {
   const { isDragging, dragProps } = useDraggable({
     onDragStart: () => onDragStart(event),
@@ -97,7 +103,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
   const secondaryTextClass = isStatusMode ? "" : "opacity-80";
 
   // Check if appointment is draggable (only scheduled or confirmed can be rescheduled)
-  const isDraggable = status === "scheduled" || status === "confirmed";
+  const isDraggable = !dragDisabled && (status === "scheduled" || status === "confirmed");
   const isCancellable = status === "scheduled" || status === "confirmed";
   const isCompletable = status === "scheduled" || status === "confirmed";
 
@@ -254,6 +260,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
     prev.event.appointment.depositPaid === next.event.appointment.depositPaid &&
     prev.event.employeeColor === next.event.employeeColor &&
     prev.colorMode === next.colorMode &&
+    prev.dragDisabled === next.dragDisabled &&
     prev.onDragStart === next.onDragStart &&
     prev.onDragEnd === next.onDragEnd &&
     prev.onClick === next.onClick &&

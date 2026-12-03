@@ -184,7 +184,9 @@ export async function POST(request: NextRequest) {
               .insert(salons)
               .values({
                 name,
-                email: account.email,
+                // Bez e-maila konta: `salons.email` to publiczny kontakt na wizytówce
+                // salonu, a adres logowania właściciela jest prywatny. Właściciel
+                // wpisuje kontakt sam w ustawieniach salonu.
                 ownerId: account.id,
                 slug,
               })
