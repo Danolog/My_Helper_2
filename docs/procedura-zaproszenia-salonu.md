@@ -78,11 +78,22 @@ Blok obejmuje:
   prawdziwego klienta).
 
 Sam blok przechodzi pełną recenzję przed uruchomieniem. **Bloku nie ma =
-pierwszego zaproszenia nie wysyłamy.**
+pierwszego zaproszenia nie wysyłamy.** Blok, próba na klonie i kolejność
+kroków: `docs/runbook-usuniecie-danych-testowych.md`.
 
 Dowód: wynik bloku (liczby usuniętych wierszy) w prywatnym systemie zadań
 oraz niezależny odczyt kontrolny właściciela po bloku (połączenie jak
 w sekcji 0).
+
+Odstępstwo od sekcji 0, świadome i zapisane: właściciel bez `psql` robi
+odczyty z tej procedury w Cloud SQL Studio według
+`docs/runbook-admin-cloud-sql-studio.md`. Warunki: cały blok od
+`BEGIN READ ONLY;` do `ROLLBACK;` uruchomiony w całości (bez zaznaczania
+fragmentu), bez podglądu tabel w panelu bocznym, a do zespołu trafiają tylko
+liczby. W Studio jest **jedna** warstwa tylko do odczytu (`BEGIN READ ONLY`)
+zamiast dwóch, bo nie ma tam `PGOPTIONS` ani `default_transaction_read_only`.
+Taki odczyt jest ważnym dowodem do 1a, a we wpisie zaznaczamy „Studio,
+jedna warstwa”.
 
 Salon demonstracyjny zostaje na produkcji celowo (pokaz dla właścicielek,
 dane przykładowe), więc nie jest daną testową do usunięcia. Zapytanie liczy

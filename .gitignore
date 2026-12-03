@@ -62,6 +62,8 @@ nul
 !scripts/seed-demo-write.ts
 !scripts/seed-demo-prod.ts
 !scripts/seed-demo-prod-guard.ts
+!scripts/cleanup-test-data-sql.ts
+!scripts/cleanup-test-data-render.ts
 !scripts/verify-seed.ts
 !scripts/verify-seed-checks.ts
 !scripts/seed-host-guard.ts
