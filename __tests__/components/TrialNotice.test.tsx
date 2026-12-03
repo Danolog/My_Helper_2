@@ -24,6 +24,11 @@ import type {
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import {
+  READ_ONLY_BANNER_TEXT,
+  READ_ONLY_PURCHASE_TEXT,
+  TRIAL_ENDED_READ_ONLY_TITLE,
+} from "@/lib/salon-read-only";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: false, real: false }));
 
@@ -306,5 +311,40 @@ describe("TrialNotice — wygląd na tokenach motywu", () => {
     expect(notice.className).toContain("border-warning");
     expect(screen.getByText("Okres próbny kończy się za 2 dni!").className).toContain("text-warning");
     expect(notice.outerHTML).not.toMatch(/\b(?:bg|text|border)-(?:blue|amber|indigo)-\d/);
+  });
+});
+
+describe("TrialNotice — okres próbny po terminie (tryb tylko do odczytu, D2)", () => {
+  function endedSubscription(): SubscriptionData {
+    return trialSubscription({
+      trialEndsAt: new Date(Date.now() - 60 * 1000).toISOString(),
+      createdAt: new Date(Date.now() - 14 * DAY_MS).toISOString(),
+    });
+  }
+
+  it("tytuł „Okres próbny zakończony – panel w trybie tylko do odczytu”, nie „kończy się za 0 dni”", () => {
+    flags.purchaseOpen = false;
+    renderNotice(endedSubscription(), planWithSlug("basic"));
+
+    expect(screen.getByText(TRIAL_ENDED_READ_ONLY_TITLE)).toBeInTheDocument();
+    expect(screen.queryByText(/za 0 dni/)).toBeNull();
+    expect(screen.getByTestId("trial-notice")).toHaveAttribute("data-trial-ended", "true");
+    expect(screen.getByText(READ_ONLY_BANNER_TEXT)).toBeInTheDocument();
+  });
+
+  it("zakup otwarty: treść z wezwaniem do wykupu", () => {
+    flags.purchaseOpen = true;
+    renderNotice(endedSubscription(), planWithSlug("basic"));
+
+    expect(screen.getByText(`${READ_ONLY_BANNER_TEXT} ${READ_ONLY_PURCHASE_TEXT}`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeInTheDocument();
+  });
+
+  it("trwający okres próbny: bez znacznika końca i bez tytułu trybu tylko do odczytu", () => {
+    flags.purchaseOpen = false;
+    renderNotice(trialSubscription(), planWithSlug("basic"));
+
+    expect(screen.queryByText(TRIAL_ENDED_READ_ONLY_TITLE)).toBeNull();
+    expect(screen.getByTestId("trial-notice")).not.toHaveAttribute("data-trial-ended");
   });
 });

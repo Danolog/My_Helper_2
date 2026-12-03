@@ -5,6 +5,7 @@ import { validateBody, updateServiceSchema } from "@/lib/api-validation";
 import { DEPOSITS_DISABLED_CODE, DEPOSITS_DISABLED_MESSAGE, isDepositEnabled } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { services, serviceCategories, serviceVariants } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -86,6 +87,8 @@ export const PUT = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
 
@@ -161,6 +164,8 @@ export const DELETE = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const id = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
 

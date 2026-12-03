@@ -11,6 +11,7 @@ import { logger } from "@/lib/logger";
 import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext, hasFeatureAccess } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clients } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
@@ -96,6 +97,8 @@ export const PUT = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     if (ctx.role === "employee") {
       return NextResponse.json(
         { success: false, error: "Brak uprawnień" },

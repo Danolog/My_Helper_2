@@ -16,6 +16,8 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["__tests__/pg/**/*.test.ts"],
+    // Domyślnie pełny dostęp salonu (tryb tylko do odczytu, D2) — opis w pliku.
+    setupFiles: ["./__tests__/pg/setup-salon-write-access.ts"],
     fileParallelism: false,
     testTimeout: 30000,
     hookTimeout: 30000,

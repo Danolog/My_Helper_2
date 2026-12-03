@@ -25,6 +25,12 @@ interface CalendarToolbarProps {
   onGoToPrevious: () => void;
   onGoToToday: () => void;
   onGoToNext: () => void;
+  /**
+   * Panel tylko do odczytu (D2): powód (tytuł banera), a „Nowa wizyta”
+   * i „Zablokuj czas” nieaktywne z tym powodem w podpowiedzi. Tylko wygoda —
+   * zapis i tak odrzuca serwer (403 SALON_READ_ONLY).
+   */
+  readOnlyReason?: string | undefined;
 }
 
 export function CalendarToolbar({
@@ -40,7 +46,9 @@ export function CalendarToolbar({
   onGoToPrevious,
   onGoToToday,
   onGoToNext,
+  readOnlyReason,
 }: CalendarToolbarProps) {
+  const readOnly = Boolean(readOnlyReason);
   return (
     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
       <div className="flex items-center gap-4">
@@ -59,6 +67,8 @@ export function CalendarToolbar({
         <Button
           size="sm"
           onClick={onNewAppointment}
+          disabled={readOnly}
+          title={readOnlyReason}
           data-testid="new-appointment-btn"
         >
           <Plus className="h-4 w-4 mr-1" />
@@ -71,6 +81,8 @@ export function CalendarToolbar({
           variant="outline"
           size="sm"
           onClick={onBlockTime}
+          disabled={readOnly}
+          title={readOnlyReason}
           data-testid="block-time-btn"
         >
           <Ban className="h-4 w-4 mr-1" />

@@ -4,6 +4,7 @@ import { validateBody, updateProductCategorySchema } from "@/lib/api-validation"
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { productCategories, products } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/product-categories/[id] - Get a single category with product count
@@ -78,6 +79,8 @@ export async function PUT(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
     const body = await request.json();
@@ -170,6 +173,8 @@ export async function DELETE(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
 

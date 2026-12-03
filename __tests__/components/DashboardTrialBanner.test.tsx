@@ -5,11 +5,25 @@
  */
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DashboardTrialBanner } from "@/components/dashboard/dashboard-trial-banner";
+import { DashboardReadOnlyBanner, DashboardTrialBanner } from "@/components/dashboard/dashboard-trial-banner";
 import { TRIAL_TONES, trialTone } from "@/components/subscription/trial-tone";
+import {
+  READ_ONLY_BANNER_TEXT,
+  READ_ONLY_CONTACT_TEXT,
+  SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE,
+  TRIAL_ENDED_READ_ONLY_TITLE,
+} from "@/lib/salon-read-only";
+import type { SalonAccessState } from "@/lib/subscription-predicates";
+
+type SubscriptionStub = {
+  isTrialing: boolean;
+  trialDaysRemaining: number | null;
+  readOnly?: boolean;
+  accessState?: SalonAccessState | null;
+};
 
 const hoisted = vi.hoisted(() => ({
-  subscription: { isTrialing: true, trialDaysRemaining: 9 as number | null },
+  subscription: { isTrialing: true, trialDaysRemaining: 9 } as SubscriptionStub,
 }));
 
 vi.mock("@/hooks/use-subscription", () => ({
@@ -72,5 +86,52 @@ describe("DashboardTrialBanner — wygląd", () => {
   it("trialTone wybiera ton po fladze isNearEnd", () => {
     expect(trialTone(false)).toBe(TRIAL_TONES.normal);
     expect(trialTone(true)).toBe(TRIAL_TONES.nearEnd);
+  });
+});
+
+describe("Tryb tylko do odczytu (D2) — baner panelu", () => {
+  it("okres próbny po terminie: odliczanie milknie (zamiast „kończy się za 0 dni”)", () => {
+    hoisted.subscription = { isTrialing: true, trialDaysRemaining: 0, readOnly: true, accessState: "expired" };
+    const { container } = render(<DashboardTrialBanner />);
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByText(/za 0 dni/)).toBeNull();
+  });
+
+  it("okres próbny po terminie: baner „Okres próbny zakończony – panel w trybie tylko do odczytu”", () => {
+    hoisted.subscription = { isTrialing: true, trialDaysRemaining: 0, readOnly: true, accessState: "expired" };
+    render(<DashboardReadOnlyBanner />);
+
+    const banner = screen.getByTestId("dashboard-read-only-banner");
+    expect(banner).toHaveAttribute("role", "status");
+    expect(screen.getByText(TRIAL_ENDED_READ_ONLY_TITLE)).toBeInTheDocument();
+    expect(TRIAL_ENDED_READ_ONLY_TITLE).toBe("Okres próbny zakończony – panel w trybie tylko do odczytu");
+    // Zakup zamknięty (prawdziwa flaga): kontakt zamiast wezwania do zakupu.
+    expect(banner).toHaveTextContent(`${READ_ONLY_BANNER_TEXT} ${READ_ONLY_CONTACT_TEXT}`);
+    expect(screen.getByRole("link", { name: /Szczegóły/ })).toHaveAttribute("href", "/dashboard/subscription");
+    expect(banner.outerHTML).not.toMatch(RAW_PALETTE);
+  });
+
+  it.each<[SalonAccessState | null]>([["canceled"], ["past_due"], ["none"], [null]])(
+    "subskrypcja nieaktywna (%s): tytuł o nieaktywnej subskrypcji",
+    (accessState) => {
+      hoisted.subscription = { isTrialing: false, trialDaysRemaining: null, readOnly: true, accessState };
+      render(<DashboardReadOnlyBanner />);
+
+      expect(screen.getByText(SUBSCRIPTION_INACTIVE_READ_ONLY_TITLE)).toBeInTheDocument();
+    },
+  );
+
+  it("pełny dostęp (także trwający okres próbny): brak banera tylko do odczytu", () => {
+    hoisted.subscription = { isTrialing: true, trialDaysRemaining: 5, readOnly: false, accessState: "trialing" };
+    const { container } = render(<DashboardReadOnlyBanner />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("odpowiedź bez pola readOnly (stara atrapa, błąd odczytu): brak banera", () => {
+    const { container } = render(<DashboardReadOnlyBanner />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

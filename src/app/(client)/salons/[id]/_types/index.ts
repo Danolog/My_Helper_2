@@ -54,6 +54,13 @@ export interface SalonDetail {
    * Opcjonalne: wpis cache katalogu sprzed tego pola go nie ma.
    */
   workingHours?: WorkingDay[];
+  /**
+   * Czy salon przyjmuje rezerwacje online (pełny dostęp wg subskrypcji; tryb
+   * tylko do odczytu, D2). `false` — strona salonu i rezerwacji pokazuje
+   * komunikat zamiast formularza. Brak pola (stara odpowiedź) = otwarte:
+   * odmowę przy zapisie i tak daje serwer.
+   */
+  onlineBookingOpen?: boolean;
 }
 
 export interface CategorizedServiceGroup {

@@ -16,6 +16,7 @@ import { checkPromotionApplicable, computePromoDiscount, type PromotionRejection
 import { strictRateLimit, apiRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getSalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, salons, services, timeBlocks, promoCodes, promotions } from "@/lib/schema";
 // #193: GET przez forSalon z salonu sesji; POST (publiczny booking, także
 // gość bez sesji) przez forSalon(salonId z żądania) — kontekst RLS salonu,
@@ -241,6 +242,12 @@ export async function POST(request: Request) {
     if (!isStaff && isDemoSalon(salonId)) {
       return NextResponse.json(demoSalonRefusal(), { status: 409 });
     }
+
+    // Salon bez pełnego dostępu (koniec okresu próbnego, nieaktywna
+    // subskrypcja): panel tylko do odczytu, rezerwacje online wstrzymane (D2).
+    // Gość i klientka portalu dostają neutralny komunikat, personel — powód.
+    const salonReadOnly = await requireWritableSalon(salonId, isStaff ? "staff" : "public");
+    if (salonReadOnly) return salonReadOnly;
 
     // bookedByUserId WYLACZNIE z sesji (null dla goscia). Wartosc z body jest
     // ignorowana: pozwalala przypisac wizyte do cudzego konta (portal klienta,

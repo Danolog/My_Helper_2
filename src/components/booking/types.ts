@@ -53,6 +53,12 @@ export interface SalonDetail {
   categories: ServiceCategory[];
   employees: EmployeeProfile[];
   averageRating: number | null;
+  /**
+   * Czy salon przyjmuje rezerwacje online (GET /api/salons/[id]; tryb tylko
+   * do odczytu, D2). `false` — strona rezerwacji pokazuje komunikat zamiast
+   * kroków. Brak pola = otwarte: odmowę przy zapisie i tak daje serwer.
+   */
+  onlineBookingOpen?: boolean;
 }
 
 export interface AssignedEmployee {

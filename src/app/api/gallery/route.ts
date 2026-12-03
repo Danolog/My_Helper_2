@@ -5,6 +5,7 @@ import { createGalleryPhotoSchema } from "@/lib/api-validation";
 import { hasGalleryUrlConflict } from "@/lib/gallery-files";
 import { logger } from "@/lib/logger";
 import { getSalonContext, hasFeatureAccess } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { galleryPhotos, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -112,6 +113,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     if (
       (ctx.role === "receptionist" &&
         !(await hasFeatureAccess(ctx, "gallery-manage"))) ||

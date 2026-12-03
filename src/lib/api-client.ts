@@ -6,6 +6,9 @@
  *        `mutationFetch(url, { method: "POST", ... })`
  */
 
+import { toast } from "sonner";
+import { SALON_READ_ONLY_CODE, isSalonReadOnlyBody } from "@/lib/salon-read-only";
+
 const CSRF_TOKEN_COOKIE = "csrf-token";
 const CSRF_HEADER = "x-csrf-token";
 
@@ -28,5 +31,25 @@ export async function mutationFetch(
       headers.set(CSRF_HEADER, token);
     }
   }
-  return fetch(url, { ...options, headers });
+  const response = await fetch(url, { ...options, headers });
+  if (response.status === 403) await notifySalonReadOnly(response);
+  return response;
+}
+
+/**
+ * Odmowa 403 `SALON_READ_ONLY` (panel tylko do odczytu, decyzja D2): jeden
+ * komunikat serwera w toaście, niezależnie od tego, czy wołający pokazuje
+ * `error` z odpowiedzi — część formularzy pokazuje tylko ogólny błąd zapisu.
+ * Czyta kopię odpowiedzi, więc wołający dalej może zrobić `res.json()`.
+ * Stały `id` toastu: kilka odmów naraz to jeden toast.
+ */
+async function notifySalonReadOnly(response: Response): Promise<void> {
+  try {
+    const body: unknown = await response.clone().json();
+    if (isSalonReadOnlyBody(body)) {
+      toast.error(body.error, { id: SALON_READ_ONLY_CODE });
+    }
+  } catch {
+    // Treść nie-JSON albo już przeczytana: zwykła odmowa 403, bez toastu.
+  }
 }

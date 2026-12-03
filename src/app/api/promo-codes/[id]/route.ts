@@ -5,6 +5,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { isPromotionTypeFrozen } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { promoCodes, promotions } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/promo-codes/:id - Get a single promo code with joined promotion data
@@ -77,6 +78,8 @@ export async function PUT(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
     const body = await request.json();
@@ -228,6 +231,8 @@ export async function DELETE(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const { id } = await params;
 

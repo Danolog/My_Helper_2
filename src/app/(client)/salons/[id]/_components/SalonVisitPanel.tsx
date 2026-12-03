@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
 import { HEADING_FONT_CLASS } from "../_lib/salon-profile";
 import type { SalonDetail } from "../_types";
 
@@ -56,13 +57,25 @@ export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
         ))}
       </ol>
 
-      <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0">
-        <Button asChild size="lg" className="w-full text-base">
-          <Link href={`/salons/${salon.id}/book`} data-testid="salon-book-cta">
-            Zarezerwuj wizytę
-          </Link>
-        </Button>
-      </div>
+      {/* Salon w trybie tylko do odczytu (D2): rezerwacje online wstrzymane —
+          komunikat zamiast przycisku; kontakt do salonu zostaje niżej. */}
+      {salon.onlineBookingOpen === false ? (
+        <p
+          role="status"
+          className="mt-5 rounded-lg border bg-muted px-4 py-3 text-sm"
+          data-testid="salon-booking-unavailable"
+        >
+          {ONLINE_BOOKING_UNAVAILABLE_MESSAGE}
+        </p>
+      ) : (
+        <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0">
+          <Button asChild size="lg" className="w-full text-base">
+            <Link href={`/salons/${salon.id}/book`} data-testid="salon-book-cta">
+              Zarezerwuj wizytę
+            </Link>
+          </Button>
+        </div>
+      )}
 
       {contact.length > 0 && (
         <dl className="mt-5 text-sm" data-testid="salon-contact">

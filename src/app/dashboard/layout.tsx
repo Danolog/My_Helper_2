@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
+import { DashboardReadOnlyBanner } from "@/components/dashboard/dashboard-trial-banner";
 import { DashboardBottomNav } from "@/components/dashboard/dashboard-bottom-nav";
 import { DashboardBreadcrumbs } from "@/components/dashboard/dashboard-breadcrumbs";
 import { DashboardSidebar, DashboardMobileHeader } from "@/components/dashboard/dashboard-sidebar";
@@ -65,6 +66,8 @@ export default async function DashboardLayout({
             <DashboardMobileHeader />
             {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
             {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
+            {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
+            {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
             <DashboardBreadcrumbs />
             {children}
           </div>

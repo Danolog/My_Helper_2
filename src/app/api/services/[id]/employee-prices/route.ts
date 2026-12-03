@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { parseBody, employeePriceSchema } from "@/lib/api-validation";
 import { getSalonContext } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employeeServicePrices, employees, serviceVariants, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -124,6 +125,8 @@ export const POST = withApiHandler(
     const owner = await requireOwnerSalonId(OWNER_ONLY_MESSAGE);
     if (owner.response) return owner.response;
     const salonId = owner.salonId;
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     // Walidacja celowo w handlerze (po sprawdzeniu salonu i roli) — jak dotąd.
@@ -262,6 +265,8 @@ export const DELETE = withApiHandler(
     const owner = await requireOwnerSalonId(OWNER_ONLY_MESSAGE);
     if (owner.response) return owner.response;
     const salonId = owner.salonId;
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     const { searchParams } = new URL(request.url);

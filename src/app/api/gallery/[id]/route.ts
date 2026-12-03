@@ -9,6 +9,7 @@ import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { getSalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { galleryPhotos, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -107,6 +108,8 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const salonId = ctx.salonId;
     const repo = forSalon(salonId);
@@ -294,6 +297,8 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const salonId = ctx.salonId;
     const repo = forSalon(salonId);

@@ -288,6 +288,19 @@ function chainMock(result: unknown[] = []) {
   return chain;
 }
 
+// Tryb tylko do odczytu (D2): prawdziwa bramka requireWritableSalon (setup.ts
+// podmienia ją na „pełny dostęp”) na atrapie stanu dostępu salonu. Domyślnie
+// okres próbny przed terminem — pozostałe scenariusze zapisu bez zmian.
+const FUTURE_TRIAL_END = new Date("2099-01-01T00:00:00Z");
+const TRIAL_ACCESS: SalonAccess = { state: "trialing", mode: "full", planSlug: "basic", until: FUTURE_TRIAL_END };
+const EXPIRED_TRIAL_ACCESS: SalonAccess = { state: "expired", mode: "read_only", planSlug: null, until: null };
+const mockGetSalonAccess = vi.fn(async (_salonId: string): Promise<SalonAccess> => TRIAL_ACCESS);
+vi.mock("@/lib/subscription", async (orig) => ({
+  ...(await orig<typeof import("@/lib/subscription")>()),
+  getSalonAccess: (salonId: string) => mockGetSalonAccess(salonId),
+}));
+vi.mock("@/lib/salon-write-access", async () => vi.importActual("@/lib/salon-write-access"));
+
 // -------------------------------------------------------
 // Import route handlers AFTER mocks are set up
 // -------------------------------------------------------
@@ -306,6 +319,8 @@ import { GET as listAppointments, POST as createAppointment } from "@/app/api/ap
 import { getSalonContext } from "@/lib/salon-context";
 import { salonCancelToast } from "@/components/appointments/cancel-appointment-texts";
 import { forSalon } from "@/lib/server/repository";
+import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE, SALON_READ_ONLY_CODE, TRIAL_ENDED_READ_ONLY_TITLE } from "@/lib/salon-read-only";
+import type { SalonAccess } from "@/lib/subscription-predicates";
 const mockGetSalonContext = vi.mocked(getSalonContext);
 
 // Konteksty ról (Faza 3) — owner odtwarza dawne zachowanie getUserSalonId.
@@ -3622,6 +3637,134 @@ describe("POST /api/appointments — blokada rezerwacji online", () => {
 
     expect(res.status).toBe(500);
     expect(mockDbInsert).not.toHaveBeenCalled();
+  });
+});
+
+// -------------------------------------------------------
+// Tryb tylko do odczytu (decyzja D2, scenariusz 4.1 z 03.12): po końcu okresu
+// próbnego salon nie tworzy wizyt w panelu, a rezerwacje online są wstrzymane.
+// Prawdziwa bramka requireWritableSalon, atrapa stanu dostępu (getSalonAccess).
+// -------------------------------------------------------
+
+describe("POST /api/appointments — salon tylko do odczytu po okresie próbnym (D2)", () => {
+  const body = (extra: Record<string, unknown> = {}) => ({
+    salonId: TEST_IDS.SALON_UUID,
+    employeeId: TEST_IDS.EMPLOYEE_UUID,
+    serviceId: TEST_IDS.SERVICE_UUID,
+    startTime: "2026-04-01T10:00:00Z",
+    endTime: "2026-04-01T11:00:00Z",
+    ...extra,
+  });
+  const post = (extra?: Record<string, unknown>) =>
+    createAppointment(
+      createMockRequest("http://localhost:3000/api/appointments", { method: "POST", body: body(extra) })
+    );
+  const arrangeInsert = () => {
+    mockDbSelect.mockReturnValueOnce(chainMock([])).mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValue(chainMock([makeAppointment()]));
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    mockDbInsert.mockReset();
+  });
+
+  afterEach(() => {
+    mockGetSalonContext.mockReset();
+    mockGetSalonContext.mockResolvedValue(OWNER_CTX);
+  });
+
+  it("personel (właściciel) po końcu okresu próbnego → 403 SALON_READ_ONLY z powodem, bez zapisu", async () => {
+    mockGetSalonAccess.mockResolvedValueOnce(EXPIRED_TRIAL_ACCESS);
+
+    const res = await post({ clientId: TEST_IDS.CLIENT_UUID });
+    const { status, body: json } = await parseResponse<{ code: string; error: string }>(res);
+
+    expect(status).toBe(403);
+    expect(json.code).toBe(SALON_READ_ONLY_CODE);
+    expect(json.error.startsWith(TRIAL_ENDED_READ_ONLY_TITLE)).toBe(true);
+    expect(mockGetSalonAccess).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+    expect(mockDbInsert).not.toHaveBeenCalled();
+    expect(mockSendBookingSms).not.toHaveBeenCalled();
+  });
+
+  it("gość (rezerwacja online) po końcu okresu próbnego → 403 z neutralnym komunikatem, przed zadatkiem i zapisem", async () => {
+    const { getOptionalSession } = await import("@/lib/session");
+    vi.mocked(getOptionalSession).mockResolvedValueOnce(null);
+    mockGetSalonContext.mockResolvedValueOnce(null);
+    mockGetSalonAccess.mockResolvedValueOnce(EXPIRED_TRIAL_ACCESS);
+
+    const res = await post({ guestName: "Jan Kowalski", guestPhone: "600 700 800" });
+    const { status, body: json } = await parseResponse<{ code: string; error: string }>(res);
+
+    expect(status).toBe(403);
+    expect(json).toMatchObject({ code: SALON_READ_ONLY_CODE, error: ONLINE_BOOKING_UNAVAILABLE_MESSAGE });
+    expect(mockDepositGuard).not.toHaveBeenCalled();
+    expect(mockBlockResponse).not.toHaveBeenCalled();
+    expect(mockDbInsert).not.toHaveBeenCalled();
+  });
+
+  it("zalogowana klientka portalu po końcu okresu próbnego → 403, bez zapisu", async () => {
+    mockGetSalonContext.mockResolvedValueOnce(null);
+    mockGetSalonAccess.mockResolvedValueOnce(EXPIRED_TRIAL_ACCESS);
+
+    const res = await post();
+
+    expect(res.status).toBe(403);
+    expect((await parseResponse<{ error: string }>(res)).body.error).toBe(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(mockDbInsert).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu subskrypcji → 403 (fail-closed), bez zapisu", async () => {
+    mockGetSalonAccess.mockRejectedValueOnce(new Error("connection refused"));
+
+    const res = await post({ clientId: TEST_IDS.CLIENT_UUID });
+
+    expect(res.status).toBe(403);
+    expect(mockDbInsert).not.toHaveBeenCalled();
+  });
+
+  it("personel w trwającym okresie próbnym → 201", async () => {
+    arrangeInsert();
+
+    const res = await post({ clientId: TEST_IDS.CLIENT_UUID });
+
+    expect(res.status).toBe(201);
+    expect(mockGetSalonAccess).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+  });
+
+  it("klientka portalu w trwającym okresie próbnym salonu → 201", async () => {
+    mockGetSalonContext.mockResolvedValueOnce(null);
+    arrangeInsert();
+
+    const res = await post();
+
+    expect(res.status).toBe(201);
+  });
+});
+
+describe("PUT /api/appointments/[id] — salon tylko do odczytu (D2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    mockDbUpdate.mockReset();
+  });
+
+  it("przeniesienie wizyty po końcu okresu próbnego → 403 SALON_READ_ONLY, bez zapisu", async () => {
+    mockGetSalonAccess.mockResolvedValueOnce(EXPIRED_TRIAL_ACCESS);
+
+    const res = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, {
+        method: "PUT",
+        body: { startTime: "2026-04-01T12:00:00Z", endTime: "2026-04-01T13:00:00Z" },
+      }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+
+    expect(res.status).toBe(403);
+    expect((await parseResponse<{ code: string }>(res)).body.code).toBe(SALON_READ_ONLY_CODE);
+    expect(mockDbUpdate).not.toHaveBeenCalled();
   });
 });
 

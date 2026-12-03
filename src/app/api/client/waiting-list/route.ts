@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import {
   waitingList,
   clients,
@@ -169,6 +170,8 @@ export async function POST(request: Request) {
     if (isDemoSalon(salon.id)) {
       return NextResponse.json(demoSalonRefusal(), { status: 409 });
     }
+    const salonReadOnly = await requireWritableSalon(salon.id, "public");
+    if (salonReadOnly) return salonReadOnly;
 
     // Zablokowany klient nie dołącza do listy: oferta z listy tworzy nową
     // wizytę, czyli rezerwację online. To samo sprawdzenie, ten sam 403 i

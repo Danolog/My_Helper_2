@@ -5,6 +5,7 @@ import { validateBody, reviewRespondSchema } from "@/lib/api-validation";
 import { auth } from "@/lib/auth";
 import { getUserSalon } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { reviews } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { forSalon } from "@/lib/server/repository";
@@ -48,6 +49,9 @@ const saveResponse = withApiHandler(
         { status: 403 }
       );
     }
+
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Find the review and verify it belongs to the owner's salon
     const review = await forSalon(salon.id).findOne(reviews, reviewId);
@@ -103,6 +107,9 @@ const removeResponse = withApiHandler(
         { status: 403 }
       );
     }
+
+    const salonReadOnly = await requireWritableSalon(salon.id);
+    if (salonReadOnly) return salonReadOnly;
 
     // Find the review and verify it belongs to the owner's salon
     const review = await forSalon(salon.id).findOne(reviews, reviewId);

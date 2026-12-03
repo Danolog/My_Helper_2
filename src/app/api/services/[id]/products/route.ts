@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, serviceProductLinkSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { serviceProducts, products, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
@@ -80,6 +81,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     // Walidacja celowo w handlerze (po sprawdzeniu salonu) — jak dotąd.
@@ -179,6 +182,8 @@ export const DELETE = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const serviceId = params.id!; // segment [id] zawsze obecny (noUncheckedIndexedAccess)
     const { searchParams } = new URL(request.url);

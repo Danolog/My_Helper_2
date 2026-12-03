@@ -5,6 +5,7 @@ import { validateBody, createTimeBlockSchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { getSalonContext } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { timeBlocks, employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/time-blocks?employeeId=xxx&startDate=xxx&endDate=xxx
@@ -97,6 +98,8 @@ export const POST = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     if (ctx.role === "receptionist") {
       return NextResponse.json(
         { success: false, error: "Brak uprawnień" },
@@ -195,6 +198,8 @@ export const DELETE = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(ctx.salonId);
+    if (salonReadOnly) return salonReadOnly;
     if (ctx.role === "receptionist") {
       return NextResponse.json(
         { success: false, error: "Brak uprawnień" },

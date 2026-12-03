@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { validateBody, updateEmployeeSchema } from "@/lib/api-validation";
 import { getUserSalonId } from "@/lib/get-user-salon";
+import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees, employeeServices } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 // GET /api/employees/[id] - Get single employee with assigned services
@@ -66,6 +67,8 @@ export const PUT = withApiHandler(
         { status: 404 }
       );
     }
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
 
     const id = params.id!; // segment [id] zawsze obecny w trasie dynamicznej
     // Walidacja pozostaje w handlerze (nie w opcji schema): oryginalna
