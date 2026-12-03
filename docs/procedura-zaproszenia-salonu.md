@@ -78,7 +78,8 @@ Blok obejmuje:
   prawdziwego klienta).
 
 Sam blok przechodzi pełną recenzję przed uruchomieniem. **Bloku nie ma =
-pierwszego zaproszenia nie wysyłamy.**
+pierwszego zaproszenia nie wysyłamy.** Blok, próba na klonie i kolejność
+kroków: `docs/runbook-usuniecie-danych-testowych.md`.
 
 Dowód: wynik bloku (liczby usuniętych wierszy) w prywatnym systemie zadań
 oraz niezależny odczyt kontrolny właściciela po bloku (połączenie jak
