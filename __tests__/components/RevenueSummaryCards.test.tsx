@@ -52,13 +52,26 @@ function reportData(overrides: Partial<ReportData> = {}): ReportData {
   };
 }
 
+/** Twarda (U+00A0) i wąska twarda (U+202F) spacja z Intl → zwykła spacja. */
+function normalizeSpaces(text: string): string {
+  return text.replace(/[\u00a0\u202f]/g, " ");
+}
+
 /** Wiersze tabeli metod (bez nagłówka) jako teksty komórek. */
 function methodRows(): string[][] {
   // jedyna tabela w komponencie to tabela metod
   return within(screen.getByRole("table"))
     .getAllByRole("row")
     .slice(1)
-    .map((tr) => within(tr).getAllByRole("cell").map((td) => td.textContent ?? ""));
+    .map((tr) => within(tr).getAllByRole("cell").map((td) => normalizeSpaces(td.textContent ?? "")));
+}
+
+/** Tekst wartości karty podsumowania o danym tytule. */
+function cardValue(title: string): string {
+  // CardTitle (h3) → CardHeader → Card
+  const card = screen.getByRole("heading", { level: 3, name: title }).parentElement?.parentElement;
+  expect(card, `karta ${title}`).toBeTruthy();
+  return normalizeSpaces(within(card as HTMLElement).getByText(/zł|—/).textContent ?? "");
 }
 
 describe("SummaryCards — karty i karta metod płatności", () => {
@@ -84,10 +97,10 @@ describe("SummaryCards — karty i karta metod płatności", () => {
   it("grupa „Bez zapisu płatności” z wizytami: 4 wiersze i oba zdania dosłownie", () => {
     render(<SummaryCards reportData={reportData({ byPaymentMethod: methods(1) })} />);
     expect(methodRows()).toEqual([
-      ["Gotówka", "2", "80.00 PLN", "40.0%"],
-      ["Karta", "1", "60.00 PLN", "30.0%"],
-      ["BLIK", "1", "20.00 PLN", "10.0%"],
-      ["Bez zapisu płatności", "1", "40.00 PLN", "20.0%"],
+      ["Gotówka", "2", "80,00 zł", "40.0%"],
+      ["Karta", "1", "60,00 zł", "30.0%"],
+      ["BLIK", "1", "20,00 zł", "10.0%"],
+      ["Bez zapisu płatności", "1", "40,00 zł", "20.0%"],
     ]);
     expect(screen.getByText(REVENUE_SOURCE_NOTE)).toBeInTheDocument();
     expect(screen.getByText(SOURCE_NOTE_LITERAL)).toBeInTheDocument();
@@ -107,12 +120,37 @@ describe("SummaryCards — karty i karta metod płatności", () => {
     const zero: PaymentMethodBreakdown[] = methods(0).map((r) => ({ ...r, count: 0, revenue: "0.00", share: "0.0" }));
     render(<SummaryCards reportData={reportData({ byPaymentMethod: zero })} />);
     expect(methodRows()).toEqual([
-      ["Gotówka", "0", "0.00 PLN", "0.0%"],
-      ["Karta", "0", "0.00 PLN", "0.0%"],
-      ["BLIK", "0", "0.00 PLN", "0.0%"],
+      ["Gotówka", "0", "0,00 zł", "0.0%"],
+      ["Karta", "0", "0,00 zł", "0.0%"],
+      ["BLIK", "0", "0,00 zł", "0.0%"],
     ]);
     expect(screen.getByText(SOURCE_NOTE_LITERAL)).toBeInTheDocument();
     expect(screen.queryByText(NO_RECORD_NOTE_LITERAL)).not.toBeInTheDocument();
+  });
+
+  it("karty: kwoty w złotych z separatorem tysięcy, bez „PLN”", () => {
+    render(
+      <SummaryCards
+        reportData={reportData({
+          summary: {
+            totalRevenue: "32640.00",
+            totalAppointments: 233,
+            avgRevenuePerAppointment: "140.08",
+            totalDiscount: "1250.5",
+          },
+        })}
+      />
+    );
+    expect(cardValue("Całkowity przychód")).toBe("32 640,00 zł");
+    expect(cardValue("Średni przychód / wizytę")).toBe("140,08 zł");
+    expect(cardValue("Zniżki")).toBe("1 250,50 zł");
+    expect(screen.queryByText(/PLN/)).not.toBeInTheDocument();
+  });
+
+  it("karta przychodu: ikona banknotu zamiast dolara", () => {
+    const { container } = render(<SummaryCards reportData={reportData()} />);
+    expect(container.querySelector(".lucide-banknote")).not.toBeNull();
+    expect(container.querySelector(".lucide-dollar-sign")).toBeNull();
   });
 });
 

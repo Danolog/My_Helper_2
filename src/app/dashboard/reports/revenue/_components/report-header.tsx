@@ -1,8 +1,8 @@
 "use client";
 
 import {
+  Banknote,
   Download,
-  DollarSign,
   FileText,
   FileSpreadsheet,
 } from "lucide-react";
@@ -32,7 +32,7 @@ export function ReportHeader({
       <div className="flex items-center gap-4 mb-6">
         <div className="flex-1">
           <h1 className="text-2xl font-bold flex items-center gap-2">
-            <DollarSign className="h-6 w-6 text-success" />
+            <Banknote className="h-6 w-6 text-success" />
             Raport przychodów
           </h1>
           <p className="text-muted-foreground text-sm">
