@@ -12,6 +12,13 @@ import {
 } from "@/components/ui/select";
 import type { CalendarView, Employee } from "@/types/calendar";
 
+/** Podpowiedź pod tytułem kalendarza, gdy terminy można zmieniać przeciągnięciem. */
+export const CALENDAR_DRAG_HINT = "Przeciągnij wizytę, aby zmienić jej termin";
+
+/** Podpowiedź w trybie tylko do odczytu (D2): przeciąganie wizyt wyłączone. */
+export const CALENDAR_READ_ONLY_HINT =
+  "Tryb tylko do odczytu – możesz przeglądać wizyty, ale nie zmienisz ich terminów";
+
 interface CalendarToolbarProps {
   currentView: CalendarView;
   colorMode: "status" | "employee";
@@ -55,8 +62,8 @@ export function CalendarToolbar({
         <Calendar className="w-8 h-8 text-primary" />
         <div>
           <h1 className="text-2xl font-bold">Kalendarz</h1>
-          <p className="text-muted-foreground text-sm">
-            Przeciągnij wizytę, aby zmienić jej termin
+          <p className="text-muted-foreground text-sm" data-testid="calendar-hint">
+            {readOnly ? CALENDAR_READ_ONLY_HINT : CALENDAR_DRAG_HINT}
           </p>
         </div>
       </div>

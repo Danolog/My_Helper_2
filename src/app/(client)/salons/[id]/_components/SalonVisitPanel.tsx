@@ -24,9 +24,13 @@ export const VISIT_STEPS = [
  * położenie), więc czytnik ekranu i testy E2E widzą jeden link „Zarezerwuj wizytę”.
  */
 export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
+  // Salon w trybie tylko do odczytu (D2): rezerwacje online wstrzymane.
+  const bookingClosed = salon.onlineBookingOpen === false;
+  const phoneHref = salon.phone ? `tel:${salon.phone.replace(/[^\d+]/g, "")}` : null;
   const contact = [
     salon.address ? { label: "Adres", value: salon.address, href: null } : null,
-    salon.phone ? { label: "Telefon", value: salon.phone, href: `tel:${salon.phone.replace(/[^\d+]/g, "")}` } : null,
+    // Przy wstrzymanych rezerwacjach telefon stoi przy komunikacie, więc nie powtarzamy go w kontakcie.
+    salon.phone && !bookingClosed ? { label: "Telefon", value: salon.phone, href: phoneHref } : null,
     salon.email ? { label: "E-mail", value: salon.email, href: `mailto:${salon.email}` } : null,
   ].filter((item) => item !== null);
 
@@ -40,33 +44,44 @@ export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
         Twoja wizyta
       </h2>
 
-      <ol className="mt-4 space-y-3">
-        {VISIT_STEPS.map((step, index) => (
-          <li key={step.title} className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground tabular-nums"
-            >
-              {index + 1}
-            </span>
-            <span>
-              <span className="block font-semibold">{step.title}</span>
-              <span className="block text-sm text-muted-foreground">{step.hint}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      {/* Kroki rezerwacji tylko, gdy salon przyjmuje rezerwacje online. */}
+      {!bookingClosed && (
+        <ol className="mt-4 space-y-3" data-testid="salon-visit-steps">
+          {VISIT_STEPS.map((step, index) => (
+            <li key={step.title} className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-sm font-bold text-secondary-foreground tabular-nums"
+              >
+                {index + 1}
+              </span>
+              <span>
+                <span className="block font-semibold">{step.title}</span>
+                <span className="block text-sm text-muted-foreground">{step.hint}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
 
-      {/* Salon w trybie tylko do odczytu (D2): rezerwacje online wstrzymane —
-          komunikat zamiast przycisku; kontakt do salonu zostaje niżej. */}
-      {salon.onlineBookingOpen === false ? (
-        <p
+      {/* Salon w trybie tylko do odczytu (D2): komunikat zamiast kroków i przycisku,
+          z telefonem salonu, jeśli go podał; reszta kontaktu zostaje niżej. */}
+      {bookingClosed ? (
+        <div
           role="status"
-          className="mt-5 rounded-lg border bg-muted px-4 py-3 text-sm"
+          className="mt-4 rounded-lg border bg-muted px-4 py-3 text-sm"
           data-testid="salon-booking-unavailable"
         >
-          {ONLINE_BOOKING_UNAVAILABLE_MESSAGE}
-        </p>
+          <p>{ONLINE_BOOKING_UNAVAILABLE_MESSAGE}</p>
+          {salon.phone && phoneHref && (
+            <p className="mt-2" data-testid="salon-booking-unavailable-phone">
+              Telefon:{" "}
+              <a href={phoneHref} className="font-semibold underline-offset-4 hover:underline">
+                {salon.phone}
+              </a>
+            </p>
+          )}
+        </div>
       ) : (
         <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0">
           <Button asChild size="lg" className="w-full text-base">

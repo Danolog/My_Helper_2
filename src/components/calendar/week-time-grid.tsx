@@ -36,6 +36,8 @@ interface WeekTimeGridProps {
   onDragEnd?: () => void;
   onDrop?: (employeeId: string, time: Date) => void;
   draggedEvent?: CalendarEvent | null;
+  /** Read-only salon panel (D2): visits cannot be dragged (the server refuses a reschedule anyway). */
+  dragDisabled?: boolean | undefined;
   startHour?: number;
   endHour?: number;
   slotDuration?: number;
@@ -64,6 +66,7 @@ export function WeekTimeGrid({
   onDragEnd = noopDragEnd,
   onDrop,
   draggedEvent = null,
+  dragDisabled = false,
   startHour = 8,
   endHour = 20,
   slotDuration = 30,
@@ -517,6 +520,7 @@ export function WeekTimeGrid({
                       {...(onEventCancel ? { onCancel: onEventCancel } : {})}
                       {...(onEventComplete ? { onComplete: onEventComplete } : {})}
                       colorMode={colorMode}
+                      dragDisabled={dragDisabled}
                     />
                   </div>
                 );

@@ -131,10 +131,11 @@ interface PageOptions {
   view: CalendarView;
   events?: CalendarEvent[];
   timeBlocks?: TimeBlock[];
+  readOnly?: boolean;
 }
 
 /** Siatka ze stanem strony z useCalendarNavigation, podpięta jak w page.tsx. */
-function CalendarPage({ view, events = [ewaVisit, martaVisit], timeBlocks = [] }: PageOptions) {
+function CalendarPage({ view, events = [ewaVisit, martaVisit], timeBlocks = [], readOnly = false }: PageOptions) {
   const state = useCalendarNavigation();
   useEffect(() => {
     page.nav = state;
@@ -162,6 +163,7 @@ function CalendarPage({ view, events = [ewaVisit, martaVisit], timeBlocks = [] }
       onSlotClick={state.handleSlotClick}
       mobileEmployeeId={state.mobileEmployeeId}
       onMobileEmployeeChange={state.setMobileEmployeeId}
+      readOnly={readOnly}
     />
   );
 }
@@ -537,6 +539,43 @@ describe("Dotyk — bez udawanego przeciągania", () => {
     expect(nav().draggedEvent).toBeNull();
     expect(source.className).not.toMatch(/opacity-50/);
     expect(daySlot(container, marta.id, "2026-03-03T14:00:00")).toHaveAttribute("data-quick-add", "true");
+  });
+});
+
+describe("Panel tylko do odczytu (D2) — przeciąganie wyłączone", () => {
+  it.each(["day", "week"] as const)("widok %s: karta nie jest przeciągalna, upuszczenie nie otwiera okna", (view) => {
+    const { container } = render(<CalendarPage view={view} readOnly />);
+    const source = card(container, ewaVisit.id);
+    expect(source).not.toHaveAttribute("draggable", "true");
+    expect(source.className).not.toMatch(/cursor-grab/);
+
+    const target =
+      view === "day"
+        ? daySlot(container, marta.id, "2026-03-03T14:00:00")
+        : weekSlot(container, "2026-03-03T14:00:00");
+    const { dropAllowed } = dragAndDrop(source, target);
+
+    expect(dropAllowed).toBe(false);
+    expect(nav().draggedEvent).toBeNull();
+    expect(nav().rescheduleDialogOpen).toBe(false);
+    expect(nav().pendingReschedule).toBeNull();
+  });
+
+  it("kliknięcie karty nadal otwiera szczegóły wizyty", () => {
+    const onClick = vi.fn();
+    const noop = vi.fn();
+    render(
+      <CalendarEventComponent event={ewaVisit} onDragStart={noop} onDragEnd={noop} onClick={onClick} dragDisabled />
+    );
+    const el = screen.getByRole("button", { name: /Wizyta ewa-10/ });
+    expect(el).not.toHaveAttribute("draggable", "true");
+    fireEvent.click(el);
+    expect(onClick).toHaveBeenCalledWith(ewaVisit);
+  });
+
+  it("bez trybu tylko do odczytu karta zaplanowanej wizyty jest przeciągalna", () => {
+    const { container } = render(<CalendarPage view="day" />);
+    expect(card(container, ewaVisit.id)).toHaveAttribute("draggable", "true");
   });
 });
 
