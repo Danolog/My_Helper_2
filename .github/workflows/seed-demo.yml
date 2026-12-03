@@ -1,0 +1,109 @@
+# Seed salonu demo na produkcji (procedura: docs/runbook-salon-demo.md).
+#
+# Wyzwalany WYŁĄCZNIE ręcznie (workflow_dispatch), bez wejść i bez wyzwalaczy
+# push: zapis danych na prod. Pierwsze uruchomienie wymaga zgody właściciela,
+# a każde — zatwierdzenia środowiska production-gcp (wymagani recenzenci).
+#
+# Co robi: buduje obraz `seed-demo` (Dockerfile) z commita przebiegu na main,
+# sprawdza go jak obrazy wdrożenia, wypycha do Artifact Registry i uruchamia
+# infra/gcp/run-seed-demo.sh: kopia Cloud SQL na żądanie → Cloud Run Job
+# `myhelper-seed-demo` → --wait. Job zapisuje tylko salon demo i konto demo,
+# a przy jakiejkolwiek zmianie poza nimi wycofuje transakcję (kod ≠ 0).
+#
+# Logowanie do GCP przez Workload Identity Federation, bez kluczy JSON. Wszystkie
+# identyfikatory GCP i adres konta demo to zmienne środowiska production-gcp
+# (vars.*), nie sekrety; adres bazy i hasło konta demo żyją w Secret Manager i trafiają do Joba po nazwie.
+# Akcje przypięte do pełnego skrótu commita (łańcuch dostaw).
+name: Seed demo salon (Cloud Run Job)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ta sama grupa co wdrożenie: seed nie biegnie w trakcie migracji ani wdrożenia.
+concurrency:
+  group: deploy-cloud-run
+  cancel-in-progress: false
+
+jobs:
+  seed-demo:
+    name: Build, backup, seed demo salon
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+      contents: read
+    environment: production-gcp
+    runs-on: ubuntu-24.04 # amd64 — Cloud Run wymaga linux/amd64
+    timeout-minutes: 40
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      AR_REPO: ${{ vars.AR_REPO }}
+      RUNTIME_SA: ${{ vars.GCP_RUNTIME_SA }}
+      SQL_INSTANCE: ${{ vars.SQL_INSTANCE }}
+      DEMO_OWNER_EMAIL: ${{ vars.DEMO_OWNER_EMAIL }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+    steps:
+      - name: Check required production-gcp environment variables
+        env:
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+        run: |
+          missing=()
+          for v in GCP_WIF_PROVIDER GCP_DEPLOY_SA PROJECT_ID REGION AR_REPO RUNTIME_SA SQL_INSTANCE DEMO_OWNER_EMAIL; do
+            if [[ -z "${!v:-}" ]]; then missing+=("$v"); fi
+          done
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "::error::Missing production-gcp environment variables: ${missing[*]}"
+            exit 1
+          fi
+
+      # Bez `ref:` — checkout commita przebiegu (github.sha); pełna historia
+      # na potrzeby sprawdzenia przodka niżej.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Commit must be on origin/main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on origin/main — refusing to seed"
+            exit 1
+          fi
+
+      - name: Resolve image name
+        id: img
+        run: |
+          sha="$(git rev-parse HEAD)"
+          echo "seed_demo=${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/myhelper-seed-demo:${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Build seed-demo image (linux/amd64)
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: docker build --platform linux/amd64 --target seed-demo -t "$SEED_DEMO_IMAGE" .
+
+      - name: Verify built image (user, Env, history, .env files)
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: infra/gcp/verify-image.sh "$SEED_DEMO_IMAGE"
+
+      - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193 # v2.1.10
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a # v2.1.4
+
+      - name: Push image to Artifact Registry
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: |
+          gcloud --project="$PROJECT_ID" --quiet auth configure-docker "${REGION}-docker.pkg.dev"
+          docker push "$SEED_DEMO_IMAGE"
+
+      - name: Backup + seed demo salon (Cloud Run Job)
+        env:
+          SEED_DEMO_IMAGE: ${{ steps.img.outputs.seed_demo }}
+        run: infra/gcp/run-seed-demo.sh
