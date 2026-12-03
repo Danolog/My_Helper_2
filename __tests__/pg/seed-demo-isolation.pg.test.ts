@@ -5,7 +5,8 @@
  * Odcisk (liczba wierszy + skrót treści) wszystkich innych wierszy KAŻDEJ tabeli schematu
  * (`fingerprintOtherRows` z scripts/seed-demo-prod-guard.ts — ten sam, którego używa Job
  * produkcyjny) jest identyczny przed i po dwóch zapisach z różnych dni.
- * Ścieżka produkcyjna (`runIsolatedDemoWrite`): zgoda dla czystego zapisu, odmowa i ROLLBACK
+ * Ścieżka produkcyjna (`runIsolatedDemoWrite`): zgoda dla czystego zapisu (inwentarz bazy =
+ * zakresy odcisku), odmowa i ROLLBACK przy tabeli spoza listy, przy wyzwalaczu użytkownika,
  * przy cudzym właścicielu salonu demo, przy koncie demo z innym salonem i przy zapisie,
  * który zmienia cudzy wiersz.
  * Przy okazji: ponowny zapis jest idempotentny, a wiersze zależne od wizyt demo
@@ -216,10 +217,45 @@ describe.skipIf(!h)("seed demo (pg): nie zmienia innych salonów", () => {
   it("ścieżka produkcyjna (runIsolatedDemoWrite): czysty zapis przechodzi, inne salony bez zmian", async () => {
     const beforeRun = await fingerprint();
     const data = buildDemoSalonData(FIRST_REF);
-    const { result, checkedTables } = await runIsolatedDemoWrite(h!.db, (tx) => writeDemoSalonInTx(tx, data, OWNER));
+    const { result, checkedTables, fingerprintMs } = await runIsolatedDemoWrite(h!.db, (tx) => writeDemoSalonInTx(tx, data, OWNER));
     expect(result.appointments).toBe(data.appointments.length);
     expect(checkedTables).toBe(Object.keys(beforeRun).length);
+    expect(fingerprintMs).toBeGreaterThanOrEqual(0);
     expect(await fingerprint()).toEqual(beforeRun);
+  });
+
+  it("tabela spoza listy kontroli: odmowa z nazwą przed zapisem, baza bez zmian", async () => {
+    const probe = `it_t3_extra_probe_${RUN}`;
+    await h!.observer.unsafe(`CREATE TABLE public.${probe} (id int)`);
+    try {
+      const beforeRun = await fingerprint();
+      const write = vi.fn(async () => 0);
+      await expect(runIsolatedDemoWrite(h!.db, write)).rejects.toThrow(`tabele spoza kontroli odcisku: public.${probe}`);
+      expect(write).not.toHaveBeenCalled();
+      expect(await fingerprint()).toEqual(beforeRun);
+    } finally {
+      await h!.observer.unsafe(`DROP TABLE IF EXISTS public.${probe}`);
+    }
+  });
+
+  it("wyzwalacz użytkownika: odmowa z nazwą przed zapisem, baza bez zmian", async () => {
+    // Wyzwalacz na TRUNCATE z funkcją bez efektów: nie dotyka wierszy innych testów.
+    const fn = `it_t3_noop_fn_${RUN}`;
+    const trigger = `it_t3_noop_trg_${RUN}`;
+    await h!.observer.unsafe(`CREATE FUNCTION public.${fn}() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RETURN NULL; END $fn$`);
+    await h!.observer.unsafe(
+      `CREATE TRIGGER ${trigger} AFTER TRUNCATE ON public.auth_rate_limit FOR EACH STATEMENT EXECUTE FUNCTION public.${fn}()`,
+    );
+    try {
+      const beforeRun = await fingerprint();
+      const write = vi.fn(async () => 0);
+      await expect(runIsolatedDemoWrite(h!.db, write)).rejects.toThrow(`public.auth_rate_limit.${trigger}`);
+      expect(write).not.toHaveBeenCalled();
+      expect(await fingerprint()).toEqual(beforeRun);
+    } finally {
+      await h!.observer.unsafe(`DROP TRIGGER IF EXISTS ${trigger} ON public.auth_rate_limit`);
+      await h!.observer.unsafe(`DROP FUNCTION IF EXISTS public.${fn}()`);
+    }
   });
 
   it("zapis, który zmienia cudzy wiersz: odcisk się różni, ROLLBACK całości", async () => {

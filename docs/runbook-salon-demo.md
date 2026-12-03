@@ -10,12 +10,12 @@ Zapis robi Cloud Run Job `myhelper-seed-demo` uruchamiany z workflow
 strażniki: `scripts/seed-demo-prod-guard.ts`, uruchomienie: `infra/gcp/run-seed-demo.sh`.
 
 Identyfikatory projektu nie trafiają do repo: `<PROJECT_ID>` bierzesz z
-`gh variable get GCP_PROJECT_ID --repo Danolog/My_Helper_2`, region z `GCP_REGION`,
-instancję bazy z `SQL_INSTANCE`.
+`gh variable get GCP_PROJECT_ID --env production-gcp --repo Danolog/My_Helper_2`, region
+z `GCP_REGION`, instancję bazy z `SQL_INSTANCE` (zmienne środowiska `production-gcp`).
 
 ## Co robi jedno uruchomienie
 
-1. Workflow sprawdza zmienne repo, buduje obraz `seed-demo` z commita na `main`,
+1. Workflow sprawdza zmienne środowiska `production-gcp`, buduje obraz `seed-demo` z commita na `main`,
    sprawdza go (`infra/gcp/verify-image.sh`) i wypycha do Artifact Registry.
 2. `run-seed-demo.sh` robi kopię zapasową Cloud SQL na żądanie (opis `pre-seed-demo <sha>`).
 3. Aktualizuje Job do nowego obrazu i uruchamia go z `--wait`.
@@ -23,11 +23,14 @@ instancję bazy z `SQL_INSTANCE`.
    - odmawia, gdy cel nie jest jawną produkcją (`SEED_DEMO_TARGET=production`), połączenie
      nie idzie przez gniazdo `/cloudsql/…`, adres konta demo jest spoza dozwolonych domen
      albo hasło ma mniej niż 16 znaków;
+   - odmawia, gdy baza ma tabelę spoza listy kontroli (dozwolone tylko tabele z
+     `DEMO_ISOLATION_SCOPES` w `public` i `drizzle.__drizzle_migrations`), nie ma tabeli
+     z tej listy albo ma wyzwalacz użytkownika (mógłby pisać obok odcisku);
    - odmawia, gdy rola połączenia nie jest właścicielem tabel (Job używa sekretu
      `postgres-url`, tej samej roli co migracje);
    - odmawia, gdy salon o id demo istnieje i nie należy do konta demo, albo konto demo
      ma inny salon lub miejsce w personelu innego salonu;
-   - liczy odcisk (liczba + skrót treści) wierszy spoza demo w każdej tabeli schematu,
+   - liczy odcisk (liczba + skrót treści) wierszy spoza demo w każdej tabeli bazy,
      zapisuje salon demo, liczy odcisk ponownie. Różnica = ROLLBACK całego zapisu.
 
 Kod wyjścia 0 = COMMIT. Każdy inny = baza bez zmian (odmowa albo ROLLBACK).
@@ -44,16 +47,39 @@ Kod wyjścia 0 = COMMIT. Każdy inny = baza bez zmian (odmowa albo ROLLBACK).
      --member="serviceAccount:<RUNTIME_SA>" --role=roles/secretmanager.secretAccessor
    ```
 
-2. Zmienna repo `DEMO_OWNER_EMAIL` — adres konta demo (zasada niżej, LOW-R9):
+2. Zmienna środowiska `production-gcp` `DEMO_OWNER_EMAIL` — adres konta demo (zasada
+   niżej, LOW-R9):
 
    ```bash
-   gh variable set DEMO_OWNER_EMAIL --repo Danolog/My_Helper_2 --body '<adres>'
+   gh variable set DEMO_OWNER_EMAIL --env production-gcp --repo Danolog/My_Helper_2 --body '<adres>'
    ```
 
-   `EMAIL_FROM` (zmienna repo) wyznacza domenę firmy; bez niej dozwolone jest tylko
+   `EMAIL_FROM` (zmienna środowiska `production-gcp`) wyznacza domenę firmy; bez niej dozwolone jest tylko
    `example.com`.
 
 3. Pierwsze uruchomienie zapisuje dane na produkcji: wymaga zgody właściciela.
+
+## Przed uruchomieniem
+
+Przed każdym uruchomieniem, w tej kolejności:
+
+**(a)** W grupie `deploy-cloud-run` nic nie czeka ani nie biegnie. Wynik musi być `0`:
+
+```bash
+gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --json status -q '[.[] | select(.status=="queued" or .status=="waiting" or .status=="in_progress")] | length'
+```
+
+**(b)** Ostatnie udane wdrożenie jest z HEAD `main` (z migracją, jeśli ją miał). Obraz
+seeda powstaje z HEAD `main`, więc migracja jeszcze niezastosowana na prod skończyłaby
+się błędem i ROLLBACK. Oba polecenia muszą dać ten sam skrót:
+
+```bash
+gh run list --repo Danolog/My_Helper_2 --workflow=deploy-cloud-run.yml --branch main --status success --limit 1 --json headSha -q '.[0].headSha'
+git fetch origin main && git rev-parse origin/main
+```
+
+**(c)** Zatwierdź `production-gcp` od razu po starcie. Przebieg czekający na zatwierdzenie
+trzyma grupę i blokuje wdrożenia. Następny przebieg w grupie anuluje ten oczekujący.
 
 ## Uruchomienie i odświeżanie
 
@@ -66,7 +92,10 @@ gh run watch --repo Danolog/My_Helper_2 "$(gh run list --repo Danolog/My_Helper_
 ```
 
 Środowisko `production-gcp` wymaga zatwierdzenia przebiegu. Workflow współdzieli grupę
-`deploy-cloud-run`, więc czeka na trwające wdrożenie albo migrację, zamiast biec obok.
+współbieżności `deploy-cloud-run` z wdrożeniem i migracją, a grupa trzyma tylko jeden
+przebieg oczekujący: nowy przebieg anuluje poprzedni oczekujący (seed anuluje czekające
+wdrożenie i odwrotnie). Dlatego uruchamiaj tylko po sprawdzeniach z sekcji „Przed
+uruchomieniem”.
 
 Odświeżenie jest bezpieczne do powtórzenia: katalog i klientki mają stałe id, wizyty,
 opinie i promocje demo są zastępowane nowym zestawem. Zmiany zrobione w salonie demo
@@ -84,8 +113,9 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 
 | Linia w logu | Znaczenie | Co robić |
 |---|---|---|
-| `[seed-demo-prod] COMMIT. Salon demo: … Inne salony i konta bez zmian (N tabel).` | Zapisane. | Nic. |
+| `[seed-demo-prod] COMMIT. Salon demo: … Inne salony i konta bez zmian (N tabel, odcisk X ms).` | Zapisane. N = tabele z inwentarza bazy, X = czas obu odcisków. | Nic. |
 | `[seed-demo-prod] Odmowa: SEED_DEMO_TARGET …` / `POSTGRES_URL …` / `… EMAIL …` / `DEMO_OWNER_PASSWORD …` | Zła konfiguracja Joba, baza nietknięta. | Popraw zmienną albo sekret, uruchom ponownie. |
+| `… Odmowa: tabele spoza kontroli odcisku: …`, `… brak tabel z listy kontroli: …` albo `… wyzwalacze użytkownika …` | Baza różni się od listy kontroli (dryf względem `schema.ts`, ręczna tabela, wyzwalacz); baza nietknięta. | STOP. Nie usuwać ani nie dopisywać niczego, żeby przejść; zgłosić z nazwami z logu. |
 | `… ROLLBACK, baza bez zmian: [seed-demo-prod] Odmowa: rola połączenia nie jest właścicielem tabel …` | Sekret `postgres-url` wskazuje rolę aplikacji. | Nie obchodzić. Zgłosić: Job musi mieć rolę migracji. |
 | `… Odmowa: salon o id salonu demo istnieje i nie należy do konta demo` albo `… konto o id konta demo ma inny salon …` | Kolizja stałych id z prawdziwymi danymi. | STOP. Nie usuwać niczego ręcznie; zgłosić jako incydent. |
 | `… Zapis zmienił wiersze spoza salonu demo (tabele) — ROLLBACK` | Zapis dotknąłby cudzych danych; wycofany. | STOP. Zgłosić z nazwami tabel z logu. |
@@ -94,7 +124,43 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 
 Kopia sprzed uruchomienia: `gcloud sql backups list --instance=<SQL_INSTANCE> --project=<PROJECT_ID>`
 (opis `pre-seed-demo <sha>`). Przy COMMIT nie jest potrzebna; zostaje na wypadek
-zauważonej później pomyłki.
+zauważonej później pomyłki. Jak jej używać: sekcja „Awaria i odzyskanie”.
+
+## Awaria i odzyskanie
+
+| Sytuacja | Stan bazy | Co robić |
+|---|---|---|
+| Kopia na żądanie się nie udała | Bez zmian (`set -e`, Job nie rusza). | Ponowić później. |
+| Job padł albo przekroczył 900 s w trakcie zapisu | Bez zmian: zerwane połączenie to ROLLBACK po stronie Postgresa, stanu pośredniego nie ma. | Przeczytać log, naprawić, uruchomić ponownie. |
+| Workflow czerwony, ale nie wiadomo, czy wykonanie się skończyło (`--wait` zerwane po stronie klienta, anulowany przebieg GitHub) | Nieznany: wykonanie Cloud Run biegnie dalej niezależnie od GitHub. | **Przed** ponowieniem: `gcloud run jobs executions list --job=myhelper-seed-demo --region=<REGION> --project=<PROJECT_ID> --limit=3` i log (COMMIT albo ROLLBACK, polecenia w „Odczyt wyniku”). Ponowienie jest bezpieczne, bo zapis jest idempotentny, ale najpierw odczyt. |
+| COMMIT, ale dane demo złe (błąd generatora) | Zmienione tylko demo (dowód: odcisk). | Naprawić kod i ponownie uruchomić seed (zastępuje zestaw demo). **Nie** przywracać kopii. |
+| Podejrzenie, że zmieniło się coś poza demo, mimo odcisku | — | STOP, incydent P0 do Ethana i Darka. Kopia `pre-seed-demo <sha>` służy do **porównania na klonie**, a nie do przywrócenia w miejscu (polecenia niżej). |
+
+Porównanie na klonie: kopia przywrócona na nową instancję obok prod.
+
+```bash
+gcloud sql backups list --instance=<SQL_INSTANCE> --project=<PROJECT_ID> --filter='description~^pre-seed-demo'
+gcloud sql backups restore <BACKUP_ID> --restore-instance=<INSTANCJA_DO_PORÓWNANIA> \
+  --backup-instance=<SQL_INSTANCE> --project=<PROJECT_ID>
+```
+
+Albo klon instancji prod z chwili sprzed seeda:
+`gcloud sql instances clone <SQL_INSTANCE> <INSTANCJA_DO_PORÓWNANIA> --point-in-time='<czas RFC 3339>' --project=<PROJECT_ID>`.
+
+**Przywrócenie kopii na instancję prod nadpisuje całą bazę** do chwili kopii (wszystkie
+salony, sesje, wizyty) i wymaga restartu. Dziś, przy zerze prawdziwych salonów, byłoby to
+tylko niewygodne. Od pierwszego zaproszonego salonu oznacza utratę danych. Dlatego
+przywrócenie w miejscu robi tylko Darek i tylko jako ostatnia deska ratunku; domyślną
+drogą jest klon.
+
+Sprzątanie: kopie `pre-seed-demo` starsze niż 30 dni usuwa sesja główna, żeby
+comiesięczne odświeżenia ich nie mnożyły:
+
+```bash
+gcloud sql backups list --instance=<SQL_INSTANCE> --project=<PROJECT_ID> \
+  --filter='description~^pre-seed-demo' --format='table(id,windowStartTime,description)'
+gcloud sql backups delete <BACKUP_ID> --instance=<SQL_INSTANCE> --project=<PROJECT_ID>
+```
 
 ## Zasady danych w demo (LOW-R6)
 

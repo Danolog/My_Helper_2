@@ -16,7 +16,9 @@ import {
   checkDemoRowsState,
   checkProdTarget,
   checkSchemaOwner,
+  checkTableInventory,
   DEMO_ISOLATION_SCOPES,
+  DRIZZLE_MIGRATIONS_TABLE,
   describeSeedError,
   diffFingerprints,
   emailFromDomain,
@@ -158,6 +160,47 @@ describe("odcisk wierszy spoza demo", () => {
       "c",
       "d",
     ]);
+  });
+});
+
+describe("inwentarz tabel i wyzwalaczy w bazie", () => {
+  const scoped = Object.keys(DEMO_ISOLATION_SCOPES).map((table) => `public.${table}`);
+
+  it("stan poprawny: zakresy odcisku w public, z tabelą migracji albo bez niej", () => {
+    expect(checkTableInventory({ tables: [...scoped, DRIZZLE_MIGRATIONS_TABLE], userTriggers: [] })).toEqual({ ok: true });
+    expect(checkTableInventory({ tables: scoped, userTriggers: [] })).toEqual({ ok: true });
+  });
+
+  it.each([
+    ["tabela nadmiarowa w public", "public.extra_probe"],
+    ["tabela w innym schemacie", "drill_marker.marker"],
+    ["tabela migracji w złym schemacie", "public.__drizzle_migrations"],
+    ["zakres odcisku w złym schemacie", "drizzle.salons"],
+  ])("%s → odmowa z nazwą tabeli", (_label, extra) => {
+    const result = checkTableInventory({ tables: [...scoped, extra], userTriggers: [] });
+    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining(`tabele spoza kontroli odcisku: ${extra}`) });
+  });
+
+  it("brakująca tabela z listy → odmowa z nazwą (zamiast 42P01 w odcisku)", () => {
+    const result = checkTableInventory({ tables: scoped.filter((t) => t !== "public.salons"), userTriggers: [] });
+    expect(result).toMatchObject({ ok: false, reason: "brak tabel z listy kontroli: public.salons" });
+  });
+
+  it("wyzwalacz użytkownika → odmowa z nazwą", () => {
+    const result = checkTableInventory({ tables: scoped, userTriggers: ["public.appointments.audit_trg"] });
+    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("public.appointments.audit_trg") });
+  });
+
+  it("kilka odstępstw naraz → wszystkie w jednym komunikacie", () => {
+    const result = checkTableInventory(
+      { tables: [...scoped.filter((t) => t !== "public.user"), "public.b_extra", "public.a_extra"], userTriggers: ["public.x.t"] },
+    );
+    expect(result).toEqual({
+      ok: false,
+      reason:
+        "tabele spoza kontroli odcisku: public.a_extra, public.b_extra; brak tabel z listy kontroli: public.user; " +
+        "wyzwalacze użytkownika (mogłyby pisać obok odcisku): public.x.t",
+    });
   });
 });
 

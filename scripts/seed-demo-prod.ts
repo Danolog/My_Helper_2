@@ -42,14 +42,14 @@ async function main(): Promise<number> {
       console.warn(`${LOG} ${data.unplacedVisits} wizyt nie zmieściło się w grafiku (pominięte)`);
     }
     const passwordHash = await hashPassword(ownerPassword);
-    const { result: counts, checkedTables } = await runIsolatedDemoWrite(drizzle(client), (tx) =>
+    const { result: counts, checkedTables, fingerprintMs } = await runIsolatedDemoWrite(drizzle(client), (tx) =>
       writeDemoSalonInTx(tx, data, { passwordHash, email: ownerEmail }),
     );
     console.log(
       `${LOG} COMMIT. Salon demo: ${counts.employees} pracownice, ${counts.services} usług, ${counts.clients} klientek, ` +
         `wizyty ${counts.appointments}, opinie ${counts.reviews}, produkty ${counts.products}, promocje ${counts.promotions}, ` +
         `subskrypcja ${data.subscription.planSlug} ${data.subscription.status}. ` +
-        `Inne salony i konta bez zmian (${checkedTables} tabel).`,
+        `Inne salony i konta bez zmian (${checkedTables} tabel, odcisk ${fingerprintMs} ms).`,
     );
     return 0;
   } catch (error) {
