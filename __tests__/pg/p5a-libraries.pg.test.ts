@@ -225,6 +225,8 @@ suite("P5a-1: biblioteki przez forSalon i wyjścia system/ — prawdziwy Postgre
     ctl.webpush.mockReset();
     ctl.webpush.mockResolvedValue({ statusCode: 201 });
     vi.stubEnv("SMSAPI_TOKEN", "");
+    // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
   });
 
   // ------------------------------------------------------------ brama salonu
