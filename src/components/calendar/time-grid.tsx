@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import type { CalendarEvent, Employee, TimeBlock, TimeSlot, WorkSchedule } from "@/types/calendar";
 import { getBlockStyle } from "./calendar-constants";
 import { CalendarEventComponent } from "./calendar-event";
+import { getEventGeometry, getSlotHeight } from "./calendar-geometry";
 import { canMoveAppointmentTo, getDropSlotIndex, getDurationMinutes, getGrabSlotOffset } from "./drop-slot";
 import { NowLine, useScrollToNowOnOpen, useToday } from "./now-indicator";
 import { isSlotPast } from "./slot-availability";
@@ -70,8 +71,7 @@ export function TimeGrid({
     return slots;
   }, [date, startHour, endHour, slotDuration]);
 
-  // Calculate slot height (30 min = 40px)
-  const slotHeight = (slotDuration / 30) * 40;
+  const slotHeight = getSlotHeight(slotDuration);
 
   // "Now" line: the clock lives in <NowLine>, so the grid itself does not re-render every minute
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -200,17 +200,9 @@ export function TimeGrid({
     return { top, height };
   };
 
-  // Calculate event position
-  const getEventPosition = (event: CalendarEvent) => {
-    const eventStart = new Date(event.start);
-    const dayStart = new Date(date);
-    dayStart.setHours(startHour, 0, 0, 0);
-
-    const minutesFromStart = (eventStart.getTime() - dayStart.getTime()) / (1000 * 60);
-    const top = (minutesFromStart / slotDuration) * slotHeight;
-
-    return { top };
-  };
+  // Same scale as the week view, so a tile is exactly as tall as the slots it covers
+  const getEventPosition = (event: CalendarEvent) =>
+    getEventGeometry(event.start, event.end, date, startHour);
 
   // Slot highlighted under a dragged appointment (hover styles do not apply during a native drag)
   const [dropTarget, setDropTarget] = useState<{ employeeId: string; index: number } | null>(null);
@@ -443,13 +435,13 @@ export function TimeGrid({
               {/* Events overlay - cancelled events sit one layer lower so they never
                   intercept clicks meant for an active event in the same slot (#164) */}
               {employeeEvents.map((event) => {
-                const { top } = getEventPosition(event);
+                const { top, height } = getEventPosition(event);
                 const layer = event.appointment.status === "cancelled" ? "z-[1]" : "z-[2]";
                 return (
                   <div
                     key={event.id}
                     className={`absolute left-0 right-0 ${layer}`}
-                    style={{ top }}
+                    style={{ top, height }}
                   >
                     <CalendarEventComponent
                       event={event}
