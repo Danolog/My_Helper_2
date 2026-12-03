@@ -88,6 +88,15 @@ describe("adres konta demo (LOW-R9): example.com albo domena firmy", () => {
     expect(checkDemoOwnerEmail("demo@NORDSIGNAL.CC", "x@firma.example").ok).toBe(false);
   });
 
+  it("domeny nadrzędnej z EMAIL_FROM nie wyliczamy", () => {
+    expect(checkDemoOwnerEmail("demo@firma.example", "x@mail.firma.example").ok).toBe(false);
+    expect(checkDemoOwnerEmail("demo@x.nordsignal.cc", "x@app.nordsignal.cc").ok).toBe(false);
+  });
+
+  it("lista domen firmy jest zamrożona w czasie działania", () => {
+    expect(Object.isFrozen(COMPANY_EMAIL_DOMAINS)).toBe(true);
+  });
+
   it.each([
     ["domena obca", "demo@gmail.com"],
     ["prefiks doklejony do domeny firmy", "demo@evil-nordsignal.cc"],
@@ -98,6 +107,12 @@ describe("adres konta demo (LOW-R9): example.com albo domena firmy", () => {
     ["wielkie litery", "Demo@example.com"],
     ["dwa @", "a@b@example.com"],
     ["pusty", ""],
+    ["kropka końcowa", "demo@nordsignal.cc."],
+    ["spacja na końcu", "demo@nordsignal.cc "],
+    ["spacja na początku", " demo@nordsignal.cc"],
+    ["nowa linia na końcu", "demo@nordsignal.cc\n"],
+    ["doklejona obca domena", "demo@nordsignal.cc@gmail.com"],
+    ["znak spoza ASCII (IDN)", "demo@nordsıgnal.cc"],
   ])("%s → odmowa", (_label, email) => {
     expect(checkDemoOwnerEmail(email, "x@firma.example").ok).toBe(false);
   });

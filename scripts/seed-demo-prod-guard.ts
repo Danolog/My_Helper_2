@@ -50,7 +50,7 @@ export const RESERVED_EMAIL_DOMAIN = "example.com";
  * domeny nadrzędnej nie wyliczamy z `EMAIL_FROM` (granica public suffix), a poddomeny
  * i domeny o podobnej nazwie nie przechodzą. Zmiana listy wymaga lektury CRCO, jak zmiana `EMAIL_FROM`.
  */
-export const COMPANY_EMAIL_DOMAINS: readonly string[] = ["nordsignal.cc"];
+export const COMPANY_EMAIL_DOMAINS: readonly string[] = Object.freeze(["nordsignal.cc"]);
 /**
  * Minimalna długość hasła konta demo na produkcji. Testowe hasło domyślne
  * (`demoOwnerPassword()` bez `DEMO_PASSWORD`) jest krótsze, więc też odpada.
