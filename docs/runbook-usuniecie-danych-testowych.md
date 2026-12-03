@@ -26,7 +26,8 @@ w repo nie ma żadnego adresu konta testowego.
   więc po usunięciu wystarczy założyć konto na ten sam adres. Lista `BETA_ALLOWED_OWNER_EMAILS`
   się nie zmienia. Po ponownej rejestracji **nie zakładaj salonu** i powtórz odczyt 1a (krok 5.4).
 - **Poza blokiem:** pliki w zasobniku mediów. Seed demo nie tworzy plików, więc po bloku do
-  usunięcia jest cały zasobnik poza plikami wgranymi w panelu demo (krok 6).
+  usunięcia są wszystkie obiekty w zasobniku poza plikami wgranymi w panelu demo (krok 6).
+  Sam zasobnik zostaje: bez niego aplikacja nie wgra żadnego pliku.
 
 ## Pliki
 
@@ -95,7 +96,7 @@ kolejki zadań.
 |---|---|---|
 | 0. Klon PITR, `rls-check`, usunięcie klonu | Darek (`gcloud` w zsh) | koszt klonu: Darek, po sprawdzeniu stawki przez sesję główną przed A5 |
 | 1. Próba na klonie PITR | Darek w Cloud SQL Studio klonu | Ethan podpisuje wynik próby |
-| 2. Kopia `pre-cleanup` | sesja główna (`gcloud`, bez połączenia z bazą); bez uprawnienia Darek | — |
+| 2. Kopia `pre-cleanup` i jej usunięcie w terminie | sesja główna (`gcloud`, bez połączenia z bazą); bez uprawnienia Darek | — |
 | 3. Odczyt przed | Darek w Studio | — |
 | 4. Blok produkcyjny | wyłącznie Darek (procedura 1a) | zielona próba (krok 1.3) i te same liczby w odczycie przed (krok 3) |
 | 5. Odczyty po | Darek (SQL), sesja główna (`curl`) | — |
@@ -104,7 +105,7 @@ kolejki zadań.
 
 Zasady z `docs/runbook-admin-cloud-sql-studio.md` obowiązują bez zmian: logowanie jako
 `myhelper_svc`, hasło z sekretu `postgres-url` (każdy odczyt = wpis w rejestrze 9c,
-`docs/runbook-krok-d.md`), profil przeglądarki bez rozszerzenia Claude, bez podglądu tabel
+`docs/runbook-krok-d.md`; pełna lista odczytów w kroku 7), profil przeglądarki bez rozszerzenia Claude, bez podglądu tabel
 z danymi klientów w panelu bocznym, do rozmowy z sesją główną trafiają tylko liczby.
 
 Identyfikatory chmury nie trafiają do repo. `<PROJECT_ID>` bierzesz z
@@ -204,16 +205,34 @@ Oczekiwane: `RUNNABLE POSTGRES_18 <tier z 0.2> <True albo False>`. Ostatnie pole
 klon odziedziczył ochronę przed usunięciem (potrzebne w 0.6). Błąd `not found` po pustej
 liście operacji = stop i pytanie do sesji głównej, bez ponownego klonu.
 
+**Wpis „usunąć dziś” (sesja główna, zaraz po 0.3).** Klon kosztuje za każdą godzinę i jest
+kopią danych osobowych z produkcji, a H-6 może się przerwać przed 0.6 (czerwona próba,
+czekanie na Ethana, koniec dnia). Dlatego sesja główna zapisuje w kolejce datę i godzinę UTC
+utworzenia klonu z terminem „usunąć dziś”, zanim Darek przejdzie do 0.4. Na koniec dnia H-6
+i przy każdym cotygodniowym odczycie kosztów sesja główna sprawdza **liczbę** instancji (do
+rozmowy trafia tylko liczba, bez nazw):
+
+```bash
+set +x
+gcloud --project=<PROJECT_ID> sql instances list --format='value(name)' | wc -l | tr -d ' '
+```
+
+Oczekiwane: `1` (tylko produkcja). Więcej niż 1 = przypomnienie dla Darka o klonie do
+usunięcia (0.6 i 0.7) tego samego dnia. Wpis „usunąć dziś” zamyka dopiero `only_prod=yes`
+z 0.7 i wynik kontroli kopii klonu z 0.7.
+
 ### 0.4 `rls-check` na klonie
 
 Kontrola izolacji salonów z drillu: polecenie w `docs/runbook-przelaczenie-bazy.md`, sekcja
-2.8 (tunel do klonu, nie do produkcji), wynik w zapisie drillu w `docs/drills/`.
+2.8 (tunel do klonu, nie do produkcji), wynik w zapisie drillu w `docs/drills/`. Ten krok
+czyta **dwa** sekrety, `postgres-admin-password` i `postgres-url`: dwa osobne wpisy
+w rejestrze 9c (lista w kroku 7).
 
 ### 0.5 Próba
 
 Sekcja 1 na klonie `$H6_CLONE`. Cloud SQL Studio klonu: login `myhelper_svc`, hasło to samo
-co na produkcji (klon kopiuje użytkowników i hasła), z sekretu `postgres-url`. Każdy odczyt
-sekretu = wpis w rejestrze 9c (krok 7).
+co na produkcji (klon kopiuje użytkowników i hasła), z sekretu `postgres-url`. To nowy odczyt
+sekretu, osobny od 0.4, i osobny wpis w rejestrze 9c (lista w kroku 7).
 
 ### 0.6 Usunięcie klonu
 
@@ -226,6 +245,24 @@ Gdy w 0.3 ostatnie pole było `True`, najpierw zdjęcie ochrony, tylko na klonie
 set +x
 h6_guard && gcloud --project="$H6_PROJECT" sql instances patch "$H6_CLONE" --no-deletion-protection
 ```
+
+**Kopie klonu przed usunięciem.** Klon, który przeżył okno kopii automatycznej (01:00 UTC),
+ma własną kopię z danymi z produkcji. Według dokumentacji Cloud SQL `instances delete` bez
+flagi `--enable-final-backup` nie robi kopii końcowej (tej flagi tu nie dodajemy), a kopie
+z czasu życia instancji zostają po jej usunięciu tylko wtedy, gdy instancja ma włączone
+zachowanie kopii po usunięciu. `infra/gcp/bootstrap.sh` go nie włącza, ale klon może
+odziedziczyć ustawienia produkcji, więc sprawdzamy:
+
+```bash
+set +x
+h6_guard && gcloud --project="$H6_PROJECT" sql instances describe "$H6_CLONE" --format='value(settings.retainBackupsOnDelete)'
+h6_guard && echo "clone_backups=$(gcloud --project="$H6_PROJECT" sql backups list --instance="$H6_CLONE" --format='value(id)' | wc -l | tr -d ' ')"
+```
+
+Oczekiwane: pusta linia albo `False`, potem `clone_backups=<liczba>` (0, jeśli klon nie
+przeżył 01:00 UTC). Obie wartości przepisujesz do sesji głównej. `True` = kopie klonu
+zostaną po usunięciu: usuwasz klon dalej, a kontrola po usunięciu w 0.7 pokaże, co zostało do
+usunięcia.
 
 Usunięcie: `echo` przed poleceniem, polecenie z pytaniem jako ostatni wiersz bloku (wiersz
 wklejony za nim zostałby odczytany jako odpowiedź):
@@ -248,7 +285,19 @@ h6_guard && [[ "$(gcloud --project="$H6_PROJECT" sql instances list --format='va
 
 Oczekiwane: `only_prod=yes` (na liście jest tylko instancja produkcyjna). `only_prod=no` =
 powtórz sam ten blok po minucie; drugi raz `no` = pytanie do sesji głównej (klon może
-nadal istnieć i kosztować). Po `yes`:
+nadal istnieć i kosztować). Po `yes` kontrola, że po klonie nie została kopia:
+
+```bash
+set +x
+h6_guard && echo "clone_backups_after=$(gcloud --project="$H6_PROJECT" sql backups list --filter="instance=$H6_CLONE" --format='value(name)' | wc -l | tr -d ' ')"
+```
+
+Oczekiwane: `clone_backups_after=0`. Więcej niż 0 = po klonie zostały kopie z danymi
+z produkcji: sesja główna usuwa je tego samego dnia (`gcloud --project=<PROJECT_ID> sql backups
+delete <BACKUP_NAME>`, nazwy z tej samej listy, bez przepisywania do rozmowy) i zapisuje
+w kolejce samą liczbę. Pole filtra `instance` sesja główna potwierdza przed A5 w
+`gcloud sql backups list --help`; jeśli nazwa pola jest inna, poprawia ten blok w repo przed
+H-6. Potem:
 
 ```bash
 set +x
@@ -310,6 +359,21 @@ gcloud --project=<PROJECT_ID> sql backups list --instance=<SQL_INSTANCE> --filte
 
 Oczekiwane: jeden wiersz `<ID> SUCCESSFUL pre-cleanup-<RRRRMMDD>`. Inny wynik = stop, bez bloku.
 `<ID>` kopii trafia do wpisu w kolejce (krok 7).
+
+**Jak długo żyje kopia.** `pre-cleanup` zawiera wszystko, co blok usuwa: konta testowe
+z hashami haseł, klientów testowych, rezerwacje gości (gość mógł wpisać prawdziwe dane) i konto
+administratora. To kopia na żądanie, więc obowiązuje zasada z `docs/runbook-krok-d.md`, sekcja
+3.6a: żyje najwyżej 30 dni. Tutaj termin jest krótszy: kopię usuwa **sesja główna najpóźniej
+w dniu wysłania pierwszego zaproszenia albo 30 dni po utworzeniu, zależnie od tego, co nastąpi
+wcześniej**:
+
+```bash
+gcloud --project=<PROJECT_ID> sql backups delete <ID> --instance=<SQL_INSTANCE>
+```
+
+Termin usunięcia (data) sesja główna zapisuje w kolejce razem z `<ID>` od razu po utworzeniu
+kopii. Usunięcie dopisuje do tego samego wpisu (data UTC, wynik). Cotygodniowy przegląd kopii
+na żądanie z 3.6a wyłapuje kopię po terminie.
 
 ## 3. Odczyt przed (Darek, Studio produkcji)
 
@@ -415,35 +479,92 @@ ponownie.** Najpierw odczyt z kroku 5.1, wynik i komunikat do sesji głównej:
 Wynik różny od oczekiwanego po `COMMIT` = incydent P0 do Ethana i Darka. Kopia
 `pre-cleanup-<RRRRMMDD>` służy najpierw do porównania na klonie (`gcloud sql instances clone`
 z czasu kopii, jak w `docs/runbook-salon-demo.md`, „Awaria i odzyskanie”). Przywrócenie kopii
-w miejscu nadpisuje całą bazę, więc decyduje o nim wyłącznie Darek.
+w miejscu nadpisuje całą bazę, więc decyduje o nim wyłącznie Darek i tylko **przed wysłaniem
+pierwszego zaproszenia**. Po pierwszym zaproszeniu przywrócenie `pre-cleanup` w miejscu jest
+niedozwolone: skasowałoby dane prawdziwego salonu i przywróciło dane testowe. Zostaje wtedy
+tylko porównanie na klonie.
 
 ## 6. Zasobnik mediów
 
 Seed demo nie tworzy plików (w `scripts/seed-demo-*.ts` nie ma zdjęć ani adresów plików), a po
-bloku w bazie zostaje tylko demo. Do usunięcia jest więc **cały zasobnik poza plikami wgranymi
-w panelu demo**. To obejmuje osierocone pliki z L-015, a także zdjęcia i media AI salonów
-testowych. Lista przed blokiem nie jest potrzebna.
+bloku w bazie zostaje tylko demo. Do usunięcia są więc **wszystkie obiekty w zasobniku poza
+plikami wgranymi w panelu demo**. Usuwamy obiekty, **nie zasobnik**: bez zasobnika aplikacja
+przestanie wgrywać pliki. To obejmuje osierocone pliki z L-015, a także zdjęcia i media AI
+salonów testowych. Lista przed blokiem nie jest potrzebna.
 
 Czy w panelu demo ktoś wgrał plik, pokazuje kolumna `demo_pliki` z kroku 5.1 (odczyt Darka,
-sesja główna bazy nie czyta). `demo_pliki` = 0: usuwa się cały zasobnik. Więcej niż 0: stop,
-bez usuwania; pytanie do Ethana, które pliki zostają.
+sesja główna bazy nie czyta). `demo_pliki` = 0: usuwa się wszystkie obiekty. Więcej niż 0:
+stop, bez usuwania; pytanie do Ethana, które pliki zostają.
 
 Kto usuwa: sesja główna, jeśli jej konto ma uprawnienie `storage.objects.delete` w zasobniku
 (sprawdza je przed krokiem, tą samą drogą co odczyt dzienny RR-003); inaczej Darek. Blok SQL
 nie usuwa plików.
+
+**Tylko liczby.** Nazwa obiektu powstaje z nazwy pliku od użytkownika (`src/lib/storage.ts`,
+`sanitizedFilename`), więc może zawierać imię i nazwisko. Listy nazw nie wypisujemy do
+rozmowy ani do kolejki: każde polecenie niżej kończy się liczbą. `<GCS_BUCKET>` bierzesz z
+`gh variable get GCS_BUCKET --env production-gcp --repo Danolog/My_Helper_2`.
+
+```bash
+set +x
+B='<GCS_BUCKET>'
+[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && echo "objects_before=$(gcloud --project=<PROJECT_ID> storage ls "gs://$B/**" 2>/dev/null | wc -l | tr -d ' ')"
+[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && gcloud --project=<PROJECT_ID> storage buckets describe "gs://$B" --format='value(soft_delete_policy.retentionDurationSeconds)'
+```
+
+Oczekiwane: `objects_before=<liczba>` i czas miękkiego usuwania w sekundach (`604800` = 7 dni,
+domyślne w GCS; pusta linia albo `0` = miękkie usuwanie wyłączone). Usunięcie obiektów, nie
+zasobnika (wzorzec `/**`; samo `gs://$B` z `-r` usunęłoby też zasobnik):
+
+```bash
+set +x
+[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && gcloud --project=<PROJECT_ID> storage rm "gs://$B/**" 2>&1 | wc -l | tr -d ' '
+[[ -n "$B" && "$B" != '<GCS_BUCKET>' ]] && echo "objects_after=$(gcloud --project=<PROJECT_ID> storage ls "gs://$B/**" 2>/dev/null | wc -l | tr -d ' ')"
+unset B
+```
+
+Oczekiwane: `objects_after=0`. Przy miękkim usuwaniu obiekty da się przywrócić jeszcze przez
+czas z `describe`, więc znikają na stałe dopiero po nim. Do kolejki trafiają: liczba przed
+i po, czas miękkiego usuwania i data, po której obiekty znikają na stałe (data usunięcia
++ ten czas).
 
 ## 7. Wpisy
 
 - **Kolejka** (`memory/linear-kolejka.md`, sesja główna): data i czas UTC, sha `main`, z którego
   wzięty był plik, wariant (`PRÓBA` na klonie, `PRODUKCJA`), `cleanup_summary` w całości,
   liczby `usuniete` z `cleanup_report` dla tabel z liczbą większą od 0, `<ID>` kopii
-  `pre-cleanup`, wynik odczytów 1a (krok 5.1 i 5.4) i 1b. Bez nazw salonów, adresów, id kont.
-- **Rejestr 9c** (`docs/runbook-krok-d.md`, sekcja 9c, Darek): każdy odczyt sekretu
-  `postgres-url` do logowania w Studio (klon i produkcja to osobne odczyty, jeśli hasło było
-  kopiowane dwa razy). Sekcja runbooka: „runbook-usuniecie-danych-testowych, krok 1/3/4/5”.
+  `pre-cleanup` z terminem jej usunięcia (krok 2), wynik odczytów 1a (krok 5.1 i 5.4) i 1b,
+  liczby obiektów z kroku 6. Bez nazw salonów, adresów, id kont, nazw plików.
+  - **Ślad treści zmiany.** Studio nie zapisuje treści SQL w logach
+    (`docs/runbook-admin-cloud-sql-studio.md`, sekcja 6), więc wpis jest jedynym dowodem tego,
+    co poszło. Jedna linijka w tym formacie: „zdecydował: Ethan (podpis pod próbą z `<data>`)
+    i Darek (zgoda na A6); wykonał: Darek, Cloud SQL Studio, login `myhelper_svc`; plik:
+    `infra/db/cleanup/delete-test-data.production.sql` z `main` `<sha>`”. Dla próby tak samo,
+    z plikiem `delete-test-data.rehearsal.sql`.
+  - **Kiedy dane testowe znikają ze wszystkich kopii.** Jedno zdanie z datą: logi PITR i kopie
+    automatyczne produkcji trzymają dane sprzed bloku jeszcze ok. 7 dni
+    (`retained-transaction-log-days=7`, `retained-backups-count=7` w `infra/gcp/bootstrap.sh`),
+    `pre-cleanup` do dnia jej usunięcia (krok 2), pliki do końca miękkiego usuwania (krok 6),
+    kopie po klonie do wyniku `clone_backups_after=0` (0.7). Najpóźniejsza z tych dat to dzień,
+    od którego dane testowe są usunięte w całości. Sesja główna dopisuje go do wpisu i
+    potwierdza po jego upływie.
+- **Rejestr 9c** (`docs/runbook-krok-d.md`, sekcja 9c, Darek): **każdy odczyt sekretu ma
+  osobny wpis**, przed zamknięciem sesji, w której nastąpił. Schowek czyścisz po każdym
+  logowaniu i hasła nie przenosisz między krokami ani między dniami, więc każde logowanie to
+  nowy odczyt. Odczyty w tym runbooku:
+
+  | Krok | Sekret | Do czego | Wpisy |
+  |---|---|---|---|
+  | 0.4 | `postgres-admin-password` i `postgres-url` | `rls-check` na klonie | dwa (po jednym na sekret) |
+  | 0.5 i 1 | `postgres-url` | logowanie do Studio klonu | jeden na logowanie |
+  | 3, 4 i 5.1 | `postgres-url` | logowanie do Studio produkcji | jeden na logowanie; każde ponowne logowanie (np. po wygaśnięciu sesji Studio) = nowy wpis |
+  | 5.4 | `postgres-url` | ponowny odczyt 1a po rejestracji konta administratora | jeden na logowanie |
+
+  Sekcja runbooka we wpisie: „runbook-usuniecie-danych-testowych, krok <numer z tabeli>”.
   Odczyt bez wpisu = incydent P0.
 - **Procedura zaproszenia**: dowód do 1a (wynik bloku i odczyt kontrolny) w prywatnym systemie
-  zadań, jak opisuje procedura.
+  zadań, jak opisuje procedura. Odczyt w Studio zapisujemy jako „Studio, jedna warstwa”
+  (`docs/procedura-zaproszenia-salonu.md`, 1a).
 
 ## Zmiana bloku
 
