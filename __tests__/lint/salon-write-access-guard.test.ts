@@ -77,7 +77,7 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/push/test/route.ts#POST": OWN_ACCOUNT,
   // Płatności i subskrypcja.
   "src/app/api/deposits/confirm/route.ts#POST":
-    "potwierdza zadatek już pobrany za rezerwację utworzoną wcześniej; odmowa zostawiłaby zapłaconą, niepotwierdzoną wizytę",
+    "symulator potwierdzenia zadatku tylko na lokalnym pnpm dev; na hostingu i w produkcji 404 (potwierdza wyłącznie podpisany webhook Stripe)",
   "src/app/api/stripe/webhook/route.ts#POST": "zdarzenia Stripe (podpisane), m.in. wykup planu, który przywraca pełny dostęp",
   "src/app/api/subscriptions/cancel/route.ts#POST": SUBSCRIPTION,
   "src/app/api/subscriptions/checkout/route.ts#POST": SUBSCRIPTION,
@@ -90,8 +90,6 @@ const EXCEPTIONS: Record<string, string> = {
     "usunięcie albo anonimizacja karty klientki na jej żądanie (RODO art. 17) nie może czekać na wykup planu",
   "src/app/api/clients/[id]/consents/route.ts#PUT":
     "zapis zgody albo jej wycofania (RODO art. 7 ust. 3) nie może czekać na wykup planu",
-  "src/app/api/employees/[id]/link-account/route.ts#PUT":
-    "odpięcie konta byłego pracownika odcina mu dostęp do danych salonu; podpięcie daje w trybie tylko do odczytu najwyżej podgląd",
   "src/app/api/temporary-access/route.ts#DELETE": "odebranie czasowego dostępu zmniejsza uprawnienia",
   // Bez zapisu danych salonu.
   "src/app/api/promo-codes/validate/route.ts#POST": "tylko sprawdza kod rabatowy, niczego nie zapisuje",
