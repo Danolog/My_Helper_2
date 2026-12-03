@@ -40,14 +40,14 @@ Kod wyjścia 0 = COMMIT. Każdy inny = baza bez zmian (odmowa albo ROLLBACK).
 1. Sekret hasła konta demo w Secret Manager (hasło co najmniej 16 znaków, losowe;
    nie zapisuj go nigdzie poza Secret Manager i menedżerem haseł):
 
-   ```bash
+   ```zsh
    P=$(gh variable get GCP_PROJECT_ID --env production-gcp --repo Danolog/My_Helper_2)
    R=$(gh variable get GCP_REGION --env production-gcp --repo Danolog/My_Helper_2)
    SA=<RUNTIME_SA>
-   if [ -z "$P" ] || [ -z "$R" ] || [ -z "$SA" ]; then
-     echo "STOP: brak zmiennej production-gcp"
+   read -rs "?Hasło konta demo (min. 16 znaków): " PW; echo
+   if [ -z "$P" ] || [ -z "$R" ] || [ -z "$SA" ] || [ "${#PW}" -lt 16 ]; then
+     echo "STOP: brak zmiennej production-gcp albo hasło krótsze niż 16 znaków"
    else
-     read -rs "?Hasło konta demo (min. 16 znaków): " PW; echo
      printf '%s' "$PW" | gcloud secrets create demo-owner-password \
        --project="$P" --replication-policy=user-managed --locations="$R" --data-file=-
      gcloud secrets add-iam-policy-binding demo-owner-password --project="$P" \
@@ -56,11 +56,15 @@ Kod wyjścia 0 = COMMIT. Każdy inny = baza bez zmian (odmowa albo ROLLBACK).
    unset PW
    ```
 
-   Strażnik pustych zmiennych jest po to, żeby przy pustej zmiennej `gcloud` nie użył
+   Blok jest w zsh (`read -rs "?…"` to składnia zsh; w bash nie zadziała). Strażnik pustych zmiennych i długości hasła jest po to, żeby przy pustej zmiennej `gcloud` nie użył
    domyślnego projektu z konfiguracji i nie zapisał hasła w innym projekcie (bez `exit`,
    który zamknąłby terminal). Hasła nie wpisuje się w treść polecenia ani nie wysyła do
-   sesji głównej. Rotacja = nowa wersja sekretu (`gcloud secrets versions add`) tym samym
-   blokiem (z `versions add` zamiast `create`), a potem odświeżenie demo.
+   sesji głównej. Rotacja = nowa wersja sekretu, a potem odświeżenie demo. Ten sam wzorzec `read -rs`
+   i ten sam strażnik, a zapis to:
+
+   ```zsh
+   printf '%s' "$PW" | gcloud secrets versions add demo-owner-password --project="$P" --data-file=-
+   ```
 
 2. Zmienna środowiska `production-gcp` `DEMO_OWNER_EMAIL` — adres konta demo (zasada
    niżej, LOW-R9):
@@ -147,7 +151,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 |---|---|---|
 | `[seed-demo-prod] COMMIT. Salon demo: … Inne salony i konta bez zmian (N tabel, odcisk X ms).` | Zapisane. N = tabele z inwentarza bazy, X = czas obu odcisków. | Nic. |
 | `[seed-demo-prod] Odmowa: SEED_DEMO_TARGET …` / `POSTGRES_URL …` / `… EMAIL …` / `DEMO_OWNER_PASSWORD …` | Zła konfiguracja Joba, baza nietknięta. | Popraw zmienną albo sekret, uruchom ponownie. |
-| `… Odmowa: tabele spoza kontroli odcisku: …`, `… brak tabel z listy kontroli: …` albo `… wyzwalacze użytkownika …` | Baza różni się od listy kontroli (dryf względem `schema.ts`, ręczna tabela, wyzwalacz); baza nietknięta. | STOP. Nie usuwać ani nie dopisywać niczego, żeby przejść; zgłosić z nazwami z logu. |
+| `… Odmowa: tabele spoza kontroli odcisku: …`, `… brak tabel z listy kontroli: …` albo `… wyzwalacze użytkownika …` | Baza różni się od listy kontroli (dryf względem `schema.ts`, ręczna tabela, wyzwalacz); baza nietknięta. | STOP. Nie usuwać ani nie dopisywać niczego, żeby przejść; zgłosić z nazwami z logu. Odmowa na `pg_temp_N.*` (tabela tymczasowa innej sesji) = STOP, ponowić później. |
 | `… ROLLBACK, baza bez zmian: [seed-demo-prod] Odmowa: rola połączenia nie jest właścicielem tabel …` | Sekret `postgres-url` wskazuje rolę aplikacji. | Nie obchodzić. Zgłosić: Job musi mieć rolę migracji. |
 | `… Odmowa: salon o id salonu demo istnieje i nie należy do konta demo` albo `… konto o id konta demo ma inny salon …` | Kolizja stałych id z prawdziwymi danymi. | STOP. Nie usuwać niczego ręcznie; zgłosić jako incydent. |
 | `… Zapis zmienił wiersze spoza salonu demo (tabele) — ROLLBACK` | Zapis dotknąłby cudzych danych; wycofany. | STOP. Zgłosić z nazwami tabel z logu. |

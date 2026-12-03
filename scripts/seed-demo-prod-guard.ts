@@ -350,7 +350,7 @@ export function checkTableInventory(
 
 /**
  * Inwentarz z katalogu systemowego. Tymczasowe tabele innych sesji (`pg_temp_*`) też się
- * liczą: wynik to odmowa, czyli kierunek bezpieczny.
+ * liczą: wynik to odmowa (STOP, ponowić później), czyli kierunek bezpieczny.
  */
 export async function readTableInventory<TSchema extends Record<string, unknown>>(db: DemoDb<TSchema>): Promise<TableInventory> {
   const tables = await db.execute<{ name: string }>(sql`
