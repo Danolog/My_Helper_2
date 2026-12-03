@@ -20,7 +20,8 @@
  *   (w `public`) i tabela migracji drizzle-kit; brak wyzwalaczy użytkownika (kaskada albo
  *   wyzwalacz nie zmieni tabeli spoza kontroli);
  * - przed: salon demo jest dokładnie jeden i należy do konta demo, konto demo istnieje,
- *   salonów poza demo jest najwyżej `MAX_NON_DEMO_SALONS`;
+ *   salonów poza demo jest najwyżej `MAX_NON_DEMO_SALONS`, kont poza kontem demo najwyżej
+ *   `MAX_USERS_OUTSIDE_DEMO`;
  * - po: w każdej tabeli zero wierszy do usunięcia, liczba usuniętych = liczba „do usunięcia”
  *   sprzed bloku, a wiersze, które zostają (demo i tabele wyłączone), mają tę samą liczbę
  *   i ten sam skrót treści co przed; odczyt kontrolny z procedury 1a daje zera i salon demo = 1.
@@ -43,6 +44,18 @@ import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from ".
  * w kodzie z pełną recenzją.
  */
 export const MAX_NON_DEMO_SALONS = 2;
+
+/**
+ * Najwięcej kont poza kontem demo, przy których blok jeszcze działa. Rejestracja konta jest
+ * otwarta (bramka bety blokuje tylko założenie salonu), więc obca osoba może dopisać konto
+ * bez salonu, a limit salonów go nie zatrzyma. Liczby kont na produkcji nie odczytywaliśmy;
+ * szacunek: dwa salony testowe, każdy z kontem właściciela i najwyżej kilkoma kontami
+ * personelu lub klientów portalu, plus konto administratora, razem mniej niż 10. Więcej kont
+ * oznacza rejestracje spoza zespołu, więc blok odmawia zamiast usunąć prawdziwe konta.
+ * Dokładną liczbę pokazuje próba na klonie (`konta_poza_demo_przed`), a runbook porównuje ją
+ * z odczytem tuż przed blokiem. Podniesienie limitu = zmiana w kodzie z pełną recenzją.
+ */
+export const MAX_USERS_OUTSIDE_DEMO = 10;
 
 /** Tabela migracji drizzle-kit: jedyna tabela spoza listy, której blok nie dotyka. */
 export const MIGRATIONS_TABLE = "drizzle.__drizzle_migrations";
@@ -286,6 +299,7 @@ DECLARE
   demo_salon constant uuid := '${DEMO_SALON_ID}';
   demo_user constant text := '${DEMO_OWNER_USER_ID}';
   max_non_demo_salons constant int := ${MAX_NON_DEMO_SALONS};
+  max_users_outside_demo constant int := ${MAX_USERS_OUTSIDE_DEMO};
   -- Kolejność: tabela podrzędna przed tabelą, na którą wskazuje. Warunek: wiersz do usunięcia
   -- (alias t). Warunek false = tabela wyłączona, blok sprawdza tylko, że się nie zmieniła.
   plan constant text[][] := ARRAY[
@@ -303,6 +317,7 @@ ${plan}
   deleted bigint[] := ARRAY[]::bigint[];
   keep_n_after bigint[] := ARRAY[]::bigint[];
   non_demo_salons bigint;
+  users_outside_demo bigint;
   c_salons bigint;
   c_appointments bigint;
   c_clients bigint;
@@ -327,7 +342,9 @@ BEGIN
     FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
    WHERE c.relkind IN ('r', 'p')
      AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
+     -- pg_toast% obejmuje też pg_toast_temp_N; tabele tymczasowe innych sesji (pg_temp_N) to nie inwentarz.
      AND ns.nspname NOT LIKE 'pg_toast%'
+     AND ns.nspname NOT LIKE 'pg\\_temp\\_%'
      AND ns.nspname || '.' || c.relname <> '${MIGRATIONS_TABLE}'
      AND NOT (ns.nspname = 'public' AND c.relname = ANY (tables));
   IF bad IS NOT NULL THEN
@@ -353,7 +370,7 @@ BEGIN
   -- 2. Blokada zapisu wszystkich tabel z listy do końca transakcji (odczyty aplikacji działają).
   EXECUTE (SELECT 'LOCK TABLE ' || string_agg(format('public.%I', t), ', ') || ' IN SHARE MODE' FROM unnest(tables) AS t);
 
-  -- 3. Stan przed: salon demo, konto demo, limit salonów, liczby i skróty.
+  -- 3. Stan przed: salon demo, konto demo, limity salonów i kont, liczby i skróty.
   SELECT count(*) INTO n FROM public.salons WHERE id = demo_salon AND owner_id = demo_user;
   IF n <> 1 THEN
     RAISE EXCEPTION '[cleanup] Odmowa: salon demo nie istnieje albo nie należy do konta demo (wierszy: %)', n;
@@ -366,6 +383,11 @@ BEGIN
   IF non_demo_salons > max_non_demo_salons THEN
     RAISE EXCEPTION '[cleanup] Odmowa: salonów poza demo jest %, limit bloku to % (możliwe prawdziwe salony)',
       non_demo_salons, max_non_demo_salons;
+  END IF;
+  SELECT count(*) INTO users_outside_demo FROM public."user" WHERE id IS DISTINCT FROM demo_user;
+  IF users_outside_demo > max_users_outside_demo THEN
+    RAISE EXCEPTION '[cleanup] Odmowa: kont poza demo jest %, limit bloku to % (możliwe prawdziwe konta)',
+      users_outside_demo, max_users_outside_demo;
   END IF;
 
   FOR i IN 1..n_tables LOOP
@@ -443,7 +465,7 @@ BEGIN
 
   -- 6. Wynik: tylko liczby i nazwy tabel.
   CREATE TEMP TABLE cleanup_summary (
-    wariant text, salony_poza_demo_przed bigint, usuniete_razem bigint,
+    wariant text, salony_poza_demo_przed bigint, konta_poza_demo_przed bigint, usuniete_razem bigint,
     po_salony bigint, po_wizyty bigint, po_klienci bigint, po_akceptacje bigint,
     po_salon_demo bigint, po_konto_demo bigint, tabele bigint
   ) ON COMMIT DROP;
@@ -454,7 +476,7 @@ BEGIN
     INSERT INTO cleanup_report VALUES (i, plan[i][1], to_delete[i], deleted[i], keep_n_before[i], keep_n_after[i]);
   END LOOP;
   INSERT INTO cleanup_summary VALUES (
-    variant_label, non_demo_salons, (SELECT sum(x) FROM unnest(deleted) AS x),
+    variant_label, non_demo_salons, users_outside_demo, (SELECT sum(x) FROM unnest(deleted) AS x),
     c_salons, c_appointments, c_clients, c_acceptances, c_demo_salon, c_demo_user, n_tables
   );
 END

@@ -4,6 +4,8 @@
  * - każda tabela `src/lib/schema.ts` ma decyzję (usunąć albo zostawić z uzasadnieniem), a każda
  *   tabela z `salon_id`, `user_id` albo kluczem obcym do salonu lub konta jest usuwana;
  * - lista jest tą samą listą tabel co inwentarz odcisku seeda demo (`DEMO_ISOLATION_SCOPES`);
+ * - tabela z `salon_id` ma warunek dokładnie „salon_id IS DISTINCT FROM salonu demo” (wyjątki
+ *   tylko z dodatkowym warunkiem konta), a SQL runbooka ma te same id demo co kod;
  * - kolejność usuwania zgadza się z każdym kluczem obcym schematu (podrzędna przed nadrzędną);
  * - pliki w repo są dokładnie wynikiem generatora, a warianty różnią się tylko nagłówkiem,
  *   stałą `rehearsal`, etykietą i ostatnią instrukcją (ROLLBACK albo COMMIT).
@@ -20,6 +22,7 @@ import {
   CLEANUP_SCOPES,
   CLEANUP_SQL_FILES,
   MAX_NON_DEMO_SALONS,
+  MAX_USERS_OUTSIDE_DEMO,
   REHEARSAL_SQLSTATE,
   renderCleanupSql,
 } from "../../scripts/cleanup-test-data-sql";
@@ -81,6 +84,27 @@ describe("zakres bloku względem schematu", () => {
       expect(config.columns.map((column) => column.name)).not.toContain("user_id");
       expect(foreignKeys.filter((fk) => fk.child === table)).toEqual([]);
     }
+  });
+
+  it("tabela z salon_id: warunek dokładnie „salon_id IS DISTINCT FROM salonu demo”, wyjątki tylko z warunkiem konta", () => {
+    const notDemoSalon = `t.salon_id IS DISTINCT FROM '${DEMO_SALON_ID}'::uuid`;
+    const notDemoUser = (column: string) => `t.${column} IS DISTINCT FROM '${DEMO_OWNER_USER_ID}'::text`;
+    // Wiersz salonu demo zapisany przez konto testowe to dane tego konta (procedura 1a).
+    const exceptions: Record<string, string> = {
+      legal_acceptances: `${notDemoSalon} OR ${notDemoUser("user_id")}`,
+      favorite_salons: `${notDemoSalon} OR ${notDemoUser("client_user_id")}`,
+    };
+    const withSalonId = configs
+      .filter((config) => config.columns.some((column) => column.name === "salon_id"))
+      .map((config) => config.name);
+    expect(withSalonId.length).toBeGreaterThan(25);
+    expect(withSalonId).toEqual(expect.arrayContaining(Object.keys(exceptions)));
+    for (const table of withSalonId) {
+      const scope = CLEANUP_SCOPES[table]!;
+      expect(scope.kind === "delete" ? scope.where : scope.kind, table).toBe(exceptions[table] ?? notDemoSalon);
+    }
+    expect(CLEANUP_SCOPES.salons).toEqual({ kind: "delete", where: `t.id IS DISTINCT FROM '${DEMO_SALON_ID}'::uuid` });
+    expect(CLEANUP_SCOPES.user).toEqual({ kind: "delete", where: `t.id IS DISTINCT FROM '${DEMO_OWNER_USER_ID}'::text` });
   });
 
   it("warunki są niepuste, jednoliniowe, bez średnika i znacznika $w$", () => {
@@ -158,13 +182,15 @@ describe("pliki SQL", () => {
   it.each([
     ["próba", "rehearsal"],
     ["produkcja", "production"],
-  ] as const)("%s: stałe demo z repo, limit salonów, jedno DELETE z warunkiem, bez adresów e-mail", (_label, variant) => {
+  ] as const)("%s: stałe demo z repo, limity salonów i kont, jedno DELETE z warunkiem, bez adresów e-mail", (_label, variant) => {
     const text = read(CLEANUP_SQL_FILES[variant]);
     expect(text).toContain(`demo_salon constant uuid := '${DEMO_SALON_ID}';`);
     expect(text).toContain(`demo_user constant text := '${DEMO_OWNER_USER_ID}';`);
     expect(text).toContain(`'${DEMO_OWNER_VERIFICATION_ID}'::text`);
     expect(text).toContain(`max_non_demo_salons constant int := ${MAX_NON_DEMO_SALONS};`);
     expect(MAX_NON_DEMO_SALONS).toBe(2);
+    expect(text).toContain(`max_users_outside_demo constant int := ${MAX_USERS_OUTSIDE_DEMO};`);
+    expect(MAX_USERS_OUTSIDE_DEMO).toBe(10);
     const deletes = text.match(/\bDELETE\s+FROM\b[^;\n]*/gi) ?? [];
     expect(deletes).toEqual(["DELETE FROM public.%I AS t WHERE %s', plan[i][1], plan[i][2])"]);
     expect(text).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/);
@@ -174,17 +200,21 @@ describe("pliki SQL", () => {
     expect(planTables).toEqual([...CLEANUP_ORDER]);
   });
 
-  it("kontrole bloku: właściciel tabel, inwentarz, wyzwalacze, blokada, demo, limit, liczby po, odczyt 1a", () => {
+  it("kontrole bloku: właściciel tabel, inwentarz, wyzwalacze, blokada, demo, limity, liczby po, odczyt 1a", () => {
     for (const fragment of [
       "SET LOCAL row_security = off;",
       "nie jest właścicielem tabel",
       "tabele spoza listy bloku",
+      "AND ns.nspname NOT LIKE 'pg_toast%'",
+      "AND ns.nspname NOT LIKE 'pg\\_temp\\_%'",
       "brak tabel z listy bloku",
       "wyzwalacze użytkownika",
       "IN SHARE MODE",
       "salon demo nie istnieje albo nie należy do konta demo",
       "brak konta demo",
       "salonów poza demo jest %, limit bloku to %",
+      "kont poza demo jest %, limit bloku to %",
+      "konta_poza_demo_przed bigint",
       "IF deleted[i] <> to_delete[i] THEN",
       "po usunięciu zostało % wierszy do usunięcia",
       "wiersze, które zostają (demo albo tabela wyłączona), zmieniły się",
@@ -192,5 +222,21 @@ describe("pliki SQL", () => {
     ]) {
       expect(production, fragment).toContain(fragment);
     }
+  });
+});
+
+describe("runbook (docs/runbook-usuniecie-danych-testowych.md)", () => {
+  const sql = [...read("docs/runbook-usuniecie-danych-testowych.md").matchAll(/```sql\n([\s\S]*?)```/g)]
+    .map((match) => match[1]!)
+    .join("\n");
+
+  it("SQL runbooka ma te same id salonu demo i konta demo co kod (i żadnych innych)", () => {
+    expect(sql).toContain(`'${DEMO_SALON_ID}'::uuid`);
+    expect(sql).toContain(`'${DEMO_OWNER_USER_ID}'`);
+    const uuids = sql.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
+    expect(new Set(uuids)).toEqual(new Set([DEMO_SALON_ID]));
+    const demoUsers = sql.match(/'demo-[^']*'/g) ?? [];
+    expect(demoUsers.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(demoUsers)).toEqual(new Set([`'${DEMO_OWNER_USER_ID}'`]));
   });
 });

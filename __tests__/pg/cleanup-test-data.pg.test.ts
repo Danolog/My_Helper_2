@@ -13,8 +13,9 @@
  * Przypadki:
  * - próba: wynik z liczbami, baza bez zmian (także sam blok DO bez BEGIN);
  * - odmowy przed usunięciem (brak salonu demo, obcy właściciel demo, salonów ponad limit,
- *   tabela spoza listy, wyzwalacz) i rozbieżność po usunięciu (wiersz demo zmieniony przez
+ *   kont poza demo ponad limit, tabela spoza listy, wyzwalacz) i rozbieżność po usunięciu (wiersz demo zmieniony przez
  *   SET NULL): wyjątek, baza bez zmian;
+ * - tabela tymczasowa innej sesji (pg_temp_N) nie jest odmową inwentarza;
  * - produkcja: zera poza demo w każdej tabeli (sprawdzone niezależnym odciskiem seeda demo),
  *   odczyt 1a, demo i konto demo nietknięte, ponowne uruchomienie usuwa 0.
  *
@@ -25,13 +26,13 @@ import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/schema";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
-import { CLEANUP_ORDER, CLEANUP_SCOPES, CLEANUP_SQL_FILES } from "../../scripts/cleanup-test-data-sql";
+import { CLEANUP_ORDER, CLEANUP_SCOPES, CLEANUP_SQL_FILES, MAX_USERS_OUTSIDE_DEMO } from "../../scripts/cleanup-test-data-sql";
 import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from "../../scripts/seed-demo-constants";
 import { buildDemoSalonData } from "../../scripts/seed-demo-data";
 import { fingerprintOtherRows } from "../../scripts/seed-demo-prod-guard";
@@ -315,6 +316,9 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     expect(demoKeep.clients).toBeGreaterThan(100);
     expect(demoKeep.appointments).toBeGreaterThan(1000);
     expect(await readout1a(observer)).toEqual({ salony: 2, wizyty: 4, klienci: 2, akceptacje: 2, salon_demo: 1 });
+    // Portal + właściciel i personel każdego salonu testowego; poniżej limitu kont bloku.
+    expect(expected.user).toBe(5);
+    expect(expected.user).toBeLessThanOrEqual(MAX_USERS_OUTSIDE_DEMO);
   });
 
   it("próba: liczby jak przed blokiem, odczyt 1a w transakcji = zera, baza bez zmian", async () => {
@@ -323,6 +327,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     expect(summary).toMatchObject({
       wariant: "PRÓBA",
       salony_poza_demo_przed: 2,
+      konta_poza_demo_przed: expected.user,
       po_salony: 0,
       po_wizyty: 0,
       po_klienci: 0,
@@ -382,6 +387,38 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     }
   });
 
+  it("kont poza demo więcej niż limit: odmowa (możliwe prawdziwe konta), baza bez zmian", async () => {
+    const [row] = await observer.unsafe(`select count(*)::int as n from "user" where id <> '${DEMO_OWNER_USER_ID}'`);
+    const extra = Array.from(
+      { length: MAX_USERS_OUTSIDE_DEMO - Number(row!.n) + 1 },
+      (_, i) => `it-cleanup-${RUN}-extra-${i}`,
+    );
+    expect(extra.length).toBeGreaterThan(0);
+    await db.insert(schema.user).values(extra.map((id) => ({ id, name: `IT cleanup ${id}`, email: userEmail(id) })));
+    try {
+      const before = await fullFingerprint(observer);
+      await expect(runBlock(PRODUCTION)).rejects.toThrow(
+        `kont poza demo jest ${MAX_USERS_OUTSIDE_DEMO + 1}, limit bloku to ${MAX_USERS_OUTSIDE_DEMO}`,
+      );
+      expect(await fullFingerprint(observer)).toEqual(before);
+    } finally {
+      await db.delete(schema.user).where(inArray(schema.user.id, extra));
+    }
+  });
+
+  it("tabela tymczasowa innej sesji (pg_temp_N): nie jest tabelą spoza listy, próba przechodzi", async () => {
+    const other = await ownClient();
+    try {
+      await other.unsafe(`CREATE TEMP TABLE it_cleanup_tmp_${RUN} (id int)`);
+      const before = await fullFingerprint(observer);
+      const { summary } = await runBlock(REHEARSAL);
+      expect(summary).toMatchObject({ wariant: "PRÓBA", salony_poza_demo_przed: 2, po_salony: 0 });
+      expect(await fullFingerprint(observer)).toEqual(before);
+    } finally {
+      await other.end({ timeout: 5 });
+    }
+  });
+
   it("tabela spoza listy bloku: odmowa z nazwą, baza bez zmian", async () => {
     const probe = `it_cleanup_probe_${RUN}`;
     await observer.unsafe(`CREATE TABLE public.${probe} (id int)`);
@@ -433,7 +470,14 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     const keptBefore = await fullFingerprint(observer);
     const demoBefore = await fingerprintDemo(observer);
     const { summary, report } = await runBlock(PRODUCTION);
-    expect(summary).toMatchObject({ wariant: "PRODUKCJA", salony_poza_demo_przed: 2, po_salony: 0, po_salon_demo: 1, po_konto_demo: 1 });
+    expect(summary).toMatchObject({
+      wariant: "PRODUKCJA",
+      salony_poza_demo_przed: 2,
+      konta_poza_demo_przed: expected.user,
+      po_salony: 0,
+      po_salon_demo: 1,
+      po_konto_demo: 1,
+    });
     for (const row of report) expect(row.usuniete, row.tabela).toBe(expected[row.tabela]);
 
     // Niezależnie od warunków bloku: odcisk seeda demo (wiersze spoza demo) jest pusty
@@ -461,7 +505,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     const before = await fullFingerprint(observer);
     for (const text of [PRODUCTION, REHEARSAL]) {
       const { summary, report } = await runBlock(text);
-      expect(summary).toMatchObject({ salony_poza_demo_przed: 0, usuniete_razem: 0, po_salon_demo: 1 });
+      expect(summary).toMatchObject({ salony_poza_demo_przed: 0, konta_poza_demo_przed: 0, usuniete_razem: 0, po_salon_demo: 1 });
       expect(report.every((row) => row.usuniete === 0 && row.do_usuniecia === 0)).toBe(true);
     }
     expect(await fullFingerprint(observer)).toEqual(before);
