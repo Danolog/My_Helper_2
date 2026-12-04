@@ -93,7 +93,7 @@ function queueRecipient(client: Record<string, unknown> = { phone: PHONE, email:
 describe("treść wiadomości", () => {
   it("SMS: salon, dzień tygodnia, data i godzina w Europe/Warsaw, GSM-7", () => {
     expect(buildAppointmentRescheduledSms({ salonName: "Studio Ania", newStartTime: NEW_START })).toBe(
-      "Zmiana terminu: Twoja wizyta w Studio Ania zostala przeniesiona na wtorek, 8 grudnia, godz. 14:30. " +
+      'Zmiana terminu: Twoja wizyta w salonie "Studio Ania" zostala przeniesiona na wtorek, 8 grudnia, godz. 14:30. ' +
         "W razie pytan skontaktuj sie z salonem."
     );
   });
@@ -101,7 +101,7 @@ describe("treść wiadomości", () => {
   it("SMS: polska nazwa salonu bez ogonków, godzina letnia (CEST)", () => {
     const summer = new Date("2026-07-01T07:05:00.000Z");
     expect(buildAppointmentRescheduledSms({ salonName: "Łódzka Róża", newStartTime: summer })).toContain(
-      "w Lodzka Roza zostala przeniesiona na sroda, 1 lipca, godz. 09:05."
+      'w salonie "Lodzka Roza" zostala przeniesiona na sroda, 1 lipca, godz. 09:05.'
     );
   });
 

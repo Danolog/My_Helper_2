@@ -731,11 +731,12 @@ describe("sendAppointmentReminderSms", () => {
 
     expect(result.success).toBe(true);
     const insertedValues = mockDbValues.mock.calls[0]![0];
-    expect(insertedValues.message).toContain("Jan Kowalski");
-    expect(insertedValues.message).toContain("Strzyzenie");
-    expect(insertedValues.message).toContain("Anna");
-    expect(insertedValues.message).toContain("Salon Uroda");
-    expect(insertedValues.message).toContain("Przypomnienie");
+    expect(insertedValues.message).toBe(
+      'Przypomnienie: Jan Kowalski, Twoja wizyta w salonie "Salon Uroda" juz dzisiaj o 14:00 (15 stycznia). Do zobaczenia!'
+    );
+    // Bez usługi i pracownika: nazwa zabiegu może zdradzać stan zdrowia.
+    expect(insertedValues.message).not.toContain("Strzyzenie");
+    expect(insertedValues.message).not.toContain("Anna");
   });
 
   it("does not include a booking link in the message", async () => {
@@ -776,11 +777,9 @@ describe("sendBookingConfirmationSms", () => {
 
     expect(result.success).toBe(true);
     const insertedValues = mockDbValues.mock.calls[0]![0];
-    expect(insertedValues.message).toContain("Potwierdzenie rezerwacji");
-    expect(insertedValues.message).toContain("Jan");
-    expect(insertedValues.message).toContain("Strzyzenie");
-    expect(insertedValues.message).toContain("Anna Nowak");
-    expect(insertedValues.message).toContain("Salon Uroda");
+    expect(insertedValues.message).toContain("Potwierdzenie rezerwacji: Jan, Twoja wizyta w salonie \"Salon Uroda\" zostala umowiona na ");
+    expect(insertedValues.message).not.toContain("Strzyzenie");
+    expect(insertedValues.message).not.toContain("Anna Nowak");
     expect(insertedValues.clientId).toBe("client-1");
   });
 
@@ -846,7 +845,8 @@ describe("sendPaymentConfirmationSms", () => {
 
     expect(result.success).toBe(true);
     const message = mockDbValues.mock.calls[0]![0].message as string;
-    expect(message).toContain('za usluge "Strzyzenie" u Anna Nowak w Salon Uroda dnia ');
+    expect(message).toContain('za wizyte w salonie "Salon Uroda" dnia ');
+    expect(message).not.toMatch(/Strzyzenie|Anna Nowak|usluge/);
   });
 
   it.each([
@@ -858,7 +858,8 @@ describe("sendPaymentConfirmationSms", () => {
 
     expect(result.success).toBe(true);
     const message = mockDbValues.mock.calls[0]![0].message as string;
-    expect(message).toContain('za usluge "Strzyzenie" u Anna Nowak dnia ');
+    expect(message).toContain("za wizyte dnia ");
+    expect(message).not.toMatch(/salonie|Strzyzenie|Anna Nowak/);
     expect(message).not.toMatch(/undefined|null/);
     expect(message).not.toMatch(/ w {1,}dnia/);
   });
@@ -867,6 +868,6 @@ describe("sendPaymentConfirmationSms", () => {
     await sendPaymentConfirmationSms({ ...paymentParams, salonName: "  Salon Uroda  " });
 
     const message = mockDbValues.mock.calls[0]![0].message as string;
-    expect(message).toContain("u Anna Nowak w Salon Uroda dnia ");
+    expect(message).toContain('za wizyte w salonie "Salon Uroda" dnia ');
   });
 });

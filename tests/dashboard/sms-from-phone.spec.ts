@@ -250,7 +250,7 @@ test.describe('SMS z telefonu salonu', () => {
     appointmentId = null;
 
     const body = await expectSmsToast(page, SMS_CANCELLED_TITLE);
-    expect(body).toContain('zostala odwolana');
+    expect(body).toContain('została odwołana');
     expect(body).toContain(`godz. ${SMS_TIME}`);
   });
 

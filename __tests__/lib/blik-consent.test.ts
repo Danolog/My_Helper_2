@@ -24,6 +24,7 @@ import {
 const CONTENT_SHA256_BY_VERSION: Record<string, string> = {
   "2026-11-21": "9e41127a955cc8dc6910064cbcf828e475c0b244117703b407fa47f9553aecf9",
   "2026-11-23": "6563a6b1136268bbb312aa780cf3be42e9c4b64bb0fe552f9592deb2d455dbca",
+  "2026-12-04": "57813d7dbbf096134a467e675b35bcc06bcd4f67876cc5b828d18dc03c19634e",
 };
 
 function contentSha256(): string {
@@ -37,13 +38,28 @@ describe("blik-consent", () => {
     expect([...BLIK_CONSENT_SENTENCES]).toEqual([
       "Ten numer telefonu będzie pokazywany jako numer do wpłaty zadatku BLIK.",
       "Zobaczy go każda osoba, która zarezerwuje w Twoim salonie wizytę z zadatkiem, także gość bez konta. MyHelper nie sprawdza, kim jest ta osoba.",
-      "Numer pojawi się na ekranie po rezerwacji i w SMS-ie z danymi wpłaty, który dostaje osoba rezerwująca. SMS wysyłamy przez dostawcę bramki SMS (SMSAPI).",
-      "Treść każdego takiego SMS-a, razem z numerem, zostaje zapisana w historii powiadomień salonu, którą widzi personel Twojego salonu.",
+      "Numer pojawi się na ekranie po rezerwacji. Gotowe treści SMS, które wysyłasz ze swojego telefonu, nie zawierają tego numeru.",
+      "Jeśli MyHelper włączy wysyłkę SMS przez dostawcę bramki SMS (SMSAPI), numer trafi też do SMS-a z danymi wpłaty, który dostaje osoba rezerwująca. Treść takiego SMS-a, razem z numerem, zostanie zapisana w historii powiadomień salonu, którą widzi personel Twojego salonu.",
       "Numer możesz w każdej chwili usunąć w tym miejscu. Od tej chwili nie trafi do nowych rezerwacji. Nie usuniemy go z SMS-ów już wysłanych ani z historii powiadomień.",
       "Wpłaty przychodzą bezpośrednio na Twój telefon, poza MyHelper. Wpłatę oznaczasz w aplikacji sam.",
       "Najlepiej podaj numer służbowy, nie prywatny.",
       "W zakresie pokazywania numeru osobom rezerwującym administratorem danych jest MyHelper. Więcej informacji znajdziesz w polityce prywatności.",
     ]);
+  });
+
+  // Wysyłka przez dostawcę jest za flagą SMS_PROVIDER_ENABLED (domyślnie
+  // wyłączona): treść nie może obiecywać SMS-a z numerem bezwarunkowo.
+  it("SMS przez dostawcę (SMSAPI) tylko w zdaniu warunkowym — prawda przy włączonej i wyłączonej wysyłce", () => {
+    const providerSentences = BLIK_CONSENT_SENTENCES.filter((s) => /SMSAPI|bramk/i.test(s));
+    expect(providerSentences).toHaveLength(1);
+    expect(providerSentences[0]).toMatch(/^Jeśli MyHelper włączy wysyłkę SMS przez dostawcę/);
+    expect(BLIK_CONSENT_SENTENCES.join(" ")).not.toMatch(/SMS wysyłamy|w SMS-ie z danymi wpłaty/);
+  });
+
+  it("SMS-y z telefonu salonu: treść mówi, że nie zawierają numeru", () => {
+    expect(BLIK_CONSENT_SENTENCES[2]).toBe(
+      "Numer pojawi się na ekranie po rezerwacji. Gotowe treści SMS, które wysyłasz ze swojego telefonu, nie zawierają tego numeru."
+    );
   });
 
   it("etykieta pola dosłownie", () => {

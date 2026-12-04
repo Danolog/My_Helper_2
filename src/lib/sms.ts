@@ -7,13 +7,7 @@ import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import {
-  clientNameForSms,
-  looksLikeAddress,
-  ownerTextForSms,
-  salonNameForSms,
-  toGsm7Basic,
-} from "@/lib/sms-text";
+import { clientNameForSms, looksLikeAddress, salonNameForSms, toGsm7Basic } from "@/lib/sms-text";
 import { isTestPhoneNumber } from "@/lib/test-phone";
 
 export interface SmsMessage {
@@ -322,16 +316,19 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
  */
 export const SMS_TIME_ZONE = SALON_TIME_ZONE;
 
-/**
- * Maksymalna długość nazwy usługi w treści SMS o zwolnionym terminie — jak
- * nazwy salonu; z nią najdłuższa treść mieści się w dwóch segmentach GSM-7.
+/*
+ * Zasady treści szablonów wysyłanych przez dostawcę:
+ * - bez nazwy usługi i bez pracownika — nazwa zabiegu może zdradzać stan
+ *   zdrowia, a SMS czyta każdy, kto ma telefon odbiorcy; SMS mówi tylko
+ *   o wizycie, dniu, godzinie i salonie. Pola `serviceName` i `employeeName`
+ *   w parametrach zostają, żeby nie zmieniać wołających (w tym tras zadatków),
+ *   ale nie trafiają do treści;
+ * - nazwa salonu jako „w salonie "<nazwa>"” — bez odmiany nazwy własnej
+ *   (wcześniej „w Salon Ewa”);
+ * - teksty pisane po polsku, a cała treść przechodzi przez `toGsm7Basic`:
+ *   wysyłka przez dostawcę jest płatna za segment, a jeden polski znak
+ *   przełącza wiadomość na UCS-2 (70 znaków na segment zamiast 160).
  */
-const SMS_SERVICE_NAME_MAX = 40;
-
-/**
- * Maksymalna długość nazwy pracownika w treści SMS — jak nazwy salonu i usługi.
- */
-const SMS_EMPLOYEE_NAME_MAX = 40;
 
 /**
  * Telefon salonu w treści SMS: po obcięciu spacji w całości cyfry, spacje,
@@ -341,9 +338,12 @@ const SMS_EMPLOYEE_NAME_MAX = 40;
  */
 const SMS_SALON_PHONE = /^(?=(?:\D*\d){6})\+?[0-9 ()-]{6,20}$/;
 
-/** Fragment „ w <salon>” albo pusty napis, gdy nazwy brak po przygotowaniu. */
+/**
+ * Fragment „ w salonie "<salon>"” albo pusty napis, gdy nazwy brak po
+ * przygotowaniu. Cudzysłów zamiast odmiany: nazwy własnej salonu nie odmieniamy.
+ */
 function salonPart(name: string): string {
-  return name ? ` w ${name}` : "";
+  return name ? ` w salonie "${name}"` : "";
 }
 
 /** Powitanie „<imię>, ” przez `clientNameForSms` albo pusty napis. */
@@ -352,25 +352,9 @@ function greetingPart(clientName: string): string {
   return name ? `${name}, ` : "";
 }
 
-/** Nazwa usługi przez regułę tekstu właściciela (adres pomijany, limit). */
-function serviceNameForSms(serviceName: string): string {
-  return ownerTextForSms(serviceName, SMS_SERVICE_NAME_MAX);
-}
-
-/**
- * Fragment „ u <pracownik>” albo pusty napis. Nazwę pracownika wpisuje
- * właściciel salonu w panelu, więc idzie przez tę samą regułę co nazwa salonu
- * i usługi (adres pomijany, długi tekst skracany), a nie przez regułę imienia
- * klienta: tekst właściciela nie pochodzi z publicznego formularza.
- */
-function employeePart(employeeName: string): string {
-  const employee = ownerTextForSms(employeeName, SMS_EMPLOYEE_NAME_MAX);
-  return employee ? ` u ${employee}` : "";
-}
-
 /**
  * Parametry treści SMS o zwolnionym terminie z listy oczekujących. Celowo bez
- * danych klienta, pracownika i bez linku.
+ * danych klienta, pracownika i bez linku; `serviceName` nie trafia do treści.
  */
 export interface WaitingListSmsParams {
   salonName: string | null | undefined;
@@ -381,33 +365,27 @@ export interface WaitingListSmsParams {
 
 /**
  * Treść SMS o zwolnionym terminie (czysta funkcja, bez wysyłki). Nazwa salonu
- * przez `salonNameForSms`; nazwa usługi przez tę samą regułę (adres pomijany,
- * limit SMS_SERVICE_NAME_MAX); data przez `toGsm7Basic`; telefon salonu tylko,
- * gdy w całości pasuje do SMS_SALON_PHONE. Data i godzina w strefie
- * SMS_TIME_ZONE. Fragmenty salonu, usługi i telefonu pojawiają się tylko, gdy
- * po przygotowaniu nie są puste.
+ * przez `salonNameForSms`; bez nazwy usługi; telefon salonu tylko, gdy
+ * w całości pasuje do SMS_SALON_PHONE. Data i godzina w strefie SMS_TIME_ZONE.
+ * Fragmenty salonu i telefonu pojawiają się tylko, gdy po przygotowaniu nie są
+ * puste. Cała treść przez `toGsm7Basic`.
  */
 export function buildWaitingListSms(params: WaitingListSmsParams): string {
-  const formattedDate = toGsm7Basic(
-    formatSalonDate(params.startTime, {
-      day: "numeric",
-      month: "long",
-    })
-  );
+  const formattedDate = formatSalonDate(params.startTime, {
+    day: "numeric",
+    month: "long",
+  });
   const formattedTime = formatSalonTime(params.startTime);
 
   const salon = salonPart(salonNameForSms(params.salonName));
 
-  const service = ownerTextForSms(params.serviceName ?? "", SMS_SERVICE_NAME_MAX);
-  const servicePart = service ? ` "${service}"` : "";
-
   const rawPhone = (params.salonPhone ?? "").trim();
   const phone = SMS_SALON_PHONE.test(rawPhone) ? rawPhone : "";
-  const phonePart = phone ? ` lub zadzwon: ${phone}` : "";
+  const phonePart = phone ? ` lub zadzwoń: ${phone}` : "";
 
-  return (
-    `Zwolnil sie termin${salon}:${servicePart} ${formattedDate} o ${formattedTime}. ` +
-    `Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych${phonePart}.`
+  return toGsm7Basic(
+    `Zwolnił się termin${salon}: ${formattedDate} o ${formattedTime}. ` +
+      `Aby go przyjąć, zaloguj się w aplikacji i otwórz listę oczekujących${phonePart}.`
   );
 }
 
@@ -427,7 +405,7 @@ export interface AppointmentRescheduledSmsParams {
 /**
  * Treść SMS o przeniesieniu wizyty (czysta funkcja, bez wysyłki). Nazwa
  * salonu przez `salonNameForSms` (pusta po przygotowaniu = bez fragmentu
- * „w <salon>”); dzień tygodnia, data i godzina w strefie SMS_TIME_ZONE. Cała
+ * „w salonie …”); dzień tygodnia, data i godzina w strefie SMS_TIME_ZONE. Cała
  * treść przez `toGsm7Basic` — jak pozostałe szablony, kodowanie GSM-7 zamiast
  * UCS-2 (mniej segmentów; polskie litery tracą ogonki dopiero w wysyłanym tekście).
  */
@@ -525,9 +503,9 @@ export async function sendAppointmentCancelledSms(params: AppointmentCancelledSm
 
 /**
  * Send an appointment reminder SMS to the client 1 hour before the appointment.
- * Imię przez `clientNameForSms`, usługa i pracownik przez regułę tekstu
- * właściciela, salon przez `salonNameForSms`, data przez `toGsm7Basic`; puste
- * po przygotowaniu fragmenty są opuszczane („Przypomnienie: Twoja wizyta…”).
+ * Imię przez `clientNameForSms`, salon przez `salonNameForSms`, bez usługi
+ * i pracownika, cała treść przez `toGsm7Basic`; puste po przygotowaniu
+ * fragmenty są opuszczane („Przypomnienie: Twoja wizyta…”).
  */
 export async function sendAppointmentReminderSms(params: {
   clientPhone: string;
@@ -549,12 +527,10 @@ export async function sendAppointmentReminderSms(params: {
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
-  const service = serviceNameForSms(params.serviceName);
-  const servicePart = service ? ` "${service}"` : "";
-  const employee = employeePart(params.employeeName);
 
-  const message =
-    `Przypomnienie: ${greeting}Twoja wizyta${servicePart}${employee}${salon} juz dzisiaj o ${formattedTime} (${formattedDate}). Do zobaczenia!`;
+  const message = toGsm7Basic(
+    `Przypomnienie: ${greeting}Twoja wizyta${salon} już dzisiaj o ${formattedTime} (${formattedDate}). Do zobaczenia!`
+  );
 
   return sendSms({
     to: params.clientPhone,
@@ -585,12 +561,12 @@ export interface AppointmentReminder24hSmsParams {
 
 /**
  * Treść SMS przypomnienia na dobę przed wizytą (czysta funkcja, bez wysyłki).
- * Imię przez `clientNameForSms`, usługa i pracownik przez regułę tekstu
- * właściciela, salon przez `salonNameForSms`, data (z dniem tygodnia i rokiem)
- * przez `toGsm7Basic`; data i godzina w strefie SMS_TIME_ZONE. Puste po
+ * Imię przez `clientNameForSms`, salon przez `salonNameForSms`, bez usługi
+ * i pracownika, data z dniem tygodnia i rokiem; cała treść przez
+ * `toGsm7Basic`; data i godzina w strefie SMS_TIME_ZONE. Puste po
  * przygotowaniu fragmenty są opuszczane („Przypomnienie: Twoja wizyta
- * odbedzie sie …”). Inne brzmienie niż `sendAppointmentReminderSms`, które
- * mówi „juz dzisiaj”.
+ * odbędzie się …”). Inne brzmienie niż `sendAppointmentReminderSms`, które
+ * mówi „już dzisiaj”.
  */
 export function buildAppointmentReminder24hSms(params: AppointmentReminder24hSmsParams): string {
   const formattedDate = toGsm7Basic(
@@ -604,12 +580,11 @@ export function buildAppointmentReminder24hSms(params: AppointmentReminder24hSms
   const formattedTime = formatSalonTime(params.appointmentDate);
 
   const greeting = greetingPart(params.clientName);
-  const service = serviceNameForSms(params.serviceName ?? "");
-  const servicePart = service ? ` "${service}"` : "";
   const salon = salonPart(salonNameForSms(params.salonName));
-  const employee = employeePart(params.employeeName);
 
-  return `Przypomnienie: ${greeting}Twoja wizyta${servicePart}${salon}${employee} odbedzie sie ${formattedDate} o godz. ${formattedTime}. Do zobaczenia!`;
+  return toGsm7Basic(
+    `Przypomnienie: ${greeting}Twoja wizyta${salon} odbędzie się ${formattedDate} o godz. ${formattedTime}. Do zobaczenia!`
+  );
 }
 
 /** Send the 24h appointment reminder SMS with the text from buildAppointmentReminder24hSms. */
@@ -626,10 +601,9 @@ export async function sendAppointmentReminder24hSms(params: AppointmentReminder2
  * Send a booking confirmation SMS right after an appointment is created
  * without a deposit (Stripe deposit bookings get their confirmation after
  * payment; BLIK deposit bookings get sendBlikDepositBookingSms instead).
- * Imię przez `clientNameForSms`, usługa i pracownik przez regułę tekstu
- * właściciela, salon przez `salonNameForSms`, data przez `toGsm7Basic`; puste
- * po przygotowaniu fragmenty są opuszczane („Potwierdzenie rezerwacji: Twoja
- * wizyta…”).
+ * Imię przez `clientNameForSms`, salon przez `salonNameForSms`, bez usługi
+ * i pracownika, cała treść przez `toGsm7Basic`; puste po przygotowaniu
+ * fragmenty są opuszczane („Potwierdzenie rezerwacji: Twoja wizyta…”).
  */
 export async function sendBookingConfirmationSms(params: {
   clientPhone: string;
@@ -653,12 +627,10 @@ export async function sendBookingConfirmationSms(params: {
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
-  const service = serviceNameForSms(params.serviceName);
-  const servicePart = service ? ` "${service}"` : "";
-  const employee = employeePart(params.employeeName);
 
-  const message =
-    `Potwierdzenie rezerwacji: ${greeting}Twoja wizyta${servicePart}${employee}${salon} zostala umowiona na ${formattedDate} o ${formattedTime}. Do zobaczenia!`;
+  const message = toGsm7Basic(
+    `Potwierdzenie rezerwacji: ${greeting}Twoja wizyta${salon} została umówiona na ${formattedDate} o ${formattedTime}. Do zobaczenia!`
+  );
 
   return sendSms({
     to: params.clientPhone,
@@ -671,10 +643,9 @@ export async function sendBookingConfirmationSms(params: {
 /**
  * Send a payment confirmation SMS to the client after a deposit payment.
  * `salonName` przechodzi przez `salonNameForSms`; pusty wynik (null, pusty
- * napis, nazwa jak adres albo spoza GSM-7) → treść bez fragmentu „w <salon>”.
- * Imię przez `clientNameForSms` (pusty wynik → bez powitania), usługa
- * i pracownik przez regułę tekstu właściciela (pusta usługa → „za wizyte”,
- * pusty pracownik → bez fragmentu „u …”), data przez `toGsm7Basic`.
+ * napis, nazwa jak adres albo spoza GSM-7) → treść bez fragmentu
+ * „w salonie …”. Imię przez `clientNameForSms` (pusty wynik → bez powitania),
+ * bez usługi i pracownika („za wizytę”), cała treść przez `toGsm7Basic`.
  */
 export async function sendPaymentConfirmationSms(params: {
   clientPhone: string;
@@ -701,12 +672,10 @@ export async function sendPaymentConfirmationSms(params: {
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
-  const service = serviceNameForSms(params.serviceName);
-  const servicePart = service ? ` za usluge "${service}"` : " za wizyte";
-  const employee = employeePart(params.employeeName);
 
-  const message =
-    `Potwierdzenie platnosci: ${greeting}zadatek ${params.amount.toFixed(2)} ${params.currency}${servicePart}${employee}${salon} dnia ${formattedDate} zostal przyjety. Dziekujemy!`;
+  const message = toGsm7Basic(
+    `Potwierdzenie płatności: ${greeting}zadatek ${params.amount.toFixed(2)} ${params.currency} za wizytę${salon} dnia ${formattedDate} został przyjęty. Dziękujemy!`
+  );
 
   return sendSms({
     to: params.clientPhone,
@@ -738,9 +707,8 @@ export interface BlikDepositBookingSmsParams {
 
 /**
  * Treść SMS o rezerwacji z zadatkiem BLIK (czysta funkcja, bez wysyłki).
- * Data przechodzi przez `toGsm7Basic`, nazwa salonu przez `salonNameForSms`,
- * usługa i pracownik przez regułę tekstu właściciela (adres pomijany, pusty
- * pracownik → bez fragmentu „u …”).
+ * Tekst szablonu i data przechodzą przez `toGsm7Basic`, nazwa salonu przez
+ * `salonNameForSms`; bez usługi i pracownika („wizyta”).
  * Imię klienta (z kartoteki albo z publicznego formularza) przez `clientNameForSms`:
  * imię z adresem, cyfrą albo ponad limit jest pomijane i treść idzie bez
  * powitania. Numer BLIK, kwota i tytuł nie są skracane — bez nich
@@ -758,13 +726,18 @@ export function buildBlikDepositBookingSms(params: BlikDepositBookingSmsParams):
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
-  const service = serviceNameForSms(params.serviceName) || "wizyta";
-  const employee = employeePart(params.employeeName);
 
+  // Numer BLIK i tytuł doklejane poza `toGsm7Basic`: muszą być identyczne
+  // z tym, co pokazał ekran rezerwacji.
   return (
-    `Rezerwacja przyjeta: ${greeting}"${service}"${employee}${salon} ${formattedDate} o ${formattedTime}. ` +
-    `Wplac zadatek ${params.amount.toFixed(2)} PLN BLIK-iem na telefon ${params.blikPhone}, ` +
-    `tytul: ${params.title}. Salon potwierdzi wplate.`
+    toGsm7Basic(
+      `Rezerwacja przyjęta: ${greeting}wizyta${salon} ${formattedDate} o ${formattedTime}. ` +
+        `Wpłać zadatek ${params.amount.toFixed(2)} PLN BLIK-iem na telefon`
+    ) +
+    ` ${params.blikPhone}, ` +
+    toGsm7Basic("tytuł:") +
+    ` ${params.title}. ` +
+    toGsm7Basic("Salon potwierdzi wpłatę.")
   );
 }
 
@@ -816,10 +789,11 @@ export interface DepositMarkedSmsParams {
 
 /**
  * Treść SMS po ręcznym oznaczeniu zadatku (czysta funkcja, bez wysyłki).
- * Nazwa salonu przez `salonNameForSms` (pusty wynik → bez fragmentu „w <salon>”),
- * data przez `toGsm7Basic`, data i godzina w strefie SMS_TIME_ZONE. „Przez salon”:
- * wpłatę oznacza salon ręcznie, MyHelper jej nie weryfikuje. Najdłuższa treść
- * (kwota 11 znaków, data 15, salon 40) ma 148 znaków, czyli jeden segment.
+ * Nazwa salonu przez `salonNameForSms` (pusty wynik → bez fragmentu
+ * „w salonie …”), cała treść przez `toGsm7Basic`, data i godzina w strefie
+ * SMS_TIME_ZONE. „Przez salon”: wpłatę oznacza salon ręcznie, MyHelper jej nie
+ * weryfikuje. Najdłuższa treść (kwota 11 znaków, data 15, salon 40) ma 158
+ * znaków, czyli jeden segment.
  */
 export function buildDepositMarkedSms(params: DepositMarkedSmsParams): string {
   const formattedDate = toGsm7Basic(
@@ -827,7 +801,9 @@ export function buildDepositMarkedSms(params: DepositMarkedSmsParams): string {
   );
   const formattedTime = formatSalonTime(params.appointmentDate);
   const salon = salonPart(salonNameForSms(params.salonName));
-  return `Zadatek ${params.amount.toFixed(2)} PLN za wizyte ${formattedDate} o ${formattedTime}${salon} zostal potwierdzony przez salon. Do zobaczenia!`;
+  return toGsm7Basic(
+    `Zadatek ${params.amount.toFixed(2)} PLN za wizytę ${formattedDate} o ${formattedTime}${salon} został potwierdzony przez salon. Do zobaczenia!`
+  );
 }
 
 /** Send the SMS with the text from buildDepositMarkedSms. */

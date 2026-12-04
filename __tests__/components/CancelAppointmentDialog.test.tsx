@@ -481,7 +481,7 @@ describe("CancelAppointmentDialog — SMS z telefonu salonu po odwołaniu", () =
     const href = screen.getByTestId("sms-from-phone-open").getAttribute("href")!;
     expect(href.startsWith("sms:+48000600701?")).toBe(true);
     const body = decodeURIComponent(href.split("&body=")[1]!);
-    expect(body.startsWith("Odwolanie: Anna, wizyta")).toBe(true);
+    expect(body.startsWith("Odwołanie: Anna, wizyta")).toBe(true);
     expect(body).not.toContain("Test"); // bez nazwiska
   });
 

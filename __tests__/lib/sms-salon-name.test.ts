@@ -9,7 +9,8 @@
  *   4. zwinięte spacje + trim,
  *   5. limit 40 znaków: dłuższa nazwa = 37 znaków (bez spacji na końcu) + "...".
  * Nazwa wyglądająca na adres („://”, „www.”, kropka + domena) jest pomijana
- * w całości. Pusty wynik = szablon bez fragmentu „w <salon>”.
+ * w całości. Pusty wynik = szablon bez fragmentu „w salonie "<salon>"”.
+ * Nazwa w treści w cudzysłowie prostym, bez odmiany: „w salonie "Salon Ewa"”.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -57,7 +58,7 @@ type Template = {
   send: (salonName: string | null) => Promise<sms.SmsResult>;
   /** Fragment z nazwą salonu. */
   withName: (name: string) => string;
-  /** Ten sam fragment bez „w <salon>”. */
+  /** Ten sam fragment bez „w salonie "<salon>"”. */
   without: string;
 };
 
@@ -74,19 +75,19 @@ const BASE = {
 const TEMPLATES: Record<string, Template> = {
   sendAppointmentReminderSms: {
     send: (salonName) => sms.sendAppointmentReminderSms({ ...BASE, salonName: salonName ?? "" }),
-    withName: (n) => `u Anna Nowak w ${n} juz dzisiaj o `,
-    without: "u Anna Nowak juz dzisiaj o ",
+    withName: (n) => `Twoja wizyta w salonie "${n}" juz dzisiaj o `,
+    without: "Twoja wizyta juz dzisiaj o ",
   },
   sendBookingConfirmationSms: {
     send: (salonName) => sms.sendBookingConfirmationSms({ ...BASE, salonName: salonName ?? "" }),
-    withName: (n) => `u Anna Nowak w ${n} zostala umowiona na `,
-    without: "u Anna Nowak zostala umowiona na ",
+    withName: (n) => `Twoja wizyta w salonie "${n}" zostala umowiona na `,
+    without: "Twoja wizyta zostala umowiona na ",
   },
   sendPaymentConfirmationSms: {
     send: (salonName) =>
       sms.sendPaymentConfirmationSms({ ...BASE, amount: 50, currency: "PLN", salonName }),
-    withName: (n) => `u Anna Nowak w ${n} dnia `,
-    without: "u Anna Nowak dnia ",
+    withName: (n) => `za wizyte w salonie "${n}" dnia `,
+    without: "za wizyte dnia ",
   },
 };
 const NAMES = Object.keys(TEMPLATES).map((n) => [n]);
@@ -185,7 +186,7 @@ describe("nazwa salonu w każdym z trzech szablonów", () => {
     const message = await messageFor(t, name);
     expect(message).toContain(TEMPLATES[t]!.without);
     expect(message).not.toMatch(/:\/\/|www\.|\.pl\b|\.com\b|uroda/i);
-    expect(message).not.toMatch(/ {2}/);
+    expect(message).not.toMatch(/ {2}|""|w salonie/);
   });
 
   it.each(NAMES)("%s: nazwa 41 znaków → 37 + \"...\"", async (t) => {
@@ -216,9 +217,8 @@ describe("nazwa salonu w każdym z trzech szablonów", () => {
   });
 
   // Sprawdza, że nazwa salonu po przygotowaniu nie wprowadza do treści znaków
-  // spoza podstawowej tabeli GSM-7 — przy dacie i pozostałych polach bez
-  // takich znaków (DATE, BASE). NIE gwarantuje, że każda treść SMS jest
-  // w GSM-7: polskie daty i pozostałe pola obejmuje #231.
+  // spoza podstawowej tabeli GSM-7 (cała treść szablonu przechodzi przez
+  // toGsm7Basic, więc dotyczy to też tekstu szablonu i daty).
   it.each(NAMES)("%s: nazwa salonu (także na granicy limitu) nie wprowadza znaków spoza podstawowego GSM-7, treść ≤ 306 znaków", async (t) => {
     for (const name of [EXACT_40, LONG_41, "Zakład Łucja Żółć 💇‍♀️"]) {
       mockFetch.mockClear();
