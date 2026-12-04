@@ -91,7 +91,7 @@ const ALIAS_TO_FIELD: ReadonlyMap<string, ImportField> = new Map(
 export const KNOWN_HEADER_ALIASES: readonly string[] = [...ALIAS_TO_FIELD.keys()];
 
 /** Pola, które wykluczają się z „Imię i nazwisko” (i odwrotnie). */
-function conflictingFields(field: ImportField): ImportField[] {
+export function conflictingFields(field: ImportField): ImportField[] {
   if (field === "fullName") return ["fullName", "firstName", "lastName"];
   if (field === "firstName" || field === "lastName") return [field, "fullName"];
   return [field];

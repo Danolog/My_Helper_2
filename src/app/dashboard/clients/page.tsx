@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { ClientFilters } from "./_components/ClientFilters";
+import { ClientImportEntry } from "./_components/ClientImportEntry";
 import { ClientForm } from "./_components/ClientForm";
 import { ClientList } from "./_components/ClientList";
 import { useClientsData } from "./_hooks/use-clients-data";
@@ -97,6 +98,8 @@ function ClientsPageInner() {
       icon={Users}
       width="narrow"
       actions={
+        <>
+        <ClientImportEntry />
         <ClientForm
           dialogOpen={dialogOpen}
           onOpenChange={setDialogOpen}
@@ -123,6 +126,7 @@ function ClientsPageInner() {
             setDialogOpen(false);
           }}
         />
+        </>
       }
     >
       {/* Search, filters, and filter badges */}

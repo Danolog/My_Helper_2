@@ -1,0 +1,356 @@
+import ExcelJS from "exceljs";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { ClientImportFlow } from "@/app/dashboard/clients/import/_components/ClientImportFlow";
+import type { ImportDraft } from "@/lib/client-import/mapping";
+import { DPA_REQUIRED_TEXT, HEALTH_COLUMN_TEXT } from "@/lib/client-import/texts";
+
+/**
+ * Import klientek, kroki 1–3 (PR-6): źródło, plik/wklej, dopasowanie kolumn.
+ * Czytniki są prawdziwe (CSV, vCard, „Wklej”, XLSX przez exceljs) — ekran
+ * ładuje je dynamicznie, test sprawdza całą ścieżkę od pliku do danych
+ * gotowych do podglądu.
+ */
+
+function renderFlow(dpaStatus: "accepted" | "required" | "error" | "checking" = "accepted") {
+  const onReady = vi.fn<(draft: ImportDraft) => void>();
+  const onRetryDpa = vi.fn();
+  render(<ClientImportFlow dpaStatus={dpaStatus} onRetryDpa={onRetryDpa} onReady={onReady} />);
+  return { onReady, onRetryDpa };
+}
+
+function chooseFile(file: File) {
+  fireEvent.change(screen.getByTestId("import-file-input"), { target: { files: [file] } });
+}
+
+function csvFile(text: string, name = "lista.csv"): File {
+  return new File([text], name, { type: "text/csv" });
+}
+
+async function openSource(kind: "booksy" | "sheet" | "contacts" | "paste") {
+  fireEvent.click(screen.getByTestId(`import-source-${kind}`));
+  if (kind === "paste") await screen.findByTestId("import-paste-input");
+  else await screen.findByTestId("import-file-button");
+}
+
+const selectOf = (index: number) =>
+  screen.getByTestId(`import-column-select-${index}`) as HTMLSelectElement;
+
+describe("krok 1 — źródło i umowa powierzenia", () => {
+  it("salon z akceptacją widzi cztery kafelki z instrukcją i przyciskiem 44 px", () => {
+    renderFlow("accepted");
+    for (const kind of ["booksy", "sheet", "contacts", "paste"]) {
+      const button = screen.getByTestId(`import-source-${kind}`);
+      expect(button).toHaveClass("min-h-11");
+      expect(button).toHaveAttribute("aria-describedby", `import-source-${kind}-howto`);
+    }
+    expect(screen.queryByTestId("import-dpa-required")).not.toBeInTheDocument();
+  });
+
+  it("salon bez akceptacji widzi „Napisz do nas” zamiast kafelków i nie ma pola akceptacji", () => {
+    renderFlow("required");
+    const box = screen.getByTestId("import-dpa-required");
+    expect(within(box).getByText(DPA_REQUIRED_TEXT)).toBeInTheDocument();
+    expect(within(box).getByRole("link", { name: /Napisz do nas/ })).toHaveAttribute(
+      "href",
+      `mailto:${SUPPORT_CONTACT}`
+    );
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+  });
+
+  it("błąd sprawdzenia: bez kafelków, z ponowieniem", () => {
+    const { onRetryDpa } = renderFlow("error");
+    expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    expect(onRetryDpa).toHaveBeenCalledTimes(1);
+  });
+
+  it("w trakcie sprawdzania nie ma kafelków", () => {
+    renderFlow("checking");
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+  });
+});
+
+describe("happy path każdego źródła", () => {
+  it("CSV (Booksy): rozpoznane kolumny, zdrowie zablokowane, notatki pominięte, dane gotowe do podglądu", async () => {
+    const { onReady } = renderFlow();
+    await openSource("booksy");
+    chooseFile(
+      csvFile("Imię;Nazwisko;Telefon;Alergie;Uwagi\nAnna;Kowalska;600 700 800;lateks;stała klientka\nŻaneta;Łęcka;;;\n")
+    );
+
+    await screen.findByTestId("import-step-mapping");
+    expect([0, 1, 2, 3, 4].map((i) => selectOf(i).value)).toEqual(["firstName", "lastName", "phone", "", ""]);
+    expect(selectOf(3)).toBeDisabled();
+    expect(screen.getByTestId("import-column-hint-3")).toHaveTextContent(HEALTH_COLUMN_TEXT);
+    expect(selectOf(3)).toHaveAttribute("aria-describedby", screen.getByTestId("import-column-hint-3").id);
+    expect(screen.getByTestId("import-column-hint-4")).toHaveTextContent(/domyślnie pomijane/);
+
+    const preview = screen.getByTestId("import-mapping-preview");
+    expect(within(preview).getByText("Anna Kowalska")).toBeInTheDocument();
+    expect(within(preview).getByText("+48600700800")).toBeInTheDocument();
+    expect(within(preview).getByText("Żaneta Łęcka")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady).toHaveBeenCalledTimes(1);
+    const draft = onReady.mock.calls[0]![0];
+    expect(draft).toEqual({
+      source: "csv",
+      notesMapped: false,
+      rows: [
+        { rowNumber: 2, firstName: "Anna", lastName: "Kowalska", phone: "600 700 800" },
+        { rowNumber: 3, firstName: "Żaneta", lastName: "Łęcka" },
+      ],
+    });
+    expect(JSON.stringify(draft)).not.toMatch(/lateks|stała/);
+  });
+
+  it("CSV: Notatka włączona ręcznie trafia do danych z flagą dla oświadczenia", async () => {
+    const { onReady } = renderFlow();
+    await openSource("sheet");
+    chooseFile(csvFile("Klientka,Mail,Uwagi\nAnna Kowalska,anna@example.com,lubi kawę\n"));
+    await screen.findByTestId("import-step-mapping");
+
+    fireEvent.change(selectOf(2), { target: { value: "notes" } });
+    expect(selectOf(2).value).toBe("notes");
+    expect(screen.getByTestId("import-column-hint-2")).toHaveTextContent(/informacji o zdrowiu/);
+
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady.mock.calls[0]![0]).toMatchObject({
+      notesMapped: true,
+      rows: [{ rowNumber: 2, fullName: "Anna Kowalska", email: "anna@example.com", notes: "lubi kawę" }],
+    });
+  });
+
+  it("XLSX: pierwszy arkusz, wybór innego arkusza czyta plik jeszcze raz", async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet("Stare").addRow(["Imię", "Telefon"]);
+    wb.getWorksheet("Stare")!.addRow(["Ola", "600700800"]);
+    const ws = wb.addWorksheet("Klientki");
+    ws.addRow(["Imię i nazwisko", "E-mail"]);
+    ws.addRow(["Ewa Nowak", "ewa@example.com"]);
+    const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
+
+    const { onReady } = renderFlow();
+    await openSource("sheet");
+    chooseFile(new File([bytes], "klientki.xlsx"));
+    await screen.findByTestId("import-step-mapping");
+    expect(within(screen.getByTestId("import-mapping-preview")).getByText(/^Ola/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("import-sheet-select"), { target: { value: "1" } });
+    await waitFor(() => expect(selectOf(0).value).toBe("fullName"));
+    expect(within(screen.getByTestId("import-mapping-preview")).getByText("Ewa Nowak")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady.mock.calls[0]![0]).toEqual({
+      source: "xlsx",
+      notesMapped: false,
+      rows: [{ rowNumber: 2, fullName: "Ewa Nowak", email: "ewa@example.com" }],
+    });
+  }, 15000);
+
+  it("vCard: bez kroku dopasowania, NOTE nie trafia do danych", async () => {
+    const vcf = [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      "N:Kowalska;Anna;;;",
+      "FN:Anna Kowalska",
+      "TEL;TYPE=CELL:600 700 800",
+      "EMAIL:anna@example.com",
+      "NOTE:uczulona na lateks",
+      "END:VCARD",
+      "",
+    ].join("\r\n");
+    const { onReady } = renderFlow();
+    await openSource("contacts");
+    expect(screen.getByTestId("import-file-input")).toHaveAttribute("accept", expect.stringContaining(".vcf"));
+    chooseFile(new File([vcf], "kontakty.vcf", { type: "text/vcard" }));
+
+    await screen.findByTestId("import-ready");
+    expect(screen.queryByTestId("import-step-mapping")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-back-to-mapping")).not.toBeInTheDocument();
+    const draft = onReady.mock.calls[0]![0];
+    expect(draft).toMatchObject({
+      source: "vcf",
+      notesMapped: false,
+      rows: [{ firstName: "Anna", lastName: "Kowalska", phone: "600 700 800", email: "anna@example.com" }],
+    });
+    expect(JSON.stringify(draft)).not.toContain("lateks");
+  });
+
+  it("Wklej bez nagłówków: kolumny do ustawienia ręcznie, numeracja od 1", async () => {
+    const { onReady } = renderFlow();
+    await openSource("paste");
+    fireEvent.change(screen.getByTestId("import-paste-input"), {
+      target: { value: "Anna Kowalska\t600 700 800\nEwa Nowak\t601 700 800" },
+    });
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+
+    await screen.findByTestId("import-step-mapping");
+    expect(screen.getByTestId("import-name-required")).toBeInTheDocument();
+    expect(screen.getByTestId("import-mapping-continue")).toBeDisabled();
+
+    fireEvent.change(selectOf(0), { target: { value: "fullName" } });
+    fireEvent.change(selectOf(1), { target: { value: "phone" } });
+    expect(screen.queryByTestId("import-name-required")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady.mock.calls[0]![0]).toEqual({
+      source: "paste",
+      notesMapped: false,
+      rows: [
+        { rowNumber: 1, fullName: "Anna Kowalska", phone: "600 700 800" },
+        { rowNumber: 2, fullName: "Ewa Nowak", phone: "601 700 800" },
+      ],
+    });
+  });
+
+  it("Wklej z nagłówkami: kolumny rozpoznane, numeracja od 2", async () => {
+    const { onReady } = renderFlow();
+    await openSource("paste");
+    fireEvent.change(screen.getByTestId("import-paste-input"), {
+      target: { value: "Imię\tTelefon\nAnna\t600700800" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady.mock.calls[0]![0].rows).toEqual([{ rowNumber: 2, firstName: "Anna", phone: "600700800" }]);
+  });
+});
+
+describe("błędy czytników — tekst dla kodu, bez wartości z pliku", () => {
+  async function errorFor(file: File) {
+    renderFlow();
+    await openSource("sheet");
+    chooseFile(file);
+    return screen.findByTestId("import-read-error");
+  }
+
+  it("stary .xls (i XLSX z hasłem) → XLS_NOT_SUPPORTED z wzmianką o haśle", async () => {
+    expect(await errorFor(csvFile("x", "stare.xls"))).toHaveTextContent(/\.xls.*hasłem/);
+  });
+
+  it("CSV z niezamkniętym cudzysłowem → CSV_MALFORMED, bez treści pliku", async () => {
+    const box = await errorFor(csvFile('Imię;Uwagi\nAnna;"Kowalska 600700800\nEwa;x\n'));
+    expect(box).toHaveTextContent(/cudzysłowu/);
+    expect(box).not.toHaveTextContent(/Kowalska|600700800/);
+    expect(box).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("import-file-button")).toHaveAttribute("aria-describedby", box.id);
+  });
+
+  it("plik ponad 5 MB → FILE_TOO_LARGE, plik nie jest czytany", async () => {
+    const big = csvFile("Imię\nAnna\n");
+    Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
+    const spy = vi.spyOn(big, "arrayBuffer");
+    expect(await errorFor(big)).toHaveTextContent(/za duży/);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("nieobsługiwany format i pusty plik", async () => {
+    expect(await errorFor(new File(["%PDF"], "lista.pdf"))).toHaveTextContent(/nie jest obsługiwany/);
+  });
+
+  it("pusty plik → EMPTY_FILE; po błędzie można wybrać plik jeszcze raz", async () => {
+    const box = await errorFor(new File([""], "pusta.csv"));
+    expect(box).toHaveTextContent(/pusty/);
+    chooseFile(csvFile("Imię\nAnna\n"));
+    await screen.findByTestId("import-step-mapping");
+  });
+
+  it("Wklej: niezamknięty cudzysłów → tekst dla wklejania", async () => {
+    renderFlow();
+    await openSource("paste");
+    expect(screen.getByTestId("import-paste-submit")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("import-paste-input"), { target: { value: 'Anna;"Kowalska\nEwa;x' } });
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    const box = await screen.findByTestId("import-read-error");
+    expect(box).toHaveTextContent(/W tekście brakuje cudzysłowu/);
+    expect(screen.getByTestId("import-paste-input")).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+describe("krok 3 — blokady w dopasowaniu kolumn", () => {
+  async function mappingFor(text: string) {
+    const result = renderFlow();
+    await openSource("sheet");
+    chooseFile(csvFile(text));
+    await screen.findByTestId("import-step-mapping");
+    return result;
+  }
+
+  it("kolumna zdrowotna: wybór wyłączony i ignorowany", async () => {
+    await mappingFor("Imię;Uczulenia\nAnna;lateks\n");
+    expect(selectOf(1)).toBeDisabled();
+    fireEvent.change(selectOf(1), { target: { value: "notes" } });
+    expect(selectOf(1).value).toBe("");
+    expect(screen.getByTestId("import-column-hint-1")).toHaveTextContent(HEALTH_COLUMN_TEXT);
+  });
+
+  it("„Imię i nazwisko” wyklucza Imię/Nazwisko w innych kolumnach (i odwrotnie)", async () => {
+    const { onReady } = await mappingFor("Imię i nazwisko;Imię;Telefon\nAnna Kowalska;Anna;600700800\n");
+    expect(selectOf(0).value).toBe("fullName");
+    expect(selectOf(1).value).toBe("");
+
+    const firstNameOption = within(selectOf(1)).getByRole("option", { name: /^Imię \(zajęte/ });
+    expect(firstNameOption).toBeDisabled();
+    expect(within(selectOf(1)).getByRole("option", { name: /^Nazwisko \(zajęte/ })).toBeDisabled();
+    fireEvent.change(selectOf(1), { target: { value: "firstName" } });
+    expect(selectOf(1).value).toBe("");
+
+    // Po zwolnieniu „Imię i nazwisko” Imię jest dostępne, a „Imię i nazwisko” zajęte.
+    fireEvent.change(selectOf(0), { target: { value: "" } });
+    fireEvent.change(selectOf(1), { target: { value: "firstName" } });
+    expect(selectOf(1).value).toBe("firstName");
+    expect(within(selectOf(0)).getByRole("option", { name: /^Imię i nazwisko \(zajęte/ })).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady.mock.calls[0]![0].rows).toEqual([{ rowNumber: 2, firstName: "Anna", phone: "600700800" }]);
+  });
+
+  it("to samo pole drugi raz jest zablokowane", async () => {
+    await mappingFor("Telefon;Komórka\n600700800;601700800\n");
+    expect(selectOf(1).value).toBe("");
+    expect(within(selectOf(1)).getByRole("option", { name: /^Telefon \(zajęte/ })).toBeDisabled();
+  });
+
+  it("„Zamień imię z nazwiskiem” zmienia podgląd i dane; wróć do dopasowania zachowuje wybór", async () => {
+    const { onReady } = await mappingFor("Klientka\nKowalska Anna\n");
+    const preview = screen.getByTestId("import-mapping-preview");
+    expect(within(preview).getByText("Kowalska Anna")).toBeInTheDocument();
+
+    const swap = screen.getByTestId("import-swap-names");
+    expect(swap).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(swap);
+    expect(swap).toHaveAttribute("aria-pressed", "true");
+    expect(within(preview).getByText("Anna Kowalska")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-ready");
+    expect(onReady.mock.calls[0]![0].rows).toEqual([{ rowNumber: 2, firstName: "Anna", lastName: "Kowalska" }]);
+
+    fireEvent.click(screen.getByTestId("import-back-to-mapping"));
+    await screen.findByTestId("import-step-mapping");
+    expect(screen.getByTestId("import-swap-names")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("bez kolumny z imieniem nie ma zamiany i „Dalej” jest nieaktywne", async () => {
+    await mappingFor("Telefon;Nazwisko\n600700800;Kowalska\n");
+    expect(screen.queryByTestId("import-swap-names")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-mapping-continue")).toBeDisabled();
+  });
+
+  it("fokus przechodzi na nagłówek nowego kroku", async () => {
+    await mappingFor("Imię\nAnna\n");
+    expect(screen.getByRole("heading", { name: "Dopasuj kolumny" })).toHaveFocus();
+  });
+});

@@ -304,6 +304,20 @@ export function isDepositEnabled(): boolean {
   return false;
 }
 
+/**
+ * Czy ekran importu listy klientek („Przeprowadzka salonu”, spec 2026-12-04)
+ * jest dostępny. Na razie zwraca false: przycisk „Przenieś klientki”
+ * w kartotece się nie renderuje, a strona `/dashboard/clients/import` pokazuje
+ * `MODULE_DISABLED_MESSAGE`. Włączenie dopiero po scaleniu PR-0…PR-7
+ * (podgląd, oświadczenia, zapis i cofnięcie na serwerze), potwierdzeniu
+ * kryterium 19 (portal) i zgodzie na migrację — spec sekcja 16. Flaga jest
+ * tylko interfejsem: trasy importu (PR-4) sprawdzają rolę, tryb tylko do
+ * odczytu i umowę powierzenia niezależnie od niej.
+ */
+export function isClientImportEnabled(): boolean {
+  return false;
+}
+
 /** Kod błędu i komunikat, gdy zadatek jest wyłączony (`isDepositEnabled()`). */
 export const DEPOSITS_DISABLED_CODE = "DEPOSITS_DISABLED";
 export const DEPOSITS_DISABLED_MESSAGE =
