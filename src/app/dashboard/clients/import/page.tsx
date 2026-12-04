@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { Users } from "lucide-react";
+import { useClientImportEnabled } from "@/components/dashboard/client-import-flag-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PageShell } from "@/components/layout/page-shell";
-import { isClientImportEnabled, MODULE_DISABLED_MESSAGE } from "@/lib/features";
+import { MODULE_DISABLED_MESSAGE } from "@/lib/features";
 import { ClientImportFlow } from "./_components/ClientImportFlow";
 import { ImportHistory } from "./_components/ImportHistory";
 import { useImportDpaStatus } from "./_hooks/use-import-dpa-status";
@@ -13,9 +14,11 @@ import { useImportDpaStatus } from "./_hooks/use-import-dpa-status";
  * Import listy klientek („Przenieś klientki”). Tylko właścicielka (spec
  * sekcja 3): recepcja i pracownik dostają kartę braku uprawnień, a trasy
  * importu odpowiadają im 403 niezależnie od interfejsu. Za flagą
- * `isClientImportEnabled()` — domyślnie wyłączona.
+ * `isClientImportEnabled()` (moduł serwerowy) — wartość podaje layout panelu
+ * przez `ClientImportFlagProvider`; domyślnie wyłączona.
  */
 export default function ClientImportPage() {
+  const enabled = useClientImportEnabled();
   return (
     <RoleGate allow={["owner"]}>
       <PageShell
@@ -26,7 +29,7 @@ export default function ClientImportPage() {
         backHref="/dashboard/clients"
         backLabel="Klienci"
       >
-        {isClientImportEnabled() ? (
+        {enabled ? (
           <ClientImportScreen />
         ) : (
           <p className="text-sm text-muted-foreground" data-testid="client-import-disabled">

@@ -73,6 +73,10 @@
       "required": false,
       "note": "SMS do klienta o odwołaniu wizyty przez salon (lib/appointment-cancellation-notification.isCancellationSmsEnabled). Tylko dokładnie \"true\" włącza SMS; brak, pusta albo inna wartość = tylko push. SMS kosztuje salon: włączenie to decyzja właściciela (po przejściu na JustSend)."
     },
+    "CLIENT_IMPORT_E2E": {
+      "class": "ci-only",
+      "note": "Tylko serwer E2E w CI (kroki E2E w quality-gate.yml) i lokalny dev: dokładnie \"1\" pokazuje ekran importu klientek (lib/server/client-import-flag.isClientImportEnabled). Nigdy na hostingu: bramka lib/hosting ignoruje ją na Vercelu i Cloud Run, a strażnik __tests__/lint/client-import-e2e-switch-guard.test.ts zabrania jej nazwy w deploy-cloud-run.yml, Dockerfile i infra/gcp. Włączenie importu na produkcji = zmiana kodu, nie zmienna."
+    },
     "COMPANY_ADDRESS": {
       "class": "var",
       "required": false

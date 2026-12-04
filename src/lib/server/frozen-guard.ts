@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import {
   MODULE_DISABLED_CODE,
   MODULE_DISABLED_MESSAGE,
-  isClientImportEnabled,
   isModuleFrozen,
   isPromotionTypeFrozen,
   type ModuleKey,
 } from "@/lib/features";
+import { isClientImportEnabled } from "@/lib/server/client-import-flag";
 
 /**
  * Druga linia obrony zamrożenia (uwaga z audytu bezpieczeństwa z przeglądu B1): trasa modułu

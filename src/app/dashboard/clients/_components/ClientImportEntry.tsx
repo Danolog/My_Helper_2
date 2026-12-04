@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { FileUp } from "lucide-react";
+import { useClientImportEnabled } from "@/components/dashboard/client-import-flag-provider";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { Button } from "@/components/ui/button";
-import { isClientImportEnabled } from "@/lib/features";
 
 /**
  * Wejście do importu listy klientek z kartoteki (spec sekcja 3). Widzi je
- * tylko właścicielka i tylko przy włączonej fladze `isClientImportEnabled()`.
+ * tylko właścicielka i tylko przy włączonej fladze importu — wartość liczy
+ * serwer (`isClientImportEnabled()`) i podaje przez `ClientImportFlagProvider`.
  */
 export function ClientImportEntry() {
   const role = useSalonRole();
-  if (role !== "owner" || !isClientImportEnabled()) return null;
+  const enabled = useClientImportEnabled();
+  if (role !== "owner" || !enabled) return null;
 
   return (
     <Button asChild variant="outline" className="min-h-11" data-testid="client-import-entry">

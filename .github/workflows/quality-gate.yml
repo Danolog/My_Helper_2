@@ -172,9 +172,14 @@ jobs:
         # bez klucza Stripe) symuluje płatność zadatku tylko z tą flagą. Flaga
         # żyje WYŁĄCZNIE w krokach E2E — nie w .env*, nie w Vercelu (tam
         # VERCEL=1 i handler ją ignoruje z błędem w logu).
+        # Import klientek: ekran za flagą widoczny w E2E tylko z CLIENT_IMPORT_E2E=1
+        # (src/lib/server/client-import-flag.ts ignoruje przełącznik na Vercelu i Cloud Run;
+        # nazwa zakazana w deploy-cloud-run.yml, Dockerfile i infra/gcp — strażnik
+        # __tests__/lint/client-import-e2e-switch-guard.test.ts).
         env:
           PLAYWRIGHT_TIMEOUT: 15000
           ALLOW_PAYMENT_SIMULATION: "1"
+          CLIENT_IMPORT_E2E: "1"
 
       # Strażnik RLS drugi raz, po ostatnim kroku z bazą (#194 Z1): RLS zdjęte
       # W TRAKCIE joba (push w dowolnej postaci) = czerwony job. `!cancelled()`:
@@ -269,10 +274,13 @@ jobs:
         # CI nie ma dostawcy poczty: bramka bez poczty odmawia, a konto testu ma
         # niepotwierdzony e-mail. BETA_ALLOW_UNVERIFIED_OWNER=1 dopuszcza je TYLKO poza hostingiem
         # (src/lib/beta-access.ts ignoruje przełącznik na Vercelu i Cloud Run).
+        # CLIENT_IMPORT_E2E=1: ekran importu klientek, tak samo tylko poza hostingiem
+        # (src/lib/server/client-import-flag.ts).
         env:
           BETA_ALLOWED_OWNER_EMAILS: invited-owner-e2e@example.com
           E2E_INVITED_OWNER_EMAIL: invited-owner-e2e@example.com
           BETA_ALLOW_UNVERIFIED_OWNER: "1"
+          CLIENT_IMPORT_E2E: "1"
           ALLOW_PAYMENT_SIMULATION: "1"
 
       # Kontrola seeda drugi raz, po zielonych testach E2E @full: użytkownicy testowi z kontem z hasłem, plany i dostęp salonów testowych nadal zgodne z seedem.

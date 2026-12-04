@@ -53,10 +53,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 // Trasy importu odpowiadają 404 MODULE_DISABLED przy wyłączonej fladze;
 // dowody na bazie dotyczą tras przy włączonej.
-vi.mock("@/lib/features", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/features")>();
-  return { ...actual, isClientImportEnabled: () => true };
-});
+vi.mock("@/lib/server/client-import-flag", () => ({ isClientImportEnabled: () => true }));
 
 const RUN = randomUUID().slice(0, 8);
 const KEYS = ["a", "b", "c", "d"] as const;
