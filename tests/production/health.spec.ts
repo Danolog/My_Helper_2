@@ -52,11 +52,11 @@ test.describe('Production Health Checks', () => {
   // konstrukcyjnie. Smoke produkcyjny nie ma sesji (globalSetup loguje tylko lokalnie),
   // więc sprawdzamy bramkę tras: odpowiada 404 MODULE_DISABLED przed sprawdzeniem sesji
   // (src/lib/server/frozen-guard.ts). Tylko odczyt (GET), bez danych.
-  // Lokalny serwer z przełącznikiem E2E ma import włączony celowo — tam test się pomija.
+  // Każdy lokalny adres bazowy (localhost/127.0.0.1) pomija test: lokalny serwer może mieć import włączony celowo.
   test('client import is disabled: import API returns 404 MODULE_DISABLED', { tag: '@production' }, async ({ request, baseURL }) => {
     test.skip(
-      isLocalBaseURL(baseURL) && process.env.CLIENT_IMPORT_E2E === '1',
-      'lokalny serwer z przełącznikiem E2E importu — import włączony celowo'
+      isLocalBaseURL(baseURL),
+      'lokalny serwer: import może być włączony przełącznikiem E2E — bramkę sprawdza tylko hosting'
     );
     for (const path of ['/api/clients/imports', '/api/clients/import/keys']) {
       const response = await request.get(path);

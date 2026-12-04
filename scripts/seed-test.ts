@@ -275,6 +275,10 @@ async function seed() {
   // zapisuje ten wiersz przy zakładaniu salonu; seed tworzy salon wprost, więc dopisuje
   // go sam. Stałe id + DO NOTHING: seed idempotentny (tabela jest tylko do dopisywania,
   // bez UPDATE). Tylko salon testowy — salon po okresie próbnym zostaje bez DPA.
+  const dpaVersion = LEGAL_DOCUMENTS.dpa.version;
+  if (!dpaVersion) {
+    throw new Error("Brak wersji DPA w LEGAL_DOCUMENTS (src/lib/legal/documents.ts); seed nie zapisze akceptacji bez wersji");
+  }
   await db
     .insert(legalAcceptances)
     .values({
@@ -282,7 +286,7 @@ async function seed() {
       salonId: SALON_ID,
       userId: OWNER_USER_ID,
       document: "dpa",
-      version: LEGAL_DOCUMENTS.dpa.version ?? "seed",
+      version: dpaVersion,
       source: "create_salon",
     })
     .onConflictDoNothing({ target: legalAcceptances.id });
