@@ -44,6 +44,7 @@ const PHONE_INFO = {
 };
 
 const APPOINTMENT = {
+  id: "11111111-1111-4111-8111-111111111111",
   employeeId: "emp-1",
   status: "scheduled",
   startTime: "2099-12-03T13:30:00.000Z",
@@ -455,5 +456,122 @@ describe("showSmsFromPhoneToast", () => {
   it("tytuł odwołania", () => {
     showSmsFromPhoneToast({ kind: "cancelled", phone: null, body: "x" });
     expect(vi.mocked(toast).mock.calls[0]![0]).toBe(SMS_FROM_PHONE_TEXTS.cancelledToastTitle);
+  });
+});
+
+describe("SendSmsFromPhoneCard — link „Twoja wizyta” (sposób A)", () => {
+  const ORIGIN = "https://app.example.pl";
+  const TOKEN = "AbCdEfGhIjKlMnOpQr_-12";
+  const ISSUE_URL = `/api/appointments/${APPOINTMENT.id}/visit-links`;
+
+  function respondWithIssue(phone: Record<string, unknown>, issue: { status: number; body: unknown } | "network") {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === SMS_MODE_URL) {
+        return { ok: true, status: 200, json: async () => ({ success: true, data: { ...PHONE_INFO, ...phone } }) } as unknown as Response;
+      }
+      if (url === ISSUE_URL) {
+        if (issue === "network") throw new Error("offline");
+        return {
+          ok: issue.status >= 200 && issue.status < 300,
+          status: issue.status,
+          json: async () => issue.body,
+        } as unknown as Response;
+      }
+      throw new Error(`nieoczekiwany adres: ${url}`);
+    });
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", ORIGIN);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const issueCalls = () => fetchMock.mock.calls.filter(([url]) => url === ISSUE_URL);
+
+  it("flaga wyłączona na serwerze (brak pola) → bez wydania tokenu, link do strony salonu, bez przycisku unieważnienia", async () => {
+    respondWithIssue({}, { status: 200, body: { success: true, data: { visitLink: `${ORIGIN}/w/${TOKEN}` } } });
+    await renderCard();
+    expect(issueCalls()).toHaveLength(0);
+    expect(screen.getByTestId("sms-from-phone-body").textContent).toContain("Strona salonu:");
+    expect(screen.queryByTestId("visit-links-revoke")).toBeNull();
+  });
+
+  it("flaga włączona → jedno wydanie (POST) i treść „Twoja wizyta: <link>”", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, { status: 200, body: { success: true, data: { visitLink: `${ORIGIN}/w/${TOKEN}` } } });
+    await renderCard();
+    await waitFor(() => expect(screen.getByTestId("sms-from-phone-body").textContent).toContain(`Twoja wizyta: ${ORIGIN}/w/${TOKEN}`));
+    expect(issueCalls()).toHaveLength(1);
+    expect((issueCalls()[0]![1] as RequestInit).method).toBe("POST");
+    const body = screen.getByTestId("sms-from-phone-body").textContent!;
+    expect(body).not.toContain("Strona salonu:");
+    expect(body.length).toBeLessThanOrEqual(PHONE_SMS_MAX_LENGTH);
+    // Przełączenie szablonu nie wydaje drugiego tokenu.
+    fireEvent.click(screen.getByTestId("sms-from-phone-template-confirmation"));
+    expect(screen.getByTestId("sms-from-phone-body").textContent).toContain(`Twoja wizyta: ${ORIGIN}/w/${TOKEN}`);
+    expect(issueCalls()).toHaveLength(1);
+  });
+
+  it.each([
+    ["403 (tryb tylko do odczytu)", { status: 403, body: { success: false, code: "SALON_READ_ONLY" } }],
+    ["500", { status: 500, body: { success: false } }],
+    ["visitLink: null", { status: 200, body: { success: true, data: { visitLink: null } } }],
+    ["link spoza naszej domeny", { status: 200, body: { success: true, data: { visitLink: `https://evil.example/w/${TOKEN}` } } }],
+  ] as const)("%s → SMS z linkiem do strony salonu (wydanie nie blokuje wysyłki)", async (_name, issue) => {
+    respondWithIssue({ visitLinkEnabled: true }, issue);
+    await renderCard();
+    await waitFor(() => expect(issueCalls()).toHaveLength(1));
+    await act(async () => {});
+    const body = screen.getByTestId("sms-from-phone-body").textContent!;
+    expect(body).toContain("Strona salonu:");
+    expect(body).not.toContain("Twoja wizyta:");
+  });
+
+  it("błąd sieci przy wydaniu → link do strony salonu", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, "network");
+    await renderCard();
+    await waitFor(() => expect(issueCalls()).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.getByTestId("sms-from-phone-body").textContent).toContain("Strona salonu:");
+  });
+
+  it("wizyta odwołana → brak karty i brak wydania", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, { status: 200, body: { success: true, data: { visitLink: `${ORIGIN}/w/${TOKEN}` } } });
+    await renderCard({ status: "cancelled" });
+    expect(screen.queryByTestId("sms-from-phone-card")).toBeNull();
+    expect(issueCalls()).toHaveLength(0);
+  });
+
+  it("„Unieważnij linki” → DELETE, toast i powrót do linku salonu", async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === SMS_MODE_URL) {
+        return { ok: true, status: 200, json: async () => ({ success: true, data: { ...PHONE_INFO, visitLinkEnabled: true } }) } as unknown as Response;
+      }
+      if (url === ISSUE_URL && init?.method === "DELETE") {
+        return { ok: true, status: 200, json: async () => ({ success: true, data: { revoked: 2 } }) } as unknown as Response;
+      }
+      if (url === ISSUE_URL) {
+        return { ok: true, status: 200, json: async () => ({ success: true, data: { visitLink: `${ORIGIN}/w/${TOKEN}` } }) } as unknown as Response;
+      }
+      throw new Error(`nieoczekiwany adres: ${url}`);
+    });
+    await renderCard();
+    await waitFor(() => expect(screen.getByTestId("sms-from-phone-body").textContent).toContain("Twoja wizyta:"));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("visit-links-revoke"));
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(SMS_FROM_PHONE_TEXTS.visitLinksRevoked));
+    expect(fetchMock.mock.calls.some(([url, init]) => url === ISSUE_URL && (init as RequestInit)?.method === "DELETE")).toBe(true);
+    expect(screen.getByTestId("sms-from-phone-body").textContent).toContain("Strona salonu:");
+  });
+
+  it("parseSmsModeResponse: visitLinkEnabled tylko przy dokładnie true", () => {
+    expect(parseSmsModeResponse({ success: true, data: { ...PHONE_INFO, visitLinkEnabled: true } })?.visitLinkEnabled).toBe(true);
+    for (const v of ["true", 1, false, null, undefined]) {
+      const parsed = parseSmsModeResponse({ success: true, data: { ...PHONE_INFO, visitLinkEnabled: v } });
+      expect(parsed).not.toBeNull();
+      expect(parsed && "visitLinkEnabled" in parsed).toBe(false);
+    }
   });
 });

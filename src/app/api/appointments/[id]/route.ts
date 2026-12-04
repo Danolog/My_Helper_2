@@ -26,6 +26,7 @@ import {
 } from "@/lib/appointment-overlap";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { recordDepositStatusEvent, type DepositStatusEventActor } from "@/lib/deposit-status-events";
+import { revokeVisitTokensInTx } from "@/lib/visit-link";
 import { DEPOSITS_DISABLED_CODE, DEPOSITS_DISABLED_MESSAGE, isDepositEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { NO_SHOW_DEDICATED_ROUTE_CODE, NO_SHOW_STATUS } from "@/lib/no-show";
@@ -596,6 +597,12 @@ export async function PUT(
             : await tx.update(appointments).set({ notes }).where(callerRowWhere(ctx, id)).returning();
         if (!saved) throw new AppointmentGoneError();
         return { conflicting: null, blocked: null, offSchedule: null, updated: saved };
+      }
+
+      // Link „Twoja wizyta”: anulowanie w edycji unieważnia linki w tej samej
+      // transakcji (przy wyłączonej fladze bez zapytań).
+      if (updateData.status === "cancelled" && existing.status !== "cancelled") {
+        await revokeVisitTokensInTx(tx, salonId, id, "cancelled");
       }
 
       if (

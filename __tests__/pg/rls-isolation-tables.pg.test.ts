@@ -147,6 +147,12 @@ const FACTORIES: Record<string, Factory> = {
     version: "2026-01-01",
     source: "registration",
   })),
+  appointment_access_tokens: direct(async (b, s) => ({
+    appointment_id: await b.make("appointments", s),
+    token_hash: randomUUID().replace(/-/g, "").padEnd(64, "0"),
+    source: "panel",
+    expires_at: "2030-04-07T10:00:00Z",
+  })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -271,6 +277,9 @@ type Result = typeof EXPECTED;
 const APPEND_ONLY: Record<string, Partial<Result>> = {
   deposit_status_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
   legal_acceptances: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  // Tokeny linku „Twoja wizyta”: rola aplikacji ma SELECT, INSERT, UPDATE (wydanie, unieważnienie), bez
+  // DELETE — wiersze usuwa kaskada z wizyty albo cron retencji na puli systemowej (migracja 0022).
+  appointment_access_tokens: { eDelete: "42501", eDeleteKept: false },
 };
 
 describe("parametry testu izolacji (#193)", () => {

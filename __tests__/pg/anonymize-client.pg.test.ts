@@ -136,6 +136,8 @@ const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" |
   "fiscal_receipts(appointment_id)": { handling: "billing", onDelete: "c" },
   "deposit_payments(appointment_id)": { handling: "deposit", onDelete: "c" },
   "deposit_status_events(appointment_id,salon_id)": { handling: "deposit", onDelete: "c" },
+  // Token linku „Twoja wizyta”: sam skrót tokenu i daty, bez danych klienta; znika z wizytą.
+  "appointment_access_tokens(appointment_id,salon_id)": { handling: "noClientText", onDelete: "c" },
   "employee_commissions(appointment_id)": { handling: "noClientText", onDelete: "c" },
   "product_usage(appointment_id)": { handling: "noClientText", onDelete: "c" },
 };

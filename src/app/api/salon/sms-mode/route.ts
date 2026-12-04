@@ -6,6 +6,7 @@ import { getSmsMode } from "@/lib/notification-settings";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { isVisitLinkEnabled } from "@/lib/visit-link";
 
 /**
  * GET /api/salon/sms-mode — tryb SMS do klientów salonu z sesji, dla
@@ -23,7 +24,8 @@ import { forSalon } from "@/lib/server/repository";
  *   publicznej stronie salonu) oraz `restrictToEmployeeId`: null, gdy wołający
  *   działa na każdej wizycie (właściciel, recepcja), inaczej id jego rekordu
  *   pracownika (pusty tekst, gdy go nie ma — wtedy żadna wizyta). Zasada ta
- *   sama co przy odczycie wizyty (`hasFullAppointmentAccess`).
+ *   sama co przy odczycie wizyty (`hasFullAppointmentAccess`); przy
+ *   włączonej fladze VISIT_LINK_ENABLED także `visitLinkEnabled: true`.
  */
 export async function GET() {
   try {
@@ -55,6 +57,9 @@ export async function GET() {
         salonName: salon.name,
         salonSlug: salon.slug,
         restrictToEmployeeId: hasFullAppointmentAccess(guard.ctx) ? null : (guard.ctx.employeeId ?? ""),
+        // Link „Twoja wizyta” w treści SMS: pole tylko przy włączonej fladze
+        // (przy wyłączonej odpowiedź bez zmian).
+        ...(isVisitLinkEnabled() ? { visitLinkEnabled: true } : {}),
       },
     });
   } catch (error) {

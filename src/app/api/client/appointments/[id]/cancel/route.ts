@@ -10,6 +10,7 @@ import { isOnlineBookingOpen } from "@/lib/salon-write-access";
 import { appointments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { findClientAppointmentForUser, type ClientAppointmentForCancel } from "@/lib/server/system";
+import { revokeVisitTokensInTx } from "@/lib/visit-link";
 import { notifyWaitingList } from "@/lib/waiting-list";
 
 // #193 (ADR-002, wariant U): wizyta klienta przez odczyt systemowy
@@ -243,8 +244,8 @@ export async function POST(
     // z sesji i stan. Wizyta, która w międzyczasie zmieniła stan (np. równoległe
     // anulowanie) albo nie należy już do tego konta, daje 0 wierszy.
     const salonId = appointment.salonId;
-    const [cancelledAppointment] = await forSalon(salonId).raw((tx) =>
-      tx
+    const [cancelledAppointment] = await forSalon(salonId).raw(async (tx) => {
+      const rows = await tx
         .update(appointments)
         .set({ status: "cancelled" })
         .where(
@@ -260,8 +261,12 @@ export async function POST(
           status: appointments.status,
           startTime: appointments.startTime,
           endTime: appointments.endTime,
-        })
-    );
+        });
+      // Link „Twoja wizyta”: unieważniony w tej samej transakcji (flaga
+      // wyłączona = bez zapytań).
+      if (rows[0]) await revokeVisitTokensInTx(tx, salonId, rows[0].id, "cancelled");
+      return rows;
+    });
 
     // 0 wierszy: jak dla wizyty nieznalezionej — bez zwrotu, zatrzymania
     // zadatku i powiadomienia listy oczekujących.

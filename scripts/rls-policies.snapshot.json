@@ -36,6 +36,18 @@
     "sha256": "aef40d884784ebf1f3c88d2a0bc64d4385bd94e17c6f08edc7c2ba4d837c2f8e"
   },
   {
+    "table": "appointment_access_tokens",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "9dcef4f3ab8ee8ce7d3bc22a6e80c1a3c66161bd795656ad8008163692af8115"
+  },
+  {
     "table": "appointment_materials",
     "name": "tenant_isolation",
     "cmd": "ALL",

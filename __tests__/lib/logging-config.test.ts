@@ -29,7 +29,7 @@
  *  - brak add-iam-policy-binding, brak usuwania, brak blokady retencji.
  */
 import { spawnSync } from "node:child_process";
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -57,7 +57,7 @@ const EMAIL = "wlasciciel-testowy@example.invalid";
 
 /** Wyrażenie RE2 adresu z tokenem (dosłownie jak w skrypcie). */
 const TOKEN_RE =
-  "^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?])";
+  "^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}([?]|$))";
 const EXCLUSION_FILTER = `(httpRequest.requestMethod="GET" OR httpRequest.requestMethod="HEAD") AND httpRequest.requestUrl=~"${TOKEN_RE}"`;
 const LOGS_DEST = `logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/myhelper-logs`;
 const AUDIT_DEST = `logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/myhelper-audit`;
@@ -168,6 +168,7 @@ const NEXT_OK = `const nextConfig = {
       },
       { source: "/api/auth/reset-password/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/api/auth/verify-email", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/w/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
 };
@@ -175,6 +176,7 @@ export default nextConfig;
 `;
 const VERIFY_LINE =
   '      { source: "/api/auth/verify-email", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },\n';
+const W_LINE = '      { source: "/w/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },\n';
 const CATCH_ALL = NEXT_OK.slice(NEXT_OK.indexOf("      {\n        source: \"/(.*)\""), NEXT_OK.indexOf("      {\n        source: \"/reset-password\""));
 
 /** Kopia skryptu w drzewie DIR/<name>/infra/gcp z next.config.ts (null = brak pliku). */
@@ -472,6 +474,10 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     "http://app.nordsignal.cc/reset-password?token=AbCdEf123456",
     "https://app.nordsignal.cc:443/api/auth/verify-email?token=eyJhbGciOi.x.y",
     "https://app.nordsignal.cc/api/auth/reset-password/AbCdEf123456",
+    // Link „Twoja wizyta”: jeden segment base64url, dokładnie 22 znaki.
+    "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12",
+    "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12?_rsc=1x2y3",
+    "https://myhelper-xyz-lm.a.run.app/w/0123456789abcdefABCDEF",
   ])("obejmuje adres z tokenem: %s", (url) => {
     expect(re.test(url)).toBe(true);
   });
@@ -511,6 +517,16 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     "https://h/api/auth/reset-password/?callbackURL=%2F",
     "https://h/api/auth/reset-password//?callbackURL=%2F",
     "https://h/api/auth/reset-password/AbC_123?callbackURL=%2F",
+    // Link „Twoja wizyta”: inna długość, kolejny segment, inny prefiks, kropki.
+    "https://h/w/AbCdEfGhIjKlMnOpQr_-1",
+    "https://h/w/AbCdEfGhIjKlMnOpQr_-123",
+    "https://h/w/AbCdEfGhIjKlMnOpQr_-12/",
+    "https://h/w/AbCdEfGhIjKlMnOpQr_-12/../../api/health",
+    "https://h/w/AbCdEfGhIjK.nOpQr_-12",
+    "https://h/w/",
+    "https://h/x/w/AbCdEfGhIjKlMnOpQr_-12",
+    "https://h/api/w/cancel",
+    "https://h/api/health?x=/w/AbCdEfGhIjKlMnOpQr_-12",
   ])("nie obejmuje (wpis zostaje): %s", (url) => {
     expect(re.test(url)).toBe(false);
   });
@@ -549,6 +565,11 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     ["GET", "https://h/api/auth/reset-password/../sign-in/email", false],
     ["GET", "https://h/api/auth/reset-password/%2e%2e/sign-in/email", false],
     ["POST", "https://h/api/auth/reset-password/../sign-in/email", false],
+    ["GET", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", true],
+    ["HEAD", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", true],
+    ["POST", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", false],
+    // Odwołanie z linku: token w treści, adres bez tokenu — wpis zostaje.
+    ["POST", "https://h/api/w/cancel", false],
   ])("%s %s → wykluczony: %s", (method, url, want) => {
     expect(excluded(method, url)).toBe(want);
   });
@@ -572,6 +593,20 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     }
     // Każdy znak alfabetu przynajmniej raz.
     expect(excluded("GET", `https://h/api/auth/reset-password/${ALPHA}?callbackURL=%2F`)).toBe(true);
+  });
+
+  // Token linku „Twoja wizyta” (src/lib/visit-link.ts): 16 bajtów base64url =
+  // 22 znaki. Zmiana długości albo kodowania zatrzymuje test, zanim token
+  // przestanie być wykluczany.
+  it("token linku „Twoja wizyta”: 16 losowych bajtów base64url — segment /w/ go obejmuje", () => {
+    const src = readFileSync(join(ROOT, "src/lib/visit-link.ts"), "utf8");
+    expect(src).toContain('return randomBytes(16).toString("base64url");');
+    for (let i = 0; i < 200; i++) {
+      const t = randomBytes(16).toString("base64url");
+      expect(t).toHaveLength(22);
+      expect(excluded("GET", `https://h/w/${t}`), t).toBe(true);
+      expect(excluded("POST", `https://h/w/${t}`), t).toBe(false);
+    }
   });
 
   // Zmiana postaci linków w bibliotece (aktualizacja Better Auth) ma zatrzymać
@@ -779,11 +814,11 @@ describe("P8 (3): ścieżki błędów IAM i sprzątanie katalogu tymczasowego", 
 });
 
 describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts", () => {
-  it("stałe w kodzie: next.config.ts z katalogu repo skryptu, trzy ścieżki z tokenem", () => {
+  it("stałe w kodzie: next.config.ts z katalogu repo skryptu, cztery ścieżki z tokenem", () => {
     expect(SOURCE).toContain('REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"\n');
     expect(SOURCE).toContain('NEXT_CONFIG="${REPO_ROOT}/next.config.ts"\n');
     expect(SOURCE).toContain(
-      'NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email")\n',
+      'NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email" "/w/:token")\n',
     );
     // Sprawdzenie przed pierwszym odczytem gcloud, w obu trybach.
     const main = CODE.slice(CODE.lastIndexOf('if [[ "$APPLY" == 1 ]]; then\n  echo "mode: APPLY'));
@@ -807,7 +842,8 @@ describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts"
 
   const BEFORE = NEXT_OK.replace(CATCH_ALL, "").replace("    ];\n", `${CATCH_ALL}    ];\n`);
   it.each([
-    ["brak pliku next.config.ts", null, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email"],
+    ["brak pliku next.config.ts", null, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token"],
+    ["brak wpisu /w/:token", NEXT_OK.replace(W_LINE, ""), "/w/:token"],
     ["brak wpisu /api/auth/verify-email", NEXT_OK.replace(VERIFY_LINE, ""), "/api/auth/verify-email"],
     ["wpis zakomentowany", NEXT_OK.replace(VERIFY_LINE, `// ${VERIFY_LINE}`), "/api/auth/verify-email"],
     [
@@ -820,11 +856,11 @@ describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts"
       NEXT_OK.replace(VERIFY_LINE, VERIFY_LINE.replace('key: "Referrer-Policy"', 'key: "X-Other"')),
       "/api/auth/verify-email",
     ],
-    ["wpisy przed \"/(.*)\" (ostatni wygrywa)", BEFORE, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email"],
+    ["wpisy przed \"/(.*)\" (ostatni wygrywa)", BEFORE, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token"],
     [
       "dzisiejszy kształt: tylko strict-origin-when-cross-origin na \"/(.*)\"",
       `${NEXT_OK.slice(0, NEXT_OK.indexOf(CATCH_ALL) + CATCH_ALL.length)}    ];\n  },\n};\n`,
-      "/reset-password /api/auth/reset-password/:token /api/auth/verify-email",
+      "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token",
     ],
   ])("%s → --apply: kod 2 przed pierwszym gcloud; dry-run: kod 0 z informacją", (name, cfg, missing) => {
     if (cfg !== null) expect(cfg, "wariant musi różnić się od NEXT_OK").not.toBe(NEXT_OK);
@@ -844,7 +880,7 @@ describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts"
   // cofnięcie któregokolwiek wpisu ma zaczerwienić CI, a nie dopiero zatrzymać
   // --apply przy uruchomieniu.
   it("skrypt w repo: next.config.ts repo przechodzi sprawdzenie („referrer-policy: ok”), --apply kod 0", () => {
-    const ok = `referrer-policy: ok (next.config.ts sets no-referrer for /reset-password /api/auth/reset-password/:token /api/auth/verify-email)\n`;
+    const ok = `referrer-policy: ok (next.config.ts sets no-referrer for /reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token)\n`;
     const a = lg(APPLY, { script: SCRIPT });
     expect(a.status, a.stderr).toBe(0);
     expect(a.stdout).toContain(ok);

@@ -18,6 +18,11 @@ export interface SmsFromPhoneInfo {
    * inaczej tylko przy wizytach tego pracownika (pusty tekst = przy żadnej).
    */
   restrictToEmployeeId: string | null;
+  /**
+   * Linki „Twoja wizyta” włączone na serwerze (flaga VISIT_LINK_ENABLED):
+   * karta SMS prosi serwer o link do treści. Pole tylko przy `true`.
+   */
+  visitLinkEnabled?: true;
 }
 
 interface SmsModeResponse {
@@ -27,6 +32,7 @@ interface SmsModeResponse {
     salonName?: unknown;
     salonSlug?: unknown;
     restrictToEmployeeId?: unknown;
+    visitLinkEnabled?: unknown;
   };
 }
 
@@ -51,6 +57,7 @@ export function parseSmsModeResponse(body: unknown): SmsFromPhoneInfo | null {
     salonName: textOrNull(data.salonName),
     salonSlug: textOrNull(data.salonSlug),
     restrictToEmployeeId: restrict,
+    ...(data.visitLinkEnabled === true ? { visitLinkEnabled: true as const } : {}),
   };
 }
 

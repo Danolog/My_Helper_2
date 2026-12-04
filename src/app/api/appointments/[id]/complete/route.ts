@@ -37,6 +37,7 @@ import {
 } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
+import { revokeVisitTokensInTx } from "@/lib/visit-link";
 
 /**
  * Statusy, których nie da się zakończyć. Zakończona — 409 jak w PUT i DELETE,
@@ -435,6 +436,8 @@ export async function POST(
           .limit(1);
         throw new AppointmentNotCompletableError(current?.status ?? null);
       }
+      // Link „Twoja wizyta”: unieważniony w tej samej transakcji (flaga wyłączona = bez zapytań).
+      await revokeVisitTokensInTx(tx, salonId, id, "completed");
 
       // 3. Calculate and record commission
       let commission = null;

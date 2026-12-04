@@ -151,6 +151,27 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Link „Twoja wizyta” z tokenem w ścieżce (src/app/w/[token]) — ta sama
+      // reguła co wyżej. Osobny wpis X-Robots-Tag niżej: wpis no-referrer
+      // ma tylko Referrer-Policy (kształt sprawdzany przez logging.sh).
+      {
+        source: "/w/:token",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+        ],
+      },
+      {
+        source: "/w/:path*",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
     ];
   },
 };

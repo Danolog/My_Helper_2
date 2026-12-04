@@ -434,6 +434,52 @@ export const depositStatusEvents = pgTable(
 );
 
 /**
+ * Linki „Twoja wizyta” (/w/<token>): klientka bez konta widzi termin i może
+ * odwołać wizytę. W bazie leży tylko skrót SHA-256 tokenu (sam token zna
+ * wyłącznie SMS albo ekran po rezerwacji). Ważność liczona przy odczycie:
+ * min(expires_at, koniec wizyty + 24 h) i tylko przy statusie scheduled/confirmed.
+ * RLS salonu i uprawnienia są w migracji 0022 (Drizzle ich nie wyraża).
+ */
+export const VISIT_LINK_SOURCES = ["panel", "booking"] as const;
+export const VISIT_LINK_REVOKED_REASONS = [
+  "cancelled",
+  "completed",
+  "no_show",
+  "manual",
+  "superseded",
+] as const;
+export const appointmentAccessTokens = pgTable(
+  "appointment_access_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id").notNull(),
+    appointmentId: uuid("appointment_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    source: text("source").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason"),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.appointmentId, table.salonId],
+      foreignColumns: [appointments.id, appointments.salonId],
+      name: "appointment_access_tokens_appointment_salon_fk",
+    }).onDelete("cascade"),
+    uniqueIndex("appointment_access_tokens_token_hash_uq").on(table.tokenHash),
+    index("appointment_access_tokens_appointment_idx").on(table.appointmentId, table.createdAt),
+    index("appointment_access_tokens_salon_idx").on(table.salonId),
+    check("appointment_access_tokens_hash_format", sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    check("appointment_access_tokens_source_valid", sql`${table.source} IN ('panel', 'booking')`),
+    check(
+      "appointment_access_tokens_revoked_reason_valid",
+      sql`(${table.revokedAt} IS NULL AND ${table.revokedReason} IS NULL) OR (${table.revokedAt} IS NOT NULL AND ${table.revokedReason} IN ('cancelled', 'completed', 'no_show', 'manual', 'superseded'))`
+    ),
+  ]
+);
+
+/**
  * Akceptacje regulaminu i umowy powierzenia (DPA) przez salon: dokument, wersja
  * treści, czas, konto i salon. Dowód akceptacji ma przetrwać salon i konto
  * (umowa powierzenia każe go trzymać po zakończeniu umowy), więc `salon_id`

@@ -18,6 +18,7 @@ import type {
   ActivePromoType,
   UseBookingDataReturn,
 } from "../_types";
+import { toBookingVisitLink, type BookingVisitLinkState } from "../_types";
 
 // ---------------------------------------------------------------------------
 // Zadatek BLIK na telefon salonu
@@ -118,6 +119,8 @@ export function useBookingData(): UseBookingDataReturn {
   const [_depositSessionId, setDepositSessionId] = useState<string>("");
   // Dane przelewu BLIK na telefon salonu — tylko z odpowiedzi 201 serwera
   const [blikInstructions, setBlikInstructions] = useState<BlikInstructions | null>(null);
+  // Link „Twoja wizyta” z odpowiedzi 201 (tylko przy włączonej fladze na serwerze).
+  const [visitLink, setVisitLink] = useState<BookingVisitLinkState | null>(null);
 
   // Guest booking info (when not logged in)
   const [guestName, setGuestName] = useState("");
@@ -605,6 +608,7 @@ export function useBookingData(): UseBookingDataReturn {
         // da sie odczytac; wtedy klient dostaje polecenie kontaktu z salonem.
         const instructions = toBlikInstructions(json.data);
         setBlikInstructions(instructions);
+        setVisitLink(toBookingVisitLink(json));
         setBookingSuccess(true);
         if (instructions) {
           toast.success("Wizyta zarezerwowana. Oplac zadatek BLIK-iem wedlug instrukcji.");
@@ -812,6 +816,7 @@ export function useBookingData(): UseBookingDataReturn {
 
       const json = await res.json();
       if (json.success) {
+        setVisitLink(toBookingVisitLink(json));
         toast.success("Wizyta zarezerwowana pomyślnie!", { duration: 4000 });
         setBookingSuccess(true);
       } else {
@@ -845,6 +850,7 @@ export function useBookingData(): UseBookingDataReturn {
     setDepositPaymentId("");
     setDepositSessionId("");
     setBlikInstructions(null);
+    setVisitLink(null);
     setHappyHoursPromo(null);
     setGuestName("");
     setGuestPhone("");
@@ -885,6 +891,7 @@ export function useBookingData(): UseBookingDataReturn {
     bookingSuccess,
     isProcessingPayment,
     blikInstructions,
+    visitLink,
 
     // Payment
     selectedPaymentMethod,

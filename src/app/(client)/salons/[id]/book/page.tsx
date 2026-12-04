@@ -7,6 +7,7 @@ import { BookingLoading } from "./_components/booking-loading";
 import { BookingNotFound } from "./_components/booking-not-found";
 import { BookingUnavailable } from "./_components/booking-unavailable";
 import { BookingSteps } from "./_components/booking-steps";
+import { VisitLinkNotice } from "./_components/visit-link-notice";
 import { useBookingData } from "./_hooks/use-booking-data";
 
 // ---------------------------------------------------------------------------
@@ -35,6 +36,7 @@ export default function ClientBookingPage() {
     resetBooking,
     derived,
     blikInstructions,
+    visitLink,
     isLoggedIn,
   } = booking;
 
@@ -62,30 +64,33 @@ export default function ClientBookingPage() {
 
   if (bookingSuccess && derived.selectedService) {
     return (
-      <BookingConfirmation
-        salonId={salonId}
-        salonName={salon.name}
-        selectedService={derived.selectedService}
-        selectedVariant={derived.selectedVariant}
-        assignedEmployees={assignedEmployees}
-        selectedEmployeeId={selectedEmployeeId}
-        selectedDate={selectedDate}
-        selectedTimeSlot={selectedTimeSlot}
-        effectiveDuration={derived.effectiveDuration}
-        baseEffectivePrice={derived.baseEffectivePrice}
-        effectivePrice={derived.effectivePrice}
-        bestDiscountAmount={derived.bestDiscountAmount}
-        activePromoType={derived.activePromoType}
-        happyHoursPromo={happyHoursPromo}
-        firstVisitPromo={firstVisitPromo}
-        depositRequired={derived.depositRequired}
-        depositAmount={derived.depositAmount}
-        selectedPaymentMethod={selectedPaymentMethod}
-        blikPhoneNumber={blikPhoneNumber}
-        blikInstructions={blikInstructions}
-        isLoggedIn={isLoggedIn}
-        onReset={resetBooking}
-      />
+      <>
+        <BookingConfirmation
+          salonId={salonId}
+          salonName={salon.name}
+          selectedService={derived.selectedService}
+          selectedVariant={derived.selectedVariant}
+          assignedEmployees={assignedEmployees}
+          selectedEmployeeId={selectedEmployeeId}
+          selectedDate={selectedDate}
+          selectedTimeSlot={selectedTimeSlot}
+          effectiveDuration={derived.effectiveDuration}
+          baseEffectivePrice={derived.baseEffectivePrice}
+          effectivePrice={derived.effectivePrice}
+          bestDiscountAmount={derived.bestDiscountAmount}
+          activePromoType={derived.activePromoType}
+          happyHoursPromo={happyHoursPromo}
+          firstVisitPromo={firstVisitPromo}
+          depositRequired={derived.depositRequired}
+          depositAmount={derived.depositAmount}
+          selectedPaymentMethod={selectedPaymentMethod}
+          blikPhoneNumber={blikPhoneNumber}
+          blikInstructions={blikInstructions}
+          isLoggedIn={isLoggedIn}
+          onReset={resetBooking}
+        />
+        {visitLink && <VisitLinkNotice visitLink={visitLink} />}
+      </>
     );
   }
 

@@ -236,6 +236,7 @@ const SALON_SCOPED_TABLES = [
   "service_categories",
   "services",
   "appointments",
+  "appointment_access_tokens",
   "deposit_status_events",
   "legal_acceptances",
   "gallery_photos",

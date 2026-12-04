@@ -25,12 +25,17 @@
 #                                                generateId: a-z, A-Z, 0-9)
 #         /reset-password?token=…               (strona aplikacji po
 #                                                przekierowaniu z linku resetu)
+#         /w/<token>                            (link „Twoja wizyta” z SMS-a;
+#                                                token to JEDEN segment
+#                                                base64url, dokładnie 22 znaki)
 #       Segment tokenu bez `.`, `%` i `/`: adresy z `..` albo `%2e%2e` po
 #       prefiksie resetu (inna ścieżka po normalizacji) zostają w logach.
-#       Tylko GET i HEAD (linki z e-maili); inne metody zostają w logach.
+#       Tylko GET i HEAD (linki z e-maili i SMS-ów); inne metody zostają
+#       w logach (odwołanie z linku to POST /api/w/cancel z tokenem w treści,
+#       adres bez tokenu).
 #       Bez nagłówka Referer i bez dopasowania w parametrach zapytania: obie
 #       wartości ustala klient, więc pozwalałyby ukryć dowolne żądanie.
-#       Token w Referer usuwa aplikacja (next.config.ts, no-referrer na trzech
+#       Token w Referer usuwa aplikacja (next.config.ts, no-referrer na czterech
 #       adresach). --apply sprawdza te wpisy w next.config.ts i bez nich
 #       odmawia (kod 2) (docs/runbook-krok-d.md, §10b). Dry-run wypisuje
 #       wynik sprawdzenia.
@@ -80,7 +85,7 @@ AUDIT_SERVICE="secretmanager.googleapis.com"
 # po hoście. Token resetu: jeden segment alfabetu generateId, potem `?` albo
 # koniec adresu. `[?]` zamiast `\?` (bez ucieczek w języku zapytań Logging).
 # Bez przecinka (rozdziela pola --add-exclusion) i bez `\`.
-TOKEN_RE='^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?])'
+TOKEN_RE='^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}([?]|$))'
 EXCLUSION_FILTER="(httpRequest.requestMethod=\"GET\" OR httpRequest.requestMethod=\"HEAD\") AND httpRequest.requestUrl=~\"${TOKEN_RE}\""
 
 # Warunek --apply: next.config.ts w repo ustawia Referrer-Policy: no-referrer
@@ -89,7 +94,7 @@ EXCLUSION_FILTER="(httpRequest.requestMethod=\"GET\" OR httpRequest.requestMetho
 # logów w nagłówku żądań kolejnych zasobów (filtr go nie obejmuje).
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NEXT_CONFIG="${REPO_ROOT}/next.config.ts"
-NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email")
+NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email" "/w/:token")
 
 die() { echo "error: $*" >&2; exit 2; }
 

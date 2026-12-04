@@ -86,6 +86,11 @@ const CATALOG_EXPORTS = ["findPublicSalonIdBySlug", "listPublicSalonCatalog", "p
 const SEED_EXPORTS = ["seedDemoData"];
 /** #193 (ADR-002): odczyty portalu klienta po tożsamości z sesji, bez funkcji zapisujących. */
 const CLIENT_PORTAL_EXPORTS = ["findClientAppointmentForUser"];
+/**
+ * Link „Twoja wizyta”: skrót tokenu → wiersz tokenu i salon (tylko odczyt, przed odczytem
+ * nie ma salonu dla forSalon) oraz retencja wierszy tokenów (cron z sekretem, wszystkie salony).
+ */
+const VISIT_LINK_EXPORTS = ["cleanupVisitLinkTokens", "resolveVisitToken"];
 /** Pliki re-eksportowane przez rejestr `index.ts` w całości. */
 const REGISTRY_SOURCES = [
   "session.ts",
@@ -103,6 +108,7 @@ const REGISTRY_SOURCES = [
   "credentials.ts",
   "staff-access.ts",
   "client-portal.ts",
+  "visit-link.ts",
 ];
 const SNAPSHOT: Record<string, string[]> = {
   "admin-plans.ts": ADMIN_PLANS_EXPORTS,
@@ -132,12 +138,14 @@ const SNAPSHOT: Record<string, string[]> = {
     ...CREDENTIALS_EXPORTS,
     ...STAFF_ACCESS_EXPORTS,
     ...CLIENT_PORTAL_EXPORTS,
+    ...VISIT_LINK_EXPORTS,
   ].sort(),
   "notifications.ts": NOTIFICATIONS_EXPORTS,
   "plans.ts": PLANS_EXPORTS,
   "seed.ts": SEED_EXPORTS,
   "session.ts": SESSION_EXPORTS,
   "staff-access.ts": STAFF_ACCESS_EXPORTS,
+  "visit-link.ts": VISIT_LINK_EXPORTS,
   "waiting-list.ts": WAITING_LIST_EXPORTS,
 };
 
