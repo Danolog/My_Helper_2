@@ -21,7 +21,7 @@
  * (`pnpm test:pg`).
  */
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -225,6 +225,23 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
 
   // Telefon z puli testowej (src/lib/test-phone.ts), jak w innych testach pg.
   const [client] = await db.insert(schema.clients).values({ salonId, firstName: "IT", lastName: "Klientka", phone: "+48000600708" }).returning();
+  // Paczka importu (0023) i karta z niej: blok usuwa kartę przed paczką (clients.import_id → client_imports).
+  const [clientImport] = await db
+    .insert(schema.clientImports)
+    .values({
+      salonId,
+      clientRequestId: randomUUID(),
+      createdBy: owner,
+      source: "csv",
+      statementVersion: "oswiadczenia-2026-12-04",
+      notesStatement: false,
+      rowsTotal: 2,
+      addedCount: 1,
+      duplicateCount: 1,
+      rejectedCount: 0,
+    })
+    .returning();
+  await db.insert(schema.clients).values({ salonId, firstName: "IT", lastName: "Import", importId: clientImport!.id });
   const start = new Date(Date.UTC(2099, 0, 1, 9));
   const [visit] = await db
     .insert(schema.appointments)

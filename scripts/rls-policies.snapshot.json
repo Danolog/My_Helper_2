@@ -72,6 +72,18 @@
     "sha256": "851bd633010a641b94d20b2475e5ebb55986e125afe91609fb7bbf7fe9b7b15b"
   },
   {
+    "table": "client_imports",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "98d3a254a09595e2f666dffb49a71d83e7cd6d28febe00d48fa06ded99c033bb"
+  },
+  {
     "table": "clients",
     "name": "tenant_isolation",
     "cmd": "ALL",

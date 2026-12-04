@@ -162,6 +162,13 @@
       "when": 1796367228634,
       "tag": "0022_visit_link_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796393704001,
+      "tag": "0023_client_imports",
+      "breakpoints": true
     }
   ]
 }

@@ -72,6 +72,7 @@ DECLARE
     ['products', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['product_categories', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['clients', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['client_imports', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['employees', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['ai_generated_media', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['newsletters', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],

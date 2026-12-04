@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, index, uniqueIndex, uuid, jsonb, integer, numeric, check, customType, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, index, uniqueIndex, unique, uuid, jsonb, integer, numeric, check, customType, foreignKey } from "drizzle-orm/pg-core";
 
 // IMPORTANT! ID fields should ALWAYS use UUID types, EXCEPT the BetterAuth tables.
 
@@ -177,6 +177,77 @@ export const salonSlugHistory = pgTable(
   ]
 );
 
+/**
+ * Historia importów listy klientów salonu (migracja 0023, przeprowadzka salonu).
+ *
+ * Wpis = jedna paczka importu: kto i kiedy (`created_by` = id konta, bez FK, ślad
+ * rozliczalności ma przetrwać usunięcie konta, jak przy zgodach), skąd (`source`), wersja
+ * oświadczeń właściciela z kroku 5 (`statement_version`) i czy złożono oświadczenie
+ * o notatkach (`notes_statement`), liczby wierszy oraz cofnięcie (czas, konto, liczba kart;
+ * trzy pola wyłącznie razem). Bez danych klientów: bez imion, numerów, e-maili, notatek
+ * i nazwy pliku.
+ *
+ * `client_request_id` z ekranu potwierdzenia, unikalny w salonie: powtórzone żądanie dostaje
+ * wynik pierwszego zamiast nowej paczki (idempotencja).
+ *
+ * Retencja: razem z salonem (ON DELETE CASCADE z `salons` i procedura usuwania salonu #670,
+ * `scripts/delete-one-salon-sql.ts`). Karta klienta wskazuje paczkę przez `clients.import_id`
+ * (ON DELETE SET NULL: usunięcie wpisu historii zostawia kartę).
+ *
+ * RLS salonu (tenant_isolation), komentarz tabeli i uprawnienia roli aplikacji (SELECT, INSERT,
+ * UPDATE, bez DELETE) są w migracji 0023 (Drizzle ich nie wyraża).
+ */
+export const CLIENT_IMPORT_SOURCES = ["csv", "xlsx", "vcf", "paste"] as const;
+export const clientImports = pgTable(
+  "client_imports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    clientRequestId: uuid("client_request_id").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    source: text("source").notNull(),
+    statementVersion: text("statement_version").notNull(),
+    notesStatement: boolean("notes_statement").notNull(),
+    rowsTotal: integer("rows_total").notNull(),
+    addedCount: integer("added_count").notNull(),
+    duplicateCount: integer("duplicate_count").notNull(),
+    rejectedCount: integer("rejected_count").notNull(),
+    revertedAt: timestamp("reverted_at", { withTimezone: true }),
+    revertedBy: text("reverted_by"),
+    revertedCount: integer("reverted_count"),
+  },
+  (table) => [
+    unique("client_imports_request_uq").on(table.salonId, table.clientRequestId),
+    index("client_imports_salon_created_idx").on(table.salonId, table.createdAt),
+    check("client_imports_created_by_nonempty", sql`length(${table.createdBy}) > 0`),
+    check("client_imports_source_valid", sql`${table.source} IN ('csv', 'xlsx', 'vcf', 'paste')`),
+    check("client_imports_statement_version_nonempty", sql`length(${table.statementVersion}) > 0`),
+    check("client_imports_rows_total_range", sql`${table.rowsTotal} BETWEEN 0 AND 2000`),
+    check(
+      "client_imports_counts_nonnegative",
+      sql`${table.addedCount} >= 0 AND ${table.duplicateCount} >= 0 AND ${table.rejectedCount} >= 0`
+    ),
+    check(
+      "client_imports_counts",
+      sql`${table.addedCount} + ${table.duplicateCount} + ${table.rejectedCount} <= ${table.rowsTotal}`
+    ),
+    // Cofnięcie: czas, konto i liczba kart wyłącznie razem; konto niepuste; usunięto najwyżej
+    // tyle kart, ile paczka dodała.
+    check(
+      "client_imports_revert_triple",
+      sql`(${table.revertedAt} IS NULL) = (${table.revertedBy} IS NULL) AND (${table.revertedAt} IS NULL) = (${table.revertedCount} IS NULL)`
+    ),
+    check("client_imports_reverted_by_nonempty", sql`${table.revertedBy} IS NULL OR length(${table.revertedBy}) > 0`),
+    check(
+      "client_imports_reverted_count_range",
+      sql`${table.revertedCount} IS NULL OR (${table.revertedCount} >= 0 AND ${table.revertedCount} <= ${table.addedCount})`
+    ),
+  ]
+);
+
 // Clients table - customers who book appointments
 export const clients = pgTable(
   "clients",
@@ -211,6 +282,9 @@ export const clients = pgTable(
     requireDeposit: boolean("require_deposit").default(false),
     depositType: text("deposit_type").default("percentage"), // 'percentage' or 'fixed'
     depositValue: numeric("deposit_value", { precision: 10, scale: 2 }), // percentage value or fixed amount in PLN
+    // Paczka importu, z której pochodzi karta (migracja 0023). NULL = karta dodana ręcznie
+    // albo sprzed importu; usunięcie wpisu historii zeruje pole, karta zostaje.
+    importId: uuid("import_id").references(() => clientImports.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -233,6 +307,8 @@ export const clients = pgTable(
     check("clients_block_note_length", sql`${table.blockNote} IS NULL OR length(${table.blockNote}) <= 500`),
     // Sprawdzenie przy rezerwacji online czyta tylko zablokowane karty salonu.
     index("clients_salon_blocked_idx").on(table.salonId).where(sql`${table.blockedAt} IS NOT NULL`),
+    // Cofnięcie importu czyta karty jednej paczki; obecne karty mają NULL, więc indeks jest pusty.
+    index("clients_import_id_idx").on(table.importId).where(sql`${table.importId} IS NOT NULL`),
   ]
 );
 
