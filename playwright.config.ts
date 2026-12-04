@@ -58,6 +58,20 @@ export default defineConfig({
         storageState: 'tests/.auth/owner.json',
       },
     },
+    // Panel na telefonie (375 px, dotyk), sesja właściciela z globalSetup.
+    // Chromium z szerokością telefonu, nie profil iPhone'a: CI instaluje tylko
+    // Chromium. Bez isMobile — przy nim Chromium oddala stronę szerszą niż ekran
+    // i test poziomego przewijania mógłby przejść mimo przepełnienia.
+    {
+      name: 'mobile-dashboard',
+      testMatch: /mobile\/.*\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 375, height: 812 },
+        hasTouch: true,
+        storageState: 'tests/.auth/owner.json',
+      },
+    },
     // Client portal — mixed auth (some tests need login, some don't)
     {
       name: 'client-portal',

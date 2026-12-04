@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { isLocalBaseURL } from '../global-setup';
 
 /**
  * Production health checks — read-only tests only.
@@ -45,6 +46,23 @@ test.describe('Production Health Checks', () => {
     await page.goto('/salons', { waitUntil: 'load' });
     await expect(page).toHaveURL((url) => url.pathname === '/');
     await expect(page.locator('body')).toBeVisible();
+  });
+
+  // Warunek 7 decyzji Ethana (flaga importu klientek): na hostingu import jest wyłączony
+  // konstrukcyjnie. Smoke produkcyjny nie ma sesji (globalSetup loguje tylko lokalnie),
+  // więc sprawdzamy bramkę tras: odpowiada 404 MODULE_DISABLED przed sprawdzeniem sesji
+  // (src/lib/server/frozen-guard.ts). Tylko odczyt (GET), bez danych.
+  // Lokalny serwer z przełącznikiem E2E ma import włączony celowo — tam test się pomija.
+  test('client import is disabled: import API returns 404 MODULE_DISABLED', { tag: '@production' }, async ({ request, baseURL }) => {
+    test.skip(
+      isLocalBaseURL(baseURL) && process.env.CLIENT_IMPORT_E2E === '1',
+      'lokalny serwer z przełącznikiem E2E importu — import włączony celowo'
+    );
+    for (const path of ['/api/clients/imports', '/api/clients/import/keys']) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(404);
+      expect(((await response.json()) as { code?: unknown }).code, path).toBe('MODULE_DISABLED');
+    }
   });
 
   test('should load forgot password page', { tag: '@production' }, async ({ page }) => {

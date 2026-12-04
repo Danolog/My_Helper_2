@@ -11,6 +11,10 @@
  *     wdrożeniu przez `run-deploy.sh`);
  *  2. w `quality-gate.yml` stoi wyłącznie w `env:` kroków uruchamiających
  *     Playwrighta, z wartością dokładnie "1" — nie w env workflow ani joba;
+ *     poza komentarzami każde inne wystąpienie nazwy w tekście pliku (np.
+ *     `echo CLIENT_IMPORT_E2E=1 >> $GITHUB_ENV` w `run`, które przeniosłoby
+ *     zmienną do kolejnych kroków, w tym `pnpm build:ci`) jest błędem
+ *     (uwaga Ryana z recenzji #702);
  *  3. wariant `NEXT_PUBLIC_` (wpiekany w paczkę przeglądarki) nie istnieje;
  *  4. w `src` zmienną czyta tylko `src/lib/server/client-import-flag.ts`,
  *     a ten moduł importują wyłącznie pliki serwerowe z jawnej listy — nigdy
@@ -66,6 +70,26 @@ type Step = { run?: unknown; env?: Record<string, unknown> };
 type Job = { env?: Record<string, unknown>; steps?: Step[] };
 type Workflow = { env?: Record<string, unknown>; jobs?: Record<string, Job> };
 
+/** Linia `env:` kroku E2E dopuszczona w tekście quality-gate.yml (blokowy YAML, wartość "1"). */
+const ALLOWED_ENV_LINE = new RegExp(String.raw`^\s*${NAME}:\s*"1"\s*$`);
+
+/**
+ * Tekst quality-gate.yml linia po linii: nazwa może stać tylko w komentarzu
+ * albo w linii `CLIENT_IMPORT_E2E: "1"`. Łapie to, czego drzewo YAML nie
+ * pokazuje jako env kroku: zapis do `$GITHUB_ENV`/`$GITHUB_OUTPUT` w `run`,
+ * `with:`, wyrażenia `${{ }}`, zapis w stylu `{ … }`.
+ */
+function qualityGateTextViolations(text: string): { violations: string[]; envLines: number } {
+  const violations: string[] = [];
+  let envLines = 0;
+  for (const [i, line] of text.split(/\r?\n/).entries()) {
+    if (!mentions(line) || line.trim().startsWith("#")) continue;
+    if (ALLOWED_ENV_LINE.test(line)) envLines += 1;
+    else violations.push(`linia ${i + 1}: ${line.trim()}`);
+  }
+  return { violations, envLines };
+}
+
 /** Miejsca zmiennej w drzewie workflow: poziom workflow/joba = błąd; krok musi uruchamiać Playwrighta. */
 function workflowViolations(wf: Workflow): { violations: string[]; e2eSteps: number } {
   const violations: string[] = [];
@@ -109,6 +133,12 @@ describe("przełącznik CLIENT_IMPORT_E2E — poza ścieżką wdrożenia", () =>
     const { violations, e2eSteps } = workflowViolations(load(read(QUALITY_GATE)) as Workflow);
     expect(violations).toEqual([]);
     expect(e2eSteps).toBe(2);
+  });
+
+  it("quality-gate.yml (tekst): poza komentarzami nazwa tylko w 2 liniach env kroków E2E", () => {
+    const { violations, envLines } = qualityGateTextViolations(read(QUALITY_GATE));
+    expect(violations).toEqual([]);
+    expect(envLines).toBe(2);
   });
 
   it("nigdzie nie ma wariantu NEXT_PUBLIC_ (wpiekanego w paczkę przeglądarki)", () => {
@@ -175,5 +205,25 @@ describe("predykaty strażnika — przypadki kontrolne", () => {
       jobs: { b: { steps: [{ run: "pnpm exec playwright test --grep @full", env: { [NAME]: "1" } }] } },
     };
     expect(workflowViolations(green)).toEqual({ violations: [], e2eSteps: 1 });
+  });
+
+  it("qualityGateTextViolations: zapis do GITHUB_ENV w run jest czerwony, env kroku i komentarz nie", () => {
+    const red = [
+      "      - name: Build",
+      "        run: |",
+      `          echo "${NAME}=1" >> "$GITHUB_ENV"`,
+      "          pnpm build:ci",
+      `      - run: echo ${NAME}=1 >> $GITHUB_ENV`,
+      `        env: { ${NAME}: "1" }`,
+      `          ${NAME}: "true"`,
+    ].join("\n");
+    expect(qualityGateTextViolations(red).violations).toHaveLength(4);
+    const green = [
+      `        # ${NAME}=1: ekran importu tylko poza hostingiem`,
+      "        run: pnpm exec playwright test --grep @smoke",
+      "        env:",
+      `          ${NAME}: "1"`,
+    ].join("\r\n");
+    expect(qualityGateTextViolations(green)).toEqual({ violations: [], envLines: 1 });
   });
 });
