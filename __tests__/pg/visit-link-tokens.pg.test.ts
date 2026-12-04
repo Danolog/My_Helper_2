@@ -168,6 +168,14 @@ suite("appointment_access_tokens — prawdziwy Postgres (migracja 0022)", () => 
     await expect(
       h!.db.insert(appointmentAccessTokens).values({ ...base, tokenHash: "a".repeat(64), revokedAt: new Date() })
     ).rejects.toThrow();
+    await expect(
+      h!.db.insert(appointmentAccessTokens).values({ ...base, tokenHash: "c".repeat(64), revokedReason: "manual" })
+    ).rejects.toThrow();
+    await expect(
+      h!.db
+        .insert(appointmentAccessTokens)
+        .values({ ...base, tokenHash: "d".repeat(64), revokedAt: new Date(), revokedReason: "inny" })
+    ).rejects.toThrow();
     // Wiersz wskazujący wizytę A z salonem B łamie złożony klucz obcy.
     await expect(
       h!.db.insert(appointmentAccessTokens).values({ ...base, salonId: ids.salonB, tokenHash: "b".repeat(64) })

@@ -474,7 +474,7 @@ export const appointmentAccessTokens = pgTable(
     check("appointment_access_tokens_source_valid", sql`${table.source} IN ('panel', 'booking')`),
     check(
       "appointment_access_tokens_revoked_reason_valid",
-      sql`(${table.revokedAt} IS NULL AND ${table.revokedReason} IS NULL) OR (${table.revokedAt} IS NOT NULL AND ${table.revokedReason} IN ('cancelled', 'completed', 'no_show', 'manual', 'superseded'))`
+      sql`(${table.revokedAt} IS NULL AND ${table.revokedReason} IS NULL) OR (${table.revokedAt} IS NOT NULL AND ${table.revokedReason} IS NOT NULL AND ${table.revokedReason} IN ('cancelled', 'completed', 'no_show', 'manual', 'superseded'))`
     ),
   ]
 );

@@ -30,7 +30,7 @@ CREATE TABLE "appointment_access_tokens" (
 	"revoked_reason" text,
 	CONSTRAINT "appointment_access_tokens_hash_format" CHECK ("appointment_access_tokens"."token_hash" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "appointment_access_tokens_source_valid" CHECK ("appointment_access_tokens"."source" IN ('panel', 'booking')),
-	CONSTRAINT "appointment_access_tokens_revoked_reason_valid" CHECK (("appointment_access_tokens"."revoked_at" IS NULL AND "appointment_access_tokens"."revoked_reason" IS NULL) OR ("appointment_access_tokens"."revoked_at" IS NOT NULL AND "appointment_access_tokens"."revoked_reason" IN ('cancelled', 'completed', 'no_show', 'manual', 'superseded')))
+	CONSTRAINT "appointment_access_tokens_revoked_reason_valid" CHECK (("appointment_access_tokens"."revoked_at" IS NULL AND "appointment_access_tokens"."revoked_reason" IS NULL) OR ("appointment_access_tokens"."revoked_at" IS NOT NULL AND "appointment_access_tokens"."revoked_reason" IS NOT NULL AND "appointment_access_tokens"."revoked_reason" IN ('cancelled', 'completed', 'no_show', 'manual', 'superseded')))
 );
 --> statement-breakpoint
 ALTER TABLE "appointment_access_tokens" ADD CONSTRAINT "appointment_access_tokens_appointment_salon_fk" FOREIGN KEY ("appointment_id","salon_id") REFERENCES "public"."appointments"("id","salon_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
