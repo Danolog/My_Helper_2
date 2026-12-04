@@ -723,7 +723,7 @@ describe("sendAppointmentReminderSms", () => {
       clientName: "Jan Kowalski",
       serviceName: "Strzyzenie",
       employeeName: "Anna",
-      appointmentDate: new Date("2024-01-15T14:00:00"),
+      appointmentDate: new Date("2024-01-15T13:00:00Z") // 14:00 w Europe/Warsaw (zima, UTC+1),
       salonName: "Salon Uroda",
       salonId: "salon-1",
       clientId: "client-1",
