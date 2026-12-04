@@ -184,14 +184,14 @@ suite("dane salonu dla AI przez forSalon — prawdziwy Postgres", () => {
     expect(result.industryType).toBe("hair_salon");
     const { data } = result;
     expect(data).toContain(`DANE SALONU "${NAME_A}"`);
-    expect(data).toContain("- Liczba klientow: 2");
+    expect(data).toContain("- Liczba klientów: 2");
     expect(data).toContain("- Aktywni pracownicy: 1");
-    expect(data).toContain("- Aktywne uslugi: 1");
-    expect(data).toContain("- Laczna liczba wizyt: 1");
-    expect(data).toContain("- Przychod z ukonczonych wizyt: 200.00 PLN");
+    expect(data).toContain("- Aktywne usługi: 1");
+    expect(data).toContain("- Łączna liczba wizyt: 1");
+    expect(data).toContain("- Przychód z ukończonych wizyt: 200.00 PLN");
     expect(data).toContain(`1. IT usługa A ${RUN} - 1 wizyt (200.00 PLN)`);
     expect(data).toContain("1. Alicja - 1 wizyt");
-    expect(data).toContain("- Srednia ocena: 5.0/5.0 (1 opinii)");
+    expect(data).toContain("- Średnia ocena: 5.0/5.0 (1 opinii)");
     expect(data).toContain(`IT produkt A ${RUN}`);
     for (const fromB of [NAME_B, `IT usługa B ${RUN}`, "Barbara", "999.99", `IT produkt B ${RUN}`]) {
       expect(data).not.toContain(fromB);
