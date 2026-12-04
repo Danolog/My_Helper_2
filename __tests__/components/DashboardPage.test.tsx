@@ -194,11 +194,38 @@ describe("DashboardPage — ekran „Dziś”", () => {
     expect(await screen.findByTestId("dashboard-booking-card-url")).toHaveValue(`${window.location.origin}/s/pracownia`);
   });
 
-  it("personel (403 ze statystyk): bez kafelka wizytówki", async () => {
-    fetchMock.mockImplementation(mockApi({ status: 403 }));
-    render(<DashboardPage />);
+  it("kafelek wizytówki: brak, dopóki statystyki się ładują i po 403, jest po 200", async () => {
+    let releaseStats: (response: Response) => void = () => {};
+    const statsGate = new Promise<Response>((resolve) => {
+      releaseStats = resolve;
+    });
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/salons/mine") {
+        return jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia" } });
+      }
+      if (url.startsWith("/api/dashboard/stats")) return statsGate;
+      return jsonResponse({}, 404);
+    });
+    const { unmount } = render(<DashboardPage />);
 
+    // Salon już jest, statystyki wiszą: rola nieznana, więc kafelka nie ma.
+    await waitFor(() => expect(requestedUrls(fetchMock).some((u) => u.startsWith("/api/dashboard/stats"))).toBe(true));
+    expect(screen.queryByTestId("dashboard-booking-card")).toBeNull();
+
+    // 403: personel, kafelka nadal nie ma.
+    releaseStats(new Response(JSON.stringify({ success: false }), { status: 403 }));
     await screen.findByTestId("staff-today");
     expect(screen.queryByTestId("dashboard-booking-card")).toBeNull();
+    unmount();
+
+    // 200: właścicielka, kafelek jest.
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) =>
+      url === "/api/salons/mine"
+        ? jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia" } })
+        : mockApi({ status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) })(url),
+    );
+    render(<DashboardPage />);
+    expect(await screen.findByTestId("dashboard-booking-card")).toBeInTheDocument();
   });
 });

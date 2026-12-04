@@ -222,7 +222,7 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <DashboardBookingCard salon={salon} readOnly={readOnly === true} />
+          {!statsLoading && <DashboardBookingCard salon={salon} readOnly={readOnly === true} />}
 
           <DashboardStatsRow stats={stats} statsLoading={statsLoading} statsError={statsError} />
         </>
