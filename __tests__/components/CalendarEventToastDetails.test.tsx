@@ -49,7 +49,8 @@ function makeEvent(
   id: string,
   start: Date,
   status: Status,
-  client: CalendarEvent["appointment"]["client"] = null
+  client: CalendarEvent["appointment"]["client"] = null,
+  guestName: string | null = null
 ): CalendarEvent {
   const end = new Date(start.getTime() + HOUR);
   return {
@@ -71,6 +72,7 @@ function makeEvent(
       notes: null,
       depositAmount: null,
       depositPaid: false,
+      guestName,
       createdAt: new Date(),
       updatedAt: new Date(),
       client,
@@ -88,6 +90,7 @@ interface ToastOptions {
   action?: ToastButton;
   cancel?: ToastButton;
   duration?: number;
+  closeButton?: boolean;
 }
 
 function clickEvent(event: CalendarEvent) {
@@ -164,7 +167,7 @@ describe("okienko wizyty w kalendarzu — szczegóły wizyty", () => {
     }
   );
 
-  it("klient z alergią: okienko ostrzegawcze 8 s, odnośnik i „Zakończ wizytę” zostają", () => {
+  it("klient z alergią: okienko ostrzegawcze bez samozamykania, odnośnik i „Zakończ wizytę” zostają", () => {
     const client = {
       id: "client-1",
       firstName: "Maria",
@@ -176,7 +179,8 @@ describe("okienko wizyty w kalendarzu — szczegóły wizyty", () => {
 
     expect(toast.info).not.toHaveBeenCalled();
     const { options } = lastToast("warning");
-    expect(options.duration).toBe(8000);
+    expect(options.duration).toBe(Infinity);
+    expect(options.closeButton).toBe(true);
     expect(options.action?.label).toBe("Zakończ wizytę");
     renderDescription(options);
     expect(screen.getByText(/UWAGA ALERGIE: lateks/)).toBeInTheDocument();
@@ -185,7 +189,7 @@ describe("okienko wizyty w kalendarzu — szczegóły wizyty", () => {
     expect(toast.dismiss).toHaveBeenCalledWith("toast-warning");
   });
 
-  it("klient z preferencjami: okienko informacyjne 6 s z odnośnikiem", () => {
+  it("klient z preferencjami: okienko informacyjne bez samozamykania, z odnośnikiem", () => {
     const client = {
       id: "client-1",
       firstName: "Maria",
@@ -196,11 +200,56 @@ describe("okienko wizyty w kalendarzu — szczegóły wizyty", () => {
     clickEvent(makeEvent("apt-pref", new Date(Date.now() + 48 * HOUR), "scheduled", client));
 
     const { options } = lastToast("info");
-    expect(options.duration).toBe(6000);
+    expect(options.duration).toBe(Infinity);
+    expect(options.closeButton).toBe(true);
     renderDescription(options);
     expect(screen.getByRole("link", { name: "Szczegóły wizyty" })).toHaveAttribute(
       "href",
       "/dashboard/appointments/apt-pref"
     );
+  });
+
+  // Test właściciela na telefonie (04.12): okienko znikało po kilku sekundach,
+  // zanim dało się stuknąć „Szczegóły wizyty”. Zamyka je krzyżyk albo odnośnik.
+  it("okienko bez alergii i preferencji nie zamyka się samo i ma krzyżyk", () => {
+    clickEvent(makeEvent("apt-sticky", new Date(Date.now() + 48 * HOUR), "scheduled"));
+
+    const { options } = lastToast("info");
+    expect(options.duration).toBe(Infinity);
+    expect(options.closeButton).toBe(true);
+  });
+
+  // Rezerwacja online gościa: wizyta bez kartoteki klienta, z imieniem gościa.
+  it("wizyta gościa bez kartoteki: okienko pokazuje imię gościa", () => {
+    clickEvent(
+      makeEvent("apt-guest", new Date(Date.now() + 48 * HOUR), "scheduled", null, "Anna Nowak")
+    );
+
+    renderDescription(lastToast("info").options);
+    expect(screen.getByText("Klient: Anna Nowak (gość) | Status: Zaplanowana")).toBeInTheDocument();
+    expect(screen.queryByText(/Brak przypisanego klienta/)).not.toBeInTheDocument();
+  });
+
+  it("puste imię gościa (same spacje): „Brak przypisanego klienta”", () => {
+    clickEvent(makeEvent("apt-guest-blank", new Date(Date.now() + 48 * HOUR), "scheduled", null, "   "));
+
+    renderDescription(lastToast("info").options);
+    expect(screen.getByText("Brak przypisanego klienta | Status: Zaplanowana")).toBeInTheDocument();
+  });
+
+  it("kartoteka klienta ma pierwszeństwo przed imieniem gościa", () => {
+    const client = {
+      id: "client-1",
+      firstName: "Maria",
+      lastName: "Kaczmarek",
+      allergies: null,
+      preferences: null,
+    } as unknown as CalendarEvent["appointment"]["client"];
+    clickEvent(
+      makeEvent("apt-both", new Date(Date.now() + 48 * HOUR), "scheduled", client, "Anna Nowak")
+    );
+
+    renderDescription(lastToast("info").options);
+    expect(screen.getByText("Klient: Maria Kaczmarek | Status: Zaplanowana")).toBeInTheDocument();
   });
 });

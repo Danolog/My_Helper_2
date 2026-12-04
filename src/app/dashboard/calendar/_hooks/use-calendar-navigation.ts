@@ -248,12 +248,17 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       no_show: NO_SHOW_LABEL,
     };
 
+    // Rezerwacja online gościa nie ma kartoteki klienta (clientId pusty), ale
+    // wizyta niesie imię gościa z formularza. Kartoteka ma pierwszeństwo.
     const clientName = event.appointment.client
       ? `${event.appointment.client.firstName} ${event.appointment.client.lastName}`
       : null;
+    const guestName = event.appointment.guestName?.trim() || null;
     const clientInfo = clientName
       ? `Klient: ${clientName}`
-      : "Brak przypisanego klienta";
+      : guestName
+        ? `Klient: ${guestName} (gość)`
+        : "Brak przypisanego klienta";
     const statusInfo = `Status: ${statusLabels[event.appointment.status] || event.appointment.status}`;
 
     // Check if the client has allergies or preferences
@@ -296,8 +301,12 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     // Szczegóły wizyty zawsze przez odnośnik w opisie (przyciski zajmują
     // „Zakończ wizytę” i „Nie przyszedł”); id okienka znane po wywołaniu toast.*,
     // a odnośnik kliknięty dopiero później.
-    let toastId: string | number | undefined;
+    // Okienko nie zamyka się samo: na telefonie znikało, zanim dało się
+    // stuknąć „Szczegóły wizyty”. Zamyka je krzyżyk, odnośnik albo przycisk.
+    // `toastId` (const niżej) czyta dopiero kliknięty odnośnik, po wywołaniu toast.*.
     const toastOptions = {
+      duration: Infinity,
+      closeButton: true,
       description: appointmentToastDescription(description, event.id, () => toast.dismiss(toastId)),
       ...(isCompletable
         ? { action: { label: "Zakończ wizytę", onClick: () => handleCompleteAppointment(event) } }
@@ -306,13 +315,7 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     };
     const title = `Wizyta: ${event.title}`;
 
-    if (hasAllergies) {
-      toastId = toast.warning(title, { ...toastOptions, duration: 8000 });
-    } else if (hasPreferences) {
-      toastId = toast.info(title, { ...toastOptions, duration: 6000 });
-    } else {
-      toastId = toast.info(title, toastOptions);
-    }
+    const toastId = hasAllergies ? toast.warning(title, toastOptions) : toast.info(title, toastOptions);
   }, [handleCompleteAppointment, role, appointmentsChangedRef]);
 
   // Cancel reschedule
