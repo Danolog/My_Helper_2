@@ -232,6 +232,7 @@ function notAllParentsDemo(...parents: Array<[column: string, parentTable: strin
 const SALON_SCOPED_TABLES = [
   "salon_slug_history",
   "clients",
+  "client_imports",
   "employees",
   "service_categories",
   "services",

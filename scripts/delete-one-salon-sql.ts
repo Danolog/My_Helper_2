@@ -127,6 +127,8 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   // Wiersze z salon_id: wszystkie wiersze salonu.
   salon_slug_history: del(inSalon),
   clients: del(inSalon),
+  // Historia importów listy klientów: bez danych klientów, znika z salonem (E-8).
+  client_imports: del(inSalon),
   employees: del(inSalon),
   service_categories: del(inSalon),
   services: del(inSalon),
@@ -298,6 +300,8 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "products",
   "product_categories",
   "clients",
+  // clients.import_id wskazuje na client_imports: karta (podrzędna) przed paczką.
+  "client_imports",
   "employees",
   "ai_generated_media",
   "newsletters",

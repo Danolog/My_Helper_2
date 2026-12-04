@@ -153,6 +153,17 @@ const FACTORIES: Record<string, Factory> = {
     source: "panel",
     expires_at: "2030-04-07T10:00:00Z",
   })),
+  client_imports: direct(() => ({
+    client_request_id: randomUUID(),
+    created_by: `${PREFIX}-importer`,
+    source: "csv",
+    statement_version: "oswiadczenia-2026-12-04",
+    notes_statement: false,
+    rows_total: 1,
+    added_count: 1,
+    duplicate_count: 0,
+    rejected_count: 0,
+  })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -280,6 +291,9 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   // Tokeny linku „Twoja wizyta”: rola aplikacji ma SELECT, INSERT, UPDATE (wydanie, unieważnienie), bez
   // DELETE — wiersze usuwa kaskada z wizyty albo cron retencji na puli systemowej (migracja 0022).
   appointment_access_tokens: { eDelete: "42501", eDeleteKept: false },
+  // Historia importów listy klientów: rola aplikacji ma SELECT, INSERT, UPDATE (zapis paczki, cofnięcie),
+  // bez DELETE — wiersze usuwa kaskada z salonu albo procedura usuwania salonu (migracja 0023).
+  client_imports: { eDelete: "42501", eDeleteKept: false },
 };
 
 describe("parametry testu izolacji (#193)", () => {

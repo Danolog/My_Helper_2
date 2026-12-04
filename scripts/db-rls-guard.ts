@@ -127,6 +127,7 @@ export const RLS_EXTRA_MIGRATION_FILES: readonly string[] = [
   "drizzle/0015_legal_acceptances.sql",
   "drizzle/0018_salons_slug.sql",
   "drizzle/0022_visit_link_tokens.sql",
+  "drizzle/0023_client_imports.sql",
 ];
 
 const failIn = (file: string, what: string): never => {

@@ -65,6 +65,7 @@ DECLARE
     ['products', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['product_categories', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['clients', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
+    ['client_imports', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['employees', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['ai_generated_media', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['newsletters', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
