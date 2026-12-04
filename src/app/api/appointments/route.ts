@@ -57,6 +57,57 @@ const CREATED_APPOINTMENT_COLUMNS = {
   createdAt: appointments.createdAt,
   updatedAt: appointments.updatedAt,
 };
+// GET lista wizyt (kalendarz, pulpit): jawne listy kolumn — minimalizacja
+// danych (art. 5 ust. 1 lit. c i art. 25 RODO). Przeglądarka dostaje tylko to,
+// co pokazują ekrany listy; kontakt z klientem i gościem (telefon, e-mail) idzie
+// przez szczegóły wizyty (/api/appointments/[id]). Nowa kolumna w schemacie nie
+// trafi do listy bez świadomej decyzji. Ten sam zestaw dla właściciela, recepcji
+// i pracownika (pracownik dostaje tylko własne wizyty — filtr niżej).
+// Poza listą: guestPhone, guestEmail, bookedByUserId, pola przypomnień,
+// variantId, promoCodeId, paidAmount, paymentMethod.
+const LIST_APPOINTMENT_COLUMNS = {
+  id: appointments.id,
+  salonId: appointments.salonId,
+  clientId: appointments.clientId,
+  employeeId: appointments.employeeId,
+  serviceId: appointments.serviceId,
+  startTime: appointments.startTime,
+  endTime: appointments.endTime,
+  status: appointments.status,
+  notes: appointments.notes,
+  depositAmount: appointments.depositAmount,
+  depositPaid: appointments.depositPaid,
+  discountAmount: appointments.discountAmount,
+  guestName: appointments.guestName,
+  createdAt: appointments.createdAt,
+  updatedAt: appointments.updatedAt,
+};
+// Okienko wizyty w kalendarzu: imię, nazwisko, preferencje i alergie.
+// Bez telefonu, e-maila, notatek, urodzin, blokady, zgody, zadatku klienta.
+const LIST_CLIENT_COLUMNS = {
+  id: clients.id,
+  firstName: clients.firstName,
+  lastName: clients.lastName,
+  allergies: clients.allergies,
+  preferences: clients.preferences,
+};
+// Bez telefonu, e-maila, konta i prowizji pracownika.
+const LIST_EMPLOYEE_COLUMNS = {
+  id: employees.id,
+  firstName: employees.firstName,
+  lastName: employees.lastName,
+  color: employees.color,
+  isActive: employees.isActive,
+};
+// Tytuł wizyty i okno zakończenia wizyty (cena, czas, sugerowana następna wizyta).
+const LIST_SERVICE_COLUMNS = {
+  id: services.id,
+  name: services.name,
+  basePrice: services.basePrice,
+  baseDuration: services.baseDuration,
+  suggestedNextVisitDays: services.suggestedNextVisitDays,
+};
+
 // GET /api/appointments - List appointments with optional date range filter
 export async function GET(request: Request) {
   try {
@@ -133,10 +184,10 @@ export async function GET(request: Request) {
 
     const result = await forSalon(salonId).raw((tx) =>
       tx.select({
-        appointment: appointments,
-        client: clients,
-        employee: employees,
-        service: services,
+        appointment: LIST_APPOINTMENT_COLUMNS,
+        client: LIST_CLIENT_COLUMNS,
+        employee: LIST_EMPLOYEE_COLUMNS,
+        service: LIST_SERVICE_COLUMNS,
       })
       .from(appointments)
       .leftJoin(clients, eq(appointments.clientId, clients.id))
