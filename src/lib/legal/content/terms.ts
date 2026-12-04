@@ -6,15 +6,14 @@
  */
 
 /*
- * Data wersji i data wejścia w życie: data od Olivera i Darka.
- * Wersja z nowym pkt 8.1.4 (link „Twoja wizyta”) nie ma jeszcze ustalonej daty,
- * więc stałe trzymają daty poprzedniej wersji i zmiana nie jest gotowa do
- * scalenia. Przy ustalaniu daty zmienić obie stałe oraz
- * LEGAL_DOCUMENTS.terms.version w src/lib/legal/documents.ts. Wejście w życie
- * najwcześniej 14 dni po zawiadomieniu (pkt 19.2).
+ * Data wersji i data wejścia w życie: decyzja Olivera (B6, PR #681).
+ * Wersja = dzień scalenia, „obowiązuje od” = dzień zawiadomienia plus co
+ * najmniej 14 dni (pkt 19.2). Gdy scalenie przesunie się na inny dzień, obie
+ * daty przesuwają się o tyle samo dni, razem z
+ * LEGAL_DOCUMENTS.terms.version w src/lib/legal/documents.ts.
  */
-const TERMS_VERSION_DATE = "02.12.2026";
-const TERMS_EFFECTIVE_DATE = "02.12.2026";
+const TERMS_VERSION_DATE = "07.12.2026";
+const TERMS_EFFECTIVE_DATE = "21.12.2026";
 
 export const TERMS_CONTENT = `Wersja: ${TERMS_VERSION_DATE} · obowiązuje od: ${TERMS_EFFECTIVE_DATE}
 

@@ -6,15 +6,14 @@
  */
 
 /*
- * Data wersji i data wejścia w życie: data od Olivera i Darka.
- * Wersja z opisem linku „Twoja wizyta” nie ma jeszcze ustalonej daty, więc
- * stałe trzymają daty poprzedniej wersji i zmiana nie jest gotowa do scalenia.
- * Przy ustalaniu daty zmienić obie stałe oraz LEGAL_DOCUMENTS.privacy.version
- * w src/lib/legal/documents.ts. Wejście w życie najwcześniej 14 dni po
- * zawiadomieniu (pkt 10).
+ * Data wersji i data wejścia w życie: decyzja Olivera (B6, PR #681).
+ * Wersja = dzień scalenia, „obowiązuje od” = dzień zawiadomienia plus co
+ * najmniej 14 dni (pkt 10). Gdy scalenie przesunie się na inny dzień, obie
+ * daty przesuwają się o tyle samo dni, razem z
+ * LEGAL_DOCUMENTS.privacy.version w src/lib/legal/documents.ts.
  */
-const PRIVACY_VERSION_DATE = "30.11.2026";
-const PRIVACY_EFFECTIVE_DATE = "30.11.2026";
+const PRIVACY_VERSION_DATE = "07.12.2026";
+const PRIVACY_EFFECTIVE_DATE = "21.12.2026";
 
 export const PRIVACY_CONTENT = `Wersja: ${PRIVACY_VERSION_DATE} · obowiązuje od: ${PRIVACY_EFFECTIVE_DATE}
 

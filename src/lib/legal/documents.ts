@@ -44,19 +44,19 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/privacy",
     title: "Polityka prywatności",
     requiresVersion: true,
-    version: "2026-11-30",
+    version: "2026-12-07",
   },
   terms: {
     href: "/terms",
     title: "Regulamin",
     requiresVersion: true,
-    version: "2026-12-02",
+    version: "2026-12-07",
   },
   dpa: {
     href: "/dpa",
     title: "Umowa powierzenia przetwarzania danych",
     requiresVersion: true,
-    version: "2026-11-30",
+    version: "2026-12-07",
   },
   subprocessors: {
     href: "/podprocesorzy",
