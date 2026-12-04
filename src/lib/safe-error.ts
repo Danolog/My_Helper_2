@@ -21,6 +21,26 @@ export function redactQueryParamsText(text: string): string {
 }
 
 /**
+ * Ścieżka linku „Twoja wizyta” po redakcji. Token z adresu `/w/<token>` nie
+ * trafia do logu ani do błędu: cały segment po `/w/` (aż do `?`, `#`,
+ * białego znaku albo cudzysłowu) zamieniamy na `[token]`.
+ */
+export const VISIT_LINK_PATH_REDACTED = "/w/[token]";
+
+/**
+ * `/w/` na początku ścieżki: na początku napisu, po białym znaku, cudzysłowie,
+ * nawiasie, `=`, `,`, `:` albo zaraz po hoście (`//host/w/…`). Inne ścieżki
+ * kończące się segmentem `w` (np. `/api/w/cancel`) zostają bez zmian.
+ */
+const VISIT_LINK_PATH_RE = /(^|[\s"'(=,:<>`]|\/\/[^/\s?#"'<>`]+)\/w\/[^\s?#"'<>)`]+/g;
+
+/** Napis z każdą ścieżką `/w/<cokolwiek>` zamienioną na `/w/[token]`. */
+export function redactVisitLinkPaths(text: string): string {
+  if (!text.includes("/w/")) return text;
+  return text.replace(VISIT_LINK_PATH_RE, (_m, lead: string) => `${lead}${VISIT_LINK_PATH_REDACTED}`);
+}
+
+/**
  * Stała treść błędu parsowania JSON. `SyntaxError` z `JSON.parse` /
  * `request.json()` niesie w treści wycinek wejścia (np. telefon, e-mail
  * z ciała żądania) — do logu trafia tylko ten tekst.
@@ -44,11 +64,15 @@ function isJsonParseError(error: Error): boolean {
  * skrócić wycięcia.
  */
 function redactError(error: Error): { message: string; stack: string | undefined } {
-  const message = isJsonParseError(error) ? INVALID_JSON_MESSAGE : redactQueryParamsText(error.message);
-  if (message === error.message) return { message, stack: error.stack };
+  const message = isJsonParseError(error)
+    ? INVALID_JSON_MESSAGE
+    : redactVisitLinkPaths(redactQueryParamsText(error.message));
+  if (message === error.message) {
+    return { message, stack: error.stack === undefined ? undefined : redactVisitLinkPaths(error.stack) };
+  }
   const head = `${error.name}: ${error.message}`;
   const frames = error.stack?.startsWith(head) ? error.stack.slice(head.length) : "";
-  return { message, stack: `${error.name}: ${message}${frames}` };
+  return { message, stack: redactVisitLinkPaths(`${error.name}: ${message}${frames}`) };
 }
 
 export interface SafeErrorMeta {
@@ -81,7 +105,9 @@ export function toSafeErrorMeta(value: unknown): unknown {
     return meta;
   }
   if (typeof value === "string") {
-    return value.includes(INVALID_JSON_SUFFIX) ? INVALID_JSON_MESSAGE : redactQueryParamsText(value);
+    return value.includes(INVALID_JSON_SUFFIX)
+      ? INVALID_JSON_MESSAGE
+      : redactVisitLinkPaths(redactQueryParamsText(value));
   }
   return value;
 }

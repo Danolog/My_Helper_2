@@ -28,7 +28,7 @@ przez PR, bez danych osobowych).
 ## Co blok usuwa, co zostaje, co anonimizuje
 
 **Usuwa w całości** (wszystkie wiersze salonu, przez `salon_id` albo przez rodzica w tym salonie):
-`salon_slug_history`, `clients`, `employees`, `service_categories`, `services`, `service_variants`, `appointments`, `deposit_status_events`, `deposit_payments`, `invoices`, `gallery_photos`, `albums`, `photo_albums`, `reviews`, `notifications`, `waiting_list`, `product_categories`, `products`, `promotions`, `promo_codes`, `loyalty_points`, `loyalty_transactions`, `ai_conversations`, `ai_generated_media`, `newsletters`, `marketing_consents`, `scheduled_posts`, `time_blocks`, `work_schedules`, `employee_services`, `employee_service_prices`, `employee_commissions`, `service_products`, `appointment_materials`, `treatment_history`, `product_usage`, `favorite_salons`.
+`salon_slug_history`, `clients`, `employees`, `service_categories`, `services`, `service_variants`, `appointments`, `appointment_access_tokens`, `deposit_status_events`, `deposit_payments`, `invoices`, `gallery_photos`, `albums`, `photo_albums`, `reviews`, `notifications`, `waiting_list`, `product_categories`, `products`, `promotions`, `promo_codes`, `loyalty_points`, `loyalty_transactions`, `ai_conversations`, `ai_generated_media`, `newsletters`, `marketing_consents`, `scheduled_posts`, `time_blocks`, `work_schedules`, `employee_services`, `employee_service_prices`, `employee_commissions`, `service_products`, `appointment_materials`, `treatment_history`, `product_usage`, `favorite_salons`.
 Historia adresów strony (`salon_slug_history`) znika, więc stary adres salonu przestaje
 przekierowywać i po czasie karencji może go zająć inny salon.
 

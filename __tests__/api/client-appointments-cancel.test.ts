@@ -67,6 +67,13 @@ vi.mock("@/lib/refund", () => ({
 vi.mock("@/lib/waiting-list", () => ({
   notifyWaitingList: (...a: unknown[]) => m.notifyWaitingList(...a),
 }));
+// Link „Twoja wizyta”: podgląd unieważnienia przy zmianie statusu (prawdziwy
+// moduł poza tą funkcją; przy wyłączonej fladze i tak bez zapytań).
+const visitLinkSpy = vi.hoisted(() => ({ revoke: vi.fn(async (..._a: unknown[]) => 0) }));
+vi.mock("@/lib/visit-link", async (orig) => ({
+  ...(await orig<typeof import("@/lib/visit-link")>()),
+  revokeVisitTokensInTx: (...a: unknown[]) => visitLinkSpy.revoke(...a),
+}));
 
 vi.mock("@/lib/schema", () => {
   const table = (name: string) => new Proxy({}, { get: (_t, col) => `${name}.${String(col)}` });
@@ -616,5 +623,23 @@ describe("POST /api/client/appointments/[id]/cancel", () => {
     expect(status).toBe(500);
     expect(m.refundDeposits).not.toHaveBeenCalled();
     expect(m.notifyWaitingList).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST — linki „Twoja wizyta”", () => {
+  it("odwołanie z portalu → revokeVisitTokensInTx(tx salonu, salon, wizyta, \"cancelled\") w transakcji zapisu", async () => {
+    given(found({ hoursAhead: 48, depositAmount: null, depositPaid: false }));
+    const { status } = await post();
+    expect(status).toBe(200);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledTimes(1);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledWith(m.tx, SALON_ID, APPOINTMENT_ID, "cancelled");
+  });
+
+  it("zapis bez wiersza (404) → bez unieważniania", async () => {
+    m.find.mockResolvedValue(found({ hoursAhead: 48 }));
+    m.update.rows = [];
+    const { status } = await post();
+    expect(status).toBe(404);
+    expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
   });
 });

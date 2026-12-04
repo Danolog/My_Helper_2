@@ -134,6 +134,13 @@ const SNAPSHOT: Record<string, string[]> = {
   ],
   "plans.ts:ensurePlansExist": ["src/app/api/subscription-plans/route.ts"],
   "seed.ts:seedDemoData": ["src/app/api/seed/route.ts"],
+  // Link „Twoja wizyta”: retencja bez argumentów (brak userId/salonId), kasuje wyłącznie
+  // wiersze tokenów po okresie retencji; jedyny importer to trasa crona retencji z sekretem.
+  "visit-link.ts:cleanupVisitLinkTokens": ["src/app/api/cron/cleanup-expired-auth/route.ts"],
+  // Link „Twoja wizyta”: tylko odczyt; wejście = skrót SHA-256 tokenu z adresu albo treści
+  // żądania (kształt tokenu sprawdzony przed skrótem), bez userId/salonId. Salon do odczytu
+  // wizyty i do zapisu wyłącznie z wyniku.
+  "visit-link.ts:resolveVisitToken": ["src/lib/visit-link-view.ts"],
   "waiting-list.ts:resolveWaitingListToken": ["src/lib/waiting-list.ts"],
   "session.ts:getActiveTemporaryAccess": [
     "src/app/api/temporary-access/check/route.ts",
@@ -402,6 +409,12 @@ describe("L7: importerzy wyjść rejestru systemowego (checker TS, src/)", () =>
 
   it("auth-retention.ts:cleanupExpiredAuthRecords (kasuje dane): lista DOKŁADNIE — tylko trasa crona", () => {
     expect(a.importers["auth-retention.ts:cleanupExpiredAuthRecords"], DATA_DELETING_CONTRACT).toEqual([
+      "src/app/api/cron/cleanup-expired-auth/route.ts",
+    ]);
+  });
+
+  it("visit-link.ts:cleanupVisitLinkTokens (kasuje dane): lista DOKŁADNIE — tylko trasa crona", () => {
+    expect(a.importers["visit-link.ts:cleanupVisitLinkTokens"], DATA_DELETING_CONTRACT).toEqual([
       "src/app/api/cron/cleanup-expired-auth/route.ts",
     ]);
   });

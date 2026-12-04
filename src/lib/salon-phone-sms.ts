@@ -91,6 +91,14 @@ export interface PhoneSmsParams {
   salonSlug: string | null | undefined;
   /** Termin wizyty; przy przeniesieniu — nowy termin. */
   startTime: Date;
+  /**
+   * Link „Twoja wizyta” (`<adres aplikacji>/w/<token>`) wydany przez serwer
+   * dla tego SMS-a (tylko przy włączonej fladze VISIT_LINK_ENABLED). Gdy jest
+   * poprawny, potwierdzenie, przypomnienie i zmiana terminu mają
+   * „Twoja wizyta: <link>” zamiast linku do strony salonu. Brak albo zły
+   * adres = treść jak bez flagi. Odwołanie przez salon zawsze ma link salonu.
+   */
+  visitLink?: string | null;
 }
 
 /** Fragmenty treści po przygotowaniu (puste = pominięte). */
@@ -98,6 +106,8 @@ interface SmsParts {
   greeting: string;
   salon: string;
   link: string;
+  /** Link prowadzi na stronę „Twoja wizyta”, nie na stronę salonu. */
+  visit?: boolean;
 }
 
 /** Składa treść szablonu z fragmentów; wynik przed normalizacją alfabetu. */
@@ -108,7 +118,7 @@ type TemplateFn = (parts: SmsParts, when: string) => string;
  * (telefon odbiorcy rozpozna go jako link) albo `http://` tylko na
  * localhost. Adres bez schematu, z innym schematem albo nieparsowalny → false.
  */
-function isSmsLinkOrigin(origin: string): boolean {
+export function isSmsLinkOrigin(origin: string): boolean {
   let url: URL;
   try {
     url = new URL(origin);
@@ -134,6 +144,23 @@ export function salonLinkForSms(slug: string | null | undefined): string | null 
   const origin = process.env.NEXT_PUBLIC_APP_URL || DEFAULT_APP_ORIGIN;
   if (!isSmsLinkOrigin(origin)) return null;
   return salonShortUrl(origin, slug);
+}
+
+/** Token linku „Twoja wizyta”: dokładnie 22 znaki base64url. */
+const VISIT_LINK_TOKEN = /^[A-Za-z0-9_-]{22}$/;
+
+/**
+ * Link „Twoja wizyta” do treści SMS albo null. Przyjmuje wyłącznie adres
+ * `<NEXT_PUBLIC_APP_URL>/w/<22 znaki base64url>` (nasza domena, bez
+ * zapytania i fragmentu), więc do treści nie trafi nic poza tym kształtem.
+ */
+export function visitLinkForSms(link: string | null | undefined): string | null {
+  if (!link) return null;
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || DEFAULT_APP_ORIGIN).replace(/\/+$/, "");
+  if (!isSmsLinkOrigin(origin)) return null;
+  const prefix = `${origin}/w/`;
+  if (!link.startsWith(prefix)) return null;
+  return VISIT_LINK_TOKEN.test(link.slice(prefix.length)) ? link : null;
 }
 
 /**
@@ -182,8 +209,9 @@ function salonPart(salon: string): string {
  * prowadzi na stronę salonu, nie na wizytę (nie może sugerować szczegółów tej
  * wizyty), a SMS transakcyjny nie wzywa do kolejnej rezerwacji.
  */
-function linkPart(link: string): string {
-  return link ? ` Strona salonu: ${link}` : "";
+function linkPart(link: string, visit = false): string {
+  if (!link) return "";
+  return visit ? ` Twoja wizyta: ${link}` : ` Strona salonu: ${link}`;
 }
 
 /**
@@ -197,31 +225,33 @@ function linkPart(link: string): string {
  *    tak długi, że sam link nie mieści się z terminem).
  * Ostatni wariant (sam termin) zawsze się mieści.
  */
-function fitToSegment(template: TemplateFn, params: PhoneSmsParams): string {
+function fitToSegment(template: TemplateFn, params: PhoneSmsParams, allowVisitLink = false): string {
   const when = formatWhen(params.startTime);
   const name = clientNameForSms(params.clientName ?? "", "polish");
   const greeting = name ? `${name}, ` : "";
   const salon = salonNameForSms(params.salonName, "polish");
-  const link = salonLinkForSms(params.salonSlug) ?? "";
+  const visitLink = allowVisitLink ? visitLinkForSms(params.visitLink) : null;
+  const visit = visitLink !== null;
+  const link = visitLink ?? salonLinkForSms(params.salonSlug) ?? "";
 
   const render = (parts: SmsParts) => toPolishSmsText(template(parts, when));
   const fits = (text: string) => text.length <= PHONE_SMS_MAX_LENGTH;
 
   for (const linkText of link ? [link, ""] : [""]) {
     const candidates: SmsParts[] = [
-      { greeting, salon, link: linkText },
-      { greeting: "", salon, link: linkText },
+      { greeting, salon, link: linkText, visit },
+      { greeting: "", salon, link: linkText, visit },
     ];
     if (salon) {
       // Miejsce na nazwę = limit minus treść bez nazwy i bez „ w salonie „…””.
-      const withoutSalon = render({ greeting: "", salon: "", link: linkText });
+      const withoutSalon = render({ greeting: "", salon: "", link: linkText, visit });
       const room =
         PHONE_SMS_MAX_LENGTH - withoutSalon.length - SALON_PREFIX.length - SALON_SUFFIX.length;
       const shortened = shortenSalonName(salon, room);
       if (shortened && shortened.length < salon.length) {
-        candidates.push({ greeting: "", salon: shortened, link: linkText });
+        candidates.push({ greeting: "", salon: shortened, link: linkText, visit });
       }
-      candidates.push({ greeting: "", salon: "", link: linkText });
+      candidates.push({ greeting: "", salon: "", link: linkText, visit });
     }
     for (const parts of candidates) {
       const text = render(parts);
@@ -234,8 +264,9 @@ function fitToSegment(template: TemplateFn, params: PhoneSmsParams): string {
 /** Przypomnienie o wizycie (np. dzień przed). */
 export function buildPhoneReminderSms(params: PhoneSmsParams): string {
   return fitToSegment(
-    (p, when) => `Przypomnienie: ${p.greeting}wizyta${salonPart(p.salon)}: ${when}.${linkPart(p.link)}`,
-    params
+    (p, when) => `Przypomnienie: ${p.greeting}wizyta${salonPart(p.salon)}: ${when}.${linkPart(p.link, p.visit)}`,
+    params,
+    true
   );
 }
 
@@ -243,8 +274,9 @@ export function buildPhoneReminderSms(params: PhoneSmsParams): string {
 export function buildPhoneConfirmationSms(params: PhoneSmsParams): string {
   return fitToSegment(
     (p, when) =>
-      `Potwierdzenie rezerwacji: ${p.greeting}wizyta${salonPart(p.salon)}: ${when}.${linkPart(p.link)}`,
-    params
+      `Potwierdzenie rezerwacji: ${p.greeting}wizyta${salonPart(p.salon)}: ${when}.${linkPart(p.link, p.visit)}`,
+    params,
+    true
   );
 }
 
@@ -261,7 +293,8 @@ export function buildPhoneCancelledSms(params: PhoneSmsParams): string {
 export function buildPhoneRescheduledSms(params: PhoneSmsParams): string {
   return fitToSegment(
     (p, when) =>
-      `Zmiana terminu: ${p.greeting}wizyta${salonPart(p.salon)} – nowy termin: ${when}.${linkPart(p.link)}`,
-    params
+      `Zmiana terminu: ${p.greeting}wizyta${salonPart(p.salon)} – nowy termin: ${when}.${linkPart(p.link, p.visit)}`,
+    params,
+    true
   );
 }

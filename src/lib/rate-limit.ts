@@ -116,6 +116,45 @@ async function upstashIncrement(
 }
 
 /**
+ * Read the current window counter from Upstash without incrementing it:
+ *   GET key  -> count in the window (null = no window)
+ *   PTTL key -> ms until the window resets
+ */
+async function upstashPeek(
+  upstash: { url: string; token: string },
+  redisKey: string,
+  intervalMs: number,
+): Promise<{ count: number; ttlMs: number }> {
+  const res = await fetch(`${upstash.url}/pipeline`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${upstash.token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([
+      ["GET", redisKey],
+      ["PTTL", redisKey],
+    ]),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Upstash pipeline failed: HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as UpstashPipelineItem[];
+  if (data?.[0]?.error) {
+    throw new Error(`Upstash GET failed: ${data[0].error}`);
+  }
+  const raw = data?.[0]?.result;
+  const count = raw === null || raw === undefined ? 0 : Number(raw);
+  const ttl = Number(data?.[1]?.result);
+  return {
+    count: Number.isFinite(count) ? count : 0,
+    ttlMs: Number.isFinite(ttl) && ttl > 0 ? ttl : intervalMs,
+  };
+}
+
+/**
  * Create a rate limiter instance with the given configuration.
  *
  * Each call creates an independent limiter with its own cache,
@@ -223,9 +262,44 @@ export function createRateLimit(config: RateLimitConfig) {
     }
   }
 
+  /**
+   * Whether `key` has already used up the current window, WITHOUT counting this
+   * call. For limiters that count only failures (e.g. invalid tokens): the
+   * caller peeks first and counts with `checkAsync()` only on a failure.
+   * Same backends and fail-soft fallback as `checkAsync()`.
+   */
+  async function peekAsync(key: string): Promise<RateLimitResult> {
+    const fromCount = (count: number, reset: number): RateLimitResult => ({
+      success: count < config.limit && config.limit >= 1,
+      remaining: Math.max(0, config.limit - count),
+      reset,
+    });
+    const peekMemory = (): RateLimitResult => {
+      const entry = cache.get(key);
+      const now = Date.now();
+      if (!entry || now - entry.windowStart >= config.interval) {
+        return fromCount(0, config.interval);
+      }
+      return fromCount(entry.count, config.interval - (now - entry.windowStart));
+    };
+
+    const upstash = getUpstashConfig();
+    if (!upstash) return peekMemory();
+    try {
+      const { count, ttlMs } = await upstashPeek(upstash, `rl:${prefix}:${key}`, config.interval);
+      return fromCount(count, ttlMs);
+    } catch (error) {
+      logger.warn("[RateLimit] Upstash error — falling back to in-memory", {
+        error,
+      });
+      return peekMemory();
+    }
+  }
+
   return {
     check,
     checkAsync,
+    peekAsync,
 
     /**
      * Manually clear all entries. Useful for testing.

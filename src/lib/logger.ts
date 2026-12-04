@@ -14,7 +14,7 @@
  * in the codebase that should have eslint-disable for no-console).
  */
 
-import { toSafeErrorMeta } from "@/lib/safe-error";
+import { redactVisitLinkPaths, toSafeErrorMeta } from "@/lib/safe-error";
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -122,7 +122,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-/** Napis adresu bez nazwy użytkownika i hasła, po tej samej redakcji co inne napisy. */
+/**
+ * Napis adresu bez nazwy użytkownika i hasła, po tej samej redakcji co inne
+ * napisy (także ścieżka `/w/<token>` → `/w/[token]`).
+ */
 function urlWithoutCredentials(url: URL): unknown {
   const copy = new URL(url.href);
   copy.username = "";
@@ -223,7 +226,9 @@ function findStackTrace(context: LogContext | undefined): string | undefined {
  * In development, uses a human-readable format with a [LEVEL] prefix and
  * optional context printed as a plain object for readability in the terminal.
  */
-function formatLog(level: LogLevel, message: string, context?: LogContext) {
+function formatLog(level: LogLevel, rawMessage: string, context?: LogContext) {
+  // Treść wpisu też bez tokenu linku „Twoja wizyta” (`/w/<token>` → `/w/[token]`).
+  const message = typeof rawMessage === "string" ? redactVisitLinkPaths(rawMessage) : rawMessage;
   // Normalize error objects in context so they serialize properly
   // Błędy serializowane (message/name/stack), dane osobowe zredagowane po
   // nazwie klucza na każdym poziomie (redactLogContext). Gdy redakcja rzuci

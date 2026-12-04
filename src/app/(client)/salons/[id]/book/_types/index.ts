@@ -61,6 +61,18 @@ export type ActivePromoType = "happy_hours" | "first_visit" | "none";
 
 // ---------------------------------------------------------------------------
 // Dane przelewu zadatku BLIK na telefon salonu — wylacznie z odpowiedzi 201
+/** Link „Twoja wizyta” po rezerwacji online: `url` null = link nie powstał. */
+export interface BookingVisitLinkState {
+  url: string | null;
+}
+
+/** Pole `visitLink` odpowiedzi 201 → stan ekranu; brak pola = null (flaga wyłączona). */
+export function toBookingVisitLink(json: unknown): BookingVisitLinkState | null {
+  if (!json || typeof json !== "object" || !("visitLink" in json)) return null;
+  const raw = (json as { visitLink?: unknown }).visitLink;
+  return { url: typeof raw === "string" && /^https?:\/\/[^\s]+\/w\/[A-Za-z0-9_-]{22}$/.test(raw) ? raw : null };
+}
+
 // POST /api/deposits/blik-booking (kwota liczona przez serwer)
 // ---------------------------------------------------------------------------
 
@@ -131,6 +143,11 @@ export interface UseBookingDataReturn {
   isProcessingPayment: boolean;
   /** Dane przelewu po rezerwacji z zadatkiem BLIK; null poza ta sciezka. */
   blikInstructions: BlikInstructions | null;
+  /**
+   * Link „Twoja wizyta” z odpowiedzi rezerwacji (pole `visitLink`); null, gdy
+   * odpowiedź go nie ma (flaga wyłączona) — ekran bez zmian.
+   */
+  visitLink: BookingVisitLinkState | null;
 
   // Payment
   selectedPaymentMethod: string;

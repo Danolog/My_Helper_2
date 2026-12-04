@@ -75,6 +75,13 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/client/appointments/[id]/review/route.ts#POST":
     "opinia klientki o odbytej wizycie — jej treść, nie zapis salonu; moderacja i odpowiedź salonu są za bramką",
   "src/app/api/client/waiting-list/[id]/route.ts#DELETE": "klientka wypisuje się z listy oczekujących — usuwa własny wpis, nic nie tworzy",
+  // Link „Twoja wizyta” (bez konta): odwołanie to prawo klientki, nie praca salonu.
+  // Test trybu tylko do odczytu: __tests__/api/w-cancel.test.ts.
+  "src/app/api/w/cancel/route.ts#POST": CANCEL_OWN_VISIT,
+  // Ręczne unieważnienie linków do wizyty: zmniejsza dostęp (wyciek linku), działa zawsze.
+  // Test: __tests__/api/appointment-visit-links.test.ts.
+  "src/app/api/appointments/[id]/visit-links/route.ts#DELETE":
+    "unieważnienie linków „Twoja wizyta” ogranicza dostęp do wizyty (wyciek linku) i musi działać zawsze; nic nie tworzy",
   "src/app/api/favorites/salons/route.ts#POST": OWN_ACCOUNT,
   "src/app/api/favorites/salons/route.ts#DELETE": OWN_ACCOUNT,
   "src/app/api/push/subscribe/route.ts#POST": OWN_ACCOUNT,
@@ -124,6 +131,8 @@ const CONDITIONAL_GATES: Record<string, string> = {
     "oznaczenie wpłaty BLIK tylko przy wizycie utworzonej przed końcem pełnego dostępu (salonFullAccessEndedAt): pieniądze klientki są już u salonu; cofnięcie (DELETE) i nowsze wizyty → 403. Test: __tests__/api/appointments-deposit-mark.test.ts",
   "src/app/api/appointments/[id]/route.ts#DELETE":
     "odwołanie istniejącej wizyty przez salon — metoda zmienia tylko status na cancelled (bez pól z body); odmowa bramki wyłącza zaproszenia listy oczekujących; PUT (inne pola) zostaje za bramką. Test: __tests__/api/appointments.test.ts",
+  "src/app/api/appointments/[id]/visit-links/route.ts#POST":
+    "wydanie linku „Twoja wizyta” do SMS-a: przy odmowie bramki 200 z visitLink: null i bez zapisu (SMS idzie z linkiem do strony salonu). Test: __tests__/api/appointment-visit-links.test.ts",
   // Opinie bez wyjątku: publikuje się tylko opinia zatwierdzona przez salon
   // (insert ze statusem pending, publiczne odczyty filtrują approved), więc po
   // okresie próbnym nic nowego nie trafia na stronę bez decyzji salonu.

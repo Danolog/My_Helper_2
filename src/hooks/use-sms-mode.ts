@@ -18,6 +18,11 @@ export interface SmsFromPhoneInfo {
    * inaczej tylko przy wizytach tego pracownika (pusty tekst = przy żadnej).
    */
   restrictToEmployeeId: string | null;
+  /**
+   * Linki „Twoja wizyta” włączone na serwerze (flaga VISIT_LINK_ENABLED):
+   * karta SMS prosi serwer o link do treści. Pole tylko przy `true`.
+   */
+  visitLinkEnabled?: true;
 }
 
 interface SmsModeResponse {
@@ -27,6 +32,7 @@ interface SmsModeResponse {
     salonName?: unknown;
     salonSlug?: unknown;
     restrictToEmployeeId?: unknown;
+    visitLinkEnabled?: unknown;
   };
 }
 
@@ -51,14 +57,31 @@ export function parseSmsModeResponse(body: unknown): SmsFromPhoneInfo | null {
     salonName: textOrNull(data.salonName),
     salonSlug: textOrNull(data.salonSlug),
     restrictToEmployeeId: restrict,
+    ...(data.visitLinkEnabled === true ? { visitLinkEnabled: true as const } : {}),
   };
+}
+
+/**
+ * Czy serwer zgłasza włączone linki „Twoja wizyta” — w KAŻDYM trybie SMS
+ * (także "off"): przycisk „Unieważnij linki” w szczegółach wizyty nie zależy
+ * od trybu. Tylko poprawna odpowiedź z dokładnie `true`.
+ */
+export function parseVisitLinkEnabled(body: unknown): boolean {
+  const parsed = body as SmsModeResponse | null;
+  return parsed?.success === true && parsed.data?.visitLinkEnabled === true;
+}
+
+/** Wynik jednego odczytu trybu: dane przycisków SMS i flaga linków wizyty. */
+interface SmsModeState {
+  info: SmsFromPhoneInfo | null;
+  visitLinkEnabled: boolean;
 }
 
 const SMS_MODE_URL = "/api/salon/sms-mode";
 
 /** Jeden odczyt trybu dzielony przez wszystkie komponenty na stronie. */
 interface SharedSmsModeLoad {
-  promise: Promise<SmsFromPhoneInfo | null>;
+  promise: Promise<SmsModeState>;
   controller: AbortController;
   subscribers: number;
 }
@@ -74,9 +97,10 @@ let sharedLoad: SharedSmsModeLoad | null = null;
 function subscribeSmsModeLoad(): SharedSmsModeLoad {
   if (!sharedLoad) {
     const controller = new AbortController();
-    const promise = fetch(SMS_MODE_URL, { signal: controller.signal }).then(async (res) =>
-      parseSmsModeResponse(res.ok ? await res.json() : null)
-    );
+    const promise = fetch(SMS_MODE_URL, { signal: controller.signal }).then(async (res) => {
+      const body: unknown = res.ok ? await res.json() : null;
+      return { info: parseSmsModeResponse(body), visitLinkEnabled: parseVisitLinkEnabled(body) };
+    });
     sharedLoad = { promise, controller, subscribers: 0 };
   }
   sharedLoad.subscribers += 1;
@@ -95,10 +119,13 @@ function unsubscribeSmsModeLoad(load: SharedSmsModeLoad): void {
  * karty, okno odwołania i kalendarz korzystają z tego samego odczytu.
  * Przerwane, gdy odmontuje się ostatni komponent (AbortController).
  * `info` = null, gdy tryb jest wyłączony, trwa ładowanie albo odczyt się nie
- * udał — przycisków SMS wtedy nie pokazujemy.
+ * udał — przycisków SMS wtedy nie pokazujemy. `visitLinkEnabled` — linki
+ * „Twoja wizyta” włączone na serwerze, niezależnie od trybu (false przy
+ * ładowaniu i błędzie).
  */
-export function useSmsMode(): { info: SmsFromPhoneInfo | null; loading: boolean } {
+export function useSmsMode(): { info: SmsFromPhoneInfo | null; loading: boolean; visitLinkEnabled: boolean } {
   const [info, setInfo] = useState<SmsFromPhoneInfo | null>(null);
+  const [visitLinkEnabled, setVisitLinkEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -108,13 +135,15 @@ export function useSmsMode(): { info: SmsFromPhoneInfo | null; loading: boolean 
     load.promise.then(
       (value) => {
         if (!active) return;
-        setInfo(value);
+        setInfo(value.info);
+        setVisitLinkEnabled(value.visitLinkEnabled);
         setLoading(false);
       },
       () => {
         // Błąd sieci albo przerwanie: fail-closed, bez przycisków.
         if (!active) return;
         setInfo(null);
+        setVisitLinkEnabled(false);
         setLoading(false);
       }
     );
@@ -125,5 +154,5 @@ export function useSmsMode(): { info: SmsFromPhoneInfo | null; loading: boolean 
     };
   }, []);
 
-  return { info, loading };
+  return { info, loading, visitLinkEnabled };
 }

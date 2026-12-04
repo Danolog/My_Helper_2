@@ -47,7 +47,7 @@ test.describe('Service worker: tylko wlasny origin', () => {
 
     // Nowa wersja workera faktycznie dziala: cache z biezacym CACHE_VERSION.
     const cacheNames = await page.evaluate(() => caches.keys());
-    expect(cacheNames).toContain('pages-v4');
+    expect(cacheNames).toContain('pages-v5');
 
     // Monitor faktycznie widzi zadania workera (inaczej asercja nizej bylaby pusta).
     expect([...workboxScripts]).toEqual(

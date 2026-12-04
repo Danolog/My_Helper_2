@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, gte, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { parseBody, blikBookingSchema } from "@/lib/api-validation";
+import { blikTransferTitle } from "@/lib/blik-transfer-title";
 import {
   appointmentConflictWhere,
   isAppointmentSlotTaken,
@@ -22,6 +23,7 @@ import { assertSalonRefs } from "@/lib/salon-refs";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, salons, serviceVariants, services, timeBlocks } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
+import { issueBookingVisitLinkInTx, logVisitLinkEvent } from "@/lib/visit-link";
 import { getOptionalSession } from "@/lib/session";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
@@ -119,13 +121,6 @@ const BOOKING_DURATION_MISMATCH_MESSAGE =
   "Czas wizyty nie zgadza się z wybraną usługą. Odśwież stronę i spróbuj ponownie.";
 
 const MS_PER_MINUTE = 60_000;
-
-/** Tytuł przelewu, po którym salon rozpozna wpłatę: pierwsze 6 znaków id wizyty. */
-const BLIK_TITLE_ID_LENGTH = 6;
-
-function blikTransferTitle(appointmentId: string): string {
-  return `Zadatek MH-${appointmentId.slice(0, BLIK_TITLE_ID_LENGTH).toUpperCase()}`;
-}
 
 /**
  * Komunikat 409 przy braku numeru BLIK. Telefon salonu (`salons.phone`, dane
@@ -664,7 +659,13 @@ export async function POST(request: Request) {
           status: appointments.status,
           depositPaid: appointments.depositPaid,
         });
-      return created ? { kind: "created" as const, appointment: created } : { kind: "not_created" as const };
+      if (!created) return { kind: "not_created" as const };
+      // Sposób B linku „Twoja wizyta” (tylko gość/klientka, nie personel):
+      // punkt zapisu, błąd wydania nie cofa rezerwacji; flaga wyłączona = null.
+      const visitLink = isSalonStaff
+        ? null
+        : await issueBookingVisitLinkInTx(tx, { salonId, appointmentId: created.id });
+      return { kind: "created" as const, appointment: created, visitLink };
     });
 
     if (outcome.kind === "salon_daily_limit") {
@@ -693,7 +694,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "Nie udało się utworzyć rezerwacji" }, { status: 500 });
     }
 
-    const { appointment } = outcome;
+    const { appointment, visitLink } = outcome;
+    if (visitLink?.tokenId) {
+      logVisitLinkEvent("issued_booking", { appointmentId: appointment.id, salonId, tokenId: visitLink.tokenId });
+    }
     logger.info("[BlikBooking API] Deposit booking created (BLIK to salon)", {
       salonId,
       appointmentId: appointment.id,
@@ -734,6 +738,7 @@ export async function POST(request: Request) {
           status: appointment.status,
           depositPaid: appointment.depositPaid,
         },
+        ...(visitLink ? { visitLink: visitLink.url } : {}),
       },
       { status: 201 }
     );

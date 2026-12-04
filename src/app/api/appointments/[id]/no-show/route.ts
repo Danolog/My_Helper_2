@@ -21,6 +21,7 @@ import { appointments } from "@/lib/schema";
 import { applyNoShowAutoBlock, type NoShowAutoBlockOutcome } from "@/lib/server/client-auto-block";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
+import { revokeVisitTokensInTx } from "@/lib/visit-link";
 
 /**
  * /api/appointments/[id]/no-show — oznaczenie „Nie przyszedł”.
@@ -141,6 +142,9 @@ async function changeNoShow(
         .update(appointments)
         .set({ status: targetStatus, updatedAt: new Date() })
         .where(and(eq(appointments.id, id), eq(appointments.salonId, scopedSalonId)));
+      // Link „Twoja wizyta”: unieważniony w tej samej transakcji (flaga wyłączona =
+      // bez zapytań). Cofnięcie oznaczenia nie przywraca linków.
+      if (markAsNoShow) await revokeVisitTokensInTx(tx, scopedSalonId, id, "no_show");
 
       // Próg automatycznej blokady rezerwacji online — w tej samej transakcji,
       // więc blokada i oznaczenie zapisują się razem albo wcale. Tylko przy

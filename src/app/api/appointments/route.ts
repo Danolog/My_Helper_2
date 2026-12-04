@@ -22,6 +22,7 @@ import { appointments, clients, employees, salons, services, timeBlocks, promoCo
 // gość bez sesji) przez forSalon(salonId z żądania) — kontekst RLS salonu,
 // jawne eq(salonId) w każdym warunku i jawne listy kolumn w raw().
 import { forSalon } from "@/lib/server/repository";
+import { issueBookingVisitLinkInTx, logVisitLinkEvent, type BookingVisitLink } from "@/lib/visit-link";
 import { getOptionalSession } from "@/lib/session";
 import { sendBookingConfirmationSms } from "@/lib/sms";
 import { timeBlockConflictMessage } from "@/lib/time-block-conflict";
@@ -539,8 +540,12 @@ export async function POST(request: Request) {
     }
 
     logger.info(`[Appointments API] Creating appointment for employee ${employeeId}, bookedBy: ${bookedByUserId}, promoCode: ${validatedPromoCodeId}`);
-    const [newAppointment] = await salonDb.raw((tx) =>
-      tx
+    // Sposób B linku „Twoja wizyta”: rezerwacja online (nie panel) dostaje
+    // jeden token w tej samej transakcji, w punkcie zapisu — błąd wydania nie
+    // cofa rezerwacji. Flaga wyłączona: zero zapytań, odpowiedź bez zmian.
+    let visitLink = null as BookingVisitLink;
+    const [newAppointment] = await salonDb.raw(async (tx) => {
+      const rows = await tx
         .insert(appointments)
         .values({
           salonId: booking.salonId,
@@ -560,8 +565,15 @@ export async function POST(request: Request) {
           guestEmail: guestEmail ?? null,
           status: "scheduled",
         })
-        .returning(CREATED_APPOINTMENT_COLUMNS)
-    );
+        .returning(CREATED_APPOINTMENT_COLUMNS);
+      if (rows[0] && !isStaff) {
+        visitLink = await issueBookingVisitLinkInTx(tx, { salonId, appointmentId: rows[0].id });
+      }
+      return rows;
+    });
+    if (visitLink?.tokenId && newAppointment) {
+      logVisitLinkEvent("issued_booking", { appointmentId: newAppointment.id, salonId, tokenId: visitLink.tokenId });
+    }
 
     // Increment promo code usage count
     if (validatedPromoCodeId) {
@@ -628,6 +640,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       data: newAppointment,
+      ...(visitLink ? { visitLink: visitLink.url } : {}),
     }, { status: 201 });
   } catch (error) {
     // #171: równoległy zapis zajął termin między sprawdzeniem a INSERT —

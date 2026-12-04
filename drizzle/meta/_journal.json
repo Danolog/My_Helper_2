@@ -155,6 +155,13 @@
       "when": 1796137296107,
       "tag": "0021_notifications_cancel_pending_failed",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796367228634,
+      "tag": "0022_visit_link_tokens",
+      "breakpoints": true
     }
   ]
 }

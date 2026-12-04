@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 // #193: trasa systemowa (requireCronSecret, wszystkie konta) — wyjście z rejestru system/
-import { cleanupExpiredAuthRecords } from "@/lib/server/system";
+import { cleanupExpiredAuthRecords, cleanupVisitLinkTokens } from "@/lib/server/system";
 
 /**
  * POST /api/cron/cleanup-expired-auth
@@ -15,21 +16,40 @@ import { cleanupExpiredAuthRecords } from "@/lib/server/system";
  * Active sessions (`expires_at` not in the past) are never touched, so running
  * this during the day does not sign anyone out.
  *
- * System path — the queries run in `system/auth-retention.ts` (#193).
+ * Ten sam przebieg kasuje wiersze tokenów linku „Twoja wizyta”
+ * (`appointment_access_tokens`) najpóźniej 30 dni po `expires_at` albo
+ * `revoked_at`, niezależnie od flagi VISIT_LINK_ENABLED. Błąd jednej
+ * retencji nie zatrzymuje drugiej; odpowiedź 500, gdy którakolwiek się nie udała.
+ *
+ * System path — the queries run in `system/auth-retention.ts` and
+ * `system/visit-link.ts` (#193).
  */
 async function handleCleanup(request: Request) {
   try {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
 
-    const { deletedSessions, deletedVerifications, complete } = await cleanupExpiredAuthRecords();
+    const [auth, visit] = await Promise.allSettled([cleanupExpiredAuthRecords(), cleanupVisitLinkTokens()]);
+    if (visit.status === "rejected") {
+      logger.error("[Cron] Cleanup visit link tokens error", { ...toErrorIdentity(visit.reason) });
+    }
+    if (auth.status === "rejected") throw auth.reason;
+    if (visit.status === "rejected") {
+      return NextResponse.json(
+        { success: false, error: "Nie udało się usunąć tokenów linków do wizyt" },
+        { status: 500 }
+      );
+    }
 
+    const { deletedSessions, deletedVerifications, complete } = auth.value;
     return NextResponse.json({
       success: true,
       message: `Usunięto ${deletedSessions} wygasłych sesji i ${deletedVerifications} wygasłych rekordów weryfikacji`,
       deletedSessions,
       deletedVerifications,
       complete,
+      deletedVisitLinkTokens: visit.value.deleted,
+      visitLinkTokensComplete: visit.value.complete,
     });
   } catch (error) {
     logger.error("[Cron] Cleanup expired auth records error", { error });

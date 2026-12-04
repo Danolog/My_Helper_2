@@ -15,9 +15,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRequest, parseResponse } from "./helpers";
 
-const { cleanup } = vi.hoisted(() => ({ cleanup: vi.fn() }));
+const { cleanup, visitCleanup, logger } = vi.hoisted(() => ({
+  cleanup: vi.fn(),
+  visitCleanup: vi.fn(),
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+vi.mock("@/lib/logger", () => ({ logger }));
 vi.mock("@/lib/server/system", () => ({
   cleanupExpiredAuthRecords: (...a: unknown[]) => cleanup(...a),
+  cleanupVisitLinkTokens: (...a: unknown[]) => visitCleanup(...a),
 }));
 
 // Tylko moduł sesji: auth-middleware (bramka CRON_SECRET) zostaje prawdziwy.
@@ -40,6 +46,49 @@ describe("/api/cron/cleanup-expired-auth", () => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = SECRET;
     cleanup.mockResolvedValue({ deletedSessions: 0, deletedVerifications: 0, complete: true });
+    visitCleanup.mockResolvedValue({ deleted: 0, complete: true });
+  });
+
+  it("retencja tokenów linku „Twoja wizyta” w tym samym przebiegu: liczniki w odpowiedzi", async () => {
+    visitCleanup.mockResolvedValue({ deleted: 7, complete: false });
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deletedVisitLinkTokens: 7, visitLinkTokensComplete: false });
+    expect(visitCleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("błąd retencji tokenów → 500 bez szczegółów, retencja auth i tak wykonana", async () => {
+    visitCleanup.mockRejectedValue(new Error("boom visit-detail"));
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(500);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(body)).not.toContain("visit-detail");
+  });
+
+  it("błąd retencji tokenów: log tylko tożsamości błędu (nazwa, kod), bez treści i stosu", async () => {
+    const err = Object.assign(new Error("relation appointment_access_tokens /w/AbCdEfGhIjKlMnOpQr_-12 visit-detail"), {
+      cause: { code: "42P01" },
+    });
+    visitCleanup.mockRejectedValue(err);
+    await POST(cronRequest("POST"));
+    const call = logger.error.mock.calls.find(([msg]) => msg === "[Cron] Cleanup visit link tokens error");
+    expect(call).toBeDefined();
+    expect(call![1]).toEqual({ errorName: "Error", errorCode: "42P01" });
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("visit-detail");
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("AbCdEfGhIjKlMnOpQr_-12");
+  });
+
+  it("błąd retencji auth → 500, retencja tokenów i tak wykonana", async () => {
+    cleanup.mockRejectedValue(new Error("boom auth-detail"));
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(500);
+    expect(visitCleanup).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(body)).not.toContain("auth-detail");
+  });
+
+  it("bez sekretu retencja tokenów niewołana", async () => {
+    await POST(cronRequest("POST", null));
+    expect(visitCleanup).not.toHaveBeenCalled();
   });
 
   it("401 bez nagłówka z sekretem", async () => {

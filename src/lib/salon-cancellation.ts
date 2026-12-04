@@ -32,6 +32,7 @@ import { toErrorIdentity } from "@/lib/safe-error";
 import { appointments, depositPayments } from "@/lib/schema";
 import type { DbTx } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
+import { revokeVisitTokensInTx } from "@/lib/visit-link";
 
 /** Wariant SMS i komunikatu (§6): zadatek online, wpłacony poza MyHelper, brak. */
 export type CancellationDepositVariant = "online" | "manual" | "none";
@@ -138,6 +139,8 @@ export async function cancelAppointmentInTx(
     .where(callerAppointmentWhere(caller, salonId, appointmentId))
     .returning();
   if (!cancelled) throw new AppointmentGoneError();
+  // Link „Twoja wizyta”: unieważniony w tej samej transakcji (flaga wyłączona = bez zapytań).
+  await revokeVisitTokensInTx(tx, salonId, appointmentId, "cancelled");
 
   const variant = depositVariantFor(current.depositAmount, current.depositPaid, paidMethods);
 

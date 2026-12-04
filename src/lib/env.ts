@@ -34,6 +34,10 @@ const serverEnvSchema = z.object({
   // SMS o odwołaniu wizyty przez salon (lib/appointment-cancellation-notification).
   // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
   CANCELLATION_SMS_ENABLED: z.string().optional(),
+  // Link „Twoja wizyta” /w/<token> (lib/visit-link.isVisitLinkEnabled).
+  // Tylko dokładnie "true" włącza; brak = zero tokenów, /w/* „link nie działa”,
+  // SMS-y z linkiem do strony salonu jak dotąd.
+  VISIT_LINK_ENABLED: z.string().optional(),
 
   // Storage (sterownik: lib/storage.resolveStorageDriver)
   STORAGE_DRIVER: z.string().optional(),

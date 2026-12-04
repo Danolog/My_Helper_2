@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Copy, MessageSquare } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Copy, Link2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useSmsMode, type SmsFromPhoneInfo } from "@/hooks/use-sms-mode";
+import { mutationFetch } from "@/lib/api-client";
 import {
   buildPhoneCancelledSms,
   buildPhoneConfirmationSms,
@@ -44,6 +45,9 @@ export const SMS_FROM_PHONE_TEXTS = {
   phoneLabel: "Numer",
   cancelledToastTitle: "Wyślij klientowi SMS o odwołaniu",
   rescheduledToastTitle: "Wyślij klientowi SMS o nowym terminie",
+  addVisitLink: "Dodaj link do wizyty",
+  visitLinkFailed: "Nie udało się dodać linku do wizyty. Spróbuj ponownie.",
+  visitLinkUnavailable: "Link do wizyty jest teraz niedostępny — treść ma link do strony salonu.",
 } as const;
 
 /** Jeden komunikat SMS naraz: kolejny (np. następne przeniesienie) zastępuje poprzedni. */
@@ -185,7 +189,73 @@ export function SendSmsFromPhone({ phone, body, hideSenderNotice = false }: Send
 }
 
 interface SendSmsFromPhoneCardProps {
-  appointment: SmsAppointment & Pick<AppointmentDetail, "status" | "startTime">;
+  appointment: SmsAppointment & Pick<AppointmentDetail, "id" | "status" | "startTime">;
+}
+
+/** Stan linku „Twoja wizyta” w karcie SMS. */
+type VisitLinkState = "idle" | "loading" | "ready" | "unavailable";
+
+/**
+ * Link „Twoja wizyta” do treści SMS (sposób A): token wydaje serwer
+ * (POST /api/appointments/<id>/visit-links) WYŁĄCZNIE po kliknięciu „Dodaj
+ * link do wizyty” — samo otwarcie karty (wejście w szczegóły wizyty) nie
+ * wydaje niczego. Jeden token na kartę: po udanym wydaniu przycisk znika,
+ * a zmiana szablonu używa tego samego linku. Do kliknięcia, przy błędzie albo
+ * odmowie (np. tryb tylko do odczytu) treść ma link do strony salonu —
+ * wydanie nigdy nie blokuje wysyłki.
+ */
+function useVisitLinkForSms(appointmentId: string): {
+  visitLink: string | null;
+  state: VisitLinkState;
+  request: () => Promise<void>;
+} {
+  const [visitLink, setVisitLink] = useState<string | null>(null);
+  const [state, setState] = useState<VisitLinkState>("idle");
+  // Synchronicznie, przed pierwszym renderem po kliknięciu: podwójny klik
+  // nie wydaje drugiego tokenu.
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const request = async () => {
+    if (inFlight.current || visitLink) return;
+    inFlight.current = true;
+    setState("loading");
+    try {
+      const res = await mutationFetch(`/api/appointments/${appointmentId}/visit-links`, { method: "POST" });
+      const body = res.ok
+        ? ((await res.json().catch(() => null)) as { data?: { visitLink?: unknown } } | null)
+        : null;
+      if (!mounted.current) return;
+      if (!res.ok) {
+        setState("idle");
+        toast.error(SMS_FROM_PHONE_TEXTS.visitLinkFailed);
+        return;
+      }
+      const link = body?.data?.visitLink;
+      if (typeof link === "string") {
+        setVisitLink(link);
+        setState("ready");
+      } else {
+        // Serwer nie wydał linku (flaga, stan wizyty, tryb tylko do odczytu).
+        setState("unavailable");
+        toast(SMS_FROM_PHONE_TEXTS.visitLinkUnavailable);
+      }
+    } catch {
+      if (!mounted.current) return;
+      setState("idle");
+      toast.error(SMS_FROM_PHONE_TEXTS.visitLinkFailed);
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  return { visitLink, state, request };
 }
 
 /**
@@ -200,6 +270,7 @@ export function SendSmsFromPhoneCard({ appointment }: SendSmsFromPhoneCardProps)
   const [template, setTemplate] = useState<TemplateKind>("reminder");
   // Chwila otwarcia karty: czy termin minął, liczymy względem niej (stabilnie między renderami).
   const [openedAt] = useState(() => Date.now());
+  const { visitLink, state: visitLinkState, request: requestVisitLink } = useVisitLinkForSms(appointment.id);
 
   if (!info) return null;
   if (!ACTIVE_STATUSES.includes(appointment.status)) return null;
@@ -215,7 +286,9 @@ export function SendSmsFromPhoneCard({ appointment }: SendSmsFromPhoneCardProps)
     salonName: info.salonName,
     salonSlug: info.salonSlug,
     startTime,
+    ...(info.visitLinkEnabled === true && visitLink ? { visitLink } : {}),
   });
+  const showAddVisitLink = info.visitLinkEnabled === true && (visitLinkState === "idle" || visitLinkState === "loading");
 
   return (
     <Card className="mb-6" data-testid="sms-from-phone-card">
@@ -239,6 +312,19 @@ export function SendSmsFromPhoneCard({ appointment }: SendSmsFromPhoneCardProps)
             </Button>
           ))}
         </div>
+        {showAddVisitLink && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void requestVisitLink()}
+            disabled={visitLinkState === "loading"}
+            data-testid="sms-from-phone-add-visit-link"
+          >
+            <Link2 aria-hidden="true" />
+            {SMS_FROM_PHONE_TEXTS.addVisitLink}
+          </Button>
+        )}
         <SendSmsFromPhone phone={recipient.phone} body={body} />
       </CardContent>
     </Card>

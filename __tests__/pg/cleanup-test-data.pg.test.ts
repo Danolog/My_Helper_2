@@ -247,6 +247,13 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   await db.insert(schema.appointmentMaterials).values({ appointmentId: visit!.id, productId: product!.id, quantityUsed: "1" });
   await db.insert(schema.productUsage).values({ productId: product!.id, appointmentId: visit!.id, quantity: "1" });
   await db.insert(schema.treatmentHistory).values({ appointmentId: visit!.id, notes: "IT" });
+  await db.insert(schema.appointmentAccessTokens).values({
+    appointmentId: visit!.id,
+    salonId,
+    tokenHash: randomBytes(32).toString("hex"),
+    source: "panel",
+    expiresAt: new Date(Date.now() + HOUR),
+  });
   await db.insert(schema.employeeCommissions).values({ employeeId: staffEmp!.id, appointmentId: visit!.id, amount: "10.00" });
   await db.insert(schema.depositPayments).values({ appointmentId: visit!.id, salonId, amount: "20.00", paymentMethod: "blik" });
   await db

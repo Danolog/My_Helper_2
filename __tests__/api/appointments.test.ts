@@ -43,6 +43,23 @@ const mockTx = {
   execute: vi.fn().mockResolvedValue(undefined),
 };
 
+// Link „Twoja wizyta”: podgląd unieważnienia przy zmianie statusu (prawdziwy
+// moduł poza tą funkcją; przy wyłączonej fladze i tak bez zapytań).
+const visitLinkSpy = vi.hoisted(() => ({
+  revoke: vi.fn(async (..._a: unknown[]) => 0),
+  /** Atrapa wydania przy rezerwacji; null = prawdziwa funkcja (flaga z env). */
+  issue: null as null | ((...a: unknown[]) => Promise<unknown>),
+}));
+vi.mock("@/lib/visit-link", async (orig) => {
+  const real = await orig<typeof import("@/lib/visit-link")>();
+  return {
+    ...real,
+    revokeVisitTokensInTx: (...a: unknown[]) => visitLinkSpy.revoke(...a),
+    issueBookingVisitLinkInTx: (...a: Parameters<typeof real.issueBookingVisitLinkInTx>) =>
+      visitLinkSpy.issue ? visitLinkSpy.issue(...a) : real.issueBookingVisitLinkInTx(...a),
+  };
+});
+
 // Dopasowanie karty z blokadą sprawdza online-booking-block.test.ts; tu tylko
 // miejsce wywołania w trasie (domyślnie: brak blokady).
 const mockBlockResponse = vi.fn(async (..._args: unknown[]): Promise<Response | null> => null);
@@ -3971,5 +3988,132 @@ describe("PUT /api/appointments/[id] — znaczniki przypomnień po przeniesieniu
     );
     expect(response.status).toBe(404);
     expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("linki „Twoja wizyta” — POST (sposób B) i PUT cancelled", () => {
+  const LINK = "https://myhelper.example/w/AbCdEfGhIjKlMnOpQr_-12";
+  const body = {
+    salonId: TEST_IDS.SALON_UUID,
+    employeeId: TEST_IDS.EMPLOYEE_UUID,
+    serviceId: TEST_IDS.SERVICE_UUID,
+    startTime: "2026-04-01T10:00:00Z",
+    endTime: "2026-04-01T11:00:00Z",
+  };
+
+  function arrangeInsert() {
+    mockDbSelect.mockReturnValueOnce(chainMock([])).mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValue(chainMock([makeAppointment()]));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    visitLinkSpy.issue = null;
+  });
+
+  afterEach(() => {
+    visitLinkSpy.issue = null;
+    vi.unstubAllEnvs();
+    mockGetSalonContext.mockReset();
+    mockGetSalonContext.mockResolvedValue(OWNER_CTX);
+  });
+
+  it("klientka portalu (nie personel), flaga włączona → 201 z visitLink", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    mockGetSalonContext.mockResolvedValue(null);
+    const issue = vi.fn(async (..._a: unknown[]) => ({ url: LINK, tokenId: "tok-1" }));
+    visitLinkSpy.issue = issue;
+    arrangeInsert();
+
+    const res = await parseResponse(await createAppointment(createMockRequest("http://localhost:3000/api/appointments", { method: "POST", body })));
+
+    expect(res.status).toBe(201);
+    expect(res.body.visitLink).toBe(LINK);
+    expect(issue).toHaveBeenCalledTimes(1);
+    expect(issue.mock.calls[0]![1]).toMatchObject({ salonId: TEST_IDS.SALON_UUID });
+  });
+
+  it("błąd wydania → 201 z visitLink: null (rezerwacja zostaje)", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    mockGetSalonContext.mockResolvedValue(null);
+    visitLinkSpy.issue = vi.fn(async () => ({ url: null, tokenId: null }));
+    arrangeInsert();
+
+    const res = await parseResponse(await createAppointment(createMockRequest("http://localhost:3000/api/appointments", { method: "POST", body })));
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body).toHaveProperty("visitLink", null);
+  });
+
+  it("personel (właściciel), flaga włączona → bez wydania i bez pola visitLink", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    const issue = vi.fn(async () => ({ url: LINK, tokenId: "tok-1" }));
+    visitLinkSpy.issue = issue;
+    arrangeInsert();
+
+    const res = await parseResponse(
+      await createAppointment(
+        createMockRequest("http://localhost:3000/api/appointments", {
+          method: "POST",
+          body: { ...body, clientId: TEST_IDS.CLIENT_UUID },
+        })
+      )
+    );
+
+    expect(res.status).toBe(201);
+    expect(issue).not.toHaveBeenCalled();
+    expect(res.body).not.toHaveProperty("visitLink");
+  });
+
+  it("flaga wyłączona (prawdziwa funkcja), klientka portalu → 201 bez pola visitLink", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "");
+    mockGetSalonContext.mockResolvedValue(null);
+    arrangeInsert();
+
+    const res = await parseResponse(await createAppointment(createMockRequest("http://localhost:3000/api/appointments", { method: "POST", body })));
+
+    expect(res.status).toBe(201);
+    expect(res.body).not.toHaveProperty("visitLink");
+  });
+
+  it("PUT status=cancelled → revokeVisitTokensInTx(tx, salon, wizyta, \"cancelled\")", async () => {
+    const existing = makeAppointment();
+    mockDbSelect.mockReturnValueOnce(chainMock([existing])).mockReturnValue(chainMock([]));
+    mockDbUpdate.mockReturnValue(chainMock([{ ...existing, status: "cancelled" }]));
+
+    const response = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, {
+        method: "PUT",
+        body: { status: "cancelled" },
+      }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+
+    expect(response.status).toBe(200);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledTimes(1);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledWith(
+      expect.anything(),
+      TEST_IDS.SALON_UUID,
+      TEST_IDS.APPOINTMENT_UUID,
+      "cancelled"
+    );
+  });
+
+  it("PUT bez zmiany statusu (notatka) → bez unieważniania", async () => {
+    const existing = makeAppointment();
+    mockDbSelect.mockReturnValueOnce(chainMock([existing])).mockReturnValue(chainMock([]));
+    mockDbUpdate.mockReturnValue(chainMock([{ ...existing, notes: "x" }]));
+
+    const response = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, {
+        method: "PUT",
+        body: { notes: "x" },
+      }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+
+    expect(response.status).toBe(200);
+    expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
   });
 });

@@ -180,6 +180,17 @@ vi.mock("@/lib/rate-limit", () => ({
   getClientIp: () => "127.0.0.1",
 }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+// Link „Twoja wizyta” (sposób B): atrapa wydania; null = prawdziwa funkcja
+// (flaga z env; wyłączona = zero zapytań i odpowiedź bez pola).
+const visitLinkSpy = vi.hoisted(() => ({ issue: null as null | ((...a: unknown[]) => Promise<unknown>) }));
+vi.mock("@/lib/visit-link", async (orig) => {
+  const real = await orig<typeof import("@/lib/visit-link")>();
+  return {
+    ...real,
+    issueBookingVisitLinkInTx: (...a: Parameters<typeof real.issueBookingVisitLinkInTx>) =>
+      visitLinkSpy.issue ? visitLinkSpy.issue(...a) : real.issueBookingVisitLinkInTx(...a),
+  };
+});
 // Argumenty atrapy SMS nie są logami — strażnik prywatności ich nie sprawdza.
 // Atrapa częściowa: stałe błędów SMS prawdziwe, bo trasa porównuje z nimi wynik.
 vi.mock("@/lib/sms", async (importOriginal) => ({
@@ -1594,5 +1605,66 @@ describe("blokada rezerwacji online", () => {
 
     expect(res.status).toBe(500);
     expect(h.insert).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Link „Twoja wizyta” w odpowiedzi 201 ───────────────────────────────────
+
+describe("201 — link „Twoja wizyta” (sposób B)", () => {
+  const LINK = "https://myhelper.example/w/AbCdEfGhIjKlMnOpQr_-12";
+
+  afterEach(() => {
+    visitLinkSpy.issue = null;
+    vi.unstubAllEnvs();
+  });
+
+  it("gość, flaga włączona → visitLink w odpowiedzi; wydanie w transakcji rezerwacji z id wizyty", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    const issue = vi.fn(async (..._a: unknown[]) => ({ url: LINK, tokenId: "tok-1" }));
+    visitLinkSpy.issue = issue;
+    primeHappyPath();
+    const { status, body } = await parseResponse<Ok & { visitLink?: string | null }>(await post());
+
+    expect(status).toBe(201);
+    expect(body.visitLink).toBe(LINK);
+    expect(issue).toHaveBeenCalledTimes(1);
+    expect(issue.mock.calls[0]![1]).toEqual({ salonId: SALON, appointmentId: APPOINTMENT });
+    expect(issue.mock.invocationCallOrder[0]!).toBeGreaterThan(h.insertValues.mock.invocationCallOrder[0]!);
+  });
+
+  it("gość, błąd wydania ({ url: null }) → 201 z visitLink: null, rezerwacja zostaje", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    visitLinkSpy.issue = vi.fn(async () => ({ url: null, tokenId: null }));
+    primeHappyPath();
+    const { status, body } = await parseResponse<Ok & { visitLink?: string | null }>(await post());
+
+    expect(status).toBe(201);
+    expect(body.data.appointmentId).toBe(APPOINTMENT);
+    expect(body).toHaveProperty("visitLink", null);
+  });
+
+  it("personel salonu, flaga włączona → bez wydania i bez pola visitLink", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    const issue = vi.fn(async () => ({ url: LINK, tokenId: "tok-1" }));
+    visitLinkSpy.issue = issue;
+    h.session.mockResolvedValue({ user: { id: "owner-1" } });
+    h.salonCtx.mockResolvedValue({ salonId: SALON, role: "owner" });
+    primeStaffPath();
+    const { status, body } = await parseResponse<Ok>(
+      await post({ ...validBody, clientId: CLIENT, guestName: undefined, guestPhone: undefined })
+    );
+
+    expect(status).toBe(201);
+    expect(issue).not.toHaveBeenCalled();
+    expect(body).not.toHaveProperty("visitLink");
+  });
+
+  it("flaga wyłączona (prawdziwa funkcja) → odpowiedź bez pola visitLink", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "");
+    primeHappyPath();
+    const { status, body } = await parseResponse<Ok>(await post());
+
+    expect(status).toBe(201);
+    expect(body).not.toHaveProperty("visitLink");
   });
 });

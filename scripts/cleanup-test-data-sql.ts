@@ -134,6 +134,7 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   service_categories: del(notDemoSalon),
   services: del(notDemoSalon),
   appointments: del(notDemoSalon),
+  appointment_access_tokens: del(notDemoSalon),
   deposit_status_events: del(notDemoSalon),
   // Akceptacje to dane kont testowych, a nie dowód wobec prawdziwego klienta (procedura 1a).
   legal_acceptances: del(`${notDemoSalon} OR ${notDemoUser("user_id")}`),
@@ -207,6 +208,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "appointment_materials",
   "product_usage",
   "treatment_history",
+  "appointment_access_tokens",
   "deposit_status_events",
   "deposit_payments",
   "fiscal_receipts",

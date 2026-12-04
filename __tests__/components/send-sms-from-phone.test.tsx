@@ -27,7 +27,8 @@ import {
   showSmsFromPhoneToast,
   smsRecipient,
 } from "@/components/appointments/send-sms-from-phone";
-import { parseSmsModeResponse, useSmsMode } from "@/hooks/use-sms-mode";
+import { VISIT_LINKS_REVOKE_TEXTS, VisitLinksRevoke } from "@/components/appointments/visit-links-revoke";
+import { parseSmsModeResponse, parseVisitLinkEnabled, useSmsMode } from "@/hooks/use-sms-mode";
 import { PHONE_SMS_MAX_LENGTH } from "@/lib/salon-phone-sms";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
@@ -44,6 +45,7 @@ const PHONE_INFO = {
 };
 
 const APPOINTMENT = {
+  id: "11111111-1111-4111-8111-111111111111",
   employeeId: "emp-1",
   status: "scheduled",
   startTime: "2099-12-03T13:30:00.000Z",
@@ -285,7 +287,7 @@ describe("useSmsMode", () => {
     });
 
     const { result, unmount } = renderHook(() => useSmsMode());
-    expect(result.current).toEqual({ info: null, loading: true });
+    expect(result.current).toEqual({ info: null, loading: true, visitLinkEnabled: false });
     await waitFor(() => expect(signal).toBeDefined());
     unmount();
     expect(signal!.aborted).toBe(true);
@@ -455,5 +457,233 @@ describe("showSmsFromPhoneToast", () => {
   it("tytuł odwołania", () => {
     showSmsFromPhoneToast({ kind: "cancelled", phone: null, body: "x" });
     expect(vi.mocked(toast).mock.calls[0]![0]).toBe(SMS_FROM_PHONE_TEXTS.cancelledToastTitle);
+  });
+});
+
+describe("SendSmsFromPhoneCard — link „Twoja wizyta” (sposób A, tylko po kliknięciu)", () => {
+  const ORIGIN = "https://app.example.pl";
+  const TOKEN = "AbCdEfGhIjKlMnOpQr_-12";
+  const ISSUE_URL = `/api/appointments/${APPOINTMENT.id}/visit-links`;
+
+  function respondWithIssue(phone: Record<string, unknown>, issue: { status: number; body: unknown } | "network") {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === SMS_MODE_URL) {
+        return { ok: true, status: 200, json: async () => ({ success: true, data: { ...PHONE_INFO, ...phone } }) } as unknown as Response;
+      }
+      if (url === ISSUE_URL) {
+        if (issue === "network") throw new Error("offline");
+        return {
+          ok: issue.status >= 200 && issue.status < 300,
+          status: issue.status,
+          json: async () => issue.body,
+        } as unknown as Response;
+      }
+      throw new Error(`nieoczekiwany adres: ${url}`);
+    });
+  }
+
+  const OK_ISSUE = { status: 200, body: { success: true, data: { visitLink: `${ORIGIN}/w/${TOKEN}` } } };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", ORIGIN);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const issueCalls = () => fetchMock.mock.calls.filter(([url]) => url === ISSUE_URL);
+  const bodyText = () => screen.getByTestId("sms-from-phone-body").textContent!;
+  const clickAdd = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("sms-from-phone-add-visit-link"));
+    });
+  };
+
+  it("flaga wyłączona na serwerze (brak pola) → bez przycisku i bez wydania, link do strony salonu", async () => {
+    respondWithIssue({}, OK_ISSUE);
+    await renderCard();
+    expect(screen.queryByTestId("sms-from-phone-add-visit-link")).toBeNull();
+    expect(issueCalls()).toHaveLength(0);
+    expect(bodyText()).toContain("Strona salonu:");
+  });
+
+  it("samo wyświetlenie karty przy włączonej fladze → 0 wydań (zero POST), treść z linkiem salonu", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, OK_ISSUE);
+    const view = await renderCard();
+    await act(async () => {});
+    expect(issueCalls()).toHaveLength(0);
+    expect(screen.getByTestId("sms-from-phone-add-visit-link")).toBeInTheDocument();
+    expect(bodyText()).toContain("Strona salonu:");
+    // Ponowny render (np. odświeżenie wizyty) też nic nie wydaje.
+    view.rerender(<SendSmsFromPhoneCard appointment={{ ...APPOINTMENT, startTime: "2099-12-04T13:30:00.000Z" }} />);
+    await act(async () => {});
+    expect(issueCalls()).toHaveLength(0);
+  });
+
+  it("klik „Dodaj link do wizyty” → dokładnie 1 POST i treść „Twoja wizyta: <link>”; szablon i podwójny klik bez kolejnego", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, OK_ISSUE);
+    await renderCard();
+    expect(issueCalls()).toHaveLength(0);
+
+    await clickAdd();
+    await waitFor(() => expect(bodyText()).toContain(`Twoja wizyta: ${ORIGIN}/w/${TOKEN}`));
+    expect(issueCalls()).toHaveLength(1);
+    expect((issueCalls()[0]![1] as RequestInit).method).toBe("POST");
+    expect(bodyText()).not.toContain("Strona salonu:");
+    expect(bodyText().length).toBeLessThanOrEqual(PHONE_SMS_MAX_LENGTH);
+    // Jeden token na kartę: przycisk znika, link w przycisku „Otwórz SMS”.
+    expect(screen.queryByTestId("sms-from-phone-add-visit-link")).toBeNull();
+    expect(screen.getByTestId("sms-from-phone-open").getAttribute("href")).toContain(encodeURIComponent(`/w/${TOKEN}`));
+
+    fireEvent.click(screen.getByTestId("sms-from-phone-template-confirmation"));
+    expect(bodyText()).toContain(`Twoja wizyta: ${ORIGIN}/w/${TOKEN}`);
+    expect(issueCalls()).toHaveLength(1);
+  });
+
+  it("podwójny klik w trakcie wydania → jedno wydanie", async () => {
+    let release: (r: Response) => void = () => {};
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === SMS_MODE_URL) {
+        return { ok: true, status: 200, json: async () => ({ success: true, data: { ...PHONE_INFO, visitLinkEnabled: true } }) } as unknown as Response;
+      }
+      if (url === ISSUE_URL) return new Promise<Response>((r) => (release = r));
+      throw new Error(`nieoczekiwany adres: ${url}`);
+    });
+    await renderCard();
+    const button = screen.getByTestId("sms-from-phone-add-visit-link");
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(issueCalls()).toHaveLength(1);
+    await act(async () => {
+      release({ ok: true, status: 200, json: async () => OK_ISSUE.body } as unknown as Response);
+    });
+    await waitFor(() => expect(bodyText()).toContain("Twoja wizyta:"));
+    expect(issueCalls()).toHaveLength(1);
+  });
+
+  it.each([
+    ["visitLink: null (np. tryb tylko do odczytu)", { status: 200, body: { success: true, data: { visitLink: null } } }],
+    ["link spoza naszej domeny", { status: 200, body: { success: true, data: { visitLink: `https://evil.example/w/${TOKEN}` } } }],
+  ] as const)("%s → SMS z linkiem do strony salonu", async (_name, issue) => {
+    respondWithIssue({ visitLinkEnabled: true }, issue);
+    await renderCard();
+    await clickAdd();
+    await act(async () => {});
+    expect(issueCalls()).toHaveLength(1);
+    expect(bodyText()).toContain("Strona salonu:");
+    expect(bodyText()).not.toContain("Twoja wizyta:");
+  });
+
+  it("visitLink: null → przycisk znika (bez ponawiania), informacja dla personelu", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, { status: 200, body: { success: true, data: { visitLink: null } } });
+    await renderCard();
+    await clickAdd();
+    expect(screen.queryByTestId("sms-from-phone-add-visit-link")).toBeNull();
+    expect(toast).toHaveBeenCalledWith(SMS_FROM_PHONE_TEXTS.visitLinkUnavailable);
+  });
+
+  it.each([
+    ["500", { status: 500, body: { success: false } } as const],
+    ["błąd sieci", "network" as const],
+  ])("%s → link salonu, toast błędu, przycisk zostaje do ponowienia", async (_name, issue) => {
+    respondWithIssue({ visitLinkEnabled: true }, issue);
+    await renderCard();
+    await clickAdd();
+    await act(async () => {});
+    expect(issueCalls()).toHaveLength(1);
+    expect(bodyText()).toContain("Strona salonu:");
+    expect(toast.error).toHaveBeenCalledWith(SMS_FROM_PHONE_TEXTS.visitLinkFailed);
+    expect(screen.getByTestId("sms-from-phone-add-visit-link")).not.toBeDisabled();
+  });
+
+  it("wizyta odwołana → brak karty i brak wydania", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, OK_ISSUE);
+    await renderCard({ status: "cancelled" });
+    expect(screen.queryByTestId("sms-from-phone-card")).toBeNull();
+    expect(issueCalls()).toHaveLength(0);
+  });
+
+  it("karta nie ma przycisku unieważnienia (jest w szczegółach wizyty)", async () => {
+    respondWithIssue({ visitLinkEnabled: true }, OK_ISSUE);
+    await renderCard();
+    expect(screen.queryByTestId("visit-links-revoke")).toBeNull();
+  });
+
+  it("parseSmsModeResponse: visitLinkEnabled tylko przy dokładnie true", () => {
+    expect(parseSmsModeResponse({ success: true, data: { ...PHONE_INFO, visitLinkEnabled: true } })?.visitLinkEnabled).toBe(true);
+    for (const v of ["true", 1, false, null, undefined]) {
+      const parsed = parseSmsModeResponse({ success: true, data: { ...PHONE_INFO, visitLinkEnabled: v } });
+      expect(parsed).not.toBeNull();
+      expect(parsed && "visitLinkEnabled" in parsed).toBe(false);
+    }
+  });
+});
+
+describe("VisitLinksRevoke — „Unieważnij linki” w szczegółach wizyty", () => {
+  const REVOKE_URL = `/api/appointments/${APPOINTMENT.id}/visit-links`;
+
+  function respondMode(data: Record<string, unknown>, del: { status: number } = { status: 200 }) {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === SMS_MODE_URL) {
+        return { ok: true, status: 200, json: async () => ({ success: true, data }) } as unknown as Response;
+      }
+      if (url === REVOKE_URL && init?.method === "DELETE") {
+        return { ok: del.status === 200, status: del.status, json: async () => ({ success: del.status === 200 }) } as unknown as Response;
+      }
+      throw new Error(`nieoczekiwany adres: ${url}`);
+    });
+  }
+
+  async function renderRevoke(onRevoked = vi.fn()) {
+    render(<VisitLinksRevoke appointmentId={APPOINTMENT.id} onRevoked={onRevoked} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(SMS_MODE_URL, expect.anything()));
+    await act(async () => {});
+    return onRevoked;
+  }
+
+  it("flaga wyłączona → brak przycisku", async () => {
+    respondMode({ ...PHONE_INFO });
+    await renderRevoke();
+    expect(screen.queryByTestId("visit-links-revoke")).toBeNull();
+  });
+
+  it.each([
+    ["tryb phone", { ...PHONE_INFO, visitLinkEnabled: true }],
+    ["tryb off (bez karty SMS)", { smsMode: "off", visitLinkEnabled: true }],
+  ])("flaga włączona, %s → przycisk widoczny", async (_name, data) => {
+    respondMode(data);
+    await renderRevoke();
+    expect(screen.getByTestId("visit-links-revoke")).toHaveTextContent(VISIT_LINKS_REVOKE_TEXTS.revoke);
+  });
+
+  it("klik → DELETE, toast, onRevoked", async () => {
+    respondMode({ smsMode: "off", visitLinkEnabled: true });
+    const onRevoked = await renderRevoke();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("visit-links-revoke"));
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(VISIT_LINKS_REVOKE_TEXTS.revoked));
+    expect(fetchMock.mock.calls.filter(([url, init]) => url === REVOKE_URL && (init as RequestInit)?.method === "DELETE")).toHaveLength(1);
+    expect(onRevoked).toHaveBeenCalledTimes(1);
+  });
+
+  it("błąd DELETE → toast błędu, bez onRevoked", async () => {
+    respondMode({ smsMode: "off", visitLinkEnabled: true }, { status: 500 });
+    const onRevoked = await renderRevoke();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("visit-links-revoke"));
+    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(VISIT_LINKS_REVOKE_TEXTS.failed));
+    expect(onRevoked).not.toHaveBeenCalled();
+  });
+
+  it("parseVisitLinkEnabled: tylko poprawna odpowiedź z dokładnie true (każdy tryb)", () => {
+    expect(parseVisitLinkEnabled({ success: true, data: { smsMode: "off", visitLinkEnabled: true } })).toBe(true);
+    expect(parseVisitLinkEnabled({ success: true, data: { smsMode: "off" } })).toBe(false);
+    expect(parseVisitLinkEnabled({ success: true, data: { smsMode: "off", visitLinkEnabled: "true" } })).toBe(false);
+    expect(parseVisitLinkEnabled({ success: false, data: { visitLinkEnabled: true } })).toBe(false);
+    expect(parseVisitLinkEnabled(null)).toBe(false);
   });
 });

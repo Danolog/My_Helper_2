@@ -46,6 +46,7 @@ DECLARE
     ['appointment_materials', $w$EXISTS (SELECT 1 FROM public.appointments p WHERE p.id = t.appointment_id AND p.salon_id = $1) OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['product_usage', $w$EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id AND p.salon_id = $1) OR EXISTS (SELECT 1 FROM public.appointments p WHERE p.id = t.appointment_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['treatment_history', $w$EXISTS (SELECT 1 FROM public.appointments p WHERE p.id = t.appointment_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['appointment_access_tokens', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['deposit_status_events', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['deposit_payments', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['fiscal_receipts', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
