@@ -7,10 +7,16 @@
  * (sekcja 7 pkt 3). Pozostałe teksty to wersja robocza do przeglądu Mili.
  *
  * Moduł czyta też serwer (`IMPORT_STATEMENT_VERSION`), więc bez importów
- * klienckich i bez czytników.
+ * klienckich i bez czytników. Liczby limitów bierzemy z `IMPORT_LIMITS`
+ * (te same stałe sprawdza serwer), nie wpisujemy ich w tekst.
+ *
+ * Brzmienie oświadczeń jest związane z wersją testem
+ * `__tests__/lib/client-import-review-texts.test.ts` (skrót tekstów
+ * zapisany przy wersji): zmiana tekstu bez nowej wersji = czerwony test.
  */
 import { pluralPl } from "@/lib/dashboard-first-steps";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { IMPORT_LIMITS } from "./normalize";
 import type { ImportRowError, ImportRowWarning } from "./rows";
 import { DPA_REQUIRED_TEXT } from "./texts";
 
@@ -19,7 +25,8 @@ import { DPA_REQUIRED_TEXT } from "./texts";
  * `POST /api/clients/import` przyjmuje tylko ją (inna → 400), więc wiersz
  * `client_imports.statement_version` wskazuje brzmienie, które właścicielka
  * naprawdę zaznaczyła (recenzja #691, Ryan). Zmiana któregokolwiek tekstu
- * `*_STATEMENT_TEXT` = nowa wersja.
+ * `*_STATEMENT_TEXT` albo `CONSENTS_NOT_TRANSFERRED_TEXT` = nowa wersja
+ * i nowy skrót w teście wiążącym (recenzja #693, Ryan N-1).
  */
 export const IMPORT_STATEMENT_VERSION = "oswiadczenia-2026-12-04";
 
@@ -41,6 +48,11 @@ export const ALLERGIES_LATER_TEXT = "Alergie uzupełnisz przy wizycie, po zgodzi
 /** „1 klientka”, „3 klientki”, „5 klientek”. */
 export function clientsCount(n: number): string {
   return `${n} ${pluralPl(n, "klientka", "klientki", "klientek")}`;
+}
+
+/** „1 import”, „3 importy”, „10 importów”. */
+export function importsCount(n: number): string {
+  return `${n} ${pluralPl(n, "import", "importy", "importów")}`;
 }
 
 /** Biernik: „1 klientkę”, „3 klientki”, „5 klientek” (dodaliśmy, usunęliśmy). */
@@ -110,27 +122,71 @@ export function rowLabel(row: number): string {
 export const VCARD_SELECT_HINT =
   "Kontakty z telefonu są odznaczone. Zaznacz tylko klientki salonu — dodamy wyłącznie zaznaczone.";
 
+// ── Krok 4: klucze kartoteki niedostępne (odświeżenie po zapisie albo cofnięciu) ──
+
+/** Podgląd czeka na świeże klucze kartoteki (`GET …/import/keys`). */
+export const KEYS_CHECKING_TEXT = "Sprawdzamy kartotekę…";
+
+/** Klucze kartoteki się nie wczytały: nie pokazujemy podglądu z pustą kartoteką. */
+export const KEYS_ERROR_TEXT =
+  "Nie udało się sprawdzić kartoteki, więc nie wiemy, które klientki już w niej są. Wczytana lista zostaje — spróbuj ponownie.";
+
 // ── Krok 6: błędy zapisu (po polu `code` z odpowiedzi serwera) ─────────────
 
+/**
+ * Teksty bez zdania „spróbuj ponownie za…”: przy kodach z czekaniem dokleja je
+ * `submitErrorText` (z `Retry-After` albo stałe), żeby nie było go dwa razy.
+ */
 export const SUBMIT_ERROR_TEXTS = {
   DPA_REQUIRED: DPA_REQUIRED_TEXT,
   SALON_READ_ONLY:
     "Panel jest w trybie tylko do odczytu, więc teraz nie dodasz klientek. Nic nie zostało zapisane.",
-  CLIENT_LIMIT: `Po tym imporcie salon miałby ponad 2000 klientek, a tyle na razie mieści kartoteka. Nic nie zostało zapisane. Napisz do nas na ${SUPPORT_CONTACT}.`,
-  IMPORT_BUSY: "Trwa inny import albo cofnięcie importu. Nic nie zostało zapisane. Spróbuj ponownie za chwilę.",
+  CLIENT_LIMIT: `Po tym imporcie salon miałby ponad ${IMPORT_LIMITS.salonMaxClients} klientek, a tyle na razie mieści kartoteka. Nic nie zostało zapisane. Napisz do nas na ${SUPPORT_CONTACT}.`,
+  IMPORT_BUSY: "Trwa inny import albo cofnięcie importu. Nic nie zostało zapisane.",
   PAYLOAD_TOO_LARGE:
     "Lista jest za duża, żeby wysłać ją naraz. Nic nie zostało zapisane. Podziel plik na mniejsze części i dodaj je po kolei.",
-  IMPORT_DAILY_LIMIT:
-    "Dzisiaj zrobiono już 10 importów — to limit na dobę. Nic nie zostało zapisane. Spróbuj ponownie jutro.",
+  /** Serwer liczy okno kroczące 24 h, nie dzień kalendarzowy (recenzja #693, Mila U-2). */
+  IMPORT_DAILY_LIMIT: `W ciągu ostatniej doby zrobiono już ${importsCount(IMPORT_LIMITS.dailyImports)} — to limit. Nic nie zostało zapisane.`,
+  /** 429 bez `code` (np. z proxy): nie wiemy, że to limit dobowy, więc bez liczby. */
+  TOO_MANY_REQUESTS: "Za dużo prób naraz. Nic nie zostało zapisane.",
   INVALID_IMPORT: "Serwer nie przyjął listy. Nic nie zostało zapisane.",
   UNAUTHORIZED: "Sesja wygasła. Zaloguj się ponownie i dodaj listę jeszcze raz.",
   FORBIDDEN: "Klientki może przenieść tylko właścicielka salonu.",
+  /**
+   * Odpowiedź mogła zginąć już po zapisie, więc nie obiecujemy „nic nie dodano”.
+   * „Tym przyciskiem”: ten sam `clientRequestId` daje powtórkę, nie drugi zapis
+   * (recenzja #693, Leo N-1 i Mila U-10).
+   */
   NETWORK:
-    "Nie udało się połączyć z serwerem. Sprawdź internet i spróbuj ponownie — klientki nie zostaną dodane dwa razy.",
-  SERVER: "Nie udało się zapisać importu. Nic nie zostało dodane. Spróbuj ponownie.",
+    "Nie udało się połączyć z serwerem, więc nie wiemy, czy zapis się udał. Sprawdź internet i spróbuj ponownie tym przyciskiem — klientki nie dodadzą się drugi raz.",
+  /** 5xx (także z proxy po zatwierdzeniu zapisu) i 200 o niepoprawnym kształcie. */
+  SERVER:
+    "Serwer nie potwierdził zapisu, więc nie wiemy, czy się udał. Spróbuj ponownie tym przyciskiem — klientki nie dodadzą się drugi raz.",
 } as const;
 
 export type SubmitErrorKind = keyof typeof SUBMIT_ERROR_TEXTS;
+
+/** Zdanie o czekaniu, gdy odpowiedź nie ma `Retry-After`. Tylko kody, przy których czekanie pomaga. */
+const SUBMIT_RETRY_FALLBACK: Partial<Record<SubmitErrorKind, string>> = {
+  IMPORT_BUSY: "Spróbuj ponownie za chwilę.",
+  IMPORT_DAILY_LIMIT: "Spróbuj ponownie później.",
+  TOO_MANY_REQUESTS: "Spróbuj ponownie za chwilę.",
+};
+
+/**
+ * Komunikat błędu zapisu: stały tekst kodu (przy `SALON_READ_ONLY` stały
+ * tekst serwera o stanie subskrypcji) i jedno zdanie o czekaniu.
+ */
+export function submitErrorText(
+  kind: SubmitErrorKind,
+  retryAfterSeconds: number | null,
+  serverMessage: string | null = null
+): string {
+  const base = kind === "SALON_READ_ONLY" && serverMessage ? serverMessage : SUBMIT_ERROR_TEXTS[kind];
+  const fallback = SUBMIT_RETRY_FALLBACK[kind];
+  if (fallback === undefined) return base;
+  return `${base} ${retryAfterText(retryAfterSeconds) ?? fallback}`;
+}
 
 /** „Spróbuj ponownie za ok. N s” przy `Retry-After`. */
 export function retryAfterText(seconds: number | null): string | null {
@@ -144,7 +200,7 @@ export function retryAfterText(seconds: number | null): string | null {
 export const ISSUE_CODE_TEXTS: Record<string, string> = {
   UNKNOWN_FIELD: "nieznane pole",
   TOO_LONG: "za długa wartość",
-  TOO_MANY_ROWS: "ponad 2000 wierszy",
+  TOO_MANY_ROWS: `ponad ${IMPORT_LIMITS.maxRows} wierszy`,
   MISSING: "brak wartości",
   INVALID: "niedozwolony znak albo nieprawidłowa wartość",
   ROWS_TOTAL_TOO_SMALL: "niezgodna liczba wierszy",
@@ -199,7 +255,7 @@ export function revertDoneText(reverted: number, kept: number): string {
 export const REVERT_ERROR_TEXTS = {
   ALREADY_REVERTED: "Ten import został już cofnięty.",
   REVERT_EXPIRED: "Minęło 7 dni od importu, więc nie można go już cofnąć.",
-  IMPORT_BUSY: "Trwa import albo inne cofnięcie. Nic nie zostało usunięte. Spróbuj ponownie za chwilę.",
+  IMPORT_BUSY: "Trwa import albo inne cofnięcie. Nic nie zostało usunięte.",
   IMPORT_NOT_FOUND: "Nie znaleźliśmy tego importu. Odśwież stronę.",
   UNAUTHORIZED: "Sesja wygasła. Zaloguj się ponownie.",
   FORBIDDEN: "Import może cofnąć tylko właścicielka salonu.",
@@ -208,6 +264,13 @@ export const REVERT_ERROR_TEXTS = {
 } as const;
 
 export type RevertErrorKind = keyof typeof REVERT_ERROR_TEXTS;
+
+/** Komunikat błędu cofnięcia; przy `IMPORT_BUSY` jedno zdanie o czekaniu (z `Retry-After` albo stałe). */
+export function revertErrorText(kind: RevertErrorKind, retryAfterSeconds: number | null): string {
+  const base = REVERT_ERROR_TEXTS[kind];
+  if (kind !== "IMPORT_BUSY") return base;
+  return `${base} ${retryAfterText(retryAfterSeconds) ?? "Spróbuj ponownie za chwilę."}`;
+}
 
 export const HISTORY_ERROR_TEXT = "Nie udało się wczytać historii importów.";
 export const HISTORY_EMPTY_TEXT = "Nie ma jeszcze żadnego importu.";

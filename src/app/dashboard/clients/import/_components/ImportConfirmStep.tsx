@@ -13,10 +13,9 @@ import {
   ISSUE_CODE_TEXTS,
   ISSUE_FIELD_LABELS,
   NOTES_STATEMENT_TEXT,
-  SUBMIT_ERROR_TEXTS,
   addClientsLabel,
-  retryAfterText,
   rowLabel,
+  submitErrorText,
 } from "@/lib/client-import/review-texts";
 import type { ImportClient } from "@/lib/client-import/rows";
 import {
@@ -38,11 +37,7 @@ export function issueText(issue: ImportIssue, rowNumbers: readonly number[]): st
 }
 
 function errorText(error: SubmitError): string {
-  const base =
-    error.error === "SALON_READ_ONLY" && error.serverMessage ? error.serverMessage : SUBMIT_ERROR_TEXTS[error.error];
-  const retry =
-    error.error === "IMPORT_BUSY" || error.error === "IMPORT_DAILY_LIMIT" ? retryAfterText(error.retryAfterSeconds) : null;
-  return retry ? `${base} ${retry}` : base;
+  return submitErrorText(error.error, error.retryAfterSeconds, error.serverMessage);
 }
 
 /**

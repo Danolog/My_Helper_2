@@ -224,6 +224,31 @@ describe("krok 5 — oświadczenia i zapis", () => {
     expect(new Set(ids).size).toBe(1);
   });
 
+  it("500 i 429 bez kodu: tekst bez obietnicy „nic nie zapisano”, ponowienie z tym samym clientRequestId", async () => {
+    await toConfirm();
+    queue({ status: 500, body: { success: false, error: "x" } });
+    fireEvent.click(screen.getByTestId("import-submit"));
+    expect(await screen.findByTestId("import-submit-error")).toHaveTextContent(SUBMIT_ERROR_TEXTS.SERVER);
+    expect(screen.getByTestId("import-submit")).toBeEnabled();
+
+    queue({ status: 429 });
+    fireEvent.click(screen.getByTestId("import-submit"));
+    await waitFor(() =>
+      expect(screen.getByTestId("import-submit-error")).toHaveTextContent(
+        `${SUBMIT_ERROR_TEXTS.TOO_MANY_REQUESTS} Spróbuj ponownie za chwilę.`
+      )
+    );
+    expect(screen.getByTestId("import-submit-error")).not.toHaveTextContent(/importów/);
+    expect(screen.getByTestId("import-submit")).toBeEnabled();
+
+    queue(okResult());
+    fireEvent.click(screen.getByTestId("import-submit"));
+    await screen.findByTestId("import-result");
+    const ids = postedBodies().map((b) => b.clientRequestId);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(1);
+  });
+
   it("przycisk nieaktywny w trakcie zapisu — drugie kliknięcie nie wysyła drugiego żądania", async () => {
     await toConfirm();
     let resolve: (r: Response) => void = () => undefined;

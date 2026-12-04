@@ -42,10 +42,10 @@ export default function ClientImportPage() {
  * Przepływ importu i „Historia importów” (spec sekcja 13). Historia jest
  * widoczna także bez umowy powierzenia i w trybie tylko do odczytu, bo
  * cofnięcie tylko usuwa karty. Po zapisie albo cofnięciu odświeżają się historia
- * i klucze kartoteki.
+ * i klucze kartoteki (`refresh`: stare klucze zostają do odpowiedzi).
  */
 function ClientImportScreen() {
-  const { status, keys, retry } = useImportDpaStatus();
+  const { status, keys, retry, refresh } = useImportDpaStatus();
   const [historyKey, setHistoryKey] = useState(0);
   return (
     <div className="flex flex-col gap-8">
@@ -56,10 +56,10 @@ function ClientImportScreen() {
         onImportChanged={() => {
           setHistoryKey((n) => n + 1);
           // Świeże klucze kartoteki do następnego podglądu (dodane albo cofnięte karty).
-          retry();
+          refresh();
         }}
       />
-      <ImportHistory refreshKey={historyKey} onReverted={retry} />
+      <ImportHistory refreshKey={historyKey} onReverted={refresh} />
     </div>
   );
 }

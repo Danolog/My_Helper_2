@@ -62,7 +62,8 @@ function ColumnCard({
       <CardContent className="flex flex-col gap-3 py-4">
         <div className="min-w-0">
           <h3 className="break-words font-semibold">{title}</h3>
-          {samples.length > 0 ? (
+          {/* Kolumna zdrowotna: bez przykładów — ekran w recepcji nie pokazuje danych o zdrowiu (recenzja #690, Leo N-1). */}
+          {column.locked ? null : samples.length > 0 ? (
             <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground" aria-label={`Przykłady z kolumny ${title}`}>
               {samples.map((s, i) => (
                 <li key={i} className="break-words">
@@ -111,7 +112,7 @@ function ColumnCard({
 
 /**
  * Krok 3 „Dopasuj kolumny” (spec sekcja 3): karta na kolumnę z nagłówkiem,
- * dwiema przykładowymi wartościami i wyborem pola. Pod spodem trzy pierwsze
+ * dwiema przykładowymi wartościami (poza kolumną zdrowotną) i wyborem pola. Pod spodem trzy pierwsze
  * klientki tak, jak zostaną zapisane, i „Zamień imię z nazwiskiem”.
  */
 export function ImportColumnMapping({
@@ -179,7 +180,7 @@ export function ImportColumnMapping({
             key={column.index}
             column={column}
             mapping={mapping}
-            samples={columnSamples(table.rows, column.index)}
+            samples={column.locked ? [] : columnSamples(table.rows, column.index)}
             onChange={(field) => onMappingChange(column.index, field)}
           />
         ))}
@@ -224,7 +225,13 @@ export function ImportColumnMapping({
       </section>
 
       {!nameOk && (
-        <p id={`${ids}-name-required`} role="alert" className="text-sm text-destructive" data-testid="import-name-required">
+        <p
+          id={`${ids}-name-required`}
+          role="status"
+          aria-live="polite"
+          className="text-sm text-destructive"
+          data-testid="import-name-required"
+        >
           {NAME_COLUMN_REQUIRED_TEXT}
         </p>
       )}

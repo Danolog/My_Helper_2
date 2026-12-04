@@ -13,7 +13,7 @@ import { readErrorText, SOURCE_TEXTS, type ImportSourceKind } from "@/lib/client
 /** Tabela z czytnika razem z tym, skąd przyszła. */
 export interface LoadedTable extends ImportTable {
   source: "csv" | "xlsx" | "vcf" | "paste";
-  /** Numer pierwszego wiersza danych w pliku (2 z nagłówkiem, 1 bez). */
+  /** Numer pierwszego wiersza danych w pliku (2 z nagłówkiem, 1 bez; vCard: 1 = pierwszy kontakt). */
   firstRowNumber: number;
   /** Tylko XLSX z kilkoma arkuszami. */
   sheetNames?: string[];
@@ -42,7 +42,8 @@ export async function readFileTable(file: File, sheetIndex?: number): Promise<Lo
     file,
     sheetIndex === undefined ? {} : { sheetIndex }
   );
-  return { ...table, firstRowNumber: 2 };
+  // CSV i XLSX mają wiersz nagłówka; vCard nie, więc pierwszy kontakt to 1 (recenzja #690, Leo N-2).
+  return { ...table, firstRowNumber: table.source === "vcf" ? 1 : 2 };
 }
 
 /**
