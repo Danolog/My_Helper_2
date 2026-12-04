@@ -189,6 +189,7 @@ describe("POST /api/clients/import — 200", () => {
         notesSkipped: 0,
         rejectedRows: [],
         replayed: false,
+        revertedAt: null,
       },
     });
     expect(importRow()).toEqual({
@@ -234,8 +235,10 @@ describe("POST /api/clients/import — 200", () => {
         .join("")
     );
     const lockAt = texts.findIndex((t) => t.includes("pg_advisory_xact_lock(hashtext('client-import:' ||"));
-    // Przed blokadą tylko kontekst RLS (rola + salon) dwóch transakcji: DPA i importu.
-    expect(lockAt).toBe(4);
+    // Przed blokadą tylko kontekst RLS (rola + salon) dwóch transakcji: DPA i importu,
+    // oraz lock_timeout tej transakcji tuż przed blokadą (recenzja #691, pkt 2).
+    expect(lockAt).toBe(5);
+    expect(texts[4]).toBe("set local lock_timeout = '5s'");
   });
 
   it("idempotencja: ten sam clientRequestId → 200 z wynikiem pierwszej paczki, nic nie zapisane", async () => {
@@ -254,7 +257,20 @@ describe("POST /api/clients/import — 200", () => {
       notesSkipped: null,
       rejectedRows: [],
       replayed: true,
+      revertedAt: null,
     });
+    expect(h.state.insertTables).toEqual([]);
+  });
+
+  it("powtórka paczki już cofniętej → 200 z revertedAt (ekran nie pokaże „dodano N”), nic nie zapisane", async () => {
+    ownerWithDpa();
+    const revertedAt = new Date("2026-12-03T10:00:00.000Z");
+    m.txRows.push([{ id: IMPORT_ID, addedCount: 7, duplicateCount: 2, rejectedCount: 1, revertedAt }]);
+
+    const res = await post(body([{ firstName: "Ala", phone: "600700800" }]));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ replayed: true, added: 7, revertedAt: revertedAt.toISOString() });
     expect(h.state.insertTables).toEqual([]);
   });
 
@@ -581,6 +597,36 @@ describe("POST /api/clients/import — 409 / 429 / 500", () => {
     expect(res.headers.get("Retry-After")).toBe("3600");
     expect((await res.json()).code).toBe("IMPORT_DAILY_LIMIT");
     expect(h.state.insertTables).toEqual([]);
+  });
+
+  it.each([
+    ["lock_timeout (55P03)", "55P03"],
+    ["zakleszczenie (40P01)", "40P01"],
+  ])("blokada salonu zajęta: %s → 409 IMPORT_BUSY z Retry-After, bez treści wierszy", async (_name, code) => {
+    ownerWithDpa();
+    h.state.failWith = Object.assign(new Error(`canceling statement due to lock timeout ${PII.first}`), { code });
+
+    const res = await post(body([{ firstName: PII.first, phone: PII.phone }]));
+
+    expect(res.status).toBe(409);
+    expect(res.headers.get("Retry-After")).toBe("5");
+    const json = await res.json();
+    expect(json.code).toBe("IMPORT_BUSY");
+    for (const v of PII_VALUES) expect(JSON.stringify(json)).not.toContain(v);
+    expect(h.logger.error).not.toHaveBeenCalled();
+    expect(h.logger.info).toHaveBeenCalledWith("[ClientImport API] Salon import lock busy", {
+      salonId: SALON_A,
+      errorName: "Error",
+      errorCode: code,
+    });
+  });
+
+  it("lock_timeout opakowany przez Drizzle (cause) → też 409 IMPORT_BUSY", async () => {
+    ownerWithDpa();
+    h.state.failWith = Object.assign(new Error("Failed query"), { cause: Object.assign(new Error("lock"), { code: "55P03" }) });
+    const res = await post(body([{ firstName: "Ala", phone: "600700800" }]));
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("IMPORT_BUSY");
   });
 
   it("błąd transakcji → 500 bez treści wierszy, log tylko z salonId i tożsamością błędu", async () => {

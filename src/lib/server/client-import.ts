@@ -44,6 +44,12 @@ export const CLIENT_LIMIT_CODE = "CLIENT_LIMIT";
 export const IMPORT_DAILY_LIMIT_CODE = "IMPORT_DAILY_LIMIT";
 export const IMPORT_INVALID_CODE = "INVALID_IMPORT";
 export const IMPORT_TOO_LARGE_CODE = "PAYLOAD_TOO_LARGE";
+/** Blokada salonu zajęta dłużej niż `IMPORT_LOCK_TIMEOUT` (55P03) — import albo cofnięcie trwa. */
+export const IMPORT_BUSY_CODE = "IMPORT_BUSY";
+/** Najdłuższe czekanie na blokadę salonu, potem 409 `IMPORT_BUSY` (nie trzymamy połączenia z puli). */
+export const IMPORT_LOCK_TIMEOUT = "5s";
+/** `Retry-After` przy `IMPORT_BUSY` (sekundy). */
+export const IMPORT_BUSY_RETRY_AFTER_SECONDS = 5;
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
 
@@ -230,9 +236,15 @@ export async function readImportKeys(salonId: string): Promise<{ phones: string[
 
 /**
  * Blokada doradcza importu salonu (sekcja 10, krok 6a): dwa importy jednego
- * salonu (i cofnięcie, PR-5) idą po kolei. Zwalnia ją koniec transakcji.
+ * salonu i cofnięcie idą po kolei. Zwalnia ją koniec transakcji.
+ *
+ * `lock_timeout` (LOCAL, do końca tej transakcji) obejmuje też czekanie na
+ * blokadę doradczą: seria równoległych żądań jednego salonu nie zajmie puli
+ * połączeń instancji (max 5) na dłużej niż 5 s. Przekroczenie → 55P03, transakcja
+ * się wycofuje, trasa odpowiada 409 `IMPORT_BUSY` z `Retry-After` (recenzja #691, pkt 2).
  */
 export async function lockSalonImports(tx: DbTx, salonId: string): Promise<void> {
+  await tx.execute(sql.raw(`set local lock_timeout = '${IMPORT_LOCK_TIMEOUT}'`));
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('client-import:' || ${salonId}::text))`);
 }
 
@@ -250,6 +262,8 @@ export interface ClientImportResult {
   rejectedRows: { row: number; code: ImportRowError }[];
   /** true: ten sam `clientRequestId` był już zapisany — wynik pierwszego, nic nie dodano. */
   replayed: boolean;
+  /** Powtórka paczki już cofniętej: czas cofnięcia (ekran nie pokaże wtedy „dodano N”). Inaczej null. */
+  revertedAt: Date | null;
 }
 
 export type ClientImportOutcome =
@@ -280,7 +294,7 @@ function contactlessNames(cards: readonly ExistingCard[]): Set<string> {
 export function planClientImport(
   request: Pick<ClientImportRequest, "clients" | "notesStatement">,
   existingCards: readonly ExistingCard[]
-): Omit<ClientImportResult, "importId" | "replayed"> & { toInsert: ImportClient[] } {
+): Omit<ClientImportResult, "importId" | "replayed" | "revertedAt"> & { toInsert: ImportClient[] } {
   const classified = classifyImportRows(
     request.clients.map((c, i) => {
       const row: RawImportRow = { rowNumber: i + 1, firstName: c.firstName };
@@ -359,6 +373,7 @@ export async function runClientImport(input: {
         addedCount: clientImports.addedCount,
         duplicateCount: clientImports.duplicateCount,
         rejectedCount: clientImports.rejectedCount,
+        revertedAt: clientImports.revertedAt,
       })
       .from(clientImports)
       .where(and(eq(clientImports.salonId, salonId), eq(clientImports.clientRequestId, request.clientRequestId)))
@@ -375,6 +390,7 @@ export async function runClientImport(input: {
           notesSkipped: null,
           rejectedRows: [],
           replayed: true,
+          revertedAt: previous.revertedAt ?? null,
         },
       };
     }
@@ -444,6 +460,7 @@ export async function runClientImport(input: {
         notesSkipped: plan.notesSkipped,
         rejectedRows: plan.rejectedRows,
         replayed: false,
+        revertedAt: null,
       },
     };
   });
