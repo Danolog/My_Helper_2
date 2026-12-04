@@ -55,8 +55,8 @@ export function ImportResultStep({
   if (result.replayed && result.revertedAt) {
     return (
       <section aria-labelledby="import-result-heading" className="flex flex-col gap-4" data-testid="import-result">
+        {/* Ekran stanu, nie wynik kroku 6: bez numeru (recenzja #698, Mila pyt. 4). */}
         <h2 id="import-result-heading" className="text-lg font-semibold">
-          <ImportStepCounter position={position} />
           Ten import był już cofnięty
         </h2>
         <p className="text-base" data-testid="import-result-replayed-reverted">

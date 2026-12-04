@@ -88,9 +88,11 @@ export const COLUMN_REASON_HINTS: Partial<Record<ColumnReason, string>> = {
   duplicateField: "Te same dane są już w kolumnie wyżej, więc tę pomijamy. Możesz to zmienić.",
   numberNotPhone:
     "To nie wygląda na numery telefonów, więc tę kolumnę pomijamy. Jeśli to telefony, wybierz „Telefon”.",
-  // defaultSkip = rozpoznane pole, którego MVP nie przenosi (urodziny, adres) — brzmienie
-  // „Nie rozpoznaliśmy…” z recenzji #690 (3.4) byłoby tu nieprawdą; pytanie do Mili przy 7d.
-  defaultSkip: "Tej informacji nie przenosimy.",
+  // defaultSkip = rozpoznane pole, którego MVP nie przenosi (urodziny, adres); unknown = nagłówka
+  // nie rozpoznano (też pusty). Brzmienia: recenzja #698, Mila pyt. 1.
+  defaultSkip: "Tych danych nie przenosimy, więc kolumnę pomijamy.",
+  unknown:
+    "Nie rozpoznaliśmy tej kolumny, więc ją pomijamy. Jeśli to imię, nazwisko, telefon albo e-mail, wybierz pole z listy.",
 };
 
 /**

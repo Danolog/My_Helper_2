@@ -64,7 +64,7 @@ export function ImportInputStep({
   source,
   onLoaded,
   onFileChosen,
-  paste = EMPTY_PASTE,
+  paste,
   onPasteChange,
   position,
 }: {
@@ -72,9 +72,9 @@ export function ImportInputStep({
   onLoaded: (table: LoadedTable) => void;
   /** Plik zostaje w stanie ekranu (wybór arkusza XLSX czyta go jeszcze raz). */
   onFileChosen?: (file: File) => void;
-  /** „Wklej”: tekst i „Pierwsza linia to nagłówki” w stanie rodzica. */
-  paste?: PasteDraft;
-  onPasteChange?: (paste: PasteDraft) => void;
+  /** „Wklej”: tekst i „Pierwsza linia to nagłówki” w stanie rodzica (wymagane: bez nich pole byłoby martwe). */
+  paste: PasteDraft;
+  onPasteChange: (paste: PasteDraft) => void;
   position?: ImportStepPosition;
 }) {
   const [busy, setBusy] = useState(false);
@@ -141,7 +141,7 @@ export function ImportInputStep({
             data-testid="import-paste-input"
             rows={10}
             value={pasted}
-            onChange={(e) => onPasteChange?.({ text: e.target.value, hasHeader })}
+            onChange={(e) => onPasteChange({ text: e.target.value, hasHeader })}
             aria-describedby={error ? `${pasteHintId} ${errorId}` : pasteHintId}
             aria-invalid={error ? true : undefined}
             className="min-h-48 text-base"
@@ -151,7 +151,7 @@ export function ImportInputStep({
           <Checkbox
             id={headerId}
             checked={hasHeader}
-            onCheckedChange={(v) => onPasteChange?.({ text: pasted, hasHeader: v === true })}
+            onCheckedChange={(v) => onPasteChange({ text: pasted, hasHeader: v === true })}
             data-testid="import-paste-has-header"
           />
           <Label htmlFor={headerId}>Pierwsza linia to nagłówki kolumn</Label>

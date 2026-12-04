@@ -10,14 +10,22 @@ export interface ImportStepPosition {
 const STEPS: readonly ImportStepName[] = ["source", "input", "mapping", "preview", "confirm", "result"];
 
 /**
- * Numer kroku i liczba kroków (recenzja #690, Mila pkt 2). Liczone ze źródła
- * wybranego w kroku 1, nie z typu wczytanego pliku: przy „Kontakty z telefonu”
- * krok dopasowania kolumn znika, więc od początku jest „z 5”. Przed wyborem
- * źródła (krok 1) — „z 6”.
+ * Numer kroku i liczba kroków (recenzje #690 i #698, Mila). Kroki 1–2 liczymy
+ * ze źródła wybranego w kroku 1: przy „Kontakty z telefonu” jest „z 5”, przed
+ * wyborem źródła „z 6”. Od kroku 3 liczymy z faktycznie wczytanego pliku
+ * (`hasMapping`: vCard = bez dopasowania kolumn = 5 kroków, reszta = 6), bo
+ * `accept` w polu pliku nie gwarantuje typu. Krok spoza drogi to błąd, nigdy
+ * „Krok 0”.
  */
-export function importStepPosition(step: ImportStepName, source: ImportSourceKind | null): ImportStepPosition {
-  const steps = source === "contacts" ? STEPS.filter((s) => s !== "mapping") : STEPS;
+export function importStepPosition(
+  step: ImportStepName,
+  source: ImportSourceKind | null,
+  hasMapping?: boolean
+): ImportStepPosition {
+  const mapped = hasMapping ?? source !== "contacts";
+  const steps = mapped ? STEPS : STEPS.filter((s) => s !== "mapping");
   const index = steps.indexOf(step);
+  if (index < 0) throw new Error(`Krok „${step}” nie istnieje w tej drodze (brak dopasowania kolumn)`);
   return { current: index + 1, total: steps.length };
 }
 

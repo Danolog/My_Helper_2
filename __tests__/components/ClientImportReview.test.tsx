@@ -364,9 +364,10 @@ describe("krok 5 — oświadczenia i zapis", () => {
 });
 
 describe("krok 6 — wynik z odpowiedzi serwera", () => {
-  function renderResult(result: ImportResult, rowsTotal = 10, rowNumbers = [2, 5, 9]) {
+  function renderResult(result: ImportResult, rowsTotal = 10, rowNumbers = [2, 5, 9], position?: { current: number; total: number }) {
     render(
       <ImportResultStep
+        {...(position ? { position } : {})}
         result={result}
         rowsTotal={rowsTotal}
         rowNumbers={rowNumbers}
@@ -409,6 +410,25 @@ describe("krok 6 — wynik z odpowiedzi serwera", () => {
     renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, revertedAt: "2026-12-03T10:00:00.000Z" });
     expect(screen.getByTestId("import-result-replayed-reverted")).toHaveTextContent("został cofnięty 3 grudnia 2026");
     expect(screen.queryByText(/Dodaliśmy/)).not.toBeInTheDocument();
+  });
+
+  it("powtórka paczki cofniętej to ekran stanu: bez numeru kroku; zwykła powtórka zostaje „Krok 6 z 6” (recenzja #698, Mila pyt. 4)", () => {
+    const position = { current: 6, total: 6 };
+    const { unmount } = render(
+      <ImportResultStep
+        result={{ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, revertedAt: "2026-12-03T10:00:00.000Z" }}
+        rowsTotal={10}
+        rowNumbers={[2]}
+        revertableUntil="2026-12-11T12:00:00.000Z"
+        onRestart={vi.fn()}
+        position={position}
+      />
+    );
+    expect(screen.queryByTestId("import-step-counter")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Ten import był już cofnięty$/);
+    unmount();
+    renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, rejectedRows: [] }, 10, [2], position);
+    expect(screen.getByTestId("import-step-counter")).toHaveTextContent("Krok 6 z 6");
   });
 });
 

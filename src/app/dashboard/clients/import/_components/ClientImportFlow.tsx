@@ -53,8 +53,6 @@ type FlowState =
     }
   | {
       step: "preview";
-      /** Źródło z kroku 1 — liczba kroków we wskaźniku (kontakty: 5). */
-      source: ImportSourceKind;
       draft: ImportDraft;
       /** Stan kroku 3 do powrotu; null przy vCard (bez dopasowania kolumn). */
       back: Extract<FlowState, { step: "mapping" }> | null;
@@ -71,7 +69,8 @@ type FlowState =
     }
   | {
       step: "result";
-      source: ImportSourceKind;
+      /** Czy droga miała krok dopasowania kolumn (vCard: nie) — liczba kroków we wskaźniku. */
+      hasMapping: boolean;
       result: ImportResult;
       rowsTotal: number;
       rowNumbers: number[];
@@ -133,14 +132,12 @@ export function ClientImportFlow({
   }, [state.step]);
 
   function finish(
-    source: ImportSourceKind,
     draft: ImportDraft,
     back: Extract<FlowState, { step: "mapping" }> | null
   ) {
     // Kontakty z telefonu: wszystkie odznaczone, właścicielka wybiera sama (sekcja 3 i 9).
     setState({
       step: "preview",
-      source,
       draft,
       back,
       selected: draft.source === "vcf" ? new Set<number>() : null,
@@ -164,7 +161,7 @@ export function ClientImportFlow({
   function handleImported(confirm: Extract<FlowState, { step: "confirm" }>, result: ImportResult) {
     setState({
       step: "result",
-      source: confirm.preview.source,
+      hasMapping: confirm.preview.back !== null,
       result,
       rowsTotal: confirm.preview.draft.rows.length,
       rowNumbers: confirm.rowNumbers,
@@ -177,7 +174,7 @@ export function ClientImportFlow({
     const mapping = detectColumnsWithSample(table.headers, table.rows);
     // vCard: kolumny są stałe (Imię, Nazwisko, Telefon, E-mail) — krok 3 znika.
     if (table.source === "vcf") {
-      finish(source, toDraft(table, mapping, false), null);
+      finish(toDraft(table, mapping, false), null);
       return;
     }
     setState({ step: "mapping", source, table, mapping, swapNames: false });
@@ -197,11 +194,17 @@ export function ClientImportFlow({
     }
   }
 
-  function restart() {
+  /** „Wróć” w kroku 2: do kroku 1, wklejony tekst zostaje (recenzja #698, Mila pyt. 3). */
+  function backToSource() {
     setFile(null);
-    setPaste(EMPTY_PASTE);
     setSheetError(null);
     setState({ step: "source" });
+  }
+
+  /** „Zacznij od nowa” i „Przenieś kolejną listę”: czyści też wklejony tekst. */
+  function restart() {
+    setPaste(EMPTY_PASTE);
+    backToSource();
   }
 
   return (
@@ -225,7 +228,7 @@ export function ClientImportFlow({
             onPasteChange={setPaste}
             position={importStepPosition("input", state.source)}
           />
-          <Button variant="ghost" className="min-h-11 self-start" onClick={restart}>
+          <Button variant="ghost" className="min-h-11 self-start" onClick={backToSource}>
             Wróć
           </Button>
         </>
@@ -243,8 +246,8 @@ export function ClientImportFlow({
               setState({ ...state, mapping: setColumnField(state.mapping, index, field) })
             }
             onSwapNamesChange={(swapNames) => setState({ ...state, swapNames })}
-            onContinue={() => finish(state.source, toDraft(state.table, state.mapping, state.swapNames), state)}
-            position={importStepPosition("mapping", state.source)}
+            onContinue={() => finish(toDraft(state.table, state.mapping, state.swapNames), state)}
+            position={importStepPosition("mapping", state.source, true)}
           />
           {sheetError && (
             <p role="alert" className="text-sm text-destructive">
@@ -328,7 +331,7 @@ export function ClientImportFlow({
           onContinue={() => goToConfirm(state)}
           onBack={state.back ? () => state.back && setState(state.back) : null}
           onRestart={restart}
-          position={importStepPosition("preview", state.source)}
+          position={importStepPosition("preview", null, state.back !== null)}
         />
       )}
 
@@ -341,7 +344,7 @@ export function ClientImportFlow({
           onImported={(result) => handleImported(state, result)}
           onBack={() => setState(state.preview)}
           onRestart={restart}
-          position={importStepPosition("confirm", state.preview.source)}
+          position={importStepPosition("confirm", null, state.preview.back !== null)}
         />
       )}
 
@@ -353,7 +356,7 @@ export function ClientImportFlow({
           revertableUntil={state.revertableUntil}
           onRestart={restart}
           onReverted={() => onImportChanged?.()}
-          position={importStepPosition("result", state.source)}
+          position={importStepPosition("result", null, state.hasMapping)}
         />
       )}
     </div>

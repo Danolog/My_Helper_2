@@ -103,8 +103,11 @@ describe("kroki 1–3 — brzmienia z recenzji #690 (Mila)", () => {
     expect(COLUMN_REASON_HINTS.numberNotPhone).toBe(
       "To nie wygląda na numery telefonów, więc tę kolumnę pomijamy. Jeśli to telefony, wybierz „Telefon”."
     );
-    // defaultSkip (urodziny, adres) bez zmian do decyzji Mili — kolumna jest rozpoznana, tylko nie przenoszona.
-    expect(COLUMN_REASON_HINTS.defaultSkip).toBe("Tej informacji nie przenosimy.");
+    // defaultSkip (urodziny, adres): kolumna rozpoznana, tylko nie przenoszona (recenzja #698, Mila pyt. 1).
+    expect(COLUMN_REASON_HINTS.defaultSkip).toBe("Tych danych nie przenosimy, więc kolumnę pomijamy.");
+    expect(COLUMN_REASON_HINTS.unknown).toBe(
+      "Nie rozpoznaliśmy tej kolumny, więc ją pomijamy. Jeśli to imię, nazwisko, telefon albo e-mail, wybierz pole z listy."
+    );
   });
 
   it("opcja zajętego pola mówi, w której kolumnie już jest", () => {
@@ -120,5 +123,34 @@ describe("kroki 1–3 — brzmienia z recenzji #690 (Mila)", () => {
     expect(importStepPosition("input", "contacts")).toEqual({ current: 2, total: 5 });
     expect(importStepPosition("preview", "contacts")).toEqual({ current: 3, total: 5 });
     expect(importStepPosition("result", "contacts")).toEqual({ current: 5, total: 5 });
+  });
+
+  it("wskaźnik od kroku 3 liczy z wczytanego pliku, nie ze źródła (recenzja #698, B-1)", () => {
+    // Kontakty + plik z kolumnami (CSV): krok 3 istnieje, „z 6”.
+    expect(importStepPosition("mapping", "contacts", true)).toEqual({ current: 3, total: 6 });
+    expect(importStepPosition("preview", "contacts", true)).toEqual({ current: 4, total: 6 });
+    // Arkusz + vCard: bez kroku 3, „z 5”, bez skoku 2 → 4.
+    expect(importStepPosition("preview", "sheet", false)).toEqual({ current: 3, total: 5 });
+    expect(importStepPosition("confirm", "booksy", false)).toEqual({ current: 4, total: 5 });
+    expect(importStepPosition("result", "paste", false)).toEqual({ current: 5, total: 5 });
+  });
+
+  it("wskaźnik nigdy nie daje numeru poniżej 1: brakujący krok to błąd", () => {
+    const steps = ["source", "input", "mapping", "preview", "confirm", "result"] as const;
+    const sources = [null, "booksy", "sheet", "contacts", "paste"] as const;
+    for (const source of sources) {
+      for (const hasMapping of [undefined, true, false] as const) {
+        for (const step of steps) {
+          try {
+            expect(importStepPosition(step, source, hasMapping).current).toBeGreaterThanOrEqual(1);
+          } catch (e) {
+            // Jedyny dozwolony wyjątek: krok dopasowania w drodze bez dopasowania.
+            expect(step).toBe("mapping");
+            expect((e as Error).message).toMatch(/dopasowania|mapping/);
+          }
+        }
+      }
+    }
+    expect(() => importStepPosition("mapping", "contacts")).toThrow();
   });
 });

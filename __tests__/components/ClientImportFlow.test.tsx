@@ -537,10 +537,58 @@ describe("kroki 1–3 — brzmienia, wskaźnik kroku i wklejony tekst (recenzja 
     expect((await screen.findByTestId("import-paste-input")) as HTMLTextAreaElement).toHaveValue(text);
     expect(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" })).toBeChecked();
 
+    // „Wróć” w kroku 2 nie czyści wklejonego tekstu (recenzja #698, Mila pyt. 3).
     fireEvent.click(screen.getByRole("button", { name: "Wróć" }));
+    await openSource("paste");
+    expect(screen.getByTestId("import-paste-input")).toHaveValue(text);
+    expect(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" })).toBeChecked();
+
+    // Czyści dopiero „Zacznij od nowa” (tu: z ekranu kluczy niedostępnych w kroku 4).
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    fireEvent.click(screen.getByRole("button", { name: "Zacznij od nowa" }));
     await openSource("paste");
     expect(screen.getByTestId("import-paste-input")).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" })).not.toBeChecked();
+  });
+
+  it("kontakty + plik CSV: krok dopasowania to „Krok 3 z 6”, podgląd „Krok 4 z 6”, nigdzie „Krok 0” (recenzja #698, B-1)", async () => {
+    renderFlow();
+    await openSource("contacts");
+    expect(counter()).toHaveTextContent("Krok 2 z 5");
+    chooseFile(csvFile("Imię;Telefon\nAnna;600700800\n"));
+    await screen.findByTestId("import-step-mapping");
+    expect(counter()).toHaveTextContent("Krok 3 z 6");
+    expect(document.body).not.toHaveTextContent("Krok 0");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    expect(counter()).toHaveTextContent("Krok 4 z 6");
+    expect(document.body).not.toHaveTextContent("Krok 0");
+  });
+
+  it("arkusz + plik .vcf: bez kroku 3, podgląd „Krok 3 z 5”, bez skoku z 2 na 4 (recenzja #698, B-1)", async () => {
+    renderFlow();
+    await openSource("sheet");
+    expect(counter()).toHaveTextContent("Krok 2 z 6");
+    const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Kowalska;Anna;;;", "TEL:600 700 800", "END:VCARD", ""].join("\r\n");
+    chooseFile(new File([vcf], "kontakty.vcf", { type: "text/vcard" }));
+    await screen.findByTestId("import-preview");
+    expect(counter()).toHaveTextContent("Krok 3 z 5");
+  });
+
+  it("podpowiedzi kolumn: nierozpoznana ma zdanie „unknown”, rozpoznana a nieprzenoszona „defaultSkip” (recenzja #698, Mila pyt. 1)", async () => {
+    renderFlow();
+    await openSource("sheet");
+    chooseFile(csvFile("Imię;Xyzzy;Data urodzenia\nAnna;a;1990-01-01\n"));
+    await screen.findByTestId("import-step-mapping");
+    expect(screen.getByTestId("import-column-hint-1")).toHaveTextContent(
+      "Nie rozpoznaliśmy tej kolumny, więc ją pomijamy."
+    );
+    expect(screen.getByTestId("import-column-hint-2")).toHaveTextContent(
+      "Tych danych nie przenosimy, więc kolumnę pomijamy."
+    );
   });
 
   it("źródło plikowe: w kroku 3 „Wybierz inny plik”; podpowiedź kolumny „numer” bez telefonów mówi, co zrobić", async () => {
