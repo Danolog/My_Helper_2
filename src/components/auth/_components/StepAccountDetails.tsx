@@ -215,10 +215,12 @@ export function StepAccountDetails({
               <p className="text-sm text-destructive">{fieldErrors.confirmPassword}</p>
             )}
           </div>
-          {/* Umowę z salonem zawieramy przy zakładaniu salonu (regulamin pkt 6.3):
-              tam są pola akceptacji i tam powstaje jej zapis. Tu tylko zapowiedź. */}
+          {/* Umowę o konto zawieramy przez działanie (regulamin pkt 6.1), wzorem
+              przycisku Google: bez pola wyboru. Umowę z salonem i DPA akceptuje
+              się przy zakładaniu salonu (pkt 6.3): tam są pola i zapis. */}
           {legalForm && (
             <p className="text-sm text-muted-foreground" data-testid="registration-legal-info">
+              Zakładając konto, akceptujesz{" "}
               <Link
                 href={legalForm.terms.href}
                 target="_blank"
@@ -226,17 +228,17 @@ export function StepAccountDetails({
                 className="text-primary underline-offset-2 hover:underline"
               >
                 Regulamin
-              </Link>{" "}
-              i{" "}
+              </Link>
+              .{" "}
               <Link
                 href={legalForm.dpa.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-primary underline-offset-2 hover:underline"
               >
-                umowę powierzenia przetwarzania danych
+                Umowę powierzenia przetwarzania danych
               </Link>{" "}
-              zaakceptujesz przy zakładaniu salonu, po pierwszym zalogowaniu.
+              zaakceptujesz przy zakładaniu salonu.
             </p>
           )}
           {error && (

@@ -61,11 +61,9 @@ function alreadySubscribed() {
 /**
  * POST /api/register-subscription
  *
- * Start triala dla salonu ZALOGOWANEGO konta. Wołana z dwóch miejsc:
- *  - formularz rejestracji (use-registration.ts) zaraz po signUp — gdy
- *    rejestracja wymaga potwierdzenia e-maila, sesji jeszcze nie ma i trasa
- *    zwraca 401 (UI traktuje to jako niekrytyczne),
- *  - CreateSalonPrompt w panelu, gdy zalogowane konto nie ma salonu.
+ * Start triala dla salonu ZALOGOWANEGO konta. Woła ją CreateSalonPrompt w
+ * panelu, gdy zalogowane konto nie ma salonu. Formularz rejestracji
+ * (use-registration.ts) trasy nie woła: rejestracja zakłada samo konto.
  *
  * Body: { planSlug, salonName, email?: string, termsVersion?, dpaVersion?, acceptanceSource? }
  * — planSlug to element PLANS_ON_SALE

@@ -3,7 +3,8 @@
  *
  * Umowę z salonem zawieramy przy zakładaniu salonu (regulamin pkt 6.3, umowa
  * powierzenia § 1 ust. 4) i tam powstaje zapis akceptacji. Rejestracja zakłada
- * tylko konto: bez pól akceptacji, z jednym zdaniem, gdzie akceptacja nastąpi,
+ * tylko konto: bez pól akceptacji, z jednym zdaniem przy przycisku (założenie konta
+ * = akceptacja regulaminu, regulamin pkt 6.1; DPA przy zakładaniu salonu),
  * i bez wywołania trasy zakładającej salon. Każdy dokument akceptuje się raz
  * (pola i zapis: CreateSalonPromptLegalAcceptance.test.tsx i
  * __tests__/api/register-subscription.test.ts).
@@ -136,17 +137,20 @@ describe("flaga wyłączona (wartość domyślna formularza)", () => {
 describe("flaga włączona", () => {
   const form = legalAcceptanceForm(true, PUBLISHED);
 
-  it("bez pól akceptacji: zdanie, że regulamin i DPA akceptuje się przy zakładaniu salonu, z odnośnikami", () => {
+  it("bez pól wyboru: akceptacja regulaminu przez założenie konta, DPA przy zakładaniu salonu, z odnośnikami", () => {
     renderFlow(form);
 
     expect(screen.queryByRole("checkbox")).toBeNull();
     const info = screen.getByTestId(INFO_TEST_ID);
     expect(info).toHaveTextContent(
-      "Regulamin i umowę powierzenia przetwarzania danych zaakceptujesz przy zakładaniu salonu, po pierwszym zalogowaniu."
+      "Zakładając konto, akceptujesz Regulamin. Umowę powierzenia przetwarzania danych zaakceptujesz przy zakładaniu salonu."
     );
+    // Zdanie stoi bezpośrednio przy przycisku, w tym samym formularzu.
+    const submit = screen.getByRole("button", { name: SUBMIT });
+    expect(info.closest("form")).toBe(submit.closest("form"));
     expect(screen.getByRole("link", { name: "Regulamin" })).toHaveAttribute("href", "/terms");
     expect(
-      screen.getByRole("link", { name: "umowę powierzenia przetwarzania danych" })
+      screen.getByRole("link", { name: "Umowę powierzenia przetwarzania danych" })
     ).toHaveAttribute("href", "/dpa");
   });
 

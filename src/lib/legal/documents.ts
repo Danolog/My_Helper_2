@@ -127,7 +127,11 @@ export function publishedLegalLinks(
  */
 export const LEGAL_ACCEPTANCE_REQUIRED_CODE = "LEGAL_ACCEPTANCE_REQUIRED";
 
-/** Miejsce, z którego formularz wysyła akceptację (etykieta deklarowana przez klienta). */
+/**
+ * Miejsce, z którego formularz wysyła akceptację (etykieta deklarowana przez klienta).
+ * `registration` to wartość historyczna: rejestracja już jej nie wysyła, ale stare
+ * wpisy mogą ją mieć, więc zostaje w typie i w CHECK.
+ */
 export type LegalAcceptanceFormSource = "registration" | "create_salon";
 
 /** Dokument do zaakceptowania w formularzu: odnośnik i wersja, którą formularz wyśle. */
@@ -164,7 +168,7 @@ function acceptableDocument(
 }
 
 /**
- * Pola akceptacji regulaminu i DPA przy zakładaniu salonu (rejestracja i panel).
+ * Pola akceptacji regulaminu i DPA przy zakładaniu salonu (okno w panelu; rejestracja zakłada samo konto).
  *
  * Zwraca `null`, dopóki strona regulaminu albo DPA nie jest opublikowana: formularz
  * nie pokazuje wtedy pól ani odnośników do stron, które odpowiadają 404, a trasa
