@@ -18,6 +18,7 @@ import {
   reviews,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { pluralPl } from "@/lib/dashboard-first-steps";
 import {
   addDaysToDayKey,
   dayKeyInSalonZone,
@@ -62,11 +63,11 @@ export interface DailyRecommendationsResult {
 
 const DAY_NAMES = [
   "Niedziela",
-  "Poniedzialek",
+  "Poniedziałek",
   "Wtorek",
-  "Sroda",
+  "Środa",
   "Czwartek",
-  "Piatek",
+  "Piątek",
   "Sobota",
 ];
 
@@ -326,8 +327,8 @@ function buildDailyAnalysis(
       type: "warning",
       priority: "high",
       title: "Brak zaplanowanych wizyt na jutro",
-      description: `Na ${tomorrowDayName.toLowerCase()} (${summary.date}) nie ma jeszcze zadnych zarezerwowanych wizyt. Rozważ kontakt z klientami lub uruchomienie promocji last-minute, aby wypelnic grafik.`,
-      actionLabel: "Otworz kalendarz",
+      description: `Na ${tomorrowDayName.toLowerCase()} (${summary.date}) nie ma jeszcze żadnych zarezerwowanych wizyt. Rozważ kontakt z klientami lub uruchomienie promocji last-minute, aby wypełnić grafik.`,
+      actionLabel: "Otwórz kalendarz",
       actionHref: "/dashboard/calendar",
     });
   } else {
@@ -335,8 +336,8 @@ function buildDailyAnalysis(
       id: "schedule-overview",
       type: "schedule",
       priority: "low",
-      title: `${tomorrowAppointments.length} ${tomorrowAppointments.length === 1 ? "wizyta" : tomorrowAppointments.length < 5 ? "wizyty" : "wizyt"} zaplanowanych na jutro`,
-      description: `Na ${tomorrowDayName.toLowerCase()} (${summary.date}) zaplanowano ${tomorrowAppointments.length} wizyt z szacowanym przychodem ${totalRevenue.toFixed(0)} PLN. ${firstApt ? `Pierwsza wizyta o ${formatTime(firstApt.startTime)}, ostatnia konczy sie o ${formatTime(lastApt!.endTime)}.` : ""}`,
+      title: `${tomorrowAppointments.length} ${pluralPl(tomorrowAppointments.length, "wizyta zaplanowana", "wizyty zaplanowane", "wizyt zaplanowanych")} na jutro`,
+      description: `Na ${tomorrowDayName.toLowerCase()} (${summary.date}) zaplanowano ${tomorrowAppointments.length} ${pluralPl(tomorrowAppointments.length, "wizytę", "wizyty", "wizyt")} z szacowanym przychodem ${totalRevenue.toFixed(0)} PLN. ${firstApt ? `Pierwsza wizyta o ${formatTime(firstApt.startTime)}, ostatnia kończy się o ${formatTime(lastApt!.endTime)}.` : ""}`,
       actionLabel: "Zobacz kalendarz",
       actionHref: "/dashboard/calendar",
     });
@@ -360,9 +361,9 @@ function buildDailyAnalysis(
       id: "employee-availability",
       type: "warning",
       priority: "high",
-      title: `${uniqueOffNames.length} ${uniqueOffNames.length === 1 ? "pracownik nieobecny" : "pracownikow nieobecnych"} jutro`,
-      description: `Nieobecni: ${uniqueOffNames.join(", ")}. Upewnij sie, ze ich wizyty zostaly przeniescione lub ze inni pracownicy moga ich zastapic.`,
-      actionLabel: "Grafik pracownikow",
+      title: `${uniqueOffNames.length} ${pluralPl(uniqueOffNames.length, "pracownik nieobecny", "pracownicy nieobecni", "pracowników nieobecnych")} jutro`,
+      description: `Nieobecni: ${uniqueOffNames.join(", ")}. Upewnij się, że ich wizyty zostały przeniesione lub że inni pracownicy mogą ich zastąpić.`,
+      actionLabel: "Grafik pracowników",
       actionHref: "/dashboard/employees",
     });
   }
@@ -397,9 +398,9 @@ function buildDailyAnalysis(
           id: "workload-balance",
           type: "opportunity",
           priority: "medium",
-          title: "Nierowny rozklad wizyt jutro",
-          description: `${busiest?.name} ma ${maxLoad} wizyt, a ${leastBusy?.name} tylko ${minLoad}. Rozważ przekierowanie nowych rezerwacji do mniej obciazonego pracownika.`,
-          actionLabel: "Otworz kalendarz",
+          title: "Nierówny rozkład wizyt jutro",
+          description: `${busiest?.name} ma ${maxLoad} wizyt, a ${leastBusy?.name} tylko ${minLoad}. Rozważ przekierowanie nowych rezerwacji do mniej obciążonego pracownika.`,
+          actionLabel: "Otwórz kalendarz",
           actionHref: "/dashboard/calendar",
         });
       }
@@ -450,9 +451,9 @@ function buildDailyAnalysis(
         id: "time-gaps",
         type: "opportunity",
         priority: "medium",
-        title: `${gapCount} ${gapCount === 1 ? "wolne okno" : gapCount < 5 ? "wolne okna" : "wolnych okien"} w grafiku jutro`,
-        description: `Wykryto ${gapCount} ${gapCount === 1 ? "przerwe" : "przerw"} miedzy wizytami (lącznie ok. ${totalGapHours}h). To dobry moment na przyjecie wizyt walk-in lub rezerwacji last-minute.`,
-        actionLabel: "Dodaj wizyte",
+        title: `${gapCount} ${pluralPl(gapCount, "wolne okno", "wolne okna", "wolnych okien")} w grafiku jutro`,
+        description: `Wykryto ${gapCount} ${pluralPl(gapCount, "przerwę", "przerwy", "przerw")} między wizytami (łącznie ok. ${totalGapHours}h). To dobry moment na przyjęcie wizyt walk-in lub rezerwacji last-minute.`,
+        actionLabel: "Dodaj wizytę",
         actionHref: "/dashboard/booking",
       });
     }
@@ -469,9 +470,9 @@ function buildDailyAnalysis(
       id: "low-stock-prep",
       type: "preparation",
       priority: lowStockProducts.length >= 3 ? "high" : "medium",
-      title: "Uzupelnij magazyn przed jutrzejszymi wizytami",
-      description: `${lowStockProducts.length} ${lowStockProducts.length === 1 ? "produkt ma" : "produktow ma"} niski stan: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} wiecej` : ""}. Upewnij sie, ze beda dostepne na jutro.`,
-      actionLabel: "Przejdz do magazynu",
+      title: "Uzupełnij magazyn przed jutrzejszymi wizytami",
+      description: `${lowStockProducts.length} ${pluralPl(lowStockProducts.length, "produkt ma", "produkty mają", "produktów ma")} niski stan: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} więcej` : ""}. Upewnij się, że będą dostępne na jutro.`,
+      actionLabel: "Przejdź do magazynu",
       actionHref: "/dashboard/products",
     });
   }
@@ -517,8 +518,8 @@ function buildDailyAnalysis(
         id: "attention-clients",
         type: "client",
         priority: "high",
-        title: "Klienci wymagajacy szczegolnej uwagi",
-        description: `${clientNames.join(", ")} ${clientNames.length === 1 ? "wystawil(a)" : "wystawili"} wczesniej niska ocene. Poswiec im dodatkowa uwage jutro, aby poprawic ich doswiadczenie.`,
+        title: "Klienci wymagający szczególnej uwagi",
+        description: `${clientNames.join(", ")} ${clientNames.length === 1 ? "wystawił(a)" : "wystawili"} wcześniej niską ocenę. Poświęć im dodatkową uwagę jutro, aby poprawić ich doświadczenie.`,
         actionLabel: "Zobacz opinie",
         actionHref: "/dashboard/reviews",
       });
@@ -537,9 +538,9 @@ function buildDailyAnalysis(
         id: "returning-clients",
         type: "client",
         priority: "low",
-        title: `${returningClients.length} ${returningClients.length === 1 ? "powracajacy klient" : "powracajacych klientow"} jutro`,
-        description: `Stali klienci: ${clientNames.join(", ")}${returningClients.length > 3 ? ` i ${returningClients.length - 3} wiecej` : ""}. Pamietaj o personalizacji obslugi!`,
-        actionLabel: "Lista klientow",
+        title: `${returningClients.length} ${pluralPl(returningClients.length, "powracający klient", "powracający klienci", "powracających klientów")} jutro`,
+        description: `Stali klienci: ${clientNames.join(", ")}${returningClients.length > 3 ? ` i ${returningClients.length - 3} więcej` : ""}. Pamiętaj o personalizacji obsługi!`,
+        actionLabel: "Lista klientów",
         actionHref: "/dashboard/clients",
       });
     }
@@ -557,7 +558,7 @@ function buildDailyAnalysis(
       type: "preparation",
       priority: "medium",
       title: `Przygotuj salon do ${aptTime}`,
-      description: `Pierwsza wizyta jutro o ${aptTime} (${firstApt.serviceName || "usluga"} dla ${firstApt.clientFirstName ? `${firstApt.clientFirstName} ${firstApt.clientLastName}` : "klienta walk-in"} z ${firstApt.employeeFirstName} ${firstApt.employeeLastName}). Zalecane otwarcie salonu o ${prepTimeStr} - 15 minut przed wizyta.`,
+      description: `Pierwsza wizyta jutro o ${aptTime} (${firstApt.serviceName || "usługa"} dla ${firstApt.clientFirstName ? `${firstApt.clientFirstName} ${firstApt.clientLastName}` : "klienta walk-in"} z ${firstApt.employeeFirstName} ${firstApt.employeeLastName}). Zalecane otwarcie salonu o ${prepTimeStr} - 15 minut przed wizytą.`,
       timeSlot: aptTime,
     });
   }
@@ -585,7 +586,7 @@ function buildDailyAnalysis(
         type: "schedule",
         priority: "medium",
         title: `Szczyt wizyt o ${peakHour.hour}:00`,
-        description: `O godzinie ${peakHour.hour}:00 zaplanowanych jest ${peakHour.count} wizyt jednoczesnie. Upewnij sie, ze wystarczy stanowisk i produktow na obsluge wszystkich klientow.`,
+        description: `O godzinie ${peakHour.hour}:00 zaplanowanych jest ${peakHour.count} wizyt jednocześnie. Upewnij się, że wystarczy stanowisk i produktów na obsługę wszystkich klientów.`,
         timeSlot: `${peakHour.hour}:00`,
       });
     }
@@ -602,8 +603,8 @@ function buildDailyAnalysis(
       id: "unconfirmed-appointments",
       type: "warning",
       priority: unconfirmedApts.length >= 3 ? "high" : "medium",
-      title: `${unconfirmedApts.length} ${unconfirmedApts.length === 1 ? "wizyta niepotwierdzona" : "wizyt niepotwierdzonych"}`,
-      description: `${unconfirmedApts.length} z ${tomorrowAppointments.length} jutrzejszych wizyt nie zostalo potwierdzonych (${confirmedCount} potwierdzonych). Rozważ wyslanie przypomnien SMS, aby zmniejszyc ryzyko no-show.`,
+      title: `${unconfirmedApts.length} ${pluralPl(unconfirmedApts.length, "wizyta niepotwierdzona", "wizyty niepotwierdzone", "wizyt niepotwierdzonych")}`,
+      description: `${unconfirmedApts.length} z ${tomorrowAppointments.length} jutrzejszych wizyt nie zostało potwierdzonych (${confirmedCount} potwierdzonych). Rozważ wysłanie przypomnień SMS, aby zmniejszyć ryzyko no-show.`,
       actionLabel: "Konfiguruj powiadomienia",
       actionHref: "/dashboard/notifications",
     });

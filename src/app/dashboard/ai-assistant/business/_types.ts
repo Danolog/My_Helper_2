@@ -131,7 +131,7 @@ export const SEVERITY_STYLES: Record<
     bg: "bg-warning/10",
     icon: "text-warning",
     badge: "bg-warning text-warning-foreground",
-    badgeText: "Ostrzezenie",
+    badgeText: "Ostrzeżenie",
   },
   info: {
     border: "border-info/40",

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { pluralPl } from "@/lib/dashboard-first-steps";
 import {
   Loader2,
   XCircle,
@@ -60,7 +61,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
     try {
       await navigator.clipboard.writeText(alert.suggestedResponse);
       setResponseCopied(true);
-      toast.success("Sugerowana odpowiedz skopiowana");
+      toast.success("Sugerowana odpowiedź skopiowana");
       setTimeout(() => setResponseCopied(false), 2000);
     } catch {
       toast.error("Nie udało się skopiować");
@@ -94,7 +95,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
                   isCritical ? "bg-destructive text-destructive-foreground" : "bg-warning text-warning-foreground"
                 }`}
               >
-                {isCritical ? "Krytyczny" : "Ostrzezenie"}
+                {isCritical ? "Krytyczny" : "Ostrzeżenie"}
               </span>
               <StarRating rating={alert.rating} />
               <span className="text-xs text-muted-foreground">
@@ -103,7 +104,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
               {alert.responseType === "ai" && (
                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                   <Sparkles className="h-2.5 w-2.5 mr-0.5" />
-                  Odpowiedz AI
+                  Odpowiedź AI
                 </Badge>
               )}
             </div>
@@ -151,12 +152,12 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
               {expanded ? (
                 <>
                   <ChevronUp className="h-3 w-3" />
-                  Ukryj sugerowana odpowiedz
+                  Ukryj sugerowaną odpowiedź
                 </>
               ) : (
                 <>
                   <ChevronDown className="h-3 w-3" />
-                  Zobacz sugerowana odpowiedz
+                  Zobacz sugerowaną odpowiedź
                 </>
               )}
             </button>
@@ -167,7 +168,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                     <MessageSquareWarning className="h-3.5 w-3.5" />
-                    Sugerowana odpowiedz{" "}
+                    Sugerowana odpowiedź{" "}
                     {alert.responseType === "ai" ? "(wygenerowana przez AI)" : "(szablon)"}:
                   </p>
                   <button
@@ -194,7 +195,7 @@ function ReviewAlertCard({ alert }: { alert: ReviewAlertData }) {
                   href="/dashboard/reviews"
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline bg-primary/5 px-3 py-1.5 rounded-md"
                 >
-                  Przejdz do moderacji opinii
+                  Przejdź do moderacji opinii
                   <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
@@ -271,8 +272,8 @@ export function ReviewAlerts() {
           <Star className="h-10 w-10 text-success mx-auto mb-3" />
           <h3 className="font-medium mb-1">Brak negatywnych opinii!</h3>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            W ostatnich 30 dniach nie znaleziono opinii z ocena 3 lub nizej.
-            Twoi klienci sa zadowoleni!
+            W ostatnich 30 dniach nie znaleziono opinii z oceną 3 lub niżej.
+            Twoi klienci są zadowoleni!
           </p>
         </CardContent>
       </Card>
@@ -288,7 +289,8 @@ export function ReviewAlerts() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground">
-            <strong>{totalNegative}</strong> negatywnych opinii w ostatnich 30 dniach
+            <strong>{totalNegative}</strong>{" "}
+            {pluralPl(totalNegative, "negatywna opinia", "negatywne opinie", "negatywnych opinii")} w ostatnich 30 dniach
             {totalNegative > alerts.length && (
               <span> (pokazano {alerts.length} najnowszych)</span>
             )}
@@ -296,12 +298,14 @@ export function ReviewAlerts() {
           <div className="flex items-center gap-1.5">
             {criticalCount > 0 && (
               <Badge className="bg-destructive text-destructive-foreground text-[10px] px-1.5 py-0">
-                {criticalCount} krytycznych
+                {criticalCount}{" "}
+                {pluralPl(criticalCount, "krytyczny", "krytyczne", "krytycznych")}
               </Badge>
             )}
             {warningCount > 0 && (
               <Badge className="bg-warning text-warning-foreground text-[10px] px-1.5 py-0">
-                {warningCount} ostrzezen
+                {warningCount}{" "}
+                {pluralPl(warningCount, "ostrzeżenie", "ostrzeżenia", "ostrzeżeń")}
               </Badge>
             )}
           </div>

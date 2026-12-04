@@ -84,7 +84,7 @@ describe("getDailyDateBoundaries — jutro w kalendarzu salonu", () => {
     expect(b.tomorrowStart.toISOString()).toBe("2026-07-07T22:00:00.000Z");
     expect(b.tomorrowEnd.toISOString()).toBe("2026-07-08T21:59:59.999Z");
     expect(b.tomorrowDayOfWeek).toBe(3);
-    expect(b.tomorrowDayName).toBe("Sroda");
+    expect(b.tomorrowDayName).toBe("Środa");
   });
 
   it("23:30 w poniedziałek w Warszawie: jutro to wtorek od północy salonu", () => {
@@ -128,7 +128,7 @@ describe("generateDailyRecommendations — godzina szczytu i data na zegarze sal
     expect(peak?.title).toBe("Szczyt wizyt o 10:00");
     expect(peak?.timeSlot).toBe("10:00");
     expect(result.summary.date).toBe("8 lipca 2026");
-    expect(result.summary.dayOfWeek).toBe("Sroda");
+    expect(result.summary.dayOfWeek).toBe("Środa");
     expect(result.summary.firstAppointment).toBe("09:00");
     expect(result.tomorrowDate).toBe("2026-07-07T22:00:00.000Z");
   });

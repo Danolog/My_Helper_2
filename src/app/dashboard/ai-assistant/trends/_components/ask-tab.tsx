@@ -58,10 +58,10 @@ export function AskTab({
                     &quot;Które usługi rosną, a które spadają?&quot;
                   </button>
                   <button
-                    onClick={() => setInput("Jak poprawic wskaznik anulacji?")}
+                    onClick={() => setInput("Jak poprawić wskaźnik anulacji?")}
                     className="block mx-auto text-xs text-primary hover:underline"
                   >
-                    &quot;Jak poprawic wskaznik anulacji?&quot;
+                    &quot;Jak poprawić wskaźnik anulacji?&quot;
                   </button>
                 </div>
               </div>

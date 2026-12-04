@@ -66,7 +66,7 @@ export function ProactiveSuggestions() {
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span className="ml-3 text-sm text-muted-foreground">
-          Analizuje dane salonu i generuje sugestie...
+          Analizuję dane salonu i generuję sugestie...
         </span>
       </div>
     );
@@ -91,10 +91,10 @@ export function ProactiveSuggestions() {
       <Card>
         <CardContent className="py-12 text-center">
           <Sparkles className="h-10 w-10 text-success mx-auto mb-3" />
-          <h3 className="font-medium mb-1">Wszystko wyglada swietnie!</h3>
+          <h3 className="font-medium mb-1">Wszystko wygląda świetnie!</h3>
           <p className="text-sm text-muted-foreground">
-            Nie znaleziono zadnych pilnych sugestii. Twoj salon dziala
-            prawidlowo.
+            Nie znaleziono żadnych pilnych sugestii. Twój salon działa
+            prawidłowo.
           </p>
         </CardContent>
       </Card>
@@ -120,7 +120,7 @@ export function ProactiveSuggestions() {
           disabled={loading}
         >
           <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-          Odswiez
+          Odśwież
         </Button>
       </div>
 

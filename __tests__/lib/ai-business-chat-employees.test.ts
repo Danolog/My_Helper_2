@@ -205,7 +205,7 @@ describe("gatherSalonData — employees in the salon data text", () => {
 });
 
 describe("gatherSalonData — odczyty przez forSalon (rozdzielenie salonów)", () => {
-  const FALLBACK = "Nie udalo sie pobrac danych salonu. Prosze sprobowac ponownie.";
+  const FALLBACK = "Nie udało się pobrać danych salonu. Proszę spróbować ponownie.";
 
   beforeEach(() => {
     mockDbSelect.mockReset();
@@ -225,9 +225,9 @@ describe("gatherSalonData — odczyty przez forSalon (rozdzielenie salonów)", (
     expect(mockDbSelect).toHaveBeenCalledTimes(11);
     expect(result.salonName).toBe("Salon Testowy");
     expect(result.industryType).toBe("hair_salon");
-    expect(result.data).toContain("- Liczba klientow: 10");
-    expect(result.data).toContain("- Przychod z ukonczonych wizyt: 1440.00 PLN");
-    expect(result.data).toContain("- Wskaznik anulacji: 10.0%");
+    expect(result.data).toContain("- Liczba klientów: 10");
+    expect(result.data).toContain("- Przychód z ukończonych wizyt: 1440.00 PLN");
+    expect(result.data).toContain("- Wskaźnik anulacji: 10.0%");
   });
 
   it("pusty salonId: komunikat o braku danych, bez zapytań i bez wyjątku", async () => {

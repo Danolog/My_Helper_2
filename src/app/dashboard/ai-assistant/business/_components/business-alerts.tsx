@@ -3,6 +3,7 @@
 import { TINT_BADGE } from "@/lib/status-tint";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { pluralPl } from "@/lib/dashboard-first-steps";
 import {
   Loader2,
   XCircle,
@@ -93,12 +94,12 @@ function AlertCard({ alert }: { alert: BusinessAlertData }) {
               {expanded ? (
                 <>
                   <ChevronUp className="h-3 w-3" />
-                  Zwi{"\u0144"} szczeg{"\u00f3"}ly
+                  Zwiń szczegóły
                 </>
               ) : (
                 <>
                   <ChevronDown className="h-3 w-3" />
-                  Zobacz wp{"\u0142"}yw i sugestie ({alert.suggestions.length})
+                  Zobacz wpływ i sugestie ({alert.suggestions.length})
                 </>
               )}
             </button>
@@ -117,7 +118,7 @@ function AlertCard({ alert }: { alert: BusinessAlertData }) {
                 {/* Suggestions */}
                 <div>
                   <p className="text-xs font-medium mb-2 text-muted-foreground">
-                    Sugerowane dzialania:
+                    Sugerowane działania:
                   </p>
                   <ul className="space-y-1.5">
                     {alert.suggestions.map((suggestion, idx) => (
@@ -198,7 +199,7 @@ export function BusinessAlerts() {
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span className="ml-3 text-sm text-muted-foreground">
-          Skanuje dane salonu w poszukiwaniu problemow...
+          Skanuję dane salonu w poszukiwaniu problemów...
         </span>
       </div>
     );
@@ -223,11 +224,11 @@ export function BusinessAlerts() {
       <Card>
         <CardContent className="py-12 text-center">
           <ShieldAlert className="h-10 w-10 text-success mx-auto mb-3" />
-          <h3 className="font-medium mb-1">Brak wykrytych problemow!</h3>
+          <h3 className="font-medium mb-1">Brak wykrytych problemów!</h3>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            AI przeanalizowalo dane Twojego salonu i nie znalazlo zadnych
-            negatywnych trendow ani problemow wymagajacych uwagi. Wszystko
-            wyglada dobrze!
+            AI przeanalizowało dane Twojego salonu i nie znalazło żadnych
+            negatywnych trendów ani problemów wymagających uwagi. Wszystko
+            wygląda dobrze!
           </p>
         </CardContent>
       </Card>
@@ -241,26 +242,25 @@ export function BusinessAlerts() {
         <div className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground">
             Wykryto <strong>{counts.total}</strong>{" "}
-            {counts.total === 1
-              ? "problem"
-              : counts.total < 5
-                ? "problemy"
-                : "problemow"}
+            {pluralPl(counts.total, "problem", "problemy", "problemów")}
           </p>
           <div className="flex items-center gap-1.5">
             {counts.critical > 0 && (
               <Badge className="bg-destructive text-destructive-foreground hover:bg-destructive text-[10px] px-1.5 py-0">
-                {counts.critical} krytycznych
+                {counts.critical}{" "}
+                {pluralPl(counts.critical, "krytyczny", "krytyczne", "krytycznych")}
               </Badge>
             )}
             {counts.warning > 0 && (
               <Badge className="bg-warning text-warning-foreground hover:bg-warning text-[10px] px-1.5 py-0">
-                {counts.warning} ostrzezen
+                {counts.warning}{" "}
+                {pluralPl(counts.warning, "ostrzeżenie", "ostrzeżenia", "ostrzeżeń")}
               </Badge>
             )}
             {counts.info > 0 && (
               <Badge className="bg-info text-info-foreground hover:bg-info text-[10px] px-1.5 py-0">
-                {counts.info} informacji
+                {counts.info}{" "}
+                {pluralPl(counts.info, "informacja", "informacje", "informacji")}
               </Badge>
             )}
           </div>

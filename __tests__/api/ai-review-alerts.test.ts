@@ -388,7 +388,7 @@ describe("GET /api/ai/business/review-alerts", () => {
     expect(alerts[0]).toMatchObject({
       clientName: "Nieznany klient",
       employeeName: "Nieprzypisany",
-      serviceName: "Nieokreslona",
+      serviceName: "Nieokreślona",
       appointmentDate: null,
     });
   });
@@ -515,7 +515,7 @@ describe("GET /api/ai/business/review-alerts", () => {
 
       expect(status).toBe(200);
       expect(prompt).toMatch(/(^|\n)Klient: Anna(\n|$)/);
-      expect(prompt).toContain("Usluga: Koloryzacja");
+      expect(prompt).toContain("Usługa: Koloryzacja");
       expect(prompt).toContain("Ocena: 2/5");
       expect(prompt).toMatch(/(^|\n)Komentarz: Za dlugo czekalam(\n|$)/);
     });
@@ -560,7 +560,7 @@ describe("GET /api/ai/business/review-alerts", () => {
 
       expect(status).toBe(200);
       expect(prompt).not.toMatch(/(^|\n)Klient:/);
-      expect(prompt).toContain("Usluga: Koloryzacja");
+      expect(prompt).toContain("Usługa: Koloryzacja");
     });
 
     it("omits the client line when the client has only a last name", async () => {

@@ -25,14 +25,14 @@ function buildTrendsContext(data: TrendsData): string {
   return (
     `\nAKTUALNE TRENDY BIZNESOWE:\n` +
     `Okres: ${data.period.currentMonth} vs ${data.period.previousMonth}\n` +
-    `Przychod: ${data.revenue.currentMonth} PLN (${data.revenue.trend === "up" ? "wzrost" : data.revenue.trend === "down" ? "spadek" : "stabilny"} ${data.revenue.changePercent}%)\n` +
+    `Przychód: ${data.revenue.currentMonth} PLN (${data.revenue.trend === "up" ? "wzrost" : data.revenue.trend === "down" ? "spadek" : "stabilny"} ${data.revenue.changePercent}%)\n` +
     `Wizyty: ${data.appointments.currentMonth} (${data.appointments.trend === "up" ? "wzrost" : data.appointments.trend === "down" ? "spadek" : "stabilny"} ${data.appointments.changePercent}%)\n` +
     `Nowi klienci: ${data.clients.newClientsThisMonth} (${data.clients.trend === "up" ? "wzrost" : data.clients.trend === "down" ? "spadek" : "stabilny"} ${data.clients.changePercent}%)\n` +
-    `Klienci ogolem: ${data.clients.totalClients}, powracajacy: ${data.clients.returningClientsThisMonth}\n` +
-    `Wskaznik anulacji: ${data.cancellations.currentRate}% (poprzednio: ${data.cancellations.previousRate}%)\n` +
-    `Srednia ocena: ${data.ratings.currentAvg}/5 (poprzednio: ${data.ratings.previousAvg}/5)\n` +
-    `\nPopularnosc uslug:\n${data.servicePopularity.map((s) => `  - ${s.serviceName}: ${s.currentCount} wizyt (${s.trend === "up" ? "\u2191" : s.trend === "down" ? "\u2193" : "\u2192"} ${s.changePercent}%)`).join("\n")}\n` +
-    `\nWyniki pracownikow:\n${data.employeePerformance.map((e) => `  - ${e.employeeLabel}: ${e.currentRevenue} PLN (${e.trend === "up" ? "\u2191" : e.trend === "down" ? "\u2193" : "\u2192"} ${e.changePercent}%)`).join("\n")}\n` +
+    `Klienci ogółem: ${data.clients.totalClients}, powracający: ${data.clients.returningClientsThisMonth}\n` +
+    `Wskaźnik anulacji: ${data.cancellations.currentRate}% (poprzednio: ${data.cancellations.previousRate}%)\n` +
+    `Średnia ocena: ${data.ratings.currentAvg}/5 (poprzednio: ${data.ratings.previousAvg}/5)\n` +
+    `\nPopularność usług:\n${data.servicePopularity.map((s) => `  - ${s.serviceName}: ${s.currentCount} wizyt (${s.trend === "up" ? "\u2191" : s.trend === "down" ? "\u2193" : "\u2192"} ${s.changePercent}%)`).join("\n")}\n` +
+    `\nWyniki pracowników:\n${data.employeePerformance.map((e) => `  - ${e.employeeLabel}: ${e.currentRevenue} PLN (${e.trend === "up" ? "\u2191" : e.trend === "down" ? "\u2193" : "\u2192"} ${e.changePercent}%)`).join("\n")}\n` +
     `\nWnioski AI:\n${data.insights.map((i) => `  [${i.type}] ${i.messageForModel}`).join("\n")}`
   );
 }
@@ -77,8 +77,8 @@ export function useTrendsChat(data: TrendsData | null): UseTrendsChatReturn {
             {
               type: "text",
               text:
-                `Odpowiedz na podstawie ponizszych danych trendow salonu: uzywaj konkretnych liczb, ` +
-                `porownuj okresy, wskaz trendy wzrostowe i spadkowe, daj praktyczne rekomendacje.` +
+                `Odpowiedz na podstawie poniższych danych trendów salonu: używaj konkretnych liczb, ` +
+                `porównuj okresy, wskaż trendy wzrostowe i spadkowe, daj praktyczne rekomendacje.` +
                 trendsContext,
             },
           ]

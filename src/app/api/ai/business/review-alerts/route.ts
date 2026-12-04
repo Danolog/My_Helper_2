@@ -47,13 +47,13 @@ interface ReviewAlert {
  */
 function getTemplateResponse(rating: number, clientName: string): string {
   if (rating <= 1) {
-    return `Szanowny/a ${clientName}, bardzo przepraszamy za negatywne doswiadczenie. Zalezy nam na jakosci naszych uslug i chcielibysmy naprawic te sytuacje. Prosimy o kontakt - chetnie omowimy, jak mozemy to wynagrodzic.`;
+    return `Szanowny/a ${clientName}, bardzo przepraszamy za negatywne doświadczenie. Zależy nam na jakości naszych usług i chcielibyśmy naprawić tę sytuację. Prosimy o kontakt - chętnie omówimy, jak możemy to wynagrodzić.`;
   }
   if (rating <= 2) {
-    return `Szanowny/a ${clientName}, dziekujemy za szczere opinie. Przykro nam, ze usluga nie spelnila Pana/Pani oczekiwan. Wezmemy Pana/Pani uwagi pod rozwage i dolozymy staran, aby poprawic jakosc. Zapraszamy do kontaktu.`;
+    return `Szanowny/a ${clientName}, dziękujemy za szczerą opinię. Przykro nam, że usługa nie spełniła Pana/Pani oczekiwań. Weźmiemy Pana/Pani uwagi pod rozwagę i dołożymy starań, aby poprawić jakość. Zapraszamy do kontaktu.`;
   }
   // Rating 3
-  return `Szanowny/a ${clientName}, dziekujemy za opinie. Doceniamy feedback i bedziemy pracowac nad poprawa w obszarach, ktore Pan/Pani wskazal/a. Mamy nadzieje na kolejna wizyte.`;
+  return `Szanowny/a ${clientName}, dziękujemy za opinię. Doceniamy feedback i będziemy pracować nad poprawą w obszarach, które Pan/Pani wskazał/a. Mamy nadzieję na kolejną wizytę.`;
 }
 
 /**
@@ -91,21 +91,21 @@ async function generateResponseSuggestion(
           model,
           maxOutputTokens: 300,
           system: [
-            "Jestes asystentem salonu kosmetycznego/fryzjerskiego.",
-            "Twoim zadaniem jest napisanie profesjonalnej, empatycznej odpowiedzi na negatywna opinie klienta.",
-            "Odpowiedz musi byc w jezyku polskim, uprzejma i konstruktywna.",
-            "Zachowaj dlugosc do 3 zdan.",
+            "Jesteś asystentem salonu kosmetycznego/fryzjerskiego.",
+            "Twoim zadaniem jest napisanie profesjonalnej, empatycznej odpowiedzi na negatywną opinię klienta.",
+            "Odpowiedź musi być w języku polskim, z polskimi znakami, uprzejma i konstruktywna.",
+            "Zachowaj długość do 3 zdań.",
           ].join(" "),
           prompt: [
             ...(review.clientFirstName ? [`Klient: ${review.clientFirstName}`] : []),
-            `Usluga: ${review.serviceName}`,
+            `Usługa: ${review.serviceName}`,
             `Ocena: ${review.rating}/5`,
             `Komentarz: ${reviewCommentForModel(review.comment) ?? "(brak komentarza)"}`,
             "",
-            "Napisz profesjonalna odpowiedz od wlasciciela salonu, ktora:",
-            "- Odnosi sie do konkretnych uwag klienta (jesli podane)",
-            "- Wyrazha empatia i przeprosiny",
-            "- Proponuje rozwiazanie lub zaprasza do kontaktu",
+            "Napisz profesjonalną odpowiedź od właściciela salonu, która:",
+            "- Odnosi się do konkretnych uwag klienta (jeśli podane)",
+            "- Wyraża empatię i przeprosiny",
+            "- Proponuje rozwiązanie lub zaprasza do kontaktu",
           ].join("\n"),
         });
         assertUsableFinish(result.finishReason);
@@ -205,7 +205,7 @@ export async function GET(_request: Request) {
         const clientName = [review.clientFirstName, review.clientLastName]
           .filter(Boolean)
           .join(" ") || "Kliencie";
-        const serviceName = review.serviceName || "usluga";
+        const serviceName = review.serviceName || "usługa";
 
         return generateResponseSuggestion(
           {
@@ -229,7 +229,7 @@ export async function GET(_request: Request) {
       const employeeName = [review.employeeFirstName, review.employeeLastName]
         .filter(Boolean)
         .join(" ") || "Nieprzypisany";
-      const serviceName = review.serviceName || "Nieokreslona";
+      const serviceName = review.serviceName || "Nieokreślona";
 
       // Extract the response from Promise.allSettled result
       const responseResult = responseResults[index] as

@@ -69,7 +69,7 @@ function BusinessAssistantContent() {
           <RefreshCw
             className={`h-4 w-4 mr-2 ${analyticsLoading ? "animate-spin" : ""}`}
           />
-          Odswiez dane
+          Odśwież dane
         </Button>
       </div>
 
@@ -159,7 +159,7 @@ export default function BusinessAssistantPage() {
   return (
     <ProPlanGate
       featureName="Asystent biznesowy AI"
-      featureDescription="Asystent biznesowy AI analizuje dane Twojego salonu i pomaga podejmowac lepsze decyzje."
+      featureDescription="Asystent biznesowy AI analizuje dane Twojego salonu i pomaga podejmować lepsze decyzje."
       proBenefits={[
         "Analiza przychodów, wizyt i trendów",
         "Rekomendacje optymalizacji biznesu",

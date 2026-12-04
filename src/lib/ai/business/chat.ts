@@ -430,7 +430,7 @@ export async function gatherSalonData(salonId: string): Promise<SalonDataSummary
                 `  - ${p.name}: ${p.quantity} ${p.unit || "szt."} (min: ${p.minQuantity || "5"})`,
             )
             .join("\n")
-        : "  Brak produktow z niskim stanem magazynowym.";
+        : "  Brak produktów z niskim stanem magazynowym.";
 
     const statusBreakdown = Object.entries(statusMap)
       .map(([status, cnt]) => `  - ${status}: ${cnt}`)
@@ -438,28 +438,28 @@ export async function gatherSalonData(salonId: string): Promise<SalonDataSummary
 
     const dataStr = `
 DANE SALONU "${salonInfo.name}" (aktualizacja: ${formatSalonDate(now)}):
-Typ dzialalnosci: ${salonInfo.industryType ? (INDUSTRY_CONTEXT[salonInfo.industryType]?.label ?? salonInfo.industryType) : "Nie okreslono"}
+Typ działalności: ${salonInfo.industryType ? (INDUSTRY_CONTEXT[salonInfo.industryType]?.label ?? salonInfo.industryType) : "Nie określono"}
 
 PODSUMOWANIE:
-- Liczba klientow: ${totalClients}
+- Liczba klientów: ${totalClients}
 - Aktywni pracownicy: ${totalEmployees}
-- Aktywne uslugi: ${activeServices}
+- Aktywne usługi: ${activeServices}
 
 WIZYTY (ostatnie 30 dni):
-- Laczna liczba wizyt: ${recentAppointmentsCount}
-- Przychod z ukonczonych wizyt: ${revenueResult.toFixed(2)} PLN
-- Wskaznik anulacji: ${cancellationRate}%
+- Łączna liczba wizyt: ${recentAppointmentsCount}
+- Przychód z ukończonych wizyt: ${revenueResult.toFixed(2)} PLN
+- Wskaźnik anulacji: ${cancellationRate}%
 - Status wizyt:
 ${statusBreakdown}
 
-NAJPOPULARNIEJSZE USLUGI (ostatnie 30 dni):
+NAJPOPULARNIEJSZE USŁUGI (ostatnie 30 dni):
 ${topServicesStr || "  Brak danych"}
 
 NAJBARDZIEJ AKTYWNI PRACOWNICY (ostatnie 30 dni):
 ${topEmployeesStr || "  Brak danych"}
 
-OPINIE KLIENTOW:
-- Srednia ocena: ${avgRatingResult.average}/5.0 (${avgRatingResult.total} opinii)
+OPINIE KLIENTÓW:
+- Średnia ocena: ${avgRatingResult.average}/5.0 (${avgRatingResult.total} opinii)
 
 MAGAZYN - NISKI STAN:
 ${lowStockStr}
@@ -479,7 +479,7 @@ ${lowStockStr}
       code: errorCode,
     });
     return {
-      data: "Nie udalo sie pobrac danych salonu. Prosze sprobowac ponownie.",
+      data: "Nie udało się pobrać danych salonu. Proszę spróbować ponownie.",
       industryType: null,
       salonName: "Salon",
     };

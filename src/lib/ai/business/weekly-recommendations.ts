@@ -575,7 +575,7 @@ function buildWeeklyAnalysis(
         title: `${emptyDayNames.length} ${pluralPl(emptyDayNames.length, "dzień", "dni", "dni")} bez wizyt w przyszłym tygodniu`,
         description: `${emptyDayNames.join(", ")} - brak zaplanowanych wizyt mimo dostępnych pracowników. Rozważ promocje last-minute lub kontakt z klientami, którzy dawno nie odwiedzili salonu.`,
         metric: `${emptyDayNames.length} ${pluralPl(emptyDayNames.length, "dzień", "dni", "dni")}`,
-        actionLabel: "Uruchom promocje",
+        actionLabel: "Uruchom promocję",
         actionHref: "/dashboard/promotions",
       });
     }

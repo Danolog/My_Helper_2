@@ -16,6 +16,7 @@ import {
   products,
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { pluralPl } from "@/lib/dashboard-first-steps";
 
 /**
  * Severity levels for business alerts.
@@ -486,14 +487,14 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         severity: "critical",
         category: "Wizyty",
         title: "Znaczny spadek liczby rezerwacji",
-        problem: `Liczba wizyt spadla o ${Math.abs(bookingChange)}% w porownaniu z poprzednim okresem (z ${previousAppointmentCount} do ${recentAppointmentCount} wizyt w ciagu 30 dni). To powayny trend spadkowy wymagajacy natychmiastowej reakcji.`,
-        impact: `Przy utrzymaniu tego trendu mozesz stracic ok. ${Math.round((previousAppointmentCount - recentAppointmentCount) * 1.5)} wizyt w nastepnym kwartale, co przelada sie na znaczny spadek przychodow.`,
+        problem: `Liczba wizyt spadła o ${Math.abs(bookingChange)}% w porównaniu z poprzednim okresem (z ${previousAppointmentCount} do ${recentAppointmentCount} wizyt w ciągu 30 dni). To poważny trend spadkowy wymagający natychmiastowej reakcji.`,
+        impact: `Przy utrzymaniu tego trendu możesz stracić ok. ${Math.round((previousAppointmentCount - recentAppointmentCount) * 1.5)} wizyt w następnym kwartale, co przekłada się na znaczny spadek przychodów.`,
         suggestions: [
-          "Uruchom kampanie promocyjna dla stalych klientow (np. -15% na nastepna wizyte)",
-          "Skontaktuj sie z klientami, ktorzy dawno nie odwiedzili salonu - wyslij SMS z oferta specjalna",
-          "Sprawdz grafik pracownikow - moze brakuje wolnych terminow w popularnych godzinach",
-          "Rozwaaz wprowadzenie nowej uslugi lub pakietu, ktory przyciagnie nowych klientow",
-          "Sprawdz opinie klientow - moze jest problem z jakoscia uslug",
+          "Uruchom kampanię promocyjną dla stałych klientów (np. -15% na następną wizytę)",
+          "Skontaktuj się z klientami, którzy dawno nie odwiedzili salonu - wyślij SMS z ofertą specjalną",
+          "Sprawdź grafik pracowników - może brakuje wolnych terminów w popularnych godzinach",
+          "Rozważ wprowadzenie nowej usługi lub pakietu, który przyciągnie nowych klientów",
+          "Sprawdź opinie klientów - może jest problem z jakością usług",
         ],
         metric: {
           label: "Zmiana liczby wizyt",
@@ -503,7 +504,7 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
           unit: "wizyt",
         },
         actionHref: "/dashboard/calendar",
-        actionLabel: "Otworz kalendarz",
+        actionLabel: "Otwórz kalendarz",
       });
     } else if (bookingChange < -10) {
       alerts.push({
@@ -511,12 +512,12 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         severity: "warning",
         category: "Wizyty",
         title: "Spadek liczby rezerwacji",
-        problem: `Liczba wizyt spadla o ${Math.abs(bookingChange)}% (z ${previousAppointmentCount} do ${recentAppointmentCount}). Monitoruj ten trend - jesli utrzyma sie, bedzie wymagal dzialania.`,
-        impact: `Umiarkowany spadek rezerwacji moze wskazywac na sezonowe wahania lub poczatek dluzszego trendu. Warto dzialac profilaktycznie.`,
+        problem: `Liczba wizyt spadła o ${Math.abs(bookingChange)}% (z ${previousAppointmentCount} do ${recentAppointmentCount}). Monitoruj ten trend - jeśli utrzyma się, będzie wymagał działania.`,
+        impact: `Umiarkowany spadek rezerwacji może wskazywać na sezonowe wahania lub początek dłuższego trendu. Warto działać profilaktycznie.`,
         suggestions: [
-          "Przypomnienie SMS do klientow o mozliwosci rezerwacji online",
-          "Rozwaaz promocje last-minute na wolne terminy w najblizszym tygodniu",
-          "Sprawdz czy kalendarz ma wystarczajaco duzo wolnych terminow",
+          "Przypomnienie SMS do klientów o możliwości rezerwacji online",
+          "Rozważ promocję last-minute na wolne terminy w najbliższym tygodniu",
+          "Sprawdź, czy kalendarz ma wystarczająco dużo wolnych terminów",
         ],
         metric: {
           label: "Zmiana liczby wizyt",
@@ -526,7 +527,7 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
           unit: "wizyt",
         },
         actionHref: "/dashboard/calendar",
-        actionLabel: "Otworz kalendarz",
+        actionLabel: "Otwórz kalendarz",
       });
     }
   }
@@ -542,23 +543,23 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         id: "weekly-booking-decline",
         severity: "warning",
         category: "Wizyty",
-        title: "Gwalstowny spadek wizyt w tym tygodniu",
-        problem: `Ten tydzien: ${thisWeekAppointments} wizyt vs ${lastWeekAppointments} w poprzednim tygodniu (spadek ${Math.abs(weeklyChange)}%). Krotkoterminowy spadek moze wskazywac na problem z dostepnoscia terminow.`,
-        impact: `Jesli trend sie utrzyma przez kolejne tygodnie, miesiecne przychody moga znaczaco spasc.`,
+        title: "Gwałtowny spadek wizyt w tym tygodniu",
+        problem: `Ten tydzień: ${thisWeekAppointments} wizyt vs ${lastWeekAppointments} w poprzednim tygodniu (spadek ${Math.abs(weeklyChange)}%). Krótkoterminowy spadek może wskazywać na problem z dostępnością terminów.`,
+        impact: `Jeśli trend się utrzyma przez kolejne tygodnie, miesięczne przychody mogą znacząco spaść.`,
         suggestions: [
-          "Sprawdz czy nie ma problemow technicznych z systemem rezerwacji online",
-          "Wyslij przypomnienia do klientow z wolnymi terminami na ten tydzien",
-          "Rozwaaz oferte last-minute dla wolnych terminow",
+          "Sprawdź, czy nie ma problemów technicznych z systemem rezerwacji online",
+          "Wyślij przypomnienia do klientów z wolnymi terminami na ten tydzień",
+          "Rozważ ofertę last-minute dla wolnych terminów",
         ],
         metric: {
-          label: "Tydzien do tygodnia",
+          label: "Tydzień do tygodnia",
           current: thisWeekAppointments,
           previous: lastWeekAppointments,
           changePercent: weeklyChange,
           unit: "wizyt",
         },
         actionHref: "/dashboard/calendar",
-        actionLabel: "Sprawdz grafik",
+        actionLabel: "Sprawdź grafik",
       });
     }
   }
@@ -571,18 +572,18 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         id: "revenue-severe-decline",
         severity: "critical",
         category: "Przychody",
-        title: "Znaczny spadek przychodow",
-        problem: `Przychody spadly o ${Math.abs(revenueChange)}% (z ${previousRevenue.toFixed(0)} PLN do ${recentRevenue.toFixed(0)} PLN). Roznica: ${Math.abs(recentRevenue - previousRevenue).toFixed(0)} PLN mniej niz w poprzednim okresie.`,
-        impact: `Przy utrzymaniu tego trendu miesieczna strata wyniesie ok. ${Math.abs(recentRevenue - previousRevenue).toFixed(0)} PLN. W skali roku to ${(Math.abs(recentRevenue - previousRevenue) * 12).toFixed(0)} PLN.`,
+        title: "Znaczny spadek przychodów",
+        problem: `Przychody spadły o ${Math.abs(revenueChange)}% (z ${previousRevenue.toFixed(0)} PLN do ${recentRevenue.toFixed(0)} PLN). Różnica: ${Math.abs(recentRevenue - previousRevenue).toFixed(0)} PLN mniej niż w poprzednim okresie.`,
+        impact: `Przy utrzymaniu tego trendu miesięczna strata wyniesie ok. ${Math.abs(recentRevenue - previousRevenue).toFixed(0)} PLN. W skali roku to ${(Math.abs(recentRevenue - previousRevenue) * 12).toFixed(0)} PLN.`,
         suggestions: [
-          "Przeanalizuj ktore uslugi generuja mniej przychodow i rozwaaz ich modyfikacje",
-          "Wprowadz uslugi premium lub pakiety o wyzszej wartosci",
-          "Sprawdz czy spadek nie jest zwiazany z obnizeniem cen u konkurencji",
-          "Rozwaaz cross-selling produktow (szampony, odzywki) przy kazdej wizycie",
-          "Zorganizuj akcje lojalnosciowa zachecajaca do czestszych wizyt",
+          "Przeanalizuj, które usługi generują mniej przychodów, i rozważ ich modyfikacje",
+          "Wprowadź usługi premium lub pakiety o wyższej wartości",
+          "Sprawdź, czy spadek nie jest związany z obniżeniem cen u konkurencji",
+          "Rozważ cross-selling produktów (szampony, odżywki) przy każdej wizycie",
+          "Zorganizuj akcję lojalnościową zachęcającą do częstszych wizyt",
         ],
         metric: {
-          label: "Zmiana przychodow",
+          label: "Zmiana przychodów",
           current: `${recentRevenue.toFixed(0)} PLN`,
           previous: `${previousRevenue.toFixed(0)} PLN`,
           changePercent: revenueChange,
@@ -596,16 +597,16 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         id: "revenue-moderate-decline",
         severity: "warning",
         category: "Przychody",
-        title: "Spadek przychodow",
-        problem: `Przychody spadly o ${Math.abs(revenueChange)}% (${recentRevenue.toFixed(0)} PLN vs ${previousRevenue.toFixed(0)} PLN). Warto zwrocic uwage na ten trend.`,
-        impact: `Umiarkowany spadek moze byc sezonowy, ale warto go monitorowac i podjac dzialania zapobiegawcze.`,
+        title: "Spadek przychodów",
+        problem: `Przychody spadły o ${Math.abs(revenueChange)}% (${recentRevenue.toFixed(0)} PLN vs ${previousRevenue.toFixed(0)} PLN). Warto zwrócić uwagę na ten trend.`,
+        impact: `Umiarkowany spadek może być sezonowy, ale warto go monitorować i podjąć działania zapobiegawcze.`,
         suggestions: [
-          "Przeanalizuj popularne uslugi - moze warto dodac warianty premium",
-          "Rozwaaz drobna podwyzke cen lub wprowadzenie dodatkowych uslug",
-          "Sprawdz czy nie straciles stalych klientow na rzecz konkurencji",
+          "Przeanalizuj popularne usługi - może warto dodać warianty premium",
+          "Rozważ drobną podwyżkę cen lub wprowadzenie dodatkowych usług",
+          "Sprawdź, czy nie straciłeś stałych klientów na rzecz konkurencji",
         ],
         metric: {
-          label: "Zmiana przychodow",
+          label: "Zmiana przychodów",
           current: `${recentRevenue.toFixed(0)} PLN`,
           previous: `${previousRevenue.toFixed(0)} PLN`,
           changePercent: revenueChange,
@@ -646,17 +647,17 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
       id: "high-cancellation-rate",
       severity: "critical",
       category: "Anulacje",
-      title: "Bardzo wysoki wskaznik anulacji",
-      problem: `Wskaznik anulacji wynosi ${currentCancellationRate.toFixed(1)}% (${currentCancelled} z ${recentAppointmentCount} wizyt). Srednia branzowa to 8-10%. Poprzedni okres: ${prevCancellationRate.toFixed(1)}%.`,
-      impact: `Kazda anulowana wizyta to stracony przychod i pusty termin. Przy ${currentCancelled} anulacjach tracisz potencjalne przychody z tych terminow.`,
+      title: "Bardzo wysoki wskaźnik anulacji",
+      problem: `Wskaźnik anulacji wynosi ${currentCancellationRate.toFixed(1)}% (${currentCancelled} z ${recentAppointmentCount} wizyt). Średnia branżowa to 8-10%. Poprzedni okres: ${prevCancellationRate.toFixed(1)}%.`,
+      impact: `Każda anulowana wizyta to stracony przychód i pusty termin. Przy ${currentCancelled} anulacjach tracisz potencjalne przychody z tych terminów.`,
       suggestions: [
-        "Wprowadz obowiazkowe zadatki przy rezerwacji (np. 30% wartosci uslugi)",
-        "Wlacz automatyczne przypomnienia SMS 24h i 2h przed wizyta",
-        "Wprowadz polityke oplatty za pozne odwolanie (mniej niz 24h przed wizyta)",
-        "Przeanalizuj przyczyny anulacji - moze sa problemy z dostepnoscia lub jakoscia",
+        "Wprowadź obowiązkowe zadatki przy rezerwacji (np. 30% wartości usługi)",
+        "Włącz automatyczne przypomnienia SMS 24h i 2h przed wizytą",
+        "Wprowadź politykę opłaty za późne odwołanie (mniej niż 24h przed wizytą)",
+        "Przeanalizuj przyczyny anulacji - może są problemy z dostępnością lub jakością",
       ],
       metric: {
-        label: "Wskaznik anulacji",
+        label: "Wskaźnik anulacji",
         current: `${currentCancellationRate.toFixed(1)}%`,
         previous: `${prevCancellationRate.toFixed(1)}%`,
         changePercent: computeChangePercent(
@@ -673,16 +674,16 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
       id: "elevated-cancellation-rate",
       severity: "warning",
       category: "Anulacje",
-      title: "Podwyzszony wskaznik anulacji",
-      problem: `Wskaznik anulacji wynosi ${currentCancellationRate.toFixed(1)}% (norma branzowa: do 10%). Poprzedni okres: ${prevCancellationRate.toFixed(1)}%.`,
-      impact: `Podwyzszony wskaznik anulacji moze prowadzic do pustych terminow i utraty przychodow.`,
+      title: "Podwyższony wskaźnik anulacji",
+      problem: `Wskaźnik anulacji wynosi ${currentCancellationRate.toFixed(1)}% (norma branżowa: do 10%). Poprzedni okres: ${prevCancellationRate.toFixed(1)}%.`,
+      impact: `Podwyższony wskaźnik anulacji może prowadzić do pustych terminów i utraty przychodów.`,
       suggestions: [
-        "Wlacz automatyczne przypomnienia SMS",
-        "Rozwaaz wprowadzenie zadatkow",
-        "Sprawdz przyczyny odwolan w raporcie anulacji",
+        "Włącz automatyczne przypomnienia SMS",
+        "Rozważ wprowadzenie zadatków",
+        "Sprawdź przyczyny odwołań w raporcie anulacji",
       ],
       metric: {
-        label: "Wskaznik anulacji",
+        label: "Wskaźnik anulacji",
         current: `${currentCancellationRate.toFixed(1)}%`,
         previous: `${prevCancellationRate.toFixed(1)}%`,
         changePercent: computeChangePercent(
@@ -702,18 +703,18 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
     alerts.push({
       id: "no-show-problem",
       severity: noShowCount >= 5 ? "critical" : "warning",
-      category: "Nieobecnosci",
-      title: `${noShowCount} klientow nie stawilo sie na wizyty`,
-      problem: `W ostatnich 30 dniach ${noShowCount} klientow nie stawilo sie na umowione wizyty bez odwolania. To strata czasu pracownikow i potencjalnych przychodow.`,
-      impact: `Kazdy no-show to stracony termin, ktory mogl zostac wykorzystany przez innego klienta.`,
+      category: "Nieobecności",
+      title: `${noShowCount} ${pluralPl(noShowCount, "klient nie stawił się", "klienci nie stawili się", "klientów nie stawiło się")} na wizyty`,
+      problem: `W ostatnich 30 dniach ${noShowCount} ${pluralPl(noShowCount, "klient nie stawił się", "klienci nie stawili się", "klientów nie stawiło się")} na umówione wizyty bez odwołania. To strata czasu pracowników i potencjalnych przychodów.`,
+      impact: `Każdy no-show to stracony termin, który mógł zostać wykorzystany przez innego klienta.`,
       suggestions: [
-        "Wprowadz potwierdzanie wizyt SMS/telefonicznie dzien przed",
-        "Dodaj obowiazkowe zadatki - klienci rzadziej opuszczaja oplacone wizyty",
-        "Stworz liste klientow z historias no-show i wymagaj od nich przedplaty",
-        "Rozwaaz polityke 'trzech ostrzezen' - po 3 no-show wymagaj pelnej przedplaty",
+        "Wprowadź potwierdzanie wizyt SMS/telefonicznie dzień przed",
+        "Dodaj obowiązkowe zadatki - klienci rzadziej opuszczają opłacone wizyty",
+        "Stwórz listę klientów z historią no-show i wymagaj od nich przedpłaty",
+        "Rozważ politykę 'trzech ostrzeżeń' - po 3 no-show wymagaj pełnej przedpłaty",
       ],
       metric: {
-        label: "Nieobecnosci",
+        label: "Nieobecności",
         current: noShowCount,
         previous: prevStatusMap["no_show"] ?? 0,
         changePercent: computeChangePercent(
@@ -735,17 +736,17 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         severity:
           avgRatingRecent.average < 3.5 ? "critical" : "warning",
         category: "Opinie",
-        title: "Spadek sredniej oceny klientow",
-        problem: `Srednia ocena spadla z ${avgRatingPrevious.average.toFixed(1)}/5 do ${avgRatingRecent.average.toFixed(1)}/5 (na podstawie ${avgRatingRecent.total} opinii). Klienci oceniaja uslugi gorzej niz poprzednio.`,
-        impact: `Nizsze oceny moga odstraszac nowych klientow. Salony z ocena ponizej 4.0 traca do 30% potencjalnych rezerwacji online.`,
+        title: "Spadek średniej oceny klientów",
+        problem: `Średnia ocena spadła z ${avgRatingPrevious.average.toFixed(1)}/5 do ${avgRatingRecent.average.toFixed(1)}/5 (na podstawie ${avgRatingRecent.total} opinii). Klienci oceniają usługi gorzej niż poprzednio.`,
+        impact: `Niższe oceny mogą odstraszać nowych klientów. Salony z oceną poniżej 4.0 tracą do 30% potencjalnych rezerwacji online.`,
         suggestions: [
-          "Przejrzyj ostatnie opinie i zidentyfikuj powtarzajace sie problemy",
-          "Porozmawiaj z pracownikami o jakosci uslug i obslugi klienta",
-          "Odpowiedz na negatywne opinie - pokaz, ze zalezy Ci na klientach",
-          "Rozwaaz dodatkowe szkolenie pracownikow z obslugi klienta",
+          "Przejrzyj ostatnie opinie i zidentyfikuj powtarzające się problemy",
+          "Porozmawiaj z pracownikami o jakości usług i obsługi klienta",
+          "Odpowiedz na negatywne opinie - pokaż, że zależy Ci na klientach",
+          "Rozważ dodatkowe szkolenie pracowników z obsługi klienta",
         ],
         metric: {
-          label: "Srednia ocena",
+          label: "Średnia ocena",
           current: avgRatingRecent.average.toFixed(1),
           previous: avgRatingPrevious.average.toFixed(1),
           changePercent: computeChangePercent(
@@ -766,14 +767,14 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
       id: "negative-reviews-spike",
       severity: recentLowReviews.length >= 5 ? "critical" : "warning",
       category: "Opinie",
-      title: `${recentLowReviews.length} negatywnych opinii w ostatnim miesiacu`,
-      problem: `Otrzymano ${recentLowReviews.length} opinii z ocena 3 lub nizej. Negatywne opinie moga zniechecac potencjalnych klientow do rezerwacji.`,
-      impact: `Badania pokazuja, ze 1 negatywna opinia wymaga 12 pozytywnych, aby zneutralizowac wplyw na decyzje potencjalnych klientow.`,
+      title: `${recentLowReviews.length} ${pluralPl(recentLowReviews.length, "negatywna opinia", "negatywne opinie", "negatywnych opinii")} w ostatnim miesiącu`,
+      problem: `Otrzymano ${recentLowReviews.length} ${pluralPl(recentLowReviews.length, "opinię", "opinie", "opinii")} z oceną 3 lub niżej. Negatywne opinie mogą zniechęcać potencjalnych klientów do rezerwacji.`,
+      impact: `Badania pokazują, że 1 negatywna opinia wymaga 12 pozytywnych, aby zneutralizować wpływ na decyzje potencjalnych klientów.`,
       suggestions: [
-        "Odpowiedz profesjonalnie na kazda negatywna opinie",
-        "Skontaktuj sie z niezadowolonymi klientami i zaproponuj naprawienie sytuacji",
-        "Przeanalizuj powtarzajace sie skargi i wdraz poprawki",
-        "Zachecaj zadowolonych klientow do wystawiania pozytywnych opinii",
+        "Odpowiedz profesjonalnie na każdą negatywną opinię",
+        "Skontaktuj się z niezadowolonymi klientami i zaproponuj naprawienie sytuacji",
+        "Przeanalizuj powtarzające się skargi i wdróż poprawki",
+        "Zachęcaj zadowolonych klientów do wystawiania pozytywnych opinii",
       ],
       metric: {
         label: "Negatywne opinie",
@@ -797,23 +798,23 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
       id: "low-stock",
       severity: lowStockProducts.length >= 5 ? "critical" : "warning",
       category: "Magazyn",
-      title: `${lowStockProducts.length} produktow z niskim stanem magazynowym`,
-      problem: `Nastepujace produkty wymagaja uzupelnienia: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} wiecej` : ""}. Brak produktow moze uniemozliwic wykonywanie niektorych uslug.`,
-      impact: `Brak produktow w magazynie moze prowadzic do odwolania wizyt lub obnizenia jakosci uslug.`,
+      title: `${lowStockProducts.length} ${pluralPl(lowStockProducts.length, "produkt", "produkty", "produktów")} z niskim stanem magazynowym`,
+      problem: `Następujące produkty wymagają uzupełnienia: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} więcej` : ""}. Brak produktów może uniemożliwić wykonywanie niektórych usług.`,
+      impact: `Brak produktów w magazynie może prowadzić do odwołania wizyt lub obniżenia jakości usług.`,
       suggestions: [
-        "Zamow brakujace produkty u dostawcow",
+        "Zamów brakujące produkty u dostawców",
         "Ustaw automatyczne alerty o niskim stanie magazynowym",
-        "Przeanalizuj zuzycie i ustaw optymalne minimalne stany",
+        "Przeanalizuj zużycie i ustaw optymalne minimalne stany",
       ],
       metric: {
         label: "Produkty z niskim stanem",
         current: lowStockProducts.length,
         previous: 0,
         changePercent: 0,
-        unit: "produktow",
+        unit: "produktów",
       },
       actionHref: "/dashboard/products",
-      actionLabel: "Przejdz do magazynu",
+      actionLabel: "Przejdź do magazynu",
     });
   }
 
@@ -825,15 +826,15 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
       category: "Kalendarz",
       title:
         upcomingAppointments === 0
-          ? "Brak wizyt na najblizszy tydzien!"
-          : `Tylko ${upcomingAppointments} wizyty na najblizszy tydzien`,
-      problem: `W najblizszych 7 dniach zaplanowano tylko ${upcomingAppointments} wizyt. To bardzo malo - kalendarz jest prawie pusty.`,
-      impact: `Puste terminy to stracone przychody. Kazdy niewykorzystany dzien to utrata potencjalnego zarobku.`,
+          ? "Brak wizyt na najbliższy tydzień!"
+          : `Tylko ${upcomingAppointments} ${pluralPl(upcomingAppointments, "wizyta", "wizyty", "wizyt")} na najbliższy tydzień`,
+      problem: `W najbliższych 7 dniach zaplanowano tylko ${upcomingAppointments} ${pluralPl(upcomingAppointments, "wizytę", "wizyty", "wizyt")}. To bardzo mało - kalendarz jest prawie pusty.`,
+      impact: `Puste terminy to stracone przychody. Każdy niewykorzystany dzień to utrata potencjalnego zarobku.`,
       suggestions: [
-        "Wyslij masowe SMS do klientow z oferta specjalna na ten tydzien",
-        "Opublikuj promocje last-minute w mediach spolecznosciowych",
-        "Sprawdz czy system rezerwacji online dziala poprawnie",
-        "Rozwaaz obnizke cen na wolne terminy",
+        "Wyślij masowy SMS do klientów z ofertą specjalną na ten tydzień",
+        "Opublikuj promocję last-minute w mediach społecznościowych",
+        "Sprawdź, czy system rezerwacji online działa poprawnie",
+        "Rozważ obniżkę cen na wolne terminy",
       ],
       metric: {
         label: "Zaplanowane wizyty (7 dni)",
@@ -843,7 +844,7 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         unit: "wizyt",
       },
       actionHref: "/dashboard/calendar",
-      actionLabel: "Otworz kalendarz",
+      actionLabel: "Otwórz kalendarz",
     });
   }
 
@@ -855,14 +856,14 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         id: "high-client-churn",
         severity: "warning",
         category: "Klienci",
-        title: "Duzy odsetek nieaktywnych klientow",
-        problem: `${inactiveClientCount} z ${totalClientCount} klientow (${inactivePercent.toFixed(0)}%) nie odwiedzilo salonu w ciagu ostatnich 60 dni. To sygnalizuje problem z retencja klientow.`,
-        impact: `Pozyskanie nowego klienta kosztuje 5-7 razy wiecej niz utrzymanie istniejacego. Warto zadzialam, zeby odzyskac nieaktywnych klientow.`,
+        title: "Duży odsetek nieaktywnych klientów",
+        problem: `${inactiveClientCount} z ${totalClientCount} klientów (${inactivePercent.toFixed(0)}%) nie odwiedziło salonu w ciągu ostatnich 60 dni. To sygnalizuje problem z retencją klientów.`,
+        impact: `Pozyskanie nowego klienta kosztuje 5-7 razy więcej niż utrzymanie istniejącego. Warto działać, żeby odzyskać nieaktywnych klientów.`,
         suggestions: [
-          "Wyslij kampanie 'tesknilimy za Toba' z kodem rabatowym",
-          "Zaoferuj darmowa usluge dodatkowa przy nastepnej wizycie",
-          "Sprawdz przyczyny odejsc - ankieta lub telefon do wybranych klientow",
-          "Wprowadz program lojalnosciowy nagradzajacy regularne wizyty",
+          "Wyślij kampanię 'tęskniliśmy za Tobą' z kodem rabatowym",
+          "Zaoferuj darmową usługę dodatkową przy następnej wizycie",
+          "Sprawdź przyczyny odejść - ankieta lub telefon do wybranych klientów",
+          "Wprowadź program lojalnościowy nagradzający regularne wizyty",
         ],
         metric: {
           label: "Nieaktywni klienci",
@@ -872,7 +873,7 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
           unit: "%",
         },
         actionHref: "/dashboard/clients",
-        actionLabel: "Lista klientow",
+        actionLabel: "Lista klientów",
       });
     }
   }
@@ -889,15 +890,15 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
         alerts.push({
           id: `service-decline-${current.serviceId}`,
           severity: "warning",
-          category: "Uslugi",
-          title: `Spadek popularnosci: ${current.serviceName}`,
-          problem: `Usluga "${current.serviceName}" odnotowala spadek o ${Math.abs(svcChange)}% (z ${prev.count} do ${current.count} wizyt). To znaczacy spadek popytu na te usluge.`,
-          impact: `Spadek popularnosci uslugi moze oznaczac zmiane preferencji klientow lub silniejsza konkurencje.`,
+          category: "Usługi",
+          title: `Spadek popularności: ${current.serviceName}`,
+          problem: `Usługa "${current.serviceName}" odnotowała spadek o ${Math.abs(svcChange)}% (z ${prev.count} do ${current.count} wizyt). To znaczący spadek popytu na tę usługę.`,
+          impact: `Spadek popularności usługi może oznaczać zmianę preferencji klientów lub silniejszą konkurencję.`,
           suggestions: [
-            `Rozwaaz modyfikacje uslugi "${current.serviceName}" lub dodanie nowego wariantu`,
-            "Zapytaj klientow o powody - moze trzeba zmienic podejscie",
-            "Sprawdz ceny u konkurencji dla tej uslugi",
-            "Rozwaaz promocje lub pakiet z ta usluga",
+            `Rozważ modyfikację usługi "${current.serviceName}" lub dodanie nowego wariantu`,
+            "Zapytaj klientów o powody - może trzeba zmienić podejście",
+            "Sprawdź ceny u konkurencji dla tej usługi",
+            "Rozważ promocję lub pakiet z tą usługą",
           ],
           metric: {
             label: current.serviceName,
@@ -907,7 +908,7 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
             unit: "wizyt",
           },
           actionHref: "/dashboard/services",
-          actionLabel: "Zarzadzaj uslugami",
+          actionLabel: "Zarządzaj usługami",
         });
       }
     }
@@ -926,23 +927,23 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
           id: "workload-imbalance",
           severity: "info",
           category: "Pracownicy",
-          title: "Nierowne obciazenie pracownikow",
-          problem: `${busiest.firstName} ${busiest.lastName} ma ${busiest.count} wizyt, podczas gdy ${leastBusy.firstName} ${leastBusy.lastName} tylko ${leastBusy.count}. Roznica ${(maxCount / minCount).toFixed(1)}x moze prowadzic do wypalenia jednych i braku doswiadczenia u drugich.`,
-          impact: `Przeciazony pracownik moze obnizac jakosc uslug, a niedostatecznie obciazony generuje koszt bez proporcjonalnego przychodu.`,
+          title: "Nierówne obciążenie pracowników",
+          problem: `${busiest.firstName} ${busiest.lastName} ma ${busiest.count} wizyt, podczas gdy ${leastBusy.firstName} ${leastBusy.lastName} tylko ${leastBusy.count}. Różnica ${(maxCount / minCount).toFixed(1)}x może prowadzić do wypalenia jednych i braku doświadczenia u drugich.`,
+          impact: `Przeciążony pracownik może obniżać jakość usług, a niedostatecznie obciążony generuje koszt bez proporcjonalnego przychodu.`,
           suggestions: [
-            "Przekieruj czesc rezerwacji do mniej obciazonych pracownikow",
-            "Sprawdz czy grafiki pracy sa rownomiernie rozlozone",
-            "Rozwaaz szkolenie mniej obciazonych pracownikow w popularnych uslugach",
+            "Przekieruj część rezerwacji do mniej obciążonych pracowników",
+            "Sprawdź, czy grafiki pracy są równomiernie rozłożone",
+            "Rozważ szkolenie mniej obciążonych pracowników w popularnych usługach",
           ],
           metric: {
-            label: "Stosunek obciazenia",
+            label: "Stosunek obciążenia",
             current: `${maxCount}:${minCount}`,
             previous: "-",
             changePercent: 0,
             unit: "wizyt",
           },
           actionHref: "/dashboard/employees",
-          actionLabel: "Grafik pracownikow",
+          actionLabel: "Grafik pracowników",
         });
       }
     }

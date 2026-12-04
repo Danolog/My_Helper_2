@@ -79,7 +79,7 @@ export function OverviewTab({ data }: OverviewTabProps) {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Wskaznik anulacji</CardTitle>
+            <CardTitle className="text-sm font-medium">Wskaźnik anulacji</CardTitle>
             <XCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -107,13 +107,13 @@ export function OverviewTab({ data }: OverviewTabProps) {
                 ? "Spadek anulacji - pozytywny trend"
                 : data.cancellations.trend === "up"
                 ? "Wzrost anulacji - wymaga uwagi"
-                : "Stabilny wskaznik anulacji"}
+                : "Stabilny wskaźnik anulacji"}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Powracajacy klienci</CardTitle>
+            <CardTitle className="text-sm font-medium">Powracający klienci</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
