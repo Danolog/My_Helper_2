@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import type { SalonRole } from "@/lib/salon-context";
@@ -75,40 +75,136 @@ describe("strona /dashboard/clients/import", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("flaga włączona, 200 z kluczy: właścicielka widzi kafelki", async () => {
+  /** Fetch po adresie: klucze (kolejne odpowiedzi z listy) i historia importów (pusta). */
+  function routeFetch(keys: (() => Promise<Response>)[]) {
+    let i = 0;
+    return vi.fn(async (url: string) => {
+      if (url === "/api/clients/imports") return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+      if (url !== "/api/clients/import/keys") throw new Error(`nieoczekiwany adres: ${url}`);
+      const next = keys[Math.min(i, keys.length - 1)]!;
+      i += 1;
+      return next();
+    });
+  }
+  const keysOk = () =>
+    Promise.resolve(new Response(JSON.stringify({ success: true, data: { phones: [], emails: [] } }), { status: 200 }));
+
+  it("flaga włączona, 200 z kluczy: właścicielka widzi kafelki i historię importów", async () => {
     flag.enabled = true;
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 }));
+    const fetchMock = routeFetch([keysOk]);
     vi.stubGlobal("fetch", fetchMock);
     renderAs("owner", <ClientImportPage />);
     expect(await screen.findByTestId("import-source-sheet")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/clients/import/keys", expect.objectContaining({ cache: "no-store" }));
+    expect(await screen.findByText("Nie ma jeszcze żadnego importu.")).toBeInTheDocument();
   });
 
-  it("flaga włączona, 403 DPA_REQUIRED: „Napisz do nas” zamiast kafelków", async () => {
+  it("flaga włączona, 403 DPA_REQUIRED: „Napisz do nas” zamiast kafelków, historia zostaje", async () => {
     flag.enabled = true;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ success: false, code: "DPA_REQUIRED" }), { status: 403 }))
+      routeFetch([
+        async () => new Response(JSON.stringify({ success: false, code: "DPA_REQUIRED" }), { status: 403 }),
+      ])
     );
     renderAs("owner", <ClientImportPage />);
     expect(await screen.findByTestId("import-dpa-required")).toBeInTheDocument();
     expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-history")).toBeInTheDocument();
   });
 
-  it("flaga włączona, inny błąd (np. 403 SALON_READ_ONLY, 404, sieć): bez kafelków, z ponowieniem", async () => {
+  it("flaga włączona, 403 SALON_READ_ONLY: wyjaśnienie trybu tylko do odczytu, nie błąd sieci", async () => {
     flag.enabled = true;
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "SALON_READ_ONLY" }), { status: 403 }))
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    vi.stubGlobal(
+      "fetch",
+      routeFetch([async () => new Response(JSON.stringify({ code: "SALON_READ_ONLY" }), { status: 403 })])
+    );
+    renderAs("owner", <ClientImportPage />);
+    expect(await screen.findByTestId("import-read-only")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-dpa-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+  });
+
+  it("flaga włączona, inny błąd (404, sieć, 200 bez kluczy): bez kafelków, z ponowieniem", async () => {
+    flag.enabled = true;
+    const fetchMock = routeFetch([
+      async () => new Response("{}", { status: 404 }),
+      () => Promise.reject(new Error("offline")),
+      async () => new Response("{}", { status: 200 }),
+      keysOk,
+    ]);
     vi.stubGlobal("fetch", fetchMock);
     renderAs("owner", <ClientImportPage />);
-    expect(await screen.findByTestId("import-dpa-error")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
-    expect(await screen.findByTestId("import-dpa-error")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(await screen.findByTestId("import-dpa-error")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    }
     expect(await screen.findByTestId("import-source-sheet")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/clients/import/keys")).toHaveLength(4);
+  });
+});
+
+describe("cofnięcie z Historii importów a klucze kartoteki", () => {
+  it("po cofnięciu paczki idzie drugie GET …/keys, a wiersz z „Duplikatów” trafia do „Gotowe”", async () => {
+    flag.enabled = true;
+    const item = {
+      id: "imp-1",
+      createdAt: "2026-12-01T10:00:00.000Z",
+      source: "csv",
+      rowsTotal: 1,
+      added: 1,
+      duplicates: 0,
+      rejected: 0,
+      revertedAt: null,
+      reverted: null,
+      revertableUntil: "2026-12-08T10:00:00.000Z",
+      canRevert: true,
+    };
+    const calls: string[] = [];
+    let reverted = false;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push(`${method} ${url}`);
+      if (url === "/api/clients/import/keys") {
+        const phones = reverted ? [] : ["+48600700800"];
+        return new Response(JSON.stringify({ success: true, data: { phones, emails: [] } }), { status: 200 });
+      }
+      if (url === "/api/clients/imports") {
+        const data = reverted ? [{ ...item, canRevert: false, revertedAt: "2026-12-04T10:00:00.000Z", reverted: 1 }] : [item];
+        return new Response(JSON.stringify({ success: true, data }), { status: 200 });
+      }
+      if (url === "/api/clients/imports/imp-1" && method === "DELETE") {
+        reverted = true;
+        return new Response(JSON.stringify({ success: true, data: { reverted: 1, kept: 0 } }), { status: 200 });
+      }
+      throw new Error(`nieoczekiwany adres: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAs("owner", <ClientImportPage />);
+
+    // Plik z numerem X: przed cofnięciem to „Duplikaty”.
+    fireEvent.click(await screen.findByTestId("import-source-paste"));
+    fireEvent.change(await screen.findByTestId("import-paste-input"), {
+      target: { value: "Imię\tNazwisko\tTelefon\nAnna\tKowalska\t600 700 800" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    expect(screen.getByTestId("import-preview-count-ready")).toHaveTextContent("0");
+    expect(screen.getByTestId("import-preview-count-duplicate")).toHaveTextContent("1");
+    expect(calls.filter((c) => c === "GET /api/clients/import/keys")).toHaveLength(1);
+
+    // Cofnięcie paczki w historii.
+    fireEvent.click(await screen.findByTestId("import-revert-imp-1"));
+    fireEvent.click(screen.getByTestId("import-revert-confirm-imp-1"));
+
+    await waitFor(() => expect(screen.getByTestId("import-preview-count-ready")).toHaveTextContent("1"));
+    expect(screen.getByTestId("import-preview-count-duplicate")).toHaveTextContent("0");
+    const keysCalls = calls.filter((c) => c === "GET /api/clients/import/keys");
+    expect(keysCalls).toHaveLength(2);
+    expect(calls.indexOf("DELETE /api/clients/imports/imp-1")).toBeGreaterThan(-1);
+    expect(calls.lastIndexOf("GET /api/clients/import/keys")).toBeGreaterThan(calls.indexOf("DELETE /api/clients/imports/imp-1"));
   });
 });

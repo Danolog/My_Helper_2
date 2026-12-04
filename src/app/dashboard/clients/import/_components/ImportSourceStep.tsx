@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import {
   DPA_REQUIRED_TEXT,
+  IMPORT_READ_ONLY_TEXT,
   SOURCE_TEXTS,
   type ImportSourceKind,
 } from "@/lib/client-import/texts";
@@ -25,7 +26,8 @@ const SOURCE_ICONS: Record<ImportSourceKind, LucideIcon> = {
 /**
  * Krok 1 „Skąd masz listę?” (spec sekcja 3). Salon bez zapisanej akceptacji
  * umowy powierzenia widzi zamiast kafelków „Napisz do nas” — bez pola
- * akceptacji (W1, E-7).
+ * akceptacji (W1, E-7). Salon w trybie tylko do odczytu widzi zamiast
+ * kafelków wyjaśnienie (403 `SALON_READ_ONLY` to nie błąd sieci).
  */
 export function ImportSourceStep({
   dpaStatus,
@@ -56,6 +58,16 @@ export function ImportSourceStep({
               Napisz do nas
             </a>
           </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (dpaStatus === "readOnly") {
+    return (
+      <Card data-testid="import-read-only">
+        <CardContent className="flex flex-col gap-4 py-6">
+          <p className="text-base">{IMPORT_READ_ONLY_TEXT}</p>
         </CardContent>
       </Card>
     );

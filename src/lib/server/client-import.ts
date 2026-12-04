@@ -20,6 +20,7 @@ import {
   phoneDedupKey,
 } from "@/lib/client-import/normalize";
 import type { RawImportRow } from "@/lib/client-import/columns";
+import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
 import { classifyImportRows, type ImportClient, type ImportRowError } from "@/lib/client-import/rows";
 import { CLIENT_IMPORT_SOURCES, clientImports, clients, legalAcceptances } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
@@ -34,8 +35,6 @@ export const SALON_CLIENT_LIMIT = 2000;
 export const IMPORT_INSERT_BATCH = 500;
 /** Najdłuższy napis telefonu przyjmowany przed normalizacją. */
 export const IMPORT_PHONE_MAX_LENGTH = 64;
-/** Najdłuższa wersja oświadczeń (krótki identyfikator, np. data). */
-export const IMPORT_STATEMENT_VERSION_MAX_LENGTH = 64;
 /** Ile pozycji błędów walidacji zwraca odpowiedź 400. */
 export const IMPORT_MAX_ISSUES = 50;
 
@@ -51,11 +50,19 @@ export const IMPORT_LOCK_TIMEOUT = "5s";
 /** `Retry-After` przy `IMPORT_BUSY` (sekundy). */
 export const IMPORT_BUSY_RETRY_AFTER_SECONDS = 5;
 
-const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
+/**
+ * Bajt NUL (kod 0): Postgres nie przyjmie go w kolumnie `text`, więc bez tej
+ * reguły jeden zepsuty wiersz (np. z eksportu UTF-16 czytanego jako UTF-8)
+ * dawał 500 dla całego importu. Teraz 400 `INVALID` z numerem wiersza
+ * i nazwą pola (recenzja #691, Leo N1).
+ */
+const NUL_CHAR = String.fromCharCode(0);
+const text = (max: number) => z.string().trim().max(max).refine((s) => !s.includes(NUL_CHAR));
+const optionalText = (max: number) => text(max).nullable().optional();
 
 /** Jedna klientka: wyłącznie pięć pól (`allergies`, zgody, `salonId` itd. → 400). */
 export const importClientSchema = z.strictObject({
-  firstName: z.string().trim().max(IMPORT_LIMITS.nameMaxLength),
+  firstName: text(IMPORT_LIMITS.nameMaxLength),
   lastName: optionalText(IMPORT_LIMITS.nameMaxLength),
   phone: optionalText(IMPORT_PHONE_MAX_LENGTH),
   email: optionalText(IMPORT_LIMITS.emailMaxLength),
@@ -67,7 +74,12 @@ export const clientImportRequestSchema = z.strictObject({
   clientRequestId: z.uuid(),
   source: z.enum(CLIENT_IMPORT_SOURCES),
   rowsTotal: z.int().min(0).max(IMPORT_LIMITS.maxRows),
-  statementVersion: z.string().trim().min(1).max(IMPORT_STATEMENT_VERSION_MAX_LENGTH),
+  /**
+   * Tylko bieżąca wersja brzmienia oświadczeń z kroku 5 — ta sama stała, którą
+   * pokazuje ekran. Inna wartość → 400: ślad w `client_imports` ma dowodzić,
+   * które brzmienie właścicielka zaznaczyła (recenzja #691, Ryan, warunek 3).
+   */
+  statementVersion: z.literal(IMPORT_STATEMENT_VERSION),
   notesStatement: z.boolean(),
   clients: z.array(importClientSchema).min(1).max(IMPORT_LIMITS.maxRows),
 });
@@ -209,6 +221,11 @@ export async function readImportBody(
 /**
  * Czy salon ma wpis akceptacji umowy powierzenia (`legal_acceptances`,
  * `document = 'dpa'`, E-7). Akceptacji w imporcie nie zbieramy (MVP).
+ *
+ * Wersji nie porównujemy, bo dziś istnieje jedna wersja DPA, a § 1 ust. 7
+ * wiąże salon nową wersją także w trybie zmiany regulaminu. Gdy wejdzie wersja
+ * DPA wymagająca ponownej akceptacji, ta funkcja musi porównać `version`
+ * z rejestrem dokumentów (`src/lib/legal/documents.ts`) — recenzje #691 i #692 (Ryan).
  */
 export async function hasDpaAcceptance(salonId: string): Promise<boolean> {
   const rows = await forSalon(salonId).raw((tx) =>

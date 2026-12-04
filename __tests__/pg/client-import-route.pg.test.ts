@@ -10,7 +10,8 @@
  *    w innym salonie → osobna paczka (UNIQUE per salon);
  * 3. izolacja: żadna karta nie wskazuje paczki innego salonu; karta bez kontaktu w salonie B
  *    nie blokuje wiersza w salonie A; klucze GET tylko z salonu sesji;
- * 4. jedna transakcja: błąd w drugiej partii (bajt NUL w imieniu) → brak paczki i kart;
+ * 4. jedna transakcja: błąd w drugiej partii (bajt NUL w imieniu, podany wprost do
+ *    runClientImport, bo trasa odrzuca NUL już w Zod → 400) → brak paczki i kart;
  * 5. blokada doradcza: dwa równoległe importy tego samego pliku → drugi widzi karty
  *    pierwszego (0 dodanych); równoległa powtórka tego samego id → jedna paczka;
  * 6. limit dobowy z client_imports → 429; brak DPA → 403.
@@ -25,6 +26,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNotNull, like, ne, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/clients/import/route";
+import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
+import { runClientImport } from "@/lib/server/client-import";
 import { GET } from "@/app/api/clients/import/keys/route";
 import { clientImports, clients, legalAcceptances, marketingConsents, salons, user } from "@/lib/schema";
 
@@ -57,7 +60,11 @@ const KEYS = ["a", "b", "c", "d", "e"] as const;
 type SalonKey = (typeof KEYS)[number];
 const OWNERS = KEYS.map((k) => `it-t3-cimpr-${RUN}-${k}`);
 const ids: Record<SalonKey, string> = { a: "", b: "", c: "", d: "", e: "" };
-/** Bajt NUL: Postgres odrzuca go w kolumnie tekstowej (22021) — sposób na błąd w środku zapisu. */
+/**
+ * Bajt NUL: Postgres odrzuca go w kolumnie tekstowej (22021) — sposób na błąd w środku zapisu.
+ * Trasa odrzuca go wcześniej (Zod → 400 INVALID, recenzja #691 N1), więc test transakcji woła
+ * `runClientImport` z pominięciem walidacji trasy.
+ */
 const NUL = String.fromCharCode(0);
 
 type Row = { firstName: string; lastName?: string; phone?: string; email?: string; notes?: string };
@@ -249,9 +256,20 @@ suite("import klientek: prawdziwy Postgres, salony A–E", () => {
     const rows: Row[] = Array.from({ length: 501 }, (_, i) => ({ firstName: `T${i}`, email: `t${i}@example.com` }));
     rows[500] = { firstName: `Zly${NUL}Bajt`, email: "zly@example.com" };
 
-    const { status } = await importAs("c", rows, requestId);
-
-    expect(status).toBe(500);
+    await expect(
+      runClientImport({
+        salonId: ids.c,
+        userId: OWNERS[KEYS.indexOf("c")]!,
+        request: {
+          clientRequestId: requestId,
+          source: "csv",
+          rowsTotal: rows.length,
+          statementVersion: IMPORT_STATEMENT_VERSION,
+          notesStatement: false,
+          clients: rows.map((r) => ({ firstName: r.firstName, email: r.email ?? null })),
+        },
+      })
+    ).rejects.toThrow();
     const paczki = await h!.db.select().from(clientImports).where(eq(clientImports.clientRequestId, requestId));
     expect(paczki).toEqual([]);
     expect((await cardsOf(ids.c)).length).toBe(before);

@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { Users } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { PageShell } from "@/components/layout/page-shell";
 import { isClientImportEnabled, MODULE_DISABLED_MESSAGE } from "@/lib/features";
 import { ClientImportFlow } from "./_components/ClientImportFlow";
+import { ImportHistory } from "./_components/ImportHistory";
 import { useImportDpaStatus } from "./_hooks/use-import-dpa-status";
 
 /**
@@ -36,7 +38,28 @@ export default function ClientImportPage() {
   );
 }
 
+/**
+ * Przepływ importu i „Historia importów” (spec sekcja 13). Historia jest
+ * widoczna także bez umowy powierzenia i w trybie tylko do odczytu, bo
+ * cofnięcie tylko usuwa karty. Po zapisie albo cofnięciu odświeżają się historia
+ * i klucze kartoteki.
+ */
 function ClientImportScreen() {
-  const { status, retry } = useImportDpaStatus();
-  return <ClientImportFlow dpaStatus={status} onRetryDpa={retry} />;
+  const { status, keys, retry } = useImportDpaStatus();
+  const [historyKey, setHistoryKey] = useState(0);
+  return (
+    <div className="flex flex-col gap-8">
+      <ClientImportFlow
+        dpaStatus={status}
+        existingKeys={keys}
+        onRetryDpa={retry}
+        onImportChanged={() => {
+          setHistoryKey((n) => n + 1);
+          // Świeże klucze kartoteki do następnego podglądu (dodane albo cofnięte karty).
+          retry();
+        }}
+      />
+      <ImportHistory refreshKey={historyKey} onReverted={retry} />
+    </div>
+  );
 }
