@@ -10,7 +10,7 @@ import {
   appointmentToastDescription,
 } from "@/components/calendar/appointment-toast-description";
 import { CalendarLegend } from "@/components/calendar/calendar-legend";
-import { rescheduledSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
+import { fetchRescheduledSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
 import { RescheduleDialog } from "@/components/calendar/reschedule-dialog";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import { Button } from "@/components/ui/button";
@@ -244,8 +244,9 @@ export default function CalendarAllPage() {
         toast.success("Wizyta została przeniesiona", {
           description: rescheduleNotificationDescription(notifyClient, data.clientNotification),
         });
-        // Tryb SMS z telefonu salonu: osobny komunikat z nowym terminem.
-        const sms = rescheduledSms(smsInfo, event.appointment, newEmployeeId, newStartTime);
+        // Tryb SMS z telefonu salonu: osobny komunikat z nowym terminem. Numer
+        // klienta ze szczegółów wizyty (lista wizyt nie wysyła telefonów).
+        const sms = await fetchRescheduledSms(smsInfo, event.id, event.appointment, newEmployeeId, newStartTime);
         if (sms) showSmsFromPhoneToast(sms);
         // Refresh appointments
         fetchAppointments();

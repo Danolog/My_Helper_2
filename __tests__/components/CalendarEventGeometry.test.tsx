@@ -82,17 +82,10 @@ function makeEvent(
       updatedAt: new Date(),
       client: {
         id: "client-1",
-        salonId: "salon-1",
         firstName: "Anna",
         lastName: "Nowak",
-        phone: null,
-        email: null,
-        notes: null,
         preferences: null,
         allergies: null,
-        favoriteEmployeeId: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
       },
     },
   };

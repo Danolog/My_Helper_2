@@ -384,10 +384,13 @@ export function followUpSms(
   return { kind, phone: recipient.phone, body };
 }
 
-/** Wizyta z kalendarza (lista wizyt) w kształcie potrzebnym do SMS. */
+/**
+ * Wizyta w kształcie potrzebnym do SMS. Lista wizyt (kalendarz) nie ma
+ * telefonów — numer daje dopiero `fetchRescheduledSms` ze szczegółów wizyty.
+ */
 interface CalendarSmsAppointment {
   status: string;
-  client?: Pick<NonNullable<AppointmentDetail["client"]>, "firstName" | "phone"> | null;
+  client?: { firstName: string; phone?: string | null } | null;
   guestName?: string | null;
   guestPhone?: string | null;
 }
@@ -408,12 +411,72 @@ export function rescheduledSms(
     {
       status: appointment.status,
       employeeId: newEmployeeId,
-      client: appointment.client ?? null,
+      client: appointment.client
+        ? { firstName: appointment.client.firstName, phone: appointment.client.phone ?? null }
+        : null,
       guestName: appointment.guestName ?? null,
       guestPhone: appointment.guestPhone ?? null,
     },
     newStartTime
   );
+}
+
+/** Odpowiedź GET /api/appointments/[id] — tylko pola adresata SMS. */
+interface AppointmentContactResponse {
+  success?: boolean;
+  data?: {
+    guestName?: string | null;
+    guestPhone?: string | null;
+    client?: { firstName?: string | null; phone?: string | null } | null;
+  } | null;
+}
+
+/**
+ * SMS po przeniesieniu wizyty z kalendarza. Lista wizyt nie wysyła telefonów
+ * (minimalizacja danych), więc numer adresata bierzemy ze szczegółów wizyty —
+ * tylko wtedy, gdy komunikat w ogóle się pokaże (tryb SMS, status, pracownik
+ * po zmianie, przyszły termin, jest adresat). Błąd odczytu szczegółów nie
+ * gubi komunikatu: zostaje treść bez numeru (samo „Kopiuj treść”).
+ */
+export async function fetchRescheduledSms(
+  info: SmsFromPhoneInfo | null,
+  appointmentId: string,
+  appointment: CalendarSmsAppointment,
+  newEmployeeId: string,
+  newStartTime: Date
+): Promise<FollowUpSms | null> {
+  const withoutPhone = rescheduledSms(
+    info,
+    { status: appointment.status, client: appointment.client ?? null, guestName: appointment.guestName ?? null },
+    newEmployeeId,
+    newStartTime
+  );
+  if (!withoutPhone) return null;
+  try {
+    const res = await fetch(`/api/appointments/${encodeURIComponent(appointmentId)}`);
+    if (!res.ok) return withoutPhone;
+    const body = (await res.json()) as AppointmentContactResponse | null;
+    const detail = body?.success === true ? body.data : null;
+    if (!detail) return withoutPhone;
+    const client = detail.client
+      ? { firstName: detail.client.firstName ?? "", phone: detail.client.phone ?? null }
+      : null;
+    return (
+      rescheduledSms(
+        info,
+        {
+          status: appointment.status,
+          client,
+          guestName: detail.guestName ?? null,
+          guestPhone: detail.guestPhone ?? null,
+        },
+        newEmployeeId,
+        newStartTime
+      ) ?? withoutPhone
+    );
+  } catch {
+    return withoutPhone;
+  }
 }
 
 /**

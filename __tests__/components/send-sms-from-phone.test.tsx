@@ -22,6 +22,7 @@ import {
   SendSmsFromPhone,
   SendSmsFromPhoneCard,
   canSendSmsForAppointment,
+  fetchRescheduledSms,
   followUpSms,
   rescheduledSms,
   showSmsFromPhoneToast,
@@ -436,6 +437,52 @@ describe("followUpSms — komunikat po odwołaniu i przeniesieniu", () => {
     expect(rescheduledSms(INFO, { status: "scheduled", guestName: "Ola", guestPhone: GUEST_PHONE }, "emp-2", future)!.phone).toBe(
       GUEST_PHONE
     );
+  });
+});
+
+describe("fetchRescheduledSms — numer ze szczegółów wizyty", () => {
+  const INFO_PHONE = { ...PHONE_INFO, smsMode: "phone" as const };
+  const ID = "apt-9";
+  const DETAIL = `/api/appointments/${ID}`;
+  const LIST_APPT = { status: "scheduled", client: { firstName: "Anna" } };
+  const future = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+  function detail(status: number, body: unknown) {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url !== DETAIL) throw new Error(`nieoczekiwany adres: ${url}`);
+      return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
+    });
+  }
+
+  it("klient z kartoteki → telefon ze szczegółów", async () => {
+    detail(200, { success: true, data: { client: { firstName: "Anna", phone: CLIENT_PHONE }, guestName: null, guestPhone: null } });
+    const sms = await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future());
+    expect(fetchMock).toHaveBeenCalledWith(DETAIL);
+    expect(sms!.phone).toBe(CLIENT_PHONE);
+    expect(sms!.body).toContain("Anna");
+  });
+
+  it("gość → guestPhone ze szczegółów", async () => {
+    detail(200, { success: true, data: { client: null, guestName: "Ola", guestPhone: GUEST_PHONE } });
+    const sms = await fetchRescheduledSms(INFO_PHONE, ID, { status: "confirmed", guestName: "Ola" }, "emp-1", future());
+    expect(sms!.phone).toBe(GUEST_PHONE);
+  });
+
+  it("szczegóły 404 albo błąd sieci → komunikat bez numeru", async () => {
+    detail(404, { success: false });
+    expect((await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future()))!.phone).toBeNull();
+    fetchMock.mockRejectedValue(new Error("offline"));
+    expect((await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future()))!.phone).toBeNull();
+  });
+
+  it("bez komunikatu (tryb off, cudza wizyta, przeszły termin, anulowana) → null bez zapytania", async () => {
+    detail(200, { success: true, data: { client: { firstName: "Anna", phone: CLIENT_PHONE } } });
+    const past = new Date(Date.now() - 60 * 60 * 1000);
+    expect(await fetchRescheduledSms(null, ID, LIST_APPT, "emp-1", future())).toBeNull();
+    expect(await fetchRescheduledSms({ ...INFO_PHONE, restrictToEmployeeId: "emp-1" }, ID, LIST_APPT, "emp-2", future())).toBeNull();
+    expect(await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", past)).toBeNull();
+    expect(await fetchRescheduledSms(INFO_PHONE, ID, { ...LIST_APPT, status: "cancelled" }, "emp-1", future())).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

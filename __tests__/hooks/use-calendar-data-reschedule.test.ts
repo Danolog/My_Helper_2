@@ -7,6 +7,8 @@
  * - Błąd zapisu → komunikat błędu, wynik false.
  * - Tryb SMS z telefonu salonu → osobny komunikat z treścią o nowym terminie
  *   (pracownik po zmianie, bez komunikatu przy trybie off i przy błędzie).
+ *   Lista wizyt nie ma telefonów: numer adresata ze szczegółów wizyty
+ *   (GET /api/appointments/[id]); błąd szczegółów → komunikat bez numeru.
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -123,19 +125,27 @@ describe("useCalendarData — SMS z telefonu salonu po przeniesieniu", () => {
     appointment: {
       status: "scheduled",
       employeeId: "emp-1",
-      client: { firstName: "Anna", lastName: "Test", phone: "+48 000 600 701" },
+      // Kształt listy wizyt: klient bez telefonu.
+      client: { id: "cl-1", firstName: "Anna", lastName: "Test", allergies: null, preferences: null },
     },
   } as unknown as CalendarEvent;
 
-  function smsMode(data: Record<string, unknown>) {
+  const DETAIL_URL = "/api/appointments/apt-1";
+
+  function smsMode(data: Record<string, unknown>, detail?: Record<string, unknown>) {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) =>
-        url === "/api/salon/sms-mode"
-          ? { ok: true, json: async () => ({ success: true, data }) }
-          : { ok: false, json: async () => ({}) }
-      )
+      vi.fn(async (url: string) => {
+        if (url === "/api/salon/sms-mode") return { ok: true, json: async () => ({ success: true, data }) };
+        if (url === DETAIL_URL && detail) return { ok: true, json: async () => ({ success: true, data: detail }) };
+        return { ok: false, json: async () => ({}) };
+      })
     );
+  }
+
+  function smsToastPhone(): unknown {
+    const [, options] = vi.mocked(h.toast).mock.calls[0]!;
+    return (options as { description: { props: { phone: unknown } } }).description.props.phone;
   }
 
   async function confirmWithSms(newEmployeeId = "emp-2") {
@@ -161,6 +171,25 @@ describe("useCalendarData — SMS z telefonu salonu po przeniesieniu", () => {
     expect(options).toMatchObject({ id: "sms-from-phone" });
   });
 
+  it("tryb phone → numer klienta ze szczegółów wizyty, nie z listy", async () => {
+    smsMode(PHONE_MODE, { client: { firstName: "Anna", phone: "+48 000 600 701" }, guestName: null, guestPhone: null });
+    respond({ success: true });
+    await confirmWithSms();
+
+    expect(fetch).toHaveBeenCalledWith(DETAIL_URL);
+    expect(h.toast).toHaveBeenCalledTimes(1);
+    expect(smsToastPhone()).toBe("+48 000 600 701");
+  });
+
+  it("szczegóły wizyty niedostępne → komunikat zostaje, bez numeru (samo kopiowanie)", async () => {
+    smsMode(PHONE_MODE);
+    respond({ success: true });
+    await confirmWithSms();
+
+    expect(h.toast).toHaveBeenCalledTimes(1);
+    expect(smsToastPhone()).toBeNull();
+  });
+
   it("pracownik: przeniesienie do siebie → komunikat; do kogoś innego → bez komunikatu", async () => {
     smsMode({ ...PHONE_MODE, restrictToEmployeeId: "emp-2" });
     respond({ success: true });
@@ -170,14 +199,18 @@ describe("useCalendarData — SMS z telefonu salonu po przeniesieniu", () => {
     vi.mocked(h.toast).mockClear();
     await confirmWithSms("emp-3");
     expect(h.toast).not.toHaveBeenCalled();
+    // Cudza wizyta po przeniesieniu: szczegółów nie czytamy (trasa i tak dałaby 404).
+    const detailCalls = vi.mocked(fetch).mock.calls.filter(([url]) => url === DETAIL_URL);
+    expect(detailCalls).toHaveLength(1);
   });
 
-  it("tryb off → bez komunikatu SMS", async () => {
+  it("tryb off → bez komunikatu SMS i bez odczytu szczegółów wizyty", async () => {
     smsMode({ smsMode: "off" });
     respond({ success: true });
     await confirmWithSms();
     expect(h.toast.success).toHaveBeenCalledTimes(1);
     expect(h.toast).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith(DETAIL_URL);
   });
 
   it("błąd zapisu → bez komunikatu SMS", async () => {

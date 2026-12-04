@@ -56,15 +56,29 @@ export interface Appointment {
   depositPaid: boolean;
   /** Rabat z kodu promocyjnego (numeric jako tekst); lista wizyt zwraca go z wierszem. */
   discountAmount?: string | null;
-  /** Gość bez konta (rezerwacja bez kartoteki klienta); lista wizyt zwraca go z wierszem. */
+  /**
+   * Gość bez konta (rezerwacja bez kartoteki klienta). Lista wizyt zwraca samo
+   * imię; telefon i e-mail gościa są tylko w szczegółach wizyty (/api/appointments/[id]).
+   */
   guestName?: string | null;
-  guestPhone?: string | null;
   createdAt: Date;
   updatedAt: Date;
-  client?: Client | null;
-  employee?: Employee | null;
-  service?: Service | null;
+  client?: AppointmentListClient | null;
+  employee?: AppointmentListEmployee | null;
+  service?: AppointmentListService | null;
 }
+
+/**
+ * Pola klienta, pracownika i usługi w liście wizyt (GET /api/appointments) —
+ * dokładnie lista kolumn trasy. Bez kontaktów, notatek, urodzin, blokady,
+ * prowizji: tych danych lista nie wysyła.
+ */
+export type AppointmentListClient = Pick<Client, "id" | "firstName" | "lastName" | "allergies" | "preferences">;
+export type AppointmentListEmployee = Pick<Employee, "id" | "firstName" | "lastName" | "color" | "isActive">;
+export type AppointmentListService = Pick<
+  Service,
+  "id" | "name" | "basePrice" | "baseDuration" | "suggestedNextVisitDays"
+>;
 
 export interface CalendarEvent {
   id: string;
