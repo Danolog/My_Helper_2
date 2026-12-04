@@ -265,6 +265,13 @@ export const REPLAYED_TEXT = "Zapis udał się już przy poprzedniej próbie, wi
  */
 export const ALL_DUPLICATES_TEXT = "Wszystkie klientki z listy już są w kartotece.";
 
+/**
+ * Wynik bez dodanych, gdy nie same duplikaty i serwer odrzucił wiersze:
+ * łączy nagłówek z kartą, w której przy każdym wierszu stoi powód
+ * (recenzja #699, Mila M-3).
+ */
+export const NONE_SAVED_TEXT = "Nie udało się zapisać żadnej klientki z listy. Powód przy każdym wierszu jest poniżej.";
+
 export function replayedRevertedText(revertedAt: string): string {
   return `Ten import był już zapisany i został cofnięty ${formatImportDate(revertedAt)}. Nic nie dodaliśmy. Jeśli chcesz dodać te klientki, wczytaj listę jeszcze raz.`;
 }
@@ -296,10 +303,10 @@ export function revertConfirmText(added: number): string {
 /** Wynik cofnięcia z liczbami serwera; przy zerze usuniętych bez „usunęliśmy 0” (recenzja #693, Mila U-11). */
 export function revertDoneText(reverted: number, kept: number): string {
   if (reverted === 0 && kept === 1) {
-    return "Nie usunęliśmy żadnej karty: jedyna karta z tego importu ma wizyty albo inne dane i zostaje w kartotece.";
+    return "Nie usunęliśmy żadnej karty: jedna karta z tego importu ma wizyty albo inne dane i zostaje w kartotece.";
   }
   if (reverted === 0 && kept > 1) {
-    return `Nie usunęliśmy żadnej karty: wszystkie (${kept}) mają wizyty albo inne dane i zostają w kartotece.`;
+    return `Nie usunęliśmy żadnej karty: ${clientsCount(kept)} z tego importu ${pluralPl(kept, "ma", "mają", "ma")} wizyty albo inne dane i ${pluralPl(kept, "zostaje", "zostają", "zostaje")} w kartotece.`;
   }
   const base = `Cofnęliśmy import: usunęliśmy ${clientsCountAcc(reverted)}.`;
   if (kept === 0) return base;
@@ -331,7 +338,7 @@ export function revertErrorText(kind: RevertErrorKind, retryAfterSeconds: number
  * twierdzi, gdzie są pozostałe (część mogła zniknąć ręcznie przed cofnięciem);
  * żywy licznik to dług D-U9 (recenzja #697, Leo U-9; brzmienie do akceptacji Mili).
  */
-export const HISTORY_REVERT_PARTIAL_TEXT = "Pozostałych kart z tej paczki cofnięcie nie usunęło.";
+export const HISTORY_REVERT_PARTIAL_TEXT = "Cofnięcie nie usunęło pozostałych kart z tego importu.";
 
 export const HISTORY_ERROR_TEXT = "Nie udało się wczytać historii importów.";
 export const HISTORY_EMPTY_TEXT = "Nie ma jeszcze żadnego importu.";

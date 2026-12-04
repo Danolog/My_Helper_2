@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientImportFlow } from "@/app/dashboard/clients/import/_components/ClientImportFlow";
 import { ImportHistory } from "@/app/dashboard/clients/import/_components/ImportHistory";
+import { ImportPreviewStep, classifyDraft } from "@/app/dashboard/clients/import/_components/ImportPreviewStep";
 import { ImportResultStep } from "@/app/dashboard/clients/import/_components/ImportResultStep";
 import { buildExistingClientKeys } from "@/lib/client-import/normalize";
 import {
@@ -13,6 +14,7 @@ import {
   ALL_DUPLICATES_TEXT,
   HISTORY_REVERT_PARTIAL_TEXT,
   PREVIEW_EMPTY_GROUP_TEXT,
+  NONE_SAVED_TEXT,
   REPLAYED_TEXT,
   REVERT_ERROR_TEXTS,
   SUBMIT_ERROR_TEXTS,
@@ -384,6 +386,41 @@ describe("krok 5 — oświadczenia i zapis", () => {
   });
 });
 
+describe("krok 4 — zakładka startowa przy zmianie listy (recenzja #699, Leo N-1)", () => {
+  const WARN = { rowNumber: 2, firstName: "Ewa", phone: "601 700 800" };
+  const READY = { rowNumber: 3, firstName: "Anna", lastName: "Kowalska", phone: "600 700 800" };
+  const draftOf = (rows: (typeof WARN | typeof READY)[]) => ({ source: "paste" as const, rows, notesMapped: false });
+
+  function ui(rows: (typeof WARN | typeof READY)[]) {
+    const draft = draftOf(rows);
+    return (
+      <ImportPreviewStep
+        draft={draft}
+        classified={classifyDraft(draft, null)}
+        selected={null}
+        onSelectedChange={vi.fn()}
+        onContinue={vi.fn()}
+        onBack={null}
+        onRestart={vi.fn()}
+      />
+    );
+  }
+
+  it("lista się zmienia: zakładka przeskakuje na pierwszą niepustą", () => {
+    const { rerender } = render(ui([WARN]));
+    expect(screen.getByTestId("import-preview-tab-warning")).toHaveAttribute("aria-pressed", "true");
+    rerender(ui([WARN, READY]));
+    expect(screen.getByTestId("import-preview-tab-ready")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("użytkownik sam wybrał zakładkę: zmiana listy jej nie rusza", () => {
+    const { rerender } = render(ui([WARN]));
+    fireEvent.click(screen.getByTestId("import-preview-tab-invalid"));
+    rerender(ui([WARN, READY]));
+    expect(screen.getByTestId("import-preview-tab-invalid")).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 describe("krok 6 — wynik z odpowiedzi serwera", () => {
   function renderResult(result: ImportResult, rowsTotal = 10, rowNumbers = [2, 5, 9], position?: { current: number; total: number }) {
     render(
@@ -457,6 +494,32 @@ describe("krok 6 — wynik z odpowiedzi serwera", () => {
     expect(screen.queryByTestId("import-result-skipped")).not.toBeInTheDocument();
     expect(screen.getByTestId(`import-revert-${IMPORT_ID}`)).toBeInTheDocument();
     expect(screen.queryByText(/Możesz go cofnąć do/)).not.toBeInTheDocument();
+  });
+
+  it("zero dodanych i odrzucone wiersze: zdanie łączące nagłówek z listą powodów (recenzja #699, Mila M-3)", () => {
+    renderResult({ ...base.data, added: 0, duplicates: 0, rejected: 1, rejectedRows: [{ row: 2, code: "missingFirstName" }] }, 2, [2, 3]);
+    expect(screen.getByTestId("import-result-none-saved")).toHaveTextContent(NONE_SAVED_TEXT);
+    expect(screen.getByTestId("import-result-rejected-rows")).toBeInTheDocument();
+  });
+
+  it("zero dodanych, powtórka z rejected > 0 i pustym rejectedRows: bez zdania o powodach poniżej", () => {
+    renderResult({ ...base.data, added: 0, duplicates: 0, rejected: 2, replayed: true, duplicateByName: null, notesSkipped: null, rejectedRows: [] });
+    expect(screen.queryByTestId("import-result-none-saved")).not.toBeInTheDocument();
+  });
+
+  it("powtórka z samymi duplikatami: jedno zdanie (ALL_DUPLICATES_TEXT), bez REPLAYED_TEXT (recenzja #699, Leo N-2)", () => {
+    renderResult({ ...base.data, added: 0, duplicates: 2, replayed: true, duplicateByName: null, notesSkipped: null });
+    expect(screen.getByTestId("import-result-all-duplicates")).toHaveTextContent(ALL_DUPLICATES_TEXT);
+    expect(screen.queryByTestId("import-result-replayed")).not.toBeInTheDocument();
+  });
+
+  it("powtórka → Cofnij → REVERT_EXPIRED: komunikat i brak przycisku (recenzja #699, Leo N-3)", async () => {
+    renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, rejectedRows: [] });
+    fireEvent.click(screen.getByTestId(`import-revert-${IMPORT_ID}`));
+    queue({ status: 409, body: { success: false, code: "REVERT_EXPIRED", error: "x" } });
+    fireEvent.click(screen.getByTestId(`import-revert-confirm-${IMPORT_ID}`));
+    expect(await screen.findByTestId(`import-revert-error-${IMPORT_ID}`)).toHaveTextContent(REVERT_ERROR_TEXTS.REVERT_EXPIRED);
+    expect(screen.queryByTestId(`import-revert-${IMPORT_ID}`)).not.toBeInTheDocument();
   });
 
   it("powtórka z zerem dodanych: bez „Cofnij ten import”", () => {

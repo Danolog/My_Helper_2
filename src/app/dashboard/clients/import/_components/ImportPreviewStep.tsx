@@ -136,7 +136,10 @@ export function ImportPreviewStep({
     return c;
   }, [classified]);
 
-  const [group, setGroup] = useState<PreviewGroup>(() => firstNonEmptyGroup(counts));
+  // Zakładka startowa wynika z liczb, więc przelicza się, gdy lista się zmieni przy otwartym podglądzie
+  // (np. odświeżone klucze); wybór użytkownika ma pierwszeństwo (recenzja #699, Leo N-1).
+  const [chosenGroup, setChosenGroup] = useState<PreviewGroup | null>(null);
+  const group = chosenGroup ?? firstNonEmptyGroup(counts);
   const [limit, setLimit] = useState(PREVIEW_PAGE_SIZE);
   const [query, setQuery] = useState("");
   const selecting = selected !== null;
@@ -198,7 +201,7 @@ export function ImportPreviewStep({
             aria-pressed={group === g}
             data-testid={`import-preview-tab-${g}`}
             onClick={() => {
-              setGroup(g);
+              setChosenGroup(g);
               setLimit(PREVIEW_PAGE_SIZE);
             }}
           >
