@@ -1,8 +1,33 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { Appointment } from "@/types/calendar";
 
 /** Etykieta odnośnika do szczegółów wizyty w okienku (toast) kalendarza. */
 export const APPOINTMENT_DETAILS_LINK_LABEL = "Szczegóły wizyty";
+
+/**
+ * Stałe id okienka wizyty: kolejne stuknięcie wizyty podmienia otwarte okienko
+ * zamiast dokładać następne. Okienko nie zamyka się samo, więc bez stałego id
+ * stos rósłby z każdym stuknięciem, a przyciski starszych okienek dotyczyłyby
+ * innych wizyt niż ostatnio stuknięta.
+ *
+ * Sonner przy istniejącym id SCALA dane ({...stare, ...nowe}), nie zastępuje:
+ * wywołujący wpisują `action` i `cancel` zawsze jawnie (undefined, gdy bez
+ * przycisku), inaczej zostałby przycisk poprzedniej wizyty.
+ */
+export const APPOINTMENT_TOAST_ID = "calendar-appointment";
+
+/**
+ * Kto przychodzi na wizytę, do opisu okienka. Rezerwacja online gościa nie ma
+ * kartoteki klienta (clientId pusty), ale niesie imię z formularza. Kartoteka
+ * ma pierwszeństwo; imię z samych spacji to brak imienia.
+ */
+export function appointmentClientInfo(appointment: Pick<Appointment, "client" | "guestName">): string {
+  const { client } = appointment;
+  if (client) return `Klient: ${client.firstName} ${client.lastName}`;
+  const guestName = appointment.guestName?.trim();
+  return guestName ? `Klient: ${guestName} (gość)` : "Brak przypisanego klienta";
+}
 
 /** Szczegóły wizyty w panelu salonu (m.in. karta „SMS z telefonu salonu”). */
 export function appointmentDetailsHref(appointmentId: string): string {
