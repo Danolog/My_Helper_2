@@ -1,53 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Lightbulb, TrendingUp, Target, BarChart3 } from "lucide-react";
+import { ChevronRight, Lightbulb, TrendingUp } from "lucide-react";
+import { BackLink } from "@/components/dashboard/back-link";
+import { DailyRecommendations } from "@/components/dashboard/daily-recommendations";
+import { WeeklyRecommendations } from "@/components/dashboard/weekly-recommendations";
 import { ProPlanGate } from "@/components/subscription/pro-plan-gate";
-import { Button } from "@/components/ui/button";
+import { AI_RECOMMENDATIONS_TIER } from "@/lib/ai/plan-ai-limits";
 
 function AiRecommendationsContent() {
   return (
-    <div className="container mx-auto p-6">
-      <div className="flex items-center gap-4 mb-6">
-        <Button variant="ghost" size="icon" asChild>
-          <Link href="/dashboard">
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Lightbulb className="h-6 w-6 text-primary" />
+    <div className="container mx-auto min-w-0 p-4 sm:p-6">
+      <div className="mb-6 space-y-2">
+        <BackLink href="/dashboard/ai-assistant" label="Wróć do asystenta AI" />
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <Lightbulb className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
             Rekomendacje AI
           </h1>
           <p className="text-muted-foreground">
-            Inteligentne rekomendacje oparte na danych Twojego salonu
+            Rekomendacje na jutro i plan na przyszły tydzień, na podstawie danych Twojego salonu
           </p>
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <div className="p-6 border rounded-lg space-y-3">
-          <TrendingUp className="h-8 w-8 text-primary" />
-          <h3 className="font-semibold">Analiza trendow</h3>
-          <p className="text-sm text-muted-foreground">
-            Identyfikuj rosnące i malejące trendy w usługach salonu
-          </p>
-        </div>
-        <div className="p-6 border rounded-lg space-y-3">
-          <Target className="h-8 w-8 text-primary" />
-          <h3 className="font-semibold">Optymalizacja cen</h3>
-          <p className="text-sm text-muted-foreground">
-            Sugestie cenowe oparte na popycie i konkurencji
-          </p>
-        </div>
-        <div className="p-6 border rounded-lg space-y-3">
-          <BarChart3 className="h-8 w-8 text-primary" />
-          <h3 className="font-semibold">Prognoza przychodów</h3>
-          <p className="text-sm text-muted-foreground">
-            Przewidywanie przychodów na podstawie historycznych danych
-          </p>
-        </div>
+      <div className="min-w-0" data-testid="ai-recommendations-list">
+        <DailyRecommendations />
+        <WeeklyRecommendations />
       </div>
+
+      <Link
+        href="/dashboard/ai-assistant/trends"
+        className="flex min-h-11 items-center gap-3 rounded-lg border bg-card p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <TrendingUp className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Analiza trendów</span>
+          <span className="block text-sm text-muted-foreground">
+            Rosnące i malejące trendy w usługach salonu
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
     </div>
   );
 }
@@ -56,13 +50,12 @@ export default function AiRecommendationsPage() {
   return (
     <ProPlanGate
       featureName="Rekomendacje AI"
-      featureDescription="Sztuczna inteligencja analizuje dane Twojego salonu i generuje rekomendacje, które pomogą Ci zwiększyć przychody."
+      featureDescription="Sztuczna inteligencja analizuje dane Twojego salonu i podpowiada, co przygotować na jutro i na przyszły tydzień."
+      requiredTier={AI_RECOMMENDATIONS_TIER}
       proBenefits={[
-        "Analiza trendów w usługach i przychodach",
-        "Rekomendacje cenowe oparte na danych",
-        "Prognoza przychodów i obciążenia",
-        "Identyfikacja najbardziej dochodowych usług",
-        "Analiza konkurencji w Twojej okolicy",
+        "Rekomendacje na jutro: grafik, klientki, przygotowanie",
+        "Plan na przyszły tydzień: obłożenie i przychód",
+        "Analiza trendów w usługach",
       ]}
     >
       <AiRecommendationsContent />

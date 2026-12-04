@@ -27,7 +27,6 @@ const NEXT_STEP = "podstrona poza zakresem pierwszego kroku — przejdzie na Bac
 const ARROW_LEFT_EXCEPTIONS: Record<string, string> = {
   "src/app/dashboard/ai-assistant/business/page.tsx": NEXT_STEP,
   "src/app/dashboard/ai-assistant/trends/page.tsx": NEXT_STEP,
-  "src/app/dashboard/ai-recommendations/page.tsx": NEXT_STEP,
   "src/app/dashboard/ai-usage/page.tsx": NEXT_STEP,
   "src/app/dashboard/content-generator/page.tsx": NEXT_STEP,
   "src/app/dashboard/content-generator/newsletters/_components/newsletter-header.tsx": NEXT_STEP,
