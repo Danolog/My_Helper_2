@@ -12,6 +12,29 @@ import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clients, appointments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import type { z } from "zod";
+
+// GET lista klientów (kartoteka, wybór klienta w oknach wizyty, rezerwacji
+// i listy oczekujących): jawna lista kolumn — minimalizacja danych (art. 5
+// ust. 1 lit. c i art. 25 RODO). Przeglądarka dostaje tylko to, co czytają
+// te ekrany; nowa kolumna w schemacie nie trafi do listy bez decyzji.
+// Notatki (podgląd w kartotece) i alergie (kartoteka, ostrzeżenie w oknach
+// wizyty) zostają, bo ekrany listy je pokazują. Pełna karta klienta idzie
+// przez /api/clients/[id].
+// Poza listą: salonId, preferences, healthDataConsentAt/By, blockedAt,
+// blockedBy, blockNote, birthday, requireDeposit, depositType, depositValue,
+// updatedAt.
+const LIST_CLIENT_COLUMNS = {
+  id: clients.id,
+  firstName: clients.firstName,
+  lastName: clients.lastName,
+  phone: clients.phone,
+  email: clients.email,
+  notes: clients.notes,
+  allergies: clients.allergies,
+  favoriteEmployeeId: clients.favoriteEmployeeId,
+  createdAt: clients.createdAt,
+};
+
 // GET /api/clients - List clients of the caller's salon with optional filtering
 // (salon is derived from the session — ADR-001 tenant isolation)
 // Supported query params:
@@ -104,10 +127,10 @@ export const GET = withApiHandler(
         conditions.push(isNotNull(clients.allergies));
       }
 
-      // Base query: select all client fields plus the computed lastVisit
+      // Jawne kolumny listy (LIST_CLIENT_COLUMNS) plus wyliczona lastVisit
       return tx
         .select({
-          client: clients,
+          client: LIST_CLIENT_COLUMNS,
           lastVisit: lastVisitSubquery.lastVisit,
         })
         .from(clients)
@@ -118,7 +141,7 @@ export const GET = withApiHandler(
     });
     logger.info(`[Clients API] Query returned ${result.length} rows`);
 
-    // Flatten: spread client fields and attach lastVisit at the top level
+    // Flatten: pola z LIST_CLIENT_COLUMNS i lastVisit na jednym poziomie
     const data = result.map((row) => ({
       ...row.client,
       lastVisit: row.lastVisit ?? null,

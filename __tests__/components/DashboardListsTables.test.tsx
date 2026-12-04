@@ -41,17 +41,14 @@ afterEach(() => {
 
 const CLIENT: Client = {
   id: "c1",
-  salonId: "s1",
   firstName: "Anna",
   lastName: "Kowalska",
   phone: "500100200",
   email: "anna@example.com",
   notes: null,
-  preferences: null,
   allergies: "lateks, orzechy",
   favoriteEmployeeId: null,
   createdAt: "2026-01-10T10:00:00.000Z",
-  updatedAt: "2026-01-10T10:00:00.000Z",
   lastVisit: null,
 };
 

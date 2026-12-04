@@ -3360,6 +3360,23 @@ describe("POST /api/appointments — wyścig odrzucony przez bazę (#171)", () =
     expect(spy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ code }));
     spy.mockRestore();
   });
+
+  it("POST 500: log tylko z nazwą i kodem błędu, bez treści zapytania i danych gościa", async () => {
+    const spy = await spyLoggerError();
+    const error = Object.assign(new Error("Failed query: insert ...\nparams: Jan Kowalski,+48000600999"), {
+      cause: Object.assign(new Error("db"), { code: "23514", constraint_name: "appointments_end_after_start" }),
+    });
+    const { status } = await postRejected(error);
+    expect(status).toBe(500);
+    const calls = spy.mock.calls.filter((c) => c[0] === "[Appointments API] Database error");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![1]).toEqual({ errorName: "Error", errorCode: "23514", code: "23514" });
+    const logged = JSON.stringify(spy.mock.calls);
+    expect(logged).not.toContain("Failed query");
+    expect(logged).not.toContain("+48000600999");
+    expect(logged).not.toContain("Jan Kowalski");
+    spy.mockRestore();
+  });
 });
 
 describe("PUT /api/appointments/[id] — wyścig odrzucony przez bazę (#171)", () => {
@@ -3511,6 +3528,25 @@ describe("POST /api/appointments — forSalon i jawne listy kolumn (#193)", () =
     expect(insertChain.values).toHaveBeenCalledTimes(1);
     expect(mockDbUpdate).toHaveBeenCalledTimes(1);
     expect(mockSendBookingSms).toHaveBeenCalledWith(expect.objectContaining({ salonName: "Salon", salonId: TEST_IDS.SALON_UUID }));
+  });
+
+  it("gość: błąd SMS potwierdzenia → 201, log ostrzeżenia bez treści błędu (numer gościa)", async () => {
+    await asGuest();
+    arrangeFullPath();
+    mockSendBookingSms.mockRejectedValueOnce(new Error("SMS rejected for 123456789 (Jan Kowalski)"));
+    const { logger } = await import("@/lib/logger");
+    const warn = vi.spyOn(logger, "warn");
+
+    const res = await createAppointment(guestRequest({ promoCodeId: PROMO_CODE_UUID }));
+
+    expect(res.status).toBe(201);
+    const calls = warn.mock.calls.filter((c) => c[0] === "[Appointments API] Booking confirmation SMS failed");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![1]).toEqual({ appointmentId: expect.any(String), errorName: "Error" });
+    const logged = JSON.stringify(calls);
+    expect(logged).not.toContain("123456789");
+    expect(logged).not.toContain("Jan Kowalski");
+    warn.mockRestore();
   });
 
   it("każde zapytanie POST ma jawną listę kolumn (select z argumentem, returning z listą)", async () => {

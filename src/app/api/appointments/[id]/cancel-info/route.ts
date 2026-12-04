@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { isForeignAppointment } from "@/lib/appointment-access";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { depositVariantFor } from "@/lib/salon-cancellation";
 import { appointments, clients, depositPayments, employees, services } from "@/lib/schema";
 import { getSalonContext } from "@/lib/salon-context";
@@ -133,7 +134,8 @@ export async function GET(
       },
     });
   } catch (error) {
-    logger.error("[Appointments API] Database error", { error: error });
+    // Tylko nazwa i kod błędu: treść błędu zapytania niesie parametry.
+    logger.error("[Appointments API] Database error", { ...toErrorIdentity(error) });
     return NextResponse.json(
       { success: false, error: "Failed to get cancellation info" },
       { status: 500 }
