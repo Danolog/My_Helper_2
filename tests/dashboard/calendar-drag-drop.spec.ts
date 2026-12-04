@@ -136,9 +136,8 @@ async function dragCardTo(page: Page, card: ReturnType<Page['locator']>, to: { x
   await expect
     .poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents), { message: '<body> przyjmuje mysz' })
     .not.toBe('none');
-  const box = await card.boundingBox();
-  expect(box, 'karta wizyty ma wymiary na ekranie').not.toBeNull();
-  const from = { x: box!.x + 16, y: box!.y + grabY };
+  const box = await boxOf(card, 'karta wizyty');
+  const from = { x: box.x + 16, y: box.y + grabY };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x, from.y + 5, { steps: 2 });
@@ -160,6 +159,21 @@ async function confirmReschedule(page: Page, id: string, newStartHHMM: string, n
   await expect(dialog).toBeHidden();
 }
 
+/**
+ * Wymiary elementu po wyrenderowaniu. Kalendarz po przeniesieniu nie robi aktualizacji
+ * optymistycznej: karta zostaje w starym miejscu do odpowiedzi GET /api/appointments
+ * (fetchAppointments w use-calendar-data.ts), a w widoku tygodnia zmiana dnia przenosi ją
+ * do innej kolumny (nowy element). Między tymi chwilami boundingBox() może dać null.
+ */
+async function boxOf(loc: ReturnType<Page['locator']>, what: string) {
+  await expect(loc, what).toBeVisible();
+  let box: Awaited<ReturnType<typeof loc.boundingBox>> = null;
+  await expect
+    .poll(async () => (box = await loc.boundingBox()) !== null, { message: `${what}: wymiary na ekranie` })
+    .toBe(true);
+  return box!;
+}
+
 /** Karta stoi na slocie: jej górna krawędź = górna krawędź slotu (pozycja z układu, nie tylko tekst). */
 async function expectCardOnSlot(card: ReturnType<Page['locator']>, slot: ReturnType<Page['locator']>) {
   await expect
@@ -168,6 +182,22 @@ async function expectCardOnSlot(card: ReturnType<Page['locator']>, slot: ReturnT
       return c && s ? Math.round(Math.abs(c.y - s.y)) : -1;
     }, { message: 'górna krawędź karty na wysokości docelowego slotu' })
     .toBeLessThanOrEqual(2);
+}
+
+/**
+ * Karta w kolumnie slotu: środek karty poziomo w granicach slotu. W widoku tygodnia sloty
+ * 16:00 środy i czwartku leżą na tej samej wysokości, więc samo expectCardOnSlot przechodzi
+ * od razu na starej karcie w środzie, zanim kalendarz pobierze wizyty po PUT.
+ */
+async function expectCardInSlotColumn(card: ReturnType<Page['locator']>, slot: ReturnType<Page['locator']>, message: string) {
+  await expect
+    .poll(async () => {
+      const [c, s] = await Promise.all([card.boundingBox(), slot.boundingBox()]);
+      if (!c || !s) return false;
+      const mid = c.x + c.width / 2;
+      return mid > s.x && mid < s.x + s.width;
+    }, { message })
+    .toBe(true);
 }
 
 test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
@@ -207,8 +237,8 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
     await expectCardOnSlot(card, slotAt(startIso));
 
     await test.step('o 1 slot — upuszczenie nad samą kartą (60 min = 2 sloty)', async () => {
-      const box = (await card.boundingBox())!;
-      const slotBox = (await slotAt(startIso).boundingBox())!;
+      const box = await boxOf(card, 'karta wizyty');
+      const slotBox = await boxOf(slotAt(startIso), 'slot startu');
       // Punkt upuszczenia leży na przeciąganej karcie, nie na slocie: kolumna liczy slot z wysokości kursora.
       const to = { x: box.x + 16, y: box.y + 10 + slotBox.height };
       const onCard = await page.evaluate(
@@ -226,8 +256,8 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
 
     const midStart = addMinutes(startIso, 3 * SLOT_MINUTES);
     await test.step('o 2 sloty — upuszczenie na wolny slot pod kartą', async () => {
-      const box = (await card.boundingBox())!;
-      const slotBox = (await slotAt(addMinutes(startIso, SLOT_MINUTES)).boundingBox())!;
+      const box = await boxOf(card, 'karta wizyty');
+      const slotBox = await boxOf(slotAt(addMinutes(startIso, SLOT_MINUTES)), 'slot +30 min');
       await dragCardTo(page, card, { x: box.x + 16, y: box.y + 10 + 2 * slotBox.height });
 
       await confirmReschedule(page, id, await hhmm(page, midStart), await hhmm(page, addMinutes(midStart, 60)));
@@ -238,8 +268,8 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
     // Termin liczony z przesunięcia karty, nie z miejsca chwytu (recenzja PR #603, MEDIUM-1)
     const finalStart = addMinutes(midStart, SLOT_MINUTES);
     await test.step('chwyt w dolnej połowie karty: bez ruchu nic, o 1 slot w dół — +30 min', async () => {
-      const box = (await card.boundingBox())!;
-      const slotBox = (await slotAt(midStart).boundingBox())!;
+      const box = await boxOf(card, 'karta wizyty');
+      const slotBox = await boxOf(slotAt(midStart), 'slot +90 min');
       // Drugi slot wizyty 60 min, z dala od dolnej krawędzi karty
       const grabY = slotBox.height + slotBox.height / 2;
       expect(box.height, 'karta wizyty 60 min sięga do drugiego slotu').toBeGreaterThan(grabY);
@@ -299,15 +329,15 @@ test.describe('Kalendarz — przeniesienie wizyty przeciągnięciem', () => {
     await expect(targetSlot, 'slot czwartku 16:00 w siatce tygodnia').toHaveCount(1);
     await expectCardOnSlot(card, sourceSlot);
 
-    const t = (await targetSlot.boundingBox())!;
+    await expectCardInSlotColumn(card, sourceSlot, 'przed przeciągnięciem karta w kolumnie środy');
+
+    const t = await boxOf(targetSlot, 'slot czwartku 16:00');
     await dragCardTo(page, card, { x: t.x + t.width / 2, y: t.y + 10 });
 
     await confirmReschedule(page, id, await hhmm(page, targetIso), await hhmm(page, addMinutes(targetIso, 60)));
+    // Najpierw kolumna (dzień), potem wysokość (godzina): sama wysokość zgadza się już na starej karcie w środzie.
+    await expectCardInSlotColumn(card, targetSlot, 'karta w kolumnie czwartku');
     await expectCardOnSlot(card, targetSlot);
-    // Karta w kolumnie czwartku: poziomo w granicach slotu docelowego
-    const c = (await card.boundingBox())!;
-    expect(c.x + c.width / 2, 'karta w kolumnie czwartku').toBeGreaterThan(t.x);
-    expect(c.x + c.width / 2, 'karta w kolumnie czwartku').toBeLessThan(t.x + t.width);
 
     const saved = await getAppointment(page, id);
     expect(new Date(saved.startTime).toISOString()).toBe(targetIso);
