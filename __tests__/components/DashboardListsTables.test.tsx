@@ -220,6 +220,62 @@ describe("ServicesTab", () => {
   });
 });
 
+describe("ServicesTab: usługa, której nikt nie wykonuje", () => {
+  const WARNING = "Tej usługi nikt nie wykonuje — klientki nie mogą jej zarezerwować";
+  const ASSIGN_HREF = "/dashboard/services/sv1#przypisani-pracownicy";
+
+  function renderWith(service: Service) {
+    render(
+      <ServicesTab
+        services={[service]}
+        categories={[]}
+        groupedServices={[]}
+        loading={false}
+        fetchError={null}
+        onRetry={vi.fn()}
+        onOpenAddDialog={vi.fn()}
+        onAssignCategory={vi.fn()}
+        onDeleteService={vi.fn()}
+      />,
+    );
+  }
+
+  it("komputer: ostrzeżenie w wierszu z linkiem do przypisania pracowników", () => {
+    mockViewport(false);
+    renderWith({ ...SERVICE, assignedEmployeeCount: 0 });
+
+    const row = screen.getByTestId("service-card-sv1");
+    const warning = within(row).getByTestId("unassigned-service-warning-sv1");
+    expect(warning).toHaveTextContent(WARNING);
+    expect(within(warning).getByRole("link", { name: "Przypisz pracownika" })).toHaveAttribute(
+      "href",
+      ASSIGN_HREF,
+    );
+  });
+
+  it("telefon: ostrzeżenie na karcie, link nie uruchamia nawigacji karty", async () => {
+    mockViewport(true);
+    renderWith({ ...SERVICE, assignedEmployeeCount: 0 });
+
+    const link = within(screen.getByTestId("unassigned-service-warning-sv1")).getByRole("link", {
+      name: "Przypisz pracownika",
+    });
+    expect(link).toHaveAttribute("href", ASSIGN_HREF);
+    await userEvent.click(link);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["usługa z przypisanym pracownikiem", { assignedEmployeeCount: 1 }],
+    ["nieaktywna usługa bez pracowników", { assignedEmployeeCount: 0, isActive: false }],
+    ["brak licznika w odpowiedzi", {}],
+  ])("bez ostrzeżenia: %s", (_label, overrides) => {
+    mockViewport(false);
+    renderWith({ ...SERVICE, ...overrides });
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+});
+
 const PRODUCT: Product = {
   id: "p1",
   salonId: "s1",

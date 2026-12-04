@@ -146,6 +146,9 @@ const priceField = (fieldName: string) =>
 // API Schemas
 // ==========================================
 
+/** Górny limit jawnych przypisań pracowników w żądaniu utworzenia usługi. */
+const MAX_SERVICE_EMPLOYEE_IDS = 100;
+
 export const createServiceSchema = z.object({
   salonId: requiredString("Salon ID"),
   categoryId: z.string().nullable().optional(),
@@ -153,6 +156,12 @@ export const createServiceSchema = z.object({
   description: z.string().nullable().optional(),
   basePrice: priceField("Cena"),
   baseDuration: positiveNumberField("Czas trwania"),
+  // Jawne przypisania pracowników. Podane (także puste) wyłączają automatyczne
+  // przypisanie do jedynego pracownika salonu.
+  employeeIds: z
+    .array(z.string().uuid("Nieprawidłowy identyfikator pracownika"))
+    .max(MAX_SERVICE_EMPLOYEE_IDS, "Za dużo pracowników")
+    .optional(),
 });
 
 export const createClientSchema = z.object({

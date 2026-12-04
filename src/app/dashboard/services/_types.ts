@@ -18,6 +18,8 @@ export interface Service {
   createdAt: string;
   updatedAt: string;
   category: ServiceCategory | null;
+  /** Liczba aktywnych pracowników przypisanych do usługi (GET /api/services). */
+  assignedEmployeeCount?: number;
 }
 
 /** Grouped services by category, used in the services tab view */

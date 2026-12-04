@@ -8,6 +8,11 @@ import { getSalonContext, requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  NON_PROVIDER_ROLES,
+  assignUnstaffedServicesToEmployee,
+  findSoleActiveProviderId,
+} from "@/lib/server/service-assignments";
 import type { z } from "zod";
 // Predefined palette of distinct colors for employees
 const EMPLOYEE_COLORS = [
@@ -152,24 +157,42 @@ export const POST = withApiHandler(
     const employeeColor = color || await getNextAvailableColor(salonId);
 
     logger.info(`[Employees API] Creating employee in salon ${salonId} with color ${employeeColor}`);
-    const [newEmployee] = await forSalon(salonId).raw((tx) =>
-      tx
-      .insert(employees)
-      .values({
-        salonId,
-        firstName,
-        lastName,
-        phone: phone || null,
-        email: email || null,
-        photoUrl: photoUrl || null,
-        role: role || "employee",
-        color: employeeColor,
-        isActive: true,
-      })
-      .returning()
-    );
+    const { newEmployee, autoAssignedServices } = await forSalon(salonId).raw(async (tx) => {
+      const [newEmployee] = await tx
+        .insert(employees)
+        .values({
+          salonId,
+          firstName,
+          lastName,
+          phone: phone || null,
+          email: email || null,
+          photoUrl: photoUrl || null,
+          role: role || "employee",
+          color: employeeColor,
+          isActive: true,
+        })
+        .returning();
 
-    logger.info(`[Employees API] Created employee with id: ${newEmployee?.id}`);
+      // Pierwsza osoba wykonująca usługi przejmuje usługi bez przypisań —
+      // inaczej salon, który dodał usługi przed pracownikiem, ma je niewidoczne
+      // w rezerwacji online. Recepcja nie wykonuje usług, więc jej nie dotyczy.
+      let autoAssignedServices = 0;
+      if (newEmployee && !NON_PROVIDER_ROLES.includes(newEmployee.role ?? "")) {
+        const soleProviderId = await findSoleActiveProviderId(tx, salonId);
+        if (soleProviderId === newEmployee.id) {
+          autoAssignedServices = await assignUnstaffedServicesToEmployee(
+            tx,
+            salonId,
+            newEmployee.id
+          );
+        }
+      }
+      return { newEmployee, autoAssignedServices };
+    });
+
+    logger.info(`[Employees API] Created employee with id: ${newEmployee?.id}`, {
+      autoAssignedServices,
+    });
 
     return NextResponse.json({
       success: true,

@@ -58,6 +58,8 @@ vi.mock("@/lib/schema", () => {
     services: createTable("services"),
     serviceCategories: createTable("serviceCategories"),
     serviceVariants: createTable("serviceVariants"),
+    employees: createTable("employees"),
+    employeeServices: createTable("employeeServices"),
   };
 });
 
@@ -71,6 +73,10 @@ vi.mock("drizzle-orm", () => {
     // `and` is required since the P0-A tenant-isolation fix scopes the [id]
     // queries with `and(eq(id), eq(salonId))`. Without it the route throws -> 500.
     and: vi.fn((...args: unknown[]) => ({ type: "and", args })),
+    ne: vi.fn((...args: unknown[]) => ({ type: "ne", args })),
+    inArray: vi.fn((...args: unknown[]) => ({ type: "inArray", args })),
+    notInArray: vi.fn((...args: unknown[]) => ({ type: "notInArray", args })),
+    isNull: vi.fn((...args: unknown[]) => ({ type: "isNull", args })),
     sql,
   };
 });
@@ -117,8 +123,8 @@ vi.mock("@/lib/get-user-salon", () => ({
 function chainMock(result: unknown[] = []) {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {};
   const methods = [
-    "select", "from", "where", "leftJoin",
-    "limit", "orderBy",
+    "select", "from", "where", "leftJoin", "innerJoin",
+    "limit", "orderBy", "groupBy",
     "insert", "values", "update", "set", "delete",
     "returning",
   ];
@@ -226,6 +232,8 @@ describe("POST /api/services", () => {
   it("should return 201 when creating a valid service", async () => {
     const newService = makeService();
     mockDbInsert.mockReturnValue(chainMock([newService]));
+    // Zapytanie o jedynego pracownika salonu: brak pracowników => bez przypisania.
+    mockDbSelect.mockReturnValue(chainMock([]));
 
     const request = createMockRequest("http://localhost:3000/api/services", {
       method: "POST",

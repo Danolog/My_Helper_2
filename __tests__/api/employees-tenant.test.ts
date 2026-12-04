@@ -86,3 +86,76 @@ describe("POST /api/employees — izolacja salonu", () => {
     expect(res.status).toBe(401);
   });
 });
+
+// Salon, który dodał usługi przed pierwszym pracownikiem, miał je niewidoczne
+// w rezerwacji online. Pierwsza osoba wykonująca usługi przejmuje usługi bez
+// przypisań; kolejni pracownicy i recepcja niczego nie zmieniają.
+describe("POST /api/employees — usługi bez przypisań", () => {
+  const NEW_EMPLOYEE = { id: "e-new", salonId: SALON_A, role: "employee" };
+
+  beforeEach(() => {
+    m.reset();
+    m.asOwnerOf(SALON_A);
+  });
+
+  it("pierwszy pracownik => przejmuje wszystkie usługi bez przypisań", async () => {
+    m.txRows.push(
+      [], // kolory istniejących pracowników
+      [NEW_EMPLOYEE],
+      [{ id: "e-new" }], // jedyny aktywny wykonawca to nowa osoba
+      [{ id: "s-1" }, { id: "s-2" }], // usługi bez przypisań
+    );
+
+    const res = await create(employee(SALON_A));
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues).toEqual([
+      expect.objectContaining({ salonId: SALON_A, firstName: "Anna" }),
+      [
+        { employeeId: "e-new", serviceId: "s-1" },
+        { employeeId: "e-new", serviceId: "s-2" },
+      ],
+    ]);
+    expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
+  });
+
+  it("pierwszy pracownik, wszystkie usługi przypisane => bez dodatkowego zapisu", async () => {
+    m.txRows.push([], [NEW_EMPLOYEE], [{ id: "e-new" }], []);
+
+    const res = await create(employee(SALON_A));
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues).toHaveLength(1);
+  });
+
+  it("kolejny pracownik => usługi bez zmian", async () => {
+    m.txRows.push([], [NEW_EMPLOYEE], [{ id: "e-old" }, { id: "e-new" }], [{ id: "s-1" }]);
+
+    const res = await create(employee(SALON_A));
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues).toHaveLength(1);
+    // Zapytanie o usługi bez przypisań w ogóle nie poszło.
+    expect(m.txRows).toEqual([[{ id: "s-1" }]]);
+  });
+
+  it("recepcja => bez przypisań i bez zapytania o wykonawców", async () => {
+    m.txRows.push([], [{ ...NEW_EMPLOYEE, role: "receptionist" }], [{ id: "e-new" }], [{ id: "s-1" }]);
+
+    const res = await create({ ...employee(SALON_A), role: "receptionist" });
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues).toHaveLength(1);
+    expect(m.txRows).toHaveLength(2);
+  });
+
+  it('recepcja zapisana jako "reception" (formularz) => bez przypisań i bez zapytania o wykonawców', async () => {
+    m.txRows.push([], [{ ...NEW_EMPLOYEE, role: "reception" }], [{ id: "e-new" }], [{ id: "s-1" }]);
+
+    const res = await create({ ...employee(SALON_A), role: "reception" });
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues).toHaveLength(1);
+    expect(m.txRows).toHaveLength(2);
+  });
+});

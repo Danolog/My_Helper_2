@@ -150,6 +150,7 @@ function ServiceDetailPageInner() {
 
       <EmployeeAssignmentCard
         serviceId={serviceId}
+        serviceIsActive={service.isActive}
         allEmployees={allEmployees}
         assignedEmployeeIds={assignedEmployeeIds}
         setAssignedEmployeeIds={setAssignedEmployeeIds}

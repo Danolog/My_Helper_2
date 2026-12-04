@@ -13,6 +13,11 @@ import {
 } from "@/components/ui/select";
 import { NO_CATEGORY } from "../_types";
 import type { Service, ServiceCategory } from "../_types";
+import {
+  UnassignedServiceWarning,
+  employeeAssignmentHref,
+  isServiceUnstaffed,
+} from "./unassigned-service-warning";
 
 /** Format a price string to two decimal places */
 export function formatPrice(price: string): string {
@@ -112,6 +117,13 @@ export function ServiceCard({
               {formatDuration(service.baseDuration)}
             </span>
           </div>
+          {isServiceUnstaffed(service) && (
+            <UnassignedServiceWarning
+              href={employeeAssignmentHref(service.id)}
+              className="mt-2"
+              testId={`unassigned-service-warning-${service.id}`}
+            />
+          )}
         </div>
         <div className="flex items-center gap-1">
           {/* Category quick-assign dropdown */}

@@ -53,6 +53,8 @@ vi.mock("@/lib/schema", () => {
     });
   return {
     employees: createTable("employees"),
+    employeeServices: createTable("employeeServices"),
+    services: createTable("services"),
   };
 });
 
@@ -64,6 +66,10 @@ vi.mock("drizzle-orm", () => {
   return {
     eq: vi.fn((...args: unknown[]) => ({ type: "eq", args })),
     and: vi.fn((...args: unknown[]) => ({ type: "and", args })),
+    ne: vi.fn((...args: unknown[]) => ({ type: "ne", args })),
+    inArray: vi.fn((...args: unknown[]) => ({ type: "inArray", args })),
+    notInArray: vi.fn((...args: unknown[]) => ({ type: "notInArray", args })),
+    isNull: vi.fn((...args: unknown[]) => ({ type: "isNull", args })),
     sql,
   };
 });
