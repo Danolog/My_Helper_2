@@ -148,4 +148,14 @@ describe("POST /api/employees — usługi bez przypisań", () => {
     expect(m.insertedValues).toHaveLength(1);
     expect(m.txRows).toHaveLength(2);
   });
+
+  it('recepcja zapisana jako "reception" (formularz) => bez przypisań i bez zapytania o wykonawców', async () => {
+    m.txRows.push([], [{ ...NEW_EMPLOYEE, role: "reception" }], [{ id: "e-new" }], [{ id: "s-1" }]);
+
+    const res = await create({ ...employee(SALON_A), role: "reception" });
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues).toHaveLength(1);
+    expect(m.txRows).toHaveLength(2);
+  });
 });

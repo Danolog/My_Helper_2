@@ -14,15 +14,19 @@
  * Funkcje działają na transakcji z forSalon(salonId).raw(...), żeby zapis
  * usługi/pracownika i przypisania był atomowy i szedł pod RLS salonu.
  */
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { employeeServices, employees, services } from "@/lib/schema";
 import type { forSalon } from "@/lib/server/repository";
 
 /** Transakcja przekazywana przez forSalon(salonId).raw(...). */
 export type SalonTx = Parameters<Parameters<ReturnType<typeof forSalon>["raw"]>[0]>[0];
 
-/** Rola pracownika, który nie wykonuje usług (nie jest „wykonawcą”). */
-export const NON_PROVIDER_ROLE = "receptionist";
+/**
+ * Role pracowników, którzy nie wykonują usług (nie są „wykonawcą”). Formularz
+ * „Dodaj pracownika” zapisuje recepcję jako "reception", starsze dane jako
+ * "receptionist" — kod musi znać obie wartości.
+ */
+export const NON_PROVIDER_ROLES: readonly string[] = ["receptionist", "reception"];
 
 /**
  * Id jedynego aktywnego pracownika wykonującego usługi albo null, gdy takich
@@ -39,7 +43,7 @@ export async function findSoleActiveProviderId(
       and(
         eq(employees.salonId, salonId),
         eq(employees.isActive, true),
-        ne(employees.role, NON_PROVIDER_ROLE)
+        notInArray(employees.role, [...NON_PROVIDER_ROLES])
       )
     )
     .limit(2);

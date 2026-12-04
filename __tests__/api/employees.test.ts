@@ -68,6 +68,7 @@ vi.mock("drizzle-orm", () => {
     and: vi.fn((...args: unknown[]) => ({ type: "and", args })),
     ne: vi.fn((...args: unknown[]) => ({ type: "ne", args })),
     inArray: vi.fn((...args: unknown[]) => ({ type: "inArray", args })),
+    notInArray: vi.fn((...args: unknown[]) => ({ type: "notInArray", args })),
     isNull: vi.fn((...args: unknown[]) => ({ type: "isNull", args })),
     sql,
   };

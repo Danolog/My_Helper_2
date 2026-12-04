@@ -9,7 +9,7 @@ import { requireWritableSalon } from "@/lib/salon-write-access";
 import { employees } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
-  NON_PROVIDER_ROLE,
+  NON_PROVIDER_ROLES,
   assignUnstaffedServicesToEmployee,
   findSoleActiveProviderId,
 } from "@/lib/server/service-assignments";
@@ -177,7 +177,7 @@ export const POST = withApiHandler(
       // inaczej salon, który dodał usługi przed pracownikiem, ma je niewidoczne
       // w rezerwacji online. Recepcja nie wykonuje usług, więc jej nie dotyczy.
       let autoAssignedServices = 0;
-      if (newEmployee && newEmployee.role !== NON_PROVIDER_ROLE) {
+      if (newEmployee && !NON_PROVIDER_ROLES.includes(newEmployee.role ?? "")) {
         const soleProviderId = await findSoleActiveProviderId(tx, salonId);
         if (soleProviderId === newEmployee.id) {
           autoAssignedServices = await assignUnstaffedServicesToEmployee(

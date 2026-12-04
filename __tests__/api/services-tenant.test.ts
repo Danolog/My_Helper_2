@@ -208,6 +208,19 @@ describe("POST /api/services — przypisanie pracowników", () => {
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
   });
 
+  it('stylistka i recepcja "reception" => usługa trafia do stylistki', async () => {
+    // Zapytanie o wykonawców wyklucza recepcję (osobny test niżej), więc baza
+    // zwraca samą stylistkę.
+    m.txRows.push([NEW_SERVICE], [{ id: EMP_1 }]);
+
+    const res = await create(service(SALON_A));
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(m.insertedValues[1]).toEqual([{ employeeId: EMP_1, serviceId: "s-new" }]);
+    expect(body.data.assignedEmployeeIds).toEqual([EMP_1]);
+  });
+
   it("brak aktywnych pracowników => usługa bez przypisań", async () => {
     m.txRows.push([NEW_SERVICE], []);
 
