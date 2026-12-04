@@ -54,6 +54,12 @@ vi.mock("@/lib/salon-context", () => ({
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
+// Trasy importu odpowiadają 404 MODULE_DISABLED przy wyłączonej fladze;
+// dowody na bazie dotyczą tras przy włączonej.
+vi.mock("@/lib/features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features")>();
+  return { ...actual, isClientImportEnabled: () => true };
+});
 
 const RUN = randomUUID().slice(0, 8);
 const KEYS = ["a", "b", "c", "d", "e"] as const;

@@ -5,6 +5,7 @@ import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
+import { clientImportDisabledResponse } from "@/lib/server/frozen-guard";
 import {
   CLIENT_LIMIT_CODE,
   DPA_REQUIRED_CODE,
@@ -56,6 +57,9 @@ function dpaRequired() {
 }
 
 export async function POST(request: Request) {
+  const disabled = clientImportDisabledResponse();
+  if (disabled) return disabled;
+
   let salonId: string | undefined;
   try {
     const guard = await requireSalonStaff(OWNER_ONLY);

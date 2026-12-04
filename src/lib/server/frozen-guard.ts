@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   MODULE_DISABLED_CODE,
   MODULE_DISABLED_MESSAGE,
+  isClientImportEnabled,
   isModuleFrozen,
   isPromotionTypeFrozen,
   type ModuleKey,
@@ -32,6 +33,19 @@ export function moduleDisabledResponse(): NextResponse {
     { success: false, code: MODULE_DISABLED_CODE, error: MODULE_DISABLED_MESSAGE },
     { status: 404 }
   );
+}
+
+/**
+ * Bramka tras importu klientek (`/api/clients/import*`, `/api/clients/imports*`):
+ * przy wyłączonej fladze `isClientImportEnabled()` ta sama odpowiedź co moduł
+ * zamrożony — 404 `MODULE_DISABLED`. Trasa woła ją jako pierwszą instrukcję
+ * handlera, przed sesją, bazą i treścią żądania, więc wyłączony import nie
+ * zdradza, że trasa istnieje (decyzja Ethana 2026-12-04, warunek 6). Pilnuje
+ * `__tests__/lint/client-import-flag-guard.test.ts`.
+ */
+export function clientImportDisabledResponse(): NextResponse | null {
+  if (isClientImportEnabled()) return null;
+  return moduleDisabledResponse();
 }
 
 /** Kod błędu dla próby utworzenia albo zmiany promocji na typ zamrożony. */

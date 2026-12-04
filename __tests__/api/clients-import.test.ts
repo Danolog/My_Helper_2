@@ -57,6 +57,12 @@ vi.mock("@/lib/db", () => ({ db: h.db }));
 vi.mock("@/lib/server/system/db-system", () => ({ dbSystem: h.m.dbSystem }));
 vi.mock("@/lib/temporary-access", () => ({ hasTemporaryAccess: h.m.hasTemporaryAccess }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+// Trasy importu odpowiadają 404 MODULE_DISABLED przy wyłączonej fladze
+// (clients-import-flag-gate.test.ts); kontrakt tras sprawdzamy przy włączonej.
+vi.mock("@/lib/features", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/features")>();
+  return { ...actual, isClientImportEnabled: () => true };
+});
 
 const { m } = h;
 const REQUEST_ID = "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f";
