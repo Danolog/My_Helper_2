@@ -1,9 +1,11 @@
 /**
  * Szablony SMS transakcyjnych z src/lib/sms.ts: treść przekazana dostawcy
  * zawiera wyłącznie informację o wizycie / płatności — bez adresu URL i bez
- * wezwania do rezerwacji, także przy wrogiej nazwie salonu. Imię klienta
- * z adresem, cyfrą albo ponad limit jest pomijane (treść bez powitania), a nazwa
- * usługi i pracownika wyglądająca na adres — opuszczana; treść zostaje
+ * wezwania do rezerwacji, także przy wrogiej nazwie salonu. Cała treść
+ * w podstawowej tabeli GSM-7 (bez ogonków). Nazwa usługi i pracownika nie
+ * trafia do treści, nawet gdy wołający ją poda (nazwa zabiegu może zdradzać
+ * stan zdrowia). Salon jako „w salonie "<nazwa>"”. Imię klienta z adresem,
+ * cyfrą albo ponad limit jest pomijane (treść bez powitania); treść zostaje
  * gramatyczna przy pustych polach.
  *
  * Lista szablonów jest zamknięta względem eksportów sms.ts: każdy eksport
@@ -209,6 +211,8 @@ describe("szablony SMS transakcyjnych: bez linku i bez wezwania do rezerwacji", 
       expect(message).not.toContain("/book");
       expect(message).not.toContain(SALON_ID);
       expect(message).not.toMatch(/zarezerwuj/i);
+      // Usługa i pracownik podane w parametrach nie trafiają do treści.
+      expect(message).not.toMatch(/Strzyz|Anna Nowak/);
     }
   );
 });
@@ -243,7 +247,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
   it("pełna treść: numer, kwota z dwoma miejscami, tytuł, data w strefie Warszawy, salon", () => {
     const message = sms.buildBlikDepositBookingSms(params());
     expect(message).toBe(
-      'Rezerwacja przyjeta: Jan Testowy, "Strzyzenie" u Lucja Nowak w Salon Uroda 15 stycznia o 14:00. ' +
+      'Rezerwacja przyjeta: Jan Testowy, wizyta w salonie "Salon Uroda" 15 stycznia o 14:00. ' +
         `Wplac zadatek 50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}. Salon potwierdzi wplate.`
     );
     expect(gsm7Parts(message)).toBe(2);
@@ -281,24 +285,37 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     ["adres w nazwie", "Salon www.uroda-ania.pl"],
   ])("nazwa salonu: %s → treść bez fragmentu salonu", (_n, salonName) => {
     const message = sms.buildBlikDepositBookingSms(params({ salonName }));
-    expect(message).toContain('"Strzyzenie" u Lucja Nowak 15 stycznia o 14:00.');
+    expect(message).toBe(
+      "Rezerwacja przyjeta: Jan Testowy, wizyta 15 stycznia o 14:00. " +
+        `Wplac zadatek 50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}. Salon potwierdzi wplate.`
+    );
     expect(message).not.toMatch(/ w /);
     expect(message).not.toMatch(/uroda/i);
   });
 
-  it("nazwa usługi wyglądająca na adres → „wizyta”; numer, kwota i tytuł zostają", () => {
-    const message = sms.buildBlikDepositBookingSms(params({ serviceName: "www.promo.pl" }));
-    expect(message).toContain('"wizyta"');
+  it.each([
+    ["zwykłe", { serviceName: "Strzyżenie", employeeName: "Łucja Nowak" }],
+    ["wyglądające na adres", { serviceName: "www.promo.pl", employeeName: "Anna www.oplaty-salon.pl" }],
+    ["ponad limit", { serviceName: "Botoks " + "x".repeat(60), employeeName: "Anna " + "x".repeat(60) }],
+    ["puste", { serviceName: "", employeeName: "" }],
+  ])("usługa i pracownik (%s) nie trafiają do treści; numer, kwota i tytuł zostają", (_n, patch) => {
+    const message = sms.buildBlikDepositBookingSms(params(patch));
+    expect(message).toBe(sms.buildBlikDepositBookingSms(params({ serviceName: "", employeeName: "" })));
+    expect(message).not.toMatch(/Strzyz|Lucja|Nowak|Botoks|promo|oplat|xxx/i);
+    expect(message).not.toMatch(/ u /);
+    expect(message).toContain('Jan Testowy, wizyta w salonie "Salon Uroda" 15 stycznia o 14:00.');
     expect(message).toContain(`50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}.`);
   });
 
   it("puste imię klienta → bez powitania", () => {
-    expect(sms.buildBlikDepositBookingSms(params({ clientName: "" }))).toMatch(/^Rezerwacja przyjeta: "Strzyzenie"/);
+    expect(sms.buildBlikDepositBookingSms(params({ clientName: "" }))).toMatch(
+      /^Rezerwacja przyjeta: wizyta w salonie "Salon Uroda" 15 stycznia o 14:00\. /
+    );
   });
 
   /** Pełna treść bez powitania — imię pominięte, reszta bez zmian. */
   const WITHOUT_GREETING =
-    'Rezerwacja przyjeta: "Strzyzenie" u Lucja Nowak w Salon Uroda 15 stycznia o 14:00. ' +
+    'Rezerwacja przyjeta: wizyta w salonie "Salon Uroda" 15 stycznia o 14:00. ' +
     `Wplac zadatek 50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}. Salon potwierdzi wplate.`;
 
   it.each([
@@ -336,7 +353,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     const atLimit = "Aleksandra Wisniewska-Kowalska";
     expect(atLimit).toHaveLength(30);
     expect(sms.buildBlikDepositBookingSms(params({ clientName: atLimit }))).toContain(
-      `Rezerwacja przyjeta: ${atLimit}, "Strzyzenie"`
+      `Rezerwacja przyjeta: ${atLimit}, wizyta w salonie`
     );
 
     const overLimit = `${atLimit}a`;
@@ -345,7 +362,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
 
   it("limit liczony po oczyszczeniu: emoji i znaki sterujące nie wliczają się", () => {
     const message = sms.buildBlikDepositBookingSms(params({ clientName: `💅💅💅 Aleksandra Wisniewska-Kowalska\n` }));
-    expect(message).toContain('Rezerwacja przyjeta: Aleksandra Wisniewska-Kowalska, "Strzyzenie"');
+    expect(message).toContain("Rezerwacja przyjeta: Aleksandra Wisniewska-Kowalska, wizyta w salonie");
   });
 
   it.each([
@@ -354,7 +371,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     ["  Anna  ", "Anna"],
   ])("zwykłe imię %j → %j w powitaniu", (clientName, expected) => {
     expect(sms.buildBlikDepositBookingSms(params({ clientName }))).toContain(
-      `Rezerwacja przyjeta: ${expected}, "Strzyzenie"`
+      `Rezerwacja przyjeta: ${expected}, wizyta w salonie`
     );
   });
 
@@ -385,24 +402,25 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     ["www.", "Anna www.oplaty-salon.pl"],
     ["domena", "Anna.com"],
     ["https://", "https://oplata.example/zadatek"],
-  ])("nazwa pracownika wyglądająca na adres (%s) → bez fragmentu „u …”", (_n, employeeName) => {
+  ])("nazwa pracownika wyglądająca na adres (%s) → nie trafia do treści", (_n, employeeName) => {
     const message = sms.buildBlikDepositBookingSms(params({ employeeName }));
-    expect(message).toContain('Rezerwacja przyjeta: Jan Testowy, "Strzyzenie" w Salon Uroda 15 stycznia o 14:00.');
-    expect(message).not.toMatch(/ u /);
+    expect(message).toContain('Rezerwacja przyjeta: Jan Testowy, wizyta w salonie "Salon Uroda" 15 stycznia o 14:00.');
+    expect(message).not.toMatch(/ u |oplat|Anna|\.com/i);
     expect(message).toContain(`na telefon ${BLIK_PHONE}, tytul: ${TITLE}.`);
   });
 
-  it("nazwa pracownika ponad limit → skrócona do 40 znaków z „...”", () => {
-    const message = sms.buildBlikDepositBookingSms(params({ employeeName: "Anna " + "x".repeat(60) }));
-    expect(message).toContain(` u Anna ${"x".repeat(32)}... w Salon Uroda`);
+  it("numer BLIK i tytuł idą bez zmian (poza oczyszczaniem treści szablonu)", () => {
+    const message = sms.buildBlikDepositBookingSms(params({ title: "Zadatek MH-ÓŻ12" }));
+    expect(message).toContain(`na telefon ${BLIK_PHONE}, tytul: Zadatek MH-ÓŻ12. Salon potwierdzi wplate.`);
   });
 });
 
 /**
- * Trzy szablony z imieniem klienta, usługą i pracownikiem wysyłane przez
- * sendSms (przypomnienie, potwierdzenie rezerwacji, potwierdzenie płatności).
+ * Trzy szablony z imieniem klienta wysyłane przez sendSms (przypomnienie,
+ * potwierdzenie rezerwacji, potwierdzenie płatności). Wołający przekazują też
+ * usługę i pracownika — te nie trafiają do treści.
  */
-describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez filtry", () => {
+describe("SMS przypomnienia i potwierdzeń: imię przez filtr, bez usługi i pracownika", () => {
   interface TemplateFields {
     clientName: string;
     serviceName: string;
@@ -427,7 +445,7 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
           salonName: "Salon Uroda",
           salonId: SALON_ID,
         }),
-      prefix: (g) => `Przypomnienie: ${g}Twoja wizyta "Strzyzenie" u Anna Nowak w Salon Uroda juz dzisiaj o 14:00`,
+      prefix: (g) => `Przypomnienie: ${g}Twoja wizyta w salonie "Salon Uroda" juz dzisiaj o 14:00`,
       noName: "Przypomnienie: Twoja wizyta",
     },
     sendBookingConfirmationSms: {
@@ -439,7 +457,7 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
           salonName: "Salon Uroda",
           salonId: SALON_ID,
         }),
-      prefix: (g) => `Potwierdzenie rezerwacji: ${g}Twoja wizyta "Strzyzenie" u Anna Nowak w Salon Uroda zostala umowiona na `,
+      prefix: (g) => `Potwierdzenie rezerwacji: ${g}Twoja wizyta w salonie "Salon Uroda" zostala umowiona na `,
       noName: "Potwierdzenie rezerwacji: Twoja wizyta",
     },
     sendPaymentConfirmationSms: {
@@ -453,7 +471,7 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
           salonName: "Salon Uroda",
           salonId: SALON_ID,
         }),
-      prefix: (g) => `Potwierdzenie platnosci: ${g}zadatek 50.00 PLN za usluge "Strzyzenie" u Anna Nowak w Salon Uroda dnia `,
+      prefix: (g) => `Potwierdzenie platnosci: ${g}zadatek 50.00 PLN za wizyte w salonie "Salon Uroda" dnia `,
       noName: "Potwierdzenie platnosci: zadatek 50.00 PLN",
     },
   };
@@ -474,8 +492,11 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
       "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
   );
 
-  it.each(NAMES)("%s: zwykłe imię, usługa i pracownik → pełna treść jak dotąd", async (name) => {
-    expect(await messageOf(name)).toMatch(new RegExp(`^${escapeRegExp(SENDERS[name]!.prefix("Jan Kowalski, "))}`));
+  it.each(NAMES)("%s: zwykłe imię → powitanie i salon; usługa i pracownik nie trafiają do treści", async (name) => {
+    const message = await messageOf(name);
+    expect(message).toMatch(new RegExp(`^${escapeRegExp(SENDERS[name]!.prefix("Jan Kowalski, "))}`));
+    expect(message).not.toMatch(/Strzyz|Anna|Nowak|usluge| u /);
+    expect(message).toBe(await messageOf(name, { serviceName: "", employeeName: "" }));
   });
 
   it.each(NAMES)("%s: imię z polskimi znakami → po oczyszczeniu w powitaniu", async (name) => {
@@ -535,22 +556,23 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
     NAMES.flatMap((name) =>
       HOSTILE_OWNER_TEXTS.map(([label, patch]): [string, string, Partial<TemplateFields>] => [name, label, patch])
     )
-  )("%s: %s wyglądająca na adres → pominięta", async (name, _label, patch) => {
+  )("%s: %s wyglądająca na adres → nie trafia do treści", async (name, _label, patch) => {
     const message = await messageOf(name, patch);
-    expect(message).not.toMatch(/\.pl\b|\.com\b|https?:\/\/|www\.|oplat/i);
+    expect(message).not.toMatch(/\.pl\b|\.com\b|https?:\/\/|www\.|oplat|promo/i);
     expect(message).toContain("Jan Kowalski, ");
+    expect(message).toBe(await messageOf(name));
   });
 
   it("puste pola: treść gramatyczna bez powitania, usługi i pracownika", async () => {
     const empty = { clientName: "", serviceName: "", employeeName: "" };
     expect(await messageOf("sendAppointmentReminderSms", empty)).toMatch(
-      /^Przypomnienie: Twoja wizyta w Salon Uroda juz dzisiaj o 14:00 \(15 stycznia\)\. Do zobaczenia!$/
+      /^Przypomnienie: Twoja wizyta w salonie "Salon Uroda" juz dzisiaj o 14:00 \(15 stycznia\)\. Do zobaczenia!$/
     );
     expect(await messageOf("sendBookingConfirmationSms", empty)).toMatch(
-      /^Potwierdzenie rezerwacji: Twoja wizyta w Salon Uroda zostala umowiona na .+ o 14:00\. Do zobaczenia!$/
+      /^Potwierdzenie rezerwacji: Twoja wizyta w salonie "Salon Uroda" zostala umowiona na wtorek, 15 stycznia 2030 o 14:00\. Do zobaczenia!$/
     );
     expect(await messageOf("sendPaymentConfirmationSms", empty)).toMatch(
-      /^Potwierdzenie platnosci: zadatek 50\.00 PLN za wizyte w Salon Uroda dnia .+ zostal przyjety\. Dziekujemy!$/
+      /^Potwierdzenie platnosci: zadatek 50\.00 PLN za wizyte w salonie "Salon Uroda" dnia .+ zostal przyjety\. Dziekujemy!$/
     );
   });
 
@@ -572,13 +594,17 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
       employeeName: "Ćma\tŻak",
     });
     expect([...message].filter((c) => !GSM7.has(c))).toEqual([]);
-    expect(message).toContain('"Manicure ae"');
-    expect(message).toContain(" u Cma Zak ");
+    expect(message).toContain(": Zos ka, ");
+    expect(message).not.toMatch(/Manicure|Cma|Zak/);
   });
 
-  it.each(NAMES)("%s: nazwa pracownika ponad limit → skrócona z „...”", async (name) => {
-    const message = await messageOf(name, { employeeName: "Anna " + "x".repeat(60) });
-    expect(message).toContain(` u Anna ${"x".repeat(32)}... w Salon Uroda`);
+  it.each(NAMES)("%s: usługa i pracownik ponad limit → nie trafiają do treści", async (name) => {
+    const message = await messageOf(name, {
+      serviceName: "Botoks " + "x".repeat(60),
+      employeeName: "Anna " + "x".repeat(60),
+    });
+    expect(message).toBe(await messageOf(name, { serviceName: "", employeeName: "" }));
+    expect(message).not.toMatch(/Botoks|xxx|\.\.\./);
   });
   it("sendAppointmentReminderSms: data z polskim znakiem w miesiącu (październik) → pazdziernika, wyłącznie GSM-7", async () => {
     const result = await sms.sendAppointmentReminderSms({
@@ -598,8 +624,8 @@ describe("SMS przypomnienia i potwierdzeń: imię, usługa i pracownik przez fil
 
 /**
  * Przypomnienie na dobę przed wizytą (trasa /api/reminders/appointment): treść
- * wyłącznie z buildAppointmentReminder24hSms, z regułami imienia, usługi,
- * pracownika, salonu i daty.
+ * wyłącznie z buildAppointmentReminder24hSms, z regułami imienia, salonu
+ * i daty; usługa i pracownik nie trafiają do treści.
  */
 describe("SMS przypomnienia 24 h (buildAppointmentReminder24hSms)", () => {
   /** Niezależna kopia podstawowej tabeli GSM 03.38 (bez LF, CR, ESC). */
@@ -627,16 +653,17 @@ describe("SMS przypomnienia 24 h (buildAppointmentReminder24hSms)", () => {
     sms.buildAppointmentReminder24hSms(params(patch));
 
   const FULL =
-    'Przypomnienie: Jan Kowalski, Twoja wizyta "Strzyzenie" w Salon Uroda u Anna Nowak ' +
+    'Przypomnienie: Jan Kowalski, Twoja wizyta w salonie "Salon Uroda" ' +
     "odbedzie sie wtorek, 15 stycznia 2030 o godz. 14:00. Do zobaczenia!";
 
   /** Pełna treść bez powitania — imię pominięte, reszta bez zmian. */
   const WITHOUT_GREETING =
-    'Przypomnienie: Twoja wizyta "Strzyzenie" w Salon Uroda u Anna Nowak ' +
+    'Przypomnienie: Twoja wizyta w salonie "Salon Uroda" ' +
     "odbedzie sie wtorek, 15 stycznia 2030 o godz. 14:00. Do zobaczenia!";
 
-  it("zwykłe wartości → brzmienie jak dotąd w trasie (salon przed pracownikiem)", () => {
+  it("zwykłe wartości → pełna treść bez usługi i pracownika", () => {
     expect(build()).toBe(FULL);
+    expect(build()).not.toMatch(/Strzyz|Anna|Nowak/);
   });
 
   it("data z polskim znakiem w dniu i miesiącu (środa, październik) → sroda, pazdziernika", () => {
@@ -670,7 +697,7 @@ describe("SMS przypomnienia 24 h (buildAppointmentReminder24hSms)", () => {
     expect(
       build({ clientName: "Józef Żółć", serviceName: "Strzyżenie", employeeName: "Łucja Nowak", salonName: "Salon Źródło" })
     ).toBe(
-      'Przypomnienie: Jozef Zolc, Twoja wizyta "Strzyzenie" w Salon Zrodlo u Lucja Nowak ' +
+      'Przypomnienie: Jozef Zolc, Twoja wizyta w salonie "Salon Zrodlo" ' +
         "odbedzie sie wtorek, 15 stycznia 2030 o godz. 14:00. Do zobaczenia!"
     );
   });
@@ -731,11 +758,11 @@ describe("SMS przypomnienia 24 h (buildAppointmentReminder24hSms)", () => {
     expect(message).toMatch(/ odbedzie sie wtorek, 15 stycznia 2030 o godz\. 14:00\. Do zobaczenia!$/);
   });
 
-  it("nazwy usługi, salonu i pracownika ponad limit → skrócone do 40 znaków z „...”", () => {
+  it("nazwa salonu ponad limit → skrócona do 40 znaków z „...”; usługa i pracownik ponad limit → pominięte", () => {
     const long = "Anna " + "x".repeat(60);
-    expect(build({ employeeName: long })).toContain(` w Salon Uroda u Anna ${"x".repeat(32)}... odbedzie sie`);
-    expect(build({ serviceName: long })).toContain(`Twoja wizyta "Anna ${"x".repeat(32)}..." w Salon Uroda`);
-    expect(build({ salonName: long })).toContain(` w Anna ${"x".repeat(32)}... u Anna Nowak`);
+    expect(build({ employeeName: long })).toBe(FULL);
+    expect(build({ serviceName: long })).toBe(FULL);
+    expect(build({ salonName: long })).toContain(` w salonie "Anna ${"x".repeat(32)}..." odbedzie sie`);
   });
 
   it("puste pola (imię, usługa, pracownik, salon) → treść gramatyczna bez tych fragmentów", () => {
@@ -747,10 +774,10 @@ describe("SMS przypomnienia 24 h (buildAppointmentReminder24hSms)", () => {
   });
 
   it.each([
-    ["bez usługi", { serviceName: null }, 'Przypomnienie: Jan Kowalski, Twoja wizyta w Salon Uroda u Anna Nowak odbedzie sie '],
-    ["bez salonu", { salonName: null }, 'Przypomnienie: Jan Kowalski, Twoja wizyta "Strzyzenie" u Anna Nowak odbedzie sie '],
-    ["bez pracownika", { employeeName: "" }, 'Przypomnienie: Jan Kowalski, Twoja wizyta "Strzyzenie" w Salon Uroda odbedzie sie '],
-  ] as const)("pojedyncze puste pole (%s) → bez tego fragmentu", (_n, patch, prefix) => {
+    ["bez usługi", { serviceName: null }, 'Przypomnienie: Jan Kowalski, Twoja wizyta w salonie "Salon Uroda" odbedzie sie '],
+    ["bez salonu", { salonName: null }, "Przypomnienie: Jan Kowalski, Twoja wizyta odbedzie sie "],
+    ["bez pracownika", { employeeName: "" }, 'Przypomnienie: Jan Kowalski, Twoja wizyta w salonie "Salon Uroda" odbedzie sie '],
+  ] as const)("pojedyncze puste pole (%s) → treść gramatyczna", (_n, patch, prefix) => {
     expect(build(patch).startsWith(prefix)).toBe(true);
   });
 
@@ -791,7 +818,8 @@ describe("SMS przypomnienia 24 h (buildAppointmentReminder24hSms)", () => {
 
 /**
  * SMS po ręcznym oznaczeniu zadatku przez salon: kwota i termin, bez imienia,
- * usługi, pracownika i numeru BLIK; jeden segment GSM-7.
+ * usługi, pracownika i numeru BLIK; jeden segment GSM-7 (najdłuższa treść
+ * 158 znaków).
  */
 describe("SMS po ręcznym oznaczeniu zadatku (buildDepositMarkedSms)", () => {
   const params = (patch: Partial<sms.DepositMarkedSmsParams> = {}): sms.DepositMarkedSmsParams => ({
@@ -810,11 +838,11 @@ describe("SMS po ręcznym oznaczeniu zadatku (buildDepositMarkedSms)", () => {
 
   it("zwykłe wartości → pełna treść", () => {
     expect(build()).toBe(
-      "Zadatek 50.00 PLN za wizyte 15 stycznia o 14:00 w Salon Uroda zostal potwierdzony przez salon. Do zobaczenia!"
+      'Zadatek 50.00 PLN za wizyte 15 stycznia o 14:00 w salonie "Salon Uroda" zostal potwierdzony przez salon. Do zobaczenia!'
     );
   });
 
-  it("najgorszy przypadek (kwota 11 znaków, data 15, salon skrócony do 40) → jeden segment (148 znaków)", () => {
+  it("najgorszy przypadek (kwota 11 znaków, data 15, salon skrócony do 40) → jeden segment (158 znaków)", () => {
     const message = build({
       amount: 99999999.99,
       // 22:59 UTC = 23:59 w Warszawie (30 października 2030 już czas zimowy).
@@ -822,24 +850,24 @@ describe("SMS po ręcznym oznaczeniu zadatku (buildDepositMarkedSms)", () => {
       salonName: "x".repeat(60),
     });
     expect(message).toBe(
-      "Zadatek 99999999.99 PLN za wizyte 30 pazdziernika o 23:59 w " +
+      'Zadatek 99999999.99 PLN za wizyte 30 pazdziernika o 23:59 w salonie "' +
         "x".repeat(37) +
-        "... zostal potwierdzony przez salon. Do zobaczenia!"
+        '..." zostal potwierdzony przez salon. Do zobaczenia!'
     );
     expect(message.length).toBeLessThanOrEqual(160);
-    expect(message).toHaveLength(148);
+    expect(message).toHaveLength(158);
   });
 
   it.each([
     ["null", null],
     ["pusty napis", ""],
     ["adres w nazwie", "Salon www.uroda-ania.pl"],
-  ])("nazwa salonu: %s → treść bez fragmentu „w <salon>”", (_n, salonName) => {
+  ])("nazwa salonu: %s → treść bez fragmentu „w salonie …”", (_n, salonName) => {
     expect(build({ salonName })).toBe(WITHOUT_SALON);
   });
 
   it("nazwa salonu z polskimi znakami i nową linią → po oczyszczeniu", () => {
-    expect(build({ salonName: "Salon Łąka\nNowa" })).toContain(" w Salon Laka Nowa zostal");
+    expect(build({ salonName: "Salon Łąka\nNowa" })).toContain(' w salonie "Salon Laka Nowa" zostal');
   });
 
   it("godzina w strefie Warszawy także po północy UTC (następny dzień)", () => {
@@ -850,8 +878,8 @@ describe("SMS po ręcznym oznaczeniu zadatku (buildDepositMarkedSms)", () => {
     ["Salon Uroda", "Salon Uroda"],
     ["null", null],
     ["pusty napis", ""],
-  ])("treść wyłącznie z liter ASCII, cyfr, spacji i .:! (salon: %s)", (_n, salonName) => {
-    expect(build({ salonName })).toMatch(/^[A-Za-z0-9 .:!]+$/);
+  ])("treść wyłącznie z liter ASCII, cyfr, spacji i .:!\" (salon: %s)", (_n, salonName) => {
+    expect(build({ salonName })).toMatch(/^[A-Za-z0-9 .:!"]+$/);
   });
 
   it("sendDepositMarkedSms wysyła treść z buildera przez sendSms (zapis w notifications, z clientId)", async () => {

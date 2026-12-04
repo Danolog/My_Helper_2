@@ -3,15 +3,39 @@
  * schematu i loggera), więc korzysta z nich i wysyłka przez dostawcę
  * (`src/lib/sms.ts`), i treść SMS składana w przeglądarce do wysłania
  * z telefonu salonu (`src/lib/salon-phone-sms.ts`). Jedno źródło zasad:
- * podstawowa tabela GSM-7 bez ogonków, imię klienta bez adresów i cyfr,
- * tekst właściciela salonu bez adresów i z limitem długości.
+ * zamknięty alfabet (podstawowa tabela GSM-7 bez ogonków albo ta sama tabela
+ * z polskimi literami), imię klienta bez adresów i cyfr, tekst właściciela
+ * salonu bez adresów i z limitem długości.
+ *
+ * Dwa alfabety, bo koszt jest różny:
+ * - "gsm7" — wysyłka przez dostawcę (płatna za segment). Jeden znak spoza
+ *   GSM-7 (np. „ą”) przełącza całą wiadomość na UCS-2: segment ma wtedy 70
+ *   znaków zamiast 160 (67 zamiast 153 w wiadomości wieloczęściowej), więc
+ *   ta sama treść kosztuje zwykle 2–3 razy więcej segmentów.
+ * - "polish" — SMS z telefonu salonu: wysyła go telefon salonu w ramach
+ *   jego abonamentu, więc polskie litery nic nas nie kosztują, a treść
+ *   czyta się naturalnie.
  */
+
+/**
+ * Alfabet treści SMS: "gsm7" (dostawca, bez ogonków) albo "polish"
+ * (telefon salonu, GSM-7 + polskie litery i typograficzne „”–).
+ */
+export type SmsAlphabet = "gsm7" | "polish";
 
 /** Podstawowa tabela GSM 03.38 bez znaków sterujących (LF, CR, ESC). */
 const GSM7_BASIC = new Set(
   "@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?" +
     "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
 );
+
+/**
+ * Znaki dopuszczone ponad GSM-7 w alfabecie "polish": polskie litery oraz
+ * cudzysłowy „” i półpauza używane w szablonach SMS z telefonu salonu.
+ * Zamknięta lista — bez emoji, znaków sterujących kierunkiem tekstu i znaków
+ * niewidocznych, które mogłyby ukryć albo odwrócić fragment treści.
+ */
+const POLISH_EXTRA = new Set("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ„”–");
 
 /** Maksymalna długość nazwy salonu w treści SMS. */
 export const SMS_SALON_NAME_MAX = 40;
@@ -61,12 +85,34 @@ export function toGsm7Basic(text: string): string {
 }
 
 /**
- * Tekst właściciela salonu przygotowany do treści SMS: `toGsm7Basic`; tekst
- * wyglądający na adres przed albo po oczyszczeniu jest pomijany w całości;
- * ponad `max` znaków → `max - 3` znaki (bez spacji na końcu) + "...".
+ * Tekst sprowadzony do podstawowej tabeli GSM-7 z polskimi literami
+ * (POLISH_EXTRA). Kolejno: znaki sterujące, nowe linie i odstępy (także
+ * twarda spacja) → spacja; NFC (litera
+ * z ogonkiem zapisana jako dwa znaki staje się jednym); znak z POLISH_EXTRA
+ * zostaje, każdy inny przechodzi przez `toGsm7Basic` (np. „ô” → „o”, emoji
+ * znika); zwinięte spacje i trim.
  */
-export function ownerTextForSms(text: string, max: number): string {
-  const cleaned = toGsm7Basic(text);
+export function toPolishSmsText(text: string): string {
+  return [...text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Zs}]/gu, " ").normalize("NFC")]
+    .map((c) => (POLISH_EXTRA.has(c) || c === " " ? c : toGsm7Basic(c)))
+    .join("")
+    .replace(/ +/g, " ")
+    .trim();
+}
+
+/** Tekst w wybranym alfabecie SMS (`toGsm7Basic` albo `toPolishSmsText`). */
+export function toSmsAlphabet(text: string, alphabet: SmsAlphabet): string {
+  return alphabet === "polish" ? toPolishSmsText(text) : toGsm7Basic(text);
+}
+
+/**
+ * Tekst właściciela salonu przygotowany do treści SMS: `toSmsAlphabet`
+ * (domyślnie GSM-7); tekst wyglądający na adres przed albo po oczyszczeniu
+ * jest pomijany w całości; ponad `max` znaków → `max - 3` znaki (bez spacji
+ * na końcu) + "...".
+ */
+export function ownerTextForSms(text: string, max: number, alphabet: SmsAlphabet = "gsm7"): string {
+  const cleaned = toSmsAlphabet(text, alphabet);
 
   if (looksLikeAddress(text) || looksLikeAddress(cleaned)) return "";
   if (cleaned.length <= max) return cleaned;
@@ -80,14 +126,14 @@ export function ownerTextForSms(text: string, max: number): string {
  * z kartoteki założonej z nazwy konta, a SMS może trafić na dowolny numer —
  * nie może więc przemycić adresu strony ani numeru (telefonu, konta, kodu),
  * który odbiorca wziąłby za wiadomość albo instrukcję od salonu.
- * `toGsm7Basic`; pomijane w całości (pusty wynik), gdy przed albo po
+ * `toSmsAlphabet` (domyślnie GSM-7); pomijane w całości (pusty wynik), gdy przed albo po
  * oczyszczeniu wygląda na adres albo zawiera jakikolwiek znak liczbowy, oraz
  * gdy po oczyszczeniu ma ponad SMS_CLIENT_NAME_MAX znaków — obcięcie mogłoby
  * zostawić czytelny fragment wstrzykniętej treści. Pusty wynik = szablon bez
  * powitania.
  */
-export function clientNameForSms(name: string): string {
-  const cleaned = toGsm7Basic(name);
+export function clientNameForSms(name: string, alphabet: SmsAlphabet = "gsm7"): string {
+  const cleaned = toSmsAlphabet(name, alphabet);
 
   if (looksLikeAddress(name) || looksLikeAddress(cleaned)) return "";
   if (ANY_NUMBER_CHAR.test(name) || ANY_NUMBER_CHAR.test(cleaned)) return "";
@@ -96,12 +142,12 @@ export function clientNameForSms(name: string): string {
 }
 
 /**
- * Nazwa salonu (tekst właściciela) przygotowana do treści SMS: `toGsm7Basic`,
- * potem ponad 40 znaków → 37 znaków (bez spacji na końcu) + "...". Nazwa
- * wyglądająca na adres jest pomijana w całości. Pusty wynik = szablon bez
- * fragmentu „w <salon>”.
+ * Nazwa salonu (tekst właściciela) przygotowana do treści SMS: `toSmsAlphabet`
+ * (domyślnie GSM-7), potem ponad 40 znaków → 37 znaków (bez spacji na końcu)
+ * + "...". Nazwa wyglądająca na adres jest pomijana w całości. Pusty wynik =
+ * szablon bez fragmentu „w salonie …”.
  */
-export function salonNameForSms(name: string | null | undefined): string {
+export function salonNameForSms(name: string | null | undefined, alphabet: SmsAlphabet = "gsm7"): string {
   if (!name) return "";
-  return ownerTextForSms(name, SMS_SALON_NAME_MAX);
+  return ownerTextForSms(name, SMS_SALON_NAME_MAX, alphabet);
 }

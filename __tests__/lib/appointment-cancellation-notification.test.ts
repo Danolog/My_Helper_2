@@ -75,7 +75,7 @@ const INPUT = {
   depositAmount: 50,
 };
 
-const SMS_HEAD = "Odwolanie wizyty: Twoja wizyta w Studio Ania (wtorek, 8 grudnia, godz. 14:30) zostala odwolana przez salon.";
+const SMS_HEAD = 'Odwolanie wizyty: Twoja wizyta w salonie "Studio Ania" (wtorek, 8 grudnia, godz. 14:30) zostala odwolana przez salon.';
 const PUSH_HEAD = "Studio Ania: Twoja wizyta (wtorek, 8 grudnia, godz. 14:30) została odwołana przez salon.";
 
 beforeEach(() => {
@@ -168,7 +168,7 @@ describe("treść SMS (buildAppointmentCancelledSms)", () => {
   it("polska nazwa salonu bez ogonków, godzina letnia (CEST)", () => {
     const summer = new Date("2026-07-01T07:05:00.000Z");
     expect(sms({ salonName: "Łódzka Róża", startTime: summer })).toMatch(
-      /^Odwolanie wizyty: Twoja wizyta w Lodzka Roza \(sroda, 1 lipca, godz\. 09:05\) zostala odwolana przez salon\./
+      /^Odwolanie wizyty: Twoja wizyta w salonie "Lodzka Roza" \(sroda, 1 lipca, godz\. 09:05\) zostala odwolana przez salon\./
     );
   });
 

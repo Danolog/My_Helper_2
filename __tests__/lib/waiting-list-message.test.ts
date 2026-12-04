@@ -1,6 +1,7 @@
 /**
  * Treść powiadomienia o zwolnionym terminie z listy oczekujących:
  * - `buildWaitingListSms` (src/lib/sms.ts) — SMS w podstawowym alfabecie GSM-7,
+ *   z salonem („w salonie "<nazwa>"”), bez nazwy usługi,
  * - `buildWaitingListPush` (src/lib/waiting-list-message.ts) — tytuł i treść push.
  *
  * Obie funkcje są czyste: bez wysyłki, bez odczytu bazy i zmiennych
@@ -56,7 +57,7 @@ const TIME_CASES = [
 ] as const;
 
 describe("buildWaitingListSms", () => {
-  it("pełna treść: salon, usługa, data, godzina i telefon salonu", () => {
+  it("pełna treść: salon, data, godzina i telefon salonu (bez usługi)", () => {
     assertProcessInUtc();
     expect(
       buildWaitingListSms({
@@ -66,7 +67,7 @@ describe("buildWaitingListSms", () => {
         salonPhone: "+48 512 345 678",
       })
     ).toBe(
-      'Zwolnil sie termin w Salon Uroda: "Strzyzenie" 15 lipca o 10:30. ' +
+      'Zwolnil sie termin w salonie "Salon Uroda": 15 lipca o 10:30. ' +
         "Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych lub zadzwon: +48 512 345 678."
     );
   });
@@ -85,10 +86,22 @@ describe("buildWaitingListSms", () => {
     expect(message).toContain(`: ${c.smsDate} o ${c.time}. `);
   });
 
-  it("brak usługi → bez fragmentu w cudzysłowie", () => {
-    const message = buildWaitingListSms({ salonName: "Salon Uroda", startTime: SUMMER });
-    expect(message).toContain("Zwolnil sie termin w Salon Uroda: 15 lipca o 10:30.");
-    expect(message).not.toContain('"');
+  it.each([
+    ["zwykła", "Strzyzenie"],
+    ["z polskimi znakami", "Strzyżenie męskie — Łódź ✨"],
+    ["dokładnie 40 znaków", "Koloryzacja " + "y".repeat(28)],
+    ["bardzo długa", "Koloryzacja " + "x".repeat(100)],
+    ["z datą i godziną", "Promocja 12.05.2026 10.30"],
+    ["pusta", ""],
+    ["null", null],
+    ["undefined", undefined],
+  ])("nazwa usługi (%s) nie trafia do treści", (_label, serviceName) => {
+    const message = buildWaitingListSms({ salonName: "Salon Uroda", serviceName, startTime: SUMMER });
+    expect(message).toBe(
+      'Zwolnil sie termin w salonie "Salon Uroda": 15 lipca o 10:30. ' +
+        "Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych."
+    );
+    expect(message).not.toMatch(/Strzyz|Koloryzacja|Promocja|Lodz|meskie/);
   });
 
   it.each([
@@ -107,31 +120,31 @@ describe("buildWaitingListSms", () => {
     ["https://", "https://uroda.example"],
     ["www.", "Salon www.uroda"],
     [".pl", "Uroda.pl"],
-  ])("nazwa salonu %s → bez fragmentu „w <salon>”", (_label, salonName) => {
+  ])("nazwa salonu %s → bez fragmentu „w salonie …”", (_label, salonName) => {
     const message = buildWaitingListSms({ salonName, startTime: SUMMER });
     expect(message.startsWith("Zwolnil sie termin: 15 lipca o 10:30.")).toBe(true);
     expect(message).not.toMatch(/:\/\/|www\.|\.pl\b|uroda/i);
-    expect(message).not.toMatch(/ {2}/);
+    expect(message).not.toMatch(/ {2}|""|w salonie/);
   });
 
   it("nazwa salonu ponad 40 znaków → 37 znaków + \"...\" (jak salonNameForSms)", () => {
     const long = "Salon " + "x".repeat(35); // 41 znaków
     const message = buildWaitingListSms({ salonName: long, startTime: SUMMER });
-    expect(message).toContain(`Zwolnil sie termin w ${long.slice(0, 37)}...: `);
+    expect(message).toContain(`Zwolnil sie termin w salonie "${long.slice(0, 37)}...": `);
     expect(message).not.toContain(long);
   });
 
-  it("nazwa usługi wyglądająca na adres → bez fragmentu usługi", () => {
+  it("nazwa usługi wyglądająca na adres → nie trafia do treści", () => {
     const message = buildWaitingListSms({
       salonName: "Salon Uroda",
       serviceName: "Promocja https://uroda.example",
       startTime: SUMMER,
     });
-    expect(message).toContain("Zwolnil sie termin w Salon Uroda: 15 lipca o 10:30.");
-    expect(message).not.toMatch(/http|uroda\.example/i);
+    expect(message).toContain('Zwolnil sie termin w salonie "Salon Uroda": 15 lipca o 10:30.');
+    expect(message).not.toMatch(/http|uroda\.example|Promocja/i);
   });
 
-  it("polskie znaki w nazwie salonu, usługi i w dacie → wyłącznie podstawowy GSM-7", () => {
+  it("polskie znaki w nazwie salonu, usługi i w dacie → wyłącznie podstawowy GSM-7, bez usługi", () => {
     const message = buildWaitingListSms({
       salonName: "Zakład Łucja Żółć",
       serviceName: "Strzyżenie męskie — Łódź ✨",
@@ -139,7 +152,8 @@ describe("buildWaitingListSms", () => {
       salonPhone: "+48 512 345 678",
     });
     expect(nonGsm7(message), message).toEqual([]);
-    expect(message).toContain('w Zaklad Lucja Zolc: "Strzyzenie meskie Lodz" 15 wrzesnia o 10:30.');
+    expect(message).toContain('w salonie "Zaklad Lucja Zolc": 15 wrzesnia o 10:30.');
+    expect(message).not.toMatch(/Strzyz|meskie|Lodz/);
   });
 
   it.each(TIME_CASES)("każda data ($label) w podstawowym GSM-7, bez „http”", (c) => {
@@ -155,62 +169,48 @@ describe("buildWaitingListSms", () => {
 
   it.each([
     ["kropka pełnej szerokości", "Uroda．pl"],
-    ["znak łączący przed kropką", "Urodá.pl"],
+    ["znak łączący przed kropką", "Urodá.pl"],
     ["znak spoza GSM-7 przed kropką", "Uroda✨.pl"],
     ["postać surowa", "Uroda.pl"],
-  ])("nazwa usługi jak adres (%s) → bez fragmentu usługi", (_label, serviceName) => {
+    ["adres numeryczny", "Salon 192.168.10.20"],
+    ["adres numeryczny ze ścieżką", "Promocja 203.0.113.5/a"],
+  ])("nazwa usługi jak adres (%s) → nie trafia do treści", (_label, serviceName) => {
     const message = buildWaitingListSms({ salonName: "Salon Uroda", serviceName, startTime: SUMMER });
-    expect(message).toContain("Zwolnil sie termin w Salon Uroda: 15 lipca o 10:30.");
-    expect(message).not.toContain('"');
+    expect(message).toContain('Zwolnil sie termin w salonie "Salon Uroda": 15 lipca o 10:30.');
     expect(message).not.toMatch(/\.pl\b/i);
+    expect(message).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
   });
 
   it.each([
     ["adres numeryczny", "Salon 192.168.10.20"],
     ["adres numeryczny ze ścieżką", "Promocja 203.0.113.5/a"],
-  ])("nazwa salonu jak %s → bez fragmentu „w <salon>”", (_label, salonName) => {
+  ])("nazwa salonu jak %s → bez fragmentu „w salonie …”", (_label, salonName) => {
     const message = buildWaitingListSms({ salonName, startTime: SUMMER });
     expect(message.startsWith("Zwolnil sie termin: 15 lipca o 10:30.")).toBe(true);
     expect(message).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
   });
 
   it.each([
-    ["adres numeryczny", "Salon 192.168.10.20"],
-    ["adres numeryczny ze ścieżką", "Promocja 203.0.113.5/a"],
-  ])("nazwa usługi jak %s → bez fragmentu usługi", (_label, serviceName) => {
-    const message = buildWaitingListSms({ salonName: "Salon Uroda", serviceName, startTime: SUMMER });
-    expect(message).toContain("Zwolnil sie termin w Salon Uroda: 15 lipca o 10:30.");
-    expect(message).not.toContain('"');
-    expect(message).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
-  });
-
-  it.each([
-    ["liczba z kropką", "Salon 2.0", "Masaz 1.5 h", "Salon 2.0", "Masaz 1.5 h"],
-    ["znak &", "Salon & Spa", "Strzyzenie & modelowanie", "Salon & Spa", "Strzyzenie & modelowanie"],
-    ["znak +", "Uroda+", "Manicure + pedicure", "Uroda+", "Manicure + pedicure"],
-    ["skrót ze spacją po kropce", "Salon św. Anna", "Masaż św. Anny", "Salon sw. Anna", "Masaz sw. Anny"],
-    ["tytuł bez kropki", "Gabinet dr Anna", "Konsultacja dr Anna", "Gabinet dr Anna", "Konsultacja dr Anna"],
+    ["liczba z kropką", "Salon 2.0", "Salon 2.0"],
+    ["znak &", "Salon & Spa", "Salon & Spa"],
+    ["znak +", "Uroda+", "Uroda+"],
+    ["skrót ze spacją po kropce", "Salon św. Anna", "Salon sw. Anna"],
+    ["tytuł bez kropki", "Gabinet dr Anna", "Gabinet dr Anna"],
     // Kropka środkowa (U+00B7) nie należy do GSM-7 — po sprowadzeniu zostają same spacje.
-    ["kropka środkowa ze spacjami", "Hair · Beauty", "Strzyżenie · Modelowanie", "Hair Beauty", "Strzyzenie Modelowanie"],
+    ["kropka środkowa ze spacjami", "Hair · Beauty", "Hair Beauty"],
   ])(
-    "tekst nie będący adresem (%s) → zachowany po sprowadzeniu do GSM-7",
-    (_label, salonName, serviceName, smsSalon, smsService) => {
-      const message = buildWaitingListSms({ salonName, serviceName, startTime: SUMMER });
-      expect(message).toContain(`Zwolnil sie termin w ${smsSalon}: "${smsService}" 15 lipca o 10:30.`);
+    "nazwa salonu nie będąca adresem (%s) → zachowana po sprowadzeniu do GSM-7",
+    (_label, salonName, smsSalon) => {
+      const message = buildWaitingListSms({ salonName, serviceName: "Masaż 1.5 h", startTime: SUMMER });
+      expect(message).toContain(`Zwolnil sie termin w salonie "${smsSalon}": 15 lipca o 10:30.`);
+      expect(message).not.toContain("Masaz");
       expect(nonGsm7(message), message).toEqual([]);
     }
   );
 
-  it("nazwa salonu null → bez fragmentu „w <salon>”", () => {
+  it("nazwa salonu null → bez fragmentu „w salonie …”, usługa też nie trafia do treści", () => {
     expect(buildWaitingListSms({ salonName: null, serviceName: "Strzyzenie", startTime: SUMMER })).toBe(
-      'Zwolnil sie termin: "Strzyzenie" 15 lipca o 10:30. ' +
-        "Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych."
-    );
-  });
-
-  it("nazwa usługi null → bez fragmentu w cudzysłowie", () => {
-    expect(buildWaitingListSms({ salonName: "Salon Uroda", serviceName: null, startTime: SUMMER })).toBe(
-      "Zwolnil sie termin w Salon Uroda: 15 lipca o 10:30. " +
+      "Zwolnil sie termin: 15 lipca o 10:30. " +
         "Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych."
     );
   });
@@ -246,19 +246,6 @@ describe("buildWaitingListSms", () => {
     expect(message.endsWith("otworz liste oczekujacych.")).toBe(true);
   });
 
-  it("bardzo długa nazwa usługi → 37 znaków + \"...\"", () => {
-    const long = "Koloryzacja " + "x".repeat(100);
-    const message = buildWaitingListSms({ salonName: "Salon Uroda", serviceName: long, startTime: SUMMER });
-    expect(message).toContain(`: "${long.slice(0, 37)}..." 15 lipca o 10:30.`);
-    expect(message).not.toContain(long.slice(0, 41));
-  });
-
-  it("nazwa usługi dokładnie 40 znaków bez zmian", () => {
-    const exact = "Koloryzacja " + "y".repeat(28);
-    const message = buildWaitingListSms({ salonName: "Salon Uroda", serviceName: exact, startTime: SUMMER });
-    expect(message).toContain(`: "${exact}" 15 lipca o 10:30.`);
-  });
-
   it("najdłuższa możliwa treść (maksymalny salon, usługa, telefon, każdy miesiąc) ≤ 306 znaków, podstawowy GSM-7", () => {
     const lengths: number[] = [];
     for (let month = 1; month <= 12; month++) {
@@ -269,12 +256,13 @@ describe("buildWaitingListSms", () => {
         salonPhone: "+" + "1".repeat(20),
       });
       expect(message).toContain("lub zadzwon: +" + "1".repeat(20) + ".");
+      expect(message).not.toContain("U");
       expect(nonGsm7(message), message).toEqual([]);
       expect(message.length, message).toBeLessThanOrEqual(306);
       lengths.push(message.length);
     }
     // Październik ma najdłuższą nazwę miesiąca („pazdziernika”).
-    expect(Math.max(...lengths)).toBe(234);
+    expect(Math.max(...lengths)).toBe(201);
   });
 });
 
@@ -490,9 +478,10 @@ describe("buildWaitingListPush", () => {
 describe("data i godzina w nazwie (najwyżej trzy człony liczbowe)", () => {
   const DATED = "Promocja 12.05.2026 10.30";
 
-  it("nazwa usługi z datą i godziną → zachowana w SMS i push", () => {
+  it("nazwa usługi z datą i godziną → zachowana w push (SMS bez usługi)", () => {
     const sms = buildWaitingListSms({ salonName: "Salon Uroda", serviceName: DATED, startTime: SUMMER });
-    expect(sms).toContain(`Zwolnil sie termin w Salon Uroda: "${DATED}" 15 lipca o 10:30.`);
+    expect(sms).toContain('Zwolnil sie termin w salonie "Salon Uroda": 15 lipca o 10:30.');
+    expect(sms).not.toContain("Promocja");
 
     const { body } = buildWaitingListPush({ salonName: "Salon Uroda", serviceName: DATED, startTime: SUMMER });
     expect(body).toBe(`Salon Uroda: ${DATED}, 15 lipca o 10:30. Dotknij, aby przyjąć lub odrzucić.`);
@@ -500,7 +489,7 @@ describe("data i godzina w nazwie (najwyżej trzy człony liczbowe)", () => {
 
   it("nazwa salonu z datą i godziną → zachowana w SMS i push", () => {
     const sms = buildWaitingListSms({ salonName: DATED, startTime: SUMMER });
-    expect(sms.startsWith(`Zwolnil sie termin w ${DATED}: 15 lipca o 10:30.`)).toBe(true);
+    expect(sms.startsWith(`Zwolnil sie termin w salonie "${DATED}": 15 lipca o 10:30.`)).toBe(true);
 
     const { body } = buildWaitingListPush({ salonName: DATED, startTime: SUMMER });
     expect(body).toBe(`${DATED}: 15 lipca o 10:30. Dotknij, aby przyjąć lub odrzucić.`);

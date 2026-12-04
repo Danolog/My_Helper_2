@@ -28,6 +28,7 @@ import {
   smsRecipient,
 } from "@/components/appointments/send-sms-from-phone";
 import { parseSmsModeResponse, useSmsMode } from "@/hooks/use-sms-mode";
+import { PHONE_SMS_MAX_LENGTH } from "@/lib/salon-phone-sms";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -140,9 +141,9 @@ describe("SendSmsFromPhoneCard — link i treść", () => {
     expect(href).toContain("&body=");
     const body = decodeURIComponent(href.split("&body=")[1]!);
     expect(body).toBe(screen.getByTestId("sms-from-phone-body").textContent);
-    expect(body.startsWith("Przypomnienie: Anna, wizyta w Salon Ewa")).toBe(true);
+    expect(body.startsWith("Przypomnienie: Anna, wizyta w salonie „Salon Ewa”")).toBe(true);
     expect(body).toContain("/s/salon-ewa");
-    expect(body.length).toBeLessThanOrEqual(160);
+    expect(body.length).toBeLessThanOrEqual(PHONE_SMS_MAX_LENGTH);
   });
 
   it("zdanie o nadawcy przy przycisku „Otwórz SMS”, poprawne także na komputerze", async () => {
@@ -374,9 +375,9 @@ describe("followUpSms — komunikat po odwołaniu i przeniesieniu", () => {
     expect(sms).not.toBeNull();
     expect(sms!.kind).toBe("cancelled");
     expect(sms!.phone).toBe(CLIENT_PHONE);
-    expect(sms!.body.startsWith("Odwolanie: Anna, wizyta w Salon Ewa")).toBe(true);
-    expect(sms!.body).toContain("zostala odwolana");
-    expect(sms!.body.length).toBeLessThanOrEqual(160);
+    expect(sms!.body.startsWith("Odwołanie: Anna, wizyta w salonie „Salon Ewa”")).toBe(true);
+    expect(sms!.body).toContain("została odwołana");
+    expect(sms!.body.length).toBeLessThanOrEqual(PHONE_SMS_MAX_LENGTH);
   });
 
   it("przeniesienie: treść z nowym terminem", () => {

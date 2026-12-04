@@ -1,7 +1,10 @@
 /**
  * Treść SMS do wysłania z telefonu salonu (src/lib/salon-phone-sms.ts) i link
- * `sms:`: jeden segment GSM-7 przy najdłuższych danych, tylko imię, termin,
- * nazwa salonu i link z naszej domeny (bez usługi, pracownika i marketingu),
+ * `sms:`: najwyżej PHONE_SMS_MAX_LENGTH znaków przy najdłuższych danych,
+ * zamknięty alfabet (podstawowa tabela GSM-7 + polskie litery i „”–; emoji,
+ * nowe linie i znaki niewidoczne usuwane), tylko imię, termin, nazwa salonu
+ * w cudzysłowie i link z naszej domeny podpisany „Strona salonu” (tylko
+ * https:// albo http:// na localhost; bez usługi, pracownika i marketingu),
  * termin na zegarze Warszawy, bezpieczne kodowanie treści w linku.
  */
 import { readFileSync } from "node:fs";
@@ -29,13 +32,20 @@ vi.mock("@/lib/db", () => ({ db: {} }));
 
 /** Adres fikcyjny o długości adresu produkcyjnego (25 znaków). */
 const APP_ORIGIN = "https://app.salon-test.pl";
-/** Bardzo długi adres aplikacji: sam link nie mieści się z terminem. */
+/**
+ * Adres aplikacji dłuższy o 21 znaków: przy najdłuższym terminie i salonie
+ * 40 znaków nazwa salonu musi zostać skrócona, żeby link się zmieścił.
+ */
+const MEDIUM_APP_ORIGIN = `https://app-${"a".repeat(20)}.salon-test.pl`;
+/** Bardzo długi adres aplikacji: link ze slugiem 50 znaków nie mieści się nawet z samym terminem. */
 const LONG_APP_ORIGIN = `https://${"a".repeat(60)}.example.pl`;
 
 const GSM7_BASIC =
   "@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?" +
   "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
-const nonGsm7 = (s: string) => [...s].filter((c) => !GSM7_BASIC.includes(c));
+/** Alfabet SMS z telefonu salonu: GSM-7 + polskie litery, cudzysłowy „” i półpauza. */
+const PHONE_SMS_ALPHABET = `${GSM7_BASIC}ąćęłńóśźżĄĆĘŁŃÓŚŹŻ„”–`;
+const outsideAlphabet = (s: string) => [...s].filter((c) => !PHONE_SMS_ALPHABET.includes(c));
 
 const BUILDERS = {
   buildPhoneReminderSms,
@@ -80,53 +90,58 @@ afterEach(() => {
 describe("szablony: zwykłe dane", () => {
   it("przypomnienie", () => {
     expect(buildPhoneReminderSms(typical)).toBe(
-      "Przypomnienie: Anna, wizyta w Salon Ewa: czwartek, 3 grudnia, godz. 14:30. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Przypomnienie: Anna, wizyta w salonie „Salon Ewa”: czwartek, 3 grudnia, godz. 14:30. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 
   it("potwierdzenie rezerwacji", () => {
     expect(buildPhoneConfirmationSms(typical)).toBe(
-      "Potwierdzenie rezerwacji: Anna, wizyta w Salon Ewa: czwartek, 3 grudnia, godz. 14:30. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Potwierdzenie rezerwacji: Anna, wizyta w salonie „Salon Ewa”: czwartek, 3 grudnia, godz. 14:30. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 
   it("odwołanie", () => {
     expect(buildPhoneCancelledSms(typical)).toBe(
-      "Odwolanie: Anna, wizyta w Salon Ewa (czwartek, 3 grudnia, godz. 14:30) zostala odwolana. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Odwołanie: Anna, wizyta w salonie „Salon Ewa” (czwartek, 3 grudnia, godz. 14:30) została odwołana. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 
   it("przeniesienie: termin z parametru to nowy termin", () => {
     expect(buildPhoneRescheduledSms({ ...typical, startTime: new Date("2026-12-04T09:00:00Z") })).toBe(
-      "Zmiana terminu: Anna, wizyta w Salon Ewa - nowy termin: piatek, 4 grudnia, godz. 10:00. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Zmiana terminu: Anna, wizyta w salonie „Salon Ewa” – nowy termin: piątek, 4 grudnia, godz. 10:00. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 });
 
-describe("długość: jeden segment GSM-7 przy najdłuższych danych", () => {
+describe("długość: najwyżej PHONE_SMS_MAX_LENGTH znaków przy najdłuższych danych", () => {
   const days = everyDayOf2028();
 
-  it.each(BUILDER_ENTRIES)("%s: ≤ 160 znaków każdego dnia roku, także przy bardzo długim adresie aplikacji", (_, build) => {
-    for (const origin of [APP_ORIGIN, LONG_APP_ORIGIN]) {
+  it("limit treści to 200 znaków", () => {
+    expect(PHONE_SMS_MAX_LENGTH).toBe(200);
+  });
+
+  it.each(BUILDER_ENTRIES)("%s: ≤ 200 znaków każdego dnia roku, także przy bardzo długim adresie aplikacji", (_, build) => {
+    for (const origin of [APP_ORIGIN, MEDIUM_APP_ORIGIN, LONG_APP_ORIGIN]) {
       vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
       for (const startTime of days) {
         const text = build({ clientName: MAX_NAME, salonName: MAX_SALON, salonSlug: MAX_SLUG, startTime });
         expect(text.length, text).toBeLessThanOrEqual(PHONE_SMS_MAX_LENGTH);
-        expect(nonGsm7(text), text).toEqual([]);
+        expect(outsideAlphabet(text), text).toEqual([]);
       }
     }
   });
 
-  it.each(BUILDER_ENTRIES)("%s: bez polskich znaków i znaków spoza GSM-7 (emoji, nowa linia)", (_, build) => {
+  it.each(BUILDER_ENTRIES)("%s: polskie znaki zostają, emoji i nowa linia znikają", (_, build) => {
     const text = build({
       clientName: "Łucja",
       salonName: "Gabinet Źródło 💇‍♀️\nUrody",
       salonSlug: "zrodlo",
       startTime: new Date("2026-08-15T10:00:00Z"),
     });
-    expect(nonGsm7(text), text).toEqual([]);
-    expect(text).toContain("Lucja, ");
-    expect(text).toContain(" w Gabinet Zrodlo Urody");
+    expect(outsideAlphabet(text), text).toEqual([]);
+    expect(text).toContain("Łucja, ");
+    expect(text).toContain(" w salonie „Gabinet Źródło Urody”");
+    expect(text).toContain("sobota, 15 sierpnia, godz. 12:00");
   });
 
   it("za długa całość: najpierw odpada imię, nazwa salonu zostaje w całości", () => {
@@ -137,11 +152,12 @@ describe("długość: jeden segment GSM-7 przy najdłuższych danych", () => {
       startTime: new Date("2028-10-30T22:59:00Z"),
     });
     expect(text).toBe(
-      "Przypomnienie: wizyta w Studio Urody i Zdrowia Przyjaciele Ewy A: poniedzialek, 30 pazdziernika, godz. 23:59. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Przypomnienie: wizyta w salonie „Studio Urody i Zdrowia Przyjaciele Ewy A”: poniedziałek, 30 października, godz. 23:59. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 
   it("dalej za długa: nazwa salonu skrócona do wolnego miejsca z „...”", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", MEDIUM_APP_ORIGIN);
     const text = buildPhoneConfirmationSms({
       clientName: MAX_NAME,
       salonName: MAX_SALON,
@@ -150,11 +166,12 @@ describe("długość: jeden segment GSM-7 przy najdłuższych danych", () => {
     });
     expect(text.length).toBe(PHONE_SMS_MAX_LENGTH);
     expect(text).toBe(
-      "Potwierdzenie rezerwacji: wizyta w Studio Urody i Zdrowia Przyj...: poniedzialek, 30 pazdziernika, godz. 23:59. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Potwierdzenie rezerwacji: wizyta w salonie „Studio Urody i Zdrowia Przyjaciel...”: poniedziałek, 30 października, godz. 23:59. Strona salonu: https://app-aaaaaaaaaaaaaaaaaaaa.salon-test.pl/s/salon-ewa"
     );
   });
 
   it("link nie mieści się nawet z samym terminem: treść bez linku, z imieniem i salonem", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", LONG_APP_ORIGIN);
     const text = buildPhoneConfirmationSms({
       clientName: MAX_NAME,
       salonName: MAX_SALON,
@@ -162,7 +179,7 @@ describe("długość: jeden segment GSM-7 przy najdłuższych danych", () => {
       startTime: new Date("2028-10-30T22:59:00Z"),
     });
     expect(text).toBe(
-      "Potwierdzenie rezerwacji: Zaneta-Aleksandra Wisniewska x, wizyta w Studio Urody i Zdrowia Przyjaciele Ewy A: poniedzialek, 30 pazdziernika, godz. 23:59."
+      "Potwierdzenie rezerwacji: Żaneta-Aleksandra Wiśniewska x, wizyta w salonie „Studio Urody i Zdrowia Przyjaciele Ewy A”: poniedziałek, 30 października, godz. 23:59."
     );
   });
 });
@@ -183,7 +200,10 @@ describe("skracanie nazwy salonu: najkrótszy sensowny fragment (≥ 10 znaków 
       salonSlug: "salon-ewa",
       startTime: LONG_WHEN,
     });
-    return { room: PHONE_SMS_MAX_LENGTH - withoutSalon.length - " w ".length, withoutSalon };
+    return {
+      room: PHONE_SMS_MAX_LENGTH - withoutSalon.length - " w salonie „".length - "”".length,
+      withoutSalon,
+    };
   }
 
   /** Adres aplikacji, przy którym na nazwę zostaje dokładnie `room` znaków. */
@@ -207,7 +227,7 @@ describe("skracanie nazwy salonu: najkrótszy sensowny fragment (≥ 10 znaków 
     const origin = originForRoom(10);
     vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
     const text = build();
-    expect(text).toContain(" w Kosmeto...: ");
+    expect(text).toContain(" w salonie „Kosmeto...”: ");
     expect(text).toContain(`${origin}/s/salon-ewa`);
     expect(text.length).toBe(PHONE_SMS_MAX_LENGTH);
   });
@@ -218,18 +238,18 @@ describe("skracanie nazwy salonu: najkrótszy sensowny fragment (≥ 10 znaków 
     vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
     const text = build();
     expect(text).toBe(withoutSalon);
-    expect(text).not.toContain(" w ");
+    expect(text).not.toContain(" w salonie");
     expect(text).toContain(`${origin}/s/salon-ewa`);
   });
 
   it("dowolny adres aplikacji i dzień roku: każda skrócona nazwa ma co najmniej 10 znaków", () => {
     let shortened = 0;
-    for (let pad = 1; pad < 60; pad += 3) {
+    for (let pad = 1; pad < 80; pad += 3) {
       vi.stubEnv("NEXT_PUBLIC_APP_URL", originWithPad(pad));
       for (const startTime of everyDayOf2028().filter((_, i) => i % 15 === 0)) {
         for (const builder of [buildPhoneConfirmationSms, buildPhoneReminderSms]) {
           const text = builder({ clientName: MAX_NAME, salonName: SALON_40, salonSlug: "salon-ewa", startTime });
-          const name = / w (.*?\.\.\.): /.exec(text)?.[1];
+          const name = / w salonie „(.*?\.\.\.)”: /.exec(text)?.[1];
           if (name === undefined) continue;
           shortened++;
           expect(name.length, text).toBeGreaterThanOrEqual(10);
@@ -254,9 +274,32 @@ describe("minimalizacja treści", () => {
     expect(text).not.toMatch(/Botoks|Magdalena|Nowak|Kowalska/);
   });
 
+  it.each(BUILDER_ENTRIES)("%s: link podpisany neutralnie „Strona salonu”", (_, build) => {
+    const text = build(typical);
+    expect(text.endsWith(` Strona salonu: https://app.salon-test.pl/s/salon-ewa`), text).toBe(true);
+    expect(text.match(/Strona salonu/g)).toHaveLength(1);
+    // Link prowadzi na stronę salonu, nie na szczegóły tej wizyty.
+    expect(text).not.toMatch(/Szczeg/i);
+  });
+
+  // SMS transakcyjny nie wzywa do kolejnej rezerwacji (wezwanie byłoby treścią
+  // marketingową, wymagającą osobnej zgody odbiorcy).
   it.each(BUILDER_ENTRIES)("%s: bez wezwania do kolejnej rezerwacji i treści marketingowych", (_, build) => {
     const text = build(typical);
-    expect(text).not.toMatch(/zarezerwuj|kolejn|promocj|rabat|zniżk|znizk|%/i);
+    expect(text).not.toMatch(/zarezerwuj|umów|umow|kolejn|promocj|rabat|zniżk|znizk|%/i);
+  });
+
+  it.each(BUILDER_ENTRIES)("%s: bez linku (zły slug) → bez frazy „Strona salonu”", (_, build) => {
+    const text = build({ ...typical, salonSlug: "Salon Ewa" });
+    expect(text).not.toContain("Strona salonu");
+    expect(text).not.toMatch(/https?:/);
+  });
+
+  it.each(BUILDER_ENTRIES)("%s: bez linku (adres aplikacji bez https) → bez frazy „Strona salonu”", (_, build) => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://app.example.pl");
+    const text = build(typical);
+    expect(text).not.toContain("Strona salonu");
+    expect(text).not.toMatch(/https?:|app\.example/);
   });
 
   it.each(BUILDER_ENTRIES)("%s: jedyny adres w treści to strona salonu w naszej domenie", (_, build) => {
@@ -275,7 +318,7 @@ describe("imię i nazwa salonu: reguły z sms-text", () => {
     ["null", null],
   ])("imię %s → treść bez powitania", (_, clientName) => {
     expect(buildPhoneReminderSms({ ...typical, clientName })).toBe(
-      "Przypomnienie: wizyta w Salon Ewa: czwartek, 3 grudnia, godz. 14:30. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Przypomnienie: wizyta w salonie „Salon Ewa”: czwartek, 3 grudnia, godz. 14:30. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 
@@ -284,16 +327,39 @@ describe("imię i nazwa salonu: reguły z sms-text", () => {
     ["z www", "Salon www.uroda.pl"],
     ["pusta", ""],
     ["null", null],
-  ])("nazwa salonu %s → treść bez „w <salon>”", (_, salonName) => {
+  ])("nazwa salonu %s → treść bez „w salonie …”", (_, salonName) => {
     expect(buildPhoneCancelledSms({ ...typical, salonName })).toBe(
-      "Odwolanie: Anna, wizyta (czwartek, 3 grudnia, godz. 14:30) zostala odwolana. Szczegoly: https://app.salon-test.pl/s/salon-ewa"
+      "Odwołanie: Anna, wizyta (czwartek, 3 grudnia, godz. 14:30) została odwołana. Strona salonu: https://app.salon-test.pl/s/salon-ewa"
     );
   });
 
   it("nazwa salonu ponad 40 znaków skrócona jak w sms.ts (37 + „...”)", () => {
     const text = buildPhoneReminderSms({ ...typical, clientName: null, salonName: `Salon ${"x".repeat(50)}` });
-    expect(text).toContain(` w Salon ${"x".repeat(31)}...: `);
+    expect(text).toContain(` w salonie „Salon ${"x".repeat(31)}...”: `);
   });
+
+  it.each(BUILDER_ENTRIES)(
+    "%s: polskie znaki zostają w imieniu, nazwie salonu i terminie; emoji, nowa linia i znaki niewidoczne znikają",
+    (_, build) => {
+      const rlo = String.fromCodePoint(0x202e);
+      const zwsp = String.fromCodePoint(0x200b);
+      const text = build({
+        clientName: `Łu${zwsp}cja${rlo} 💅`,
+        salonName: `Źródło\nUrody ${rlo}Ąę${zwsp} ✨`,
+        salonSlug: "zrodlo",
+        // Środa 7.10.2026, 14:30 w Warszawie (CEST).
+        startTime: new Date("2026-10-07T12:30:00Z"),
+      });
+      expect(text).toContain("Łucja, wizyta");
+      expect(text).toContain(" w salonie „Źródło Urody Ąę”");
+      expect(text).toContain("środa, 7 października, godz. 14:30");
+      expect(text).not.toContain(rlo);
+      expect(text).not.toContain(zwsp);
+      expect(text).not.toMatch(/[\n\r]/);
+      expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
+      expect(outsideAlphabet(text), text).toEqual([]);
+    }
+  );
 });
 
 describe("link do salonu", () => {
@@ -307,8 +373,30 @@ describe("link do salonu", () => {
   ])("%s → treść bez linku", (_, salonSlug) => {
     expect(salonLinkForSms(salonSlug)).toBeNull();
     expect(buildPhoneConfirmationSms({ ...typical, salonSlug })).toBe(
-      "Potwierdzenie rezerwacji: Anna, wizyta w Salon Ewa: czwartek, 3 grudnia, godz. 14:30."
+      "Potwierdzenie rezerwacji: Anna, wizyta w salonie „Salon Ewa”: czwartek, 3 grudnia, godz. 14:30."
     );
+  });
+
+  it.each([
+    ["adres bez schematu", "app.example.pl"],
+    ["http:// poza localhost", "http://app.example.pl"],
+    ["inny schemat", "ftp://x"],
+    ["nieparsowalny adres", "https://"],
+  ])("%s (%s) → link null, treść bez linku", (_, origin) => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+    expect(salonLinkForSms("salon-ewa")).toBeNull();
+    expect(buildPhoneConfirmationSms(typical)).toBe(
+      "Potwierdzenie rezerwacji: Anna, wizyta w salonie „Salon Ewa”: czwartek, 3 grudnia, godz. 14:30."
+    );
+  });
+
+  it.each([
+    ["https://", "https://app.example.pl", "https://app.example.pl/s/salon-ewa"],
+    ["http:// na localhost", "http://localhost:3000", "http://localhost:3000/s/salon-ewa"],
+    ["http:// na 127.0.0.1", "http://127.0.0.1:3000", "http://127.0.0.1:3000/s/salon-ewa"],
+  ])("%s → link do strony salonu", (_, origin, expected) => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
+    expect(salonLinkForSms("salon-ewa")).toBe(expected);
   });
 
   it("adres z NEXT_PUBLIC_APP_URL, ukośnik na końcu adresu usunięty", () => {
@@ -325,13 +413,13 @@ describe("link do salonu", () => {
 describe("termin na zegarze Warszawy (niezależnie od strefy procesu)", () => {
   it("lato (CEST): 22:30Z → 00:30 następnego dnia", () => {
     expect(buildPhoneReminderSms({ ...typical, startTime: new Date("2026-07-07T22:30:00Z") })).toContain(
-      ": sroda, 8 lipca, godz. 00:30."
+      ": środa, 8 lipca, godz. 00:30."
     );
   });
 
   it("zima (CET): 31.12 23:30Z → 1 stycznia 00:30", () => {
     expect(buildPhoneReminderSms({ ...typical, startTime: new Date("2026-12-31T23:30:00Z") })).toContain(
-      ": piatek, 1 stycznia, godz. 00:30."
+      ": piątek, 1 stycznia, godz. 00:30."
     );
   });
 
@@ -348,7 +436,7 @@ describe("termin na zegarze Warszawy (niezależnie od strefy procesu)", () => {
     ["po cofnięciu (CET): 02:30Z → 03:30", "2026-10-25T02:30:00Z", "03:30"],
   ])("jesienna zmiana czasu (25.10.2026), %s", (_, iso, time) => {
     expect(buildPhoneReminderSms({ ...typical, startTime: new Date(iso) })).toContain(
-      `: niedziela, 25 pazdziernika, godz. ${time}.`
+      `: niedziela, 25 października, godz. ${time}.`
     );
   });
 });
