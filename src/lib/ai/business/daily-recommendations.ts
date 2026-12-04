@@ -336,8 +336,8 @@ function buildDailyAnalysis(
       id: "schedule-overview",
       type: "schedule",
       priority: "low",
-      title: `${tomorrowAppointments.length} ${pluralPl(tomorrowAppointments.length, "wizyta", "wizyty", "wizyt")} zaplanowanych na jutro`,
-      description: `Na ${tomorrowDayName.toLowerCase()} (${summary.date}) zaplanowano ${tomorrowAppointments.length} wizyt z szacowanym przychodem ${totalRevenue.toFixed(0)} PLN. ${firstApt ? `Pierwsza wizyta o ${formatTime(firstApt.startTime)}, ostatnia kończy się o ${formatTime(lastApt!.endTime)}.` : ""}`,
+      title: `${tomorrowAppointments.length} ${pluralPl(tomorrowAppointments.length, "wizyta zaplanowana", "wizyty zaplanowane", "wizyt zaplanowanych")} na jutro`,
+      description: `Na ${tomorrowDayName.toLowerCase()} (${summary.date}) zaplanowano ${tomorrowAppointments.length} ${pluralPl(tomorrowAppointments.length, "wizytę", "wizyty", "wizyt")} z szacowanym przychodem ${totalRevenue.toFixed(0)} PLN. ${firstApt ? `Pierwsza wizyta o ${formatTime(firstApt.startTime)}, ostatnia kończy się o ${formatTime(lastApt!.endTime)}.` : ""}`,
       actionLabel: "Zobacz kalendarz",
       actionHref: "/dashboard/calendar",
     });

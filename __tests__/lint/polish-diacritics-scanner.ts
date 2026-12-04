@@ -140,6 +140,7 @@ export const STRICT_EXTRA_INDICATOR_WORDS: readonly string[] = [
   "krotk[a-z]*",
   "nastepuj[a-z]*",
   "wymagaja",
+  "zmiane",
   "wymagajac[a-z]*",
   "uzupelni[a-z]*",
   "spadl[a-z]*",

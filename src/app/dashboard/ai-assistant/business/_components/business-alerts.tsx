@@ -199,7 +199,7 @@ export function BusinessAlerts() {
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span className="ml-3 text-sm text-muted-foreground">
-          Skanuje dane salonu w poszukiwaniu problemów...
+          Skanuję dane salonu w poszukiwaniu problemów...
         </span>
       </div>
     );

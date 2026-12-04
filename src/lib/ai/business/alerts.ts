@@ -893,7 +893,7 @@ function buildAlerts(data: AlertsData): BusinessAlert[] {
           category: "Usługi",
           title: `Spadek popularności: ${current.serviceName}`,
           problem: `Usługa "${current.serviceName}" odnotowała spadek o ${Math.abs(svcChange)}% (z ${prev.count} do ${current.count} wizyt). To znaczący spadek popytu na tę usługę.`,
-          impact: `Spadek popularności usługi może oznaczać zmiane preferencji klientów lub silniejszą konkurencję.`,
+          impact: `Spadek popularności usługi może oznaczać zmianę preferencji klientów lub silniejszą konkurencję.`,
           suggestions: [
             `Rozważ modyfikację usługi "${current.serviceName}" lub dodanie nowego wariantu`,
             "Zapytaj klientów o powody - może trzeba zmienić podejście",

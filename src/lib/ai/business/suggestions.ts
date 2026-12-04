@@ -462,8 +462,8 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
         type: "opportunity",
         priority: "medium",
         title: "Nieaktywni klienci",
-        description: `${noAppointmentClients} ${pluralPl(noAppointmentClients, "klient", "klientów", "klientów")} (${inactivePercent.toFixed(0)}%) nie ${noAppointmentClients === 1 ? "miał" : "miało"} wizyty od 60 dni. Rozważ wysłanie im kampanii SMS lub emailowej z ofertą specjalną.`,
-        metric: `${noAppointmentClients} ${pluralPl(noAppointmentClients, "klient", "klientów", "klientów")}`,
+        description: `${noAppointmentClients} ${pluralPl(noAppointmentClients, "klient", "klienci", "klientów")} (${inactivePercent.toFixed(0)}%) ${pluralPl(noAppointmentClients, "nie miał", "nie mieli", "nie miało")} wizyty od 60 dni. Rozważ wysłanie im kampanii SMS lub emailowej z ofertą specjalną.`,
+        metric: `${noAppointmentClients} ${pluralPl(noAppointmentClients, "klient", "klienci", "klientów")}`,
         actionLabel: "Zobacz klientów",
         actionHref: "/dashboard/clients",
       });
