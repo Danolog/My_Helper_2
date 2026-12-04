@@ -159,7 +159,7 @@ describe("CurrentPlanCard — cena netto z gwiazdką i jeden przypis", () => {
     renderCard(subscription(), basic, { basic });
 
     const prices = screen.getAllByTestId("plan-price");
-    // Nagłówek karty, „Cena po okresie probnym” i komunikat okresu próbnego.
+    // Nagłówek karty, „Cena po okresie próbnym” i komunikat okresu próbnego.
     expect(prices).toHaveLength(3);
     for (const price of prices) {
       expect(visibleText(price)).toBe("49 zł/miesiąc*");

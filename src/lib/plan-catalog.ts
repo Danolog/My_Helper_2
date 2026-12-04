@@ -14,7 +14,7 @@
 
 const ON_SALE = ["basic", "pro"] as const;
 
-type PlanOnSale = (typeof ON_SALE)[number];
+export type PlanOnSale = (typeof ON_SALE)[number];
 
 /**
  * Slugi, dla których isPlanOnSale zwraca true. Typ niepustej listy bez stałej

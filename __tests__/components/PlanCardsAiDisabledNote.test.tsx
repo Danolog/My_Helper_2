@@ -41,6 +41,8 @@ vi.mock("next/link", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  // Panel bez planu z rejestracji w adresie: okno pokazuje wybór planu.
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("@/lib/api-client", () => ({

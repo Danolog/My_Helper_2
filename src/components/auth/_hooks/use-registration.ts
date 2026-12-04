@@ -3,20 +3,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useFormRecovery } from "@/hooks/use-form-recovery";
-import { mutationFetch } from "@/lib/api-client";
 import { signUp } from "@/lib/auth-client";
-import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
 import { sanitizeAuthError } from "@/lib/error-messages";
-import {
-  LEGAL_ACCEPTANCE_REQUIRED_CODE,
-  LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
-  isLegalAcceptanceComplete,
-  legalAcceptanceForm,
-  legalAcceptanceRequestFields,
-  type LegalAcceptanceChecks,
-  type LegalAcceptanceForm,
-} from "@/lib/legal/documents";
+import { legalAcceptanceForm, type LegalAcceptanceForm } from "@/lib/legal/documents";
 import { PLANS_ON_SALE, isPlanOnSale, planOnSaleOr } from "@/lib/plan-catalog";
+import { dashboardPathWithPlan } from "@/lib/registration-plan";
 
 export type Plan = {
   id: string;
@@ -40,33 +31,21 @@ function hasFormData(
 export const PLANS_FETCH_ERROR =
   "Nie udało się wczytać planów. Spróbuj ponownie za chwilę.";
 
-const SALON_SETUP_FALLBACK_ERROR =
-  "Nie udało się założyć salonu. Po zalogowaniu załóż go w panelu.";
-
 /**
- * Komunikat dla użytkownika po odpowiedzi trasy zakładającej salon; `null`, gdy
- * nie ma czego pokazywać:
- * - 2xx: salon założony;
- * - 401: konto czeka na potwierdzenie e-maila, salon powstanie w panelu;
- * - 409: konto ma już salon z subskrypcją.
- * Każdy inny wynik (w tym 400 przy braku akceptacji dokumentów i 403 dla e-maila
- * spoza listy bety) jest widoczny.
- */
-async function salonSetupErrorMessage(res: Response): Promise<string | null> {
-  if (res.ok || res.status === 401 || res.status === 409) return null;
-  const body: unknown = await res.json().catch(() => null);
-  const code =
-    typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
-  if (code === LEGAL_ACCEPTANCE_REQUIRED_CODE) return LEGAL_ACCEPTANCE_REQUIRED_MESSAGE;
-  // Beta na zaproszenie: konto powstało, salonu nie (e-mail spoza listy).
-  if (code === BETA_INVITE_ONLY_CODE) return BETA_INVITE_ONLY_MESSAGE;
-  return SALON_SETUP_FALLBACK_ERROR;
-}
-
-/**
- * @param legalForm pola akceptacji regulaminu i DPA; domyślnie stan z rejestru
- * dokumentów (przed publikacją `null`: bez pól i bez dodatkowych danych w żądaniu).
- * Parametr istnieje, żeby test sprawdzał oba stany bez atrapy modułu.
+ * Rejestracja właściciela zakłada tylko konto. Salon, z nazwą, planem oraz
+ * akceptacją regulaminu i umowy powierzenia, powstaje w oknie zakładania salonu
+ * w panelu (CreateSalonPrompt). Tam konto ma już sesję z potwierdzonym e-mailem,
+ * a regulamin (pkt 6.3) i umowa powierzenia (§ 1 ust. 4) mówią, że umowę z salonem
+ * zawieramy przy zakładaniu salonu. Każdy dokument akceptuje się więc raz,
+ * w miejscu, gdzie powstaje dowód akceptacji (`legal_acceptances`).
+ *
+ * Plan wybrany tutaj trafia do okna zakładania salonu w adresie panelu
+ * (`dashboardPathWithPlan`), więc właściciel nie wybiera go drugi raz.
+ *
+ * @param legalForm dokumenty do zaakceptowania przy zakładaniu salonu; domyślnie
+ * stan z rejestru dokumentów (przed publikacją `null`). Formularz pokazuje tylko
+ * informację, gdzie nastąpi akceptacja. Parametr istnieje, żeby test sprawdzał
+ * oba stany bez atrapy modułu.
  */
 export function useRegistration(
   preselectedPlan: string | null,
@@ -97,13 +76,6 @@ export function useRegistration(
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isPending, setIsPending] = useState(false);
   const [showVerificationMessage, setShowVerificationMessage] = useState(false);
-  const [legalChecks, setLegalChecks] = useState<LegalAcceptanceChecks>({
-    terms: false,
-    dpa: false,
-  });
-  // Konto powstało, ale salonu nie udało się założyć: pokazywane na ekranie potwierdzenia.
-  const [salonSetupError, setSalonSetupError] = useState("");
-  const legalAcceptanceComplete = isLegalAcceptanceComplete(legalForm, legalChecks);
 
   // Form recovery after page refresh
   const {
@@ -233,10 +205,6 @@ export function useRegistration(
     } else if (password !== confirmPassword) {
       errors.confirmPassword = "Hasła nie są identyczne. Upewnij się, że oba pola zawierają to samo hasło";
     }
-    if (!legalAcceptanceComplete) {
-      errors.legalAcceptance =
-        "Zaznacz akceptację regulaminu i umowy powierzenia przetwarzania danych";
-    }
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -257,40 +225,17 @@ export function useRegistration(
         name,
         email,
         password,
-        callbackURL: "/dashboard",
+        // Link z e-maila prowadzi do zakładania salonu z planem wybranym tutaj
+        // (plan spoza sprzedaży zamieniony na plan w sprzedaży, jak dotąd).
+        callbackURL: dashboardPathWithPlan(selectedPlan ? planOnSaleOr(selectedPlan) : null),
       });
 
       if (result.error) {
         setError(sanitizeAuthError(result.error.message, "Nie udało się utworzyć konta"));
       } else {
-        // Przy włączonym potwierdzaniu e-maila better-auth zwraca token: null, także
-        // przy zajętym adresie (celowo ta sama odpowiedź). Bez sesji trasa salonu
-        // odpowiedziałaby 401, więc jej nie wołamy i nie wysyłamy akceptacji
-        // dokumentów; ekran potwierdzenia jest ten sam w obu przypadkach.
-        const hasSession = typeof result.data?.token === "string";
-
-        // Po rejestracji z sesją zakładamy salon z planem planOnSaleOr(selectedPlan).
-        // Konto już istnieje, więc błąd salonu nie cofa rejestracji: przechodzimy
-        // do potwierdzenia i tam go pokazujemy (salon można założyć w panelu).
-        if (hasSession && selectedPlan) {
-          setSalonSetupError("");
-          try {
-            const res = await mutationFetch("/api/register-subscription", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                planSlug: planOnSaleOr(selectedPlan),
-                email,
-                ...legalAcceptanceRequestFields(legalForm, legalChecks, "registration"),
-              }),
-            });
-            const message = await salonSetupErrorMessage(res);
-            if (message) setSalonSetupError(message);
-          } catch {
-            setSalonSetupError(SALON_SETUP_FALLBACK_ERROR);
-          }
-        }
-
+        // Salonu tu nie zakładamy (nawet gdy better-auth od razu daje sesję):
+        // powstaje w panelu razem z nazwą i akceptacją dokumentów. Ekran
+        // potwierdzenia jest ten sam przy nowym i przy zajętym adresie e-mail.
         clearSavedForm();
         setShowVerificationMessage(true);
       }
@@ -329,13 +274,9 @@ export function useRegistration(
     fieldErrors,
     isPending,
     showVerificationMessage,
-    salonSetupError,
 
-    // Akceptacja regulaminu i DPA (przed publikacją dokumentów legalForm = null)
+    // Dokumenty akceptowane przy zakładaniu salonu (przed publikacją legalForm = null)
     legalForm,
-    legalChecks,
-    setLegalChecks,
-    legalAcceptanceComplete,
 
     // Form recovery
     wasRecovered: recoveredWithData,

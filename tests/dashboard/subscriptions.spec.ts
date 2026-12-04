@@ -76,7 +76,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
 
       const dialog = page.getByRole('alertdialog');
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Tak, anuluj subskrypcje', exact: true })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Tak, anuluj subskrypcję', exact: true })).toBeVisible();
       // Okno zamykane rezygnacją: subskrypcja zostaje bez zmian.
       await dialog.getByRole('button', { name: 'Nie, zachowaj', exact: true }).click();
       await expect(dialog).toBeHidden();
@@ -94,18 +94,18 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       await navigateToSubscription(page);
       // Subskrypcja aktywna: status „Aktywna”, bez informacji o okresie próbnym i bez przycisku zakupu z okresu próbnego.
       await expect(page.getByText('Aktywna', { exact: true })).toBeVisible();
-      await expect(page.getByText(/Okres probny/)).toHaveCount(0);
-      await expect(page.getByText('Koniec okresu probnego', { exact: true })).toHaveCount(0);
+      await expect(page.getByText(/Okres próbny/)).toHaveCount(0);
+      await expect(page.getByText('Koniec okresu próbnego', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Wykup subskrypcję', exact: true })).toHaveCount(0);
     });
 
     test('should show next payment label without a date when period has no dates', { tag: '@full' }, async ({ page }) => {
       await navigateToSubscription(page);
       // Subskrypcja bez dat okresu: etykiety płatności i odnowienia są, w miejscu daty „-”.
-      const nextPayment = page.getByText('Nastepna platnosc', { exact: true });
+      const nextPayment = page.getByText('Następna płatność', { exact: true });
       await expect(nextPayment).toBeVisible();
       await expect(nextPayment.locator('xpath=following-sibling::p[1]')).toHaveText('-');
-      const nextRenewal = page.getByText('Nastepne odnowienie', { exact: true });
+      const nextRenewal = page.getByText('Następne odnowienie', { exact: true });
       await expect(nextRenewal).toBeVisible();
       await expect(nextRenewal.locator('xpath=following-sibling::span[1]')).toHaveText('-');
     });
@@ -158,7 +158,7 @@ test.describe('Flow 9: Subscriptions & Stripe', () => {
       // Podwójne kliknięcie otwiera jedno okno anulowania; zamknięcie rezygnacją, bez potwierdzenia anulowania.
       const dialog = page.getByRole('alertdialog');
       await expect(dialog).toHaveCount(1);
-      await expect(dialog.getByRole('button', { name: 'Tak, anuluj subskrypcje', exact: true })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Tak, anuluj subskrypcję', exact: true })).toBeVisible();
       await dialog.getByRole('button', { name: 'Nie, zachowaj', exact: true }).click();
       await expect(dialog).toBeHidden();
 

@@ -910,6 +910,24 @@ describe("POST /api/register-subscription — akceptacja regulaminu i DPA", () =
     expect(dbOutsideTx.insert).not.toHaveBeenCalled();
   });
 
+  it("(c) każdy dokument akceptowany raz: jedno wstawienie legal_acceptances, po jednym wierszu regulaminu i DPA", async () => {
+    publish();
+    tableRows = { subscriptionPlans: [PLAN_BASIC] };
+
+    const { status } = await post({ planSlug: "basic", ...ACCEPTED, acceptanceSource: "create_salon" });
+
+    expect(status).toBe(200);
+    const acceptanceInserts = mockInsert.mock.calls.filter(([table]) => table === "legalAcceptances");
+    expect(acceptanceInserts).toHaveLength(1);
+    const rows = mockInsertValues.mock.calls
+      .map(([values]) => values)
+      .filter((values): values is { document: string }[] =>
+        Array.isArray(values) && values.every((v) => typeof v === "object" && v !== null && "document" in v)
+      )
+      .flat();
+    expect(rows.map((row) => row.document).sort()).toEqual(["dpa", "terms"]);
+  });
+
   it("(c) opublikowane, istniejący salon bez subskrypcji → trial i dwa wpisy z id istniejącego salonu, bez drugiego salonu", async () => {
     publish();
     tableRows = { subscriptionPlans: [PLAN_BASIC], salons: [{ id: SALON_B, ownerId: USER_A.id }] };

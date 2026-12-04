@@ -443,6 +443,7 @@ export const depositStatusEvents = pgTable(
  * Wpisy z trasy dodaje tylko `recordLegalAcceptances`.
  */
 export const LEGAL_ACCEPTANCE_DOCUMENTS = ["terms", "dpa"] as const;
+// `registration`: wartość historyczna (rejestracja już jej nie wysyła), zostaje dla starych wpisów i CHECK.
 export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot"] as const;
 export const legalAcceptances = pgTable(
   "legal_acceptances",

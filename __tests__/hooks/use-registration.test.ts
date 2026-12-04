@@ -3,19 +3,19 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } 
 import { PLANS_FETCH_ERROR, useRegistration } from "@/components/auth/_hooks/use-registration";
 import { mutationFetch } from "@/lib/api-client";
 import { signUp } from "@/lib/auth-client";
-import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
 import { LEGAL_DOCUMENTS, legalAcceptanceForm } from "@/lib/legal/documents";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 
 // Hak formularza rejestracji: krok i plan na starcie, plan po przywróceniu
-// formularza, planSlug wysyłany do /api/register-subscription, plan Pro
+// formularza, plan przenoszony do zakładania salonu w adresie powrotu z e-maila
+// (callbackURL signUp; rejestracja nie woła /api/register-subscription), plan Pro
 // zwracany do kroku wyboru planu, argument setDirty z atrapy
 // use-form-recovery i wasRecovered zwracane przez hak przy zapisanym stanie
 // z danymi, bez danych i bez zapisanego stanu. Grupa główna biegnie na prawdziwej liście
 // PLANS_ON_SALE (["basic", "pro"]); druga grupa na czas swoich przypadków usuwa "pro"
 // z tablicy PLANS_ON_SALE prawdziwego modułu (lista ["basic"]) i potem je przywraca.
 // Grupa sesji podaje plan w adresie ("basic"), bo przy dwóch planach w sprzedaży
-// bez wyboru planu formularz nie zakłada salonu.
+// bez wyboru planu adres powrotu nie niesie planu.
 
 type Recovered = {
   step: number;
@@ -114,12 +114,22 @@ async function fillAndSubmit(result: { current: ReturnType<typeof useRegistratio
   });
 }
 
-function sentPlanSlug(): unknown {
-  const calls = vi.mocked(mutationFetch).mock.calls;
+/** Adres powrotu z linku potwierdzającego e-mail (callbackURL jedynego wywołania signUp). */
+function sentCallbackURL(): URL {
+  const calls = vi.mocked(signUp.email).mock.calls;
   expect(calls).toHaveLength(1);
-  const [url, init] = calls[0] ?? [];
-  expect(url).toBe("/api/register-subscription");
-  return JSON.parse(String(init?.body)).planSlug;
+  return new URL(String(calls[0]?.[0]?.callbackURL), "http://localhost");
+}
+
+/**
+ * Plan przeniesiony do zakładania salonu: parametr `plan` adresu panelu.
+ * Rejestracja nie zakłada salonu, więc trasa salonu nie jest wołana.
+ */
+function sentPlanSlug(): unknown {
+  const url = sentCallbackURL();
+  expect(url.pathname).toBe("/dashboard");
+  expect(mutationFetch).not.toHaveBeenCalled();
+  return url.searchParams.get("plan");
 }
 
 beforeEach(() => {
@@ -167,13 +177,13 @@ describe('useRegistration — lista PLANS_ON_SALE z modułu (["basic", "pro"])',
     expect(result.current.proPlan).toEqual(PLAN_PRO);
   });
 
-  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: jedno wywołanie mutationFetch z /api/register-subscription i planSlug "pro"', async () => {
+  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: callbackURL /dashboard?plan=pro, bez wywołania /api/register-subscription', async () => {
     const { result } = await renderLoaded("pro");
     await fillAndSubmit(result);
     expect(sentPlanSlug()).toBe("pro");
   });
 
-  it('useRegistration(null), handleSelectPlan("pro"), Dalej i handleSubmit: step 2 i planSlug "pro"', async () => {
+  it('useRegistration(null), handleSelectPlan("pro"), Dalej i handleSubmit: step 2 i plan "pro" w callbackURL', async () => {
     const { result } = await renderLoaded(null);
     act(() => {
       result.current.handleSelectPlan("pro");
@@ -186,13 +196,14 @@ describe('useRegistration — lista PLANS_ON_SALE z modułu (["basic", "pro"])',
     expect(sentPlanSlug()).toBe("pro");
   });
 
-  it("useRegistration(null) bez wyboru planu: Dalej nie przechodzi do kroku 2, handleSubmit nie zakłada salonu", async () => {
+  it("useRegistration(null) bez wyboru planu: Dalej nie przechodzi do kroku 2, callbackURL bez planu", async () => {
     const { result } = await renderLoaded(null);
     act(() => {
       result.current.handleContinueToAccount();
     });
     expect(result.current.step).toBe(1);
     await fillAndSubmit(result);
+    expect(sentCallbackURL().pathname + sentCallbackURL().search).toBe("/dashboard");
     expect(mutationFetch).not.toHaveBeenCalled();
   });
 
@@ -266,7 +277,7 @@ describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic"]', () => {
     expect(result.current.selectedPlan).toBe("basic");
   });
 
-  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: planSlug "basic"', async () => {
+  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: plan "basic" w callbackURL', async () => {
     const { result } = await renderLoaded("pro");
     await fillAndSubmit(result);
     expect(sentPlanSlug()).toBe("basic");
@@ -278,7 +289,7 @@ describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic"]', () => {
     expect(result.current.selectedPlan).toBe("basic");
   });
 
-  it('handleRestoreForm z zapisanym selectedPlan "pro", potem handleSubmit: planSlug "basic"', async () => {
+  it('handleRestoreForm z zapisanym selectedPlan "pro", potem handleSubmit: plan "basic" w callbackURL', async () => {
     recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
     const { result } = await renderLoaded(null);
     act(() => {
@@ -295,7 +306,7 @@ describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic"]', () => {
     expect(result.current.proPlan).toBeUndefined();
   });
 
-  it('handleSelectPlan("pro") i handleSubmit: planSlug "basic"', async () => {
+  it('handleSelectPlan("pro") i handleSubmit: plan "basic" w callbackURL', async () => {
     const { result } = await renderLoaded(null);
     act(() => {
       result.current.handleSelectPlan("pro");
@@ -311,9 +322,10 @@ describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic"]', () => {
   });
 });
 
-// Przy włączonym potwierdzaniu e-maila better-auth zwraca token: null (także przy
-// zajętym adresie), więc po rejestracji nie ma sesji: trasa zakładająca salon
-// odpowiedziałaby 401. Hak wtedy jej nie woła i pokazuje ekran „sprawdź pocztę”.
+// Rejestracja zakłada tylko konto, z sesją albo bez niej (przy włączonym
+// potwierdzaniu e-maila better-auth zwraca token: null, także przy zajętym
+// adresie). Salon, plan i akceptacja dokumentów powstają w oknie zakładania
+// salonu w panelu, więc hak nigdy nie woła /api/register-subscription.
 describe("useRegistration — sesja po rejestracji", () => {
   const PUBLISHED_FORM = legalAcceptanceForm(true, {
     ...LEGAL_DOCUMENTS,
@@ -336,22 +348,8 @@ describe("useRegistration — sesja po rejestracji", () => {
     expect(signUp.email).toHaveBeenCalledTimes(1);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(true);
-    expect(result.current.salonSetupError).toBe("");
     expect(result.current.error).toBe("");
     expect(result.current.isPending).toBe(false);
-  });
-
-  it("token null przy opublikowanych dokumentach i zaznaczonej akceptacji: bez żądania z akceptacją regulaminu i DPA", async () => {
-    expect(PUBLISHED_FORM).not.toBeNull();
-    signUpReturnsNoSession();
-    const hook = renderHook(() => useRegistration("basic", PUBLISHED_FORM));
-    await waitFor(() => expect(hook.result.current.plansLoading).toBe(false));
-    act(() => {
-      hook.result.current.setLegalChecks({ terms: true, dpa: true });
-    });
-    await fillAndSubmit(hook.result);
-    expect(mutationFetch).not.toHaveBeenCalled();
-    expect(hook.result.current.showVerificationMessage).toBe(true);
   });
 
   it("token null dwa razy (nowy i zajęty adres dają tę samą odpowiedź): ten sam stan haka", async () => {
@@ -363,63 +361,32 @@ describe("useRegistration — sesja po rejestracji", () => {
     await fillAndSubmit(second.result);
     const pick = (r: ReturnType<typeof useRegistration>) => ({
       showVerificationMessage: r.showVerificationMessage,
-      salonSetupError: r.salonSetupError,
       error: r.error,
     });
     expect(pick(second.result.current)).toEqual(pick(first.result.current));
     expect(mutationFetch).not.toHaveBeenCalled();
   });
 
-  it("token obecny: jedno wywołanie /api/register-subscription i ekran potwierdzenia", async () => {
+  it("token obecny: salon nie powstaje przy rejestracji, plan w callbackURL i ekran potwierdzenia", async () => {
     const { result } = await renderLoaded("basic");
     await fillAndSubmit(result);
     expect(sentPlanSlug()).toBe("basic");
     expect(result.current.showVerificationMessage).toBe(true);
-    expect(result.current.salonSetupError).toBe("");
+    expect(result.current.error).toBe("");
   });
 
-  it("token obecny przy opublikowanych dokumentach: żądanie z akceptacją", async () => {
+  it("opublikowane dokumenty: rejestracja przechodzi bez zaznaczeń, bez żądania z akceptacją (akceptacja przy zakładaniu salonu)", async () => {
+    expect(PUBLISHED_FORM).not.toBeNull();
     const hook = renderHook(() => useRegistration("basic", PUBLISHED_FORM));
     await waitFor(() => expect(hook.result.current.plansLoading).toBe(false));
-    act(() => {
-      hook.result.current.setLegalChecks({ terms: true, dpa: true });
-    });
+    expect(hook.result.current.legalForm).toEqual(PUBLISHED_FORM);
+    expect("setLegalChecks" in hook.result.current).toBe(false);
     await fillAndSubmit(hook.result);
-    expect(mutationFetch).toHaveBeenCalledTimes(1);
-    const body: unknown = JSON.parse(String(vi.mocked(mutationFetch).mock.calls[0]?.[1]?.body));
-    expect(body).toEqual({
-      planSlug: "basic",
-      email: "anna@example.com",
-      termsVersion: "2026-12-01",
-      dpaVersion: "2026-12-02",
-      acceptanceSource: "registration",
-    });
-  });
-
-  it("token obecny, błąd sieci przy POST: ekran potwierdzenia z komunikatem o salonie", async () => {
-    vi.mocked(mutationFetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const { result } = await renderLoaded("basic");
-    await fillAndSubmit(result);
-    expect(mutationFetch).toHaveBeenCalledTimes(1);
-    expect(result.current.showVerificationMessage).toBe(true);
-    expect(result.current.salonSetupError).toBe(
-      "Nie udało się założyć salonu. Po zalogowaniu załóż go w panelu."
-    );
-    expect(result.current.error).toBe("");
-  });
-
-  it("token obecny, 403 BETA_INVITE_ONLY: ekran potwierdzenia z komunikatem o becie na zaproszenie", async () => {
-    vi.mocked(mutationFetch).mockResolvedValueOnce(
-      new Response(JSON.stringify({ success: false, code: BETA_INVITE_ONLY_CODE, error: "x" }), {
-        status: 403,
-      })
-    );
-    const { result } = await renderLoaded("basic");
-    await fillAndSubmit(result);
-    expect(mutationFetch).toHaveBeenCalledTimes(1);
-    expect(result.current.showVerificationMessage).toBe(true);
-    expect(result.current.salonSetupError).toBe(BETA_INVITE_ONLY_MESSAGE);
-    expect(result.current.error).toBe("");
+    expect(hook.result.current.fieldErrors).toEqual({});
+    expect(signUp.email).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(signUp.email).mock.calls[0]?.[0])).not.toMatch(/termsVersion|dpaVersion/);
+    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(hook.result.current.showVerificationMessage).toBe(true);
   });
 
   it("błąd signUp: komunikat błędu, bez wywołania /api/register-subscription i bez ekranu potwierdzenia", async () => {
@@ -521,7 +488,7 @@ describe("useRegistration — błąd pobrania listy planów i ponowienie", () =>
     expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
   });
 
-  it('błąd listy przy planie w adresie ("pro"): krok 2 i założenie salonu z planSlug "pro" działają', async () => {
+  it('błąd listy przy planie w adresie ("pro"): krok 2 i plan "pro" w callbackURL', async () => {
     mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 500 }));
     const { result } = await renderLoaded("pro");
     expect(result.current.step).toBe(2);

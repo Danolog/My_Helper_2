@@ -31,6 +31,8 @@ vi.mock("@/lib/auth-client", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
   useRouter: () => mocks.router,
+  // Panel bez planu z rejestracji w adresie: okno pokazuje wybór planu.
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("next/link", () => ({

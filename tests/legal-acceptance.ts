@@ -2,9 +2,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Pola akceptacji dokumentów prawnych w formularzach:
- *   - rejestracja właściciela i zakładanie salonu: „Akceptuję regulamin”
- *     i „Akceptuję umowę powierzenia przetwarzania danych (DPA)”
- *     (src/components/legal/legal-acceptance-fields.tsx),
+ *   - zakładanie salonu: „Akceptuję regulamin” i „Akceptuję umowę powierzenia
+ *     przetwarzania danych (DPA)” (src/components/legal/legal-acceptance-fields.tsx);
+ *     rejestracja właściciela nie ma pól, tylko informację, że akceptacja
+ *     nastąpi przy zakładaniu salonu,
  *   - konto klienta: „Akceptuję regulamin i politykę prywatności”
  *     (src/components/auth/sign-up-form.tsx).
  * Wszystkie etykiety zaczynają się od „Akceptuję”.

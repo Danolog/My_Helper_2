@@ -54,12 +54,12 @@ export function ExpirationWarningCard({
             <div>
               <CardTitle className="text-lg">
                 {expirationData.isNearExpiry
-                  ? "Ostrzezenie o wygasnieciu"
+                  ? "Ostrzeżenie o wygaśnięciu"
                   : "Status subskrypcji"}
               </CardTitle>
               <CardDescription>
                 {expirationData.isNearExpiry
-                  ? "Twoja subskrypcja wkrotce wygasa"
+                  ? "Twoja subskrypcja wkrótce wygasa"
                   : "Informacje o terminie odnowienia"}
               </CardDescription>
             </div>
@@ -67,7 +67,7 @@ export function ExpirationWarningCard({
           {expirationData.isNearExpiry && (
             <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-amber-200">
               <Clock className="h-3 w-3 mr-1" />
-              Wygasa wkrotce
+              Wygasa wkrótce
             </Badge>
           )}
         </div>
@@ -88,7 +88,7 @@ export function ExpirationWarningCard({
               }`}
             >
               {expirationData.daysRemaining !== null
-                ? `${expirationData.daysRemaining} ${expirationData.daysRemaining === 1 ? "dzien" : "dni"}`
+                ? `${expirationData.daysRemaining} ${expirationData.daysRemaining === 1 ? "dzień" : "dni"}`
                 : "-"}
             </span>
           </div>
@@ -107,9 +107,9 @@ export function ExpirationWarningCard({
             </span>
           </div>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Prog ostrzezenia</span>
+            <span className="text-muted-foreground">Próg ostrzeżenia</span>
             <span className="font-medium">
-              {expirationData.warningThreshold} dni przed wygasnieciem
+              {expirationData.warningThreshold} dni przed wygaśnięciem
             </span>
           </div>
         </div>
@@ -138,11 +138,11 @@ function NearExpiryBanner({ expirationData }: NearExpiryBannerProps) {
       <div className="flex-1">
         <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
           Subskrypcja wygasa za {expirationData.daysRemaining}{" "}
-          {expirationData.daysRemaining === 1 ? "dzien" : "dni"}!
+          {expirationData.daysRemaining === 1 ? "dzień" : "dni"}!
         </p>
         <p className="text-sm text-amber-600 dark:text-amber-300 mt-1">
-          Upewnij sie, ze Twoja metoda platnosci jest aktualna, aby uniknac
-          przerwy w dostepie do uslug. Kwota odnowienia:{" "}
+          Upewnij się, że Twoja metoda płatności jest aktualna, aby uniknąć
+          przerwy w dostępie do usług. Kwota odnowienia:{" "}
           <span className="font-semibold">
             {expirationData.renewalAmount
               ? planGrossText(expirationData.renewalAmount)

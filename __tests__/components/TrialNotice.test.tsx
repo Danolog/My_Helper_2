@@ -348,3 +348,30 @@ describe("TrialNotice — okres próbny po terminie (tryb tylko do odczytu, D2)"
     expect(screen.getByTestId("trial-notice")).not.toHaveAttribute("data-trial-ended");
   });
 });
+
+describe("TrialNotice — licznik dni okresu próbnego", () => {
+  beforeEach(() => {
+    flags.purchaseOpen = false;
+  });
+
+  it("nowy okres próbny z przesunięciem o milisekundy (koniec liczony po now() bazy): „0 z 14 dni”, nie „0 z 15”", () => {
+    const created = Date.now() - 1000;
+    renderNotice(
+      trialSubscription({
+        createdAt: new Date(created).toISOString(),
+        trialEndsAt: new Date(created + 14 * DAY_MS + 40).toISOString(),
+      }),
+      planWithSlug("basic"),
+    );
+
+    expect(screen.getByText("0 z 14 dni wykorzystanych")).toBeInTheDocument();
+    expect(screen.queryByText(/z 15 dni/)).toBeNull();
+    expect(screen.getByText("Okres próbny - pozostało 14 dni")).toBeInTheDocument();
+  });
+
+  it("połowa okresu (7 dni za, 7 przed): „7 z 14 dni wykorzystanych”", () => {
+    renderNotice(trialSubscription(), planWithSlug("basic"));
+
+    expect(screen.getByText("7 z 14 dni wykorzystanych")).toBeInTheDocument();
+  });
+});

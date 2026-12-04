@@ -19,14 +19,14 @@ export function PaymentHistoryCard() {
             <CreditCard className="h-5 w-5 text-blue-600" />
           </div>
           <div className="flex-1">
-            <CardTitle className="text-lg">Historia platnosci</CardTitle>
+            <CardTitle className="text-lg">Historia płatności</CardTitle>
             <CardDescription>
-              Przegladaj platnosci za subskrypcje i pobieraj potwierdzenia
+              Przeglądaj płatności za subskrypcję i pobieraj potwierdzenia
             </CardDescription>
           </div>
           <Button variant="outline" size="sm" asChild>
             <Link href="/dashboard/subscription/payments">
-              Zobacz historie
+              Zobacz historię
               <ArrowUpRight className="h-4 w-4 ml-2" />
             </Link>
           </Button>

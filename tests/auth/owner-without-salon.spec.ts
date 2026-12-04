@@ -5,7 +5,7 @@ import { acceptLegalDocuments } from '../legal-acceptance';
  * Konto bez salonu w panelu: zakładanie salonu zamiast przekierowania.
  *
  * Tak wygląda właściciel po potwierdzeniu e-maila: konto istnieje, sesja jest,
- * salonu nie ma (rejestracja bez sesji nie zakłada salonu). Wcześniej layout
+ * salonu nie ma (rejestracja zakłada samo konto, salon powstaje dopiero w panelu). Wcześniej layout
  * panelu odsyłał go na /salons i nie miał jak założyć salonu.
  *
  * Konto testu powstaje przez /api/auth/sign-up/email w kontekście strony

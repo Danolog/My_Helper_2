@@ -107,9 +107,6 @@ function renderAccountDetails(plan: Plan | undefined) {
       isPending={false}
       wasRecovered={false}
       legalForm={null}
-      legalChecks={{} as never}
-      legalAcceptanceComplete={true}
-      onLegalChecksChange={vi.fn()}
       onNameChange={vi.fn()}
       onEmailChange={vi.fn()}
       onPasswordChange={vi.fn()}

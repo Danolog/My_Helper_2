@@ -54,6 +54,36 @@ export type AccessData = {
   until: string | null;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type TrialDayCounts = {
+  /** Dni do końca okresu próbnego, zaokrąglone w górę (0 po terminie). */
+  daysRemaining: number;
+  /** Długość okresu próbnego w dniach (co najmniej 1 i co najmniej daysRemaining). */
+  totalDays: number;
+  /** Dni wykorzystane: totalDays - daysRemaining (nigdy ujemne). */
+  usedDays: number;
+};
+
+/**
+ * Liczby dni do paska okresu próbnego („X z Y dni wykorzystanych”).
+ *
+ * Długość okresu zaokrąglamy do pełnych dni, a nie w górę. `createdAt` nadaje
+ * baza (`now()` = początek transakcji), a `trialEndsAt` liczy aplikacja
+ * chwilę później jako „teraz + 14 dni”. Różnica jest więc o kilka milisekund
+ * dłuższa niż 14 dni i zaokrąglenie w górę pokazywało 15 dni przy okresie
+ * 3–17 grudnia. Liczba pozostałych dni zostaje zaokrąglona w górę, jak w banerze
+ * panelu, a długość okresu nie jest od niej mniejsza (pasek nie spada poniżej zera
+ * przy indywidualnej dacie końca).
+ */
+export function trialDayCounts(createdAt: string, trialEndsAt: string, now: Date): TrialDayCounts {
+  const end = new Date(trialEndsAt).getTime();
+  const start = new Date(createdAt).getTime();
+  const daysRemaining = Math.max(0, Math.ceil((end - now.getTime()) / DAY_MS));
+  const totalDays = Math.max(1, daysRemaining, Math.round((end - start) / DAY_MS));
+  return { daysRemaining, totalDays, usedDays: totalDays - daysRemaining };
+}
+
 /** Format a date string to Polish locale (e.g. "15 marca 2026") */
 export function formatDate(dateStr: string | null): string {
   if (!dateStr) return "-";
@@ -82,7 +112,7 @@ export function cancelSuccessDescription(
     ? new Date(currentPeriodEnd).getTime()
     : Number.NaN;
   if (currentPeriodEnd && periodEndMs > now.getTime()) {
-    return `Dostep do planu jest aktywny do ${formatDate(currentPeriodEnd)}. Subskrypcja nie zostanie odnowiona.`;
+    return `Dostęp do planu jest aktywny do ${formatDate(currentPeriodEnd)}. Subskrypcja nie zostanie odnowiona.`;
   }
   return "Subskrypcja nie zostanie odnowiona.";
 }
@@ -91,21 +121,21 @@ export function cancelSuccessDescription(
 export function periodEndLabel(status: string): string {
   switch (status) {
     case "trialing":
-      return "Koniec okresu probnego";
+      return "Koniec okresu próbnego";
     case "canceled":
     case "past_due":
       return "Koniec okresu";
     default:
-      return "Nastepna platnosc";
+      return "Następna płatność";
   }
 }
 
 /** Text shown instead of the reactivation button while a new purchase is refused. */
 export function purchaseBlockedText(blockedUntil: string): string {
-  return `Nowy zakup bedzie mozliwy po ${formatDate(blockedUntil)}.`;
+  return `Nowy zakup będzie możliwy po ${formatDate(blockedUntil)}.`;
 }
 
-const NEW_PURCHASE_AFTER_TEXT = "Nowy zakup bedzie mozliwy po tym terminie.";
+const NEW_PURCHASE_AFTER_TEXT = "Nowy zakup będzie możliwy po tym terminie.";
 
 /**
  * Canceled subscription notice. The "access active until <date>" sentence
@@ -122,15 +152,15 @@ export function canceledNoticeText(
   const parts = [
     canceledAt
       ? `Anulowano: ${formatDate(canceledAt)}.`
-      : "Twoja subskrypcja zostala anulowana.",
+      : "Twoja subskrypcja została anulowana.",
   ];
   if (access?.state === "canceled" && access.mode === "full" && access.until) {
-    parts.push(`Dostep do funkcji planu jest aktywny do ${formatDate(access.until)}.`);
+    parts.push(`Dostęp do funkcji planu jest aktywny do ${formatDate(access.until)}.`);
   }
   parts.push(
     blockedUntil
       ? NEW_PURCHASE_AFTER_TEXT
-      : "Mozesz w kazdej chwili ponownie aktywowac plan.",
+      : "Możesz w każdej chwili ponownie aktywować plan.",
   );
   return parts.join(" ");
 }
@@ -145,14 +175,14 @@ export function pastDueNoticeText(
   access: AccessData | null,
   blockedUntil: string | null,
 ): string {
-  const parts = ["Ostatnia platnosc nie powiodla sie."];
+  const parts = ["Ostatnia płatność nie powiodła się."];
   if (access?.state === "past_due" && access.mode === "full" && access.until) {
-    parts.push(`Dostep do funkcji planu jest aktywny do ${formatDate(access.until)}.`);
+    parts.push(`Dostęp do funkcji planu jest aktywny do ${formatDate(access.until)}.`);
   }
   if (blockedUntil) {
     parts.push(NEW_PURCHASE_AFTER_TEXT);
   }
-  parts.push("W sprawie zaleglej platnosci skontaktuj sie z obsluga.");
+  parts.push("W sprawie zaległej płatności skontaktuj się z obsługą.");
   return parts.join(" ");
 }
 
@@ -173,7 +203,7 @@ export function cancelDialogAccessText(
   now: Date,
 ): string {
   if (isPeriodEndInFuture(currentPeriodEnd, now)) {
-    return `Zachowasz dostep do wszystkich funkcji planu ${planName} do konca biezacego okresu rozliczeniowego (${formatDate(currentPeriodEnd)}). Po tym terminie subskrypcja nie zostanie odnowiona.`;
+    return `Zachowasz dostęp do wszystkich funkcji planu ${planName} do końca bieżącego okresu rozliczeniowego (${formatDate(currentPeriodEnd)}). Po tym terminie subskrypcja nie zostanie odnowiona.`;
   }
   return "Subskrypcja nie zostanie odnowiona.";
 }
@@ -194,7 +224,7 @@ export function cancelDialogRepurchaseText(
   ) {
     return NEW_PURCHASE_AFTER_TEXT;
   }
-  return "Mozesz ponownie aktywowac subskrypcje w dowolnym momencie.";
+  return "Możesz ponownie aktywować subskrypcję w dowolnym momencie.";
 }
 
 /**
@@ -234,11 +264,11 @@ export function statusLabel(status: string): string {
     case "active":
       return "Aktywna";
     case "past_due":
-      return "Zalegla platnosc";
+      return "Zaległa płatność";
     case "canceled":
       return "Anulowana";
     case "trialing":
-      return "Okres probny";
+      return "Okres próbny";
     default:
       return status;
   }

@@ -17,7 +17,7 @@ export function ErrorState({ error, onRetry }: ErrorStateProps) {
         <p className="text-sm text-destructive font-medium">{error}</p>
         <Button variant="outline" onClick={onRetry}>
           <RefreshCw className="h-4 w-4 mr-2" />
-          Sprobuj ponownie
+          Spróbuj ponownie
         </Button>
       </CardContent>
     </Card>

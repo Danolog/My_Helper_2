@@ -6,7 +6,7 @@ export function SubscriptionHeader() {
       <div>
         <h1 className="text-3xl font-bold">Subskrypcja</h1>
         <p className="text-muted-foreground">
-          Zarzadzaj swoim planem i platnosciami
+          Zarządzaj swoim planem i płatnościami
         </p>
       </div>
     </div>
