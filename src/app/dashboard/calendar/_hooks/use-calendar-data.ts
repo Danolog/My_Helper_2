@@ -218,13 +218,15 @@ export function useCalendarData({ currentDate, currentView }: UseCalendarDataPar
         toast.success("Wizyta została przeniesiona", {
           description: rescheduleNotificationDescription(notifyClient, data.clientNotification),
         });
-        // Tryb SMS z telefonu salonu: osobny komunikat z nowym terminem. Numer
-        // klienta ze szczegółów wizyty (lista wizyt nie wysyła telefonów).
-        const sms = await fetchRescheduledSms(smsInfo, event.id, event.appointment, newEmployeeId, newStartTime);
-        if (sms) showSmsFromPhoneToast(sms);
-        // Refresh appointments
+        // Najpierw odświeżenie kalendarza i innych kart: zapis jest już zrobiony.
         fetchAppointments();
         notifyCalendarChanged();
+        // Tryb SMS z telefonu salonu: osobny komunikat z nowym terminem. Numer
+        // klienta ze szczegółów wizyty (lista wizyt nie wysyła telefonów) —
+        // bez czekania, okno przeniesienia nie stoi na tym odczycie.
+        void fetchRescheduledSms(smsInfo, event.id, event.appointment, newEmployeeId, newStartTime).then((sms) => {
+          if (sms) showSmsFromPhoneToast(sms);
+        });
         return true;
       } else {
         toast.error("Nie udało się przenieść wizyty", {

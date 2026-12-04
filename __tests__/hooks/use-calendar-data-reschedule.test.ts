@@ -9,6 +9,8 @@
  *   (pracownik po zmianie, bez komunikatu przy trybie off i przy błędzie).
  *   Lista wizyt nie ma telefonów: numer adresata ze szczegółów wizyty
  *   (GET /api/appointments/[id]); błąd szczegółów → komunikat bez numeru.
+ *   Odczyt szczegółów idzie po odświeżeniu kalendarza i bez czekania:
+ *   zawieszone szczegóły nie wstrzymują wyniku przeniesienia.
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -17,12 +19,13 @@ import type { CalendarEvent } from "@/types/calendar";
 const h = vi.hoisted(() => ({
   mutationFetch: vi.fn(),
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }),
+  notifyChange: vi.fn(),
 }));
 
 vi.mock("sonner", () => ({ toast: h.toast }));
 vi.mock("@/lib/api-client", () => ({ mutationFetch: (...a: unknown[]) => h.mutationFetch(...a) }));
 vi.mock("@/lib/auth-client", () => ({ useSession: () => ({ data: null, isPending: false }) }));
-vi.mock("@/hooks/use-tab-sync", () => ({ useTabSync: () => ({ notifyChange: vi.fn() }) }));
+vi.mock("@/hooks/use-tab-sync", () => ({ useTabSync: () => ({ notifyChange: h.notifyChange }) }));
 
 import { useCalendarData } from "@/app/dashboard/calendar/_hooks/use-calendar-data";
 
@@ -176,9 +179,39 @@ describe("useCalendarData — SMS z telefonu salonu po przeniesieniu", () => {
     respond({ success: true });
     await confirmWithSms();
 
-    expect(fetch).toHaveBeenCalledWith(DETAIL_URL);
+    expect(fetch).toHaveBeenCalledWith(DETAIL_URL, { signal: expect.any(AbortSignal) });
     expect(h.toast).toHaveBeenCalledTimes(1);
     expect(smsToastPhone()).toBe("+48 000 600 701");
+  });
+
+  it("najpierw odświeżenie kalendarza, potem szczegóły; zawieszone szczegóły nie wstrzymują wyniku", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/salon/sms-mode") return Promise.resolve({ ok: true, json: async () => ({ success: true, data: PHONE_MODE }) });
+        // Szczegóły nie odpowiadają (do limitu czasu w fetchRescheduledSms).
+        if (url === DETAIL_URL) return new Promise(() => {});
+        return Promise.resolve({ ok: false, json: async () => ({}) });
+      })
+    );
+    respond({ success: true });
+    const { result } = renderHook(() => useCalendarData({ currentDate: new Date("2026-12-07"), currentView: "day" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/salon/sms-mode", expect.anything()));
+    await act(async () => {});
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await result.current.handleConfirmReschedule({ event: SMS_EVENT, newStartTime: NEW_START, newEmployeeId: "emp-2" }, false);
+    });
+
+    expect(ok).toBe(true);
+    expect(h.notifyChange).toHaveBeenCalledTimes(1);
+    const detailCall = vi.mocked(fetch).mock.calls.findIndex(([url]) => url === DETAIL_URL);
+    expect(detailCall).toBeGreaterThanOrEqual(0);
+    const detailOrder = vi.mocked(fetch).mock.invocationCallOrder[detailCall]!;
+    expect(h.notifyChange.mock.invocationCallOrder[0]!).toBeLessThan(detailOrder);
+    // Komunikat SMS czeka na szczegóły; komunikat o przeniesieniu już jest.
+    expect(h.toast.success).toHaveBeenCalledTimes(1);
+    expect(h.toast).not.toHaveBeenCalled();
   });
 
   it("szczegóły wizyty niedostępne → komunikat zostaje, bez numeru (samo kopiowanie)", async () => {
@@ -210,7 +243,7 @@ describe("useCalendarData — SMS z telefonu salonu po przeniesieniu", () => {
     await confirmWithSms();
     expect(h.toast.success).toHaveBeenCalledTimes(1);
     expect(h.toast).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalledWith(DETAIL_URL);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === DETAIL_URL)).toHaveLength(0);
   });
 
   it("błąd zapisu → bez komunikatu SMS", async () => {

@@ -431,12 +431,16 @@ interface AppointmentContactResponse {
   } | null;
 }
 
+/** Limit czasu odczytu szczegółów wizyty dla komunikatu SMS po przeniesieniu. */
+export const RESCHEDULED_SMS_DETAIL_TIMEOUT_MS = 5000;
+
 /**
  * SMS po przeniesieniu wizyty z kalendarza. Lista wizyt nie wysyła telefonów
  * (minimalizacja danych), więc numer adresata bierzemy ze szczegółów wizyty —
  * tylko wtedy, gdy komunikat w ogóle się pokaże (tryb SMS, status, pracownik
  * po zmianie, przyszły termin, jest adresat). Błąd odczytu szczegółów nie
- * gubi komunikatu: zostaje treść bez numeru (samo „Kopiuj treść”).
+ * gubi komunikatu: zostaje treść bez numeru (samo „Kopiuj treść”). Odczyt ma
+ * limit czasu (`RESCHEDULED_SMS_DETAIL_TIMEOUT_MS`): przerwanie trafia do catch.
  */
 export async function fetchRescheduledSms(
   info: SmsFromPhoneInfo | null,
@@ -453,7 +457,9 @@ export async function fetchRescheduledSms(
   );
   if (!withoutPhone) return null;
   try {
-    const res = await fetch(`/api/appointments/${encodeURIComponent(appointmentId)}`);
+    const res = await fetch(`/api/appointments/${encodeURIComponent(appointmentId)}`, {
+      signal: AbortSignal.timeout(RESCHEDULED_SMS_DETAIL_TIMEOUT_MS),
+    });
     if (!res.ok) return withoutPhone;
     const body = (await res.json()) as AppointmentContactResponse | null;
     const detail = body?.success === true ? body.data : null;

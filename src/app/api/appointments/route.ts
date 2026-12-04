@@ -16,6 +16,7 @@ import { checkPromotionApplicable, computePromoDiscount, type PromotionRejection
 import { strictRateLimit, apiRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getSalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, salons, services, timeBlocks, promoCodes, promotions } from "@/lib/schema";
 // #193: GET przez forSalon z salonu sesji; POST (publiczny booking, także
@@ -214,7 +215,8 @@ export async function GET(request: Request) {
       count: formattedAppointments.length,
     });
   } catch (error) {
-    logger.error("[Appointments API] Database error", { error: error });
+    // Tylko nazwa i kod błędu: treść błędu zapytania niesie parametry.
+    logger.error("[Appointments API] Database error", { ...toErrorIdentity(error) });
     return NextResponse.json(
       { success: false, error: "Failed to fetch appointments" },
       { status: 500 }

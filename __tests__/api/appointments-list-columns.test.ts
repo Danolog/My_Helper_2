@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   getSalonContext: vi.fn(),
   select: vi.fn(),
+  where: vi.fn(),
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
   rows: [] as Record<string, Record<string, unknown> | null>[],
   fail: null as Error | null,
 }));
@@ -40,6 +42,7 @@ vi.mock("@/lib/salon-context", () => ({
   getSalonContext: () => h.getSalonContext(),
 }));
 vi.mock("@/lib/db", () => ({ db: {} }));
+vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 
 /** Wiersz tak, jak zwróciłby go Postgres dla danego select: tylko wybrane klucze. */
 function project(selection: Selection, row: FullRow): Record<string, unknown> {
@@ -61,9 +64,13 @@ vi.mock("@/lib/server/repository", () => ({
         select: (selection: Selection) => {
           h.select(selection);
           const chain: Record<string, unknown> = {};
-          for (const m of ["from", "leftJoin", "innerJoin", "where", "limit", "orderBy"]) {
+          for (const m of ["from", "leftJoin", "innerJoin", "limit", "orderBy"]) {
             chain[m] = () => chain;
           }
+          chain.where = (condition: unknown) => {
+            h.where(condition);
+            return chain;
+          };
           chain.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
             h.fail ? reject(h.fail) : resolve(h.rows.map((r) => project(selection, r as FullRow)));
           return chain;
@@ -72,7 +79,22 @@ vi.mock("@/lib/server/repository", () => ({
   }),
 }));
 
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 import { GET } from "@/app/api/appointments/route";
+
+/** Warunek WHERE z ostatniego zapytania jako SQL z parametrami (prawdziwy drizzle). */
+function lastWhere(): { sql: string; params: unknown[] } {
+  const condition = h.where.mock.calls.at(-1)?.[0] as SQL | undefined;
+  if (!condition) throw new Error("zapytanie bez WHERE");
+  return new PgDialect().sqlToQuery(condition);
+}
+
+/** Wartości porównywane z kolumną employee_id w warunku WHERE. */
+function employeeIdFilters(): unknown[] {
+  const { sql, params } = lastWhere();
+  return [...sql.matchAll(/"appointments"\."employee_id" = \$(\d+)/g)].map((m) => params[Number(m[1]) - 1]);
+}
 
 // --- Dozwolone pola (kontrakt) ---------------------------------------------
 
@@ -324,6 +346,42 @@ describe.each([
   });
 });
 
+describe("GET /api/appointments — filtr wizyt pracownika", () => {
+  const OTHER_EMPLOYEE_ID = "88888888-8888-4888-8888-888888888888";
+
+  it("pracownik: WHERE zawiera salon z sesji i employee_id z sesji", async () => {
+    h.getSalonContext.mockResolvedValue(EMPLOYEE);
+    const { status } = await list();
+    expect(status).toBe(200);
+    expect(employeeIdFilters()).toEqual([EMPLOYEE_ID]);
+    const { sql, params } = lastWhere();
+    expect(sql).toContain('"appointments"."salon_id" = $1');
+    expect(params[0]).toBe(SALON_ID);
+  });
+
+  it("pracownik z ?employeeId= innego pracownika: filtr z sesji zostaje (AND), więc cudze wizyty nie wychodzą", async () => {
+    h.getSalonContext.mockResolvedValue(EMPLOYEE);
+    await list(`${URL_RANGE}&employeeId=${OTHER_EMPLOYEE_ID}`);
+    const { sql } = lastWhere();
+    expect(sql).not.toMatch(/ or /i);
+    expect(employeeIdFilters()).toEqual([EMPLOYEE_ID, OTHER_EMPLOYEE_ID]);
+  });
+
+  it.each([
+    ["właściciel", OWNER],
+    ["recepcja", RECEPTION],
+  ])("%s: bez filtra pracownika (cały kalendarz salonu)", async (_label, ctx) => {
+    h.getSalonContext.mockResolvedValue(ctx);
+    await list();
+    expect(employeeIdFilters()).toEqual([]);
+  });
+
+  it("właściciel z ?employeeId=: filtr wybranego pracownika", async () => {
+    await list(`${URL_RANGE}&employeeId=${OTHER_EMPLOYEE_ID}`);
+    expect(employeeIdFilters()).toEqual([OTHER_EMPLOYEE_ID]);
+  });
+});
+
 describe("GET /api/appointments — odmowy i błędy", () => {
   it("401 bez sesji: bez kontekstu salonu i bez zapytania", async () => {
     h.requireAuth.mockResolvedValue(
@@ -363,5 +421,18 @@ describe("GET /api/appointments — odmowy i błędy", () => {
     const { status, body } = await list();
     expect(status).toBe(500);
     expect(body).toEqual({ success: false, error: "Failed to fetch appointments" });
+  });
+
+  it("500: log tylko z nazwą i kodem błędu, bez treści zapytania i parametrów", async () => {
+    h.fail = Object.assign(new Error("Failed query: select ...\nparams: Anna,+48000600701"), { cause: { code: "57014" } });
+    const { status } = await list();
+    expect(status).toBe(500);
+    expect(h.logger.error).toHaveBeenCalledTimes(1);
+    const [message, meta] = h.logger.error.mock.calls[0]!;
+    expect(message).toBe("[Appointments API] Database error");
+    expect(meta).toEqual({ errorName: "Error", errorCode: "57014" });
+    const logged = JSON.stringify(h.logger.error.mock.calls);
+    expect(logged).not.toContain("Failed query");
+    expect(logged).not.toContain("+48000600701");
   });
 });
