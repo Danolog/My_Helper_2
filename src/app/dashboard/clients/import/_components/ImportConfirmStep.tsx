@@ -71,7 +71,7 @@ export function ImportConfirmStep({
   onImported: (result: ImportResult) => void;
   onBack: () => void;
   onRestart: () => void;
-  position?: ImportStepPosition;
+  position?: ImportStepPosition | undefined;
 }) {
   const [clientsStatement, setClientsStatement] = useState(false);
   const [notesStatement, setNotesStatement] = useState(false);

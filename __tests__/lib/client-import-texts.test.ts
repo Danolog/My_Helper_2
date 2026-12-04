@@ -117,7 +117,7 @@ describe("kroki 1–3 — brzmienia z recenzji #690 (Mila)", () => {
   it("wskaźnik kroku: 6 kroków, przy kontaktach 5 (bez dopasowania kolumn)", () => {
     expect(stepCounterText(2, 6)).toBe("Krok 2 z 6");
     const steps = ["source", "input", "mapping", "preview", "confirm", "result"] as const;
-    expect(steps.map((s) => importStepPosition(s, "sheet").current)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(steps.map((s) => importStepPosition(s, "sheet")?.current)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(importStepPosition("result", "paste")).toEqual({ current: 6, total: 6 });
     expect(importStepPosition("source", null)).toEqual({ current: 1, total: 6 });
     expect(importStepPosition("input", "contacts")).toEqual({ current: 2, total: 5 });
@@ -135,22 +135,23 @@ describe("kroki 1–3 — brzmienia z recenzji #690 (Mila)", () => {
     expect(importStepPosition("result", "paste", false)).toEqual({ current: 5, total: 5 });
   });
 
-  it("wskaźnik nigdy nie daje numeru poniżej 1: brakujący krok to błąd", () => {
+  it("wskaźnik nigdy nie daje numeru poniżej 1: krok spoza drogi to undefined", () => {
     const steps = ["source", "input", "mapping", "preview", "confirm", "result"] as const;
     const sources = [null, "booksy", "sheet", "contacts", "paste"] as const;
     for (const source of sources) {
       for (const hasMapping of [undefined, true, false] as const) {
         for (const step of steps) {
-          try {
-            expect(importStepPosition(step, source, hasMapping).current).toBeGreaterThanOrEqual(1);
-          } catch (e) {
-            // Jedyny dozwolony wyjątek: krok dopasowania w drodze bez dopasowania.
-            expect(step).toBe("mapping");
-            expect((e as Error).message).toMatch(/dopasowania|mapping/);
+          const position = importStepPosition(step, source, hasMapping);
+          // undefined tylko dla kroku dopasowania w drodze bez dopasowania.
+          const outOfRoute = step === "mapping" && (hasMapping ?? source !== "contacts") === false;
+          if (outOfRoute) {
+            expect(position).toBeUndefined();
+          } else {
+            expect(position?.current).toBeGreaterThanOrEqual(1);
           }
         }
       }
     }
-    expect(() => importStepPosition("mapping", "contacts")).toThrow();
+    expect(importStepPosition("mapping", "contacts")).toBeUndefined();
   });
 });

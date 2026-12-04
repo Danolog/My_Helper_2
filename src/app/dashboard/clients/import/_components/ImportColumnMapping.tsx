@@ -134,7 +134,7 @@ export function ImportColumnMapping({
   onSheetChange?: (sheetIndex: number) => void;
   onContinue: () => void;
   sheetLoading?: boolean;
-  position?: ImportStepPosition;
+  position?: ImportStepPosition | undefined;
 }) {
   const ids = useId();
   const nameOk = hasNameColumn(mapping);

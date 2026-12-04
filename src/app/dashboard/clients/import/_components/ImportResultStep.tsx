@@ -50,7 +50,7 @@ export function ImportResultStep({
   rowNumbers: readonly number[];
   onRestart: () => void;
   onReverted?: () => void;
-  position?: ImportStepPosition;
+  position?: ImportStepPosition | undefined;
 }) {
   if (result.replayed && result.revertedAt) {
     return (

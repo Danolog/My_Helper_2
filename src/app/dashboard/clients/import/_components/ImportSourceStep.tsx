@@ -40,7 +40,7 @@ export function ImportSourceStep({
   onRetry: () => void;
   onSelect: (source: ImportSourceKind) => void;
   /** „Krok 1 z 6” — tylko przy kafelkach, nie na ekranach stanu. */
-  position?: ImportStepPosition;
+  position?: ImportStepPosition | undefined;
 }) {
   if (dpaStatus === "checking") {
     return (

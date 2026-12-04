@@ -75,7 +75,7 @@ export function ImportInputStep({
   /** „Wklej”: tekst i „Pierwsza linia to nagłówki” w stanie rodzica (wymagane: bez nich pole byłoby martwe). */
   paste: PasteDraft;
   onPasteChange: (paste: PasteDraft) => void;
-  position?: ImportStepPosition;
+  position?: ImportStepPosition | undefined;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

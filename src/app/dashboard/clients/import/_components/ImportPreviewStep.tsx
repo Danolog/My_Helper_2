@@ -117,7 +117,7 @@ export function ImportPreviewStep({
   onContinue: () => void;
   onBack: (() => void) | null;
   onRestart: () => void;
-  position?: ImportStepPosition;
+  position?: ImportStepPosition | undefined;
 }) {
   const [group, setGroup] = useState<PreviewGroup>("ready");
   const [limit, setLimit] = useState(PREVIEW_PAGE_SIZE);
