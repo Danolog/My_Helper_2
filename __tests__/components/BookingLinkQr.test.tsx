@@ -9,7 +9,7 @@ import {
   QR_MARGIN_MODULES,
   QR_PNG_SIZE_PX,
   qrFileName,
-} from "@/app/dashboard/settings/booking-link/_components/BookingLinkQr";
+} from "@/components/dashboard/booking-link-qr";
 import BookingLinkSettingsPage from "@/app/dashboard/settings/booking-link/page";
 import { SALON_SLUG_MAX_LENGTH, salonShortUrl } from "@/lib/salon-slug";
 

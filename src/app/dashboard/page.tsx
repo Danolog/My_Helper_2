@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Lock } from "lucide-react";
 import { UserProfile } from "@/components/auth/user-profile";
+import { DashboardBookingCard } from "@/components/dashboard/dashboard-booking-card";
 import { DashboardDepositsPending } from "@/components/dashboard/dashboard-deposits-pending";
 import { DashboardEmployeesToday } from "@/components/dashboard/dashboard-employees-today";
 import { DashboardFirstSteps, DashboardFirstStepsPlaceholder } from "@/components/dashboard/dashboard-first-steps";
@@ -55,7 +56,7 @@ const CreateSalonPrompt = dynamic(
 
 export default function DashboardPage() {
   const { data: session, isPending } = useSession();
-  const { aiTier } = useSubscription();
+  const { aiTier, readOnly } = useSubscription();
   const [salon, setSalon] = useState<UserSalon | null>(null);
   const [noSalon, setNoSalon] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -93,6 +94,7 @@ export default function DashboardPage() {
           name: salonJson.salon.name,
           address: salonJson.salon.address ?? null,
           phone: salonJson.salon.phone ?? null,
+          slug: salonJson.salon.slug ?? null,
         });
 
         // Step 2: Fetch dashboard stats using the salon ID
@@ -219,6 +221,8 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
+
+          {!statsLoading && <DashboardBookingCard salon={salon} readOnly={readOnly === true} />}
 
           <DashboardStatsRow stats={stats} statsLoading={statsLoading} statsError={statsError} />
         </>

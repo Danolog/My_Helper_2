@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Facebook, Instagram, Link2, RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
+import { BookingLinkQr } from "@/components/dashboard/booking-link-qr";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,6 @@ import {
   salonSlugProblem,
   salonSlugProblemMessage,
 } from "@/lib/salon-slug";
-import { BookingLinkQr } from "./_components/BookingLinkQr";
 
 interface SalonLinkData {
   id: string;
