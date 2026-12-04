@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { ColumnMapping, ImportField } from "@/lib/client-import/columns";
@@ -15,7 +16,13 @@ import type { ExistingClientKeys } from "@/lib/client-import/normalize";
 import { KEYS_CHECKING_TEXT, KEYS_ERROR_TEXT } from "@/lib/client-import/review-texts";
 import type { ImportClient } from "@/lib/client-import/rows";
 import type { ImportResult } from "@/lib/client-import/submit";
-import { readErrorText, type ImportSourceKind } from "@/lib/client-import/texts";
+import {
+  DPA_REQUIRED_TEXT,
+  IMPORT_READ_ONLY_TEXT,
+  readErrorText,
+  type ImportSourceKind,
+} from "@/lib/client-import/texts";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import type { ImportDpaStatus } from "../_hooks/use-import-dpa-status";
 import { ImportColumnMapping } from "./ImportColumnMapping";
 import { ImportConfirmStep } from "./ImportConfirmStep";
@@ -227,6 +234,9 @@ export function ClientImportFlow({
       {state.step === "preview" && dpaStatus !== "accepted" && (
         // Klucze kartoteki nie są aktualne (np. odświeżenie po cofnięciu się nie udało):
         // nie liczymy podglądu z pustą kartoteką. Wczytana lista zostaje w stanie.
+        // 403 przy odświeżeniu (umowa nieaktywna, tryb tylko do odczytu) to nie błąd
+        // sieci: ten sam tekst co w kroku 1, bez ponowienia, które wróciłoby z 403
+        // (recenzja #694, Mila R-1 i Leo N-7). Poza sprawdzaniem zawsze jest wyjście.
         <section aria-labelledby="import-preview-keys-heading" className="flex flex-col gap-3">
           <h2 id="import-preview-keys-heading" className="text-lg font-semibold">
             Sprawdź listę
@@ -238,11 +248,41 @@ export function ClientImportFlow({
             </p>
           ) : (
             <>
-              <p role="alert" className="text-sm text-destructive" data-testid="import-preview-keys-error">
-                {KEYS_ERROR_TEXT}
-              </p>
-              <Button variant="outline" className="min-h-11 self-start" onClick={onRetryDpa}>
-                Spróbuj ponownie
+              {dpaStatus === "required" && (
+                <>
+                  <p role="status" className="text-base" data-testid="import-preview-keys-dpa-required">
+                    {DPA_REQUIRED_TEXT}
+                  </p>
+                  <Button asChild className="min-h-11 self-start">
+                    <a href={`mailto:${SUPPORT_CONTACT}`}>
+                      <Mail aria-hidden="true" />
+                      Napisz do nas
+                    </a>
+                  </Button>
+                </>
+              )}
+              {dpaStatus === "readOnly" && (
+                <p role="status" className="text-base" data-testid="import-preview-keys-read-only">
+                  {IMPORT_READ_ONLY_TEXT}
+                </p>
+              )}
+              {dpaStatus === "error" && (
+                <>
+                  <p role="alert" className="text-sm text-destructive" data-testid="import-preview-keys-error">
+                    {KEYS_ERROR_TEXT}
+                  </p>
+                  <Button variant="outline" className="min-h-11 self-start" onClick={onRetryDpa}>
+                    Spróbuj ponownie
+                  </Button>
+                </>
+              )}
+              <Button
+                variant="ghost"
+                className="min-h-11 self-start"
+                onClick={restart}
+                data-testid="import-preview-keys-restart"
+              >
+                Zacznij od nowa
               </Button>
             </>
           )}

@@ -127,9 +127,12 @@ export const VCARD_SELECT_HINT =
 /** Podgląd czeka na świeże klucze kartoteki (`GET …/import/keys`). */
 export const KEYS_CHECKING_TEXT = "Sprawdzamy kartotekę…";
 
-/** Klucze kartoteki się nie wczytały: nie pokazujemy podglądu z pustą kartoteką. */
+/**
+ * Klucze kartoteki się nie wczytały: nie pokazujemy podglądu z pustą kartoteką.
+ * Bez „spróbuj ponownie” — pod tekstem stoi przycisk o tej nazwie (recenzja #694, Mila).
+ */
 export const KEYS_ERROR_TEXT =
-  "Nie udało się sprawdzić kartoteki, więc nie wiemy, które klientki już w niej są. Wczytana lista zostaje — spróbuj ponownie.";
+  "Nie udało się sprawdzić kartoteki, więc nie wiemy, które klientki już w niej są. Wczytana lista czeka — nie musisz jej wczytywać od nowa.";
 
 // ── Krok 6: błędy zapisu (po polu `code` z odpowiedzi serwera) ─────────────
 
@@ -154,14 +157,15 @@ export const SUBMIT_ERROR_TEXTS = {
   FORBIDDEN: "Klientki może przenieść tylko właścicielka salonu.",
   /**
    * Odpowiedź mogła zginąć już po zapisie, więc nie obiecujemy „nic nie dodano”.
-   * „Tym przyciskiem”: ten sam `clientRequestId` daje powtórkę, nie drugi zapis
-   * (recenzja #693, Leo N-1 i Mila U-10).
+   * „»Dodaj« poniżej”: ten sam `clientRequestId` daje powtórkę, nie drugi zapis;
+   * „Wróć do podglądu” tworzy nowy identyfikator (recenzja #693, Leo N-1 i Mila
+   * U-10; brzmienie: recenzja #694, Mila).
    */
   NETWORK:
-    "Nie udało się połączyć z serwerem, więc nie wiemy, czy zapis się udał. Sprawdź internet i spróbuj ponownie tym przyciskiem — klientki nie dodadzą się drugi raz.",
+    "Połączenie z serwerem zerwało się, więc nie wiemy, czy zapis się udał. Sprawdź internet. Kliknij jeszcze raz »Dodaj« poniżej — nie dodamy nikogo drugi raz.",
   /** 5xx (także z proxy po zatwierdzeniu zapisu) i 200 o niepoprawnym kształcie. */
   SERVER:
-    "Serwer nie potwierdził zapisu, więc nie wiemy, czy się udał. Spróbuj ponownie tym przyciskiem — klientki nie dodadzą się drugi raz.",
+    "Serwer nie potwierdził zapisu, więc nie wiemy, czy się udał. Kliknij jeszcze raz »Dodaj« poniżej — nie dodamy nikogo drugi raz.",
 } as const;
 
 export type SubmitErrorKind = keyof typeof SUBMIT_ERROR_TEXTS;
