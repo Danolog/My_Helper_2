@@ -364,7 +364,11 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
   it("fokus przechodzi na nagłówek nowego kroku", async () => {
     await mappingFor("Imię\nAnna\n");
     // Wskaźnik kroku jest w h2, więc czytnik ogłasza go razem z nagłówkiem (recenzja #690, Mila pkt 2).
-    expect(screen.getByRole("heading", { name: "Krok 3 z 6 Dopasuj kolumny" })).toHaveFocus();
+    // Fokus ustawia useEffect (efekt pasywny) po zatwierdzeniu kroku; findByTestId może wrócić
+    // przed jego wykonaniem, więc czekamy na fokus zamiast sprawdzać synchronicznie.
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Krok 3 z 6 Dopasuj kolumny" })).toHaveFocus()
+    );
   });
 });
 
