@@ -723,7 +723,8 @@ describe("sendAppointmentReminderSms", () => {
       clientName: "Jan Kowalski",
       serviceName: "Strzyzenie",
       employeeName: "Anna",
-      appointmentDate: new Date("2024-01-15T13:00:00Z") // 14:00 w Europe/Warsaw (zima, UTC+1),
+      // 14:00 w Europe/Warsaw (zima, UTC+1); jawna strefa, bo CI działa w UTC.
+      appointmentDate: new Date("2024-01-15T13:00:00Z"),
       salonName: "Salon Uroda",
       salonId: "salon-1",
       clientId: "client-1",
