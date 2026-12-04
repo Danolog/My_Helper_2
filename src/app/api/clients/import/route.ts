@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
+import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
@@ -7,6 +8,8 @@ import {
   CLIENT_LIMIT_CODE,
   DPA_REQUIRED_CODE,
   IMPORT_BODY_MAX_BYTES,
+  IMPORT_BUSY_CODE,
+  IMPORT_BUSY_RETRY_AFTER_SECONDS,
   IMPORT_DAILY_LIMIT,
   IMPORT_DAILY_LIMIT_CODE,
   IMPORT_INVALID_CODE,
@@ -26,8 +29,9 @@ import { SUPPORT_CONTACT } from "@/lib/support-contact";
  * salonu), 403 `SALON_READ_ONLY`, 403 `DPA_REQUIRED`, 413 treść ponad 4 MB,
  * 400 walidacja (nieznane pole, ponad 2000 wierszy, limity pól, notatki bez
  * oświadczenia), potem jedna transakcja (`runClientImport`): 200 wynik (także
- * powtórka tego samego `clientRequestId`), 429 limit dobowy, 409 `CLIENT_LIMIT`.
- * Błąd → 500 bez treści wierszy.
+ * powtórka tego samego `clientRequestId`), 429 limit dobowy, 409 `CLIENT_LIMIT`,
+ * 409 `IMPORT_BUSY` z `Retry-After` (blokada salonu zajęta ponad 5 s: inny import
+ * albo cofnięcie). Błąd → 500 bez treści wierszy.
  *
  * Logi: tylko `salonId`, `importId`, liczby, numer wiersza, pole i kod.
  */
@@ -146,6 +150,18 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
+    if (isRetryableLockFailure(error)) {
+      // Transakcja wycofana, nic nie zapisane; ponowienie z tym samym clientRequestId jest bezpieczne.
+      logger.info("[ClientImport API] Salon import lock busy", { salonId, ...toErrorIdentity(error) });
+      return NextResponse.json(
+        {
+          success: false,
+          code: IMPORT_BUSY_CODE,
+          error: "Trwa inny import albo cofnięcie importu. Spróbuj ponownie za chwilę.",
+        },
+        { status: 409, headers: { "Retry-After": String(IMPORT_BUSY_RETRY_AFTER_SECONDS) } }
+      );
+    }
     logger.error("[ClientImport API] POST Error", { salonId, ...toErrorIdentity(error) });
     return NextResponse.json(
       { success: false, error: "Nie udało się zapisać importu. Nic nie zostało dodane." },

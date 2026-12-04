@@ -38,7 +38,7 @@ export function createSalonStaffMocks() {
     const chain: Record<string, unknown> = {};
     for (const method of [
       "select", "from", "where", "leftJoin", "innerJoin", "orderBy",
-      "limit", "offset", "groupBy", "insert", "returning", "update", "set",
+      "limit", "offset", "groupBy", "insert", "returning", "update", "set", "for",
     ]) {
       chain[method] = () => chain;
     }
