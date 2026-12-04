@@ -21,7 +21,7 @@ import { MD_UP_QUERY } from "@/hooks/use-media-query";
 import type { CalendarEvent, CalendarView, Employee, TimeBlock, WorkSchedule } from "@/types/calendar";
 
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() },
 }));
 
 vi.mock("@/components/dashboard/role-provider", () => ({

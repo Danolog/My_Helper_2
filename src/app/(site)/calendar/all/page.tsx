@@ -4,7 +4,11 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Calendar, Lock, Palette, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { appointmentToastDescription } from "@/components/calendar/appointment-toast-description";
+import {
+  APPOINTMENT_TOAST_ID,
+  appointmentClientInfo,
+  appointmentToastDescription,
+} from "@/components/calendar/appointment-toast-description";
 import { CalendarLegend } from "@/components/calendar/calendar-legend";
 import { rescheduledSms, showSmsFromPhoneToast } from "@/components/appointments/send-sms-from-phone";
 import { RescheduleDialog } from "@/components/calendar/reschedule-dialog";
@@ -24,6 +28,11 @@ export default function CalendarAllPage() {
   const [loading, setLoading] = useState(true);
   const [salonId, setSalonId] = useState<string | null>(null);
   const { info: smsInfo } = useSmsMode();
+
+  // Okienko wizyty nie zamyka się samo: zamknięcie przy wyjściu z widoku.
+  useEffect(() => () => {
+    toast.dismiss(APPOINTMENT_TOAST_ID);
+  }, []);
 
   // Fetch the user's salon
   useEffect(() => {
@@ -185,14 +194,22 @@ export default function CalendarAllPage() {
       no_show: "Niestawienie się",
     };
 
-    const text = `${event.appointment.client
-      ? `Klient: ${event.appointment.client.firstName} ${event.appointment.client.lastName}`
-      : "Brak przypisanego klienta"
-    } | Status: ${statusLabels[event.appointment.status] || event.appointment.status}`;
+    const text = `${appointmentClientInfo(event.appointment)} | Status: ${
+      statusLabels[event.appointment.status] || event.appointment.status
+    }`;
 
-    // Odnośnik do szczegółów wizyty (jak w kalendarzu panelu); zamyka okienko.
-    const toastId = toast.info(`Wizyta: ${event.title}`, {
-      description: appointmentToastDescription(text, event.id, () => toast.dismiss(toastId)),
+    // Jak w kalendarzu panelu: jedno okienko naraz (stałe id), bez samozamykania,
+    // odnośnik do szczegółów wizyty je zamyka. Bez przycisków — action i cancel
+    // jawnie puste, bo sonner scala dane okienka o tym samym id.
+    toast.info(`Wizyta: ${event.title}`, {
+      id: APPOINTMENT_TOAST_ID,
+      duration: Infinity,
+      closeButton: true,
+      description: appointmentToastDescription(text, event.id, () =>
+        toast.dismiss(APPOINTMENT_TOAST_ID)
+      ),
+      action: undefined,
+      cancel: undefined,
     });
   };
 

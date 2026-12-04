@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useCallback, useRef, type RefObject } from "react";
+import { useState, useCallback, useEffect, useRef, type RefObject } from "react";
 import { toast } from "sonner";
-import { appointmentToastDescription } from "@/components/calendar/appointment-toast-description";
+import {
+  APPOINTMENT_TOAST_ID,
+  appointmentClientInfo,
+  appointmentToastDescription,
+} from "@/components/calendar/appointment-toast-description";
 import { useSalonRole } from "@/components/dashboard/role-provider";
 import { mutationFetch } from "@/lib/api-client";
 import { CLIENT_AUTO_BLOCKED_TOAST, isNoShowClientAutoBlocked } from "@/lib/client-block";
@@ -78,6 +82,12 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
   const role = useSalonRole();
   // Wizyty, dla których trwa POST „Nie przyszedł” z okienka (blokada na czas żądania).
   const noShowInFlightRef = useRef<Set<string>>(new Set());
+
+  // Okienko wizyty nie zamyka się samo, a Toaster siedzi w układzie głównym:
+  // bez tego zostałoby na innej stronie po wyjściu z kalendarza menu.
+  useEffect(() => () => {
+    toast.dismiss(APPOINTMENT_TOAST_ID);
+  }, []);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [chosenView, setCurrentView] = useState<CalendarView>("day");
   const currentView: CalendarView = forceDayView ? "day" : chosenView;
@@ -248,17 +258,7 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       no_show: NO_SHOW_LABEL,
     };
 
-    // Rezerwacja online gościa nie ma kartoteki klienta (clientId pusty), ale
-    // wizyta niesie imię gościa z formularza. Kartoteka ma pierwszeństwo.
-    const clientName = event.appointment.client
-      ? `${event.appointment.client.firstName} ${event.appointment.client.lastName}`
-      : null;
-    const guestName = event.appointment.guestName?.trim() || null;
-    const clientInfo = clientName
-      ? `Klient: ${clientName}`
-      : guestName
-        ? `Klient: ${guestName} (gość)`
-        : "Brak przypisanego klienta";
+    const clientInfo = appointmentClientInfo(event.appointment);
     const statusInfo = `Status: ${statusLabels[event.appointment.status] || event.appointment.status}`;
 
     // Check if the client has allergies or preferences
@@ -287,35 +287,40 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
       startTime: event.start,
     })
       ? {
-          cancel: {
-            label: NO_SHOW_LABEL,
-            onClick: () => {
-              void markNoShowFromCalendar(event.id, noShowInFlightRef.current, () =>
-                appointmentsChangedRef?.current?.()
-              );
-            },
+          label: NO_SHOW_LABEL,
+          onClick: () => {
+            void markNoShowFromCalendar(event.id, noShowInFlightRef.current, () =>
+              appointmentsChangedRef?.current?.()
+            );
           },
         }
-      : {};
+      : undefined;
 
     // Szczegóły wizyty zawsze przez odnośnik w opisie (przyciski zajmują
-    // „Zakończ wizytę” i „Nie przyszedł”); id okienka znane po wywołaniu toast.*,
-    // a odnośnik kliknięty dopiero później.
+    // „Zakończ wizytę” i „Nie przyszedł”).
     // Okienko nie zamyka się samo: na telefonie znikało, zanim dało się
     // stuknąć „Szczegóły wizyty”. Zamyka je krzyżyk, odnośnik albo przycisk.
-    // `toastId` (const niżej) czyta dopiero kliknięty odnośnik, po wywołaniu toast.*.
+    // Jedno okienko naraz (stałe id); action i cancel zawsze wpisane jawnie,
+    // bo sonner scala dane okienka o tym samym id (zob. APPOINTMENT_TOAST_ID).
     const toastOptions = {
+      id: APPOINTMENT_TOAST_ID,
       duration: Infinity,
       closeButton: true,
-      description: appointmentToastDescription(description, event.id, () => toast.dismiss(toastId)),
-      ...(isCompletable
-        ? { action: { label: "Zakończ wizytę", onClick: () => handleCompleteAppointment(event) } }
-        : {}),
-      ...noShowButton,
+      description: appointmentToastDescription(description, event.id, () =>
+        toast.dismiss(APPOINTMENT_TOAST_ID)
+      ),
+      action: isCompletable
+        ? { label: "Zakończ wizytę", onClick: () => handleCompleteAppointment(event) }
+        : undefined,
+      cancel: noShowButton,
     };
     const title = `Wizyta: ${event.title}`;
 
-    const toastId = hasAllergies ? toast.warning(title, toastOptions) : toast.info(title, toastOptions);
+    if (hasAllergies) {
+      toast.warning(title, toastOptions);
+    } else {
+      toast.info(title, toastOptions);
+    }
   }, [handleCompleteAppointment, role, appointmentsChangedRef]);
 
   // Cancel reschedule
