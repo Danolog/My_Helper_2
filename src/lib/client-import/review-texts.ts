@@ -110,6 +110,26 @@ export const ROW_WARNING_TEXTS: Record<ImportRowWarning, string> = {
 
 export const DUPLICATE_EXISTING_TEXT = "już w kartotece";
 
+/**
+ * Pusta grupa podglądu: podpowiedź „Te klientki dodamy” / „Tych wierszy nie
+ * dodamy” do zera nie pasuje (recenzja #693, Mila U-7).
+ */
+export const PREVIEW_EMPTY_GROUP_TEXT = "Brak.";
+
+/**
+ * Nagłówek listy „Duplikaty” z rozbiciem na dwa przypadki grupy (recenzja #693,
+ * Mila U-8): „Duplikaty: 12 (10 już w kartotece, 2 w pliku)”. Przypadek z zerem
+ * pomijamy; przy zerze w obu zostaje sama liczba.
+ */
+export function duplicatesHeadingText(existing: number, inFile: number): string {
+  const parts = [
+    ...(existing > 0 ? [`${existing} już w kartotece`] : []),
+    ...(inFile > 0 ? [`${inFile} w pliku`] : []),
+  ];
+  const total = `Duplikaty: ${existing + inFile}`;
+  return parts.length === 0 ? total : `${total} (${parts.join(", ")})`;
+}
+
 export function duplicateInFileText(row: number | null): string {
   return row === null ? "duplikat w pliku" : `duplikat w pliku (jak wiersz ${row})`;
 }
@@ -123,6 +143,13 @@ export const VCARD_SELECT_HINT =
   "Kontakty z telefonu są odznaczone. Zaznacz tylko klientki salonu — dodamy wyłącznie zaznaczone.";
 
 // ── Krok 4: klucze kartoteki niedostępne (odświeżenie po zapisie albo cofnięciu) ──
+
+/**
+ * Nagłówek kroku 4 przy 403 z odświeżenia kluczy (tryb tylko do odczytu, brak
+ * umowy powierzenia): właścicielka nie ma tu czego sprawdzać (recenzja #697,
+ * Mila 7d.1). Przy sprawdzaniu i błędzie sieci zostaje „Sprawdź listę”.
+ */
+export const KEYS_BLOCKED_HEADING = "Nie możesz teraz dodać klientek";
 
 /** Podgląd czeka na świeże klucze kartoteki (`GET …/import/keys`). */
 export const KEYS_CHECKING_TEXT = "Sprawdzamy kartotekę…";
@@ -225,8 +252,18 @@ export function addedHeading(n: number): string {
   return n === 0 ? "Nie dodaliśmy żadnej klientki" : `Dodaliśmy ${clientsCountAcc(n)}`;
 }
 
-export const REPLAYED_TEXT =
-  "Ten import był już zapisany wcześniej, więc nic nie dodaliśmy drugi raz. Liczby poniżej dotyczą tamtego zapisu.";
+/**
+ * Powtórka tego samego `clientRequestId`: zwykle odpowiedź zginęła i właścicielka
+ * kliknęła jeszcze raz — z jej strony nic nie było „zapisane wcześniej”
+ * (recenzja #693, Mila U-4).
+ */
+export const REPLAYED_TEXT = "Zapis udał się już przy poprzedniej próbie, więc nikogo nie dodaliśmy drugi raz.";
+
+/**
+ * Wynik bez dodanych, gdy wszystkie wysłane wiersze okazały się duplikatami
+ * (recenzja #693, Mila U-3).
+ */
+export const ALL_DUPLICATES_TEXT = "Wszystkie klientki z listy już są w kartotece.";
 
 export function replayedRevertedText(revertedAt: string): string {
   return `Ten import był już zapisany i został cofnięty ${formatImportDate(revertedAt)}. Nic nie dodaliśmy. Jeśli chcesz dodać te klientki, wczytaj listę jeszcze raz.`;
@@ -246,11 +283,24 @@ export const IMPORT_SOURCE_LABELS: Record<string, string> = {
   paste: "Wklejona lista",
 };
 
+/**
+ * Potwierdzenie cofnięcia (recenzja #693 U-1, brzmienie z recenzji #697, Mila).
+ * „do N”: serwer oszczędza karty z wizytami, zgodami (zgoda na dane o zdrowiu
+ * i zgody marketingowe — `revertableCardsWhere`) albo innymi danymi, więc N to
+ * górna granica. „Zmiany w usuwanych kartach” — każdej osoby, nie tylko cofającej.
+ */
 export function revertConfirmText(added: number): string {
-  return `Usuniemy klientki dodane tym importem (${added}). Klientki, które mają już wizyty albo inne dane, zostaną w kartotece. Twoje zmiany w usuwanych kartach też znikną.`;
+  return `Usuniemy z kartoteki klientki dodane tym importem (do ${added}). Zostaną te, które mają już wizyty, zgody albo inne dane. Zmiany w usuwanych kartach też znikną.`;
 }
 
+/** Wynik cofnięcia z liczbami serwera; przy zerze usuniętych bez „usunęliśmy 0” (recenzja #693, Mila U-11). */
 export function revertDoneText(reverted: number, kept: number): string {
+  if (reverted === 0 && kept === 1) {
+    return "Nie usunęliśmy żadnej karty: jedyna karta z tego importu ma wizyty albo inne dane i zostaje w kartotece.";
+  }
+  if (reverted === 0 && kept > 1) {
+    return `Nie usunęliśmy żadnej karty: wszystkie (${kept}) mają wizyty albo inne dane i zostają w kartotece.`;
+  }
   const base = `Cofnęliśmy import: usunęliśmy ${clientsCountAcc(reverted)}.`;
   if (kept === 0) return base;
   return `${base} ${clientsCount(kept)} ${pluralPl(kept, "zostaje", "zostają", "zostaje")} w kartotece, bo ${pluralPl(kept, "ma", "mają", "ma")} wizyty albo inne dane.`;
@@ -275,6 +325,13 @@ export function revertErrorText(kind: RevertErrorKind, retryAfterSeconds: number
   if (kind !== "IMPORT_BUSY") return base;
   return `${base} ${retryAfterText(retryAfterSeconds) ?? "Spróbuj ponownie za chwilę."}`;
 }
+
+/**
+ * Wiersz historii, gdy cofnięcie usunęło mniej kart, niż import dodał. Nie
+ * twierdzi, gdzie są pozostałe (część mogła zniknąć ręcznie przed cofnięciem);
+ * żywy licznik to dług D-U9 (recenzja #697, Leo U-9; brzmienie do akceptacji Mili).
+ */
+export const HISTORY_REVERT_PARTIAL_TEXT = "Pozostałych kart z tej paczki cofnięcie nie usunęło.";
 
 export const HISTORY_ERROR_TEXT = "Nie udało się wczytać historii importów.";
 export const HISTORY_EMPTY_TEXT = "Nie ma jeszcze żadnego importu.";

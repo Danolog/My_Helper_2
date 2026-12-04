@@ -3,8 +3,8 @@ import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
+import { SUBMIT_ERROR_TEXTS } from "@/lib/client-import/review-texts";
 import { DPA_REQUIRED_CODE, hasDpaAcceptance, readImportKeys } from "@/lib/server/client-import";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /**
  * GET /api/clients/import/keys — znormalizowane klucze telefonów (E.164)
@@ -34,7 +34,8 @@ export async function GET() {
         {
           success: false,
           code: DPA_REQUIRED_CODE,
-          error: `Import wymaga zaakceptowanej umowy powierzenia danych. Napisz do nas: ${SUPPORT_CONTACT}`,
+          // Ten sam tekst co ekran i POST (recenzja #697, Leo N-9).
+          error: SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
         },
         { status: 403 }
       );

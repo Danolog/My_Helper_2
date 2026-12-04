@@ -21,7 +21,6 @@ import {
   readImportBody,
   runClientImport,
 } from "@/lib/server/client-import";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 /**
  * POST /api/clients/import — import listy klientek (spec „Przeprowadzka”, sekcja 10).
@@ -49,7 +48,8 @@ function dpaRequired() {
     {
       success: false,
       code: DPA_REQUIRED_CODE,
-      error: `Import wymaga zaakceptowanej umowy powierzenia danych. Napisz do nas: ${SUPPORT_CONTACT}`,
+      // Ten sam tekst co ekran (recenzja #697, Leo N-9): jedno źródło komunikatu.
+      error: SUBMIT_ERROR_TEXTS.DPA_REQUIRED,
     },
     { status: 403 }
   );

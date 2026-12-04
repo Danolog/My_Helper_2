@@ -453,7 +453,10 @@ describe("POST /api/clients/import — 401 / 403", () => {
     m.txRows.push([]);
     const res = await post(body([{ firstName: PII.first, allergies: "x" } as ClientRow]));
     expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("DPA_REQUIRED");
+    const json = await res.json();
+    expect(json.code).toBe("DPA_REQUIRED");
+    // Ten sam tekst co ekran (recenzja #697, Leo N-9).
+    expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_REQUIRED);
     expect(h.state.transactions).toBe(1);
     expect(h.state.insertTables).toEqual([]);
   });
@@ -748,7 +751,9 @@ describe("GET /api/clients/import/keys", () => {
     m.txRows.push([]);
     const res = await GET();
     expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("DPA_REQUIRED");
+    const json = await res.json();
+    expect(json.code).toBe("DPA_REQUIRED");
+    expect(json.error).toBe(SUBMIT_ERROR_TEXTS.DPA_REQUIRED);
     expect(h.state.transactions).toBe(1);
   });
 
