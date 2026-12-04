@@ -779,8 +779,16 @@ export async function DELETE(
 
     const ctx = await getSalonContext();
     if (!ctx) return appointmentErrorResponse("salonNotFound");
+    // Tryb tylko do odczytu (D2) — wąski wyjątek (decyzja COO 04.12): salon
+    // może odwołać istniejącą wizytę także bez pełnego dostępu. Ta metoda
+    // zmienia wyłącznie status na „cancelled” (bez pól z body; termin, usługę,
+    // pracownika i cenę zmienia PUT, który zostaje za bramką), a odwołanie
+    // zatrzymuje przypomnienia i powiadamia klientkę jak zwykle. Odmowa bramki
+    // wyłącza tylko zaproszenia listy oczekujących: rezerwacja online jest wtedy
+    // wstrzymana, więc zaproszenie prowadziłoby do odmowy (jak w odwołaniu przez
+    // klientkę, /api/client/appointments/[id]/cancel).
     const salonReadOnly = await requireWritableSalon(ctx.salonId);
-    if (salonReadOnly) return salonReadOnly;
+    const onlineBookingOpen = salonReadOnly === null;
     const salonId = ctx.salonId;
 
     const { id } = await params;
@@ -972,30 +980,33 @@ export async function DELETE(
     }
     const clientNotified = clientNotification?.notified === true;
 
-    // Notify waiting list entries about the freed slot
-    try {
-      const employeeName = labels.employee
-        ? `${labels.employee.firstName} ${labels.employee.lastName}`
-        : "Pracownik";
+    // Notify waiting list entries about the freed slot (tylko gdy salon przyjmuje
+    // rezerwacje online — wyjątek trybu tylko do odczytu opisany przy bramce).
+    if (onlineBookingOpen) {
+      try {
+        const employeeName = labels.employee
+          ? `${labels.employee.firstName} ${labels.employee.lastName}`
+          : "Pracownik";
 
-      const waitingListResult = await notifyWaitingList({
-        salonId: cancelledAppointment.salonId,
-        serviceId: cancelledAppointment.serviceId,
-        employeeId: cancelledAppointment.employeeId,
-        startTime,
-        endTime: new Date(cancelledAppointment.endTime),
-        serviceName,
-        employeeName,
-        salonName,
-      });
+        const waitingListResult = await notifyWaitingList({
+          salonId: cancelledAppointment.salonId,
+          serviceId: cancelledAppointment.serviceId,
+          employeeId: cancelledAppointment.employeeId,
+          startTime,
+          endTime: new Date(cancelledAppointment.endTime),
+          serviceName,
+          employeeName,
+          salonName,
+        });
 
-      // Tylko liczniki — wynik nie może zawierać danych klientów z listy oczekujących.
-      const { notified, smsCount, pushCount, errors } = waitingListResult;
-      logger.info(`[Appointments API] Waiting list notification result`, { notified, smsCount, pushCount, errors });
-    } catch (waitingListError) {
-      logger.error("[Appointments API] Failed to notify waiting list", { ...toErrorIdentity(waitingListError) });
-      skipped("waiting_list");
-      // Don't fail the cancellation if waiting list notification fails
+        // Tylko liczniki — wynik nie może zawierać danych klientów z listy oczekujących.
+        const { notified, smsCount, pushCount, errors } = waitingListResult;
+        logger.info(`[Appointments API] Waiting list notification result`, { notified, smsCount, pushCount, errors });
+      } catch (waitingListError) {
+        logger.error("[Appointments API] Failed to notify waiting list", { ...toErrorIdentity(waitingListError) });
+        skipped("waiting_list");
+        // Don't fail the cancellation if waiting list notification fails
+      }
     }
 
     return NextResponse.json({

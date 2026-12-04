@@ -15,6 +15,11 @@
  * Strażnik `__tests__/lint/salon-write-access-guard.test.ts`: każda trasa
  * zapisu pod `src/app/api` woła tę funkcję albo stoi na jawnej liście
  * wyjątków z uzasadnieniem.
+ *
+ * Wąski wyjątek w trasie (lista `CONDITIONAL_GATES` strażnika): trasa woła
+ * bramkę jak zwykle i dopiero przy odmowie przepuszcza jeden opisany przypadek
+ * (np. `salonFullAccessEndedAt` — tylko wizyty umówione przed końcem pełnego
+ * dostępu). Każdy inny zapis tej trasy dostaje odpowiedź bramki.
  */
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
@@ -24,7 +29,7 @@ import {
   type SalonReadOnlyBody,
   type SalonWriteAudience,
 } from "@/lib/salon-read-only";
-import { getSalonAccess } from "@/lib/subscription";
+import { getSalonAccess, getSalonFullAccessEndedAt } from "@/lib/subscription";
 import { SALON_ACCESS_UNAVAILABLE, type SalonAccess } from "@/lib/subscription-predicates";
 
 /**
@@ -57,6 +62,21 @@ export async function requireWritableSalon(
     { success: false, code: SALON_READ_ONLY_CODE, error: salonReadOnlyMessage(access.state, audience) },
     { status: 403 }
   );
+}
+
+/**
+ * Chwila, w której salon w trybie tylko do odczytu stracił pełny dostęp
+ * (koniec okresu próbnego, opłaconego okresu albo okresu łaski). `null`:
+ * pełny dostęp, stan bez takiej daty (brak subskrypcji, błąd odczytu) albo
+ * wyjątek przy odczycie — wąski wyjątek wtedy nie działa (fail-closed).
+ */
+export async function salonFullAccessEndedAt(salonId: string): Promise<Date | null> {
+  try {
+    return await getSalonFullAccessEndedAt(salonId);
+  } catch (error) {
+    logger.error("Error reading salon full access end", { error, salonId });
+    return null;
+  }
 }
 
 /**

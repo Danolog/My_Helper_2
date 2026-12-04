@@ -22,14 +22,16 @@ import {
 import type { SalonAccess } from "@/lib/subscription-predicates";
 
 const mockGetSalonAccess = vi.fn<(salonId: string) => Promise<SalonAccess>>();
+const mockGetSalonFullAccessEndedAt = vi.fn<(salonId: string) => Promise<Date | null>>();
 vi.mock("@/lib/subscription", () => ({
   getSalonAccess: (salonId: string) => mockGetSalonAccess(salonId),
+  getSalonFullAccessEndedAt: (salonId: string) => mockGetSalonFullAccessEndedAt(salonId),
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-const { requireWritableSalon, isOnlineBookingOpen } =
+const { requireWritableSalon, isOnlineBookingOpen, salonFullAccessEndedAt } =
   await vi.importActual<typeof import("@/lib/salon-write-access")>("@/lib/salon-write-access");
 
 const SALON_ID = "00000000-0000-4000-8000-0000000000aa";
@@ -45,6 +47,7 @@ const UNAVAILABLE: SalonAccess = { state: "unavailable", mode: "read_only", plan
 
 beforeEach(() => {
   mockGetSalonAccess.mockReset();
+  mockGetSalonFullAccessEndedAt.mockReset();
 });
 
 describe("requireWritableSalon — pełny dostęp przepuszcza zapis", () => {
@@ -132,6 +135,25 @@ describe("isOnlineBookingOpen", () => {
   it("błąd odczytu → false", async () => {
     mockGetSalonAccess.mockRejectedValueOnce(new Error("timeout"));
     expect(await isOnlineBookingOpen(SALON_ID)).toBe(false);
+  });
+});
+
+describe("salonFullAccessEndedAt — granica wąskich wyjątków", () => {
+  it("przekazuje datę końca pełnego dostępu", async () => {
+    const end = new Date("2026-12-01T00:00:00Z");
+    mockGetSalonFullAccessEndedAt.mockResolvedValueOnce(end);
+    expect(await salonFullAccessEndedAt(SALON_ID)).toEqual(end);
+    expect(mockGetSalonFullAccessEndedAt).toHaveBeenCalledWith(SALON_ID);
+  });
+
+  it("brak daty → null", async () => {
+    mockGetSalonFullAccessEndedAt.mockResolvedValueOnce(null);
+    expect(await salonFullAccessEndedAt(SALON_ID)).toBeNull();
+  });
+
+  it("błąd odczytu → null (wyjątek nie działa, fail-closed)", async () => {
+    mockGetSalonFullAccessEndedAt.mockRejectedValueOnce(new Error("timeout"));
+    expect(await salonFullAccessEndedAt(SALON_ID)).toBeNull();
   });
 });
 

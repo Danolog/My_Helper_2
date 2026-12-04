@@ -28,6 +28,11 @@
  *
  * Kontrakt: wpis do EXCEPTIONS tylko z uzasadnieniem. Wyjątek martwy (brak
  * trasy albo metody, albo metoda woła już bramkę) też czerwieni test.
+ *
+ * Wąskie wyjątki w trasie (CONDITIONAL_GATES): metoda woła bramkę na ścieżce
+ * domyślnej i dopiero przy odmowie przepuszcza jeden opisany przypadek. Nie
+ * stoi w EXCEPTIONS (dla strażnika ma bramkę); lista opisuje, co przepuszcza,
+ * a test pilnuje, że bramka w niej nie zniknęła. Zachowanie sprawdzają testy tras.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -108,6 +113,20 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/notifications/low-stock/route.ts#POST": CRON,
   "src/app/api/notifications/we-miss-you/route.ts#POST": CRON,
   "src/app/api/reminders/appointment/route.ts#POST": CRON,
+};
+
+/**
+ * Metody z bramką i wąskim wyjątkiem w trybie tylko do odczytu (decyzja COO
+ * 04.12, część A). Klucz `<plik trasy>#<METODA>` → co przepuszcza i dlaczego.
+ */
+const CONDITIONAL_GATES: Record<string, string> = {
+  "src/app/api/appointments/[id]/deposit/route.ts#POST":
+    "oznaczenie wpłaty BLIK tylko przy wizycie utworzonej przed końcem pełnego dostępu (salonFullAccessEndedAt): pieniądze klientki są już u salonu; cofnięcie (DELETE) i nowsze wizyty → 403. Test: __tests__/api/appointments-deposit-mark.test.ts",
+  "src/app/api/appointments/[id]/route.ts#DELETE":
+    "odwołanie istniejącej wizyty przez salon — metoda zmienia tylko status na cancelled (bez pól z body); odmowa bramki wyłącza zaproszenia listy oczekujących; PUT (inne pola) zostaje za bramką. Test: __tests__/api/appointments.test.ts",
+  // Opinie bez wyjątku: publikuje się tylko opinia zatwierdzona przez salon
+  // (insert ze statusem pending, publiczne odczyty filtrują approved), więc po
+  // okresie próbnym nic nowego nie trafia na stronę bez decyzji salonu.
 };
 
 const CONTRACT =
@@ -250,9 +269,21 @@ describe("strażnik trybu tylko do odczytu (requireWritableSalon w trasach zapis
     "src/app/api/clients/route.ts#POST",
     "src/app/api/services/route.ts#POST",
     "src/app/api/salons/[id]/route.ts#PUT",
+    // Opinie: moderacja i odpowiedź zostają za bramką (opinie publikują się dopiero po akceptacji salonu).
+    "src/app/api/reviews/[id]/moderate/route.ts#PATCH",
+    "src/app/api/reviews/[id]/respond/route.ts#PATCH",
+    "src/app/api/reviews/[id]/respond/route.ts#DELETE",
   ])("%s ma bramkę i nie jest wyjątkiem", (k) => {
     expect(methods.find((m) => key(m) === k)).toMatchObject({ gated: true });
     expect(EXCEPTIONS).not.toHaveProperty(k);
+  });
+
+  it.each(Object.keys(CONDITIONAL_GATES))("wąski wyjątek %s woła bramkę na ścieżce domyślnej", (k) => {
+    expect(methods.find((m) => key(m) === k), `${k} nie istnieje albo nie woła requireWritableSalon()`).toMatchObject({
+      gated: true,
+    });
+    expect(EXCEPTIONS).not.toHaveProperty(k);
+    expect(CONDITIONAL_GATES[k]!.length).toBeGreaterThan(0);
   });
 
   it.each(Object.keys(EXCEPTIONS))("wyjątek %s nie jest martwy (metoda istnieje i nie woła bramki)", (k) => {
