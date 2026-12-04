@@ -129,7 +129,14 @@ export function RevertImportControl({
  * (serwer ich nie zwraca). Działa także w trybie tylko do odczytu i bez umowy
  * powierzenia — cofnięcie tylko usuwa karty.
  */
-export function ImportHistory({ refreshKey = 0 }: { refreshKey?: number }) {
+export function ImportHistory({
+  refreshKey = 0,
+  onReverted,
+}: {
+  refreshKey?: number;
+  /** Po cofnięciu z historii (też ALREADY_REVERTED / REVERT_EXPIRED) — strona odświeża klucze kartoteki. */
+  onReverted?: () => void;
+}) {
   const [items, setItems] = useState<ImportHistoryItem[] | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [reload, setReload] = useState(0);
@@ -206,6 +213,7 @@ export function ImportHistory({ refreshKey = 0 }: { refreshKey?: number }) {
                       added={item.added}
                       until={item.revertableUntil}
                       onChanged={(done) => {
+                        onReverted?.();
                         if (done) {
                           setNotices((n) => ({ ...n, [item.id]: revertDoneText(done.reverted, done.kept) }));
                         }

@@ -59,7 +59,7 @@ function ClientImportScreen() {
           retry();
         }}
       />
-      <ImportHistory refreshKey={historyKey} />
+      <ImportHistory refreshKey={historyKey} onReverted={retry} />
     </div>
   );
 }
