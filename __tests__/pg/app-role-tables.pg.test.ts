@@ -320,7 +320,7 @@ suite("strażnik uprawnień roli aplikacji do tabel (#193)", () => {
       )) as Array<{ ok: boolean }>;
       expect(col).toEqual([{ ok: false }]);
     });
-    it("client_imports: myhelper_app ma dokładnie SELECT, INSERT, UPDATE (bez DELETE, TRUNCATE, REFERENCES, TRIGGER; migracja 0023)", async () => {
+    it("client_imports: myhelper_app ma SELECT, INSERT na tabeli, UPDATE tylko kolumn cofnięcia (bez UPDATE tabeli, DELETE, TRUNCATE, REFERENCES, TRIGGER; migracja 0023)", async () => {
       const rows = (await h!.observer.unsafe(
         `SELECT p, has_table_privilege('${APP_ROLE}', 'public.client_imports', p) AS ok
          FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`
@@ -332,12 +332,25 @@ suite("strażnik uprawnień roli aplikacji do tabel (#193)", () => {
         { p: "SELECT", ok: true },
         { p: "TRIGGER", ok: false },
         { p: "TRUNCATE", ok: false },
-        { p: "UPDATE", ok: true },
+        { p: "UPDATE", ok: false },
       ]);
       const col = (await h!.observer.unsafe(
         `SELECT has_any_column_privilege('${APP_ROLE}', 'public.client_imports', 'REFERENCES') AS ok`
       )) as Array<{ ok: boolean }>;
       expect(col).toEqual([{ ok: false }]);
+      // UPDATE kolumnowo: tylko trzy pola cofnięcia; ślad oświadczeń i reszta paczki bez UPDATE.
+      const upd = (await h!.observer.unsafe(
+        `SELECT a.attname::text AS c
+         FROM pg_attribute a
+         WHERE a.attrelid = 'public.client_imports'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('${APP_ROLE}', 'public.client_imports', a.attname::text, 'UPDATE')
+         ORDER BY 1`
+      )) as Array<{ c: string }>;
+      expect(upd.map((r) => r.c)).toEqual(["reverted_at", "reverted_by", "reverted_count"]);
+      const stmt = (await h!.observer.unsafe(
+        `SELECT has_column_privilege('${APP_ROLE}', 'public.client_imports', 'statement_version', 'UPDATE') AS ok`
+      )) as Array<{ ok: boolean }>;
+      expect(stmt).toEqual([{ ok: false }]);
     });
   });
 

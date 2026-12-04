@@ -23,8 +23,9 @@
 --    na clients i salons. Jeśli blokady nie da się wziąć w 5 s, migracja kończy się błędem 55P03
 --    i nic się nie zmienia. Ponowienie = ponowne uruchomienie migracji. Indeks częściowy na pustej
 --    kolumnie buduje się od razu.
--- 2. RLS salonu (tenant_isolation, kształt jak 0022) i uprawnienia roli aplikacji: SELECT, INSERT,
---    UPDATE (zapis paczki i cofnięcie). Bez DELETE — wiersze usuwa kaskada z salonu albo procedura
+-- 2. RLS salonu (tenant_isolation, kształt jak 0022) i uprawnienia roli aplikacji: SELECT, INSERT
+--    (zapis paczki) i UPDATE tylko kolumn cofnięcia (reverted_at, reverted_by, reverted_count);
+--    ślad oświadczeń, konto, czas i liczby paczki są po zapisie nie do zmiany przez aplikację. Bez DELETE — wiersze usuwa kaskada z salonu albo procedura
 --    usuwania salonu (#670). Strażnik RLS czyta tę migrację z listy RLS_EXTRA_MIGRATION_FILES.
 -- 3. COMMENT ON TABLE: zakres danych i retencja.
 --
@@ -80,20 +81,26 @@ CREATE POLICY tenant_isolation ON client_imports
   WITH CHECK (salon_id = nullif(current_setting('app.current_salon_id', true), '')::uuid);
 --> statement-breakpoint
 -- REVOKE ALL odbiera też uprawnienia nadane przez uprawnienia domyślne schematu (0005)
--- i uprawnienia kolumnowe; potem tylko odczyt, dopisywanie i zmiana (cofnięcie paczki).
+-- i uprawnienia kolumnowe; potem tylko odczyt, dopisywanie i UPDATE tylko kolumn cofnięcia
+-- (ślad oświadczeń statement_version, notes_statement i reszta paczki bez zmian po zapisie).
 REVOKE ALL ON TABLE client_imports FROM PUBLIC;
 --> statement-breakpoint
 REVOKE ALL ON TABLE client_imports FROM myhelper_app;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE ON TABLE client_imports TO myhelper_app;
+GRANT SELECT, INSERT ON TABLE client_imports TO myhelper_app;
 --> statement-breakpoint
-COMMENT ON TABLE client_imports IS 'Historia importów listy klientów salonu. Bez danych klientów (bez imion, numerów, e-maili, notatek i nazwy pliku). created_by i reverted_by to identyfikatory kont (ślad rozliczalności, bez FK, jak przy zgodach). statement_version i notes_statement: ślad oświadczeń właściciela z kroku 5 importu. Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania salonu #670).';
+GRANT UPDATE (reverted_at, reverted_by, reverted_count) ON TABLE client_imports TO myhelper_app;
+--> statement-breakpoint
+COMMENT ON TABLE client_imports IS 'Historia importów listy klientów salonu. Bez danych klientów (bez imion, numerów, e-maili, notatek i nazwy pliku). created_by i reverted_by to identyfikatory kont (ślad rozliczalności, bez FK, jak przy zgodach). statement_version i notes_statement: ślad oświadczeń właściciela z kroku 5 importu. Rola aplikacji: SELECT, INSERT i UPDATE tylko kolumn cofnięcia (reverted_at, reverted_by, reverted_count), bez DELETE. Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania salonu #670).';
 --> statement-breakpoint
 -- Kontrola w tej samej transakcji: RLS włączone, polityka tenant_isolation jest, rola aplikacji ma
--- dokładnie SELECT, INSERT, UPDATE, bez DELETE, TRUNCATE, REFERENCES i TRIGGER (także kolumnowych).
+-- SELECT i INSERT na tabeli, UPDATE tylko kolumnowo na reverted_at, reverted_by, reverted_count;
+-- bez UPDATE na całej tabeli, bez UPDATE pozostałych kolumn, bez DELETE, TRUNCATE, REFERENCES
+-- i TRIGGER (także kolumnowych). Zakazy sprawdzane też dla myhelper_app_login, jeśli istnieje.
 DO $$
 DECLARE
   bad text;
+  r text;
 BEGIN
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.client_imports'::regclass) THEN
     RAISE EXCEPTION 'client_imports bez RLS';
@@ -102,24 +109,31 @@ BEGIN
     RAISE EXCEPTION 'client_imports bez polityki tenant_isolation';
   END IF;
   IF NOT has_table_privilege('myhelper_app', 'public.client_imports', 'SELECT')
-     OR NOT has_table_privilege('myhelper_app', 'public.client_imports', 'INSERT')
-     OR NOT has_table_privilege('myhelper_app', 'public.client_imports', 'UPDATE') THEN
-    RAISE EXCEPTION 'myhelper_app bez SELECT, INSERT albo UPDATE na client_imports';
+     OR NOT has_table_privilege('myhelper_app', 'public.client_imports', 'INSERT') THEN
+    RAISE EXCEPTION 'myhelper_app bez SELECT albo INSERT na client_imports';
   END IF;
-  SELECT string_agg(p, ', ') INTO bad
-  FROM unnest(ARRAY['DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p
-  WHERE has_table_privilege('myhelper_app', 'public.client_imports', p)
-     OR (p = 'REFERENCES' AND has_any_column_privilege('myhelper_app', 'public.client_imports', p));
+  SELECT string_agg(c, ', ') INTO bad
+  FROM unnest(ARRAY['reverted_at','reverted_by','reverted_count']) AS c
+  WHERE NOT has_column_privilege('myhelper_app', 'public.client_imports', c, 'UPDATE');
   IF bad IS NOT NULL THEN
-    RAISE EXCEPTION 'myhelper_app ma zakazane uprawnienia do client_imports: %', bad;
+    RAISE EXCEPTION 'myhelper_app bez UPDATE kolumn cofnięcia client_imports: %', bad;
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'myhelper_app_login') THEN
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('myhelper_app', 'myhelper_app_login') LOOP
     SELECT string_agg(p, ', ') INTO bad
-    FROM unnest(ARRAY['DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p
-    WHERE has_table_privilege('myhelper_app_login', 'public.client_imports', p);
+    FROM unnest(ARRAY['UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p
+    WHERE has_table_privilege(r, 'public.client_imports', p)
+       OR (p = 'REFERENCES' AND has_any_column_privilege(r, 'public.client_imports', p));
     IF bad IS NOT NULL THEN
-      RAISE EXCEPTION 'myhelper_app_login ma zakazane uprawnienia do client_imports: %', bad;
+      RAISE EXCEPTION '% ma zakazane uprawnienia do client_imports: %', r, bad;
     END IF;
-  END IF;
+    SELECT string_agg(a.attname::text, ', ' ORDER BY a.attnum) INTO bad
+    FROM pg_attribute a
+    WHERE a.attrelid = 'public.client_imports'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+      AND a.attname NOT IN ('reverted_at', 'reverted_by', 'reverted_count')
+      AND has_column_privilege(r, 'public.client_imports', a.attname::text, 'UPDATE');
+    IF bad IS NOT NULL THEN
+      RAISE EXCEPTION '% ma UPDATE kolumn spoza cofnięcia client_imports: %', r, bad;
+    END IF;
+  END LOOP;
 END
 $$;

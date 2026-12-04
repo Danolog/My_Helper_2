@@ -5,8 +5,9 @@
  *    i wersję oświadczeń, rows_total poza 0..2000, liczby ujemne, sumę liczb ponad rows_total,
  *    niepełną trójkę cofnięcia, puste konto cofnięcia, cofnięcie większe niż liczba dodanych;
  * 2. UNIQUE (salon_id, client_request_id): ten sam klucz w salonie → 23505, w innym salonie → wolno;
- * 3. rola aplikacji (forSalon): zapis i cofnięcie (UPDATE) w swoim salonie; salon B nie widzi
- *    paczki A i nie może jej zmienić; DELETE → 42501 (brak uprawnienia);
+ * 3. rola aplikacji (forSalon): zapis i cofnięcie (UPDATE tylko reverted_*) w swoim salonie;
+ *    UPDATE statement_version (ślad oświadczeń) → 42501 (UPDATE tylko kolumn cofnięcia);
+ *    salon B nie widzi paczki A i nie może jej zmienić; DELETE → 42501 (brak uprawnienia);
  * 4. usunięcie paczki (rola migracji) zeruje clients.import_id, karta zostaje;
  * 5. usunięcie salonu zabiera jego paczki kaskadą.
  *
@@ -130,7 +131,7 @@ suite("client_imports — prawdziwy Postgres (migracja 0023)", () => {
     expect(await sqlState(db.insert(clientImports).values(valid(ids.salonB, { clientRequestId: key, createdBy: OWNER_B })))).toBeNull();
   });
 
-  it("3. rola aplikacji: zapis i cofnięcie w swoim salonie, salon B nie widzi ani nie zmienia paczki A, DELETE → 42501", async () => {
+  it("3. rola aplikacji: zapis i cofnięcie w swoim salonie, UPDATE statement_version → 42501, salon B nie widzi ani nie zmienia paczki A, DELETE → 42501", async () => {
     const [mine] = await forSalon(ids.salonA).raw((tx) =>
       tx.insert(clientImports).values(valid(ids.salonA)).returning({ id: clientImports.id })
     );
@@ -155,6 +156,15 @@ suite("client_imports — prawdziwy Postgres (migracja 0023)", () => {
     );
     expect(changedByB).toEqual([]);
 
+    // Ślad oświadczeń nie do przepisania przez rolę aplikacji: UPDATE tylko kolumn cofnięcia.
+    expect(
+      await sqlState(
+        forSalon(ids.salonA).raw((tx) =>
+          tx.update(clientImports).set({ statementVersion: "podmieniona" }).where(eq(clientImports.id, importId))
+        )
+      )
+    ).toBe("42501");
+
     const reverted = await forSalon(ids.salonA).raw((tx) =>
       tx
         .update(clientImports)
@@ -167,8 +177,11 @@ suite("client_imports — prawdziwy Postgres (migracja 0023)", () => {
     expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.delete(clientImports).where(eq(clientImports.id, importId))))).toBe(
       "42501"
     );
-    const [still] = await h!.db.select({ id: clientImports.id }).from(clientImports).where(eq(clientImports.id, importId));
-    expect(still?.id).toBe(importId);
+    const [still] = await h!.db
+      .select({ id: clientImports.id, statementVersion: clientImports.statementVersion })
+      .from(clientImports)
+      .where(eq(clientImports.id, importId));
+    expect(still).toEqual({ id: importId, statementVersion: "oswiadczenia-2026-12-04" });
   });
 
   it("4. usunięcie paczki zeruje clients.import_id, karta zostaje", async () => {
