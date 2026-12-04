@@ -23,6 +23,7 @@ import {
   SendSmsFromPhoneCard,
   canSendSmsForAppointment,
   fetchRescheduledSms,
+  RESCHEDULED_SMS_DETAIL_TIMEOUT_MS,
   followUpSms,
   rescheduledSms,
   showSmsFromPhoneToast,
@@ -457,7 +458,7 @@ describe("fetchRescheduledSms — numer ze szczegółów wizyty", () => {
   it("klient z kartoteki → telefon ze szczegółów", async () => {
     detail(200, { success: true, data: { client: { firstName: "Anna", phone: CLIENT_PHONE }, guestName: null, guestPhone: null } });
     const sms = await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future());
-    expect(fetchMock).toHaveBeenCalledWith(DETAIL);
+    expect(fetchMock).toHaveBeenCalledWith(DETAIL, { signal: expect.any(AbortSignal) });
     expect(sms!.phone).toBe(CLIENT_PHONE);
     expect(sms!.body).toContain("Anna");
   });
@@ -473,6 +474,17 @@ describe("fetchRescheduledSms — numer ze szczegółów wizyty", () => {
     expect((await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future()))!.phone).toBeNull();
     fetchMock.mockRejectedValue(new Error("offline"));
     expect((await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future()))!.phone).toBeNull();
+  });
+
+  it("odczyt z limitem czasu 5 s; przekroczony limit → komunikat bez numeru", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+    const sms = await fetchRescheduledSms(INFO_PHONE, ID, LIST_APPT, "emp-1", future());
+    expect(timeoutSpy).toHaveBeenCalledWith(RESCHEDULED_SMS_DETAIL_TIMEOUT_MS);
+    expect(RESCHEDULED_SMS_DETAIL_TIMEOUT_MS).toBe(5000);
+    expect(sms!.phone).toBeNull();
+    expect(sms!.body).toContain("Anna");
+    timeoutSpy.mockRestore();
   });
 
   it("bez komunikatu (tryb off, cudza wizyta, przeszły termin, anulowana) → null bez zapytania", async () => {

@@ -12,11 +12,11 @@ export interface AppointmentDetail {
   notes: string | null;
   depositAmount: string | null;
   depositPaid: boolean;
-  /** Rabat z kodu promocyjnego (numeric jako tekst); GET wizyty zwraca go z wierszem. */
+  /** Rabat z kodu promocyjnego (numeric jako tekst); w kolumnach szczegółów GET wizyty. */
   discountAmount?: string | null;
   createdAt: string;
   updatedAt: string;
-  /** Rezerwacja gościa bez konta: imię i telefon z formularza (GET zwraca je z wierszem). */
+  /** Rezerwacja gościa bez konta: imię i telefon z formularza (w kolumnach szczegółów GET wizyty). */
   guestName?: string | null;
   guestPhone?: string | null;
   client: {

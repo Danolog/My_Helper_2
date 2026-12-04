@@ -58,6 +58,59 @@ import { isValidUuid } from "@/lib/validations";
 import { notifyWaitingList } from "@/lib/waiting-list";
 import { checkWorkScheduleFit, workScheduleConflictMessage, type WorkScheduleConflict } from "@/lib/work-schedule-fit";
 
+// GET szczegółów wizyty: jawne listy kolumn — minimalizacja danych (art. 5
+// ust. 1 lit. c i art. 25 RODO), jak lista wizyt (#682). Tylko pola, które czyta
+// panel: strona szczegółów (karta wizyty, notatki, zadatek, materiały, faktura),
+// okno edycji (variantId, ponowny odczyt po 403), okno zakończenia (rabat,
+// sugerowana następna wizyta), karta i komunikat SMS z telefonu salonu (telefon
+// klienta albo gościa). Kontakt z klientem i gościem zostaje tutaj — szczegóły
+// to jego miejsce. Nowa kolumna w schemacie nie trafi do odpowiedzi bez decyzji.
+// Poza odpowiedzią: bookedByUserId, pola przypomnień, promoCodeId, paidAmount,
+// paymentMethod; u klienta notatki, preferencje, urodziny, blokada, zgoda na dane
+// o zdrowiu i ustawienia zadatku; u pracownika konto, kontakt, rola i prowizja.
+const DETAIL_APPOINTMENT_COLUMNS = {
+  id: appointments.id,
+  salonId: appointments.salonId,
+  clientId: appointments.clientId,
+  employeeId: appointments.employeeId,
+  serviceId: appointments.serviceId,
+  variantId: appointments.variantId,
+  startTime: appointments.startTime,
+  endTime: appointments.endTime,
+  status: appointments.status,
+  notes: appointments.notes,
+  depositAmount: appointments.depositAmount,
+  depositPaid: appointments.depositPaid,
+  discountAmount: appointments.discountAmount,
+  guestName: appointments.guestName,
+  guestPhone: appointments.guestPhone,
+  guestEmail: appointments.guestEmail,
+  createdAt: appointments.createdAt,
+  updatedAt: appointments.updatedAt,
+};
+// Karta wizyty (imię, nazwisko, alergie), kontakt (telefon, e-mail), SMS.
+const DETAIL_CLIENT_COLUMNS = {
+  id: clients.id,
+  firstName: clients.firstName,
+  lastName: clients.lastName,
+  phone: clients.phone,
+  email: clients.email,
+  allergies: clients.allergies,
+};
+const DETAIL_EMPLOYEE_COLUMNS = {
+  id: employees.id,
+  firstName: employees.firstName,
+  lastName: employees.lastName,
+  color: employees.color,
+};
+const DETAIL_SERVICE_COLUMNS = {
+  id: services.id,
+  name: services.name,
+  basePrice: services.basePrice,
+  baseDuration: services.baseDuration,
+  suggestedNextVisitDays: services.suggestedNextVisitDays,
+};
+
 // Faza 3 (role): employee widzi/modyfikuje wyłącznie WŁASNE wizyty.
 // Cudza wizyta = 404 (nie 403 — nie zdradzamy istnienia zasobu). Warunek
 // wspólny dla GET, PUT i DELETE (`@/lib/appointment-access`), przy błędzie
@@ -211,13 +264,14 @@ export async function GET(
 
     // Join — przez raw(tx) z jawnym eq(salonId) (defense in depth: filtr
     // aplikacyjny widoczny, plus kontekst RLS ustawiony przez forSalon).
+    // Jawne kolumny szczegółów (DETAIL_*_COLUMNS), nie całe wiersze.
     const result = await forSalon(salonId).raw((tx) =>
       tx
         .select({
-          appointment: appointments,
-          client: clients,
-          employee: employees,
-          service: services,
+          appointment: DETAIL_APPOINTMENT_COLUMNS,
+          client: DETAIL_CLIENT_COLUMNS,
+          employee: DETAIL_EMPLOYEE_COLUMNS,
+          service: DETAIL_SERVICE_COLUMNS,
         })
         .from(appointments)
         .leftJoin(clients, eq(appointments.clientId, clients.id))

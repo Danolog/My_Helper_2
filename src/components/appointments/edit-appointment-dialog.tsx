@@ -70,7 +70,7 @@ interface AppointmentData {
   clientId: string | null;
   employeeId: string;
   serviceId: string | null;
-  /** Wariant zapisany w wizycie (trasa GET zwraca cały wiersz wizyty). */
+  /** Wariant zapisany w wizycie (w kolumnach szczegółów GET /api/appointments/[id]). */
   variantId?: string | null;
   startTime: string;
   endTime: string;
