@@ -148,10 +148,10 @@ describe("cofnięcie i podgląd: brzmienia z recenzji #693 i #697 (Mila)", () =>
 
   it("wynik cofnięcia przy zerze usuniętych: bez „usunęliśmy 0”, odmiana dla 1 i wielu", () => {
     expect(revertDoneText(0, 3)).toBe(
-      "Nie usunęliśmy żadnej karty: wszystkie (3) mają wizyty albo inne dane i zostają w kartotece."
+      "Nie usunęliśmy żadnej karty: 3 klientki z tego importu mają wizyty albo inne dane i zostają w kartotece."
     );
     expect(revertDoneText(0, 1)).toBe(
-      "Nie usunęliśmy żadnej karty: jedyna karta z tego importu ma wizyty albo inne dane i zostaje w kartotece."
+      "Nie usunęliśmy żadnej karty: jedna karta z tego importu ma wizyty albo inne dane i zostaje w kartotece."
     );
     expect(revertDoneText(0, 3)).not.toMatch(/usunęliśmy 0/);
     expect(revertDoneText(5, 0)).toBe("Cofnęliśmy import: usunęliśmy 5 klientek.");

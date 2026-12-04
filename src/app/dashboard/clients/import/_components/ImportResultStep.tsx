@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   ALL_DUPLICATES_TEXT,
   ALLERGIES_LATER_TEXT,
+  NONE_SAVED_TEXT,
   REPLAYED_TEXT,
   addedHeading,
   rejectedRowText,
@@ -79,6 +80,9 @@ export function ImportResultStep({
   const skipped = result.replayed ? 0 : skippedInPreview(result, rowsTotal);
   const sent = result.added + result.duplicates + result.rejected;
   const allDuplicates = result.added === 0 && result.duplicates > 0 && result.duplicates === sent;
+  const noneSaved = result.added === 0 && !allDuplicates && result.rejectedRows.length > 0;
+  // Powtórka z samymi duplikatami: jedno zdanie (ALL_DUPLICATES_TEXT jest prawdziwe, REPLAYED_TEXT nie dodaje nic nowego).
+  const showReplayed = result.replayed && !allDuplicates;
   const notesSkipped = result.notesSkipped ?? 0;
   const hasDetails = result.duplicates > 0 || result.rejected > 0 || notesSkipped > 0 || skipped > 0;
 
@@ -97,7 +101,7 @@ export function ImportResultStep({
           <span data-testid="import-result-added">{addedHeading(result.added)}</span>
         </span>
       </h2>
-      {result.replayed && (
+      {showReplayed && (
         <p className="text-sm" data-testid="import-result-replayed">
           {REPLAYED_TEXT}
         </p>
@@ -105,6 +109,11 @@ export function ImportResultStep({
       {allDuplicates && (
         <p className="text-sm" data-testid="import-result-all-duplicates">
           {ALL_DUPLICATES_TEXT}
+        </p>
+      )}
+      {noneSaved && (
+        <p className="text-sm" data-testid="import-result-none-saved">
+          {NONE_SAVED_TEXT}
         </p>
       )}
 
