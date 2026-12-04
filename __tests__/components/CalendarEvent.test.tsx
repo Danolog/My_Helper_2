@@ -196,6 +196,28 @@ describe("CalendarEventComponent", () => {
     expect(mockOnClick).not.toHaveBeenCalled();
   });
 
+  it("hides the quick complete and cancel buttons on devices without hover", () => {
+    const event = createMockEvent();
+
+    render(
+      <CalendarEventComponent
+        event={event}
+        onDragStart={mockOnDragStart}
+        onDragEnd={mockOnDragEnd}
+        onClick={mockOnClick}
+        onCancel={mockOnCancel}
+        onComplete={mockOnComplete}
+      />
+    );
+
+    expect(screen.getByTestId("cancel-event-btn").className).toContain(
+      "[@media(hover:none)]:hidden"
+    );
+    expect(screen.getByTestId("complete-event-btn").className).toContain(
+      "[@media(hover:none)]:hidden"
+    );
+  });
+
   it("renders complete button for scheduled events", () => {
     const event = createMockEvent();
 

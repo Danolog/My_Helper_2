@@ -93,4 +93,50 @@ describe("AppointmentHeader — faktury zamrożone", () => {
     renderHeader({ modules: thawed, invoice });
     expect(screen.getByTestId("view-invoice-btn")).toBeInTheDocument();
   });
+
+  it("wizyta zaplanowana: widoczny przycisk „Odwołaj wizytę” z opisem z datą i min. 44 px", async () => {
+    const onCancel = vi.fn();
+    render(
+      <ModulesProvider modules={DEFAULT_MODULES}>
+        <AppointmentHeader
+          appointment={{ ...appointment, status: "scheduled" }}
+          invoice={null}
+          onBack={vi.fn()}
+          onEdit={vi.fn()}
+          onComplete={vi.fn()}
+          onCancel={onCancel}
+          onInvoiceAction={vi.fn()}
+        />
+      </ModulesProvider>
+    );
+
+    const btn = screen.getByTestId("cancel-appointment-btn");
+    expect(btn).toHaveTextContent("Odwołaj wizytę");
+    expect(btn.getAttribute("aria-label")).toMatch(/^Odwołaj wizytę .*2026/);
+    expect(btn.className).toContain("min-h-11");
+    btn.click();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("brak przycisku „Odwołaj wizytę” dla zakończonej, odwołanej i bez obsługi", () => {
+    for (const status of ["completed", "cancelled", "no_show"]) {
+      const view = render(
+        <ModulesProvider modules={DEFAULT_MODULES}>
+          <AppointmentHeader
+            appointment={{ ...appointment, status }}
+            invoice={null}
+            onBack={vi.fn()}
+            onEdit={vi.fn()}
+            onComplete={vi.fn()}
+            onCancel={vi.fn()}
+            onInvoiceAction={vi.fn()}
+          />
+        </ModulesProvider>
+      );
+      expect(screen.queryByTestId("cancel-appointment-btn")).not.toBeInTheDocument();
+      view.unmount();
+    }
+    renderHeader({ status: "scheduled" });
+    expect(screen.queryByTestId("cancel-appointment-btn")).not.toBeInTheDocument();
+  });
 });

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { formatDateTime } from "../_types";
 import type { AppointmentDetail } from "../_types";
 
 interface AppointmentActionsProps {
@@ -29,11 +30,13 @@ export function AppointmentActions({
       {canCancel && (
         <Button
           variant="destructive"
+          className="min-h-11 min-w-11"
           onClick={onOpenCancelDialog}
+          aria-label={`Odwołaj wizytę ${formatDateTime(appointment.startTime)}`}
           data-testid="cancel-appointment-btn"
         >
-          <Ban className="w-4 h-4 mr-2" />
-          Anuluj wizytę
+          <Ban className="w-4 h-4 mr-2" aria-hidden="true" />
+          Odwołaj
         </Button>
       )}
 
