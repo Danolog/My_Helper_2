@@ -196,7 +196,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
               e.stopPropagation();
               onComplete(event);
             }}
-            className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-success hover:text-success-foreground flex items-center justify-center"
+            className="[@media(hover:none)]:hidden opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-success hover:text-success-foreground flex items-center justify-center"
             title="Zakończ wizytę"
             aria-label={`Zakończ wizytę: ${event.title}`}
             data-testid="complete-event-btn"
@@ -211,7 +211,7 @@ export const CalendarEventComponent = memo(function CalendarEventComponent({
               e.stopPropagation();
               onCancel(event);
             }}
-            className="opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center"
+            className="[@media(hover:none)]:hidden opacity-0 group-hover/event:opacity-100 focus:opacity-100 transition-opacity shrink-0 w-4 h-4 rounded-full bg-white/30 hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center"
             title="Anuluj wizytę"
             aria-label={`Anuluj wizytę: ${event.title}`}
             data-testid="cancel-event-btn"

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Pencil,
   CheckCircle,
+  Ban,
   FileText,
 } from "lucide-react";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
@@ -17,6 +18,8 @@ interface AppointmentHeaderProps {
   onBack: () => void;
   onEdit: () => void;
   onComplete: () => void;
+  /** Gdy podane, wizyta zaplanowana/potwierdzona ma widoczny przycisk „Odwołaj wizytę”. */
+  onCancel?: () => void;
   onInvoiceAction: () => void;
 }
 
@@ -26,6 +29,7 @@ export function AppointmentHeader({
   onBack,
   onEdit,
   onComplete,
+  onCancel,
   onInvoiceAction,
 }: AppointmentHeaderProps) {
   const startDate = new Date(appointment.startTime);
@@ -34,6 +38,9 @@ export function AppointmentHeader({
   // „Nie przyszedł”: zakończenie i tak skończyłoby się 409 — najpierw cofnięcie
   // oznaczenia (przycisk cofnięcia jest w szczegółach wizyty).
   const canComplete = isActive && appointment.status !== NO_SHOW_STATUS;
+  const canCancel =
+    !!onCancel &&
+    (appointment.status === "scheduled" || appointment.status === "confirmed");
   // Faktury to moduł z rejestru (src/lib/features.ts) — wyłączony albo
   // zamrożony chowa przyciski faktury.
   const invoicesEnabled = useModuleEnabled("invoices");
@@ -62,7 +69,7 @@ export function AppointmentHeader({
         </p>
       </div>
       {isActive && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={onEdit}
@@ -71,6 +78,22 @@ export function AppointmentHeader({
             <Pencil className="h-4 w-4 mr-2" />
             Edytuj
           </Button>
+          {canCancel && (
+            <Button
+              variant="destructive"
+              className="min-h-11 min-w-11"
+              onClick={onCancel}
+              aria-label={`Odwołaj wizytę ${startDate.toLocaleDateString("pl-PL", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}`}
+              data-testid="cancel-appointment-btn"
+            >
+              <Ban className="h-4 w-4 mr-2" aria-hidden="true" />
+              Odwołaj wizytę
+            </Button>
+          )}
           {canComplete && (
             <Button
               onClick={onComplete}

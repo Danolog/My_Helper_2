@@ -45,6 +45,11 @@ const CompleteAppointmentDialog = dynamic(
   { ssr: false },
 );
 
+const CancelAppointmentDialog = dynamic(
+  () => import("@/components/appointments/cancel-appointment-dialog").then((m) => ({ default: m.CancelAppointmentDialog })),
+  { ssr: false },
+);
+
 const InvoiceDialog = dynamic(
   () => import("@/components/appointments/detail/invoice-dialog").then((m) => ({ default: m.InvoiceDialog })),
   { ssr: false },
@@ -77,6 +82,9 @@ export default function AppointmentDetailPage() {
 
   // Edit appointment dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+
+  // Cancel appointment dialog state
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   // --- Data fetching callbacks ---
 
@@ -266,6 +274,7 @@ export default function AppointmentDetailPage() {
         onBack={() => router.back()}
         onEdit={() => setEditDialogOpen(true)}
         onComplete={() => setCompleteDialogOpen(true)}
+        onCancel={() => setCancelDialogOpen(true)}
         onInvoiceAction={handleOpenInvoiceDialog}
       />
 
@@ -325,6 +334,17 @@ export default function AppointmentDetailPage() {
           onCompleted={handleCompleted}
         />
       )}
+
+      {/* Cancel Appointment Dialog */}
+      <CancelAppointmentDialog
+        open={cancelDialogOpen}
+        onOpenChange={setCancelDialogOpen}
+        appointmentId={appointment.id}
+        onAppointmentCancelled={() => {
+          void refreshAppointmentAndDeposit();
+          notifyAppointmentsChanged();
+        }}
+      />
 
       {/* Edit Appointment Dialog */}
       {appointment && (
