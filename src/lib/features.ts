@@ -310,9 +310,12 @@ export function isDepositEnabled(): boolean {
  * w kartotece się nie renderuje, a strona `/dashboard/clients/import` pokazuje
  * `MODULE_DISABLED_MESSAGE`. Włączenie dopiero po scaleniu PR-0…PR-7
  * (podgląd, oświadczenia, zapis i cofnięcie na serwerze), potwierdzeniu
- * kryterium 19 (portal) i zgodzie na migrację — spec sekcja 16. Flaga jest
- * tylko interfejsem: trasy importu (PR-4) sprawdzają rolę, tryb tylko do
- * odczytu i umowę powierzenia niezależnie od niej.
+ * kryterium 19 (portal) i zgodzie na migrację — spec sekcja 16. Flagę czytają
+ * też trasy importu (`POST /api/clients/import`, `GET /api/clients/import/keys`,
+ * `GET /api/clients/imports`, `DELETE /api/clients/imports/[id]`) przez
+ * `clientImportDisabledResponse()` z `src/lib/server/frozen-guard.ts`: przy
+ * false odpowiadają 404 `MODULE_DISABLED`, zanim sprawdzą sesję. Po włączeniu
+ * dalej sprawdzają rolę, tryb tylko do odczytu i umowę powierzenia.
  */
 export function isClientImportEnabled(): boolean {
   return false;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { clientImportDisabledResponse } from "@/lib/server/frozen-guard";
 import { listClientImports } from "@/lib/server/client-import-revert";
 
 /**
@@ -19,6 +20,9 @@ import { listClientImports } from "@/lib/server/client-import-revert";
 const OWNER_ONLY = { roles: [] } as const;
 
 export async function GET() {
+  const disabled = clientImportDisabledResponse();
+  if (disabled) return disabled;
+
   let salonId: string | undefined;
   try {
     const guard = await requireSalonStaff(OWNER_ONLY);

@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireSalonStaff } from "@/lib/salon-context";
+import { clientImportDisabledResponse } from "@/lib/server/frozen-guard";
 import { IMPORT_BUSY_CODE, IMPORT_BUSY_RETRY_AFTER_SECONDS } from "@/lib/server/client-import";
 import {
   ClientImportRevertConflict,
@@ -40,6 +41,9 @@ function refused(status: number, code: string, error: string, headers: Record<st
 }
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const disabled = clientImportDisabledResponse();
+  if (disabled) return disabled;
+
   let salonId: string | undefined;
   let importId: string | undefined;
   try {
