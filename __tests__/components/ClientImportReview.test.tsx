@@ -10,6 +10,9 @@ import {
   CONSENTS_NOT_TRANSFERRED_TEXT,
   IMPORT_STATEMENT_VERSION,
   NOTES_STATEMENT_TEXT,
+  ALL_DUPLICATES_TEXT,
+  HISTORY_REVERT_PARTIAL_TEXT,
+  PREVIEW_EMPTY_GROUP_TEXT,
   REPLAYED_TEXT,
   REVERT_ERROR_TEXTS,
   SUBMIT_ERROR_TEXTS,
@@ -144,6 +147,10 @@ describe("krok 4 — podgląd", () => {
     expect(screen.getByTestId("import-preview-row-3")).toHaveTextContent("bez nazwiska");
 
     fireEvent.click(screen.getByTestId("import-preview-tab-duplicate"));
+    // Grupa łączy dwa przypadki: nagłówek listy je rozbija (recenzja #693, Mila U-8).
+    expect(screen.getByTestId("import-preview-group-heading")).toHaveTextContent(
+      "Duplikaty: 2 (1 już w kartotece, 1 w pliku)"
+    );
     expect(screen.getByTestId("import-preview-row-4")).toHaveTextContent("duplikat w pliku (jak wiersz 2)");
     expect(screen.getByTestId("import-preview-row-5")).toHaveTextContent("już w kartotece");
 
@@ -159,6 +166,20 @@ describe("krok 4 — podgląd", () => {
     await pasteToPreview("Imię\tTelefon\n\t600700800");
     expect(screen.getByRole("heading", { name: "Krok 4 z 6 Sprawdź listę" })).toHaveFocus();
     expect(screen.getByTestId("import-preview-continue")).toBeDisabled();
+  });
+
+  it("otwiera pierwszą niepustą grupę; pusta grupa mówi „Brak.” zamiast podpowiedzi (recenzja #693, Mila U-7)", async () => {
+    // Lista bez nazwisk: Gotowe = 0, wszystko w „Z uwagą”.
+    await pasteToPreview("Imię\tTelefon\nAnna\t600 700 800\nEwa\t601 700 800");
+    expect(count("ready")).toBe("0");
+    expect(screen.getByTestId("import-preview-tab-warning")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("import-preview-row-2")).toHaveTextContent("bez nazwiska");
+    expect(screen.getByTestId("import-preview-group-hint")).not.toHaveTextContent(PREVIEW_EMPTY_GROUP_TEXT);
+
+    fireEvent.click(screen.getByTestId("import-preview-tab-ready"));
+    expect(screen.getByTestId("import-preview-group-hint")).toHaveTextContent(/^Brak\.$/);
+    fireEvent.click(screen.getByTestId("import-preview-tab-invalid"));
+    expect(screen.getByTestId("import-preview-group-hint")).toHaveTextContent(/^Brak\.$/);
   });
 });
 
@@ -393,16 +414,53 @@ describe("krok 6 — wynik z odpowiedzi serwera", () => {
     expect(screen.getByTestId("import-result-by-name")).toHaveTextContent("1");
     expect(screen.getByTestId("import-result-notes-skipped")).toHaveTextContent("1");
     expect(screen.getByTestId("import-result-skipped")).toHaveTextContent("Pominięte w podglądzie: 7");
+    expect(screen.getByTestId("import-result-success-icon")).toBeInTheDocument();
     expect(screen.getByTestId(`import-revert-${IMPORT_ID}`)).toBeInTheDocument();
     expect(screen.getByText(/Możesz go cofnąć do 11 grudnia 2026/)).toBeInTheDocument();
   });
 
-  it("powtórka: liczby tamtego zapisu bez szczegółów (null), bez cofania z tego ekranu", () => {
+  it("wiersze z zerem są ukryte; same zera → sam nagłówek bez karty liczb (recenzja #693, Mila U-5)", () => {
+    renderResult({ ...base.data, added: 2 }, 2, [2, 3]);
+    expect(screen.getByTestId("import-result-added")).toHaveTextContent("Dodaliśmy 2 klientki");
+    for (const id of ["duplicates", "rejected", "skipped", "by-name", "notes-skipped"]) {
+      expect(screen.queryByTestId(`import-result-${id}`)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/: 0$/)).not.toBeInTheDocument();
+  });
+
+  it("zero dodanych: bez zielonej ikony; same duplikaty → zdanie, co się stało (recenzja #693, Mila U-3)", () => {
+    renderResult({ ...base.data, added: 0, duplicates: 3 }, 3, [2, 3, 4]);
+    expect(screen.getByTestId("import-result-added")).toHaveTextContent("Nie dodaliśmy żadnej klientki");
+    expect(screen.queryByTestId("import-result-success-icon")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-result-all-duplicates")).toHaveTextContent(ALL_DUPLICATES_TEXT);
+    expect(screen.getByTestId("import-result-duplicates")).toHaveTextContent("Pominięte jako duplikaty: 3");
+    expect(screen.queryByTestId(`import-revert-${IMPORT_ID}`)).not.toBeInTheDocument();
+  });
+
+  it("zero dodanych, ale nie same duplikaty: bez zdania o kartotece", () => {
+    renderResult(
+      { ...base.data, added: 0, duplicates: 1, rejected: 1, rejectedRows: [{ row: 2, code: "missingFirstName" }] },
+      2,
+      [2, 3]
+    );
+    expect(screen.queryByTestId("import-result-success-icon")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-result-all-duplicates")).not.toBeInTheDocument();
+  });
+
+  it("powtórka: jedno zdanie zamiast dubla liczby, z „Cofnij ten import” bez daty okna (recenzja #693, Mila U-4)", () => {
     renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, rejectedRows: [] });
     expect(screen.getByTestId("import-result-replayed")).toHaveTextContent(REPLAYED_TEXT);
+    expect(screen.getByTestId("import-result-added")).toHaveTextContent("Dodaliśmy 2 klientki");
+    expect(screen.queryByText(/Dodane w tamtym zapisie/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("import-result-by-name")).not.toBeInTheDocument();
     expect(screen.queryByTestId("import-result-notes-skipped")).not.toBeInTheDocument();
     expect(screen.queryByTestId("import-result-skipped")).not.toBeInTheDocument();
+    expect(screen.getByTestId(`import-revert-${IMPORT_ID}`)).toBeInTheDocument();
+    expect(screen.queryByText(/Możesz go cofnąć do/)).not.toBeInTheDocument();
+  });
+
+  it("powtórka z zerem dodanych: bez „Cofnij ten import”", () => {
+    renderResult({ ...base.data, added: 0, duplicates: 2, replayed: true, duplicateByName: null, notesSkipped: null });
     expect(screen.queryByTestId(`import-revert-${IMPORT_ID}`)).not.toBeInTheDocument();
   });
 
@@ -464,10 +522,23 @@ describe("historia importów i cofnięcie", () => {
     expect(active).toHaveTextContent("4 grudnia 2026 · Plik CSV");
     expect(active).toHaveTextContent("Dodano: 184 · Duplikaty: 4 · Odrzucone: 2");
     expect(screen.getByTestId(`import-history-reverted-${REVERTED.id}`)).toHaveTextContent(
-      "Cofnięty 3 grudnia 2026: usunięto 5 klientek."
+      /^Cofnięty 3 grudnia 2026: usunięto 5 klientek\.$/
     );
     expect(screen.queryByTestId(`import-revert-${REVERTED.id}`)).not.toBeInTheDocument();
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/clients/imports");
+  });
+
+  it("cofnięto mniej, niż dodano: zdanie o pozostałych kartach; cofnięto wszystkie: bez zdania (recenzja #697, Leo U-9)", async () => {
+    const PARTIAL = { ...REVERTED, id: "6c6c6c6c-2d2d-4e3e-9f4f-6a6a6a6a6a6a", added: 5, reverted: 3 };
+    queue(history([REVERTED, PARTIAL]));
+    render(<ImportHistory />);
+    const partial = await screen.findByTestId(`import-history-reverted-${PARTIAL.id}`);
+    expect(partial).toHaveTextContent(
+      `Cofnięty 3 grudnia 2026: usunięto 3 klientki. ${HISTORY_REVERT_PARTIAL_TEXT}`
+    );
+    expect(screen.getByTestId(`import-history-reverted-${REVERTED.id}`)).not.toHaveTextContent(
+      HISTORY_REVERT_PARTIAL_TEXT
+    );
   });
 
   it("cofnięcie: potwierdzenie, DELETE, liczby reverted/kept, odświeżenie historii", async () => {

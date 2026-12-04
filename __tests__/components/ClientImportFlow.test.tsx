@@ -388,6 +388,7 @@ describe("krok 4 — klucze kartoteki niedostępne (recenzja #693, Leo N-6)", ()
     rerender(ui("error"));
     expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
     expect(screen.getByTestId("import-preview-keys-error")).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Sprawdź listę$/);
     // Wyjście inne niż przeładowanie strony, gdy sieć nie wraca (recenzja #694, Mila R-1).
     expect(screen.getByRole("button", { name: "Zacznij od nowa" })).toHaveClass("min-h-11");
     fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
@@ -427,6 +428,8 @@ describe("krok 4 — odświeżenie kluczy zwraca 403 (recenzja #694, Mila R-1 i 
 
     rerender(ui("readOnly"));
     expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+    // Nie ma tu czego sprawdzać: nagłówek mówi, co się dzieje (recenzja #697, Mila 7d.1).
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Nie możesz teraz dodać klientek$/);
     expect(screen.getByTestId("import-preview-keys-read-only")).toHaveTextContent(IMPORT_READ_ONLY_TEXT);
     expect(screen.queryByTestId("import-preview-keys-error")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
@@ -444,6 +447,7 @@ describe("krok 4 — odświeżenie kluczy zwraca 403 (recenzja #694, Mila R-1 i 
 
     rerender(ui("required"));
     expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Nie możesz teraz dodać klientek$/);
     expect(screen.getByTestId("import-preview-keys-dpa-required")).toHaveTextContent(DPA_REQUIRED_TEXT);
     expect(screen.getByRole("link", { name: /Napisz do nas/ })).toHaveAttribute("href", `mailto:${SUPPORT_CONTACT}`);
     expect(screen.queryByTestId("import-preview-keys-error")).not.toBeInTheDocument();
@@ -461,6 +465,7 @@ describe("krok 4 — odświeżenie kluczy zwraca 403 (recenzja #694, Mila R-1 i 
     const { rerender, ui } = await previewWith();
     rerender(ui("checking"));
     expect(screen.getByTestId("import-preview-keys-checking")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Sprawdź listę$/);
     expect(screen.queryByRole("button", { name: "Zacznij od nowa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
   });

@@ -10,6 +10,9 @@ import {
   NOTES_STATEMENT_TEXT,
   REVERT_ERROR_TEXTS,
   SUBMIT_ERROR_TEXTS,
+  duplicatesHeadingText,
+  revertConfirmText,
+  revertDoneText,
   revertErrorText,
   submitErrorText,
   type SubmitErrorKind,
@@ -132,5 +135,35 @@ describe("komunikaty błędów: jedno zdanie o ponowieniu", () => {
   it("błąd kluczy kartoteki: bez „spróbuj ponownie” w tekście (przycisk stoi pod nim)", () => {
     expect(KEYS_ERROR_TEXT).not.toMatch(/spróbuj ponownie/i);
     expect(KEYS_ERROR_TEXT).toMatch(/Wczytana lista czeka — nie musisz jej wczytywać od nowa\.$/);
+  });
+});
+
+describe("cofnięcie i podgląd: brzmienia z recenzji #693 i #697 (Mila)", () => {
+  it("potwierdzenie cofnięcia: „do N”, zgody, zmiany w usuwanych kartach bez „Twoje”", () => {
+    expect(revertConfirmText(184)).toBe(
+      "Usuniemy z kartoteki klientki dodane tym importem (do 184). Zostaną te, które mają już wizyty, zgody albo inne dane. Zmiany w usuwanych kartach też znikną."
+    );
+    expect(revertConfirmText(184)).not.toMatch(/Twoje|zmieniałaś/);
+  });
+
+  it("wynik cofnięcia przy zerze usuniętych: bez „usunęliśmy 0”, odmiana dla 1 i wielu", () => {
+    expect(revertDoneText(0, 3)).toBe(
+      "Nie usunęliśmy żadnej karty: wszystkie (3) mają wizyty albo inne dane i zostają w kartotece."
+    );
+    expect(revertDoneText(0, 1)).toBe(
+      "Nie usunęliśmy żadnej karty: jedyna karta z tego importu ma wizyty albo inne dane i zostaje w kartotece."
+    );
+    expect(revertDoneText(0, 3)).not.toMatch(/usunęliśmy 0/);
+    expect(revertDoneText(5, 0)).toBe("Cofnęliśmy import: usunęliśmy 5 klientek.");
+    expect(revertDoneText(181, 3)).toBe(
+      "Cofnęliśmy import: usunęliśmy 181 klientek. 3 klientki zostają w kartotece, bo mają wizyty albo inne dane."
+    );
+  });
+
+  it("nagłówek Duplikatów: rozbicie na kartotekę i plik, bez części z zerem", () => {
+    expect(duplicatesHeadingText(10, 2)).toBe("Duplikaty: 12 (10 już w kartotece, 2 w pliku)");
+    expect(duplicatesHeadingText(10, 0)).toBe("Duplikaty: 10 (10 już w kartotece)");
+    expect(duplicatesHeadingText(0, 2)).toBe("Duplikaty: 2 (2 w pliku)");
+    expect(duplicatesHeadingText(0, 0)).toBe("Duplikaty: 0");
   });
 });

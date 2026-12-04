@@ -5,6 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  ALL_DUPLICATES_TEXT,
   ALLERGIES_LATER_TEXT,
   REPLAYED_TEXT,
   addedHeading,
@@ -33,6 +34,12 @@ export function skippedInPreview(result: ImportResult, rowsTotal: number): numbe
  * Powtórka (`replayed`): serwer zwraca liczby tamtego zapisu bez szczegółów
  * (`duplicateByName`, `notesSkipped` = null). Powtórka paczki już cofniętej
  * (`revertedAt`) nie mówi „dodano N” — mówi, że paczka była cofnięta.
+ * Powtórka niecofniętej paczki też ma „Cofnij ten import” (spec krok 6; recenzja
+ * #693, Mila U-4), bez daty końca okna: odpowiedź powtórki nie niesie chwili
+ * pierwszego zapisu, a okno 7 dni i tak sprawdza serwer (`REVERT_EXPIRED`).
+ *
+ * Wiersze z zerem są ukryte; gdy wszystkie są zerami, zostaje sam nagłówek
+ * (recenzja #693, Mila U-5). Przy zerze dodanych bez zielonej ikony sukcesu (U-3).
  */
 export function ImportResultStep({
   result,
@@ -69,14 +76,24 @@ export function ImportResultStep({
     );
   }
 
-  const skipped = skippedInPreview(result, rowsTotal);
+  const skipped = result.replayed ? 0 : skippedInPreview(result, rowsTotal);
+  const sent = result.added + result.duplicates + result.rejected;
+  const allDuplicates = result.added === 0 && result.duplicates > 0 && result.duplicates === sent;
+  const notesSkipped = result.notesSkipped ?? 0;
+  const hasDetails = result.duplicates > 0 || result.rejected > 0 || notesSkipped > 0 || skipped > 0;
 
   return (
     <section aria-labelledby="import-result-heading" className="flex flex-col gap-4" data-testid="import-result">
       <h2 id="import-result-heading" className="text-lg font-semibold">
         <ImportStepCounter position={position} />
         <span className="flex items-center gap-2">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
+          {result.added > 0 && (
+            <CheckCircle2
+              className="h-5 w-5 shrink-0 text-success"
+              aria-hidden="true"
+              data-testid="import-result-success-icon"
+            />
+          )}
           <span data-testid="import-result-added">{addedHeading(result.added)}</span>
         </span>
       </h2>
@@ -85,48 +102,56 @@ export function ImportResultStep({
           {REPLAYED_TEXT}
         </p>
       )}
+      {allDuplicates && (
+        <p className="text-sm" data-testid="import-result-all-duplicates">
+          {ALL_DUPLICATES_TEXT}
+        </p>
+      )}
 
-      <Card>
-        <CardContent className="flex flex-col gap-2 py-4 text-sm">
-          {result.replayed && <p>Dodane w tamtym zapisie: {result.added}</p>}
-          <p data-testid="import-result-duplicates">Pominięte jako duplikaty: {result.duplicates}</p>
-          {result.duplicateByName !== null && result.duplicateByName > 0 && (
-            <p data-testid="import-result-by-name">
-              W tym bez telefonu i e-maila, rozpoznane po imieniu i nazwisku: {result.duplicateByName}
-            </p>
-          )}
-          <p data-testid="import-result-rejected">Odrzucone przy zapisie: {result.rejected}</p>
-          {result.rejectedRows.length > 0 && (
-            <ul className="list-disc pl-5" data-testid="import-result-rejected-rows">
-              {result.rejectedRows.map((r) => {
-                const fileRow = rowNumbers[r.row - 1];
-                return (
-                  <li key={r.row}>
-                    {fileRow !== undefined ? `${rowLabel(fileRow)}: ` : ""}
-                    {rejectedRowText(r.code)}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {result.notesSkipped !== null && result.notesSkipped > 0 && (
-            <p data-testid="import-result-notes-skipped">
-              Notatki pominięte, bo mogą zawierać informację o zdrowiu: {result.notesSkipped}
-            </p>
-          )}
-          {!result.replayed && (
-            <p data-testid="import-result-skipped">Pominięte w podglądzie: {skipped}</p>
-          )}
-        </CardContent>
-      </Card>
+      {hasDetails && (
+        <Card>
+          <CardContent className="flex flex-col gap-2 py-4 text-sm">
+            {result.duplicates > 0 && (
+              <p data-testid="import-result-duplicates">Pominięte jako duplikaty: {result.duplicates}</p>
+            )}
+            {result.duplicateByName !== null && result.duplicateByName > 0 && (
+              <p data-testid="import-result-by-name">
+                W tym bez telefonu i e-maila, rozpoznane po imieniu i nazwisku: {result.duplicateByName}
+              </p>
+            )}
+            {result.rejected > 0 && (
+              <p data-testid="import-result-rejected">Odrzucone przy zapisie: {result.rejected}</p>
+            )}
+            {result.rejectedRows.length > 0 && (
+              <ul className="list-disc pl-5" data-testid="import-result-rejected-rows">
+                {result.rejectedRows.map((r) => {
+                  const fileRow = rowNumbers[r.row - 1];
+                  return (
+                    <li key={r.row}>
+                      {fileRow !== undefined ? `${rowLabel(fileRow)}: ` : ""}
+                      {rejectedRowText(r.code)}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {result.notesSkipped !== null && result.notesSkipped > 0 && (
+              <p data-testid="import-result-notes-skipped">
+                Notatki pominięte, bo mogą zawierać informację o zdrowiu: {result.notesSkipped}
+              </p>
+            )}
+            {skipped > 0 && <p data-testid="import-result-skipped">Pominięte w podglądzie: {skipped}</p>}
+          </CardContent>
+        </Card>
+      )}
 
       <p className="text-sm">{ALLERGIES_LATER_TEXT}</p>
 
-      {!result.replayed && result.added > 0 && (
+      {result.added > 0 && (
         <RevertImportControl
           importId={result.importId}
           added={result.added}
-          until={revertableUntil}
+          until={result.replayed ? null : revertableUntil}
           onChanged={() => onReverted?.()}
         />
       )}

@@ -13,7 +13,7 @@ import {
   type ImportDraft,
 } from "@/lib/client-import/mapping";
 import type { ExistingClientKeys } from "@/lib/client-import/normalize";
-import { KEYS_CHECKING_TEXT, KEYS_ERROR_TEXT } from "@/lib/client-import/review-texts";
+import { KEYS_BLOCKED_HEADING, KEYS_CHECKING_TEXT, KEYS_ERROR_TEXT } from "@/lib/client-import/review-texts";
 import type { ImportClient } from "@/lib/client-import/rows";
 import type { ImportResult } from "@/lib/client-import/submit";
 import {
@@ -272,7 +272,7 @@ export function ClientImportFlow({
         // (recenzja #694, Mila R-1 i Leo N-7). Poza sprawdzaniem zawsze jest wyjście.
         <section aria-labelledby="import-preview-keys-heading" className="flex flex-col gap-3">
           <h2 id="import-preview-keys-heading" className="text-lg font-semibold">
-            Sprawdź listę
+            {dpaStatus === "readOnly" || dpaStatus === "required" ? KEYS_BLOCKED_HEADING : "Sprawdź listę"}
           </h2>
           {dpaStatus === "checking" ? (
             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="import-preview-keys-checking">

@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import {
   HISTORY_EMPTY_TEXT,
   HISTORY_ERROR_TEXT,
+  HISTORY_REVERT_PARTIAL_TEXT,
   IMPORT_SOURCE_LABELS,
   clientsCountAcc,
   formatImportDate,
@@ -196,6 +197,7 @@ export function ImportHistory({
                     <p className="text-sm text-muted-foreground" data-testid={`import-history-reverted-${item.id}`}>
                       Cofnięty {formatImportDate(item.revertedAt)}
                       {item.reverted !== null ? `: usunięto ${clientsCountAcc(item.reverted)}.` : "."}
+                      {item.reverted !== null && item.reverted < item.added && ` ${HISTORY_REVERT_PARTIAL_TEXT}`}
                     </p>
                   )}
                   {notices[item.id] && (

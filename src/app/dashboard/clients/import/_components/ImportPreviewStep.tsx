@@ -11,6 +11,7 @@ import type { ImportDraft } from "@/lib/client-import/mapping";
 import { foldForMatch, type ExistingClientKeys } from "@/lib/client-import/normalize";
 import {
   DUPLICATE_EXISTING_TEXT,
+  PREVIEW_EMPTY_GROUP_TEXT,
   PREVIEW_GROUP_HINTS,
   PREVIEW_GROUP_LABELS,
   PREVIEW_GROUP_ORDER,
@@ -18,6 +19,7 @@ import {
   ROW_WARNING_TEXTS,
   VCARD_SELECT_HINT,
   duplicateInFileText,
+  duplicatesHeadingText,
   rowLabel,
   type PreviewGroup,
 } from "@/lib/client-import/review-texts";
@@ -84,6 +86,15 @@ function rowReasons(row: ImportRowResult): string[] {
   return row.warnings.map((w) => ROW_WARNING_TEXTS[w]);
 }
 
+/**
+ * Pierwsza niepusta grupa w kolejności `PREVIEW_GROUP_ORDER`: lista bez nazwisk
+ * (Gotowe = 0, wszystko w „Z uwagą”) nie otwiera się na pustej zakładce
+ * (recenzja #693, Mila U-7). Wszystkie puste → „Gotowe”.
+ */
+export function firstNonEmptyGroup(counts: Record<PreviewGroup, number>): PreviewGroup {
+  return PREVIEW_GROUP_ORDER.find((g) => counts[g] > 0) ?? "ready";
+}
+
 /** Wyszukiwanie bez wielkości liter i polskich znaków („lukasz” znajdzie „Łukasz”). */
 function normalizeSearch(s: string): string {
   return foldForMatch(s).replace(/\s+/g, " ").trim();
@@ -119,18 +130,18 @@ export function ImportPreviewStep({
   onRestart: () => void;
   position?: ImportStepPosition | undefined;
 }) {
-  const [group, setGroup] = useState<PreviewGroup>("ready");
-  const [limit, setLimit] = useState(PREVIEW_PAGE_SIZE);
-  const [query, setQuery] = useState("");
-  const selecting = selected !== null;
-
-  const rawByNumber = useMemo(() => new Map(draft.rows.map((r) => [r.rowNumber, r])), [draft.rows]);
-
   const counts = useMemo(() => {
     const c: Record<PreviewGroup, number> = { ready: 0, warning: 0, duplicate: 0, invalid: 0 };
     for (const row of classified.rows) c[previewGroupOf(row)] += 1;
     return c;
   }, [classified]);
+
+  const [group, setGroup] = useState<PreviewGroup>(() => firstNonEmptyGroup(counts));
+  const [limit, setLimit] = useState(PREVIEW_PAGE_SIZE);
+  const [query, setQuery] = useState("");
+  const selecting = selected !== null;
+
+  const rawByNumber = useMemo(() => new Map(draft.rows.map((r) => [r.rowNumber, r])), [draft.rows]);
 
   const needle = normalizeSearch(query);
   const matches = (row: ImportRowResult) =>
@@ -138,6 +149,13 @@ export function ImportPreviewStep({
 
   const groupRows = classified.rows.filter((r) => previewGroupOf(r) === group && matches(r));
   const shown = groupRows.slice(0, limit);
+  const groupHeading =
+    group === "duplicate"
+      ? duplicatesHeadingText(
+          groupRows.filter((r) => r.status === "duplicateExisting").length,
+          groupRows.filter((r) => r.status === "duplicateInFile").length
+        )
+      : `${PREVIEW_GROUP_LABELS[group]}: ${groupRows.length}`;
   const toSend = sendableRows(classified, selected).clients.length;
 
   function toggle(rowNumber: number, on: boolean) {
@@ -230,9 +248,11 @@ export function ImportPreviewStep({
 
       <div className="flex flex-col gap-2">
         <h3 className="font-semibold" data-testid="import-preview-group-heading">
-          {PREVIEW_GROUP_LABELS[group]}: {groupRows.length}
+          {groupHeading}
         </h3>
-        <p className="text-sm text-muted-foreground">{PREVIEW_GROUP_HINTS[group]}</p>
+        <p className="text-sm text-muted-foreground" data-testid="import-preview-group-hint">
+          {counts[group] === 0 ? PREVIEW_EMPTY_GROUP_TEXT : PREVIEW_GROUP_HINTS[group]}
+        </p>
         {groupRows.length > 0 && (
           <ul className="flex flex-col gap-2" data-testid="import-preview-list">
             {shown.map((row) => {
