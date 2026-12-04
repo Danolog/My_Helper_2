@@ -17,7 +17,8 @@ import { POST } from "@/app/api/clients/import/route";
 import { GET } from "@/app/api/clients/import/keys/route";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clientImports, clients } from "@/lib/schema";
-import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
+import { IMPORT_LIMITS } from "@/lib/client-import/normalize";
+import { IMPORT_STATEMENT_VERSION, SUBMIT_ERROR_TEXTS } from "@/lib/client-import/review-texts";
 import { IMPORT_BODY_MAX_BYTES, readImportBody } from "@/lib/server/client-import";
 import { SALON_A } from "./salon-staff-harness";
 
@@ -589,7 +590,11 @@ describe("POST /api/clients/import — 409 / 429 / 500", () => {
     const res = await post(body([{ firstName: "Ala", phone: "600700800" }, { firstName: "Ola", phone: "600700801" }]));
 
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("CLIENT_LIMIT");
+    const json = await res.json();
+    expect(json.code).toBe("CLIENT_LIMIT");
+    // Jeden tekst z ekranem, liczba ze stałej (recenzja #694, Leo).
+    expect(json.error).toBe(SUBMIT_ERROR_TEXTS.CLIENT_LIMIT);
+    expect(json.error).toContain(`ponad ${IMPORT_LIMITS.salonMaxClients} klientek`);
     expect(h.state.insertTables).toEqual([]);
   });
 
@@ -611,7 +616,12 @@ describe("POST /api/clients/import — 409 / 429 / 500", () => {
 
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("3600");
-    expect((await res.json()).code).toBe("IMPORT_DAILY_LIMIT");
+    const json = await res.json();
+    expect(json.code).toBe("IMPORT_DAILY_LIMIT");
+    // Okno kroczące 24 h: bez „dzisiaj/jutro”, liczba ze stałej (recenzja #694, Leo).
+    expect(json.error).toBe(SUBMIT_ERROR_TEXTS.IMPORT_DAILY_LIMIT);
+    expect(json.error).not.toMatch(/dzisiaj|dziś|jutro/i);
+    expect(json.error).toContain(`${IMPORT_LIMITS.dailyImports} importów`);
     expect(h.state.insertTables).toEqual([]);
   });
 

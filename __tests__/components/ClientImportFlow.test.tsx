@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { ClientImportFlow } from "@/app/dashboard/clients/import/_components/ClientImportFlow";
 import type { ImportDraft } from "@/lib/client-import/mapping";
-import { DPA_REQUIRED_TEXT, HEALTH_COLUMN_TEXT } from "@/lib/client-import/texts";
+import { DPA_REQUIRED_TEXT, HEALTH_COLUMN_TEXT, IMPORT_READ_ONLY_TEXT } from "@/lib/client-import/texts";
+import type { ImportDpaStatus } from "@/app/dashboard/clients/import/_hooks/use-import-dpa-status";
 
 /**
  * Import klientek, kroki 1–3 (PR-6): źródło, plik/wklej, dopasowanie kolumn.
@@ -384,6 +385,8 @@ describe("krok 4 — klucze kartoteki niedostępne (recenzja #693, Leo N-6)", ()
     rerender(ui("error"));
     expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
     expect(screen.getByTestId("import-preview-keys-error")).toHaveAttribute("role", "alert");
+    // Wyjście inne niż przeładowanie strony, gdy sieć nie wraca (recenzja #694, Mila R-1).
+    expect(screen.getByRole("button", { name: "Zacznij od nowa" })).toHaveClass("min-h-11");
     fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
     expect(onRetryDpa).toHaveBeenCalledTimes(1);
 
@@ -394,5 +397,68 @@ describe("krok 4 — klucze kartoteki niedostępne (recenzja #693, Leo N-6)", ()
     rerender(ui("accepted"));
     expect(await screen.findByTestId("import-preview")).toBeInTheDocument();
     expect(screen.getByTestId("import-preview-row-2")).toHaveTextContent("Anna");
+  });
+});
+
+describe("krok 4 — odświeżenie kluczy zwraca 403 (recenzja #694, Mila R-1 i Leo N-7)", () => {
+  async function previewWith() {
+    const onRetryDpa = vi.fn();
+    const ui = (status: ImportDpaStatus) => (
+      <ClientImportFlow dpaStatus={status} existingKeys={null} onRetryDpa={onRetryDpa} />
+    );
+    const { rerender } = render(ui("accepted"));
+    await openSource("paste");
+    fireEvent.change(screen.getByTestId("import-paste-input"), {
+      target: { value: "Imię\tNazwisko\tTelefon\nAnna\tKowalska\t600700800" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    return { rerender, ui, onRetryDpa };
+  }
+
+  it("tryb tylko do odczytu: tekst z kroku 1, bez ponowienia, z „Zacznij od nowa”", async () => {
+    const { rerender, ui, onRetryDpa } = await previewWith();
+
+    rerender(ui("readOnly"));
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-preview-keys-read-only")).toHaveTextContent(IMPORT_READ_ONLY_TEXT);
+    expect(screen.queryByTestId("import-preview-keys-error")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
+    expect(onRetryDpa).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Zacznij od nowa" }));
+    // Krok 1 w trybie tylko do odczytu: to samo zdanie, bez kafelków.
+    expect(screen.getByTestId("import-step-source")).toBeInTheDocument();
+    expect(screen.getByTestId("import-read-only")).toHaveTextContent(IMPORT_READ_ONLY_TEXT);
+    expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
+  });
+
+  it("umowa powierzenia nieaktywna: „Napisz do nas” z kroku 1, bez ponowienia, z „Zacznij od nowa”", async () => {
+    const { rerender, ui, onRetryDpa } = await previewWith();
+
+    rerender(ui("required"));
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-preview-keys-dpa-required")).toHaveTextContent(DPA_REQUIRED_TEXT);
+    expect(screen.getByRole("link", { name: /Napisz do nas/ })).toHaveAttribute("href", `mailto:${SUPPORT_CONTACT}`);
+    expect(screen.queryByTestId("import-preview-keys-error")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zacznij od nowa" })).toBeInTheDocument();
+    expect(onRetryDpa).not.toHaveBeenCalled();
+
+    // Umowa wraca w tej samej sesji: lista nie przepadła.
+    rerender(ui("accepted"));
+    expect(await screen.findByTestId("import-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("import-preview-row-2")).toHaveTextContent("Anna");
+  });
+
+  it("w trakcie sprawdzania nie ma „Zacznij od nowa” ani ponowienia", async () => {
+    const { rerender, ui } = await previewWith();
+    rerender(ui("checking"));
+    expect(screen.getByTestId("import-preview-keys-checking")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zacznij od nowa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
   });
 });

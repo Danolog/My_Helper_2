@@ -6,6 +6,7 @@ import {
   CONSENTS_NOT_TRANSFERRED_TEXT,
   IMPORT_STATEMENT_VERSION,
   ISSUE_CODE_TEXTS,
+  KEYS_ERROR_TEXT,
   NOTES_STATEMENT_TEXT,
   REVERT_ERROR_TEXTS,
   SUBMIT_ERROR_TEXTS,
@@ -116,11 +117,20 @@ describe("komunikaty błędów: jedno zdanie o ponowieniu", () => {
     expect(submitErrorText("SALON_READ_ONLY", null)).toBe(SUBMIT_ERROR_TEXTS.SALON_READ_ONLY);
   });
 
-  it("sieć i 5xx: nie obiecują, że nic nie zapisano; mówią, że ponowienie nie doda drugi raz", () => {
+  it("sieć i 5xx: nie obiecują, że nic nie zapisano; wskazują »Dodaj« i mówią, że nie dodamy drugi raz", () => {
     for (const text of [SUBMIT_ERROR_TEXTS.NETWORK, SUBMIT_ERROR_TEXTS.SERVER]) {
       expect(text).toMatch(/nie wiemy, czy/);
-      expect(text).toMatch(/nie dodadzą się drugi raz/);
+      // Pod komunikatem są dwa przyciski: tekst wskazuje ten właściwy (recenzja #694, Mila).
+      expect(text).toContain("Kliknij jeszcze raz »Dodaj« poniżej — nie dodamy nikogo drugi raz.");
+      expect(text).not.toMatch(/tym przyciskiem/);
       expect(text).not.toMatch(/Nic nie zostało/);
     }
+    // Sieć: bez sprzeczności „nie połączyło się, ale może zapisało” (recenzja #694, Mila).
+    expect(SUBMIT_ERROR_TEXTS.NETWORK).toMatch(/^Połączenie z serwerem zerwało się/);
+  });
+
+  it("błąd kluczy kartoteki: bez „spróbuj ponownie” w tekście (przycisk stoi pod nim)", () => {
+    expect(KEYS_ERROR_TEXT).not.toMatch(/spróbuj ponownie/i);
+    expect(KEYS_ERROR_TEXT).toMatch(/Wczytana lista czeka — nie musisz jej wczytywać od nowa\.$/);
   });
 });

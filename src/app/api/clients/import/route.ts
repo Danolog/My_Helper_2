@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SUBMIT_ERROR_TEXTS } from "@/lib/client-import/review-texts";
 import { logger } from "@/lib/logger";
 import { isRetryableLockFailure } from "@/lib/pg-lock-failure";
 import { toErrorIdentity } from "@/lib/safe-error";
@@ -34,6 +35,10 @@ import { SUPPORT_CONTACT } from "@/lib/support-contact";
  * albo cofnięcie). Błąd → 500 bez treści wierszy.
  *
  * Logi: tylko `salonId`, `importId`, liczby, numer wiersza, pole i kod.
+ *
+ * Pole `error` przy 429 i 409 `CLIENT_LIMIT` ma ten sam tekst co ekran
+ * (`SUBMIT_ERROR_TEXTS`): okno kroczące 24 h, nie „dzisiaj/jutro”, liczby
+ * z `IMPORT_LIMITS` (recenzja #694, Leo).
  */
 
 /** Tylko właścicielka — `roles: []` wyklucza recepcję i pracownika. */
@@ -114,7 +119,7 @@ export async function POST(request: Request) {
         {
           success: false,
           code: IMPORT_DAILY_LIMIT_CODE,
-          error: `Dzisiaj zrobiono już ${IMPORT_DAILY_LIMIT} importów. Spróbuj ponownie jutro.`,
+          error: SUBMIT_ERROR_TEXTS.IMPORT_DAILY_LIMIT,
         },
         { status: 429, headers: { "Retry-After": String(outcome.retryAfterSeconds) } }
       );
@@ -131,7 +136,7 @@ export async function POST(request: Request) {
         {
           success: false,
           code: CLIENT_LIMIT_CODE,
-          error: `Po imporcie salon miałby ponad ${SALON_CLIENT_LIMIT} klientek. Napisz do nas: ${SUPPORT_CONTACT}`,
+          error: SUBMIT_ERROR_TEXTS.CLIENT_LIMIT,
         },
         { status: 409 }
       );
