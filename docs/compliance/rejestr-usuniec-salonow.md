@@ -40,3 +40,12 @@ Dowód wykonania próśb salonów o usunięcie danych (regulamin pkt 6.4 i 6.6, 
 
 | Nr prośby | Skrót | Zdarzenie | Data | Wartości |
 |---|---|---|---|---|
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | przyjęta | 2026-12-04 | Salon testowy właściciela aplikacji, nie prośba klienta. Prośba i potwierdzenie złożone osobiście 2026-12-04. SPF i DKIM: nie dotyczy (właściciel osobiście). |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | potwierdzona | 2026-12-04 | Potwierdzenie osobiste właściciela aplikacji. Personel poinformowany: nie dotyczy (salon testowy). |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | faktury | 2026-12-04 | Liczba faktur: 0. Kopia niepotrzebna. |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | kopia danych | 2026-12-04 | Nie dotyczy (kopia danych niepotrzebna). Brak plików na dysku do usunięcia. |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | próba | 2026-12-04 | czas_bloku_s: 0,5. Usunięte 21 wierszy. Wynik: zielony. Próba na klonie PITR z chwili 2026-12-04T07:15:00Z. Zapis: docs/drills/2026-12-04-proba-usuniecia-jednego-salonu.md. |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | klon usunięty | 2026-12-04 | only_prod=yes, clone_backups_after=0 |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | blok | 2026-12-04 | Uruchomiony ok. 08:12 UTC, wynik zielony. Plik z main w commicie d0ff08c0 (#670). Czas 0,4 s, usunięte 21 wierszy, raport zgodny z próbą w 50 tabelach. Usunąć po: nie dotyczy. |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | pliki | 2026-12-04 | Wersjonowanie zasobnika: wyłączone. Pliki AI: 0. galeria: 0. spoza_gcs: 0. Miękkie usuwanie: 7 dni. ls_exit=0, ai=0, rm_exit=pominięte (brak plików). |
+| 1 (salon testowy właściciela aplikacji) | 232d21d5c691 | kopie na żądanie | 2026-12-04 | Kopie zapasowe Cloud SQL wygasają według retencji. Kontrola do 2027-01-03 (blok + 30 dni). |
