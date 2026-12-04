@@ -17,6 +17,7 @@ import { POST } from "@/app/api/clients/import/route";
 import { GET } from "@/app/api/clients/import/keys/route";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { clientImports, clients } from "@/lib/schema";
+import { IMPORT_STATEMENT_VERSION } from "@/lib/client-import/review-texts";
 import { IMPORT_BODY_MAX_BYTES, readImportBody } from "@/lib/server/client-import";
 import { SALON_A } from "./salon-staff-harness";
 
@@ -87,7 +88,7 @@ function body(clientsList: ClientRow[], over: Record<string, unknown> = {}) {
     clientRequestId: REQUEST_ID,
     source: "csv",
     rowsTotal: clientsList.length,
-    statementVersion: "oswiadczenia-2026-12-04",
+    statementVersion: IMPORT_STATEMENT_VERSION,
     notesStatement: false,
     clients: clientsList,
     ...over,
@@ -519,6 +520,21 @@ describe("POST /api/clients/import — 400 (nic nie zapisane, bez wartości w od
     const json = await expect400(body([{ firstName: "Ala" }], over));
     expect(json.issues[0]?.field).toBe(field);
   });
+
+  it("wersja oświadczeń inna niż stała ekranu → 400 (ślad ma wskazywać pokazane brzmienie)", async () => {
+    const json = await expect400(body([{ firstName: "Ala" }], { statementVersion: "oswiadczenia-2020-01-01" }));
+    expect(json.issues).toEqual([{ row: null, field: "statementVersion", code: "INVALID" }]);
+  });
+
+  it.each(["firstName", "lastName", "phone", "email", "notes"] as const)(
+    "bajt NUL w polu %s → 400 INVALID z numerem wiersza, bez wartości (nie 500 z bazy)",
+    async (field) => {
+      const nul = String.fromCharCode(0);
+      const bad: ClientRow = { firstName: PII.first, [field]: `${field === "firstName" ? PII.first : PII.note}${nul}x` };
+      const json = await expect400(body([{ firstName: "Ala" }, bad], { notesStatement: true }));
+      expect(json.issues).toEqual([{ row: 2, field, code: "INVALID" }]);
+    }
+  );
 
   it("rowsTotal mniejszy niż liczba wierszy → 400", async () => {
     const json = await expect400(body([{ firstName: "Ala" }, { firstName: "Ola" }], { rowsTotal: 1 }));

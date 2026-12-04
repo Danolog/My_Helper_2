@@ -1,57 +1,55 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { ExistingClientKeys } from "@/lib/client-import/normalize";
+import { fetchImportKeys } from "@/lib/client-import/submit";
 
 /**
- * Stan umowy powierzenia dla ekranu importu (spec sekcja 3, krok 1).
+ * Stan bramek importu i klucze kartoteki dla ekranu importu (spec sekcja 3,
+ * krok 1, i sekcja 5).
  *
- * To tylko podpowiedź dla interfejsu: zapisu akceptacji przeglądarka nie zna,
- * a prawdą jest serwer — trasy importu (PR-4) odpowiadają 403 `DPA_REQUIRED`
- * niezależnie od tego, co pokazał ekran. Źródłem jest
- * `GET /api/clients/import/keys` (sekcja 10), który podgląd i tak pobiera:
- * - 200 → `accepted`;
+ * To tylko podpowiedź dla interfejsu: prawdą jest serwer — trasy importu
+ * odpowiadają 403 niezależnie od tego, co pokazał ekran. Źródłem jest
+ * `GET /api/clients/import/keys` (sekcja 10); odpowiedź 200 niesie od razu
+ * klucze do podglądu (krok 4), więc nie pytamy drugi raz:
+ * - 200 → `accepted` + klucze (tylko znormalizowane telefony i e-maile);
  * - 403 z kodem `DPA_REQUIRED` → `required` („Napisz do nas”);
+ * - 403 z kodem `SALON_READ_ONLY` → `readOnly` (panel tylko do odczytu, to nie błąd sieci);
  * - każda inna odpowiedź albo błąd sieci → `error` (kafelki ukryte, ponów).
- * Treści odpowiedzi nie trzymamy — klucze pobierze krok podglądu.
+ * Klucze żyją tylko w stanie komponentu (bez szkiców, bez logów).
  */
-export type ImportDpaStatus = "checking" | "accepted" | "required" | "error";
+export type ImportDpaStatus = "checking" | "accepted" | "required" | "readOnly" | "error";
 
-export const IMPORT_KEYS_URL = "/api/clients/import/keys";
-export const DPA_REQUIRED_CODE = "DPA_REQUIRED";
-
-async function fetchStatus(signal: AbortSignal): Promise<Exclude<ImportDpaStatus, "checking">> {
-  const res = await fetch(IMPORT_KEYS_URL, { signal, cache: "no-store" });
-  if (res.ok) return "accepted";
-  if (res.status === 403) {
-    const body: unknown = await res.json().catch(() => null);
-    const code =
-      typeof body === "object" && body !== null && "code" in body
-        ? (body as { code: unknown }).code
-        : undefined;
-    if (code === DPA_REQUIRED_CODE) return "required";
-  }
-  return "error";
-}
-
-export function useImportDpaStatus(): { status: ImportDpaStatus; retry: () => void } {
-  const [status, setStatus] = useState<ImportDpaStatus>("checking");
+export function useImportDpaStatus(): {
+  status: ImportDpaStatus;
+  keys: ExistingClientKeys | null;
+  retry: () => void;
+} {
+  const [state, setState] = useState<{ status: ImportDpaStatus; keys: ExistingClientKeys | null }>({
+    status: "checking",
+    keys: null,
+  });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchStatus(controller.signal)
-      .then((next) => {
-        if (!controller.signal.aborted) setStatus(next);
+    fetchImportKeys(controller.signal)
+      .then((outcome) => {
+        if (controller.signal.aborted) return;
+        if (outcome.kind === "ok") setState({ status: "accepted", keys: outcome.keys });
+        else if (outcome.kind === "dpaRequired") setState({ status: "required", keys: null });
+        else if (outcome.kind === "readOnly") setState({ status: "readOnly", keys: null });
+        else setState({ status: "error", keys: null });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setStatus("error");
+        if (!controller.signal.aborted) setState({ status: "error", keys: null });
       });
     return () => controller.abort();
   }, [attempt]);
 
   const retry = useCallback(() => {
-    setStatus("checking");
+    setState({ status: "checking", keys: null });
     setAttempt((n) => n + 1);
   }, []);
-  return { status, retry };
+  return { status: state.status, keys: state.keys, retry };
 }

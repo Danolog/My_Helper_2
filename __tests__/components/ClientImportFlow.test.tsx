@@ -95,7 +95,7 @@ describe("happy path każdego źródła", () => {
     expect(within(preview).getByText("Żaneta Łęcka")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady).toHaveBeenCalledTimes(1);
     const draft = onReady.mock.calls[0]![0];
     expect(draft).toEqual({
@@ -120,7 +120,7 @@ describe("happy path każdego źródła", () => {
     expect(screen.getByTestId("import-column-hint-2")).toHaveTextContent(/informacji o zdrowiu/);
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady.mock.calls[0]![0]).toMatchObject({
       notesMapped: true,
       rows: [{ rowNumber: 2, fullName: "Anna Kowalska", email: "anna@example.com", notes: "lubi kawę" }],
@@ -147,7 +147,7 @@ describe("happy path każdego źródła", () => {
     expect(within(screen.getByTestId("import-mapping-preview")).getByText("Ewa Nowak")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady.mock.calls[0]![0]).toEqual({
       source: "xlsx",
       notesMapped: false,
@@ -172,7 +172,7 @@ describe("happy path każdego źródła", () => {
     expect(screen.getByTestId("import-file-input")).toHaveAttribute("accept", expect.stringContaining(".vcf"));
     chooseFile(new File([vcf], "kontakty.vcf", { type: "text/vcard" }));
 
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(screen.queryByTestId("import-step-mapping")).not.toBeInTheDocument();
     expect(screen.queryByTestId("import-back-to-mapping")).not.toBeInTheDocument();
     const draft = onReady.mock.calls[0]![0];
@@ -201,7 +201,7 @@ describe("happy path każdego źródła", () => {
     expect(screen.queryByTestId("import-name-required")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady.mock.calls[0]![0]).toEqual({
       source: "paste",
       notesMapped: false,
@@ -222,7 +222,7 @@ describe("happy path każdego źródła", () => {
     fireEvent.click(screen.getByTestId("import-paste-submit"));
     await screen.findByTestId("import-step-mapping");
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady.mock.calls[0]![0].rows).toEqual([{ rowNumber: 2, firstName: "Anna", phone: "600700800" }]);
   });
 });
@@ -313,7 +313,7 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
     expect(within(selectOf(0)).getByRole("option", { name: /^Imię i nazwisko \(zajęte/ })).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady.mock.calls[0]![0].rows).toEqual([{ rowNumber: 2, firstName: "Anna", phone: "600700800" }]);
   });
 
@@ -335,7 +335,7 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
     expect(within(preview).getByText("Anna Kowalska")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
-    await screen.findByTestId("import-ready");
+    await screen.findByTestId("import-preview");
     expect(onReady.mock.calls[0]![0].rows).toEqual([{ rowNumber: 2, firstName: "Anna", lastName: "Kowalska" }]);
 
     fireEvent.click(screen.getByTestId("import-back-to-mapping"));

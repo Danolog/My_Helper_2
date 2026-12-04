@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import type { ColumnMapping, ImportField } from "@/lib/client-import/columns";
 import {
   detectColumnsWithSample,
@@ -12,11 +10,20 @@ import {
   setColumnField,
   type ImportDraft,
 } from "@/lib/client-import/mapping";
+import type { ExistingClientKeys } from "@/lib/client-import/normalize";
+import type { ImportClient } from "@/lib/client-import/rows";
+import type { ImportResult } from "@/lib/client-import/submit";
 import { readErrorText, type ImportSourceKind } from "@/lib/client-import/texts";
 import type { ImportDpaStatus } from "../_hooks/use-import-dpa-status";
 import { ImportColumnMapping } from "./ImportColumnMapping";
+import { ImportConfirmStep } from "./ImportConfirmStep";
 import { ImportInputStep, readFileTable, type LoadedTable } from "./ImportInputStep";
+import { ImportPreviewStep, classifyDraft, sendableRows } from "./ImportPreviewStep";
+import { ImportResultStep } from "./ImportResultStep";
 import { ImportSourceStep } from "./ImportSourceStep";
+
+/** Okno cofnięcia importu w dniach (serwer: `IMPORT_REVERT_WINDOW_DAYS`). */
+const REVERT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 type FlowState =
   | { step: "source" }
@@ -29,10 +36,27 @@ type FlowState =
       swapNames: boolean;
     }
   | {
-      step: "ready";
+      step: "preview";
       draft: ImportDraft;
       /** Stan kroku 3 do powrotu; null przy vCard (bez dopasowania kolumn). */
       back: Extract<FlowState, { step: "mapping" }> | null;
+      /** Wybór kontaktów (vCard: na start pusty); null = wszystkie Gotowe i Z uwagą. */
+      selected: ReadonlySet<number> | null;
+    }
+  | {
+      step: "confirm";
+      preview: Extract<FlowState, { step: "preview" }>;
+      clients: ImportClient[];
+      rowNumbers: number[];
+      /** Raz na wejście w ten krok; ten sam przy ponowieniu (idempotencja serwera). */
+      clientRequestId: string;
+    }
+  | {
+      step: "result";
+      result: ImportResult;
+      rowsTotal: number;
+      rowNumbers: number[];
+      revertableUntil: string;
     };
 
 function toDraft(table: LoadedTable, mapping: ColumnMapping[], swapNames: boolean): ImportDraft {
@@ -44,20 +68,27 @@ function toDraft(table: LoadedTable, mapping: ColumnMapping[], swapNames: boolea
 }
 
 /**
- * Import listy klientek, kroki 1–3 (spec „Przeprowadzka”, sekcja 3): źródło,
- * plik albo wklejenie, dopasowanie kolumn. Kończy się stanem „gotowe do
- * podglądu” z danymi w stanie komponentu (`onReady`); podgląd, oświadczenia
- * i zapis to kroki 4–6 (PR-7). Plik ani wiersze nie trafiają do szkiców
- * formularzy ani do logów (sekcja 9, warunek 5).
+ * Import listy klientek (spec „Przeprowadzka”, sekcja 3): 1. źródło,
+ * 2. plik albo wklejenie, 3. dopasowanie kolumn, 4. podgląd w czterech
+ * grupach, 5. oświadczenia, 6. zapis i wynik. Plik ani wiersze nie trafiają
+ * do szkiców formularzy ani do logów (sekcja 9, warunek 5) — tylko do stanu
+ * komponentu i, po oświadczeniach, jako JSON z pięcioma polami do serwera.
  */
 export function ClientImportFlow({
   dpaStatus,
+  existingKeys = null,
   onRetryDpa,
   onReady,
+  onImportChanged,
 }: {
   dpaStatus: ImportDpaStatus;
+  /** Klucze kartoteki z `GET …/import/keys` (duplikaty w podglądzie); null = pusta. */
+  existingKeys?: ExistingClientKeys | null;
   onRetryDpa: () => void;
+  /** Koniec kroku 3: dane gotowe do podglądu. */
   onReady?: (draft: ImportDraft) => void;
+  /** Zapis albo cofnięcie paczki (np. odświeżenie historii importów). */
+  onImportChanged?: () => void;
 }) {
   const [state, setState] = useState<FlowState>({ step: "source" });
   const [file, setFile] = useState<File | null>(null);
@@ -80,8 +111,33 @@ export function ClientImportFlow({
   }, [state.step]);
 
   function finish(draft: ImportDraft, back: Extract<FlowState, { step: "mapping" }> | null) {
-    setState({ step: "ready", draft, back });
+    // Kontakty z telefonu: wszystkie odznaczone, właścicielka wybiera sama (sekcja 3 i 9).
+    setState({ step: "preview", draft, back, selected: draft.source === "vcf" ? new Set<number>() : null });
     onReady?.(draft);
+  }
+
+  const previewDraft = state.step === "preview" ? state.draft : null;
+  const classified = useMemo(
+    () => (previewDraft ? classifyDraft(previewDraft, existingKeys) : null),
+    [previewDraft, existingKeys]
+  );
+
+  function goToConfirm(preview: Extract<FlowState, { step: "preview" }>) {
+    if (!classified) return;
+    const { clients, rowNumbers } = sendableRows(classified, preview.selected);
+    if (clients.length === 0) return;
+    setState({ step: "confirm", preview, clients, rowNumbers, clientRequestId: crypto.randomUUID() });
+  }
+
+  function handleImported(confirm: Extract<FlowState, { step: "confirm" }>, result: ImportResult) {
+    setState({
+      step: "result",
+      result,
+      rowsTotal: confirm.preview.draft.rows.length,
+      rowNumbers: confirm.rowNumbers,
+      revertableUntil: new Date(Date.now() + REVERT_WINDOW_MS).toISOString(),
+    });
+    onImportChanged?.();
   }
 
   function handleLoaded(source: ImportSourceKind, table: LoadedTable) {
@@ -166,33 +222,39 @@ export function ClientImportFlow({
         </>
       )}
 
-      {state.step === "ready" && (
-        <Card data-testid="import-ready">
-          <CardContent className="flex flex-col gap-4 py-6">
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
-              Lista gotowa do sprawdzenia
-            </h2>
-            <p className="text-sm" data-testid="import-ready-count">
-              Wczytane wiersze: {state.draft.rows.length}
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {state.back && (
-                <Button
-                  variant="outline"
-                  className="min-h-11"
-                  data-testid="import-back-to-mapping"
-                  onClick={() => state.back && setState(state.back)}
-                >
-                  Wróć do dopasowania kolumn
-                </Button>
-              )}
-              <Button variant="ghost" className="min-h-11" onClick={restart}>
-                Zacznij od nowa
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+      {state.step === "preview" && classified && (
+        <ImportPreviewStep
+          draft={state.draft}
+          classified={classified}
+          selected={state.selected}
+          onSelectedChange={(selected) => setState({ ...state, selected })}
+          onContinue={() => goToConfirm(state)}
+          onBack={state.back ? () => state.back && setState(state.back) : null}
+          onRestart={restart}
+        />
+      )}
+
+      {state.step === "confirm" && (
+        <ImportConfirmStep
+          draft={state.preview.draft}
+          clients={state.clients}
+          rowNumbers={state.rowNumbers}
+          clientRequestId={state.clientRequestId}
+          onImported={(result) => handleImported(state, result)}
+          onBack={() => setState(state.preview)}
+          onRestart={restart}
+        />
+      )}
+
+      {state.step === "result" && (
+        <ImportResultStep
+          result={state.result}
+          rowsTotal={state.rowsTotal}
+          rowNumbers={state.rowNumbers}
+          revertableUntil={state.revertableUntil}
+          onRestart={restart}
+          onReverted={() => onImportChanged?.()}
+        />
       )}
     </div>
   );

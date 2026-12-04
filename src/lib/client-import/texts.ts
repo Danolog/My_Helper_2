@@ -29,6 +29,10 @@ export const SKIP_LABEL = "Pomiń";
 /** Spec sekcja 3, krok 1 — salon bez zapisanej akceptacji umowy powierzenia. */
 export const DPA_REQUIRED_TEXT = `Zanim przeniesiesz klientki, potrzebujemy Twojej akceptacji umowy powierzenia danych. Napisz do nas na ${SUPPORT_CONTACT} — odpiszemy z treścią umowy.`;
 
+/** Panel w trybie tylko do odczytu (403 `SALON_READ_ONLY` z GET …/import/keys). */
+export const IMPORT_READ_ONLY_TEXT =
+  "Panel jest w trybie tylko do odczytu, więc teraz nie przeniesiesz klientek. Wcześniejszy import możesz dalej cofnąć w historii importów poniżej.";
+
 /** Spec sekcja 7 pkt 1 — kolumna zdrowotna, zawsze „Pomiń”. */
 export const HEALTH_COLUMN_TEXT =
   "Alergii nie przenosimy. Zapytaj klientkę przy najbliższej wizycie i wpisz je w jej karcie po jej zgodzie.";
