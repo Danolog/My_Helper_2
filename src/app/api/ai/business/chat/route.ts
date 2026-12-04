@@ -86,7 +86,7 @@ export async function POST(req: Request) {
   if (totalChars(parsed.data.messages) > MAX_TOTAL_CHARS) {
     return Response.json(
       {
-        error: "Rozmowa jest zbyt dluga. Rozpocznij nowa rozmowe.",
+        error: "Rozmowa jest zbyt długa. Rozpocznij nową rozmowę.",
         code: "INPUT_TOO_LONG",
       },
       { status: 400 },

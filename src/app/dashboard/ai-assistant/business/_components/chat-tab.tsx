@@ -158,7 +158,7 @@ export function ChatTab({
                 onClick={clearChat}
                 className="text-xs text-muted-foreground"
               >
-                Wyczysc rozmowe
+                Wyczyść rozmowę
               </Button>
             </div>
           )}

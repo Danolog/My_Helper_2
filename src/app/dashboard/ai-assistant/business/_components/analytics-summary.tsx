@@ -40,7 +40,7 @@ export function AnalyticsSummary({
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
         <span className="ml-3 text-sm text-muted-foreground">
-          Ladowanie danych salonu...
+          Ładowanie danych salonu...
         </span>
       </div>
     );
@@ -184,7 +184,7 @@ export function AnalyticsSummary({
         <Card>
           <CardHeader className="pb-2 pt-4 px-4">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Najaktywniejszi pracownicy
+              Najaktywniejsi pracownicy
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">

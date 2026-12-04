@@ -126,10 +126,116 @@ export const INDICATOR_WORDS: readonly string[] = [
   "potwierdzic",
 ];
 
-const INDICATOR_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}_])(?:${INDICATOR_WORDS.join("|")})(?![\\p{L}\\p{N}_])`,
-  "giu",
-);
+/**
+ * Dodatkowe słowa-wskaźniki dla modułów pilnowanych bez bazy (zero trafień):
+ * teksty AI biznesowego. Poza tymi ścieżkami ich nie liczymy, żeby nie ruszać
+ * bazy zapadki — to ta sama lista co wyżej plus formy, które tam występowały
+ * w komunikatach alertów, rekomendacji i promptów.
+ */
+export const STRICT_EXTRA_INDICATOR_WORDS: readonly string[] = [
+  // ostrzeżenie, odśwież, gwałtowny, krótkoterminowy, następujące, wymagają
+  "ostrzezen[a-z]*",
+  "odswiez[a-z]*",
+  "gwalt[a-z]*",
+  "krotk[a-z]*",
+  "nastepuj[a-z]*",
+  "wymagaja",
+  "wymagajac[a-z]*",
+  "uzupelni[a-z]*",
+  "spadl[a-z]*",
+  "spadly",
+  "wzrosl[a-z]*",
+  "wzrosly",
+  "dzialan[a-z]*",
+  "dzial[a-z]*",
+  "wskaznik[a-z]*",
+  "najblizsz[a-z]*",
+  "najblizsze",
+  "branzow[a-z]*",
+  "rozwa[a-z]z[a-z]*",
+  "rozwaaz",
+  "zadn[a-z]*",
+  "zeby",
+  "beda",
+  "bedzie[a-z]*",
+  "byc",
+  "czesc",
+  "czest[a-z]*",
+  "duzo",
+  "duz[a-z]",
+  "kazd[a-z]*",
+  "wyglad[a-z]*",
+  "swietn[a-z]*",
+  "zmniejsz[a-z]*",
+  "obciaz[a-z]*",
+  "przeciaz[a-z]*",
+  "obniz[a-z]*",
+  "podwyz[a-z]*",
+  "doswiadcz[a-z]*",
+  "doswiadczen[a-z]*",
+  "roznic[a-z]*",
+  "rownomiern[a-z]*",
+  "nierown[a-z]*",
+  "zachec[a-z]*",
+  "tesknil[a-z]*",
+  "poprawic",
+  "poczatek",
+  "dluz[a-z]*",
+  "dlug[a-z]*",
+  "terminow",
+  "wizyte",
+  "wlacz",
+  "zamow",
+  "otworz",
+  "przejdz",
+  "wprowadz",
+  "wskaz",
+  "wskazal",
+  "pokaz",
+  "pokazuj[a-z]*",
+  "poswiec",
+  "oceniaja",
+  "oplat[a-z]*",
+  "jestes",
+  "jezyk[a-z]*",
+  "udalo",
+  "pelnej",
+  "pelna",
+  "stalych",
+  "stracic",
+  "straciles",
+  "dodac",
+  "pobrac",
+  "naprawic",
+  "podjac",
+  "zostac",
+  "odzyskac",
+  "odstraszac",
+  "wypelnic",
+  "wynagrodzic",
+  "[a-z]*(?:ow|yw)ac",
+  "mog[la]",
+  "moga",
+  "sa",
+  "mialo",
+  "miedzy",
+  "wczesniej",
+  "malo",
+  "twoj",
+  "nieokreslon[a-z]*",
+  "okreslono",
+  "ladowanie",
+  "ukonczon[a-z]*",
+  "szczegolow[a-z]*",
+  "rozmowe",
+  "wyczysc",
+];
+
+const buildIndicatorRe = (words: readonly string[]) =>
+  new RegExp(`(?<![\\p{L}\\p{N}_])(?:${words.join("|")})(?![\\p{L}\\p{N}_])`, "giu");
+
+const INDICATOR_RE = buildIndicatorRe(INDICATOR_WORDS);
+const STRICT_INDICATOR_RE = buildIndicatorRe([...INDICATOR_WORDS, ...STRICT_EXTRA_INDICATOR_WORDS]);
 
 /** Końcowa interpunkcja etykiety: „Blad:”, „Usun?”, „Ladowanie...”. */
 const TRAILING_LABEL_PUNCTUATION_RE = /[.:?!]+$/u;
@@ -208,8 +314,8 @@ export interface DiacriticsHit {
 }
 
 /** Słowa-wskaźniki w jednym fragmencie tekstu. */
-export function findIndicatorWords(text: string): string[] {
-  return Array.from(text.matchAll(INDICATOR_RE), (m) => m[0]);
+export function findIndicatorWords(text: string, re: RegExp = INDICATOR_RE): string[] {
+  return Array.from(text.matchAll(re), (m) => m[0]);
 }
 
 function isJsxAttributeTechnical(name: ts.JsxAttributeName): boolean {
@@ -314,9 +420,14 @@ function ignoredLines(source: string): Set<number> {
 }
 
 /** Trafienia słów-wskaźników w źródle jednego pliku. */
-export function scanSource(source: string, fileName: string): DiacriticsHit[] {
+export function scanSource(source: string, fileName: string, re: RegExp = INDICATOR_RE): DiacriticsHit[] {
   const ignored = ignoredLines(source);
   return collectUserTexts(source, fileName)
     .filter(({ line }) => !ignored.has(line))
-    .flatMap(({ line, text }) => findIndicatorWords(text).map((word) => ({ line, word })));
+    .flatMap(({ line, text }) => findIndicatorWords(text, re).map((word) => ({ line, word })));
+}
+
+/** To samo co `scanSource`, z rozszerzoną listą słów (ścieżki bez bazy zapadki). */
+export function scanSourceStrict(source: string, fileName: string): DiacriticsHit[] {
+  return scanSource(source, fileName, STRICT_INDICATOR_RE);
 }

@@ -25,7 +25,7 @@ import {
   formatChange,
   updateBaseline,
 } from "./polish-diacritics-ratchet";
-import { findIndicatorWords, scanSource } from "./polish-diacritics-scanner";
+import { findIndicatorWords, scanSource, scanSourceStrict } from "./polish-diacritics-scanner";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SRC = path.join(ROOT, "src");
@@ -34,6 +34,16 @@ const UPDATE_ENV = "UPDATE_POLISH_BASELINE";
 const UPDATE_COMMAND = `${UPDATE_ENV}=1 pnpm vitest run __tests__/lint/polish-diacritics-guard.test.ts`;
 /** Parsowanie kilkuset plików kompilatorem TS trwa dłużej niż domyślny limit testu w CI. */
 const SCAN_TIMEOUT_MS = 120_000;
+
+/**
+ * Teksty AI biznesowego (zakładka Alerty, rekomendacje, sugestie, chat, trendy)
+ * są pilnowane bez bazy: zero słów bez ogonków, na rozszerzonej liście słów.
+ */
+const STRICT_DIRS = ["src/app/api/ai/business", "src/lib/ai/business", "src/app/dashboard/ai-assistant"];
+const STRICT_FILES = [
+  "src/components/dashboard/daily-recommendations.tsx",
+  "src/components/dashboard/weekly-recommendations.tsx",
+];
 
 const rel = (abs: string) => path.relative(ROOT, abs).split(path.sep).join("/");
 
@@ -190,6 +200,34 @@ describe("skaner polskich znaków — przykłady", () => {
   });
 });
 
+describe("skaner rozszerzony — teksty AI biznesowego", () => {
+  const strict = (source: string, fileName = "example.tsx") => scanSourceStrict(source, fileName).map((h) => h.word);
+
+  it("łapie słowa ze zgłoszenia: Odswiez, Ostrzezenie, Gwaltowny, wymagaja, uzupelnienia", () => {
+    expect(strict("const el = <Button>Odswiez dane</Button>;")).toEqual(["Odswiez"]);
+    expect(strict("const el = <Badge>{n} ostrzezen</Badge>;")).toEqual(["ostrzezen"]);
+    expect(strict('const t = "Gwaltowny spadek wizyt";', "a.ts")).toEqual(["Gwaltowny"]);
+    expect(strict('const t = "Krotkoterminowy spadek moze wskazywac na problem";', "a.ts")).toEqual([
+      "Krotkoterminowy",
+      "moze",
+      "wskazywac",
+    ]);
+    expect(strict('const t = "Nastepujace produkty wymagaja uzupelnienia";', "a.ts")).toEqual([
+      "Nastepujace",
+      "wymagaja",
+      "uzupelnienia",
+    ]);
+    expect(strict('const t = "3 produktow z niskim stanem";', "a.ts")).toEqual(["produktow"]);
+  });
+
+  it("nie łapie poprawnej polszczyzny ani poprawnych imperatywów", () => {
+    expect(
+      strict('const t = "Gwałtowny spadek, ostrzeżenia, wymagają uzupełnienia. Odpowiedz na opinie, wymagaj zadatku";', "a.ts"),
+    ).toEqual([]);
+    expect(strict('const t = "Stali klienci, rozmowa, Kliencie, stracony termin";', "a.ts")).toEqual([]);
+  });
+});
+
 describe("zapadka — porównanie z bazą", () => {
   it("spadek trafień nie jest wzrostem, wzrost jest", () => {
     const down = compareWithBaseline({ "a.ts": { sie: 1 } }, { "a.ts": { sie: 3 } });
@@ -274,6 +312,24 @@ describe("strażnik polskich znaków — zapadka względem bazy", () => {
       if (shrunk.length > 0) {
         console.info(`Polskie znaki: trafień ubyło (${shrunk.length}) — zaktualizuj bazę w dół: ${UPDATE_COMMAND}`);
       }
+    },
+    SCAN_TIMEOUT_MS,
+  );
+});
+
+describe("strażnik polskich znaków — teksty AI biznesowego bez bazy", () => {
+  it(
+    "żaden tekst w modułach AI biznesowego nie ma słów bez ogonków (zero trafień, bez bazy)",
+    () => {
+      const files = [
+        ...STRICT_DIRS.flatMap((dir) => walk(path.join(ROOT, dir))),
+        ...STRICT_FILES.map((file) => path.join(ROOT, file)),
+      ].sort();
+      expect(files.length).toBeGreaterThan(30);
+      const hits = files.flatMap((abs) =>
+        scanSourceStrict(fs.readFileSync(abs, "utf8"), abs).map((h) => `${rel(abs)}:${h.line} „${h.word}”`),
+      );
+      expect(hits, "Słowa bez polskich znaków w tekstach AI biznesowego (popraw na ą ć ę ł ń ó ś ź ż):").toEqual([]);
     },
     SCAN_TIMEOUT_MS,
   );

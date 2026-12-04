@@ -16,6 +16,7 @@ import {
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { salonMonthStart } from "@/lib/salon-clock";
+import { pluralPl } from "@/lib/dashboard-first-steps";
 
 export interface Suggestion {
   id: string;
@@ -344,8 +345,8 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "high-cancellation",
       type: "warning",
       priority: "high",
-      title: "Wysoki wskaznik anulacji",
-      description: `Wskaznik anulacji wynosi ${cancellationRate.toFixed(1)}% (${cancelledCount} z ${recentAppointments} wizyt). Rozważ wprowadzenie systemu zadatków lub przypomnień SMS, aby zmniejszyć liczbę odwołanych wizyt.`,
+      title: "Wysoki wskaźnik anulacji",
+      description: `Wskaźnik anulacji wynosi ${cancellationRate.toFixed(1)}% (${cancelledCount} z ${recentAppointments} wizyt). Rozważ wprowadzenie systemu zadatków lub przypomnień SMS, aby zmniejszyć liczbę odwołanych wizyt.`,
       metric: `${cancellationRate.toFixed(1)}%`,
       actionLabel: "Zobacz raport anulacji",
       actionHref: "/dashboard/reports/cancellations",
@@ -355,8 +356,8 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "moderate-cancellation",
       type: "insight",
       priority: "medium",
-      title: "Wskaznik anulacji do poprawy",
-      description: `Wskaznik anulacji wynosi ${cancellationRate.toFixed(1)}%. Srednia branzowa to ok. 10%. Warto monitorowac ten wskaznik i rozwazyc przypomnienia SMS.`,
+      title: "Wskaźnik anulacji do poprawy",
+      description: `Wskaźnik anulacji wynosi ${cancellationRate.toFixed(1)}%. Średnia branżowa to ok. 10%. Warto monitorować ten wskaźnik i rozważyć przypomnienia SMS.`,
       metric: `${cancellationRate.toFixed(1)}%`,
       actionLabel: "Konfiguruj powiadomienia",
       actionHref: "/dashboard/notifications",
@@ -372,10 +373,10 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
         id: "revenue-decline",
         type: "warning",
         priority: "high",
-        title: "Spadek przychodow",
-        description: `Przychody spadly o ${Math.abs(revenueGrowth).toFixed(1)}% w porownaniu z poprzednim okresem (${revenueData.toFixed(0)} PLN vs ${previousRevenueData.toFixed(0)} PLN). Rozważ wprowadzenie promocji lub rozszerzenie oferty usług.`,
+        title: "Spadek przychodów",
+        description: `Przychody spadły o ${Math.abs(revenueGrowth).toFixed(1)}% w porównaniu z poprzednim okresem (${revenueData.toFixed(0)} PLN vs ${previousRevenueData.toFixed(0)} PLN). Rozważ wprowadzenie promocji lub rozszerzenie oferty usług.`,
         metric: `${revenueGrowth.toFixed(1)}%`,
-        actionLabel: "Zobacz raport przychodow",
+        actionLabel: "Zobacz raport przychodów",
         actionHref: "/dashboard/reports",
       });
     } else if (revenueGrowth > 10) {
@@ -383,8 +384,8 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
         id: "revenue-growth",
         type: "insight",
         priority: "low",
-        title: "Wzrost przychodow!",
-        description: `Przychody wzrosly o ${revenueGrowth.toFixed(1)}% w porownaniu z poprzednim okresem (${revenueData.toFixed(0)} PLN vs ${previousRevenueData.toFixed(0)} PLN). Utrzymuj dobre wyniki!`,
+        title: "Wzrost przychodów!",
+        description: `Przychody wzrosły o ${revenueGrowth.toFixed(1)}% w porównaniu z poprzednim okresem (${revenueData.toFixed(0)} PLN vs ${previousRevenueData.toFixed(0)} PLN). Utrzymuj dobre wyniki!`,
         metric: `+${revenueGrowth.toFixed(1)}%`,
       });
     }
@@ -401,9 +402,9 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
         type: "warning",
         priority: "high",
         title: "Spadek liczby wizyt",
-        description: `Liczba wizyt spadla o ${Math.abs(appointmentGrowth).toFixed(1)}% (${recentAppointments} vs ${previousAppointments}). Rozważ kampanię marketingową lub promocję dla nowych klientów.`,
+        description: `Liczba wizyt spadła o ${Math.abs(appointmentGrowth).toFixed(1)}% (${recentAppointments} vs ${previousAppointments}). Rozważ kampanię marketingową lub promocję dla nowych klientów.`,
         metric: `${appointmentGrowth.toFixed(1)}%`,
-        actionLabel: "Dodaj promocje",
+        actionLabel: "Dodaj promocję",
         actionHref: "/dashboard/promotions",
       });
     }
@@ -420,9 +421,9 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       type: "action",
       priority: lowStockProducts.length >= 3 ? "high" : "medium",
       title: "Niski stan magazynowy",
-      description: `${lowStockProducts.length} ${lowStockProducts.length === 1 ? "produkt wymaga" : "produktow wymaga"} uzupelnienia: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} wiecej` : ""}.`,
-      metric: `${lowStockProducts.length} produktow`,
-      actionLabel: "Przejdz do magazynu",
+      description: `${lowStockProducts.length} ${pluralPl(lowStockProducts.length, "produkt wymaga", "produkty wymagają", "produktów wymaga")} uzupełnienia: ${productNames}${lowStockProducts.length > 3 ? ` i ${lowStockProducts.length - 3} więcej` : ""}.`,
+      metric: `${lowStockProducts.length} ${pluralPl(lowStockProducts.length, "produkt", "produkty", "produktów")}`,
+      actionLabel: "Przejdź do magazynu",
       actionHref: "/dashboard/products",
     });
   }
@@ -433,9 +434,9 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "negative-reviews",
       type: "warning",
       priority: recentReviews.length >= 3 ? "high" : "medium",
-      title: "Negatywne opinie klientow",
-      description: `Otrzymano ${recentReviews.length} ${recentReviews.length === 1 ? "opinie" : "opinii"} z ocena 3 lub nizej w ostatnich 30 dniach. Przejrzyj je i odpowiedz na uwagi klientow.`,
-      metric: `${recentReviews.length} opinii`,
+      title: "Negatywne opinie klientów",
+      description: `Otrzymano ${recentReviews.length} ${pluralPl(recentReviews.length, "opinię", "opinie", "opinii")} z oceną 3 lub niżej w ostatnich 30 dniach. Przejrzyj je i odpowiedz na uwagi klientów.`,
+      metric: `${recentReviews.length} ${pluralPl(recentReviews.length, "opinia", "opinie", "opinii")}`,
       actionLabel: "Moderuj opinie",
       actionHref: "/dashboard/reviews",
     });
@@ -446,8 +447,8 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "low-rating",
       type: "insight",
       priority: "medium",
-      title: "Srednia ocena ponizej 4.0",
-      description: `Srednia ocena salonu wynosi ${avgRating.average.toFixed(1)}/5.0. Dobry wynik branzowy to 4.5+. Rozważ wprowadzenie programu jakości usług.`,
+      title: "Średnia ocena poniżej 4.0",
+      description: `Średnia ocena salonu wynosi ${avgRating.average.toFixed(1)}/5.0. Dobry wynik branżowy to 4.5+. Rozważ wprowadzenie programu jakości usług.`,
       metric: `${avgRating.average.toFixed(1)}/5.0`,
     });
   }
@@ -461,9 +462,9 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
         type: "opportunity",
         priority: "medium",
         title: "Nieaktywni klienci",
-        description: `${noAppointmentClients} klientow (${inactivePercent.toFixed(0)}%) nie mialo wizyty od 60 dni. Rozważ wysłanie im kampanii SMS lub emailowej z ofertą specjalną.`,
-        metric: `${noAppointmentClients} klientow`,
-        actionLabel: "Zobacz klientow",
+        description: `${noAppointmentClients} ${pluralPl(noAppointmentClients, "klient", "klientów", "klientów")} (${inactivePercent.toFixed(0)}%) nie ${noAppointmentClients === 1 ? "miał" : "miało"} wizyty od 60 dni. Rozważ wysłanie im kampanii SMS lub emailowej z ofertą specjalną.`,
+        metric: `${noAppointmentClients} ${pluralPl(noAppointmentClients, "klient", "klientów", "klientów")}`,
+        actionLabel: "Zobacz klientów",
         actionHref: "/dashboard/clients",
       });
     }
@@ -475,10 +476,10 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "low-upcoming",
       type: "action",
       priority: "medium",
-      title: "Malo wizyt na ten tydzien",
-      description: `Na najblizsze 7 dni zaplanowanych jest tylko ${upcomingAppointments} wizyt. Rozważ kontakt z klientami lub uruchomienie promocji last-minute.`,
-      metric: `${upcomingAppointments} wizyt`,
-      actionLabel: "Otworz kalendarz",
+      title: "Mało wizyt na ten tydzień",
+      description: `Na najbliższe 7 dni zaplanowano tylko ${upcomingAppointments} ${pluralPl(upcomingAppointments, "wizytę", "wizyty", "wizyt")}. Rozważ kontakt z klientami lub uruchomienie promocji last-minute.`,
+      metric: `${upcomingAppointments} ${pluralPl(upcomingAppointments, "wizyta", "wizyty", "wizyt")}`,
+      actionLabel: "Otwórz kalendarz",
       actionHref: "/dashboard/calendar",
     });
   }
@@ -490,10 +491,10 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "top-service",
       type: "opportunity",
       priority: "low",
-      title: "Popularna usluga - szansa na wzrost",
-      description: `Usluga "${topService.serviceName}" jest najpopularniejsza (${topService.count} wizyt w 30 dni). Rozważ wprowadzenie pakietów lub wariantów premium tej usługi.`,
+      title: "Popularna usługa - szansa na wzrost",
+      description: `Usługa "${topService.serviceName}" jest najpopularniejsza (${topService.count} wizyt w 30 dni). Rozważ wprowadzenie pakietów lub wariantów premium tej usługi.`,
       metric: `${topService.count} wizyt`,
-      actionLabel: "Zarzadzaj uslugami",
+      actionLabel: "Zarządzaj usługami",
       actionHref: "/dashboard/services",
     });
   }
@@ -515,10 +516,10 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
           id: "workload-imbalance",
           type: "insight",
           priority: "medium",
-          title: "Nierowne obciazenie pracownikow",
+          title: "Nierówne obciążenie pracowników",
           description: `${busiest.firstName} ${busiest.lastName} ma ${busiest.count} wizyt, a ${leastBusy.firstName} ${leastBusy.lastName} tylko ${leastBusy.count}. Rozważ równomierniejsze rozkładanie rezerwacji.`,
           metric: `${maxCount}:${minCount}`,
-          actionLabel: "Grafik pracownikow",
+          actionLabel: "Grafik pracowników",
           actionHref: "/dashboard/employees",
         });
       }
@@ -532,8 +533,8 @@ function buildSuggestions(data: SuggestionsData): Suggestion[] {
       id: "no-show-trend",
       type: "action",
       priority: "high",
-      title: "Czeste niestawienia sie klientow",
-      description: `${noShowCount} klientow nie stawilo sie na wizyty w ostatnich 30 dniach. Rozważ wprowadzenie obowiązkowych zadatków lub potwierdzania wizyt SMS.`,
+      title: "Częste niestawianie się klientów",
+      description: `${noShowCount} ${pluralPl(noShowCount, "klient nie stawił się", "klienci nie stawili się", "klientów nie stawiło się")} na wizyty w ostatnich 30 dniach. Rozważ wprowadzenie obowiązkowych zadatków lub potwierdzania wizyt SMS.`,
       metric: `${noShowCount} no-show`,
       actionLabel: "Konfiguruj zadatki",
       actionHref: "/dashboard/settings/payments",

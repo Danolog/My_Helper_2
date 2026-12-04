@@ -173,7 +173,7 @@ describe("gatherSalonData — warunek salonu w każdym zapytaniu", () => {
     expect(m.forSalon).toHaveBeenCalledWith(SALON_A);
     expect(m.queries).toHaveLength(QUERIES.length);
     expect(result.salonName).toBe("Salon Testowy");
-    expect(result.data).toContain("- Przychod z ukonczonych wizyt: 1440.00 PLN");
+    expect(result.data).toContain("- Przychód z ukończonych wizyt: 1440.00 PLN");
   });
 
   it.each(QUERIES.map((q, index) => ({ ...q, index })))(
@@ -217,6 +217,6 @@ describe("gatherSalonData — warunek salonu w każdym zapytaniu", () => {
     const result = await gatherSalonData(SALON_A);
 
     expect(result.salonName).toBe("Salon");
-    expect(result.data).toBe("Nie udalo sie pobrac danych salonu. Prosze sprobowac ponownie.");
+    expect(result.data).toBe("Nie udało się pobrać danych salonu. Proszę spróbować ponownie.");
   });
 });

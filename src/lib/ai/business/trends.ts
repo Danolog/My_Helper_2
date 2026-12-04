@@ -887,7 +887,7 @@ function buildTrendsData(
     const currentCount = current?.count ?? 0;
     const previousCount = previous?.count ?? 0;
     const serviceName =
-      current?.serviceName ?? previous?.serviceName ?? "Nieznana usluga";
+      current?.serviceName ?? previous?.serviceName ?? "Nieznana usługa";
 
     return {
       serviceName,
@@ -943,17 +943,17 @@ function buildTrendsData(
   if (revenue.trend === "up") {
     insights.push({
       type: "positive",
-      message: `Przychody wzrosly o ${Math.abs(revenue.changePercent)}% w porownaniu z poprzednim miesiacem`,
+      message: `Przychody wzrosły o ${Math.abs(revenue.changePercent)}% w porównaniu z poprzednim miesiącem`,
     });
   } else if (revenue.trend === "down") {
     insights.push({
       type: "negative",
-      message: `Przychody spadly o ${Math.abs(revenue.changePercent)}% w porownaniu z poprzednim miesiacem`,
+      message: `Przychody spadły o ${Math.abs(revenue.changePercent)}% w porównaniu z poprzednim miesiącem`,
     });
   } else {
     insights.push({
       type: "info",
-      message: "Przychody utrzymuja sie na stabilnym poziomie",
+      message: "Przychody utrzymują się na stabilnym poziomie",
     });
   }
 
@@ -961,12 +961,12 @@ function buildTrendsData(
   if (appointmentTrends.trend === "up") {
     insights.push({
       type: "positive",
-      message: `Liczba wizyt wzrosla o ${Math.abs(appointmentTrends.changePercent)}% w porownaniu z poprzednim miesiacem`,
+      message: `Liczba wizyt wzrosła o ${Math.abs(appointmentTrends.changePercent)}% w porównaniu z poprzednim miesiącem`,
     });
   } else if (appointmentTrends.trend === "down") {
     insights.push({
       type: "negative",
-      message: `Liczba wizyt spadla o ${Math.abs(appointmentTrends.changePercent)}% w porownaniu z poprzednim miesiacem`,
+      message: `Liczba wizyt spadła o ${Math.abs(appointmentTrends.changePercent)}% w porównaniu z poprzednim miesiącem`,
     });
   }
 
@@ -974,19 +974,19 @@ function buildTrendsData(
   if (newClientsCurrentMonth > 0) {
     insights.push({
       type: "info",
-      message: `Pozyskano ${newClientsCurrentMonth} nowych klientow w tym miesiacu`,
+      message: `Pozyskano ${newClientsCurrentMonth} nowych klientów w tym miesiącu`,
     });
   }
 
   if (clientTrends.trend === "up" && newClientsPreviousMonth > 0) {
     insights.push({
       type: "positive",
-      message: `Pozyskiwanie klientow wzroslo o ${Math.abs(clientTrends.changePercent)}% wzgledem poprzedniego miesiaca`,
+      message: `Pozyskiwanie klientów wzrosło o ${Math.abs(clientTrends.changePercent)}% względem poprzedniego miesiąca`,
     });
   } else if (clientTrends.trend === "down") {
     insights.push({
       type: "negative",
-      message: `Pozyskiwanie nowych klientow spadlo o ${Math.abs(clientTrends.changePercent)}% wzgledem poprzedniego miesiaca`,
+      message: `Pozyskiwanie nowych klientów spadło o ${Math.abs(clientTrends.changePercent)}% względem poprzedniego miesiąca`,
     });
   }
 
@@ -995,7 +995,7 @@ function buildTrendsData(
     if (svc.trend === "down" && svc.previousCount > 0) {
       insights.push({
         type: "negative",
-        message: `Usluga '${svc.serviceName}' odnotowala spadek popularnosci o ${Math.abs(svc.changePercent)}%`,
+        message: `Usługa '${svc.serviceName}' odnotowała spadek popularności o ${Math.abs(svc.changePercent)}%`,
       });
     }
   }
@@ -1010,7 +1010,7 @@ function buildTrendsData(
     )[0]!;
     insights.push({
       type: "positive",
-      message: `Usluga '${top.serviceName}' zyskala na popularnosci - wzrost o ${top.changePercent}%`,
+      message: `Usługa '${top.serviceName}' zyskała na popularności - wzrost o ${top.changePercent}%`,
     });
   }
 
@@ -1018,12 +1018,12 @@ function buildTrendsData(
   if (cancellations.trend === "down") {
     insights.push({
       type: "positive",
-      message: `Wskaznik anulacji spadl z ${cancellations.previousRate}% do ${cancellations.currentRate}%`,
+      message: `Wskaźnik anulacji spadł z ${cancellations.previousRate}% do ${cancellations.currentRate}%`,
     });
   } else if (cancellations.trend === "up") {
     insights.push({
       type: "negative",
-      message: `Wskaznik anulacji wzrosl z ${cancellations.previousRate}% do ${cancellations.currentRate}%`,
+      message: `Wskaźnik anulacji wzrósł z ${cancellations.previousRate}% do ${cancellations.currentRate}%`,
     });
   }
 
@@ -1031,12 +1031,12 @@ function buildTrendsData(
   if (ratings.trend === "up") {
     insights.push({
       type: "positive",
-      message: `Srednia ocena wzrosla z ${ratings.previousAvg} do ${ratings.currentAvg}`,
+      message: `Średnia ocena wzrosła z ${ratings.previousAvg} do ${ratings.currentAvg}`,
     });
   } else if (ratings.trend === "down") {
     insights.push({
       type: "negative",
-      message: `Srednia ocena spadla z ${ratings.previousAvg} do ${ratings.currentAvg}`,
+      message: `Średnia ocena spadła z ${ratings.previousAvg} do ${ratings.currentAvg}`,
     });
   }
 
