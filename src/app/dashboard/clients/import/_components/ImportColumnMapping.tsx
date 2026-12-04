@@ -23,8 +23,10 @@ import {
   NAME_COLUMN_REQUIRED_TEXT,
   NOTES_SELECTED_HINT,
   SKIP_LABEL,
+  takenFieldOptionLabel,
 } from "@/lib/client-import/texts";
 import type { LoadedTable } from "./ImportInputStep";
+import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 const SELECT_CLASS =
   "flex min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
@@ -90,9 +92,7 @@ function ColumnCard({
               const blocker = column.locked ? null : blockingColumn(mapping, column.index, field);
               return (
                 <option key={field} value={field} disabled={column.locked || blocker !== null}>
-                  {blocker
-                    ? `${FIELD_LABELS[field]} (zajęte: „${columnTitle(blocker)}”)`
-                    : FIELD_LABELS[field]}
+                  {blocker ? takenFieldOptionLabel(field, columnTitle(blocker)) : FIELD_LABELS[field]}
                 </option>
               );
             })}
@@ -124,6 +124,7 @@ export function ImportColumnMapping({
   onSheetChange,
   onContinue,
   sheetLoading = false,
+  position,
 }: {
   table: LoadedTable;
   mapping: ColumnMapping[];
@@ -133,6 +134,7 @@ export function ImportColumnMapping({
   onSheetChange?: (sheetIndex: number) => void;
   onContinue: () => void;
   sheetLoading?: boolean;
+  position?: ImportStepPosition;
 }) {
   const ids = useId();
   const nameOk = hasNameColumn(mapping);
@@ -148,6 +150,7 @@ export function ImportColumnMapping({
   return (
     <section aria-labelledby={`${ids}-heading`} className="flex flex-col gap-4">
       <h2 id={`${ids}-heading`} className="text-lg font-semibold">
+        <ImportStepCounter position={position} />
         Dopasuj kolumny
       </h2>
       <p className="text-sm text-muted-foreground">

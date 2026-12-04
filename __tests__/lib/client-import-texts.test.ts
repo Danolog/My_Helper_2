@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { ImportReadError, type ImportReadErrorCode } from "@/lib/client-import/readers";
 import {
+  COLUMN_REASON_HINTS,
   DPA_REQUIRED_TEXT,
   FIELD_LABELS,
   HEALTH_COLUMN_TEXT,
+  SOURCE_TEXTS,
   readErrorCode,
   readErrorText,
+  stepCounterText,
+  takenFieldOptionLabel,
 } from "@/lib/client-import/texts";
+import { importStepPosition } from "@/app/dashboard/clients/import/_components/ImportStepCounter";
 
 const CODES: ImportReadErrorCode[] = [
   "FILE_TOO_LARGE",
@@ -40,6 +45,12 @@ describe("teksty błędów czytników", () => {
     expect(readErrorText(new ImportReadError("CSV_MALFORMED"), "paste")).toMatch(/cudzysłow/);
   });
 
+  it("CSV_MALFORMED przy pliku nie straszy „uszkodzonym” plikiem (recenzja #690, Mila 3.5)", () => {
+    expect(readErrorText(new ImportReadError("CSV_MALFORMED"), "file")).toBe(
+      "Nie możemy odczytać tego pliku CSV: w którymś wierszu brakuje cudzysłowu zamykającego. Otwórz plik w arkuszu, zapisz ponownie jako CSV i wczytaj jeszcze raz."
+    );
+  });
+
   it("„Wklej” ma własne brzmienie dla tekstu, a dla kodów plikowych wraca do tekstu pliku", () => {
     expect(readErrorText(new ImportReadError("EMPTY_FILE"), "paste")).toMatch(/Pole jest puste/);
     expect(readErrorText(new ImportReadError("TOO_MANY_ROWS"), "paste")).toBe(
@@ -66,5 +77,48 @@ describe("brzmienia ze spec", () => {
       "Alergii nie przenosimy. Zapytaj klientkę przy najbliższej wizycie i wpisz je w jej karcie po jej zgodzie."
     );
     expect(Object.values(FIELD_LABELS)).toEqual(["Imię", "Nazwisko", "Imię i nazwisko", "Telefon", "E-mail", "Notatka"]);
+  });
+});
+
+describe("kroki 1–3 — brzmienia z recenzji #690 (Mila)", () => {
+  it("przyciski kafelków i nagłówki kroku 2", () => {
+    expect(Object.fromEntries(Object.entries(SOURCE_TEXTS).map(([k, t]) => [k, [t.action, t.inputHeading]]))).toEqual({
+      booksy: ["Przenieś z Booksy", "Wybierz plik z Booksy"],
+      sheet: ["Przenieś z arkusza", "Wybierz plik z arkuszem"],
+      contacts: ["Przenieś z kontaktów", "Wybierz plik z kontaktami"],
+      paste: ["Wklej listę", "Wklej listę"],
+    });
+  });
+
+  it("instrukcja Booksy: „poszukaj”, nie „pobierz”; plik się wybiera, nie otwiera", () => {
+    expect(SOURCE_TEXTS.booksy.howTo).toBe(
+      "W panelu Booksy Biz poszukaj eksportu listy klientów do pliku CSV albo Excel. Najprościej wyślij plik sobie mailem, zapisz go na telefonie i wybierz tutaj. Kolumny dopasujesz w następnym kroku."
+    );
+  });
+
+  it("podpowiedzi przy pominiętych kolumnach mówią, co można zrobić", () => {
+    expect(COLUMN_REASON_HINTS.duplicateField).toBe(
+      "Te same dane są już w kolumnie wyżej, więc tę pomijamy. Możesz to zmienić."
+    );
+    expect(COLUMN_REASON_HINTS.numberNotPhone).toBe(
+      "To nie wygląda na numery telefonów, więc tę kolumnę pomijamy. Jeśli to telefony, wybierz „Telefon”."
+    );
+    // defaultSkip (urodziny, adres) bez zmian do decyzji Mili — kolumna jest rozpoznana, tylko nie przenoszona.
+    expect(COLUMN_REASON_HINTS.defaultSkip).toBe("Tej informacji nie przenosimy.");
+  });
+
+  it("opcja zajętego pola mówi, w której kolumnie już jest", () => {
+    expect(takenFieldOptionLabel("firstName", "Klientka")).toBe("Imię (już w kolumnie „Klientka”)");
+  });
+
+  it("wskaźnik kroku: 6 kroków, przy kontaktach 5 (bez dopasowania kolumn)", () => {
+    expect(stepCounterText(2, 6)).toBe("Krok 2 z 6");
+    const steps = ["source", "input", "mapping", "preview", "confirm", "result"] as const;
+    expect(steps.map((s) => importStepPosition(s, "sheet").current)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(importStepPosition("result", "paste")).toEqual({ current: 6, total: 6 });
+    expect(importStepPosition("source", null)).toEqual({ current: 1, total: 6 });
+    expect(importStepPosition("input", "contacts")).toEqual({ current: 2, total: 5 });
+    expect(importStepPosition("preview", "contacts")).toEqual({ current: 3, total: 5 });
+    expect(importStepPosition("result", "contacts")).toEqual({ current: 5, total: 5 });
   });
 });

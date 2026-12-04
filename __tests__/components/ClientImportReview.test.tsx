@@ -157,7 +157,7 @@ describe("krok 4 — podgląd", () => {
 
   it("fokus na nagłówku podglądu; bez wierszy do wysłania „Dalej” jest nieaktywne", async () => {
     await pasteToPreview("Imię\tTelefon\n\t600700800");
-    expect(screen.getByRole("heading", { name: "Sprawdź listę" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Krok 4 z 6 Sprawdź listę" })).toHaveFocus();
     expect(screen.getByTestId("import-preview-continue")).toBeDisabled();
   });
 });
@@ -167,7 +167,7 @@ describe("krok 5 — oświadczenia i zapis", () => {
     await pasteToPreview();
     fireEvent.click(screen.getByTestId("import-preview-continue"));
     await screen.findByTestId("import-confirm");
-    expect(screen.getByRole("heading", { name: "Potwierdź przed dodaniem" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Krok 5 z 6 Potwierdź przed dodaniem" })).toHaveFocus();
     expect(screen.getByText(CLIENTS_STATEMENT_TEXT)).toBeInTheDocument();
     expect(screen.queryByText(NOTES_STATEMENT_TEXT)).not.toBeInTheDocument();
     expect(screen.getByTestId("import-consents-text")).toHaveTextContent(CONSENTS_NOT_TRANSFERRED_TEXT);

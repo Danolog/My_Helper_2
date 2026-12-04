@@ -24,6 +24,7 @@ import {
   type ImportResult,
   type ImportSubmitOutcome,
 } from "@/lib/client-import/submit";
+import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 type SubmitError = Extract<ImportSubmitOutcome, { kind: "error" }>;
 
@@ -61,6 +62,7 @@ export function ImportConfirmStep({
   onImported,
   onBack,
   onRestart,
+  position,
 }: {
   draft: ImportDraft;
   clients: readonly ImportClient[];
@@ -69,6 +71,7 @@ export function ImportConfirmStep({
   onImported: (result: ImportResult) => void;
   onBack: () => void;
   onRestart: () => void;
+  position?: ImportStepPosition;
 }) {
   const [clientsStatement, setClientsStatement] = useState(false);
   const [notesStatement, setNotesStatement] = useState(false);
@@ -101,6 +104,7 @@ export function ImportConfirmStep({
   return (
     <section aria-labelledby="import-confirm-heading" className="flex flex-col gap-4" data-testid="import-confirm">
       <h2 id="import-confirm-heading" className="text-lg font-semibold">
+        <ImportStepCounter position={position} />
         Potwierdź przed dodaniem
       </h2>
 

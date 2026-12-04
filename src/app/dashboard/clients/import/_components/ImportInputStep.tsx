@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import type { ImportFileTable, ImportTable } from "@/lib/client-import/readers";
 import { readErrorText, SOURCE_TEXTS, type ImportSourceKind } from "@/lib/client-import/texts";
+import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 /** Tabela z czytnika razem z tym, skąd przyszła. */
 export interface LoadedTable extends ImportTable {
@@ -36,6 +37,14 @@ function loadReaders() {
   return import("@/lib/client-import/readers");
 }
 
+/** Wklejony tekst; trzyma go ClientImportFlow, żeby przetrwał powrót z kroku 3 (recenzja #690, Mila uwaga 1). */
+export interface PasteDraft {
+  text: string;
+  hasHeader: boolean;
+}
+
+export const EMPTY_PASTE: PasteDraft = { text: "", hasHeader: false };
+
 export async function readFileTable(file: File, sheetIndex?: number): Promise<LoadedTable> {
   const { readImportFile } = await loadReaders();
   const table: ImportFileTable = await readImportFile(
@@ -55,16 +64,22 @@ export function ImportInputStep({
   source,
   onLoaded,
   onFileChosen,
+  paste = EMPTY_PASTE,
+  onPasteChange,
+  position,
 }: {
   source: ImportSourceKind;
   onLoaded: (table: LoadedTable) => void;
   /** Plik zostaje w stanie ekranu (wybór arkusza XLSX czyta go jeszcze raz). */
   onFileChosen?: (file: File) => void;
+  /** „Wklej”: tekst i „Pierwsza linia to nagłówki” w stanie rodzica. */
+  paste?: PasteDraft;
+  onPasteChange?: (paste: PasteDraft) => void;
+  position?: ImportStepPosition;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pasted, setPasted] = useState("");
-  const [hasHeader, setHasHeader] = useState(false);
+  const { text: pasted, hasHeader } = paste;
   const fileInput = useRef<HTMLInputElement>(null);
   const ids = useId();
   const errorId = `${ids}-error`;
@@ -113,7 +128,8 @@ export function ImportInputStep({
     return (
       <section aria-labelledby={`${ids}-heading`} className="flex flex-col gap-4">
         <h2 id={`${ids}-heading`} className="text-lg font-semibold">
-          Wklej listę
+          <ImportStepCounter position={position} />
+          {SOURCE_TEXTS.paste.inputHeading}
         </h2>
         <div className="flex flex-col gap-2">
           <Label htmlFor={pasteId}>Lista klientek</Label>
@@ -125,7 +141,7 @@ export function ImportInputStep({
             data-testid="import-paste-input"
             rows={10}
             value={pasted}
-            onChange={(e) => setPasted(e.target.value)}
+            onChange={(e) => onPasteChange?.({ text: e.target.value, hasHeader })}
             aria-describedby={error ? `${pasteHintId} ${errorId}` : pasteHintId}
             aria-invalid={error ? true : undefined}
             className="min-h-48 text-base"
@@ -135,7 +151,7 @@ export function ImportInputStep({
           <Checkbox
             id={headerId}
             checked={hasHeader}
-            onCheckedChange={(v) => setHasHeader(v === true)}
+            onCheckedChange={(v) => onPasteChange?.({ text: pasted, hasHeader: v === true })}
             data-testid="import-paste-has-header"
           />
           <Label htmlFor={headerId}>Pierwsza linia to nagłówki kolumn</Label>
@@ -148,7 +164,7 @@ export function ImportInputStep({
           data-testid="import-paste-submit"
         >
           {busy && <Spinner size="sm" className="text-primary-foreground" />}
-          Dalej
+          Dalej: dopasuj kolumny
         </Button>
       </section>
     );
@@ -157,7 +173,8 @@ export function ImportInputStep({
   return (
     <section aria-labelledby={`${ids}-heading`} className="flex flex-col gap-4">
       <h2 id={`${ids}-heading`} className="text-lg font-semibold">
-        {SOURCE_TEXTS[source].title}: wybierz plik
+        <ImportStepCounter position={position} />
+        {SOURCE_TEXTS[source].inputHeading}
       </h2>
       <p className="text-sm text-muted-foreground">{SOURCE_TEXTS[source].howTo}</p>
       <input

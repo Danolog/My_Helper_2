@@ -41,6 +41,10 @@ export type ImportSourceKind = "booksy" | "sheet" | "contacts" | "paste";
 
 export interface ImportSourceText {
   title: string;
+  /** Przycisk na kafelku kroku 1 (recenzja #690, Mila 3.1). */
+  action: string;
+  /** Nagłówek kroku 2 (recenzja #690, Mila 3.2). */
+  inputHeading: string;
   /** 2–3 zdania „jak wyciągnąć listę” (spec sekcja 3, krok 1; treść z sekcji 2). */
   howTo: string;
 }
@@ -48,21 +52,30 @@ export interface ImportSourceText {
 export const SOURCE_TEXTS: Record<ImportSourceKind, ImportSourceText> = {
   booksy: {
     title: "Booksy",
+    action: "Przenieś z Booksy",
+    inputHeading: "Wybierz plik z Booksy",
+    // Eksportu Booksy nie znamy (spec sekcja 2), więc „poszukaj”, nie „pobierz” (recenzja #690, Mila 3.3).
     howTo:
-      "W panelu Booksy Biz pobierz listę klientów jako plik CSV albo Excel. Najprościej wyślij go sobie mailem i otwórz tutaj na telefonie. Kolumny dopasujesz w następnym kroku.",
+      "W panelu Booksy Biz poszukaj eksportu listy klientów do pliku CSV albo Excel. Najprościej wyślij plik sobie mailem, zapisz go na telefonie i wybierz tutaj. Kolumny dopasujesz w następnym kroku.",
   },
   sheet: {
     title: "Arkusz (Excel, Google)",
+    action: "Przenieś z arkusza",
+    inputHeading: "Wybierz plik z arkuszem",
     howTo:
       "Zapisz arkusz jako CSV albo XLSX — w Arkuszach Google: Plik → Pobierz. Kolumny mogą być w dowolnej kolejności, dopasujesz je w następnym kroku.",
   },
   contacts: {
     title: "Kontakty z telefonu",
+    action: "Przenieś z kontaktów",
+    inputHeading: "Wybierz plik z kontaktami",
     howTo:
       "iPhone: w Kontaktach zaznacz osoby i wybierz Udostępnij. Android: Kontakty → Eksportuj do pliku .vcf. Z listy kontaktów wybierzesz potem tylko klientki.",
   },
   paste: {
     title: "Wklej albo wpisz",
+    action: "Wklej listę",
+    inputHeading: "Wklej listę",
     howTo:
       "Skopiuj kolumny z arkusza albo wpisz listę z zeszytu: jedna klientka w linii, np. „Anna Kowalska; 600 700 800”.",
   },
@@ -72,10 +85,29 @@ export const SOURCE_TEXTS: Record<ImportSourceKind, ImportSourceText> = {
 export const COLUMN_REASON_HINTS: Partial<Record<ColumnReason, string>> = {
   notesOptIn:
     "Notatki są domyślnie pomijane. Jeśli je przeniesiesz, przed zapisem potwierdzisz, że nie ma w nich informacji o zdrowiu.",
-  duplicateField: "To pole ma już wcześniejsza kolumna, więc ta jest pominięta. Możesz to zmienić.",
-  numberNotPhone: "Wartości nie wyglądają na numery telefonów, więc kolumna jest pominięta.",
+  duplicateField: "Te same dane są już w kolumnie wyżej, więc tę pomijamy. Możesz to zmienić.",
+  numberNotPhone:
+    "To nie wygląda na numery telefonów, więc tę kolumnę pomijamy. Jeśli to telefony, wybierz „Telefon”.",
+  // defaultSkip = rozpoznane pole, którego MVP nie przenosi (urodziny, adres) — brzmienie
+  // „Nie rozpoznaliśmy…” z recenzji #690 (3.4) byłoby tu nieprawdą; pytanie do Mili przy 7d.
   defaultSkip: "Tej informacji nie przenosimy.",
 };
+
+/**
+ * Opcja pola zajętego przez inną kolumnę (natywny select nie pozwala stylować
+ * opcji, więc powód blokady jest w tekście; recenzja #690, Mila 3.4).
+ */
+export function takenFieldOptionLabel(field: ImportField, otherColumnTitle: string): string {
+  return `${FIELD_LABELS[field]} (już w kolumnie „${otherColumnTitle}”)`;
+}
+
+/**
+ * Wskaźnik „Krok X z N” w nagłówku kroku (recenzja #690, Mila pkt 2). Przy
+ * kontaktach z telefonu kroków jest 5 (bez dopasowania kolumn).
+ */
+export function stepCounterText(current: number, total: number): string {
+  return `Krok ${current} z ${total}`;
+}
 
 /** Podpowiedź, gdy właścicielka sama wybrała Notatkę. */
 export const NOTES_SELECTED_HINT =
@@ -100,7 +132,7 @@ const READ_ERROR_TEXTS: Record<ImportReadErrorCode, string> = {
     "Nie możemy otworzyć tego pliku: to stary format Excela (.xls) albo plik chroniony hasłem. Otwórz go w Excelu, usuń hasło, jeśli jest, i zapisz jako .xlsx albo CSV.",
   UNSUPPORTED_FORMAT: "Ten rodzaj pliku nie jest obsługiwany. Wybierz plik CSV, XLSX albo kontakty .vcf.",
   CSV_MALFORMED:
-    "Plik CSV jest uszkodzony: w którymś wierszu brakuje cudzysłowu zamykającego. Otwórz plik w arkuszu, zapisz ponownie jako CSV i wczytaj jeszcze raz.",
+    "Nie możemy odczytać tego pliku CSV: w którymś wierszu brakuje cudzysłowu zamykającego. Otwórz plik w arkuszu, zapisz ponownie jako CSV i wczytaj jeszcze raz.",
   UNREADABLE_FILE:
     "Nie udało się odczytać pliku. Sprawdź, czy otwiera się w arkuszu albo w kontaktach, i spróbuj jeszcze raz.",
 };

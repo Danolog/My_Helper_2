@@ -27,6 +27,7 @@ import {
   type ImportClient,
   type ImportRowResult,
 } from "@/lib/client-import/rows";
+import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 /** Ile wierszy grupy pokazujemy naraz (2000 kart na telefonie to za dużo). */
 export const PREVIEW_PAGE_SIZE = 50;
@@ -106,6 +107,7 @@ export function ImportPreviewStep({
   onContinue,
   onBack,
   onRestart,
+  position,
 }: {
   draft: ImportDraft;
   classified: ClassifiedImport;
@@ -115,6 +117,7 @@ export function ImportPreviewStep({
   onContinue: () => void;
   onBack: (() => void) | null;
   onRestart: () => void;
+  position?: ImportStepPosition;
 }) {
   const [group, setGroup] = useState<PreviewGroup>("ready");
   const [limit, setLimit] = useState(PREVIEW_PAGE_SIZE);
@@ -160,6 +163,7 @@ export function ImportPreviewStep({
   return (
     <section aria-labelledby="import-preview-heading" className="flex flex-col gap-4" data-testid="import-preview">
       <h2 id="import-preview-heading" className="text-lg font-semibold">
+        <ImportStepCounter position={position} />
         Sprawdź listę
       </h2>
       <p className="text-sm text-muted-foreground" data-testid="import-preview-total">
