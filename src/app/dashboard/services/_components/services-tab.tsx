@@ -9,6 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDuration, formatPrice, ServiceCard, ServiceCategoryAssign } from "./service-card";
+import {
+  UnassignedServiceWarning,
+  employeeAssignmentHref,
+  isServiceUnstaffed,
+} from "./unassigned-service-warning";
 import type { Service, ServiceCategory, ServiceGroup } from "../_types";
 
 interface ServiceColumnsOptions {
@@ -40,6 +45,13 @@ function buildServiceColumns({
             <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
               {service.description}
             </p>
+          )}
+          {isServiceUnstaffed(service) && (
+            <UnassignedServiceWarning
+              href={employeeAssignmentHref(service.id)}
+              className="mt-1.5"
+              testId={`unassigned-service-warning-${service.id}`}
+            />
           )}
         </div>
       ),

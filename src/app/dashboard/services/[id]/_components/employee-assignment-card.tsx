@@ -1,16 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { mutationFetch } from "@/lib/api-client";
+import {
+  EMPLOYEE_ASSIGNMENT_ANCHOR,
+  UnassignedServiceWarning,
+} from "../../_components/unassigned-service-warning";
 import type { Employee } from "../_types";
 
 interface EmployeeAssignmentCardProps {
   serviceId: string;
+  /** Nieaktywnej usługi i tak nie da się zarezerwować — bez ostrzeżenia. */
+  serviceIsActive: boolean;
   allEmployees: Employee[];
   assignedEmployeeIds: Set<string>;
   setAssignedEmployeeIds: React.Dispatch<React.SetStateAction<Set<string>>>;
@@ -18,6 +24,7 @@ interface EmployeeAssignmentCardProps {
 
 export function EmployeeAssignmentCard({
   serviceId,
+  serviceIsActive,
   allEmployees,
   assignedEmployeeIds,
   setAssignedEmployeeIds,
@@ -25,6 +32,16 @@ export function EmployeeAssignmentCard({
   const [togglingAssignment, setTogglingAssignment] = useState<string | null>(
     null,
   );
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Link z ostrzeżenia na liście usług prowadzi tu z kotwicą. Strona ładuje
+  // dane po stronie klienta, więc przeglądarka nie znajduje sekcji w chwili
+  // nawigacji — przewijamy, gdy karta faktycznie się pojawi.
+  useEffect(() => {
+    if (window.location.hash === `#${EMPLOYEE_ASSIGNMENT_ANCHOR}`) {
+      cardRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, []);
 
   const handleToggleEmployeeAssignment = async (
     employeeId: string,
@@ -82,8 +99,20 @@ export function EmployeeAssignmentCard({
     }
   };
 
+  // allEmployees to aktywni pracownicy salonu; przypisanie wyłącznie do
+  // nieaktywnych też oznacza, że klientki nie mają kogo wybrać.
+  const hasActiveAssignee = allEmployees.some((emp) =>
+    assignedEmployeeIds.has(emp.id),
+  );
+  const showUnstaffedWarning = serviceIsActive && !hasActiveAssignee;
+
   return (
-    <Card className="mb-6" data-testid="employee-assignment-section">
+    <Card
+      ref={cardRef}
+      id={EMPLOYEE_ASSIGNMENT_ANCHOR}
+      className="mb-6 scroll-mt-20"
+      data-testid="employee-assignment-section"
+    >
       <CardHeader>
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-primary" />
@@ -96,6 +125,14 @@ export function EmployeeAssignmentCard({
           Zaznacz pracowników, którzy oferują ta usługę. Tylko przypisani
           pracownicy będą dostępni podczas rezerwacji.
         </p>
+        {showUnstaffedWarning && (
+          <UnassignedServiceWarning
+            className="mt-3"
+            {...(allEmployees.length === 0
+              ? { href: "/dashboard/employees", linkLabel: "Dodaj pracownika" }
+              : {})}
+          />
+        )}
       </CardHeader>
       <CardContent>
         {allEmployees.length === 0 ? (

@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { withApiHandler } from "@/lib/api-handler";
 import { createServiceSchema } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { apiRateLimit } from "@/lib/rate-limit";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
-import { services, serviceCategories } from "@/lib/schema";
+import { employeeServices, employees, services, serviceCategories } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  assignServiceToEmployees,
+  findSalonEmployeeIds,
+  findSoleActiveProviderId,
+} from "@/lib/server/service-assignments";
 import { isValidUuid } from "@/lib/validations";
 import type { z } from "zod";
 
@@ -45,8 +50,8 @@ export const GET = withApiHandler(
 
     // Zapytanie z joinem — przez forSalon().raw() z jawnym eq(services.salonId).
     // Warunki złożone przez and() — drugie .where() nadpisywałoby filtr salonu.
-    const result = await forSalon(salonId).raw((tx) =>
-      tx.select({
+    const { result, assignedCounts } = await forSalon(salonId).raw(async (tx) => {
+      const result = await tx.select({
         service: services,
         category: serviceCategories,
       })
@@ -56,13 +61,32 @@ export const GET = withApiHandler(
         activeOnly
           ? and(eq(services.salonId, salonId), eq(services.isActive, true))
           : eq(services.salonId, salonId)
-      )
-    );
+      );
+
+      // Liczba aktywnych pracowników przypisanych do każdej usługi — ten sam
+      // warunek co przy rezerwacji online (aktywny pracownik salonu). Panel
+      // ostrzega przy usłudze z zerem: klientki nie mogą jej zarezerwować.
+      const assignedCounts = await tx
+        .select({
+          serviceId: employeeServices.serviceId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(employeeServices)
+        .innerJoin(employees, eq(employeeServices.employeeId, employees.id))
+        .where(and(eq(employees.salonId, salonId), eq(employees.isActive, true)))
+        .groupBy(employeeServices.serviceId);
+
+      return { result, assignedCounts };
+    });
     logger.info(`[Services API] Query returned ${result.length} rows`);
 
+    const assignedCountByService = new Map(
+      assignedCounts.map((row) => [row.serviceId, Number(row.count) || 0])
+    );
     const formattedServices = result.map((row) => ({
       ...row.service,
       category: row.category,
+      assignedEmployeeCount: assignedCountByService.get(row.service.id) ?? 0,
     }));
 
     const response = NextResponse.json({
@@ -89,6 +113,7 @@ export const POST = withApiHandler(
       description?: string | null;
       basePrice: string | number;
       baseDuration: string | number;
+      employeeIds?: string[];
     }>,
     logLabel: "[Services API] POST",
     errorMessage: "Failed to create service",
@@ -107,28 +132,66 @@ export const POST = withApiHandler(
     const { categoryId, name, description, basePrice, baseDuration } = body;
     const parsedPrice = parseFloat(basePrice as string);
     const parsedDuration = parseInt(baseDuration as string, 10);
+    // undefined = żądanie nie podaje przypisań (wtedy automatyczne przypisanie
+    // do jedynego pracownika); tablica, także pusta = decyzja wołającego.
+    const explicitEmployeeIds = body.employeeIds
+      ? [...new Set(body.employeeIds)]
+      : undefined;
 
     logger.info(`[Services API] Creating service: ${name}`);
-    const [newService] = await forSalon(salonId).raw((tx) =>
-      tx
-      .insert(services)
-      .values({
-        salonId,
-        categoryId: categoryId || null,
-        name,
-        description: description || null,
-        basePrice: parsedPrice.toString(),
-        baseDuration: parsedDuration,
-        isActive: true,
-      })
-      .returning()
-    );
+    // Usługa i jej przypisania w jednej transakcji: nie zostaje usługa
+    // utworzona bez przypisania, którego wołający się spodziewał.
+    const outcome = await forSalon(salonId).raw(async (tx) => {
+      if (explicitEmployeeIds) {
+        const ownIds = await findSalonEmployeeIds(tx, salonId, explicitEmployeeIds);
+        if (ownIds.size !== explicitEmployeeIds.length) {
+          return { kind: "unknown-employee" as const };
+        }
+      }
 
-    logger.info(`[Services API] Created service with id: ${newService?.id}`);
+      const [newService] = await tx
+        .insert(services)
+        .values({
+          salonId,
+          categoryId: categoryId || null,
+          name,
+          description: description || null,
+          basePrice: parsedPrice.toString(),
+          baseDuration: parsedDuration,
+          isActive: true,
+        })
+        .returning();
+      if (!newService) return { kind: "created" as const, service: newService, assignedEmployeeIds: [] };
+
+      let assignedEmployeeIds: string[];
+      if (explicitEmployeeIds) {
+        assignedEmployeeIds = explicitEmployeeIds;
+      } else {
+        const soleProviderId = await findSoleActiveProviderId(tx, salonId);
+        assignedEmployeeIds = soleProviderId ? [soleProviderId] : [];
+      }
+      await assignServiceToEmployees(tx, newService.id, assignedEmployeeIds);
+
+      return { kind: "created" as const, service: newService, assignedEmployeeIds };
+    });
+
+    if (outcome.kind === "unknown-employee") {
+      return NextResponse.json(
+        { success: false, error: "Employee not found" },
+        { status: 400 }
+      );
+    }
+
+    logger.info(`[Services API] Created service with id: ${outcome.service?.id}`, {
+      assignedEmployees: outcome.assignedEmployeeIds.length,
+      explicitAssignment: explicitEmployeeIds !== undefined,
+    });
 
     return NextResponse.json({
       success: true,
-      data: newService,
+      data: outcome.service
+        ? { ...outcome.service, assignedEmployeeIds: outcome.assignedEmployeeIds }
+        : outcome.service,
     }, { status: 201 });
   }
 );
