@@ -19,7 +19,11 @@ const router = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  // Panel bez planu z rejestracji w adresie: okno pokazuje wybór planu.
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/lib/api-client", () => ({
   mutationFetch: vi.fn(async () => ({ json: async () => ({ success: true }) })),
 }));

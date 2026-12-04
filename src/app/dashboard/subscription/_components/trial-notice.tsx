@@ -12,7 +12,7 @@ import {
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from "@/lib/salon-read-only";
 import { netGrosze } from "@/lib/plan-price";
-import { formatDate } from "../_types";
+import { formatDate, trialDayCounts } from "../_types";
 import type { SubscriptionData, PlanData, AllPlansMap } from "../_types";
 
 /** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
@@ -56,18 +56,12 @@ export function TrialNotice({
 
   const trialEnd = new Date(subscription.trialEndsAt);
   const now = new Date();
-  const daysRemaining = Math.max(
-    0,
-    Math.ceil((trialEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
+  const { daysRemaining, totalDays, usedDays } = trialDayCounts(
+    subscription.createdAt,
+    subscription.trialEndsAt,
+    now,
   );
-  const trialStart = new Date(subscription.createdAt);
-  const totalTrialDays = Math.ceil(
-    (trialEnd.getTime() - trialStart.getTime()) / (1000 * 60 * 60 * 24),
-  );
-  const progressPercent = Math.min(
-    100,
-    Math.max(0, ((totalTrialDays - daysRemaining) / totalTrialDays) * 100),
-  );
+  const progressPercent = Math.min(100, (usedDays / totalDays) * 100);
   // Termin minął: ta sama reguła co serwer (`resolveSalonAccess`: trial do
   // `trialEndsAt`, wyłącznie) — panel jest już tylko do odczytu, nie „0 dni”.
   const trialEnded = trialEnd.getTime() <= now.getTime();
@@ -133,8 +127,7 @@ export function TrialNotice({
         </div>
         <div className="text-xs text-center">
           <span className={tone.body}>
-            {totalTrialDays - daysRemaining} z {totalTrialDays} dni
-            wykorzystanych
+            {usedDays} z {totalDays} dni wykorzystanych
           </span>
         </div>
       </div>

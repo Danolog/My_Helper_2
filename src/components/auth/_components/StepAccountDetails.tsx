@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
 import { FormRecoveryBanner } from "@/components/form-recovery-banner";
-import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
 import {
   PlanPriceFootnote,
   PlanPriceHeadline,
@@ -25,7 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
-import type { LegalAcceptanceChecks, LegalAcceptanceForm } from "@/lib/legal/documents";
+import type { LegalAcceptanceForm } from "@/lib/legal/documents";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepAccountDetailsProps {
@@ -39,12 +38,11 @@ interface StepAccountDetailsProps {
   fieldErrors: Record<string, string>;
   isPending: boolean;
   wasRecovered: boolean;
-  /** Pola akceptacji regulaminu i DPA; `null` przed publikacją dokumentów (bez pól). */
+  /**
+   * Dokumenty akceptowane przy zakładaniu salonu; `null` przed publikacją
+   * dokumentów (bez informacji). Tu tylko informacja, bez pól akceptacji.
+   */
   legalForm: LegalAcceptanceForm | null;
-  legalChecks: LegalAcceptanceChecks;
-  /** Przycisk rejestracji jest zablokowany, dopóki pola akceptacji nie są zaznaczone. */
-  legalAcceptanceComplete: boolean;
-  onLegalChecksChange: (checks: LegalAcceptanceChecks) => void;
   onNameChange: (value: string) => void;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
@@ -68,9 +66,6 @@ export function StepAccountDetails({
   isPending,
   wasRecovered,
   legalForm,
-  legalChecks,
-  legalAcceptanceComplete,
-  onLegalChecksChange,
   onNameChange,
   onEmailChange,
   onPasswordChange,
@@ -220,18 +215,29 @@ export function StepAccountDetails({
               <p className="text-sm text-destructive">{fieldErrors.confirmPassword}</p>
             )}
           </div>
-          <LegalAcceptanceFields
-            form={legalForm}
-            checks={legalChecks}
-            onChange={(checks) => {
-              onLegalChecksChange(checks);
-              onClearFieldError("legalAcceptance");
-            }}
-            idPrefix="registration"
-            disabled={isPending}
-          />
-          {fieldErrors.legalAcceptance && (
-            <p className="text-sm text-destructive">{fieldErrors.legalAcceptance}</p>
+          {/* Umowę z salonem zawieramy przy zakładaniu salonu (regulamin pkt 6.3):
+              tam są pola akceptacji i tam powstaje jej zapis. Tu tylko zapowiedź. */}
+          {legalForm && (
+            <p className="text-sm text-muted-foreground" data-testid="registration-legal-info">
+              <Link
+                href={legalForm.terms.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline-offset-2 hover:underline"
+              >
+                Regulamin
+              </Link>{" "}
+              i{" "}
+              <Link
+                href={legalForm.dpa.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline-offset-2 hover:underline"
+              >
+                umowę powierzenia przetwarzania danych
+              </Link>{" "}
+              zaakceptujesz przy zakładaniu salonu, po pierwszym zalogowaniu.
+            </p>
           )}
           {error && (
             <p className="text-sm text-destructive">{error}</p>
@@ -249,7 +255,7 @@ export function StepAccountDetails({
             <Button
               type="submit"
               className="flex-1"
-              disabled={isPending || !legalAcceptanceComplete}
+              disabled={isPending}
             >
               {isPending ? (
                 <>

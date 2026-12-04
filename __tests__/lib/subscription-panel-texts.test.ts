@@ -26,7 +26,7 @@ const NOW = new Date("2026-11-19T12:00:00.000Z");
 const NOT_RENEWED_TEXT = "Subskrypcja nie zostanie odnowiona.";
 
 function activeText(periodEnd: string): string {
-  return `Dostep do planu jest aktywny do ${formatDate(periodEnd)}. Subskrypcja nie zostanie odnowiona.`;
+  return `Dostęp do planu jest aktywny do ${formatDate(periodEnd)}. Subskrypcja nie zostanie odnowiona.`;
 }
 
 describe("cancelSuccessDescription", () => {
@@ -73,11 +73,11 @@ describe("cancelSuccessDescription", () => {
 
 describe("periodEndLabel", () => {
   it("trialing returns the trial end label", () => {
-    expect(periodEndLabel("trialing")).toBe("Koniec okresu probnego");
+    expect(periodEndLabel("trialing")).toBe("Koniec okresu próbnego");
   });
 
   it("active returns the next payment label", () => {
-    expect(periodEndLabel("active")).toBe("Nastepna platnosc");
+    expect(periodEndLabel("active")).toBe("Następna płatność");
   });
 
   it("canceled returns the period end label", () => {
@@ -89,21 +89,21 @@ describe("periodEndLabel", () => {
   });
 
   it("unknown status returns the next payment label", () => {
-    expect(periodEndLabel("incomplete")).toBe("Nastepna platnosc");
+    expect(periodEndLabel("incomplete")).toBe("Następna płatność");
   });
 });
 
 const UNTIL = "2026-12-19T12:00:00.000Z";
 const CANCELED_AT = "2026-11-10T12:00:00.000Z";
-const REACTIVATE_TEXT = "Mozesz w kazdej chwili ponownie aktywowac plan.";
-const NEW_PURCHASE_AFTER_TEXT = "Nowy zakup bedzie mozliwy po tym terminie.";
+const REACTIVATE_TEXT = "Możesz w każdej chwili ponownie aktywować plan.";
+const NEW_PURCHASE_AFTER_TEXT = "Nowy zakup będzie możliwy po tym terminie.";
 
 function access(overrides: Partial<AccessData>): AccessData {
   return { state: "canceled", mode: "full", planSlug: "pro", until: UNTIL, ...overrides };
 }
 
 function accessUntilText(until: string): string {
-  return `Dostep do funkcji planu jest aktywny do ${formatDate(until)}.`;
+  return `Dostęp do funkcji planu jest aktywny do ${formatDate(until)}.`;
 }
 
 describe("canceledNoticeText", () => {
@@ -115,7 +115,7 @@ describe("canceledNoticeText", () => {
 
   it("without cancel date and with full canceled access returns generic cancel text, access end date and reactivation text", () => {
     expect(canceledNoticeText(null, access({}), null)).toBe(
-      `Twoja subskrypcja zostala anulowana. ${accessUntilText(UNTIL)} ${REACTIVATE_TEXT}`,
+      `Twoja subskrypcja została anulowana. ${accessUntilText(UNTIL)} ${REACTIVATE_TEXT}`,
     );
   });
 
@@ -127,7 +127,7 @@ describe("canceledNoticeText", () => {
 
   it("without cancel date and null access returns generic cancel text and reactivation text without an access sentence", () => {
     expect(canceledNoticeText(null, null, null)).toBe(
-      `Twoja subskrypcja zostala anulowana. ${REACTIVATE_TEXT}`,
+      `Twoja subskrypcja została anulowana. ${REACTIVATE_TEXT}`,
     );
   });
 
@@ -157,25 +157,25 @@ describe("canceledNoticeText", () => {
 
   it("with a blocked purchase ends with the new purchase text instead of the reactivation text", () => {
     expect(canceledNoticeText(CANCELED_AT, access({}), UNTIL)).toBe(
-      `Anulowano: 10 listopada 2026. Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT}`,
+      `Anulowano: 10 listopada 2026. Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT}`,
     );
   });
 
   it("without cancel date and with a blocked purchase ends with the new purchase text", () => {
     expect(canceledNoticeText(null, access({}), UNTIL)).toBe(
-      `Twoja subskrypcja zostala anulowana. Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT}`,
+      `Twoja subskrypcja została anulowana. Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT}`,
     );
   });
 
   it("empty blocked date ends with the reactivation text", () => {
     expect(canceledNoticeText(CANCELED_AT, access({}), "")).toBe(
-      `Anulowano: 10 listopada 2026. Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${REACTIVATE_TEXT}`,
+      `Anulowano: 10 listopada 2026. Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${REACTIVATE_TEXT}`,
     );
   });
 });
 
-const PAST_DUE_TEXT = "Ostatnia platnosc nie powiodla sie.";
-const CONTACT_SUPPORT_TEXT = "W sprawie zaleglej platnosci skontaktuj sie z obsluga.";
+const PAST_DUE_TEXT = "Ostatnia płatność nie powiodła się.";
+const CONTACT_SUPPORT_TEXT = "W sprawie zaległej płatności skontaktuj się z obsługą.";
 
 function pastDueAccess(overrides: Partial<AccessData>): AccessData {
   return access({ state: "past_due", ...overrides });
@@ -218,13 +218,13 @@ describe("pastDueNoticeText", () => {
 
   it("with a blocked purchase adds the new purchase text before the support text", () => {
     expect(pastDueNoticeText(pastDueAccess({}), UNTIL)).toBe(
-      `${PAST_DUE_TEXT} Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT} ${CONTACT_SUPPORT_TEXT}`,
+      `${PAST_DUE_TEXT} Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT} ${CONTACT_SUPPORT_TEXT}`,
     );
   });
 
   it("empty blocked date returns the text without the new purchase text", () => {
     expect(pastDueNoticeText(pastDueAccess({}), "")).toBe(
-      `${PAST_DUE_TEXT} Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${CONTACT_SUPPORT_TEXT}`,
+      `${PAST_DUE_TEXT} Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${CONTACT_SUPPORT_TEXT}`,
     );
   });
 });
@@ -234,12 +234,12 @@ const SIM_ID = "sim_sub_1";
 
 describe("purchaseBlockedText", () => {
   it("returns the new purchase text with the formatted date", () => {
-    expect(purchaseBlockedText(UNTIL)).toBe("Nowy zakup bedzie mozliwy po 19 grudnia 2026.");
+    expect(purchaseBlockedText(UNTIL)).toBe("Nowy zakup będzie możliwy po 19 grudnia 2026.");
   });
 });
 
 const DIALOG_ACCESS_TEXT =
-  "Zachowasz dostep do wszystkich funkcji planu Pro do konca biezacego okresu rozliczeniowego (19 grudnia 2026). Po tym terminie subskrypcja nie zostanie odnowiona.";
+  "Zachowasz dostęp do wszystkich funkcji planu Pro do końca bieżącego okresu rozliczeniowego (19 grudnia 2026). Po tym terminie subskrypcja nie zostanie odnowiona.";
 
 describe("cancelDialogAccessText", () => {
   it("period end in the future returns the access text with the plan name and end date", () => {
@@ -267,7 +267,7 @@ describe("cancelDialogAccessText", () => {
   });
 });
 
-const DIALOG_REACTIVATE_TEXT = "Mozesz ponownie aktywowac subskrypcje w dowolnym momencie.";
+const DIALOG_REACTIVATE_TEXT = "Możesz ponownie aktywować subskrypcję w dowolnym momencie.";
 
 describe("cancelDialogRepurchaseText", () => {
   it.each<[string, string | null, string | null, string]>([

@@ -195,7 +195,7 @@ export function PlanActions({
 
       <Button variant="ghost" size="sm" onClick={onRefresh}>
         <RefreshCw className="h-4 w-4 mr-2" />
-        Odswiez
+        Odśwież
       </Button>
     </div>
   );
@@ -281,7 +281,7 @@ function UpgradeDialog({
                 {priceIncrease !== null && (
                   <div className="border-t pt-2 flex items-center justify-between text-sm">
                     <span className="font-medium text-primary">
-                      Roznica w cenie
+                      Różnica w cenie
                     </span>
                     <span className="font-bold text-primary">
                       +
@@ -383,13 +383,13 @@ function DowngradeDialog({
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
             <ArrowDownRight className="h-5 w-5 text-amber-600" />
-            Obnizenie do planu Basic
+            Obniżenie do planu Basic
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-4">
               <p>
-                Czy na pewno chcesz obnizyc plan do Basic? Po zakonczeniu
-                biezacego okresu rozliczeniowego stracisz dostep do:
+                Czy na pewno chcesz obniżyć plan do Basic? Po zakończeniu
+                bieżącego okresu rozliczeniowego stracisz dostęp do:
               </p>
 
               {/* Pro-only features that will be lost — lista z src/lib/plan-features.ts */}
@@ -438,7 +438,7 @@ function DowngradeDialog({
                 {savings !== null && (
                   <div className="border-t pt-2 flex items-center justify-between text-sm">
                     <span className="font-medium text-green-600">
-                      Oszczedzasz
+                      Oszczędzasz
                     </span>
                     <PlanPriceHeadline
                       price={savings}
@@ -454,12 +454,12 @@ function DowngradeDialog({
               <div className="flex items-start gap-2 text-sm text-muted-foreground">
                 <CalendarDays className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>
-                  Zmiana wejdzie w zycie po zakonczeniu biezacego okresu
+                  Zmiana wejdzie w życie po zakończeniu bieżącego okresu
                   rozliczeniowego
                   {subscription.currentPeriodEnd
                     ? ` (${formatDate(subscription.currentPeriodEnd)})`
                     : ""}
-                  . Do tego czasu zachowasz pelny dostep do funkcji Pro.
+                  . Do tego czasu zachowasz pełny dostęp do funkcji Pro.
                 </span>
               </div>
             </div>
@@ -517,11 +517,11 @@ function CancelDialog({
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Anulowac subskrypcje?</AlertDialogTitle>
+          <AlertDialogTitle>Anulować subskrypcję?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-3">
               <p>
-                Czy na pewno chcesz anulowac subskrypcje planu{" "}
+                Czy na pewno chcesz anulować subskrypcję planu{" "}
                 <span className="font-semibold">{plan.name}</span>?
               </p>
               <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 border border-blue-200 dark:bg-blue-950/20 dark:border-blue-800">
@@ -550,7 +550,7 @@ function CancelDialog({
             onClick={onCancel}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            Tak, anuluj subskrypcje
+            Tak, anuluj subskrypcję
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

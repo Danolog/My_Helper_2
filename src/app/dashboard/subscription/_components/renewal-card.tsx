@@ -41,7 +41,7 @@ export function RenewalCard({
               Automatyczne odnowienie
             </CardTitle>
             <CardDescription>
-              Subskrypcja odnawia sie automatycznie co miesiac
+              Subskrypcja odnawia się automatycznie co miesiąc
             </CardDescription>
           </div>
         </div>
@@ -55,7 +55,7 @@ export function RenewalCard({
             </Badge>
           </div>
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Nastepne odnowienie</span>
+            <span className="text-muted-foreground">Następne odnowienie</span>
             <span className="font-medium">
               {formatDate(subscription.currentPeriodEnd)}
             </span>

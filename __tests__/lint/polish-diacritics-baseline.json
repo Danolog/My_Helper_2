@@ -177,53 +177,6 @@
     "zaplacone": 1,
     "zaplacono": 1
   },
-  "src/app/dashboard/subscription/_components/activation-toast.tsx": {
-    "biezacego": 1,
-    "pomyslnie": 2,
-    "zostal": 2
-  },
-  "src/app/dashboard/subscription/_components/current-plan-card.tsx": {
-    "biezacego": 1,
-    "dostep": 1,
-    "platnosc": 1
-  },
-  "src/app/dashboard/subscription/_components/error-state.tsx": {
-    "sprobuj": 1
-  },
-  "src/app/dashboard/subscription/_components/expiration-warning-card.tsx": {
-    "dostepie": 1,
-    "dzien": 2,
-    "platnosci": 1,
-    "sie": 1,
-    "uslug": 1
-  },
-  "src/app/dashboard/subscription/_components/payment-history-card.tsx": {
-    "platnosci": 2,
-    "przegladaj": 1
-  },
-  "src/app/dashboard/subscription/_components/plan-actions.tsx": {
-    "biezacego": 2,
-    "dostep": 2
-  },
-  "src/app/dashboard/subscription/_components/renewal-card.tsx": {
-    "miesiac": 1,
-    "nastepne": 1,
-    "sie": 1
-  },
-  "src/app/dashboard/subscription/_components/subscription-header.tsx": {
-    "platnosciami": 1,
-    "zarzadzaj": 1
-  },
-  "src/app/dashboard/subscription/_types.ts": {
-    "biezacego": 1,
-    "dostep": 4,
-    "nastepna": 1,
-    "obsluga": 1,
-    "platnosc": 3,
-    "platnosci": 1,
-    "sie": 2,
-    "zostala": 1
-  },
   "src/app/dashboard/subscription/payments/page.tsx": {
     "nastepna": 1,
     "platnosc": 1,

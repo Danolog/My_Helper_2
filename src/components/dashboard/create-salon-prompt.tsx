@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, Crown, Loader2, Zap } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
@@ -29,6 +29,7 @@ import {
 } from "@/lib/legal/documents";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { planHighlights } from "@/lib/plan-features";
+import { REGISTRATION_PLAN_PARAM, registrationPlanFromParam } from "@/lib/registration-plan";
 import { SALON_NAME_MAX_LENGTH, SALON_NAME_MIN_LENGTH, isValidSalonName } from "@/lib/salon-name";
 
 interface CreateSalonPromptProps {
@@ -40,8 +41,10 @@ interface CreateSalonPromptProps {
   onCreated?: () => void;
   /**
    * Pola akceptacji regulaminu i DPA; domyślnie stan z rejestru dokumentów
-   * (przed publikacją `null`: bez pól). Tu powstaje salon przy potwierdzaniu
-   * e-maila i przy logowaniu Google, więc to główne miejsce akceptacji.
+   * (przed publikacją `null`: bez pól). To jedyne miejsce akceptacji obu
+   * dokumentów: umowę z salonem zawieramy przy zakładaniu salonu (regulamin
+   * pkt 6.3, umowa powierzenia § 1 ust. 4), a trasa zapisuje tu dowód
+   * akceptacji. Formularz rejestracji tylko o tym informuje.
    */
   legalForm?: LegalAcceptanceForm | null;
   /**
@@ -60,6 +63,11 @@ export function CreateSalonPrompt({
   aiInPlanOpen = false,
 }: CreateSalonPromptProps) {
   const router = useRouter();
+  // Plan wybrany przy rejestracji (adres z linku potwierdzającego e-mail,
+  // src/lib/registration-plan.ts): okno nie pyta o plan drugi raz.
+  const registrationPlan = registrationPlanFromParam(
+    useSearchParams()?.get(REGISTRATION_PLAN_PARAM)
+  );
   // Listy funkcji pochodza z src/lib/plan-features.ts — tu nie wpisujemy
   // wlasnych pozycji (pilnuje PlanFeaturesSingleSource.test.tsx).
   // Karty sa tylko dla planow, dla ktorych isPlanOnSale zwraca true.
@@ -79,8 +87,13 @@ export function CreateSalonPrompt({
   ].filter((plan) => isPlanOnSale(plan.slug));
 
   const [selectedPlan, setSelectedPlan] = useState<string | null>(
-    plans.length === 1 ? (plans[0]?.slug ?? null) : null
+    registrationPlan ?? (plans.length === 1 ? (plans[0]?.slug ?? null) : null)
   );
+  // Karty planów tylko wtedy, gdy plan nie przyszedł z rejestracji albo
+  // właściciel sam chce go zmienić („Zmień plan”).
+  const [choosingPlan, setChoosingPlan] = useState(registrationPlan === null);
+  const chosenPlan = plans.find((plan) => plan.slug === selectedPlan);
+  const showPlanCards = choosingPlan || chosenPlan === undefined;
   // Nazwa salonu wpisana przez właściciela: tytuł wizytówki i adres /s/<slug>.
   // Granice jak w walidacji serwera (registerSubscriptionSchema).
   const [salonName, setSalonName] = useState("");
@@ -143,7 +156,7 @@ export function CreateSalonPrompt({
             </div>
             <CardTitle>Utwórz swój salon</CardTitle>
             <p className="text-muted-foreground text-sm">
-              {plans.length === 1
+              {plans.length === 1 || !showPlanCards
                 ? `Rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`
                 : `Wybierz plan i rozpocznij ${TRIAL_DAYS}-dniowy okres próbny`}
             </p>
@@ -166,49 +179,83 @@ export function CreateSalonPrompt({
                 Nazwa pojawi się na wizytówce salonu. Z niej powstaje też adres strony salonu, który nie zmienia się po późniejszej zmianie nazwy.
               </p>
             </div>
-            <div className={`grid grid-cols-1 gap-4${plans.length > 1 ? " sm:grid-cols-2" : ""}`}>
-              {plans.map((plan) => (
-                <button
-                  key={plan.slug}
-                  type="button"
-                  onClick={() => setSelectedPlan(plan.slug)}
-                  className={`text-left p-4 rounded-lg border-2 transition-colors ${
-                    selectedPlan === plan.slug
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:border-primary/50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-semibold">{plan.name}</span>
-                    {plan.slug === "pro" && aiInPlanOpen && (
-                      <Badge variant="secondary">
-                        <Crown className="h-3 w-3 mr-1" />
-                        AI
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-lg font-bold mb-3">
-                    <PlanPriceHeadline price={plan.price} />
+            {!showPlanCards && chosenPlan && (
+              <div
+                className="flex items-start justify-between gap-4 rounded-lg border-2 border-primary bg-primary/5 p-4"
+                data-testid="registration-plan-summary"
+              >
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Plan wybrany przy rejestracji</p>
+                  <p className="font-semibold">
+                    {chosenPlan.name} <PlanPriceHeadline price={chosenPlan.price} />
                   </p>
-                  {plan.slug === "pro" && !aiInPlanOpen && (
+                  {chosenPlan.slug === "pro" && !aiInPlanOpen && (
                     <p
-                      className="text-sm font-medium text-muted-foreground mb-2"
+                      className="text-sm font-medium text-muted-foreground"
                       data-testid="plan-ai-disabled-note"
                     >
                       {AI_DISABLED_MESSAGE}
                     </p>
                   )}
-                  <ul className="text-sm text-muted-foreground space-y-1">
-                    {plan.features.map((f) => (
-                      <li key={f} className="flex items-center gap-2">
-                        <Zap className="h-3 w-3 text-primary shrink-0" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                </button>
-              ))}
-            </div>
+                </div>
+                {plans.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setChoosingPlan(true)}
+                    disabled={isCreating}
+                  >
+                    Zmień plan
+                  </Button>
+                )}
+              </div>
+            )}
+            {showPlanCards && (
+              <div className={`grid grid-cols-1 gap-4${plans.length > 1 ? " sm:grid-cols-2" : ""}`}>
+                {plans.map((plan) => (
+                  <button
+                    key={plan.slug}
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.slug)}
+                    className={`text-left p-4 rounded-lg border-2 transition-colors ${
+                      selectedPlan === plan.slug
+                        ? "border-primary bg-primary/5"
+                        : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-semibold">{plan.name}</span>
+                      {plan.slug === "pro" && aiInPlanOpen && (
+                        <Badge variant="secondary">
+                          <Crown className="h-3 w-3 mr-1" />
+                          AI
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-lg font-bold mb-3">
+                      <PlanPriceHeadline price={plan.price} />
+                    </p>
+                    {plan.slug === "pro" && !aiInPlanOpen && (
+                      <p
+                        className="text-sm font-medium text-muted-foreground mb-2"
+                        data-testid="plan-ai-disabled-note"
+                      >
+                        {AI_DISABLED_MESSAGE}
+                      </p>
+                    )}
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      {plan.features.map((f) => (
+                        <li key={f} className="flex items-center gap-2">
+                          <Zap className="h-3 w-3 text-primary shrink-0" />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+                ))}
+              </div>
+            )}
             {/* Przypis poza przyciskami kart: nie trafia do ich nazwy dostępnej. */}
             <PlanPriceFootnote />
             <LegalAcceptanceFields

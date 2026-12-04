@@ -19,14 +19,13 @@ import {
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
+import { dashboardPathWithPlan } from "@/lib/registration-plan";
 import type { Plan } from "../_hooks/use-registration";
 
 interface StepConfirmationProps {
   email: string;
   selectedPlan: string | null;
   selectedPlanData: Plan | undefined;
-  /** Konto powstało, ale salon nie (np. brak akceptacji dokumentów); pusty = brak błędu. */
-  salonSetupError?: string;
   onNavigateToDashboard: () => void;
   onSetError: (error: string) => void;
 }
@@ -35,7 +34,6 @@ export function StepConfirmation({
   email,
   selectedPlan,
   selectedPlanData,
-  salonSetupError = "",
   onNavigateToDashboard,
   onSetError,
 }: StepConfirmationProps) {
@@ -56,15 +54,6 @@ export function StepConfirmation({
             aktywować konto.
           </p>
         </div>
-
-        {salonSetupError && (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive"
-          >
-            {salonSetupError}
-          </div>
-        )}
 
         {selectedPlanData && (
           <div className="rounded-lg border border-border p-4 text-center">
@@ -110,7 +99,8 @@ export function StepConfirmation({
               try {
                 await sendVerificationEmail({
                   email,
-                  callbackURL: "/dashboard",
+                  // Ten sam adres co przy rejestracji: plan nie ginie przy ponownej wysyłce.
+                  callbackURL: dashboardPathWithPlan(selectedPlan),
                 });
                 onSetError("");
               } catch {

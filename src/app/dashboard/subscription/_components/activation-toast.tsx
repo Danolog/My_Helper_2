@@ -19,18 +19,18 @@ export function ActivationToast() {
     if (upgraded === "true") {
       // Bez obietnicy funkcji AI: o dostępie do AI decyduje serwer (aiAvailable), nie plan.
       toast.success("Plan zmieniony na Pro!", {
-        description: "Twoj plan zostal pomyslnie zmieniony.",
+        description: "Twój plan został pomyślnie zmieniony.",
       });
       window.history.replaceState(null, "", "/dashboard/subscription");
     } else if (activated === "true") {
       toast.success("Subskrypcja aktywowana!", {
-        description: "Twoj plan zostal pomyslnie aktywowany.",
+        description: "Twój plan został pomyślnie aktywowany.",
       });
       window.history.replaceState(null, "", "/dashboard/subscription");
     } else if (downgraded === "true") {
-      toast.success("Obnizenie planu zaplanowane!", {
+      toast.success("Obniżenie planu zaplanowane!", {
         description:
-          "Plan zostanie zmieniony na Basic po zakonczeniu biezacego okresu rozliczeniowego.",
+          "Plan zostanie zmieniony na Basic po zakończeniu bieżącego okresu rozliczeniowego.",
       });
       window.history.replaceState(null, "", "/dashboard/subscription");
     }

@@ -127,7 +127,7 @@ export function CurrentPlanCard({
           <div className="flex items-start gap-3 p-3 rounded-lg border">
             <CalendarDays className="h-5 w-5 text-muted-foreground mt-0.5" />
             <div>
-              <p className="text-sm font-medium">Poczatek okresu</p>
+              <p className="text-sm font-medium">Początek okresu</p>
               <p className="text-sm text-muted-foreground">
                 {formatDate(subscription.currentPeriodStart)}
               </p>
@@ -152,7 +152,7 @@ export function CurrentPlanCard({
             <div>
               <p className="text-sm font-medium">
                 {subscription.status === "trialing"
-                  ? "Cena po okresie probnym"
+                  ? "Cena po okresie próbnym"
                   : "Kwota"}
               </p>
               <p className="text-sm text-muted-foreground">
@@ -192,7 +192,7 @@ export function CurrentPlanCard({
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                Zalegla platnosc
+                Zaległa płatność
               </p>
               <p className="text-sm text-amber-600 dark:text-amber-300">
                 {pastDueNoticeText(access, purchaseBlockedUntil)}
@@ -282,16 +282,16 @@ function PendingDowngradeNotice({
       <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
       <div className="flex-1">
         <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-          Zaplanowane obnizenie planu
+          Zaplanowane obniżenie planu
         </p>
         <p className="text-sm text-amber-600 dark:text-amber-300">
-          Twoj plan zostanie zmieniony na{" "}
+          Twój plan zostanie zmieniony na{" "}
           <span className="font-semibold">{scheduledPlan.name}</span>{" "}
           (<PlanPriceHeadline price={scheduledPlan.priceMonthly} />)
           {subscription.scheduledChangeAt
             ? ` dnia ${formatDate(subscription.scheduledChangeAt)}`
-            : " po zakonczeniu biezacego okresu rozliczeniowego"}
-          . Do tego czasu zachowujesz pelny dostep do funkcji Pro.
+            : " po zakończeniu bieżącego okresu rozliczeniowego"}
+          . Do tego czasu zachowujesz pełny dostęp do funkcji Pro.
         </p>
         <div className="mt-3">
           <AlertDialog>
@@ -307,25 +307,25 @@ function PendingDowngradeNotice({
                 ) : (
                   <XCircle className="h-3 w-3 mr-2" />
                 )}
-                Anuluj obnizenie planu
+                Anuluj obniżenie planu
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>
-                  Anulowac obnizenie planu?
+                  Anulować obniżenie planu?
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Twoj plan Pro pozostanie aktywny bez zmian. Zaplanowane
-                  obnizenie do planu {scheduledPlan.name} zostanie anulowane.
+                  Twój plan Pro pozostanie aktywny bez zmian. Zaplanowane
+                  obniżenie do planu {scheduledPlan.name} zostanie anulowane.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>
-                  Nie, zachowaj obnizenie
+                  Nie, zachowaj obniżenie
                 </AlertDialogCancel>
                 <AlertDialogAction onClick={onCancelDowngrade}>
-                  Tak, anuluj obnizenie
+                  Tak, anuluj obniżenie
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

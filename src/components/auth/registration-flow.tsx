@@ -1,6 +1,7 @@
 "use client"
 
 import type { LegalAcceptanceForm } from "@/lib/legal/documents"
+import { dashboardPathWithPlan } from "@/lib/registration-plan"
 import { StepAccountDetails } from "./_components/StepAccountDetails"
 import { StepConfirmation } from "./_components/StepConfirmation"
 import { StepPlanSelection } from "./_components/StepPlanSelection"
@@ -8,7 +9,7 @@ import { useRegistration } from "./_hooks/use-registration"
 
 interface RegistrationFlowProps {
   preselectedPlan: string | null
-  /** Pola akceptacji regulaminu i DPA; bez wartości stan z rejestru dokumentów. */
+  /** Dokumenty akceptowane przy zakładaniu salonu; bez wartości stan z rejestru dokumentów. */
   legalForm?: LegalAcceptanceForm | null
   /** Stan wyłącznika `AI_IN_PLAN` z serwera; steruje zastrzeżeniem o AI na karcie Pro. */
   aiInPlanOpen?: boolean | undefined
@@ -41,11 +42,7 @@ export function RegistrationFlow({
     fieldErrors,
     isPending,
     showVerificationMessage,
-    salonSetupError,
     legalForm,
-    legalChecks,
-    setLegalChecks,
-    legalAcceptanceComplete,
     wasRecovered,
     clearSavedForm,
     handleSelectPlan,
@@ -64,9 +61,8 @@ export function RegistrationFlow({
         email={email}
         selectedPlan={selectedPlan}
         selectedPlanData={selectedPlanData}
-        salonSetupError={salonSetupError}
         onNavigateToDashboard={() => {
-          router.replace("/dashboard")
+          router.replace(dashboardPathWithPlan(selectedPlan))
           router.refresh()
         }}
         onSetError={setError}
@@ -105,9 +101,6 @@ export function RegistrationFlow({
       isPending={isPending}
       wasRecovered={wasRecovered}
       legalForm={legalForm}
-      legalChecks={legalChecks}
-      legalAcceptanceComplete={legalAcceptanceComplete}
-      onLegalChecksChange={setLegalChecks}
       onNameChange={setName}
       onEmailChange={setEmail}
       onPasswordChange={setPassword}

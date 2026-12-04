@@ -46,9 +46,9 @@ const UNTIL = "2026-12-19T12:00:00.000Z";
 const REAL_ID = "sub_1Real";
 const SIM_ID = "sim_sub_1";
 
-const BLOCKED_TEXT = "Nowy zakup bedzie mozliwy po 19 grudnia 2026.";
-const NEW_PURCHASE_AFTER_TEXT = "Nowy zakup bedzie mozliwy po tym terminie.";
-const CONTACT_SUPPORT_TEXT = "W sprawie zaleglej platnosci skontaktuj sie z obsluga.";
+const BLOCKED_TEXT = "Nowy zakup będzie możliwy po 19 grudnia 2026.";
+const NEW_PURCHASE_AFTER_TEXT = "Nowy zakup będzie możliwy po tym terminie.";
+const CONTACT_SUPPORT_TEXT = "W sprawie zaległej płatności skontaktuj się z obsługą.";
 
 const PLAN: PlanData = {
   id: "plan-pro",
@@ -142,7 +142,7 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     expect(screen.getByText(BLOCKED_TEXT)).toBeInTheDocument();
     expect(
       screen.getByText(
-        `Anulowano: 10 listopada 2026. Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT}`,
+        `Anulowano: 10 listopada 2026. Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT}`,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Mozesz w kazdej chwili/)).toBeNull();
@@ -155,7 +155,7 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     expect(screen.queryByText(BLOCKED_TEXT)).toBeNull();
     expect(
       screen.getByText(
-        "Anulowano: 10 listopada 2026. Dostep do funkcji planu jest aktywny do 19 grudnia 2026. Mozesz w kazdej chwili ponownie aktywowac plan.",
+        "Anulowano: 10 listopada 2026. Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. Możesz w każdej chwili ponownie aktywować plan.",
       ),
     ).toBeInTheDocument();
   });
@@ -171,7 +171,7 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     renderCard(subscription({ currentPeriodEnd: "2026-11-01T12:00:00.000Z" }), access(READ_ONLY), null);
 
     expect(reactivateLink()).toHaveAttribute("href", "/pricing");
-    expect(screen.queryByText(/Nowy zakup bedzie mozliwy/)).toBeNull();
+    expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
   });
 
   it("past_due z pełnym dostępem, prawdziwą subskrypcją Stripe i terminem odmowy z serwera: termin nowego zakupu, bez linku, komunikat z instrukcją", () => {
@@ -185,7 +185,7 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     expect(screen.getByText(BLOCKED_TEXT)).toBeInTheDocument();
     expect(
       screen.getByText(
-        `Ostatnia platnosc nie powiodla sie. Dostep do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT} ${CONTACT_SUPPORT_TEXT}`,
+        `Ostatnia płatność nie powiodła się. Dostęp do funkcji planu jest aktywny do 19 grudnia 2026. ${NEW_PURCHASE_AFTER_TEXT} ${CONTACT_SUPPORT_TEXT}`,
       ),
     ).toBeInTheDocument();
   });
@@ -198,9 +198,9 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     );
 
     expect(reactivateLink()).toBeNull();
-    expect(screen.queryByText(/Nowy zakup bedzie mozliwy/)).toBeNull();
+    expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
     expect(
-      screen.getByText(`Ostatnia platnosc nie powiodla sie. ${CONTACT_SUPPORT_TEXT}`),
+      screen.getByText(`Ostatnia płatność nie powiodła się. ${CONTACT_SUPPORT_TEXT}`),
     ).toBeInTheDocument();
   });
 });
@@ -210,12 +210,12 @@ describe("karta planu: dialog anulowania", () => {
     const user = userEvent.setup();
     renderCard(subscription({ status: "active", canceledAt: null }), access({ state: "active" }), null);
 
-    expect(screen.queryByText(/Nowy zakup bedzie mozliwy/)).toBeNull();
+    expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
     await user.click(screen.getByRole("button", { name: /Anuluj subskrypcję/ }));
 
     expect(
       await screen.findByText(
-        "Zachowasz dostep do wszystkich funkcji planu Pro do konca biezacego okresu rozliczeniowego (19 grudnia 2026). Po tym terminie subskrypcja nie zostanie odnowiona.",
+        "Zachowasz dostęp do wszystkich funkcji planu Pro do końca bieżącego okresu rozliczeniowego (19 grudnia 2026). Po tym terminie subskrypcja nie zostanie odnowiona.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(NEW_PURCHASE_AFTER_TEXT)).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe("karta planu: dialog anulowania", () => {
     await user.click(screen.getByRole("button", { name: /Anuluj subskrypcję/ }));
 
     expect(
-      await screen.findByText("Mozesz ponownie aktywowac subskrypcje w dowolnym momencie."),
+      await screen.findByText("Możesz ponownie aktywować subskrypcję w dowolnym momencie."),
     ).toBeInTheDocument();
     expect(screen.queryByText(NEW_PURCHASE_AFTER_TEXT)).toBeNull();
   });
@@ -249,7 +249,7 @@ describe("karta planu: dialog anulowania", () => {
     await user.click(screen.getByRole("button", { name: /Anuluj subskrypcję/ }));
 
     expect(await screen.findByText("Subskrypcja nie zostanie odnowiona.")).toBeInTheDocument();
-    expect(screen.queryByText(/Zachowasz dostep/)).toBeNull();
+    expect(screen.queryByText(/Zachowasz dostęp/)).toBeNull();
   });
 
   it("trialing: brak przycisku „Anuluj subskrypcję”", () => {
@@ -285,19 +285,19 @@ describe("karta planu: nagłówek listy funkcji", () => {
 
 // Daty z formatDate, liczone przy imporcie pliku w strefie przypiętej wyżej (Europe/Warsaw), tej samej, w której renderuje się karta.
 const CANCELED_AT_TEXT = `Anulowano: ${formatDate("2026-11-10T12:00:00.000Z")}.`;
-const ACCESS_UNTIL_TEXT = `Dostep do funkcji planu jest aktywny do ${formatDate(UNTIL)}.`;
-const BLOCKED_UNTIL_TEXT = `Nowy zakup bedzie mozliwy po ${formatDate(UNTIL)}.`;
-const CANCELED_REACTIVATE_NOTICE = `${CANCELED_AT_TEXT} ${ACCESS_UNTIL_TEXT} Mozesz w kazdej chwili ponownie aktywowac plan.`;
+const ACCESS_UNTIL_TEXT = `Dostęp do funkcji planu jest aktywny do ${formatDate(UNTIL)}.`;
+const BLOCKED_UNTIL_TEXT = `Nowy zakup będzie możliwy po ${formatDate(UNTIL)}.`;
+const CANCELED_REACTIVATE_NOTICE = `${CANCELED_AT_TEXT} ${ACCESS_UNTIL_TEXT} Możesz w każdej chwili ponownie aktywować plan.`;
 
 describe("karta planu: termin odmowy nowego zakupu wyłącznie z właściwości purchaseBlockedUntil", () => {
-  it("termin ustawiony przy identyfikatorze sim_: widoczny tekst „Nowy zakup bedzie mozliwy po <data>.”, bez linku „Aktywuj ponownie”", () => {
+  it("termin ustawiony przy identyfikatorze sim_: widoczny tekst „Nowy zakup będzie możliwy po <data>.”, bez linku „Aktywuj ponownie”", () => {
     renderCard(subscription({ stripeSubscriptionId: SIM_ID }), access({}), UNTIL);
 
     expect(screen.getByText(BLOCKED_UNTIL_TEXT)).toBeInTheDocument();
     expect(reactivateLink()).toBeNull();
   });
 
-  it("termin ustawiony przy dostępie tylko do odczytu bez terminu dostępu: widoczny tekst „Nowy zakup bedzie mozliwy po <data>.”, bez linku „Aktywuj ponownie”", () => {
+  it("termin ustawiony przy dostępie tylko do odczytu bez terminu dostępu: widoczny tekst „Nowy zakup będzie możliwy po <data>.”, bez linku „Aktywuj ponownie”", () => {
     renderCard(subscription({}), access(READ_ONLY), UNTIL);
 
     expect(screen.getByText(BLOCKED_UNTIL_TEXT)).toBeInTheDocument();
@@ -308,7 +308,7 @@ describe("karta planu: termin odmowy nowego zakupu wyłącznie z właściwości 
     renderCard(subscription({}), access({}), null);
 
     expect(reactivateLink()).toHaveAttribute("href", "/pricing");
-    expect(screen.queryByText(/Nowy zakup bedzie mozliwy/)).toBeNull();
+    expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
   });
 
   it("komunikat anulowanej subskrypcji przy terminie ustawionym i identyfikatorze sim_: kończy się zdaniem o nowym zakupie po terminie", () => {
@@ -335,7 +335,7 @@ describe("karta planu: termin odmowy nowego zakupu wyłącznie z właściwości 
 
     expect(
       screen.getByText(
-        `Ostatnia platnosc nie powiodla sie. ${ACCESS_UNTIL_TEXT} ${NEW_PURCHASE_AFTER_TEXT} ${CONTACT_SUPPORT_TEXT}`,
+        `Ostatnia płatność nie powiodła się. ${ACCESS_UNTIL_TEXT} ${NEW_PURCHASE_AFTER_TEXT} ${CONTACT_SUPPORT_TEXT}`,
       ),
     ).toBeInTheDocument();
   });
@@ -348,7 +348,7 @@ describe("karta planu: termin odmowy nowego zakupu wyłącznie z właściwości 
     );
 
     expect(
-      screen.getByText(`Ostatnia platnosc nie powiodla sie. ${ACCESS_UNTIL_TEXT} ${CONTACT_SUPPORT_TEXT}`),
+      screen.getByText(`Ostatnia płatność nie powiodła się. ${ACCESS_UNTIL_TEXT} ${CONTACT_SUPPORT_TEXT}`),
     ).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(NEW_PURCHASE_AFTER_TEXT))).toBeNull();
   });
