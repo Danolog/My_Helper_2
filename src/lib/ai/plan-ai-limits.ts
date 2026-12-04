@@ -46,6 +46,17 @@ export function aiTierMeets(tier: AITier, required: RequiredAITier): boolean {
   return TIER_RANK[tier] >= TIER_RANK[required];
 }
 
+/** Poziom AI potrzebny rekomendacjom (trasy `/api/ai/business/*` są za `requireProPlan`). */
+export const AI_RECOMMENDATIONS_TIER: RequiredAITier = "full";
+
+/**
+ * Jedno źródło warunku pokazania rekomendacji AI (dzienne i tygodniowe):
+ * używa go pulpit „Dziś” i strona /dashboard/ai-recommendations.
+ */
+export function canShowAiRecommendations(tier: AITier): boolean {
+  return aiTierMeets(tier, AI_RECOMMENDATIONS_TIER);
+}
+
 /**
  * Tanie funkcje AI dostępne w planie Basic i liczone do miesięcznego limitu
  * wywołań. Wartości to dokładnie stałe `AI_FEATURE` tras, które je realizują

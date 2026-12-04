@@ -23,6 +23,7 @@ import { PageSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { markFirstStepsDone, useSalonSetup } from "@/hooks/use-salon-setup";
 import { useSubscription } from "@/hooks/use-subscription";
+import { canShowAiRecommendations } from "@/lib/ai/plan-ai-limits";
 import { useSession } from "@/lib/auth-client";
 import { computeFirstSteps } from "@/lib/dashboard-first-steps";
 
@@ -234,8 +235,8 @@ export default function DashboardPage() {
       <DashboardDepositsPending />
 
       {/* Rekomendacje AI to funkcja pełnego AI (trasy za requireProPlan): tylko przy aiTier full z serwera */}
-      {aiTier === "full" && <DailyRecommendations />}
-      {aiTier === "full" && <WeeklyRecommendations />}
+      {canShowAiRecommendations(aiTier) && <DailyRecommendations />}
+      {canShowAiRecommendations(aiTier) && <WeeklyRecommendations />}
 
       {!staffView && (
         <DashboardEmployeesToday stats={stats} statsLoading={statsLoading} statsError={statsError} />
