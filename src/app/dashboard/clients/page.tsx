@@ -116,7 +116,8 @@ function ClientsPageInner() {
           clientWasRecovered={clientWasRecovered}
           onRestore={handleRestoreClientForm}
           onDismissRecovery={clearClientSavedForm}
-          onSave={handleSaveClient}
+          onSave={() => void handleSaveClient()}
+          onSaveAndNext={() => handleSaveClient({ keepOpen: true })}
           onCancel={() => {
             resetForm();
             setDialogOpen(false);

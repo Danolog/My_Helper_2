@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { useFormRecovery } from "@/hooks/use-form-recovery";
@@ -81,7 +81,12 @@ export interface UseClientsDataReturn {
 
   // Actions
   resetForm: () => void;
-  handleSaveClient: () => Promise<void>;
+  /**
+   * Zapisuje klienta. `keepOpen` (przycisk „Zapisz i dodaj następną”):
+   * po udanym zapisie formularz jest czyszczony, ale dialog zostaje otwarty.
+   * Zwraca true tylko przy udanym zapisie.
+   */
+  handleSaveClient: (options?: { keepOpen?: boolean }) => Promise<boolean>;
   retryFetch: () => Promise<void>;
 }
 
@@ -102,6 +107,9 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Blokada synchroniczna: dwa szybkie kliknięcia przed ponownym renderem
+  // (zanim `saving` wyłączy przycisk) nie mogą wysłać dwóch POST-ów.
+  const savingRef = useRef(false);
 
   // Search state (initialized from URL)
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
@@ -349,12 +357,17 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
 
   // ─── Save handler ─────────────────────────────────────────────
 
-  const handleSaveClient = useCallback(async () => {
+  const handleSaveClient = useCallback(async (
+    options?: { keepOpen?: boolean },
+  ): Promise<boolean> => {
+    if (savingRef.current) return false;
     if (!validateClientForm()) {
       toast.error("Popraw zaznaczone pola formularza");
-      return;
+      return false;
     }
 
+    const keepOpen = options?.keepOpen === true;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await mutationFetch("/api/clients", {
@@ -373,17 +386,21 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
       const data = await res.json();
 
       if (data.success) {
+        const fullName = `${formFirstName.trim()} ${formLastName.trim()}`;
         toast.success(
-          `Klient "${formFirstName.trim()} ${formLastName.trim()}" został dodany`
+          keepOpen
+            ? `Zapisano: ${fullName}. Wpisz następną klientkę.`
+            : `Klient "${fullName}" został dodany`
         );
         clearClientSavedForm();
         resetForm();
-        setDialogOpen(false);
+        if (!keepOpen) setDialogOpen(false);
         await fetchClients();
         notifyClientsChanged();
-      } else {
-        toast.error(data.error || "Nie udało się dodać klienta");
+        return true;
       }
+      toast.error(data.error || "Nie udało się dodać klienta");
+      return false;
     } catch (error) {
       const errInfo = getNetworkErrorMessage(error);
       toast.error(errInfo.isNetwork
@@ -391,10 +408,12 @@ export function useClientsData(salonId: string | null): UseClientsDataReturn {
         : "Błąd podczas zapisywania klienta", {
         action: {
           label: "Spróbuj ponownie",
-          onClick: () => handleSaveClient(),
+          onClick: () => void handleSaveClient(options),
         },
       });
+      return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [
