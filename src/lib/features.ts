@@ -304,13 +304,6 @@ export function isDepositEnabled(): boolean {
   return false;
 }
 
-/*
- * Flaga importu listy klientek (`isClientImportEnabled`) żyje w module
- * serwerowym `src/lib/server/client-import-flag.ts`: czyta zmienną serwera
- * i nie może trafić do kodu przeglądarki, a ten plik importują komponenty
- * klienckie. Interfejs czyta ją przez `useClientImportEnabled()`.
- */
-
 /** Kod błędu i komunikat, gdy zadatek jest wyłączony (`isDepositEnabled()`). */
 export const DEPOSITS_DISABLED_CODE = "DEPOSITS_DISABLED";
 export const DEPOSITS_DISABLED_MESSAGE =

@@ -26,7 +26,9 @@ import {
   promotions,
   promoCodes,
   salonSubscriptions,
+  legalAcceptances,
 } from "../src/lib/schema";
+import { LEGAL_DOCUMENTS } from "../src/lib/legal/documents";
 import {
   checkSeedClientOptions,
   checkSeedServerIdentity,
@@ -58,6 +60,8 @@ const db = drizzle(sql);
 const OWNER_USER_ID = "test-owner-user-id-00001";
 const CLIENT_USER_ID = "test-client-user-id-00001";
 const SALON_ID = "00000000-0000-4000-8000-000000000001";
+// Wpis akceptacji DPA salonu testowego (krok 3a).
+const SEED_DPA_ACCEPTANCE_ID = "00000000-0000-4000-8000-da0000000001";
 // Krótki adres salonu testowego `/s/beauty-studio-demo` (E2E: tests/client-portal/salon-short-link.spec.ts).
 const SALON_SLUG = "beauty-studio-demo";
 // Drugi właściciel i jego salon w stanie „okres próbny zakończony” (tylko odczyt).
@@ -264,6 +268,26 @@ async function seed() {
     });
 
   console.log("[seed-test] Created salon: Beauty Studio Demo");
+
+  // 3a. Akceptacja umowy powierzenia (DPA) salonu testowego. Bez niej trasy importu
+  // klientek odpowiadają 403 DPA_REQUIRED (`hasDpaAcceptance`), a E2E importu
+  // (tests/mobile/client-import.spec.ts) widziałby tylko „Napisz do nas”. Produkcja
+  // zapisuje ten wiersz przy zakładaniu salonu; seed tworzy salon wprost, więc dopisuje
+  // go sam. Stałe id + DO NOTHING: seed idempotentny (tabela jest tylko do dopisywania,
+  // bez UPDATE). Tylko salon testowy — salon po okresie próbnym zostaje bez DPA.
+  await db
+    .insert(legalAcceptances)
+    .values({
+      id: SEED_DPA_ACCEPTANCE_ID,
+      salonId: SALON_ID,
+      userId: OWNER_USER_ID,
+      document: "dpa",
+      version: LEGAL_DOCUMENTS.dpa.version ?? "seed",
+      source: "create_salon",
+    })
+    .onConflictDoNothing({ target: legalAcceptances.id });
+
+  console.log("[seed-test] Ensured DPA acceptance for test salon");
 
   // 4. Create employee linked to owner user
   const employeeData = [
