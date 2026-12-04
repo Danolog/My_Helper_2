@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { useRef, useState } from "react";
 import { FormRecoveryBanner } from "@/components/form-recovery-banner";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +43,11 @@ interface ClientFormProps {
 
   // Actions
   onSave: () => void;
+  /**
+   * „Zapisz i dodaj następną”: zapis bez zamykania dialogu. Zwraca true
+   * po udanym zapisie (formularz wyczyszczony), wtedy fokus wraca na imię.
+   */
+  onSaveAndNext?: () => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -65,8 +71,28 @@ export function ClientForm({
   onRestore,
   onDismissRecovery,
   onSave,
+  onSaveAndNext,
   onCancel,
 }: ClientFormProps) {
+  const firstNameRef = useRef<HTMLInputElement>(null);
+  // Blokada synchroniczna na wypadek dwóch kliknięć przed ponownym
+  // renderem, zanim `saving` z rodzica wyłączy przycisk.
+  const saveAndNextPendingRef = useRef(false);
+  const [saveAndNextPending, setSaveAndNextPending] = useState(false);
+
+  const handleSaveAndNext = async () => {
+    if (!onSaveAndNext || saving || saveAndNextPendingRef.current) return;
+    saveAndNextPendingRef.current = true;
+    setSaveAndNextPending(true);
+    try {
+      const saved = await onSaveAndNext();
+      if (saved) firstNameRef.current?.focus();
+    } finally {
+      saveAndNextPendingRef.current = false;
+      setSaveAndNextPending(false);
+    }
+  };
+
   return (
     <Dialog open={dialogOpen} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
@@ -93,6 +119,7 @@ export function ClientForm({
             <div className="grid gap-2">
               <Label htmlFor="client-first-name">Imię *</Label>
               <Input
+                ref={firstNameRef}
                 id="client-first-name"
                 placeholder="np. Jan"
                 value={formFirstName}
@@ -194,15 +221,27 @@ export function ClientForm({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" onClick={onCancel} className="min-h-11">
             Anuluj
           </Button>
+          {onSaveAndNext && (
+            <Button
+              variant="secondary"
+              onClick={() => void handleSaveAndNext()}
+              disabled={saving || saveAndNextPending}
+              className="min-h-11"
+              data-testid="save-and-next-client-btn"
+            >
+              {saveAndNextPending ? "Zapisywanie..." : "Zapisz i dodaj następną"}
+            </Button>
+          )}
           <Button
-            onClick={onSave}
-            disabled={saving}
+            onClick={() => onSave()}
+            disabled={saving || saveAndNextPending}
+            className="min-h-11"
             data-testid="save-client-btn"
           >
-            {saving ? "Zapisywanie..." : "Zapisz klienta"}
+            {saving && !saveAndNextPending ? "Zapisywanie..." : "Zapisz klienta"}
           </Button>
         </DialogFooter>
       </DialogContent>
