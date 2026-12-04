@@ -7,6 +7,8 @@ export interface UserSalon {
   name: string;
   address: string | null;
   phone: string | null;
+  /** Końcówka publicznego adresu wizytówki (`/s/<slug>`); null, gdy salon jej nie ma. */
+  slug?: string | null;
 }
 
 export interface TodayAppointment {

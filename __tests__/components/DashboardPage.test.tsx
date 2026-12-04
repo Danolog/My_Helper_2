@@ -182,4 +182,23 @@ describe("DashboardPage — ekran „Dziś”", () => {
     await waitFor(() => expect(window.localStorage.getItem(`myhelper:first-steps-done:${SALON_ID}`)).toBe("1"));
     expect(screen.queryByTestId("first-steps")).toBeNull();
   });
+
+  it("właścicielka: kafelek „Twoja wizytówka” z linkiem salonu", async () => {
+    fetchMock.mockImplementation((url: string) =>
+      url === "/api/salons/mine"
+        ? jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia" } })
+        : mockApi({ status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) })(url),
+    );
+    render(<DashboardPage />);
+
+    expect(await screen.findByTestId("dashboard-booking-card-url")).toHaveValue(`${window.location.origin}/s/pracownia`);
+  });
+
+  it("personel (403 ze statystyk): bez kafelka wizytówki", async () => {
+    fetchMock.mockImplementation(mockApi({ status: 403 }));
+    render(<DashboardPage />);
+
+    await screen.findByTestId("staff-today");
+    expect(screen.queryByTestId("dashboard-booking-card")).toBeNull();
+  });
 });
