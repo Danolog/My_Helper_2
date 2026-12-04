@@ -304,22 +304,12 @@ export function isDepositEnabled(): boolean {
   return false;
 }
 
-/**
- * Czy ekran importu listy klientek („Przeprowadzka salonu”, spec 2026-12-04)
- * jest dostępny. Na razie zwraca false: przycisk „Przenieś klientki”
- * w kartotece się nie renderuje, a strona `/dashboard/clients/import` pokazuje
- * `MODULE_DISABLED_MESSAGE`. Włączenie dopiero po scaleniu PR-0…PR-7
- * (podgląd, oświadczenia, zapis i cofnięcie na serwerze), potwierdzeniu
- * kryterium 19 (portal) i zgodzie na migrację — spec sekcja 16. Flagę czytają
- * też trasy importu (`POST /api/clients/import`, `GET /api/clients/import/keys`,
- * `GET /api/clients/imports`, `DELETE /api/clients/imports/[id]`) przez
- * `clientImportDisabledResponse()` z `src/lib/server/frozen-guard.ts`: przy
- * false odpowiadają 404 `MODULE_DISABLED`, zanim sprawdzą sesję. Po włączeniu
- * dalej sprawdzają rolę, tryb tylko do odczytu i umowę powierzenia.
+/*
+ * Flaga importu listy klientek (`isClientImportEnabled`) żyje w module
+ * serwerowym `src/lib/server/client-import-flag.ts`: czyta zmienną serwera
+ * i nie może trafić do kodu przeglądarki, a ten plik importują komponenty
+ * klienckie. Interfejs czyta ją przez `useClientImportEnabled()`.
  */
-export function isClientImportEnabled(): boolean {
-  return false;
-}
 
 /** Kod błędu i komunikat, gdy zadatek jest wyłączony (`isDepositEnabled()`). */
 export const DEPOSITS_DISABLED_CODE = "DEPOSITS_DISABLED";

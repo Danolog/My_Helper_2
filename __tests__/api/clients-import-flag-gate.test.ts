@@ -43,10 +43,7 @@ const h = vi.hoisted(() => {
   };
 });
 
-vi.mock("@/lib/features", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/features")>();
-  return { ...actual, isClientImportEnabled: () => h.flag.enabled };
-});
+vi.mock("@/lib/server/client-import-flag", () => ({ isClientImportEnabled: () => h.flag.enabled }));
 vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue(new Headers()) }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: h.getSession } } }));
 vi.mock("@/lib/salon-context", () => ({ requireSalonStaff: h.requireSalonStaff }));

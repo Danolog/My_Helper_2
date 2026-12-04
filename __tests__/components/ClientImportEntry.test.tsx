@@ -1,18 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import type { SalonRole } from "@/lib/salon-context";
 
 /**
  * Wejście do importu klientek (PR-6): tylko właścicielka i tylko przy
- * włączonej fladze `isClientImportEnabled()`, która domyślnie jest wyłączona.
+ * włączonej fladze importu. Flagę liczy serwer (`isClientImportEnabled()`
+ * z `src/lib/server/client-import-flag.ts`, testy w
+ * `__tests__/lib/client-import-flag.test.ts`) i podaje ją przez
+ * `ClientImportFlagProvider` — tu sterujemy wartością providera.
  */
-const flag = vi.hoisted(() => ({ enabled: false }));
-
-vi.mock("@/lib/features", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/features")>();
-  return { ...actual, isClientImportEnabled: () => flag.enabled };
-});
+const flag = { enabled: false };
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/clients/import" }));
 
@@ -20,7 +19,11 @@ const { ClientImportEntry } = await import("@/app/dashboard/clients/_components/
 const { default: ClientImportPage } = await import("@/app/dashboard/clients/import/page");
 
 function renderAs(role: SalonRole, ui: React.ReactNode) {
-  return render(<RoleProvider role={role}>{ui}</RoleProvider>);
+  return render(
+    <RoleProvider role={role}>
+      <ClientImportFlagProvider enabled={flag.enabled}>{ui}</ClientImportFlagProvider>
+    </RoleProvider>
+  );
 }
 
 beforeEach(() => {
@@ -28,10 +31,19 @@ beforeEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("flaga importu", () => {
-  it("domyślnie wyłączona", async () => {
-    const actual = await vi.importActual<typeof import("@/lib/features")>("@/lib/features");
-    expect(actual.isClientImportEnabled()).toBe(false);
+describe("flaga importu w interfejsie", () => {
+  it("bez providera flaga jest wyłączona: brak przycisku i komunikat na stronie", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <RoleProvider role="owner">
+        <ClientImportEntry />
+        <ClientImportPage />
+      </RoleProvider>
+    );
+    expect(screen.queryByTestId("client-import-entry")).not.toBeInTheDocument();
+    expect(screen.getByTestId("client-import-disabled")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

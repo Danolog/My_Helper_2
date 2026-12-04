@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
 import { DashboardReadOnlyBanner } from "@/components/dashboard/dashboard-trial-banner";
@@ -12,6 +13,7 @@ import { DemoSalonBanner } from "@/components/demo-salon-banner";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { DEFAULT_MODULES, clientHomePath, isAIInPlanOpen } from "@/lib/features";
 import { getSalonContext } from "@/lib/salon-context";
+import { isClientImportEnabled } from "@/lib/server/client-import-flag";
 import { getSalonModules } from "@/lib/server/modules";
 import { requireDashboardAccess } from "@/lib/session";
 
@@ -54,24 +56,29 @@ export default async function DashboardLayout({
   // widziec moduly SWOJEGO salonu. Brak salonu = domyślny chudy interfejs.
   const ctx = await getSalonContext();
   const modules = ctx ? await getSalonModules(ctx.salonId) : DEFAULT_MODULES;
+  // Flaga importu klientek liczona na serwerze (czyta zmienną serwera, która
+  // nie może trafić do przeglądarki); interfejs dostaje tylko true/false.
+  const clientImportEnabled = isClientImportEnabled();
 
   return (
     <RoleProvider role={role ?? "owner"}>
       <ModulesProvider modules={modules}>
-        <div className="flex min-h-screen">
-          <DashboardSidebar />
-          <div className="flex-1 flex flex-col overflow-auto pb-20 md:pb-0">
-            <DashboardMobileHeader />
-            {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
-            {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
-            {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
-            {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
-            <DashboardBreadcrumbs />
-            {children}
+        <ClientImportFlagProvider enabled={clientImportEnabled}>
+          <div className="flex min-h-screen">
+            <DashboardSidebar />
+            <div className="flex-1 flex flex-col overflow-auto pb-20 md:pb-0">
+              <DashboardMobileHeader />
+              {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
+              {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
+              {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
+              {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
+              <DashboardBreadcrumbs />
+              {children}
+            </div>
+            <DashboardBottomNav />
+            <CommandPalette />
           </div>
-          <DashboardBottomNav />
-          <CommandPalette />
-        </div>
+        </ClientImportFlagProvider>
       </ModulesProvider>
     </RoleProvider>
   );
