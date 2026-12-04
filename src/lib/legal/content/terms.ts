@@ -35,7 +35,7 @@ Usługę MyHelper świadczy AMD Dariusz Gradzik, przedsiębiorca wpisany do Cent
 ## 3. Co to jest MyHelper
 
 MyHelper to aplikacja internetowa:
-- **dla salonów:** kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online, powiadomienia SMS dla klientów (obecnie niedostępne, pkt 12.4), zadatki BLIK na telefon salonu (obecnie niedostępne, pkt 8.2), opinie, galeria, podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących i raporty zaawansowane;
+- **dla salonów:** kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online, gotowe treści SMS do klientów, które salon wysyła ze swojego telefonu (pkt 17.2), powiadomienia SMS wysyłane przez MyHelper (obecnie niedostępne, pkt 12.4), zadatki BLIK na telefon salonu (obecnie niedostępne, pkt 8.2), opinie, galeria, podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących i raporty zaawansowane;
 - **dla klientów salonów:** wyszukanie salonu, rezerwacja wizyty (z kontem albo jako gość), podgląd i odwołanie wizyt w portalu klienta, ulubione salony, lista oczekujących, opinie.
 
 Zakres usługi to funkcje opisane powyżej oraz funkcje AI według planu salonu (pkt 12.4–12.9).
@@ -166,7 +166,7 @@ Nie wolno:
 ## 17. Dostępność i odpowiedzialność
 
 1. Dbamy o to, żeby Aplikacja działała bez przerw. Planowane przerwy techniczne zapowiadamy w Aplikacji albo e-mailem co najmniej 24 godziny wcześniej. Awarii nie da się zapowiedzieć.
-2. SMS-y wysyłamy przez zewnętrznego dostawcę. Nie odpowiadamy za opóźnienia po stronie operatorów telefonii.
+2. Aplikacja przygotowuje gotową treść SMS-a do klienta (potwierdzenie, przypomnienie, zmiana terminu albo odwołanie wizyty), a salon wysyła ją sam, ze swojego telefonu i jako jej nadawca. MyHelper takiego SMS-a nie wysyła i nie przechodzi on przez dostawcę SMS. Za jego wysłanie odpowiada salon. Treść może zawierać tylko imię klienta, termin wizyty, nazwę salonu oraz link do strony salonu albo link „Twoja wizyta” (pkt 8.1.4). Nie zawiera nazwy usługi, pracownika ani numeru BLIK. SMS-y wysyłane przez MyHelper (obecnie niedostępne, pkt 12.4) będą wychodzić przez zewnętrznego dostawcę. Nie odpowiadamy za opóźnienia po stronie operatorów telefonii.
 3. Nie jesteśmy stroną umów między klientem a salonem (usługa salonu, zadatek). Nie zwalnia nas to z odpowiedzialności za działanie samej Aplikacji.
 4. **Wobec konsumentów i przedsiębiorców na prawach konsumenta** odpowiadamy na zasadach ogólnych, bez ograniczeń.
 5. **Wobec pozostałych salonów** odpowiadamy za szkody z niewykonania lub nienależytego wykonania umowy do wyższej z dwóch kwot: łącznej kwoty opłat, które salon zapłacił nam w ciągu 12 miesięcy przed zdarzeniem, które wywołało szkodę, albo 500 zł. Ograniczenie nie dotyczy szkód wyrządzonych umyślnie ani z rażącego niedbalstwa.
