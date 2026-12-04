@@ -4,7 +4,19 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const TERMS_CONTENT = `Wersja: 02.12.2026 · obowiązuje od: 02.12.2026
+
+/*
+ * Data wersji i data wejścia w życie: data od Olivera i Darka.
+ * Wersja z nowym pkt 8.1.4 (link „Twoja wizyta”) nie ma jeszcze ustalonej daty,
+ * więc stałe trzymają daty poprzedniej wersji i zmiana nie jest gotowa do
+ * scalenia. Przy ustalaniu daty zmienić obie stałe oraz
+ * LEGAL_DOCUMENTS.terms.version w src/lib/legal/documents.ts. Wejście w życie
+ * najwcześniej 14 dni po zawiadomieniu (pkt 19.2).
+ */
+const TERMS_VERSION_DATE = "02.12.2026";
+const TERMS_EFFECTIVE_DATE = "02.12.2026";
+
+export const TERMS_CONTENT = `Wersja: ${TERMS_VERSION_DATE} · obowiązuje od: ${TERMS_EFFECTIVE_DATE}
 
 ## 1. Kim jesteśmy
 
@@ -66,7 +78,7 @@ Korzystanie z usług przez internet wiąże się z zagrożeniami. Uprzedzamy o t
 1. Rezerwujesz wizytę w konkretnym salonie. Umowę o usługę (np. zabieg, strzyżenie) zawierasz **z salonem, nie z MyHelper**. MyHelper udostępnia tylko narzędzie do rezerwacji. Dla klienta jest ono bezpłatne.
 2. Jako gość podajesz imię i nazwisko oraz numer telefonu. Gdy wysyłka SMS będzie dostępna (pkt 3), na ten numer dostaniesz SMS z potwierdzeniem. Po włączeniu zadatków (obecnie niedostępne, pkt 8.2) SMS będzie zawierał też dane wpłaty, jeśli salon wymaga zadatku.
 3. Podawaj tylko własny numer telefonu albo numer osoby, która się na to zgodziła.
-4. Wizytę odwołasz w portalu klienta albo kontaktując się z salonem.
+4. Wizytę odwołasz w portalu klienta, linkiem „Twoja wizyta” z SMS-a albo z ekranu po rezerwacji, albo kontaktując się z salonem. Link działa bez logowania przez 24 godziny po wizycie (najdłużej 90 dni od jego wydania) i przestaje działać po odwołaniu albo zakończeniu wizyty. Nie przekazuj go innym osobom: kto ma link, widzi termin i salon i może odwołać wizytę. Jeśli link trafił do kogoś innego, poproś salon o jego unieważnienie.
 5. Zapis na listę oczekujących zakłada Twoją kartotekę w tym salonie (Polityka prywatności, pkt 2). Powiadomienia SMS z listy oczekujących nie wychodzą między 21:00 a 8:00.
 
 ### 8.2. Zadatek BLIK na telefon salonu
