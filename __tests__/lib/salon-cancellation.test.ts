@@ -19,6 +19,14 @@ vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// Link „Twoja wizyta”: podgląd unieważnienia przy zmianie statusu (prawdziwy
+// moduł poza tą funkcją; przy wyłączonej fladze i tak bez zapytań).
+const visitLinkSpy = vi.hoisted(() => ({ revoke: vi.fn(async (..._a: unknown[]) => 0) }));
+vi.mock("@/lib/visit-link", async (orig) => ({
+  ...(await orig<typeof import("@/lib/visit-link")>()),
+  revokeVisitTokensInTx: (...a: unknown[]) => visitLinkSpy.revoke(...a),
+}));
+
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { AppointmentGoneError, type AppointmentCaller } from "@/lib/appointment-access";
@@ -239,5 +247,45 @@ describe("expireCheckoutSessions", () => {
       appointmentId: "appt-1",
       depositPaymentIds: ["dp-1"],
     });
+  });
+});
+
+describe("cancelAppointmentInTx — linki „Twoja wizyta” w tej samej transakcji", () => {
+  const locked = (overrides: Record<string, unknown> = {}) => ({
+    id: "appt-1",
+    salonId: "salon-a",
+    employeeId: "emp-own",
+    status: "scheduled",
+    depositAmount: null,
+    depositPaid: false,
+    ...overrides,
+  });
+
+  beforeEach(() => visitLinkSpy.revoke.mockClear());
+
+  it("odwołanie przez salon → revokeVisitTokensInTx(tx, salon, wizyta, \"cancelled\") po UPDATE wizyty", async () => {
+    const { tx, updates } = fakeTx(locked());
+    let updatesAtRevoke = -1;
+    visitLinkSpy.revoke.mockImplementationOnce(async () => {
+      updatesAtRevoke = updates.length;
+      return 0;
+    });
+
+    await cancelAppointmentInTx(tx, "salon-a", "appt-1", OWNER);
+
+    expect(visitLinkSpy.revoke).toHaveBeenCalledTimes(1);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledWith(tx, "salon-a", "appt-1", "cancelled");
+    // Po UPDATE płatności i UPDATE wizyty (oba w tej transakcji).
+    expect(updatesAtRevoke).toBe(2);
+  });
+
+  it.each([
+    ["już odwołana", "cancelled"],
+    ["Nie przyszedł", "no_show"],
+    ["zakończona", "completed"],
+  ])("wizyta %s → bez unieważnienia", async (_n, status) => {
+    const { tx } = fakeTx(locked({ status }));
+    await cancelAppointmentInTx(tx, "salon-a", "appt-1", OWNER).catch(() => null);
+    expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
   });
 });

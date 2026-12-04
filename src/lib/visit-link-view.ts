@@ -226,12 +226,13 @@ export type VisitCancelResult =
   | { kind: "cancelled"; depositPaid: boolean; appointmentId: string; salonId: string; tokenId: string };
 
 /**
- * Odwołanie wizyty z linku. W jednej transakcji salonu: blokada wiersza
- * tokenu (aktywny), blokada wizyty, ponowiony warunek stanu i ważności,
+ * Odwołanie wizyty z linku. W jednej transakcji salonu: blokada wizyty,
+ * potem blokada wiersza tokenu (aktywny) — kolejność jak we wszystkich
+ * ścieżkach zmiany statusu (najpierw wizyta, potem tokeny), ponowiony warunek stanu i ważności,
  * zmiana statusu, unieważnienie wszystkich tokenów wizyty i wiersz
  * powiadomienia salonu (`notifications`, typ `system`) ze źródłem. Dwa
- * równoległe odwołania: drugie czeka na blokadę tokenu i widzi go
- * unieważnionego → `invalid`.
+ * równoległe odwołania: drugie czeka na blokadę wizyty, potem widzi
+ * wizytę odwołaną albo token unieważniony → `invalid`.
  *
  * Po zatwierdzeniu (best-effort, błąd nie cofa odwołania): push do
  * właściciela i powiadomienie listy oczekujących przy otwartych rezerwacjach.
@@ -243,19 +244,6 @@ export async function cancelVisitByToken(token: unknown, now: Date = new Date())
   const sourceText = visitCancelSourceText(source);
 
   const outcome = await forSalon(salonId).raw(async (tx) => {
-    const [tokenRow] = await tx
-      .select({ id: appointmentAccessTokens.id, expiresAt: appointmentAccessTokens.expiresAt })
-      .from(appointmentAccessTokens)
-      .where(
-        and(
-          eq(appointmentAccessTokens.id, tokenId),
-          eq(appointmentAccessTokens.salonId, salonId),
-          isNull(appointmentAccessTokens.revokedAt)
-        )
-      )
-      .for("update");
-    if (!tokenRow) return { kind: "invalid" as const };
-
     const [current] = await tx
       .select({
         status: appointments.status,
@@ -271,8 +259,25 @@ export async function cancelVisitByToken(token: unknown, now: Date = new Date())
       .from(appointments)
       .where(and(eq(appointments.id, appointmentId), eq(appointments.salonId, salonId)))
       .for("update");
+    if (!current) return { kind: "invalid" as const };
+
+    // Blokada tokenu dopiero po blokadzie wizyty — ta sama kolejność co
+    // wydanie, odwołanie przez salon, zakończenie i „Nie przyszedł”
+    // (najpierw wizyta, potem tokeny), więc bez zakleszczenia (40P01).
+    const [tokenRow] = await tx
+      .select({ id: appointmentAccessTokens.id, expiresAt: appointmentAccessTokens.expiresAt })
+      .from(appointmentAccessTokens)
+      .where(
+        and(
+          eq(appointmentAccessTokens.id, tokenId),
+          eq(appointmentAccessTokens.salonId, salonId),
+          isNull(appointmentAccessTokens.revokedAt)
+        )
+      )
+      .for("update");
+    if (!tokenRow) return { kind: "invalid" as const };
+
     if (
-      !current ||
       !isVisitLinkUsable(
         { expiresAt: tokenRow.expiresAt, revokedAt: null, appointmentStatus: current.status, appointmentEnd: current.endTime },
         now

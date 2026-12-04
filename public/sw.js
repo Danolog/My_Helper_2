@@ -18,7 +18,9 @@ workbox.setConfig({ modulePathPrefix: WORKBOX_PATH, debug: false });
 // ---------------------------------------------------------------------------
 // 2. Cache version – bump this to invalidate all caches at once
 // ---------------------------------------------------------------------------
-const CACHE_VERSION = "v4";
+// v5: strony linku „Twoja wizyta” (/w/<token>) wyłączone z pamięci stron —
+// podbicie usuwa wpisy zapisane przez v4.
+const CACHE_VERSION = "v5";
 
 // ---------------------------------------------------------------------------
 // 3. Extract Workbox modules
@@ -156,8 +158,15 @@ registerRoute(
 );
 
 // 6f. Navigation requests (HTML pages)
+// Link „Twoja wizyta” (/w/<token>) nigdy nie trafia do pamięci podręcznej:
+// strona ma termin, salon i token, a zapisana kopia wracałaby bez sieci także
+// po odwołaniu albo unieważnieniu linku. Taka nawigacja idzie zawsze do sieci.
+function isVisitLinkPath(pathname) {
+  return pathname === "/w" || pathname.startsWith("/w/");
+}
+
 registerRoute(
-  ({ request }) => request.mode === "navigate",
+  ({ request, url }) => request.mode === "navigate" && !isVisitLinkPath(url.pathname),
   new NetworkFirst({
     cacheName: `pages-${CACHE_VERSION}`,
     networkTimeoutSeconds: 5,
@@ -174,8 +183,9 @@ registerRoute(
 // ---------------------------------------------------------------------------
 // 7. Offline fallback – serve /offline for failed navigation requests
 // ---------------------------------------------------------------------------
+// Bez ekranu offline dla /w/: strona linku nie korzysta z pamięci stron.
 setCatchHandler(async ({ request }) => {
-  if (request.destination === "document") {
+  if (request.destination === "document" && !isVisitLinkPath(new URL(request.url, self.location.origin).pathname)) {
     const cache = await caches.open(`pages-${CACHE_VERSION}`);
     const cachedResponse = await cache.match("/offline");
     if (cachedResponse) return cachedResponse;

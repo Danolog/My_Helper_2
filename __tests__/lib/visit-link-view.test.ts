@@ -44,6 +44,7 @@ vi.mock("@/lib/push", () => ({ sendPushNotification: m.sendPushNotification }));
 vi.mock("@/lib/waiting-list", () => ({ notifyWaitingList: m.notifyWaitingList }));
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
+import { appointmentAccessTokens, appointments } from "@/lib/schema";
 import { hashVisitToken } from "@/lib/visit-link";
 import { cancelVisitByToken, lookupVisitLink, visitCancelSourceText } from "@/lib/visit-link-view";
 
@@ -267,7 +268,7 @@ describe("cancelVisitByToken", () => {
     ["booking", "odwołano przez link z rezerwacji online"],
   ])("źródło %s → status cancelled, unieważnienie, powiadomienie „%s” bez usługi", async (source, text) => {
     m.resolveVisitToken.mockResolvedValue(target({ source }));
-    const f = fakeTx([tokenRow, [current()], [{ id: APPT }], [{ id: "tok-1" }, { id: "tok-2" }], [details], undefined]);
+    const f = fakeTx([[current()], tokenRow, [{ id: APPT }], [{ id: "tok-1" }, { id: "tok-2" }], [details], undefined]);
     const r = await cancelVisitByToken(TOKEN, NOW);
     expect(r).toMatchObject({ kind: "cancelled", depositPaid: false, appointmentId: APPT });
     const sets = f.log.filter(([mth]) => mth === "set").map(([, a]) => a[0]);
@@ -288,7 +289,7 @@ describe("cancelVisitByToken", () => {
   it("rezerwacje online zamknięte → bez powiadomienia listy oczekujących", async () => {
     m.isOnlineBookingOpen.mockResolvedValue(false);
     m.resolveVisitToken.mockResolvedValue(target());
-    fakeTx([tokenRow, [current()], [{ id: APPT }], [], [details], undefined]);
+    fakeTx([[current()], tokenRow, [{ id: APPT }], [], [details], undefined]);
     expect((await cancelVisitByToken(TOKEN, NOW)).kind).toBe("cancelled");
     expect(m.notifyWaitingList).not.toHaveBeenCalled();
   });
@@ -296,19 +297,19 @@ describe("cancelVisitByToken", () => {
   it("błąd push po zatwierdzeniu nie cofa odwołania", async () => {
     m.sendPushNotification.mockRejectedValueOnce(new Error("push down"));
     m.resolveVisitToken.mockResolvedValue(target());
-    fakeTx([tokenRow, [current()], [{ id: APPT }], [], [details], undefined]);
+    fakeTx([[current()], tokenRow, [{ id: APPT }], [], [details], undefined]);
     expect((await cancelVisitByToken(TOKEN, NOW)).kind).toBe("cancelled");
   });
 
   it("wpłacony zadatek → depositPaid: true (komunikat o zwrocie decyduje trasa)", async () => {
     m.resolveVisitToken.mockResolvedValue(target());
-    fakeTx([tokenRow, [current({ depositAmount: "40.00", depositPaid: true })], [{ id: APPT }], [], [details], undefined]);
+    fakeTx([[current({ depositAmount: "40.00", depositPaid: true })], tokenRow, [{ id: APPT }], [], [details], undefined]);
     expect(await cancelVisitByToken(TOKEN, NOW)).toMatchObject({ kind: "cancelled", depositPaid: true });
   });
 
   it("wizyta już się zaczęła → started, bez zapisu", async () => {
     m.resolveVisitToken.mockResolvedValue(target());
-    const f = fakeTx([tokenRow, [current({ startTime: new Date(NOW.getTime() - 60_000) })]]);
+    const f = fakeTx([[current({ startTime: new Date(NOW.getTime() - 60_000) })], tokenRow]);
     expect(await cancelVisitByToken(TOKEN, NOW)).toEqual({ kind: "started" });
     expect(f.tx.update).not.toHaveBeenCalled();
     expect(f.tx.insert).not.toHaveBeenCalled();
@@ -316,14 +317,14 @@ describe("cancelVisitByToken", () => {
 
   it("drugie z dwóch równoległych odwołań: token już unieważniony pod blokadą → invalid", async () => {
     m.resolveVisitToken.mockResolvedValue(target());
-    const f = fakeTx([[]]);
+    const f = fakeTx([[current()], []]);
     expect(await cancelVisitByToken(TOKEN, NOW)).toEqual({ kind: "invalid" });
     expect(f.tx.update).not.toHaveBeenCalled();
   });
 
   it("status zmieniony między blokadą a zapisem (UPDATE 0 wierszy) → invalid, bez powiadomienia", async () => {
     m.resolveVisitToken.mockResolvedValue(target());
-    const f = fakeTx([tokenRow, [current()], []]);
+    const f = fakeTx([[current()], tokenRow, []]);
     expect(await cancelVisitByToken(TOKEN, NOW)).toEqual({ kind: "invalid" });
     expect(f.tx.insert).not.toHaveBeenCalled();
     expect(m.sendPushNotification).not.toHaveBeenCalled();
@@ -331,8 +332,26 @@ describe("cancelVisitByToken", () => {
 
   it.each(["cancelled", "completed", "no_show"])("wizyta %s → invalid", async (status) => {
     m.resolveVisitToken.mockResolvedValue(target());
-    fakeTx([tokenRow, [current({ status })]]);
+    fakeTx([[current({ status })], tokenRow]);
     expect(await cancelVisitByToken(TOKEN, NOW)).toEqual({ kind: "invalid" });
+  });
+
+  it("wizyta niewidoczna pod blokadą → invalid, bez blokady tokenu", async () => {
+    m.resolveVisitToken.mockResolvedValue(target());
+    const f = fakeTx([[]]);
+    expect(await cancelVisitByToken(TOKEN, NOW)).toEqual({ kind: "invalid" });
+    expect(f.tx.select).toHaveBeenCalledTimes(1);
+    expect(f.tx.update).not.toHaveBeenCalled();
+  });
+
+  it("kolejność blokad: najpierw wizyta, potem token (jak w innych ścieżkach statusu — bez 40P01)", async () => {
+    m.resolveVisitToken.mockResolvedValue(target());
+    const f = fakeTx([[current()], tokenRow, [{ id: APPT }], [], [details], undefined]);
+    expect((await cancelVisitByToken(TOKEN, NOW)).kind).toBe("cancelled");
+    const fromBeforeLock = f.log
+      .map(([mth, a], i) => (mth === "for" && a[0] === "update" ? f.log.slice(0, i).reverse().find(([x]) => x === "from")?.[1][0] : null))
+      .filter(Boolean);
+    expect(fromBeforeLock).toEqual([appointments, appointmentAccessTokens]);
   });
 
   it("flaga wyłączona → invalid bez zapytań", async () => {

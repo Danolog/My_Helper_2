@@ -77,6 +77,13 @@ vi.mock("@/lib/db", () => ({ db: h.db }));
 vi.mock("@/lib/server/system/db-system", () => ({ dbSystem: h.m.dbSystem }));
 vi.mock("@/lib/temporary-access", () => ({ hasTemporaryAccess: h.m.hasTemporaryAccess }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+// Link „Twoja wizyta”: podgląd unieważnienia przy zmianie statusu (prawdziwy
+// moduł poza tą funkcją; przy wyłączonej fladze i tak bez zapytań).
+const visitLinkSpy = vi.hoisted(() => ({ revoke: vi.fn(async (..._a: unknown[]) => 0) }));
+vi.mock("@/lib/visit-link", async (orig) => ({
+  ...(await orig<typeof import("@/lib/visit-link")>()),
+  revokeVisitTokensInTx: (...a: unknown[]) => visitLinkSpy.revoke(...a),
+}));
 
 const { m } = h;
 const dialect = new PgDialect();
@@ -426,5 +433,31 @@ describe("500 i logi", () => {
       noShow: true,
       changed: true,
     });
+  });
+});
+
+describe("linki „Twoja wizyta” przy „Nie przyszedł”", () => {
+  it("oznaczenie → revokeVisitTokensInTx(tx, salon z sesji, wizyta, \"no_show\") w transakcji oznaczenia", async () => {
+    m.asOwnerOf(SALON_A);
+    givenAppointment();
+
+    expect((await call(POST)).status).toBe(200);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledTimes(1);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledWith(expect.anything(), SALON_A, APPT_ID, "no_show");
+    expect(h.state.transactions).toBe(1);
+  });
+
+  it("cofnięcie oznaczenia → bez unieważniania (linki nie wracają)", async () => {
+    m.asOwnerOf(SALON_A);
+    givenAppointment(appt({ status: "no_show" }));
+    expect((await call(DELETE)).status).toBe(200);
+    expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
+  });
+
+  it("idempotentny POST (już no_show) → bez unieważniania", async () => {
+    m.asOwnerOf(SALON_A);
+    givenAppointment(appt({ status: "no_show" }));
+    expect((await call(POST)).status).toBe(200);
+    expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
   });
 });

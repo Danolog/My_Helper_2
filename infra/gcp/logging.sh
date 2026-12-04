@@ -27,7 +27,8 @@
 #                                                przekierowaniu z linku resetu)
 #         /w/<token>                            (link „Twoja wizyta” z SMS-a;
 #                                                token to JEDEN segment
-#                                                base64url, dokładnie 22 znaki)
+#                                                base64url, dokładnie 22 znaki,
+#                                                także ze slashem na końcu)
 #       Segment tokenu bez `.`, `%` i `/`: adresy z `..` albo `%2e%2e` po
 #       prefiksie resetu (inna ścieżka po normalizacji) zostają w logach.
 #       Tylko GET i HEAD (linki z e-maili i SMS-ów); inne metody zostają
@@ -83,9 +84,13 @@ AUDIT_SERVICE="secretmanager.googleapis.com"
 
 # Wyrażenie RE2 adresu z tokenem: kotwica na schemacie i hoście, ścieżka zaraz
 # po hoście. Token resetu: jeden segment alfabetu generateId, potem `?` albo
-# koniec adresu. `[?]` zamiast `\?` (bez ucieczek w języku zapytań Logging).
+# koniec adresu. Token linku „Twoja wizyta”: jeden segment 22 znaków, potem
+# opcjonalny `/` (adres ze slashem na końcu: Next odpowiada 308, ale żądanie
+# z tokenem i tak trafia do logu), potem `?` albo koniec adresu — kolejny
+# segment po `/` (np. `/../`) nie pasuje, więc taki wpis zostaje w logach.
+# `[?]` zamiast `\?` (bez ucieczek w języku zapytań Logging).
 # Bez przecinka (rozdziela pola --add-exclusion) i bez `\`.
-TOKEN_RE='^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}([?]|$))'
+TOKEN_RE='^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}/?([?]|$))'
 EXCLUSION_FILTER="(httpRequest.requestMethod=\"GET\" OR httpRequest.requestMethod=\"HEAD\") AND httpRequest.requestUrl=~\"${TOKEN_RE}\""
 
 # Warunek --apply: next.config.ts w repo ustawia Referrer-Policy: no-referrer

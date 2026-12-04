@@ -19,7 +19,9 @@ import { isVisitLinkEnabled } from "@/lib/visit-link";
  * bo ta zwraca też resztę konfiguracji powiadomień.
  *
  * Odpowiedź:
- * - tryb "off": `{ smsMode: "off" }` — nic więcej, przyciski się nie pokazują;
+ * - tryb "off": `{ smsMode: "off" }` — przyciski SMS się nie pokazują; przy
+ *   włączonej fladze VISIT_LINK_ENABLED także `visitLinkEnabled: true`
+ *   (przycisk „Unieważnij linki” w szczegółach wizyty działa w każdym trybie);
  * - tryb "phone": dodatkowo nazwa i slug salonu (do treści SMS, te same co na
  *   publicznej stronie salonu) oraz `restrictToEmployeeId`: null, gdy wołający
  *   działa na każdej wizycie (właściciel, recepcja), inaczej id jego rekordu
@@ -35,7 +37,10 @@ export async function GET() {
 
     const smsMode = await getSmsMode(salonId);
     if (smsMode === "off") {
-      return NextResponse.json({ success: true, data: { smsMode } });
+      return NextResponse.json({
+        success: true,
+        data: { smsMode, ...(isVisitLinkEnabled() ? { visitLinkEnabled: true } : {}) },
+      });
     }
 
     // salons: tabela nadrzędna — filtr jawny po id = salonId z sesji (#193).

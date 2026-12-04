@@ -17,9 +17,10 @@ import { logVisitLinkEvent } from "@/lib/visit-link-view";
  * Linki „Twoja wizyta” wizyty — sposób A (panel salonu przy SMS-ie) i ręczne
  * unieważnienie.
  *
- * POST — wydaje jeden token na jeden SMS. Woła go wyłącznie przycisk wysyłki
- * SMS-a z telefonu salonu (potwierdzenie, przypomnienie, zmiana terminu), gdy
- * serwer zgłasza włączoną flagę. Odpowiedź `{ visitLink }`: pełny adres
+ * POST — wydaje jeden token na jedną kartę SMS. Woła go wyłącznie przycisk
+ * „Dodaj link do wizyty” w karcie SMS z telefonu salonu (wyraźna akcja
+ * personelu; samo otwarcie karty niczego nie wydaje), gdy serwer zgłasza
+ * włączoną flagę. Odpowiedź `{ visitLink }`: pełny adres
  * `/w/<token>` albo null (flaga wyłączona, wizyta w stanie końcowym, adres
  * aplikacji nie nadaje się do SMS-a) — wtedy SMS idzie z linkiem do strony
  * salonu. Token istnieje jawnie tylko w tej odpowiedzi.
@@ -29,8 +30,8 @@ import { logVisitLinkEvent } from "@/lib/visit-link-view";
  *   sesji albo cudza dla pracownika z ograniczonym dostępem; 429 ponad 60
  *   wydań na minutę na salon.
  *
- * DELETE — „Unieważnij linki do tej wizyty”: unieważnia wszystkie aktywne
- * tokeny wizyty. Działa zawsze: także w trybie tylko do odczytu (wpis
+ * DELETE — „Unieważnij linki do tej wizyty” (przycisk w szczegółach wizyty,
+ * niezależnie od trybu SMS): unieważnia wszystkie aktywne tokeny wizyty. Działa zawsze: także w trybie tylko do odczytu (wpis
  * w EXCEPTIONS strażnika) i przy wyłączonej fladze.
  *
  * Salon WYŁĄCZNIE z sesji (requireSalonStaff), zapisy przez forSalon(salonId)
@@ -82,8 +83,8 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     // Tryb tylko do odczytu: bez tokenu (jedyny SMS w tym trybie to odwołanie
-    // z linkiem do salonu). 200 z `visitLink: null`, nie 403 — karta SMS woła
-    // tę trasę sama przy otwarciu, a 403 SALON_READ_ONLY dawałby toast błędu.
+    // z linkiem do salonu). 200 z `visitLink: null`, nie 403 — karta SMS
+    // pokazuje wtedy, że link jest niedostępny, i zostaje przy linku salonu.
     const readOnly = await requireWritableSalon(salonId, "staff");
     if (readOnly) return NextResponse.json({ success: true, data: { visitLink: null } });
 

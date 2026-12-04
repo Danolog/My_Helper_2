@@ -15,7 +15,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRequest, parseResponse } from "./helpers";
 
-const { cleanup, visitCleanup } = vi.hoisted(() => ({ cleanup: vi.fn(), visitCleanup: vi.fn() }));
+const { cleanup, visitCleanup, logger } = vi.hoisted(() => ({
+  cleanup: vi.fn(),
+  visitCleanup: vi.fn(),
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+vi.mock("@/lib/logger", () => ({ logger }));
 vi.mock("@/lib/server/system", () => ({
   cleanupExpiredAuthRecords: (...a: unknown[]) => cleanup(...a),
   cleanupVisitLinkTokens: (...a: unknown[]) => visitCleanup(...a),
@@ -58,6 +63,19 @@ describe("/api/cron/cleanup-expired-auth", () => {
     expect(status).toBe(500);
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(body)).not.toContain("visit-detail");
+  });
+
+  it("błąd retencji tokenów: log tylko tożsamości błędu (nazwa, kod), bez treści i stosu", async () => {
+    const err = Object.assign(new Error("relation appointment_access_tokens /w/AbCdEfGhIjKlMnOpQr_-12 visit-detail"), {
+      cause: { code: "42P01" },
+    });
+    visitCleanup.mockRejectedValue(err);
+    await POST(cronRequest("POST"));
+    const call = logger.error.mock.calls.find(([msg]) => msg === "[Cron] Cleanup visit link tokens error");
+    expect(call).toBeDefined();
+    expect(call![1]).toEqual({ errorName: "Error", errorCode: "42P01" });
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("visit-detail");
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("AbCdEfGhIjKlMnOpQr_-12");
   });
 
   it("błąd retencji auth → 500, retencja tokenów i tak wykonana", async () => {

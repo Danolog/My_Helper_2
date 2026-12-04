@@ -28,6 +28,7 @@ import type {
 // Wprost z pliku, nie z indeksu: przycisk ma własną logikę widoczności (rola, status, dzień wizyty).
 import { NoShowButton } from "@/components/appointments/detail/no-show-button";
 import { SendSmsFromPhoneCard } from "@/components/appointments/send-sms-from-phone";
+import { VisitLinksRevoke } from "@/components/appointments/visit-links-revoke";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
 import { PageSkeleton } from "@/components/skeletons";
 import { useSalonId } from "@/hooks/use-salon-id";
@@ -85,6 +86,9 @@ export default function AppointmentDetailPage() {
 
   // Cancel appointment dialog state
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+
+  // Po „Unieważnij linki” karta SMS montuje się od nowa (bez wydanego linku).
+  const [smsCardKey, setSmsCardKey] = useState(0);
 
   // --- Data fetching callbacks ---
 
@@ -287,7 +291,10 @@ export default function AppointmentDetailPage() {
       <AppointmentInfoCard appointment={appointment} />
 
       {/* SMS z telefonu salonu: karta sama się ukrywa przy trybie „off”. */}
-      <SendSmsFromPhoneCard appointment={appointment} />
+      <SendSmsFromPhoneCard key={smsCardKey} appointment={appointment} />
+
+      {/* Linki „Twoja wizyta”: unieważnienie w każdym trybie SMS (za flagą). */}
+      <VisitLinksRevoke appointmentId={appointment.id} onRevoked={() => setSmsCardKey((k) => k + 1)} />
 
       <AppointmentRefundStatus
         appointment={appointment}

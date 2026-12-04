@@ -33,6 +33,8 @@ import {
   visitLinkUrl,
 } from "@/lib/visit-link";
 import type { DbTx } from "@/lib/server/repository";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
 const APPT = "22222222-2222-4222-8222-222222222222";
@@ -230,6 +232,35 @@ describe("issueVisitTokenInTx", () => {
     expect(f.tx.update).toHaveBeenCalledTimes(1);
     const set = f.log.find(([m]) => m === "set")![1][0];
     expect(set).toEqual({ revokedAt: NOW, revokedReason: "superseded" });
+  });
+});
+
+describe("issueVisitTokenInTx — limit liczy tylko linki z panelu", () => {
+  it("source booking: bez odczytu aktywnych i bez unieważniania (link z rezerwacji nigdy nie wypiera)", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    const f = fakeTx([[{ status: "scheduled" }], [{ id: "tok-b" }]]);
+    const issued = await issueVisitTokenInTx(f.tx, { salonId: SALON, appointmentId: APPT, source: "booking", now: NOW });
+    expect(issued?.tokenId).toBe("tok-b");
+    // Jedyny select to blokada wizyty; brak zapytania o aktywne tokeny.
+    expect(f.tx.select).toHaveBeenCalledTimes(1);
+    expect(f.tx.insert).toHaveBeenCalledTimes(1);
+    expect(f.tx.update).not.toHaveBeenCalled();
+  });
+
+  it("source panel: odczyt aktywnych i UPDATE superseded filtrują po source = panel", async () => {
+    vi.stubEnv("VISIT_LINK_ENABLED", "true");
+    const active = ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => ({ id }));
+    const f = fakeTx([[{ status: "scheduled" }], [{ id: "p6" }], active, []]);
+    await issueVisitTokenInTx(f.tx, { salonId: SALON, appointmentId: APPT, source: "panel", now: NOW });
+    const wheres = f.log.filter(([m]) => m === "where").map(([, a]) => a[0]);
+    // where #1 = blokada wizyty; #2 = aktywne panelu; #3 = UPDATE superseded.
+    const dialect = new PgDialect();
+    const sqlOf = (w: unknown) => dialect.sqlToQuery(w as SQL);
+    for (const w of wheres.slice(1, 3)) {
+      const q = sqlOf(w);
+      expect(q.sql).toContain('"source" = $');
+      expect(q.params).toContain("panel");
+    }
   });
 });
 

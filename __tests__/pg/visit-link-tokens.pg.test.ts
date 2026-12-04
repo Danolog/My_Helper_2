@@ -7,7 +7,9 @@
  *    powiadomienie salonu ze źródłem; drugie odwołanie tym samym tokenem → invalid;
  * 4. szósty token unieważnia najstarszy (superseded); CHECK skrótu i powodu; unikalny skrót;
  * 5. rola aplikacji nie ma DELETE (42501), kaskada z usuniętej wizyty zabiera tokeny;
- * 6. retencja cleanupVisitLinkTokens: kasuje unieważniony > 30 dni, zostawia aktywny.
+ * 6. retencja cleanupVisitLinkTokens: kasuje unieważniony > 30 dni, zostawia aktywny;
+ * 4b. limit 5 liczy tylko linki z panelu: link z rezerwacji online nigdy nie jest wypierany;
+ * 7. błąd wydania linku przy rezerwacji (CHECK) cofa tylko punkt zapisu, wizyta zostaje.
  *
  * Mocki: logger, push, lista oczekujących. Baza, RLS, pula systemowa — prawdziwe.
  * Dane: użytkownik `it-t3-vlink-…`; reszta kaskadą z salonów w `afterAll`.
@@ -20,7 +22,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appointmentAccessTokens, appointments, employees, notifications, salons, user } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { cleanupVisitLinkTokens, resolveVisitToken } from "@/lib/server/system";
-import { hashVisitToken, issueVisitTokenInTx, revokeVisitTokensManuallyInTx } from "@/lib/visit-link";
+import type { DbTx } from "@/lib/server/repository";
+import {
+  hashVisitToken,
+  issueBookingVisitLinkInTx,
+  issueVisitTokenInTx,
+  revokeVisitTokensManuallyInTx,
+} from "@/lib/visit-link";
 import { cancelVisitByToken, lookupVisitLink } from "@/lib/visit-link-view";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
@@ -66,6 +74,38 @@ const issue = (salonId: string, appointmentId: string, source: "panel" | "bookin
 
 const tokensOf = (appointmentId: string) =>
   h!.db.select().from(appointmentAccessTokens).where(eq(appointmentAccessTokens.appointmentId, appointmentId));
+
+/**
+ * tx, którego punkt zapisu (`tx.transaction`) podmienia skrót wstawianego tokenu
+ * na wartość łamiącą CHECK (23514) — prawdziwy błąd bazy w środku wydania.
+ */
+type InsertBuilder = { values: (v: Record<string, unknown>) => unknown };
+function withBrokenTokenInsert(tx: DbTx): DbTx {
+  return new Proxy(tx, {
+    get(target, prop, receiver) {
+      if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+      return (cb: (sp: DbTx) => Promise<unknown>) =>
+        target.transaction((sp) =>
+          cb(
+            new Proxy(sp, {
+              get(spTarget, spProp, spReceiver) {
+                if (spProp !== "insert") return Reflect.get(spTarget, spProp, spReceiver);
+                return (table: unknown) => {
+                  const builder = (spTarget as unknown as { insert: (t: unknown) => InsertBuilder }).insert(table);
+                  return new Proxy(builder, {
+                    get(b, bProp, bReceiver) {
+                      if (bProp !== "values") return Reflect.get(b, bProp, bReceiver);
+                      return (v: Record<string, unknown>) => b.values({ ...v, tokenHash: "nie-hex" });
+                    },
+                  });
+                };
+              },
+            })
+          )
+        );
+    },
+  });
+}
 
 const suite = h ? describe : describe.skip;
 
@@ -180,6 +220,60 @@ suite("appointment_access_tokens — prawdziwy Postgres (migracja 0022)", () => 
     await expect(
       h!.db.insert(appointmentAccessTokens).values({ ...base, salonId: ids.salonB, tokenHash: "b".repeat(64) })
     ).rejects.toThrow();
+  });
+
+  it("4b. link z rezerwacji online + 6 wydań z panelu → link z rezerwacji aktywny, wypierany tylko najstarszy z panelu", async () => {
+    const appt = await appointment(ids.salonA, ids.empA, 55);
+    const booking = await issue(ids.salonA, appt, "booking");
+    const t0 = Date.now();
+    const panel: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const now = new Date(t0 + (i + 1) * 1000);
+      const p = await forSalon(ids.salonA).raw((tx) =>
+        issueVisitTokenInTx(tx, { salonId: ids.salonA, appointmentId: appt, source: "panel", now })
+      );
+      panel.push(p!.tokenId);
+    }
+    const rows = await tokensOf(appt);
+    expect(rows).toHaveLength(7);
+    const bookingRow = rows.find((r) => r.id === booking!.tokenId)!;
+    expect(bookingRow.revokedAt).toBeNull();
+    expect((await lookupVisitLink(booking!.token)).kind).toBe("ok");
+    const panelRows = rows.filter((r) => r.source === "panel");
+    expect(panelRows.filter((r) => r.revokedAt === null)).toHaveLength(5);
+    const superseded = rows.filter((r) => r.revokedReason === "superseded");
+    expect(superseded.map((r) => r.id)).toEqual([panel[0]]);
+  });
+
+  it("7. błąd wydania linku (CHECK 23514) przy rezerwacji online nie cofa rezerwacji (punkt zapisu)", async () => {
+    const start = new Date(Date.now() + 60 * HOUR);
+    const { apptId, link, stillUsable } = await forSalon(ids.salonA).raw(async (tx) => {
+      const [row] = await tx
+        .insert(appointments)
+        .values({ salonId: ids.salonA, employeeId: ids.empA, startTime: start, endTime: new Date(start.getTime() + HOUR), status: "scheduled", guestName: "IT Gość" })
+        .returning({ id: appointments.id });
+      const issued = await issueBookingVisitLinkInTx(withBrokenTokenInsert(tx), { salonId: ids.salonA, appointmentId: row!.id });
+      // Transakcja zewnętrzna dalej działa (bez 25P02 „current transaction is aborted”).
+      const seen = await tx.select({ id: appointments.id }).from(appointments).where(eq(appointments.id, row!.id));
+      return { apptId: row!.id, link: issued, stillUsable: seen.length === 1 };
+    });
+    expect(link).toEqual({ url: null, tokenId: null });
+    expect(stillUsable).toBe(true);
+    const [persisted] = await h!.db.select({ status: appointments.status }).from(appointments).where(eq(appointments.id, apptId));
+    expect(persisted!.status).toBe("scheduled");
+    expect(await tokensOf(apptId)).toHaveLength(0);
+
+    // Kontrola: bez podmiany ten sam przebieg wydaje link.
+    const start2 = new Date(Date.now() + 62 * HOUR);
+    const ok = await forSalon(ids.salonA).raw(async (tx) => {
+      const [row] = await tx
+        .insert(appointments)
+        .values({ salonId: ids.salonA, employeeId: ids.empA, startTime: start2, endTime: new Date(start2.getTime() + HOUR), status: "scheduled", guestName: "IT Gość" })
+        .returning({ id: appointments.id });
+      return { id: row!.id, link: await issueBookingVisitLinkInTx(tx, { salonId: ids.salonA, appointmentId: row!.id }) };
+    });
+    expect(ok.link?.url).toMatch(/^https:\/\/app\.example\.pl\/w\/[A-Za-z0-9_-]{22}$/);
+    expect(await tokensOf(ok.id)).toHaveLength(1);
   });
 
   it("5. rola aplikacji bez DELETE; kaskada z wizyty zabiera tokeny", async () => {

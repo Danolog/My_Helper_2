@@ -58,7 +58,12 @@ export const VISIT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 export const VISIT_LINK_MAX_TTL_MS = 90 * 24 * 60 * 60_000;
 /** Link działa jeszcze tyle po końcu wizyty. */
 export const VISIT_LINK_AFTER_VISIT_MS = 24 * 60 * 60_000;
-/** Najwięcej aktywnych tokenów na wizytę; kolejny unieważnia najstarszy. */
+/**
+ * Najwięcej aktywnych tokenów z panelu (`source = panel`) na wizytę; kolejne
+ * wydanie z panelu unieważnia najstarszy token z panelu. Token z rezerwacji
+ * online (`booking`, jeden na wizytę) nie wlicza się do limitu i nigdy nie
+ * jest wypierany — dla gościa to jedyna droga samodzielnego odwołania.
+ */
 export const VISIT_LINK_MAX_ACTIVE = 5;
 /** Statusy, przy których link działa. */
 export const VISIT_LINK_ACTIVE_STATUSES = ["scheduled", "confirmed"] as const;
@@ -127,7 +132,13 @@ export type IssuedVisitToken = { token: string; tokenId: string; url: string | n
  *
  * Blokuje wiersz wizyty (`FOR UPDATE`), więc równoległe wydania tej samej
  * wizyty idą po kolei i limit `VISIT_LINK_MAX_ACTIVE` się nie rozjeżdża.
- * Nadwyżkę (najstarsze aktywne) unieważnia z powodem `superseded`.
+ * Limit dotyczy wyłącznie tokenów z panelu: przy wydaniu `panel` nadwyżkę
+ * (najstarsze aktywne tokeny `panel`) unieważnia z powodem `superseded`;
+ * token `booking` nie jest liczony ani wypierany.
+ *
+ * Aktywne liczone po `expires_at > now` (nie po ważności efektywnej): po
+ * końcu wizyty status i tak nie pozwala wydać tokenu, więc różnica nie ma
+ * skutków.
  */
 export async function issueVisitTokenInTx(
   tx: DbTx,
@@ -159,6 +170,7 @@ export async function issueVisitTokenInTx(
     })
     .returning({ id: appointmentAccessTokens.id });
   if (!row) return null;
+  if (source !== "panel") return { token, tokenId: row.id, url: visitLinkUrl(token) };
 
   const active = await tx
     .select({ id: appointmentAccessTokens.id })
@@ -167,6 +179,7 @@ export async function issueVisitTokenInTx(
       and(
         eq(appointmentAccessTokens.appointmentId, appointmentId),
         eq(appointmentAccessTokens.salonId, salonId),
+        eq(appointmentAccessTokens.source, "panel"),
         isNull(appointmentAccessTokens.revokedAt),
         gt(appointmentAccessTokens.expiresAt, now)
       )
@@ -184,6 +197,7 @@ export async function issueVisitTokenInTx(
             appointmentAccessTokens.id,
             surplus.map((t) => t.id)
           ),
+          eq(appointmentAccessTokens.source, "panel"),
           isNull(appointmentAccessTokens.revokedAt)
         )
       );

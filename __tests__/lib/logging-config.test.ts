@@ -57,7 +57,7 @@ const EMAIL = "wlasciciel-testowy@example.invalid";
 
 /** Wyrażenie RE2 adresu z tokenem (dosłownie jak w skrypcie). */
 const TOKEN_RE =
-  "^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}([?]|$))";
+  "^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}/?([?]|$))";
 const EXCLUSION_FILTER = `(httpRequest.requestMethod="GET" OR httpRequest.requestMethod="HEAD") AND httpRequest.requestUrl=~"${TOKEN_RE}"`;
 const LOGS_DEST = `logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/myhelper-logs`;
 const AUDIT_DEST = `logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/myhelper-audit`;
@@ -478,6 +478,9 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12",
     "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12?_rsc=1x2y3",
     "https://myhelper-xyz-lm.a.run.app/w/0123456789abcdefABCDEF",
+    // Ze slashem na końcu (Next odpowiada 308, wpis żądania ma token).
+    "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12/",
+    "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12/?_rsc=1x2y3",
   ])("obejmuje adres z tokenem: %s", (url) => {
     expect(re.test(url)).toBe(true);
   });
@@ -520,7 +523,8 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     // Link „Twoja wizyta”: inna długość, kolejny segment, inny prefiks, kropki.
     "https://h/w/AbCdEfGhIjKlMnOpQr_-1",
     "https://h/w/AbCdEfGhIjKlMnOpQr_-123",
-    "https://h/w/AbCdEfGhIjKlMnOpQr_-12/",
+    "https://h/w/AbCdEfGhIjKlMnOpQr_-12//",
+    "https://h/w/AbCdEfGhIjKlMnOpQr_-12/x",
     "https://h/w/AbCdEfGhIjKlMnOpQr_-12/../../api/health",
     "https://h/w/AbCdEfGhIjK.nOpQr_-12",
     "https://h/w/",
@@ -567,6 +571,7 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     ["POST", "https://h/api/auth/reset-password/../sign-in/email", false],
     ["GET", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", true],
     ["HEAD", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", true],
+    ["GET", "https://h/w/AbCdEfGhIjKlMnOpQr_-12/", true],
     ["POST", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", false],
     // Odwołanie z linku: token w treści, adres bez tokenu — wpis zostaje.
     ["POST", "https://h/api/w/cancel", false],

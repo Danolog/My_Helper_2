@@ -50,6 +50,14 @@ interface MockTx {
   transaction: (cb: (tx: MockTx) => Promise<unknown>) => Promise<unknown>;
 }
 
+// Link „Twoja wizyta”: podgląd unieważnienia przy zmianie statusu (prawdziwy
+// moduł poza tą funkcją; przy wyłączonej fladze i tak bez zapytań).
+const visitLinkSpy = vi.hoisted(() => ({ revoke: vi.fn(async (..._a: unknown[]) => 0) }));
+vi.mock("@/lib/visit-link", async (orig) => ({
+  ...(await orig<typeof import("@/lib/visit-link")>()),
+  revokeVisitTokensInTx: (...a: unknown[]) => visitLinkSpy.revoke(...a),
+}));
+
 const savepoints = vi.hoisted(() => ({ count: 0 }));
 const commit = vi.hoisted(() => ({ fails: false }));
 
@@ -3059,5 +3067,62 @@ describe("POST /api/appointments/[id]/complete", () => {
       expect(messages).not.toContain("Appointment marked as completed");
       infoSpy.mockRestore();
     });
+  });
+});
+
+describe("POST /api/appointments/[id]/complete — linki „Twoja wizyta”", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loyaltyThaw.on = false;
+    commit.fails = false;
+  });
+
+  it("zakończenie → revokeVisitTokensInTx(tx, salon z sesji, wizyta, \"completed\") po UPDATE statusu", async () => {
+    const appointment = makeAppointment({ status: "scheduled" });
+    const service = makeService({ basePrice: "200.00" });
+    const updatedAppointment = { ...appointment, status: "completed" };
+    let updatesAtRevoke = -1;
+    visitLinkSpy.revoke.mockImplementationOnce(async () => {
+      updatesAtRevoke = mockDbUpdate.mock.calls.length;
+      return 0;
+    });
+
+    mockDbSelect.mockReturnValueOnce(chainMock([{ appointment, service }]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([{ id: "treatment-1" }]));
+    mockDbUpdate.mockReturnValueOnce(chainMock([updatedAppointment]));
+    mockDbSelect.mockReturnValueOnce(chainMock([{ commissionRate: "50.00" }]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValueOnce(chainMock([{ id: "comm-1", employeeId: TEST_IDS.EMPLOYEE_UUID, amount: "100.00", percentage: "50.00" }]));
+    mockDbSelect.mockReturnValueOnce(chainMock([]));
+    mockDbSelect.mockReturnValueOnce(chainMock([{ id: TEST_IDS.SALON_UUID, settingsJson: null }]));
+
+    const request = createMockRequest(
+      `http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}/complete`,
+      { method: "POST", body: { recipe: "Test recipe" } }
+    );
+    const { status } = await parseResponse(await completeAppointment(request, createRouteParams(TEST_IDS.APPOINTMENT_UUID)));
+
+    expect(status).toBe(200);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledTimes(1);
+    expect(visitLinkSpy.revoke).toHaveBeenCalledWith(
+      expect.anything(),
+      TEST_IDS.SALON_UUID,
+      TEST_IDS.APPOINTMENT_UUID,
+      "completed"
+    );
+    expect(updatesAtRevoke).toBeGreaterThanOrEqual(1);
+  });
+
+  it("wizyta nie znaleziona (404) → bez unieważniania", async () => {
+    mockDbSelect.mockReturnValue(chainMock([]));
+    const request = createMockRequest(
+      `http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}/complete`,
+      { method: "POST", body: {} }
+    );
+    const { status } = await parseResponse(await completeAppointment(request, createRouteParams(TEST_IDS.APPOINTMENT_UUID)));
+    expect(status).toBe(404);
+    expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
   });
 });

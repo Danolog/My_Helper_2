@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 // #193: trasa systemowa (requireCronSecret, wszystkie konta) — wyjście z rejestru system/
 import { cleanupExpiredAuthRecords, cleanupVisitLinkTokens } from "@/lib/server/system";
 
@@ -30,7 +31,7 @@ async function handleCleanup(request: Request) {
 
     const [auth, visit] = await Promise.allSettled([cleanupExpiredAuthRecords(), cleanupVisitLinkTokens()]);
     if (visit.status === "rejected") {
-      logger.error("[Cron] Cleanup visit link tokens error", { error: visit.reason });
+      logger.error("[Cron] Cleanup visit link tokens error", { ...toErrorIdentity(visit.reason) });
     }
     if (auth.status === "rejected") throw auth.reason;
     if (visit.status === "rejected") {
