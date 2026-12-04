@@ -142,6 +142,46 @@ describe("CSV (papaparse)", () => {
     expect(await codeOf(() => readCsvBytes(utf8("\n\n  \n")))).toBe("EMPTY_FILE");
   });
 
+  it("puste linie w środku nie zużywają limitu: 1990 wierszy + 20 pustych linii (\\n i ;;)", () => {
+    const lines: string[] = ["Imię;Telefon"];
+    for (let i = 0; i < 1990; i += 1) {
+      lines.push(`K${i};${600000000 + i}`);
+      if (i % 100 === 99) lines.push("", ";;");
+    }
+    const t = readCsvBytes(utf8(lines.join("\n")));
+    expect(t.rows).toHaveLength(1990);
+    expect(t.rows[1989]).toEqual(["K1989", String(600000000 + 1989)]);
+  });
+
+  it("2001 wierszy i pusta linia na początku danych → TOO_MANY_ROWS", async () => {
+    const body = "Imię\n\n" + Array.from({ length: 2001 }, (_, i) => `K${i}`).join("\n");
+    expect(await codeOf(() => readCsvBytes(utf8(body)))).toBe("TOO_MANY_ROWS");
+  });
+
+  it("niezamknięty cudzysłów → CSV_MALFORMED, bez wartości z pliku w komunikacie", async () => {
+    const e = await (async () => {
+      try {
+        readCsvBytes(utf8('Imię;Telefon\n"Sekretna Anna;600700800\nOla;500600700\n'));
+      } catch (err) {
+        return err as ImportReadError;
+      }
+      return undefined;
+    })();
+    expect(e).toBeInstanceOf(ImportReadError);
+    expect(e?.code).toBe("CSV_MALFORMED");
+    expect(e?.message).toBe("CSV_MALFORMED");
+    expect(e?.message).not.toContain("Sekretna");
+  });
+
+  it("UTF-16LE bez BOM nie jest wykrywany na zwykłym ASCII/UTF-8 (cyfry, krótki plik)", () => {
+    expect(decodeText(utf8("1;2\n3;4"))).toBe("1;2\n3;4");
+    const t = readCsvBytes(utf8("Imię;Telefon\nAnna;600700800\nŁucja;500600700\n"));
+    expect(t.rows).toEqual([
+      ["Anna", "600700800"],
+      ["Łucja", "500600700"],
+    ]);
+  });
+
   it("bajty ponad 5 MB → FILE_TOO_LARGE", async () => {
     const big = new Uint8Array(READER_LIMITS.maxTabularBytes + 1).fill(0x41);
     expect(await codeOf(() => readCsvBytes(big))).toBe("FILE_TOO_LARGE");
@@ -158,6 +198,11 @@ describe("Wklej", () => {
     const t = readPastedText("Ania;600700800\nOla;500600700", { hasHeader: false });
     expect(t.headers).toEqual(["Kolumna 1", "Kolumna 2"]);
     expect(t.rows).toHaveLength(2);
+  });
+
+  it("2001 wierszy bez nagłówków i pusta linia na początku → TOO_MANY_ROWS", async () => {
+    const body = "\n" + Array.from({ length: 2001 }, (_, i) => `K${i}`).join("\n");
+    expect(await codeOf(() => readPastedText(body, { hasHeader: false }))).toBe("TOO_MANY_ROWS");
   });
 
   it("jedna kolumna (lista imion) — separator domyślny nie psuje danych", () => {

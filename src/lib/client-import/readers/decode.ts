@@ -36,6 +36,7 @@ export type ImportReadErrorCode =
   | "XLSX_TOO_LARGE_UNPACKED"
   | "XLS_NOT_SUPPORTED"
   | "UNSUPPORTED_FORMAT"
+  | "CSV_MALFORMED"
   | "UNREADABLE_FILE";
 
 /** Błąd czytnika: tylko kod, bez wartości z pliku. */

@@ -68,6 +68,12 @@ describe("XLSX przez exceljs", () => {
     expect(t.rows).toEqual([]);
   });
 
+  it("sheetIndex poza zakresem → UNREADABLE_FILE", async () => {
+    const bytes = await sampleWorkbook();
+    expect(await codeOf(() => readXlsxBytes(bytes, { sheetIndex: 5 }))).toBe("UNREADABLE_FILE");
+    expect(await codeOf(() => readXlsxBytes(bytes, { sheetIndex: -1 }))).toBe("UNREADABLE_FILE");
+  });
+
   it("readImportFile ładuje XLSX (dynamiczny import exceljs)", async () => {
     const bytes = await sampleWorkbook();
     const t = await readImportFile({ name: "Eksport.XLSX", size: bytes.length, arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer });

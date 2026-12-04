@@ -34,10 +34,11 @@ export function readDelimitedText(text: string, options: ReadTextOptions = {}): 
     delimiter: "",
     delimitersToGuess: [",", ";", "\t"],
     skipEmptyLines: "greedy",
-    // Nagłówek + limit + 1: tyle wystarczy, żeby stwierdzić przekroczenie
-    // limitu bez czytania całego pliku.
-    preview: READER_LIMITS.maxRows + 2,
   });
+
+  // Niezamknięty cudzysłów połyka resztę pliku do jednej komórki — odrzucamy
+  // plik z samym kodem (bez treści błędu papaparse, która może cytować dane).
+  if (parsed.errors.some((e) => e.code === "MissingQuotes")) throw new ImportReadError("CSV_MALFORMED");
 
   const lines = parsed.data.filter(Array.isArray).map((r) => r.map((c) => (typeof c === "string" ? c : "")));
   if (lines.length === 0) throw new ImportReadError("EMPTY_FILE");
