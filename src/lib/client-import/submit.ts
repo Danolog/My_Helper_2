@@ -4,8 +4,10 @@
  * Odpowiedzi rozpoznajemy po polu `code` (a dopiero potem po statusie), bo
  * jeden status niesie różne przypadki: 403 `DPA_REQUIRED` ≠ 403
  * `SALON_READ_ONLY`, 409 `CLIENT_LIMIT` ≠ 409 `IMPORT_BUSY`. Teksty dla salonu
- * są stałe (`review-texts.ts`); z odpowiedzi bierzemy tylko liczby, kody
- * i numery wierszy. Nic tu nie loguje.
+ * są stałe (`review-texts.ts`); z odpowiedzi bierzemy liczby, kody, nazwy pól
+ * i numery wierszy, nigdy wartości z pliku. Jedyny tekst z serwera to `error`
+ * przy 403 `SALON_READ_ONLY`: stały komunikat o stanie subskrypcji (np. koniec
+ * okresu próbnego), bez danych klientek. Nic tu nie loguje.
  *
  * Zapis i cofnięcie idą przez `mutationFetch` (token CSRF).
  */
@@ -170,18 +172,22 @@ const SUBMIT_CODES: Record<string, SubmitErrorKind> = {
   INVALID_IMPORT: "INVALID_IMPORT",
 };
 
-/** Kod błędu: najpierw `code` z treści, potem status (413/429 mogą przyjść bez treści, np. z proxy). */
+/**
+ * Kod błędu: najpierw `code` z treści, potem status (413/429 mogą przyjść bez
+ * treści, np. z proxy). 429 bez `code` to nie musi być limit dobowy, więc
+ * dostaje ogólny tekst bez liczby (recenzja #693, Mila U-2).
+ */
 function submitErrorKind(status: number, code: string | null): SubmitErrorKind {
   const byCode = code ? SUBMIT_CODES[code] : undefined;
   if (byCode) return byCode;
   if (status === 413) return "PAYLOAD_TOO_LARGE";
-  if (status === 429) return "IMPORT_DAILY_LIMIT";
+  if (status === 429) return "TOO_MANY_REQUESTS";
   if (status === 401) return "UNAUTHORIZED";
   if (status === 403) return "FORBIDDEN";
   return "SERVER";
 }
 
-const RETRYABLE: ReadonlySet<SubmitErrorKind> = new Set(["IMPORT_BUSY", "NETWORK", "SERVER"]);
+const RETRYABLE: ReadonlySet<SubmitErrorKind> = new Set(["IMPORT_BUSY", "TOO_MANY_REQUESTS", "NETWORK", "SERVER"]);
 
 export async function postClientImport(payload: ImportPayload): Promise<ImportSubmitOutcome> {
   let res: Response;

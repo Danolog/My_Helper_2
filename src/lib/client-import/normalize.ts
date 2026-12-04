@@ -14,12 +14,20 @@ import { normalizeImportPhone, type ImportPhone } from "@/lib/phone";
 
 export { normalizeImportPhone, type ImportPhone };
 
-/** Limity pól importu (sekcja 6 spec). */
+/**
+ * Limity importu (sekcja 6 spec). Jedno źródło dla serwera i tekstów ekranu
+ * (`review-texts.ts`), żeby komunikat zawsze podawał tę samą liczbę, którą
+ * sprawdza serwer (recenzja #693, Leo N-2).
+ */
 export const IMPORT_LIMITS = {
   maxRows: 2000,
   nameMaxLength: 200,
   notesMaxLength: 1000,
   emailMaxLength: 254,
+  /** Najwięcej kart w salonie po imporcie (serwer: `SALON_CLIENT_LIMIT`). */
+  salonMaxClients: 2000,
+  /** Importy na salon w ostatnich 24 h (serwer: `IMPORT_DAILY_LIMIT`). */
+  dailyImports: 10,
 } as const;
 
 // Znaki niewidoczne (miękki dywiz, zero-width, BOM).

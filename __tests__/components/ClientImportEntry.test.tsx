@@ -208,3 +208,72 @@ describe("cofnięcie z Historii importów a klucze kartoteki", () => {
     expect(calls.lastIndexOf("GET /api/clients/import/keys")).toBeGreaterThan(calls.indexOf("DELETE /api/clients/imports/imp-1"));
   });
 });
+
+describe("odświeżenie kluczy po cofnięciu przy otwartym podglądzie (recenzja #693, Leo N-6)", () => {
+  it("do odpowiedzi zostają stare klucze; błąd GET …/keys daje błąd z ponowieniem, nie pustą kartotekę", async () => {
+    flag.enabled = true;
+    const item = {
+      id: "imp-1",
+      createdAt: "2026-12-01T10:00:00.000Z",
+      source: "csv",
+      rowsTotal: 1,
+      added: 1,
+      duplicates: 0,
+      rejected: 0,
+      revertedAt: null,
+      reverted: null,
+      revertableUntil: "2026-12-08T10:00:00.000Z",
+      canRevert: true,
+    };
+    const keysReply = (phones: string[]) =>
+      new Response(JSON.stringify({ success: true, data: { phones, emails: [] } }), { status: 200 });
+    let releaseSecondKeys: (r: Response) => void = () => undefined;
+    let keysCalls = 0;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (url === "/api/clients/import/keys") {
+        keysCalls += 1;
+        if (keysCalls === 1) return keysReply(["+48600700800"]);
+        if (keysCalls === 2) return new Promise<Response>((resolve) => (releaseSecondKeys = resolve));
+        return keysReply([]);
+      }
+      if (url === "/api/clients/imports") {
+        return new Response(JSON.stringify({ success: true, data: [item] }), { status: 200 });
+      }
+      if (url === "/api/clients/imports/imp-1" && method === "DELETE") {
+        return new Response(JSON.stringify({ success: true, data: { reverted: 1, kept: 0 } }), { status: 200 });
+      }
+      throw new Error(`nieoczekiwany adres: ${method} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAs("owner", <ClientImportPage />);
+
+    fireEvent.click(await screen.findByTestId("import-source-paste"));
+    fireEvent.change(await screen.findByTestId("import-paste-input"), {
+      target: { value: "Imię\tNazwisko\tTelefon\nAnna\tKowalska\t600 700 800" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    expect(screen.getByTestId("import-preview-count-duplicate")).toHaveTextContent("1");
+
+    fireEvent.click(await screen.findByTestId("import-revert-imp-1"));
+    fireEvent.click(screen.getByTestId("import-revert-confirm-imp-1"));
+    await waitFor(() => expect(keysCalls).toBe(2));
+
+    // Odpowiedź jeszcze nie przyszła: podgląd liczy ze starych kluczy, nie z pustej kartoteki.
+    expect(screen.getByTestId("import-preview-count-duplicate")).toHaveTextContent("1");
+    expect(screen.getByTestId("import-preview-count-ready")).toHaveTextContent("0");
+
+    releaseSecondKeys(new Response(JSON.stringify({ success: false }), { status: 500 }));
+    expect(await screen.findByTestId("import-preview-keys-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    await waitFor(() => expect(screen.getByTestId("import-preview-count-ready")).toHaveTextContent("1"));
+    expect(screen.getByTestId("import-preview-count-duplicate")).toHaveTextContent("0");
+    expect(keysCalls).toBe(3);
+  });
+});

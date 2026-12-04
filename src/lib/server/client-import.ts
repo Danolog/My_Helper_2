@@ -27,10 +27,10 @@ import { forSalon, type DbTx } from "@/lib/server/repository";
 
 /** Treść żądania importu: najwyżej 4 MB (sekcja 6; 2000 × ok. 1,7 kB). */
 export const IMPORT_BODY_MAX_BYTES = 4 * 1024 * 1024;
-/** Importy na salon w ostatnich 24 h (liczone z `client_imports`). */
-export const IMPORT_DAILY_LIMIT = 10;
-/** Najwięcej kart w salonie po imporcie (do czasu stronicowania kartoteki). */
-export const SALON_CLIENT_LIMIT = 2000;
+/** Importy na salon w ostatnich 24 h (liczone z `client_imports`); ta sama liczba w tekście ekranu. */
+export const IMPORT_DAILY_LIMIT = IMPORT_LIMITS.dailyImports;
+/** Najwięcej kart w salonie po imporcie (do czasu stronicowania kartoteki); ta sama liczba w tekście ekranu. */
+export const SALON_CLIENT_LIMIT = IMPORT_LIMITS.salonMaxClients;
 /** Wiersze w jednym INSERT do `clients` (limit parametrów Postgresa). */
 export const IMPORT_INSERT_BATCH = 500;
 /** Najdłuższy napis telefonu przyjmowany przed normalizacją. */

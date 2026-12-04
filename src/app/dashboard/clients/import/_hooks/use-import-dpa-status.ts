@@ -17,6 +17,12 @@ import { fetchImportKeys } from "@/lib/client-import/submit";
  * - 403 z kodem `SALON_READ_ONLY` → `readOnly` (panel tylko do odczytu, to nie błąd sieci);
  * - każda inna odpowiedź albo błąd sieci → `error` (kafelki ukryte, ponów).
  * Klucze żyją tylko w stanie komponentu (bez szkiców, bez logów).
+ *
+ * `retry` (ponowienie po błędzie) pokazuje „sprawdzanie” od nowa. `refresh`
+ * (po zapisie albo cofnięciu paczki) zostawia dotychczasowe klucze do czasu
+ * odpowiedzi, żeby otwarty podgląd nie liczył chwilowo pustej kartoteki;
+ * przy błędzie odświeżenia stan to `error` bez kluczy, a podgląd pokazuje
+ * błąd zamiast liczb (recenzja #693, Leo N-6).
  */
 export type ImportDpaStatus = "checking" | "accepted" | "required" | "readOnly" | "error";
 
@@ -24,6 +30,7 @@ export function useImportDpaStatus(): {
   status: ImportDpaStatus;
   keys: ExistingClientKeys | null;
   retry: () => void;
+  refresh: () => void;
 } {
   const [state, setState] = useState<{ status: ImportDpaStatus; keys: ExistingClientKeys | null }>({
     status: "checking",
@@ -51,5 +58,8 @@ export function useImportDpaStatus(): {
     setState({ status: "checking", keys: null });
     setAttempt((n) => n + 1);
   }, []);
-  return { status: state.status, keys: state.keys, retry };
+  const refresh = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+  return { status: state.status, keys: state.keys, retry, refresh };
 }

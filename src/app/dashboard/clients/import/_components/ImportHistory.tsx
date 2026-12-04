@@ -8,12 +8,11 @@ import {
   HISTORY_EMPTY_TEXT,
   HISTORY_ERROR_TEXT,
   IMPORT_SOURCE_LABELS,
-  REVERT_ERROR_TEXTS,
   clientsCountAcc,
   formatImportDate,
-  retryAfterText,
   revertConfirmText,
   revertDoneText,
+  revertErrorText,
 } from "@/lib/client-import/review-texts";
 import {
   fetchImportHistory,
@@ -74,10 +73,7 @@ export function RevertImportControl({
     <div className="flex flex-col gap-2">
       {outcome?.kind === "error" && (
         <p role="alert" className="text-sm text-destructive" data-testid={`import-revert-error-${importId}`}>
-          {REVERT_ERROR_TEXTS[outcome.error]}
-          {outcome.error === "IMPORT_BUSY" && retryAfterText(outcome.retryAfterSeconds)
-            ? ` ${retryAfterText(outcome.retryAfterSeconds)}`
-            : ""}
+          {revertErrorText(outcome.error, outcome.retryAfterSeconds)}
         </p>
       )}
       {!finalError && !confirming && (

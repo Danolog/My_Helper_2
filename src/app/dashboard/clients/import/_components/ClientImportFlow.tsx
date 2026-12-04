@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import type { ColumnMapping, ImportField } from "@/lib/client-import/columns";
 import {
   detectColumnsWithSample,
@@ -11,6 +12,7 @@ import {
   type ImportDraft,
 } from "@/lib/client-import/mapping";
 import type { ExistingClientKeys } from "@/lib/client-import/normalize";
+import { KEYS_CHECKING_TEXT, KEYS_ERROR_TEXT } from "@/lib/client-import/review-texts";
 import type { ImportClient } from "@/lib/client-import/rows";
 import type { ImportResult } from "@/lib/client-import/submit";
 import { readErrorText, type ImportSourceKind } from "@/lib/client-import/texts";
@@ -222,7 +224,32 @@ export function ClientImportFlow({
         </>
       )}
 
-      {state.step === "preview" && classified && (
+      {state.step === "preview" && dpaStatus !== "accepted" && (
+        // Klucze kartoteki nie są aktualne (np. odświeżenie po cofnięciu się nie udało):
+        // nie liczymy podglądu z pustą kartoteką. Wczytana lista zostaje w stanie.
+        <section aria-labelledby="import-preview-keys-heading" className="flex flex-col gap-3">
+          <h2 id="import-preview-keys-heading" className="text-lg font-semibold">
+            Sprawdź listę
+          </h2>
+          {dpaStatus === "checking" ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="import-preview-keys-checking">
+              <Spinner size="sm" />
+              {KEYS_CHECKING_TEXT}
+            </p>
+          ) : (
+            <>
+              <p role="alert" className="text-sm text-destructive" data-testid="import-preview-keys-error">
+                {KEYS_ERROR_TEXT}
+              </p>
+              <Button variant="outline" className="min-h-11 self-start" onClick={onRetryDpa}>
+                Spróbuj ponownie
+              </Button>
+            </>
+          )}
+        </section>
+      )}
+
+      {state.step === "preview" && dpaStatus === "accepted" && classified && (
         <ImportPreviewStep
           draft={state.draft}
           classified={classified}

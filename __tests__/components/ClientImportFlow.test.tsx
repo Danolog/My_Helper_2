@@ -88,6 +88,10 @@ describe("happy path każdego źródła", () => {
     expect(screen.getByTestId("import-column-hint-3")).toHaveTextContent(HEALTH_COLUMN_TEXT);
     expect(selectOf(3)).toHaveAttribute("aria-describedby", screen.getByTestId("import-column-hint-3").id);
     expect(screen.getByTestId("import-column-hint-4")).toHaveTextContent(/domyślnie pomijane/);
+    // Kolumna zdrowotna bez przykładowych wartości (recenzja #690, Leo N-1).
+    expect(screen.getByTestId("import-column-3")).not.toHaveTextContent("lateks");
+    expect(within(screen.getByTestId("import-column-3")).queryByRole("list")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("import-column-0")).getByRole("list")).toHaveTextContent("Anna");
 
     const preview = screen.getByTestId("import-mapping-preview");
     expect(within(preview).getByText("Anna Kowalska")).toBeInTheDocument();
@@ -179,7 +183,8 @@ describe("happy path każdego źródła", () => {
     expect(draft).toMatchObject({
       source: "vcf",
       notesMapped: false,
-      rows: [{ firstName: "Anna", lastName: "Kowalska", phone: "600 700 800", email: "anna@example.com" }],
+      // vCard nie ma wiersza nagłówka: pierwszy kontakt to wiersz 1 (recenzja #690, Leo N-2).
+      rows: [{ rowNumber: 1, firstName: "Anna", lastName: "Kowalska", phone: "600 700 800", email: "anna@example.com" }],
     });
     expect(JSON.stringify(draft)).not.toContain("lateks");
   });
@@ -193,7 +198,9 @@ describe("happy path każdego źródła", () => {
     fireEvent.click(screen.getByTestId("import-paste-submit"));
 
     await screen.findByTestId("import-step-mapping");
-    expect(screen.getByTestId("import-name-required")).toBeInTheDocument();
+    // Status, nie alert: nie przerywa czytnikowi zapowiedzi nagłówka kroku (recenzja #690, Leo N-5).
+    expect(screen.getByTestId("import-name-required")).toHaveAttribute("role", "status");
+    expect(screen.getByTestId("import-name-required")).toHaveAttribute("aria-live", "polite");
     expect(screen.getByTestId("import-mapping-continue")).toBeDisabled();
 
     fireEvent.change(selectOf(0), { target: { value: "fullName" } });
@@ -293,6 +300,8 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
     fireEvent.change(selectOf(1), { target: { value: "notes" } });
     expect(selectOf(1).value).toBe("");
     expect(screen.getByTestId("import-column-hint-1")).toHaveTextContent(HEALTH_COLUMN_TEXT);
+    expect(screen.getByTestId("import-column-1")).not.toHaveTextContent("lateks");
+    expect(screen.getByTestId("import-column-1")).not.toHaveTextContent("Kolumna jest pusta");
   });
 
   it("„Imię i nazwisko” wyklucza Imię/Nazwisko w innych kolumnach (i odwrotnie)", async () => {
@@ -352,5 +361,38 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
   it("fokus przechodzi na nagłówek nowego kroku", async () => {
     await mappingFor("Imię\nAnna\n");
     expect(screen.getByRole("heading", { name: "Dopasuj kolumny" })).toHaveFocus();
+  });
+});
+
+describe("krok 4 — klucze kartoteki niedostępne (recenzja #693, Leo N-6)", () => {
+  it("błąd odświeżenia kluczy: zamiast podglądu z pustą kartoteką błąd z ponowieniem; lista zostaje", async () => {
+    const onRetryDpa = vi.fn();
+    const ui = (status: "accepted" | "error" | "checking") => (
+      <ClientImportFlow dpaStatus={status} existingKeys={null} onRetryDpa={onRetryDpa} />
+    );
+    const { rerender } = render(ui("accepted"));
+    await openSource("paste");
+    fireEvent.change(screen.getByTestId("import-paste-input"), {
+      target: { value: "Imię\tNazwisko\tTelefon\nAnna\tKowalska\t600700800" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+
+    rerender(ui("error"));
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-preview-keys-error")).toHaveAttribute("role", "alert");
+    fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    expect(onRetryDpa).toHaveBeenCalledTimes(1);
+
+    rerender(ui("checking"));
+    expect(screen.getByTestId("import-preview-keys-checking")).toHaveAttribute("role", "status");
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+
+    rerender(ui("accepted"));
+    expect(await screen.findByTestId("import-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("import-preview-row-2")).toHaveTextContent("Anna");
   });
 });
