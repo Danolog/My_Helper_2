@@ -47,6 +47,7 @@ vi.mock("@/lib/logger", () => ({
 
 const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-t3-vlink-${RUN}`;
+const OWNER_B = `it-t3-vlink-${RUN}-b`;
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const ids = { salonA: "", salonB: "", empA: "", empB: "" };
@@ -74,8 +75,9 @@ suite("appointment_access_tokens — prawdziwy Postgres (migracja 0022)", () => 
     process.env.NEXT_PUBLIC_APP_URL = "https://app.example.pl";
     const db = h!.db;
     await db.insert(user).values({ id: OWNER, name: "IT vlink", email: `${OWNER}@example.invalid` });
+    await db.insert(user).values({ id: OWNER_B, name: "IT vlink B", email: `${OWNER_B}@example.invalid` });
     const [a] = await db.insert(salons).values({ name: `IT T3 vlink A ${RUN}`, ownerId: OWNER }).returning();
-    const [b] = await db.insert(salons).values({ name: `IT T3 vlink B ${RUN}`, ownerId: OWNER }).returning();
+    const [b] = await db.insert(salons).values({ name: `IT T3 vlink B ${RUN}`, ownerId: OWNER_B }).returning();
     ids.salonA = a!.id;
     ids.salonB = b!.id;
     ids.empA = (await db.insert(employees).values({ salonId: ids.salonA, firstName: "IT", lastName: "A" }).returning())[0]!.id;
@@ -87,7 +89,7 @@ suite("appointment_access_tokens — prawdziwy Postgres (migracja 0022)", () => 
     if (!h) return;
     try {
       for (const id of [ids.salonA, ids.salonB]) if (id) await h.db.delete(salons).where(eq(salons.id, id));
-      await h.db.delete(user).where(eq(user.id, OWNER));
+      await h.db.delete(user).where(inArray(user.id, [OWNER, OWNER_B]));
     } finally {
       await h.end();
     }
