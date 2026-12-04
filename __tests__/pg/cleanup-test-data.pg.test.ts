@@ -355,7 +355,8 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     expect(expected.salons).toBe(2);
     expect(demoKeep.clients).toBeGreaterThan(100);
     expect(demoKeep.appointments).toBeGreaterThan(1000);
-    expect(await readout1a(observer)).toEqual({ salony: 2, wizyty: 4, klienci: 2, akceptacje: 2, salon_demo: 1 });
+    // Klienci: dwie karty na salon testowy (zwykła i z paczki importu 0023), razem 4.
+    expect(await readout1a(observer)).toEqual({ salony: 2, wizyty: 4, klienci: 4, akceptacje: 2, salon_demo: 1 });
     // Portal + właściciel i personel każdego salonu testowego; poniżej limitu kont bloku.
     expect(expected.user).toBe(5);
     expect(expected.user).toBeLessThanOrEqual(MAX_USERS_OUTSIDE_DEMO);

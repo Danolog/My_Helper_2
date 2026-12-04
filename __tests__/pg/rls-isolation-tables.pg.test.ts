@@ -27,6 +27,10 @@
  *   INSERT → 42501 z polityki RLS.
  * 42501 liczy się tylko z komunikatem o polityce RLS (brak uprawnienia do tabeli to inny powód).
  * Wyjątek: tabele tylko do dopisywania (APPEND_ONLY) w (d) i (e) dają 42501 z braku uprawnienia.
+ * Tabele z UPDATE tylko wybranych kolumn (UPDATE_COLUMNS): (d) daje 42501 z braku uprawnienia
+ * (kolumny przypisania do salonu rola aplikacji nie zmieni), a (e) robi UPDATE kolumn z uprawnieniem
+ * i sprawdza, że wiersz B ma je bez zmian; dodatkowo ten sam UPDATE wiersza A w kontekście A
+ * zmienia 1 wiersz (kontrola, że 0 w (e) pochodzi z polityki, nie z treści zapytania).
  * INSERT w (c) i (f) jest bez RETURNING, żeby odmowa pochodziła z WITH CHECK (przy RETURNING
  * nowy wiersz sprawdza też USING).
  * Zachowanie na świeżym połączeniu (zmienna nieustawiona) sprawdza `salon-context-nullif.pg.test.ts`.
@@ -293,7 +297,22 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   appointment_access_tokens: { eDelete: "42501", eDeleteKept: false },
   // Historia importów listy klientów: rola aplikacji ma SELECT, INSERT, UPDATE (zapis paczki, cofnięcie),
   // bez DELETE — wiersze usuwa kaskada z salonu albo procedura usuwania salonu (migracja 0023).
-  client_imports: { eDelete: "42501", eDeleteKept: false },
+  // UPDATE tylko kolumn cofnięcia (Z1 Ryana): przepięcie salon_id w (d) = 42501 z braku uprawnienia;
+  // izolację UPDATE sprawdza (e) na kolumnach cofnięcia (UPDATE_COLUMNS).
+  client_imports: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
+};
+
+/**
+ * Tabele, w których rola aplikacji ma UPDATE tylko wybranych kolumn: (e) zmienia te kolumny
+ * (`set`, parametr $1 to tekst dla kolumn tekstowych) zamiast kolumny przypisania do salonu,
+ * a `unchanged` (rolą migracji) sprawdza, że wiersz B ich nie dostał.
+ */
+const UPDATE_COLUMNS: Record<string, { set: string; unchanged: string }> = {
+  // Wszystkie trzy kolumny naraz: CHECK client_imports_revert_triple; reverted_count 0 <= added_count.
+  client_imports: {
+    set: "reverted_at = now(), reverted_by = $1::text, reverted_count = 0",
+    unchanged: "reverted_at IS NULL AND reverted_by IS NULL AND reverted_count IS NULL",
+  },
 };
 
 describe("parametry testu izolacji (#193)", () => {
@@ -435,12 +454,30 @@ suite("izolacja salonów na każdej tabeli z RLS pod rolą aplikacji (#193)", ()
       };
 
       // (e) zapis w kontekście A do wiersza B; w tym samym kroku rola migracji sprawdza wiersz B.
-      [result.eUpdate, result.eUpdateKept] = await asApp(conn, A, async () => {
-        const r = await attempt(conn, `UPDATE ${q(t)} SET ${col} = $1::uuid WHERE ${keyEq(t, 2)} RETURNING 1`, [rA.ref, rB.id]);
-        if (!("rows" in r)) return [r.code, false] as const;
-        await conn.unsafe("SET LOCAL ROLE NONE");
-        return [r.rows.length, (await migrationRoleValue(rB.id)) === rB.ref] as const;
-      });
+      const uc = UPDATE_COLUMNS[t];
+      if (uc) {
+        const updateCols = `UPDATE ${q(t)} SET ${uc.set} WHERE ${keyEq(t, 2)} RETURNING 1`;
+        [result.eUpdate, result.eUpdateKept] = await asApp(conn, A, async () => {
+          const r = await attempt(conn, updateCols, [`${PREFIX}-reverter`, rB.id]);
+          if (!("rows" in r)) return [r.code, false] as const;
+          await conn.unsafe("SET LOCAL ROLE NONE");
+          const kept = (await conn.unsafe(
+            `SELECT (${uc.unchanged}) AND ${col}::text = $2 AS ok FROM ${q(t)} WHERE ${keyEq(t, 1)}`,
+            [rB.id, rB.ref],
+          )) as Array<{ ok: boolean }>;
+          return [r.rows.length, kept[0]?.ok === true] as const;
+        });
+        // Kontrola: ten sam UPDATE wiersza A w kontekście A przechodzi (uprawnienia i CHECK w porządku).
+        const own = await asApp(conn, A, async () => affected(await attempt(conn, updateCols, [`${PREFIX}-reverter`, rA.id])));
+        expect(own, `${t}: UPDATE kolumn z uprawnieniem na własnym wierszu`).toBe(1);
+      } else {
+        [result.eUpdate, result.eUpdateKept] = await asApp(conn, A, async () => {
+          const r = await attempt(conn, `UPDATE ${q(t)} SET ${col} = $1::uuid WHERE ${keyEq(t, 2)} RETURNING 1`, [rA.ref, rB.id]);
+          if (!("rows" in r)) return [r.code, false] as const;
+          await conn.unsafe("SET LOCAL ROLE NONE");
+          return [r.rows.length, (await migrationRoleValue(rB.id)) === rB.ref] as const;
+        });
+      }
       [result.eDelete, result.eDeleteKept] = await asApp(conn, A, async () => {
         const r = await attempt(conn, `DELETE FROM ${q(t)} WHERE ${keyEq(t, 1)} RETURNING 1`, [rB.id]);
         if (!("rows" in r)) return [affected(r), false] as const;
