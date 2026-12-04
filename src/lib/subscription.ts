@@ -7,6 +7,7 @@ import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
   SALON_ACCESS_UNAVAILABLE,
+  fullAccessEndedAt,
   pickSalonAccessRow,
   resolveSalonAccess,
   type SalonAccess,
@@ -72,6 +73,16 @@ async function readSalonAccess(salonId: string): Promise<AccessRead> {
  */
 export async function getSalonAccess(salonId: string): Promise<SalonAccess> {
   return (await readSalonAccess(salonId)).access;
+}
+
+/**
+ * Chwila utraty pełnego dostępu salonu w trybie tylko do odczytu
+ * (`fullAccessEndedAt`) z jednego odczytu subskrypcji. Pełny dostęp, stan bez
+ * daty albo błąd odczytu → `null`. Nie rzuca.
+ */
+export async function getSalonFullAccessEndedAt(salonId: string): Promise<Date | null> {
+  const { access, row } = await readSalonAccess(salonId);
+  return fullAccessEndedAt(row, access);
 }
 
 /**

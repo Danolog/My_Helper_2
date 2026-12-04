@@ -171,6 +171,31 @@ export function resolveSalonAccess(rows: readonly SalonSubscriptionAccessRow[], 
   }
 }
 
+/**
+ * Chwila, w której salon stracił pełny dostęp, dla stanu tylko do odczytu
+ * policzonego z tego samego wiersza (`pickSalonAccessRow`):
+ * - `expired` → `trialEndsAt` (koniec okresu próbnego);
+ * - `canceled` → `currentPeriodEnd` (koniec opłaconego okresu);
+ * - `past_due` → `currentPeriodEnd` + `PAST_DUE_GRACE_DAYS` (koniec okresu łaski);
+ * - inaczej (pełny dostęp, `none`, `inactive`, `unavailable`, brak daty) → `null`.
+ * Z tej granicy korzystają wąskie wyjątki od trybu tylko do odczytu: zapis
+ * dotyczy wtedy tylko tego, co salon umówił, gdy jeszcze miał pełny dostęp.
+ * `null` znaczy „brak granicy” i wyjątek nie działa (fail-closed).
+ */
+export function fullAccessEndedAt(row: SalonSubscriptionAccessRow | undefined, access: SalonAccess): Date | null {
+  if (access.mode !== "read_only" || !row) return null;
+  switch (access.state) {
+    case "expired":
+      return row.trialEndsAt;
+    case "canceled":
+      return row.currentPeriodEnd;
+    case "past_due":
+      return row.currentPeriodEnd ? new Date(row.currentPeriodEnd.getTime() + PAST_DUE_GRACE_DAYS * DAY_MS) : null;
+    default:
+      return null;
+  }
+}
+
 /** Odmowa nowego zakupu: stan dostępu i termin, do którego trwa. */
 export type PurchaseBlock = { state: "canceled" | "past_due"; until: Date };
 

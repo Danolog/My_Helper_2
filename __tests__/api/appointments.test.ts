@@ -2500,6 +2500,34 @@ describe("DELETE /api/appointments/[id]", () => {
     expect(mockDbInsert).not.toHaveBeenCalled();
   });
 
+  // Tryb tylko do odczytu (D2) — wąski wyjątek (decyzja COO 04.12): salon
+  // odwołuje istniejącą wizytę także bez pełnego dostępu; zmienia się tylko
+  // status, klientka dostaje zwykłe powiadomienie, lista oczekujących — nie.
+  it("salon tylko do odczytu: odwołanie → 200, status cancelled, powiadomienie klientki, bez zaproszeń listy oczekujących", async () => {
+    const { notifyWaitingList } = await import("@/lib/waiting-list");
+    mockGetSalonAccess.mockResolvedValueOnce(EXPIRED_TRIAL_ACCESS);
+    queueSalonCancel({ appointment: makeAppointment({ startTime: upcoming() }) });
+
+    const { status, body } = await callDelete("?notifyClient=true");
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockGetSalonAccess).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+    expect((body as any).data.status).toBe("cancelled");
+    expect(mockNotifyCancellation).toHaveBeenCalledTimes(1);
+    expect(notifyWaitingList).not.toHaveBeenCalled();
+  });
+
+  it("pełny dostęp: odwołanie zaprasza listę oczekujących jak dotąd", async () => {
+    const { notifyWaitingList } = await import("@/lib/waiting-list");
+    queueSalonCancel({ appointment: makeAppointment({ startTime: upcoming() }) });
+
+    const { status } = await callDelete();
+
+    expect(status).toBe(200);
+    expect(notifyWaitingList).toHaveBeenCalledTimes(1);
+  });
+
   it("RF1: wizyta za 2 h, zadatek online — salon zwraca 100% (bez reguły 24 h), jedno powiadomienie ze zwrotem", async () => {
     const appointment = makeAppointment({
       startTime: new Date("2026-11-17T09:00:00Z"),
@@ -3759,6 +3787,26 @@ describe("PUT /api/appointments/[id] — salon tylko do odczytu (D2)", () => {
         method: "PUT",
         body: { startTime: "2026-04-01T12:00:00Z", endTime: "2026-04-01T13:00:00Z" },
       }),
+      createRouteParams(TEST_IDS.APPOINTMENT_UUID)
+    );
+
+    expect(res.status).toBe(403);
+    expect((await parseResponse<{ code: string }>(res)).body.code).toBe(SALON_READ_ONLY_CODE);
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+
+  // Odwołanie w trybie tylko do odczytu idzie przez DELETE (sam status). PUT
+  // zostaje za bramką także przy status="cancelled" — z innymi polami i bez nich.
+  it.each([
+    ["sam status cancelled", { status: "cancelled" }],
+    ["status cancelled z nowym terminem", { status: "cancelled", startTime: "2026-04-01T12:00:00Z", endTime: "2026-04-01T13:00:00Z" }],
+    ["status cancelled z ceną zadatku", { status: "cancelled", depositAmount: 10 }],
+    ["status cancelled z inną usługą", { status: "cancelled", serviceId: TEST_IDS.SERVICE_UUID }],
+  ])("PUT %s po końcu okresu próbnego → 403 SALON_READ_ONLY, bez zapisu", async (_label, body) => {
+    mockGetSalonAccess.mockResolvedValueOnce(EXPIRED_TRIAL_ACCESS);
+
+    const res = await updateAppointment(
+      createMockRequest(`http://localhost:3000/api/appointments/${TEST_IDS.APPOINTMENT_UUID}`, { method: "PUT", body }),
       createRouteParams(TEST_IDS.APPOINTMENT_UUID)
     );
 

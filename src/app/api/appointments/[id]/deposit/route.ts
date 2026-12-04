@@ -6,7 +6,7 @@ import { recordDepositStatusEvent, type DepositStatusEventActor } from "@/lib/de
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { getSalonContext, type SalonRole } from "@/lib/salon-context";
-import { requireWritableSalon } from "@/lib/salon-write-access";
+import { requireWritableSalon, salonFullAccessEndedAt } from "@/lib/salon-write-access";
 import { appointments, depositPayments } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { isValidUuid } from "@/lib/validations";
@@ -36,6 +36,14 @@ import { isValidUuid } from "@/lib/validations";
  * stan docelowy już ustawiony (200 bez zapisu), zapis z `eq(id)` i `eq(salonId)`
  * i wpis dziennika `deposit_status_events` w tej samej transakcji (tylko przy zmianie).
  *
+ * Tryb tylko do odczytu (D2) — wąski wyjątek (decyzja COO 04.12): po końcu
+ * pełnego dostępu salon dalej może oznaczyć wpłatę (POST) przy wizycie
+ * utworzonej PRZED końcem pełnego dostępu (`salonFullAccessEndedAt`): pieniądze
+ * klientki są już u salonu, a ona ma dostać potwierdzenie. Cofnięcie (DELETE),
+ * wizyta utworzona później i salon bez daty końca dostępu → odpowiedź bramki
+ * (403 `SALON_READ_ONLY`). Inne warunki trasy (rola, status, płatność online)
+ * działają jak przy pełnym dostępie.
+ *
  * Ślad audytu: log `info` z salonId, appointmentId, userId, rolą i nowym
  * stanem — bez danych klienta i bez numeru BLIK. Trwały ślad: wpis dziennika
  * zmian zadatku (konto, rola w salonie, poprzednia i nowa wartość); log zostaje.
@@ -55,6 +63,7 @@ const DEPOSIT_ONLINE_PAYMENT_CODE = "DEPOSIT_ONLINE_PAYMENT";
 
 type MarkOutcome =
   | { kind: "not_found" }
+  | { kind: "read_only" }
   | { kind: "online_payment" }
   | { kind: "no_deposit" }
   | { kind: "wrong_status" }
@@ -85,7 +94,14 @@ async function markDeposit(
     }
     salonId = ctx.salonId;
     const salonReadOnly = await requireWritableSalon(ctx.salonId);
-    if (salonReadOnly) return salonReadOnly;
+    // Wąski wyjątek trybu tylko do odczytu (opis w nagłówku pliku): tylko
+    // oznaczenie wpłaty i tylko przy wizycie sprzed końca pełnego dostępu.
+    let createdBefore: Date | null = null;
+    if (salonReadOnly) {
+      if (action.method !== "POST") return salonReadOnly;
+      createdBefore = await salonFullAccessEndedAt(ctx.salonId);
+      if (!createdBefore) return salonReadOnly;
+    }
 
     if (!isDepositMarkRole(ctx.role)) {
       return NextResponse.json({ success: false, error: "Brak uprawnień" }, { status: 403 });
@@ -112,12 +128,18 @@ async function markDeposit(
           status: appointments.status,
           depositAmount: appointments.depositAmount,
           depositPaid: appointments.depositPaid,
+          createdAt: appointments.createdAt,
         })
         .from(appointments)
         .where(and(eq(appointments.id, id), eq(appointments.salonId, scopedSalonId)))
         .limit(1)
         .for("update");
       if (!appointment) return { kind: "not_found" };
+
+      // Tryb tylko do odczytu: wizyta umówiona po końcu pełnego dostępu → bramka.
+      if (createdBefore && appointment.createdAt.getTime() >= createdBefore.getTime()) {
+        return { kind: "read_only" };
+      }
 
       // Jakikolwiek wiersz płatności (także failed/expired/refunded) oznacza,
       // że zadatek tej wizyty prowadzi ścieżka online — tu jej nie ruszamy.
@@ -155,6 +177,9 @@ async function markDeposit(
     switch (outcome.kind) {
       case "not_found":
         return NextResponse.json({ success: false, error: "Appointment not found" }, { status: 404 });
+      case "read_only":
+        // `createdBefore` ustawione tylko przy odmowie bramki, więc salonReadOnly nie jest null.
+        return salonReadOnly!;
       case "online_payment":
         return NextResponse.json(
           {
@@ -186,6 +211,13 @@ async function markDeposit(
       depositPaid: targetPaid,
       changed: outcome.changed,
     });
+    if (createdBefore) {
+      // Ślad wyjątku od trybu tylko do odczytu (audyt decyzji COO 04.12).
+      logger.info("[AppointmentDeposit API] Deposit marked in read-only mode (appointment booked before full access ended)", {
+        salonId: scopedSalonId,
+        appointmentId: id,
+      });
+    }
 
     // SMS do klienta dopiero po COMMIT (forSalon.raw już się rozstrzygnęło) i tylko
     // przy faktycznym oznaczeniu jako wpłacony; cofnięcie nie wysyła SMS.

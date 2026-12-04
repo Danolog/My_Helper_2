@@ -20,7 +20,10 @@
  */
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 import { DELETE, POST } from "@/app/api/appointments/[id]/deposit/route";
+import { SALON_READ_ONLY_CODE, type SalonReadOnlyBody } from "@/lib/salon-read-only";
+import { requireWritableSalon, salonFullAccessEndedAt } from "@/lib/salon-write-access";
 import { SALON_A } from "./salon-staff-harness";
 import type { SQL } from "drizzle-orm";
 
@@ -123,8 +126,17 @@ function call(handler: Handler, id = APPT_ID) {
 }
 
 /** Wiersz wizyty, jaki zwraca odczyt z jawnymi kolumnami. */
-function appt(over: Partial<{ status: string; depositAmount: string | null; depositPaid: boolean | null }> = {}) {
-  return { id: APPT_ID, status: "scheduled", depositAmount: "50.00", depositPaid: false, ...over };
+function appt(
+  over: Partial<{ status: string; depositAmount: string | null; depositPaid: boolean | null; createdAt: Date }> = {}
+) {
+  return {
+    id: APPT_ID,
+    status: "scheduled",
+    depositAmount: "50.00",
+    depositPaid: false,
+    createdAt: new Date("2026-11-20T10:00:00Z"),
+    ...over,
+  };
 }
 
 /** Wizyta istnieje, zero płatności online. */
@@ -336,7 +348,7 @@ describe("zakres salonu i jedna transakcja", () => {
 
     expect(h.selectColumns).toHaveLength(2);
     expect(Object.keys(h.selectColumns[0] ?? {}).sort()).toEqual(
-      ["depositAmount", "depositPaid", "id", "status"]
+      ["createdAt", "depositAmount", "depositPaid", "id", "status"]
     );
     expect(Object.keys(h.selectColumns[1] ?? {})).toEqual(["id"]);
     // UPDATE zmienia tylko stan zadatku (i znacznik czasu).
@@ -606,5 +618,97 @@ describe("SMS po oznaczeniu: best-effort", () => {
     });
     expect(h.logger.error).not.toHaveBeenCalled();
     expect(loggedText()).not.toContain(GUEST_PHONE);
+  });
+});
+
+// Tryb tylko do odczytu (D2) — wąski wyjątek (decyzja COO 04.12): po końcu
+// pełnego dostępu salon oznacza wpłatę BLIK tylko przy wizycie utworzonej
+// przed tym końcem. Bramka (setup.ts: atrapa „pełny dostęp”) i granica
+// `salonFullAccessEndedAt` podmienione per test.
+describe("salon tylko do odczytu: oznaczenie wpłaty za wizytę sprzed końca okresu próbnego", () => {
+  const TRIAL_END = new Date("2026-12-01T00:00:00Z");
+  const readOnly403 = () =>
+    NextResponse.json<SalonReadOnlyBody>(
+      { success: false, code: SALON_READ_ONLY_CODE, error: "tylko do odczytu" },
+      { status: 403 }
+    );
+  const givenReadOnly = (endedAt: Date | null) => {
+    vi.mocked(requireWritableSalon).mockResolvedValueOnce(readOnly403());
+    vi.mocked(salonFullAccessEndedAt).mockResolvedValueOnce(endedAt);
+  };
+
+  it("POST, wizyta utworzona przed końcem okresu próbnego → 200, zapis, wpis dziennika i SMS", async () => {
+    m.asOwnerOf(SALON_A);
+    givenReadOnly(TRIAL_END);
+    givenAppointment(appt({ createdAt: new Date(TRIAL_END.getTime() - 1) }));
+
+    const res = await call(POST);
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({ appointmentId: APPT_ID, depositPaid: true, changed: true });
+    expect(salonFullAccessEndedAt).toHaveBeenCalledWith(SALON_A);
+    expect(h.setArgs).toEqual([expect.objectContaining({ depositPaid: true })]);
+    expect(m.insertedValues).toEqual([event()]);
+    expectNotifiedAfterCommit();
+  });
+
+  it("POST recepcji, wizyta sprzed końca okresu → 200 (role bez zmian)", async () => {
+    m.asStaffOf(SALON_A, "receptionist");
+    givenReadOnly(TRIAL_END);
+    givenAppointment(appt({ createdAt: new Date("2026-11-25T10:00:00Z") }));
+
+    expect((await call(POST)).status).toBe(200);
+    expect(h.setArgs).toHaveLength(1);
+  });
+
+  it.each([
+    ["dokładnie w chwili końca okresu", new Date("2026-12-01T00:00:00Z")],
+    ["po końcu okresu", new Date("2026-12-02T09:00:00Z")],
+  ])("POST, wizyta utworzona %s → 403 SALON_READ_ONLY, bez zapisu i bez SMS", async (_label, createdAt) => {
+    m.asOwnerOf(SALON_A);
+    givenReadOnly(TRIAL_END);
+    givenAppointment(appt({ createdAt }));
+
+    const res = await call(POST);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe(SALON_READ_ONLY_CODE);
+    expect(updates()).toEqual([]);
+    expect(h.setArgs).toEqual([]);
+    expect(m.insertedValues).toEqual([]);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it("POST, salon bez daty końca pełnego dostępu (np. brak subskrypcji, błąd odczytu) → 403 bez transakcji", async () => {
+    m.asOwnerOf(SALON_A);
+    givenReadOnly(null);
+
+    const res = await call(POST);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe(SALON_READ_ONLY_CODE);
+    expect(h.state.transactions).toBe(0);
+    expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it("DELETE (cofnięcie oznaczenia) zostaje za bramką → 403 bez transakcji", async () => {
+    m.asOwnerOf(SALON_A);
+    vi.mocked(requireWritableSalon).mockResolvedValueOnce(readOnly403());
+
+    const res = await call(DELETE);
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe(SALON_READ_ONLY_CODE);
+    expect(salonFullAccessEndedAt).not.toHaveBeenCalled();
+    expect(h.state.transactions).toBe(0);
+  });
+
+  it("pełny dostęp: POST nie pyta o koniec okresu i oznacza także nową wizytę", async () => {
+    m.asOwnerOf(SALON_A);
+    givenAppointment(appt({ createdAt: new Date("2026-12-03T10:00:00Z") }));
+
+    expect((await call(POST)).status).toBe(200);
+    expect(salonFullAccessEndedAt).not.toHaveBeenCalled();
+    expect(h.setArgs).toHaveLength(1);
   });
 });

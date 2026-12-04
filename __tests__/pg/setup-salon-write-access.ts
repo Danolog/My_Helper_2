@@ -12,4 +12,5 @@ import { vi } from "vitest";
 vi.mock("@/lib/salon-write-access", () => ({
   requireWritableSalon: vi.fn(async () => null),
   isOnlineBookingOpen: vi.fn(async () => true),
+  salonFullAccessEndedAt: vi.fn(async () => null),
 }));

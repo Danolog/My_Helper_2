@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   PAST_DUE_GRACE_DAYS,
   SALON_ACCESS_UNAVAILABLE,
+  fullAccessEndedAt,
   purchaseBlock,
   resolveSalonAccess,
   toSalonPurchaseAccessRow,
@@ -542,5 +543,41 @@ describe("toSalonPurchaseAccessRow — mapowanie wiersza subskrypcji", () => {
     );
     expect(mapped.stripeSubscriptionId).toBeNull();
     expect(mapped.planSlug).toBe("basic");
+  });
+});
+
+describe("fullAccessEndedAt — chwila utraty pełnego dostępu (wąskie wyjątki trybu tylko do odczytu)", () => {
+  const ended = (r: SalonSubscriptionAccessRow) => fullAccessEndedAt(r, resolveSalonAccess([r], NOW));
+
+  it("okres próbny po terminie → trialEndsAt", () => {
+    const trialEnd = at(-DAY);
+    expect(ended(row("trialing", { trialEndsAt: trialEnd }))).toEqual(trialEnd);
+  });
+
+  it("anulowana po końcu okresu → currentPeriodEnd", () => {
+    const periodEnd = at(-2 * DAY);
+    expect(ended(row("canceled", { currentPeriodEnd: periodEnd }))).toEqual(periodEnd);
+  });
+
+  it("zaległa płatność po okresie łaski → currentPeriodEnd + okres łaski", () => {
+    const periodEnd = at(-GRACE - DAY);
+    expect(ended(row("past_due", { currentPeriodEnd: periodEnd }))).toEqual(new Date(periodEnd.getTime() + GRACE));
+  });
+
+  it.each([
+    ["okres próbny trwa", row("trialing", { trialEndsAt: at(DAY) })],
+    ["opłacona subskrypcja", row("active")],
+    ["zaległa płatność w okresie łaski", row("past_due", { currentPeriodEnd: at(-DAY) })],
+    ["okres próbny bez daty końca", row("trialing")],
+    ["anulowana bez daty końca okresu", row("canceled")],
+    ["zaległa płatność bez daty końca okresu", row("past_due")],
+    ["nieznany status", row("incomplete")],
+  ])("%s → null", (_label, r) => {
+    expect(ended(r)).toBeNull();
+  });
+
+  it("brak wiersza i błąd odczytu → null", () => {
+    expect(fullAccessEndedAt(undefined, resolveSalonAccess([], NOW))).toBeNull();
+    expect(fullAccessEndedAt(row("trialing", { trialEndsAt: at(-DAY) }), SALON_ACCESS_UNAVAILABLE)).toBeNull();
   });
 });
