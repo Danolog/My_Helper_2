@@ -3,6 +3,7 @@ import {
   HEALTH_TERM_STEMS,
   IMPORT_LIMITS,
   buildExistingClientKeys,
+  contactlessNameKey,
   containsHealthTerm,
   emailDedupKey,
   foldForMatch,
@@ -179,5 +180,28 @@ describe("containsHealthTerm", () => {
   it("rdzenie są już złożone (małe litery, bez polskich znaków)", () => {
     for (const stem of HEALTH_TERM_STEMS) expect(foldForMatch(stem)).toBe(stem);
     expect(HEALTH_TERM_STEMS).toHaveLength(35);
+  });
+});
+
+describe("contactlessNameKey", () => {
+  it("wielkość liter, polskie znaki i „ł” nie mają znaczenia", () => {
+    expect(contactlessNameKey("Łucja", "Żółkiewska")).toBe("lucja zolkiewska");
+    expect(contactlessNameKey("LUCJA", "zolkiewska")).toBe("lucja zolkiewska");
+  });
+
+  it("podwójne i twarde spacje, znaki niewidoczne, spacje na brzegach", () => {
+    expect(contactlessNameKey(`  Anna${NBSP}Maria `, `Kowal${ZWSP}ska   `)).toBe("anna maria kowalska");
+    expect(contactlessNameKey(`Anna ${ZWSP} `, "Nowak")).toBe("anna nowak");
+  });
+
+  it("puste nazwisko → samo imię; puste oba → null", () => {
+    expect(contactlessNameKey("Anna", "")).toBe("anna");
+    expect(contactlessNameKey("Anna", null)).toBe("anna");
+    expect(contactlessNameKey(" ", undefined)).toBeNull();
+    expect(contactlessNameKey(null, null)).toBeNull();
+  });
+
+  it("bez zamiany kolejności imienia i nazwiska", () => {
+    expect(contactlessNameKey("Anna", "Nowak")).not.toBe(contactlessNameKey("Nowak", "Anna"));
   });
 });

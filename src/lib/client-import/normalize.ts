@@ -109,6 +109,26 @@ export const HEALTH_TERM_STEMS = [
   "depres", "operac", "antybiot", "izotek", "retino", "uraz", "zlaman",
 ] as const;
 
+/**
+ * Klucz „ta sama osoba bez kontaktu” (decyzja Ethana „Duplikaty bez kontaktu”):
+ * imię i nazwisko po `foldForMatch` (małe litery, bez polskich znaków i znaków
+ * niewidocznych), białe znaki zwinięte do jednej spacji, przycięte. Ta sama
+ * funkcja liczy klucz wiersza pliku i karty z kartoteki. Bez zamiany kolejności
+ * imienia i nazwiska, bez dopasowania przybliżonego. Puste imię i nazwisko → null.
+ *
+ * Klucz istnieje tylko na serwerze (w transakcji importu) i w podglądzie pliku
+ * (uwaga `possibleDuplicate`); nie wychodzi z serwera ani nie trafia do logów.
+ */
+export function contactlessNameKey(
+  firstName: string | null | undefined,
+  lastName: string | null | undefined
+): string | null {
+  const part = (s: string | null | undefined) =>
+    typeof s === "string" ? foldForMatch(s).replace(/\s+/g, " ").trim() : "";
+  const key = `${part(firstName)} ${part(lastName)}`.trim();
+  return key === "" ? null : key;
+}
+
 /** true, gdy tekst zawiera którykolwiek rdzeń z `HEALTH_TERM_STEMS`. */
 export function containsHealthTerm(text: string | null | undefined): boolean {
   if (typeof text !== "string" || text === "") return false;

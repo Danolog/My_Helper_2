@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
+import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
+import { DPA_REQUIRED_CODE, hasDpaAcceptance, readImportKeys } from "@/lib/server/client-import";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
+
+/**
+ * GET /api/clients/import/keys — znormalizowane klucze telefonów (E.164)
+ * i e-maili kartoteki salonu do podglądu importu (spec sekcja 5 i 10).
+ *
+ * Te same bramki co `POST /api/clients/import`: 401 bez sesji, 403 rola inna
+ * niż właścicielka, 403 `SALON_READ_ONLY`, 403 `DPA_REQUIRED` (ekran importu
+ * pokazuje wtedy „Napisz do nas”). Odpowiedź bez imion i bez id kart. Kluczy
+ * nie logujemy — tylko liczby.
+ */
+
+const OWNER_ONLY = { roles: [] } as const;
+
+export async function GET() {
+  let salonId: string | undefined;
+  try {
+    const guard = await requireSalonStaff(OWNER_ONLY);
+    if (guard.error) return guard.error;
+    salonId = guard.ctx.salonId;
+
+    const salonReadOnly = await requireWritableSalon(salonId);
+    if (salonReadOnly) return salonReadOnly;
+
+    if (!(await hasDpaAcceptance(salonId))) {
+      logger.info("[ClientImport API] Keys refused: no DPA acceptance", { salonId });
+      return NextResponse.json(
+        {
+          success: false,
+          code: DPA_REQUIRED_CODE,
+          error: `Import wymaga zaakceptowanej umowy powierzenia danych. Napisz do nas: ${SUPPORT_CONTACT}`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const keys = await readImportKeys(salonId);
+    logger.info("[ClientImport API] Keys read", {
+      salonId,
+      phoneKeyCount: keys.phones.length,
+      emailKeyCount: keys.emails.length,
+    });
+    return NextResponse.json(
+      { success: true, data: keys },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (error) {
+    logger.error("[ClientImport API] Keys GET Error", { salonId, ...toErrorIdentity(error) });
+    return NextResponse.json(
+      { success: false, error: "Nie udało się sprawdzić kartoteki" },
+      { status: 500 }
+    );
+  }
+}

@@ -10,7 +10,7 @@ import type { RawImportRow } from "./columns";
 import {
   IMPORT_LIMITS,
   containsHealthTerm,
-  foldForMatch,
+  contactlessNameKey,
   normalizeImportEmail,
   normalizeImportPhone,
   type ExistingClientKeys,
@@ -207,11 +207,14 @@ export function classifyImportRows(
     if (email) fileEmails.set(email, row.rowNumber);
 
     const client = n.client as ImportClient;
-    const nameKey = foldForMatch(`${client.firstName} ${client.lastName}`);
-    if (!phone && !email && fileNames.has(nameKey)) {
-      base.warnings = [...base.warnings, "possibleDuplicate"];
+    // Ten sam klucz co duplikat po imieniu na serwerze (`contactlessNameKey`).
+    const nameKey = contactlessNameKey(client.firstName, client.lastName);
+    if (nameKey !== null) {
+      if (!phone && !email && fileNames.has(nameKey)) {
+        base.warnings = [...base.warnings, "possibleDuplicate"];
+      }
+      fileNames.add(nameKey);
     }
-    fileNames.add(nameKey);
 
     return { ...base, status: "ready" as const };
   });
