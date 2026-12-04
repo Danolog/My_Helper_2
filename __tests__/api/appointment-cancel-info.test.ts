@@ -247,4 +247,24 @@ describe("GET /api/appointments/[id]/cancel-info", () => {
     expect(JSON.stringify(body)).not.toContain("connection refused");
     expect(h.logger.error).toHaveBeenCalled();
   });
+
+  it("500: log tylko z nazwą i kodem błędu, bez treści zapytania i parametrów", async () => {
+    h.forSalon.mockImplementation(() => ({
+      raw: async () => {
+        throw Object.assign(new Error("Failed query: select ...\nparams: Anna,+48000600701"), {
+          cause: { code: "57014" },
+        });
+      },
+    }));
+
+    const { status } = await call();
+    expect(status).toBe(500);
+    expect(h.logger.error).toHaveBeenCalledTimes(1);
+    const [message, meta] = h.logger.error.mock.calls[0]!;
+    expect(message).toBe("[Appointments API] Database error");
+    expect(meta).toEqual({ errorName: "Error", errorCode: "57014" });
+    const logged = JSON.stringify(h.logger.error.mock.calls);
+    expect(logged).not.toContain("Failed query");
+    expect(logged).not.toContain("+48000600701");
+  });
 });

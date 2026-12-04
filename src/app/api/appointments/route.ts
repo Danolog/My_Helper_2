@@ -683,9 +683,10 @@ export async function POST(request: Request) {
           });
         }
       } catch (smsError) {
+        // Bez treści błędu: niesie numer i dane gościa.
         logger.warn("[Appointments API] Booking confirmation SMS failed", {
           appointmentId: newAppointment.id,
-          error: smsError,
+          ...toErrorIdentity(smsError),
         });
       }
     }
@@ -705,7 +706,9 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    logger.error("[Appointments API] Database error", { error, code: dbErrorCode(error) });
+    // Tylko nazwa i kod błędu: treść błędu zapytania niesie parametry
+    // (publiczna rezerwacja — dane gościa).
+    logger.error("[Appointments API] Database error", { ...toErrorIdentity(error), code: dbErrorCode(error) });
     return NextResponse.json(
       { success: false, error: "Failed to create appointment" },
       { status: 500 }
