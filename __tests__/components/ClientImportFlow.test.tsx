@@ -310,9 +310,11 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
     expect(selectOf(0).value).toBe("fullName");
     expect(selectOf(1).value).toBe("");
 
-    const firstNameOption = within(selectOf(1)).getByRole("option", { name: /^Imię \(zajęte/ });
+    const firstNameOption = within(selectOf(1)).getByRole("option", {
+      name: "Imię (już w kolumnie „Imię i nazwisko”)",
+    });
     expect(firstNameOption).toBeDisabled();
-    expect(within(selectOf(1)).getByRole("option", { name: /^Nazwisko \(zajęte/ })).toBeDisabled();
+    expect(within(selectOf(1)).getByRole("option", { name: /^Nazwisko \(już w kolumnie „Imię i nazwisko”\)$/ })).toBeDisabled();
     fireEvent.change(selectOf(1), { target: { value: "firstName" } });
     expect(selectOf(1).value).toBe("");
 
@@ -320,7 +322,7 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
     fireEvent.change(selectOf(0), { target: { value: "" } });
     fireEvent.change(selectOf(1), { target: { value: "firstName" } });
     expect(selectOf(1).value).toBe("firstName");
-    expect(within(selectOf(0)).getByRole("option", { name: /^Imię i nazwisko \(zajęte/ })).toBeDisabled();
+    expect(within(selectOf(0)).getByRole("option", { name: /^Imię i nazwisko \(już w kolumnie „Imię”\)$/ })).toBeDisabled();
 
     fireEvent.click(screen.getByTestId("import-mapping-continue"));
     await screen.findByTestId("import-preview");
@@ -330,7 +332,7 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
   it("to samo pole drugi raz jest zablokowane", async () => {
     await mappingFor("Telefon;Komórka\n600700800;601700800\n");
     expect(selectOf(1).value).toBe("");
-    expect(within(selectOf(1)).getByRole("option", { name: /^Telefon \(zajęte/ })).toBeDisabled();
+    expect(within(selectOf(1)).getByRole("option", { name: /^Telefon \(już w kolumnie „Telefon”\)$/ })).toBeDisabled();
   });
 
   it("„Zamień imię z nazwiskiem” zmienia podgląd i dane; wróć do dopasowania zachowuje wybór", async () => {
@@ -361,7 +363,8 @@ describe("krok 3 — blokady w dopasowaniu kolumn", () => {
 
   it("fokus przechodzi na nagłówek nowego kroku", async () => {
     await mappingFor("Imię\nAnna\n");
-    expect(screen.getByRole("heading", { name: "Dopasuj kolumny" })).toHaveFocus();
+    // Wskaźnik kroku jest w h2, więc czytnik ogłasza go razem z nagłówkiem (recenzja #690, Mila pkt 2).
+    expect(screen.getByRole("heading", { name: "Krok 3 z 6 Dopasuj kolumny" })).toHaveFocus();
   });
 });
 
@@ -460,5 +463,140 @@ describe("krok 4 — odświeżenie kluczy zwraca 403 (recenzja #694, Mila R-1 i 
     expect(screen.getByTestId("import-preview-keys-checking")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Zacznij od nowa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Spróbuj ponownie" })).not.toBeInTheDocument();
+  });
+});
+
+describe("kroki 1–3 — brzmienia, wskaźnik kroku i wklejony tekst (recenzja #690, Mila)", () => {
+  const counter = () => screen.queryByTestId("import-step-counter");
+
+  it("krok 1: „Krok 1 z 6” w h2 i przyciski kafelków z czasownikiem", () => {
+    renderFlow();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Krok 1 z 6 ?Skąd masz listę\?$/);
+    expect(screen.getByTestId("import-source-booksy")).toHaveTextContent("Przenieś z Booksy");
+    expect(screen.getByTestId("import-source-sheet")).toHaveTextContent("Przenieś z arkusza");
+    expect(screen.getByTestId("import-source-contacts")).toHaveTextContent("Przenieś z kontaktów");
+    expect(screen.getByTestId("import-source-paste")).toHaveTextContent("Wklej listę");
+  });
+
+  it("ekrany stanu w kroku 1 nie mają wskaźnika kroku", () => {
+    for (const status of ["required", "readOnly", "error", "checking"] as const) {
+      const { unmount } = render(<ClientImportFlow dpaStatus={status} onRetryDpa={vi.fn()} />);
+      expect(counter()).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("krok 2: nagłówek ze źródła, „Wróć” prowadzi do kroku 1", async () => {
+    renderFlow();
+    await openSource("booksy");
+    expect(screen.getByRole("heading", { name: "Krok 2 z 6 Wybierz plik z Booksy" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Wróć" }));
+    expect(screen.getByTestId("import-step-source")).toBeInTheDocument();
+  });
+
+  it("kontakty z telefonu: „z 5” od kroku 2, podgląd to krok 3", async () => {
+    renderFlow();
+    await openSource("contacts");
+    expect(screen.getByRole("heading", { name: "Krok 2 z 5 Wybierz plik z kontaktami" })).toBeInTheDocument();
+    const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Kowalska;Anna;;;", "TEL:600 700 800", "END:VCARD", ""].join("\r\n");
+    chooseFile(new File([vcf], "kontakty.vcf", { type: "text/vcard" }));
+    await screen.findByTestId("import-preview");
+    expect(counter()).toHaveTextContent("Krok 3 z 5");
+  });
+
+  it("ekran stanu w kroku 4 (klucze niedostępne) nie ma wskaźnika", async () => {
+    const ui = (status: ImportDpaStatus) => <ClientImportFlow dpaStatus={status} onRetryDpa={vi.fn()} />;
+    const { rerender } = render(ui("accepted"));
+    await openSource("paste");
+    fireEvent.change(screen.getByTestId("import-paste-input"), { target: { value: "Imię\nAnna" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    expect(counter()).toHaveTextContent("Krok 4 z 6");
+    for (const status of ["required", "readOnly", "error", "checking"] as const) {
+      rerender(ui(status));
+      expect(counter()).not.toBeInTheDocument();
+    }
+  });
+
+  it("Wklej: „Dalej: dopasuj kolumny”; „Popraw wklejoną listę” zachowuje tekst i nagłówki; „Zacznij od nowa” czyści", async () => {
+    renderFlow();
+    await openSource("paste");
+    expect(screen.getByRole("heading", { name: "Krok 2 z 6 Wklej listę" })).toBeInTheDocument();
+    const text = "Imię\tTelefon\nAnna\t600700800";
+    fireEvent.change(screen.getByTestId("import-paste-input"), { target: { value: text } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    expect(screen.getByTestId("import-paste-submit")).toHaveTextContent("Dalej: dopasuj kolumny");
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    expect(screen.queryByRole("button", { name: "Wybierz inny plik" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Popraw wklejoną listę" }));
+    expect((await screen.findByTestId("import-paste-input")) as HTMLTextAreaElement).toHaveValue(text);
+    expect(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" })).toBeChecked();
+
+    // „Wróć” w kroku 2 nie czyści wklejonego tekstu (recenzja #698, Mila pyt. 3).
+    fireEvent.click(screen.getByRole("button", { name: "Wróć" }));
+    await openSource("paste");
+    expect(screen.getByTestId("import-paste-input")).toHaveValue(text);
+    expect(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" })).toBeChecked();
+
+    // Czyści dopiero „Zacznij od nowa” (tu: z ekranu kluczy niedostępnych w kroku 4).
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    fireEvent.click(screen.getByRole("button", { name: "Zacznij od nowa" }));
+    await openSource("paste");
+    expect(screen.getByTestId("import-paste-input")).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" })).not.toBeChecked();
+  });
+
+  it("kontakty + plik CSV: krok dopasowania to „Krok 3 z 6”, podgląd „Krok 4 z 6”, nigdzie „Krok 0” (recenzja #698, B-1)", async () => {
+    renderFlow();
+    await openSource("contacts");
+    expect(counter()).toHaveTextContent("Krok 2 z 5");
+    chooseFile(csvFile("Imię;Telefon\nAnna;600700800\n"));
+    await screen.findByTestId("import-step-mapping");
+    expect(counter()).toHaveTextContent("Krok 3 z 6");
+    expect(document.body).not.toHaveTextContent("Krok 0");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    expect(counter()).toHaveTextContent("Krok 4 z 6");
+    expect(document.body).not.toHaveTextContent("Krok 0");
+  });
+
+  it("arkusz + plik .vcf: bez kroku 3, podgląd „Krok 3 z 5”, bez skoku z 2 na 4 (recenzja #698, B-1)", async () => {
+    renderFlow();
+    await openSource("sheet");
+    expect(counter()).toHaveTextContent("Krok 2 z 6");
+    const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Kowalska;Anna;;;", "TEL:600 700 800", "END:VCARD", ""].join("\r\n");
+    chooseFile(new File([vcf], "kontakty.vcf", { type: "text/vcard" }));
+    await screen.findByTestId("import-preview");
+    expect(counter()).toHaveTextContent("Krok 3 z 5");
+  });
+
+  it("podpowiedzi kolumn: nierozpoznana ma zdanie „unknown”, rozpoznana a nieprzenoszona „defaultSkip” (recenzja #698, Mila pyt. 1)", async () => {
+    renderFlow();
+    await openSource("sheet");
+    chooseFile(csvFile("Imię;Xyzzy;Data urodzenia\nAnna;a;1990-01-01\n"));
+    await screen.findByTestId("import-step-mapping");
+    expect(screen.getByTestId("import-column-hint-1")).toHaveTextContent(
+      "Nie rozpoznaliśmy tej kolumny, więc ją pomijamy."
+    );
+    expect(screen.getByTestId("import-column-hint-2")).toHaveTextContent(
+      "Tych danych nie przenosimy, więc kolumnę pomijamy."
+    );
+  });
+
+  it("źródło plikowe: w kroku 3 „Wybierz inny plik”; podpowiedź kolumny „numer” bez telefonów mówi, co zrobić", async () => {
+    renderFlow();
+    await openSource("sheet");
+    chooseFile(csvFile("Imię;Numer\nAnna;12\n"));
+    await screen.findByTestId("import-step-mapping");
+    expect(screen.getByRole("button", { name: "Wybierz inny plik" })).toBeInTheDocument();
+    expect(screen.getByTestId("import-column-hint-1")).toHaveTextContent(/Jeśli to telefony, wybierz „Telefon”/);
   });
 });

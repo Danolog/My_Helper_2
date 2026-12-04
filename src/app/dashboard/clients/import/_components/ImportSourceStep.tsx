@@ -13,6 +13,7 @@ import {
 } from "@/lib/client-import/texts";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import type { ImportDpaStatus } from "../_hooks/use-import-dpa-status";
+import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 const SOURCE_ORDER: readonly ImportSourceKind[] = ["booksy", "sheet", "contacts", "paste"];
 
@@ -33,10 +34,13 @@ export function ImportSourceStep({
   dpaStatus,
   onRetry,
   onSelect,
+  position,
 }: {
   dpaStatus: ImportDpaStatus;
   onRetry: () => void;
   onSelect: (source: ImportSourceKind) => void;
+  /** „Krok 1 z 6” — tylko przy kafelkach, nie na ekranach stanu. */
+  position?: ImportStepPosition | undefined;
 }) {
   if (dpaStatus === "checking") {
     return (
@@ -91,6 +95,7 @@ export function ImportSourceStep({
   return (
     <section aria-labelledby="import-source-heading" className="flex flex-col gap-4">
       <h2 id="import-source-heading" className="text-lg font-semibold">
+        <ImportStepCounter position={position} />
         Skąd masz listę?
       </h2>
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -116,7 +121,7 @@ export function ImportSourceStep({
                     data-testid={`import-source-${kind}`}
                     onClick={() => onSelect(kind)}
                   >
-                    {kind === "paste" ? "Wklej listę" : `Wybierz: ${text.title}`}
+                    {text.action}
                   </Button>
                 </CardContent>
               </Card>

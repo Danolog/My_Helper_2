@@ -14,6 +14,7 @@ import {
 } from "@/lib/client-import/review-texts";
 import type { ImportResult } from "@/lib/client-import/submit";
 import { RevertImportControl } from "./ImportHistory";
+import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 /**
  * „Pominięte w podglądzie”: wiersze pliku, których ekran nie wysłał (Do poprawy,
@@ -40,6 +41,7 @@ export function ImportResultStep({
   revertableUntil,
   onRestart,
   onReverted,
+  position,
 }: {
   result: ImportResult;
   /** Orientacyjny koniec okna cofnięcia (chwila zapisu + 7 dni); prawdą jest serwer. */
@@ -48,10 +50,12 @@ export function ImportResultStep({
   rowNumbers: readonly number[];
   onRestart: () => void;
   onReverted?: () => void;
+  position?: ImportStepPosition | undefined;
 }) {
   if (result.replayed && result.revertedAt) {
     return (
       <section aria-labelledby="import-result-heading" className="flex flex-col gap-4" data-testid="import-result">
+        {/* Ekran stanu, nie wynik kroku 6: bez numeru (recenzja #698, Mila pyt. 4). */}
         <h2 id="import-result-heading" className="text-lg font-semibold">
           Ten import był już cofnięty
         </h2>
@@ -69,9 +73,12 @@ export function ImportResultStep({
 
   return (
     <section aria-labelledby="import-result-heading" className="flex flex-col gap-4" data-testid="import-result">
-      <h2 id="import-result-heading" className="flex items-center gap-2 text-lg font-semibold">
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
-        <span data-testid="import-result-added">{addedHeading(result.added)}</span>
+      <h2 id="import-result-heading" className="text-lg font-semibold">
+        <ImportStepCounter position={position} />
+        <span className="flex items-center gap-2">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
+          <span data-testid="import-result-added">{addedHeading(result.added)}</span>
+        </span>
       </h2>
       {result.replayed && (
         <p className="text-sm" data-testid="import-result-replayed">
