@@ -20,7 +20,7 @@ const LOCAL_APP_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"])
 
 /** Komunikat zamiast linku i kodu QR, gdy adres publiczny jest pusty albo niepoprawny. */
 export const PUBLIC_LINK_UNAVAILABLE_MESSAGE =
-  `Link do wizytówki jest chwilowo niedostępny. Spróbuj później albo napisz na ${SUPPORT_CONTACT}.`;
+  `Link do wizytówki jest teraz niedostępny. To błąd po naszej stronie, nie Twojej. Napisz do nas na ${SUPPORT_CONTACT}, naprawimy to.`;
 
 /**
  * Adres publiczny (`protokół://host[:port]`, bez ścieżki i ukośnika) albo null.

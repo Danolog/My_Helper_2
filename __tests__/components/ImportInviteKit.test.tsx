@@ -451,6 +451,18 @@ describe("ImportInviteKit — brak adresu publicznego (PR-8c)", () => {
     expect(screen.queryByTestId("import-invite-no-origin")).not.toBeInTheDocument();
   });
 
+  it("plan w trakcie ładowania: komunikat o braku adresu się nie pokazuje, po załadowaniu tak", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    subscription.loading = true;
+    stubSalon(SLUG);
+    const view = await renderKit();
+    await waitFor(() => expect(screen.getByTestId("import-invite")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.queryByTestId("import-invite-no-origin")).not.toBeInTheDocument();
+    subscription.loading = false;
+    view.rerender(<ImportInviteKit variant="result" />);
+    expect(await screen.findByTestId("import-invite-no-origin")).toBeInTheDocument();
+  });
+
   it("salon bez sluga ma pierwszeństwo przed brakiem adresu", async () => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     stubSalon(null);

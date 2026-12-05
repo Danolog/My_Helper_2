@@ -117,7 +117,7 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
   const url = slug && origin ? salonShortUrl(origin, slug) : null;
   const privacyText = !loading && origin ? privacySentenceText(origin) : null;
   const link = !loading && !readOnly && url !== null && slug !== null ? { url, slug } : null;
-  const noPublicOrigin = !readOnly && salon.kind === "ready" && slug !== null && origin === null;
+  const noPublicOrigin = !loading && !readOnly && salon.kind === "ready" && slug !== null && origin === null;
 
   async function copy(key: CopyKey, text: string, field: RefObject<HTMLInputElement | HTMLTextAreaElement | null>) {
     try {
