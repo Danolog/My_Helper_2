@@ -102,13 +102,18 @@ function captureDownloads() {
   return { downloads, blobs };
 }
 
+/** Adres publiczny ze zmiennej (PR-8c) — strona nie składa linku z adresu strony. */
+const APP_ORIGIN = "https://app.example.com";
+
 describe("BookingLinkQr na stronie linku do rezerwacji", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", APP_ORIGIN);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -116,7 +121,7 @@ describe("BookingLinkQr na stronie linku do rezerwacji", () => {
     stubSalonFetch(SLUG);
     render(<BookingLinkSettingsPage />);
 
-    const expected = salonShortUrl(window.location.origin, SLUG);
+    const expected = salonShortUrl(APP_ORIGIN, SLUG);
     expect(await screen.findByTestId("booking-link-qr-png")).toHaveTextContent("Pobierz kod QR");
     expect(screen.getByTestId("booking-link-qr-svg")).toHaveTextContent("Pobierz SVG (do drukarni)");
     expect(screen.getByTestId("booking-link-url")).toHaveValue(expected);

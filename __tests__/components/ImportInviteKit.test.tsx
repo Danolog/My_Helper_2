@@ -16,6 +16,7 @@ import {
   privacySentenceText,
 } from "@/lib/client-import/invite-texts";
 import { logger } from "@/lib/logger";
+import { PUBLIC_LINK_UNAVAILABLE_MESSAGE } from "@/lib/public-app-origin";
 import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
 import { salonShortUrl } from "@/lib/salon-slug";
 
@@ -39,9 +40,9 @@ vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-const subscription = { readOnly: false };
+const subscription = { readOnly: false, loading: false };
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ readOnly: subscription.readOnly, loading: false }),
+  useSubscription: () => ({ readOnly: subscription.readOnly, loading: subscription.loading }),
 }));
 
 const addDataSpy = vi.fn();
@@ -71,7 +72,9 @@ function stubSalon(slug: string | null) {
   });
 }
 
-const origin = () => window.location.origin;
+/** Adres publiczny ze zmiennej — inny niż adres strony testowej (localhost w happy-dom). */
+const APP_ORIGIN = "https://app.example.com";
+const origin = () => APP_ORIGIN;
 const link = () => salonShortUrl(origin(), SLUG);
 
 /** Kliknięcia linków (Otwórz, pobranie pliku) bez nawigacji w happy-dom. */
@@ -81,6 +84,8 @@ const preventNavigation = (e: Event) => {
 
 beforeEach(() => {
   subscription.readOnly = false;
+  subscription.loading = false;
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", APP_ORIGIN);
   fetchMock.mockReset();
   writeText.mockReset();
   writeText.mockResolvedValue(undefined);
@@ -96,6 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   document.removeEventListener("click", preventNavigation, true);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -126,6 +132,35 @@ describe("ImportInviteKit — link, kod QR i bloki", () => {
     expect(screen.getByTestId("import-invite-open")).toHaveAttribute("href", link());
     expect(screen.getByTestId("import-invite-open")).toHaveAttribute("target", "_blank");
     expect(screen.getByTestId("import-invite-open")).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("PR-8c: link, kod QR, A, B i D biorą domenę ze zmiennej, nie z adresu strony", async () => {
+    await renderReady();
+    expect(window.location.origin).not.toBe(APP_ORIGIN);
+    const prefix = `${APP_ORIGIN}/`;
+    expect(screen.getByTestId("import-invite-link")).toHaveValue(`${APP_ORIGIN}/s/${SLUG}`);
+    expect(screen.getByTestId("import-invite-open").getAttribute("href")!.startsWith(prefix)).toBe(true);
+    expect(addDataSpy.mock.calls.every(([text]) => String(text).startsWith(prefix))).toBe(true);
+    for (const id of ["import-invite-post", "import-invite-card", "import-invite-privacy"]) {
+      const value = (screen.getByTestId(id) as HTMLTextAreaElement).value;
+      expect(value).toContain(prefix);
+      expect(value).not.toContain(window.location.origin);
+    }
+  });
+
+  it("U-3: slug z 50 znaków — pole nie poszerza strony, A i B mają cały link", async () => {
+    const longSlug = `salon-${"a".repeat(44)}`;
+    expect(longSlug).toHaveLength(50);
+    stubSalon(longSlug);
+    await renderKit();
+    const field = await screen.findByTestId("import-invite-link");
+    const longLink = salonShortUrl(APP_ORIGIN, longSlug);
+    expect(field).toHaveValue(longLink);
+    expect(field).toHaveClass("w-full", "min-w-0");
+    expect(screen.getByTestId("import-invite-post")).toHaveValue(invitePostText(longLink));
+    expect(screen.getByTestId("import-invite-card")).toHaveValue(inviteCardText(longLink));
+    expect((screen.getByTestId("import-invite-post") as HTMLTextAreaElement).value).toContain(longLink);
+    expect((screen.getByTestId("import-invite-card") as HTMLTextAreaElement).value).toContain(longLink);
   });
 
   it("P8-13: podgląd kodu QR ma białe tło (także w ciemnym motywie)", async () => {
@@ -356,5 +391,111 @@ describe("ImportInviteKit — stany bez linku", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(toast.error).not.toHaveBeenCalled();
     for (const fn of Object.values(logger)) expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("ImportInviteKit — brak adresu publicznego (PR-8c)", () => {
+  const happyDom = () => (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
+  let pageUrl = "";
+
+  beforeEach(() => {
+    pageUrl = window.location.href;
+  });
+
+  afterEach(() => {
+    if (window.location.href !== pageUrl) happyDom().setURL(pageUrl);
+  });
+
+  function expectNoPublicLink() {
+    for (const id of [
+      "import-invite-link",
+      "import-invite-open",
+      "booking-link-qr",
+      "import-invite-post",
+      "import-invite-card",
+      "import-invite-privacy",
+      "import-invite-copy-link",
+      "import-invite-copy-post",
+      "import-invite-copy-card",
+      "import-invite-copy-privacy",
+    ]) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+  }
+
+  it.each([
+    ["pusta zmienna", "", null],
+    ["nie adres", "not-a-url", null],
+    ["http poza localhost", "http://app.example.com", null],
+    ["localhost przy stronie nielokalnej", "http://localhost:3000", "https://salon.example.com/dashboard/clients/import"],
+  ])("%s: komunikat zamiast linku, QR, A, B i D; jedno zapytanie", async (_name, value, page) => {
+    if (page) happyDom().setURL(page);
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", value);
+    stubSalon(SLUG);
+    await renderKit();
+    const message = await screen.findByTestId("import-invite-no-origin");
+    expect(message).toHaveTextContent(PUBLIC_LINK_UNAVAILABLE_MESSAGE);
+    expect(message).toHaveAttribute("role", "status");
+    expectNoPublicLink();
+    expect(screen.getByTestId("import-invite").textContent).not.toContain("localhost");
+    expect(screen.getByTestId("import-invite-week")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("tryb tylko do odczytu ma pierwszeństwo przed brakiem adresu", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    subscription.readOnly = true;
+    stubSalon(SLUG);
+    await renderKit();
+    expect(await screen.findByTestId("import-invite-read-only")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-invite-no-origin")).not.toBeInTheDocument();
+  });
+
+  it("plan w trakcie ładowania: komunikat o braku adresu się nie pokazuje, po załadowaniu tak", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    subscription.loading = true;
+    stubSalon(SLUG);
+    const view = await renderKit();
+    await waitFor(() => expect(screen.getByTestId("import-invite")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.queryByTestId("import-invite-no-origin")).not.toBeInTheDocument();
+    subscription.loading = false;
+    view.rerender(<ImportInviteKit variant="result" />);
+    expect(await screen.findByTestId("import-invite-no-origin")).toBeInTheDocument();
+  });
+
+  it("salon bez sluga ma pierwszeństwo przed brakiem adresu", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    stubSalon(null);
+    await renderKit();
+    expect(await screen.findByTestId("import-invite-no-slug")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-invite-no-origin")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-invite-privacy")).not.toBeInTheDocument();
+  });
+
+  it("błąd ładowania ma pierwszeństwo przed brakiem adresu", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    fetchMock.mockImplementation(async () => salonReply({ success: false }, false));
+    await renderKit();
+    expect(await screen.findByTestId("import-invite-load-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-invite-no-origin")).not.toBeInTheDocument();
+  });
+});
+
+describe("ImportInviteKit — stan planu jeszcze się ładuje (U-1)", () => {
+  it("loading: true — bez linku, kodu QR, A, B i D, mimo gotowego sluga", async () => {
+    subscription.loading = true;
+    stubSalon(SLUG);
+    await renderKit();
+    await waitFor(() => expect(screen.getByTestId("import-invite")).toHaveAttribute("aria-busy", "false"));
+    for (const id of [
+      "import-invite-link",
+      "booking-link-qr",
+      "import-invite-post",
+      "import-invite-card",
+      "import-invite-privacy",
+    ]) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(addDataSpy).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { PUBLIC_LINK_UNAVAILABLE_MESSAGE, usePublicAppOrigin } from "@/lib/public-app-origin";
 import {
   SALON_SLUG_MAX_CHANGES,
   SALON_SLUG_MAX_LENGTH,
@@ -71,12 +72,8 @@ function BookingLinkSettingsInner() {
   const [slugInput, setSlugInput] = useState("");
   const [slugError, setSlugError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [origin, setOrigin] = useState("");
-
-  useEffect(() => {
-    // window jest dostępne dopiero w przeglądarce — adres składamy po montowaniu.
-    setOrigin(window.location.origin);
-  }, []);
+  // Domena linku i kodu QR wyłącznie z NEXT_PUBLIC_APP_URL; undefined przy hydratacji, null = brak adresu.
+  const origin = usePublicAppOrigin();
 
   useEffect(() => {
     if (!session?.user) return;
@@ -227,6 +224,12 @@ function BookingLinkSettingsInner() {
               </div>
               <BookingLinkQr url={shortUrl} slug={salon.slug} />
             </>
+          ) : salon.slug ? (
+            origin === null ? (
+              <p role="status" className="text-sm text-muted-foreground" data-testid="booking-link-no-origin">
+                {PUBLIC_LINK_UNAVAILABLE_MESSAGE}
+              </p>
+            ) : null
           ) : (
             <p className="text-sm text-muted-foreground">
               Salon nie ma jeszcze adresu. Wpisz go poniżej i zapisz.
@@ -236,7 +239,7 @@ function BookingLinkSettingsInner() {
           <div className="space-y-2">
             <Label htmlFor="salon-slug">Końcówka adresu</Label>
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground whitespace-nowrap">{origin}/s/</span>
+              <span className="text-sm text-muted-foreground whitespace-nowrap">{origin ?? ""}/s/</span>
               <Input
                 id="salon-slug"
                 value={slugInput}

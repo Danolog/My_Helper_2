@@ -47,6 +47,14 @@ export const SALON_ACCESS_UNAVAILABLE_MESSAGE =
 export const ONLINE_BOOKING_UNAVAILABLE_MESSAGE =
   "Ten salon nie przyjmuje teraz rezerwacji online. Skontaktuj się z salonem bezpośrednio.";
 
+/**
+ * Komunikat dla właścicielki przy jej linku do wizytówki (kafelek na ekranie
+ * „Dziś”), gdy panel jest w trybie tylko do odczytu. Tekst dla klientki to
+ * `ONLINE_BOOKING_UNAVAILABLE_MESSAGE`.
+ */
+export const OWNER_ONLINE_BOOKING_PAUSED_MESSAGE =
+  "Rezerwacje online są wstrzymane, dopóki panel jest w trybie tylko do odczytu. Klientki zobaczą stronę salonu, ale nie zarezerwują wizyty.";
+
 /** Kto dostaje odmowę: personel salonu (panel) albo klientka (rezerwacja online). */
 export type SalonWriteAudience = "staff" | "public";
 

@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardBookingCard } from "@/components/dashboard/dashboard-booking-card";
-import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
+import { PUBLIC_LINK_UNAVAILABLE_MESSAGE } from "@/lib/public-app-origin";
+import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE, OWNER_ONLINE_BOOKING_PAUSED_MESSAGE } from "@/lib/salon-read-only";
 import { salonShortUrl } from "@/lib/salon-slug";
 
 vi.mock("next/link", () => ({
@@ -28,7 +29,10 @@ vi.mock("qrcode-generator", () => ({
   })),
 }));
 
+/** Adres publiczny ze zmiennej — inny niż adres strony testowej (localhost w happy-dom). */
+const APP_ORIGIN = "https://app.example.com";
 const SLUG = "salon-anna";
+const LINK = salonShortUrl(APP_ORIGIN, SLUG);
 
 function stubClipboard(writeText: ReturnType<typeof vi.fn> | null) {
   Object.defineProperty(navigator, "clipboard", {
@@ -40,16 +44,20 @@ function stubClipboard(writeText: ReturnType<typeof vi.fn> | null) {
 describe("DashboardBookingCard — kafelek „Twoja wizytówka”", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", APP_ORIGIN);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("pokazuje pełny link do wizytówki i link Otwórz w nowej karcie", async () => {
     render(<DashboardBookingCard salon={{ slug: SLUG }} />);
 
-    const expected = salonShortUrl(window.location.origin, SLUG);
+    const expected = LINK;
+    expect(expected.startsWith(`${APP_ORIGIN}/s/`)).toBe(true);
+    expect(expected.startsWith(window.location.origin)).toBe(false);
     expect(await screen.findByTestId("dashboard-booking-card-url")).toHaveValue(expected);
     const open = screen.getByRole("link", { name: /Otwórz/ });
     expect(open).toHaveAttribute("href", expected);
@@ -65,7 +73,7 @@ describe("DashboardBookingCard — kafelek „Twoja wizytówka”", () => {
     fireEvent.click(await screen.findByTestId("dashboard-booking-card-copy"));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Skopiowano"));
-    expect(writeText).toHaveBeenCalledWith(salonShortUrl(window.location.origin, SLUG));
+    expect(writeText).toHaveBeenCalledWith(LINK);
     expect(screen.getByTestId("dashboard-booking-card-copy")).toHaveTextContent("Skopiowano");
   });
 
@@ -84,7 +92,7 @@ describe("DashboardBookingCard — kafelek „Twoja wizytówka”", () => {
     render(<DashboardBookingCard salon={{ slug: SLUG }} />);
 
     const preview = await screen.findByTestId("booking-link-qr-preview");
-    expect(preview).toHaveAttribute("aria-label", `Kod QR z linkiem ${salonShortUrl(window.location.origin, SLUG)}`);
+    expect(preview).toHaveAttribute("aria-label", `Kod QR z linkiem ${LINK}`);
   });
 
   it("Pobierz kod QR zapisuje plik PNG, a Pobierz SVG plik SVG", async () => {
@@ -110,11 +118,14 @@ describe("DashboardBookingCard — kafelek „Twoja wizytówka”", () => {
     expect(downloads).toEqual([`qr-${SLUG}.png`, `qr-${SLUG}.svg`]);
   });
 
-  it("w trybie tylko do odczytu pokazuje link i informację, że salon nie przyjmuje rezerwacji online", async () => {
+  it("D-P8-2: w trybie tylko do odczytu pokazuje link i tekst dla właścicielki, nie tekst dla klientki", async () => {
     render(<DashboardBookingCard salon={{ slug: SLUG }} readOnly />);
 
-    expect(await screen.findByTestId("dashboard-booking-card-url")).toBeInTheDocument();
-    expect(screen.getByTestId("dashboard-booking-card-read-only")).toHaveTextContent(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(await screen.findByTestId("dashboard-booking-card-url")).toHaveValue(LINK);
+    const info = screen.getByTestId("dashboard-booking-card-read-only");
+    expect(info).toHaveTextContent(OWNER_ONLINE_BOOKING_PAUSED_MESSAGE);
+    expect(info).not.toHaveTextContent(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(screen.queryByText(ONLINE_BOOKING_UNAVAILABLE_MESSAGE)).not.toBeInTheDocument();
   });
 
   it("bez trybu tylko do odczytu nie pokazuje tej informacji", async () => {
@@ -132,6 +143,44 @@ describe("DashboardBookingCard — kafelek „Twoja wizytówka”", () => {
       "/dashboard/settings/booking-link",
     );
     expect(screen.queryByTestId("dashboard-booking-card-url")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["pusta zmienna", ""],
+    ["http poza localhost", "http://app.example.com"],
+    ["nie adres", "not-a-url"],
+  ])("brak adresu publicznego (%s): komunikat zamiast linku, przycisków i kodu QR", (_name, value) => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", value);
+    render(<DashboardBookingCard salon={{ slug: SLUG }} />);
+
+    expect(screen.getByTestId("dashboard-booking-card-no-origin")).toHaveTextContent(PUBLIC_LINK_UNAVAILABLE_MESSAGE);
+    for (const id of [
+      "dashboard-booking-card-url",
+      "dashboard-booking-card-copy",
+      "dashboard-booking-card-open",
+      "booking-link-qr",
+      "booking-link-qr-preview",
+    ]) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId("dashboard-booking-card").textContent).not.toContain("localhost");
+  });
+
+  it("brak adresu publicznego i tryb tylko do odczytu: oba teksty, bez linku", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    render(<DashboardBookingCard salon={{ slug: SLUG }} readOnly />);
+
+    expect(screen.getByTestId("dashboard-booking-card-read-only")).toHaveTextContent(OWNER_ONLINE_BOOKING_PAUSED_MESSAGE);
+    expect(screen.getByTestId("dashboard-booking-card-no-origin")).toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-booking-card-url")).not.toBeInTheDocument();
+  });
+
+  it("salon bez adresu i bez adresu publicznego: tylko przycisk ustawień, bez komunikatu", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    render(<DashboardBookingCard salon={{ slug: null }} />);
+
+    expect(screen.getByTestId("dashboard-booking-card-set-slug")).toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-booking-card-no-origin")).not.toBeInTheDocument();
   });
 
   it("bez salonu nie ma kafelka", () => {

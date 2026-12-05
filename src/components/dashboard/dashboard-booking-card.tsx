@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy, ExternalLink, Link2 } from "lucide-react";
 import { toast } from "sonner";
@@ -8,15 +8,12 @@ import { BookingLinkQr } from "@/components/dashboard/booking-link-qr";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
+import { PUBLIC_LINK_UNAVAILABLE_MESSAGE, usePublicAppOrigin } from "@/lib/public-app-origin";
+import { OWNER_ONLINE_BOOKING_PAUSED_MESSAGE } from "@/lib/salon-read-only";
 import { salonShortUrl } from "@/lib/salon-slug";
 
 /** Jak długo przycisk pokazuje „Skopiowano” po kliknięciu. */
 const COPIED_FEEDBACK_MS = 2000;
-
-const subscribeNever = () => () => {};
-const readOrigin = () => window.location.origin;
-const readServerOrigin = () => "";
 
 interface DashboardBookingCardProps {
   /** Salon z ekranu „Dziś”; null = brak salonu, kafelka nie ma. */
@@ -28,11 +25,12 @@ interface DashboardBookingCardProps {
 /**
  * Stały kafelek „Twoja wizytówka” na ekranie „Dziś”: link do publicznej strony
  * rezerwacji, kopiowanie, kod QR i otwarcie w nowej karcie. Adres i kod QR
- * pochodzą z tych samych funkcji co strona ustawień linku do rezerwacji.
+ * pochodzą z tych samych funkcji co strona ustawień linku do rezerwacji;
+ * domena wyłącznie z `usePublicAppOrigin()` (NEXT_PUBLIC_APP_URL).
  */
 export function DashboardBookingCard({ salon, readOnly = false }: DashboardBookingCardProps) {
-  // window jest dostępne dopiero w przeglądarce — adres składamy po montowaniu (na serwerze origin jest pusty).
-  const origin = useSyncExternalStore(subscribeNever, readOrigin, readServerOrigin);
+  // undefined na serwerze i przy hydratacji, null = brak poprawnego adresu publicznego.
+  const origin = usePublicAppOrigin();
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -77,7 +75,7 @@ export function DashboardBookingCard({ salon, readOnly = false }: DashboardBooki
           <>
             {readOnly ? (
               <p className="text-sm text-muted-foreground" data-testid="dashboard-booking-card-read-only">
-                {ONLINE_BOOKING_UNAVAILABLE_MESSAGE}
+                {OWNER_ONLINE_BOOKING_PAUSED_MESSAGE}
               </p>
             ) : null}
             {url ? (
@@ -106,6 +104,10 @@ export function DashboardBookingCard({ salon, readOnly = false }: DashboardBooki
                 </div>
                 <BookingLinkQr url={url} slug={slug} />
               </>
+            ) : origin === null ? (
+              <p role="status" className="text-sm text-muted-foreground" data-testid="dashboard-booking-card-no-origin">
+                {PUBLIC_LINK_UNAVAILABLE_MESSAGE}
+              </p>
             ) : null}
           </>
         ) : (
