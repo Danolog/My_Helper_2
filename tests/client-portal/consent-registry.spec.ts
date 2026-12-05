@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { generateConfirmToken, hashConfirmToken } from '../../src/lib/consents/confirm-token';
 import { TEST_PHONE } from '../../src/lib/test-phone';
 import { decideCleanupTarget, e2eGuestName, guardedCleanupClient, resolveCleanupUrl } from '../e2e-cleanup';
 import { test, expect } from '../fixtures';
@@ -17,8 +18,13 @@ import type { Browser } from '@playwright/test';
 // Zapis do bazy: wizyta gościa (anulowana w afterEach, usuwana przez globalTeardown
 // po znaczniku [E2E]) oraz karta klienta z numerem TEST_PHONE i wiersze zgody —
 // karta jest jedna na numer (kolejne przebiegi biorą tę samą kartę), a zgoda kończy
-// test wycofana linkiem. Tokeny potwierdzenia i wypisania czytamy z bazy serwera testów tym samym
-// adresem i strażnikiem hosta co globalTeardown (tests/e2e-cleanup.ts); zapytanie tylko czyta.
+// test wycofana linkiem. Stan wierszy czytamy z bazy serwera testów tym samym adresem i strażnikiem
+// hosta co globalTeardown (tests/e2e-cleanup.ts).
+//
+// Link potwierdzenia z rezerwacji jedzie wyłącznie SMS-em, a w bazie leży tylko skrót tokenu:
+// test nie ma go skąd wziąć (i tak ma być). SMS na numer testowy nie wychodzi, więc aplikacja
+// unieważnia token tej zgody. Ścieżkę /potwierdz/ test sprawdza na własnym wierszu
+// oczekującej zgody tej samej karty: token generuje test, do bazy wstawia jego skrót.
 
 const SALON_ID = '00000000-0000-4000-8000-000000000001';
 const SALON_NAME = 'Beauty Studio Demo';
@@ -116,9 +122,10 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     await expect(page.getByRole('heading', { name: /wizyta zarezerwowana/i })).toBeVisible({ timeout: 10000 });
 
     // Zgoda gościa z tej rezerwacji: wiersz po id wizyty (zapis zgody idzie przed SMS-em).
-    // Tokeny czytamy z bazy: link potwierdzenia jedzie w SMS-ie, którego test nie odbiera.
     const appointmentId = created!.json.data?.id ?? '';
     type ConsentRow = {
+      id: string;
+      client_id: string;
       confirm_token: string | null;
       unsubscribe_token: string;
       confirmed_at: Date | null;
@@ -126,27 +133,48 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
       withdrawn_at: Date | null;
       withdrawn_source: string | null;
     };
-    const readRow = async (): Promise<ConsentRow | undefined> => {
+    const withDb = async <T>(fn: (sql: Awaited<ReturnType<typeof guardedCleanupClient>>) => Promise<T>): Promise<T> => {
       const sql = await guardedCleanupClient(dbUrl, process.env);
       try {
-        const rows = await sql<ConsentRow[]>`
-          select confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source
-          from client_consents
-          where salon_id = ${SALON_ID} and appointment_id = ${appointmentId} and purpose = 'okienka' and channel = 'sms'`;
-        return rows[0];
+        return await fn(sql);
       } finally {
         await sql.end({ timeout: 5 });
       }
     };
-    const pending = await readRow();
-    expect(pending, 'zgoda SMS z rezerwacji w client_consents').toBeTruthy();
-    // Gość: zgoda NIEPOTWIERDZONA (cudzy numer nie daje zgody), z tokenem potwierdzenia.
-    expect(pending!.confirmed_at).toBeNull();
-    expect(pending!.withdrawn_at).toBeNull();
-    expect(pending!.confirm_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const bookingRow = await withDb(async (sql) => {
+      const rows = await sql<ConsentRow[]>`
+        select id, client_id, confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source
+        from client_consents
+        where salon_id = ${SALON_ID} and appointment_id = ${appointmentId} and purpose = 'okienka' and channel = 'sms'`;
+      return rows[0];
+    });
+    expect(bookingRow, 'zgoda SMS z rezerwacji w client_consents').toBeTruthy();
+    // Gość: zgoda NIEPOTWIERDZONA (cudzy numer nie daje zgody). SMS na numer testowy nie wyszedł,
+    // więc token potwierdzenia unieważniony: nie istnieje link, którego właściciel numeru nie dostał.
+    expect(bookingRow!.confirmed_at).toBeNull();
+    expect(bookingRow!.withdrawn_at).toBeNull();
+    expect(bookingRow!.confirm_token, 'token potwierdzenia unieważniony po niewysłanym SMS-ie').toBeNull();
+
+    // Własny wiersz oczekującej zgody tej karty: surowy token zna tylko test, w bazie skrót.
+    const confirmToken = generateConfirmToken();
+    const pendingId = await withDb(async (sql) => {
+      const rows = await sql<{ id: string }[]>`
+        insert into client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, confirm_token, appointment_id)
+        values (${SALON_ID}, ${bookingRow!.client_id}, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1',
+                ${generateConfirmToken()}, ${hashConfirmToken(confirmToken)}, ${appointmentId})
+        returning id`;
+      return rows[0]!.id;
+    });
+    const readRow = (): Promise<ConsentRow | undefined> =>
+      withDb(async (sql) => {
+        const rows = await sql<ConsentRow[]>`
+          select id, client_id, confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source
+          from client_consents where id = ${pendingId}`;
+        return rows[0];
+      });
 
     // Potwierdzenie: otwarcie strony niczego nie zmienia; dopiero przycisk (POST).
-    const confirmPage = await page.goto(`/potwierdz/${pending!.confirm_token}`, { waitUntil: 'load' });
+    const confirmPage = await page.goto(`/potwierdz/${confirmToken}`, { waitUntil: 'load' });
     expect(confirmPage?.status()).toBe(200);
     expect(confirmPage?.headers()['referrer-policy'], 'Referrer-Policy strony potwierdzenia').toBe('no-referrer');
     const confirmButton = page.getByRole('button', { name: 'Potwierdzam, chcę dostawać wiadomości' });

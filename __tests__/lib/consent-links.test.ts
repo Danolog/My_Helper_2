@@ -1,11 +1,16 @@
 // @vitest-environment node
 /**
- * Adres linku potwierdzenia zgody w SMS-ie (`consentConfirmUrl`) i reguła, które
- * linki „Twoja wizyta” mogą potwierdzić zgodę (`visitTokenConfirmsConsent`).
+ * Adres linku potwierdzenia zgody w SMS-ie (`consentConfirmUrl`), skrót tokenu
+ * potwierdzenia (`hashConfirmToken`) i to, że strona „Twoja wizyta” niczego
+ * nie potwierdza (jej link z panelu ma w rękach personel).
  */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
+import { CONSENT_CONFIRM_TOKEN_PATTERN } from "@/lib/consents/constants";
 import { consentConfirmUrl } from "@/lib/consents/links";
-import { visitTokenConfirmsConsent } from "@/lib/visit-link-view";
 
 const TOKEN = "T".repeat(43);
 
@@ -28,10 +33,34 @@ describe("consentConfirmUrl", () => {
   });
 });
 
-describe("visitTokenConfirmsConsent", () => {
-  it("tylko link wysłany przez salon (panel); link z ekranu po rezerwacji nie potwierdza", () => {
-    expect(visitTokenConfirmsConsent("panel")).toBe(true);
-    expect(visitTokenConfirmsConsent("booking")).toBe(false);
-    expect(visitTokenConfirmsConsent("")).toBe(false);
+describe("token potwierdzenia: w bazie tylko skrót", () => {
+  it("surowy token: 43 znaki base64url, za każdym razem inny", () => {
+    const a = generateConfirmToken();
+    const b = generateConfirmToken();
+    expect(a).toMatch(CONSENT_CONFIRM_TOKEN_PATTERN);
+    expect(a).not.toBe(b);
+  });
+
+  it("skrót: SHA-256 base64url, stały dla tokenu, inny niż token, ten sam kształt (CHECK kolumny)", () => {
+    const token = generateConfirmToken();
+    const hash = hashConfirmToken(token);
+    expect(hash).toMatch(CONSENT_CONFIRM_TOKEN_PATTERN);
+    expect(hash).not.toBe(token);
+    expect(hashConfirmToken(token)).toBe(hash);
+    expect(hashConfirmToken(generateConfirmToken())).not.toBe(hash);
+    // Znany wektor: SHA-256 z 43 × "T".
+    expect(hashConfirmToken(TOKEN)).toBe(createHash("sha256").update(TOKEN).digest("base64url"));
+  });
+
+  it.each([null, undefined, 42, "", "krotki", "T".repeat(44)])("kształt tokenu %j → false", (value) => {
+    expect(isConfirmTokenShape(value)).toBe(false);
+  });
+});
+
+describe("strona „Twoja wizyta” nie potwierdza zgody", () => {
+  const ROOT = join(__dirname, "..", "..");
+  it.each(["src/app/w/[token]/page.tsx", "src/lib/visit-link-view.ts"])("%s nie sięga do rejestru zgód", (path) => {
+    const source = readFileSync(join(ROOT, path), "utf8");
+    expect(source).not.toMatch(/consents\/|confirmVisitConsent|consent-link-action/);
   });
 });

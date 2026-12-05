@@ -45,11 +45,13 @@ export type ClientConsentWithdrawalSource = (typeof CLIENT_CONSENT_WITHDRAWAL_SO
 
 /**
  * Jak zgoda gościa została potwierdzona przez właściciela kontaktu.
- * - `link`: link potwierdzenia z SMS-a potwierdzającego rezerwację,
- * - `twoja_wizyta`: przycisk na stronie „Twoja wizyta” z linku wysłanego przez salon.
+ * - `link`: jednorazowy link potwierdzenia z SMS-a wysłanego systemowo na numer
+ *   zgody. To jedyna droga: link nigdy nie jest pokazywany personelowi.
+ *   Strona „Twoja wizyta” niczego nie potwierdza — jej link z panelu
+ *   ma w rękach także personel.
  * Zgoda potwierdzona przy zapisie (personel, konto ze zweryfikowanym e-mailem) nie ma tej wartości.
  */
-export const CLIENT_CONSENT_CONFIRMATION_VIAS = ["link", "twoja_wizyta"] as const;
+export const CLIENT_CONSENT_CONFIRMATION_VIAS = ["link"] as const;
 export type ClientConsentConfirmationVia = (typeof CLIENT_CONSENT_CONFIRMATION_VIAS)[number];
 
 /**
@@ -62,7 +64,10 @@ export const CONSENT_CONFIRMATION_TTL_MS = CONSENT_CONFIRMATION_TTL_DAYS * 24 * 
 /** Token wypisania: 32 losowe bajty w base64url (43 znaki). */
 export const CONSENT_UNSUBSCRIBE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-/** Token potwierdzenia: ten sam kształt co token wypisania (32 losowe bajty, base64url). */
+/**
+ * Token potwierdzenia: ten sam kształt co token wypisania (32 losowe bajty,
+ * base64url). Ten sam kształt ma skrót SHA-256 zapisany w bazie.
+ */
 export const CONSENT_CONFIRM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /**

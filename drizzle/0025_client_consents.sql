@@ -18,15 +18,18 @@
 --          wiadomość wysłana później musi nieść ten sam link; token daje wyłącznie wycofanie,
 --     confirmed_at + confirmed_via — podwójne potwierdzenie. Zgoda z rezerwacji gościa jest
 --          „niepotwierdzona” (confirmed_at NULL) i nie uprawnia do wysyłki, dopóki właściciel
---          numeru nie potwierdzi jej linkiem z SMS-a ('link') albo na stronie „Twoja wizyta”
---          z linku wysłanego przez salon ('twoja_wizyta'). Zgoda personelu i konta ze
+--          numeru nie potwierdzi jej jednorazowym linkiem z SMS-a wysłanego systemowo ('link').
+--          Innej drogi nie ma: link strony „Twoja wizyta” z panelu ma w rękach personel,
+--          więc nie dowodzi kliknięcia właściciela numeru. Zgoda personelu i konta ze
 --          zweryfikowanym e-mailem jest potwierdzona przy zapisie: confirmed_at = granted_at,
 --          confirmed_via NULL (CHECK client_consents_confirmation_shape),
---     confirm_token — 32 losowe bajty base64url, tylko w wierszu niepotwierdzonym; link idzie
---          wyłącznie na kontakt zgody (SMS potwierdzenia rezerwacji). Jawnie z tego samego powodu
---          co token wypisania; daje wyłącznie potwierdzenie własnego wiersza, przez 30 dni,
+--     confirm_token — SKRÓT SHA-256 (base64url, 43 znaki) tokenu z 32 losowych bajtów, tylko
+--          w wierszu niepotwierdzonym. Surowy token istnieje tylko w SMS-ie na numer zgody;
+--          odczyt tabeli nie daje linku potwierdzenia. Gdy SMS nie wyszedł, aplikacja
+--          unieważnia token (confirm_token = NULL). Daje wyłącznie potwierdzenie własnego
+--          wiersza, przez 30 dni,
 --     appointment_id — wizyta, przy której rezerwacji zapisano zgodę (bez FK, jak recorded_by:
---          dowód nie znika z wizytą); strona „Twoja wizyta” potwierdza zgody swojej wizyty,
+--          dowód nie znika z wizytą); tylko kontekst dowodu,
 --     client_consents_active_uq — jedna aktywna POTWIERDZONA zgoda na (salon, klient, cel, kanał);
 --          niepotwierdzonych może być kilka (każda rezerwacja ma własny link), ponowna zgoda po
 --          wycofaniu to nowy wiersz,
@@ -37,16 +40,20 @@
 --    i clients. Jeśli blokady nie da się wziąć w 5 s, migracja kończy się błędem 55P03 i nic się
 --    nie zmienia. Ponowienie = ponowne uruchomienie migracji. Tabela jest nowa, indeksy puste.
 -- 2. RLS salonu (tenant_isolation, kształt jak 0023) i uprawnienia roli aplikacji: SELECT, INSERT
---    i UPDATE tylko kolumn wycofania i potwierdzenia (withdrawn_at, withdrawn_source, withdrawn_by,
---    confirmed_at, confirmed_via). Bez DELETE: wiersze usuwa kaskada z salonu albo procedura
+--    i UPDATE tylko kolumn wycofania, potwierdzenia i tokenu potwierdzenia (withdrawn_at,
+--    withdrawn_source, withdrawn_by, confirmed_at, confirmed_via, confirm_token). Bez DELETE: wiersze usuwa kaskada z salonu albo procedura
 --    usuwania salonu (scripts/delete-one-salon-sql.ts). client_id zeruje akcja klucza obcego
 --    (wykonywana jako właściciel tabeli), nie rola aplikacji.
 --    Strażnik RLS czyta tę migrację z listy RLS_EXTRA_MIGRATION_FILES.
 -- 3. Wyzwalacze niezmienności dowodu (dla każdej roli, także właściciela tabeli):
---    client_consents_guard_update (BEFORE UPDATE) — treść dowodu nie do zmiany; wycofanie
---    i potwierdzenie ustawiane jeden raz z NULL na wartość; potwierdzenie tylko na niewycofanym
---    wierszu i najpóźniej 30 dni po udzieleniu; client_id wolno tylko wyzerować (akcja FK po
---    usunięciu karty, a CHECK active_has_client wymaga wtedy wycofania). Błąd: SQLSTATE MHC01.
+--    client_consents_guard_update (BEFORE INSERT OR UPDATE) — przy INSERT: confirmed_via NULL
+--    (potwierdzenie linkiem to wyłącznie późniejszy UPDATE, nie da się wstawić gotowego dowodu
+--    kliknięcia). Przy UPDATE: treść dowodu nie do zmiany; wycofanie i potwierdzenie ustawiane
+--    jeden raz z NULL na wartość, z czasem transakcji (withdrawn_at = now(), confirmed_at = now())
+--    i z confirmed_via; potwierdzenie tylko na niewycofanym wierszu i najpóźniej 30 dni po
+--    udzieleniu; confirm_token wolno tylko wyzerować (unieważnienie); client_id wolno tylko
+--    wyzerować (akcja FK po usunięciu karty, a CHECK active_has_client wymaga wtedy wycofania).
+--    Błąd: SQLSTATE MHC01.
 --    client_consents_guard_delete (BEFORE DELETE) — usunięcie tylko kaskadą z salonu
 --    (pg_trigger_depth() > 1) albo w transakcji procedury usuwania salonu lub danych testowych
 --    (SET LOCAL mh.delete_salon_tx / mh.cleanup_tx = 'on'; obie procedury znają te wyzwalacze
@@ -92,7 +99,7 @@ CREATE TABLE "client_consents" (
 	CONSTRAINT "client_consents_withdrawn_by_staff" CHECK (("client_consents"."withdrawn_by" IS NULL AND "client_consents"."withdrawn_source" IS DISTINCT FROM 'personel') OR ("client_consents"."withdrawn_source" = 'personel' AND "client_consents"."withdrawn_by" IS NOT NULL AND length("client_consents"."withdrawn_by") > 0)),
 	CONSTRAINT "client_consents_withdrawn_after_granted" CHECK ("client_consents"."withdrawn_at" IS NULL OR "client_consents"."withdrawn_at" >= "client_consents"."granted_at"),
 	CONSTRAINT "client_consents_active_has_client" CHECK ("client_consents"."client_id" IS NOT NULL OR "client_consents"."withdrawn_at" IS NOT NULL),
-	CONSTRAINT "client_consents_confirmed_via_valid" CHECK ("client_consents"."confirmed_via" IS NULL OR "client_consents"."confirmed_via" IN ('link', 'twoja_wizyta')),
+	CONSTRAINT "client_consents_confirmed_via_valid" CHECK ("client_consents"."confirmed_via" IS NULL OR "client_consents"."confirmed_via" IN ('link')),
 	CONSTRAINT "client_consents_confirmation_shape" CHECK (("client_consents"."confirmed_at" IS NULL AND "client_consents"."confirmed_via" IS NULL) OR ("client_consents"."confirmed_via" IS NULL AND "client_consents"."confirmed_at" = "client_consents"."granted_at") OR ("client_consents"."confirmed_via" IS NOT NULL AND "client_consents"."confirmed_at" >= "client_consents"."granted_at")),
 	CONSTRAINT "client_consents_staff_confirmed" CHECK ("client_consents"."source" <> 'personel' OR "client_consents"."confirmed_at" = "client_consents"."granted_at"),
 	CONSTRAINT "client_consents_confirm_token_format" CHECK ("client_consents"."confirm_token" IS NULL OR "client_consents"."confirm_token" ~ '^[A-Za-z0-9_-]{43}$')
@@ -115,20 +122,27 @@ CREATE POLICY tenant_isolation ON client_consents
   WITH CHECK (salon_id = nullif(current_setting('app.current_salon_id', true), '')::uuid);
 --> statement-breakpoint
 -- REVOKE ALL odbiera też uprawnienia nadane przez uprawnienia domyślne schematu (0005)
--- i uprawnienia kolumnowe; potem tylko odczyt, dopisywanie i UPDATE tylko kolumn wycofania
--- i potwierdzenia (co i kiedy wolno w nich zmienić, rozstrzyga wyzwalacz niżej).
+-- i uprawnienia kolumnowe; potem tylko odczyt, dopisywanie i UPDATE tylko kolumn wycofania,
+-- potwierdzenia i tokenu potwierdzenia (co i kiedy wolno w nich zmienić, rozstrzyga wyzwalacz niżej).
 REVOKE ALL ON TABLE client_consents FROM PUBLIC;
 --> statement-breakpoint
 REVOKE ALL ON TABLE client_consents FROM myhelper_app;
 --> statement-breakpoint
 GRANT SELECT, INSERT ON TABLE client_consents TO myhelper_app;
 --> statement-breakpoint
-GRANT UPDATE (withdrawn_at, withdrawn_source, withdrawn_by, confirmed_at, confirmed_via) ON TABLE client_consents TO myhelper_app;
+GRANT UPDATE (withdrawn_at, withdrawn_source, withdrawn_by, confirmed_at, confirmed_via, confirm_token) ON TABLE client_consents TO myhelper_app;
 --> statement-breakpoint
 -- Niezmienność dowodu w bazie, niezależnie od uprawnień roli (opis w nagłówku, punkt 3).
 CREATE FUNCTION client_consents_guard_update() RETURNS trigger
   LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $guard$
 BEGIN
+  -- INSERT: dowód kliknięcia linku powstaje wyłącznie przez UPDATE potwierdzenia (niżej).
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.confirmed_via IS NOT NULL THEN
+      RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: potwierdzenie linkiem nie powstaje przy zapisie zgody';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.salon_id IS DISTINCT FROM OLD.salon_id
      OR NEW.purpose IS DISTINCT FROM OLD.purpose
@@ -138,9 +152,12 @@ BEGIN
      OR NEW.content_version IS DISTINCT FROM OLD.content_version
      OR NEW.granted_at IS DISTINCT FROM OLD.granted_at
      OR NEW.unsubscribe_token IS DISTINCT FROM OLD.unsubscribe_token
-     OR NEW.confirm_token IS DISTINCT FROM OLD.confirm_token
      OR NEW.appointment_id IS DISTINCT FROM OLD.appointment_id THEN
     RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: treść dowodu zgody jest niezmienna';
+  END IF;
+  -- Token potwierdzenia: tylko unieważnienie (na NULL), nigdy nowa wartość.
+  IF NEW.confirm_token IS DISTINCT FROM OLD.confirm_token AND NEW.confirm_token IS NOT NULL THEN
+    RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: token potwierdzenia można tylko unieważnić';
   END IF;
   -- Karta: tylko wyzerowanie (akcja klucza obcego po usunięciu karty).
   IF NEW.client_id IS DISTINCT FROM OLD.client_id AND NEW.client_id IS NOT NULL THEN
@@ -152,6 +169,10 @@ BEGIN
        OR NEW.withdrawn_source IS DISTINCT FROM OLD.withdrawn_source
        OR NEW.withdrawn_by IS DISTINCT FROM OLD.withdrawn_by) THEN
     RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: wycofanie jest ostateczne';
+  END IF;
+  -- Wycofanie z czasem transakcji: bez wpisywania daty z przeszłości ani przyszłości.
+  IF OLD.withdrawn_at IS NULL AND NEW.withdrawn_at IS NOT NULL AND NEW.withdrawn_at <> now() THEN
+    RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: czas wycofania nadaje baza';
   END IF;
   -- Potwierdzenie: jeden raz, z NULL na wartość, tylko na niewycofanym wierszu, najpóźniej 30 dni po udzieleniu.
   IF OLD.confirmed_at IS NOT NULL AND (
@@ -165,6 +186,11 @@ BEGIN
     END IF;
     IF now() > OLD.granted_at + interval '30 days' THEN
       RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: czas na potwierdzenie zgody minął';
+    END IF;
+    -- Potwierdzenie po zapisie zawsze ma sposób i czas transakcji: bez udawania zgody
+    -- „potwierdzonej przy zapisie” (confirmed_at = granted_at, via NULL) i bez daty z przyszłości.
+    IF NEW.confirmed_via IS NULL OR NEW.confirmed_at IS NULL OR NEW.confirmed_at <> now() THEN
+      RAISE EXCEPTION USING ERRCODE = 'MHC01', MESSAGE = 'client_consents: potwierdzenie wymaga sposobu i czasu nadanego przez bazę';
     END IF;
   END IF;
   RETURN NEW;
@@ -189,16 +215,17 @@ REVOKE ALL ON FUNCTION client_consents_guard_update() FROM PUBLIC;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION client_consents_guard_delete() FROM PUBLIC;
 --> statement-breakpoint
-CREATE TRIGGER client_consents_guard_update BEFORE UPDATE ON client_consents
+CREATE TRIGGER client_consents_guard_update BEFORE INSERT OR UPDATE ON client_consents
   FOR EACH ROW EXECUTE FUNCTION client_consents_guard_update();
 --> statement-breakpoint
 CREATE TRIGGER client_consents_guard_delete BEFORE DELETE ON client_consents
   FOR EACH ROW EXECUTE FUNCTION client_consents_guard_delete();
 --> statement-breakpoint
-COMMENT ON TABLE client_consents IS 'Rejestr zgód klienta salonu (okienka, publikacja zdjęcia): cel, kanał, źródło, konto zapisującego (recorded_by, bez FK), wersja treści, czas udzielenia, potwierdzenia i wycofania, token wypisania i potwierdzenia, wizyta rezerwacji (bez FK). Bez danych kontaktowych: telefon i e-mail są na karcie klienta. Zgoda aktywna = potwierdzona i niewycofana. Rola aplikacji: SELECT, INSERT i UPDATE tylko kolumn wycofania i potwierdzenia, bez DELETE; wyzwalacze client_consents_guard_update i client_consents_guard_delete pilnują niezmienności dowodu. Usunięcie karty: zgody wycofane (usuniecie_klienta), client_id = NULL. Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania salonu, scripts/delete-one-salon-sql.ts).';
+COMMENT ON TABLE client_consents IS 'Rejestr zgód klienta salonu (okienka, publikacja zdjęcia): cel, kanał, źródło, konto zapisującego (recorded_by, bez FK), wersja treści, czas udzielenia, potwierdzenia i wycofania, token wypisania i skrót tokenu potwierdzenia, wizyta rezerwacji (bez FK). Bez danych kontaktowych: telefon i e-mail są na karcie klienta. Zgoda aktywna = potwierdzona i niewycofana. Rola aplikacji: SELECT, INSERT i UPDATE tylko kolumn wycofania, potwierdzenia i tokenu potwierdzenia, bez DELETE; wyzwalacze client_consents_guard_update i client_consents_guard_delete pilnują niezmienności dowodu. Usunięcie karty: zgody wycofane (usuniecie_klienta), client_id = NULL. Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania salonu, scripts/delete-one-salon-sql.ts).';
 --> statement-breakpoint
 -- Kontrola w tej samej transakcji: RLS włączone, polityka tenant_isolation jest, rola aplikacji ma
--- SELECT i INSERT na tabeli, UPDATE tylko kolumnowo na kolumnach wycofania i potwierdzenia;
+-- SELECT i INSERT na tabeli, UPDATE tylko kolumnowo na kolumnach wycofania, potwierdzenia
+-- i tokenu potwierdzenia;
 -- bez UPDATE na całej tabeli, bez UPDATE pozostałych kolumn, bez DELETE, TRUNCATE, REFERENCES
 -- i TRIGGER (także kolumnowych). Zakazy sprawdzane też dla myhelper_app_login, jeśli istnieje.
 -- Oba wyzwalacze niezmienności istnieją i są włączone.
@@ -218,7 +245,7 @@ BEGIN
     RAISE EXCEPTION 'myhelper_app bez SELECT albo INSERT na client_consents';
   END IF;
   SELECT string_agg(c, ', ') INTO bad
-  FROM unnest(ARRAY['withdrawn_at','withdrawn_source','withdrawn_by','confirmed_at','confirmed_via']) AS c
+  FROM unnest(ARRAY['withdrawn_at','withdrawn_source','withdrawn_by','confirmed_at','confirmed_via','confirm_token']) AS c
   WHERE NOT has_column_privilege('myhelper_app', 'public.client_consents', c, 'UPDATE');
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'myhelper_app bez UPDATE kolumn wycofania i potwierdzenia client_consents: %', bad;
@@ -243,7 +270,7 @@ BEGIN
     SELECT string_agg(a.attname::text, ', ' ORDER BY a.attnum) INTO bad
     FROM pg_attribute a
     WHERE a.attrelid = 'public.client_consents'::regclass AND a.attnum > 0 AND NOT a.attisdropped
-      AND a.attname NOT IN ('withdrawn_at', 'withdrawn_source', 'withdrawn_by', 'confirmed_at', 'confirmed_via')
+      AND a.attname NOT IN ('withdrawn_at', 'withdrawn_source', 'withdrawn_by', 'confirmed_at', 'confirmed_via', 'confirm_token')
       AND has_column_privilege(r, 'public.client_consents', a.attname::text, 'UPDATE');
     IF bad IS NOT NULL THEN
       RAISE EXCEPTION '% ma UPDATE kolumn spoza wycofania i potwierdzenia client_consents: %', r, bad;

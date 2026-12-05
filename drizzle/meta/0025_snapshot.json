@@ -1589,7 +1589,7 @@
         },
         "client_consents_confirmed_via_valid": {
           "name": "client_consents_confirmed_via_valid",
-          "value": "\"client_consents\".\"confirmed_via\" IS NULL OR \"client_consents\".\"confirmed_via\" IN ('link', 'twoja_wizyta')"
+          "value": "\"client_consents\".\"confirmed_via\" IS NULL OR \"client_consents\".\"confirmed_via\" IN ('link')"
         },
         "client_consents_confirmation_shape": {
           "name": "client_consents_confirmation_shape",

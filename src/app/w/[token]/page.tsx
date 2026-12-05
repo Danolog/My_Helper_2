@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { ConsentLinkAction } from "@/components/consents/consent-link-action";
-import { CONFIRM_BUTTON_TEXT, VISIT_CONFIRM_PROMPT_TEXT } from "@/lib/consents/texts";
 import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { resolveClientIp } from "@/lib/trusted-proxies";
 import { isVisitLinkEnabled } from "@/lib/visit-link";
@@ -12,7 +10,6 @@ import {
   logVisitLinkEvent,
   lookupVisitLink,
   recordVisitLinkFailure,
-  visitConsentPending,
   visitViewRateLimit,
   type VisitView,
 } from "@/lib/visit-link-view";
@@ -86,7 +83,7 @@ function amountText(amount: number): string {
   return `${amount.toFixed(2).replace(".", ",")} zł`;
 }
 
-function VisitDetails({ view, token, consentPending }: { view: VisitView; token: string; consentPending: boolean }) {
+function VisitDetails({ view, token }: { view: VisitView; token: string }) {
   const date = formatSalonDate(view.startTime, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return (
     <Shell>
@@ -143,19 +140,6 @@ function VisitDetails({ view, token, consentPending }: { view: VisitView; token:
         </section>
       )}
 
-      {consentPending && (
-        <section className="rounded-lg border p-4">
-          <ConsentLinkAction
-            endpoint="/api/w/consent"
-            token={token}
-            prompt={VISIT_CONFIRM_PROMPT_TEXT}
-            buttonText={CONFIRM_BUTTON_TEXT}
-            errorText="Nie udało się teraz potwierdzić. Spróbuj ponownie za chwilę."
-            testId="visit-consent-confirm"
-          />
-        </section>
-      )}
-
       {view.canCancel ? (
         <CancelVisit token={token} />
       ) : (
@@ -191,8 +175,5 @@ export default async function VisitLinkPage({ params }: PageProps) {
     salonId: lookup.target.salonId,
     tokenId: lookup.target.tokenId,
   });
-  // Przycisk zgody tylko przy linku od salonu i zgodzie czekającej na potwierdzenie;
-  // błąd odczytu zgody nie zasłania szczegółów wizyty.
-  const consentPending = await visitConsentPending(lookup.target).catch(() => false);
-  return <VisitDetails view={lookup.view} token={token} consentPending={consentPending} />;
+  return <VisitDetails view={lookup.view} token={token} />;
 }

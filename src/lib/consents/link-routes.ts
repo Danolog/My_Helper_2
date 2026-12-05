@@ -18,7 +18,7 @@ import { parseBody } from "@/lib/api-validation";
 import { createRateLimit, getClientIp } from "@/lib/rate-limit";
 import { CONSENT_CONFIRM_TOKEN_PATTERN, CONSENT_UNSUBSCRIBE_TOKEN_PATTERN } from "./constants";
 
-export const consentLinkRateLimit = createRateLimit({ interval: 60_000, limit: 30, prefix: "consent-unsubscribe" });
+export const consentLinkRateLimit = createRateLimit({ interval: 60_000, limit: 30, prefix: "consent-links" });
 
 export const CONSENT_LINK_RATE_LIMIT_TEXT = "Za dużo prób w krótkim czasie. Spróbuj ponownie za minutę.";
 

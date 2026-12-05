@@ -1259,12 +1259,13 @@ export const marketingConsents = pgTable(
  * Dowód zgody:
  * - wiersz po zapisie się nie zmienia poza kolumnami wycofania
  *   (`withdrawn_at`, `withdrawn_source`, `withdrawn_by`) i potwierdzenia
- *   (`confirmed_at`, `confirmed_via`), każda para ustawiana jeden raz; rola
+ *   (`confirmed_at`, `confirmed_via`), każda para ustawiana jeden raz, oraz
+ *   unieważnienia tokenu potwierdzenia (`confirm_token` na NULL); rola
  *   aplikacji ma SELECT, INSERT i UPDATE tylko tych kolumn, bez DELETE, a
  *   wyzwalacze z migracji 0025 pilnują niezmienności dla każdej roli;
  * - zgoda aktywna = potwierdzona (`confirmed_at`) i niewycofana. Zgoda gościa
- *   z rezerwacji czeka na potwierdzenie właściciela numeru (link z SMS-a albo
- *   strona „Twoja wizyta”) najwyżej 30 dni; personel i konto ze zweryfikowanym
+ *   z rezerwacji czeka na potwierdzenie właściciela numeru (wyłącznie link
+ *   z SMS-a wysłanego systemowo) najwyżej 30 dni; personel i konto ze zweryfikowanym
  *   e-mailem zapisują zgodę od razu potwierdzoną (`confirmed_at = granted_at`);
  * - ponowna zgoda po wycofaniu = nowy wiersz (indeks unikalny tylko na
  *   aktywnych potwierdzonych);
@@ -1275,8 +1276,9 @@ export const marketingConsents = pgTable(
  *
  * Token wypisania leży w bazie jawnie (nie skrót): wiadomość o okienku wysłana
  * później musi mieć ten sam link. Token daje wyłącznie wycofanie zgody.
- * Token potwierdzenia (tylko wiersz niepotwierdzony) idzie wyłącznie na kontakt
- * zgody i daje wyłącznie potwierdzenie tego wiersza.
+ * Token potwierdzenia (tylko wiersz niepotwierdzony) idzie wyłącznie SMS-em na
+ * numer zgody i daje wyłącznie potwierdzenie tego wiersza; w bazie leży tylko
+ * jego skrót SHA-256 (`src/lib/consents/confirm-token.ts`).
  * Dostęp: `src/lib/consents/registry.ts` (forSalon) i wyjście systemowe
  * `resolveConsentUnsubscribeToken` (sam odczyt salonu po tokenie).
  */

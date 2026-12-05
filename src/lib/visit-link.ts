@@ -28,7 +28,6 @@ import { isSmsLinkOrigin } from "@/lib/salon-phone-sms";
 export type VisitLinkEvent =
   | "view"
   | "cancel"
-  | "consent_confirm"
   | "invalid"
   | "rate_limited"
   | "issued_panel"

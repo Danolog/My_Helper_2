@@ -10,7 +10,11 @@ import {
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { verifiedClientMatchEmail } from "@/lib/client-match";
 import { consentConfirmUrl } from "@/lib/consents/links";
-import { recordBookingSlotOffersConsent, type BookingConsentContact } from "@/lib/consents/registry";
+import {
+  recordBookingSlotOffersConsent,
+  revokeConsentConfirmTokens,
+  type BookingConsentContact,
+} from "@/lib/consents/registry";
 import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { depositGuardResponse } from "@/lib/deposit-guard";
 import { isConsentRegistryOn } from "@/lib/features";
@@ -674,14 +678,16 @@ export async function POST(request: Request) {
     // pole. Przed SMS-em potwierdzenia: zgoda gościa jest niepotwierdzona,
     // a link potwierdzenia jedzie w tym SMS-ie na podany numer. Best-effort jak
     // SMS: błąd zapisu zgody nie cofa rezerwacji. Odpowiedź nie niesie nic
-    // z karty klienta, do której trafiła zgoda.
-    let consentConfirmLink: string | null = null;
+    // z karty klienta, do której trafiła zgoda, ani tokenu potwierdzenia.
+    let pendingConsentConfirm: { consentId: string; url: string | null } | null = null;
     if (newAppointment && !isStaff && slotOffersConsent === true && isConsentRegistryOn()) {
       const contact = bookingConsentContact(session?.user ?? null, guestName, guestPhone);
       if (contact) {
         try {
           const consent = await recordBookingSlotOffersConsent(salonId, contact, newAppointment.id);
-          consentConfirmLink = consent.smsConfirmToken ? consentConfirmUrl(consent.smsConfirmToken) : null;
+          pendingConsentConfirm = consent.smsConfirm
+            ? { consentId: consent.smsConfirm.consentId, url: consentConfirmUrl(consent.smsConfirm.token) }
+            : null;
           logger.info("[Appointments API] Slot offers consent recorded", {
             appointmentId: newAppointment.id,
             salonId,
@@ -705,6 +711,7 @@ export async function POST(request: Request) {
     // Potwierdzenie SMS — ta trasa tworzy wylacznie wizyty bez zadatku (zadatek:
     // /api/deposits/create-session, SMS wysyla confirmDepositPayment() po oplaceniu).
     // Best-effort: blad wysylki nie moze wywrocic utworzonej rezerwacji.
+    let consentLinkSent = false;
     if (newAppointment) {
       try {
         // RLS: salons ma politykę tenant_self (id = app.current_salon_id,
@@ -731,7 +738,8 @@ export async function POST(request: Request) {
 
         const phone = details?.clientPhone || guestPhone || null;
         if (details && phone) {
-          await sendBookingConfirmationSms({
+          const consentUrl = pendingConsentConfirm?.url ?? null;
+          const smsResult = await sendBookingConfirmationSms({
             clientPhone: phone,
             clientName: details.clientFirstName || guestName || "Kliencie",
             serviceName: details.serviceName || "wizyta",
@@ -740,14 +748,31 @@ export async function POST(request: Request) {
             salonName: details.salonName,
             salonId,
             ...(newAppointment.clientId ? { clientId: newAppointment.clientId } : {}),
-            consentConfirmUrl: consentConfirmLink,
+            consentConfirmUrl: consentUrl,
           });
+          consentLinkSent = consentUrl !== null && smsResult.success;
         }
       } catch (smsError) {
         // Bez treści błędu: niesie numer i dane gościa.
         logger.warn("[Appointments API] Booking confirmation SMS failed", {
           appointmentId: newAppointment.id,
           ...toErrorIdentity(smsError),
+        });
+      }
+    }
+
+    // Link potwierdzenia nie dotarł na numer zgody (brak wysyłki przez dostawcę,
+    // numer testowy, błąd dostawcy, adres niezdatny do SMS-a): token unieważniony,
+    // żeby nie istniał link, którego właściciel numeru nie dostał. Zgoda zostaje
+    // niepotwierdzona i wygasa; na prośbę klienta salon zapisuje ją sam.
+    if (pendingConsentConfirm && !consentLinkSent) {
+      try {
+        await revokeConsentConfirmTokens(salonId, [pendingConsentConfirm.consentId]);
+      } catch (revokeError) {
+        // Surowy token i tak nigdzie nie został zapisany (w bazie tylko skrót).
+        logger.warn("[Appointments API] Consent confirm token revoke failed", {
+          appointmentId: newAppointment?.id,
+          ...toErrorIdentity(revokeError),
         });
       }
     }

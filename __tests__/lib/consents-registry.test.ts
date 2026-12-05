@@ -48,11 +48,14 @@ const {
   generateUnsubscribeToken,
   grantConsentsInTx,
   isConsentActive,
+  listClientConsents,
   recordBookingSlotOffersConsent,
+  revokeConsentConfirmTokens,
   withdrawByUnsubscribeToken,
   withdrawConsentsInTx,
 } = await import("@/lib/consents/registry");
 const { clientConsentStatus } = await import("@/lib/consents/constants");
+const { hashConfirmToken } = await import("@/lib/consents/confirm-token");
 
 const SALON = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CLIENT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -107,6 +110,27 @@ describe("grantConsentsInTx", () => {
     // 2 wiersze × (token wypisania + token potwierdzenia), wszystkie różne.
     const tokens = insert!.params.filter((p) => typeof p === "string" && /^[A-Za-z0-9_-]{43}$/.test(p));
     expect(new Set(tokens).size).toBe(4);
+  });
+
+  it("niepotwierdzona: wynik niesie surowy token kanału, w INSERT tylko jego skrót", async () => {
+    h.rows.push([/^insert into "client_consents"/, [["row-sms", "sms"], ["row-email", "email"]]]);
+    const result = await grantConsentsInTx(recordingTx(), SALON, {
+      clientId: CLIENT,
+      purpose: "okienka",
+      channels: ["sms", "email"],
+      source: "rezerwacja",
+      recordedBy: null,
+      contentVersion: "okienka.zgoda.v1",
+      confirmed: false,
+    });
+    const [insert] = inserts();
+    expect(result.rows).toHaveLength(2);
+    for (const row of result.rows) {
+      expect(row.confirmToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(insert!.params).not.toContain(row.confirmToken);
+      expect(insert!.params).toContain(hashConfirmToken(row.confirmToken!));
+    }
+    expect(result.rows[0]!.confirmToken).not.toBe(result.rows[1]!.confirmToken);
   });
 
   it("potwierdzona przy zapisie: confirmed_at = now() jak granted_at, bez tokenu potwierdzenia", async () => {
@@ -357,6 +381,33 @@ describe("potwierdzenie tokenem", () => {
   });
 });
 
+describe("revokeConsentConfirmTokens", () => {
+  it("UPDATE tylko confirm_token = NULL, w salonie, po id, tylko gdy token jest", async () => {
+    h.rows.push([/^update "client_consents"/, [["c1"]]]);
+    expect(await revokeConsentConfirmTokens(SALON, ["c1"])).toBe(1);
+    const [update] = updates();
+    expect(update!.sql).toMatch(/^update "client_consents" set "confirm_token" = \$1 where/);
+    expect(update!.sql).not.toMatch(/confirmed_at|withdrawn_at/);
+    expect(update!.sql).toContain('"client_consents"."confirm_token" is not null');
+    expect(update!.params).toEqual([null, SALON, "c1"]);
+    expect(h.salons).toEqual([SALON]);
+  });
+
+  it("pusta lista → bez zapytania", async () => {
+    expect(await revokeConsentConfirmTokens(SALON, [])).toBe(0);
+    expect(h.captured).toEqual([]);
+  });
+});
+
+describe("listClientConsents (karta klienta)", () => {
+  it("nie czyta tokenów: ani potwierdzenia, ani wypisania", async () => {
+    await listClientConsents(SALON, CLIENT);
+    const [select] = h.captured;
+    expect(select!.sql).not.toContain("confirm_token");
+    expect(select!.sql).not.toContain("unsubscribe_token");
+  });
+});
+
 describe("clientConsentStatus", () => {
   const NOW = new Date("2026-12-05T12:00:00Z");
   const granted = new Date("2026-12-01T12:00:00Z");
@@ -372,9 +423,9 @@ describe("clientConsentStatus", () => {
 });
 
 describe("recordBookingSlotOffersConsent", () => {
-  it("gość bez karty → nowa karta (imię, nazwisko, telefon), zgoda sms NIEPOTWIERDZONA z tokenem", async () => {
+  it("gość bez karty → nowa karta (imię, nazwisko, telefon), zgoda sms NIEPOTWIERDZONA; w bazie skrót, wołający dostaje surowy token", async () => {
     h.rows.push([/^insert into "clients"/, [["new-card"]]]);
-    h.rows.push([/^insert into "client_consents"/, [["row-1", "sms", "T".repeat(43)]]]);
+    h.rows.push([/^insert into "client_consents"/, [["row-1", "sms"]]]);
     const result = await recordBookingSlotOffersConsent(
       SALON,
       { kind: "guest", name: "  Jan   Maria Kowalski ", phone: "+48600100200" },
@@ -386,8 +437,14 @@ describe("recordBookingSlotOffersConsent", () => {
       createdCard: true,
       created: 1,
       pendingConfirmation: true,
-      smsConfirmToken: "T".repeat(43),
+      smsConfirm: { consentId: "row-1", token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) },
     });
+    const raw = result.smsConfirm!.token;
+    // W zapisie tylko skrót tokenu: surowego tokenu nie ma w parametrach INSERT-u.
+    expect(inserts()[0]!.params).not.toContain(raw);
+    expect(inserts()[0]!.params).toContain(hashConfirmToken(raw));
+    // RETURNING nie czyta kolumny tokenu.
+    expect(inserts()[0]!.sql).not.toMatch(/returning[^]*"confirm_token"/);
     const cardInsert = h.captured.find((q) => q.sql.startsWith('insert into "clients"'));
     expect(cardInsert?.params).toEqual(expect.arrayContaining([SALON, "Jan", "Maria Kowalski", "+48600100200"]));
     expect(inserts()[0]!.params).toEqual(expect.arrayContaining(["new-card", "okienka.zgoda.v1", "rezerwacja", "appt-1"]));
@@ -425,7 +482,7 @@ describe("recordBookingSlotOffersConsent", () => {
       channels: ["email"],
       createdCard: false,
       pendingConfirmation: false,
-      smsConfirmToken: null,
+      smsConfirm: null,
     });
     expect(inserts()[0]!.sql.match(/now\(\)/g)).toHaveLength(2);
   });

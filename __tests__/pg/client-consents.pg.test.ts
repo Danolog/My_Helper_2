@@ -14,8 +14,9 @@
  *    usunięcie karty z aktywną zgodą → 23514 (aktywna zgoda zawsze ma kartę);
  * 8. wyzwalacze niezmienności (rola migracji, właściciel tabeli): każda zakazana zmiana → MHC01,
  *    DELETE poza kaskadą i procedurami → MHC02; wyzwalacze istnieją i są włączone;
- * 9. podwójne potwierdzenie: link (idempotentny), strona „Twoja wizyta”, wygaśnięcie po 30 dniach,
- *    zgoda już aktywna na ten kanał; wypisanie (POST) idempotentne także dla niepotwierdzonej.
+ * 9. podwójne potwierdzenie: link (idempotentny), wygaśnięcie po 30 dniach, zgoda już aktywna na
+ *    ten kanał; wypisanie (POST) idempotentne także dla niepotwierdzonej; token potwierdzenia
+ *    w bazie tylko jako skrót, unieważniony token nie działa; 'twoja_wizyta' poza CHECK.
  *
  * Mocki: logger. Baza, RLS, pula systemowa — prawdziwe.
  * Dane: konta `it-cc-…`; reszta kaskadą z salonów w `afterAll`.
@@ -31,17 +32,17 @@ import {
   checkConfirmToken,
   checkUnsubscribeToken,
   confirmByToken,
-  confirmVisitConsentsInTx,
   generateConfirmToken,
   generateUnsubscribeToken,
-  hasPendingVisitConsent,
   grantConsentsInTx,
   isConsentActive,
   listClientConsents,
   recordBookingSlotOffersConsent,
+  revokeConsentConfirmTokens,
   withdrawByUnsubscribeToken,
   withdrawConsentsInTx,
 } from "@/lib/consents/registry";
+import { hashConfirmToken } from "@/lib/consents/confirm-token";
 import { clientConsents, clients, salons, user } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
@@ -316,9 +317,17 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     const appt = randomUUID();
     const same = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ala Nowak", phone }, appt);
     expect(same).toMatchObject({ clientId: existing, createdCard: false, channels: ["sms"], created: 1, pendingConfirmation: true });
-    expect(same.smsConfirmToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const raw = same.smsConfirm!.token;
+    expect(raw).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const [row] = await rowsOf(existing);
-    expect(row).toMatchObject({ confirmedAt: null, confirmedVia: null, appointmentId: appt, confirmToken: same.smsConfirmToken });
+    expect(row).toMatchObject({ id: same.smsConfirm!.consentId, confirmedAt: null, confirmedVia: null, appointmentId: appt });
+    // W bazie tylko skrót: surowego tokenu nie ma w żadnej kolumnie wiersza.
+    expect(row!.confirmToken).toBe(hashConfirmToken(raw));
+    expect(JSON.stringify(row)).not.toContain(raw);
+    // Karta klienta (lista dla personelu) nie niesie żadnego tokenu.
+    const listed = await listClientConsents(ids.salonA, existing);
+    expect(JSON.stringify(listed)).not.toContain(raw);
+    expect(JSON.stringify(listed)).not.toContain(row!.confirmToken!);
     // Niepotwierdzona nie uprawnia do wysyłki.
     expect(await isConsentActive(ids.salonA, existing, "okienka", "sms")).toBe(false);
 
@@ -334,7 +343,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
 
     const email = `it-cc-${RUN}-konto@example.invalid`;
     const account = await recordBookingSlotOffersConsent(ids.salonA, { kind: "account", name: "Ewa", verifiedEmail: email }, randomUUID());
-    expect(account).toMatchObject({ channels: ["email"], created: 1, pendingConfirmation: false, smsConfirmToken: null });
+    expect(account).toMatchObject({ channels: ["email"], created: 1, pendingConfirmation: false, smsConfirm: null });
     expect(await isConsentActive(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
   });
 
@@ -415,11 +424,13 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       expect(
         await failure(c, "UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'personel' WHERE unsubscribe_token = $1", [token])
       ).toMatchObject({ code: "23514", constraint_name: "client_consents_withdrawn_by_staff" });
+      // Wycofanie przed udzieleniem: UPDATE zatrzymuje wyzwalacz (czas z bazy, test 8), więc CHECK przy INSERT.
       expect(
         await failure(
           c,
-          "UPDATE client_consents SET withdrawn_at = granted_at - interval '1 second', withdrawn_source = 'link' WHERE unsubscribe_token = $1",
-          [token]
+          "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, withdrawn_at, withdrawn_source) " +
+            "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now() - interval '1 second', 'link')",
+          [ids.salonA, clientId, tok()]
         )
       ).toMatchObject({ code: "23514", constraint_name: "client_consents_withdrawn_after_granted" });
     });
@@ -481,6 +492,13 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       ]) {
         expect((await upd(c, set))?.code, set).toBe("MHC01");
       }
+      // Wycofanie z czasem spoza transakcji (przeszłość, przyszłość) → MHC01.
+      for (const set of [
+        "withdrawn_at = now() - interval '1 hour', withdrawn_source = 'link'",
+        "withdrawn_at = now() + interval '1 day', withdrawn_source = 'link'",
+      ]) {
+        expect((await upd(c, set))?.code, set).toBe("MHC01");
+      }
       // Wycofanie przechodzi; potem wszystko w wycofaniu zamrożone.
       await c.unsafe("UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [id]);
       for (const set of [
@@ -508,8 +526,38 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       expect(
         (await failure(c, "UPDATE client_consents SET confirmed_at = now(), confirmed_via = 'link', withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [pending!.id]))?.code
       ).toBe("MHC01");
+      // Potwierdzenie bez sposobu albo z czasem innym niż now() transakcji → MHC01 (udawanie zgody
+      // potwierdzonej przy zapisie albo data z przyszłości).
+      for (const set of [
+        "confirmed_at = granted_at",
+        "confirmed_at = now()",
+        "confirmed_at = now() + interval '1 day', confirmed_via = 'link'",
+        "confirmed_at = now() - interval '1 second', confirmed_via = 'link'",
+        "confirmed_via = 'link'",
+      ]) {
+        expect((await failure(c, `UPDATE client_consents SET ${set} WHERE id = $1::uuid`, [pending!.id]))?.code, set).toBe("MHC01");
+      }
+      // Sposób potwierdzenia spoza listy: strona „Twoja wizyta” niczego nie potwierdza (CHECK po wyzwalaczu).
+      expect(
+        await failure(c, "UPDATE client_consents SET confirmed_at = now(), confirmed_via = 'twoja_wizyta' WHERE id = $1::uuid", [pending!.id])
+      ).toMatchObject({ code: "23514", constraint_name: "client_consents_confirmed_via_valid" });
+      // Token potwierdzenia: nowa wartość → MHC01; unieważnienie (NULL) przechodzi, także pod rolą aplikacji.
+      expect(
+        (await failure(c, "UPDATE client_consents SET confirm_token = $2 WHERE id = $1::uuid", [pending!.id, generateConfirmToken()]))?.code
+      ).toBe("MHC01");
+      expect(await failureAsApp(c, ids.salonA, "UPDATE client_consents SET confirm_token = NULL WHERE id = $1::uuid", [pending!.id])).toBeNull();
+      // Poprawne potwierdzenie (now(), link) przechodzi.
+      expect(await failure(c, confirm, [pending!.id])).toBeNull();
       await c.unsafe("UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [pending!.id]);
       expect((await failure(c, confirm, [pending!.id]))?.code).toBe("MHC01");
+    });
+    // INSERT gotowego dowodu kliknięcia (confirmed_via) → MHC01 także dla właściciela tabeli i dla roli aplikacji.
+    await inRolledBackTx(async (c) => {
+      const insertConfirmed =
+        "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, confirmed_at, confirmed_via) " +
+        "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now(), 'link')";
+      expect((await failure(c, insertConfirmed, [ids.salonA, pendingCard, generateUnsubscribeToken()]))?.code).toBe("MHC01");
+      expect((await failureAsApp(c, ids.salonA, insertConfirmed, [ids.salonA, pendingCard, generateUnsubscribeToken()]))?.code).toBe("MHC01");
     });
     await inRolledBackTx(async (c) => {
       const token = generateUnsubscribeToken();
@@ -559,8 +607,12 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     const clientId = await card(ids.salonA, { phone: "+48600111222" });
     const appt = randomUUID();
     const booking = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Iza", phone: "+48600111222" }, appt);
-    const token = booking.smsConfirmToken!;
+    const token = booking.smsConfirm!.token;
     expect(booking.clientId).toBe(clientId);
+    // Skrót tokenu z bazy nie jest linkiem: kto czyta tabelę, nie potwierdzi zgody.
+    const [stored] = await rowsOf(clientId);
+    expect(await checkConfirmToken(stored!.confirmToken!)).toEqual({ status: "invalid" });
+    expect(await confirmByToken(stored!.confirmToken!)).toEqual({ status: "invalid" });
 
     expect(await checkConfirmToken(token)).toEqual({ status: "pending", salonName: `IT cc A ${RUN}` });
     expect((await rowsOf(clientId))[0]!.confirmedAt).toBeNull();
@@ -588,17 +640,21 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(await confirmByToken(generateConfirmToken())).toEqual({ status: "invalid" });
   });
 
-  it("9b. „Twoja wizyta”: potwierdza sms tej wizyty; inna wizyta i drugi raz → 0", async () => {
-    const appt = randomUUID();
-    const booking = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ula", phone: "+48600333444" }, appt);
-    expect(await hasPendingVisitConsent(ids.salonA, appt)).toBe(true);
-    expect(await hasPendingVisitConsent(ids.salonB, appt)).toBe(false);
-    expect(await forSalon(ids.salonA).raw((tx) => confirmVisitConsentsInTx(tx, ids.salonA, randomUUID()))).toBe(0);
-    expect(await forSalon(ids.salonA).raw((tx) => confirmVisitConsentsInTx(tx, ids.salonA, appt))).toBe(1);
-    const [row] = await rowsOf(booking.clientId);
-    expect(row).toMatchObject({ confirmedVia: "twoja_wizyta" });
-    expect(await hasPendingVisitConsent(ids.salonA, appt)).toBe(false);
-    expect(await forSalon(ids.salonA).raw((tx) => confirmVisitConsentsInTx(tx, ids.salonA, appt))).toBe(0);
+  it("9b. unieważniony token (SMS nie wyszedł): link nie działa, zgoda czeka i wygasa; drugi raz 0", async () => {
+    const booking = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ula", phone: "+48600333444" }, randomUUID());
+    const { consentId, token } = booking.smsConfirm!;
+    expect(await checkConfirmToken(token)).toMatchObject({ status: "pending" });
+
+    // Salon B nie unieważni tokenu salonu A (RLS i warunek salonu).
+    expect(await revokeConsentConfirmTokens(ids.salonB, [consentId])).toBe(0);
+    expect(await revokeConsentConfirmTokens(ids.salonA, [consentId])).toBe(1);
+    expect(await revokeConsentConfirmTokens(ids.salonA, [consentId])).toBe(0);
+
+    const [row] = await h!.db.select().from(clientConsents).where(eq(clientConsents.id, consentId));
+    expect(row).toMatchObject({ confirmToken: null, confirmedAt: null, withdrawnAt: null });
+    expect(await checkConfirmToken(token)).toEqual({ status: "invalid" });
+    expect(await confirmByToken(token)).toEqual({ status: "invalid" });
+    expect(await isConsentActive(ids.salonA, booking.clientId, "okienka", "sms")).toBe(false);
   });
 
   it("9c. wygasła po 30 dniach i zgoda już aktywna: bez zmian w wierszu", async () => {
@@ -613,7 +669,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       contentVersion: "okienka.zgoda.v1",
       unsubscribeToken: generateUnsubscribeToken(),
       grantedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
-      confirmToken: token,
+      confirmToken: hashConfirmToken(token),
     });
     const [old] = await rowsOf(clientId);
     expect((await checkConfirmToken(token)).status).toBe("expired");
@@ -632,9 +688,19 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         confirmed: true,
       })
     );
-    const pending = await grant(ids.salonA, clientId, ["sms"], false);
+    const pending = await forSalon(ids.salonA).raw((tx) =>
+      grantConsentsInTx(tx, ids.salonA, {
+        clientId,
+        purpose: "okienka",
+        channels: ["sms"],
+        source: "rezerwacja",
+        recordedBy: null,
+        contentVersion: "okienka.zgoda.v1",
+        confirmed: false,
+      })
+    );
     expect(pending.created).toBe(1);
-    const fresh = (await rowsOf(clientId)).find((r) => r.confirmedAt === null && r.id !== old!.id)!;
+    const fresh = pending.rows[0]!;
     expect((await confirmByToken(fresh.confirmToken)).status).toBe("confirmed");
     const [again] = await h!.db.select().from(clientConsents).where(eq(clientConsents.id, fresh.id));
     expect(again!.confirmedAt).toBeNull();

@@ -86,10 +86,7 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/consents/unsubscribe/route.ts#POST":
     "wypisanie linkiem z wiadomości — prawo klienta, ogranicza przetwarzanie, działa zawsze; nic nie tworzy",
   "src/app/api/consents/confirm/route.ts#POST":
-    "potwierdzenie przez klienta jego własnej, wcześniej zapisanej zgody — jeden znacznik czasu na istniejącym wierszu, nic nie tworzy",
-  "src/app/api/w/consent/route.ts#POST":
-    "potwierdzenie przez klienta jego własnej zgody z linku wizyty — jeden znacznik czasu na istniejącym wierszu, nic nie tworzy",
-  "src/app/api/clients/[id]/consent-registry/withdraw/route.ts#POST":
+    "potwierdzenie przez klienta jego własnej, wcześniej zapisanej zgody — jeden znacznik czasu na istniejącym wierszu, nic nie tworzy",  "src/app/api/clients/[id]/consent-registry/withdraw/route.ts#POST":
     "wycofanie zgody klienta to jego prawo — ogranicza przetwarzanie, działa także w trybie tylko do odczytu; nic nie tworzy",
   // Ręczne unieważnienie linków do wizyty: zmniejsza dostęp (wyciek linku), działa zawsze.
   // Test: __tests__/api/appointment-visit-links.test.ts.

@@ -69,11 +69,13 @@ const consentSpy = vi.hoisted(() => ({
     createdCard: true,
     created: 1,
     pendingConfirmation: true,
-    smsConfirmToken: null as string | null,
+    smsConfirm: null as { consentId: string; token: string } | null,
   })),
+  revoke: vi.fn(async (..._a: unknown[]) => 1),
 }));
 vi.mock("@/lib/consents/registry", () => ({
   recordBookingSlotOffersConsent: (...a: unknown[]) => consentSpy.record(...a),
+  revokeConsentConfirmTokens: (...a: unknown[]) => consentSpy.revoke(...a),
 }));
 
 // Dopasowanie karty z blokadą sprawdza online-booking-block.test.ts; tu tylko
@@ -268,7 +270,7 @@ vi.mock("@/lib/salon-refs", () => ({
 }));
 
 // SMS potwierdzenia — atrapa (zero realnych wysyłek w testach).
-const mockSendBookingSms = vi.fn(async (..._args: unknown[]) => undefined);
+const mockSendBookingSms = vi.fn(async (..._args: unknown[]): Promise<{ success: boolean } | undefined> => ({ success: true }));
 vi.mock("@/lib/sms", () => ({
   sendBookingConfirmationSms: (...args: unknown[]) => mockSendBookingSms(...args),
 }));
@@ -4361,7 +4363,8 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
     );
   });
 
-  it("gość: zgoda zapisana przed SMS-em, link potwierdzenia jedzie w SMS-ie potwierdzenia rezerwacji", async () => {
+  /** Zgoda gościa czekająca na potwierdzenie, rezerwacja i wiersz do SMS-a potwierdzenia. */
+  function arrangePendingConsent() {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
     consentSpy.record.mockResolvedValueOnce({
       clientId: "card-1",
@@ -4369,7 +4372,7 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
       createdCard: false,
       created: 1,
       pendingConfirmation: true,
-      smsConfirmToken: "T".repeat(43),
+      smsConfirm: { consentId: "consent-1", token: "T".repeat(43) },
     });
     mockDbSelect
       .mockReturnValueOnce(chainMock([]))
@@ -4378,6 +4381,10 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
         chainMock([{ clientFirstName: null, clientPhone: null, serviceName: "S", employeeFirstName: "A", employeeLastName: "N", salonName: "Salon" }])
       );
     mockDbInsert.mockReturnValue(chainMock([makeAppointment({ clientId: null })]));
+  }
+
+  it("gość: zgoda zapisana przed SMS-em, link potwierdzenia jedzie w SMS-ie potwierdzenia rezerwacji", async () => {
+    arrangePendingConsent();
 
     const res = await bookAsGuest({ slotOffersConsent: true });
 
@@ -4386,8 +4393,54 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
     const sms = mockSendBookingSms.mock.calls[0]![0] as Record<string, unknown>;
     expect(sms.consentConfirmUrl).toBe(`https://app.example.invalid/potwierdz/${"T".repeat(43)}`);
     expect(consentSpy.record.mock.invocationCallOrder[0]!).toBeLessThan(mockSendBookingSms.mock.invocationCallOrder[0]!);
+    // SMS wyszedł: token zostaje ważny.
+    expect(consentSpy.revoke).not.toHaveBeenCalled();
     // Odpowiedź rezerwacji nie niesie tokenu potwierdzenia ani danych karty.
     expect(JSON.stringify(await res.json())).not.toContain("T".repeat(43));
+  });
+
+  it.each([
+    ["dostawca wyłączony / numer testowy (success: false)", async () => ({ success: false })],
+    ["błąd wysyłki (wyjątek)", async () => {
+      throw new Error("smsapi down");
+    }],
+  ])("SMS z linkiem nie wyszedł (%s) → token potwierdzenia unieważniony, 201", async (_label, impl) => {
+    arrangePendingConsent();
+    mockSendBookingSms.mockImplementationOnce(impl as () => Promise<{ success: boolean }>);
+
+    const res = await bookAsGuest({ slotOffersConsent: true });
+
+    expect(res.status).toBe(201);
+    expect(consentSpy.revoke).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, ["consent-1"]);
+    expect(JSON.stringify(await res.json())).not.toContain("T".repeat(43));
+  });
+
+  it("adres aplikacji niezdatny do SMS-a (link null) → SMS bez linku, token unieważniony", async () => {
+    arrangePendingConsent();
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://app.example.invalid");
+
+    expect((await bookAsGuest({ slotOffersConsent: true })).status).toBe(201);
+
+    const sms = mockSendBookingSms.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sms.consentConfirmUrl).toBeNull();
+    expect(consentSpy.revoke).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, ["consent-1"]);
+  });
+
+  it("błąd unieważnienia tokenu → 201, rezerwacja zostaje", async () => {
+    arrangePendingConsent();
+    mockSendBookingSms.mockResolvedValueOnce({ success: false });
+    consentSpy.revoke.mockRejectedValueOnce(new Error("db down"));
+
+    const res = await parseResponse(await bookAsGuest({ slotOffersConsent: true }));
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+  });
+
+  it("zgoda bez tokenu (np. już aktywna) → bez unieważniania", async () => {
+    arrangeInsert();
+    expect((await bookAsGuest({ slotOffersConsent: true })).status).toBe(201);
+    expect(consentSpy.revoke).not.toHaveBeenCalled();
   });
 
   it("gość bez zgody → SMS bez linku potwierdzenia", async () => {

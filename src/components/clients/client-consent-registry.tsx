@@ -52,8 +52,16 @@ const CHANNEL_LABEL: Record<string, string> = { sms: "SMS", email: "e-mail" };
 
 const CONFIRMATION_LABEL: Record<string, string> = {
   link: "link z SMS-a",
-  twoja_wizyta: "strona „Twoja wizyta”",
 };
+
+/**
+ * Jak zgoda gościa staje się aktywna i co zrobić, gdy link nie dotarł. Link
+ * potwierdzenia idzie wyłącznie systemowym SMS-em na numer klienta; panel go
+ * nie pokazuje. Bez wysyłki przez dostawcę (SMS-y z telefonu salonu) gość nie
+ * dostaje linku, więc jedyna droga to zapis personelu z jego kontem jako autorem.
+ */
+const CONFIRMATION_HELP_TEXT =
+  "Zgoda zaznaczona przy rezerwacji online jest aktywna dopiero, gdy klient potwierdzi ją linkiem z SMS-a wysłanego przez MyHelper. Bez potwierdzenia wygasa po 30 dniach i nie uprawnia do wiadomości. Jeśli klient chce wiadomości, a linku nie dostał (np. gdy SMS-y wysyłacie z telefonu salonu), zapisz zgodę przyciskiem „Zapisz zgodę na prośbę klienta” — zapis będzie miał Twoje konto jako autora.";
 
 const LOAD_ERROR = "Nie udało się pobrać zgód klienta";
 const GRANT_ERROR = "Nie udało się zapisać zgody";
@@ -158,6 +166,11 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
               Spróbuj ponownie
             </Button>
           </div>
+        )}
+        {state === "ready" && (
+          <p className="text-sm text-muted-foreground" data-testid="consent-confirmation-help">
+            {CONFIRMATION_HELP_TEXT}
+          </p>
         )}
         {state === "ready" &&
           CLIENT_CONSENT_PURPOSES.map((purpose) => {

@@ -12,7 +12,7 @@ type State =
   | { kind: "error"; message: string };
 
 interface ConsentLinkActionProps {
-  /** Trasa POST (`/api/consents/unsubscribe`, `/api/consents/confirm`, `/api/w/consent`). */
+  /** Trasa POST (`/api/consents/unsubscribe`, `/api/consents/confirm`). */
   endpoint: string;
   /** Token z adresu strony; idzie wyłącznie w treści POST. */
   token: string;

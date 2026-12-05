@@ -10,7 +10,8 @@
  * `forSalon(salonId)` z wyniku (`src/lib/consents/registry.ts`).
  *
  * `resolveConsentConfirmToken`: ten sam kontrakt dla tokenu potwierdzenia —
- * tylko odczyt, równość po tokenie o sprawdzonym kształcie, zwraca id wiersza
+ * tylko odczyt, równość po SKRÓCIE tokenu o sprawdzonym kształcie (w bazie
+ * leży tylko skrót, `src/lib/consents/confirm-token.ts`), zwraca id wiersza
  * i salon. Stan i potwierdzenie czyta i zapisuje `forSalon(salonId)`.
  *
  * Każda nowa funkcja tutaj zmienia migawkę rejestru `system/`
@@ -18,7 +19,8 @@
  * (`__tests__/lint/system-importers.test.ts`).
  */
 import { eq } from "drizzle-orm";
-import { CONSENT_CONFIRM_TOKEN_PATTERN, CONSENT_UNSUBSCRIBE_TOKEN_PATTERN } from "@/lib/consents/constants";
+import { hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
+import { CONSENT_UNSUBSCRIBE_TOKEN_PATTERN } from "@/lib/consents/constants";
 import { clientConsents } from "@/lib/schema";
 import { dbSystem } from "./db-system";
 
@@ -56,12 +58,13 @@ export type ConsentConfirmTarget = {
 
 /** Wiersz zgody dla tokenu potwierdzenia; null, gdy token ma zły kształt albo jest nieznany. */
 export async function resolveConsentConfirmToken(token: string): Promise<ConsentConfirmTarget | null> {
-  if (!CONSENT_CONFIRM_TOKEN_PATTERN.test(token)) return null;
+  if (!isConfirmTokenShape(token)) return null;
 
+  // Unieważniony token (NULL) nie pasuje do żadnego skrótu.
   const [row] = await dbSystem
     .select({ consentId: clientConsents.id, salonId: clientConsents.salonId })
     .from(clientConsents)
-    .where(eq(clientConsents.confirmToken, token))
+    .where(eq(clientConsents.confirmToken, hashConfirmToken(token)))
     .limit(1);
 
   return row ?? null;

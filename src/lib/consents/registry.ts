@@ -9,18 +9,23 @@
  * - wiersz po zapisie się nie zmienia, poza jednorazowym wycofaniem
  *   (`UPDATE … WHERE withdrawn_at IS NULL`) i jednorazowym potwierdzeniem
  *   (`UPDATE … WHERE confirmed_at IS NULL`); ponowna zgoda = nowy wiersz.
+ *   Jedyna dodatkowa zmiana to unieważnienie tokenu potwierdzenia (na NULL).
  *   Wyzwalacz w bazie odrzuca każdą inną zmianę (migracja 0025);
  * - zgoda aktywna = potwierdzona i niewycofana. Zgoda gościa z rezerwacji
  *   czeka na potwierdzenie właściciela numeru (podrobienie zgody na cudzy
- *   numer): link z SMS-a potwierdzającego rezerwację albo przycisk na stronie
- *   „Twoja wizyta” z linku wysłanego przez salon. Najwyżej 30 dni;
+ *   numer). Jedyna droga: jednorazowy link `/potwierdz/<token>` z SMS-a
+ *   wysłanego systemowo na ten numer. Aplikacja nigdy nie pokazuje go
+ *   personelowi: w bazie jest tylko skrót tokenu, w historii SMS-ów treść bez
+ *   linku, a gdy SMS nie wyszedł, token jest unieważniany. Najwyżej 30 dni;
+ *   bez potwierdzenia zgoda wygasa. Klient, który chce wiadomości, prosi salon
+ *   i personel zapisuje zgodę sam, ze swoim kontem jako autorem;
  * - aktywna potwierdzona zgoda na (klient, cel, kanał) jest jedna: drugi zapis
  *   to brak zmiany (`ON CONFLICT DO NOTHING` na indeksie aktywnych).
  *
  * Log: tylko liczniki i id salonu, nigdy token, telefon ani e-mail.
  */
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { cardEmailMatches, cardPhoneMatches } from "@/lib/online-booking-block";
 import { clientConsents, clients, salons } from "@/lib/schema";
@@ -28,27 +33,23 @@ import { forSalon, type DbTx } from "@/lib/server/repository";
 import { resolveConsentConfirmToken, resolveConsentUnsubscribeToken } from "@/lib/server/system";
 import {
   CLIENT_CONSENT_PURPOSES_WITH_CHANNEL,
-  CONSENT_CONFIRM_TOKEN_PATTERN,
   CONSENT_CONFIRMATION_TTL_MS,
   CONSENT_UNSUBSCRIBE_TOKEN_PATTERN,
-  type ClientConsentConfirmationVia,
   type ClientConsentChannel,
   type ClientConsentPurpose,
   type ClientConsentSource,
   type ClientConsentWithdrawalSource,
 } from "./constants";
+import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "./confirm-token";
 import { SLOT_OFFERS_BOOKING_VERSION } from "./texts";
+
+export { generateConfirmToken } from "./confirm-token";
 
 /** Długość tokenu wypisania w bajtach (base64url: 43 znaki). */
 const UNSUBSCRIBE_TOKEN_BYTES = 32;
 
 /** Nowy token wypisania: 256 losowych bitów z generatora kryptograficznego. */
 export function generateUnsubscribeToken(): string {
-  return randomBytes(UNSUBSCRIBE_TOKEN_BYTES).toString("base64url");
-}
-
-/** Nowy token potwierdzenia: ten sam kształt i ta sama siła co token wypisania. */
-export function generateConfirmToken(): string {
   return randomBytes(UNSUBSCRIBE_TOKEN_BYTES).toString("base64url");
 }
 
@@ -86,14 +87,18 @@ export type GrantConsentInput = {
    * na kanale e-mail). `false` = wiersz niepotwierdzony z tokenem potwierdzenia.
    */
   confirmed: boolean;
-  /** Wizyta, przy której rezerwacji zapisano zgodę (strona „Twoja wizyta” potwierdza zgody swojej wizyty). */
+  /** Wizyta, przy której rezerwacji zapisano zgodę (kontekst dowodu). */
   appointmentId?: string | null;
 };
 
 export type GrantedConsentRow = {
   id: string;
   channel: ClientConsentChannel | null;
-  /** Token potwierdzenia nowego wiersza niepotwierdzonego; null dla potwierdzonego. */
+  /**
+   * SUROWY token potwierdzenia nowego wiersza niepotwierdzonego (w bazie jest
+   * tylko jego skrót); null dla potwierdzonego. Wyłącznie dla wołającego,
+   * do SMS-a w tym samym żądaniu — nie do odpowiedzi, logu ani bazy.
+   */
   confirmToken: string | null;
 };
 
@@ -131,10 +136,15 @@ export async function grantConsentsInTx(
   }
 
   const channels: (ClientConsentChannel | null)[] = withChannel ? [...new Set(input.channels)] : [null];
+  // Surowe tokeny zostają w pamięci (wynik dla wołającego); do bazy idzie skrót.
+  const prepared = channels.map((channel) => ({
+    channel,
+    rawConfirmToken: input.confirmed ? null : generateConfirmToken(),
+  }));
   const rows = await tx
     .insert(clientConsents)
     .values(
-      channels.map((channel) => ({
+      prepared.map(({ channel, rawConfirmToken }) => ({
         salonId,
         clientId: input.clientId,
         purpose: input.purpose,
@@ -146,18 +156,18 @@ export async function grantConsentsInTx(
         // Ten sam `now()` transakcji: potwierdzona przy zapisie ma confirmed_at = granted_at (CHECK).
         grantedAt: sql`now()`,
         confirmedAt: input.confirmed ? sql`now()` : null,
-        confirmToken: input.confirmed ? null : generateConfirmToken(),
+        confirmToken: rawConfirmToken ? hashConfirmToken(rawConfirmToken) : null,
         appointmentId: input.appointmentId ?? null,
       }))
     )
     .onConflictDoNothing()
-    .returning({ id: clientConsents.id, channel: clientConsents.channel, confirmToken: clientConsents.confirmToken });
+    .returning({ id: clientConsents.id, channel: clientConsents.channel });
   return {
     created: rows.length,
     rows: rows.map((row) => ({
       id: row.id,
       channel: row.channel as ClientConsentChannel | null,
-      confirmToken: row.confirmToken,
+      confirmToken: prepared.find((item) => item.channel === row.channel)?.rawConfirmToken ?? null,
     })),
   };
 }
@@ -198,6 +208,32 @@ export async function withdrawConsentsInTx(
       )
     )
     .returning({ id: clientConsents.id });
+  return rows.length;
+}
+
+/**
+ * Unieważnia tokeny potwierdzenia wskazanych wierszy (`confirm_token = NULL`),
+ * gdy link nie dotarł na numer zgody (SMS nie wyszedł). Bez tokenu wiersz nie
+ * da się potwierdzić i wygasa po 30 dniach. Jedyna zmiana tokenu, na jaką
+ * pozwala wyzwalacz. Idempotentne.
+ *
+ * @returns liczba unieważnionych tokenów.
+ */
+export async function revokeConsentConfirmTokens(salonId: string, consentIds: readonly string[]): Promise<number> {
+  if (consentIds.length === 0) return 0;
+  const rows = await forSalon(salonId).raw((tx) =>
+    tx
+      .update(clientConsents)
+      .set({ confirmToken: null })
+      .where(
+        and(
+          eq(clientConsents.salonId, salonId),
+          inArray(clientConsents.id, [...consentIds]),
+          isNotNull(clientConsents.confirmToken)
+        )
+      )
+      .returning({ id: clientConsents.id })
+  );
   return rows.length;
 }
 
@@ -379,7 +415,6 @@ async function confirmRowInTx(
   tx: DbTx,
   salonId: string,
   row: ConfirmableRow,
-  via: ClientConsentConfirmationVia,
   now: Date
 ): Promise<ConfirmTokenState> {
   const state = confirmState(row, now);
@@ -389,7 +424,7 @@ async function confirmRowInTx(
     const updated = await tx.transaction((sp) =>
       sp
         .update(clientConsents)
-        .set({ confirmedAt: sql`now()`, confirmedVia: via })
+        .set({ confirmedAt: sql`now()`, confirmedVia: "link" })
         .where(
           and(
             eq(clientConsents.id, row.id),
@@ -423,7 +458,7 @@ const CONFIRMABLE_COLUMNS = {
  * linku niczego nie potwierdza). Bez danych klienta, tylko nazwa salonu.
  */
 export async function checkConfirmToken(token: unknown, now: Date = new Date()): Promise<ConfirmCheck> {
-  if (typeof token !== "string" || !CONSENT_CONFIRM_TOKEN_PATTERN.test(token)) return { status: "invalid" };
+  if (!isConfirmTokenShape(token)) return { status: "invalid" };
   const target = await resolveConsentConfirmToken(token);
   if (!target) return { status: "invalid" };
   return forSalon(target.salonId).raw(async (tx) => {
@@ -444,7 +479,7 @@ export async function checkConfirmToken(token: unknown, now: Date = new Date()):
  * Idempotentne: drugi raz `confirmed` bez zmian w bazie.
  */
 export async function confirmByToken(token: unknown, now: Date = new Date()): Promise<ConfirmCheck> {
-  if (typeof token !== "string" || !CONSENT_CONFIRM_TOKEN_PATTERN.test(token)) return { status: "invalid" };
+  if (!isConfirmTokenShape(token)) return { status: "invalid" };
   const target = await resolveConsentConfirmToken(token);
   if (!target) return { status: "invalid" };
   const { salonId } = target;
@@ -456,70 +491,11 @@ export async function confirmByToken(token: unknown, now: Date = new Date()): Pr
       .limit(1)
       .for("update");
     if (!row) return { status: "invalid" } as const;
-    const status = await confirmRowInTx(tx, salonId, row, "link", now);
+    const status = await confirmRowInTx(tx, salonId, row, now);
     return { status, salonName: await salonNameInTx(tx, salonId) };
   });
   logger.info("[Consents] confirm", { salonId, status: result.status });
   return result;
-}
-
-/**
- * Niepotwierdzone, niewycofane i niewygasłe zgody SMS zapisane przy rezerwacji
- * tej wizyty (strona „Twoja wizyta”). Kanał SMS, bo link wizyty dotarł na numer
- * — nie dowodzi adresu e-mail.
- */
-async function pendingVisitConsentsInTx(
-  tx: DbTx,
-  salonId: string,
-  appointmentId: string,
-  now: Date,
-  lock: boolean
-): Promise<ConfirmableRow[]> {
-  const query = tx
-    .select(CONFIRMABLE_COLUMNS)
-    .from(clientConsents)
-    .where(
-      and(
-        eq(clientConsents.salonId, salonId),
-        eq(clientConsents.appointmentId, appointmentId),
-        eq(clientConsents.channel, "sms"),
-        isNull(clientConsents.confirmedAt),
-        isNull(clientConsents.withdrawnAt),
-        gt(clientConsents.grantedAt, confirmableSince(now))
-      )
-    )
-    .orderBy(asc(clientConsents.grantedAt), asc(clientConsents.id));
-  return lock ? query.for("update") : query;
-}
-
-/** Czy strona „Twoja wizyta” ma pokazać przycisk potwierdzenia (sam odczyt). */
-export async function hasPendingVisitConsent(
-  salonId: string,
-  appointmentId: string,
-  now: Date = new Date()
-): Promise<boolean> {
-  const rows = await forSalon(salonId).raw((tx) => pendingVisitConsentsInTx(tx, salonId, appointmentId, now, false));
-  return rows.length > 0;
-}
-
-/**
- * Potwierdzenie przyciskiem na stronie „Twoja wizyta” w transakcji salonu
- * wołającego (token wizyty sprawdzony przez wołającego).
- *
- * @returns liczba wierszy, które po tej operacji są aktywne (0 = nic do potwierdzenia).
- */
-export async function confirmVisitConsentsInTx(
-  tx: DbTx,
-  salonId: string,
-  appointmentId: string,
-  now: Date = new Date()
-): Promise<number> {
-  const rows = await pendingVisitConsentsInTx(tx, salonId, appointmentId, now, true);
-  let confirmed = 0;
-  for (const row of rows) {
-    if ((await confirmRowInTx(tx, salonId, row, "twoja_wizyta", now)) === "confirmed") confirmed += 1;
-  }
-  return confirmed;
 }
 
 /** Kontakt z formularza rezerwacji online. */
@@ -544,8 +520,12 @@ export type BookingConsentResult = {
   created: number;
   /** Zgoda czeka na potwierdzenie właściciela numeru (gość). */
   pendingConfirmation: boolean;
-  /** Token potwierdzenia do SMS-a potwierdzającego rezerwację; null, gdy nic nie czeka. */
-  smsConfirmToken: string | null;
+  /**
+   * Wiersz czekający na potwierdzenie i SUROWY token do SMS-a potwierdzającego
+   * rezerwację (wyłącznie do treści tego SMS-a); null, gdy nic nie czeka.
+   * Gdy SMS nie wyjdzie, wołający unieważnia token (`revokeConsentConfirmTokens`).
+   */
+  smsConfirm: { consentId: string; token: string } | null;
 };
 
 function splitName(name: string): { firstName: string; lastName: string } {
@@ -618,7 +598,8 @@ export async function recordBookingSlotOffersConsent(
       confirmed: !guest,
       appointmentId,
     });
-    const smsConfirmToken = rows.find((row) => row.channel === "sms")?.confirmToken ?? null;
-    return { clientId, channels, createdCard, created, pendingConfirmation: guest && created > 0, smsConfirmToken };
+    const pendingSms = rows.find((row) => row.channel === "sms" && row.confirmToken);
+    const smsConfirm = pendingSms?.confirmToken ? { consentId: pendingSms.id, token: pendingSms.confirmToken } : null;
+    return { clientId, channels, createdCard, created, pendingConfirmation: guest && created > 0, smsConfirm };
   });
 }

@@ -79,7 +79,7 @@ export function unsubscribePromptText(salonName: string): string {
 }
 export const UNSUBSCRIBE_BUTTON_TEXT = "Wypisz mnie";
 
-/** Potwierdzenie zgody gościa (link z SMS-a potwierdzającego rezerwację, strona „Twoja wizyta”). */
+/** Potwierdzenie zgody gościa (wyłącznie link z SMS-a potwierdzającego rezerwację). */
 export const CONFIRM_HEADING = "Wiadomości o wolnych terminach";
 export function confirmPromptText(salonName: string): string {
   return withSalonName(
@@ -94,7 +94,3 @@ export function confirmedText(salonName: string): string {
 export const CONFIRM_WITHDRAWN_TEXT = "Ta zgoda została wycofana. Nowej zgody udzielisz przy następnej rezerwacji albo w salonie.";
 export const CONFIRM_EXPIRED_TEXT = "Ten link potwierdzenia wygasł. Nowej zgody udzielisz przy następnej rezerwacji albo w salonie.";
 export const CONFIRM_INVALID_TEXT = "Ten link potwierdzenia nie działa. Sprawdź, czy skopiowano go w całości.";
-/** Strona „Twoja wizyta”: krótki tekst nad przyciskiem. */
-export const VISIT_CONFIRM_PROMPT_TEXT =
-  "Przy rezerwacji zaznaczono, że chcesz dostawać SMS-y o wolnych terminach w tym salonie. Potwierdź, jeśli to Twój numer i chcesz je dostawać.";
-export const VISIT_CONFIRMED_TEXT = "Gotowe. Będziesz dostawać wiadomości o wolnych terminach.";

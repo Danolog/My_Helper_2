@@ -15,6 +15,12 @@ export interface SmsMessage {
   message: string;
   salonId: string;
   clientId?: string | undefined;
+  /**
+   * Treść do historii (`notifications`), gdy wysłana treść niesie link, którego
+   * personel nie może zobaczyć (link potwierdzenia zgody: kto go ma, potwierdza
+   * zgodę „jako klient”). Brak = zapis treści wysłanej.
+   */
+  auditMessage?: string | undefined;
 }
 
 export interface SmsResult {
@@ -146,7 +152,8 @@ async function saveNotification(
         salonId: msg.salonId,
         clientId: msg.clientId || null,
         type: "sms",
-        message: msg.message,
+        // Historię czyta salon: treść bez linków zastrzeżonych dla odbiorcy.
+        message: msg.auditMessage ?? msg.message,
         status,
         ...(status === "sent" ? { sentAt: new Date() } : {}),
       })
@@ -315,6 +322,9 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
  * formatują `formatSalonDate` / `formatSalonTime` z `@/lib/salon-clock`.
  */
 export const SMS_TIME_ZONE = SALON_TIME_ZONE;
+
+/** Dopisek w historii SMS-ów w miejscu linku potwierdzenia zgody (adresu nie zapisujemy). */
+export const CONSENT_CONFIRM_LINK_PLACEHOLDER = "[link potwierdzenia zgody]";
 
 /*
  * Zasady treści szablonów wysyłanych przez dostawcę:
@@ -607,7 +617,9 @@ export async function sendAppointmentReminder24hSms(params: AppointmentReminder2
  *
  * `consentConfirmUrl`: gość zaznaczył przy rezerwacji zgodę na wiadomości
  * o wolnych terminach — SMS idzie na podany numer, więc link potwierdzenia
- * dociera tylko do właściciela numeru (podwójne potwierdzenie zgody).
+ * dociera tylko do właściciela numeru (podwójne potwierdzenie zgody). Do
+ * historii SMS-ów (`notifications`, czyta ją salon) idzie treść z dopiskiem
+ * `CONSENT_CONFIRM_LINK_PLACEHOLDER` zamiast adresu, także przy nieudanej wysyłce.
  */
 export async function sendBookingConfirmationSms(params: {
   clientPhone: string;
@@ -632,17 +644,18 @@ export async function sendBookingConfirmationSms(params: {
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
-  const consent = params.consentConfirmUrl
-    ? ` Chcesz SMS-y o wolnych terminach? Potwierdź: ${params.consentConfirmUrl}`
-    : "";
+  const base = `Potwierdzenie rezerwacji: ${greeting}Twoja wizyta${salon} została umówiona na ${formattedDate} o ${formattedTime}. Do zobaczenia!`;
+  const consentLead = " Chcesz SMS-y o wolnych terminach? Potwierdź:";
 
-  const message = toGsm7Basic(
-    `Potwierdzenie rezerwacji: ${greeting}Twoja wizyta${salon} została umówiona na ${formattedDate} o ${formattedTime}. Do zobaczenia!${consent}`
-  );
+  if (!params.consentConfirmUrl) {
+    return sendSms({ to: params.clientPhone, message: toGsm7Basic(base), salonId: params.salonId, clientId: params.clientId });
+  }
 
   return sendSms({
     to: params.clientPhone,
-    message,
+    message: toGsm7Basic(`${base}${consentLead} ${params.consentConfirmUrl}`),
+    // Znacznik poza toGsm7Basic: treść historii nie wychodzi do dostawcy.
+    auditMessage: `${toGsm7Basic(`${base}${consentLead}`)} ${CONSENT_CONFIRM_LINK_PLACEHOLDER}`,
     salonId: params.salonId,
     clientId: params.clientId,
   });
