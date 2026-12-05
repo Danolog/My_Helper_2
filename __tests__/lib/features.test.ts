@@ -8,8 +8,9 @@
  *   - nieznane klucze i wartości nie-boolean => ignorowane,
  *   - moduły hardOff => zawsze false, nawet przy zapisie `true`.
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
+  isConsentRegistryOn,
   resolveModules,
   moduleForRoute,
   DEFAULT_MODULES,
@@ -118,5 +119,24 @@ describe("BASIC_REPORT_SLUGS", () => {
   it("sluzy do bramkowania: slug spoza listy wymaga reportsAdvanced", () => {
     expect(BASIC_REPORT_SLUGS.includes("revenue")).toBe(true);
     expect(BASIC_REPORT_SLUGS.includes("occupancy")).toBe(false);
+  });
+});
+
+describe("isConsentRegistryOn (flaga CONSENT_REGISTRY)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("tylko dokładne \"on\" włącza", () => {
+    vi.stubEnv("CONSENT_REGISTRY", "on");
+    expect(isConsentRegistryOn()).toBe(true);
+  });
+
+  it.each(["", "off", "ON", "true", "1", " on"])("%j → wyłączona", (value) => {
+    vi.stubEnv("CONSENT_REGISTRY", value);
+    expect(isConsentRegistryOn()).toBe(false);
+  });
+
+  it("brak zmiennej → wyłączona", () => {
+    vi.stubEnv("CONSENT_REGISTRY", undefined as unknown as string);
+    expect(isConsentRegistryOn()).toBe(false);
   });
 });

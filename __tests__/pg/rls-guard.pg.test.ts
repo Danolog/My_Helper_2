@@ -49,12 +49,12 @@ afterAll(async () => {
 });
 
 suite("strażnik RLS na bazie po migracjach (#190)", () => {
-  it("baza po db:migrate: wszystkie tabele z 0005, 0014, 0015, 0018, 0022 i 0023 z RLS i polityką → OK (D3: tabel z RLS ≥ 44)", async () => {
+  it("baza po db:migrate: wszystkie tabele z 0005, 0014, 0015, 0018, 0022, 0023 i 0025 z RLS i polityką → OK (D3: tabel z RLS ≥ 45)", async () => {
     const r = await runRlsGuard(h!.observer, REQUIRED);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.checked).toBe(44);
-    expect(r.rlsTables).toBeGreaterThanOrEqual(44);
+    expect(r.checked).toBe(45);
+    expect(r.rlsTables).toBeGreaterThanOrEqual(45);
   });
 
   it("RLS wyłączone na clients (w transakcji) → strażnik pada i nazywa tabelę", async () => {

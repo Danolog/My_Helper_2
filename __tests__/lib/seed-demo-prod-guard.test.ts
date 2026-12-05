@@ -11,6 +11,7 @@ import { getTableName, isTable } from "drizzle-orm";
 import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 import * as schema from "@/lib/schema";
+import { ALLOWED_GUARD_TRIGGERS } from "../../scripts/db-guard-triggers";
 import { DEMO_OWNER_USER_ID } from "../../scripts/seed-demo-constants";
 import {
   checkDemoOwnerEmail,
@@ -223,6 +224,14 @@ describe("inwentarz tabel i wyzwalaczy w bazie", () => {
   it("wyzwalacz użytkownika → odmowa z nazwą", () => {
     const result = checkTableInventory({ tables: scoped, userTriggers: ["public.appointments.audit_trg"] });
     expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("public.appointments.audit_trg") });
+  });
+
+  it("strażniki z db-guard-triggers.ts (tylko RAISE) → bez odmowy; obok innego wyzwalacza odmowa nazywa tylko ten inny", () => {
+    expect(checkTableInventory({ tables: scoped, userTriggers: [...ALLOWED_GUARD_TRIGGERS] })).toEqual({ ok: true });
+    expect(checkTableInventory({ tables: scoped, userTriggers: [...ALLOWED_GUARD_TRIGGERS, "public.client_consents.other_trg"] })).toEqual({
+      ok: false,
+      reason: "wyzwalacze użytkownika (mogłyby pisać obok odcisku): public.client_consents.other_trg",
+    });
   });
 
   it("kilka odstępstw naraz → wszystkie w jednym komunikacie", () => {

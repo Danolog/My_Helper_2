@@ -38,6 +38,10 @@ const serverEnvSchema = z.object({
   // (lib/features.isSlotAnnouncementsOn). Tylko dokładnie "on" włącza; brak =
   // przycisk i pasek niewidoczne, trasy okienek odpowiadają 404.
   SLOT_ANNOUNCEMENTS: z.string().optional(),
+  // Rejestr zgód klienta: pole zgody na wiadomości o wolnych terminach przy
+  // rezerwacji i sekcja zgód w karcie klienta (lib/features.isConsentRegistryOn).
+  // Tylko dokładnie "on" włącza; brak = pole i sekcja niewidoczne, trasy 404.
+  CONSENT_REGISTRY: z.string().optional(),
   // SMS o przeniesieniu wizyty (lib/appointment-reschedule-notification).
   // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
   RESCHEDULE_SMS_ENABLED: z.string().optional(),

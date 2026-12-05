@@ -168,6 +168,8 @@ const EXPECTED_A = {
   updatedAt: UPDATED.toISOString(),
   // Atrapa z __tests__/setup.ts: salon z pełnym dostępem (tryb tylko do odczytu, D2).
   onlineBookingOpen: true,
+  // Rejestr zgód: flaga CONSENT_REGISTRY poza testem nieustawiona.
+  consentRegistryOn: false,
   services: [
     {
       id: SVC_A, salonId: SALON_A, categoryId: CAT_A, name: "Strzyżenie A", description: "Opis",

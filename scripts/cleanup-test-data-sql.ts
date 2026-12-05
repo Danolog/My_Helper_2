@@ -21,7 +21,8 @@
  *   ewentualne filtrowanie RLS w błąd (okrojony widok bazy dałby fałszywe zera);
  * - inwentarz bazy: tabele w schematach niesystemowych to dokładnie tabele z `CLEANUP_SCOPES`
  *   (w `public`) i tabela migracji drizzle-kit; brak wyzwalaczy użytkownika (kaskada albo
- *   wyzwalacz nie zmieni tabeli spoza kontroli);
+ *   wyzwalacz nie zmieni tabeli spoza kontroli) poza strażnikami z `db-guard-triggers.ts`,
+ *   które tylko odrzucają zmianę;
  * - przed: salon demo jest dokładnie jeden i należy do konta demo, konto demo istnieje,
  *   salonów poza demo jest najwyżej `MAX_NON_DEMO_SALONS`, kont poza kontem demo najwyżej
  *   `MAX_USERS_OUTSIDE_DEMO`;
@@ -37,6 +38,7 @@
  * Pliki odświeża `pnpm exec tsx scripts/cleanup-test-data-render.ts`.
  */
 
+import { allowedGuardTriggersSql } from "./db-guard-triggers";
 import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from "./seed-demo-constants";
 
 /**
@@ -154,6 +156,7 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   ai_generated_media: del(notDemoSalon),
   newsletters: del(notDemoSalon),
   marketing_consents: del(notDemoSalon),
+  client_consents: del(notDemoSalon),
   // Ulubiony salon konta testowego (także salon demo jako ulubiony) to dane tego konta.
   favorite_salons: del(`${notDemoSalon} OR ${notDemoUser("client_user_id")}`),
   salon_subscriptions: del(notDemoSalon),
@@ -221,6 +224,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "subscription_payments",
   "salon_subscriptions",
   "marketing_consents",
+  "client_consents",
   "loyalty_points",
   "notifications",
   "ai_conversations",
@@ -388,7 +392,8 @@ BEGIN
     FROM pg_trigger tg
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
-   WHERE NOT tg.tgisinternal;
+   WHERE NOT tg.tgisinternal
+     AND ${allowedGuardTriggersSql()};
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION '[cleanup] Odmowa: wyzwalacze użytkownika: %', bad;
   END IF;

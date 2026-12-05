@@ -66,5 +66,7 @@ export { resolveWaitingListToken } from "./waiting-list";
 export type { WaitingListTokenTarget } from "./waiting-list";
 export { findClientAppointmentForUser } from "./client-portal";
 export { cleanupVisitLinkTokens, resolveVisitToken } from "./visit-link";
+export { resolveConsentConfirmToken, resolveConsentUnsubscribeToken } from "./consents";
+export type { ConsentConfirmTarget, ConsentUnsubscribeTarget } from "./consents";
 export type { VisitTokenCleanupResult, VisitTokenTarget } from "./visit-link";
 export type { ClientAppointmentForCancel } from "./client-portal";

@@ -234,6 +234,8 @@ jobs:
           FREE_TOOLS: ${{ vars.FREE_TOOLS }}
           # Okienka (grafika wolnego terminu, pasek „Wolne dziś i jutro”): tylko dokładne "on"; brak zmiennej = wyłączone.
           SLOT_ANNOUNCEMENTS: ${{ vars.SLOT_ANNOUNCEMENTS }}
+          # Rejestr zgód klienta (pole zgody przy rezerwacji, sekcja w karcie): tylko dokładne "on"; brak zmiennej = wyłączony.
+          CONSENT_REGISTRY: ${{ vars.CONSENT_REGISTRY }}
           TRUSTED_PROXIES: ${{ vars.TRUSTED_PROXIES }}
           AUTH_RATE_LIMIT_STORE: ${{ vars.AUTH_RATE_LIMIT_STORE }}
         run: |

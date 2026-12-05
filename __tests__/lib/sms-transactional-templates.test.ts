@@ -914,3 +914,73 @@ describe("smsFailureReason: zamknięta lista powodów", () => {
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+describe("SMS potwierdzenia rezerwacji z linkiem potwierdzenia zgody", () => {
+  const LINK = `${APP_URL}/potwierdz/${"T".repeat(43)}`;
+  const send = (consentConfirmUrl: string | null | undefined) =>
+    sms.sendBookingConfirmationSms({
+      clientPhone: PHONE,
+      clientName: "Jan Kowalski",
+      serviceName: "Strzyzenie",
+      employeeName: "Anna Nowak",
+      appointmentDate: DATE,
+      salonName: "Salon Uroda",
+      salonId: SALON_ID,
+      ...(consentConfirmUrl === undefined ? {} : { consentConfirmUrl }),
+    });
+
+  it("jedyny adres w treści to podany link potwierdzenia (na numer, którego dotyczy zgoda)", async () => {
+    expect((await send(LINK)).success).toBe(true);
+    const message = sentMessage();
+    expect(message).toContain(`Potwierdz: ${LINK}`);
+    expect(message.replace(LINK, "")).not.toMatch(/https?:\/\//i);
+    expect(message).not.toContain("/book");
+    expect(message).not.toMatch(/zarezerwuj/i);
+  });
+
+  it.each([null, undefined, ""])("bez linku (%j) → treść bez zdania o zgodzie", async (url) => {
+    await send(url);
+    expect(sentMessage()).not.toMatch(/Potwierdz:|wolnych terminach/);
+  });
+
+  // Historię SMS-ów czyta salon: kto ma link potwierdzenia, potwierdzi zgodę „jako klient”.
+  const savedMessage = () => (mockDbValues.mock.calls.at(-1)![0] as { message: string; status: string });
+
+  it("historia (notifications, wysłany): treść z dopiskiem zamiast linku, bez /potwierdz/ i tokenu", async () => {
+    await send(LINK);
+    const saved = savedMessage();
+    expect(saved.status).toBe("sent");
+    expect(saved.message).not.toContain("/potwierdz/");
+    expect(saved.message).not.toContain("T".repeat(43));
+    expect(saved.message).toContain(sms.CONSENT_CONFIRM_LINK_PLACEHOLDER);
+    expect(saved.message).toContain("Do zobaczenia!");
+  });
+
+  it("historia przy nieudanej wysyłce (failed): też bez linku", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("network"));
+    expect((await send(LINK)).success).toBe(false);
+    const saved = savedMessage();
+    expect(saved.status).toBe("failed");
+    expect(saved.message).not.toContain("/potwierdz/");
+    expect(saved.message).toContain(sms.CONSENT_CONFIRM_LINK_PLACEHOLDER);
+  });
+
+  it("historia przy złym numerze (failed przed wysyłką): też bez linku", async () => {
+    await sms.sendBookingConfirmationSms({
+      clientPhone: "123",
+      clientName: "Jan",
+      serviceName: "S",
+      employeeName: "A",
+      appointmentDate: DATE,
+      salonName: "Salon Uroda",
+      salonId: SALON_ID,
+      consentConfirmUrl: LINK,
+    });
+    expect(savedMessage().message).not.toContain("/potwierdz/");
+  });
+
+  it("bez linku: historia = treść wysłana", async () => {
+    await send(null);
+    expect(savedMessage().message).toBe(sentMessage());
+  });
+});

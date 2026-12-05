@@ -8,8 +8,16 @@ import {
   overlapsRange,
 } from "@/lib/appointment-overlap";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { verifiedClientMatchEmail } from "@/lib/client-match";
+import { consentConfirmUrl } from "@/lib/consents/links";
+import {
+  recordBookingSlotOffersConsent,
+  revokeConsentConfirmTokens,
+  type BookingConsentContact,
+} from "@/lib/consents/registry";
 import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { depositGuardResponse } from "@/lib/deposit-guard";
+import { isConsentRegistryOn } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import { checkPromotionApplicable, computePromoDiscount, type PromotionRejection } from "@/lib/promo-discount";
@@ -224,6 +232,25 @@ export async function GET(request: Request) {
   }
 }
 
+/**
+ * Kontakt, którego dotyczy zgoda z rezerwacji online: gość — telefon (E.164
+ * z walidacji schematu), zgoda niepotwierdzona do kliknięcia linku z SMS-a;
+ * zalogowany klient — zweryfikowany e-mail konta, zgoda potwierdzona od razu. Null, gdy nie ma kontaktu, do którego zgoda by się odnosiła.
+ */
+function bookingConsentContact(
+  sessionUser: { name?: string | null; email?: string | null; emailVerified?: boolean | null } | null,
+  guestName: string | undefined,
+  guestPhone: string | undefined
+): BookingConsentContact | null {
+  if (!sessionUser) {
+    if (!guestPhone) return null;
+    return { kind: "guest", name: guestName ?? "", phone: guestPhone };
+  }
+  const verifiedEmail = verifiedClientMatchEmail(sessionUser);
+  if (!verifiedEmail) return null;
+  return { kind: "account", name: sessionUser.name ?? "", verifiedEmail };
+}
+
 // POST /api/appointments - Create a new appointment
 // Auth is optional: logged-in users book with their session, guests provide contact info.
 export async function POST(request: Request) {
@@ -258,7 +285,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { salonId, clientId: bodyClientId, employeeId, serviceId, variantId, startTime, endTime, notes, depositAmount: bodyDepositAmount, bookedByUserId: bodyUserId, promoCodeId, guestName, guestPhone, guestEmail, bookingSource: requestedBookingSource } = parsed.data;
+    const { salonId, clientId: bodyClientId, employeeId, serviceId, variantId, startTime, endTime, notes, depositAmount: bodyDepositAmount, bookedByUserId: bodyUserId, promoCodeId, guestName, guestPhone, guestEmail, bookingSource: requestedBookingSource, slotOffersConsent } = parsed.data;
 
     // #67: JEDEN znormalizowany obiekt rezerwacji — z niego czyta strażnik
     // zadatku (wycena: usługa + wariant + termin) i z niego idzie zapis. Wycena
@@ -646,9 +673,45 @@ export async function POST(request: Request) {
 
     logger.info(`[Appointments API] Created appointment with id: ${newAppointment?.id}`);
 
+    // Zgoda na wiadomości o wolnych terminach (pole przy rezerwacji online,
+    // rejestr zgód za flagą). Tylko rezerwacja spoza panelu i tylko zaznaczone
+    // pole. Przed SMS-em potwierdzenia: zgoda gościa jest niepotwierdzona,
+    // a link potwierdzenia jedzie w tym SMS-ie na podany numer. Best-effort jak
+    // SMS: błąd zapisu zgody nie cofa rezerwacji. Odpowiedź nie niesie nic
+    // z karty klienta, do której trafiła zgoda, ani tokenu potwierdzenia.
+    let pendingConsentConfirm: { consentId: string; url: string | null } | null = null;
+    if (newAppointment && !isStaff && slotOffersConsent === true && isConsentRegistryOn()) {
+      const contact = bookingConsentContact(session?.user ?? null, guestName, guestPhone);
+      if (contact) {
+        try {
+          const consent = await recordBookingSlotOffersConsent(salonId, contact, newAppointment.id);
+          pendingConsentConfirm = consent.smsConfirm
+            ? { consentId: consent.smsConfirm.consentId, url: consentConfirmUrl(consent.smsConfirm.token) }
+            : null;
+          logger.info("[Appointments API] Slot offers consent recorded", {
+            appointmentId: newAppointment.id,
+            salonId,
+            channels: consent.channels,
+            createdCard: consent.createdCard,
+            created: consent.created,
+            pendingConfirmation: consent.pendingConfirmation,
+          });
+        } catch (consentError) {
+          logger.warn("[Appointments API] Slot offers consent failed", {
+            appointmentId: newAppointment.id,
+            ...toErrorIdentity(consentError),
+          });
+        }
+      } else {
+        // Zalogowany klient bez zweryfikowanego e-maila: nie ma adresu, do którego zgoda by się odnosiła.
+        logger.info("[Appointments API] Slot offers consent skipped: no verified contact", { salonId });
+      }
+    }
+
     // Potwierdzenie SMS — ta trasa tworzy wylacznie wizyty bez zadatku (zadatek:
     // /api/deposits/create-session, SMS wysyla confirmDepositPayment() po oplaceniu).
     // Best-effort: blad wysylki nie moze wywrocic utworzonej rezerwacji.
+    let consentLinkSent = false;
     if (newAppointment) {
       try {
         // RLS: salons ma politykę tenant_self (id = app.current_salon_id,
@@ -675,7 +738,8 @@ export async function POST(request: Request) {
 
         const phone = details?.clientPhone || guestPhone || null;
         if (details && phone) {
-          await sendBookingConfirmationSms({
+          const consentUrl = pendingConsentConfirm?.url ?? null;
+          const smsResult = await sendBookingConfirmationSms({
             clientPhone: phone,
             clientName: details.clientFirstName || guestName || "Kliencie",
             serviceName: details.serviceName || "wizyta",
@@ -684,13 +748,31 @@ export async function POST(request: Request) {
             salonName: details.salonName,
             salonId,
             ...(newAppointment.clientId ? { clientId: newAppointment.clientId } : {}),
+            consentConfirmUrl: consentUrl,
           });
+          consentLinkSent = consentUrl !== null && smsResult.success;
         }
       } catch (smsError) {
         // Bez treści błędu: niesie numer i dane gościa.
         logger.warn("[Appointments API] Booking confirmation SMS failed", {
           appointmentId: newAppointment.id,
           ...toErrorIdentity(smsError),
+        });
+      }
+    }
+
+    // Link potwierdzenia nie dotarł na numer zgody (brak wysyłki przez dostawcę,
+    // numer testowy, błąd dostawcy, adres niezdatny do SMS-a): token unieważniony,
+    // żeby nie istniał link, którego właściciel numeru nie dostał. Zgoda zostaje
+    // niepotwierdzona i wygasa; na prośbę klienta salon zapisuje ją sam.
+    if (pendingConsentConfirm && !consentLinkSent) {
+      try {
+        await revokeConsentConfirmTokens(salonId, [pendingConsentConfirm.consentId]);
+      } catch (revokeError) {
+        // Surowy token i tak nigdzie nie został zapisany (w bazie tylko skrót).
+        logger.warn("[Appointments API] Consent confirm token revoke failed", {
+          appointmentId: newAppointment?.id,
+          ...toErrorIdentity(revokeError),
         });
       }
     }

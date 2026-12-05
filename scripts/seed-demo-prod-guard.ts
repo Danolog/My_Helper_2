@@ -13,8 +13,9 @@
  * 2. Transakcja (`runIsolatedDemoWrite`), REPEATABLE READ, w której przed zapisem:
  *    - inwentarz bazy (`checkTableInventory`): tabele w schematach niesystemowych to
  *      dokładnie zakresy odcisku w `public` (+ tabela migracji drizzle-kit), a wyzwalaczy
- *      użytkownika nie ma — odcisk obejmuje więc każdą tabelę, którą kaskada FK albo
- *      wyzwalacz mogłyby zmienić, a nie tylko tabele znane z `schema.ts`;
+ *      użytkownika nie ma poza strażnikami z `db-guard-triggers.ts` (tylko `RAISE`) —
+ *      odcisk obejmuje więc każdą tabelę, którą kaskada FK albo wyzwalacz mogłyby
+ *      zmienić, a nie tylko tabele znane z `schema.ts`;
  *    - rola połączenia jest właścicielem tabel (jak job migracji), a `row_security = off`
  *      zamienia ewentualne filtrowanie RLS w błąd — kontrola niżej nie może patrzeć
  *      na okrojony widok bazy;
@@ -33,6 +34,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { socketAwareConnection } from "../infra/db/pg-socket.mjs";
+import { ALLOWED_GUARD_TRIGGERS } from "./db-guard-triggers";
 import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from "./seed-demo-constants";
 import type { DemoDb } from "./seed-demo-write";
 
@@ -255,6 +257,7 @@ const SALON_SCOPED_TABLES = [
   "ai_generated_media",
   "newsletters",
   "marketing_consents",
+  "client_consents",
   "favorite_salons",
   "salon_subscriptions",
   "subscription_payments",
@@ -350,7 +353,8 @@ export function checkTableInventory(
   const present = new Set(inventory.tables);
   const extra = inventory.tables.filter((table) => !expected.has(table) && table !== DRIZZLE_MIGRATIONS_TABLE).sort();
   const missing = [...expected].filter((table) => !present.has(table)).sort();
-  const triggers = [...inventory.userTriggers].sort();
+  // Strażniki z `db-guard-triggers.ts` tylko odrzucają zmianę (RAISE), niczego nie zapisują.
+  const triggers = inventory.userTriggers.filter((t) => !ALLOWED_GUARD_TRIGGERS.includes(t)).sort();
 
   const problems: string[] = [];
   if (extra.length > 0) problems.push(`tabele spoza kontroli odcisku: ${extra.join(", ")}`);

@@ -66,11 +66,11 @@ const RLS = loadRlsRequirements();
 const fullRls = (): RlsRow[] => RLS.map((r) => ({ table: r.table, rls: true, policies: [r.policy] }));
 
 describe("strażnik — lista RLS z migracji (0005 + RLS_EXTRA_MIGRATION_FILES)", () => {
-  it("44 tabele: 38 z 0005, deposit_status_events z 0014, legal_acceptances z 0015, salon_slug_history z 0018, appointment_access_tokens z 0022 i client_imports z 0023 z tenant_isolation, salons z tenant_self", () => {
-    expect(RLS).toHaveLength(44);
-    expect(RLS.filter((r) => r.policy === "tenant_isolation")).toHaveLength(43);
+  it("45 tabel: 38 z 0005, deposit_status_events z 0014, legal_acceptances z 0015, salon_slug_history z 0018, appointment_access_tokens z 0022 i client_imports z 0023, client_consents z 0025 z tenant_isolation, salons z tenant_self", () => {
+    expect(RLS).toHaveLength(45);
+    expect(RLS.filter((r) => r.policy === "tenant_isolation")).toHaveLength(44);
     expect(RLS).toContainEqual({ table: "salons", policy: "tenant_self" });
-    for (const t of ["appointments", "deposit_payments", "clients", "ai_generated_media", "time_blocks", "loyalty_transactions", "legal_acceptances", "salon_slug_history", "appointment_access_tokens", "client_imports"]) {
+    for (const t of ["appointments", "deposit_payments", "clients", "ai_generated_media", "time_blocks", "loyalty_transactions", "legal_acceptances", "salon_slug_history", "appointment_access_tokens", "client_imports", "client_consents"]) {
       expect(RLS).toContainEqual({ table: t, policy: "tenant_isolation" });
     }
   });
@@ -125,15 +125,15 @@ describe("strażnik — decyzja", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("push po migracjach (RLS zdjęte na wszystkich 44) → odmowa z liczbą tabel", () => {
+  it("push po migracjach (RLS zdjęte na wszystkich 45) → odmowa z liczbą tabel", () => {
     const rows = RLS.map((r) => ({ table: r.table, rls: false, policies: [] }));
     const r = checkSchema([...REQUIRED_CONSTRAINTS], rows, RLS);
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.missing).toHaveLength(45);
-    expect(r.missing).toContain("tabel z RLS w bazie 0 < 44 z migracji");
+    expect(r.missing).toHaveLength(46);
+    expect(r.missing).toContain("tabel z RLS w bazie 0 < 45 z migracji");
     expect(r.message).toMatch(
-      /^RLS z migracji niekompletne \(45\): .* i 40 więcej — baza zbudowana bez db:migrate albo po nim nadpisana przez db:push\. .* Odbuduj: pnpm db:reset \(lokalnie\) albo pnpm db:migrate na pustej bazie\.$/
+      /^RLS z migracji niekompletne \(46\): .* i 41 więcej — baza zbudowana bez db:migrate albo po nim nadpisana przez db:push\. .* Odbuduj: pnpm db:reset \(lokalnie\) albo pnpm db:migrate na pustej bazie\.$/
     );
   });
 
@@ -151,7 +151,7 @@ describe("strażnik — decyzja", () => {
     const rows = fullRls().map((x) => (x.table === "appointments" ? { ...x, rls: false } : x));
     const r = checkSchema([...REQUIRED_CONSTRAINTS], rows, RLS);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.missing).toContain("tabel z RLS w bazie 43 < 44 z migracji");
+    if (!r.ok) expect(r.missing).toContain("tabel z RLS w bazie 44 < 45 z migracji");
   });
 
   it("D3: liczba tabel z RLS w bazie mniejsza mimo kompletu wymagań → odmowa (osobna gałąź)", () => {
