@@ -14,6 +14,8 @@ import type { SalonRole } from "@/lib/salon-context";
 const flag = { enabled: false };
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/clients/import" }));
+// Sekcja zaproszeń czyta tryb tylko do odczytu; plan z serwera nie jest tu tematem.
+vi.mock("@/hooks/use-subscription", () => ({ useSubscription: () => ({ readOnly: false, loading: false }) }));
 
 const { ClientImportEntry } = await import("@/app/dashboard/clients/_components/ClientImportEntry");
 const { default: ClientImportPage } = await import("@/app/dashboard/clients/import/page");
@@ -287,5 +289,124 @@ describe("odświeżenie kluczy po cofnięciu przy otwartym podglądzie (recenzja
     await waitFor(() => expect(screen.getByTestId("import-preview-count-ready")).toHaveTextContent("1"));
     expect(screen.getByTestId("import-preview-count-duplicate")).toHaveTextContent("0");
     expect(keysCalls).toBe(3);
+  });
+});
+
+describe("strona /dashboard/clients/import — zaproszenia i wizytówka (P8-11)", () => {
+  const SALON_MINE = "/api/salons/mine";
+  const IMPORT_ID = "9a9a9a9a-1b1b-4c2c-8d3d-4e4e4e4e4e4e";
+
+  /** Fetch po adresie: klucze (pusta kartoteka), historia (pusta), zapis z podanym wynikiem, salon ze slugiem. */
+  function pageFetch(result: { added: number; duplicates: number }) {
+    return vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (url === "/api/clients/import/keys") {
+        return new Response(JSON.stringify({ success: true, data: { phones: [], emails: [] } }), { status: 200 });
+      }
+      if (url === "/api/clients/imports") return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
+      if (url === "/api/clients/import" && method === "POST") {
+        const data = {
+          importId: IMPORT_ID,
+          ...result,
+          duplicateByName: 0,
+          rejected: 0,
+          notesSkipped: 0,
+          rejectedRows: [],
+          replayed: false,
+          revertedAt: null,
+        };
+        return new Response(JSON.stringify({ success: true, data }), { status: 200 });
+      }
+      if (url === SALON_MINE) {
+        return new Response(JSON.stringify({ success: true, salon: { id: "salon-1", slug: "salon-anna" } }), { status: 200 });
+      }
+      throw new Error(`nieoczekiwany adres: ${method} ${url}`);
+    });
+  }
+
+  const salonCalls = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter(([url]) => url === SALON_MINE);
+
+  function openLater(): HTMLDetailsElement {
+    const details = screen.getByTestId("import-invite-later") as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    return details;
+  }
+
+  async function importTwoRows() {
+    fireEvent.click(await screen.findByTestId("import-source-paste"));
+    fireEvent.change(await screen.findByTestId("import-paste-input"), {
+      target: { value: "Imię\tNazwisko\tTelefon\nAnna\tKowalska\t600 700 800\nEwa\tNowak\t601 700 800" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    fireEvent.click(screen.getByTestId("import-preview-continue"));
+    await screen.findByTestId("import-confirm");
+    fireEvent.click(screen.getByTestId("import-statement-clients"));
+    fireEvent.click(screen.getByTestId("import-submit"));
+    await screen.findByTestId("import-result");
+  }
+
+  it("(a) krok 1: zwinięta sekcja pod historią, zamknięta nie pyta o salon; po otwarciu jeden kod QR", async () => {
+    flag.enabled = true;
+    const fetchMock = pageFetch({ added: 2, duplicates: 0 });
+    vi.stubGlobal("fetch", fetchMock);
+    renderAs("owner", <ClientImportPage />);
+    await screen.findByTestId("import-source-sheet");
+    const details = screen.getByTestId("import-invite-later");
+    expect(details.tagName).toBe("DETAILS");
+    expect(details).not.toHaveAttribute("open");
+    const history = screen.getByTestId("import-history");
+    expect(history.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const summary = details.querySelector("summary")!;
+    expect(summary).toHaveTextContent("Zaproszenia i wizytówka");
+    expect(summary).toHaveClass("min-h-11");
+    expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+    expect(salonCalls(fetchMock)).toHaveLength(0);
+
+    openLater();
+    expect(await screen.findAllByTestId("booking-link-qr")).toHaveLength(1);
+    expect(salonCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it("(b) wynik z dodanymi: bez sekcji na stronie, dokładnie jeden kod QR; po „Przenieś kolejną listę” sekcja wraca", async () => {
+    flag.enabled = true;
+    vi.stubGlobal("fetch", pageFetch({ added: 2, duplicates: 0 }));
+    renderAs("owner", <ClientImportPage />);
+    await importTwoRows();
+    expect(await screen.findAllByTestId("booking-link-qr")).toHaveLength(1);
+    expect(screen.queryByTestId("import-invite-later")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("import-invite")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Przenieś kolejną listę" }));
+    expect(await screen.findByTestId("import-invite-later")).toBeInTheDocument();
+    expect(screen.queryByTestId("booking-link-qr")).not.toBeInTheDocument();
+  });
+
+  it("(c) wynik z zerem dodanych: sekcja na stronie widoczna, po otwarciu dokładnie jeden kod QR", async () => {
+    flag.enabled = true;
+    vi.stubGlobal("fetch", pageFetch({ added: 0, duplicates: 2 }));
+    renderAs("owner", <ClientImportPage />);
+    await importTwoRows();
+    expect(screen.getByTestId("import-result-added")).toHaveTextContent("Nie dodaliśmy żadnej klientki");
+    expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-invite-later")).toBeInTheDocument();
+    expect(screen.getByText("Zaproszenia i wizytówka")).toBeInTheDocument();
+    openLater();
+    expect(await screen.findAllByTestId("booking-link-qr")).toHaveLength(1);
+    expect(screen.getAllByTestId("import-invite")).toHaveLength(1);
+  });
+
+  it("flaga wyłączona: ani zaproszeń, ani sekcji na stronie, bez zapytania o salon", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    renderAs("owner", <ClientImportPage />);
+    expect(screen.getByTestId("client-import-disabled")).toBeInTheDocument();
+    expect(screen.queryByTestId("import-invite-later")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

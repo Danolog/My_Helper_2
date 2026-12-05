@@ -85,9 +85,22 @@ function okResult(over: Partial<ImportResult> = {}): Reply {
   };
 }
 
+/**
+ * Sekcja zaproszeń na kroku 6 sama pobiera `/api/salons/mine`: osobna atrapa,
+ * żeby nie zjadała kolejki odpowiedzi przepływu.
+ */
+const SALON_MINE_URL = "/api/salons/mine";
+const salonMineFetch = vi.fn();
+
+vi.mock("@/hooks/use-subscription", () => ({ useSubscription: () => ({ readOnly: false, loading: false }) }));
+
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  salonMineFetch.mockReset();
+  salonMineFetch.mockResolvedValue(response({ status: 200, body: { success: true, salon: { id: "salon-1", slug: "salon-anna" } } }));
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === SALON_MINE_URL ? salonMineFetch(url, init) : fetchMock(url, init)
+  );
 });
 
 afterEach(() => {
@@ -551,6 +564,60 @@ describe("krok 6 — wynik z odpowiedzi serwera", () => {
     renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, rejectedRows: [] }, 10, [2], position);
     expect(screen.getByTestId("import-step-counter")).toHaveTextContent("Krok 6 z 6");
   });
+
+  describe("P8-1 — sekcja „Zaproś klientki” na kroku 6", () => {
+    const order = (ids: string[]) => {
+      const els = ids.map((id) => screen.getByTestId(id));
+      for (let i = 1; i < els.length; i += 1) {
+        expect(els[i - 1]!.compareDocumentPosition(els[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    };
+
+    it("dodano > 0: sekcja pod „Cofnij ten import”, nad przyciskami, z blokami w kolejności", async () => {
+      renderResult({ ...base.data, added: 2 }, 2, [2, 3]);
+      const invite = screen.getByTestId("import-invite");
+      await within(invite).findByTestId("import-invite-link");
+      order([
+        `import-revert-${IMPORT_ID}`,
+        "import-invite",
+        "import-invite-link",
+        "booking-link-qr",
+        "import-invite-post",
+        "import-invite-card",
+        "import-invite-privacy",
+        "import-invite-week",
+      ]);
+      const toClients = screen.getByRole("link", { name: "Przejdź do kartoteki" });
+      expect(invite.compareDocumentPosition(toClients) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(invite).not.toContainElement(toClients);
+      expect(screen.getByRole("heading", { name: "Teraz zaproś klientki" })).toBeInTheDocument();
+      expect(salonMineFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("powtórka niecofniętej paczki z dodanymi: sekcja jest", () => {
+      renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, rejectedRows: [] });
+      expect(screen.getByTestId("import-invite")).toBeInTheDocument();
+    });
+
+    it("dodano 0 (same duplikaty albo odrzucone): sekcji nie ma", () => {
+      renderResult({ ...base.data, added: 0, duplicates: 3 }, 3, [2, 3, 4]);
+      expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+      expect(salonMineFetch).not.toHaveBeenCalled();
+    });
+
+    it("„Ten import był już cofnięty”: sekcji nie ma", () => {
+      renderResult({ ...base.data, replayed: true, duplicateByName: null, notesSkipped: null, revertedAt: "2026-12-03T10:00:00.000Z" });
+      expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+    });
+
+    it("P8-5: krok 6 nie renderuje tekstu C", async () => {
+      renderResult({ ...base.data, added: 2 }, 2, [2, 3]);
+      await screen.findByTestId("import-invite-link");
+      const text = screen.getByTestId("import-result").textContent ?? "";
+      expect(text).not.toContain("Zapisy na wizyty są teraz pod linkiem");
+      expect(text).not.toContain("Dzień dobry, tu");
+    });
+  });
 });
 
 describe("historia importów i cofnięcie", () => {
@@ -670,5 +737,74 @@ describe("GET …/import/keys — stan bramek po polu code", () => {
     expect(screen.getByTestId("import-read-only")).toHaveTextContent(IMPORT_READ_ONLY_TEXT);
     expect(screen.queryByTestId("import-source-sheet")).not.toBeInTheDocument();
     expect(screen.queryByTestId("import-dpa-error")).not.toBeInTheDocument();
+  });
+});
+
+describe("P8-11 (d) — onInviteShownChange z przepływu do kroku 6", () => {
+  async function flowToResult(reply: Reply, onInviteShownChange: (shown: boolean) => void) {
+    render(
+      <ClientImportFlow
+        dpaStatus="accepted"
+        existingKeys={KEYS}
+        onRetryDpa={vi.fn()}
+        onInviteShownChange={onInviteShownChange}
+      />
+    );
+    fireEvent.click(screen.getByTestId("import-source-paste"));
+    fireEvent.change(await screen.findByTestId("import-paste-input"), { target: { value: PASTE } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pierwsza linia to nagłówki kolumn" }));
+    fireEvent.click(screen.getByTestId("import-paste-submit"));
+    await screen.findByTestId("import-step-mapping");
+    fireEvent.click(screen.getByTestId("import-mapping-continue"));
+    await screen.findByTestId("import-preview");
+    fireEvent.click(screen.getByTestId("import-preview-continue"));
+    await screen.findByTestId("import-confirm");
+    fireEvent.click(screen.getByTestId("import-statement-clients"));
+    queue(reply);
+    fireEvent.click(screen.getByTestId("import-submit"));
+    await screen.findByTestId("import-result");
+  }
+
+  const shownValues = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.map(([v]) => v as boolean);
+
+  it("dodano > 0: true na kroku 6, false po „Przenieś kolejną listę”", async () => {
+    const spy = vi.fn();
+    await flowToResult(okResult(), spy);
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(true));
+    expect(screen.getByTestId("import-invite")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Przenieś kolejną listę" }));
+    await screen.findByTestId("import-step-source");
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(false));
+    expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+  });
+
+  it("cofnięcie paczki z kroku 6 nie chowa zaproszeń i nie zmienia wartości", async () => {
+    const spy = vi.fn();
+    await flowToResult(okResult(), spy);
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(true));
+    const callsBefore = spy.mock.calls.length;
+    fireEvent.click(screen.getByTestId(`import-revert-${IMPORT_ID}`));
+    queue({ status: 200, body: { success: true, data: { reverted: 2, kept: 0 } } });
+    fireEvent.click(screen.getByTestId(`import-revert-confirm-${IMPORT_ID}`));
+    await screen.findByTestId(`import-revert-done-${IMPORT_ID}`);
+    expect(screen.getByTestId("import-invite")).toBeInTheDocument();
+    expect(spy.mock.calls.length).toBe(callsBefore);
+  });
+
+  it("dodano 0: nigdy true", async () => {
+    const spy = vi.fn();
+    await flowToResult(okResult({ added: 0, duplicates: 2 }), spy);
+    expect(screen.queryByTestId("import-invite")).not.toBeInTheDocument();
+    expect(shownValues(spy)).not.toContain(true);
+  });
+
+  it("powtórka cofniętej paczki: nigdy true", async () => {
+    const spy = vi.fn();
+    await flowToResult(
+      okResult({ replayed: true, duplicateByName: null, notesSkipped: null, revertedAt: "2026-12-03T10:00:00.000Z" }),
+      spy
+    );
+    await screen.findByTestId("import-result-replayed-reverted");
+    expect(shownValues(spy)).not.toContain(true);
   });
 });
