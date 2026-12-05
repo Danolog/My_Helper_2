@@ -5,9 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  DAY_SHORT_NAMES,
+  HOURS_SCREEN_COPY,
+  READY_SCREEN_COPY,
   SETUP_SCREEN_COPY,
   WIZARD_HELP_LINK_VISIBLE,
   audienceWords,
+  hoursErrorCounter,
   setupErrorCounter,
   wizardProgressLabel,
 } from "@/lib/onboarding/wizard-copy";
@@ -27,13 +31,29 @@ describe("pasek postępu (P1)", () => {
 
 describe("„klientki” / „klienci” zależnie od branży (Z2)", () => {
   it("Barber → klienci, klientów", () => {
-    expect(audienceWords("barbershop")).toEqual({ Nom: "Klienci", nom: "klienci", gen: "klientów" });
+    expect(audienceWords("barbershop")).toEqual({
+      Nom: "Klienci",
+      nom: "klienci",
+      gen: "klientów",
+      dat: "klientom",
+      one: "klient",
+      selves: "sami",
+      them: "ich",
+    });
   });
 
   it.each([...SALON_INDUSTRY_TYPES.filter((t) => t !== "barbershop"), null, undefined])(
     "%s → klientki, klientek",
     (industry) => {
-      expect(audienceWords(industry)).toEqual({ Nom: "Klientki", nom: "klientki", gen: "klientek" });
+      expect(audienceWords(industry)).toEqual({
+        Nom: "Klientki",
+        nom: "klientki",
+        gen: "klientek",
+        dat: "klientkom",
+        one: "klientka",
+        selves: "same",
+        them: "je",
+      });
     }
   );
 
@@ -106,4 +126,87 @@ describe("kafelki branży (Z11)", () => {
 
 it("„Potrzebuję pomocy” ukryte do decyzji Olivera (Z6)", () => {
   expect(WIZARD_HELP_LINK_VISIBLE).toBe(false);
+});
+
+describe("teksty ekranu 2 (aneks A 2.1–2.9)", () => {
+  it("dosłownie", () => {
+    expect(HOURS_SCREEN_COPY.title).toBe("Kiedy przyjmujesz?");
+    expect(HOURS_SCREEN_COPY.subtitle).toBe("Tak zwykle wygląda tydzień w salonie. Popraw to, co się nie zgadza.");
+    expect(HOURS_SCREEN_COPY.personLabel).toBe("Przyjmuje");
+    expect(HOURS_SCREEN_COPY.personChange).toBe("Zmień");
+    expect(HOURS_SCREEN_COPY.firstNameLabel).toBe("Twoje imię");
+    expect(HOURS_SCREEN_COPY.lastNameLabel).toBe("Nazwisko");
+    expect(HOURS_SCREEN_COPY.lastNameHint).toBe("Wystarczy pierwsza litera");
+    expect(HOURS_SCREEN_COPY.dayOff).toBe("Wolne");
+    expect(HOURS_SCREEN_COPY.copyMonday).toBe("Skopiuj poniedziałek na pozostałe dni pracy");
+    expect(HOURS_SCREEN_COPY.moreStaff).toBe("Masz w salonie więcej osób? Dodasz je później w zakładce Zespół.");
+    expect(HOURS_SCREEN_COPY.skip).toBe("Ustawię później");
+    expect(HOURS_SCREEN_COPY.next).toBe("Dalej");
+    expect(HOURS_SCREEN_COPY.exitToPanel).toBe("Przejdę do panelu");
+    expect(HOURS_SCREEN_COPY.offline).toBe(SETUP_SCREEN_COPY.offline);
+    expect(HOURS_SCREEN_COPY.changeSalonData).toBe("Zmień dane salonu");
+    expect(HOURS_SCREEN_COPY.loading).toBe("Wczytujemy Twoje godziny…");
+  });
+
+  it("przełącznik i pola dnia mają pełną nazwę dnia (makieta)", () => {
+    expect(HOURS_SCREEN_COPY.dayWorks("Poniedziałek")).toBe("Poniedziałek — pracuję");
+    expect(HOURS_SCREEN_COPY.dayFrom("Sobota")).toBe("Sobota, od");
+    expect(HOURS_SCREEN_COPY.dayTo("Sobota")).toBe("Sobota, do");
+    expect(DAY_SHORT_NAMES).toEqual(["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"]);
+  });
+
+  it("błędy zapisu i wczytania mają kontakt", () => {
+    expect(HOURS_SCREEN_COPY.saveError).toContain(SUPPORT_CONTACT);
+    expect(HOURS_SCREEN_COPY.loadError).toContain(SUPPORT_CONTACT);
+  });
+
+  it.each([
+    [1, "Popraw 1 pole, żeby zapisać godziny."],
+    [3, "Popraw 3 pola, żeby zapisać godziny."],
+    [7, "Popraw 7 pól, żeby zapisać godziny."],
+  ])("licznik ekranu 2: %s → „%s”", (count, text) => {
+    expect(hoursErrorCounter(count)).toBe(text);
+  });
+});
+
+describe("teksty ekranu 4 (aneks A 4.1–4.8, G1–G4)", () => {
+  it("dosłownie dla klientek", () => {
+    expect(READY_SCREEN_COPY.title).toBe("Twój salon jest gotowy na rezerwacje");
+    expect(READY_SCREEN_COPY.subtitle("nails")).toBe("To Twój link. Klientki umówią się przez niego same, o każdej porze.");
+    expect(READY_SCREEN_COPY.linkLabel).toBe("Twój link do rezerwacji");
+    expect(READY_SCREEN_COPY.copy).toBe("Kopiuj link");
+    expect(READY_SCREEN_COPY.copied).toBe("Skopiowano ✓");
+    expect(READY_SCREEN_COPY.share).toBe("Udostępnij");
+    expect(READY_SCREEN_COPY.downloadQr).toBe("Pobierz kod QR");
+    expect(READY_SCREEN_COPY.preview(null)).toBe("Zobacz, co widzi klientka");
+    expect(READY_SCREEN_COPY.goToPanel).toBe("Przejdź do panelu");
+    expect(READY_SCREEN_COPY.guidesTitle("hair_salon")).toBe("Wklej link tam, gdzie szukają Cię klientki");
+    expect(READY_SCREEN_COPY.instagramTitle).toBe("Instagram — przycisk „Zarezerwuj”");
+    expect(READY_SCREEN_COPY.facebookTitle).toBe("Facebook — przycisk „Zarezerwuj”");
+    expect(READY_SCREEN_COPY.googleTitle).toBe("Wizytówka Google — link do rezerwacji");
+    expect(READY_SCREEN_COPY.googleSteps("nails")).toEqual([
+      "Zaloguj się w Google na konto, które zarządza wizytówką salonu, i wyszukaj nazwę salonu w Google lub w Mapach Google.",
+      "Otwórz edycję wizytówki i znajdź pole na link do rezerwacji albo umawiania wizyt.",
+      "Wklej swój link i zapisz. Google może potrzebować kilku dni, zanim pokaże przycisk klientkom.",
+    ]);
+    expect(READY_SCREEN_COPY.googleNoProfile).toBe(
+      "Nie masz jeszcze wizytówki? Załóż ją bezpłatnie w Google — szukaj hasła „Profil Firmy w Google”."
+    );
+    expect(READY_SCREEN_COPY.closing("nails")).toBe("Gdy klientka umówi się przez link, zobaczysz wizytę na ekranie Dziś.");
+    expect(READY_SCREEN_COPY.hoursSkipped("nails")).toBe(
+      "Klientki zobaczą link, ale nie zobaczą wolnych terminów, dopóki nie ustawisz godzin."
+    );
+    expect(READY_SCREEN_COPY.setHours).toBe("Ustaw godziny");
+    expect(READY_SCREEN_COPY.importClients("nails")).toBe("Masz listę klientek? Zaproś je");
+  });
+
+  it("Barber: te same zdania w formie „klienci”", () => {
+    expect(READY_SCREEN_COPY.subtitle("barbershop")).toBe("To Twój link. Klienci umówią się przez niego sami, o każdej porze.");
+    expect(READY_SCREEN_COPY.preview("barbershop")).toBe("Zobacz, co widzi klient");
+    expect(READY_SCREEN_COPY.guidesTitle("barbershop")).toBe("Wklej link tam, gdzie szukają Cię klienci");
+    expect(READY_SCREEN_COPY.googleSteps("barbershop")[2]).toMatch(/przycisk klientom\.$/);
+    expect(READY_SCREEN_COPY.closing("barbershop")).toBe("Gdy klient umówi się przez link, zobaczysz wizytę na ekranie Dziś.");
+    expect(READY_SCREEN_COPY.hoursSkipped("barbershop")).toMatch(/^Klienci zobaczą link/);
+    expect(READY_SCREEN_COPY.importClients("barbershop")).toBe("Masz listę klientów? Zaproś ich");
+  });
 });

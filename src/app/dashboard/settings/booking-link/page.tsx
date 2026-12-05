@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Facebook, Instagram, Link2, RefreshCw, Save } from "lucide-react";
+import { Check, Copy, Link2, RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
+import { SOCIAL_GUIDES } from "@/components/dashboard/booking-link-guides";
 import { BookingLinkQr } from "@/components/dashboard/booking-link-qr";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { Button } from "@/components/ui/button";
@@ -28,33 +29,6 @@ interface SalonLinkData {
 
 /** Jak długo przycisk pokazuje „Skopiowano” po kliknięciu. */
 const COPIED_FEEDBACK_MS = 2000;
-
-/**
- * Instrukcje dla właściciela. Nazwy przycisków w aplikacjach Meta zmieniają się
- * między wersjami, więc kroki opisują drogę, a nie dokładny napis.
- */
-const SOCIAL_GUIDES = [
-  {
-    key: "instagram",
-    title: "Dodaj przycisk Zarezerwuj na Instagramie",
-    icon: Instagram,
-    steps: [
-      "Otwórz swój profil na Instagramie i stuknij „Edytuj profil”.",
-      "Wybierz „Linki”, potem „Dodaj link zewnętrzny”.",
-      "Wklej swój link, w tytule wpisz „Zarezerwuj wizytę” i zapisz.",
-    ],
-  },
-  {
-    key: "facebook",
-    title: "Dodaj przycisk Zarezerwuj na Facebooku",
-    icon: Facebook,
-    steps: [
-      "Wejdź na stronę swojego salonu na Facebooku i stuknij „Dodaj przycisk” (albo „Edytuj przycisk”).",
-      "Wybierz „Zarezerwuj teraz”, a jako sposób rezerwacji wybierz link do strony.",
-      "Wklej swój link i zapisz.",
-    ],
-  },
-] as const;
 
 export default function BookingLinkSettingsPage() {
   return (

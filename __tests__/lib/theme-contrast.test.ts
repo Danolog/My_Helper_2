@@ -217,6 +217,34 @@ describe("ciemny motyw: biały tekst na przycisku destructive z kryciem 60%", ()
   });
 });
 
+// Przycisk outline (button.tsx): po najechaniu jasny motyw ma hover:bg-foreground
+// hover:text-background, ciemny hover:bg-input/50 z tekstem --foreground (bez
+// dark:hover:text-foreground tekst zostawał ciemny: ok. 1,4:1, recenzja PR #714).
+describe.each([
+  ["jasny", ":root" as const, false],
+  ["ciemny", ".dark" as const, true],
+])("motyw %s: przycisk outline po najechaniu", (_name, selector, isDark) => {
+  const tokens = readTokens(css, selector);
+  const button = fs.readFileSync(path.resolve(__dirname, "../../src/components/ui/button.tsx"), "utf8");
+  const outline = /outline:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
+
+  it("klasy: tekst po najechaniu jest ustawiony w obu motywach", () => {
+    expect(outline).toContain("hover:bg-foreground");
+    expect(outline).toContain("hover:text-background");
+    expect(outline).toContain("dark:hover:bg-input/50");
+    expect(outline).toContain("dark:hover:text-foreground");
+  });
+
+  it.each(["background", "card"])("tekst na tle najechania (podłoże --%s) ma co najmniej 4,5:1", (surface) => {
+    const hoverBg = isDark
+      ? mixHex(token(tokens, "input"), 0.5, token(tokens, surface))
+      : token(tokens, "foreground");
+    const text = token(tokens, isDark ? "foreground" : "background");
+    const ratio = contrastRatio(text, hoverBg);
+    expect(ratio, `outline hover: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+});
+
 describe.each([
   ["jasny", ":root" as const],
   ["ciemny", ".dark" as const],
@@ -534,8 +562,9 @@ describe.each([
 
 // Ramki pól formularza (PR-0.5, WCAG 1.4.11): granica kontrolki ma co najmniej 3:1
 // względem podłoża, na którym leży pole (karta, tło strony, okno dialogowe).
-// Ramka ma własny token --field; --input zostaje wypełnieniem (dark:bg-input/30,
-// ścieżka przełącznika), --border zostaje dekoracyjny (karty, separatory).
+// Ramka ma własny token --field; --input zostaje wypełnieniem (dark:bg-input/30),
+// --border zostaje dekoracyjny (karty, separatory). Ścieżka wyłączonego
+// przełącznika też stoi na --field (recenzja Mili, kreator K2).
 const WCAG_AA_UI = 3;
 const FIELD_SURFACES = ["background", "card", "popover", "muted", "secondary"] as const;
 
@@ -561,6 +590,38 @@ describe.each([
         : { border: "#3D3343", input: "#4A3F50" };
     expect(token(tokens, "border").toUpperCase()).toBe(expected.border);
     expect(token(tokens, "input").toUpperCase()).toBe(expected.input);
+  });
+});
+
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: wyłączony przełącznik (WCAG 1.4.11)", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it.each(["background", "card", "popover"])("ścieżka --field na --%s ma co najmniej 3:1", (surface) => {
+    const ratio = contrastRatio(token(tokens, "field"), token(tokens, surface));
+    expect(ratio, `ścieżka na ${surface}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_UI);
+  });
+
+  it("gałka (--background) na ścieżce --field ma co najmniej 3:1", () => {
+    const ratio = contrastRatio(token(tokens, "background"), token(tokens, "field"));
+    expect(ratio, `gałka na ścieżce: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_UI);
+  });
+
+  it("włączony: gałka (--background) na --primary ma co najmniej 3:1", () => {
+    const ratio = contrastRatio(token(tokens, "background"), token(tokens, "primary"));
+    expect(ratio, `gałka na primary: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_UI);
+  });
+});
+
+describe("przełącznik: komponent używa --field", () => {
+  const src = fs.readFileSync(path.resolve(__dirname, "../../src/components/ui/switch.tsx"), "utf8");
+
+  it("wyłączony ma bg-field, nie bg-input; gałka bg-background", () => {
+    expect(src).toMatch(/"bg-field"/);
+    expect(src).not.toMatch(/(^|[\s"'])bg-input(?=[\s"'])/);
+    expect(src).toMatch(/(^|[\s"'])bg-background(?=[\s"'])/);
   });
 });
 

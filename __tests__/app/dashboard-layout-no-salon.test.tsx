@@ -7,7 +7,7 @@
  * bocznego, bez nawigacji i bez treści podstrony (`children`), niezależnie
  * od tego, czy to `/dashboard`, czy dowolna podstrona `/dashboard/*` — layout
  * jest wspólny. Do tego link „Jestem klientem” do portalu klienta
- * (`clientHomePath()`).
+ * (`clientHomePath()`) — przekazany do ekranu 1, który rysuje go nad stopką.
  *
  * Właściciel i pracownik z aktywnym powiązaniem (`allowed: true`) widzą panel
  * jak dotychczas — poza kreatorem `/dashboard/start`, który dostaje samą
@@ -111,22 +111,20 @@ describe("konto bez salonu (allowed: false)", () => {
     }
   );
 
-  it("link „Jestem klientem” prowadzi do portalu klienta (katalog zamrożony: „Moje wizyty”)", async () => {
+  it("link „Jestem klientem” prowadzi do portalu klienta (katalog zamrożony: „Moje wizyty”) — rysuje go ekran 1 nad stopką (N4)", async () => {
     await renderLayout("/dashboard");
 
-    expect(screen.getByRole("link", { name: /Jestem klientem/ })).toHaveAttribute(
-      "href",
-      "/appointments"
-    );
+    expect(mocks.promptProps.mock.calls[0]?.[0]).toMatchObject({ clientPortalHref: "/appointments" });
   });
 
-  it("do komponentu klienckiego nie trafia nic z sesji (ani token, ani imię, ani e-mail), tylko stan flagi kreatora", async () => {
+  it("do komponentu klienckiego nie trafia nic z sesji (ani token, ani imię, ani e-mail), tylko stan flagi kreatora i adres portalu", async () => {
     await renderLayout("/dashboard");
 
     expect(mocks.promptProps).toHaveBeenCalledTimes(1);
     expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({
       // ONBOARDING_WIZARD nie jest ustawione w testach: flaga wyłączona.
       wizardOn: false,
+      clientPortalHref: "/appointments",
     });
   });
 
@@ -138,7 +136,7 @@ describe("konto bez salonu (allowed: false)", () => {
     vi.stubEnv("ONBOARDING_WIZARD", value);
     await renderLayout("/dashboard");
 
-    expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({ wizardOn: expected });
+    expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({ wizardOn: expected, clientPortalHref: "/appointments" });
   });
 
   it("kreator otwarty ręcznie bez salonu: też tylko ekran 1, bez podstrony", async () => {

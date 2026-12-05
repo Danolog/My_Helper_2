@@ -120,6 +120,19 @@ function downloadBlob(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
+/**
+ * Pobranie kodu QR linku jako PNG (`qr-<slug>.png`) bez podglądu — przycisk
+ * „Pobierz kod QR” na ekranie „Gotowe” kreatora. Błąd: toast, bez wyjątku.
+ */
+export async function downloadBookingLinkQrPng(url: string, slug: string): Promise<void> {
+  try {
+    const blob = await renderQrPng(buildQrMatrix(url));
+    downloadBlob(blob, qrFileName(slug, "png"));
+  } catch {
+    toast.error(PNG_ERROR_MESSAGE);
+  }
+}
+
 interface BookingLinkQrProps {
   /** Pełny link do rezerwacji — dokładnie ten napis trafia do kodu. */
   url: string;

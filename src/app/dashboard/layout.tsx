@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import { DashboardChrome } from "@/components/dashboard/dashboard-chrome";
@@ -9,7 +8,6 @@ import { DemoSalonBanner } from "@/components/demo-salon-banner";
 import { SalonSetupScreen } from "@/components/onboarding/salon-setup-screen";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { DEFAULT_MODULES, clientHomePath, isOnboardingWizardOn } from "@/lib/features";
-import { SETUP_SCREEN_COPY } from "@/lib/onboarding/wizard-copy";
 import { getSalonContext } from "@/lib/salon-context";
 import { isClientImportEnabled } from "@/lib/server/client-import-flag";
 import { getSalonModules } from "@/lib/server/modules";
@@ -39,15 +37,8 @@ export default async function DashboardLayout({
     // kreatora liczona tu, na serwerze — przeglądarka zmiennej nie widzi.
     return (
       <main>
-        <SalonSetupScreen wizardOn={isOnboardingWizardOn()} />
-        <p className="pb-8 text-center text-sm text-muted-foreground">
-          <Link
-            href={clientHomePath()}
-            className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground"
-          >
-            {SETUP_SCREEN_COPY.clientPortalLink}
-          </Link>
-        </p>
+        {/* Link „Jestem klientem” w treści ekranu, nad stopką (N4). */}
+        <SalonSetupScreen wizardOn={isOnboardingWizardOn()} clientPortalHref={clientHomePath()} />
       </main>
     );
   }

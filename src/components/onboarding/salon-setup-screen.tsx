@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
-import { WizardProgress } from "@/components/onboarding/wizard-shell";
+import { WizardProgress } from "@/components/onboarding/wizard-progress";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { useScrollToFirstError } from "@/hooks/use-scroll-to-first-error";
+import { useStickyFooterScrollPadding } from "@/hooks/use-sticky-footer-scroll-padding";
 import { mutationFetch } from "@/lib/api-client";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
 import {
@@ -25,6 +27,7 @@ import { afterSalonCreatedPath, replaceLocation } from "@/lib/onboarding/wizard-
 import { SETUP_SCREEN_COPY, setupErrorCounter } from "@/lib/onboarding/wizard-copy";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { usePublicAppOrigin } from "@/lib/public-app-origin";
+import { useSuppressInstallPrompt } from "@/lib/pwa/install-prompt-visibility";
 import {
   SALON_ADDRESS_MAX_LENGTH,
   SALON_PHONE_INVALID_MESSAGE,
@@ -72,12 +75,23 @@ interface SalonSetupScreenProps {
    * przy zakładaniu salonu (regulamin pkt 6.3, umowa powierzenia § 1 ust. 4).
    */
   legalForm?: LegalAcceptanceForm | null;
+  /**
+   * Adres portalu klienta (`clientHomePath()` liczone na serwerze). Podany:
+   * link „Jestem klientem” w treści nad stopką, widoczny bez przewijania
+   * całego formularza (recenzja Mili N4). Brak: bez linku.
+   */
+  clientPortalHref?: string;
 }
 
+/**
+ * Komunikat przy polu. Bez `role="alert"` (recenzja Mili N1): pole czyta go
+ * przez `aria-describedby`, a jedynym regionem na żywo jest licznik nad
+ * przyciskiem — inaczej czytnik dostawał kilka alertów naraz.
+ */
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" className="flex items-start gap-1.5 text-sm font-medium text-destructive">
+    <p id={id} className="flex items-start gap-1.5 text-sm font-medium text-destructive">
       <span aria-hidden="true" className="font-bold">
         !
       </span>
@@ -101,7 +115,11 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
  * Do komponentu nie trafia nic z sesji: konto bierze trasa po stronie serwera.
  * Kod polecenia i zgoda marketingowa dochodzą w PR-4.
  */
-export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }: SalonSetupScreenProps) {
+export function SalonSetupScreen({
+  wizardOn,
+  legalForm = legalAcceptanceForm(),
+  clientPortalHref,
+}: SalonSetupScreenProps) {
   const [salonName, setSalonName] = useState("");
   const [industry, setIndustry] = useState<SalonIndustryType | null | undefined>(undefined);
   const [phone, setPhone] = useState("");
@@ -117,6 +135,9 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
   const scrollToFirstError = useScrollToFirstError();
   const origin = usePublicAppOrigin();
   const host = origin ? origin.replace(/^https?:\/\//, "") : FALLBACK_HOST;
+  const footerRef = useStickyFooterScrollPadding<HTMLDivElement>();
+  // Dymek instalacji aplikacji zasłaniał pola i przycisk (K-PWA).
+  useSuppressInstallPrompt();
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {};
@@ -279,6 +300,8 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
             aria-labelledby={`${ID}-industry-legend`}
             aria-describedby={errors.industryType ? `${ID}-industry-error` : undefined}
             aria-required="true"
+            // N2: stan błędu na grupie — `aria-invalid` na pojedynczym polu opcji nie jest obsługiwany.
+            aria-invalid={errors.industryType ? true : undefined}
             className="space-y-2"
           >
             <legend id={`${ID}-industry-legend`} className="mb-2 text-sm font-medium">
@@ -311,7 +334,6 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
                         setIndustry(tile.value);
                         clearServerError("industryType");
                       }}
-                      aria-invalid={errors.industryType ? true : undefined}
                       className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     />
                     {tile.label}
@@ -403,10 +425,21 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
             />
             <FieldError id={`${ID}-legal-error`} message={errors.legal} />
           </div>
+
+          {clientPortalHref && (
+            <p className="text-center text-sm text-muted-foreground">
+              <Link
+                href={clientPortalHref}
+                className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground"
+              >
+                {SETUP_SCREEN_COPY.clientPortalLink}
+              </Link>
+            </p>
+          )}
         </div>
 
         {/* Główna akcja przyklejona do dołu: ekran 1 nie mieści się na telefonie. */}
-        <div className="sticky bottom-0 space-y-2 border-t bg-background px-4 py-3">
+        <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 py-3">
           {errorCount > 0 && (
             <p role="status" className="text-sm font-medium text-destructive">
               {setupErrorCounter(errorCount)}

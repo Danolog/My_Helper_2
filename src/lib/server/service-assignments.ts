@@ -16,17 +16,13 @@
  */
 import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { employeeServices, employees, services } from "@/lib/schema";
+import { NON_PROVIDER_ROLES } from "@/lib/employee-roles";
 import type { forSalon } from "@/lib/server/repository";
+
+export { NON_PROVIDER_ROLES };
 
 /** Transakcja przekazywana przez forSalon(salonId).raw(...). */
 export type SalonTx = Parameters<Parameters<ReturnType<typeof forSalon>["raw"]>[0]>[0];
-
-/**
- * Role pracowników, którzy nie wykonują usług (nie są „wykonawcą”). Formularz
- * „Dodaj pracownika” zapisuje recepcję jako "reception", starsze dane jako
- * "receptionist" — kod musi znać obie wartości.
- */
-export const NON_PROVIDER_ROLES: readonly string[] = ["receptionist", "reception"];
 
 /**
  * Id jedynego aktywnego pracownika wykonującego usługi albo null, gdy takich
