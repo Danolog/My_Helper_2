@@ -9,8 +9,11 @@ import { test, expect } from '../fixtures';
 
 const SALON_ID = '00000000-0000-4000-8000-000000000001';
 const SALON_SLUG = 'beauty-studio-demo';
-const SEED_SERVICE_ID = '00000000-0000-4000-8000-5e0000000001'; // 60 min
-const SEED_EMPLOYEE_ID = '00000000-0000-4000-8000-e00000000002';
+// Jedyna para usługa–pracownik z przypisaniem (employeeServices) i grafikiem
+// 08:00–20:00 na każdy dzień tygodnia w seedzie (E2E_DEPOSIT): pozostałe
+// usługi seeda nie mają pracowników, więc rezerwacja nie doszłaby do terminu.
+const SEED_SERVICE_ID = '00000000-0000-4000-8000-5e0000000004'; // 60 min
+const SEED_EMPLOYEE_ID = '00000000-0000-4000-8000-e00000000003';
 const SALON_TIME_ZONE = 'Europe/Warsaw';
 
 /** Jutro na zegarze salonu jako YYYY-MM-DD. */
