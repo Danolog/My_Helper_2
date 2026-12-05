@@ -105,7 +105,7 @@ export function BirthdaySection({
                   max="100"
                   value={birthdayDiscount}
                   onChange={(e) => onBirthdayDiscountChange(e.target.value)}
-                  className="w-20 border rounded px-2 py-1 text-sm bg-background"
+                  className="w-20 border border-field rounded px-2 py-1 text-sm bg-background"
                   data-testid="birthday-discount-input"
                 />
                 <span className="text-sm text-muted-foreground">%</span>

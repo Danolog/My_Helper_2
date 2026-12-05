@@ -107,7 +107,7 @@ export function WeMissYouSettings({
                   Math.max(1, Math.min(365, parseInt(e.target.value) || 30)),
                 )
               }
-              className="w-24 border rounded-md px-3 py-2 text-sm bg-background"
+              className="w-24 border border-field rounded-md px-3 py-2 text-sm bg-background"
               data-testid="inactive-days-input"
             />
             <span className="text-muted-foreground">dni</span>
@@ -148,7 +148,7 @@ export function WeMissYouSettings({
             value={settings.customMessage}
             onChange={(e) => onUpdateSetting("customMessage", e.target.value)}
             rows={3}
-            className="w-full border rounded-md px-3 py-2 text-sm bg-background resize-none"
+            className="w-full border border-field rounded-md px-3 py-2 text-sm bg-background resize-none"
             data-testid="we-miss-you-message-input"
           />
           <div className="flex flex-wrap gap-2 mt-2">

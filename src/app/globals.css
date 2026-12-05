@@ -33,6 +33,7 @@
   --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -102,6 +103,8 @@
   /* Obramowania dekoracyjne (ok. 1,4:1); pola formularzy wyraźniejsze */
   --border: #E6DCD0;
   --input: #D9CBBB;
+  /* Ramka pola formularza: co najmniej 3:1 na tle, karcie i oknie (WCAG 1.4.11) */
+  --field: #8C7B6D;
   --ring: #A9492A;
   --chart-1: #A9492A;
   /* Terakota */
@@ -166,6 +169,7 @@
   --info-foreground: #0E1B2E;
   --border: #3D3343;
   --input: #4A3F50;
+  --field: #85778C;
   --ring: #F0B7A0;
   /* Wykresy — jaśniejsze odpowiedniki palety jasnej */
   --chart-1: #F0B7A0;

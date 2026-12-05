@@ -150,7 +150,7 @@ export function BirthdaySettings({
                     Math.max(1, Math.min(100, parseInt(e.target.value) || 1)),
                   )
                 }
-                className="w-24 border rounded-md px-3 py-2 text-sm bg-background"
+                className="w-24 border border-field rounded-md px-3 py-2 text-sm bg-background"
                 data-testid="discount-percentage-input"
               />
               <span className="text-muted-foreground">%</span>
@@ -193,7 +193,7 @@ export function BirthdaySettings({
               value={settings.productName}
               onChange={(e) => onUpdateSetting("productName", e.target.value)}
               placeholder="np. Darmowy zabieg pielęgnacyjny, Maska regenerująca"
-              className="w-full border rounded-md px-3 py-2 text-sm bg-background"
+              className="w-full border border-field rounded-md px-3 py-2 text-sm bg-background"
               data-testid="product-name-input"
             />
             <p className="text-xs text-muted-foreground mt-2">
@@ -216,7 +216,7 @@ export function BirthdaySettings({
             value={settings.customMessage}
             onChange={(e) => onUpdateSetting("customMessage", e.target.value)}
             rows={3}
-            className="w-full border rounded-md px-3 py-2 text-sm bg-background resize-none"
+            className="w-full border border-field rounded-md px-3 py-2 text-sm bg-background resize-none"
             data-testid="custom-message-input"
           />
           <div className="flex flex-wrap gap-2 mt-2">

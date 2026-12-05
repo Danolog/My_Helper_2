@@ -552,7 +552,7 @@ function HappyHoursConfiguration({
               className={`px-3 py-1.5 text-sm rounded-md border transition-colors ${
                 happyHoursDays.includes(day)
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background hover:bg-muted border-input"
+                  : "bg-background hover:bg-muted border-field"
               }`}
               onClick={() => onToggleDay(day)}
               title={DAY_FULL_NAMES_PL[day]}

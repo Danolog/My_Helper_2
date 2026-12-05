@@ -22,7 +22,7 @@ export function NotificationsFilters({
         <span className="text-sm text-muted-foreground">Filtry:</span>
       </div>
       <select
-        className="border rounded-md px-3 py-1.5 text-sm bg-background"
+        className="border border-field rounded-md px-3 py-1.5 text-sm bg-background"
         value={typeFilter}
         onChange={(e) => onTypeFilterChange(e.target.value)}
       >
@@ -32,7 +32,7 @@ export function NotificationsFilters({
         <option value="push">Push</option>
       </select>
       <select
-        className="border rounded-md px-3 py-1.5 text-sm bg-background"
+        className="border border-field rounded-md px-3 py-1.5 text-sm bg-background"
         value={statusFilter}
         onChange={(e) => onStatusFilterChange(e.target.value)}
       >

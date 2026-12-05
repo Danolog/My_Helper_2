@@ -532,6 +532,74 @@ describe.each([
   });
 });
 
+// Ramki pól formularza (PR-0.5, WCAG 1.4.11): granica kontrolki ma co najmniej 3:1
+// względem podłoża, na którym leży pole (karta, tło strony, okno dialogowe).
+// Ramka ma własny token --field; --input zostaje wypełnieniem (dark:bg-input/30,
+// ścieżka przełącznika), --border zostaje dekoracyjny (karty, separatory).
+const WCAG_AA_UI = 3;
+const FIELD_SURFACES = ["background", "card", "popover", "muted", "secondary"] as const;
+
+describe.each([
+  ["jasny", ":root" as const],
+  ["ciemny", ".dark" as const],
+])("motyw %s: ramki pól formularza", (_name, selector) => {
+  const tokens = readTokens(css, selector);
+
+  it.each(FIELD_SURFACES)("--field na --%s ma co najmniej 3:1", (surface) => {
+    const ratio = contrastRatio(token(tokens, "field"), token(tokens, surface));
+    expect(ratio, `field ${token(tokens, "field")} na ${surface}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
+      WCAG_AA_UI,
+    );
+  });
+
+  it("--field jest osobnym tokenem: --border i --input zostają bez zmian", () => {
+    expect(token(tokens, "field")).not.toBe(token(tokens, "input"));
+    expect(token(tokens, "field")).not.toBe(token(tokens, "border"));
+    const expected =
+      selector === ":root"
+        ? { border: "#E6DCD0", input: "#D9CBBB" }
+        : { border: "#3D3343", input: "#4A3F50" };
+    expect(token(tokens, "border").toUpperCase()).toBe(expected.border);
+    expect(token(tokens, "input").toUpperCase()).toBe(expected.input);
+  });
+});
+
+describe("ramki pól formularza: komponenty używają --field", () => {
+  const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, "../..", rel), "utf8");
+
+  it("@theme inline wystawia kolor field", () => {
+    expect(css).toMatch(/--color-field:\s*var\(--field\)/);
+  });
+
+  it.each(["input", "select", "textarea"])("components/ui/%s.tsx ma ramkę border-field, nie border-input", (name) => {
+    const src = read(`src/components/ui/${name}.tsx`);
+    expect(src).toMatch(/(^|[\s"'])border-field(?=[\s"'])/);
+    expect(src).not.toMatch(/(^|[\s"'])border-input(?=[\s"'])/);
+  });
+});
+
+describe("ramki pól formularza: brak border-input w src", () => {
+  const srcRoot = path.resolve(__dirname, "../../src");
+  // Przyciski (wariant outline) i aktywna zakładka używają --input jako wypełnienia/ramki
+  // z tekstem, nie jako ramki pola formularza.
+  const ALLOWED = new Set(["components/ui/button.tsx", "components/ui/tabs.tsx"]);
+  const BORDER_INPUT_RE = /(^|[\s"'`:])border-input(?=[\s"'`/])/;
+
+  it("żaden plik w src nie używa klasy border-input poza button.tsx i tabs.tsx", () => {
+    const offenders: string[] = [];
+    for (const entry of fs.readdirSync(srcRoot, { recursive: true })) {
+      const rel = String(entry).split(path.sep).join("/");
+      if (!/\.(tsx|ts|jsx|js)$/.test(rel) || ALLOWED.has(rel)) continue;
+      if (BORDER_INPUT_RE.test(fs.readFileSync(path.join(srcRoot, rel), "utf8"))) offenders.push(rel);
+    }
+    expect(offenders, "użyj border-field dla ramki pola formularza").toEqual([]);
+  });
+
+  it("wyjątki nadal istnieją (strażnik nie chroni nieistniejących plików)", () => {
+    for (const rel of ALLOWED) expect(fs.existsSync(path.join(srcRoot, rel))).toBe(true);
+  });
+});
+
 describe("tokeny wariantów z makiet 3.1", () => {
   it("jasny motyw ma terakotę #A9492A z białym tekstem", () => {
     const light = readTokens(css, ":root");

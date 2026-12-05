@@ -61,6 +61,7 @@ const designSystemVars = {
   "--destructive": "#DC3545",
   "--border": "#DDD0C2",
   "--input": "#DDD0C2",
+  "--field": "#8C7B6D",
   "--ring": "#C17A4A",
   // Extended palette
   "--primary-50": "#FDF5F0",
@@ -1086,9 +1087,8 @@ export default function DesignSystemPage() {
                 </label>
                 <select
                   id="ds-service"
-                  className="flex h-9 w-full rounded-lg border bg-transparent px-3 py-1 text-base shadow-xs transition-colors outline-none md:text-sm"
+                  className="flex h-9 w-full rounded-lg border border-field bg-transparent px-3 py-1 text-base shadow-xs transition-colors outline-none md:text-sm"
                   style={{
-                    borderColor: "#DDD0C2",
                     color: "#2D1F15",
                   }}
                   defaultValue=""
@@ -1116,8 +1116,7 @@ export default function DesignSystemPage() {
                   id="ds-notes"
                   rows={3}
                   placeholder="Any special requests or preferences..."
-                  className="flex w-full rounded-lg border bg-transparent px-3 py-2 text-base shadow-xs transition-colors outline-none md:text-sm placeholder:text-muted-foreground"
-                  style={{ borderColor: "#DDD0C2" }}
+                  className="flex w-full rounded-lg border border-field bg-transparent px-3 py-2 text-base shadow-xs transition-colors outline-none md:text-sm placeholder:text-muted-foreground"
                 />
               </div>
 
