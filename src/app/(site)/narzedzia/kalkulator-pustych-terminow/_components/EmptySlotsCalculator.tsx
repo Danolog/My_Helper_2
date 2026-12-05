@@ -107,10 +107,18 @@ export function EmptySlotsCalculator() {
         </CardContent>
       </Card>
 
-      <section aria-labelledby="empty-slots-result-heading" aria-live="polite" data-testid="empty-slots-result">
+      <section aria-labelledby="empty-slots-result-heading" data-testid="empty-slots-result">
         <h2 id="empty-slots-result-heading" className="text-xl font-semibold text-foreground">
           Wynik
         </h2>
+        {/* Wynik przelicza się przy każdym znaku, więc czytnik ekranu dostaje
+            tylko jedno zdanie z kwotami, a nie całą sekcję z rachunkiem i poradami.
+            Region jest zawsze w drzewie, bo czytniki pomijają region dopiero wstawiony. */}
+        <p role="status" aria-live="polite" className="sr-only" data-testid="empty-slots-announcement">
+          {evaluation.ok
+            ? `Tracisz ${formatPln(evaluation.result.lostPerMonth)} miesięcznie i ${formatPln(evaluation.result.lostPerYear)} rocznie.`
+            : ""}
+        </p>
         {evaluation.ok ? (
           <div className="mt-4 grid gap-6">
             <dl className="grid gap-4 sm:grid-cols-2">
