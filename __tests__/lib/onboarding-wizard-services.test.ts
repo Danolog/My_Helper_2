@@ -14,11 +14,13 @@ import {
   createServicePayload,
   emptyServiceRow,
   existingServiceNames,
+  isExpandedRow,
   normalizeServiceName,
   parseWizardPrice,
   pendingCount,
   rowsFromTemplates,
   servicesToSend,
+  withRowEdit,
   type WizardServiceRow,
 } from "@/lib/onboarding/wizard-services";
 
@@ -79,10 +81,53 @@ describe("rowsFromTemplates", () => {
     expect(rows[4]).toMatchObject({ name: "Przedłużanie paznokci żelem", duration: 150, selected: false });
   });
 
-  it("pozycja, którą salon już ma, oznaczona jako zapisana (nie idzie do zapisu)", () => {
+  it("salon z usługami: pozycja, którą ma, oznaczona jako zapisana; nic nie jest wstępnie zaznaczone", () => {
     const rows = rowsFromTemplates(SERVICE_TEMPLATES.nails ?? [], new Set(["manicure klasyczny"]));
     expect(rows[1]).toMatchObject({ saved: true });
-    expect(pendingCount(rows)).toBe(PRESELECTED_TEMPLATE_COUNT - 1);
+    expect(rows.filter((r) => r.selected)).toEqual([]);
+    expect(pendingCount(rows)).toBe(0);
+  });
+
+  it("salon z usługami spoza listy: bez wstępnego zaznaczenia, żadna pozycja nie jest zapisana", () => {
+    const rows = rowsFromTemplates(SERVICE_TEMPLATES.nails ?? [], new Set(["henna brwi"]));
+    expect(rows.every((r) => !r.selected && !r.saved && !r.own)).toBe(true);
+    expect(PRESELECTED_TEMPLATE_COUNT).toBe(4);
+  });
+});
+
+describe("wiersz salonu (emptyServiceRow, withRowEdit, isExpandedRow)", () => {
+  it("pusty wiersz: domyślnie zaznaczony; niezaznaczony nie liczy się do zapisu, ale jest rozwinięty", () => {
+    expect(emptyServiceRow("a")).toMatchObject({ selected: true, own: true, name: "", price: "" });
+    const blank = emptyServiceRow("b", false);
+    expect(pendingCount([blank])).toBe(0);
+    expect(checkServiceRow(blank)).toEqual({});
+    expect(isExpandedRow(blank)).toBe(true);
+  });
+
+  it("pozycja listy niezaznaczona albo zapisana — zwinięta; wiersz salonu zapisany — zwinięty", () => {
+    const [first] = rowsFromTemplates(SERVICE_TEMPLATES.nails ?? [], new Set(["inna"]));
+    expect(first && isExpandedRow(first)).toBe(false);
+    expect(isExpandedRow({ ...emptyServiceRow("c"), saved: true })).toBe(false);
+  });
+
+  it("pierwszy wpis w pustym niezaznaczonym wierszu zaznacza go (nazwa albo cena)", () => {
+    expect(withRowEdit(emptyServiceRow("a", false), { name: "H" }, true).selected).toBe(true);
+    expect(withRowEdit(emptyServiceRow("a", false), { price: "5" }, true).selected).toBe(true);
+  });
+
+  it("bez zaznaczenia: same spacje, limit osiągnięty, pozycja listy, wiersz odznaczony po wpisaniu", () => {
+    expect(withRowEdit(emptyServiceRow("a", false), { name: "  " }, true).selected).toBe(false);
+    expect(withRowEdit(emptyServiceRow("a", false), { name: "H" }, false).selected).toBe(false);
+    const [template] = rowsFromTemplates(SERVICE_TEMPLATES.nails ?? [], new Set(["inna"]));
+    expect(template && withRowEdit({ ...template, name: "" }, { name: "X" }, true).selected).toBe(false);
+    const typedThenUnchecked = { ...emptyServiceRow("a", false), name: "Henna" };
+    expect(withRowEdit(typedThenUnchecked, { price: "50" }, true).selected).toBe(false);
+  });
+
+  it("nowa cena kasuje potwierdzenie 0 zł; zmiana nazwy nie", () => {
+    const confirmed = { ...row({ price: "0" }), zeroConfirmed: true };
+    expect(withRowEdit(confirmed, { price: "0,00" }, true).zeroConfirmed).toBe(false);
+    expect(withRowEdit(confirmed, { name: "Konsultacja" }, true).zeroConfirmed).toBe(true);
   });
 });
 

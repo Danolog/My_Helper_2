@@ -235,20 +235,22 @@ export const SERVICES_SCREEN_COPY = {
   setHours: "Ustaw godziny",
   exitToPanel: HOURS_SCREEN_COPY.exitToPanel,
   retryLoad: HOURS_SCREEN_COPY.retry,
+  /** 2.7 — salon ma już usługi i nie zaznaczył nowych: przejście bez zapisu. */
+  next: HOURS_SCREEN_COPY.next,
   /** 2.8 */
   offline: SETUP_SCREEN_COPY.offline,
-  // Z makiety Mili (ekran 3a), bez numeru w aneksie A. Do akceptacji Mili.
+  // Z makiety Mili (ekran 3a), bez numeru w aneksie A. zaakceptowane: Mila, recenzja PR #719.
   modeLegend: "Jak dodać usługi",
   rowSelect: (name: string) => `Dodaj: ${name.trim() || "nowa usługa"}`,
-  rowDuration: (name: string) => (name.trim() ? `Czas: ${name.trim()}` : "Czas"),
-  rowPrice: (name: string) => (name.trim() ? `Cena: ${name.trim()}` : "Cena"),
-  // Do akceptacji Mili — zdania bez numeru w aneksie A (wzór ekranu 2).
+  rowDuration: (name: string) => `Czas: ${name.trim() || "nowa usługa"}`,
+  rowPrice: (name: string) => `Cena: ${name.trim() || "nowa usługa"}`,
+  // zaakceptowane: Mila, recenzja PR #719 — zdania bez numeru w aneksie A (wzór ekranu 2).
   loading: "Wczytujemy usługi…",
   loadError: `Nie udało się wczytać usług. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
   saving: "Zapisuję…",
   nameRequired: "Podaj nazwę usługi.",
   priceInvalid: "Wpisz cenę liczbą, np. 120 albo 120,50.",
-  limitReached: `Naraz dodasz najwyżej ${MAX_SELECTED_SERVICES} usług. Resztę dodasz później w panelu.`,
+  limitReached: `Naraz możesz dodać najwyżej ${MAX_SELECTED_SERVICES} usług. Resztę dodasz później w panelu.`,
   saveError: `Nie udało się zapisać usług. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
   sessionExpired: "Sesja wygasła. Zaloguj się ponownie i dodaj usługi jeszcze raz.",
 } as const;
@@ -262,7 +264,7 @@ export function servicesMissingPriceCounter(count: number): string {
 /** 3.7 — licznik przy braku zaznaczonych usług. */
 export const SERVICES_NONE_SELECTED = "Zaznacz co najmniej jedną usługę.";
 
-/** Do akceptacji Mili (wzór licznika ekranów 1 i 2). Pozostałe błędy pól ekranu 3. */
+/** zaakceptowane: Mila, recenzja PR #719 (wzór licznika ekranów 1 i 2). Pozostałe błędy pól ekranu 3. */
 export function servicesErrorCounter(count: number): string {
   return `Popraw ${count} ${fieldsWord(count)}, żeby zapisać usługi.`;
 }
@@ -274,7 +276,7 @@ function servicesGenitive(count: number): string {
 
 /**
  * 3.11 — zapis częściowy. Jedna brakująca: tekst z aneksu A. Kilka
- * brakujących: druga część do akceptacji Mili.
+ * brakujących: druga część — zaakceptowane: Mila, recenzja PR #719.
  */
 export function servicesPartialSave(saved: number, total: number, missingNames: readonly string[]): {
   summary: string;
@@ -286,12 +288,12 @@ export function servicesPartialSave(saved: number, total: number, missingNames: 
     detail:
       missingNames.length === 1
         ? `Brakuje ${quoted}. Spróbuj ponownie — wyślemy tylko tę jedną.`
-        : // Do akceptacji Mili — wariant dla kilku brakujących usług.
+        : // zaakceptowane: Mila, recenzja PR #719 — wariant dla kilku brakujących usług.
           `Brakuje ${quoted}. Spróbuj ponownie — wyślemy tylko te ${missingNames.length}.`,
   };
 }
 
-/** Do akceptacji Mili. Powłoka `/dashboard/start` przed wyborem ekranu (tekst dla czytnika). */
+/** zaakceptowane: Mila, recenzja PR #719. Powłoka `/dashboard/start` przed wyborem ekranu (tekst dla czytnika). */
 export const WIZARD_LOADING = "Wczytujemy kreator…";
 
 /** Ekran 4 — „Gotowe” (aneks A, 4.1–4.8, G1–G4). */

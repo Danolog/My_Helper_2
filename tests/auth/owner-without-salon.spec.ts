@@ -1,4 +1,4 @@
-import type { Page, Response } from '@playwright/test';
+import type { Browser, Page, Response } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { acceptLegalDocuments } from '../legal-acceptance';
 import { TEST_PHONE } from '../../src/lib/test-phone';
@@ -11,7 +11,8 @@ import { TEST_PHONE } from '../../src/lib/test-phone';
  * zapisuje wykonawcę i tydzień (POST /api/employees, POST /api/work-schedules),
  * ekran „Usługi” zapisuje 4 pozycje z listy Paznokci (POST /api/services po
  * jednej, cena z przecinkiem znormalizowana), ekran „Gotowe” pokazuje link do
- * rezerwacji i zostaje po odświeżeniu. „Przejdź do panelu” ustawia
+ * rezerwacji i zostaje po odświeżeniu, a ten link otwarty przez klientkę bez
+ * konta pokazuje zapisaną usługę i wolne terminy w godzinach z ekranu 2. „Przejdź do panelu” ustawia
  * ciasteczko pominięcia i prowadzi na „Dziś”, a „Dziś” nie odsyła już do
  * kreatora (salon nadal bez usług).
  *
@@ -44,6 +45,51 @@ const SALON_NAME = 'Salon Testowy E2E';
 // Numer z puli testowej: sendSms go blokuje (#75).
 const SALON_PHONE = TEST_PHONE;
 
+/** Najbliższa sobota po dzisiejszym dniu w Warszawie (YYYY-MM-DD), nigdy dzisiaj. */
+function nextSaturdayInWarsaw(): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
+  const date = new Date(`${today}T12:00:00Z`);
+  const daysAhead = (6 - date.getUTCDay() + 7) % 7 || 7;
+  date.setUTCDate(date.getUTCDate() + daysAhead);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Link z „Gotowe” otwarty przez klientkę bez konta (osobny kontekst, bez sesji
+ * właściciela): `/s/<slug>` → strona salonu → rezerwacja. Usługa z kreatora
+ * jest na liście, przypisana do osoby z ekranu 2 (zapis bez employeeIds),
+ * a w sobotę są wolne terminy do 15:00 (godziny z ekranu 2; domyślnie 14:00).
+ * Dane salonu na stronie rezerwacji mogą być w pamięci podręcznej do 30 s —
+ * cały przebieg ponawiany do 35 s.
+ */
+async function expectFreeSlotsFromBookingLink(browser: Browser, origin: string, bookingPath: string, serviceName: string) {
+  const context = await browser.newContext({ baseURL: origin, timezoneId: 'Europe/Warsaw' });
+  try {
+    const guest = await context.newPage();
+    await guest.goto(bookingPath, { waitUntil: 'load' });
+    await expect(guest).toHaveURL(/\/salons\/[^/]+$/, { timeout: 15000 });
+    const salonPath = new URL(guest.url()).pathname;
+    const saturday = nextSaturdayInWarsaw();
+
+    await expect(async () => {
+      await guest.goto(`${salonPath}/book`, { waitUntil: 'load' });
+      const service = guest.locator('[data-testid^="booking-service-option-"]').filter({ hasText: serviceName });
+      await expect(service, `usługa „${serviceName}” na stronie rezerwacji`).toBeVisible({ timeout: 5000 });
+      await service.getByText(serviceName, { exact: true }).click();
+      const employee = guest.locator('[data-testid^="booking-employee-option-"]');
+      await expect(employee, 'usługa przypisana do osoby z ekranu 2').toHaveCount(1, { timeout: 5000 });
+      await employee.click();
+      await guest.getByTestId('booking-date-input').fill(saturday);
+      await expect(guest.getByTestId('time-slots-grid')).toBeVisible({ timeout: 5000 });
+      // 60 min: ostatni wolny termin 14:00 tylko przy końcu pracy 15:00 z ekranu 2.
+      await expect(guest.getByTestId('time-slot-14:00')).toBeVisible({ timeout: 1000 });
+      await expect(guest.getByTestId('time-slot-14:15')).toHaveCount(0);
+    }).toPass({ timeout: 35000 });
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * Wypełnia ekran 1 (nazwa, branża — domyślnie „Paznokcie”, telefon) i akceptuje
  * dokumenty. Wpis i klik przed hydratacją przepadają: ponawiane, aż pola
@@ -65,10 +111,15 @@ async function fillSetupScreen(page: Page, industry = 'Paznokcie') {
 }
 
 test.describe('Panel: konto bez salonu', () => {
+  // Dwa pierwsze testy dzielą jedno konto z listy bety: zawsze po kolei w jednym
+  // procesie, także przy fullyParallel. Tryb 'default' (nie 'serial'): porażka
+  // jednego nie pomija drugiego, a każdy sam ustala stan konta i salonu.
+  test.describe.configure({ mode: 'default' });
+
   test(
     'rejestracja bez salonu -> /dashboard -> zakladanie salonu -> panel',
     { tag: '@full' },
-    async ({ page, baseURL }) => {
+    async ({ page, baseURL, browser }) => {
       const origin = baseURL ?? 'http://localhost:3000';
       const email = process.env.E2E_INVITED_OWNER_EMAIL?.trim();
       if (!email) {
@@ -219,6 +270,11 @@ test.describe('Panel: konto bez salonu', () => {
         page.getByRole('button', { name: 'Skopiowano ✓' }).or(page.getByText(/Zaznacz link i skopiuj/))
       ).toBeVisible();
       await expect(page.getByTestId('pwa-install-prompt')).toHaveCount(0);
+
+      // 7a. Link z „Gotowe” u klientki: usługa z kreatora i wolne terminy
+      //     w godzinach z ekranu 2 (ponawianie do 35 s).
+      const bookingLink = await page.getByLabel('Twój link do rezerwacji').inputValue();
+      await expectFreeSlotsFromBookingLink(browser, origin, new URL(bookingLink).pathname, prices[0][0]);
 
       // 8. „Przejdź do panelu” → „Dziś” z panelem; kreator nie wraca ani od
       //    razu, ani po ponownym wejściu na /dashboard (salon ma już usługi).

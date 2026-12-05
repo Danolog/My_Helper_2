@@ -104,7 +104,7 @@ async function setup(props: { hoursMissing?: boolean } = {}) {
   await screen.findByTestId(/^wizard-services-(list|manual)$/);
   return {
     user,
-    submit: () => screen.getByRole("button", { name: /^Dodaj usługi|^Spróbuj ponownie \(/ }),
+    submit: () => screen.getByRole("button", { name: /^Dodaj usługi|^Spróbuj ponownie \(|^Dalej$/ }),
     price: (name: string) => screen.getByRole("textbox", { name: COPY.rowPrice(name) }),
     select: (name: string) => screen.getByRole("checkbox", { name: COPY.rowSelect(name) }),
   };
@@ -197,12 +197,32 @@ describe("wejście", () => {
     expect(price("Manicure hybrydowy")).toHaveValue("100");
   });
 
-  it("pozycja, którą salon już ma: „zapisana”, nie wlicza się do zapisu", async () => {
+  it("pozycja, którą salon już ma: „zapisana”, nie wlicza się do zapisu; reszta niezaznaczona", async () => {
     stubReads({ services: [{ name: "manicure klasyczny " }] });
     const { select } = await setup();
     expect(select("Manicure klasyczny")).toBeDisabled();
     expect(within(screen.getByTestId("wizard-services-row-template-1")).getByText(COPY.savedBadge)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: COPY.submit(3) })).toBeInTheDocument();
+    expect(select("Manicure hybrydowy")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: COPY.next })).toBeInTheDocument();
+  });
+
+  it("pusty wiersz: placeholder „Nazwa usługi” i etykiety czytnika „Czas/Cena: nowa usługa”", async () => {
+    stubReads({ industryType: null });
+    await setup();
+    const name = screen.getByRole("textbox", { name: COPY.nameLabel });
+    expect(name).toHaveAttribute("placeholder", "Nazwa usługi");
+    expect(screen.getByRole("combobox", { name: "Czas: nowa usługa" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Cena: nowa usługa" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Dodaj: nowa usługa" })).toBeChecked();
+  });
+
+  it("„+ Dodaj własną usługę” na liście: pole nazwy z placeholderem", async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole("button", { name: COPY.addOwn }));
+    expect(screen.getAllByRole("textbox", { name: COPY.nameLabel }).at(-1)).toHaveAttribute(
+      "placeholder",
+      COPY.nameLabel
+    );
   });
 
   it("wyjście do panelu", async () => {
@@ -272,12 +292,134 @@ describe("walidacja (Z1: przycisk zawsze aktywny)", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("0 zaznaczonych, ale salon ma już usługi (powrót z „Gotowe”): dalej bez zapisu", async () => {
+  it("0 zaznaczonych, ale salon ma już usługi (powrót z „Gotowe”): „Dalej” bez zapisu", async () => {
     stubReads({ services: FIRST_FOUR.map((name) => ({ name })) });
     const { user, submit } = await setup();
-    expect(submit()).toHaveAccessibleName(COPY.submit(0));
+    expect(submit()).toHaveAccessibleName(COPY.next);
     await user.click(submit());
     expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(mutationFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("salon ma już usługi — ekran bez dopisywania", () => {
+  it("lista, usługi salonu spoza 4 pierwszych: nic nie zaznaczone, „Dalej” → dalej bez zapisu", async () => {
+    stubReads({ services: [{ name: "Manicure japoński" }] });
+    const { user, select, submit } = await setup();
+    for (const name of FIRST_FOUR) expect(select(name)).not.toBeChecked();
+    expect(select("Manicure japoński")).toBeDisabled();
+    expect(screen.queryByRole("textbox", { name: COPY.rowPrice("Manicure hybrydowy") })).toBeNull();
+    expect(submit()).toHaveAccessibleName(COPY.next);
+    expect(COPY.next).toBe("Dalej");
+
+    await user.click(submit());
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("lista: zaznaczenie pozycji wraca do „Dodaj usługi (1)”, odznaczenie — do „Dalej”", async () => {
+    stubReads({ services: [{ name: "Manicure japoński" }] });
+    const { user, select, submit } = await setup();
+    await user.click(select("Manicure hybrydowy"));
+    expect(submit()).toHaveAccessibleName(COPY.submit(1));
+    await user.click(select("Manicure hybrydowy"));
+    expect(submit()).toHaveAccessibleName(COPY.next);
+  });
+
+  it("„Ręcznie” (Inne): pusty wiersz niezaznaczony, „Dalej” → dalej bez zapisu i bez błędów", async () => {
+    stubReads({ industryType: null, services: [{ name: "Konsultacja" }] });
+    const { user, submit } = await setup();
+    expect(screen.getByRole("checkbox", { name: COPY.rowSelect("") })).not.toBeChecked();
+    expect(screen.getByRole("textbox", { name: COPY.nameLabel })).toHaveValue("");
+    expect(submit()).toHaveAccessibleName(COPY.next);
+
+    await user.click(submit());
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(screen.queryByText(COPY.nameRequired)).toBeNull();
+  });
+
+  it("„Ręcznie” (Inne): wpis w pustym wierszu zaznacza go — „Dodaj usługi (1)” i zapis", async () => {
+    stubReads({ industryType: null, services: [{ name: "Konsultacja" }] });
+    respond(created());
+    const { user, submit } = await setup();
+    await user.type(screen.getByRole("textbox", { name: COPY.nameLabel }), "Masaż");
+    expect(screen.getByRole("checkbox", { name: COPY.rowSelect("Masaż") })).toBeChecked();
+    await user.type(screen.getByRole("textbox", { name: COPY.rowPrice("Masaż") }), "150");
+    expect(submit()).toHaveAccessibleName(COPY.submit(1));
+    await user.click(submit());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(postedBodies()).toEqual([{ salonId: SALON_ID, name: "Masaż", basePrice: 150, baseDuration: 60 }]);
+  });
+});
+
+describe("obie drogi razem", () => {
+  it("branża z listą: pusty wiersz „Ręcznie” niezaznaczony, nie zmienia liczby w przycisku", async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole("radio", { name: COPY.modeManual }));
+    expect(screen.getByRole("checkbox", { name: COPY.rowSelect("") })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: COPY.submit(4) })).toBeInTheDocument();
+  });
+
+  it("lista z 2 cenami + 1 wiersz ręcznie → „Dodaj usługi (3)”, 3 × POST (lista, potem ręcznie)", async () => {
+    respond(created(), created(), created());
+    const { user, price, select, submit } = await setup();
+    for (const name of FIRST_FOUR.slice(2)) await user.click(select(name));
+    await user.type(price("Manicure hybrydowy"), "120");
+    await user.type(price("Manicure klasyczny"), "70");
+    await user.click(screen.getByRole("radio", { name: COPY.modeManual }));
+    await user.type(screen.getByRole("textbox", { name: COPY.nameLabel }), "Henna brwi");
+    await user.type(screen.getByRole("textbox", { name: COPY.rowPrice("Henna brwi") }), "40");
+    expect(submit()).toHaveAccessibleName(COPY.submit(3));
+
+    await user.click(submit());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(postedBodies().map((b) => b.name)).toEqual(["Manicure hybrydowy", "Manicure klasyczny", "Henna brwi"]);
+  });
+
+  it("brak ceny na liście, widok „Ręcznie”: przycisk przełącza na „Z listy” i ustawia fokus na cenie", async () => {
+    const { user, price, select, submit } = await setup();
+    for (const name of FIRST_FOUR.slice(1)) await user.click(select(name));
+    await user.click(screen.getByRole("radio", { name: COPY.modeManual }));
+    await user.type(screen.getByRole("textbox", { name: COPY.nameLabel }), "Henna brwi");
+    await user.type(screen.getByRole("textbox", { name: COPY.rowPrice("Henna brwi") }), "40");
+    await user.click(submit());
+
+    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(await screen.findByRole("radio", { name: COPY.modeList })).toBeChecked();
+    const field = price("Manicure hybrydowy");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent(servicesMissingPriceCounter(1));
+  });
+
+  it("błąd na liście, widok „Z listy”, błąd także w „Ręcznie”: widok zostaje, licznik liczy obie drogi", async () => {
+    const { user, price, select, submit } = await setup();
+    for (const name of FIRST_FOUR.slice(1)) await user.click(select(name));
+    await user.click(screen.getByRole("radio", { name: COPY.modeManual }));
+    await user.type(screen.getByRole("textbox", { name: COPY.nameLabel }), "Henna brwi");
+    await user.click(screen.getByRole("radio", { name: COPY.modeList }));
+    await user.click(submit());
+
+    expect(screen.getByRole("radio", { name: COPY.modeList })).toBeChecked();
+    await waitFor(() => expect(price("Manicure hybrydowy")).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent(servicesMissingPriceCounter(2));
+    expect(mutationFetch).not.toHaveBeenCalled();
+  });
+
+  it("pusta nazwa w „Ręcznie”, widok „Z listy”: przełączenie i fokus na nazwie", async () => {
+    const { user, price, submit } = await setup();
+    await fillFirstFour(user, price);
+    await user.click(screen.getByRole("radio", { name: COPY.modeManual }));
+    await user.type(screen.getByRole("textbox", { name: COPY.rowPrice("") }), "40");
+    await user.click(screen.getByRole("radio", { name: COPY.modeList }));
+    expect(submit()).toHaveAccessibleName(COPY.submit(5));
+    await user.click(submit());
+
+    expect(await screen.findByRole("radio", { name: COPY.modeManual })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: COPY.nameLabel })).toHaveFocus());
+    expect(screen.getByText(COPY.nameRequired)).toBeInTheDocument();
     expect(mutationFetch).not.toHaveBeenCalled();
   });
 });
@@ -458,6 +600,7 @@ describe("limit 40", () => {
     expect(screen.getAllByRole("textbox", { name: COPY.nameLabel })).toHaveLength(MAX_SELECTED_SERVICES);
     expect(add).toBeDisabled();
     expect(screen.getByText(COPY.limitReached)).toBeInTheDocument();
+    expect(COPY.limitReached).toBe("Naraz możesz dodać najwyżej 40 usług. Resztę dodasz później w panelu.");
     expect(screen.getByRole("button", { name: COPY.submit(MAX_SELECTED_SERVICES) })).toBeInTheDocument();
   });
 

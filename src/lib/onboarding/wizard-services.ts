@@ -78,44 +78,84 @@ export interface WizardServiceRow {
   zeroConfirmed: boolean;
   /** Usługa jest już w salonie (zapisana teraz albo wcześniej) — nie idzie drugi raz. */
   saved: boolean;
+  /** Wiersz wpisywany przez salon (nie z gotowej listy): rozwinięty także niezaznaczony. */
+  own: boolean;
 }
 
 /**
- * Wiersze z gotowej listy: pierwsze `PRESELECTED_TEMPLATE_COUNT` zaznaczone,
- * pozycje, które salon już ma (`existing` z `existingServiceNames`),
- * oznaczone jako zapisane.
+ * Wiersze z gotowej listy. Pozycje, które salon już ma (`existing`
+ * z `existingServiceNames`), oznaczone jako zapisane. Pierwsze
+ * `PRESELECTED_TEMPLATE_COUNT` zaznaczone tylko w salonie bez usług: salon,
+ * który usługi już ma, przechodzi ekran bez dopisywania nowych (spec,
+ * sekcja 4 „Salon ma już usługi”).
  */
 export function rowsFromTemplates(
   templates: readonly ServiceTemplate[],
   existing: ReadonlySet<string> = new Set()
 ): WizardServiceRow[] {
+  const preselect = existing.size === 0;
   return templates.map((template, index) => ({
     key: `template-${index}`,
     name: template.name,
     duration: template.duration,
     price: "",
-    selected: index < PRESELECTED_TEMPLATE_COUNT,
+    selected: preselect && index < PRESELECTED_TEMPLATE_COUNT,
     zeroConfirmed: false,
     saved: existing.has(normalizeServiceName(template.name)),
+    own: false,
   }));
 }
 
-/** Pusty, zaznaczony wiersz („Ręcznie”, „+ Dodaj własną usługę”). */
-export function emptyServiceRow(key: string): WizardServiceRow {
+/**
+ * Pusty wiersz salonu („Ręcznie”, „+ Dodaj własną usługę”). Niezaznaczony
+ * (`selected: false`) to wiersz do wpisania, który nie liczy się do zapisu,
+ * dopóki salon czegoś w nim nie wpisze (`withRowEdit`).
+ */
+export function emptyServiceRow(key: string, selected = true): WizardServiceRow {
   return {
     key,
     name: "",
     duration: DEFAULT_SERVICE_DURATION,
     price: "",
-    selected: true,
+    selected,
     zeroConfirmed: false,
     saved: false,
+    own: true,
   };
 }
 
 /** Wiersz do wysłania: zaznaczony i jeszcze nie w salonie. */
 export function isPendingRow(row: WizardServiceRow): boolean {
   return row.selected && !row.saved;
+}
+
+/**
+ * Wiersz rozwinięty (nazwa, czas, cena): do wysłania albo wiersz salonu,
+ * który nie jest jeszcze zapisany. Reszta zwinięta do linii.
+ */
+export function isExpandedRow(row: WizardServiceRow): boolean {
+  return isPendingRow(row) || (row.own && !row.saved);
+}
+
+/**
+ * Zmiana w wierszu. Nowa cena kasuje potwierdzenie 0 zł. Pierwszy wpis
+ * w pustym, niezaznaczonym wierszu salonu zaznacza go (`canSelect`: limit
+ * `MAX_SELECTED_SERVICES` nie jest jeszcze osiągnięty). Wiersza, który
+ * salon odznaczył po wpisaniu, wpis nie zaznacza ponownie.
+ */
+export function withRowEdit(
+  row: WizardServiceRow,
+  patch: Partial<WizardServiceRow>,
+  canSelect: boolean
+): WizardServiceRow {
+  const next = { ...row, ...patch };
+  if (patch.price !== undefined && patch.zeroConfirmed === undefined) next.zeroConfirmed = false;
+  const wasBlank = row.name === "" && row.price === "";
+  const typed = (patch.name ?? "").trim() !== "" || (patch.price ?? "").trim() !== "";
+  if (row.own && !row.saved && !row.selected && patch.selected === undefined && wasBlank && typed && canSelect) {
+    next.selected = true;
+  }
+  return next;
 }
 
 /** Liczba wierszy do wysłania (`Dodaj usługi (N)`). */

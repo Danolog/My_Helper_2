@@ -25,10 +25,12 @@ import {
   createServicePayload,
   emptyServiceRow,
   existingServiceNames,
+  isExpandedRow,
   isPendingRow,
   parseWizardPrice,
   rowsFromTemplates,
   servicesToSend,
+  withRowEdit,
   type RowProblems,
   type WizardServiceRow,
 } from "@/lib/onboarding/wizard-services";
@@ -114,6 +116,16 @@ export interface WizardServicesScreenProps {
  * Wejście: `GET /api/salons/mine` (branża) i `GET /api/services` —
  * pozycje listy, które salon już ma, są oznaczone „zapisana”.
  *
+ * Salon, który ma już usługi: nic nie jest wstępnie zaznaczone (lista
+ * i pusty wiersz „Ręcznie”), przycisk brzmi „Dalej” i przechodzi do
+ * „Gotowe” bez zapisu, dopóki salon nie zaznaczy albo nie wpisze nowej
+ * usługi. Pusty wiersz „Ręcznie” przy branży z listą też jest
+ * niezaznaczony — zaznacza go pierwszy wpis.
+ *
+ * Obie drogi to jeden formularz: „Dodaj usługi (N)”, licznik 3.7 i zapis
+ * biorą wiersze z listy i wpisane ręcznie. Błąd tylko w drodze
+ * niewidocznej przełącza widok na nią.
+ *
  * „Dodaj usługi (N)” (Z1: zawsze aktywny poza zapisem): błędy przy
  * wierszach, licznik 3.7, przewinięcie do pierwszego błędu. Zapis: świeży
  * `GET /api/services` i pominięcie nazw, które salon już ma, potem
@@ -187,7 +199,8 @@ export function WizardServicesScreen({
         setSalonHasServices(existing.size > 0);
         setListRows(templates ? rowsFromTemplates(templates, existing) : []);
         nextKey.current += 1;
-        setManualRows([emptyServiceRow(`own-${nextKey.current}`)]);
+        // Zaznaczony tylko wtedy, gdy „Ręcznie” jest jedyną drogą i salon nie ma usług.
+        setManualRows([emptyServiceRow(`own-${nextKey.current}`, templates === null && existing.size === 0)]);
         setMode(templates ? "list" : "manual");
         setLoadState("ready");
       } catch {
@@ -201,11 +214,13 @@ export function WizardServicesScreen({
 
   const rows = mode === "list" ? listRows : manualRows;
   const setRows = mode === "list" ? setListRows : setManualRows;
-  const check = checkServiceRows(rows);
-  const moreAllowed = canSelectMore(rows);
-  const anySaved = salonHasServices || rows.some((r) => r.saved);
+  // Obie drogi razem: zapis, liczba w przycisku, licznik błędów i limit.
+  const allRows = [...listRows, ...manualRows];
+  const check = checkServiceRows(allRows);
+  const moreAllowed = canSelectMore(allRows);
+  const anySaved = salonHasServices || allRows.some((r) => r.saved);
 
-  const batchRows = batchKeys ? rows.filter((r) => batchKeys.includes(r.key)) : [];
+  const batchRows = batchKeys ? allRows.filter((r) => batchKeys.includes(r.key)) : [];
   const savedInBatch = batchRows.filter((r) => r.saved);
   const missingInBatch = batchRows.filter(isPendingRow);
   const partial = savedInBatch.length > 0 && missingInBatch.length > 0;
@@ -225,21 +240,16 @@ export function WizardServicesScreen({
   }
 
   const updateRow = (key: string, patch: Partial<WizardServiceRow>) => {
-    setRows((current) =>
-      current.map((r) => {
-        if (r.key !== key) return r;
-        const next = { ...r, ...patch };
-        // Nowa cena wymaga nowego potwierdzenia 0 zł.
-        if (patch.price !== undefined && patch.zeroConfirmed === undefined) next.zeroConfirmed = false;
-        return next;
-      })
-    );
+    setRows((current) => current.map((r) => (r.key === key ? withRowEdit(r, patch, moreAllowed) : r)));
   };
 
-  const markSaved = (target: Mode, keys: readonly string[]) => {
+  /** Klucze wierszy są niepowtarzalne w obu drogach — oznaczenie w obu listach. */
+  const markSaved = (keys: readonly string[]) => {
     if (keys.length === 0) return;
-    const set = target === "list" ? setListRows : setManualRows;
-    set((current) => current.map((r) => (keys.includes(r.key) ? { ...r, saved: true } : r)));
+    const mark = (current: WizardServiceRow[]) =>
+      current.map((r) => (keys.includes(r.key) ? { ...r, saved: true } : r));
+    setListRows(mark);
+    setManualRows(mark);
   };
 
   const switchMode = (next: Mode) => {
@@ -256,9 +266,9 @@ export function WizardServicesScreen({
   };
 
   /** Pola z błędem w kolejności na ekranie. */
-  const errorTargets = (problems: Map<string, RowProblems>): string[] => {
+  const errorTargets = (problems: Map<string, RowProblems>, inRows: readonly WizardServiceRow[]): string[] => {
     const ids: string[] = [];
-    for (const row of rows) {
+    for (const row of inRows) {
       const p = problems.get(row.key);
       if (!p) continue;
       if (p.name) ids.push(fieldId("name", row.key));
@@ -272,18 +282,25 @@ export function WizardServicesScreen({
     if (saving || loadState !== "ready") return;
     setAttempted(true);
     setFormError("");
-    const current = checkServiceRows(rows);
+    const current = checkServiceRows(allRows);
     if (current.pending === 0) {
       // Salon ma już usługi (np. powrót z „Gotowe”) — dalej bez zapisu.
       if (anySaved) onSaved();
       return;
     }
     if (current.problems.size > 0) {
-      setFocusRequest(errorTargets(current.problems));
+      // Najpierw błędy w widocznej drodze; gdy są tylko w drugiej — widok przechodzi na nią.
+      const visible = errorTargets(current.problems, rows);
+      if (visible.length > 0) {
+        setFocusRequest(visible);
+      } else {
+        const other: Mode = mode === "list" ? "manual" : "list";
+        setMode(other);
+        setFocusRequest(errorTargets(current.problems, other === "list" ? listRows : manualRows));
+      }
       return;
     }
 
-    const target = mode;
     setSaving(true);
     try {
       const listRes = await fetch("/api/services");
@@ -292,12 +309,12 @@ export function WizardServicesScreen({
         setFormError(servicesSaveErrorMessage(listRes.status, listBody));
         return;
       }
-      const { send, duplicates } = servicesToSend(rows, existingServiceNames(listOf(listBody)));
+      const { send, duplicates } = servicesToSend(allRows, existingServiceNames(listOf(listBody)));
       const batch = [...new Set([...(batchKeys ?? []), ...send.map((r) => r.key), ...duplicates])];
       setBatchKeys(batch);
-      markSaved(target, duplicates);
+      markSaved(duplicates);
 
-      const savedNow = new Set([...duplicates, ...rows.filter((r) => r.saved).map((r) => r.key)]);
+      const savedNow = new Set([...duplicates, ...allRows.filter((r) => r.saved).map((r) => r.key)]);
       let failure: { status: number; body: ApiBody } | "offline" | null = null;
       for (const row of send) {
         let res: Response;
@@ -316,7 +333,7 @@ export function WizardServicesScreen({
           break;
         }
         savedNow.add(row.key);
-        markSaved(target, [row.key]);
+        markSaved([row.key]);
       }
 
       if (!failure) {
@@ -335,7 +352,13 @@ export function WizardServicesScreen({
     }
   };
 
-  const submitLabel = partial ? COPY.retry(check.pending) : COPY.submit(check.pending);
+  // Nic nowego do zapisu, a salon ma usługi: „Dalej” (2.7), nie „Dodaj usługi (0)”.
+  const submitLabel =
+    check.pending === 0 && anySaved
+      ? COPY.next
+      : partial
+        ? COPY.retry(check.pending)
+        : COPY.submit(check.pending);
 
   return (
     <>
@@ -511,8 +534,8 @@ function ServiceRowItem({
     />
   );
 
-  // Zwinięty wiersz: niezaznaczony albo już w salonie — pole wyboru, nazwa, czas.
-  if (!isPendingRow(row)) {
+  // Zwinięty wiersz: pozycja listy niezaznaczona albo już w salonie — pole wyboru, nazwa, czas.
+  if (!isExpandedRow(row)) {
     return (
       <li data-testid={`wizard-services-row-${row.key}`}>
         <label htmlFor={selectId} className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2">
@@ -541,14 +564,16 @@ function ServiceRowItem({
     .join(" ");
 
   return (
-    <li className="flex gap-2 px-1 py-2" data-testid={`wizard-services-row-${row.key}`}>
-      <label htmlFor={selectId} className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
+    <li className="flex items-start gap-2 px-1 py-2" data-testid={`wizard-services-row-${row.key}`}>
+      {/* Wysokość pola nazwy (h-12): pole wyboru na wysokości nazwy, nie na środku wiersza. */}
+      <label htmlFor={selectId} className="flex h-12 min-w-11 shrink-0 cursor-pointer items-center justify-center">
         {checkbox}
       </label>
       <div className="min-w-0 flex-1 space-y-2 pr-2">
         <Input
           id={fieldId("name", row.key)}
           aria-label={COPY.nameLabel}
+          placeholder={COPY.nameLabel}
           value={row.name}
           maxLength={SERVICE_NAME_MAX_LENGTH}
           onChange={(e) => onChange({ name: e.target.value })}

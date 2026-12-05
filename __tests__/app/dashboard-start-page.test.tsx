@@ -306,6 +306,32 @@ describe("przebieg ekranów", () => {
     expect(await screen.findByRole("heading", { name: HOURS_SCREEN_COPY.title })).toBeInTheDocument();
   });
 
+  it("salon z usługą bez godzin: „Gotowe” → „Ustaw godziny” → zapis godzin → „Usługi” → „Dalej” bez dopisywania", async () => {
+    window.history.replaceState(null, "", "/dashboard/start?krok=gotowe");
+    stubSalon({ services: [[{ id: "s1", name: "Konsultacja" }]] });
+    vi.mocked(mutationFetch)
+      .mockResolvedValueOnce(created("emp-new"))
+      .mockResolvedValueOnce(json({ success: true, data: [] }));
+    const user = userEvent.setup();
+    await renderStart("owner");
+
+    expect(await screen.findByTestId("wizard-ready-hours-skipped")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: READY_SCREEN_COPY.setHours }));
+    await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
+    await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.next }));
+
+    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
+    await screen.findByTestId("wizard-services-list");
+    expect(screen.queryByTestId("wizard-services-hours-missing")).toBeNull();
+    const next = screen.getByRole("button", { name: SERVICES_SCREEN_COPY.next });
+    await user.click(next);
+
+    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toHaveFocus();
+    expect(screen.queryByTestId("wizard-ready-hours-skipped")).toBeNull();
+    expect(mutationFetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(mutationFetch).mock.calls.map(([url]) => url)).not.toContain("/api/services");
+  });
+
   it("„Przejdź do panelu” na „Gotowe” wychodzi z ciasteczkiem pominięcia", async () => {
     stubSalon({ employees: [PROVIDER], schedule: WEEKDAY, services: [[{ id: "s1", name: "Manicure" }]] });
     const user = userEvent.setup();
