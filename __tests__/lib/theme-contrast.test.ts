@@ -537,7 +537,7 @@ describe.each([
 // Ramka ma własny token --field; --input zostaje wypełnieniem (dark:bg-input/30,
 // ścieżka przełącznika), --border zostaje dekoracyjny (karty, separatory).
 const WCAG_AA_UI = 3;
-const FIELD_SURFACES = ["background", "card", "popover"] as const;
+const FIELD_SURFACES = ["background", "card", "popover", "muted", "secondary"] as const;
 
 describe.each([
   ["jasny", ":root" as const],
@@ -575,6 +575,28 @@ describe("ramki pól formularza: komponenty używają --field", () => {
     const src = read(`src/components/ui/${name}.tsx`);
     expect(src).toMatch(/(^|[\s"'])border-field(?=[\s"'])/);
     expect(src).not.toMatch(/(^|[\s"'])border-input(?=[\s"'])/);
+  });
+});
+
+describe("ramki pól formularza: brak border-input w src", () => {
+  const srcRoot = path.resolve(__dirname, "../../src");
+  // Przyciski (wariant outline) i aktywna zakładka używają --input jako wypełnienia/ramki
+  // z tekstem, nie jako ramki pola formularza.
+  const ALLOWED = new Set(["components/ui/button.tsx", "components/ui/tabs.tsx"]);
+  const BORDER_INPUT_RE = /(^|[\s"'`:])border-input(?=[\s"'`/])/;
+
+  it("żaden plik w src nie używa klasy border-input poza button.tsx i tabs.tsx", () => {
+    const offenders: string[] = [];
+    for (const entry of fs.readdirSync(srcRoot, { recursive: true })) {
+      const rel = String(entry).split(path.sep).join("/");
+      if (!/\.(tsx|ts|jsx|js)$/.test(rel) || ALLOWED.has(rel)) continue;
+      if (BORDER_INPUT_RE.test(fs.readFileSync(path.join(srcRoot, rel), "utf8"))) offenders.push(rel);
+    }
+    expect(offenders, "użyj border-field dla ramki pola formularza").toEqual([]);
+  });
+
+  it("wyjątki nadal istnieją (strażnik nie chroni nieistniejących plików)", () => {
+    for (const rel of ALLOWED) expect(fs.existsSync(path.join(srcRoot, rel))).toBe(true);
   });
 });
 

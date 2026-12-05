@@ -103,7 +103,7 @@ export function AskTab({
               onChange={(e) => setInput(e.target.value)}
               placeholder="Zapytaj o trendy..."
               aria-describedby={noticeId}
-              className="flex-1 p-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+              className="flex-1 p-2 border border-field rounded-md focus:outline-none focus:ring-2 focus:ring-ring text-sm"
               disabled={loading}
             />
             <Button type="submit" size="sm" disabled={!input.trim() || loading}>
