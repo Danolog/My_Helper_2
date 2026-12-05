@@ -1,6 +1,6 @@
 /**
  * Wyzwalacze-strażnicy, które bloki usuwania danych (`cleanup-test-data-sql.ts`,
- * `delete-one-salon-sql.ts`) przepuszczają w kontroli „brak wyzwalaczy
+ * `delete-one-salon-sql.ts`) i inwentarz seeda demo (`seed-demo-prod-guard.ts`) przepuszczają w kontroli „brak wyzwalaczy
  * użytkownika”. Każdy z nich wyłącznie odrzuca zmianę (`RAISE`) i nie zapisuje
  * niczego w żadnej tabeli, więc nie zmieni tabeli spoza kontroli bloku.
  *
@@ -8,7 +8,7 @@
  * przepuszcza usunięcie w transakcji obu bloków (`mh.cleanup_tx` /
  * `mh.delete_salon_tx` = 'on') i kaskadę z salonu.
  *
- * Nowy wyzwalacz w bazie = wpis tutaj (inaczej oba bloki odmówią) i odświeżenie
+ * Nowy wyzwalacz w bazie = wpis tutaj (inaczej oba bloki i seed demo odmówią) i odświeżenie
  * plików SQL w `infra/db/cleanup/`.
  */
 export const ALLOWED_GUARD_TRIGGERS: readonly string[] = [

@@ -347,7 +347,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(await isConsentActive(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
   });
 
-  it("5. append-only pod rolą aplikacji: UPDATE dowodu i DELETE → 42501; cofnięcie wycofania → 23514", async () => {
+  it("5. append-only pod rolą aplikacji: UPDATE dowodu i DELETE → 42501; cofnięcie wycofania → MHC01 (wyzwalacz)", async () => {
     const clientId = await card(ids.salonA);
     await grant(ids.salonA, clientId);
     const [row] = await rowsOf(clientId);
@@ -368,13 +368,14 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       }
       expect((await failureAsApp(c, ids.salonA, "DELETE FROM client_consents WHERE id = $1::uuid", [id]))?.code).toBe("42501");
       expect((await failureAsApp(c, ids.salonA, "TRUNCATE client_consents"))?.code).toBe("42501");
-      // Kolumny wycofania: wycofanie przechodzi; samo zerowanie withdrawn_at przy ustawionym źródle — CHECK pary.
+      // Kolumny wycofania: wycofanie przechodzi; cofnięcie wycofania zatrzymuje wyzwalacz BEFORE UPDATE
+      // („wycofanie jest ostateczne”), zanim Postgres sprawdzi CHECK pary (ten sprawdza test 6).
       await c.unsafe("SAVEPOINT w");
       await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
       await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [ids.salonA]);
       await c.unsafe("UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [id]);
       const undo = await failure(c, "UPDATE client_consents SET withdrawn_at = NULL WHERE id = $1::uuid", [id]);
-      expect(undo).toMatchObject({ code: "23514", constraint_name: "client_consents_withdrawal_pair" });
+      expect(undo).toMatchObject({ code: "MHC01", message: "client_consents: wycofanie jest ostateczne" });
       await c.unsafe("ROLLBACK TO SAVEPOINT w");
     });
     const [kept] = await rowsOf(clientId);
@@ -386,7 +387,8 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     const tok = () => generateUnsubscribeToken();
     const ok = [ids.salonA, clientId, "okienka", "sms", "rezerwacja", null, "okienka.zgoda.v1"];
     const cases: Array<[string, unknown[], string]> = [
-      ["cel spoza listy", [ids.salonA, clientId, "newsletter", "sms", "rezerwacja", null, "okienka.zgoda.v1", tok()], "client_consents_purpose_valid"],
+      // Cel spoza listy bez kanału: z kanałem pierwszy (Postgres sprawdza CHECK-i w kolejności nazw) padłby channel_by_purpose.
+      ["cel spoza listy", [ids.salonA, clientId, "newsletter", null, "rezerwacja", null, "okienka.zgoda.v1", tok()], "client_consents_purpose_valid"],
       ["kanał spoza listy", [ids.salonA, clientId, "okienka", "push", "rezerwacja", null, "okienka.zgoda.v1", tok()], "client_consents_channel_valid"],
       ["okienka bez kanału", [ids.salonA, clientId, "okienka", null, "rezerwacja", null, "okienka.zgoda.v1", tok()], "client_consents_channel_by_purpose"],
       ["zdjęcie z kanałem", [ids.salonA, clientId, "publikacja_zdjecia", "sms", "personel", "x", "zdjecie.galeria.v1", tok()], "client_consents_channel_by_purpose"],

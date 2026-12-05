@@ -4,7 +4,7 @@
  * - (a) zbiór rozszerzeń, porównywany jako para (nazwa, schemat) bez wersji, jest równy
  *   EXPECTED_EXTENSIONS;
  * - (b) każda funkcja w `public`, która nie należy do rozszerzenia (przynależność wyłącznie
- *   z `pg_depend`, `deptype = 'e'`), jest na zamkniętej liście FUNCTION_EXCEPTIONS (dziś pusta);
+ *   z `pg_depend`, `deptype = 'e'`), jest na zamkniętej liście FUNCTION_EXCEPTIONS;
  * - (c) żadna funkcja ani procedura SECURITY DEFINER poza `pg_catalog` i `information_schema`
  *   (także należąca do rozszerzenia) nie jest wykonywalna przez `myhelper_app` ani, gdy rola
  *   istnieje, `myhelper_app_login`. `has_function_privilege` liczy wszystkie drogi (PUBLIC,
@@ -55,7 +55,20 @@ type FunctionException = ExceptionEntry;
  * (b) ZAMKNIĘTA lista funkcji własnych w `public` (format #230). Dopisanie pozycji = recenzja
  * recenzja i przegląd zgodności w tym PR.
  */
-const FUNCTION_EXCEPTIONS: FunctionException[] = [];
+const FUNCTION_EXCEPTIONS: FunctionException[] = [
+  {
+    name: "public.client_consents_guard_update()",
+    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025), SECURITY INVOKER, bez EXECUTE dla PUBLIC, tylko odrzuca zmianę i niczego nie zapisuje.",
+    acceptedBy: ["CTO", "CRCO"],
+    pr: 722,
+  },
+  {
+    name: "public.client_consents_guard_delete()",
+    reason: "Funkcja wyzwalacza zakazu usuwania dowodu zgody poza kaskadą z salonu i blokami usuwania (0025), SECURITY INVOKER, bez EXECUTE dla PUBLIC.",
+    acceptedBy: ["CTO", "CRCO"],
+    pr: 722,
+  },
+];
 
 const SIGNATURE_NAME = {
   pattern: /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\([^()]*\)$/,
