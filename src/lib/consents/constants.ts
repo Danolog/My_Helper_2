@@ -18,6 +18,14 @@
 export const CLIENT_CONSENT_PURPOSES = ["okienka", "publikacja_zdjecia"] as const;
 export type ClientConsentPurpose = (typeof CLIENT_CONSENT_PURPOSES)[number];
 
+/**
+ * Cele, które personel może zapisać w karcie klienta na jego prośbę. Bez
+ * `publikacja_zdjecia`: zgoda na wizerunek dotyczy jednego, wskazanego zdjęcia
+ * i klient daje ją sam przy tym zdjęciu; wiersz „na kartę” działałby jak zgoda
+ * na każde przyszłe zdjęcie. Podgląd i wycofanie dotyczą wszystkich celów.
+ */
+export const STAFF_GRANTABLE_CONSENT_PURPOSES: readonly ClientConsentPurpose[] = ["okienka"];
+
 /** Kanał wysyłki: tylko dla celu `okienka` (dla zdjęcia NULL). */
 export const CLIENT_CONSENT_CHANNELS = ["sms", "email"] as const;
 export type ClientConsentChannel = (typeof CLIENT_CONSENT_CHANNELS)[number];

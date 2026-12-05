@@ -5,6 +5,7 @@ import { parseBody } from "@/lib/api-validation";
 import {
   CLIENT_CONSENT_CHANNELS,
   CLIENT_CONSENT_PURPOSES,
+  STAFF_GRANTABLE_CONSENT_PURPOSES,
   type ClientConsentChannel,
 } from "@/lib/consents/constants";
 import { consentPanelError, consentsBody, openConsentPanel } from "@/lib/consents/panel";
@@ -25,7 +26,10 @@ import { forSalon } from "@/lib/server/repository";
  *        z sesji, wersja treści czytanej klientowi). Wymaga potwierdzenia,
  *        że klient poprosił i usłyszał treść. Czas nadaje baza. Zgoda jest
  *        aktywna od razu (potwierdzona przy zapisie, odpowiedzialność salonu).
+ *        Bez zgody na zdjęcie: tę klient daje przy konkretnym zdjęciu (400).
  */
+
+const PHOTO_CONSENT_NOT_FROM_CARD = "Zgodę na zdjęcie klient daje przy konkretnym zdjęciu";
 
 const grantSchema = z
   .object({
@@ -88,6 +92,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const parsed = parseBody(grantSchema, body);
     if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
     const { purpose, channels: requested } = parsed.data;
+    if (!STAFF_GRANTABLE_CONSENT_PURPOSES.includes(purpose)) {
+      return consentPanelError(400, PHOTO_CONSENT_NOT_FROM_CARD);
+    }
 
     let channels: ClientConsentChannel[] = [];
     if (purposeHasChannel(purpose)) {

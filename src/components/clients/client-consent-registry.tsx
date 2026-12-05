@@ -10,6 +10,7 @@ import { mutationFetch } from "@/lib/api-client";
 import {
   CLIENT_CONSENT_PURPOSES,
   CONSENT_CONFIRMATION_TTL_MS,
+  STAFF_GRANTABLE_CONSENT_PURPOSES,
   clientConsentStatus,
   type ClientConsentPurpose,
 } from "@/lib/consents/constants";
@@ -74,8 +75,9 @@ const WITHDRAW_ERROR = "Nie udało się wycofać zgody";
  * treści i stan: aktywna, niepotwierdzona (zgoda gościa z rezerwacji czeka na
  * potwierdzenie właściciela numeru i do tego czasu nie uprawnia do wysyłki),
  * wygasła albo wycofana. Personel może zapisać zgodę na prośbę klienta (po
- * przeczytaniu treści i potwierdzeniu; aktywna od razu) albo wycofać każdą
- * niewycofaną, także niepotwierdzoną.
+ * przeczytaniu treści i potwierdzeniu; aktywna od razu; bez zgody na zdjęcie,
+ * którą klient daje przy konkretnym zdjęciu) albo wycofać każdą niewycofaną,
+ * także niepotwierdzoną.
  *
  * Odpowiedź 404 (flaga wyłączona) albo 403 (rola bez dostępu do kartoteki):
  * sekcja niewidoczna. Decyduje serwer.
@@ -175,9 +177,10 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
         {state === "ready" &&
           CLIENT_CONSENT_PURPOSES.map((purpose) => {
             const rows = entries.filter((entry) => entry.purpose === purpose);
-            // Wycofać można każdą niewycofaną (także niepotwierdzoną); zapisać, gdy nie ma aktywnej.
+            // Wycofać można każdą niewycofaną (także niepotwierdzoną); zapisać, gdy nie ma aktywnej i cel na to pozwala.
             const open = rows.some((entry) => entry.withdrawnAt === null);
             const active = rows.some((entry) => clientConsentStatus(entry) === "aktywna");
+            const grantable = STAFF_GRANTABLE_CONSENT_PURPOSES.includes(purpose);
             return (
               <section key={purpose} className="space-y-2" data-testid={`consent-purpose-${purpose}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -201,7 +204,8 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
                       Wycofaj zgodę
                     </Button>
                   )}
-                  {!active &&
+                  {grantable &&
+                    !active &&
                     openPurpose !== purpose && (
                       <Button
                         variant="outline"
@@ -230,7 +234,7 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
                   </ul>
                 )}
 
-                {openPurpose === purpose && (
+                {grantable && openPurpose === purpose && (
                   <div className="rounded-lg border p-3 space-y-3" data-testid={`consent-grant-form-${purpose}`}>
                     <p className="text-sm">Przeczytaj klientowi:</p>
                     <blockquote className="border-l-2 pl-3 text-sm italic">{staffConsentText(purpose, salonName)}</blockquote>

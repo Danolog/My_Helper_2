@@ -52,6 +52,37 @@ describe("ClientConsentRegistry — opis potwierdzenia", () => {
     expect(document.body.innerHTML).not.toContain("/potwierdz/");
   });
 
+  it("zdjęcie: bez przycisku zapisu, lista i wycofanie istniejącej zgody zostają", async () => {
+    const PHOTO = {
+      ...PENDING,
+      id: "p1",
+      purpose: "publikacja_zdjecia",
+      channel: null,
+      source: "personel",
+      contentVersion: "zdjecie.galeria.v1",
+      confirmedAt: new Date().toISOString(),
+    };
+    respond(200, { success: true, data: [PHOTO], salonName: "Salon Ania" });
+    render(<ClientConsentRegistry clientId="client-1" />);
+
+    const section = await screen.findByTestId("consent-purpose-publikacja_zdjecia");
+    expect(section.querySelectorAll("[data-testid='consent-entry']")).toHaveLength(1);
+    expect(screen.getByTestId("consent-withdraw-publikacja_zdjecia")).toBeInTheDocument();
+    expect(screen.queryByTestId("consent-grant-open-publikacja_zdjecia")).toBeNull();
+    expect(screen.queryByTestId("consent-grant-form-publikacja_zdjecia")).toBeNull();
+  });
+
+  it("zdjęcie bez zgody: „Brak zgody.”, bez przycisku zapisu; wiadomości o okienkach z przyciskiem", async () => {
+    respond(200, { success: true, data: [], salonName: "Salon Ania" });
+    render(<ClientConsentRegistry clientId="client-1" />);
+
+    const section = await screen.findByTestId("consent-purpose-publikacja_zdjecia");
+    expect(section).toHaveTextContent("Brak zgody.");
+    expect(screen.queryByTestId("consent-grant-open-publikacja_zdjecia")).toBeNull();
+    expect(screen.queryByTestId("consent-withdraw-publikacja_zdjecia")).toBeNull();
+    expect(screen.getByTestId("consent-grant-open-okienka")).toBeInTheDocument();
+  });
+
   it("błąd wczytania → bez opisu, komunikat błędu", async () => {
     respond(500, { success: false });
     render(<ClientConsentRegistry clientId="client-1" />);

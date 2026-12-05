@@ -175,16 +175,18 @@ describe("POST /api/clients/[id]/consent-registry — zapis na prośbę klienta"
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
   });
 
-  it("zdjęcie → jeden wiersz bez kanału, wersja zdjecie.galeria.v1", async () => {
-    m.asStaffOf(SALON_A, "receptionist", "rec-1");
+  it.each([
+    ["właściciel", () => m.asOwnerOf(SALON_A)],
+    ["recepcja", () => m.asStaffOf(SALON_A, "receptionist", "rec-1")],
+  ])("zdjęcie z karty (%s) → 400, bez zapisu: zgodę klient daje przy konkretnym zdjęciu", async (_label, as) => {
+    as();
     m.txRows.push([card], [{ id: "n1" }], []);
 
     const res = await post({ purpose: "publikacja_zdjecia", confirmed: true });
 
-    expect(res.status).toBe(200);
-    expect(m.insertedValues[0]).toEqual([
-      expect.objectContaining({ channel: null, recordedBy: "rec-1", contentVersion: "zdjecie.galeria.v1" }),
-    ]);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "Zgodę na zdjęcie klient daje przy konkretnym zdjęciu" });
+    expect(m.insertedValues).toEqual([]);
   });
 
   it.each([
