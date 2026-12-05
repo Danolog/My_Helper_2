@@ -7,7 +7,9 @@ import { useEffect, useRef } from "react";
  * przeglądarka przewija pole w fokusie tylko do krawędzi okna, więc pole
  * ląduje pod stopką. `scroll-padding-bottom` dokumentu równy wysokości
  * stopki zatrzymuje przewijanie nad nią. Wysokość zmienia się z treścią
- * stopki (licznik błędów, komunikat), stąd `ResizeObserver`. Po zdjęciu
+ * stopki (licznik błędów, komunikat) i z dolnym odstępem na pasek gestów
+ * (`env(safe-area-inset-bottom)`), stąd `ResizeObserver` na `border-box`
+ * (`offsetHeight` liczy odstęp). Po zdjęciu
  * ekranu poprzednia wartość wraca.
  *
  * Zwraca `ref` dla elementu stopki.
@@ -26,7 +28,9 @@ export function useStickyFooterScrollPadding<T extends HTMLElement>() {
     };
     apply();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(apply) : null;
-    observer?.observe(footer);
+    // `border-box`: zmiana samego dolnego odstępu (safe area po obrocie
+    // ekranu) też zmienia wysokość stopki, a `content-box` by jej nie zgłosił.
+    observer?.observe(footer, { box: "border-box" });
     return () => {
       observer?.disconnect();
       root.style.scrollPaddingBottom = previous;

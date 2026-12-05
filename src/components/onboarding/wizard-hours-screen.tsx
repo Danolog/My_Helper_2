@@ -140,7 +140,9 @@ export interface WizardHoursScreenProps {
  * licznik nad przyciskami, przewinięcie do pierwszego błędu. Zapis: bez
  * wykonawcy `POST /api/employees` (rola domyślna), potem
  * `POST /api/work-schedules` z 7 dniami. Utworzony wykonawca zostaje
- * w stanie ekranu — ponowienie po błędzie nie tworzy drugiego.
+ * w stanie ekranu, a przed każdym `POST /api/employees` idzie świeży
+ * `GET /api/employees` — ponowienie po zgubionej odpowiedzi ani druga karta
+ * nie tworzą drugiego wykonawcy.
  */
 export function WizardHoursScreen({ salonId, onSaved, onSkipped, focusHeading = false }: WizardHoursScreenProps) {
   const { data: session, isPending } = useSession();
@@ -264,6 +266,25 @@ export function WizardHoursScreen({ salonId, onSaved, onSkipped, focusHeading = 
     setSaving(true);
     try {
       let employeeId = providerId;
+      if (!employeeId) {
+        // Świeży odczyt przed każdym założeniem osoby (spec 1.1, sekcja 4
+        // „Dwie karty”): wykonawca mógł powstać w drugiej karcie albo przy
+        // poprzedniej próbie, której odpowiedź zginęła w sieci. Wtedy grafik
+        // idzie do niego, a drugi wykonawca nie powstaje.
+        const freshRes = await fetch("/api/employees", { cache: "no-store" });
+        const freshBody = await readBody(freshRes);
+        if (!freshRes.ok) {
+          setFormError(hoursSaveErrorMessage(freshRes.status, freshBody));
+          return;
+        }
+        const freshEmployees = Array.isArray(freshBody.data) ? (freshBody.data as WizardEmployee[]) : [];
+        const existing = pickWizardProvider(freshEmployees, accountUserId);
+        if (existing) {
+          employeeId = existing.id;
+          setProviderId(existing.id);
+          setProviderName(`${existing.firstName} ${existing.lastName}`.trim());
+        }
+      }
       if (!employeeId) {
         const res = await mutationFetch("/api/employees", {
           method: "POST",
@@ -472,7 +493,7 @@ export function WizardHoursScreen({ salonId, onSaved, onSkipped, focusHeading = 
         </Button>
       </div>
 
-      <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 py-3">
+      <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">
         {errorCount > 0 && (
           <p role="status" className="text-sm font-medium text-destructive">
             {hoursErrorCounter(errorCount)}
