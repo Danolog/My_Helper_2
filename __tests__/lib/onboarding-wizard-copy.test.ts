@@ -8,10 +8,15 @@ import {
   DAY_SHORT_NAMES,
   HOURS_SCREEN_COPY,
   READY_SCREEN_COPY,
+  SERVICES_NONE_SELECTED,
+  SERVICES_SCREEN_COPY,
   SETUP_SCREEN_COPY,
   WIZARD_HELP_LINK_VISIBLE,
   audienceWords,
   hoursErrorCounter,
+  servicesErrorCounter,
+  servicesMissingPriceCounter,
+  servicesPartialSave,
   setupErrorCounter,
   wizardProgressLabel,
 } from "@/lib/onboarding/wizard-copy";
@@ -39,6 +44,7 @@ describe("„klientki” / „klienci” zależnie od branży (Z2)", () => {
       one: "klient",
       selves: "sami",
       them: "ich",
+      could: "mogli",
     });
   });
 
@@ -53,6 +59,7 @@ describe("„klientki” / „klienci” zależnie od branży (Z2)", () => {
         one: "klientka",
         selves: "same",
         them: "je",
+        could: "mogły",
       });
     }
   );
@@ -208,5 +215,59 @@ describe("teksty ekranu 4 (aneks A 4.1–4.8, G1–G4)", () => {
     expect(READY_SCREEN_COPY.closing("barbershop")).toBe("Gdy klient umówi się przez link, zobaczysz wizytę na ekranie Dziś.");
     expect(READY_SCREEN_COPY.hoursSkipped("barbershop")).toMatch(/^Klienci zobaczą link/);
     expect(READY_SCREEN_COPY.importClients("barbershop")).toBe("Masz listę klientów? Zaproś ich");
+  });
+});
+
+describe("ekran 3 — teksty z aneksu A (3.1–3.12)", () => {
+  it("tytuł, podtytuły, przełącznik bez „Zdjęcie cennika”", () => {
+    expect(SERVICES_SCREEN_COPY.title).toBe("Co oferujesz?");
+    expect(SERVICES_SCREEN_COPY.subtitleList).toBe(
+      "Wybierz usługi i wpisz swoje ceny. Czas to podpowiedź — popraw, jeśli trzeba."
+    );
+    expect(SERVICES_SCREEN_COPY.subtitleManual("nails")).toBe(
+      "Wpisz usługi, na które klientki mogą się umawiać. Wystarczy jedna — resztę dodasz później."
+    );
+    expect(SERVICES_SCREEN_COPY.subtitleManual("barbershop")).toBe(
+      "Wpisz usługi, na które klienci mogą się umawiać. Wystarczy jedna — resztę dodasz później."
+    );
+    expect([SERVICES_SCREEN_COPY.modeList, SERVICES_SCREEN_COPY.modeManual]).toEqual(["Z listy", "Ręcznie"]);
+  });
+
+  it("3.6, 3.8, 3.9, 3.10, 3.12 (z odmianą Barbera)", () => {
+    expect(SERVICES_SCREEN_COPY.priceRequired(null)).toBe("Wpisz cenę — klientki zobaczą ją przy rezerwacji.");
+    expect(SERVICES_SCREEN_COPY.priceRequired("barbershop")).toBe("Wpisz cenę — klienci zobaczą ją przy rezerwacji.");
+    expect([SERVICES_SCREEN_COPY.zeroQuestion, SERVICES_SCREEN_COPY.zeroChange, SERVICES_SCREEN_COPY.zeroConfirm]).toEqual([
+      "Ta usługa będzie bezpłatna. Na pewno?",
+      "Zmień cenę",
+      "Tak, bezpłatna",
+    ]);
+    expect([SERVICES_SCREEN_COPY.addOwn, SERVICES_SCREEN_COPY.addAnother]).toEqual([
+      "+ Dodaj własną usługę",
+      "+ Dodaj kolejną usługę",
+    ]);
+    expect(SERVICES_SCREEN_COPY.submit(4)).toBe("Dodaj usługi (4)");
+    expect(SERVICES_SCREEN_COPY.hoursMissing("hair_salon")).toBe(
+      "Żeby klientki mogły się umówić, potrzebne są też Twoje godziny."
+    );
+    expect(SERVICES_SCREEN_COPY.hoursMissing("barbershop")).toBe(
+      "Żeby klienci mogli się umówić, potrzebne są też Twoje godziny."
+    );
+  });
+
+  it("3.7 — licznik nad przyciskiem", () => {
+    expect(servicesMissingPriceCounter(1)).toBe("Uzupełnij cenę w 1 usłudze, żeby zapisać.");
+    expect(servicesMissingPriceCounter(3)).toBe("Uzupełnij cenę w 3 usługach albo je odznacz.");
+    expect(SERVICES_NONE_SELECTED).toBe("Zaznacz co najmniej jedną usługę.");
+    expect(servicesErrorCounter(2)).toBe("Popraw 2 pola, żeby zapisać usługi.");
+  });
+
+  it("3.11 — zapis częściowy", () => {
+    expect(servicesPartialSave(3, 4, ["Pedicure hybrydowy"])).toEqual({
+      summary: "Zapisano 3 z 4 usług.",
+      detail: "Brakuje „Pedicure hybrydowy”. Spróbuj ponownie — wyślemy tylko tę jedną.",
+    });
+    expect(servicesPartialSave(1, 3, ["A", "B"]).detail).toBe("Brakuje „A”, „B”. Spróbuj ponownie — wyślemy tylko te 2.");
+    expect(SERVICES_SCREEN_COPY.retry(1)).toBe("Spróbuj ponownie (1)");
+    expect(SERVICES_SCREEN_COPY.savedBadge).toBe("zapisana");
   });
 });

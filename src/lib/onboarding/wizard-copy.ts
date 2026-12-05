@@ -5,13 +5,14 @@
  *
  * Formy neutralne (Z2). Jedyny wariant zależny od branży: dla Barbera
  * „klientki/klientek” → „klienci/klientów” (decyzja Sophii, spec sekcja 10).
- * Kolejne ekrany (PR-1b, PR-2) dopisują swoje zdania tutaj, przez
+ * Kolejne ekrany dopisują swoje zdania tutaj, przez
  * `audienceWords`, bez warunków rozsianych po komponentach.
  *
  * Zdania oznaczone „zaakceptowane: Mila, recenzja PR #712” nie mają numeru w
  * aneksie A (komunikaty błędów pól ekranu 1, licznik nad przyciskiem i
  * podpowiedź przy adresie).
  */
+import { MAX_SELECTED_SERVICES } from "@/lib/onboarding/wizard-services";
 import type { SalonIndustryType } from "@/lib/salon-industry";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
@@ -61,6 +62,8 @@ export interface AudienceWords {
   selves: string;
   /** Biernik zaimka (link importu): „je” / „ich”. */
   them: string;
+  /** „mogły” / „mogli” (3.12: „Żeby klientki mogły się umówić”). */
+  could: string;
 }
 
 const FEMALE_AUDIENCE: AudienceWords = {
@@ -71,6 +74,7 @@ const FEMALE_AUDIENCE: AudienceWords = {
   one: "klientka",
   selves: "same",
   them: "je",
+  could: "mogły",
 };
 const MALE_AUDIENCE: AudienceWords = {
   Nom: "Klienci",
@@ -80,6 +84,7 @@ const MALE_AUDIENCE: AudienceWords = {
   one: "klient",
   selves: "sami",
   them: "ich",
+  could: "mogli",
 };
 
 /** Barber → „klienci”; każda inna branża i „Inne” (`null`) → „klientki”. */
@@ -190,6 +195,104 @@ export const HOURS_SCREEN_COPY = {
 export function hoursErrorCounter(count: number): string {
   return `Popraw ${count} ${fieldsWord(count)}, żeby zapisać godziny.`;
 }
+
+/** Ekran 3 — „Co oferujesz?” (aneks A, 3.1–3.12; bez „Zdjęcie cennika”). */
+export const SERVICES_SCREEN_COPY = {
+  title: "Co oferujesz?",
+  /** 3.2 — droga „Z listy”. */
+  subtitleList: "Wybierz usługi i wpisz swoje ceny. Czas to podpowiedź — popraw, jeśli trzeba.",
+  /** 3.3 — droga „Ręcznie”. */
+  subtitleManual: (industryType: SalonIndustryType | null | undefined) =>
+    `Wpisz usługi, na które ${audienceWords(industryType).nom} mogą się umawiać. Wystarczy jedna — resztę dodasz później.`,
+  /** 3.4 — bez „Zdjęcie cennika” (wycięte z 4.0). */
+  modeList: "Z listy",
+  modeManual: "Ręcznie",
+  /** 3.5 */
+  nameLabel: "Nazwa usługi",
+  priceLabel: "Cena",
+  currency: "zł",
+  durationOption: (minutes: number) => `${minutes} min`,
+  /** 3.6 */
+  priceRequired: (industryType: SalonIndustryType | null | undefined) =>
+    `Wpisz cenę — ${audienceWords(industryType).nom} zobaczą ją przy rezerwacji.`,
+  /** 3.8 — 0 zł. */
+  zeroQuestion: "Ta usługa będzie bezpłatna. Na pewno?",
+  zeroChange: "Zmień cenę",
+  zeroConfirm: "Tak, bezpłatna",
+  /** 3.9 */
+  addOwn: "+ Dodaj własną usługę",
+  addAnother: "+ Dodaj kolejną usługę",
+  /** 3.10 */
+  submit: (count: number) => `Dodaj usługi (${count})`,
+  /** 3.11 — przy zapisanym wierszu. */
+  savedBadge: "zapisana",
+  retry: (count: number) => `Spróbuj ponownie (${count})`,
+  /** 3.12 */
+  hoursMissing: (industryType: SalonIndustryType | null | undefined) => {
+    const a = audienceWords(industryType);
+    return `Żeby ${a.nom} ${a.could} się umówić, potrzebne są też Twoje godziny.`;
+  },
+  setHours: "Ustaw godziny",
+  exitToPanel: HOURS_SCREEN_COPY.exitToPanel,
+  retryLoad: HOURS_SCREEN_COPY.retry,
+  /** 2.8 */
+  offline: SETUP_SCREEN_COPY.offline,
+  // Z makiety Mili (ekran 3a), bez numeru w aneksie A. Do akceptacji Mili.
+  modeLegend: "Jak dodać usługi",
+  rowSelect: (name: string) => `Dodaj: ${name.trim() || "nowa usługa"}`,
+  rowDuration: (name: string) => (name.trim() ? `Czas: ${name.trim()}` : "Czas"),
+  rowPrice: (name: string) => (name.trim() ? `Cena: ${name.trim()}` : "Cena"),
+  // Do akceptacji Mili — zdania bez numeru w aneksie A (wzór ekranu 2).
+  loading: "Wczytujemy usługi…",
+  loadError: `Nie udało się wczytać usług. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
+  saving: "Zapisuję…",
+  nameRequired: "Podaj nazwę usługi.",
+  priceInvalid: "Wpisz cenę liczbą, np. 120 albo 120,50.",
+  limitReached: `Naraz dodasz najwyżej ${MAX_SELECTED_SERVICES} usług. Resztę dodasz później w panelu.`,
+  saveError: `Nie udało się zapisać usług. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
+  sessionExpired: "Sesja wygasła. Zaloguj się ponownie i dodaj usługi jeszcze raz.",
+} as const;
+
+/** 3.7 — licznik nad przyciskiem: usługi bez ceny. */
+export function servicesMissingPriceCounter(count: number): string {
+  if (count === 1) return "Uzupełnij cenę w 1 usłudze, żeby zapisać.";
+  return `Uzupełnij cenę w ${count} usługach albo je odznacz.`;
+}
+
+/** 3.7 — licznik przy braku zaznaczonych usług. */
+export const SERVICES_NONE_SELECTED = "Zaznacz co najmniej jedną usługę.";
+
+/** Do akceptacji Mili (wzór licznika ekranów 1 i 2). Pozostałe błędy pól ekranu 3. */
+export function servicesErrorCounter(count: number): string {
+  return `Popraw ${count} ${fieldsWord(count)}, żeby zapisać usługi.`;
+}
+
+/** „1 usługi” / „N usług” (dopełniacz po „z”). */
+function servicesGenitive(count: number): string {
+  return count === 1 ? "usługi" : "usług";
+}
+
+/**
+ * 3.11 — zapis częściowy. Jedna brakująca: tekst z aneksu A. Kilka
+ * brakujących: druga część do akceptacji Mili.
+ */
+export function servicesPartialSave(saved: number, total: number, missingNames: readonly string[]): {
+  summary: string;
+  detail: string;
+} {
+  const quoted = missingNames.map((name) => `„${name}”`).join(", ");
+  return {
+    summary: `Zapisano ${saved} z ${total} ${servicesGenitive(total)}.`,
+    detail:
+      missingNames.length === 1
+        ? `Brakuje ${quoted}. Spróbuj ponownie — wyślemy tylko tę jedną.`
+        : // Do akceptacji Mili — wariant dla kilku brakujących usług.
+          `Brakuje ${quoted}. Spróbuj ponownie — wyślemy tylko te ${missingNames.length}.`,
+  };
+}
+
+/** Do akceptacji Mili. Powłoka `/dashboard/start` przed wyborem ekranu (tekst dla czytnika). */
+export const WIZARD_LOADING = "Wczytujemy kreator…";
 
 /** Ekran 4 — „Gotowe” (aneks A, 4.1–4.8, G1–G4). */
 export const READY_SCREEN_COPY = {
