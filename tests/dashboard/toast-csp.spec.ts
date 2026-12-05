@@ -33,7 +33,7 @@ test.describe('Panel: toast bez naruszen CSP', () => {
 
     await page.getByRole('button', { name: /zapisz dane salonu/i }).click();
 
-    const toast = page.locator('[data-sonner-toast]').filter({ hasText: /nazwa salonu jest wymagana/i });
+    const toast = page.locator('[data-sonner-toast]').filter({ hasText: /podaj nazwę salonu/i });
     await expect(toast).toBeVisible({ timeout: 10000 });
     expect(writes, 'walidacja po stronie klienta nie powinna wysylac zapisu').toEqual([]);
   });

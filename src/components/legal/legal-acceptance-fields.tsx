@@ -29,16 +29,21 @@ interface FieldProps {
 
 function AcceptanceField({ id, document, linkText, checked, disabled, onCheckedChange }: FieldProps) {
   return (
-    <div className="flex items-start gap-2">
+    // Cały wiersz jest etykietą (cel dotyku ≥ 44 px): stuknięcie w dowolne miejsce
+    // zaznacza pole, a link do dokumentu (element interaktywny) nadal działa osobno.
+    <label
+      htmlFor={id}
+      className="flex min-h-11 w-full cursor-pointer items-center gap-3 text-sm leading-snug"
+    >
       <Checkbox
         id={id}
         checked={checked}
         onCheckedChange={onCheckedChange}
         disabled={disabled}
         required
-        className="mt-0.5"
+        className="h-5 w-5"
       />
-      <label htmlFor={id} className="text-sm leading-snug">
+      <span>
         Akceptuję{" "}
         {/* Nowa karta: przejście do dokumentu nie kasuje wypełnionego formularza. */}
         <Link
@@ -49,8 +54,8 @@ function AcceptanceField({ id, document, linkText, checked, disabled, onCheckedC
         >
           {linkText}
         </Link>
-      </label>
-    </div>
+      </span>
+    </label>
   );
 }
 

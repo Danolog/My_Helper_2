@@ -4,10 +4,11 @@
  * („Funkcje AI są obecnie wyłączone.”), ta sama co na stronach AI — bez
  * nowego zdania o AI i planie Pro.
  *
- * - Wybór planu przy rejestracji (`StepPlanSelection`) i okno zakładania
- *   salonu (`CreateSalonPrompt`): zastrzeżenie na karcie Pro, gdy wyłącznik
- *   `AI_IN_PLAN` jest zamknięty (`aiInPlanOpen` false albo brak wartości).
- *   Karta Basic go nie ma — jej skrót listy nie mówi o AI.
+ * - Wybór planu przy rejestracji (`StepPlanSelection`): zastrzeżenie na
+ *   karcie Pro, gdy wyłącznik `AI_IN_PLAN` jest zamknięty (`aiInPlanOpen`
+ *   false albo brak wartości). Karta Basic go nie ma — jej skrót listy nie
+ *   mówi o AI. Okno zakładania salonu nie ma już kart planów (kreator 4.0,
+ *   ekran 1: plan okresu próbnego ustawia serwer).
  * - Karta obecnego planu w panelu (`CurrentPlanCard`): przy poziomie AI
  *   `none` każdy wiersz AI listy (`PLAN_AI_FEATURE_ROWS`) ma dopisek; przy
  *   `cheap` i `full` — żaden.
@@ -18,9 +19,7 @@ import { CurrentPlanCard } from "@/app/dashboard/subscription/_components/curren
 import type { PlanData, SubscriptionData } from "@/app/dashboard/subscription/_types";
 import { StepPlanSelection } from "@/components/auth/_components/StepPlanSelection";
 import type { Plan } from "@/components/auth/_hooks/use-registration";
-import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
 import { AI_DISABLED_MESSAGE, type AITier } from "@/lib/ai/plan-ai-limits";
-import { PLANS } from "@/lib/constants";
 import { PLAN_AI_FEATURE_ROWS, PLAN_FEATURES } from "@/lib/plan-features";
 
 vi.mock("next/link", () => ({
@@ -156,51 +155,6 @@ describe("StepPlanSelection — zastrzeżenie o AI na karcie Pro", () => {
       />,
     );
     expect(screen.queryByTestId(NOTE)).toBeNull();
-  });
-});
-
-describe("CreateSalonPrompt — zastrzeżenie o AI na karcie Pro", () => {
-  const PRO_CARD = new RegExp(`^${PLANS.pro.name}`);
-  const BASIC_CARD = new RegExp(`^${PLANS.basic.name}`);
-
-  function renderPrompt(aiInPlanOpen?: boolean) {
-    render(
-      <CreateSalonPrompt
-        onCreated={vi.fn()}
-        aiInPlanOpen={aiInPlanOpen}
-      />,
-    );
-  }
-
-  it("AI wyłączone: karta Pro ma AI_DISABLED_MESSAGE, karta Basic nie", () => {
-    renderPrompt(false);
-
-    const note = screen.getByTestId(NOTE);
-    expect(note).toHaveTextContent(AI_DISABLED_MESSAGE);
-    expect(screen.getByRole("button", { name: PRO_CARD })).toContainElement(note);
-    expect(within(screen.getByRole("button", { name: BASIC_CARD })).queryByTestId(NOTE)).toBeNull();
-    expect(screen.getAllByTestId(NOTE)).toHaveLength(1);
-  });
-
-  it("brak wartości aiInPlanOpen (okno ze strony klienckiej): zastrzeżenie widoczne", () => {
-    renderPrompt(undefined);
-    expect(screen.getByTestId(NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
-  });
-
-  it("AI włączone: bez zastrzeżenia", () => {
-    renderPrompt(true);
-    expect(screen.queryByTestId(NOTE)).toBeNull();
-  });
-
-  // Plakietka „AI” z koroną tylko przy otwartym AI (recenzja CRCO #638, pkt 3a).
-  it.each([false, undefined])("aiInPlanOpen %s: karta Pro bez plakietki „AI”", (open) => {
-    renderPrompt(open);
-    expect(within(screen.getByRole("button", { name: PRO_CARD })).queryByText("AI")).toBeNull();
-  });
-
-  it("aiInPlanOpen true: karta Pro z plakietką „AI”", () => {
-    renderPrompt(true);
-    expect(within(screen.getByRole("button", { name: PRO_CARD })).getByText("AI")).toBeInTheDocument();
   });
 });
 

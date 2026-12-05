@@ -164,6 +164,11 @@
     "NODE_ENV": {
       "class": "platform"
     },
+    "ONBOARDING_WIZARD": {
+      "class": "var",
+      "required": false,
+      "note": "Kreator zakładania salonu 4.0 (lib/features.isOnboardingWizardOn): /dashboard/start, przekierowanie z „Dziś”, przejście do kreatora po założeniu salonu. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = panel jak przed kreatorem. Włączenie po scaleniu PR-2 kreatora (vars, potem wdrożenie)."
+    },
     "PORT": {
       "class": "platform"
     },

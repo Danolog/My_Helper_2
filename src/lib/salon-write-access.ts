@@ -35,8 +35,10 @@ import { SALON_ACCESS_UNAVAILABLE, type SalonAccess } from "@/lib/subscription-p
 /**
  * Stan dostępu salonu bez wyjątku: `getSalonAccess` nie rzuca, ale błąd
  * w nim (albo w jego zależnościach) też ma blokować zapis, a nie go przepuszczać.
+ * Zapis jest dozwolony tylko przy `mode === "full"` — ta sama reguła
+ * w `requireWritableSalon` i w bramce kreatora (`wizard-gate-server.ts`).
  */
-async function readAccess(salonId: string): Promise<SalonAccess> {
+export async function readSalonWriteAccess(salonId: string): Promise<SalonAccess> {
   try {
     return await getSalonAccess(salonId);
   } catch (error) {
@@ -54,7 +56,7 @@ export async function requireWritableSalon(
   salonId: string,
   audience: SalonWriteAudience = "staff"
 ): Promise<NextResponse<SalonReadOnlyBody> | null> {
-  const access = await readAccess(salonId);
+  const access = await readSalonWriteAccess(salonId);
   if (access.mode === "full") return null;
 
   logger.info("Salon write refused: read-only access", { salonId, state: access.state, audience });
@@ -85,5 +87,5 @@ export async function salonFullAccessEndedAt(salonId: string): Promise<Date | nu
  * odmowę przy zapisie i tak daje `requireWritableSalon`.
  */
 export async function isOnlineBookingOpen(salonId: string): Promise<boolean> {
-  return (await readAccess(salonId)).mode === "full";
+  return (await readSalonWriteAccess(salonId)).mode === "full";
 }

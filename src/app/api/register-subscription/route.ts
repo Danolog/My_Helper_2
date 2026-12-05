@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { registerSubscriptionSchema, validateBody } from "@/lib/api-validation";
+import { parseBody, registerSubscriptionSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE, salonGateDenial } from "@/lib/beta-access";
 import { TRIAL_DAYS } from "@/lib/constants";
@@ -14,6 +14,7 @@ import {
   type LegalAcceptanceInput,
 } from "@/lib/legal/acceptance";
 import { logger } from "@/lib/logger";
+import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { isSalonSlugConflict, slugFromSalonName } from "@/lib/salon-slug";
 import { subscriptionPlans, salonSlugHistory, salonSubscriptions, salons } from "@/lib/schema";
 import { pickFreeSalonSlug } from "@/lib/server/system";
@@ -61,13 +62,19 @@ function alreadySubscribed() {
 /**
  * POST /api/register-subscription
  *
- * Start triala dla salonu ZALOGOWANEGO konta. Woła ją CreateSalonPrompt w
+ * Start triala dla salonu ZALOGOWANEGO konta. Woła ją SalonSetupScreen w
  * panelu, gdy zalogowane konto nie ma salonu. Formularz rejestracji
  * (use-registration.ts) trasy nie woła: rejestracja zakłada samo konto.
  *
- * Body: { planSlug, salonName, email?: string, termsVersion?, dpaVersion?, acceptanceSource? }
- * — planSlug to element PLANS_ON_SALE
- * z @/lib/plan-catalog, inna wartość → 400 z walidacji. `salonName` (po
+ * Body: { salonName, industryType?, phone?, address?, planSlug?, email?: string,
+ * termsVersion?, dpaVersion?, acceptanceSource? }
+ * — plan okresu próbnego ustawia SERWER: zawsze SOLD_PLAN_SLUG z
+ * @/lib/plan-catalog (spec kreatora 1.1, B1). `planSlug` jest opcjonalny
+ * i ignorowany (stara karta przeglądarki); spoza PLANS_ON_SALE → 400 z
+ * walidacji jak dotąd, ale "pro" nie daje Pro. Branża, telefon i adres
+ * (ekran 1 kreatora, C2) trafiają do tego samego INSERT salons w transakcji —
+ * bez stanu pośredniego „salon jest, telefonu nie ma”; istniejący salon konta
+ * (druga karta, 409) nie jest nadpisywany. `salonName` (po
  * przycięciu 2–80 znaków) to nazwa nowego salonu i źródło jego adresu
  * `/s/<slug>`; brak albo zła wartość → 400 z polskim komunikatem. Imię i
  * nazwisko konta nie trafia ani do nazwy, ani do adresu salonu. `email` jest
@@ -122,8 +129,9 @@ export async function POST(request: NextRequest) {
     }
 
     const rawBody = await request.json();
-    const validationError = validateBody(registerSubscriptionSchema, rawBody);
-    if (validationError) {
+    const parsed = parseBody(registerSubscriptionSchema, rawBody);
+    if (!parsed.ok) {
+      const validationError = parsed.error;
       // Błąd nazwy salonu widzi właściciel w oknie zakładania salonu, więc
       // zamiast ogólnego „Validation failed” idzie polski komunikat pola.
       const salonNameError = validationError.details.salonName;
@@ -132,10 +140,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const { planSlug, salonName, termsVersion, dpaVersion, acceptanceSource } = rawBody as {
-      planSlug: string;
-      salonName: string;
-    } & LegalAcceptanceInput;
+    // `planSlug` z treści celowo pominięty: plan okresu próbnego ustawia serwer.
+    const { salonName, industryType, phone, address, termsVersion, dpaVersion, acceptanceSource } =
+      parsed.data satisfies LegalAcceptanceInput;
     const account = authResult.user;
 
     // Akceptacja regulaminu i DPA przed jakimkolwiek zapytaniem: bez niej salon nie
@@ -148,11 +155,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(legal.body, { status: 400 });
     }
 
-    // Find the subscription plan (only plans offered for sale)
+    // Plan okresu próbnego wyłącznie z serwera (SOLD_PLAN_SLUG), tylko aktywny.
     const [plan] = await db
       .select()
       .from(subscriptionPlans)
-      .where(and(eq(subscriptionPlans.slug, planSlug), eq(subscriptionPlans.isActive, true)))
+      .where(and(eq(subscriptionPlans.slug, SOLD_PLAN_SLUG), eq(subscriptionPlans.isActive, true)))
       .limit(1);
 
     if (!plan) {
@@ -162,8 +169,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Walidacja sprawdziła nazwę po przycięciu; zapisujemy tę samą, przyciętą postać.
-    const name = salonName.trim();
+    // Walidacja zwraca nazwę, telefon i adres po przycięciu (puste → null).
+    const name = salonName;
     let result: { exists: true } | { salonId: string; subscription: SubscriptionRow };
     try {
       result = await withSlugConflictRetry(async () => {
@@ -198,6 +205,10 @@ export async function POST(request: NextRequest) {
                 // wpisuje kontakt sam w ustawieniach salonu.
                 ownerId: account.id,
                 slug,
+                // Ekran 1 kreatora: w tym samym wierszu co nazwa (C2).
+                phone: phone ?? null,
+                address: address ?? null,
+                industryType: industryType ?? null,
               })
               .returning({ id: salons.id });
             if (!newSalon) throw new Error("Register subscription: salon insert returned no row");

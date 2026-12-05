@@ -34,13 +34,14 @@ export const PLANS_FETCH_ERROR =
 /**
  * Rejestracja właściciela zakłada tylko konto. Salon, z nazwą, planem oraz
  * akceptacją regulaminu i umowy powierzenia, powstaje w oknie zakładania salonu
- * w panelu (CreateSalonPrompt). Tam konto ma już sesję z potwierdzonym e-mailem,
+ * w panelu (ekran 1 kreatora, SalonSetupScreen). Tam konto ma już sesję z potwierdzonym e-mailem,
  * a regulamin (pkt 6.3) i umowa powierzenia (§ 1 ust. 4) mówią, że umowę z salonem
  * zawieramy przy zakładaniu salonu. Każdy dokument akceptuje się więc raz,
  * w miejscu, gdzie powstaje dowód akceptacji (`legal_acceptances`).
  *
- * Plan wybrany tutaj trafia do okna zakładania salonu w adresie panelu
- * (`dashboardPathWithPlan`), więc właściciel nie wybiera go drugi raz.
+ * Plan wybrany tutaj trafia jeszcze do adresu panelu (`dashboardPathWithPlan`),
+ * ale ekran 1 kreatora go nie czyta: plan okresu próbnego ustawia serwer
+ * (spec kreatora 1.1, B1). Krok wyboru planu znika z rejestracji osobno.
  *
  * @param legalForm dokumenty do zaakceptowania przy zakładaniu salonu; domyślnie
  * stan z rejestru dokumentów (przed publikacją `null`). Formularz pokazuje tylko

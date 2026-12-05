@@ -2,15 +2,18 @@
  * Layout panelu (`src/app/dashboard/layout.tsx`) a konto bez salonu.
  *
  * Konto bez salonu i bez aktywnego powiązania pracownika (`allowed: false`
- * z `requireDashboardAccess`) widzi wyłącznie zakładanie salonu: bez paska
+ * z `requireDashboardAccess`) widzi wyłącznie ekran 1 kreatora 4.0
+ * (`SalonSetupScreen`, zakładanie salonu): bez paska
  * bocznego, bez nawigacji i bez treści podstrony (`children`), niezależnie
  * od tego, czy to `/dashboard`, czy dowolna podstrona `/dashboard/*` — layout
  * jest wspólny. Do tego link „Jestem klientem” do portalu klienta
  * (`clientHomePath()`).
  *
  * Właściciel i pracownik z aktywnym powiązaniem (`allowed: true`) widzą panel
- * jak dotychczas. Atrapy: sesja, kontekst salonu, moduły i komponenty
- * nawigacji panelu (renderują znaczniki zamiast prawdziwego UI).
+ * jak dotychczas — poza kreatorem `/dashboard/start`, który dostaje samą
+ * treść bez nawigacji panelu (D3, `DashboardChrome`). Atrapy: sesja,
+ * kontekst salonu, moduły, ścieżka (`usePathname`) i komponenty nawigacji
+ * panelu (renderują znaczniki zamiast prawdziwego UI).
  */
 import type { ReactElement, ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -26,14 +29,15 @@ const mocks = vi.hoisted(() => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
   promptProps: vi.fn(),
+  pathname: "/dashboard",
 }));
 
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect, usePathname: () => mocks.pathname }));
 vi.mock("@/lib/session", () => ({ requireDashboardAccess: mocks.requireDashboardAccess }));
 vi.mock("@/lib/salon-context", () => ({ getSalonContext: mocks.getSalonContext }));
 vi.mock("@/lib/server/modules", () => ({ getSalonModules: mocks.getSalonModules }));
-vi.mock("@/components/dashboard/create-salon-prompt", () => ({
-  CreateSalonPrompt: (props: Record<string, unknown>) => {
+vi.mock("@/components/onboarding/salon-setup-screen", () => ({
+  SalonSetupScreen: (props: Record<string, unknown>) => {
     mocks.promptProps(props);
     return <div data-testid="create-salon-prompt" />;
   },
@@ -71,6 +75,7 @@ async function renderLayout(subpage: string) {
 }
 
 beforeEach(() => {
+  mocks.pathname = "/dashboard";
   mocks.getSalonContext.mockResolvedValue(null);
   mocks.getSalonModules.mockResolvedValue({});
 });
@@ -78,6 +83,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("konto bez salonu (allowed: false)", () => {
@@ -114,14 +120,33 @@ describe("konto bez salonu (allowed: false)", () => {
     );
   });
 
-  it("do komponentu klienckiego nie trafia nic z sesji (ani token, ani imię, ani e-mail), tylko stan wyłącznika AI", async () => {
+  it("do komponentu klienckiego nie trafia nic z sesji (ani token, ani imię, ani e-mail), tylko stan flagi kreatora", async () => {
     await renderLayout("/dashboard");
 
     expect(mocks.promptProps).toHaveBeenCalledTimes(1);
     expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({
-      // AI_IN_PLAN nie jest ustawione w testach: wyłącznik zamknięty.
-      aiInPlanOpen: false,
+      // ONBOARDING_WIZARD nie jest ustawione w testach: flaga wyłączona.
+      wizardOn: false,
     });
+  });
+
+  it.each([
+    ["on", true],
+    ["On", false],
+    ["true", false],
+  ])("ONBOARDING_WIZARD=%s → wizardOn %s (tylko dokładnie „on”)", async (value, expected) => {
+    vi.stubEnv("ONBOARDING_WIZARD", value);
+    await renderLayout("/dashboard");
+
+    expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({ wizardOn: expected });
+  });
+
+  it("kreator otwarty ręcznie bez salonu: też tylko ekran 1, bez podstrony", async () => {
+    mocks.pathname = "/dashboard/start";
+    await renderLayout("/dashboard/start");
+
+    expect(screen.getByTestId("create-salon-prompt")).toBeInTheDocument();
+    expect(screen.queryByTestId("subpage")).toBeNull();
   });
 
   it("nie pyta o kontekst salonu ani o moduły", async () => {
@@ -185,4 +210,49 @@ describe("salon demonstracyjny w panelu", () => {
 
     expect(screen.queryByTestId("demo-salon-banner")).toBeNull();
   });
+});
+
+describe("kreator /dashboard/start (DashboardChrome, D3)", () => {
+  beforeEach(() => {
+    mocks.requireDashboardAccess.mockResolvedValue({ session: SESSION, allowed: true, role: "owner" });
+    mocks.getSalonContext.mockResolvedValue({ salonId: "salon-1", role: "owner" });
+  });
+
+  it.each(["/dashboard/start", "/dashboard/start/uslugi"])(
+    "%s: treść bez paska bocznego, nagłówka, okruszków, dolnej nawigacji i palety",
+    async (path) => {
+      mocks.pathname = path;
+      await renderLayout(path);
+
+      expect(screen.getByTestId("subpage")).toHaveTextContent(path);
+      expect(screen.queryByTestId("sidebar")).toBeNull();
+      expect(screen.queryByTestId("mobile-header")).toBeNull();
+      expect(screen.queryByTestId("breadcrumbs")).toBeNull();
+      expect(screen.queryByTestId("bottom-nav")).toBeNull();
+      expect(screen.queryByTestId("command-palette")).toBeNull();
+    }
+  );
+
+  it("kreator w salonie demo: bez paska demo (komunikat pokazuje kreator)", async () => {
+    mocks.pathname = "/dashboard/start";
+    mocks.getSalonContext.mockResolvedValue({ salonId: DEMO_SALON_ID, role: "owner" });
+    await renderLayout("/dashboard/start");
+
+    expect(screen.queryByTestId("demo-salon-banner")).toBeNull();
+  });
+
+  it.each(["/dashboard", "/dashboard/clients", "/dashboard/starter"])(
+    "%s: pełna nawigacja panelu",
+    async (path) => {
+      mocks.pathname = path;
+      await renderLayout(path);
+
+      expect(screen.getByTestId("subpage")).toBeInTheDocument();
+      expect(screen.getByTestId("sidebar")).toBeInTheDocument();
+      expect(screen.getByTestId("mobile-header")).toBeInTheDocument();
+      expect(screen.getByTestId("breadcrumbs")).toBeInTheDocument();
+      expect(screen.getByTestId("bottom-nav")).toBeInTheDocument();
+      expect(screen.getByTestId("command-palette")).toBeInTheDocument();
+    }
+  );
 });

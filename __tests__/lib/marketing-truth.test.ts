@@ -87,7 +87,6 @@ const PLAN_OFFER_FILES = [
   "src/app/(site)/pricing/page.tsx",
   "src/app/(site)/pricing/_components/PricingPlans.tsx",
   "src/components/auth/_components/StepPlanSelection.tsx",
-  "src/components/dashboard/create-salon-prompt.tsx",
   "src/components/subscription/pro-plan-gate.tsx",
   ...readdirSync(join(ROOT, SUBSCRIPTION_DIR)).map((f) => `${SUBSCRIPTION_DIR}/${f}`),
 ];
@@ -423,7 +422,6 @@ describe("prawda w marketingu", () => {
       ["scripts/seed-plans.ts", /PLAN_FEATURES\[slug\]|PLAN_FEATURES\.(basic|pro)/],
       ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bfeaturesWithoutAI\(/],
       ["src/app/(site)/pricing/_components/PricingPlans.tsx", /\bfeaturesWithoutAI\(/],
-      ["src/components/dashboard/create-salon-prompt.tsx", /\bplanHighlights\(/],
       ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
       ["src/components/auth/_components/StepPlanSelection.tsx", /PLAN_SUMMARY\.(basic|pro)/],
       // Korzyści planu Pro na bramce huba AI.
@@ -568,7 +566,7 @@ describe("cena netto na kartach planu", () => {
     },
   };
 
-  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji, w oknie tworzenia salonu i w panelu subskrypcji", () => {
+  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji i w panelu subskrypcji", () => {
     expect(headlineFiles).toEqual(
       expect.arrayContaining([
         join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx"),
@@ -576,7 +574,6 @@ describe("cena netto na kartach planu", () => {
         join("src", "components", "auth", "_components", "StepPlanSelection.tsx"),
         join("src", "components", "auth", "_components", "StepAccountDetails.tsx"),
         join("src", "components", "auth", "_components", "StepConfirmation.tsx"),
-        join("src", "components", "dashboard", "create-salon-prompt.tsx"),
         join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
         join(SUBSCRIPTION_DIR, "trial-notice.tsx"),
         join(SUBSCRIPTION_DIR, "plan-actions.tsx"),

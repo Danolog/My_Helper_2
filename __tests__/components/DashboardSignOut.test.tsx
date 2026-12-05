@@ -11,13 +11,13 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
 import { DashboardBottomNav } from "@/components/dashboard/dashboard-bottom-nav";
 import {
   DashboardMobileHeader,
   DashboardSidebar,
 } from "@/components/dashboard/dashboard-sidebar";
 import { RoleProvider } from "@/components/dashboard/role-provider";
+import { SalonSetupScreen } from "@/components/onboarding/salon-setup-screen";
 
 const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
@@ -31,8 +31,6 @@ vi.mock("@/lib/auth-client", () => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
   useRouter: () => mocks.router,
-  // Panel bez planu z rejestracji w adresie: okno pokazuje wybór planu.
-  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("next/link", () => ({
@@ -115,13 +113,9 @@ describe("panel na telefonie", () => {
   });
 });
 
-describe("konto bez salonu (widok zakładania salonu)", () => {
+describe("konto bez salonu (ekran 1 kreatora — zakładanie salonu)", () => {
   it("ma przycisk „Wyloguj się” prowadzący na /login", async () => {
-    render(
-      <CreateSalonPrompt
-        legalForm={null}
-      />
-    );
+    render(<SalonSetupScreen wizardOn={false} legalForm={null} />);
 
     await expectSignOutToLogin(screen.getByRole("button", { name: LABEL }));
   });

@@ -17,10 +17,12 @@ import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import {
-  SALON_NAME_INVALID_MESSAGE,
-  SALON_NAME_MAX_LENGTH,
-  SALON_NAME_MIN_LENGTH,
-} from "@/lib/salon-name";
+  SALON_ADDRESS_MAX_LENGTH,
+  SALON_PHONE_INVALID_MESSAGE,
+  SALON_PHONE_MAX_LENGTH,
+} from "@/lib/salon-contact-fields";
+import { SALON_INDUSTRY_INVALID_MESSAGE, SALON_INDUSTRY_TYPES } from "@/lib/salon-industry";
+import { SALON_NAME_INVALID_MESSAGE, isValidSalonName } from "@/lib/salon-name";
 import { SMS_MODES } from "@/lib/salon-phone-sms";
 import { salonSlugProblem, salonSlugProblemMessage } from "@/lib/salon-slug";
 import { isOwnUploadUrl } from "@/lib/upload-url";
@@ -639,16 +641,31 @@ export const updateProductSchema = z.object({
 });
 
 /**
+ * Nazwa salonu: jedna reguła dla zakładania salonu (ekran 1 kreatora,
+ * POST /api/register-subscription) i zmiany danych (PUT /api/salons/[id]) —
+ * `isValidSalonName` z @/lib/salon-name (2–80 znaków po przycięciu; same
+ * spacje = brak nazwy). Wynik przycięty.
+ */
+const salonNameField = z
+  .string({ message: SALON_NAME_INVALID_MESSAGE })
+  .refine(isValidSalonName, SALON_NAME_INVALID_MESSAGE)
+  .transform((name) => name.trim());
+
+/** Branża salonu z jednej listy (@/lib/salon-industry); null = „Inne” / brak. */
+const salonIndustryField = z
+  .enum(SALON_INDUSTRY_TYPES, { message: SALON_INDUSTRY_INVALID_MESSAGE })
+  .nullable()
+  .optional();
+
+/**
  * Schema for PUT /api/salons/[id] — update salon basic data.
  */
 export const updateSalonSchema = z.object({
-  name: z.string().min(1, "Nazwa salonu jest wymagana").max(100, "Nazwa salonu może mieć maksymalnie 100 znaków"),
+  name: salonNameField,
   phone: z.string().max(20).nullable().optional(),
   email: z.string().max(100).nullable().optional(),
   address: z.string().max(200).nullable().optional(),
-  industryType: z.enum(["hair_salon", "beauty_salon", "nails", "barbershop", "spa", "medical"], {
-    message: "Nieprawidlowy typ branzy",
-  }).nullable().optional(),
+  industryType: salonIndustryField,
 });
 
 /**
@@ -1279,17 +1296,49 @@ export const clientWaitingListResponseSchema = z.object({
 // checkLegalAcceptance z @/lib/legal/acceptance.
 const legalVersionField = z.string().min(1).max(64).optional();
 
+/** Pusty napis po przycięciu = brak wartości (null). */
+const blankToNull = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim() ?? "";
+  return trimmed === "" ? null : trimmed;
+};
+
+export { SALON_ADDRESS_MAX_LENGTH, SALON_PHONE_INVALID_MESSAGE, SALON_PHONE_MAX_LENGTH };
+
 export const registerSubscriptionSchema = z.object({
-  planSlug: z.enum(PLANS_ON_SALE, {
-    message: `planSlug musi byc jednym z: ${PLANS_ON_SALE.join(", ")}`,
-  }),
+  // Plan okresu próbnego ustawia serwer (SOLD_PLAN_SLUG, spec kreatora 1.1 B1).
+  // Pole zostaje opcjonalne dla starej karty przeglądarki: kształt sprawdzony,
+  // wartość IGNOROWANA przez trasę — "pro" nie daje Pro.
+  planSlug: z
+    .enum(PLANS_ON_SALE, {
+      message: `planSlug musi byc jednym z: ${PLANS_ON_SALE.join(", ")}`,
+    })
+    .optional(),
   // Nazwa salonu podana przez właściciela: tytuł wizytówki i źródło adresu
   // /s/<slug>. Imię i nazwisko konta nie może tu trafić.
-  salonName: z
-    .string({ message: SALON_NAME_INVALID_MESSAGE })
-    .trim()
-    .min(SALON_NAME_MIN_LENGTH, SALON_NAME_INVALID_MESSAGE)
-    .max(SALON_NAME_MAX_LENGTH, SALON_NAME_INVALID_MESSAGE),
+  salonName: salonNameField,
+  // Ekran 1 kreatora: branża, telefon i adres w tym samym INSERT salons.
+  // Telefon w schemacie opcjonalny (wymagalność pilnuje interfejs), ale
+  // podany musi mieć format @/lib/phone i najwyżej 20 znaków po przycięciu.
+  industryType: salonIndustryField,
+  phone: z
+    .string({ message: SALON_PHONE_INVALID_MESSAGE })
+    .nullable()
+    .optional()
+    .transform(blankToNull)
+    .refine((phone) => phone === null || phone.length <= SALON_PHONE_MAX_LENGTH, {
+      message: `Telefon może mieć najwyżej ${SALON_PHONE_MAX_LENGTH} znaków`,
+    })
+    .refine((phone) => phone === null || normalizePolishPhoneNumber(phone) !== null, {
+      message: SALON_PHONE_INVALID_MESSAGE,
+    }),
+  address: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(blankToNull)
+    .refine((address) => address === null || address.length <= SALON_ADDRESS_MAX_LENGTH, {
+      message: `Adres może mieć najwyżej ${SALON_ADDRESS_MAX_LENGTH} znaków`,
+    }),
   email: z.string().optional(),
   termsVersion: legalVersionField,
   dpaVersion: legalVersionField,

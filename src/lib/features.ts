@@ -375,6 +375,25 @@ export function isAIInPlanOpen(): boolean {
   return process.env.AI_IN_PLAN === AI_IN_PLAN_OPEN_VALUE;
 }
 
+/** Wartość `ONBOARDING_WIZARD`, przy której kreator zakładania salonu działa. */
+export const ONBOARDING_WIZARD_ON_VALUE = "on";
+
+/**
+ * Flaga kreatora 4.0 (`/dashboard/start`, przekierowanie z „Dziś”, przejście
+ * do kreatora po założeniu salonu). Konstrukcja jak `isAIInPlanOpen`:
+ * włączona wyłącznie przy `ONBOARDING_WIZARD` równym dokładnie "on"; brak,
+ * pusta albo inna wartość = wyłączona, czyli zachowanie produkcji sprzed
+ * kreatora. Czytana przy każdym wywołaniu — zmiana zmiennej na usłudze
+ * (vars + wdrożenie, kolejność jak w docs/runbook-ai-in-plan.md) bez zmiany kodu.
+ *
+ * Tylko serwer: interfejs dostaje wynik z layoutu panelu (komponent
+ * serwerowy), nie czyta zmiennej sam. Decyzję o przekierowaniu liczy
+ * `shouldOpenWizard` (`src/lib/onboarding/wizard-gate.ts`).
+ */
+export function isOnboardingWizardOn(): boolean {
+  return process.env.ONBOARDING_WIZARD === ONBOARDING_WIZARD_ON_VALUE;
+}
+
 /**
  * Informacja w Ustawienia → Moduły o funkcjach, których salon mógł używać
  * przed zamrożeniem, i o tym, co dzieje się z jego danymi. Żeby ją zdjąć,
