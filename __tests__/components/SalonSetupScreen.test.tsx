@@ -154,16 +154,92 @@ describe("wygląd", () => {
 describe("słownik tekstów: telefon na wizytówce", () => {
   it("domyślnie i dla Paznokci: „Klientki zobaczą go na wizytówce.”", async () => {
     const { user } = setup();
-    expect(screen.getByText("Klientki zobaczą go na wizytówce.")).toBeInTheDocument();
+    expect(screen.getAllByText("Klientki zobaczą go na wizytówce.")).toHaveLength(2);
     await user.click(screen.getByRole("radio", { name: /^Paznokcie/ }));
-    expect(screen.getByText("Klientki zobaczą go na wizytówce.")).toBeInTheDocument();
+    expect(screen.getAllByText("Klientki zobaczą go na wizytówce.")).toHaveLength(2);
   });
 
   it("Barber: „Klienci zobaczą go na wizytówce.”", async () => {
     const { user } = setup();
     await user.click(screen.getByRole("radio", { name: /^Barber/ }));
-    expect(screen.getByText("Klienci zobaczą go na wizytówce.")).toBeInTheDocument();
+    expect(screen.getAllByText("Klienci zobaczą go na wizytówce.")).toHaveLength(2);
     expect(screen.queryByText("Klientki zobaczą go na wizytówce.")).toBeNull();
+  });
+});
+
+describe("słownik tekstów: adres na wizytówce", () => {
+  it("domyślnie: „Klientki zobaczą go na wizytówce.” pod adresem, podpięte przez aria-describedby", () => {
+    const { address } = setup();
+    const hints = screen.getAllByText("Klientki zobaczą go na wizytówce.");
+    expect(hints).toHaveLength(2); // telefon i adres
+    const addressHint = hints.find((el) => el.id === "salon-setup-address-hint");
+    expect(addressHint).toBeDefined();
+    expect(address()?.getAttribute("aria-describedby")).toContain("salon-setup-address-hint");
+  });
+
+  it("Barber: „Klienci zobaczą go na wizytówce.” przy adresie i telefonie", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("radio", { name: /^Barber/ }));
+    expect(screen.getAllByText("Klienci zobaczą go na wizytówce.")).toHaveLength(2);
+    expect(screen.queryByText("Klientki zobaczą go na wizytówce.")).toBeNull();
+  });
+
+  it("„Nie mam lokalu”: pole adresu i jego podpowiedź znikają", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("checkbox", { name: /Nie mam lokalu/ }));
+    expect(document.getElementById("salon-setup-address-hint")).toBeNull();
+    expect(screen.getAllByText("Klientki zobaczą go na wizytówce.")).toHaveLength(1);
+  });
+});
+
+describe("cele dotyku i fokus pól wyboru (recenzja Mili M1, M2)", () => {
+  const PUBLISHED: LegalDocuments = {
+    ...LEGAL_DOCUMENTS,
+    privacy: { ...LEGAL_DOCUMENTS.privacy, version: "2026-12-03" },
+    terms: { ...LEGAL_DOCUMENTS.terms, version: "2026-12-01" },
+    dpa: { ...LEGAL_DOCUMENTS.dpa, version: "2026-12-02" },
+  };
+  const form = legalAcceptanceForm(true, PUBLISHED);
+
+  it("M1: każdy z trzech wierszy to label min-h-11 na pełną szerokość z kwadratem h-5 w-5", () => {
+    setup({ legalForm: form });
+    for (const name of [/Akceptuję regulamin/, /Akceptuję umowę powierzenia/, /Nie mam lokalu/]) {
+      const input = screen.getByRole("checkbox", { name });
+      const row = input.closest("label");
+      expect(row).not.toBeNull();
+      expect(row).toHaveClass("min-h-11", "w-full");
+      expect(input.nextElementSibling).toHaveClass("h-5", "w-5");
+    }
+  });
+
+  it("M1: stuknięcie w tekst „Akceptuję” zaznacza pole, link nie zaznacza i nadal otwiera nową kartę", async () => {
+    const { user } = setup({ legalForm: form });
+    const terms = screen.getByRole("checkbox", { name: /Akceptuję regulamin/ });
+    await user.click(screen.getAllByText("Akceptuję")[0]!);
+    expect(terms).toBeChecked();
+    const link = screen.getByRole("link", { name: "regulamin" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("M1: stuknięcie w tekst „Nie mam lokalu” zaznacza pole", async () => {
+    const { user } = setup();
+    await user.click(screen.getByText(SETUP_SCREEN_COPY.noPremises));
+    expect(screen.getByRole("checkbox", { name: /Nie mam lokalu/ })).toBeChecked();
+  });
+
+  it("M2: pierścień fokusu na kwadracie pola (peer-focus-visible), pełny kolor", () => {
+    setup({ legalForm: form });
+    const square = screen.getByRole("checkbox", { name: /Akceptuję regulamin/ }).nextElementSibling;
+    expect(square).toHaveClass("peer-focus-visible:ring-[3px]", "peer-focus-visible:ring-primary", "peer-focus-visible:ring-offset-2");
+    expect(square?.className).not.toMatch(/(^|\s)focus-visible:/);
+  });
+
+  it("M2: kafelek branży ma pierścień fokusu w pełnym kolorze z odstępem, bez 20%", () => {
+    setup();
+    const tile = screen.getByRole("radio", { name: /^Paznokcie/ }).closest("label");
+    expect(tile).toHaveClass("has-[:focus-visible]:ring-primary", "has-[:focus-visible]:ring-offset-2");
+    expect(tile?.className).not.toContain("ring-primary/20");
   });
 });
 

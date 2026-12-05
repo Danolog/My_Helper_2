@@ -8,8 +8,9 @@
  * Kolejne ekrany (PR-1b, PR-2) dopisują swoje zdania tutaj, przez
  * `audienceWords`, bez warunków rozsianych po komponentach.
  *
- * Zdania oznaczone „[do akceptacji Mili]” nie mają numeru w aneksie A
- * (komunikaty błędów pól ekranu 1 i licznik nad przyciskiem, Z1).
+ * Zdania oznaczone „zaakceptowane: Mila, recenzja PR #712” nie mają numeru w
+ * aneksie A (komunikaty błędów pól ekranu 1, licznik nad przyciskiem i
+ * podpowiedź przy adresie).
  */
 import type { SalonIndustryType } from "@/lib/salon-industry";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
@@ -80,6 +81,9 @@ export const SETUP_SCREEN_COPY = {
     `${audienceWords(industryType).Nom} zobaczą go na wizytówce.`,
   addressLabel: "Adres (nieobowiązkowy)",
   addressPlaceholder: "ulica, numer, miasto",
+  /** zaakceptowane: Mila, recenzja PR #712 (R-W2b) — adres jest na wizytówce, ten sam wzór co przy telefonie. */
+  addressHint: (industryType: SalonIndustryType | null | undefined) =>
+    `${audienceWords(industryType).Nom} zobaczą go na wizytówce.`,
   noPremises: "Nie mam lokalu — przyjmuję w domu albo dojeżdżam",
   submit: "Zakładam salon",
   submitting: "Zakładam…",
@@ -89,7 +93,7 @@ export const SETUP_SCREEN_COPY = {
   /** 2.8 — brak połączenia (ten sam tekst na wszystkich ekranach). */
   offline: "Brak połączenia. Twoje dane są na ekranie — spróbuj ponownie.",
   clientPortalLink: "Jestem klientem — przejdź do portalu klienta",
-  // [do akceptacji Mili] — komunikaty pól ekranu 1 bez numeru w aneksie A.
+  // zaakceptowane: Mila, recenzja PR #712 — komunikaty pól ekranu 1 bez numeru w aneksie A.
   industryRequired: "Wybierz, czym się zajmujesz.",
   phoneRequired: "Podaj telefon salonu.",
   /** 404 (plan nieaktywny), 500 i inne nieznane odpowiedzi — z kontaktem. */
@@ -105,7 +109,7 @@ function fieldsWord(count: number): string {
   return "pól";
 }
 
-/** [do akceptacji Mili] Licznik błędów nad przyciskiem ekranu 1 (Z1, `role="status"`). */
+/** zaakceptowane: Mila, recenzja PR #712. Licznik błędów nad przyciskiem ekranu 1 (Z1, `role="status"`). */
 export function setupErrorCounter(count: number): string {
   return `Popraw ${count} ${fieldsWord(count)}, żeby założyć salon.`;
 }

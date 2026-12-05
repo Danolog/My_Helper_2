@@ -234,6 +234,7 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
 
   const phoneHintId = `${ID}-phone-hint`;
   const nameHintId = `${ID}-name-hint`;
+  const addressHintId = `${ID}-address-hint`;
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-120 flex-col">
@@ -293,7 +294,7 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
                     key={value}
                     className={cn(
                       "relative flex min-h-13 cursor-pointer items-center justify-center gap-2 rounded-lg border-[1.5px] border-field px-3 text-base font-medium",
-                      "has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-primary/20",
+                      "has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
                       checked && "border-2 border-primary bg-primary/10",
                       errors.industryType && !checked && "border-2 border-destructive",
                       last && "col-span-2"
@@ -362,13 +363,20 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
                   autoComplete="street-address"
                   maxLength={SALON_ADDRESS_MAX_LENGTH}
                   aria-invalid={errors.address ? true : undefined}
-                  aria-describedby={errors.address ? `${ID}-address-error` : undefined}
+                  aria-describedby={errors.address ? `${ID}-address-error ${addressHintId}` : addressHintId}
                   className={cn(errors.address && "border-2")}
                 />
                 <FieldError id={`${ID}-address-error`} message={errors.address} />
+                <p id={addressHintId} className="text-sm text-muted-foreground">
+                  {SETUP_SCREEN_COPY.addressHint(industry)}
+                </p>
               </div>
             )}
-            <div className="flex min-h-11 items-center gap-3">
+            {/* Cały wiersz jest etykietą: cel dotyku ≥ 44 px, pełna szerokość. */}
+            <label
+              htmlFor={`${ID}-no-premises`}
+              className="flex min-h-11 w-full cursor-pointer items-center gap-3 text-sm leading-snug"
+            >
               <Checkbox
                 id={`${ID}-no-premises`}
                 checked={noPremises}
@@ -376,11 +384,10 @@ export function SalonSetupScreen({ wizardOn, legalForm = legalAcceptanceForm() }
                   setNoPremises(checked);
                   clearServerError("address");
                 }}
+                className="h-5 w-5"
               />
-              <label htmlFor={`${ID}-no-premises`} className="text-sm leading-snug">
-                {SETUP_SCREEN_COPY.noPremises}
-              </label>
-            </div>
+              <span>{SETUP_SCREEN_COPY.noPremises}</span>
+            </label>
           </div>
 
           <div className="space-y-2">

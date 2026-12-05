@@ -40,6 +40,9 @@ describe("„klientki” / „klienci” zależnie od branży (Z2)", () => {
   it("podpowiedź telefonu (1.5) idzie przez słownik", () => {
     expect(SETUP_SCREEN_COPY.phoneHint("barbershop")).toBe("Klienci zobaczą go na wizytówce.");
     expect(SETUP_SCREEN_COPY.phoneHint("nails")).toBe("Klientki zobaczą go na wizytówce.");
+    expect(SETUP_SCREEN_COPY.addressHint("barbershop")).toBe("Klienci zobaczą go na wizytówce.");
+    expect(SETUP_SCREEN_COPY.addressHint("nails")).toBe("Klientki zobaczą go na wizytówce.");
+    expect(SETUP_SCREEN_COPY.addressHint(undefined)).toBe("Klientki zobaczą go na wizytówce.");
   });
 });
 
