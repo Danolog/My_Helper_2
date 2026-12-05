@@ -413,6 +413,25 @@ export function isFreeToolsOn(): boolean {
   return process.env.FREE_TOOLS === FREE_TOOLS_ON_VALUE;
 }
 
+/** Wartość `SLOT_ANNOUNCEMENTS`, przy której okienka są widoczne. */
+export const SLOT_ANNOUNCEMENTS_ON_VALUE = "on";
+
+/**
+ * Flaga okienek: ekran „Ogłoś okienko” w panelu (`/dashboard/okienka`,
+ * grafika wolnego terminu do relacji) i pasek „Wolne dziś i jutro” na stronie
+ * salonu i rezerwacji. Konstrukcja jak `isFreeToolsOn`: włączona wyłącznie
+ * przy `SLOT_ANNOUNCEMENTS` równym dokładnie "on"; brak, pusta albo inna
+ * wartość = wyłączona — przycisk i pasek niewidoczne, a trasy okienek
+ * (`/api/slot-announcements`, `/api/salons/[id]/free-slots`) odpowiadają 404.
+ * Czytana przy każdym wywołaniu — zmiana zmiennej na usłudze bez zmiany kodu.
+ *
+ * Tylko serwer: pasek w przeglądarce dowiaduje się o fladze z odpowiedzi
+ * trasy (404 = brak paska), panel — z komponentu serwerowego strony.
+ */
+export function isSlotAnnouncementsOn(): boolean {
+  return process.env.SLOT_ANNOUNCEMENTS === SLOT_ANNOUNCEMENTS_ON_VALUE;
+}
+
 /**
  * Informacja w Ustawienia → Moduły o funkcjach, których salon mógł używać
  * przed zamrożeniem, i o tym, co dzieje się z jego danymi. Żeby ją zdjąć,

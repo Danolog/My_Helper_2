@@ -169,6 +169,11 @@
       "required": false,
       "note": "Darmowe narzędzia bez konta (lib/features.isFreeToolsOn): /narzedzia/kalkulator-pustych-terminow i /narzedzia/generator-cennika. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = strony odpowiadają 404. Włączenie dopiero po rozdziale o narzędziach w regulaminie i polityce prywatności (vars, potem wdrożenie)."
     },
+    "SLOT_ANNOUNCEMENTS": {
+      "class": "var",
+      "required": false,
+      "note": "Okienka (lib/features.isSlotAnnouncementsOn): ekran „Ogłoś okienko” w panelu (/dashboard/okienka, grafika wolnego terminu) i pasek „Wolne dziś i jutro” na stronie salonu i rezerwacji. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = przycisk i pasek niewidoczne, /api/slot-announcements i /api/salons/[id]/free-slots odpowiadają 404."
+    },
     "ONBOARDING_WIZARD": {
       "class": "var",
       "required": false,

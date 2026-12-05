@@ -2,11 +2,13 @@
 
 import { useParams } from "next/navigation";
 import { BookingConfirmation } from "@/components/booking/booking-confirmation";
+import { FreeSlotsBar } from "@/components/slot-announcements/free-slots-bar";
 import { BookingHeader } from "./_components/booking-header";
 import { BookingLoading } from "./_components/booking-loading";
 import { BookingNotFound } from "./_components/booking-not-found";
-import { BookingUnavailable } from "./_components/booking-unavailable";
 import { BookingSteps } from "./_components/booking-steps";
+import { BookingUnavailable } from "./_components/booking-unavailable";
+import { RequestedSlotNotice } from "./_components/requested-slot-notice";
 import { VisitLinkNotice } from "./_components/visit-link-notice";
 import { useBookingData } from "./_hooks/use-booking-data";
 
@@ -38,6 +40,8 @@ export default function ClientBookingPage() {
     blikInstructions,
     visitLink,
     isLoggedIn,
+    requestedSlotTaken,
+    applySlotRequest,
   } = booking;
 
   // -------------------------------------------------------------------------
@@ -113,6 +117,9 @@ export default function ClientBookingPage() {
         canShowSummaryStep={derived.canShowSummaryStep}
         bookingSuccess={bookingSuccess}
       />
+
+      <FreeSlotsBar salonId={salonId} onPick={applySlotRequest} />
+      {requestedSlotTaken && <RequestedSlotNotice slot={requestedSlotTaken} />}
 
       <BookingSteps
         salon={salon}

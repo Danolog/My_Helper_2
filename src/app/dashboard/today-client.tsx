@@ -21,6 +21,7 @@ import type { DashboardStats, UserSalon } from "@/components/dashboard/dashboard
 import { SalonProfileBanner } from "@/components/dashboard/salon-profile-banner";
 import { PageShell } from "@/components/layout/page-shell";
 import { PageSkeleton } from "@/components/skeletons";
+import { SlotAnnouncementCta } from "@/components/slot-announcements/slot-announcement-cta";
 import { Skeleton } from "@/components/ui/skeleton";
 import { markFirstStepsDone, useSalonSetup } from "@/hooks/use-salon-setup";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -59,8 +60,16 @@ const SalonSetupScreen = dynamic(
 /**
  * Treść ekranu „Dziś”. `wizardOn` (flaga `ONBOARDING_WIZARD` z serwera,
  * `page.tsx`) dostaje tylko ekran 1, gdy `/api/salons/mine` nie zwróci salonu.
+ * `slotAnnouncementsOn` (flaga `SLOT_ANNOUNCEMENTS`) pokazuje wejście do
+ * „Ogłoś okienko”.
  */
-export default function TodayClient({ wizardOn = false }: { wizardOn?: boolean }) {
+export default function TodayClient({
+  wizardOn = false,
+  slotAnnouncementsOn = false,
+}: {
+  wizardOn?: boolean;
+  slotAnnouncementsOn?: boolean;
+}) {
   const { data: session, isPending } = useSession();
   const { aiTier, readOnly, loading: planLoading } = useSubscription();
   const [salon, setSalon] = useState<UserSalon | null>(null);
@@ -204,6 +213,8 @@ export default function TodayClient({ wizardOn = false }: { wizardOn?: boolean }
       <DashboardTrialBanner />
 
       <SalonProfileBanner salon={salon} />
+
+      {slotAnnouncementsOn && salon && <SlotAnnouncementCta />}
 
       {staffView ? (
         <DashboardStaffToday />

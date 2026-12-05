@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageSkeleton } from "@/components/skeletons";
+import { FreeSlotsBar } from "@/components/slot-announcements/free-slots-bar";
 import { Button } from "@/components/ui/button";
 import { isModuleFrozen } from "@/lib/features";
 import {
@@ -108,6 +109,13 @@ export default function SalonProfilePage() {
           favoriteLoading={favoriteLoading}
           onToggleFavorite={toggleFavorite}
         />
+
+        {/* Pasek okienek: bez wolnych godzin albo przy wyłączonej fladze nic nie renderuje. */}
+        {salon.onlineBookingOpen !== false && (
+          <div className="mt-6 px-4 sm:px-0">
+            <FreeSlotsBar salonId={salonId} />
+          </div>
+        )}
 
         <div className="mt-8 grid gap-10 px-4 sm:px-0 md:grid-cols-[minmax(0,1fr)_340px] md:items-start">
           <div className="min-w-0 space-y-10">

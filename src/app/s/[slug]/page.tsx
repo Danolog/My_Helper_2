@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { BOOKING_SOURCE_PARAM, parseBookingSource, withBookingSource } from "@/lib/booking-source";
 import { findPublicSalonIdBySlug } from "@/lib/server/system";
+import { parseSlotRequest, slotBookingPath } from "@/lib/slot-announcements/slot-link";
 
 /**
  * Krótki adres salonu `/s/<slug>` — link i przycisk „Zarezerwuj”
@@ -26,6 +27,11 @@ import { findPublicSalonIdBySlug } from "@/lib/server/system";
  * Źródło rezerwacji (`?zrodlo=instagram`) przechodzi przez przekierowanie
  * w adresie, tylko wartość z listy (`src/lib/booking-source.ts`); każdy inny
  * parametr zostaje odrzucony.
+ *
+ * Link z grafiki okienka (`?termin=2026-12-06T14:00`, opcjonalnie `usluga`
+ * i `pracownik`) prowadzi prosto do formularza rezerwacji z zaznaczonym
+ * terminem (`src/lib/slot-announcements/slot-link.ts`). Termin w złym formacie
+ * jest pomijany — wtedy zwykła strona salonu.
  */
 export const dynamic = "force-dynamic";
 
@@ -39,6 +45,9 @@ export default async function SalonShortLinkPage({
   const { slug } = await params;
   const salonId = await findPublicSalonIdBySlug(slug);
   if (!salonId) notFound();
-  const source = parseBookingSource((await searchParams)[BOOKING_SOURCE_PARAM]);
+  const query = await searchParams;
+  const source = parseBookingSource(query[BOOKING_SOURCE_PARAM]);
+  const slot = parseSlotRequest((name) => query[name]);
+  if (slot) redirect(slotBookingPath(salonId, slot, source));
   redirect(withBookingSource(`/salons/${salonId}`, source));
 }

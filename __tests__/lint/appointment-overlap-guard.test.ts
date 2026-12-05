@@ -6,11 +6,14 @@
  * Reguły:
  *  1. Miejsca kolizji wizyt (POST/PUT wizyty, pakiet, zadatek, lista
  *     oczekujących) importują i wołają `appointmentConflictWhere`;
- *     available-slots woła `rangesOverlap`.
+ *     wolne godziny liczy `@/lib/day-slots` przez `rangesOverlap`, a woła
+ *     go available-slots (`buildDaySlots`) i odczyt okienek
+ *     (`computeFreeDays` z `@/lib/slot-announcements/free-slots`).
  *  2. W tych plikach żadnego własnego porównania `lt/lte/gt/gte` na
  *     `appointments.startTime/endTime` ani `timeBlocks.startTime/endTime`
  *     (blokady idą przez `overlapsRange`). Wyjątek: filtr zakresu dat listy
- *     GET /api/appointments, pobranie dnia w available-slots, warunek wyboru
+ *     GET /api/appointments, pobranie dnia w available-slots, pobranie dni
+ *     okienek (`src/lib/server/free-slots.ts`), warunek wyboru
  *     powiązanej wizyty na liście oczekujących i zawężenie skanu liczników
  *     dziennego limitu rezerwacji z zadatkiem BLIK (to nie kolizje).
  *  3. W całym `src/app/api/**` i `src/lib/**` żadnego `gte(appointments.endTime`
@@ -34,6 +37,14 @@ const CONFLICT_FILES = [
   "src/lib/waiting-list.ts",
 ];
 const SLOTS_FILE = "src/app/api/available-slots/route.ts";
+/** Jedyne miejsce liczenia wolnych godzin dnia (siatka, przeszłość, kolizje). */
+const DAY_SLOTS_MODULE = "src/lib/day-slots.ts";
+/** Wolne godziny salonu w kilku dniach (okienka) — na `buildDaySlots`. */
+const FREE_SLOTS_MODULE = "src/lib/slot-announcements/free-slots.ts";
+/** Odczyt danych okienek z bazy — liczy przez `computeFreeDays`. */
+const FREE_SLOTS_READER = "src/lib/server/free-slots.ts";
+const DAY_SLOTS_IMPORT = /from\s+["']@\/lib\/day-slots["']/;
+const FREE_SLOTS_IMPORT = /from\s+["']@\/lib\/slot-announcements\/free-slots["']/;
 
 /** Dozwolone porównania czasu w plikach z reguły 2 (filtry zakresu, nie kolizje). */
 const ALLOWED: Record<string, string[]> = {
@@ -48,6 +59,14 @@ const ALLOWED: Record<string, string[]> = {
     "lt(appointments.startTime, dayEnd)",
     "lt(timeBlocks.startTime, dayEnd)",
     "gte(timeBlocks.endTime, dayStart)",
+  ],
+  // Pobranie wizyt i nieobecności z kilku dni okienek (to nie kolizje —
+  // kolizje liczy potem `buildDaySlots`).
+  [FREE_SLOTS_READER]: [
+    "lt(appointments.startTime, rangeEnd)",
+    "gt(appointments.endTime, rangeStart)",
+    "lt(timeBlocks.startTime, rangeEnd)",
+    "gte(timeBlocks.endTime, rangeStart)",
   ],
   // Wybór i przeniesienie powiązanej wizyty przy przyjęciu oferty: tylko wizyta
   // późniejsza niż oferowany termin i jeszcze nierozpoczęta (to nie kolizja).
@@ -73,14 +92,24 @@ export function findOverlapViolations(files: Record<string, string>): string[] {
     if (file === MODULE) continue;
     const isConflict = CONFLICT_FILES.includes(file);
     const isSlots = file === SLOTS_FILE;
+    const isFreeSlotsReader = file === FREE_SLOTS_READER;
 
     if (isConflict && (!IMPORT.test(src) || !/\bappointmentConflictWhere\(/.test(src))) {
       out.push(`${file}: kolizja wizyt nie idzie przez appointmentConflictWhere`);
     }
-    if (isSlots && (!IMPORT.test(src) || !/\brangesOverlap\(/.test(src))) {
+    if (isSlots && (!DAY_SLOTS_IMPORT.test(src) || !/\bbuildDaySlots\(/.test(src))) {
+      out.push(`${file}: sloty nie idą przez buildDaySlots`);
+    }
+    if (file === DAY_SLOTS_MODULE && (!IMPORT.test(src) || !/\brangesOverlap\(/.test(src))) {
       out.push(`${file}: sloty nie liczą kolizji przez rangesOverlap`);
     }
-    if (isConflict || isSlots) {
+    if (file === FREE_SLOTS_MODULE && (!DAY_SLOTS_IMPORT.test(src) || !/\bbuildDaySlots\(/.test(src))) {
+      out.push(`${file}: okienka nie idą przez buildDaySlots`);
+    }
+    if (isFreeSlotsReader && (!FREE_SLOTS_IMPORT.test(src) || !/\bcomputeFreeDays\(/.test(src))) {
+      out.push(`${file}: okienka nie idą przez computeFreeDays`);
+    }
+    if (isConflict || isSlots || isFreeSlotsReader) {
       const allowed = (ALLOWED[file] ?? []).map(normalize);
       for (const m of src.matchAll(COMPARISON)) {
         const text = normalize(m[0]);
@@ -112,7 +141,7 @@ describe("#165 strażnik: kolizje tylko przez @/lib/appointment-overlap", () => 
   const sources = readSources();
 
   it("lista miejsc kolizji istnieje w repo (strażnik nie sprawdza pustki)", () => {
-    for (const f of [...CONFLICT_FILES, SLOTS_FILE, MODULE]) expect(Object.keys(sources)).toContain(f);
+    for (const f of [...CONFLICT_FILES, SLOTS_FILE, DAY_SLOTS_MODULE, FREE_SLOTS_MODULE, FREE_SLOTS_READER, MODULE]) expect(Object.keys(sources)).toContain(f);
   });
 
   it("repo: zero naruszeń", () => {
@@ -175,9 +204,24 @@ describe("#165 strażnik — test kontrolny (podrzucone naruszenia są łapane)"
     expect(v.some((x) => x.includes("waiting-list.ts: kolizja wizyt nie idzie"))).toBe(true);
   });
 
-  it("available-slots porównuje w pamięci po swojemu", () => {
-    const v = plant(SLOTS_FILE, "rangesOverlap(slotStart, slotEnd, range.start, range.end)", "slotStart <= range.end && slotEnd >= range.start");
+  it("wolne godziny dnia porównywane w pamięci po swojemu", () => {
+    const v = plant(DAY_SLOTS_MODULE, "rangesOverlap(slotStart, slotEnd, range.start, range.end)", "slotStart <= range.end && slotEnd >= range.start");
     expect(v.some((x) => x.includes("rangesOverlap"))).toBe(true);
+  });
+
+  it("available-slots liczy sloty bez buildDaySlots", () => {
+    const v = plant(SLOTS_FILE, "buildDaySlots({", "ownSlots({");
+    expect(v.some((x) => x.includes("buildDaySlots"))).toBe(true);
+  });
+
+  it("okienka liczą godziny bez buildDaySlots", () => {
+    const v = plant(FREE_SLOTS_MODULE, "buildDaySlots({", "ownSlots({");
+    expect(v.some((x) => x.includes("okienka nie idą przez buildDaySlots"))).toBe(true);
+  });
+
+  it("odczyt okienek z własnym porównaniem czasu", () => {
+    const v = plant(FREE_SLOTS_READER, "gt(appointments.endTime, rangeStart)", "gt(appointments.endTime, now)");
+    expect(v.some((x) => x.includes("własne porównanie czasu gt(appointments.endTime, now)"))).toBe(true);
   });
 
   it("wieloliniowe porównanie też jest łapane", () => {
