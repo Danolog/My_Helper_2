@@ -402,6 +402,14 @@ describe("akceptacja regulaminu i umowy powierzenia", () => {
     expect(sentBody()).not.toHaveProperty("acceptanceSource");
   });
 
+  it("odnośniki do dokumentów: regulamin → /terms, umowa powierzenia → /dpa", () => {
+    setup({ legalForm: form });
+    expect(screen.getByRole("link", { name: "regulamin" })).toHaveAttribute("href", "/terms");
+    expect(
+      screen.getByRole("link", { name: "umowę powierzenia przetwarzania danych (DPA)" }),
+    ).toHaveAttribute("href", "/dpa");
+  });
+
   it("bez zaznaczenia: błąd akceptacji, fokus na regulaminie, nic nie wysłane", async () => {
     const { user, submit } = setup({ legalForm: form });
     await fillValid(user);
