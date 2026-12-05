@@ -34,7 +34,7 @@ import {
   type PasteDraft,
 } from "./ImportInputStep";
 import { ImportPreviewStep, classifyDraft, sendableRows } from "./ImportPreviewStep";
-import { ImportResultStep } from "./ImportResultStep";
+import { ImportResultStep, isInviteKitShown } from "./ImportResultStep";
 import { ImportSourceStep } from "./ImportSourceStep";
 import { importStepPosition } from "./ImportStepCounter";
 
@@ -98,6 +98,7 @@ export function ClientImportFlow({
   onRetryDpa,
   onReady,
   onImportChanged,
+  onInviteShownChange,
 }: {
   dpaStatus: ImportDpaStatus;
   /** Klucze kartoteki z `GET …/import/keys` (duplikaty w podglądzie); null = pusta. */
@@ -107,6 +108,12 @@ export function ClientImportFlow({
   onReady?: (draft: ImportDraft) => void;
   /** Zapis albo cofnięcie paczki (np. odświeżenie historii importów). */
   onImportChanged?: () => void;
+  /**
+   * Czy krok 6 pokazuje sekcję „Zaproś klientki” — strona importu chowa wtedy
+   * swoją zwiniętą sekcję zaproszeń (jeden kod QR na ekranie). Wołane przy
+   * każdej zmianie, także `false` po wyjściu z kroku 6.
+   */
+  onInviteShownChange?: (shown: boolean) => void;
 }) {
   const [state, setState] = useState<FlowState>({ step: "source" });
   const [file, setFile] = useState<File | null>(null);
@@ -130,6 +137,12 @@ export function ClientImportFlow({
       heading.focus();
     }
   }, [state.step]);
+
+  // Osobny efekt od fokusu: tamten pomija pierwszy render, ten nie.
+  const inviteShown = state.step === "result" && isInviteKitShown(state.result);
+  useEffect(() => {
+    onInviteShownChange?.(inviteShown);
+  }, [inviteShown, onInviteShownChange]);
 
   function finish(
     draft: ImportDraft,

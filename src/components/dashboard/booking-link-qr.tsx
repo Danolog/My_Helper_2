@@ -181,7 +181,7 @@ export function BookingLinkQr({ url, slug }: BookingLinkQrProps) {
         <path d={qrPath(matrix)} fill="black" />
       </svg>
       <div className="space-y-2">
-        <Button type="button" onClick={handlePng} data-testid="booking-link-qr-png">
+        <Button type="button" className="min-h-11" onClick={handlePng} data-testid="booking-link-qr-png">
           <Download className="h-4 w-4 mr-2" />
           Pobierz kod QR
         </Button>
@@ -189,7 +189,7 @@ export function BookingLinkQr({ url, slug }: BookingLinkQrProps) {
           <Button
             type="button"
             variant="link"
-            className="h-auto p-0"
+            className="h-auto min-h-11 p-0"
             onClick={handleSvg}
             data-testid="booking-link-qr-svg"
           >

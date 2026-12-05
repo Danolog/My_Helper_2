@@ -54,21 +54,21 @@ async function expectTouchTarget(target: Locator, name: string) {
  * axe tylko na ekranie importu (krok przepływu i historia): nawigacja panelu ma własne
  * testy, a jej naruszenia nie mogą maskować ani blokować tego ekranu.
  */
-async function expectNoSeriousA11yViolations(page: Page, step: string) {
-  const results = await new AxeBuilder({ page })
+async function expectNoSeriousA11yViolations(page: Page, step: string, extra: string[] = []) {
+  let axe = new AxeBuilder({ page })
     .include('[data-testid^="import-step-"]')
-    .include('[data-testid="import-history"]')
-    .withTags(AXE_TAGS)
-    .analyze();
+    .include('[data-testid="import-history"]');
+  for (const selector of extra) axe = axe.include(selector);
+  const results = await axe.withTags(AXE_TAGS).analyze();
   const serious = results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
   expect(serious, `${step}: naruszenia axe serious/critical`).toEqual([]);
 }
 
-async function expectStep(page: Page, step: string) {
+async function expectStep(page: Page, step: string, extra: string[] = []) {
   await expectNoHorizontalScroll(page, step);
-  await expectNoSeriousA11yViolations(page, step);
+  await expectNoSeriousA11yViolations(page, step, extra);
 }
 
 async function expectNoAllergyValues(page: Page) {
@@ -204,6 +204,34 @@ test.describe('Import klientek na telefonie (375 px)', () => {
     await expectNoAllergyValues(page);
     await expectStep(page, 'krok 6 (wynik)');
 
+    // Krok 6: zaproszenia. Kod QR koduje sam krótki adres salonu z seeda (bez znaczników).
+    const mine = await page.request.get('/api/salons/mine');
+    expect(mine.status()).toBe(200);
+    const slug = ((await mine.json()) as { salon: { slug: string | null } }).salon.slug;
+    expect(slug, 'salon seeda bez sluga — kit pokazałby tylko „Ustaw adres wizytówki”').toBeTruthy();
+    const invite = page.getByTestId('import-invite');
+    await expect(invite).toBeVisible();
+    const qrPreview = invite.getByTestId('booking-link-qr-preview');
+    await expect(qrPreview).toHaveAttribute('aria-label', new RegExp(`/s/${slug}$`));
+    for (const [id, name] of [
+      ['import-invite-copy-link', 'Kopiuj link'],
+      ['import-invite-open', 'Otwórz'],
+      ['import-invite-copy-post', 'Kopiuj post'],
+      ['import-invite-copy-card', 'Kopiuj tekst kartki'],
+      ['import-invite-copy-privacy', 'Kopiuj zdanie'],
+      ['booking-link-qr-png', 'Pobierz kod QR'],
+    ] as const) {
+      await expectTouchTarget(invite.getByTestId(id), name);
+    }
+    // Treści schowka nie czytamy (uprawnienia zależą od silnika); treść sprawdzają testy komponentu.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const copyPost = invite.getByTestId('import-invite-copy-post');
+    await copyPost.tap();
+    await expect(copyPost).toContainText('Skopiowano');
+    // Sekcja leży wewnątrz kroku przepływu, więc axe z expectStep już ją obejmuje.
+    await expectStep(page, 'krok 6 (zaproszenia)');
+    await expect(page.getByTestId('import-invite-later')).toHaveCount(0);
+
     // Historia importów: cofnięcie paczki z potwierdzeniem.
     const historyList = page.getByTestId('import-history');
     const item = historyList.getByTestId(`import-history-item-${importId}`);
@@ -225,5 +253,17 @@ test.describe('Import klientek na telefonie (375 px)', () => {
     await expect(item.getByTestId(`import-history-reverted-${importId}`)).toBeVisible();
     await expect(item.getByTestId(`import-revert-${importId}`)).toHaveCount(0);
     await expectStep(page, 'historia (po cofnięciu)');
+
+    // Po „Przenieś kolejną listę” zaproszenia wracają jako zwinięta sekcja pod historią.
+    await page.getByRole('button', { name: 'Przenieś kolejną listę' }).tap();
+    const later = page.getByTestId('import-invite-later');
+    await expect(later).toBeVisible();
+    const summary = later.locator('summary');
+    await expectTouchTarget(summary, 'Zaproszenia i wizytówka (summary)');
+    await summary.tap();
+    await expect(later.getByTestId('booking-link-qr')).toBeVisible();
+    await expect(page.getByTestId('booking-link-qr')).toHaveCount(1);
+    await expectNoHorizontalScroll(page, 'strona (zaproszenia po otwarciu)');
+    await expectNoSeriousA11yViolations(page, 'strona (zaproszenia po otwarciu)', ['[data-testid="import-invite-later"]']);
   });
 });

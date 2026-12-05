@@ -16,6 +16,7 @@ import {
 } from "@/lib/client-import/review-texts";
 import type { ImportResult } from "@/lib/client-import/submit";
 import { RevertImportControl } from "./ImportHistory";
+import { ImportInviteKit } from "./ImportInviteKit";
 import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter";
 
 /**
@@ -25,6 +26,17 @@ import { ImportStepCounter, type ImportStepPosition } from "./ImportStepCounter"
  */
 export function skippedInPreview(result: ImportResult, rowsTotal: number): number {
   return Math.max(0, rowsTotal - (result.added + result.duplicates + result.rejected));
+}
+
+/**
+ * Czy krok 6 pokazuje sekcję „Zaproś klientki”: dodano co najmniej jedną
+ * klientkę, a paczka nie była cofnięta (powtórka cofniętej paczki to ekran
+ * stanu). Ten sam warunek ukrywa sekcję zaproszeń na stronie importu, żeby na
+ * ekranie nigdy nie było dwóch kodów QR. Cofnięcie paczki już po pokazaniu
+ * sekcji jej nie chowa: link, kod i teksty nie zależą od paczki.
+ */
+export function isInviteKitShown(result: ImportResult): boolean {
+  return result.added > 0 && !result.revertedAt;
 }
 
 /**
@@ -164,6 +176,8 @@ export function ImportResultStep({
           onChanged={() => onReverted?.()}
         />
       )}
+
+      {isInviteKitShown(result) && <ImportInviteKit variant="result" />}
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button asChild className="min-h-11">
