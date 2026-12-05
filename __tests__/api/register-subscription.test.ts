@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextResponse } from "next/server";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
+import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import { createMockRequest, parseResponse } from "./helpers";
 
@@ -532,18 +533,32 @@ describe("POST /api/register-subscription — konto tylko z sesji", () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('planSlug "pro" (Pro w PLANS_ON_SALE) => 200, salon i okres próbny na planie Pro', async () => {
-    tableRows = { subscriptionPlans: [PLAN_PRO] };
+  it('planSlug "pro" (stara karta przeglądarki) => 200, okres próbny na planie SOLD_PLAN_SLUG (Basic), nie Pro', async () => {
+    // Plan okresu próbnego ustawia serwer (spec kreatora 1.1, B1): `planSlug`
+    // z treści jest ignorowany, więc żądanie z "pro" nie może dostać Pro.
+    tableRows = { subscriptionPlans: [PLAN_BASIC] };
 
     const { status, body } = await post({ planSlug: "pro" });
 
     expect(status).toBe(200);
     expect(body.success).toBe(true);
-    expect(mockEq).toHaveBeenCalledWith("subscriptionPlans.slug", "pro");
+    expect(body.data).toMatchObject({ planSlug: SOLD_PLAN_SLUG });
+    expect(mockEq).toHaveBeenCalledWith("subscriptionPlans.slug", SOLD_PLAN_SLUG);
+    expect(mockEq).not.toHaveBeenCalledWith("subscriptionPlans.slug", "pro");
     expect(mockInsertValues).toHaveBeenNthCalledWith(
       3,
-      expect.objectContaining({ salonId: SALON_A, planId: PLAN_PRO.id, status: "trialing" })
+      expect.objectContaining({ salonId: SALON_A, planId: PLAN_BASIC.id, status: "trialing" })
     );
+  });
+
+  it("brak planSlug => 200, okres próbny na planie SOLD_PLAN_SLUG", async () => {
+    tableRows = { subscriptionPlans: [PLAN_BASIC] };
+
+    const { status, body } = await post({});
+
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ planSlug: SOLD_PLAN_SLUG });
+    expect(mockEq).toHaveBeenCalledWith("subscriptionPlans.slug", SOLD_PLAN_SLUG);
   });
 
   it('planSlug "Pro" (wielkość liter) => 400 z walidacji, bez zapytań i bez zapisu', async () => {
@@ -641,12 +656,13 @@ describe("POST /api/register-subscription — T3b: jedna transakcja, blokada sal
     expect(opLog.at(-1)).toBe("rollback");
   });
 
-  it("tylko aktywny plan: zapytanie filtruje isActive = true; plan wycofany (brak w wyniku) → 404 bez transakcji", async () => {
+  it("tylko aktywny plan: zapytanie filtruje isActive = true; plan SOLD_PLAN_SLUG wycofany (brak w wyniku) → 404 bez transakcji", async () => {
     tableRows = { subscriptionPlans: [] };
 
     const { status } = await post({ planSlug: "basic" });
 
     expect(status).toBe(404);
+    expect(mockEq).toHaveBeenCalledWith("subscriptionPlans.slug", SOLD_PLAN_SLUG);
     expect(mockEq).toHaveBeenCalledWith("subscriptionPlans.isActive", true);
     expect(opLog).not.toContain("tx:start");
   });
@@ -1106,6 +1122,154 @@ describe("POST /api/register-subscription — nazwa salonu z pola, nie z konta",
     mockRequireAuth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
 
     const { status } = await postRaw({ planSlug: "basic" });
+
+    expect(status).toBe(401);
+    expect(opLog).toEqual([]);
+  });
+});
+
+describe("POST /api/register-subscription — telefon, adres i branża w tym samym INSERT salons (kreator, C2)", () => {
+  /** Wartości pierwszego wstawienia (INSERT salons). */
+  const salonInsert = () => mockInsertValues.mock.calls[0]?.[0] as Record<string, unknown>;
+
+  beforeEach(() => {
+    tableRows = { subscriptionPlans: [PLAN_BASIC] };
+  });
+
+  it("200 — telefon, adres i branża w tym samym wierszu salonu, w jednej transakcji z okresem próbnym", async () => {
+    const { status } = await post({ phone: "600 100 200", address: "ul. Kwiatowa 1, Szczecin", industryType: "nails" });
+
+    expect(status).toBe(200);
+    expect(mockInsert).toHaveBeenNthCalledWith(1, "salons");
+    expect(salonInsert()).toMatchObject({
+      name: DEFAULT_SALON_NAME,
+      ownerId: USER_A.id,
+      phone: "600 100 200",
+      address: "ul. Kwiatowa 1, Szczecin",
+      industryType: "nails",
+    });
+    // Bez UPDATE po założeniu: brak stanu pośredniego „salon jest, telefonu nie ma”.
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(opLog.filter((op) => op === "tx:start")).toHaveLength(1);
+    expect(opLog.at(-1)).toBe("commit");
+  });
+
+  it.each(["nails", "hair_salon", "beauty_salon", "barbershop"])("200 — branża z kafelka %s", async (industryType) => {
+    const { status } = await post({ phone: "600100200", industryType });
+
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ industryType });
+  });
+
+  it("200 — „Inne” (industryType null) → industryType = null", async () => {
+    const { status } = await post({ phone: "600100200", industryType: null });
+
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ industryType: null });
+  });
+
+  it("200 — „Nie mam lokalu” (address null) i pola pominięte → null w wierszu", async () => {
+    const { status } = await post({ phone: "600100200", address: null });
+
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ address: null, industryType: null });
+  });
+
+  it("200 — spacje na brzegach przycięte; adres z samych spacji → null", async () => {
+    const { status } = await post({ phone: "  +48 600 100 200  ", address: "    " });
+
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ phone: "+48 600 100 200", address: null });
+  });
+
+  it("200 — telefon dokładnie 20 znaków i adres dokładnie 200 znaków", async () => {
+    const phone = "+48   600  100   200";
+    expect(phone).toHaveLength(20);
+    const address = "A".repeat(200);
+
+    const { status } = await post({ phone, address });
+
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ phone, address });
+  });
+
+  it.each([
+    ["branża spoza listy", { industryType: "kebab" }, "industryType"],
+    ["branża w złej wielkości liter", { industryType: "Nails" }, "industryType"],
+    ["telefon dłuższy niż 20 znaków", { phone: "6".repeat(21) }, "phone"],
+    ["telefon w złym formacie", { phone: "12345" }, "phone"],
+    ["telefon jako liczba", { phone: 600100200 }, "phone"],
+    ["adres dłuższy niż 200 znaków", { address: "A".repeat(201) }, "address"],
+  ])("400 — %s, bez zapytań do bazy i bez zapisu", async (_label, fields, field) => {
+    const { status, body } = await post({ phone: "600100200", ...fields });
+
+    expect(status).toBe(400);
+    expect(body.success).toBe(false);
+    expect(body.details).toHaveProperty(field);
+    expect(opLog).toEqual([]);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("409 — drugie założenie (druga karta): pola z drugiej karty nie nadpisują salonu", async () => {
+    tableRows = {
+      subscriptionPlans: [PLAN_BASIC],
+      salons: [{ id: SALON_A, ownerId: USER_A.id }],
+      salonSubscriptions: [{ id: "sub-existing" }],
+    };
+
+    const { status, body } = await post({ phone: "700800900", address: "ul. Inna 5", industryType: "barbershop" });
+
+    expect(status).toBe(409);
+    expect(body.success).toBe(false);
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("istniejący salon bez subskrypcji: okres próbny powstaje, ale pola z żądania nie zmieniają salonu", async () => {
+    tableRows = { subscriptionPlans: [PLAN_BASIC], salons: [{ id: SALON_B, ownerId: USER_A.id }] };
+
+    const { status } = await post({ phone: "700800900", address: "ul. Inna 5", industryType: "barbershop" });
+
+    expect(status).toBe(200);
+    expect(mockInsert).not.toHaveBeenCalledWith("salons");
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("503 LOCK_BUSY — blokada salonu zajęta, nic nie zapisane", async () => {
+    tableRows = { subscriptionPlans: [PLAN_BASIC], salons: [{ id: SALON_A, ownerId: USER_A.id }] };
+    lockFailure.next = { code: "55P03" };
+
+    const { status, body } = await post({ phone: "600100200", industryType: "nails" });
+
+    expect(status).toBe(503);
+    expect(body.code).toBe("LOCK_BUSY");
+    expect(opLog.at(-1)).toBe("rollback");
+  });
+
+  it("500 — błąd bazy przy zapisie salonu z nowymi polami: rollback, bez szczegółów błędu w odpowiedzi", async () => {
+    failInsert = { table: "salons", error: Object.assign(new Error("db down"), { code: "XX000" }) };
+
+    const { status, body } = await post({ phone: "600100200", industryType: "nails" });
+
+    expect(status).toBe(500);
+    expect(body).toEqual({ success: false, error: "Failed to create subscription" });
+    expect(opLog.at(-1)).toBe("rollback");
+  });
+
+  it("403 BETA_INVITE_ONLY — konto spoza listy z poprawnymi polami, bez zapytań", async () => {
+    vi.stubEnv("BETA_ALLOWED_OWNER_EMAILS", EMAIL_B);
+
+    const { status, body } = await post({ phone: "600100200", industryType: "nails" });
+
+    expect(status).toBe(403);
+    expect(body.code).toBe(BETA_INVITE_ONLY_CODE);
+    expect(opLog).toEqual([]);
+  });
+
+  it("401 — brak sesji, bez walidacji pól i bez bazy", async () => {
+    mockRequireAuth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+
+    const { status } = await post({ phone: "6".repeat(30) });
 
     expect(status).toBe(401);
     expect(opLog).toEqual([]);

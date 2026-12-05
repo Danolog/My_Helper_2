@@ -191,7 +191,8 @@ Nie używamy cookie reklamowych ani narzędzi analitycznych. Wszystko, co zapisu
 
 **Cookie niezbędne:**
 - cookie sesji logowania, ważne do wylogowania albo 15 minut bezczynności;
-- \`csrf-token\`, czyli zabezpieczenie formularzy przed podszyciem.
+- \`csrf-token\`, czyli zabezpieczenie formularzy przed podszyciem;
+- \`mh_wizard_skip\`, czyli informacja, że właściciel salonu pominął kreator zakładania salonu, żeby panel nie otwierał go ponownie. Nie zawiera danych osobowych i znika po zamknięciu przeglądarki.
 
 **Pamięć przeglądarki (localStorage)** na Twoim urządzeniu:
 - szkice niewysłanych formularzy, żeby nie zginęły przy odświeżeniu strony: rejestracja (imię, e-mail), dodanie klienta (imię, nazwisko, telefon, e-mail), dodanie pracownika, usługi, produktu, rabatu. **Informacji o zdrowiu (alergie), zgody na ich zapis i notatek nie zapisujemy w szkicach.** Szkic znika po wysłaniu albo odrzuceniu formularza. Szkicu starszego niż 24 godziny aplikacja już nie odtwarza i usuwa go przy następnym otwarciu aplikacji, a przy otwartej aplikacji w ciągu kilkunastu minut. Limit dotyczy kopii w przeglądarce, nie formularza, który masz otwarty na ekranie;

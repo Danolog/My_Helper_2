@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET, PUT } from "@/app/api/salons/[id]/route";
 import { requireAuth } from "@/lib/auth-middleware";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
+import { SALON_NAME_INVALID_MESSAGE } from "@/lib/salon-name";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { forSalon } from "@/lib/server/repository";
 import {
@@ -583,6 +584,28 @@ describe("PUT /api/salons/[id]", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).details).toHaveProperty("industryType");
     expect(rowA()).toMatchObject({ name: "SalonA", industryType: "spa" });
+  });
+
+  // Nazwa: ta sama reguła co na ekranie 1 kreatora (isValidSalonName z
+  // src/lib/salon-name.ts — 2–80 znaków po przycięciu). Dług z #711.
+  it.each([
+    ["same spacje", "     "],
+    ["jeden znak po przycięciu", "  A  "],
+    ["81 znaków", "S".repeat(81)],
+  ])("400 — nazwa: %s; komunikat jak przy zakładaniu salonu, bez zapisu", async (_label, name) => {
+    const res = await put(SALON_A, { name, phone: null });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toEqual({ name: SALON_NAME_INVALID_MESSAGE });
+    expect(rowA()).toMatchObject({ name: "SalonA", phone: "+48500000000" });
+  });
+
+  it.each([
+    ["dokładnie 2 znaki", "Ab"],
+    ["dokładnie 80 znaków po przycięciu", ` ${"S".repeat(80)} `],
+  ])("200 — nazwa na granicy: %s (zapis po przycięciu)", async (_label, name) => {
+    const res = await put(SALON_A, { name });
+    expect(res.status).toBe(200);
+    expect(rowA().name).toBe(name.trim());
   });
 
   it("400 — brak name; bez zapisu", async () => {

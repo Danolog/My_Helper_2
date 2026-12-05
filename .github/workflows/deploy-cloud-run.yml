@@ -228,6 +228,8 @@ jobs:
           AI_GLOBAL_DAILY_REQUEST_LIMIT: ${{ vars.AI_GLOBAL_DAILY_REQUEST_LIMIT }}
           # Otwarcie AI w cenie planu: tylko dokładne "on"; brak zmiennej = zamknięte.
           AI_IN_PLAN: ${{ vars.AI_IN_PLAN }}
+          # Kreator zakładania salonu 4.0: tylko dokładne "on"; brak zmiennej = wyłączony.
+          ONBOARDING_WIZARD: ${{ vars.ONBOARDING_WIZARD }}
           TRUSTED_PROXIES: ${{ vars.TRUSTED_PROXIES }}
           AUTH_RATE_LIMIT_STORE: ${{ vars.AUTH_RATE_LIMIT_STORE }}
         run: |
