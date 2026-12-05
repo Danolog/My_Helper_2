@@ -18,7 +18,7 @@ test.describe('Darmowe narzędzia bez konta', () => {
     });
 
     await page.goto('/narzedzia/kalkulator-pustych-terminow', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Ile tracisz na pustych terminach/, { timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: /Ile tracisz na pustych terminach/ })).toBeVisible({ timeout: 15000 });
 
     const values: Array<[string, string]> = [
       ['Liczba stanowisk', '2'],
