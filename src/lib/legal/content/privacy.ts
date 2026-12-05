@@ -4,7 +4,18 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const PRIVACY_CONTENT = `Wersja: 30.11.2026 · obowiązuje od: 30.11.2026
+
+/*
+ * Data wersji i data wejścia w życie: decyzja Olivera (B6, PR #681).
+ * Wersja = dzień scalenia, „obowiązuje od” = dzień zawiadomienia plus co
+ * najmniej 14 dni (pkt 10). Gdy scalenie przesunie się na inny dzień, obie
+ * daty przesuwają się o tyle samo dni, razem z
+ * LEGAL_DOCUMENTS.privacy.version w src/lib/legal/documents.ts.
+ */
+const PRIVACY_VERSION_DATE = "07.12.2026";
+const PRIVACY_EFFECTIVE_DATE = "21.12.2026";
+
+export const PRIVACY_CONTENT = `Wersja: ${PRIVACY_VERSION_DATE} · obowiązuje od: ${PRIVACY_EFFECTIVE_DATE}
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -22,6 +33,7 @@ Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 
 **b) Przetwarzamy dane w imieniu salonu.** Gdy umawiasz wizytę albo salon prowadzi Twoją kartotekę, za Twoje dane odpowiada **ten salon**. MyHelper przechowuje je i przetwarza tylko na polecenie salonu, na podstawie [umowy powierzenia przetwarzania danych](/dpa). Salon akceptuje tę umowę przy zakładaniu salonu. Dotyczy to:
 - kartoteki klienta,
 - wizyt, także rezerwacji gościa bez konta,
+- linku do wizyty „Twoja wizyta”,
 - historii powiadomień SMS, także SMS-ów z numerem BLIK właściciela,
 - listy oczekujących,
 - zgód marketingowych zapisanych przez salon,
@@ -60,7 +72,8 @@ Podanie numeru jest dobrowolne. Bez niego salon nie przyjmie zadatku BLIK przez 
 ### Rezerwacja wizyty (odpowiada salon)
 - imię i nazwisko, numer telefonu, adres e-mail (u gościa opcjonalnie), uwagi do wizyty;
 - termin, usługa, pracownik, status wizyty, a po włączeniu zadatków (obecnie niedostępne) także kwota zadatku i informacja, czy salon oznaczył go jako wpłacony;
-- historia SMS-ów wysłanych w związku z wizytą: treść (z imieniem i danymi wizyty), status i czas wysyłki.
+- historia SMS-ów wysłanych w związku z wizytą: treść (z imieniem i danymi wizyty), status i czas wysyłki;
+- link do wizyty (losowy kod zapisany tylko jako skrót) i informacja, kiedy go wydano i unieważniono.
 
 Rezerwacja gościa bez konta **nie zakłada kartoteki klienta.** Dane gościa są zapisane tylko przy wizycie i w treści wysłanych SMS-ów. Do kartoteki trafiasz dopiero, gdy salon sam Cię do niej doda.
 
@@ -89,8 +102,8 @@ Podsumowanie wizyty jest domyślnie wyłączone i włącza je salon. Jeśli salo
 Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
 ### Dane techniczne (odpowiada MyHelper)
-- adres IP osoby, która sprawdza wolne terminy albo rezerwuje wizytę, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
-- logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce.
+- adres IP osoby, która sprawdza wolne terminy, rezerwuje wizytę albo otwiera link do wizyty, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
+- logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce. Adresy stron z linkiem do wizyty, podobnie jak linki resetu hasła, nie trafiają do logów serwera.
 
 ## 3. Po co przetwarzamy dane i na jakiej podstawie
 
@@ -101,10 +114,11 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Zapis akceptacji regulaminu i umowy powierzenia | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: dowód zawarcia umowy) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
 | Pokazanie numeru BLIK właściciela osobom rezerwującym (ekran, SMS), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
-| Ochrona przed nadużyciami (limity żądań i prób logowania, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
+| Ochrona przed nadużyciami (limity żądań i prób logowania, także przy linku do wizyty, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
 | Rezerwacja wizyty, SMS z potwierdzeniem (z danymi wpłaty dopiero po włączeniu zadatków) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa o usługę salonu) | salon |
+| Link do wizyty: podgląd i odwołanie bez logowania | określa salon | salon |
 | Kartoteka klienta | określa salon (zwykle art. 6 ust. 1 lit. b lub f) | salon |
 | Informacje o zdrowiu w kartotece | art. 9 ust. 2 lit. a (wyraźna zgoda klienta odebrana przez salon) | salon |
 | Lista oczekujących | art. 6 ust. 1 lit. b, na prośbę klienta | salon |
@@ -124,7 +138,7 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a, **po włączeniu zadatków także numer BLIK właściciela w SMS-ie z danymi wpłaty** | wysyłka SMS-ów |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości | e-maile z aplikacji, np. potwierdzenie adresu e-mail i reset hasła |
-| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy, użyty jako klucz licznika | ochrona przed nadużyciami |
+| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby, która sprawdza wolne terminy albo otwiera link do wizyty, użyty jako klucz licznika | ochrona przed nadużyciami |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK właściciela salonu** | wpłata zadatku |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
 | Każdy odwiedzający listę salonów | — | dane kontaktowe salonu, zdjęcia z galerii salonu, zaakceptowane opinie z imieniem i pierwszą literą nazwiska autora | wybór salonu |
@@ -161,6 +175,7 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Kartoteka klienta:** do usunięcia przez salon, najpóźniej do końca umowy z salonem. Gdy salon usuwa klienta, usuwamy też jego dane kontaktowe i wolny tekst z jego wizyt, powiadomień i opinii, a także powiązanie wizyt z kontem w portalu klienta. Zostają dane potrzebne salonowi do rozliczeń: data i godzina wizyty, usługa, pracownik, status, kwoty, a przy opinii sama ocena, bez komentarza i bez danych autora. Te dane mogą nadal pozwalać salonowi powiązać wizytę z Tobą. Salon przechowuje je do rozliczeń i ewentualnych roszczeń, najdłużej przez okres z punktu „Wizyty z danymi klienta”. Rezerwacji gościa bez konta, której salon nie połączył z kartoteką, ta operacja nie obejmuje.
 - **Wizyty z danymi klienta:** 3 lata od końca roku kalendarzowego, w którym odbyła się wizyta. Potem usuwamy dane osobowe przy wizycie. Zostają data, usługa i kwota.
 - **Rezerwacja gościa bez konta:** tak samo jak wizyty z danymi klienta.
+- **Link do wizyty:** działa do 24 godzin po wizycie, najdłużej 90 dni od wydania. Zapis o nim usuwamy 30 dni po wygaśnięciu albo unieważnieniu.
 - **Historia powiadomień SMS:** 12 miesięcy od wysłania SMS-a, potem ją usuwamy.
 - **Lista oczekujących:** do usunięcia wpisu przez klienta albo salon, razem z kartoteką klienta albo z salonem.
 - **Opinie i odpowiedzi salonu:** do usunięcia przez salon, najpóźniej do końca umowy z salonem.
