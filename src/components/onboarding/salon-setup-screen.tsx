@@ -439,7 +439,7 @@ export function SalonSetupScreen({
         </div>
 
         {/* Główna akcja przyklejona do dołu: ekran 1 nie mieści się na telefonie. */}
-        <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 py-3">
+        <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">
           {errorCount > 0 && (
             <p role="status" className="text-sm font-medium text-destructive">
               {setupErrorCounter(errorCount)}

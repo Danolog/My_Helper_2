@@ -461,7 +461,7 @@ export function WizardServicesScreen({
         </Button>
       </div>
 
-      <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 py-3">
+      <div ref={footerRef} className="sticky bottom-0 space-y-2 border-t bg-background px-4 pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">
         {hoursMissing && loadState === "ready" && (
           <div className="space-y-2" data-testid="wizard-services-hours-missing">
             <p className="text-sm font-medium text-foreground">{COPY.hoursMissing(industry)}</p>

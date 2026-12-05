@@ -282,7 +282,7 @@ export function WizardReadyScreen({ hoursSkipped, onSetHours, focusHeading = fal
         )}
       </div>
 
-      <div ref={footerRef} className="sticky bottom-0 border-t bg-background px-4 py-3">
+      <div ref={footerRef} className="sticky bottom-0 border-t bg-background px-4 pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => exitWizardToPanel()}>
           {COPY.goToPanel}
         </Button>

@@ -10,12 +10,13 @@ import { useStickyFooterScrollPadding } from "@/hooks/use-sticky-footer-scroll-p
 
 let resizeCallback: (() => void) | null = null;
 const disconnect = vi.fn();
+const observe = vi.fn();
 
 class FakeResizeObserver {
   constructor(callback: () => void) {
     resizeCallback = callback;
   }
-  observe = vi.fn();
+  observe = observe;
   disconnect = disconnect;
 }
 
@@ -28,6 +29,8 @@ function Screen() {
 
 beforeEach(() => {
   footerHeight = 72;
+  observe.mockClear();
+  disconnect.mockClear();
   resizeCallback = null;
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => footerHeight);
   document.documentElement.style.scrollPaddingBottom = "12px";
@@ -52,6 +55,18 @@ describe("useStickyFooterScrollPadding", () => {
 
     unmount();
     expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("12px");
+  });
+
+  it("obserwuje border-box: zmiana samego dolnego odstępu (safe area) też przelicza wysokość", () => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    const { getByTestId, unmount } = render(<Screen />);
+    expect(observe).toHaveBeenCalledWith(getByTestId("footer"), { box: "border-box" });
+
+    footerHeight = 106;
+    resizeCallback?.();
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("106px");
+    unmount();
     expect(document.documentElement.style.scrollPaddingBottom).toBe("12px");
   });
 

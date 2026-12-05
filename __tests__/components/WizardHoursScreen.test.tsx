@@ -370,6 +370,67 @@ describe("zapis", () => {
     expect(screen.queryByRole("button", { name: COPY.personChange })).toBeNull();
   });
 
+  it("przed POST /api/employees idzie świeży GET /api/employees bez pamięci podręcznej", async () => {
+    respond(json({ success: true, data: { id: "emp-new" } }, 201), json({ success: true, data: [] }));
+    const { user, next } = await setup();
+    fetchMock.mockClear();
+    await user.click(next());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/employees", { cache: "no-store" });
+    expect(fetchMock.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(mutationFetch).mock.invocationCallOrder[0]!);
+    expect(writeCall(0).url).toBe("/api/employees");
+  });
+
+  it("odpowiedź POST /api/employees zginęła, a osoba powstała: ponowienie bez drugiego POST, grafik do niej", async () => {
+    respond(new TypeError("Failed to fetch"));
+    const { user, next } = await setup();
+    await user.click(next());
+    expect(await screen.findByRole("alert")).toHaveTextContent(COPY.offline);
+    expect(onSaved).not.toHaveBeenCalled();
+
+    // Serwer zapisał osobę, zanim połączenie się zerwało.
+    stubReads({ employees: [{ ...EMPLOYEE, id: "emp-lost", firstName: "Anna", lastName: "Kowalska" }] });
+    respond(json({ success: true, data: [] }));
+    await user.click(next());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(mutationFetch).toHaveBeenCalledTimes(2);
+    expect(writeCall(0).url).toBe("/api/employees");
+    expect(writeCall(1)).toMatchObject({ url: "/api/work-schedules", body: { employeeId: "emp-lost" } });
+  });
+
+  it("druga karta założyła wykonawcę po wejściu na ekran: bez POST /api/employees, grafik do niego", async () => {
+    const { user, next } = await setup();
+    stubReads({ employees: [EMPLOYEE] });
+    respond(json({ success: true, data: [] }));
+    await user.click(next());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(mutationFetch).toHaveBeenCalledTimes(1);
+    expect(writeCall(0)).toMatchObject({ url: "/api/work-schedules", body: { employeeId: "emp-1" } });
+  });
+
+  it("druga karta dodała tylko recepcję: wykonawca powstaje (recepcja nie dostaje grafiku)", async () => {
+    const { user, next } = await setup();
+    stubReads({ employees: [RECEPTION] });
+    respond(json({ success: true, data: { id: "emp-new" } }, 201), json({ success: true, data: [] }));
+    await user.click(next());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(writeCall(0).url).toBe("/api/employees");
+    expect(writeCall(1).body.employeeId).toBe("emp-new");
+  });
+
+  it.each([
+    [500, COPY.saveError],
+    [401, COPY.sessionExpired],
+  ])("świeży odczyt przed zapisem kończy się %s: komunikat, bez POST", async (status, message) => {
+    const { user, next } = await setup();
+    stubReads({ employeesStatus: status });
+    await user.click(next());
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("w trakcie zapisu: „Zapisuję…”, przyciski nieaktywne", async () => {
     let resolve: (r: Response) => void = () => {};
     vi.mocked(mutationFetch).mockReturnValueOnce(new Promise<Response>((r) => (resolve = r)));
@@ -440,6 +501,26 @@ describe("pozostałe wyjścia", () => {
     const { from } = await setup();
     expect(screen.getByText(COPY.offline)).toBeInTheDocument();
     expect(from("Poniedziałek")).toHaveValue("09:00");
+  });
+});
+
+describe("fokus i stopka", () => {
+  it("wejście z innego ekranu (focusHeading): fokus na tytule, nie na przycisku z poprzedniego ekranu", async () => {
+    render(<WizardHoursScreen salonId={SALON_ID} onSaved={onSaved} onSkipped={onSkipped} focusHeading />);
+    expect(screen.getByRole("heading", { name: COPY.title })).toHaveFocus();
+    await screen.findByRole("list", { name: COPY.weekLabel });
+  });
+
+  it("pierwsze wejście: tytuł bez fokusu", async () => {
+    await setup();
+    expect(screen.getByRole("heading", { name: COPY.title })).not.toHaveFocus();
+  });
+
+  it("przyklejona stopka: dolny odstęp max(18 px, safe area) na pasek gestów", async () => {
+    await setup();
+    const footer = screen.getByRole("button", { name: COPY.next }).closest(".sticky");
+    expect(footer).toHaveClass("pt-3", "pb-[max(1.125rem,env(safe-area-inset-bottom))]");
+    expect(footer).not.toHaveClass("py-3");
   });
 });
 
