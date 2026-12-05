@@ -118,7 +118,9 @@ describe("link (4.1–4.4)", () => {
     act(() => {
       vi.advanceTimersByTime(COPIED_FEEDBACK_MS + 50);
     });
-    expect(screen.getByRole("button", { name: COPY.copy })).toBeInTheDocument();
+    // findBy: powrót etykiety to aktualizacja stanu po timerze — pod obciążeniem
+    // render może przyjść po synchronicznym sprawdzeniu.
+    expect(await screen.findByRole("button", { name: COPY.copy })).toBeInTheDocument();
     expect(COPIED_FEEDBACK_MS).toBe(2000);
   });
 

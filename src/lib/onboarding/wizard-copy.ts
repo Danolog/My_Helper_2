@@ -173,20 +173,20 @@ export const HOURS_SCREEN_COPY = {
   changeSalonData: "Zmień dane salonu",
   /** Tekst dla czytnika przy ładowaniu (makieta, stan „Ładowanie kroku”). */
   loading: "Wczytujemy Twoje godziny…",
-  // Do akceptacji Mili: zdania bez numeru w aneksie A (komunikaty błędów,
-  // stan zapisu, błąd wczytania) — ten sam wzór co komunikaty ekranu 1.
+  // zaakceptowane: Mila, recenzja PR #714 — zdania bez numeru w aneksie A
+  // (komunikaty błędów, stan zapisu, błąd wczytania), ten sam wzór co ekran 1.
   saving: "Zapisuję…",
-  endNotAfterStart: "Godzina „do” musi być później niż „od”.",
+  endNotAfterStart: "Ustaw koniec pracy po godzinie rozpoczęcia.",
   noWorkingDay: "Zaznacz co najmniej jeden dzień pracy.",
   firstNameRequired: "Podaj swoje imię.",
-  lastNameRequired: "Podaj nazwisko — wystarczy pierwsza litera.",
+  lastNameRequired: "Podaj nazwisko.",
   loadError: `Nie udało się wczytać Twoich godzin. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
   saveError: `Nie udało się zapisać godzin. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
   sessionExpired: "Sesja wygasła. Zaloguj się ponownie i ustaw godziny jeszcze raz.",
   retry: "Spróbuj ponownie",
 } as const;
 
-/** Do akceptacji Mili (wzór licznika ekranu 1). Licznik błędów nad przyciskami ekranu 2. */
+/** zaakceptowane: Mila, recenzja PR #714 (wzór licznika ekranu 1). Licznik błędów nad przyciskami ekranu 2. */
 export function hoursErrorCounter(count: number): string {
   return `Popraw ${count} ${fieldsWord(count)}, żeby zapisać godziny.`;
 }
@@ -236,7 +236,7 @@ export const READY_SCREEN_COPY = {
     const a = audienceWords(industryType);
     return `Masz listę ${a.gen}? Zaproś ${a.them}`;
   },
-  // Do akceptacji Mili: zdania bez numeru w aneksie A.
+  // zaakceptowane: Mila, recenzja PR #714 — zdania bez numeru w aneksie A.
   loading: "Wczytujemy Twój link…",
   loadError: `Nie udało się wczytać Twojego linku. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
   retry: "Spróbuj ponownie",

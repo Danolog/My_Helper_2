@@ -217,6 +217,34 @@ describe("ciemny motyw: biały tekst na przycisku destructive z kryciem 60%", ()
   });
 });
 
+// Przycisk outline (button.tsx): po najechaniu jasny motyw ma hover:bg-foreground
+// hover:text-background, ciemny hover:bg-input/50 z tekstem --foreground (bez
+// dark:hover:text-foreground tekst zostawał ciemny: ok. 1,4:1, recenzja PR #714).
+describe.each([
+  ["jasny", ":root" as const, false],
+  ["ciemny", ".dark" as const, true],
+])("motyw %s: przycisk outline po najechaniu", (_name, selector, isDark) => {
+  const tokens = readTokens(css, selector);
+  const button = fs.readFileSync(path.resolve(__dirname, "../../src/components/ui/button.tsx"), "utf8");
+  const outline = /outline:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
+
+  it("klasy: tekst po najechaniu jest ustawiony w obu motywach", () => {
+    expect(outline).toContain("hover:bg-foreground");
+    expect(outline).toContain("hover:text-background");
+    expect(outline).toContain("dark:hover:bg-input/50");
+    expect(outline).toContain("dark:hover:text-foreground");
+  });
+
+  it.each(["background", "card"])("tekst na tle najechania (podłoże --%s) ma co najmniej 4,5:1", (surface) => {
+    const hoverBg = isDark
+      ? mixHex(token(tokens, "input"), 0.5, token(tokens, surface))
+      : token(tokens, "foreground");
+    const text = token(tokens, isDark ? "foreground" : "background");
+    const ratio = contrastRatio(text, hoverBg);
+    expect(ratio, `outline hover: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+  });
+});
+
 describe.each([
   ["jasny", ":root" as const],
   ["ciemny", ".dark" as const],
