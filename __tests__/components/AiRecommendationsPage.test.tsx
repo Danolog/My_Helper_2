@@ -56,7 +56,7 @@ describe("strona Rekomendacje AI", () => {
     expect(canShowAiRecommendations("full")).toBe(true);
     expect(canShowAiRecommendations("cheap")).toBe(false);
     expect(canShowAiRecommendations("none")).toBe(false);
-    const dashboard = readFileSync("src/app/dashboard/page.tsx", "utf8");
+    const dashboard = readFileSync("src/app/dashboard/today-client.tsx", "utf8");
     expect(dashboard).toContain("canShowAiRecommendations(aiTier)");
     expect(dashboard).not.toContain('aiTier === "full"');
   });

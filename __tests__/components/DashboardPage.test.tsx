@@ -20,7 +20,7 @@ vi.mock("@/components/dashboard/dashboard-sms-outbox", () => ({ DashboardSmsOutb
 vi.mock("@/components/dashboard/salon-profile-banner", () => ({ SalonProfileBanner: () => null }));
 vi.mock("@/components/dashboard/dashboard-quick-actions", () => ({ DashboardQuickActions: () => null }));
 
-import DashboardPage from "@/app/dashboard/page";
+import DashboardPage from "@/app/dashboard/today-client";
 
 const SALON_ID = "00000000-0000-4000-8000-000000000001";
 
