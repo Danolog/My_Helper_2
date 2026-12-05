@@ -8,8 +8,10 @@
  * brutto, listy funkcji z featuresWithoutAI (nie z API), zastrzeżenie
  * AI_DISABLED_MESSAGE na karcie planu rozszerzającego Basic przy zamkniętym
  * (albo nieznanym) AI_IN_PLAN i jego brak przy otwartym, brak innego tekstu
- * „AI” na stronie, adresy router.push po kliknięciu przycisków przez
- * niezalogowanego, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym
+ * „AI” na stronie, przycisk rejestracji niezalogowanego tylko na karcie planu
+ * okresu próbnego (SOLD_PLAN_SLUG) i dopisek PLAN_AFTER_TRIAL_TEXT na
+ * pozostałych, adres router.push (/register, bez planu), zdanie o okresie
+ * próbnym z nazwą planu SOLD_PLAN_SLUG, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym
  * zakupie, zachowanie zalogowanego przy zakupie zamkniętym i otwartym oraz
  * komunikat błędu, gdy odpowiedź API nie ma któregoś planu w sprzedaży.
  *
@@ -33,6 +35,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { PLAN_SUMMARY, featuresWithoutAI } from "@/lib/plan-features";
+import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 const hoisted = vi.hoisted(() => ({
   push: vi.fn(),
@@ -102,8 +105,9 @@ const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponow
 const CARD_BUTTON = "Zacznij za darmo";
 const BOTTOM_BUTTON = `Zacznij ${TRIAL_DAYS} dni za darmo`;
 const PAID_BUTTON = "Wykup subskrypcję";
-const TRIAL_NOTE = `${TRIAL_DAYS} dni okresu próbnego bez zobowiązań`;
-// To samo zdanie pokazuje wybór planu przy rejestracji (StepPlanSelection).
+const TRIAL_NOTE_ID = "trial-offer-note";
+const AFTER_TRIAL_ID = "plan-after-trial-note";
+// To samo zdanie pokazuje formularz rejestracji (StepAccountDetails).
 const CLOSED_NOTE = PURCHASE_CLOSED_NO_CHARGE_TEXT;
 const OPEN_NOTE = "Płatność kartą co miesiąc.";
 const FOOTNOTE = "*ceny netto";
@@ -206,36 +210,49 @@ describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
     expect(document.body.textContent).not.toMatch(/\bAI\b|asystent/i);
   });
 
-  it.each([
-    [0, "/register?plan=basic"],
-    [1, "/register?plan=pro"],
-  ])("niezalogowany: przycisk karty nr %i → push raz z %s", async (index, href) => {
+  it("niezalogowany: przycisk rejestracji tylko na karcie Basic → push raz z /register (bez planu)", async () => {
     const user = userEvent.setup();
     render(<PricingPlans />);
 
-    const buttons = await screen.findAllByRole("button", { name: CARD_BUTTON });
-    expect(buttons).toHaveLength(PLANS_ON_SALE.length);
-    await user.click(buttons[index]!);
+    const basic = await screen.findByTestId("plan-card-basic");
+    const buttons = screen.getAllByRole("button", { name: CARD_BUTTON });
+    expect(buttons).toHaveLength(1);
+    expect(basic).toContainElement(buttons[0]!);
+    await user.click(buttons[0]!);
 
     expect(hoisted.push).toHaveBeenCalledTimes(1);
-    expect(hoisted.push).toHaveBeenCalledWith(href);
+    expect(hoisted.push).toHaveBeenCalledWith("/register");
   });
 
-  it("niezalogowany: przycisk na dole strony → /register?plan=basic (SOLD_PLAN_SLUG)", async () => {
+  it("niezalogowany: karta Pro bez przycisku, z dopiskiem „do wyboru po okresie próbnym” (bez terminu)", async () => {
+    render(<PricingPlans />);
+
+    const pro = await screen.findByTestId("plan-card-pro");
+    expect(within(pro).queryByRole("button")).toBeNull();
+    expect(within(pro).getByTestId(AFTER_TRIAL_ID)).toHaveTextContent(PLAN_AFTER_TRIAL_TEXT);
+    expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(AFTER_TRIAL_ID)).toBeNull();
+    expect(PLAN_AFTER_TRIAL_TEXT).not.toMatch(/\d/);
+  });
+
+  it("niezalogowany: przycisk na dole strony → /register (bez planu)", async () => {
     const user = userEvent.setup();
     render(<PricingPlans />);
 
     await user.click(await screen.findByRole("button", { name: BOTTOM_BUTTON }));
 
     expect(hoisted.push).toHaveBeenCalledTimes(1);
-    expect(hoisted.push).toHaveBeenCalledWith("/register?plan=basic");
+    expect(hoisted.push).toHaveBeenCalledWith("/register");
   });
 
-  it("niezalogowany widzi raz tekst o okresie próbnym bez zobowiązań", async () => {
+  it("niezalogowany: okres próbny na planie Basic — pod kartami i w sekcji na dole, bez obietnicy Pro", async () => {
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
-    expect(screen.getAllByText(TRIAL_NOTE)).toHaveLength(1);
+    expect(screen.getByTestId(TRIAL_NOTE_ID).textContent).toBe(
+      `${TRIAL_DAYS} dni okresu próbnego na planie Basic, bez zobowiązań.`,
+    );
+    expect(screen.getAllByText(trialOfferText(), { exact: false })).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/próbn\w* na planie Pro|pełne AI/);
   });
 
   it("sekcja pod kartami ma nagłówek „Gotowy, żeby zacząć?”", async () => {
@@ -285,15 +302,19 @@ describe('PricingPlans — SOLD_PLAN_SLUG przełączony na "pro"', () => {
     hoisted.soldPlanSlug.current = hoisted.soldPlanSlug.real;
   });
 
-  it("przycisk na dole strony → /register?plan=pro; karty nadal obie", async () => {
+  it("przycisk rejestracji na karcie Pro, dopisek na karcie Basic, okres próbny na planie Pro; adres bez planu", async () => {
     const user = userEvent.setup();
     render(<PricingPlans />);
 
-    await user.click(await screen.findByRole("button", { name: BOTTOM_BUTTON }));
+    const pro = await screen.findByTestId("plan-card-pro");
+    const basic = screen.getByTestId("plan-card-basic");
+    expect(within(pro).getByRole("button", { name: CARD_BUTTON })).toBeInTheDocument();
+    expect(within(basic).queryByRole("button")).toBeNull();
+    expect(within(basic).getByTestId(AFTER_TRIAL_ID)).toHaveTextContent(PLAN_AFTER_TRIAL_TEXT);
+    expect(screen.getByTestId(TRIAL_NOTE_ID)).toHaveTextContent(/na planie Pro/);
 
-    expect(hoisted.push).toHaveBeenCalledWith("/register?plan=pro");
-    expect(screen.getByTestId("plan-card-basic")).toBeInTheDocument();
-    expect(screen.getByTestId("plan-card-pro")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: BOTTOM_BUTTON }));
+    expect(hoisted.push).toHaveBeenCalledWith("/register");
   });
 });
 
@@ -302,12 +323,12 @@ describe("PricingPlans — zakup zamknięty (wartość z modułu)", () => {
     expect(hoisted.purchaseOpen.real).toBe(false);
   });
 
-  it("niezalogowany: zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT raz, przyciski rejestracji zostają, brak zdania kontaktowego", async () => {
+  it("niezalogowany: zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT raz, przycisk rejestracji zostaje, brak zdania kontaktowego", async () => {
     render(<PricingPlans />);
 
     expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(CLOSED_NOTE);
     expect(screen.getAllByText(CLOSED_NOTE)).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: CARD_BUTTON })).toHaveLength(PLANS_ON_SALE.length);
+    expect(screen.getAllByRole("button", { name: CARD_BUTTON })).toHaveLength(1);
     expect(screen.getByRole("button", { name: BOTTOM_BUTTON })).toBeInTheDocument();
     expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Stripe/);
@@ -333,7 +354,8 @@ describe("PricingPlans — zakup zamknięty (wartość z modułu)", () => {
         "mailto:kontakt@nordsignal.cc"
       );
       expect(screen.getByTestId("plan-billing-note").textContent).toBe(CLOSED_NOTE);
-      expect(screen.queryByText(TRIAL_NOTE)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(TRIAL_NOTE_ID)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(AFTER_TRIAL_ID)).not.toBeInTheDocument();
       expect(mutationFetch).not.toHaveBeenCalled();
     });
   });
@@ -375,7 +397,8 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
     }
     expect(screen.getAllByRole("button", { name: PAID_BUTTON })).toHaveLength(PLANS_ON_SALE.length + 1);
     expect(screen.queryByRole("button", { name: /za darmo/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(TRIAL_NOTE)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TRIAL_NOTE_ID)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(AFTER_TRIAL_ID)).not.toBeInTheDocument();
   });
 
   it.each([0, 1, 2])(

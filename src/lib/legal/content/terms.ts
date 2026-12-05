@@ -121,7 +121,7 @@ Salon korzysta z panelu, w którym prowadzi kalendarz, kartotekę, usługi i pra
 7. **Po wykorzystaniu limitu** funkcje AI objęte limitem są niedostępne do końca miesiąca kalendarzowego i wracają 1. dnia następnego miesiąca (według czasu polskiego). Pozostałe funkcje Aplikacji działają bez zmian.
 8. **Podsumowanie wizyty** jest domyślnie wyłączone. Włącza je właściciel salonu w ustawieniach, po przeczytaniu ostrzeżenia: funkcja przekazuje notatki z wizyty do Google Cloud (usługa Vertex AI), a Google może przechowywać te dane do 90 dni w Unii Europejskiej w celu wykrywania nadużyć. Szczegóły opisują [umowa powierzenia](/dpa) (§ 4 ust. 5–7) i [Polityka prywatności](/privacy).
 9. **Wyłączenie AI.** W czasie pilotażu funkcje AI mogą być wyłączone dla wszystkich planów, także dla planu Pro. Wyłączenie nie zmienia pozostałych funkcji Aplikacji.
-10. **Zmiana planu.** Salon dostaje plan wybrany przy zakładaniu salonu. Zmianę planu w czasie pilotażu salon zgłasza e-mailem na kontakt@nordsignal.cc. Zmianę wykonujemy ręcznie i potwierdzamy e-mailem z warunkami nowego planu.
+10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Zmianę planu w czasie pilotażu salon zgłasza e-mailem na kontakt@nordsignal.cc. Zmianę wykonujemy ręcznie i potwierdzamy e-mailem z warunkami nowego planu.
 
 ## 13. Zmiany zakresu usługi
 

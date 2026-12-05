@@ -1,15 +1,7 @@
 "use client";
 
-import {
-  Crown,
-  Zap,
-  ArrowRight,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
-import {
-  PlanPriceFootnote,
-  PlanPriceHeadline,
-} from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,22 +10,16 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
-import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
-import { dashboardPathWithPlan } from "@/lib/registration-plan";
-import type { Plan } from "../_hooks/use-registration";
+import { REGISTRATION_CALLBACK_PATH } from "../_hooks/use-registration";
 
 interface StepConfirmationProps {
   email: string;
-  selectedPlan: string | null;
-  selectedPlanData: Plan | undefined;
   onNavigateToDashboard: () => void;
   onSetError: (error: string) => void;
 }
 
 export function StepConfirmation({
   email,
-  selectedPlan,
-  selectedPlanData,
   onNavigateToDashboard,
   onSetError,
 }: StepConfirmationProps) {
@@ -55,33 +41,6 @@ export function StepConfirmation({
           </p>
         </div>
 
-        {selectedPlanData && (
-          <div className="rounded-lg border border-border p-4 text-center">
-            <p className="text-sm text-muted-foreground mb-1">
-              Wybrany plan
-            </p>
-            <div className="flex items-center justify-center gap-2">
-              {selectedPlan === "pro" ? (
-                <Crown className="h-5 w-5 text-primary" />
-              ) : (
-                <Zap className="h-5 w-5 text-info" />
-              )}
-              <span className="font-semibold text-lg">
-                {selectedPlanData.name}
-              </span>
-              <span className="text-muted-foreground">
-                - <PlanPriceHeadline price={selectedPlanData.priceMonthly} />
-              </span>
-            </div>
-            <PlanPriceFootnote className="mt-2" />
-            {!isPlanPurchaseOpen() && (
-              <p className="mt-1 text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
-                {PURCHASE_CLOSED_NO_CHARGE_TEXT}
-              </p>
-            )}
-          </div>
-        )}
-
         <Button
           className="w-full"
           onClick={onNavigateToDashboard}
@@ -99,8 +58,8 @@ export function StepConfirmation({
               try {
                 await sendVerificationEmail({
                   email,
-                  // Ten sam adres co przy rejestracji: plan nie ginie przy ponownej wysyłce.
-                  callbackURL: dashboardPathWithPlan(selectedPlan),
+                  // Ten sam adres co przy rejestracji.
+                  callbackURL: REGISTRATION_CALLBACK_PATH,
                 });
                 onSetError("");
               } catch {

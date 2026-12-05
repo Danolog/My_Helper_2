@@ -1,39 +1,28 @@
-import { renderHook, waitFor, act } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
-import { PLANS_FETCH_ERROR, useRegistration } from "@/components/auth/_hooks/use-registration";
+import { renderHook, act } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { REGISTRATION_CALLBACK_PATH, useRegistration } from "@/components/auth/_hooks/use-registration";
 import { mutationFetch } from "@/lib/api-client";
 import { signUp } from "@/lib/auth-client";
 import { LEGAL_DOCUMENTS, legalAcceptanceForm } from "@/lib/legal/documents";
-import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 
-// Hak formularza rejestracji: krok i plan na starcie, plan po przywróceniu
-// formularza, plan przenoszony do zakładania salonu w adresie powrotu z e-maila
-// (callbackURL signUp; rejestracja nie woła /api/register-subscription), plan Pro
-// zwracany do kroku wyboru planu, argument setDirty z atrapy
-// use-form-recovery i wasRecovered zwracane przez hak przy zapisanym stanie
-// z danymi, bez danych i bez zapisanego stanu. Grupa główna biegnie na prawdziwej liście
-// PLANS_ON_SALE (["basic", "pro"]); druga grupa na czas swoich przypadków usuwa "pro"
-// z tablicy PLANS_ON_SALE prawdziwego modułu (lista ["basic"]) i potem je przywraca.
-// Grupa sesji podaje plan w adresie ("basic"), bo przy dwóch planach w sprzedaży
-// bez wyboru planu adres powrotu nie niesie planu.
+// Hak formularza rejestracji właściciela. Rejestracja nie ma wyboru planu:
+// okres próbny zakłada serwer (zawsze SOLD_PLAN_SLUG), więc hak nie pobiera
+// listy planów, nie ma kroków i nie niesie planu w adresie powrotu z e-maila.
+// Sprawdzamy: adres powrotu, brak żądań poza signUp, walidację pól, błędy
+// signUp, przywracanie formularza (także ze szkicu sprzed zmiany, z polami
+// step i selectedPlan) i argument setDirty.
 
-type Recovered = {
-  step: number;
-  selectedPlan: string | null;
-  name: string;
-  email: string;
-};
+type Recovered = Record<string, unknown>;
 
 const recovery = vi.hoisted(() => ({
-  state: null as Recovered | null,
-  saveFormState: () => {},
+  state: null as Record<string, unknown> | null,
+  saveFormState: vi.fn(),
   setDirty: vi.fn(),
-  clearSavedForm: () => {},
+  clearSavedForm: vi.fn(),
 }));
 
 // Pola akceptacji regulaminu i DPA domyślnie wyłączone jawnie (flaga false do
-// prawdziwej funkcji), niezależnie od wartości flagi w module. Przypadki
-// z opublikowanymi dokumentami podają formularz akceptacji w argumencie haka.
+// prawdziwej funkcji), niezależnie od wartości flagi w module.
 vi.mock("@/lib/legal/documents", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/legal/documents")>();
   return {
@@ -68,265 +57,145 @@ vi.mock("@/lib/api-client", () => ({
   mutationFetch: vi.fn(async () => new Response("{}", { status: 200 })),
 }));
 
-const PLAN_BASIC = {
-  id: "plan-basic",
-  name: "Basic",
-  slug: "basic",
-  priceMonthly: "49.00",
-  features: ["Kalendarz"],
-  isActive: true,
-};
+const mockFetch = vi.fn(async () => new Response("{}", { status: 200 }));
 
-const PLAN_PRO = {
-  id: "plan-pro",
-  name: "Pro",
-  slug: "pro",
-  priceMonthly: "149.00",
-  features: ["Kalendarz", "Asystent AI"],
-  isActive: true,
-};
-
-const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
-  const url = String(input);
-  if (url === "/api/subscription-plans") {
-    return new Response(JSON.stringify({ success: true, data: [PLAN_BASIC, PLAN_PRO] }), {
-      status: 200,
-    });
-  }
-  return new Response(JSON.stringify({ success: false }), { status: 404 });
-});
-
-async function renderLoaded(preselectedPlan: string | null) {
-  const hook = renderHook(() => useRegistration(preselectedPlan));
-  await waitFor(() => expect(hook.result.current.plansLoading).toBe(false));
-  return hook;
+function renderRegistration(...args: Parameters<typeof useRegistration>) {
+  return renderHook(() => useRegistration(...args));
 }
 
-async function fillAndSubmit(result: { current: ReturnType<typeof useRegistration> }) {
+function fill(
+  result: { current: ReturnType<typeof useRegistration> },
+  values: Partial<Record<"name" | "email" | "password" | "confirmPassword", string>> = {},
+) {
+  const v = {
+    name: "Anna Nowak",
+    email: "anna@example.com",
+    password: "Haslo12345",
+    confirmPassword: "Haslo12345",
+    ...values,
+  };
   act(() => {
-    result.current.setName("Anna Nowak");
-    result.current.setEmail("anna@example.com");
-    result.current.setPassword("Haslo12345");
-    result.current.setConfirmPassword("Haslo12345");
+    result.current.setName(v.name);
+    result.current.setEmail(v.email);
+    result.current.setPassword(v.password);
+    result.current.setConfirmPassword(v.confirmPassword);
   });
+}
+
+async function submit(result: { current: ReturnType<typeof useRegistration> }) {
   await act(async () => {
     await result.current.handleSubmit({ preventDefault: () => {} } as unknown as React.FormEvent);
   });
 }
 
-/** Adres powrotu z linku potwierdzającego e-mail (callbackURL jedynego wywołania signUp). */
-function sentCallbackURL(): URL {
-  const calls = vi.mocked(signUp.email).mock.calls;
-  expect(calls).toHaveLength(1);
-  return new URL(String(calls[0]?.[0]?.callbackURL), "http://localhost");
+async function fillAndSubmit(result: { current: ReturnType<typeof useRegistration> }) {
+  fill(result);
+  await submit(result);
 }
 
-/**
- * Plan przeniesiony do zakładania salonu: parametr `plan` adresu panelu.
- * Rejestracja nie zakłada salonu, więc trasa salonu nie jest wołana.
- */
-function sentPlanSlug(): unknown {
-  const url = sentCallbackURL();
-  expect(url.pathname).toBe("/dashboard");
-  expect(mutationFetch).not.toHaveBeenCalled();
-  return url.searchParams.get("plan");
+/** Argument jedynego wywołania signUp.email. */
+function sentSignUp(): Record<string, unknown> {
+  const calls = vi.mocked(signUp.email).mock.calls;
+  expect(calls).toHaveLength(1);
+  return (calls[0]?.[0] ?? {}) as Record<string, unknown>;
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   recovery.state = null;
   vi.stubGlobal("fetch", mockFetch);
 });
 
 afterEach(() => {
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
 
-describe('useRegistration — lista PLANS_ON_SALE z modułu (["basic", "pro"])', () => {
-  it("lista z modułu to basic i pro", () => {
-    expect([...PLANS_ON_SALE]).toEqual(["basic", "pro"]);
+describe("useRegistration — bez wyboru planu", () => {
+  it("adres powrotu to /dashboard, bez parametru planu", () => {
+    expect(REGISTRATION_CALLBACK_PATH).toBe("/dashboard");
   });
 
-  it("useRegistration(null): step 1 (wybór planu nie jest pomijany) i selectedPlan null", async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.step).toBe(1);
-    expect(result.current.selectedPlan).toBeNull();
+  it("hak nie pobiera listy planów i nie zwraca pól planu ani kroku", () => {
+    const { result } = renderRegistration();
+    expect(mockFetch).not.toHaveBeenCalled();
+    for (const key of ["step", "selectedPlan", "selectedPlanData", "basicPlan", "proPlan", "plansError", "retryPlans", "handleSelectPlan"]) {
+      expect(key in result.current, key).toBe(false);
+    }
   });
 
-  it('useRegistration("pro"): step 2 i selectedPlan "pro"', async () => {
-    const { result } = await renderLoaded("pro");
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("pro");
-  });
-
-  it('useRegistration("basic"): step 2 i selectedPlan "basic"', async () => {
-    const { result } = await renderLoaded("basic");
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("basic");
-  });
-
-  it('useRegistration("gold") (plan spoza sprzedaży w adresie): step 2 i selectedPlan "basic"', async () => {
-    const { result } = await renderLoaded("gold");
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("basic");
-  });
-
-  it("odpowiedź /api/subscription-plans z planami basic i pro: basicPlan i proPlan zdefiniowane", async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
-    expect(result.current.proPlan).toEqual(PLAN_PRO);
-  });
-
-  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: callbackURL /dashboard?plan=pro, bez wywołania /api/register-subscription', async () => {
-    const { result } = await renderLoaded("pro");
+  it("poprawne dane: signUp z callbackURL /dashboard bez planu, bez /api/register-subscription", async () => {
+    const { result } = renderRegistration();
     await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("pro");
-  });
-
-  it('useRegistration(null), handleSelectPlan("pro"), Dalej i handleSubmit: step 2 i plan "pro" w callbackURL', async () => {
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleSelectPlan("pro");
+    const sent = sentSignUp();
+    expect(sent).toEqual({
+      name: "Anna Nowak",
+      email: "anna@example.com",
+      password: "Haslo12345",
+      callbackURL: "/dashboard",
     });
-    act(() => {
-      result.current.handleContinueToAccount();
-    });
-    expect(result.current.step).toBe(2);
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("pro");
-  });
-
-  it("useRegistration(null) bez wyboru planu: Dalej nie przechodzi do kroku 2, callbackURL bez planu", async () => {
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleContinueToAccount();
-    });
-    expect(result.current.step).toBe(1);
-    await fillAndSubmit(result);
-    expect(sentCallbackURL().pathname + sentCallbackURL().search).toBe("/dashboard");
+    expect(String(sent.callbackURL)).not.toMatch(/plan/);
     expect(mutationFetch).not.toHaveBeenCalled();
-  });
-
-  it('handleRestoreForm z zapisanym selectedPlan "pro": selectedPlan "pro"', async () => {
-    recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleRestoreForm();
-    });
-    expect(result.current.selectedPlan).toBe("pro");
-  });
-
-  it('handleRestoreForm z zapisanym selectedPlan "gold": selectedPlan "basic"', async () => {
-    recovery.state = { step: 2, selectedPlan: "gold", name: "Anna Nowak", email: "anna@example.com" };
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleRestoreForm();
-    });
-    expect(result.current.selectedPlan).toBe("basic");
-  });
-
-  it('useRegistration(null) bez wpisu: ostatnie wywołanie setDirty z false; po setName("Anna"): z true', async () => {
-    const { result } = await renderLoaded(null);
-    expect(vi.mocked(recovery.setDirty).mock.calls.at(-1)).toEqual([false]);
-    act(() => {
-      result.current.setName("Anna");
-    });
-    expect(vi.mocked(recovery.setDirty).mock.calls.at(-1)).toEqual([true]);
-  });
-
-  it('useRegistration("pro") bez wpisu: ostatnie wywołanie setDirty z true (wybrany plan to dane formularza)', async () => {
-    await renderLoaded("pro");
-    expect(vi.mocked(recovery.setDirty).mock.calls.at(-1)).toEqual([true]);
-  });
-
-  it('zapisany stan { step: 1, selectedPlan: "pro", name: "", email: "" }: wasRecovered true', async () => {
-    recovery.state = { step: 1, selectedPlan: "pro", name: "", email: "" };
-    const { result } = await renderLoaded(null);
-    expect(result.current.wasRecovered).toBe(true);
-  });
-
-  it('zapisany stan { step: 2, selectedPlan: "basic", name: "Anna Nowak", email: "" }: wasRecovered true', async () => {
-    recovery.state = { step: 2, selectedPlan: "basic", name: "Anna Nowak", email: "" };
-    const { result } = await renderLoaded(null);
-    expect(result.current.wasRecovered).toBe(true);
-  });
-
-  it("brak zapisanego stanu: wasRecovered false", async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.wasRecovered).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(result.current.showVerificationMessage).toBe(true);
+    expect(recovery.clearSavedForm).toHaveBeenCalled();
   });
 });
 
-// Jeden plan w sprzedaży (stan sprzed dopisania "pro"): krok wyboru planu
-// pominięty, każdy plan spoza listy zamieniany na "basic".
-describe('useRegistration — PLANS_ON_SALE podmieniona na ["basic"]', () => {
-  const list = PLANS_ON_SALE as unknown as string[];
-
-  beforeAll(() => {
-    list.splice(1);
+describe("useRegistration — walidacja pól", () => {
+  it("puste pola: cztery błędy i bez wywołania signUp", async () => {
+    const { result } = renderRegistration();
+    await submit(result);
+    expect(Object.keys(result.current.fieldErrors).sort()).toEqual(["confirmPassword", "email", "name", "password"]);
+    expect(signUp.email).not.toHaveBeenCalled();
+    expect(result.current.showVerificationMessage).toBe(false);
   });
 
-  afterAll(() => {
-    list.push("pro");
+  it("zły format e-maila: błąd pola email", async () => {
+    const { result } = renderRegistration();
+    fill(result, { email: "anna-example.com" });
+    await submit(result);
+    expect(result.current.fieldErrors.email).toMatch(/format/i);
+    expect(signUp.email).not.toHaveBeenCalled();
   });
 
-  it('useRegistration("pro"): step 2 i selectedPlan "basic"', async () => {
-    expect(list).toEqual(["basic"]);
-    const { result } = await renderLoaded("pro");
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("basic");
+  it("hasło 7 znaków: za krótkie; 8 znaków: przechodzi", async () => {
+    const short = renderRegistration();
+    fill(short.result, { password: "Haslo12", confirmPassword: "Haslo12" });
+    await submit(short.result);
+    expect(short.result.current.fieldErrors.password).toMatch(/za krótkie/);
+    expect(signUp.email).not.toHaveBeenCalled();
+
+    const ok = renderRegistration();
+    fill(ok.result, { password: "Haslo123", confirmPassword: "Haslo123" });
+    await submit(ok.result);
+    expect(ok.result.current.fieldErrors).toEqual({});
+    expect(signUp.email).toHaveBeenCalledTimes(1);
   });
 
-  it('useRegistration("pro") i handleSubmit z poprawnymi danymi: plan "basic" w callbackURL', async () => {
-    const { result } = await renderLoaded("pro");
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
+  it("różne hasła: błąd potwierdzenia", async () => {
+    const { result } = renderRegistration();
+    fill(result, { confirmPassword: "Inne12345" });
+    await submit(result);
+    expect(result.current.fieldErrors.confirmPassword).toMatch(/nie są identyczne/);
+    expect(signUp.email).not.toHaveBeenCalled();
   });
 
-  it('useRegistration(null): step 2 i selectedPlan "basic"', async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlan).toBe("basic");
+  it("imię z samych spacji: błąd pola name", async () => {
+    const { result } = renderRegistration();
+    fill(result, { name: "   " });
+    await submit(result);
+    expect(result.current.fieldErrors.name).toBeDefined();
   });
 
-  it('handleRestoreForm z zapisanym selectedPlan "pro", potem handleSubmit: plan "basic" w callbackURL', async () => {
-    recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleRestoreForm();
-    });
-    expect(result.current.selectedPlan).toBe("basic");
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
-  });
-
-  it("odpowiedź /api/subscription-plans z planami basic i pro: basicPlan zdefiniowany, proPlan undefined", async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
-    expect(result.current.proPlan).toBeUndefined();
-  });
-
-  it('handleSelectPlan("pro") i handleSubmit: plan "basic" w callbackURL', async () => {
-    const { result } = await renderLoaded(null);
-    act(() => {
-      result.current.handleSelectPlan("pro");
-    });
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
-  });
-
-  it('zapisany stan { step: 2, selectedPlan: "basic", name: "", email: "" }: wasRecovered false', async () => {
-    recovery.state = { step: 2, selectedPlan: "basic", name: "", email: "" };
-    const { result } = await renderLoaded(null);
-    expect(result.current.wasRecovered).toBe(false);
+  it("clearFieldError usuwa tylko wskazany błąd", async () => {
+    const { result } = renderRegistration();
+    await submit(result);
+    act(() => result.current.clearFieldError("email"));
+    expect(Object.keys(result.current.fieldErrors).sort()).toEqual(["confirmPassword", "name", "password"]);
   });
 });
 
-// Rejestracja zakłada tylko konto, z sesją albo bez niej (przy włączonym
-// potwierdzaniu e-maila better-auth zwraca token: null, także przy zajętym
-// adresie). Salon, plan i akceptacja dokumentów powstają w oknie zakładania
-// salonu w panelu, więc hak nigdy nie woła /api/register-subscription.
-describe("useRegistration — sesja po rejestracji", () => {
+describe("useRegistration — odpowiedź signUp", () => {
   const PUBLISHED_FORM = legalAcceptanceForm(true, {
     ...LEGAL_DOCUMENTS,
     privacy: { ...LEGAL_DOCUMENTS.privacy, version: "2026-12-03" },
@@ -341,11 +210,10 @@ describe("useRegistration — sesja po rejestracji", () => {
     } as never);
   }
 
-  it("token null: bez wywołania /api/register-subscription, ekran potwierdzenia bez błędów", async () => {
+  it("token null: ekran potwierdzenia bez błędów, bez /api/register-subscription", async () => {
     signUpReturnsNoSession();
-    const { result } = await renderLoaded("basic");
+    const { result } = renderRegistration();
     await fillAndSubmit(result);
-    expect(signUp.email).toHaveBeenCalledTimes(1);
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(true);
     expect(result.current.error).toBe("");
@@ -354,146 +222,113 @@ describe("useRegistration — sesja po rejestracji", () => {
 
   it("token null dwa razy (nowy i zajęty adres dają tę samą odpowiedź): ten sam stan haka", async () => {
     signUpReturnsNoSession();
-    const first = await renderLoaded("basic");
+    const first = renderRegistration();
     await fillAndSubmit(first.result);
     signUpReturnsNoSession();
-    const second = await renderLoaded("basic");
+    const second = renderRegistration();
     await fillAndSubmit(second.result);
     const pick = (r: ReturnType<typeof useRegistration>) => ({
       showVerificationMessage: r.showVerificationMessage,
       error: r.error,
     });
     expect(pick(second.result.current)).toEqual(pick(first.result.current));
-    expect(mutationFetch).not.toHaveBeenCalled();
   });
 
-  it("token obecny: salon nie powstaje przy rejestracji, plan w callbackURL i ekran potwierdzenia", async () => {
-    const { result } = await renderLoaded("basic");
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("basic");
-    expect(result.current.showVerificationMessage).toBe(true);
-    expect(result.current.error).toBe("");
-  });
-
-  it("opublikowane dokumenty: rejestracja przechodzi bez zaznaczeń, bez żądania z akceptacją (akceptacja przy zakładaniu salonu)", async () => {
+  it("opublikowane dokumenty: rejestracja bez zaznaczeń i bez wersji dokumentów w żądaniu", async () => {
     expect(PUBLISHED_FORM).not.toBeNull();
-    const hook = renderHook(() => useRegistration("basic", PUBLISHED_FORM));
-    await waitFor(() => expect(hook.result.current.plansLoading).toBe(false));
-    expect(hook.result.current.legalForm).toEqual(PUBLISHED_FORM);
-    expect("setLegalChecks" in hook.result.current).toBe(false);
-    await fillAndSubmit(hook.result);
-    expect(hook.result.current.fieldErrors).toEqual({});
-    expect(signUp.email).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(vi.mocked(signUp.email).mock.calls[0]?.[0])).not.toMatch(/termsVersion|dpaVersion/);
-    expect(mutationFetch).not.toHaveBeenCalled();
-    expect(hook.result.current.showVerificationMessage).toBe(true);
+    const { result } = renderRegistration(PUBLISHED_FORM);
+    expect(result.current.legalForm).toEqual(PUBLISHED_FORM);
+    await fillAndSubmit(result);
+    expect(JSON.stringify(sentSignUp())).not.toMatch(/termsVersion|dpaVersion/);
+    expect(result.current.showVerificationMessage).toBe(true);
   });
 
-  it("błąd signUp: komunikat błędu, bez wywołania /api/register-subscription i bez ekranu potwierdzenia", async () => {
+  it("dokumenty nieopublikowane (domyślny stan atrapy): legalForm null", () => {
+    const { result } = renderRegistration();
+    expect(result.current.legalForm).toBeNull();
+  });
+
+  it("błąd signUp: komunikat błędu, bez ekranu potwierdzenia, szkic zostaje", async () => {
     vi.mocked(signUp.email).mockResolvedValueOnce({
       data: null,
       error: { message: "Invalid email", status: 400, statusText: "Bad Request" },
     } as never);
-    const { result } = await renderLoaded("basic");
+    const { result } = renderRegistration();
     await fillAndSubmit(result);
-    expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(false);
     expect(result.current.error).not.toBe("");
     expect(result.current.isPending).toBe(false);
+    expect(recovery.clearSavedForm).not.toHaveBeenCalled();
   });
 
-  it("signUp rzuca wyjątek: komunikat nieoczekiwanego błędu, bez wywołania /api/register-subscription", async () => {
+  it("signUp rzuca wyjątek: komunikat nieoczekiwanego błędu", async () => {
     vi.mocked(signUp.email).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const { result } = await renderLoaded("basic");
+    const { result } = renderRegistration();
     await fillAndSubmit(result);
-    expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(false);
     expect(result.current.error).toBe("Wystąpił nieoczekiwany błąd");
+    expect(result.current.isPending).toBe(false);
   });
 
-  it("odpowiedź bez pola token (data: {}): traktowana jak brak sesji", async () => {
+  it("odpowiedź bez pola token (data: {}): ekran potwierdzenia", async () => {
     vi.mocked(signUp.email).mockResolvedValueOnce({ data: {}, error: null } as never);
-    const { result } = await renderLoaded("basic");
+    const { result } = renderRegistration();
     await fillAndSubmit(result);
-    expect(mutationFetch).not.toHaveBeenCalled();
     expect(result.current.showVerificationMessage).toBe(true);
   });
 });
 
-// Rejestracja bez planu w adresie zaczyna się od kroku wyboru planu. Bez listy
-// planów krok nie ma kart, a „Dalej” zostaje nieaktywne — dlatego błąd pobrania
-// daje komunikat (plansError), a retryPlans pobiera listę od nowa.
-describe("useRegistration — błąd pobrania listy planów i ponowienie", () => {
-  const plansCalls = () =>
-    mockFetch.mock.calls.filter(([input]) => String(input) === "/api/subscription-plans").length;
-
-  it("odpowiedź 200 z planami: plansError null", async () => {
-    const { result } = await renderLoaded(null);
-    expect(result.current.plansError).toBeNull();
+describe("useRegistration — przywracanie formularza", () => {
+  it("brak zapisanego stanu: wasRecovered false; setDirty false, po setName true", () => {
+    const { result } = renderRegistration();
+    expect(result.current.wasRecovered).toBe(false);
+    expect(recovery.setDirty).toHaveBeenLastCalledWith(false);
+    act(() => result.current.setName("Anna"));
+    expect(recovery.setDirty).toHaveBeenLastCalledWith(true);
   });
 
-  it.each([
-    ["odpowiedź 500", async () => new Response("{}", { status: 500 })],
-    ["błąd sieci", async () => {
-      throw new TypeError("Failed to fetch");
-    }],
-    ["success: false", async () => new Response(JSON.stringify({ success: false }), { status: 200 })],
-    ["data nie jest tablicą", async () => new Response(JSON.stringify({ success: true, data: null }), { status: 200 })],
-    [
-      "lista bez planu w sprzedaży",
-      async () =>
-        new Response(JSON.stringify({ success: true, data: [{ ...PLAN_BASIC, slug: "gold" }] }), {
-          status: 200,
-        }),
-    ],
-  ])("%s: plansError z komunikatem, plansLoading false, bez planów", async (_label, impl) => {
-    mockFetch.mockImplementationOnce(impl);
-    const { result } = await renderLoaded(null);
-    expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
-    expect(result.current.basicPlan).toBeUndefined();
-    expect(result.current.proPlan).toBeUndefined();
-    expect(result.current.step).toBe(1);
-  });
-
-  it("retryPlans po błędzie: pobiera listę ponownie, czyści błąd i daje plany", async () => {
-    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
-    const { result } = await renderLoaded(null);
-    expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
-    expect(plansCalls()).toBe(1);
-
+  it("zapis formularza ma tylko imię i e-mail (bez hasła i planu)", () => {
+    const { result } = renderRegistration();
     act(() => {
-      result.current.retryPlans();
+      result.current.setName("Anna");
+      result.current.setEmail("anna@example.com");
+      result.current.setPassword("Haslo12345");
     });
-    // Ponowienie od razu pokazuje ładowanie zamiast starego błędu.
-    expect(result.current.plansLoading).toBe(true);
-    expect(result.current.plansError).toBeNull();
-
-    await waitFor(() => expect(result.current.plansLoading).toBe(false));
-    expect(plansCalls()).toBe(2);
-    expect(result.current.plansError).toBeNull();
-    expect(result.current.basicPlan).toEqual(PLAN_BASIC);
-    expect(result.current.proPlan).toEqual(PLAN_PRO);
+    expect(recovery.saveFormState).toHaveBeenLastCalledWith({ name: "Anna", email: "anna@example.com" });
   });
 
-  it("retryPlans, które znów kończy się błędem: komunikat wraca", async () => {
-    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
-    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 503 }));
-    const { result } = await renderLoaded(null);
-
-    act(() => {
-      result.current.retryPlans();
-    });
-    await waitFor(() => expect(result.current.plansLoading).toBe(false));
-    expect(plansCalls()).toBe(2);
-    expect(result.current.plansError).toBe(PLANS_FETCH_ERROR);
+  it("zapisany stan z danymi: wasRecovered true, handleRestoreForm przywraca imię i e-mail", () => {
+    recovery.state = { name: "Anna Nowak", email: "anna@example.com" } satisfies Recovered;
+    const { result } = renderRegistration();
+    expect(result.current.wasRecovered).toBe(true);
+    act(() => result.current.handleRestoreForm());
+    expect(result.current.name).toBe("Anna Nowak");
+    expect(result.current.email).toBe("anna@example.com");
   });
 
-  it('błąd listy przy planie w adresie ("pro"): krok 2 i plan "pro" w callbackURL', async () => {
-    mockFetch.mockImplementationOnce(async () => new Response("{}", { status: 500 }));
-    const { result } = await renderLoaded("pro");
-    expect(result.current.step).toBe(2);
-    expect(result.current.selectedPlanData).toBeUndefined();
-    await fillAndSubmit(result);
-    expect(sentPlanSlug()).toBe("pro");
+  it("szkic sprzed zmiany ({ step, selectedPlan: \"pro\", name, email }): przywraca dane, plan pomija", async () => {
+    recovery.state = { step: 2, selectedPlan: "pro", name: "Anna Nowak", email: "anna@example.com" };
+    const { result } = renderRegistration();
+    expect(result.current.wasRecovered).toBe(true);
+    act(() => result.current.handleRestoreForm());
+    expect(result.current.name).toBe("Anna Nowak");
+    expect("selectedPlan" in result.current).toBe(false);
+    fill(result);
+    await submit(result);
+    expect(sentSignUp().callbackURL).toBe("/dashboard");
+  });
+
+  it("szkic bez danych ({ step: 1, selectedPlan: \"pro\", name: \"\", email: \"\" }): wasRecovered false", () => {
+    recovery.state = { step: 1, selectedPlan: "pro", name: "", email: "" };
+    const { result } = renderRegistration();
+    expect(result.current.wasRecovered).toBe(false);
+  });
+
+  it("szkic z polem innego typu (name: 5): handleRestoreForm go pomija", () => {
+    recovery.state = { name: 5, email: "anna@example.com" };
+    const { result } = renderRegistration();
+    act(() => result.current.handleRestoreForm());
+    expect(result.current.name).toBe("");
+    expect(result.current.email).toBe("anna@example.com");
   });
 });

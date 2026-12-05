@@ -61,52 +61,30 @@ test.describe('Flow 1: Authentication', () => {
       await expect(page.getByRole('button', { name: /^zaloguj si[eę]$/i })).toBeVisible();
     });
 
-    test('should display plan selection with Basic and Pro, then account form fields', { tag: '@full' }, async ({ page }) => {
+    test('should open registration directly on account form with trial note and no plan choice', { tag: '@full' }, async ({ page }) => {
       await page.goto('/register');
-      // Dwa plany w sprzedaży: rejestracja zaczyna się od wyboru planu, „Dalej” nieaktywne bez wyboru.
-      await expect(page.getByTestId('plan-card-basic')).toBeVisible({ timeout: 15000 });
-      await expect(page.getByTestId('plan-card-pro')).toBeVisible();
-      const dalej = page.getByRole('button', { name: /^dalej$/i });
-      await expect(dalej).toBeDisabled();
-      await expect(async () => {
-        await page.getByTestId('plan-card-basic').click();
-        await expect(dalej).toBeEnabled({ timeout: 1000 });
-      }).toPass({ timeout: 15000 });
-      await dalej.click();
-      await expect(page.locator('#name')).toBeVisible({ timeout: 10000 });
+      // Bez wyboru planu: formularz konta od razu, okres próbny na planie Basic.
+      await expect(page.locator('#name')).toBeVisible({ timeout: 15000 });
       await expect(page.locator('#email')).toBeVisible();
       await expect(page.locator('#password')).toBeVisible();
       await expect(page.locator('#confirmPassword')).toBeVisible();
+      await expect(page.getByTestId('registration-trial-note')).toHaveText(/dni okresu próbnego na planie Basic, bez zobowiązań\./);
+      await expect(page.getByTestId('plan-card-basic')).toHaveCount(0);
+      await expect(page.getByTestId('plan-card-pro')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^(dalej|wstecz)$/i })).toHaveCount(0);
+      await expect(page.getByText(/Wybierz plan/)).toHaveCount(0);
     });
 
-    test('should go back from account form to plan selection and continue to account form', { tag: '@full' }, async ({ page }) => {
-      // Plan w adresie (link z cennika): rejestracja otwiera się na danych konta.
-      await page.goto('/register?plan=basic');
-      // Wait for the account form submit button, then 500 ms
-      await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 15000 });
-      await page.waitForTimeout(500);
-      await page.getByRole('button', { name: /wstecz/i }).click();
-      // Plan selection - plan is already selected, so Dalej is enabled
-      const dalej = page.getByRole('button', { name: /dalej/i });
-      await expect(dalej).toBeVisible({ timeout: 10000 });
-      await expect(dalej).toBeEnabled({ timeout: 5000 });
-      await dalej.click();
-      await expect(page.locator('#name')).toBeVisible({ timeout: 10000 });
+    test('should ignore an old ?plan=pro address and show the same account form', { tag: '@full' }, async ({ page }) => {
+      await page.goto('/register?plan=pro');
+      await expect(page.locator('#name')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('registration-trial-note')).toHaveText(/na planie Basic/);
+      await expect(page.getByRole('button', { name: /Plan Pro/ })).toHaveCount(0);
     });
 
     test('should register a new owner account', { tag: '@smoke' }, async ({ page }) => {
       await page.goto('/register');
-      // Step 1 - wybór planu (dwa plany w sprzedaży). Karty pojawiają się po
-      // pobraniu planów, czyli po hydratacji; klik ponawiany do aktywnego „Dalej”.
-      const proCard = page.getByTestId('plan-card-pro');
-      await expect(proCard).toBeVisible({ timeout: 15000 });
-      const dalej = page.getByRole('button', { name: /^dalej$/i });
-      await expect(async () => {
-        await proCard.click();
-        await expect(dalej).toBeEnabled({ timeout: 1000 });
-      }).toPass({ timeout: 15000 });
-      await dalej.click();
-      // Step 2 - fill form (wait for the submit button, then 500 ms)
+      // Formularz konta od razu (bez wyboru planu): czekamy na przycisk, potem 500 ms.
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 15000 });
       await page.waitForTimeout(500);
       await page.fill('#name', TEST_USER.name);
@@ -139,8 +117,7 @@ test.describe('Flow 1: Authentication', () => {
         if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentLoads += 1;
       });
 
-      // Plan w adresie: test dotyczy wpisanych danych konta, nie wyboru planu.
-      await page.goto('/register?plan=basic');
+      await page.goto('/register');
       const nameInput = page.locator('#name');
       const emailInput = page.locator('#email');
       await expect(nameInput).toBeVisible({ timeout: 15000 });
@@ -293,8 +270,7 @@ test.describe('Flow 1: Authentication', () => {
     });
 
     test('should show error for password mismatch during registration', { tag: '@full' }, async ({ page }) => {
-      // Plan w adresie: test dotyczy walidacji danych konta, nie wyboru planu.
-      await page.goto('/register?plan=basic');
+      await page.goto('/register');
       await page.waitForSelector('#name', { state: 'visible', timeout: 10000 });
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 10000 });
       await page.waitForTimeout(500);
@@ -311,8 +287,7 @@ test.describe('Flow 1: Authentication', () => {
     });
 
     test('should reject password shorter than 8 characters', { tag: '@full' }, async ({ page }) => {
-      // Plan w adresie: test dotyczy walidacji danych konta, nie wyboru planu.
-      await page.goto('/register?plan=basic');
+      await page.goto('/register');
       await page.waitForSelector('#name', { state: 'visible', timeout: 10000 });
       await page.waitForSelector('form button[type="submit"]', { state: 'visible', timeout: 10000 });
       await page.waitForTimeout(500);

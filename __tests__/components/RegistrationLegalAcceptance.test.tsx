@@ -12,15 +12,18 @@
  * Stan publikacji trafia do prawdziwej funkcji `legalAcceptanceForm` jako parametr.
  * Wartość domyślną formularza ustawia test (atrapa `legalAcceptanceForm` przekazuje
  * jawną flagę do prawdziwej funkcji), więc wynik nie zależy od wartości flagi
- * w module. Atrapy: router, zapis szkicu formularza, `signUp`, `mutationFetch`
- * i `fetch` listy planów.
+ * w module. Atrapy: router, zapis szkicu formularza, `signUp`,
+ * `sendVerificationEmail`, `mutationFetch` i `fetch` (rejestracja nie może
+ * go wołać: nie ma już listy planów).
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RegistrationFlow } from "@/components/auth/registration-flow";
 import { mutationFetch } from "@/lib/api-client";
-import { signUp } from "@/lib/auth-client";
+import { sendVerificationEmail, signUp } from "@/lib/auth-client";
+import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
+import { trialOfferText } from "@/lib/trial-offer";
 import {
   LEGAL_DOCUMENTS,
   legalAcceptanceForm,
@@ -29,6 +32,7 @@ import {
 } from "@/lib/legal/documents";
 
 const legal = vi.hoisted(() => ({ published: false }));
+const nav = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 
 vi.mock("@/lib/legal/documents", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/legal/documents")>();
@@ -48,7 +52,7 @@ vi.mock("@/lib/legal/documents", async (importOriginal) => {
 });
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, refresh: nav.refresh }),
 }));
 
 vi.mock("@/hooks/use-form-recovery", () => ({
@@ -64,7 +68,7 @@ vi.mock("@/hooks/use-form-recovery", () => ({
 vi.mock("@/lib/auth-client", () => ({
   // Potwierdzanie e-maila wyłączone: better-auth od razu zwraca token sesji.
   signUp: { email: vi.fn(async () => ({ data: { token: "session-token" }, error: null })) },
-  sendVerificationEmail: vi.fn(),
+  sendVerificationEmail: vi.fn(async () => ({ data: { status: true }, error: null })),
 }));
 
 vi.mock("@/lib/api-client", () => ({
@@ -96,10 +100,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderFlow(legalForm?: LegalAcceptanceForm | null, preselectedPlan = "basic") {
+function renderFlow(legalForm?: LegalAcceptanceForm | null) {
   const extra = legalForm === undefined ? {} : { legalForm };
-  // Plan z adresu (jak link z cennika): formularz otwiera się na danych konta.
-  render(<RegistrationFlow preselectedPlan={preselectedPlan} {...extra} />);
+  render(<RegistrationFlow {...extra} />);
 }
 
 async function fillAccount(user: ReturnType<typeof userEvent.setup>) {
@@ -172,17 +175,62 @@ describe("flaga włączona", () => {
   });
 });
 
-describe("plan z rejestracji w adresie powrotu", () => {
-  it.each([
-    ["basic", "/dashboard?plan=basic"],
-    ["pro", "/dashboard?plan=pro"],
-  ])("plan %s: callbackURL %s", async (plan, expected) => {
+describe("rejestracja bez wyboru planu", () => {
+  it("formularz od razu na danych konta: zdanie o okresie próbnym, bez kart planów, kroków i „Wstecz”", () => {
+    renderFlow(null);
+
+    expect(screen.getByRole("heading", { name: "Utwórz konto" })).toBeInTheDocument();
+    expect(screen.getByTestId("registration-trial-note")).toHaveTextContent(trialOfferText());
+    expect(trialOfferText()).toMatch(/na planie Basic/);
+    expect(screen.queryByText(/Wybierz plan/)).toBeNull();
+    expect(screen.queryByText(/\bPro\b/)).toBeNull();
+    expect(screen.queryByText(/zł/)).toBeNull();
+    expect(screen.queryByTestId("plan-card-basic")).toBeNull();
+    expect(screen.queryByTestId("plan-card-pro")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Wstecz|Dalej|Plan / })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("przy zamkniętym zakupie zdanie o braku opłat stoi pod zdaniem o okresie próbnym", () => {
+    renderFlow(null);
+    const note = screen.queryByTestId("plan-purchase-closed-note");
+    // Zakup otwarty: bez zdania; zamknięty (stan dzisiejszy): dokładnie to zdanie.
+    expect(note?.textContent ?? null).toBe(isPlanPurchaseOpen() ? null : PURCHASE_CLOSED_NO_CHARGE_TEXT);
+  });
+
+  it("callbackURL /dashboard bez planu; potwierdzenie bez pola „Wybrany plan”", async () => {
     const user = userEvent.setup();
-    renderFlow(null, plan);
+    renderFlow(null);
     await fillAccount(user);
     await user.click(screen.getByRole("button", { name: SUBMIT }));
 
     expect(await screen.findByText(CONFIRMATION)).toBeInTheDocument();
-    expect(signUpArgs().callbackURL).toBe(expected);
+    expect(signUpArgs().callbackURL).toBe("/dashboard");
+    expect(screen.queryByText("Wybrany plan")).toBeNull();
+    expect(screen.queryByText(/\bPro\b|\bBasic\b/)).toBeNull();
+  });
+
+  it("„Przejdź do aplikacji” prowadzi na /dashboard bez planu", async () => {
+    const user = userEvent.setup();
+    renderFlow(null);
+    await fillAccount(user);
+    await user.click(screen.getByRole("button", { name: SUBMIT }));
+    await user.click(await screen.findByRole("button", { name: /Przejdź do aplikacji/ }));
+
+    expect(nav.replace).toHaveBeenCalledWith("/dashboard");
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it("„Wyślij ponownie” wysyła e-mail z tym samym adresem powrotu /dashboard", async () => {
+    const user = userEvent.setup();
+    renderFlow(null);
+    await fillAccount(user);
+    await user.click(screen.getByRole("button", { name: SUBMIT }));
+    await user.click(await screen.findByRole("button", { name: "Wyślij ponownie" }));
+
+    expect(sendVerificationEmail).toHaveBeenCalledWith({
+      email: "anna@example.com",
+      callbackURL: "/dashboard",
+    });
   });
 });

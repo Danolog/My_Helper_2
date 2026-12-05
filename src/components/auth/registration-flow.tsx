@@ -1,34 +1,21 @@
 "use client"
 
 import type { LegalAcceptanceForm } from "@/lib/legal/documents"
-import { dashboardPathWithPlan } from "@/lib/registration-plan"
 import { StepAccountDetails } from "./_components/StepAccountDetails"
 import { StepConfirmation } from "./_components/StepConfirmation"
-import { StepPlanSelection } from "./_components/StepPlanSelection"
-import { useRegistration } from "./_hooks/use-registration"
+import { REGISTRATION_CALLBACK_PATH, useRegistration } from "./_hooks/use-registration"
 
 interface RegistrationFlowProps {
-  preselectedPlan: string | null
   /** Dokumenty akceptowane przy zakładaniu salonu; bez wartości stan z rejestru dokumentów. */
   legalForm?: LegalAcceptanceForm | null
-  /** Stan wyłącznika `AI_IN_PLAN` z serwera; steruje zastrzeżeniem o AI na karcie Pro. */
-  aiInPlanOpen?: boolean | undefined
 }
 
-export function RegistrationFlow({
-  preselectedPlan,
-  legalForm: legalFormOverride,
-  aiInPlanOpen,
-}: RegistrationFlowProps) {
+/**
+ * Rejestracja właściciela: dane konta, potem ekran potwierdzenia. Bez wyboru
+ * planu — okres próbny zakłada serwer na planie `SOLD_PLAN_SLUG`.
+ */
+export function RegistrationFlow({ legalForm: legalFormOverride }: RegistrationFlowProps) {
   const {
-    step,
-    selectedPlan,
-    selectedPlanData,
-    plansLoading,
-    plansError,
-    retryPlans,
-    basicPlan,
-    proPlan,
     name,
     setName,
     email,
@@ -45,24 +32,19 @@ export function RegistrationFlow({
     legalForm,
     wasRecovered,
     clearSavedForm,
-    handleSelectPlan,
-    handleContinueToAccount,
-    handleBackToPlanSelection,
     clearFieldError,
     handleSubmit,
     handleRestoreForm,
     router,
-  } = useRegistration(preselectedPlan, legalFormOverride)
+  } = useRegistration(legalFormOverride)
 
   // Verification message after successful signup
   if (showVerificationMessage) {
     return (
       <StepConfirmation
         email={email}
-        selectedPlan={selectedPlan}
-        selectedPlanData={selectedPlanData}
         onNavigateToDashboard={() => {
-          router.replace(dashboardPathWithPlan(selectedPlan))
+          router.replace(REGISTRATION_CALLBACK_PATH)
           router.refresh()
         }}
         onSetError={setError}
@@ -70,28 +52,8 @@ export function RegistrationFlow({
     )
   }
 
-  // Step 1: Plan Selection
-  if (step === 1) {
-    return (
-      <StepPlanSelection
-        selectedPlan={selectedPlan}
-        plansLoading={plansLoading}
-        plansError={plansError}
-        onRetryPlans={retryPlans}
-        basicPlan={basicPlan}
-        proPlan={proPlan}
-        onSelectPlan={handleSelectPlan}
-        onContinue={handleContinueToAccount}
-        aiInPlanOpen={aiInPlanOpen}
-      />
-    )
-  }
-
-  // Step 2: Account Details
   return (
     <StepAccountDetails
-      selectedPlan={selectedPlan}
-      selectedPlanData={selectedPlanData}
       name={name}
       email={email}
       password={password}
@@ -106,7 +68,6 @@ export function RegistrationFlow({
       onPasswordChange={setPassword}
       onConfirmPasswordChange={setConfirmPassword}
       onClearFieldError={clearFieldError}
-      onBack={handleBackToPlanSelection}
       onSubmit={handleSubmit}
       onRestore={handleRestoreForm}
       onDismissRecovery={clearSavedForm}

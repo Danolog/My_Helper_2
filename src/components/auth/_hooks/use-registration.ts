@@ -1,47 +1,31 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useFormRecovery } from "@/hooks/use-form-recovery";
 import { signUp } from "@/lib/auth-client";
 import { sanitizeAuthError } from "@/lib/error-messages";
 import { legalAcceptanceForm, type LegalAcceptanceForm } from "@/lib/legal/documents";
-import { PLANS_ON_SALE, isPlanOnSale, planOnSaleOr } from "@/lib/plan-catalog";
-import { dashboardPathWithPlan } from "@/lib/registration-plan";
 
-export type Plan = {
-  id: string;
-  name: string;
-  slug: string;
-  priceMonthly: string;
-  features: string[];
-  isActive: boolean;
-};
+/** Adres panelu po potwierdzeniu e-maila: konto bez salonu widzi tam ekran zakładania salonu. */
+export const REGISTRATION_CALLBACK_PATH = "/dashboard";
 
-// Form has data when name or email is filled, or — only when PLANS_ON_SALE
-// does not hold exactly one plan — a plan is selected.
-function hasFormData(
-  state: { selectedPlan: string | null; name: string; email: string },
-  singlePlanOnSale: boolean
-): boolean {
-  return !!state.name || !!state.email || (!singlePlanOnSale && !!state.selectedPlan);
+// Form has data when name or email is filled.
+function hasFormData(state: { name?: unknown; email?: unknown }): boolean {
+  return !!state.name || !!state.email;
 }
 
-/** Komunikat kroku wyboru planu, gdy listy planów nie udało się pobrać. */
-export const PLANS_FETCH_ERROR =
-  "Nie udało się wczytać planów. Spróbuj ponownie za chwilę.";
-
 /**
- * Rejestracja właściciela zakłada tylko konto. Salon, z nazwą, planem oraz
- * akceptacją regulaminu i umowy powierzenia, powstaje w oknie zakładania salonu
- * w panelu (ekran 1 kreatora, SalonSetupScreen). Tam konto ma już sesję z potwierdzonym e-mailem,
- * a regulamin (pkt 6.3) i umowa powierzenia (§ 1 ust. 4) mówią, że umowę z salonem
- * zawieramy przy zakładaniu salonu. Każdy dokument akceptuje się więc raz,
- * w miejscu, gdzie powstaje dowód akceptacji (`legal_acceptances`).
+ * Rejestracja właściciela zakłada tylko konto. Salon, z nazwą oraz akceptacją
+ * regulaminu i umowy powierzenia, powstaje w oknie zakładania salonu w panelu
+ * (ekran 1 kreatora, SalonSetupScreen). Tam konto ma już sesję z potwierdzonym
+ * e-mailem, a regulamin (pkt 6.3) i umowa powierzenia (§ 1 ust. 4) mówią, że
+ * umowę z salonem zawieramy przy zakładaniu salonu. Każdy dokument akceptuje
+ * się więc raz, w miejscu, gdzie powstaje dowód akceptacji (`legal_acceptances`).
  *
- * Plan wybrany tutaj trafia jeszcze do adresu panelu (`dashboardPathWithPlan`),
- * ale ekran 1 kreatora go nie czyta: plan okresu próbnego ustawia serwer
- * (spec kreatora 1.1, B1). Krok wyboru planu znika z rejestracji osobno.
+ * Rejestracja nie ma wyboru planu: okres próbny zakłada serwer, zawsze na
+ * planie `SOLD_PLAN_SLUG` (spec kreatora 1.1, B1). Stary parametr `?plan=`
+ * w adresie strony rejestracji nic nie zmienia.
  *
  * @param legalForm dokumenty do zaakceptowania przy zakładaniu salonu; domyślnie
  * stan z rejestru dokumentów (przed publikacją `null`). Formularz pokazuje tylko
@@ -49,24 +33,9 @@ export const PLANS_FETCH_ERROR =
  * oba stany bez atrapy modułu.
  */
 export function useRegistration(
-  preselectedPlan: string | null,
   legalForm: LegalAcceptanceForm | null = legalAcceptanceForm()
 ) {
   const router = useRouter();
-
-  // Step management: 1 = plan selection, 2 = account details
-  const singlePlanOnSale = PLANS_ON_SALE.length === 1;
-  const [step, setStep] = useState(singlePlanOnSale || preselectedPlan ? 2 : 1);
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(
-    singlePlanOnSale || preselectedPlan ? planOnSaleOr(preselectedPlan) : null
-  );
-
-  // Plans data
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [plansLoading, setPlansLoading] = useState(true);
-  const [plansError, setPlansError] = useState<string | null>(null);
-  // Zwiększany przez retryPlans: każda zmiana pobiera listę planów od nowa.
-  const [plansRequest, setPlansRequest] = useState(0);
 
   // Account form state
   const [name, setName] = useState("");
@@ -78,7 +47,8 @@ export function useRegistration(
   const [isPending, setIsPending] = useState(false);
   const [showVerificationMessage, setShowVerificationMessage] = useState(false);
 
-  // Form recovery after page refresh
+  // Form recovery after page refresh. Szkic sprzed usunięcia wyboru planu może
+  // mieć jeszcze pola `step` i `selectedPlan` — hak ich nie czyta.
   const {
     wasRecovered,
     getRecoveredState,
@@ -86,8 +56,6 @@ export function useRegistration(
     clearSavedForm,
     setDirty,
   } = useFormRecovery<{
-    step: number;
-    selectedPlan: string | null;
     name: string;
     email: string;
   }>({
@@ -97,85 +65,22 @@ export function useRegistration(
 
   // Recovery banner only when the saved state contains form data
   const recoveredState = wasRecovered ? getRecoveredState() : null;
-  const recoveredWithData =
-    recoveredState !== null && hasFormData(recoveredState, singlePlanOnSale);
+  const recoveredWithData = recoveredState !== null && hasFormData(recoveredState);
 
   // Recovery handler: restores form fields from localStorage
   const handleRestoreForm = () => {
     const saved = getRecoveredState();
     if (saved) {
-      if (saved.name) setName(saved.name);
-      if (saved.email) setEmail(saved.email);
-      if (saved.selectedPlan) setSelectedPlan(planOnSaleOr(saved.selectedPlan));
-      if (saved.step) setStep(saved.step);
+      if (typeof saved.name === "string" && saved.name) setName(saved.name);
+      if (typeof saved.email === "string" && saved.email) setEmail(saved.email);
     }
   };
 
   // Save form state on every change (debounced inside hook)
   useEffect(() => {
-    const hasData = hasFormData({ selectedPlan, name, email }, singlePlanOnSale);
-    saveFormState({ step, selectedPlan, name, email });
-    setDirty(hasData);
-  }, [step, selectedPlan, name, email, singlePlanOnSale, saveFormState, setDirty]);
-
-  // Lista planów do kroku wyboru planu. Bez niej krok 1 nie ma kart, a „Dalej”
-  // zostaje nieaktywne — rejestracja bez planu w adresie by utknęła. Dlatego
-  // błąd (sieć, odpowiedź inna niż 2xx, brak success albo brak planu
-  // w sprzedaży na liście) daje komunikat i ponowienie (retryPlans). Krok 2
-  // (plan z adresu albo jedyny w sprzedaży) nie potrzebuje listy: trasa
-  // salonu dostaje slug, a brakuje tylko ceny w podsumowaniu planu.
-  useEffect(() => {
-    let cancelled = false;
-    async function fetchPlans() {
-      try {
-        const res = await fetch("/api/subscription-plans");
-        if (!res.ok) throw new Error("Failed to fetch plans");
-        const data: unknown = await res.json();
-        const list =
-          typeof data === "object" && data !== null && (data as { success?: unknown }).success
-            ? (data as { data?: unknown }).data
-            : undefined;
-        if (!Array.isArray(list) || !list.some((p) => isPlanOnSale(p?.slug))) {
-          throw new Error("No plan on sale in response");
-        }
-        if (!cancelled) setPlans(list as Plan[]);
-      } catch {
-        if (!cancelled) setPlansError(PLANS_FETCH_ERROR);
-      } finally {
-        if (!cancelled) setPlansLoading(false);
-      }
-    }
-    fetchPlans();
-    return () => {
-      cancelled = true;
-    };
-  }, [plansRequest]);
-
-  const retryPlans = useCallback(() => {
-    setPlansError(null);
-    setPlansLoading(true);
-    setPlansRequest((n) => n + 1);
-  }, []);
-
-  const basicPlan = plans.find((p) => p.slug === "basic");
-  const proPlan = isPlanOnSale("pro")
-    ? plans.find((p) => p.slug === "pro")
-    : undefined;
-  const selectedPlanData = plans.find((p) => p.slug === selectedPlan);
-
-  const handleSelectPlan = (slug: string) => {
-    setSelectedPlan(slug);
-  };
-
-  const handleContinueToAccount = () => {
-    if (selectedPlan) {
-      setStep(2);
-    }
-  };
-
-  const handleBackToPlanSelection = () => {
-    setStep(1);
-  };
+    saveFormState({ name, email });
+    setDirty(hasFormData({ name, email }));
+  }, [name, email, saveFormState, setDirty]);
 
   const clearFieldError = (field: string) => {
     setFieldErrors((prev) => {
@@ -226,9 +131,8 @@ export function useRegistration(
         name,
         email,
         password,
-        // Link z e-maila prowadzi do zakładania salonu z planem wybranym tutaj
-        // (plan spoza sprzedaży zamieniony na plan w sprzedaży, jak dotąd).
-        callbackURL: dashboardPathWithPlan(selectedPlan ? planOnSaleOr(selectedPlan) : null),
+        // Link z e-maila prowadzi do panelu, gdzie konto bez salonu zakłada salon.
+        callbackURL: REGISTRATION_CALLBACK_PATH,
       });
 
       if (result.error) {
@@ -248,19 +152,6 @@ export function useRegistration(
   };
 
   return {
-    // Step state
-    step,
-    selectedPlan,
-    selectedPlanData,
-
-    // Plans data
-    plans,
-    plansLoading,
-    plansError,
-    retryPlans,
-    basicPlan,
-    proPlan,
-
     // Form state
     name,
     setName,
@@ -284,9 +175,6 @@ export function useRegistration(
     clearSavedForm,
 
     // Actions
-    handleSelectPlan,
-    handleContinueToAccount,
-    handleBackToPlanSelection,
     clearFieldError,
     handleSubmit,
     handleRestoreForm,

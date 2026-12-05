@@ -15,10 +15,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
-import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
-import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PRO_INCLUDES_BASIC, featuresWithoutAI } from "@/lib/plan-features";
+import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 // Listy funkcji pochodzą z src/lib/plan-features.ts (featuresWithoutAI) — tu
 // nie wpisujemy własnych pozycji i nie bierzemy list z API (pilnują
@@ -89,7 +89,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
             Dwa plany. Wszystko z listy na karcie w cenie planu, bez ukrytych kosztów.
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
-            Przejrzyste zasady. {TRIAL_DAYS}-dniowy okres próbny.
+            Przejrzyste zasady. {trialOfferText()}
           </p>
         </div>
 
@@ -151,12 +151,23 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                             </li>
                           ))}
                         </ul>
-                        <Button asChild className="mt-8 h-12 w-full rounded-xl text-base" size="lg">
-                          <Link href={`/register?plan=${plan.slug}`}>
-                            Zacznij za darmo
-                            <ArrowRight className="ml-2 size-5" aria-hidden="true" />
-                          </Link>
-                        </Button>
+                        {/* Rejestracja tylko z karty planu okresu próbnego: okres próbny
+                            zakłada serwer na SOLD_PLAN_SLUG, bez wyboru planu. */}
+                        {plan.slug === SOLD_PLAN_SLUG ? (
+                          <Button asChild className="mt-8 h-12 w-full rounded-xl text-base" size="lg">
+                            <Link href="/register">
+                              Zacznij za darmo
+                              <ArrowRight className="ml-2 size-5" aria-hidden="true" />
+                            </Link>
+                          </Button>
+                        ) : (
+                          <p
+                            className="mt-8 text-center text-base text-muted-foreground"
+                            data-testid="plan-after-trial-note"
+                          >
+                            {PLAN_AFTER_TRIAL_TEXT}
+                          </p>
+                        )}
                       </CardContent>
                     </Card>
                   );

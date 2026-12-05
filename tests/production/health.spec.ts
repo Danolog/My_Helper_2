@@ -28,11 +28,11 @@ test.describe('Production Health Checks', () => {
 
   test('should load the registration page', { tag: '@production' }, async ({ page }) => {
     await page.goto('/register');
-    // Dwa plany w sprzedaży: rejestracja zaczyna się od wyboru planu (Basic i Pro).
-    await expect(page.getByRole('heading', { name: 'Wybierz plan dla siebie' })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByTestId('plan-card-basic')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId('plan-card-pro')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^dalej$/i })).toBeVisible();
+    // Bez wyboru planu: formularz konta od razu, ze zdaniem o okresie próbnym.
+    await expect(page.getByRole('heading', { name: 'Utwórz konto' })).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#email')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('registration-trial-note')).toBeVisible();
+    await expect(page.getByTestId('plan-card-pro')).toHaveCount(0);
   });
 
   test('should return 200 from health endpoint', { tag: '@production' }, async ({ request }) => {

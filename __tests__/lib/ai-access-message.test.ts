@@ -97,18 +97,20 @@ const PLAN_AI_TEXTS_REVIEWED = [
 ];
 
 /**
- * Karty planów w rejestracji mają własne teksty (plakietki, nagłówki) poza
- * `plan-features.ts`. Okno zakładania salonu kart planów już nie ma (kreator
- * 4.0, ekran 1); jego plakietka „AI” wypadła z listy razem z nim. Każdy ich widoczny tekst
- * o AI (`AI_TOPIC`) jest na tej liście (recenzja CRCO #638, pkt 3b); nowy
- * wymaga wpisu tutaj i recenzji ryzyka w PR, który go dodaje. Że plakietki
- * stoją tylko przy otwartym `AI_IN_PLAN`, sprawdza render
- * w PlanCardsAiDisabledNote.test.tsx.
+ * Rejestracja właściciela. Kart planów nie ma ani tu, ani w oknie zakładania
+ * salonu (kreator 4.0): plan okresu próbnego ustawia serwer. Z krokiem wyboru
+ * planu wypadła jego plakietka „Z asystentem AI”, więc lista zatwierdzonych
+ * tekstów o AI (`AI_TOPIC`) jest pusta (recenzja CRCO #638, pkt 3b). Nowy
+ * tekst o AI w rejestracji wymaga wpisu tutaj i recenzji ryzyka w PR, który
+ * go dodaje.
  */
 const PLAN_CARD_FILES = [
-  "src/components/auth/_components/StepPlanSelection.tsx",
+  "src/app/(auth)/register/page.tsx",
+  "src/components/auth/registration-flow.tsx",
+  "src/components/auth/_components/StepAccountDetails.tsx",
+  "src/components/auth/_components/StepConfirmation.tsx",
 ];
-const PLAN_CARD_AI_TEXTS_REVIEWED = ["Z asystentem AI"];
+const PLAN_CARD_AI_TEXTS_REVIEWED: string[] = [];
 
 /**
  * Karty planów na stronach publicznych (cennik `/pricing` i sekcja cennika
@@ -121,6 +123,8 @@ const PUBLIC_PLAN_CARD_FILES = [
   "src/app/(site)/pricing/_components/PricingPlans.tsx",
   "src/app/(site)/pricing/page.tsx",
   "src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx",
+  // Zdanie o okresie próbnym i dopisek kart innych planów (cennik, strona główna, rejestracja).
+  "src/lib/trial-offer.ts",
 ];
 const PUBLIC_PLAN_CARD_AI_TEXTS_REVIEWED: string[] = [];
 
