@@ -232,6 +232,8 @@ jobs:
           ONBOARDING_WIZARD: ${{ vars.ONBOARDING_WIZARD }}
           # Darmowe narzędzia bez konta (/narzedzia/*): tylko dokładne "on"; brak zmiennej = 404.
           FREE_TOOLS: ${{ vars.FREE_TOOLS }}
+          # Okienka (grafika wolnego terminu, pasek „Wolne dziś i jutro”): tylko dokładne "on"; brak zmiennej = wyłączone.
+          SLOT_ANNOUNCEMENTS: ${{ vars.SLOT_ANNOUNCEMENTS }}
           TRUSTED_PROXIES: ${{ vars.TRUSTED_PROXIES }}
           AUTH_RATE_LIMIT_STORE: ${{ vars.AUTH_RATE_LIMIT_STORE }}
         run: |

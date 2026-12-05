@@ -34,6 +34,10 @@ const serverEnvSchema = z.object({
   // Darmowe narzędzia bez konta (lib/features.isFreeToolsOn). Tylko dokładnie
   // "on" włącza; brak = strony /narzedzia/* odpowiadają 404.
   FREE_TOOLS: z.string().optional(),
+  // Okienka: grafika wolnego terminu w panelu i pasek „Wolne dziś i jutro”
+  // (lib/features.isSlotAnnouncementsOn). Tylko dokładnie "on" włącza; brak =
+  // przycisk i pasek niewidoczne, trasy okienek odpowiadają 404.
+  SLOT_ANNOUNCEMENTS: z.string().optional(),
   // SMS o przeniesieniu wizyty (lib/appointment-reschedule-notification).
   // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
   RESCHEDULE_SMS_ENABLED: z.string().optional(),

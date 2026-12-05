@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
 import { eq, and, gte, lt, not } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
-import { rangesOverlap } from "@/lib/appointment-overlap";
+import { buildDaySlots, busyRangeOnDay, formatMinutes } from "@/lib/day-slots";
 import { logger } from "@/lib/logger";
 import { isWithinPublicSlotsWindow, PUBLIC_SLOTS_WINDOW_ERROR } from "@/lib/public-slots-window";
 import { apiRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   addDaysToDayKey,
-  dayKeyInSalonZone,
   isValidDayKey,
-  minutesOfDayInSalonZone,
   salonDayStart,
   weekdayOfDayKey,
 } from "@/lib/salon-clock";
@@ -26,15 +24,6 @@ import { forSalon } from "@/lib/server/repository";
 // Ta sama odpowiedź dla pracownika nieistniejącego i pracownika z obcego
 // salonu — inaczej trasa byłaby wyrocznią do wyliczania pracowników.
 const EMPLOYEE_NOT_FOUND_BODY = { success: false, error: "Employee not found" } as const;
-
-const MINUTES_PER_DAY = 24 * 60;
-
-/** Minuty od północy → "HH:MM". */
-function formatMinutes(total: number): string {
-  const hours = Math.floor(total / 60);
-  const minutes = total % 60;
-  return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}`;
-}
 
 // GET /api/available-slots?salonId=xxx&employeeId=xxx&date=2026-02-10&duration=60
 // Returns available time slots for booking.
@@ -233,17 +222,10 @@ export async function GET(request: Request) {
 
     const blockedRanges: TimeRange[] = [];
 
-    // Minuty od północy na zegarze salonu, przycięte do żądanego dnia: początek
-    // przed tym dniem = 0, koniec po nim = koniec doby.
-    const startMinutesInDay = (instant: Date) =>
-      dayKeyInSalonZone(instant) === date ? minutesOfDayInSalonZone(instant) : 0;
-    const endMinutesInDay = (instant: Date) =>
-      dayKeyInSalonZone(instant) === date ? minutesOfDayInSalonZone(instant) : MINUTES_PER_DAY;
-
-    // Add appointments as blocked ranges
+    // Minuty od północy na zegarze salonu, przycięte do żądanego dnia
+    // (busyRangeOnDay: początek przed tym dniem = 0, koniec po nim = koniec doby).
     for (const appt of existingAppointments) {
-      const start = startMinutesInDay(new Date(appt.startTime));
-      const end = endMinutesInDay(new Date(appt.endTime));
+      const { start, end } = busyRangeOnDay(date, new Date(appt.startTime), new Date(appt.endTime));
       blockedRanges.push({
         start,
         end,
@@ -252,14 +234,11 @@ export async function GET(request: Request) {
       });
     }
 
-    // Add time blocks as blocked ranges
     for (const block of existingBlocks) {
-      const startMinutes = startMinutesInDay(new Date(block.startTime));
-      const endMinutes = endMinutesInDay(new Date(block.endTime));
-
+      const { start, end } = busyRangeOnDay(date, new Date(block.startTime), new Date(block.endTime));
       blockedRanges.push({
-        start: startMinutes,
-        end: endMinutes,
+        start,
+        end,
         type: block.blockType,
         // NIE ujawniamy `block.reason` (prywatny powód blokady, np. „wizyta lekarska")
         // w publicznej odpowiedzi rezerwacji — etykieta to wyłącznie typ bloku.
@@ -267,43 +246,14 @@ export async function GET(request: Request) {
       });
     }
 
-    // 5. Generate available slots with 15-minute intervals
-    const SLOT_INTERVAL = 15; // Check every 15 minutes
-    const workStartParts = workStart.split(":").map(Number);
-    const workEndParts = workEnd.split(":").map(Number);
-    const workStartHour = workStartParts[0] ?? 0;
-    const workStartMin = workStartParts[1] ?? 0;
-    const workEndHour = workEndParts[0] ?? 0;
-    const workEndMin = workEndParts[1] ?? 0;
-    const workStartMinutes = workStartHour * 60 + workStartMin;
-    const workEndMinutes = workEndHour * 60 + workEndMin;
-
-    const slots: Array<{ time: string; available: boolean }> = [];
-
-    // Sloty z przeszlosci nie sa rezerwowalne: dla dnia dzisiejszego odcinamy
-    // godziny <= teraz, dla dat wstecznych caly dzien (UAT B-5). „Dziś” i „teraz”
-    // na zegarze salonu, nie procesu.
-    const now = new Date();
-    const todayKey = dayKeyInSalonZone(now);
-    const isPastDay = date < todayKey;
-    const isToday = date === todayKey;
-    const nowMinutes = minutesOfDayInSalonZone(now);
-
-    for (let slotStart = workStartMinutes; slotStart + duration <= workEndMinutes; slotStart += SLOT_INTERVAL) {
-      const slotEnd = slotStart + duration;
-
-      const isPast = isPastDay || (isToday && slotStart <= nowMinutes);
-
-      // Kolizja półotwarta [start, end) — ta sama definicja co przy zapisie (#165)
-      const isBlocked = isPast || blockedRanges.some((range) =>
-        rangesOverlap(slotStart, slotEnd, range.start, range.end)
-      );
-
-      slots.push({
-        time: formatMinutes(slotStart),
-        available: !isBlocked,
-      });
-    }
+    // 5. Siatka co 15 minut, przeszłe godziny i kolizje półotwarte [start, end)
+    // — wspólna reguła z okienkami (src/lib/day-slots.ts).
+    const slots = buildDaySlots({
+      dayKey: date,
+      duration,
+      shift: { startTime: workStart, endTime: workEnd },
+      busy: blockedRanges,
+    });
 
     const availableSlots = slots.filter((s) => s.available);
 

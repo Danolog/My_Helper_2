@@ -7,6 +7,14 @@ import { bookingSourceFromSearch } from "@/lib/booking-source";
 import { DEFAULT_DEPOSIT_PERCENTAGE } from "@/lib/constants";
 import { DEMO_SALON_CODE } from "@/lib/demo-salon";
 import { isBlikDepositFlow, isDepositEnabled, isPromotionTypeFrozen } from "@/lib/features";
+import { dayKeyInSalonZone } from "@/lib/salon-clock";
+import {
+  hasSlotRequestPassed,
+  isRequestedTimeFree,
+  slotRequestFromSearch,
+  slotRequestMissReason,
+  type SlotRequest,
+} from "@/lib/slot-announcements/slot-link";
 import { buildDepositBody, isDepositNotApplicable } from "../_lib/deposit-body";
 import type {
   SalonDetail,
@@ -18,6 +26,7 @@ import type {
   FirstVisitPromo,
   ActivePromoType,
   UseBookingDataReturn,
+  RequestedSlotIssue,
 } from "../_types";
 import { toBookingVisitLink, type BookingVisitLinkState } from "../_types";
 
@@ -78,6 +87,30 @@ function withSourceFromLocation(): { bookingSource?: string } {
   const source = bookingSourceFromSearch(window.location.search);
   return source ? { bookingSource: source } : {};
 }
+
+/** Termin z adresu strony (`?termin=` z linku okienka) albo null. */
+function slotRequestFromLocation(): SlotRequest | null {
+  if (typeof window === "undefined") return null;
+  return slotRequestFromSearch(window.location.search);
+}
+
+/** Które części terminu z linku zostały już zaznaczone (każda tylko raz). */
+interface SlotRequestProgress {
+  service: boolean;
+  employee: boolean;
+  date: boolean;
+  time: boolean;
+  /** Termin już minął: zamiast jego dnia zaznaczamy dziś, godziny nie zaznaczamy. */
+  passed: boolean;
+}
+
+const FRESH_SLOT_REQUEST: SlotRequestProgress = {
+  service: false,
+  employee: false,
+  date: false,
+  time: false,
+  passed: false,
+};
 
 // ---------------------------------------------------------------------------
 // Hook — useBookingData
@@ -141,6 +174,13 @@ export function useBookingData(): UseBookingDataReturn {
 
   // Promotion state
   const [happyHoursPromo, setHappyHoursPromo] = useState<HappyHoursPromo | null>(null);
+
+  // Termin wskazany linkiem okienka albo paskiem „Wolne dziś i jutro”.
+  // Odczyt adresu w inicjalizatorze: na serwerze i przy hydratacji strona
+  // pokazuje ładowanie salonu, więc stan nie zmienia pierwszego widoku.
+  const [requestedSlot, setRequestedSlot] = useState<SlotRequest | null>(slotRequestFromLocation);
+  const [requestedSlotIssue, setRequestedSlotIssue] = useState<RequestedSlotIssue | null>(null);
+  const slotRequestProgress = useRef<SlotRequestProgress>({ ...FRESH_SLOT_REQUEST });
 
   // Step card refs for auto-scroll on progressive disclosure
   const variantStepRef = useRef<HTMLDivElement>(null);
@@ -558,6 +598,92 @@ export function useBookingData(): UseBookingDataReturn {
     setSlotsData(null);
   }
 
+  // -------------------------------------------------------------------------
+  // Termin z linku okienka / paska „Wolne dziś i jutro”
+  // -------------------------------------------------------------------------
+  // Części terminu zaznaczamy po kolei, gdy pojawią się dane do nich: usługa (z linku)
+  // po wczytaniu salonu, pracownik (z linku) po wczytaniu przypisanych osób,
+  // dzień po wyborze pracownika, godzina po wczytaniu wolnych terminów tego
+  // dnia. Każdą tylko raz — później klient zmienia wybór sam. Godzina
+  // zajęta: komunikat, a wybór godziny pokazuje inne wolne terminy tego dnia.
+  // Termin miniony (zegar salonu): komunikat od razu, usługa i pracownik z linku
+  // zostają, a zamiast dnia z linku zaznaczamy dziś — zapytanie o dzień
+  // przeszły trasa odrzuciłaby błędem.
+
+  useEffect(() => {
+    if (!requestedSlot || !hasSlotRequestPassed(requestedSlot, new Date())) return;
+    const progress = slotRequestProgress.current;
+    progress.passed = true;
+    progress.time = true;
+    setRequestedSlotIssue({ slot: requestedSlot, reason: "past" });
+  }, [requestedSlot]);
+
+  useEffect(() => {
+    const progress = slotRequestProgress.current;
+    if (!requestedSlot?.serviceId || progress.service || !salon) return;
+    progress.service = true;
+    if (selectedServiceId) return;
+    if (salon.services.some((s) => s.id === requestedSlot.serviceId)) {
+      handleServiceSelect(requestedSlot.serviceId);
+    }
+    // handleServiceSelect jest zwykłą funkcją komponentu — zaznaczenie i tak biegnie raz.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salon, requestedSlot, selectedServiceId]);
+
+  useEffect(() => {
+    const progress = slotRequestProgress.current;
+    if (!requestedSlot?.employeeId || progress.employee || selectedEmployeeId) return;
+    if (!assignedEmployees.some((e) => e.id === requestedSlot.employeeId)) return;
+    progress.employee = true;
+    handleEmployeeSelect(requestedSlot.employeeId);
+  }, [assignedEmployees, requestedSlot, selectedEmployeeId]);
+
+  useEffect(() => {
+    const progress = slotRequestProgress.current;
+    if (!requestedSlot || progress.date || !selectedEmployeeId || selectedDate) return;
+    progress.date = true;
+    handleDateChange(progress.passed ? dayKeyInSalonZone(new Date()) : requestedSlot.date);
+  }, [requestedSlot, selectedEmployeeId, selectedDate]);
+
+  useEffect(() => {
+    const progress = slotRequestProgress.current;
+    if (!requestedSlot || progress.time || loadingSlots) return;
+    if (selectedDate !== requestedSlot.date || slotsData?.date !== requestedSlot.date) return;
+    progress.time = true;
+    if (isRequestedTimeFree(slotsData, requestedSlot)) {
+      setSelectedTimeSlot(requestedSlot.time);
+      setRequestedSlotIssue(null);
+    } else {
+      setRequestedSlotIssue({ slot: requestedSlot, reason: slotRequestMissReason(requestedSlot) });
+    }
+  }, [requestedSlot, selectedDate, slotsData, loadingSlots]);
+
+  /**
+   * Godzina z paska na stronie rezerwacji. Przy wybranej usłudze od razu
+   * zaznacza pracownika (jeśli wykonuje tę usługę) i dzień; bez usługi termin
+   * czeka, aż klient ją wybierze.
+   */
+  function applySlotRequest(slot: SlotRequest) {
+    const progress: SlotRequestProgress = { ...FRESH_SLOT_REQUEST, service: true };
+    slotRequestProgress.current = progress;
+    setRequestedSlot(slot);
+    setRequestedSlotIssue(null);
+    // Godzina z paska minęła, gdy strona była otwarta: komunikat ustawia efekt
+    // terminu minionego; bieżący wybór dnia zostaje.
+    if (!selectedServiceId || hasSlotRequestPassed(slot, new Date())) return;
+
+    const canPickEmployee = slot.employeeId !== null && assignedEmployees.some((e) => e.id === slot.employeeId);
+    if (canPickEmployee && slot.employeeId !== selectedEmployeeId) {
+      progress.employee = true;
+      handleEmployeeSelect(slot.employeeId as string);
+      return;
+    }
+    if (!selectedEmployeeId) return;
+    progress.employee = true;
+    progress.date = true;
+    if (selectedDate !== slot.date) handleDateChange(slot.date);
+  }
+
   function toggleServiceExpanded(serviceId: string) {
     setExpandedServices((prev) => {
       const next = new Set(prev);
@@ -845,6 +971,8 @@ export function useBookingData(): UseBookingDataReturn {
   }
 
   function resetBooking() {
+    setRequestedSlot(null);
+    setRequestedSlotIssue(null);
     setSelectedServiceId("");
     setSelectedVariantId("");
     setSelectedEmployeeId("");
@@ -903,6 +1031,7 @@ export function useBookingData(): UseBookingDataReturn {
     isProcessingPayment,
     blikInstructions,
     visitLink,
+    requestedSlotIssue,
 
     // Payment
     selectedPaymentMethod,
@@ -969,5 +1098,6 @@ export function useBookingData(): UseBookingDataReturn {
     setGuestPhone,
     setGuestEmail,
     setSelectedTimeSlot,
+    applySlotRequest,
   };
 }

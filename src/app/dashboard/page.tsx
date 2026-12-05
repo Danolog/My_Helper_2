@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { isOnboardingWizardOn } from "@/lib/features";
+import { isOnboardingWizardOn, isSlotAnnouncementsOn } from "@/lib/features";
 import { WIZARD_PATH } from "@/lib/onboarding/wizard-gate";
 import { shouldOpenWizardFor } from "@/lib/onboarding/wizard-gate-server";
 import { getSalonContext } from "@/lib/salon-context";
@@ -25,5 +25,5 @@ export default async function DashboardPage() {
     redirect(WIZARD_PATH);
   }
 
-  return <TodayClient wizardOn={wizardOn} />;
+  return <TodayClient wizardOn={wizardOn} slotAnnouncementsOn={isSlotAnnouncementsOn()} />;
 }

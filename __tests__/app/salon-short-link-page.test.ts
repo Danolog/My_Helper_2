@@ -153,6 +153,27 @@ describe("/s/[slug]", () => {
     );
   });
 
+  it("link okienka (?termin=) → formularz rezerwacji z terminem, usługą, pracownikiem i źródłem", async () => {
+    const service = "11111111-1111-4111-8111-111111111111";
+    const employee = "22222222-2222-4222-8222-222222222222";
+    await expect(
+      open("salon-a", { zrodlo: "okienko", termin: "2026-12-06T14:00", usluga: service, pracownik: employee })
+    ).rejects.toThrow(
+      `NEXT_REDIRECT:/salons/${SALON_A}/book?termin=2026-12-06T14%3A00&usluga=${service}&pracownik=${employee}&zrodlo=okienko`
+    );
+  });
+
+  it("termin w złym formacie → zwykła strona salonu (ze źródłem)", async () => {
+    await expect(open("salon-a", { zrodlo: "okienko", termin: "jutro-14" })).rejects.toThrow(
+      new RegExp(`NEXT_REDIRECT:/salons/${SALON_A}\\?zrodlo=okienko$`)
+    );
+  });
+
+  it("nieznany adres z terminem → 404, bez przekierowania", async () => {
+    await expect(open("nie-ma-takiego", { termin: "2026-12-06T14:00" })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(nav.redirect).not.toHaveBeenCalled();
+  });
+
   it("nieznany adres ze źródłem → 404, bez przekierowania", async () => {
     await expect(open("nie-ma-takiego", { zrodlo: "instagram" })).rejects.toThrow("NEXT_NOT_FOUND");
     expect(nav.redirect).not.toHaveBeenCalled();

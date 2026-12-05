@@ -38,6 +38,7 @@ vi.mock("@/app/dashboard/today-client", () => ({
 const OWNER_CTX = { salonId: "salon-1", role: "owner", userId: "user-1" };
 
 beforeEach(() => {
+  vi.stubEnv("SLOT_ANNOUNCEMENTS", "");
   mocks.requireDashboardAccess.mockResolvedValue({ session: {}, allowed: true, role: "owner" });
   mocks.getSalonContext.mockResolvedValue(OWNER_CTX);
   mocks.shouldOpenWizardFor.mockResolvedValue(true);
@@ -55,6 +56,14 @@ async function renderPage() {
   return element;
 }
 
+describe("flaga SLOT_ANNOUNCEMENTS", () => {
+  it('"on" → „Dziś” z wejściem do „Ogłoś okienko”', async () => {
+    vi.stubEnv("SLOT_ANNOUNCEMENTS", "on");
+    await renderPage();
+    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false, slotAnnouncementsOn: true });
+  });
+});
+
 describe("flaga ONBOARDING_WIZARD wyłączona", () => {
   it("właścicielka bez usług: „Dziś” bez przekierowania, bez zapytań o salon", async () => {
     await renderPage();
@@ -63,7 +72,7 @@ describe("flaga ONBOARDING_WIZARD wyłączona", () => {
     expect(mocks.getSalonContext).not.toHaveBeenCalled();
     expect(mocks.shouldOpenWizardFor).not.toHaveBeenCalled();
     expect(screen.getByTestId("today")).toBeInTheDocument();
-    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false });
+    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false, slotAnnouncementsOn: false });
   });
 });
 
@@ -82,7 +91,7 @@ describe("flaga ONBOARDING_WIZARD włączona", () => {
     await renderPage();
 
     expect(mocks.redirect).not.toHaveBeenCalled();
-    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: true });
+    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: true, slotAnnouncementsOn: false });
   });
 
   it.each(["employee", "receptionist"] as const)("%s: bez przekierowania i bez pytania o bramkę", async (role) => {
