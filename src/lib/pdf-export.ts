@@ -36,7 +36,7 @@ const REPORT_FONT_BASE_URL = "/fonts/";
 
 type FontStyle = (typeof REPORT_FONT_FILES)[number]["style"];
 
-interface LoadedFontFile {
+export interface LoadedFontFile {
   style: FontStyle;
   fileName: string;
   base64: string;
@@ -117,7 +117,7 @@ let reportFontsCache: Promise<LoadedFontFile[] | null> | null = null;
  * albo nie jest plikiem TTF: raport i tak powstaje (Helvetica bez polskich liter),
  * a powód trafia do logu.
  */
-function loadReportFonts(): Promise<LoadedFontFile[] | null> {
+export function loadReportFonts(): Promise<LoadedFontFile[] | null> {
   if (!reportFontsCache) {
     reportFontsCache = fetchReportFonts().then((fonts) => {
       if (!fonts) reportFontsCache = null;
@@ -125,6 +125,21 @@ function loadReportFonts(): Promise<LoadedFontFile[] | null> {
     });
   }
   return reportFontsCache;
+}
+
+/**
+ * Rejestruje pobrane kroje w dokumencie (VFS jsPDF jest osobny dla każdego
+ * dokumentu) i zwraca nazwę rodziny do `setFont`.
+ */
+export function registerReportFonts(
+  doc: Pick<InstanceType<typeof import("jspdf").default>, "addFileToVFS" | "addFont">,
+  fonts: LoadedFontFile[]
+): string {
+  for (const font of fonts) {
+    doc.addFileToVFS(font.fileName, font.base64);
+    doc.addFont(font.fileName, REPORT_FONT_FAMILY, font.style);
+  }
+  return REPORT_FONT_FAMILY;
 }
 
 /**
@@ -173,13 +188,7 @@ function renderReportPDF(
 
   // Rejestracja czcionki z polskimi literami; bez niej tekst traci ogonki,
   // bo Helvetica i tak by ich nie narysowała.
-  if (fonts) {
-    for (const font of fonts) {
-      doc.addFileToVFS(font.fileName, font.base64);
-      doc.addFont(font.fileName, REPORT_FONT_FAMILY, font.style);
-    }
-  }
-  const fontFamily = fonts ? REPORT_FONT_FAMILY : FALLBACK_FONT_FAMILY;
+  const fontFamily = fonts ? registerReportFonts(doc, fonts) : FALLBACK_FONT_FAMILY;
   const pdfText = fonts ? (text: string) => text : stripPolishLetters;
   doc.setFont(fontFamily, "normal");
 

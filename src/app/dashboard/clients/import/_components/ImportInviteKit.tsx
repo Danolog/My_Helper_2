@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Copy, ExternalLink } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { BookingLinkQr } from "@/components/dashboard/booking-link-qr";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useSubscription } from "@/hooks/use-subscription";
 import {
   INVITE_CARD_HINT,
+  INVITE_CARD_PDF_ERROR,
+  INVITE_CARD_PDF_HINT,
+  INVITE_CARD_PDF_LABEL,
   INVITE_CARD_TITLE,
   INVITE_COPIED_TEXT,
   INVITE_COPY_ERROR_TEXT,
@@ -62,7 +65,8 @@ function rowsFor(text: string): number {
  * importu (`variant="result"`) i w zwiniętej sekcji strony importu (`"page"`).
  *
  * Niczego nie wysyła klientkom i niczego nie loguje: jedyne działania to zapis
- * do schowka po kliknięciu, pobranie PNG/SVG i otwarcie linku w nowej karcie.
+ * do schowka po kliknięciu, pobranie PNG/SVG, kartek PDF i otwarcie linku
+ * w nowej karcie.
  * Nie czyta danych klientek — tylko slug salonu z `/api/salons/mine`.
  *
  * Domena linku, kodu QR i tekstów A, B, D wyłącznie z `usePublicAppOrigin()`
@@ -77,6 +81,7 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
   const { readOnly, loading } = useSubscription();
   const [salon, setSalon] = useState<SalonState>({ kind: "loading" });
   const [copied, setCopied] = useState<CopyKey | null>(null);
+  const [cardsPdfBusy, setCardsPdfBusy] = useState(false);
 
   const linkRef = useRef<HTMLInputElement>(null);
   const postRef = useRef<HTMLTextAreaElement>(null);
@@ -130,6 +135,20 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
       field.current?.focus();
       field.current?.select();
       toast.error(INVITE_COPY_ERROR_TEXT);
+    }
+  }
+
+  /** Kartki PDF: generator i jsPDF ładowane dopiero po kliknięciu. Błędy generatora pokazuje on sam (toast). */
+  async function downloadCardsPdf(target: { url: string; slug: string }) {
+    if (cardsPdfBusy) return;
+    setCardsPdfBusy(true);
+    try {
+      const { downloadInviteCardsPdf } = await import("@/lib/client-import/invite-card-pdf");
+      await downloadInviteCardsPdf(target);
+    } catch {
+      toast.error(INVITE_CARD_PDF_ERROR);
+    } finally {
+      setCardsPdfBusy(false);
     }
   }
 
@@ -239,7 +258,22 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
             <BlockHeading className="text-base font-semibold">{INVITE_CARD_TITLE}</BlockHeading>
             <InviteTextField id="import-invite-card" title={INVITE_CARD_TITLE} text={inviteCardText(link.url)} fieldRef={cardRef} />
             <p className="text-sm text-muted-foreground">{INVITE_CARD_HINT}</p>
-            {copyButton("card", "Kopiuj tekst kartki", inviteCardText(link.url), cardRef)}
+            <div className="flex flex-wrap gap-2">
+              {copyButton("card", "Kopiuj tekst kartki", inviteCardText(link.url), cardRef)}
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                disabled={cardsPdfBusy}
+                aria-busy={cardsPdfBusy}
+                onClick={() => void downloadCardsPdf({ url: link.url, slug: link.slug })}
+                data-testid="import-invite-card-pdf"
+              >
+                <Download aria-hidden="true" />
+                {INVITE_CARD_PDF_LABEL}
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">{INVITE_CARD_PDF_HINT}</p>
           </div>
         </>
       )}

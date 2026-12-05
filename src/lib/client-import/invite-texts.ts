@@ -22,8 +22,11 @@ const SUBPROCESSORS_PLACEHOLDER = "[link do /podprocesorzy]";
 export const INVITE_POST_TEMPLATE =
   "Od dziś zapisujecie się do nas przez nowy kalendarz: [link]. Widzicie wolne terminy i umawiacie się o każdej porze. Umówione wizyty zostają bez zmian. Pytania? Piszcie śmiało.";
 
+/** B. Zdanie kartki — to samo w tekście do skopiowania i na kartkach do druku (PDF). */
+export const INVITE_CARD_SENTENCE = "Umów kolejną wizytę — zeskanuj kod telefonem.";
+
 /** B. Kartka przy lustrze albo w recepcji: zdanie, pusta linia i link (dla tych, które nie skanują kodów). */
-export const INVITE_CARD_TEMPLATE = "Umów kolejną wizytę — zeskanuj kod telefonem.\n\n[link]";
+export const INVITE_CARD_TEMPLATE = `${INVITE_CARD_SENTENCE}\n\n[link]`;
 
 /**
  * D. Zdanie do informacji o przetwarzaniu danych salonu. Zależy od załącznika A
@@ -82,6 +85,12 @@ export const INVITE_POST_TITLE = "Post na Facebooka i Instagrama";
 export const INVITE_CARD_TITLE = "Kartka przy lustrze albo w recepcji";
 export const INVITE_CARD_HINT =
   "Wydrukuj to zdanie razem z kodem QR — przycisk „Pobierz kod QR” jest wyżej.";
+
+/** Kartki do druku: jedna strona A4 z czterema kartkami A6 (tekst B, kod QR, link). */
+export const INVITE_CARD_PDF_LABEL = "Pobierz kartki do druku (PDF)";
+export const INVITE_CARD_PDF_HINT = "Cztery kartki na jednej stronie A4 — wytnij je wzdłuż linii.";
+export const INVITE_CARD_PDF_ERROR = "Nie udało się przygotować kartek do druku. Spróbuj ponownie.";
+
 export const INVITE_PRIVACY_TITLE = "Zdanie do Twojej klauzuli RODO";
 
 export const INVITE_WEEK_TITLE = "Twój tydzień przeprowadzki";
