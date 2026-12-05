@@ -323,14 +323,16 @@ suite("funkcje i rozszerzenia w bazie (#193)", () => {
       const exc: FunctionException[] = [
         { name: SIGNATURE, reason: "Sonda testu, wycofywana razem z transakcją.", acceptedBy: ["CTO", "CRCO"], pr: 1 },
       ];
-      expect(await inRolledBackTx([CREATE_PUBLIC], (tx) => ownFunctionViolations(tx, exc))).toEqual([]);
+      expect(await inRolledBackTx([CREATE_PUBLIC], (tx) => ownFunctionViolations(tx, [...FUNCTION_EXCEPTIONS, ...exc]))).toEqual([]);
     });
 
     it("pozycja listy bez funkcji w bazie → naruszenie (lista nie trzyma martwych wpisów)", async () => {
       const exc: FunctionException[] = [
         { name: SIGNATURE, reason: "Sonda testu, wycofywana razem z transakcją.", acceptedBy: ["CTO", "CRCO"], pr: 1 },
       ];
-      expect(await ownFunctionViolations(h!.observer, exc)).toEqual([`${SIGNATURE}: pozycja FUNCTION_EXCEPTIONS bez funkcji w bazie`]);
+      expect(await ownFunctionViolations(h!.observer, [...FUNCTION_EXCEPTIONS, ...exc])).toEqual([
+        `${SIGNATURE}: pozycja FUNCTION_EXCEPTIONS bez funkcji w bazie`,
+      ]);
     });
   });
 

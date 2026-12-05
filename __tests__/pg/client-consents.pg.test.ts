@@ -403,9 +403,11 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       for (const [label, params, constraint] of cases) {
         expect(await failure(c, INSERT, params), label).toMatchObject({ code: "23514", constraint_name: constraint });
       }
-      const token = tok();
-      expect(await failure(c, INSERT, [...ok, token])).toBeNull();
-      await c.unsafe(INSERT, [...ok, token]).then(
+      // failure() wycofuje swój savepoint, więc pierwszy wiersz zapisujemy wprost; drugi z innym
+      // tokenem, żeby zadziałał indeks aktywnej zgody, a nie indeks tokenu.
+      expect(await failure(c, INSERT, [...ok, tok()])).toBeNull();
+      await c.unsafe(INSERT, [...ok, tok()]);
+      await c.unsafe(INSERT, [...ok, tok()]).then(
         () => expect.fail("drugi aktywny wiersz przeszedł"),
         (e: PgError) => expect(e).toMatchObject({ code: "23505", constraint_name: "client_consents_active_uq" })
       );
