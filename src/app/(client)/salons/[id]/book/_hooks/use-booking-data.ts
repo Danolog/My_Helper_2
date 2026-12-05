@@ -3,6 +3,7 @@ import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { bookingSourceFromSearch } from "@/lib/booking-source";
 import { DEFAULT_DEPOSIT_PERCENTAGE } from "@/lib/constants";
 import { DEMO_SALON_CODE } from "@/lib/demo-salon";
 import { isBlikDepositFlow, isDepositEnabled, isPromotionTypeFrozen } from "@/lib/features";
@@ -69,6 +70,13 @@ function toBlikInstructions(data: unknown): BlikInstructions | null {
   }
 
   return { appointmentId, startTime, endTime, depositAmount, phone, recipient, title };
+}
+
+/** Pole `bookingSource` żądania rezerwacji z adresu strony albo nic. */
+function withSourceFromLocation(): { bookingSource?: string } {
+  if (typeof window === "undefined") return {};
+  const source = bookingSourceFromSearch(window.location.search);
+  return source ? { bookingSource: source } : {};
 }
 
 // ---------------------------------------------------------------------------
@@ -795,6 +803,9 @@ export function useBookingData(): UseBookingDataReturn {
         startTime: startTime.toISOString(),
         endTime: endTime.toISOString(),
         notes: notesText,
+        // Źródło rezerwacji z adresu (`?zrodlo=`), czytane w chwili wysłania —
+        // nic nie jest zapisywane w przeglądarce. Spoza listy: pole pominięte.
+        ...withSourceFromLocation(),
         ...(!session
           ? {
               guestName: guestName.trim(),

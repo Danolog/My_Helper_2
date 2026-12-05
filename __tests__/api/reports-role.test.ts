@@ -11,6 +11,7 @@
  * (sesja, db, granty), patrz salon-staff-harness.ts.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { GET as bookingSources } from "@/app/api/reports/booking-sources/route";
 import { GET as cancellations } from "@/app/api/reports/cancellations/route";
 import { GET as employeeOccupancy } from "@/app/api/reports/employee-occupancy/route";
 import { GET as employeePayroll } from "@/app/api/reports/employee-payroll/route";
@@ -38,6 +39,7 @@ vi.mock("@/lib/temporary-access", () => ({ hasTemporaryAccess: m.hasTemporaryAcc
 type Handler = (request: Request) => Promise<Response>;
 
 const ALL_REPORTS: Record<string, Handler> = {
+  "booking-sources": bookingSources,
   cancellations,
   "employee-occupancy": employeeOccupancy,
   "employee-payroll": employeePayroll,

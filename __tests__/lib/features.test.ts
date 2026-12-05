@@ -106,11 +106,12 @@ describe("moduleForRoute", () => {
 });
 
 describe("BASIC_REPORT_SLUGS", () => {
-  it("raporty podstawowe: przychod, popularnosc uslug i pracownikow", () => {
+  it("raporty podstawowe: przychod, popularnosc uslug i pracownikow, zrodla rezerwacji", () => {
     expect(BASIC_REPORT_SLUGS).toEqual([
       "revenue",
       "services-popularity",
       "employee-popularity",
+      "booking-sources",
     ]);
   });
 

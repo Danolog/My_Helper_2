@@ -13,6 +13,7 @@ import {
 } from "@/lib/push-subscription";
 import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
 import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
+import { bookingSourceField } from "@/lib/booking-source";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
@@ -365,6 +366,9 @@ export const createAppointmentSchema = z.object({
   // #63/#64: trasa czyta parsed.data — pola gościa i wariant muszą być
   // w schemacie (inaczej Zod je zdejmuje). Telefon zapisywany w E.164.
   variantId: absentAsUndefined(z.string().uuid("variantId musi byc poprawnym UUID")),
+  // Źródło rezerwacji online (`?zrodlo=` z adresu portalu). Wartość spoza
+  // listy = null, bez 400; trasa zapisuje je tylko przy rezerwacji spoza panelu.
+  bookingSource: bookingSourceField,
   ...guestFields,
 }).refine(
   (data) => {

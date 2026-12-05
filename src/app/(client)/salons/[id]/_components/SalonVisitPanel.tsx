@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { useBookingSource } from "@/hooks/use-booking-source";
+import { withBookingSource } from "@/lib/booking-source";
 import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
 import { HEADING_FONT_CLASS } from "../_lib/salon-profile";
 import type { SalonDetail } from "../_types";
@@ -26,6 +28,9 @@ export const VISIT_STEPS = [
 export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
   // Salon w trybie tylko do odczytu (D2): rezerwacje online wstrzymane.
   const bookingClosed = salon.onlineBookingOpen === false;
+  // Źródło z linku, którym klientka weszła na wizytówkę, jedzie dalej w adresie
+  // formularza rezerwacji (bez zapisu w przeglądarce).
+  const bookingSource = useBookingSource();
   const phoneHref = salon.phone ? `tel:${salon.phone.replace(/[^\d+]/g, "")}` : null;
   const contact = [
     salon.address ? { label: "Adres", value: salon.address, href: null } : null,
@@ -85,7 +90,7 @@ export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
       ) : (
         <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:z-auto md:mt-5 md:border-0 md:bg-transparent md:p-0">
           <Button asChild size="lg" className="w-full text-base">
-            <Link href={`/salons/${salon.id}/book`} data-testid="salon-book-cta">
+            <Link href={withBookingSource(`/salons/${salon.id}/book`, bookingSource)} data-testid="salon-book-cta">
               Zarezerwuj wizytę
             </Link>
           </Button>

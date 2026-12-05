@@ -226,6 +226,32 @@ describe("SalonVisitPanel — „Twoja wizyta”", () => {
     expect(links[0]).toHaveAttribute("href", `/salons/${SALON_ID}/book`);
   });
 
+  it("źródło z adresu wizytówki (?zrodlo=instagram) przechodzi do linku rezerwacji", () => {
+    window.history.replaceState(null, "", `/salons/${SALON_ID}?zrodlo=instagram`);
+    try {
+      render(<SalonVisitPanel salon={makeSalon()} />);
+      expect(screen.getByRole("link", { name: /zarezerwuj wizytę/i })).toHaveAttribute(
+        "href",
+        `/salons/${SALON_ID}/book?zrodlo=instagram`,
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("źródło spoza listy w adresie — link rezerwacji bez parametru", () => {
+    window.history.replaceState(null, "", `/salons/${SALON_ID}?zrodlo=spam&utm_source=x`);
+    try {
+      render(<SalonVisitPanel salon={makeSalon()} />);
+      expect(screen.getByRole("link", { name: /zarezerwuj wizytę/i })).toHaveAttribute(
+        "href",
+        `/salons/${SALON_ID}/book`,
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("pasek rezerwacji ma znacznik data-sticky-cta i znika na komputerze (md)", () => {
     render(<SalonVisitPanel salon={makeSalon()} />);
     // Reguła body:has([data-sticky-cta]) w globals.css zostawia na dole miejsce na pasek,
