@@ -5,7 +5,7 @@ import { parseBody } from "@/lib/api-validation";
 import {
   CLIENT_CONSENT_CHANNELS,
   CLIENT_CONSENT_PURPOSES,
-  STAFF_GRANTABLE_CONSENT_PURPOSES,
+  isStaffGrantableConsentPurpose,
   type ClientConsentChannel,
 } from "@/lib/consents/constants";
 import { consentPanelError, consentsBody, openConsentPanel } from "@/lib/consents/panel";
@@ -50,7 +50,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const { ctx, card } = opened;
     const data = await consentsBody(ctx.salonId, card.id);
     const salonName = await salonDisplayName(ctx.salonId);
-    // Nazwa salonu do treści czytanej klientowi przy zapisie (okienka.personel.v1, zdjecie.galeria.v1).
+    // Nazwa salonu do treści czytanej klientowi przy zapisie (okienka.personel.v1).
     return NextResponse.json({ success: true, data, salonName });
   } catch (error) {
     logger.error("[Consent Registry] GET error", { ...toErrorIdentity(error) });
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const parsed = parseBody(grantSchema, body);
     if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
     const { purpose, channels: requested } = parsed.data;
-    if (!STAFF_GRANTABLE_CONSENT_PURPOSES.includes(purpose)) {
+    if (!isStaffGrantableConsentPurpose(purpose)) {
       return consentPanelError(400, PHOTO_CONSENT_NOT_FROM_CARD);
     }
 

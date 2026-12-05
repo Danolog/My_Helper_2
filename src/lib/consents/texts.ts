@@ -7,7 +7,7 @@
  * Plik bez zależności serwerowych: korzysta z niego strona rezerwacji,
  * karta klienta w panelu i trasy.
  */
-import type { ClientConsentPurpose } from "./constants";
+import type { ClientConsentPurpose, StaffGrantableConsentPurpose } from "./constants";
 
 /** Znacznik nazwy salonu w tekstach (`{NAZWA_SALONU}` w dokumencie). */
 const SALON_NAME_PLACEHOLDER = "{NAZWA_SALONU}";
@@ -20,24 +20,23 @@ const SLOT_OFFERS_BOOKING_TEXT = `Chcę dostawać od ${SALON_NAME_PLACEHOLDER} S
 export const SLOT_OFFERS_STAFF_VERSION = "okienka.personel.v1";
 const SLOT_OFFERS_STAFF_TEXT = `Chcę dostawać od ${SALON_NAME_PLACEHOLDER} SMS-y i e-maile o wolnych terminach w tym salonie. Mogę się wypisać w każdej chwili linkiem z wiadomości.`;
 
-/**
- * `zdjecie.galeria.v1`: zgoda na pokazanie zdjęcia w galerii salonu.
- * Zapis z karty klienta przez personel (pytanie przy konkretnym zdjęciu
- * przyjdzie z autopilotem).
- */
-export const PHOTO_GALLERY_STAFF_VERSION = "zdjecie.galeria.v1";
-const PHOTO_GALLERY_TEXT = `Zgadzam się, żeby to zdjęcie było pokazane w galerii na stronie ${SALON_NAME_PLACEHOLDER} w MyHelper.`;
-
 /** Oświadczenie personelu pod treścią czytaną klientowi. */
 export const STAFF_CONFIRMATION_TEXT = "Klient poprosił o zapis tej zgody i usłyszał jej treść.";
 
 /** Strona po kliknięciu linku wypisania. */
 export const UNSUBSCRIBE_PAGE_VERSION = "okienka.wypisanie.v1";
 
-/** Wersja treści, którą personel czyta klientowi przy zapisie z karty, dla każdego celu. */
-export const STAFF_CONSENT_VERSION: Readonly<Record<ClientConsentPurpose, string>> = {
+/**
+ * Wersja treści, którą personel czyta klientowi przy zapisie z karty. Tylko cele
+ * zapisywalne przez personel: zgody na zdjęcie tu nie ma, klient daje ją sam
+ * przy konkretnym zdjęciu.
+ */
+export const STAFF_CONSENT_VERSION: Readonly<Record<StaffGrantableConsentPurpose, string>> = {
   okienka: SLOT_OFFERS_STAFF_VERSION,
-  publikacja_zdjecia: PHOTO_GALLERY_STAFF_VERSION,
+};
+
+const STAFF_CONSENT_TEXT: Readonly<Record<StaffGrantableConsentPurpose, string>> = {
+  okienka: SLOT_OFFERS_STAFF_TEXT,
 };
 
 /** Krótka nazwa celu w panelu. */
@@ -57,8 +56,8 @@ export function slotOffersBookingText(salonName: string): string {
 }
 
 /** Treść, którą personel czyta klientowi przy zapisie zgody danego celu. */
-export function staffConsentText(purpose: ClientConsentPurpose, salonName: string): string {
-  return withSalonName(purpose === "okienka" ? SLOT_OFFERS_STAFF_TEXT : PHOTO_GALLERY_TEXT, salonName);
+export function staffConsentText(purpose: StaffGrantableConsentPurpose, salonName: string): string {
+  return withSalonName(STAFF_CONSENT_TEXT[purpose], salonName);
 }
 
 /** Nagłówek i zdanie po wypisaniu. */

@@ -10,8 +10,8 @@ import { mutationFetch } from "@/lib/api-client";
 import {
   CLIENT_CONSENT_PURPOSES,
   CONSENT_CONFIRMATION_TTL_MS,
-  STAFF_GRANTABLE_CONSENT_PURPOSES,
   clientConsentStatus,
+  isStaffGrantableConsentPurpose,
   type ClientConsentPurpose,
 } from "@/lib/consents/constants";
 import { CONSENT_PURPOSE_LABEL, STAFF_CONFIRMATION_TEXT, staffConsentText } from "@/lib/consents/texts";
@@ -180,7 +180,7 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
             // Wycofać można każdą niewycofaną (także niepotwierdzoną); zapisać, gdy nie ma aktywnej i cel na to pozwala.
             const open = rows.some((entry) => entry.withdrawnAt === null);
             const active = rows.some((entry) => clientConsentStatus(entry) === "aktywna");
-            const grantable = STAFF_GRANTABLE_CONSENT_PURPOSES.includes(purpose);
+            const grantable = isStaffGrantableConsentPurpose(purpose);
             return (
               <section key={purpose} className="space-y-2" data-testid={`consent-purpose-${purpose}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">

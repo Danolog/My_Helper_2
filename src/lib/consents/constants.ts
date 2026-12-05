@@ -24,7 +24,13 @@ export type ClientConsentPurpose = (typeof CLIENT_CONSENT_PURPOSES)[number];
  * i klient daje ją sam przy tym zdjęciu; wiersz „na kartę” działałby jak zgoda
  * na każde przyszłe zdjęcie. Podgląd i wycofanie dotyczą wszystkich celów.
  */
-export const STAFF_GRANTABLE_CONSENT_PURPOSES: readonly ClientConsentPurpose[] = ["okienka"];
+export const STAFF_GRANTABLE_CONSENT_PURPOSES = ["okienka"] as const satisfies readonly ClientConsentPurpose[];
+export type StaffGrantableConsentPurpose = (typeof STAFF_GRANTABLE_CONSENT_PURPOSES)[number];
+
+/** Czy personel może zapisać zgodę tego celu z karty klienta (zawęża typ celu). */
+export function isStaffGrantableConsentPurpose(purpose: ClientConsentPurpose): purpose is StaffGrantableConsentPurpose {
+  return STAFF_GRANTABLE_CONSENT_PURPOSES.some((grantable) => grantable === purpose);
+}
 
 /** Kanał wysyłki: tylko dla celu `okienka` (dla zdjęcia NULL). */
 export const CLIENT_CONSENT_CHANNELS = ["sms", "email"] as const;

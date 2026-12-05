@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import { CONSENT_CONTENT_VERSION_PATTERN } from "@/lib/consents/constants";
 import {
-  PHOTO_GALLERY_STAFF_VERSION,
   SLOT_OFFERS_BOOKING_VERSION,
   SLOT_OFFERS_STAFF_VERSION,
   STAFF_CONSENT_VERSION,
@@ -18,7 +17,6 @@ describe("treści zgód", () => {
     for (const v of [
       SLOT_OFFERS_BOOKING_VERSION,
       SLOT_OFFERS_STAFF_VERSION,
-      PHOTO_GALLERY_STAFF_VERSION,
       UNSUBSCRIBE_PAGE_VERSION,
       ...Object.values(STAFF_CONSENT_VERSION),
     ]) {
@@ -28,14 +26,13 @@ describe("treści zgód", () => {
 
   it("numery wersji jak w dokumencie treści zgód", () => {
     expect(SLOT_OFFERS_BOOKING_VERSION).toBe("okienka.zgoda.v1");
-    expect(STAFF_CONSENT_VERSION).toEqual({ okienka: "okienka.personel.v1", publikacja_zdjecia: "zdjecie.galeria.v1" });
+    expect(STAFF_CONSENT_VERSION).toEqual({ okienka: "okienka.personel.v1" });
   });
 
   it("nazwa salonu wstawiona w każde miejsce, bez znacznika", () => {
     for (const text of [
       slotOffersBookingText("Salon Ania"),
       staffConsentText("okienka", "Salon Ania"),
-      staffConsentText("publikacja_zdjecia", "Salon Ania"),
       unsubscribedText("Salon Ania"),
     ]) {
       expect(text).toContain("Salon Ania");
