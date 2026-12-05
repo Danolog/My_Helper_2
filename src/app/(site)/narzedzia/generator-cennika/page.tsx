@@ -5,11 +5,17 @@ import { FreeToolSignupCta } from "../_components/FreeToolSignupCta";
 import { PriceListGenerator } from "./_components/PriceListGenerator";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
+const PAGE_METADATA: Metadata = {
   title: "Generator cennika dla salonu — PDF do druku i grafika na Instagram",
   description:
     "Darmowy generator cennika: wpisz usługi, ceny i czas trwania, pobierz cennik jako PDF do druku i grafikę na Instagram. Bez konta, bez e-maila.",
 };
+
+/** Bez flagi 404 także w metadanych, żeby tytuł i opis narzędzia nie trafiły do odpowiedzi 404. */
+export async function generateMetadata(): Promise<Metadata> {
+  if (!isFreeToolsOn()) notFound();
+  return PAGE_METADATA;
+}
 
 /**
  * Darmowe narzędzie bez konta, za flagą `FREE_TOOLS` (`isFreeToolsOn`): bez

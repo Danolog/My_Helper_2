@@ -164,6 +164,22 @@ export function parsePastedServices(text: string): { rows: ServiceRowValues[]; t
   return { rows: rows.slice(0, max), truncated: Math.max(0, rows.length - max) };
 }
 
+/**
+ * Łączy wklejone usługi z formularzem: puste wiersze znikają, wklejone trafiają
+ * na koniec, ale tylko do limitu usług liczonego razem z już wypełnionymi.
+ * `skipped` to wklejone wiersze, na które zabrakło miejsca — komunikat musi
+ * mówić o faktycznie wstawionych, a nie o wszystkich wklejonych.
+ */
+export function mergePastedServices<T extends ServiceRowValues>(
+  current: readonly T[],
+  pasted: readonly ServiceRowValues[]
+): { kept: T[]; inserted: ServiceRowValues[]; skipped: number } {
+  const kept = current.filter((row) => row.name.trim() !== "" || row.price.trim() !== "" || row.duration.trim() !== "");
+  const room = Math.max(0, PRICE_LIST_LIMITS.maxServices - kept.length);
+  const inserted = pasted.slice(0, room);
+  return { kept, inserted, skipped: pasted.length - inserted.length };
+}
+
 /** „120 zł”, „99,50 zł”, „1 200 zł” (spacje niełamliwe). */
 export function formatServicePrice(price: number): string {
   const [whole = "0", fraction] = price.toFixed(2).split(".");

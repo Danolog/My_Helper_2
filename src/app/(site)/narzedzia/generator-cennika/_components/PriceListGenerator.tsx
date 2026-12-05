@@ -14,6 +14,7 @@ import {
   evaluatePriceList,
   formatServiceDuration,
   formatServicePrice,
+  mergePastedServices,
   parsePastedServices,
   priceListTitle,
   servicesCountLabel,
@@ -70,16 +71,6 @@ export function PriceListGenerator() {
     setRows((prev) => prev.map((row) => (row.key === rowKey ? { ...row, [field]: value } : row)));
   }
 
-  function addRows(newRows: ServiceRowValues[]) {
-    setRows((prev) => {
-      const filled = prev.filter((row) => row.name.trim() !== "" || row.price.trim() !== "" || row.duration.trim() !== "");
-      const room = PRICE_LIST_LIMITS.maxServices - filled.length;
-      const added = newRows.slice(0, Math.max(0, room)).map((row, offset) => ({ key: nextKey + offset, ...row }));
-      return [...filled, ...added];
-    });
-    setNextKey((key) => key + newRows.length);
-  }
-
   function addEmptyRow() {
     if (rows.length >= PRICE_LIST_LIMITS.maxServices) {
       setStatus({ kind: "info", text: `Cennik mieści najwyżej ${PRICE_LIST_LIMITS.maxServices} usług.` });
@@ -100,15 +91,27 @@ export function PriceListGenerator() {
       setStatus({ kind: "error", text: "Nie znaleźliśmy usług. Wpisz jedną usługę w linii: nazwa; cena; czas." });
       return;
     }
-    addRows(parsedRows);
+    // Liczymy z bieżących wierszy, a nie w funkcji przekazanej do setRows, bo
+    // komunikat potrzebuje liczby faktycznie wstawionych usług od razu.
+    const { kept, inserted, skipped } = mergePastedServices(rows, parsedRows);
+    if (inserted.length === 0) {
+      setStatus({
+        kind: "error",
+        text: `Cennik ma już ${servicesCountLabel(kept.length)}, to limit. Usuń którąś, żeby wstawić nowe.`,
+      });
+      return;
+    }
+    setRows([...kept, ...inserted.map((row, offset) => ({ key: nextKey + offset, ...row }))]);
+    setNextKey((key) => key + inserted.length);
     setPasted("");
     setShowAllErrors(true);
+    const omitted = truncated + skipped;
     setStatus({
       kind: "info",
       text:
-        truncated > 0
-          ? `Wstawiono ${servicesCountLabel(parsedRows.length)}. Pominięto ${truncated} ponad limit ${PRICE_LIST_LIMITS.maxServices}.`
-          : `Wstawiono ${servicesCountLabel(parsedRows.length)}. Sprawdź je przed pobraniem.`,
+        omitted > 0
+          ? `Wstawiono ${servicesCountLabel(inserted.length)}. Pominięto ${omitted} ponad limit ${PRICE_LIST_LIMITS.maxServices}.`
+          : `Wstawiono ${servicesCountLabel(inserted.length)}. Sprawdź je przed pobraniem.`,
     });
   }
 
@@ -120,9 +123,17 @@ export function PriceListGenerator() {
     }
     setBusy(kind);
     setStatus(null);
-    const { downloadPriceListImage, downloadPriceListPdf } = await import("@/lib/free-tools/price-list-export");
-    const ok = kind === "pdf" ? await downloadPriceListPdf(evaluation.priceList) : await downloadPriceListImage(evaluation.priceList);
-    setBusy(null);
+    let ok: boolean;
+    try {
+      // Import też może się nie udać (słaba sieć, nowe wdrożenie podmieniło
+      // pliki w trakcie wizyty) — wtedy komunikat błędu i odblokowane przyciski.
+      const { downloadPriceListImage, downloadPriceListPdf } = await import("@/lib/free-tools/price-list-export");
+      ok = kind === "pdf" ? await downloadPriceListPdf(evaluation.priceList) : await downloadPriceListImage(evaluation.priceList);
+    } catch {
+      ok = false;
+    } finally {
+      setBusy(null);
+    }
     setStatus(ok ? { kind: "info", text: "Plik jest gotowy. Znajdziesz go w pobranych plikach." } : { kind: "error", text: kind === "pdf" ? PDF_ERROR : IMAGE_ERROR });
   }
 

@@ -13,6 +13,7 @@ import {
   evaluatePriceList,
   formatServiceDuration,
   formatServicePrice,
+  mergePastedServices,
   parsePastedServices,
   priceListFileName,
   priceListTitle,
@@ -231,5 +232,44 @@ describe("squareImageLayout — grafika na Instagram", () => {
 
   it("zero usług: nic do pokazania", () => {
     expect(squareImageLayout(0)).toMatchObject({ visibleCount: 0, hiddenCount: 0 });
+  });
+});
+
+describe("mergePastedServices — wklejone usługi do formularza", () => {
+  const max = PRICE_LIST_LIMITS.maxServices;
+  const many = (count: number, prefix: string) => Array.from({ length: count }, (_, i) => row(`${prefix} ${i + 1}`, "50"));
+
+  it("puste wiersze znikają, wklejone trafiają na koniec", () => {
+    const current = [{ key: 1, ...row("Manicure", "80") }, { key: 2, ...row("", "") }, { key: 3, ...row(" ", "", " ") }];
+    const result = mergePastedServices(current, [row("Pedicure", "110")]);
+    expect(result.kept).toEqual([{ key: 1, ...row("Manicure", "80") }]);
+    expect(result.inserted).toEqual([row("Pedicure", "110")]);
+    expect(result.skipped).toBe(0);
+  });
+
+  it("limit liczony razem z wypełnionymi: 30 + 20 wklejonych = 10 wstawionych, 10 pominiętych", () => {
+    const result = mergePastedServices(many(30, "Stara"), many(20, "Nowa"));
+    expect(result.kept).toHaveLength(30);
+    expect(result.inserted).toHaveLength(max - 30);
+    expect(result.inserted[0]).toEqual(row("Nowa 1", "50"));
+    expect(result.skipped).toBe(10);
+  });
+
+  it("dokładnie do limitu: nic nie pominięte", () => {
+    const result = mergePastedServices(many(max - 2, "Stara"), many(2, "Nowa"));
+    expect(result.inserted).toHaveLength(2);
+    expect(result.skipped).toBe(0);
+  });
+
+  it("pełny cennik: nic nie wstawione, wszystkie pominięte", () => {
+    const result = mergePastedServices(many(max, "Stara"), many(3, "Nowa"));
+    expect(result.kept).toHaveLength(max);
+    expect(result.inserted).toEqual([]);
+    expect(result.skipped).toBe(3);
+  });
+
+  it("wiersz tylko z ceną albo czasem liczy się jako wypełniony", () => {
+    const result = mergePastedServices([row("", "80"), row("", "", "30")], []);
+    expect(result.kept).toHaveLength(2);
   });
 });
