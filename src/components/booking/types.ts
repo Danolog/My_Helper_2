@@ -59,6 +59,8 @@ export interface SalonDetail {
    * kroków. Brak pola = otwarte: odmowę przy zapisie i tak daje serwer.
    */
   onlineBookingOpen?: boolean;
+  /** Rejestr zgód włączony (flaga CONSENT_REGISTRY): pole zgody na wiadomości o wolnych terminach. */
+  consentRegistryOn?: boolean;
 }
 
 export interface AssignedEmployee {

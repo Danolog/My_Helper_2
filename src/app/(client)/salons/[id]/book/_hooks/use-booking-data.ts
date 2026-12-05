@@ -167,6 +167,9 @@ export function useBookingData(): UseBookingDataReturn {
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
+  // Zgoda na wiadomości o wolnych terminach (rejestr zgód): domyślnie niezaznaczona,
+  // wysyłana tylko zaznaczona i tylko przy włączonej fladze na serwerze.
+  const [slotOffersConsent, setSlotOffersConsent] = useState(false);
 
   // Client-specific deposit settings (fetched from salon's client record)
   const [clientDepositSettings, setClientDepositSettings] =
@@ -932,6 +935,7 @@ export function useBookingData(): UseBookingDataReturn {
         // Źródło rezerwacji z adresu (`?zrodlo=`), czytane w chwili wysłania —
         // nic nie jest zapisywane w przeglądarce. Spoza listy: pole pominięte.
         ...withSourceFromLocation(),
+        ...(slotOffersConsent && salon?.consentRegistryOn ? { slotOffersConsent: true } : {}),
         ...(!session
           ? {
               guestName: guestName.trim(),
@@ -994,6 +998,7 @@ export function useBookingData(): UseBookingDataReturn {
     setGuestName("");
     setGuestPhone("");
     setGuestEmail("");
+    setSlotOffersConsent(false);
   }
 
   // Suppress unused variable warnings for deposit IDs stored for future use
@@ -1042,6 +1047,7 @@ export function useBookingData(): UseBookingDataReturn {
     guestName,
     guestPhone,
     guestEmail,
+    slotOffersConsent,
 
     // Promotions
     happyHoursPromo,
@@ -1049,6 +1055,10 @@ export function useBookingData(): UseBookingDataReturn {
 
     // Session
     isLoggedIn: !!session,
+    // Pole zgody na wiadomości: gość (zgoda czeka na potwierdzenie numeru) albo konto ze
+    // zweryfikowanym e-mailem. Konto bez weryfikacji nie ma kontaktu, do którego zgoda by
+    // się odnosiła — serwer nic by nie zapisał, więc pole byłoby mylące.
+    canGiveSlotOffersConsent: !session || session.user?.emailVerified === true,
 
     // Derived values
     derived: {
@@ -1097,6 +1107,7 @@ export function useBookingData(): UseBookingDataReturn {
     setGuestName,
     setGuestPhone,
     setGuestEmail,
+    setSlotOffersConsent,
     setSelectedTimeSlot,
     applySlotRequest,
   };

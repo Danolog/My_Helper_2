@@ -39,6 +39,7 @@
  * `pnpm exec tsx scripts/delete-one-salon-render.ts`.
  */
 
+import { allowedGuardTriggersSql } from "./db-guard-triggers";
 import { DEMO_OWNER_USER_ID, DEMO_SALON_ID } from "./seed-demo-constants";
 
 /** Znacznik w stałej id salonu; blok odmawia, dopóki wykonujący go nie podmieni. */
@@ -149,6 +150,8 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   ai_generated_media: del(inSalon),
   newsletters: del(inSalon),
   marketing_consents: del(inSalon),
+  // Rejestr zgód klientów salonu: dowód wobec klientek salonu, znika razem z salonem.
+  client_consents: del(inSalon),
   deposit_payments: del(inSalon),
   scheduled_posts: del(inSalon),
   // Paragony fiskalne: żadna ścieżka aplikacji ich nie zapisuje, a wiersz wymaga wizyty
@@ -286,6 +289,7 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "work_schedules",
   "salon_subscriptions",
   "marketing_consents",
+  "client_consents",
   "loyalty_points",
   "notifications",
   "ai_conversations",
@@ -501,7 +505,8 @@ BEGIN
     FROM pg_trigger tg
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
-   WHERE NOT tg.tgisinternal;
+   WHERE NOT tg.tgisinternal
+     AND ${allowedGuardTriggersSql()};
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION '[delete-salon] Odmowa: wyzwalacze użytkownika: %', bad;
   END IF;

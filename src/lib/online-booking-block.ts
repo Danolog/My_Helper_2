@@ -133,6 +133,21 @@ function emailMatches(email: string): SQL {
   return sql`${cardEmailKey(clients.email)} = lower(btrim(${email}))`;
 }
 
+/**
+ * Warunek „karta `clients` ma ten numer” dla innych modułów (rejestr zgód:
+ * karta klienta do zgody z rezerwacji online). Numer w E.164 (+48 i 9 cyfr,
+ * wynik `normalizePolishPhoneNumber`). Zapytanie musi iść przez `forSalon`
+ * i mieć jawny warunek `salon_id`.
+ */
+export function cardPhoneMatches(e164: string): SQL {
+  return phoneMatches(e164);
+}
+
+/** Warunek „karta `clients` ma ten e-mail” (bez wielkości liter i spacji na brzegach). */
+export function cardEmailMatches(email: string): SQL {
+  return emailMatches(email);
+}
+
 /** Dwie karty to ten sam klient: ta sama karta, ten sam e-mail albo ten sam numer PL. */
 function sameCustomer(a: CardColumns, b: CardColumns): SQL {
   return or(

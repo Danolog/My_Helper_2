@@ -432,6 +432,26 @@ export function isSlotAnnouncementsOn(): boolean {
   return process.env.SLOT_ANNOUNCEMENTS === SLOT_ANNOUNCEMENTS_ON_VALUE;
 }
 
+/** Wartość `CONSENT_REGISTRY`, przy której rejestr zgód klienta jest widoczny. */
+export const CONSENT_REGISTRY_ON_VALUE = "on";
+
+/**
+ * Flaga rejestru zgód klienta: pole „wiadomości o wolnych terminach” na
+ * stronie rezerwacji (zapis zgody przy `POST /api/appointments`) i sekcja
+ * „Zgody” w karcie klienta (`/api/clients/[id]/consent-registry`).
+ * Konstrukcja jak `isSlotAnnouncementsOn`: włączona wyłącznie przy
+ * `CONSENT_REGISTRY` równym dokładnie "on"; brak, pusta albo inna wartość =
+ * wyłączona — pole i sekcja niewidoczne, trasy karty odpowiadają 404,
+ * a rezerwacja ignoruje pole zgody. Migracja tabeli wchodzi niezależnie od flagi.
+ *
+ * Wypisanie linkiem (`/wypisz/<token>`) działa także przy wyłączonej fladze:
+ * zgody zapisane wcześniej muszą dać się wycofać zawsze.
+ * Czytana przy każdym wywołaniu — zmiana zmiennej na usłudze bez zmiany kodu.
+ */
+export function isConsentRegistryOn(): boolean {
+  return process.env.CONSENT_REGISTRY === CONSENT_REGISTRY_ON_VALUE;
+}
+
 /**
  * Informacja w Ustawienia → Moduły o funkcjach, których salon mógł używać
  * przed zamrożeniem, i o tym, co dzieje się z jego danymi. Żeby ją zdjąć,

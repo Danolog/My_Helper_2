@@ -54,6 +54,7 @@ nul
 /scripts/*
 !scripts/generate-pwa-icons.ts
 !scripts/db-rls-guard.ts
+!scripts/db-guard-triggers.ts
 !scripts/seed-test.ts
 !scripts/seed-plans.ts
 !scripts/seed-demo.ts

@@ -168,6 +168,15 @@ const FACTORIES: Record<string, Factory> = {
     duplicate_count: 0,
     rejected_count: 0,
   })),
+  // Token wypisania: 43 znaki z alfabetu base64url (CHECK client_consents_token_format).
+  client_consents: direct(async (b, s) => ({
+    client_id: await b.make("clients", s),
+    purpose: "okienka",
+    channel: "sms",
+    source: "rezerwacja",
+    content_version: "okienka.zgoda.v1",
+    unsubscribe_token: (randomUUID() + randomUUID()).replace(/-/g, "").slice(0, 43),
+  })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -300,6 +309,9 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   // UPDATE tylko kolumn cofnięcia (Z1 Ryana): przepięcie salon_id w (d) = 42501 z braku uprawnienia;
   // izolację UPDATE sprawdza (e) na kolumnach cofnięcia (UPDATE_COLUMNS).
   client_imports: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
+  // Rejestr zgód klienta: SELECT, INSERT, UPDATE tylko kolumn wycofania, bez DELETE (migracja 0025).
+  // Przepięcie salon_id w (d) = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na kolumnach wycofania.
+  client_consents: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
 };
 
 /**
@@ -312,6 +324,11 @@ const UPDATE_COLUMNS: Record<string, { set: string; unchanged: string }> = {
   client_imports: {
     set: "reverted_at = now(), reverted_by = $1::text, reverted_count = 0",
     unchanged: "reverted_at IS NULL AND reverted_by IS NULL AND reverted_count IS NULL",
+  },
+  // Wycofanie przez personel: trzy kolumny naraz (CHECK client_consents_withdrawal_pair i withdrawn_by_staff).
+  client_consents: {
+    set: "withdrawn_at = now(), withdrawn_source = 'personel', withdrawn_by = $1::text",
+    unchanged: "withdrawn_at IS NULL AND withdrawn_source IS NULL AND withdrawn_by IS NULL",
   },
 };
 

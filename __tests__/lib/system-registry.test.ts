@@ -91,6 +91,11 @@ const CLIENT_PORTAL_EXPORTS = ["findClientAppointmentForUser"];
  * nie ma salonu dla forSalon) oraz retencja wierszy tokenów (cron z sekretem, wszystkie salony).
  */
 const VISIT_LINK_EXPORTS = ["cleanupVisitLinkTokens", "resolveVisitToken"];
+/**
+ * Linki wypisania i potwierdzenia zgody klienta: token → wiersz zgody i salon (tylko odczyt,
+ * przed odczytem nie ma salonu dla forSalon).
+ */
+const CONSENTS_EXPORTS = ["resolveConsentConfirmToken", "resolveConsentUnsubscribeToken"];
 /** Pliki re-eksportowane przez rejestr `index.ts` w całości. */
 const REGISTRY_SOURCES = [
   "session.ts",
@@ -109,6 +114,7 @@ const REGISTRY_SOURCES = [
   "staff-access.ts",
   "client-portal.ts",
   "visit-link.ts",
+  "consents.ts",
 ];
 const SNAPSHOT: Record<string, string[]> = {
   "admin-plans.ts": ADMIN_PLANS_EXPORTS,
@@ -117,6 +123,7 @@ const SNAPSHOT: Record<string, string[]> = {
   "auth-throttle.ts": AUTH_THROTTLE_EXPORTS,
   "catalog.ts": CATALOG_EXPORTS,
   "client-portal.ts": CLIENT_PORTAL_EXPORTS,
+  "consents.ts": CONSENTS_EXPORTS,
   "credentials.ts": CREDENTIALS_EXPORTS,
   "cron.ts": CRON_EXPORTS,
   "db-system.ts": ["dbSystem"],
@@ -139,6 +146,7 @@ const SNAPSHOT: Record<string, string[]> = {
     ...STAFF_ACCESS_EXPORTS,
     ...CLIENT_PORTAL_EXPORTS,
     ...VISIT_LINK_EXPORTS,
+    ...CONSENTS_EXPORTS,
   ].sort(),
   "notifications.ts": NOTIFICATIONS_EXPORTS,
   "plans.ts": PLANS_EXPORTS,

@@ -4,7 +4,7 @@ import { eq, and, avg, asc, inArray, count, sql } from "drizzle-orm";
 import { parseBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { isDemoSalon } from "@/lib/demo-salon";
-import { isDepositEnabled, isModuleFrozen } from "@/lib/features";
+import { isConsentRegistryOn, isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
@@ -285,6 +285,9 @@ export async function GET(
     // salonu i rezerwacji chowa wtedy formularz; zapis i tak odrzuca
     // requireWritableSalon w trasach rezerwacji.
     const onlineBookingOpen = await isOnlineBookingOpen(id);
+    // Rejestr zgód (flaga CONSENT_REGISTRY): strona rezerwacji pokazuje pole
+    // zgody na wiadomości o wolnych terminach. Poza cache, jak stan rezerwacji.
+    const consentRegistryOn = isConsentRegistryOn();
 
     // Zadatek wyłączony (isDepositEnabled): flaga usługi zapisana wcześniej
     // nie trafia do portalu, więc portal ani stare PWA nie wchodzą w ścieżkę
@@ -297,11 +300,12 @@ export async function GET(
           ...data,
           services: data.services.map((service) => ({ ...service, depositRequired: false })),
           onlineBookingOpen,
+          consentRegistryOn,
         },
       });
     }
 
-    return NextResponse.json({ success: true, data: { ...data, onlineBookingOpen } });
+    return NextResponse.json({ success: true, data: { ...data, onlineBookingOpen, consentRegistryOn } });
   } catch (error) {
     logger.error("[Salon Detail API] Error", { error: error });
     return NextResponse.json(

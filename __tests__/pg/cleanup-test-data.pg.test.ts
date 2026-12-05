@@ -287,6 +287,16 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   const [loyalty] = await db.insert(schema.loyaltyPoints).values({ salonId, clientId: client!.id, points: 10 }).returning();
   await db.insert(schema.loyaltyTransactions).values({ loyaltyId: loyalty!.id, pointsChange: 10, appointmentId: visit!.id });
   await db.insert(schema.marketingConsents).values({ salonId, clientId: client!.id, consentType: "sms" });
+  // Rejestr zgód (0025): blok usuwa go w transakcji z mh.cleanup_tx, którą przepuszcza wyzwalacz DELETE.
+  await db.insert(schema.clientConsents).values({
+    salonId,
+    clientId: client!.id,
+    purpose: "okienka",
+    channel: "sms",
+    source: "rezerwacja",
+    contentVersion: "okienka.zgoda.v1",
+    unsubscribeToken: randomBytes(32).toString("base64url"),
+  });
   await db.insert(schema.notifications).values({ salonId, clientId: client!.id, type: "sms", message: "IT" });
   await db.insert(schema.aiConversations).values({ salonId, clientId: client!.id, channel: "chat" });
   await db.insert(schema.aiGeneratedMedia).values({ salonId, type: "image", provider: "it" });

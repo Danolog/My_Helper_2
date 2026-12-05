@@ -20,8 +20,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { slotOffersBookingText } from "@/lib/consents/texts";
 import { isBlikDepositFlow } from "@/lib/features";
 import { bookingLegalNotice, type BookingLegalNotice } from "@/lib/legal/documents";
 import { formatDuration, formatDateDisplay, calcEndTime } from "./types";
@@ -63,6 +65,12 @@ interface GuestInfo {
   onGuestEmailChange: (value: string) => void;
 }
 
+/** Pole zgody na wiadomości o wolnych terminach (rejestr zgód); domyślnie niezaznaczone. */
+interface SlotOffersConsentInfo {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
 interface PaymentInfo {
   selectedPaymentMethod: string;
   blikPhoneNumber: string;
@@ -99,6 +107,11 @@ interface BookingSummaryProps {
    * i bez odnośników do stron 404).
    */
   legalNotice?: BookingLegalNotice | null;
+  /**
+   * Pole „Chcę dostawać wiadomości o wolnych terminach” (treść okienka.zgoda.v1).
+   * Brak albo null = pole niewidoczne (flaga wyłączona albo rezerwacja z zadatkiem).
+   */
+  slotOffersConsent?: SlotOffersConsentInfo | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,6 +141,7 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
       onBackToDateTime,
       onBook,
       legalNotice = bookingLegalNotice(),
+      slotOffersConsent = null,
     },
     ref
   ) {
@@ -424,6 +438,40 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                       .
                     </p>
                   )}
+                </div>
+              )}
+
+              {/* Zgoda na wiadomości o wolnych terminach — dobrowolna, niezaznaczona, bez wpływu na rezerwację */}
+              {slotOffersConsent && (
+                <div className="mb-4 space-y-1" data-testid="slot-offers-consent">
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      id="slot-offers-consent"
+                      checked={slotOffersConsent.checked}
+                      onCheckedChange={(value) => slotOffersConsent.onChange(value === true)}
+                      aria-describedby="slot-offers-consent-text"
+                      className="mt-0.5"
+                    />
+                    <label htmlFor="slot-offers-consent" className="text-sm font-medium leading-snug cursor-pointer">
+                      Chcę dostawać wiadomości o wolnych terminach w tym salonie
+                    </label>
+                  </div>
+                  <p id="slot-offers-consent-text" className="pl-7 text-xs text-muted-foreground">
+                    {slotOffersBookingText(salon.name)}
+                    {legalNotice && (
+                      <>
+                        {" "}
+                        <Link
+                          href={legalNotice.privacy.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-primary underline-offset-2 hover:underline"
+                        >
+                          Informacja o danych
+                        </Link>
+                      </>
+                    )}
+                  </p>
                 </div>
               )}
 

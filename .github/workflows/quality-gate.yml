@@ -182,6 +182,8 @@ jobs:
         # tests/marketing/free-tools.spec.ts); bez flagi strony dają 404.
         # SLOT_ANNOUNCEMENTS=on: okienka — ekran „Ogłoś okienko” w panelu i pasek
         # „Wolne dziś i jutro” (tests/client-portal/slot-announcements.spec.ts).
+        # CONSENT_REGISTRY=on: rejestr zgód — pole zgody na stronie rezerwacji
+        # i wypisanie linkiem (tests/client-portal/consent-registry.spec.ts).
         env:
           PLAYWRIGHT_TIMEOUT: 15000
           ALLOW_PAYMENT_SIMULATION: "1"
@@ -189,6 +191,7 @@ jobs:
           ONBOARDING_WIZARD: "on"
           FREE_TOOLS: "on"
           SLOT_ANNOUNCEMENTS: "on"
+          CONSENT_REGISTRY: "on"
 
       # Strażnik RLS drugi raz, po ostatnim kroku z bazą (#194 Z1): RLS zdjęte
       # W TRAKCIE joba (push w dowolnej postaci) = czerwony job. `!cancelled()`:

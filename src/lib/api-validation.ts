@@ -369,6 +369,10 @@ export const createAppointmentSchema = z.object({
   // Źródło rezerwacji online (`?zrodlo=` z adresu portalu). Wartość spoza
   // listy = null, bez 400; trasa zapisuje je tylko przy rezerwacji spoza panelu.
   bookingSource: bookingSourceField,
+  // Zgoda na wiadomości o wolnych terminach z pola przy rezerwacji online
+  // (rejestr zgód, flaga CONSENT_REGISTRY). Tylko `true` coś zapisuje; trasa
+  // ignoruje pole przy wizycie z panelu i przy wyłączonej fladze.
+  slotOffersConsent: z.boolean().optional(),
   ...guestFields,
 }).refine(
   (data) => {

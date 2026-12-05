@@ -11,6 +11,7 @@ import {
   Award,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ClientConsentRegistry } from "@/components/clients/client-consent-registry";
 import { ClientHistoryTab } from "@/components/clients/client-history-tab";
 import { ClientLoyaltyTab } from "@/components/clients/client-loyalty-tab";
 import { ClientNoShowCount } from "@/components/clients/client-no-show-count";
@@ -416,6 +417,8 @@ export default function ClientProfilePage() {
             onDepositTypeChange={setFormDepositType}
             onDepositValueChange={setFormDepositValue}
           />
+          {/* Rejestr zgód: sekcja sama się chowa przy wyłączonej fladze (404) albo braku roli (403). */}
+          <ClientConsentRegistry clientId={clientId} />
         </TabsContent>
 
         {/* Visit History Tab */}

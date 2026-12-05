@@ -21,6 +21,12 @@
  * - tabele usuwane kaskadą razem z kartoteką (`waiting_list`,
  *   `marketing_consents`, `loyalty_points` → `loyalty_transactions`).
  *
+ * Rejestr zgód (`client_consents`): aktywne zgody klienta zostają wycofane
+ * (`withdrawn_source = 'usuniecie_klienta'`, czas z bazy). Wiersze zostają jako
+ * dowód (cel, kanał, źródło, wersja treści, daty) — po usunięciu kartoteki
+ * klucz obcy ustawia `client_id = NULL`, więc dowód nie wskazuje już osoby.
+ * Bez wycofania usunięcie karty by się nie udało (CHECK: aktywna zgoda wymaga karty).
+ *
  * Rozdzielenie salonów: `tx` pochodzi z `forSalon(salonId).raw(...)` (rola
  * bez BYPASSRLS i kontekst salonu), a każde zapytanie ma dodatkowo jawny
  * warunek `salon_id` — bezpośrednio albo przez wizytę tego salonu w tabelach
@@ -30,11 +36,12 @@
  * transakcji wołającego (`SET LOCAL`, `FOR UPDATE`), nie tylko do powrotu
  * z funkcji — także dla jego późniejszego `DELETE clients`.
  */
-import { and, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import {
   aiConversations,
   appointmentMaterials,
   appointments,
+  clientConsents,
   clients,
   notifications,
   reviews,
@@ -60,6 +67,8 @@ export type ClientAnonymizationCounts = {
   notifications: number;
   aiConversations: number;
   reviews: number;
+  /** Aktywne zgody z rejestru zgód wycofane przy usunięciu karty. */
+  consents: number;
 };
 
 const ZERO_COUNTS: ClientAnonymizationCounts = {
@@ -69,6 +78,7 @@ const ZERO_COUNTS: ClientAnonymizationCounts = {
   notifications: 0,
   aiConversations: 0,
   reviews: 0,
+  consents: 0,
 };
 
 /** Status wizyty odwołanej. */
@@ -245,6 +255,19 @@ export async function anonymizeClientData(
     )
     .returning({ id: reviews.id });
 
+  // Tylko kolumny wycofania (GRANT UPDATE w migracji 0025); wycofanej zgody nie zmienia.
+  const consentRows = await tx
+    .update(clientConsents)
+    .set({ withdrawnAt: sql`now()`, withdrawnSource: "usuniecie_klienta", withdrawnBy: null })
+    .where(
+      and(
+        eq(clientConsents.clientId, clientId),
+        eq(clientConsents.salonId, salonId),
+        isNull(clientConsents.withdrawnAt)
+      )
+    )
+    .returning({ id: clientConsents.id });
+
   return {
     appointments: appointmentRows.length,
     treatmentHistory: treatmentRows.length,
@@ -252,5 +275,6 @@ export async function anonymizeClientData(
     notifications: notificationRows.length,
     aiConversations: conversationRows.length,
     reviews: reviewRows.length,
+    consents: consentRows.length,
   };
 }

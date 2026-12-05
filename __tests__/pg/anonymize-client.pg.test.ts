@@ -105,7 +105,9 @@ const SCANNED_TABLES = [
  * - cascade: wiersze znikają kaskadą razem z kartoteką albo wizytą;
  * - billing: dokumenty rozliczeniowe przechowywane z przepisów podatkowych;
  * - deposit: płatności i historia zadatku, obsługiwane osobno;
- * - noClientText: tabela bez danych osobowych klienta (kwoty, ilości).
+ * - noClientText: tabela bez danych osobowych klienta (kwoty, ilości);
+ * - consentProof: rejestr zgód — aktywne zgody wycofane, wiersz zostaje jako
+ *   dowód bez wskazania osoby (`client_id = NULL`; sprawdza client-consents.pg.test.ts).
  *
  * `onDelete` to przypięta akcja klucza (`pg_constraint.confdeltype`:
  * `c` = CASCADE, `n` = SET NULL). Etykieta bywa prawdziwa tylko dzięki tej
@@ -115,7 +117,7 @@ const SCANNED_TABLES = [
  * Wpisy przy `appointment_id` działają przy usunięciu WIZYTY, nie kartoteki
  * (kartoteka wizyt nie usuwa), więc etykieta wynika tam z innego klucza.
  */
-type FkHandling = "anonymized" | "cascade" | "billing" | "deposit" | "noClientText";
+type FkHandling = "anonymized" | "cascade" | "billing" | "deposit" | "noClientText" | "consentProof";
 const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" | "n" }> = {
   "appointments(client_id)": { handling: "anonymized", onDelete: "n" },
   "notifications(client_id)": { handling: "anonymized", onDelete: "n" },
@@ -131,6 +133,7 @@ const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" |
   // Wiersz znika kaskadą z `loyalty_points` (punkty klienta).
   "loyalty_transactions(appointment_id)": { handling: "cascade", onDelete: "n" },
   "marketing_consents(client_id)": { handling: "cascade", onDelete: "c" },
+  "client_consents(client_id)": { handling: "consentProof", onDelete: "n" },
   "invoices(client_id)": { handling: "billing", onDelete: "n" },
   "invoices(appointment_id)": { handling: "billing", onDelete: "n" },
   "fiscal_receipts(appointment_id)": { handling: "billing", onDelete: "c" },
@@ -162,6 +165,7 @@ const ZERO_COUNTS = {
   notifications: 0,
   aiConversations: 0,
   reviews: 0,
+  consents: 0,
 };
 
 /** Salon z klientem-wartownikiem i pełnym zestawem powiązanych wierszy. */
@@ -552,6 +556,7 @@ suite("anonimizacja klienta przed usunięciem kartoteki, prawdziwy Postgres", ()
       notifications: 2,
       aiConversations: 1,
       reviews: 2,
+      consents: 0,
     });
 
     // a) brak wartownika w kolumnach tekstowych wierszy salonu A
