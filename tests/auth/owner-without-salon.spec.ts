@@ -5,8 +5,11 @@ import { TEST_PHONE } from '../../src/lib/test-phone';
 
 /**
  * Konto bez salonu w panelu: ekran 1 kreatora 4.0 („Załóżmy Twój salon”)
- * zamiast przekierowania. Flaga ONBOARDING_WIZARD w CI wyłączona: po
- * założeniu salonu twarde przejście (window.location.replace) na „Dziś”.
+ * zamiast przekierowania. Flaga ONBOARDING_WIZARD w CI włączona (krok E2E
+ * w quality-gate.yml): po założeniu salonu twarde przejście
+ * (window.location.replace) do kreatora /dashboard/start. „Przejdę do panelu”
+ * ustawia ciasteczko pominięcia i prowadzi na „Dziś”, a „Dziś” nie odsyła
+ * już do kreatora (salon nadal bez usług).
  *
  * Tak wygląda właściciel po potwierdzeniu e-maila: konto istnieje, sesja jest,
  * salonu nie ma (rejestracja zakłada samo konto, salon powstaje dopiero w panelu). Wcześniej layout
@@ -125,12 +128,32 @@ test.describe('Panel: konto bez salonu', () => {
       await createButton.click();
       expect((await createResponse).status(), 'zalozenie salonu').toBe(200);
 
-      // 4. Twarde przejście na „Dziś” (flaga kreatora wyłączona): layout liczy
-      //    dostęp na nowo i pokazuje panel.
-      await expect(page).toHaveURL(pathRegExp('/dashboard'), { timeout: 30000 });
+      // 4. Twarde przejście do kreatora (flaga włączona): ekran godzin, bez
+      //    paska bocznego panelu.
+      const wizard = page.getByTestId('wizard-start');
+      await expect(page).toHaveURL(pathRegExp('/dashboard/start'), { timeout: 30000 });
+      await expect(wizard).toBeVisible({ timeout: 30000 });
+      await expect(page.getByRole('heading', { name: 'Kiedy przyjmujesz?' })).toBeVisible();
+      await expect(sidebar).toHaveCount(0);
+      await expect(createHeading).toHaveCount(0);
+
+      // 5. „Przejdę do panelu” → „Dziś” z panelem; kreator nie wraca ani od
+      //    razu, ani po ponownym wejściu na /dashboard (ciasteczko pominięcia).
+      //    Klik ponawiany: przed hydratacją przycisk nie ma obsługi.
+      const exitButton = page.getByRole('button', { name: 'Przejdę do panelu' });
+      await expect(async () => {
+        await exitButton.click({ timeout: 2000 });
+        await expect(page).toHaveURL(pathRegExp('/dashboard'), { timeout: 2000 });
+      }).toPass({ timeout: 15000 });
       await expect(sidebar).toBeVisible({ timeout: 30000 });
+      await expect(wizard).toHaveCount(0);
       await expect(createHeading).toHaveCount(0);
       await expect(clientLink).toHaveCount(0);
+
+      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await expect(page).toHaveURL(pathRegExp('/dashboard'));
+      await expect(sidebar).toBeVisible({ timeout: 15000 });
+      await expect(wizard).toHaveCount(0);
     }
   );
 

@@ -79,14 +79,16 @@ const SALES_FILES = [
   ...readdirSync(join(ROOT, SALES_DIR)).map((f) => `${SALES_DIR}/${f}`),
 ];
 
-// Pliki, które pokazują ofertę planów: strona sprzedażowa, cennik, wybór
-// planu przy rejestracji, panel subskrypcji, bramka planu Pro.
+// Pliki, które pokazują ofertę planów: strona sprzedażowa, cennik, zdanie
+// o okresie próbnym (także w rejestracji, która nie ma już wyboru planu),
+// panel subskrypcji, bramka planu Pro.
 const SUBSCRIPTION_DIR = "src/app/dashboard/subscription/_components";
 const PLAN_OFFER_FILES = [
   ...SALES_FILES,
   "src/app/(site)/pricing/page.tsx",
   "src/app/(site)/pricing/_components/PricingPlans.tsx",
-  "src/components/auth/_components/StepPlanSelection.tsx",
+  "src/components/auth/_components/StepAccountDetails.tsx",
+  "src/lib/trial-offer.ts",
   "src/components/subscription/pro-plan-gate.tsx",
   ...readdirSync(join(ROOT, SUBSCRIPTION_DIR)).map((f) => `${SUBSCRIPTION_DIR}/${f}`),
 ];
@@ -423,17 +425,9 @@ describe("prawda w marketingu", () => {
       ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bfeaturesWithoutAI\(/],
       ["src/app/(site)/pricing/_components/PricingPlans.tsx", /\bfeaturesWithoutAI\(/],
       ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
-      ["src/components/auth/_components/StepPlanSelection.tsx", /PLAN_SUMMARY\.(basic|pro)/],
       // Korzyści planu Pro na bramce huba AI.
       ["src/app/dashboard/ai-assistant/page.tsx", /\bproOnlyFeatures\(/],
     ];
-
-    it("wybór planu przy rejestracji bierze opisy planów z PLAN_SUMMARY, nie z ręki", () => {
-      const source = read("src/components/auth/_components/StepPlanSelection.tsx");
-      expect(source).toMatch(/\{PLAN_SUMMARY\.basic\}/);
-      expect(source).toMatch(/\{PLAN_SUMMARY\.pro\}/);
-      expect(source).not.toMatch(/Pe[łl]ne zarz[ąa]dzanie salonem|Pe[łl]na funkcjonalno[śs][ćc]/);
-    });
 
     /** Źródło bez komentarzy (stripComments): słowo w komentarzu nie jest wywołaniem. */
     const code = (relPath: string) => stripComments(read(relPath));
@@ -497,6 +491,41 @@ describe("prawda w marketingu", () => {
       expect(source).toMatch(/<DlaSalonowPricing aiInPlanOpen=\{isAIInPlanOpen\(\)\} \/>/);
       expect(source).toMatch(/export const dynamic = "force-dynamic"/);
     });
+
+    // Rejestracja nie ma wyboru planu: okres próbny zakłada serwer na
+    // SOLD_PLAN_SLUG. Ani rejestracja, ani cennik nie mogą obiecywać planu Pro
+    // w okresie próbnym ani nieść planu w adresie rejestracji.
+    const REGISTRATION_FILES = [
+      "src/app/(auth)/register/page.tsx",
+      "src/components/auth/registration-flow.tsx",
+      "src/components/auth/_hooks/use-registration.ts",
+      "src/components/auth/_components/StepAccountDetails.tsx",
+      "src/components/auth/_components/StepConfirmation.tsx",
+    ];
+
+    it("rejestracja bez kroku wyboru planu: plik kroku i moduł planu w adresie nie istnieją", () => {
+      expect(existsSync(join(ROOT, "src/components/auth/_components/StepPlanSelection.tsx"))).toBe(false);
+      expect(existsSync(join(ROOT, "src/lib/registration-plan.ts"))).toBe(false);
+    });
+
+    it.each(REGISTRATION_FILES)(
+      "%s: bez planu Pro, cen, opisów planów i parametru planu w adresie",
+      (file) => {
+        expect(codeWithoutImports(file)).not.toMatch(
+          /\bPro\b|["']pro["']|PLAN_SUMMARY|PlanPriceHeadline|priceMonthly|\?plan=|searchParams|selectedPlan/,
+        );
+      },
+    );
+
+    it.each([...PUBLIC_PRICING_FILES, "src/components/auth/_components/StepAccountDetails.tsx"])(
+      "%s: zdanie o okresie próbnym z trialOfferText(), linki rejestracji bez planu",
+      (file) => {
+        const source = codeWithoutImports(file);
+        expect(source).toMatch(/\{trialOfferText\(\)\}/);
+        expect(source).not.toMatch(/\/register\?plan=|\/register\$\{|register\?\$\{/);
+        expect(source).not.toMatch(/okres[a-z]* próbn[a-z]* bez zobowiązań|pełne AI/);
+      },
+    );
 
     it("sekcja cennika /dla-salonow renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
@@ -566,19 +595,18 @@ describe("cena netto na kartach planu", () => {
     },
   };
 
-  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow, w rejestracji i w panelu subskrypcji", () => {
+  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow i w panelu subskrypcji (rejestracja bez cen)", () => {
     expect(headlineFiles).toEqual(
       expect.arrayContaining([
         join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx"),
         join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx"),
-        join("src", "components", "auth", "_components", "StepPlanSelection.tsx"),
-        join("src", "components", "auth", "_components", "StepAccountDetails.tsx"),
-        join("src", "components", "auth", "_components", "StepConfirmation.tsx"),
         join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
         join(SUBSCRIPTION_DIR, "trial-notice.tsx"),
         join(SUBSCRIPTION_DIR, "plan-actions.tsx"),
       ])
     );
+    // Rejestracja nie pokazuje cen: plan okresu próbnego ustawia serwer.
+    expect(headlineFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
   });
 
   it("strażnik widzi wywołanie przez alias importu", () => {

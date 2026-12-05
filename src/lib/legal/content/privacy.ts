@@ -36,7 +36,7 @@ W sprawie tych danych (dostęp, poprawienie, usunięcie) najlepiej napisz do sal
 - imię i nazwisko, adres e-mail, numer telefonu (jeśli go podasz), rola w aplikacji;
 - hasło: **nie przechowujemy go.** Zapisujemy tylko jego skrót (hash), z którego nie da się odtworzyć hasła;
 - dane sesji: czas logowania, adres IP i informacja o przeglądarce. Sesja wygasa po 15 minutach bezczynności;
-- dane salonu: nazwa, którą salon podaje przy zakładaniu salonu (można ją zmienić w ustawieniach), oraz adres, telefon i e-mail salonu i branża podane w ustawieniach. Te dane kontaktowe są widoczne publicznie na liście salonów, bo na tym polega usługa zamówiona przez salon;
+- dane salonu: nazwa, branża, telefon i adres, które właściciel podaje przy zakładaniu salonu. Nazwa, branża i telefon są wymagane, bez nich salonu nie da się założyć. Adres jest dobrowolny: salon bez lokalu go nie podaje. Te dane, a także e-mail salonu, można później zmienić albo uzupełnić w ustawieniach. Telefon, adres i e-mail salonu są widoczne publicznie na wizytówce salonu i na liście salonów, bo na tym polega usługa zamówiona przez salon;
 - przy zakładaniu salonu: zapis akceptacji regulaminu i umowy powierzenia (wersja dokumentu, data i konto, które go zaakceptowało).
 
 Logowanie kontem Google jest dziś wyłączone. Konto zakładasz adresem e-mail i hasłem.

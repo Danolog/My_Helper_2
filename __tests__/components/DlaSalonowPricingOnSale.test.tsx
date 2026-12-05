@@ -5,8 +5,9 @@
  * Test renderuje DlaSalonowPricing i sprawdza: po jednej karcie na plan
  * w sprzedaży w kolejności PLANS_ON_SALE z nazwą i ceną z odpowiedzi
  * /api/subscription-plans, jeden przypis „*ceny netto” bez stawki VAT, kwoty
- * brutto i „PLN”, link „Zacznij za darmo” na każdej karcie z /register?plan=
- * jej planu, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym zakupie
+ * brutto i „PLN”, link „Zacznij za darmo” do /register (bez planu) tylko na karcie
+ * planu okresu próbnego (SOLD_PLAN_SLUG) i dopisek PLAN_AFTER_TRIAL_TEXT na
+ * pozostałych, podtytuł z okresem próbnym na planie Basic, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym zakupie
  * i jego brak przy otwartym, zastrzeżenie AI_DISABLED_MESSAGE na karcie planu
  * rozszerzającego Basic przy zamkniętym (albo nieznanym) AI_IN_PLAN, brak
  * innego tekstu „AI” i opisów PLAN_SUMMARY oraz komunikat błędu, gdy
@@ -28,6 +29,7 @@ import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { PLAN_SUMMARY } from "@/lib/plan-features";
+import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 const hoisted = vi.hoisted(() => ({
   purchaseOpen: { real: false, current: false },
@@ -156,16 +158,31 @@ describe("DlaSalonowPricing — dwie karty z PLANS_ON_SALE", () => {
     expect(document.body.textContent).not.toMatch(/VAT|brutto|PLN/);
   });
 
-  it("link „Zacznij za darmo” na każdej karcie prowadzi do /register?plan=<slug>; innych linków do /register nie ma", async () => {
+  it("link „Zacznij za darmo” tylko na karcie Basic, do /register bez planu; innych linków do /register nie ma", async () => {
+    render(<DlaSalonowPricing />);
+
+    const basic = await screen.findByTestId("plan-card-basic");
+    const link = within(basic).getByRole("link", { name: CARD_LINK });
+    expect(link.getAttribute("href")).toBe("/register");
+    expect(registerLinks()).toEqual([link]);
+  });
+
+  it("karta Pro: bez linku rejestracji, z dopiskiem PLAN_AFTER_TRIAL_TEXT", async () => {
+    render(<DlaSalonowPricing />);
+
+    const pro = await screen.findByTestId("plan-card-pro");
+    expect(within(pro).queryByRole("link", { name: CARD_LINK })).toBeNull();
+    expect(within(pro).getByTestId("plan-after-trial-note")).toHaveTextContent(PLAN_AFTER_TRIAL_TEXT);
+    expect(screen.getAllByTestId("plan-after-trial-note")).toHaveLength(PLANS_ON_SALE.length - 1);
+  });
+
+  it("podtytuł: okres próbny na planie Basic, bez obietnicy Pro w okresie próbnym", async () => {
     render(<DlaSalonowPricing />);
 
     await screen.findByTestId("plan-card-pro");
-    const links = PLANS_ON_SALE.map((slug) => {
-      const link = within(screen.getByTestId(`plan-card-${slug}`)).getByRole("link", { name: CARD_LINK });
-      expect(link.getAttribute("href")).toBe(`/register?plan=${slug}`);
-      return link;
-    });
-    expect(registerLinks()).toEqual(links);
+    expect(screen.getByText(/Przejrzyste zasady\./)).toHaveTextContent(`Przejrzyste zasady. ${trialOfferText()}`);
+    expect(trialOfferText()).toMatch(/na planie Basic, bez zobowiązań\.$/);
+    expect(document.body.textContent).not.toMatch(/próbn\w* na planie Pro|pełne AI/);
   });
 
   it("zakup zamknięty (wartość z modułu): raz zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT", async () => {

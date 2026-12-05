@@ -33,6 +33,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PRO_INCLUDES_BASIC, featuresWithoutAI } from "@/lib/plan-features";
+import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 /** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
 const CONTACT_EMAIL = "kontakt@nordsignal.cc";
@@ -99,15 +100,16 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
 
   /**
    * Initiates the checkout flow for the given plan.
-   * Redirects unauthenticated users to registration, then
+   * Redirects unauthenticated users to registration (bez planu w adresie:
+   * okres próbny zakłada serwer na `SOLD_PLAN_SLUG`), then
    * calls the checkout API and navigates to the Stripe session
    * URL (or the dev-mode fallback redirect).
    */
   const handleCheckout = useCallback(
     async (planSlug: string) => {
       if (!session?.user) {
-        // Not authenticated -- redirect to register with plan preselected
-        router.push(`/register?plan=${planSlug}`);
+        // Niezalogowany: rejestracja, a w niej okres próbny na planie SOLD_PLAN_SLUG.
+        router.push("/register");
         return;
       }
 
@@ -150,8 +152,9 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   const allPlansLoaded = cards.every((plan): plan is Plan => plan !== undefined);
   const purchaseOpen = isPlanPurchaseOpen();
   const isLoggedIn = Boolean(session?.user);
-  // Niezalogowany zawsze widzi przycisk rejestracji (prowadzi do okresu próbnego);
-  // zalogowany widzi przycisk zakupu tylko przy otwartym zakupie.
+  // Niezalogowany widzi przycisk rejestracji tylko na karcie planu okresu
+  // próbnego (SOLD_PLAN_SLUG); pozostałe karty mówią, że plan wybiera się po
+  // okresie próbnym. Zalogowany widzi przycisk zakupu tylko przy otwartym zakupie.
   const showCheckoutButton = !isLoggedIn || purchaseOpen;
 
   if (loading) {
@@ -204,6 +207,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
             // Plan rozszerzający Basic: jego dodatki to funkcje AI (ukryte wyżej).
             const extendsBasic = features.includes(PRO_INCLUDES_BASIC);
             const PlanIcon = extendsBasic ? Crown : Zap;
+            const isTrialPlan = plan.slug === SOLD_PLAN_SLUG;
             return (
               <Card
                 key={plan.slug}
@@ -240,7 +244,15 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                     ))}
                   </div>
 
-                  {showCheckoutButton && (
+                  {!isLoggedIn && !isTrialPlan && (
+                    <p
+                      className="mt-8 text-center text-sm text-muted-foreground"
+                      data-testid="plan-after-trial-note"
+                    >
+                      {PLAN_AFTER_TRIAL_TEXT}
+                    </p>
+                  )}
+                  {showCheckoutButton && (isLoggedIn || isTrialPlan) && (
                     <Button
                       className="w-full mt-8"
                       size="lg"
@@ -282,8 +294,8 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
             </p>
           )}
           {!isLoggedIn && (
-            <p className="text-xs text-muted-foreground">
-              {TRIAL_DAYS} dni okresu próbnego bez zobowiązań
+            <p className="text-xs text-muted-foreground" data-testid="trial-offer-note">
+              {trialOfferText()}
             </p>
           )}
         </div>
@@ -313,8 +325,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
             Gotowy, żeby zacząć?
           </h2>
           <p className="text-muted-foreground max-w-lg mx-auto">
-            Sprawdź MyHelper w swoim salonie. Zacznij z{" "}
-            {TRIAL_DAYS}-dniowym okresem próbnym — bez zobowiązań.
+            Sprawdź MyHelper w swoim salonie: {trialOfferText()}
           </p>
           {showCheckoutButton && (
             <div className="flex items-center justify-center gap-4">

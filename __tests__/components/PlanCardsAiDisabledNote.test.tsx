@@ -4,11 +4,9 @@
  * („Funkcje AI są obecnie wyłączone.”), ta sama co na stronach AI — bez
  * nowego zdania o AI i planie Pro.
  *
- * - Wybór planu przy rejestracji (`StepPlanSelection`): zastrzeżenie na
- *   karcie Pro, gdy wyłącznik `AI_IN_PLAN` jest zamknięty (`aiInPlanOpen`
- *   false albo brak wartości). Karta Basic go nie ma — jej skrót listy nie
- *   mówi o AI. Okno zakładania salonu nie ma już kart planów (kreator 4.0,
- *   ekran 1: plan okresu próbnego ustawia serwer).
+ * - Rejestracja i okno zakładania salonu nie mają kart planów: plan okresu
+ *   próbnego ustawia serwer (kreator 4.0). Brak tekstu o AI w rejestracji
+ *   pilnuje `__tests__/lib/ai-access-message.test.ts`.
  * - Karta obecnego planu w panelu (`CurrentPlanCard`): przy poziomie AI
  *   `none` każdy wiersz AI listy (`PLAN_AI_FEATURE_ROWS`) ma dopisek; przy
  *   `cheap` i `full` — żaden.
@@ -17,8 +15,6 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { CurrentPlanCard } from "@/app/dashboard/subscription/_components/current-plan-card";
 import type { PlanData, SubscriptionData } from "@/app/dashboard/subscription/_types";
-import { StepPlanSelection } from "@/components/auth/_components/StepPlanSelection";
-import type { Plan } from "@/components/auth/_hooks/use-registration";
 import { AI_DISABLED_MESSAGE, type AITier } from "@/lib/ai/plan-ai-limits";
 import { PLAN_AI_FEATURE_ROWS, PLAN_FEATURES } from "@/lib/plan-features";
 
@@ -61,101 +57,9 @@ vi.mock("@/lib/legal/documents", async (importOriginal) => {
 });
 
 const NOTE = "plan-ai-disabled-note";
-const PRO_BADGE = "Z asystentem AI";
 
 afterEach(() => {
   vi.clearAllMocks();
-});
-
-describe("StepPlanSelection — zastrzeżenie o AI na karcie Pro", () => {
-  // Listy jak z GET /api/subscription-plans (featuresFor): pełne, z wierszami AI.
-  const basicPlan: Plan = {
-    id: "p1",
-    name: "Basic",
-    slug: "basic",
-    priceMonthly: "49.00",
-    features: [...PLAN_FEATURES.basic],
-    isActive: true,
-  };
-  const proPlan: Plan = {
-    id: "p2",
-    name: "Pro",
-    slug: "pro",
-    priceMonthly: "79.00",
-    features: [...PLAN_FEATURES.pro],
-    isActive: true,
-  };
-
-  function renderSelection(aiInPlanOpen?: boolean) {
-    render(
-      <StepPlanSelection
-        selectedPlan={null}
-        plansLoading={false}
-        basicPlan={basicPlan}
-        proPlan={proPlan}
-        onSelectPlan={vi.fn()}
-        onContinue={vi.fn()}
-        aiInPlanOpen={aiInPlanOpen}
-      />,
-    );
-  }
-
-  it("AI wyłączone (aiInPlanOpen false): karta Pro ma AI_DISABLED_MESSAGE, karta Basic nie", () => {
-    renderSelection(false);
-
-    const note = screen.getByTestId(NOTE);
-    expect(note).toHaveTextContent(AI_DISABLED_MESSAGE);
-    expect(screen.getByTestId("plan-card-pro")).toContainElement(note);
-    expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(NOTE)).toBeNull();
-    expect(screen.getAllByTestId(NOTE)).toHaveLength(1);
-  });
-
-  it("brak wartości aiInPlanOpen: zastrzeżenie widoczne (stan wyłącznika nieznany)", () => {
-    renderSelection(undefined);
-    expect(within(screen.getByTestId("plan-card-pro")).getByTestId(NOTE)).toHaveTextContent(
-      AI_DISABLED_MESSAGE,
-    );
-  });
-
-  it("AI włączone (aiInPlanOpen true): bez zastrzeżenia", () => {
-    renderSelection(true);
-    expect(screen.queryByTestId(NOTE)).toBeNull();
-    expect(document.body.textContent).not.toContain(AI_DISABLED_MESSAGE);
-  });
-
-  it("karta Pro pokazuje wiersze AI z listy — a przy wyłączonym AI razem z zastrzeżeniem", () => {
-    renderSelection(false);
-    const card = screen.getByTestId("plan-card-pro");
-    const shownAIRows = PLAN_AI_FEATURE_ROWS.filter((row) => card.textContent?.includes(row));
-    expect(shownAIRows.length).toBeGreaterThan(0);
-    expect(within(card).getByTestId(NOTE)).toBeInTheDocument();
-  });
-
-  // Plakietka mówi o AI wprost, więc stoi tylko przy otwartym AI (recenzja CRCO #638, pkt 3a).
-  it.each([false, undefined])("aiInPlanOpen %s: karta Pro bez plakietki „Z asystentem AI”", (open) => {
-    renderSelection(open);
-    expect(screen.queryByText(PRO_BADGE)).toBeNull();
-  });
-
-  it("aiInPlanOpen true: karta Pro z plakietką „Z asystentem AI”", () => {
-    renderSelection(true);
-    expect(within(screen.getByTestId("plan-card-pro")).getByText(PRO_BADGE)).toBeInTheDocument();
-  });
-
-  it("bez planu Pro (Pro poza sprzedażą): bez zastrzeżenia", () => {
-    render(
-      <StepPlanSelection
-        selectedPlan={null}
-        plansLoading={false}
-        basicPlan={basicPlan}
-        proPlan={undefined}
-        onSelectPlan={vi.fn()}
-        onContinue={vi.fn()}
-        aiInPlanOpen={false}
-      />,
-    );
-    expect(screen.queryByTestId(NOTE)).toBeNull();
-  });
 });
 
 describe("CurrentPlanCard — wiersze AI przy poziomie AI none, cheap i full", () => {

@@ -1,19 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import {
-  Check,
-  Crown,
-  Zap,
-  ArrowLeft,
-  Loader2,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { AUTH_CARD_CLASS, AUTH_TITLE_CLASS } from "@/components/auth/auth-styles";
 import { FormRecoveryBanner } from "@/components/form-recovery-banner";
-import {
-  PlanPriceFootnote,
-  PlanPriceHeadline,
-} from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -25,11 +15,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import type { LegalAcceptanceForm } from "@/lib/legal/documents";
-import type { Plan } from "../_hooks/use-registration";
+import { trialOfferText } from "@/lib/trial-offer";
 
 interface StepAccountDetailsProps {
-  selectedPlan: string | null;
-  selectedPlanData: Plan | undefined;
   name: string;
   email: string;
   password: string;
@@ -48,15 +36,12 @@ interface StepAccountDetailsProps {
   onPasswordChange: (value: string) => void;
   onConfirmPasswordChange: (value: string) => void;
   onClearFieldError: (field: string) => void;
-  onBack: () => void;
   onSubmit: (e: React.FormEvent) => void;
   onRestore: () => void;
   onDismissRecovery: () => void;
 }
 
 export function StepAccountDetails({
-  selectedPlan,
-  selectedPlanData,
   name,
   email,
   password,
@@ -71,7 +56,6 @@ export function StepAccountDetails({
   onPasswordChange,
   onConfirmPasswordChange,
   onClearFieldError,
-  onBack,
   onSubmit,
   onRestore,
   onDismissRecovery,
@@ -79,55 +63,17 @@ export function StepAccountDetails({
   return (
     <Card className={AUTH_CARD_CLASS}>
       <CardHeader className="text-center">
-        {/* Step indicator */}
-        <div className="flex items-center justify-center gap-3 mb-4">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-semibold text-sm">
-              <Check className="h-4 w-4" />
-            </div>
-            <span className="text-sm text-muted-foreground">Plan</span>
-          </div>
-          <div className="w-8 h-px bg-primary" />
-          <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground font-semibold text-sm">
-              2
-            </div>
-            <span className="text-sm font-medium">Dane konta</span>
-          </div>
-        </div>
-
-        {/* Selected plan summary */}
-        {selectedPlanData && (
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center justify-center gap-2 mx-auto mb-2 px-3 py-1.5 rounded-full border border-border bg-muted/50 hover:bg-muted transition-colors"
-          >
-            {selectedPlan === "pro" ? (
-              <Crown className="h-4 w-4 text-primary" />
-            ) : (
-              <Zap className="h-4 w-4 text-info" />
-            )}
-            <span className="text-sm font-medium">
-              Plan {selectedPlanData.name}
-            </span>
-            <PlanPriceHeadline
-              price={selectedPlanData.priceMonthly}
-              className="text-xs text-muted-foreground"
-            />
-          </button>
-        )}
-        {selectedPlanData && <PlanPriceFootnote className="mb-2" />}
-        {/* Wejście z ?plan= (cennik, strona główna) pomija wybór planu, więc zdanie
-            o braku opłat musi stać też tutaj, przy cenie. */}
-        {selectedPlanData && !isPlanPurchaseOpen() && (
-          <p className="mb-2 text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
+        <h1 className={AUTH_TITLE_CLASS}>Utwórz konto</h1>
+        <CardDescription>Wypełnij dane, aby rozpocząć</CardDescription>
+        {/* Bez wyboru planu: okres próbny zakłada serwer, zawsze na tym samym planie. */}
+        <p className="mt-2 text-sm text-muted-foreground" data-testid="registration-trial-note">
+          {trialOfferText()}
+        </p>
+        {!isPlanPurchaseOpen() && (
+          <p className="text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
             {PURCHASE_CLOSED_NO_CHARGE_TEXT}
           </p>
         )}
-
-        <h1 className={AUTH_TITLE_CLASS}>Utwórz konto</h1>
-        <CardDescription>Wypełnij dane, aby rozpocząć</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-center">
         {wasRecovered && (
@@ -245,15 +191,6 @@ export function StepAccountDetails({
             <p className="text-sm text-destructive">{error}</p>
           )}
           <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onBack}
-              disabled={isPending}
-            >
-              <ArrowLeft className="h-4 w-4 mr-1" />
-              Wstecz
-            </Button>
             <Button
               type="submit"
               className="flex-1"
