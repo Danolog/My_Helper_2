@@ -1478,9 +1478,5 @@ export const weMissYouNotificationSchema = z.object({
 // UUID Param Validation Helper
 // ==========================================
 
-/**
- * Validate a UUID string param. Returns true if valid.
- */
-export function isValidUuid(value: string): boolean {
-  return z.string().uuid().safeParse(value).success;
-}
+// Definicja w `@/lib/uuid` (bez zależności serwerowych, do kodu klienckiego).
+export { isValidUuid } from "@/lib/uuid";

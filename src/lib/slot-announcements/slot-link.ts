@@ -10,7 +10,7 @@
  *
  * Moduł jest czysty (bez bazy i Reacta).
  */
-import { isValidUuid } from "@/lib/api-validation";
+import { isValidUuid } from "@/lib/uuid";
 import { withBookingSource, type BookingSource } from "@/lib/booking-source";
 import { dayKeyInSalonZone, isValidDayKey, minutesOfDayInSalonZone } from "@/lib/salon-clock";
 
