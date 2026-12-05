@@ -10,6 +10,20 @@ import { appointments, reviews } from "@/lib/schema";
 import { frozenModuleResponse } from "@/lib/server/frozen-guard";
 import { isUniqueViolation } from "@/lib/subscription-predicates";
 
+/**
+ * Pola opinii zwracane klientce (GET i POST): te, które renderuje sekcja opinii
+ * portalu (`ReviewInfo` w src/app/(client)/appointments/[id]/_types.ts). Jawna
+ * lista zamiast całego wiersza: bez clientId (id karty salonu), salonId,
+ * employeeId i nowych kolumn bez decyzji (kryterium 19, uwaga U2).
+ */
+const PORTAL_REVIEW_COLUMNS = {
+  id: reviews.id,
+  rating: reviews.rating,
+  comment: reviews.comment,
+  status: reviews.status,
+  createdAt: reviews.createdAt,
+};
+
 /** One review per appointment: same 409 for the SELECT fast path and the unique-index race. */
 function reviewAlreadyExists() {
   return NextResponse.json(
@@ -34,9 +48,9 @@ export async function GET(
     const userId = authResult.user.id;
     const { id } = await context.params;
 
-    // Verify the appointment belongs to this user
+    // Verify the appointment belongs to this user (bez notatek personelu: tylko id)
     const appointmentResult = await db
-      .select()
+      .select({ id: appointments.id })
       .from(appointments)
       .where(
         and(
@@ -55,7 +69,7 @@ export async function GET(
 
     // Look for an existing review for this appointment
     const existingReview = await db
-      .select()
+      .select(PORTAL_REVIEW_COLUMNS)
       .from(reviews)
       .where(eq(reviews.appointmentId, id))
       .limit(1);
@@ -117,9 +131,16 @@ export async function POST(
       );
     }
 
-    // Fetch the appointment and verify ownership
+    // Fetch the appointment and verify ownership (pola potrzebne do zapisu opinii,
+    // bez notatek personelu)
     const appointmentResult = await db
-      .select()
+      .select({
+        id: appointments.id,
+        salonId: appointments.salonId,
+        employeeId: appointments.employeeId,
+        clientId: appointments.clientId,
+        status: appointments.status,
+      })
       .from(appointments)
       .where(
         and(
@@ -153,7 +174,7 @@ export async function POST(
 
     // Fast path: a review already exists for this appointment
     const existingReview = await db
-      .select()
+      .select({ id: reviews.id })
       .from(reviews)
       .where(eq(reviews.appointmentId, id))
       .limit(1);
@@ -165,7 +186,9 @@ export async function POST(
     // Insert the new review with salonId and employeeId from the appointment.
     // Two concurrent requests can both pass the SELECT above; the partial unique
     // index reviews_appointment_id_uq rejects the second INSERT (23505) → 409.
-    let newReview: typeof reviews.$inferSelect | undefined;
+    let newReview:
+      | { id: string; rating: number | null; comment: string | null; status: string; createdAt: Date }
+      | undefined;
     try {
       [newReview] = await db
         .insert(reviews)
@@ -178,7 +201,7 @@ export async function POST(
           comment: hasComment ? comment.trim() : null,
           status: "pending",
         })
-        .returning();
+        .returning(PORTAL_REVIEW_COLUMNS);
     } catch (insertError) {
       if (isUniqueViolation(insertError)) {
         return reviewAlreadyExists();

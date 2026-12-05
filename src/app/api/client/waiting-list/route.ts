@@ -16,6 +16,7 @@ import {
   employees,
   salons,
 } from "@/lib/schema";
+import { PORTAL_WAITING_LIST_COLUMNS } from "@/lib/waiting-list-portal-columns";
 // GET /api/client/waiting-list - List waiting list entries for the authenticated client
 export async function GET() {
   try {
@@ -153,7 +154,7 @@ export async function POST(request: Request) {
     }
 
     const [salon] = await db
-      .select()
+      .select({ id: salons.id })
       .from(salons)
       .where(eq(salons.id, salonId))
       .limit(1);
@@ -180,8 +181,10 @@ export async function POST(request: Request) {
     const blockedResponse = await onlineBookingBlockResponse({ salonId, sessionUser: authResult.user });
     if (blockedResponse) return blockedResponse;
 
+    // Tylko id karty: notatki, alergie i preferencje karty nie są tu potrzebne
+    // nawet w pamięci serwera (minimalizacja, kryterium 19).
     let [clientRecord] = await db
-      .select()
+      .select({ id: clients.id })
       .from(clients)
       .where(
         and(eq(clients.email, userEmail), eq(clients.salonId, salonId))
@@ -203,7 +206,7 @@ export async function POST(request: Request) {
           email: userEmail,
           phone: (authResult.user as unknown as Record<string, string | null>).phone || null,
         })
-        .returning();
+        .returning({ id: clients.id });
 
       if (!newClient) {
         return NextResponse.json(
@@ -218,7 +221,7 @@ export async function POST(request: Request) {
 
     if (serviceId) {
       const [service] = await db
-        .select()
+        .select({ id: services.id })
         .from(services)
         .where(
           and(eq(services.id, serviceId), eq(services.salonId, salonId))
@@ -238,7 +241,7 @@ export async function POST(request: Request) {
 
     if (preferredEmployeeId) {
       const [employee] = await db
-        .select()
+        .select({ id: employees.id })
         .from(employees)
         .where(
           and(
@@ -268,7 +271,7 @@ export async function POST(request: Request) {
         preferredEmployeeId: preferredEmployeeId || null,
         preferredDate: preferredDate ? new Date(preferredDate) : null,
       })
-      .returning();
+      .returning(PORTAL_WAITING_LIST_COLUMNS);
 
     logger.info(`[Client WaitingList API] POST: User ${authResult.user.id} joined waiting list at salon ${salonId}, entry ${newEntry?.id}`);
 
