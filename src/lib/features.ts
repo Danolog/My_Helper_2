@@ -393,6 +393,26 @@ export function isOnboardingWizardOn(): boolean {
   return process.env.ONBOARDING_WIZARD === ONBOARDING_WIZARD_ON_VALUE;
 }
 
+/** Wartość `FREE_TOOLS`, przy której darmowe narzędzia bez konta są dostępne. */
+export const FREE_TOOLS_ON_VALUE = "on";
+
+/**
+ * Flaga darmowych narzędzi bez konta (`/narzedzia/kalkulator-pustych-terminow`,
+ * `/narzedzia/generator-cennika`). Konstrukcja jak `isAIInPlanOpen`: włączona
+ * wyłącznie przy `FREE_TOOLS` równym dokładnie "on"; brak, pusta albo inna
+ * wartość = wyłączona, a strony odpowiadają 404. Publiczne uruchomienie czeka
+ * na rozdział o narzędziach w regulaminie i polityce prywatności, więc
+ * domyślnie są wyłączone i nie ma do nich linków z menu ani z mapy strony.
+ * Czytana przy każdym wywołaniu (strony są `force-dynamic`) — zmiana zmiennej
+ * na usłudze bez zmiany kodu.
+ *
+ * Tylko serwer: narzędzia liczą wszystko w przeglądarce, ale o tym, czy strona
+ * w ogóle istnieje, decyduje komponent serwerowy strony.
+ */
+export function isFreeToolsOn(): boolean {
+  return process.env.FREE_TOOLS === FREE_TOOLS_ON_VALUE;
+}
+
 /**
  * Informacja w Ustawienia → Moduły o funkcjach, których salon mógł używać
  * przed zamrożeniem, i o tym, co dzieje się z jego danymi. Żeby ją zdjąć,

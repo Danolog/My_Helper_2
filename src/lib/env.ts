@@ -31,6 +31,9 @@ const serverEnvSchema = z.object({
   // Kreator zakładania salonu 4.0 (lib/features.isOnboardingWizardOn). Tylko
   // dokładnie "on" włącza; brak = zachowanie panelu sprzed kreatora.
   ONBOARDING_WIZARD: z.string().optional(),
+  // Darmowe narzędzia bez konta (lib/features.isFreeToolsOn). Tylko dokładnie
+  // "on" włącza; brak = strony /narzedzia/* odpowiadają 404.
+  FREE_TOOLS: z.string().optional(),
   // SMS o przeniesieniu wizyty (lib/appointment-reschedule-notification).
   // Tylko dokładnie "true" włącza; brak = powiadomienie wyłącznie push.
   RESCHEDULE_SMS_ENABLED: z.string().optional(),
