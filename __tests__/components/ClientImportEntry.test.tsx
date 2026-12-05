@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
@@ -404,6 +404,60 @@ describe("strona /dashboard/clients/import — zaproszenia i wizytówka (P8-11)"
     openLater();
     expect(await screen.findAllByTestId("booking-link-qr")).toHaveLength(1);
     expect(screen.getAllByTestId("import-invite")).toHaveLength(1);
+  });
+
+  it("nagłówek sekcji: h2 w <summary>, bloki zaproszeń pod nim (h3), nie pod „Historią importów”", async () => {
+    flag.enabled = true;
+    vi.stubGlobal("fetch", pageFetch({ added: 2, duplicates: 0 }));
+    renderAs("owner", <ClientImportPage />);
+    await screen.findByTestId("import-source-sheet");
+    const details = screen.getByTestId("import-invite-later");
+    const heading = within(details.querySelector("summary")!).getByRole("heading", {
+      level: 2,
+      name: "Zaproszenia i wizytówka",
+    });
+    expect(heading).toBeInTheDocument();
+
+    openLater();
+    await screen.findByTestId("booking-link-qr");
+    // Najbliższy poprzedzający nagłówek h2 każdego bloku h3 to nagłówek sekcji.
+    const blockHeadings = within(details).getAllByRole("heading", { level: 3 });
+    expect(blockHeadings.length).toBeGreaterThan(0);
+    const h2s = screen.getAllByRole("heading", { level: 2 });
+    for (const block of blockHeadings) {
+      const preceding = h2s.filter((h2) => h2.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(preceding.at(-1)).toBe(heading);
+    }
+  });
+
+  describe("wejście z kafelka „Przeprowadzka” (#zaproszenia)", () => {
+    afterEach(() => {
+      window.history.replaceState(null, "", "/dashboard/clients/import");
+    });
+
+    it("z kotwicą #zaproszenia: sekcja otwarta od razu, z kitem i jednym kodem QR", async () => {
+      window.history.replaceState(null, "", "/dashboard/clients/import#zaproszenia");
+      flag.enabled = true;
+      const fetchMock = pageFetch({ added: 2, duplicates: 0 });
+      vi.stubGlobal("fetch", fetchMock);
+      renderAs("owner", <ClientImportPage />);
+      const details = (await screen.findByTestId("import-invite-later")) as HTMLDetailsElement;
+      expect(details.id).toBe("zaproszenia");
+      await waitFor(() => expect(details).toHaveAttribute("open"));
+      expect(await screen.findAllByTestId("booking-link-qr")).toHaveLength(1);
+      expect(salonCalls(fetchMock)).toHaveLength(1);
+    });
+
+    it("bez kotwicy albo z inną kotwicą: sekcja zamknięta, bez zapytania o salon", async () => {
+      window.history.replaceState(null, "", "/dashboard/clients/import#historia");
+      flag.enabled = true;
+      const fetchMock = pageFetch({ added: 2, duplicates: 0 });
+      vi.stubGlobal("fetch", fetchMock);
+      renderAs("owner", <ClientImportPage />);
+      await screen.findByTestId("import-source-sheet");
+      expect(screen.getByTestId("import-invite-later")).not.toHaveAttribute("open");
+      expect(salonCalls(fetchMock)).toHaveLength(0);
+    });
   });
 
   it("flaga wyłączona: ani zaproszeń, ani sekcji na stronie, bez zapytania o salon", () => {

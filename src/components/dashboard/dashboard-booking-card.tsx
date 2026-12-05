@@ -12,6 +12,9 @@ import { PUBLIC_LINK_UNAVAILABLE_MESSAGE, usePublicAppOrigin } from "@/lib/publi
 import { OWNER_ONLINE_BOOKING_PAUSED_MESSAGE } from "@/lib/salon-read-only";
 import { salonShortUrl } from "@/lib/salon-slug";
 
+/** Kotwica kafelka — krok „Pobierz wizytówkę z kodem QR” w kafelku „Przeprowadzka”. */
+export const BOOKING_CARD_ANCHOR = "wizytowka";
+
 /** Jak długo przycisk pokazuje „Skopiowano” po kliknięciu. */
 const COPIED_FEEDBACK_MS = 2000;
 
@@ -60,7 +63,7 @@ export function DashboardBookingCard({ salon, readOnly = false }: DashboardBooki
   };
 
   return (
-    <Card className="mb-6" data-testid="dashboard-booking-card">
+    <Card id={BOOKING_CARD_ANCHOR} className="mb-6 scroll-mt-4" data-testid="dashboard-booking-card">
       <CardHeader>
         <div className="flex items-center gap-3">
           <Link2 className="h-5 w-5 shrink-0 text-primary" />

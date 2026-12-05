@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import type { DashboardStats } from "@/components/dashboard/dashboard-types";
 
 // Stała referencja — efekt strony zależy od obiektu sesji.
@@ -8,8 +9,9 @@ const SESSION = { session: { id: "s1" }, user: { id: "u1", name: "Test" } };
 vi.mock("@/lib/auth-client", () => ({
   useSession: () => ({ data: SESSION, isPending: false }),
 }));
+const subscription = vi.hoisted(() => ({ loading: false, readOnly: false }));
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ aiAvailable: false }),
+  useSubscription: () => ({ aiAvailable: false, loading: subscription.loading, readOnly: subscription.readOnly }),
 }));
 // Karty z własnymi zapytaniami, nieistotne dla tych przypadków.
 vi.mock("@/components/dashboard/dashboard-trial-banner", () => ({ DashboardTrialBanner: () => null }));
@@ -100,6 +102,8 @@ describe("DashboardPage — ekran „Dziś”", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
+    subscription.loading = false;
+    subscription.readOnly = false;
     vi.stubGlobal("fetch", fetchMock);
     // Adres publiczny kafelka ze zmiennej (PR-8c), nie z adresu strony.
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
@@ -230,5 +234,99 @@ describe("DashboardPage — ekran „Dziś”", () => {
     );
     render(<DashboardPage />);
     expect(await screen.findByTestId("dashboard-booking-card")).toBeInTheDocument();
+  });
+  it("kafelek „Przeprowadzka”: właścicielka nowego salonu przy włączonej fladze, z kotwicą do wizytówki", async () => {
+    const createdAt = new Date().toISOString();
+    fetchMock.mockImplementation((url: string) =>
+      url === "/api/salons/mine"
+        ? jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia", createdAt } })
+        : mockApi({ status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) })(url),
+    );
+    render(
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>,
+    );
+
+    const card = await screen.findByTestId("dashboard-moving-card");
+    const qrLink = within(card).getByRole("link", { name: "Pobierz wizytówkę z kodem QR" });
+    const anchor = qrLink.getAttribute("href")!.slice(1);
+    expect(document.getElementById(anchor)).toBe(screen.getByTestId("dashboard-booking-card"));
+    // Data założenia przychodzi z tej samej odpowiedzi — bez nowego zapytania.
+    expect(requestedUrls(fetchMock)).toHaveLength(2);
+  });
+
+  it("kafelek „Przeprowadzka”: brak przy wyłączonej fladze, u personelu (403) i dla salonu starszego niż 14 dni", async () => {
+    const recent = new Date().toISOString();
+    const old = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString();
+    const salonReply = (createdAt: string) => (url: string, stats: StatsReply) =>
+      url === "/api/salons/mine"
+        ? jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia", createdAt } })
+        : mockApi(stats)(url);
+    const working: StatsReply = { status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) };
+
+    // Flaga wyłączona (bez providera).
+    fetchMock.mockImplementation((url: string) => salonReply(recent)(url, working));
+    const first = render(<DashboardPage />);
+    await screen.findByTestId("dashboard-booking-card");
+    expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+    first.unmount();
+
+    // Personel: statystyki 403.
+    fetchMock.mockImplementation((url: string) => salonReply(recent)(url, { status: 403 }));
+    const second = render(
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>,
+    );
+    await screen.findByTestId("staff-today");
+    expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+    second.unmount();
+
+    // Salon sprzed 15 dni.
+    fetchMock.mockImplementation((url: string) => salonReply(old)(url, working));
+    render(
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>,
+    );
+    await screen.findByTestId("dashboard-booking-card");
+    expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+  });
+
+  describe("kafelek „Przeprowadzka”: plan subskrypcji", () => {
+    const tree = () => (
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>
+    );
+    const mountNewSalon = () => {
+      fetchMock.mockImplementation((url: string) =>
+        url === "/api/salons/mine"
+          ? jsonResponse({
+              salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia", createdAt: new Date().toISOString() },
+            })
+          : mockApi({ status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) })(url),
+      );
+      return render(tree());
+    };
+
+    it("tryb tylko do odczytu: brak kafelka, wizytówka jest", async () => {
+      subscription.readOnly = true;
+      mountNewSalon();
+      await screen.findByTestId("dashboard-booking-card");
+      expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+    });
+
+    it("plan się ładuje: brak kafelka (bez mignięcia), po załadowaniu kafelek jest", async () => {
+      subscription.loading = true;
+      const view = mountNewSalon();
+      await screen.findByTestId("dashboard-booking-card");
+      expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+
+      subscription.loading = false;
+      view.rerender(tree());
+      expect(await screen.findByTestId("dashboard-moving-card")).toBeInTheDocument();
+    });
   });
 });
