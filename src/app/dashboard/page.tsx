@@ -8,6 +8,7 @@ import { DashboardBookingCard } from "@/components/dashboard/dashboard-booking-c
 import { DashboardDepositsPending } from "@/components/dashboard/dashboard-deposits-pending";
 import { DashboardEmployeesToday } from "@/components/dashboard/dashboard-employees-today";
 import { DashboardFirstSteps, DashboardFirstStepsPlaceholder } from "@/components/dashboard/dashboard-first-steps";
+import { DashboardMovingCard } from "@/components/dashboard/dashboard-moving-card";
 import { DashboardNextAppointment } from "@/components/dashboard/dashboard-next-appointment";
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
 import { DashboardSmsOutbox } from "@/components/dashboard/dashboard-sms-outbox";
@@ -96,6 +97,7 @@ export default function DashboardPage() {
           address: salonJson.salon.address ?? null,
           phone: salonJson.salon.phone ?? null,
           slug: salonJson.salon.slug ?? null,
+          createdAt: salonJson.salon.createdAt ?? null,
         });
 
         // Step 2: Fetch dashboard stats using the salon ID
@@ -222,6 +224,9 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
+
+          {/* Przeprowadzka (14 dni od założenia, flaga importu); krok z kodem QR prowadzi kotwicą do wizytówki niżej */}
+          {!statsLoading && <DashboardMovingCard createdAt={salon?.createdAt ?? null} />}
 
           {!statsLoading && <DashboardBookingCard salon={salon} readOnly={readOnly === true} />}
 

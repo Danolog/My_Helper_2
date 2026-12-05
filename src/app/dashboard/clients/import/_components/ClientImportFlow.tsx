@@ -111,7 +111,10 @@ export function ClientImportFlow({
   /**
    * Czy krok 6 pokazuje sekcję „Zaproś klientki” — strona importu chowa wtedy
    * swoją zwiniętą sekcję zaproszeń (jeden kod QR na ekranie). Wołane przy
-   * każdej zmianie, także `false` po wyjściu z kroku 6.
+   * każdej zmianie, także `false` po wyjściu z kroku 6. Podaj stabilną funkcję
+   * (np. setter z `useState` albo `useCallback`): jest w zależnościach efektu,
+   * więc funkcja tworzona przy każdym renderze dostawałaby tę samą wartość
+   * po każdym renderze.
    */
   onInviteShownChange?: (shown: boolean) => void;
 }) {

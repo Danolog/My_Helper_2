@@ -37,6 +37,8 @@ export async function GET() {
             industryType: salons.industryType,
             // Krótki adres `/s/<slug>` — publiczny (ten sam co w linku salonu).
             slug: salons.slug,
+            // Data założenia: kafelek „Przeprowadzka” na „Dziś” (14 dni od założenia).
+            createdAt: salons.createdAt,
           })
           .from(salons)
           .where(eq(salons.id, ctx.salonId))

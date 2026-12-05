@@ -9,6 +9,8 @@ export interface UserSalon {
   phone: string | null;
   /** Końcówka publicznego adresu wizytówki (`/s/<slug>`); null, gdy salon jej nie ma. */
   slug?: string | null;
+  /** Data założenia salonu (ISO) z `GET /api/salons/mine`; null, gdy jej brak. */
+  createdAt?: string | null;
 }
 
 export interface TodayAppointment {

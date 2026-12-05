@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Users } from "lucide-react";
 import { useClientImportEnabled } from "@/components/dashboard/client-import-flag-provider";
 import { RoleGate } from "@/components/dashboard/role-gate";
@@ -76,17 +76,47 @@ function ClientImportScreen() {
   );
 }
 
-/** Zwinięta sekcja zaproszeń; sekcja montuje się (i pyta o salon) dopiero po rozwinięciu. */
+/** Kotwica sekcji zaproszeń — krok „Zaproś klientki” w kafelku „Przeprowadzka” na „Dziś”. */
+const INVITE_LATER_ANCHOR = "zaproszenia";
+
+function subscribeHashChange(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+const readInviteAnchor = () => window.location.hash === `#${INVITE_LATER_ANCHOR}`;
+const readInviteAnchorOnServer = () => false;
+
+/**
+ * Zwinięta sekcja zaproszeń; sekcja montuje się (i pyta o salon) dopiero po
+ * rozwinięciu. Wejście z kotwicą `#zaproszenia` otwiera ją od razu. Nagłówek
+ * h2 w `<summary>`: bloki zaproszeń (h3) należą do tej sekcji, a nie do
+ * „Historii importów”.
+ */
 function InviteLaterSection() {
-  const [open, setOpen] = useState(false);
+  // Kotwica w adresie (serwer jej nie zna: false do hydratacji) otwiera sekcję;
+  // potem decyduje właścicielka (rozwinięcie albo zwinięcie).
+  const fromAnchor = useSyncExternalStore(subscribeHashChange, readInviteAnchor, readInviteAnchorOnServer);
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? fromAnchor;
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  // Treść strony powstaje po stronie klienta, więc przeglądarka mogła nie
+  // znaleźć sekcji w chwili nawigacji — przewijamy, gdy sekcja już jest.
+  useEffect(() => {
+    if (fromAnchor) detailsRef.current?.scrollIntoView?.({ block: "start" });
+  }, [fromAnchor]);
+
   return (
     <details
+      ref={detailsRef}
+      id={INVITE_LATER_ANCHOR}
       open={open}
-      onToggle={(e) => setOpen(e.currentTarget.open)}
+      onToggle={(e) => setToggled(e.currentTarget.open)}
+      className="scroll-mt-4"
       data-testid="import-invite-later"
     >
-      <summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">
-        {INVITE_HEADING_PAGE}
+      <summary className="min-h-11 cursor-pointer py-2">
+        <h2 className="inline text-lg font-semibold">{INVITE_HEADING_PAGE}</h2>
       </summary>
       {open && (
         <div className="mt-4">

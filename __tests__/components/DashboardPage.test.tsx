@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import type { DashboardStats } from "@/components/dashboard/dashboard-types";
 
 // Stała referencja — efekt strony zależy od obiektu sesji.
@@ -230,5 +231,63 @@ describe("DashboardPage — ekran „Dziś”", () => {
     );
     render(<DashboardPage />);
     expect(await screen.findByTestId("dashboard-booking-card")).toBeInTheDocument();
+  });
+  it("kafelek „Przeprowadzka”: właścicielka nowego salonu przy włączonej fladze, z kotwicą do wizytówki", async () => {
+    const createdAt = new Date().toISOString();
+    fetchMock.mockImplementation((url: string) =>
+      url === "/api/salons/mine"
+        ? jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia", createdAt } })
+        : mockApi({ status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) })(url),
+    );
+    render(
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>,
+    );
+
+    const card = await screen.findByTestId("dashboard-moving-card");
+    const qrLink = within(card).getByRole("link", { name: "Pobierz wizytówkę z kodem QR" });
+    const anchor = qrLink.getAttribute("href")!.slice(1);
+    expect(document.getElementById(anchor)).toBe(screen.getByTestId("dashboard-booking-card"));
+    // Data założenia przychodzi z tej samej odpowiedzi — bez nowego zapytania.
+    expect(requestedUrls(fetchMock)).toHaveLength(2);
+  });
+
+  it("kafelek „Przeprowadzka”: brak przy wyłączonej fladze, u personelu (403) i dla salonu starszego niż 14 dni", async () => {
+    const recent = new Date().toISOString();
+    const old = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString();
+    const salonReply = (createdAt: string) => (url: string, stats: StatsReply) =>
+      url === "/api/salons/mine"
+        ? jsonResponse({ salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia", createdAt } })
+        : mockApi(stats)(url);
+    const working: StatsReply = { status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) };
+
+    // Flaga wyłączona (bez providera).
+    fetchMock.mockImplementation((url: string) => salonReply(recent)(url, working));
+    const first = render(<DashboardPage />);
+    await screen.findByTestId("dashboard-booking-card");
+    expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+    first.unmount();
+
+    // Personel: statystyki 403.
+    fetchMock.mockImplementation((url: string) => salonReply(recent)(url, { status: 403 }));
+    const second = render(
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>,
+    );
+    await screen.findByTestId("staff-today");
+    expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+    second.unmount();
+
+    // Salon sprzed 15 dni.
+    fetchMock.mockImplementation((url: string) => salonReply(old)(url, working));
+    render(
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>,
+    );
+    await screen.findByTestId("dashboard-booking-card");
+    expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
   });
 });
