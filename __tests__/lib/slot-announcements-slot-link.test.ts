@@ -4,12 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  hasSlotRequestPassed,
   isRequestedTimeFree,
   parseSlotRequest,
   SLOT_ANNOUNCEMENT_SOURCE,
   slotAnnouncementUrl,
   slotBookingPath,
   slotRequestFromSearch,
+  slotRequestMissReason,
   withSlotRequest,
 } from "@/lib/slot-announcements/slot-link";
 
@@ -105,5 +107,42 @@ describe("isRequestedTimeFree", () => {
     expect(isRequestedTimeFree({ ...data, dayOff: true }, SLOT)).toBe(false);
     expect(isRequestedTimeFree({ ...data, slots: [{ time: "14:00", available: false }] }, SLOT)).toBe(false);
     expect(isRequestedTimeFree(null, SLOT)).toBe(false);
+  });
+});
+
+describe("hasSlotRequestPassed (zegar salonu, Europe/Warsaw)", () => {
+  // 5.12.2026, 12:00 w Warszawie (zima, UTC+1).
+  const NOON = new Date("2026-12-05T11:00:00Z");
+
+  it.each([
+    ["wczoraj", "2026-12-04", "23:45", true],
+    ["dziś, godzina wcześniejsza", "2026-12-05", "11:45", true],
+    ["dziś, dokładnie teraz", "2026-12-05", "12:00", true],
+    ["dziś, później", "2026-12-05", "12:15", false],
+    ["jutro", "2026-12-06", "00:00", false],
+  ])("%s → %s", (_label, date, time, passed) => {
+    expect(hasSlotRequestPassed({ date, time }, NOON)).toBe(passed);
+  });
+
+  it("po północy w salonie, przed północą UTC: dzień salonu już nowy", () => {
+    const now = new Date("2026-12-05T23:30:00Z"); // 00:30 6.12 w Warszawie
+    expect(hasSlotRequestPassed({ date: "2026-12-05", time: "23:45" }, now)).toBe(true);
+    expect(hasSlotRequestPassed({ date: "2026-12-06", time: "00:15" }, now)).toBe(true);
+    expect(hasSlotRequestPassed({ date: "2026-12-06", time: "00:45" }, now)).toBe(false);
+  });
+
+  it("przed północą w salonie: dzień salonu jeszcze trwa", () => {
+    const now = new Date("2026-12-05T22:30:00Z"); // 23:30 5.12 w Warszawie
+    expect(hasSlotRequestPassed({ date: "2026-12-05", time: "23:45" }, now)).toBe(false);
+  });
+});
+
+describe("slotRequestMissReason", () => {
+  it("link z usługą → zajęty", () => {
+    expect(slotRequestMissReason({ serviceId: SERVICE })).toBe("taken");
+  });
+
+  it("link bez usługi → usługa może się nie zmieścić", () => {
+    expect(slotRequestMissReason({ serviceId: null })).toBe("service-may-not-fit");
   });
 });

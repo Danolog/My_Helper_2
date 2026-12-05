@@ -40,7 +40,7 @@ export default function ClientBookingPage() {
     blikInstructions,
     visitLink,
     isLoggedIn,
-    requestedSlotTaken,
+    requestedSlotIssue,
     applySlotRequest,
   } = booking;
 
@@ -119,7 +119,7 @@ export default function ClientBookingPage() {
       />
 
       <FreeSlotsBar salonId={salonId} onPick={applySlotRequest} />
-      {requestedSlotTaken && <RequestedSlotNotice slot={requestedSlotTaken} />}
+      {requestedSlotIssue && <RequestedSlotNotice issue={requestedSlotIssue} />}
 
       <BookingSteps
         salon={salon}

@@ -9,7 +9,7 @@ import type {
   AssignedEmployee,
   AvailableSlotsData,
 } from "@/components/booking/types";
-import type { SlotRequest } from "@/lib/slot-announcements/slot-link";
+import type { SlotRequest, SlotRequestMissReason } from "@/lib/slot-announcements/slot-link";
 
 // Re-export shared booking types used by sub-components
 export type {
@@ -19,6 +19,18 @@ export type {
   AssignedEmployee,
   AvailableSlotsData,
 };
+
+// ---------------------------------------------------------------------------
+// Termin z linku okienka, którego nie da się zaznaczyć
+// ---------------------------------------------------------------------------
+
+/** Powód komunikatu nad wyborem godziny: brak na liście wolnych albo termin minął. */
+export type RequestedSlotIssueReason = SlotRequestMissReason | "past";
+
+export interface RequestedSlotIssue {
+  slot: SlotRequest;
+  reason: RequestedSlotIssueReason;
+}
 
 // ---------------------------------------------------------------------------
 // Client-specific deposit settings fetched from salon's client record
@@ -152,9 +164,10 @@ export interface UseBookingDataReturn {
 
   /**
    * Termin z linku okienka (`?termin=`) albo z paska „Wolne dziś i jutro”,
-   * który okazał się zajęty: komunikat nad wyborem godziny; null = brak.
+   * którego nie da się zaznaczyć (zajęty, za krótki na usługę albo miniony):
+   * komunikat nad wyborem godziny; null = brak.
    */
-  requestedSlotTaken: SlotRequest | null;
+  requestedSlotIssue: RequestedSlotIssue | null;
 
   // Payment
   selectedPaymentMethod: string;

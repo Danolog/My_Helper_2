@@ -12,7 +12,7 @@
  */
 import { isValidUuid } from "@/lib/api-validation";
 import { withBookingSource, type BookingSource } from "@/lib/booking-source";
-import { isValidDayKey } from "@/lib/salon-clock";
+import { dayKeyInSalonZone, isValidDayKey, minutesOfDayInSalonZone } from "@/lib/salon-clock";
 
 // Nazwy parametrów ASCII, bo trafiają do linków.
 /** Dzień i godzina: `?termin=2026-12-06T14:00` (zegar salonu). */
@@ -101,6 +101,31 @@ export function isRequestedTimeFree(
 ): boolean {
   if (!slotsData || slotsData.date !== slot.date || slotsData.dayOff) return false;
   return slotsData.slots.some((s) => s.time === slot.time && s.available !== false);
+}
+
+/**
+ * Czy termin z linku już minął na zegarze salonu: dzień wcześniejszy niż dziś
+ * albo dziś o godzinie nie późniejszej niż teraz (ta sama granica co wolne
+ * terminy w `available-slots`). Strefa przeglądarki nie ma znaczenia.
+ */
+export function hasSlotRequestPassed(slot: Pick<SlotRequest, "date" | "time">, now: Date): boolean {
+  const today = dayKeyInSalonZone(now);
+  if (slot.date !== today) return slot.date < today;
+  const [hours = 0, minutes = 0] = slot.time.split(":").map(Number);
+  return hours * 60 + minutes <= minutesOfDayInSalonZone(now);
+}
+
+/**
+ * Dlaczego godziny z linku nie ma na liście wolnych terminów:
+ * - `taken` — link wskazywał usługę, więc termin ktoś zajął;
+ * - `service-may-not-fit` — link bez usługi (pasek, grafika „dowolna usługa”)
+ *   liczył godziny dla najkrótszej usługi; wybrana usługa mogła się nie zmieścić
+ *   albo termin zajęto. Bez dodatkowego zapytania tych przypadków nie odróżnimy.
+ */
+export type SlotRequestMissReason = "taken" | "service-may-not-fit";
+
+export function slotRequestMissReason(slot: Pick<SlotRequest, "serviceId">): SlotRequestMissReason {
+  return slot.serviceId === null ? "service-may-not-fit" : "taken";
 }
 
 /**
