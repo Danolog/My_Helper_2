@@ -142,6 +142,9 @@ const SNAPSHOT: Record<string, string[]> = {
   // wizyty i do zapisu wyłącznie z wyniku.
   "visit-link.ts:resolveVisitToken": ["src/lib/visit-link-view.ts"],
   "waiting-list.ts:resolveWaitingListToken": ["src/lib/waiting-list.ts"],
+  // Link wypisania ze zgody: tylko odczyt; wejście = token z adresu (kształt sprawdzony przed
+  // odczytem), bez userId/salonId. Salon do wycofania i do nazwy salonu wyłącznie z wyniku.
+  "consents.ts:resolveConsentUnsubscribeToken": ["src/lib/consents/registry.ts"],
   "session.ts:getActiveTemporaryAccess": [
     "src/app/api/temporary-access/check/route.ts",
     "src/lib/temporary-access.ts",

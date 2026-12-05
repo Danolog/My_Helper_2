@@ -255,6 +255,7 @@ const SALON_SCOPED_TABLES = [
   "ai_generated_media",
   "newsletters",
   "marketing_consents",
+  "client_consents",
   "favorite_salons",
   "salon_subscriptions",
   "subscription_payments",

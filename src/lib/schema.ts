@@ -2,6 +2,13 @@ import { sql } from "drizzle-orm";
 import { pgTable, text, timestamp, boolean, index, uniqueIndex, unique, uuid, jsonb, integer, numeric, check, customType, foreignKey } from "drizzle-orm/pg-core";
 // Ścieżka względna: drizzle-kit ładuje schemat bez aliasu "@/".
 import { BOOKING_SOURCE_VALUES } from "./booking-source";
+import {
+  CLIENT_CONSENT_CHANNELS,
+  CLIENT_CONSENT_PURPOSES,
+  CLIENT_CONSENT_PURPOSES_WITH_CHANNEL,
+  CLIENT_CONSENT_SOURCES,
+  CLIENT_CONSENT_WITHDRAWAL_SOURCES,
+} from "./consents/constants";
 
 // IMPORTANT! ID fields should ALWAYS use UUID types, EXCEPT the BetterAuth tables.
 
@@ -1239,6 +1246,98 @@ export const marketingConsents = pgTable(
   (table) => [
     index("marketing_consents_client_id_idx").on(table.clientId),
     index("marketing_consents_salon_id_idx").on(table.salonId),
+  ]
+);
+
+/**
+ * Rejestr zgód klienta z pochodzeniem (migracja 0025): cel, kanał, źródło,
+ * konto zapisującego, wersja treści, czas udzielenia i wycofania, token
+ * wypisania. Wzór: zgoda na dane o zdrowiu w `clients` — czas i konto nadaje
+ * wyłącznie serwer.
+ *
+ * Dowód zgody:
+ * - wiersz po zapisie się nie zmienia poza trzema kolumnami wycofania
+ *   (`withdrawn_at`, `withdrawn_source`, `withdrawn_by`); rola aplikacji ma
+ *   SELECT, INSERT i UPDATE tylko tych kolumn, bez DELETE (migracja 0025);
+ * - ponowna zgoda po wycofaniu = nowy wiersz (indeks unikalny tylko na
+ *   aktywnych);
+ * - `recorded_by` i `withdrawn_by` bez FK: dowód przetrwa usunięcie konta;
+ * - `client_id` ON DELETE SET NULL: usunięcie karty zostawia wiersz bez
+ *   wskazania osoby; aktywnej zgody bez karty być nie może (CHECK), więc
+ *   anonimizacja wycofuje zgody przed usunięciem karty.
+ *
+ * Token wypisania leży w bazie jawnie (nie skrót): wiadomość o okienku wysłana
+ * później musi mieć ten sam link. Token daje wyłącznie wycofanie zgody.
+ * Dostęp: `src/lib/consents/registry.ts` (forSalon) i wyjście systemowe
+ * `resolveConsentUnsubscribeToken` (sam odczyt salonu po tokenie).
+ */
+const consentList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+export const clientConsents = pgTable(
+  "client_consents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
+    purpose: text("purpose").notNull(),
+    channel: text("channel"),
+    source: text("source").notNull(),
+    recordedBy: text("recorded_by"),
+    contentVersion: text("content_version").notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    withdrawnSource: text("withdrawn_source"),
+    withdrawnBy: text("withdrawn_by"),
+    unsubscribeToken: text("unsubscribe_token").notNull(),
+  },
+  (table) => [
+    uniqueIndex("client_consents_unsubscribe_token_uq").on(table.unsubscribeToken),
+    // Jedna aktywna zgoda na klienta, cel i kanał; zapis drugiej to brak zmiany
+    // (ON CONFLICT DO NOTHING). Cel bez kanału liczy się jako kanał ''.
+    uniqueIndex("client_consents_active_uq")
+      .on(table.salonId, table.clientId, table.purpose, sql`coalesce(${table.channel}, '')`)
+      .where(sql`${table.withdrawnAt} IS NULL`),
+    index("client_consents_client_idx").on(table.clientId),
+    check("client_consents_purpose_valid", sql`${table.purpose} IN (${consentList(CLIENT_CONSENT_PURPOSES)})`),
+    check(
+      "client_consents_channel_valid",
+      sql`${table.channel} IS NULL OR ${table.channel} IN (${consentList(CLIENT_CONSENT_CHANNELS)})`
+    ),
+    check(
+      "client_consents_channel_by_purpose",
+      sql`(${table.purpose} IN (${consentList(CLIENT_CONSENT_PURPOSES_WITH_CHANNEL)})) = (${table.channel} IS NOT NULL)`
+    ),
+    check("client_consents_source_valid", sql`${table.source} IN (${consentList(CLIENT_CONSENT_SOURCES)})`),
+    // Konto zapisującego wtedy i tylko wtedy, gdy zapisał personel.
+    check(
+      "client_consents_recorded_by_staff",
+      sql`(${table.source} = 'personel') = (${table.recordedBy} IS NOT NULL AND length(${table.recordedBy}) > 0)`
+    ),
+    check(
+      "client_consents_content_version_format",
+      sql`length(${table.contentVersion}) <= 64 AND ${table.contentVersion} ~ '^[a-z0-9_-]+\\.[a-z0-9_-]+\\.v[0-9]+$'`
+    ),
+    check("client_consents_token_format", sql`${table.unsubscribeToken} ~ '^[A-Za-z0-9_-]{43}$'`),
+    check(
+      "client_consents_withdrawal_pair",
+      sql`(${table.withdrawnAt} IS NULL) = (${table.withdrawnSource} IS NULL)`
+    ),
+    check(
+      "client_consents_withdrawn_source_valid",
+      sql`${table.withdrawnSource} IS NULL OR ${table.withdrawnSource} IN (${consentList(CLIENT_CONSENT_WITHDRAWAL_SOURCES)})`
+    ),
+    // Konto wycofującego wtedy i tylko wtedy, gdy wycofał personel.
+    check(
+      "client_consents_withdrawn_by_staff",
+      sql`(${table.withdrawnBy} IS NULL AND ${table.withdrawnSource} IS DISTINCT FROM 'personel') OR (${table.withdrawnSource} = 'personel' AND ${table.withdrawnBy} IS NOT NULL AND length(${table.withdrawnBy}) > 0)`
+    ),
+    check(
+      "client_consents_withdrawn_after_granted",
+      sql`${table.withdrawnAt} IS NULL OR ${table.withdrawnAt} >= ${table.grantedAt}`
+    ),
+    // Aktywna zgoda zawsze wskazuje kartę klienta.
+    check("client_consents_active_has_client", sql`${table.clientId} IS NOT NULL OR ${table.withdrawnAt} IS NOT NULL`),
   ]
 );
 

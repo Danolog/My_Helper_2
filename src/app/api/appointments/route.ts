@@ -8,8 +8,11 @@ import {
   overlapsRange,
 } from "@/lib/appointment-overlap";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { verifiedClientMatchEmail } from "@/lib/client-match";
+import { recordBookingSlotOffersConsent, type BookingConsentContact } from "@/lib/consents/registry";
 import { demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { depositGuardResponse } from "@/lib/deposit-guard";
+import { isConsentRegistryOn } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import { checkPromotionApplicable, computePromoDiscount, type PromotionRejection } from "@/lib/promo-discount";
@@ -224,6 +227,26 @@ export async function GET(request: Request) {
   }
 }
 
+/**
+ * Kontakt, którego dotyczy zgoda z rezerwacji online: gość — telefon (E.164
+ * z walidacji schematu) i opcjonalny e-mail; zalogowany klient — zweryfikowany
+ * e-mail konta. Null, gdy nie ma kontaktu, do którego zgoda by się odnosiła.
+ */
+function bookingConsentContact(
+  sessionUser: { name?: string | null; email?: string | null; emailVerified?: boolean | null } | null,
+  guestName: string | undefined,
+  guestPhone: string | undefined,
+  guestEmail: string | undefined
+): BookingConsentContact | null {
+  if (!sessionUser) {
+    if (!guestPhone) return null;
+    return { kind: "guest", name: guestName ?? "", phone: guestPhone, email: guestEmail ?? null };
+  }
+  const verifiedEmail = verifiedClientMatchEmail(sessionUser);
+  if (!verifiedEmail) return null;
+  return { kind: "account", name: sessionUser.name ?? "", verifiedEmail };
+}
+
 // POST /api/appointments - Create a new appointment
 // Auth is optional: logged-in users book with their session, guests provide contact info.
 export async function POST(request: Request) {
@@ -258,7 +281,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { salonId, clientId: bodyClientId, employeeId, serviceId, variantId, startTime, endTime, notes, depositAmount: bodyDepositAmount, bookedByUserId: bodyUserId, promoCodeId, guestName, guestPhone, guestEmail, bookingSource: requestedBookingSource } = parsed.data;
+    const { salonId, clientId: bodyClientId, employeeId, serviceId, variantId, startTime, endTime, notes, depositAmount: bodyDepositAmount, bookedByUserId: bodyUserId, promoCodeId, guestName, guestPhone, guestEmail, bookingSource: requestedBookingSource, slotOffersConsent } = parsed.data;
 
     // #67: JEDEN znormalizowany obiekt rezerwacji — z niego czyta strażnik
     // zadatku (wycena: usługa + wariant + termin) i z niego idzie zapis. Wycena
@@ -692,6 +715,33 @@ export async function POST(request: Request) {
           appointmentId: newAppointment.id,
           ...toErrorIdentity(smsError),
         });
+      }
+    }
+
+    // Zgoda na wiadomości o wolnych terminach (pole przy rezerwacji online,
+    // rejestr zgód za flagą). Tylko rezerwacja spoza panelu i tylko zaznaczone
+    // pole. Best-effort jak SMS: błąd zapisu zgody nie cofa rezerwacji.
+    if (newAppointment && !isStaff && slotOffersConsent === true && isConsentRegistryOn()) {
+      const contact = bookingConsentContact(session?.user ?? null, guestName, guestPhone, guestEmail);
+      if (contact) {
+        try {
+          const consent = await recordBookingSlotOffersConsent(salonId, contact);
+          logger.info("[Appointments API] Slot offers consent recorded", {
+            appointmentId: newAppointment.id,
+            salonId,
+            channels: consent.channels,
+            createdCard: consent.createdCard,
+            created: consent.created,
+          });
+        } catch (consentError) {
+          logger.warn("[Appointments API] Slot offers consent failed", {
+            appointmentId: newAppointment.id,
+            ...toErrorIdentity(consentError),
+          });
+        }
+      } else {
+        // Zalogowany klient bez zweryfikowanego e-maila: nie ma adresu, do którego zgoda by się odnosiła.
+        logger.info("[Appointments API] Slot offers consent skipped: no verified contact", { salonId });
       }
     }
 

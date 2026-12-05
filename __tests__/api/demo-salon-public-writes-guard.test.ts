@@ -36,6 +36,10 @@ const EXCEPTIONS: Record<string, string> = {
   "POST /api/client/appointments/[id]/cancel":
     "działa tylko na wizycie przypisanej do konta i nie tworzy danych; w demo takiej wizyty nie da się mieć",
   "DELETE /api/client/waiting-list/[id]": "usuwa wpis konta, nie tworzy danych osobowych",
+  "POST /api/clients/[id]/consent-registry":
+    "personel salonu z sesji (requireSalonStaff w openConsentPanel, src/lib/consents/panel.ts); gość nie ma dostępu",
+  "POST /api/clients/[id]/consent-registry/withdraw":
+    "personel salonu z sesji (requireSalonStaff w openConsentPanel, src/lib/consents/panel.ts); gość nie ma dostępu",
   "POST /api/w/cancel":
     "odwołuje tylko wizytę wskazaną tokenem i nie tworzy danych osobowych; token salonu demo powstaje wyłącznie w panelu (personel), bo rezerwacja online demo odmawia",
   "POST /api/favorites/salons": "zapisuje dane konta (ulubione), nie dane salonu",

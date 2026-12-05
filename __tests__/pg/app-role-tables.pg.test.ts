@@ -352,6 +352,34 @@ suite("strażnik uprawnień roli aplikacji do tabel (#193)", () => {
       )) as Array<{ ok: boolean }>;
       expect(stmt).toEqual([{ ok: false }]);
     });
+    it("client_consents: myhelper_app ma SELECT, INSERT na tabeli, UPDATE tylko kolumn wycofania (bez UPDATE tabeli, DELETE, TRUNCATE, REFERENCES, TRIGGER; migracja 0025)", async () => {
+      const rows = (await h!.observer.unsafe(
+        `SELECT p, has_table_privilege('${APP_ROLE}', 'public.client_consents', p) AS ok
+         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`
+      )) as Array<{ p: string; ok: boolean }>;
+      expect(rows).toEqual([
+        { p: "DELETE", ok: false },
+        { p: "INSERT", ok: true },
+        { p: "REFERENCES", ok: false },
+        { p: "SELECT", ok: true },
+        { p: "TRIGGER", ok: false },
+        { p: "TRUNCATE", ok: false },
+        { p: "UPDATE", ok: false },
+      ]);
+      const col = (await h!.observer.unsafe(
+        `SELECT has_any_column_privilege('${APP_ROLE}', 'public.client_consents', 'REFERENCES') AS ok`
+      )) as Array<{ ok: boolean }>;
+      expect(col).toEqual([{ ok: false }]);
+      // Treść dowodu (cel, kanał, źródło, konto, wersja, czas udzielenia, token) bez UPDATE.
+      const upd = (await h!.observer.unsafe(
+        `SELECT a.attname::text AS c
+         FROM pg_attribute a
+         WHERE a.attrelid = 'public.client_consents'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('${APP_ROLE}', 'public.client_consents', a.attname::text, 'UPDATE')
+         ORDER BY 1`
+      )) as Array<{ c: string }>;
+      expect(upd.map((r) => r.c)).toEqual(["withdrawn_at", "withdrawn_by", "withdrawn_source"]);
+    });
   });
 
   describe("mutanty (wycofywana transakcja)", () => {

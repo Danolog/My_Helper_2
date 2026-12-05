@@ -23,7 +23,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config";
 
-const NO_REFERRER_SOURCES = ["/reset-password", "/api/auth/reset-password/:token", "/api/auth/verify-email", "/w/:token"];
+const NO_REFERRER_SOURCES = [
+  "/reset-password",
+  "/api/auth/reset-password/:token",
+  "/api/auth/verify-email",
+  "/w/:token",
+  "/wypisz/:token",
+];
 
 type HeaderRoute = Awaited<ReturnType<NonNullable<typeof nextConfig.headers>>>[number];
 
@@ -50,6 +56,8 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     "/api/auth/verify-email",
     // Link „Twoja wizyta”.
     "/w/AbCdEfGhIjKlMnOpQr_-12",
+    // Link wypisania ze zgody.
+    "/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
   ])("%s → no-referrer", async (pathname) => {
     expect((await responseHeaders(pathname)).get("referrer-policy")).toBe("no-referrer");
   });
@@ -70,6 +78,7 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     "/w",
     "/api/w/cancel",
     "/x/w/AbCdEfGhIjKlMnOpQr_-12",
+    "/wypisz",
   ])("%s → strict-origin-when-cross-origin (bez zmian)", async (pathname) => {
     expect((await responseHeaders(pathname)).get("referrer-policy")).toBe("strict-origin-when-cross-origin");
   });
@@ -103,6 +112,13 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     expect(h.get("x-frame-options")).toBe("DENY");
     expect(h.get("x-content-type-options")).toBe("nosniff");
     expect((await responseHeaders("/salons")).get("x-robots-tag")).toBeUndefined();
+  });
+
+  it("/wypisz/<token>: X-Robots-Tag noindex i nagłówki bezpieczeństwa zostają", async () => {
+    const h = await responseHeaders("/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde");
+    expect(h.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(h.get("x-frame-options")).toBe("DENY");
+    expect(h.get("x-content-type-options")).toBe("nosniff");
   });
 
   it("w headers() brak komentarza blokowego (sprawdzenie w logging.sh pomija tylko linie //)", () => {

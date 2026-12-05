@@ -14,6 +14,7 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
   aiConversations,
   appointments,
+  clientConsents,
   clientImports,
   clients,
   invoices,
@@ -58,6 +59,8 @@ export const CLIENT_REFERENCES: readonly { table: PgTable; column: AnyPgColumn }
   { table: invoices, column: invoices.clientId },
   { table: aiConversations, column: aiConversations.clientId },
   { table: marketingConsents, column: marketingConsents.clientId },
+  // Rejestr zgód: karta z jakimkolwiek wierszem zgody (także wycofanym) zostaje — dowód zgody.
+  { table: clientConsents, column: clientConsents.clientId },
 ];
 
 /**

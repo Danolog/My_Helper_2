@@ -149,6 +149,8 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   ai_generated_media: del(inSalon),
   newsletters: del(inSalon),
   marketing_consents: del(inSalon),
+  // Rejestr zgód klientów salonu: dowód wobec klientek salonu, znika razem z salonem.
+  client_consents: del(inSalon),
   deposit_payments: del(inSalon),
   scheduled_posts: del(inSalon),
   // Paragony fiskalne: żadna ścieżka aplikacji ich nie zapisuje, a wiersz wymaga wizyty
@@ -286,6 +288,7 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "work_schedules",
   "salon_subscriptions",
   "marketing_consents",
+  "client_consents",
   "loyalty_points",
   "notifications",
   "ai_conversations",

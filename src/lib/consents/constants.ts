@@ -1,0 +1,53 @@
+/**
+ * Rejestr zgód klienta: zamknięte listy wartości. Te same listy wyznaczają
+ * CHECK w bazie (`src/lib/schema.ts`, tabela `client_consents`), schematy
+ * żądań i teksty w panelu. Dopisanie wartości = nowa migracja (DROP + ADD
+ * odpowiedniego CHECK, `pnpm db:generate`).
+ *
+ * Plik bez zależności serwerowych: importuje go schemat (drizzle-kit ładuje
+ * go bez aliasu "@/") i komponenty przeglądarki.
+ */
+
+/**
+ * Cel zgody.
+ * - `okienka`: wiadomości o wolnych terminach w salonie (informacja handlowa,
+ *   osobna uprzednia zgoda, kanał SMS albo e-mail);
+ * - `publikacja_zdjecia`: pokazanie zdjęcia pracy z wizyty (wizerunek),
+ *   bez kanału wysyłki.
+ */
+export const CLIENT_CONSENT_PURPOSES = ["okienka", "publikacja_zdjecia"] as const;
+export type ClientConsentPurpose = (typeof CLIENT_CONSENT_PURPOSES)[number];
+
+/** Kanał wysyłki: tylko dla celu `okienka` (dla zdjęcia NULL). */
+export const CLIENT_CONSENT_CHANNELS = ["sms", "email"] as const;
+export type ClientConsentChannel = (typeof CLIENT_CONSENT_CHANNELS)[number];
+
+/** Cele, które mają kanał wysyłki (CHECK: kanał jest wtedy i tylko wtedy). */
+export const CLIENT_CONSENT_PURPOSES_WITH_CHANNEL: readonly ClientConsentPurpose[] = ["okienka"];
+
+/**
+ * Skąd pochodzi zgoda.
+ * - `rezerwacja`: pole przy rezerwacji online,
+ * - `twoja_wizyta`: strona „Twoja wizyta” (`/w/<token>`),
+ * - `personel`: zapis przez personel na prośbę klienta (konto zapisującego wymagane).
+ */
+export const CLIENT_CONSENT_SOURCES = ["rezerwacja", "twoja_wizyta", "personel"] as const;
+export type ClientConsentSource = (typeof CLIENT_CONSENT_SOURCES)[number];
+
+/**
+ * Jak zgoda została wycofana.
+ * - `link`: link wypisania z wiadomości (bez logowania),
+ * - `personel`: personel w karcie klienta (konto wycofującego wymagane),
+ * - `usuniecie_klienta`: usunięcie karty klienta (anonimizacja).
+ */
+export const CLIENT_CONSENT_WITHDRAWAL_SOURCES = ["link", "personel", "usuniecie_klienta"] as const;
+export type ClientConsentWithdrawalSource = (typeof CLIENT_CONSENT_WITHDRAWAL_SOURCES)[number];
+
+/** Token wypisania: 32 losowe bajty w base64url (43 znaki). */
+export const CONSENT_UNSUBSCRIBE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Numer wersji treści: `<cel>.<miejsce>.v<N>` (dokument z treściami zgód).
+ * Tekst o danym numerze jest niezmienny; zmiana tekstu = nowy numer.
+ */
+export const CONSENT_CONTENT_VERSION_PATTERN = /^[a-z0-9_-]+\.[a-z0-9_-]+\.v[0-9]+$/;

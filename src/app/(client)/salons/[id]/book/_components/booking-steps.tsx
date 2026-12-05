@@ -29,6 +29,7 @@ type BookingStepsProps = Pick<
   | "guestName"
   | "guestPhone"
   | "guestEmail"
+  | "slotOffersConsent"
   | "happyHoursPromo"
   | "firstVisitPromo"
   | "derived"
@@ -52,6 +53,7 @@ type BookingStepsProps = Pick<
   | "setGuestName"
   | "setGuestPhone"
   | "setGuestEmail"
+  | "setSlotOffersConsent"
   | "setSelectedTimeSlot"
 >;
 
@@ -76,6 +78,7 @@ export function BookingSteps({
   guestName,
   guestPhone,
   guestEmail,
+  slotOffersConsent,
   happyHoursPromo,
   firstVisitPromo,
   derived,
@@ -99,6 +102,7 @@ export function BookingSteps({
   setGuestName,
   setGuestPhone,
   setGuestEmail,
+  setSlotOffersConsent,
   setSelectedTimeSlot,
 }: BookingStepsProps) {
   if (!salon) return null;
@@ -219,6 +223,12 @@ export function BookingSteps({
           onBlikPhoneChange: setBlikPhoneNumber,
           onBlikPhoneErrorClear: () => setBlikPhoneError(""),
         }}
+        // Rezerwacje z zadatkiem idą innymi trasami, które zgody nie zapisują: pole tylko bez zadatku.
+        slotOffersConsent={
+          salon.consentRegistryOn && !depositRequired
+            ? { checked: slotOffersConsent, onChange: setSlotOffersConsent }
+            : null
+        }
         onBackToDateTime={handleBackToDateTime}
         onBook={handleBookAppointment}
       />

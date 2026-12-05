@@ -154,6 +154,7 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   ai_generated_media: del(notDemoSalon),
   newsletters: del(notDemoSalon),
   marketing_consents: del(notDemoSalon),
+  client_consents: del(notDemoSalon),
   // Ulubiony salon konta testowego (także salon demo jako ulubiony) to dane tego konta.
   favorite_salons: del(`${notDemoSalon} OR ${notDemoUser("client_user_id")}`),
   salon_subscriptions: del(notDemoSalon),
@@ -221,6 +222,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "subscription_payments",
   "salon_subscriptions",
   "marketing_consents",
+  "client_consents",
   "loyalty_points",
   "notifications",
   "ai_conversations",

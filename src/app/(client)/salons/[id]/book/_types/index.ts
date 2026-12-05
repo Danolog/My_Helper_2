@@ -178,6 +178,8 @@ export interface UseBookingDataReturn {
   guestName: string;
   guestPhone: string;
   guestEmail: string;
+  /** Pole „wiadomości o wolnych terminach” (rejestr zgód), domyślnie niezaznaczone. */
+  slotOffersConsent: boolean;
 
   // Promotions
   happyHoursPromo: HappyHoursPromo | null;
@@ -213,6 +215,7 @@ export interface UseBookingDataReturn {
   setGuestName: (name: string) => void;
   setGuestPhone: (phone: string) => void;
   setGuestEmail: (email: string) => void;
+  setSlotOffersConsent: (checked: boolean) => void;
   setSelectedTimeSlot: (slot: string) => void;
   /** Wybór godziny z paska „Wolne dziś i jutro” na stronie rezerwacji. */
   applySlotRequest: (slot: SlotRequest) => void;

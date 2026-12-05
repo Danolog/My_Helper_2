@@ -172,6 +172,26 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Link wypisania ze zgody (src/app/wypisz/[token]) — token w ścieżce,
+      // te same dwie reguły co dla „Twoja wizyta”.
+      {
+        source: "/wypisz/:token",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+        ],
+      },
+      {
+        source: "/wypisz/:path*",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
     ];
   },
 };

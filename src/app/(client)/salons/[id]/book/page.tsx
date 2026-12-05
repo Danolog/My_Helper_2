@@ -142,6 +142,7 @@ export default function ClientBookingPage() {
         guestName={booking.guestName}
         guestPhone={booking.guestPhone}
         guestEmail={booking.guestEmail}
+        slotOffersConsent={booking.slotOffersConsent}
         happyHoursPromo={happyHoursPromo}
         firstVisitPromo={firstVisitPromo}
         derived={derived}
@@ -165,6 +166,7 @@ export default function ClientBookingPage() {
         setGuestName={booking.setGuestName}
         setGuestPhone={booking.setGuestPhone}
         setGuestEmail={booking.setGuestEmail}
+        setSlotOffersConsent={booking.setSlotOffersConsent}
         setSelectedTimeSlot={booking.setSelectedTimeSlot}
       />
     </div>

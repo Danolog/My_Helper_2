@@ -176,6 +176,13 @@
       "when": 1796487861641,
       "tag": "0024_appointments_booking_source",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796500485105,
+      "tag": "0025_client_consents",
+      "breakpoints": true
     }
   ]
 }

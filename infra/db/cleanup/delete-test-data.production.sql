@@ -52,6 +52,7 @@ DECLARE
     ['subscription_payments', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['salon_subscriptions', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['marketing_consents', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
+    ['client_consents', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['loyalty_points', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['notifications', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],
     ['ai_conversations', $w$t.salon_id IS DISTINCT FROM '00000000-0000-4000-8000-d00000000001'::uuid$w$],

@@ -78,6 +78,10 @@ const EXCEPTIONS: Record<string, string> = {
   // Link „Twoja wizyta” (bez konta): odwołanie to prawo klientki, nie praca salonu.
   // Test trybu tylko do odczytu: __tests__/api/w-cancel.test.ts.
   "src/app/api/w/cancel/route.ts#POST": CANCEL_OWN_VISIT,
+  // Rejestr zgód: wycofanie zgody klienta przez personel zmniejsza przetwarzanie i musi działać zawsze.
+  // Test: __tests__/api/client-consent-registry.test.ts.
+  "src/app/api/clients/[id]/consent-registry/withdraw/route.ts#POST":
+    "wycofanie zgody klienta to jego prawo — ogranicza przetwarzanie, działa także w trybie tylko do odczytu; nic nie tworzy",
   // Ręczne unieważnienie linków do wizyty: zmniejsza dostęp (wyciek linku), działa zawsze.
   // Test: __tests__/api/appointment-visit-links.test.ts.
   "src/app/api/appointments/[id]/visit-links/route.ts#DELETE":

@@ -91,6 +91,7 @@ describe("anonymizeClientData — kolejność blokad", () => {
       notifications: 0,
       aiConversations: 0,
       reviews: 0,
+      consents: 0,
     });
     expect(captured.map((q) => q.sql)).toHaveLength(2);
     expect(captured.some((q) => APPOINTMENTS_LOCK.test(q.sql))).toBe(false);
@@ -110,6 +111,24 @@ describe("anonymizeClientData — kolejność blokad", () => {
     expect(updates).toHaveLength(1);
     expect(updates[0]!.sql).toMatch(/"booked_by_user_id" = (\$\d+|null)/);
     expect(updates[0]!.sql).toMatch(/"notes" = (\$\d+|null)/);
+  });
+});
+
+describe("anonymizeClientData — rejestr zgód", () => {
+  it("wycofuje tylko aktywne zgody klienta w salonie: źródło usuniecie_klienta, czas z bazy, bez konta", async () => {
+    const { tx, captured } = recordingTx([
+      [CLIENT_LOCK, [[CLIENT_ID]]],
+      [/^update "client_consents"/, [["c-1"], ["c-2"]]],
+    ]);
+    const counts = await anonymizeClientData(tx, SALON_ID, CLIENT_ID);
+    expect(counts.consents).toBe(2);
+    const update = captured.find((q) => q.sql.startsWith('update "client_consents"'));
+    expect(update?.sql).toContain('"withdrawn_at" = now()');
+    expect(update?.sql).toContain('"withdrawn_by" = $2');
+    expect(update?.sql).toContain('"client_consents"."withdrawn_at" is null');
+    expect(update?.sql).toContain('"client_consents"."client_id" = $');
+    expect(update?.sql).toContain('"client_consents"."salon_id" = $');
+    expect(update?.params).toEqual(["usuniecie_klienta", null, CLIENT_ID, SALON_ID]);
   });
 });
 

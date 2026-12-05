@@ -57,6 +57,7 @@ DECLARE
     ['work_schedules', $w$EXISTS (SELECT 1 FROM public.employees p WHERE p.id = t.employee_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['salon_subscriptions', $w$t.salon_id = $1 AND NOT EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.subscription_id = t.id)$w$, $w$t.salon_id = $1 AND EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.subscription_id = t.id)$w$, $w$status = 'canceled', canceled_at = coalesce(t.canceled_at, now()), scheduled_plan_id = NULL, scheduled_change_at = NULL$w$, $w$t.status = 'canceled' AND t.canceled_at IS NOT NULL AND t.scheduled_plan_id IS NULL AND t.scheduled_change_at IS NULL$w$],
     ['marketing_consents', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['client_consents', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['loyalty_points', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['notifications', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['ai_conversations', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
