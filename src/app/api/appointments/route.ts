@@ -258,7 +258,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const { salonId, clientId: bodyClientId, employeeId, serviceId, variantId, startTime, endTime, notes, depositAmount: bodyDepositAmount, bookedByUserId: bodyUserId, promoCodeId, guestName, guestPhone, guestEmail } = parsed.data;
+    const { salonId, clientId: bodyClientId, employeeId, serviceId, variantId, startTime, endTime, notes, depositAmount: bodyDepositAmount, bookedByUserId: bodyUserId, promoCodeId, guestName, guestPhone, guestEmail, bookingSource: requestedBookingSource } = parsed.data;
 
     // #67: JEDEN znormalizowany obiekt rezerwacji — z niego czyta strażnik
     // zadatku (wycena: usługa + wariant + termin) i z niego idzie zapis. Wycena
@@ -616,6 +616,10 @@ export async function POST(request: Request) {
           guestName: guestName ?? null,
           guestPhone: guestPhone ?? null,
           guestEmail: guestEmail ?? null,
+          // Źródło tylko przy rezerwacji online (gość, klientka portalu); wizyta
+          // z panelu nie ma źródła, nawet gdy żądanie je niesie. Wartość już
+          // z zamkniętej listy (schemat żądania), CHECK w bazie pilnuje tego samego.
+          bookingSource: isStaff ? null : (requestedBookingSource ?? null),
           status: "scheduled",
         })
         .returning(CREATED_APPOINTMENT_COLUMNS);

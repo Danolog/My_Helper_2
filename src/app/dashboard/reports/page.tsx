@@ -13,6 +13,7 @@ import {
   CalendarRange,
   CalendarDays,
   Wallet,
+  Globe,
 } from "lucide-react";
 import { BACK_TARGETS } from "@/components/dashboard/back-link";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
@@ -76,6 +77,12 @@ const REPORT_GROUPS = [
   {
     title: "Marketing",
     items: [
+      {
+        label: "Skąd przyszły rezerwacje",
+        description: "Rezerwacje online według linku, z którego przyszła klientka",
+        href: "/dashboard/reports/booking-sources",
+        icon: Globe,
+      },
       {
         label: "Popularność usług",
         description: "Ranking najczęściej rezerwowanych usług",

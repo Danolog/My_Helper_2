@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { BOOKING_SOURCE_PARAM, parseBookingSource, withBookingSource } from "@/lib/booking-source";
 import { findPublicSalonIdBySlug } from "@/lib/server/system";
 
 /**
@@ -21,16 +22,23 @@ import { findPublicSalonIdBySlug } from "@/lib/server/system";
  * `force-dynamic`: odczyt przy każdym żądaniu. Bez tego Next mógłby zapamiętać
  * wynik dla danego sluga — nowy adres salonu dostawałby 404 do czasu
  * odświeżenia pamięci podręcznej.
+ *
+ * Źródło rezerwacji (`?zrodlo=instagram`) przechodzi przez przekierowanie
+ * w adresie, tylko wartość z listy (`src/lib/booking-source.ts`); każdy inny
+ * parametr zostaje odrzucony.
  */
 export const dynamic = "force-dynamic";
 
 export default async function SalonShortLinkPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
   const salonId = await findPublicSalonIdBySlug(slug);
   if (!salonId) notFound();
-  redirect(`/salons/${salonId}`);
+  const source = parseBookingSource((await searchParams)[BOOKING_SOURCE_PARAM]);
+  redirect(withBookingSource(`/salons/${salonId}`, source));
 }

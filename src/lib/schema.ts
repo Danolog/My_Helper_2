@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import { pgTable, text, timestamp, boolean, index, uniqueIndex, unique, uuid, jsonb, integer, numeric, check, customType, foreignKey } from "drizzle-orm/pg-core";
+// Ścieżka względna: drizzle-kit ładuje schemat bez aliasu "@/".
+import { BOOKING_SOURCE_VALUES } from "./booking-source";
 
 // IMPORTANT! ID fields should ALWAYS use UUID types, EXCEPT the BetterAuth tables.
 
@@ -423,6 +425,10 @@ export const appointments = pgTable(
     // NULL w obu = wizyta bez zapisu płatności (sprzed zmiany); para pilnowana CHECK.
     paidAmount: numeric("paid_amount", { precision: 10, scale: 2 }),
     paymentMethod: text("payment_method"), // 'cash', 'card', 'blik'
+    // Migracja 0024: skąd przyszła rezerwacja online (`?zrodlo=` w adresie),
+    // wartość z listy w src/lib/booking-source.ts. NULL = wizyta z panelu,
+    // sprzed zmiany albo online bez znacznika.
+    bookingSource: text("booking_source"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -465,6 +471,12 @@ export const appointments = pgTable(
       sql`(${table.paidAmount} IS NULL) = (${table.paymentMethod} IS NULL)`
     ),
     check("appointments_paid_amount_nonneg", sql`${table.paidAmount} >= 0`),
+    // Migracja 0024: źródło rezerwacji tylko z zamkniętej listy (nigdy dowolny
+    // tekst z adresu). Lista z jednego modułu — dopisanie wartości = nowa migracja.
+    check(
+      "appointments_booking_source_valid",
+      sql`${table.bookingSource} IN (${sql.raw(BOOKING_SOURCE_VALUES.map((v) => `'${v}'`).join(", "))})`
+    ),
     // Cel złożonego FK z deposit_status_events: zdarzenie nie wskaże salonu innego
     // niż salon wizyty (id jest już unikalne, para jest potrzebna jako cel FK).
     uniqueIndex("appointments_id_salon_id_uidx").on(table.id, table.salonId),

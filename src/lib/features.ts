@@ -689,4 +689,6 @@ export const BASIC_REPORT_SLUGS: readonly string[] = [
   "revenue",
   "services-popularity",
   "employee-popularity",
+  // Źródła rezerwacji online — salon widzi, co przynosi mu klientki.
+  "booking-sources",
 ];

@@ -6,7 +6,8 @@
  * operatory drizzle i `next/navigation` (redirect/notFound rzucają jak w Next).
  *
  * Sprawdza: adres bieżący → salon; dawny adres po zmianie → ten sam salon
- * (stare linki z Instagrama działają); nieznany adres → 404.
+ * (stare linki z Instagrama działają); nieznany adres → 404; źródło rezerwacji
+ * (`?zrodlo=`) z listy przechodzi przez przekierowanie, inne parametry nie.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -99,8 +100,8 @@ vi.mock("@/lib/server/system", async () => {
 
 import SalonShortLinkPage from "@/app/s/[slug]/page";
 
-function open(slug: string) {
-  return SalonShortLinkPage({ params: Promise.resolve({ slug }) });
+function open(slug: string, query: Record<string, string | string[] | undefined> = {}) {
+  return SalonShortLinkPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(query) });
 }
 
 beforeEach(() => {
@@ -131,6 +132,29 @@ describe("/s/[slug]", () => {
 
   it("niepoprawny adres (słowo zastrzeżone) → 404", async () => {
     await expect(open("admin")).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(nav.redirect).not.toHaveBeenCalled();
+  });
+
+  it("źródło z listy (?zrodlo=instagram) przechodzi przez przekierowanie", async () => {
+    await expect(open("salon-a", { zrodlo: "instagram" })).rejects.toThrow(
+      `NEXT_REDIRECT:/salons/${SALON_A}?zrodlo=instagram`
+    );
+  });
+
+  it("źródło spoza listy i obce parametry są odrzucane", async () => {
+    await expect(open("salon-a", { zrodlo: "spam", utm_source: "x", fbclid: "abc" })).rejects.toThrow(
+      new RegExp(`NEXT_REDIRECT:/salons/${SALON_A}$`)
+    );
+  });
+
+  it("źródło podane dwa razy (tablica) jest odrzucane", async () => {
+    await expect(open("salon-a", { zrodlo: ["instagram", "qr"] })).rejects.toThrow(
+      new RegExp(`NEXT_REDIRECT:/salons/${SALON_A}$`)
+    );
+  });
+
+  it("nieznany adres ze źródłem → 404, bez przekierowania", async () => {
+    await expect(open("nie-ma-takiego", { zrodlo: "instagram" })).rejects.toThrow("NEXT_NOT_FOUND");
     expect(nav.redirect).not.toHaveBeenCalled();
   });
 });

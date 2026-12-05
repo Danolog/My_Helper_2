@@ -4153,3 +4153,137 @@ describe("linki „Twoja wizyta” — POST (sposób B) i PUT cancelled", () => 
     expect(visitLinkSpy.revoke).not.toHaveBeenCalled();
   });
 });
+
+
+// -------------------------------------------------------
+// Źródło rezerwacji online (`?zrodlo=` z portalu): zapis tylko przy rezerwacji
+// spoza panelu, tylko wartość z zamkniętej listy, zła wartość bez błędu.
+// -------------------------------------------------------
+
+describe("POST /api/appointments — źródło rezerwacji online", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    mockGetSalonContext.mockReset();
+    mockGetSalonContext.mockResolvedValue(OWNER_CTX);
+  });
+
+  function arrangeInsert() {
+    const insertChain = chainMock([makeAppointment()]);
+    mockDbSelect
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]));
+    mockDbInsert.mockReturnValue(insertChain);
+    return insertChain;
+  }
+
+  function sourceOf(insertChain: ReturnType<typeof chainMock>) {
+    return (insertChain.values!.mock.calls[0]![0] as Record<string, unknown>).bookingSource;
+  }
+
+  async function bookAsGuest(bookingSource: unknown) {
+    const { getOptionalSession } = await import("@/lib/session");
+    vi.mocked(getOptionalSession).mockResolvedValueOnce(null);
+    return createAppointment(
+      createMockRequest("http://localhost:3000/api/appointments", {
+        method: "POST",
+        body: {
+          salonId: TEST_IDS.SALON_UUID,
+          employeeId: TEST_IDS.EMPLOYEE_UUID,
+          serviceId: TEST_IDS.SERVICE_UUID,
+          startTime: "2026-04-01T10:00:00Z",
+          endTime: "2026-04-01T11:00:00Z",
+          guestName: "Jan Kowalski",
+          guestPhone: "123456789",
+          bookingSource,
+        },
+      })
+    );
+  }
+
+  it("gość z linku ?zrodlo=instagram → 201, źródło zapisane przy wizycie", async () => {
+    const insertChain = arrangeInsert();
+
+    const response = await bookAsGuest("instagram");
+
+    expect(response.status).toBe(201);
+    expect(sourceOf(insertChain)).toBe("instagram");
+  });
+
+  it("klientka portalu (konto, bez kontekstu salonu) → źródło zapisane", async () => {
+    mockGetSalonContext.mockResolvedValue(null);
+    const insertChain = arrangeInsert();
+
+    const response = await createAppointment(
+      createMockRequest("http://localhost:3000/api/appointments", {
+        method: "POST",
+        body: {
+          salonId: TEST_IDS.SALON_UUID,
+          employeeId: TEST_IDS.EMPLOYEE_UUID,
+          serviceId: TEST_IDS.SERVICE_UUID,
+          startTime: "2026-04-01T10:00:00Z",
+          endTime: "2026-04-01T11:00:00Z",
+          bookingSource: "qr",
+        },
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(sourceOf(insertChain)).toBe("qr");
+  });
+
+  it.each([
+    ["wartość spoza listy", "tiktok"],
+    ["dowolny tekst z adresu", "fbclid=IwAR0abc"],
+    ["liczba", 7],
+    ["obiekt", { v: "instagram" }],
+  ])("%s → 201 bez źródła (zły link nie blokuje rezerwacji)", async (_name, value) => {
+    const insertChain = arrangeInsert();
+
+    const response = await bookAsGuest(value);
+
+    expect(response.status).toBe(201);
+    expect(sourceOf(insertChain)).toBeNull();
+  });
+
+  it("brak parametru → 201, źródło null", async () => {
+    const insertChain = arrangeInsert();
+
+    const response = await bookAsGuest(undefined);
+
+    expect(response.status).toBe(201);
+    expect(sourceOf(insertChain)).toBeNull();
+  });
+
+  it("personel salonu (panel) → źródło z żądania ignorowane, zapisany null", async () => {
+    const insertChain = arrangeInsert();
+
+    const response = await createAppointment(
+      createMockRequest("http://localhost:3000/api/appointments", {
+        method: "POST",
+        body: {
+          salonId: TEST_IDS.SALON_UUID,
+          employeeId: TEST_IDS.EMPLOYEE_UUID,
+          clientId: TEST_IDS.CLIENT_UUID,
+          startTime: "2026-04-01T10:00:00Z",
+          endTime: "2026-04-01T11:00:00Z",
+          bookingSource: "instagram",
+        },
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(sourceOf(insertChain)).toBeNull();
+  });
+
+  it("źródło nie trafia do odpowiedzi 201 (jawna lista kolumn)", async () => {
+    const insertChain = arrangeInsert();
+
+    await bookAsGuest("instagram");
+
+    const returning = insertChain.returning!.mock.calls[0]![0] as Record<string, unknown>;
+    expect(Object.keys(returning)).not.toContain("bookingSource");
+  });
+});
