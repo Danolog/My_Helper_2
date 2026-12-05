@@ -178,11 +178,14 @@ jobs:
         # __tests__/lint/client-import-e2e-switch-guard.test.ts).
         # ONBOARDING_WIZARD=on: kreator zakładania salonu (/dashboard/start)
         # włączony w E2E; flaga czytana przez serwer E2E (src/lib/features.ts).
+        # FREE_TOOLS=on: darmowe narzędzia bez konta (/narzedzia/*,
+        # tests/marketing/free-tools.spec.ts); bez flagi strony dają 404.
         env:
           PLAYWRIGHT_TIMEOUT: 15000
           ALLOW_PAYMENT_SIMULATION: "1"
           CLIENT_IMPORT_E2E: "1"
           ONBOARDING_WIZARD: "on"
+          FREE_TOOLS: "on"
 
       # Strażnik RLS drugi raz, po ostatnim kroku z bazą (#194 Z1): RLS zdjęte
       # W TRAKCIE joba (push w dowolnej postaci) = czerwony job. `!cancelled()`:
