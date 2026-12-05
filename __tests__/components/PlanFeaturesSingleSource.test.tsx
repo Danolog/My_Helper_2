@@ -12,13 +12,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DlaSalonowPricing } from "@/app/(site)/dla-salonow/_components/DlaSalonowPricing";
 import { PricingPlans } from "@/app/(site)/pricing/_components/PricingPlans";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
-import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
-import { PLANS_ON_SALE, isPlanOnSale } from "@/lib/plan-catalog";
+import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import {
   PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
   featuresWithoutAI,
-  planHighlights,
   proOnlyFeatures,
 } from "@/lib/plan-features";
 
@@ -116,19 +114,6 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
     expect(screen.queryByText("Pozycja z bazy")).not.toBeInTheDocument();
     const shown = texts(screen.getAllByTestId("plan-feature"));
     for (const row of PLAN_AI_FEATURE_ROWS) expect(shown).not.toContain(row);
-  });
-
-  it("tworzenie salonu: karty planów z PLANS_ON_SALE pokazują skrót z plan-features", () => {
-    render(
-      <CreateSalonPrompt
-        onCreated={vi.fn()}
-      />
-    );
-
-    const onSale = (["basic", "pro"] as const).filter((slug) => isPlanOnSale(slug));
-    expect(texts(screen.getAllByRole("listitem"))).toEqual(
-      onSale.flatMap((slug) => planHighlights(slug, 4))
-    );
   });
 
   describe("cennik", () => {

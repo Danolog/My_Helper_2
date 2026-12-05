@@ -1,6 +1,6 @@
 /**
  * Nazwa salonu podawana przez właściciela przy zakładaniu salonu
- * (CreateSalonPrompt → POST /api/register-subscription).
+ * (ekran 1 kreatora `SalonSetupScreen` → POST /api/register-subscription).
  *
  * Osobny moduł bez zależności, żeby okno w przeglądarce i walidacja serwera
  * (registerSubscriptionSchema w @/lib/api-validation) miały te same granice.

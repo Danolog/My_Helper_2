@@ -6,7 +6,7 @@
  * tylko konto: bez pól akceptacji, z jednym zdaniem przy przycisku (założenie konta
  * = akceptacja regulaminu, regulamin pkt 6.1; DPA przy zakładaniu salonu),
  * i bez wywołania trasy zakładającej salon. Każdy dokument akceptuje się raz
- * (pola i zapis: CreateSalonPromptLegalAcceptance.test.tsx i
+ * (pola i zapis: SalonSetupScreen.test.tsx i
  * __tests__/api/register-subscription.test.ts).
  *
  * Stan publikacji trafia do prawdziwej funkcji `legalAcceptanceForm` jako parametr.

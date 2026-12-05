@@ -16,6 +16,11 @@ import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import {
+  SALON_ADDRESS_MAX_LENGTH,
+  SALON_PHONE_INVALID_MESSAGE,
+  SALON_PHONE_MAX_LENGTH,
+} from "@/lib/salon-contact-fields";
 import { SALON_INDUSTRY_INVALID_MESSAGE, SALON_INDUSTRY_TYPES } from "@/lib/salon-industry";
 import { SALON_NAME_INVALID_MESSAGE, isValidSalonName } from "@/lib/salon-name";
 import { SMS_MODES } from "@/lib/salon-phone-sms";
@@ -1297,9 +1302,7 @@ const blankToNull = (value: string | null | undefined): string | null => {
   return trimmed === "" ? null : trimmed;
 };
 
-export const SALON_PHONE_MAX_LENGTH = 20;
-export const SALON_ADDRESS_MAX_LENGTH = 200;
-export const SALON_PHONE_INVALID_MESSAGE = "Podaj numer telefonu, np. 600 100 200";
+export { SALON_ADDRESS_MAX_LENGTH, SALON_PHONE_INVALID_MESSAGE, SALON_PHONE_MAX_LENGTH };
 
 export const registerSubscriptionSchema = z.object({
   // Plan okresu próbnego ustawia serwer (SOLD_PLAN_SLUG, spec kreatora 1.1 B1).

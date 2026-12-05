@@ -97,8 +97,9 @@ const PLAN_AI_TEXTS_REVIEWED = [
 ];
 
 /**
- * Karty planów w rejestracji i w oknie zakładania salonu mają własne teksty
- * (plakietki, nagłówki) poza `plan-features.ts`. Każdy ich widoczny tekst
+ * Karty planów w rejestracji mają własne teksty (plakietki, nagłówki) poza
+ * `plan-features.ts`. Okno zakładania salonu kart planów już nie ma (kreator
+ * 4.0, ekran 1); jego plakietka „AI” wypadła z listy razem z nim. Każdy ich widoczny tekst
  * o AI (`AI_TOPIC`) jest na tej liście (recenzja CRCO #638, pkt 3b); nowy
  * wymaga wpisu tutaj i recenzji ryzyka w PR, który go dodaje. Że plakietki
  * stoją tylko przy otwartym `AI_IN_PLAN`, sprawdza render
@@ -106,9 +107,8 @@ const PLAN_AI_TEXTS_REVIEWED = [
  */
 const PLAN_CARD_FILES = [
   "src/components/auth/_components/StepPlanSelection.tsx",
-  "src/components/dashboard/create-salon-prompt.tsx",
 ];
-const PLAN_CARD_AI_TEXTS_REVIEWED = ["Z asystentem AI", "AI"];
+const PLAN_CARD_AI_TEXTS_REVIEWED = ["Z asystentem AI"];
 
 /**
  * Karty planów na stronach publicznych (cennik `/pricing` i sekcja cennika

@@ -1,17 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
-import { CommandPalette } from "@/components/dashboard/command-palette";
-import { CreateSalonPrompt } from "@/components/dashboard/create-salon-prompt";
+import { DashboardChrome } from "@/components/dashboard/dashboard-chrome";
 import { DashboardReadOnlyBanner } from "@/components/dashboard/dashboard-trial-banner";
-import { DashboardBottomNav } from "@/components/dashboard/dashboard-bottom-nav";
-import { DashboardBreadcrumbs } from "@/components/dashboard/dashboard-breadcrumbs";
-import { DashboardSidebar, DashboardMobileHeader } from "@/components/dashboard/dashboard-sidebar";
 import { ModulesProvider } from "@/components/dashboard/modules-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import { DemoSalonBanner } from "@/components/demo-salon-banner";
+import { SalonSetupScreen } from "@/components/onboarding/salon-setup-screen";
 import { isDemoSalon } from "@/lib/demo-salon";
-import { DEFAULT_MODULES, clientHomePath, isAIInPlanOpen } from "@/lib/features";
+import { DEFAULT_MODULES, clientHomePath, isOnboardingWizardOn } from "@/lib/features";
+import { SETUP_SCREEN_COPY } from "@/lib/onboarding/wizard-copy";
 import { getSalonContext } from "@/lib/salon-context";
 import { isClientImportEnabled } from "@/lib/server/client-import-flag";
 import { getSalonModules } from "@/lib/server/modules";
@@ -35,15 +33,19 @@ export default async function DashboardLayout({
   if (!allowed) {
     const user = session?.user;
     if (!user) redirect("/login");
-    // Do komponentu klienckiego nic z sesji (ani token, ani e-mail czy imię
-    // konta): nazwę salonu wpisuje właściciel, a trasa zakładania salonu bierze
-    // konto z sesji po stronie serwera.
+    // Ekran 1 kreatora 4.0. Do komponentu klienckiego nic z sesji (ani token,
+    // ani e-mail czy imię konta): nazwę salonu wpisuje właściciel, a trasa
+    // zakładania salonu bierze konto z sesji po stronie serwera. Flaga
+    // kreatora liczona tu, na serwerze — przeglądarka zmiennej nie widzi.
     return (
       <main>
-        <CreateSalonPrompt aiInPlanOpen={isAIInPlanOpen()} />
+        <SalonSetupScreen wizardOn={isOnboardingWizardOn()} />
         <p className="pb-8 text-center text-sm text-muted-foreground">
-          <Link href={clientHomePath()} className="underline underline-offset-4 hover:text-foreground">
-            Jestem klientem — przejdź do portalu klienta
+          <Link
+            href={clientHomePath()}
+            className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground"
+          >
+            {SETUP_SCREEN_COPY.clientPortalLink}
           </Link>
         </p>
       </main>
@@ -64,20 +66,19 @@ export default async function DashboardLayout({
     <RoleProvider role={role ?? "owner"}>
       <ModulesProvider modules={modules}>
         <ClientImportFlagProvider enabled={clientImportEnabled}>
-          <div className="flex min-h-screen">
-            <DashboardSidebar />
-            <div className="flex-1 flex flex-col overflow-auto pb-20 md:pb-0">
-              <DashboardMobileHeader />
-              {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
-              {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
-              {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
-              {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
-              <DashboardBreadcrumbs />
-              {children}
-            </div>
-            <DashboardBottomNav />
-            <CommandPalette />
-          </div>
+          {/* Nawigacja panelu poza kreatorem (/dashboard/start bez niej — D3). */}
+          <DashboardChrome
+            banners={
+              <>
+                {/* Salon demo: dane zmyślone, wysyłki do klientów wyłączone. */}
+                {ctx && isDemoSalon(ctx.salonId) && <DemoSalonBanner variant="panel" />}
+                {/* Okres próbny po terminie / subskrypcja nieaktywna: panel tylko do odczytu (D2). */}
+                {ctx && <DashboardReadOnlyBanner className="mx-4 mt-4 md:mx-6" />}
+              </>
+            }
+          >
+            {children}
+          </DashboardChrome>
         </ClientImportFlagProvider>
       </ModulesProvider>
     </RoleProvider>

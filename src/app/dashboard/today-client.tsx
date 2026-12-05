@@ -43,9 +43,9 @@ const WeeklyRecommendations = dynamic(
   },
 );
 
-// Lazy-load salon creation prompt (only shown when user has no salon)
-const CreateSalonPrompt = dynamic(
-  () => import("@/components/dashboard/create-salon-prompt").then((m) => ({ default: m.CreateSalonPrompt })),
+// Ekran 1 kreatora (tylko konto bez salonu) ładowany na żądanie.
+const SalonSetupScreen = dynamic(
+  () => import("@/components/onboarding/salon-setup-screen").then((m) => ({ default: m.SalonSetupScreen })),
   {
     loading: () => (
       <div className="flex justify-center items-center h-64">
@@ -56,7 +56,11 @@ const CreateSalonPrompt = dynamic(
 );
 
 
-export default function DashboardPage() {
+/**
+ * Treść ekranu „Dziś”. `wizardOn` (flaga `ONBOARDING_WIZARD` z serwera,
+ * `page.tsx`) dostaje tylko ekran 1, gdy `/api/salons/mine` nie zwróci salonu.
+ */
+export default function TodayClient({ wizardOn = false }: { wizardOn?: boolean }) {
   const { data: session, isPending } = useSession();
   const { aiTier, readOnly, loading: planLoading } = useSubscription();
   const [salon, setSalon] = useState<UserSalon | null>(null);
@@ -192,7 +196,7 @@ export default function DashboardPage() {
 
   // User has no salon yet -- show inline salon creation
   if (noSalon && !statsLoading) {
-    return <CreateSalonPrompt onCreated={() => { setNoSalon(false); window.location.reload(); }} />;
+    return <SalonSetupScreen wizardOn={wizardOn} />;
   }
 
   return (

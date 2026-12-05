@@ -19,6 +19,20 @@ export const WIZARD_PATH = "/dashboard/start";
  */
 export const WIZARD_SKIP_COOKIE = "mh_wizard_skip";
 
+/** Czy ścieżka należy do kreatora (`/dashboard/start` i niżej). */
+export function isWizardPath(pathname: string | null | undefined): boolean {
+  return pathname === WIZARD_PATH || (pathname ?? "").startsWith(`${WIZARD_PATH}/`);
+}
+
+/**
+ * Treść `document.cookie` dla ciasteczka pominięcia: wartość "1", sesyjne
+ * (bez `Max-Age` i `Expires`), `Path=/dashboard`, `SameSite=Lax`;
+ * `Secure` na https.
+ */
+export function wizardSkipCookieString(secure: boolean): string {
+  return `${WIZARD_SKIP_COOKIE}=1; Path=/dashboard; SameSite=Lax${secure ? "; Secure" : ""}`;
+}
+
 export interface WizardGateInput {
   /** `isOnboardingWizardOn()`. */
   wizardOn: boolean;

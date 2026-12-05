@@ -8,9 +8,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isOnboardingWizardOn, ONBOARDING_WIZARD_ON_VALUE } from "@/lib/features";
 import {
+  isWizardPath,
   shouldOpenWizard,
   WIZARD_PATH,
   WIZARD_SKIP_COOKIE,
+  wizardSkipCookieString,
   type WizardGateInput,
 } from "@/lib/onboarding/wizard-gate";
 import { PRIVACY_CONTENT } from "@/lib/legal/content/privacy";
@@ -98,5 +100,30 @@ describe("polityka prywatności — ciasteczko mh_wizard_skip na liście niezbę
     const necessary = s8.slice(s8.indexOf("**Cookie niezbędne:**"), s8.indexOf("**Pamięć przeglądarki"));
     expect(necessary).toContain(`\`${WIZARD_SKIP_COOKIE}\``);
     expect(necessary).toMatch(/zamknięciu przeglądarki/);
+  });
+});
+
+describe("isWizardPath — powłoka kreatora bez nawigacji panelu (D3)", () => {
+  it.each(["/dashboard/start", "/dashboard/start/uslugi"])("%s → kreator", (path) => {
+    expect(isWizardPath(path)).toBe(true);
+  });
+
+  it.each(["/dashboard", "/dashboard/clients", "/dashboard/starter", "/start", "", null, undefined])(
+    "%s → nie kreator",
+    (path) => {
+      expect(isWizardPath(path)).toBe(false);
+    }
+  );
+});
+
+describe("wizardSkipCookieString — ciasteczko „Przejdę do panelu”", () => {
+  it("sesyjne (bez Max-Age i Expires), wartość 1, Path=/dashboard, SameSite=Lax", () => {
+    const cookie = wizardSkipCookieString(false);
+    expect(cookie).toBe(`${WIZARD_SKIP_COOKIE}=1; Path=/dashboard; SameSite=Lax`);
+    expect(cookie).not.toMatch(/Max-Age|Expires/i);
+  });
+
+  it("na https dochodzi Secure", () => {
+    expect(wizardSkipCookieString(true)).toBe(`${WIZARD_SKIP_COOKIE}=1; Path=/dashboard; SameSite=Lax; Secure`);
   });
 });

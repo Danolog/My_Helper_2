@@ -1,8 +1,12 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { acceptLegalDocuments } from '../legal-acceptance';
+import { TEST_PHONE } from '../../src/lib/test-phone';
 
 /**
- * Konto bez salonu w panelu: zakładanie salonu zamiast przekierowania.
+ * Konto bez salonu w panelu: ekran 1 kreatora 4.0 („Załóżmy Twój salon”)
+ * zamiast przekierowania. Flaga ONBOARDING_WIZARD w CI wyłączona: po
+ * założeniu salonu twarde przejście (window.location.replace) na „Dziś”.
  *
  * Tak wygląda właściciel po potwierdzeniu e-maila: konto istnieje, sesja jest,
  * salonu nie ma (rejestracja zakłada samo konto, salon powstaje dopiero w panelu). Wcześniej layout
@@ -30,6 +34,27 @@ const LAST_PANEL_PATH = PANEL_PATHS.at(-1) ?? '/dashboard';
 const pathRegExp =(path: string) => new RegExp(`${path}$`);
 const PASSWORD = 'NoSalonPass123!';
 const SALON_NAME = 'Salon Testowy E2E';
+// Numer z puli testowej: sendSms go blokuje (#75).
+const SALON_PHONE = TEST_PHONE;
+
+/**
+ * Wypełnia ekran 1 (nazwa, branża „Paznokcie”, telefon) i akceptuje dokumenty.
+ * Wpis i klik przed hydratacją przepadają: ponawiane, aż pola trzymają wartości.
+ */
+async function fillSetupScreen(page: Page) {
+  const salonNameInput = page.getByLabel('Nazwa salonu');
+  const nailsTile = page.getByRole('radio', { name: 'Paznokcie' });
+  const phoneInput = page.getByLabel('Telefon salonu');
+  await acceptLegalDocuments(page);
+  await expect(async () => {
+    await salonNameInput.fill(SALON_NAME);
+    await nailsTile.check();
+    await phoneInput.fill(SALON_PHONE);
+    await expect(salonNameInput).toHaveValue(SALON_NAME, { timeout: 1000 });
+    await expect(nailsTile).toBeChecked({ timeout: 1000 });
+    await expect(phoneInput).toHaveValue(SALON_PHONE, { timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+}
 
 test.describe('Panel: konto bez salonu', () => {
   test(
@@ -59,7 +84,7 @@ test.describe('Panel: konto bez salonu', () => {
         expect(signIn.status(), 'rejestracja albo logowanie konta testu').toBe(200);
       }
 
-      const createHeading = page.getByText('Utwórz swój salon');
+      const createHeading = page.getByRole('heading', { name: 'Załóżmy Twój salon' });
       const sidebar = page.locator('aside[aria-label="Panel nawigacyjny"]');
       const clientLink = page.getByRole('link', { name: /Jestem klientem/ });
 
@@ -88,20 +113,11 @@ test.describe('Panel: konto bez salonu', () => {
         await expect(clientLink).toHaveAttribute('href', '/appointments');
       }
 
-      // 3. Założenie salonu. Nazwa salonu jest wymagana; dwa plany w sprzedaży:
-      //    przycisk aktywny dopiero po wpisaniu nazwy i wyborze karty planu. Pola
-      //    akceptacji regulaminu i DPA są tylko po publikacji dokumentów —
-      //    zaznaczamy wszystkie, które są.
-      const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
-      const salonNameInput = page.getByLabel('Nazwa salonu');
-      await acceptLegalDocuments(page);
-      // Klik i wpis przed hydratacją przepadają: ponawiane do aktywnego przycisku.
-      const basicCard = page.getByRole('button', { name: /^Basic/ });
-      await expect(async () => {
-        await salonNameInput.fill(SALON_NAME);
-        await basicCard.click();
-        await expect(createButton).toBeEnabled({ timeout: 1000 });
-      }).toPass({ timeout: 15000 });
+      // 3. Założenie salonu: nazwa, branża i telefon wymagane, bez wyboru planu
+      //    (plan okresu próbnego ustawia serwer). Pola akceptacji regulaminu
+      //    i DPA są tylko po publikacji dokumentów — zaznaczamy wszystkie, które są.
+      const createButton = page.getByRole('button', { name: 'Zakładam salon' });
+      await fillSetupScreen(page);
 
       const createResponse = page.waitForResponse(
         (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/register-subscription'
@@ -109,11 +125,12 @@ test.describe('Panel: konto bez salonu', () => {
       await createButton.click();
       expect((await createResponse).status(), 'zalozenie salonu').toBe(200);
 
-      // 4. router.refresh(): layout liczy dostęp na nowo i pokazuje panel.
+      // 4. Twarde przejście na „Dziś” (flaga kreatora wyłączona): layout liczy
+      //    dostęp na nowo i pokazuje panel.
+      await expect(page).toHaveURL(pathRegExp('/dashboard'), { timeout: 30000 });
       await expect(sidebar).toBeVisible({ timeout: 30000 });
       await expect(createHeading).toHaveCount(0);
       await expect(clientLink).toHaveCount(0);
-      await expect(page).toHaveURL(pathRegExp(LAST_PANEL_PATH));
     }
   );
 
@@ -131,18 +148,10 @@ test.describe('Panel: konto bez salonu', () => {
       expect(signUp.status(), 'rejestracja konta testu').toBe(200);
 
       await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('Utwórz swój salon')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('heading', { name: 'Załóżmy Twój salon' })).toBeVisible({ timeout: 15000 });
 
-      const createButton = page.getByRole('button', { name: /Utwórz salon z/ });
-      const salonNameInput = page.getByLabel('Nazwa salonu');
-      await acceptLegalDocuments(page);
-      // Plan Pro (w sprzedaży): bramka bety odmawia tak samo jak dla Basic.
-      const proCard = page.getByRole('button', { name: /^Pro/ });
-      await expect(async () => {
-        await salonNameInput.fill(SALON_NAME);
-        await proCard.click();
-        await expect(createButton).toBeEnabled({ timeout: 1000 });
-      }).toPass({ timeout: 15000 });
+      const createButton = page.getByRole('button', { name: 'Zakładam salon' });
+      await fillSetupScreen(page);
 
       const createResponse = page.waitForResponse(
         (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/register-subscription'

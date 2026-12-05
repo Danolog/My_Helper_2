@@ -62,7 +62,7 @@ function alreadySubscribed() {
 /**
  * POST /api/register-subscription
  *
- * Start triala dla salonu ZALOGOWANEGO konta. Woła ją CreateSalonPrompt w
+ * Start triala dla salonu ZALOGOWANEGO konta. Woła ją SalonSetupScreen w
  * panelu, gdy zalogowane konto nie ma salonu. Formularz rejestracji
  * (use-registration.ts) trasy nie woła: rejestracja zakłada samo konto.
  *
