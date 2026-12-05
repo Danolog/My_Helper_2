@@ -63,7 +63,14 @@ vi.mock("@/lib/visit-link", async (orig) => {
 // Rejestr zgód: zapis zgody z rezerwacji online sprawdza __tests__/lib/consents-registry.test.ts;
 // tu tylko miejsce i warunki wywołania w trasie.
 const consentSpy = vi.hoisted(() => ({
-  record: vi.fn(async (..._a: unknown[]) => ({ clientId: "card-1", channels: ["sms"], createdCard: true, created: 1 })),
+  record: vi.fn(async (..._a: unknown[]) => ({
+    clientId: "card-1",
+    channels: ["sms"],
+    createdCard: true,
+    created: 1,
+    pendingConfirmation: true,
+    smsConfirmToken: null as string | null,
+  })),
 }));
 vi.mock("@/lib/consents/registry", () => ({
   recordBookingSlotOffersConsent: (...a: unknown[]) => consentSpy.record(...a),
@@ -4340,18 +4347,60 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
     mockGetSalonContext.mockResolvedValue(OWNER_CTX);
   });
 
-  it("gość z zaznaczonym polem → 201 i zapis zgody: salon z rezerwacji, telefon w E.164, e-mail z formularza", async () => {
+  it("gość z zaznaczonym polem → 201 i zapis zgody: salon z rezerwacji, telefon w E.164, bez e-maila, id wizyty", async () => {
     arrangeInsert();
     const res = await bookAsGuest({ slotOffersConsent: true, guestEmail: "Jan@Example.invalid" });
 
     expect(res.status).toBe(201);
     expect(consentSpy.record).toHaveBeenCalledTimes(1);
-    expect(consentSpy.record).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, {
-      kind: "guest",
-      name: "Jan Kowalski",
-      phone: "+48600100200",
-      email: "Jan@Example.invalid",
+    // E-mail gościa nie trafia do zgody: nie ma wiadomości, którą gość mógłby go potwierdzić.
+    expect(consentSpy.record).toHaveBeenCalledWith(
+      TEST_IDS.SALON_UUID,
+      { kind: "guest", name: "Jan Kowalski", phone: "+48600100200" },
+      makeAppointment().id
+    );
+  });
+
+  it("gość: zgoda zapisana przed SMS-em, link potwierdzenia jedzie w SMS-ie potwierdzenia rezerwacji", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
+    consentSpy.record.mockResolvedValueOnce({
+      clientId: "card-1",
+      channels: ["sms"],
+      createdCard: false,
+      created: 1,
+      pendingConfirmation: true,
+      smsConfirmToken: "T".repeat(43),
     });
+    mockDbSelect
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(
+        chainMock([{ clientFirstName: null, clientPhone: null, serviceName: "S", employeeFirstName: "A", employeeLastName: "N", salonName: "Salon" }])
+      );
+    mockDbInsert.mockReturnValue(chainMock([makeAppointment({ clientId: null })]));
+
+    const res = await bookAsGuest({ slotOffersConsent: true });
+
+    expect(res.status).toBe(201);
+    expect(mockSendBookingSms).toHaveBeenCalledTimes(1);
+    const sms = mockSendBookingSms.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sms.consentConfirmUrl).toBe(`https://app.example.invalid/potwierdz/${"T".repeat(43)}`);
+    expect(consentSpy.record.mock.invocationCallOrder[0]!).toBeLessThan(mockSendBookingSms.mock.invocationCallOrder[0]!);
+    // Odpowiedź rezerwacji nie niesie tokenu potwierdzenia ani danych karty.
+    expect(JSON.stringify(await res.json())).not.toContain("T".repeat(43));
+  });
+
+  it("gość bez zgody → SMS bez linku potwierdzenia", async () => {
+    mockDbSelect
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(chainMock([]))
+      .mockReturnValueOnce(
+        chainMock([{ clientFirstName: null, clientPhone: null, serviceName: "S", employeeFirstName: "A", employeeLastName: "N", salonName: "Salon" }])
+      );
+    mockDbInsert.mockReturnValue(chainMock([makeAppointment({ clientId: null })]));
+    expect((await bookAsGuest({})).status).toBe(201);
+    const sms = mockSendBookingSms.mock.calls[0]![0] as Record<string, unknown>;
+    expect(sms.consentConfirmUrl ?? null).toBeNull();
   });
 
   it("gość bez zaznaczenia (brak pola albo false) → bez zapisu zgody", async () => {
@@ -4405,11 +4454,11 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
     );
 
     expect(res.status).toBe(201);
-    expect(consentSpy.record).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, {
-      kind: "account",
-      name: "Anna Nowak",
-      verifiedEmail: "anna@example.invalid",
-    });
+    expect(consentSpy.record).toHaveBeenCalledWith(
+      TEST_IDS.SALON_UUID,
+      { kind: "account", name: "Anna Nowak", verifiedEmail: "anna@example.invalid" },
+      makeAppointment().id
+    );
   });
 
   it("klientka portalu bez zweryfikowanego e-maila → bez zapisu (brak kontaktu, którego zgoda by dotyczyła)", async () => {

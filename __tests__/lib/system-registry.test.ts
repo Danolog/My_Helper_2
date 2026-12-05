@@ -92,10 +92,10 @@ const CLIENT_PORTAL_EXPORTS = ["findClientAppointmentForUser"];
  */
 const VISIT_LINK_EXPORTS = ["cleanupVisitLinkTokens", "resolveVisitToken"];
 /**
- * Link wypisania ze zgody klienta: token → wiersz zgody i salon (tylko odczyt, przed odczytem
- * nie ma salonu dla forSalon).
+ * Linki wypisania i potwierdzenia zgody klienta: token → wiersz zgody i salon (tylko odczyt,
+ * przed odczytem nie ma salonu dla forSalon).
  */
-const CONSENTS_EXPORTS = ["resolveConsentUnsubscribeToken"];
+const CONSENTS_EXPORTS = ["resolveConsentConfirmToken", "resolveConsentUnsubscribeToken"];
 /** Pliki re-eksportowane przez rejestr `index.ts` w całości. */
 const REGISTRY_SOURCES = [
   "session.ts",

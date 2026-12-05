@@ -39,6 +39,7 @@
  * `pnpm exec tsx scripts/delete-one-salon-render.ts`.
  */
 
+import { allowedGuardTriggersSql } from "./db-guard-triggers";
 import { DEMO_OWNER_USER_ID, DEMO_SALON_ID } from "./seed-demo-constants";
 
 /** Znacznik w stałej id salonu; blok odmawia, dopóki wykonujący go nie podmieni. */
@@ -504,7 +505,8 @@ BEGIN
     FROM pg_trigger tg
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
-   WHERE NOT tg.tgisinternal;
+   WHERE NOT tg.tgisinternal
+     AND ${allowedGuardTriggersSql()};
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION '[delete-salon] Odmowa: wyzwalacze użytkownika: %', bad;
   END IF;

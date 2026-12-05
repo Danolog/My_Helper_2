@@ -1055,6 +1055,10 @@ export function useBookingData(): UseBookingDataReturn {
 
     // Session
     isLoggedIn: !!session,
+    // Pole zgody na wiadomości: gość (zgoda czeka na potwierdzenie numeru) albo konto ze
+    // zweryfikowanym e-mailem. Konto bez weryfikacji nie ma kontaktu, do którego zgoda by
+    // się odnosiła — serwer nic by nie zapisał, więc pole byłoby mylące.
+    canGiveSlotOffersConsent: !session || session.user?.emailVerified === true,
 
     // Derived values
     derived: {

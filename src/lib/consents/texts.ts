@@ -69,3 +69,32 @@ export function unsubscribedText(salonName: string): string {
 
 /** Link nieważny albo nieznany: jeden tekst, bez nazwy salonu i danych klienta. */
 export const UNSUBSCRIBE_INVALID_TEXT = "Ten link wypisania nie działa. Sprawdź, czy skopiowano go w całości.";
+
+/** Strona wypisania przed kliknięciem: jedno zdanie i jeden przycisk, bez pytań dodatkowych. */
+export function unsubscribePromptText(salonName: string): string {
+  return withSalonName(
+    `Kliknij przycisk, żeby nie dostawać już wiadomości o wolnych terminach od ${SALON_NAME_PLACEHOLDER} (SMS-ów i e-maili).`,
+    salonName
+  );
+}
+export const UNSUBSCRIBE_BUTTON_TEXT = "Wypisz mnie";
+
+/** Potwierdzenie zgody gościa (link z SMS-a potwierdzającego rezerwację, strona „Twoja wizyta”). */
+export const CONFIRM_HEADING = "Wiadomości o wolnych terminach";
+export function confirmPromptText(salonName: string): string {
+  return withSalonName(
+    `Potwierdź, że chcesz dostawać od ${SALON_NAME_PLACEHOLDER} SMS-y o wolnych terminach w tym salonie. Możesz się wypisać w każdej chwili linkiem z wiadomości.`,
+    salonName
+  );
+}
+export const CONFIRM_BUTTON_TEXT = "Potwierdzam, chcę dostawać wiadomości";
+export function confirmedText(salonName: string): string {
+  return withSalonName(`Gotowe. Będziesz dostawać wiadomości o wolnych terminach od ${SALON_NAME_PLACEHOLDER}.`, salonName);
+}
+export const CONFIRM_WITHDRAWN_TEXT = "Ta zgoda została wycofana. Nowej zgody udzielisz przy następnej rezerwacji albo w salonie.";
+export const CONFIRM_EXPIRED_TEXT = "Ten link potwierdzenia wygasł. Nowej zgody udzielisz przy następnej rezerwacji albo w salonie.";
+export const CONFIRM_INVALID_TEXT = "Ten link potwierdzenia nie działa. Sprawdź, czy skopiowano go w całości.";
+/** Strona „Twoja wizyta”: krótki tekst nad przyciskiem. */
+export const VISIT_CONFIRM_PROMPT_TEXT =
+  "Przy rezerwacji zaznaczono, że chcesz dostawać SMS-y o wolnych terminach w tym salonie. Potwierdź, jeśli to Twój numer i chcesz je dostawać.";
+export const VISIT_CONFIRMED_TEXT = "Gotowe. Będziesz dostawać wiadomości o wolnych terminach.";

@@ -146,7 +146,8 @@ BEGIN
     FROM pg_trigger tg
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
-   WHERE NOT tg.tgisinternal;
+   WHERE NOT tg.tgisinternal
+     AND (ns.nspname || '.' || c.relname || '.' || tg.tgname) NOT IN ('public.client_consents.client_consents_guard_delete', 'public.client_consents.client_consents_guard_update');
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION '[cleanup] Odmowa: wyzwalacze użytkownika: %', bad;
   END IF;

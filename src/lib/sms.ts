@@ -604,6 +604,10 @@ export async function sendAppointmentReminder24hSms(params: AppointmentReminder2
  * Imię przez `clientNameForSms`, salon przez `salonNameForSms`, bez usługi
  * i pracownika, cała treść przez `toGsm7Basic`; puste po przygotowaniu
  * fragmenty są opuszczane („Potwierdzenie rezerwacji: Twoja wizyta…”).
+ *
+ * `consentConfirmUrl`: gość zaznaczył przy rezerwacji zgodę na wiadomości
+ * o wolnych terminach — SMS idzie na podany numer, więc link potwierdzenia
+ * dociera tylko do właściciela numeru (podwójne potwierdzenie zgody).
  */
 export async function sendBookingConfirmationSms(params: {
   clientPhone: string;
@@ -614,6 +618,7 @@ export async function sendBookingConfirmationSms(params: {
   salonName: string;
   salonId: string;
   clientId?: string;
+  consentConfirmUrl?: string | null;
 }): Promise<SmsResult> {
   const formattedDate = toGsm7Basic(
     formatSalonDate(params.appointmentDate, {
@@ -627,9 +632,12 @@ export async function sendBookingConfirmationSms(params: {
 
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
+  const consent = params.consentConfirmUrl
+    ? ` Chcesz SMS-y o wolnych terminach? Potwierdź: ${params.consentConfirmUrl}`
+    : "";
 
   const message = toGsm7Basic(
-    `Potwierdzenie rezerwacji: ${greeting}Twoja wizyta${salon} została umówiona na ${formattedDate} o ${formattedTime}. Do zobaczenia!`
+    `Potwierdzenie rezerwacji: ${greeting}Twoja wizyta${salon} została umówiona na ${formattedDate} o ${formattedTime}. Do zobaczenia!${consent}`
   );
 
   return sendSms({

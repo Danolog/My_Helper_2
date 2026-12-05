@@ -5,12 +5,17 @@
  * 2. rozdzielenie salonów: salon B nie widzi i nie wycofa zgody salonu A;
  * 3. wypisanie tokenem: wycofuje wszystkie kanały celu u klienta (źródło link), drugi raz ten sam
  *    wynik bez zmian w bazie, nieznany i źle zbudowany token → invalid;
- * 4. zgoda z rezerwacji: karta po numerze albo nowa karta, kanały sms (+ e-mail tylko zgodny z kartą);
+ * 4. zgoda z rezerwacji: gość → karta po numerze albo nowa karta, kanał sms, NIEPOTWIERDZONA
+ *    (nieaktywna); konto ze zweryfikowanym e-mailem → email, potwierdzona od razu;
  * 5. append-only pod rolą aplikacji: UPDATE treści dowodu i DELETE → 42501, cofnięcie wycofania
  *    (withdrawn_at = NULL bez withdrawn_source) → CHECK 23514;
  * 6. CHECK-i (23514) i unikalny token (23505) także dla roli migracji;
- * 7. usunięcie karty po wycofaniu: client_id = NULL (FK SET NULL), dowód zostaje; usunięcie karty
- *    z aktywną zgodą → 23514 (aktywna zgoda zawsze ma kartę).
+ * 7. usunięcie karty po wycofaniu: client_id = NULL (FK SET NULL, przez wyzwalacz), dowód zostaje;
+ *    usunięcie karty z aktywną zgodą → 23514 (aktywna zgoda zawsze ma kartę);
+ * 8. wyzwalacze niezmienności (rola migracji, właściciel tabeli): każda zakazana zmiana → MHC01,
+ *    DELETE poza kaskadą i procedurami → MHC02; wyzwalacze istnieją i są włączone;
+ * 9. podwójne potwierdzenie: link (idempotentny), strona „Twoja wizyta”, wygaśnięcie po 30 dniach,
+ *    zgoda już aktywna na ten kanał; wypisanie (POST) idempotentne także dla niepotwierdzonej.
  *
  * Mocki: logger. Baza, RLS, pula systemowa — prawdziwe.
  * Dane: konta `it-cc-…`; reszta kaskadą z salonów w `afterAll`.
@@ -23,7 +28,13 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  checkConfirmToken,
+  checkUnsubscribeToken,
+  confirmByToken,
+  confirmVisitConsentsInTx,
+  generateConfirmToken,
   generateUnsubscribeToken,
+  hasPendingVisitConsent,
   grantConsentsInTx,
   isConsentActive,
   listClientConsents,
@@ -73,17 +84,20 @@ async function card(salonId: string, extra: { phone?: string; email?: string } =
   return row!.id;
 }
 
-const grant = (salonId: string, clientId: string, channels: ("sms" | "email")[] = ["sms"]) =>
-  forSalon(salonId).raw((tx) =>
-    grantConsentsInTx(tx, salonId, {
-      clientId,
-      purpose: "okienka",
-      channels,
-      source: "rezerwacja",
-      recordedBy: null,
-      contentVersion: "okienka.zgoda.v1",
-    })
-  );
+const grant = (salonId: string, clientId: string, channels: ("sms" | "email")[] = ["sms"], confirmed = true) =>
+  forSalon(salonId)
+    .raw((tx) =>
+      grantConsentsInTx(tx, salonId, {
+        clientId,
+        purpose: "okienka",
+        channels,
+        source: "rezerwacja",
+        recordedBy: null,
+        contentVersion: "okienka.zgoda.v1",
+        confirmed,
+      })
+    )
+    .then((r) => ({ created: r.created }));
 
 const rowsOf = (clientId: string) =>
   h!.db.select().from(clientConsents).where(eq(clientConsents.clientId, clientId));
@@ -135,9 +149,10 @@ function pgCode(e: unknown): string | undefined {
   return cur?.code;
 }
 
+/** Wiersz potwierdzony przy zapisie (confirmed_at = granted_at = now() transakcji). */
 const INSERT =
-  "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, recorded_by, content_version, unsubscribe_token) " +
-  "VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)";
+  "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, recorded_by, content_version, unsubscribe_token, confirmed_at) " +
+  "VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, now())";
 
 suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
   beforeAll(async () => {
@@ -210,10 +225,13 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         source: "personel",
         recordedBy: STAFF,
         contentVersion: "zdjecie.galeria.v1",
+        confirmed: true,
       })
     );
-    expect(r).toEqual({ created: 1 });
+    expect(r.created).toBe(1);
     const [row] = await rowsOf(clientId);
+    expect(row!.confirmedAt?.getTime()).toBe(row!.grantedAt.getTime());
+    expect(row!.confirmToken).toBeNull();
     expect(row).toMatchObject({ purpose: "publikacja_zdjecia", channel: null, source: "personel", recordedBy: STAFF });
     expect(await isConsentActive(ids.salonA, clientId, "publikacja_zdjecia", null)).toBe(true);
   });
@@ -239,6 +257,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
           source: "personel",
           recordedBy: STAFF,
           contentVersion: "zdjecie.galeria.v1",
+          confirmed: true,
         })
       )
       .then(
@@ -281,6 +300,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         source: "personel",
         recordedBy: STAFF,
         contentVersion: "zdjecie.galeria.v1",
+        confirmed: true,
       })
     );
     const [sms] = (await rowsOf(c1)).filter((r) => r.purpose === "okienka");
@@ -290,39 +310,32 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(await isConsentActive(ids.salonA, c2, "okienka", "sms")).toBe(true);
   });
 
-  it("4. zgoda z rezerwacji: gość z numerem karty → ta karta; nowy numer → nowa karta; e-mail tylko zgodny z kartą", async () => {
+  it("4. zgoda z rezerwacji: gość → karta po numerze albo nowa, sms niepotwierdzona; konto → email potwierdzona", async () => {
     const phone = `+4850${RUN.replace(/[^0-9]/g, "0").padEnd(7, "1").slice(0, 7)}`;
     const existing = await card(ids.salonA, { phone, email: "Karta@Example.invalid" });
-    const same = await recordBookingSlotOffersConsent(ids.salonA, {
-      kind: "guest",
-      name: "Ala Nowak",
-      phone,
-      email: "karta@example.invalid",
-    });
-    expect(same).toMatchObject({ clientId: existing, createdCard: false, channels: ["sms", "email"], created: 2 });
+    const appt = randomUUID();
+    const same = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ala Nowak", phone }, appt);
+    expect(same).toMatchObject({ clientId: existing, createdCard: false, channels: ["sms"], created: 1, pendingConfirmation: true });
+    expect(same.smsConfirmToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const [row] = await rowsOf(existing);
+    expect(row).toMatchObject({ confirmedAt: null, confirmedVia: null, appointmentId: appt, confirmToken: same.smsConfirmToken });
+    // Niepotwierdzona nie uprawnia do wysyłki.
+    expect(await isConsentActive(ids.salonA, existing, "okienka", "sms")).toBe(false);
 
-    const other = await recordBookingSlotOffersConsent(ids.salonA, {
-      kind: "guest",
-      name: "Ola Kowalska",
-      phone: "+48600999888",
-      email: null,
-    });
+    const other = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ola Kowalska", phone: "+48600999888" }, randomUUID());
     expect(other.createdCard).toBe(true);
-    expect(other.channels).toEqual(["sms"]);
     const [newCard] = await h!.db.select().from(clients).where(eq(clients.id, other.clientId));
-    expect(newCard).toMatchObject({ salonId: ids.salonA, firstName: "Ola", lastName: "Kowalska", phone: "+48600999888" });
+    expect(newCard).toMatchObject({ salonId: ids.salonA, firstName: "Ola", lastName: "Kowalska", phone: "+48600999888", email: null });
 
-    const differentEmail = await recordBookingSlotOffersConsent(ids.salonA, {
-      kind: "guest",
-      name: "Ala Nowak",
-      phone,
-      email: "inny@example.invalid",
-    });
-    expect(differentEmail).toMatchObject({ clientId: existing, channels: ["sms"], created: 0 });
     // Karta salonu B z tym samym numerem nie jest brana pod uwagę w salonie A.
-    const inB = await recordBookingSlotOffersConsent(ids.salonB, { kind: "guest", name: "Ala", phone, email: null });
+    const inB = await recordBookingSlotOffersConsent(ids.salonB, { kind: "guest", name: "Ala", phone }, randomUUID());
     expect(inB.createdCard).toBe(true);
     expect(inB.clientId).not.toBe(existing);
+
+    const email = `it-cc-${RUN}-konto@example.invalid`;
+    const account = await recordBookingSlotOffersConsent(ids.salonA, { kind: "account", name: "Ewa", verifiedEmail: email }, randomUUID());
+    expect(account).toMatchObject({ channels: ["email"], created: 1, pendingConfirmation: false, smsConfirmToken: null });
+    expect(await isConsentActive(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
   });
 
   it("5. append-only pod rolą aplikacji: UPDATE dowodu i DELETE → 42501; cofnięcie wycofania → 23514", async () => {
@@ -442,5 +455,188 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       purpose: "okienka",
       salonName: `IT cc A ${RUN}`,
     });
+  });
+
+  it("8. wyzwalacze: każda zakazana zmiana → MHC01 także dla właściciela tabeli; DELETE → MHC02", async () => {
+    const clientId = await card(ids.salonA);
+    const other = await card(ids.salonA);
+    await grant(ids.salonA, clientId);
+    const [row] = await rowsOf(clientId);
+    const id = row!.id;
+    const upd = (c: Conn, set: string) => failure(c, `UPDATE client_consents SET ${set} WHERE id = $1::uuid`, [id]);
+
+    await inRolledBackTx(async (c) => {
+      // Treść dowodu na aktywnym wierszu.
+      for (const set of [
+        "content_version = 'okienka.zgoda.v2'",
+        "granted_at = granted_at - interval '1 day', confirmed_at = confirmed_at - interval '1 day'",
+        "channel = 'email'",
+        "source = 'personel', recorded_by = 'x'",
+        "unsubscribe_token = repeat('a', 43)",
+        "confirm_token = repeat('a', 43)",
+        "appointment_id = gen_random_uuid()",
+        `client_id = '${other}'::uuid`,
+        "confirmed_at = confirmed_at + interval '1 day', confirmed_via = 'link'",
+        "confirmed_at = NULL",
+      ]) {
+        expect((await upd(c, set))?.code, set).toBe("MHC01");
+      }
+      // Wycofanie przechodzi; potem wszystko w wycofaniu zamrożone.
+      await c.unsafe("UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [id]);
+      for (const set of [
+        "withdrawn_at = NULL, withdrawn_source = NULL",
+        "withdrawn_source = 'personel', withdrawn_by = 'x'",
+        "withdrawn_source = 'usuniecie_klienta'",
+        "withdrawn_at = withdrawn_at + interval '1 day'",
+      ]) {
+        expect((await upd(c, set))?.code, set).toBe("MHC01");
+      }
+      expect((await failure(c, "DELETE FROM client_consents WHERE id = $1::uuid", [id]))?.code).toBe("MHC02");
+      // Procedury usuwania (znacznik transakcji) przechodzą.
+      await c.unsafe("SAVEPOINT marker");
+      await c.unsafe("SET LOCAL mh.cleanup_tx = 'on'");
+      expect(await failure(c, "DELETE FROM client_consents WHERE id = $1::uuid", [id])).toBeNull();
+      await c.unsafe("ROLLBACK TO SAVEPOINT marker");
+    });
+
+    // Niepotwierdzony wiersz: potwierdzenie wycofanego albo po 30 dniach → MHC01.
+    const pendingCard = await card(ids.salonA);
+    await grant(ids.salonA, pendingCard, ["sms"], false);
+    const [pending] = await rowsOf(pendingCard);
+    await inRolledBackTx(async (c) => {
+      const confirm = "UPDATE client_consents SET confirmed_at = now(), confirmed_via = 'link' WHERE id = $1::uuid";
+      expect(
+        (await failure(c, "UPDATE client_consents SET confirmed_at = now(), confirmed_via = 'link', withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [pending!.id]))?.code
+      ).toBe("MHC01");
+      await c.unsafe("UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [pending!.id]);
+      expect((await failure(c, confirm, [pending!.id]))?.code).toBe("MHC01");
+    });
+    await inRolledBackTx(async (c) => {
+      const token = generateUnsubscribeToken();
+      await c.unsafe(
+        "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, granted_at, confirm_token) " +
+          "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now() - interval '31 days', $4)",
+        [ids.salonA, pendingCard, token, generateConfirmToken()]
+      );
+      expect(
+        (await failure(c, "UPDATE client_consents SET confirmed_at = now(), confirmed_via = 'link' WHERE unsubscribe_token = $1", [token]))?.code
+      ).toBe("MHC01");
+    });
+  });
+
+  it("8b. usunięcie karty po wycofaniu: wyzwalacz przepuszcza client_id = NULL", async () => {
+    const clientId = await card(ids.salonA);
+    await grant(ids.salonA, clientId);
+    await forSalon(ids.salonA).raw((tx) =>
+      withdrawConsentsInTx(tx, ids.salonA, { clientId, source: "usuniecie_klienta", withdrawnBy: null })
+    );
+    const [before] = await rowsOf(clientId);
+    await h!.db.delete(clients).where(eq(clients.id, clientId));
+    const [after] = await h!.db.select().from(clientConsents).where(eq(clientConsents.id, before!.id));
+    expect(after).toEqual({ ...before, clientId: null });
+  });
+
+  it("8c. wyzwalacze istnieją i są włączone (blok DO jak w migracji)", async () => {
+    await inRolledBackTx(async (c) => {
+      expect(
+        await failure(
+          c,
+          `DO $check$
+          BEGIN
+            IF (SELECT count(*) FROM pg_trigger tg JOIN pg_class cl ON cl.oid = tg.tgrelid
+                 WHERE cl.relname = 'client_consents' AND NOT tg.tgisinternal AND tg.tgenabled = 'O'
+                   AND tg.tgname IN ('client_consents_guard_update', 'client_consents_guard_delete')) <> 2 THEN
+              RAISE EXCEPTION 'brak wyzwalaczy client_consents';
+            END IF;
+          END
+          $check$`
+        )
+      ).toBeNull();
+    });
+  });
+
+  it("9. potwierdzenie linkiem: pending → aktywna, powtórka bez zmian; wypisanie POST idempotentne", async () => {
+    const clientId = await card(ids.salonA, { phone: "+48600111222" });
+    const appt = randomUUID();
+    const booking = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Iza", phone: "+48600111222" }, appt);
+    const token = booking.smsConfirmToken!;
+    expect(booking.clientId).toBe(clientId);
+
+    expect(await checkConfirmToken(token)).toEqual({ status: "pending", salonName: `IT cc A ${RUN}` });
+    expect((await rowsOf(clientId))[0]!.confirmedAt).toBeNull();
+
+    expect(await confirmByToken(token)).toEqual({ status: "confirmed", salonName: `IT cc A ${RUN}` });
+    const [confirmed] = await rowsOf(clientId);
+    expect(confirmed).toMatchObject({ confirmedVia: "link" });
+    expect(confirmed!.confirmedAt).toBeInstanceOf(Date);
+    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+
+    expect((await confirmByToken(token)).status).toBe("confirmed");
+    expect(await rowsOf(clientId)).toEqual([confirmed]);
+
+    // GET wypisania nic nie zmienia; POST wycofuje raz.
+    expect((await checkUnsubscribeToken(confirmed!.unsubscribeToken)).status).toBe("active");
+    expect(await rowsOf(clientId)).toEqual([confirmed]);
+    const r1 = await withdrawByUnsubscribeToken(confirmed!.unsubscribeToken);
+    const [withdrawn] = await rowsOf(clientId);
+    expect(withdrawn).toMatchObject({ withdrawnSource: "link" });
+    expect(await withdrawByUnsubscribeToken(confirmed!.unsubscribeToken)).toEqual(r1);
+    expect(await rowsOf(clientId)).toEqual([withdrawn]);
+    expect((await checkUnsubscribeToken(confirmed!.unsubscribeToken)).status).toBe("withdrawn");
+    // Wycofanej nie da się już potwierdzić.
+    expect((await confirmByToken(token)).status).toBe("withdrawn");
+    expect(await confirmByToken(generateConfirmToken())).toEqual({ status: "invalid" });
+  });
+
+  it("9b. „Twoja wizyta”: potwierdza sms tej wizyty; inna wizyta i drugi raz → 0", async () => {
+    const appt = randomUUID();
+    const booking = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ula", phone: "+48600333444" }, appt);
+    expect(await hasPendingVisitConsent(ids.salonA, appt)).toBe(true);
+    expect(await hasPendingVisitConsent(ids.salonB, appt)).toBe(false);
+    expect(await forSalon(ids.salonA).raw((tx) => confirmVisitConsentsInTx(tx, ids.salonA, randomUUID()))).toBe(0);
+    expect(await forSalon(ids.salonA).raw((tx) => confirmVisitConsentsInTx(tx, ids.salonA, appt))).toBe(1);
+    const [row] = await rowsOf(booking.clientId);
+    expect(row).toMatchObject({ confirmedVia: "twoja_wizyta" });
+    expect(await hasPendingVisitConsent(ids.salonA, appt)).toBe(false);
+    expect(await forSalon(ids.salonA).raw((tx) => confirmVisitConsentsInTx(tx, ids.salonA, appt))).toBe(0);
+  });
+
+  it("9c. wygasła po 30 dniach i zgoda już aktywna: bez zmian w wierszu", async () => {
+    const clientId = await card(ids.salonA);
+    const token = generateConfirmToken();
+    await h!.db.insert(clientConsents).values({
+      salonId: ids.salonA,
+      clientId,
+      purpose: "okienka",
+      channel: "sms",
+      source: "rezerwacja",
+      contentVersion: "okienka.zgoda.v1",
+      unsubscribeToken: generateUnsubscribeToken(),
+      grantedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
+      confirmToken: token,
+    });
+    const [old] = await rowsOf(clientId);
+    expect((await checkConfirmToken(token)).status).toBe("expired");
+    expect((await confirmByToken(token)).status).toBe("expired");
+    expect(await rowsOf(clientId)).toEqual([old]);
+
+    // Personel zapisał już aktywną zgodę: potwierdzenie nowej daje "confirmed", wiersz zostaje niepotwierdzony.
+    await forSalon(ids.salonA).raw((tx) =>
+      grantConsentsInTx(tx, ids.salonA, {
+        clientId,
+        purpose: "okienka",
+        channels: ["sms"],
+        source: "personel",
+        recordedBy: STAFF,
+        contentVersion: "okienka.zgoda.v1",
+        confirmed: true,
+      })
+    );
+    const pending = await grant(ids.salonA, clientId, ["sms"], false);
+    expect(pending.created).toBe(1);
+    const fresh = (await rowsOf(clientId)).find((r) => r.confirmedAt === null && r.id !== old!.id)!;
+    expect((await confirmByToken(fresh.confirmToken)).status).toBe("confirmed");
+    const [again] = await h!.db.select().from(clientConsents).where(eq(clientConsents.id, fresh.id));
+    expect(again!.confirmedAt).toBeNull();
   });
 });

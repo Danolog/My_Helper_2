@@ -55,6 +55,7 @@ export function serializeConsents(entries: ClientConsentEntry[]) {
   return entries.map((entry) => ({
     ...entry,
     grantedAt: entry.grantedAt.toISOString(),
+    confirmedAt: entry.confirmedAt ? entry.confirmedAt.toISOString() : null,
     withdrawnAt: entry.withdrawnAt ? entry.withdrawnAt.toISOString() : null,
   }));
 }

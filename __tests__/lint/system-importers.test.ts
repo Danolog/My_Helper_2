@@ -145,6 +145,9 @@ const SNAPSHOT: Record<string, string[]> = {
   // Link wypisania ze zgody: tylko odczyt; wejście = token z adresu (kształt sprawdzony przed
   // odczytem), bez userId/salonId. Salon do wycofania i do nazwy salonu wyłącznie z wyniku.
   "consents.ts:resolveConsentUnsubscribeToken": ["src/lib/consents/registry.ts"],
+  // Link potwierdzenia zgody: to samo — tylko odczyt, wejście = token z treści POST albo adresu
+  // (kształt sprawdzony przed odczytem); salon wyłącznie z wyniku, zapis przez forSalon.
+  "consents.ts:resolveConsentConfirmToken": ["src/lib/consents/registry.ts"],
   "session.ts:getActiveTemporaryAccess": [
     "src/app/api/temporary-access/check/route.ts",
     "src/lib/temporary-access.ts",

@@ -17,7 +17,8 @@
  */
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { blikTransferTitle } from "@/lib/blik-transfer-title";
-import { isDepositEnabled } from "@/lib/features";
+import { confirmVisitConsentsInTx, hasPendingVisitConsent } from "@/lib/consents/registry";
+import { isConsentRegistryOn, isDepositEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { sendPushNotification } from "@/lib/push";
 import { createRateLimit } from "@/lib/rate-limit";
@@ -385,4 +386,39 @@ export async function cancelVisitByToken(token: unknown, now: Date = new Date())
     salonId,
     tokenId,
   };
+}
+
+/**
+ * Czy link wizyty może potwierdzić zgodę na wiadomości o wolnych terminach.
+ * Wyłącznie link wysłany przez salon (`panel`: SMS z telefonu salonu na numer
+ * klienta). Link `booking` pokazuje ekran po rezerwacji online osobie, która
+ * rezerwowała — przy cudzym numerze to nie jest właściciel numeru, więc taki
+ * link niczego nie potwierdza.
+ */
+export function visitTokenConfirmsConsent(source: string): boolean {
+  return source === "panel";
+}
+
+/** Czy strona „Twoja wizyta” ma pokazać przycisk potwierdzenia zgody (sam odczyt). */
+export async function visitConsentPending(target: { salonId: string; appointmentId: string; source: string }): Promise<boolean> {
+  if (!isConsentRegistryOn() || !visitTokenConfirmsConsent(target.source)) return false;
+  return hasPendingVisitConsent(target.salonId, target.appointmentId);
+}
+
+export type VisitConsentResult = { kind: "invalid" } | { kind: "none" } | { kind: "confirmed"; count: number };
+
+/**
+ * Potwierdzenie zgody przyciskiem na stronie „Twoja wizyta” (`POST /api/w/consent`).
+ * Nieaktywny link albo wyłączony rejestr = `invalid`; link z rezerwacji online
+ * albo brak zgody czekającej na potwierdzenie = `none`.
+ */
+export async function confirmVisitConsentByToken(token: unknown, now: Date = new Date()): Promise<VisitConsentResult> {
+  if (!isConsentRegistryOn()) return { kind: "invalid" };
+  const lookup = await lookupVisitLink(token, now);
+  if (lookup.kind === "invalid") return { kind: "invalid" };
+  const { salonId, appointmentId, source, tokenId } = lookup.target;
+  if (!visitTokenConfirmsConsent(source)) return { kind: "none" };
+  const count = await forSalon(salonId).raw((tx) => confirmVisitConsentsInTx(tx, salonId, appointmentId, now));
+  if (count > 0) logVisitLinkEvent("consent_confirm", { appointmentId, salonId, tokenId, count });
+  return count > 0 ? { kind: "confirmed", count } : { kind: "none" };
 }

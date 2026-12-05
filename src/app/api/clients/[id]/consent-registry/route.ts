@@ -23,7 +23,8 @@ import { forSalon } from "@/lib/server/repository";
  *        kiedy udzielona i kiedy wycofana. Bez tokenu wypisania i bez kont.
  * POST — personel zapisuje zgodę na prośbę klienta (źródło `personel`, konto
  *        z sesji, wersja treści czytanej klientowi). Wymaga potwierdzenia,
- *        że klient poprosił i usłyszał treść. Czas nadaje baza.
+ *        że klient poprosił i usłyszał treść. Czas nadaje baza. Zgoda jest
+ *        aktywna od razu (potwierdzona przy zapisie, odpowiedzialność salonu).
  */
 
 const grantSchema = z
@@ -114,6 +115,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         source: "personel",
         recordedBy: ctx.userId,
         contentVersion: STAFF_CONSENT_VERSION[purpose],
+        // Na prośbę klienta w salonie: potwierdzona od razu, odpowiedzialność salonu (autor w recorded_by).
+        // Niepotwierdzone wiersze z rezerwacji zostają jako historia i wygasają same.
+        confirmed: true,
       })
     );
     logger.info("[Consent Registry] staff grant", { salonId: ctx.salonId, purpose, created });

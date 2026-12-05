@@ -35,6 +35,8 @@ const ENTRY = {
   source: "rezerwacja",
   contentVersion: "okienka.zgoda.v1",
   grantedAt: new Date("2026-12-01T10:00:00.000Z"),
+  confirmedAt: null,
+  confirmedVia: null,
   withdrawnAt: null,
   withdrawnSource: null,
 };
@@ -164,7 +166,11 @@ describe("POST /api/clients/[id]/consent-registry — zapis na prośbę klienta"
         contentVersion: "okienka.personel.v1",
       });
       expect(row.unsubscribeToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect(row).not.toHaveProperty("grantedAt");
+      // Czas z bazy (now()), nie z aplikacji; na prośbę klienta potwierdzona od razu, bez tokenu potwierdzenia.
+      expect(row.grantedAt).not.toBeInstanceOf(Date);
+      expect(row.confirmedAt).not.toBeNull();
+      expect(row.confirmedAt).not.toBeInstanceOf(Date);
+      expect(row.confirmToken).toBeNull();
     }
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
   });

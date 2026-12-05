@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { mutationFetch } from "@/lib/api-client";
-import { CLIENT_CONSENT_PURPOSES, type ClientConsentPurpose } from "@/lib/consents/constants";
+import {
+  CLIENT_CONSENT_PURPOSES,
+  CONSENT_CONFIRMATION_TTL_MS,
+  clientConsentStatus,
+  type ClientConsentPurpose,
+} from "@/lib/consents/constants";
 import { CONSENT_PURPOSE_LABEL, STAFF_CONFIRMATION_TEXT, staffConsentText } from "@/lib/consents/texts";
 
 /** Wpis zgody z `GET /api/clients/[id]/consent-registry`. */
@@ -18,6 +23,8 @@ export interface ConsentEntry {
   source: string;
   contentVersion: string;
   grantedAt: string;
+  confirmedAt: string | null;
+  confirmedVia: string | null;
   withdrawnAt: string | null;
   withdrawnSource: string | null;
 }
@@ -43,6 +50,11 @@ const WITHDRAWAL_LABEL: Record<string, string> = {
 
 const CHANNEL_LABEL: Record<string, string> = { sms: "SMS", email: "e-mail" };
 
+const CONFIRMATION_LABEL: Record<string, string> = {
+  link: "link z SMS-a",
+  twoja_wizyta: "strona „Twoja wizyta”",
+};
+
 const LOAD_ERROR = "Nie udało się pobrać zgód klienta";
 const GRANT_ERROR = "Nie udało się zapisać zgody";
 const WITHDRAW_ERROR = "Nie udało się wycofać zgody";
@@ -51,8 +63,11 @@ const WITHDRAW_ERROR = "Nie udało się wycofać zgody";
  * Sekcja „Zgody” w karcie klienta (rejestr zgód, flaga CONSENT_REGISTRY).
  *
  * Pokazuje każdy wiersz rejestru: cel, kanał, kiedy i skąd udzielona, wersję
- * treści, a dla wycofanej — kiedy i jak. Personel może zapisać zgodę na prośbę
- * klienta (po przeczytaniu treści i potwierdzeniu) albo ją wycofać.
+ * treści i stan: aktywna, niepotwierdzona (zgoda gościa z rezerwacji czeka na
+ * potwierdzenie właściciela numeru i do tego czasu nie uprawnia do wysyłki),
+ * wygasła albo wycofana. Personel może zapisać zgodę na prośbę klienta (po
+ * przeczytaniu treści i potwierdzeniu; aktywna od razu) albo wycofać każdą
+ * niewycofaną, także niepotwierdzoną.
  *
  * Odpowiedź 404 (flaga wyłączona) albo 403 (rola bez dostępu do kartoteki):
  * sekcja niewidoczna. Decyduje serwer.
@@ -147,12 +162,15 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
         {state === "ready" &&
           CLIENT_CONSENT_PURPOSES.map((purpose) => {
             const rows = entries.filter((entry) => entry.purpose === purpose);
-            const active = rows.some((entry) => entry.withdrawnAt === null);
+            // Wycofać można każdą niewycofaną (także niepotwierdzoną); zapisać, gdy nie ma aktywnej.
+            const open = rows.some((entry) => entry.withdrawnAt === null);
+            const active = rows.some((entry) => clientConsentStatus(entry) === "aktywna");
             return (
               <section key={purpose} className="space-y-2" data-testid={`consent-purpose-${purpose}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-medium">{CONSENT_PURPOSE_LABEL[purpose]}</h3>
-                  {active ? (
+                  <div className="flex flex-wrap gap-2">
+                  {open && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -169,7 +187,8 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
                     >
                       Wycofaj zgodę
                     </Button>
-                  ) : (
+                  )}
+                  {!active &&
                     openPurpose !== purpose && (
                       <Button
                         variant="outline"
@@ -182,8 +201,8 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
                       >
                         Zapisz zgodę na prośbę klienta
                       </Button>
-                    )
-                  )}
+                    )}
+                  </div>
                 </div>
 
                 {rows.length === 0 ? (
@@ -245,13 +264,23 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
   );
 }
 
-/** Jedno zdanie o wierszu rejestru: kanał, udzielenie, źródło, wersja, wycofanie. */
-export function describeEntry(entry: ConsentEntry): string {
+/** Jedno zdanie o wierszu rejestru: kanał, udzielenie, źródło, wersja, potwierdzenie, stan. */
+export function describeEntry(entry: ConsentEntry, now: Date = new Date()): string {
   const channel = entry.channel ? `${CHANNEL_LABEL[entry.channel] ?? entry.channel}: ` : "";
   const granted = `udzielona ${formatDateTime(entry.grantedAt)} (${SOURCE_LABEL[entry.source] ?? entry.source}, treść ${entry.contentVersion})`;
-  if (!entry.withdrawnAt) return `${channel}${granted} — aktywna`;
+  const confirmed =
+    entry.confirmedAt && entry.confirmedVia
+      ? `, potwierdzona przez klienta ${formatDateTime(entry.confirmedAt)} (${CONFIRMATION_LABEL[entry.confirmedVia] ?? entry.confirmedVia})`
+      : "";
+  const status = clientConsentStatus(entry, now);
+  if (status === "aktywna") return `${channel}${granted}${confirmed} — aktywna`;
+  if (status === "niepotwierdzona") {
+    const deadline = new Date(new Date(entry.grantedAt).getTime() + CONSENT_CONFIRMATION_TTL_MS).toISOString();
+    return `${channel}${granted} — niepotwierdzona: czeka na potwierdzenie klienta do ${formatDateTime(deadline)}, do tego czasu bez wiadomości`;
+  }
+  if (status === "wygasla") return `${channel}${granted} — niepotwierdzona, wygasła (bez wiadomości)`;
   const how = entry.withdrawnSource ? `, ${WITHDRAWAL_LABEL[entry.withdrawnSource] ?? entry.withdrawnSource}` : "";
-  return `${channel}${granted} — wycofana ${formatDateTime(entry.withdrawnAt)}${how}`;
+  return `${channel}${granted}${confirmed} — wycofana ${formatDateTime(entry.withdrawnAt ?? "")}${how}`;
 }
 
 function formatDateTime(iso: string): string {

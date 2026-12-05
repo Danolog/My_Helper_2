@@ -30,6 +30,7 @@ type BookingStepsProps = Pick<
   | "guestPhone"
   | "guestEmail"
   | "slotOffersConsent"
+  | "canGiveSlotOffersConsent"
   | "happyHoursPromo"
   | "firstVisitPromo"
   | "derived"
@@ -79,6 +80,7 @@ export function BookingSteps({
   guestPhone,
   guestEmail,
   slotOffersConsent,
+  canGiveSlotOffersConsent,
   happyHoursPromo,
   firstVisitPromo,
   derived,
@@ -225,7 +227,7 @@ export function BookingSteps({
         }}
         // Rezerwacje z zadatkiem idą innymi trasami, które zgody nie zapisują: pole tylko bez zadatku.
         slotOffersConsent={
-          salon.consentRegistryOn && !depositRequired
+          salon.consentRegistryOn && !depositRequired && canGiveSlotOffersConsent
             ? { checked: slotOffersConsent, onChange: setSlotOffersConsent }
             : null
         }

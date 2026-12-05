@@ -5,7 +5,9 @@ import { test, expect } from '../fixtures';
 import type { Browser } from '@playwright/test';
 
 // Rejestr zgód: pole „Chcę dostawać wiadomości o wolnych terminach w tym salonie”
-// w podsumowaniu rezerwacji i strona wypisania `/wypisz/<token>` bez logowania.
+// w podsumowaniu rezerwacji (zgoda gościa niepotwierdzona), strona potwierdzenia
+// `/potwierdz/<token>` i strona wypisania `/wypisz/<token>` — obie bez logowania,
+// zmiana stanu wyłącznie przyciskiem (POST), nigdy przy otwarciu.
 // Flaga CONSENT_REGISTRY jest włączona w zadaniu smoke quality-gate.
 //
 // Dane: scripts/seed-test.ts — salon "Beauty Studio Demo", jedyna para usługa–pracownik
@@ -15,14 +17,13 @@ import type { Browser } from '@playwright/test';
 // Zapis do bazy: wizyta gościa (anulowana w afterEach, usuwana przez globalTeardown
 // po znaczniku [E2E]) oraz karta klienta z numerem TEST_PHONE i wiersze zgody —
 // karta jest jedna na numer (kolejne przebiegi biorą tę samą kartę), a zgoda kończy
-// test wycofana linkiem. Token wypisania czytamy z bazy serwera testów tym samym
+// test wycofana linkiem. Tokeny potwierdzenia i wypisania czytamy z bazy serwera testów tym samym
 // adresem i strażnikiem hosta co globalTeardown (tests/e2e-cleanup.ts); zapytanie tylko czyta.
 
 const SALON_ID = '00000000-0000-4000-8000-000000000001';
 const SALON_NAME = 'Beauty Studio Demo';
 const SERVICE_ID = '00000000-0000-4000-8000-5e0000000004';
 const EMPLOYEE_ID = '00000000-0000-4000-8000-e00000000003';
-const TEST_PHONE_E164 = '+48000600700';
 const GUEST_NAME = e2eGuestName('Zgoda');
 const CONSENT_LABEL = 'Chcę dostawać wiadomości o wolnych terminach w tym salonie';
 
@@ -59,7 +60,7 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     if (ids.length > 0) await cancelAsOwner(browser, baseURL!, ids);
   });
 
-  test('gość zaznacza zgodę przy rezerwacji, a link wypisania ją wycofuje (dwa otwarcia, ten sam tekst)', { tag: '@smoke' }, async ({ page }) => {
+  test('zgoda gościa: niepotwierdzona → potwierdzenie przyciskiem → aktywna; wypisanie tylko przyciskiem', { tag: '@smoke' }, async ({ page }) => {
     const dbUrl = resolveCleanupUrl(process.env, path.resolve(__dirname, '..', '..', '.env.local'));
     const target = decideCleanupTarget(dbUrl);
     if (!target.run) {
@@ -114,47 +115,85 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     expect(created!.body.slotOffersConsent, 'formularz wysyła zgodę tylko po zaznaczeniu').toBe(true);
     await expect(page.getByRole('heading', { name: /wizyta zarezerwowana/i })).toBeVisible({ timeout: 10000 });
 
-    // Token aktywnej zgody SMS karty z numerem testowym (zapis zgody jest po zapisie wizyty).
-    // Numer na karcie bywa zapisany ze spacjami (karty z panelu), stąd porównanie samych cyfr.
-    const sql = await guardedCleanupClient(dbUrl, process.env);
-    let token = '';
-    try {
-      const rows = await sql<{ unsubscribe_token: string }[]>`
-        select cc.unsubscribe_token from client_consents cc
-        join clients c on c.id = cc.client_id
-        where cc.salon_id = ${SALON_ID} and regexp_replace(c.phone, '[^0-9+]', '', 'g') = ${TEST_PHONE_E164}
-          and cc.purpose = 'okienka' and cc.channel = 'sms' and cc.withdrawn_at is null
-        order by cc.granted_at desc
-        limit 1`;
-      token = rows[0]?.unsubscribe_token ?? '';
-    } finally {
-      await sql.end({ timeout: 5 });
-    }
-    expect(token, 'aktywna zgoda SMS z rezerwacji w client_consents').toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // Zgoda gościa z tej rezerwacji: wiersz po id wizyty (zapis zgody idzie przed SMS-em).
+    // Tokeny czytamy z bazy: link potwierdzenia jedzie w SMS-ie, którego test nie odbiera.
+    const appointmentId = created!.json.data?.id ?? '';
+    type ConsentRow = {
+      confirm_token: string | null;
+      unsubscribe_token: string;
+      confirmed_at: Date | null;
+      confirmed_via: string | null;
+      withdrawn_at: Date | null;
+      withdrawn_source: string | null;
+    };
+    const readRow = async (): Promise<ConsentRow | undefined> => {
+      const sql = await guardedCleanupClient(dbUrl, process.env);
+      try {
+        const rows = await sql<ConsentRow[]>`
+          select confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source
+          from client_consents
+          where salon_id = ${SALON_ID} and appointment_id = ${appointmentId} and purpose = 'okienka' and channel = 'sms'`;
+        return rows[0];
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    };
+    const pending = await readRow();
+    expect(pending, 'zgoda SMS z rezerwacji w client_consents').toBeTruthy();
+    // Gość: zgoda NIEPOTWIERDZONA (cudzy numer nie daje zgody), z tokenem potwierdzenia.
+    expect(pending!.confirmed_at).toBeNull();
+    expect(pending!.withdrawn_at).toBeNull();
+    expect(pending!.confirm_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-    // Wypisanie: od razu przy otwarciu, bez logowania; nagłówki bez Referera i bez indeksowania.
-    const first = await page.goto(`/wypisz/${token}`, { waitUntil: 'domcontentloaded' });
-    expect(first?.status()).toBe(200);
-    expect(first?.headers()['referrer-policy'], 'Referrer-Policy strony wypisania').toBe('no-referrer');
-    expect(first?.headers()['x-robots-tag'] ?? '', 'X-Robots-Tag strony wypisania').toMatch(/noindex/);
+    // Potwierdzenie: otwarcie strony niczego nie zmienia; dopiero przycisk (POST).
+    const confirmPage = await page.goto(`/potwierdz/${pending!.confirm_token}`, { waitUntil: 'load' });
+    expect(confirmPage?.status()).toBe(200);
+    expect(confirmPage?.headers()['referrer-policy'], 'Referrer-Policy strony potwierdzenia').toBe('no-referrer');
+    const confirmButton = page.getByRole('button', { name: 'Potwierdzam, chcę dostawać wiadomości' });
+    await expect(confirmButton).toBeEnabled();
+    await expect(page.getByTestId('confirm-action')).toContainText(SALON_NAME);
+    expect((await readRow())!.confirmed_at, 'GET /potwierdz nie potwierdza').toBeNull();
+    await confirmButton.click();
+    await expect(page.getByTestId('confirm-action-message')).toContainText(SALON_NAME);
+    const active = await readRow();
+    expect(active!.confirmed_at).not.toBeNull();
+    expect(active!.confirmed_via).toBe('link');
+    expect(active!.withdrawn_at).toBeNull();
+
+    // Wypisanie: dwa otwarcia (GET) niczego nie zmieniają; wycofuje dopiero przycisk.
+    const token = active!.unsubscribe_token;
+    for (let i = 0; i < 2; i += 1) {
+      const res = await page.goto(`/wypisz/${token}`, { waitUntil: 'load' });
+      expect(res?.status()).toBe(200);
+      expect(res?.headers()['referrer-policy'], 'Referrer-Policy strony wypisania').toBe('no-referrer');
+      expect(res?.headers()['x-robots-tag'] ?? '', 'X-Robots-Tag strony wypisania').toMatch(/noindex/);
+      await expect(page.getByRole('button', { name: 'Wypisz mnie' })).toBeEnabled();
+      await expect(page.getByTestId('unsubscribe-action')).toContainText(SALON_NAME);
+      expect((await readRow())!.withdrawn_at, `GET /wypisz (otwarcie ${i + 1}) nie wycofuje`).toBeNull();
+    }
+    await page.getByRole('button', { name: 'Wypisz mnie' }).click();
     await expect(page.getByRole('heading', { name: 'Wypisano.' })).toBeVisible();
-    const message = page.getByTestId('unsubscribe-message');
-    await expect(message).toHaveText(`Nie dostaniesz już wiadomości o wolnych terminach od ${SALON_NAME}.`);
+    await expect(page.getByTestId('unsubscribe-action-message')).toHaveText(
+      `Nie dostaniesz już wiadomości o wolnych terminach od ${SALON_NAME}.`
+    );
     // Bez danych klienta: ani imienia z formularza, ani numeru.
     await expect(page.locator('body')).not.toContainText(GUEST_NAME);
     await expect(page.locator('body')).not.toContainText('600 700');
+    expect((await readRow())!.withdrawn_source).toBe('link');
 
-    // Drugie otwarcie: ten sam tekst (idempotentne).
-    await page.goto(`/wypisz/${token}`, { waitUntil: 'domcontentloaded' });
+    // Ponowne otwarcie wycofanej: od razu tekst po wypisaniu, bez przycisku.
+    await page.goto(`/wypisz/${token}`, { waitUntil: 'load' });
     await expect(page.getByRole('heading', { name: 'Wypisano.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Wypisz mnie' })).toHaveCount(0);
+  });
 
-    const check = await guardedCleanupClient(dbUrl, process.env);
-    try {
-      const rows = await check<{ withdrawn_source: string | null }[]>`
-        select withdrawn_source from client_consents where unsubscribe_token = ${token}`;
-      expect(rows.map((r) => r.withdrawn_source)).toEqual(['link']);
-    } finally {
-      await check.end({ timeout: 5 });
+  test('zły token potwierdzenia: jeden tekst bez nazwy salonu', { tag: '@smoke' }, async ({ page }) => {
+    for (const token of ['nie-ma-takiego-tokenu', 'A'.repeat(43)]) {
+      const res = await page.goto(`/potwierdz/${token}`, { waitUntil: 'domcontentloaded' });
+      expect(res?.status()).toBe(200);
+      await expect(page.getByTestId('confirm-message')).toBeVisible();
+      await expect(page.getByRole('button')).toHaveCount(0);
+      await expect(page.locator('body')).not.toContainText(SALON_NAME);
     }
   });
 

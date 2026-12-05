@@ -143,6 +143,7 @@ export default function ClientBookingPage() {
         guestPhone={booking.guestPhone}
         guestEmail={booking.guestEmail}
         slotOffersConsent={booking.slotOffersConsent}
+        canGiveSlotOffersConsent={booking.canGiveSlotOffersConsent}
         happyHoursPromo={happyHoursPromo}
         firstVisitPromo={firstVisitPromo}
         derived={derived}

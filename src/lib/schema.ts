@@ -4,6 +4,7 @@ import { pgTable, text, timestamp, boolean, index, uniqueIndex, unique, uuid, js
 import { BOOKING_SOURCE_VALUES } from "./booking-source";
 import {
   CLIENT_CONSENT_CHANNELS,
+  CLIENT_CONSENT_CONFIRMATION_VIAS,
   CLIENT_CONSENT_PURPOSES,
   CLIENT_CONSENT_PURPOSES_WITH_CHANNEL,
   CLIENT_CONSENT_SOURCES,
@@ -199,7 +200,7 @@ export const salonSlugHistory = pgTable(
  * `client_request_id` z ekranu potwierdzenia, unikalny w salonie: powtórzone żądanie dostaje
  * wynik pierwszego zamiast nowej paczki (idempotencja).
  *
- * Retencja: razem z salonem (ON DELETE CASCADE z `salons` i procedura usuwania salonu #670,
+ * Retencja: razem z salonem (ON DELETE CASCADE z `salons` i procedura usuwania salonu scripts/delete-one-salon-sql.ts,
  * `scripts/delete-one-salon-sql.ts`). Karta klienta wskazuje paczkę przez `clients.import_id`
  * (ON DELETE SET NULL: usunięcie wpisu historii zostawia kartę).
  *
@@ -1256,11 +1257,17 @@ export const marketingConsents = pgTable(
  * wyłącznie serwer.
  *
  * Dowód zgody:
- * - wiersz po zapisie się nie zmienia poza trzema kolumnami wycofania
- *   (`withdrawn_at`, `withdrawn_source`, `withdrawn_by`); rola aplikacji ma
- *   SELECT, INSERT i UPDATE tylko tych kolumn, bez DELETE (migracja 0025);
+ * - wiersz po zapisie się nie zmienia poza kolumnami wycofania
+ *   (`withdrawn_at`, `withdrawn_source`, `withdrawn_by`) i potwierdzenia
+ *   (`confirmed_at`, `confirmed_via`), każda para ustawiana jeden raz; rola
+ *   aplikacji ma SELECT, INSERT i UPDATE tylko tych kolumn, bez DELETE, a
+ *   wyzwalacze z migracji 0025 pilnują niezmienności dla każdej roli;
+ * - zgoda aktywna = potwierdzona (`confirmed_at`) i niewycofana. Zgoda gościa
+ *   z rezerwacji czeka na potwierdzenie właściciela numeru (link z SMS-a albo
+ *   strona „Twoja wizyta”) najwyżej 30 dni; personel i konto ze zweryfikowanym
+ *   e-mailem zapisują zgodę od razu potwierdzoną (`confirmed_at = granted_at`);
  * - ponowna zgoda po wycofaniu = nowy wiersz (indeks unikalny tylko na
- *   aktywnych);
+ *   aktywnych potwierdzonych);
  * - `recorded_by` i `withdrawn_by` bez FK: dowód przetrwa usunięcie konta;
  * - `client_id` ON DELETE SET NULL: usunięcie karty zostawia wiersz bez
  *   wskazania osoby; aktywnej zgody bez karty być nie może (CHECK), więc
@@ -1268,6 +1275,8 @@ export const marketingConsents = pgTable(
  *
  * Token wypisania leży w bazie jawnie (nie skrót): wiadomość o okienku wysłana
  * później musi mieć ten sam link. Token daje wyłącznie wycofanie zgody.
+ * Token potwierdzenia (tylko wiersz niepotwierdzony) idzie wyłącznie na kontakt
+ * zgody i daje wyłącznie potwierdzenie tego wiersza.
  * Dostęp: `src/lib/consents/registry.ts` (forSalon) i wyjście systemowe
  * `resolveConsentUnsubscribeToken` (sam odczyt salonu po tokenie).
  */
@@ -1290,15 +1299,25 @@ export const clientConsents = pgTable(
     withdrawnSource: text("withdrawn_source"),
     withdrawnBy: text("withdrawn_by"),
     unsubscribeToken: text("unsubscribe_token").notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    confirmedVia: text("confirmed_via"),
+    confirmToken: text("confirm_token"),
+    // Wizyta, przy której rezerwacji zapisano zgodę; bez FK — dowód nie znika z wizytą.
+    appointmentId: uuid("appointment_id"),
   },
   (table) => [
     uniqueIndex("client_consents_unsubscribe_token_uq").on(table.unsubscribeToken),
-    // Jedna aktywna zgoda na klienta, cel i kanał; zapis drugiej to brak zmiany
-    // (ON CONFLICT DO NOTHING). Cel bez kanału liczy się jako kanał ''.
+    // Jedna aktywna potwierdzona zgoda na klienta, cel i kanał; zapis drugiej to
+    // brak zmiany (ON CONFLICT DO NOTHING). Cel bez kanału liczy się jako kanał ''.
+    // Niepotwierdzonych może być kilka (każda rezerwacja ma własny link).
     uniqueIndex("client_consents_active_uq")
       .on(table.salonId, table.clientId, table.purpose, sql`coalesce(${table.channel}, '')`)
-      .where(sql`${table.withdrawnAt} IS NULL`),
+      .where(sql`${table.withdrawnAt} IS NULL AND ${table.confirmedAt} IS NOT NULL`),
+    uniqueIndex("client_consents_confirm_token_uq").on(table.confirmToken),
     index("client_consents_client_idx").on(table.clientId),
+    index("client_consents_appointment_idx")
+      .on(table.appointmentId)
+      .where(sql`${table.appointmentId} IS NOT NULL`),
     check("client_consents_purpose_valid", sql`${table.purpose} IN (${consentList(CLIENT_CONSENT_PURPOSES)})`),
     check(
       "client_consents_channel_valid",
@@ -1338,6 +1357,25 @@ export const clientConsents = pgTable(
     ),
     // Aktywna zgoda zawsze wskazuje kartę klienta.
     check("client_consents_active_has_client", sql`${table.clientId} IS NOT NULL OR ${table.withdrawnAt} IS NOT NULL`),
+    check(
+      "client_consents_confirmed_via_valid",
+      sql`${table.confirmedVia} IS NULL OR ${table.confirmedVia} IN (${consentList(CLIENT_CONSENT_CONFIRMATION_VIAS)})`
+    ),
+    // Potwierdzona przy zapisie (personel, konto ze zweryfikowanym e-mailem):
+    // confirmed_at = granted_at bez confirmed_via; potwierdzona później: z confirmed_via.
+    check(
+      "client_consents_confirmation_shape",
+      sql`(${table.confirmedAt} IS NULL AND ${table.confirmedVia} IS NULL) OR (${table.confirmedVia} IS NULL AND ${table.confirmedAt} = ${table.grantedAt}) OR (${table.confirmedVia} IS NOT NULL AND ${table.confirmedAt} >= ${table.grantedAt})`
+    ),
+    // Zgoda zapisana przez personel jest potwierdzona przy zapisie (odpowiedzialność salonu).
+    check(
+      "client_consents_staff_confirmed",
+      sql`${table.source} <> 'personel' OR ${table.confirmedAt} = ${table.grantedAt}`
+    ),
+    check(
+      "client_consents_confirm_token_format",
+      sql`${table.confirmToken} IS NULL OR ${table.confirmToken} ~ '^[A-Za-z0-9_-]{43}$'`
+    ),
   ]
 );
 

@@ -187,6 +187,8 @@ export interface UseBookingDataReturn {
 
   // Session
   isLoggedIn: boolean;
+  /** Pole zgody na wiadomości: gość albo konto ze zweryfikowanym e-mailem. */
+  canGiveSlotOffersConsent: boolean;
 
   // Derived values
   derived: BookingDerived;

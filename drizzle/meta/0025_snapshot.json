@@ -1384,6 +1384,30 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_via": {
+          "name": "confirmed_via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirm_token": {
+          "name": "confirm_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "appointment_id": {
+          "name": "appointment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1431,7 +1455,22 @@
             }
           ],
           "isUnique": true,
-          "where": "\"client_consents\".\"withdrawn_at\" IS NULL",
+          "where": "\"client_consents\".\"withdrawn_at\" IS NULL AND \"client_consents\".\"confirmed_at\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "client_consents_confirm_token_uq": {
+          "name": "client_consents_confirm_token_uq",
+          "columns": [
+            {
+              "expression": "confirm_token",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1447,6 +1486,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "client_consents_appointment_idx": {
+          "name": "client_consents_appointment_idx",
+          "columns": [
+            {
+              "expression": "appointment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"client_consents\".\"appointment_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1531,6 +1586,22 @@
         "client_consents_active_has_client": {
           "name": "client_consents_active_has_client",
           "value": "\"client_consents\".\"client_id\" IS NOT NULL OR \"client_consents\".\"withdrawn_at\" IS NOT NULL"
+        },
+        "client_consents_confirmed_via_valid": {
+          "name": "client_consents_confirmed_via_valid",
+          "value": "\"client_consents\".\"confirmed_via\" IS NULL OR \"client_consents\".\"confirmed_via\" IN ('link', 'twoja_wizyta')"
+        },
+        "client_consents_confirmation_shape": {
+          "name": "client_consents_confirmation_shape",
+          "value": "(\"client_consents\".\"confirmed_at\" IS NULL AND \"client_consents\".\"confirmed_via\" IS NULL) OR (\"client_consents\".\"confirmed_via\" IS NULL AND \"client_consents\".\"confirmed_at\" = \"client_consents\".\"granted_at\") OR (\"client_consents\".\"confirmed_via\" IS NOT NULL AND \"client_consents\".\"confirmed_at\" >= \"client_consents\".\"granted_at\")"
+        },
+        "client_consents_staff_confirmed": {
+          "name": "client_consents_staff_confirmed",
+          "value": "\"client_consents\".\"source\" <> 'personel' OR \"client_consents\".\"confirmed_at\" = \"client_consents\".\"granted_at\""
+        },
+        "client_consents_confirm_token_format": {
+          "name": "client_consents_confirm_token_format",
+          "value": "\"client_consents\".\"confirm_token\" IS NULL OR \"client_consents\".\"confirm_token\" ~ '^[A-Za-z0-9_-]{43}$'"
         }
       },
       "isRLSEnabled": false

@@ -42,6 +42,12 @@ const EXCEPTIONS: Record<string, string> = {
     "personel salonu z sesji (requireSalonStaff w openConsentPanel, src/lib/consents/panel.ts); gość nie ma dostępu",
   "POST /api/w/cancel":
     "odwołuje tylko wizytę wskazaną tokenem i nie tworzy danych osobowych; token salonu demo powstaje wyłącznie w panelu (personel), bo rezerwacja online demo odmawia",
+  "POST /api/consents/unsubscribe":
+    "wycofuje zgodę wskazaną tokenem z wiadomości i nie tworzy danych; w demo wiadomości do klientów nie wychodzą",
+  "POST /api/consents/confirm":
+    "ustawia czas potwierdzenia na istniejącym wierszu zgody wskazanym tokenem, nie tworzy danych; rezerwacja online demo odmawia, więc zgody gościa w demo nie powstają",
+  "POST /api/w/consent":
+    "ustawia czas potwierdzenia istniejących zgód wizyty wskazanej tokenem, nie tworzy danych; token salonu demo powstaje wyłącznie w panelu",
   "POST /api/favorites/salons": "zapisuje dane konta (ulubione), nie dane salonu",
   "DELETE /api/favorites/salons": "usuwa dane konta (ulubione), nie dane salonu",
   "POST /api/deposits/confirm": "symulator tylko lokalnie; na hostingu i w produkcji 404",

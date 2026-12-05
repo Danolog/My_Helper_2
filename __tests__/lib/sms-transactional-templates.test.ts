@@ -914,3 +914,32 @@ describe("smsFailureReason: zamknięta lista powodów", () => {
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+describe("SMS potwierdzenia rezerwacji z linkiem potwierdzenia zgody", () => {
+  const LINK = `${APP_URL}/potwierdz/${"T".repeat(43)}`;
+  const send = (consentConfirmUrl: string | null | undefined) =>
+    sms.sendBookingConfirmationSms({
+      clientPhone: PHONE,
+      clientName: "Jan Kowalski",
+      serviceName: "Strzyzenie",
+      employeeName: "Anna Nowak",
+      appointmentDate: DATE,
+      salonName: "Salon Uroda",
+      salonId: SALON_ID,
+      ...(consentConfirmUrl === undefined ? {} : { consentConfirmUrl }),
+    });
+
+  it("jedyny adres w treści to podany link potwierdzenia (na numer, którego dotyczy zgoda)", async () => {
+    expect((await send(LINK)).success).toBe(true);
+    const message = sentMessage();
+    expect(message).toContain(`Potwierdz: ${LINK}`);
+    expect(message.replace(LINK, "")).not.toMatch(/https?:\/\//i);
+    expect(message).not.toContain("/book");
+    expect(message).not.toMatch(/zarezerwuj/i);
+  });
+
+  it.each([null, undefined, ""])("bez linku (%j) → treść bez zdania o zgodzie", async (url) => {
+    await send(url);
+    expect(sentMessage()).not.toMatch(/Potwierdz:|wolnych terminach/);
+  });
+});

@@ -192,6 +192,25 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Link potwierdzenia zgody (src/app/potwierdz/[token]) — te same dwie reguły.
+      {
+        source: "/potwierdz/:token",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+        ],
+      },
+      {
+        source: "/potwierdz/:path*",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
     ];
   },
 };
