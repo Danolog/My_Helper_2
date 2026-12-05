@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   dbError: null as unknown,
   selectCalls: 0,
+  whereArgs: [] as unknown[],
 }));
 
 vi.mock("drizzle-orm", () => ({ eq: (...args: unknown[]) => ({ type: "eq", args }) }));
@@ -47,14 +48,17 @@ vi.mock("@/lib/db", () => ({
       state.selectCalls += 1;
       return {
         from: () => ({
-          where: () => ({
+          where: (condition: unknown) => {
+            state.whereArgs.push(condition);
+            return {
             limit: async () => {
               if (state.dbError) throw state.dbError;
               return state.rows.map((row) =>
                 Object.fromEntries(Object.entries(cols).map(([key, column]) => [key, row[column.split(".")[1]!]])),
               );
             },
-          }),
+            };
+          },
         }),
       };
     },
@@ -95,6 +99,7 @@ beforeEach(() => {
   state.rows = [SALON_ROW];
   state.dbError = null;
   state.selectCalls = 0;
+  state.whereArgs = [];
 });
 
 describe("GET /api/salons/mine", () => {
@@ -128,6 +133,12 @@ describe("GET /api/salons/mine", () => {
       expect(body.salon).not.toHaveProperty("updatedAt");
     },
   );
+
+  it("zapytanie filtruje po salonie z kontekstu sesji, nie po innym", async () => {
+    state.ctx = { salonId: SALON_ID, role: "owner", userId: "user-owner" };
+    await GET();
+    expect(state.whereArgs).toEqual([{ type: "eq", args: ["salons.id", SALON_ID] }]);
+  });
 
   it("brak salonu dla konta: salon null, bez zapytania do bazy", async () => {
     state.ctx = null;

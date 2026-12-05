@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import {
@@ -18,11 +18,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-12-05T12:00:00.000Z");
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY_MS).toISOString();
 
-function renderCard(createdAt: string | null | undefined, { role = "owner" as SalonRole, enabled = true } = {}) {
+function renderCard(
+  createdAt: string | null | undefined,
+  { role = "owner" as SalonRole, enabled = true, readOnly }: { role?: SalonRole; enabled?: boolean; readOnly?: boolean } = {},
+) {
   return render(
     <RoleProvider role={role}>
       <ClientImportFlagProvider enabled={enabled}>
-        <DashboardMovingCard createdAt={createdAt} />
+        <DashboardMovingCard createdAt={createdAt} {...(readOnly === undefined ? {} : { readOnly })} />
       </ClientImportFlagProvider>
     </RoleProvider>,
   );
@@ -88,6 +91,19 @@ describe("DashboardMovingCard", () => {
     expect(screen.getByTestId("dashboard-moving-card").textContent).toBe(
       "Przeprowadzka1Przenieś klientki2Pobierz wizytówkę z kodem QR3Zaproś klientki",
     );
+  });
+
+  it("tryb tylko do odczytu: brak kafelka mimo właścicielki, flagi i salonu sprzed 3 dni", () => {
+    const { container } = renderCard(daysAgo(3), { readOnly: true });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("readOnly false albo brak propa: kafelek jest", () => {
+    renderCard(daysAgo(3), { readOnly: false });
+    expect(screen.getByTestId("dashboard-moving-card")).toBeInTheDocument();
+    cleanup();
+    renderCard(daysAgo(3));
+    expect(screen.getByTestId("dashboard-moving-card")).toBeInTheDocument();
   });
 
   it("flaga wyłączona: brak kafelka także dla właścicielki nowego salonu", () => {

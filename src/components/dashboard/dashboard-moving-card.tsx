@@ -39,12 +39,19 @@ const STEP_LINK_CLASS =
  * w tydzień”, sekcja 3, wejście): przez 14 dni od założenia salonu, tylko
  * dla właścicielki i tylko przy włączonej fladze importu (wartość z layoutu
  * przez `ClientImportFlagProvider`, jak `ClientImportEntry`). Trzy kroki
- * z linkami; bez nazwy salonu i bez danych klientek.
+ * z linkami; bez nazwy salonu i bez danych klientek. W trybie tylko do
+ * odczytu kafelka nie ma: dwa z trzech kroków kończą się komunikatem o blokadzie.
  */
-export function DashboardMovingCard({ createdAt }: { createdAt: string | null | undefined }) {
+export function DashboardMovingCard({
+  createdAt,
+  readOnly = false,
+}: {
+  createdAt: string | null | undefined;
+  readOnly?: boolean;
+}) {
   const role = useSalonRole();
   const enabled = useClientImportEnabled();
-  if (role !== "owner" || !enabled || !isMovingPeriod(createdAt, new Date())) return null;
+  if (readOnly || role !== "owner" || !enabled || !isMovingPeriod(createdAt, new Date())) return null;
 
   return (
     <Card className="mb-6" data-testid="dashboard-moving-card">

@@ -58,7 +58,7 @@ const CreateSalonPrompt = dynamic(
 
 export default function DashboardPage() {
   const { data: session, isPending } = useSession();
-  const { aiTier, readOnly } = useSubscription();
+  const { aiTier, readOnly, loading: planLoading } = useSubscription();
   const [salon, setSalon] = useState<UserSalon | null>(null);
   const [noSalon, setNoSalon] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -226,7 +226,9 @@ export default function DashboardPage() {
           </div>
 
           {/* Przeprowadzka (14 dni od założenia, flaga importu); krok z kodem QR prowadzi kotwicą do wizytówki niżej */}
-          {!statsLoading && <DashboardMovingCard createdAt={salon?.createdAt ?? null} />}
+          {!statsLoading && !planLoading && (
+            <DashboardMovingCard createdAt={salon?.createdAt ?? null} readOnly={readOnly === true} />
+          )}
 
           {!statsLoading && <DashboardBookingCard salon={salon} readOnly={readOnly === true} />}
 

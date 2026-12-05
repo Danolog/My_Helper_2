@@ -9,8 +9,9 @@ const SESSION = { session: { id: "s1" }, user: { id: "u1", name: "Test" } };
 vi.mock("@/lib/auth-client", () => ({
   useSession: () => ({ data: SESSION, isPending: false }),
 }));
+const subscription = vi.hoisted(() => ({ loading: false, readOnly: false }));
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ aiAvailable: false }),
+  useSubscription: () => ({ aiAvailable: false, loading: subscription.loading, readOnly: subscription.readOnly }),
 }));
 // Karty z własnymi zapytaniami, nieistotne dla tych przypadków.
 vi.mock("@/components/dashboard/dashboard-trial-banner", () => ({ DashboardTrialBanner: () => null }));
@@ -101,6 +102,8 @@ describe("DashboardPage — ekran „Dziś”", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
+    subscription.loading = false;
+    subscription.readOnly = false;
     vi.stubGlobal("fetch", fetchMock);
     // Adres publiczny kafelka ze zmiennej (PR-8c), nie z adresu strony.
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
@@ -289,5 +292,41 @@ describe("DashboardPage — ekran „Dziś”", () => {
     );
     await screen.findByTestId("dashboard-booking-card");
     expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+  });
+
+  describe("kafelek „Przeprowadzka”: plan subskrypcji", () => {
+    const tree = () => (
+      <ClientImportFlagProvider enabled>
+        <DashboardPage />
+      </ClientImportFlagProvider>
+    );
+    const mountNewSalon = () => {
+      fetchMock.mockImplementation((url: string) =>
+        url === "/api/salons/mine"
+          ? jsonResponse({
+              salon: { id: SALON_ID, name: "Pracownia", address: null, phone: null, slug: "pracownia", createdAt: new Date().toISOString() },
+            })
+          : mockApi({ status: 200, stats: makeStats({ totalAppointments: 1, employeeIds: ["e1"] }) })(url),
+      );
+      return render(tree());
+    };
+
+    it("tryb tylko do odczytu: brak kafelka, wizytówka jest", async () => {
+      subscription.readOnly = true;
+      mountNewSalon();
+      await screen.findByTestId("dashboard-booking-card");
+      expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+    });
+
+    it("plan się ładuje: brak kafelka (bez mignięcia), po załadowaniu kafelek jest", async () => {
+      subscription.loading = true;
+      const view = mountNewSalon();
+      await screen.findByTestId("dashboard-booking-card");
+      expect(screen.queryByTestId("dashboard-moving-card")).toBeNull();
+
+      subscription.loading = false;
+      view.rerender(tree());
+      expect(await screen.findByTestId("dashboard-moving-card")).toBeInTheDocument();
+    });
   });
 });
