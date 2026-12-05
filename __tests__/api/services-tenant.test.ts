@@ -292,6 +292,16 @@ describe("POST /api/services — przypisanie pracowników", () => {
     expect(m.rlsSalonIds()).toEqual([]);
   });
 
+  it("ścieżka kreatora: cena „120,50” bez normalizacji => 400 z walidacji, bez transakcji", async () => {
+    // Kreator wysyła cenę po parseWizardPrice; ten test pilnuje, że trasa
+    // nie przyjmuje przecinka (Number("120,50") → NaN), więc normalizacja jest potrzebna.
+    const res = await create({ ...service(SALON_A), basePrice: "120,50" });
+
+    expect(res.status).toBe(400);
+    expect(m.insertedValues).toEqual([]);
+    expect(m.rlsSalonIds()).toEqual([]);
+  });
+
   it("salon tylko do odczytu => 403 z bramki, bez zapisu usługi i przypisania", async () => {
     vi.mocked(requireWritableSalon).mockResolvedValueOnce(
       NextResponse.json({ success: false, code: "SALON_READ_ONLY", error: "x" }, { status: 403 }) as never,

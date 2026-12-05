@@ -121,7 +121,7 @@ export interface WizardHoursScreenProps {
   salonId: string;
   /** Tydzień zapisany — przejście dalej. */
   onSaved: () => void;
-  /** „Ustawię później” — dalej bez zapisu (ekran 4 pokaże ostrzeżenie 4.8). */
+  /** „Ustawię później” — dalej bez zapisu (ekrany 3 i 4 pokażą ostrzeżenia 3.12 i 4.8). */
   onSkipped: () => void;
   /** Fokus na tytule po wejściu z innego ekranu (nie przy pierwszym wejściu). */
   focusHeading?: boolean;

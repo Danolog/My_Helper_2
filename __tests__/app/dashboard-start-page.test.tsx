@@ -9,12 +9,15 @@
  * - właścicielka z pełnym dostępem: pasek „Krok 2 z 3 · Godziny”, link
  *   „Zmień dane salonu” i „Przejdę do panelu” (ciasteczko pominięcia +
  *   przejście na „Dziś” — bez tego „Dziś” odesłałby z powrotem);
- * - przebieg ekranów w powłoce: „Dalej” (zapis) albo „Ustawię później” →
- *   „Gotowe” (pełny pasek, ostrzeżenie 4.8 tylko po pominięciu), „Wstecz”
- *   z „Gotowe” wraca do godzin (ekran 3 dochodzi w PR-2); dymek instalacji
- *   aplikacji wyciszony, dopóki kreator jest na ekranie (K-PWA).
+ * - ekran startowy z danych API: brak grafiku → „Godziny”, brak usług →
+ *   „Usługi”, reszta → „Gotowe”; odświeżenie na „Gotowe” (`?krok=gotowe`)
+ *   zostaje na „Gotowe”; błąd odczytu → „Godziny”;
+ * - przebieg ekranów w powłoce: „Godziny” („Dalej” albo „Ustawię później”)
+ *   → „Usługi” (ostrzeżenie 3.12 po pominięciu godzin) → „Gotowe” (pełny
+ *   pasek, ostrzeżenie 4.8 tylko bez godzin); „Wstecz” 4 → 3 → 2; dymek
+ *   instalacji aplikacji wyciszony, dopóki kreator jest na ekranie.
  *
- * Ekrany 2 i 4 mają własne testy (WizardHoursScreen, WizardReadyScreen);
+ * Ekrany 2–4 mają własne testy (WizardHoursScreen, WizardServicesScreen, WizardReadyScreen);
  * tu atrapy odczytów (`fetch`), zapisów (`mutationFetch`) i sesji.
  */
 import type { ReactElement } from "react";
@@ -25,7 +28,7 @@ import WizardStartPage from "@/app/dashboard/start/page";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import { mutationFetch } from "@/lib/api-client";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
-import { HOURS_SCREEN_COPY, READY_SCREEN_COPY } from "@/lib/onboarding/wizard-copy";
+import { HOURS_SCREEN_COPY, READY_SCREEN_COPY, SERVICES_SCREEN_COPY } from "@/lib/onboarding/wizard-copy";
 import { suppressInstallPrompt, useInstallPromptSuppressed } from "@/lib/pwa/install-prompt-visibility";
 import { salonReadOnlyMessage } from "@/lib/salon-read-only";
 
@@ -67,14 +70,38 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-beforeEach(() => {
-  vi.stubGlobal("fetch", fetchMock);
-  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
+const PROVIDER = { id: "emp-1", firstName: "Anna", lastName: "Kowalska", role: "employee", isActive: true, userId: "user-1" };
+const WEEKDAY = [{ dayOfWeek: 1, startTime: "09:00:00", endTime: "17:00:00" }];
+
+interface SalonData {
+  employees?: unknown[];
+  schedule?: unknown[];
+  /** Kolejne odczyty `GET /api/services` (ostatni powtarzany). */
+  services?: unknown[][];
+  servicesStatus?: number;
+}
+
+function stubSalon({ employees = [], schedule = [], services = [[]], servicesStatus = 200 }: SalonData = {}) {
+  let servicesReads = 0;
   fetchMock.mockImplementation(async (url: string) => {
-    if (url === "/api/employees") return json({ success: true, data: [] });
+    if (url === "/api/employees") return json({ success: true, data: employees });
+    if (url.startsWith("/api/work-schedules?employeeId=")) return json({ success: true, data: schedule });
+    if (url === "/api/services") {
+      if (servicesStatus !== 200) return json({ success: false }, servicesStatus);
+      const data = services[Math.min(servicesReads, services.length - 1)] ?? [];
+      servicesReads += 1;
+      return json({ success: true, data });
+    }
     if (url === "/api/salons/mine") return json({ success: true, salon: { slug: "studio-anny", industryType: "nails" } });
     throw new Error(`nieoczekiwany adres: ${url}`);
   });
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
+  window.history.replaceState(null, "", "/dashboard/start");
+  stubSalon();
   vi.stubEnv("ONBOARDING_WIZARD", "on");
   mocks.getSalonContext.mockResolvedValue(ctx("owner"));
   mocks.readWizardSalonAccess.mockResolvedValue({ state: "trialing", mode: "full", planSlug: "basic", until: null });
@@ -116,7 +143,7 @@ describe("właścicielka", () => {
   it("pełny dostęp: krok 2 z 3, „Zmień dane salonu”, bez „Potrzebuję pomocy”", async () => {
     await renderStart("owner");
 
-    expect(screen.getByTestId("wizard-start")).toBeInTheDocument();
+    expect(await screen.findByTestId("wizard-start")).toBeInTheDocument();
     expect(screen.getByText("Krok 2 z 3 · Godziny")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
     expect(screen.getByRole("heading", { name: "Kiedy przyjmujesz?" })).toBeInTheDocument();
@@ -129,7 +156,7 @@ describe("właścicielka", () => {
 
   it("„Przejdę do panelu” wychodzi z kreatora (ciasteczko i przejście: onboarding-wizard-client.test.ts)", async () => {
     await renderStart("owner");
-    await userEvent.setup().click(screen.getByRole("button", { name: "Przejdę do panelu" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Przejdę do panelu" }));
 
     expect(mocks.exitWizardToPanel).toHaveBeenCalledTimes(1);
   });
@@ -154,60 +181,166 @@ describe("właścicielka", () => {
   });
 });
 
+describe("ekran startowy z danych API", () => {
+  it("przed odczytem: szkielet z tekstem dla czytnika", async () => {
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    await renderStart("owner");
+    expect(screen.getByTestId("wizard-start-loading")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("grafik jest, usług brak → „Usługi” (krok 3 z 3), bez ostrzeżenia o godzinach", async () => {
+    stubSalon({ employees: [PROVIDER], schedule: WEEKDAY });
+    await renderStart("owner");
+    expect(await screen.findByText("Krok 3 z 3 · Usługi")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
+    expect(await screen.findByTestId("wizard-services-list")).toBeInTheDocument();
+    expect(screen.queryByTestId("wizard-services-hours-missing")).toBeNull();
+  });
+
+  it("grafik i usługi → „Gotowe”, znacznik w adresie", async () => {
+    stubSalon({ employees: [PROVIDER], schedule: WEEKDAY, services: [[{ id: "s1", name: "Manicure" }]] });
+    await renderStart("owner");
+    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toBeInTheDocument();
+    expect(window.location.search).toBe("?krok=gotowe");
+  });
+
+  it("usługi bez grafiku → „Godziny”", async () => {
+    stubSalon({ services: [[{ id: "s1", name: "Manicure" }]] });
+    await renderStart("owner");
+    expect(await screen.findByText("Krok 2 z 3 · Godziny")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("odświeżenie na „Gotowe” (godziny pominięte) zostaje na „Gotowe” z ostrzeżeniem 4.8", async () => {
+    window.history.replaceState(null, "", "/dashboard/start?krok=gotowe");
+    stubSalon({ services: [[{ id: "s1", name: "Manicure" }]] });
+    await renderStart("owner");
+    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toBeInTheDocument();
+    expect(await screen.findByTestId("wizard-ready-hours-skipped")).toBeInTheDocument();
+  });
+
+  it("błąd odczytu → „Godziny”", async () => {
+    stubSalon({ servicesStatus: 500 });
+    await renderStart("owner");
+    expect(await screen.findByText("Krok 2 z 3 · Godziny")).toBeInTheDocument();
+  });
+});
+
 /** Odczyt wyciszenia dymka instalacji obok kreatora. */
 function SuppressionProbe() {
   return <span data-testid="pwa-suppressed">{String(useInstallPromptSuppressed())}</span>;
 }
 
+const created = (id: string) => json({ success: true, data: { id } }, 201);
+
+/** Ekran „Usługi”: zostawia tylko pierwszą pozycję listy z ceną i zapisuje. */
+async function addOneService(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByTestId("wizard-services-list");
+  for (const name of ["Manicure klasyczny", "Uzupełnienie żelu", "Pedicure hybrydowy"]) {
+    await user.click(screen.getByRole("checkbox", { name: SERVICES_SCREEN_COPY.rowSelect(name) }));
+  }
+  await user.type(screen.getByRole("textbox", { name: SERVICES_SCREEN_COPY.rowPrice("Manicure hybrydowy") }), "120,50");
+  await user.click(screen.getByRole("button", { name: SERVICES_SCREEN_COPY.submit(1) }));
+}
+
 describe("przebieg ekranów", () => {
-  it("„Dalej” po zapisie godzin → „Gotowe”: pełny pasek, link, bez ostrzeżenia; „Wstecz” wraca do godzin", async () => {
+  it("„Dalej” → „Usługi” → „Dodaj usługi” → „Gotowe”; „Wstecz” 4 → 3 → 2", async () => {
     vi.mocked(mutationFetch)
-      .mockResolvedValueOnce(json({ success: true, data: { id: "emp-new" } }, 201))
-      .mockResolvedValueOnce(json({ success: true, data: [] }));
+      .mockResolvedValueOnce(created("emp-new"))
+      .mockResolvedValueOnce(json({ success: true, data: [] }))
+      .mockResolvedValueOnce(created("svc-1"));
     const user = userEvent.setup();
     await renderStart("owner");
     await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
 
     await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.next }));
-
-    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toHaveFocus();
+    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
     expect(JSON.parse(String(vi.mocked(mutationFetch).mock.calls[0]?.[1]?.body))).toMatchObject({ salonId: "salon-1" });
+    expect(screen.getByText("Krok 3 z 3 · Usługi")).toBeInTheDocument();
+    expect(screen.queryByTestId("wizard-services-hours-missing")).toBeNull();
+
+    await addOneService(user);
+    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toHaveFocus();
+    expect(JSON.parse(String(vi.mocked(mutationFetch).mock.calls[2]?.[1]?.body))).toEqual({
+      salonId: "salon-1",
+      name: "Manicure hybrydowy",
+      basePrice: 120.5,
+      baseDuration: 60,
+    });
     expect(screen.getByText("Gotowe — wszystkie kroki za Tobą")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
     expect(await screen.findByLabelText(READY_SCREEN_COPY.linkLabel)).toHaveValue("https://app.example.com/s/studio-anny");
     expect(screen.queryByTestId("wizard-ready-hours-skipped")).toBeNull();
-    expect(screen.queryByRole("link", { name: HOURS_SCREEN_COPY.changeSalonData })).toBeNull();
+    expect(window.location.search).toBe("?krok=gotowe");
+
+    await user.click(screen.getByRole("button", { name: "Wstecz" }));
+    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
+    expect(window.location.search).toBe("");
 
     await user.click(screen.getByRole("button", { name: "Wstecz" }));
     expect(await screen.findByRole("heading", { name: HOURS_SCREEN_COPY.title })).toHaveFocus();
     expect(screen.getByText("Krok 2 z 3 · Godziny")).toBeInTheDocument();
   });
 
-  it("„Ustawię później” → „Gotowe” z ostrzeżeniem 4.8; „Ustaw godziny” wraca do godzin", async () => {
+  it("„Ustawię później” → „Usługi” z 3.12; „Ustaw godziny” wraca; „Gotowe” z ostrzeżeniem 4.8", async () => {
+    vi.mocked(mutationFetch).mockResolvedValueOnce(created("svc-1"));
     const user = userEvent.setup();
     await renderStart("owner");
     await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
 
     await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.skip }));
+    expect(await screen.findByTestId("wizard-services-hours-missing")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: SERVICES_SCREEN_COPY.setHours }));
+    expect(await screen.findByRole("heading", { name: HOURS_SCREEN_COPY.title })).toBeInTheDocument();
+
+    await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
+    await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.skip }));
+    await addOneService(user);
     expect(await screen.findByTestId("wizard-ready-hours-skipped")).toHaveTextContent(
       READY_SCREEN_COPY.hoursSkipped("nails")
     );
-    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(mutationFetch).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: READY_SCREEN_COPY.setHours }));
     expect(await screen.findByRole("heading", { name: HOURS_SCREEN_COPY.title })).toBeInTheDocument();
   });
 
-  it("„Przejdź do panelu” na „Gotowe” wychodzi z ciasteczkiem pominięcia (salon bez usług)", async () => {
+  it("salon z usługą bez godzin: „Gotowe” → „Ustaw godziny” → zapis godzin → „Usługi” → „Dalej” bez dopisywania", async () => {
+    window.history.replaceState(null, "", "/dashboard/start?krok=gotowe");
+    stubSalon({ services: [[{ id: "s1", name: "Konsultacja" }]] });
+    vi.mocked(mutationFetch)
+      .mockResolvedValueOnce(created("emp-new"))
+      .mockResolvedValueOnce(json({ success: true, data: [] }));
     const user = userEvent.setup();
     await renderStart("owner");
+
+    expect(await screen.findByTestId("wizard-ready-hours-skipped")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: READY_SCREEN_COPY.setHours }));
     await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
-    await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.skip }));
+    await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.next }));
+
+    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
+    await screen.findByTestId("wizard-services-list");
+    expect(screen.queryByTestId("wizard-services-hours-missing")).toBeNull();
+    const next = screen.getByRole("button", { name: SERVICES_SCREEN_COPY.next });
+    await user.click(next);
+
+    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toHaveFocus();
+    expect(screen.queryByTestId("wizard-ready-hours-skipped")).toBeNull();
+    expect(mutationFetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(mutationFetch).mock.calls.map(([url]) => url)).not.toContain("/api/services");
+  });
+
+  it("„Przejdź do panelu” na „Gotowe” wychodzi z ciasteczkiem pominięcia", async () => {
+    stubSalon({ employees: [PROVIDER], schedule: WEEKDAY, services: [[{ id: "s1", name: "Manicure" }]] });
+    const user = userEvent.setup();
+    await renderStart("owner");
     await user.click(await screen.findByRole("button", { name: READY_SCREEN_COPY.goToPanel }));
     expect(mocks.exitWizardToPanel).toHaveBeenCalledTimes(1);
   });
 
-  it("dymek instalacji aplikacji wyciszony, dopóki kreator jest na ekranie (K-PWA)", async () => {
+  it("dymek instalacji aplikacji wyciszony, dopóki kreator jest na ekranie", async () => {
     const element = (await WizardStartPage()) as ReactElement;
     const { unmount } = render(
       <RoleProvider role="owner">

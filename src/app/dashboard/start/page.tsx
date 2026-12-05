@@ -8,8 +8,8 @@ import { getSalonContext } from "@/lib/salon-context";
 import { salonReadOnlyMessage } from "@/lib/salon-read-only";
 
 /**
- * `/dashboard/start` — kreator zakładania salonu 4.0 (spec 1.1, ekrany 2
- * i 4; ekran 3 w PR-2). Flaga `ONBOARDING_WIZARD` wyłączona → `/dashboard`. Konto bez
+ * `/dashboard/start` — kreator zakładania salonu 4.0 (spec 1.1, ekrany
+ * 2–4). Flaga `ONBOARDING_WIZARD` wyłączona → `/dashboard`. Konto bez
  * salonu → `/dashboard` (layout pokazuje tam ekran 1). Tylko właściciel
  * (`RoleGate`); pracownik i recepcja widzą kartę braku uprawnień. Salon demo
  * i salon tylko do odczytu: komunikat zamiast formularzy. Powłoka bez paska

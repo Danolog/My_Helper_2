@@ -1,20 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { WizardHoursScreen } from "@/components/onboarding/wizard-hours-screen";
 import { WizardProgress } from "@/components/onboarding/wizard-progress";
 import { WizardReadyScreen } from "@/components/onboarding/wizard-ready-screen";
+import { WizardServicesScreen } from "@/components/onboarding/wizard-services-screen";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useSession } from "@/lib/auth-client";
+import { readReadyMarker, writeReadyMarker } from "@/lib/onboarding/wizard-client";
 import {
   HOURS_SCREEN_COPY,
   WIZARD_DEMO_MESSAGE,
   WIZARD_HEADER,
   WIZARD_GO_TO_PANEL,
   WIZARD_GO_TO_SUBSCRIPTION,
-  type WizardStep,
+  WIZARD_LOADING,
 } from "@/lib/onboarding/wizard-copy";
+import { loadWizardStartFacts, wizardStartStep, type WizardShellStep } from "@/lib/onboarding/wizard-start-step";
 import { useSuppressInstallPrompt } from "@/lib/pwa/install-prompt-visibility";
 
 export type WizardStartView =
@@ -22,18 +27,17 @@ export type WizardStartView =
   | { kind: "demo" }
   | { kind: "readOnly"; message: string };
 
-/** Ekrany kreatora w tej powłoce. Ekran 3 („Usługi”) dochodzi w PR-2. */
-type ShellStep = Extract<WizardStep, 2 | 4>;
-
 /**
  * Powłoka `/dashboard/start`. Kolumna maks. 480 px, bez paska bocznego
  * i dolnej nawigacji panelu (D3, `DashboardChrome`), bez dymka instalacji
- * aplikacji (K-PWA).
+ * aplikacji.
  *
- * - `steps`: ekran 2 („Godziny”), po zapisie albo „Ustawię później” ekran 4
- *   („Gotowe”). Do czasu ekranu 3 (PR-2) ekran 2 prowadzi wprost do 4,
- *   a „Wstecz” na ekranie 4 wraca do 2. Kroki w stanie powłoki (jeden adres);
- *   po odświeżeniu kreator zaczyna od ekranu 2 z zapisanym grafikiem;
+ * - `steps`: ekran 2 („Godziny”) → 3 („Usługi”) → 4 („Gotowe”); „Wstecz”
+ *   3 → 2 i 4 → 3. Kroki w stanie powłoki (jeden adres). Ekran startowy
+ *   liczony z danych API przy wejściu (`wizardStartStep`): brak grafiku →
+ *   2, brak usług → 3, reszta → 4; odświeżenie na „Gotowe” zostaje na
+ *   „Gotowe” (znacznik `?krok=gotowe`). Błąd odczytu → ekran 2 (sam pokaże
+ *   swój błąd wczytania);
  * - `demo`: komunikat salonu demonstracyjnego i link do panelu;
  * - `readOnly`: komunikat trybu tylko do odczytu, bez formularzy.
  */
@@ -57,17 +61,51 @@ export function WizardStartShell({ view }: { view: WizardStartView }) {
 }
 
 function WizardSteps({ salonId }: { salonId: string }) {
-  const [step, setStep] = useState<ShellStep>(2);
-  const [hoursSkipped, setHoursSkipped] = useState(false);
+  const { data: session, isPending } = useSession();
+  const accountUserId = session?.user?.id ?? null;
+  const [step, setStep] = useState<WizardShellStep | null>(null);
+  // Salon ma grafik (z odczytu przy wejściu albo po zapisie ekranu 2).
+  const [hasSchedule, setHasSchedule] = useState(false);
   // Po przejściu między ekranami fokus idzie na tytuł nowego ekranu (nie przy pierwszym wejściu).
   const [moved, setMoved] = useState(false);
   useSuppressInstallPrompt();
 
-  const goTo = (next: ShellStep) => {
+  useEffect(() => {
+    // Ekran startowy liczony raz, przy wejściu (dalej kroki prowadzi powłoka).
+    if (isPending || step !== null) return undefined;
+    const controller = new AbortController();
+    loadWizardStartFacts(accountUserId, controller.signal)
+      .then((facts) => {
+        setHasSchedule(facts.hasSchedule);
+        setStep(wizardStartStep(facts, readReadyMarker()));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStep(2);
+      });
+    return () => controller.abort();
+  }, [isPending, accountUserId, step]);
+
+  useEffect(() => {
+    if (step !== null) writeReadyMarker(step === 4);
+  }, [step]);
+
+  const goTo = (next: WizardShellStep) => {
     setStep(next);
     setMoved(true);
     if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
   };
+
+  if (step === null) {
+    return (
+      <div className="mx-auto w-full max-w-120 space-y-4 px-4 py-8" aria-busy="true" data-testid="wizard-start-loading">
+        <p className="sr-only" role="status">
+          {WIZARD_LOADING}
+        </p>
+        <Skeleton className="h-6 w-1/2 rounded-md" />
+        <Skeleton className="h-80 w-full rounded-lg" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-120 flex-col" data-testid="wizard-start">
@@ -80,29 +118,37 @@ function WizardSteps({ salonId }: { salonId: string }) {
             {HOURS_SCREEN_COPY.changeSalonData}
           </Link>
         ) : (
-          <Button type="button" variant="ghost" className="min-h-11 px-2" onClick={() => goTo(2)}>
+          <Button type="button" variant="ghost" className="min-h-11 px-2" onClick={() => goTo(step === 4 ? 3 : 2)}>
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             {WIZARD_HEADER.back}
           </Button>
         )}
         <WizardProgress step={step} />
       </header>
-      {step === 2 ? (
+      {step === 2 && (
         <WizardHoursScreen
           key="hours"
           salonId={salonId}
           focusHeading={moved}
           onSaved={() => {
-            setHoursSkipped(false);
-            goTo(4);
+            setHasSchedule(true);
+            goTo(3);
           }}
-          onSkipped={() => {
-            setHoursSkipped(true);
-            goTo(4);
-          }}
+          onSkipped={() => goTo(3)}
         />
-      ) : (
-        <WizardReadyScreen key="ready" hoursSkipped={hoursSkipped} focusHeading={moved} onSetHours={() => goTo(2)} />
+      )}
+      {step === 3 && (
+        <WizardServicesScreen
+          key="services"
+          salonId={salonId}
+          hoursMissing={!hasSchedule}
+          focusHeading={moved}
+          onSaved={() => goTo(4)}
+          onSetHours={() => goTo(2)}
+        />
+      )}
+      {step === 4 && (
+        <WizardReadyScreen key="ready" hoursSkipped={!hasSchedule} focusHeading={moved} onSetHours={() => goTo(2)} />
       )}
     </div>
   );
