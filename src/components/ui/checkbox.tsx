@@ -31,7 +31,9 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
         />
         <div
           className={cn(
-            "h-4 w-4 shrink-0 rounded-sm border border-primary shadow peer-focus-visible:outline-none peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:bg-primary peer-checked:text-primary-foreground flex items-center justify-center",
+            // Promień 4 px niezależny od tokenu motywu (recenzja Mili N7): przy
+            // --radius 1rem rounded-sm dawał kółko, mylone z polem opcji.
+            "h-4 w-4 shrink-0 rounded-[4px] border border-primary shadow peer-focus-visible:outline-none peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:bg-primary peer-checked:text-primary-foreground flex items-center justify-center",
             className
           )}
         >

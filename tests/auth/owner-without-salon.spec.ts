@@ -7,9 +7,11 @@ import { TEST_PHONE } from '../../src/lib/test-phone';
  * Konto bez salonu w panelu: ekran 1 kreatora 4.0 („Załóżmy Twój salon”)
  * zamiast przekierowania. Flaga ONBOARDING_WIZARD w CI włączona (krok E2E
  * w quality-gate.yml): po założeniu salonu twarde przejście
- * (window.location.replace) do kreatora /dashboard/start. „Przejdę do panelu”
- * ustawia ciasteczko pominięcia i prowadzi na „Dziś”, a „Dziś” nie odsyła
- * już do kreatora (salon nadal bez usług).
+ * (window.location.replace) do kreatora /dashboard/start: ekran „Godziny”
+ * zapisuje wykonawcę i tydzień (POST /api/employees, POST /api/work-schedules),
+ * ekran „Gotowe” pokazuje link do rezerwacji. „Przejdź do panelu” ustawia
+ * ciasteczko pominięcia i prowadzi na „Dziś”, a „Dziś” nie odsyła już do
+ * kreatora (salon nadal bez usług).
  *
  * Tak wygląda właściciel po potwierdzeniu e-maila: konto istnieje, sesja jest,
  * salonu nie ma (rejestracja zakłada samo konto, salon powstaje dopiero w panelu). Wcześniej layout
@@ -96,7 +98,7 @@ test.describe('Panel: konto bez salonu', () => {
       // dopiero po kroku 3). Wtedy kroków 2–3 nie da się powtórzyć — sprawdzamy
       // tylko stan końcowy (krok 4): panel zamiast zakładania salonu.
       if (signUp.status() !== 200) {
-        await page.goto(LAST_PANEL_PATH, { waitUntil: 'domcontentloaded' });
+        await page.goto(LAST_PANEL_PATH, { waitUntil: 'load' });
         await expect(sidebar.or(createHeading).first()).toBeVisible({ timeout: 15000 });
         if (await sidebar.isVisible()) {
           await expect(createHeading).toHaveCount(0);
@@ -108,7 +110,7 @@ test.describe('Panel: konto bez salonu', () => {
 
       // 2. /dashboard i dowolna podstrona: tylko zakładanie salonu, bez przekierowania.
       for (const path of PANEL_PATHS) {
-        await page.goto(path, { waitUntil: 'domcontentloaded' });
+        await page.goto(path, { waitUntil: 'load' });
         await expect(page).toHaveURL(pathRegExp(path));
         await expect(createHeading).toBeVisible({ timeout: 15000 });
         await expect(sidebar).toHaveCount(0);
@@ -137,20 +139,56 @@ test.describe('Panel: konto bez salonu', () => {
       await expect(sidebar).toHaveCount(0);
       await expect(createHeading).toHaveCount(0);
 
-      // 5. „Przejdę do panelu” → „Dziś” z panelem; kreator nie wraca ani od
-      //    razu, ani po ponownym wejściu na /dashboard (ciasteczko pominięcia).
-      //    Klik ponawiany: przed hydratacją przycisk nie ma obsługi.
-      const exitButton = page.getByRole('button', { name: 'Przejdę do panelu' });
+      // 5. Godziny: tydzień pojawia się po wczytaniu pracowników (po hydratacji).
+      //    Sobota do 15:00, „Dalej” zapisuje wykonawcę i grafik.
+      await expect(page.getByText('Krok 2 z 3 · Godziny')).toBeVisible();
+      const saturdayTo = page.getByRole('combobox', { name: 'Sobota, do' });
+      await expect(saturdayTo).toHaveValue('14:00', { timeout: 15000 });
       await expect(async () => {
-        await exitButton.click({ timeout: 2000 });
-        await expect(page).toHaveURL(pathRegExp('/dashboard'), { timeout: 2000 });
+        await saturdayTo.selectOption('15:00');
+        await expect(saturdayTo).toHaveValue('15:00', { timeout: 1000 });
       }).toPass({ timeout: 15000 });
+
+      const employeeResponse = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/employees'
+      );
+      const scheduleResponse = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/work-schedules'
+      );
+      await page.getByRole('button', { name: 'Dalej' }).click();
+      expect((await employeeResponse).status(), 'wykonawca z kreatora').toBe(201);
+      const schedule = await scheduleResponse;
+      expect(schedule.status(), 'grafik z kreatora').toBe(200);
+      const scheduleBody = schedule.request().postDataJSON() as {
+        schedules: Array<{ dayOfWeek: number; endTime: string; isDayOff: boolean }>;
+      };
+      expect(scheduleBody.schedules).toHaveLength(7);
+      expect(scheduleBody.schedules.find((d) => d.dayOfWeek === 6)).toMatchObject({ endTime: '15:00', isDayOff: false });
+
+      // 6. Gotowe: link do rezerwacji, „Kopiuj link” (schowek albo podpowiedź
+      //    ręcznego kopiowania — zależnie od uprawnień przeglądarki).
+      await expect(page.getByRole('heading', { name: 'Twój salon jest gotowy na rezerwacje' })).toBeVisible({
+        timeout: 15000,
+      });
+      await expect(page.getByLabel('Twój link do rezerwacji')).toHaveValue(/\/s\/[^/]+$/, { timeout: 15000 });
+      await expect(page.getByTestId('wizard-ready-hours-skipped')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Kopiuj link' }).click();
+      await expect(
+        page.getByRole('button', { name: 'Skopiowano ✓' }).or(page.getByText(/Zaznacz link i skopiuj/))
+      ).toBeVisible();
+      await expect(page.getByTestId('pwa-install-prompt')).toHaveCount(0);
+
+      // 7. „Przejdź do panelu” → „Dziś” z panelem; kreator nie wraca ani od
+      //    razu, ani po ponownym wejściu na /dashboard (ciasteczko pominięcia).
+      const exitButton = page.getByRole('button', { name: 'Przejdź do panelu' });
+      await exitButton.click();
+      await expect(page).toHaveURL(pathRegExp('/dashboard'), { timeout: 15000 });
       await expect(sidebar).toBeVisible({ timeout: 30000 });
       await expect(wizard).toHaveCount(0);
       await expect(createHeading).toHaveCount(0);
       await expect(clientLink).toHaveCount(0);
 
-      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await page.goto('/dashboard', { waitUntil: 'load' });
       await expect(page).toHaveURL(pathRegExp('/dashboard'));
       await expect(sidebar).toBeVisible({ timeout: 15000 });
       await expect(wizard).toHaveCount(0);
@@ -170,7 +208,7 @@ test.describe('Panel: konto bez salonu', () => {
       });
       expect(signUp.status(), 'rejestracja konta testu').toBe(200);
 
-      await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+      await page.goto('/dashboard', { waitUntil: 'load' });
       await expect(page.getByRole('heading', { name: 'Załóżmy Twój salon' })).toBeVisible({ timeout: 15000 });
 
       const createButton = page.getByRole('button', { name: 'Zakładam salon' });

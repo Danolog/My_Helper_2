@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  installPromptPlacement,
+  isInstallPromptHiddenPath,
+  useInstallPromptSuppressed,
+} from "@/lib/pwa/install-prompt-visibility";
+import { cn } from "@/lib/utils";
 
 /** localStorage key used to persist the user's dismissal timestamp. */
 const DISMISS_KEY = "pwa-install-dismissed";
@@ -51,9 +58,16 @@ function wasDismissedRecently(): boolean {
  * The banner is suppressed when:
  * - the app is already running in standalone / installed mode,
  * - the user dismissed it within the last 7 days, or
- * - the browser does not fire `beforeinstallprompt` (Safari, Firefox).
+ * - the browser does not fire `beforeinstallprompt` (Safari, Firefox), or
+ * - the page is the setup wizard, login/registration, or a screen that
+ *   suppresses it (`install-prompt-visibility.ts`); the deferred prompt is
+ *   kept, so the banner can appear later on another page.
+ *
+ * In the dashboard it sits above the mobile bottom navigation.
  */
 export function InstallPrompt() {
+  const pathname = usePathname();
+  const suppressed = useInstallPromptSuppressed();
   const deferredPrompt = useRef<BeforeInstallPromptEvent | null>(null);
   const [visible, setVisible] = useState(false);
 
@@ -98,10 +112,13 @@ export function InstallPrompt() {
     setVisible(false);
   };
 
-  if (!visible) return null;
+  if (!visible || suppressed || isInstallPromptHiddenPath(pathname)) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md">
+    <div
+      className={cn("fixed left-4 right-4 z-50 mx-auto max-w-md", installPromptPlacement(pathname))}
+      data-testid="pwa-install-prompt"
+    >
       <div className="bg-background border shadow-lg rounded-lg p-4">
         <div className="flex items-start gap-3">
           <div className="flex-1">

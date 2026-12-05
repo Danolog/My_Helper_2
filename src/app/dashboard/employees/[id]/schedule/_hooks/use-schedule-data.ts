@@ -4,23 +4,10 @@ import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import { DAY_NAMES, DEFAULT_SCHEDULE, type DaySchedule } from "@/lib/work-schedule-defaults";
 
-export const DAY_NAMES = [
-  "Niedziela",
-  "Poniedziałek",
-  "Wtorek",
-  "Środa",
-  "Czwartek",
-  "Piątek",
-  "Sobota",
-];
-
-export interface DaySchedule {
-  dayOfWeek: number;
-  startTime: string;
-  endTime: string;
-  isDayOff: boolean;
-}
+// Nazwy dni, typ dnia i domyślny tydzień: wspólny moduł z kreatorem (jedna kopia).
+export { DAY_NAMES, DEFAULT_SCHEDULE, type DaySchedule };
 
 export interface Employee {
   id: string;
@@ -39,16 +26,6 @@ export interface TimeBlock {
   reason: string | null;
   createdAt: string;
 }
-
-export const DEFAULT_SCHEDULE: DaySchedule[] = [
-  { dayOfWeek: 0, startTime: "09:00", endTime: "17:00", isDayOff: true },
-  { dayOfWeek: 1, startTime: "09:00", endTime: "17:00", isDayOff: false },
-  { dayOfWeek: 2, startTime: "09:00", endTime: "17:00", isDayOff: false },
-  { dayOfWeek: 3, startTime: "09:00", endTime: "17:00", isDayOff: false },
-  { dayOfWeek: 4, startTime: "09:00", endTime: "17:00", isDayOff: false },
-  { dayOfWeek: 5, startTime: "09:00", endTime: "17:00", isDayOff: false },
-  { dayOfWeek: 6, startTime: "09:00", endTime: "14:00", isDayOff: false },
-];
 
 export const BLOCK_TYPE_LABELS: Record<string, string> = {
   vacation: "Urlop",

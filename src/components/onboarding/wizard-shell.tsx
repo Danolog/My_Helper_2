@@ -1,60 +1,39 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { WizardHoursScreen } from "@/components/onboarding/wizard-hours-screen";
+import { WizardProgress } from "@/components/onboarding/wizard-progress";
+import { WizardReadyScreen } from "@/components/onboarding/wizard-ready-screen";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { exitWizardToPanel } from "@/lib/onboarding/wizard-client";
 import {
   HOURS_SCREEN_COPY,
   WIZARD_DEMO_MESSAGE,
+  WIZARD_HEADER,
   WIZARD_GO_TO_PANEL,
   WIZARD_GO_TO_SUBSCRIPTION,
-  WIZARD_STEP_COUNT,
-  wizardProgressLabel,
   type WizardStep,
 } from "@/lib/onboarding/wizard-copy";
-import { cn } from "@/lib/utils";
-
-/**
- * Pasek postępu kreatora (P1, Z4): „Krok X z 3”, ekran 4 — pełny pasek
- * z „Gotowe — wszystkie kroki za Tobą”. `role="progressbar"` z tekstem.
- */
-export function WizardProgress({ step, className }: { step: WizardStep; className?: string }) {
-  const done = Math.min(step, WIZARD_STEP_COUNT);
-  const label = wizardProgressLabel(step);
-  return (
-    <div className={cn("space-y-1.5", className)}>
-      <p className="text-sm font-medium text-muted-foreground">{label}</p>
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={WIZARD_STEP_COUNT}
-        aria-valuenow={done}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-      >
-        <div
-          className="h-full rounded-full bg-primary"
-          // Szerokość zależy od kroku (wartość dynamiczna — jedyny styl w linii).
-          style={{ width: `${(step === 4 ? WIZARD_STEP_COUNT : step) * (100 / WIZARD_STEP_COUNT)}%` }}
-        />
-      </div>
-    </div>
-  );
-}
+import { useSuppressInstallPrompt } from "@/lib/pwa/install-prompt-visibility";
 
 export type WizardStartView =
-  | { kind: "steps"; step: Exclude<WizardStep, 1> }
+  | { kind: "steps"; salonId: string }
   | { kind: "demo" }
   | { kind: "readOnly"; message: string };
 
+/** Ekrany kreatora w tej powłoce. Ekran 3 („Usługi”) dochodzi w PR-2. */
+type ShellStep = Extract<WizardStep, 2 | 4>;
+
 /**
- * Powłoka `/dashboard/start` (PR-1a: szkielet). Kolumna maks. 480 px, bez
- * paska bocznego i dolnej nawigacji panelu (D3, `DashboardChrome`).
+ * Powłoka `/dashboard/start`. Kolumna maks. 480 px, bez paska bocznego
+ * i dolnej nawigacji panelu (D3, `DashboardChrome`), bez dymka instalacji
+ * aplikacji (K-PWA).
  *
- * - `steps`: pasek postępu i szkielet kroku (treść ekranów 2–4 w PR-1b
- *   i PR-2) oraz wyjście „Przejdę do panelu” (ciasteczko `mh_wizard_skip`,
- *   bez niego „Dziś” odesłałby tu z powrotem);
+ * - `steps`: ekran 2 („Godziny”), po zapisie albo „Ustawię później” ekran 4
+ *   („Gotowe”). Do czasu ekranu 3 (PR-2) ekran 2 prowadzi wprost do 4,
+ *   a „Wstecz” na ekranie 4 wraca do 2. Kroki w stanie powłoki (jeden adres);
+ *   po odświeżeniu kreator zaczyna od ekranu 2 z zapisanym grafikiem;
  * - `demo`: komunikat salonu demonstracyjnego i link do panelu;
  * - `readOnly`: komunikat trybu tylko do odczytu, bez formularzy.
  */
@@ -74,30 +53,57 @@ export function WizardStartShell({ view }: { view: WizardStartView }) {
     );
   }
 
+  return <WizardSteps salonId={view.salonId} />;
+}
+
+function WizardSteps({ salonId }: { salonId: string }) {
+  const [step, setStep] = useState<ShellStep>(2);
+  const [hoursSkipped, setHoursSkipped] = useState(false);
+  // Po przejściu między ekranami fokus idzie na tytuł nowego ekranu (nie przy pierwszym wejściu).
+  const [moved, setMoved] = useState(false);
+  useSuppressInstallPrompt();
+
+  const goTo = (next: ShellStep) => {
+    setStep(next);
+    setMoved(true);
+    if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
+  };
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-120 flex-col" data-testid="wizard-start">
       <header className="space-y-3 px-4 pt-4">
-        {view.step === 2 && (
+        {step === 2 ? (
           <Link
             href="/dashboard/settings/salon"
             className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {HOURS_SCREEN_COPY.changeSalonData}
           </Link>
+        ) : (
+          <Button type="button" variant="ghost" className="min-h-11 px-2" onClick={() => goTo(2)}>
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            {WIZARD_HEADER.back}
+          </Button>
         )}
-        <WizardProgress step={view.step} />
+        <WizardProgress step={step} />
       </header>
-      <div className="flex-1 space-y-4 px-4 py-6" aria-busy="true">
-        {view.step === 2 && <h1 className="text-2xl font-semibold">{HOURS_SCREEN_COPY.title}</h1>}
-        {/* Szkielet kroku (makieta: „Ładowanie kroku”); treść w PR-1b. */}
-        <Skeleton className="h-12 w-full rounded-lg" />
-        <Skeleton className="h-56 w-full rounded-lg" />
-      </div>
-      <div className="sticky bottom-0 border-t bg-background px-4 py-3">
-        <Button type="button" variant="ghost" size="lg" className="w-full" onClick={() => exitWizardToPanel()}>
-          {HOURS_SCREEN_COPY.exitToPanel}
-        </Button>
-      </div>
+      {step === 2 ? (
+        <WizardHoursScreen
+          key="hours"
+          salonId={salonId}
+          focusHeading={moved}
+          onSaved={() => {
+            setHoursSkipped(false);
+            goTo(4);
+          }}
+          onSkipped={() => {
+            setHoursSkipped(true);
+            goTo(4);
+          }}
+        />
+      ) : (
+        <WizardReadyScreen key="ready" hoursSkipped={hoursSkipped} focusHeading={moved} onSetHours={() => goTo(2)} />
+      )}
     </div>
   );
 }

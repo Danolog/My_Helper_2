@@ -21,6 +21,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SalonSetupScreen } from "@/components/onboarding/salon-setup-screen";
+import { useInstallPromptSuppressed } from "@/lib/pwa/install-prompt-visibility";
 import { mutationFetch } from "@/lib/api-client";
 import { BETA_INVITE_ONLY_CODE, BETA_INVITE_ONLY_MESSAGE } from "@/lib/beta-access";
 import {
@@ -290,6 +291,23 @@ describe("Z1: przycisk zawsze aktywny, błędy po kliknięciu", () => {
     expect(phone()).toHaveFocus();
   });
 
+  it("N1: komunikaty przy polach bez role=alert (licznik w role=status wystarcza)", async () => {
+    const { user, submit } = setup();
+    await user.click(submit());
+    expect(screen.getByText(SALON_NAME_INVALID_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("N2: brak branży — aria-invalid na grupie, nie na polach opcji", async () => {
+    const { user, submit } = setup();
+    await user.click(submit());
+    const group = screen.getByRole("radiogroup", { name: SETUP_SCREEN_COPY.industryLegend });
+    expect(group).toHaveAttribute("aria-invalid", "true");
+    for (const radio of within(group).getAllByRole("radio")) expect(radio).not.toHaveAttribute("aria-invalid");
+    await user.click(screen.getByRole("radio", { name: /^Paznokcie/ }));
+    expect(group).not.toHaveAttribute("aria-invalid");
+  });
+
   it("błąd znika po poprawieniu pola, licznik też", async () => {
     const { user, submit, name } = setup();
     await user.click(submit());
@@ -532,5 +550,45 @@ describe("akceptacja regulaminu i umowy powierzenia", () => {
 
     expect(await screen.findByText(LEGAL_ACCEPTANCE_REQUIRED_MESSAGE)).toBeInTheDocument();
     expect(replaceLocation).not.toHaveBeenCalled();
+  });
+});
+
+describe("recenzja Mili PR #712: N3, N4, K-PWA", () => {
+  it("N4: link „Jestem klientem” w treści nad stopką, gdy layout poda adres portalu", () => {
+    setup({ clientPortalHref: "/appointments" });
+    const link = screen.getByRole("link", { name: SETUP_SCREEN_COPY.clientPortalLink });
+    expect(link).toHaveAttribute("href", "/appointments");
+    expect(link).toHaveClass("min-h-11");
+    const submitButton = screen.getByRole("button", SUBMIT);
+    expect(link.compareDocumentPosition(submitButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("N4: bez adresu portalu (wejście z „Dziś”) — bez linku", () => {
+    setup();
+    expect(screen.queryByRole("link", { name: SETUP_SCREEN_COPY.clientPortalLink })).toBeNull();
+  });
+
+  it("N3: scroll-padding-bottom dokumentu ustawiony na czas ekranu, potem przywrócony", () => {
+    document.documentElement.style.scrollPaddingBottom = "";
+    const { unmount } = render(<SalonSetupScreen wizardOn={false} legalForm={null} />);
+    expect(document.documentElement.style.scrollPaddingBottom).toMatch(/^\d+px$/);
+    unmount();
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("");
+  });
+
+  it("K-PWA: dymek instalacji wyciszony, dopóki ekran 1 jest na ekranie", () => {
+    function Probe() {
+      return <span data-testid="pwa-suppressed">{String(useInstallPromptSuppressed())}</span>;
+    }
+    const { unmount } = render(
+      <>
+        <SalonSetupScreen wizardOn={false} legalForm={null} />
+        <Probe />
+      </>
+    );
+    expect(screen.getByTestId("pwa-suppressed")).toHaveTextContent("true");
+    unmount();
+    render(<Probe />);
+    expect(screen.getByTestId("pwa-suppressed")).toHaveTextContent("false");
   });
 });
