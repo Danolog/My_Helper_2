@@ -328,6 +328,7 @@ test.describe('Panel: konto bez salonu', () => {
         // (ustawia ciasteczko csrf-token), potem token w nagłówku.
         await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
         const csrfToken = (await page.context().cookies()).find((c) => c.name === 'csrf-token')?.value ?? '';
+        expect(csrfToken, 'ciasteczko csrf-token po wejściu na panel').not.toBe('');
         const update = await page.request.put(`/api/salons/${salon.id}`, {
           data: { name: salon.name, industryType: null },
           headers: { Origin: origin, 'x-csrf-token': decodeURIComponent(csrfToken) },
