@@ -30,6 +30,9 @@ const IMPORT_URL = '/api/clients/import';
 const HISTORY_URL = '/api/clients/imports';
 const DAILY_IMPORT_LIMIT = 10; // IMPORT_LIMITS.dailyImports (src/lib/client-import/normalize.ts)
 const MIN_TARGET_PX = 44;
+/** MOVING_PERIOD_DAYS (src/components/dashboard/dashboard-moving-card.tsx): dni kafelka „Przeprowadzka” od założenia salonu. */
+const MOVING_PERIOD_DAYS = 14;
+const INVITE_ANCHOR = '#zaproszenia';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 /** Wartości kolumny „Alergie” — nie mogą pojawić się na ekranie w żadnym kroku. */
 const ALLERGY_VALUES = ['lateks', 'orzechy'];
@@ -265,5 +268,37 @@ test.describe('Import klientek na telefonie (375 px)', () => {
     await expect(page.getByTestId('booking-link-qr')).toHaveCount(1);
     await expectNoHorizontalScroll(page, 'strona (zaproszenia po otwarciu)');
     await expectNoSeriousA11yViolations(page, 'strona (zaproszenia po otwarciu)', ['[data-testid="import-invite-later"]']);
+  });
+
+  // Bez importu: kafelek „Przeprowadzka” na „Dziś” → krok „Zaproś klientki” → strona importu z otwartą sekcją.
+  test('„Dziś” → „Zaproś klientki” w kafelku Przeprowadzka → otwarta sekcja zaproszeń', { tag: '@smoke' }, async ({ page }) => {
+    // Kafelek jest tylko przez MOVING_PERIOD_DAYS dni od założenia salonu. Seed tworzy salon bez created_at
+    // (domyślnie chwila wstawienia), a przy kolejnym seedzie go nie zmienia. W CI każdy job ma świeżą bazę
+    // (usługa postgres w quality-gate.yml), więc salon ma kilka minut. Lokalna baza bywa starsza — wtedy pomijamy.
+    const mine = await page.request.get('/api/salons/mine');
+    expect(mine.status()).toBe(200);
+    const createdAt = ((await mine.json()) as { salon: { createdAt?: string | null } }).salon.createdAt ?? null;
+    expect(createdAt, 'GET /api/salons/mine bez createdAt — kafelek nie ma z czego liczyć okresu').toBeTruthy();
+    const ageDays = (Date.now() - Date.parse(createdAt!)) / 86_400_000;
+    if (ageDays >= MOVING_PERIOD_DAYS) {
+      test.skip(!process.env.CI, `salon seeda ma ${Math.floor(ageDays)} dni (lokalna baza), kafelek jest tylko przez ${MOVING_PERIOD_DAYS} dni`);
+      throw new Error(`salon seeda w CI ma ${Math.floor(ageDays)} dni — baza miała być świeża`);
+    }
+
+    await page.goto('/dashboard', { waitUntil: 'load' });
+    const card = page.getByTestId('dashboard-moving-card');
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const inviteStep = card.getByRole('link', { name: 'Zaproś klientki' });
+    await expectTouchTarget(inviteStep, 'Zaproś klientki (kafelek Przeprowadzka)');
+    await inviteStep.tap();
+
+    await expect(page).toHaveURL((url) => url.pathname === IMPORT_PAGE && url.hash === INVITE_ANCHOR);
+    const later = page.getByTestId('import-invite-later');
+    await expect(later).toHaveAttribute('open', '', { timeout: 15000 });
+    await expect(later.getByTestId('import-invite')).toBeVisible();
+    await expect(later.getByTestId('booking-link-qr')).toBeVisible();
+    await expect(page.getByTestId('booking-link-qr')).toHaveCount(1);
+    await expectNoHorizontalScroll(page, 'strona (zaproszenia z kafelka)');
+    await expectNoSeriousA11yViolations(page, 'strona (zaproszenia z kafelka)', ['[data-testid="import-invite-later"]']);
   });
 });

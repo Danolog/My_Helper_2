@@ -19,6 +19,7 @@ import { logger } from "@/lib/logger";
 import { PUBLIC_LINK_UNAVAILABLE_MESSAGE } from "@/lib/public-app-origin";
 import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
 import { salonShortUrl } from "@/lib/salon-slug";
+import { INVITE_CARD_PDF_ERROR, INVITE_CARD_PDF_HINT, INVITE_CARD_PDF_LABEL } from "@/lib/client-import/invite-texts";
 
 /**
  * Sekcja „Zaproś klientki” (spec PR-8 v2, 2.1, 3.1, 6.2): link i kod QR,
@@ -43,6 +44,12 @@ vi.mock("@/lib/logger", () => ({
 const subscription = { readOnly: false, loading: false };
 vi.mock("@/hooks/use-subscription", () => ({
   useSubscription: () => ({ readOnly: subscription.readOnly, loading: subscription.loading }),
+}));
+
+/** Generator kartek PDF ładowany dynamicznie po kliknięciu — tu atrapa (sam generator: invite-card-pdf.test.ts). */
+const downloadInviteCardsPdf = vi.fn();
+vi.mock("@/lib/client-import/invite-card-pdf", () => ({
+  downloadInviteCardsPdf: (...args: unknown[]) => downloadInviteCardsPdf(...args),
 }));
 
 const addDataSpy = vi.fn();
@@ -90,6 +97,8 @@ beforeEach(() => {
   writeText.mockReset();
   writeText.mockResolvedValue(undefined);
   addDataSpy.mockReset();
+  downloadInviteCardsPdf.mockReset();
+  downloadInviteCardsPdf.mockResolvedValue(true);
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
   for (const fn of Object.values(logger)) vi.mocked(fn as () => void).mockReset();
@@ -214,6 +223,7 @@ describe("ImportInviteKit — link, kod QR i bloki", () => {
       "import-invite-copy-privacy",
       "booking-link-qr-png",
       "booking-link-qr-svg",
+      "import-invite-card-pdf",
     ]) {
       expect(screen.getByTestId(id)).toHaveClass("min-h-11");
     }
@@ -319,10 +329,12 @@ describe("ImportInviteKit — kopiowanie", () => {
       "import-invite-copy-privacy",
       "booking-link-qr-png",
       "booking-link-qr-svg",
+      "import-invite-card-pdf",
     ]) {
       fireEvent.click(screen.getByTestId(id));
     }
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(downloadInviteCardsPdf).toHaveBeenCalledTimes(1));
     expect(calls()).toEqual([[SALON_MINE, "GET"]]);
     for (const fn of Object.values(logger)) expect(fn).not.toHaveBeenCalled();
   });
@@ -337,6 +349,7 @@ describe("ImportInviteKit — stany bez linku", () => {
       "import-invite-card",
       "import-invite-copy-post",
       "import-invite-copy-card",
+      "import-invite-card-pdf",
     ]) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
@@ -418,6 +431,7 @@ describe("ImportInviteKit — brak adresu publicznego (PR-8c)", () => {
       "import-invite-copy-post",
       "import-invite-copy-card",
       "import-invite-copy-privacy",
+      "import-invite-card-pdf",
     ]) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
@@ -497,5 +511,71 @@ describe("ImportInviteKit — stan planu jeszcze się ładuje (U-1)", () => {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
     expect(addDataSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("ImportInviteKit — kartki do druku (PDF, PR-8b)", () => {
+  it("przycisk w bloku kartki, z dopiskiem o czterech kartkach A4; generator dostaje tylko adres i slug", async () => {
+    await renderReady();
+    const button = screen.getByTestId("import-invite-card-pdf");
+    expect(button).toHaveTextContent(INVITE_CARD_PDF_LABEL);
+    expect(INVITE_CARD_PDF_LABEL).toBe("Pobierz kartki do druku (PDF)");
+    expect(screen.getByText(INVITE_CARD_PDF_HINT)).toBeInTheDocument();
+    expect(
+      screen.getByTestId("import-invite-card").compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      button.compareDocumentPosition(screen.getByTestId("import-invite-privacy")) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.click(button);
+    await waitFor(() => expect(downloadInviteCardsPdf).toHaveBeenCalledWith({ url: link(), slug: SLUG }));
+    expect(String(downloadInviteCardsPdf.mock.calls[0]![0].url)).not.toMatch(/[?#]/);
+  });
+
+  it("w trakcie przygotowania przycisk jest zablokowany; drugie kliknięcie nie robi drugiego pliku", async () => {
+    let finish: (value: boolean) => void = () => {};
+    downloadInviteCardsPdf.mockImplementation(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    await renderReady();
+    const button = screen.getByTestId("import-invite-card-pdf");
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    fireEvent.click(button);
+    await act(async () => finish(true));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(downloadInviteCardsPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it("nie udało się wczytać generatora: toast z błędem, przycisk znów aktywny", async () => {
+    downloadInviteCardsPdf.mockRejectedValue(new Error("chunk load failed"));
+    await renderReady();
+    const button = screen.getByTestId("import-invite-card-pdf");
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(INVITE_CARD_PDF_ERROR));
+    await waitFor(() => expect(button).toBeEnabled());
+  });
+
+  it("brak adresu publicznego: przycisku PDF nie ma", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    stubSalon(SLUG);
+    await renderKit();
+    await screen.findByTestId("import-invite-no-origin");
+    expect(screen.queryByTestId("import-invite-card-pdf")).not.toBeInTheDocument();
+    expect(screen.queryByText(INVITE_CARD_PDF_HINT)).not.toBeInTheDocument();
+  });
+
+  it("tryb tylko do odczytu: przycisku PDF nie ma (jak pobierania kodu QR)", async () => {
+    subscription.readOnly = true;
+    stubSalon(SLUG);
+    await renderKit();
+    await screen.findByTestId("import-invite-read-only");
+    expect(screen.queryByTestId("import-invite-card-pdf")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("booking-link-qr-png")).not.toBeInTheDocument();
+  });
+
+  it("salon bez sluga: przycisku PDF nie ma", async () => {
+    stubSalon(null);
+    await renderKit();
+    await screen.findByTestId("import-invite-no-slug");
+    expect(screen.queryByTestId("import-invite-card-pdf")).not.toBeInTheDocument();
   });
 });
