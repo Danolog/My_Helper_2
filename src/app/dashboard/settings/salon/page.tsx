@@ -18,6 +18,11 @@ import {
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import {
+  SALON_NAME_INVALID_MESSAGE,
+  SALON_NAME_MAX_LENGTH,
+  isValidSalonName,
+} from "@/lib/salon-name";
 
 interface SalonData {
   id: string;
@@ -76,8 +81,8 @@ export default function SalonSettingsPage() {
 
   const handleSave = async () => {
     if (!salon) return;
-    if (!name.trim()) {
-      toast.error("Nazwa salonu jest wymagana");
+    if (!isValidSalonName(name)) {
+      toast.error(SALON_NAME_INVALID_MESSAGE);
       return;
     }
 
@@ -99,7 +104,7 @@ export default function SalonSettingsPage() {
         toast.success("Dane salonu zapisane!");
         setSalon(data.data);
       } else {
-        toast.error(data.error || "Błąd zapisywania danych");
+        toast.error(data.details?.name ?? data.error ?? "Błąd zapisywania danych");
       }
     } catch {
       toast.error("Błąd zapisywania danych");
@@ -162,7 +167,7 @@ export default function SalonSettingsPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="np. Salon Piękności Anna"
-              maxLength={100}
+              maxLength={SALON_NAME_MAX_LENGTH}
             />
           </div>
 
