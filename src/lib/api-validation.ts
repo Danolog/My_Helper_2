@@ -17,6 +17,7 @@ import { bookingSourceField } from "@/lib/booking-source";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
+import { isValidRegistrationParam } from "@/lib/registration-params";
 import {
   SALON_ADDRESS_MAX_LENGTH,
   SALON_PHONE_INVALID_MESSAGE,
@@ -1312,6 +1313,34 @@ const blankToNull = (value: string | null | undefined): string | null => {
 
 export { SALON_ADDRESS_MAX_LENGTH, SALON_PHONE_INVALID_MESSAGE, SALON_PHONE_MAX_LENGTH };
 
+/**
+ * Jedna wartość źródła rejestracji (spec kreatora 1.1, 7.1, E1): wzór
+ * z `@/lib/registration-params`; wartość spoza wzoru odrzucona po cichu
+ * (`undefined`), nie 400.
+ */
+const registrationParamField = z
+  .unknown()
+  .transform((value) => (isValidRegistrationParam(value) ? value : undefined))
+  .optional();
+
+/**
+ * Pole `source` zakładania salonu: parametry z adresu i kod wpisany ręcznie.
+ * Odporne (E1): śmieci (zły typ, złe wartości, nieznane klucze) dają
+ * `undefined` albo pomijają pojedyncze pole — salon powstaje, wiersza
+ * źródła nie ma.
+ */
+const registrationSourceField = z
+  .object({
+    ref: registrationParamField,
+    utm_source: registrationParamField,
+    utm_medium: registrationParamField,
+    utm_campaign: registrationParamField,
+    code: registrationParamField,
+    codeEnteredManually: z.boolean().optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+
 export const registerSubscriptionSchema = z.object({
   // Plan okresu próbnego ustawia serwer (SOLD_PLAN_SLUG, spec kreatora 1.1 B1).
   // Pole zostaje opcjonalne dla starej karty przeglądarki: kształt sprawdzony,
@@ -1351,6 +1380,13 @@ export const registerSubscriptionSchema = z.object({
   termsVersion: legalVersionField,
   dpaVersion: legalVersionField,
   acceptanceSource: z.enum(["registration", "create_salon"]).optional(),
+  // Źródło rejestracji (7.1) — odporne, nigdy 400.
+  source: registrationSourceField,
+  // Zgoda marketingowa właściciela (7.2): zaznaczone pole i numer wersji treści
+  // z rejestru. Trasa zapisuje zgodę tylko przy włączonej fladze
+  // OWNER_MARKETING_CONSENT i znanym numerze wersji.
+  marketingConsent: z.boolean().optional(),
+  marketingConsentVersion: z.string().max(64).optional(),
 });
 
 export const sendInvoiceEmailSchema = z.object({

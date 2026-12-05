@@ -14,6 +14,7 @@ import {
   isClientAccountAcceptanceComplete,
   type ClientAccountLegalNotice,
 } from "@/lib/legal/documents"
+import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params"
 import { validatePhone } from "@/lib/validations"
 
 interface SignUpFormProps {
@@ -105,7 +106,8 @@ export function SignUpForm({
         name,
         email,
         password,
-        callbackURL: redirectTo,
+        // Parametry źródła z adresu strony (spec kreatora 1.1, 7.1), bez zapisu w urządzeniu.
+        callbackURL: withRegistrationParams(redirectTo, currentRegistrationParams()),
         ...(showPhone && phone ? { phone } : {}),
       })
 
@@ -152,7 +154,10 @@ export function SignUpForm({
             onClick={async () => {
               try {
                 const { sendVerificationEmail } = await import("@/lib/auth-client")
-                await sendVerificationEmail({ email, callbackURL: redirectTo })
+                await sendVerificationEmail({
+                  email,
+                  callbackURL: withRegistrationParams(redirectTo, currentRegistrationParams()),
+                })
                 setError("")
               } catch {
                 setError("Nie udało się wysłać ponownie emaila weryfikacyjnego. Spróbuj później.")

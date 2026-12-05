@@ -10,6 +10,7 @@ import {
   CLIENT_CONSENT_SOURCES,
   CLIENT_CONSENT_WITHDRAWAL_SOURCES,
 } from "./consents/constants";
+import { ONBOARDING_EVENT_NAMES, ONBOARDING_EVENT_STEPS, ONCE_PER_SALON_ONBOARDING_EVENTS } from "./onboarding/event-constants";
 
 // IMPORTANT! ID fields should ALWAYS use UUID types, EXCEPT the BetterAuth tables.
 
@@ -1377,6 +1378,114 @@ export const clientConsents = pgTable(
     check(
       "client_consents_confirm_token_format",
       sql`${table.confirmToken} IS NULL OR ${table.confirmToken} ~ '^[A-Za-z0-9_-]{43}$'`
+    ),
+  ]
+);
+
+/**
+ * Źródło rejestracji salonu (migracja 0026): parametry z adresu wejścia
+ * (`ref`, `utm_*`, `code`) i kod wpisany ręcznie na ekranie zakładania
+ * salonu. Jeden wiersz na salon, tylko dopisywanie; brak źródła = brak wiersza.
+ * Każda wartość przechodzi ten sam filtr co w `src/lib/registration-params.ts`.
+ * Retencja: razem z salonem (kaskada).
+ */
+const sourceValueValid = (column: unknown) =>
+  sql`${column} IS NULL OR (length(${column}) BETWEEN 1 AND 64 AND ${column} ~ '^[A-Za-z0-9._-]+$')`;
+export const salonSignupSources = pgTable(
+  "salon_signup_sources",
+  {
+    salonId: uuid("salon_id")
+      .primaryKey()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    ref: text("ref"),
+    utmSource: text("utm_source"),
+    utmMedium: text("utm_medium"),
+    utmCampaign: text("utm_campaign"),
+    code: text("code"),
+    codeEnteredManually: boolean("code_entered_manually").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check("salon_signup_sources_ref_valid", sourceValueValid(table.ref)),
+    check("salon_signup_sources_utm_source_valid", sourceValueValid(table.utmSource)),
+    check("salon_signup_sources_utm_medium_valid", sourceValueValid(table.utmMedium)),
+    check("salon_signup_sources_utm_campaign_valid", sourceValueValid(table.utmCampaign)),
+    check("salon_signup_sources_code_valid", sourceValueValid(table.code)),
+    check(
+      "salon_signup_sources_not_empty",
+      sql`${table.ref} IS NOT NULL OR ${table.utmSource} IS NOT NULL OR ${table.utmMedium} IS NOT NULL OR ${table.utmCampaign} IS NOT NULL OR ${table.code} IS NOT NULL`
+    ),
+  ]
+);
+
+/**
+ * Zgoda właściciela salonu na e-maile marketingowe MyHelper (migracja 0026).
+ * Administratorem jest MyHelper, nie salon — dlatego osobna tabela, nie
+ * `client_consents` (zgody klientów salonu, administrator: salon). Bez FK na
+ * salon i konto: dowód zgody przetrwa salon, usunięcie konta ustawia
+ * `revoked_at`. Treść wersji: `src/lib/onboarding/owner-marketing-consent.ts`.
+ * Retencja: do wycofania; potem 3 lata od końca roku wycofania.
+ */
+export const OWNER_MARKETING_CONSENT_SOURCES = ["create_salon"] as const;
+export const ownerMarketingConsents = pgTable(
+  "owner_marketing_consents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id").notNull(),
+    userId: text("user_id").notNull(),
+    consentTextVersion: text("consent_text_version").notNull(),
+    source: text("source").notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    // Jedna aktywna zgoda na konto; powtórny zapis to ON CONFLICT DO NOTHING.
+    uniqueIndex("owner_marketing_consents_active_user_uq")
+      .on(table.userId)
+      .where(sql`${table.revokedAt} IS NULL`),
+    index("owner_marketing_consents_salon_granted_idx").on(table.salonId, table.grantedAt),
+    check("owner_marketing_consents_user_nonempty", sql`length(${table.userId}) > 0`),
+    check("owner_marketing_consents_version_valid", sql`length(${table.consentTextVersion}) BETWEEN 1 AND 64`),
+    check("owner_marketing_consents_source_valid", sql`${table.source} IN ('create_salon')`),
+    check(
+      "owner_marketing_consents_revoked_after_granted",
+      sql`${table.revokedAt} IS NULL OR ${table.revokedAt} >= ${table.grantedAt}`
+    ),
+  ]
+);
+
+/**
+ * Zdarzenia pomiaru kreatora zakładania salonu (migracja 0026). Bez danych
+ * osobowych: nazwa zdarzenia, krok i zamknięta lista kluczy `props` (Zod w
+ * `src/lib/onboarding/events.ts`). Retencja 24 miesiące od `created_at`
+ * (wcześniej razem z salonem).
+ */
+export const onboardingEvents = pgTable(
+  "onboarding_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    step: text("step"),
+    props: jsonb("props").default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("onboarding_events_salon_created_idx").on(table.salonId, table.createdAt),
+    index("onboarding_events_name_created_idx").on(table.name, table.createdAt),
+    uniqueIndex("onboarding_events_once_per_salon_uq")
+      .on(table.salonId, table.name)
+      .where(sql`${table.name} IN (${consentList(ONCE_PER_SALON_ONBOARDING_EVENTS)})`),
+    check("onboarding_events_name_valid", sql`${table.name} IN (${consentList(ONBOARDING_EVENT_NAMES)})`),
+    check(
+      "onboarding_events_step_valid",
+      sql`${table.step} IS NULL OR ${table.step} IN (${consentList(ONBOARDING_EVENT_STEPS)})`
+    ),
+    check(
+      "onboarding_events_props_shape",
+      sql`jsonb_typeof(${table.props}) = 'object' AND pg_column_size(${table.props}) <= 512`
     ),
   ]
 );

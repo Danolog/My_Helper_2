@@ -60,7 +60,7 @@ describe("flaga SLOT_ANNOUNCEMENTS", () => {
   it('"on" → „Dziś” z wejściem do „Ogłoś okienko”', async () => {
     vi.stubEnv("SLOT_ANNOUNCEMENTS", "on");
     await renderPage();
-    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false, slotAnnouncementsOn: true });
+    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false, slotAnnouncementsOn: true, marketingConsentOn: false });
   });
 });
 
@@ -72,7 +72,7 @@ describe("flaga ONBOARDING_WIZARD wyłączona", () => {
     expect(mocks.getSalonContext).not.toHaveBeenCalled();
     expect(mocks.shouldOpenWizardFor).not.toHaveBeenCalled();
     expect(screen.getByTestId("today")).toBeInTheDocument();
-    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false, slotAnnouncementsOn: false });
+    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: false, slotAnnouncementsOn: false, marketingConsentOn: false });
   });
 });
 
@@ -91,7 +91,7 @@ describe("flaga ONBOARDING_WIZARD włączona", () => {
     await renderPage();
 
     expect(mocks.redirect).not.toHaveBeenCalled();
-    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: true, slotAnnouncementsOn: false });
+    expect(mocks.todayProps).toHaveBeenCalledWith({ wizardOn: true, slotAnnouncementsOn: false, marketingConsentOn: false });
   });
 
   it.each(["employee", "receptionist"] as const)("%s: bez przekierowania i bez pytania o bramkę", async (role) => {

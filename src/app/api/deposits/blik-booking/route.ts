@@ -22,6 +22,7 @@ import { getSalonContext } from "@/lib/salon-context";
 import { assertSalonRefs } from "@/lib/salon-refs";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, clients, employees, salons, serviceVariants, services, timeBlocks } from "@/lib/schema";
+import { recordFirstOnlineBooking } from "@/lib/server/onboarding-signup";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { issueBookingVisitLinkInTx, logVisitLinkEvent } from "@/lib/visit-link";
 import { getOptionalSession } from "@/lib/session";
@@ -654,6 +655,8 @@ export async function POST(request: Request) {
         })
         .returning({
           id: appointments.id,
+          // Salon zapisanej wizyty — dla pomiaru `first_online_booking` (nie z żądania).
+          salonId: appointments.salonId,
           startTime: appointments.startTime,
           endTime: appointments.endTime,
           status: appointments.status,
@@ -703,6 +706,11 @@ export async function POST(request: Request) {
       appointmentId: appointment.id,
       amount: depositAmount,
     });
+
+    // Pomiar kreatora (spec 1.1, 7.3): pierwsza rezerwacja online salonu, po
+    // zatwierdzeniu transakcji. Personel salonu się nie liczy; błąd pomiaru
+    // nie zmienia odpowiedzi (recordFirstOnlineBooking nie rzuca).
+    if (!isSalonStaff) await recordFirstOnlineBooking(appointment.salonId);
 
     const blikTitle = blikTransferTitle(appointment.id);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { WizardHoursScreen } from "@/components/onboarding/wizard-hours-screen";
@@ -10,7 +10,9 @@ import { WizardServicesScreen } from "@/components/onboarding/wizard-services-sc
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/auth-client";
-import { readReadyMarker, writeReadyMarker } from "@/lib/onboarding/wizard-client";
+import type { WizardServicesMethod } from "@/lib/onboarding/event-constants";
+import { trackOnboardingEvent } from "@/lib/onboarding/track-event";
+import { readReadyMarker, takeWizardEntry, writeReadyMarker } from "@/lib/onboarding/wizard-client";
 import {
   HOURS_SCREEN_COPY,
   WIZARD_DEMO_MESSAGE,
@@ -40,6 +42,11 @@ export type WizardStartView =
  *   swój błąd wczytania);
  * - `demo`: komunikat salonu demonstracyjnego i link do panelu;
  * - `readOnly`: komunikat trybu tylko do odczytu, bez formularzy.
+ *
+ * Zdarzenia pomiaru (spec 1.1, 7.3; tylko widok `steps`, więc nigdy z salonu
+ * demo): przy wejściu `wizard_started` (salon bez grafiku i usług) albo
+ * `wizard_resumed` z krokiem; zapis i pominięcie kroku; `wizard_completed`
+ * przy pierwszym wejściu na „Gotowe” w tej wizycie.
  */
 export function WizardStartShell({ view }: { view: WizardStartView }) {
   if (view.kind !== "steps") {
@@ -68,6 +75,9 @@ function WizardSteps({ salonId }: { salonId: string }) {
   const [hasSchedule, setHasSchedule] = useState(false);
   // Po przejściu między ekranami fokus idzie na tytuł nowego ekranu (nie przy pierwszym wejściu).
   const [moved, setMoved] = useState(false);
+  // Liczba usług zapisanych w tej wizycie (do `wizard_completed`); null = nieznana.
+  const [servicesSaved, setServicesSaved] = useState<number | null>(null);
+  const completedSent = useRef(false);
   useSuppressInstallPrompt();
 
   useEffect(() => {
@@ -76,8 +86,19 @@ function WizardSteps({ salonId }: { salonId: string }) {
     const controller = new AbortController();
     loadWizardStartFacts(accountUserId, controller.signal)
       .then((facts) => {
+        const start = wizardStartStep(facts, readReadyMarker());
         setHasSchedule(facts.hasSchedule);
-        setStep(wizardStartStep(facts, readReadyMarker()));
+        setStep(start);
+        // Parametr wejścia zdejmowany zawsze (odświeżenie = wejście ręczne).
+        const entry = takeWizardEntry();
+        if (!facts.hasSchedule && !facts.hasServices) {
+          trackOnboardingEvent({ name: "wizard_started", props: { entry } });
+        } else {
+          trackOnboardingEvent({
+            name: "wizard_resumed",
+            ...(start === 2 ? { step: "godziny" as const } : start === 3 ? { step: "uslugi" as const } : {}), // polish-diacritics-ignore
+          });
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setStep(2);
@@ -88,6 +109,15 @@ function WizardSteps({ salonId }: { salonId: string }) {
   useEffect(() => {
     if (step !== null) writeReadyMarker(step === 4);
   }, [step]);
+
+  useEffect(() => {
+    if (step !== 4 || completedSent.current) return;
+    completedSent.current = true;
+    trackOnboardingEvent({
+      name: "wizard_completed",
+      props: { schedule_set: hasSchedule, ...(servicesSaved !== null ? { services: servicesSaved } : {}) },
+    });
+  }, [step, hasSchedule, servicesSaved]);
 
   const goTo = (next: WizardShellStep) => {
     setStep(next);
@@ -131,10 +161,14 @@ function WizardSteps({ salonId }: { salonId: string }) {
           salonId={salonId}
           focusHeading={moved}
           onSaved={() => {
+            trackOnboardingEvent({ name: "wizard_step_completed", step: "godziny" });
             setHasSchedule(true);
             goTo(3);
           }}
-          onSkipped={() => goTo(3)}
+          onSkipped={() => {
+            trackOnboardingEvent({ name: "wizard_step_skipped", step: "godziny" });
+            goTo(3);
+          }}
         />
       )}
       {step === 3 && (
@@ -143,7 +177,13 @@ function WizardSteps({ salonId }: { salonId: string }) {
           salonId={salonId}
           hoursMissing={!hasSchedule}
           focusHeading={moved}
-          onSaved={() => goTo(4)}
+          onSaved={(saved?: { method: WizardServicesMethod; count: number }) => {
+            if (saved) {
+              trackOnboardingEvent({ name: "wizard_step_completed", step: "uslugi", props: saved }); // polish-diacritics-ignore
+              setServicesSaved((current) => (current ?? 0) + saved.count);
+            }
+            goTo(4);
+          }}
           onSetHours={() => goTo(2)}
         />
       )}

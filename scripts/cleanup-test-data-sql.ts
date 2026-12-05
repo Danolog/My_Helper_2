@@ -157,6 +157,11 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   newsletters: del(notDemoSalon),
   marketing_consents: del(notDemoSalon),
   client_consents: del(notDemoSalon),
+  salon_signup_sources: del(notDemoSalon),
+  onboarding_events: del(notDemoSalon),
+  // Zgoda konta testowego na e-maile MyHelper to dana tego konta, nie dowód wobec prawdziwej
+  // osoby (jak akceptacje); procedura usuwania jednego salonu zgodę tylko wycofuje.
+  owner_marketing_consents: del(`${notDemoSalon} OR ${notDemoUser("user_id")}`),
   // Ulubiony salon konta testowego (także salon demo jako ulubiony) to dane tego konta.
   favorite_salons: del(`${notDemoSalon} OR ${notDemoUser("client_user_id")}`),
   salon_subscriptions: del(notDemoSalon),
@@ -225,6 +230,8 @@ export const CLEANUP_ORDER: readonly string[] = [
   "salon_subscriptions",
   "marketing_consents",
   "client_consents",
+  "salon_signup_sources",
+  "onboarding_events",
   "loyalty_points",
   "notifications",
   "ai_conversations",
@@ -246,6 +253,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "scheduled_posts",
   "salon_slug_history",
   "legal_acceptances",
+  "owner_marketing_consents",
   "favorite_salons",
   "salons",
   "session",

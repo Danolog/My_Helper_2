@@ -33,6 +33,7 @@ import { appointments, clients, employees, salons, services, timeBlocks, promoCo
 import { forSalon } from "@/lib/server/repository";
 import { issueBookingVisitLinkInTx, logVisitLinkEvent, type BookingVisitLink } from "@/lib/visit-link";
 import { getOptionalSession } from "@/lib/session";
+import { recordFirstOnlineBooking } from "@/lib/server/onboarding-signup";
 import { sendBookingConfirmationSms } from "@/lib/sms";
 import { timeBlockConflictMessage } from "@/lib/time-block-conflict";
 import { isValidUuid, isValidDateString } from "@/lib/validations";
@@ -706,6 +707,13 @@ export async function POST(request: Request) {
         // Zalogowany klient bez zweryfikowanego e-maila: nie ma adresu, do którego zgoda by się odnosiła.
         logger.info("[Appointments API] Slot offers consent skipped: no verified contact", { salonId });
       }
+    }
+
+    // Pomiar kreatora (spec 1.1, 7.3): pierwsza rezerwacja online salonu, po
+    // zatwierdzeniu transakcji, salon z zapisanej wizyty. Tylko rezerwacja spoza
+    // panelu. recordFirstOnlineBooking nie rzuca — błąd pomiaru nie zmienia odpowiedzi.
+    if (newAppointment && !isStaff) {
+      await recordFirstOnlineBooking(newAppointment.salonId);
     }
 
     // Potwierdzenie SMS — ta trasa tworzy wylacznie wizyty bez zadatku (zadatek:

@@ -129,6 +129,7 @@ export const RLS_EXTRA_MIGRATION_FILES: readonly string[] = [
   "drizzle/0022_visit_link_tokens.sql",
   "drizzle/0023_client_imports.sql",
   "drizzle/0025_client_consents.sql",
+  "drizzle/0026_onboarding_signup.sql",
 ];
 
 const failIn = (file: string, what: string): never => {

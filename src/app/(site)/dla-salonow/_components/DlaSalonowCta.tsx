@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { RegisterLink } from "@/components/auth/register-link";
 import { Button } from "@/components/ui/button";
 import { TRIAL_DAYS } from "@/lib/constants";
 
@@ -15,10 +15,10 @@ export function DlaSalonowCta() {
           {" "}{TRIAL_DAYS} dni za darmo, bez zobowiązań.
         </p>
         <Button asChild size="lg" className="mt-10 h-12 rounded-xl px-6 text-base">
-          <Link href="/register">
+          <RegisterLink href="/register">
             Załóż konto za darmo
             <ArrowRight className="ml-2 size-5" aria-hidden="true" />
-          </Link>
+          </RegisterLink>
         </Button>
       </div>
     </section>

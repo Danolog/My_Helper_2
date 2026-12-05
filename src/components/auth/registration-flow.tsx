@@ -3,7 +3,7 @@
 import type { LegalAcceptanceForm } from "@/lib/legal/documents"
 import { StepAccountDetails } from "./_components/StepAccountDetails"
 import { StepConfirmation } from "./_components/StepConfirmation"
-import { REGISTRATION_CALLBACK_PATH, useRegistration } from "./_hooks/use-registration"
+import { registrationCallbackPath, useRegistration } from "./_hooks/use-registration"
 
 interface RegistrationFlowProps {
   /** Dokumenty akceptowane przy zakładaniu salonu; bez wartości stan z rejestru dokumentów. */
@@ -44,7 +44,7 @@ export function RegistrationFlow({ legalForm: legalFormOverride }: RegistrationF
       <StepConfirmation
         email={email}
         onNavigateToDashboard={() => {
-          router.replace(REGISTRATION_CALLBACK_PATH)
+          router.replace(registrationCallbackPath())
           router.refresh()
         }}
         onSetError={setError}

@@ -152,6 +152,9 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   marketing_consents: del(inSalon),
   // Rejestr zgód klientów salonu: dowód wobec klientek salonu, znika razem z salonem.
   client_consents: del(inSalon),
+  // Źródło rejestracji i zdarzenia pomiaru kreatora: bez danych osób, znikają z salonem.
+  salon_signup_sources: del(inSalon),
+  onboarding_events: del(inSalon),
   deposit_payments: del(inSalon),
   scheduled_posts: del(inSalon),
   // Paragony fiskalne: żadna ścieżka aplikacji ich nie zapisuje, a wiersz wymaga wizyty
@@ -212,6 +215,13 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
     reason:
       "Zapis akceptacji regulaminu i umowy powierzenia MyHelper przechowuje jako administrator przez czas umowy i 3 lata po jej końcu, a schemat celowo nie ma tu kluczy obcych.",
   },
+  // Zgoda właściciela na e-maile MyHelper: bez FK, dowód przetrwa salon i konto (spec 7.2).
+  // Konto znika, więc nie ma adresu do wysyłki; datę końca liczymy od wpisu w rejestrze usunięć.
+  owner_marketing_consents: {
+    kind: "keep",
+    reason:
+      "Dowód zgody na e-maile MyHelper zostaje 3 lata po wycofaniu zgody albo usunięciu konta, a schemat celowo nie ma tu kluczy obcych.",
+  },
   // Konta do usunięcia (ACCOUNT_RULE) i ich wiersze logowania.
   session: del(deletedUser("user_id")),
   account: del(deletedUser("user_id")),
@@ -244,6 +254,7 @@ export const RETAINED_TABLES: readonly string[] = [
   "salons",
   "subscription_payments",
   "legal_acceptances",
+  "owner_marketing_consents",
 ];
 
 /**
@@ -290,6 +301,8 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "salon_subscriptions",
   "marketing_consents",
   "client_consents",
+  "salon_signup_sources",
+  "onboarding_events",
   "loyalty_points",
   "notifications",
   "ai_conversations",
@@ -321,6 +334,7 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "user",
   "subscription_payments",
   "legal_acceptances",
+  "owner_marketing_consents",
   "subscription_plans",
   "auth_rate_limit",
 ];

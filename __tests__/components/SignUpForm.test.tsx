@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 
 // Mock Next.js navigation
@@ -330,5 +330,57 @@ describe("SignUpForm", () => {
     expect(screen.getByLabelText("Email")).toBeDisabled();
     expect(screen.getByLabelText("Hasło")).toBeDisabled();
     expect(screen.getByLabelText("Potwierdź hasło")).toBeDisabled();
+  });
+});
+
+describe("SignUpForm — parametry źródła rejestracji (spec kreatora 7.1)", () => {
+  const user = userEvent.setup();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  async function submitValid() {
+    await user.type(screen.getByLabelText("Imię i nazwisko"), "Jan Kowalski");
+    await user.type(screen.getByLabelText("Email"), "jan@example.com");
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.type(screen.getByLabelText("Potwierdź hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Utwórz konto" }));
+  }
+
+  it("signUp i „Wyślij ponownie”: callbackURL z przefiltrowanymi parametrami, ścieżka względna", async () => {
+    window.history.replaceState(null, "", "/portal/register?utm_source=fb&code=%C5%BC%C3%B3%C5%82w&next=//evil.com");
+    mockSignUpEmail.mockResolvedValue({ data: { user: {} } });
+    render(<SignUpForm />);
+
+    await submitValid();
+
+    await waitFor(() => {
+      expect(mockSignUpEmail).toHaveBeenCalledWith(expect.objectContaining({ callbackURL: "/dashboard?utm_source=fb" }));
+    });
+
+    const { sendVerificationEmail } = await import("@/lib/auth-client");
+    await user.click(await screen.findByRole("button", { name: "Wyślij ponownie" }));
+    await waitFor(() => {
+      expect(sendVerificationEmail).toHaveBeenCalledWith({
+        email: "jan@example.com",
+        callbackURL: "/dashboard?utm_source=fb",
+      });
+    });
+  });
+
+  it("bez parametrów: callbackURL bez zmian", async () => {
+    mockSignUpEmail.mockResolvedValue({ data: { user: {} } });
+    render(<SignUpForm redirectTo="/appointments" />);
+
+    await submitValid();
+
+    await waitFor(() => {
+      expect(mockSignUpEmail).toHaveBeenCalledWith(expect.objectContaining({ callbackURL: "/appointments" }));
+    });
   });
 });

@@ -7,7 +7,7 @@ import { RoleProvider } from "@/components/dashboard/role-provider";
 import { DemoSalonBanner } from "@/components/demo-salon-banner";
 import { SalonSetupScreen } from "@/components/onboarding/salon-setup-screen";
 import { isDemoSalon } from "@/lib/demo-salon";
-import { DEFAULT_MODULES, clientHomePath, isOnboardingWizardOn } from "@/lib/features";
+import { DEFAULT_MODULES, clientHomePath, isOnboardingWizardOn, isOwnerMarketingConsentOn } from "@/lib/features";
 import { getSalonContext } from "@/lib/salon-context";
 import { isClientImportEnabled } from "@/lib/server/client-import-flag";
 import { getSalonModules } from "@/lib/server/modules";
@@ -38,7 +38,11 @@ export default async function DashboardLayout({
     return (
       <main>
         {/* Link „Jestem klientem” w treści ekranu, nad stopką (N4). */}
-        <SalonSetupScreen wizardOn={isOnboardingWizardOn()} clientPortalHref={clientHomePath()} />
+        <SalonSetupScreen
+          wizardOn={isOnboardingWizardOn()}
+          clientPortalHref={clientHomePath()}
+          marketingConsentOn={isOwnerMarketingConsentOn()}
+        />
       </main>
     );
   }

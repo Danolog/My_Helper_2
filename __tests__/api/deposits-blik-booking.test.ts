@@ -180,6 +180,12 @@ vi.mock("@/lib/rate-limit", () => ({
   getClientIp: () => "127.0.0.1",
 }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+// Zdarzenie pomiaru `first_online_booking` (spec kreatora 7.3): osobny moduł
+// z własnymi testami; tu tylko, kiedy trasa go woła.
+const mockRecordFirstOnlineBooking = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock("@/lib/server/onboarding-signup", () => ({
+  recordFirstOnlineBooking: (...a: unknown[]) => mockRecordFirstOnlineBooking(...a),
+}));
 // Link „Twoja wizyta” (sposób B): atrapa wydania; null = prawdziwa funkcja
 // (flaga z env; wyłączona = zero zapytań i odpowiedź bez pola).
 const visitLinkSpy = vi.hoisted(() => ({ issue: null as null | ((...a: unknown[]) => Promise<unknown>) }));
@@ -318,6 +324,7 @@ beforeEach(() => {
   h.insertResult = [
     {
       id: APPOINTMENT,
+      salonId: SALON,
       startTime: at("10:00"),
       endTime: at("11:00"),
       status: "scheduled",
@@ -414,6 +421,9 @@ describe("201 — wizyta scheduled/false z danymi BLIK", () => {
       startTime: at("10:00"),
       endTime: at("11:00"),
     });
+    // Rezerwacja online: zdarzenie pomiaru z salonem zapisanej wizyty.
+    expect(mockRecordFirstOnlineBooking).toHaveBeenCalledTimes(1);
+    expect(mockRecordFirstOnlineBooking).toHaveBeenCalledWith(SALON);
   });
 
   it("log info po sukcesie: tylko salonId, appointmentId i kwota", async () => {
@@ -455,7 +465,8 @@ describe("201 — wizyta scheduled/false z danymi BLIK", () => {
       expect(Object.keys(cols as object).length).toBeGreaterThan(0);
     }
     expect(Object.keys(h.insertReturning.mock.calls[0]![0] as object).sort()).toEqual(
-      ["depositPaid", "endTime", "id", "startTime", "status"]
+      // salonId: salon zapisanej wizyty do zdarzenia pomiaru `first_online_booking`.
+      ["depositPaid", "endTime", "id", "salonId", "startTime", "status"]
     );
   });
 
@@ -484,6 +495,8 @@ describe("201 — wizyta scheduled/false z danymi BLIK", () => {
     primeStaffPath();
     expect((await post({ ...validBody, clientId: CLIENT })).status).toBe(201);
     expect(h.insertValues.mock.calls[0]![0]).toMatchObject({ clientId: CLIENT });
+    // Personel tego salonu — nie rezerwacja online, bez zdarzenia pomiaru.
+    expect(mockRecordFirstOnlineBooking).not.toHaveBeenCalled();
   });
 
   it("wizyta tego pracownika zapisana pod innym salonem nie trafia w warunek kolizji → 201", async () => {

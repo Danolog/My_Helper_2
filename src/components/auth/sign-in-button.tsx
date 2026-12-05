@@ -3,12 +3,14 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { RegisterLink } from "@/components/auth/register-link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { signIn, useSession } from "@/lib/auth-client"
 import { sanitizeAuthError } from "@/lib/error-messages"
 import type { ClientAccountLegalNotice } from "@/lib/legal/documents"
+import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params"
 
 /**
  * Validate returnTo URL to prevent open redirects.
@@ -96,12 +98,15 @@ export function SignInButton({
     }
 
     setIsPending(true)
+    // Parametry źródła rejestracji z adresu strony (spec kreatora 1.1, 7.1):
+    // konto bez salonu trafia z nimi do ekranu zakładania salonu.
+    const target = withRegistrationParams(redirectTo, currentRegistrationParams())
 
     try {
       const result = await signIn.email({
         email,
         password,
-        callbackURL: redirectTo,
+        callbackURL: target,
       })
 
       if (result.error) {
@@ -112,7 +117,7 @@ export function SignInButton({
         }
         setError(sanitizeAuthError(result.error.message, "Nie udało się zalogować. Sprawdź dane i spróbuj ponownie."))
       } else {
-        router.replace(redirectTo)
+        router.replace(target)
         router.refresh()
       }
     } catch {
@@ -197,7 +202,7 @@ export function SignInButton({
               try {
                 await signIn.social({
                   provider: "google",
-                  callbackURL: redirectTo,
+                  callbackURL: withRegistrationParams(redirectTo, currentRegistrationParams()),
                 })
               } catch {
                 setError("Nie udało się zalogować przez Google. Spróbuj ponownie.")
@@ -261,9 +266,9 @@ export function SignInButton({
       </div>
       <div className="text-center text-sm text-muted-foreground">
         Nie masz konta?{" "}
-        <Link href={registerHref} className="text-primary hover:underline">
+        <RegisterLink href={registerHref} className="text-primary hover:underline">
           Zarejestruj się
-        </Link>
+        </RegisterLink>
       </div>
     </form>
   )

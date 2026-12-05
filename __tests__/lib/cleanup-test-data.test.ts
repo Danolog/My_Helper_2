@@ -96,6 +96,7 @@ describe("zakres bloku względem schematu", () => {
     // Wiersz salonu demo zapisany przez konto testowe to dane tego konta (procedura 1a).
     const exceptions: Record<string, string> = {
       legal_acceptances: `${notDemoSalon} OR ${notDemoUser("user_id")}`,
+      owner_marketing_consents: `${notDemoSalon} OR ${notDemoUser("user_id")}`,
       favorite_salons: `${notDemoSalon} OR ${notDemoUser("client_user_id")}`,
     };
     const withSalonId = configs

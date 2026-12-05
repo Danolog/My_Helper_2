@@ -10,7 +10,7 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { sendVerificationEmail } from "@/lib/auth-client";
-import { REGISTRATION_CALLBACK_PATH } from "../_hooks/use-registration";
+import { registrationCallbackPath } from "../_hooks/use-registration";
 
 interface StepConfirmationProps {
   email: string;
@@ -58,8 +58,8 @@ export function StepConfirmation({
               try {
                 await sendVerificationEmail({
                   email,
-                  // Ten sam adres co przy rejestracji.
-                  callbackURL: REGISTRATION_CALLBACK_PATH,
+                  // Ten sam adres co przy rejestracji (z parametrami źródła).
+                  callbackURL: registrationCallbackPath(),
                 });
                 onSetError("");
               } catch {

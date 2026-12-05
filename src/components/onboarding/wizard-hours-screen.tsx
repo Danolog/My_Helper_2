@@ -487,7 +487,7 @@ export function WizardHoursScreen({ salonId, onSaved, onSkipped, focusHeading = 
           type="button"
           variant="link"
           className="h-auto min-h-11 px-0"
-          onClick={() => exitWizardToPanel()}
+          onClick={() => exitWizardToPanel(undefined, "godziny")}
         >
           {COPY.exitToPanel}
         </Button>

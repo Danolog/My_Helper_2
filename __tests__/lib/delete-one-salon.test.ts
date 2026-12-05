@@ -107,6 +107,7 @@ describe("zakres bloku względem schematu", () => {
       salons: "split",
       subscription_payments: "keep",
       legal_acceptances: "keep",
+      owner_marketing_consents: "keep",
     });
     for (const table of Object.keys(DELETE_SALON_SCOPES)) {
       const scope = DELETE_SALON_SCOPES[table]!;
@@ -118,7 +119,7 @@ describe("zakres bloku względem schematu", () => {
   });
 
   it("tabela z salon_id: warunek dokładnie „t.salon_id = $1”, wyjątki wypisane", () => {
-    const exceptions = ["favorite_salons", "legal_acceptances", "salon_subscriptions", "subscription_payments"];
+    const exceptions = ["favorite_salons", "legal_acceptances", "owner_marketing_consents", "salon_subscriptions", "subscription_payments"];
     const withSalonId = configs.filter((config) => config.columns.some((c) => c.name === "salon_id")).map((c) => c.name);
     expect(withSalonId.length).toBeGreaterThan(25);
     expect(withSalonId).toEqual(expect.arrayContaining(exceptions));

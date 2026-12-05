@@ -12,6 +12,18 @@ import type { SalonRole } from "@/lib/server/system/session";
 export const WIZARD_PATH = "/dashboard/start";
 
 /**
+ * Parametr adresu kreatora z miejscem wejścia (zdarzenie `wizard_started`,
+ * spec 1.1, 7.3): `po_zalozeniu` (ekran 1) albo `przekierowanie` („Dziś”).
+ * Brak parametru = wejście ręczne. Powłoka zdejmuje go z adresu po odczycie.
+ */
+export const WIZARD_ENTRY_PARAM = "wejscie";
+
+/** Adres kreatora z miejscem wejścia. */
+export function wizardPathWithEntry(entry: "po_zalozeniu" | "przekierowanie"): string {
+  return `${WIZARD_PATH}?${WIZARD_ENTRY_PARAM}=${entry}`;
+}
+
+/**
  * Ciasteczko sesyjne ustawiane przez „Przejdę do panelu” (wartość "1", bez
  * `Max-Age`, `SameSite=Lax`, `Path=/dashboard`, bez danych osobowych).
  * Widzi je serwer, więc pominięty kreator nie wraca w pętli przekierowań.

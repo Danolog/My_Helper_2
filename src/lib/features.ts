@@ -393,6 +393,23 @@ export function isOnboardingWizardOn(): boolean {
   return process.env.ONBOARDING_WIZARD === ONBOARDING_WIZARD_ON_VALUE;
 }
 
+/** Wartość `OWNER_MARKETING_CONSENT`, przy której pole zgody marketingowej właściciela jest widoczne. */
+export const OWNER_MARKETING_CONSENT_ON_VALUE = "on";
+
+/**
+ * Flaga pola zgody właściciela salonu na e-maile marketingowe MyHelper na
+ * ekranie zakładania salonu (spec kreatora, 7.2). Konstrukcja jak
+ * `isOnboardingWizardOn`: włączona wyłącznie przy wartości dokładnie "on".
+ * Wyłączona = pole ukryte, a `POST /api/register-subscription` ignoruje
+ * `marketingConsent` z żądania (nic nie zapisuje). Włączenie po akceptacji
+ * treści zgody przez właściciela produktu i po migracji 0026.
+ *
+ * Tylko serwer: ekran dostaje wynik w propsach z komponentu serwerowego.
+ */
+export function isOwnerMarketingConsentOn(): boolean {
+  return process.env.OWNER_MARKETING_CONSENT === OWNER_MARKETING_CONSENT_ON_VALUE;
+}
+
 /** Wartość `FREE_TOOLS`, przy której darmowe narzędzia bez konta są dostępne. */
 export const FREE_TOOLS_ON_VALUE = "on";
 

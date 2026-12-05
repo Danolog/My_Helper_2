@@ -332,3 +332,25 @@ describe("useRegistration — przywracanie formularza", () => {
     expect(result.current.email).toBe("anna@example.com");
   });
 });
+
+describe("useRegistration — parametry źródła w adresie powrotu (spec kreatora 7.1)", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("parametry z adresu /register jadą w callbackURL po filtrze; inne parametry odpadają; ścieżka względna", async () => {
+    window.history.replaceState(null, "", "/register?ref=partner-anna&utm_source=fb&email=a%40b.pl&code=%3Cx%3E");
+    const { result } = renderRegistration();
+    await fillAndSubmit(result);
+
+    const callback = String(sentSignUp().callbackURL);
+    expect(callback).toBe("/dashboard?ref=partner-anna&utm_source=fb");
+    expect(callback.startsWith("/") && !callback.startsWith("//")).toBe(true);
+  });
+
+  it("registrationCallbackPath: bez parametrów → sam REGISTRATION_CALLBACK_PATH", async () => {
+    const { registrationCallbackPath } = await import("@/components/auth/_hooks/use-registration");
+    expect(registrationCallbackPath({})).toBe(REGISTRATION_CALLBACK_PATH);
+    expect(registrationCallbackPath({ utm_campaign: "zima" })).toBe("/dashboard?utm_campaign=zima");
+  });
+});

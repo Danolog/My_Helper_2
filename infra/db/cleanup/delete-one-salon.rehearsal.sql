@@ -58,6 +58,8 @@ DECLARE
     ['salon_subscriptions', $w$t.salon_id = $1 AND NOT EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.subscription_id = t.id)$w$, $w$t.salon_id = $1 AND EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.subscription_id = t.id)$w$, $w$status = 'canceled', canceled_at = coalesce(t.canceled_at, now()), scheduled_plan_id = NULL, scheduled_change_at = NULL$w$, $w$t.status = 'canceled' AND t.canceled_at IS NOT NULL AND t.scheduled_plan_id IS NULL AND t.scheduled_change_at IS NULL$w$],
     ['marketing_consents', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['client_consents', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['salon_signup_sources', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['onboarding_events', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['loyalty_points', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['notifications', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['ai_conversations', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
@@ -88,6 +90,7 @@ DECLARE
     ['user', $w$t.id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_payments', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['legal_acceptances', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['owner_marketing_consents', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_plans', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['auth_rate_limit', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$]
   ];

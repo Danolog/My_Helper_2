@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { RegisterLink } from "@/components/auth/register-link";
 import { Button } from "@/components/ui/button";
 import { TRIAL_DAYS } from "@/lib/constants";
 
@@ -21,10 +21,10 @@ export function FreeToolSignupCta({ headline }: { headline: string }) {
         Rezerwacje online, przypomnienia i kalendarz w jednym miejscu. {TRIAL_DAYS} dni za darmo, bez zobowiązań.
       </p>
       <Button asChild size="lg" className="mt-6 h-12 rounded-xl px-6 text-base">
-        <Link href="/register" data-testid="free-tool-signup-link">
+        <RegisterLink href="/register" data-testid="free-tool-signup-link">
           Załóż konto za darmo
           <ArrowRight className="ml-2 size-5" aria-hidden="true" />
-        </Link>
+        </RegisterLink>
       </Button>
     </section>
   );

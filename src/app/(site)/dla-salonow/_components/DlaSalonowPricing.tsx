@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Crown, Scissors } from "lucide-react";
+import { RegisterLink } from "@/components/auth/register-link";
 import {
   PlanPriceFootnote,
   PlanPriceHeadline,
@@ -155,10 +156,10 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                             zakłada serwer na SOLD_PLAN_SLUG, bez wyboru planu. */}
                         {plan.slug === SOLD_PLAN_SLUG ? (
                           <Button asChild className="mt-8 h-12 w-full rounded-xl text-base" size="lg">
-                            <Link href="/register">
+                            <RegisterLink href="/register">
                               Zacznij za darmo
                               <ArrowRight className="ml-2 size-5" aria-hidden="true" />
-                            </Link>
+                            </RegisterLink>
                           </Button>
                         ) : (
                           <p

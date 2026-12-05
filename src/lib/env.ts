@@ -31,6 +31,10 @@ const serverEnvSchema = z.object({
   // Kreator zakładania salonu 4.0 (lib/features.isOnboardingWizardOn). Tylko
   // dokładnie "on" włącza; brak = zachowanie panelu sprzed kreatora.
   ONBOARDING_WIZARD: z.string().optional(),
+  // Pole zgody właściciela na e-maile MyHelper przy zakładaniu salonu
+  // (lib/features.isOwnerMarketingConsentOn). Tylko dokładnie "on" pokazuje
+  // pole i zapisuje zgodę; brak = pole ukryte, nic nie zapisujemy.
+  OWNER_MARKETING_CONSENT: z.string().optional(),
   // Darmowe narzędzia bez konta (lib/features.isFreeToolsOn). Tylko dokładnie
   // "on" włącza; brak = strony /narzedzia/* odpowiadają 404.
   FREE_TOOLS: z.string().optional(),
