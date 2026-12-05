@@ -27,20 +27,37 @@ vi.mock("@/lib/features", async (importOriginal) => {
 
 const mockSelect = vi.fn();
 const mockInsertValues = vi.fn();
+const mockReturning = vi.fn();
 let selectQueue: unknown[][] = [];
 /** Wynik INSERT: wiersze albo błąd (np. 23505 z indeksu reviews_appointment_id_uq). */
 let insertResult: () => unknown[] = () => [{ id: "review-1" }];
 
-function chain(result: () => unknown[]) {
+/**
+ * Wiersze w kształcie wybranych kolumn: `select({...})` / `returning({...})`
+ * zwraca tylko klucze listy, bez listy — cały wiersz (jak Drizzle).
+ */
+function project(rows: unknown[], selection: unknown): unknown[] {
+  if (!selection || typeof selection !== "object") return rows;
+  const keys = Object.keys(selection);
+  return rows.map((row) => Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]])));
+}
+
+function chain(result: (returningSelection: unknown) => unknown[]) {
   const c: Record<string, unknown> = {};
-  for (const m of ["select", "from", "where", "limit", "returning"]) c[m] = vi.fn(() => c);
+  let returningSelection: unknown;
+  for (const m of ["select", "from", "where", "limit"]) c[m] = vi.fn(() => c);
+  c.returning = vi.fn((selection?: unknown) => {
+    mockReturning(selection);
+    returningSelection = selection;
+    return c;
+  });
   c.values = vi.fn((v: unknown) => {
     mockInsertValues(v);
     return c;
   });
   c.then = (resolve: (v: unknown[]) => unknown, reject: (e: unknown) => unknown) => {
     try {
-      return resolve(result());
+      return resolve(result(returningSelection));
     } catch (e) {
       return reject(e);
     }
@@ -52,9 +69,9 @@ vi.mock("@/lib/db", () => ({
   db: {
     select: (...args: unknown[]) => {
       mockSelect(...args);
-      return chain(() => selectQueue.shift() ?? []);
+      return chain(() => project(selectQueue.shift() ?? [], args[0]));
     },
-    insert: () => chain(() => insertResult()),
+    insert: () => chain((returningSelection) => project(insertResult(), returningSelection)),
   },
 }));
 
@@ -258,5 +275,84 @@ describe("POST /api/client/appointments/[id]/review — salon demonstracyjny (40
 
     expect(status).toBe(200);
     expect(mockInsertValues).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("/api/client/appointments/[id]/review — zestaw pól odpowiedzi (kryterium 19, U2)", () => {
+  /** Pola renderowane przez sekcję opinii portalu (ReviewInfo). */
+  const REVIEW_KEYS = ["comment", "createdAt", "id", "rating", "status"];
+  /** Pełny wiersz reviews: id karty, salonu, pracownika i odpowiedź salonu poza portalem. */
+  const fullReviewRow = {
+    id: "review-1",
+    salonId: completedAppointment.salonId,
+    clientId: completedAppointment.clientId,
+    employeeId: completedAppointment.employeeId,
+    appointmentId: APPOINTMENT_ID,
+    rating: 5,
+    comment: "Super",
+    ownerResponse: "Dziękujemy",
+    ownerResponseAt: "2026-12-01T10:00:00.000Z",
+    status: "pending",
+    createdAt: "2026-12-01T09:00:00.000Z",
+  };
+  /** Pełny wiersz wizyty z notatką personelu. */
+  const fullAppointmentRow = { ...completedAppointment, notes: "notatka personelu", bookedByUserId: "client-user" };
+
+  it("POST: zapis zwraca tylko pola opinii z portalu, wizyta bez notatek personelu", async () => {
+    selectQueue = [[fullAppointmentRow], []];
+    insertResult = () => [fullReviewRow];
+
+    const { status, body } = await post({ rating: 5, comment: "Super" });
+
+    expect(status).toBe(200);
+    expect(Object.keys(mockReturning.mock.calls[0]![0] as object).sort()).toEqual(REVIEW_KEYS);
+    expect(Object.keys(body.data as object).sort()).toEqual(REVIEW_KEYS);
+    expect(Object.keys(mockSelect.mock.calls[0]![0] as object).sort()).toEqual(
+      ["clientId", "employeeId", "id", "salonId", "status"]
+    );
+    expect(Object.keys(mockSelect.mock.calls[1]![0] as object)).toEqual(["id"]);
+    const serialized = JSON.stringify(body);
+    for (const hidden of ["notatka personelu", "Dziękujemy", completedAppointment.clientId]) {
+      expect(serialized).not.toContain(hidden);
+    }
+  });
+
+  it("GET: istniejąca opinia — tylko pola opinii z portalu, wizyta czytana tylko po id", async () => {
+    selectQueue = [[fullAppointmentRow], [fullReviewRow]];
+
+    const req = createMockRequest(`http://localhost:3000/api/client/appointments/${APPOINTMENT_ID}/review`);
+    const { status, body } = await parseResponse<{ success: boolean; data: Record<string, unknown> }>(
+      await GET(req, { params: Promise.resolve({ id: APPOINTMENT_ID }) })
+    );
+
+    expect(status).toBe(200);
+    expect(Object.keys(mockSelect.mock.calls[0]![0] as object)).toEqual(["id"]);
+    expect(Object.keys(mockSelect.mock.calls[1]![0] as object).sort()).toEqual(REVIEW_KEYS);
+    expect(Object.keys(body.data).sort()).toEqual(REVIEW_KEYS);
+    expect(body.data).toMatchObject({ id: "review-1", rating: 5, comment: "Super", status: "pending" });
+    const serialized = JSON.stringify(body);
+    for (const hidden of ["notatka personelu", "Dziękujemy", completedAppointment.clientId]) {
+      expect(serialized).not.toContain(hidden);
+    }
+  });
+
+  it("GET: brak opinii — data null", async () => {
+    selectQueue = [[fullAppointmentRow], []];
+
+    const req = createMockRequest(`http://localhost:3000/api/client/appointments/${APPOINTMENT_ID}/review`);
+    const { status, body } = await parseResponse(await GET(req, { params: Promise.resolve({ id: APPOINTMENT_ID }) }));
+
+    expect(status).toBe(200);
+    expect(body).toEqual({ success: true, data: null });
+  });
+
+  it("GET: cudza lub nieistniejąca wizyta — 404, bez odczytu opinii", async () => {
+    selectQueue = [[]];
+
+    const req = createMockRequest(`http://localhost:3000/api/client/appointments/${APPOINTMENT_ID}/review`);
+    const { status } = await parseResponse(await GET(req, { params: Promise.resolve({ id: APPOINTMENT_ID }) }));
+
+    expect(status).toBe(404);
+    expect(mockSelect).toHaveBeenCalledTimes(1);
   });
 });

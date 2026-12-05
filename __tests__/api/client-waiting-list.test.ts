@@ -21,16 +21,35 @@ const mockSelect = vi.fn();
 const mockInsert = vi.fn();
 const mockDelete = vi.fn();
 const mockUpdate = vi.fn();
+const mockReturning = vi.fn();
+/** Wiersz zwracany przez insert/update/delete (domyślnie tylko id); testy zestawu pól podają pełny. */
+let writeRows: (fallback: unknown[]) => unknown[] = (fallback) => fallback;
 
-function chain(result: () => unknown[]) {
+/**
+ * Wiersze w kształcie wybranych kolumn: `returning({...})` zwraca tylko klucze
+ * listy, `returning()` — cały wiersz (jak Drizzle).
+ */
+function project(rows: unknown[], selection: unknown): unknown[] {
+  if (!selection || typeof selection !== "object") return rows;
+  const keys = Object.keys(selection);
+  return rows.map((row) => Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]])));
+}
+
+function chain(result: (returningSelection: unknown) => unknown[]) {
   const c: Record<string, unknown> = {};
+  let returningSelection: unknown;
   for (const m of [
     "select", "from", "where", "limit", "leftJoin", "innerJoin", "orderBy",
-    "values", "returning", "set",
+    "values", "set",
   ]) {
     c[m] = vi.fn(() => c);
   }
-  c.then = (resolve: (v: unknown[]) => unknown) => resolve(result());
+  c.returning = vi.fn((selection?: unknown) => {
+    mockReturning(selection);
+    returningSelection = selection;
+    return c;
+  });
+  c.then = (resolve: (v: unknown[]) => unknown) => resolve(result(returningSelection));
   return c;
 }
 
@@ -42,15 +61,15 @@ vi.mock("@/lib/db", () => ({
     },
     insert: (...args: unknown[]) => {
       mockInsert(...args);
-      return chain(() => [{ id: "new-row" }]);
+      return chain((sel) => project(writeRows([{ id: "new-row" }]), sel));
     },
     delete: (...args: unknown[]) => {
       mockDelete(...args);
-      return chain(() => [{ id: ENTRY_UUID }]);
+      return chain((sel) => project(writeRows([{ id: ENTRY_UUID }]), sel));
     },
     update: (...args: unknown[]) => {
       mockUpdate(...args);
-      return chain(() => [{ id: ENTRY_UUID }]);
+      return chain((sel) => project(writeRows([{ id: ENTRY_UUID }]), sel));
     },
   },
 }));
@@ -143,6 +162,7 @@ const entryRowOfB = {
 beforeEach(() => {
   vi.clearAllMocks();
   selectResults.length = 0;
+  writeRows = (fallback) => fallback;
   vi.mocked(onlineBookingBlockResponse).mockResolvedValue(null);
 });
 
@@ -707,5 +727,126 @@ describe("/api/client/waiting-list — salon demonstracyjny (409 DEMO_SALON)", (
 
     expect(res.status).toBe(200);
     expect(vi.mocked(acceptEarlierSlot)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("/api/client/waiting-list — zestaw pól wpisu w odpowiedzi (kryterium 19, U1/U4)", () => {
+  /** Pola wpisu zwracane klientce po zapisie, odrzuceniu i usunięciu. */
+  const WAITING_ENTRY_KEYS = [
+    "accepted",
+    "createdAt",
+    "existingAppointmentId",
+    "id",
+    "notifiedAt",
+    "offeredEndTime",
+    "offeredStartTime",
+    "preferredDate",
+    "preferredEmployeeId",
+    "salonId",
+    "serviceId",
+  ];
+  /** Pełny wiersz waiting_list z polami spoza portalu. */
+  const fullEntryRow = {
+    ...entryRowOfB.entry,
+    offeredEmployeeId: "emp-offered",
+    source: "client_portal",
+    clientRequestConfirmedAt: new Date("2026-07-01T00:00:00Z"),
+    createdByUserId: "staff-user",
+  };
+  const HIDDEN = ["sekretny-token", CLIENT_B_UUID, "staff-user", "emp-offered", "client_portal"];
+  const params = { params: Promise.resolve({ id: ENTRY_UUID }) };
+  const ownedLegacyEntry = () => [
+    { entry: { ...entryRowOfB.entry, notifiedAt: new Date(), acceptToken: null }, client: { email: EMAIL_B } },
+  ];
+
+  function expectPortalEntry(body: { data: Record<string, unknown> }) {
+    expect(Object.keys(body.data).sort()).toEqual(WAITING_ENTRY_KEYS);
+    const serialized = JSON.stringify(body);
+    for (const hidden of HIDDEN) expect(serialized).not.toContain(hidden);
+  }
+
+  it("POST zapis (istniejąca karta): karta czytana tylko po id, wpis zwraca pola portalu", async () => {
+    sessionUser(true);
+    selectResults.push([{ id: SALON_UUID }], [{ id: CLIENT_B_UUID }]);
+    writeRows = () => [fullEntryRow];
+
+    const { status, body } = await parseResponse<{ data: Record<string, unknown> }>(
+      await POST(
+        createMockRequest("http://localhost:3000/api/client/waiting-list", {
+          method: "POST",
+          body: { salonId: SALON_UUID },
+        })
+      )
+    );
+
+    expect(status).toBe(201);
+    // 1) salon, 2) karta klienta — obie tylko po id
+    expect(mockSelect.mock.calls[0]![0]).toEqual({ id: "salons.id" });
+    expect(mockSelect.mock.calls[1]![0]).toEqual({ id: "clients.id" });
+    expect(Object.keys(mockReturning.mock.calls[0]![0] as object).sort()).toEqual(WAITING_ENTRY_KEYS);
+    expectPortalEntry(body);
+  });
+
+  it("POST zapis z nową kartą: utworzona karta zwraca tylko id", async () => {
+    sessionUser(true);
+    selectResults.push([{ id: SALON_UUID }], []);
+    writeRows = (fallback) => fallback;
+
+    const res = await POST(
+      createMockRequest("http://localhost:3000/api/client/waiting-list", {
+        method: "POST",
+        body: { salonId: SALON_UUID },
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+    expect(mockReturning.mock.calls[0]![0]).toEqual({ id: "clients.id" });
+    expect(Object.keys(mockReturning.mock.calls[1]![0] as object).sort()).toEqual(WAITING_ENTRY_KEYS);
+  });
+
+  it("POST zapis z usługą i pracownikiem: sprawdzenie istnienia tylko po id", async () => {
+    sessionUser(true);
+    selectResults.push([{ id: SALON_UUID }], [{ id: CLIENT_B_UUID }], [{ id: "svc-1" }], [{ id: "emp-1" }]);
+
+    const res = await POST(
+      createMockRequest("http://localhost:3000/api/client/waiting-list", {
+        method: "POST",
+        body: { salonId: SALON_UUID, serviceId: "svc-1", preferredEmployeeId: "emp-1" },
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockSelect.mock.calls[2]![0]).toEqual({ id: "services.id" });
+    expect(mockSelect.mock.calls[3]![0]).toEqual({ id: "employees.id" });
+  });
+
+  it("POST [id] odrzucenie (wpis bez tokenu): zapis zwraca pola portalu", async () => {
+    sessionUser(true);
+    selectResults.push(ownedLegacyEntry());
+    writeRows = () => [{ ...fullEntryRow, accepted: false }];
+
+    const { status, body } = await parseResponse<{ data: Record<string, unknown> }>(
+      await respondToEntry(createMockRequest("http://localhost/x", { method: "POST", body: { accepted: false } }), params)
+    );
+
+    expect(status).toBe(200);
+    expect(Object.keys(mockReturning.mock.calls[0]![0] as object).sort()).toEqual(WAITING_ENTRY_KEYS);
+    expectPortalEntry(body);
+    expect(body.data.accepted).toBe(false);
+  });
+
+  it("DELETE [id]: usunięty wpis zwraca pola portalu", async () => {
+    sessionUser(true);
+    selectResults.push(ownedLegacyEntry());
+    writeRows = () => [fullEntryRow];
+
+    const { status, body } = await parseResponse<{ data: Record<string, unknown> }>(
+      await deleteEntry(createMockRequest("http://localhost/x", { method: "DELETE" }), params)
+    );
+
+    expect(status).toBe(200);
+    expect(Object.keys(mockReturning.mock.calls[0]![0] as object).sort()).toEqual(WAITING_ENTRY_KEYS);
+    expectPortalEntry(body);
   });
 });

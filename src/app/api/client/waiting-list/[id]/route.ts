@@ -11,6 +11,7 @@ import { logger } from "@/lib/logger";
 import { onlineBookingBlockResponse } from "@/lib/online-booking-block";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { waitingList, clients } from "@/lib/schema";
+import { PORTAL_WAITING_LIST_COLUMNS } from "@/lib/waiting-list-portal-columns";
 import {
   acceptEarlierSlot,
   declineEarlierSlot,
@@ -160,7 +161,7 @@ export async function POST(
       .update(waitingList)
       .set({ accepted })
       .where(eq(waitingList.id, id))
-      .returning();
+      .returning(PORTAL_WAITING_LIST_COLUMNS);
 
     const action = accepted ? "zaakceptowal" : "odrzucil";
     logger.info(`[Client WaitingList API] POST [id]: User ${authResult.user.id} ${action} entry ${id}`);
@@ -223,7 +224,7 @@ export async function DELETE(
     const [deletedEntry] = await db
       .delete(waitingList)
       .where(eq(waitingList.id, id))
-      .returning();
+      .returning(PORTAL_WAITING_LIST_COLUMNS);
 
     logger.info(`[Client WaitingList API] DELETE: User ${authResult.user.id} removed entry ${id}`);
 
