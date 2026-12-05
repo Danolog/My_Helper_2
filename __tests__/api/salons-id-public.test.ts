@@ -7,7 +7,8 @@
  *   argumenty), więc test dwóch salonów wyłapie salonId tylko w domknięciu;
  *   błąd bazy nie może trafić do cache.
  * - PUT: właściciel; odczyt własności przez forSalon (404 vs 403 jak dotąd),
- *   UPDATE tylko podstawowych pól (settingsJson nietknięty).
+ *   UPDATE tylko podstawowych pól (settingsJson nietknięty). Zapis częściowy:
+ *   pole pominięte zostaje bez zmian, null albo pusty napis je czyści.
  *
  * Atrapa bazy: tabele-fikstury z `./salon-public-fixture` (WHERE trasy
  * wykonywany na wierszach), warstwa repozytorium prawdziwa.
@@ -18,7 +19,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET, PUT } from "@/app/api/salons/[id]/route";
 import { requireAuth } from "@/lib/auth-middleware";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
-import { isOnlineBookingOpen } from "@/lib/salon-write-access";
+import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { forSalon } from "@/lib/server/repository";
 import {
   cacheConfigs,
@@ -519,6 +520,92 @@ describe("PUT /api/salons/[id]", () => {
     const res = await put(SALON_A);
     expect(res.status).toBe(500);
     expect((await res.json()).success).toBe(false);
+  });
+
+  // Zapis częściowy (PR-PUT): klucz nieobecny = kolumna bez zmian; null albo
+  // pusty napis po przycięciu = null. Wiersz startowy salonu A: telefon
+  // "+48500000000", e-mail "SalonA@example.com", adres "Ul. Testowa 1", branża "spa".
+  const rowA = () => tables.salons!.find((s) => s.id === SALON_A)!;
+
+  it("200 — zapis częściowy: sam name + industryType, e-mail/telefon/adres zostają", async () => {
+    const res = await put(SALON_A, { name: "Tylko nazwa", industryType: "nails" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({
+      id: SALON_A,
+      name: "Tylko nazwa",
+      phone: "+48500000000",
+      email: "SalonA@example.com",
+      address: "Ul. Testowa 1",
+      industryType: "nails",
+    });
+    expect(rowA()).toMatchObject({
+      name: "Tylko nazwa",
+      phone: "+48500000000",
+      email: "SalonA@example.com",
+      address: "Ul. Testowa 1",
+      industryType: "nails",
+    });
+  });
+
+  it("200 — sam name: branża też zostaje", async () => {
+    const res = await put(SALON_A, { name: "Tylko nazwa" });
+    expect(res.status).toBe(200);
+    expect(rowA()).toMatchObject({ name: "Tylko nazwa", email: "SalonA@example.com", industryType: "spa" });
+  });
+
+  it("200 — jawny null czyści pola", async () => {
+    const res = await put(SALON_A, { name: "SalonA", phone: null, email: null, address: null, industryType: null });
+    expect(res.status).toBe(200);
+    expect(rowA()).toMatchObject({ phone: null, email: null, address: null, industryType: null });
+  });
+
+  it("200 — pusty napis i same spacje czyszczą pola; inne pola przycięte", async () => {
+    const res = await put(SALON_A, { name: "  SalonA  ", phone: "", email: "   ", address: "  Ul. Nowa 3  " });
+    expect(res.status).toBe(200);
+    expect(rowA()).toMatchObject({
+      name: "SalonA",
+      phone: null,
+      email: null,
+      address: "Ul. Nowa 3",
+      industryType: "spa",
+    });
+  });
+
+  it("200 — komplet jak z ustawień salonu (puste pola jako null): zachowanie bez zmian", async () => {
+    // Kształt treści z src/app/dashboard/settings/salon/page.tsx (handleSave).
+    const res = await put(SALON_A, { name: "SalonA", phone: "500600700", email: null, address: null, industryType: null });
+    expect(res.status).toBe(200);
+    expect(rowA()).toMatchObject({ name: "SalonA", phone: "500600700", email: null, address: null, industryType: null });
+  });
+
+  it("400 — branża spoza listy; bez zapisu", async () => {
+    const res = await put(SALON_A, { name: "Nowa", industryType: "kebab" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toHaveProperty("industryType");
+    expect(rowA()).toMatchObject({ name: "SalonA", industryType: "spa" });
+  });
+
+  it("400 — brak name; bez zapisu", async () => {
+    const res = await put(SALON_A, { email: "inny@example.com" });
+    expect(res.status).toBe(400);
+    expect(rowA().email).toBe("SalonA@example.com");
+  });
+
+  it("403 SALON_READ_ONLY — salon tylko do odczytu; bez zapisu", async () => {
+    vi.mocked(requireWritableSalon).mockResolvedValueOnce(
+      NextResponse.json({ success: false, code: "SALON_READ_ONLY", error: "x" }, { status: 403 }) as never,
+    );
+    const res = await put(SALON_A);
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("SALON_READ_ONLY");
+    expect(requireWritableSalon).toHaveBeenCalledWith(SALON_A);
+    expect(rowA().name).toBe("SalonA");
+  });
+
+  it("403 — cudzy salon przy zapisie częściowym: wiersz salonu B nietknięty", async () => {
+    const res = await put(SALON_B, { name: "Przejęty", email: null });
+    expect(res.status).toBe(403);
+    expect(tables.salons!.find((s) => s.id === SALON_B)!).toMatchObject({ name: "SalonB", email: "SalonB@example.com" });
   });
 
   it("rewalidacja: konfiguracja tagu katalogu bez zmian po stronie GET", () => {

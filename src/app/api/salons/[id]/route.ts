@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { eq, and, avg, asc, inArray, count, sql } from "drizzle-orm";
-import { validateBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
+import { parseBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isDepositEnabled, isModuleFrozen } from "@/lib/features";
@@ -311,16 +311,19 @@ export async function GET(
   }
 }
 
-// PUT /api/salons/[id] - Update salon basic data
-const ALLOWED_INDUSTRY_TYPES = [
-  "hair_salon",
-  "beauty_salon",
-  "nails",
-  "barbershop",
-  "spa",
-  "medical",
-];
+/**
+ * Pole tekstowe do zapisu: przycięte i skrócone do długości kolumny; pusty
+ * napis po przycięciu oraz null czyszczą pole (null w bazie).
+ */
+function optionalText(value: string | null | undefined, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().slice(0, maxLength);
+  return trimmed === "" ? null : trimmed;
+}
 
+// PUT /api/salons/[id] - Update salon basic data. Zapis częściowy: klucz
+// nieobecny w treści = kolumna bez zmian; null albo pusty napis = null.
+// Lista branż tylko w updateSalonSchema (spoza listy → 400).
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -362,20 +365,19 @@ export async function PUT(
     const body = await request.json();
 
     // Server-side validation with Zod schema
-    const validationError = validateBody(updateSalonSchema, body);
-    if (validationError) {
-      return NextResponse.json(validationError, { status: 400 });
+    const parsed = parseBody(updateSalonSchema, body);
+    if (!parsed.ok) {
+      return NextResponse.json(parsed.error, { status: 400 });
     }
+    const data = parsed.data;
 
-    // Sanitize validated fields
-    const name = body.name.trim();
-    const phone = typeof body.phone === "string" ? body.phone.trim().slice(0, 20) : null;
-    const email = typeof body.email === "string" ? body.email.trim().slice(0, 100) : null;
-    const address = typeof body.address === "string" ? body.address.trim().slice(0, 200) : null;
-    const industryType =
-      typeof body.industryType === "string" && ALLOWED_INDUSTRY_TYPES.includes(body.industryType)
-        ? body.industryType
-        : null;
+    // Obiekt zapisu z kluczy obecnych w SPARSOWANYCH danych (nie z surowego
+    // body): pole pominięte przez wołającego nie trafia do UPDATE.
+    const set: Partial<typeof salons.$inferInsert> = { name: data.name.trim() };
+    if (Object.hasOwn(data, "phone")) set.phone = optionalText(data.phone, 20);
+    if (Object.hasOwn(data, "email")) set.email = optionalText(data.email, 100);
+    if (Object.hasOwn(data, "address")) set.address = optionalText(data.address, 200);
+    if (Object.hasOwn(data, "industryType")) set.industryType = data.industryType ?? null;
 
     // Własność zweryfikowana wyżej — update przez forSalon (tabela salons nie ma
     // kolumny salonId, więc raw() z jawnym eq(salons.id, salonId); RLS tenant_self
@@ -383,7 +385,7 @@ export async function PUT(
     const [updated] = await forSalon(id).raw((tx) =>
       tx
         .update(salons)
-        .set({ name, phone, email, address, industryType })
+        .set(set)
         .where(eq(salons.id, id))
         .returning()
     );
