@@ -115,12 +115,17 @@ describe("link (4.1–4.4)", () => {
     expect(writeText).toHaveBeenCalledWith(URL_);
     expect(screen.getByRole("button", { name: COPY.copied })).toBeInTheDocument();
 
-    act(() => {
-      vi.advanceTimersByTime(COPIED_FEEDBACK_MS + 50);
+    // Licznik powrotu etykiety startuje w efekcie po renderze „Skopiowano ✓”.
+    // Pod obciążeniem efekt może ruszyć dopiero po przesunięciu zegara, więc
+    // przesuwamy go asynchronicznie w act i czekamy dłużej niż COPIED_FEEDBACK_MS
+    // (zegar płynie też realnie: shouldAdvanceTime).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COPIED_FEEDBACK_MS + 50);
     });
-    // findBy: powrót etykiety to aktualizacja stanu po timerze — pod obciążeniem
-    // render może przyjść po synchronicznym sprawdzeniu.
-    expect(await screen.findByRole("button", { name: COPY.copy })).toBeInTheDocument();
+    await waitFor(
+      () => expect(screen.getByRole("button", { name: COPY.copy })).toBeInTheDocument(),
+      { timeout: COPIED_FEEDBACK_MS + 1500 }
+    );
     expect(COPIED_FEEDBACK_MS).toBe(2000);
   });
 
