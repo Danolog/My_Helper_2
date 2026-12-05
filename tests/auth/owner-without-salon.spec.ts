@@ -324,9 +324,13 @@ test.describe('Panel: konto bez salonu', () => {
       expect(mine.status(), 'odczyt salonu konta testu').toBe(200);
       const salon = ((await mine.json()) as { salon: { id: string; name: string } | null }).salon;
       if (salon) {
+        // Zapis przez API przechodzi przez CSRF w proxy: najpierw strona panelu
+        // (ustawia ciasteczko csrf-token), potem token w nagłówku.
+        await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+        const csrfToken = (await page.context().cookies()).find((c) => c.name === 'csrf-token')?.value ?? '';
         const update = await page.request.put(`/api/salons/${salon.id}`, {
           data: { name: salon.name, industryType: null },
-          headers: { Origin: origin },
+          headers: { Origin: origin, 'x-csrf-token': decodeURIComponent(csrfToken) },
         });
         expect(update.status(), 'zmiana branży na „Inne”').toBe(200);
       } else {
