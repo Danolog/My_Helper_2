@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientImportFlagProvider } from "@/components/dashboard/client-import-flag-provider";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import type { SalonRole } from "@/lib/salon-context";
@@ -31,6 +31,12 @@ function renderAs(role: SalonRole, ui: React.ReactNode) {
 beforeEach(() => {
   flag.enabled = false;
   vi.unstubAllGlobals();
+  // Adres publiczny ze zmiennej (PR-8c): bez niego sekcja zaproszeń nie pokazuje kodu QR.
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("flaga importu w interfejsie", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
@@ -35,6 +35,7 @@ import {
   invitePostText,
   privacySentenceText,
 } from "@/lib/client-import/invite-texts";
+import { PUBLIC_LINK_UNAVAILABLE_MESSAGE, usePublicAppOrigin } from "@/lib/public-app-origin";
 import { salonShortUrl } from "@/lib/salon-slug";
 
 /** Jak długo przycisk pokazuje „Skopiowano” po kliknięciu. */
@@ -45,10 +46,6 @@ const SALON_MINE_URL = "/api/salons/mine";
 
 /** Orientacyjna liczba znaków w wierszu pola na telefonie — wysokość pola bez przewijania. */
 const CHARS_PER_ROW = 34;
-
-const subscribeNever = () => () => {};
-const readOrigin = () => window.location.origin;
-const readServerOrigin = () => "";
 
 type SalonState = { kind: "loading" } | { kind: "ready"; slug: string | null } | { kind: "error" };
 
@@ -67,11 +64,17 @@ function rowsFor(text: string): number {
  * Niczego nie wysyła klientkom i niczego nie loguje: jedyne działania to zapis
  * do schowka po kliknięciu, pobranie PNG/SVG i otwarcie linku w nowej karcie.
  * Nie czyta danych klientek — tylko slug salonu z `/api/salons/mine`.
+ *
+ * Domena linku, kodu QR i tekstów A, B, D wyłącznie z `usePublicAppOrigin()`
+ * (NEXT_PUBLIC_APP_URL); bez poprawnego adresu — komunikat zamiast nich.
+ * Kolejność stanów: tylko do odczytu > błąd ładowania > brak sluga > brak
+ * adresu publicznego > gotowe.
  */
 export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
-  // window jest dostępne dopiero w przeglądarce — adres składamy po montowaniu (na serwerze origin jest pusty).
-  const origin = useSyncExternalStore(subscribeNever, readOrigin, readServerOrigin);
-  const { readOnly } = useSubscription();
+  // undefined na serwerze i przy hydratacji, null = brak poprawnego adresu publicznego.
+  const origin = usePublicAppOrigin();
+  // Do końca ładowania planu readOnly jest false — link i D czekają na stan planu.
+  const { readOnly, loading } = useSubscription();
   const [salon, setSalon] = useState<SalonState>({ kind: "loading" });
   const [copied, setCopied] = useState<CopyKey | null>(null);
 
@@ -112,8 +115,9 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
 
   const slug = salon.kind === "ready" ? salon.slug : null;
   const url = slug && origin ? salonShortUrl(origin, slug) : null;
-  const privacyText = privacySentenceText(origin);
-  const link = !readOnly && url !== null && slug !== null ? { url, slug } : null;
+  const privacyText = !loading && origin ? privacySentenceText(origin) : null;
+  const link = !loading && !readOnly && url !== null && slug !== null ? { url, slug } : null;
+  const noPublicOrigin = !readOnly && salon.kind === "ready" && slug !== null && origin === null;
 
   async function copy(key: CopyKey, text: string, field: RefObject<HTMLInputElement | HTMLTextAreaElement | null>) {
     try {
@@ -190,6 +194,12 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
         </div>
       )}
 
+      {noPublicOrigin && (
+        <p role="status" className="text-base" data-testid="import-invite-no-origin">
+          {PUBLIC_LINK_UNAVAILABLE_MESSAGE}
+        </p>
+      )}
+
       {link && (
         <>
           <div className="flex min-w-0 flex-col gap-3">
@@ -234,12 +244,14 @@ export function ImportInviteKit({ variant }: { variant: "result" | "page" }) {
         </>
       )}
 
-      <div className="flex min-w-0 flex-col gap-2">
-        <BlockHeading className="text-base font-semibold">{INVITE_PRIVACY_TITLE}</BlockHeading>
-        <p className="text-sm text-muted-foreground">{PRIVACY_SENTENCE_INTRO}</p>
-        <InviteTextField id="import-invite-privacy" title={INVITE_PRIVACY_TITLE} text={privacyText} fieldRef={privacyRef} />
-        {copyButton("privacy", "Kopiuj zdanie", privacyText, privacyRef)}
-      </div>
+      {privacyText !== null && (
+        <div className="flex min-w-0 flex-col gap-2">
+          <BlockHeading className="text-base font-semibold">{INVITE_PRIVACY_TITLE}</BlockHeading>
+          <p className="text-sm text-muted-foreground">{PRIVACY_SENTENCE_INTRO}</p>
+          <InviteTextField id="import-invite-privacy" title={INVITE_PRIVACY_TITLE} text={privacyText} fieldRef={privacyRef} />
+          {copyButton("privacy", "Kopiuj zdanie", privacyText, privacyRef)}
+        </div>
+      )}
 
       {!readOnly && (
         <div className="flex flex-col gap-2">

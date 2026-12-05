@@ -101,11 +101,14 @@ describe("DashboardPage — ekran „Dziś”", () => {
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    // Adres publiczny kafelka ze zmiennej (PR-8c), nie z adresu strony.
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
     installStorage(createFakeStorage());
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     installStorage(originalStorage);
   });
 
@@ -191,7 +194,7 @@ describe("DashboardPage — ekran „Dziś”", () => {
     );
     render(<DashboardPage />);
 
-    expect(await screen.findByTestId("dashboard-booking-card-url")).toHaveValue(`${window.location.origin}/s/pracownia`);
+    expect(await screen.findByTestId("dashboard-booking-card-url")).toHaveValue("https://app.example.com/s/pracownia");
   });
 
   it("kafelek wizytówki: brak, dopóki statystyki się ładują i po 403, jest po 200", async () => {

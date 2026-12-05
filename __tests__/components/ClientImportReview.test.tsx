@@ -95,6 +95,8 @@ const salonMineFetch = vi.fn();
 vi.mock("@/hooks/use-subscription", () => ({ useSubscription: () => ({ readOnly: false, loading: false }) }));
 
 beforeEach(() => {
+  // Adres publiczny ze zmiennej (PR-8c): bez niego sekcja zaproszeń nie pokazuje linku ani kodu QR.
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
   fetchMock.mockReset();
   salonMineFetch.mockReset();
   salonMineFetch.mockResolvedValue(response({ status: 200, body: { success: true, salon: { id: "salon-1", slug: "salon-anna" } } }));
@@ -105,6 +107,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 /** Lista wklejona z nagłówkami (numeracja wierszy od 2). */
