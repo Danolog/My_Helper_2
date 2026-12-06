@@ -564,6 +564,42 @@
     "sha256": "1661b0c5c41ef13af55c46deb3d60820e70b7735424e3232f22ab0d63cf5aec2"
   },
   {
+    "table": "voucher_definitions",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "6d6575aff0cfee3638c6dac3c695082ddceccb878bfdc5ddbbc216b34a990600"
+  },
+  {
+    "table": "voucher_redemptions",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "775396f39ab9fb44eacfc40b78726dde66bb2251a8b3d8e39f655d492621facb"
+  },
+  {
+    "table": "vouchers",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "56e4e9101e0cedd275ffe3f320bd7b713ffcc0eb4d2fa9dff4a49df4125ff64e"
+  },
+  {
     "table": "waiting_list",
     "name": "tenant_isolation",
     "cmd": "ALL",

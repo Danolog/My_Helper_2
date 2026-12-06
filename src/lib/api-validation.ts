@@ -29,6 +29,7 @@ import {
 } from "@/lib/salon-contact-fields";
 import { SALON_INDUSTRY_INVALID_MESSAGE, SALON_INDUSTRY_TYPES } from "@/lib/salon-industry";
 import { SALON_NAME_INVALID_MESSAGE, isValidSalonName } from "@/lib/salon-name";
+import { SALON_NIP_INVALID_MESSAGE, parseSalonNip } from "@/lib/salon-nip";
 import { SMS_MODES } from "@/lib/salon-phone-sms";
 import { salonSlugProblem, salonSlugProblemMessage } from "@/lib/salon-slug";
 import { isOwnUploadUrl } from "@/lib/upload-url";
@@ -693,6 +694,18 @@ export const updateSalonSchema = z.object({
       (value) => value == null || value.trim() === "" || parseSalonPrivacyNoticeUrl(value) !== null,
       { message: SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE }
     ),
+  /**
+   * NIP salonu (`settingsJson.nip`, dane sprzedawcy bonów podarunkowych). Pominięty = bez
+   * zmian; null albo pusty napis = usunięcie; inny napis musi przejść parseSalonNip
+   * (suma kontrolna; kreski, spacje i przedrostek „PL” dozwolone, zapis to 10 cyfr).
+   */
+  nip: z
+    .string()
+    .nullable()
+    .optional()
+    .refine((value) => value == null || value.trim() === "" || parseSalonNip(value) !== null, {
+      message: SALON_NIP_INVALID_MESSAGE,
+    }),
 });
 
 /**

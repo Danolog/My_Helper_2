@@ -192,6 +192,33 @@ const FACTORIES: Record<string, Factory> = {
   })),
   // Zdarzenia kreatora (0026): nazwa spoza pary „raz na salon”, żeby kolejne wiersze nie kolidowały.
   onboarding_events: direct(() => ({ name: "link_copied" })),
+  // Bony podarunkowe (0030). Skrót kodu: 43 znaki z alfabetu base64url (CHECK vouchers_code_hash_format), unikalny.
+  voucher_definitions: direct(() => ({
+    kind: "amount",
+    name: "IT C8",
+    net_amount_gr: 10000,
+    vat_rate: "23",
+    validity_months: 12,
+    created_by: `${PREFIX}-owner`,
+  })),
+  vouchers: direct(() => ({
+    kind: "amount",
+    title: "IT C8",
+    code_hash: (randomUUID() + randomUUID()).replace(/-/g, "").slice(0, 43),
+    vat_kind: "single_purpose",
+    vat_rate: "23",
+    net_value_gr: 10000,
+    initial_value_gr: 12300,
+    balance_gr: 12300,
+    buyer_name: "IT C8",
+    buyer_email: "it-c8@example.invalid",
+  })),
+  // Wykorzystanie: klucz obcy (voucher_id, salon_id) → bon tego samego salonu.
+  voucher_redemptions: direct(async (b, s) => ({
+    voucher_id: await b.make("vouchers", s),
+    amount_gr: 100,
+    redeemed_by: `${PREFIX}-staff`,
+  })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -343,6 +370,12 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   // Zgoda właściciela: SELECT, INSERT i UPDATE tylko revoked_at, bez DELETE (migracja 0026).
   // Przepięcie salon_id w (d) = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na revoked_at.
   owner_marketing_consents: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
+  // Bony (0030): definicje SELECT, INSERT, UPDATE bez DELETE (wyłączenie = is_active false);
+  // bony SELECT, INSERT i UPDATE tylko kolumn stanu (izolację UPDATE sprawdza (e) na status);
+  // wykorzystania tylko SELECT i INSERT.
+  voucher_definitions: { eDelete: "42501", eDeleteKept: false },
+  vouchers: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
+  voucher_redemptions: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
 };
 
 /**
@@ -366,6 +399,11 @@ const UPDATE_COLUMNS: Record<string, { set: string; unchanged: string }> = {
   owner_marketing_consents: {
     set: "revoked_at = CASE WHEN $1::text IS NOT NULL THEN now() END",
     unchanged: "revoked_at IS NULL",
+  },
+  // Anulowanie bonu: tylko status (pending_payment → cancelled nie wymaga oznaczenia wpłaty).
+  vouchers: {
+    set: "status = CASE WHEN $1::text IS NOT NULL THEN 'cancelled' END",
+    unchanged: "status = 'pending_payment'",
   },
 };
 

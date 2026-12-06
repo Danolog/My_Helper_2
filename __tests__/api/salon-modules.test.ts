@@ -269,4 +269,82 @@ describe("/api/salons/[id]/modules", () => {
     expect(body.success).toBe(false);
     expect(mockDbUpdate).not.toHaveBeenCalled();
   });
+
+  describe("Bony podarunkowe: włączenie wymaga danych sprzedawcy", () => {
+    // NIP fikcyjny z poprawną sumą kontrolną.
+    const SELLER = { name: "Salon A", address: "ul. Testowa 1, 00-001 Warszawa", email: "salon@example.invalid" };
+    const VALID_NIP = "1234563218";
+    const putVouchers = (enabled: boolean) =>
+      putModules(
+        createMockRequest(URL_BASE, { method: "PUT", body: { modules: { giftVouchers: enabled } } }),
+        createRouteParams(TEST_IDS.SALON_UUID)
+      );
+    const salonRow = (over: Record<string, unknown>) => [
+      { id: TEST_IDS.SALON_UUID, ownerId: OWNER_ID, settingsJson: {}, ...SELLER, ...over },
+    ];
+
+    it("moduł domyślnie wyłączony i niezależny od zadatków", () => {
+      expect(DEFAULT_MODULES.giftVouchers).toBe(false);
+    });
+
+    it("400 z listą braków (nazwa, adres, NIP, e-mail), bez zapisu", async () => {
+      mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
+      mockDbSelect.mockReturnValue(chainMock(salonRow({ name: " ", address: null, email: "bez-maila" })));
+
+      const { status, body } = await parseResponse(await putVouchers(true));
+
+      expect(status).toBe(400);
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("VOUCHER_SELLER_DATA_MISSING");
+      expect(body.missing).toEqual(["name", "address", "nip", "email"]);
+      expect(body.error).toContain("NIP");
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+    });
+
+    it("400 przy niepoprawnym NIP w ustawieniach (zła suma kontrolna)", async () => {
+      mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
+      mockDbSelect.mockReturnValue(chainMock(salonRow({ settingsJson: { nip: "1234563217" } })));
+
+      const { status, body } = await parseResponse(await putVouchers(true));
+
+      expect(status).toBe(400);
+      expect(body.missing).toEqual(["nip"]);
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+    });
+
+    it("200 przy komplecie danych: moduł włączony", async () => {
+      mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
+      mockDbSelect.mockReturnValue(chainMock(salonRow({ settingsJson: { nip: VALID_NIP } })));
+      mockDbUpdate.mockReturnValue(chainMock([{ id: TEST_IDS.SALON_UUID }]));
+
+      const { status, body } = await parseResponse(await putVouchers(true));
+
+      expect(status).toBe(200);
+      expect((body.data as Record<string, boolean>).giftVouchers).toBe(true);
+      expect(mockDbUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it("200 przy wyłączeniu i przy ponownym zapisie włączonego modułu, nawet bez danych", async () => {
+      mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
+      mockDbUpdate.mockReturnValue(chainMock([{ id: TEST_IDS.SALON_UUID }]));
+      const enabledNoData = salonRow({ settingsJson: { modules: { giftVouchers: true } }, address: null });
+
+      mockDbSelect.mockReturnValue(chainMock(enabledNoData));
+      expect((await putVouchers(false)).status).toBe(200);
+      mockDbSelect.mockReturnValue(chainMock(enabledNoData));
+      expect((await putVouchers(true)).status).toBe(200);
+    });
+
+    it("inne moduły zapisują się bez danych sprzedawcy", async () => {
+      mockRequireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
+      mockDbSelect.mockReturnValue(chainMock(salonRow({ address: null })));
+      mockDbUpdate.mockReturnValue(chainMock([{ id: TEST_IDS.SALON_UUID }]));
+
+      const response = await putModules(
+        createMockRequest(URL_BASE, { method: "PUT", body: { modules: { products: true } } }),
+        createRouteParams(TEST_IDS.SALON_UUID)
+      );
+      expect(response.status).toBe(200);
+    });
+  });
 });

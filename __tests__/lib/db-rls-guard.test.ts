@@ -55,6 +55,7 @@ describe("strażnik — lista RLS z migracji (0005 + RLS_EXTRA_MIGRATION_FILES)"
       "drizzle/0025_client_consents.sql",
       "drizzle/0026_onboarding_signup.sql",
       "drizzle/0029_sms_provider_deletions.sql",
+      "drizzle/0030_gift_vouchers.sql",
     ]);
     expect(loadRlsRequirements(ROOT)).toEqual([
       ...parseRlsRequirements(SQL),
@@ -68,6 +69,9 @@ describe("strażnik — lista RLS z migracji (0005 + RLS_EXTRA_MIGRATION_FILES)"
       { table: "owner_marketing_consents", policy: "tenant_isolation" },
       { table: "onboarding_events", policy: "tenant_isolation" },
       { table: "sms_provider_deletions", policy: "tenant_isolation" },
+      { table: "voucher_definitions", policy: "tenant_isolation" },
+      { table: "vouchers", policy: "tenant_isolation" },
+      { table: "voucher_redemptions", policy: "tenant_isolation" },
     ]);
   });
 
@@ -77,14 +81,14 @@ describe("strażnik — lista RLS z migracji (0005 + RLS_EXTRA_MIGRATION_FILES)"
     expect(from0005.filter((r) => r.policy === "tenant_isolation")).toHaveLength(38);
   });
 
-  it("łącznie 49 tabel: 48 z tenant_isolation (z deposit_status_events, legal_acceptances, salon_slug_history, appointment_access_tokens, client_imports, client_consents, salon_signup_sources, owner_marketing_consents, onboarding_events i sms_provider_deletions), salons z tenant_self", () => {
-    expect(RLS).toHaveLength(49);
-    expect(RLS.filter((r) => r.policy === "tenant_isolation")).toHaveLength(48);
+  it("łącznie 52 tabel: 51 z tenant_isolation (z deposit_status_events, legal_acceptances, salon_slug_history, appointment_access_tokens, client_imports, client_consents, salon_signup_sources, owner_marketing_consents, onboarding_events, sms_provider_deletions, voucher_definitions, vouchers i voucher_redemptions), salons z tenant_self", () => {
+    expect(RLS).toHaveLength(52);
+    expect(RLS.filter((r) => r.policy === "tenant_isolation")).toHaveLength(51);
     expect(RLS.filter((r) => r.policy === "tenant_self")).toEqual([{ table: "salons", policy: "tenant_self" }]);
-    for (const t of ["appointments", "deposit_payments", "deposit_status_events", "legal_acceptances", "salon_slug_history", "appointment_access_tokens", "client_imports", "client_consents", "salon_signup_sources", "owner_marketing_consents", "onboarding_events", "sms_provider_deletions", "clients", "ai_generated_media", "time_blocks", "loyalty_transactions"]) {
+    for (const t of ["appointments", "deposit_payments", "deposit_status_events", "legal_acceptances", "salon_slug_history", "appointment_access_tokens", "client_imports", "client_consents", "salon_signup_sources", "owner_marketing_consents", "onboarding_events", "sms_provider_deletions", "voucher_definitions", "vouchers", "voucher_redemptions", "clients", "ai_generated_media", "time_blocks", "loyalty_transactions"]) {
       expect(RLS).toContainEqual({ table: t, policy: "tenant_isolation" });
     }
-    expect(new Set(RLS.map((r) => r.table)).size).toBe(49);
+    expect(new Set(RLS.map((r) => r.table)).size).toBe(52);
   });
 
   it("tabela dopisana do direct_tables w pliku → jest na liście (nic na sztywno)", () => {
@@ -139,6 +143,15 @@ describe("strażnik — jawne polityki z migracji po 0005", () => {
     const file = "drizzle/0015_legal_acceptances.sql";
     expect(parseExplicitRlsRequirements(readFileSync(join(ROOT, file), "utf8"), file)).toEqual([
       { table: "legal_acceptances", policy: "tenant_isolation" },
+    ]);
+  });
+
+  it("plik 0030 → voucher_definitions, vouchers i voucher_redemptions z tenant_isolation", () => {
+    const file = "drizzle/0030_gift_vouchers.sql";
+    expect(parseExplicitRlsRequirements(readFileSync(join(ROOT, file), "utf8"), file)).toEqual([
+      { table: "voucher_definitions", policy: "tenant_isolation" },
+      { table: "vouchers", policy: "tenant_isolation" },
+      { table: "voucher_redemptions", policy: "tenant_isolation" },
     ]);
   });
 
@@ -211,30 +224,30 @@ describe("strażnik — jawne polityki z migracji po 0005", () => {
 
 describe("strażnik — decyzja", () => {
   it("komplet RLS (0005 + 0014 + 0015 + 0018 + 0022 + 0023 + 0025 + 0026) → ok z liczbami; tabele spoza listy bez znaczenia", () => {
-    expect(checkRls([...fullRls(), { table: "inna", rls: false, policies: [] }], RLS)).toEqual({ ok: true, checked: 49, rlsTables: 49 });
+    expect(checkRls([...fullRls(), { table: "inna", rls: false, policies: [] }], RLS)).toEqual({ ok: true, checked: 52, rlsTables: 52 });
   });
 
-  it("push po migracjach (RLS zdjęte na wszystkich 49) → odmowa z liczbą tabel", () => {
+  it("push po migracjach (RLS zdjęte na wszystkich 52) → odmowa z liczbą tabel", () => {
     const rows = RLS.map((r) => ({ table: r.table, rls: false, policies: [] }));
     const r = checkRls(rows, RLS);
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.missing).toHaveLength(50);
-    expect(r.missing).toContain("tabel z RLS w bazie 0 < 49 z migracji");
-    expect(r.message).toMatch(/^RLS z migracji niekompletne \(50\): .* i 45 więcej — .*pnpm db:migrate\.$/);
+    expect(r.missing).toHaveLength(53);
+    expect(r.missing).toContain("tabel z RLS w bazie 0 < 52 z migracji");
+    expect(r.message).toMatch(/^RLS z migracji niekompletne \(53\): .* i 48 więcej — .*pnpm db:migrate\.$/);
   });
 
-  it.each(["deposit_status_events", "legal_acceptances", "salon_slug_history", "appointment_access_tokens", "client_imports", "client_consents", "salon_signup_sources", "owner_marketing_consents", "onboarding_events"])("RLS wyłączone na %s (migracja po 0005) → odmowa wskazująca tabelę", (table) => {
+  it.each(["deposit_status_events", "legal_acceptances", "salon_slug_history", "appointment_access_tokens", "client_imports", "client_consents", "salon_signup_sources", "owner_marketing_consents", "onboarding_events", "voucher_definitions", "vouchers", "voucher_redemptions"])("RLS wyłączone na %s (migracja po 0005) → odmowa wskazująca tabelę", (table) => {
     const r = checkRls(fullRls().map((x) => (x.table === table ? { ...x, rls: false } : x)), RLS);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.missing).toEqual([`${table} (RLS wyłączone)`, "tabel z RLS w bazie 48 < 49 z migracji"]);
+    if (!r.ok) expect(r.missing).toEqual([`${table} (RLS wyłączone)`, "tabel z RLS w bazie 51 < 52 z migracji"]);
   });
 
   it.each([
-    ["RLS wyłączone na appointments", (rows: RlsRow[]) => rows.map((x) => (x.table === "appointments" ? { ...x, rls: false } : x)), ["appointments (RLS wyłączone)", "tabel z RLS w bazie 48 < 49 z migracji"]],
+    ["RLS wyłączone na appointments", (rows: RlsRow[]) => rows.map((x) => (x.table === "appointments" ? { ...x, rls: false } : x)), ["appointments (RLS wyłączone)", "tabel z RLS w bazie 51 < 52 z migracji"]],
     ["brak polityki na deposit_payments", (rows: RlsRow[]) => rows.map((x) => (x.table === "deposit_payments" ? { ...x, policies: [] } : x)), ["deposit_payments (brak polityki tenant_isolation)"]],
     ["salons z tenant_isolation zamiast tenant_self", (rows: RlsRow[]) => rows.map((x) => (x.table === "salons" ? { ...x, policies: ["tenant_isolation"] } : x)), ["salons (brak polityki tenant_self)"]],
-    ["brak tabeli clients", (rows: RlsRow[]) => rows.filter((x) => x.table !== "clients"), ["clients (brak tabeli)", "tabel z RLS w bazie 48 < 49 z migracji"]],
+    ["brak tabeli clients", (rows: RlsRow[]) => rows.filter((x) => x.table !== "clients"), ["clients (brak tabeli)", "tabel z RLS w bazie 51 < 52 z migracji"]],
   ])("%s → odmowa wskazująca tabelę", (_n, mutate, expected) => {
     const r = checkRls(mutate(fullRls()), RLS);
     expect(r.ok).toBe(false);

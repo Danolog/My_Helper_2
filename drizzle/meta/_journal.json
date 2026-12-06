@@ -211,6 +211,13 @@
       "when": 1796588059991,
       "tag": "0029_sms_provider_deletions",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796590870786,
+      "tag": "0030_gift_vouchers",
+      "breakpoints": true
     }
   ]
 }

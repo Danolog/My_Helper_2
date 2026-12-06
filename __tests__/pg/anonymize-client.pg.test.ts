@@ -144,6 +144,9 @@ const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" |
   "appointment_access_tokens(appointment_id,salon_id)": { handling: "noClientText", onDelete: "c" },
   "employee_commissions(appointment_id)": { handling: "noClientText", onDelete: "c" },
   "product_usage(appointment_id)": { handling: "noClientText", onDelete: "c" },
+  // Wykorzystanie bonu podarunkowego (0030): kwota i konto personelu, bez danych klienta; po usunięciu
+  // wizyty zostaje w historii bonu z appointment_id = null (saldo bonu musi się zgadzać).
+  "voucher_redemptions(appointment_id)": { handling: "noClientText", onDelete: "n" },
 };
 
 type SalonFixture = {

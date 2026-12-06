@@ -141,6 +141,7 @@ describe("rejestr modułów zamrożonych", () => {
       expect(toggleable).not.toContain(key);
     }
     expect(toggleable.sort()).toEqual([
+      "giftVouchers",
       "products",
       "promotions",
       "reportsAdvanced",

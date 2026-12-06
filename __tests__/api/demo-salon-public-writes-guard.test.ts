@@ -57,6 +57,12 @@ const EXCEPTIONS: Record<string, string> = {
   "PUT /api/salons/[id]/notification-type-settings": "tylko właściciel salonu (ownerId z sesji)",
   "PUT /api/salons/[id]/we-miss-you-settings": "tylko właściciel salonu (ownerId z sesji)",
   "PUT /api/salons/[id]/modules": "tylko właściciel salonu (ownerId z sesji)",
+  "POST /api/vouchers/definitions":
+    "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
+  "PUT /api/vouchers/definitions/[id]":
+    "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
+  "PATCH /api/vouchers/definitions/[id]":
+    "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
   "POST /api/gallery/upload": "plik zalogowanego użytkownika, bez zapisu w danych salonu",
   "POST /api/push/subscribe": "subskrypcja push urządzenia konta",
   "POST /api/push/unsubscribe": "subskrypcja push urządzenia konta",
