@@ -13,14 +13,14 @@
  */
 
 /** Wersja treści zgody zapisywana przez serwer obok `blikConsentAt`. */
-export const BLIK_CONSENT_VERSION = "2026-12-04";
+export const BLIK_CONSENT_VERSION = "2026-12-06";
 
 /**
  * Zdania, które właściciel czyta przed zaznaczeniem pola (kolejność wiąże).
  * Zdania o SMS-ach są prawdziwe niezależnie od flagi SMS_PROVIDER_ENABLED:
- * przy wyłączonej wysyłce przez dostawcę numer widać tylko na ekranie po
- * rezerwacji (SMS-y z telefonu salonu numeru nie zawierają), a SMS z danymi
- * wpłaty i wpis w historii powiadomień pojawiają się dopiero po jej włączeniu.
+ * numer widać tylko na ekranie po rezerwacji. Ani SMS-y z telefonu salonu,
+ * ani SMS z danymi wpłaty wysyłany przez dostawcę (po włączeniu wysyłki)
+ * numeru nie zawierają: odsyłają do numeru z ekranu rezerwacji.
  * Zdanie o administratorze jest ostatnie, bo bezpośrednio pod nim komponent
  * pokazuje link do polityki prywatności (gdy `BLIK_PRIVACY_POLICY_HREF`
  * nie jest `null`).
@@ -29,7 +29,7 @@ export const BLIK_CONSENT_SENTENCES = [
   "Ten numer telefonu będzie pokazywany jako numer do wpłaty zadatku BLIK.",
   "Zobaczy go każda osoba, która zarezerwuje w Twoim salonie wizytę z zadatkiem, także gość bez konta. MyHelper nie sprawdza, kim jest ta osoba.",
   "Numer pojawi się na ekranie po rezerwacji. Gotowe treści SMS, które wysyłasz ze swojego telefonu, nie zawierają tego numeru.",
-  "Jeśli MyHelper włączy wysyłkę SMS przez dostawcę bramki SMS (SMSAPI), numer trafi też do SMS-a z danymi wpłaty, który dostaje osoba rezerwująca. Treść takiego SMS-a, razem z numerem, zostanie zapisana w historii powiadomień salonu, którą widzi personel Twojego salonu.",
+  "SMS z danymi wpłaty, który MyHelper wysyła osobie rezerwującej, nie zawiera tego numeru: odsyła do numeru z ekranu rezerwacji.",
   "Numer możesz w każdej chwili usunąć w tym miejscu. Od tej chwili nie trafi do nowych rezerwacji. Nie usuniemy go z SMS-ów już wysłanych ani z historii powiadomień.",
   "Wpłaty przychodzą bezpośrednio na Twój telefon, poza MyHelper. Wpłatę oznaczasz w aplikacji sam.",
   "Najlepiej podaj numer służbowy, nie prywatny.",

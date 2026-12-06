@@ -50,19 +50,22 @@ export const SMS_CLIENT_NAME_MAX = 30;
 /** Dowolny znak liczbowy Unicode (cyfry ASCII, pełnoszerokie, indeksy itd.). */
 const ANY_NUMBER_CHAR = /\p{N}/u;
 
-/** Separatory pomijane przy szukaniu numeru telefonu: odstępy, myślniki, kropki, nawiasy, „+”. */
-const PHONE_SEPARATORS = /[\s().+-]/g;
+/** Cyfra dziesiętna w dowolnym systemie zapisu (ASCII, pełnej szerokości, arabsko-indyjskie itd.). */
+const DECIMAL_DIGIT = /\p{Nd}/gu;
 
-/** Ciąg co najmniej 9 cyfr — numer telefonu (krajowy albo z kierunkowym). */
-const NINE_DIGITS = /\d{9}/;
+/** Najmniejsza liczba cyfr w tekście, przy której tekst może nieść numer telefonu (krajowy ma 9). */
+const PHONE_DIGIT_COUNT = 9;
 
 /**
- * Czy tekst zawiera numer telefonu: po usunięciu odstępów, myślników, kropek,
- * nawiasów i „+” ma ciąg co najmniej 9 cyfr. Krótkie liczby („Studio 24”)
- * nie są numerem.
+ * Czy tekst może zawierać numer telefonu: po normalizacji NFKD (np. cyfra
+ * w kółku albo indeks górny → zwykła cyfra) ma łącznie co najmniej 9 cyfr
+ * dziesiętnych w dowolnym systemie zapisu. Liczymy wszystkie cyfry, a nie
+ * ciąg, więc numer nie przejdzie rozdzielony dowolnym znakiem („600/700/800”,
+ * „600_700_800”, „600a700b800”). Krótkie liczby („Studio 24”) nie są numerem;
+ * tekst z kilkoma liczbami, np. z datą i numerem lokalu, jest pomijany.
  */
 function containsPhoneLikeNumber(text: string): boolean {
-  return NINE_DIGITS.test(text.replace(PHONE_SEPARATORS, ""));
+  return (text.normalize("NFKD").match(DECIMAL_DIGIT) ?? []).length >= PHONE_DIGIT_COUNT;
 }
 
 /**
@@ -123,8 +126,8 @@ export function toSmsAlphabet(text: string, alphabet: SmsAlphabet): string {
 /**
  * Tekst właściciela salonu przygotowany do treści SMS: `toSmsAlphabet`
  * (domyślnie GSM-7); tekst wyglądający na adres albo zawierający numer
- * telefonu (ciąg 9 cyfr po usunięciu odstępów, myślników, kropek, nawiasów
- * i „+”) przed albo po oczyszczeniu jest pomijany w całości — regulamin
+ * telefonu (łącznie co najmniej 9 cyfr, patrz `containsPhoneLikeNumber`)
+ * przed albo po oczyszczeniu jest pomijany w całości — regulamin
  * dostawcy SMS dopuszcza w treści tylko numer posiadacza konta; ponad `max` znaków → `max - 3` znaki (bez spacji
  * na końcu) + "...".
  */
@@ -162,8 +165,8 @@ export function clientNameForSms(name: string, alphabet: SmsAlphabet = "gsm7"): 
 /**
  * Nazwa salonu (tekst właściciela) przygotowana do treści SMS: `toSmsAlphabet`
  * (domyślnie GSM-7), potem ponad 40 znaków → 37 znaków (bez spacji na końcu)
- * + "...". Nazwa wyglądająca na adres albo zawierająca numer telefonu (ciąg
- * 9 cyfr, patrz `ownerTextForSms`) jest pomijana w całości; krótka liczba
+ * + "...". Nazwa wyglądająca na adres albo zawierająca numer telefonu (łącznie
+ * co najmniej 9 cyfr, patrz `ownerTextForSms`) jest pomijana w całości; krótka liczba
  * („Studio 24”) zostaje. Pusty wynik =
  * szablon bez fragmentu „w salonie …”.
  */

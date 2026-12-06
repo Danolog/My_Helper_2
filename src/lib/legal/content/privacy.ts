@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const PRIVACY_CONTENT = `Wersja: 30.11.2026 · obowiązuje od: 30.11.2026
+export const PRIVACY_CONTENT = `Wersja: 06.12.2026 · obowiązuje od: 06.12.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -22,7 +22,7 @@ Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 
 **b) Przetwarzamy dane w imieniu salonu.** Gdy umawiasz wizytę albo salon prowadzi Twoją kartotekę, za Twoje dane odpowiada **ten salon**. MyHelper przechowuje je i przetwarza tylko na polecenie salonu, na podstawie [umowy powierzenia przetwarzania danych](/dpa). Salon akceptuje tę umowę przy zakładaniu salonu. Dotyczy to:
 - kartoteki klienta,
 - wizyt, także rezerwacji gościa bez konta,
-- historii powiadomień SMS, także SMS-ów z numerem BLIK właściciela,
+- historii powiadomień SMS, także wysłanych wcześniej SMS-ów z numerem BLIK właściciela (nowe SMS-y go nie zawierają),
 - listy oczekujących,
 - zgód marketingowych zapisanych przez salon,
 - opinii o wizytach i odpowiedzi salonu,
@@ -50,10 +50,9 @@ Bez imienia i nazwiska, adresu e-mail i hasła nie założysz konta. Numer telef
 
 Właściciel salonu może podać numer telefonu, na który klienci wpłacają zadatek BLIK-iem. Numer zapisujemy dopiero wtedy, gdy właściciel potwierdzi, że rozumie zasady jego pokazywania i chce włączyć wpłaty BLIK. Zapisujemy datę i wersję tego potwierdzenia. Zalecamy numer służbowy, nie prywatny. Gdy numer jest zapisany:
 - **pokazujemy go każdej osobie, która zarezerwuje w tym salonie wizytę z zadatkiem, także gościowi bez konta.** Nie sprawdzamy, kim jest ta osoba;
-- numer pojawia się na ekranie po rezerwacji i **w SMS-ie z danymi wpłaty**;
-- treść tego SMS-a, razem z numerem, zostaje w historii powiadomień salonu, którą widzi personel salonu.
+- numer pojawia się na ekranie po rezerwacji. SMS z danymi wpłaty, który wysyłamy osobie rezerwującej, nie zawiera numeru: odsyła do numeru z ekranu rezerwacji.
 
-Właściciel może usunąć numer w ustawieniach. Od tej chwili numer nie trafia do nowych rezerwacji. Zostaje jednak w SMS-ach już wysłanych i w historii powiadomień salonu.
+Właściciel może usunąć numer w ustawieniach. Od tej chwili numer nie trafia do nowych rezerwacji. Zostaje jednak w SMS-ach wysłanych wcześniej, które go zawierały, i w historii powiadomień salonu.
 
 Pieniądze z zadatku płyną bezpośrednio na telefon właściciela, poza MyHelper. MyHelper nie widzi tych płatności i nie bierze w nich udziału. Wpłatę oznacza w aplikacji salon.
 
@@ -106,7 +105,7 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Pomiar, skąd trafiają do nas nowe salony, i rozliczenie partnerów (źródło rejestracji) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: pomiar skuteczności kanałów i rozliczenie partnerów) | MyHelper |
 | Pomiar przebiegu zakładania salonu, żeby ulepszać kreator | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ulepszanie usługi) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
-| Pokazanie numeru BLIK właściciela osobom rezerwującym (ekran, SMS), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
+| Pokazanie numeru BLIK właściciela osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
 | Ochrona przed nadużyciami (limity żądań i prób logowania, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
@@ -128,7 +127,8 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 |---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa, Polska) | wszystkie dane w aplikacji, w tym wgrane zdjęcia, oraz logi serwera | serwery, baza danych, przechowywanie plików, logi |
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył |
-| SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a, **po włączeniu zadatków także numer BLIK właściciela w SMS-ie z danymi wpłaty** | wysyłka SMS-ów |
+| JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy i treść SMS-a | wysyłka SMS-ów |
+| SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości | e-maile z aplikacji, np. potwierdzenie adresu e-mail i reset hasła |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy, użyty jako klucz licznika | ochrona przed nadużyciami |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK właściciela salonu** | wpłata zadatku |
@@ -143,7 +143,7 @@ Organy publiczne dostają dane tylko wtedy, gdy wymaga tego prawo.
 
 ## 5. Przekazywanie danych poza Europejski Obszar Gospodarczy
 
-Serwery i baza danych (Google Cloud, Warszawa), funkcje AI (Google Cloud Vertex AI, Unia Europejska) i SMS-y (SMSAPI, Polska) przetwarzają dane w EOG. Liczniki nadużyć (Upstash) są przechowywane we Frankfurcie.
+Serwery i baza danych (Google Cloud, Warszawa), funkcje AI (Google Cloud Vertex AI, Unia Europejska) i SMS-y (JustSend, Digital Virgo Polska sp. z o.o., Warszawa; zapasowo SMSAPI, Polska) przetwarzają dane w EOG. Liczniki nadużyć (Upstash) są przechowywane we Frankfurcie.
 
 Do USA mogą trafić dane przekazywane:
 - **Resend (Plus Five Five, Inc.)**: e-maile z aplikacji;
