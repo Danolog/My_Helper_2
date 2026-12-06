@@ -876,9 +876,9 @@ export const notifications = pgTable(
     message: text("message").notNull(),
     sentAt: timestamp("sent_at"),
     status: text("status").default("pending").notNull(), // 'pending', 'sent', 'failed'
-    // Dostawca, który przyjął SMS (kolejka usunięć u dostawcy, art. 15 RODO):
+    // Dostawca, któremu wysłaliśmy SMS albo próbowaliśmy go wysłać (kolejka usunięć, art. 15 RODO):
     // "simulation" = brak klucza poza hostingiem, nic nie wyszło. NULL: wiersze
-    // sprzed 0028, inne typy i SMS, który nie dotarł do dostawcy (zły numer).
+    // sprzed 0028, inne typy i SMS, którego nie próbowaliśmy wysłać (zły numer).
     provider: text("provider", { enum: ["justsend", "smsapi", "simulation"] }),
     // Identyfikator wiadomości zwrócony przez dostawcę (JustSend usuwa po nim
     // dane); NULL, gdy odpowiedź go nie podała albo miał niebezpieczną postać.

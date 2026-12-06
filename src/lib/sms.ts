@@ -62,7 +62,7 @@ export interface SmsResult {
 }
 
 /**
- * Kto przyjął SMS i pod jakim identyfikatorem (kolumny notifications.provider i
+ * Dostawca, któremu wysłaliśmy SMS albo próbowaliśmy go wysłać, i identyfikator (kolumny notifications.provider i
  * provider_message_id, migracja 0028): kolejka usunięć u dostawcy, art. 15 RODO.
  */
 interface SmsDelivery {
