@@ -7,6 +7,7 @@ import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { isSmsSalonBlocked } from "@/lib/sms-salon-block";
 import { clientNameForSms, looksLikeAddress, salonNameForSms, toGsm7Basic } from "@/lib/sms-text";
 import { isTestPhoneNumber } from "@/lib/test-phone";
 
@@ -33,7 +34,9 @@ export interface SmsResult {
    * obsłużone, inaczej każdy przebieg brałby tę wizytę od nowa (#75).
    * Wyjątek: "provider_disabled" (wysyłka przez dostawcę wyłączona) NIE jest
    * obsłużeniem — wiadomość wysyła salon ze swojego telefonu (tryb "phone"),
-   * więc wołający nie może oznaczać wizyty jako "przypomnianej".
+   * więc wołający nie może oznaczać wizyty jako "przypomnianej". Ten sam wynik
+   * daje salon zablokowany przez operatora (SMS_BLOCKED_SALON_IDS): dla
+   * wołających to wyłączony dostawca dla tego salonu, nie awaria.
    */
   skipped?: "test_phone" | "demo_salon" | "provider_disabled" | undefined;
   /**
@@ -370,7 +373,8 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * JUSTSEND_APP_KEY or SMSAPI_TOKEN set): no row in the notifications table, result
  * `success: false` with `skipped: "provider_disabled"`. Checked right after
  * the demo salon, before the phone number, so a disabled provider never leaves
- * "failed" rows either.
+ * "failed" rows either. A salon listed in SMS_BLOCKED_SALON_IDS (operator
+ * kill switch, `@/lib/sms-salon-block`) gets the same result.
  *
  * When `JUSTSEND_APP_KEY` is configured, the message is sent through the
  * JustSend REST API (variant PRO, sender `JUSTSEND_SENDER`, 10 s timeout, no
@@ -403,6 +407,14 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
   // notifications. Log bez numeru — wiadomość i tak nie wychodzi.
   if (!isSmsProviderEnabled()) {
     logger.info("SMS skipped: provider disabled", { salonId: msg.salonId });
+    return { success: false, error: SMS_PROVIDER_DISABLED_ERROR, skipped: "provider_disabled" };
+  }
+
+  // Wyłącznik operatora dla jednego salonu (nadużycie, skarga dostawcy): wynik
+  // jak przy wyłączonym dostawcy, więc przypomnienie nie jest oznaczane, a salon
+  // nadal wysyła z telefonu. Log bez numeru i treści.
+  if (isSmsSalonBlocked(msg.salonId)) {
+    logger.info("SMS skipped: salon blocked", { salonId: msg.salonId, reason: "salon_blocked" });
     return { success: false, error: SMS_PROVIDER_DISABLED_ERROR, skipped: "provider_disabled" };
   }
 
