@@ -39,6 +39,7 @@
  */
 
 import { allowedGuardTriggersSql } from "./db-guard-triggers";
+import { smsProviderDeletionsInsertSql } from "../src/lib/server/retention/sms-provider-deletions";
 import { DEMO_OWNER_USER_ID, DEMO_OWNER_VERIFICATION_ID, DEMO_SALON_ID } from "./seed-demo-constants";
 
 /**
@@ -200,7 +201,20 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
     kind: "keep",
     reason: "Liczniki prób logowania mają tylko klucze HMAC bez adresów i wygasają same, a ich usunięcie zdjęłoby ochronę przed zgadywaniem haseł.",
   },
+  // Kolejka usunięć u dostawcy SMS: blok najpierw dopisuje do niej SMS-y salonów testowych
+  // (SMS_QUEUE_INSERT), a potem jej nie zmienia. Jedyna tabela z salon_id poza usuwaniem.
+  sms_provider_deletions: {
+    kind: "keep",
+    reason: "Identyfikatory SMS-ów wysłanych przez dostawcę muszą przetrwać usunięcie salonów, dopóki dostawca nie potwierdzi usunięcia swojej kopii (prośba raz w miesiącu).",
+  },
 };
+
+/**
+ * Dopisanie SMS-ów salonów testowych do kolejki usunięć u dostawcy (`$1` = id salonu demo).
+ * Blok wykonuje je po blokadzie tabel i PRZED liczeniem stanu „przed”, więc kolejka (tabela
+ * `keep`) ma po usunięciu tę samą liczbę i skrót co przed nim.
+ */
+export const SMS_QUEUE_INSERT = smsProviderDeletionsInsertSql("n.salon_id IS DISTINCT FROM $1", "test_data_deleted");
 
 /**
  * Kolejność usuwania: tabela podrzędna przed tabelą, na którą wskazuje (test jednostkowy
@@ -263,6 +277,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "push_subscriptions",
   "verification",
   "user",
+  "sms_provider_deletions",
   "subscription_plans",
   "auth_rate_limit",
 ];
@@ -358,6 +373,7 @@ ${plan}
   c_acceptances bigint;
   c_demo_salon bigint;
   c_demo_user bigint;
+  sms_queued bigint;
 BEGIN
   -- 0. Tylko w transakcji pliku (BEGIN i SET LOCAL wyżej); inaczej odmowa przed czymkolwiek.
   IF current_setting('${TX_MARKER_SETTING}', true) IS DISTINCT FROM 'on' THEN
@@ -429,6 +445,13 @@ BEGIN
     RAISE EXCEPTION '[cleanup] Odmowa: kont poza demo jest %, limit bloku to % (możliwe prawdziwe konta)',
       users_outside_demo, max_users_outside_demo;
   END IF;
+
+  -- Kolejka usunięć u dostawcy SMS: identyfikatory SMS-ów salonów testowych, zanim znikną
+  -- z notifications (przed stanem „przed”, więc kolejka liczy się jak tabela bez zmian).
+  EXECUTE $sms$
+${SMS_QUEUE_INSERT.split("\n").map((line) => "    " + line).join("\n")}
+  $sms$ USING demo_salon;
+  GET DIAGNOSTICS sms_queued = ROW_COUNT;
 
   FOR i IN 1..n_tables LOOP
     EXECUTE format('SELECT count(*) FROM public.%I t WHERE %s', plan[i][1], plan[i][2]) INTO n;
@@ -507,7 +530,7 @@ BEGIN
   CREATE TEMP TABLE cleanup_summary (
     wariant text, salony_poza_demo_przed bigint, konta_poza_demo_przed bigint, usuniete_razem bigint,
     po_salony bigint, po_wizyty bigint, po_klienci bigint, po_akceptacje bigint,
-    po_salon_demo bigint, po_konto_demo bigint, tabele bigint
+    po_salon_demo bigint, po_konto_demo bigint, tabele bigint, kolejka_sms_dostawcy bigint
   ) ON COMMIT DROP;
   CREATE TEMP TABLE cleanup_report (
     lp int, tabela text, do_usuniecia bigint, usuniete bigint, zostaje_przed bigint, zostaje_po bigint
@@ -517,7 +540,7 @@ BEGIN
   END LOOP;
   INSERT INTO cleanup_summary VALUES (
     variant_label, non_demo_salons, users_outside_demo, (SELECT sum(x) FROM unnest(deleted) AS x),
-    c_salons, c_appointments, c_clients, c_acceptances, c_demo_salon, c_demo_user, n_tables
+    c_salons, c_appointments, c_clients, c_acceptances, c_demo_salon, c_demo_user, n_tables, sms_queued
   );
 END
 $cleanup$;

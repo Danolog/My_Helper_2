@@ -92,6 +92,7 @@ describe("anonymizeClientData — kolejność blokad", () => {
       aiConversations: 0,
       reviews: 0,
       consents: 0,
+      smsProviderDeletions: 0,
     });
     expect(captured.map((q) => q.sql)).toHaveLength(2);
     expect(captured.some((q) => APPOINTMENTS_LOCK.test(q.sql))).toBe(false);
@@ -111,6 +112,33 @@ describe("anonymizeClientData — kolejność blokad", () => {
     expect(updates).toHaveLength(1);
     expect(updates[0]!.sql).toMatch(/"booked_by_user_id" = (\$\d+|null)/);
     expect(updates[0]!.sql).toMatch(/"notes" = (\$\d+|null)/);
+  });
+});
+
+describe("anonymizeClientData — kolejka usunięć u dostawcy SMS", () => {
+  it("INSERT do sms_provider_deletions przed UPDATE notifications, po blokadach, zawężony do klienta i salonu", async () => {
+    const { tx, captured } = recordingTx([
+      [CLIENT_LOCK, [[CLIENT_ID]]],
+      [/^INSERT INTO public\.sms_provider_deletions/, [["n-1"], ["n-2"]]],
+    ]);
+    const counts = await anonymizeClientData(tx, SALON_ID, CLIENT_ID);
+    expect(counts.smsProviderDeletions).toBe(2);
+
+    const statements = captured.map((q) => q.sql);
+    const queue = statements.findIndex((s) => s.startsWith("INSERT INTO public.sms_provider_deletions"));
+    const notificationsUpdate = statements.findIndex((s) => s.startsWith('update "notifications"'));
+    expect(queue).toBeGreaterThan(2);
+    expect(notificationsUpdate).toBeGreaterThan(queue);
+    expect(statements[queue]).toContain("'client_deleted'");
+    expect(statements[queue]).toContain("n.provider IN ('justsend', 'smsapi')");
+    expect(statements[queue]).toContain("ON CONFLICT (notification_id) DO NOTHING");
+    expect(captured[queue]!.params).toEqual([SALON_ID, CLIENT_ID]);
+  });
+
+  it("klient spoza salonu: nic nie trafia do kolejki", async () => {
+    const { tx, captured } = recordingTx([]);
+    await anonymizeClientData(tx, SALON_ID, CLIENT_ID);
+    expect(captured.some((q) => q.sql.includes("sms_provider_deletions"))).toBe(false);
   });
 });
 

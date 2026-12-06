@@ -36,10 +36,14 @@ import {
   JUSTSEND_TIMEOUT_MS,
   SMS_PROVIDER_DISABLED_ERROR,
   SMS_SEND_FAILED_ERROR,
+  PROVIDER_MESSAGE_ID,
   SMS_TEST_PHONE_ERROR,
+  safeProviderMessageId,
   sendSms,
   smsProviderUnavailablePlatform,
 } from "@/lib/sms";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { TEST_PHONE } from "@/lib/test-phone";
 import { loggedText } from "../helpers/logged-text";
@@ -117,6 +121,12 @@ describe("JustSend: wysyłka", () => {
     ["pusta odpowiedź", "", undefined],
     ["tekst zamiast JSON", "PROCESS_STARTED", undefined],
     ["identyfikator z niedozwolonymi znakami", { id: "<x> 512345678" }, undefined],
+    // Echo numeru odbiorcy w polu identyfikatora (Ryan N2): sama postać by przeszła.
+    ["numer odbiorcy jako id", { id: "48512345678" }, undefined],
+    ["numer odbiorcy z myślnikami", { id: "msg-512-345-678" }, undefined],
+    ["numer odbiorcy jako liczba", { messageId: 48512345678 }, undefined],
+    ["echo numeru w id, poprawny messageId", { id: PHONE_DIGITS, messageId: "m-2" }, "m-2"],
+    ["inne 9 cyfr", { id: "512345679" }, "512345679"],
   ])("2xx (%s) → wysłane; identyfikator tylko w bezpiecznej postaci", async (_n, body, id) => {
     mockFetch.mockResolvedValue(response(201, body));
 
@@ -346,6 +356,7 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
   it.each([
     ["bez listy", { count: 1 }],
     ["identyfikator spoza listy znaków", { count: 1, list: [{ id: "48512345678 x" }] }],
+    ["identyfikator = numer odbiorcy", { count: 1, list: [{ id: "48512345678" }] }],
   ])("SMSAPI %s → smsapi bez identyfikatora", async (_n, body) => {
     vi.stubEnv("JUSTSEND_APP_KEY", "");
     vi.stubEnv("SMSAPI_TOKEN", "test-token");
@@ -390,5 +401,51 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
     expect(result.success).toBe(false);
     expect(mockFetch).not.toHaveBeenCalled();
     expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+});
+
+describe("safeProviderMessageId", () => {
+  it.each([
+    ["tekst w postaci", "a1b2-c3d4", undefined, "a1b2-c3d4"],
+    ["liczba całkowita", 123, undefined, "123"],
+    ["liczba niecałkowita", 1.5, undefined, undefined],
+    ["pusty tekst", "", undefined, undefined],
+    ["65 znaków", "a".repeat(65), undefined, undefined],
+    ["spacja", "a b", undefined, undefined],
+    ["ostatnie 9 cyfr numeru", "x512345678y", PHONE, undefined],
+    ["numer rozbity myślnikami", "5-1-2-3-4-5-6-7-8", PHONE, undefined],
+    ["8 cyfr numeru", "51234567", PHONE, "51234567"],
+    ["bez numeru odbiorcy: tylko postać", PHONE_DIGITS, undefined, PHONE_DIGITS],
+    ["numer odbiorcy krótszy niż 9 cyfr: tylko postać", "12345678", "+4812345678".slice(0, 6), "12345678"],
+  ])("%s", (_label, value, recipient, expected) => {
+    expect(safeProviderMessageId(value, recipient)).toBe(expected);
+  });
+});
+
+describe("wzorzec identyfikatora = CHECK w migracjach (Leo N1)", () => {
+  const ROOT = join(__dirname, "..", "..");
+  const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+  const sqlPattern = (text: string, column: string): string[] =>
+    [...text.matchAll(new RegExp(`"${column}" ~ '([^']+)'`, "g"))].map((m) => m[1]!);
+
+  it("0028: CHECK notifications.provider_message_id ma ten sam wzorzec co kod", () => {
+    const found = sqlPattern(read("drizzle/0028_sms_provider_message_id.sql"), "provider_message_id");
+    expect(found.length).toBeGreaterThan(0);
+    for (const pattern of found) expect(pattern).toBe(PROVIDER_MESSAGE_ID.source);
+  });
+
+  it("0029: CHECK sms_provider_deletions.provider_message_id ma ten sam wzorzec co kod", () => {
+    const found = sqlPattern(read("drizzle/0029_sms_provider_deletions.sql"), "provider_message_id");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toBe(PROVIDER_MESSAGE_ID.source);
+  });
+
+  it("schema.ts: oba CHECK z tym samym wzorcem", () => {
+    const found = [...read("src/lib/schema.ts").matchAll(/providerMessageId\} ~ '([^']+)'/g)].map((m) => m[1]);
+    expect(found).toEqual([PROVIDER_MESSAGE_ID.source, PROVIDER_MESSAGE_ID.source]);
+  });
+
+  it("wzorzec bez flag (CHECK w Postgresie jest wrażliwy na wielkość liter)", () => {
+    expect(PROVIDER_MESSAGE_ID.flags).toBe("");
   });
 });

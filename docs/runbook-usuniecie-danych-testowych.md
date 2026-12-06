@@ -21,6 +21,10 @@ w repo nie ma żadnego adresu konta testowego.
   konto demo (`DEMO_OWNER_USER_ID` z `scripts/seed-demo-constants.ts`) z sesjami i danymi
   logowania, katalog planów (`subscription_plans`) i liczniki prób logowania
   (`auth_rate_limit`, same klucze HMAC, wygasają same).
+- **Dopisuje:** SMS-y salonów testowych wysłane przez dostawcę trafiają do kolejki usunięć
+  u dostawcy (`sms_provider_deletions`, identyfikator wiadomości bez numeru i treści) przed
+  usunięciem; liczba w `cleanup_summary.kolejka_sms_dostawcy`. Prośba do dostawcy raz
+  w miesiącu: docs/runbook-krok-d.md, sekcja 10e.
 - **Skutek uboczny:** znika też konto, którym właściciel logował się do panelu administratora
   (`/admin`). Uprawnienie administratora wynika z listy adresów `ADMIN_EMAILS`, a nie z konta,
   więc po usunięciu wystarczy założyć konto na ten sam adres. Lista `BETA_ALLOWED_OWNER_EMAILS`
@@ -85,7 +89,7 @@ Wynik to dwie tabele z liczbami (w Studio: lista „All results”):
 - `cleanup_summary`: `wariant`, `salony_poza_demo_przed`, `konta_poza_demo_przed`,
   `usuniete_razem`, odczyt 1a po
   usunięciu (`po_salony`, `po_wizyty`, `po_klienci`, `po_akceptacje`, `po_salon_demo`),
-  `po_konto_demo`, `tabele`;
+  `po_konto_demo`, `tabele`, `kolejka_sms_dostawcy` (SMS-y dopisane do kolejki usunięć u dostawcy);
 - `cleanup_report`: dla każdej tabeli `do_usuniecia`, `usuniete`, `zostaje_przed`, `zostaje_po`.
 
 Wynik nie zawiera wierszy z bazy, tylko nazwy tabel i liczby, więc można go przepisać do

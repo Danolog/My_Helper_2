@@ -41,6 +41,7 @@
  */
 
 import { allowedGuardTriggersSql } from "./db-guard-triggers";
+import { smsProviderDeletionsInsertSql } from "../src/lib/server/retention/sms-provider-deletions";
 import { DEMO_OWNER_USER_ID, DEMO_SALON_ID } from "./seed-demo-constants";
 
 /** Znacznik w stałej id salonu; blok odmawia, dopóki wykonujący go nie podmieni. */
@@ -259,7 +260,22 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
     kind: "keep",
     reason: "Liczniki prób logowania mają tylko klucze HMAC bez adresów i wygasają same.",
   },
+  // Kolejka usunięć u dostawcy SMS: blok najpierw dopisuje do niej SMS-y salonu
+  // (SMS_QUEUE_INSERT), a potem jej nie zmienia; bez FK, przeżywa usunięcie salonu.
+  sms_provider_deletions: {
+    kind: "keep",
+    reason:
+      "Identyfikatory SMS-ów salonu wysłanych przez dostawcę muszą przetrwać usunięcie salonu, dopóki dostawca nie potwierdzi usunięcia swojej kopii (prośba raz w miesiącu), bez numeru i treści.",
+  },
 };
+
+/**
+ * Dopisanie SMS-ów salonu do kolejki usunięć u dostawcy (`$1` = id salonu). Blok wykonuje je
+ * po blokadzie tabel i PRZED liczeniem stanu „przed”, więc kolejka (tabela `keep`) ma po
+ * usunięciu tę samą liczbę i skrót co przed nim, a identyfikator jest w niej, zanim
+ * `notifications` straci wiersz.
+ */
+export const SMS_QUEUE_INSERT = smsProviderDeletionsInsertSql("n.salon_id = $1", "salon_deleted");
 
 /**
  * Tabele z danymi salonu, z których blok nie usuwa wszystkiego (wiersze zostają w całości
@@ -272,6 +288,7 @@ export const RETAINED_TABLES: readonly string[] = [
   "subscription_payments",
   "legal_acceptances",
   "owner_marketing_consents",
+  "sms_provider_deletions",
 ];
 
 /**
@@ -353,6 +370,7 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "user",
   "subscription_payments",
   "legal_acceptances",
+  "sms_provider_deletions",
   "subscription_plans",
   "auth_rate_limit",
 ];
@@ -482,6 +500,7 @@ ${plan}
   c_demo_salon bigint;
   c_invoices bigint;
   c_subscription_payments bigint;
+  sms_queued bigint;
 BEGIN
   -- 0. Tylko w transakcji pliku (BEGIN i SET LOCAL wyżej); inaczej odmowa przed czymkolwiek.
   IF current_setting('${TX_MARKER_SETTING}', true) IS DISTINCT FROM 'on' THEN
@@ -572,6 +591,13 @@ ${accountRule}
   GET DIAGNOSTICS users_to_delete = ROW_COUNT;
   SELECT count(*) INTO candidates FROM public."user" u
    WHERE u.id = owner_input OR u.id IN (SELECT e.user_id FROM public.employees e WHERE e.salon_id = target_salon);
+
+  -- 5a. Kolejka usunięć u dostawcy SMS: identyfikatory SMS-ów salonu, zanim znikną
+  --     z notifications (przed stanem „przed”, więc kolejka liczy się jak tabela bez zmian).
+  EXECUTE $sms$
+${SMS_QUEUE_INSERT.split("\n").map((line) => "    " + line).join("\n")}
+  $sms$ USING target_salon;
+  GET DIAGNOSTICS sms_queued = ROW_COUNT;
 
   -- 6. Stan przed: liczby do usunięcia i do anonimizacji, skrót wierszy salonu, liczba i skrót
   --    wszystkich pozostałych wierszy (inne salony, inne konta, tabele wspólne).
@@ -687,7 +713,7 @@ ${accountRule}
     usuniete_razem bigint, zanonimizowane_razem bigint, salon_zachowany_bez_danych bigint,
     zachowane_platnosci_subskrypcji bigint,
     po_wizyty bigint, po_klienci bigint, po_pracownicy bigint, po_adresy bigint, po_konta bigint, po_faktury bigint,
-    po_salon_demo bigint, tabele bigint, czas_bloku_s numeric
+    po_salon_demo bigint, tabele bigint, czas_bloku_s numeric, kolejka_sms_dostawcy bigint
   ) ON COMMIT DROP;
   CREATE TEMP TABLE delete_salon_report (
     lp int, tabela text, do_usuniecia bigint, usuniete bigint, do_anonimizacji bigint, zanonimizowane bigint,
@@ -702,7 +728,7 @@ ${accountRule}
     (SELECT sum(x) FROM unnest(deleted) AS x), (SELECT sum(x) FROM unnest(anonymized) AS x), c_salon_rows,
     c_subscription_payments,
     c_appointments, c_clients, c_employees, c_slugs, c_users, c_invoices, c_demo_salon, n_tables,
-    round(extract(epoch FROM clock_timestamp() - started)::numeric, 1)
+    round(extract(epoch FROM clock_timestamp() - started)::numeric, 1), sms_queued
   );
 END
 $delete_salon$;

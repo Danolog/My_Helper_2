@@ -197,6 +197,14 @@ const FACTORIES: Record<string, Factory> = {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
     key: { col: "slug", type: "text" },
   },
+  // Kolejka usunięć SMS u dostawcy (0029): salon_id i notification_id bez FK; notification_id UNIQUE,
+  // więc każdy wiersz dostaje własny.
+  sms_provider_deletions: direct(() => ({
+    notification_id: randomUUID(),
+    provider: "justsend",
+    message_created_at: START,
+    source: "client_deleted",
+  })),
 
   time_blocks: child("employees", "employee_id", () => ({ start_time: START, end_time: END, block_type: "break" })),
   work_schedules: child("employees", "employee_id", () => ({ day_of_week: 1, start_time: "09:00", end_time: "17:00" })),
@@ -330,6 +338,8 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   // Źródło rejestracji i zdarzenia kreatora: rola aplikacji ma tylko SELECT i INSERT (migracja 0026).
   salon_signup_sources: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
   onboarding_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  // Kolejka usunięć SMS u dostawcy: rola aplikacji ma tylko SELECT i INSERT (migracja 0029).
+  sms_provider_deletions: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
   // Zgoda właściciela: SELECT, INSERT i UPDATE tylko revoked_at, bez DELETE (migracja 0026).
   // Przepięcie salon_id w (d) = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na revoked_at.
   owner_marketing_consents: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },

@@ -48,6 +48,7 @@ import {
   reviews,
   salons,
   services,
+  smsProviderDeletions,
   treatmentHistory,
   user,
 } from "@/lib/schema";
@@ -166,6 +167,7 @@ const ZERO_COUNTS = {
   aiConversations: 0,
   reviews: 0,
   consents: 0,
+  smsProviderDeletions: 0,
 };
 
 /** Salon z klientem-wartownikiem i pełnym zestawem powiązanych wierszy. */
@@ -265,7 +267,8 @@ async function seedSalon(ownerId: string): Promise<SalonFixture> {
     notes: `Zuzyte u ${SENTINEL.email}`,
   });
   await db.insert(notifications).values([
-    { salonId, clientId, type: "sms", message: `Przypomnienie: ${CONTACT}`, status: "sent" },
+    // SMS wysłany przez dostawcę: przy anonimizacji trafia do kolejki usunięć u dostawcy.
+    { salonId, clientId, type: "sms", message: `Przypomnienie: ${CONTACT}`, status: "sent", provider: "justsend", providerMessageId: `it-${RUN}` },
     { salonId, clientId, type: "email", message: `Potwierdzenie dla ${SENTINEL.email}`, status: "sent" },
   ]);
   await db.insert(aiConversations).values({
@@ -449,7 +452,11 @@ suite("anonimizacja klienta przed usunięciem kartoteki, prawdziwy Postgres", ()
     if (!h) return;
     try {
       const salonIds = [fx.a.salonId, fx.b.salonId].filter(Boolean);
-      if (salonIds.length > 0) await h.db.delete(salons).where(inArray(salons.id, salonIds));
+      if (salonIds.length > 0) {
+        // Kolejka bez FK: wiersze testu nie znikają z salonem.
+        await h.db.delete(smsProviderDeletions).where(inArray(smsProviderDeletions.salonId, salonIds));
+        await h.db.delete(salons).where(inArray(salons.id, salonIds));
+      }
       await h.db.delete(user).where(inArray(user.id, USERS));
     } finally {
       await h.end();
@@ -557,7 +564,15 @@ suite("anonimizacja klienta przed usunięciem kartoteki, prawdziwy Postgres", ()
       aiConversations: 1,
       reviews: 2,
       consents: 0,
+      smsProviderDeletions: 1,
     });
+
+    // Kolejka usunięć u dostawcy: SMS klienta z identyfikatorem, bez numeru i treści.
+    const queued = await h!.db
+      .select({ provider: smsProviderDeletions.provider, id: smsProviderDeletions.providerMessageId, source: smsProviderDeletions.source })
+      .from(smsProviderDeletions)
+      .where(eq(smsProviderDeletions.salonId, fx.a.salonId));
+    expect(queued).toEqual([{ provider: "justsend", id: `it-${RUN}`, source: "client_deleted" }]);
 
     // a) brak wartownika w kolumnach tekstowych wierszy salonu A
     expect(await sentinelHits(fx.a.salonId)).toEqual([]);

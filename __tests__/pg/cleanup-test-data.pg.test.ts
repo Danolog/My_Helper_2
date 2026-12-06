@@ -61,6 +61,8 @@ const DEMO_REF = new Date("2026-12-02T11:30:00Z");
 const DEMO_SESSION_ID = `it-cleanup-${RUN}-demo-session`;
 /** Wyjątek tabel wyłączonych z usuwania (zostają w całości). */
 const KEPT = CLEANUP_ORDER.filter((table) => CLEANUP_SCOPES[table]!.kind === "keep");
+/** Kolejka usunięć u dostawcy SMS: tabela `keep`, do której blok dopisuje przed usunięciem. */
+const QUEUE = "sms_provider_deletions";
 const base = INTEGRATION_URL ? new URL(INTEGRATION_URL) : null;
 
 function urlFor(db: string): string {
@@ -305,7 +307,11 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   await db
     .insert(schema.ownerMarketingConsents)
     .values({ salonId, userId: owner, consentTextVersion: "wlasciciel.marketing.v1", source: "create_salon" });
-  await db.insert(schema.notifications).values({ salonId, clientId: client!.id, type: "sms", message: "IT" });
+  // SMS u dostawcy: z identyfikatorem i bez (przekroczony czas); oba trafiają do kolejki usunięć.
+  await db.insert(schema.notifications).values([
+    { salonId, clientId: client!.id, type: "sms", message: "IT", provider: "justsend", providerMessageId: `it-${RUN}-${k}` },
+    { salonId, clientId: client!.id, type: "sms", message: "IT", provider: "justsend" },
+  ]);
   await db.insert(schema.aiConversations).values({ salonId, clientId: client!.id, channel: "chat" });
   await db.insert(schema.aiGeneratedMedia).values({ salonId, type: "image", provider: "it" });
   await db.insert(schema.newsletters).values({ salonId, subject: "IT", content: "IT" });
@@ -394,6 +400,8 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
       po_salon_demo: 1,
       po_konto_demo: 1,
       tabele: CLEANUP_ORDER.length,
+      // Kolejka usunięć u dostawcy SMS: po dwa SMS-y z dostawcą w każdym z dwóch salonów testowych.
+      kolejka_sms_dostawcy: 4,
     });
     expect(report.map((r) => r.tabela)).toEqual([...CLEANUP_ORDER]);
     for (const row of report) {
@@ -542,6 +550,7 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
       po_salony: 0,
       po_salon_demo: 1,
       po_konto_demo: 1,
+      kolejka_sms_dostawcy: 4,
     });
     for (const row of report) expect(row.usuniete, row.tabela).toBe(expected[row.tabela]);
 
@@ -549,9 +558,21 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia danych testowych na prawdziwy
     // w każdej tabeli poza wyłączonymi.
     const others = await fingerprintOtherRows(db);
     for (const [table, { n }] of Object.entries(others)) {
+      if (table === QUEUE) continue;
       expect(n, table).toBe(KEPT.includes(table) ? Number(keptBefore[table]!.split(":")[0]) : 0);
     }
-    for (const table of KEPT) expect((await fullFingerprint(observer))[table], table).toBe(keptBefore[table]);
+    for (const table of KEPT.filter((t) => t !== QUEUE)) expect((await fullFingerprint(observer))[table], table).toBe(keptBefore[table]);
+    // Kolejka: przed blokiem pusta, po nim identyfikatory SMS-ów salonów testowych (bez numeru i treści).
+    expect(keptBefore[QUEUE]).toBe("0:");
+    const queued = await observer.unsafe(
+      "select provider_message_id, source from sms_provider_deletions order by provider_message_id nulls last",
+    );
+    expect(queued.map((r) => ({ ...r }))).toEqual([
+      { provider_message_id: `it-${RUN}-1`, source: "test_data_deleted" },
+      { provider_message_id: `it-${RUN}-2`, source: "test_data_deleted" },
+      { provider_message_id: null, source: "test_data_deleted" },
+      { provider_message_id: null, source: "test_data_deleted" },
+    ]);
 
     expect(await readout1a(observer)).toEqual({ salony: 0, wizyty: 0, klienci: 0, akceptacje: 0, salon_demo: 1 });
     expect(await fingerprintDemo(observer)).toEqual(demoBefore);

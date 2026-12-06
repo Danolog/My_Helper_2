@@ -282,7 +282,12 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
   const [loyalty] = await db.insert(schema.loyaltyPoints).values({ salonId, clientId: client!.id, points: 10 }).returning();
   await db.insert(schema.loyaltyTransactions).values({ loyaltyId: loyalty!.id, pointsChange: 10, appointmentId: visit!.id });
   await db.insert(schema.marketingConsents).values({ salonId, clientId: client!.id, consentType: "sms" });
-  await db.insert(schema.notifications).values({ salonId, clientId: client!.id, type: "sms", message: "IT" });
+  // SMS u dostawcy: z identyfikatorem i bez (przekroczony czas); oba trafiają do kolejki usunięć.
+  await db.insert(schema.notifications).values([
+    { salonId, clientId: client!.id, type: "sms", message: "IT", provider: "justsend", providerMessageId: `it-${RUN}-${key}` },
+    { salonId, clientId: client!.id, type: "sms", message: "IT", provider: "justsend" },
+    { salonId, clientId: client!.id, type: "sms", message: "IT", provider: "simulation" },
+  ]);
   await db.insert(schema.aiConversations).values({ salonId, clientId: client!.id, channel: "chat" });
   await db.insert(schema.aiGeneratedMedia).values({ salonId, type: "image", provider: "it" });
   await db.insert(schema.newsletters).values({ salonId, subject: "IT", content: "IT" });
@@ -360,6 +365,8 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
       po_konta: 0,
       po_salon_demo: 1,
       tabele: DELETE_SALON_ORDER.length,
+      // Kolejka usunięć u dostawcy SMS: dwa SMS-y z dostawcą (z identyfikatorem i bez), bez symulacji.
+      kolejka_sms_dostawcy: 2,
     });
     expect(summary.czas_bloku_s).toBeGreaterThanOrEqual(0);
     expect(report.map((r) => r.tabela)).toEqual([...DELETE_SALON_ORDER]);
@@ -457,7 +464,18 @@ describe.skipIf(!INTEGRATION_URL)("blok usunięcia jednego salonu na prawdziwym 
   it("produkcja, salon z płatnością abonamentu (A): salon bez danych, faktury usunięte, płatność zostaje, konta według reguły", async () => {
     const othersBefore = await Promise.all([B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)));
     const { summary, report } = await runBlock(fileA.production);
-    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, konta_zachowane: 1, salon_zachowany_bez_danych: 1, po_konta: 0, po_faktury: 0 });
+    expect(summary).toMatchObject({ wariant: "PRODUKCJA", konta_do_usuniecia: 2, konta_zachowane: 1, salon_zachowany_bez_danych: 1, po_konta: 0, po_faktury: 0, kolejka_sms_dostawcy: 2 });
+    // Identyfikator SMS-a jest w kolejce, choć notifications salonu już nie ma.
+    const queued = await observer.unsafe(
+      "select provider, provider_message_id, source from sms_provider_deletions where salon_id = $1 order by provider_message_id nulls last",
+      [A.salonId],
+    );
+    expect(queued.map((r) => ({ ...r }))).toEqual([
+      { provider: "justsend", provider_message_id: `it-${RUN}-a`, source: "salon_deleted" },
+      { provider: "justsend", provider_message_id: null, source: "salon_deleted" },
+    ]);
+    const [notificationsLeft] = await observer.unsafe("select count(*)::int as n from notifications where salon_id = $1", [A.salonId]);
+    expect(notificationsLeft).toEqual({ n: 0 });
     for (const row of report) expect(row.inne_po, String(row.tabela)).toBe(row.inne_przed);
     expect(await Promise.all([B.salonId, DEMO_SALON_ID].map((id) => salonFingerprint(observer, id)))).toEqual(othersBefore);
 

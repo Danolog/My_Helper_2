@@ -516,6 +516,18 @@
     "sha256": "13ffaa684b97e9aeece4100845843b92cc1d3ecdd063bba2010c874baf96462d"
   },
   {
+    "table": "sms_provider_deletions",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "bf6d98e368bff4f7e903eade6a05ddc54e85d27265affd657e853cfc071e17ac"
+  },
+  {
     "table": "subscription_payments",
     "name": "tenant_isolation",
     "cmd": "ALL",

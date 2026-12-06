@@ -903,6 +903,53 @@ export const notifications = pgTable(
   ]
 );
 
+/**
+ * Kolejka usunięć danych SMS u dostawcy (JustSend, SMSAPI): dostawca trzyma kopię
+ * wiadomości i usuwa ją po identyfikatorze. Wiersz trafia tu w TEJ SAMEJ transakcji,
+ * która usuwa albo anonimizuje wiersz `notifications` (usunięcie salonu, klienta,
+ * danych testowych, retencja), zanim identyfikator zniknie z bazy. Bez numeru
+ * telefonu, treści i klienta: tylko to, czego dostawca potrzebuje do usunięcia.
+ * `salon_id` bez FK (kolejka przeżywa usunięcie salonu), potrzebny polityce RLS,
+ * bo anonimizacja klienta biegnie rolą aplikacji. `provider_message_id` NULL =
+ * dostawca nie podał identyfikatora (np. przekroczony czas): prośbę składamy
+ * wtedy po przedziale dat (`message_created_at`). RLS i uprawnienia w migracji
+ * 0029; wpisy dodaje tylko moduł `retention/sms-provider-deletions`.
+ */
+export const SMS_PROVIDER_DELETION_SOURCES = ["client_deleted", "salon_deleted", "test_data_deleted", "retention_12m"] as const;
+export const smsProviderDeletions = pgTable(
+  "sms_provider_deletions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id").notNull(),
+    notificationId: uuid("notification_id").notNull(),
+    provider: text("provider", { enum: ["justsend", "smsapi"] }).notNull(),
+    providerMessageId: text("provider_message_id"),
+    messageCreatedAt: timestamp("message_created_at").notNull(),
+    source: text("source", { enum: SMS_PROVIDER_DELETION_SOURCES }).notNull(),
+    queuedAt: timestamp("queued_at", { withTimezone: true }).defaultNow().notNull(),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("sms_provider_deletions_notification_id_uidx").on(table.notificationId),
+    // Comiesięczna prośba i alarm 45 dni: tylko wiersze bez złożonej prośby.
+    index("sms_provider_deletions_pending_idx").on(table.queuedAt).where(sql`${table.requestedAt} IS NULL`),
+    check("sms_provider_deletions_provider_valid", sql`${table.provider} IN ('justsend', 'smsapi')`),
+    check(
+      "sms_provider_deletions_message_id_valid",
+      sql`${table.providerMessageId} IS NULL OR ${table.providerMessageId} ~ '^[A-Za-z0-9-]{1,64}$'`
+    ),
+    check(
+      "sms_provider_deletions_source_valid",
+      sql`${table.source} IN ('client_deleted', 'salon_deleted', 'test_data_deleted', 'retention_12m')`
+    ),
+    check(
+      "sms_provider_deletions_confirmed_after_request",
+      sql`${table.confirmedAt} IS NULL OR ${table.requestedAt} IS NOT NULL`
+    ),
+  ]
+);
+
 // Waiting list - clients waiting for available slots
 export const waitingList = pgTable(
   "waiting_list",

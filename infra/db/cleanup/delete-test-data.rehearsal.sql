@@ -84,6 +84,7 @@ DECLARE
     ['push_subscriptions', $w$t.user_id IS DISTINCT FROM 'demo-owner-user-id-00001'::text$w$],
     ['verification', $w$t.id IS DISTINCT FROM 'demo-owner-email-verify-001'::text$w$],
     ['user', $w$t.id IS DISTINCT FROM 'demo-owner-user-id-00001'::text$w$],
+    ['sms_provider_deletions', $w$false$w$],
     ['subscription_plans', $w$false$w$],
     ['auth_rate_limit', $w$false$w$]
   ];
@@ -106,6 +107,7 @@ DECLARE
   c_acceptances bigint;
   c_demo_salon bigint;
   c_demo_user bigint;
+  sms_queued bigint;
 BEGIN
   -- 0. Tylko w transakcji pliku (BEGIN i SET LOCAL wyżej); inaczej odmowa przed czymkolwiek.
   IF current_setting('mh.cleanup_tx', true) IS DISTINCT FROM 'on' THEN
@@ -177,6 +179,18 @@ BEGIN
     RAISE EXCEPTION '[cleanup] Odmowa: kont poza demo jest %, limit bloku to % (możliwe prawdziwe konta)',
       users_outside_demo, max_users_outside_demo;
   END IF;
+
+  -- Kolejka usunięć u dostawcy SMS: identyfikatory SMS-ów salonów testowych, zanim znikną
+  -- z notifications (przed stanem „przed”, więc kolejka liczy się jak tabela bez zmian).
+  EXECUTE $sms$
+    INSERT INTO public.sms_provider_deletions (salon_id, notification_id, provider, provider_message_id, message_created_at, source)
+    SELECT n.salon_id, n.id, n.provider, n.provider_message_id, n.created_at, 'test_data_deleted'
+    FROM public.notifications n
+    WHERE n.provider IN ('justsend', 'smsapi')
+      AND (n.salon_id IS DISTINCT FROM $1)
+    ON CONFLICT (notification_id) DO NOTHING
+  $sms$ USING demo_salon;
+  GET DIAGNOSTICS sms_queued = ROW_COUNT;
 
   FOR i IN 1..n_tables LOOP
     EXECUTE format('SELECT count(*) FROM public.%I t WHERE %s', plan[i][1], plan[i][2]) INTO n;
@@ -255,7 +269,7 @@ BEGIN
   CREATE TEMP TABLE cleanup_summary (
     wariant text, salony_poza_demo_przed bigint, konta_poza_demo_przed bigint, usuniete_razem bigint,
     po_salony bigint, po_wizyty bigint, po_klienci bigint, po_akceptacje bigint,
-    po_salon_demo bigint, po_konto_demo bigint, tabele bigint
+    po_salon_demo bigint, po_konto_demo bigint, tabele bigint, kolejka_sms_dostawcy bigint
   ) ON COMMIT DROP;
   CREATE TEMP TABLE cleanup_report (
     lp int, tabela text, do_usuniecia bigint, usuniete bigint, zostaje_przed bigint, zostaje_po bigint
@@ -265,7 +279,7 @@ BEGIN
   END LOOP;
   INSERT INTO cleanup_summary VALUES (
     variant_label, non_demo_salons, users_outside_demo, (SELECT sum(x) FROM unnest(deleted) AS x),
-    c_salons, c_appointments, c_clients, c_acceptances, c_demo_salon, c_demo_user, n_tables
+    c_salons, c_appointments, c_clients, c_acceptances, c_demo_salon, c_demo_user, n_tables, sms_queued
   );
 END
 $cleanup$;

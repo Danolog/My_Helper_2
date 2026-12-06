@@ -21,6 +21,10 @@
  * - tabele usuwane kaskadą razem z kartoteką (`waiting_list`,
  *   `marketing_consents`, `loyalty_points` → `loyalty_transactions`).
  *
+ * Kolejka usunięć u dostawcy SMS (`sms_provider_deletions`): SMS-y klienta wysłane
+ * przez dostawcę trafiają do kolejki przed anonimizacją `notifications`
+ * (`queueSmsProviderDeletions`, źródło `client_deleted`).
+ *
  * Rejestr zgód (`client_consents`): aktywne zgody klienta zostają wycofane
  * (`withdrawn_source = 'usuniecie_klienta'`, czas z bazy). Wiersze zostają jako
  * dowód (cel, kanał, źródło, wersja treści, daty) — po usunięciu kartoteki
@@ -48,6 +52,7 @@ import {
   treatmentHistory,
 } from "@/lib/schema";
 import type { DbTx } from "@/lib/server/repository";
+import { queueSmsProviderDeletions } from "@/lib/server/retention/sms-provider-deletions";
 
 /** Stała treść w miejsce wiadomości (kolumna `notifications.message` jest NOT NULL). */
 export const REMOVED_MESSAGE_PLACEHOLDER = "[treść usunięta]";
@@ -69,6 +74,8 @@ export type ClientAnonymizationCounts = {
   reviews: number;
   /** Aktywne zgody z rejestru zgód wycofane przy usunięciu karty. */
   consents: number;
+  /** Wiadomości SMS klienta dodane do kolejki usunięć u dostawcy. */
+  smsProviderDeletions: number;
 };
 
 const ZERO_COUNTS: ClientAnonymizationCounts = {
@@ -79,6 +86,7 @@ const ZERO_COUNTS: ClientAnonymizationCounts = {
   aiConversations: 0,
   reviews: 0,
   consents: 0,
+  smsProviderDeletions: 0,
 };
 
 /** Status wizyty odwołanej. */
@@ -226,6 +234,10 @@ export async function anonymizeClientData(
     .where(isClientAppointment)
     .returning({ id: appointments.id });
 
+  // Kolejka usunięć u dostawcy SMS przed zmianą wierszy: po usunięciu kartoteki
+  // `client_id` staje się NULL i nie da się już ustalić, które SMS-y były do klienta.
+  const smsProviderDeletions = await queueSmsProviderDeletions(tx, { salonId, clientId, source: "client_deleted" });
+
   const notificationRows = await tx
     .update(notifications)
     .set({ message: REMOVED_MESSAGE_PLACEHOLDER })
@@ -276,5 +288,6 @@ export async function anonymizeClientData(
     aiConversations: conversationRows.length,
     reviews: reviewRows.length,
     consents: consentRows.length,
+    smsProviderDeletions,
   };
 }

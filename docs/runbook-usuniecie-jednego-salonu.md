@@ -81,6 +81,11 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
   jako administrator przez czas umowy i 3 lata po jej końcu (umowa powierzenia § 13), a schemat
   celowo nie ma tu kluczy obcych. Usunięcie po 3 latach to osobne zadanie, razem z płatnościami.
 - `subscription_plans` (katalog planów) i `auth_rate_limit` (klucze HMAC, wygasają same).
+- `sms_provider_deletions`: kolejka usunięć u dostawcy SMS. Blok **dopisuje** do niej SMS-y
+  salonu wysłane przez dostawcę (identyfikator wiadomości albo pusty, gdy dostawca go nie podał;
+  bez numeru i treści), po blokadzie tabel i przed liczeniem stanu „przed”, a potem jej nie
+  zmienia. Liczba dopisanych wierszy: `delete_salon_summary.kolejka_sms_dostawcy`. Prośba
+  do dostawcy raz w miesiącu: docs/runbook-krok-d.md, sekcja 10e.
 - Zgody klientek portalu i konta klientek portalu: znikają tylko ich dane **w tym salonie**
   (wizyty, karta klienta, zgoda marketingowa tego salonu, ulubiony salon).
 
@@ -155,7 +160,7 @@ i niczego nie zmienia.
    salonu tylko przy płatnościach abonamentu; salon demo na miejscu. W próbie dodatkowo dowód,
    że wycofanie przywróciło wiersze salonu.
 
-Wynik: `delete_salon_summary` (jeden wiersz liczb, w tym `czas_bloku_s`) i `delete_salon_report`
+Wynik: `delete_salon_summary` (jeden wiersz liczb, w tym `czas_bloku_s` i `kolejka_sms_dostawcy`) i `delete_salon_report`
 (liczby na tabelę: `do_usuniecia`, `usuniete`, `do_anonimizacji`, `zanonimizowane`,
 `inne_przed`, `inne_po`). Bez id, nazw i adresów.
 
