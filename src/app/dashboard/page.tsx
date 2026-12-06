@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { isOnboardingWizardOn, isSlotAnnouncementsOn } from "@/lib/features";
-import { WIZARD_PATH } from "@/lib/onboarding/wizard-gate";
+import { isOnboardingWizardOn, isOwnerMarketingConsentOn, isSlotAnnouncementsOn } from "@/lib/features";
+import { wizardPathWithEntry } from "@/lib/onboarding/wizard-gate";
 import { shouldOpenWizardFor } from "@/lib/onboarding/wizard-gate-server";
 import { getSalonContext } from "@/lib/salon-context";
 import { requireDashboardAccess } from "@/lib/session";
@@ -22,8 +22,15 @@ export default async function DashboardPage() {
   const wizardOn = isOnboardingWizardOn();
   // Kontekst salonu (zapytanie do bazy) tylko wtedy, gdy przekierowanie jest możliwe.
   if (wizardOn && role === "owner" && (await shouldOpenWizardFor(await getSalonContext()))) {
-    redirect(WIZARD_PATH);
+    // Miejsce wejścia dla zdarzenia `wizard_started` (powłoka zdejmuje parametr z adresu).
+    redirect(wizardPathWithEntry("przekierowanie"));
   }
 
-  return <TodayClient wizardOn={wizardOn} slotAnnouncementsOn={isSlotAnnouncementsOn()} />;
+  return (
+    <TodayClient
+      wizardOn={wizardOn}
+      slotAnnouncementsOn={isSlotAnnouncementsOn()}
+      marketingConsentOn={isOwnerMarketingConsentOn()}
+    />
+  );
 }

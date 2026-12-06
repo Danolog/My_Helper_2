@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SignInButton } from "@/components/auth/sign-in-button";
 
 // Mock Next.js navigation
@@ -385,5 +385,88 @@ describe("SignInButton", () => {
     expect(
       screen.getByRole("button", { name: "Logowanie..." })
     ).toBeDisabled();
+  });
+});
+
+describe("SignInButton — parametry źródła rejestracji (spec kreatora 7.1)", () => {
+  const user = userEvent.setup();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSessionData = { data: null, isPending: false };
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("logowanie e-mailem: callbackURL i przejście z przefiltrowanymi parametrami z adresu", async () => {
+    window.history.replaceState(null, "", "/login?ref=partner-anna&utm_medium=%3Cx%3E&token=abc");
+    mockSignInEmail.mockResolvedValue({ data: { session: {} } });
+    render(<SignInButton />);
+
+    await user.type(screen.getByLabelText("Email"), "jan@example.com");
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
+
+    await waitFor(() => {
+      expect(mockSignInEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ callbackURL: "/dashboard?ref=partner-anna" })
+      );
+    });
+    expect(mockReplace).toHaveBeenCalledWith("/dashboard?ref=partner-anna");
+  });
+
+  it("returnTo z własnym zapytaniem: parametr nadpisany, nie zdublowany; ścieżka względna", async () => {
+    window.history.replaceState(null, "", "/login?code=KOD1");
+    mockSignInEmail.mockResolvedValue({ data: { session: {} } });
+    render(<SignInButton returnTo="/dashboard/start?code=STARY&krok=gotowe" />);
+
+    await user.type(screen.getByLabelText("Email"), "jan@example.com");
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
+
+    await waitFor(() => {
+      expect(mockSignInEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ callbackURL: "/dashboard/start?code=KOD1&krok=gotowe" })
+      );
+    });
+  });
+
+  it("returnTo bezwzględny (//evil.com) → domyślny adres z parametrami, nigdy obcy host", async () => {
+    window.history.replaceState(null, "", "/login?utm_source=fb");
+    mockSignInEmail.mockResolvedValue({ data: { session: {} } });
+    render(<SignInButton returnTo="//evil.com" />);
+
+    await user.type(screen.getByLabelText("Email"), "jan@example.com");
+    await user.type(screen.getByLabelText("Hasło"), "password123");
+    await user.click(screen.getByRole("button", { name: "Zaloguj się" }));
+
+    await waitFor(() => {
+      expect(mockSignInEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ callbackURL: "/dashboard?utm_source=fb" })
+      );
+    });
+  });
+
+  it("Google: callbackURL z przefiltrowanymi parametrami", async () => {
+    window.history.replaceState(null, "", "/login?utm_campaign=zima_2026");
+    mockSignInSocial.mockResolvedValue({});
+    render(<SignInButton googleEnabled />);
+
+    await user.click(screen.getByRole("button", { name: /Zaloguj się przez Google/ }));
+
+    await waitFor(() => {
+      expect(mockSignInSocial).toHaveBeenCalledWith({
+        provider: "google",
+        callbackURL: "/dashboard?utm_campaign=zima_2026",
+      });
+    });
+  });
+
+  it("link „Zarejestruj się” niesie parametry z adresu", () => {
+    window.history.replaceState(null, "", "/login?ref=partner-anna&x=1");
+    render(<SignInButton />);
+    expect(screen.getByRole("link", { name: "Zarejestruj się" })).toHaveAttribute("href", "/register?ref=partner-anna");
   });
 });

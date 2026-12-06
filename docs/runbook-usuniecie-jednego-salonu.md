@@ -28,7 +28,7 @@ przez PR, bez danych osobowych).
 ## Co blok usuwa, co zostaje, co anonimizuje
 
 **Usuwa w całości** (wszystkie wiersze salonu, przez `salon_id` albo przez rodzica w tym salonie):
-`salon_slug_history`, `clients`, `client_imports`, `employees`, `service_categories`, `services`, `service_variants`, `appointments`, `appointment_access_tokens`, `deposit_status_events`, `deposit_payments`, `invoices`, `gallery_photos`, `albums`, `photo_albums`, `reviews`, `notifications`, `waiting_list`, `product_categories`, `products`, `promotions`, `promo_codes`, `loyalty_points`, `loyalty_transactions`, `ai_conversations`, `ai_generated_media`, `newsletters`, `marketing_consents`, `client_consents`, `scheduled_posts`, `time_blocks`, `work_schedules`, `employee_services`, `employee_service_prices`, `employee_commissions`, `service_products`, `appointment_materials`, `treatment_history`, `product_usage`, `favorite_salons`.
+`salon_slug_history`, `clients`, `client_imports`, `employees`, `service_categories`, `services`, `service_variants`, `appointments`, `appointment_access_tokens`, `deposit_status_events`, `deposit_payments`, `invoices`, `gallery_photos`, `albums`, `photo_albums`, `reviews`, `notifications`, `waiting_list`, `product_categories`, `products`, `promotions`, `promo_codes`, `loyalty_points`, `loyalty_transactions`, `ai_conversations`, `ai_generated_media`, `newsletters`, `marketing_consents`, `client_consents`, `scheduled_posts`, `time_blocks`, `work_schedules`, `employee_services`, `employee_service_prices`, `employee_commissions`, `service_products`, `appointment_materials`, `treatment_history`, `product_usage`, `favorite_salons`, `salon_signup_sources`, `onboarding_events`.
 Historia adresów strony (`salon_slug_history`) znika, więc stary adres salonu przestaje
 przekierowywać i po czasie karencji może go zająć inny salon.
 
@@ -59,6 +59,14 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
   `Salon usunięty`, bez telefonu, e-maila, adresu, branży, ustawień, właściciela i adresu strony.
   Taki salon nie trafia do katalogu publicznego (katalog wymaga adresu, telefonu i branży) i nie
   ma strony. Bez płatności abonamentu wiersz salonu znika (także gdy salon miał faktury).
+
+**Zostaje jako wycofana zgoda** (zawsze, gdy usuwane konto ją miało):
+
+- `owner_marketing_consents`: zgoda właścicielki na e-maile od MyHelper (dowód zgody). Blok
+  wycofuje zgody usuwanych kont: ustawia `revoked_at` na chwilę usunięcia (zgoda wycofana
+  wcześniej zachowuje swoją datę) i nie kasuje wiersza. Konto znika, więc nie ma już adresu do
+  wysyłki. Wpis zostaje 3 lata od końca roku z datą `revoked_at`, potem usuwa go to samo osobne
+  zadanie. Zgody kont, które zostają (ślad poza tym salonem), blok nie zmienia.
 
 **Zostaje bez zmian:**
 

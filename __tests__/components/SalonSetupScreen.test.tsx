@@ -9,7 +9,7 @@
  *   błędy przy polach, licznik nad przyciskiem (`role="status"`), przewija
  *   do pierwszego błędu i ustawia na nim kursor; nic nie wysyła;
  * - jedno żądanie z nazwą, branżą, telefonem, adresem i akceptacjami (C2);
- * - po sukcesie i po 409 twarda nawigacja (D1): `/dashboard/start` przy
+ * - po sukcesie i po 409 twarda nawigacja (D1): `/dashboard/start?wejscie=po_zalozeniu` przy
  *   włączonej fladze, `/dashboard` przy wyłączonej;
  * - 403 beta, 400 akceptacja, 400 pola, 503 `LOCK_BUSY`, 404, brak sieci;
  * - słownik tekstów: dla Barbera „Klienci”, dla innych „Klientki”.
@@ -30,6 +30,10 @@ import {
   legalAcceptanceForm,
   type LegalDocuments,
 } from "@/lib/legal/documents";
+import {
+  OWNER_MARKETING_CONSENT_CURRENT_VERSION,
+  OWNER_MARKETING_CONSENT_TEXTS,
+} from "@/lib/onboarding/owner-marketing-consent";
 import { replaceLocation } from "@/lib/onboarding/wizard-client";
 import { SETUP_SCREEN_COPY, setupErrorCounter } from "@/lib/onboarding/wizard-copy";
 import { SALON_ADDRESS_MAX_LENGTH, SALON_PHONE_INVALID_MESSAGE } from "@/lib/salon-contact-fields";
@@ -378,7 +382,7 @@ describe("zapis — jedno żądanie", () => {
 
   it.each([
     [false, "/dashboard"],
-    [true, "/dashboard/start"],
+    [true, "/dashboard/start?wejscie=po_zalozeniu"],
   ])("flaga %s: po sukcesie twarda nawigacja na %s", async (wizardOn, target) => {
     respond({ success: true });
     const { user, submit } = setup({ wizardOn });
@@ -394,7 +398,7 @@ describe("zapis — jedno żądanie", () => {
     await fillValid(user);
     await user.click(submit());
 
-    await waitFor(() => expect(replaceLocation).toHaveBeenCalledWith("/dashboard/start"));
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledWith("/dashboard/start?wejscie=po_zalozeniu"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
@@ -590,5 +594,169 @@ describe("recenzja Mili PR #712: N3, N4, K-PWA", () => {
     unmount();
     render(<Probe />);
     expect(screen.getByTestId("pwa-suppressed")).toHaveTextContent("false");
+  });
+});
+
+describe("źródło rejestracji i kod polecenia (spec 7.1, 1.8)", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("bez parametrów w adresie: pole kodu zwinięte, żądanie bez source", async () => {
+    respond({ success: true });
+    const { user, submit } = setup();
+    expect(screen.queryByLabelText(SETUP_SCREEN_COPY.codeLabel)).toBeNull();
+    expect(screen.getByRole("button", { name: SETUP_SCREEN_COPY.codeToggle })).toBeInTheDocument();
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("source");
+  });
+
+  it("parametry z adresu → source po filtrze (inne parametry i wartości spoza wzoru odpadają)", async () => {
+    window.history.replaceState(null, "", "/dashboard?utm_source=facebook&utm_campaign=zima_2026&utm_medium=%3Cx%3E&email=a%40b.pl");
+    respond({ success: true });
+    const { user, submit } = setup();
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody().source).toEqual({ utm_source: "facebook", utm_campaign: "zima_2026" });
+  });
+
+  it("ref w adresie: pole kodu rozwinięte i wypełnione z podpowiedzią; bez zmiany → source z adresu, bez flagi ręcznej", async () => {
+    window.history.replaceState(null, "", "/dashboard?ref=partner-anna");
+    respond({ success: true });
+    const { user, submit } = setup();
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    expect(code).toHaveValue("partner-anna");
+    expect(screen.getByText(SETUP_SCREEN_COPY.codeHintFromLink)).toBeInTheDocument();
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody().source).toEqual({ ref: "partner-anna" });
+  });
+
+  it("kod wpisany ręcznie wygrywa z code z adresu: codeEnteredManually = true", async () => {
+    window.history.replaceState(null, "", "/dashboard?code=KOD1&utm_source=google");
+    respond({ success: true });
+    const { user, submit } = setup();
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    await user.clear(code);
+    await user.type(code, "KOD-ANI");
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody().source).toEqual({ utm_source: "google", code: "KOD-ANI", codeEnteredManually: true });
+  });
+
+  it("kod wpisany bez linku (rozwinięcie przyciskiem) → source z samym kodem", async () => {
+    respond({ success: true });
+    const { user, submit } = setup();
+    await user.click(screen.getByRole("button", { name: SETUP_SCREEN_COPY.codeToggle }));
+    await user.type(screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel), "  SALON.42 ");
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody().source).toEqual({ code: "SALON.42", codeEnteredManually: true });
+  });
+
+  it("wyczyszczony kod z linku → bez code w source", async () => {
+    window.history.replaceState(null, "", "/dashboard?code=KOD1");
+    respond({ success: true });
+    const { user, submit } = setup();
+    await user.clear(screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel));
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("source");
+  });
+
+  it("rozwinięcie przyciskiem: fokus przechodzi na pole kodu (recenzja Mili #724, uwaga 1)", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: SETUP_SCREEN_COPY.codeToggle }));
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("wejście z kodem w adresie: pole rozwinięte, fokus nie jest przenoszony", () => {
+    window.history.replaceState(null, "", "/dashboard?code=KOD1");
+    const before = document.activeElement;
+    setup();
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    expect(code).not.toHaveFocus();
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("kod w złym formacie: błąd przy polu, fokus na polu, nic nie wysłane", async () => {
+    const { user, submit } = setup();
+    await user.click(screen.getByRole("button", { name: SETUP_SCREEN_COPY.codeToggle }));
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    await user.type(code, "kod z spacją");
+    await fillValid(user);
+    await user.click(submit());
+
+    expect(await screen.findByText(SETUP_SCREEN_COPY.codeInvalid)).toBeInTheDocument();
+    expect(code).toHaveAttribute("aria-invalid", "true");
+    expect(code).toHaveFocus();
+    expect(mutationFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("zgoda marketingowa właścicielki (spec 7.2, tekst 1.7)", () => {
+  it("flaga wyłączona (domyślnie): pola nie ma, żądanie bez marketingConsent", async () => {
+    respond({ success: true });
+    const { user, submit } = setup();
+    expect(screen.queryByTestId("owner-marketing-consent")).toBeNull();
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("marketingConsent");
+    expect(sentBody()).not.toHaveProperty("marketingConsentVersion");
+  });
+
+  it("flaga włączona: tekst z rejestru wersji (dosłownie 1.7), pole niezaznaczone, link do polityki w nowej karcie", () => {
+    setup({ marketingConsentOn: true });
+    expect(screen.getByTestId("owner-marketing-consent-text").textContent).toBe(
+      OWNER_MARKETING_CONSENT_TEXTS[OWNER_MARKETING_CONSENT_CURRENT_VERSION]
+    );
+    expect(screen.getByTestId("owner-marketing-consent-text").textContent).toBe(
+      "Chcę dostawać od MyHelper e-mailem porady, nowości i oferty dotyczące MyHelper. Zgodę mogę wycofać w każdej chwili."
+    );
+    const box = screen.getByRole("checkbox", { name: /Chcę dostawać od MyHelper/ });
+    expect(box).not.toBeChecked();
+    const link = screen.getByRole("link", { name: "Polityka prywatności" });
+    expect(link).toHaveAttribute("href", LEGAL_DOCUMENTS.privacy.href);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("flaga włączona, bez zaznaczenia: salon zakłada się tak samo, żądanie bez zgody", async () => {
+    respond({ success: true });
+    const { user, submit } = setup({ marketingConsentOn: true });
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("marketingConsent");
+  });
+
+  it("flaga włączona, zaznaczone: marketingConsent true i wersja treści z rejestru", async () => {
+    respond({ success: true });
+    const { user, submit } = setup({ marketingConsentOn: true });
+    await user.click(screen.getByRole("checkbox", { name: /Chcę dostawać od MyHelper/ }));
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(replaceLocation).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({
+      marketingConsent: true,
+      marketingConsentVersion: OWNER_MARKETING_CONSENT_CURRENT_VERSION,
+    });
   });
 });

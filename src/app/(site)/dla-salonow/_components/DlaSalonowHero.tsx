@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { RegisterLink } from "@/components/auth/register-link";
 import { Button } from "@/components/ui/button";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { DesktopShot, PhoneShot } from "./ScreenFrame";
@@ -25,10 +26,10 @@ export function DlaSalonowHero() {
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button asChild size="lg" className="h-12 rounded-xl px-6 text-base">
-              <Link href="/register">
+              <RegisterLink href="/register">
                 Zacznij za darmo
                 <ArrowRight className="ml-2 size-5" aria-hidden="true" />
-              </Link>
+              </RegisterLink>
             </Button>
             <Button asChild variant="outline" size="lg" className="h-12 rounded-xl px-6 text-base">
               <Link href="#pricing">Zobacz cennik</Link>

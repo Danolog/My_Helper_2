@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStickyFooterScrollPadding } from "@/hooks/use-sticky-footer-scroll-padding";
+import { trackOnboardingEvent } from "@/lib/onboarding/track-event";
 import { exitWizardToPanel } from "@/lib/onboarding/wizard-client";
 import { READY_SCREEN_COPY } from "@/lib/onboarding/wizard-copy";
 import { PUBLIC_LINK_UNAVAILABLE_MESSAGE, usePublicAppOrigin } from "@/lib/public-app-origin";
@@ -122,6 +123,7 @@ export function WizardReadyScreen({ hoursSkipped, onSetHours, focusHeading = fal
       await navigator.clipboard.writeText(url);
       setCopyFailed(false);
       setCopied(true);
+      trackOnboardingEvent({ name: "link_copied" });
     } catch {
       // Brak uprawnień do schowka — link nadal widać w polu.
       setCopyFailed(true);
@@ -132,6 +134,7 @@ export function WizardReadyScreen({ hoursSkipped, onSetHours, focusHeading = fal
     if (!url) return;
     try {
       await navigator.share({ url });
+      trackOnboardingEvent({ name: "link_shared" });
     } catch {
       // Zamknięte okno udostępniania (AbortError) albo odmowa — nic do zrobienia.
     }
@@ -209,7 +212,10 @@ export function WizardReadyScreen({ hoursSkipped, onSetHours, focusHeading = fal
                     type="button"
                     variant="outline"
                     className={canShare ? "min-h-11" : "col-span-2 min-h-11"}
-                    onClick={() => void downloadBookingLinkQrPng(url, slug)}
+                    onClick={() => {
+                      trackOnboardingEvent({ name: "qr_downloaded" });
+                      void downloadBookingLinkQrPng(url, slug);
+                    }}
                   >
                     {COPY.downloadQr}
                   </Button>

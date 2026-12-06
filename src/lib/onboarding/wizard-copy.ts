@@ -125,6 +125,11 @@ export const SETUP_SCREEN_COPY = {
   // zaakceptowane: Mila, recenzja PR #712 — komunikaty pól ekranu 1 bez numeru w aneksie A.
   industryRequired: "Wybierz, czym się zajmujesz.",
   phoneRequired: "Podaj telefon salonu.",
+  /** 1.8 — kod polecenia albo partnera. */
+  codeToggle: "Masz kod polecenia albo partnera?",
+  codeLabel: "Kod polecenia albo partnera (nieobowiązkowy)",
+  codeHintFromLink: "Kod z linku polecającego. Możesz go zmienić.",
+  codeInvalid: "Kod może mieć do 64 znaków: litery bez polskich znaków, cyfry, kropkę, myślnik albo podkreślenie.",
   /** 404 (plan nieaktywny), 500 i inne nieznane odpowiedzi — z kontaktem. */
   genericError: `Nie udało się założyć salonu. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
 } as const;

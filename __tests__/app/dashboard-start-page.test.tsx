@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   getSalonContext: vi.fn(),
   readWizardSalonAccess: vi.fn(),
   exitWizardToPanel: vi.fn(),
+  track: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
@@ -48,6 +49,7 @@ vi.mock("@/lib/auth-client", () => ({
 vi.mock("@/lib/api-client", () => ({ mutationFetch: vi.fn() }));
 vi.mock("@/lib/salon-context", () => ({ getSalonContext: mocks.getSalonContext }));
 vi.mock("@/lib/onboarding/wizard-gate-server", () => ({ readWizardSalonAccess: mocks.readWizardSalonAccess }));
+vi.mock("@/lib/onboarding/track-event", () => ({ trackOnboardingEvent: mocks.track }));
 vi.mock("@/lib/onboarding/wizard-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/onboarding/wizard-client")>();
   return { ...actual, exitWizardToPanel: mocks.exitWizardToPanel };
@@ -330,6 +332,77 @@ describe("przebieg ekranów", () => {
     expect(screen.queryByTestId("wizard-ready-hours-skipped")).toBeNull();
     expect(mutationFetch).toHaveBeenCalledTimes(2);
     expect(vi.mocked(mutationFetch).mock.calls.map(([url]) => url)).not.toContain("/api/services");
+  });
+
+  it("zdarzenia pomiaru: start z miejscem wejścia, zapis kroków, ukończenie raz (spec 7.3)", async () => {
+    window.history.replaceState(null, "", "/dashboard/start?wejscie=po_zalozeniu");
+    vi.mocked(mutationFetch)
+      .mockResolvedValueOnce(created("emp-new"))
+      .mockResolvedValueOnce(json({ success: true, data: [] }))
+      .mockResolvedValueOnce(created("svc-1"));
+    const user = userEvent.setup();
+    await renderStart("owner");
+    await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
+    // Parametr wejścia zdjęty z adresu (odświeżenie = wejście ręczne).
+    expect(window.location.search).toBe("");
+
+    await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.next }));
+    await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title });
+    await addOneService(user);
+    await screen.findByRole("heading", { name: READY_SCREEN_COPY.title });
+    // Powrót z „Gotowe” nie wysyła żadnego zdarzenia.
+    await user.click(screen.getByRole("button", { name: "Wstecz" }));
+    await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title });
+
+    const events = mocks.track.mock.calls.map(([event]) => event);
+    expect(events).toEqual([
+      { name: "wizard_started", props: { entry: "po_zalozeniu" } },
+      { name: "wizard_step_completed", step: "godziny" },
+      { name: "wizard_step_completed", step: "uslugi", props: { method: expect.any(String), count: 1 } },
+      { name: "wizard_completed", props: { schedule_set: true, services: 1 } },
+    ]);
+    // Bez danych osobowych i bez nazw usług w zdarzeniach.
+    expect(JSON.stringify(events)).not.toMatch(/Manicure|Anna|studio-anny|salon-1/);
+  });
+
+  it("zdarzenia pomiaru: „Ustawię później” → wizard_step_skipped; ukończenie bez grafiku", async () => {
+    vi.mocked(mutationFetch).mockResolvedValueOnce(created("svc-1"));
+    const user = userEvent.setup();
+    await renderStart("owner");
+    await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
+
+    await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.skip }));
+    await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title });
+    await addOneService(user);
+    await screen.findByRole("heading", { name: READY_SCREEN_COPY.title });
+
+    expect(mocks.track.mock.calls.map(([event]) => event)).toEqual([
+      { name: "wizard_started", props: { entry: "reczne" } },
+      { name: "wizard_step_skipped", step: "godziny" },
+      { name: "wizard_step_completed", step: "uslugi", props: { method: expect.any(String), count: 1 } },
+      { name: "wizard_completed", props: { schedule_set: false, services: 1 } },
+    ]);
+  });
+
+  it.each([
+    ["grafik bez usług → wznowienie na „Usługi”", { employees: [PROVIDER], schedule: WEEKDAY }, { step: "uslugi" }],
+    ["usługi bez grafiku → wznowienie na „Godziny”", { services: [[{ id: "s1", name: "Manicure" }]] }, { step: "godziny" }],
+  ] as const)("zdarzenia pomiaru: %s", async (_n, salon, extra) => {
+    stubSalon(salon as unknown as SalonData);
+    await renderStart("owner");
+    await waitFor(() => expect(mocks.track).toHaveBeenCalled());
+    expect(mocks.track.mock.calls[0]?.[0]).toEqual({ name: "wizard_resumed", ...extra });
+  });
+
+  it("zdarzenia pomiaru: grafik i usługi → wizard_resumed bez kroku, potem wizard_completed bez liczby usług", async () => {
+    stubSalon({ employees: [PROVIDER], schedule: WEEKDAY, services: [[{ id: "s1", name: "Manicure" }]] });
+    await renderStart("owner");
+    await screen.findByRole("heading", { name: READY_SCREEN_COPY.title });
+    await waitFor(() => expect(mocks.track).toHaveBeenCalledTimes(2));
+    expect(mocks.track.mock.calls.map(([event]) => event)).toEqual([
+      { name: "wizard_resumed" },
+      { name: "wizard_completed", props: { schedule_set: true } },
+    ]);
   });
 
   it("„Przejdź do panelu” na „Gotowe” wychodzi z ciasteczkiem pominięcia", async () => {

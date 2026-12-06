@@ -6,9 +6,23 @@ import { useFormRecovery } from "@/hooks/use-form-recovery";
 import { signUp } from "@/lib/auth-client";
 import { sanitizeAuthError } from "@/lib/error-messages";
 import { legalAcceptanceForm, type LegalAcceptanceForm } from "@/lib/legal/documents";
+import {
+  currentRegistrationParams,
+  withRegistrationParams,
+  type RegistrationParams,
+} from "@/lib/registration-params";
 
 /** Adres panelu po potwierdzeniu e-maila: konto bez salonu widzi tam ekran zakładania salonu. */
 export const REGISTRATION_CALLBACK_PATH = "/dashboard";
+
+/**
+ * Adres powrotu z e-maila z parametrami źródła rejestracji z adresu strony
+ * (`ref`, `utm_*`, `code` po filtrze; spec kreatora 1.1, 7.1). Bez
+ * zapisu w urządzeniu: parametry jadą w adresie do ekranu zakładania salonu.
+ */
+export function registrationCallbackPath(params: RegistrationParams = currentRegistrationParams()): string {
+  return withRegistrationParams(REGISTRATION_CALLBACK_PATH, params);
+}
 
 // Form has data when name or email is filled.
 function hasFormData(state: { name?: unknown; email?: unknown }): boolean {
@@ -131,8 +145,9 @@ export function useRegistration(
         name,
         email,
         password,
-        // Link z e-maila prowadzi do panelu, gdzie konto bez salonu zakłada salon.
-        callbackURL: REGISTRATION_CALLBACK_PATH,
+        // Link z e-maila prowadzi do panelu, gdzie konto bez salonu zakłada salon;
+        // parametry źródła z adresu strony rejestracji jadą razem z nim.
+        callbackURL: registrationCallbackPath(),
       });
 
       if (result.error) {

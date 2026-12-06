@@ -300,6 +300,30 @@
     "sha256": "9939bac6072c0abedbd32144e7bd712dc3fb68416b09af63e30071d993514ee0"
   },
   {
+    "table": "onboarding_events",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "8d1c70c58223c46a07f396b8371c5f3e372148ba42b0effc8eb70af6b0f25ba1"
+  },
+  {
+    "table": "owner_marketing_consents",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "a53f5db4819aa19aa1339550d9791cf2e7b7732c4c35f74e3ff7fab9e17b898f"
+  },
+  {
     "table": "photo_albums",
     "name": "tenant_isolation",
     "cmd": "ALL",
@@ -382,6 +406,18 @@
     "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
     "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
     "sha256": "f94e3b2257cea82c19339767017a9d3dc87b56b0644061540d3b476ee9723fa1"
+  },
+  {
+    "table": "salon_signup_sources",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "2bd7743fa7377879a1c91feec8da5ecb3089d9c8be7fb848e7b8d8985a31370b"
   },
   {
     "table": "salon_slug_history",

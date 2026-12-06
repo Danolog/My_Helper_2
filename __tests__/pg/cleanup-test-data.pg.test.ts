@@ -297,6 +297,12 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
     contentVersion: "okienka.zgoda.v1",
     unsubscribeToken: randomBytes(32).toString("base64url"),
   });
+  // Źródło rejestracji, zdarzenie kreatora i zgoda właściciela na e-maile (0026).
+  await db.insert(schema.salonSignupSources).values({ salonId, ref: `it-cleanup-${k}` });
+  await db.insert(schema.onboardingEvents).values({ salonId, name: "salon_created" });
+  await db
+    .insert(schema.ownerMarketingConsents)
+    .values({ salonId, userId: owner, consentTextVersion: "wlasciciel.marketing.v1", source: "create_salon" });
   await db.insert(schema.notifications).values({ salonId, clientId: client!.id, type: "sms", message: "IT" });
   await db.insert(schema.aiConversations).values({ salonId, clientId: client!.id, channel: "chat" });
   await db.insert(schema.aiGeneratedMedia).values({ salonId, type: "image", provider: "it" });

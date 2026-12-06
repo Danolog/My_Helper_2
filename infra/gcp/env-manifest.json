@@ -184,6 +184,11 @@
       "required": false,
       "note": "Kreator zakładania salonu 4.0 (lib/features.isOnboardingWizardOn): /dashboard/start, przekierowanie z „Dziś”, przejście do kreatora po założeniu salonu. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = panel jak przed kreatorem. Włączenie po scaleniu PR-2 kreatora (vars, potem wdrożenie)."
     },
+    "OWNER_MARKETING_CONSENT": {
+      "class": "var",
+      "required": false,
+      "note": "Pole zgody właściciela salonu na e-maile marketingowe MyHelper na ekranie zakładania salonu (lib/features.isOwnerMarketingConsentOn). Tylko dokładnie \"on\" pokazuje pole i zapisuje zgodę; brak, pusta albo inna wartość = pole ukryte, serwer nic nie zapisuje. Włączenie po migracji 0026 i akceptacji treści zgody (vars, potem wdrożenie)."
+    },
     "PORT": {
       "class": "platform"
     },

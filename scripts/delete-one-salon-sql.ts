@@ -17,7 +17,8 @@
  * Decyzja na tabelę (`DELETE_SALON_SCOPES`):
  * - `delete`: warunek SQL na wierszu `t` do usunięcia (`$1` = id salonu, konta do usunięcia
  *   w `pg_temp.delete_salon_users`);
- * - `anonymize`: wiersz zostaje, a blok czyści w nim dane osób i powiązania;
+ * - `anonymize`: wiersz zostaje, a blok czyści w nim dane osób i powiązania (jedyny wyjątek
+ *   bez czyszczenia: wycofanie zgody właściciela usuwanego konta, `CONSENT_REVOKE_*`);
  * - `split`: część wierszy salonu znika, część zostaje zanonimizowana (warunki rozłączne);
  * - `keep`: tabela bez zmian, z uzasadnieniem (np. ślady akceptacji regulaminu i DPA).
  *
@@ -103,6 +104,17 @@ export type DeleteSalonScope =
   | { kind: "split"; where: string; anonymize: AnonymizeStep }
   | { kind: "keep"; reason: string };
 
+/**
+ * Zgoda właściciela na e-maile MyHelper (`owner_marketing_consents`, spec 7.2): usunięcie konta
+ * wycofuje zgodę, wiersz zostaje jako dowód. Jedyna anonimizacja bez „kolumna = NULL”; test
+ * dopuszcza ją tylko dla tej tabeli i dokładnie tych przypisań. Warunek obejmuje wszystkie zgody
+ * usuwanego konta (także już wycofane), bo musi być prawdziwy przed i po zmianie (kontrola
+ * liczby i skrótu pozostałych wierszy); `coalesce` zostawia wcześniejszą datę wycofania.
+ */
+export const CONSENT_REVOKE_TABLE = "owner_marketing_consents";
+export const CONSENT_REVOKE_SET = "revoked_at = coalesce(t.revoked_at, now())";
+export const CONSENT_REVOKE_DONE = "t.revoked_at IS NOT NULL";
+
 /** Parametr id salonu w każdym warunku (blok wykonuje je przez `EXECUTE … USING`). */
 const S = "$1";
 const inSalon = `t.salon_id = ${S}`;
@@ -152,6 +164,9 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   marketing_consents: del(inSalon),
   // Rejestr zgód klientów salonu: dowód wobec klientek salonu, znika razem z salonem.
   client_consents: del(inSalon),
+  // Źródło rejestracji i zdarzenia pomiaru kreatora: bez danych osób, znikają z salonem.
+  salon_signup_sources: del(inSalon),
+  onboarding_events: del(inSalon),
   deposit_payments: del(inSalon),
   scheduled_posts: del(inSalon),
   // Paragony fiskalne: żadna ścieżka aplikacji ich nie zapisuje, a wiersz wymaga wizyty
@@ -212,6 +227,18 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
     reason:
       "Zapis akceptacji regulaminu i umowy powierzenia MyHelper przechowuje jako administrator przez czas umowy i 3 lata po jej końcu, a schemat celowo nie ma tu kluczy obcych.",
   },
+  // Zgoda właściciela na e-maile MyHelper: bez FK, dowód przetrwa salon i konto (spec 7.2).
+  // Usunięcie konta ustawia revoked_at; retencja 3 lata od końca roku z datą revoked_at.
+  owner_marketing_consents: {
+    kind: "anonymize",
+    anonymize: {
+      where: deletedUser("user_id"),
+      set: CONSENT_REVOKE_SET,
+      done: CONSENT_REVOKE_DONE,
+      reason:
+        "Dowód zgody na e-maile MyHelper zostaje, a usunięcie konta wycofuje zgodę (revoked_at), od której liczymy 3 lata od końca roku wycofania.",
+    },
+  },
   // Konta do usunięcia (ACCOUNT_RULE) i ich wiersze logowania.
   session: del(deletedUser("user_id")),
   account: del(deletedUser("user_id")),
@@ -244,6 +271,7 @@ export const RETAINED_TABLES: readonly string[] = [
   "salons",
   "subscription_payments",
   "legal_acceptances",
+  "owner_marketing_consents",
 ];
 
 /**
@@ -290,6 +318,8 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "salon_subscriptions",
   "marketing_consents",
   "client_consents",
+  "salon_signup_sources",
+  "onboarding_events",
   "loyalty_points",
   "notifications",
   "ai_conversations",
@@ -313,6 +343,8 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "salon_slug_history",
   "favorite_salons",
   "salons",
+  // Zgody usuwanych kont: wycofanie (UPDATE), bez kluczy obcych, przed usunięciem kont.
+  "owner_marketing_consents",
   "session",
   "account",
   "temporary_access",

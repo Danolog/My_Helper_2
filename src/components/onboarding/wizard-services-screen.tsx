@@ -8,6 +8,7 @@ import { useNetworkStatus } from "@/hooks/use-network-status";
 import { useScrollToFirstError } from "@/hooks/use-scroll-to-first-error";
 import { useStickyFooterScrollPadding } from "@/hooks/use-sticky-footer-scroll-padding";
 import { mutationFetch } from "@/lib/api-client";
+import type { WizardServicesMethod } from "@/lib/onboarding/event-constants";
 import { serviceTemplatesFor } from "@/lib/onboarding/service-templates";
 import { exitWizardToPanel } from "@/lib/onboarding/wizard-client";
 import {
@@ -99,8 +100,12 @@ export interface WizardServicesScreenProps {
   salonId: string;
   /** Salon bez godzin (ekran 2 pominięty albo grafik pusty): ostrzeżenie 3.12. */
   hoursMissing: boolean;
-  /** Usługi zapisane (albo salon już je ma) — przejście do „Gotowe”. */
-  onSaved: () => void;
+  /**
+   * Usługi zapisane (albo salon już je ma) — przejście do „Gotowe”. Po
+   * zapisie w tej wizycie: droga i liczba zapisanych usług (zdarzenie pomiaru
+   * `wizard_step_completed`); bez argumentu, gdy nic nie zapisano.
+   */
+  onSaved: (saved?: { method: WizardServicesMethod; count: number }) => void;
   /** „Ustaw godziny” z ostrzeżenia 3.12 — powrót na ekran 2. */
   onSetHours: () => void;
   /** Fokus na tytule po wejściu z innego ekranu. */
@@ -337,7 +342,7 @@ export function WizardServicesScreen({
       }
 
       if (!failure) {
-        onSaved();
+        onSaved({ method: mode === "list" ? "lista" : "recznie", count: savedNow.size });
         return;
       }
       const savedInThisBatch = batch.filter((key) => savedNow.has(key)).length;
@@ -456,7 +461,7 @@ export function WizardServicesScreen({
           </>
         )}
 
-        <Button type="button" variant="link" className="h-auto min-h-11 px-0" onClick={() => exitWizardToPanel()}>
+        <Button type="button" variant="link" className="h-auto min-h-11 px-0" onClick={() => exitWizardToPanel(undefined, "uslugi" /* polish-diacritics-ignore */)}>
           {COPY.exitToPanel}
         </Button>
       </div>

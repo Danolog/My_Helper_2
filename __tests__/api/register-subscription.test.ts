@@ -38,7 +38,7 @@ const mockInsertValues = vi.fn();
 function chain(result: () => unknown[]) {
   const c: Record<string, unknown> = {};
   let fromTable: string | null = null;
-  for (const m of ["select", "where", "limit", "returning"]) c[m] = vi.fn(() => c);
+  for (const m of ["select", "where", "limit", "returning", "onConflictDoNothing"]) c[m] = vi.fn(() => c);
   c.from = vi.fn((table: { _table?: string }) => {
     fromTable = String(table._table);
     selectedTables.push(fromTable);
@@ -151,6 +151,9 @@ vi.mock("@/lib/schema", () => {
     salonSlugHistory: table("salonSlugHistory"),
     user: table("user"),
     legalAcceptances: table("legalAcceptances"),
+    salonSignupSources: table("salonSignupSources"),
+    ownerMarketingConsents: table("ownerMarketingConsents"),
+    onboardingEvents: table("onboardingEvents"),
   };
 });
 
@@ -602,6 +605,8 @@ describe("POST /api/register-subscription — T3b: jedna transakcja, blokada sal
       `lock:salon:${SALON_A}`,
       "select:salonSubscriptions",
       "insert:salonSubscriptions",
+      // Zdarzenie pomiaru `salon_created` w tej samej transakcji (spec kreatora 7.3).
+      "insert:onboardingEvents",
       "commit",
     ]);
     expect(dbOutsideTx.insert).not.toHaveBeenCalled();
@@ -917,6 +922,7 @@ describe("POST /api/register-subscription — akceptacja regulaminu i DPA", () =
       "select:salonSubscriptions",
       "insert:salonSubscriptions",
       "insert:legalAcceptances",
+      "insert:onboardingEvents",
       "commit",
     ]);
     expect(mockInsertValues).toHaveBeenCalledWith([
@@ -1273,5 +1279,165 @@ describe("POST /api/register-subscription — telefon, adres i branża w tym sam
 
     expect(status).toBe(401);
     expect(opLog).toEqual([]);
+  });
+});
+
+describe("POST /api/register-subscription — źródło rejestracji, zgoda marketingowa, salon_created (spec kreatora 7.1–7.3)", () => {
+  const CONSENT_V1 = "wlasciciel.marketing.v1";
+
+  beforeEach(() => {
+    tableRows = { subscriptionPlans: [PLAN_BASIC] };
+  });
+
+  /** Wartości zapisane do tabeli (kolejność wstawień z `mockInsert`). */
+  function valuesFor(table: string): unknown[] {
+    const tables = mockInsert.mock.calls.map((call) => call[0]);
+    return tables.flatMap((name, i) => (name === table ? [mockInsertValues.mock.calls[i]?.[0]] : []));
+  }
+
+  it("parametry źródła → wiersz salon_signup_sources w transakcji; salon_created z rodzajem źródła, bez wartości", async () => {
+    const { status } = await post({
+      source: { ref: "partner-anna", utm_source: "facebook", utm_campaign: "zima_2026" },
+    });
+
+    expect(status).toBe(200);
+    expect(valuesFor("salonSignupSources")).toEqual([
+      {
+        salonId: SALON_A,
+        ref: "partner-anna",
+        utmSource: "facebook",
+        utmMedium: null,
+        utmCampaign: "zima_2026",
+        code: null,
+        codeEnteredManually: false,
+      },
+    ]);
+    expect(valuesFor("onboardingEvents")).toEqual([
+      { salonId: SALON_A, name: "salon_created", props: { has_source: true, source_kind: "ref" } },
+    ]);
+    const inTx = opLog.slice(opLog.indexOf("tx:start"), opLog.indexOf("commit"));
+    expect(inTx).toContain("insert:salonSignupSources");
+    expect(inTx).toContain("insert:onboardingEvents");
+    expect(dbOutsideTx.insert).not.toHaveBeenCalled();
+  });
+
+  it("kod wpisany ręcznie → code + codeEnteredManually; rodzaj „code” wygrywa z ref", async () => {
+    const { status } = await post({ source: { ref: "partner-anna", code: "KOD-ANI.1", codeEnteredManually: true } });
+
+    expect(status).toBe(200);
+    expect(valuesFor("salonSignupSources")[0]).toMatchObject({ code: "KOD-ANI.1", codeEnteredManually: true });
+    expect(valuesFor("onboardingEvents")[0]).toMatchObject({ props: { has_source: true, source_kind: "code" } });
+  });
+
+  it.each([
+    ["wartość spoza wzoru", { ref: "<script>" }],
+    ["polskie znaki", { code: "żółw" }],
+    ["za długa", { utm_source: "x".repeat(65) }],
+    ["nie obiekt", "ref=abc"],
+    ["liczba zamiast napisu", { ref: 123 }],
+  ])("śmieci w source (%s) → 200, salon jest, wiersza źródła nie ma", async (_n, source) => {
+    const { status, body } = await post({ source });
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockInsert).toHaveBeenCalledWith("salons");
+    expect(valuesFor("salonSignupSources")).toEqual([]);
+    expect(valuesFor("onboardingEvents")).toEqual([
+      { salonId: SALON_A, name: "salon_created", props: { has_source: false, source_kind: "brak" } },
+    ]);
+  });
+
+  it("brak source → bez wiersza źródła, salon_created z „brak”", async () => {
+    const { status } = await post({});
+
+    expect(status).toBe(200);
+    expect(valuesFor("salonSignupSources")).toEqual([]);
+    expect(valuesFor("onboardingEvents")[0]).toMatchObject({ props: { has_source: false, source_kind: "brak" } });
+  });
+
+  it("salon już istniał (trial dla salonu z POST /api/salons) → ani źródła, ani salon_created", async () => {
+    tableRows = { subscriptionPlans: [PLAN_BASIC], salons: [{ id: SALON_B, ownerId: USER_A.id }] };
+
+    const { status } = await post({ source: { ref: "partner-anna" } });
+
+    expect(status).toBe(200);
+    expect(valuesFor("salonSignupSources")).toEqual([]);
+    expect(valuesFor("onboardingEvents")).toEqual([]);
+  });
+
+  it("flaga OWNER_MARKETING_CONSENT=on i zaznaczone pole → zgoda z wersją treści w transakcji, bez IP", async () => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", "on");
+
+    const { status } = await post({ marketingConsent: true, marketingConsentVersion: CONSENT_V1 });
+
+    expect(status).toBe(200);
+    expect(valuesFor("ownerMarketingConsents")).toEqual([
+      { salonId: SALON_A, userId: USER_A.id, consentTextVersion: CONSENT_V1, source: "create_salon" },
+    ]);
+    const inTx = opLog.slice(opLog.indexOf("tx:start"), opLog.indexOf("commit"));
+    expect(inTx).toContain("insert:ownerMarketingConsents");
+  });
+
+  it("flaga włączona, pole niezaznaczone (false albo brak) → bez zgody, salon zakłada się tak samo", async () => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", "on");
+
+    const unchecked = await post({ marketingConsent: false, marketingConsentVersion: CONSENT_V1 });
+    expect(unchecked.status).toBe(200);
+    const missing = await post({});
+    expect(missing.status).toBe(200);
+    expect(valuesFor("ownerMarketingConsents")).toEqual([]);
+  });
+
+  it.each([
+    ["nieustawiona", undefined],
+    ["„On”", "On"],
+    ["„true”", "true"],
+  ])("flaga %s → marketingConsent z żądania ignorowane (bez zapisu)", async (_n, value) => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", value);
+
+    const { status } = await post({ marketingConsent: true, marketingConsentVersion: CONSENT_V1 });
+
+    expect(status).toBe(200);
+    expect(valuesFor("ownerMarketingConsents")).toEqual([]);
+  });
+
+  it("nieznana wersja treści → bez zapisu zgody (nie 400), salon założony", async () => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", "on");
+
+    const { status } = await post({ marketingConsent: true, marketingConsentVersion: "wlasciciel.marketing.v999" });
+
+    expect(status).toBe(200);
+    expect(valuesFor("ownerMarketingConsents")).toEqual([]);
+    expect(mockInsert).toHaveBeenCalledWith("salons");
+  });
+
+  it.each([
+    ["marketingConsent nie jest boolem", { marketingConsent: "tak" }],
+    ["wersja dłuższa niż 64 znaki", { marketingConsent: true, marketingConsentVersion: "v".repeat(65) }],
+  ])("%s → 400 z walidacji, bez zapytań", async (_n, fields) => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", "on");
+    const { status } = await post(fields);
+    expect(status).toBe(400);
+    expect(opLog).toEqual([]);
+  });
+
+  it("błąd zapisu zgody → rollback całej transakcji (bez salonu i triala), 500", async () => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", "on");
+    failInsert = { table: "ownerMarketingConsents", error: new Error("db down") };
+
+    const { status } = await post({ marketingConsent: true, marketingConsentVersion: CONSENT_V1 });
+
+    expect(status).toBe(500);
+    expect(opLog.at(-1)).toBe("rollback");
+    expect(opLog).not.toContain("commit");
+  });
+
+  it("błąd zapisu źródła → rollback, 500", async () => {
+    failInsert = { table: "salonSignupSources", error: new Error("check violation") };
+
+    const { status } = await post({ source: { ref: "partner-anna" } });
+
+    expect(status).toBe(500);
+    expect(opLog.at(-1)).toBe("rollback");
   });
 });

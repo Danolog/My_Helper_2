@@ -336,6 +336,13 @@ vi.mock("@/lib/subscription", async (orig) => ({
 }));
 vi.mock("@/lib/salon-write-access", async () => vi.importActual("@/lib/salon-write-access"));
 
+// Zdarzenie pomiaru `first_online_booking` (spec kreatora 7.3): osobny moduł
+// z własnymi testami; tu tylko, kiedy trasa go woła.
+const mockRecordFirstOnlineBooking = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => undefined));
+vi.mock("@/lib/server/onboarding-signup", () => ({
+  recordFirstOnlineBooking: (...a: unknown[]) => mockRecordFirstOnlineBooking(...a),
+}));
+
 // -------------------------------------------------------
 // Import route handlers AFTER mocks are set up
 // -------------------------------------------------------
@@ -3546,6 +3553,9 @@ describe("POST /api/appointments — forSalon i jawne listy kolumn (#193)", () =
     expect(insertChain.values).toHaveBeenCalledTimes(1);
     expect(mockDbUpdate).toHaveBeenCalledTimes(1);
     expect(mockSendBookingSms).toHaveBeenCalledWith(expect.objectContaining({ salonName: "Salon", salonId: TEST_IDS.SALON_UUID }));
+    // Rezerwacja online: zdarzenie pomiaru z salonem zapisanej wizyty.
+    expect(mockRecordFirstOnlineBooking).toHaveBeenCalledTimes(1);
+    expect(mockRecordFirstOnlineBooking).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
   });
 
   it("gość: błąd SMS potwierdzenia → 201, log ostrzeżenia bez treści błędu (numer gościa)", async () => {
@@ -3726,6 +3736,8 @@ describe("POST /api/appointments — blokada rezerwacji online", () => {
 
     expect(res.status).toBe(201);
     expect(mockBlockResponse).not.toHaveBeenCalled();
+    // Wizyta z panelu to nie rezerwacja online — bez zdarzenia pomiaru.
+    expect(mockRecordFirstOnlineBooking).not.toHaveBeenCalled();
   });
 
   it("błąd sprawdzenia → 500, bez zapisu", async () => {

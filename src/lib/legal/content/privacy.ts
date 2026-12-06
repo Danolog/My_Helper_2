@@ -37,7 +37,9 @@ W sprawie tych danych (dostęp, poprawienie, usunięcie) najlepiej napisz do sal
 - hasło: **nie przechowujemy go.** Zapisujemy tylko jego skrót (hash), z którego nie da się odtworzyć hasła;
 - dane sesji: czas logowania, adres IP i informacja o przeglądarce. Sesja wygasa po 15 minutach bezczynności;
 - dane salonu: nazwa, branża, telefon i adres, które właściciel podaje przy zakładaniu salonu. Nazwa, branża i telefon są wymagane, bez nich salonu nie da się założyć. Adres jest dobrowolny: salon bez lokalu go nie podaje. Te dane, a także e-mail salonu, można później zmienić albo uzupełnić w ustawieniach. Telefon, adres i e-mail salonu są widoczne publicznie na wizytówce salonu i na liście salonów, bo na tym polega usługa zamówiona przez salon;
-- przy zakładaniu salonu: zapis akceptacji regulaminu i umowy powierzenia (wersja dokumentu, data i konto, które go zaakceptowało).
+- przy zakładaniu salonu: zapis akceptacji regulaminu i umowy powierzenia (wersja dokumentu, data i konto, które go zaakceptowało);
+- przy zakładaniu salonu, jeśli właściciel zaznaczy zgodę na e-maile od MyHelper: zapis zgody (konto, salon, wersja treści zgody, data udzielenia i wycofania). Zgoda jest dobrowolna, bez niej salon zakłada się tak samo;
+- źródło rejestracji salonu: oznaczenia z linku, z którego właściciel wszedł do rejestracji (np. kod polecenia albo partnera, nazwa kampanii), albo kod polecenia wpisany ręcznie. Te oznaczenia nie zawierają danych osobowych.
 
 Logowanie kontem Google jest dziś wyłączone. Konto zakładasz adresem e-mail i hasłem.
 
@@ -90,7 +92,8 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
 ### Dane techniczne (odpowiada MyHelper)
 - adres IP osoby, która sprawdza wolne terminy albo rezerwuje wizytę, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
-- logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce.
+- logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce;
+- przebieg zakładania salonu: które kroki kreatora właściciel ukończył albo pominął, czy skopiował lub udostępnił link do rezerwacji, kiedy salon dostał pierwszą rezerwację online. Zapisujemy to przy salonie, bez e-maila, imienia, telefonu, adresu IP i treści wpisanej w formularze.
 
 ## 3. Po co przetwarzamy dane i na jakiej podstawie
 
@@ -99,6 +102,9 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Założenie i prowadzenie konta, logowanie, potwierdzenie adresu e-mail, reset hasła | art. 6 ust. 1 lit. b (umowa o korzystanie z aplikacji) | MyHelper |
 | Prowadzenie konta salonu, w tym okresu próbnego | art. 6 ust. 1 lit. b (umowa) | MyHelper |
 | Zapis akceptacji regulaminu i umowy powierzenia | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: dowód zawarcia umowy) | MyHelper |
+| E-maile od MyHelper do właściciela salonu z poradami, nowościami i ofertami dotyczącymi MyHelper oraz zapis tej zgody | art. 6 ust. 1 lit. a (zgoda właściciela; zapis zgody: art. 6 ust. 1 lit. c, obowiązek wykazania zgody, art. 7 ust. 1 RODO) | MyHelper |
+| Pomiar, skąd trafiają do nas nowe salony, i rozliczenie partnerów (źródło rejestracji) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: pomiar skuteczności kanałów i rozliczenie partnerów) | MyHelper |
+| Pomiar przebiegu zakładania salonu, żeby ulepszać kreator | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ulepszanie usługi) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
 | Pokazanie numeru BLIK właściciela osobom rezerwującym (ekran, SMS), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
 | Ochrona przed nadużyciami (limity żądań i prób logowania, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
@@ -112,7 +118,7 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
 **Decyzje automatyczne.** Nie podejmujemy wobec Ciebie decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, które wywołują skutki prawne albo podobnie istotnie na Ciebie wpływają (art. 22 RODO). Aplikacja stosuje proste limity bezpieczeństwa: ogranicza liczbę żądań i prób logowania w krótkim czasie. Po włączeniu zadatków (obecnie niedostępne) dojdzie limit rezerwacji z zadatkiem. Aplikacja będzie wtedy ograniczać liczbę niewpłaconych rezerwacji z zadatkiem z jednego numeru telefonu albo konta w salonie w ciągu doby oraz łączną liczbę takich rezerwacji w salonie w ciągu doby. Po przekroczeniu limitu nowej rezerwacji z zadatkiem nie będzie się dało złożyć do końca doby. Będzie można wtedy skontaktować się z salonem bezpośrednio.
 
-**Marketing.** MyHelper nie wysyła klientom salonów wiadomości marketingowych. Newslettery, życzenia urodzinowe i wiadomości „Tęsknimy” są w aplikacji wyłączone. Salon może zapisać zgody marketingowe klienta, ale aplikacja na ich podstawie niczego nie wysyła.
+**Marketing.** Właścicielowi salonu MyHelper wysyła e-maile z poradami, nowościami i ofertami dotyczącymi MyHelper tylko wtedy, gdy przy zakładaniu salonu zaznaczył na to zgodę. MyHelper nie wysyła klientom salonów wiadomości marketingowych. Newslettery, życzenia urodzinowe i wiadomości „Tęsknimy” są w aplikacji wyłączone. Salon może zapisać zgody marketingowe klienta, ale aplikacja na ich podstawie niczego nie wysyła.
 
 ## 4. Komu przekazujemy dane
 
@@ -152,6 +158,9 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Sesja logowania:** wygasa po 15 minutach bezczynności i od tej chwili nie działa. Zapis wygasłej sesji (adres IP, informacja o przeglądarce) oraz wygasłe kody i linki weryfikacyjne (z adresem e-mail) usuwamy automatycznie raz na dobę.
 - **Numer BLIK właściciela:** do usunięcia przez właściciela w ustawieniach albo do usunięcia salonu. Kopie w treści wysłanych SMS-ów należą do historii powiadomień salonu (niżej).
 - **Zapis akceptacji regulaminu i umowy powierzenia:** przez czas trwania umowy i 3 lata od końca roku, w którym umowa się zakończyła.
+- **Zgoda na e-maile od MyHelper:** do wycofania. Po wycofaniu zgody albo usunięciu konta zapis zgody przechowujemy jako dowód 3 lata od końca roku, w którym zgodę wycofano.
+- **Źródło rejestracji salonu:** razem z salonem; usuwamy je, gdy usuwamy salon.
+- **Przebieg zakładania salonu:** 24 miesiące od zapisu, a wcześniej, gdy usuwamy salon.
 - **Logi serwera:** 30 dni, potem usuwa je automatycznie Google Cloud.
 - **Kopie zapasowe bazy:** kopie automatyczne powstają codziennie i są przechowywane 7 dni, z możliwością odtworzenia stanu z dowolnej chwili w tym okresie. Kopie wykonywane przed zmianami w systemie przechowujemy najdłużej 30 dni. Dane usunięte z aplikacji znikają ze wszystkich kopii zapasowych najpóźniej po 30 dniach.
 - **Dane salonu po zakończeniu umowy:** salon może zażądać kopii swoich danych przez 30 dni od zakończenia umowy. Potem usuwamy je w ciągu 30 dni.
@@ -175,7 +184,7 @@ Masz prawo do:
 - ograniczenia przetwarzania,
 - przeniesienia danych,
 - sprzeciwu wobec przetwarzania opartego na prawnie uzasadnionym interesie (art. 6 ust. 1 lit. f),
-- wycofania zgody w dowolnej chwili. Wycofanie nie wpływa na zgodność z prawem przetwarzania przed wycofaniem. Dotyczy to zgody na zapis informacji o zdrowiu w kartotece; wycofujesz ją u salonu,
+- wycofania zgody w dowolnej chwili. Wycofanie nie wpływa na zgodność z prawem przetwarzania przed wycofaniem. Dotyczy to zgody na zapis informacji o zdrowiu w kartotece; wycofujesz ją u salonu. Zgodę na e-maile od MyHelper wycofujesz, pisząc na adres kontaktowy z punktu 10,
 - skargi do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa).
 
 Jak to załatwić:

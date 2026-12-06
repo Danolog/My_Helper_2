@@ -7,6 +7,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 // ADR-001: ścieżka systemowa (salonId z danych subskrypcji/Stripe, nie z sesji) — świadomie surowe db
 import { db } from "@/lib/db";
 import { isEmailConfigured } from "@/lib/email";
+import { isOwnerMarketingConsentOn } from "@/lib/features";
 import {
   checkLegalAcceptance,
   recordLegalAcceptances,
@@ -14,9 +15,11 @@ import {
   type LegalAcceptanceInput,
 } from "@/lib/legal/acceptance";
 import { logger } from "@/lib/logger";
+import { isKnownOwnerMarketingConsentVersion } from "@/lib/onboarding/owner-marketing-consent";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { isSalonSlugConflict, slugFromSalonName } from "@/lib/salon-slug";
 import { subscriptionPlans, salonSlugHistory, salonSubscriptions, salons } from "@/lib/schema";
+import { recordSignupInTx } from "@/lib/server/onboarding-signup";
 import { pickFreeSalonSlug } from "@/lib/server/system";
 import {
   isSubscriptionLockFailure,
@@ -106,6 +109,15 @@ function alreadySubscribed() {
  * `legal_acceptances` powstają w tej samej transakcji co salon i trial. Ta trasa
  * działa przed istnieniem salonu, więc zapis idzie surowym `db` jak reszta
  * transakcji (rola właściciela bazy), nie przez `forSalon`.
+ *
+ * Źródło rejestracji, zgoda marketingowa i zdarzenie `salon_created` (spec
+ * kreatora 1.1, sekcja 7; `recordSignupInTx`) — w tej samej transakcji:
+ *  - `source` (parametry z adresu i kod polecenia) odporne: śmieci → 200,
+ *    salon jest, wiersza źródła nie ma; źródło i `salon_created` tylko dla
+ *    salonu założonego w tym żądaniu;
+ *  - zgoda tylko przy włączonej fladze `OWNER_MARKETING_CONSENT`,
+ *    `marketingConsent: true` i numerze wersji treści z rejestru; flaga
+ *    wyłączona albo nieznana wersja → zgoda pominięta, salon powstaje.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -141,9 +153,33 @@ export async function POST(request: NextRequest) {
       );
     }
     // `planSlug` z treści celowo pominięty: plan okresu próbnego ustawia serwer.
-    const { salonName, industryType, phone, address, termsVersion, dpaVersion, acceptanceSource } =
-      parsed.data satisfies LegalAcceptanceInput;
+    const {
+      salonName,
+      industryType,
+      phone,
+      address,
+      termsVersion,
+      dpaVersion,
+      acceptanceSource,
+      source,
+      marketingConsent,
+      marketingConsentVersion,
+    } = parsed.data satisfies LegalAcceptanceInput;
     const account = authResult.user;
+
+    // Zgoda marketingowa: tylko za flagą, przy zaznaczonym polu i wersji treści
+    // z rejestru (właściciel widział dokładnie ten tekst). Nieznana wersja nie
+    // blokuje założenia salonu — zgoda po prostu nie powstaje.
+    let consentVersion: string | null = null;
+    if (isOwnerMarketingConsentOn() && marketingConsent === true) {
+      if (isKnownOwnerMarketingConsentVersion(marketingConsentVersion)) {
+        consentVersion = marketingConsentVersion;
+      } else {
+        logger.warn("[Register Subscription] Marketing consent with unknown text version — skipped", {
+          userId: account.id,
+        });
+      }
+    }
 
     // Akceptacja regulaminu i DPA przed jakimkolwiek zapytaniem: bez niej salon nie
     // powstaje. Dopóki dokumenty nie są opublikowane, akceptacja nie obowiązuje.
@@ -195,6 +231,7 @@ export async function POST(request: NextRequest) {
             .limit(1);
 
           let salonId = salon?.id;
+          const salonCreated = !salonId;
           if (!salonId) {
             const [newSalon] = await tx
               .insert(salons)
@@ -250,6 +287,14 @@ export async function POST(request: NextRequest) {
           if (legal.acceptance) {
             await recordLegalAcceptances(tx, { salonId, userId: account.id, acceptance: legal.acceptance });
           }
+          // Źródło, zgoda i `salon_created`: w tej samej transakcji (błąd cofa całość).
+          await recordSignupInTx(tx, {
+            salonId,
+            userId: account.id,
+            salonCreated,
+            source,
+            marketingConsentVersion: consentVersion,
+          });
           return { salonId, subscription };
         });
       });

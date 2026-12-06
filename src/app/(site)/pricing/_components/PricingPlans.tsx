@@ -33,6 +33,7 @@ import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PRO_INCLUDES_BASIC, featuresWithoutAI } from "@/lib/plan-features";
+import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 /** Adres, pod który zalogowany salon pisze w sprawie dalszego dostępu, gdy zakup jest zamknięty. */
@@ -109,7 +110,8 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
     async (planSlug: string) => {
       if (!session?.user) {
         // Niezalogowany: rejestracja, a w niej okres próbny na planie SOLD_PLAN_SLUG.
-        router.push("/register");
+        // Parametry źródła z adresu cennika jadą dalej (spec kreatora 1.1, 7.1).
+        router.push(withRegistrationParams("/register", currentRegistrationParams()));
         return;
       }
 

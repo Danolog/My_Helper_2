@@ -66,9 +66,12 @@ const SalonSetupScreen = dynamic(
 export default function TodayClient({
   wizardOn = false,
   slotAnnouncementsOn = false,
+  marketingConsentOn = false,
 }: {
   wizardOn?: boolean;
   slotAnnouncementsOn?: boolean;
+  /** Flaga `OWNER_MARKETING_CONSENT` z serwera — pole zgody na ekranie 1. */
+  marketingConsentOn?: boolean;
 }) {
   const { data: session, isPending } = useSession();
   const { aiTier, readOnly, loading: planLoading } = useSubscription();
@@ -205,7 +208,7 @@ export default function TodayClient({
 
   // User has no salon yet -- show inline salon creation
   if (noSalon && !statsLoading) {
-    return <SalonSetupScreen wizardOn={wizardOn} />;
+    return <SalonSetupScreen wizardOn={wizardOn} marketingConsentOn={marketingConsentOn} />;
   }
 
   return (

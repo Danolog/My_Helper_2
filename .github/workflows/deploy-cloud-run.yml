@@ -230,6 +230,8 @@ jobs:
           AI_IN_PLAN: ${{ vars.AI_IN_PLAN }}
           # Kreator zakładania salonu 4.0: tylko dokładne "on"; brak zmiennej = wyłączony.
           ONBOARDING_WIZARD: ${{ vars.ONBOARDING_WIZARD }}
+          # Pole zgody właściciela na e-maile MyHelper (ekran zakładania salonu): tylko dokładne "on"; brak zmiennej = ukryte.
+          OWNER_MARKETING_CONSENT: ${{ vars.OWNER_MARKETING_CONSENT }}
           # Darmowe narzędzia bez konta (/narzedzia/*): tylko dokładne "on"; brak zmiennej = 404.
           FREE_TOOLS: ${{ vars.FREE_TOOLS }}
           # Okienka (grafika wolnego terminu, pasek „Wolne dziś i jutro”): tylko dokładne "on"; brak zmiennej = wyłączone.

@@ -23,6 +23,8 @@ import { PUBLIC_LINK_UNAVAILABLE_MESSAGE } from "@/lib/public-app-origin";
 
 vi.mock("@/components/dashboard/booking-link-qr", () => ({ downloadBookingLinkQrPng: vi.fn() }));
 vi.mock("@/lib/onboarding/wizard-client", () => ({ exitWizardToPanel: vi.fn() }));
+const track = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/onboarding/track-event", () => ({ trackOnboardingEvent: track }));
 
 const APP_ORIGIN = "https://app.example.com";
 const SLUG = "studio-anny";
@@ -255,5 +257,39 @@ describe("wyjście", () => {
     const user = await setup();
     await user.click(screen.getByRole("button", { name: COPY.goToPanel }));
     await waitFor(() => expect(exitWizardToPanel).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("zdarzenia pomiaru (spec 7.3)", () => {
+  it("skopiowanie linku → link_copied; nieudane kopiowanie → bez zdarzenia", async () => {
+    const user = await setup();
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+
+    await user.click(screen.getByRole("button", { name: COPY.copy }));
+    await screen.findByText(COPY.copyFailed);
+    expect(track).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: COPY.copy }));
+    await screen.findByRole("button", { name: COPY.copied });
+    expect(track).toHaveBeenCalledWith({ name: "link_copied" });
+  });
+
+  it("udostępnienie → link_shared; zamknięcie okna bez udostępnienia → bez zdarzenia", async () => {
+    const share = vi.fn().mockRejectedValueOnce(new DOMException("closed", "AbortError")).mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    const user = await setup();
+
+    await user.click(screen.getByRole("button", { name: COPY.share }));
+    expect(track).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: COPY.share }));
+    await waitFor(() => expect(track).toHaveBeenCalledWith({ name: "link_shared" }));
+  });
+
+  it("pobranie kodu QR → qr_downloaded, bez linku i końcówki w zdarzeniu", async () => {
+    const user = await setup();
+    await user.click(screen.getByRole("button", { name: COPY.downloadQr }));
+    expect(track).toHaveBeenCalledWith({ name: "qr_downloaded" });
+    expect(JSON.stringify(track.mock.calls)).not.toContain(SLUG);
   });
 });

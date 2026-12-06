@@ -122,10 +122,22 @@ describe("konto bez salonu (allowed: false)", () => {
 
     expect(mocks.promptProps).toHaveBeenCalledTimes(1);
     expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({
-      // ONBOARDING_WIZARD nie jest ustawione w testach: flaga wyłączona.
+      // ONBOARDING_WIZARD i OWNER_MARKETING_CONSENT nie są ustawione w testach: flagi wyłączone.
       wizardOn: false,
       clientPortalHref: "/appointments",
+      marketingConsentOn: false,
     });
+  });
+
+  it.each([
+    ["on", true],
+    ["On", false],
+    ["true", false],
+  ])("OWNER_MARKETING_CONSENT=%s → marketingConsentOn %s (tylko dokładnie „on”)", async (value, expected) => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", value);
+    await renderLayout("/dashboard");
+
+    expect(mocks.promptProps.mock.calls[0]?.[0]).toMatchObject({ marketingConsentOn: expected });
   });
 
   it.each([
@@ -136,7 +148,11 @@ describe("konto bez salonu (allowed: false)", () => {
     vi.stubEnv("ONBOARDING_WIZARD", value);
     await renderLayout("/dashboard");
 
-    expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({ wizardOn: expected, clientPortalHref: "/appointments" });
+    expect(mocks.promptProps.mock.calls[0]?.[0]).toEqual({
+      wizardOn: expected,
+      clientPortalHref: "/appointments",
+      marketingConsentOn: false,
+    });
   });
 
   it("kreator otwarty ręcznie bez salonu: też tylko ekran 1, bez podstrony", async () => {
