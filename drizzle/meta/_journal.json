@@ -218,6 +218,13 @@
       "when": 1796590870786,
       "tag": "0030_gift_vouchers",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796595695244,
+      "tag": "0031_voucher_guarantees",
+      "breakpoints": true
     }
   ]
 }

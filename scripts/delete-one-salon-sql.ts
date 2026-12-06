@@ -171,6 +171,8 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   // Bony podarunkowe salonu (0030): oferta, sprzedane bony i ich wykorzystania. Zobowiązanie salonu
   // wobec kupujących trwa poza MyHelper; przed usunięciem salon pobiera eksport rejestru (runbook).
   voucher_redemptions: del(inSalon),
+  // Ślad audytowy bonu (0031): bez danych kupującej, znika razem z bonem.
+  voucher_events: del(inSalon),
   vouchers: del(inSalon),
   voucher_definitions: del(inSalon),
   deposit_payments: del(inSalon),
@@ -330,6 +332,7 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "treatment_history",
   // Bony (0030): wykorzystanie → bon → definicja, przed wizytami i usługami, na które wskazują.
   "voucher_redemptions",
+  "voucher_events",
   "vouchers",
   "voucher_definitions",
   "appointment_access_tokens",

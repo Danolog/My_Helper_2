@@ -48,6 +48,7 @@ DECLARE
     ['product_usage', $w$EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id AND p.salon_id = $1) OR EXISTS (SELECT 1 FROM public.appointments p WHERE p.id = t.appointment_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['treatment_history', $w$EXISTS (SELECT 1 FROM public.appointments p WHERE p.id = t.appointment_id AND p.salon_id = $1)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['voucher_redemptions', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['voucher_events', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['vouchers', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['voucher_definitions', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['appointment_access_tokens', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
@@ -183,7 +184,7 @@ BEGIN
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
    WHERE NOT tg.tgisinternal
-     AND (ns.nspname || '.' || c.relname || '.' || tg.tgname) NOT IN ('public.client_consents.client_consents_guard_delete', 'public.client_consents.client_consents_guard_update');
+     AND (ns.nspname || '.' || c.relname || '.' || tg.tgname) NOT IN ('public.client_consents.client_consents_guard_delete', 'public.client_consents.client_consents_guard_update', 'public.voucher_events.voucher_events_guard', 'public.vouchers.vouchers_guard');
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION '[delete-salon] Odmowa: wyzwalacze użytkownika: %', bad;
   END IF;
