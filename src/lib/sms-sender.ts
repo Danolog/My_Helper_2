@@ -29,12 +29,13 @@ function asciiLower(word: string): string {
 }
 
 /**
- * Nazwy zakazane tylko jako cały nadpis (po usunięciu spacji): marki
- * i instytucje, których nazwa jest zwykłym słowem albo częstą sylabą
- * w nazwach salonów — „Plus” sam jest podszyciem pod operatora, „Beauty Plus”
- * już nie. Zapis z ogonkami, porównanie bez nich.
+ * Marki i instytucje, których nazwa jest zwykłym słowem. Jako cały nadpis
+ * (po usunięciu spacji) zakazane zawsze. Jako słowo nadpisu zakazane, chyba
+ * że nadpis zawiera też słowo salonowe z `SMS_SENDER_SALON_WORDS` — „Plus”,
+ * „Plus Gsm”, „Orange Pl” to podszycie pod operatora, „Beauty Plus” już nie.
+ * Zapis z ogonkami, porównanie bez nich.
  */
-const FORBIDDEN_WHOLE: readonly string[] = [
+const BRAND_WORDS: readonly string[] = [
   // urzędy i instytucje
   "us", "kas",
   // banki
@@ -65,20 +66,49 @@ const FORBIDDEN_WORDS: readonly string[] = [
 ].map(asciiLower);
 
 /**
- * Fragmenty zakazane w dowolnym miejscu słowa nadpisu. Fragment obejmujący
- * kilka słów łapie się tylko, gdy zaczyna się na początku słowa i kończy na
- * końcu słowa („T Mobile”, „My Helper”), a nie przez granicę słów
- * („Ali Ora” nie zawiera „alior”, „Nails Ms” nie zawiera „sms”). Zapis
- * z ogonkami, porównanie bez nich.
+ * Słowa salonowe: ich obecność w nadpisie zdejmuje zakaz słowa-marki
+ * z `BRAND_WORDS` („Hair Play”, „Kas Nails”). Porównanie całych słów,
+ * małymi literami.
  */
-const FORBIDDEN_FRAGMENTS: readonly string[] = [
-  "myhelper", "justsend", "booksy",
-  "bank", "policj", "gov", "mobywatel", "skarbow", "urząd", "komornik", "prokurat", "sms",
-  "pkobp", "pekao", "santander", "millennium", "alior", "revolut", "paypal", "przelewy24", "blik",
-  "tmobile", "inpost", "poczta", "pocztex", "kurier", "przesyłk", "allegro", "olx", "vinted", "netflix",
+export const SMS_SENDER_SALON_WORDS: readonly string[] = [
+  "nails", "nail", "hair", "beauty", "studio", "salon", "spa", "barber", "brow", "lash",
+  "makeup", "skin", "gabinet", "kosmetyka", "fryzjer", "clinic", "med",
+];
+
+/** Fragment zakazany i miejsca, w których marka sama dzieli się na słowa. */
+type ForbiddenFragment = { text: string; splits: ReadonlySet<number> };
+
+/**
+ * Fragmenty zakazane w sklejonym nadpisie (spacje usunięte). Spacja w zapisie
+ * oznacza granicę słów w samej marce („t mobile”, „m bank”). Wystąpienie
+ * fragmentu jest zakazane, gdy:
+ * - leży w obrębie jednego słowa („Mbank Hair”, „Superbank”);
+ * - zaczyna się na początku słowa i kończy na końcu słowa („M Bank”,
+ *   „Tau Ron”);
+ * - któraś granica słów w nadpisie wypada tam, gdzie marka dzieli się na
+ *   słowa — także gdy początek jest w środku słowa („Xt Mobile”, „Xm Bank”,
+ *   „Xmy Helper”).
+ * Przez granicę słów niezgodną z marką i bez pełnych słów na obu końcach
+ * fragment się nie łapie („Ali Ora” nie zawiera „alior”, „Nails Ms” nie
+ * zawiera „sms”). Zapis z ogonkami, porównanie bez nich.
+ */
+const FORBIDDEN_FRAGMENTS: readonly ForbiddenFragment[] = [
+  "my helper", "just send", "booksy",
+  "bank", "m bank", "policj", "gov", "m obywatel", "skarbow", "urząd", "komornik", "prokurat", "sms",
+  "pko bp", "pekao", "santander", "millennium", "alior", "revolut", "pay pal", "przelewy 24", "blik",
+  "t mobile", "in post", "poczta", "pocztex", "kurier", "przesyłk", "allegro", "olx", "vinted", "net flix",
   "tauron", "energa",
   "dopłat", "płatnoś", "weryfik",
-].map(asciiLower);
+].map((entry) => {
+  const parts = entry.split(" ").map(asciiLower);
+  const splits = new Set<number>();
+  let offset = 0;
+  for (const part of parts.slice(0, -1)) {
+    offset += part.length;
+    splits.add(offset);
+  }
+  return { text: parts.join(""), splits };
+});
 
 /** Cyfry zapisywane zamiast liter (np. „P0LICJA”, „B4NK”) — dwa warianty jedynki. */
 const DIGIT_AS_LETTER: ReadonlyArray<Record<string, string>> = [
@@ -114,15 +144,18 @@ function variants(word: string): string[] {
 }
 
 /**
- * Czy fragment występuje w sklejonym nadpisie w dozwolonym ułożeniu: w obrębie
- * jednego słowa albo dokładnie od początku jednego słowa do końca innego.
- * Granice to pozycje początków i końców słów w sklejonym tekście.
+ * Czy sklejony nadpis zawiera zakazane wystąpienie fragmentu (reguły przy
+ * `FORBIDDEN_FRAGMENTS`). Granice to pozycje początków i końców słów
+ * w sklejonym tekście.
  */
-function containsFragment(joined: string, bounds: ReadonlySet<number>, fragment: string): boolean {
-  for (let start = joined.indexOf(fragment); start !== -1; start = joined.indexOf(fragment, start + 1)) {
-    const end = start + fragment.length;
-    const crossesWord = [...bounds].some((b) => b > start && b < end);
-    if (!crossesWord || (bounds.has(start) && bounds.has(end))) return true;
+function containsFragment(joined: string, bounds: ReadonlySet<number>, fragment: ForbiddenFragment): boolean {
+  const { text, splits } = fragment;
+  for (let start = joined.indexOf(text); start !== -1; start = joined.indexOf(text, start + 1)) {
+    const end = start + text.length;
+    const inner = [...bounds].filter((b) => b > start && b < end);
+    if (inner.length === 0) return true;
+    if (bounds.has(start) && bounds.has(end)) return true;
+    if (inner.some((b) => splits.has(b - start))) return true;
   }
   return false;
 }
@@ -133,8 +166,11 @@ export function isForbiddenSmsSender(sender: string): boolean {
   const wordVariants = words.map(variants);
   const joinedVariants = (wordVariants[0] ?? []).map((_, i) => wordVariants.map((v) => v[i]!).join(""));
 
-  if (joinedVariants.some((j) => FORBIDDEN_WHOLE.includes(j) || FORBIDDEN_WORDS.includes(j))) return true;
+  if (joinedVariants.some((j) => BRAND_WORDS.includes(j) || FORBIDDEN_WORDS.includes(j))) return true;
   if (wordVariants.flat().some((w) => FORBIDDEN_WORDS.includes(w))) return true;
+
+  const hasSalonWord = wordVariants.flat().some((w) => SMS_SENDER_SALON_WORDS.includes(w));
+  if (!hasSalonWord && wordVariants.flat().some((w) => BRAND_WORDS.includes(w))) return true;
 
   // Wariant ma długość słowa (cyfra zastępuje jedną literę), więc granice są wspólne dla wariantów.
   const bounds = new Set<number>([0]);

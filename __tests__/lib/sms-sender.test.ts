@@ -97,19 +97,51 @@ describe("validateSmsSender: lista zakazana", () => {
 
   it.each([
     "Beauty Plus", "Studio Plus", "Beauty Nest", "Hair Play", "Kas Nails", "Us Nails", "Orange Hair",
-    "Velo Nails", "Virgin Hair", "Credit Ewa", "Bos Hair",
-  ])("%j → dozwolony (zwykłe słowo zakazane tylko jako cały nadpis)", (sender) => {
+    "Velo Nails", "Virgin Hair", "Bos Hair", "Credit Spa", "Salon Plus", "Play Brow", "Plus Med",
+    "P1us Nails",
+  ])("%j → dozwolony (słowo-marka obok słowa salonowego)", (sender) => {
     expect(isForbiddenSmsSender(sender)).toBe(false);
     expect(validateSmsSender(sender)).toEqual({ ok: true });
   });
 
-  it.each(["Ali Ora", "Nails Ms", "Go Vanessa", "Ol Xena", "Bob Ankara"])(
-    "%j → dozwolony (fragment nie łapie się przez granicę słów)",
+  it.each([
+    "Plus", "Orange Pl", "Play Gsm", "Plus Gsm", "Orange 24", "Virgin Mob", "Credit Ewa", "Kas Ewa",
+    "Us Ewa", "Nest Bank", "Velo Ewa", "Bos Ewa", "Ewa Plus", "Pl4y Gsm", "0range Pl", "Plus Nailss",
+  ])("%j → forbidden (słowo-marka bez słowa salonowego)", (sender) => {
+    expect(isForbiddenSmsSender(sender)).toBe(true);
+    expect(validateSmsSender(sender)).toEqual({ ok: false, reason: "forbidden" });
+  });
+
+  it("\"Virgin Mobile\" → zakazany (walidator odrzuca już za długość)", () => {
+    expect(isForbiddenSmsSender("Virgin Mobile")).toBe(true);
+    expect(validateSmsSender("Virgin Mobile")).toEqual({ ok: false, reason: "too_long" });
+  });
+
+  it.each(["Ewa Plusik", "Playa Ewa", "Orangeria", "Kasia Ewa", "Usmiech"])(
+    "%j → dozwolony (słowo-marka tylko jako fragment innego słowa)",
+    (sender) => {
+      expect(isForbiddenSmsSender(sender)).toBe(false);
+    }
+  );
+
+  it.each(["Ali Ora", "Nails Ms", "Go Vanessa", "Ol Xena", "Bob Ankara", "Ewa Lior", "Pe Kaola"])(
+    "%j → dozwolony (fragment przez granicę słów niezgodną z marką)",
     (sender) => {
       expect(isForbiddenSmsSender(sender)).toBe(false);
       expect(validateSmsSender(sender)).toEqual({ ok: true });
     }
   );
+
+  it.each([
+    // granica słów w nadpisie tam, gdzie dzieli się marka — także ze startem w środku słowa
+    "Xm Bank", "M Bank", "Mbank Hair", "Xing Bank", "Xt Mobile", "Bet Mobile", "Xmy Helper", "Xpko Bp",
+    "Xjust Send", "Xin Post", "Xpay Pal", "Xnet Flix", "Am Obywatel", "Xt Mo Bile", "X7 Mobile",
+    // pełne słowa na obu końcach fragmentu
+    "Ali Or", "Al Ior", "S Ms", "Pe Kao",
+  ])("%j → forbidden (fragment przez granicę słów zgodną z marką)", (sender) => {
+    expect(isForbiddenSmsSender(sender)).toBe(true);
+    expect(validateSmsSender(sender)).toEqual({ ok: false, reason: "forbidden" });
+  });
 });
 
 describe("suggestSmsSender: propozycja z nazwy salonu", () => {
@@ -143,7 +175,6 @@ describe("suggestSmsSender: propozycja z nazwy salonu", () => {
     ["Nails 4 You", "Nails 4 You"],
     // zwykłe słowo-marka jako część nazwy nie blokuje propozycji
     ["Studio Plus", "Studio Plus"],
-    ["Beauty Plus Ewa", "Plus Ewa"],
     ["Ali Ora", "Ali Ora"],
   ] as const)("%j → %j", (name, expected) => {
     const sender = suggestSmsSender(name);
@@ -162,6 +193,7 @@ describe("suggestSmsSender: propozycja z nazwy salonu", () => {
     ["nazwa z listy zakazanej", "Bank Urody"],
     ["nazwa systemowa", "MyHelper"],
     ["słowo-marka jako cała propozycja", "Salon Plus Beauty Studio"],
+    ["słowo-marka bez słowa salonowego po usunięciu słów ogólnych", "Beauty Plus Ewa"],
     ["marka podszywana", "Salon Tauron"],
     ["zakazane po obcięciu i usunięciu słów ogólnych", "Salon Policja Kobiet"],
     ["alfabet niełaciński", "Салон"],
