@@ -130,4 +130,14 @@ describe("registrationSourceKind", () => {
   ] as const)("%j → %s", (source, kind) => {
     expect(registrationSourceKind(source)).toBe(kind);
   });
+
+  it("ścieżka, która po normalizacji zaczyna się od // (inny host), nie jest bezpieczna i wraca bez zmian", () => {
+    const params = { ref: "partner-1" };
+    for (const path of ["/a/..//evil.example.com", "/./..//evil.example.com/x", "/a/b/../..//evil.example.com"]) {
+      expect(isSafeRelativePath(path)).toBe(false);
+      const out = withRegistrationParams(path, params);
+      expect(out).toBe(path);
+      expect(out.startsWith("//")).toBe(false);
+    }
+  });
 });

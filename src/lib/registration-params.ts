@@ -69,7 +69,10 @@ const RELATIVE_BASE = "https://myhelper.invalid";
 export function isSafeRelativePath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return false;
   try {
-    return new URL(path, RELATIVE_BASE).origin === RELATIVE_BASE;
+    const url = new URL(path, RELATIVE_BASE);
+    // Po normalizacji (`/a/..//host`) ścieżka nie może zaczynać się od `//`:
+    // przeglądarka czytałaby ją jako adres innego hosta.
+    return url.origin === RELATIVE_BASE && !url.pathname.startsWith("//");
   } catch {
     return false;
   }
@@ -89,7 +92,8 @@ export function withRegistrationParams(path: string, params: RegistrationParams)
     const value = params[key];
     if (isValidRegistrationParam(value)) url.searchParams.set(key, value);
   }
-  return `${url.pathname}${url.search}${url.hash}`;
+  const result = `${url.pathname}${url.search}${url.hash}`;
+  return isSafeRelativePath(result) ? result : path;
 }
 
 /** Parametry źródła z adresu bieżącej strony; poza przeglądarką pusty obiekt. */
