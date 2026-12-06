@@ -1046,7 +1046,7 @@ właścicielowi. `scheduler.sh` nie ma trybu samej pauzy; przebieg domyślny
 też wstrzymuje wszystkie zadania, ale przy tym czyta sekret i aktualizuje
 nagłówki.
 
-Zadań jest 6 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
+Zadań jest 8 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
 spoza tabeli albo z zadaniem oznaczonym w tabeli jako `PAUSED` → błąd przed
 pierwszym wywołaniem gcloud.
 
@@ -2409,23 +2409,61 @@ oznacza literówkę w wartości — poprawić i wdrożyć ponownie.
 **Wszystkie salony** (blokada konta, skarga bez wskazania salonu): ten sam tryb
 z `gh variable set SMS_PROVIDER_ENABLED --env $E --body 0` i wdrożeniem.
 
-## 10e. SMS — comiesięczna prośba do dostawcy o usunięcie danych
+## 10e. SMS — prośba do dostawcy o usunięcie danych (co 4 tygodnie)
 
 Dostawca SMS (JustSend; SMSAPI, jeśli kiedyś wróci) trzyma kopię numeru i treści każdego
 wysłanego SMS-a i usuwa ją na prośbę po identyfikatorze wiadomości. Identyfikatory czekają
 w tabeli `sms_provider_deletions` (migracja 0029). Wiersz trafia tam w tej samej transakcji,
 która usuwa albo anonimizuje powiadomienie: usunięcie karty klienta (`client_deleted`),
 usunięcie salonu (`salon_deleted`, docs/runbook-usuniecie-jednego-salonu.md), usunięcie danych
-testowych (`test_data_deleted`) i przyszła retencja 12 miesięcy (`retention_12m`). Aplikacja
+testowych (`test_data_deleted`) i retencja 12 miesięcy (`retention_12m`, niżej). Aplikacja
 nic nie wysyła do dostawcy sama.
 
-**Kiedy:** pierwszy dzień roboczy miesiąca. **Kto:** sesja główna przygotowuje zestawienie,
-prośbę wysyła właściciel konta u dostawcy (z adresu konta; przed pierwszą prośbą potwierdzić
-u dostawcy kanał i format prośby o usunięcie po identyfikatorze — otwarte, Ethan, luka B).
-**Jak:** Cloud SQL Studio, połączenie z zapisem (sekcja 9a, rola `myhelper_svc`); rola tylko
-do odczytu (sekcja 9b) wystarcza do kroków 1–2.
+**Retencja 12 miesięcy.** Cron `/api/cron/sms-deletions` (zadanie `mh-sms-deletions`, codziennie
+18:37 czasu polskiego) usuwa SMS-y z historii (`notifications`, typ `sms`) starsze niż
+12 miesięcy, licząc granicę w bazie (`now() AT TIME ZONE 'UTC' - interval '12 months'`).
+W tej samej transakcji, przed usunięciem, dopisuje do kolejki te wysłane przez dostawcę
+(`retention_12m`). Wiersze usuwamy, a nie anonimizujemy: wiersz bez treści nadal wskazuje
+klienta, dostawcę i identyfikator, a teksty dla salonów obiecują usunięcie po 12 miesiącach.
+Partie po 500, do 20 partii na przebieg; reszta w kolejnym dniu. Cron działa na wszystkich
+salonach przez pulę systemową (`src/lib/server/system/sms-retention.ts`, jak czyszczenie sesji
+i zadatków); salon w kolejce pochodzi z usuwanego wiersza.
 
-1. Liczby (bez identyfikatorów; do notatki w kolejce zadań):
+**Alarm.** Ten sam cron liczy kolejkę i loguje same liczby. Alert
+`myhelper-sms-deletions-alert` (`infra/gcp/monitoring.sh`, sekcja 10c) reaguje na:
+
+| Komunikat (`jsonPayload.msg`) | Znaczenie | Działanie |
+|---|---|---|
+| `SMS provider deletions overdue` | najstarszy wiersz bez prośby ma ponad 31 dni | prośba od razu (kroki 1–3) |
+| `SMS provider deletion requests unconfirmed` | prośba bez potwierdzenia ma ponad 30 dni | ponowienie (krok 4a) |
+| `SMS provider deletions check failed`, `SMS notifications retention failed` | cron nie policzył albo nie usunął | logi przebiegu, poprawka; do naprawy kontrola z kroku 1 ręcznie |
+| `SMS sent but history write failed` | SMS wyszedł, a historia go nie zapisała (pola: dostawca, identyfikator wiadomości, czas; bez numeru i treści) | krok 6 |
+
+Próg 31 dni: prośba co 4 tygodnie (najpóźniej 28 dni po poprzedniej) zostawia 3 dni zapasu na
+święta i dzień potwierdzenia u dostawcy; łącznie dane u dostawcy żyją najwyżej 12 miesięcy
+i około miesiąca, jak w tekstach dla salonów. Prośbę wysyłamy i oznaczamy (krok 3) przed
+18:00 dnia prośby, żeby wieczorny przebieg nie zgłosił fałszywej zaległości.
+
+**Włączenie crona i alertu** (raz, przed pierwszym prawdziwym SMS-em; decyzja Darka):
+
+1. `infra/gcp/monitoring.sh` przebieg zwykły (sekcja 10c): tworzy brakujący alert, pozostałych
+   nie zmienia. Sprawdzenie: `--check` pokazuje `myhelper-sms-deletions-alert`.
+2. `infra/gcp/scheduler.sh` przebieg domyślny (sekcja 8) tworzy `mh-sms-deletions` jako
+   `PAUSED`.
+3. Zmiana stanu w tabeli `JOBS` na `ENABLED` (osobny PR, strażnik
+   `__tests__/lib/scheduler-paused.test.ts`), potem `--resume mh-sms-deletions`.
+4. Pierwszy przebieg: w logach `[Cron] SMS notifications retention` (gdy było co usunąć)
+   i `SMS provider deletions checked` z liczbami; brak wpisu = Scheduler albo sekret crona.
+
+**Kiedy:** co 4 tygodnie, najpóźniej 28 dni po poprzedniej prośbie, i od razu po alercie
+zaległości. **Kto:** sesja główna przygotowuje zestawienie, prośbę wysyła właściciel konta
+u dostawcy (z adresu konta; przed pierwszą prośbą potwierdzić u dostawcy kanał i format prośby
+o usunięcie po identyfikatorze — otwarte, Ethan, luka B). **Jak:** Cloud SQL Studio, połączenie
+z zapisem (sekcja 9a, rola `myhelper_svc`, właściciel tabel); rola aplikacji ma na kolejce tylko
+odczyt i dopisywanie, więc kroki 3–5 wykonuje wyłącznie właściciel tabel. Rola tylko do odczytu
+(sekcja 9b) wystarcza do kroków 1–2.
+
+1. Liczby (bez identyfikatorów; do notatki, niżej):
 
    ```sql
    SELECT provider, source, count(*) AS wiadomosci,
@@ -2437,8 +2475,7 @@ do odczytu (sekcja 9b) wystarcza do kroków 1–2.
     ORDER BY provider, source;
    ```
 
-   Najstarszy wiersz bez prośby starszy niż 45 dni = zaległość: prośba od razu, nie czekamy
-   na kolejny miesiąc.
+   Najstarszy wiersz bez prośby starszy niż 31 dni = zaległość: prośba od razu.
 
 2. Zestawienie do prośby (wynik tylko do prośby u dostawcy; nie wklejać do repo, zgłoszeń
    ani czatu):
@@ -2449,15 +2486,20 @@ do odczytu (sekcja 9b) wystarcza do kroków 1–2.
      FROM sms_provider_deletions
     WHERE requested_at IS NULL AND provider_message_id IS NOT NULL
     ORDER BY provider, message_created_at;
-   -- b) wiadomości bez identyfikatora (dostawca go nie podał): tylko przedział dat, bez numerów
-   SELECT provider, min(message_created_at) AS od, max(message_created_at) AS do, count(*) AS wiadomosci
+   -- b) wiadomości bez identyfikatora (dostawca go nie podał): tylko okno czasu, bez numerów
+   SELECT provider,
+          date_trunc('minute', min(message_created_at)) - interval '1 minute' AS od_utc,
+          date_trunc('minute', max(message_created_at)) + interval '2 minutes' AS do_utc,
+          count(*) AS wiadomosci
      FROM sms_provider_deletions
     WHERE requested_at IS NULL AND provider_message_id IS NULL
     GROUP BY provider;
    ```
 
-   W prośbie przy b) dostawca usuwa wiadomości z naszego konta z tego przedziału, których
-   identyfikatora nie mamy; numerów telefonów nie podajemy.
+   W prośbie przy b) podajemy okno `od_utc`–`do_utc` w UTC (z zapasem minuty na różnicę
+   zegarów) i liczbę wiadomości: dostawca usuwa z naszego konta wiadomości z tego okna, których
+   identyfikatora nie mamy; numerów telefonów nie podajemy. Gdy okno obejmuje więcej niż jeden
+   dzień, prosimy o usunięcie wszystkich wiadomości bez identyfikatora z tego okna.
 
 3. Po wysłaniu prośby — oznaczenie (ta sama chwila odcięcia co w kroku 2; wpisz datę i godzinę
    wykonania kroku 2):
@@ -2470,26 +2512,87 @@ do odczytu (sekcja 9b) wystarcza do kroków 1–2.
    COMMIT;
    ```
 
-4. Po potwierdzeniu dostawcy: `UPDATE sms_provider_deletions SET confirmed_at = now() WHERE
-   requested_at IS NOT NULL AND confirmed_at IS NULL AND requested_at <= '<CZAS_PROŚBY>'::timestamptz;`
-   Brak potwierdzenia po 30 dniach = ponowna prośba (wiersze zostają z `requested_at`).
+4. Po potwierdzeniu dostawcy — oznaczenie i wyczyszczenie identyfikatora (po potwierdzeniu
+   nikt go już nie potrzebuje: aplikacja kolejki nie czyta, a okno z kroku 2b ma swoje daty):
 
-5. Retencja: wiersze potwierdzone usuwamy najpóźniej 90 dni po `confirmed_at` (przy następnej
-   prośbie): `DELETE FROM sms_provider_deletions WHERE confirmed_at < now() - interval '90 days';`
+   ```sql
+   BEGIN;
+   UPDATE sms_provider_deletions SET confirmed_at = now(), provider_message_id = NULL
+    WHERE requested_at IS NOT NULL AND confirmed_at IS NULL
+      AND requested_at <= '<CZAS_PROŚBY>'::timestamptz;
+   -- liczba = liczba oznaczonych w kroku 3 tej prośby; inna = ROLLBACK
+   COMMIT;
+   ```
 
-Notatka z przebiegu: data, liczby z kroku 1, liczba oznaczonych w kroku 3 i 4, bez
-identyfikatorów. Automatyczne liczenie zaległości i alarm „najstarszy wiersz bez prośby > 45 dni”
-to osobny krok (punkt otwarty niżej).
+   a) **Brak potwierdzenia po 30 dniach** (alert `unconfirmed`) = ponowienie tej samej prośby:
+
+   ```sql
+   -- liczby do notatki
+   SELECT provider, count(*) AS wiadomosci, min(requested_at)::date AS pierwsza_prosba
+     FROM sms_provider_deletions
+    WHERE confirmed_at IS NULL AND requested_at < now() - interval '30 days'
+    GROUP BY provider;
+   -- identyfikatory do ponowienia (tylko do prośby)
+   SELECT provider, provider_message_id
+     FROM sms_provider_deletions
+    WHERE confirmed_at IS NULL AND requested_at < now() - interval '30 days'
+      AND provider_message_id IS NOT NULL
+    ORDER BY provider, message_created_at;
+   ```
+
+   Po wysłaniu ponowienia `UPDATE … SET requested_at = now()` z tym samym warunkiem (BEGIN,
+   liczba = liczba z zapytania, COMMIT) i wpis „ponowienie” w notatce z datą pierwszej prośby.
+   **Eskalacja:** gdy ponowienie też zostaje bez potwierdzenia przez 30 dni (drugi alert dla
+   wierszy z wpisem „ponowienie” w notatce), właściciel wysyła pisemne wezwanie na podstawie
+   umowy powierzenia (art. 28 RODO) i zgłasza sprawę Ryanowi; do odpowiedzi dostawcy nowych
+   SMS-ów przez to konto nie wysyłamy bez decyzji Darka.
+
+5. Retencja kolejki: wiersze potwierdzone usuwamy najpóźniej 90 dni po `confirmed_at` (przy
+   następnej prośbie): `DELETE FROM sms_provider_deletions WHERE confirmed_at < now() - interval '90 days';`
+
+6. **SMS wysłany bez zapisu w historii** (alert z komunikatem `SMS sent but history write
+   failed`): tej wiadomości nie ma w `notifications` ani w kolejce. Z wpisu logu (dostawca,
+   identyfikator, czas) wiadomość dopisuje się do najbliższej prośby ręcznie: identyfikator do
+   listy z kroku 2a, a bez identyfikatora czas do okna z kroku 2b. Do notatki: liczba takich
+   wiadomości, bez identyfikatorów.
+
+7. **Gość bez karty klienta** (osoba prosi o usunięcie swoich SMS-ów, a salon nie ma jej
+   karty, np. rezerwacja bez konta): salon nie ma czym usunąć wpisów przez aplikację. Sesja
+   główna szuka wiadomości po numerze telefonu w `notifications` salonu (połączenie z zapisem,
+   wynik nie trafia do repo ani czatu), właściciel tabel w jednej transakcji dopisuje je do
+   kolejki (`source = 'client_deleted'`, wzór kolumn z kroku 2) i usuwa wiersze
+   `notifications`, potem zwykła prośba. Do notatki tylko liczba.
+
+8. **Zmiana konta u dostawcy** (nowe konto JustSend albo powrót do SMSAPI): przed zamknięciem
+   starego konta pełna prośba (kroki 1–4) dla całej kolejki ze starym kontem i potwierdzenie
+   dostawcy; dopiero potem wypowiedzenie. Wiersze bez potwierdzenia w chwili zamknięcia konta =
+   pisemne potwierdzenie dostawcy, że usunął całe konto z danymi, i oznaczenie ich krokiem 4.
+
+**Notatka z przebiegu** — w dzienniku migracji, obok rejestru 9c, nagłówek „prośba SMS nr N”;
+bez identyfikatorów, numerów i adresów:
+
+| Pole | Wartość |
+|---|---|
+| Data prośby (UTC) | np. `2027-01-05 10:20` |
+| Dostawca | `justsend` albo `smsapi` |
+| Liczby z kroku 1 | wiadomości według źródła, w tym bez identyfikatora |
+| Oznaczone w kroku 3 | liczba |
+| Okno bez identyfikatora | `od_utc`–`do_utc` albo „brak” |
+| Potwierdzenie | data i liczba z kroku 4 albo „czeka” |
+| Ponowienie | „ponowienie” z datą pierwszej prośby albo „nie” |
+| Dopisane ręcznie | liczba z kroków 6 i 7 |
+
+Wiadomości e-mail z prośbą i potwierdzeniem dostawcy zostają na skrzynce konta przez 3 lata
+(dowód rozliczalności).
 
 ## 11. Punkty otwarte
 
-- Kolejka usunięć u dostawcy SMS (sekcja 10e): brak automatycznego liczenia zaległości
-  i alarmu „najstarszy wiersz bez prośby > 45 dni” (cron z samą liczbą w logu, bez
-  identyfikatorów, i reguła w `infra/gcp/monitoring.sh`, wzorzec `/api/cron/sms-balance`);
-  brak zadania retencji 12 miesięcy dla `notifications` (musi wołać
-  `queueSmsProviderDeletions` ze źródłem `retention_12m`, strażnik w
-  `__tests__/lint/sms-provider-deletions-guard.test.ts`). Do tego czasu kontrola z kroku 1
-  sekcji 10e przy każdej comiesięcznej prośbie.
+- Kolejka usunięć u dostawcy SMS (sekcja 10e): cron `/api/cron/sms-deletions` (retencja
+  12 miesięcy i liczby kolejki) i alert `myhelper-sms-deletions-alert` są w repo, ale zadanie
+  `mh-sms-deletions` jest `PAUSED`, a alert powstaje dopiero przebiegiem `monitoring.sh`.
+  Do włączenia (sekcja 10e, „Włączenie crona i alertu”) kontrola z kroku 1 sekcji 10e przy
+  każdej prośbie. Licznik ponowień próśb jest w notatce, nie w tabeli (kolumna wymagałaby
+  migracji).
 - `wif`: warunek ostateczny (sekcja 3.8); wykonanie czeka na bramkę (hook
   `guard-deploy-subagent` podpisany i zainstalowany z próbą kontrolną albo konto
   maszynowe). Stan: logowanie przez WIF działa (przebiegi 44817913061

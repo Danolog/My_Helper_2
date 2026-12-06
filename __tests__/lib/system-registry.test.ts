@@ -74,6 +74,11 @@ const NOTIFICATIONS_EXPORTS = [
 const WAITING_LIST_EXPORTS = ["resolveWaitingListToken"];
 /** #193 P5a-2: cron martwych rezerwacji z zadatkiem (decyzja z recenzji D2: lista DOKŁADNIE w L7). */
 const DEPOSITS_CLEANUP_EXPORTS = ["cleanupStaleDepositBookings"];
+/**
+ * Cron kolejki usunięć u dostawcy SMS: retencja 12 miesięcy SMS-ów (kolejka, potem usunięcie;
+ * wszystkie salony) i liczby kolejki bez identyfikatorów.
+ */
+const SMS_RETENTION_EXPORTS = ["readSmsProviderDeletionStats", "retainSmsNotifications"];
 /** #193 P5b: globalny cennik planów z dosiewaniem (bez danych najemcy). */
 const PLANS_EXPORTS = ["ensurePlansExist"];
 /** Lista planów wszystkich salonów dla administratora platformy (tylko odczyt, bez danych właściciela). */
@@ -104,6 +109,7 @@ const REGISTRY_SOURCES = [
   "cron.ts",
   "health.ts",
   "deposits-cleanup.ts",
+  "sms-retention.ts",
   "plans.ts",
   "admin-plans.ts",
   "catalog.ts",
@@ -136,6 +142,7 @@ const SNAPSHOT: Record<string, string[]> = {
     ...CRON_EXPORTS,
     ...HEALTH_EXPORTS,
     ...DEPOSITS_CLEANUP_EXPORTS,
+    ...SMS_RETENTION_EXPORTS,
     ...PLANS_EXPORTS,
     ...ADMIN_PLANS_EXPORTS,
     ...CATALOG_EXPORTS,
@@ -154,6 +161,7 @@ const SNAPSHOT: Record<string, string[]> = {
   "plans.ts": PLANS_EXPORTS,
   "seed.ts": SEED_EXPORTS,
   "session.ts": SESSION_EXPORTS,
+  "sms-retention.ts": SMS_RETENTION_EXPORTS,
   "staff-access.ts": STAFF_ACCESS_EXPORTS,
   "visit-link.ts": VISIT_LINK_EXPORTS,
   "waiting-list.ts": WAITING_LIST_EXPORTS,

@@ -31,7 +31,12 @@
 #   (6) alert na logach: przerwana partia crona przypomnień SMS (stały
 #       komunikat z src/app/api/cron/sms-reminders/route.ts; przerwany
 #       przebieg zwraca 200, więc alert Scheduler (3) go nie widzi)
-# (5) i (6) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
+#   (7) alert na logach: kolejka usunięć danych u dostawcy SMS — zaległa
+#       prośba, prośba bez potwierdzenia, nieudana retencja albo odczyt
+#       (trasa /api/cron/sms-deletions, stałe komunikaty z
+#       src/lib/server/retention/sms-provider-deletions.ts) oraz SMS wysłany
+#       bez zapisu w historii (stały komunikat z src/lib/sms.ts)
+# (5), (6) i (7) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
 # mówi od razu, że chodzi o SMS-y wszystkich salonów.
 # Alerty na logach: limit powiadomień 10 min i autoClose 30 min. Bez
 # labelExtractors: treść wpisu (message, stack_trace) może zawierać dane
@@ -83,6 +88,7 @@ RUNAPP_UPTIME="myhelper-runapp-health"
 RUNAPP_ALERT="myhelper-runapp-health-alert"
 SMS_BALANCE_ALERT="myhelper-sms-balance-alert"
 SMS_ABORT_ALERT="myhelper-sms-reminders-aborted-alert"
+SMS_DELETIONS_ALERT="myhelper-sms-deletions-alert"
 
 # Progi i okna.
 NOTIFY_RATE_LIMIT="600s"
@@ -103,6 +109,7 @@ HTTP5XX_FILTER='metric.type="run.googleapis.com/request_count" AND resource.type
 # treści kontekstu. Zmiana komunikatu w kodzie = zmiana tutaj (strażnik w teście).
 SMS_BALANCE_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider balance low" OR jsonPayload.msg="SMS provider balance check failed")'
 SMS_ABORT_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND jsonPayload.msg="SMS reminders cron aborted: SMS provider failure"'
+SMS_DELETIONS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider deletions overdue" OR jsonPayload.msg="SMS provider deletion requests unconfirmed" OR jsonPayload.msg="SMS provider deletions check failed" OR jsonPayload.msg="SMS notifications retention failed" OR jsonPayload.msg="SMS sent but history write failed")'
 
 die() { echo "error: $*" >&2; exit 2; }
 
@@ -302,6 +309,9 @@ create_all() {
   # (6)
   create_policy "$SMS_ABORT_ALERT" "$(log_alert_json "$SMS_ABORT_ALERT" "$SMS_ABORT_FILTER" \
     "Cron przypomnień SMS przerwał partię po błędzie dostawcy (przekroczony czas, 5xx, 429 albo problem konta). Reszta wizyt czeka na kolejny przebieg; przy problemie konta przypomnienia przepadają do naprawy. Szczegóły: logi myhelper-logs (europe-central2).")"
+  # (7)
+  create_policy "$SMS_DELETIONS_ALERT" "$(log_alert_json "$SMS_DELETIONS_ALERT" "$SMS_DELETIONS_FILTER" \
+    "Kolejka usunięć danych u dostawcy SMS: wiersz bez prośby starszy niż 31 dni, prośba bez potwierdzenia starsza niż 30 dni, nieudana retencja 12 miesięcy albo odczyt kolejki, albo SMS wysłany bez zapisu w historii. Postępowanie: docs/runbook-krok-d.md, sekcja 10e. Szczegóły: logi myhelper-logs (europe-central2).")"
 }
 
 # Usunięcie polityki $1, jeśli istnieje.
@@ -317,6 +327,7 @@ undo_all() {
   lookup monitoring uptime list-configs "--filter=displayName=\"${RUNAPP_UPTIME}\"" "--format=value(name)"
   if [[ -n "$LOOKUP" ]]; then run monitoring uptime delete "$LOOKUP"; fi
   if [[ "$ONLY_RUNAPP" == 0 ]]; then
+    delete_policy "$SMS_DELETIONS_ALERT"
     delete_policy "$SMS_ABORT_ALERT"
     delete_policy "$SMS_BALANCE_ALERT"
     delete_policy "$SCHEDULER_ALERT"

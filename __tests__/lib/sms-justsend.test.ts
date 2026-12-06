@@ -37,6 +37,7 @@ import {
   SMS_PROVIDER_DISABLED_ERROR,
   SMS_SEND_FAILED_ERROR,
   PROVIDER_MESSAGE_ID,
+  SMS_HISTORY_WRITE_FAILED_LOG,
   SMS_TEST_PHONE_ERROR,
   safeProviderMessageId,
   sendSms,
@@ -340,6 +341,67 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
     expect(result.success).toBe(false);
     expect(mockDbValues).toHaveBeenCalledTimes(2);
     expect(savedRow()).toMatchObject({ status: "failed", provider: "justsend", providerMessageId: "m-77" });
+    expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
+  });
+
+  it("JustSend: po wysyłce zapis i wpis failed padają (np. klucz obcy klienta) → wpis bez klienta", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "m-78" }));
+    mockDbReturning
+      .mockRejectedValueOnce(new Error("db down"))
+      .mockRejectedValueOnce(Object.assign(new Error("fk"), { code: "23503" }))
+      .mockResolvedValueOnce([{ id: "notif-3" }]);
+
+    await send();
+
+    expect(mockDbValues).toHaveBeenCalledTimes(3);
+    expect(mockDbValues.mock.calls[1]![0]).toMatchObject({ clientId: "client-1" });
+    expect(mockDbValues.mock.calls[2]![0]).toMatchObject({
+      clientId: null,
+      status: "failed",
+      provider: "justsend",
+      providerMessageId: "m-78",
+    });
+    expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
+  });
+
+  it("JustSend: po wysyłce żaden zapis historii się nie udał → stały komunikat z dostawcą, identyfikatorem i czasem, bez numeru i treści", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "m-79" }));
+    mockDbReturning.mockRejectedValue(new Error(`db down for ${PHONE} ${MESSAGE}`));
+
+    const result = await send();
+
+    expect(result.success).toBe(false);
+    expect(mockDbValues).toHaveBeenCalledTimes(3);
+    expect(SMS_HISTORY_WRITE_FAILED_LOG).toBe("SMS sent but history write failed");
+    const call = vi.mocked(logger.error).mock.calls.find(([m]) => m === SMS_HISTORY_WRITE_FAILED_LOG);
+    expect(call?.[1]).toEqual({ provider: "justsend", providerMessageId: "m-79", sentAt: expect.any(String) });
+    const meta = JSON.stringify(call?.[1]);
+    expect(meta).not.toContain(PHONE_DIGITS);
+    expect(meta).not.toContain(MESSAGE);
+    expect(meta).not.toContain(SALON_ID);
+  });
+
+  it("JustSend: dostawca nie podał bezpiecznego identyfikatora, zapisy padają → stały komunikat z identyfikatorem null", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "48512345678" }));
+    mockDbReturning.mockRejectedValue(new Error("db down"));
+
+    await send();
+
+    expect(logger.error).toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, {
+      provider: "justsend",
+      providerMessageId: null,
+      sentAt: expect.any(String),
+    });
+  });
+
+  it("JustSend: błąd dostawcy i nieudany zapis failed → bez komunikatu o wysłanym SMS-ie", async () => {
+    mockFetch.mockResolvedValue(response(400, { errorCode: "VALIDATION_ERROR" }));
+    mockDbReturning.mockRejectedValue(new Error("db down"));
+
+    await send();
+
+    expect(mockDbValues).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
   });
 
   it("SMSAPI z identyfikatorem → smsapi + identyfikator", async () => {

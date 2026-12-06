@@ -371,6 +371,41 @@ async function saveNotification(
 }
 
 /**
+ * Stały komunikat logu: dostawca przyjął SMS, ale zapisu w historii (`notifications`) nie
+ * udało się zrobić nawet bez wskazania klienta. Kopia numeru i treści jest u dostawcy, a
+ * w bazie nie ma po niej śladu — procedura 10e (docs/runbook-krok-d.md) zbiera te wpisy co
+ * miesiąc do prośby o usunięcie. Kontekst: dostawca, identyfikator (już w bezpiecznej postaci,
+ * `safeProviderMessageId`) i czas wysyłki; bez numeru, treści, salonu i klienta.
+ */
+export const SMS_HISTORY_WRITE_FAILED_LOG = "SMS sent but history write failed";
+
+/**
+ * Zapis historii po wysyłce przyjętej przez dostawcę, gdy zapis "sent" się nie udał — nigdy
+ * nie rzuca. Najpierw wpis "failed" jak dotąd; gdy i on padnie (np. kartoteka klienta usunięta
+ * w trakcie wysyłki: klucz obcy `client_id`), drugi wpis bez klienta; gdy i ten padnie —
+ * `SMS_HISTORY_WRITE_FAILED_LOG`.
+ */
+async function saveAfterAcceptedSend(msg: SmsMessage, delivery: SmsDelivery, sentAt: Date): Promise<void> {
+  try {
+    await saveNotification(msg, "failed", delivery);
+    return;
+  } catch {
+    // Druga próba niżej, bez klienta.
+  }
+  try {
+    await saveNotification({ ...msg, clientId: undefined }, "failed", delivery);
+    return;
+  } catch {
+    // Log niżej.
+  }
+  logger.error(SMS_HISTORY_WRITE_FAILED_LOG, {
+    provider: delivery.provider ?? null,
+    providerMessageId: delivery.providerMessageId ?? null,
+    sentAt: sentAt.toISOString(),
+  });
+}
+
+/**
  * Best-effort save of a "failed" notification - never throws.
  */
 async function saveFailedNotification(msg: SmsMessage, delivery: SmsDelivery = {}): Promise<void> {
@@ -499,6 +534,8 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
   // Dostawca znany przed wywołaniem: także wiadomość zapisana jako "failed"
   // (np. timeout) mogła do niego dotrzeć, więc wiersz go wskazuje.
   const delivery: SmsDelivery = { provider: appKey ? "justsend" : token ? "smsapi" : "simulation" };
+  // Chwila przyjęcia przez dostawcę (albo symulacji); null = wysyłka się nie udała.
+  let acceptedAt: Date | null = null;
   try {
     if (appKey) {
       delivery.providerMessageId = await sendViaJustSend(appKey, normalizedTo, msg.message);
@@ -514,6 +551,7 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
         messageLength: msg.message.length,
       });
     }
+    acceptedAt = new Date();
 
     // Save notification to database with 'sent' status
     const notificationId = await saveNotification(msg, "sent", delivery);
@@ -535,7 +573,8 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     });
 
     // Try to save notification with failed status
-    await saveFailedNotification(msg, delivery);
+    if (acceptedAt) await saveAfterAcceptedSend(msg, delivery, acceptedAt);
+    else await saveFailedNotification(msg, delivery);
 
     // Klasyfikacja tylko dla błędów dostawcy; błąd zapisu w bazie po wysyłce
     // nie zatrzymuje partii.

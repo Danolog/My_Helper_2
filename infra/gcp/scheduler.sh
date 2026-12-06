@@ -100,6 +100,7 @@ JOBS=(
   "mh-cleanup-temporary-access|/api/cron/cleanup-temporary-access|7 * * * *|ENABLED"
   "mh-cleanup-expired-auth|/api/cron/cleanup-expired-auth|17 3 * * *|ENABLED"
   "mh-sms-balance|/api/cron/sms-balance|23 * * * *|PAUSED"
+  "mh-sms-deletions|/api/cron/sms-deletions|37 18 * * *|PAUSED"
 )
 # mh-push-reminders i mh-push-reminders-24h: PAUSED, dopóki moduł
 # pushNotifications ma `hardOff` w src/lib/features.ts (crony i tak nic nie
@@ -114,6 +115,11 @@ JOBS=(
 # PAUSED do świadomego włączenia wysyłki przez dostawcę; wznowienie = zmiana
 # stanu w tabeli na ENABLED, potem tryb domyślny i --resume mh-sms-balance.
 # Bez SMS_PROVIDER_ENABLED="1" albo bez klucza trasa i tak nie woła dostawcy.
+# mh-sms-deletions (raz dziennie wieczorem: retencja 12 miesięcy SMS-ów z kolejką
+# usunięć u dostawcy i liczby kolejki, alert w monitoring.sh): PAUSED do
+# świadomego włączenia (docs/runbook-krok-d.md, sekcja 10e); wznowienie jak
+# mh-sms-balance. Pora po godzinach pracy: prośba do dostawcy oznaczona w ciągu
+# dnia nie liczy się już jako zaległa.
 
 # Walidacja --resume przed pierwszym gcloud: każda nazwa w tabeli i ENABLED.
 if [[ "$MODE" == "resume" ]]; then

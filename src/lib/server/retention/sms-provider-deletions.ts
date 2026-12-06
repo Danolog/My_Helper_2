@@ -8,8 +8,9 @@
  * - anonimizacja klienta (`anonymizeClientData`) — `queueSmsProviderDeletions`;
  * - usunięcie salonu i danych testowych (bloki SQL ze `scripts/delete-one-salon-sql.ts`
  *   i `scripts/cleanup-test-data-sql.ts`) — `smsProviderDeletionsInsertSql`;
- * - przyszłe zadanie retencji 12 miesięcy — `queueSmsProviderDeletions` ze źródłem
- *   `retention_12m` (strażnik: `__tests__/lint/sms-provider-deletions-guard.test.ts`).
+ * - retencja 12 miesięcy SMS-ów (`retainSmsNotifications` w `system/sms-retention.ts`,
+ *   cron `/api/cron/sms-deletions`) — `queueSmsProviderDeletions` ze źródłem `retention_12m`.
+ * Strażnik: `__tests__/lint/sms-provider-deletions-guard.test.ts`.
  *
  * Do kolejki trafiają wszystkie wiersze z prawdziwym dostawcą, także bez identyfikatora
  * (dostawca go nie podał, np. przekroczony czas): prośba obejmuje wtedy przedział dat.
@@ -48,6 +49,33 @@ function insertHead(source: SmsProviderDeletionSource): string {
 const ON_CONFLICT = "ON CONFLICT (notification_id) DO NOTHING";
 
 /**
+ * Granica retencji 12 miesięcy po stronie bazy (alias `n` = `public.notifications`).
+ * `created_at` to `timestamp` bez strefy z wartością w UTC (`defaultNow()` przy sesji
+ * w UTC, parametry Drizzle w UTC), więc porównanie z `now()` przeliczonym na UTC nie
+ * zależy od strefy sesji ani zegara aplikacji. W jednej transakcji `now()` jest stałe:
+ * wybór wierszy, kolejka i usunięcie widzą tę samą granicę.
+ */
+export const SMS_RETENTION_CUTOFF_SQL = "(now() AT TIME ZONE 'UTC') - interval '12 months'";
+export const SMS_RETENTION_EXPIRED_SQL = `n.created_at < ${SMS_RETENTION_CUTOFF_SQL}`;
+
+/**
+ * Alarm zaległości kolejki: najstarszy wiersz bez prośby do dostawcy starszy niż tyle dni.
+ * 31 dni: teksty dla salonów obiecują usunięcie kopii u dostawcy najpóźniej ok. 12 miesięcy
+ * i 1 miesiąc po wysłaniu (plus termin dostawcy); prośba co 4 tygodnie (runbook 10e) zostawia
+ * 3 dni zapasu, więc alarm oznacza naruszenie rytmu, a nie zwykłe czekanie na prośbę.
+ */
+export const SMS_DELETIONS_OVERDUE_DAYS = 31;
+
+/** Alarm prośby bez potwierdzenia dostawcy: wysłana dawniej niż tyle dni (runbook 10e, ponowienie). */
+export const SMS_DELETION_REQUEST_CONFIRM_DAYS = 30;
+
+/** Stałe komunikaty logów crona `/api/cron/sms-deletions` (filtr alertu w `infra/gcp/monitoring.sh`). */
+export const SMS_DELETIONS_OVERDUE_LOG = "SMS provider deletions overdue";
+export const SMS_DELETION_REQUESTS_UNCONFIRMED_LOG = "SMS provider deletion requests unconfirmed";
+export const SMS_DELETIONS_CHECK_FAILED_LOG = "SMS provider deletions check failed";
+export const SMS_RETENTION_FAILED_LOG = "SMS notifications retention failed";
+
+/**
  * Tekst SQL dla bloków PL/pgSQL (usunięcie salonu, dane testowe): INSERT … SELECT
  * z `public.notifications n` zawężony warunkiem `scope` (wyrażenie SQL po aliasie `n`).
  * Wołający wstawia go PRZED instrukcją, która usuwa albo zmienia te wiersze.
@@ -62,30 +90,42 @@ export type QueueSmsProviderDeletionsScope = {
   salonId: string;
   /** Tylko wiadomości tego klienta; bez niego cały salon. */
   clientId?: string;
-  /** Tylko wiadomości utworzone przed tą chwilą (retencja). */
-  createdBefore?: Date;
+  /** Tylko te wiadomości (retencja wybiera partię i blokuje ją przed kolejką). */
+  notificationIds?: readonly string[];
+  /** Tylko wiadomości starsze niż 12 miesięcy (`SMS_RETENTION_EXPIRED_SQL`, warunek bazy). */
+  retentionExpired?: boolean;
   source: SmsProviderDeletionSource;
 };
 
 /**
- * Przenosi do kolejki wiadomości salonu (opcjonalnie klienta, opcjonalnie starsze niż
- * `createdBefore`). Wołać w transakcji, która potem usuwa albo anonimizuje te wiersze
- * `notifications`, i przed tym zapytaniem. `tx` z `forSalon(salonId)`: RLS przepuści
- * tylko wiersze tego salonu; warunek `salon_id` jest też jawny.
+ * Przenosi do kolejki wiadomości salonu (opcjonalnie klienta, wskazanych wiadomości albo
+ * starszych niż 12 miesięcy). Wołać w transakcji, która potem usuwa albo anonimizuje te
+ * wiersze `notifications`, i przed tym zapytaniem. `tx` z `forSalon(salonId)`: RLS przepuści
+ * tylko wiersze tego salonu; warunek `salon_id` jest jawny, więc zadanie systemowe (rola
+ * właściciela tabel, bez RLS) też dopisuje wyłącznie wiersze tego salonu.
  *
- * @returns liczba nowych wierszy kolejki (bez tych, które już w niej były).
+ * @returns liczba nowych wierszy kolejki (bez tych, które już w niej były); 0 bez zapytania,
+ *   gdy `notificationIds` jest pustą listą.
  * @throws Error gdy `salonId` albo podany `clientId` jest pusty, albo źródło spoza listy.
  */
 export async function queueSmsProviderDeletions(tx: DbTx, scope: QueueSmsProviderDeletionsScope): Promise<number> {
-  const { salonId, clientId, createdBefore, source } = scope;
+  const { salonId, clientId, notificationIds, retentionExpired, source } = scope;
   assertSource(source);
   if (!salonId || clientId === "") {
     throw new Error("queueSmsProviderDeletions: salonId (i clientId, jeśli podany) wymagane");
   }
   const byClient = clientId === undefined ? sql`` : sql` AND n.client_id = ${clientId}`;
-  const byDate = createdBefore === undefined ? sql`` : sql` AND n.created_at < ${createdBefore.toISOString()}`;
+  if (notificationIds !== undefined && notificationIds.length === 0) return 0;
+  const byIds =
+    notificationIds === undefined
+      ? sql``
+      : sql` AND n.id IN (${sql.join(
+          notificationIds.map((id) => sql`${id}`),
+          sql`, `
+        )})`;
+  const byAge = retentionExpired ? sql.raw(` AND ${SMS_RETENTION_EXPIRED_SQL}`) : sql``;
   const result: unknown = await tx.execute(
-    sql`${sql.raw(insertHead(source))}\n  AND n.salon_id = ${salonId}${byClient}${byDate}\n${sql.raw(ON_CONFLICT)}\nRETURNING notification_id`
+    sql`${sql.raw(insertHead(source))}\n  AND n.salon_id = ${salonId}${byClient}${byIds}${byAge}\n${sql.raw(ON_CONFLICT)}\nRETURNING notification_id`
   );
   const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] } | null)?.rows;
   return rows?.length ?? 0;

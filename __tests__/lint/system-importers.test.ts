@@ -134,6 +134,11 @@ const SNAPSHOT: Record<string, string[]> = {
   ],
   "plans.ts:ensurePlansExist": ["src/app/api/subscription-plans/route.ts"],
   "seed.ts:seedDemoData": ["src/app/api/seed/route.ts"],
+  // Kolejka usunięć u dostawcy SMS: liczby bez argumentów (brak userId/salonId), tylko odczyt.
+  "sms-retention.ts:readSmsProviderDeletionStats": ["src/app/api/cron/sms-deletions/route.ts"],
+  // Retencja 12 miesięcy SMS-ów: bez argumentów (brak userId/salonId); salon do kolejki wyłącznie
+  // z wybranych wierszy notifications; jedyny importer to trasa crona z sekretem.
+  "sms-retention.ts:retainSmsNotifications": ["src/app/api/cron/sms-deletions/route.ts"],
   // Link „Twoja wizyta”: retencja bez argumentów (brak userId/salonId), kasuje wyłącznie
   // wiersze tokenów po okresie retencji; jedyny importer to trasa crona retencji z sekretem.
   "visit-link.ts:cleanupVisitLinkTokens": ["src/app/api/cron/cleanup-expired-auth/route.ts"],
@@ -422,6 +427,12 @@ describe("L7: importerzy wyjść rejestru systemowego (checker TS, src/)", () =>
   it("visit-link.ts:cleanupVisitLinkTokens (kasuje dane): lista DOKŁADNIE — tylko trasa crona", () => {
     expect(a.importers["visit-link.ts:cleanupVisitLinkTokens"], DATA_DELETING_CONTRACT).toEqual([
       "src/app/api/cron/cleanup-expired-auth/route.ts",
+    ]);
+  });
+
+  it("sms-retention.ts:retainSmsNotifications (kasuje dane): lista DOKŁADNIE — tylko trasa crona", () => {
+    expect(a.importers["sms-retention.ts:retainSmsNotifications"], DATA_DELETING_CONTRACT).toEqual([
+      "src/app/api/cron/sms-deletions/route.ts",
     ]);
   });
 
