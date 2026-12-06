@@ -8,6 +8,7 @@ import {
   isStaffGrantableConsentPurpose,
   type ClientConsentChannel,
 } from "@/lib/consents/constants";
+import { consentContactHash } from "@/lib/consents/contact";
 import { consentPanelError, consentsBody, openConsentPanel } from "@/lib/consents/panel";
 import { grantConsentsInTx, purposeHasChannel } from "@/lib/consents/registry";
 import { STAFF_CONSENT_VERSION } from "@/lib/consents/texts";
@@ -65,12 +66,24 @@ async function salonDisplayName(salonId: string): Promise<string> {
   return row?.name ?? "";
 }
 
-/** Kanały dostępne na karcie (numer → SMS, adres → e-mail). */
+/**
+ * Kanały dostępne na karcie: numer, który da się sprowadzić do E.164 → SMS;
+ * poprawny adres → e-mail. Zgoda wiąże skrót tego kontaktu (migracja 0027),
+ * więc kontakt w postaci nie do rozpoznania nie daje kanału.
+ */
 function cardChannels(card: { phone: string | null; email: string | null }): ClientConsentChannel[] {
   const channels: ClientConsentChannel[] = [];
-  if (card.phone?.trim()) channels.push("sms");
-  if (card.email?.trim()) channels.push("email");
+  if (consentContactHash("sms", card.phone)) channels.push("sms");
+  if (consentContactHash("email", card.email)) channels.push("email");
   return channels;
+}
+
+/** Komunikat dla kanału bez poprawnego kontaktu na karcie (brak albo zła postać). */
+function missingChannelMessage(channel: ClientConsentChannel, card: { phone: string | null; email: string | null }): string {
+  if (channel === "sms") {
+    return card.phone?.trim() ? "Numer telefonu na karcie klienta ma nieprawidłowy format" : "Karta klienta nie ma numeru telefonu";
+  }
+  return card.email?.trim() ? "Adres e-mail na karcie klienta ma nieprawidłowy format" : "Karta klienta nie ma adresu e-mail";
 }
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
@@ -101,14 +114,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const available = cardChannels(card);
       channels = requested ? [...new Set(requested)] : available;
       if (channels.length === 0) {
-        return consentPanelError(400, "Karta klienta nie ma numeru telefonu ani adresu e-mail");
+        return consentPanelError(400, "Karta klienta nie ma poprawnego numeru telefonu ani adresu e-mail");
       }
       const missing = channels.find((channel) => !available.includes(channel));
       if (missing) {
-        return consentPanelError(
-          400,
-          missing === "sms" ? "Karta klienta nie ma numeru telefonu" : "Karta klienta nie ma adresu e-mail"
-        );
+        return consentPanelError(400, missingChannelMessage(missing, card));
       }
     } else if (requested) {
       return consentPanelError(400, "Ten cel zgody nie ma kanałów");
@@ -125,6 +135,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         // Na prośbę klienta w salonie: potwierdzona od razu, odpowiedzialność salonu (autor w recorded_by).
         // Niepotwierdzone wiersze z rezerwacji zostają jako historia i wygasają same.
         confirmed: true,
+        // Kontakt karty w chwili zapisu: zgoda dotyczy tego numeru (adresu), nie późniejszego.
+        contact: { phone: card.phone, email: card.email },
       })
     );
     logger.info("[Consent Registry] staff grant", { salonId: ctx.salonId, purpose, created });

@@ -182,7 +182,7 @@
     "CONSENT_REGISTRY": {
       "class": "var",
       "required": false,
-      "note": "Rejestr zgód klienta (lib/features.isConsentRegistryOn): pole „Chcę dostawać wiadomości o wolnych terminach” przy rezerwacji online i sekcja „Zgody” w karcie klienta. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = pole i sekcja niewidoczne, /api/clients/[id]/consent-registry odpowiada 404. Wypisanie /wypisz/<token> działa zawsze. Włączenie po migracji 0025 (vars, potem wdrożenie)."
+      "note": "Rejestr zgód klienta (lib/features.isConsentRegistryOn): pole „Chcę dostawać wiadomości o wolnych terminach” przy rezerwacji online i sekcja „Zgody” w karcie klienta. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = pole i sekcja niewidoczne, /api/clients/[id]/consent-registry odpowiada 404. Wypisanie /wypisz/<token> działa zawsze. Pole przy rezerwacji widać tylko w salonie z adresem klauzuli (settingsJson.privacyNoticeUrl, https). Włączenie po migracjach 0025 i 0027 oraz po filtrze logów z infra/gcp/logging.sh zastosowanym według docs/runbook-krok-d.md, sekcja 10b (z aktualnego main: najpierw dry-run, potem --apply), potem vars i wdrożenie."
     },
     "ONBOARDING_WIZARD": {
       "class": "var",

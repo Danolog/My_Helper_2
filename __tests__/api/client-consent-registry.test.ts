@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/clients/[id]/consent-registry/route";
 import { POST as WITHDRAW } from "@/app/api/clients/[id]/consent-registry/withdraw/route";
+import { consentContactHash } from "@/lib/consents/contact";
 import { SALON_A } from "./salon-staff-harness";
 
 const m = await vi.hoisted(async () => (await import("./salon-staff-harness")).createSalonStaffMocks());
@@ -172,6 +173,13 @@ describe("POST /api/clients/[id]/consent-registry — zapis na prośbę klienta"
       expect(row.confirmedAt).not.toBeInstanceOf(Date);
       expect(row.confirmToken).toBeNull();
     }
+    // 0027: skrót kontaktu karty z chwili zapisu, osobno dla kanału; jawnego kontaktu w wierszu nie ma.
+    expect(rows.map((r) => r.contactHash)).toEqual([
+      consentContactHash("sms", card.phone),
+      consentContactHash("email", card.email),
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(card.phone);
+    expect(JSON.stringify(rows)).not.toContain(card.email);
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
   });
 
@@ -210,6 +218,27 @@ describe("POST /api/clients/[id]/consent-registry — zapis na prośbę klienta"
     const res = await post({ purpose: "okienka", channels: ["sms"], confirmed: true });
     expect(res.status).toBe(400);
     expect(m.insertedValues).toEqual([]);
+  });
+
+  it.each([
+    ["sms", { phone: "brak numeru" }, "Numer telefonu na karcie klienta ma nieprawidłowy format"],
+    ["email", { email: "anna(at)example" }, "Adres e-mail na karcie klienta ma nieprawidłowy format"],
+  ] as const)("kanał %s z kontaktem nie do rozpoznania → 400 z komunikatem, bez zapisu", async (channel, patch, message) => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ ...card, ...patch }]);
+    const res = await post({ purpose: "okienka", channels: [channel], confirmed: true });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: message });
+    expect(m.insertedValues).toEqual([]);
+  });
+
+  it("bez kanałów w żądaniu: numer nie do rozpoznania pomija SMS, zapis tylko e-mail", async () => {
+    m.asOwnerOf(SALON_A, "owner-a");
+    m.txRows.push([{ ...card, phone: "brak" }], [{ id: "n1" }], [ENTRY]);
+    const res = await post({ purpose: "okienka", confirmed: true });
+    expect(res.status).toBe(200);
+    const rows = m.insertedValues[0] as Array<Record<string, unknown>>;
+    expect(rows.map((r) => r.channel)).toEqual(["email"]);
   });
 
   it("karta bez kontaktu → 400", async () => {

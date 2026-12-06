@@ -61,6 +61,11 @@ export interface SalonDetail {
   onlineBookingOpen?: boolean;
   /** Rejestr zgód włączony (flaga CONSENT_REGISTRY): pole zgody na wiadomości o wolnych terminach. */
   consentRegistryOn?: boolean;
+  /**
+   * Adres informacji salonu o przetwarzaniu danych (klauzula salonu, `settingsJson.privacyNoticeUrl`);
+   * null/brak = pole zgody niewidoczne (treść okienka.zgoda.v1 zawiera ten odnośnik).
+   */
+  slotOffersNoticeUrl?: string | null;
 }
 
 export interface AssignedEmployee {

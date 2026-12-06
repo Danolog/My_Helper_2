@@ -226,9 +226,10 @@ export function BookingSteps({
           onBlikPhoneErrorClear: () => setBlikPhoneError(""),
         }}
         // Rezerwacje z zadatkiem idą innymi trasami, które zgody nie zapisują: pole tylko bez zadatku.
+        // Bez informacji salonu o danych (klauzuli) pola nie ma: jej odnośnik jest częścią treści zgody.
         slotOffersConsent={
-          salon.consentRegistryOn && !depositRequired && canGiveSlotOffersConsent
-            ? { checked: slotOffersConsent, onChange: setSlotOffersConsent }
+          salon.consentRegistryOn && salon.slotOffersNoticeUrl && !depositRequired && canGiveSlotOffersConsent
+            ? { checked: slotOffersConsent, onChange: setSlotOffersConsent, noticeHref: salon.slotOffersNoticeUrl }
             : null
         }
         onBackToDateTime={handleBackToDateTime}

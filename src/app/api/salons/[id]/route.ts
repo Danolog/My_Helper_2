@@ -6,6 +6,7 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isConsentRegistryOn, isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
 import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
@@ -15,6 +16,7 @@ import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
 // id z URL niczego nie chroni (kontekst ustawia wołający) — ochroną są jawne
 // listy kolumn i jawne eq(salonId).
 import { forSalon } from "@/lib/server/repository";
+import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
 
 
 // Revalidate salon detail every 30 seconds
@@ -288,6 +290,15 @@ export async function GET(
     // Rejestr zgód (flaga CONSENT_REGISTRY): strona rezerwacji pokazuje pole
     // zgody na wiadomości o wolnych terminach. Poza cache, jak stan rezerwacji.
     const consentRegistryOn = isConsentRegistryOn();
+    // Informacja salonu o danych (klauzula) przy polu zgody: bez niej pole się nie pokazuje
+    // (src/lib/consents/salon-notice.ts). Czytana tylko przy włączonej fladze. Błąd odczytu
+    // chowa pole (null), a nie stronę salonu: rezerwacja działa i bez zgody.
+    const slotOffersNoticeUrl = consentRegistryOn
+      ? await readSalonPrivacyNoticeUrl(id).catch((noticeError: unknown) => {
+          logger.warn("[Salon Detail API] Privacy notice read failed", { salonId: id, ...toErrorIdentity(noticeError) });
+          return null;
+        })
+      : null;
 
     // Zadatek wyłączony (isDepositEnabled): flaga usługi zapisana wcześniej
     // nie trafia do portalu, więc portal ani stare PWA nie wchodzą w ścieżkę
@@ -301,11 +312,12 @@ export async function GET(
           services: data.services.map((service) => ({ ...service, depositRequired: false })),
           onlineBookingOpen,
           consentRegistryOn,
+          slotOffersNoticeUrl,
         },
       });
     }
 
-    return NextResponse.json({ success: true, data: { ...data, onlineBookingOpen, consentRegistryOn } });
+    return NextResponse.json({ success: true, data: { ...data, onlineBookingOpen, consentRegistryOn, slotOffersNoticeUrl } });
   } catch (error) {
     logger.error("[Salon Detail API] Error", { error: error });
     return NextResponse.json(
