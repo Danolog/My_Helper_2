@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { LegalAcceptanceFields } from "@/components/legal/legal-acceptance-fields";
@@ -172,6 +172,7 @@ export function SalonSetupScreen({
   // Kod polecenia: `null` = pole nieruszane (wartość z adresu); tekst = wpis właściciela.
   const [codeInput, setCodeInput] = useState<string | null>(null);
   const [codeOpen, setCodeOpen] = useState(false);
+  const codeInputRef = useRef<HTMLInputElement>(null);
   const urlParams = pickRegistrationParams(useLocationSearch());
   const codeFromLink = urlParams.code ?? urlParams.ref ?? "";
   const codeValue = codeInput ?? codeFromLink;
@@ -189,6 +190,13 @@ export function SalonSetupScreen({
   const footerRef = useStickyFooterScrollPadding<HTMLDivElement>();
   // Dymek instalacji aplikacji zasłaniał pola i przycisk (K-PWA).
   useSuppressInstallPrompt();
+
+  // Rozwinięcie kliknięciem: przycisk znika, więc fokus przechodzi na pole kodu
+  // (WCAG 2.4.3). Pole rozwinięte przez kod z adresu nie zmienia `codeOpen`,
+  // więc wtedy fokus zostaje tam, gdzie był.
+  useEffect(() => {
+    if (codeOpen) codeInputRef.current?.focus();
+  }, [codeOpen]);
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {};
@@ -500,6 +508,7 @@ export function SalonSetupScreen({
               <>
                 <Label htmlFor={`${ID}-code`}>{SETUP_SCREEN_COPY.codeLabel}</Label>
                 <Input
+                  ref={codeInputRef}
                   id={`${ID}-code`}
                   value={codeValue}
                   onChange={(e) => {

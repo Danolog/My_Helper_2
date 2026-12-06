@@ -677,6 +677,22 @@ describe("źródło rejestracji i kod polecenia (spec 7.1, 1.8)", () => {
     expect(sentBody()).not.toHaveProperty("source");
   });
 
+  it("rozwinięcie przyciskiem: fokus przechodzi na pole kodu (recenzja Mili #724, uwaga 1)", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: SETUP_SCREEN_COPY.codeToggle }));
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("wejście z kodem w adresie: pole rozwinięte, fokus nie jest przenoszony", () => {
+    window.history.replaceState(null, "", "/dashboard?code=KOD1");
+    const before = document.activeElement;
+    setup();
+    const code = screen.getByLabelText(SETUP_SCREEN_COPY.codeLabel);
+    expect(code).not.toHaveFocus();
+    expect(document.activeElement).toBe(before);
+  });
+
   it("kod w złym formacie: błąd przy polu, fokus na polu, nic nie wysłane", async () => {
     const { user, submit } = setup();
     await user.click(screen.getByRole("button", { name: SETUP_SCREEN_COPY.codeToggle }));
