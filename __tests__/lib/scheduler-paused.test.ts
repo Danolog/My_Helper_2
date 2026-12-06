@@ -170,7 +170,7 @@ const nameOf = (c: string[]) => {
 };
 
 describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
-  it("tabela: 6 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
+  it("tabela: 7 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
     expect(TABLE.map((j) => j.name).sort()).toEqual(
       [
         "mh-cleanup-expired-auth",
@@ -178,9 +178,17 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
         "mh-cleanup-temporary-access",
         "mh-push-reminders",
         "mh-push-reminders-24h",
+        "mh-sms-balance",
         "mh-sms-reminders",
       ],
     );
+    // Kontrola salda JustSend co godzinę: PAUSED do świadomego włączenia (--resume go odrzuca).
+    expect(TABLE.find((j) => j.name === "mh-sms-balance")).toEqual({
+      name: "mh-sms-balance",
+      path: "/api/cron/sms-balance",
+      schedule: "23 * * * *",
+      state: "PAUSED",
+    });
     // Czyszczenie wygasłych sesji: raz na dobę w nocy, wznawialne.
     expect(TABLE.find((j) => j.name === "mh-cleanup-expired-auth")).toEqual({
       name: "mh-cleanup-expired-auth",
@@ -317,6 +325,14 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
     });
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/PAUSED in the table/);
+  });
+
+  it("--resume mh-sms-balance (PAUSED w tabeli) → kod 2 przed gcloud, zero wywołań", () => {
+    const w = world();
+    const r = w.run(["--resume", "mh-sms-balance"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/job \[mh-sms-balance\] is PAUSED in the table/);
+    expect(w.calls()).toEqual([]);
   });
 
   it("ponowne --resume: bez wywołania resume na ENABLED (API by odrzuciło), kod 0", () => {

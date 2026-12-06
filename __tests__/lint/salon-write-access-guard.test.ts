@@ -129,6 +129,7 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/cron/cleanup-temporary-access/route.ts#POST": CRON,
   "src/app/api/cron/push-reminders/route.ts#POST": CRON,
   "src/app/api/cron/push-reminders-24h/route.ts#POST": CRON,
+  "src/app/api/cron/sms-balance/route.ts#POST": CRON,
   "src/app/api/cron/sms-reminders/route.ts#POST": CRON,
   "src/app/api/notifications/birthday/route.ts#POST": CRON,
   "src/app/api/notifications/low-stock/route.ts#POST": CRON,

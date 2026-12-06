@@ -99,6 +99,7 @@ JOBS=(
   "mh-cleanup-pending-deposits|/api/cron/cleanup-pending-deposits|*/15 * * * *|ENABLED"
   "mh-cleanup-temporary-access|/api/cron/cleanup-temporary-access|7 * * * *|ENABLED"
   "mh-cleanup-expired-auth|/api/cron/cleanup-expired-auth|17 3 * * *|ENABLED"
+  "mh-sms-balance|/api/cron/sms-balance|23 * * * *|PAUSED"
 )
 # mh-push-reminders i mh-push-reminders-24h: PAUSED, dopóki moduł
 # pushNotifications ma `hardOff` w src/lib/features.ts (crony i tak nic nie
@@ -109,6 +110,10 @@ JOBS=(
 # trasy /api/notifications/* działają na jeden salon (wymagają salonId) i nic
 # nie zrobią z harmonogramu. Wracają z R3-C razem z systemową trasą po
 # wszystkich salonach. Tabela może zawierać stan PAUSED dla przyszłych zadań.
+# mh-sms-balance (kontrola salda JustSend co godzinę, alert w monitoring.sh):
+# PAUSED do świadomego włączenia wysyłki przez dostawcę; wznowienie = zmiana
+# stanu w tabeli na ENABLED, potem tryb domyślny i --resume mh-sms-balance.
+# Bez SMS_PROVIDER_ENABLED="1" albo bez klucza trasa i tak nie woła dostawcy.
 
 # Walidacja --resume przed pierwszym gcloud: każda nazwa w tabeli i ENABLED.
 if [[ "$MODE" == "resume" ]]; then

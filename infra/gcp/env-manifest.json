@@ -212,6 +212,11 @@
       "secretName": "resend-api-key",
       "required": false
     },
+    "SMS_BALANCE_ALERT_THRESHOLD": {
+      "class": "var",
+      "required": false,
+      "note": "Próg alarmu niskiego salda konta JustSend w punktach (lib/sms-balance.smsBalanceAlertThreshold, trasa /api/cron/sms-balance). Liczba nieujemna; brak, pusta albo zła wartość = 9000 (ok. 1000 SMS PRO po 9 punktów). Poniżej progu log \"SMS provider balance low\" i alert myhelper-sms-balance-alert."
+    },
     "SMS_PROVIDER_ENABLED": {
       "class": "var",
       "required": false,

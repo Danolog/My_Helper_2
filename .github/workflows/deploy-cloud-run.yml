@@ -207,6 +207,8 @@ jobs:
           SMSAPI_SENDER: ${{ vars.SMSAPI_SENDER }}
           # Wysyłka SMS przez dostawcę: tylko dokładne "1"; brak zmiennej = żaden SMS nie wychodzi.
           SMS_PROVIDER_ENABLED: ${{ vars.SMS_PROVIDER_ENABLED }}
+          # Próg alarmu salda JustSend (punkty); brak zmiennej = 9000.
+          SMS_BALANCE_ALERT_THRESHOLD: ${{ vars.SMS_BALANCE_ALERT_THRESHOLD }}
           # SMS o przeniesieniu wizyty: tylko dokładne "true"; brak zmiennej = tylko push.
           RESCHEDULE_SMS_ENABLED: ${{ vars.RESCHEDULE_SMS_ENABLED }}
           # SMS o odwołaniu wizyty przez salon: tylko dokładne "true"; brak zmiennej = tylko push.
