@@ -209,7 +209,7 @@ async function sendViaSmsapi(
     throw new SmsProviderError(`SMSAPI error: HTTP ${response.status}`, stopBatchForHttp(response.status));
   }
 
-  const messageId = safeProviderMessageId(data?.list?.[0]?.id);
+  const messageId = safeProviderMessageId(data?.list?.[0]?.id, to);
   logger.info("SMS sent via SMSAPI", {
     to: maskPhoneNumber(to),
     count: data?.count,
@@ -224,14 +224,27 @@ const JUSTSEND_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 /**
  * Identyfikator wiadomości z odpowiedzi dostawcy: litery, cyfry i myślniki, do
  * 64 znaków. Ta sama postać co CHECK notifications_provider_message_id_valid
- * (migracja 0028) — inna wartość nie trafia do logu ani do bazy.
+ * (migracja 0028) i sms_provider_deletions_message_id_valid (0029) — test
+ * porównuje wzorzec z plikami migracji. Inna wartość nie trafia do logu ani do bazy.
  */
-const PROVIDER_MESSAGE_ID = /^[A-Za-z0-9-]{1,64}$/;
+export const PROVIDER_MESSAGE_ID = /^[A-Za-z0-9-]{1,64}$/;
 
-/** Identyfikator w bezpiecznej postaci (tekst albo bezpieczna liczba całkowita), inaczej undefined. */
-function safeProviderMessageId(value: unknown): string | undefined {
+/** Cyfry numeru odbiorcy, których obecność w identyfikatorze oznacza echo numeru. */
+const RECIPIENT_DIGITS_IN_ID = 9;
+
+/**
+ * Identyfikator w bezpiecznej postaci (tekst albo bezpieczna liczba całkowita), inaczej undefined.
+ * Z numerem odbiorcy (`recipient`) odrzuca też wartość, której cyfry zawierają ostatnie
+ * 9 cyfr numeru: sam filtr postaci przepuściłby echo numeru w polu identyfikatora.
+ */
+export function safeProviderMessageId(value: unknown, recipient?: string): string | undefined {
   const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
-  return typeof text === "string" && PROVIDER_MESSAGE_ID.test(text) ? text : undefined;
+  if (typeof text !== "string" || !PROVIDER_MESSAGE_ID.test(text)) return undefined;
+  const recipientDigits = (recipient ?? "").replace(/\D/g, "").slice(-RECIPIENT_DIGITS_IN_ID);
+  if (recipientDigits.length === RECIPIENT_DIGITS_IN_ID && text.replace(/\D/g, "").includes(recipientDigits)) {
+    return undefined;
+  }
+  return text;
 }
 
 /** Część odpowiedzi JustSend, którą czytamy. Pola `detail` i `errorDetails` pomijamy — mogą nieść numer odbiorcy. */
@@ -260,10 +273,10 @@ function justSendErrorCode(data: JustSendResponse | null): string {
   return "unknown";
 }
 
-/** Identyfikator wiadomości z `id` albo `messageId`, jeśli ma bezpieczną postać. */
-function justSendMessageId(data: JustSendResponse | null): string | undefined {
+/** Identyfikator wiadomości z `id` albo `messageId`, jeśli ma bezpieczną postać i nie jest echem numeru. */
+function justSendMessageId(data: JustSendResponse | null, recipient: string): string | undefined {
   for (const value of [data?.id, data?.messageId]) {
-    const id = safeProviderMessageId(value);
+    const id = safeProviderMessageId(value, recipient);
     if (id) return id;
   }
   return undefined;
@@ -320,7 +333,7 @@ async function sendViaJustSend(appKey: string, to: string, message: string): Pro
     throw new SmsProviderError(`JustSend error: HTTP ${status}, code ${code}`, stopBatchForHttp(status, code));
   }
 
-  const messageId = justSendMessageId(data);
+  const messageId = justSendMessageId(data, to);
   logger.info("SMS sent via JustSend", { to: maskPhoneNumber(to), messageId });
   return messageId;
 }

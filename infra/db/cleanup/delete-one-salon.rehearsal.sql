@@ -91,6 +91,7 @@ DECLARE
     ['user', $w$t.id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_payments', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['legal_acceptances', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
+    ['sms_provider_deletions', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_plans', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['auth_rate_limit', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$]
   ];
@@ -121,6 +122,7 @@ DECLARE
   c_demo_salon bigint;
   c_invoices bigint;
   c_subscription_payments bigint;
+  sms_queued bigint;
 BEGIN
   -- 0. Tylko w transakcji pliku (BEGIN i SET LOCAL wyżej); inaczej odmowa przed czymkolwiek.
   IF current_setting('mh.delete_salon_tx', true) IS DISTINCT FROM 'on' THEN
@@ -220,6 +222,18 @@ BEGIN
   GET DIAGNOSTICS users_to_delete = ROW_COUNT;
   SELECT count(*) INTO candidates FROM public."user" u
    WHERE u.id = owner_input OR u.id IN (SELECT e.user_id FROM public.employees e WHERE e.salon_id = target_salon);
+
+  -- 5a. Kolejka usunięć u dostawcy SMS: identyfikatory SMS-ów salonu, zanim znikną
+  --     z notifications (przed stanem „przed”, więc kolejka liczy się jak tabela bez zmian).
+  EXECUTE $sms$
+    INSERT INTO public.sms_provider_deletions (salon_id, notification_id, provider, provider_message_id, message_created_at, source)
+    SELECT n.salon_id, n.id, n.provider, n.provider_message_id, n.created_at, 'salon_deleted'
+    FROM public.notifications n
+    WHERE n.provider IN ('justsend', 'smsapi')
+      AND (n.salon_id = $1)
+    ON CONFLICT (notification_id) DO NOTHING
+  $sms$ USING target_salon;
+  GET DIAGNOSTICS sms_queued = ROW_COUNT;
 
   -- 6. Stan przed: liczby do usunięcia i do anonimizacji, skrót wierszy salonu, liczba i skrót
   --    wszystkich pozostałych wierszy (inne salony, inne konta, tabele wspólne).
@@ -335,7 +349,7 @@ BEGIN
     usuniete_razem bigint, zanonimizowane_razem bigint, salon_zachowany_bez_danych bigint,
     zachowane_platnosci_subskrypcji bigint,
     po_wizyty bigint, po_klienci bigint, po_pracownicy bigint, po_adresy bigint, po_konta bigint, po_faktury bigint,
-    po_salon_demo bigint, tabele bigint, czas_bloku_s numeric
+    po_salon_demo bigint, tabele bigint, czas_bloku_s numeric, kolejka_sms_dostawcy bigint
   ) ON COMMIT DROP;
   CREATE TEMP TABLE delete_salon_report (
     lp int, tabela text, do_usuniecia bigint, usuniete bigint, do_anonimizacji bigint, zanonimizowane bigint,
@@ -350,7 +364,7 @@ BEGIN
     (SELECT sum(x) FROM unnest(deleted) AS x), (SELECT sum(x) FROM unnest(anonymized) AS x), c_salon_rows,
     c_subscription_payments,
     c_appointments, c_clients, c_employees, c_slugs, c_users, c_invoices, c_demo_salon, n_tables,
-    round(extract(epoch FROM clock_timestamp() - started)::numeric, 1)
+    round(extract(epoch FROM clock_timestamp() - started)::numeric, 1), sms_queued
   );
 END
 $delete_salon$;

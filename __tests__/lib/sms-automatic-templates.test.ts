@@ -308,6 +308,8 @@ const SMS_HELPER_EXPORTS: readonly string[] = [
   "normalizePolishPhoneNumber",
   "looksLikeAddress",
   "salonNameForSms",
+  // Filtr identyfikatora wiadomości z odpowiedzi dostawcy (bez treści SMS).
+  "safeProviderMessageId",
 ];
 
 /**

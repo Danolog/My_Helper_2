@@ -2409,8 +2409,87 @@ oznacza literówkę w wartości — poprawić i wdrożyć ponownie.
 **Wszystkie salony** (blokada konta, skarga bez wskazania salonu): ten sam tryb
 z `gh variable set SMS_PROVIDER_ENABLED --env $E --body 0` i wdrożeniem.
 
+## 10e. SMS — comiesięczna prośba do dostawcy o usunięcie danych
+
+Dostawca SMS (JustSend; SMSAPI, jeśli kiedyś wróci) trzyma kopię numeru i treści każdego
+wysłanego SMS-a i usuwa ją na prośbę po identyfikatorze wiadomości. Identyfikatory czekają
+w tabeli `sms_provider_deletions` (migracja 0029). Wiersz trafia tam w tej samej transakcji,
+która usuwa albo anonimizuje powiadomienie: usunięcie karty klienta (`client_deleted`),
+usunięcie salonu (`salon_deleted`, docs/runbook-usuniecie-jednego-salonu.md), usunięcie danych
+testowych (`test_data_deleted`) i przyszła retencja 12 miesięcy (`retention_12m`). Aplikacja
+nic nie wysyła do dostawcy sama.
+
+**Kiedy:** pierwszy dzień roboczy miesiąca. **Kto:** sesja główna przygotowuje zestawienie,
+prośbę wysyła właściciel konta u dostawcy (z adresu konta; przed pierwszą prośbą potwierdzić
+u dostawcy kanał i format prośby o usunięcie po identyfikatorze — otwarte, Ethan, luka B).
+**Jak:** Cloud SQL Studio, połączenie z zapisem (sekcja 9a, rola `myhelper_svc`); rola tylko
+do odczytu (sekcja 9b) wystarcza do kroków 1–2.
+
+1. Liczby (bez identyfikatorów; do notatki w kolejce zadań):
+
+   ```sql
+   SELECT provider, source, count(*) AS wiadomosci,
+          count(*) FILTER (WHERE provider_message_id IS NULL) AS bez_identyfikatora,
+          min(queued_at)::date AS najstarszy_w_kolejce
+     FROM sms_provider_deletions
+    WHERE requested_at IS NULL
+    GROUP BY provider, source
+    ORDER BY provider, source;
+   ```
+
+   Najstarszy wiersz bez prośby starszy niż 45 dni = zaległość: prośba od razu, nie czekamy
+   na kolejny miesiąc.
+
+2. Zestawienie do prośby (wynik tylko do prośby u dostawcy; nie wklejać do repo, zgłoszeń
+   ani czatu):
+
+   ```sql
+   -- a) identyfikatory wiadomości
+   SELECT provider, provider_message_id
+     FROM sms_provider_deletions
+    WHERE requested_at IS NULL AND provider_message_id IS NOT NULL
+    ORDER BY provider, message_created_at;
+   -- b) wiadomości bez identyfikatora (dostawca go nie podał): tylko przedział dat, bez numerów
+   SELECT provider, min(message_created_at) AS od, max(message_created_at) AS do, count(*) AS wiadomosci
+     FROM sms_provider_deletions
+    WHERE requested_at IS NULL AND provider_message_id IS NULL
+    GROUP BY provider;
+   ```
+
+   W prośbie przy b) dostawca usuwa wiadomości z naszego konta z tego przedziału, których
+   identyfikatora nie mamy; numerów telefonów nie podajemy.
+
+3. Po wysłaniu prośby — oznaczenie (ta sama chwila odcięcia co w kroku 2; wpisz datę i godzinę
+   wykonania kroku 2):
+
+   ```sql
+   BEGIN;
+   UPDATE sms_provider_deletions SET requested_at = now()
+    WHERE requested_at IS NULL AND queued_at <= '<CZAS_KROKU_2>'::timestamptz;
+   -- liczba = suma z kroku 1; inna liczba = ROLLBACK i powtórka od kroku 1
+   COMMIT;
+   ```
+
+4. Po potwierdzeniu dostawcy: `UPDATE sms_provider_deletions SET confirmed_at = now() WHERE
+   requested_at IS NOT NULL AND confirmed_at IS NULL AND requested_at <= '<CZAS_PROŚBY>'::timestamptz;`
+   Brak potwierdzenia po 30 dniach = ponowna prośba (wiersze zostają z `requested_at`).
+
+5. Retencja: wiersze potwierdzone usuwamy najpóźniej 90 dni po `confirmed_at` (przy następnej
+   prośbie): `DELETE FROM sms_provider_deletions WHERE confirmed_at < now() - interval '90 days';`
+
+Notatka z przebiegu: data, liczby z kroku 1, liczba oznaczonych w kroku 3 i 4, bez
+identyfikatorów. Automatyczne liczenie zaległości i alarm „najstarszy wiersz bez prośby > 45 dni”
+to osobny krok (punkt otwarty niżej).
+
 ## 11. Punkty otwarte
 
+- Kolejka usunięć u dostawcy SMS (sekcja 10e): brak automatycznego liczenia zaległości
+  i alarmu „najstarszy wiersz bez prośby > 45 dni” (cron z samą liczbą w logu, bez
+  identyfikatorów, i reguła w `infra/gcp/monitoring.sh`, wzorzec `/api/cron/sms-balance`);
+  brak zadania retencji 12 miesięcy dla `notifications` (musi wołać
+  `queueSmsProviderDeletions` ze źródłem `retention_12m`, strażnik w
+  `__tests__/lint/sms-provider-deletions-guard.test.ts`). Do tego czasu kontrola z kroku 1
+  sekcji 10e przy każdej comiesięcznej prośbie.
 - `wif`: warunek ostateczny (sekcja 3.8); wykonanie czeka na bramkę (hook
   `guard-deploy-subagent` podpisany i zainstalowany z próbą kontrolną albo konto
   maszynowe). Stan: logowanie przez WIF działa (przebiegi 44817913061

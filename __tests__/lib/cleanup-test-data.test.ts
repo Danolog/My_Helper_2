@@ -27,6 +27,7 @@ import {
   MAX_USERS_OUTSIDE_DEMO,
   REHEARSAL_SQLSTATE,
   renderCleanupSql,
+  SMS_QUEUE_INSERT,
   TX_MARKER_REFUSAL,
   TX_MARKER_SETTING,
 } from "../../scripts/cleanup-test-data-sql";
@@ -73,12 +74,14 @@ describe("zakres bloku względem schematu", () => {
       )
       .map((config) => config.name);
     expect(linked.length).toBeGreaterThan(30);
-    for (const table of linked) expect(CLEANUP_SCOPES[table]?.kind, table).toBe("delete");
+    // Wyjątek: kolejka usunięć u dostawcy SMS (blok tylko do niej dopisuje, zanim usunie salony).
+    for (const table of linked.filter((t) => t !== "sms_provider_deletions")) expect(CLEANUP_SCOPES[table]?.kind, table).toBe("delete");
+    expect(CLEANUP_SCOPES.sms_provider_deletions?.kind).toBe("keep");
   });
 
   it("tabele wyłączone: jednozdaniowe uzasadnienie, bez kolumn salonu i konta, bez kluczy obcych do danych", () => {
-    expect(kept.sort()).toEqual(["auth_rate_limit", "subscription_plans"]);
-    for (const table of kept) {
+    expect(kept.sort()).toEqual(["auth_rate_limit", "sms_provider_deletions", "subscription_plans"]);
+    for (const table of kept.filter((t) => t !== "sms_provider_deletions")) {
       const scope = CLEANUP_SCOPES[table]!;
       const reason = scope.kind === "keep" ? scope.reason.trim() : "";
       expect(reason.length, table).toBeGreaterThanOrEqual(20);
@@ -104,7 +107,7 @@ describe("zakres bloku względem schematu", () => {
       .map((config) => config.name);
     expect(withSalonId.length).toBeGreaterThan(25);
     expect(withSalonId).toEqual(expect.arrayContaining(Object.keys(exceptions)));
-    for (const table of withSalonId) {
+    for (const table of withSalonId.filter((t) => t !== "sms_provider_deletions")) {
       const scope = CLEANUP_SCOPES[table]!;
       expect(scope.kind === "delete" ? scope.where : scope.kind, table).toBe(exceptions[table] ?? notDemoSalon);
     }
@@ -146,6 +149,28 @@ describe("pliki SQL", () => {
   it("są dokładnie wynikiem generatora (pnpm exec tsx scripts/cleanup-test-data-render.ts)", () => {
     expect(rehearsal).toBe(renderCleanupSql("rehearsal"));
     expect(production).toBe(renderCleanupSql("production"));
+  });
+
+  it("kolejka usunięć u dostawcy SMS: INSERT … SELECT z notifications po blokadzie tabel, przed stanem „przed” i przed DELETE", () => {
+    for (const text of [rehearsal, production]) {
+      const insertAt = text.indexOf("INSERT INTO public.sms_provider_deletions");
+      expect(insertAt).toBeGreaterThan(text.indexOf("' IN SHARE MODE'"));
+      expect(insertAt).toBeLessThan(text.indexOf("    EXECUTE format('SELECT count(*) FROM public.%I t WHERE %s', plan[i][1], plan[i][2]) INTO n;\n    to_delete"));
+      expect(insertAt).toBeLessThan(text.search(/\bDELETE\s+FROM\b/));
+      expect(text.split("INSERT INTO public.sms_provider_deletions")).toHaveLength(2);
+      expect(text).toContain("$sms$ USING demo_salon;");
+      expect(text).toContain("GET DIAGNOSTICS sms_queued = ROW_COUNT;");
+    }
+    expect(SMS_QUEUE_INSERT).toContain("FROM public.notifications n");
+    expect(SMS_QUEUE_INSERT).toContain("WHERE n.provider IN ('justsend', 'smsapi')");
+    expect(SMS_QUEUE_INSERT).toContain("'test_data_deleted'");
+    expect(SMS_QUEUE_INSERT).toContain("ON CONFLICT (notification_id) DO NOTHING");
+    // Bez numeru i treści: tylko identyfikator, dostawca i data wiadomości.
+    expect(SMS_QUEUE_INSERT).not.toMatch(/message\b(?!_)|phone|client_id/);
+  });
+
+  it("kolejka usunięć: warunek zakresu ten sam co usuwanie notifications", () => {
+    expect(SMS_QUEUE_INSERT).toContain("AND (n.salon_id IS DISTINCT FROM $1)");
   });
 
   /** Ostatnia instrukcja pliku: ostatnia niepusta linia bez komentarza. */
