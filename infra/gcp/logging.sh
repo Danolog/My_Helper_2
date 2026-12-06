@@ -88,9 +88,11 @@ AUDIT_SERVICE="secretmanager.googleapis.com"
 # opcjonalny `/` (adres ze slashem na końcu: Next odpowiada 308, ale żądanie
 # z tokenem i tak trafia do logu), potem `?` albo koniec adresu — kolejny
 # segment po `/` (np. `/../`) nie pasuje, więc taki wpis zostaje w logach.
+# Tokeny rejestru zgód (wypisanie /wypisz/, potwierdzenie /potwierdz/): jeden
+# segment 43 znaków base64url (32 losowe bajty), dalej jak dla „Twoja wizyta”.
 # `[?]` zamiast `\?` (bez ucieczek w języku zapytań Logging).
 # Bez przecinka (rozdziela pola --add-exclusion) i bez `\`.
-TOKEN_RE='^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}/?([?]|$))'
+TOKEN_RE='^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}/?([?]|$)|wypisz/[A-Za-z0-9_-]{43}/?([?]|$)|potwierdz/[A-Za-z0-9_-]{43}/?([?]|$))'
 EXCLUSION_FILTER="(httpRequest.requestMethod=\"GET\" OR httpRequest.requestMethod=\"HEAD\") AND httpRequest.requestUrl=~\"${TOKEN_RE}\""
 
 # Warunek --apply: next.config.ts w repo ustawia Referrer-Policy: no-referrer
@@ -99,7 +101,7 @@ EXCLUSION_FILTER="(httpRequest.requestMethod=\"GET\" OR httpRequest.requestMetho
 # logów w nagłówku żądań kolejnych zasobów (filtr go nie obejmuje).
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NEXT_CONFIG="${REPO_ROOT}/next.config.ts"
-NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email" "/w/:token")
+NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email" "/w/:token" "/wypisz/:token" "/potwierdz/:token")
 
 die() { echo "error: $*" >&2; exit 2; }
 

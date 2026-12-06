@@ -1307,14 +1307,27 @@ export const clientConsents = pgTable(
     confirmToken: text("confirm_token"),
     // Wizyta, przy której rezerwacji zapisano zgodę; bez FK — dowód nie znika z wizytą.
     appointmentId: uuid("appointment_id"),
+    // Skrót (SHA-256, base64url) znormalizowanego kontaktu z chwili zgody: E.164 dla SMS,
+    // e-mail małymi literami (src/lib/consents/contact.ts, migracja 0027). Niezmienny jak reszta
+    // dowodu; wymagany przy zapisie zgody z kanałem (wyzwalacz); NULL dla celu bez kanału
+    // i dla wierszy sprzed 0027. Usunięcie karty zeruje go razem z client_id.
+    contactHash: text("contact_hash"),
   },
   (table) => [
     uniqueIndex("client_consents_unsubscribe_token_uq").on(table.unsubscribeToken),
-    // Jedna aktywna potwierdzona zgoda na klienta, cel i kanał; zapis drugiej to
-    // brak zmiany (ON CONFLICT DO NOTHING). Cel bez kanału liczy się jako kanał ''.
+    // Jedna aktywna potwierdzona zgoda na klienta, cel, kanał i kontakt; zapis drugiej to
+    // brak zmiany (ON CONFLICT DO NOTHING). Cel bez kanału liczy się jako kanał '', wiersz bez
+    // skrótu kontaktu jako kontakt ''. Zgoda na nowy numer po zmianie numeru na karcie to nowy
+    // wiersz obok starej (ta dotyczy starego numeru i nie uprawnia do wysyłki na nowy).
     // Niepotwierdzonych może być kilka (każda rezerwacja ma własny link).
     uniqueIndex("client_consents_active_uq")
-      .on(table.salonId, table.clientId, table.purpose, sql`coalesce(${table.channel}, '')`)
+      .on(
+        table.salonId,
+        table.clientId,
+        table.purpose,
+        sql`coalesce(${table.channel}, '')`,
+        sql`coalesce(${table.contactHash}, '')`
+      )
       .where(sql`${table.withdrawnAt} IS NULL AND ${table.confirmedAt} IS NOT NULL`),
     uniqueIndex("client_consents_confirm_token_uq").on(table.confirmToken),
     index("client_consents_client_idx").on(table.clientId),
@@ -1378,6 +1391,16 @@ export const clientConsents = pgTable(
     check(
       "client_consents_confirm_token_format",
       sql`${table.confirmToken} IS NULL OR ${table.confirmToken} ~ '^[A-Za-z0-9_-]{43}$'`
+    ),
+    check(
+      "client_consents_contact_hash_format",
+      sql`${table.contactHash} IS NULL OR ${table.contactHash} ~ '^[A-Za-z0-9_-]{43}$'`
+    ),
+    // Skrót kontaktu tylko przy zgodzie z kanałem i tylko póki jest karta (po usunięciu karty
+    // wiersz nie wskazuje osoby).
+    check(
+      "client_consents_contact_hash_scope",
+      sql`${table.contactHash} IS NULL OR (${table.channel} IS NOT NULL AND ${table.clientId} IS NOT NULL)`
     ),
   ]
 );

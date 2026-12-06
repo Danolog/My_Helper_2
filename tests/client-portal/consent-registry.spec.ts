@@ -1,5 +1,6 @@
 import * as path from 'path';
 import { generateConfirmToken, hashConfirmToken } from '../../src/lib/consents/confirm-token';
+import { consentContactHash } from '../../src/lib/consents/contact';
 import { TEST_PHONE } from '../../src/lib/test-phone';
 import { decideCleanupTarget, e2eGuestName, guardedCleanupClient, resolveCleanupUrl } from '../e2e-cleanup';
 import { test, expect } from '../fixtures';
@@ -105,6 +106,11 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
 
     // Pole zgody: domyślnie niezaznaczone, z nazwą salonu w treści.
     const consentBlock = page.getByTestId('slot-offers-consent');
+    // W3: odnośnik przy polu prowadzi do klauzuli salonu z seeda, nie do polityki MyHelper.
+    await expect(consentBlock.getByTestId('slot-offers-consent-notice')).toHaveAttribute(
+      'href',
+      'https://beautystudio.example/informacja-o-danych'
+    );
     await expect(consentBlock).toBeVisible();
     await expect(consentBlock).toContainText(SALON_NAME);
     const consent = page.getByRole('checkbox', { name: CONSENT_LABEL });
@@ -132,6 +138,7 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
       confirmed_via: string | null;
       withdrawn_at: Date | null;
       withdrawn_source: string | null;
+      contact_hash: string | null;
     };
     const withDb = async <T>(fn: (sql: Awaited<ReturnType<typeof guardedCleanupClient>>) => Promise<T>): Promise<T> => {
       const sql = await guardedCleanupClient(dbUrl, process.env);
@@ -143,7 +150,7 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     };
     const bookingRow = await withDb(async (sql) => {
       const rows = await sql<ConsentRow[]>`
-        select id, client_id, confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source
+        select id, client_id, confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source, contact_hash
         from client_consents
         where salon_id = ${SALON_ID} and appointment_id = ${appointmentId} and purpose = 'okienka' and channel = 'sms'`;
       return rows[0];
@@ -154,21 +161,24 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     expect(bookingRow!.confirmed_at).toBeNull();
     expect(bookingRow!.withdrawn_at).toBeNull();
     expect(bookingRow!.confirm_token, 'token potwierdzenia unieważniony po niewysłanym SMS-ie').toBeNull();
+    // Zgoda wiąże numer z formularza (skrót E.164), nie późniejszy numer karty.
+    const contactHash = consentContactHash('sms', TEST_PHONE);
+    expect(bookingRow!.contact_hash, 'skrót numeru zgody').toBe(contactHash);
 
     // Własny wiersz oczekującej zgody tej karty: surowy token zna tylko test, w bazie skrót.
     const confirmToken = generateConfirmToken();
     const pendingId = await withDb(async (sql) => {
       const rows = await sql<{ id: string }[]>`
-        insert into client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, confirm_token, appointment_id)
+        insert into client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, confirm_token, appointment_id, contact_hash)
         values (${SALON_ID}, ${bookingRow!.client_id}, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1',
-                ${generateConfirmToken()}, ${hashConfirmToken(confirmToken)}, ${appointmentId})
+                ${generateConfirmToken()}, ${hashConfirmToken(confirmToken)}, ${appointmentId}, ${contactHash})
         returning id`;
       return rows[0]!.id;
     });
     const readRow = (): Promise<ConsentRow | undefined> =>
       withDb(async (sql) => {
         const rows = await sql<ConsentRow[]>`
-          select id, client_id, confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source
+          select id, client_id, confirm_token, unsubscribe_token, confirmed_at, confirmed_via, withdrawn_at, withdrawn_source, contact_hash
           from client_consents where id = ${pendingId}`;
         return rows[0];
       });

@@ -41,6 +41,7 @@ import {
   type ClientConsentWithdrawalSource,
 } from "./constants";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "./confirm-token";
+import { consentContactHash, consentContactMatchesCard, type ConsentCardContact } from "./contact";
 import { SLOT_OFFERS_BOOKING_VERSION } from "./texts";
 
 export { generateConfirmToken } from "./confirm-token";
@@ -89,6 +90,14 @@ export type GrantConsentInput = {
   confirmed: boolean;
   /** Wizyta, przy której rezerwacji zapisano zgodę (kontekst dowodu). */
   appointmentId?: string | null;
+  /**
+   * Kontakt, którego dotyczy zgoda, w chwili zgody: numer dla SMS, adres dla
+   * e-maila (personel: kontakt karty; rezerwacja: numer gościa albo
+   * zweryfikowany e-mail konta). Do bazy idzie tylko skrót znormalizowanego
+   * kontaktu kanału (`contact_hash`, `./contact.ts`). Wołający sprawdza, że
+   * kontakt każdego kanału jest poprawny.
+   */
+  contact: ConsentCardContact;
 };
 
 export type GrantedConsentRow = {
@@ -137,14 +146,18 @@ export async function grantConsentsInTx(
 
   const channels: (ClientConsentChannel | null)[] = withChannel ? [...new Set(input.channels)] : [null];
   // Surowe tokeny zostają w pamięci (wynik dla wołającego); do bazy idzie skrót.
-  const prepared = channels.map((channel) => ({
-    channel,
-    rawConfirmToken: input.confirmed ? null : generateConfirmToken(),
-  }));
+  const prepared = channels.map((channel) => {
+    // Zgoda z kanałem zawsze wiąże kontakt z chwili zgody (wyzwalacz w bazie i tak odrzuci wiersz bez skrótu).
+    const contactHash = channel === null ? null : consentContactHash(channel, channel === "sms" ? input.contact.phone : input.contact.email);
+    if (channel !== null && contactHash === null) {
+      throw new Error(`grantConsentsInTx: brak poprawnego kontaktu dla kanału ${channel}`);
+    }
+    return { channel, contactHash, rawConfirmToken: input.confirmed ? null : generateConfirmToken() };
+  });
   const rows = await tx
     .insert(clientConsents)
     .values(
-      prepared.map(({ channel, rawConfirmToken }) => ({
+      prepared.map(({ channel, contactHash, rawConfirmToken }) => ({
         salonId,
         clientId: input.clientId,
         purpose: input.purpose,
@@ -158,6 +171,7 @@ export async function grantConsentsInTx(
         confirmedAt: input.confirmed ? sql`now()` : null,
         confirmToken: rawConfirmToken ? hashConfirmToken(rawConfirmToken) : null,
         appointmentId: input.appointmentId ?? null,
+        contactHash,
       }))
     )
     .onConflictDoNothing()
@@ -261,6 +275,46 @@ export async function isConsentActive(
       .limit(1)
   );
   return rows.length > 0;
+}
+
+/**
+ * Czy wolno wysłać klientowi wiadomość celu `purpose` kanałem `channel` na
+ * kontakt, który karta ma TERAZ: aktywna (potwierdzona, niewycofana) zgoda na
+ * ten cel i kanał, której skrót kontaktu zgadza się z numerem albo adresem karty.
+ * Zmiana numeru na karcie po zgodzie = `false` (zgoda dotyczy starego numeru),
+ * wiersz bez skrótu (sprzed migracji 0027) = `false`.
+ *
+ * Warunek każdej przyszłej wysyłki (okienka); `isConsentActive` zostaje dla
+ * celów bez kanału. Karta i zgody w jednej transakcji salonu.
+ */
+export async function isConsentSendableToCard(
+  salonId: string,
+  clientId: string,
+  purpose: ClientConsentPurpose,
+  channel: ClientConsentChannel
+): Promise<boolean> {
+  return forSalon(salonId).raw(async (tx) => {
+    const [card] = await tx
+      .select({ phone: clients.phone, email: clients.email })
+      .from(clients)
+      .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+      .limit(1);
+    if (!card) return false;
+    const rows = await tx
+      .select({ channel: clientConsents.channel, contactHash: clientConsents.contactHash })
+      .from(clientConsents)
+      .where(
+        and(
+          eq(clientConsents.salonId, salonId),
+          eq(clientConsents.clientId, clientId),
+          eq(clientConsents.purpose, purpose),
+          eq(clientConsents.channel, channel),
+          isNotNull(clientConsents.confirmedAt),
+          isNull(clientConsents.withdrawnAt)
+        )
+      );
+    return rows.some((row) => consentContactMatchesCard(row, card));
+  });
 }
 
 /** Wpis zgody w karcie klienta: bez tokenu i bez identyfikatorów kont. */
@@ -375,6 +429,7 @@ type ConfirmableRow = {
   grantedAt: Date;
   confirmedAt: Date | null;
   withdrawnAt: Date | null;
+  contactHash?: string | null;
 };
 
 function confirmState(row: ConfirmableRow, now: Date): ConfirmTokenState {
@@ -384,7 +439,7 @@ function confirmState(row: ConfirmableRow, now: Date): ConfirmTokenState {
   return "pending";
 }
 
-/** Czy klient ma już aktywną potwierdzoną zgodę na ten sam cel i kanał (indeks aktywnych). */
+/** Czy klient ma już aktywną potwierdzoną zgodę na ten sam cel, kanał i kontakt (indeks aktywnych). */
 async function hasConfirmedTwin(tx: DbTx, salonId: string, row: ConfirmableRow): Promise<boolean> {
   if (!row.clientId) return false;
   const [twin] = await tx
@@ -396,6 +451,7 @@ async function hasConfirmedTwin(tx: DbTx, salonId: string, row: ConfirmableRow):
         eq(clientConsents.clientId, row.clientId),
         eq(clientConsents.purpose, row.purpose),
         row.channel === null ? isNull(clientConsents.channel) : eq(clientConsents.channel, row.channel),
+        row.contactHash ? eq(clientConsents.contactHash, row.contactHash) : isNull(clientConsents.contactHash),
         isNotNull(clientConsents.confirmedAt),
         isNull(clientConsents.withdrawnAt)
       )
@@ -451,6 +507,7 @@ const CONFIRMABLE_COLUMNS = {
   grantedAt: clientConsents.grantedAt,
   confirmedAt: clientConsents.confirmedAt,
   withdrawnAt: clientConsents.withdrawnAt,
+  contactHash: clientConsents.contactHash,
 };
 
 /**
@@ -597,6 +654,8 @@ export async function recordBookingSlotOffersConsent(
       contentVersion: SLOT_OFFERS_BOOKING_VERSION,
       confirmed: !guest,
       appointmentId,
+      // Kontakt z formularza, nie z karty: zgodził się ten numer (adres), który podano przy rezerwacji.
+      contact: guest ? { phone: contact.phone, email: null } : { phone: null, email: contact.verifiedEmail },
     });
     const pendingSms = rows.find((row) => row.channel === "sms" && row.confirmToken);
     const smsConfirm = pendingSms?.confirmToken ? { consentId: pendingSms.id, token: pendingSms.confirmToken } : null;

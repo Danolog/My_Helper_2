@@ -57,7 +57,7 @@ const EMAIL = "wlasciciel-testowy@example.invalid";
 
 /** Wyrażenie RE2 adresu z tokenem (dosłownie jak w skrypcie). */
 const TOKEN_RE =
-  "^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}/?([?]|$))";
+  "^https?://[^/?#]+/(api/auth/verify-email[?]|api/auth/reset-password/[A-Za-z0-9]+([?]|$)|reset-password/?[?]|w/[A-Za-z0-9_-]{22}/?([?]|$)|wypisz/[A-Za-z0-9_-]{43}/?([?]|$)|potwierdz/[A-Za-z0-9_-]{43}/?([?]|$))";
 const EXCLUSION_FILTER = `(httpRequest.requestMethod="GET" OR httpRequest.requestMethod="HEAD") AND httpRequest.requestUrl=~"${TOKEN_RE}"`;
 const LOGS_DEST = `logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/myhelper-logs`;
 const AUDIT_DEST = `logging.googleapis.com/projects/${PROJECT}/locations/${REGION}/buckets/myhelper-audit`;
@@ -169,6 +169,8 @@ const NEXT_OK = `const nextConfig = {
       { source: "/api/auth/reset-password/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/api/auth/verify-email", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/w/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/wypisz/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/potwierdz/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
 };
@@ -481,6 +483,13 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     // Ze slashem na końcu (Next odpowiada 308, wpis żądania ma token).
     "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12/",
     "https://app.nordsignal.cc/w/AbCdEfGhIjKlMnOpQr_-12/?_rsc=1x2y3",
+    // Rejestr zgód: wypisanie i potwierdzenie, jeden segment base64url, dokładnie 43 znaki.
+    "https://app.nordsignal.cc/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
+    "https://app.nordsignal.cc/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde?_rsc=1x2y3",
+    "https://app.nordsignal.cc/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/",
+    "https://app.nordsignal.cc/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
+    "https://myhelper-xyz-lm.a.run.app/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde?_rsc=1x2y3",
+    "https://app.nordsignal.cc/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/",
   ])("obejmuje adres z tokenem: %s", (url) => {
     expect(re.test(url)).toBe(true);
   });
@@ -531,6 +540,17 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     "https://h/x/w/AbCdEfGhIjKlMnOpQr_-12",
     "https://h/api/w/cancel",
     "https://h/api/health?x=/w/AbCdEfGhIjKlMnOpQr_-12",
+    // Rejestr zgód: inna długość, kolejny segment, inny prefiks, trasy API bez tokenu w adresie.
+    "https://h/wypisz/bCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
+    "https://h/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcdex",
+    "https://h/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/x",
+    "https://h/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/../../api/health",
+    "https://h/potwierdz/bCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
+    "https://h/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde//",
+    "https://h/potwierdz/",
+    "https://h/x/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
+    "https://h/api/consents/unsubscribe",
+    "https://h/api/health?x=/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
   ])("nie obejmuje (wpis zostaje): %s", (url) => {
     expect(re.test(url)).toBe(false);
   });
@@ -573,6 +593,11 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
     ["HEAD", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", true],
     ["GET", "https://h/w/AbCdEfGhIjKlMnOpQr_-12/", true],
     ["POST", "https://h/w/AbCdEfGhIjKlMnOpQr_-12", false],
+    ["GET", "https://h/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", true],
+    ["HEAD", "https://h/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", true],
+    // Strony zmieniają stan wyłącznie przyciskiem (POST bez tokenu w adresie) — wpis zostaje.
+    ["POST", "https://h/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", false],
+    ["POST", "https://h/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", false],
     // Odwołanie z linku: token w treści, adres bez tokenu — wpis zostaje.
     ["POST", "https://h/api/w/cancel", false],
   ])("%s %s → wykluczony: %s", (method, url, want) => {
@@ -611,6 +636,22 @@ describe("P8 (1): ujście _Default — cel myhelper-logs i filtr wykluczający t
       expect(t).toHaveLength(22);
       expect(excluded("GET", `https://h/w/${t}`), t).toBe(true);
       expect(excluded("POST", `https://h/w/${t}`), t).toBe(false);
+    }
+  });
+
+  // Tokeny rejestru zgód (src/lib/consents/registry.ts, confirm-token.ts): 32 bajty
+  // base64url = 43 znaki. Zmiana długości albo kodowania zatrzymuje test, zanim token
+  // przestanie być wykluczany.
+  it("tokeny wypisania i potwierdzenia zgody: 32 losowe bajty base64url — segmenty /wypisz/ i /potwierdz/ je obejmują", () => {
+    expect(readFileSync(join(ROOT, "src/lib/consents/registry.ts"), "utf8")).toContain("const UNSUBSCRIBE_TOKEN_BYTES = 32;");
+    expect(readFileSync(join(ROOT, "src/lib/consents/confirm-token.ts"), "utf8")).toContain("CONFIRM_TOKEN_BYTES = 32");
+    for (let i = 0; i < 200; i++) {
+      const t = randomBytes(32).toString("base64url");
+      expect(t).toHaveLength(43);
+      for (const prefix of ["wypisz", "potwierdz"]) {
+        expect(excluded("GET", `https://h/${prefix}/${t}`), t).toBe(true);
+        expect(excluded("POST", `https://h/${prefix}/${t}`), t).toBe(false);
+      }
     }
   });
 
@@ -819,11 +860,11 @@ describe("P8 (3): ścieżki błędów IAM i sprzątanie katalogu tymczasowego", 
 });
 
 describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts", () => {
-  it("stałe w kodzie: next.config.ts z katalogu repo skryptu, cztery ścieżki z tokenem", () => {
+  it("stałe w kodzie: next.config.ts z katalogu repo skryptu, sześć ścieżek z tokenem", () => {
     expect(SOURCE).toContain('REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"\n');
     expect(SOURCE).toContain('NEXT_CONFIG="${REPO_ROOT}/next.config.ts"\n');
     expect(SOURCE).toContain(
-      'NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email" "/w/:token")\n',
+      'NO_REFERRER_SOURCES=("/reset-password" "/api/auth/reset-password/:token" "/api/auth/verify-email" "/w/:token" "/wypisz/:token" "/potwierdz/:token")\n',
     );
     // Sprawdzenie przed pierwszym odczytem gcloud, w obu trybach.
     const main = CODE.slice(CODE.lastIndexOf('if [[ "$APPLY" == 1 ]]; then\n  echo "mode: APPLY'));
@@ -847,8 +888,10 @@ describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts"
 
   const BEFORE = NEXT_OK.replace(CATCH_ALL, "").replace("    ];\n", `${CATCH_ALL}    ];\n`);
   it.each([
-    ["brak pliku next.config.ts", null, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token"],
+    ["brak pliku next.config.ts", null, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token /wypisz/:token /potwierdz/:token"],
     ["brak wpisu /w/:token", NEXT_OK.replace(W_LINE, ""), "/w/:token"],
+    ["brak wpisu /wypisz/:token", NEXT_OK.replace(W_LINE.replace("/w/", "/wypisz/"), ""), "/wypisz/:token"],
+    ["brak wpisu /potwierdz/:token", NEXT_OK.replace(W_LINE.replace("/w/", "/potwierdz/"), ""), "/potwierdz/:token"],
     ["brak wpisu /api/auth/verify-email", NEXT_OK.replace(VERIFY_LINE, ""), "/api/auth/verify-email"],
     ["wpis zakomentowany", NEXT_OK.replace(VERIFY_LINE, `// ${VERIFY_LINE}`), "/api/auth/verify-email"],
     [
@@ -861,11 +904,11 @@ describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts"
       NEXT_OK.replace(VERIFY_LINE, VERIFY_LINE.replace('key: "Referrer-Policy"', 'key: "X-Other"')),
       "/api/auth/verify-email",
     ],
-    ["wpisy przed \"/(.*)\" (ostatni wygrywa)", BEFORE, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token"],
+    ["wpisy przed \"/(.*)\" (ostatni wygrywa)", BEFORE, "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token /wypisz/:token /potwierdz/:token"],
     [
       "dzisiejszy kształt: tylko strict-origin-when-cross-origin na \"/(.*)\"",
       `${NEXT_OK.slice(0, NEXT_OK.indexOf(CATCH_ALL) + CATCH_ALL.length)}    ];\n  },\n};\n`,
-      "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token",
+      "/reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token /wypisz/:token /potwierdz/:token",
     ],
   ])("%s → --apply: kod 2 przed pierwszym gcloud; dry-run: kod 0 z informacją", (name, cfg, missing) => {
     if (cfg !== null) expect(cfg, "wariant musi różnić się od NEXT_OK").not.toBe(NEXT_OK);
@@ -885,7 +928,7 @@ describe("P8: --apply odmawia bez Referrer-Policy: no-referrer w next.config.ts"
   // cofnięcie któregokolwiek wpisu ma zaczerwienić CI, a nie dopiero zatrzymać
   // --apply przy uruchomieniu.
   it("skrypt w repo: next.config.ts repo przechodzi sprawdzenie („referrer-policy: ok”), --apply kod 0", () => {
-    const ok = `referrer-policy: ok (next.config.ts sets no-referrer for /reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token)\n`;
+    const ok = `referrer-policy: ok (next.config.ts sets no-referrer for /reset-password /api/auth/reset-password/:token /api/auth/verify-email /w/:token /wypisz/:token /potwierdz/:token)\n`;
     const a = lg(APPLY, { script: SCRIPT });
     expect(a.status, a.stderr).toBe(0);
     expect(a.stdout).toContain(ok);

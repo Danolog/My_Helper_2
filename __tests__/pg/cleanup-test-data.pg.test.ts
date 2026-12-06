@@ -296,6 +296,8 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
     source: "rezerwacja",
     contentVersion: "okienka.zgoda.v1",
     unsubscribeToken: randomBytes(32).toString("base64url"),
+    // 0027: zgoda z kanałem wymaga skrótu kontaktu (wyzwalacz); kształt jak CHECK client_consents_contact_hash_format.
+    contactHash: randomBytes(32).toString("base64url"),
   });
   // Źródło rejestracji, zdarzenie kreatora i zgoda właściciela na e-maile (0026).
   await db.insert(schema.salonSignupSources).values({ salonId, ref: `it-cleanup-${k}` });

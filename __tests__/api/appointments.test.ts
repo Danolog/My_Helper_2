@@ -77,6 +77,13 @@ vi.mock("@/lib/consents/registry", () => ({
   recordBookingSlotOffersConsent: (...a: unknown[]) => consentSpy.record(...a),
   revokeConsentConfirmTokens: (...a: unknown[]) => consentSpy.revoke(...a),
 }));
+// Klauzula salonu (W3): odczyt z settingsJson sprawdza salon-privacy-notice.test.ts; tu domyślnie salon ją ma.
+const noticeSpy = vi.hoisted(() => ({
+  read: vi.fn(async (_salonId: string): Promise<string | null> => "https://salon.example/klauzula"),
+}));
+vi.mock("@/lib/server/salon-privacy-notice", () => ({
+  readSalonPrivacyNoticeUrl: (id: string) => noticeSpy.read(id),
+}));
 
 // Dopasowanie karty z blokadą sprawdza online-booking-block.test.ts; tu tylko
 // miejsce wywołania w trasie (domyślnie: brak blokady).
@@ -4482,6 +4489,29 @@ describe("POST /api/appointments — zgoda na wiadomości o wolnych terminach", 
     const res = await bookAsGuest({ slotOffersConsent: true });
     expect(res.status).toBe(201);
     expect(consentSpy.record).not.toHaveBeenCalled();
+  });
+
+  it("salon bez klauzuli o danych (W3) → 201, bez zapisu zgody; odczyt z salonu rezerwacji", async () => {
+    noticeSpy.read.mockResolvedValueOnce(null);
+    arrangeInsert();
+    const res = await bookAsGuest({ slotOffersConsent: true });
+    expect(res.status).toBe(201);
+    expect(noticeSpy.read).toHaveBeenCalledWith(TEST_IDS.SALON_UUID);
+    expect(consentSpy.record).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu klauzuli → 201, rezerwacja zostaje, zgody nie ma", async () => {
+    noticeSpy.read.mockRejectedValueOnce(new Error("db down"));
+    arrangeInsert();
+    const res = await bookAsGuest({ slotOffersConsent: true });
+    expect(res.status).toBe(201);
+    expect(consentSpy.record).not.toHaveBeenCalled();
+  });
+
+  it("bez zaznaczenia pola → klauzula nie jest czytana", async () => {
+    arrangeInsert();
+    expect((await bookAsGuest({})).status).toBe(201);
+    expect(noticeSpy.read).not.toHaveBeenCalled();
   });
 
   it("pole nie-boolean (\"true\") → 400, bez rezerwacji i bez zgody", async () => {

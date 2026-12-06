@@ -31,6 +31,7 @@ import { appointments, clients, employees, salons, services, timeBlocks, promoCo
 // gość bez sesji) przez forSalon(salonId z żądania) — kontekst RLS salonu,
 // jawne eq(salonId) w każdym warunku i jawne listy kolumn w raw().
 import { forSalon } from "@/lib/server/repository";
+import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
 import { issueBookingVisitLinkInTx, logVisitLinkEvent, type BookingVisitLink } from "@/lib/visit-link";
 import { getOptionalSession } from "@/lib/session";
 import { recordFirstOnlineBooking } from "@/lib/server/onboarding-signup";
@@ -683,7 +684,18 @@ export async function POST(request: Request) {
     let pendingConsentConfirm: { consentId: string; url: string | null } | null = null;
     if (newAppointment && !isStaff && slotOffersConsent === true && isConsentRegistryOn()) {
       const contact = bookingConsentContact(session?.user ?? null, guestName, guestPhone);
-      if (contact) {
+      // Bez informacji salonu o danych pole zgody się nie pokazuje (W3), więc i zapisu nie ma:
+      // treść okienka.zgoda.v1 zawiera odnośnik do klauzuli salonu. Żądanie z polem mimo to
+      // (stara strona, ręczne żądanie) nie zostawia w rejestrze wersji v1 bez tej treści.
+      const noticeUrl = contact
+        ? await readSalonPrivacyNoticeUrl(salonId).catch((noticeError: unknown) => {
+            logger.warn("[Appointments API] Salon privacy notice read failed", { salonId, ...toErrorIdentity(noticeError) });
+            return null;
+          })
+        : null;
+      if (contact && !noticeUrl) {
+        logger.info("[Appointments API] Slot offers consent skipped: salon has no privacy notice", { salonId });
+      } else if (contact) {
         try {
           const consent = await recordBookingSlotOffersConsent(salonId, contact, newAppointment.id);
           pendingConsentConfirm = consent.smsConfirm
