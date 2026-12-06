@@ -106,6 +106,10 @@ describe("G-C5: scheduler.sh ↔ trasy", () => {
     for (const j of frozen) expect(j.state, `${j.name} (${frozenModuleForApiPath(j.path)})`).toBe("PAUSED");
   });
 
+  it("mh-sms-reminders jest PAUSED (dług E-2: cron nie czyta smsMode; dostawca JustSend)", () => {
+    expect(JOBS.find((j) => j.name === "mh-sms-reminders")?.state).toBe("PAUSED");
+  });
+
   it("strefa Europe/Warsaw i metoda GET", () => {
     expect(SCRIPT).toMatch(/^TIME_ZONE="Europe\/Warsaw"$/m);
     expect(SCRIPT).toContain("--http-method=GET");
