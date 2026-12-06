@@ -53,11 +53,11 @@ const SECRET = "test-cron-secret";
 const URL_ = "http://localhost/api/reminders/appointment";
 const mockFetch = vi.fn();
 
-function row(id: string, clientPhone: string) {
+function row(id: string, clientPhone: string, salonId = "00000000-0000-4000-8000-000000000001") {
   return {
     appointmentId: id,
     startTime: new Date(Date.now() + 6 * 3600_000),
-    salonId: "00000000-0000-4000-8000-000000000001",
+    salonId,
     clientId: `client-${id}`,
     clientFirstName: "Jan",
     clientLastName: "Kowalski",
@@ -142,5 +142,22 @@ describe("POST /api/reminders/appointment — bramka SMS_PROVIDER_ENABLED", () =
     expect(body.data).toMatchObject({ processed: 1, sent: 0, skipped: 1 });
     expect(mockFetch).not.toHaveBeenCalled();
     expect(markSent).toHaveBeenCalledWith(["appt-test"]);
+  });
+});
+
+describe("POST /api/reminders/appointment — salon zablokowany (SMS_BLOCKED_SALON_IDS)", () => {
+  const BLOCKED = "00000000-0000-4000-8000-0000000000aa";
+
+  it("zablokowany salon: bez SMS i bez oznaczenia; inny salon w tym samym przebiegu wysłany i oznaczony", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    vi.stubEnv("SMS_BLOCKED_SALON_IDS", BLOCKED);
+    dueRows.current = [row("appt-blocked", "+48512345678", BLOCKED), row("appt-1", "+48512345679")];
+
+    const { status, body } = await runCron();
+
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ processed: 2, sent: 1, skipped: 1, failed: 0 });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(markSent).toHaveBeenCalledWith(["appt-1"]);
   });
 });
