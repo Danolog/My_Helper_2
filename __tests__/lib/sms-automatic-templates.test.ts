@@ -464,6 +464,23 @@ function containsPhoneNumber(message: string): boolean {
   return NINE_DIGITS.test(message.replace(/[\s()+-]/g, ""));
 }
 
+/**
+ * Nazwa salonu to tekst właściciela (do 40 znaków) — może zawierać numer
+ * telefonu. Każdy zestaw: nazwa z numerem w innym zapisie.
+ */
+const PHONE_IN_SALON_NAME: Record<string, TemplateData> = {
+  "nazwa z +48 i spacjami": { ...REALISTIC, salonName: "Studio Ewa tel +48 600 700 800" },
+  "nazwa z myślnikami": { ...REALISTIC, salonName: "Studio Ewa 600-700-800" },
+  "nazwa z kropkami i nawiasem": { ...REALISTIC, salonName: "Ewa (91) 123.45.67" },
+  "nazwa z ciągiem cyfr": { ...REALISTIC, salonName: "Studio Ewa 600700800" },
+};
+
+const PHONE_NAME_CASES = Object.entries(AUTOMATIC_TEMPLATES).flatMap(([name, template]) =>
+  Object.keys(template.variants).flatMap((variant) =>
+    Object.keys(PHONE_IN_SALON_NAME).map((dataset) => [name, variant, dataset] as const)
+  )
+);
+
 describe("szablony automatyczne: bez numeru telefonu w treści", () => {
   it.each(CASES)("%s / %s (dane %s)", async (name, variant, dataset) => {
     const data = DATASETS[dataset];
@@ -473,6 +490,30 @@ describe("szablony automatyczne: bez numeru telefonu w treści", () => {
     const digits = message.replace(/\D/g, "");
     expect(digits).not.toContain(data.salonPhone.replace(/\D/g, "").slice(-9));
     expect(digits).not.toContain(data.blikPhone.replace(/\D/g, "").slice(-9));
+  });
+
+  it.each(PHONE_NAME_CASES)("%s / %s (%s): nazwa salonu pominięta", async (name, variant, dataset) => {
+    const data = PHONE_IN_SALON_NAME[dataset]!;
+    const message = await AUTOMATIC_TEMPLATES[name]!.variants[variant]!(data);
+
+    expect(containsPhoneNumber(message), message).toBe(false);
+    expect(message.replace(/\D/g, "")).not.toContain(data.salonName.replace(/\D/g, "").slice(-7));
+    expect(message).not.toContain("Studio Ewa");
+  });
+
+  it("krótka liczba w nazwie („Studio 24”) zostaje w treści (kontrola, że filtr nie wycina zwykłych nazw)", async () => {
+    expect(sms.salonNameForSms("Studio 24")).toBe("Studio 24");
+    expect(sms.salonNameForSms("Salon 12345678")).toBe("Salon 12345678");
+
+    let withSalonName = 0;
+    for (const template of Object.values(AUTOMATIC_TEMPLATES)) {
+      for (const build of Object.values(template.variants)) {
+        if (!(await build(REALISTIC)).includes(REALISTIC.salonName)) continue;
+        withSalonName++;
+        expect(await build({ ...REALISTIC, salonName: "Studio 24" })).toContain("Studio 24");
+      }
+    }
+    expect(withSalonName).toBeGreaterThan(0);
   });
 
   it.each([

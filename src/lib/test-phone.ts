@@ -1,6 +1,6 @@
 /**
  * Numery testowe (E2E, seed, salon demo, ręczne testy). SMS na nie nigdy nie
- * wychodzi — `sendSms` blokuje je przed dostawcą, także z ustawionym SMSAPI_TOKEN.
+ * wychodzi — `sendSms` blokuje je przed dostawcą, także z ustawionym kluczem dostawcy (JUSTSEND_APP_KEY, SMSAPI_TOKEN).
  *
  * +48 000 … — numer krajowy zaczynający się od 0 nie jest przydzielany
  * abonentom w PL, więc nawet bez blokady nie trafi do realnej osoby

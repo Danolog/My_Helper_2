@@ -318,7 +318,7 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * Send an SMS message.
  *
  * Without SMS_PROVIDER_ENABLED="1" nothing is sent or simulated (also with
- * SMSAPI_TOKEN set): no row in the notifications table, result
+ * JUSTSEND_APP_KEY or SMSAPI_TOKEN set): no row in the notifications table, result
  * `success: false` with `skipped: "provider_disabled"`. Checked right after
  * the demo salon, before the phone number, so a disabled provider never leaves
  * "failed" rows either.
@@ -329,10 +329,10 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * Otherwise, when `SMSAPI_TOKEN` is configured, the message is sent through
  * the SMSAPI.pl REST API (sender name taken from `SMSAPI_SENDER`, default "Info").
  *
- * Without a token outside hosting (local development, tests, CI), the message
+ * Without JUSTSEND_APP_KEY and SMSAPI_TOKEN outside hosting (local development, tests, CI), the message
  * is only logged (simulation) and saved as "sent".
  *
- * Without a token on hosting (Vercel, Cloud Run) nothing is sent or simulated:
+ * Without JUSTSEND_APP_KEY and SMSAPI_TOKEN on hosting (Vercel, Cloud Run) nothing is sent or simulated:
  * the error is logged, no row is written to the notifications table and the
  * result is `success: false` with SMS_PROVIDER_UNAVAILABLE_ERROR (no `skipped`
  * field, so callers do not treat the message as handled).
@@ -407,7 +407,7 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     } else {
       // Simulation mode - log instead of sending (no SMS provider configured).
       // Audyt bezpieczeństwa: numer zamaskowany, bez treści (imię, usługa, termin = PII).
-      logger.info("SMS notification (simulated - no SMSAPI_TOKEN)", {
+      logger.info("SMS notification (simulated - no JUSTSEND_APP_KEY or SMSAPI_TOKEN)", {
         to: maskPhoneNumber(normalizedTo),
         salonId: msg.salonId,
         messageLength: msg.message.length,

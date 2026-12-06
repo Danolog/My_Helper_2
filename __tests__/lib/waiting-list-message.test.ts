@@ -489,9 +489,10 @@ describe("data i godzina w nazwie (najwyżej trzy człony liczbowe)", () => {
     expect(body).toBe(`Salon Uroda: ${DATED}, 15 lipca o 10:30. Dotknij, aby przyjąć lub odrzucić.`);
   });
 
-  it("nazwa salonu z datą i godziną → zachowana w SMS i push", () => {
+  it("nazwa salonu z datą i godziną → pominięta w SMS (po usunięciu kropek i spacji 12 cyfr, jak numer telefonu), zachowana w push", () => {
     const sms = buildWaitingListSms({ salonName: DATED, startTime: SUMMER });
-    expect(sms.startsWith(`Zwolnil sie termin w salonie "${DATED}": 15 lipca o 10:30.`)).toBe(true);
+    expect(sms.startsWith("Zwolnil sie termin: 15 lipca o 10:30.")).toBe(true);
+    expect(sms).not.toContain("Promocja");
 
     const { body } = buildWaitingListPush({ salonName: DATED, startTime: SUMMER });
     expect(body).toBe(`${DATED}: 15 lipca o 10:30. Dotknij, aby przyjąć lub odrzucić.`);
