@@ -176,6 +176,8 @@ const FACTORIES: Record<string, Factory> = {
     source: "rezerwacja",
     content_version: "okienka.zgoda.v1",
     unsubscribe_token: (randomUUID() + randomUUID()).replace(/-/g, "").slice(0, 43),
+    // 0027: zgoda z kanałem wymaga skrótu kontaktu (wyzwalacz); kształt jak CHECK client_consents_contact_hash_format.
+    contact_hash: "h".repeat(43),
   })),
   // Źródło rejestracji (0026): klucz główny to salon_id (jeden wiersz na salon), wartość ze wzoru CHECK.
   salon_signup_sources: {

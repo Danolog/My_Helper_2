@@ -48,6 +48,7 @@ const {
   generateUnsubscribeToken,
   grantConsentsInTx,
   isConsentActive,
+  isConsentSendableToCard,
   listClientConsents,
   recordBookingSlotOffersConsent,
   revokeConsentConfirmTokens,
@@ -56,10 +57,13 @@ const {
 } = await import("@/lib/consents/registry");
 const { clientConsentStatus } = await import("@/lib/consents/constants");
 const { hashConfirmToken } = await import("@/lib/consents/confirm-token");
+const { consentContactHash } = await import("@/lib/consents/contact");
 
 const SALON = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CLIENT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const TOKEN = "A".repeat(43);
+/** Kontakt zgody (0027): numer i adres z chwili zgody. */
+const CONTACT = { phone: "+48600100200", email: "anna@example.invalid" };
 
 function recordingTx(): DbTx {
   return drizzle(async (sql: string, params: unknown[]) => {
@@ -99,6 +103,7 @@ describe("grantConsentsInTx", () => {
       recordedBy: null,
       contentVersion: "okienka.zgoda.v1",
       confirmed: false,
+      contact: CONTACT,
       appointmentId: "appt-1",
     });
     const [insert] = inserts();
@@ -107,8 +112,12 @@ describe("grantConsentsInTx", () => {
     expect(insert?.sql).toContain("now()");
     expect(insert?.params.some((p) => p instanceof Date)).toBe(false);
     expect(insert?.params).toEqual(expect.arrayContaining([SALON, CLIENT, "okienka", "sms", "email", "rezerwacja", "appt-1"]));
-    // 2 wiersze × (token wypisania + token potwierdzenia), wszystkie różne.
-    const tokens = insert!.params.filter((p) => typeof p === "string" && /^[A-Za-z0-9_-]{43}$/.test(p));
+    // 2 wiersze × (token wypisania + token potwierdzenia), wszystkie różne; skróty kontaktu (0027) osobno.
+    const contactHashes = [consentContactHash("sms", CONTACT.phone), consentContactHash("email", CONTACT.email)];
+    expect(insert!.params).toEqual(expect.arrayContaining(contactHashes));
+    const tokens = insert!.params.filter(
+      (p) => typeof p === "string" && /^[A-Za-z0-9_-]{43}$/.test(p) && !contactHashes.includes(p)
+    );
     expect(new Set(tokens).size).toBe(4);
   });
 
@@ -122,6 +131,7 @@ describe("grantConsentsInTx", () => {
       recordedBy: null,
       contentVersion: "okienka.zgoda.v1",
       confirmed: false,
+      contact: CONTACT,
     });
     const [insert] = inserts();
     expect(result.rows).toHaveLength(2);
@@ -142,11 +152,15 @@ describe("grantConsentsInTx", () => {
       recordedBy: "user-1",
       contentVersion: "okienka.zgoda.v1",
       confirmed: true,
+      contact: CONTACT,
     });
     const [insert] = inserts();
     expect(insert!.sql.match(/now\(\)/g)).toHaveLength(2);
-    const tokens = insert!.params.filter((p) => typeof p === "string" && /^[A-Za-z0-9_-]{43}$/.test(p));
+    // Token wypisania + skrót numeru (0027); tokenu potwierdzenia brak.
+    const smsHash = consentContactHash("sms", CONTACT.phone);
+    const tokens = insert!.params.filter((p) => typeof p === "string" && /^[A-Za-z0-9_-]{43}$/.test(p) && p !== smsHash);
     expect(tokens).toHaveLength(1);
+    expect(insert!.params).toContain(smsHash);
   });
 
   it("cel bez kanału: jeden wiersz z channel NULL", async () => {
@@ -158,6 +172,7 @@ describe("grantConsentsInTx", () => {
       recordedBy: "user-1",
       contentVersion: "zdjecie.galeria.v1",
       confirmed: true,
+      contact: CONTACT,
     });
     expect(inserts()).toHaveLength(1);
     expect(inserts()[0]!.params).toEqual(expect.arrayContaining(["publikacja_zdjecia", "user-1"]));
@@ -174,6 +189,7 @@ describe("grantConsentsInTx", () => {
         clientId: CLIENT,
         contentVersion: "okienka.zgoda.v1",
         confirmed: true,
+        contact: CONTACT,
         ...input,
         channels: [...input.channels],
       })
@@ -191,8 +207,62 @@ describe("grantConsentsInTx", () => {
         recordedBy: "u",
         contentVersion: "okienka.zgoda.v1",
         confirmed: false,
+        contact: CONTACT,
       })
     ).rejects.toThrow();
+    expect(h.captured).toEqual([]);
+  });
+it("skrót kontaktu z chwili zgody: SMS z numeru (E.164), e-mail małymi literami; bez jawnego kontaktu w INSERT", async () => {
+    await grantConsentsInTx(recordingTx(), SALON, {
+      clientId: CLIENT,
+      purpose: "okienka",
+      channels: ["sms", "email"],
+      source: "personel",
+      recordedBy: "user-1",
+      contentVersion: "okienka.personel.v1",
+      confirmed: true,
+      contact: { phone: "600 100 200", email: " Anna@Example.INVALID " },
+    });
+    const [insert] = inserts();
+    expect(insert!.sql).toContain('"contact_hash"');
+    expect(insert!.params).toEqual(
+      expect.arrayContaining([consentContactHash("sms", "+48600100200"), consentContactHash("email", "anna@example.invalid")])
+    );
+    expect(insert!.params.some((p) => typeof p === "string" && /600|anna/i.test(p))).toBe(false);
+  });
+
+  it("cel bez kanału: contact_hash NULL także przy kontakcie na karcie", async () => {
+    await grantConsentsInTx(recordingTx(), SALON, {
+      clientId: CLIENT,
+      purpose: "publikacja_zdjecia",
+      channels: [],
+      source: "personel",
+      recordedBy: "user-1",
+      contentVersion: "zdjecie.galeria.v1",
+      confirmed: true,
+      contact: CONTACT,
+    });
+    expect(inserts()[0]!.params).not.toContain(consentContactHash("sms", CONTACT.phone));
+  });
+
+  it.each([
+    ["sms bez numeru", ["sms"], { phone: null, email: "a@example.invalid" }],
+    ["sms z numerem nie do rozpoznania", ["sms"], { phone: "12-34", email: null }],
+    ["email bez adresu", ["email"], { phone: "+48600100200", email: "  " }],
+    ["drugi kanał bez kontaktu", ["sms", "email"], { phone: "+48600100200", email: null }],
+  ] as const)("%s → błąd przed zapytaniem", async (_label, channels, contact) => {
+    await expect(
+      grantConsentsInTx(recordingTx(), SALON, {
+        clientId: CLIENT,
+        purpose: "okienka",
+        channels: [...channels],
+        source: "personel",
+        recordedBy: "u",
+        contentVersion: "okienka.personel.v1",
+        confirmed: true,
+        contact,
+      })
+    ).rejects.toThrow(/brak poprawnego kontaktu/);
     expect(h.captured).toEqual([]);
   });
 });
@@ -448,6 +518,8 @@ describe("recordBookingSlotOffersConsent", () => {
     const cardInsert = h.captured.find((q) => q.sql.startsWith('insert into "clients"'));
     expect(cardInsert?.params).toEqual(expect.arrayContaining([SALON, "Jan", "Maria Kowalski", "+48600100200"]));
     expect(inserts()[0]!.params).toEqual(expect.arrayContaining(["new-card", "okienka.zgoda.v1", "rezerwacja", "appt-1"]));
+    // Skrót numeru z formularza (0027), nie z karty.
+    expect(inserts()[0]!.params).toContain(consentContactHash("sms", "+48600100200"));
     // Jeden now() (granted_at); confirmed_at NULL.
     expect(inserts()[0]!.sql.match(/now\(\)/g)).toHaveLength(1);
     expect(h.salons).toEqual([SALON]);
@@ -485,5 +557,34 @@ describe("recordBookingSlotOffersConsent", () => {
       smsConfirm: null,
     });
     expect(inserts()[0]!.sql.match(/now\(\)/g)).toHaveLength(2);
+    // Skrót zweryfikowanego e-maila konta (0027).
+    expect(inserts()[0]!.params).toContain(consentContactHash("email", "anna@example.invalid"));
+  });
+});
+
+describe("isConsentSendableToCard", () => {
+  const SMS_HASH = consentContactHash("sms", "+48600100200");
+
+  it("aktywna zgoda na numer, który karta ma teraz (inna postać zapisu) → true; zapytania z warunkiem salonu", async () => {
+    h.rows.push([/^select "phone", "email" from "clients"/, [["600-100-200", null]]]);
+    h.rows.push([/^select "channel", "contact_hash" from "client_consents"/, [["sms", SMS_HASH]]]);
+    expect(await isConsentSendableToCard(SALON, CLIENT, "okienka", "sms")).toBe(true);
+    const consentSelect = h.captured.find((q) => q.sql.startsWith('select "channel", "contact_hash"'));
+    expect(consentSelect!.sql).toContain('"client_consents"."salon_id" = $1');
+    expect(consentSelect!.sql).toContain('"client_consents"."confirmed_at" is not null');
+    expect(consentSelect!.sql).toContain('"client_consents"."withdrawn_at" is null');
+    expect(h.salons).toEqual([SALON]);
+  });
+
+  it.each([
+    ["numer na karcie zmieniony po zgodzie", [["+48600100201", null]], [["sms", SMS_HASH]]],
+    ["wiersz bez skrótu (sprzed 0027)", [["+48600100200", null]], [["sms", null]]],
+    ["brak aktywnej zgody", [["+48600100200", null]], []],
+    ["karta bez numeru", [[null, "anna@example.invalid"]], [["sms", SMS_HASH]]],
+    ["brak karty w salonie", [], [["sms", SMS_HASH]]],
+  ] as const)("%s → false", async (_label, cardRows, consentRows) => {
+    h.rows.push([/^select "phone", "email" from "clients"/, cardRows.map((r) => [...r])]);
+    h.rows.push([/^select "channel", "contact_hash" from "client_consents"/, consentRows.map((r) => [...r])]);
+    expect(await isConsentSendableToCard(SALON, CLIENT, "okienka", "sms")).toBe(false);
   });
 });

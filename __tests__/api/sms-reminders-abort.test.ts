@@ -76,11 +76,11 @@ function cronRequest() {
 }
 
 /** Wizyta `appt-<n>` z numerem 51200000<n> (albo podanym). */
-function row(n: number, phone: string | null = `+4851200000${n}`) {
+function row(n: number, phone: string | null = `+4851200000${n}`, salonId = SALON_ID) {
   return {
     appointmentId: `appt-${n}`,
     appointmentStartTime: new Date(Date.now() + 3600_000),
-    salonId: SALON_ID,
+    salonId,
     salonName: "Salon",
     clientId: `client-${n}`,
     clientFirstName: "Zofia",
@@ -283,5 +283,28 @@ describe("POST /api/cron/sms-reminders — przerwanie partii przy awarii dostawc
 
     expect(body.data).toMatchObject({ processed: 2, sent: 1, failed: 1, aborted: true, notAttempted: 0 });
     expect(claimedIds()).toEqual(["appt-1", "appt-2"]);
+  });
+});
+
+describe("POST /api/cron/sms-reminders — salon zablokowany (SMS_BLOCKED_SALON_IDS)", () => {
+  const BLOCKED = "00000000-0000-4000-8000-0000000000aa";
+
+  it("mieszana partia: wizyty zablokowanego salonu pominięte bez oznaczenia, reszta wysłana, partia nie przerwana", async () => {
+    vi.stubEnv("SMS_BLOCKED_SALON_IDS", ` ${BLOCKED.toUpperCase()} `);
+    h.rows = [row(1, undefined, BLOCKED), row(2), row(3, undefined, BLOCKED), row(4)];
+    mockFetch.mockResolvedValue(response(200, { id: "m-1" }));
+
+    const { status, body } = await parseResponse<Body>(await POST(cronRequest()));
+
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ processed: 4, sent: 2, skipped: 2, failed: 0, aborted: false });
+    expect(claimedIds()).toEqual(["appt-2", "appt-4"]);
+    expect(sentTo()).toEqual(["48512000002", "48512000004"]);
+    expect(byId(body, "appt-1")).toEqual({ appointmentId: "appt-1", success: false, skipped: true });
+    expect(byId(body, "appt-3")).toEqual({ appointmentId: "appt-3", success: false, skipped: true });
+    expect(h.insertValues).toHaveBeenCalledTimes(2);
+    const logged = JSON.stringify(vi.mocked(logger.info).mock.calls);
+    expect(logged).toContain("salon_blocked");
+    expect(logged).not.toContain("512000001");
   });
 });

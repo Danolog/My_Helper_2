@@ -2378,6 +2378,37 @@ Przy wycofaniu LB (10a) `monitoring.sh --undo --apply` idzie **przed**
 `lb.sh --teardown`: teardown usuwa kanał, a API nie usunie kanału, którego
 używają polityki tego skryptu.
 
+## 10d. SMS — nadużycie salonu albo skarga lub blokada konta JustSend
+
+Konto JustSend jest jedno dla wszystkich salonów: salon, który łamie regulamin
+dostawcy, naraża na blokadę konta wszystkie salony. Wyłącznik działa bez
+migracji bazy — przez zmienną usługi i nowe wdrożenie.
+
+**Jeden salon (albo kilka).** Identyfikator salonu (`salons.id`, UUID) odczytać
+rolą tylko do odczytu (sekcja 9b), z panelu administracyjnego albo ze
+zgłoszenia. Potem, w terminalu właściciela albo sesji głównej:
+
+```bash
+E=production-gcp
+gh variable set SMS_BLOCKED_SALON_IDS --env $E --body "<SALON_ID>"
+```
+
+Kilka salonów: `--body "<SALON_ID_1>,<SALON_ID_2>"` (cała lista naraz — wartość
+zastępuje poprzednią). Zdjęcie blokady:
+`gh variable delete SMS_BLOCKED_SALON_IDS --env $E` i wdrożenie.
+
+Zmiana działa od nowej rewizji: wdrożenie przez `deploy-cloud-run.yml` z
+`run_migrations=false` (sekcja 7; uruchamia sesja główna). Skutek: `sendSms`
+nie woła dostawcy dla tego salonu (wynik jak przy wyłączonym dostawcy,
+`provider_disabled`), przypomnienia nie są oznaczane jako wysłane, salon nadal
+może wysyłać z telefonu (tryb `phone`); cron przypomnień 1 h pomija wizyty
+salonu i idzie dalej. Sprawdzenie w logach: `SMS skipped: salon blocked` z
+`salonId`. Ostrzeżenie `SMS_BLOCKED_SALON_IDS: niepoprawne wpisy pominięte`
+oznacza literówkę w wartości — poprawić i wdrożyć ponownie.
+
+**Wszystkie salony** (blokada konta, skarga bez wskazania salonu): ten sam tryb
+z `gh variable set SMS_PROVIDER_ENABLED --env $E --body 0` i wdrożeniem.
+
 ## 11. Punkty otwarte
 
 - `wif`: warunek ostateczny (sekcja 3.8); wykonanie czeka na bramkę (hook

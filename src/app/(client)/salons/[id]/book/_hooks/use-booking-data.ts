@@ -935,7 +935,7 @@ export function useBookingData(): UseBookingDataReturn {
         // Źródło rezerwacji z adresu (`?zrodlo=`), czytane w chwili wysłania —
         // nic nie jest zapisywane w przeglądarce. Spoza listy: pole pominięte.
         ...withSourceFromLocation(),
-        ...(slotOffersConsent && salon?.consentRegistryOn ? { slotOffersConsent: true } : {}),
+        ...(slotOffersConsent && salon?.consentRegistryOn && salon.slotOffersNoticeUrl ? { slotOffersConsent: true } : {}),
         ...(!session
           ? {
               guestName: guestName.trim(),

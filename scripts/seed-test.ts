@@ -243,6 +243,9 @@ async function seed() {
       invoices: true,
       reportsAdvanced: true,
     },
+    // Klauzula salonu przy polu zgody na wiadomości o wolnych terminach (W3; bez niej pola nie ma).
+    // Adres fikcyjny w domenie zastrzeżonej (RFC 2606) — E2E sprawdza tylko odnośnik.
+    privacyNoticeUrl: "https://beautystudio.example/informacja-o-danych",
     deposits: {
       blikPhone: "+48000600704",
       blikConsentAt: "2026-11-21T00:00:00.000Z",

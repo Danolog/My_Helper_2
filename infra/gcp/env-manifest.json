@@ -182,7 +182,7 @@
     "CONSENT_REGISTRY": {
       "class": "var",
       "required": false,
-      "note": "Rejestr zgód klienta (lib/features.isConsentRegistryOn): pole „Chcę dostawać wiadomości o wolnych terminach” przy rezerwacji online i sekcja „Zgody” w karcie klienta. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = pole i sekcja niewidoczne, /api/clients/[id]/consent-registry odpowiada 404. Wypisanie /wypisz/<token> działa zawsze. Włączenie po migracji 0025 (vars, potem wdrożenie)."
+      "note": "Rejestr zgód klienta (lib/features.isConsentRegistryOn): pole „Chcę dostawać wiadomości o wolnych terminach” przy rezerwacji online i sekcja „Zgody” w karcie klienta. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = pole i sekcja niewidoczne, /api/clients/[id]/consent-registry odpowiada 404. Wypisanie /wypisz/<token> działa zawsze. Pole przy rezerwacji widać tylko w salonie z adresem klauzuli (settingsJson.privacyNoticeUrl, https). Włączenie po migracjach 0025 i 0027 oraz po filtrze logów z infra/gcp/logging.sh zastosowanym według docs/runbook-krok-d.md, sekcja 10b (z aktualnego main: najpierw dry-run, potem --apply), potem vars i wdrożenie."
     },
     "ONBOARDING_WIZARD": {
       "class": "var",
@@ -216,6 +216,11 @@
       "class": "var",
       "required": false,
       "note": "Próg alarmu niskiego salda konta JustSend w punktach (lib/sms-balance.smsBalanceAlertThreshold, trasa /api/cron/sms-balance). Liczba nieujemna; brak, pusta albo zła wartość = 9000 (ok. 1000 SMS PRO po 9 punktów). Poniżej progu log \"SMS provider balance low\" i alert myhelper-sms-balance-alert."
+    },
+    "SMS_BLOCKED_SALON_IDS": {
+      "class": "var",
+      "required": false,
+      "note": "Wyłącznik operatora: UUID salonów rozdzielone przecinkami (spacje ignorowane, pusta = nikt), dla których sendSms nie woła dostawcy (wynik jak przy wyłączonym dostawcy: provider_disabled, przypomnienia nieoznaczane, tryb phone działa). Konto JustSend jest jedno dla wszystkich salonów. Niepoprawne wpisy pomijane z ostrzeżeniem w logu (liczba, bez wartości). lib/sms-salon-block."
     },
     "SMS_PROVIDER_ENABLED": {
       "class": "var",

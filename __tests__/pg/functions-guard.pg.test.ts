@@ -58,7 +58,7 @@ type FunctionException = ExceptionEntry;
 const FUNCTION_EXCEPTIONS: FunctionException[] = [
   {
     name: "public.client_consents_guard_update()",
-    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025), SECURITY INVOKER, bez EXECUTE dla PUBLIC, tylko odrzuca zmianę i niczego nie zapisuje.",
+    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 722,
   },

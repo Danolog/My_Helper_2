@@ -3,6 +3,7 @@ import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 // #193 P5a-2: trasa systemowa (requireCronSecret, cross-salon) — wyjścia z rejestru system/
 import { claimCronReminder, findDueSmsReminders, getPendingCronReminders } from "@/lib/server/system";
+import { isSmsSalonBlocked } from "@/lib/sms-salon-block";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
   type SmsBatchStop,
@@ -54,6 +55,10 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * 30.11) odpowiada 200 z `providerDisabled: true` zaraz po sprawdzeniu sekretu,
  * przed wyborem i oznaczeniem wizyt — to stan zamierzony, nie awaria (bez
  * alertu w logu).
+ *
+ * Wizyta salonu z SMS_BLOCKED_SALON_IDS (wyłącznik operatora) jest pomijana
+ * przed oznaczeniem: `skipped: true`, bez wysyłki i bez oznaczenia, partia idzie
+ * dalej (to nie awaria dostawcy).
  *
  * Na hostingu z włączonym dostawcą, ale bez klucza dostawcy (ani
  * JUSTSEND_APP_KEY, ani SMSAPI_TOKEN) odpowiada 503 zaraz
@@ -124,6 +129,18 @@ export async function POST(request: Request) {
       // kolejnego przebiegu.
       if (stopReason !== null) {
         results.push({ appointmentId: appt.appointmentId, success: false, error: "not_attempted" });
+        continue;
+      }
+
+      // Salon zablokowany przez operatora: bez oznaczenia (jak przy wyłączonym
+      // dostawcy) i bez wysyłki; partia idzie dalej.
+      if (isSmsSalonBlocked(appt.salonId)) {
+        logger.info("SMS reminder skipped: salon blocked", {
+          appointmentId: appt.appointmentId,
+          salonId: appt.salonId,
+          reason: "salon_blocked",
+        });
+        results.push({ appointmentId: appt.appointmentId, success: false, skipped: true });
         continue;
       }
 

@@ -14,6 +14,9 @@
  *    usunięcie karty z aktywną zgodą → 23514 (aktywna zgoda zawsze ma kartę);
  * 8. wyzwalacze niezmienności (rola migracji, właściciel tabeli): każda zakazana zmiana → MHC01,
  *    DELETE poza kaskadą i procedurami → MHC02; wyzwalacze istnieją i są włączone;
+ * 10. (0027) zgoda związana z kontaktem: skrót numeru z chwili zgody, zmiana numeru na karcie
+ *    odbiera prawo wysyłki, zgoda na nowy numer to nowy wiersz; skrót niezmienny, zerowany
+ *    razem z client_id po usunięciu karty (8b), wymagany przy zgodzie z kanałem (8);
  * 9. podwójne potwierdzenie: link (idempotentny), wygaśnięcie po 30 dniach, zgoda już aktywna na
  *    ten kanał; wypisanie (POST) idempotentne także dla niepotwierdzonej; token potwierdzenia
  *    w bazie tylko jako skrót, unieważniony token nie działa; 'twoja_wizyta' poza CHECK.
@@ -28,6 +31,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { hashConfirmToken } from "@/lib/consents/confirm-token";
+import { consentContactHash } from "@/lib/consents/contact";
 import {
   checkConfirmToken,
   checkUnsubscribeToken,
@@ -36,13 +41,13 @@ import {
   generateUnsubscribeToken,
   grantConsentsInTx,
   isConsentActive,
+  isConsentSendableToCard,
   listClientConsents,
   recordBookingSlotOffersConsent,
   revokeConsentConfirmTokens,
   withdrawByUnsubscribeToken,
   withdrawConsentsInTx,
 } from "@/lib/consents/registry";
-import { hashConfirmToken } from "@/lib/consents/confirm-token";
 import { clientConsents, clients, salons, user } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
@@ -85,6 +90,11 @@ async function card(salonId: string, extra: { phone?: string; email?: string } =
   return row!.id;
 }
 
+/** Kontakt zgody w helperze `grant` (0027: skrót kontaktu wymagany dla zgody z kanałem). */
+const GRANT_CONTACT = { phone: "+48500100200", email: "it-cc-zgoda@example.invalid" };
+/** Stały poprawny skrót kontaktu do wierszy wstawianych wprost SQL-em. */
+const HASH = consentContactHash("sms", GRANT_CONTACT.phone)!;
+
 const grant = (salonId: string, clientId: string, channels: ("sms" | "email")[] = ["sms"], confirmed = true) =>
   forSalon(salonId)
     .raw((tx) =>
@@ -96,6 +106,7 @@ const grant = (salonId: string, clientId: string, channels: ("sms" | "email")[] 
         recordedBy: null,
         contentVersion: "okienka.zgoda.v1",
         confirmed,
+        contact: GRANT_CONTACT,
       })
     )
     .then((r) => ({ created: r.created }));
@@ -152,8 +163,8 @@ function pgCode(e: unknown): string | undefined {
 
 /** Wiersz potwierdzony przy zapisie (confirmed_at = granted_at = now() transakcji). */
 const INSERT =
-  "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, recorded_by, content_version, unsubscribe_token, confirmed_at) " +
-  "VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, now())";
+  "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, recorded_by, content_version, unsubscribe_token, confirmed_at, contact_hash) " +
+  `VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, now(), CASE WHEN $4::text IS NULL THEN NULL ELSE '${HASH}' END)`;
 
 suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
   beforeAll(async () => {
@@ -227,6 +238,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         recordedBy: STAFF,
         contentVersion: "zdjecie.galeria.v1",
         confirmed: true,
+        contact: { phone: null, email: null },
       })
     );
     expect(r.created).toBe(1);
@@ -259,6 +271,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
           recordedBy: STAFF,
           contentVersion: "zdjecie.galeria.v1",
           confirmed: true,
+          contact: { phone: null, email: null },
         })
       )
       .then(
@@ -302,6 +315,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         recordedBy: STAFF,
         contentVersion: "zdjecie.galeria.v1",
         confirmed: true,
+        contact: { phone: null, email: null },
       })
     );
     const [sms] = (await rowsOf(c1)).filter((r) => r.purpose === "okienka");
@@ -321,6 +335,8 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(raw).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const [row] = await rowsOf(existing);
     expect(row).toMatchObject({ id: same.smsConfirm!.consentId, confirmedAt: null, confirmedVia: null, appointmentId: appt });
+    // 0027: zgoda wiąże numer z formularza (skrót E.164), nie kartę.
+    expect(row!.contactHash).toBe(consentContactHash("sms", phone));
     // W bazie tylko skrót: surowego tokenu nie ma w żadnej kolumnie wiersza.
     expect(row!.confirmToken).toBe(hashConfirmToken(raw));
     expect(JSON.stringify(row)).not.toContain(raw);
@@ -345,6 +361,9 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     const account = await recordBookingSlotOffersConsent(ids.salonA, { kind: "account", name: "Ewa", verifiedEmail: email }, randomUUID());
     expect(account).toMatchObject({ channels: ["email"], created: 1, pendingConfirmation: false, smsConfirm: null });
     expect(await isConsentActive(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
+    const [accountRow] = await rowsOf(account.clientId);
+    expect(accountRow!.contactHash).toBe(consentContactHash("email", email.toUpperCase()));
+    expect(await isConsentSendableToCard(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
   });
 
   it("5. append-only pod rolą aplikacji: UPDATE dowodu i DELETE → 42501; cofnięcie wycofania → MHC01 (wyzwalacz)", async () => {
@@ -361,6 +380,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         "granted_at = now() - interval '1 day'",
         "unsubscribe_token = repeat('a', 43)",
         "client_id = NULL",
+        "contact_hash = NULL",
         "salon_id = salon_id",
       ]) {
         const e = await failureAsApp(c, ids.salonA, `UPDATE client_consents SET ${set} WHERE id = $1::uuid`, [id]);
@@ -432,9 +452,9 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       expect(
         await failure(
           c,
-          "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, withdrawn_at, withdrawn_source) " +
-            "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now() - interval '1 second', 'link')",
-          [ids.salonA, clientId, tok()]
+          "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, withdrawn_at, withdrawn_source, contact_hash) " +
+            "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now() - interval '1 second', 'link', $4)",
+          [ids.salonA, clientId, tok(), HASH]
         )
       ).toMatchObject({ code: "23514", constraint_name: "client_consents_withdrawn_after_granted" });
     });
@@ -493,6 +513,9 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         `client_id = '${other}'::uuid`,
         "confirmed_at = confirmed_at + interval '1 day', confirmed_via = 'link'",
         "confirmed_at = NULL",
+        // 0027: skrót kontaktu niezmienny (ani inna wartość, ani wyzerowanie przy istniejącej karcie).
+        "contact_hash = repeat('b', 43)",
+        "contact_hash = NULL",
       ]) {
         expect((await upd(c, set))?.code, set).toBe("MHC01");
       }
@@ -556,6 +579,34 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       expect((await failure(c, confirm, [pending!.id]))?.code).toBe("MHC01");
     });
     // INSERT gotowego dowodu kliknięcia (confirmed_via) → MHC01 także dla właściciela tabeli i dla roli aplikacji.
+    // 0027: zgoda z kanałem bez skrótu kontaktu → MHC01 (właściciel tabeli i rola aplikacji).
+    await inRolledBackTx(async (c) => {
+      const insertNoContact =
+        "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token) " +
+        "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3)";
+      expect(await failure(c, insertNoContact, [ids.salonA, pendingCard, generateUnsubscribeToken()])).toMatchObject({
+        code: "MHC01",
+        message: "client_consents: zgoda z kanałem wymaga skrótu kontaktu",
+      });
+      expect((await failureAsApp(c, ids.salonA, insertNoContact, [ids.salonA, pendingCard, generateUnsubscribeToken()]))?.code).toBe("MHC01");
+      // Skrót przy celu bez kanału i skrót złego kształtu: CHECK-i 0027.
+      expect(
+        await failure(
+          c,
+          "INSERT INTO client_consents (salon_id, client_id, purpose, source, recorded_by, content_version, unsubscribe_token, confirmed_at, contact_hash) " +
+            "VALUES ($1::uuid, $2::uuid, 'publikacja_zdjecia', 'personel', 'x', 'zdjecie.galeria.v1', $3, now(), $4)",
+          [ids.salonA, pendingCard, generateUnsubscribeToken(), HASH]
+        )
+      ).toMatchObject({ code: "23514", constraint_name: "client_consents_contact_hash_scope" });
+      expect(
+        await failure(
+          c,
+          "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, contact_hash) " +
+            "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, '+48500100200')",
+          [ids.salonA, pendingCard, generateUnsubscribeToken()]
+        )
+      ).toMatchObject({ code: "23514", constraint_name: "client_consents_contact_hash_format" });
+    });
     await inRolledBackTx(async (c) => {
       const insertConfirmed =
         "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, confirmed_at, confirmed_via) " +
@@ -566,9 +617,9 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     await inRolledBackTx(async (c) => {
       const token = generateUnsubscribeToken();
       await c.unsafe(
-        "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, granted_at, confirm_token) " +
-          "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now() - interval '31 days', $4)",
-        [ids.salonA, pendingCard, token, generateConfirmToken()]
+        "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, granted_at, confirm_token, contact_hash) " +
+          "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now() - interval '31 days', $4, $5)",
+        [ids.salonA, pendingCard, token, generateConfirmToken(), HASH]
       );
       expect(
         (await failure(c, "UPDATE client_consents SET confirmed_at = now(), confirmed_via = 'link' WHERE unsubscribe_token = $1", [token]))?.code
@@ -576,7 +627,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     });
   });
 
-  it("8b. usunięcie karty po wycofaniu: wyzwalacz przepuszcza client_id = NULL", async () => {
+  it("8b. usunięcie karty po wycofaniu: wyzwalacz przepuszcza client_id = NULL i zeruje skrót kontaktu", async () => {
     const clientId = await card(ids.salonA);
     await grant(ids.salonA, clientId);
     await forSalon(ids.salonA).raw((tx) =>
@@ -584,8 +635,9 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     );
     const [before] = await rowsOf(clientId);
     await h!.db.delete(clients).where(eq(clients.id, clientId));
+    expect(before!.contactHash).toBe(HASH);
     const [after] = await h!.db.select().from(clientConsents).where(eq(clientConsents.id, before!.id));
-    expect(after).toEqual({ ...before, clientId: null });
+    expect(after).toEqual({ ...before, clientId: null, contactHash: null });
   });
 
   it("8c. wyzwalacze istnieją i są włączone (blok DO jak w migracji)", async () => {
@@ -674,6 +726,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       unsubscribeToken: generateUnsubscribeToken(),
       grantedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
       confirmToken: hashConfirmToken(token),
+      contactHash: HASH,
     });
     const [old] = await rowsOf(clientId);
     expect((await checkConfirmToken(token)).status).toBe("expired");
@@ -690,6 +743,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         recordedBy: STAFF,
         contentVersion: "okienka.zgoda.v1",
         confirmed: true,
+        contact: GRANT_CONTACT,
       })
     );
     const pending = await forSalon(ids.salonA).raw((tx) =>
@@ -701,6 +755,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
         recordedBy: null,
         contentVersion: "okienka.zgoda.v1",
         confirmed: false,
+        contact: GRANT_CONTACT,
       })
     );
     expect(pending.created).toBe(1);
@@ -708,5 +763,50 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect((await confirmByToken(fresh.confirmToken)).status).toBe("confirmed");
     const [again] = await h!.db.select().from(clientConsents).where(eq(clientConsents.id, fresh.id));
     expect(again!.confirmedAt).toBeNull();
+  });
+
+  it("10. zmiana numeru na karcie: stara zgoda nie uprawnia do wysyłki na nowy numer; zgoda na nowy numer = nowy wiersz", async () => {
+    const clientId = await card(ids.salonA, { phone: "600 700 800" });
+    const staffGrant = (phone: string) =>
+      forSalon(ids.salonA).raw((tx) =>
+        grantConsentsInTx(tx, ids.salonA, {
+          clientId,
+          purpose: "okienka",
+          channels: ["sms"],
+          source: "personel",
+          recordedBy: STAFF,
+          contentVersion: "okienka.personel.v1",
+          confirmed: true,
+          contact: { phone, email: null },
+        })
+      );
+    expect((await staffGrant("600 700 800")).created).toBe(1);
+    // Inna postać tego samego numeru na karcie: ten sam E.164, wysyłka dozwolona.
+    expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+    await h!.db.update(clients).set({ phone: "+48 600-700-800" }).where(eq(clients.id, clientId));
+    expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+
+    // Personel zmienia numer: zgoda zostaje aktywna (dowód dla starego numeru), ale nie uprawnia do wysyłki.
+    await h!.db.update(clients).set({ phone: "+48600700801" }).where(eq(clients.id, clientId));
+    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+    expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "sms")).toBe(false);
+    expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "email")).toBe(false);
+
+    // Zgoda na nowy numer: nowy wiersz obok starego (indeks aktywnych z kontaktem), powtórka bez zmian.
+    expect((await staffGrant("+48600700801")).created).toBe(1);
+    expect((await staffGrant("600700801")).created).toBe(0);
+    expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+    const rows = await rowsOf(clientId);
+    expect(rows.map((r) => r.contactHash).sort()).toEqual(
+      [consentContactHash("sms", "+48600700800"), consentContactHash("sms", "+48600700801")].sort()
+    );
+
+    // Salon B nie sprawdzi zgody karty salonu A.
+    expect(await isConsentSendableToCard(ids.salonB, clientId, "okienka", "sms")).toBe(false);
+    // Wycofanie: brak wysyłki także na zgodny numer.
+    await forSalon(ids.salonA).raw((tx) =>
+      withdrawConsentsInTx(tx, ids.salonA, { clientId, purpose: "okienka", source: "personel", withdrawnBy: STAFF })
+    );
+    expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "sms")).toBe(false);
   });
 });
