@@ -450,3 +450,37 @@ describe("szablony automatyczne: maks. 2 części GSM-7", () => {
     expect(Object.keys(KNOWN_OVER_TWO_PARTS).every((key) => key.endsWith("/graniczne"))).toBe(true);
   });
 });
+
+/**
+ * Regulamin JustSend (§ 4 ust. 5 lit. j): w treści wolno podać tylko numer
+ * posiadacza konta (MyHelper), nie salonu. Żaden szablon wysyłany przez
+ * dostawcę nie niesie numeru telefonu — także gdy wołający poda telefon
+ * salonu albo numer BLIK. Sprawdzenie: po usunięciu spacji, myślników,
+ * nawiasów i „+” nie ma ciągu 9 cyfr.
+ */
+const NINE_DIGITS = /\d{9}/;
+
+function containsPhoneNumber(message: string): boolean {
+  return NINE_DIGITS.test(message.replace(/[\s()+-]/g, ""));
+}
+
+describe("szablony automatyczne: bez numeru telefonu w treści", () => {
+  it.each(CASES)("%s / %s (dane %s)", async (name, variant, dataset) => {
+    const data = DATASETS[dataset];
+    const message = await AUTOMATIC_TEMPLATES[name]!.variants[variant]!(data);
+
+    expect(containsPhoneNumber(message), message).toBe(false);
+    const digits = message.replace(/\D/g, "");
+    expect(digits).not.toContain(data.salonPhone.replace(/\D/g, "").slice(-9));
+    expect(digits).not.toContain(data.blikPhone.replace(/\D/g, "").slice(-9));
+  });
+
+  it.each([
+    ["+48 i spacje", "zadzwon: +48 600 700 800"],
+    ["myślniki", "tel. 600-700-800"],
+    ["nawiasy", "tel. (91) 123 45 67"],
+    ["ciąg cyfr", "BLIK na 600700800, tytul: X"],
+  ])("wykrywa numer: %s (kontrola pozytywna)", (_n, text) => {
+    expect(containsPhoneNumber(text)).toBe(true);
+  });
+});

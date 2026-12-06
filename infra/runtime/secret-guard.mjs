@@ -32,6 +32,7 @@ export const GUARDED_SECRET_ENV = Object.freeze([
   "BETTER_AUTH_SECRET",
   "CRON_SECRET",
   "GOOGLE_CLIENT_SECRET",
+  "JUSTSEND_APP_KEY",
   "POSTGRES_URL",
   "RESEND_API_KEY",
   "SMSAPI_TOKEN",
@@ -53,6 +54,7 @@ export const FORBIDDEN_SHA256 = Object.freeze(new Set([
   "33a3a6e6188d1a17582dcc768e05ef1984f7685518308733ddccf13e1bc31cb8", // __tests__/api/stripe-webhook-no-secret.test.ts STRIPE_SECRET_KEY
   "34ebec9dbd3f9608cb676ce1caa8eb6b19b77970e61a28b5e1adeaae6494345d", // .github/workflows/quality-gate.yml BETTER_AUTH_SECRET
   "3ba3f5f43b92602683c19aee62a20342b084dd5971ddd33808d81a328879a547", // __tests__/lib/env.test.ts BETTER_AUTH_SECRET
+  "47c1c724e6b8353a267209cb97034c67fe66eb36b72d8af93a66ca066a834888", // __tests__/lib/sms-justsend.test.ts JUSTSEND_APP_KEY
   "4c5dc9b7708905f77f5e5d16316b5dfb425e68cb326dcd55a860e90a7707031e", // __tests__/lib/sms.test.ts SMSAPI_TOKEN
   "515c19fe8e843e709eaf92c970e861d9357b0e737be947ca02ed5782477103ab", // __tests__/lib/container-config.test.ts POSTGRES_URL
   "526b9699350a02f6b734815862a17421762de8aae6c54e2fe944db29bae0e57f", // __tests__/lib/db-lazy.test.ts POSTGRES_URL

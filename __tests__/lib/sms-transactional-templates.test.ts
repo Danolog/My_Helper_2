@@ -244,11 +244,12 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
   /** Liczba części SMS GSM-7: do 160 znaków jedna, dłuższa po 153 na część. */
   const gsm7Parts = (text: string) => (text.length <= 160 ? 1 : Math.ceil(text.length / 153));
 
-  it("pełna treść: numer, kwota z dwoma miejscami, tytuł, data w strefie Warszawy, salon", () => {
+  it("pełna treść: kwota z dwoma miejscami, tytuł, data w strefie Warszawy, salon; bez numeru BLIK", () => {
     const message = sms.buildBlikDepositBookingSms(params());
+    expect(message).not.toContain(BLIK_PHONE);
     expect(message).toBe(
       'Rezerwacja przyjeta: Jan Testowy, wizyta w salonie "Salon Uroda" 15 stycznia o 14:00. ' +
-        `Wplac zadatek 50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}. Salon potwierdzi wplate.`
+        `Wplac zadatek 50.00 PLN BLIK-iem na numer z ekranu rezerwacji, tytul: ${TITLE}. Salon potwierdzi wplate.`
     );
     expect(gsm7Parts(message)).toBe(2);
   });
@@ -274,7 +275,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
   ])("wyłącznie znaki GSM-7: %s", (_n, p) => {
     const message = sms.buildBlikDepositBookingSms(p);
     expect([...message].filter((c) => !GSM7.has(c))).toEqual([]);
-    expect(message).toContain(BLIK_PHONE);
+    expect(message).not.toContain(BLIK_PHONE);
     expect(message).toContain(TITLE);
   });
 
@@ -287,7 +288,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     const message = sms.buildBlikDepositBookingSms(params({ salonName }));
     expect(message).toBe(
       "Rezerwacja przyjeta: Jan Testowy, wizyta 15 stycznia o 14:00. " +
-        `Wplac zadatek 50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}. Salon potwierdzi wplate.`
+        `Wplac zadatek 50.00 PLN BLIK-iem na numer z ekranu rezerwacji, tytul: ${TITLE}. Salon potwierdzi wplate.`
     );
     expect(message).not.toMatch(/ w /);
     expect(message).not.toMatch(/uroda/i);
@@ -298,13 +299,13 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     ["wyglądające na adres", { serviceName: "www.promo.pl", employeeName: "Anna www.oplaty-salon.pl" }],
     ["ponad limit", { serviceName: "Botoks " + "x".repeat(60), employeeName: "Anna " + "x".repeat(60) }],
     ["puste", { serviceName: "", employeeName: "" }],
-  ])("usługa i pracownik (%s) nie trafiają do treści; numer, kwota i tytuł zostają", (_n, patch) => {
+  ])("usługa i pracownik (%s) nie trafiają do treści; kwota i tytuł zostają", (_n, patch) => {
     const message = sms.buildBlikDepositBookingSms(params(patch));
     expect(message).toBe(sms.buildBlikDepositBookingSms(params({ serviceName: "", employeeName: "" })));
     expect(message).not.toMatch(/Strzyz|Lucja|Nowak|Botoks|promo|oplat|xxx/i);
     expect(message).not.toMatch(/ u /);
     expect(message).toContain('Jan Testowy, wizyta w salonie "Salon Uroda" 15 stycznia o 14:00.');
-    expect(message).toContain(`50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}.`);
+    expect(message).toContain(`50.00 PLN BLIK-iem na numer z ekranu rezerwacji, tytul: ${TITLE}.`);
   });
 
   it("puste imię klienta → bez powitania", () => {
@@ -316,7 +317,7 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
   /** Pełna treść bez powitania — imię pominięte, reszta bez zmian. */
   const WITHOUT_GREETING =
     'Rezerwacja przyjeta: wizyta w salonie "Salon Uroda" 15 stycznia o 14:00. ' +
-    `Wplac zadatek 50.00 PLN BLIK-iem na telefon ${BLIK_PHONE}, tytul: ${TITLE}. Salon potwierdzi wplate.`;
+    `Wplac zadatek 50.00 PLN BLIK-iem na numer z ekranu rezerwacji, tytul: ${TITLE}. Salon potwierdzi wplate.`;
 
   it.each([
     ["www.", "Jan www.oplaty-salon.pl"],
@@ -406,12 +407,13 @@ describe("SMS rezerwacji z zadatkiem BLIK (buildBlikDepositBookingSms)", () => {
     const message = sms.buildBlikDepositBookingSms(params({ employeeName }));
     expect(message).toContain('Rezerwacja przyjeta: Jan Testowy, wizyta w salonie "Salon Uroda" 15 stycznia o 14:00.');
     expect(message).not.toMatch(/ u |oplat|Anna|\.com/i);
-    expect(message).toContain(`na telefon ${BLIK_PHONE}, tytul: ${TITLE}.`);
+    expect(message).toContain(`na numer z ekranu rezerwacji, tytul: ${TITLE}.`);
   });
 
-  it("numer BLIK i tytuł idą bez zmian (poza oczyszczaniem treści szablonu)", () => {
+  it("tytuł idzie bez zmian (poza oczyszczaniem treści szablonu), numer BLIK nie trafia do treści", () => {
     const message = sms.buildBlikDepositBookingSms(params({ title: "Zadatek MH-ÓŻ12" }));
-    expect(message).toContain(`na telefon ${BLIK_PHONE}, tytul: Zadatek MH-ÓŻ12. Salon potwierdzi wplate.`);
+    expect(message).toContain("na numer z ekranu rezerwacji, tytul: Zadatek MH-ÓŻ12. Salon potwierdzi wplate.");
+    expect(message.replace(/\D/g, "")).not.toContain(BLIK_PHONE.replace(/\D/g, "").slice(-9));
   });
 });
 

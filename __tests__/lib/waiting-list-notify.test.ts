@@ -598,7 +598,7 @@ describe("notifyWaitingList — wpis oznaczany tylko po przyjęciu wiadomości",
 });
 
 describe("notifyWaitingList — treść SMS i push", () => {
-  it("treść SMS = buildWaitingListSms z telefonem salonu z bazy; bez danych klienta, pracownika i linku", async () => {
+  it("treść SMS = buildWaitingListSms; bez telefonu salonu, danych klienta, pracownika i linku", async () => {
     clientPhone = CLIENT_PHONE;
     clientEmail = null;
 
@@ -613,7 +613,8 @@ describe("notifyWaitingList — treść SMS i push", () => {
         salonPhone: SALON_PHONE,
       })
     );
-    expect(message).toContain(`zadzwon: ${SALON_PHONE}.`);
+    expect(message).not.toContain(SALON_PHONE);
+    expect(message).not.toContain("zadzwon");
     expect(message).not.toContain(OTHER_SALON_PHONE);
     expect(message).not.toMatch(/Barbara|Bielska|Ewa|Nowak|http/);
     expect(salonReads).toBe(1);
@@ -726,7 +727,7 @@ describe("notifyWaitingList — wybór wpisów", () => {
     expect(mockSendSms).toHaveBeenCalledTimes(1);
     expect(markedEntryIds()).toEqual(["wl-1"]);
     const message = (mockSendSms.mock.calls[0]![0] as { message: string }).message;
-    expect(message).toContain(`zadzwon: ${SALON_PHONE}.`);
+    expect(message).not.toContain(SALON_PHONE);
     expect(message).not.toContain(OTHER_SALON_PHONE);
     expect(result).toEqual({ notified: 1, smsCount: 1, pushCount: 0, errors: 0 });
   });

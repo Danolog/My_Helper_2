@@ -124,7 +124,8 @@ describe("wariant treści (notificationDepositVariant)", () => {
     expect(push.body).toBe(`${PUSH_HEAD} W sprawie zwrotu zadatku 50.00 PLN skontaktuj się z salonem.`);
     expect(push.body).not.toContain("wróci");
     expect(sms).not.toMatch(/wroci/i);
-    expect(sms).toContain(SALON_PHONE);
+    expect(sms).toContain("skontaktuj sie z salonem.");
+    expect(sms).not.toContain(SALON_PHONE);
   });
 
   it("wizyta już się zaczęła → oba kanały skipped z powodem, za każdym razem nowy obiekt", () => {
@@ -151,17 +152,17 @@ describe("treść SMS (buildAppointmentCancelledSms)", () => {
     );
   });
 
-  it("zadatek wpłacony do salonu → kontakt w sprawie zwrotu z telefonem salonu", () => {
+  it("zadatek wpłacony do salonu → kontakt w sprawie zwrotu, bez telefonu salonu (regulamin dostawcy)", () => {
     expect(sms({ depositVariant: "manual", depositAmount: 30 })).toBe(
-      `${SMS_HEAD} W sprawie zwrotu zadatku 30.00 PLN skontaktuj sie z salonem: ${SALON_PHONE}.`
+      `${SMS_HEAD} W sprawie zwrotu zadatku 30.00 PLN skontaktuj sie z salonem.`
     );
   });
 
-  it("bez zadatku → kontakt w sprawie nowego terminu", () => {
-    expect(sms()).toBe(`${SMS_HEAD} W sprawie nowego terminu skontaktuj sie z salonem: ${SALON_PHONE}.`);
+  it("bez zadatku → kontakt w sprawie nowego terminu, bez telefonu salonu", () => {
+    expect(sms()).toBe(`${SMS_HEAD} W sprawie nowego terminu skontaktuj sie z salonem.`);
   });
 
-  it.each([[null], [""], ["zadzwoń: www.uroda.pl"], ["12"]])("telefon salonu %j → bez fragmentu z numerem", (salonPhone) => {
+  it.each([[null], [""], ["zadzwoń: www.uroda.pl"], ["12"], [SALON_PHONE]])("telefon salonu %j → bez fragmentu z numerem", (salonPhone) => {
     expect(sms({ salonPhone })).toBe(`${SMS_HEAD} W sprawie nowego terminu skontaktuj sie z salonem.`);
   });
 
