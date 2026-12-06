@@ -48,7 +48,13 @@ vi.mock("@/lib/db", () => ({
     update: () => ({
       set: (v: unknown) => {
         updateSet(v);
-        return { where: (w: unknown) => { updateWhere(w); return Promise.resolve(); } };
+        return {
+          where: (w: unknown) => {
+            updateWhere(w);
+            // Zajęcie przypomnienia (UPDATE … RETURNING): wiersz zmieniony.
+            return Object.assign(Promise.resolve(), { returning: () => Promise.resolve([{ id: "appt-claimed" }]) });
+          },
+        };
       },
     }),
     insert: () => ({

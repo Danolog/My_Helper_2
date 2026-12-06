@@ -249,6 +249,29 @@ export async function markCronRemindersSent(kind: CronReminderKind, appointmentI
   await dbSystem.update(appointments).set(set).where(inArray(appointments.id, appointmentIds));
 }
 
+/**
+ * Zajmuje przypomnienie jednej wizyty przed wysyłką: ustawia flagę „wysłane”
+ * danego rodzaju tylko wtedy, gdy jest jeszcze pusta. `true` = ten przebieg
+ * zmienił wiersz i może wysłać; `false` = flagę ustawił już ktoś inny
+ * (równoległy przebieg) albo wizyty nie ma — wysyłki nie wolno robić.
+ */
+export async function claimCronReminder(kind: CronReminderKind, appointmentId: string): Promise<boolean> {
+  const flag = sentFlag(kind);
+  const now = new Date();
+  const set =
+    kind === "push1h"
+      ? { reminderPush1hSentAt: now }
+      : kind === "push24h"
+        ? { reminderPushSentAt: now }
+        : { reminder1hSentAt: now };
+  const rows = await dbSystem
+    .update(appointments)
+    .set(set)
+    .where(and(eq(appointments.id, appointmentId), isNull(flag)))
+    .returning({ id: appointments.id });
+  return rows.length > 0;
+}
+
 /** Którzy z podanych użytkowników mają choć jedną subskrypcję push. Pusta lista = [] bez zapytania. */
 export async function getUserIdsWithPushSubscriptions(userIds: string[]): Promise<string[]> {
   if (userIds.length === 0) return [];
