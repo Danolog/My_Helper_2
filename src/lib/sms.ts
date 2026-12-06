@@ -41,6 +41,48 @@ export interface SmsResult {
    * Brak przy symulacji, przy SMSAPI i przy odpowiedzi 2xx bez identyfikatora.
    */
   providerMessageId?: string | undefined;
+  /**
+   * Błąd dostawcy, po którym wysyłka wsadowa (cron) ma się zatrzymać, bo
+   * kolejne wiadomości z dużym prawdopodobieństwem skończą się tak samo:
+   * - "provider_transient": przekroczony czas, przerwane połączenie, błąd sieci,
+   *   HTTP 5xx albo 429 — dostawca chwilowo niedostępny lub przeciążony; każda
+   *   kolejna próba w tym przebiegu zjada do JUSTSEND_TIMEOUT_MS czasu funkcji;
+   * - "provider_account": problem konta u dostawcy (HTTP 401, 402, 403, kod
+   *   INVALID_APP_KEY albo INSUFFICIENT_FUNDS) — zły klucz, zablokowany adres,
+   *   brak środków; padnie każda wiadomość, aż ktoś to naprawi.
+   * Brak pola = błąd jednej wiadomości (np. 400 za numer) albo sukces: partia
+   * idzie dalej. Przy "provider_transient" po przekroczonym czasie SMS mógł
+   * mimo to wyjść — wołający nie może tej wiadomości ponawiać.
+   */
+  stopBatch?: SmsBatchStop | undefined;
+}
+
+/** Powód zatrzymania wysyłki wsadowej (pole `SmsResult.stopBatch`). */
+export type SmsBatchStop = "provider_transient" | "provider_account";
+
+/**
+ * Błąd dostawcy z klasyfikacją dla wysyłki wsadowej. Komunikat jak dotąd:
+ * tylko kod HTTP i kod błędu dostawcy, bez numeru i treści.
+ */
+class SmsProviderError extends Error {
+  constructor(
+    message: string,
+    readonly stopBatch: SmsBatchStop | undefined
+  ) {
+    super(message);
+    this.name = "SmsProviderError";
+  }
+}
+
+/** Kody błędów JustSend oznaczające problem konta: padnie każda kolejna wiadomość. */
+const JUSTSEND_ACCOUNT_ERROR_CODES = new Set(["INVALID_APP_KEY", "INSUFFICIENT_FUNDS"]);
+
+/** Klasyfikacja odpowiedzi HTTP spoza 2xx (wspólna dla dostawców). */
+function stopBatchForHttp(status: number, code?: string): SmsBatchStop | undefined {
+  if (status === 429 || status >= 500) return "provider_transient";
+  if (status === 401 || status === 402 || status === 403) return "provider_account";
+  if (code !== undefined && JUSTSEND_ACCOUNT_ERROR_CODES.has(code)) return "provider_account";
+  return undefined;
 }
 
 /**
@@ -120,14 +162,20 @@ async function sendViaSmsapi(
     encoding: "utf-8",
   });
 
-  const response = await fetch(SMSAPI_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: body.toString(),
-  });
+  let response: Response;
+  try {
+    response = await fetch(SMSAPI_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+  } catch {
+    // Bez przyczyny z `fetch`: komunikat sieci bywa echem żądania.
+    throw new SmsProviderError("SMSAPI error: network", "provider_transient");
+  }
 
   let data: SmsapiResponse | null = null;
   try {
@@ -141,11 +189,11 @@ async function sendViaSmsapi(
     // wejściowych (numer, treść) i trafiałby do logów bez redakcji.
     // Kod przepuszczamy tylko, gdy jest liczbą — inaczej to też tekst dostawcy.
     const code = /^\d{1,6}$/.test(String(data.error)) ? String(data.error) : "unknown";
-    throw new Error(`SMSAPI error: code ${code}`);
+    throw new SmsProviderError(`SMSAPI error: code ${code}`, response.ok ? undefined : stopBatchForHttp(response.status));
   }
 
   if (!response.ok) {
-    throw new Error(`SMSAPI error: HTTP ${response.status}`);
+    throw new SmsProviderError(`SMSAPI error: HTTP ${response.status}`, stopBatchForHttp(response.status));
   }
 
   logger.info("SMS sent via SMSAPI", {
@@ -236,14 +284,15 @@ async function sendViaJustSend(appKey: string, to: string, message: string): Pro
   } catch (error) {
     // Bez przyczyny z `fetch`: komunikat sieci bywa echem żądania.
     const timedOut = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
-    throw new Error(timedOut ? "JustSend error: timeout" : "JustSend error: network");
+    throw new SmsProviderError(timedOut ? "JustSend error: timeout" : "JustSend error: network", "provider_transient");
   } finally {
     clearTimeout(timer);
   }
 
   const data = parseJustSendBody(text);
   if (!ok) {
-    throw new Error(`JustSend error: HTTP ${status}, code ${justSendErrorCode(data)}`);
+    const code = justSendErrorCode(data);
+    throw new SmsProviderError(`JustSend error: HTTP ${status}, code ${code}`, stopBatchForHttp(status, code));
   }
 
   const messageId = justSendMessageId(data);
@@ -435,9 +484,13 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     // Try to save notification with failed status
     await saveFailedNotification(msg);
 
+    // Klasyfikacja tylko dla błędów dostawcy; błąd zapisu w bazie po wysyłce
+    // nie zatrzymuje partii.
+    const stopBatch = error instanceof SmsProviderError ? error.stopBatch : undefined;
     return {
       success: false,
       error: SMS_SEND_FAILED_ERROR,
+      ...(stopBatch ? { stopBatch } : {}),
     };
   }
 }

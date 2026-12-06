@@ -621,7 +621,8 @@ describe("sendSms: logi bez pełnego numeru i bez treści (audyt bezpieczeństwa
     mockFetch.mockRejectedValue(new TypeError("fetch failed"));
     const result = await sendSms({ to: PHONE, message: CONTENT, salonId: "salon-1" });
 
-    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    // Błąd sieci dostawcy: wysyłka wsadowa ma się zatrzymać.
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR, stopBatch: "provider_transient" });
     const log = allLogCalls();
     expectNoPii(log);
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).toContain("***678");

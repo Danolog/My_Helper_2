@@ -82,6 +82,8 @@ vi.mock("@/lib/server/system/db-system", async () => {
         throw Object.assign(new Error(`zapytanie nieudane: ${sql} ${JSON.stringify(params)}`), { code: "57014" });
       }
       const hit = h.rows.find(([re]) => re.test(sql));
+      // Zajęcie przypomnienia (UPDATE … RETURNING) bez własnego wzorca: wiersz zmieniony.
+      if (!hit && /^update "appointments" .* returning/.test(sql)) return { rows: [["appt-claimed"]] };
       return { rows: hit ? hit[1] : [] };
     }),
   };
@@ -186,6 +188,10 @@ describe("crony przypomnień przez pulę systemową", () => {
     expect(h.captured).toHaveLength(3);
     expect(h.captured[1]!.sql).toMatch(/^select count\(\*\) from "appointments"/);
     expect(h.captured[2]!.sql).toMatch(/^update "appointments" set "reminder_1h_sent_at"/);
+    // Zajęcie jednej wizyty, tylko gdy flaga jeszcze pusta.
+    expect(h.captured[2]!.sql).toMatch(/"appointments"\."id" = \$\d+ and "appointments"\."reminder_1h_sent_at" is null/);
+    expect(h.captured[2]!.sql).toMatch(/ returning /);
+    expect(h.captured[2]!.params).toContain("appt-1");
     expect(h.sendReminderSms).toHaveBeenCalledTimes(1);
   });
 

@@ -34,6 +34,7 @@ vi.mock("@/lib/server/system", () => ({
   findDueSmsReminders: async () => h.smsRows,
   getUserIdsWithPushSubscriptions: async () => h.usersWithSubs,
   markCronRemindersSent: async () => undefined,
+  claimCronReminder: async () => true,
   getPendingCronReminders: async () => [],
   countPushSubscriptions: async () => 0,
 }));

@@ -42,6 +42,7 @@ export type { PublicSalonCatalogEntry } from "./catalog";
 export { seedDemoData } from "./seed";
 export type { SeedDemoRefusal, SeedDemoResult } from "./seed";
 export {
+  claimCronReminder,
   countPushSubscriptions,
   deleteUndeliverablePushSubscriptions,
   findDueAppointmentReminders,

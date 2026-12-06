@@ -105,6 +105,7 @@ const SNAPSHOT: Record<string, string[]> = {
   "health.ts:checkDatabase": ["src/app/api/diagnostics/route.ts"],
   "health.ts:checkSchemaMigrations": ["src/app/api/health/route.ts"],
   "health.ts:pingDatabase": ["src/app/api/health/route.ts"],
+  "notifications.ts:claimCronReminder": ["src/app/api/cron/sms-reminders/route.ts"],
   "notifications.ts:countPushSubscriptions": [
     "src/app/api/cron/push-reminders-24h/route.ts",
     "src/app/api/cron/push-reminders/route.ts",
@@ -130,7 +131,6 @@ const SNAPSHOT: Record<string, string[]> = {
   "notifications.ts:markCronRemindersSent": [
     "src/app/api/cron/push-reminders-24h/route.ts",
     "src/app/api/cron/push-reminders/route.ts",
-    "src/app/api/cron/sms-reminders/route.ts",
   ],
   "plans.ts:ensurePlansExist": ["src/app/api/subscription-plans/route.ts"],
   "seed.ts:seedDemoData": ["src/app/api/seed/route.ts"],

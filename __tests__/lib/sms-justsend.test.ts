@@ -138,22 +138,27 @@ describe("JustSend: wysyłka", () => {
 
 describe("JustSend: błędy dostawcy", () => {
   it.each([
-    [400, { errorCode: "VALIDATION_ERROR", detail: `msisdn ${PHONE_DIGITS}` }, "HTTP 400, code VALIDATION_ERROR"],
-    [401, { title: "INVALID_APP_KEY" }, "HTTP 401, code INVALID_APP_KEY"],
-    [403, { errorCode: "IP_FORBIDDEN" }, "HTTP 403, code IP_FORBIDDEN"],
+    [400, { errorCode: "VALIDATION_ERROR", detail: `msisdn ${PHONE_DIGITS}` }, "HTTP 400, code VALIDATION_ERROR", undefined],
+    [401, { title: "INVALID_APP_KEY" }, "HTTP 401, code INVALID_APP_KEY", "provider_account"],
+    [402, {}, "HTTP 402, code unknown", "provider_account"],
+    [403, { errorCode: "IP_FORBIDDEN" }, "HTTP 403, code IP_FORBIDDEN", "provider_account"],
+    [400, { errorCode: "INSUFFICIENT_FUNDS" }, "HTTP 400, code INSUFFICIENT_FUNDS", "provider_account"],
+    [404, { errorCode: "NOT_FOUND" }, "HTTP 404, code NOT_FOUND", undefined],
     [
       429,
       { errorCode: "SMS_RATE_LIMIT_EXCEEDED", errorDetails: { retryAfterSeconds: 30, msisdn: PHONE_DIGITS } },
       "HTTP 429, code SMS_RATE_LIMIT_EXCEEDED",
+      "provider_transient",
     ],
-    [500, "Internal Server Error", "HTTP 500, code unknown"],
-    [400, { errorCode: `Bad number ${PHONE_DIGITS}`, title: MESSAGE }, "HTTP 400, code unknown"],
-  ])("HTTP %i → ogólny błąd, wpis failed, jedno żądanie, log tylko z kodem", async (status, body, logged) => {
+    [500, "Internal Server Error", "HTTP 500, code unknown", "provider_transient"],
+    [503, {}, "HTTP 503, code unknown", "provider_transient"],
+    [400, { errorCode: `Bad number ${PHONE_DIGITS}`, title: MESSAGE }, "HTTP 400, code unknown", undefined],
+  ] as const)("HTTP %i → ogólny błąd, wpis failed, jedno żądanie, log tylko z kodem; stopBatch %#", async (status, body, logged, stopBatch) => {
     mockFetch.mockResolvedValue(response(status, body));
 
     const result = await send();
 
-    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR, ...(stopBatch ? { stopBatch } : {}) });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(loggedErrorMessage()).toBe(`JustSend error: ${logged}`);
     expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
@@ -183,7 +188,7 @@ describe("JustSend: błędy dostawcy", () => {
     const result = await pending;
 
     expect(JUSTSEND_TIMEOUT_MS).toBe(10_000);
-    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR, stopBatch: "provider_transient" });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(loggedErrorMessage()).toBe("JustSend error: timeout");
     expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
@@ -194,7 +199,7 @@ describe("JustSend: błędy dostawcy", () => {
 
     const result = await send();
 
-    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR, stopBatch: "provider_transient" });
     expect(loggedErrorMessage()).toBe("JustSend error: network");
     const text = loggedText(logger);
     expect(text).not.toContain(PHONE_DIGITS);
@@ -257,6 +262,20 @@ describe("kolejność dostawców", () => {
 
     expect(result).toEqual({ success: true, notificationId: "notif-1" });
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("SMSAPI: błąd sieci → provider_transient; HTTP 400 bez flagi", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    mockFetch.mockRejectedValueOnce(new Error(`connect failed for ${PHONE}`));
+    expect(await send()).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR, stopBatch: "provider_transient" });
+    expect(loggedText(logger)).not.toContain(PHONE_DIGITS);
+
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({}) });
+    expect(await send()).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 502, json: async () => ({}) });
+    expect(await send()).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR, stopBatch: "provider_transient" });
   });
 
   it("hosting: sam klucz JustSend wystarcza (dostawca dostępny)", () => {

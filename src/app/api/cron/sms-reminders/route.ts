@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 // #193 P5a-2: trasa systemowa (requireCronSecret, cross-salon) — wyjścia z rejestru system/
-import { findDueSmsReminders, getPendingCronReminders, markCronRemindersSent } from "@/lib/server/system";
+import { claimCronReminder, findDueSmsReminders, getPendingCronReminders } from "@/lib/server/system";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
+  type SmsBatchStop,
   isSmsProviderEnabled,
   sendAppointmentReminderSms,
   smsProviderUnavailablePlatform,
@@ -18,7 +19,9 @@ const BATCH_LIMIT = 200;
 
 // Stałe kody błędu elementu odpowiedzi; szczegół przyczyny tylko w logu serwera.
 // Element pominięty (numer testowy) ma `skipped: true` bez pola `error`.
-type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_failed";
+// "not_attempted": partia przerwana błędem dostawcy przed tą wizytą — wizyta
+// nie jest oznaczona, weźmie ją kolejny przebieg.
+type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_failed" | "not_attempted";
 
 /**
  * POST /api/cron/sms-reminders
@@ -31,6 +34,18 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  *
  * Sends an SMS reminder to each matching client and marks the appointment
  * with reminder1hSentAt to prevent duplicate sends.
+ *
+ * Oznaczenie idzie per wizyta, tuż przed jej wysyłką, i tylko gdy flaga jest
+ * jeszcze pusta (`claimCronReminder`): wysyłamy wyłącznie wtedy, gdy ten
+ * przebieg faktycznie zmienił wiersz, więc dwa równoległe przebiegi nie wyślą
+ * podwójnie. Wizyta, której wysyłka się zaczęła, zostaje oznaczona także przy
+ * przekroczonym czasie (SMS mógł wyjść) — śmierć funkcji w połowie gubi
+ * najwyżej tę jedną wizytę, nigdy nie dubluje.
+ *
+ * Pierwszy błąd dostawcy z `stopBatch` (przekroczony czas, sieć, 5xx, 429,
+ * problem konta) przerywa partię: pozostałe wizyty nie są oznaczane ani
+ * wysyłane (`error: "not_attempted"`), odpowiedź ma `aborted: true`.
+ * Inaczej zawieszony dostawca zjadałby czas funkcji po 10 s na wiadomość.
  *
  * Uses a 30-90 minute window to account for cron execution intervals.
  * A cron running every 5-10 minutes ensures no appointment is missed.
@@ -93,15 +108,6 @@ export async function POST(request: Request) {
       count: upcomingAppointments.length,
     });
 
-    // Mark as sent BEFORE the send loop. If the function dies mid-loop,
-    // a lost reminder is far cheaper than the alternative: flags never
-    // written -> next run resends every already-delivered SMS (duplicate
-    // loop, real SMS provider cost, spam to clients).
-    await markCronRemindersSent(
-      "sms1h",
-      upcomingAppointments.map((a) => a.appointmentId)
-    );
-
     // Odpowiedź i logi bez imienia i nazwiska klienta — wpis identyfikuje appointmentId.
     const results: Array<{
       appointmentId: string;
@@ -110,7 +116,34 @@ export async function POST(request: Request) {
       error?: SmsReminderErrorCode | undefined;
     }> = [];
 
+    let stopReason: SmsBatchStop | null = null;
+    let alreadyClaimed = 0;
+
     for (const appt of upcomingAppointments) {
+      // Partia przerwana: bez oznaczenia i bez wysyłki — wizyta zostaje dla
+      // kolejnego przebiegu.
+      if (stopReason !== null) {
+        results.push({ appointmentId: appt.appointmentId, success: false, error: "not_attempted" });
+        continue;
+      }
+
+      // Oznaczenie PRZED wysyłką: śmierć funkcji między oznaczeniem a wysyłką
+      // gubi jedno przypomnienie, brak oznaczenia po wysyłce dublowałby SMS.
+      let claimed: boolean;
+      try {
+        claimed = await claimCronReminder("sms1h", appt.appointmentId);
+      } catch (error) {
+        logger.error("SMS reminder claim failed", { appointmentId: appt.appointmentId, error });
+        results.push({ appointmentId: appt.appointmentId, success: false, error: "processing_failed" });
+        continue;
+      }
+      if (!claimed) {
+        // Flagę ustawił równoległy przebieg — on wysyła; tu bez wpisu w results.
+        alreadyClaimed++;
+        logger.info("SMS reminder already claimed by another run", { appointmentId: appt.appointmentId });
+        continue;
+      }
+
       const clientName = `${appt.clientFirstName} ${appt.clientLastName}`;
       const employeeName = `${appt.employeeFirstName} ${appt.employeeLastName}`;
       const serviceName = appt.serviceName || "wizyta";
@@ -146,6 +179,8 @@ export async function POST(request: Request) {
           ...(smsResult.skipped ? { skipped: smsResult.skipped } : {}),
         });
 
+        if (smsResult.stopBatch) stopReason = smsResult.stopBatch;
+
         results.push({
           appointmentId: appt.appointmentId,
           success: smsResult.success,
@@ -170,12 +205,24 @@ export async function POST(request: Request) {
 
     const sent = results.filter((r) => r.success).length;
     const skipped = results.filter((r) => r.skipped).length;
-    const failed = results.filter((r) => !r.success && !r.skipped).length;
+    const notAttempted = results.filter((r) => r.error === "not_attempted").length;
+    const failed = results.filter((r) => !r.success && !r.skipped && r.error !== "not_attempted").length;
+
+    if (stopReason !== null) {
+      logger.error("SMS reminders cron aborted: SMS provider failure", {
+        reason: stopReason,
+        notAttempted,
+        sent,
+        failed,
+      });
+    }
 
     logger.info("SMS reminders cron completed", {
       sent,
       skipped,
       failed,
+      notAttempted,
+      alreadyClaimed,
       total: upcomingAppointments.length,
     });
 
@@ -186,6 +233,9 @@ export async function POST(request: Request) {
         sent,
         skipped,
         failed,
+        aborted: stopReason !== null,
+        ...(stopReason !== null ? { abortReason: stopReason, notAttempted } : {}),
+        alreadyClaimed,
         results,
         window: {
           from: windowStart.toISOString(),

@@ -55,6 +55,8 @@ const STAFF_ACCESS_EXPORTS = [
 ];
 /** #193 P5a-1: subskrypcje push po stronie wysyłki (decyzja z recenzji 3d / 3d-KOREKTA). */
 const NOTIFICATIONS_EXPORTS = [
+  // Cron SMS 1h: zajęcie przypomnienia jednej wizyty tuż przed wysyłką.
+  "claimCronReminder",
   // #193 P5a-2: crony przypomnień push 1h / 24h i SMS 1h (cross-salon, sekret crona).
   "countPushSubscriptions",
   "deleteUndeliverablePushSubscriptions",
