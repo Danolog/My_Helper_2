@@ -50,6 +50,24 @@ export const SMS_CLIENT_NAME_MAX = 30;
 /** Dowolny znak liczbowy Unicode (cyfry ASCII, pełnoszerokie, indeksy itd.). */
 const ANY_NUMBER_CHAR = /\p{N}/u;
 
+/** Cyfra dziesiętna w dowolnym systemie zapisu (ASCII, pełnej szerokości, arabsko-indyjskie itd.). */
+const DECIMAL_DIGIT = /\p{Nd}/gu;
+
+/** Najmniejsza liczba cyfr w tekście, przy której tekst może nieść numer telefonu (krajowy ma 9). */
+const PHONE_DIGIT_COUNT = 9;
+
+/**
+ * Czy tekst może zawierać numer telefonu: po normalizacji NFKD (np. cyfra
+ * w kółku albo indeks górny → zwykła cyfra) ma łącznie co najmniej 9 cyfr
+ * dziesiętnych w dowolnym systemie zapisu. Liczymy wszystkie cyfry, a nie
+ * ciąg, więc numer nie przejdzie rozdzielony dowolnym znakiem („600/700/800”,
+ * „600_700_800”, „600a700b800”). Krótkie liczby („Studio 24”) nie są numerem;
+ * tekst z kilkoma liczbami, np. z datą i numerem lokalu, jest pomijany.
+ */
+function containsPhoneLikeNumber(text: string): boolean {
+  return (text.normalize("NFKD").match(DECIMAL_DIGIT) ?? []).length >= PHONE_DIGIT_COUNT;
+}
+
 /**
  * Nazwa wyglądająca na adres: „://”, „www.”, kropka + domena (np. uroda.pl)
  * albo czteroczęściowy adres numeryczny (np. 192.168.10.20).
@@ -107,14 +125,17 @@ export function toSmsAlphabet(text: string, alphabet: SmsAlphabet): string {
 
 /**
  * Tekst właściciela salonu przygotowany do treści SMS: `toSmsAlphabet`
- * (domyślnie GSM-7); tekst wyglądający na adres przed albo po oczyszczeniu
- * jest pomijany w całości; ponad `max` znaków → `max - 3` znaki (bez spacji
+ * (domyślnie GSM-7); tekst wyglądający na adres albo zawierający numer
+ * telefonu (łącznie co najmniej 9 cyfr, patrz `containsPhoneLikeNumber`)
+ * przed albo po oczyszczeniu jest pomijany w całości — regulamin
+ * dostawcy SMS dopuszcza w treści tylko numer posiadacza konta; ponad `max` znaków → `max - 3` znaki (bez spacji
  * na końcu) + "...".
  */
 export function ownerTextForSms(text: string, max: number, alphabet: SmsAlphabet = "gsm7"): string {
   const cleaned = toSmsAlphabet(text, alphabet);
 
   if (looksLikeAddress(text) || looksLikeAddress(cleaned)) return "";
+  if (containsPhoneLikeNumber(text) || containsPhoneLikeNumber(cleaned)) return "";
   if (cleaned.length <= max) return cleaned;
   return `${cleaned.slice(0, max - 3).trimEnd()}...`;
 }
@@ -144,7 +165,9 @@ export function clientNameForSms(name: string, alphabet: SmsAlphabet = "gsm7"): 
 /**
  * Nazwa salonu (tekst właściciela) przygotowana do treści SMS: `toSmsAlphabet`
  * (domyślnie GSM-7), potem ponad 40 znaków → 37 znaków (bez spacji na końcu)
- * + "...". Nazwa wyglądająca na adres jest pomijana w całości. Pusty wynik =
+ * + "...". Nazwa wyglądająca na adres albo zawierająca numer telefonu (łącznie
+ * co najmniej 9 cyfr, patrz `ownerTextForSms`) jest pomijana w całości; krótka liczba
+ * („Studio 24”) zostaje. Pusty wynik =
  * szablon bez fragmentu „w salonie …”.
  */
 export function salonNameForSms(name: string | null | undefined, alphabet: SmsAlphabet = "gsm7"): string {

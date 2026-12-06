@@ -141,6 +141,11 @@
     "HOSTNAME": {
       "class": "platform"
     },
+    "JUSTSEND_APP_KEY": {
+      "class": "secret",
+      "secretName": "justsend-app-key",
+      "required": false
+    },
     "K_SERVICE": {
       "class": "platform"
     },

@@ -24,8 +24,8 @@ import { sendAppointmentReminder24hSms } from "@/lib/sms";
  * ?salonId=<uuid> zawęża do jednego salonu; podany, ale nie-UUID (także pusty)
  * → 400 przed jakimkolwiek zapytaniem.
  *
- * Bez SMSAPI_TOKEN poza hostingiem (lokalnie, testy, CI) SMS jest tylko symulowany: log z zamaskowanym numerem i długością, bez treści.
- * Z ustawionym SMSAPI_TOKEN SMS wychodzi naprawdę, także lokalnie.
+ * Bez klucza dostawcy (ani JUSTSEND_APP_KEY, ani SMSAPI_TOKEN) poza hostingiem (lokalnie, testy, CI) SMS jest tylko symulowany: log z zamaskowanym numerem i długością, bez treści.
+ * Z ustawionym JUSTSEND_APP_KEY albo SMSAPI_TOKEN SMS wychodzi naprawdę, także lokalnie.
  * Bez SMS_PROVIDER_ENABLED="1" nic nie wychodzi i wizyty NIE są oznaczane
  * (reminder_sent_at zostaje pusty) — przypomnienie wysyła salon z telefonu,
  * a lista „SMS do wysłania” w trybie "phone" opiera się na tym polu.

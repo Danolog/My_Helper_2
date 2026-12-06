@@ -40,7 +40,8 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * przed wyborem i oznaczeniem wizyt — to stan zamierzony, nie awaria (bez
  * alertu w logu).
  *
- * Na hostingu z włączonym dostawcą, ale bez SMSAPI_TOKEN odpowiada 503 zaraz
+ * Na hostingu z włączonym dostawcą, ale bez klucza dostawcy (ani
+ * JUSTSEND_APP_KEY, ani SMSAPI_TOKEN) odpowiada 503 zaraz
  * po sprawdzeniu sekretu, przed wyborem i oznaczeniem wizyt — przypomnienia
  * zostają do kolejnego przebiegu.
  */
@@ -95,7 +96,7 @@ export async function POST(request: Request) {
     // Mark as sent BEFORE the send loop. If the function dies mid-loop,
     // a lost reminder is far cheaper than the alternative: flags never
     // written -> next run resends every already-delivered SMS (duplicate
-    // loop, real SMSAPI cost, spam to clients).
+    // loop, real SMS provider cost, spam to clients).
     await markCronRemindersSent(
       "sms1h",
       upcomingAppointments.map((a) => a.appointmentId)

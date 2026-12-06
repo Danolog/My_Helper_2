@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 30.11.2026 · obowiązuje od: 30.11.2026
+export const DPA_CONTENT = `Wersja: 06.12.2026 · obowiązuje od: 06.12.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -35,9 +35,9 @@ export const DPA_CONTENT = `Wersja: 30.11.2026 · obowiązuje od: 30.11.2026
 | Osoby na liście oczekujących | dane z kartoteki założonej automatycznie przy zapisie (imię i nazwisko, e-mail, telefon z konta klienta), preferowane terminy |
 | Autorzy opinii | ocena, komentarz, powiązanie z wizytą, pracownikiem i Salonem, odpowiedź Salonu |
 | Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia, liczba wizyt i przychód z wizyt |
-| Właściciel Salonu | numer BLIK w treści SMS-ów zapisanych w historii powiadomień Salonu (§ 5) |
+| Właściciel Salonu | numer BLIK w treści wysłanych wcześniej SMS-ów zapisanych w historii powiadomień Salonu; nowe SMS-y go nie zawierają (§ 5) |
 
-Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, Aplikacja nie przyjmuje nowych zadatków i nie wysyła SMS-ów z numerem BLIK. Kategorie dotyczące zadatku obejmują do tego czasu wyłącznie dane zapisane wcześniej.
+Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, Aplikacja nie przyjmuje nowych zadatków i nie wysyła SMS-ów z danymi wpłaty. Numer BLIK nie trafia do SMS-ów także po włączeniu zadatków. Kategorie dotyczące zadatku obejmują do tego czasu wyłącznie dane zapisane wcześniej.
 
 Dane kont użytkowników (logowanie, sesje), zapisy akceptacji dokumentów, dane techniczne ochrony przed nadużyciami (także te, które w imieniu MyHelper przetwarza Upstash, Inc.) i publiczne dane kontaktowe Salonu MyHelper przetwarza **jako administrator**, na zasadach Polityki prywatności. Ta umowa ich nie obejmuje.
 
@@ -53,10 +53,10 @@ Dane kont użytkowników (logowanie, sesje), zapisy akceptacji dokumentów, dane
 
 ## § 5. Numer BLIK właściciela: dwie role
 
-Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, numer zapisany w ustawieniach nie trafia do osób rezerwujących ani do nowych SMS-ów. Pokazywanie numeru z ust. 1 zacznie się dopiero po włączeniu zadatków. Zapis numeru w ustawieniach (ust. 1) i SMS-y wysłane wcześniej (ust. 2) podlegają temu paragrafowi już dziś.
+Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, numer zapisany w ustawieniach nie trafia do osób rezerwujących. Do nowych SMS-ów nie trafia także po ich włączeniu. Pokazywanie numeru z ust. 1 zacznie się dopiero po włączeniu zadatków. Zapis numeru w ustawieniach (ust. 1) i SMS-y wysłane wcześniej (ust. 2) podlegają temu paragrafowi już dziś.
 
-1. **MyHelper jest administratorem** numeru BLIK właściciela, gdy zapisuje go w ustawieniach i pokazuje osobom rezerwującym wizytę z zadatkiem, na ekranie po rezerwacji i w SMS-ie z danymi wpłaty. MyHelper sam określa, jak ta funkcja działa (Polityka prywatności, pkt 1a i 2).
-2. **MyHelper jest podmiotem przetwarzającym** numer BLIK zapisany w treści wysłanych SMS-ów, które tworzą historię powiadomień Salonu. Historia powiadomień jest dokumentacją Salonu, a Salon jest jej administratorem. Dotyczy jej ta umowa.
+1. **MyHelper jest administratorem** numeru BLIK właściciela, gdy zapisuje go w ustawieniach i pokazuje osobom rezerwującym wizytę z zadatkiem, na ekranie po rezerwacji. SMS z danymi wpłaty nie zawiera numeru: odsyła do numeru z ekranu rezerwacji. MyHelper sam określa, jak ta funkcja działa (Polityka prywatności, pkt 1a i 2).
+2. **MyHelper jest podmiotem przetwarzającym** numer BLIK zapisany w treści SMS-ów wysłanych wcześniej, które tworzą historię powiadomień Salonu. Historia powiadomień jest dokumentacją Salonu, a Salon jest jej administratorem. Dotyczy jej ta umowa.
 3. Usunięcie numeru w ustawieniach kończy przetwarzanie z ust. 1 dla nowych rezerwacji. Nie usuwa numeru z SMS-ów już wysłanych ani z historii powiadomień.
 
 ## § 6. Polecenia Salonu, w tym okresy przechowywania
@@ -83,7 +83,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ## § 8. Przekazywanie danych poza EOG
 
-1. Dane przechowujemy w EOG: serwery, baza danych i pliki w Google Cloud, region europe-central2 (Warszawa); funkcje AI w Google Cloud (usługa Vertex AI), w Unii Europejskiej; SMS-y przez SMSAPI (Polska).
+1. Dane przechowujemy w EOG: serwery, baza danych i pliki w Google Cloud, region europe-central2 (Warszawa); funkcje AI w Google Cloud (usługa Vertex AI), w Unii Europejskiej; SMS-y przez JustSend (Digital Virgo Polska sp. z o.o., Warszawa), w EOG, a gdy wysyłka przez JustSend jest wyłączona, zapasowo przez SMSAPI (Polska).
 2. Salon poleca przekazywanie danych do USA w zakresie załącznika A: e-maile z Aplikacji przez Resend (Plus Five Five, Inc.).
 3. Podstawą przekazania jest decyzja wykonawcza Komisji Europejskiej (UE) 2023/1795 w sprawie **EU-U.S. Data Privacy Framework**. Resend (Plus Five Five, Inc.) jest na oficjalnej liście tego programu. Gdyby odbiorca przestał być na tej liście, MyHelper zmienia podstawę przekazania na **standardowe klauzule umowne, moduł 3 (podmiot przetwarzający → podmiot przetwarzający)**, przyjęte decyzją wykonawczą Komisji (UE) 2021/914, dokumentuje ocenę skutków transferu i informuje Salon w trybie § 7 ust. 2.
 4. MyHelper nie przekazuje danych do innych państw trzecich bez zmiany listy w trybie § 7.
@@ -131,7 +131,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ---
 
-## Załącznik A. Podprocesorzy (stan na 30.11.2026)
+## Załącznik A. Podprocesorzy (stan na 06.12.2026)
 
 Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wymienia też Upstash, Inc., który przetwarza wyłącznie dane techniczne ochrony przed nadużyciami w imieniu MyHelper jako administratora (§ 3), a nie dane powierzone przez Salon.
 
@@ -139,7 +139,8 @@ Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wy
 |---|---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa) | wszystkie powierzone dane, w tym pliki i kopie zapasowe | serwery, baza danych, przechowywanie plików, logi | brak transferu |
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane wskazane dla każdej funkcji AI na stronie [/podprocesorzy](/podprocesorzy) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy Salon je włączył (§ 4 ust. 5) | brak transferu |
-| SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy, treść SMS-a | wysyłka SMS (potwierdzenia, lista oczekujących, a po włączeniu zadatków (obecnie niedostępne) także dane wpłaty) | brak transferu |
+| JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy, treść SMS-a | wysyłka SMS (potwierdzenia, przypomnienia, zmiany i odwołania wizyt, lista oczekujących, a po włączeniu zadatków (obecnie niedostępne) także kwota i tytuł wpłaty) | brak transferu (transfer poza EOG tylko na pisemne polecenie MyHelper, którego nie wydano) |
+| SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy, treść SMS-a | zapasowa wysyłka tych samych SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona | brak transferu |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości | e-maile z Aplikacji | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
 
 Płatności kartą są wyłączone, więc ich dostawca nie przetwarza powierzonych danych. Ich włączenie wymaga zmiany listy w trybie § 7.

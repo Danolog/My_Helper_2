@@ -450,3 +450,100 @@ describe("szablony automatyczne: maks. 2 części GSM-7", () => {
     expect(Object.keys(KNOWN_OVER_TWO_PARTS).every((key) => key.endsWith("/graniczne"))).toBe(true);
   });
 });
+
+/**
+ * Regulamin JustSend (§ 4 ust. 5 lit. j): w treści wolno podać tylko numer
+ * posiadacza konta (MyHelper), nie salonu. Żaden szablon wysyłany przez
+ * dostawcę nie niesie numeru telefonu — także gdy wołający poda telefon
+ * salonu albo numer BLIK. Sprawdzenie: po usunięciu spacji, myślników,
+ * nawiasów i „+” nie ma ciągu 9 cyfr.
+ */
+const NINE_DIGITS = /\d{9}/;
+
+function containsPhoneNumber(message: string): boolean {
+  return NINE_DIGITS.test(message.replace(/[\s()+-]/g, ""));
+}
+
+/**
+ * Nazwa salonu to tekst właściciela (do 40 znaków) — może zawierać numer
+ * telefonu. Każdy zestaw: nazwa z numerem w innym zapisie.
+ */
+const PHONE_IN_SALON_NAME: Record<string, TemplateData> = {
+  "nazwa z +48 i spacjami": { ...REALISTIC, salonName: "Studio Ewa tel +48 600 700 800" },
+  "nazwa z myślnikami": { ...REALISTIC, salonName: "Studio Ewa 600-700-800" },
+  "nazwa z kropkami i nawiasem": { ...REALISTIC, salonName: "Ewa (91) 123.45.67" },
+  "nazwa z ciągiem cyfr": { ...REALISTIC, salonName: "Studio Ewa 600700800" },
+  "nazwa z ukośnikami": { ...REALISTIC, salonName: "Studio Ewa 600/700/800" },
+  "nazwa z podkreślnikami": { ...REALISTIC, salonName: "Studio Ewa 600_700_800" },
+  "nazwa z literami między grupami": { ...REALISTIC, salonName: "Studio Ewa 600a700b800" },
+  "nazwa z cyframi pełnej szerokości": { ...REALISTIC, salonName: "Studio Ewa ６００７００８００" },
+  "nazwa z cyframi arabsko-indyjskimi": { ...REALISTIC, salonName: "Studio Ewa \u0666\u0660\u0660\u0667\u0660\u0660\u0668\u0660\u0660" },
+  "nazwa z datą i numerem lokalu": { ...REALISTIC, salonName: "Studio Ewa 24 od 12.05.2019" },
+};
+
+const PHONE_NAME_CASES = Object.entries(AUTOMATIC_TEMPLATES).flatMap(([name, template]) =>
+  Object.keys(template.variants).flatMap((variant) =>
+    Object.keys(PHONE_IN_SALON_NAME).map((dataset) => [name, variant, dataset] as const)
+  )
+);
+
+describe("szablony automatyczne: bez numeru telefonu w treści", () => {
+  it.each(CASES)("%s / %s (dane %s)", async (name, variant, dataset) => {
+    const data = DATASETS[dataset];
+    const message = await AUTOMATIC_TEMPLATES[name]!.variants[variant]!(data);
+
+    expect(containsPhoneNumber(message), message).toBe(false);
+    const digits = message.replace(/\D/g, "");
+    expect(digits).not.toContain(data.salonPhone.replace(/\D/g, "").slice(-9));
+    expect(digits).not.toContain(data.blikPhone.replace(/\D/g, "").slice(-9));
+  });
+
+  it.each(PHONE_NAME_CASES)("%s / %s (%s): nazwa salonu pominięta", async (name, variant, dataset) => {
+    const data = PHONE_IN_SALON_NAME[dataset]!;
+    const message = await AUTOMATIC_TEMPLATES[name]!.variants[variant]!(data);
+
+    expect(containsPhoneNumber(message), message).toBe(false);
+    const nameDigits = data.salonName.normalize("NFKD").replace(/\P{Nd}/gu, "");
+    expect(message.replace(/\D/g, "")).not.toContain(nameDigits.slice(-7));
+    expect(message).not.toContain("Studio Ewa");
+  });
+
+  it("krótka liczba w nazwie („Studio 24”) zostaje w treści (kontrola, że filtr nie wycina zwykłych nazw)", async () => {
+    expect(sms.salonNameForSms("Studio 24")).toBe("Studio 24");
+    expect(sms.salonNameForSms("Salon 12345678")).toBe("Salon 12345678");
+    expect(sms.salonNameForSms("Salon od 12.05.2019")).toBe("Salon od 12.05.2019");
+
+    let withSalonName = 0;
+    for (const template of Object.values(AUTOMATIC_TEMPLATES)) {
+      for (const build of Object.values(template.variants)) {
+        if (!(await build(REALISTIC)).includes(REALISTIC.salonName)) continue;
+        withSalonName++;
+        expect(await build({ ...REALISTIC, salonName: "Studio 24" })).toContain("Studio 24");
+      }
+    }
+    expect(withSalonName).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["+48 i spacje", "zadzwon: +48 600 700 800"],
+    ["myślniki", "tel. 600-700-800"],
+    ["nawiasy", "tel. (91) 123 45 67"],
+    ["ciąg cyfr", "BLIK na 600700800, tytul: X"],
+  ])("wykrywa numer: %s (kontrola pozytywna)", (_n, text) => {
+    expect(containsPhoneNumber(text)).toBe(true);
+  });
+
+  it.each([
+    ["ukośniki", "Studio 600/700/800"],
+    ["podkreślniki", "Studio 600_700_800"],
+    ["przecinki i dwukropki", "Studio 600,700:800"],
+    ["litery między grupami", "tel600x700x800"],
+    ["cyfry pełnej szerokości", "Studio ６００７００８００"],
+    ["cyfry arabsko-indyjskie", "Studio \u0666\u0660\u0660\u0667\u0660\u0660\u0668\u0660\u0660"],
+    ["cyfry w kółku (NFKD)", "Studio ⑥⓪⓪⑦⓪⓪⑧⓪⓪"],
+    ["data i numer lokalu (łącznie 9 cyfr)", "Studio 24 od 12.05.2019"],
+  ])("nazwa z 9 lub więcej cyframi łącznie (%s) → pusty wynik w obu alfabetach", (_n, name) => {
+    expect(sms.salonNameForSms(name)).toBe("");
+    expect(sms.salonNameForSms(name, "polish")).toBe("");
+  });
+});

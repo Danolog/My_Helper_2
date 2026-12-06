@@ -57,7 +57,7 @@ const TIME_CASES = [
 ] as const;
 
 describe("buildWaitingListSms", () => {
-  it("pełna treść: salon, data, godzina i telefon salonu (bez usługi)", () => {
+  it("pełna treść: salon, data i godzina (bez usługi i bez telefonu salonu)", () => {
     assertProcessInUtc();
     expect(
       buildWaitingListSms({
@@ -68,7 +68,7 @@ describe("buildWaitingListSms", () => {
       })
     ).toBe(
       'Zwolnil sie termin w salonie "Salon Uroda": 15 lipca o 10:30. ' +
-        "Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych lub zadzwon: +48 512 345 678."
+        "Aby go przyjac, zaloguj sie w aplikacji i otworz liste oczekujacych."
     );
   });
 
@@ -220,9 +220,11 @@ describe("buildWaitingListSms", () => {
     ["512-345-678"],
     ["(91) 123 45 67"],
     ["  +48 512 345 678  "],
-  ])("telefon salonu %j w poprawnym formacie → fragment „lub zadzwon”", (salonPhone) => {
+  ])("telefon salonu %j w poprawnym formacie → nie trafia do treści (regulamin dostawcy)", (salonPhone) => {
     const message = buildWaitingListSms({ salonName: "Salon Uroda", startTime: SUMMER, salonPhone });
-    expect(message.endsWith(`otworz liste oczekujacych lub zadzwon: ${salonPhone.trim()}.`)).toBe(true);
+    expect(message).not.toContain("zadzwon");
+    expect(message.replace(/\D/g, "")).not.toContain(salonPhone.replace(/\D/g, "").slice(-7));
+    expect(message.endsWith("otworz liste oczekujacych.")).toBe(true);
   });
 
   it.each([
@@ -255,14 +257,14 @@ describe("buildWaitingListSms", () => {
         startTime: new Date(`2026-${String(month).padStart(2, "0")}-28T10:30:00Z`),
         salonPhone: "+" + "1".repeat(20),
       });
-      expect(message).toContain("lub zadzwon: +" + "1".repeat(20) + ".");
+      expect(message).not.toContain("1".repeat(9));
       expect(message).not.toContain("U");
       expect(nonGsm7(message), message).toEqual([]);
       expect(message.length, message).toBeLessThanOrEqual(306);
       lengths.push(message.length);
     }
     // Październik ma najdłuższą nazwę miesiąca („pazdziernika”).
-    expect(Math.max(...lengths)).toBe(201);
+    expect(Math.max(...lengths)).toBe(166);
   });
 });
 
@@ -487,9 +489,10 @@ describe("data i godzina w nazwie (najwyżej trzy człony liczbowe)", () => {
     expect(body).toBe(`Salon Uroda: ${DATED}, 15 lipca o 10:30. Dotknij, aby przyjąć lub odrzucić.`);
   });
 
-  it("nazwa salonu z datą i godziną → zachowana w SMS i push", () => {
+  it("nazwa salonu z datą i godziną → pominięta w SMS (po usunięciu kropek i spacji 12 cyfr, jak numer telefonu), zachowana w push", () => {
     const sms = buildWaitingListSms({ salonName: DATED, startTime: SUMMER });
-    expect(sms.startsWith(`Zwolnil sie termin w salonie "${DATED}": 15 lipca o 10:30.`)).toBe(true);
+    expect(sms.startsWith("Zwolnil sie termin: 15 lipca o 10:30.")).toBe(true);
+    expect(sms).not.toContain("Promocja");
 
     const { body } = buildWaitingListPush({ salonName: DATED, startTime: SUMMER });
     expect(body).toBe(`${DATED}: 15 lipca o 10:30. Dotknij, aby przyjąć lub odrzucić.`);

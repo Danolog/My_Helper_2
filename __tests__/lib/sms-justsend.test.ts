@@ -1,0 +1,268 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+/**
+ * Wysyłka SMS przez JustSend (REST API 3.0, `POST /sender/singlemessage/send`):
+ * żądanie, mapowanie błędów na komunikat bez numeru i treści, limit czasu bez
+ * ponawiania, kolejność dostawców i bramki przed wywołaniem dostawcy.
+ */
+
+vi.mock("@/lib/server/repository", async () => {
+  const { db } = await import("@/lib/db");
+  return {
+    forSalon: (salonId: string) => ({ salonId, raw: (fn: (tx: unknown) => unknown) => fn(db) }),
+  };
+});
+
+const { mockDbReturning, mockDbValues, mockDbInsertInto } = vi.hoisted(() => {
+  const mockDbReturning = vi.fn();
+  const mockDbValues = vi.fn().mockReturnValue({ returning: mockDbReturning });
+  const mockDbInsertInto = vi.fn().mockReturnValue({ values: mockDbValues });
+  return { mockDbReturning, mockDbValues, mockDbInsertInto };
+});
+
+vi.mock("@/lib/db", () => ({
+  db: { insert: (...args: unknown[]) => mockDbInsertInto(...args) },
+}));
+
+vi.mock("@/lib/schema", () => ({ notifications: "notifications_table" }));
+
+vi.mock("@/lib/logger", () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+
+import { logger } from "@/lib/logger";
+import {
+  JUSTSEND_SENDER,
+  JUSTSEND_TIMEOUT_MS,
+  SMS_PROVIDER_DISABLED_ERROR,
+  SMS_SEND_FAILED_ERROR,
+  SMS_TEST_PHONE_ERROR,
+  sendSms,
+  smsProviderUnavailablePlatform,
+} from "@/lib/sms";
+import { TEST_PHONE } from "@/lib/test-phone";
+import { loggedText } from "../helpers/logged-text";
+
+const JUSTSEND_URL = "https://justsend.io/api/sender/singlemessage/send";
+const PHONE = "+48512345678";
+const PHONE_DIGITS = "512345678";
+const MESSAGE = "Tresc poufna: wizyta jutro o 10:00";
+const SALON_ID = "salon-1";
+
+const mockFetch = vi.fn();
+
+/** Odpowiedź `fetch` z treścią jako tekst (JustSend czytamy przez `text()`). */
+function response(status: number, body: unknown) {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return { ok: status >= 200 && status < 300, status, text: async () => text, json: async () => JSON.parse(text) };
+}
+
+/** `error.message` z pierwszego wywołania logger.error (logger zmockowany — bez redakcji). */
+function loggedErrorMessage(): string {
+  const meta = vi.mocked(logger.error).mock.calls[0]?.[1] as { error?: unknown } | undefined;
+  return meta?.error instanceof Error ? meta.error.message : "";
+}
+
+const send = (to = PHONE) => sendSms({ to, message: MESSAGE, salonId: SALON_ID, clientId: "client-1" });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockDbInsertInto.mockReturnValue({ values: mockDbValues });
+  mockDbValues.mockReturnValue({ returning: mockDbReturning });
+  mockDbReturning.mockResolvedValue([{ id: "notif-1" }]);
+  vi.stubGlobal("fetch", mockFetch);
+  vi.stubEnv("VERCEL", "");
+  vi.stubEnv("K_SERVICE", "");
+  vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+  vi.stubEnv("SMSAPI_TOKEN", "");
+  vi.stubEnv("JUSTSEND_APP_KEY", "test-app-key");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("JustSend: wysyłka", () => {
+  it("żądanie: POST, nagłówek App-Key, wariant PRO, nadawca MyHelper, numer bez „+”; wynik z identyfikatorem", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "a1b2-c3d4" }));
+
+    const result = await send();
+
+    expect(result).toEqual({ success: true, notificationId: "notif-1", providerMessageId: "a1b2-c3d4" });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = mockFetch.mock.calls[0]! as [string, RequestInit];
+    expect(url).toBe(JUSTSEND_URL);
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ "App-Key": "test-app-key", "Content-Type": "application/json" });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(JSON.parse(String(init.body))).toEqual({
+      sender: "MyHelper",
+      msisdn: `48${PHONE_DIGITS}`,
+      bulkVariant: "PRO",
+      content: MESSAGE,
+    });
+    expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ salonId: SALON_ID, status: "sent", message: MESSAGE }));
+  });
+
+  it("nadawca: maks. 11 znaków, same litery ASCII", () => {
+    expect(JUSTSEND_SENDER.length).toBeLessThanOrEqual(11);
+    expect(JUSTSEND_SENDER).toMatch(/^[A-Za-z]+$/);
+  });
+
+  it.each([
+    ["liczbowy messageId", { messageId: 123 }, "123"],
+    ["pusta odpowiedź", "", undefined],
+    ["tekst zamiast JSON", "PROCESS_STARTED", undefined],
+    ["identyfikator z niedozwolonymi znakami", { id: "<x> 512345678" }, undefined],
+  ])("2xx (%s) → wysłane; identyfikator tylko w bezpiecznej postaci", async (_n, body, id) => {
+    mockFetch.mockResolvedValue(response(201, body));
+
+    const result = await send();
+
+    expect(result.success).toBe(true);
+    expect(result.providerMessageId).toBe(id);
+  });
+
+  it("z kluczem JustSend i tokenem SMSAPI wysyła tylko JustSend", async () => {
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    mockFetch.mockResolvedValue(response(200, { id: "m-1" }));
+
+    await send();
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0]![0]).toBe(JUSTSEND_URL);
+  });
+});
+
+describe("JustSend: błędy dostawcy", () => {
+  it.each([
+    [400, { errorCode: "VALIDATION_ERROR", detail: `msisdn ${PHONE_DIGITS}` }, "HTTP 400, code VALIDATION_ERROR"],
+    [401, { title: "INVALID_APP_KEY" }, "HTTP 401, code INVALID_APP_KEY"],
+    [403, { errorCode: "IP_FORBIDDEN" }, "HTTP 403, code IP_FORBIDDEN"],
+    [
+      429,
+      { errorCode: "SMS_RATE_LIMIT_EXCEEDED", errorDetails: { retryAfterSeconds: 30, msisdn: PHONE_DIGITS } },
+      "HTTP 429, code SMS_RATE_LIMIT_EXCEEDED",
+    ],
+    [500, "Internal Server Error", "HTTP 500, code unknown"],
+    [400, { errorCode: `Bad number ${PHONE_DIGITS}`, title: MESSAGE }, "HTTP 400, code unknown"],
+  ])("HTTP %i → ogólny błąd, wpis failed, jedno żądanie, log tylko z kodem", async (status, body, logged) => {
+    mockFetch.mockResolvedValue(response(status, body));
+
+    const result = await send();
+
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(loggedErrorMessage()).toBe(`JustSend error: ${logged}`);
+    expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
+    const text = loggedText(logger);
+    expect(text).not.toContain(PHONE_DIGITS);
+    expect(text).not.toContain(MESSAGE);
+    expect(text).toContain("***");
+  });
+
+  it("przekroczony czas → błąd „timeout”, bez ponowienia", async () => {
+    vi.useFakeTimers();
+    mockFetch.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            const error = new Error("This operation was aborted");
+            error.name = "AbortError";
+            reject(error);
+          });
+        })
+    );
+
+    const pending = send();
+    await vi.advanceTimersByTimeAsync(JUSTSEND_TIMEOUT_MS - 1);
+    expect(vi.mocked(logger.error)).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await pending;
+
+    expect(JUSTSEND_TIMEOUT_MS).toBe(10_000);
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(loggedErrorMessage()).toBe("JustSend error: timeout");
+    expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
+  });
+
+  it("błąd sieci z numerem w komunikacie → log bez numeru i bez treści", async () => {
+    mockFetch.mockRejectedValue(new Error(`connect failed for ${PHONE} body ${MESSAGE}`));
+
+    const result = await send();
+
+    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(loggedErrorMessage()).toBe("JustSend error: network");
+    const text = loggedText(logger);
+    expect(text).not.toContain(PHONE_DIGITS);
+    expect(text).not.toContain(MESSAGE);
+  });
+});
+
+describe("JustSend: logi", () => {
+  it("sukces: numer zamaskowany, bez treści SMS", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "m-1" }));
+
+    await send();
+
+    const text = loggedText(logger);
+    expect(text).toContain("SMS sent via JustSend");
+    expect(text).toContain("***");
+    expect(text).not.toContain(PHONE_DIGITS);
+    expect(text).not.toContain(MESSAGE);
+    expect(text).not.toContain("test-app-key");
+  });
+});
+
+describe("JustSend: bramki przed dostawcą bez zmian", () => {
+  it("bramka SMS_PROVIDER_ENABLED wyłączona → bez fetch i bez wpisu", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+
+    const result = await send();
+
+    expect(result).toEqual({ success: false, error: SMS_PROVIDER_DISABLED_ERROR, skipped: "provider_disabled" });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+
+  it("numer testowy → bez fetch i bez wpisu", async () => {
+    const result = await send(TEST_PHONE);
+
+    expect(result).toEqual({ success: false, error: SMS_TEST_PHONE_ERROR, skipped: "test_phone" });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+});
+
+describe("kolejność dostawców", () => {
+  it("bez klucza JustSend z tokenem SMSAPI → dotychczasowa wysyłka przez SMSAPI", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ count: 1, list: [{ id: "s-1" }] }) });
+
+    const result = await send();
+
+    expect(result).toEqual({ success: true, notificationId: "notif-1" });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0]![0]).toBe("https://api.smsapi.pl/sms.do");
+  });
+
+  it("bez klucza i tokenu poza hostingiem → symulacja, bez fetch", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+
+    const result = await send();
+
+    expect(result).toEqual({ success: true, notificationId: "notif-1" });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("hosting: sam klucz JustSend wystarcza (dostawca dostępny)", () => {
+    vi.stubEnv("K_SERVICE", "myhelper");
+    expect(smsProviderUnavailablePlatform()).toBeNull();
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    expect(smsProviderUnavailablePlatform()).not.toBeNull();
+  });
+});

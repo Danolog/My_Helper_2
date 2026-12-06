@@ -36,6 +36,11 @@ export interface SmsResult {
    * więc wołający nie może oznaczać wizyty jako "przypomnianej".
    */
   skipped?: "test_phone" | "demo_salon" | "provider_disabled" | undefined;
+  /**
+   * Identyfikator wiadomości u dostawcy (JustSend), gdy odpowiedź go podała.
+   * Brak przy symulacji, przy SMSAPI i przy odpowiedzi 2xx bez identyfikatora.
+   */
+  providerMessageId?: string | undefined;
 }
 
 /**
@@ -63,6 +68,22 @@ export const SMS_PROVIDER_UNAVAILABLE_ERROR = "Wysyłka SMS jest niedostępna.";
 
 const SMSAPI_URL = "https://api.smsapi.pl/sms.do";
 const DEFAULT_SENDER = "Info";
+
+/** Wysyłka pojedynczego SMS w JustSend REST API 3.0 (sekcja 9.2 dokumentacji). */
+const JUSTSEND_SEND_URL = "https://justsend.io/api/sender/singlemessage/send";
+
+/**
+ * Nadawca SMS-ów przez JustSend: wariant PRO przyjmuje dowolny nadpis do 11
+ * znaków GSM-7, bez polskich liter. Nadpis per salon (`@/lib/sms-sender`) nie
+ * jest jeszcze podpięty do wysyłki — do tego czasu jeden nadpis MyHelper.
+ */
+export const JUSTSEND_SENDER = "MyHelper";
+
+/**
+ * Limit czasu żądania do JustSend. Bez ponawiania: API nie przyjmuje klucza
+ * idempotencji, więc ponowienie po przekroczonym czasie grozi podwójnym SMS-em.
+ */
+export const JUSTSEND_TIMEOUT_MS = 10_000;
 
 // Format E.164 i maskowanie żyją w czystym module (importuje go też schemat
 // Zod); re-eksport zostaje dla dotychczasowych importów z "@/lib/sms".
@@ -134,6 +155,102 @@ async function sendViaSmsapi(
   });
 }
 
+/** Kod błędu JustSend: tylko stała z wielkich liter (np. `INVALID_APP_KEY`), inaczej "unknown". */
+const JUSTSEND_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
+
+/** Identyfikator wiadomości z odpowiedzi: litery, cyfry i myślniki, do 64 znaków. */
+const JUSTSEND_MESSAGE_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Część odpowiedzi JustSend, którą czytamy. Pola `detail` i `errorDetails` pomijamy — mogą nieść numer odbiorcy. */
+interface JustSendResponse {
+  errorCode?: unknown;
+  title?: unknown;
+  id?: unknown;
+  messageId?: unknown;
+}
+
+/** Odpowiedź jako obiekt JSON albo null (pusta, tekst, tablica). */
+function parseJustSendBody(text: string): JustSendResponse | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as JustSendResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Kod błędu z `errorCode` albo `title` (dokumentacja 2.4), tylko w postaci stałej. */
+function justSendErrorCode(data: JustSendResponse | null): string {
+  for (const value of [data?.errorCode, data?.title]) {
+    if (typeof value === "string" && JUSTSEND_ERROR_CODE.test(value)) return value;
+  }
+  return "unknown";
+}
+
+/** Identyfikator wiadomości z `id` albo `messageId`, jeśli ma bezpieczną postać. */
+function justSendMessageId(data: JustSendResponse | null): string | undefined {
+  for (const value of [data?.id, data?.messageId]) {
+    const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
+    if (typeof text === "string" && JUSTSEND_MESSAGE_ID.test(text)) return text;
+  }
+  return undefined;
+}
+
+/**
+ * Wysyłka jednego SMS przez JustSend (`POST /sender/singlemessage/send`,
+ * wariant PRO, nadawca `JUSTSEND_SENDER`, numer jako cyfry z kodem kraju bez
+ * „+”). Zwraca identyfikator wiadomości, gdy odpowiedź go podała; 2xx bez
+ * identyfikatora to też wysyłka.
+ *
+ * Rzuca przy kodzie HTTP spoza 2xx, przekroczonym czasie i błędzie sieci.
+ * Komunikat błędu niesie tylko kod HTTP i kod błędu JustSend — bez numeru,
+ * treści i pól `detail`/`errorDetails`. Bez ponawiania (także przy 429
+ * z `retryAfterSeconds`): dostawca nie ma klucza idempotencji.
+ */
+async function sendViaJustSend(appKey: string, to: string, message: string): Promise<string | undefined> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), JUSTSEND_TIMEOUT_MS);
+
+  let status: number;
+  let ok: boolean;
+  let text: string;
+  try {
+    const response = await fetch(JUSTSEND_SEND_URL, {
+      method: "POST",
+      headers: {
+        "App-Key": appKey,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: JUSTSEND_SENDER,
+        msisdn: to.replace(/^\+/, ""),
+        bulkVariant: "PRO",
+        content: message,
+      }),
+      signal: controller.signal,
+    });
+    status = response.status;
+    ok = response.ok;
+    text = await response.text().catch(() => "");
+  } catch (error) {
+    // Bez przyczyny z `fetch`: komunikat sieci bywa echem żądania.
+    const timedOut = controller.signal.aborted || (error instanceof Error && error.name === "AbortError");
+    throw new Error(timedOut ? "JustSend error: timeout" : "JustSend error: network");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const data = parseJustSendBody(text);
+  if (!ok) {
+    throw new Error(`JustSend error: HTTP ${status}, code ${justSendErrorCode(data)}`);
+  }
+
+  const messageId = justSendMessageId(data);
+  logger.info("SMS sent via JustSend", { to: maskPhoneNumber(to), messageId });
+  return messageId;
+}
+
 /**
  * Save an SMS notification to the notifications table (audit trail).
  * Returns the id of the created notification, if any.
@@ -186,13 +303,14 @@ export function isSmsProviderEnabled(): boolean {
 
 /**
  * Czy na tym hostingu brakuje dostawcy SMS? Zwraca nazwę platformy, gdy nie ma
- * `SMSAPI_TOKEN`, a serwer działa na hostingu (Vercel, Cloud Run); w pozostałych
- * przypadkach `null` (jest token albo działamy poza hostingiem — lokalnie, w
+ * ani `JUSTSEND_APP_KEY`, ani `SMSAPI_TOKEN`, a serwer działa na hostingu
+ * (Vercel, Cloud Run); w pozostałych przypadkach `null` (jest klucz albo
+ * działamy poza hostingiem — lokalnie, w
  * testach, w CI). Jedno źródło warunku dla `sendSms` i dla tras, które przed
  * wysyłką wsadową muszą wiedzieć, że wiadomości nie wyjdą.
  */
 export function smsProviderUnavailablePlatform(): HostingPlatform | null {
-  if (process.env.SMSAPI_TOKEN) return null;
+  if (process.env.JUSTSEND_APP_KEY || process.env.SMSAPI_TOKEN) return null;
   return hostingPlatform();
 }
 
@@ -200,18 +318,21 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * Send an SMS message.
  *
  * Without SMS_PROVIDER_ENABLED="1" nothing is sent or simulated (also with
- * SMSAPI_TOKEN set): no row in the notifications table, result
+ * JUSTSEND_APP_KEY or SMSAPI_TOKEN set): no row in the notifications table, result
  * `success: false` with `skipped: "provider_disabled"`. Checked right after
  * the demo salon, before the phone number, so a disabled provider never leaves
  * "failed" rows either.
  *
- * When `SMSAPI_TOKEN` is configured, the message is sent through the
- * SMSAPI.pl REST API (sender name taken from `SMSAPI_SENDER`, default "Info").
+ * When `JUSTSEND_APP_KEY` is configured, the message is sent through the
+ * JustSend REST API (variant PRO, sender `JUSTSEND_SENDER`, 10 s timeout, no
+ * retry); the provider message id, when returned, is in `providerMessageId`.
+ * Otherwise, when `SMSAPI_TOKEN` is configured, the message is sent through
+ * the SMSAPI.pl REST API (sender name taken from `SMSAPI_SENDER`, default "Info").
  *
- * Without a token outside hosting (local development, tests, CI), the message
+ * Without JUSTSEND_APP_KEY and SMSAPI_TOKEN outside hosting (local development, tests, CI), the message
  * is only logged (simulation) and saved as "sent".
  *
- * Without a token on hosting (Vercel, Cloud Run) nothing is sent or simulated:
+ * Without JUSTSEND_APP_KEY and SMSAPI_TOKEN on hosting (Vercel, Cloud Run) nothing is sent or simulated:
  * the error is logged, no row is written to the notifications table and the
  * result is `success: false` with SMS_PROVIDER_UNAVAILABLE_ERROR (no `skipped`
  * field, so callers do not treat the message as handled).
@@ -261,6 +382,7 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     return { success: false, error: SMS_TEST_PHONE_ERROR, skipped: "test_phone" };
   }
 
+  const appKey = process.env.JUSTSEND_APP_KEY;
   const token = process.env.SMSAPI_TOKEN;
 
   // Na hostingu bez dostawcy wiadomość nie wychodzi, więc nie może zostać
@@ -276,13 +398,16 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
   }
 
   try {
-    if (token) {
+    let providerMessageId: string | undefined;
+    if (appKey) {
+      providerMessageId = await sendViaJustSend(appKey, normalizedTo, msg.message);
+    } else if (token) {
       // Real delivery through SMSAPI.pl
       await sendViaSmsapi(token, normalizedTo, msg.message);
     } else {
       // Simulation mode - log instead of sending (no SMS provider configured).
       // Audyt bezpieczeństwa: numer zamaskowany, bez treści (imię, usługa, termin = PII).
-      logger.info("SMS notification (simulated - no SMSAPI_TOKEN)", {
+      logger.info("SMS notification (simulated - no JUSTSEND_APP_KEY or SMSAPI_TOKEN)", {
         to: maskPhoneNumber(normalizedTo),
         salonId: msg.salonId,
         messageLength: msg.message.length,
@@ -296,6 +421,7 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     return {
       success: true,
       notificationId,
+      ...(providerMessageId ? { providerMessageId } : {}),
     };
   } catch (error) {
     // Szczegóły tylko w logu (`logger` redaguje `error` przez safe-error);
@@ -340,13 +466,14 @@ export const CONSENT_CONFIRM_LINK_PLACEHOLDER = "[link potwierdzenia zgody]";
  *   przełącza wiadomość na UCS-2 (70 znaków na segment zamiast 160).
  */
 
-/**
- * Telefon salonu w treści SMS: po obcięciu spacji w całości cyfry, spacje,
- * nawiasy i myślniki (opcjonalny „+” na początku), 6–20 znaków, w tym co
- * najmniej 6 cyfr. Wartość niepasująca nie jest poprawiana — fragment
- * z telefonem jest pomijany.
+/*
+ * Bez numerów telefonu w treści: regulamin dostawcy (JustSend, § 4 ust. 5
+ * lit. j) dopuszcza w treści tylko numer posiadacza konta (MyHelper), nie
+ * salonu. Pola `salonPhone` i `blikPhone` w parametrach zostają (wołający
+ * i ekran rezerwacji bez zmian), ale nie trafiają do treści — klientka
+ * kontaktuje się „z salonem”. SMS-y z telefonu salonu (`@/lib/salon-phone-sms`)
+ * tej reguły nie dotyczą.
  */
-const SMS_SALON_PHONE = /^(?=(?:\D*\d){6})\+?[0-9 ()-]{6,20}$/;
 
 /**
  * Fragment „ w salonie "<salon>"” albo pusty napis, gdy nazwy brak po
@@ -364,7 +491,8 @@ function greetingPart(clientName: string): string {
 
 /**
  * Parametry treści SMS o zwolnionym terminie z listy oczekujących. Celowo bez
- * danych klienta, pracownika i bez linku; `serviceName` nie trafia do treści.
+ * danych klienta, pracownika i bez linku; `serviceName` i `salonPhone` nie
+ * trafiają do treści.
  */
 export interface WaitingListSmsParams {
   salonName: string | null | undefined;
@@ -375,10 +503,9 @@ export interface WaitingListSmsParams {
 
 /**
  * Treść SMS o zwolnionym terminie (czysta funkcja, bez wysyłki). Nazwa salonu
- * przez `salonNameForSms`; bez nazwy usługi; telefon salonu tylko, gdy
- * w całości pasuje do SMS_SALON_PHONE. Data i godzina w strefie SMS_TIME_ZONE.
- * Fragmenty salonu i telefonu pojawiają się tylko, gdy po przygotowaniu nie są
- * puste. Cała treść przez `toGsm7Basic`.
+ * przez `salonNameForSms`; bez nazwy usługi i bez telefonu salonu. Data
+ * i godzina w strefie SMS_TIME_ZONE. Fragment salonu pojawia się tylko, gdy po
+ * przygotowaniu nie jest pusty. Cała treść przez `toGsm7Basic`.
  */
 export function buildWaitingListSms(params: WaitingListSmsParams): string {
   const formattedDate = formatSalonDate(params.startTime, {
@@ -389,13 +516,9 @@ export function buildWaitingListSms(params: WaitingListSmsParams): string {
 
   const salon = salonPart(salonNameForSms(params.salonName));
 
-  const rawPhone = (params.salonPhone ?? "").trim();
-  const phone = SMS_SALON_PHONE.test(rawPhone) ? rawPhone : "";
-  const phonePart = phone ? ` lub zadzwoń: ${phone}` : "";
-
   return toGsm7Basic(
     `Zwolnił się termin${salon}: ${formattedDate} o ${formattedTime}. ` +
-      `Aby go przyjąć, zaloguj się w aplikacji i otwórz listę oczekujących${phonePart}.`
+      "Aby go przyjąć, zaloguj się w aplikacji i otwórz listę oczekujących."
   );
 }
 
@@ -465,8 +588,8 @@ export interface AppointmentCancelledSmsParams {
 /**
  * Treść SMS o odwołaniu wizyty przez salon (czysta funkcja, bez wysyłki).
  * Nazwa salonu przez `salonNameForSms`; dzień tygodnia, data i godzina
- * w strefie SMS_TIME_ZONE; telefon salonu tylko, gdy w całości pasuje do
- * SMS_SALON_PHONE. Zdanie o zadatku według wariantu: zwrot online —
+ * w strefie SMS_TIME_ZONE; bez telefonu salonu (`salonPhone` nie trafia do
+ * treści). Zdanie o zadatku według wariantu: zwrot online —
  * „wróci w całości”; zadatek wpłacony do salonu — kontakt z salonem w sprawie
  * zwrotu; bez zadatku — kontakt w sprawie nowego terminu. Bez linku do
  * rezerwacji. Cała treść przez `toGsm7Basic` (GSM-7, bez ogonków).
@@ -484,16 +607,14 @@ export function buildAppointmentCancelledSms(
   });
   const formattedTime = formatSalonTime(params.startTime);
   const salon = salonPart(salonNameForSms(params.salonName));
-  const rawPhone = (params.salonPhone ?? "").trim();
-  const phonePart = SMS_SALON_PHONE.test(rawPhone) ? `: ${rawPhone}` : "";
   const amount = params.depositAmount.toFixed(2);
 
   const depositSentence =
     params.depositVariant === "online"
       ? `Zadatek ${amount} PLN wróci w całości w ciągu 5-10 dni roboczych.`
       : params.depositVariant === "manual"
-        ? `W sprawie zwrotu zadatku ${amount} PLN skontaktuj się z salonem${phonePart}.`
-        : `W sprawie nowego terminu skontaktuj się z salonem${phonePart}.`;
+        ? `W sprawie zwrotu zadatku ${amount} PLN skontaktuj się z salonem.`
+        : "W sprawie nowego terminu skontaktuj się z salonem.";
 
   return toGsm7Basic(
     `Odwołanie wizyty: Twoja wizyta${salon} (${formattedDate}, godz. ${formattedTime}) została odwołana przez salon. ` +
@@ -711,6 +832,8 @@ export async function sendPaymentConfirmationSms(params: {
  * `blikPhone` i `title` to dokładnie te wartości, które klient dostał
  * w odpowiedzi rezerwacji — wołający nie czyta ich ponownie z bazy, żeby SMS
  * i ekran nie mogły się rozjechać (np. gdy właściciel zmieni numer w trakcie).
+ * `blikPhone` nie trafia do treści (bez numerów telefonu w SMS przez dostawcę);
+ * numer do wpłaty klientka ma na ekranie rezerwacji.
  */
 export interface BlikDepositBookingSmsParams {
   clientPhone: string;
@@ -732,9 +855,10 @@ export interface BlikDepositBookingSmsParams {
  * `salonNameForSms`; bez usługi i pracownika („wizyta”).
  * Imię klienta (z kartoteki albo z publicznego formularza) przez `clientNameForSms`:
  * imię z adresem, cyfrą albo ponad limit jest pomijane i treść idzie bez
- * powitania. Numer BLIK, kwota i tytuł nie są skracane — bez nich
- * klient nie zapłaci; numer i tytuł idą bez zmian, bo muszą być identyczne
- * z tym, co pokazał ekran rezerwacji. Data i godzina w strefie SMS_TIME_ZONE.
+ * powitania. Kwota i tytuł nie są skracane — bez nich klient nie zapłaci;
+ * tytuł idzie bez zmian, bo musi być identyczny z tym, co pokazał ekran
+ * rezerwacji. Bez numeru BLIK: treść odsyła do numeru z ekranu rezerwacji.
+ * Data i godzina w strefie SMS_TIME_ZONE.
  */
 export function buildBlikDepositBookingSms(params: BlikDepositBookingSmsParams): string {
   const formattedDate = toGsm7Basic(
@@ -748,15 +872,13 @@ export function buildBlikDepositBookingSms(params: BlikDepositBookingSmsParams):
   const salon = salonPart(salonNameForSms(params.salonName));
   const greeting = greetingPart(params.clientName);
 
-  // Numer BLIK i tytuł doklejane poza `toGsm7Basic`: muszą być identyczne
-  // z tym, co pokazał ekran rezerwacji.
+  // Tytuł doklejany poza `toGsm7Basic`: musi być identyczny z tym, co pokazał
+  // ekran rezerwacji.
   return (
     toGsm7Basic(
       `Rezerwacja przyjęta: ${greeting}wizyta${salon} ${formattedDate} o ${formattedTime}. ` +
-        `Wpłać zadatek ${params.amount.toFixed(2)} PLN BLIK-iem na telefon`
+        `Wpłać zadatek ${params.amount.toFixed(2)} PLN BLIK-iem na numer z ekranu rezerwacji, tytuł:`
     ) +
-    ` ${params.blikPhone}, ` +
-    toGsm7Basic("tytuł:") +
     ` ${params.title}. ` +
     toGsm7Basic("Salon potwierdzi wpłatę.")
   );
