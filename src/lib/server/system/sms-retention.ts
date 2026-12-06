@@ -12,8 +12,12 @@
  * czeka w kolejce, do której wiersze trafiają w TEJ SAMEJ transakcji i PRZED usunięciem.
  *
  * Partie po `RETENTION_BATCH_SIZE` wierszy, każda we własnej krótkiej transakcji, z limitem
- * partii na przebieg. Wybór partii blokuje wiersze (`FOR UPDATE SKIP LOCKED`): wiersz
- * zmieniany równolegle (np. anonimizacja klienta) wpadnie do następnego przebiegu.
+ * partii na przebieg. Wybór partii blokuje wiersze (`FOR UPDATE SKIP LOCKED`, kolejność
+ * `created_at, id`): wiersz zmieniany równolegle (np. anonimizacja klienta) wpadnie do
+ * następnego przebiegu. Anonimizacja klienta (`anonymizeClientData`) blokuje powiadomienia
+ * klienta w tej samej kolejności PRZED dopisaniem do kolejki, więc retencja nigdy nie czeka
+ * na anonimizację (pomija jej wiersze), a anonimizacja czeka na wiersze partii, zanim cokolwiek
+ * zapisze — bez zakleszczenia.
  * Granica wieku po stronie bazy (`SMS_RETENTION_CUTOFF_SQL`) w wyborze i w kolejce.
  *
  * Log i wynik: wyłącznie liczby — bez identyfikatorów wiadomości, salonów i klientów.
@@ -52,7 +56,7 @@ async function retainBatch(): Promise<BatchResult> {
       .select({ id: notifications.id, salonId: notifications.salonId })
       .from(notifications)
       .where(and(eq(notifications.type, "sms"), sql`${notifications.createdAt} < ${sql.raw(SMS_RETENTION_CUTOFF_SQL)}`))
-      .orderBy(notifications.createdAt)
+      .orderBy(notifications.createdAt, notifications.id)
       .limit(RETENTION_BATCH_SIZE)
       .for("update", { skipLocked: true });
     if (picked.length === 0) return { deleted: 0, queued: 0 };

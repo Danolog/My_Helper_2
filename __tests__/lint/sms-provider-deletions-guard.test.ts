@@ -30,8 +30,9 @@ const TOUCHES_NOTIFICATIONS: readonly RegExp[] = [
   /provider_message_id\s*=\s*NULL/i,
   /\.delete\(\s*(schema\.)?(salons|user)\s*\)/,
   /\b(DELETE\s+FROM|TRUNCATE)\s+("?public"?\.)?"?(salons|user)\b/i,
-  // Better Auth: włączone usuwanie konta przez użytkownika (kaskada na salon).
-  /deleteUser\s*:\s*\{[^}]*\benabled\s*:\s*true/,
+  // Better Auth: każda konfiguracja usuwania konta przez użytkownika (kaskada na salon) —
+  // także zagnieżdżona i z `enabled` z warunku; każda wymaga przeglądu kolejki.
+  /\bdeleteUser\s*:/,
   // Bloki SQL z planem tabel: wiersz planu notifications z warunkiem usunięcia.
   /^\s*notifications:\s*del\(/m,
 ];
@@ -56,9 +57,34 @@ const files = DIRS.flatMap((dir) => walk(path.join(ROOT, dir))).map((full) => ({
   text: fs.readFileSync(full, "utf8"),
 }));
 
+/** Konfiguracja Better Auth: tu każde wystąpienie `deleteUser` poza komentarzem = alarm. */
+const AUTH_CONFIG = "src/lib/auth.ts";
+
+/**
+ * Tekst bez komentarzy: bloki `/* … *\/` i `//` do końca linii, gdy `//` stoi na początku
+ * linii albo po białym znaku (adres `https://` w napisie zostaje).
+ */
+function withoutComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|\s)\/\/.*$/gm, "$1");
+}
+
+/** Wystąpienia `deleteUser` w konfiguracji Better Auth poza komentarzem. */
+function authDeleteUserMentions(text: string): number {
+  return (withoutComments(text).match(/deleteUser/g) ?? []).length;
+}
+
 /** Pliki zmieniające albo usuwające notifications. */
 function touchingFiles(list: ReadonlyArray<{ rel: string; text: string }>): string[] {
-  return list.filter((f) => f.rel !== QUEUE_MODULE && TOUCHES_NOTIFICATIONS.some((re) => re.test(f.text))).map((f) => f.rel);
+  return list
+    .filter((f) => {
+      if (f.rel === QUEUE_MODULE) return false;
+      if (f.rel !== AUTH_CONFIG) return TOUCHES_NOTIFICATIONS.some((re) => re.test(f.text));
+      // Konfiguracja Better Auth bez komentarzy (zdanie o deleteUser w komentarzu jest dozwolone).
+      // Pozostałe pliki z komentarzami: ostrożniej, wzorzec w komentarzu też alarmuje.
+      const code = withoutComments(f.text);
+      return authDeleteUserMentions(f.text) > 0 || TOUCHES_NOTIFICATIONS.some((re) => re.test(code));
+    })
+    .map((f) => f.rel);
 }
 
 describe("kolejka usunięć u dostawcy SMS — każda droga zmiany notifications", () => {
@@ -90,6 +116,13 @@ describe("kolejka usunięć u dostawcy SMS — każda droga zmiany notifications
     ["usunięcie konta SQL", 'await sql`DELETE FROM "user" WHERE id = ${id}`;'],
     ["usunięcie konta SQL z public.", "await sql`DELETE FROM public.user WHERE id = 1`;"],
     ["Better Auth deleteUser włączone", "user: { deleteUser: { enabled: true } },"],
+    ["Better Auth deleteUser wyłączone (konfiguracja i tak do przeglądu)", "user: { deleteUser: { enabled: false } },"],
+    [
+      "Better Auth deleteUser z zagnieżdżonym obiektem przed enabled",
+      "user: { deleteUser: { sendDeleteAccountVerification: async () => { await send(); }, enabled: true } },",
+    ],
+    ["Better Auth deleteUser z enabled z warunku", 'user: { deleteUser: { enabled: process.env.X === "1" } },'],
+    ["Better Auth deleteUser wieloliniowo", "user: {\n  deleteUser: {\n    enabled: flag,\n  },\n},"],
   ])("nowy plik (%s) bez kolejki → wykryty", (_label, text) => {
     expect(touchingFiles([{ rel: "src/lib/server/retention/retention-12m.ts", text }])).toEqual([
       "src/lib/server/retention/retention-12m.ts",
@@ -99,9 +132,25 @@ describe("kolejka usunięć u dostawcy SMS — każda droga zmiany notifications
   it.each([
     ["odczyt notifications", "await tx.select().from(notifications);"],
     ["tabela o podobnej nazwie", "await db.delete(userSessions).where(x); await sql`DELETE FROM user_sessions`;"],
-    ["deleteUser wyłączone", "user: { deleteUser: { enabled: false } },"],
+    ["wywołanie klienta auth (nie konfiguracja)", "await authClient.deleteUser();"],
   ])("%s nie jest zmianą", (_label, text) => {
     expect(touchingFiles([{ rel: "src/x.ts", text }])).toEqual([]);
+  });
+
+  it.each([
+    ["konfiguracja", "export const auth = betterAuth({ user: { deleteUser: { enabled: true } } });"],
+    ["samo odwołanie (np. hook)", "const opts = { hooks: { before: [deleteUser] } };"],
+    ["po komentarzu w tej samej linii kodu", "const a = 1; /* x */ const o = { deleteUser };"],
+    ["po adresie z // w napisie", 'const u = "https://example.invalid/x"; const o = { deleteUser: {} };'],
+  ])("src/lib/auth.ts: każde wystąpienie deleteUser poza komentarzem (%s) → wykryte", (_label, text) => {
+    expect(touchingFiles([{ rel: AUTH_CONFIG, text }])).toEqual([AUTH_CONFIG]);
+  });
+
+  it.each([
+    ["komentarz linii", "// deleteUser celowo wyłączone: kaskada konto → salon bez kolejki\nexport const x = 1;"],
+    ["komentarz blokowy", "/**\n * deleteUser: { enabled: true } — nie włączać bez kolejki\n */\nexport const x = 1;"],
+  ])("src/lib/auth.ts: deleteUser tylko w komentarzu (%s) → bez alarmu", (_label, text) => {
+    expect(touchingFiles([{ rel: AUTH_CONFIG, text }])).toEqual([]);
   });
 
   it("src/lib/auth.ts nie włącza usuwania konta przez Better Auth (kaskada na salon bez kolejki)", () => {

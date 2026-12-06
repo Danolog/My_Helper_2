@@ -23,7 +23,12 @@
  *
  * Kolejka usunięć u dostawcy SMS (`sms_provider_deletions`): SMS-y klienta wysłane
  * przez dostawcę trafiają do kolejki przed anonimizacją `notifications`
- * (`queueSmsProviderDeletions`, źródło `client_deleted`).
+ * (`queueSmsProviderDeletions`, źródło `client_deleted`). Przed kolejką powiadomienia
+ * klienta są blokowane (`FOR UPDATE`, kolejność `created_at, id` jak w retencji
+ * 12 miesięcy, `system/sms-retention.ts`): retencja pomija wiersze zablokowane
+ * (`SKIP LOCKED`), a na wiersze, które już wybrała, anonimizacja czeka, zanim cokolwiek
+ * dopisze do kolejki. Bez tej blokady obie transakcje mogły czekać na siebie nawzajem
+ * (unikalny `notification_id` w kolejce i `UPDATE notifications`) — zakleszczenie.
  *
  * Rejestr zgód (`client_consents`): aktywne zgody klienta zostają wycofane
  * (`withdrawn_source = 'usuniecie_klienta'`, czas z bazy). Wiersze zostają jako
@@ -233,6 +238,15 @@ export async function anonymizeClientData(
     .set({ guestName: null, guestPhone: null, guestEmail: null, notes: null, bookedByUserId: null })
     .where(isClientAppointment)
     .returning({ id: appointments.id });
+
+  // Blokada powiadomień klienta przed kolejką (opis w nagłówku modułu). Wiersz usunięty przez
+  // retencję w czasie czekania odpada z wyniku i z dalszych zapytań.
+  await tx
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(and(eq(notifications.clientId, clientId), eq(notifications.salonId, salonId)))
+    .orderBy(notifications.createdAt, notifications.id)
+    .for("update");
 
   // Kolejka usunięć u dostawcy SMS przed zmianą wierszy: po usunięciu kartoteki
   // `client_id` staje się NULL i nie da się już ustalić, które SMS-y były do klienta.

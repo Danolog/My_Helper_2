@@ -332,15 +332,18 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
     expect(savedRow()).toMatchObject({ status: "failed", provider: "justsend", providerMessageId: null });
   });
 
-  it("JustSend: zapis po wysyłce się nie udał → wpis failed z dostawcą i identyfikatorem", async () => {
+  it("JustSend: zapis po wysyłce się nie udał → ponowiony wpis sent z dostawcą, identyfikatorem i tym samym czasem przyjęcia", async () => {
     mockFetch.mockResolvedValue(response(200, { id: "m-77" }));
     mockDbReturning.mockRejectedValueOnce(new Error("db down")).mockResolvedValueOnce([{ id: "notif-2" }]);
 
     const result = await send();
 
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: true, notificationId: "notif-2", providerMessageId: "m-77" });
     expect(mockDbValues).toHaveBeenCalledTimes(2);
-    expect(savedRow()).toMatchObject({ status: "failed", provider: "justsend", providerMessageId: "m-77" });
+    const [first, retry] = mockDbValues.mock.calls.map((c) => c[0] as Record<string, unknown>);
+    expect(retry).toMatchObject({ status: "sent", provider: "justsend", providerMessageId: "m-77", clientId: "client-1" });
+    expect(retry!.sentAt).toBeInstanceOf(Date);
+    expect(retry!.sentAt).toEqual(first!.sentAt);
     expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
   });
 
@@ -351,16 +354,19 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
       .mockRejectedValueOnce(Object.assign(new Error("fk"), { code: "23503" }))
       .mockResolvedValueOnce([{ id: "notif-3" }]);
 
-    await send();
+    const result = await send();
 
+    expect(result).toEqual({ success: true, notificationId: "notif-3", providerMessageId: "m-78" });
     expect(mockDbValues).toHaveBeenCalledTimes(3);
     expect(mockDbValues.mock.calls[1]![0]).toMatchObject({ clientId: "client-1" });
+    expect(mockDbValues.mock.calls[1]![0]).toMatchObject({ status: "sent" });
     expect(mockDbValues.mock.calls[2]![0]).toMatchObject({
       clientId: null,
-      status: "failed",
+      status: "sent",
       provider: "justsend",
       providerMessageId: "m-78",
     });
+    expect((mockDbValues.mock.calls[2]![0] as { sentAt?: unknown }).sentAt).toBeInstanceOf(Date);
     expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
   });
 
@@ -370,7 +376,7 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
 
     const result = await send();
 
-    expect(result.success).toBe(false);
+    expect(result).toEqual({ success: true, providerMessageId: "m-79" });
     expect(mockDbValues).toHaveBeenCalledTimes(3);
     expect(SMS_HISTORY_WRITE_FAILED_LOG).toBe("SMS sent but history write failed");
     const call = vi.mocked(logger.error).mock.calls.find(([m]) => m === SMS_HISTORY_WRITE_FAILED_LOG);
@@ -392,6 +398,44 @@ describe("historia: dostawca i identyfikator wiadomości (notifications.provider
       providerMessageId: null,
       sentAt: expect.any(String),
     });
+  });
+
+  it("JustSend: błąd dostawcy → jeden wpis failed bez czasu wysyłki (bez ponowienia), wynik success false", async () => {
+    mockFetch.mockResolvedValue(response(500, { errorCode: "INTERNAL" }));
+
+    const result = await send();
+
+    expect(result.success).toBe(false);
+    expect(result).not.toHaveProperty("providerMessageId");
+
+    expect(mockDbValues).toHaveBeenCalledTimes(1);
+    expect(savedRow()).toMatchObject({ status: "failed", provider: "justsend" });
+    expect(savedRow()).not.toHaveProperty("sentAt");
+  });
+
+  it("symulacja: zapis historii się nie udał → jedno ponowienie sent, bez komunikatu alarmu", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    mockDbReturning.mockRejectedValueOnce(new Error("db down")).mockResolvedValueOnce([{ id: "notif-4" }]);
+
+    const result = await send();
+
+    expect(result).toEqual({ success: true, notificationId: "notif-4" });
+
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDbValues).toHaveBeenCalledTimes(2);
+    expect(savedRow()).toMatchObject({ status: "sent", provider: "simulation", clientId: "client-1" });
+    expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
+  });
+
+  it("symulacja: żaden zapis historii się nie udał → bez wpisu bez klienta i bez komunikatu alarmu", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    mockDbReturning.mockRejectedValue(new Error("db down"));
+
+    const result = await send();
+
+    expect(result).toEqual({ success: true });
+    expect(mockDbValues).toHaveBeenCalledTimes(2);
+    expect(logger.error).not.toHaveBeenCalledWith(SMS_HISTORY_WRITE_FAILED_LOG, expect.anything());
   });
 
   it("JustSend: błąd dostawcy i nieudany zapis failed → bez komunikatu o wysłanym SMS-ie", async () => {

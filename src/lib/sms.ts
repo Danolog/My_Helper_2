@@ -348,7 +348,8 @@ async function sendViaJustSend(appKey: string, to: string, message: string): Pro
 async function saveNotification(
   msg: SmsMessage,
   status: "sent" | "failed",
-  delivery: SmsDelivery = {}
+  delivery: SmsDelivery = {},
+  sentAt: Date = new Date()
 ): Promise<string | undefined> {
   const [notification] = await forSalon(msg.salonId).raw((tx) =>
     tx
@@ -360,7 +361,7 @@ async function saveNotification(
         // Historię czyta salon: treść bez linków zastrzeżonych dla odbiorcy.
         message: msg.auditMessage ?? msg.message,
         status,
-        ...(status === "sent" ? { sentAt: new Date() } : {}),
+        ...(status === "sent" ? { sentAt } : {}),
         provider: delivery.provider ?? null,
         providerMessageId: delivery.providerMessageId ?? null,
       })
@@ -380,21 +381,37 @@ async function saveNotification(
 export const SMS_HISTORY_WRITE_FAILED_LOG = "SMS sent but history write failed";
 
 /**
- * Zapis historii po wysyłce przyjętej przez dostawcę, gdy zapis "sent" się nie udał — nigdy
- * nie rzuca. Najpierw wpis "failed" jak dotąd; gdy i on padnie (np. kartoteka klienta usunięta
- * w trakcie wysyłki: klucz obcy `client_id`), drugi wpis bez klienta; gdy i ten padnie —
+ * Zapis historii po wysyłce przyjętej przez dostawcę, gdy pierwszy zapis "sent" się nie udał —
+ * nigdy nie rzuca. Wiadomość wyszła, więc ponowiony wpis też ma status "sent" i czas przyjęcia
+ * (`sentAt`): historia salonu nie może pokazać „nie wysłano” dla SMS-a, który klient dostał.
+ * Najpierw ponowienie z klientem; gdy i ono padnie (np. kartoteka klienta usunięta w trakcie
+ * wysyłki: klucz obcy `client_id`), wpis bez klienta; gdy i ten padnie —
  * `SMS_HISTORY_WRITE_FAILED_LOG`.
+ *
+ * Symulacja nic nie wysłała, więc u dostawcy nie ma kopii: jedno ponowienie bez alarmu.
+ *
+ * Zwraca id zapisanego wpisu albo undefined, gdy żaden zapis się nie udał.
  */
-async function saveAfterAcceptedSend(msg: SmsMessage, delivery: SmsDelivery, sentAt: Date): Promise<void> {
+async function saveAfterAcceptedSend(
+  msg: SmsMessage,
+  delivery: SmsDelivery,
+  sentAt: Date
+): Promise<string | undefined> {
+  if (delivery.provider === "simulation") {
+    try {
+      return await saveNotification(msg, "sent", delivery, sentAt);
+    } catch {
+      // Bez kopii u dostawcy nie ma czego zgłaszać do usunięcia.
+    }
+    return undefined;
+  }
   try {
-    await saveNotification(msg, "failed", delivery);
-    return;
+    return await saveNotification(msg, "sent", delivery, sentAt);
   } catch {
     // Druga próba niżej, bez klienta.
   }
   try {
-    await saveNotification({ ...msg, clientId: undefined }, "failed", delivery);
-    return;
+    return await saveNotification({ ...msg, clientId: undefined }, "sent", delivery, sentAt);
   } catch {
     // Log niżej.
   }
@@ -403,6 +420,7 @@ async function saveAfterAcceptedSend(msg: SmsMessage, delivery: SmsDelivery, sen
     providerMessageId: delivery.providerMessageId ?? null,
     sentAt: sentAt.toISOString(),
   });
+  return undefined;
 }
 
 /**
@@ -464,7 +482,12 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * field, so callers do not treat the message as handled).
  *
  * Otherwise the message is saved to the notifications table for audit trail:
- * status "sent" on success, "failed" on any error.
+ * status "sent" on success, "failed" on a provider error.
+ *
+ * A message accepted by the provider (or simulated) is `success: true` even when
+ * the history write fails — it already reached the recipient, so callers must not
+ * send it again. `notificationId` is then the retried row's id, or absent when
+ * no history row could be written.
  */
 export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
   // Salon demo: nic do dostawcy i bez wpisu w notifications, z każdym numerem —
@@ -554,7 +577,7 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     acceptedAt = new Date();
 
     // Save notification to database with 'sent' status
-    const notificationId = await saveNotification(msg, "sent", delivery);
+    const notificationId = await saveNotification(msg, "sent", delivery, acceptedAt);
     logger.info("SMS notification saved", { notificationId });
 
     const { providerMessageId } = delivery;
@@ -572,9 +595,18 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
       salonId: msg.salonId,
     });
 
-    // Try to save notification with failed status
-    if (acceptedAt) await saveAfterAcceptedSend(msg, delivery, acceptedAt);
-    else await saveFailedNotification(msg, delivery);
+    // Wysyłka przyjęta: ponowiony zapis "sent" i sukces niezależnie od jego
+    // wyniku — SMS wyszedł, wołający nie może wysłać go drugi raz.
+    if (acceptedAt) {
+      const notificationId = await saveAfterAcceptedSend(msg, delivery, acceptedAt);
+      const { providerMessageId } = delivery;
+      return {
+        success: true,
+        ...(notificationId ? { notificationId } : {}),
+        ...(providerMessageId ? { providerMessageId } : {}),
+      };
+    }
+    await saveFailedNotification(msg, delivery);
 
     // Klasyfikacja tylko dla błędów dostawcy; błąd zapisu w bazie po wysyłce
     // nie zatrzymuje partii.

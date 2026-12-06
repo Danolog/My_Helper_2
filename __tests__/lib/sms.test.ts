@@ -267,7 +267,7 @@ describe("sendSms (simulation mode - no SMSAPI_TOKEN)", () => {
     );
   });
 
-  it("should return failure when database throws", async () => {
+  it("database throws after the message went out → success without notificationId, no error to caller", async () => {
     mockDbReturning.mockRejectedValue(new Error("DB error"));
 
     const result = await sendSms({
@@ -276,9 +276,7 @@ describe("sendSms (simulation mode - no SMSAPI_TOKEN)", () => {
       salonId: "salon-1",
     });
 
-    expect(result.success).toBe(false);
-    expect(result.error).toBe(SMS_SEND_FAILED_ERROR);
-    expect(result.error).not.toContain("DB error");
+    expect(result).toEqual({ success: true });
   });
 
   it("should handle notification with undefined id gracefully", async () => {
@@ -635,7 +633,8 @@ describe("sendSms: logi bez pełnego numeru i bez treści (audyt bezpieczeństwa
     );
     const result = await sendSms({ to: PHONE, message: CONTENT, salonId: "salon-1" });
 
-    expect(result).toEqual({ success: false, error: SMS_SEND_FAILED_ERROR });
+    expect(result).toEqual({ success: true });
+    expect(JSON.stringify(result)).not.toContain(CONTENT);
   });
 });
 

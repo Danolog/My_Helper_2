@@ -60,9 +60,10 @@ export const SMS_RETENTION_EXPIRED_SQL = `n.created_at < ${SMS_RETENTION_CUTOFF_
 
 /**
  * Alarm zaległości kolejki: najstarszy wiersz bez prośby do dostawcy starszy niż tyle dni.
- * 31 dni: teksty dla salonów obiecują usunięcie kopii u dostawcy najpóźniej ok. 12 miesięcy
- * i 1 miesiąc po wysłaniu (plus termin dostawcy); prośba co 4 tygodnie (runbook 10e) zostawia
- * 3 dni zapasu, więc alarm oznacza naruszenie rytmu, a nie zwykłe czekanie na prośbę.
+ * 31 dni: prośba co 4 tygodnie (runbook 10e) zostawia 3 dni zapasu, więc alarm oznacza
+ * naruszenie rytmu, a nie zwykłe czekanie na prośbę. Termin docelowo w tekstach dla salonów
+ * (PR 8): kopia u dostawcy usunięta najpóźniej 14 miesięcy od wysłania = 12 miesięcy
+ * w historii + do 28 dni do prośby + do 30 dni na wykonanie przez dostawcę.
  */
 export const SMS_DELETIONS_OVERDUE_DAYS = 31;
 
