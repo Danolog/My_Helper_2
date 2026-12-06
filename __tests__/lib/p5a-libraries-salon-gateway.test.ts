@@ -111,12 +111,14 @@ describe("sms.ts: zapis notyfikacji przez forSalon(salonId wiadomości)", () => 
     expect(gateway.inserted).toEqual([expect.objectContaining({ salonId: SALON_A, type: "sms", status: "failed" })]);
   });
 
-  it("błąd zapisu w bramie → wynik błędu jak dotąd, bez sięgania do puli", async () => {
+  it("błąd zapisu w bramie → sukces (wiadomość wyszła), bez sięgania do puli", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
     gateway.fail = true;
     const r = await sendSms({ to: "+48512345678", message: "treść", salonId: SALON_A });
-    expect(r.success).toBe(false);
-    // 'sent', potem best-effort 'failed', potem 'failed' bez klienta (SMS już wyszedł)
-    expect(gateway.salonIds).toEqual([SALON_A, SALON_A, SALON_A]);
+    expect(r).toEqual({ success: true });
+    // Symulacja (bez dostawcy): 'sent', potem jedno ponowienie 'sent' — bez wpisu bez klienta
+    // (u dostawcy nie ma kopii, więc i bez alarmu).
+    expect(gateway.salonIds).toEqual([SALON_A, SALON_A]);
   });
 });
 

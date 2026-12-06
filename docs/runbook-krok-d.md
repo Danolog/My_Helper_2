@@ -2440,8 +2440,10 @@ i zadatków); salon w kolejce pochodzi z usuwanego wiersza.
 | `SMS sent but history write failed` | SMS wyszedł, a historia go nie zapisała (pola: dostawca, identyfikator wiadomości, czas; bez numeru i treści) | krok 6 |
 
 Próg 31 dni: prośba co 4 tygodnie (najpóźniej 28 dni po poprzedniej) zostawia 3 dni zapasu na
-święta i dzień potwierdzenia u dostawcy; łącznie dane u dostawcy żyją najwyżej 12 miesięcy
-i około miesiąca, jak w tekstach dla salonów. Prośbę wysyłamy i oznaczamy (krok 3) przed
+święta i dzień potwierdzenia u dostawcy. Termin docelowo w tekstach dla salonów (PR 8; dziś
+polityka i DPA nie mówią jeszcze nic o kopii u dostawcy): **najpóźniej 14 miesięcy od wysłania**
+= 12 miesięcy w historii + do 28 dni do prośby + do 30 dni na wykonanie przez dostawcę (12
+miesięcy i 58 dni, mieści się także przy lutym). Prośbę wysyłamy i oznaczamy (krok 3) przed
 18:00 dnia prośby, żeby wieczorny przebieg nie zgłosił fałszywej zaległości.
 
 **Włączenie crona i alertu** (raz, przed pierwszym prawdziwym SMS-em; decyzja Darka):
@@ -2545,31 +2547,99 @@ odczyt i dopisywanie, więc kroki 3–5 wykonuje wyłącznie właściciel tabel.
    **Eskalacja:** gdy ponowienie też zostaje bez potwierdzenia przez 30 dni (drugi alert dla
    wierszy z wpisem „ponowienie” w notatce), właściciel wysyła pisemne wezwanie na podstawie
    umowy powierzenia (art. 28 RODO) i zgłasza sprawę Ryanowi; do odpowiedzi dostawcy nowych
-   SMS-ów przez to konto nie wysyłamy bez decyzji Darka.
+   SMS-ów przez to konto nie wysyłamy bez decyzji Darka. Ryan zakłada wpis w rejestrze ryzyk
+   (dostawca nie potwierdza usunięć) z odesłaniem do planu retencji, pkt 4 (kiedy wracamy do
+   wyboru dostawcy).
 
 5. Retencja kolejki: wiersze potwierdzone usuwamy najpóźniej 90 dni po `confirmed_at` (przy
    następnej prośbie): `DELETE FROM sms_provider_deletions WHERE confirmed_at < now() - interval '90 days';`
 
 6. **SMS wysłany bez zapisu w historii** (alert z komunikatem `SMS sent but history write
-   failed`): tej wiadomości nie ma w `notifications` ani w kolejce. Z wpisu logu (dostawca,
-   identyfikator, czas) wiadomość dopisuje się do najbliższej prośby ręcznie: identyfikator do
-   listy z kroku 2a, a bez identyfikatora czas do okna z kroku 2b. Do notatki: liczba takich
-   wiadomości, bez identyfikatorów.
+   failed`): tej wiadomości nie ma w `notifications` ani w kolejce, a identyfikator żyje
+   tylko w logu, którego retencja jest tego samego rzędu co odstęp między prośbami. Dlatego
+   **osobna prośba do dostawcy od razu** po alercie, bez czekania na najbliższą zwykłą: z wpisu
+   logu (dostawca, identyfikator, czas) prośba o usunięcie tej jednej wiadomości po
+   identyfikatorze, a bez identyfikatora o usunięcie wiadomości z okna od minuty przed do dwóch
+   minut po czasie z logu (UTC, jak w kroku 2b). Wpis logu czytamy wyłącznie trybem
+   dopuszczonym dla logów produkcji (skrypt maskujący z repo albo biała lista pól, sekcja 9c).
+   Potwierdzenie dostawcy jak w kroku 4, ale poza tabelą (wiersza w kolejce nie ma). Do notatki
+   (osobny wpis „prośba SMS nr N”): liczba takich wiadomości i data potwierdzenia, bez
+   identyfikatorów.
 
-7. **Gość bez karty klienta** (osoba prosi o usunięcie swoich SMS-ów, a salon nie ma jej
-   karty, np. rezerwacja bez konta): salon nie ma czym usunąć wpisów przez aplikację. Sesja
-   główna szuka wiadomości po numerze telefonu w `notifications` salonu (połączenie z zapisem,
-   wynik nie trafia do repo ani czatu), właściciel tabel w jednej transakcji dopisuje je do
-   kolejki (`source = 'client_deleted'`, wzór kolumn z kroku 2) i usuwa wiersze
-   `notifications`, potem zwykła prośba. Do notatki tylko liczba.
+7. **Gość bez karty klienta** (wiadomości do osoby, która nie ma karty w salonie, np.
+   rezerwacja bez konta): usunięcie karty w aplikacji ich nie obejmuje. **Wykonuje wyłącznie
+   Darek** jako właściciel tabel (połączenie z zapisem, sekcja 9a); sesja główna i agenci nie
+   szukają tych wiadomości i nie widzą numeru, imienia ani treści, dostają tylko liczbę.
 
-8. **Zmiana konta u dostawcy** (nowe konto JustSend albo powrót do SMSAPI): przed zamknięciem
-   starego konta pełna prośba (kroki 1–4) dla całej kolejki ze starym kontem i potwierdzenie
-   dostawcy; dopiero potem wypowiedzenie. Wiersze bez potwierdzenia w chwili zamknięcia konta =
-   pisemne potwierdzenie dostawcy, że usunął całe konto z danymi, i oznaczenie ich krokiem 4.
+   - **Wyzwalacz: polecenie salonu** z adresu konta właściciela salonu (DPA § 6 ust. 1 i 3).
+     O rezerwacjach gościa decyduje salon, bo dopasowanie po telefonie albo e-mailu grozi
+     usunięciem danych innej osoby. Gdy osoba pisze bezpośrednio do nas, przekazujemy jej
+     żądanie salonowi (DPA § 9 ust. 4, do 2 dni roboczych) i czekamy na polecenie; sami nie
+     wybieramy jej wiadomości.
+   - **Jak salon wskazuje:** w poleceniu wymienia wizyty gościa z kalendarza aplikacji: data,
+     godzina i usługa każdej wizyty (bez numeru telefonu, jeśli nie jest potrzebny). Polecenie
+     obejmuje wiadomości wysłane w związku z tymi wizytami i dane gościa przy tych wizytach.
+   - **Wybór wierszy:** `notifications` nie ma kolumny z numerem ani odniesienia do wizyty, więc
+     po numerze nie da się szukać. Darek wybiera wiersze salonu z `client_id IS NULL` w oknach
+     czasu tych wizyt (chwila utworzenia rezerwacji, przypomnienia przed wizytą, zmiana albo
+     odwołanie) i potwierdza dopasowanie w treści (data i godzina wizyty z polecenia). Wiersz
+     bez pewnego dopasowania zostaje, a salon dostaje pytanie.
+   - **Usunięcie** w jednej transakcji, z kontrolą liczby (`<SALON_ID>` z polecenia,
+     `<ID_POWIADOMIEN>` i `<ID_WIZYT>` z wyboru; lista nie trafia do repo, zgłoszeń ani czatu):
+
+     ```sql
+     BEGIN;
+     INSERT INTO sms_provider_deletions (salon_id, notification_id, provider, provider_message_id, message_created_at, source)
+     SELECT n.salon_id, n.id, n.provider, n.provider_message_id, n.created_at, 'client_deleted'
+       FROM notifications n
+      WHERE n.salon_id = '<SALON_ID>' AND n.client_id IS NULL AND n.id IN (<ID_POWIADOMIEN>)
+        AND n.provider IN ('justsend', 'smsapi')
+     ON CONFLICT (notification_id) DO NOTHING;
+     DELETE FROM notifications
+      WHERE salon_id = '<SALON_ID>' AND client_id IS NULL AND id IN (<ID_POWIADOMIEN>);
+     -- liczba usuniętych = liczba wybranych powiadomień; inna = ROLLBACK
+     UPDATE appointments SET guest_name = NULL, guest_phone = NULL, guest_email = NULL, notes = NULL
+      WHERE salon_id = '<SALON_ID>' AND client_id IS NULL AND id IN (<ID_WIZYT>);
+     -- liczba = liczba wizyt z polecenia; inna = ROLLBACK
+     COMMIT;
+     ```
+
+     Kolejka przed `DELETE` w tej samej transakcji, jak w aplikacji. Dane gościa przy wizycie
+     (DPA § 6 ust. 2 pkt 2) znikają w tym samym kroku, żeby nie zostały same; data, usługa
+     i kwota zostają jak przy usunięciu klienta (DPA § 6 ust. 3).
+   - **Termin i odpowiedź:** do 7 dni od polecenia (DPA § 9 ust. 4); salon dostaje odpowiedź
+     z liczbą usuniętych wiadomości i zmienionych wizyt. Wiersze dopisane do kolejki idą
+     w najbliższej zwykłej prośbie. Do notatki tylko liczby.
+
+8. **Zmiana albo zamknięcie konta u dostawcy** (nowe konto JustSend, powrót do SMSAPI, koniec
+   umowy): u starego dostawcy leżą też SMS-y młodsze niż 12 miesięcy, których nie ma w kolejce,
+   a koniec umowy z podprocesorem oznacza usunięcie **wszystkich** danych (art. 28 ust. 3 lit. g
+   RODO). Dlatego:
+   - przed zamknięciem konta zwykła prośba (kroki 1–4) dla kolejki ze starym kontem, a do tego
+     **zawsze** prośba o usunięcie całej historii konta i pisemne potwierdzenie dostawcy, że ją
+     usunął, niezależnie od stanu kolejki; dopiero potem wypowiedzenie;
+   - wiersze bez potwierdzenia w chwili zamknięcia oznaczamy krokiem 4 z odwołaniem do tego
+     potwierdzenia w notatce;
+   - retencja jeszcze przez 12 miesięcy dopisuje do kolejki wiersze ze starym dostawcą
+     (`retention_12m`), a kolejka nie odróżnia starego konta od nowego: wiersze tego dostawcy
+     z `message_created_at` sprzed daty zamknięcia konta oznaczamy krokiem 4 (warunek
+     `provider = '<STARY_DOSTAWCA>' AND message_created_at < '<DATA_ZAMKNIĘCIA>'` zamiast
+     warunku prośby) z odwołaniem do potwierdzenia usunięcia całej historii; nie idą do prośby;
+   - przy powrocie do tego samego dostawcy na nowym koncie: przed pierwszą prośbą potwierdzić
+     u dostawcy, że identyfikatory wiadomości z nowego konta nie kolidują ze starymi.
 
 **Notatka z przebiegu** — w dzienniku migracji, obok rejestru 9c, nagłówek „prośba SMS nr N”;
-bez identyfikatorów, numerów i adresów:
+bez identyfikatorów, numerów i adresów. Dziennik to dowód rozliczalności (art. 5 ust. 2 RODO),
+więc:
+
+- **gdzie:** dziennik migracji prowadzi Darek poza repo; fizyczne miejsce (plik albo system)
+  wskazuje Darek przed pierwszą prawdziwą prośbą (punkt otwarty, sekcja 11). Do czasu
+  wskazania ta sama notatka idzie też jako wiadomość e-mail w wątku prośby, na skrzynce konta
+  u dostawcy (wysłanej wiadomości nie da się zmienić, a skrzynka trzyma ją 3 lata, niżej);
+- **jak długo:** wpisy „prośba SMS nr N” co najmniej 3 lata od daty prośby, jak e-maile;
+- **tylko dopisywanie:** wpisu się nie zmienia ani nie usuwa; poprawka to nowy wpis
+  z odwołaniem do numeru poprawianego;
+- **przegląd kwartalny** (Ryan): liczba notatek zgadza się z liczbą e-maili prośby na skrzynce.
 
 | Pole | Wartość |
 |---|---|
@@ -2593,6 +2663,15 @@ Wiadomości e-mail z prośbą i potwierdzeniem dostawcy zostają na skrzynce kon
   Do włączenia (sekcja 10e, „Włączenie crona i alertu”) kontrola z kroku 1 sekcji 10e przy
   każdej prośbie. Licznik ponowień próśb jest w notatce, nie w tabeli (kolumna wymagałaby
   migracji).
+- Dziennik migracji jako dowód próśb SMS (sekcja 10e, „Notatka z przebiegu”): fizyczne miejsce
+  (plik albo system), retencja co najmniej 3 lata i zasada „tylko dopisywanie” — miejsce
+  wskazuje Darek przed pierwszą prawdziwą prośbą; do tego czasu kopia notatki w wątku prośby
+  na skrzynce konta u dostawcy.
+- Historia e-maili (`notifications`, typ `email`) nie ma retencji: cron z sekcji 10e usuwa
+  tylko SMS-y, a wzór klauzuli informacyjnej salonu (`docs/business/spolecznosc-dokumenty/`,
+  wzór 07) obiecuje 12 miesięcy dla SMS-ów i e-maili. Do decyzji razem z PR 8, przed
+  udostępnieniem wzoru salonom: albo retencja obejmuje też e-maile (bez kolejki dostawcy SMS),
+  albo wzór mówi tylko o SMS-ach, a DPA § 6 ust. 2 dostaje okres dla e-maili (Ryan, N8 z #737).
 - `wif`: warunek ostateczny (sekcja 3.8); wykonanie czeka na bramkę (hook
   `guard-deploy-subagent` podpisany i zainstalowany z próbą kontrolną albo konto
   maszynowe). Stan: logowanie przez WIF działa (przebiegi 44817913061

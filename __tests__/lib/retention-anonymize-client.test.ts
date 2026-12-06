@@ -33,6 +33,7 @@ function recordingTx(rows: Array<[RegExp, unknown[][]]>) {
 
 const CLIENT_LOCK = /^select "id" from "clients" .* for update$/;
 const APPOINTMENTS_LOCK = /^select "id" from "appointments" .* for update$/;
+const NOTIFICATIONS_LOCK = /^select "id" from "notifications" .* for update$/;
 
 function trackingTx() {
   const calls: string[] = [];
@@ -79,7 +80,7 @@ describe("anonymizeClientData — kolejność blokad", () => {
 
     const firstUpdate = statements.findIndex((s) => s.startsWith("update "));
     expect(firstUpdate).toBe(3);
-    expect(statements.filter((s) => / for update$/.test(s))).toHaveLength(2);
+    expect(statements.filter((s) => / for update$/.test(s))).toHaveLength(3);
   });
 
   it("klient spoza salonu: bez blokady wizyt i bez UPDATE", async () => {
@@ -96,6 +97,7 @@ describe("anonymizeClientData — kolejność blokad", () => {
     });
     expect(captured.map((q) => q.sql)).toHaveLength(2);
     expect(captured.some((q) => APPOINTMENTS_LOCK.test(q.sql))).toBe(false);
+    expect(captured.some((q) => NOTIFICATIONS_LOCK.test(q.sql))).toBe(false);
   });
 
   it("treatment_history: materials_json wraca do pustej listy JSON", async () => {
@@ -133,6 +135,33 @@ describe("anonymizeClientData — kolejka usunięć u dostawcy SMS", () => {
     expect(statements[queue]).toContain("n.provider IN ('justsend', 'smsapi')");
     expect(statements[queue]).toContain("ON CONFLICT (notification_id) DO NOTHING");
     expect(captured[queue]!.params).toEqual([SALON_ID, CLIENT_ID]);
+  });
+
+  it("blokada powiadomień klienta (FOR UPDATE, kolejność created_at, id jak w retencji) przed INSERT do kolejki i po blokadzie wizyt", async () => {
+    const { tx, captured } = recordingTx([[CLIENT_LOCK, [[CLIENT_ID]]]]);
+    await anonymizeClientData(tx, SALON_ID, CLIENT_ID);
+
+    const statements = captured.map((q) => q.sql);
+    const locks = statements.map((s, i) => (NOTIFICATIONS_LOCK.test(s) ? i : -1)).filter((i) => i >= 0);
+    expect(locks).toHaveLength(1);
+    const lock = locks[0]!;
+    const queue = statements.findIndex((s) => s.startsWith("INSERT INTO public.sms_provider_deletions"));
+    expect(lock).toBeGreaterThan(statements.findIndex((s) => APPOINTMENTS_LOCK.test(s)));
+    expect(lock).toBeLessThan(queue);
+    expect(statements[lock]).toContain('"notifications"."client_id" = $1');
+    expect(statements[lock]).toContain('"notifications"."salon_id" = $2');
+    expect(statements[lock]).toContain('order by "notifications"."created_at", "notifications"."id"');
+    expect(statements[lock]).not.toContain("skip locked");
+    expect(captured[lock]!.params).toEqual([CLIENT_ID, SALON_ID]);
+  });
+
+  it("ta sama kolejność blokady powiadomień co w retencji 12 miesięcy (źródło modułu retencji)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const retention = readFileSync(join(__dirname, "../../src/lib/server/system/sms-retention.ts"), "utf8");
+    expect(retention).toContain(".orderBy(notifications.createdAt, notifications.id)");
+    const anonymize = readFileSync(join(__dirname, "../../src/lib/server/retention/anonymize-client.ts"), "utf8");
+    expect(anonymize).toContain(".orderBy(notifications.createdAt, notifications.id)");
   });
 
   it("klient spoza salonu: nic nie trafia do kolejki", async () => {

@@ -331,12 +331,12 @@ suite("DELETE /api/clients/[id]: anonimizacja, 409 i wyścig z rezerwacją, praw
     let removal: Promise<Response> | null = null;
     let booking: Promise<unknown> | null = null;
     // Obserwator trzyma wiersz powiadomienia: usunięcie ma już blokadę klienta
-    // i staje na UPDATE powiadomień. Wtedy rezerwacja przyszłej wizyty dla
+    // i staje na blokadzie wierszy powiadomień (SELECT … FOR UPDATE). Wtedy rezerwacja przyszłej wizyty dla
     // tego klienta (sprawdzenie klucza obcego) musi czekać na blokadę klienta.
     await h!.observer.begin(async (tx) => {
       await tx.unsafe("select id from notifications where id = $1 for update", [notification!.id]);
       removal = deleteClientRoute(clientId);
-      await waitForBlocked('update "notifications"');
+      await waitForBlocked('select "id" from "notifications"');
       booking = h!.db
         .insert(appointments)
         .values({ salonId: ids.salon, clientId, employeeId: ids.employee, ...future(), status: "scheduled" })

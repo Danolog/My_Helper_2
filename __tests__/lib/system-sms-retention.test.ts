@@ -66,7 +66,7 @@ describe("retainSmsNotifications — partia", () => {
     expect(result).toEqual({ deleted: 3, queued: 3, complete: true });
     const s = statements();
     expect(s[0]).toBe("set local lock_timeout = '5s'");
-    expect(s[1]).toMatch(/^select "id", "salon_id" from "notifications" where \("notifications"\."type" = \$1 and "notifications"\."created_at" < \(now\(\) AT TIME ZONE 'UTC'\) - interval '12 months'\) order by "notifications"\."created_at" limit \$2 for update skip locked$/);
+    expect(s[1]).toMatch(/^select "id", "salon_id" from "notifications" where \("notifications"\."type" = \$1 and "notifications"\."created_at" < \(now\(\) AT TIME ZONE 'UTC'\) - interval '12 months'\) order by "notifications"\."created_at", "notifications"\."id" limit \$2 for update skip locked$/);
     expect(state.captured[1]!.params).toEqual(["sms", 500]);
 
     const inserts = state.captured.filter((q) => q.sql.startsWith("INSERT INTO public.sms_provider_deletions"));

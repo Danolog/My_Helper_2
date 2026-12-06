@@ -288,7 +288,7 @@ suite("P5a-1: biblioteki przez forSalon i wyjścia system/ — prawdziwy Postgre
     const res = await confirmDepositPayment(payment!.id, { paymentIntentId: `pi_it_${RUN}` });
     ctl.failNotificationInsert = false;
 
-    expect(res).toMatchObject({ success: true, alreadyConfirmed: false, smsSent: false });
+    expect(res).toMatchObject({ success: true, alreadyConfirmed: false, smsSent: true });
     const [p] = await h!.db.select().from(depositPayments).where(eq(depositPayments.id, payment!.id));
     const [a] = await h!.db.select().from(appointments).where(eq(appointments.id, appt!.id));
     expect(p!.status).toBe("succeeded");
