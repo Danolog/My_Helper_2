@@ -177,6 +177,19 @@ const FACTORIES: Record<string, Factory> = {
     content_version: "okienka.zgoda.v1",
     unsubscribe_token: (randomUUID() + randomUUID()).replace(/-/g, "").slice(0, 43),
   })),
+  // Źródło rejestracji (0026): klucz główny to salon_id (jeden wiersz na salon), wartość ze wzoru CHECK.
+  salon_signup_sources: {
+    ...direct(() => ({ ref: "it-c8" })),
+    key: { col: "salon_id", type: "uuid" },
+  },
+  // Zgoda właściciela (0026): salon_id bez FK; własne konto na wiersz (jedna aktywna zgoda na user_id).
+  owner_marketing_consents: direct(() => ({
+    user_id: `${PREFIX}-consent-${randomUUID()}`,
+    consent_text_version: "wlasciciel.marketing.v1",
+    source: "create_salon",
+  })),
+  // Zdarzenia kreatora (0026): nazwa spoza pary „raz na salon”, żeby kolejne wiersze nie kolidowały.
+  onboarding_events: direct(() => ({ name: "link_copied" })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -312,6 +325,12 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   // Rejestr zgód klienta: SELECT, INSERT, UPDATE tylko kolumn wycofania, bez DELETE (migracja 0025).
   // Przepięcie salon_id w (d) = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na kolumnach wycofania.
   client_consents: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
+  // Źródło rejestracji i zdarzenia kreatora: rola aplikacji ma tylko SELECT i INSERT (migracja 0026).
+  salon_signup_sources: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  onboarding_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  // Zgoda właściciela: SELECT, INSERT i UPDATE tylko revoked_at, bez DELETE (migracja 0026).
+  // Przepięcie salon_id w (d) = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na revoked_at.
+  owner_marketing_consents: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
 };
 
 /**
@@ -329,6 +348,12 @@ const UPDATE_COLUMNS: Record<string, { set: string; unchanged: string }> = {
   client_consents: {
     set: "withdrawn_at = now(), withdrawn_source = 'personel', withdrawn_by = $1::text",
     unchanged: "withdrawn_at IS NULL AND withdrawn_source IS NULL AND withdrawn_by IS NULL",
+  },
+  // Wycofanie zgody właściciela: tylko revoked_at. Parametr $1 musi wystąpić w zapytaniu (typ
+  // parametru), stąd CASE; now() w transakcji testu = granted_at, więc CHECK revoked_after_granted przechodzi.
+  owner_marketing_consents: {
+    set: "revoked_at = CASE WHEN $1::text IS NOT NULL THEN now() END",
+    unchanged: "revoked_at IS NULL",
   },
 };
 

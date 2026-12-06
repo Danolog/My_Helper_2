@@ -28,7 +28,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as registerSubscription } from "@/app/api/register-subscription/route";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { logger } from "@/lib/logger";
+import { requiredLegalVersions } from "@/lib/legal/acceptance";
 import {
+  legalAcceptances,
   onboardingEvents,
   ownerMarketingConsents,
   salonSignupSources,
@@ -81,6 +83,12 @@ const CONSENT_V1 = "wlasciciel.marketing.v1";
 const createdUsers: string[] = [];
 const createdSalons: string[] = [];
 let planId = "";
+let ownerSeq = 0;
+/**
+ * Bieżące wersje regulaminu i DPA (null, gdy dokumenty nieopublikowane): trasa bez nich
+ * odpowiada 400 LEGAL_ACCEPTANCE_REQUIRED, a ten test sprawdza źródło, zgodę i zdarzenia.
+ */
+const LEGAL = requiredLegalVersions();
 
 async function newAccount(label: string) {
   const id = `${PREFIX}-${label}`;
@@ -99,7 +107,12 @@ async function register(
     new Request("http://localhost/api/register-subscription", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ planSlug: testPlanSlug, salonName: "Salon testowy PG K5", ...body }),
+      body: JSON.stringify({
+        planSlug: testPlanSlug,
+        salonName: "Salon testowy PG K5",
+        ...(LEGAL ? { termsVersion: LEGAL.terms, dpaVersion: LEGAL.dpa, acceptanceSource: "create_salon" } : {}),
+        ...body,
+      }),
     }) as never
   );
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -147,10 +160,14 @@ async function asApp<T>(c: Conn, salon: string, query: string, params?: unknown[
   }
 }
 
-/** Salon zatwierdzony (rola migracji) dla zapisów przez forSalon; sprzątany w afterAll. */
+/**
+ * Salon zatwierdzony (rola migracji) dla zapisów przez forSalon; sprzątany w afterAll.
+ * Każdy salon ma własne konto właściciela (salons_owner_id_uq: jeden salon na konto).
+ */
 async function committedSalon(): Promise<string> {
   const id = randomUUID();
-  await h!.db.insert(salons).values({ id, name: "IT K5 app", ownerId: createdUsers[0]! });
+  const owner = await newAccount(`owner-${++ownerSeq}`);
+  await h!.db.insert(salons).values({ id, name: "IT K5 app", ownerId: owner.id });
   createdSalons.push(id);
   return id;
 }
@@ -171,10 +188,15 @@ async function eventsVisibleAs(context: string, salonId: string) {
   return rows;
 }
 
-/** Salon tymczasowy w transakcji (rola migracji), cofany z nią. */
+/**
+ * Salon tymczasowy w transakcji (rola migracji), cofany z nią razem z własnym kontem
+ * właściciela (salons_owner_id_uq: jeden salon na konto; owner_id ma FK do "user").
+ */
 async function tempSalon(c: Conn): Promise<string> {
   const id = randomUUID();
-  await c.unsafe("INSERT INTO salons (id, name, owner_id) VALUES ($1::uuid, 'IT K5 tmp', $2)", [id, createdUsers[0]]);
+  const owner = `${PREFIX}-tmp-${randomUUID().slice(0, 8)}`;
+  await c.unsafe(`INSERT INTO "user" (id, name, email) VALUES ($1, 'IT K5 tmp', $1 || '@example.invalid')`, [owner]);
+  await c.unsafe("INSERT INTO salons (id, name, owner_id) VALUES ($1::uuid, 'IT K5 tmp', $2)", [id, owner]);
   return id;
 }
 
@@ -195,6 +217,8 @@ suite("onboarding: źródło, zgoda, zdarzenia — prawdziwy Postgres (migracja 
       // Zgody bez FK nie znikają z salonem: usuwane wprost rolą migracji.
       if (createdUsers.length > 0) {
         await h.db.delete(ownerMarketingConsents).where(inArray(ownerMarketingConsents.userId, createdUsers));
+        // Akceptacje regulaminu i DPA z trasy też są bez FK.
+        await h.db.delete(legalAcceptances).where(inArray(legalAcceptances.userId, createdUsers));
       }
       if (createdSalons.length > 0) await h.db.delete(salons).where(inArray(salons.id, createdSalons));
       if (planId) await h.db.delete(subscriptionPlans).where(eq(subscriptionPlans.id, planId));
@@ -239,6 +263,7 @@ suite("onboarding: źródło, zgoda, zdarzenia — prawdziwy Postgres (migracja 
   });
 
   it("śmieci w źródle i flaga wyłączona → 200, salon bez wiersza źródła i bez zgody", async () => {
+    vi.stubEnv("OWNER_MARKETING_CONSENT", "");
     const account = await newAccount("junk");
 
     const { status } = await register(account, {
