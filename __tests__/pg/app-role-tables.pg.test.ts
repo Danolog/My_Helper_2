@@ -382,6 +382,79 @@ suite("strażnik uprawnień roli aplikacji do tabel (#193)", () => {
       )) as Array<{ c: string }>;
       expect(upd.map((r) => r.c)).toEqual(["confirm_token", "confirmed_at", "confirmed_via", "withdrawn_at", "withdrawn_by", "withdrawn_source"]);
     });
+    it("voucher_definitions: myhelper_app ma SELECT, INSERT, UPDATE (bez DELETE, TRUNCATE, REFERENCES, TRIGGER) (migracja 0030)", async () => {
+      const rows = (await h!.observer.unsafe(
+        `SELECT p, has_table_privilege('${APP_ROLE}', 'public.voucher_definitions', p) AS ok
+         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`
+      )) as Array<{ p: string; ok: boolean }>;
+      expect(rows).toEqual([
+        { p: "DELETE", ok: false },
+        { p: "INSERT", ok: true },
+        { p: "REFERENCES", ok: false },
+        { p: "SELECT", ok: true },
+        { p: "TRIGGER", ok: false },
+        { p: "TRUNCATE", ok: false },
+        { p: "UPDATE", ok: true },
+      ]);
+      const col = (await h!.observer.unsafe(
+        `SELECT has_any_column_privilege('${APP_ROLE}', 'public.voucher_definitions', 'REFERENCES') AS ok`
+      )) as Array<{ ok: boolean }>;
+      expect(col).toEqual([{ ok: false }]);
+    });
+    it("vouchers: myhelper_app ma SELECT, INSERT na tabeli, UPDATE tylko statusu, salda, oznaczenia wpłaty i ważności (bez DELETE, TRUNCATE, REFERENCES, TRIGGER) (migracja 0030)", async () => {
+      const rows = (await h!.observer.unsafe(
+        `SELECT p, has_table_privilege('${APP_ROLE}', 'public.vouchers', p) AS ok
+         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`
+      )) as Array<{ p: string; ok: boolean }>;
+      expect(rows).toEqual([
+        { p: "DELETE", ok: false },
+        { p: "INSERT", ok: true },
+        { p: "REFERENCES", ok: false },
+        { p: "SELECT", ok: true },
+        { p: "TRIGGER", ok: false },
+        { p: "TRUNCATE", ok: false },
+        { p: "UPDATE", ok: false },
+      ]);
+      const col = (await h!.observer.unsafe(
+        `SELECT has_any_column_privilege('${APP_ROLE}', 'public.vouchers', 'REFERENCES') AS ok`
+      )) as Array<{ ok: boolean }>;
+      expect(col).toEqual([{ ok: false }]);
+      const upd = (await h!.observer.unsafe(
+        `SELECT a.attname::text AS c
+         FROM pg_attribute a
+         WHERE a.attrelid = 'public.vouchers'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('${APP_ROLE}', 'public.vouchers', a.attname::text, 'UPDATE')
+         ORDER BY 1`
+      )) as Array<{ c: string }>;
+      expect(upd.map((r) => r.c)).toEqual(["balance_gr","payment_marked_at","payment_marked_by","status","valid_until"]);
+    });
+    it("voucher_redemptions: myhelper_app ma tylko SELECT, INSERT — realizacje do dopisywania (migracja 0030)", async () => {
+      const rows = (await h!.observer.unsafe(
+        `SELECT p, has_table_privilege('${APP_ROLE}', 'public.voucher_redemptions', p) AS ok
+         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`
+      )) as Array<{ p: string; ok: boolean }>;
+      expect(rows).toEqual([
+        { p: "DELETE", ok: false },
+        { p: "INSERT", ok: true },
+        { p: "REFERENCES", ok: false },
+        { p: "SELECT", ok: true },
+        { p: "TRIGGER", ok: false },
+        { p: "TRUNCATE", ok: false },
+        { p: "UPDATE", ok: false },
+      ]);
+      const col = (await h!.observer.unsafe(
+        `SELECT has_any_column_privilege('${APP_ROLE}', 'public.voucher_redemptions', 'REFERENCES') AS ok`
+      )) as Array<{ ok: boolean }>;
+      expect(col).toEqual([{ ok: false }]);
+      const upd = (await h!.observer.unsafe(
+        `SELECT a.attname::text AS c
+         FROM pg_attribute a
+         WHERE a.attrelid = 'public.voucher_redemptions'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('${APP_ROLE}', 'public.voucher_redemptions', a.attname::text, 'UPDATE')
+         ORDER BY 1`
+      )) as Array<{ c: string }>;
+      expect(upd.map((r) => r.c)).toEqual([]);
+    });
   });
 
   describe("mutanty (wycofywana transakcja)", () => {

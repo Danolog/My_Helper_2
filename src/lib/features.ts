@@ -60,7 +60,8 @@ export type ModuleKey =
   | "imageGen"
   | "reviews"
   | "salonCatalog"
-  | "favoriteSalons";
+  | "favoriteSalons"
+  | "giftVouchers";
 
 export interface ModuleDef {
   key: ModuleKey;
@@ -125,6 +126,17 @@ export const MODULES: readonly ModuleDef[] = [
     description:
       "Pełny zestaw raportów (obłożenie, wynagrodzenia, anulacje, materiały, porównania okresów). " +
       "Raporty podstawowe — przychód, popularność usług i pracowników — są zawsze dostępne.",
+    defaultEnabled: false,
+  },
+  {
+    // Bony podarunkowe salonu (PR bony 1a: oferta bonów w Ustawienia → Bony; sprzedaż w 1b,
+    // wykorzystanie w 2). Niezależny od zadatków (`isBlikDepositFlow` bez zmian). Włączenie
+    // wymaga kompletu danych sprzedawcy: nazwa, adres, NIP, e-mail
+    // (`missingVoucherSellerFields`, PUT /api/salons/[id]/modules → 400 z listą braków).
+    key: "giftVouchers",
+    label: "Bony podarunkowe",
+    description:
+      "Bony na kwotę albo na usługę, sprzedawane przez salon. Wymaga nazwy, adresu, NIP i e-maila salonu.",
     defaultEnabled: false,
   },
   // --- wyłączone globalnie (na później) ---
@@ -575,6 +587,7 @@ export const ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: ModuleKey
   { prefix: "/dashboard/content-generator/templates", module: "socialPosts" },
   { prefix: "/dashboard/ai-assistant/voice", module: "voiceAi" },
   { prefix: "/dashboard/reviews", module: "reviews" },
+  { prefix: "/dashboard/settings/vouchers", module: "giftVouchers" },
 ];
 
 /** Moduł wymagany dla ścieżki (null = rdzeń, zawsze dostępny). */

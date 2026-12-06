@@ -263,6 +263,35 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
   await db.insert(schema.appointmentMaterials).values({ appointmentId: visit!.id, productId: product!.id, quantityUsed: "1" });
   await db.insert(schema.productUsage).values({ productId: product!.id, appointmentId: visit!.id, quantity: "1" });
   await db.insert(schema.treatmentHistory).values({ appointmentId: visit!.id, notes: "IT" });
+  // Bony podarunkowe (0030): definicja, opłacony bon i wykorzystanie przy wizycie; blok usuwa wykorzystanie → bon → definicję.
+  const [voucherDef] = await db
+    .insert(schema.voucherDefinitions)
+    .values({ salonId, kind: "service", serviceId: service!.id, name: "IT bon", netAmountGr: 10000, vatRate: "23", validityMonths: 12, createdBy: owner })
+    .returning();
+  const [voucher] = await db
+    .insert(schema.vouchers)
+    .values({
+      salonId,
+      definitionId: voucherDef!.id,
+      kind: "service",
+      serviceId: service!.id,
+      title: "IT bon",
+      codeHash: (randomUUID() + randomUUID()).replace(/-/g, "").slice(0, 43),
+      vatKind: "single_purpose",
+      vatRate: "23",
+      netValueGr: 10000,
+      initialValueGr: 12300,
+      balanceGr: 2300,
+      buyerName: "IT Kupująca",
+      buyerEmail: "it-bon@example.invalid",
+      recipientName: "IT",
+      status: "active",
+      paymentMarkedAt: new Date(start.getTime() - HOUR),
+      paymentMarkedBy: owner,
+      validUntil: new Date(start.getTime() + 400 * 24 * HOUR),
+    })
+    .returning();
+  await db.insert(schema.voucherRedemptions).values({ salonId, voucherId: voucher!.id, appointmentId: visit!.id, amountGr: 10000, redeemedBy: owner });
   await db.insert(schema.employeeCommissions).values({ employeeId: staffEmp!.id, appointmentId: visit!.id, amount: "10.00" });
   await db.insert(schema.depositPayments).values({ appointmentId: visit!.id, salonId, amount: "20.00", paymentMethod: "blik" });
   await db

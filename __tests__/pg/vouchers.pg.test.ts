@@ -1,0 +1,306 @@
+/**
+ * Bony podarunkowe (migracja 0030: `voucher_definitions`, `vouchers`, `voucher_redemptions`) na
+ * PRAWDZIWYM Postgresie:
+ * 1. definicje: poprawna przechodzi; CHECK-i (23514) odrzucają rodzaj, usługę przy bonie na kwotę,
+ *    nazwę, kwotę ≤ 0 i ponad limit, stawkę spoza listy, ważność < 12 i > 60 miesięcy, puste konto;
+ * 2. bony: saldo 0 ≤ saldo ≤ wartość początkowa, format skrótu kodu (43 znaki base64url, skrót
+ *    z `newVoucherCode` przechodzi), UNIQUE skrótu (23505), stany opłacone wymagają oznaczenia
+ *    wpłaty i daty ważności, para oznaczenia wpłaty, ważność po wpłacie;
+ * 3. realizacje: klucz (voucher_id, salon_id) — realizacja bonu salonu A w salonie B → 23503;
+ *    kwota > 0;
+ * 4. rola aplikacji (forSalon): salon B nie widzi i nie zmienia definicji ani bonu A; wstawienie
+ *    wiersza innego salonu → 42501; DELETE definicji i bonu → 42501; UPDATE treści bonu (tytuł,
+ *    skrót) → 42501, UPDATE salda i statusu → wolno; realizacje tylko do dopisywania;
+ * 5. usunięcie salonu zabiera definicje, bony i realizacje kaskadą.
+ *
+ * Mocki: logger. Baza, RLS i rola aplikacji — prawdziwe.
+ * Dane: użytkownicy `it-bony-…`; reszta kaskadą z salonów w `afterAll`.
+ * Uruchomienie: `INTEGRATION_POSTGRES_URL=<lokalna baza testowa> pnpm test:pg -- __tests__/pg/vouchers.pg.test.ts`.
+ * Wymaga bazy po `pnpm db:migrate`.
+ */
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { salons, user, voucherDefinitions, voucherRedemptions, vouchers } from "@/lib/schema";
+import { forSalon } from "@/lib/server/repository";
+import { newVoucherCode } from "@/lib/vouchers/code";
+
+const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
+
+vi.mock("@/lib/db", () => ({
+  get db() {
+    if (!h) throw new Error("INTEGRATION_POSTGRES_URL not set");
+    return h.db;
+  },
+}));
+vi.mock("@/lib/logger", () => ({
+  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+}));
+
+const RUN = randomUUID().slice(0, 8);
+const OWNER_A = `it-bony-${RUN}-a`;
+const OWNER_B = `it-bony-${RUN}-b`;
+const OWNER_C = `it-bony-${RUN}-c`;
+const ids = { salonA: "", salonB: "", salonC: "" };
+
+type NewDefinition = typeof voucherDefinitions.$inferInsert;
+type NewVoucher = typeof vouchers.$inferInsert;
+
+const definition = (salonId: string, over: Partial<NewDefinition> = {}): NewDefinition => ({
+  salonId,
+  kind: "amount",
+  name: "Bon 200 zł",
+  netAmountGr: 16260,
+  vatRate: "23",
+  validityMonths: 12,
+  createdBy: OWNER_A,
+  ...over,
+});
+
+const PAID_AT = new Date("2026-12-06T10:00:00Z");
+const VALID_UNTIL = new Date("2027-12-06T10:00:00Z");
+
+/** Bon oczekujący na wpłatę (bez oznaczenia); `paid` = aktywny po oznaczeniu wpłaty. */
+const voucher = (salonId: string, over: Partial<NewVoucher> = {}): NewVoucher => ({
+  salonId,
+  kind: "amount",
+  title: "Bon 200 zł",
+  codeHash: newVoucherCode().codeHash,
+  vatKind: "multi_purpose",
+  vatRate: "23",
+  netValueGr: 16260,
+  initialValueGr: 20000,
+  balanceGr: 20000,
+  buyerName: "Anna",
+  buyerEmail: "kupujaca@example.invalid",
+  ...over,
+});
+const paid = (salonId: string, over: Partial<NewVoucher> = {}): NewVoucher =>
+  voucher(salonId, { status: "active", paymentMarkedAt: PAID_AT, paymentMarkedBy: OWNER_A, validUntil: VALID_UNTIL, ...over });
+
+/** Kod SQLSTATE błędu (Drizzle opakowuje błąd sterownika w `cause`); null = bez błędu. */
+async function sqlState(p: PromiseLike<unknown>): Promise<string | null> {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    const err = e as { code?: unknown; cause?: { code?: unknown } };
+    const code = typeof err.code === "string" ? err.code : err.cause?.code;
+    return typeof code === "string" ? code : "brak-kodu";
+  }
+}
+
+const suite = h ? describe : describe.skip;
+
+suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
+  beforeAll(async () => {
+    const db = h!.db;
+    for (const id of [OWNER_A, OWNER_B, OWNER_C]) {
+      await db.insert(user).values({ id, name: "IT bony", email: `${id}@example.invalid` });
+    }
+    ids.salonA = (await db.insert(salons).values({ name: `IT bony A ${RUN}`, ownerId: OWNER_A }).returning())[0]!.id;
+    ids.salonB = (await db.insert(salons).values({ name: `IT bony B ${RUN}`, ownerId: OWNER_B }).returning())[0]!.id;
+    ids.salonC = (await db.insert(salons).values({ name: `IT bony C ${RUN}`, ownerId: OWNER_C }).returning())[0]!.id;
+  });
+
+  afterAll(async () => {
+    if (!h) return;
+    const all = [ids.salonA, ids.salonB, ids.salonC].filter(Boolean);
+    if (all.length > 0) await h.db.delete(salons).where(inArray(salons.id, all));
+    await h.db.delete(user).where(inArray(user.id, [OWNER_A, OWNER_B, OWNER_C]));
+    await h.end();
+  });
+
+  it("1. definicje: poprawne przechodzą, CHECK-i odrzucają niepoprawne pola (23514)", async () => {
+    const db = h!.db;
+    expect(await sqlState(db.insert(voucherDefinitions).values(definition(ids.salonA)))).toBeNull();
+    // Brzegi: 1 grosz, 100 000 zł, 12 i 60 miesięcy, każda stawka.
+    for (const over of [
+      { netAmountGr: 1 },
+      { netAmountGr: 10_000_000 },
+      { validityMonths: 60 },
+      { vatRate: "8" },
+      { vatRate: "5" },
+      { vatRate: "0" },
+      { vatRate: "zw" },
+    ]) {
+      expect(await sqlState(db.insert(voucherDefinitions).values(definition(ids.salonA, over))), JSON.stringify(over)).toBeNull();
+    }
+
+    const bad: Array<[string, Partial<NewDefinition>]> = [
+      ["rodzaj spoza listy", { kind: "gift" }],
+      ["usługa przy bonie na kwotę", { serviceId: randomUUID() }],
+      ["pusta nazwa", { name: "" }],
+      ["nazwa 81 znaków", { name: "x".repeat(81) }],
+      ["kwota 0", { netAmountGr: 0 }],
+      ["kwota ujemna", { netAmountGr: -100 }],
+      ["kwota ponad limit", { netAmountGr: 10_000_001 }],
+      ["stawka 7", { vatRate: "7" }],
+      ["ważność 11 miesięcy", { validityMonths: 11 }],
+      ["ważność 61 miesięcy", { validityMonths: 61 }],
+      ["puste konto", { createdBy: "" }],
+    ];
+    for (const [name, over] of bad) {
+      expect(await sqlState(db.insert(voucherDefinitions).values(definition(ids.salonA, over))), name).toBe("23514");
+    }
+  });
+
+  it("2. bony: saldo w zakresie, skrót kodu, UNIQUE skrótu, stany opłacone (23514 / 23505)", async () => {
+    const db = h!.db;
+    expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA)))).toBeNull();
+    expect(await sqlState(db.insert(vouchers).values(paid(ids.salonA)))).toBeNull();
+    // Brzegi salda: zero i cała wartość; bon wykorzystany.
+    expect(await sqlState(db.insert(vouchers).values(paid(ids.salonA, { balanceGr: 0, status: "used" })))).toBeNull();
+
+    const bad: Array<[string, Partial<NewVoucher>]> = [
+      ["saldo ujemne", { balanceGr: -1 }],
+      ["saldo ponad wartość początkową", { balanceGr: 20001 }],
+      ["wartość początkowa poniżej netto", { initialValueGr: 16000, balanceGr: 16000 }],
+      ["skrót za krótki", { codeHash: "a".repeat(42) }],
+      ["skrót ze znakiem spoza base64url", { codeHash: `${"a".repeat(42)}+` }],
+      ["kod jawny zamiast skrótu", { codeHash: "ABCD-EFGH-JKLM-NPQR" }],
+      ["rodzaj VAT spoza listy", { vatKind: "mixed" }],
+      ["stawka spoza listy", { vatRate: "7" }],
+      ["status spoza listy", { status: "paid" }],
+      ["aktywny bez oznaczenia wpłaty", { status: "active", validUntil: VALID_UNTIL }],
+      ["aktywny bez daty ważności", { status: "active", paymentMarkedAt: PAID_AT, paymentMarkedBy: OWNER_A }],
+      ["sam czas oznaczenia wpłaty", { paymentMarkedAt: PAID_AT }],
+      ["puste konto oznaczenia", { paymentMarkedAt: PAID_AT, paymentMarkedBy: "" }],
+      [
+        "ważność przed wpłatą",
+        { status: "active", paymentMarkedAt: PAID_AT, paymentMarkedBy: OWNER_A, validUntil: new Date("2026-12-01T00:00:00Z") },
+      ],
+      ["pusta kupująca", { buyerName: "" }],
+      ["imię obdarowanej 61 znaków", { recipientName: "x".repeat(61) }],
+      ["dedykacja 301 znaków", { dedication: "x".repeat(301) }],
+    ];
+    for (const [name, over] of bad) {
+      expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, over))), name).toBe("23514");
+    }
+
+    const { codeHash } = newVoucherCode();
+    expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, { codeHash })))).toBeNull();
+    // Skrót kodu unikalny globalnie — także między salonami.
+    expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonB, { codeHash })))).toBe("23505");
+  });
+
+  it("3. realizacje: bon salonu A nie do zrealizowania w salonie B (23503); kwota > 0", async () => {
+    const db = h!.db;
+    const [v] = await db.insert(vouchers).values(paid(ids.salonA)).returning({ id: vouchers.id });
+    expect(
+      await sqlState(db.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId: v!.id, amountGr: 5000, redeemedBy: OWNER_A }))
+    ).toBeNull();
+    expect(
+      await sqlState(db.insert(voucherRedemptions).values({ salonId: ids.salonB, voucherId: v!.id, amountGr: 5000, redeemedBy: OWNER_B }))
+    ).toBe("23503");
+    expect(
+      await sqlState(db.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId: v!.id, amountGr: 0, redeemedBy: OWNER_A }))
+    ).toBe("23514");
+    expect(
+      await sqlState(db.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId: v!.id, amountGr: 100, redeemedBy: "" }))
+    ).toBe("23514");
+  });
+
+  it("4. rola aplikacji: salon B nie widzi i nie zmienia definicji ani bonu A; uprawnienia kolumnowe", async () => {
+    const [def] = await forSalon(ids.salonA).raw((tx) =>
+      tx.insert(voucherDefinitions).values(definition(ids.salonA)).returning({ id: voucherDefinitions.id })
+    );
+    const defId = def!.id;
+    const [v] = await forSalon(ids.salonA).raw((tx) =>
+      tx.insert(vouchers).values(paid(ids.salonA, { definitionId: defId })).returning({ id: vouchers.id })
+    );
+    const voucherId = v!.id;
+
+    // Wiersz innego salonu wstawiany w kontekście A → polityka RLS (42501).
+    expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.insert(voucherDefinitions).values(definition(ids.salonB))))).toBe("42501");
+    expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.insert(vouchers).values(voucher(ids.salonB))))).toBe("42501");
+
+    // Salon B: nie widzi, nie zmienia.
+    expect(
+      await forSalon(ids.salonB).raw((tx) => tx.select({ id: voucherDefinitions.id }).from(voucherDefinitions).where(eq(voucherDefinitions.id, defId)))
+    ).toEqual([]);
+    expect(
+      await forSalon(ids.salonB).raw((tx) =>
+        tx.update(voucherDefinitions).set({ isActive: false, netAmountGr: 1 }).where(eq(voucherDefinitions.id, defId)).returning({ id: voucherDefinitions.id })
+      )
+    ).toEqual([]);
+    expect(await forSalon(ids.salonB).raw((tx) => tx.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.id, voucherId)))).toEqual([]);
+    expect(
+      await forSalon(ids.salonB).raw((tx) =>
+        tx.update(vouchers).set({ balanceGr: 0 }).where(eq(vouchers.id, voucherId)).returning({ id: vouchers.id })
+      )
+    ).toEqual([]);
+    // Salon B nie dopisze realizacji do bonu A (RLS na bonie A + klucz (voucher_id, salon_id)).
+    expect(
+      await sqlState(
+        forSalon(ids.salonB).raw((tx) =>
+          tx.insert(voucherRedemptions).values({ salonId: ids.salonB, voucherId, amountGr: 100, redeemedBy: OWNER_B })
+        )
+      )
+    ).not.toBeNull();
+
+    // Salon A: edycja definicji, saldo i status bonu — wolno.
+    expect(
+      await forSalon(ids.salonA).raw((tx) =>
+        tx.update(voucherDefinitions).set({ isActive: false }).where(eq(voucherDefinitions.id, defId)).returning({ isActive: voucherDefinitions.isActive })
+      )
+    ).toEqual([{ isActive: false }]);
+    expect(
+      await forSalon(ids.salonA).raw((tx) =>
+        tx.update(vouchers).set({ balanceGr: 15000 }).where(eq(vouchers.id, voucherId)).returning({ balanceGr: vouchers.balanceGr })
+      )
+    ).toEqual([{ balanceGr: 15000 }]);
+    expect(
+      await sqlState(
+        forSalon(ids.salonA).raw((tx) =>
+          tx.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId, amountGr: 5000, redeemedBy: OWNER_A })
+        )
+      )
+    ).toBeNull();
+
+    // Treść bonu (tytuł, skrót kodu, wartość) bez UPDATE dla roli aplikacji.
+    for (const set of [{ title: "Podmieniony" }, { codeHash: newVoucherCode().codeHash }, { initialValueGr: 99999 }]) {
+      expect(
+        await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set(set).where(eq(vouchers.id, voucherId)))),
+        JSON.stringify(Object.keys(set))
+      ).toBe("42501");
+    }
+    // Bez DELETE: definicja i bon zostają, realizacje tylko do dopisywania.
+    expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.delete(voucherDefinitions).where(eq(voucherDefinitions.id, defId))))).toBe("42501");
+    expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.delete(vouchers).where(eq(vouchers.id, voucherId))))).toBe("42501");
+    expect(
+      await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(voucherRedemptions).set({ amountGr: 1 }).where(eq(voucherRedemptions.voucherId, voucherId))))
+    ).toBe("42501");
+    expect(
+      await sqlState(forSalon(ids.salonA).raw((tx) => tx.delete(voucherRedemptions).where(eq(voucherRedemptions.voucherId, voucherId))))
+    ).toBe("42501");
+
+    const [still] = await h!.db.select({ title: vouchers.title, balanceGr: vouchers.balanceGr }).from(vouchers).where(eq(vouchers.id, voucherId));
+    expect(still).toEqual({ title: "Bon 200 zł", balanceGr: 15000 });
+  });
+
+  it("5. usunięcie salonu zabiera definicje, bony i realizacje kaskadą", async () => {
+    const db = h!.db;
+    const [def] = await db.insert(voucherDefinitions).values(definition(ids.salonC, { createdBy: OWNER_C })).returning({ id: voucherDefinitions.id });
+    const [v] = await db
+      .insert(vouchers)
+      .values(paid(ids.salonC, { definitionId: def!.id, paymentMarkedBy: OWNER_C }))
+      .returning({ id: vouchers.id });
+    await db.insert(voucherRedemptions).values({ salonId: ids.salonC, voucherId: v!.id, amountGr: 100, redeemedBy: OWNER_C });
+
+    await db.delete(salons).where(eq(salons.id, ids.salonC));
+    expect(await db.select({ id: voucherDefinitions.id }).from(voucherDefinitions).where(eq(voucherDefinitions.salonId, ids.salonC))).toEqual([]);
+    expect(await db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonC))).toEqual([]);
+    expect(await db.select({ id: voucherRedemptions.id }).from(voucherRedemptions).where(eq(voucherRedemptions.salonId, ids.salonC))).toEqual([]);
+    ids.salonC = "";
+  });
+
+  it("6. usunięcie definicji (rola migracji) zostawia sprzedany bon z definition_id = null", async () => {
+    const db = h!.db;
+    const [def] = await db.insert(voucherDefinitions).values(definition(ids.salonA)).returning({ id: voucherDefinitions.id });
+    const [v] = await db.insert(vouchers).values(paid(ids.salonA, { definitionId: def!.id })).returning({ id: vouchers.id });
+    await db.delete(voucherDefinitions).where(eq(voucherDefinitions.id, def!.id));
+    const [after] = await db.select({ definitionId: vouchers.definitionId, title: vouchers.title }).from(vouchers).where(eq(vouchers.id, v!.id));
+    expect(after).toEqual({ definitionId: null, title: "Bon 200 zł" });
+  });
+});

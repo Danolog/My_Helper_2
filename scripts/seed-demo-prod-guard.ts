@@ -263,6 +263,9 @@ const SALON_SCOPED_TABLES = [
   "onboarding_events",
   // Kolejka usunięć u dostawcy SMS: seed demo jej nie zapisuje, wiersze spoza demo bez zmian.
   "sms_provider_deletions",
+  "voucher_definitions",
+  "vouchers",
+  "voucher_redemptions",
   "favorite_salons",
   "salon_subscriptions",
   "subscription_payments",
