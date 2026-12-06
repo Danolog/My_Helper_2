@@ -32,7 +32,7 @@ import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
-import { PRO_INCLUDES_BASIC, featuresWithoutAI } from "@/lib/plan-features";
+import { PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
@@ -63,8 +63,8 @@ interface PricingPlansProps {
 /**
  * Karty cennika `/pricing`: po jednej na plan z `PLANS_ON_SALE`, w jego
  * kolejności. Z `GET /api/subscription-plans` bierzemy tylko nazwę i cenę;
- * listy funkcji pochodzą z `featuresWithoutAI()` (src/lib/plan-features.ts),
- * więc cennik nie przedstawia AI jako działającego, cokolwiek zwróci API.
+ * pełne listy funkcji (z wierszami AI) pochodzą z `featuresFor()`
+ * (src/lib/plan-features.ts), cokolwiek zwróci API.
  */
 export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -204,9 +204,9 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
         {/* Plan Cards */}
         <div className="grid gap-6 md:grid-cols-2 max-w-3xl mx-auto">
           {cards.map((plan) => {
-            // Bez wierszy AI: cennik nie przedstawia AI jako działającego.
-            const features = featuresWithoutAI(plan.slug, null);
-            // Plan rozszerzający Basic: jego dodatki to funkcje AI (ukryte wyżej).
+            // Pełna lista z wierszami AI.
+            const features = featuresFor(plan.slug, null);
+            // Plan rozszerzający Basic: jego dodatki to funkcje AI.
             const extendsBasic = features.includes(PRO_INCLUDES_BASIC);
             const PlanIcon = extendsBasic ? Crown : Zap;
             const isTrialPlan = plan.slug === SOLD_PLAN_SLUG;

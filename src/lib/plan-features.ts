@@ -64,9 +64,7 @@ export const PLAN_FEATURES = {
     "Raporty podstawowe",
     "Galeria zdjęć salonu",
     "Promocje i kody rabatowe",
-    // Wiersz AI na końcu: skróty listy (planHighlights, pierwsze pozycje
-    // w rejestracji) go nie pokazują, a pełne listy na stronach publicznych
-    // biorą featuresWithoutAI().
+    // Wiersz AI na końcu: skrót listy (planHighlights) go nie pokazuje.
     BASIC_AI_ROW,
   ],
   pro: [
@@ -77,10 +75,11 @@ export const PLAN_FEATURES = {
 } as const satisfies Record<"basic" | "pro", readonly string[]>;
 
 /**
- * Wiersze list funkcji, które mówią o AI. Strony publiczne (cennik,
- * /dla-salonow) nie pokazują AI, dopóki AI nie działa dla salonów (flaga
- * `AI_IN_PLAN` jest tylko po stronie serwera), więc biorą listy bez tych
- * wierszy (`featuresWithoutAI`).
+ * Wiersze list funkcji, które mówią o AI. Strony publiczne (cennik, sekcja
+ * cennika strony głównej) pokazują pełne listy z tymi wierszami; przy
+ * zamkniętym `AI_IN_PLAN` karta planu rozszerzającego Basic ma zastrzeżenie
+ * `AI_DISABLED_MESSAGE`, a karta obecnego planu w panelu — dopisek przy
+ * każdym z tych wierszy.
  */
 export const PLAN_AI_FEATURE_ROWS: readonly string[] = [BASIC_AI_ROW, ...PRO_AI_ROWS];
 
@@ -98,14 +97,6 @@ export function featuresFor(slug: string, stored: unknown): string[] {
     return [...PLAN_FEATURES[slug as keyof typeof PLAN_FEATURES]];
   }
   return Array.isArray(stored) ? (stored as string[]) : [];
-}
-
-/**
- * Lista funkcji planu bez wierszy o AI (`PLAN_AI_FEATURE_ROWS`) — dla stron
- * publicznych, które nie mówią o AI. Poza tym jak `featuresFor`.
- */
-export function featuresWithoutAI(slug: string, stored: unknown): string[] {
-  return featuresFor(slug, stored).filter((feature) => !PLAN_AI_FEATURE_ROWS.includes(feature));
 }
 
 type PlanSlug = keyof typeof PLAN_FEATURES;

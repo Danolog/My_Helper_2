@@ -1,4 +1,4 @@
-import { featuresWithoutAI } from '../../src/lib/plan-features';
+import { featuresFor } from '../../src/lib/plan-features';
 import { test, expect } from '../fixtures';
 
 // ---------------------------------------------------------------------------
@@ -6,8 +6,8 @@ import { test, expect } from '../fixtures';
 //
 // Strony publiczne bez sesji: cennik /pricing i sekcja cennika strony głównej
 // (dawny adres /dla-salonow przekierowuje na /). Karty biorą nazwę i cenę
-// z /api/subscription-plans, a listy funkcji z featuresWithoutAI() — bez
-// wierszy o AI, niezależnie od stanu AI_IN_PLAN w środowisku testu.
+// z /api/subscription-plans, a pełne listy funkcji (z wierszami AI)
+// z featuresFor(), niezależnie od stanu AI_IN_PLAN w środowisku testu.
 // Zdanie o braku opłat: PURCHASE_CLOSED_NO_CHARGE_TEXT (src/lib/features.ts).
 // Rejestracja nie ma wyboru planu: link i przycisk tylko na karcie Basic,
 // karta Pro ma dopisek „Do wyboru po okresie próbnym.”.
@@ -18,11 +18,8 @@ const AFTER_TRIAL = 'Do wyboru po okresie próbnym.';
 const NO_CHARGE = /Nie pobieramy żadnych opłat\./;
 const PRICE = /\d+ zł\/miesiąc\*/;
 const HEADING = /^Dwa plany\./;
-/** Tematy AI, które nie mogą stać na liście funkcji karty publicznej. */
-const AI_ROW = /\bAI\b|asystent|rekomendacj|podsumowanie wizyty/i;
-
 test.describe('Cennik i rejestracja bez wyboru planu', () => {
-  test('/pricing: dwie karty Basic i Pro z ceną netto, listami bez AI i zdaniem o braku opłat', { tag: '@smoke' }, async ({ page }) => {
+  test('/pricing: dwie karty Basic i Pro z ceną netto, pełnymi listami i zdaniem o braku opłat', { tag: '@smoke' }, async ({ page }) => {
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { level: 1, name: HEADING })).toBeVisible({ timeout: 15000 });
 
@@ -30,10 +27,7 @@ test.describe('Cennik i rejestracja bez wyboru planu', () => {
       const card = page.getByTestId(`plan-card-${slug}`);
       await expect(card).toBeVisible();
       await expect(card.getByTestId('plan-price')).toHaveText(PRICE);
-      await expect(card.getByTestId('plan-feature')).toHaveText(featuresWithoutAI(slug, null));
-      for (const row of await card.getByTestId('plan-feature').allTextContents()) {
-        expect(row).not.toMatch(AI_ROW);
-      }
+      await expect(card.getByTestId('plan-feature')).toHaveText(featuresFor(slug, null));
       // Ceny netto: karta nie mówi o VAT ani o cenie brutto.
       await expect(card).not.toContainText(/VAT|brutto/);
     }

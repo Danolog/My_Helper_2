@@ -9,8 +9,9 @@
  * planu okresu próbnego (SOLD_PLAN_SLUG) i dopisek PLAN_AFTER_TRIAL_TEXT na
  * pozostałych, podtytuł z okresem próbnym na planie Basic, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym zakupie
  * i jego brak przy otwartym, zastrzeżenie AI_DISABLED_MESSAGE na karcie planu
- * rozszerzającego Basic przy zamkniętym (albo nieznanym) AI_IN_PLAN, brak
- * innego tekstu „AI” i opisów PLAN_SUMMARY oraz komunikat błędu, gdy
+ * rozszerzającego Basic przy zamkniętym (albo nieznanym) AI_IN_PLAN, wiersze
+ * AI na pełnych listach, brak tekstu „AI” poza listami i zastrzeżeniem, brak
+ * opisów PLAN_SUMMARY oraz komunikat błędu, gdy
  * odpowiedź API nie ma któregoś planu w sprzedaży albo fetch zwraca ok: false.
  *
  * Atrapy: globalny fetch (Basic 49.00 i Pro 149.00; w jednym przypadku Basic
@@ -28,7 +29,7 @@ import { DlaSalonowPricing } from "@/app/(site)/dla-salonow/_components/DlaSalon
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
-import { PLAN_SUMMARY } from "@/lib/plan-features";
+import { PLAN_AI_FEATURE_ROWS, PLAN_SUMMARY } from "@/lib/plan-features";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 const hoisted = vi.hoisted(() => ({
@@ -111,11 +112,16 @@ function registerLinks(): HTMLAnchorElement[] {
     );
 }
 
-/** Tekst sekcji bez zastrzeżeń o wyłączonym AI. */
-function textWithoutAiNotes(): string {
+/** Tekst sekcji bez zastrzeżeń o wyłączonym AI i bez wierszy list funkcji. */
+function textOutsideNotesAndFeatures(): string {
   const clone = document.body.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll(`[data-testid="${AI_NOTE}"]`).forEach((node) => node.remove());
+  clone.querySelectorAll(`[data-testid="${AI_NOTE}"], [data-testid="plan-feature"]`).forEach((node) => node.remove());
   return clone.textContent ?? "";
+}
+
+/** Wiersze list funkcji pokazane na wszystkich kartach. */
+function shownFeatures(): string[] {
+  return screen.getAllByTestId("plan-feature").map((el) => el.textContent ?? "");
 }
 
 beforeEach(() => {
@@ -203,23 +209,24 @@ describe("DlaSalonowPricing — dwie karty z PLANS_ON_SALE", () => {
   });
 
   it.each([false, undefined])(
-    "aiInPlanOpen %s: karta Pro ma AI_DISABLED_MESSAGE, Basic nie; poza nim brak tekstu „AI”",
+    "aiInPlanOpen %s: karta Pro ma AI_DISABLED_MESSAGE, Basic nie; poza nim i listami brak tekstu „AI”",
     async (open) => {
       render(<DlaSalonowPricing aiInPlanOpen={open} />);
 
       const pro = await screen.findByTestId("plan-card-pro");
       expect(within(pro).getByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
       expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(AI_NOTE)).toBeNull();
-      expect(textWithoutAiNotes()).not.toMatch(/\bAI\b|asystent/i);
+      expect(textOutsideNotesAndFeatures()).not.toMatch(/\bAI\b|asystent/i);
     }
   );
 
-  it("aiInPlanOpen true: bez zastrzeżenia i bez tekstu „AI”", async () => {
+  it("aiInPlanOpen true: bez zastrzeżenia, wiersze AI na listach, poza listami brak tekstu „AI”", async () => {
     render(<DlaSalonowPricing aiInPlanOpen />);
 
     await screen.findByTestId("plan-card-pro");
     expect(screen.queryByTestId(AI_NOTE)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/\bAI\b|asystent/i);
+    for (const row of PLAN_AI_FEATURE_ROWS) expect(shownFeatures()).toContain(row);
+    expect(textOutsideNotesAndFeatures()).not.toMatch(/\bAI\b|asystent/i);
   });
 
   it("brak opisów PLAN_SUMMARY i listy z API", async () => {

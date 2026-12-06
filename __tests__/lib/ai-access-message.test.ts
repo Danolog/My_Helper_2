@@ -115,7 +115,8 @@ const PLAN_CARD_AI_TEXTS_REVIEWED: string[] = [];
 /**
  * Karty planów na stronach publicznych (cennik `/pricing` i sekcja cennika
  * strony głównej, dawniej `/dla-salonow`). Nie mają żadnego własnego tekstu
- * o AI: listy funkcji biorą z `featuresWithoutAI()`, a zastrzeżenie przy
+ * o AI: pełne listy funkcji (z wierszami AI zatwierdzonymi w plan-features.ts)
+ * biorą z `featuresFor()`, a zastrzeżenie przy
  * zamkniętym `AI_IN_PLAN` ze stałej `AI_DISABLED_MESSAGE`. Lista dozwolonych
  * jest pusta celowo — wpis tu wymaga recenzji ryzyka (CRCO) w PR, który go dodaje.
  */

@@ -18,10 +18,10 @@ import {
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
-import { PRO_INCLUDES_BASIC, featuresWithoutAI } from "@/lib/plan-features";
+import { PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
-// Listy funkcji pochodzą z src/lib/plan-features.ts (featuresWithoutAI) — tu
+// Pełne listy funkcji pochodzą z src/lib/plan-features.ts (featuresFor) — tu
 // nie wpisujemy własnych pozycji i nie bierzemy list z API (pilnują
 // PlanFeaturesSingleSource.test.tsx i marketing-truth.test.ts). Nazwa i cena
 // planów w sprzedaży pochodzą z /api/subscription-plans, jak na cenniku.
@@ -35,9 +35,6 @@ type Plan = {
 };
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
-
-/** Ile pierwszych pozycji listy funkcji pokazuje karta; pełna lista jest na /pricing. */
-const HIGHLIGHT_COUNT = 5;
 
 interface DlaSalonowPricingProps {
   /**
@@ -106,9 +103,9 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
             <>
               <div className="grid gap-6 md:grid-cols-2">
                 {cards.map((plan) => {
-                  // Bez wierszy AI: strona publiczna nie przedstawia AI jako działającego.
-                  const features = featuresWithoutAI(plan.slug, null);
-                  // Plan rozszerzający Basic: jego dodatki to funkcje AI (ukryte wyżej).
+                  // Pełna lista z wierszami AI, jak na cenniku.
+                  const features = featuresFor(plan.slug, null);
+                  // Plan rozszerzający Basic: jego dodatki to funkcje AI.
                   const extendsBasic = features.includes(PRO_INCLUDES_BASIC);
                   const PlanIcon = extendsBasic ? Crown : Scissors;
                   return (
@@ -143,7 +140,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                           />
                         </div>
                         <ul className="flex-1 space-y-3">
-                          {features.slice(0, HIGHLIGHT_COUNT).map((feature) => (
+                          {features.map((feature) => (
                             <li key={feature} className="flex items-start gap-3">
                               <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-primary" aria-hidden="true">
                                 <Check className="size-3.5" />
