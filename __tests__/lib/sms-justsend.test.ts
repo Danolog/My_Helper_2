@@ -40,6 +40,7 @@ import {
   sendSms,
   smsProviderUnavailablePlatform,
 } from "@/lib/sms";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { TEST_PHONE } from "@/lib/test-phone";
 import { loggedText } from "../helpers/logged-text";
 
@@ -250,7 +251,7 @@ describe("kolejność dostawców", () => {
 
     const result = await send();
 
-    expect(result).toEqual({ success: true, notificationId: "notif-1" });
+    expect(result).toEqual({ success: true, notificationId: "notif-1", providerMessageId: "s-1" });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0]![0]).toBe("https://api.smsapi.pl/sms.do");
   });
@@ -283,5 +284,111 @@ describe("kolejność dostawców", () => {
     expect(smsProviderUnavailablePlatform()).toBeNull();
     vi.stubEnv("JUSTSEND_APP_KEY", "");
     expect(smsProviderUnavailablePlatform()).not.toBeNull();
+  });
+});
+
+describe("historia: dostawca i identyfikator wiadomości (notifications.provider, provider_message_id)", () => {
+  /** Wartości ostatniego zapisu do notifications. */
+  const savedRow = () => mockDbValues.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
+  const smsapiOk = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+
+  it("JustSend z identyfikatorem → justsend + identyfikator", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "a1b2-c3d4" }));
+
+    await send();
+
+    expect(savedRow()).toMatchObject({ status: "sent", provider: "justsend", providerMessageId: "a1b2-c3d4" });
+  });
+
+  it.each([
+    ["liczbowy messageId", { messageId: 123 }, "123"],
+    ["pusta odpowiedź", "", null],
+    ["identyfikator z numerem i znakami spoza listy", { id: "<x> 512345678" }, null],
+    ["identyfikator dłuższy niż 64 znaki", { id: "a".repeat(65) }, null],
+  ])("JustSend 2xx (%s) → justsend, identyfikator tylko w bezpiecznej postaci", async (_n, body, id) => {
+    mockFetch.mockResolvedValue(response(201, body));
+
+    await send();
+
+    expect(savedRow()).toMatchObject({ status: "sent", provider: "justsend", providerMessageId: id });
+  });
+
+  it("JustSend: błąd HTTP → wpis failed wskazuje dostawcę, bez identyfikatora", async () => {
+    mockFetch.mockResolvedValue(response(400, { errorCode: "VALIDATION_ERROR" }));
+
+    await send();
+
+    expect(savedRow()).toMatchObject({ status: "failed", provider: "justsend", providerMessageId: null });
+  });
+
+  it("JustSend: zapis po wysyłce się nie udał → wpis failed z dostawcą i identyfikatorem", async () => {
+    mockFetch.mockResolvedValue(response(200, { id: "m-77" }));
+    mockDbReturning.mockRejectedValueOnce(new Error("db down")).mockResolvedValueOnce([{ id: "notif-2" }]);
+
+    const result = await send();
+
+    expect(result.success).toBe(false);
+    expect(mockDbValues).toHaveBeenCalledTimes(2);
+    expect(savedRow()).toMatchObject({ status: "failed", provider: "justsend", providerMessageId: "m-77" });
+  });
+
+  it("SMSAPI z identyfikatorem → smsapi + identyfikator", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    mockFetch.mockResolvedValue(smsapiOk({ count: 1, list: [{ id: "5ACF5A4B31" }] }));
+
+    const result = await send();
+
+    expect(result.providerMessageId).toBe("5ACF5A4B31");
+    expect(savedRow()).toMatchObject({ status: "sent", provider: "smsapi", providerMessageId: "5ACF5A4B31" });
+  });
+
+  it.each([
+    ["bez listy", { count: 1 }],
+    ["identyfikator spoza listy znaków", { count: 1, list: [{ id: "48512345678 x" }] }],
+  ])("SMSAPI %s → smsapi bez identyfikatora", async (_n, body) => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+    vi.stubEnv("SMSAPI_TOKEN", "test-token");
+    mockFetch.mockResolvedValue(smsapiOk(body));
+
+    const result = await send();
+
+    expect(result).toEqual({ success: true, notificationId: "notif-1" });
+    expect(savedRow()).toMatchObject({ status: "sent", provider: "smsapi", providerMessageId: null });
+  });
+
+  it("symulacja → simulation, bez identyfikatora", async () => {
+    vi.stubEnv("JUSTSEND_APP_KEY", "");
+
+    await send();
+
+    expect(savedRow()).toMatchObject({ status: "sent", provider: "simulation", providerMessageId: null });
+  });
+
+  it("niepoprawny numer → wpis failed bez dostawcy (nic nie wyszło)", async () => {
+    await send("123");
+
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(savedRow()).toMatchObject({ status: "failed", provider: null, providerMessageId: null });
+  });
+
+  it.each([
+    ["numer testowy", () => send(TEST_PHONE)],
+    ["salon demo", () => sendSms({ to: PHONE, message: MESSAGE, salonId: DEMO_SALON_ID })],
+    [
+      "wyłączony dostawca",
+      () => {
+        vi.stubEnv("SMS_PROVIDER_ENABLED", "");
+        return send();
+      },
+    ],
+  ])("pominięcie (%s) → bez wpisu i bez dostawcy", async (_n, run) => {
+    mockFetch.mockResolvedValue(response(200, { id: "m-1" }));
+
+    const result = await run();
+
+    expect(result.success).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
   });
 });
