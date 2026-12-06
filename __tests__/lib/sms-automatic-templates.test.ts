@@ -3,11 +3,13 @@
  * i brak treści promocyjnych (specyfikacja SMS przez JustSend, warunek W6
  * Ryana; tabela PR-ów, wiersz 1).
  *
- * 1. Zestaw jest zamknięty: każdy eksport `send…Sms` / `build…Sms` z
- *    `src/lib/sms.ts` (poza ogólnym `sendSms`) ma wpis w AUTOMATIC_TEMPLATES
- *    i odwrotnie, a `sendSms` poza `src/lib/sms.ts` woła tylko lista
- *    oczekujących (z treścią z `buildWaitingListSms`). Nowy szablon albo nowe
- *    miejsce składające treść = czerwony test, czyli przegląd przed scaleniem.
+ * 1. Zestaw jest zamknięty: każda eksportowana funkcja `src/lib/sms.ts` jest
+ *    szablonem z AUTOMATIC_TEMPLATES albo pomocniczą z SMS_HELPER_EXPORTS
+ *    (i odwrotnie); liczba wywołań `sendSms` w `src/lib/sms.ts` jest
+ *    przypięta; poza `src/lib/sms.ts` identyfikator `sendSms` (import, także
+ *    z „as”, i wywołanie) występuje tylko w liście oczekujących (z treścią
+ *    z `buildWaitingListSms`). Nowy szablon albo nowe miejsce składające
+ *    treść = czerwony test, czyli przegląd przed scaleniem.
  * 2. Żaden szablon nie zawiera fraz promocyjnych (rabat, „-N%”, promocja,
  *    „umów kolejną” itd.) ani linku — wyjątek opisany przy ALLOWED_LINKS.
  * 3. Każdy szablon przy realistycznych danych mieści się w 2 częściach GSM-7
@@ -294,6 +296,32 @@ const KNOWN_OVER_TWO_PARTS: Record<string, number> = {
   "bookingConfirmation/z linkiem zgody/graniczne": 3,
 };
 
+/**
+ * Eksportowane funkcje `src/lib/sms.ts`, które nie są szablonami. Nowa
+ * funkcja pomocnicza też wymaga przeglądu: czy nie składa treści wiadomości.
+ */
+const SMS_HELPER_EXPORTS: readonly string[] = [
+  "sendSms",
+  "isSmsProviderEnabled",
+  "smsProviderUnavailablePlatform",
+  "smsFailureReason",
+  "normalizePolishPhoneNumber",
+  "looksLikeAddress",
+  "salonNameForSms",
+];
+
+/**
+ * Liczba wywołań `sendSms` w `src/lib/sms.ts` (poza definicją). Nowe
+ * wywołanie = przegląd W6: czy to szablon z zestawu i czy treść przechodzi
+ * testy poniżej.
+ */
+const SEND_SMS_CALLS_IN_SMS_TS = 9;
+
+/** Kod bez komentarzy blokowych i całych linii komentarza (wzmianki w dokumentacji się nie liczą). */
+function codeOnly(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+}
+
 const CASES = Object.entries(AUTOMATIC_TEMPLATES).flatMap(([name, template]) =>
   Object.keys(template.variants).flatMap((variant) =>
     (Object.keys(DATASETS) as DatasetName[]).map((dataset) => [name, variant, dataset] as const)
@@ -328,26 +356,35 @@ afterEach(() => {
 });
 
 describe("szablony automatyczne: zestaw zamknięty", () => {
-  it("każdy eksport send…Sms / build…Sms z sms.ts (poza sendSms) jest w zestawie i odwrotnie", () => {
+  it("każda eksportowana funkcja sms.ts jest szablonem z zestawu albo pomocniczą z listy, i odwrotnie", () => {
     const exported = Object.entries(sms)
-      .filter(([name, value]) => typeof value === "function" && /^(send|build)[A-Z]\w*Sms$/.test(name))
+      .filter(([, value]) => typeof value === "function")
       .map(([name]) => name)
-      .filter((name) => name !== "sendSms")
       .sort();
-    const declared = Object.values(AUTOMATIC_TEMPLATES)
-      .flatMap((t) => t.exports)
-      .sort();
+    const declared = [...Object.values(AUTOMATIC_TEMPLATES).flatMap((t) => t.exports), ...SMS_HELPER_EXPORTS].sort();
 
     expect(exported).toEqual(declared);
   });
 
-  it("sendSms poza sms.ts woła tylko lista oczekujących, z treścią z buildWaitingListSms", () => {
-    const callers = sourceFiles(join(process.cwd(), "src"))
+  it("liczba wywołań sendSms w sms.ts jest przypięta (nowe wywołanie = przegląd W6)", () => {
+    const code = codeOnly(readFileSync(join(process.cwd(), "src/lib/sms.ts"), "utf8"));
+    const definitions = code.match(/\bfunction\s+sendSms\s*\(/g) ?? [];
+    const mentions = code.match(/\bsendSms\b/g) ?? [];
+    const calls = code.match(/\bsendSms\s*\(/g) ?? [];
+
+    expect(definitions).toHaveLength(1);
+    // Każda wzmianka poza definicją to wywołanie — bez aliasów (const x = sendSms).
+    expect(mentions).toHaveLength(calls.length);
+    expect(calls.length - definitions.length).toBe(SEND_SMS_CALLS_IN_SMS_TS);
+  });
+
+  it("sendSms poza sms.ts (import, także z „as”, i wywołanie) tylko w liście oczekujących, z treścią z buildWaitingListSms", () => {
+    const users = sourceFiles(join(process.cwd(), "src"))
       .filter((file) => file !== "src/lib/sms.ts")
-      .filter((file) => /\bsendSms\s*\(/.test(readFileSync(join(process.cwd(), file), "utf8")))
+      .filter((file) => /\bsendSms\b/.test(codeOnly(readFileSync(join(process.cwd(), file), "utf8"))))
       .sort();
 
-    expect(callers).toEqual(["src/lib/waiting-list.ts"]);
+    expect(users).toEqual(["src/lib/waiting-list.ts"]);
     expect(readFileSync(join(process.cwd(), "src/lib/waiting-list.ts"), "utf8")).toContain("buildWaitingListSms(");
   });
 

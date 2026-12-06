@@ -29,30 +29,54 @@ function asciiLower(word: string): string {
 }
 
 /**
+ * Nazwy zakazane tylko jako cały nadpis (po usunięciu spacji): marki
+ * i instytucje, których nazwa jest zwykłym słowem albo częstą sylabą
+ * w nazwach salonów — „Plus” sam jest podszyciem pod operatora, „Beauty Plus”
+ * już nie. Zapis z ogonkami, porównanie bez nich.
+ */
+const FORBIDDEN_WHOLE: readonly string[] = [
+  // urzędy i instytucje
+  "us", "kas",
+  // banki
+  "bos", "nest", "velo", "credit",
+  // operatorzy
+  "play", "plus", "orange", "virgin",
+].map(asciiLower);
+
+/**
  * Nazwy zakazane jako całe słowo nadpisu (albo cały nadpis bez spacji).
  * Krótkie skróty, które jako fragment innego słowa występują w zwykłych
- * nazwach (np. „zus” w „Zusia”), są tylko tutaj. Zapis z ogonkami,
- * porównanie bez nich.
+ * nazwach (np. „zus” w „Zusia”, „ipko” w „Lipko”), są tylko tutaj. Zapis
+ * z ogonkami, porównanie bez nich.
  */
 const FORBIDDEN_WORDS: readonly string[] = [
   // urzędy i instytucje
-  "us", "kas", "zus", "krus", "nfz", "sąd", "epuap", "cepik", "straż", "abw", "cba", "uke", "nask", "cert",
+  "zus", "krus", "nfz", "sąd", "epuap", "cepik", "straż", "abw", "cba", "uke", "nask", "cert",
   // banki
-  "pko", "ing", "bnp", "bos", "citi", "nest", "velo", "getin", "credit", "agricole",
+  "pko", "ipko", "ing", "bnp", "bps", "citi", "getin", "agricole",
   // operatorzy
-  "play", "plus", "orange", "heyah", "nju", "virgin",
+  "heyah", "nju",
+  // energia
+  "pge", "enea",
   // kurierzy i platformy
   "dpd", "dhl", "gls", "ups", "fedex", "orlen", "paczka", "paczki", "paczkomat",
   // słowa wiadomości systemowych i nadpisy gotowe u dostawcy
   "info", "alert", "kod", "informacja", "komunikat", "promocja", "konkurs", "powiadom", "system", "admin",
 ].map(asciiLower);
 
-/** Fragmenty zakazane w dowolnym miejscu nadpisu (po usunięciu spacji); zapis z ogonkami, porównanie bez nich. */
+/**
+ * Fragmenty zakazane w dowolnym miejscu słowa nadpisu. Fragment obejmujący
+ * kilka słów łapie się tylko, gdy zaczyna się na początku słowa i kończy na
+ * końcu słowa („T Mobile”, „My Helper”), a nie przez granicę słów
+ * („Ali Ora” nie zawiera „alior”, „Nails Ms” nie zawiera „sms”). Zapis
+ * z ogonkami, porównanie bez nich.
+ */
 const FORBIDDEN_FRAGMENTS: readonly string[] = [
   "myhelper", "justsend", "booksy",
   "bank", "policj", "gov", "mobywatel", "skarbow", "urząd", "komornik", "prokurat", "sms",
   "pkobp", "pekao", "santander", "millennium", "alior", "revolut", "paypal", "przelewy24", "blik",
-  "tmobile", "inpost", "poczta", "pocztex", "kurier", "przesyłk", "allegro", "olx",
+  "tmobile", "inpost", "poczta", "pocztex", "kurier", "przesyłk", "allegro", "olx", "vinted", "netflix",
+  "tauron", "energa",
   "dopłat", "płatnoś", "weryfik",
 ].map(asciiLower);
 
@@ -78,20 +102,48 @@ export type SmsSenderRejection =
 
 export type SmsSenderValidation = { ok: true } | { ok: false; reason: SmsSenderRejection };
 
-/** Warianty słowa do porównania z listami: małe litery i cyfry czytane jak litery. */
+/**
+ * Warianty słowa do porównania z listami: małe litery i cyfry czytane jak
+ * litery. Stała kolejność i liczba wariantów (bez usuwania powtórzeń), żeby
+ * warianty kolejnych słów dało się skleić pozycja po pozycji.
+ */
 function variants(word: string): string[] {
   const lower = word.toLowerCase();
   const mapped = DIGIT_AS_LETTER.map((map) => [...lower].map((c) => map[c] ?? c).join(""));
-  return [...new Set([lower, ...mapped])];
+  return [lower, ...mapped];
 }
 
-/** Czy nadpis zawiera nazwę z listy zakazanej (słowo, cały nadpis albo fragment). */
+/**
+ * Czy fragment występuje w sklejonym nadpisie w dozwolonym ułożeniu: w obrębie
+ * jednego słowa albo dokładnie od początku jednego słowa do końca innego.
+ * Granice to pozycje początków i końców słów w sklejonym tekście.
+ */
+function containsFragment(joined: string, bounds: ReadonlySet<number>, fragment: string): boolean {
+  for (let start = joined.indexOf(fragment); start !== -1; start = joined.indexOf(fragment, start + 1)) {
+    const end = start + fragment.length;
+    const crossesWord = [...bounds].some((b) => b > start && b < end);
+    if (!crossesWord || (bounds.has(start) && bounds.has(end))) return true;
+  }
+  return false;
+}
+
+/** Czy nadpis zawiera nazwę z listy zakazanej (cały nadpis, słowo albo fragment). */
 export function isForbiddenSmsSender(sender: string): boolean {
   const words = sender.split(" ").filter(Boolean);
-  const joined = words.join("");
-  const wholeCandidates = [...words, joined].flatMap(variants);
-  if (wholeCandidates.some((w) => FORBIDDEN_WORDS.includes(w))) return true;
-  return variants(joined).some((v) => FORBIDDEN_FRAGMENTS.some((f) => v.includes(f)));
+  const wordVariants = words.map(variants);
+  const joinedVariants = (wordVariants[0] ?? []).map((_, i) => wordVariants.map((v) => v[i]!).join(""));
+
+  if (joinedVariants.some((j) => FORBIDDEN_WHOLE.includes(j) || FORBIDDEN_WORDS.includes(j))) return true;
+  if (wordVariants.flat().some((w) => FORBIDDEN_WORDS.includes(w))) return true;
+
+  // Wariant ma długość słowa (cyfra zastępuje jedną literę), więc granice są wspólne dla wariantów.
+  const bounds = new Set<number>([0]);
+  let offset = 0;
+  for (const variantsOfWord of wordVariants) {
+    offset += variantsOfWord[0]!.length;
+    bounds.add(offset);
+  }
+  return joinedVariants.some((j) => FORBIDDEN_FRAGMENTS.some((f) => containsFragment(j, bounds, f)));
 }
 
 /**

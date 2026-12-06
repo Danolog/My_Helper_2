@@ -77,15 +77,37 @@ describe("validateSmsSender: lista zakazana", () => {
     "Salon Info", "Bank Urody", "SMS Ewa", "Ewa Bank",
     // cyfry zamiast liter
     "P0LICJA", "B4NK", "1NFO", "5MS", "Z U S",
+    // zwykłe słowa będące markami — zakazane jako cały nadpis
+    "Kas", "Nest", "Velo", "Virgin", "BOS", "Credit", "PLAY", "P L U S", "Pl4y", "0range",
+    // energia, platformy, banki (najczęstsze podszycia wg CERT Polska)
+    "PGE", "PGE Obrot", "Tauron", "TauronDom", "Energa", "Enea", "Vinted", "Netflix", "iPKO", "BPS", "Bank BPS",
+    // fragment od początku do końca słów
+    "Tau Ron", "Net Flix", "My Helper A",
   ])("%j → forbidden", (sender) => {
     expect(validateSmsSender(sender)).toEqual({ ok: false, reason: "forbidden" });
     expect(isForbiddenSmsSender(sender)).toBe(true);
   });
 
-  it.each(["Zusia", "Paczkowska", "Ewa Plusik", "Usmiech", "Kasia", "Ingrid", "Playa", "Orangeria"])(
+  it.each(["Zusia", "Paczkowska", "Ewa Plusik", "Usmiech", "Kasia", "Ingrid", "Playa", "Orangeria", "Lipko", "Enerdzia"])(
     "%j → dozwolony (skrót zakazany tylko jako całe słowo)",
     (sender) => {
       expect(isForbiddenSmsSender(sender)).toBe(false);
+    }
+  );
+
+  it.each([
+    "Beauty Plus", "Studio Plus", "Beauty Nest", "Hair Play", "Kas Nails", "Us Nails", "Orange Hair",
+    "Velo Nails", "Virgin Hair", "Credit Ewa", "Bos Hair",
+  ])("%j → dozwolony (zwykłe słowo zakazane tylko jako cały nadpis)", (sender) => {
+    expect(isForbiddenSmsSender(sender)).toBe(false);
+    expect(validateSmsSender(sender)).toEqual({ ok: true });
+  });
+
+  it.each(["Ali Ora", "Nails Ms", "Go Vanessa", "Ol Xena", "Bob Ankara"])(
+    "%j → dozwolony (fragment nie łapie się przez granicę słów)",
+    (sender) => {
+      expect(isForbiddenSmsSender(sender)).toBe(false);
+      expect(validateSmsSender(sender)).toEqual({ ok: true });
     }
   );
 });
@@ -119,6 +141,10 @@ describe("suggestSmsSender: propozycja z nazwy salonu", () => {
     ["Salon Beauty Studio", "SalonBeauty"],
     // cyfry zostają, gdy jest litera
     ["Nails 4 You", "Nails 4 You"],
+    // zwykłe słowo-marka jako część nazwy nie blokuje propozycji
+    ["Studio Plus", "Studio Plus"],
+    ["Beauty Plus Ewa", "Plus Ewa"],
+    ["Ali Ora", "Ali Ora"],
   ] as const)("%j → %j", (name, expected) => {
     const sender = suggestSmsSender(name);
     expect(sender).toBe(expected);
@@ -135,6 +161,8 @@ describe("suggestSmsSender: propozycja z nazwy salonu", () => {
     ["same cyfry (wygląda na numer)", "600 700 800"],
     ["nazwa z listy zakazanej", "Bank Urody"],
     ["nazwa systemowa", "MyHelper"],
+    ["słowo-marka jako cała propozycja", "Salon Plus Beauty Studio"],
+    ["marka podszywana", "Salon Tauron"],
     ["zakazane po obcięciu i usunięciu słów ogólnych", "Salon Policja Kobiet"],
     ["alfabet niełaciński", "Салон"],
   ] as const)("%s → brak propozycji", (_n, name) => {
