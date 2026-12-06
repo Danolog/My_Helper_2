@@ -160,7 +160,8 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   salon_signup_sources: del(notDemoSalon),
   onboarding_events: del(notDemoSalon),
   // Zgoda konta testowego na e-maile MyHelper to dana tego konta, nie dowód wobec prawdziwej
-  // osoby (jak akceptacje); procedura usuwania jednego salonu zgodę tylko wycofuje.
+  // osoby (jak akceptacje); procedura usuwania jednego salonu zgodę usuwanego konta tylko
+  // wycofuje (revoked_at) i zostawia jako dowód na 3 lata od końca roku z datą revoked_at.
   owner_marketing_consents: del(`${notDemoSalon} OR ${notDemoUser("user_id")}`),
   // Ulubiony salon konta testowego (także salon demo jako ulubiony) to dane tego konta.
   favorite_salons: del(`${notDemoSalon} OR ${notDemoUser("client_user_id")}`),

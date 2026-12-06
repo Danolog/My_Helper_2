@@ -82,6 +82,7 @@ DECLARE
     ['salon_slug_history', $w$t.salon_id = $1$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['favorite_salons', $w$t.salon_id = $1 OR t.client_user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['salons', $w$t.id = $1 AND NOT EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id)$w$, $w$t.id = $1 AND EXISTS (SELECT 1 FROM public.subscription_payments d WHERE d.salon_id = t.id)$w$, $w$name = 'Salon usunięty', phone = NULL, email = NULL, address = NULL, industry_type = NULL, settings_json = '{}'::jsonb, owner_id = NULL, slug = NULL, updated_at = now()$w$, $w$t.name = 'Salon usunięty' AND t.phone IS NULL AND t.email IS NULL AND t.address IS NULL AND t.industry_type IS NULL AND t.settings_json = '{}'::jsonb AND t.owner_id IS NULL AND t.slug IS NULL$w$],
+    ['owner_marketing_consents', $w$false$w$, $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$revoked_at = coalesce(t.revoked_at, now())$w$, $w$t.revoked_at IS NOT NULL$w$],
     ['session', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['account', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['temporary_access', $w$t.user_id IN (SELECT id FROM pg_temp.delete_salon_users) OR t.granted_by IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
@@ -90,7 +91,6 @@ DECLARE
     ['user', $w$t.id IN (SELECT id FROM pg_temp.delete_salon_users)$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_payments', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['legal_acceptances', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
-    ['owner_marketing_consents', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['subscription_plans', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$],
     ['auth_rate_limit', $w$false$w$, $w$false$w$, $w$$w$, $w$true$w$]
   ];

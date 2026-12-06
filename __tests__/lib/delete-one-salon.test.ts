@@ -21,6 +21,9 @@ import * as schema from "@/lib/schema";
 import { CLEANUP_SCOPES } from "../../scripts/cleanup-test-data-sql";
 import {
   ACCOUNT_RULE,
+  CONSENT_REVOKE_DONE,
+  CONSENT_REVOKE_SET,
+  CONSENT_REVOKE_TABLE,
   DELETE_SALON_ORDER,
   DELETE_SALON_SCOPES,
   DELETE_SALON_SQL_FILES,
@@ -107,7 +110,7 @@ describe("zakres bloku względem schematu", () => {
       salons: "split",
       subscription_payments: "keep",
       legal_acceptances: "keep",
-      owner_marketing_consents: "keep",
+      owner_marketing_consents: "anonymize",
     });
     for (const table of Object.keys(DELETE_SALON_SCOPES)) {
       const scope = DELETE_SALON_SCOPES[table]!;
@@ -173,6 +176,8 @@ describe("zakres bloku względem schematu", () => {
     for (const table of Object.keys(DELETE_SALON_SCOPES)) {
       const scope = DELETE_SALON_SCOPES[table]!;
       if (scope.kind !== "anonymize" && scope.kind !== "split") continue;
+      // Jedyny wyjątek bez „= NULL”: wycofanie zgody właściciela (osobny test niżej).
+      if (table === CONSENT_REVOKE_TABLE && scope.anonymize.set === CONSENT_REVOKE_SET) continue;
       const nulled = [...scope.anonymize.set.matchAll(/(\w+) = NULL/g)].map((m) => m[1]!);
       expect(nulled.length, table).toBeGreaterThan(0);
       for (const column of nulled) {
@@ -186,6 +191,35 @@ describe("zakres bloku względem schematu", () => {
     for (const column of ["phone", "email", "address", "owner_id", "slug"]) {
       expect(salons.kind === "split" ? salons.anonymize.set : "").toContain(`${column} = NULL`);
     }
+  });
+
+  it("zgoda właściciela: usunięcie konta tylko wycofuje (revoked_at), wąski wyjątek jednej tabeli i kolumny", () => {
+    const usersOf = (column: string) => `t.${column} IN (SELECT id FROM ${USERS_TEMP_TABLE})`;
+    expect(CONSENT_REVOKE_TABLE).toBe("owner_marketing_consents");
+    expect(DELETE_SALON_SCOPES.owner_marketing_consents).toEqual({
+      kind: "anonymize",
+      anonymize: {
+        where: usersOf("user_id"),
+        set: "revoked_at = coalesce(t.revoked_at, now())",
+        done: "t.revoked_at IS NOT NULL",
+        reason: expect.stringContaining("revoked_at"),
+      },
+    });
+    expect(CONSENT_REVOKE_SET).toBe("revoked_at = coalesce(t.revoked_at, now())");
+    expect(CONSENT_REVOKE_DONE).toBe("t.revoked_at IS NOT NULL");
+    expect(columnsOf(CONSENT_REVOKE_TABLE)).toEqual(expect.arrayContaining(["user_id", "revoked_at"]));
+    // Warunek nie zależy od revoked_at: wiersz zostaje w zbiorze anonimizacji przed i po zmianie.
+    expect(DELETE_SALON_SCOPES.owner_marketing_consents!.kind === "anonymize" && DELETE_SALON_SCOPES.owner_marketing_consents!.anonymize.where).not.toContain("revoked_at");
+    // Żadna inna tabela nie anonimizuje bez „= NULL” i nikt poza tą tabelą nie używa przypisań wycofania.
+    for (const table of Object.keys(DELETE_SALON_SCOPES)) {
+      if (table === CONSENT_REVOKE_TABLE) continue;
+      const scope = DELETE_SALON_SCOPES[table]!;
+      if (scope.kind !== "anonymize" && scope.kind !== "split") continue;
+      expect(scope.anonymize.set, table).toMatch(/\w+ = NULL/);
+      expect(scope.anonymize.set, table).not.toContain("revoked_at");
+    }
+    // Wycofanie przed usunięciem kont (tabela tymczasowa istnieje, konto jeszcze jest).
+    expect(DELETE_SALON_ORDER.indexOf(CONSENT_REVOKE_TABLE)).toBeLessThan(DELETE_SALON_ORDER.indexOf("user"));
   });
 
   it("warunki: niepuste, jednoliniowe, bez średnika i znacznika $w$; usunięcie i anonimizacja rozłączne", () => {
@@ -383,6 +417,11 @@ describe("pliki SQL", () => {
     expect(text).not.toMatch(/\b(TRUNCATE|DROP\s+TABLE)\b/i);
     const planTables = [...text.matchAll(/^ {4}\['([a-z_]+)', \$w\$/gm)].map((m) => m[1]);
     expect(planTables).toEqual([...DELETE_SALON_ORDER]);
+    // Zgoda właściciela: w planie UPDATE (wycofanie), bez DELETE (warunek usunięcia = false).
+    const consentRow = text.split("\n").find((line) => line.startsWith("    ['owner_marketing_consents', "));
+    expect(consentRow).toBe(
+      `    ['owner_marketing_consents', $w$false$w$, $w$t.user_id IN (SELECT id FROM ${USERS_TEMP_TABLE})$w$, $w$revoked_at = coalesce(t.revoked_at, now())$w$, $w$t.revoked_at IS NOT NULL$w$],`,
+    );
   });
 
   it.each([

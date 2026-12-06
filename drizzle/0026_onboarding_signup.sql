@@ -31,15 +31,15 @@
 --    salon_signup_sources i onboarding_events — SELECT, INSERT;
 --    owner_marketing_consents — SELECT, INSERT i UPDATE tylko kolumny revoked_at.
 --    Bez DELETE: wiersze usuwa kaskada z salonu, procedura usuwania salonu
---    (scripts/delete-one-salon-sql.ts; zgodę właściciela tylko wycofuje) albo przyszłe zadanie
+--    (scripts/delete-one-salon-sql.ts; zgodę usuwanego konta tylko wycofuje: revoked_at) albo przyszłe zadanie
 --    retencji zdarzeń. Strażnik RLS czyta tę migrację z listy RLS_EXTRA_MIGRATION_FILES.
 -- 3. COMMENT ON TABLE: zakres danych i retencja.
 -- 4. Blok DO $$: kontrola RLS, polityk i uprawnień w tej samej transakcji.
 --
 -- Retencja:
 --   salon_signup_sources — razem z salonem;
---   owner_marketing_consents — do wycofania; po wycofaniu albo usunięciu konta 3 lata od końca
---     roku wycofania (usunięcie konta ustawia revoked_at, nie kasuje wiersza);
+--   owner_marketing_consents — do wycofania; potem 3 lata od końca roku z datą revoked_at
+--     (usunięcie konta procedurą usuwania salonu ustawia revoked_at, nie kasuje wiersza);
 --   onboarding_events — 24 miesiące od created_at (wcześniej razem z salonem); zadanie usuwania
 --     w rejestrze długu z terminem 2028-10.
 --
@@ -143,7 +143,7 @@ GRANT SELECT, INSERT ON TABLE onboarding_events TO myhelper_app;
 --> statement-breakpoint
 COMMENT ON TABLE salon_signup_sources IS 'Źródło rejestracji salonu: parametry ref, utm_source, utm_medium, utm_campaign i code z adresu wejścia albo kod wpisany ręcznie (code_entered_manually). Bez danych osobowych. Jeden wiersz na salon, tylko dopisywanie; brak źródła = brak wiersza. Podstawa: prawnie uzasadniony interes (pomiar, skąd trafiają nowe salony, rozliczenie partnerów). Rola aplikacji: SELECT, INSERT. Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania salonu, scripts/delete-one-salon-sql.ts).';
 --> statement-breakpoint
-COMMENT ON TABLE owner_marketing_consents IS 'Zgoda właściciela salonu na e-maile marketingowe MyHelper (administrator: MyHelper): konto, salon (oba bez FK, dowód przetrwa salon i konto), wersja treści z rejestru w kodzie, źródło, czas udzielenia i wycofania. Bez adresu IP. Jedna aktywna zgoda na konto. Rola aplikacji: SELECT, INSERT i UPDATE tylko revoked_at, bez DELETE. Retencja: do wycofania; po wycofaniu albo usunięciu konta 3 lata od końca roku wycofania. Usunięcie salonu lub konta ustawia revoked_at, nie kasuje wiersza.';
+COMMENT ON TABLE owner_marketing_consents IS 'Zgoda właściciela salonu na e-maile marketingowe MyHelper (administrator: MyHelper): konto, salon (oba bez FK, dowód przetrwa salon i konto), wersja treści z rejestru w kodzie, źródło, czas udzielenia i wycofania. Bez adresu IP. Jedna aktywna zgoda na konto. Rola aplikacji: SELECT, INSERT i UPDATE tylko revoked_at, bez DELETE. Retencja: do wycofania; potem 3 lata od końca roku z datą revoked_at. Usunięcie konta (procedura usuwania salonu) ustawia revoked_at, nie kasuje wiersza.';
 --> statement-breakpoint
 COMMENT ON TABLE onboarding_events IS 'Zdarzenia pomiaru kreatora zakładania salonu: nazwa z zamkniętej listy, krok i props (obiekt do 512 bajtów, zamknięta lista kluczy w kodzie). Bez danych osobowych (bez e-maila, imienia, telefonu, IP, nazwy salonu, treści pól). salon_created i first_online_booking raz na salon. Rola aplikacji: SELECT, INSERT. Retencja: 24 miesiące od created_at (zadanie usuwania w rejestrze długu, termin 2028-10), wcześniej razem z salonem (ON DELETE CASCADE).';
 --> statement-breakpoint

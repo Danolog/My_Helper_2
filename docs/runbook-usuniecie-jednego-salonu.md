@@ -60,6 +60,14 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
   Taki salon nie trafia do katalogu publicznego (katalog wymaga adresu, telefonu i branży) i nie
   ma strony. Bez płatności abonamentu wiersz salonu znika (także gdy salon miał faktury).
 
+**Zostaje jako wycofana zgoda** (zawsze, gdy usuwane konto ją miało):
+
+- `owner_marketing_consents`: zgoda właścicielki na e-maile od MyHelper (dowód zgody). Blok
+  wycofuje zgody usuwanych kont: ustawia `revoked_at` na chwilę usunięcia (zgoda wycofana
+  wcześniej zachowuje swoją datę) i nie kasuje wiersza. Konto znika, więc nie ma już adresu do
+  wysyłki. Wpis zostaje 3 lata od końca roku z datą `revoked_at`, potem usuwa go to samo osobne
+  zadanie. Zgody kont, które zostają (ślad poza tym salonem), blok nie zmienia.
+
 **Zostaje bez zmian:**
 
 - `subscription_payments`: płatności salonu za abonament. To rozliczenie MyHelper z salonem
@@ -72,9 +80,6 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
 - `legal_acceptances`: zapis akceptacji regulaminu i umowy powierzenia. MyHelper przechowuje go
   jako administrator przez czas umowy i 3 lata po jej końcu (umowa powierzenia § 13), a schemat
   celowo nie ma tu kluczy obcych. Usunięcie po 3 latach to osobne zadanie, razem z płatnościami.
-- `owner_marketing_consents`: zgoda właścicielki na e-maile od MyHelper (dowód zgody). Konto
-  znika, więc nie ma już adresu do wysyłki. Wpis zostaje 3 lata od wycofania zgody albo od dnia
-  usunięcia konta (data z rejestru usunięć), potem usuwa go to samo osobne zadanie.
 - `subscription_plans` (katalog planów) i `auth_rate_limit` (klucze HMAC, wygasają same).
 - Zgody klientek portalu i konta klientek portalu: znikają tylko ich dane **w tym salonie**
   (wizyty, karta klienta, zgoda marketingowa tego salonu, ulubiony salon).

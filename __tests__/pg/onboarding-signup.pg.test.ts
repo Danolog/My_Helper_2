@@ -10,7 +10,11 @@
  * - CHECK-i (wzór parametrów, pusty wiersz źródła, nazwa i krok zdarzenia,
  *   rozmiar props) i unikalność `salon_created` na salon;
  * - zgoda przeżywa usunięcie salonu (bez FK), źródło i zdarzenia znikają
- *   kaskadą.
+ *   kaskadą;
+ * - zapisy pod rolą aplikacji (forSalon + RLS): recordOnboardingEvent zapisuje
+ *   wiersz widoczny w kontekście salonu (i niewidoczny z innego), salon demo nic
+ *   nie zapisuje; recordFirstOnlineBooking dwa razy = dokładnie jeden wiersz
+ *   first_online_booking, bez logger.warn.
  *
  * Atrapami są sesja, logger, lista PLANS_ON_SALE i `isEmailConfigured`;
  * trasa, bramka bety i baza są prawdziwe.
@@ -22,6 +26,8 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as registerSubscription } from "@/app/api/register-subscription/route";
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
+import { logger } from "@/lib/logger";
 import {
   onboardingEvents,
   ownerMarketingConsents,
@@ -30,6 +36,7 @@ import {
   subscriptionPlans,
   user,
 } from "@/lib/schema";
+import { recordFirstOnlineBooking, recordOnboardingEvent } from "@/lib/server/onboarding-signup";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
@@ -138,6 +145,30 @@ async function asApp<T>(c: Conn, salon: string, query: string, params?: unknown[
   } finally {
     await c.unsafe("ROLLBACK TO SAVEPOINT app");
   }
+}
+
+/** Salon zatwierdzony (rola migracji) dla zapisów przez forSalon; sprzątany w afterAll. */
+async function committedSalon(): Promise<string> {
+  const id = randomUUID();
+  await h!.db.insert(salons).values({ id, name: "IT K5 app", ownerId: createdUsers[0]! });
+  createdSalons.push(id);
+  return id;
+}
+
+/** Wiersze zdarzeń salonu widoczne pod rolą aplikacji w kontekście `context` (odczyt cofany). */
+async function eventsVisibleAs(context: string, salonId: string) {
+  let rows: Array<{ name: string; step: string | null; props: Record<string, unknown> }> = [];
+  await inRolledBackTx(async (c) => {
+    const result = await asApp<{ name: string; step: string | null; props: Record<string, unknown> }>(
+      c,
+      context,
+      "SELECT name, step, props FROM onboarding_events WHERE salon_id = $1::uuid ORDER BY created_at",
+      [salonId]
+    );
+    expect(result.error).toBeUndefined();
+    rows = result.rows ?? [];
+  });
+  return rows;
 }
 
 /** Salon tymczasowy w transakcji (rola migracji), cofany z nią. */
@@ -295,6 +326,47 @@ suite("onboarding: źródło, zgoda, zdarzenia — prawdziwy Postgres (migracja 
         { name: "salon_created", n: 1 },
       ]);
     });
+  });
+
+  it("recordOnboardingEvent (forSalon, rola aplikacji, RLS) zapisuje wiersz widoczny w kontekście salonu", async () => {
+    const a = await committedSalon();
+    const b = await committedSalon();
+
+    const saved = await recordOnboardingEvent(a, { name: "wizard_step_completed", step: "uslugi", props: { count: 3 } });
+
+    expect(saved).toBe(true);
+    expect(await eventsVisibleAs(a, a)).toEqual([{ name: "wizard_step_completed", step: "uslugi", props: { count: 3 } }]);
+    // RLS: z kontekstu innego salonu wiersz niewidoczny.
+    expect(await eventsVisibleAs(b, a)).toEqual([]);
+    const all = await h!.db.select().from(onboardingEvents).where(eq(onboardingEvents.salonId, a));
+    expect(all).toHaveLength(1);
+  });
+
+  it("recordOnboardingEvent dla salonu demo: false i brak zapisu", async () => {
+    const countDemo = async () =>
+      (await h!.db.select().from(onboardingEvents).where(eq(onboardingEvents.salonId, DEMO_SALON_ID))).length;
+    const before = await countDemo();
+
+    const saved = await recordOnboardingEvent(DEMO_SALON_ID, { name: "link_copied", step: null, props: {} });
+
+    expect(saved).toBe(false);
+    expect(await countDemo()).toBe(before);
+  });
+
+  it("recordFirstOnlineBooking dwa razy → dokładnie jeden wiersz first_online_booking, bez logger.warn", async () => {
+    const a = await committedSalon();
+    vi.mocked(logger.warn).mockClear();
+
+    await recordFirstOnlineBooking(a);
+    await recordFirstOnlineBooking(a);
+
+    const rows = await h!.db.select().from(onboardingEvents).where(eq(onboardingEvents.salonId, a));
+    expect(rows.map((r) => r.name)).toEqual(["first_online_booking"]);
+    const days = (rows[0]!.props as Record<string, unknown>).days_since_created;
+    expect(typeof days).toBe("number");
+    expect(days as number).toBeGreaterThanOrEqual(0);
+    expect(await eventsVisibleAs(a, a)).toHaveLength(1);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it("usunięcie salonu: źródło i zdarzenia kaskadą, zgoda zostaje (bez FK)", async () => {
