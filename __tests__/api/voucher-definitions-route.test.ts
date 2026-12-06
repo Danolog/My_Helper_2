@@ -289,6 +289,32 @@ describe("PATCH /api/vouchers/definitions/[id] (włącz / wyłącz)", () => {
     expect(m.writes).toEqual([]);
   });
 
+  it("401 bez sesji — bez zapisu", async () => {
+    m.getSession.mockResolvedValue(null);
+    expect((await PATCH(jsonRequest("PATCH", { isActive: false }, url), params(DEF_ID))).status).toBe(401);
+    expect(m.writes).toEqual([]);
+  });
+
+  it.each(["receptionist", "employee"] as const)("403 dla roli %s — bez zapisu", async (role) => {
+    m.asStaffOf(SALON_A, role);
+    expect((await PATCH(jsonRequest("PATCH", { isActive: false }, url), params(DEF_ID))).status).toBe(403);
+    expect(m.writes).toEqual([]);
+  });
+
+  it("400: id nie-uuid — bez zapytania i zapisu", async () => {
+    m.asOwnerOf(SALON_A);
+    expect((await PATCH(jsonRequest("PATCH", { isActive: false }, url), params("abc"))).status).toBe(400);
+    expect(m.rlsSalonIds()).toEqual([]);
+    expect(m.writes).toEqual([]);
+  });
+
+  it("salon tylko do odczytu: odpowiedź bramki zapisu, bez zapisu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.requireWritableSalon.mockResolvedValue(Response.json({ success: false, code: "SALON_READ_ONLY" }, { status: 402 }));
+    expect((await PATCH(jsonRequest("PATCH", { isActive: false }, url), params(DEF_ID))).status).toBe(402);
+    expect(m.writes).toEqual([]);
+  });
+
   it("403 MODULE_DISABLED przy wyłączonym module", async () => {
     m.asOwnerOf(SALON_A);
     h.getSalonModules.mockResolvedValue({ giftVouchers: false });

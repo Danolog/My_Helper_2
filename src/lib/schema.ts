@@ -1600,7 +1600,7 @@ export const onboardingEvents = pgTable(
  * Tylko do dopisywania (SELECT, INSERT). Klucz obcy (voucher_id, salon_id) → vouchers (id, salon_id):
  * wykorzystanie zawsze w salonie bonu. W 1a tylko schemat, bez logiki.
  *
- * RLS salonu (tenant_isolation), uprawnienia roli aplikacji i komentarze tabel są w migracji 0029
+ * RLS salonu (tenant_isolation), uprawnienia roli aplikacji i komentarze tabel są w migracji 0030
  * (Drizzle ich nie wyraża). Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania
  * salonu, `scripts/delete-one-salon-sql.ts`). Dozwolone wartości kolumn tekstowych (rodzaj, stawka,
  * rodzaj pod VAT, stan) i granice liczb: `src/lib/vouchers/constants.ts` (te same co w CHECK-ach).
