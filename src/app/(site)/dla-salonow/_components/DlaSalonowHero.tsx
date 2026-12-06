@@ -53,8 +53,6 @@ export function DlaSalonowHero() {
             className="absolute right-0 -bottom-10 w-[26%] max-w-[220px]"
           />
         </div>
-        {/* Salon na zrzutach nie jest klientem MyHelper — nie udajemy dowodu społecznego. */}
-        <p className="mt-16 text-center text-sm text-muted-foreground">Salon demonstracyjny, dane przykładowe.</p>
       </div>
     </section>
   );

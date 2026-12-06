@@ -58,10 +58,6 @@ export function DlaSalonowFeatures() {
           <h2 id="features-heading" className="text-3xl font-bold tracking-tight text-foreground md:text-5xl">
             Tak wygląda praca w MyHelper
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground">
-            Poniżej prawdziwe ekrany aplikacji — bez makiet i zdjęć z banku.
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">Salon demonstracyjny, dane przykładowe.</p>
         </div>
 
         <div className="mx-auto max-w-6xl space-y-24 md:space-y-32">

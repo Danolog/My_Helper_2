@@ -2,8 +2,12 @@
 
 Strona `/` pokazuje prawdziwe ekrany aplikacji z `public/marketing/`. Dane
 pochodzą z salonu demonstracyjnego `scripts/seed-demo.ts` („Pracownia Urody
-Lena”, adres fikcyjny; same dane generuje `scripts/seed-demo-data.ts`). Na
-stronie przy zrzutach jest dopisek „Salon demonstracyjny, dane przykładowe.” (pilnuje `__tests__/lib/marketing-truth.test.ts`).
+Lena”, adres fikcyjny; same dane generuje `scripts/seed-demo-data.ts`). Przy
+zrzutach nie ma dopisku o salonie demonstracyjnym (decyzja właściciela).
+Fikcyjny adres salonu demo pilnuje test „seed salonu demo ma jawnie fikcyjny
+adres” w `__tests__/lib/marketing-truth.test.ts`. Przy zrzutach nie dodajemy
+podpisów sugerujących, że to klient MyHelper (np. „nasz klient”, „korzysta z
+nas”), ani opinii przypisanych salonowi demo.
 
 ## Gdzie powstają
 

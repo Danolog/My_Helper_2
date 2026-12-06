@@ -24,8 +24,7 @@ import {
   PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
   PLAN_SUMMARY,
-  featuresWithoutAI,
-  planHighlights,
+  featuresFor,
   proOnlyFeatures,
 } from "@/lib/plan-features";
 
@@ -214,18 +213,9 @@ describe("prawda w marketingu", () => {
       expect(marketingImages.length).toBeGreaterThanOrEqual(5);
     });
 
-    // Salon na zrzutach jest fikcyjny (scripts/seed-demo.ts). Bez dopisku
-    // czytelnik uznałby go za istniejącego klienta — zmyślony dowód społeczny.
-    const DEMO_NOTE = "Salon demonstracyjny, dane przykładowe.";
-    const filesWithShots = [...new Set(marketingImages.map(([file]) => file))];
-
-    it("strażnik dopisku ma pliki do sprawdzenia", () => {
-      expect(filesWithShots.length).toBeGreaterThanOrEqual(2);
-    });
-
-    it.each(filesWithShots)("%s: przy zrzutach jest dopisek o salonie demonstracyjnym", (file) => {
-      expect(read(file)).toContain(DEMO_NOTE);
-    });
+    // Salon na zrzutach jest fikcyjny (scripts/seed-demo.ts). Dopisek przy
+    // zrzutach nie jest wymagany (decyzja właściciela): fikcyjny adres salonu
+    // demo pilnuje test niżej.
 
     it("seed salonu demo ma jawnie fikcyjny adres", () => {
       // Dane salonu demo (z adresem) powstają w generatorze; seed-demo.ts tylko je zapisuje.
@@ -422,8 +412,8 @@ describe("prawda w marketingu", () => {
       ["src/app/api/subscriptions/current/route.ts", /\bfeaturesFor\(/],
       // Seed zapisuje plany przez scripts/seed-plans.ts (seed-test.ts tylko woła seedPlans — pilnuje __tests__/lib/seed-plans.test.ts).
       ["scripts/seed-plans.ts", /PLAN_FEATURES\[slug\]|PLAN_FEATURES\.(basic|pro)/],
-      ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bfeaturesWithoutAI\(/],
-      ["src/app/(site)/pricing/_components/PricingPlans.tsx", /\bfeaturesWithoutAI\(/],
+      ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bfeaturesFor\(/],
+      ["src/app/(site)/pricing/_components/PricingPlans.tsx", /\bfeaturesFor\(/],
       ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
       // Korzyści planu Pro na bramce huba AI.
       ["src/app/dashboard/ai-assistant/page.tsx", /\bproOnlyFeatures\(/],
@@ -462,11 +452,11 @@ describe("prawda w marketingu", () => {
       code(relPath).replace(/^import[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "");
 
     it.each(PUBLIC_PRICING_FILES)(
-      "%s: listy bez wierszy AI (featuresWithoutAI), nie pełne listy, skróty z wierszami AI ani lista z API",
+      "%s: pełne listy z featuresFor (z wierszami AI), nie skróty ani lista z API",
       (file) => {
         const source = code(file);
-        expect(source).toMatch(/\bfeaturesWithoutAI\(/);
-        expect(source).not.toMatch(/\bfeaturesFor\(|\bplanHighlights\(|\bproOnlyFeatures\(|\bPLAN_FEATURES\b|\bPLAN_SUMMARY\b/);
+        expect(source).toMatch(/\bfeaturesFor\(/);
+        expect(source).not.toMatch(/\bplanHighlights\(|\bproOnlyFeatures\(|\bPLAN_FEATURES\b|\bPLAN_SUMMARY\b|\.slice\(/);
         // Ethan E2 (#637): lista funkcji nie przychodzi wprost z GET /api/subscription-plans.
         expect(source).not.toMatch(/\.features\b/);
       },
@@ -695,7 +685,7 @@ describe("listy funkcji a poziomy AI planów", () => {
     expect(aiRows).toHaveLength(1);
     const [row] = aiRows as [string];
     for (const feature of CHEAP_AI_FEATURES) expect(row).toMatch(CHEAP_FEATURE_TEXT[feature]);
-    expect(row).toContain(`${PLAN_AI_LIMITS.basic.monthlyCalls} wywołań/mies.`);
+    expect(row).toContain(`do ${PLAN_AI_LIMITS.basic.monthlyCalls} wywołań/mies.`);
   });
 
   it("Pro: funkcje tylko w Pro nie wymieniają tanich funkcji Basic", () => {
@@ -731,15 +721,15 @@ describe("listy funkcji a poziomy AI planów", () => {
   });
 
   it.each(["basic", "pro"] as const)(
-    "featuresWithoutAI(%s): żaden wiersz nie mówi o AI (strony publiczne)",
+    "featuresFor(%s): pełna lista stron publicznych ma wiersze AI planu, a o AI mówią tylko one",
     (slug) => {
-      for (const row of featuresWithoutAI(slug, null)) expect(row).not.toMatch(AI_TOPIC);
+      const rows = featuresFor(slug, null);
+      expect(rows.some((row) => PLAN_AI_FEATURE_ROWS.includes(row))).toBe(true);
+      for (const row of rows) {
+        if (AI_TOPIC.test(row)) expect(PLAN_AI_FEATURE_ROWS).toContain(row);
+      }
     },
   );
-
-  it("/dla-salonow: skrót listy Basic (5 pozycji) nie mówi o AI", () => {
-    for (const row of planHighlights("basic", 5)) expect(row).not.toMatch(AI_TOPIC);
-  });
 
   it("opis Basic nie mówi o AI (wybór planu w rejestracji jest publiczny)", () => {
     expect(PLAN_SUMMARY.basic).not.toMatch(AI_TOPIC);
