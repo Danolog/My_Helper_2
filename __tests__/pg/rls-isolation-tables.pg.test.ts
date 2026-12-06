@@ -212,12 +212,20 @@ const FACTORIES: Record<string, Factory> = {
     balance_gr: 12300,
     buyer_name: "IT C8",
     buyer_email: "it-c8@example.invalid",
+    validity_months: 12,
   })),
   // Wykorzystanie: klucz obcy (voucher_id, salon_id) → bon tego samego salonu.
   voucher_redemptions: direct(async (b, s) => ({
     voucher_id: await b.make("vouchers", s),
     amount_gr: 100,
     redeemed_by: `${PREFIX}-staff`,
+  })),
+  // Ślad audytowy bonu (0031): klucz (voucher_id, salon_id) → bon tego samego salonu; created_at = now().
+  voucher_events: direct(async (b, s) => ({
+    voucher_id: await b.make("vouchers", s),
+    kind: "issued",
+    new_value: "pending_payment",
+    actor_kind: "system",
   })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
@@ -376,6 +384,8 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   voucher_definitions: { eDelete: "42501", eDeleteKept: false },
   vouchers: { dUpdate: "42501", eDelete: "42501", eDeleteKept: false },
   voucher_redemptions: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  // Zdarzenia bonu (0031): tylko SELECT i INSERT, jak wykorzystania.
+  voucher_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
 };
 
 /**

@@ -1594,7 +1594,9 @@ export const onboardingEvents = pgTable(
  * wartość początkowa i saldo brutto (CHECK 0 <= saldo <= wartość początkowa), dane kupującej,
  * imię obdarowanej, dedykacja, stan i znaczniki czasu (zamówienie, oznaczenie wpłaty z autorem,
  * ważność). Rola aplikacji: SELECT, INSERT i UPDATE tylko kolumn stanu, salda, oznaczenia wpłaty
- * i ważności; bez DELETE.
+ * i ważności, a od 0031 także danych kupującej i obdarowanej (poprawka i anonimizacja) oraz
+ * rodzaju pod VAT (korekta tylko ze zdarzeniem w `voucher_events`); bez DELETE. Przejścia stanów,
+ * jednorazowe oznaczenie wpłaty i ważność tylko na później pilnuje wyzwalacz `vouchers_guard`.
  *
  * `voucher_redemptions` — wykorzystania bonu (bon, wizyta opcjonalnie, kwota, kto, kiedy).
  * Tylko do dopisywania (SELECT, INSERT). Klucz obcy (voucher_id, salon_id) → vouchers (id, salon_id):
@@ -1627,6 +1629,8 @@ export const voucherDefinitions = pgTable(
       .notNull(),
   },
   (table) => [
+    // Cel złożonego klucza obcego (definition_id, salon_id) z vouchers (migracja 0031).
+    unique("voucher_definitions_id_salon_uq").on(table.id, table.salonId),
     index("voucher_definitions_salon_idx").on(table.salonId),
     index("voucher_definitions_service_idx").on(table.serviceId).where(sql`${table.serviceId} IS NOT NULL`),
     check("voucher_definitions_kind_valid", sql`${table.kind} IN ('amount', 'service')`),
@@ -1649,7 +1653,8 @@ export const vouchers = pgTable(
     salonId: uuid("salon_id")
       .notNull()
       .references(() => salons.id, { onDelete: "cascade" }),
-    definitionId: uuid("definition_id").references(() => voucherDefinitions.id, { onDelete: "set null" }),
+    // Klucz obcy (definition_id, salon_id) niżej: definicja zawsze z salonu bonu.
+    definitionId: uuid("definition_id"),
     kind: text("kind").notNull(),
     serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
     // Nazwa bonu z chwili sprzedaży (na PDF i w rejestrze), niezależna od późniejszej edycji definicji.
@@ -1669,8 +1674,19 @@ export const vouchers = pgTable(
     paymentMarkedAt: timestamp("payment_marked_at", { withTimezone: true }),
     paymentMarkedBy: text("payment_marked_by"),
     validUntil: timestamp("valid_until", { withTimezone: true }),
+    // Ważność z definicji z chwili sprzedaży (12..60 miesięcy), liczona od oznaczenia wpłaty
+    // (migracja 0031); późniejsza edycja albo usunięcie definicji jej nie zmienia.
+    validityMonths: integer("validity_months").notNull(),
   },
   (table) => [
+    // Złożony klucz obcy (migracja 0031): definicja innego salonu → 23503. W migracji
+    // ON DELETE SET NULL (definition_id) z listą kolumn (PG 15+): usunięcie definicji zeruje
+    // tylko definition_id, salon_id zostaje. Drizzle nie wyraża listy kolumn akcji.
+    foreignKey({
+      name: "vouchers_definition_salon_fk",
+      columns: [table.definitionId, table.salonId],
+      foreignColumns: [voucherDefinitions.id, voucherDefinitions.salonId],
+    }).onDelete("set null"),
     uniqueIndex("vouchers_code_hash_uq").on(table.codeHash),
     // Cel klucza obcego (voucher_id, salon_id) z voucher_redemptions.
     unique("vouchers_id_salon_uq").on(table.id, table.salonId),
@@ -1681,6 +1697,7 @@ export const vouchers = pgTable(
     check("vouchers_kind_valid", sql`${table.kind} IN ('amount', 'service')`),
     check("vouchers_service_by_kind", sql`${table.kind} = 'service' OR ${table.serviceId} IS NULL`),
     check("vouchers_title_length", sql`length(${table.title}) BETWEEN 1 AND 80`),
+    check("vouchers_validity_range", sql`${table.validityMonths} BETWEEN 12 AND 60`),
     // Skrót SHA-256 w base64url (43 znaki), jak skróty tokenów w client_consents.
     check("vouchers_code_hash_format", sql`${table.codeHash} ~ '^[A-Za-z0-9_-]{43}$'`),
     check("vouchers_vat_kind_valid", sql`${table.vatKind} IN ('single_purpose', 'multi_purpose')`),
@@ -1724,7 +1741,8 @@ export const voucherRedemptions = pgTable(
       .notNull()
       .references(() => salons.id, { onDelete: "cascade" }),
     voucherId: uuid("voucher_id").notNull(),
-    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    // Klucz obcy (appointment_id, salon_id) niżej: wizyta zawsze z salonu wykorzystania.
+    appointmentId: uuid("appointment_id"),
     amountGr: integer("amount_gr").notNull(),
     redeemedBy: text("redeemed_by").notNull(),
     redeemedAt: timestamp("redeemed_at", { withTimezone: true }).defaultNow().notNull(),
@@ -1735,11 +1753,75 @@ export const voucherRedemptions = pgTable(
       columns: [table.voucherId, table.salonId],
       foreignColumns: [vouchers.id, vouchers.salonId],
     }).onDelete("cascade"),
+    // Złożony klucz obcy (migracja 0031): wizyta innego salonu → 23503. W migracji
+    // ON DELETE SET NULL (appointment_id): wykorzystanie zostaje w historii bonu bez wizyty.
+    foreignKey({
+      name: "voucher_redemptions_appointment_salon_fk",
+      columns: [table.appointmentId, table.salonId],
+      foreignColumns: [appointments.id, appointments.salonId],
+    }).onDelete("set null"),
     index("voucher_redemptions_voucher_idx").on(table.voucherId),
     index("voucher_redemptions_salon_redeemed_idx").on(table.salonId, table.redeemedAt),
     index("voucher_redemptions_appointment_idx").on(table.appointmentId).where(sql`${table.appointmentId} IS NOT NULL`),
     check("voucher_redemptions_amount_range", sql`${table.amountGr} BETWEEN 1 AND 20000000`),
     check("voucher_redemptions_redeemed_by_nonempty", sql`length(${table.redeemedBy}) > 0`),
+  ]
+);
+
+/**
+ * `voucher_events` — ślad audytowy bonu (migracja 0031): rodzaj zdarzenia, poprzednia i nowa
+ * wartość (stan, data ważności albo rodzaj pod VAT; nigdy dane kupującej), kto (personel z id
+ * konta, kupująca z formularza albo system) i kiedy (`created_at` = czas transakcji, wymusza
+ * wyzwalacz). Tylko do dopisywania: rola aplikacji SELECT, INSERT; UPDATE i DELETE odrzuca też
+ * wyzwalacz `voucher_events_guard` (poza kaskadą z salonu i procedurami usuwania). Zdarzenie
+ * zapisuje ta sama transakcja co zmianę bonu (`src/lib/server/vouchers.ts`).
+ */
+export const voucherEvents = pgTable(
+  "voucher_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    voucherId: uuid("voucher_id").notNull(),
+    kind: text("kind").notNull(),
+    previousValue: text("previous_value"),
+    newValue: text("new_value"),
+    actorKind: text("actor_kind").notNull(),
+    actorUserId: text("actor_user_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "voucher_events_voucher_salon_fk",
+      columns: [table.voucherId, table.salonId],
+      foreignColumns: [vouchers.id, vouchers.salonId],
+    }).onDelete("cascade"),
+    index("voucher_events_voucher_created_idx").on(table.voucherId, table.createdAt),
+    index("voucher_events_salon_created_idx").on(table.salonId, table.createdAt),
+    check(
+      "voucher_events_kind_valid",
+      sql`${table.kind} IN ('issued', 'payment_marked', 'validity_extended', 'vat_kind_corrected', 'cancelled')`
+    ),
+    check("voucher_events_actor_kind_valid", sql`${table.actorKind} IN ('staff', 'buyer', 'system')`),
+    // Konto tylko przy personelu i zawsze przy personelu.
+    check(
+      "voucher_events_actor_user",
+      sql`(${table.actorKind} = 'staff') = (${table.actorUserId} IS NOT NULL AND length(${table.actorUserId}) > 0)`
+    ),
+    check(
+      "voucher_events_values_length",
+      sql`(${table.previousValue} IS NULL OR length(${table.previousValue}) BETWEEN 1 AND 64) AND (${table.newValue} IS NULL OR length(${table.newValue}) BETWEEN 1 AND 64)`
+    ),
+    // Kształt wartości dla każdego rodzaju zdarzenia (opis w nagłówku migracji 0031).
+    check(
+      "voucher_events_shape",
+      sql`(${table.kind} = 'issued' AND ${table.previousValue} IS NULL AND ${table.newValue} = 'pending_payment')
+        OR (${table.kind} = 'payment_marked' AND ${table.actorKind} = 'staff' AND ${table.previousValue} = 'pending_payment' AND ${table.newValue} IS NOT NULL)
+        OR (${table.kind} = 'validity_extended' AND ${table.actorKind} = 'staff' AND ${table.previousValue} IS NOT NULL AND ${table.newValue} IS NOT NULL)
+        OR (${table.kind} = 'vat_kind_corrected' AND ${table.actorKind} = 'staff' AND ${table.previousValue} IN ('single_purpose', 'multi_purpose') AND ${table.newValue} IN ('single_purpose', 'multi_purpose') AND ${table.previousValue} <> ${table.newValue})
+        OR (${table.kind} = 'cancelled' AND ${table.previousValue} IN ('pending_payment', 'active') AND ${table.newValue} = 'cancelled')`
+    ),
   ]
 );
 

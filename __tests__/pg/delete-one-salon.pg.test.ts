@@ -24,7 +24,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -263,7 +263,7 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
   await db.insert(schema.appointmentMaterials).values({ appointmentId: visit!.id, productId: product!.id, quantityUsed: "1" });
   await db.insert(schema.productUsage).values({ productId: product!.id, appointmentId: visit!.id, quantity: "1" });
   await db.insert(schema.treatmentHistory).values({ appointmentId: visit!.id, notes: "IT" });
-  // Bony podarunkowe (0030): definicja, opłacony bon i wykorzystanie przy wizycie; blok usuwa wykorzystanie → bon → definicję.
+  // Bony podarunkowe (0030/0031): definicja, opłacony bon, zdarzenie i wykorzystanie przy wizycie; blok usuwa wykorzystanie → zdarzenia → bon → definicję.
   const [voucherDef] = await db
     .insert(schema.voucherDefinitions)
     .values({ salonId, kind: "service", serviceId: service!.id, name: "IT bon", netAmountGr: 10000, vatRate: "23", validityMonths: 12, createdBy: owner })
@@ -281,16 +281,27 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
       vatRate: "23",
       netValueGr: 10000,
       initialValueGr: 12300,
-      balanceGr: 2300,
+      balanceGr: 12300,
       buyerName: "IT Kupująca",
       buyerEmail: "it-bon@example.invalid",
       recipientName: "IT",
-      status: "active",
-      paymentMarkedAt: new Date(start.getTime() - HOUR),
-      paymentMarkedBy: owner,
-      validUntil: new Date(start.getTime() + 400 * 24 * HOUR),
+      validityMonths: 12,
     })
     .returning();
+  // Od 0031 bon powstaje jako oczekujący (vouchers_guard); wpłata oznaczana raz, czasem transakcji.
+  await db
+    .update(schema.vouchers)
+    .set({ status: "active", paymentMarkedAt: sql`now()`, paymentMarkedBy: owner, validUntil: sql`now() + interval '12 months'` })
+    .where(eq(schema.vouchers.id, voucher!.id));
+  await db.update(schema.vouchers).set({ balanceGr: 2300 }).where(eq(schema.vouchers.id, voucher!.id));
+  // Ślad audytowy bonu (0031): blok usuwa go przed bonem.
+  await db.insert(schema.voucherEvents).values({
+    salonId,
+    voucherId: voucher!.id,
+    kind: "issued",
+    newValue: "pending_payment",
+    actorKind: "system",
+  });
   await db.insert(schema.voucherRedemptions).values({ salonId, voucherId: voucher!.id, appointmentId: visit!.id, amountGr: 10000, redeemedBy: owner });
   await db.insert(schema.employeeCommissions).values({ employeeId: staffEmp!.id, appointmentId: visit!.id, amount: "10.00" });
   await db.insert(schema.depositPayments).values({ appointmentId: visit!.id, salonId, amount: "20.00", paymentMethod: "blik" });

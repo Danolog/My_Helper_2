@@ -68,6 +68,18 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
     acceptedBy: ["CTO", "CRCO"],
     pr: 722,
   },
+  {
+    name: "public.vouchers_guard()",
+    reason: "Funkcja wyzwalacza wymuszeń bonu (0031): nowy bon tylko oczekujący, wpłata oznaczana raz, ważność tylko na później, dozwolone przejścia stanów, korekta vat_kind tylko ze zdarzeniem tej samej transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt voucher_events, innych tabel nie zapisuje.",
+    acceptedBy: ["CTO", "CRCO"],
+    pr: 738,
+  },
+  {
+    name: "public.voucher_events_guard()",
+    reason: "Funkcja wyzwalacza niezmienności śladu audytowego bonu (0031): odrzuca UPDATE, DELETE poza kaskadą i transakcjami procedur usuwania salonu lub danych testowych (ustawienia sesji delete_salon_tx / cleanup_tx z prefiksem mh; rola aplikacji nie ma DELETE) oraz zdarzenie z czasem innym niż czas transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; innych tabel nie czyta ani nie zapisuje.",
+    acceptedBy: ["CTO", "CRCO"],
+    pr: 738,
+  },
 ];
 
 const SIGNATURE_NAME = {

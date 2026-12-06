@@ -19,9 +19,31 @@ export type VoucherVatRate = (typeof VOUCHER_VAT_RATES)[number];
 export const VOUCHER_VAT_KINDS = ["single_purpose", "multi_purpose"] as const;
 export type VoucherVatKind = (typeof VOUCHER_VAT_KINDS)[number];
 
-/** Stan sprzedanego bonu (w 1a tylko schemat; przejścia dochodzą w 1b i 2). */
+/**
+ * Stan sprzedanego bonu. Dozwolone przejścia (wyzwalacz `vouchers_guard`, migracja 0031):
+ * pending_payment → active (tylko razem z oznaczeniem wpłaty) | cancelled;
+ * active → used | expired (po dacie ważności) | cancelled;
+ * expired → active (tylko razem z przedłużeniem ważności poza dziś);
+ * used i cancelled są końcowe.
+ */
 export const VOUCHER_STATUSES = ["pending_payment", "active", "used", "expired", "cancelled"] as const;
 export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
+
+/**
+ * Zdarzenia bonu (`voucher_events`, migracja 0031): ślad audytowy tylko do dopisywania.
+ * - issued — wydanie (zamówienie) bonu, stan „pending_payment”;
+ * - payment_marked — oznaczenie wpłaty przez personel; nowa wartość = data ważności;
+ * - validity_extended — przedłużenie ważności; wartości = stara i nowa data;
+ * - vat_kind_corrected — korekta rodzaju bonu pod VAT; wartości = stary i nowy rodzaj;
+ * - cancelled — anulowanie (w 1b-ii: nieopłacone zamówienie, odstąpienie); wartości = stany.
+ * Te same wartości pilnuje CHECK `voucher_events_kind_valid`.
+ */
+export const VOUCHER_EVENT_KINDS = ["issued", "payment_marked", "validity_extended", "vat_kind_corrected", "cancelled"] as const;
+export type VoucherEventKind = (typeof VOUCHER_EVENT_KINDS)[number];
+
+/** Kto wywołał zdarzenie: konto personelu (z id), kupująca z formularza publicznego, system. */
+export const VOUCHER_EVENT_ACTOR_KINDS = ["staff", "buyer", "system"] as const;
+export type VoucherEventActorKind = (typeof VOUCHER_EVENT_ACTOR_KINDS)[number];
 
 /** Ważność bonu: co najmniej 12 miesięcy (warunek z oceny prawnej), najwyżej 5 lat. */
 export const VOUCHER_MIN_VALIDITY_MONTHS = 12;

@@ -576,6 +576,18 @@
     "sha256": "6d6575aff0cfee3638c6dac3c695082ddceccb878bfdc5ddbbc216b34a990600"
   },
   {
+    "table": "voucher_events",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "bda604a3ca33a5329505bc702f72a126d3870e5f3475e7e9ad09fff2425a6da7"
+  },
+  {
     "table": "voucher_redemptions",
     "name": "tenant_isolation",
     "cmd": "ALL",
