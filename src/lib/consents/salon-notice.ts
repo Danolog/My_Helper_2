@@ -9,9 +9,9 @@
  * w rejestrze leżałaby wersja v1 dla innej treści, niż klient zobaczył.
  *
  * Miejsce: `salons.settingsJson.privacyNoticeUrl` (adres https opublikowanej
- * klauzuli salonu). Edycji w panelu jeszcze nie ma — do tego czasu żaden
- * salon nie ma adresu i pole zgody jest niewidoczne także przy włączonej
- * fladze CONSENT_REGISTRY.
+ * klauzuli salonu). Właściciel wpisuje go w panelu (Ustawienia → Dane salonu,
+ * zapis przez PUT /api/salons/[id]); salon bez adresu nie pokazuje pola zgody
+ * także przy włączonej fladze CONSENT_REGISTRY.
  *
  * Plik bez zależności serwerowych (czyta go też przeglądarka).
  */
@@ -19,8 +19,12 @@
 /** Klucz adresu klauzuli salonu w `salons.settingsJson`. */
 export const SALON_PRIVACY_NOTICE_KEY = "privacyNoticeUrl";
 
+/** Komunikat przy adresie, którego `parseSalonPrivacyNoticeUrl` nie przyjmuje (panel i API). */
+export const SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE =
+  "Podaj pełny adres strony zaczynający się od https://";
+
 /** Najdłuższy przyjmowany adres (dłuższy to raczej śmieci niż link do dokumentu). */
-const MAX_NOTICE_URL_LENGTH = 2048;
+export const SALON_PRIVACY_NOTICE_URL_MAX_LENGTH = 2048;
 
 /**
  * Adres klauzuli salonu albo `null`. Tylko bezwzględny adres `https:` bez
@@ -30,7 +34,7 @@ const MAX_NOTICE_URL_LENGTH = 2048;
 export function parseSalonPrivacyNoticeUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  if (trimmed === "" || trimmed.length > MAX_NOTICE_URL_LENGTH) return null;
+  if (trimmed === "" || trimmed.length > SALON_PRIVACY_NOTICE_URL_MAX_LENGTH) return null;
   let url: URL;
   try {
     url = new URL(trimmed);

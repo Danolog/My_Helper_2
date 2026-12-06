@@ -7,7 +7,8 @@
  *   argumenty), więc test dwóch salonów wyłapie salonId tylko w domknięciu;
  *   błąd bazy nie może trafić do cache.
  * - PUT: właściciel; odczyt własności przez forSalon (404 vs 403 jak dotąd),
- *   UPDATE tylko podstawowych pól (settingsJson nietknięty). Zapis częściowy:
+ *   UPDATE podstawowych pól; settingsJson tylko przy kluczu privacyNoticeUrl
+ *   (adres klauzuli salonu, sam ten klucz), inaczej nietknięty. Zapis częściowy:
  *   pole pominięte zostaje bez zmian, null albo pusty napis je czyści.
  *
  * Atrapa bazy: tabele-fikstury z `./salon-public-fixture` (WHERE trasy
@@ -18,6 +19,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // vi.mock niżej jest hoistowany przez vitest — trasa importuje już atrapy.
 import { GET, PUT } from "@/app/api/salons/[id]/route";
 import { requireAuth } from "@/lib/auth-middleware";
+import {
+  SALON_PRIVACY_NOTICE_KEY,
+  SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
+} from "@/lib/consents/salon-notice";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { SALON_NAME_INVALID_MESSAGE } from "@/lib/salon-name";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
@@ -790,5 +795,114 @@ describe("GET /api/salons/[id] — rezerwacje online w trybie tylko do odczytu (
 
     expect(res.status).toBe(404);
     expect(isOnlineBookingOpen).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * PUT — adres klauzuli salonu (`settingsJson.privacyNoticeUrl`). Atrapa `sql`
+ * z fikstury zapisuje do wiersza węzeł `{ type: "sql", args }`, więc
+ * sprawdzamy tekst wyrażenia i jego parametry (klucz i adres nie są wklejane
+ * do tekstu zapytania).
+ */
+describe("PUT /api/salons/[id] — adres klauzuli salonu", () => {
+  const SETTINGS_BEFORE = { fiscal: { printerIp: "10.0.0.5" }, loyalty: { enabled: true } };
+  const rowA = () => tables.salons!.find((s) => s.id === SALON_A)!;
+
+  /** Tekst (parametry jako „?”) i parametry wyrażenia zapisanego do settingsJson. */
+  function settingsWrite() {
+    const node = rowA().settingsJson as { type: string; args: [TemplateStringsArray, ...unknown[]] };
+    expect(node.type).toBe("sql");
+    const [strings, ...values] = node.args;
+    return { text: Array.from(strings).join("?"), values };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+    loginAs(OWNER_A);
+  });
+
+  it("200 — adres https: jsonb_set tylko na kluczu privacyNoticeUrl, adres jako parametr", async () => {
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: "  https://salon-a.example/klauzula  " });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ privacyNoticeUrl: "https://salon-a.example/klauzula" });
+    const { text, values } = settingsWrite();
+    expect(text).toContain("jsonb_set(coalesce(?, '{}'::jsonb), ARRAY[?::text], to_jsonb(?::text))");
+    expect(values).toEqual(["salons.settingsJson", SALON_PRIVACY_NOTICE_KEY, "https://salon-a.example/klauzula"]);
+  });
+
+  it("200 — adres po normalizacji URL (sam host dostaje ukośnik)", async () => {
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: "https://salon-a.example" });
+    expect((await res.json()).data.privacyNoticeUrl).toBe("https://salon-a.example/");
+    expect(settingsWrite().values[2]).toBe("https://salon-a.example/");
+  });
+
+  it.each([
+    ["null", null],
+    ["pusty napis", ""],
+    ["same spacje", "   "],
+  ])("200 — %s usuwa klucz privacyNoticeUrl, reszta settingsJson zostaje", async (_label, value) => {
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: value });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.privacyNoticeUrl).toBeNull();
+    const { text, values } = settingsWrite();
+    expect(text).toContain("coalesce(?, '{}'::jsonb) - ?::text");
+    expect(text).not.toContain("jsonb_set");
+    expect(values).toEqual(["salons.settingsJson", SALON_PRIVACY_NOTICE_KEY]);
+  });
+
+  it("200 — bez klucza privacyNoticeUrl: settingsJson nietknięte, odpowiedź bez pola", async () => {
+    const res = await put(SALON_A, { name: "SalonA" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).not.toHaveProperty("privacyNoticeUrl");
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it.each([
+    ["http", "http://salon-a.example/klauzula"],
+    ["javascript:", "javascript:alert(1)"],
+    ["data:", "data:text/html,hi"],
+    ["adres względny", "/klauzula"],
+    ["dane logowania w adresie", "https://user:pass@salon-a.example/klauzula"],
+    ["za długi", `https://salon-a.example/${"a".repeat(2048)}`],
+  ])("400 — %s: komunikat pola, bez zapisu", async (_label, privacyNoticeUrl) => {
+    const res = await put(SALON_A, { name: "Nowa", privacyNoticeUrl });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toEqual({ privacyNoticeUrl: SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE });
+    expect(rowA()).toMatchObject({ name: "SalonA", settingsJson: SETTINGS_BEFORE });
+  });
+
+  it("400 — adres nie jest napisem", async () => {
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: 42 });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toHaveProperty("privacyNoticeUrl");
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it("401 — bez sesji: bez zapisu", async () => {
+    vi.mocked(requireAuth).mockResolvedValue(
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 }) as Awaited<ReturnType<typeof requireAuth>>
+    );
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: "https://salon-a.example/k" });
+    expect(res.status).toBe(401);
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it("403 — cudzy salon: settingsJson salonu B nietknięte", async () => {
+    const res = await put(SALON_B, { name: "SalonB", privacyNoticeUrl: "https://obcy.example/k" });
+    expect(res.status).toBe(403);
+    expect(tables.salons!.find((s) => s.id === SALON_B)!.settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it("404 — salon nie istnieje", async () => {
+    const res = await put(MISSING_SALON, { name: "X1", privacyNoticeUrl: "https://salon.example/k" });
+    expect(res.status).toBe(404);
+  });
+
+  it("500 — błąd bazy przy odczycie własności: bez zapisu", async () => {
+    state.failSelect = new Error("db down");
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: "https://salon-a.example/k" });
+    expect(res.status).toBe(500);
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
   });
 });

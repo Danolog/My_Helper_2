@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { eq, and, avg, asc, inArray, count, sql } from "drizzle-orm";
 import { parseBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isConsentRegistryOn, isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
@@ -17,7 +18,6 @@ import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
 // listy kolumn i jawne eq(salonId).
 import { forSalon } from "@/lib/server/repository";
 import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
-
 
 // Revalidate salon detail every 30 seconds
 export const revalidate = 30;
@@ -340,6 +340,8 @@ function optionalText(value: string | null | undefined, maxLength: number): stri
 // PUT /api/salons/[id] - Update salon basic data. Zapis częściowy: klucz
 // nieobecny w treści = kolumna bez zmian; null albo pusty napis = null.
 // Lista branż tylko w updateSalonSchema (spoza listy → 400).
+// `privacyNoticeUrl` (klauzula salonu) idzie do settingsJson, reszta
+// ustawień salonu zostaje; odczyt dla panelu: GET /api/salon/privacy-notice.
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -395,6 +397,20 @@ export async function PUT(
     if (Object.hasOwn(data, "address")) set.address = optionalText(data.address, 200);
     if (Object.hasOwn(data, "industryType")) set.industryType = data.industryType ?? null;
 
+    // Klauzula salonu: schemat przepuścił tylko adres https albo pusty/null,
+    // więc null tutaj = usunięcie klucza. Jedno wyrażenie na kluczu
+    // privacyNoticeUrl (jak trasy pozostałych ustawień salonu): inne klucze
+    // settingsJson zostają, a równoległy zapis innego klucza nie jest
+    // nadpisywany starą kopią. Klucz i adres idą jako parametry zapytania.
+    const hasNoticeUrl = Object.hasOwn(data, "privacyNoticeUrl");
+    const noticeUrl = hasNoticeUrl ? parseSalonPrivacyNoticeUrl(data.privacyNoticeUrl) : null;
+    if (hasNoticeUrl) {
+      set.settingsJson =
+        noticeUrl === null
+          ? sql`coalesce(${salons.settingsJson}, '{}'::jsonb) - ${SALON_PRIVACY_NOTICE_KEY}::text`
+          : sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), ARRAY[${SALON_PRIVACY_NOTICE_KEY}::text], to_jsonb(${noticeUrl}::text))`;
+    }
+
     // Własność zweryfikowana wyżej — update przez forSalon (tabela salons nie ma
     // kolumny salonId, więc raw() z jawnym eq(salons.id, salonId); RLS tenant_self
     // przepuszcza wiersz o id = app.current_salon_id).
@@ -416,6 +432,8 @@ export async function PUT(
         email: updated!.email,
         address: updated!.address,
         industryType: updated!.industryType,
+        // Tylko gdy wołający zmieniał adres: wartość po normalizacji (jak zapisana).
+        ...(hasNoticeUrl ? { privacyNoticeUrl: noticeUrl } : {}),
       },
     });
   } catch (error) {
