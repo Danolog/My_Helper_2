@@ -76,7 +76,7 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
   },
   {
     name: "public.voucher_events_guard()",
-    reason: "Funkcja wyzwalacza niezmienności śladu audytowego bonu (0031): odrzuca UPDATE, DELETE poza kaskadą i transakcjami procedur usuwania salonu lub danych testowych (mh.delete_salon_tx / mh.cleanup_tx; rola aplikacji nie ma DELETE) oraz zdarzenie z czasem innym niż czas transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; innych tabel nie czyta ani nie zapisuje.",
+    reason: "Funkcja wyzwalacza niezmienności śladu audytowego bonu (0031): odrzuca UPDATE, DELETE poza kaskadą i transakcjami procedur usuwania salonu lub danych testowych (ustawienia sesji delete_salon_tx / cleanup_tx z prefiksem mh; rola aplikacji nie ma DELETE) oraz zdarzenie z czasem innym niż czas transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; innych tabel nie czyta ani nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 738,
   },
