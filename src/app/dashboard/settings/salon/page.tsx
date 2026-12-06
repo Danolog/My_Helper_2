@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Save, RefreshCw, Building2 } from "lucide-react";
+import { Save, RefreshCw, Building2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { NoShowAutoBlockCard } from "@/components/settings/no-show-auto-block-card";
@@ -18,6 +18,11 @@ import {
 } from "@/components/ui/select";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
+import {
+  SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
+  SALON_PRIVACY_NOTICE_URL_MAX_LENGTH,
+  parseSalonPrivacyNoticeUrl,
+} from "@/lib/consents/salon-notice";
 import {
   SALON_NAME_INVALID_MESSAGE,
   SALON_NAME_MAX_LENGTH,
@@ -42,6 +47,19 @@ const INDUSTRY_TYPES = [
   { value: "medical", label: "Gabinet medyczny" },
 ] as const;
 
+/**
+ * Stan odczytu adresu klauzuli salonu (GET /api/salon/privacy-notice):
+ * `hidden` — 403 (nie właściciel), sekcji nie pokazujemy; `error` — pole
+ * zablokowane, a zapis go nie wysyła, żeby nie skasować adresu, którego
+ * nie udało się wczytać.
+ */
+type NoticeLoadState = "loading" | "ready" | "hidden" | "error";
+
+interface PrivacyNoticeResponse {
+  success?: boolean;
+  data?: { privacyNoticeUrl?: string | null };
+}
+
 export default function SalonSettingsPage() {
   const { data: session } = useSession();
   const [loading, setLoading] = useState(true);
@@ -53,6 +71,10 @@ export default function SalonSettingsPage() {
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [industryType, setIndustryType] = useState("");
+  const [noticeLoad, setNoticeLoad] = useState<NoticeLoadState>("loading");
+  // Adres zapisany w salonie — zapis wysyła pole tylko, gdy wpisany się różni.
+  const [savedNoticeUrl, setSavedNoticeUrl] = useState("");
+  const [noticeUrl, setNoticeUrl] = useState("");
 
   useEffect(() => {
     async function fetchSalon() {
@@ -74,8 +96,30 @@ export default function SalonSettingsPage() {
       }
     }
 
+    async function fetchPrivacyNotice() {
+      try {
+        const res = await fetch("/api/salon/privacy-notice");
+        if (res.status === 403) {
+          setNoticeLoad("hidden");
+          return;
+        }
+        const data = (await res.json()) as PrivacyNoticeResponse;
+        if (!res.ok || !data.success || !data.data || !("privacyNoticeUrl" in data.data)) {
+          setNoticeLoad("error");
+          return;
+        }
+        const url = data.data.privacyNoticeUrl ?? "";
+        setSavedNoticeUrl(url);
+        setNoticeUrl(url);
+        setNoticeLoad("ready");
+      } catch {
+        setNoticeLoad("error");
+      }
+    }
+
     if (session?.user) {
       fetchSalon();
+      fetchPrivacyNotice();
     }
   }, [session]);
 
@@ -83,6 +127,12 @@ export default function SalonSettingsPage() {
     if (!salon) return;
     if (!isValidSalonName(name)) {
       toast.error(SALON_NAME_INVALID_MESSAGE);
+      return;
+    }
+    const trimmedNoticeUrl = noticeUrl.trim();
+    const noticeChanged = noticeLoad === "ready" && trimmedNoticeUrl !== savedNoticeUrl;
+    if (noticeChanged && trimmedNoticeUrl !== "" && parseSalonPrivacyNoticeUrl(trimmedNoticeUrl) === null) {
+      toast.error(SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE);
       return;
     }
 
@@ -97,14 +147,23 @@ export default function SalonSettingsPage() {
           email: email.trim() || null,
           address: address.trim() || null,
           industryType: industryType || null,
+          ...(noticeChanged ? { privacyNoticeUrl: trimmedNoticeUrl || null } : {}),
         }),
       });
       const data = await res.json();
       if (data.success) {
         toast.success("Dane salonu zapisane!");
         setSalon(data.data);
+        if (noticeChanged) {
+          // Serwer zwraca adres po normalizacji (np. z ukośnikiem na końcu).
+          const storedUrl: string = data.data?.privacyNoticeUrl ?? "";
+          setSavedNoticeUrl(storedUrl);
+          setNoticeUrl(storedUrl);
+        }
       } else {
-        toast.error(data.details?.name ?? data.error ?? "Błąd zapisywania danych");
+        toast.error(
+          data.details?.name ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
+        );
       }
     } catch {
       toast.error("Błąd zapisywania danych");
@@ -223,6 +282,41 @@ export default function SalonSettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {noticeLoad !== "hidden" && (
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <ShieldCheck className="h-5 w-5 text-primary" />
+              <div>
+                <CardTitle className="text-lg">Informacja o danych klientów</CardTitle>
+                <CardDescription>Klauzula RODO Twojego salonu</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <Label htmlFor="salon-privacy-notice-url">
+              Adres informacji o przetwarzaniu danych (klauzula RODO salonu)
+            </Label>
+            <Input
+              id="salon-privacy-notice-url"
+              type="url"
+              inputMode="url"
+              value={noticeUrl}
+              onChange={(e) => setNoticeUrl(e.target.value)}
+              placeholder="https://twojsalon.pl/klauzula"
+              maxLength={SALON_PRIVACY_NOTICE_URL_MAX_LENGTH}
+              disabled={noticeLoad !== "ready"}
+              aria-describedby="salon-privacy-notice-url-help"
+            />
+            <p id="salon-privacy-notice-url-help" className="text-sm text-muted-foreground">
+              {noticeLoad === "error"
+                ? "Nie udało się wczytać adresu. Odśwież stronę, żeby go zmienić."
+                : "Link do strony z informacją Twojego salonu o przetwarzaniu danych klientów (adres https://). Klient zobaczy go przy rezerwacji obok zgody na wiadomości o wolnych terminach. Bez tego adresu pole zgody przy rezerwacji jest ukryte."}
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Save Button */}
       <div className="flex items-center gap-3">
