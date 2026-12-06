@@ -40,6 +40,10 @@ const ERRORS_FILTER =
 const SCHEDULER_FILTER = 'resource.type="cloud_scheduler_job" AND severity>=ERROR';
 const HTTP5XX_FILTER =
   'metric.type="run.googleapis.com/request_count" AND resource.type="cloud_run_revision" AND resource.label.service_name="myhelper" AND metric.label.response_code_class="5xx"';
+const SMS_BALANCE_FILTER =
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider balance low" OR jsonPayload.msg="SMS provider balance check failed")';
+const SMS_ABORT_FILTER =
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND jsonPayload.msg="SMS reminders cron aborted: SMS provider failure"';
 const UPTIME_FILTER = `metric.type="monitoring.googleapis.com/uptime_check/check_passed" AND resource.type="uptime_url" AND resource.label.host="${RUN_HOST}"`;
 const NAMES = {
   errors: "myhelper-run-errors-alert",
@@ -47,6 +51,8 @@ const NAMES = {
   scheduler: "myhelper-scheduler-errors-alert",
   uptime: "myhelper-runapp-health",
   uptimeAlert: "myhelper-runapp-health-alert",
+  smsBalance: "myhelper-sms-balance-alert",
+  smsAbort: "myhelper-sms-reminders-aborted-alert",
   channel: "myhelper-lb-owner-email",
 };
 
@@ -215,11 +221,13 @@ describe("monitoring: dry-run i parametry", () => {
       "alpha monitoring policies create",
       `monitoring uptime create ${NAMES.uptime}`,
       "alpha monitoring policies create",
+      "alpha monitoring policies create",
+      "alpha monitoring policies create",
     ]);
     const order = lines
       .filter((l) => l.startsWith("  policy: "))
       .map((l) => /"displayName": "([^"]+)"/.exec(l)?.[1]);
-    expect(order).toEqual([NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptimeAlert]);
+    expect(order).toEqual([NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptimeAlert, NAMES.smsBalance, NAMES.smsAbort]);
   });
 
   it.each([
@@ -251,12 +259,16 @@ describe("monitoring: kod skryptu", () => {
     expect(SOURCE).toContain(`SCHEDULER_ALERT="${NAMES.scheduler}"\n`);
     expect(SOURCE).toContain(`RUNAPP_UPTIME="${NAMES.uptime}"\n`);
     expect(SOURCE).toContain(`RUNAPP_ALERT="${NAMES.uptimeAlert}"\n`);
+    expect(SOURCE).toContain(`SMS_BALANCE_ALERT="${NAMES.smsBalance}"\n`);
+    expect(SOURCE).toContain(`SMS_ABORT_ALERT="${NAMES.smsAbort}"\n`);
   });
 
   it("dokładne filtry w kodzie", () => {
     expect(SOURCE).toContain(`ERRORS_FILTER='${ERRORS_FILTER}'\n`);
     expect(SOURCE).toContain(`SCHEDULER_FILTER='${SCHEDULER_FILTER}'\n`);
     expect(SOURCE).toContain(`HTTP5XX_FILTER='${HTTP5XX_FILTER}'\n`);
+    expect(SOURCE).toContain(`SMS_BALANCE_FILTER='${SMS_BALANCE_FILTER}'\n`);
+    expect(SOURCE).toContain(`SMS_ABORT_FILTER='${SMS_ABORT_FILTER}'\n`);
   });
 
   it("filtr błędów wyklucza log żądań Cloud Run (5xx pilnuje alert metryki)", () => {
@@ -297,18 +309,18 @@ describe("monitoring --apply: zasoby", () => {
     }
   });
 
-  it("stan pusty → 4 polityki i 1 uptime check; odczyty kanału i adresu przed pierwszą zmianą", () => {
+  it("stan pusty → 6 polityk i 1 uptime check; odczyty kanału i adresu przed pierwszą zmianą", () => {
     const r = mon(APPLY);
     expect(r.status, r.stderr).toBe(0);
     const calls = r.calls.map(strip);
     expect(calls[0]).toBe(`beta monitoring channels list --filter=displayName="${NAMES.channel}" --format=value(name)`);
     expect(calls[1]).toBe(`run services describe myhelper --region=${REGION} --format=value(status.url)`);
     const m = mutating(r);
-    expect(m.filter((c) => c.startsWith("alpha monitoring policies create "))).toHaveLength(4);
+    expect(m.filter((c) => c.startsWith("alpha monitoring policies create "))).toHaveLength(6);
     expect(m.filter((c) => c.startsWith("monitoring uptime create "))).toHaveLength(1);
-    expect(m).toHaveLength(5);
+    expect(m).toHaveLength(7);
     expect(Object.keys(policies(r.files)).sort()).toEqual(
-      [NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptimeAlert].sort(),
+      [NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptimeAlert, NAMES.smsBalance, NAMES.smsAbort].sort(),
     );
   });
 
@@ -385,7 +397,7 @@ describe("monitoring --apply: zasoby", () => {
     const r = mon(APPLY, { exists: true });
     expect(r.status, r.stderr).toBe(0);
     expect(mutating(r)).toEqual([]);
-    for (const name of [NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptime, NAMES.uptimeAlert]) {
+    for (const name of [NAMES.errors, NAMES.http5xx, NAMES.scheduler, NAMES.uptime, NAMES.uptimeAlert, NAMES.smsBalance, NAMES.smsAbort]) {
       expect(r.stdout).toContain(`  skip: ${name} exists\n`);
     }
   });
@@ -453,7 +465,7 @@ describe("monitoring --apply: błędy (stop przed zmianą)", () => {
 });
 
 describe("monitoring --undo", () => {
-  it("dry-run: lista usunięć 4 polityk i uptime checku, bez kanału", () => {
+  it("dry-run: lista usunięć 6 polityk i uptime checku, bez kanału", () => {
     const r = mon([...P, "--undo"]);
     const plus = r.stdout
       .split("\n")
@@ -465,21 +477,25 @@ describe("monitoring --undo", () => {
       "alpha monitoring policies delete <name-from-list>",
       "alpha monitoring policies delete <name-from-list>",
       "alpha monitoring policies delete <name-from-list>",
+      "alpha monitoring policies delete <name-from-list>",
+      "alpha monitoring policies delete <name-from-list>",
     ]);
     expect(r.stdout).toContain(`  skip: channel ${NAMES.channel} kept (owned by lb.sh)\n`);
   });
 
-  it("--apply przy istniejących zasobach: usuwa 5 zasobów skryptu, kanału nie dotyka", () => {
+  it("--apply przy istniejących zasobach: usuwa 7 zasobów skryptu, kanału nie dotyka", () => {
     const r = mon([...APPLY, "--undo"], { exists: true });
     expect(r.status, r.stderr).toBe(0);
     const m = mutating(r);
-    expect(m).toHaveLength(5);
+    expect(m).toHaveLength(7);
     expect(m.every((c) => / delete /.test(` ${c} `))).toBe(true);
     expect(r.calls.map(strip).filter((c) => / channels /.test(` ${c} `))).toEqual([]);
     const lists = r.calls.map(strip).filter((c) => / list /.test(` ${c} `) || / list-configs /.test(` ${c} `));
     expect(lists.map((c) => /displayName="([^"]+)"/.exec(c)?.[1])).toEqual([
       NAMES.uptimeAlert,
       NAMES.uptime,
+      NAMES.smsAbort,
+      NAMES.smsBalance,
       NAMES.scheduler,
       NAMES.http5xx,
       NAMES.errors,
@@ -505,5 +521,49 @@ describe("monitoring --undo", () => {
     const r = mon([...APPLY, "--undo"], { exists: true, listError: true });
     expect(r.status).toBe(2);
     expect(mutating(r)).toEqual([]);
+  });
+});
+
+describe("monitoring: alerty SMS (saldo JustSend, przerwana partia przypomnień)", () => {
+  it.each([
+    [NAMES.smsBalance, SMS_BALANCE_FILTER],
+    [NAMES.smsAbort, SMS_ABORT_FILTER],
+  ])("%s: alert na logach usługi z dokładnym filtrem, limit 10 min, autoClose 30 min, bez labelExtractors", (name, filter) => {
+    const p = policies(mon(APPLY).files)[name]!;
+    expect(p.enabled).toBe(true);
+    expect(p.notificationChannels).toEqual([CHANNEL_ID]);
+    expect(p.conditions).toHaveLength(1);
+    expect(p.conditions[0]!.conditionMatchedLog).toEqual({ filter });
+    expect(JSON.stringify(p)).not.toMatch(/labelExtractors|stack_trace|textPayload/);
+    expect(seconds(p.alertStrategy!.notificationRateLimit!.period)).toBe(600);
+    expect(seconds(p.alertStrategy!.autoClose!)).toBe(1800);
+    // Tylko usługa myhelper i tylko wpisy błędu.
+    expect(filter).toContain('resource.labels.service_name="myhelper"');
+    expect(filter).toContain("severity>=ERROR");
+  });
+
+  it("filtry dopasowują stałe komunikaty logów z kodu (zmiana komunikatu bez zmiany filtra → czerwony)", () => {
+    const lib = readFileSync(join(ROOT, "src/lib/sms-balance.ts"), "utf8");
+    const constant = (name: string) => new RegExp(`export const ${name} = "([^"]+)";`).exec(lib)?.[1];
+    expect(SMS_BALANCE_FILTER).toContain(`jsonPayload.msg="${constant("SMS_BALANCE_LOW_LOG")}"`);
+    expect(SMS_BALANCE_FILTER).toContain(`jsonPayload.msg="${constant("SMS_BALANCE_CHECK_FAILED_LOG")}"`);
+    const balanceRoute = readFileSync(join(ROOT, "src/app/api/cron/sms-balance/route.ts"), "utf8");
+    expect(balanceRoute).toContain("logger.error(SMS_BALANCE_LOW_LOG");
+    expect(balanceRoute).toContain("logger.error(SMS_BALANCE_CHECK_FAILED_LOG");
+    const msg = /jsonPayload\.msg="([^"]+)"/.exec(SMS_ABORT_FILTER)![1]!;
+    const remindersRoute = readFileSync(join(ROOT, "src/app/api/cron/sms-reminders/route.ts"), "utf8");
+    expect(remindersRoute).toContain(`logger.error("${msg}"`);
+  });
+
+  it("logger zapisuje komunikat w polu msg wpisu JSON (pole, po którym filtrują alerty)", () => {
+    const logger = readFileSync(join(ROOT, "src/lib/logger.ts"), "utf8");
+    expect(logger).toMatch(/\bmsg: message,/);
+  });
+
+  it("--undo --only-runapp nie usuwa alertów SMS", () => {
+    const r = mon([...APPLY, "--undo", "--only-runapp"], { exists: true });
+    const names = r.calls.map(strip).map((c) => /displayName="([^"]+)"/.exec(c)?.[1]);
+    expect(names).not.toContain(NAMES.smsBalance);
+    expect(names).not.toContain(NAMES.smsAbort);
   });
 });

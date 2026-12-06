@@ -25,6 +25,14 @@
 #   (4) uptime check https://<adres run.app>/api/health + alert na
 #       uptime_check/check_passed (health pinguje bazę: alert odpala też przy
 #       awarii bazy)
+#   (5) alert na logach: niskie saldo konta JustSend albo nieudany odczyt
+#       salda (trasa /api/cron/sms-balance, stałe komunikaty z
+#       src/lib/sms-balance.ts)
+#   (6) alert na logach: przerwana partia crona przypomnień SMS (stały
+#       komunikat z src/app/api/cron/sms-reminders/route.ts; przerwany
+#       przebieg zwraca 200, więc alert Scheduler (3) go nie widzi)
+# (5) i (6) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
+# mówi od razu, że chodzi o SMS-y wszystkich salonów.
 # Alerty na logach: limit powiadomień 10 min i autoClose 30 min. Bez
 # labelExtractors: treść wpisu (message, stack_trace) może zawierać dane
 # osobowe — nie wyciągamy jej do etykiet powiadomienia.
@@ -73,6 +81,8 @@ HTTP5XX_ALERT="myhelper-run-5xx-alert"
 SCHEDULER_ALERT="myhelper-scheduler-errors-alert"
 RUNAPP_UPTIME="myhelper-runapp-health"
 RUNAPP_ALERT="myhelper-runapp-health-alert"
+SMS_BALANCE_ALERT="myhelper-sms-balance-alert"
+SMS_ABORT_ALERT="myhelper-sms-reminders-aborted-alert"
 
 # Progi i okna.
 NOTIFY_RATE_LIMIT="600s"
@@ -89,6 +99,10 @@ UPTIME_REGIONS="europe,usa-oregon,asia-pacific"
 ERRORS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND NOT log_id("run.googleapis.com/requests")'
 SCHEDULER_FILTER='resource.type="cloud_scheduler_job" AND severity>=ERROR'
 HTTP5XX_FILTER='metric.type="run.googleapis.com/request_count" AND resource.type="cloud_run_revision" AND resource.label.service_name="myhelper" AND metric.label.response_code_class="5xx"'
+# Dopasowanie po stałym polu `msg` wpisu loggera (src/lib/logger.ts), nie po
+# treści kontekstu. Zmiana komunikatu w kodzie = zmiana tutaj (strażnik w teście).
+SMS_BALANCE_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider balance low" OR jsonPayload.msg="SMS provider balance check failed")'
+SMS_ABORT_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND jsonPayload.msg="SMS reminders cron aborted: SMS provider failure"'
 
 die() { echo "error: $*" >&2; exit 2; }
 
@@ -282,6 +296,12 @@ create_all() {
     echo "  skip: $RUNAPP_UPTIME exists"
   fi
   create_policy "$RUNAPP_ALERT" "$(uptime_alert_json "$host")"
+  # (5)
+  create_policy "$SMS_BALANCE_ALERT" "$(log_alert_json "$SMS_BALANCE_ALERT" "$SMS_BALANCE_FILTER" \
+    "Saldo konta JustSend poniżej progu SMS_BALANCE_ALERT_THRESHOLD albo nieudany odczyt salda. Po wyczerpaniu środków (INSUFFICIENT_FUNDS) SMS-y nie wychodzą do klientów żadnego salonu: doładować konto JustSend. Szczegóły: logi myhelper-logs (europe-central2).")"
+  # (6)
+  create_policy "$SMS_ABORT_ALERT" "$(log_alert_json "$SMS_ABORT_ALERT" "$SMS_ABORT_FILTER" \
+    "Cron przypomnień SMS przerwał partię po błędzie dostawcy (przekroczony czas, 5xx, 429 albo problem konta). Reszta wizyt czeka na kolejny przebieg; przy problemie konta przypomnienia przepadają do naprawy. Szczegóły: logi myhelper-logs (europe-central2).")"
 }
 
 # Usunięcie polityki $1, jeśli istnieje.
@@ -297,6 +317,8 @@ undo_all() {
   lookup monitoring uptime list-configs "--filter=displayName=\"${RUNAPP_UPTIME}\"" "--format=value(name)"
   if [[ -n "$LOOKUP" ]]; then run monitoring uptime delete "$LOOKUP"; fi
   if [[ "$ONLY_RUNAPP" == 0 ]]; then
+    delete_policy "$SMS_ABORT_ALERT"
+    delete_policy "$SMS_BALANCE_ALERT"
     delete_policy "$SCHEDULER_ALERT"
     delete_policy "$HTTP5XX_ALERT"
     delete_policy "$ERRORS_ALERT"
