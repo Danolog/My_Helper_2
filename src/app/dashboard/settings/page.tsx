@@ -76,6 +76,13 @@ const SETTINGS_ITEMS = [
     moduleKey: "loyalty" as const,
   },
   {
+    label: "Bony podarunkowe",
+    description: "Bony na kwotę albo na usługę: cena netto, VAT i ważność",
+    href: "/dashboard/settings/vouchers",
+    icon: Gift,
+    moduleKey: "giftVouchers" as const,
+  },
+  {
     label: "Subskrypcja",
     description: "Zarządzaj planem subskrypcji i płatnościami",
     href: "/dashboard/subscription",

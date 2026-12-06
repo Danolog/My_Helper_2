@@ -7,6 +7,11 @@ import { logger } from "@/lib/logger";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import {
+  VOUCHER_SELLER_DATA_MISSING_CODE,
+  missingVoucherSellerFields,
+  voucherSellerDataMessage,
+} from "@/lib/vouchers/seller-data";
 
 /**
  * GET /api/salons/[id]/modules
@@ -65,6 +70,10 @@ export async function GET(
  * Zapisuje przełączniki modułów do `salons.settingsJson.modules`.
  * Body: { modules: Record<ModuleKey, boolean> } — klucze spoza listy
  * przełączalnych modułów (w tym hardOff) są ignorowane.
+ *
+ * Włączenie „Bony podarunkowe” (wyłączony → włączony) wymaga danych sprzedawcy
+ * (nazwa, adres, NIP, e-mail salonu): bez kompletu 400
+ * `VOUCHER_SELLER_DATA_MISSING` z listą braków (`missing`) i nic nie jest zapisane.
  */
 export async function PUT(
   request: Request,
@@ -84,7 +93,14 @@ export async function PUT(
 
     const [salon] = await forSalon(id).raw((tx) =>
       tx
-        .select({ id: salons.id, ownerId: salons.ownerId, settingsJson: salons.settingsJson })
+        .select({
+          id: salons.id,
+          ownerId: salons.ownerId,
+          settingsJson: salons.settingsJson,
+          name: salons.name,
+          address: salons.address,
+          email: salons.email,
+        })
         .from(salons)
         .where(eq(salons.id, id))
         .limit(1)
@@ -117,6 +133,25 @@ export async function PUT(
       const value = requested[mod.key];
       if (typeof value === "boolean") {
         nextModules[mod.key] = value;
+      }
+    }
+
+    // Bony: sprawdzenie danych sprzedawcy tylko przy włączaniu. Wyłączenie i ponowny
+    // zapis już włączonego modułu przechodzą (salon nie traci dostępu do oferty
+    // po zmianie danych; sprzedaż w 1b sprawdzi dane jeszcze raz).
+    const vouchersWereEnabled = resolveModules(existingSettings).giftVouchers;
+    if (nextModules.giftVouchers === true && !vouchersWereEnabled) {
+      const missing = missingVoucherSellerFields(salon);
+      if (missing.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: voucherSellerDataMessage(missing),
+            code: VOUCHER_SELLER_DATA_MISSING_CODE,
+            missing,
+          },
+          { status: 400 }
+        );
       }
     }
 

@@ -25,6 +25,7 @@ import {
 } from "@/lib/consents/salon-notice";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { SALON_NAME_INVALID_MESSAGE } from "@/lib/salon-name";
+import { SALON_NIP_KEY } from "@/lib/salon-nip";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { forSalon } from "@/lib/server/repository";
 import {
@@ -904,5 +905,83 @@ describe("PUT /api/salons/[id] — adres klauzuli salonu", () => {
     const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: "https://salon-a.example/k" });
     expect(res.status).toBe(500);
     expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+});
+
+/**
+ * PUT — NIP salonu (`settingsJson.nip`, dane sprzedawcy bonów podarunkowych): ten sam wzór
+ * co adres klauzuli — jeden klucz, null/pusty = usunięcie, zapis jako 10 cyfr.
+ */
+describe("PUT /api/salons/[id] — NIP salonu", () => {
+  const SETTINGS_BEFORE = { fiscal: { printerIp: "10.0.0.5" }, loyalty: { enabled: true } };
+  // NIP fikcyjny z poprawną sumą kontrolną.
+  const NIP = "1234563218";
+  const rowA = () => tables.salons!.find((s) => s.id === SALON_A)!;
+
+  type Node = { type: string; args: [TemplateStringsArray, ...unknown[]] };
+  const render = (node: Node) => {
+    const [strings, ...values] = node.args;
+    return { text: Array.from(strings).join("?"), values };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+    loginAs(OWNER_A);
+  });
+
+  it("200 — NIP z kreskami i „PL”: jsonb_set na kluczu nip, zapis 10 cyfr jako parametr", async () => {
+    const res = await put(SALON_A, { name: "SalonA", nip: "PL 123-456-32-18" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ nip: NIP });
+    const { text, values } = render(rowA().settingsJson as Node);
+    expect(text).toContain("jsonb_set(coalesce(?, '{}'::jsonb), ARRAY[?::text], to_jsonb(?::text))");
+    expect(values).toEqual(["salons.settingsJson", SALON_NIP_KEY, NIP]);
+  });
+
+  it.each([
+    ["null", null],
+    ["pusty napis", ""],
+  ])("200 — %s usuwa klucz nip", async (_label, nip) => {
+    const res = await put(SALON_A, { name: "SalonA", nip });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.nip).toBeNull();
+    const { text, values } = render(rowA().settingsJson as Node);
+    expect(text).toContain("coalesce(?, '{}'::jsonb) - ?::text");
+    expect(values).toEqual(["salons.settingsJson", SALON_NIP_KEY]);
+  });
+
+  it("200 — NIP i adres klauzuli w jednym zapisie: wyrażenie NIP działa na wyniku klauzuli", async () => {
+    const res = await put(SALON_A, { name: "SalonA", nip: NIP, privacyNoticeUrl: "https://salon-a.example/k" });
+    expect(res.status).toBe(200);
+    const outer = render(rowA().settingsJson as Node);
+    expect(outer.text).toContain("jsonb_set(?, ARRAY[?::text], to_jsonb(?::text))");
+    expect(outer.values.slice(1)).toEqual([SALON_NIP_KEY, NIP]);
+    const inner = render(outer.values[0] as Node);
+    expect(inner.values).toEqual(["salons.settingsJson", SALON_PRIVACY_NOTICE_KEY, "https://salon-a.example/k"]);
+  });
+
+  it("200 — bez klucza nip: settingsJson nietknięte, odpowiedź bez pola", async () => {
+    const res = await put(SALON_A, { name: "SalonA" });
+    expect((await res.json()).data).not.toHaveProperty("nip");
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it.each([
+    ["zła suma kontrolna", "1234563217"],
+    ["9 cyfr", "123456321"],
+    ["litery", "ABCDEFGHIJ"],
+    ["liczba zamiast napisu", 1234563218],
+  ])("400 — %s: komunikat pola, bez zapisu", async (_label, nip) => {
+    const res = await put(SALON_A, { name: "Nowa", nip });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toHaveProperty("nip");
+    expect(rowA()).toMatchObject({ name: "SalonA", settingsJson: SETTINGS_BEFORE });
+  });
+
+  it("403 — cudzy salon: NIP salonu B nietknięty", async () => {
+    const res = await put(SALON_B, { name: "SalonB", nip: NIP });
+    expect(res.status).toBe(403);
+    expect(tables.salons!.find((s) => s.id === SALON_B)!.settingsJson).toEqual(SETTINGS_BEFORE);
   });
 });

@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
-import { eq, and, avg, asc, inArray, count, sql } from "drizzle-orm";
+import { eq, and, avg, asc, inArray, count, sql, type SQL } from "drizzle-orm";
 import { parseBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
@@ -8,6 +8,7 @@ import { isDemoSalon } from "@/lib/demo-salon";
 import { isConsentRegistryOn, isDepositEnabled, isModuleFrozen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
+import { parseSalonNip, SALON_NIP_KEY } from "@/lib/salon-nip";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
 import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
@@ -23,6 +24,23 @@ import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
 export const revalidate = 30;
 
 const INVALID_SALON_ID_BODY = { success: false, error: "Invalid salon id" } as const;
+
+/**
+ * Wyrażenie zapisu jednego tekstowego klucza `settingsJson` (value null = usunięcie klucza).
+ * `prev` = wyrażenie poprzedniego klucza w tym samym zapisie (null: od wartości w bazie),
+ * więc kilka kluczy idzie jednym UPDATE, a inne klucze ustawień zostają nietknięte.
+ * Klucz i wartość są parametrami zapytania.
+ */
+function settingsKeyExpr(prev: SQL | null, key: string, value: string | null): SQL {
+  if (prev === null) {
+    return value === null
+      ? sql`coalesce(${salons.settingsJson}, '{}'::jsonb) - ${key}::text`
+      : sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), ARRAY[${key}::text], to_jsonb(${value}::text))`;
+  }
+  return value === null
+    ? sql`(${prev}) - ${key}::text`
+    : sql`jsonb_set(${prev}, ARRAY[${key}::text], to_jsonb(${value}::text))`;
+}
 
 /**
  * Odczyt katalogu salonu wołany przy chybieniu cache. Wszystkie zapytania w
@@ -402,14 +420,16 @@ export async function PUT(
     // privacyNoticeUrl (jak trasy pozostałych ustawień salonu): inne klucze
     // settingsJson zostają, a równoległy zapis innego klucza nie jest
     // nadpisywany starą kopią. Klucz i adres idą jako parametry zapytania.
+    // NIP salonu (dane sprzedawcy bonów) tak samo: osobny klucz `nip`, null = usunięcie.
+    // Oba klucze w jednym zapisie: drugie wyrażenie działa na wyniku pierwszego.
     const hasNoticeUrl = Object.hasOwn(data, "privacyNoticeUrl");
     const noticeUrl = hasNoticeUrl ? parseSalonPrivacyNoticeUrl(data.privacyNoticeUrl) : null;
-    if (hasNoticeUrl) {
-      set.settingsJson =
-        noticeUrl === null
-          ? sql`coalesce(${salons.settingsJson}, '{}'::jsonb) - ${SALON_PRIVACY_NOTICE_KEY}::text`
-          : sql`jsonb_set(coalesce(${salons.settingsJson}, '{}'::jsonb), ARRAY[${SALON_PRIVACY_NOTICE_KEY}::text], to_jsonb(${noticeUrl}::text))`;
-    }
+    const hasNip = Object.hasOwn(data, "nip");
+    const nip = hasNip ? parseSalonNip(data.nip) : null;
+    let settingsExpr: SQL | null = null;
+    if (hasNoticeUrl) settingsExpr = settingsKeyExpr(settingsExpr, SALON_PRIVACY_NOTICE_KEY, noticeUrl);
+    if (hasNip) settingsExpr = settingsKeyExpr(settingsExpr, SALON_NIP_KEY, nip);
+    if (settingsExpr) set.settingsJson = settingsExpr;
 
     // Własność zweryfikowana wyżej — update przez forSalon (tabela salons nie ma
     // kolumny salonId, więc raw() z jawnym eq(salons.id, salonId); RLS tenant_self
@@ -434,6 +454,8 @@ export async function PUT(
         industryType: updated!.industryType,
         // Tylko gdy wołający zmieniał adres: wartość po normalizacji (jak zapisana).
         ...(hasNoticeUrl ? { privacyNoticeUrl: noticeUrl } : {}),
+        // Tylko gdy wołający zmieniał NIP: 10 cyfr jak zapisane albo null.
+        ...(hasNip ? { nip } : {}),
       },
     });
   } catch (error) {

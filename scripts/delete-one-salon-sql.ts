@@ -168,6 +168,11 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   // Źródło rejestracji i zdarzenia pomiaru kreatora: bez danych osób, znikają z salonem.
   salon_signup_sources: del(inSalon),
   onboarding_events: del(inSalon),
+  // Bony podarunkowe salonu (0030): oferta, sprzedane bony i ich wykorzystania. Zobowiązanie salonu
+  // wobec kupujących trwa poza MyHelper; przed usunięciem salon pobiera eksport rejestru (runbook).
+  voucher_redemptions: del(inSalon),
+  vouchers: del(inSalon),
+  voucher_definitions: del(inSalon),
   deposit_payments: del(inSalon),
   scheduled_posts: del(inSalon),
   // Paragony fiskalne: żadna ścieżka aplikacji ich nie zapisuje, a wiersz wymaga wizyty
@@ -323,6 +328,10 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "appointment_materials",
   "product_usage",
   "treatment_history",
+  // Bony (0030): wykorzystanie → bon → definicja, przed wizytami i usługami, na które wskazują.
+  "voucher_redemptions",
+  "vouchers",
+  "voucher_definitions",
   "appointment_access_tokens",
   "deposit_status_events",
   "deposit_payments",

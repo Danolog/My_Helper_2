@@ -1575,6 +1575,174 @@ export const onboardingEvents = pgTable(
   ]
 );
 
+/**
+ * Bony podarunkowe salonu (migracja 0030, PR bony 1a: model danych bez sprzedaży).
+ *
+ * Stroną sprzedaży bonu jest salon, MyHelper prowadzi tylko rejestr (ocena prawna, sekcja 3.2
+ * dokumentu „Społeczność — prawo”). Kwoty w groszach (integer), ceny bonów netto + stawka VAT;
+ * kwotę brutto liczy `src/lib/vouchers/money.ts`.
+ *
+ * `voucher_definitions` — oferta bonów salonu (co salon sprzedaje): bon na kwotę albo na usługę,
+ * kwota netto, stawka VAT, ważność w miesiącach (co najmniej 12, warunek prawny), aktywna.
+ * Definicji się nie usuwa (wyłączenie = is_active false): rola aplikacji bez DELETE.
+ * `service_id` tylko przy bonie na usługę; usunięcie usługi zeruje pole (definicja zostaje
+ * jako wpis historii, a panel pokazuje ją jako bez usługi).
+ *
+ * `vouchers` — sprzedany (zamówiony) bon. Kod bonu NIGDY jawnie: tylko skrót SHA-256
+ * (`code_hash`, base64url, 43 znaki; `src/lib/vouchers/code.ts`). Przy bonie zapisane są
+ * stawka VAT i rodzaj bonu pod VAT z chwili sprzedaży (`vat_rate`, `vat_kind`), kwota netto,
+ * wartość początkowa i saldo brutto (CHECK 0 <= saldo <= wartość początkowa), dane kupującej,
+ * imię obdarowanej, dedykacja, stan i znaczniki czasu (zamówienie, oznaczenie wpłaty z autorem,
+ * ważność). Rola aplikacji: SELECT, INSERT i UPDATE tylko kolumn stanu, salda, oznaczenia wpłaty
+ * i ważności; bez DELETE.
+ *
+ * `voucher_redemptions` — wykorzystania bonu (bon, wizyta opcjonalnie, kwota, kto, kiedy).
+ * Tylko do dopisywania (SELECT, INSERT). Klucz obcy (voucher_id, salon_id) → vouchers (id, salon_id):
+ * wykorzystanie zawsze w salonie bonu. W 1a tylko schemat, bez logiki.
+ *
+ * RLS salonu (tenant_isolation), uprawnienia roli aplikacji i komentarze tabel są w migracji 0029
+ * (Drizzle ich nie wyraża). Retencja: razem z salonem (ON DELETE CASCADE + procedura usuwania
+ * salonu, `scripts/delete-one-salon-sql.ts`). Dozwolone wartości kolumn tekstowych (rodzaj, stawka,
+ * rodzaj pod VAT, stan) i granice liczb: `src/lib/vouchers/constants.ts` (te same co w CHECK-ach).
+ */
+export const voucherDefinitions = pgTable(
+  "voucher_definitions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    netAmountGr: integer("net_amount_gr").notNull(),
+    vatRate: text("vat_rate").notNull(),
+    validityMonths: integer("validity_months").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("voucher_definitions_salon_idx").on(table.salonId),
+    index("voucher_definitions_service_idx").on(table.serviceId).where(sql`${table.serviceId} IS NOT NULL`),
+    check("voucher_definitions_kind_valid", sql`${table.kind} IN ('amount', 'service')`),
+    // Usługa tylko przy bonie na usługę (przy bonie na usługę może zniknąć z usunięciem usługi).
+    check("voucher_definitions_service_by_kind", sql`${table.kind} = 'service' OR ${table.serviceId} IS NULL`),
+    check("voucher_definitions_name_length", sql`length(${table.name}) BETWEEN 1 AND 80`),
+    // Od 1 grosza do 100 000 zł netto.
+    check("voucher_definitions_net_amount_range", sql`${table.netAmountGr} BETWEEN 1 AND 10000000`),
+    check("voucher_definitions_vat_rate_valid", sql`${table.vatRate} IN ('23', '8', '5', '0', 'zw')`),
+    // Co najmniej 12 miesięcy (warunek prawny), najwyżej 5 lat.
+    check("voucher_definitions_validity_range", sql`${table.validityMonths} BETWEEN 12 AND 60`),
+    check("voucher_definitions_created_by_nonempty", sql`length(${table.createdBy}) > 0`),
+  ]
+);
+
+export const vouchers = pgTable(
+  "vouchers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    definitionId: uuid("definition_id").references(() => voucherDefinitions.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
+    // Nazwa bonu z chwili sprzedaży (na PDF i w rejestrze), niezależna od późniejszej edycji definicji.
+    title: text("title").notNull(),
+    codeHash: text("code_hash").notNull(),
+    vatKind: text("vat_kind").notNull(),
+    vatRate: text("vat_rate").notNull(),
+    netValueGr: integer("net_value_gr").notNull(),
+    initialValueGr: integer("initial_value_gr").notNull(),
+    balanceGr: integer("balance_gr").notNull(),
+    buyerName: text("buyer_name").notNull(),
+    buyerEmail: text("buyer_email").notNull(),
+    recipientName: text("recipient_name"),
+    dedication: text("dedication"),
+    status: text("status").default("pending_payment").notNull(),
+    orderedAt: timestamp("ordered_at", { withTimezone: true }).defaultNow().notNull(),
+    paymentMarkedAt: timestamp("payment_marked_at", { withTimezone: true }),
+    paymentMarkedBy: text("payment_marked_by"),
+    validUntil: timestamp("valid_until", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("vouchers_code_hash_uq").on(table.codeHash),
+    // Cel klucza obcego (voucher_id, salon_id) z voucher_redemptions.
+    unique("vouchers_id_salon_uq").on(table.id, table.salonId),
+    index("vouchers_salon_status_idx").on(table.salonId, table.status),
+    index("vouchers_salon_ordered_idx").on(table.salonId, table.orderedAt),
+    index("vouchers_definition_idx").on(table.definitionId).where(sql`${table.definitionId} IS NOT NULL`),
+    index("vouchers_service_idx").on(table.serviceId).where(sql`${table.serviceId} IS NOT NULL`),
+    check("vouchers_kind_valid", sql`${table.kind} IN ('amount', 'service')`),
+    check("vouchers_service_by_kind", sql`${table.kind} = 'service' OR ${table.serviceId} IS NULL`),
+    check("vouchers_title_length", sql`length(${table.title}) BETWEEN 1 AND 80`),
+    // Skrót SHA-256 w base64url (43 znaki), jak skróty tokenów w client_consents.
+    check("vouchers_code_hash_format", sql`${table.codeHash} ~ '^[A-Za-z0-9_-]{43}$'`),
+    check("vouchers_vat_kind_valid", sql`${table.vatKind} IN ('single_purpose', 'multi_purpose')`),
+    check("vouchers_vat_rate_valid", sql`${table.vatRate} IN ('23', '8', '5', '0', 'zw')`),
+    check("vouchers_net_value_range", sql`${table.netValueGr} BETWEEN 1 AND 10000000`),
+    check("vouchers_initial_value_range", sql`${table.initialValueGr} >= ${table.netValueGr} AND ${table.initialValueGr} <= 20000000`),
+    // Saldo nigdy ujemne i nigdy większe niż wartość początkowa.
+    check("vouchers_balance_range", sql`${table.balanceGr} >= 0 AND ${table.balanceGr} <= ${table.initialValueGr}`),
+    check("vouchers_buyer_name_length", sql`length(${table.buyerName}) BETWEEN 1 AND 120`),
+    check("vouchers_buyer_email_length", sql`length(${table.buyerEmail}) BETWEEN 3 AND 254`),
+    // Obdarowana: tylko imię (ocena prawna, dane obdarowanej).
+    check("vouchers_recipient_name_length", sql`${table.recipientName} IS NULL OR length(${table.recipientName}) BETWEEN 1 AND 60`),
+    check("vouchers_dedication_length", sql`${table.dedication} IS NULL OR length(${table.dedication}) BETWEEN 1 AND 300`),
+    check(
+      "vouchers_status_valid",
+      sql`${table.status} IN ('pending_payment', 'active', 'used', 'expired', 'cancelled')`
+    ),
+    // Oznaczenie wpłaty: czas i konto wyłącznie razem; konto niepuste.
+    check(
+      "vouchers_payment_mark_pair",
+      sql`(${table.paymentMarkedAt} IS NULL) = (${table.paymentMarkedBy} IS NULL) AND (${table.paymentMarkedBy} IS NULL OR length(${table.paymentMarkedBy}) > 0)`
+    ),
+    // Bon trafia do kupującej dopiero po oznaczeniu wpłaty: aktywny, wykorzystany i przeterminowany
+    // mają oznaczenie i datę ważności.
+    check(
+      "vouchers_paid_states",
+      sql`${table.status} NOT IN ('active', 'used', 'expired') OR (${table.paymentMarkedAt} IS NOT NULL AND ${table.validUntil} IS NOT NULL)`
+    ),
+    check(
+      "vouchers_valid_until_after_payment",
+      sql`${table.validUntil} IS NULL OR ${table.paymentMarkedAt} IS NULL OR ${table.validUntil} > ${table.paymentMarkedAt}`
+    ),
+  ]
+);
+
+export const voucherRedemptions = pgTable(
+  "voucher_redemptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    voucherId: uuid("voucher_id").notNull(),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    amountGr: integer("amount_gr").notNull(),
+    redeemedBy: text("redeemed_by").notNull(),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "voucher_redemptions_voucher_salon_fk",
+      columns: [table.voucherId, table.salonId],
+      foreignColumns: [vouchers.id, vouchers.salonId],
+    }).onDelete("cascade"),
+    index("voucher_redemptions_voucher_idx").on(table.voucherId),
+    index("voucher_redemptions_salon_redeemed_idx").on(table.salonId, table.redeemedAt),
+    index("voucher_redemptions_appointment_idx").on(table.appointmentId).where(sql`${table.appointmentId} IS NOT NULL`),
+    check("voucher_redemptions_amount_range", sql`${table.amountGr} BETWEEN 1 AND 20000000`),
+    check("voucher_redemptions_redeemed_by_nonempty", sql`length(${table.redeemedBy}) > 0`),
+  ]
+);
+
 // Favorite salons - client's favorite salons
 export const favoriteSalons = pgTable(
   "favorite_salons",

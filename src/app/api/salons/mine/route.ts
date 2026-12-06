@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 // ADR-001: ścieżka user-scoped (nie salon-scoped) — świadomie surowe db
 import { db } from "@/lib/db";
@@ -39,15 +39,19 @@ export async function GET() {
             slug: salons.slug,
             // Data założenia: kafelek „Przeprowadzka” na „Dziś” (14 dni od założenia).
             createdAt: salons.createdAt,
+            // NIP salonu (`settingsJson.nip`, dane sprzedawcy bonów): do edycji w Dane salonu.
+            nip: sql<string | null>`${salons.settingsJson}->>'nip'`,
           })
           .from(salons)
           .where(eq(salons.id, ctx.salonId))
           .limit(1)
       : [];
 
+    // NIP edytuje tylko właścicielka (Ustawienia → Dane salonu); personel dostaje kształt bez niego.
+    const { nip, ...publicFields } = salon ?? { nip: null };
     return NextResponse.json({
       success: true,
-      salon: salon ?? null,
+      salon: salon ? (ctx?.role === "owner" ? { ...publicFields, nip } : publicFields) : null,
     });
   } catch (error) {
     logger.error("[Salons Mine API] Error", { error: error });

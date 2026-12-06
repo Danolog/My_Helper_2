@@ -28,6 +28,7 @@ import {
   SALON_NAME_MAX_LENGTH,
   isValidSalonName,
 } from "@/lib/salon-name";
+import { SALON_NIP_INPUT_MAX_LENGTH, SALON_NIP_INVALID_MESSAGE, parseSalonNip } from "@/lib/salon-nip";
 
 interface SalonData {
   id: string;
@@ -36,6 +37,7 @@ interface SalonData {
   email: string | null;
   address: string | null;
   industryType: string | null;
+  nip?: string | null;
 }
 
 const INDUSTRY_TYPES = [
@@ -71,6 +73,7 @@ export default function SalonSettingsPage() {
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [industryType, setIndustryType] = useState("");
+  const [nip, setNip] = useState("");
   const [noticeLoad, setNoticeLoad] = useState<NoticeLoadState>("loading");
   // Adres zapisany w salonie — zapis wysyła pole tylko, gdy wpisany się różni.
   const [savedNoticeUrl, setSavedNoticeUrl] = useState("");
@@ -88,6 +91,7 @@ export default function SalonSettingsPage() {
           setEmail(data.salon.email || "");
           setAddress(data.salon.address || "");
           setIndustryType(data.salon.industryType || "");
+          setNip(data.salon.nip || "");
         }
       } catch {
         toast.error("Nie można załadować danych salonu");
@@ -129,6 +133,11 @@ export default function SalonSettingsPage() {
       toast.error(SALON_NAME_INVALID_MESSAGE);
       return;
     }
+    const trimmedNip = nip.trim();
+    if (trimmedNip !== "" && parseSalonNip(trimmedNip) === null) {
+      toast.error(SALON_NIP_INVALID_MESSAGE);
+      return;
+    }
     const trimmedNoticeUrl = noticeUrl.trim();
     const noticeChanged = noticeLoad === "ready" && trimmedNoticeUrl !== savedNoticeUrl;
     if (noticeChanged && trimmedNoticeUrl !== "" && parseSalonPrivacyNoticeUrl(trimmedNoticeUrl) === null) {
@@ -147,6 +156,7 @@ export default function SalonSettingsPage() {
           email: email.trim() || null,
           address: address.trim() || null,
           industryType: industryType || null,
+          nip: trimmedNip || null,
           ...(noticeChanged ? { privacyNoticeUrl: trimmedNoticeUrl || null } : {}),
         }),
       });
@@ -154,6 +164,8 @@ export default function SalonSettingsPage() {
       if (data.success) {
         toast.success("Dane salonu zapisane!");
         setSalon(data.data);
+        // Serwer zwraca NIP jako 10 cyfr (bez kresek i „PL”).
+        setNip(data.data?.nip ?? "");
         if (noticeChanged) {
           // Serwer zwraca adres po normalizacji (np. z ukośnikiem na końcu).
           const storedUrl: string = data.data?.privacyNoticeUrl ?? "";
@@ -162,7 +174,7 @@ export default function SalonSettingsPage() {
         }
       } else {
         toast.error(
-          data.details?.name ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
+          data.details?.name ?? data.details?.nip ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
         );
       }
     } catch {
@@ -263,6 +275,22 @@ export default function SalonSettingsPage() {
               placeholder="np. ul. Kwiatowa 15, 00-001 Warszawa"
               maxLength={200}
             />
+          </div>
+
+          <div>
+            <Label htmlFor="salon-nip">NIP</Label>
+            <Input
+              id="salon-nip"
+              inputMode="numeric"
+              value={nip}
+              onChange={(e) => setNip(e.target.value)}
+              placeholder="np. 123-456-32-18"
+              maxLength={SALON_NIP_INPUT_MAX_LENGTH}
+              aria-describedby="salon-nip-help"
+            />
+            <p id="salon-nip-help" className="mt-1 text-sm text-muted-foreground">
+              Potrzebny do bonów podarunkowych: salon jest ich sprzedawcą, a NIP trafia na bon.
+            </p>
           </div>
 
           <div>
