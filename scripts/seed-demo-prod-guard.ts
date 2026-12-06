@@ -266,6 +266,7 @@ const SALON_SCOPED_TABLES = [
   "voucher_definitions",
   "vouchers",
   "voucher_redemptions",
+  "voucher_events",
   "favorite_salons",
   "salon_subscriptions",
   "subscription_payments",

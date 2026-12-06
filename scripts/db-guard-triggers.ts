@@ -8,12 +8,19 @@
  * przepuszcza usunięcie w transakcji obu bloków (`mh.cleanup_tx` /
  * `mh.delete_salon_tx` = 'on') i kaskadę z salonu.
  *
+ * vouchers i voucher_events (migracja 0031): `vouchers_guard` (INSERT i UPDATE: nowy bon tylko
+ * oczekujący, oznaczenie wpłaty raz, ważność tylko na później, przejścia stanów, korekta rodzaju
+ * pod VAT ze zdarzeniem; DELETE nie dotyczy) i `voucher_events_guard` (zdarzenia tylko do
+ * dopisywania; DELETE przepuszcza jak przy client_consents).
+ *
  * Nowy wyzwalacz w bazie = wpis tutaj (inaczej oba bloki i seed demo odmówią) i odświeżenie
  * plików SQL w `infra/db/cleanup/`.
  */
 export const ALLOWED_GUARD_TRIGGERS: readonly string[] = [
   "public.client_consents.client_consents_guard_delete",
   "public.client_consents.client_consents_guard_update",
+  "public.voucher_events.voucher_events_guard",
+  "public.vouchers.vouchers_guard",
 ];
 
 /** Warunek SQL do kontroli wyzwalaczy (`ns`, `c`, `tg` jak w blokach). */

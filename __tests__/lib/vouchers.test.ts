@@ -78,20 +78,25 @@ describe("voucherVatKind", () => {
     expect(voucherVatKind({ kind: "service" })).toBe("single_purpose");
   });
 
-  it("bon na kwotę, wszystkie aktywne usługi z tą samą stawką: jednego przeznaczenia", () => {
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: ["23", "23", "23"] })).toBe("single_purpose");
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: ["zw"] })).toBe("single_purpose");
+  it("bon na kwotę, wszystkie aktywne usługi ze stawką równą stawce bonu: jednego przeznaczenia", () => {
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "23", activeServiceVatRates: ["23", "23", "23"] })).toBe("single_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "zw", activeServiceVatRates: ["zw"] })).toBe("single_purpose");
+  });
+
+  it("bon na kwotę, jednakowa stawka usług inna niż stawka bonu: różnego przeznaczenia", () => {
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "23", activeServiceVatRates: ["8", "8"] })).toBe("multi_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "0", activeServiceVatRates: ["zw"] })).toBe("multi_purpose");
   });
 
   it("bon na kwotę, różne stawki: różnego przeznaczenia", () => {
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: ["23", "8"] })).toBe("multi_purpose");
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: ["0", "zw"] })).toBe("multi_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "23", activeServiceVatRates: ["23", "8"] })).toBe("multi_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "0", activeServiceVatRates: ["0", "zw"] })).toBe("multi_purpose");
   });
 
   it("bon na kwotę, stawka którejś usługi nieznana albo brak usług: różnego przeznaczenia", () => {
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: ["23", null] })).toBe("multi_purpose");
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: [null] })).toBe("multi_purpose");
-    expect(voucherVatKind({ kind: "amount", activeServiceVatRates: [] })).toBe("multi_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "23", activeServiceVatRates: ["23", null] })).toBe("multi_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "23", activeServiceVatRates: [null] })).toBe("multi_purpose");
+    expect(voucherVatKind({ kind: "amount", voucherVatRate: "23", activeServiceVatRates: [] })).toBe("multi_purpose");
   });
 });
 

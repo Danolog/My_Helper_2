@@ -13,16 +13,20 @@
  *    skrót) → 42501, UPDATE salda i statusu → wolno; realizacje tylko do dopisywania;
  * 5. usunięcie salonu zabiera definicje, bony i realizacje kaskadą.
  *
+ * Od 0031 bon powstaje wyłącznie jako oczekujący na wpłatę (wyzwalacz `vouchers_guard`, MHV01),
+ * więc opłacony bon fixture buduje INSERT + UPDATE oznaczenia wpłaty z czasem transakcji
+ * (`insertPaid`). Gwarancje 0031 sprawdza `vouchers-guarantees.pg.test.ts`.
+ *
  * Mocki: logger. Baza, RLS i rola aplikacji — prawdziwe.
  * Dane: użytkownicy `it-bony-…`; reszta kaskadą z salonów w `afterAll`.
  * Uruchomienie: `INTEGRATION_POSTGRES_URL=<lokalna baza testowa> pnpm test:pg -- __tests__/pg/vouchers.pg.test.ts`.
  * Wymaga bazy po `pnpm db:migrate`.
  */
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { salons, user, voucherDefinitions, voucherRedemptions, vouchers } from "@/lib/schema";
-import { forSalon } from "@/lib/server/repository";
+import { forSalon, type DbTx } from "@/lib/server/repository";
 import { newVoucherCode } from "@/lib/vouchers/code";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
@@ -73,10 +77,24 @@ const voucher = (salonId: string, over: Partial<NewVoucher> = {}): NewVoucher =>
   balanceGr: 20000,
   buyerName: "Anna",
   buyerEmail: "kupujaca@example.invalid",
+  validityMonths: 12,
   ...over,
 });
+/** Opłacone stany w jednym INSERT (do przypadków, które baza ma odrzucić). */
 const paid = (salonId: string, over: Partial<NewVoucher> = {}): NewVoucher =>
   voucher(salonId, { status: "active", paymentMarkedAt: PAID_AT, paymentMarkedBy: OWNER_A, validUntil: VALID_UNTIL, ...over });
+
+type Writer = Pick<DbTx, "insert" | "update">;
+
+/** Opłacony bon: INSERT oczekującego + UPDATE oznaczenia wpłaty (jedyna droga od 0031); zwraca id. */
+async function insertPaid(q: Writer, salonId: string, over: Partial<NewVoucher> = {}, markedBy = OWNER_A): Promise<string> {
+  const [v] = await q.insert(vouchers).values(voucher(salonId, over)).returning({ id: vouchers.id });
+  await q
+    .update(vouchers)
+    .set({ status: "active", paymentMarkedAt: sql`now()`, paymentMarkedBy: markedBy, validUntil: sql`now() + interval '12 months'` })
+    .where(eq(vouchers.id, v!.id));
+  return v!.id;
+}
 
 /** Kod SQLSTATE błędu (Drizzle opakowuje błąd sterownika w `cause`); null = bez błędu. */
 async function sqlState(p: PromiseLike<unknown>): Promise<string | null> {
@@ -145,38 +163,49 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
     }
   });
 
-  it("2. bony: saldo w zakresie, skrót kodu, UNIQUE skrótu, stany opłacone (23514 / 23505)", async () => {
+  it("2. bony: saldo w zakresie, skrót kodu, UNIQUE skrótu, stany opłacone (23514 / 23505 / MHV01)", async () => {
     const db = h!.db;
     expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA)))).toBeNull();
-    expect(await sqlState(db.insert(vouchers).values(paid(ids.salonA)))).toBeNull();
-    // Brzegi salda: zero i cała wartość; bon wykorzystany.
-    expect(await sqlState(db.insert(vouchers).values(paid(ids.salonA, { balanceGr: 0, status: "used" })))).toBeNull();
+    expect(await sqlState(insertPaid(db, ids.salonA))).toBeNull();
+    // Brzegi ważności z definicji: 12 i 60 miesięcy.
+    expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, { validityMonths: 60 })))).toBeNull();
 
     const bad: Array<[string, Partial<NewVoucher>]> = [
-      ["saldo ujemne", { balanceGr: -1 }],
-      ["saldo ponad wartość początkową", { balanceGr: 20001 }],
       ["wartość początkowa poniżej netto", { initialValueGr: 16000, balanceGr: 16000 }],
       ["skrót za krótki", { codeHash: "a".repeat(42) }],
       ["skrót ze znakiem spoza base64url", { codeHash: `${"a".repeat(42)}+` }],
       ["kod jawny zamiast skrótu", { codeHash: "ABCD-EFGH-JKLM-NPQR" }],
       ["rodzaj VAT spoza listy", { vatKind: "mixed" }],
       ["stawka spoza listy", { vatRate: "7" }],
-      ["status spoza listy", { status: "paid" }],
-      ["aktywny bez oznaczenia wpłaty", { status: "active", validUntil: VALID_UNTIL }],
-      ["aktywny bez daty ważności", { status: "active", paymentMarkedAt: PAID_AT, paymentMarkedBy: OWNER_A }],
-      ["sam czas oznaczenia wpłaty", { paymentMarkedAt: PAID_AT }],
-      ["puste konto oznaczenia", { paymentMarkedAt: PAID_AT, paymentMarkedBy: "" }],
-      [
-        "ważność przed wpłatą",
-        { status: "active", paymentMarkedAt: PAID_AT, paymentMarkedBy: OWNER_A, validUntil: new Date("2026-12-01T00:00:00Z") },
-      ],
       ["pusta kupująca", { buyerName: "" }],
       ["imię obdarowanej 61 znaków", { recipientName: "x".repeat(61) }],
       ["dedykacja 301 znaków", { dedication: "x".repeat(301) }],
+      ["ważność 11 miesięcy", { validityMonths: 11 }],
+      ["ważność 61 miesięcy", { validityMonths: 61 }],
     ];
     for (const [name, over] of bad) {
       expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, over))), name).toBe("23514");
     }
+
+    // Od 0031 nowy bon tylko oczekujący, bez oznaczenia wpłaty i z pełnym saldem (wyzwalacz, MHV01).
+    const notPending: Array<[string, NewVoucher]> = [
+      ["opłacony w jednym INSERT", paid(ids.salonA)],
+      ["saldo ujemne", voucher(ids.salonA, { balanceGr: -1 })],
+      ["saldo niższe niż wartość początkowa", voucher(ids.salonA, { balanceGr: 100 })],
+      ["status spoza listy", voucher(ids.salonA, { status: "paid" })],
+      ["aktywny bez oznaczenia wpłaty", voucher(ids.salonA, { status: "active", validUntil: VALID_UNTIL })],
+      ["sam czas oznaczenia wpłaty", voucher(ids.salonA, { paymentMarkedAt: PAID_AT })],
+      ["sama data ważności", voucher(ids.salonA, { validUntil: VALID_UNTIL })],
+    ];
+    for (const [name, row] of notPending) {
+      expect(await sqlState(db.insert(vouchers).values(row)), name).toBe("MHV01");
+    }
+
+    // CHECK salda dalej działa przy zmianie (UPDATE rolą migracji, bez zmiany stanu).
+    const paidId = await insertPaid(db, ids.salonA);
+    expect(await sqlState(db.update(vouchers).set({ balanceGr: -1 }).where(eq(vouchers.id, paidId)))).toBe("23514");
+    expect(await sqlState(db.update(vouchers).set({ balanceGr: 20001 }).where(eq(vouchers.id, paidId)))).toBe("23514");
+    expect(await sqlState(db.update(vouchers).set({ balanceGr: 0, status: "used" }).where(eq(vouchers.id, paidId)))).toBeNull();
 
     const { codeHash } = newVoucherCode();
     expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, { codeHash })))).toBeNull();
@@ -186,7 +215,7 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
 
   it("3. realizacje: bon salonu A nie do zrealizowania w salonie B (23503); kwota > 0", async () => {
     const db = h!.db;
-    const [v] = await db.insert(vouchers).values(paid(ids.salonA)).returning({ id: vouchers.id });
+    const v = { id: await insertPaid(db, ids.salonA) };
     expect(
       await sqlState(db.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId: v!.id, amountGr: 5000, redeemedBy: OWNER_A }))
     ).toBeNull();
@@ -206,10 +235,8 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
       tx.insert(voucherDefinitions).values(definition(ids.salonA)).returning({ id: voucherDefinitions.id })
     );
     const defId = def!.id;
-    const [v] = await forSalon(ids.salonA).raw((tx) =>
-      tx.insert(vouchers).values(paid(ids.salonA, { definitionId: defId })).returning({ id: vouchers.id })
-    );
-    const voucherId = v!.id;
+    // Rola aplikacji: INSERT oczekującego + UPDATE oznaczenia wpłaty (kolumny z uprawnieniem).
+    const voucherId = await forSalon(ids.salonA).raw((tx) => insertPaid(tx, ids.salonA, { definitionId: defId }));
 
     // Wiersz innego salonu wstawiany w kontekście A → polityka RLS (42501).
     expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.insert(voucherDefinitions).values(definition(ids.salonB))))).toBe("42501");
@@ -282,10 +309,7 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
   it("5. usunięcie salonu zabiera definicje, bony i realizacje kaskadą", async () => {
     const db = h!.db;
     const [def] = await db.insert(voucherDefinitions).values(definition(ids.salonC, { createdBy: OWNER_C })).returning({ id: voucherDefinitions.id });
-    const [v] = await db
-      .insert(vouchers)
-      .values(paid(ids.salonC, { definitionId: def!.id, paymentMarkedBy: OWNER_C }))
-      .returning({ id: vouchers.id });
+    const v = { id: await insertPaid(db, ids.salonC, { definitionId: def!.id }, OWNER_C) };
     await db.insert(voucherRedemptions).values({ salonId: ids.salonC, voucherId: v!.id, amountGr: 100, redeemedBy: OWNER_C });
 
     await db.delete(salons).where(eq(salons.id, ids.salonC));
@@ -298,7 +322,7 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
   it("6. usunięcie definicji (rola migracji) zostawia sprzedany bon z definition_id = null", async () => {
     const db = h!.db;
     const [def] = await db.insert(voucherDefinitions).values(definition(ids.salonA)).returning({ id: voucherDefinitions.id });
-    const [v] = await db.insert(vouchers).values(paid(ids.salonA, { definitionId: def!.id })).returning({ id: vouchers.id });
+    const v = { id: await insertPaid(db, ids.salonA, { definitionId: def!.id }) };
     await db.delete(voucherDefinitions).where(eq(voucherDefinitions.id, def!.id));
     const [after] = await db.select({ definitionId: vouchers.definitionId, title: vouchers.title }).from(vouchers).where(eq(vouchers.id, v!.id));
     expect(after).toEqual({ definitionId: null, title: "Bon 200 zł" });
