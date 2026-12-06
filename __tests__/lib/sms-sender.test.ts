@@ -97,7 +97,7 @@ describe("validateSmsSender: lista zakazana", () => {
 
   it.each([
     "Beauty Plus", "Studio Plus", "Beauty Nest", "Hair Play", "Kas Nails", "Us Nails", "Orange Hair",
-    "Velo Nails", "Virgin Hair", "Bos Hair", "Credit Spa", "Salon Plus", "Play Brow", "Plus Med",
+    "Velo Nails", "Virgin Hair", "Bos Hair", "Credit Spa", "Salon Plus", "Play Brow",
     "P1us Nails",
   ])("%j → dozwolony (słowo-marka obok słowa salonowego)", (sender) => {
     expect(isForbiddenSmsSender(sender)).toBe(false);
@@ -107,6 +107,8 @@ describe("validateSmsSender: lista zakazana", () => {
   it.each([
     "Plus", "Orange Pl", "Play Gsm", "Plus Gsm", "Orange 24", "Virgin Mob", "Credit Ewa", "Kas Ewa",
     "Us Ewa", "Nest Bank", "Velo Ewa", "Bos Ewa", "Ewa Plus", "Pl4y Gsm", "0range Pl", "Plus Nailss",
+    // „med” i „clinic” nie są słowami salonowymi (podszycie pod placówkę medyczną)
+    "Plus Med", "Credit Med", "Play Clinic",
   ])("%j → forbidden (słowo-marka bez słowa salonowego)", (sender) => {
     expect(isForbiddenSmsSender(sender)).toBe(true);
     expect(validateSmsSender(sender)).toEqual({ ok: false, reason: "forbidden" });
@@ -121,6 +123,30 @@ describe("validateSmsSender: lista zakazana", () => {
     "%j → dozwolony (słowo-marka tylko jako fragment innego słowa)",
     (sender) => {
       expect(isForbiddenSmsSender(sender)).toBe(false);
+    }
+  );
+
+  it.each([
+    // operatorzy sklejeni z cyframi albo końcówką
+    "OrangePl", "PlusGsm", "Play24", "Plus24", "Orange24", "VirginMob",
+    // kurierzy, banki, urzędy sklejeni z cyframi albo słowem zakazanym
+    "DHL24", "UPS24", "DHLPaczka", "PKO24", "IPKO24", "PKOInfo", "ZUSInfo", "DPDInfo", "NFZ24", "InfoZUS",
+    "USInfo", "KasInfo",
+  ])("%j → forbidden (słowo z listy sklejone z cyframi, końcówką albo słowem z listy)", (sender) => {
+    expect(isForbiddenSmsSender(sender)).toBe(true);
+    expect(validateSmsSender(sender)).toEqual({ ok: false, reason: "forbidden" });
+  });
+
+  it.each(["PayPaI", "AIior", "BIik", "OIx"])("%j → forbidden (wielkie I zamiast l)", (sender) => {
+    expect(isForbiddenSmsSender(sender)).toBe(true);
+    expect(validateSmsSender(sender)).toEqual({ ok: false, reason: "forbidden" });
+  });
+
+  it.each(["Zusia", "Kasia", "Usmiech", "Ingrid", "Playa", "Orangeria", "Lipko", "Ida Nails", "Iza Hair"])(
+    "%j → dozwolony (sklejenie z listą, wielkie I)",
+    (sender) => {
+      expect(isForbiddenSmsSender(sender)).toBe(false);
+      expect(validateSmsSender(sender)).toEqual({ ok: true });
     }
   );
 

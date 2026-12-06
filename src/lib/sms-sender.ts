@@ -72,8 +72,17 @@ const FORBIDDEN_WORDS: readonly string[] = [
  */
 export const SMS_SENDER_SALON_WORDS: readonly string[] = [
   "nails", "nail", "hair", "beauty", "studio", "salon", "spa", "barber", "brow", "lash",
-  "makeup", "skin", "gabinet", "kosmetyka", "fryzjer", "clinic", "med",
+  "makeup", "skin", "gabinet", "kosmetyka", "fryzjer",
 ];
+
+/**
+ * Końcówki doklejane do nazwy operatora albo instytucji („OrangePl”,
+ * „PlusGsm”, „VirginMob”). Zakazane tylko w sklejeniu ze słowem z list
+ * zakazanych, samodzielnie dozwolone.
+ */
+const OPERATOR_SUFFIXES: readonly string[] = ["pl", "gsm", "mob", "mobile", "net", "polska", "sms"];
+
+const DIGITS_ONLY = /^[0-9]+$/;
 
 /** Fragment zakazany i miejsca, w których marka sama dzieli się na słowa. */
 type ForbiddenFragment = { text: string; splits: ReadonlySet<number> };
@@ -110,10 +119,14 @@ const FORBIDDEN_FRAGMENTS: readonly ForbiddenFragment[] = [
   return { text: parts.join(""), splits };
 });
 
-/** Cyfry zapisywane zamiast liter (np. „P0LICJA”, „B4NK”) — dwa warianty jedynki. */
+/**
+ * Cyfry i wielkie I zapisywane zamiast liter (np. „P0LICJA”, „B4NK”,
+ * „PayPaI”) — dwa warianty jedynki; w drugim także wielkie I czytane jak l
+ * (w wielu fontach na telefonach wyglądają tak samo).
+ */
 const DIGIT_AS_LETTER: ReadonlyArray<Record<string, string>> = [
   { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" },
-  { "0": "o", "1": "l", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" },
+  { "0": "o", "1": "l", "I": "l", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b" },
 ];
 
 const POLISH_LETTERS = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
@@ -133,14 +146,42 @@ export type SmsSenderRejection =
 export type SmsSenderValidation = { ok: true } | { ok: false; reason: SmsSenderRejection };
 
 /**
- * Warianty słowa do porównania z listami: małe litery i cyfry czytane jak
- * litery. Stała kolejność i liczba wariantów (bez usuwania powtórzeń), żeby
- * warianty kolejnych słów dało się skleić pozycja po pozycji.
+ * Warianty słowa do porównania z listami: małe litery i cyfry (oraz wielkie
+ * I) czytane jak litery. Mapowanie na oryginalnej wielkości liter, przed
+ * zamianą na małe. Stała kolejność i liczba wariantów (bez usuwania
+ * powtórzeń), żeby warianty kolejnych słów dało się skleić pozycja po pozycji.
  */
 function variants(word: string): string[] {
   const lower = word.toLowerCase();
-  const mapped = DIGIT_AS_LETTER.map((map) => [...lower].map((c) => map[c] ?? c).join(""));
+  const mapped = DIGIT_AS_LETTER.map((map) => [...word].map((c) => map[c] ?? c).join("").toLowerCase());
   return [lower, ...mapped];
+}
+
+/**
+ * Wynik podziału słowa na dwie części A+B, z których jedna jest z list
+ * zakazanych, a druga to cyfry, słowo z list zakazanych albo końcówka
+ * operatora („DHL24”, „PKOInfo”, „OrangePl”, „USInfo”):
+ * - "forbidden" — jedna część z `FORBIDDEN_WORDS` albo obie ze słów-marek
+ *   i `FORBIDDEN_WORDS` (zakaz bezwzględny);
+ * - "brand" — część ze słów-marek z cyframi, słowem-marką albo końcówką
+ *   (zakaz zdejmuje słowo salonowe, jak dla samego słowa-marki);
+ * - null — brak takiego podziału („Zusia”, „Kasia”, „Lipko”).
+ */
+function gluedMatch(word: string): "forbidden" | "brand" | null {
+  let result: "brand" | null = null;
+  for (let k = 1; k < word.length; k++) {
+    const parts = [word.slice(0, k), word.slice(k)];
+    for (const [listed, other] of [parts, [parts[1]!, parts[0]!]]) {
+      const isForbidden = FORBIDDEN_WORDS.includes(listed!);
+      if (!isForbidden && !BRAND_WORDS.includes(listed!)) continue;
+      const otherIsListed = FORBIDDEN_WORDS.includes(other!) || BRAND_WORDS.includes(other!);
+      const otherFits = otherIsListed || DIGITS_ONLY.test(other!) || OPERATOR_SUFFIXES.includes(other!);
+      if (!otherFits) continue;
+      if (isForbidden || FORBIDDEN_WORDS.includes(other!)) return "forbidden";
+      result = "brand";
+    }
+  }
+  return result;
 }
 
 /**
@@ -171,6 +212,10 @@ export function isForbiddenSmsSender(sender: string): boolean {
 
   const hasSalonWord = wordVariants.flat().some((w) => SMS_SENDER_SALON_WORDS.includes(w));
   if (!hasSalonWord && wordVariants.flat().some((w) => BRAND_WORDS.includes(w))) return true;
+
+  const glued = [...wordVariants.flat(), ...joinedVariants].map(gluedMatch);
+  if (glued.includes("forbidden")) return true;
+  if (!hasSalonWord && glued.includes("brand")) return true;
 
   // Wariant ma długość słowa (cyfra zastępuje jedną literę), więc granice są wspólne dla wariantów.
   const bounds = new Set<number>([0]);
