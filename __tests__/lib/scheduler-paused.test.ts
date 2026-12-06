@@ -170,7 +170,7 @@ const nameOf = (c: string[]) => {
 };
 
 describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
-  it("tabela: 7 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
+  it("tabela: 8 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
     expect(TABLE.map((j) => j.name).sort()).toEqual(
       [
         "mh-cleanup-expired-auth",
@@ -179,6 +179,7 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
         "mh-push-reminders",
         "mh-push-reminders-24h",
         "mh-sms-balance",
+        "mh-sms-deletions",
         "mh-sms-reminders",
       ],
     );
@@ -187,6 +188,13 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
       name: "mh-sms-balance",
       path: "/api/cron/sms-balance",
       schedule: "23 * * * *",
+      state: "PAUSED",
+    });
+    // Retencja SMS-ów i liczby kolejki usunięć u dostawcy: raz dziennie wieczorem, PAUSED do świadomego włączenia.
+    expect(TABLE.find((j) => j.name === "mh-sms-deletions")).toEqual({
+      name: "mh-sms-deletions",
+      path: "/api/cron/sms-deletions",
+      schedule: "37 18 * * *",
       state: "PAUSED",
     });
     // Czyszczenie wygasłych sesji: raz na dobę w nocy, wznawialne.

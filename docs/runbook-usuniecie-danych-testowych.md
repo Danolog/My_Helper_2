@@ -24,7 +24,8 @@ w repo nie ma żadnego adresu konta testowego.
 - **Dopisuje:** SMS-y salonów testowych wysłane przez dostawcę trafiają do kolejki usunięć
   u dostawcy (`sms_provider_deletions`, identyfikator wiadomości bez numeru i treści) przed
   usunięciem; liczba w `cleanup_summary.kolejka_sms_dostawcy`. Prośba do dostawcy raz
-  w miesiącu: docs/runbook-krok-d.md, sekcja 10e.
+  na 4 tygodnie: docs/runbook-krok-d.md, sekcja 10e. Blok z tym dopisaniem uruchamia wyłącznie
+  Darek jako właściciel tabel (`myhelper_svc`, krok 4); sesja główna i agenci go nie uruchamiają.
 - **Skutek uboczny:** znika też konto, którym właściciel logował się do panelu administratora
   (`/admin`). Uprawnienie administratora wynika z listy adresów `ADMIN_EMAILS`, a nie z konta,
   więc po usunięciu wystarczy założyć konto na ten sam adres. Lista `BETA_ALLOWED_OWNER_EMAILS`

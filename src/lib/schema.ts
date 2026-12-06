@@ -932,7 +932,7 @@ export const smsProviderDeletions = pgTable(
   },
   (table) => [
     uniqueIndex("sms_provider_deletions_notification_id_uidx").on(table.notificationId),
-    // Comiesięczna prośba i alarm 45 dni: tylko wiersze bez złożonej prośby.
+    // Prośba co 4 tygodnie i alarm 31 dni: tylko wiersze bez złożonej prośby.
     index("sms_provider_deletions_pending_idx").on(table.queuedAt).where(sql`${table.requestedAt} IS NULL`),
     check("sms_provider_deletions_provider_valid", sql`${table.provider} IN ('justsend', 'smsapi')`),
     check(

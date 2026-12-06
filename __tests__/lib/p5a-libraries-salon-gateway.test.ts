@@ -115,7 +115,8 @@ describe("sms.ts: zapis notyfikacji przez forSalon(salonId wiadomości)", () => 
     gateway.fail = true;
     const r = await sendSms({ to: "+48512345678", message: "treść", salonId: SALON_A });
     expect(r.success).toBe(false);
-    expect(gateway.salonIds).toEqual([SALON_A, SALON_A]); // 'sent', potem best-effort 'failed'
+    // 'sent', potem best-effort 'failed', potem 'failed' bez klienta (SMS już wyszedł)
+    expect(gateway.salonIds).toEqual([SALON_A, SALON_A, SALON_A]);
   });
 });
 

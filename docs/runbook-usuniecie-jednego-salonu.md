@@ -85,7 +85,9 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
   salonu wysłane przez dostawcę (identyfikator wiadomości albo pusty, gdy dostawca go nie podał;
   bez numeru i treści), po blokadzie tabel i przed liczeniem stanu „przed”, a potem jej nie
   zmienia. Liczba dopisanych wierszy: `delete_salon_summary.kolejka_sms_dostawcy`. Prośba
-  do dostawcy raz w miesiącu: docs/runbook-krok-d.md, sekcja 10e.
+  do dostawcy co 4 tygodnie: docs/runbook-krok-d.md, sekcja 10e. Blok z tym dopisaniem uruchamia
+  wyłącznie Darek jako właściciel tabel (`myhelper_svc`, krok 6); sesja główna i agenci go nie
+  uruchamiają.
 - Zgody klientek portalu i konta klientek portalu: znikają tylko ich dane **w tym salonie**
   (wizyty, karta klienta, zgoda marketingowa tego salonu, ulubiony salon).
 
