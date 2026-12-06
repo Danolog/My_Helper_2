@@ -18,7 +18,7 @@ import {
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
-import { PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
+import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 // Pełne listy funkcji pochodzą z src/lib/plan-features.ts (featuresFor) — tu
@@ -39,9 +39,9 @@ const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponow
 interface DlaSalonowPricingProps {
   /**
    * Czy wyłącznik `AI_IN_PLAN` jest otwarty (`isAIInPlanOpen()` ze strony
-   * serwerowej, odczyt przy każdym żądaniu). Przy zamkniętym karta planu, który
-   * rozszerza Basic (jego dodatki to funkcje AI), mówi, że funkcje AI są
-   * obecnie wyłączone. Bez wartości: zastrzeżenie widoczne (fail-closed).
+   * serwerowej, odczyt przy każdym żądaniu). Przy zamkniętym każda karta, której
+   * lista ma wiersz z `PLAN_AI_FEATURE_ROWS`, mówi, że funkcje AI są obecnie
+   * wyłączone. Bez wartości: zastrzeżenie widoczne (fail-closed).
    */
   aiInPlanOpen?: boolean | undefined;
 }
@@ -108,6 +108,8 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                   // Plan rozszerzający Basic: jego dodatki to funkcje AI.
                   const extendsBasic = features.includes(PRO_INCLUDES_BASIC);
                   const PlanIcon = extendsBasic ? Crown : Scissors;
+                  // Karta z wierszem AI: przy zamkniętym AI_IN_PLAN ma zastrzeżenie.
+                  const hasAIRows = features.some((row) => PLAN_AI_FEATURE_ROWS.includes(row));
                   return (
                     <Card
                       key={plan.slug}
@@ -123,7 +125,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                             {plan.name}
                           </CardTitle>
                         </div>
-                        {extendsBasic && !aiInPlanOpen && (
+                        {hasAIRows && !aiInPlanOpen && (
                           <p
                             className="text-sm font-medium text-muted-foreground"
                             data-testid="plan-extras-disabled-note"

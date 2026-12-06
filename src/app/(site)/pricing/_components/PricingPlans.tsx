@@ -32,7 +32,7 @@ import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
-import { PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
+import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
@@ -53,8 +53,8 @@ type Plan = {
 interface PricingPlansProps {
   /**
    * Czy wyłącznik `AI_IN_PLAN` jest otwarty (`isAIInPlanOpen()` z serwera,
-   * odczyt przy każdym żądaniu). Przy zamkniętym karta planu, który rozszerza
-   * Basic (jego dodatki to funkcje AI), mówi, że funkcje AI są obecnie
+   * odczyt przy każdym żądaniu). Przy zamkniętym każda karta, której lista ma
+   * wiersz z `PLAN_AI_FEATURE_ROWS`, mówi, że funkcje AI są obecnie
    * wyłączone. Bez wartości: zastrzeżenie widoczne (fail-closed).
    */
   aiInPlanOpen?: boolean | undefined;
@@ -209,6 +209,8 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
             // Plan rozszerzający Basic: jego dodatki to funkcje AI.
             const extendsBasic = features.includes(PRO_INCLUDES_BASIC);
             const PlanIcon = extendsBasic ? Crown : Zap;
+            // Karta z wierszem AI: przy zamkniętym AI_IN_PLAN ma zastrzeżenie.
+            const hasAIRows = features.some((row) => PLAN_AI_FEATURE_ROWS.includes(row));
             const isTrialPlan = plan.slug === SOLD_PLAN_SLUG;
             return (
               <Card
@@ -223,7 +225,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                     </div>
                     <CardTitle className="text-2xl">{plan.name}</CardTitle>
                   </div>
-                  {extendsBasic && !aiInPlanOpen && (
+                  {hasAIRows && !aiInPlanOpen && (
                     <p
                       className="text-sm font-medium text-muted-foreground"
                       data-testid="plan-extras-disabled-note"

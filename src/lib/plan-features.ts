@@ -2,9 +2,9 @@
  * Listy funkcji planów Basic i Pro — jedno źródło prawdy w repo.
  *
  * Wszystko, co interfejs pokazuje o zawartości planów, wynika z
- * `PLAN_FEATURES`: pełne listy (`featuresFor`), skróty na kartach planów
- * (`planHighlights`), tabela porównania w cenniku (`planComparison`), lista
- * „co stracisz” przy obniżeniu planu (`proOnlyFeatures`) i jednozdaniowe
+ * `PLAN_FEATURES`: pełne listy (`featuresFor`), skrót listy
+ * (`planHighlights`, dziś bez wywołań w interfejsie), tabela porównania
+ * w cenniku (`planComparison`), lista „co stracisz” przy obniżeniu planu (`proOnlyFeatures`) i jednozdaniowe
  * opisy planów (`PLAN_SUMMARY`). Żaden komponent nie ma własnej listy —
  * pilnują tego `__tests__/components/PlanFeaturesSingleSource.test.tsx`
  * i `__tests__/lib/marketing-truth.test.ts`.
@@ -42,7 +42,7 @@
  * `PLAN_AI_LIMITS.basic.monthlyCalls` — moduł jest bez importów (biorą go
  * też skrypty seedu), więc zgodność pilnuje `marketing-truth.test.ts`.
  */
-const BASIC_AI_ROW = "AI: wyszukiwanie, opisy usług, podpisy zdjęć — 100 wywołań/mies.";
+const BASIC_AI_ROW = "AI: wyszukiwanie, opisy usług, podpisy zdjęć — do 100 wywołań/mies.";
 
 /** Wiersze Pro o AI (poza tanimi funkcjami Basic) i o limicie użycia AI. */
 const PRO_AI_ROWS = [
@@ -64,7 +64,8 @@ export const PLAN_FEATURES = {
     "Raporty podstawowe",
     "Galeria zdjęć salonu",
     "Promocje i kody rabatowe",
-    // Wiersz AI na końcu: skrót listy (planHighlights) go nie pokazuje.
+    // Wiersz AI na końcu. Strony publiczne pokazują pełną listę; skrót
+    // planHighlights() nie ma dziś wywołań w interfejsie (tylko testy).
     BASIC_AI_ROW,
   ],
   pro: [
@@ -77,7 +78,7 @@ export const PLAN_FEATURES = {
 /**
  * Wiersze list funkcji, które mówią o AI. Strony publiczne (cennik, sekcja
  * cennika strony głównej) pokazują pełne listy z tymi wierszami; przy
- * zamkniętym `AI_IN_PLAN` karta planu rozszerzającego Basic ma zastrzeżenie
+ * zamkniętym `AI_IN_PLAN` każda karta z którymś z tych wierszy ma zastrzeżenie
  * `AI_DISABLED_MESSAGE`, a karta obecnego planu w panelu — dopisek przy
  * każdym z tych wierszy.
  */

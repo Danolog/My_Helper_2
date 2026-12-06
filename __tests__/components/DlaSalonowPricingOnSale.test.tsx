@@ -29,7 +29,7 @@ import { DlaSalonowPricing } from "@/app/(site)/dla-salonow/_components/DlaSalon
 import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
-import { PLAN_AI_FEATURE_ROWS, PLAN_SUMMARY } from "@/lib/plan-features";
+import { PLAN_AI_FEATURE_ROWS, PLAN_SUMMARY, featuresFor } from "@/lib/plan-features";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 
 const hoisted = vi.hoisted(() => ({
@@ -209,13 +209,21 @@ describe("DlaSalonowPricing — dwie karty z PLANS_ON_SALE", () => {
   });
 
   it.each([false, undefined])(
-    "aiInPlanOpen %s: karta Pro ma AI_DISABLED_MESSAGE, Basic nie; poza nim i listami brak tekstu „AI”",
+    "aiInPlanOpen %s: każda karta z wierszem AI ma AI_DISABLED_MESSAGE; poza nim i listami brak tekstu „AI”",
     async (open) => {
       render(<DlaSalonowPricing aiInPlanOpen={open} />);
 
-      const pro = await screen.findByTestId("plan-card-pro");
-      expect(within(pro).getByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
-      expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(AI_NOTE)).toBeNull();
+      await screen.findByTestId("plan-card-pro");
+      const cardsWithAIRows = PLANS_ON_SALE.filter((slug) =>
+        featuresFor(slug, null).some((row) => PLAN_AI_FEATURE_ROWS.includes(row))
+      );
+      expect(cardsWithAIRows).toEqual(["basic", "pro"]);
+      for (const slug of cardsWithAIRows) {
+        expect(within(screen.getByTestId(`plan-card-${slug}`)).getByTestId(AI_NOTE)).toHaveTextContent(
+          AI_DISABLED_MESSAGE
+        );
+      }
+      expect(screen.getAllByTestId(AI_NOTE)).toHaveLength(cardsWithAIRows.length);
       expect(textOutsideNotesAndFeatures()).not.toMatch(/\bAI\b|asystent/i);
     }
   );

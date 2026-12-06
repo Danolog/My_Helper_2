@@ -88,7 +88,7 @@ const PLAN_PRO_EXCEPTIONS: Record<string, string[]> = {
  */
 const PLAN_FEATURES_FILE = "src/lib/plan-features.ts";
 const PLAN_AI_TEXTS_REVIEWED = [
-  "AI: wyszukiwanie, opisy usług, podpisy zdjęć — 100 wywołań/mies.",
+  "AI: wyszukiwanie, opisy usług, podpisy zdjęć — do 100 wywołań/mies.",
   "Czat z asystentem AI o danych salonu",
   "Analiza trendów i rekomendacje AI",
   "Podsumowanie wizyty przez AI (opcja salonu, domyślnie wyłączona)",

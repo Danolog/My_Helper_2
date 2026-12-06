@@ -195,14 +195,21 @@ describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
   });
 
   it.each([false, undefined])(
-    "aiInPlanOpen %s: karta Pro ma AI_DISABLED_MESSAGE, Basic nie; poza nim i listami brak tekstu „AI”",
+    "aiInPlanOpen %s: każda karta z wierszem AI ma AI_DISABLED_MESSAGE; poza nim i listami brak tekstu „AI”",
     async (open) => {
       render(<PricingPlans aiInPlanOpen={open} />);
 
-      const pro = await screen.findByTestId("plan-card-pro");
-      expect(within(pro).getByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
-      expect(within(screen.getByTestId("plan-card-basic")).queryByTestId(AI_NOTE)).toBeNull();
-      expect(screen.getAllByTestId(AI_NOTE)).toHaveLength(1);
+      await screen.findByTestId("plan-card-pro");
+      const cardsWithAIRows = PLANS_ON_SALE.filter((slug) =>
+        featuresFor(slug, null).some((row) => PLAN_AI_FEATURE_ROWS.includes(row))
+      );
+      expect(cardsWithAIRows).toEqual(["basic", "pro"]);
+      for (const slug of cardsWithAIRows) {
+        expect(within(screen.getByTestId(`plan-card-${slug}`)).getByTestId(AI_NOTE)).toHaveTextContent(
+          AI_DISABLED_MESSAGE
+        );
+      }
+      expect(screen.getAllByTestId(AI_NOTE)).toHaveLength(cardsWithAIRows.length);
       expect(textOutsideNotesAndFeatures()).not.toMatch(/\bAI\b|asystent/i);
     }
   );
@@ -283,11 +290,13 @@ describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
 });
 
 describe("PricingPage — wyłącznik AI z serwera", () => {
-  it("AI_IN_PLAN nieustawione: karta Pro z zastrzeżeniem", async () => {
+  it("AI_IN_PLAN nieustawione: karty Basic i Pro z zastrzeżeniem", async () => {
     vi.stubEnv("AI_IN_PLAN", "");
     render(<PricingPage />);
 
-    expect(await screen.findByTestId(AI_NOTE)).toHaveTextContent(AI_DISABLED_MESSAGE);
+    const notes = await screen.findAllByTestId(AI_NOTE);
+    expect(notes).toHaveLength(2);
+    for (const note of notes) expect(note).toHaveTextContent(AI_DISABLED_MESSAGE);
   });
 
   it('AI_IN_PLAN="on": bez zastrzeżenia', async () => {

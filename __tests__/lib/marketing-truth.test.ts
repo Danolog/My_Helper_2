@@ -685,7 +685,7 @@ describe("listy funkcji a poziomy AI planów", () => {
     expect(aiRows).toHaveLength(1);
     const [row] = aiRows as [string];
     for (const feature of CHEAP_AI_FEATURES) expect(row).toMatch(CHEAP_FEATURE_TEXT[feature]);
-    expect(row).toContain(`${PLAN_AI_LIMITS.basic.monthlyCalls} wywołań/mies.`);
+    expect(row).toContain(`do ${PLAN_AI_LIMITS.basic.monthlyCalls} wywołań/mies.`);
   });
 
   it("Pro: funkcje tylko w Pro nie wymieniają tanich funkcji Basic", () => {

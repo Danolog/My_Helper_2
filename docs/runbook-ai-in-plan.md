@@ -71,7 +71,7 @@ Jak działa limit (stan kodu): `requireProAI()` (`src/lib/ai/gate.ts`) woła `ch
 
    `podsumowanie_dziala` to salony, których notatki po włączeniu trafią do Google. Różnica między kolumnami = salony z opcją zapisaną przy starszym ostrzeżeniu (działa jak wyłączona).
 
-4. **Wiersze AI na publicznych kartach Pro — recenzja CRCO (Ryan).** `/pricing` (`PricingPlans.tsx`) i sekcja cennika strony głównej (`DlaSalonowPricing.tsx`) pokazują pełne listy z `featuresFor()` (`src/lib/plan-features.ts`), z wierszami AI obu planów, niezależnie od `AI_IN_PLAN`; przy zamkniętym AI karta Pro ma zastrzeżenie o wyłączonym AI. Przywrócenie wierszy AI na stronach publicznych to obietnica marketingowa — PR, który to robi, przechodzi recenzję Ryana.
+4. **Wiersze AI na publicznych kartach Pro — recenzja CRCO (Ryan).** `/pricing` (`PricingPlans.tsx`) i sekcja cennika strony głównej (`DlaSalonowPricing.tsx`) pokazują pełne listy z `featuresFor()` (`src/lib/plan-features.ts`), z wierszami AI obu planów, niezależnie od `AI_IN_PLAN`; przy zamkniętym AI każda karta z wierszem z `PLAN_AI_FEATURE_ROWS` (dziś Basic i Pro) ma zastrzeżenie o wyłączonym AI. Przywrócenie wierszy AI na stronach publicznych to obietnica marketingowa — PR, który to robi, przechodzi recenzję Ryana.
 
 5. **Zakup Pro nie zależy od `AI_IN_PLAN` — decyzja Ethana.** `POST /api/subscriptions/checkout` przyjmuje każdy plan z `PLANS_ON_SALE`; z flag sprawdza `isPlanPurchaseOpen()` (`src/lib/features.ts`), `AI_IN_PLAN` nie czyta. Po `isPlanPurchaseOpen() = true` salon może kupić Pro także przy `AI_IN_PLAN` innym niż „on”, czyli zapłacić za plan, którego dodatki (AI) są wyłączone. Przed otwarciem zakupu Ethan decyduje: powiązać zakup Pro z flagą albo świadomie zostawić (z tekstem na karcie).
 
