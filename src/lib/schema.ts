@@ -876,6 +876,13 @@ export const notifications = pgTable(
     message: text("message").notNull(),
     sentAt: timestamp("sent_at"),
     status: text("status").default("pending").notNull(), // 'pending', 'sent', 'failed'
+    // Dostawca, który przyjął SMS (kolejka usunięć u dostawcy, art. 15 RODO):
+    // "simulation" = brak klucza poza hostingiem, nic nie wyszło. NULL: wiersze
+    // sprzed 0028, inne typy i SMS, który nie dotarł do dostawcy (zły numer).
+    provider: text("provider", { enum: ["justsend", "smsapi", "simulation"] }),
+    // Identyfikator wiadomości zwrócony przez dostawcę (JustSend usuwa po nim
+    // dane); NULL, gdy odpowiedź go nie podała albo miał niebezpieczną postać.
+    providerMessageId: text("provider_message_id"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -885,6 +892,14 @@ export const notifications = pgTable(
     // Lista powiadomien: WHERE salonId ORDER BY createdAt DESC LIMIT/OFFSET —
     // kompozyt obsluguje sortowanie z indeksu zamiast sortu w pamieci
     index("notifications_salon_created_idx").on(table.salonId, table.createdAt),
+    check(
+      "notifications_provider_valid",
+      sql`${table.provider} IS NULL OR ${table.provider} IN ('justsend', 'smsapi', 'simulation')`
+    ),
+    check(
+      "notifications_provider_message_id_valid",
+      sql`${table.providerMessageId} IS NULL OR (${table.provider} IN ('justsend', 'smsapi') AND ${table.providerMessageId} ~ '^[A-Za-z0-9-]{1,64}$')`
+    ),
   ]
 );
 

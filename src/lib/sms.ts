@@ -40,8 +40,9 @@ export interface SmsResult {
    */
   skipped?: "test_phone" | "demo_salon" | "provider_disabled" | undefined;
   /**
-   * Identyfikator wiadomości u dostawcy (JustSend), gdy odpowiedź go podała.
-   * Brak przy symulacji, przy SMSAPI i przy odpowiedzi 2xx bez identyfikatora.
+   * Identyfikator wiadomości u dostawcy (JustSend, SMSAPI), gdy odpowiedź go
+   * podała w bezpiecznej postaci. Brak przy symulacji i przy odpowiedzi 2xx bez
+   * identyfikatora.
    */
   providerMessageId?: string | undefined;
   /**
@@ -58,6 +59,15 @@ export interface SmsResult {
    * mimo to wyjść — wołający nie może tej wiadomości ponawiać.
    */
   stopBatch?: SmsBatchStop | undefined;
+}
+
+/**
+ * Kto przyjął SMS i pod jakim identyfikatorem (kolumny notifications.provider i
+ * provider_message_id, migracja 0028): kolejka usunięć u dostawcy, art. 15 RODO.
+ */
+interface SmsDelivery {
+  provider?: "justsend" | "smsapi" | "simulation";
+  providerMessageId?: string | undefined;
 }
 
 /** Powód zatrzymania wysyłki wsadowej (pole `SmsResult.stopBatch`). */
@@ -156,7 +166,7 @@ async function sendViaSmsapi(
   token: string,
   to: string,
   message: string
-): Promise<void> {
+): Promise<string | undefined> {
   const body = new URLSearchParams({
     format: "json",
     to,
@@ -199,18 +209,30 @@ async function sendViaSmsapi(
     throw new SmsProviderError(`SMSAPI error: HTTP ${response.status}`, stopBatchForHttp(response.status));
   }
 
+  const messageId = safeProviderMessageId(data?.list?.[0]?.id);
   logger.info("SMS sent via SMSAPI", {
     to: maskPhoneNumber(to),
     count: data?.count,
-    messageId: data?.list?.[0]?.id,
+    messageId,
   });
+  return messageId;
 }
 
 /** Kod błędu JustSend: tylko stała z wielkich liter (np. `INVALID_APP_KEY`), inaczej "unknown". */
 const JUSTSEND_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 
-/** Identyfikator wiadomości z odpowiedzi: litery, cyfry i myślniki, do 64 znaków. */
-const JUSTSEND_MESSAGE_ID = /^[A-Za-z0-9-]{1,64}$/;
+/**
+ * Identyfikator wiadomości z odpowiedzi dostawcy: litery, cyfry i myślniki, do
+ * 64 znaków. Ta sama postać co CHECK notifications_provider_message_id_valid
+ * (migracja 0028) — inna wartość nie trafia do logu ani do bazy.
+ */
+const PROVIDER_MESSAGE_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Identyfikator w bezpiecznej postaci (tekst albo bezpieczna liczba całkowita), inaczej undefined. */
+function safeProviderMessageId(value: unknown): string | undefined {
+  const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
+  return typeof text === "string" && PROVIDER_MESSAGE_ID.test(text) ? text : undefined;
+}
 
 /** Część odpowiedzi JustSend, którą czytamy. Pola `detail` i `errorDetails` pomijamy — mogą nieść numer odbiorcy. */
 interface JustSendResponse {
@@ -241,8 +263,8 @@ function justSendErrorCode(data: JustSendResponse | null): string {
 /** Identyfikator wiadomości z `id` albo `messageId`, jeśli ma bezpieczną postać. */
 function justSendMessageId(data: JustSendResponse | null): string | undefined {
   for (const value of [data?.id, data?.messageId]) {
-    const text = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
-    if (typeof text === "string" && JUSTSEND_MESSAGE_ID.test(text)) return text;
+    const id = safeProviderMessageId(value);
+    if (id) return id;
   }
   return undefined;
 }
@@ -312,7 +334,8 @@ async function sendViaJustSend(appKey: string, to: string, message: string): Pro
  */
 async function saveNotification(
   msg: SmsMessage,
-  status: "sent" | "failed"
+  status: "sent" | "failed",
+  delivery: SmsDelivery = {}
 ): Promise<string | undefined> {
   const [notification] = await forSalon(msg.salonId).raw((tx) =>
     tx
@@ -325,6 +348,8 @@ async function saveNotification(
         message: msg.auditMessage ?? msg.message,
         status,
         ...(status === "sent" ? { sentAt: new Date() } : {}),
+        provider: delivery.provider ?? null,
+        providerMessageId: delivery.providerMessageId ?? null,
       })
       .returning()
   );
@@ -335,9 +360,9 @@ async function saveNotification(
 /**
  * Best-effort save of a "failed" notification - never throws.
  */
-async function saveFailedNotification(msg: SmsMessage): Promise<void> {
+async function saveFailedNotification(msg: SmsMessage, delivery: SmsDelivery = {}): Promise<void> {
   try {
-    await saveNotification(msg, "failed");
+    await saveNotification(msg, "failed", delivery);
   } catch {
     // Ignore save failure
   }
@@ -458,13 +483,15 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     return { success: false, error: SMS_PROVIDER_UNAVAILABLE_ERROR };
   }
 
+  // Dostawca znany przed wywołaniem: także wiadomość zapisana jako "failed"
+  // (np. timeout) mogła do niego dotrzeć, więc wiersz go wskazuje.
+  const delivery: SmsDelivery = { provider: appKey ? "justsend" : token ? "smsapi" : "simulation" };
   try {
-    let providerMessageId: string | undefined;
     if (appKey) {
-      providerMessageId = await sendViaJustSend(appKey, normalizedTo, msg.message);
+      delivery.providerMessageId = await sendViaJustSend(appKey, normalizedTo, msg.message);
     } else if (token) {
       // Real delivery through SMSAPI.pl
-      await sendViaSmsapi(token, normalizedTo, msg.message);
+      delivery.providerMessageId = await sendViaSmsapi(token, normalizedTo, msg.message);
     } else {
       // Simulation mode - log instead of sending (no SMS provider configured).
       // Audyt bezpieczeństwa: numer zamaskowany, bez treści (imię, usługa, termin = PII).
@@ -476,9 +503,10 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     }
 
     // Save notification to database with 'sent' status
-    const notificationId = await saveNotification(msg, "sent");
+    const notificationId = await saveNotification(msg, "sent", delivery);
     logger.info("SMS notification saved", { notificationId });
 
+    const { providerMessageId } = delivery;
     return {
       success: true,
       notificationId,
@@ -494,7 +522,7 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
     });
 
     // Try to save notification with failed status
-    await saveFailedNotification(msg);
+    await saveFailedNotification(msg, delivery);
 
     // Klasyfikacja tylko dla błędów dostawcy; błąd zapisu w bazie po wysyłce
     // nie zatrzymuje partii.

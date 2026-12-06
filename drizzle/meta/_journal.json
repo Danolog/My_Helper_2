@@ -197,6 +197,13 @@
       "when": 1796574303354,
       "tag": "0027_client_consents_contact",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796582859288,
+      "tag": "0028_sms_provider_message_id",
+      "breakpoints": true
     }
   ]
 }

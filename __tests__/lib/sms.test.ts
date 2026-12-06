@@ -185,7 +185,7 @@ describe("sendSms: bramka SMS_PROVIDER_ENABLED (decyzja 30.11)", () => {
     const result = await sendSms({ to: "+48123456789", message: "Hello", salonId: "salon-1" });
 
     expect(isSmsProviderEnabled()).toBe(true);
-    expect(result).toEqual({ success: true, notificationId: "notif-gate" });
+    expect(result).toEqual({ success: true, notificationId: "notif-gate", providerMessageId: "msg-gate" });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0]![0]).toBe("https://api.smsapi.pl/sms.do");
     expect(mockDbValues).toHaveBeenCalledWith(expect.objectContaining({ status: "sent" }));
