@@ -1,7 +1,7 @@
 /**
  * BookingSummary — pole zgody na wiadomości o wolnych terminach (rejestr zgód).
  * Pole widoczne tylko z propem `slotOffersConsent` (strona rezerwacji podaje go
- * przy włączonej fladze i bez zadatku), domyślnie niezaznaczone, z treścią
+ * przy włączonej fladze, z klauzulą salonu i bez zadatku), domyślnie niezaznaczone, z treścią
  * okienka.zgoda.v1 i nazwą salonu.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -75,6 +75,7 @@ function props(extra: Partial<Props> = {}): Props {
 }
 
 const LABEL = "Chcę dostawać wiadomości o wolnych terminach w tym salonie";
+const NOTICE = "https://salon-ania.example/klauzula";
 
 describe("pole zgody na wiadomości o wolnych terminach", () => {
   it("bez propa (flaga wyłączona albo zadatek) → brak pola", () => {
@@ -84,7 +85,7 @@ describe("pole zgody na wiadomości o wolnych terminach", () => {
   });
 
   it("z propem → pole niezaznaczone, treść z nazwą salonu", () => {
-    render(<BookingSummary {...props({ slotOffersConsent: { checked: false, onChange: () => {} } })} />);
+    render(<BookingSummary {...props({ slotOffersConsent: { checked: false, onChange: () => {}, noticeHref: NOTICE } })} />);
     const box = screen.getByRole("checkbox", { name: LABEL });
     expect(box).not.toBeChecked();
     expect(screen.getByTestId("slot-offers-consent").textContent).toContain(
@@ -92,15 +93,40 @@ describe("pole zgody na wiadomości o wolnych terminach", () => {
     );
   });
 
+  it("odnośnik „Informacja o danych” prowadzi do klauzuli salonu, nie do polityki MyHelper (W3)", () => {
+    render(
+      <BookingSummary
+        {...props({
+          slotOffersConsent: { checked: false, onChange: () => {}, noticeHref: NOTICE },
+          legalNotice: {
+            terms: { key: "terms", href: "/terms", title: "Regulamin" },
+            privacy: { key: "privacy", href: "/privacy", title: "Polityka prywatności" },
+          } as NonNullable<Props["legalNotice"]>,
+        })}
+      />
+    );
+    const link = screen.getByTestId("slot-offers-consent-notice");
+    expect(link).toHaveAttribute("href", NOTICE);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link.textContent).toBe("Informacja o danych");
+    expect(screen.getByTestId("slot-offers-consent").querySelector('a[href="/privacy"]')).toBeNull();
+  });
+
+  it("odnośnik jest także bez informacji o regulaminie i polityce (legalNotice null)", () => {
+    render(<BookingSummary {...props({ slotOffersConsent: { checked: false, onChange: () => {}, noticeHref: NOTICE } })} />);
+    expect(screen.getByTestId("slot-offers-consent-notice")).toHaveAttribute("href", NOTICE);
+  });
+
   it("kliknięcie → onChange(true)", () => {
     const onChange = vi.fn();
-    render(<BookingSummary {...props({ slotOffersConsent: { checked: false, onChange } })} />);
+    render(<BookingSummary {...props({ slotOffersConsent: { checked: false, onChange, noticeHref: NOTICE } })} />);
     fireEvent.click(screen.getByRole("checkbox", { name: LABEL }));
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
   it("zalogowany klient też widzi pole (zgoda na e-mail konta)", () => {
-    render(<BookingSummary {...props({ isLoggedIn: true, slotOffersConsent: { checked: true, onChange: () => {} } })} />);
+    render(<BookingSummary {...props({ isLoggedIn: true, slotOffersConsent: { checked: true, onChange: () => {}, noticeHref: NOTICE } })} />);
     expect(screen.getByRole("checkbox", { name: LABEL })).toBeChecked();
   });
 });

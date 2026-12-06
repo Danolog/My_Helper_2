@@ -48,6 +48,11 @@ vi.mock("@/lib/auth-middleware", () => ({
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
+// Klauzula salonu przy polu zgody (W3): odczyt z settingsJson sprawdza salon-privacy-notice.test.ts.
+const noticeSpy = vi.hoisted(() => ({ read: vi.fn(async (_id: string): Promise<string | null> => null) }));
+vi.mock("@/lib/server/salon-privacy-notice", () => ({
+  readSalonPrivacyNoticeUrl: (id: string) => noticeSpy.read(id),
+}));
 /**
  * Moduł opinii jest zamrożony (`hardOff` w `src/lib/features.ts`). Oceny
  * w katalogu testujemy z flagą podmienioną na włączoną; blok „moduł opinii
@@ -170,6 +175,8 @@ const EXPECTED_A = {
   onlineBookingOpen: true,
   // Rejestr zgód: flaga CONSENT_REGISTRY poza testem nieustawiona.
   consentRegistryOn: false,
+  // Klauzula salonu czytana tylko przy włączonej fladze.
+  slotOffersNoticeUrl: null,
   services: [
     {
       id: SVC_A, salonId: SALON_A, categoryId: CAT_A, name: "Strzyżenie A", description: "Opis",
@@ -306,6 +313,33 @@ describe("GET /api/salons/[id] — publiczny katalog", () => {
     expect(b.data.workingHours.filter((d: { opensAt: string | null }) => d.opensAt !== null)).toEqual([
       { dayOfWeek: 3, opensAt: "10:00", closesAt: "14:00" },
     ]);
+  });
+
+  it("flaga rejestru wyłączona → klauzula salonu nie jest czytana", async () => {
+    noticeSpy.read.mockClear();
+    await get(SALON_A);
+    expect(noticeSpy.read).not.toHaveBeenCalled();
+  });
+
+  it("flaga rejestru włączona → adres klauzuli salonu z URL (W3); salon bez klauzuli → null", async () => {
+    vi.stubEnv("CONSENT_REGISTRY", "on");
+    try {
+      noticeSpy.read.mockClear();
+      noticeSpy.read.mockResolvedValueOnce("https://salon-a.example/klauzula");
+      const a = await (await get(SALON_A)).json();
+      expect(a.data).toMatchObject({ consentRegistryOn: true, slotOffersNoticeUrl: "https://salon-a.example/klauzula" });
+      expect(noticeSpy.read).toHaveBeenCalledWith(SALON_A);
+      const b = await (await get(SALON_B)).json();
+      expect(b.data).toMatchObject({ consentRegistryOn: true, slotOffersNoticeUrl: null });
+      expect(noticeSpy.read).toHaveBeenLastCalledWith(SALON_B);
+      // Błąd odczytu klauzuli: strona salonu działa, pole zgody schowane.
+      noticeSpy.read.mockRejectedValueOnce(new Error("db down"));
+      const res = await get(SALON_A);
+      expect(res.status).toBe(200);
+      expect((await res.json()).data.slotOffersNoticeUrl).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("forSalon wołany raz, z id z URL; jedna transakcja", async () => {

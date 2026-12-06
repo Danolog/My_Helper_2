@@ -106,6 +106,11 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
 
     // Pole zgody: domyślnie niezaznaczone, z nazwą salonu w treści.
     const consentBlock = page.getByTestId('slot-offers-consent');
+    // W3: odnośnik przy polu prowadzi do klauzuli salonu z seeda, nie do polityki MyHelper.
+    await expect(consentBlock.getByTestId('slot-offers-consent-notice')).toHaveAttribute(
+      'href',
+      'https://beautystudio.example/informacja-o-danych'
+    );
     await expect(consentBlock).toBeVisible();
     await expect(consentBlock).toContainText(SALON_NAME);
     const consent = page.getByRole('checkbox', { name: CONSENT_LABEL });

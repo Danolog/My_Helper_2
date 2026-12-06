@@ -69,6 +69,12 @@ interface GuestInfo {
 interface SlotOffersConsentInfo {
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /**
+   * Informacja SALONU o przetwarzaniu danych (klauzula z art. 13 RODO; za wiadomości
+   * o wolnych terminach administratorem jest salon). Część treści okienka.zgoda.v1 —
+   * bez niej strona nie podaje pola wcale.
+   */
+  noticeHref: string;
 }
 
 interface PaymentInfo {
@@ -109,7 +115,7 @@ interface BookingSummaryProps {
   legalNotice?: BookingLegalNotice | null;
   /**
    * Pole „Chcę dostawać wiadomości o wolnych terminach” (treść okienka.zgoda.v1).
-   * Brak albo null = pole niewidoczne (flaga wyłączona albo rezerwacja z zadatkiem).
+   * Brak albo null = pole niewidoczne (flaga wyłączona, salon bez klauzuli albo rezerwacja z zadatkiem).
    */
   slotOffersConsent?: SlotOffersConsentInfo | null;
 }
@@ -457,20 +463,17 @@ export const BookingSummary = forwardRef<HTMLDivElement, BookingSummaryProps>(
                     </label>
                   </div>
                   <p id="slot-offers-consent-text" className="pl-7 text-xs text-muted-foreground">
-                    {slotOffersBookingText(salon.name)}
-                    {legalNotice && (
-                      <>
-                        {" "}
-                        <Link
-                          href={legalNotice.privacy.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-primary underline-offset-2 hover:underline"
-                        >
-                          Informacja o danych
-                        </Link>
-                      </>
-                    )}
+                    {slotOffersBookingText(salon.name)}{" "}
+                    {/* Klauzula salonu (adres zewnętrzny): zwykły odnośnik, nie Link routera. */}
+                    <a
+                      href={slotOffersConsent.noticeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary underline-offset-2 hover:underline"
+                      data-testid="slot-offers-consent-notice"
+                    >
+                      Informacja o danych
+                    </a>
                   </p>
                 </div>
               )}
