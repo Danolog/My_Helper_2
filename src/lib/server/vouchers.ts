@@ -40,6 +40,7 @@ import type {
 } from "@/lib/vouchers/constants";
 import { voucherPriceFromGross } from "@/lib/vouchers/money";
 import { VOUCHER_BUYER_EMAIL_MAX_LENGTH } from "@/lib/vouchers/order-schema";
+import { isSalonEmailOnVoucher } from "@/lib/vouchers/registry-export";
 import {
   readVoucherBlik,
   usableVoucherBlikPhone,
@@ -873,8 +874,7 @@ export function readVoucherResendOrigin(salonId: string, voucherId: string): Pro
     const issuedByStaff = row.issuedByStaff === true;
     if (!issuedByStaff) return { found: true, issuedByStaff, buyerEmailIsSalon: false };
     const [salon] = await tx.select({ email: salons.email }).from(salons).where(eq(salons.id, salonId)).limit(1);
-    const salonEmail = salon?.email?.trim().toLowerCase() || null;
-    return { found: true, issuedByStaff, buyerEmailIsSalon: salonEmail !== null && row.buyerEmail.trim().toLowerCase() === salonEmail };
+    return { found: true, issuedByStaff, buyerEmailIsSalon: isSalonEmailOnVoucher(row.buyerEmail, salon?.email) };
   });
 }
 

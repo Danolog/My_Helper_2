@@ -7,7 +7,11 @@
  * 4. szczegóły: historia zdarzeń (bez kont personelu) i wykorzystań z wizytą;
  * 5. detektor rozjazdu (Ethan, #744, warunek do 2b nr 3): samotny wiersz wykorzystania (rola migracji)
  *    → `balanceMismatch` w rejestrze i szczegółach, ostrzeżenie w logu bez kodu; następna realizacja
- *    tego bonu kończy się MHV11 bez zapisu (dług „samotny wiersz”: skutek zamknięty).
+ *    tego bonu kończy się MHV11 bez zapisu (dług „samotny wiersz”: skutek zamknięty);
+ * 6. źródło sprzedaży (Ryan #770, W2 i W4): sprzedaż w salonie → `in_salon`, osoba sprzedająca
+ *    z karty pracownika (konto główne bez karty → nazwa null), e-mail salonu rozpoznany; zamówienie
+ *    online → `online`; historia sprzedaży w salonie zawsze `issued` przed `payment_marked`
+ *    (ten sam `created_at`; Ethan #770, uwaga 1).
  *
  * Mocki: logger, dostęp salonu. Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
  * Dane: użytkownicy `it-bony2b-…`; reszta kaskadą z salonów w `afterAll`.
@@ -20,7 +24,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appointments, employees, salons, user, voucherDefinitions, voucherRedemptions, vouchers } from "@/lib/schema";
 import { redeemVoucher } from "@/lib/server/voucher-redemption";
 import { getVoucherDetails, listVoucherRegistry } from "@/lib/server/voucher-registry";
-import { cancelVoucher, issueVoucher, markVoucherPayment } from "@/lib/server/vouchers";
+import { cancelVoucher, issueVoucher, markVoucherPayment, sellVoucherInSalon } from "@/lib/server/vouchers";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 const log = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }));
@@ -223,5 +227,45 @@ suite("bony 2b — rejestr i szczegóły bonu (tylko odczyt)", () => {
     expect(after!.balanceGr).toBe(20000);
     const rows = await h!.db.select({ id: voucherRedemptions.id }).from(voucherRedemptions).where(eq(voucherRedemptions.voucherId, voucherId));
     expect(rows).toHaveLength(1);
+  });
+
+  it("6. źródło sprzedaży i osoba sprzedająca; historia sprzedaży w salonie po kolei", async () => {
+    const soldIds: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const s = await sellVoucherInSalon(ids.salonA, STAFF_A, { definitionId: ids.defA });
+      if (!s.ok) throw new Error(`sellVoucherInSalon: ${s.error}`);
+      soldIds.push(s.voucherId);
+    }
+    const online = await issueVoucher(ids.salonA, {
+      definitionId: ids.defA,
+      buyerName: "Anna",
+      buyerEmail: SALE_READY.email,
+      recipientName: null,
+      dedication: null,
+      actor: { kind: "buyer" },
+    });
+    if (!online.ok) throw new Error(`issueVoucher: ${online.error}`);
+
+    const before = new Map((await listVoucherRegistry(ids.salonA, "all")).items.map((i) => [i.id, i]));
+    expect(before.get(soldIds[0]!)).toMatchObject({
+      saleChannel: "in_salon",
+      seller: { userId: OWNER_A, name: null, isOwner: true },
+      buyerName: "Sprzedaż w salonie",
+      buyerEmailIsSalon: true,
+    });
+    // Zamówienie online z adresem równym e-mailowi salonu: to adres osoby kupującej, nie salonu.
+    expect(before.get(online.voucherId)).toMatchObject({ saleChannel: "online", seller: null, buyerEmailIsSalon: false });
+
+    for (const id of soldIds) {
+      const d = await getVoucherDetails(ids.salonA, id);
+      expect(d!.events.map((e) => e.kind)).toEqual(["issued", "payment_marked"]);
+      expect(d!.events[0]!.createdAt.getTime()).toBe(d!.events[1]!.createdAt.getTime());
+    }
+
+    // Karta pracownika przypięta do konta → nazwa osoby sprzedającej; karta w salonie B nie wpływa.
+    await h!.db.insert(employees).values({ salonId: ids.salonB, userId: OWNER_A, firstName: "Obca", lastName: "Karta" });
+    await h!.db.insert(employees).values({ salonId: ids.salonA, userId: OWNER_A, firstName: "Iza", lastName: "Lada" });
+    const after = (await listVoucherRegistry(ids.salonA, "all")).items.find((i) => i.id === soldIds[0]);
+    expect(after!.seller).toEqual({ userId: OWNER_A, name: "Iza Lada", isOwner: true });
   });
 });

@@ -5,11 +5,48 @@
  * W eksporcie nie ma kodu bonu ani jego skrótu (Ryan, #744, warunek do 2b pkt 4): bon opisuje
  * podpis z id („MH-1A2B3C”), ten sam co w tytule przelewu. Dane kupującej są, bo eksport ma tylko
  * właścicielka; ten sam plik służy krokowi 3 runbooka usuwania salonu (bony otwarte).
+ *
+ * Źródło sprzedaży i osoba sprzedająca (Ryan, #770, W2 i W4): przy bonie sprzedanym w salonie bez
+ * adresu kupującego w bonie zapisano e-mail salonu. To nie jest dana osoby kupującej, więc kolumna
+ * e-maila zostaje pusta (żądanie dostępu albo usunięcia danych po adresie nie zwraca bonów salonu).
  */
 import { dayKeyInSalonZone, formatSalonTime } from "@/lib/salon-clock";
 import { VAT_RATE_LABELS } from "./money";
 import { VOUCHER_REGISTRY_STATE_LABELS, type VoucherRegistryFilter } from "./registry";
 import type { VoucherKind, VoucherVatKind } from "./constants";
+
+/** Skąd bon: zamówienie online osoby kupującej albo sprzedaż przez personel w salonie. */
+export type VoucherSaleChannel = "online" | "in_salon";
+
+/** Osoba sprzedająca bon w salonie: konto personelu i nazwa z karty pracownika (null: brak karty). */
+export interface VoucherSeller {
+  userId: string;
+  name: string | null;
+  /** Konto właściciela salonu. */
+  isOwner: boolean;
+}
+
+export const VOUCHER_SALE_CHANNEL_LABELS: Readonly<Record<VoucherSaleChannel, string>> = {
+  online: "online",
+  in_salon: "w salonie",
+};
+
+/**
+ * Czy adres w bonie to e-mail salonu (bez względu na wielkość liter i spacje). Wspólna reguła
+ * rejestru i `readVoucherResendOrigin`; po zmianie adresu salonu stary adres nie zostanie rozpoznany.
+ */
+export function isSalonEmailOnVoucher(buyerEmail: string, salonEmail: string | null | undefined): boolean {
+  const salon = salonEmail?.trim().toLowerCase() || null;
+  return salon !== null && buyerEmail.trim().toLowerCase() === salon;
+}
+
+/** Osoba sprzedająca w eksporcie: nazwa z karty, inaczej konto główne salonu albo id konta. */
+export function voucherSellerLabel(seller: VoucherSeller | null): string {
+  if (seller === null) return "";
+  if (seller.name) return seller.name;
+  if (seller.isOwner) return "konto główne salonu";
+  return `konto usunięte albo bez karty w zespole (${seller.userId})`;
+}
 
 /** Pozycja rejestru do eksportu (daty jako Date albo napis ISO z JSON-a). */
 export interface VoucherExportItem {
@@ -28,6 +65,9 @@ export interface VoucherExportItem {
   balanceMismatch: boolean;
   buyerName: string;
   buyerEmail: string;
+  buyerEmailIsSalon: boolean;
+  saleChannel: VoucherSaleChannel;
+  seller: VoucherSeller | null;
   recipientName: string | null;
   orderedAt: Date | string;
   paymentMarkedAt: Date | string | null;
@@ -49,9 +89,11 @@ export const VOUCHER_EXPORT_HEADERS = [
   "Saldo (PLN)",
   "Liczba wykorzystań",
   "Saldo zgodne z wykorzystaniami",
-  "Kupująca",
-  "E-mail kupującej",
-  "Obdarowana",
+  "Źródło sprzedaży",
+  "Osoba sprzedająca",
+  "Osoba kupująca",
+  "E-mail osoby kupującej",
+  "Osoba obdarowana",
   "Zamówiony",
   "Wpłata oznaczona",
   "Ważny do",
@@ -94,8 +136,10 @@ export function voucherExportRows(items: readonly VoucherExportItem[]): VoucherE
     grToPln(v.balanceGr),
     v.redemptionCount,
     v.balanceMismatch ? "NIE, sprawdź bon" : "tak",
+    VOUCHER_SALE_CHANNEL_LABELS[v.saleChannel],
+    voucherSellerLabel(v.seller),
     v.buyerName,
-    v.buyerEmail,
+    v.buyerEmailIsSalon ? "" : v.buyerEmail,
     v.recipientName ?? "",
     exportDate(v.orderedAt),
     exportDate(v.paymentMarkedAt),
