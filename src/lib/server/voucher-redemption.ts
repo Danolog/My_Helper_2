@@ -24,7 +24,7 @@ import { appointments, services, voucherEvents, voucherRedemptions, vouchers } f
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { eventActorColumns, type StaffActor } from "@/lib/server/vouchers";
 import { hashVoucherCode } from "@/lib/vouchers/code";
-import type { VoucherKind, VoucherStatus } from "@/lib/vouchers/constants";
+import type { VoucherKind, VoucherStatus, VoucherVatKind } from "@/lib/vouchers/constants";
 import type { VoucherRedeemRefusal } from "@/lib/vouchers/redeem-schema";
 
 /** Stan bonu widziany przy realizacji: bon aktywny po dacie ważności jest już przeterminowany. */
@@ -35,6 +35,8 @@ export interface VoucherLookup {
   id: string;
   title: string;
   kind: VoucherKind;
+  /** Rodzaj pod VAT: od niego zależy podpowiedź o kasie fiskalnej przy realizacji (PR bony 2b). */
+  vatKind: VoucherVatKind;
   serviceName: string | null;
   /** Stan z uwzględnieniem daty: aktywny po dacie ważności = `expired`. */
   status: VoucherRedeemStatus;
@@ -76,6 +78,7 @@ const lookupColumns = {
   id: vouchers.id,
   title: vouchers.title,
   kind: vouchers.kind,
+  vatKind: vouchers.vatKind,
   serviceName: services.name,
   status: vouchers.status,
   initialValueGr: vouchers.initialValueGr,
@@ -90,6 +93,7 @@ type LookupRow = {
   id: string;
   title: string;
   kind: string;
+  vatKind: string;
   serviceName: string | null;
   status: string;
   initialValueGr: number;
@@ -105,6 +109,7 @@ function toLookup(row: LookupRow): VoucherLookup {
     id: row.id,
     title: row.title,
     kind,
+    vatKind: row.vatKind as VoucherVatKind,
     serviceName: kind === "service" ? row.serviceName : null,
     status: effectiveStatus(row.status, row.validNow),
     initialValueGr: row.initialValueGr,

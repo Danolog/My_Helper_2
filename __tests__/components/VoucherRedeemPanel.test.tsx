@@ -20,6 +20,7 @@ const VOUCHER: VoucherRedeemView = {
   id: "66666666-6666-4666-8666-666666666666",
   title: "Bon 200 zł",
   kind: "amount",
+  vatKind: "multi_purpose",
   serviceName: null,
   status: "active",
   initialValueGr: 20000,
@@ -66,6 +67,8 @@ describe("VoucherRedeemPanel", () => {
     expect(norm(result.textContent)).toContain("Saldo: 150,00 zł z 200,00 zł");
     expect(norm(result.textContent)).toContain("Dla: Ola");
     expect(norm(result.textContent)).toContain("Ważny do:");
+    // Bon różnego przeznaczenia: podpowiedź o kasie fiskalnej przy wykorzystaniu (Ryan, #744).
+    expect(screen.getByTestId("voucher-redeem-vat-hint")).toHaveTextContent("Usługę rejestrujesz na kasie fiskalnej teraz");
     expect(screen.getByLabelText("Kwota do odjęcia (zł)")).toHaveValue("150,00");
     expect(h.mutationFetch).toHaveBeenCalledWith("/api/vouchers/redeem", expect.objectContaining({ method: "POST" }));
     expect(sentBodies()[0]).toEqual({ action: "check", code: CODE });
@@ -115,7 +118,7 @@ describe("VoucherRedeemPanel", () => {
 
   it("bon na usługę: bez pola kwoty, odejmuje całe saldo; ostatnie wykorzystanie → komunikat o całości", async () => {
     mockAppointments();
-    const service = { ...VOUCHER, kind: "service" as const, serviceName: "Masaż", balanceGr: 20000 };
+    const service = { ...VOUCHER, kind: "service" as const, vatKind: "single_purpose" as const, serviceName: "Masaż", balanceGr: 20000 };
     h.mutationFetch
       .mockResolvedValueOnce(checkOk(service))
       .mockResolvedValueOnce(jsonResponse(200, { success: true, data: { voucher: { ...service, balanceGr: 0, status: "used" }, amountGr: 20000 } }));
@@ -123,6 +126,8 @@ describe("VoucherRedeemPanel", () => {
     await check();
     expect(await screen.findByText("Usługa: Masaż")).toBeInTheDocument();
     expect(screen.queryByLabelText("Kwota do odjęcia (zł)")).not.toBeInTheDocument();
+    // Bon jednego przeznaczenia: VAT był przy sprzedaży.
+    expect(screen.getByTestId("voucher-redeem-vat-hint")).toHaveTextContent("VAT od tego bonu był rozliczony przy sprzedaży");
     fireEvent.click(screen.getByRole("button", { name: /Odejmij 200,00/ }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("w całości wykorzystany")));
     expect(sentBodies()[1]).toMatchObject({ amountGr: 20000, appointmentId: null });
@@ -136,6 +141,7 @@ describe("VoucherRedeemPanel", () => {
     expect(await screen.findByText("Bon jest po terminie ważności.")).toBeInTheDocument();
     expect(screen.getByText("Przeterminowany")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Odejmij/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("voucher-redeem-vat-hint")).not.toBeInTheDocument();
   });
 
   it("błędy: 404 (nieznany kod), 429 (limit), 409 przy odjęciu, brak sieci — komunikaty z API", async () => {
