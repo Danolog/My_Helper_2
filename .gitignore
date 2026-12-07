@@ -55,6 +55,7 @@ nul
 *.jpeg
 /scripts/*
 !scripts/generate-pwa-icons.ts
+!scripts/pomoc-pdf.ts
 !scripts/db-rls-guard.ts
 !scripts/db-guard-triggers.ts
 !scripts/seed-test.ts

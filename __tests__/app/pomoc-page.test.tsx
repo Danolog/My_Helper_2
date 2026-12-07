@@ -7,6 +7,8 @@
  *   jest użyty w `content.ts`;
  * - każdy link wewnętrzny prowadzi do istniejącej strony panelu (`page.tsx`);
  * - funkcje z modułów mają oznaczenie „Włącz w Ustawienia → Moduły”;
+ * - właściciel ma link do instrukcji w PDF, a plik w `public/pomoc` jest PDF-em;
+ *   zespół linku nie widzi (PDF ma pełną treść dla właściciela);
  * - konto bez salonu: strona nic nie renderuje;
  * - pracownik i recepcja widzą tylko wpisy o ekranach dozwolonych dla roli
  *   w `role-access` (bez „Od czego zacząć”), a żaden link w ich widoku nie
@@ -26,7 +28,7 @@ import {
   MODULE_BADGE,
   START_STEPS,
 } from "@/app/dashboard/pomoc/content";
-import HelpPage, { metadata } from "@/app/dashboard/pomoc/page";
+import HelpPage, { HELP_PDF_HREF, HELP_PDF_LABEL, metadata } from "@/app/dashboard/pomoc/page";
 import { RoleProvider } from "@/components/dashboard/role-provider";
 import { isRouteAllowedForRole } from "@/lib/role-access";
 import type { SalonRole } from "@/lib/salon-context";
@@ -124,6 +126,14 @@ describe("strona pomocy: właściciel", () => {
     expect(screen.getAllByText(MODULE_BADGE)).toHaveLength(moduleFeatures.length);
   });
 
+  it("ma link do pobrania instrukcji w PDF", async () => {
+    await renderHelp();
+    const link = screen.getByRole("link", { name: HELP_PDF_LABEL });
+
+    expect(link).toHaveAttribute("href", HELP_PDF_HREF);
+    expect(link).toHaveAttribute("download");
+  });
+
   it("każdy obrazek ma niepusty opis i adres z katalogu /pomoc/", async () => {
     await renderHelp();
     const images = screen.getAllByRole("img");
@@ -155,11 +165,32 @@ describe("zrzuty z content.ts", () => {
     const used = new Set<string>(shots.map((shot) => shot.src));
     const unused = fs
       .readdirSync(HELP_IMAGES_DIR)
-      .filter((name) => !name.startsWith("."))
+      // Instrukcja w PDF nie jest zrzutem; sprawdza ją osobny test.
+      .filter((name) => !name.startsWith(".") && !name.endsWith(".pdf"))
       .map((name) => `/pomoc/${name}`)
       .filter((src) => !used.has(src));
 
     expect(unused).toEqual([]);
+  });
+});
+
+describe("instrukcja w PDF", () => {
+  const pdfPath = path.join(PUBLIC_DIR, HELP_PDF_HREF);
+
+  it("link wskazuje plik z public/pomoc", () => {
+    expect(HELP_PDF_HREF).toBe("/pomoc/myhelper-instrukcja.pdf");
+  });
+
+  it("plik istnieje i jest PDF-em", () => {
+    expect(fs.existsSync(pdfPath)).toBe(true);
+    const header = Buffer.alloc(4);
+    const fd = fs.openSync(pdfPath, "r");
+    try {
+      fs.readSync(fd, header, 0, header.length, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    expect(header.toString("latin1")).toBe("%PDF");
   });
 });
 
@@ -213,6 +244,12 @@ describe("strona pomocy: pracownik i recepcja", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Pomoc" })).toBeInTheDocument();
     expect(screen.queryByText("Brak uprawnień do tej sekcji")).not.toBeInTheDocument();
+  });
+
+  it.each(TEAM_ROLES)("rola %s nie widzi linku do PDF z pełną treścią dla właściciela", async (role) => {
+    await renderHelpAs(role);
+
+    expect(screen.queryByRole("link", { name: HELP_PDF_LABEL })).not.toBeInTheDocument();
   });
 
   it.each(TEAM_ROLES)("rola %s: bez „Od czego zacząć”, spis treści tylko z widocznych sekcji", async (role) => {

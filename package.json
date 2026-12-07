@@ -30,7 +30,8 @@
     "db:dev": "tsx scripts/db-push-gate.ts && drizzle-kit push",
     "db:reset": "tsx scripts/db-reset-local.ts",
     "db:seed:test": "npx tsx scripts/seed-test.ts",
-    "logs:read": "tsx scripts/logs/read.ts"
+    "logs:read": "tsx scripts/logs/read.ts",
+    "pomoc:pdf": "tsx scripts/pomoc-pdf.ts"
   },
   "dependencies": {
     "@ai-sdk/google-vertex": "3.0.195",
