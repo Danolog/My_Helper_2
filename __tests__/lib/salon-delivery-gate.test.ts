@@ -82,6 +82,26 @@ describe("splitSalonsForReminders", () => {
     expect(logger.info).toHaveBeenCalledWith("Reminders skipped for salon", { reminder: "push1h", salonId: "s-3", reason: "read_only" });
   });
 
+  it("wyjątek bramki dla jednego salonu → ten salon pominięty, reszta przebiegu idzie dalej", async () => {
+    const block = async (id: string) => {
+      if (id === "s-2") throw new Error("odczyt dostępu");
+      return null;
+    };
+
+    const result = await splitSalonsForReminders("sms1h", ["s-1", "s-2", "s-3"], block);
+
+    expect(result).toEqual({ allowedSalonIds: ["s-1", "s-3"], skippedSalons: 1 });
+    expect(logger.error).toHaveBeenCalledWith(
+      "Reminder salon gate check failed",
+      expect.objectContaining({ reminder: "sms1h", salonId: "s-2" })
+    );
+    expect(logger.info).toHaveBeenCalledWith("Reminders skipped for salon", {
+      reminder: "sms1h",
+      salonId: "s-2",
+      reason: "gate_check_failed",
+    });
+  });
+
   it("pusta lista → pusta lista bez wywołań bramki", async () => {
     const block = vi.fn(async () => null);
     expect(await splitSalonsForReminders("sms1h", [], block)).toEqual({ allowedSalonIds: [], skippedSalons: 0 });

@@ -35,11 +35,10 @@ vi.mock('@/lib/server/system/db-system', async () => {
 // testy tras zapisu nie musiały atrapować subskrypcji. Bramkę naprawdę
 // sprawdzają: __tests__/lib/salon-write-access.test.ts (vi.importActual)
 // i testy tras z własnym vi.mock("@/lib/salon-write-access", …), który wygrywa.
-vi.mock('@/lib/salon-write-access', () => ({
-  requireWritableSalon: vi.fn(async () => null),
-  isOnlineBookingOpen: vi.fn(async () => true),
-  salonFullAccessEndedAt: vi.fn(async () => null),
-}));
+// Atrapa wspólna z setupem testów pg (komplet eksportów: salon-write-access-full-mock.ts).
+vi.mock('@/lib/salon-write-access', async () =>
+  (await import('./salon-write-access-full-mock')).salonWriteAccessFullMock()
+);
 
 // Limit findBy*/waitFor bez jawnego { timeout }: w CI domyslny Testing Library
 // (1000 ms) — bramka bez zmian; lokalnie 3000 ms, bo pod obciazeniem maszyny
