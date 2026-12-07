@@ -3,6 +3,7 @@ import { parseBody } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireWritableSalon } from "@/lib/salon-write-access";
+import { readSalonPrivacyNoticeUrl } from "@/lib/server/salon-privacy-notice";
 import { requireVoucherStaff } from "@/lib/server/voucher-definitions";
 import { deliverVoucherPdf } from "@/lib/server/voucher-delivery";
 import { getVoucherDetails } from "@/lib/server/voucher-registry";
@@ -28,8 +29,11 @@ import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
  *   inaczej stary kod działa dalej, a odpowiedź to `emailSent: false`. Bon sprzedany w salonie
  *   (recenzja Leo, PR #772): bez adresu kupującego (w bonie e-mail salonu) → 409 `NO_BUYER_EMAIL`,
  *   bo nowy kod unieważniłby wydrukowany bon; dzienny limit e-maili salonu wyczerpany → 429
- *   `SALON_EMAIL_DAILY_LIMIT` z `Retry-After`; błąd odczytu limitu → 503 `EMAIL_LIMIT_UNAVAILABLE`.
- *   We wszystkich trzech przypadkach bez e-maila i bez nowego kodu (stary działa dalej);
+ *   `SALON_EMAIL_DAILY_LIMIT` z `Retry-After`; błąd odczytu limitu → 503 `EMAIL_LIMIT_UNAVAILABLE`;
+ *   e-mail niesie link do informacji salonu o danych osobowych (jak przy sprzedaży, recenzja Ryana,
+ *   PR #772), a błąd jej odczytu → 503 `PRIVACY_NOTICE_UNAVAILABLE`. We wszystkich czterech
+ *   przypadkach bez e-maila i bez nowego kodu (stary działa dalej). Bon z zamówienia online tej
+ *   informacji nie czyta (klauzulę kupujący dostał w formularzu i w potwierdzeniu);
  * - `cancel` — anulowanie (zamówienie bez wpłaty albo odstąpienie; pieniądze zwraca salon poza
  *   MyHelper), tylko gdy bon jest nadal w stanie `expectedStatus` widzianym na liście;
  * - `extend` — przedłużenie ważności (tylko na później).
@@ -158,6 +162,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           { status: 409 }
         );
       }
+      let deliveryOptions: { privacyNoticeUrl: string | null } | undefined;
       if (origin.issuedByStaff) {
         // Błąd odczytu limitu zamyka wysyłkę (jak przy sprzedaży w salonie).
         const limitReached = await inSalonSaleEmailLimitReached(routeSalonId).catch((error: unknown) => {
@@ -181,17 +186,27 @@ export async function POST(request: Request, { params }: RouteContext) {
             { status: 429, headers: { "Retry-After": String(RESEND_LIMIT_RETRY_AFTER_SECONDS) } }
           );
         }
+        // Bez odczytu informacji salonu o danych osobowych e-mail nie idzie (nie wiadomo, czy link jest).
+        const privacyNoticeUrl = await readSalonPrivacyNoticeUrl(routeSalonId).catch((error: unknown) => {
+          logger.error("[Vouchers API] Salon privacy notice read failed", { salonId: routeSalonId, voucherId: id, ...toErrorIdentity(error) });
+          return undefined;
+        });
+        if (privacyNoticeUrl === undefined) {
+          return NextResponse.json(
+            { success: false, code: "PRIVACY_NOTICE_UNAVAILABLE", error: "Nie udało się teraz wysłać bonu. Spróbuj ponownie za chwilę." },
+            { status: 503, headers: { "Retry-After": "60" } }
+          );
+        }
+        deliveryOptions = { privacyNoticeUrl };
       }
-      const delivery = await deliverVoucherPdf(
-        salonId,
-        id,
-        async () => {
-          const result = await reissueVoucherCode(routeSalonId, id, actor);
-          if (result.ok) logger.info("[Vouchers API] Voucher code reissued", { salonId: routeSalonId, voucherId: id, userId });
-          return result;
-        },
-        actor
-      );
+      const reissueCode = async () => {
+        const result = await reissueVoucherCode(routeSalonId, id, actor);
+        if (result.ok) logger.info("[Vouchers API] Voucher code reissued", { salonId: routeSalonId, voucherId: id, userId });
+        return result;
+      };
+      const delivery = deliveryOptions
+        ? await deliverVoucherPdf(routeSalonId, id, reissueCode, actor, deliveryOptions)
+        : await deliverVoucherPdf(routeSalonId, id, reissueCode, actor);
       // Bon nieznany albo nieaktywny (z odczytu albo z wydania kodu): bez nowego kodu, 404/409 jak dotąd.
       if (!delivery.sent && (delivery.reason === "not_found" || delivery.reason === "invalid_state")) {
         return changeErrorResponse(delivery.reason, "resend");
