@@ -5,12 +5,16 @@ import { Badge } from "@/components/ui/badge";
 import type { VoucherEventActorKind, VoucherEventKind } from "@/lib/vouchers/constants";
 import { formatGr, VAT_RATE_LABELS } from "@/lib/vouchers/money";
 import { VOUCHER_REGISTRY_STATE_LABELS } from "@/lib/vouchers/registry";
-import type { VoucherRegistryView } from "./voucher-registry-panel";
+import {
+  VOUCHER_SALE_CHANNEL_BADGES,
+  voucherSellerText,
+  type VoucherRegistryView,
+} from "./voucher-registry-panel";
 
 /**
  * Szczegóły bonu w rejestrze (PR bony 2b, tylko właścicielka): saldo z bazy obok sumy wykorzystań
  * (rozjazd oznaczony), historia zdarzeń i wykorzystań z wizytą. Bez kodu bonu, dedykacji i kont
- * personelu. API: GET /api/vouchers/[id].
+ * personelu (osoba sprzedająca bez id konta). API: GET /api/vouchers/[id].
  */
 
 export interface VoucherEventDto {
@@ -124,6 +128,16 @@ export function VoucherDetails({ voucherId }: { voucherId: string }) {
           <dt className="inline text-muted-foreground">Stan: </dt>
           <dd className="inline">{VOUCHER_REGISTRY_STATE_LABELS[v.state]}</dd>
         </div>
+        <div>
+          <dt className="inline text-muted-foreground">Źródło: </dt>
+          <dd className="inline">{VOUCHER_SALE_CHANNEL_BADGES[v.saleChannel]}</dd>
+        </div>
+        {v.seller ? (
+          <div>
+            <dt className="inline text-muted-foreground">Osoba sprzedająca: </dt>
+            <dd className="inline">{voucherSellerText(v.seller)}</dd>
+          </div>
+        ) : null}
         <div>
           <dt className="inline text-muted-foreground">Rodzaj pod VAT: </dt>
           <dd className="inline">
