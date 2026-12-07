@@ -94,7 +94,6 @@ const BASELINE: Record<string, readonly string[]> = {
     "src/app/api/favorites/salons/route.ts",
     "src/app/api/push/subscribe/route.ts",
     "src/app/api/push/unsubscribe/route.ts",
-    "src/app/api/salons/mine/route.ts",
   ],
   P5_FILES: [
     "src/app/api/register-subscription/route.ts",

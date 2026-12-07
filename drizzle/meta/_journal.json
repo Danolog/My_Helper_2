@@ -260,6 +260,13 @@
       "when": 1796656928402,
       "tag": "0036_visit_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796667019647,
+      "tag": "0037_salon_city",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,7 @@ import {
 } from "@/lib/onboarding/owner-marketing-consent";
 import { replaceLocation } from "@/lib/onboarding/wizard-client";
 import { SETUP_SCREEN_COPY, setupErrorCounter } from "@/lib/onboarding/wizard-copy";
+import { SALON_CITY_INVALID_MESSAGE } from "@/lib/salon-city";
 import { SALON_ADDRESS_MAX_LENGTH, SALON_PHONE_INVALID_MESSAGE } from "@/lib/salon-contact-fields";
 import { SALON_NAME_INVALID_MESSAGE, SALON_NAME_MAX_LENGTH } from "@/lib/salon-name";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
@@ -341,6 +342,39 @@ describe("zapis — jedno żądanie", () => {
       phone: "600 100 200",
       address: "ul. Kwiatowa 1, Łódź",
     });
+  });
+
+  it("miasto (nieobowiązkowe): wysłane po normalizacji; puste pole = bez klucza", async () => {
+    respond({ success: true });
+    const { user, submit } = setup();
+    await fillValid(user);
+    await user.type(screen.getByLabelText(SETUP_SCREEN_COPY.cityLabel), "  bielsko - Biała ");
+    await user.click(submit());
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    expect(sentBody()).toMatchObject({ city: "Bielsko-Biała" });
+  });
+
+  it("miasto niepoprawne: błąd przy polu, bez żądania", async () => {
+    const { user, submit } = setup();
+    await fillValid(user);
+    const cityInput = screen.getByLabelText(SETUP_SCREEN_COPY.cityLabel);
+    await user.type(cityInput, "X");
+    await user.click(submit());
+
+    expect(screen.getByText(SALON_CITY_INVALID_MESSAGE)).toBeInTheDocument();
+    expect(cityInput).toHaveAttribute("aria-invalid", "true");
+    expect(mutationFetch).not.toHaveBeenCalled();
+  });
+
+  it("bez miasta: treść żądania bez klucza city", async () => {
+    respond({ success: true });
+    const { user, submit } = setup();
+    await fillValid(user);
+    await user.click(submit());
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    expect(sentBody()).not.toHaveProperty("city");
   });
 
   it("„Inne” → industryType null; pusty adres → null", async () => {

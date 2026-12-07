@@ -114,6 +114,8 @@ export const SETUP_SCREEN_COPY = {
   addressHint: (industryType: SalonIndustryType | null | undefined) =>
     `${audienceWords(industryType).Nom} zobaczą go na wizytówce.`,
   noPremises: "Nie mam lokalu — przyjmuję w domu albo dojeżdżam",
+  cityLabel: "Miasto (nieobowiązkowe)",
+  cityPlaceholder: "np. Szczecin",
   submit: "Zakładam salon",
   submitting: "Zakładam…",
   /** 1.11 — 503 `LOCK_BUSY`. */

@@ -22,6 +22,7 @@ import {
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { isValidRegistrationParam } from "@/lib/registration-params";
+import { salonCityField, salonDistrictField } from "@/lib/salon-city";
 import {
   SALON_ADDRESS_MAX_LENGTH,
   SALON_PHONE_INVALID_MESSAGE,
@@ -679,6 +680,13 @@ export const updateSalonSchema = z.object({
   phone: z.string().max(20).nullable().optional(),
   email: z.string().max(100).nullable().optional(),
   address: z.string().max(200).nullable().optional(),
+  /**
+   * Miasto i dzielnica salonu (kolumny city, district). Pominięte = bez zmian; null albo
+   * pusty napis = null; inny napis po normalizacji z src/lib/salon-city.ts (w `data`
+   * wartość gotowa do zapisu).
+   */
+  city: salonCityField,
+  district: salonDistrictField,
   industryType: salonIndustryField,
   /**
    * Adres informacji salonu o przetwarzaniu danych (klauzula RODO,
@@ -1407,6 +1415,8 @@ export const registerSubscriptionSchema = z.object({
     .refine((address) => address === null || address.length <= SALON_ADDRESS_MAX_LENGTH, {
       message: `Adres może mieć najwyżej ${SALON_ADDRESS_MAX_LENGTH} znaków`,
     }),
+  // Miasto salonu (nieobowiązkowe w kreatorze), ta sama reguła co w ustawieniach salonu.
+  city: salonCityField,
   email: z.string().optional(),
   termsVersion: legalVersionField,
   dpaVersion: legalVersionField,

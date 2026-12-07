@@ -58,6 +58,9 @@ async function loadSalonDetail(id: string) {
       phone: salons.phone,
       email: salons.email,
       address: salons.address,
+      // Miasto i dzielnica — publiczne jak adres (wizytówka pokazuje je przy adresie).
+      city: salons.city,
+      district: salons.district,
       industryType: salons.industryType,
       createdAt: salons.createdAt,
       updatedAt: salons.updatedAt,
@@ -414,6 +417,9 @@ export async function PUT(
     if (Object.hasOwn(data, "phone")) set.phone = optionalText(data.phone, 20);
     if (Object.hasOwn(data, "email")) set.email = optionalText(data.email, 100);
     if (Object.hasOwn(data, "address")) set.address = optionalText(data.address, 200);
+    // Miasto i dzielnica: schemat oddał wartość po normalizacji (src/lib/salon-city.ts) albo null.
+    if (Object.hasOwn(data, "city")) set.city = data.city ?? null;
+    if (Object.hasOwn(data, "district")) set.district = data.district ?? null;
     if (Object.hasOwn(data, "industryType")) set.industryType = data.industryType ?? null;
 
     // Klauzula salonu: schemat przepuścił tylko adres https albo pusty/null,
@@ -452,6 +458,8 @@ export async function PUT(
         phone: updated!.phone,
         email: updated!.email,
         address: updated!.address,
+        city: updated!.city,
+        district: updated!.district,
         industryType: updated!.industryType,
         // Tylko gdy wołający zmieniał adres: wartość po normalizacji (jak zapisana).
         ...(hasNoticeUrl ? { privacyNoticeUrl: noticeUrl } : {}),

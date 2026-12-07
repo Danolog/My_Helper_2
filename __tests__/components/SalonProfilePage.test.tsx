@@ -178,6 +178,38 @@ describe("SalonHeader", () => {
     );
     expect(screen.queryByTestId("salon-rating")).toBeNull();
     expect(screen.queryByText("ul. Szeroka 14, Toruń")).toBeNull();
+    expect(screen.queryByTestId("salon-place")).toBeNull();
+  });
+
+  it("miasto i dzielnica przy adresie (migracja 0037)", () => {
+    render(
+      <SalonHeader
+        salon={makeSalon({ address: "ul. Szeroka 14", city: "Toruń", district: "Starówka" })}
+        isFavorite={false}
+        favoriteLoading={false}
+        onToggleFavorite={noop}
+      />,
+    );
+    expect(screen.getByTestId("salon-place")).toHaveTextContent("ul. Szeroka 14 · Starówka, Toruń");
+  });
+
+  it("miasto już w adresie: bez powtórzenia nazwy miasta", () => {
+    render(
+      <SalonHeader salon={makeSalon({ city: "Toruń" })} isFavorite={false} favoriteLoading={false} onToggleFavorite={noop} />,
+    );
+    expect(screen.getByTestId("salon-place")).toHaveTextContent(/^ul\. Szeroka 14, Toruń$/);
+  });
+
+  it("salon bez adresu (bez lokalu), z miastem: samo miasto", () => {
+    render(
+      <SalonHeader
+        salon={makeSalon({ address: null, city: "Toruń" })}
+        isFavorite={false}
+        favoriteLoading={false}
+        onToggleFavorite={noop}
+      />,
+    );
+    expect(screen.getByTestId("salon-place")).toHaveTextContent(/^Toruń$/);
   });
 });
 

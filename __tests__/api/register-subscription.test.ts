@@ -1188,6 +1188,25 @@ describe("POST /api/register-subscription — telefon, adres i branża w tym sam
     expect(salonInsert()).toMatchObject({ phone: "+48 600 100 200", address: null });
   });
 
+  it("200 — miasto po normalizacji w tym samym wierszu salonu (także bez lokalu)", async () => {
+    const { status } = await post({ phone: "600100200", address: null, city: "  bielsko - Biała " });
+
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ address: null, city: "Bielsko-Biała" });
+  });
+
+  it("200 — miasto pominięte → city null", async () => {
+    const first = await post({ phone: "600100200" });
+    expect(first.status).toBe(200);
+    expect(salonInsert()).toMatchObject({ city: null });
+  });
+
+  it("200 — miasto z samych spacji → city null", async () => {
+    const { status } = await post({ phone: "600100200", city: "    " });
+    expect(status).toBe(200);
+    expect(salonInsert()).toMatchObject({ city: null });
+  });
+
   it("200 — telefon dokładnie 20 znaków i adres dokładnie 200 znaków", async () => {
     const phone = "+48   600  100   200";
     expect(phone).toHaveLength(20);
@@ -1206,6 +1225,8 @@ describe("POST /api/register-subscription — telefon, adres i branża w tym sam
     ["telefon w złym formacie", { phone: "12345" }, "phone"],
     ["telefon jako liczba", { phone: 600100200 }, "phone"],
     ["adres dłuższy niż 200 znaków", { address: "A".repeat(201) }, "address"],
+    ["miasto za krótkie", { city: "X" }, "city"],
+    ["miasto ze znakiem spoza listy", { city: "Szczecin!" }, "city"],
   ])("400 — %s, bez zapytań do bazy i bez zapisu", async (_label, fields, field) => {
     const { status, body } = await post({ phone: "600100200", ...fields });
 

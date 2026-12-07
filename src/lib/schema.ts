@@ -129,6 +129,10 @@ export const salons = pgTable(
     phone: text("phone"),
     email: text("email"),
     address: text("address"),
+    // Miasto i dzielnica salonu (migracja 0037), pod przyszły przewodnik po mieście.
+    // Zapis po normalizacji z src/lib/salon-city.ts; null = nie podano.
+    city: text("city"),
+    district: text("district"),
     industryType: text("industry_type"), // e.g., 'hair_salon', 'beauty', 'medical'
     settingsJson: jsonb("settings_json").default({}),
     ownerId: text("owner_id").references(() => user.id, { onDelete: "cascade" }),
@@ -156,6 +160,17 @@ export const salons = pgTable(
     check(
       "salons_slug_format",
       sql`${table.slug} IS NULL OR (length(${table.slug}) BETWEEN 3 AND 50 AND ${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$')`
+    ),
+    // Długość jak SALON_CITY_* i SALON_DISTRICT_* w src/lib/salon-city.ts, bez białych
+    // znaków na brzegach (pusty wpis i same spacje = NULL, nie napis). Dozwolone znaki
+    // sprawdza aplikacja.
+    check(
+      "salons_city_format",
+      sql`${table.city} IS NULL OR (char_length(${table.city}) BETWEEN 2 AND 60 AND ${table.city} !~ '(^[[:space:]]|[[:space:]]$)')`
+    ),
+    check(
+      "salons_district_format",
+      sql`${table.district} IS NULL OR (char_length(${table.district}) BETWEEN 2 AND 80 AND ${table.district} !~ '(^[[:space:]]|[[:space:]]$)')`
     ),
   ]
 );

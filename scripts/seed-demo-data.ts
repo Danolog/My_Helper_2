@@ -725,6 +725,8 @@ export function buildDemoSalonData(referenceDate: Date): DemoSalonData {
       // Adres jawnie fikcyjny: salon pokazujemy publicznie, a prawdziwa ulica
       // z kodem pocztowym mogłaby wskazać istniejący lokal.
       address: "ul. Przykładowa 1, 00-000 Miasto",
+      // Miasto pod przyszły przewodnik po mieście; ulica i kod zostają fikcyjne.
+      city: "Szczecin",
       industryType: "beauty_salon",
       ownerId: DEMO_OWNER_USER_ID,
       slug: DEMO_SALON_SLUG,
