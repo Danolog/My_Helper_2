@@ -229,7 +229,7 @@ describe("widok pracownika i recepcji bez zmian", () => {
     expect(linkHrefs()).toEqual(["/dashboard", "/dashboard/calendar", "/dashboard/gallery"]);
   });
 
-  it("recepcja: Dziś, Kalendarz, Klienci, w „Więcej” tylko ręczna rezerwacja", async () => {
+  it("recepcja: Dziś, Kalendarz, Klienci, w „Więcej” ręczna rezerwacja i realizacja bonu", async () => {
     renderSidebar({ role: "receptionist", modules: ALL_ON });
 
     expect(linkLabels()).toEqual(["Dziś", "Kalendarz", "Klienci"]);
@@ -239,6 +239,7 @@ describe("widok pracownika i recepcji bez zmian", () => {
       "/dashboard/calendar",
       "/dashboard/clients",
       "/dashboard/booking",
+      "/dashboard/vouchers",
     ]);
   });
 

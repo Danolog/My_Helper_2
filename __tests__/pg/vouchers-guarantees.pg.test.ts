@@ -406,7 +406,14 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
     expect(await sqlState(setStatus(active, "pending_payment"))).toBe("MHV04");
     // Przed datą ważności bon nie przechodzi w przeterminowany.
     expect(await sqlState(setStatus(active, "expired"))).toBe("MHV04");
-    expect(await sqlState(setStatus(active, "used"))).toBeNull();
+    // Od 0034 active → used tylko przy saldzie 0, razem z wykorzystaniem całego salda (MHV12).
+    expect(await sqlState(setStatus(active, "used"))).toBe("MHV12");
+    await db.transaction(async (tx) => {
+      const [v] = await tx.select({ balanceGr: vouchers.balanceGr }).from(vouchers).where(eq(vouchers.id, active));
+      await tx.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId: active, amountGr: v!.balanceGr, redeemedBy: OWNER_A });
+      await tx.insert(voucherEvents).values({ salonId: ids.salonA, voucherId: active, kind: "redeemed", previousValue: String(v!.balanceGr), newValue: "0", actorKind: "staff", actorUserId: OWNER_A });
+      await tx.update(vouchers).set({ balanceGr: 0, status: "used" }).where(eq(vouchers.id, active));
+    });
     for (const to of ["active", "pending_payment", "cancelled", "expired"]) {
       expect(await sqlState(setStatus(active, to)), `used → ${to}`).toBe("MHV04");
     }

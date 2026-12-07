@@ -1801,7 +1801,7 @@ export const voucherEvents = pgTable(
     index("voucher_events_salon_created_idx").on(table.salonId, table.createdAt),
     check(
       "voucher_events_kind_valid",
-      sql`${table.kind} IN ('issued', 'payment_marked', 'validity_extended', 'vat_kind_corrected', 'cancelled', 'code_reissued', 'code_sent')`
+      sql`${table.kind} IN ('issued', 'payment_marked', 'validity_extended', 'vat_kind_corrected', 'cancelled', 'code_reissued', 'code_sent', 'redeemed')`
     ),
     check("voucher_events_actor_kind_valid", sql`${table.actorKind} IN ('staff', 'buyer', 'system')`),
     // Konto tylko przy personelu i zawsze przy personelu.
@@ -1813,7 +1813,7 @@ export const voucherEvents = pgTable(
       "voucher_events_values_length",
       sql`(${table.previousValue} IS NULL OR length(${table.previousValue}) BETWEEN 1 AND 64) AND (${table.newValue} IS NULL OR length(${table.newValue}) BETWEEN 1 AND 64)`
     ),
-    // Kształt wartości dla każdego rodzaju zdarzenia (opis w nagłówkach migracji 0031 i 0033).
+    // Kształt wartości dla każdego rodzaju zdarzenia (opis w nagłówkach migracji 0031, 0033 i 0034).
     check(
       "voucher_events_shape",
       sql`(${table.kind} = 'issued' AND ${table.previousValue} IS NULL AND ${table.newValue} = 'pending_payment')
@@ -1822,7 +1822,8 @@ export const voucherEvents = pgTable(
         OR (${table.kind} = 'vat_kind_corrected' AND ${table.actorKind} = 'staff' AND ${table.previousValue} IN ('single_purpose', 'multi_purpose') AND ${table.newValue} IN ('single_purpose', 'multi_purpose') AND ${table.previousValue} <> ${table.newValue})
         OR (${table.kind} = 'cancelled' AND ${table.previousValue} IN ('pending_payment', 'active') AND ${table.newValue} = 'cancelled')
         OR (${table.kind} = 'code_reissued' AND ${table.actorKind} = 'staff' AND ${table.previousValue} IS NULL AND ${table.newValue} IS NULL)
-        OR (${table.kind} = 'code_sent' AND ${table.previousValue} IS NULL AND ${table.newValue} IS NULL)`
+        OR (${table.kind} = 'code_sent' AND ${table.previousValue} IS NULL AND ${table.newValue} IS NULL)
+        OR (${table.kind} = 'redeemed' AND ${table.actorKind} = 'staff' AND CASE WHEN ${table.previousValue} ~ '^[0-9]{1,9}$' AND ${table.newValue} ~ '^[0-9]{1,9}$' THEN ${table.newValue}::integer < ${table.previousValue}::integer ELSE false END)`
     ),
   ]
 );

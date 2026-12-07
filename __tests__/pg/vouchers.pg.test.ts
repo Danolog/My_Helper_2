@@ -25,7 +25,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { salons, user, voucherDefinitions, voucherRedemptions, vouchers } from "@/lib/schema";
+import { salons, user, voucherDefinitions, voucherEvents, voucherRedemptions, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { newVoucherCode } from "@/lib/vouchers/code";
 
@@ -201,11 +201,12 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
       expect(await sqlState(db.insert(vouchers).values(row)), name).toBe("MHV01");
     }
 
-    // CHECK salda dalej działa przy zmianie (UPDATE rolą migracji, bez zmiany stanu).
+    // Od 0034 saldo zmienia tylko wykorzystanie (wyzwalacz MHV11 przed CHECK salda), także rolą
+    // migracji; pełny przebieg sprawdza vouchers-redemption.pg.
     const paidId = await insertPaid(db, ids.salonA);
-    expect(await sqlState(db.update(vouchers).set({ balanceGr: -1 }).where(eq(vouchers.id, paidId)))).toBe("23514");
-    expect(await sqlState(db.update(vouchers).set({ balanceGr: 20001 }).where(eq(vouchers.id, paidId)))).toBe("23514");
-    expect(await sqlState(db.update(vouchers).set({ balanceGr: 0, status: "used" }).where(eq(vouchers.id, paidId)))).toBeNull();
+    expect(await sqlState(db.update(vouchers).set({ balanceGr: -1 }).where(eq(vouchers.id, paidId)))).toBe("MHV11");
+    expect(await sqlState(db.update(vouchers).set({ balanceGr: 20001 }).where(eq(vouchers.id, paidId)))).toBe("MHV11");
+    expect(await sqlState(db.update(vouchers).set({ balanceGr: 0, status: "used" }).where(eq(vouchers.id, paidId)))).toBe("MHV11");
 
     const { codeHash } = newVoucherCode();
     expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, { codeHash })))).toBeNull();
@@ -272,18 +273,14 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
         tx.update(voucherDefinitions).set({ isActive: false }).where(eq(voucherDefinitions.id, defId)).returning({ isActive: voucherDefinitions.isActive })
       )
     ).toEqual([{ isActive: false }]);
+    // Saldo od 0034 tylko razem z wykorzystaniem i zdarzeniem redeemed tej samej transakcji.
     expect(
-      await forSalon(ids.salonA).raw((tx) =>
-        tx.update(vouchers).set({ balanceGr: 15000 }).where(eq(vouchers.id, voucherId)).returning({ balanceGr: vouchers.balanceGr })
-      )
+      await forSalon(ids.salonA).raw(async (tx) => {
+        await tx.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId, amountGr: 5000, redeemedBy: OWNER_A });
+        await tx.insert(voucherEvents).values({ salonId: ids.salonA, voucherId, kind: "redeemed", previousValue: "20000", newValue: "15000", actorKind: "staff", actorUserId: OWNER_A });
+        return tx.update(vouchers).set({ balanceGr: 15000 }).where(eq(vouchers.id, voucherId)).returning({ balanceGr: vouchers.balanceGr });
+      })
     ).toEqual([{ balanceGr: 15000 }]);
-    expect(
-      await sqlState(
-        forSalon(ids.salonA).raw((tx) =>
-          tx.insert(voucherRedemptions).values({ salonId: ids.salonA, voucherId, amountGr: 5000, redeemedBy: OWNER_A })
-        )
-      )
-    ).toBeNull();
 
     // Treść bonu (tytuł, wartość) bez UPDATE dla roli aplikacji; skrót kodu ma wąski grant od 0032,
     // ale zmienia się tylko razem z oznaczeniem wpłaty (MHV10).

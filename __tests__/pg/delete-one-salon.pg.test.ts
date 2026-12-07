@@ -293,7 +293,12 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
     .update(schema.vouchers)
     .set({ status: "active", paymentMarkedAt: sql`now()`, paymentMarkedBy: owner, validUntil: sql`now() + interval '12 months'` })
     .where(eq(schema.vouchers.id, voucher!.id));
-  await db.update(schema.vouchers).set({ balanceGr: 2300 }).where(eq(schema.vouchers.id, voucher!.id));
+  // Od 0034 saldo zmienia tylko wykorzystanie: wiersz, zdarzenie redeemed i UPDATE w jednej transakcji.
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.voucherRedemptions).values({ salonId, voucherId: voucher!.id, appointmentId: visit!.id, amountGr: 10000, redeemedBy: owner });
+    await tx.insert(schema.voucherEvents).values({ salonId, voucherId: voucher!.id, kind: "redeemed", previousValue: "12300", newValue: "2300", actorKind: "staff", actorUserId: owner });
+    await tx.update(schema.vouchers).set({ balanceGr: 2300 }).where(eq(schema.vouchers.id, voucher!.id));
+  });
   // Ślad audytowy bonu (0031): blok usuwa go przed bonem.
   await db.insert(schema.voucherEvents).values({
     salonId,
@@ -302,7 +307,6 @@ async function insertSalon(db: Db, key: string, portalUserId: string, basicPlanI
     newValue: "pending_payment",
     actorKind: "system",
   });
-  await db.insert(schema.voucherRedemptions).values({ salonId, voucherId: voucher!.id, appointmentId: visit!.id, amountGr: 10000, redeemedBy: owner });
   await db.insert(schema.employeeCommissions).values({ employeeId: staffEmp!.id, appointmentId: visit!.id, amount: "10.00" });
   await db.insert(schema.depositPayments).values({ appointmentId: visit!.id, salonId, amount: "20.00", paymentMethod: "blik" });
   await db

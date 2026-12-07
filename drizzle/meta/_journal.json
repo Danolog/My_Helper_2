@@ -239,6 +239,13 @@
       "when": 1796605965136,
       "tag": "0033_voucher_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796618179184,
+      "tag": "0034_voucher_redemption",
+      "breakpoints": true
     }
   ]
 }
