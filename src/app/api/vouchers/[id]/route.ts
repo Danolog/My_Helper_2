@@ -5,6 +5,7 @@ import { toErrorIdentity } from "@/lib/safe-error";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { requireVoucherStaff } from "@/lib/server/voucher-definitions";
 import { deliverVoucherPdf } from "@/lib/server/voucher-delivery";
+import { getVoucherDetails } from "@/lib/server/voucher-registry";
 import {
   cancelVoucher,
   extendVoucherValidity,
@@ -60,6 +61,33 @@ function changeErrorResponse(error: VoucherChangeError, action: keyof typeof INV
     { success: false, code: "VOUCHER_INVALID_STATE", error: INVALID_STATE_MESSAGES[action] },
     { status: 409 }
   );
+}
+
+/**
+ * GET /api/vouchers/[id] — szczegóły bonu z historią zdarzeń i wykorzystań (PR bony 2b). Tylko
+ * właścicielka (`VOUCHER_PANEL_ROLES.registry`), salon z sesji, moduł włączony. Bez kodu bonu, jego
+ * skrótu, dedykacji i id kont personelu. Bon innego salonu = 404 jak bon nieznany.
+ * Kolejność: sesja (401) → salon (404) → rola i moduł (403) → id (400) → bon (404) → 200.
+ */
+export async function GET(_request: Request, { params }: RouteContext) {
+  let salonId: string | null = null;
+  let voucherId: string | null = null;
+  try {
+    const guard = await requireVoucherStaff(VOUCHER_PANEL_ROLES.registry);
+    if (guard.error) return guard.error;
+    salonId = guard.ctx.salonId;
+
+    const { id } = await params;
+    if (!isValidUuid(id)) return NextResponse.json({ success: false, error: INVALID_ID_MESSAGE }, { status: 400 });
+    voucherId = id;
+
+    const details = await getVoucherDetails(salonId, id);
+    if (!details) return NextResponse.json({ success: false, error: NOT_FOUND_MESSAGE }, { status: 404 });
+    return NextResponse.json({ success: true, data: details });
+  } catch (error) {
+    logger.error("[Vouchers API] Details failed", { salonId, voucherId, ...toErrorIdentity(error) });
+    return NextResponse.json({ success: false, error: "Nie udało się pobrać szczegółów bonu" }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request, { params }: RouteContext) {

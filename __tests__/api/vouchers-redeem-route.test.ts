@@ -52,6 +52,7 @@ const voucher = (over: Record<string, unknown> = {}) => ({
   id: VOUCHER_ID,
   title: "Bon 200 zł",
   kind: "amount",
+  vatKind: "multi_purpose",
   serviceName: null,
   status: "active",
   initialValueGr: 20000,

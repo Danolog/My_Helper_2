@@ -51,6 +51,13 @@ describe("isRouteAllowedForRole", () => {
     expect(isRouteAllowedForRole("/dashboard/clients-import", "receptionist")).toBe(false);
   });
 
+  it("bony: realizacja dla recepcji, rejestr i szczegoly bonow tylko dla ownera (PR bony 2b)", () => {
+    expect(isRouteAllowedForRole("/dashboard/vouchers", "receptionist")).toBe(true);
+    expect(isRouteAllowedForRole("/dashboard/settings/vouchers/registry", "receptionist")).toBe(false);
+    expect(isRouteAllowedForRole("/dashboard/settings/vouchers/registry", "employee")).toBe(false);
+    expect(isRouteAllowedForRole("/dashboard/settings/vouchers/registry", "owner")).toBe(true);
+  });
+
   it("settings sa tylko dla ownera", () => {
     expect(isRouteAllowedForRole("/dashboard/settings", "receptionist")).toBe(false);
     expect(isRouteAllowedForRole("/dashboard/settings", "employee")).toBe(false);

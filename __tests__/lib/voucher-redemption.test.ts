@@ -85,6 +85,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   id: VOUCHER,
   title: "Bon 200 zł",
   kind: "amount",
+  vatKind: "multi_purpose",
   serviceName: null,
   status: "active",
   initialValueGr: 20000,
@@ -133,7 +134,7 @@ describe("findVoucherByCode", () => {
   it("szuka po skrócie kodu W salonie z sesji (forSalon + jawny filtr), bez kodu w zapytaniu", async () => {
     h.state.results = [[row()]];
     const found = await findVoucherByCode(SALON, CODE);
-    expect(found).toMatchObject({ id: VOUCHER, status: "active", balanceGr: 20000 });
+    expect(found).toMatchObject({ id: VOUCHER, status: "active", balanceGr: 20000, vatKind: "multi_purpose" });
     expect(found).not.toHaveProperty("validNow");
     expect(h.forSalon).toHaveBeenCalledWith(SALON);
     const where = h.state.calls[0]!.where;

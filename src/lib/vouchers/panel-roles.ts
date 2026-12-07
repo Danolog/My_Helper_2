@@ -20,4 +20,6 @@ export const VOUCHER_PANEL_ROLES = {
   extend: [],
   settings: [],
   redeem: ["receptionist"],
+  /** Rejestr, eksport i szczegóły bonu (PR bony 2b): dane kupujących, więc tylko właścicielka. */
+  registry: [],
 } as const satisfies Record<string, readonly NonOwnerRole[]>;

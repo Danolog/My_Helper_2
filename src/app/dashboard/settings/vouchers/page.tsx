@@ -1,6 +1,7 @@
 "use client";
 
-import { Gift } from "lucide-react";
+import Link from "next/link";
+import { ClipboardList, Gift } from "lucide-react";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
 import { ModuleGate } from "@/components/dashboard/module-gate";
 import { RoleGate } from "@/components/dashboard/role-gate";
@@ -27,6 +28,13 @@ export default function VoucherSettingsPage() {
             <p className="text-muted-foreground">
               Bony, które sprzedaje Twój salon. Ceny podajesz netto ze stawką VAT.
             </p>
+            <Link
+              href="/dashboard/settings/vouchers/registry"
+              className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              Rejestr bonów: filtr, eksport i historia
+            </Link>
           </div>
           <VoucherOrdersPanel />
           <VoucherDefinitionsManager />

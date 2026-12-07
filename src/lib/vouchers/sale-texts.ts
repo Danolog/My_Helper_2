@@ -29,6 +29,19 @@ export function voucherSellerSentence(salonName: string): string {
 export const VOUCHER_FISCAL_SENTENCE =
   "Sprzedaż bonu rejestrujesz na kasie fiskalnej zgodnie z zasadami VAT. Rodzaj bonu podajemy pomocniczo; w razie wątpliwości zapytaj księgową.";
 
+/**
+ * Podpowiedź przy realizacji bonu, zależna od rodzaju bonu pod VAT (Ryan, #744, warunek do 2b pkt 1;
+ * art. 8a i 8b ustawy o VAT). Bon różnego przeznaczenia: obowiązek podatkowy powstaje przy
+ * wykorzystaniu, więc usługę nabija się na kasę teraz. Bon jednego przeznaczenia: VAT był przy
+ * sprzedaży, ponowne nabicie oznaczałoby podwójny podatek. Podpowiedź w produkcie, nie tekst prawny.
+ */
+export const VOUCHER_REDEEM_VAT_HINTS: Readonly<Record<VoucherVatKind, string>> = {
+  multi_purpose:
+    "Usługę rejestrujesz na kasie fiskalnej teraz, a bon jest formą zapłaty. Rodzaj bonu podajemy pomocniczo; w razie wątpliwości zapytaj księgową.",
+  single_purpose:
+    "VAT od tego bonu był rozliczony przy sprzedaży. Rodzaj bonu podajemy pomocniczo; w razie wątpliwości zapytaj księgową.",
+};
+
 /** Ile dni ma kupująca na odstąpienie od umowy zawartej na odległość (art. 27 ustawy o prawach konsumenta). */
 export const VOUCHER_WITHDRAWAL_DAYS = 14;
 

@@ -9,14 +9,17 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { mutationFetch } from "@/lib/api-client";
-import type { VoucherKind, VoucherStatus } from "@/lib/vouchers/constants";
+import type { VoucherKind, VoucherStatus, VoucherVatKind } from "@/lib/vouchers/constants";
 import { formatGr, grToPlnInput, parsePlnToGr } from "@/lib/vouchers/money";
 import type { VoucherRedeemRefusal } from "@/lib/vouchers/redeem-schema";
+import { VOUCHER_REDEEM_VAT_HINTS } from "@/lib/vouchers/sale-texts";
 
 /**
  * Realizacja bonu w panelu (PR bony, część 2): właścicielka albo recepcja wpisuje kod z bonu
  * (czytnik QR działający jak klawiatura wpisuje ten sam kod) → saldo, ważność i stan → odejmuje
  * kwotę, opcjonalnie przy dzisiejszej wizycie. Bon na usługę wykorzystuje się w całości.
+ * Przy bonie do wykorzystania panel podpowiada, co z kasą fiskalną, zależnie od rodzaju bonu pod VAT
+ * (PR bony 2b, Ryan #744).
  * API: POST /api/vouchers/redeem (kod tylko w ciele żądania), GET /api/appointments (dzisiejsze
  * wizyty do powiązania).
  */
@@ -25,6 +28,7 @@ export interface VoucherRedeemView {
   id: string;
   title: string;
   kind: VoucherKind;
+  vatKind: VoucherVatKind;
   serviceName: string | null;
   status: VoucherStatus;
   initialValueGr: number;
@@ -229,6 +233,9 @@ export function VoucherRedeemPanel() {
 
             {checked.redeemable ? (
               <div className="space-y-3 border-t pt-3">
+                <p className="rounded-md bg-muted p-2 text-xs" data-testid="voucher-redeem-vat-hint">
+                  {VOUCHER_REDEEM_VAT_HINTS[voucher.vatKind]}
+                </p>
                 {isService ? (
                   <p>Bon na usługę wykorzystuje się w całości ({formatGr(voucher.balanceGr)}).</p>
                 ) : (
