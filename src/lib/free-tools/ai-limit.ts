@@ -13,9 +13,14 @@
  *    sufitu AI (`AI_GLOBAL_DAILY_REQUEST_LIMIT`). Wywołanie narzędzia nadal
  *    liczy się do sufitu, więc większy limit mógłby wyłączyć AI salonom.
  *    Inaczej odmowa (503) dla każdego zapytania, bez zużycia liczników.
- * 3. Limit na adres: 3 na 24 h (IPv6 przycięte do /64 w `getClientIp`).
- * 4. Limit dzienny narzędzia: `FREE_TOOL_AI_DAILY_LIMIT` (domyślnie 100) na
- *    24 h, jeden klucz dla wszystkich adresów.
+ * 3. Podgląd puli dziennej (bez liczenia): pula już wyczerpana = odmowa 429
+ *    bez zużycia limitu adresu. Inaczej ktoś odrzucony tuż przed odnowieniem
+ *    puli traciłby swoje próby na prawie dobę (okno adresu jest stałe).
+ * 4. Limit na adres: 3 na 24 h (IPv6 przycięte do /64 w `getClientIp`).
+ * 5. Limit dzienny narzędzia: `FREE_TOOL_AI_DAILY_LIMIT` (domyślnie 100) na
+ *    24 h, jeden klucz dla wszystkich adresów. Rozstrzyga ten licznik, nie
+ *    podgląd z kroku 3: równoległe zapytania między podglądem a zliczeniem
+ *    mogą zużyć najwyżej kilka prób adresów, ale nie przekroczą puli.
  *
  * Liczniki są fail-closed: bez Upstash albo przy jego błędzie odmowa (503),
  * nigdy licznik w pamięci instancji (przy kilku instancjach limit mnożyłby się
@@ -140,7 +145,8 @@ function deny(denial: FreeToolAILimitDenial, limit?: number): FreeToolAILimitDen
 /**
  * Zalicza zapytanie do limitów i mówi, czy wolno wywołać model. Wołać raz na
  * zapytanie, po walidacji danych i tuż przed `getChatModel()`.
- * Przy odmowie limitu adresu licznik dzienny nie jest zużywany.
+ * Przy odmowie limitu adresu licznik dzienny nie jest zużywany, a przy
+ * wyczerpanej puli dziennej nie jest zużywany limit adresu.
  */
 export async function checkFreeToolAILimit(request: Request): Promise<FreeToolAILimitResult> {
   const ip = getClientIp(request);
@@ -154,6 +160,15 @@ export async function checkFreeToolAILimit(request: Request): Promise<FreeToolAI
   }
 
   try {
+    // Podgląd bez liczenia: przy wyczerpanej puli nie zjadamy limitu adresu.
+    const dailyPeek = await getDailyLimiter().peekAsync(DAILY_KEY);
+    if (COUNTER_CEILING - dailyPeek.remaining >= dailyLimit) {
+      return deny(
+        { allowed: false, status: 429, reason: "daily_limit", retryAfterMs: dailyPeek.reset },
+        dailyLimit,
+      );
+    }
+
     const perIp = await getIpLimiter().checkAsync(ip);
     if (!perIp.success) {
       return deny(

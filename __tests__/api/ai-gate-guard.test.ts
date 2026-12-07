@@ -28,6 +28,12 @@
  *    Trasa poziomu `free` nie woła modelu, nie zapisuje zużycia i importuje
  *    tylko moduły z białej listy `FREE_TIER_IMPORTS`; moduły `@/lib/ai/*`
  *    z tej listy (razem z tym, co importują z `@/lib/ai`) też nie wołają modelu.
+ * 8. Trasy narzędzi bez konta (`ANONYMOUS_FREE_TOOL_ROUTES`, wąska lista
+ *    z powodem) są wyjątkiem w regułach 2, 4, 4b i 7: nie mają salonu, więc
+ *    nie mają bramki planu ani wiersza zużycia. W zamian każda leży poza
+ *    `/api/ai/`, w POST woła kolejno `isFreeToolAIOn()`, walidację Zod,
+ *    `checkFreeToolAILimit()` (dokładnie raz), `getChatModel()` i jedno
+ *    wywołanie modelu, a nie używa `trackAIUsage` ani `withCountedModelCall`.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -100,6 +106,18 @@ const FROZEN_NO_TRACK_EXCEPTIONS: Record<string, string> = {
 };
 
 const isCron = (p: string) => p in CRON_EXCEPTIONS;
+
+/**
+ * Darmowe narzędzia z AI bez konta (reguła 8): model bez salonu, koszt
+ * pilnują liczniki Upstash z `src/lib/free-tools/ai-limit.ts` (fail-closed)
+ * i globalny sufit w `getChatModel()`. Nowy wpis wymaga zgody CTO.
+ */
+const ANONYMOUS_FREE_TOOL_ROUTES: Record<string, string> = {
+  "src/app/api/narzedzia/opis-profilu/route.ts":
+    "opis profilu bez konta (W18): bez salonu, więc bez requireProAI i wiersza zużycia; limity 3 na adres i 100 na dobę w Upstash",
+};
+
+const isAnonymousFreeTool = (p: string) => p in ANONYMOUS_FREE_TOOL_ROUTES;
 
 /**
  * Poziom trasy w bramce: `cheap` — Basic i Pro, liczona do limitu wywołań
@@ -677,6 +695,44 @@ function tsFiles(dir: string): string[] {
   return out;
 }
 
+
+/**
+ * Naruszenia reguły 8 dla trasy narzędzia bez konta (pusta lista = zgodna).
+ * Kolejność w POST: flaga `isFreeToolAIOn()` → walidacja (`.safeParse(`) →
+ * `checkFreeToolAILimit(` (dokładnie raz w pliku) i sprawdzenie `.allowed` →
+ * `getChatModel(` → jedno wywołanie modelu tekstu. Bez `trackAIUsage`
+ * i `withCountedModelCall` (nie ma salonu, do którego zapisać wiersz).
+ */
+export function anonymousFreeToolViolations(path: string, code: string): string[] {
+  const out: string[] = [];
+  if (path.startsWith("src/app/api/ai/")) out.push("trasa pod /api/ai/ (reguła 1 wymaga tam bramki planu)");
+  if (/\b(trackAIUsage|withCountedModelCall)\b/.test(code)) out.push("zapisuje zużycie (trackAIUsage / withCountedModelCall)");
+
+  const limiterCalls = code.match(/\bcheckFreeToolAILimit\s*\(/g)?.length ?? 0;
+  if (limiterCalls !== 1) out.push(`checkFreeToolAILimit wołane ${limiterCalls} razy, a ma być dokładnie raz`);
+  const modelCalls = nameReferences(code, TEXT_MODEL_INVOCATIONS, TEXT_MODEL_SOURCES).length;
+  if (modelCalls !== 1) out.push(`${modelCalls} wywołań modelu tekstu, a ma być jedno wywołanie`);
+
+  const postStart = code.search(/export\s+async\s+function\s+POST\s*\(/);
+  if (postStart < 0) return [...out, "brak funkcji POST"];
+  const post = code.slice(postStart);
+  const at = (re: RegExp) => post.search(re);
+  const flag = at(/\bisFreeToolAIOn\s*\(/);
+  const zod = at(/\.safeParse\s*\(/);
+  const limit = at(/\bcheckFreeToolAILimit\s*\(/);
+  const allowed = at(/\.allowed\b/);
+  const model = at(/\bgetChatModel\s*\(/);
+  const gen = at(/\b(generateText|streamText|generateObject|streamObject)\s*\(/);
+
+  if (model < 0 || gen < 0) return [...out, "POST nie woła getChatModel i modelu"];
+  if (flag < 0 || flag > zod || flag > model) out.push("flaga isFreeToolAIOn nie stoi przed walidacją i modelem");
+  if (zod < 0 || zod > limit || zod > model) out.push("walidacja (.safeParse) nie stoi przed limitem i modelem");
+  if (limit < 0 || limit > model) out.push("limit checkFreeToolAILimit nie stoi przed getChatModel");
+  if (allowed < 0 || allowed < limit || allowed > model) out.push("wynik limitu (.allowed) nie jest sprawdzony przed getChatModel");
+  if (model > gen) out.push("getChatModel po wywołaniu modelu");
+  return out;
+}
+
 /** Wartość stałej `AI_FEATURE` trasy (nazwa funkcji w zapisie zużycia). */
 function aiFeatureConst(code: string): string | null {
   return /\bconst\s+AI_FEATURE\s*=\s*["'`]([^"'`]*)["'`]/.exec(code)?.[1] ?? null;
@@ -701,7 +757,7 @@ describe("strażnik bramki tras AI", () => {
 
   it("2. każda trasa wołająca model woła requireProAI", () => {
     const missing = MODEL_ROUTES.filter(
-      (r) => !isCron(r.path) && !REQUIRE_PRO_AI.test(r.code),
+      (r) => !isCron(r.path) && !isAnonymousFreeTool(r.path) && !REQUIRE_PRO_AI.test(r.code),
     ).map((r) => r.path);
     expect(missing).toEqual([]);
   });
@@ -717,6 +773,7 @@ describe("strażnik bramki tras AI", () => {
     const missing = MODEL_ROUTES.filter(
       (r) =>
         !isCron(r.path) &&
+        !isAnonymousFreeTool(r.path) &&
         !(r.path in FROZEN_NO_TRACK_EXCEPTIONS) &&
         !TRACK_USAGE.test(r.code),
     ).map((r) => r.path);
@@ -735,7 +792,9 @@ describe("strażnik bramki tras AI", () => {
   });
 
   it("4b. każde wywołanie modelu tekstu w trasie stoi w funkcji podanej withCountedModelCall", () => {
-    const uncounted = MODEL_ROUTES.filter((r) => !isCron(r.path) && !(r.path in FROZEN_NO_TRACK_EXCEPTIONS))
+    const uncounted = MODEL_ROUTES.filter(
+      (r) => !isCron(r.path) && !isAnonymousFreeTool(r.path) && !(r.path in FROZEN_NO_TRACK_EXCEPTIONS),
+    )
       .map((r) => ({
         path: r.path,
         calls: uncountedModelCalls(r.code).filter((fn) => UNCOUNTED_MODEL_CALL_EXCEPTIONS[r.path]?.fn !== fn),
@@ -928,7 +987,9 @@ describe("strażnik bramki tras AI", () => {
 
   describe("7. poziom AI każdej trasy (Basic / Pro) — tabela AI_ROUTE_TIERS", () => {
     const tiered = [
-      ...new Set([...AI_ROUTES, ...MODEL_ROUTES.filter((r) => !isCron(r.path))].map((r) => r.path)),
+      ...new Set(
+        [...AI_ROUTES, ...MODEL_ROUTES.filter((r) => !isCron(r.path) && !isAnonymousFreeTool(r.path))].map((r) => r.path),
+      ),
     ];
 
     it("każda trasa AI i każda trasa wołająca model ma wpis (nowa trasa bez wpisu = czerwone)", () => {
@@ -1101,6 +1162,55 @@ describe("strażnik bramki tras AI", () => {
       expect(freeTierViolations(enhance + `await trackAIUsage(salonId, "image_enhance");`)).toEqual([
         "zapisuje zużycie (trackAIUsage)",
       ]);
+    });
+  });
+
+  describe("8. trasy narzędzi bez konta (ANONYMOUS_FREE_TOOL_ROUTES)", () => {
+    const byPath = new Map(ROUTES.map((r) => [r.path, r]));
+
+    it.each(Object.entries(ANONYMOUS_FREE_TOOL_ROUTES))("%s: istnieje, woła model i ma powód wpisu", (path, reason) => {
+      const r = byPath.get(path);
+      expect(r, "trasy nie ma — usuń wpis z listy").toBeDefined();
+      expect(MODEL_CALL.test(r!.code), "trasa nie woła modelu — usuń wpis z listy").toBe(true);
+      expect(reason.trim().length).toBeGreaterThan(5);
+    });
+
+    it.each(Object.keys(ANONYMOUS_FREE_TOOL_ROUTES))("%s: flaga, walidacja i limity przed modelem, bez zapisu zużycia", (path) => {
+      expect(anonymousFreeToolViolations(path, byPath.get(path)?.code ?? "")).toEqual([]);
+    });
+
+    it("lista jest wąska: każda inna trasa z modelem bez requireProAI to czerwony test reguły 2", () => {
+      const anonymous = MODEL_ROUTES.filter((r) => !isCron(r.path) && !REQUIRE_PRO_AI.test(r.code)).map((r) => r.path);
+      expect(anonymous.sort()).toEqual(Object.keys(ANONYMOUS_FREE_TOOL_ROUTES).sort());
+    });
+
+    it("kontrola: zła kolejność, brak flagi, podwójny limiter i zapis zużycia to czerwony test", () => {
+      const path = "src/app/api/narzedzia/x/route.ts";
+      const imports = `import { generateText } from "ai";\nimport { getChatModel } from "@/lib/ai/model";\nimport { checkFreeToolAILimit } from "@/lib/free-tools/ai-limit";\n`;
+      const post = (body: string) => `${imports}export async function POST(request: Request) {\n${body}\n}`;
+      const FLAG = "if (!isFreeToolAIOn()) return notFound();";
+      const ZOD = "const parsed = schema.safeParse(body);";
+      const LIMIT = "const limit = await checkFreeToolAILimit(request);\nif (!limit.allowed) return deny(limit);";
+      const MODEL = "const model = getChatModel();";
+      const GEN = "const r = await generateText({ model, prompt });";
+      const ok = post([FLAG, ZOD, LIMIT, MODEL, GEN].join("\n"));
+      expect(anonymousFreeToolViolations(path, ok)).toEqual([]);
+
+      for (const [sample, expected, samplePath] of [
+        [post([ZOD, LIMIT, MODEL, GEN].join("\n")), /flaga/, path],
+        [post([FLAG, LIMIT, ZOD, MODEL, GEN].join("\n")), /walidacja/, path],
+        [post([FLAG, ZOD, MODEL, LIMIT, GEN].join("\n")), /limit/, path],
+        [post([FLAG, ZOD, MODEL, GEN].join("\n")), /limit/, path],
+        [post([FLAG, ZOD, LIMIT, LIMIT, MODEL, GEN].join("\n")), /dokładnie raz/, path],
+        [post([FLAG, ZOD, "await checkFreeToolAILimit(request);", MODEL, GEN].join("\n")), /allowed/, path],
+        [post([FLAG, ZOD, LIMIT, MODEL, GEN, GEN].join("\n")), /jedno wywołanie/, path],
+        [post([FLAG, ZOD, LIMIT, MODEL, "await withCountedModelCall(s, F, () => generateText({ model }));"].join("\n")), /zużycie/, path],
+        [`import { trackAIUsage } from "@/lib/ai/helpers";\n` + ok, /zużycie/, path],
+        [ok, /api\/ai/, "src/app/api/ai/narzedzia/route.ts"],
+        [ok.replace("export async function POST", "export async function GET"), /POST/, path],
+      ] as const) {
+        expect(anonymousFreeToolViolations(samplePath, sample).join("; "), sample).toMatch(expected);
+      }
     });
   });
 

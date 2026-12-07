@@ -67,6 +67,9 @@ const EXCEPTIONS: Record<string, string> = {
   // Administrator platformy (requirePlatformAdmin) zmienia plan salonu.
   "src/app/api/admin/salon-plans/route.ts#POST": "administrator platformy ustawia plan salonu — droga wyjścia z trybu tylko do odczytu",
   "src/app/api/seed/route.ts#POST": "administrator platformy (requirePlatformAdmin), dane testowe",
+  // Darmowe narzędzie bez konta: POST z tekstem do modelu, bez salonu i bez zapisu w bazie.
+  "src/app/api/narzedzia/opis-profilu/route.ts#POST":
+    "opis profilu z AI bez konta — nie ma salonu ani zapisu w bazie (tylko liczniki limitu w Upstash)",
   // POST tylko dlatego, że kod bonu nie może trafić do adresu URL; trasa niczego nie zapisuje.
   "src/app/api/salons/[id]/vouchers/check/route.ts#POST":
     "podgląd salda bonu po kodzie („mam bon”) — tylko odczyt, bez zapisu; działa także w trybie tylko do odczytu",

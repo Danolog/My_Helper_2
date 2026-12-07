@@ -105,8 +105,77 @@ test.describe('Darmowe narzędzia bez konta', () => {
     const response = await request.get('/sitemap.xml');
     expect(response.ok()).toBe(true);
     const body = await response.text();
-    for (const path of ['/narzedzia', '/narzedzia/generator-cennika', '/narzedzia/kalkulator-pustych-terminow']) {
+    for (const path of ['/narzedzia', '/narzedzia/generator-cennika', '/narzedzia/kalkulator-pustych-terminow', '/narzedzia/opis-profilu']) {
       expect(body).toContain(`${path}</loc>`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Opis profilu z AI (FREE_TOOL_AI=on w kroku E2E Smoke). Prawdziwego modelu
+// nie wołamy: test wyniku podmienia odpowiedź trasy w przeglądarce
+// (page.route), a test bez podmiany sprawdza, że serwer CI (bez Upstash
+// i bez projektu Vertex) odmawia przed modelem i strona pokazuje polski tekst.
+// ---------------------------------------------------------------------------
+
+const PROFILE_ENDPOINT = '**/api/narzedzia/opis-profilu';
+
+test.describe('Opis profilu z AI bez konta', () => {
+  async function fillForm(page: import('@playwright/test').Page) {
+    await expect(page.getByRole('heading', { level: 1, name: 'Opis profilu na Instagram' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('free-tool-privacy-note')).toContainText('model AI Google w Unii Europejskiej');
+    await expect(page.getByTestId('profile-ai-warning')).toContainText('Nie wpisuj danych klientek ani numerów telefonów');
+    const submit = page.getByRole('button', { name: 'Przygotuj propozycje' });
+    // Hydratacja: przycisk aktywny dopiero po wpisaniu specjalności w działający formularz.
+    await expect(async () => {
+      await page.getByLabel('Specjalność salonu').fill('manicure hybrydowy');
+      await expect(submit).toBeEnabled({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+    await page.getByLabel('Miasto (opcjonalnie)').fill('Szczecin');
+    return submit;
+  }
+
+  test('trzy propozycje z etykietą AI (odpowiedź trasy podmieniona)', { tag: '@smoke' }, async ({ page }) => {
+    const sent: unknown[] = [];
+    await page.route(PROFILE_ENDPOINT, async (route) => {
+      sent.push({ body: route.request().postDataJSON(), csrf: route.request().headers()['x-csrf-token'] ?? '' });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          versions: ['Hybryda w Szczecinie ✨', 'Paznokcie bez pośpiechu', 'Kameralne studio manicure'],
+        }),
+      });
+    });
+
+    await page.goto('/narzedzia/opis-profilu', { waitUntil: 'domcontentloaded' });
+    const submit = await fillForm(page);
+    await submit.click();
+
+    await expect(page.getByTestId('profile-ai-label')).toHaveText('Propozycja przygotowana przez AI. Sprawdź przed publikacją.');
+    await expect(page.getByTestId('profile-version')).toHaveCount(3);
+    await expect(page.getByTestId('profile-version').first()).toContainText('Hybryda w Szczecinie');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ body: { specialty: 'manicure hybrydowy', city: 'Szczecin', website: '' } });
+    expect((sent[0] as { csrf: string }).csrf).not.toBe('');
+    await expect(page.getByTestId('free-tool-signup-link')).toHaveAttribute('href', '/register?ref=narzedzie-opis-profilu');
+  });
+
+  test('serwer bez liczników odmawia przed modelem: polski komunikat 503', { tag: '@smoke' }, async ({ page }) => {
+    await page.goto('/narzedzia/opis-profilu', { waitUntil: 'domcontentloaded' });
+    const submit = await fillForm(page);
+    const response = page.waitForResponse((r) => r.url().endsWith('/api/narzedzia/opis-profilu'));
+    await submit.click();
+    expect((await response).status()).toBe(503);
+    await expect(page.getByRole('alert')).toHaveText('Generator jest chwilowo niedostępny. Spróbuj ponownie za kilka minut.');
+    await expect(page.getByTestId('profile-ai-label')).toHaveCount(0);
+  });
+
+  test('trasa bez tokenu CSRF: 403, bez wywołania modelu', { tag: '@smoke' }, async ({ request }) => {
+    const response = await request.post('/api/narzedzia/opis-profilu', {
+      data: { specialty: 'barber', tone: 'cieply' },
+    });
+    expect(response.status()).toBe(403);
   });
 });
