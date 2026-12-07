@@ -9,6 +9,12 @@
  *   w panelu (zmiana etykiety w panelu = zmiana tutaj);
  * - zrzuty leżą w `public/pomoc` (salon demonstracyjny, 1366×860); test
  *   strony sprawdza, że każdy plik z tej listy istnieje.
+ *
+ * Kto widzi wpis: strona pyta `isRouteAllowedForRole` (`@/lib/role-access`)
+ * o ekran wpisu — `link.href`, a gdy wpis nie ma linku, `screen`. Wpis bez
+ * jednego i drugiego widzi tylko właściciel, tak jak trasa bez wpisu w mapie
+ * ról. Dzięki temu pomoc nie ma własnej listy uprawnień: nowa trasa dla
+ * pracownika w mapie ról od razu odsłania opisujące ją wpisy.
  */
 
 /** Wymiary zrzutów ekranu w `public/pomoc`. */
@@ -30,6 +36,16 @@ export interface HelpLink {
   href: string;
 }
 
+/**
+ * Wpis pomocy przypisany do ekranu panelu. `screen` podaje się tylko we
+ * wpisie bez linku, który ma być widoczny także dla zespołu: to ścieżka
+ * ekranu, którego wpis dotyczy (nie jest renderowana).
+ */
+export interface HelpScoped {
+  link?: HelpLink;
+  screen?: string;
+}
+
 export interface StartStep {
   id: string;
   title: string;
@@ -40,7 +56,7 @@ export interface StartStep {
   link: HelpLink;
 }
 
-export interface HelpFeature {
+export interface HelpFeature extends HelpScoped {
   id: string;
   title: string;
   /** Jedno zdanie: co salon zyskuje. */
@@ -48,22 +64,20 @@ export interface HelpFeature {
   /** 2–4 zdania: jak z funkcji korzystać. */
   howTo: string;
   where: string;
-  link?: HelpLink;
   /** Funkcja jest widoczna dopiero po włączeniu w Ustawienia → Moduły. */
   requiresModule?: boolean;
 }
 
-export interface ManualSection {
+export interface ManualSection extends HelpScoped {
   id: string;
   title: string;
   intro: string;
   steps: string[];
   tips?: string[];
   screenshots?: HelpScreenshot[];
-  link?: HelpLink;
 }
 
-export interface FaqItem {
+export interface FaqItem extends HelpScoped {
   question: string;
   answer: string;
 }
@@ -71,11 +85,13 @@ export interface FaqItem {
 export interface HelpSectionAnchor {
   id: string;
   title: string;
+  /** Sekcja tylko dla właściciela, niezależnie od ekranów jej wpisów (zakładanie salonu). */
+  ownerOnly?: boolean;
 }
 
 /** Główne sekcje strony w kolejności; z tej listy powstaje spis treści. */
 export const HELP_SECTIONS = {
-  start: { id: "od-czego-zaczac", title: "Od czego zacząć" },
+  start: { id: "od-czego-zaczac", title: "Od czego zacząć", ownerOnly: true },
   features: { id: "co-zyska-twoj-salon", title: "Co zyska Twój salon" },
   manual: { id: "instrukcja-obslugi", title: "Instrukcja obsługi" },
   faq: { id: "pytania", title: "Najczęstsze pytania" },
@@ -83,6 +99,10 @@ export const HELP_SECTIONS = {
 
 export const HELP_INTRO =
   "Tu znajdziesz wszystko, czego potrzebujesz, żeby prowadzić salon w MyHelper: pierwsze kroki, opis funkcji i instrukcję obsługi ekran po ekranie.";
+
+/** Wstęp dla pracownika i recepcji: bez ustawień salonu, których nie widzą. */
+export const HELP_INTRO_TEAM =
+  "Tu znajdziesz instrukcje do ekranów, z których korzystasz w panelu. Ustawienia salonu, moduły i wyniki prowadzi właściciel.";
 
 export const START_INTRO =
   "Po założeniu salonu kreator poprowadzi Cię przez godziny pracy i usługi. Jeśli coś pominiesz przyciskiem „Ustawię później”, wróć do tego tutaj. Na ekranie „Dziś” karta „Pierwsze kroki do rezerwacji online” pokazuje, co jeszcze zostało — zrobione kroki znikają same.";
@@ -146,6 +166,9 @@ export const START_STEPS: ReadonlyArray<StartStep> = [
 export const FEATURES_INTRO =
   "Każda funkcja poniżej działa już dziś. Funkcje oznaczone „Włącz w Ustawienia → Moduły” są domyślnie ukryte — włączasz je jednym przełącznikiem, gdy ich potrzebujesz, a menu pokazuje tylko to, czego używasz.";
 
+export const FEATURES_INTRO_TEAM =
+  "Funkcje na ekranach, z których korzystasz w panelu salonu.";
+
 /** Napis przy funkcjach, które trzeba najpierw włączyć. */
 export const MODULE_BADGE = "Włącz w Ustawienia → Moduły";
 
@@ -193,6 +216,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     howTo:
       "Po zabiegu kliknij „Zakończ wizytę”, wpisz kwotę, metodę płatności i notatki. Na koniec aplikacja zapyta „Umów następną wizytę?” — klient wychodzi z kolejnym terminem. Kwota trafia tylko do raportów, to nie jest paragon.",
     where: "Kliknij wizytę w kalendarzu → „Zakończ wizytę”.",
+    screen: "/dashboard/calendar",
   },
   {
     id: "no-show",
@@ -300,6 +324,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     howTo:
       "Android (Chrome): gdy otworzysz panel, może pojawić się dymek „Zainstaluj MyHelper” — kliknij „Zainstaluj”. Jeśli dymku nie ma, otwórz menu przeglądarki (trzy kropki) i wybierz „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”. iPhone (Safari): dymek się nie pojawia — kliknij „Udostępnij”, potem „Do ekranu początkowego” i „Dodaj”. Na ekranie telefonu pojawi się ikona MyHelper.",
     where: "Android: dymek w panelu albo menu Chrome. iPhone: przycisk „Udostępnij” w Safari.",
+    screen: "/dashboard",
   },
   {
     id: "magazyn",
@@ -780,6 +805,7 @@ export const FAQ: ReadonlyArray<FaqItem> = [
     question: "Czy kwota wpisana przy zakończeniu wizyty to paragon?",
     answer:
       "Nie. Kwota trafia tylko do raportów w MyHelper. Paragon wystawiasz jak zwykle w kasie fiskalnej.",
+    screen: "/dashboard/calendar",
   },
   {
     question: "Dlaczego SMS-y wysyłane automatycznie przez MyHelper są bez polskich liter?",
@@ -809,6 +835,7 @@ export const FAQ: ReadonlyArray<FaqItem> = [
   {
     question: "Co widzi pracownik, który loguje się do panelu?",
     answer:
-      "Pracownik: „Dziś”, kalendarz i galeria. Recepcja: „Dziś”, kalendarz, klienci i ręczna rezerwacja. Ustawienia salonu i wyniki są tylko dla właściciela.",
+      "Pracownik: „Dziś”, kalendarz i galeria. Recepcja: „Dziś”, kalendarz, klienci, ręczna rezerwacja i realizacja bonu. Każdy widzi też „Pomoc” z instrukcjami do swoich ekranów. Ustawienia salonu i wyniki są tylko dla właściciela.",
+    screen: "/dashboard",
   },
 ];

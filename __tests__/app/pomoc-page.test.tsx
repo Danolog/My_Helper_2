@@ -7,8 +7,10 @@
  *   jest użyty w `content.ts`;
  * - każdy link wewnętrzny prowadzi do istniejącej strony panelu (`page.tsx`);
  * - funkcje z modułów mają oznaczenie „Włącz w Ustawienia → Moduły”;
- * - konto bez salonu: strona nic nie renderuje; pracownik i recepcja widzą
- *   „Brak uprawnień”, jak przy innych trasach tylko dla właściciela.
+ * - konto bez salonu: strona nic nie renderuje;
+ * - pracownik i recepcja widzą tylko wpisy o ekranach dozwolonych dla roli
+ *   w `role-access` (bez „Od czego zacząć”), a żaden link w ich widoku nie
+ *   prowadzi do trasy niedozwolonej dla roli.
  * Atrapy: `@/lib/session`, `next/image`, `next/link`.
  */
 import type { ReactElement } from "react";
@@ -26,6 +28,7 @@ import {
 } from "@/app/dashboard/pomoc/content";
 import HelpPage, { metadata } from "@/app/dashboard/pomoc/page";
 import { RoleProvider } from "@/components/dashboard/role-provider";
+import { isRouteAllowedForRole } from "@/lib/role-access";
 import type { SalonRole } from "@/lib/salon-context";
 
 const mocks = vi.hoisted(() => ({ requireDashboardAccess: vi.fn() }));
@@ -184,12 +187,128 @@ describe("strona pomocy: dostęp", () => {
 
     expect(await HelpPage()).toBeNull();
   });
+});
 
-  it.each(["employee", "receptionist"] as const)("rola %s widzi brak uprawnień", async (role) => {
-    mocks.requireDashboardAccess.mockResolvedValue({ session: {}, allowed: true, role });
-    await renderHelp(role);
+type TeamRole = Exclude<SalonRole, "owner">;
+const TEAM_ROLES: ReadonlyArray<TeamRole> = ["employee", "receptionist"];
 
-    expect(screen.getByText("Brak uprawnień do tej sekcji")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { level: 1, name: "Pomoc" })).not.toBeInTheDocument();
+/** Ekran wpisu tak, jak liczy go strona: link, a bez linku `screen`. */
+function entryScreen(entry: { link?: { href: string }; screen?: string }): string | undefined {
+  return entry.link?.href ?? entry.screen;
+}
+
+function visibleFor(role: SalonRole, entry: { link?: { href: string }; screen?: string }): boolean {
+  const screenPath = entryScreen(entry);
+  return screenPath ? isRouteAllowedForRole(screenPath, role) : role === "owner";
+}
+
+async function renderHelpAs(role: TeamRole) {
+  mocks.requireDashboardAccess.mockResolvedValue({ session: {}, allowed: true, role });
+  return renderHelp(role);
+}
+
+describe("strona pomocy: pracownik i recepcja", () => {
+  it.each(TEAM_ROLES)("rola %s widzi stronę zamiast „Brak uprawnień”", async (role) => {
+    await renderHelpAs(role);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Pomoc" })).toBeInTheDocument();
+    expect(screen.queryByText("Brak uprawnień do tej sekcji")).not.toBeInTheDocument();
+  });
+
+  it.each(TEAM_ROLES)("rola %s: bez „Od czego zacząć”, spis treści tylko z widocznych sekcji", async (role) => {
+    await renderHelpAs(role);
+
+    expect(
+      screen.queryByRole("heading", { level: 2, name: HELP_SECTIONS.start.title })
+    ).not.toBeInTheDocument();
+    for (const step of START_STEPS) expect(screen.queryByText(step.what)).not.toBeInTheDocument();
+
+    const toc = screen.getByRole("navigation", { name: "Spis treści" });
+    const tocHrefs = within(toc)
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href"));
+    expect(tocHrefs).toEqual([
+      `#${HELP_SECTIONS.features.id}`,
+      `#${HELP_SECTIONS.manual.id}`,
+      `#${HELP_SECTIONS.faq.id}`,
+    ]);
+    for (const href of tocHrefs) expect(document.getElementById(href!.slice(1))).not.toBeNull();
+  });
+
+  it.each(TEAM_ROLES)("rola %s widzi dokładnie wpisy o dozwolonych ekranach", async (role) => {
+    await renderHelpAs(role);
+
+    for (const feature of FEATURES) {
+      const shown = screen.queryByText(feature.benefit) !== null;
+      expect(shown, feature.id).toBe(visibleFor(role, feature));
+    }
+    for (const item of MANUAL) {
+      const shown = document.getElementById(`instrukcja-${item.id}`) !== null;
+      expect(shown, item.id).toBe(visibleFor(role, item));
+    }
+    for (const item of FAQ) {
+      const shown = screen.queryByText(item.question) !== null;
+      expect(shown, item.question).toBe(visibleFor(role, item));
+    }
+    // Funkcje modułów włącza właściciel — zespół nie dostaje oznaczenia „Włącz w Moduły”.
+    expect(screen.queryByText(MODULE_BADGE)).not.toBeInTheDocument();
+  });
+
+  it.each(TEAM_ROLES)("rola %s: żaden link nie prowadzi do trasy niedozwolonej dla roli", async (role) => {
+    await renderHelpAs(role);
+    const panelHrefs = screen
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href") ?? "")
+      .filter((href) => href.startsWith("/"));
+
+    expect(panelHrefs.length).toBeGreaterThan(0);
+    for (const href of panelHrefs) {
+      expect(isRouteAllowedForRole(href, role), href).toBe(true);
+    }
+  });
+
+  it("pracownik: Dziś, kalendarz, wizyta i galeria; bez klientów, rezerwacji, bonów, ustawień i wyników", async () => {
+    await renderHelpAs("employee");
+
+    for (const id of ["ekran-dzis", "kalendarz", "nowa-wizyta", "blokada-czasu", "okienko-wizyty", "przeciaganie"]) {
+      expect(document.getElementById(`instrukcja-${id}`), id).not.toBeNull();
+    }
+    expect(screen.getByRole("link", { name: "Otwórz galerię" })).toHaveAttribute("href", "/dashboard/gallery");
+    for (const id of ["karta-klienta", "bony-realizacja", "moduly", "raporty", "link-do-rezerwacji", "ustawienia-sms"]) {
+      expect(document.getElementById(`instrukcja-${id}`), id).toBeNull();
+    }
+    expect(screen.queryByRole("link", { name: "Otwórz ręczną rezerwację" })).not.toBeInTheDocument();
+  });
+
+  it("recepcja: klienci, ręczna rezerwacja i realizacja bonu; bez galerii, ustawień i wyników", async () => {
+    await renderHelpAs("receptionist");
+
+    for (const id of ["ekran-dzis", "kalendarz", "okienko-wizyty", "karta-klienta", "bony-realizacja"]) {
+      expect(document.getElementById(`instrukcja-${id}`), id).not.toBeNull();
+    }
+    expect(screen.getByRole("link", { name: "Otwórz ręczną rezerwację" })).toHaveAttribute(
+      "href",
+      "/dashboard/booking"
+    );
+    expect(screen.queryByRole("link", { name: "Otwórz galerię" })).not.toBeInTheDocument();
+    for (const id of ["moduly", "raporty", "bony-sprzedaz", "grafik-pracownika", "usluga-szczegoly"]) {
+      expect(document.getElementById(`instrukcja-${id}`), id).toBeNull();
+    }
+  });
+
+  it("wpisy bez ekranu są tylko dla właściciela", () => {
+    expect(visibleFor("employee", {})).toBe(false);
+    expect(visibleFor("receptionist", {})).toBe(false);
+    expect(visibleFor("owner", {})).toBe(true);
+  });
+
+  it("każdy `screen` w content.ts wskazuje stronę panelu", () => {
+    const screens = [...FEATURES, ...MANUAL, ...FAQ].flatMap((entry) => (entry.screen ? [entry.screen] : []));
+
+    expect(screens.length).toBeGreaterThan(0);
+    for (const screenPath of screens) {
+      expect(screenPath === "/dashboard" || screenPath.startsWith("/dashboard/"), screenPath).toBe(true);
+      expect(fs.existsSync(path.join(APP_DIR, screenPath, "page.tsx")), screenPath).toBe(true);
+    }
   });
 });

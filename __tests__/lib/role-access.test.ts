@@ -58,6 +58,13 @@ describe("isRouteAllowedForRole", () => {
     expect(isRouteAllowedForRole("/dashboard/settings/vouchers/registry", "owner")).toBe(true);
   });
 
+  it("pomoc: kazda rola ma dostep (tresc filtruje strona)", () => {
+    expect(isRouteAllowedForRole("/dashboard/pomoc", "owner")).toBe(true);
+    expect(isRouteAllowedForRole("/dashboard/pomoc", "receptionist")).toBe(true);
+    expect(isRouteAllowedForRole("/dashboard/pomoc", "employee")).toBe(true);
+    expect(isRouteAllowedForRole("/dashboard/pomocnik", "employee")).toBe(false);
+  });
+
   it("settings sa tylko dla ownera", () => {
     expect(isRouteAllowedForRole("/dashboard/settings", "receptionist")).toBe(false);
     expect(isRouteAllowedForRole("/dashboard/settings", "employee")).toBe(false);
