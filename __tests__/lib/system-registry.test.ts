@@ -75,6 +75,11 @@ const WAITING_LIST_EXPORTS = ["resolveWaitingListToken"];
 /** #193 P5a-2: cron martwych rezerwacji z zadatkiem (decyzja z recenzji D2: lista DOKŁADNIE w L7). */
 const DEPOSITS_CLEANUP_EXPORTS = ["cleanupStaleDepositBookings"];
 /**
+ * Bony B2: lista zamówień bez wpłaty starszych niż 72 h we wszystkich salonach (tylko odczyt id;
+ * wygaśnięcie każdego bonu przez forSalon z ponownym sprawdzeniem po blokadzie wiersza).
+ */
+const VOUCHERS_EXPIRY_EXPORTS = ["findExpiredVoucherOrders"];
+/**
  * Cron kolejki usunięć u dostawcy SMS: retencja 12 miesięcy SMS-ów (kolejka, potem usunięcie;
  * wszystkie salony) i liczby kolejki bez identyfikatorów.
  */
@@ -123,6 +128,7 @@ const REGISTRY_SOURCES = [
   "client-portal.ts",
   "visit-link.ts",
   "consents.ts",
+  "vouchers-expiry.ts",
 ];
 const SNAPSHOT: Record<string, string[]> = {
   "admin-plans.ts": ADMIN_PLANS_EXPORTS,
@@ -156,6 +162,7 @@ const SNAPSHOT: Record<string, string[]> = {
     ...CLIENT_PORTAL_EXPORTS,
     ...VISIT_LINK_EXPORTS,
     ...CONSENTS_EXPORTS,
+    ...VOUCHERS_EXPIRY_EXPORTS,
   ].sort(),
   "notifications.ts": NOTIFICATIONS_EXPORTS,
   "plans.ts": PLANS_EXPORTS,
@@ -164,6 +171,7 @@ const SNAPSHOT: Record<string, string[]> = {
   "sms-retention.ts": SMS_RETENTION_EXPORTS,
   "staff-access.ts": STAFF_ACCESS_EXPORTS,
   "visit-link.ts": VISIT_LINK_EXPORTS,
+  "vouchers-expiry.ts": VOUCHERS_EXPIRY_EXPORTS,
   "waiting-list.ts": WAITING_LIST_EXPORTS,
 };
 

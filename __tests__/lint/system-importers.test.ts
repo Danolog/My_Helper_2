@@ -182,6 +182,9 @@ const SNAPSHOT: Record<string, string[]> = {
   "staff-access.ts:grantTemporaryAccess": ["src/app/api/temporary-access/route.ts"],
   "staff-access.ts:listSalonGrants": ["src/app/api/temporary-access/route.ts"],
   "staff-access.ts:revokeTemporaryAccess": ["src/app/api/temporary-access/route.ts"],
+  // Bony B2: tylko odczyt id bonów i salonów (bez argumentów). Trasa crona wygasza każdy bon przez
+  // forSalon(salonId z tego wyniku) z ponownym sprawdzeniem stanu i wieku po blokadzie wiersza.
+  "vouchers-expiry.ts:findExpiredVoucherOrders": ["src/app/api/cron/voucher-orders-expiry/route.ts"],
 };
 
 const rel = (abs: string) => path.relative(ROOT, abs).split(path.sep).join("/");
@@ -457,6 +460,12 @@ describe("L7: importerzy wyjść rejestru systemowego (checker TS, src/)", () =>
   it("deposits-cleanup.ts:cleanupStaleDepositBookings (anuluje wizyty i płatności w wielu salonach): lista DOKŁADNIE — tylko trasa crona", () => {
     expect(a.importers["deposits-cleanup.ts:cleanupStaleDepositBookings"], IRREVERSIBLE_STATE_CONTRACT).toEqual([
       "src/app/api/cron/cleanup-pending-deposits/route.ts",
+    ]);
+  });
+
+  it("vouchers-expiry.ts:findExpiredVoucherOrders (trasa anuluje zamówienia bonów w wielu salonach): lista DOKŁADNIE — tylko trasa crona", () => {
+    expect(a.importers["vouchers-expiry.ts:findExpiredVoucherOrders"], IRREVERSIBLE_STATE_CONTRACT).toEqual([
+      "src/app/api/cron/voucher-orders-expiry/route.ts",
     ]);
   });
 

@@ -265,6 +265,13 @@ bo salon musi je mieć u siebie (sam je przechowuje). Blok produkcyjny (krok 6) 
 dopiero po wysyłce kopii faktur albo po **pisemnej** rezygnacji salonu z tej kopii (odpowiedź
 z adresu konta). W rejestrze: data wysyłki albo data rezygnacji, bez treści.
 
+**Bony podarunkowe: zawsze, gdy salon ma bony oczekujące na wpłatę albo aktywne**, także gdy
+salon nie prosi o kopię danych. Salon jest stroną umowy z kupującymi: po usunięciu nie
+sprawdzi już kodu, salda ani terminu ważności, a zamówień bez wpłaty nie odwoła. Eksport idzie
+do salonu przed krokiem 6 jak faktury (albo pisemna rezygnacja z adresu konta), żeby mógł
+zrealizować bony, zwrócić wpłaty albo zawiadomić kupujące. Bez `code_hash`: kod zna tylko
+kupująca. W rejestrze: data wysyłki albo rezygnacji i liczba bonów w każdym stanie, bez treści.
+
 **Kopia danych** (pkt 6.6, gdy salon o nią prosi): klienci (z polami zgody na informacje
 o zdrowiu), historia wizyt, powiadomienia, zgody marketingowe z datami, lista oczekujących,
 opinie i historia zabiegów. Kopia zawiera dane szczególnej kategorii (alergie).
@@ -275,6 +282,12 @@ z kroku 2.
 ```sql
 -- Faktury (zawsze, gdy są)
 SELECT * FROM public.invoices WHERE salon_id = '<ID_SALONU>' ORDER BY created_at;
+-- Bony otwarte (zawsze, gdy są): oczekujące na wpłatę i aktywne, bez code_hash
+SELECT id, title, kind, status, initial_value_gr, balance_gr, vat_kind, vat_rate,
+       buyer_name, buyer_email, recipient_name, ordered_at, payment_marked_at, valid_until
+  FROM public.vouchers
+ WHERE salon_id = '<ID_SALONU>' AND status IN ('pending_payment', 'active')
+ ORDER BY ordered_at;
 -- Klienci (z health_data_consent_at i health_data_consent_by)
 SELECT * FROM public.clients WHERE salon_id = '<ID_SALONU>' ORDER BY created_at;
 -- Wizyty

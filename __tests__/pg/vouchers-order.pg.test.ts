@@ -16,9 +16,16 @@
  * 7. (0033) nowy kod po wpłacie tylko ze zdarzeniem 'code_reissued' tej samej transakcji (MHV10);
  *    `reissueVoucherCode` unieważnia stary kod; `pdfSent` na liście po wysyłce i po nowym kodzie;
  *    kształt zdarzeń 'code_reissued' / 'code_sent'; dane do PDF tylko dla aktywnego bonu salonu;
- * 8. anulowanie z oczekiwanym stanem: wyścig z oznaczeniem wpłaty nie anuluje opłaconego bonu.
+ * 8. anulowanie z oczekiwanym stanem: wyścig z oznaczeniem wpłaty nie anuluje opłaconego bonu;
+ * 9. (B2) `code_sent` tylko dla kodu, który jest nadal kodem bonu, i tylko dla bonu aktywnego
+ *    (warunek Ethana, PR #742): wysyłka starszego kodu po nowszym i wysyłka po anulowaniu nie
+ *    zapisują zdarzenia, a panel pokazuje bon jako niewysłany;
+ * 10. (B2) wygasanie zamówień po 72 h: lista wyjścia systemowego, wiek i stan sprawdzane po
+ *    blokadzie wiersza (wpłata przed wygaśnięciem → `invalid_state`, bon aktywny; wyścig 5 razy),
+ *    zdarzenie 'cancelled' od systemu, salon tylko do odczytu pominięty.
  *
- * Mocki: logger. Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
+ * Mocki: logger, e-mail i limit wysyłek na adres (bez dostawcy i Redis), dostęp salonu (tryb
+ * tylko do odczytu sterowany w teście 10). Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
  * Dane: użytkownicy `it-bony1b2-…`; reszta kaskadą z salonów w `afterAll`.
  * Uruchomienie: `INTEGRATION_POSTGRES_URL=<lokalna baza testowa> pnpm test:pg -- __tests__/pg/vouchers-order.pg.test.ts`.
  * Wymaga bazy po `pnpm db:migrate`.
@@ -29,8 +36,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { salons, services, user, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { findExpiredVoucherOrders } from "@/lib/server/system";
+import { expireVoucherOrders } from "@/lib/server/voucher-expiry";
 import {
   cancelVoucher,
+  expireVoucherOrder,
   issueVoucher,
   listVouchers,
   markVoucherPayment,
@@ -53,6 +63,19 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
+const access = vi.hoisted(() => ({ readOnlySalons: new Set<string>(), sendEmail: vi.fn(async () => ({ success: true })) }));
+// Ta atrapa wygrywa z setup-salon-write-access.ts: test 10 steruje trybem tylko do odczytu.
+vi.mock("@/lib/salon-write-access", () => ({
+  requireWritableSalon: vi.fn(async () => null),
+  isOnlineBookingOpen: vi.fn(async () => true),
+  salonFullAccessEndedAt: vi.fn(async () => null),
+  readSalonWriteAccess: vi.fn(async (salonId: string) => ({ mode: access.readOnlySalons.has(salonId) ? "read_only" : "full" })),
+}));
+vi.mock("@/lib/email", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/email")>()),
+  sendEmail: access.sendEmail,
+}));
+vi.mock("@/lib/email-recipient-limit", () => ({ allowEmailToRecipient: vi.fn(async () => true) }));
 vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/vouchers/sale-texts")>()),
   // Blokada sprzedaży online do części B otwarta: test sprawdza warunki i limity za nią.
@@ -60,11 +83,12 @@ vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
 }));
 
 const RUN = randomUUID().slice(0, 8);
-const OWNERS = ["a", "b", "d", "e"].map((s) => `it-bony1b2-${RUN}-${s}`);
-const [OWNER_A, OWNER_B, OWNER_D, OWNER_E] = OWNERS as [string, string, string, string];
+const OWNERS = ["a", "b", "d", "e", "f"].map((s) => `it-bony1b2-${RUN}-${s}`);
+const [OWNER_A, OWNER_B, OWNER_D, OWNER_E, OWNER_F] = OWNERS as [string, string, string, string, string];
 const STAFF_A = { kind: "staff", userId: OWNER_A } as const;
 const BUYER = { kind: "buyer" } as const;
-const ids = { salonA: "", salonB: "", salonD: "", salonE: "", defA: "", defB: "", defD: "", defE: "" };
+/** Salon F: tylko test 10 (wygasanie), żeby limit 20 zamówień salonu na dobę nie zależał od testów 1–9. */
+const ids = { salonA: "", salonB: "", salonD: "", salonE: "", salonF: "", defA: "", defB: "", defD: "", defE: "", defF: "" };
 
 const NOTICE = "https://example.invalid/rodo";
 const BLIK = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" };
@@ -110,11 +134,20 @@ async function issued(salonId = ids.salonA, definitionId = ids.defA, buyerEmail 
   return r;
 }
 
-async function paidA(): Promise<string> {
+async function paidWithCodeA(): Promise<{ voucherId: string; code: string }> {
   const { voucherId } = await issued();
   const m = await markVoucherPayment(ids.salonA, voucherId, STAFF_A);
   if (!m.ok) throw new Error(`markVoucherPayment: ${m.error}`);
-  return voucherId;
+  return { voucherId, code: m.code };
+}
+
+async function paidA(): Promise<string> {
+  return (await paidWithCodeA()).voucherId;
+}
+
+/** Zamówienie starsze niż 72 h (rola migracji; ordered_at nie jest pilnowany wyzwalaczem). */
+async function ageOrder(voucherId: string, hours = 73) {
+  await h!.db.update(vouchers).set({ orderedAt: sql`now() - make_interval(hours => ${hours}::int)` }).where(eq(vouchers.id, voucherId));
 }
 
 async function eventsOf(voucherId: string) {
@@ -141,17 +174,19 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     ids.salonB = await salon("B", OWNER_B, true);
     ids.salonD = await salon("D", OWNER_D, false);
     ids.salonE = await salon("E", OWNER_E, true);
+    ids.salonF = await salon("F", OWNER_F, true);
     const def = async (salonId: string, createdBy: string) =>
       (await db.insert(voucherDefinitions).values(definition(salonId, createdBy)).returning())[0]!.id;
     ids.defA = await def(ids.salonA, OWNER_A);
     ids.defB = await def(ids.salonB, OWNER_B);
     ids.defD = await def(ids.salonD, OWNER_D);
     ids.defE = await def(ids.salonE, OWNER_E);
+    ids.defF = await def(ids.salonF, OWNER_F);
   });
 
   afterAll(async () => {
     if (!h) return;
-    const all = [ids.salonA, ids.salonB, ids.salonD, ids.salonE].filter(Boolean);
+    const all = [ids.salonA, ids.salonB, ids.salonD, ids.salonE, ids.salonF].filter(Boolean);
     if (all.length > 0) await h.db.delete(salons).where(inArray(salons.id, all));
     await h.db.delete(user).where(inArray(user.id, OWNERS));
     await h.end();
@@ -388,7 +423,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
 
   it("7. nowy kod po wpłacie tylko ze zdarzeniem 'code_reissued' (MHV10, 0033); pdfSent i dane do PDF", async () => {
     const db = h!.db;
-    const id = await paidA();
+    const { voucherId: id, code: paidCode } = await paidWithCodeA();
     const hashOf = async () => (await db.select({ codeHash: vouchers.codeHash }).from(vouchers).where(eq(vouchers.id, id)))[0]!.codeHash;
     const before = await hashOf();
     const fresh = newVoucherCode().codeHash;
@@ -418,7 +453,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     const { voucherId: pending } = await issued();
     expect((await listVouchers(ids.salonA)).find((v) => v.id === pending)!.pdfSent).toBeNull();
     expect(await pdfSent()).toBe(false);
-    await recordVoucherCodeSent(ids.salonA, id, STAFF_A);
+    expect(await recordVoucherCodeSent(ids.salonA, id, STAFF_A, paidCode)).toEqual({ recorded: true });
     expect(await pdfSent()).toBe(true);
 
     const r = await reissueVoucherCode(ids.salonA, id, STAFF_A);
@@ -430,7 +465,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     expect((await eventsOf(id)).filter((e) => e.kind === "code_reissued")).toHaveLength(2);
     expect(JSON.stringify(await eventsOf(id))).not.toContain(r.code);
     expect(await pdfSent()).toBe(false);
-    await recordVoucherCodeSent(ids.salonA, id, { kind: "system" });
+    expect(await recordVoucherCodeSent(ids.salonA, id, { kind: "system" }, r.code)).toEqual({ recorded: true });
     expect(await pdfSent()).toBe(true);
 
     // Nowy kod tylko dla aktywnego bonu własnego salonu.
@@ -468,6 +503,100 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       expect([paid.ok, cancelled.ok].filter(Boolean)).toHaveLength(1);
       const [row] = await db.select({ status: vouchers.status }).from(vouchers).where(eq(vouchers.id, voucherId));
       expect(row!.status).toBe(paid.ok ? "active" : "cancelled");
+    }
+  });
+
+  it("9. code_sent tylko dla bieżącego kodu aktywnego bonu (warunek Ethana, PR #742)", async () => {
+    const codeSentCount = async (id: string) => (await eventsOf(id)).filter((e) => e.kind === "code_sent").length;
+    const pdfSent = async (id: string) => (await listVouchers(ids.salonA)).find((v) => v.id === id)!.pdfSent;
+
+    // Dwie nakładające się wysyłki: kod A z wpłaty, w międzyczasie nowy kod B. Wysyłka A kończy się
+    // później: bez zdarzenia, panel nadal „niewysłany”; wysyłka B zapisuje zdarzenie.
+    const { voucherId, code: codeA } = await paidWithCodeA();
+    const b = await reissueVoucherCode(ids.salonA, voucherId, STAFF_A);
+    if (!b.ok) throw new Error(`reissueVoucherCode: ${b.error}`);
+    expect(await recordVoucherCodeSent(ids.salonA, voucherId, STAFF_A, codeA)).toEqual({ recorded: false, reason: "code_superseded" });
+    expect(await codeSentCount(voucherId)).toBe(0);
+    expect(await pdfSent(voucherId)).toBe(false);
+    expect(await recordVoucherCodeSent(ids.salonA, voucherId, STAFF_A, b.code)).toEqual({ recorded: true });
+    expect(await pdfSent(voucherId)).toBe(true);
+
+    // Bon anulowany między wydaniem kodu a wysyłką: bez zdarzenia.
+    const cancelled = await paidWithCodeA();
+    expect((await cancelVoucher(ids.salonA, cancelled.voucherId, STAFF_A, "active")).ok).toBe(true);
+    expect(await recordVoucherCodeSent(ids.salonA, cancelled.voucherId, STAFF_A, cancelled.code)).toEqual({ recorded: false, reason: "invalid_state" });
+    expect(await codeSentCount(cancelled.voucherId)).toBe(0);
+
+    // Cudzy salon: nie ma bonu.
+    expect(await recordVoucherCodeSent(ids.salonB, voucherId, { kind: "staff", userId: OWNER_B }, b.code)).toEqual({ recorded: false, reason: "not_found" });
+  });
+
+  it("10. wygasanie po 72 h: wiek i stan po blokadzie wiersza, zdarzenie systemu, salon tylko do odczytu pominięty", async () => {
+    const db = h!.db;
+    const STAFF_F = { kind: "staff", userId: OWNER_F } as const;
+    const statusOf = async (id: string) => (await db.select({ status: vouchers.status }).from(vouchers).where(eq(vouchers.id, id)))[0]!.status;
+
+    // Młodsze niż 72 h: bez zmiany i poza listą.
+    const { voucherId: young } = await issued(ids.salonF, ids.defF);
+    await ageOrder(young, 71);
+    expect(await expireVoucherOrder(ids.salonF, young)).toEqual({ ok: false, error: "invalid_state" });
+    expect(await statusOf(young)).toBe("pending_payment");
+
+    // Wpłata przed wygaśnięciem (kolejno): invalid_state, bon aktywny, bez zdarzenia 'cancelled'.
+    const { voucherId: paidFirst } = await issued(ids.salonF, ids.defF);
+    await ageOrder(paidFirst);
+    expect((await markVoucherPayment(ids.salonF, paidFirst, STAFF_F)).ok).toBe(true);
+    expect(await expireVoucherOrder(ids.salonF, paidFirst)).toEqual({ ok: false, error: "invalid_state" });
+    expect(await statusOf(paidFirst)).toBe("active");
+    expect((await eventsOf(paidFirst)).some((e) => e.kind === "cancelled")).toBe(false);
+
+    // Lista wyjścia systemowego: tylko oczekujące starsze niż 72 h (wszystkie salony), bez danych kupującej.
+    const { voucherId: dueA } = await issued(ids.salonF, ids.defF);
+    const { voucherId: dueB } = await issued(ids.salonB, ids.defB);
+    await ageOrder(dueA);
+    await ageOrder(dueB);
+    const due = await findExpiredVoucherOrders();
+    const dueIds = new Set(due.map((r) => r.voucherId));
+    expect(dueIds.has(dueA) && dueIds.has(dueB)).toBe(true);
+    expect(dueIds.has(young) || dueIds.has(paidFirst)).toBe(false);
+    expect(due.find((r) => r.voucherId === dueA)).toEqual({ salonId: ids.salonF, voucherId: dueA });
+
+    // Przebieg: salon B tylko do odczytu → pominięty; salon A → wygasa ze zdarzeniem systemu i e-mailem.
+    access.readOnlySalons.add(ids.salonB);
+    access.sendEmail.mockClear();
+    try {
+      const run = await expireVoucherOrders([
+        { salonId: ids.salonF, voucherId: dueA },
+        { salonId: ids.salonB, voucherId: dueB },
+      ]);
+      expect(run).toMatchObject({ found: 2, expired: 1, skippedReadOnly: 1, failed: 0, emailsSent: 1 });
+    } finally {
+      access.readOnlySalons.clear();
+    }
+    expect(await statusOf(dueA)).toBe("cancelled");
+    expect((await eventsOf(dueA)).at(-1)).toEqual({ kind: "cancelled", previousValue: "pending_payment", newValue: "cancelled", actorKind: "system" });
+    expect(await statusOf(dueB)).toBe("pending_payment");
+    expect(access.sendEmail).toHaveBeenCalledTimes(1);
+    const [mail] = access.sendEmail.mock.calls[0] as unknown as [{ to: string; salonId: string; text: string }];
+    expect(mail.salonId).toBe(ids.salonF);
+    expect(mail.text).not.toContain(ORDER.recipientName);
+    expect(mail.text).not.toContain(ORDER.dedication);
+    // Ponownie: już anulowany → invalid_state. Po odzyskaniu pełnego dostępu salon B wygasa.
+    expect(await expireVoucherOrder(ids.salonF, dueA)).toEqual({ ok: false, error: "invalid_state" });
+    expect((await expireVoucherOrder(ids.salonB, dueB)).ok).toBe(true);
+    // Cudzy salon: nie ma bonu.
+    expect(await expireVoucherOrder(ids.salonB, young)).toEqual({ ok: false, error: "not_found" });
+
+    // Równolegle z oznaczeniem wpłaty: dokładnie jedno wygrywa, stan zgodny ze zwycięzcą.
+    for (let i = 0; i < 5; i++) {
+      const { voucherId } = await issued(ids.salonF, ids.defF);
+      await ageOrder(voucherId);
+      const [paid, expired] = await Promise.all([
+        markVoucherPayment(ids.salonF, voucherId, STAFF_F),
+        expireVoucherOrder(ids.salonF, voucherId),
+      ]);
+      expect([paid.ok, expired.ok].filter(Boolean)).toHaveLength(1);
+      expect(await statusOf(voucherId)).toBe(paid.ok ? "active" : "cancelled");
     }
   });
 });

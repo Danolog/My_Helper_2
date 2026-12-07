@@ -27,7 +27,7 @@ import { readSalonNip } from "@/lib/salon-nip";
 import { salons, services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { isActiveSalonService } from "@/lib/server/voucher-definitions";
-import { newVoucherCode } from "@/lib/vouchers/code";
+import { hashVoucherCode, newVoucherCode } from "@/lib/vouchers/code";
 import type {
   VoucherEventKind,
   VoucherKind,
@@ -36,7 +36,12 @@ import type {
   VoucherVatRate,
 } from "@/lib/vouchers/constants";
 import { voucherPrice } from "@/lib/vouchers/money";
-import { readVoucherBlik, usableVoucherBlikPhone, VOUCHER_ONLINE_SALE_OPEN } from "@/lib/vouchers/sale-texts";
+import {
+  readVoucherBlik,
+  usableVoucherBlikPhone,
+  VOUCHER_ONLINE_SALE_OPEN,
+  VOUCHER_ORDER_EXPIRY_HOURS,
+} from "@/lib/vouchers/sale-texts";
 import { missingVoucherSellerFields } from "@/lib/vouchers/seller-data";
 import { voucherVatKind } from "@/lib/vouchers/vat-kind";
 
@@ -150,8 +155,8 @@ export type VoucherSaleState =
 
 /**
  * Czy salon sprzedaje teraz bony online, sprawdzane przy KAŻDYM żądaniu (Ryan, warunek 1b pkt 6):
- * salon demonstracyjny nigdy; nikt, dopóki `VOUCHER_ONLINE_SALE_OPEN` jest zamknięta (do scalenia
- * części B); moduł „Bony podarunkowe” włączony; komplet danych sprzedawcy
+ * salon demonstracyjny nigdy; nikt, gdy wyłącznik `VOUCHER_ONLINE_SALE_OPEN` jest zamknięty
+ * (otwarty od PR bony B2); moduł „Bony podarunkowe” włączony; komplet danych sprzedawcy
  * (`missingVoucherSellerFields` — właścicielka mogła usunąć NIP albo adres po włączeniu modułu);
  * numer BLIK bonów z potwierdzeniem właściciela. W transakcji wołającego (forSalon, filtr po id).
  */
@@ -695,12 +700,117 @@ export function reissueVoucherCode(salonId: string, voucherId: string, actor: St
   });
 }
 
+export type RecordVoucherCodeSentResult =
+  | { recorded: true }
+  | { recorded: false; reason: VoucherChangeError | "code_superseded" };
+
 /**
  * Ślad przyjęcia e-maila z PDF przez dostawcę (`code_sent`, bez wartości), w osobnej transakcji po
  * wysyłce. Panel porównuje go z czasem ostatniego kodu (`listVouchers`, pole `pdfSent`).
+ *
+ * Zdarzenie powstaje tylko wtedy, gdy wysłany kod jest nadal kodem bonu i bon jest nadal aktywny
+ * (warunek Ethana, PR #742): po zablokowaniu wiersza skrót wysłanego kodu porównujemy ze skrótem
+ * w bazie. Dwie nakładające się wysyłki (starsza kończy się później) albo anulowanie między
+ * wydaniem kodu a wysyłką nie dają więc „wysłany” w panelu, gdy kupująca ma nieważny kod.
+ * Porównanie skrótu, a nie czasu zdarzeń: `created_at` to początek transakcji, a transakcje
+ * kodu czekają na siebie na blokadzie wiersza, więc kolejność czasów nie musi być kolejnością
+ * zapisów. Kod nie trafia do bazy, logu ani wyniku.
  */
-export async function recordVoucherCodeSent(salonId: string, voucherId: string, actor: StaffActor | { kind: "system" }): Promise<void> {
-  await forSalon(salonId).raw((tx) => insertEvent(tx, salonId, voucherId, "code_sent", null, null, actor));
+export function recordVoucherCodeSent(
+  salonId: string,
+  voucherId: string,
+  actor: StaffActor | { kind: "system" },
+  sentCode: string
+): Promise<RecordVoucherCodeSentResult> {
+  return forSalon(salonId).raw(async (tx) => {
+    const [current] = await tx
+      .select({ status: vouchers.status, codeHash: vouchers.codeHash })
+      .from(vouchers)
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)))
+      .limit(1)
+      .for("update");
+    if (!current) return { recorded: false, reason: "not_found" };
+    if (current.status !== "active") return { recorded: false, reason: "invalid_state" };
+    if (current.codeHash !== hashVoucherCode(sentCode)) return { recorded: false, reason: "code_superseded" };
+    await insertEvent(tx, salonId, voucherId, "code_sent", null, null, actor);
+    return { recorded: true };
+  });
+}
+
+// ─── Wygasanie nieopłaconych zamówień (cron) ─────────────────────────────────
+
+/** Dane do e-maila o wygaśnięciu: bez tekstu z formularza (imion, dedykacji), tylko bon i salon. */
+export interface ExpiredVoucherOrderNotice {
+  title: string;
+  initialValueGr: number;
+  vatKind: VoucherVatKind;
+  orderedAt: Date;
+  buyerEmail: string;
+  seller: { name: string; email: string | null; phone: string | null };
+}
+
+export type ExpireVoucherOrderResult =
+  | { ok: true; notice: ExpiredVoucherOrderNotice }
+  | { ok: false; error: VoucherChangeError };
+
+/**
+ * Wygaśnięcie zamówienia bez potwierdzonej wpłaty po `VOUCHER_ORDER_EXPIRY_HOURS` (72 h; ocena
+ * prawna 3.2, informacja przed zamówieniem). Woła je cron `/api/cron/voucher-orders-expiry` dla
+ * bonów z listy wyjścia systemowego `findExpiredVoucherOrders`.
+ *
+ * Warunek Ethana (PR #740 pkt 1, PR #742 pkt 2): stan `pending_payment` i wiek zamówienia są
+ * sprawdzane w tej samej transakcji, po zablokowaniu wiersza (FOR UPDATE), zegarem bazy. Bon
+ * opłacony albo anulowany od chwili odczytu listy → `invalid_state` bez zmiany. Zdarzenie
+ * `cancelled` z aktorem `system` idzie przed zmianą stanu (MHV08).
+ *
+ * Wynik niesie dane do e-maila do kupującej z tej samej transakcji, w której zamówienie wygasło.
+ */
+export function expireVoucherOrder(salonId: string, voucherId: string): Promise<ExpireVoucherOrderResult> {
+  return forSalon(salonId).raw(async (tx) => {
+    const [row] = await tx
+      .select({
+        status: vouchers.status,
+        due: sql<boolean>`${vouchers.orderedAt} < now() - make_interval(hours => ${VOUCHER_ORDER_EXPIRY_HOURS}::int)`,
+        title: vouchers.title,
+        initialValueGr: vouchers.initialValueGr,
+        vatKind: vouchers.vatKind,
+        orderedAt: vouchers.orderedAt,
+        buyerEmail: vouchers.buyerEmail,
+      })
+      .from(vouchers)
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)))
+      .limit(1)
+      .for("update");
+    if (!row) return { ok: false, error: "not_found" };
+    if (row.status !== "pending_payment" || row.due !== true) return { ok: false, error: "invalid_state" };
+
+    await insertEvent(tx, salonId, voucherId, "cancelled", "pending_payment", "cancelled", { kind: "system" });
+    await tx
+      .update(vouchers)
+      .set({ status: "cancelled" })
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)));
+
+    const [salon] = await tx
+      .select({ name: salons.name, email: salons.email, phone: salons.phone })
+      .from(salons)
+      .where(eq(salons.id, salonId))
+      .limit(1);
+    return {
+      ok: true,
+      notice: {
+        title: row.title,
+        initialValueGr: row.initialValueGr,
+        vatKind: row.vatKind as VoucherVatKind,
+        orderedAt: row.orderedAt,
+        buyerEmail: row.buyerEmail,
+        seller: {
+          name: salon?.name.trim() ?? "",
+          email: salon?.email?.trim() || null,
+          phone: salon?.phone?.trim() || null,
+        },
+      },
+    };
+  });
 }
 
 /** Dane salonu na PDF bonu (ocena prawna 3.2: nazwa, adres, NIP, e-mail; telefon, jeśli jest). */

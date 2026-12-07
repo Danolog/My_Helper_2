@@ -132,6 +132,9 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/api/cron/sms-balance/route.ts#POST": CRON,
   "src/app/api/cron/sms-deletions/route.ts#POST": CRON,
   "src/app/api/cron/sms-reminders/route.ts#POST": CRON,
+  // Bony B2: trasa sama sprawdza dostęp każdego salonu (readSalonWriteAccess) i pomija salony
+  // tylko do odczytu, zanim wygasi ich zamówienia.
+  "src/app/api/cron/voucher-orders-expiry/route.ts#POST": CRON,
   "src/app/api/notifications/birthday/route.ts#POST": CRON,
   "src/app/api/notifications/low-stock/route.ts#POST": CRON,
   "src/app/api/notifications/we-miss-you/route.ts#POST": CRON,

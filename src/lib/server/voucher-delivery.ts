@@ -5,7 +5,9 @@
  * przestaje działać, w jednej transakcji). Kod jawnie żyje tylko w pamięci tego wywołania i w PDF.
  *
  * Kolejność: dane bonu i salonu → limit wysyłek na adres odbiorcy (ten sam co e-mail zamówienia;
- * Ryan, warunek B pkt 4) → kod (`obtainCode`) → PDF → e-mail → zdarzenie `code_sent`. Kod powstaje
+ * Ryan, warunek B pkt 4) → kod (`obtainCode`) → PDF → e-mail → zdarzenie `code_sent`, tylko gdy
+ * wysłany kod jest nadal kodem aktywnego bonu (warunek Ethana, PR #742; inaczej
+ * `code_superseded` albo `invalid_state` i panel pokazuje bon jako niewysłany). Kod powstaje
  * dopiero po przeszkodach przewidywalnych (brak danych sprzedawcy, limit wysyłek), więc ponowna
  * wysyłka, która i tak nie wyjdzie, nie unieważnia działającego kodu z poprzedniego PDF (recenzja
  * Leo, PR #742). Awarii dostawcy nie da się przewidzieć: wtedy nowy kod już jest, a panel pokazuje
@@ -34,6 +36,7 @@ export type VoucherDeliveryFailure =
   | "seller_data_missing"
   | "recipient_limit"
   | "send_failed"
+  | "code_superseded"
   | "error";
 
 export type VoucherDeliveryOutcome = { sent: true } | { sent: false; reason: VoucherDeliveryFailure };
@@ -102,11 +105,15 @@ export async function deliverVoucherPdf(
     if (!result.success) return notSent(salonId, voucherId, "send_failed");
 
     logger.info("[Vouchers] PDF e-mail sent", { salonId, voucherId });
-    // E-mail już wyszedł: błąd zapisu śladu nie zmienia wyniku dla wołającego (panel pokaże bon
+    // E-mail już wyszedł. Błąd zapisu śladu nie zmienia wyniku dla wołającego (panel pokaże bon
     // jako niewysłany, a ponowna wysyłka da nowy kod, więc nie powstaną dwa ważne kody).
-    await recordVoucherCodeSent(salonId, voucherId, actor).catch((error: unknown) => {
+    const recorded = await recordVoucherCodeSent(salonId, voucherId, actor, code).catch((error: unknown) => {
       logger.error("[Vouchers] PDF sent, event not recorded", { salonId, voucherId, ...toErrorIdentity(error) });
+      return null;
     });
+    // Kod z tego e-maila już nie działa (nowszy kod albo bon nieaktywny): kupująca nie ma ważnego
+    // bonu, więc wynik to „niewysłany”, a panel proponuje ponowną wysyłkę.
+    if (recorded && !recorded.recorded) return notSent(salonId, voucherId, recorded.reason);
     return { sent: true };
   } catch (error) {
     logger.error("[Vouchers] PDF delivery failed", { salonId, voucherId, ...toErrorIdentity(error) });

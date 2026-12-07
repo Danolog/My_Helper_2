@@ -170,7 +170,7 @@ const nameOf = (c: string[]) => {
 };
 
 describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
-  it("tabela: 8 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
+  it("tabela: 9 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
     expect(TABLE.map((j) => j.name).sort()).toEqual(
       [
         "mh-cleanup-expired-auth",
@@ -181,8 +181,16 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
         "mh-sms-balance",
         "mh-sms-deletions",
         "mh-sms-reminders",
+        "mh-voucher-orders-expiry",
       ],
     );
+    // Wygasanie zamówień bonów bez wpłaty po 72 h: co godzinę, wznawialne (PR bony B2).
+    expect(TABLE.find((j) => j.name === "mh-voucher-orders-expiry")).toEqual({
+      name: "mh-voucher-orders-expiry",
+      path: "/api/cron/voucher-orders-expiry",
+      schedule: "47 * * * *",
+      state: "ENABLED",
+    });
     // Kontrola salda JustSend co godzinę: PAUSED do świadomego włączenia (--resume go odrzuca).
     expect(TABLE.find((j) => j.name === "mh-sms-balance")).toEqual({
       name: "mh-sms-balance",

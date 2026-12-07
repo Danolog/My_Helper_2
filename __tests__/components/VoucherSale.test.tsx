@@ -184,7 +184,7 @@ describe("VoucherOrdersPanel", () => {
 
   it("„Wpłata otrzymana”: POST mark_paid, toast i odświeżenie listy", async () => {
     const f = stubFetch(200, { success: true, data: [item(V1, "pending_payment")] });
-    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { status: "active" } }));
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { status: "active", emailSent: true } }));
     render(<VoucherOrdersPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Wpłata otrzymana" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Wpłata oznaczona, bon wysłany"));
@@ -218,7 +218,22 @@ describe("VoucherOrdersPanel", () => {
     render(<VoucherOrdersPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Wpłata otrzymana" }));
     await waitFor(() => expect(toast.warning).toHaveBeenCalled());
-    expect(String(vi.mocked(toast.warning).mock.calls[0]![0])).toContain("Wyślij bon ponownie");
+    const warning = String(vi.mocked(toast.warning).mock.calls[0]![0]);
+    expect(warning).toContain("Wyślij bon ponownie");
+    // Bez sprzecznego „bon wysłany” (zalecenie Leo i Ethana, PR #742).
+    expect(warning.startsWith("Wpłata oznaczona. ")).toBe(true);
+    expect(warning).not.toContain("bon wysłany");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("ponowna wysyłka, e-mail nie wyszedł → samo ostrzeżenie, bez „Bon wysłany ponownie”", async () => {
+    stubFetch(200, { success: true, data: [item(V2, "active")] });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { emailSent: false } }));
+    render(<VoucherOrdersPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Wyślij bon ponownie" }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(String(vi.mocked(toast.warning).mock.calls[0]![0])).not.toContain("wysłany ponownie");
     expect(toast.success).not.toHaveBeenCalled();
   });
 

@@ -36,6 +36,8 @@ export { cleanupStaleDepositBookings } from "./deposits-cleanup";
 export { readSmsProviderDeletionStats, retainSmsNotifications } from "./sms-retention";
 export type { SmsProviderDeletionStats, SmsRetentionResult } from "./sms-retention";
 export type { StaleDepositCleanupResult } from "./deposits-cleanup";
+export { findExpiredVoucherOrders } from "./vouchers-expiry";
+export type { ExpiredVoucherOrderRef } from "./vouchers-expiry";
 export { ensurePlansExist } from "./plans";
 export { listSalonPlansForAdmin } from "./admin-plans";
 export type { AdminPlanSlug, AdminSalonPlanEntry } from "./admin-plans";

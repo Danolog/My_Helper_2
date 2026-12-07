@@ -101,6 +101,7 @@ JOBS=(
   "mh-cleanup-expired-auth|/api/cron/cleanup-expired-auth|17 3 * * *|ENABLED"
   "mh-sms-balance|/api/cron/sms-balance|23 * * * *|PAUSED"
   "mh-sms-deletions|/api/cron/sms-deletions|37 18 * * *|PAUSED"
+  "mh-voucher-orders-expiry|/api/cron/voucher-orders-expiry|47 * * * *|ENABLED"
 )
 # mh-push-reminders i mh-push-reminders-24h: PAUSED, dopóki moduł
 # pushNotifications ma `hardOff` w src/lib/features.ts (crony i tak nic nie
@@ -120,6 +121,10 @@ JOBS=(
 # świadomego włączenia (docs/runbook-krok-d.md, sekcja 10e); wznowienie jak
 # mh-sms-balance. Pora po godzinach pracy: prośba do dostawcy oznaczona w ciągu
 # dnia nie liczy się już jako zaległa.
+# mh-voucher-orders-expiry (co godzinę: wygasanie zamówień bonów bez wpłaty po
+# 72 h i e-mail do kupującej; salony tylko do odczytu pomijane): ENABLED.
+# Tryb domyślny tworzy je wstrzymane; działa dopiero po --resume
+# mh-voucher-orders-expiry przy wdrożeniu PR bony B2.
 
 # Walidacja --resume przed pierwszym gcloud: każda nazwa w tabeli i ENABLED.
 if [[ "$MODE" == "resume" ]]; then

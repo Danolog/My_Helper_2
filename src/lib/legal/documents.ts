@@ -44,7 +44,7 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/privacy",
     title: "Polityka prywatności",
     requiresVersion: true,
-    version: "2026-12-06",
+    version: "2026-12-07",
   },
   terms: {
     href: "/terms",
@@ -56,7 +56,7 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/dpa",
     title: "Umowa powierzenia przetwarzania danych",
     requiresVersion: true,
-    version: "2026-12-06",
+    version: "2026-12-07",
   },
   subprocessors: {
     href: "/podprocesorzy",
