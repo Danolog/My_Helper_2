@@ -15,7 +15,7 @@ import { endOfDayIso, VoucherOrdersPanel } from "@/components/vouchers/voucher-o
 import { VOUCHER_FISCAL_SENTENCE, voucherSellerSentence } from "@/lib/vouchers/sale-texts";
 
 const h = vi.hoisted(() => ({ mutationFetch: vi.fn() }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/lib/api-client", () => ({ mutationFetch: h.mutationFetch }));
 
 const SALON = "33333333-3333-4333-8333-333333333333";
@@ -165,12 +165,13 @@ describe("VoucherOrdersPanel", () => {
     orderedAt: "2026-12-07T10:00:00.000Z",
     paymentMarkedAt: status === "pending_payment" ? null : "2026-12-07T12:00:00.000Z",
     validUntil: status === "pending_payment" ? null : "2027-12-07T12:00:00.000Z",
+    pdfSent: status === "pending_payment" ? null : true,
     ...over,
   });
 
   it("zdanie fiskalne; oczekujące z tytułem przelewu i „Wpłata otrzymana”; netto/VAT/brutto", async () => {
     stubFetch(200, { success: true, data: [item(V1, "pending_payment"), item(V2, "active")] });
-    render(<VoucherOrdersPanel canManage />);
+    render(<VoucherOrdersPanel />);
     expect(screen.getByTestId("voucher-fiscal-sentence")).toHaveTextContent(VOUCHER_FISCAL_SENTENCE);
     const pending = await screen.findByTestId(`voucher-row-${V1}`);
     expect(norm(pending.textContent)).toContain("Bon MH-AA11BB");
@@ -184,9 +185,9 @@ describe("VoucherOrdersPanel", () => {
   it("„Wpłata otrzymana”: POST mark_paid, toast i odświeżenie listy", async () => {
     const f = stubFetch(200, { success: true, data: [item(V1, "pending_payment")] });
     h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { status: "active" } }));
-    render(<VoucherOrdersPanel canManage />);
+    render(<VoucherOrdersPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Wpłata otrzymana" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Wpłata oznaczona"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Wpłata oznaczona, bon wysłany"));
     expect(h.mutationFetch).toHaveBeenCalledWith(`/api/vouchers/${V1}`, expect.objectContaining({ body: JSON.stringify({ action: "mark_paid" }) }));
     expect(f).toHaveBeenCalledTimes(2);
   });
@@ -195,16 +196,61 @@ describe("VoucherOrdersPanel", () => {
     stubFetch(200, { success: true, data: [item(V2, "active")] });
     vi.stubGlobal("confirm", vi.fn(() => true));
     h.mutationFetch.mockResolvedValue(jsonResponse(409, { success: false, error: "Anulować można tylko bon oczekujący na wpłatę albo aktywny." }));
-    render(<VoucherOrdersPanel canManage />);
+    render(<VoucherOrdersPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Anuluj" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Anulować można tylko bon oczekujący na wpłatę albo aktywny."));
-    expect(h.mutationFetch).toHaveBeenCalledWith(`/api/vouchers/${V2}`, expect.objectContaining({ body: JSON.stringify({ action: "cancel" }) }));
+    expect(h.mutationFetch).toHaveBeenCalledWith(`/api/vouchers/${V2}`, expect.objectContaining({ body: JSON.stringify({ action: "cancel", expectedStatus: "active" }) }));
+  });
+
+  it("anulowanie zamówienia oczekującego: stan z listy w żądaniu", async () => {
+    stubFetch(200, { success: true, data: [item(V1, "pending_payment")] });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { status: "cancelled" } }));
+    render(<VoucherOrdersPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Anuluj" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bon anulowany"));
+    expect(JSON.parse(h.mutationFetch.mock.calls[0]![1].body)).toEqual({ action: "cancel", expectedStatus: "pending_payment" });
+  });
+
+  it("„Wpłata otrzymana”, e-mail nie wyszedł → ostrzeżenie z „Wyślij bon ponownie”", async () => {
+    stubFetch(200, { success: true, data: [item(V1, "pending_payment")] });
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { status: "active", emailSent: false } }));
+    render(<VoucherOrdersPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Wpłata otrzymana" }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(String(vi.mocked(toast.warning).mock.calls[0]![0])).toContain("Wyślij bon ponownie");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("bon niewysłany: komunikat i ponowna wysyłka po potwierdzeniu; bez potwierdzenia bez żądania", async () => {
+    stubFetch(200, { success: true, data: [item(V2, "active", { pdfSent: false })] });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { emailSent: true } }));
+    render(<VoucherOrdersPanel />);
+    expect(await screen.findByTestId(`voucher-pdf-not-sent-${V2}`)).toHaveTextContent("Bon nie został wysłany kupującej.");
+    fireEvent.click(screen.getByRole("button", { name: "Wyślij bon ponownie" }));
+    expect(h.mutationFetch).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Wyślij bon ponownie" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bon wysłany ponownie"));
+    expect(JSON.parse(h.mutationFetch.mock.calls[0]![1].body)).toEqual({ action: "resend" });
+  });
+
+  it("bon wysłany: informacja, bez komunikatu o braku wysyłki; oczekujący bez ponownej wysyłki", async () => {
+    stubFetch(200, { success: true, data: [item(V1, "pending_payment"), item(V2, "active")] });
+    render(<VoucherOrdersPanel />);
+    const active = await screen.findByTestId(`voucher-row-${V2}`);
+    expect(active).toHaveTextContent("Bon wysłany e-mailem.");
+    expect(screen.queryByTestId(`voucher-pdf-not-sent-${V2}`)).toBeNull();
+    const pending = screen.getByTestId(`voucher-row-${V1}`);
+    expect(within(pending).queryByRole("button", { name: "Wyślij bon ponownie" })).toBeNull();
   });
 
   it("anulowanie bez potwierdzenia: bez żądania", async () => {
     stubFetch(200, { success: true, data: [item(V2, "active")] });
     vi.stubGlobal("confirm", vi.fn(() => false));
-    render(<VoucherOrdersPanel canManage />);
+    render(<VoucherOrdersPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "Anuluj" }));
     expect(h.mutationFetch).not.toHaveBeenCalled();
   });
@@ -212,28 +258,20 @@ describe("VoucherOrdersPanel", () => {
   it("przedłużenie: data → koniec dnia w Polsce", async () => {
     stubFetch(200, { success: true, data: [item(V2, "active")] });
     h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: {} }));
-    render(<VoucherOrdersPanel canManage />);
+    render(<VoucherOrdersPanel />);
     fireEvent.change(await screen.findByLabelText("Nowa data ważności"), { target: { value: "2028-06-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Przedłuż" }));
     await waitFor(() => expect(h.mutationFetch).toHaveBeenCalled());
     expect(JSON.parse(h.mutationFetch.mock.calls[0]![1].body)).toEqual({ action: "extend", validUntil: "2028-06-01T21:59:59.000Z" });
   });
 
-  it("bez uprawnień zarządzania: tylko „Wpłata otrzymana”", async () => {
-    stubFetch(200, { success: true, data: [item(V1, "pending_payment"), item(V2, "active")] });
-    render(<VoucherOrdersPanel canManage={false} />);
-    await screen.findByRole("button", { name: "Wpłata otrzymana" });
-    expect(screen.queryByRole("button", { name: "Anuluj" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Przedłuż" })).toBeNull();
-  });
-
   it("pusta lista i błąd wczytania", async () => {
     stubFetch(200, { success: true, data: [] });
-    const { unmount } = render(<VoucherOrdersPanel canManage />);
+    const { unmount } = render(<VoucherOrdersPanel />);
     expect(await screen.findByText("Brak zamówień czekających na wpłatę.")).toBeInTheDocument();
     unmount();
     stubFetch(500, { success: false });
-    render(<VoucherOrdersPanel canManage />);
+    render(<VoucherOrdersPanel />);
     expect(await screen.findByText("Nie udało się pobrać bonów.")).toBeInTheDocument();
   });
 

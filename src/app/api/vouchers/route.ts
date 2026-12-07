@@ -7,8 +7,9 @@ import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
 
 /**
  * GET /api/vouchers — sprzedane bony salonu do panelu (zamówienia oczekujące na wpłatę i pozostałe,
- * najnowsze pierwsze). Właściciel i recepcja (jak oznaczanie zadatków BLIK), salon z sesji,
- * moduł „Bony podarunkowe” włączony. Bez skrótu kodu i bez dedykacji.
+ * najnowsze pierwsze). Tylko właściciel (`VOUCHER_PANEL_ROLES.list`, od części B), salon z sesji,
+ * moduł „Bony podarunkowe” włączony. Bez skrótu kodu i bez dedykacji; z `pdfSent` (czy e-mail
+ * z PDF dla obecnego kodu wyszedł).
  */
 export async function GET() {
   try {

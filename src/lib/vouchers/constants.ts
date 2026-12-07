@@ -35,10 +35,21 @@ export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
  * - payment_marked — oznaczenie wpłaty przez personel; nowa wartość = data ważności;
  * - validity_extended — przedłużenie ważności; wartości = stara i nowa data;
  * - vat_kind_corrected — korekta rodzaju bonu pod VAT; wartości = stary i nowy rodzaj;
- * - cancelled — anulowanie (w 1b-ii: nieopłacone zamówienie, odstąpienie); wartości = stany.
+ * - cancelled — anulowanie (w 1b-ii: nieopłacone zamówienie, odstąpienie); wartości = stany;
+ * - code_reissued — nowy kod bonu aktywnego (ponowna wysyłka PDF przez personel; migracja 0033);
+ *   bez wartości: kod ani jego skrót nie trafiają do zdarzenia;
+ * - code_sent — e-mail z PDF bonu przyjęty przez dostawcę dla ostatniego kodu; bez wartości.
  * Te same wartości pilnuje CHECK `voucher_events_kind_valid`.
  */
-export const VOUCHER_EVENT_KINDS = ["issued", "payment_marked", "validity_extended", "vat_kind_corrected", "cancelled"] as const;
+export const VOUCHER_EVENT_KINDS = [
+  "issued",
+  "payment_marked",
+  "validity_extended",
+  "vat_kind_corrected",
+  "cancelled",
+  "code_reissued",
+  "code_sent",
+] as const;
 export type VoucherEventKind = (typeof VOUCHER_EVENT_KINDS)[number];
 
 /** Kto wywołał zdarzenie: konto personelu (z id), kupująca z formularza publicznego, system. */

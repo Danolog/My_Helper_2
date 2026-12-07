@@ -1,0 +1,98 @@
+/**
+ * Wysyłka PDF bonu e-mailem do kupującej (PR bony 1b-ii, część B): po „Wpłata otrzymana” i przy
+ * ponownej wysyłce z panelu. Wołający podaje kod z `markVoucherPayment` albo `reissueVoucherCode`;
+ * kod jawnie żyje tylko w pamięci tego wywołania i w załączniku PDF.
+ *
+ * Kolejność: dane bonu i salonu → limit wysyłek na adres odbiorcy (ten sam co e-mail zamówienia;
+ * Ryan, warunek B pkt 4) → PDF → e-mail → zdarzenie `code_sent`. Każda porażka kończy się wynikiem
+ * `{ sent: false, reason }` (zamknięta lista), nigdy wyjątkiem: wpłata jest już zapisana, a panel
+ * pokazuje bon jako niewysłany z przyciskiem ponownej wysyłki (recenzja Leo, PR #740). Do logu idą
+ * tylko id salonu, id bonu i powód; nigdy kod, adres e-mail ani treść błędu.
+ */
+import { sendEmail } from "@/lib/email";
+import { allowEmailToRecipient } from "@/lib/email-recipient-limit";
+import { safeHttpUrl } from "@/lib/escape-html";
+import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
+import { readVoucherForDelivery, recordVoucherCodeSent, type StaffActor } from "@/lib/server/vouchers";
+import { renderVoucherPdfEmail } from "@/lib/vouchers/voucher-email";
+import { renderVoucherPdf, VOUCHER_PDF_FILE_NAME } from "@/lib/vouchers/voucher-pdf";
+
+export type VoucherDeliveryFailure =
+  | "not_found"
+  | "invalid_state"
+  | "seller_data_missing"
+  | "recipient_limit"
+  | "send_failed"
+  | "error";
+
+export type VoucherDeliveryOutcome = { sent: true } | { sent: false; reason: VoucherDeliveryFailure };
+
+/** Strona rezerwacji salonu z naszej domeny albo null, gdy adres aplikacji nie jest http(s). */
+export function voucherBookingUrl(salonId: string): string | null {
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+  return safeHttpUrl(`${origin}/salons/${salonId}/book`);
+}
+
+function notSent(salonId: string, voucherId: string, reason: VoucherDeliveryFailure): VoucherDeliveryOutcome {
+  logger.warn("[Vouchers] PDF e-mail not sent", { salonId, voucherId, reason });
+  return { sent: false, reason };
+}
+
+export async function deliverVoucherPdf(
+  salonId: string,
+  voucherId: string,
+  code: string,
+  actor: StaffActor
+): Promise<VoucherDeliveryOutcome> {
+  try {
+    const read = await readVoucherForDelivery(salonId, voucherId);
+    if (!read.ok) return notSent(salonId, voucherId, read.error);
+    const voucher = read.data;
+
+    // Błąd sprawdzenia limitu = bez wysyłki (jak e-mail zamówienia).
+    const allowed = await allowEmailToRecipient(voucher.buyerEmail).catch(() => false);
+    if (!allowed) return notSent(salonId, voucherId, "recipient_limit");
+
+    const bookingUrl = voucherBookingUrl(salonId);
+    const pdf = renderVoucherPdf({
+      code,
+      title: voucher.title,
+      kind: voucher.kind,
+      serviceName: voucher.serviceName,
+      valueGr: voucher.initialValueGr,
+      vatKind: voucher.vatKind,
+      validUntil: voucher.validUntil,
+      recipientName: voucher.recipientName,
+      dedication: voucher.dedication,
+      bookingUrl,
+      seller: voucher.seller,
+    });
+    const email = renderVoucherPdfEmail({
+      title: voucher.title,
+      valueGr: voucher.initialValueGr,
+      vatKind: voucher.vatKind,
+      validUntil: voucher.validUntil,
+      bookingUrl,
+      seller: voucher.seller,
+    });
+    const result = await sendEmail({
+      to: voucher.buyerEmail,
+      salonId,
+      ...email,
+      attachments: [{ filename: VOUCHER_PDF_FILE_NAME, content: pdf }],
+    });
+    if (!result.success) return notSent(salonId, voucherId, "send_failed");
+
+    logger.info("[Vouchers] PDF e-mail sent", { salonId, voucherId });
+    // E-mail już wyszedł: błąd zapisu śladu nie zmienia wyniku dla wołającego (panel pokaże bon
+    // jako niewysłany, a ponowna wysyłka da nowy kod, więc nie powstaną dwa ważne kody).
+    await recordVoucherCodeSent(salonId, voucherId, actor).catch((error: unknown) => {
+      logger.error("[Vouchers] PDF sent, event not recorded", { salonId, voucherId, ...toErrorIdentity(error) });
+    });
+    return { sent: true };
+  } catch (error) {
+    logger.error("[Vouchers] PDF delivery failed", { salonId, voucherId, ...toErrorIdentity(error) });
+    return { sent: false, reason: "error" };
+  }
+}

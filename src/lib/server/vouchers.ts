@@ -13,9 +13,10 @@
  * - zwraca wynik `{ ok: true, … } | { ok: false, error }` dla przypadków biznesowych; błędy
  *   bazy i programisty rzuca dalej.
  *
- * Kod bonu: jawnie istnieje tylko w wyniku `issueVoucher` i `markVoucherPayment`. Do PDF idzie kod
- * z oznaczenia wpłaty (wtedy powstaje nowy kod, migracja 0032, MHV10); kod z chwili zamówienia
- * nikomu nie jest pokazywany. Kod nie trafia do logów, Sentry, komunikatów błędów ani adresów URL;
+ * Kod bonu: jawnie istnieje tylko w wyniku `issueVoucher`, `markVoucherPayment` i `reissueVoucherCode`.
+ * Do PDF idzie kod z oznaczenia wpłaty (wtedy powstaje nowy kod, migracja 0032, MHV10) albo z ponownej
+ * wysyłki (nowy kod ze zdarzeniem `code_reissued`, migracja 0033); kod z chwili zamówienia nikomu nie
+ * jest pokazywany. Kod nie trafia do logów, Sentry, komunikatów błędów ani adresów URL;
  * w bazie jest tylko skrót SHA-256.
  */
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
@@ -620,10 +621,11 @@ export function correctVoucherVatKind(
 // ─── Anulowanie ───────────────────────────────────────────────────────────────
 
 /** Stany, z których bon wolno anulować (odstąpienie, nieopłacone zamówienie). */
-const CANCELLABLE_STATUSES = ["pending_payment", "active"] as const;
+export const CANCELLABLE_STATUSES = ["pending_payment", "active"] as const;
+export type CancellableStatus = (typeof CANCELLABLE_STATUSES)[number];
 
 export type CancelVoucherResult =
-  | { ok: true; previousStatus: "pending_payment" | "active" }
+  | { ok: true; previousStatus: CancellableStatus }
   | { ok: false; error: VoucherChangeError };
 
 /**
@@ -631,24 +633,160 @@ export type CancelVoucherResult =
  * opłacony po odstąpieniu kupującej (pieniądze zwraca salon poza MyHelper). Zdarzenie
  * `cancelled` ze starym stanem idzie PRZED zmianą: wyzwalacz przepuszcza anulowanie tylko ze
  * zdarzeniem tej transakcji (MHV08). Stan `used`, `expired`, `cancelled` → `invalid_state`.
+ *
+ * `expectedStatus`: stan, który wołający widział (przycisk w panelu, wygasanie zamówień), sprawdzany
+ * po zablokowaniu wiersza. Inny stan → `invalid_state`, bez zmiany: anulowanie zamówienia
+ * oczekującego nie anuluje po cichu bonu opłaconego w międzyczasie (recenzja Ethana, PR #740, warunek 1).
  */
 export function cancelVoucher(
   salonId: string,
   voucherId: string,
-  actor: StaffActor | { kind: "system" }
+  actor: StaffActor | { kind: "system" },
+  expectedStatus: CancellableStatus
 ): Promise<CancelVoucherResult> {
   return forSalon(salonId).raw(async (tx) => {
     const current = await lockVoucher(tx, salonId, voucherId);
     if (!current) return { ok: false, error: "not_found" };
     const previousStatus = current.status;
-    if (!(CANCELLABLE_STATUSES as readonly string[]).includes(previousStatus)) return { ok: false, error: "invalid_state" };
+    // expectedStatus należy do CANCELLABLE_STATUSES (typ), więc ten warunek obejmuje też stany końcowe.
+    if (previousStatus !== expectedStatus) return { ok: false, error: "invalid_state" };
 
     await insertEvent(tx, salonId, voucherId, "cancelled", previousStatus, "cancelled", actor);
     await tx
       .update(vouchers)
       .set({ status: "cancelled" })
       .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)));
-    return { ok: true, previousStatus: previousStatus as "pending_payment" | "active" };
+    return { ok: true, previousStatus: previousStatus as CancellableStatus };
+  });
+}
+
+// ─── Ponowna wysyłka PDF: nowy kod i ślad wysyłki ────────────────────────────
+
+export type ReissueVoucherCodeResult = { ok: true; code: string } | { ok: false; error: VoucherChangeError };
+
+/**
+ * Nowy kod bonu aktywnego do ponownej wysyłki PDF (e-mail z bonem nie wyszedł albo poszedł na zły
+ * adres; recenzja Leo, PR #740, warunek dla części B). Kod jawnie istnieje tylko w chwili losowania,
+ * a w bazie jest skrót, więc ponowna wysyłka zawsze oznacza nowy kod; stary przestaje działać.
+ * Zdarzenie `code_reissued` (bez wartości) idzie PRZED zmianą: wyzwalacz przepuszcza nowy skrót na
+ * bonie aktywnym tylko ze zdarzeniem tej transakcji (MHV10, migracja 0033). Inny stan niż `active`
+ * → `invalid_state`.
+ */
+export function reissueVoucherCode(salonId: string, voucherId: string, actor: StaffActor): Promise<ReissueVoucherCodeResult> {
+  return forSalon(salonId).raw(async (tx) => {
+    const current = await lockVoucher(tx, salonId, voucherId);
+    if (!current) return { ok: false, error: "not_found" };
+    if (current.status !== "active") return { ok: false, error: "invalid_state" };
+
+    await insertEvent(tx, salonId, voucherId, "code_reissued", null, null, actor);
+    const { row, code } = await insertWithFreshVoucherCode((codeHash) =>
+      tx.transaction(async (sp) => {
+        const [updated] = await sp
+          .update(vouchers)
+          .set({ codeHash })
+          .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId), eq(vouchers.status, "active")))
+          .returning({ id: vouchers.id });
+        return updated ?? null;
+      })
+    );
+    // Wiersz jest zablokowany od lockVoucher, więc brak wiersza tu oznacza błąd programu.
+    if (!row) throw new Error("Nowy kod bonu: zablokowany bon zniknął z transakcji");
+    return { ok: true, code };
+  });
+}
+
+/**
+ * Ślad przyjęcia e-maila z PDF przez dostawcę (`code_sent`, bez wartości), w osobnej transakcji po
+ * wysyłce. Panel porównuje go z czasem ostatniego kodu (`listVouchers`, pole `pdfSent`).
+ */
+export async function recordVoucherCodeSent(salonId: string, voucherId: string, actor: StaffActor | { kind: "system" }): Promise<void> {
+  await forSalon(salonId).raw((tx) => insertEvent(tx, salonId, voucherId, "code_sent", null, null, actor));
+}
+
+/** Dane salonu na PDF bonu (ocena prawna 3.2: nazwa, adres, NIP, e-mail; telefon, jeśli jest). */
+export interface VoucherPdfSeller {
+  name: string;
+  address: string;
+  nip: string;
+  email: string;
+  phone: string | null;
+}
+
+/** Bon aktywny z danymi do PDF i e-maila (dane kupującej tylko do wysyłki i treści bonu). */
+export interface VoucherDeliveryData {
+  title: string;
+  kind: VoucherKind;
+  serviceName: string | null;
+  initialValueGr: number;
+  vatKind: VoucherVatKind;
+  validUntil: Date;
+  buyerEmail: string;
+  recipientName: string | null;
+  dedication: string | null;
+  seller: VoucherPdfSeller;
+}
+
+export type ReadVoucherDeliveryResult =
+  | { ok: true; data: VoucherDeliveryData }
+  | { ok: false; error: VoucherChangeError | "seller_data_missing" };
+
+/**
+ * Dane do PDF bonu aktywnego: bon, usługa (przy bonie na usługę) i dane salonu z chwili wysyłki.
+ * Bez kompletu danych sprzedawcy (właścicielka usunęła NIP albo adres po sprzedaży) →
+ * `seller_data_missing`: PDF bez danych sprzedawcy nie wychodzi, panel pokaże „nie wysłano”.
+ */
+export function readVoucherForDelivery(salonId: string, voucherId: string): Promise<ReadVoucherDeliveryResult> {
+  return forSalon(salonId).raw(async (tx) => {
+    const [row] = await tx
+      .select({
+        title: vouchers.title,
+        kind: vouchers.kind,
+        serviceName: services.name,
+        initialValueGr: vouchers.initialValueGr,
+        vatKind: vouchers.vatKind,
+        status: vouchers.status,
+        validUntil: vouchers.validUntil,
+        buyerEmail: vouchers.buyerEmail,
+        recipientName: vouchers.recipientName,
+        dedication: vouchers.dedication,
+      })
+      .from(vouchers)
+      .leftJoin(services, and(eq(services.id, vouchers.serviceId), eq(services.salonId, salonId)))
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)))
+      .limit(1);
+    if (!row) return { ok: false, error: "not_found" };
+    if (row.status !== "active" || !row.validUntil) return { ok: false, error: "invalid_state" };
+
+    const [salon] = await tx
+      .select({ name: salons.name, address: salons.address, email: salons.email, phone: salons.phone, settingsJson: salons.settingsJson })
+      .from(salons)
+      .where(eq(salons.id, salonId))
+      .limit(1);
+    if (!salon) return { ok: false, error: "not_found" };
+    if (missingVoucherSellerFields(salon).length > 0) return { ok: false, error: "seller_data_missing" };
+
+    const kind = row.kind as VoucherKind;
+    return {
+      ok: true,
+      data: {
+        title: row.title,
+        kind,
+        serviceName: kind === "service" ? row.serviceName : null,
+        initialValueGr: row.initialValueGr,
+        vatKind: row.vatKind as VoucherVatKind,
+        validUntil: row.validUntil,
+        buyerEmail: row.buyerEmail,
+        recipientName: row.recipientName,
+        dedication: row.dedication,
+        seller: {
+          name: salon.name.trim(),
+          address: salon.address!.trim(),
+          nip: readSalonNip(salon.settingsJson)!,
+          email: salon.email!.trim(),
+          phone: salon.phone?.trim() || null,
+        },
+      },
+    };
   });
 }
 
@@ -673,7 +811,27 @@ export interface VoucherListItem {
   orderedAt: Date;
   paymentMarkedAt: Date | null;
   validUntil: Date | null;
+  /**
+   * Czy e-mail z PDF dla obecnego kodu przyjął dostawca: `true`/`false` dla bonu z kodem do PDF
+   * (po oznaczeniu wpłaty), `null` przed wpłatą. `false` = panel pokazuje „Bon nie został wysłany”
+   * i przycisk ponownej wysyłki.
+   */
+  pdfSent: boolean | null;
 }
+
+/** Ostatnie zdarzenie danego rodzaju tego bonu (podzapytanie listy). */
+const lastEventAt = (kinds: readonly string[]) =>
+  sql`(select max(e.created_at) from voucher_events e where e.voucher_id = ${vouchers.id} and e.salon_id = ${vouchers.salonId} and e.kind in (${sql.join(
+    kinds.map((k) => sql`${k}`),
+    sql`, `
+  )}))`;
+
+/**
+ * Wysłany = ostatni `code_sent` nie wcześniej niż ostatni nowy kod (`payment_marked`, `code_reissued`);
+ * `code_sent` powstaje w osobnej, późniejszej transakcji niż kod, więc równość czasu nie wystąpi.
+ */
+const pdfSentSql = sql<boolean | null>`case when ${lastEventAt(["payment_marked", "code_reissued"])} is null then null
+  else coalesce(${lastEventAt(["code_sent"])} >= ${lastEventAt(["payment_marked", "code_reissued"])}, false) end`;
 
 /**
  * Bony salonu do panelu: oczekujące na wpłatę i pozostałe, najnowsze zamówienia pierwsze, bez
@@ -698,6 +856,7 @@ export async function listVouchers(salonId: string): Promise<VoucherListItem[]> 
         orderedAt: vouchers.orderedAt,
         paymentMarkedAt: vouchers.paymentMarkedAt,
         validUntil: vouchers.validUntil,
+        pdfSent: pdfSentSql,
       })
       .from(vouchers)
       .where(eq(vouchers.salonId, salonId))

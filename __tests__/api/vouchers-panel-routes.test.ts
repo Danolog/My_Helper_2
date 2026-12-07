@@ -1,12 +1,12 @@
 /**
  * API panelu bonów (PR bony 1b-ii): GET /api/vouchers, POST /api/vouchers/[id]
- * (mark_paid / cancel / extend), GET/PUT /api/vouchers/settings.
+ * (mark_paid / resend / cancel / extend), GET/PUT /api/vouchers/settings.
  *
  * Przez prawdziwą bramkę (requireSalonStaff, requireVoucherStaff) i prawdziwe forSalon dla
  * ustawień — krawędzie z salon-staff-harness (sesja, pule bazy), stan modułów, tryb tylko do
  * odczytu. Funkcje serwera bonów (zapis ze zdarzeniem, wyzwalacz) mockowane: sprawdza je
- * vouchers-server.test i vouchers-order.pg (CI). Salon zawsze z sesji; role jak zadatki BLIK
- * (recepcja: lista i wpłata; anulowanie, przedłużenie, ustawienia: właściciel). Dane fikcyjne.
+ * vouchers-server.test i vouchers-order.pg (CI); wysyłka PDF mockowana (voucher-delivery.test).
+ * Salon zawsze z sesji; od części B wszystko tylko właściciel (recepcja 403). Dane fikcyjne.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/vouchers/[id]/route";
@@ -34,6 +34,8 @@ const h = await vi.hoisted(async () => {
     markVoucherPayment: vi.fn(),
     cancelVoucher: vi.fn(),
     extendVoucherValidity: vi.fn(),
+    reissueVoucherCode: vi.fn(),
+    deliverVoucherPdf: vi.fn(),
   };
 });
 
@@ -50,7 +52,9 @@ vi.mock("@/lib/server/vouchers", () => ({
   markVoucherPayment: h.markVoucherPayment,
   cancelVoucher: h.cancelVoucher,
   extendVoucherValidity: h.extendVoucherValidity,
+  reissueVoucherCode: h.reissueVoucherCode,
 }));
+vi.mock("@/lib/server/voucher-delivery", () => ({ deliverVoucherPdf: h.deliverVoucherPdf }));
 vi.mock("@/lib/blik-consent", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/blik-consent")>();
   return {
@@ -97,11 +101,13 @@ beforeEach(() => {
   h.listVouchers.mockResolvedValue([]);
   h.markVoucherPayment.mockResolvedValue({ ok: true, paymentMarkedAt: MARKED_AT, validUntil: VALID_UNTIL, code: CODE });
   h.cancelVoucher.mockResolvedValue({ ok: true, previousStatus: "pending_payment" });
+  h.reissueVoucherCode.mockResolvedValue({ ok: true, code: CODE });
+  h.deliverVoucherPdf.mockResolvedValue({ sent: true });
   h.extendVoucherValidity.mockResolvedValue({ ok: true, previousValidUntil: VALID_UNTIL, validUntil: new Date("2028-06-01T00:00:00Z"), status: "active" });
 });
 
 describe("GET /api/vouchers", () => {
-  it("200: lista salonu z sesji (właściciel i recepcja)", async () => {
+  it("200: lista salonu z sesji (właściciel); 403 recepcja (od części B)", async () => {
     m.asOwnerOf(SALON_A);
     h.listVouchers.mockResolvedValue([{ id: VOUCHER, status: "pending_payment" }]);
     const res = await LIST();
@@ -110,7 +116,8 @@ describe("GET /api/vouchers", () => {
     expect(h.listVouchers).toHaveBeenCalledWith(SALON_A);
 
     m.asStaffOf(SALON_A, "receptionist");
-    expect((await LIST()).status).toBe(200);
+    expect((await LIST()).status).toBe(403);
+    expect(h.listVouchers).toHaveBeenCalledTimes(1);
   });
 
   it("401 bez sesji; 403 pracownik; 403 MODULE_DISABLED; 404 konto bez salonu", async () => {
@@ -140,37 +147,74 @@ describe("GET /api/vouchers", () => {
 });
 
 describe("POST /api/vouchers/[id]", () => {
-  it("200 mark_paid: właściciel; bez kodu w odpowiedzi i logach; aktor z sesji", async () => {
+  it("200 mark_paid: właściciel; PDF z kodem z zapisu; bez kodu w odpowiedzi i logach; aktor z sesji", async () => {
     m.asOwnerOf(SALON_A, "owner-a");
     const res = await action({ action: "mark_paid" });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.data).toEqual({ status: "active", paymentMarkedAt: MARKED_AT.toISOString(), validUntil: VALID_UNTIL.toISOString() });
+    expect(body.data).toEqual({
+      status: "active",
+      paymentMarkedAt: MARKED_AT.toISOString(),
+      validUntil: VALID_UNTIL.toISOString(),
+      emailSent: true,
+    });
     expect(h.markVoucherPayment).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "owner-a" });
+    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, CODE, { kind: "staff", userId: "owner-a" });
     expect(JSON.stringify(body) + logged()).not.toContain(CODE);
   });
 
-  it("200 mark_paid: recepcja (jak zadatki BLIK)", async () => {
-    m.asStaffOf(SALON_A, "receptionist", "rec-a");
-    expect((await action({ action: "mark_paid" })).status).toBe(200);
-    expect(h.markVoucherPayment).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "rec-a" });
+  it("200 mark_paid: e-mail nie wyszedł → wpłata zapisana, emailSent false", async () => {
+    m.asOwnerOf(SALON_A);
+    h.deliverVoucherPdf.mockResolvedValue({ sent: false, reason: "recipient_limit" });
+    const res = await action({ action: "mark_paid" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.emailSent).toBe(false);
   });
 
-  it.each([{ action: "cancel" }, { action: "extend", validUntil: "2028-06-01T00:00:00.000Z" }])(
-    "403 recepcja: %o tylko właściciel; bez zapisu",
-    async (body) => {
-      m.asStaffOf(SALON_A, "receptionist");
-      expect((await action(body)).status).toBe(403);
-      expect(h.cancelVoucher).not.toHaveBeenCalled();
-      expect(h.extendVoucherValidity).not.toHaveBeenCalled();
-    }
-  );
+  it("200 resend: nowy kod i wysyłka; bez kodu w odpowiedzi i logach", async () => {
+    m.asOwnerOf(SALON_A, "owner-a");
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toEqual({ emailSent: true });
+    expect(h.reissueVoucherCode).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "owner-a" });
+    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, CODE, { kind: "staff", userId: "owner-a" });
+    expect(JSON.stringify(body) + logged()).not.toContain(CODE);
+  });
 
-  it("200 cancel i extend: właściciel", async () => {
+  it("resend: 409 bon nieaktywny, 404 bon innego salonu; bez wysyłki", async () => {
     m.asOwnerOf(SALON_A);
-    const c = await action({ action: "cancel" });
+    h.reissueVoucherCode.mockResolvedValue({ ok: false, error: "invalid_state" });
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("VOUCHER_INVALID_STATE");
+    m.asOwnerOf(SALON_A);
+    h.reissueVoucherCode.mockResolvedValue({ ok: false, error: "not_found" });
+    expect((await action({ action: "resend" })).status).toBe(404);
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: "mark_paid" },
+    { action: "resend" },
+    { action: "cancel", expectedStatus: "pending_payment" },
+    { action: "extend", validUntil: "2028-06-01T00:00:00.000Z" },
+  ])("403 recepcja: %o tylko właściciel; bez zapisu i wysyłki", async (body) => {
+    m.asStaffOf(SALON_A, "receptionist");
+    expect((await action(body)).status).toBe(403);
+    expect(h.markVoucherPayment).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+    expect(h.cancelVoucher).not.toHaveBeenCalled();
+    expect(h.extendVoucherValidity).not.toHaveBeenCalled();
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+  });
+
+  it("200 cancel i extend: właściciel; anulowanie z oczekiwanym stanem z listy", async () => {
+    m.asOwnerOf(SALON_A);
+    const c = await action({ action: "cancel", expectedStatus: "pending_payment" });
     expect(c.status).toBe(200);
     expect((await c.json()).data).toEqual({ status: "cancelled" });
+    expect(h.cancelVoucher).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "owner-a" }, "pending_payment");
     m.asOwnerOf(SALON_A);
     const e = await action({ action: "extend", validUntil: "2028-06-01T00:00:00.000Z" });
     expect(e.status).toBe(200);
@@ -195,17 +239,23 @@ describe("POST /api/vouchers/[id]", () => {
     expect(h.markVoucherPayment).not.toHaveBeenCalled();
   });
 
-  it("400: złe id, zły JSON, nieznane działanie, przedłużenie bez daty", async () => {
+  it("400: złe id, zły JSON, nieznane działanie, przedłużenie bez daty, anulowanie bez albo ze złym stanem", async () => {
     for (const [body, id] of [
       [{ action: "mark_paid" }, "nie-uuid"],
       ["{zly", VOUCHER],
       [{ action: "delete" }, VOUCHER],
       [{ action: "extend" }, VOUCHER],
+      [{ action: "cancel" }, VOUCHER],
+      [{ action: "cancel", expectedStatus: "used" }, VOUCHER],
+      [{ action: "resend", code: "x" }, VOUCHER],
     ] as const) {
       m.asOwnerOf(SALON_A);
       expect((await action(body, id)).status, JSON.stringify(body)).toBe(400);
     }
+    m.asOwnerOf(SALON_A);
+    expect((await (await action({ action: "mark_paid" }, "nie-uuid")).json()).error).toBe("Nieprawidłowy identyfikator bonu");
     expect(h.markVoucherPayment).not.toHaveBeenCalled();
+    expect(h.cancelVoucher).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -226,7 +276,7 @@ describe("POST /api/vouchers/[id]", () => {
     expect((await action({ action: "mark_paid" })).status).toBe(404);
     m.asOwnerOf(SALON_A);
     h.cancelVoucher.mockResolvedValue({ ok: false, error: "invalid_state" });
-    const res = await action({ action: "cancel" });
+    const res = await action({ action: "cancel", expectedStatus: "pending_payment" });
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("VOUCHER_INVALID_STATE");
   });
@@ -236,7 +286,9 @@ describe("POST /api/vouchers/[id]", () => {
     h.markVoucherPayment.mockRejectedValue(new Error("connection refused"));
     const res = await action({ action: "mark_paid" });
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe("Nie udało się zapisać zmiany bonu");
+    const body = await res.json();
+    expect(body.error).toBe("Nie udało się zapisać zmiany bonu");
+    expect(logged()).toContain(VOUCHER);
   });
 });
 
