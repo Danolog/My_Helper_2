@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { blikTransferTitle, voucherBlikTransferTitle } from "@/lib/blik-transfer-title";
 import { renderVoucherOrderEmail, voucherWithdrawalFormLines, type VoucherOrderEmailInput } from "@/lib/vouchers/order-email";
-import { voucherActionSchema, voucherOrderSchema } from "@/lib/vouchers/order-schema";
+import { voucherActionSchema, voucherOrderSchema, voucherSellInSalonSchema } from "@/lib/vouchers/order-schema";
 import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
 import {
   readVoucherBlik,
@@ -210,5 +210,52 @@ describe("renderVoucherOrderEmail", () => {
     const { text } = renderVoucherOrderEmail({ ...input, seller: { ...input.seller, privacyNoticeUrl: null } });
     expect(text).not.toContain("Informacje o przetwarzaniu danych");
     expect(voucherWithdrawalFormLines(input.seller)[2]).toContain("Salon <Ala>");
+  });
+});
+
+describe("sprzedaż w salonie: uprawnienia i walidacja", () => {
+  it("sprzedaje właściciel i recepcja; pracownik nie", () => {
+    const roles: readonly string[] = VOUCHER_PANEL_ROLES.sellInSalon;
+    expect(roles).toContain("receptionist");
+    expect(roles).not.toContain("employee");
+  });
+
+  it("sam bon → poprawne; bez danych kupującego, bez wysyłki", () => {
+    expect(voucherSellInSalonSchema.parse({ definitionId: DEF })).toEqual({ definitionId: DEF, sendEmail: false });
+  });
+
+  it("puste imię i e-mail = brak; komplet danych przycięty", () => {
+    expect(voucherSellInSalonSchema.parse({ definitionId: DEF, buyerName: " ", buyerEmail: "" })).toEqual({ definitionId: DEF, sendEmail: false });
+    expect(
+      voucherSellInSalonSchema.parse({
+        definitionId: DEF,
+        buyerName: " Jan Nowak ",
+        buyerEmail: " jan@example.invalid ",
+        recipientName: "Ola",
+        dedication: "Na urodziny",
+        sendEmail: true,
+      })
+    ).toEqual({ definitionId: DEF, buyerName: "Jan Nowak", buyerEmail: "jan@example.invalid", recipientName: "Ola", dedication: "Na urodziny", sendEmail: true });
+  });
+
+  it("wysyłka e-mailem bez adresu → błąd przy polu e-mail", () => {
+    const r = voucherSellInSalonSchema.safeParse({ definitionId: DEF, sendEmail: true });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]).toMatchObject({ path: ["buyerEmail"], message: "Podaj adres e-mail, na który wysłać bon" });
+  });
+
+  it("odmowy: zły id bonu, zły e-mail, za krótkie i za długie imię, nieznane pole, sendEmail nie boolean", () => {
+    const bad = [
+      { definitionId: "x" },
+      { definitionId: DEF, buyerEmail: "nie-email" },
+      { definitionId: DEF, buyerEmail: `${"a".repeat(250)}@example.invalid` },
+      { definitionId: DEF, buyerName: "J" },
+      { definitionId: DEF, buyerName: "J".repeat(121) },
+      { definitionId: DEF, recipientName: "O".repeat(61) },
+      { definitionId: DEF, dedication: "D".repeat(301) },
+      { definitionId: DEF, acceptTerms: true },
+      { definitionId: DEF, sendEmail: "tak" },
+    ];
+    for (const body of bad) expect(voucherSellInSalonSchema.safeParse(body).success, JSON.stringify(body).slice(0, 60)).toBe(false);
   });
 });

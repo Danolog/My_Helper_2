@@ -24,7 +24,10 @@
  *    blokadzie wiersza (wpłata przed wygaśnięciem → `invalid_state`, bon aktywny; wyścig 5 razy),
  *    zdarzenie 'cancelled' od systemu, salon tylko do odczytu pominięty;
  * 11. (B2, recenzja #743) kolejka z przewagą salonu tylko do odczytu: jego zamówienia (więcej niż limit
- *    przebiegu, starsze) nie zajmują limitu i zamówienie salonu z pełnym dostępem wygasa w jednym przebiegu.
+ *    przebiegu, starsze) nie zajmują limitu i zamówienie salonu z pełnym dostępem wygasa w jednym przebiegu;
+ * 12. sprzedaż w salonie (`sellVoucherInSalon`): jedna transakcja przechodzi przez wyzwalacze, bon aktywny,
+ *    dwa zdarzenia personelu, ważność = oznaczenie + miesiące; bez numeru BLIK i klauzuli; odmowy bez zapisu;
+ *    limit 20 zamówień online na dobę nie liczy bonów sprzedanych w salonie.
  *
  * Mocki: logger, e-mail i limit wysyłek na adres (bez dostawcy i Redis), dostęp salonu (tryb
  * tylko do odczytu sterowany w testach 10 i 11). Przebiegi wygasania czytają listy tylko salonów
@@ -51,6 +54,7 @@ import {
   readVoucherForDelivery,
   recordVoucherCodeSent,
   reissueVoucherCode,
+  sellVoucherInSalon,
   voucherSaleOffer,
   VOUCHER_ORDER_SALON_DAILY_LIMIT,
 } from "@/lib/server/vouchers";
@@ -87,15 +91,15 @@ vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
 }));
 
 const RUN = randomUUID().slice(0, 8);
-const OWNERS = ["a", "b", "d", "e", "f", "g"].map((s) => `it-bony1b2-${RUN}-${s}`);
-const [OWNER_A, OWNER_B, OWNER_D, OWNER_E, OWNER_F, OWNER_G] = OWNERS as [string, string, string, string, string, string];
+const OWNERS = ["a", "b", "d", "e", "f", "g", "h"].map((s) => `it-bony1b2-${RUN}-${s}`);
+const [OWNER_A, OWNER_B, OWNER_D, OWNER_E, OWNER_F, OWNER_G, OWNER_H] = OWNERS as [string, string, string, string, string, string, string];
 const STAFF_A = { kind: "staff", userId: OWNER_A } as const;
 const BUYER = { kind: "buyer" } as const;
 /**
  * Salon F: tylko testy 10 i 11 (wygasanie), żeby limit 20 zamówień salonu na dobę nie zależał od
  * testów 1–9. Salon G: tylko test 11 (salon tylko do odczytu z kolejką zamówień).
  */
-const ids = { salonA: "", salonB: "", salonD: "", salonE: "", salonF: "", salonG: "", defA: "", defB: "", defD: "", defE: "", defF: "", defG: "" };
+const ids = { salonA: "", salonB: "", salonD: "", salonE: "", salonF: "", salonG: "", salonH: "", defA: "", defB: "", defD: "", defE: "", defF: "", defG: "", defH: "" };
 
 const NOTICE = "https://example.invalid/rodo";
 const BLIK = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" };
@@ -105,6 +109,9 @@ const SALE_READY = {
   email: "salon@example.invalid",
   settingsJson: { modules: { giftVouchers: true }, nip: "1234563218", privacyNoticeUrl: NOTICE, vouchers: BLIK },
 };
+
+/** Do sprzedaży w salonie wystarczy moduł i dane sprzedawcy: bez numeru BLIK i klauzuli RODO. */
+const COUNTER_ONLY = { modules: { giftVouchers: true }, nip: "1234563218" };
 
 const ORDER = { buyerName: "Anna", buyerEmail: "kupujaca@example.invalid", recipientName: "Ola", dedication: "Wszystkiego dobrego" };
 
@@ -195,6 +202,9 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     ids.salonE = await salon("E", OWNER_E, true);
     ids.salonF = await salon("F", OWNER_F, true);
     ids.salonG = await salon("G", OWNER_G, true);
+    // Salon H: tylko test 12 (sprzedaż w salonie i limit online); na start bez numeru BLIK i klauzuli.
+    ids.salonH = await salon("H", OWNER_H, true);
+    await db.update(salons).set({ settingsJson: COUNTER_ONLY }).where(eq(salons.id, ids.salonH));
     const def = async (salonId: string, createdBy: string) =>
       (await db.insert(voucherDefinitions).values(definition(salonId, createdBy)).returning())[0]!.id;
     ids.defA = await def(ids.salonA, OWNER_A);
@@ -203,11 +213,12 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     ids.defE = await def(ids.salonE, OWNER_E);
     ids.defF = await def(ids.salonF, OWNER_F);
     ids.defG = await def(ids.salonG, OWNER_G);
+    ids.defH = await def(ids.salonH, OWNER_H);
   });
 
   afterAll(async () => {
     if (!h) return;
-    const all = [ids.salonA, ids.salonB, ids.salonD, ids.salonE, ids.salonF, ids.salonG].filter(Boolean);
+    const all = [ids.salonA, ids.salonB, ids.salonD, ids.salonE, ids.salonF, ids.salonG, ids.salonH].filter(Boolean);
     if (all.length > 0) await h.db.delete(salons).where(inArray(salons.id, all));
     await h.db.delete(user).where(inArray(user.id, OWNERS));
     await h.end();
@@ -667,5 +678,71 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     const second = await runVoucherOrdersExpiry(expirySource([ids.salonG, ids.salonF], LIMIT));
     expect(second).toMatchObject({ found: 1, expired: 1, skippedReadOnly: 0 });
     for (const id of readOnlyIds) expect(await statusOf(id)).toBe("cancelled");
+  });
+  it("12. sprzedaż w salonie: bon aktywny w jednej transakcji; limit online jej nie liczy", async () => {
+    const db = h!.db;
+    const STAFF_H = { kind: "staff", userId: OWNER_H } as const;
+
+    // Odmowy bez zapisu: tryb tylko do odczytu, moduł wyłączony (salon D), definicja innego salonu.
+    access.readOnlySalons.add(ids.salonH);
+    try {
+      expect(await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH })).toEqual({ ok: false, error: "read_only" });
+    } finally {
+      access.readOnlySalons.clear();
+    }
+    expect(await sellVoucherInSalon(ids.salonD, { kind: "staff", userId: OWNER_D }, { definitionId: ids.defD })).toEqual({ ok: false, error: "module_disabled" });
+    expect(await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defA })).toEqual({ ok: false, error: "definition_not_found" });
+    expect(await db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonH))).toEqual([]);
+
+    // Bez danych kupującego i bez numeru BLIK oraz klauzuli: bon aktywny z e-mailem salonu.
+    const sold = await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH });
+    expect(sold).toMatchObject({ ok: true, buyerEmail: SALE_READY.email, buyerEmailIsSalon: true });
+    if (!sold.ok) return;
+    const [row] = await db
+      .select({
+        status: vouchers.status,
+        buyerName: vouchers.buyerName,
+        buyerEmail: vouchers.buyerEmail,
+        balanceGr: vouchers.balanceGr,
+        codeHash: vouchers.codeHash,
+        paymentMarkedBy: vouchers.paymentMarkedBy,
+        validityOk: sql<boolean>`${vouchers.validUntil} = ${vouchers.paymentMarkedAt} + make_interval(months => ${vouchers.validityMonths})`,
+      })
+      .from(vouchers)
+      .where(eq(vouchers.id, sold.voucherId));
+    expect(row).toEqual({
+      status: "active",
+      buyerName: "Sprzedaż w salonie",
+      buyerEmail: SALE_READY.email,
+      balanceGr: 20000,
+      codeHash: hashVoucherCode(sold.code),
+      paymentMarkedBy: OWNER_H,
+      validityOk: true,
+    });
+    const events = await eventsOf(sold.voucherId);
+    expect(events).toHaveLength(2);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { kind: "issued", previousValue: null, newValue: "pending_payment", actorKind: "staff" },
+        { kind: "payment_marked", previousValue: "pending_payment", newValue: sold.validUntil.toISOString(), actorKind: "staff" },
+      ])
+    );
+    // Dane do PDF są od razu dostępne (bon aktywny, dane sprzedawcy bez klauzuli wystarczą).
+    expect(await readVoucherForDelivery(ids.salonH, sold.voucherId)).toMatchObject({ ok: true });
+
+    // Z danymi kupującego.
+    const named = await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH, buyerName: "Jan Nowak", buyerEmail: "jan@example.invalid" });
+    expect(named).toMatchObject({ ok: true, buyerEmail: "jan@example.invalid", buyerEmailIsSalon: false });
+
+    // Limit online: 20 sprzedaży w salonie w ciągu doby nie blokuje zamówień kupujących.
+    for (let i = 0; i < VOUCHER_ORDER_SALON_DAILY_LIMIT; i++) {
+      expect((await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH })).ok).toBe(true);
+    }
+    await db.update(salons).set({ settingsJson: SALE_READY.settingsJson }).where(eq(salons.id, ids.salonH));
+    for (let i = 0; i < VOUCHER_ORDER_SALON_DAILY_LIMIT; i++) await issued(ids.salonH, ids.defH);
+    const over = await issueVoucher(ids.salonH, { definitionId: ids.defH, ...ORDER, buyerEmail: `kupujaca-${randomUUID().slice(0, 8)}@example.invalid`, actor: BUYER });
+    expect(over).toEqual({ ok: false, error: "rate_limited" });
+    // Po limicie online sprzedaż w salonie nadal działa.
+    expect((await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH })).ok).toBe(true);
   });
 });
