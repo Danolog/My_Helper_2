@@ -213,6 +213,8 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 Kod: `src/app/api/appointments/[id]/visit-photos/route.ts` (lista i wgranie),
 `src/components/appointments/detail/visit-photo-card.tsx` (karta w szczegółach
 wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A4b.
+Flagi nie włączamy po samym A4a, także „na próbę dla jednego salonu”: do A4b
+nic nie pyta klientki o zgodę.
 
 - **Kiedy.** Tylko przy wizycie zakończonej i z kartą klientki (bez karty nie ma
   kogo zapytać o zgodę). Inaczej 409. Flaga wyłączona: trasa daje 404, a karta
@@ -236,8 +238,9 @@ wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A
   i nadmiar ucina po cichu, więc ten limit w `next.config.ts` jest ustawiony
   o 64 KB wyżej niż limit trasy (`lib/visit-photos/upload-limits.ts`, strażnik
   w testach): ucięte ciało i tak przekracza limit trasy i daje 413. Plik do 10 MB, JPEG, PNG albo WebP
-  z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
-  instancję. Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
+  z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 1 przetworzenie naraz na
+  instancję (4 czekają w kolejce, 20 s czekania i 20 s przetwarzania, potem
+  503 `BUSY`; budżet pamięci 160 MB na obraz, patrz A4-1 niżej). Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
 - **HEIC z iPhone'a.** Pole pliku przyjmuje tylko JPEG, PNG i WebP (iPhone przy
   wyborze z galerii zapisuje wtedy JPEG). Plik `.heic`/`.heif` przeglądarka
   odrzuca z komunikatem, a serwer i tak daje `INVALID_IMAGE` z tym samym wyjaśnieniem.
@@ -433,6 +436,27 @@ Do zrobienia przed włączeniem:
       usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`; na
       prawdziwym Postgresie w roli aplikacji, z odmową blokady wizyty innego
       salonu: `__tests__/pg/visit-photo-create-lock.pg.test.ts`, E785-3).
+- [ ] **Z1 (Ryan, rec. #785): wersja oświadczeń w śladzie.** Treść obu
+      oświadczeń personelu w jednym miejscu z numerem wersji (na wzór
+      `PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`). Karta wyświetla
+      tę treść, a ślad `visit_photo.created` zapisuje numer wersji obok powodu.
+      Test przypina treść do wersji. Bez migracji.
+- [ ] **Z2 (Ryan, rec. #785): ślad na 365 dni bez możliwości skrócenia.**
+      Do zasobnika z retencją 365 dni trafia też `visit_photo.created` (niesie
+      oświadczenie), a retencja zasobnika jest zablokowana (blokada retencji
+      w Cloud Logging; dziś `infra/gcp/logging.sh` tworzy zasobnik bez blokady).
+      Przy alternatywie z tabelą: rola aplikacji bez UPDATE i DELETE, usuwanie
+      po 12 miesiącach tylko w cronie. Pierwszy wpis `visit_photo.created` po
+      włączeniu flagi odczytać z zasobnika audytu i zapisać tutaj. Uzasadnienie
+      12 miesięcy: zdjęcie bez zgody żyje 30 dni, a dla zdjęć ze zgodą dowodem
+      na dłużej jest rejestr zgód (3 lata). Dopisać to przy A2-5.
+- [ ] **Z3 (Ryan, rec. #785): informacja dla klientki przy zrobieniu zdjęcia
+      (art. 13).** Obowiązek wiąże się z chwilą zrobienia zdjęcia w salonie,
+      a strona `/zdjecie` jest drugą warstwą. Regulamin i umowa powierzenia
+      (A2-1, R2) mówią, że salon informuje klientkę przy robieniu zdjęcia: kto
+      jest administratorem, w jakim celu, że bez jej zgody zdjęcie zniknie po
+      30 dniach i że dostanie link z pytaniem. Treść oświadczenia o podstawie
+      obejmuje też poinformowanie; nowa treść oznacza nową wersję (Z1).
 - [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
       ustawione, anonimowy odczyt daje 403.
 
