@@ -16,7 +16,8 @@
 --     source link_zdjecia — strona zdjęcia z jednorazowym linkiem; jedyna droga udzielenia zgody
 --          na zdjęcie; personel zapisuje przy zdjęciu wyłącznie odmowę (client_consents_photo_source),
 --     withdrawn_source link_zdjecia — wycofanie przez klienta na stronie zdjęcia (tylko cele zdjęcia),
---     client_consents_photo_confirmed — decyzja o zdjęciu zapada przy zapisie (confirmed_at = granted_at),
+--     client_consents_photo_confirmed — decyzja o zdjęciu zapada przy zapisie (confirmed_at NOT NULL i = granted_at;
+--          samo porównanie z NULL dałoby NULL, a CHECK przepuszcza NULL),
 --     client_consents_active_uq — dalej jedna aktywna zgoda na klienta, cel, kanał i kontakt, ale bez
 --          wierszy zdjęć (każde zdjęcie ma własną zgodę),
 --     client_consents_photo_decision_uq — jedna niewycofana decyzja na zdjęcie i zakres.
@@ -83,7 +84,7 @@ ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_photo_shape" CHECK
 ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_refusal_photo_only" CHECK ("client_consents"."decision" = 'udzielona' OR "client_consents"."purpose" IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria'));--> statement-breakpoint
 ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_photo_source" CHECK (("client_consents"."purpose" NOT IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria') AND "client_consents"."source" <> 'link_zdjecia') OR ("client_consents"."purpose" IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria') AND ("client_consents"."source" = 'link_zdjecia' OR ("client_consents"."source" = 'personel' AND "client_consents"."decision" = 'odmowa'))));--> statement-breakpoint
 ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_photo_withdrawal_source" CHECK ("client_consents"."withdrawn_source" IS DISTINCT FROM 'link_zdjecia' OR "client_consents"."purpose" IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria'));--> statement-breakpoint
-ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_photo_confirmed" CHECK ("client_consents"."purpose" NOT IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria') OR "client_consents"."confirmed_at" = "client_consents"."granted_at");--> statement-breakpoint
+ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_photo_confirmed" CHECK ("client_consents"."purpose" NOT IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria') OR ("client_consents"."confirmed_at" IS NOT NULL AND "client_consents"."confirmed_at" = "client_consents"."granted_at"));--> statement-breakpoint
 ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_purpose_valid" CHECK ("client_consents"."purpose" IN ('okienka', 'publikacja_zdjecia', 'zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria'));--> statement-breakpoint
 ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_source_valid" CHECK ("client_consents"."source" IN ('rezerwacja', 'twoja_wizyta', 'personel', 'link_zdjecia'));--> statement-breakpoint
 ALTER TABLE "client_consents" ADD CONSTRAINT "client_consents_withdrawn_source_valid" CHECK ("client_consents"."withdrawn_source" IS NULL OR "client_consents"."withdrawn_source" IN ('link', 'personel', 'usuniecie_klienta', 'link_zdjecia'));--> statement-breakpoint

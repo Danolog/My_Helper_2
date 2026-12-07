@@ -1613,7 +1613,7 @@ export const clientConsents = pgTable(
     // Decyzja o zdjęciu zapada przy zapisie (bez osobnego potwierdzenia).
     check(
       "client_consents_photo_confirmed",
-      sql`${table.purpose} NOT IN (${consentList(PHOTO_CONSENT_PURPOSES)}) OR ${table.confirmedAt} = ${table.grantedAt}`
+      sql`${table.purpose} NOT IN (${consentList(PHOTO_CONSENT_PURPOSES)}) OR (${table.confirmedAt} IS NOT NULL AND ${table.confirmedAt} = ${table.grantedAt})`
     ),
   ]
 );

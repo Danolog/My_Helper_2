@@ -1686,7 +1686,7 @@
         },
         "client_consents_photo_confirmed": {
           "name": "client_consents_photo_confirmed",
-          "value": "\"client_consents\".\"purpose\" NOT IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria') OR \"client_consents\".\"confirmed_at\" = \"client_consents\".\"granted_at\""
+          "value": "\"client_consents\".\"purpose\" NOT IN ('zdjecie_karta', 'zdjecie_social', 'zdjecie_galeria') OR (\"client_consents\".\"confirmed_at\" IS NOT NULL AND \"client_consents\".\"confirmed_at\" = \"client_consents\".\"granted_at\")"
         }
       },
       "isRLSEnabled": false
