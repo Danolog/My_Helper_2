@@ -208,7 +208,7 @@ export const SALON_NOTICE_V1: SalonNoticeTemplate = {
             {
               module: "visitPhotos",
               text: [
-                "Zdjęcia z wizyty: 30 dni od dodania, a po Twojej odmowie od razu; zdjęcie pokazane za Twoją zgodą: do wycofania zgody.",
+                "Zdjęcia z wizyty: 30 dni od dodania; zdjęcie pokazane za Twoją zgodą: do wycofania zgody.",
               ],
             },
           ],

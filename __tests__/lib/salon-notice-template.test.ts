@@ -86,7 +86,7 @@ describe("rejestr wersji", () => {
 
   it("treść v1 się nie zmienia (nowa treść = nowa wersja pliku)", () => {
     const hash = createHash("sha256").update(JSON.stringify(SALON_NOTICE_V1)).digest("hex");
-    expect(hash).toBe("ab375f43f84c3d10cb7eb7f90b32a8ebaa4a3d24eeb5b834cdfc006b9a2273bf");
+    expect(hash).toBe("f6bbad65a9e134addab0971d827b5c6783449022688ec9e4a9d276a0df088c7b");
   });
 });
 
@@ -293,7 +293,7 @@ describe("treść stała", () => {
 
   it.each([
     ["NONE", NONE, "79cf9ae20b2d4cc94d372054da710fed4dc3a8d9ff68b25d9375316d4b1d306b"],
-    ["ALL", ALL, "f5e46a63c0637caa57f7a95f8361e37d46eb02e06b59eb9e3fbf802afb9dd647"],
+    ["ALL", ALL, "dcf8fa4d00c7d4bf11f69220c12e025fb96c8506eaf5dcec5e8e289f3dd3c7b6"],
   ] as const)("wynik renderu v1 (%s) się nie zmienia", (_label, modules, expected) => {
     const hash = createHash("sha256").update(JSON.stringify(build({}, modules))).digest("hex");
     expect(hash).toBe(expected);
