@@ -285,13 +285,17 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
       )
     ).toBeNull();
 
-    // Treść bonu (tytuł, skrót kodu, wartość) bez UPDATE dla roli aplikacji.
-    for (const set of [{ title: "Podmieniony" }, { codeHash: newVoucherCode().codeHash }, { initialValueGr: 99999 }]) {
+    // Treść bonu (tytuł, wartość) bez UPDATE dla roli aplikacji; skrót kodu ma wąski grant od 0032,
+    // ale zmienia się tylko razem z oznaczeniem wpłaty (MHV10).
+    for (const set of [{ title: "Podmieniony" }, { initialValueGr: 99999 }]) {
       expect(
         await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set(set).where(eq(vouchers.id, voucherId)))),
         JSON.stringify(Object.keys(set))
       ).toBe("42501");
     }
+    expect(
+      await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set({ codeHash: newVoucherCode().codeHash }).where(eq(vouchers.id, voucherId))))
+    ).toBe("MHV10");
     // Bez DELETE: definicja i bon zostają, realizacje tylko do dopisywania.
     expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.delete(voucherDefinitions).where(eq(voucherDefinitions.id, defId))))).toBe("42501");
     expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.delete(vouchers).where(eq(vouchers.id, voucherId))))).toBe("42501");

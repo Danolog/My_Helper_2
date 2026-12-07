@@ -430,6 +430,7 @@ suite("strażnik uprawnień roli aplikacji do tabel (#193)", () => {
         "balance_gr",
         "buyer_email",
         "buyer_name",
+        "code_hash",
         "dedication",
         "payment_marked_at",
         "payment_marked_by",

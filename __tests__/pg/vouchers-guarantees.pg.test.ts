@@ -9,15 +9,20 @@
  * 3. oznaczenie wpłaty (`markVoucherPayment`): ważność = oznaczenie + miesiące z chwili sprzedaży,
  *    zdarzenie; drugie oznaczenie odrzucone przez funkcję i przez bazę (MHV02); nowy bon tylko
  *    oczekujący (MHV01);
- * 4. ważność (`extendVoucherValidity`): przedłużenie ze zdarzeniem; skrócenie odrzucone przez
- *    funkcję i przez bazę (MHV03); przeterminowany bon wraca do 'active';
- * 5. przejścia stanów: niedozwolone odrzucone (MHV04), dozwolone przechodzą;
+ * 4. ważność (`extendVoucherValidity`): przedłużenie ze zdarzeniem (poprzednia data z bazy,
+ *    z mikrosekundami; 0032); skrócenie odrzucone przez funkcję i przez bazę (MHV03); przeterminowany
+ *    bon wraca do 'active';
+ * 5. przejścia stanów: niedozwolone odrzucone (MHV04), dozwolone przechodzą (anulowanie od 0032
+ *    tylko ze zdarzeniem, `cancelVoucher`; bez zdarzenia MHV08 — szczegóły w vouchers-order.pg);
  * 6. korekta rodzaju pod VAT: przez funkcję ze zdarzeniem; bez zdarzenia odrzucona (MHV05), także
  *    pod rolą aplikacji;
  * 7. zdarzenia: rola aplikacji bez UPDATE i DELETE (42501); rola migracji też nie zmieni ani nie
  *    usunie (MHV07); antydatowane zdarzenie odrzucone (MHV06); kaskada z salonu je zabiera;
- * 8. rola aplikacji może poprawić dane kupującej i obdarowanej (wąski grant), salon B nie widzi
- *    bonu ani zdarzeń salonu A.
+ * 8. rola aplikacji może poprawić dane kupującej i obdarowanej (wąski grant), skrótu kodu nie zmieni
+ *    poza oznaczeniem wpłaty (MHV10, 0032), salon B nie widzi bonu ani zdarzeń salonu A.
+ *
+ * Salony A i C mają komplet warunków sprzedaży online (moduł, dane sprzedawcy, numer BLIK bonów):
+ * od 0032 `issueVoucher` z kupującą sprawdza je w transakcji (vouchers-order.pg).
  *
  * Mocki: logger. Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
  * Dane: użytkownicy `it-bony1b-…`; reszta kaskadą z salonów w `afterAll`.
@@ -40,6 +45,7 @@ import {
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
+  cancelVoucher,
   correctVoucherVatKind,
   extendVoucherValidity,
   isVoucherCodeHashConflict,
@@ -97,6 +103,18 @@ const voucher = (salonId: string, over: Partial<NewVoucher> = {}): NewVoucher =>
   validityMonths: 12,
   ...over,
 });
+
+/** Komplet warunków sprzedaży online (NIP z poprawną sumą kontrolną, numer fikcyjny). */
+const SALE_READY = {
+  address: "ul. Testowa 1, 00-001 Warszawa",
+  email: "salon@example.invalid",
+  settingsJson: {
+    modules: { giftVouchers: true },
+    nip: "1234563218",
+    privacyNoticeUrl: "https://example.invalid/rodo",
+    vouchers: { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" },
+  },
+};
 
 const ORDER = { buyerName: "Anna", buyerEmail: "kupujaca@example.invalid", recipientName: "Ola", dedication: "Wszystkiego dobrego" };
 
@@ -161,9 +179,9 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
     for (const id of [OWNER_A, OWNER_B, OWNER_C]) {
       await db.insert(user).values({ id, name: "IT bony 1b", email: `${id}@example.invalid` });
     }
-    ids.salonA = (await db.insert(salons).values({ name: `IT bony1b A ${RUN}`, ownerId: OWNER_A }).returning())[0]!.id;
+    ids.salonA = (await db.insert(salons).values({ name: `IT bony1b A ${RUN}`, ownerId: OWNER_A, ...SALE_READY }).returning())[0]!.id;
     ids.salonB = (await db.insert(salons).values({ name: `IT bony1b B ${RUN}`, ownerId: OWNER_B }).returning())[0]!.id;
-    ids.salonC = (await db.insert(salons).values({ name: `IT bony1b C ${RUN}`, ownerId: OWNER_C }).returning())[0]!.id;
+    ids.salonC = (await db.insert(salons).values({ name: `IT bony1b C ${RUN}`, ownerId: OWNER_C, ...SALE_READY }).returning())[0]!.id;
     const svc = (salonId: string, isActive = true) =>
       db.insert(services).values({ salonId, name: `IT usługa ${RUN}`, basePrice: "100.00", baseDuration: 60, isActive }).returning({ id: services.id });
     ids.serviceA = (await svc(ids.salonA))[0]!.id;
@@ -335,13 +353,11 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
 
     const ok = await extendVoucherValidity(ids.salonA, id, later, STAFF_A);
     expect(ok).toEqual({ ok: true, previousValidUntil: before, validUntil: later, status: "active" });
-    expect((await eventsOf(id)).at(-1)).toEqual({
-      kind: "validity_extended",
-      previousValue: before!.toISOString(),
-      newValue: later.toISOString(),
-      actorKind: "staff",
-      actorUserId: OWNER_A,
-    });
+    const extended = (await eventsOf(id)).at(-1)!;
+    expect(extended).toMatchObject({ kind: "validity_extended", newValue: later.toISOString(), actorKind: "staff", actorUserId: OWNER_A });
+    // Poprzednia data z bazy: ISO w UTC z mikrosekundami, ta sama chwila co przed przedłużeniem.
+    expect(extended.previousValue).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
+    expect(new Date(extended.previousValue!).getTime()).toBe(before!.getTime());
 
     // Bon oczekujący: ważności jeszcze nie ma (ustala ją oznaczenie wpłaty).
     const pending = await issuedA();
@@ -365,7 +381,9 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
 
     const pending = await issuedA();
     for (const to of ["used", "expired"]) expect(await sqlState(setStatus(pending, to)), `pending_payment → ${to}`).toBe("MHV04");
-    expect(await sqlState(setStatus(pending, "cancelled"))).toBeNull();
+    // Anulowanie od 0032 tylko ze zdarzeniem tej samej transakcji (MHV08); funkcja je zapisuje.
+    expect(await sqlState(setStatus(pending, "cancelled"))).toBe("MHV08");
+    expect(await cancelVoucher(ids.salonA, pending, STAFF_A)).toEqual({ ok: true, previousStatus: "pending_payment" });
     for (const to of ["pending_payment", "active", "used", "expired"]) {
       expect(await sqlState(setStatus(pending, to)), `cancelled → ${to}`).toBe("MHV04");
     }
@@ -380,7 +398,8 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
     }
 
     const toCancel = await paidA();
-    expect(await sqlState(setStatus(toCancel, "cancelled"))).toBeNull();
+    expect(await sqlState(setStatus(toCancel, "cancelled"))).toBe("MHV08");
+    expect(await cancelVoucher(ids.salonA, toCancel, STAFF_A)).toEqual({ ok: true, previousStatus: "active" });
 
     // Przeterminowany: powrót do active tylko z przedłużeniem ważności.
     const expired = await paidA();
@@ -486,10 +505,13 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
           .returning({ buyerEmail: vouchers.buyerEmail })
       )
     ).toEqual([{ buyerEmail: "poprawiony@example.invalid" }]);
-    // Kwoty, skrót kodu i ważność w miesiącach dalej bez UPDATE.
-    for (const set of [{ initialValueGr: 1 }, { codeHash: newVoucherCode().codeHash }, { validityMonths: 60 }]) {
+    // Kwoty i ważność w miesiącach dalej bez UPDATE; skrót kodu tylko z oznaczeniem wpłaty (MHV10, 0032).
+    for (const set of [{ initialValueGr: 1 }, { validityMonths: 60 }]) {
       expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set(set).where(eq(vouchers.id, id)))), JSON.stringify(set)).toBe("42501");
     }
+    expect(
+      await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set({ codeHash: newVoucherCode().codeHash }).where(eq(vouchers.id, id))))
+    ).toBe("MHV10");
     expect(await forSalon(ids.salonB).raw((tx) => tx.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.id, id)))).toEqual([]);
     expect(
       await forSalon(ids.salonB).raw((tx) => tx.select({ id: voucherEvents.id }).from(voucherEvents).where(eq(voucherEvents.voucherId, id)))

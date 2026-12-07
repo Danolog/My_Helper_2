@@ -1,7 +1,7 @@
 /**
- * Bony podarunkowe po stronie serwera (PR bony 1b-i): wydanie bonu, oznaczenie wpłaty,
- * przedłużenie ważności i korekta rodzaju pod VAT. Bez tras: woła je część 1b-ii (zamówienie
- * publiczne, panel) i część 2.
+ * Bony podarunkowe po stronie serwera (PR bony 1b-i, 1b-ii): warunki sprzedaży publicznej, wydanie
+ * bonu (zamówienie), oznaczenie wpłaty, przedłużenie ważności, anulowanie, korekta rodzaju pod VAT
+ * i lista zamówień do panelu. Wołają je trasy zamówienia publicznego i panelu (1b-ii) oraz część 2.
  *
  * Każda funkcja:
  * - działa w jednej transakcji `forSalon(salonId)` (rola aplikacji + RLS salonu) z jawnym filtrem
@@ -13,16 +13,30 @@
  * - zwraca wynik `{ ok: true, … } | { ok: false, error }` dla przypadków biznesowych; błędy
  *   bazy i programisty rzuca dalej.
  *
- * Kod bonu: jawnie istnieje tylko w wyniku `issueVoucher` (do PDF w 1b-ii). Nie trafia do
- * logów, Sentry, komunikatów błędów ani adresów URL; w bazie jest tylko skrót SHA-256.
+ * Kod bonu: jawnie istnieje tylko w wyniku `issueVoucher` i `markVoucherPayment`. Do PDF idzie kod
+ * z oznaczenia wpłaty (wtedy powstaje nowy kod, migracja 0032, MHV10); kod z chwili zamówienia
+ * nikomu nie jest pokazywany. Kod nie trafia do logów, Sentry, komunikatów błędów ani adresów URL;
+ * w bazie jest tylko skrót SHA-256.
  */
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
+import { isDemoSalon } from "@/lib/demo-salon";
+import { resolveModules } from "@/lib/features";
+import { readSalonNip } from "@/lib/salon-nip";
+import { salons, services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { isActiveSalonService } from "@/lib/server/voucher-definitions";
 import { newVoucherCode } from "@/lib/vouchers/code";
-import type { VoucherEventKind, VoucherKind, VoucherVatKind, VoucherVatRate } from "@/lib/vouchers/constants";
+import type {
+  VoucherEventKind,
+  VoucherKind,
+  VoucherStatus,
+  VoucherVatKind,
+  VoucherVatRate,
+} from "@/lib/vouchers/constants";
 import { voucherPrice } from "@/lib/vouchers/money";
+import { readVoucherBlik, usableVoucherBlikPhone } from "@/lib/vouchers/sale-texts";
+import { missingVoucherSellerFields } from "@/lib/vouchers/seller-data";
 import { voucherVatKind } from "@/lib/vouchers/vat-kind";
 
 /** Kto wywołuje zmianę: konto personelu, kupująca z formularza publicznego albo system. */
@@ -107,6 +121,169 @@ async function activeServiceVatRates(tx: DbTx, salonId: string): Promise<Array<V
   return rows.map(() => null);
 }
 
+// ─── Warunki sprzedaży publicznej ─────────────────────────────────────────────
+
+/** Dlaczego salon nie sprzedaje teraz bonów online (zamknięta lista, bez szczegółów do logów). */
+export type VoucherSaleRefusal =
+  | "demo_salon"
+  | "salon_not_found"
+  | "module_disabled"
+  | "seller_data_missing"
+  | "payment_not_configured";
+
+/** Dane salonu do formularza, e-maila i PDF (ocena prawna 3.2: nazwa, adres, NIP, e-mail). */
+export interface VoucherSeller {
+  name: string;
+  address: string;
+  nip: string;
+  email: string;
+  phone: string | null;
+  /** Klauzula informacyjna salonu (art. 13 RODO); przy sprzedaży obowiązkowa (`voucherSaleState`). */
+  privacyNoticeUrl: string | null;
+}
+
+export type VoucherSaleState =
+  | { ok: true; seller: VoucherSeller; blikPhone: string }
+  | { ok: false; reason: VoucherSaleRefusal };
+
+/**
+ * Czy salon sprzedaje teraz bony online, sprawdzane przy KAŻDYM żądaniu (Ryan, warunek 1b pkt 6):
+ * salon demonstracyjny nigdy; moduł „Bony podarunkowe” włączony; komplet danych sprzedawcy
+ * (`missingVoucherSellerFields` — właścicielka mogła usunąć NIP albo adres po włączeniu modułu);
+ * numer BLIK bonów z potwierdzeniem właściciela. W transakcji wołającego (forSalon, filtr po id).
+ */
+export async function voucherSaleState(tx: DbTx, salonId: string): Promise<VoucherSaleState> {
+  if (isDemoSalon(salonId)) return { ok: false, reason: "demo_salon" };
+  const [salon] = await tx
+    .select({
+      name: salons.name,
+      address: salons.address,
+      email: salons.email,
+      phone: salons.phone,
+      settingsJson: salons.settingsJson,
+    })
+    .from(salons)
+    .where(eq(salons.id, salonId))
+    .limit(1);
+  if (!salon) return { ok: false, reason: "salon_not_found" };
+  if (!resolveModules(salon.settingsJson ?? null).giftVouchers) return { ok: false, reason: "module_disabled" };
+  if (missingVoucherSellerFields(salon).length > 0) return { ok: false, reason: "seller_data_missing" };
+  // Klauzula informacyjna salonu (RODO) też obowiązkowa: kupująca dostaje link przed zamówieniem
+  // i w e-mailu (Ryan, warunek 1b pkt 5), a administratorem jej danych jest salon.
+  const settings = (salon.settingsJson ?? {}) as Record<string, unknown>;
+  const privacyNoticeUrl = parseSalonPrivacyNoticeUrl(settings[SALON_PRIVACY_NOTICE_KEY]);
+  if (!privacyNoticeUrl) return { ok: false, reason: "seller_data_missing" };
+  const blikPhone = usableVoucherBlikPhone(readVoucherBlik(salon.settingsJson));
+  if (!blikPhone) return { ok: false, reason: "payment_not_configured" };
+  return {
+    ok: true,
+    blikPhone,
+    seller: {
+      name: salon.name.trim(),
+      address: salon.address!.trim(),
+      nip: readSalonNip(salon.settingsJson)!,
+      email: salon.email!.trim(),
+      phone: salon.phone?.trim() || null,
+      privacyNoticeUrl,
+    },
+  };
+}
+
+/**
+ * Limity zamówień publicznych (ochrona przed zalaniem salonu fałszywymi zamówieniami, wzór:
+ * rezerwacja z zadatkiem BLIK): w 24 h kroczących najwyżej 20 nieopłaconych zamówień na salon
+ * i 3 na jeden adres e-mail kupującej (bez względu na wielkość liter). Liczone zegarem bazy pod
+ * blokadą doradczą salonu, w transakcji zapisu. Personel wydający bon w salonie limitów nie ma.
+ */
+export const VOUCHER_ORDER_SALON_DAILY_LIMIT = 20;
+export const VOUCHER_ORDER_BUYER_DAILY_LIMIT = 3;
+/** Przestrzeń `pg_advisory_xact_lock(<przestrzeń>, hashtext(salonId))`; inna niż rezerwacji BLIK (730_201). */
+const VOUCHER_ORDER_LOCK_NAMESPACE = 730_301;
+
+async function voucherOrderLimitReached(tx: DbTx, salonId: string, buyerEmail: string): Promise<boolean> {
+  await tx.execute(sql.raw("set local lock_timeout = '5s'"));
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(${sql.raw(String(VOUCHER_ORDER_LOCK_NAMESPACE))}, hashtext(${salonId}))`
+  );
+  const recent = and(
+    eq(vouchers.salonId, salonId),
+    eq(vouchers.status, "pending_payment"),
+    gte(vouchers.orderedAt, sql`now() - interval '24 hours'`)
+  );
+  const salonRows = await tx.select({ id: vouchers.id }).from(vouchers).where(recent).limit(VOUCHER_ORDER_SALON_DAILY_LIMIT);
+  if (salonRows.length >= VOUCHER_ORDER_SALON_DAILY_LIMIT) return true;
+  const buyerRows = await tx
+    .select({ id: vouchers.id })
+    .from(vouchers)
+    .where(and(recent, sql`lower(${vouchers.buyerEmail}) = lower(${buyerEmail})`))
+    .limit(VOUCHER_ORDER_BUYER_DAILY_LIMIT);
+  return buyerRows.length >= VOUCHER_ORDER_BUYER_DAILY_LIMIT;
+}
+
+/** Bon z oferty salonu w formularzu publicznym: tylko to, co widzi kupująca (bez netto i VAT). */
+export interface VoucherOfferItem {
+  id: string;
+  name: string;
+  kind: VoucherKind;
+  serviceName: string | null;
+  grossGr: number;
+  vatKind: VoucherVatKind;
+  validityMonths: number;
+}
+
+export type VoucherSaleOffer =
+  | { ok: true; seller: VoucherSeller; definitions: VoucherOfferItem[] }
+  | { ok: false; reason: VoucherSaleRefusal };
+
+/**
+ * Oferta do formularza publicznego: warunki sprzedaży (`voucherSaleState`) i aktywne definicje
+ * (bon na usługę tylko z aktywną usługą salonu). Bez numeru BLIK: ten wychodzi dopiero
+ * w odpowiedzi na złożone zamówienie.
+ */
+export async function voucherSaleOffer(salonId: string): Promise<VoucherSaleOffer> {
+  if (isDemoSalon(salonId)) return { ok: false, reason: "demo_salon" };
+  return forSalon(salonId).raw(async (tx) => {
+    const state = await voucherSaleState(tx, salonId);
+    if (!state.ok) return { ok: false, reason: state.reason };
+    const rows = await tx
+      .select({
+        id: voucherDefinitions.id,
+        name: voucherDefinitions.name,
+        kind: voucherDefinitions.kind,
+        serviceName: services.name,
+        serviceActive: services.isActive,
+        netAmountGr: voucherDefinitions.netAmountGr,
+        vatRate: voucherDefinitions.vatRate,
+        validityMonths: voucherDefinitions.validityMonths,
+      })
+      .from(voucherDefinitions)
+      .leftJoin(services, and(eq(services.id, voucherDefinitions.serviceId), eq(services.salonId, salonId)))
+      .where(and(eq(voucherDefinitions.salonId, salonId), eq(voucherDefinitions.isActive, true)))
+      .orderBy(voucherDefinitions.name);
+    const needsServiceRates = rows.some((r) => r.kind === "amount");
+    const serviceRates = needsServiceRates ? await activeServiceVatRates(tx, salonId) : [];
+    const definitions = rows
+      .filter((r) => r.kind === "amount" || r.serviceActive === true)
+      .map((r): VoucherOfferItem => {
+        const kind = r.kind as VoucherKind;
+        const vatRate = r.vatRate as VoucherVatRate;
+        return {
+          id: r.id,
+          name: r.name,
+          kind,
+          serviceName: kind === "service" ? r.serviceName : null,
+          grossGr: voucherPrice(r.netAmountGr, vatRate).grossGr,
+          vatKind:
+            kind === "service"
+              ? voucherVatKind({ kind: "service" })
+              : voucherVatKind({ kind: "amount", voucherVatRate: vatRate, activeServiceVatRates: serviceRates }),
+          validityMonths: r.validityMonths,
+        };
+      });
+    return { ok: true, seller: state.seller, definitions };
+  });
+}
+
 // ─── Wydanie bonu ─────────────────────────────────────────────────────────────
 
 export interface IssueVoucherInput {
@@ -119,7 +296,12 @@ export interface IssueVoucherInput {
   actor: VoucherActor;
 }
 
-export type IssueVoucherError = "definition_not_found" | "definition_inactive" | "service_not_available";
+export type IssueVoucherError =
+  | "definition_not_found"
+  | "definition_inactive"
+  | "service_not_available"
+  | VoucherSaleRefusal
+  | "rate_limited";
 
 export type IssueVoucherResult =
   | {
@@ -129,6 +311,11 @@ export type IssueVoucherResult =
       code: string;
       vatKind: VoucherVatKind;
       initialValueGr: number;
+      title: string;
+      validityMonths: number;
+      orderedAt: Date;
+      /** Tylko przy zamówieniu kupującej: dane salonu i numer BLIK z tej samej transakcji. */
+      sale: { seller: VoucherSeller; blikPhone: string } | null;
     }
   | { ok: false; error: IssueVoucherError };
 
@@ -137,9 +324,25 @@ export type IssueVoucherResult =
  * stawka, rodzaj pod VAT, ważność w miesiącach) zapisane z chwili sprzedaży. Bon na usługę tylko
  * na aktywną usługę TEGO salonu (Ethan, warunek 1b pkt 1: services nie ma klucza (id, salon_id),
  * więc sprawdza aplikacja w tej samej transakcji co INSERT).
+ *
+ * Zamówienie kupującej (`actor.kind === "buyer"`): w tej samej transakcji warunki sprzedaży
+ * (`voucherSaleState`: salon demo, moduł, dane sprzedawcy, numer BLIK; Ethan, warunek 1b-ii pkt 2)
+ * i limity zamówień (`voucherOrderLimitReached`). Żadna trasa ich nie ominie.
  */
 export function issueVoucher(salonId: string, input: IssueVoucherInput): Promise<IssueVoucherResult> {
+  // Salon demo: odmowa przed transakcją i przed jakimkolwiek odczytem.
+  if (input.actor.kind === "buyer" && isDemoSalon(salonId)) {
+    return Promise.resolve({ ok: false, error: "demo_salon" });
+  }
   return forSalon(salonId).raw(async (tx) => {
+    let sale: { seller: VoucherSeller; blikPhone: string } | null = null;
+    if (input.actor.kind === "buyer") {
+      const state = await voucherSaleState(tx, salonId);
+      if (!state.ok) return { ok: false, error: state.reason };
+      sale = { seller: state.seller, blikPhone: state.blikPhone };
+      if (await voucherOrderLimitReached(tx, salonId, input.buyerEmail)) return { ok: false, error: "rate_limited" };
+    }
+
     const [def] = await tx
       .select({
         id: voucherDefinitions.id,
@@ -192,13 +395,23 @@ export function issueVoucher(salonId: string, input: IssueVoucherInput): Promise
             dedication: input.dedication ?? null,
             validityMonths: def.validityMonths,
           })
-          .returning({ id: vouchers.id });
+          .returning({ id: vouchers.id, orderedAt: vouchers.orderedAt });
         return inserted!;
       })
     );
 
     await insertEvent(tx, salonId, row.id, "issued", null, "pending_payment", input.actor);
-    return { ok: true, voucherId: row.id, code, vatKind, initialValueGr: price.grossGr };
+    return {
+      ok: true,
+      voucherId: row.id,
+      code,
+      vatKind,
+      initialValueGr: price.grossGr,
+      title: def.name,
+      validityMonths: def.validityMonths,
+      orderedAt: row.orderedAt,
+      sale,
+    };
   });
 }
 
@@ -209,13 +422,27 @@ export type VoucherChangeError = "not_found" | "invalid_state";
 interface LockedVoucher {
   status: string;
   validUntil: Date | null;
+  /**
+   * Ta sama data jako tekst ISO 8601 w UTC z mikrosekundami, sformatowany przez bazę: wartość
+   * `previous_value` zdarzenia przedłużenia musi być równa `OLD.valid_until` co do mikrosekundy
+   * (wyzwalacz, MHV09), a `Date` w JS ma tylko milisekundy.
+   */
+  validUntilText: string | null;
   vatKind: string;
 }
+
+/** Format daty z bazy do wartości zdarzenia (ISO 8601, UTC, mikrosekundy). */
+const validUntilIsoSql = sql<string | null>`to_char(${vouchers.validUntil} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 /** Bon salonu zablokowany do końca transakcji (FOR UPDATE) albo null. */
 async function lockVoucher(tx: DbTx, salonId: string, voucherId: string): Promise<LockedVoucher | null> {
   const [row] = await tx
-    .select({ status: vouchers.status, validUntil: vouchers.validUntil, vatKind: vouchers.vatKind })
+    .select({
+      status: vouchers.status,
+      validUntil: vouchers.validUntil,
+      validUntilText: validUntilIsoSql,
+      vatKind: vouchers.vatKind,
+    })
     .from(vouchers)
     .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)))
     .limit(1)
@@ -224,40 +451,54 @@ async function lockVoucher(tx: DbTx, salonId: string, voucherId: string): Promis
 }
 
 export type MarkVoucherPaymentResult =
-  | { ok: true; paymentMarkedAt: Date; validUntil: Date }
+  | {
+      ok: true;
+      paymentMarkedAt: Date;
+      validUntil: Date;
+      /** Nowy kod bonu do PDF (jedyne miejsce, gdzie istnieje jawnie po wpłacie). */
+      code: string;
+    }
   | { ok: false; error: VoucherChangeError };
 
 /**
  * Oznaczenie wpłaty (BLIK na telefon salonu, gotówka w salonie): bon `pending_payment` →
  * `active`, czas oznaczenia = czas transakcji, ważność = oznaczenie + ważność z chwili sprzedaży
  * (co najmniej 12 miesięcy; liczona od wpłaty, korzystniej dla kupującej, ocena prawna 3.2).
+ * W tym samym UPDATE nowy kod bonu (skrót w bazie, kod w wyniku do PDF; MHV10 pozwala zmienić
+ * skrót tylko tu). Kolizja skrótu cofa punkt zapisu i losuje kolejny kod.
  * Tylko raz: ponowne oznaczenie albo bon w innym stanie → `invalid_state`.
  */
 export function markVoucherPayment(salonId: string, voucherId: string, actor: StaffActor): Promise<MarkVoucherPaymentResult> {
   return forSalon(salonId).raw(async (tx) => {
-    const [row] = await tx
-      .update(vouchers)
-      .set({
-        status: "active",
-        paymentMarkedAt: sql`now()`,
-        paymentMarkedBy: actor.userId,
-        validUntil: sql`now() + make_interval(months => ${vouchers.validityMonths})`,
+    const { row, code } = await insertWithFreshVoucherCode((codeHash) =>
+      tx.transaction(async (sp) => {
+        const [updated] = await sp
+          .update(vouchers)
+          .set({
+            status: "active",
+            paymentMarkedAt: sql`now()`,
+            paymentMarkedBy: actor.userId,
+            validUntil: sql`now() + make_interval(months => ${vouchers.validityMonths})`,
+            codeHash,
+          })
+          .where(
+            and(
+              eq(vouchers.id, voucherId),
+              eq(vouchers.salonId, salonId),
+              eq(vouchers.status, "pending_payment"),
+              isNull(vouchers.paymentMarkedAt)
+            )
+          )
+          .returning({ paymentMarkedAt: vouchers.paymentMarkedAt, validUntil: vouchers.validUntil });
+        return updated ?? null;
       })
-      .where(
-        and(
-          eq(vouchers.id, voucherId),
-          eq(vouchers.salonId, salonId),
-          eq(vouchers.status, "pending_payment"),
-          isNull(vouchers.paymentMarkedAt)
-        )
-      )
-      .returning({ paymentMarkedAt: vouchers.paymentMarkedAt, validUntil: vouchers.validUntil });
+    );
     if (!row) {
       const existing = await lockVoucher(tx, salonId, voucherId);
       return { ok: false, error: existing ? "invalid_state" : "not_found" };
     }
     await insertEvent(tx, salonId, voucherId, "payment_marked", "pending_payment", row.validUntil!.toISOString(), actor);
-    return { ok: true, paymentMarkedAt: row.paymentMarkedAt!, validUntil: row.validUntil! };
+    return { ok: true, paymentMarkedAt: row.paymentMarkedAt!, validUntil: row.validUntil!, code };
   });
 }
 
@@ -289,7 +530,7 @@ export function extendValidityRefusal(
 
 /**
  * Przedłużenie ważności bonu (tylko na później; skrócenia baza nie przyjmie). Bon przeterminowany
- * wraca do `active`. Zdarzenie z poprzednią i nową datą.
+ * wraca do `active`. Zdarzenie z poprzednią i nową datą zapisane przed zmianą (baza go wymaga, MHV09).
  */
 export function extendVoucherValidity(
   salonId: string,
@@ -311,6 +552,18 @@ export function extendVoucherValidity(
     const refusal = extendValidityRefusal(current, newValidUntil, new Date(Number(clock.nowMs)));
     if (refusal) return { ok: false, error: refusal };
 
+    // Zdarzenie PRZED zmianą: wyzwalacz przepuszcza nową datę tylko ze zdarzeniem tej transakcji
+    // (MHV09). Poprzednia data w postaci z bazy (mikrosekundy), nowa = dokładnie zapisywana.
+    const previous = current.validUntil!;
+    await insertEvent(
+      tx,
+      salonId,
+      voucherId,
+      "validity_extended",
+      current.validUntilText,
+      newValidUntil.toISOString(),
+      actor
+    );
     const [row] = await tx
       .update(vouchers)
       .set({
@@ -323,8 +576,6 @@ export function extendVoucherValidity(
       .returning({ validUntil: vouchers.validUntil, status: vouchers.status });
     // Wiersz jest zablokowany od lockVoucher, więc brak wiersza tu oznacza błąd programu.
     if (!row) throw new Error("Przedłużenie ważności: zablokowany bon zniknął z transakcji");
-    const previous = current.validUntil!;
-    await insertEvent(tx, salonId, voucherId, "validity_extended", previous.toISOString(), row.validUntil!.toISOString(), actor);
     return { ok: true, previousValidUntil: previous, validUntil: row.validUntil!, status: row.status as "active" | "expired" };
   });
 }
@@ -357,4 +608,101 @@ export function correctVoucherVatKind(
       .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)));
     return { ok: true, previousVatKind, vatKind };
   });
+}
+
+// ─── Anulowanie ───────────────────────────────────────────────────────────────
+
+/** Stany, z których bon wolno anulować (odstąpienie, nieopłacone zamówienie). */
+const CANCELLABLE_STATUSES = ["pending_payment", "active"] as const;
+
+export type CancelVoucherResult =
+  | { ok: true; previousStatus: "pending_payment" | "active" }
+  | { ok: false; error: VoucherChangeError };
+
+/**
+ * Anulowanie bonu: zamówienie bez wpłaty (salon albo wygaśnięcie po 72 h przez system) albo bon
+ * opłacony po odstąpieniu kupującej (pieniądze zwraca salon poza MyHelper). Zdarzenie
+ * `cancelled` ze starym stanem idzie PRZED zmianą: wyzwalacz przepuszcza anulowanie tylko ze
+ * zdarzeniem tej transakcji (MHV08). Stan `used`, `expired`, `cancelled` → `invalid_state`.
+ */
+export function cancelVoucher(
+  salonId: string,
+  voucherId: string,
+  actor: StaffActor | { kind: "system" }
+): Promise<CancelVoucherResult> {
+  return forSalon(salonId).raw(async (tx) => {
+    const current = await lockVoucher(tx, salonId, voucherId);
+    if (!current) return { ok: false, error: "not_found" };
+    const previousStatus = current.status;
+    if (!(CANCELLABLE_STATUSES as readonly string[]).includes(previousStatus)) return { ok: false, error: "invalid_state" };
+
+    await insertEvent(tx, salonId, voucherId, "cancelled", previousStatus, "cancelled", actor);
+    await tx
+      .update(vouchers)
+      .set({ status: "cancelled" })
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)));
+    return { ok: true, previousStatus: previousStatus as "pending_payment" | "active" };
+  });
+}
+
+// ─── Lista zamówień do panelu ─────────────────────────────────────────────────
+
+/** Ile bonów najwyżej zwraca lista panelu (najnowsze zamówienia pierwsze). */
+export const VOUCHER_LIST_LIMIT = 200;
+
+export interface VoucherListItem {
+  id: string;
+  title: string;
+  kind: VoucherKind;
+  status: VoucherStatus;
+  vatKind: VoucherVatKind;
+  vatRate: VoucherVatRate;
+  netValueGr: number;
+  initialValueGr: number;
+  balanceGr: number;
+  buyerName: string;
+  buyerEmail: string;
+  recipientName: string | null;
+  orderedAt: Date;
+  paymentMarkedAt: Date | null;
+  validUntil: Date | null;
+}
+
+/**
+ * Bony salonu do panelu: oczekujące na wpłatę i pozostałe, najnowsze zamówienia pierwsze, bez
+ * skrótu kodu i bez dedykacji. W transakcji forSalon z jawnym filtrem po salonie.
+ */
+export async function listVouchers(salonId: string): Promise<VoucherListItem[]> {
+  const rows = await forSalon(salonId).raw((tx) =>
+    tx
+      .select({
+        id: vouchers.id,
+        title: vouchers.title,
+        kind: vouchers.kind,
+        status: vouchers.status,
+        vatKind: vouchers.vatKind,
+        vatRate: vouchers.vatRate,
+        netValueGr: vouchers.netValueGr,
+        initialValueGr: vouchers.initialValueGr,
+        balanceGr: vouchers.balanceGr,
+        buyerName: vouchers.buyerName,
+        buyerEmail: vouchers.buyerEmail,
+        recipientName: vouchers.recipientName,
+        orderedAt: vouchers.orderedAt,
+        paymentMarkedAt: vouchers.paymentMarkedAt,
+        validUntil: vouchers.validUntil,
+      })
+      .from(vouchers)
+      .where(eq(vouchers.salonId, salonId))
+      .orderBy(desc(vouchers.orderedAt))
+      .limit(VOUCHER_LIST_LIMIT)
+  );
+  // Rodzaj, stan, rodzaj pod VAT i stawkę pilnują CHECK-i tabeli.
+  return rows.map((r) => ({
+    ...r,
+    kind: r.kind as VoucherKind,
+    status: r.status as VoucherStatus,
+    vatKind: r.vatKind as VoucherVatKind,
+    vatRate: r.vatRate as VoucherVatRate,
+  }));
 }

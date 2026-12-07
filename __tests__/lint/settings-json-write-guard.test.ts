@@ -37,6 +37,8 @@ const EXPECTED_WRITES: Record<string, number> = {
   // Dwa klucze: notificationTypes i smsMode, każdy własnym jsonb_set.
   "src/app/api/salons/[id]/notification-type-settings/route.ts": 2,
   "src/app/api/salons/[id]/we-miss-you-settings/route.ts": 1,
+  // Numer BLIK do bonów (klucz vouchers).
+  "src/app/api/vouchers/settings/route.ts": 1,
 };
 
 /**
@@ -46,7 +48,7 @@ const EXPECTED_WRITES: Record<string, number> = {
  */
 const ALLOWED_EXCEPTIONS: Record<string, string> = {};
 
-const EXPECTED_TOTAL = 9;
+const EXPECTED_TOTAL = 10;
 
 interface Write {
   file: string;
