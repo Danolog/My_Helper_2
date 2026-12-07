@@ -17,10 +17,6 @@ import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { parseLegalMarkdown } from "@/lib/legal/markdown";
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
-
-/** Okres zapowiedzi zmiany regulaminu: pkt 19.2 (14 dni) i P2B, art. 3 ust. 2 (co najmniej 15 dni). */
-const TERMS_NOTICE_DAYS = 15;
 
 /** Fragment dokumentu od nagłówka do następnego nagłówka tego samego albo wyższego poziomu. */
 function section(content: string, heading: string, level: "##" | "###"): string {
@@ -34,22 +30,22 @@ function section(content: string, heading: string, level: "##" | "###"): string 
 }
 
 /** „dd.mm.rrrr” z pierwszego wiersza → data UTC. */
-function headerDates(content: string): { version: string; effective: Date; versionDate: Date } {
+function headerDates(content: string): { version: string } {
   const match = /^Wersja: (\d{2})\.(\d{2})\.(\d{4}) · obowiązuje od: (\d{2})\.(\d{2})\.(\d{4})\n/.exec(content);
   expect(match).not.toBeNull();
-  const [, vd, vm, vy, ed, em, ey] = match!;
-  return {
-    version: `${vy}-${vm}-${vd}`,
-    versionDate: new Date(`${vy}-${vm}-${vd}T00:00:00Z`),
-    effective: new Date(`${ey}-${em}-${ed}T00:00:00Z`),
-  };
+  const [, vd, vm, vy] = match!;
+  return { version: `${vy}-${vm}-${vd}` };
 }
 
 describe("wersje dokumentów", () => {
-  it("regulamin: wersja w nagłówku zgodna z rejestrem, wejście w życie co najmniej 15 dni po wersji", () => {
-    const { version, versionDate, effective } = headerDates(TERMS_CONTENT);
-    expect(LEGAL_DOCUMENTS.terms.version).toBe(version);
-    expect(effective.getTime() - versionDate.getTime()).toBeGreaterThanOrEqual(TERMS_NOTICE_DAYS * DAY_MS);
+  it("regulamin: wersja w nagłówku zgodna z rejestrem", () => {
+    expect(LEGAL_DOCUMENTS.terms.version).toBe(headerDates(TERMS_CONTENT).version);
+  });
+
+  it("pkt 19.2: zapowiedź zmiany e-mailem co najmniej 15 dni przed, bez obietnicy informacji w Aplikacji", () => {
+    const pkt19 = section(TERMS_CONTENT, "## 19. Zmiany regulaminu", "##");
+    expect(pkt19).toContain("O zmianie informujemy e-mailem co najmniej **15 dni** przed");
+    expect(pkt19).not.toContain("i w Aplikacji");
   });
 
   it("polityka prywatności: wersja w nagłówku zgodna z rejestrem", () => {

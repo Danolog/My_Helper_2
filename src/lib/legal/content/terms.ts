@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const TERMS_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 24.12.2026
+export const TERMS_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
 
 ## 1. Kim jesteśmy
 
@@ -184,7 +184,7 @@ Nie wolno:
 ## 19. Zmiany regulaminu
 
 1. Możemy zmienić regulamin tylko z ważnej przyczyny. Ważne przyczyny to: zmiana przepisów prawa albo ich wykładni przez sądy lub organy; decyzja lub zalecenie organu; konieczność zapewnienia bezpieczeństwa Aplikacji lub danych; zmiana dostawców usług, na których opiera się Aplikacja; wprowadzenie nowych funkcji albo wycofanie funkcji; wprowadzenie płatnej subskrypcji albo zmiana jej ceny z powodu zmiany kosztów świadczenia usługi.
-2. O zmianie informujemy e-mailem i w Aplikacji co najmniej **14 dni** przed jej wejściem w życie i podajemy treść zmian.
+2. O zmianie informujemy e-mailem co najmniej **15 dni** przed jej wejściem w życie i podajemy treść zmian.
 3. Jeśli nie akceptujesz zmian, możesz wypowiedzieć umowę przed ich wejściem w życie, bez kosztów.
 4. Zmiana nie dotyczy rezerwacji złożonych przed jej wejściem w życie.
 
