@@ -130,9 +130,18 @@ async function sqlState(p: PromiseLike<unknown>): Promise<string | null> {
   }
 }
 
-/** Wydany bon salonu A z definicji na kwotę; zwraca id. */
+/**
+ * Zamówienie kupującej z własnym adresem e-mail: limit 3 zamówień na adres (0032) nie zatrzymuje
+ * kolejnych przypadków testu.
+ */
+const buyerOrder = () => ({ ...ORDER, buyerEmail: `kupujaca-${randomUUID().slice(0, 8)}@example.invalid`, actor: BUYER });
+
+/**
+ * Wydany bon salonu A z definicji na kwotę (przez personel: bez limitów zamówień online, które
+ * sprawdza vouchers-order.pg); zwraca id.
+ */
 async function issuedA(): Promise<string> {
-  const r = await issueVoucher(ids.salonA, { definitionId: ids.amountDefA, ...ORDER, actor: BUYER });
+  const r = await issueVoucher(ids.salonA, { definitionId: ids.amountDefA, ...ORDER, actor: STAFF_A });
   if (!r.ok) throw new Error(`issueVoucher: ${r.error}`);
   return r.voucherId;
 }
@@ -232,7 +241,7 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
 
     // Usunięcie definicji: bon zostaje z definition_id = null i tym samym salonem.
     const [def] = await db.insert(voucherDefinitions).values(definition(ids.salonA)).returning({ id: voucherDefinitions.id });
-    const r2 = await issueVoucher(ids.salonA, { definitionId: def!.id, ...ORDER, actor: BUYER });
+    const r2 = await issueVoucher(ids.salonA, { definitionId: def!.id, ...buyerOrder() });
     expect(r2.ok).toBe(true);
     if (!r2.ok) return;
     await db.delete(voucherDefinitions).where(eq(voucherDefinitions.id, def!.id));
@@ -244,7 +253,7 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
   });
 
   it("2. wydanie bonu: stan, skrót kodu, zdarzenie; usługa salonu B, nieaktywna i cudza definicja odrzucone", async () => {
-    const r = await issueVoucher(ids.salonA, { definitionId: ids.amountDefA, ...ORDER, actor: BUYER });
+    const r = await issueVoucher(ids.salonA, { definitionId: ids.amountDefA, ...buyerOrder() });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(normalizeVoucherCode(r.code)).not.toBeNull();
@@ -278,14 +287,14 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
     expect(own).toMatchObject({ ok: true, vatKind: "single_purpose" });
     for (const serviceId of [ids.serviceB, ids.inactiveServiceA]) {
       const definitionId = await serviceDef(serviceId);
-      expect(await issueVoucher(ids.salonA, { definitionId, ...ORDER, actor: BUYER })).toEqual({ ok: false, error: "service_not_available" });
+      expect(await issueVoucher(ids.salonA, { definitionId, ...buyerOrder() })).toEqual({ ok: false, error: "service_not_available" });
       expect(await h!.db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.definitionId, definitionId))).toEqual([]);
     }
 
     // Definicja salonu B z kontekstu A i definicja wyłączona.
-    expect(await issueVoucher(ids.salonA, { definitionId: ids.amountDefB, ...ORDER, actor: BUYER })).toEqual({ ok: false, error: "definition_not_found" });
+    expect(await issueVoucher(ids.salonA, { definitionId: ids.amountDefB, ...buyerOrder() })).toEqual({ ok: false, error: "definition_not_found" });
     const [off] = await h!.db.insert(voucherDefinitions).values(definition(ids.salonA, { isActive: false })).returning({ id: voucherDefinitions.id });
-    expect(await issueVoucher(ids.salonA, { definitionId: off!.id, ...ORDER, actor: BUYER })).toEqual({ ok: false, error: "definition_inactive" });
+    expect(await issueVoucher(ids.salonA, { definitionId: off!.id, ...buyerOrder() })).toEqual({ ok: false, error: "definition_inactive" });
 
     // Kolizja skrótu z bazy jest rozpoznawana (podstawa ponowienia z nowym kodem).
     const err = await h!.db
@@ -487,7 +496,7 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
 
     // Kaskada z salonu zabiera bony i zdarzenia.
     const [def] = await h!.db.insert(voucherDefinitions).values(definition(ids.salonC, { createdBy: OWNER_C })).returning({ id: voucherDefinitions.id });
-    const r = await issueVoucher(ids.salonC, { definitionId: def!.id, ...ORDER, actor: BUYER });
+    const r = await issueVoucher(ids.salonC, { definitionId: def!.id, ...buyerOrder() });
     expect(r.ok).toBe(true);
     await h!.db.delete(salons).where(eq(salons.id, ids.salonC));
     expect(await h!.db.select({ id: voucherEvents.id }).from(voucherEvents).where(eq(voucherEvents.salonId, ids.salonC))).toEqual([]);
