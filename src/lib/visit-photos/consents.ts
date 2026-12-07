@@ -8,9 +8,18 @@
  *   karta, media społecznościowe salonu, galeria. Każdy zakres to osobny
  *   wiersz z decyzją `udzielona` albo `odmowa`, wersją treści, czasem z bazy
  *   i źródłem (`link_zdjecia` = klient sam, `personel` = tylko odmowa);
- * - zgody udziela wyłącznie klient linkiem `/zdjecie/<token>` (strona w A4).
+ * - zgody udziela wyłącznie klient linkiem `/zdjecie#<token>` (token we
+ *   fragmencie adresu, do serwera tylko w treści POST; strona w A4b).
  *   Surowy token istnieje tylko w pamięci żądania, które go wysyła; w bazie
  *   jest skrót (`visit_photos.consent_token_hash`) i termin ważności;
+ * - zgoda „karta” jest warunkiem „social” i „galerii” (A4-Z, wariant b):
+ *   wybór bez niej to błąd walidacji przed bazą, link zostaje ważny;
+ * - po decyzji z jakąkolwiek zgodą klient dostaje TRWAŁY link wycofania (W1,
+ *   art. 7 ust. 3): skrót jego tokenu leży w `client_consents.unsubscribe_token`
+ *   wiersza „karta” (każdy wiersz ma własny skrót — indeks unikalny; skróty
+ *   pozostałych zakresów pochodzą z tokenów, których nikt nie dostaje). Link
+ *   działa do wycofania i nie wygasa; ogólna trasa wypisania odrzuca cele
+ *   zdjęć (`registry.ts`), więc skrót odczytany z bazy niczego tam nie robi;
  * - brak jakiejkolwiek zgody (odmowa wszystkich zakresów) = zdjęcie usunięte
  *   od razu, razem z obiektem (warunek A2-2 recenzji #760);
  * - wycofanie = usunięcie WSZYSTKICH kopii w jednej transakcji (kopia
@@ -27,7 +36,6 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { PHOTO_CONSENT_PURPOSES, type PhotoConsentPurpose } from "@/lib/consents/constants";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
-import { generateUnsubscribeToken } from "@/lib/consents/registry";
 import { PHOTO_CONSENT_VERSION } from "@/lib/consents/texts";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { clientConsents, visitPhotos } from "@/lib/schema";
@@ -37,7 +45,7 @@ import { auditVisitPhoto, deletePhotosInTx } from "./repository";
 /** Ważność linku decyzji: 14 dni (obiekt prywatny i tak znika po 30 dniach). */
 export const PHOTO_CONSENT_LINK_TTL_MS = 14 * 24 * 60 * 60_000;
 
-export type PhotoConsentErrorCode = "DISABLED" | "NOT_FOUND" | "NO_CLIENT" | "ALREADY_DECIDED";
+export type PhotoConsentErrorCode = "DISABLED" | "NOT_FOUND" | "NO_CLIENT" | "ALREADY_DECIDED" | "CARD_REQUIRED";
 
 /** Błąd biznesowy ścieżki zgód; trasa (A4) mapuje kod na odpowiedź. */
 export class PhotoConsentError extends Error {
@@ -90,12 +98,29 @@ async function hasDecision(tx: DbTx, salonId: string, photoId: string): Promise<
   return rows.length > 0;
 }
 
+/**
+ * Zakresy zależne od zgody „karta” (A4-Z, wariant b): bez przechowania oryginału nie ma czego
+ * publikować, więc „social” albo „galeria” bez „karta” to błąd, a nie zgoda.
+ */
+const CARD_DEPENDENT_PURPOSES: readonly PhotoConsentPurpose[] = ["zdjecie_social", "zdjecie_galeria"];
+
+/** Czy wybór zakresów spełnia warunek „karta” (czysta funkcja; strona sprawdza to samo). */
+export function photoConsentSelectionValid(granted: ReadonlySet<PhotoConsentPurpose>): boolean {
+  return granted.has("zdjecie_karta") || !CARD_DEPENDENT_PURPOSES.some((purpose) => granted.has(purpose));
+}
+
+/** Skrót tokenu, którego nikt nie dostaje (kolumna wymagana i unikalna; w bazie nigdy jawny token). */
+function unusedTokenHash(): string {
+  return hashConfirmToken(generateConfirmToken());
+}
+
 /** Wiersze decyzji dla wszystkich trzech zakresów (czas z bazy; decyzja zapada przy zapisie). */
 function decisionRows(
   salonId: string,
   photo: PhotoRow & { clientId: string },
   granted: ReadonlySet<PhotoConsentPurpose>,
-  recorder: { source: "link_zdjecia"; recordedBy: null } | { source: "personel"; recordedBy: string }
+  recorder: { source: "link_zdjecia"; recordedBy: null } | { source: "personel"; recordedBy: string },
+  withdrawalTokenHash: string | null = null
 ) {
   return PHOTO_CONSENT_PURPOSES.map((purpose) => ({
     salonId,
@@ -105,9 +130,11 @@ function decisionRows(
     source: recorder.source,
     recordedBy: recorder.recordedBy,
     contentVersion: PHOTO_CONSENT_VERSION[purpose],
-    // Wiersz zgody na zdjęcie nie ma linku wypisania (registry zwraca dla niego „invalid”),
-    // ale kolumna jest wymagana: losowa wartość bez użycia.
-    unsubscribeToken: generateUnsubscribeToken(),
+    // Skrót tokenu linku wycofania (W1) tylko w udzielonej zgodzie „karta”; w pozostałych
+    // wierszach skrót tokenu, którego nikt nie dostaje. Ogólny link wypisania (registry)
+    // odrzuca cele zdjęć, więc żaden z tych skrótów nie działa jako token wypisania.
+    unsubscribeToken:
+      purpose === "zdjecie_karta" && granted.has(purpose) && withdrawalTokenHash ? withdrawalTokenHash : unusedTokenHash(),
     grantedAt: sql`now()`,
     confirmedAt: sql`now()`,
     visitPhotoId: photo.id,
@@ -118,7 +145,7 @@ function decisionRows(
 
 export type IssuedPhotoConsentLink = {
   /**
-   * SUROWY token do linku `/zdjecie/<token>` (w bazie tylko skrót). Wyłącznie
+   * SUROWY token do linku `/zdjecie#<token>` (w bazie tylko skrót). Wyłącznie
    * do wiadomości do klienta w tym samym żądaniu — nie do odpowiedzi, logu ani bazy.
    */
   token: string;
@@ -128,11 +155,15 @@ export type IssuedPhotoConsentLink = {
 /**
  * Wydaje (albo wydaje ponownie, unieważniając poprzedni) link decyzji klienta.
  * Tylko przy włączonej fladze, dla zdjęcia z kartą klienta i bez decyzji.
+ * Ślad `visit_photo.consent_link_issued` z kanałem (W4) zapisuje wysyłający
+ * dopiero po udanej wysyłce (`./link-email.ts`): dowód mówi, że link poszedł,
+ * a nie tylko, że powstał.
  */
 export async function issuePhotoConsentLink(
   salonId: string,
   photoId: string,
-  actorUserId: string,
+  // Konto personelu trafia do śladu u wysyłającego (po wysyłce); parametr zostaje w kontrakcie.
+  _actorUserId: string,
   now: Date = new Date()
 ): Promise<IssuedPhotoConsentLink> {
   if (!isVisitPhotosEnabled()) throw new PhotoConsentError("DISABLED");
@@ -148,12 +179,24 @@ export async function issuePhotoConsentLink(
       .set({ consentTokenHash: hashConfirmToken(token), consentTokenExpiresAt: expiresAt })
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photoId)));
   });
-  auditVisitPhoto("visit_photo.consent_link_issued", { salonId, photoId, actorUserId });
   return { token, expiresAt };
 }
 
 export type PhotoConsentDecisionResult =
-  | { status: "decided"; granted: PhotoConsentPurpose[]; photoDeleted: boolean }
+  | {
+      status: "decided";
+      granted: PhotoConsentPurpose[];
+      photoDeleted: boolean;
+      /**
+       * SUROWY token trwałego linku wycofania (`/zdjecie#<token>`, W1) albo null, gdy nic nie
+       * udzielono. W bazie tylko skrót; wyłącznie do odpowiedzi dla klienta i wiadomości na kontakt
+       * z karty — nie do logu.
+       */
+      withdrawalToken: string | null;
+      /** Salon i zdjęcie — do wysyłki linku wycofania na kontakt z karty (nie do odpowiedzi). */
+      photoId: string;
+      clientId: string;
+    }
   | { status: "expired" }
   | { status: "invalid" };
 
@@ -162,6 +205,8 @@ export type PhotoConsentDecisionResult =
  * reszta = odmowa), token unieważniony. Bez żadnej zgody zdjęcie jest usuwane
  * w tej samej transakcji. Link jest jednorazowy: drugi raz → `invalid`.
  * Zły kształt, nieznany token albo zdjęcie innego salonu → `invalid`.
+ * „social” albo „galeria” bez „karta” → `PhotoConsentError("CARD_REQUIRED")`
+ * przed bazą: żaden wiersz nie powstaje, a link zostaje ważny.
  */
 export async function decidePhotoConsentByToken(
   salonId: string,
@@ -171,7 +216,9 @@ export async function decidePhotoConsentByToken(
 ): Promise<PhotoConsentDecisionResult> {
   if (!isVisitPhotosEnabled() || !isConfirmTokenShape(token)) return { status: "invalid" };
   const grantedSet = new Set(granted.filter((purpose) => PHOTO_CONSENT_PURPOSES.includes(purpose)));
-  const result = await forSalon(salonId).raw(async (tx): Promise<PhotoConsentDecisionResult & { photoId?: string }> => {
+  if (!photoConsentSelectionValid(grantedSet)) throw new PhotoConsentError("CARD_REQUIRED");
+  const withdrawalToken = grantedSet.size > 0 ? generateConfirmToken() : null;
+  const result = await forSalon(salonId).raw(async (tx): Promise<PhotoConsentDecisionResult> => {
     const [found] = await tx
       .select(PHOTO_COLUMNS)
       .from(visitPhotos)
@@ -183,23 +230,39 @@ export async function decidePhotoConsentByToken(
       return { status: "expired" };
     }
     const photo = { ...found, clientId: found.clientId };
-    await tx.insert(clientConsents).values(decisionRows(salonId, photo, grantedSet, { source: "link_zdjecia", recordedBy: null }));
+    await tx
+      .insert(clientConsents)
+      .values(
+        decisionRows(
+          salonId,
+          photo,
+          grantedSet,
+          { source: "link_zdjecia", recordedBy: null },
+          withdrawalToken ? hashConfirmToken(withdrawalToken) : null
+        )
+      );
     await tx
       .update(visitPhotos)
       .set({ consentTokenHash: null, consentTokenExpiresAt: null })
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photo.id)));
     const photoDeleted =
       grantedSet.size === 0 && (await deletePhotosInTx(tx, salonId, [photo], null, "consent_refused")) > 0;
-    return { status: "decided", granted: [...grantedSet], photoDeleted, photoId: photo.id };
+    return {
+      status: "decided",
+      granted: [...grantedSet],
+      photoDeleted,
+      withdrawalToken,
+      photoId: photo.id,
+      clientId: photo.clientId,
+    };
   });
-  if (result.status === "decided" && result.photoId) {
+  if (result.status === "decided") {
     auditVisitPhoto("visit_photo.consent_decided", {
       salonId,
       photoId: result.photoId,
       actorUserId: null,
       reason: result.granted.length > 0 ? `granted:${[...result.granted].sort().join(",")}` : "refused",
     });
-    return { status: "decided", granted: result.granted, photoDeleted: result.photoDeleted };
   }
   return result;
 }

@@ -116,7 +116,7 @@ const VISIT_PHOTOS_RETENTION_EXPORTS = ["cleanupExpiredVisitPhotos"];
  * Linki wypisania i potwierdzenia zgody klienta: token → wiersz zgody i salon (tylko odczyt,
  * przed odczytem nie ma salonu dla forSalon).
  */
-const CONSENTS_EXPORTS = ["resolveConsentConfirmToken", "resolveConsentUnsubscribeToken"];
+const CONSENTS_EXPORTS = ["resolveConsentConfirmToken", "resolveConsentUnsubscribeToken", "resolvePhotoLinkToken"];
 /** Pliki re-eksportowane przez rejestr `index.ts` w całości. */
 const REGISTRY_SOURCES = [
   "session.ts",
