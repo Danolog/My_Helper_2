@@ -236,6 +236,43 @@ describe("createVisitPhoto", () => {
   });
 });
 
+describe("createVisitPhoto — para wizyta–karta w transakcji zapisu (W2, rec. #785)", () => {
+  const APPOINTMENT = "55555555-5555-4555-8555-555555555555";
+  const OTHER_CLIENT = "66666666-6666-4666-8666-666666666666";
+  const input = async () => ({
+    salonId: SALON,
+    actorUserId: "user-1",
+    appointmentId: APPOINTMENT,
+    clientId: CLIENT,
+    data: await jpegWithGps(),
+  });
+  /** Wczesne sprawdzenie powiązań: wizyta i karta należą do salonu. */
+  const queueEarlyChecks = () => m.queues.select.push([{ id: APPOINTMENT }], [{ id: CLIENT }]);
+
+  it("wizyta nadal z tą kartą i zakończona → zapis wiersza po sprawdzeniu w transakcji", async () => {
+    queueEarlyChecks();
+    m.queues.select.push([{ clientId: CLIENT, status: "completed" }]);
+    m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
+    await expect(createVisitPhoto(await input())).resolves.toMatchObject({ id: PHOTO });
+    expect(m.ops).toEqual(["select", "select", "uploadPrivate", "select", "insert"]);
+  });
+
+  it.each([
+    ["wizyta przepięta na inną kartę", [{ clientId: OTHER_CLIENT, status: "completed" }]],
+    ["karta odpięta od wizyty", [{ clientId: null, status: "completed" }]],
+    ["wizyta już niezakończona", [{ clientId: CLIENT, status: "scheduled" }]],
+    ["wizyta usunięta", []],
+  ])("%s w chwili INSERT → FOREIGN_REFERENCE, brak wiersza, obiekt usunięty", async (_name, lockedRow) => {
+    queueEarlyChecks();
+    m.queues.select.push(lockedRow);
+    await expect(createVisitPhoto(await input()).catch(errorCode)).resolves.toBe("FOREIGN_REFERENCE");
+    expect(m.ops).toEqual(["select", "select", "uploadPrivate", "select", "deletePrivate"]);
+    expect(m.ops).not.toContain("insert");
+    expect(m.deletePrivate.mock.calls[0]![1]).toBe(m.uploadPrivate.mock.calls[0]![1]);
+    expect(m.logger.info).not.toHaveBeenCalledWith("[VisitPhotos] audit", expect.objectContaining({ event: "visit_photo.created" }));
+  });
+});
+
 describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
   const queuePhoto = () => {
     m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], []);

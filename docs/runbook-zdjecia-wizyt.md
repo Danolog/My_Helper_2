@@ -226,9 +226,16 @@ wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A
   osobnej kolumny nie ma (bez migracji). Treść pól do potwierdzenia z opinią
   prawnika w punkcie A2-3.
 - **Powiązania z wiersza wizyty.** Karta, pracownik i usługa zdjęcia pochodzą
-  z wizyty w bazie, nie z żądania, więc para wizyta–karta jest zawsze spójna.
+  z wizyty w bazie, nie z żądania. Para wizyta–karta jest sprawdzana drugi raz
+  w transakcji zapisu (wiersz wizyty zablokowany `FOR SHARE`): gdy w trakcie
+  wgrania ktoś zmieni klientkę wizyty albo jej status, wiersz zdjęcia nie powstaje,
+  obiekt jest usuwany, a trasa daje 404.
 - **Limity.** Ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
-  64 KB narzutu multipart, niezależnie od nagłówka Content-Length), plik do 10 MB, JPEG, PNG albo WebP
+  64 KB narzutu multipart, niezależnie od nagłówka Content-Length). Proxy Next
+  (`src/proxy.ts`) buforuje ciało `/api/*` do `experimental.proxyClientMaxBodySize`
+  i nadmiar ucina po cichu, więc ten limit w `next.config.ts` jest ustawiony
+  o 64 KB wyżej niż limit trasy (`lib/visit-photos/upload-limits.ts`, strażnik
+  w testach): ucięte ciało i tak przekracza limit trasy i daje 413. Plik do 10 MB, JPEG, PNG albo WebP
   z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
   instancję. Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
 - **HEIC z iPhone'a.** Pole pliku przyjmuje tylko JPEG, PNG i WebP (iPhone przy
@@ -405,6 +412,14 @@ Do zrobienia przed włączeniem:
       2 zdjęcia naraz, 4 czekają, kolejne dostają 503 (`BUSY`). Trasa zapisu ma
       limit 30 wgrań na godzinę na salon. Aparat 48 Mpx bez binningu wymaga
       świadomego podniesienia stałej.
+- [x] **W1, limit ciała w proxy Next (Leo, rec. #785; zrobione w A4a).**
+      `experimental.proxyClientMaxBodySize` wyżej niż limit trasy, więc za duże
+      ciało daje 413 także po ucięciu przez proxy (strażnik
+      `__tests__/lib/visit-photo-upload-limits.test.ts`).
+- [x] **W2, para wizyta–karta w transakcji zapisu (Leo, rec. #785; zrobione w A4a).**
+      INSERT zdjęcia idzie po odczycie wiersza wizyty `FOR SHARE` z warunkiem
+      tej samej karty i statusu `completed`; inaczej brak wiersza i obiekt
+      usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`).
 - [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
       ustawione, anonimowy odczyt daje 403.
 

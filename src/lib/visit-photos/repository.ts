@@ -251,11 +251,39 @@ async function referencesBelongToSalon(tx: DbTx, salonId: string, input: CreateV
   return results.every((rows) => rows.length === 1);
 }
 
+/** Status wizyty, przy którym wolno przypiąć do niej zdjęcie pracy (A4a). */
+const COMPLETED_APPOINTMENT_STATUS = "completed";
+
+/**
+ * Czy wizyta nadal ma tę samą kartę i jest zakończona — w transakcji zapisu,
+ * z blokadą FOR SHARE wiersza wizyty do końca INSERT (warunek W2, rec. #785).
+ * Między wczesnym sprawdzeniem a zapisem mija przetwarzanie obrazu (z kolejką
+ * nawet kilka sekund); właściciel albo recepcja mogą w tym czasie zmienić
+ * klientkę wizyty. Bez tego zdjęcie klientki A trafiłoby na kartę klientki B,
+ * a od A4b to B decydowałaby o publikacji cudzego wizerunku.
+ */
+async function appointmentStillMatches(
+  tx: DbTx,
+  salonId: string,
+  appointmentId: string,
+  clientId: string | null
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ clientId: appointments.clientId, status: appointments.status })
+    .from(appointments)
+    .where(and(eq(appointments.id, appointmentId), eq(appointments.salonId, salonId)))
+    .limit(1)
+    .for("share");
+  return !!row && row.clientId === clientId && row.status === COMPLETED_APPOINTMENT_STATUS;
+}
+
 /**
  * Zapis zdjęcia: metadane precz → obiekt w prywatnym zasobniku → wiersz.
  * Gdy zapis wiersza się nie uda, obiekt jest usuwany (bez osieroconego
  * wizerunku); błąd tego sprzątania trafia do logu i nie zasłania pierwotnego
- * błędu zapisu (uwaga U1, rec. #775). Woła ją trasa
+ * błędu zapisu (uwaga U1, rec. #775). Zdjęcie przy wizycie: w transakcji INSERT
+ * wizyta musi nadal mieć podaną kartę i być zakończona (`appointmentStillMatches`),
+ * inaczej FOREIGN_REFERENCE i obiekt jest sprzątany. Woła ją trasa
  * `POST /api/appointments/[id]/visit-photos` (panel wizyty, A4a).
  */
 export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<VisitPhoto> {
@@ -277,6 +305,12 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
   let row: VisitPhoto | undefined;
   try {
     row = await repo.raw(async (tx) => {
+      if (
+        input.appointmentId &&
+        !(await appointmentStillMatches(tx, salonId, input.appointmentId, input.clientId ?? null))
+      ) {
+        throw new VisitPhotoError("FOREIGN_REFERENCE");
+      }
       const [inserted] = await tx
         .insert(visitPhotos)
         .values({

@@ -11,8 +11,8 @@ import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { PRIVATE_MAX_BYTES } from "@/lib/storage-private";
 import { createVisitPhoto, VisitPhotoError, type VisitPhotoErrorCode } from "@/lib/visit-photos/repository";
+import { VISIT_PHOTO_FILE_MAX_BYTES, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES } from "@/lib/visit-photos/upload-limits";
 
 /**
  * /api/appointments/[id]/visit-photos — „Zdjęcie pracy” w szczegółach wizyty
@@ -28,13 +28,15 @@ import { createVisitPhoto, VisitPhotoError, type VisitPhotoErrorCode } from "@/l
  * - salon WYŁĄCZNIE z sesji, wizyta przez `forSalon(salon z sesji)`; wizyta innego
  *   salonu albo cudza dla pracownika z ograniczonym dostępem → 404;
  * - powiązania zdjęcia (karta, pracownik, usługa) bierzemy z wiersza wizyty, nigdy
- *   z żądania — para wizyta–karta jest zawsze spójna;
+ *   z żądania; repozytorium sprawdza parę wizyta–karta ponownie w transakcji zapisu
+ *   (wiersz wizyty zablokowany), więc zmiana klientki w trakcie wgrania → 404;
  * - zdjęcie tylko przy wizycie zakończonej i z kartą klientki (bez karty nie ma
  *   kogo zapytać o zgodę, a zdjęcie leżałoby bez celu) → inaczej 409;
  * - personel potwierdza dwie deklaracje (podstawa zrobienia zdjęcia — punkt A2-3
  *   runbooka; brak treści o zdrowiu — punkt R2) → bez nich 400;
  * - limity: ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
- *   narzut multipart, niezależnie od Content-Length), typ i liczba pikseli z bajtów
+ *   narzut multipart, niezależnie od Content-Length; limit proxy Next jest wyżej,
+ *   patrz lib/visit-photos/upload-limits), typ i liczba pikseli z bajtów
  *   (repozytorium), 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
  *   instancję (`BUSY` → 503);
  * - salon w trybie tylko do odczytu → 403 (`requireWritableSalon`).
@@ -48,9 +50,6 @@ type Params = { params: Promise<{ id: string }> };
 
 /** Wgrania na salon w oknie godziny — z zapasem na dzień pracy, nie na skrypt. */
 const uploadRateLimit = createRateLimit({ interval: 60 * 60_000, limit: 30, prefix: "visit-photo-upload" });
-
-/** Narzut multipart ponad sam plik (granice, nagłówki części, pola deklaracji). */
-const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
 
 const COMPLETED_STATUS = "completed";
 
@@ -140,7 +139,7 @@ export async function POST(request: Request, { params }: Params) {
 
     // Ciało czytane strumieniem z licznikiem bajtów: brak, fałszywy albo pominięty
     // (chunked) Content-Length nie omija limitu, a nadmiar nie trafia do pamięci.
-    const body = await readBodyBytesWithLimit(request, PRIVATE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES);
+    const body = await readBodyBytesWithLimit(request, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES);
     if (body === null) return fail(413, "Plik jest za duży (najwyżej 10 MB).", "FILE_TOO_LARGE");
 
     const limit = await uploadRateLimit.checkAsync(salonId);
@@ -160,7 +159,7 @@ export async function POST(request: Request, { params }: Params) {
     }
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return fail(400, "Wybierz zdjęcie.", "FILE_REQUIRED");
-    if (file.size > PRIVATE_MAX_BYTES) return fail(413, "Plik jest za duży (najwyżej 10 MB).", "FILE_TOO_LARGE");
+    if (file.size > VISIT_PHOTO_FILE_MAX_BYTES) return fail(413, "Plik jest za duży (najwyżej 10 MB).", "FILE_TOO_LARGE");
     if (form.get("basisConfirmed") !== "true" || form.get("noHealthData") !== "true") {
       return fail(400, "Potwierdź oba oświadczenia przed dodaniem zdjęcia.", "DECLARATIONS_REQUIRED");
     }

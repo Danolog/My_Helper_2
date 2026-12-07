@@ -50,6 +50,7 @@ vi.mock("@/lib/visit-photos/repository", async (importOriginal) => {
 
 import { GET, POST } from "@/app/api/appointments/[id]/visit-photos/route";
 import { VisitPhotoError } from "@/lib/visit-photos/repository";
+import { PROXY_CLIENT_MAX_BODY_BYTES } from "@/lib/visit-photos/upload-limits";
 
 const SALON = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const APPT = "33333333-3333-4333-8333-333333333333";
@@ -214,6 +215,17 @@ describe("POST /api/appointments/[id]/visit-photos", () => {
       body: new Response(big).body,
     } as unknown as Request;
     expect((await POST(request, createRouteParams(APPT))).status).toBe(413);
+  });
+
+  it("ciało ucięte przez proxy Next na jego limicie (bez Content-Length) → 413, nie 400 (W1)", async () => {
+    const request = {
+      headers: new Headers({ "content-type": "multipart/form-data; boundary=x" }),
+      body: new Response(new Uint8Array(PROXY_CLIENT_MAX_BODY_BYTES)).body,
+    } as unknown as Request;
+    const res = await POST(request, createRouteParams(APPT));
+    expect(res.status).toBe(413);
+    expect((await res.json()).code).toBe("FILE_TOO_LARGE");
+    expect(m.createVisitPhoto).not.toHaveBeenCalled();
   });
 
   it("uszkodzony multipart → 400", async () => {

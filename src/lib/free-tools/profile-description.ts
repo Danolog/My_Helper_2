@@ -101,9 +101,9 @@ export function isHoneypotFilled(request: ProfileDescriptionRequest): boolean {
 }
 
 /**
- * Ciało żądania jako tekst, najwyżej `maxBytes` bajtów. Dłuższe ciało → `null`
- * bez czytania reszty: najpierw nagłówek `Content-Length`, potem liczenie
- * bajtów strumienia (nagłówek może kłamać albo go nie być).
+ * Ciało żądania jako tekst UTF-8, najwyżej `maxBytes` bajtów; dłuższe ciało → `null`.
+ * Odczyt z limitem (nagłówek i licznik strumienia): `readBodyBytesWithLimit`
+ * w lib/request-body.ts.
  */
 export async function readBodyWithLimit(request: Request, maxBytes: number): Promise<string | null> {
   const bytes = await readBodyBytesWithLimit(request, maxBytes);
