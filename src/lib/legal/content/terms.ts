@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const TERMS_CONTENT = `Wersja: 02.12.2026 · obowiązuje od: 02.12.2026
+export const TERMS_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
 
 ## 1. Kim jesteśmy
 
@@ -25,9 +25,23 @@ Usługę MyHelper świadczy AMD Dariusz Gradzik, przedsiębiorca wpisany do Cent
 
 MyHelper to aplikacja internetowa:
 - **dla salonów:** kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online, powiadomienia SMS dla klientów (obecnie niedostępne, pkt 12.4), zadatki BLIK na telefon salonu (obecnie niedostępne, pkt 8.2), opinie, galeria, podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących i raporty zaawansowane;
-- **dla klientów salonów:** wyszukanie salonu, rezerwacja wizyty (z kontem albo jako gość), podgląd i odwołanie wizyt w portalu klienta, ulubione salony, lista oczekujących, opinie.
+- **dla klientów salonów:** wyszukanie salonu, rezerwacja wizyty (z kontem albo jako gość), podgląd i odwołanie wizyt w portalu klienta, ulubione salony, lista oczekujących, opinie;
+- **dla każdego, bez konta:** darmowe narzędzia dla salonów (niżej, „Darmowe narzędzia bez konta”).
 
-Zakres usługi to funkcje opisane powyżej oraz funkcje AI według planu salonu (pkt 12.4–12.9).
+Zakres usługi to funkcje opisane powyżej, funkcje AI według planu salonu (pkt 12.4–12.9) oraz darmowe narzędzia bez konta opisane niżej.
+
+### Darmowe narzędzia bez konta
+
+Na stronie \`/narzedzia\` każdy może bezpłatnie, bez konta i bez podawania e-maila, korzystać z narzędzi dla salonów:
+- **generator cennika:** z wpisanych usług, cen i czasu trwania układa cennik do pobrania jako PDF i grafikę. Działa w przeglądarce. Usługi zapamiętuje w tej przeglądarce tylko wtedy, gdy klikniesz „Zrób z tego stronę rezerwacji”, żeby po rejestracji przenieść je do kreatora salonu (Polityka prywatności, pkt 8);
+- **kalkulator pustych terminów:** z wpisanych liczb szacuje, ile salon traci na pustych terminach i nieodbytych wizytach. Działa w przeglądarce i niczego nie zapisuje;
+- **opis profilu z AI:** z wpisanej specjalności, miasta, kilku słów o salonie i wybranego tonu model AI (Gemini w usłudze Google Cloud Vertex AI) przygotowuje trzy propozycje krótkiego opisu profilu, np. na Instagram.
+
+1. Umowa o korzystanie z narzędzia zaczyna się, gdy zaczynasz go używać, i kończy się, gdy zamykasz stronę narzędzia. Możesz przestać z niego korzystać w każdej chwili.
+2. **Propozycje z AI są tylko propozycjami.** Model może się pomylić, np. dopisać coś, czego salon nie oferuje. Sprawdź tekst przed publikacją.
+3. Wynik narzędzia zależy od wpisanych danych. Wynik kalkulatora to szacunek. Nie gwarantujemy, że cennik, wynik kalkulatora albo opis profilu przyniosą salonowi klientów lub przychód.
+4. W opisie profilu nie wpisuj danych klientów ani numerów telefonów: tekst trafia do modelu AI (Polityka prywatności, pkt 2).
+5. Opis profilu przygotujesz najwyżej 3 razy na dobę z jednego połączenia internetowego. Wszyscy użytkownicy mają też wspólny limit dzienny. Po jego wyczerpaniu narzędzie jest niedostępne do odnowienia limitu.
 
 ## 4. Wymagania techniczne
 
@@ -170,7 +184,7 @@ Nie wolno:
 ## 19. Zmiany regulaminu
 
 1. Możemy zmienić regulamin tylko z ważnej przyczyny. Ważne przyczyny to: zmiana przepisów prawa albo ich wykładni przez sądy lub organy; decyzja lub zalecenie organu; konieczność zapewnienia bezpieczeństwa Aplikacji lub danych; zmiana dostawców usług, na których opiera się Aplikacja; wprowadzenie nowych funkcji albo wycofanie funkcji; wprowadzenie płatnej subskrypcji albo zmiana jej ceny z powodu zmiany kosztów świadczenia usługi.
-2. O zmianie informujemy e-mailem i w Aplikacji co najmniej **14 dni** przed jej wejściem w życie i podajemy treść zmian.
+2. O zmianie informujemy e-mailem co najmniej **15 dni** przed jej wejściem w życie i podajemy treść zmian.
 3. Jeśli nie akceptujesz zmian, możesz wypowiedzieć umowę przed ich wejściem w życie, bez kosztów.
 4. Zmiana nie dotyczy rezerwacji złożonych przed jej wejściem w życie.
 

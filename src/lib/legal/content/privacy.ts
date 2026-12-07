@@ -16,6 +16,7 @@ MyHelper to aplikacja do rezerwacji wizyt i prowadzenia salonu usługowego. Twoj
 - numer BLIK właściciela salonu do zadatków, zapisany w ustawieniach. Osobom rezerwującym pokażemy go dopiero po włączeniu zadatków, które są obecnie niedostępne (pkt 2, „Numer BLIK do zadatków”);
 - osobny numer BLIK właściciela salonu do wpłat za bony podarunkowe, zapisany w ustawieniach bonów. Osobom zamawiającym bon pokazujemy go od chwili zapisania (pkt 2, „Numer BLIK do bonów”);
 - dane salonu publikowane na liście salonów;
+- tekst wpisany w darmowym narzędziu „opis profilu z AI” (pkt 2, „Darmowe narzędzia bez konta”);
 - dane techniczne: pliki cookie, logi serwera i adres IP używany do ochrony przed nadużyciami.
 
 Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 8561293713, REGON 811103360, e-mail: **kontakt@nordsignal.cc**.
@@ -41,7 +42,7 @@ W sprawie tych danych (dostęp, poprawienie, usunięcie) najlepiej napisz do sal
 - dane salonu: nazwa, branża, telefon i adres, które właściciel podaje przy zakładaniu salonu. Nazwa, branża i telefon są wymagane, bez nich salonu nie da się założyć. Adres jest dobrowolny: salon bez lokalu go nie podaje. Te dane, a także e-mail salonu, można później zmienić albo uzupełnić w ustawieniach. Telefon, adres i e-mail salonu są widoczne publicznie na wizytówce salonu i na liście salonów, bo na tym polega usługa zamówiona przez salon;
 - przy zakładaniu salonu: zapis akceptacji regulaminu i umowy powierzenia (wersja dokumentu, data i konto, które go zaakceptowało);
 - przy zakładaniu salonu, jeśli właściciel zaznaczy zgodę na e-maile od MyHelper: zapis zgody (konto, salon, wersja treści zgody, data udzielenia i wycofania). Zgoda jest dobrowolna, bez niej salon zakłada się tak samo;
-- źródło rejestracji salonu: oznaczenia z linku, z którego właściciel wszedł do rejestracji (np. kod polecenia albo partnera, nazwa kampanii), albo kod polecenia wpisany ręcznie. Te oznaczenia nie zawierają danych osobowych.
+- źródło rejestracji salonu: oznaczenia z linku, z którego właściciel wszedł do rejestracji (np. kod polecenia albo partnera, nazwa kampanii, darmowe narzędzie, z którego właściciel przeszedł do rejestracji), albo kod polecenia wpisany ręcznie. Te oznaczenia nie zawierają danych osobowych.
 
 Logowanie kontem Google jest dziś wyłączone. Konto zakładasz adresem e-mail i hasłem.
 
@@ -70,6 +71,15 @@ Właściciel może usunąć numer w ustawieniach bonów. Od tej chwili numer nie
 Pieniądze za bon płyną bezpośrednio na telefon właściciela, poza MyHelper. MyHelper nie widzi tych płatności i nie bierze w nich udziału. Wpłatę oznacza w aplikacji salon.
 
 Podanie numeru jest dobrowolne. Bez niego salon nie sprzeda bonów online przez MyHelper.
+
+### Darmowe narzędzia bez konta (odpowiada MyHelper)
+Generator cennika i kalkulator pustych terminów liczą wszystko w Twojej przeglądarce. Wpisanych danych nie wysyłamy do nas i nie zapisujemy. Wyjątek: gdy w generatorze cennika klikniesz „Zrób z tego stronę rezerwacji”, zapisujemy usługi z cennika (nazwa, cena, czas trwania) w pamięci tej przeglądarki (pkt 8), żeby po rejestracji przenieść je do kreatora salonu.
+
+W narzędziu „opis profilu z AI” specjalność salonu, miasto, kilka słów o salonie i wybrany ton wysyłamy do modelu Gemini w usłudze Google Cloud Vertex AI. Model przetwarza je w Unii Europejskiej i przygotowuje propozycje opisu. Wpisanego tekstu ani propozycji nie zapisujemy w bazie ani w logach aplikacji. Google nie używa ich do trenowania modeli, ale może przechowywać zapytanie do 90 dni w Unii Europejskiej, wyłącznie w celu wykrywania nadużyć usługi (jak w punkcie „Funkcje AI”). Nie wpisuj danych klientów ani numerów telefonów. Specjalność i ton są potrzebne do przygotowania propozycji. Miasto i kilka słów o salonie są dobrowolne.
+
+Adres IP osoby, która korzysta z opisu profilu, służy jako klucz licznika: z jednego połączenia można przygotować najwyżej 3 zestawy propozycji na dobę.
+
+Link do rejestracji na stronie narzędzia zawiera oznaczenie narzędzia (np. \`narzedzie-cennik\`). Zapisujemy je dopiero wtedy, gdy założysz salon, jako źródło rejestracji (wyżej, „Konto w aplikacji”).
 
 ### Rezerwacja wizyty (odpowiada salon)
 - imię i nazwisko, numer telefonu, adres e-mail (u gościa opcjonalnie), uwagi do wizyty;
@@ -129,10 +139,11 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | E-maile od MyHelper do właściciela salonu z poradami, nowościami i ofertami dotyczącymi MyHelper oraz zapis tej zgody | art. 6 ust. 1 lit. a (zgoda właściciela; zapis zgody: art. 6 ust. 1 lit. c, obowiązek wykazania zgody, art. 7 ust. 1 RODO) | MyHelper |
 | Pomiar, skąd trafiają do nas nowe salony, i rozliczenie partnerów (źródło rejestracji) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: pomiar skuteczności kanałów i rozliczenie partnerów) | MyHelper |
 | Pomiar przebiegu zakładania salonu, żeby ulepszać kreator | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ulepszanie usługi) | MyHelper |
+| Przygotowanie propozycji w darmowym narzędziu „opis profilu z AI” | art. 6 ust. 1 lit. b (umowa o korzystanie z narzędzia) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
 | Pokazanie numeru BLIK do zadatków osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
 | Pokazanie numeru BLIK do bonów osobom zamawiającym bon (na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
-| Ochrona przed nadużyciami (limity żądań, prób logowania, sprawdzeń salda bonu i e-maili o bonach na jeden adres, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
+| Ochrona przed nadużyciami (limity żądań, prób logowania, sprawdzeń salda bonu, e-maili o bonach na jeden adres i zapytań do opisu profilu z AI, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
 | Rezerwacja wizyty, SMS z potwierdzeniem (z danymi wpłaty dopiero po włączeniu zadatków) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa o usługę salonu) | salon |
@@ -153,11 +164,11 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Odbiorca | Gdzie przetwarza dane | Co dostaje | Po co |
 |---|---|---|---|
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa) | region europe-central2 (Warszawa, Polska) | wszystkie dane w aplikacji, w tym wgrane zdjęcia, oraz logi serwera | serwery, baza danych, przechowywanie plików, logi |
-| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył |
+| Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów); tekst wpisany w darmowym narzędziu „opis profilu z AI” | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył; opis profilu w darmowym narzędziu |
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy i treść SMS-a | wysyłka SMS-ów |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (e-mail z potwierdzeniem zamówienia bonu zawiera numer BLIK do bonów właściciela salonu), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła i bony podarunkowe |
-| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
+| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu albo korzystającej z opisu profilu z AI oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK do zadatków właściciela salonu** | wpłata zadatku |
 | **Każda osoba zamawiająca bon w danym salonie** | — | **numer BLIK do bonów właściciela salonu**, na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia | wpłata za bon |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
@@ -192,6 +203,8 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Przebieg zakładania salonu:** 24 miesiące od zapisu, a wcześniej, gdy usuwamy salon.
 - **Licznik wiadomości o bonach na jeden adres e-mail (skrót adresu):** najdłużej 24 godziny, potem znika automatycznie.
 - **Licznik sprawdzeń salda bonu (adres IP):** 15 minut od pierwszego sprawdzenia, potem znika automatycznie.
+- **Licznik opisu profilu z AI (adres IP):** 24 godziny od pierwszego zapytania, potem znika automatycznie.
+- **Tekst wpisany w opisie profilu z AI:** nie przechowujemy go. Google może przechowywać zapytanie do 90 dni (pkt 2, „Darmowe narzędzia bez konta”).
 - **Logi serwera:** 30 dni, potem usuwa je automatycznie Google Cloud.
 - **Kopie zapasowe bazy:** kopie automatyczne powstają codziennie i są przechowywane 7 dni, z możliwością odtworzenia stanu z dowolnej chwili w tym okresie. Kopie wykonywane przed zmianami w systemie przechowujemy najdłużej 30 dni. Dane usunięte z aplikacji znikają ze wszystkich kopii zapasowych najpóźniej po 30 dniach.
 - **Dane salonu po zakończeniu umowy:** salon może zażądać kopii swoich danych przez 30 dni od zakończenia umowy. Potem usuwamy je w ciągu 30 dni.
@@ -236,6 +249,7 @@ Nie używamy cookie reklamowych ani narzędzi analitycznych. Wszystko, co zapisu
 
 **Pamięć przeglądarki (localStorage)** na Twoim urządzeniu:
 - szkice niewysłanych formularzy, żeby nie zginęły przy odświeżeniu strony: rejestracja (imię, e-mail), dodanie klienta (imię, nazwisko, telefon, e-mail), dodanie pracownika, usługi, produktu, rabatu. **Informacji o zdrowiu (alergie), zgody na ich zapis i notatek nie zapisujemy w szkicach.** Szkic znika po wysłaniu albo odrzuceniu formularza. Szkicu starszego niż 24 godziny aplikacja już nie odtwarza i usuwa go przy następnym otwarciu aplikacji, a przy otwartej aplikacji w ciągu kilkunastu minut. Limit dotyczy kopii w przeglądarce, nie formularza, który masz otwarty na ekranie;
+- \`mh_price_list_import\`, czyli usługi z generatora cennika (nazwa, cena, czas trwania), zapisane dopiero po kliknięciu „Zrób z tego stronę rezerwacji”, żeby po rejestracji przenieść je do kreatora salonu. Kreator usuwa zapis, gdy zapiszesz usługi, odrzucisz cennik albo zakończysz krok z usługami. Zapisu starszego niż 24 godziny aplikacja nie używa i usuwa go przy następnym otwarciu kroku z usługami. Do nas trafiają tylko usługi, które zapiszesz w kreatorze;
 - \`pwa-install-dismissed\`, czyli informacja, kiedy zamknięto propozycję instalacji aplikacji;
 - wybrany motyw (jasny albo ciemny).
 
