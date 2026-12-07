@@ -183,7 +183,10 @@ Do zrobienia przed włączeniem:
 - [ ] **A3, zgody (migracja 0037).** Rejestr zgód, przejście do
       `udostepniony` tylko z wierszem zgody, usunięcie kopii publicznej przy
       wycofaniu zgody, uprawnienie kolumnowe `gallery_photos` bez
-      `visit_photo_id`.
+      `visit_photo_id`. Usunięcie karty klientki (i retencja) usuwa także
+      kopię publiczną i wpis galerii w tej samej operacji; `HAS_GALLERY_COPY`
+      nie może zablokować żądania z art. 17 (usunięcie karty przy zdjęciu
+      w galerii nie może kończyć się błędem).
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).

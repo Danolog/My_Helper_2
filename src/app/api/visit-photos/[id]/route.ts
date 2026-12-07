@@ -26,8 +26,11 @@ import {
  *   zdjęcie przypisane do niego (`employee_id`), inne zdjęcie salonu → 403;
  * - DELETE: tylko właściciel salonu (pracownik i recepcja → 403).
  *
- * Statusy: flaga `VISIT_PHOTOS_ENABLED` wyłączona → 404 (przed sesją: trasa
- * „nie istnieje”); zły format id → 400; brak sesji → 401; konto bez salonu
+ * Flaga `VISIT_PHOTOS_ENABLED` wyłącza tylko GET (podgląd to przetwarzanie;
+ * wyłączony → 404 przed sesją). DELETE działa zawsze: usunięcie wizerunku
+ * ogranicza przetwarzanie i nie może czekać na flagę.
+ *
+ * Statusy: zły format id → 400; brak sesji → 401; konto bez salonu
  * → 404; brak uprawnień → 403; zdjęcie innego salonu, nieistniejące, ze
  * statusem `wygasly` albo bez obiektu w zasobniku (np. po retencji) → 404.
  *
@@ -81,7 +84,6 @@ export async function GET(_request: Request, { params }: RouteParams) {
 }
 
 export async function DELETE(_request: Request, { params }: RouteParams) {
-  if (!isVisitPhotosEnabled()) return NOT_FOUND();
   try {
     const { id } = await params;
     if (!isValidUuid(id)) {

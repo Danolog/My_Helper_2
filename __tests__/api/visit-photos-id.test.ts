@@ -192,10 +192,21 @@ describe("DELETE /api/visit-photos/[id]", () => {
     expect((await del()).status).toBe(404);
   });
 
-  it("flaga wyłączona → 404; zły id → 400", async () => {
+  it("zły id → 400", async () => {
     expect((await del("x")).status).toBe(400);
+    expect(m.deleteVisitPhoto).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "off"])("flaga wyłączona (%j) → właściciel nadal usuwa (200)", async (value) => {
+    vi.stubEnv("VISIT_PHOTOS_ENABLED", value);
+    expect((await del()).status).toBe(200);
+    expect(m.deleteVisitPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it("flaga wyłączona: pracownik albo recepcja → nadal 403", async () => {
     vi.stubEnv("VISIT_PHOTOS_ENABLED", "off");
-    expect((await del()).status).toBe(404);
+    m.requireSalonStaff.mockResolvedValueOnce(denied(403));
+    expect((await del()).status).toBe(403);
     expect(m.deleteVisitPhoto).not.toHaveBeenCalled();
   });
 
