@@ -700,12 +700,12 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     id: "bony-sprzedaz",
     title: "Bony podarunkowe: oferta i sprzedaż online",
     intro:
-      "Klient zamawia bon na stronie Twojego salonu i płaci przelewem BLIK na Twój telefon. Moduł włączasz w „Ustawienia” → „Moduły”.",
+      "Osoba kupująca zamawia bon na stronie Twojego salonu i płaci przelewem BLIK na Twój telefon. Moduł włączasz w „Ustawienia” → „Moduły”.",
     steps: [
       "W „Ustawienia” → „Dane salonu” uzupełnij nazwę, adres, NIP i e-mail kontaktowy — bez nich moduł „Bony podarunkowe” się nie włączy. Do sprzedaży online wpisz też adres w polu „Adres informacji o przetwarzaniu danych (klauzula RODO salonu)” i kliknij „Zapisz dane salonu”.",
       "W „Ustawienia” → „Moduły” włącz „Bony podarunkowe” i kliknij „Zapisz ustawienia”.",
       "Przejdź do „Ustawienia” → „Bony podarunkowe” i kliknij „Dodaj bon”. W oknie „Nowy bon” wybierz „Rodzaj bonu”: „Na kwotę” albo „Na usługę” — wtedy wskaż też usługę.",
-      "Wpisz „Nazwa bonu”, „Cena brutto (zł)”, czyli tyle, ile zapłaci klient, i „Stawka VAT”. Netto i VAT aplikacja policzy sama. „Ważność (miesiące)” to co najmniej 12 miesięcy. Kliknij „Zapisz bon”.",
+      "Wpisz „Nazwa bonu”, „Cena brutto (zł)”, czyli tyle, ile zapłaci osoba kupująca, i „Stawka VAT”. Netto i VAT aplikacja policzy sama. „Ważność (miesiące)” to co najmniej 12 miesięcy. Kliknij „Zapisz bon”.",
       "Przełącznik „W ofercie” przy bonie decyduje, czy klienci mogą go kupić. „Edytuj” zmienia bon w ofercie.",
       "Na dole strony, w „Sprzedaż bonów online: numer BLIK”, wpisz „Numer telefonu BLIK”, przeczytaj zasady, zaznacz potwierdzenie i kliknij „Zapisz numer”.",
       "Nad numerem BLIK karta „Co jest potrzebne do sprzedaży online” pokazuje cztery warunki: „Numer BLIK do wpłat zapisany i potwierdzony”, „Adres klauzuli RODO salonu (https://)”, „Co najmniej jeden bon „W ofercie”” oraz „Dane sprzedawcy: nazwa, adres, NIP i e-mail salonu”. Przy brakującym warunku jest link, który prowadzi tam, gdzie go uzupełnisz, np. „Uzupełnij w Dane salonu”.",
@@ -755,8 +755,8 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     screenshots: [
       {
         src: "/pomoc/bony.jpg",
-        alt: "Realizacja bonu: pole „Kod bonu” z przykładowym kodem ABCD-EFGH-JKLM-NPQR i przycisk „Sprawdź bon”",
-        caption: "Realizacja bonu na ekranie „Bony”: wpisz kod i kliknij „Sprawdź bon”.",
+        alt: "Ekran „Realizacja bonu”: pole „Kod bonu” z przykładowym kodem ABCD-EFGH-JKLM-NPQR i przycisk „Sprawdź bon”",
+        caption: "Realizacja bonu: wpisz kod i kliknij „Sprawdź bon”.",
       },
       {
         src: "/pomoc/bony-rejestr.jpg",
@@ -772,7 +772,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     intro:
       "Bon zapłacony na miejscu (gotówką albo kartą w kasie) sprzedajesz w panelu, bez zamówienia online i bez numeru BLIK. Bon od razu jest opłacony i aktywny. Sprzedaje tylko właściciel — recepcja tej części ekranu nie widzi.",
     steps: [
-      "Przejdź do Więcej → „Bony” i zjedź pod realizację, do „Sprzedaż bonu w salonie”.",
+      "Przejdź do Więcej → „Bony” i przewiń w dół do „Sprzedaż bonu w salonie”.",
       "W „Bon z oferty” wybierz bon z listy „Wybierz bon”. Lista pokazuje tylko bony „W ofercie”. Gdy jest pusta, zobaczysz „W ofercie nie ma bonów.” i link „Dodaj bon w ustawieniach bonów”.",
       "Dane są opcjonalne: „Imię i nazwisko osoby kupującej (opcjonalnie)”, „E-mail osoby kupującej (opcjonalnie)”, „Imię osoby obdarowanej (opcjonalnie)” i „Dedykacja na bonie (opcjonalnie)”. Imię osoby obdarowanej i dedykacja trafią na bon.",
       "Bon e-mailem: wpisz e-mail osoby kupującej i zaznacz „Wyślij bon e-mailem”. Pod adresem pojawi się przypomnienie, że trzeba poinformować tę osobę, kto i w jakim celu przetwarza jej dane. Bez zaznaczenia bon dostaniesz w PDF do druku.",
@@ -860,7 +860,7 @@ export const FAQ: ReadonlyArray<FaqItem> = [
   {
     question: "Dlaczego bon nie jest jeszcze w sprzedaży online?",
     answer:
-      "Otwórz „Ustawienia” → „Bony podarunkowe” i sprawdź kartę „Co jest potrzebne do sprzedaży online”. Brakujący warunek jest oznaczony, a link obok prowadzi tam, gdzie go uzupełnisz: numer BLIK, adres klauzuli RODO salonu, dane sprzedawcy albo bon „W ofercie”. Pojedynczy bon jest w sprzedaży tylko wtedy, gdy ma włączony przełącznik „W ofercie”. Gdy karta pokazuje „Sprzedaż bonów online nie jest jeszcze dostępna w MyHelper.”, sprzedaż online nie jest jeszcze otwarta — bony sprzedasz na miejscu w salonie.",
+      "Otwórz „Ustawienia” → „Bony podarunkowe” i sprawdź kartę „Co jest potrzebne do sprzedaży online”. Brakujący warunek jest oznaczony, a link obok prowadzi tam, gdzie go uzupełnisz: numer BLIK, adres klauzuli RODO salonu, dane sprzedawcy albo bon „W ofercie”. Pojedynczy bon jest w sprzedaży tylko wtedy, gdy ma włączony przełącznik „W ofercie”. Gdy karta pokazuje „Sprzedaż bonów online nie jest jeszcze dostępna w MyHelper.”, MyHelper jeszcze jej nie uruchomił — bony sprzedasz na miejscu w salonie.",
   },
   {
     question: "Co widzi pracownik, który loguje się do panelu?",
