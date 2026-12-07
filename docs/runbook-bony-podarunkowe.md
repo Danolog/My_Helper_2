@@ -48,6 +48,13 @@ i `BASE_URL` są takie same jak w bloku sekcji 8 runbooka kroku D.
    Stan na 07.12.2026: oba kroki wykonane — zadanie `ENABLED`, stała ustawiona na `/privacy` po zgodzie
    właściciela na treść polityki prywatności, więc zapis numeru BLIK (bonów i zadatków) jest otwarty.
 
+   **Awaryjne wyłączenie sprzedaży bonów.** Cofnięcie stałej na `null` zamyka tylko nowe zapisy numeru BLIK.
+   Salony, które mają już zapisany numer, sprzedają dalej, bo sprzedaż sprawdza numer zapisany w salonie, a nie
+   stałą. Żeby zatrzymać sprzedaż, trzeba działać w salonach: wyłączyć w salonie moduł bonów (zamówienie dostaje
+   wtedy odmowę) albo usunąć numer BLIK bonów (usunięcie działa zawsze). Osobnej flagi globalnej nie ma; żeby
+   zatrzymać wszystkie salony naraz, trzeba ją dodać zmianą w kodzie. Cofnięcie stałej na `null` warto dodać do
+   tej procedury, żeby nikt nie zapisał nowego numeru w trakcie awarii.
+
 ## Usunięcie salonu
 
 Przed blokiem produkcyjnym eksport bonów otwartych do salonu: docs/runbook-usuniecie-jednego-salonu.md,
