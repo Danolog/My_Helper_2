@@ -112,8 +112,12 @@ const FACTORIES: Record<string, Factory> = {
   appointments: direct(async (b, s) => ({ employee_id: await b.make("employees", s), start_time: START, end_time: END })),
   gallery_photos: direct(),
   // Zdjęcia wizyt (0036): nazwa obiektu z prefiksem własnego salonu (CHECK visit_photos_object_name_format),
-  // skrót SHA-256 w hex (64 znaki).
-  visit_photos: direct((_b, s) => ({ object_name: `${s}/${randomUUID()}.jpg`, content_hash: "a".repeat(64) })),
+  // skrót SHA-256 w hex (64 znaki), karta klientki (CHECK visit_photos_subject_present).
+  visit_photos: direct(async (b, s) => ({
+    client_id: await b.make("clients", s),
+    object_name: `${s}/${randomUUID()}.jpg`,
+    content_hash: "a".repeat(64),
+  })),
   albums: direct(() => ({ name: "IT C8" })),
   reviews: direct(),
   notifications: direct(() => ({ type: "email", message: "IT C8" })),
