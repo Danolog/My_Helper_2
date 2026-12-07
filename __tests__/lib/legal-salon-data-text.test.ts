@@ -47,8 +47,8 @@ describe("polityka prywatności — dane salonu podawane przy zakładaniu salonu
     expect(salonDataItem()).not.toMatch(/branża podane w ustawieniach/);
   });
 
-  it("wersja dokumentu: 07.12.2026 (bony podarunkowe)", () => {
-    expect(PRIVACY_CONTENT.startsWith("Wersja: 07.12.2026 · obowiązuje od: 07.12.2026\n")).toBe(true);
+  it("wersja dokumentu: 08.12.2026 (numer BLIK do bonów)", () => {
+    expect(PRIVACY_CONTENT.startsWith("Wersja: 08.12.2026 · obowiązuje od: 08.12.2026\n")).toBe(true);
   });
 });
 

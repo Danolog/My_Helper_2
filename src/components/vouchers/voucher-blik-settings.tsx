@@ -8,7 +8,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { mutationFetch } from "@/lib/api-client";
-import { BLIK_CONSENT_VERSION_STALE, BLIK_SETTINGS_NOT_AVAILABLE } from "@/lib/blik-consent";
+import {
+  BLIK_CONSENT_VERSION_STALE,
+  BLIK_PRIVACY_POLICY_HREF,
+  BLIK_SETTINGS_NOT_AVAILABLE,
+} from "@/lib/blik-consent";
 import {
   VOUCHER_BLIK_CONSENT_LABEL,
   VOUCHER_BLIK_CONSENT_SENTENCES,
@@ -19,6 +23,8 @@ import {
  * Numer BLIK do wpłat za bony (PR bony 1b-ii, tylko właściciel), osobny od numeru zadatków.
  * Bez numeru sprzedaż bonów online jest wyłączona. Numer to dane osobowe właściciela: pole bez
  * atrybutu `name`, toasty bez numeru. API: GET/PUT /api/vouchers/settings.
+ * Pod zdaniami potwierdzenia link do polityki prywatności (miejsce zbierania numeru, art. 13 RODO),
+ * jak na karcie zadatków: tylko gdy `BLIK_PRIVACY_POLICY_HREF` wskazuje opublikowaną politykę.
  */
 
 const API_URL = "/api/vouchers/settings";
@@ -107,6 +113,13 @@ export function VoucherBlikSettings() {
             <li key={s}>{s}</li>
           ))}
         </ul>
+        {BLIK_PRIVACY_POLICY_HREF !== null && (
+          <p>
+            <a href={BLIK_PRIVACY_POLICY_HREF} className="text-primary underline">
+              Polityka prywatności
+            </a>
+          </p>
+        )}
         {!settings.saveAvailable && (
           <p role="status" data-testid="voucher-blik-closed">
             Numer BLIK będzie można zapisać po publikacji polityki prywatności.

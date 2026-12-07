@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 07.12.2026 · obowiązuje od: 07.12.2026
+export const DPA_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -55,11 +55,11 @@ Dane kont użytkowników (logowanie, sesje), zapisy akceptacji dokumentów, dane
 
 ## § 5. Numer BLIK właściciela: dwie role
 
-Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, numer zapisany w ustawieniach nie trafia do osób rezerwujących. Do nowych SMS-ów nie trafia także po ich włączeniu. Pokazywanie numeru z ust. 1 zacznie się dopiero po włączeniu zadatków. Zapis numeru w ustawieniach (ust. 1) i SMS-y wysłane wcześniej (ust. 2) podlegają temu paragrafowi już dziś.
+Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączymy, numer do zadatków zapisany w ustawieniach nie trafia do osób rezerwujących. Do nowych SMS-ów nie trafia także po ich włączeniu. Pokazywanie numeru do zadatków z ust. 1 zacznie się dopiero po włączeniu zadatków. Numer do bonów z ust. 1 jest pokazywany od chwili jego zapisania. Zapis numerów w ustawieniach (ust. 1) i SMS-y wysłane wcześniej (ust. 2) podlegają temu paragrafowi już dziś.
 
-1. **MyHelper jest administratorem** numeru BLIK właściciela, gdy zapisuje go w ustawieniach i pokazuje osobom rezerwującym wizytę z zadatkiem, na ekranie po rezerwacji. SMS z danymi wpłaty nie zawiera numeru: odsyła do numeru z ekranu rezerwacji. MyHelper sam określa, jak ta funkcja działa (Polityka prywatności, pkt 1a i 2).
+1. **MyHelper jest administratorem** numeru BLIK właściciela, gdy zapisuje go w ustawieniach i pokazuje osobom rezerwującym wizytę z zadatkiem, na ekranie po rezerwacji. SMS z danymi wpłaty nie zawiera numeru: odsyła do numeru z ekranu rezerwacji. MyHelper jest też administratorem osobnego numeru BLIK właściciela do bonów, gdy zapisuje go w ustawieniach bonów i pokazuje osobom zamawiającym bon podarunkowy Salonu, na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia. MyHelper sam określa, jak te funkcje działają (Polityka prywatności, pkt 1a i 2).
 2. **MyHelper jest podmiotem przetwarzającym** numer BLIK zapisany w treści SMS-ów wysłanych wcześniej, które tworzą historię powiadomień Salonu. Historia powiadomień jest dokumentacją Salonu, a Salon jest jej administratorem. Dotyczy jej ta umowa.
-3. Usunięcie numeru w ustawieniach kończy przetwarzanie z ust. 1 dla nowych rezerwacji. Nie usuwa numeru z SMS-ów już wysłanych ani z historii powiadomień.
+3. Usunięcie numeru do zadatków w ustawieniach kończy przetwarzanie z ust. 1 dla nowych rezerwacji, a usunięcie numeru do bonów dla nowych zamówień bonów. Usunięcie nie usuwa numeru z SMS-ów i e-maili już wysłanych ani z historii powiadomień.
 
 ## § 6. Polecenia Salonu, w tym okresy przechowywania
 

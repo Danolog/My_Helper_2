@@ -14,9 +14,22 @@ import { VoucherOrderForm } from "@/components/vouchers/voucher-order-form";
 import { endOfDayIso, VoucherOrdersPanel } from "@/components/vouchers/voucher-orders-panel";
 import { VOUCHER_FISCAL_SENTENCE, voucherSellerSentence } from "@/lib/vouchers/sale-texts";
 
-const h = vi.hoisted(() => ({ mutationFetch: vi.fn() }));
+const h = vi.hoisted(() => ({
+  mutationFetch: vi.fn(),
+  // undefined = prawdziwa wartość BLIK_PRIVACY_POLICY_HREF; napis/null = podmiana w teście.
+  policyHref: undefined as string | null | undefined,
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/lib/api-client", () => ({ mutationFetch: h.mutationFetch }));
+vi.mock("@/lib/blik-consent", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/blik-consent")>();
+  return {
+    ...actual,
+    get BLIK_PRIVACY_POLICY_HREF() {
+      return h.policyHref === undefined ? actual.BLIK_PRIVACY_POLICY_HREF : h.policyHref;
+    },
+  };
+});
 
 const SALON = "33333333-3333-4333-8333-333333333333";
 const DEF = "44444444-4444-4444-8444-444444444444";
@@ -43,6 +56,7 @@ const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.policyHref = undefined;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -327,6 +341,37 @@ describe("VoucherBlikSettings", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Zapisz numer" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Odśwież stronę");
+  });
+
+  it("adres polityki ustawiony: link do polityki pod zdaniami potwierdzenia", async () => {
+    h.policyHref = "/privacy";
+    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true } });
+    render(<VoucherBlikSettings />);
+    const link = await screen.findByRole("link", { name: "Polityka prywatności" });
+    expect(link).toHaveAttribute("href", "/privacy");
+    const card = screen.getByTestId("voucher-blik-settings");
+    const list = card.querySelector("ul");
+    expect(list).not.toBeNull();
+    // Link stoi za listą zdań potwierdzenia, przed polem numeru.
+    expect(list!.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(link.compareDocumentPosition(screen.getByLabelText("Numer telefonu BLIK")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("adres polityki null: bez linku do polityki, zdania potwierdzenia widoczne", async () => {
+    h.policyHref = null;
+    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: false } });
+    render(<VoucherBlikSettings />);
+    expect(await screen.findByTestId("voucher-blik-closed")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Polityka prywatności" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Zobaczy go każda osoba, która złoży zamówienie bonu/)).toBeInTheDocument();
+  });
+
+  it("błąd wczytania: bez linku do polityki", async () => {
+    h.policyHref = "/privacy";
+    stubFetch(500, { success: false });
+    render(<VoucherBlikSettings />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się pobrać ustawień sprzedaży bonów.");
+    expect(screen.queryByRole("link", { name: "Polityka prywatności" })).not.toBeInTheDocument();
   });
 
   it("błąd wczytania", async () => {
