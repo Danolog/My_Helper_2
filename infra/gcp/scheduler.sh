@@ -117,9 +117,9 @@ JOBS=(
 # tworzy je wstrzymane, działa dopiero po --resume mh-sms-balance.
 # Bez SMS_PROVIDER_ENABLED="1" albo bez klucza trasa i tak nie woła dostawcy.
 # mh-sms-deletions (raz dziennie wieczorem: retencja 12 miesięcy SMS-ów z kolejką
-# usunięć u dostawcy i liczby kolejki, alert w monitoring.sh): PAUSED do
-# włączenia (docs/runbook-krok-d.md, sekcja 10e): ENABLED w tabeli, wznowienie
-# jak mh-sms-balance. Pora po godzinach pracy: prośba do dostawcy oznaczona w ciągu
+# usunięć u dostawcy i liczby kolejki, alert w monitoring.sh): w tabeli ENABLED,
+# w Schedulerze PAUSED do --resume mh-sms-deletions (docs/runbook-krok-d.md,
+# sekcja 10e), jak mh-sms-balance. Pora po godzinach pracy: prośba do dostawcy oznaczona w ciągu
 # dnia nie liczy się już jako zaległa.
 # mh-voucher-orders-expiry (co godzinę: wygasanie zamówień bonów bez wpłaty po
 # 72 h i e-mail do kupującej; salony tylko do odczytu pomijane): ENABLED.
