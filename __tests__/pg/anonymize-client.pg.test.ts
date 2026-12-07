@@ -108,18 +108,21 @@ const SCANNED_TABLES = [
  * - deposit: płatności i historia zadatku, obsługiwane osobno;
  * - noClientText: tabela bez danych osobowych klienta (kwoty, ilości);
  * - consentProof: rejestr zgód — aktywne zgody wycofane, wiersz zostaje jako
- *   dowód bez wskazania osoby (`client_id = NULL`; sprawdza client-consents.pg.test.ts).
+ *   dowód bez wskazania osoby (`client_id = NULL`; sprawdza client-consents.pg.test.ts);
+ * - blocksDelete: wizerunek osoby (zdjęcia wizyt, 0036) — klucz NO ACTION odrzuca
+ *   usunięcie karty albo wizyty (23503), dopóki repozytorium zdjęć nie usunie
+ *   wcześniej obiektu i wiersza; sprawdza visit-photos.pg.test.ts.
  *
  * `onDelete` to przypięta akcja klucza (`pg_constraint.confdeltype`:
- * `c` = CASCADE, `n` = SET NULL). Etykieta bywa prawdziwa tylko dzięki tej
+ * `c` = CASCADE, `n` = SET NULL, `a` = NO ACTION). Etykieta bywa prawdziwa tylko dzięki tej
  * akcji: „cascade” przy `client_id` wymaga `c`, a „anonymized” przy
  * `client_id` wymaga `n` (wiersz zostaje, traci tylko powiązanie). Zmiana akcji
  * w migracji wywraca test, dopóki ktoś nie potwierdzi, że etykieta dalej pasuje.
  * Wpisy przy `appointment_id` działają przy usunięciu WIZYTY, nie kartoteki
  * (kartoteka wizyt nie usuwa), więc etykieta wynika tam z innego klucza.
  */
-type FkHandling = "anonymized" | "cascade" | "billing" | "deposit" | "noClientText" | "consentProof";
-const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" | "n" }> = {
+type FkHandling = "anonymized" | "cascade" | "billing" | "deposit" | "noClientText" | "consentProof" | "blocksDelete";
+const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" | "n" | "a" }> = {
   "appointments(client_id)": { handling: "anonymized", onDelete: "n" },
   "notifications(client_id)": { handling: "anonymized", onDelete: "n" },
   "ai_conversations(client_id)": { handling: "anonymized", onDelete: "n" },
@@ -148,6 +151,11 @@ const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" |
   // wizyty zostaje w historii bonu z appointment_id = null (saldo bonu musi się zgadzać). Od 0031 klucz
   // złożony (appointment_id, salon_id) z SET NULL tylko na appointment_id (wizyta zawsze z salonu bonu).
   "voucher_redemptions(appointment_id,salon_id)": { handling: "noClientText", onDelete: "n" },
+  // Zdjęcie wizyty (0036): wizerunek, czyli najbardziej osobowa dana tej mapy. Usunięcie karty albo
+  // wizyty wymaga wcześniejszego usunięcia zdjęć (obiekt w zasobniku i wiersz) przez repozytorium zdjęć;
+  // pominięta ścieżka kończy się błędem 23503 zamiast zdjęcia bez wskazania osoby.
+  "visit_photos(client_id)": { handling: "blocksDelete", onDelete: "a" },
+  "visit_photos(appointment_id)": { handling: "blocksDelete", onDelete: "a" },
 };
 
 type SalonFixture = {
@@ -542,6 +550,8 @@ suite("anonimizacja klienta przed usunięciem kartoteki, prawdziwy Postgres", ()
       // Przy kluczu do kartoteki etykieta zależy wprost od akcji klucza.
       if (fk.endsWith("(client_id)") && handling === "cascade") expect(onDelete, fk).toBe("c");
       if (fk.endsWith("(client_id)") && handling === "anonymized") expect(onDelete, fk).toBe("n");
+      // Blokada działa tylko przy NO ACTION (RESTRICT mógłby odrzucić też kaskadę usunięcia salonu).
+      if (handling === "blocksDelete") expect(onDelete, fk).toBe("a");
     }
   });
 

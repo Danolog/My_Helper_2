@@ -147,6 +147,7 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   // Akceptacje to dane kont testowych, a nie dowód wobec prawdziwego klienta (procedura 1a).
   legal_acceptances: del(`${notDemoSalon} OR ${notDemoUser("user_id")}`),
   gallery_photos: del(notDemoSalon),
+  visit_photos: del(notDemoSalon),
   albums: del(notDemoSalon),
   reviews: del(notDemoSalon),
   notifications: del(notDemoSalon),
@@ -260,8 +261,10 @@ export const CLEANUP_ORDER: readonly string[] = [
   "ai_conversations",
   "promo_codes",
   "promotions",
-  "appointments",
+  // gallery_photos.visit_photo_id → visit_photos → wizyty, karty, pracownicy, usługi (0036).
   "gallery_photos",
+  "visit_photos",
+  "appointments",
   "albums",
   "service_variants",
   "services",

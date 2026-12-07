@@ -243,6 +243,7 @@ const SALON_SCOPED_TABLES = [
   "deposit_status_events",
   "legal_acceptances",
   "gallery_photos",
+  "visit_photos",
   "albums",
   "reviews",
   "notifications",
