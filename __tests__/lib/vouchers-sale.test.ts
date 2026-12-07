@@ -47,6 +47,13 @@ describe("teksty sprzedaży", () => {
     expect(voucherPreContractInfo(12).slice(1)).toContain(complaint);
   });
 
+  it("pozasądowe rozwiązywanie sporów (art. 12 ust. 1 pkt 18): zdanie na formularzu i w e-mailu zamówienia", () => {
+    const adr =
+      "Jeśli salon nie uwzględni reklamacji, możesz skorzystać z pozasądowych sposobów rozwiązywania sporów, np. zwrócić się do miejskiego albo powiatowego rzecznika konsumentów albo do wojewódzkiego inspektoratu Inspekcji Handlowej.";
+    expect(voucherPreContractInfo(12)).toContain(adr);
+    expect(voucherPreContractInfo(12).slice(1)).toContain(adr);
+  });
+
   it("wyłącznik sprzedaży online otwarty w PR bony B2 (sprzedaż w salonie nadal wymaga modułu, danych i BLIK)", () => {
     expect(VOUCHER_ONLINE_SALE_OPEN).toBe(true);
   });

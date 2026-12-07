@@ -41,7 +41,7 @@ export const VOUCHER_ORDER_EXPIRY_HOURS = 72;
 /**
  * Informacje przed zamówieniem (art. 12 ustawy o prawach konsumenta): sposób płatności, kiedy
  * kupująca dostaje bon, termin ważności, odstąpienie i jego skutki, wygaśnięcie nieopłaconego
- * zamówienia, reklamacje (warunek Ryana dla B2). Kto sprzedaje, co i za ile pokazuje formularz obok (dane salonu, bon, cena).
+ * zamówienia, reklamacje i pozasądowe rozwiązywanie sporów (warunek Ryana dla B2). Kto sprzedaje, co i za ile pokazuje formularz obok (dane salonu, bon, cena).
  */
 export function voucherPreContractInfo(validityMonths: number): string[] {
   return [
@@ -51,6 +51,7 @@ export function voucherPreContractInfo(validityMonths: number): string[] {
     `Możesz odstąpić od umowy bez podania przyczyny w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni od zakupu, jeśli bon nie został wykorzystany. Salon zwraca wtedy pieniądze w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni tym samym sposobem, a bon traci ważność.`,
     `Zamówienie, którego wpłaty salon nie potwierdzi w ciągu ${VOUCHER_ORDER_EXPIRY_HOURS} godzin, wygasa. Jeśli wpłata już została wysłana, salon ją zwróci w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni.`,
     `Reklamację bonu (np. bon nie dotarł albo ma błąd) zgłoś salonowi, najlepiej e-mailem na adres salonu z danych sprzedawcy. Salon odpowie w ciągu ${VOUCHER_COMPLAINT_DAYS} dni.`,
+    "Jeśli salon nie uwzględni reklamacji, możesz skorzystać z pozasądowych sposobów rozwiązywania sporów, np. zwrócić się do miejskiego albo powiatowego rzecznika konsumentów albo do wojewódzkiego inspektoratu Inspekcji Handlowej.",
     "Adres e-mail wykorzystamy tylko do tego zamówienia. Nie trafi na żadną listę marketingową.",
   ];
 }
