@@ -769,6 +769,86 @@ export const workSchedules = pgTable(
   ]
 );
 
+// Zdjęcia wizyt (migracja 0036): zdjęcie pracy w PRYWATNYM magazynie
+// (src/lib/storage-private.ts), bez publicznego adresu. Nazwa obiektu `<salon_id>/<uuid>.<ext>`
+// (CHECK z prefiksem salonu), skrót SHA-256 bajtów po usunięciu metadanych. Deklaracje personelu
+// (osoba pełnoletnia, zdjęcie bez danych o zdrowiu) parami konto + czas; status „gotowy” i dalej
+// wymaga obu. Zgoda klientki i dodawanie zdjęć przychodzą osobno.
+export const VISIT_PHOTO_STATUSES = ["czeka_na_zgode", "gotowy", "udostepniony", "wycofany", "wygasly"] as const;
+export type VisitPhotoStatus = (typeof VISIT_PHOTO_STATUSES)[number];
+export const VISIT_PHOTO_CAPTION_SOURCES = ["szablon", "ai"] as const;
+/** Najdłuższy podpis (limit podpisu posta na Instagramie). */
+export const VISIT_PHOTO_CAPTION_MAX = 2200;
+const visitPhotoList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
+
+export const visitPhotos = pgTable(
+  "visit_photos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    // Wizyta i karta: NO ACTION (0036). Usunięcie wizyty albo karty ze zdjęciem → 23503, dopóki
+    // repozytorium zdjęć nie usunie obiektu i wiersza; wizerunek nie zostaje bez wskazania osoby.
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "no action" }),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "no action" }),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
+    // Nazwa obiektu w prywatnym zasobniku; nigdy adres.
+    objectName: text("object_name").notNull(),
+    // SHA-256 (hex) zapisanych bajtów: zgoda wiąże dokładnie to zdjęcie.
+    contentHash: text("content_hash").notNull(),
+    adultConfirmedBy: text("adult_confirmed_by"),
+    adultConfirmedAt: timestamp("adult_confirmed_at", { withTimezone: true }),
+    healthConfirmedBy: text("health_confirmed_by"),
+    healthConfirmedAt: timestamp("health_confirmed_at", { withTimezone: true }),
+    status: text("status").default("czeka_na_zgode").notNull(),
+    caption: text("caption"),
+    captionSource: text("caption_source"),
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("visit_photos_object_name_uq").on(table.objectName),
+    // Cel złożonego klucza obcego gallery_photos (visit_photo_id, salon_id).
+    unique("visit_photos_id_salon_uq").on(table.id, table.salonId),
+    index("visit_photos_salon_status_idx").on(table.salonId, table.status),
+    index("visit_photos_appointment_idx").on(table.appointmentId).where(sql`${table.appointmentId} IS NOT NULL`),
+    index("visit_photos_client_idx").on(table.clientId).where(sql`${table.clientId} IS NOT NULL`),
+    index("visit_photos_employee_idx").on(table.employeeId).where(sql`${table.employeeId} IS NOT NULL`),
+    index("visit_photos_service_idx").on(table.serviceId).where(sql`${table.serviceId} IS NOT NULL`),
+    check(
+      "visit_photos_object_name_format",
+      sql`${table.objectName} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$' AND starts_with(${table.objectName}, ${table.salonId}::text || '/')`
+    ),
+    check("visit_photos_content_hash_format", sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check("visit_photos_status_valid", sql`${table.status} IN (${visitPhotoList(VISIT_PHOTO_STATUSES)})`),
+    check(
+      "visit_photos_adult_confirmation_pair",
+      sql`(${table.adultConfirmedBy} IS NULL) = (${table.adultConfirmedAt} IS NULL) AND (${table.adultConfirmedBy} IS NULL OR length(${table.adultConfirmedBy}) > 0)`
+    ),
+    check(
+      "visit_photos_health_confirmation_pair",
+      sql`(${table.healthConfirmedBy} IS NULL) = (${table.healthConfirmedAt} IS NULL) AND (${table.healthConfirmedBy} IS NULL OR length(${table.healthConfirmedBy}) > 0)`
+    ),
+    check(
+      "visit_photos_ready_confirmed",
+      sql`${table.status} IN ('czeka_na_zgode', 'wycofany', 'wygasly') OR (${table.adultConfirmedAt} IS NOT NULL AND ${table.healthConfirmedAt} IS NOT NULL)`
+    ),
+    check(
+      "visit_photos_caption_source_valid",
+      sql`${table.captionSource} IS NULL OR ${table.captionSource} IN (${visitPhotoList(VISIT_PHOTO_CAPTION_SOURCES)})`
+    ),
+    check(
+      "visit_photos_caption_pair",
+      sql`(${table.caption} IS NULL) = (${table.captionSource} IS NULL) AND (${table.caption} IS NULL OR length(${table.caption}) BETWEEN 1 AND ${sql.raw(String(VISIT_PHOTO_CAPTION_MAX))})`
+    ),
+    check("visit_photos_shared_status", sql`${table.status} <> 'udostepniony' OR ${table.sharedAt} IS NOT NULL`),
+    // Zdjęcie zawsze wskazuje osobę: wizytę albo kartę (rola aplikacji nie ma UPDATE tych kolumn).
+    check("visit_photos_subject_present", sql`${table.appointmentId} IS NOT NULL OR ${table.clientId} IS NOT NULL`),
+  ]
+);
+
 // Gallery photos - before/after photos from treatments
 export const galleryPhotos = pgTable(
   "gallery_photos",
@@ -787,11 +867,21 @@ export const galleryPhotos = pgTable(
     duration: integer("duration"), // in minutes
     showProductsToClients: boolean("show_products_to_clients").default(true).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    // Zdjęcie wizyty, z którego powstał wpis galerii (migracja 0036). Wpis z powiązaniem jest
+    // ukryty w galerii publicznej, dopóki zgoda na galerię go nie odsłoni.
+    visitPhotoId: uuid("visit_photo_id"),
   },
   (table) => [
     index("gallery_photos_salon_id_idx").on(table.salonId),
     index("gallery_photos_employee_id_idx").on(table.employeeId),
     index("gallery_photos_service_id_idx").on(table.serviceId),
+    // Złożony klucz obcy: zdjęcie wizyty innego salonu → 23503; usunięcie zdjęcia wizyty usuwa wpis.
+    foreignKey({
+      name: "gallery_photos_visit_photo_salon_fk",
+      columns: [table.visitPhotoId, table.salonId],
+      foreignColumns: [visitPhotos.id, visitPhotos.salonId],
+    }).onDelete("cascade"),
+    uniqueIndex("gallery_photos_visit_photo_uq").on(table.visitPhotoId),
   ]
 );
 

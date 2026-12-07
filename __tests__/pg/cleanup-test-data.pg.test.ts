@@ -364,6 +364,12 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   const [photo] = await db.insert(schema.galleryPhotos).values({ salonId, employeeId: staffEmp!.id, serviceId: service!.id }).returning();
   const [album] = await db.insert(schema.albums).values({ salonId, name: "IT" }).returning();
   await db.insert(schema.photoAlbums).values({ photoId: photo!.id, albumId: album!.id });
+  // Zdjęcie wizyty (0036) z wpisem galerii, który na nie wskazuje (złożony klucz obcy z salonem).
+  const [visitPhoto] = await db
+    .insert(schema.visitPhotos)
+    .values({ salonId, clientId: client!.id, employeeId: staffEmp!.id, objectName: `${salonId}/${randomUUID()}.jpg`, contentHash: "0".repeat(64) })
+    .returning();
+  await db.insert(schema.galleryPhotos).values({ salonId, visitPhotoId: visitPhoto!.id });
   await db.insert(schema.scheduledPosts).values({ salonId, platform: "instagram", postType: "post", content: "IT", scheduledAt: new Date(Date.UTC(2099, 0, 1)) });
   await db.insert(schema.favoriteSalons).values({ clientUserId: portalUserId, salonId });
   return salonId;
