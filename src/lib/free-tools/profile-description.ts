@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import { wrapUntrustedData } from "@/lib/ai/untrusted-data";
+import { readBodyBytesWithLimit } from "@/lib/request-body";
 
 /** Najdłuższe ciało żądania (bajty UTF-8): pola razem z zapasem na JSON. */
 export const PROFILE_DESCRIPTION_MAX_BODY_BYTES = 2048;
@@ -100,35 +101,13 @@ export function isHoneypotFilled(request: ProfileDescriptionRequest): boolean {
 }
 
 /**
- * Ciało żądania jako tekst, najwyżej `maxBytes` bajtów. Dłuższe ciało → `null`
- * bez czytania reszty: najpierw nagłówek `Content-Length`, potem liczenie
- * bajtów strumienia (nagłówek może kłamać albo go nie być).
+ * Ciało żądania jako tekst UTF-8, najwyżej `maxBytes` bajtów; dłuższe ciało → `null`.
+ * Odczyt z limitem (nagłówek i licznik strumienia): `readBodyBytesWithLimit`
+ * w lib/request-body.ts.
  */
 export async function readBodyWithLimit(request: Request, maxBytes: number): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) return null;
-  if (!request.body) return "";
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
+  const bytes = await readBodyBytesWithLimit(request, maxBytes);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
 /** Znacznik bloku danych wpisanych przez osobę bez konta. */

@@ -1,4 +1,5 @@
 import { gcsPublicTarget } from "./src/lib/gcs-config";
+import { PROXY_CLIENT_MAX_BODY_BYTES } from "./src/lib/visit-photos/upload-limits";
 import type { NextConfig } from "next";
 
 /**
@@ -38,6 +39,14 @@ const nextConfig: NextConfig = {
   // cannot include native binaries, causing image generation/enhancement to
   // silently fail in production.
   serverExternalPackages: ["sharp"],
+
+  experimental: {
+    // Proxy (src/proxy.ts) buforuje ciało żądań /api/* najwyżej do tego limitu,
+    // a nadmiar ucina po cichu. Limit musi być wyższy niż limit wgrania zdjęcia
+    // wizyty, żeby za duże ciało dawało w trasie 413, a nie 400 (W1, rec. #785).
+    // Strażnik: __tests__/lib/visit-photo-upload-limits.test.ts.
+    proxyClientMaxBodySize: PROXY_CLIENT_MAX_BODY_BYTES,
+  },
 
   // Image optimization configuration
   images: {

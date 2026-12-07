@@ -40,6 +40,7 @@ import sharp from "sharp";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { appointments, clients, employees, galleryPhotos, services, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { deleteFile, resolveStorageDriver } from "@/lib/storage";
@@ -58,6 +59,8 @@ export type VisitPhotoErrorCode =
   | "DISABLED"
   | "DEMO_SALON"
   | "INVALID_IMAGE"
+  | "IMAGE_TOO_LARGE"
+  | "BUSY"
   | "SUBJECT_REQUIRED"
   | "FOREIGN_REFERENCE"
   | "PUBLIC_COPY_UNRECOGNIZED";
@@ -77,6 +80,100 @@ const TYPE_BY_FORMAT: Record<string, PrivateImageType> = {
   webp: "image/webp",
 };
 
+/**
+ * Górna granica liczby pikseli przy dekodowaniu (warunek Ethana A4-1, rec. #775).
+ * Plik 10 MB (np. PNG w jednym kolorze) może opisywać obraz 16k × 16k, którego
+ * zdekodowanie zajmuje ponad 1 GB pamięci na jedno żądanie. 40 Mpx z zapasem
+ * mieści zdjęcia z telefonów (48 Mpx z binningiem daje 12 Mpx); dla aparatów
+ * 48 Mpx bez binningu stałą trzeba podnieść świadomie.
+ */
+export const VISIT_PHOTO_MAX_INPUT_PIXELS = 40_000_000;
+
+/**
+ * Budżet bajtów zdekodowanego obrazu: szerokość × wysokość × kanały × bajty
+ * na próbkę, z nagłówka, przed dekodowaniem (warunek E785-1b, rec. #785).
+ * Sam limit pikseli nie wystarcza: PNG 16-bit RGBA 40 Mpx to 320 MB bufora
+ * pikseli z pliku 3 MB. 160 MB = 40 Mpx × RGBA 8-bit, więc każde zdjęcie
+ * z telefonu (8-bit) w limicie pikseli mieści się też w budżecie.
+ */
+export const VISIT_PHOTO_MAX_DECODED_BYTES = 160_000_000;
+
+/** Bajty na próbkę dla formatu pikseli libvips (`metadata().depth`); inny → odmowa. */
+const BYTES_PER_SAMPLE: Record<string, number> = {
+  uchar: 1,
+  char: 1,
+  ushort: 2,
+  short: 2,
+  uint: 4,
+  int: 4,
+  float: 4,
+  double: 8,
+};
+
+/**
+ * Ile zdjęć instancja przetwarza naraz i ile czeka w kolejce (E785-1a, rec. #785).
+ * Instancja Cloud Run ma 1 GiB i 1 vCPU (infra/gcp/run-deploy.sh): jedno
+ * przetworzenie w budżecie bajtów to do ~350 MB szczytu, dwa naraz ~720 MB plus
+ * serwer Next i bufory ciał w kolejce — OOM zabiłby żądania wszystkich salonów
+ * na instancji. Na 1 vCPU drugie przetworzenie nie daje przepustowości, tylko
+ * podwaja pamięć. Podniesienie tej stałej wymaga świadomej zmiany `--memory`.
+ * Nadmiar kolejki → BUSY (trasa: 503).
+ */
+export const VISIT_PHOTO_MAX_CONCURRENT = 1;
+export const VISIT_PHOTO_MAX_QUEUED = 4;
+
+/**
+ * Limity czasu (E785-2, rec. #785): przetworzenie w sharp (przekroczenie →
+ * INVALID_IMAGE, slot wolny) i oczekiwanie w kolejce (przekroczenie → BUSY).
+ * Bez nich zawieszone dekodowanie trzyma jedyny slot i blokuje wszystkie
+ * wgrania na instancji.
+ */
+export const VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS = 20;
+export const VISIT_PHOTO_QUEUE_WAIT_MS = 20_000;
+
+let activeImageJobs = 0;
+const waitingImageJobs: Array<() => void> = [];
+
+/**
+ * Czeka na slot przekazany przez kończące się zadanie. Po `VISIT_PHOTO_QUEUE_WAIT_MS`
+ * czekający wypada z kolejki z BUSY. Przekazanie i limit czasu wykluczają się
+ * (jeden wątek JS: albo `waiter` został już zdjęty z kolejki i wywołany, albo
+ * timer usuwa go z kolejki, zanim ktoś go wywoła).
+ */
+function waitForImageSlot(): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const waiter = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      const index = waitingImageJobs.indexOf(waiter);
+      if (index !== -1) waitingImageJobs.splice(index, 1);
+      reject(new VisitPhotoError("BUSY"));
+    }, VISIT_PHOTO_QUEUE_WAIT_MS);
+    waitingImageJobs.push(waiter);
+  });
+}
+
+/** Uruchamia przetworzenie obrazu w limicie jednoczesnych zadań instancji. */
+async function withImageSlot<T>(job: () => Promise<T>): Promise<T> {
+  if (activeImageJobs >= VISIT_PHOTO_MAX_CONCURRENT) {
+    if (waitingImageJobs.length >= VISIT_PHOTO_MAX_QUEUED) throw new VisitPhotoError("BUSY");
+    // Slot przechodzi wprost od kończącego zadania (licznik bez zmian); BUSY po limicie czasu.
+    await waitForImageSlot();
+  } else {
+    activeImageJobs += 1;
+  }
+  try {
+    return await job();
+  } finally {
+    // Slot przechodzi wprost na następnego czekającego (licznik się nie zmienia).
+    const next = waitingImageJobs.shift();
+    if (next) next();
+    else activeImageJobs -= 1;
+  }
+}
+
 export interface StrippedImage {
   data: Buffer;
   contentType: PrivateImageType;
@@ -89,28 +186,65 @@ export interface StrippedImage {
  * nanosi orientację z EXIF na piksele, zanim EXIF zniknie — zdjęcie z telefonu
  * nie obraca się po usunięciu metadanych. Typ wynika z bajtów, nie z nagłówka
  * żądania; inny format niż JPEG, PNG, WebP → INVALID_IMAGE.
+ *
+ * Obraz ponad `VISIT_PHOTO_MAX_INPUT_PIXELS` albo ponad budżet bajtów
+ * `VISIT_PHOTO_MAX_DECODED_BYTES` → IMAGE_TOO_LARGE przed dekodowaniem pikseli:
+ * nagłówek czyta `metadata()`, a `limitInputPixels` w obu wywołaniach sharp
+ * jest drugą zaporą. Przetworzenie ponad `VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS`
+ * → INVALID_IMAGE. Kolory trafiają do sRGB (`toColourspace`), bo profil
+ * ICC znika — zdjęcie z iPhone'a (Display P3) bez konwersji wyglądałoby na sprane.
+ * Dekodowanie działa w limicie jednoczesnych zadań instancji (`BUSY` przy nadmiarze).
  */
 export async function stripImageMetadata(input: Buffer): Promise<StrippedImage> {
   if (input.length === 0 || input.length > PRIVATE_MAX_BYTES) {
     throw new VisitPhotoError("INVALID_IMAGE");
   }
-  let format: string | undefined;
+  return withImageSlot(() => reencodeWithoutMetadata(input));
+}
+
+async function reencodeWithoutMetadata(input: Buffer): Promise<StrippedImage> {
+  const limits = { limitInputPixels: VISIT_PHOTO_MAX_INPUT_PIXELS };
+  let header: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
   try {
-    format = (await sharp(input).metadata()).format;
-  } catch {
+    header = await sharp(input, limits).metadata();
+  } catch (error) {
+    // `limitInputPixels` odrzuca ogromny obraz już przy nagłówku („exceeds pixel limit”).
+    // Inny tekst błędu (np. po zmianie wersji sharp) kończy się bezpiecznym INVALID_IMAGE.
+    if (error instanceof Error && /pixel limit/i.test(error.message)) throw new VisitPhotoError("IMAGE_TOO_LARGE");
     throw new VisitPhotoError("INVALID_IMAGE");
   }
-  const contentType = format ? TYPE_BY_FORMAT[format] : undefined;
+  const contentType = header.format ? TYPE_BY_FORMAT[header.format] : undefined;
   if (!contentType) throw new VisitPhotoError("INVALID_IMAGE");
+  if (!header.width || !header.height || !header.channels || !header.depth) {
+    throw new VisitPhotoError("INVALID_IMAGE");
+  }
+  const bytesPerSample = BYTES_PER_SAMPLE[header.depth];
+  if (!bytesPerSample) throw new VisitPhotoError("INVALID_IMAGE");
+  const pixels = header.width * header.height;
+  if (
+    pixels > VISIT_PHOTO_MAX_INPUT_PIXELS ||
+    pixels * header.channels * bytesPerSample > VISIT_PHOTO_MAX_DECODED_BYTES
+  ) {
+    throw new VisitPhotoError("IMAGE_TOO_LARGE");
+  }
 
-  const pipeline = sharp(input).rotate();
+  const pipeline = sharp(input, limits)
+    .timeout({ seconds: VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS })
+    .rotate()
+    .toColourspace("srgb");
   const encoded =
     contentType === "image/jpeg"
       ? pipeline.jpeg({ quality: 90 })
       : contentType === "image/png"
         ? pipeline.png()
         : pipeline.webp({ quality: 90 });
-  const data = await encoded.toBuffer();
+  let data: Buffer;
+  try {
+    data = await encoded.toBuffer();
+  } catch {
+    // Uszkodzone piksele za poprawnym nagłówkiem, przekroczony limit pikseli albo czasu.
+    throw new VisitPhotoError("INVALID_IMAGE");
+  }
   if (data.length > PRIVATE_MAX_BYTES) throw new VisitPhotoError("INVALID_IMAGE");
   return { data, contentType };
 }
@@ -144,6 +278,8 @@ export interface CreateVisitPhotoInput {
   serviceId?: string | null;
   /** Bajty z żądania — przed zapisem tracą metadane. */
   data: Buffer;
+  /** Dodatkowy powód w śladzie zapisu (np. potwierdzone deklaracje personelu). */
+  auditReason?: string;
 }
 
 /** Czy każde podane powiązanie należy do salonu (wizyta, karta, pracownik, usługa). */
@@ -189,11 +325,40 @@ async function referencesBelongToSalon(tx: DbTx, salonId: string, input: CreateV
   return results.every((rows) => rows.length === 1);
 }
 
+/** Status wizyty, przy którym wolno przypiąć do niej zdjęcie pracy (A4a). */
+const COMPLETED_APPOINTMENT_STATUS = "completed";
+
+/**
+ * Czy wizyta nadal ma tę samą kartę i jest zakończona — w transakcji zapisu,
+ * z blokadą FOR SHARE wiersza wizyty do końca INSERT (warunek W2, rec. #785).
+ * Między wczesnym sprawdzeniem a zapisem mija przetwarzanie obrazu (z kolejką
+ * nawet kilka sekund); właściciel albo recepcja mogą w tym czasie zmienić
+ * klientkę wizyty. Bez tego zdjęcie klientki A trafiłoby na kartę klientki B,
+ * a od A4b to B decydowałaby o publikacji cudzego wizerunku.
+ */
+async function appointmentStillMatches(
+  tx: DbTx,
+  salonId: string,
+  appointmentId: string,
+  clientId: string | null
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ clientId: appointments.clientId, status: appointments.status })
+    .from(appointments)
+    .where(and(eq(appointments.id, appointmentId), eq(appointments.salonId, salonId)))
+    .limit(1)
+    .for("share");
+  return !!row && row.clientId === clientId && row.status === COMPLETED_APPOINTMENT_STATUS;
+}
+
 /**
  * Zapis zdjęcia: metadane precz → obiekt w prywatnym zasobniku → wiersz.
  * Gdy zapis wiersza się nie uda, obiekt jest usuwany (bez osieroconego
- * wizerunku). UI dodawania zdjęć przychodzi w A4; do tego czasu funkcję
- * wołają wyłącznie testy.
+ * wizerunku); błąd tego sprzątania trafia do logu i nie zasłania pierwotnego
+ * błędu zapisu (uwaga U1, rec. #775). Zdjęcie przy wizycie: w transakcji INSERT
+ * wizyta musi nadal mieć podaną kartę i być zakończona (`appointmentStillMatches`),
+ * inaczej FOREIGN_REFERENCE i obiekt jest sprzątany. Woła ją trasa
+ * `POST /api/appointments/[id]/visit-photos` (panel wizyty, A4a).
  */
 export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<VisitPhoto> {
   const { salonId } = input;
@@ -214,6 +379,12 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
   let row: VisitPhoto | undefined;
   try {
     row = await repo.raw(async (tx) => {
+      if (
+        input.appointmentId &&
+        !(await appointmentStillMatches(tx, salonId, input.appointmentId, input.clientId ?? null))
+      ) {
+        throw new VisitPhotoError("FOREIGN_REFERENCE");
+      }
       const [inserted] = await tx
         .insert(visitPhotos)
         .values({
@@ -229,15 +400,33 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
       return inserted;
     });
   } catch (error) {
-    await deletePrivate(salonId, objectName);
+    await cleanUpOrphanObject(salonId, objectName);
     throw error;
   }
   if (!row) {
-    await deletePrivate(salonId, objectName);
+    await cleanUpOrphanObject(salonId, objectName);
     throw new Error("visit photo: insert returned no row");
   }
-  auditVisitPhoto("visit_photo.created", { salonId, photoId: row.id, actorUserId: input.actorUserId });
+  auditVisitPhoto("visit_photo.created", {
+    salonId,
+    photoId: row.id,
+    actorUserId: input.actorUserId,
+    ...(input.auditReason ? { reason: input.auditReason } : {}),
+  });
   return row;
+}
+
+/**
+ * Usuwa obiekt, dla którego nie powstał wiersz. Błąd usunięcia trafia do logu
+ * (tylko id salonu), a wołający rzuca pierwotny błąd. Obiekt bez wiersza znika
+ * najpóźniej z cyklem życia zasobnika (30 dni).
+ */
+async function cleanUpOrphanObject(salonId: string, objectName: string): Promise<void> {
+  try {
+    await deletePrivate(salonId, objectName);
+  } catch (cleanupError) {
+    logger.error("[VisitPhotos] orphan object cleanup failed", { salonId, ...toErrorIdentity(cleanupError) });
+  }
 }
 
 /** Wiersz zdjęcia w salonie z sesji albo null (obcy salon i brak = to samo). */
