@@ -40,6 +40,7 @@ import sharp from "sharp";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
 import { appointments, clients, employees, galleryPhotos, services, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { deleteFile, resolveStorageDriver } from "@/lib/storage";
@@ -58,6 +59,7 @@ export type VisitPhotoErrorCode =
   | "DISABLED"
   | "DEMO_SALON"
   | "INVALID_IMAGE"
+  | "BUSY"
   | "SUBJECT_REQUIRED"
   | "FOREIGN_REFERENCE"
   | "PUBLIC_COPY_UNRECOGNIZED";
@@ -77,6 +79,44 @@ const TYPE_BY_FORMAT: Record<string, PrivateImageType> = {
   webp: "image/webp",
 };
 
+/**
+ * Górna granica liczby pikseli przy dekodowaniu (warunek Ethana A4-1, rec. #775).
+ * Plik 10 MB (np. PNG w jednym kolorze) może opisywać obraz 16k × 16k, którego
+ * zdekodowanie zajmuje ponad 1 GB pamięci na jedno żądanie. 40 Mpx z zapasem
+ * mieści zdjęcia z telefonów (48 Mpx z binningiem daje 12 Mpx); dla aparatów
+ * 48 Mpx bez binningu stałą trzeba podnieść świadomie.
+ */
+export const VISIT_PHOTO_MAX_INPUT_PIXELS = 40_000_000;
+
+/**
+ * Ile zdjęć instancja przetwarza naraz i ile czeka w kolejce. Dekodowanie
+ * zdjęcia 40 Mpx to kilkaset MB pamięci; bez limitu kilka równoległych wgrań
+ * zabiłoby instancję (OOM) u wszystkich salonów. Nadmiar → BUSY (trasa: 503).
+ */
+export const VISIT_PHOTO_MAX_CONCURRENT = 2;
+export const VISIT_PHOTO_MAX_QUEUED = 4;
+
+let activeImageJobs = 0;
+const waitingImageJobs: Array<() => void> = [];
+
+/** Uruchamia przetworzenie obrazu w limicie jednoczesnych zadań instancji. */
+async function withImageSlot<T>(job: () => Promise<T>): Promise<T> {
+  if (activeImageJobs >= VISIT_PHOTO_MAX_CONCURRENT) {
+    if (waitingImageJobs.length >= VISIT_PHOTO_MAX_QUEUED) throw new VisitPhotoError("BUSY");
+    await new Promise<void>((resolve) => waitingImageJobs.push(resolve));
+  } else {
+    activeImageJobs += 1;
+  }
+  try {
+    return await job();
+  } finally {
+    // Slot przechodzi wprost na następnego czekającego (licznik się nie zmienia).
+    const next = waitingImageJobs.shift();
+    if (next) next();
+    else activeImageJobs -= 1;
+  }
+}
+
 export interface StrippedImage {
   data: Buffer;
   contentType: PrivateImageType;
@@ -89,28 +129,48 @@ export interface StrippedImage {
  * nanosi orientację z EXIF na piksele, zanim EXIF zniknie — zdjęcie z telefonu
  * nie obraca się po usunięciu metadanych. Typ wynika z bajtów, nie z nagłówka
  * żądania; inny format niż JPEG, PNG, WebP → INVALID_IMAGE.
+ *
+ * Obraz ponad `VISIT_PHOTO_MAX_INPUT_PIXELS` → INVALID_IMAGE przed dekodowaniem
+ * pikseli: nagłówek czyta `metadata()`, a `limitInputPixels` w obu wywołaniach
+ * sharp jest drugą zaporą. Kolory trafiają do sRGB (`toColourspace`), bo profil
+ * ICC znika — zdjęcie z iPhone'a (Display P3) bez konwersji wyglądałoby na sprane.
+ * Dekodowanie działa w limicie jednoczesnych zadań instancji (`BUSY` przy nadmiarze).
  */
 export async function stripImageMetadata(input: Buffer): Promise<StrippedImage> {
   if (input.length === 0 || input.length > PRIVATE_MAX_BYTES) {
     throw new VisitPhotoError("INVALID_IMAGE");
   }
-  let format: string | undefined;
+  return withImageSlot(() => reencodeWithoutMetadata(input));
+}
+
+async function reencodeWithoutMetadata(input: Buffer): Promise<StrippedImage> {
+  const limits = { limitInputPixels: VISIT_PHOTO_MAX_INPUT_PIXELS };
+  let header: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
   try {
-    format = (await sharp(input).metadata()).format;
+    header = await sharp(input, limits).metadata();
   } catch {
     throw new VisitPhotoError("INVALID_IMAGE");
   }
-  const contentType = format ? TYPE_BY_FORMAT[format] : undefined;
+  const contentType = header.format ? TYPE_BY_FORMAT[header.format] : undefined;
   if (!contentType) throw new VisitPhotoError("INVALID_IMAGE");
+  if (!header.width || !header.height || header.width * header.height > VISIT_PHOTO_MAX_INPUT_PIXELS) {
+    throw new VisitPhotoError("INVALID_IMAGE");
+  }
 
-  const pipeline = sharp(input).rotate();
+  const pipeline = sharp(input, limits).rotate().toColourspace("srgb");
   const encoded =
     contentType === "image/jpeg"
       ? pipeline.jpeg({ quality: 90 })
       : contentType === "image/png"
         ? pipeline.png()
         : pipeline.webp({ quality: 90 });
-  const data = await encoded.toBuffer();
+  let data: Buffer;
+  try {
+    data = await encoded.toBuffer();
+  } catch {
+    // Uszkodzone piksele za poprawnym nagłówkiem albo przekroczony limit pikseli.
+    throw new VisitPhotoError("INVALID_IMAGE");
+  }
   if (data.length > PRIVATE_MAX_BYTES) throw new VisitPhotoError("INVALID_IMAGE");
   return { data, contentType };
 }
@@ -144,6 +204,8 @@ export interface CreateVisitPhotoInput {
   serviceId?: string | null;
   /** Bajty z żądania — przed zapisem tracą metadane. */
   data: Buffer;
+  /** Dodatkowy powód w śladzie zapisu (np. potwierdzone deklaracje personelu). */
+  auditReason?: string;
 }
 
 /** Czy każde podane powiązanie należy do salonu (wizyta, karta, pracownik, usługa). */
@@ -192,8 +254,9 @@ async function referencesBelongToSalon(tx: DbTx, salonId: string, input: CreateV
 /**
  * Zapis zdjęcia: metadane precz → obiekt w prywatnym zasobniku → wiersz.
  * Gdy zapis wiersza się nie uda, obiekt jest usuwany (bez osieroconego
- * wizerunku). UI dodawania zdjęć przychodzi w A4; do tego czasu funkcję
- * wołają wyłącznie testy.
+ * wizerunku); błąd tego sprzątania trafia do logu i nie zasłania pierwotnego
+ * błędu zapisu (uwaga U1, rec. #775). Woła ją trasa
+ * `POST /api/appointments/[id]/visit-photos` (panel wizyty, A4a).
  */
 export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<VisitPhoto> {
   const { salonId } = input;
@@ -229,15 +292,33 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
       return inserted;
     });
   } catch (error) {
-    await deletePrivate(salonId, objectName);
+    await cleanUpOrphanObject(salonId, objectName);
     throw error;
   }
   if (!row) {
-    await deletePrivate(salonId, objectName);
+    await cleanUpOrphanObject(salonId, objectName);
     throw new Error("visit photo: insert returned no row");
   }
-  auditVisitPhoto("visit_photo.created", { salonId, photoId: row.id, actorUserId: input.actorUserId });
+  auditVisitPhoto("visit_photo.created", {
+    salonId,
+    photoId: row.id,
+    actorUserId: input.actorUserId,
+    ...(input.auditReason ? { reason: input.auditReason } : {}),
+  });
   return row;
+}
+
+/**
+ * Usuwa obiekt, dla którego nie powstał wiersz. Błąd usunięcia trafia do logu
+ * (tylko id salonu), a wołający rzuca pierwotny błąd. Obiekt bez wiersza znika
+ * najpóźniej z cyklem życia zasobnika (30 dni).
+ */
+async function cleanUpOrphanObject(salonId: string, objectName: string): Promise<void> {
+  try {
+    await deletePrivate(salonId, objectName);
+  } catch (cleanupError) {
+    logger.error("[VisitPhotos] orphan object cleanup failed", { salonId, ...toErrorIdentity(cleanupError) });
+  }
 }
 
 /** Wiersz zdjęcia w salonie z sesji albo null (obcy salon i brak = to samo). */

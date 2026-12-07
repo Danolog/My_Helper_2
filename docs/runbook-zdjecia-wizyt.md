@@ -208,6 +208,33 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 - **Sprzątanie po E2E** (`tests/e2e-cleanup.ts`) usuwa zdjęcia wizyt testowych
   razem z plikami w `.data/private`. Przy `STORAGE_DRIVER=gcs` odmawia.
 
+## Panel: „Zdjęcie pracy” (A4a)
+
+Kod: `src/app/api/appointments/[id]/visit-photos/route.ts` (lista i wgranie),
+`src/components/appointments/detail/visit-photo-card.tsx` (karta w szczegółach
+wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A4b.
+
+- **Kiedy.** Tylko przy wizycie zakończonej i z kartą klientki (bez karty nie ma
+  kogo zapytać o zgodę). Inaczej 409. Flaga wyłączona: trasa daje 404, a karta
+  w panelu się nie pokazuje.
+- **Kto.** Właściciel i recepcja przy każdej wizycie salonu, pracownik przy swojej.
+  Usuwa tylko właściciel (istniejące `DELETE /api/visit-photos/[id]`).
+- **Oświadczenia personelu.** Przed wgraniem personel zaznacza dwa pola:
+  „Klientka wie o zdjęciu i zgodziła się na jego zrobienie” (podstawa, A2-3)
+  i „Zdjęcie nie pokazuje stanu zdrowia” (R2). Serwer odrzuca wgranie bez obu (400).
+  Potwierdzenie zostaje w śladzie zapisu (`reason: staff_declarations_confirmed`);
+  osobnej kolumny nie ma (bez migracji). Treść pól do potwierdzenia z opinią
+  prawnika w punkcie A2-3.
+- **Powiązania z wiersza wizyty.** Karta, pracownik i usługa zdjęcia pochodzą
+  z wizyty w bazie, nie z żądania, więc para wizyta–karta jest zawsze spójna.
+- **Limity.** Plik do 10 MB (nagłówek żądania i część pliku), JPEG, PNG albo WebP
+  z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
+  instancję. Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
+- **HEIC z iPhone'a.** Pole pliku przyjmuje tylko JPEG, PNG i WebP (iPhone przy
+  wyborze z galerii zapisuje wtedy JPEG). Plik `.heic`/`.heif` przeglądarka
+  odrzuca z komunikatem, a serwer i tak daje `INVALID_IMAGE` z tym samym wyjaśnieniem.
+- **Tryb tylko do odczytu.** Wgranie odrzucone (403); usuwanie działa jak dotąd.
+
 ## Lista kontrolna przed włączeniem VISIT_PHOTOS_ENABLED
 
 Flagę włączamy dopiero, gdy każdy punkt jest spełniony. Punkty z kodu
@@ -369,6 +396,14 @@ Do zrobienia przed włączeniem:
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).
+- [x] **A4-1, limit pikseli i obciążenia (Ethan, rec. #775; zrobione w A4a).**
+      Oba wywołania `sharp` w `stripImageMetadata` mają `limitInputPixels`
+      (`VISIT_PHOTO_MAX_INPUT_PIXELS` = 40 Mpx), a obraz ponad limit daje
+      `INVALID_IMAGE` przed dekodowaniem pikseli (test: PNG 68 B o wymiarach
+      10000 × 10000, bez `uploadPrivate`). Instancja przetwarza najwyżej
+      2 zdjęcia naraz, 4 czekają, kolejne dostają 503 (`BUSY`). Trasa zapisu ma
+      limit 30 wgrań na godzinę na salon. Aparat 48 Mpx bez binningu wymaga
+      świadomego podniesienia stałej.
 - [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
       ustawione, anonimowy odczyt daje 403.
 

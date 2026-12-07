@@ -27,6 +27,8 @@ import type {
 } from "@/components/appointments/detail";
 // Wprost z pliku, nie z indeksu: przycisk ma własną logikę widoczności (rola, status, dzień wizyty).
 import { NoShowButton } from "@/components/appointments/detail/no-show-button";
+// Wprost z pliku: karta sama się ukrywa (flaga zdjęć wizyt, status wizyty).
+import { VisitPhotoCard } from "@/components/appointments/detail/visit-photo-card";
 import { SendSmsFromPhoneCard } from "@/components/appointments/send-sms-from-phone";
 import { VisitLinksRevoke } from "@/components/appointments/visit-links-revoke";
 import { useModuleEnabled } from "@/components/dashboard/modules-provider";
@@ -314,6 +316,8 @@ export default function AppointmentDetailPage() {
       />
 
       {treatment && <AppointmentTreatment treatment={treatment} />}
+
+      <VisitPhotoCard appointment={appointment} />
 
       {commission && <AppointmentCommission commission={commission} />}
 

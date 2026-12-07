@@ -17,6 +17,7 @@
  *   brak zdjęcia → false.
  */
 import { createHash } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -84,6 +85,8 @@ import {
   deleteVisitPhoto,
   deleteVisitPhotosOfClient,
   stripImageMetadata,
+  VISIT_PHOTO_MAX_CONCURRENT,
+  VISIT_PHOTO_MAX_QUEUED,
   VisitPhotoError,
 } from "@/lib/visit-photos/repository";
 
@@ -374,5 +377,105 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
     m.queues.select.push([]);
     await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(false);
     expect(m.ops).toEqual(["select"]);
+  });
+});
+
+/** PNG z samym nagłówkiem o podanych wymiarach (68 bajtów): dekodowanie opisałoby ogromny obraz. */
+function pngHeaderOnly(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body) >>> 0);
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // głębia bitowa
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.alloc(10))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+describe("limity przetwarzania obrazu (A4-1, rec. #775)", () => {
+  it("mały plik PNG o wymiarach 10000 × 10000 (100 Mpx) → INVALID_IMAGE bez zapisu do zasobnika", async () => {
+    const input = pngHeaderOnly(10_000, 10_000);
+    expect(input.length).toBeLessThan(100);
+    await expect(stripImageMetadata(input).catch(errorCode)).resolves.toBe("INVALID_IMAGE");
+
+    m.queues.select.push([{ id: CLIENT }]);
+    await expect(
+      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input }).catch(errorCode)
+    ).resolves.toBe("INVALID_IMAGE");
+    expect(m.uploadPrivate).not.toHaveBeenCalled();
+  });
+
+  it("poprawny nagłówek bez poprawnych pikseli → INVALID_IMAGE (nie błąd 500)", async () => {
+    await expect(stripImageMetadata(pngHeaderOnly(100, 100)).catch(errorCode)).resolves.toBe("INVALID_IMAGE");
+  });
+
+  it(`ponad ${VISIT_PHOTO_MAX_CONCURRENT} przetworzenia naraz i ${VISIT_PHOTO_MAX_QUEUED} w kolejce → BUSY, reszta przechodzi`, async () => {
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#336699" } }).png().toBuffer();
+    const total = VISIT_PHOTO_MAX_CONCURRENT + VISIT_PHOTO_MAX_QUEUED + 1;
+    const results = await Promise.all(
+      Array.from({ length: total }, () => stripImageMetadata(png).then(() => "ok", errorCode))
+    );
+    expect(results.filter((r) => r === "ok")).toHaveLength(total - 1);
+    expect(results.at(-1)).toBe("BUSY");
+    // Po zakończeniu kolejki sloty są wolne.
+    await expect(stripImageMetadata(png).then(() => "ok")).resolves.toBe("ok");
+  });
+
+  it("wynik w sRGB bez profilu ICC", async () => {
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#336699" } })
+      .png()
+      .withIccProfile("p3")
+      .toBuffer();
+    const { data } = await stripImageMetadata(png);
+    const meta = await sharp(data).metadata();
+    expect(meta.space).toBe("srgb");
+    expect(meta.icc).toBeUndefined();
+  });
+});
+
+describe("createVisitPhoto — sprzątanie po błędzie zapisu (U1, rec. #775)", () => {
+  it("błąd usunięcia obiektu nie zasłania pierwotnego błędu; trafia do logu bez nazwy obiektu", async () => {
+    m.queues.select.push([{ id: CLIENT }]);
+    m.queues.insert.push(new Error("db down"));
+    m.deletePrivate.mockRejectedValueOnce(new Error("gcs down"));
+    await expect(
+      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: await jpegWithGps() })
+    ).rejects.toThrow("db down");
+    expect(m.logger.error).toHaveBeenCalledWith(
+      "[VisitPhotos] orphan object cleanup failed",
+      expect.objectContaining({ salonId: SALON })
+    );
+    const logged = JSON.stringify(m.logger.error.mock.calls);
+    expect(logged).not.toContain(String(m.uploadPrivate.mock.calls[0]![1]));
+  });
+
+  it("powód w śladzie zapisu (deklaracje personelu)", async () => {
+    m.queues.select.push([{ id: CLIENT }]);
+    m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
+    await createVisitPhoto({
+      salonId: SALON,
+      actorUserId: "user-1",
+      clientId: CLIENT,
+      data: await jpegWithGps(),
+      auditReason: "staff_declarations_confirmed",
+    });
+    expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
+      event: "visit_photo.created",
+      salonId: SALON,
+      photoId: PHOTO,
+      actorUserId: "user-1",
+      reason: "staff_declarations_confirmed",
+    });
   });
 });
