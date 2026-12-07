@@ -8,8 +8,11 @@ import { ModeToggle } from "./ui/mode-toggle";
 
 export function SiteHeader() {
   // Flagę czyta serwer i podaje w propie: menu to komponenty kliencne. Strony
-  // nie są przez to dynamiczne — na stronie statycznej link ma stan flagi
-  // z chwili buildu, a zmiana flagi i tak wymaga nowego wdrożenia.
+  // nie są przez to dynamiczne. Strony dynamiczne (`/`, `/pricing`,
+  // `/narzedzia`) mają link według bieżącej wartości w usłudze, a statyczne
+  // (prawne, `not-found`) według wartości z chwili budowy obrazu (build-arg
+  // FREE_TOOLS w deploy-cloud-run.yml). Zmiana flagi = zmienna repo i nowe
+  // wdrożenie, wtedy oba rodzaje stron mają ten sam stan.
   const freeToolsOn = isFreeToolsOn();
 
   return (

@@ -11,8 +11,8 @@ export function SiteFooter() {
   // i strony dla klientów — obie przekierowują na stronę główną.
   const catalogOpen = !isModuleFrozen("salonCatalog");
   // Darmowe narzędzia za flagą `FREE_TOOLS`: bez niej strony dają 404.
-  // Stopka na stronie statycznej ma stan flagi z chwili buildu (build jej
-  // nie zna, więc link się nie pojawi) — strony sprzedażowe są force-dynamic.
+  // Stopka na stronie statycznej ma stan flagi z chwili budowy obrazu
+  // (build-arg FREE_TOOLS), na stronach force-dynamic bieżący stan usługi.
   const freeToolsOn = isFreeToolsOn();
 
   return (
