@@ -15,7 +15,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { frozenModuleForApiPath } from "@/lib/features";
+import { MODULES, frozenModuleForApiPath } from "@/lib/features";
 
 const ROOT = process.cwd();
 const SCRIPT = readFileSync(join(ROOT, "infra/gcp/scheduler.sh"), "utf8");
@@ -97,13 +97,29 @@ describe("G-C5: scheduler.sh ↔ trasy", () => {
     for (const j of JOBS.filter((x) => x.path.startsWith("/api/notifications/"))) expect(j.state, j.name).toBe("PAUSED");
   });
 
+  /** Zadania tabeli na trasach zamrożonego modułu, które nie są PAUSED (naruszenia reguły). */
+  function frozenJobsNotPaused(): string[] {
+    return JOBS.filter((j) => frozenModuleForApiPath(j.path) !== null && j.state !== "PAUSED").map((j) => j.name);
+  }
+
   it("zadanie trasy zamrożonego modułu (hardOff w features.ts) jest PAUSED — --resume go nie wznowi", () => {
     const frozen = JOBS.filter((j) => frozenModuleForApiPath(j.path) !== null);
-    // Dziś: moduł pushNotifications (crony push-reminders i push-reminders-24h).
-    expect(frozen.map((j) => j.name).sort()).toEqual(
-      JOBS.filter((j) => /^\/api\/cron\/push-reminders(-24h)?$/.test(j.path)).map((j) => j.name).sort()
-    );
+    // Dziś żadne: pushNotifications odmrożony 07.12 (decyzja właściciela), crony push ENABLED.
+    expect(frozen.map((j) => j.name)).toEqual([]);
     for (const j of frozen) expect(j.state, `${j.name} (${frozenModuleForApiPath(j.path)})`).toBe("PAUSED");
+    expect(frozenJobsNotPaused()).toEqual([]);
+  });
+
+  it("ponowne zamrożenie pushNotifications (hardOff w rejestrze) bez PAUSED w tabeli → reguła zgłasza oba crony push", () => {
+    const entry = MODULES.find((m) => m.key === "pushNotifications") as { hardOff?: boolean | undefined };
+    const before = entry.hardOff;
+    entry.hardOff = true;
+    try {
+      expect(frozenJobsNotPaused().sort()).toEqual(["mh-push-reminders", "mh-push-reminders-24h"]);
+    } finally {
+      entry.hardOff = before;
+    }
+    expect(frozenJobsNotPaused()).toEqual([]);
   });
 
   it("strefa Europe/Warsaw i metoda GET", () => {

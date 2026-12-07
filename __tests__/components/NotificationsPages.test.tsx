@@ -1,8 +1,9 @@
 /**
- * Urodziny, „tęsknimy” i push są zamrożone (hardOff w src/lib/features.ts:
- * clientMarketing, pushNotifications). Strony powiadomień nie pokazują ich
- * sekcji i nie pytają zamrożonych tras API. Kontrola: przy module włączonym
- * w kontekście (symulacja odmrożenia) sekcje wracają.
+ * Urodziny i „tęsknimy” są zamrożone (hardOff w src/lib/features.ts:
+ * clientMarketing); push (pushNotifications) jest przełączalny i domyślnie
+ * wyłączony. Przy module wyłączonym strony powiadomień nie pokazują jego
+ * sekcji i nie pytają jego tras API. Kontrola: przy module włączonym
+ * w kontekście sekcje wracają.
  */
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";

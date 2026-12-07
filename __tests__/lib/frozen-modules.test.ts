@@ -12,7 +12,9 @@
  * - zapis `true` w ustawieniach salonu sprzed zamrożenia nic nie odmraża,
  * - każda trasa API modułu zamrożonego jest pokryta wzorcem (test chodzi po
  *   systemie plików — nowa trasa w katalogu modułu bez wzorca = czerwono),
- * - żaden wzorzec nie jest martwy ani nie łapie tras sąsiednich.
+ * - żaden wzorzec nie jest martwy ani nie łapie tras sąsiednich,
+ * - moduł odmrożony z zachowanymi wzorcami (zamknięta lista) ma trasy
+ *   działające, a przywrócenie `hardOff` znowu je wszystkie zamraża.
  */
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -62,8 +64,6 @@ const API_DIR_NAMES: Record<string, RegExp | null> = {
   invoices: /invoice/,
   clientMarketing: /birthday|we-miss-you/,
   aiNotifications: /^\/api\/ai\/notifications(\/|$)/,
-  // Cały moduł push: subskrypcje (/api/push/*) i crony przypomnień push.
-  pushNotifications: /\/push(\/|-|$)/,
   // Moduły zamrożone wcześniej (kod kasowany w B3–B5) — trasy też są
   // blokowane: płatne generowanie mowy i wideo nie może być osiągalne.
   // B3: kod głosu usunięty — tras /api/ai/voice nie ma (removed-features.test.ts).
@@ -92,6 +92,30 @@ const API_DIR_NAMES: Record<string, RegExp | null> = {
 
 const FROZEN_KEYS = MODULES.filter((m) => m.hardOff).map((m) => m.key);
 
+/**
+ * Moduły odmrożone, których wzorce tras zostają w `API_MODULE_PATTERNS`:
+ * ponowne zamrożenie to znowu tylko `hardOff` w rejestrze. Zamknięta lista —
+ * moduł trafia tu świadomie, przy zdjęciu `hardOff`.
+ * pushNotifications: odmrożony 07.12 (decyzja właściciela, test przypomnień
+ * push przed udostępnieniem aplikacji); subskrypcje (/api/push/*) i crony
+ * przypomnień push.
+ */
+const THAWED_API_DIR_NAMES: Record<string, RegExp> = {
+  pushNotifications: /\/push(\/|-|$)/,
+};
+
+/** Tymczasowe przywrócenie `hardOff` modułowi odmrożonemu; po `fn` stan wraca. */
+function withRefrozen(key: ModuleKey, fn: () => void): void {
+  const entry = MODULES.find((m) => m.key === key) as { hardOff?: boolean | undefined };
+  const before = entry.hardOff;
+  entry.hardOff = true;
+  try {
+    fn();
+  } finally {
+    entry.hardOff = before;
+  }
+}
+
 describe("rejestr modułów zamrożonych", () => {
   it("zamrożone są dokładnie te moduły", () => {
     expect([...FROZEN_KEYS].sort()).toEqual([
@@ -104,7 +128,6 @@ describe("rejestr modułów zamrożonych", () => {
       "invoices",
       "loyalty",
       "newsletters",
-      "pushNotifications",
       "reviews",
       "salonCatalog",
       "socialPosts",
@@ -144,6 +167,7 @@ describe("rejestr modułów zamrożonych", () => {
       "giftVouchers",
       "products",
       "promotions",
+      "pushNotifications",
       "reportsAdvanced",
       "waitingList",
     ]);
@@ -169,11 +193,6 @@ describe("frozenModuleForApiPath", () => {
     ["/api/salons/abc/birthday-settings", "clientMarketing"],
     ["/api/salons/abc/we-miss-you-settings", "clientMarketing"],
     ["/api/ai/notifications/personalize", "aiNotifications"],
-    ["/api/push/subscribe", "pushNotifications"],
-    ["/api/push/unsubscribe", "pushNotifications"],
-    ["/api/push/test", "pushNotifications"],
-    ["/api/cron/push-reminders", "pushNotifications"],
-    ["/api/cron/push-reminders-24h", "pushNotifications"],
     ["/api/promotions/check", "complexPromotions"],
     ["/api/promotions/check-happy-hours", "complexPromotions"],
     ["/api/promotions/check-package", "complexPromotions"],
@@ -258,6 +277,12 @@ describe("frozenModuleForApiPath", () => {
     "/api/salonsx",
     "/api/available-slots",
     "/api/favoritesx",
+    // Push odmrożony 07.12: subskrypcje i crony przypomnień działają.
+    "/api/push/subscribe",
+    "/api/push/unsubscribe",
+    "/api/push/test",
+    "/api/cron/push-reminders",
+    "/api/cron/push-reminders-24h",
     "/dashboard/invoices",
     "/api/%zz", // niepoprawne kodowanie nie może wywrócić proxy
   ])("trasa sąsiednia przechodzi: %s", (path) => {
@@ -304,7 +329,7 @@ describe("frozenModuleForPath — jedno pytanie o trasę API i stronę", () => {
     ["/%61pi/invoices", "api", "invoices"],
     ["/api%2Finvoices", "api", "invoices"],
     ["/api/x/..%2finvoices", "api", "invoices"],
-    ["/api/x/%2e%2e/push/subscribe", "api", "pushNotifications"],
+    ["/api/x/%2e%2e/favorites/salons", "api", "favoriteSalons"],
     ["/dashboard%2Finvoices", "page", "invoices"],
     // pasuje tylko postać dosłowna (zakodowane `..` nie wyprowadza z modułu)
     ["/api/invoices/%2e%2e/clients", "api", "invoices"],
@@ -406,11 +431,36 @@ describe("pokrycie tras API wzorcami (system plików)", () => {
     expect(Object.keys(API_DIR_NAMES).sort()).toEqual([...FROZEN_KEYS].sort());
   });
 
-  it("każdy wzorzec wskazuje moduł zamrożony", () => {
+  it("każdy wzorzec wskazuje moduł zamrożony albo moduł z zamkniętej listy odmrożonych", () => {
     for (const { pattern, module } of API_MODULE_PATTERNS) {
-      expect(isModuleFrozen(module), `${pattern} → ${module}`).toBe(true);
+      const allowed = isModuleFrozen(module) || module in THAWED_API_DIR_NAMES;
+      expect(allowed, `${pattern} → ${module}`).toBe(true);
     }
   });
+
+  it("lista odmrożonych z wzorcami: każdy moduł istnieje, nie jest zamrożony i ma wzorzec", () => {
+    for (const key of Object.keys(THAWED_API_DIR_NAMES)) {
+      expect(MODULES.some((m) => m.key === key), key).toBe(true);
+      expect(isModuleFrozen(key as ModuleKey), key).toBe(false);
+      expect(API_MODULE_PATTERNS.some((e) => e.module === key), key).toBe(true);
+    }
+  });
+
+  it.each(Object.entries(THAWED_API_DIR_NAMES))(
+    "moduł odmrożony %s: trasy działają, a przywrócenie hardOff zamraża każdą trasę jego katalogów",
+    (module, dirName) => {
+      const routes = API_ROUTES.filter((route) => dirName.test(route));
+      expect(routes.length, `brak tras pasujących do ${dirName}`).toBeGreaterThan(0);
+      for (const route of routes) {
+        expect(frozenModuleForApiPath(route), route).toBeNull();
+      }
+      withRefrozen(module as ModuleKey, () => {
+        for (const route of routes) {
+          expect(frozenModuleForApiPath(route), route).toBe(module);
+        }
+      });
+    }
+  );
 
   const guarded = Object.entries(API_DIR_NAMES).filter(
     (entry): entry is [string, RegExp] => entry[1] !== null

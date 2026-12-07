@@ -1080,7 +1080,8 @@ gcloud --project=<PROJECT_ID> scheduler jobs list --location=europe-central2 --f
 
 `--check` z tego bloku kończy się kodem różnym od 0, dopóki `mh-sms-reminders` jest `PAUSED`
 (tabela ma `ENABLED`, Scheduler wstrzymuje do bramki bety): to oczekiwane, a nie błąd; dryf
-dotyczy tylko tego zadania (i `mh-voucher-orders-expiry`, jeśli jeszcze nie wznowione).
+dotyczy tylko tego zadania (i `mh-voucher-orders-expiry`, `mh-push-reminders`,
+`mh-push-reminders-24h`, jeśli jeszcze nie wznowione).
 Przebieg domyślny `scheduler.sh` czyta sekret crona i odświeża nagłówki wszystkich zadań,
 ale nie zmienia ich stanów.
 
@@ -1090,10 +1091,32 @@ Zadań jest 9 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
 spoza tabeli albo z zadaniem oznaczonym w tabeli jako `PAUSED` → błąd przed
 pierwszym wywołaniem gcloud.
 
-`mh-push-reminders` i `mh-push-reminders-24h` są w tabeli `PAUSED`, dopóki
-moduł `pushNotifications` ma `hardOff` w `src/lib/features.ts`: przebieg
-domyślny je wstrzymuje (także wcześniej wznowione), a `--resume` z ich nazwą
-kończy się błędem przed gcloud.
+**Osobny krok: przypomnienia push (`mh-push-reminders`, `mh-push-reminders-24h`).**
+Moduł `pushNotifications` nie ma od 07.12 `hardOff` (decyzja właściciela: test
+przypomnień push przed udostępnieniem aplikacji), więc oba zadania mają w tabeli
+`JOBS` stan `ENABLED`. Przebieg domyślny tworzy je wstrzymane; działają dopiero
+po `--resume`. Najpierw wdrożenie z tą zmianą (proxy przestaje blokować
+`/api/push/*` i crony push). Wysyłka wymaga `VAPID_PRIVATE_KEY` (sekret
+`vapid-private-key`) i `NEXT_PUBLIC_VAPID_PUBLIC_KEY` z jednej pary (sekcja 5,
+„VAPID: para OK”); bez nich push nie wychodzi.
+
+`<PROJECT_ID>` i `<PROJECT_NUMBER>`: jak na początku tej sekcji.
+
+```bash
+set +x
+export PROJECT_ID=<PROJECT_ID> REGION=europe-central2 BASE_URL=https://myhelper-<PROJECT_NUMBER>.europe-central2.run.app
+infra/gcp/scheduler.sh
+infra/gcp/scheduler.sh --resume mh-push-reminders mh-push-reminders-24h
+infra/gcp/scheduler.sh --check
+```
+
+`--check` po tym bloku kończy się kodem różnym od 0, dopóki inne zadania z tabelą
+`ENABLED` (np. `mh-sms-reminders`) są wstrzymane — to oczekiwane. Powrót do stanu
+sprzed wznowienia: `gcloud --project=<PROJECT_ID> scheduler jobs pause NAZWA
+--location=europe-central2` dla obu zadań. Ponowne zamrożenie modułu (`hardOff`)
+wymaga też zmiany obu wierszy tabeli na `PAUSED` (pilnuje
+`__tests__/lib/scheduler-config.test.ts`); wtedy przebieg domyślny je wstrzymuje,
+a `--resume` z ich nazwą kończy się błędem przed gcloud.
 
 Włączenie harmonogramu = prawdziwe SMS-y i push do klientów salonów — decyzja Darka.
 

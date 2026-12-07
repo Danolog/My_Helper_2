@@ -322,8 +322,7 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
     ["nazwa nieznana", ["--resume", "mh-sms-reminder"]],
     ["nazwa poprawna + nieznana", ["--resume", "mh-sms-reminders", "mh-notify-birthday"]],
     ["opcja zamiast nazwy", ["--resume", "--all"]],
-    ["zadanie zamrożonego modułu push", ["--resume", "mh-push-reminders"]],
-    ["poprawna + zamrożona push-24h", ["--resume", "mh-sms-reminders", "mh-push-reminders-24h"]],
+    ["poprawna push + nieznana", ["--resume", "mh-push-reminders", "mh-push-reminder"]],
   ])("--resume %s → kod 2 przed gcloud, nic nie wznowione", (_l, args) => {
     const w = world();
     expect(w.run([]).status).toBe(0);
@@ -344,6 +343,34 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
     });
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/PAUSED in the table/);
+  });
+
+  it("--resume zadania modułu zamrożonego (wiersz push z powrotem PAUSED, kopia skryptu) → kod 2 przed gcloud, nic nie wznowione", () => {
+    // Ponowne zamrożenie modułu push = stan PAUSED w tabeli (strażnik w scheduler-config.test.ts).
+    const copy = join(DIR, "scheduler-push-frozen.sh");
+    writeFileSync(copy, SOURCE.replace(/^(\s*"mh-push-reminders(?:-24h)?\|[^"]*\|)ENABLED"$/gm, '$1PAUSED"'));
+    expect(readFileSync(copy, "utf8").match(/^\s*"mh-push-reminders(?:-24h)?\|[^"]*\|PAUSED"$/gm)).toHaveLength(2);
+    const w = world();
+    expect(w.run([]).status).toBe(0);
+    const before = w.calls().length;
+    for (const args of [["--resume", "mh-push-reminders"], ["--resume", "mh-sms-reminders", "mh-push-reminders-24h"]]) {
+      const r = spawnSync("bash", [copy, ...args], {
+        encoding: "utf8",
+        env: { NODE_ENV: "test", PATH: `${BIN}:${process.env.PATH}`, PROJECT_ID: "p-123456", REGION: "europe-central2", BASE_URL: SERVICE_URL, FAKE_JOBS: w.jobs, FAKE_LOG: join(DIR, `log-${n++}`), FAKE_TOKEN: TOKEN },
+      });
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stderr).toMatch(/PAUSED in the table/);
+    }
+    expect(w.calls().slice(before)).toEqual([]);
+    for (const job of TABLE) expect(w.state(job.name).state).toBe("PAUSED");
+  });
+
+  it("--resume mh-push-reminders i mh-push-reminders-24h (ENABLED w tabeli od 07.12) → wznowione tylko te dwa", () => {
+    const w = world();
+    expect(w.run([]).status).toBe(0);
+    const r = w.run(["--resume", "mh-push-reminders", "mh-push-reminders-24h"]);
+    expect(r.status, r.stderr).toBe(0);
+    for (const job of TABLE) expect(w.state(job.name).state, job.name).toBe(job.name.startsWith("mh-push-reminders") ? "ENABLED" : "PAUSED");
   });
 
   it("--resume mh-sms-balance i mh-sms-deletions (ENABLED w tabeli) → wznowione tylko te dwa", () => {
@@ -375,18 +402,29 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
     for (const job of TABLE) expect(w.state(job.name).state, job.name).toBe(job.state);
   });
 
-  it("zadania push wznowione wcześniej (ENABLED) → przebieg domyślny je wstrzymuje, reszta bez zmian", () => {
+  it("zadania PAUSED w tabeli wznowione wcześniej (ENABLED) → przebieg domyślny je wstrzymuje, reszta bez zmian (kopia: push z powrotem PAUSED)", () => {
+    // Scenariusz ponownego zamrożenia modułu: wiersze push w tabeli PAUSED, a w Schedulerze
+    // zadania już wznowione. Przebieg domyślny kopii musi je wstrzymać.
+    const copy = join(DIR, "scheduler-push-refrozen.sh");
+    const source = SOURCE.replace(/^(\s*"mh-push-reminders(?:-24h)?\|[^"]*\|)ENABLED"$/gm, '$1PAUSED"');
+    writeFileSync(copy, source);
+    const table = [...source.match(/^JOBS=\(\n([\s\S]*?)^\)/m)![1]!.matchAll(/^\s*"([^"|]+)\|([^|]+)\|([^|]+)\|(ENABLED|PAUSED)"$/gm)].map(
+      (m) => ({ name: m[1]!, path: m[2]!, schedule: m[3]!, state: m[4]! }),
+    );
+    const push = table.filter((j) => j.name.startsWith("mh-push-reminders"));
+    expect(push.map((j) => j.state)).toEqual(["PAUSED", "PAUSED"]);
     const w = world();
     expect(w.run([]).status).toBe(0);
     expect(w.run(["--resume", ...NAMES]).status).toBe(0);
-    const push = TABLE.filter((j) => j.name.startsWith("mh-push-reminders"));
-    expect(push.map((j) => j.state)).toEqual(["PAUSED", "PAUSED"]);
     for (const job of push) {
       w.seed(job.name, { schedule: job.schedule, timeZone: "Europe/Warsaw", uri: SERVICE_URL + job.path, method: "GET", state: "ENABLED" });
     }
-    const r = w.run([]);
+    const r = spawnSync("bash", [copy], {
+      encoding: "utf8",
+      env: { NODE_ENV: "test", PATH: `${BIN}:${process.env.PATH}`, PROJECT_ID: "p-123456", REGION: "europe-central2", BASE_URL: SERVICE_URL, FAKE_JOBS: w.jobs, FAKE_LOG: join(DIR, `log-${n++}`), FAKE_TOKEN: TOKEN },
+    });
     expect(r.status, r.stderr).toBe(0);
-    for (const job of TABLE) expect(w.state(job.name).state, job.name).toBe(job.state);
+    for (const job of table) expect(w.state(job.name).state, job.name).toBe(job.state);
   });
 
   it("recenzja 1: istniejące zadanie ENABLED z harmonogramem zaparkowanym (przerwany przebieg) → pauza przed właściwym harmonogramem", () => {
