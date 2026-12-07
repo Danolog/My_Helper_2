@@ -221,15 +221,20 @@ describe("moduły wyłączone i zamrożone nadal ukryte", () => {
 });
 
 describe("widok pracownika i recepcji bez zmian", () => {
-  it("pracownik: Dziś i Kalendarz, w „Więcej” tylko Galeria", async () => {
+  it("pracownik: Dziś i Kalendarz, w „Więcej” Galeria i Pomoc", async () => {
     renderSidebar({ role: "employee", modules: ALL_ON });
 
     expect(linkLabels()).toEqual(["Dziś", "Kalendarz"]);
     await openMore();
-    expect(linkHrefs()).toEqual(["/dashboard", "/dashboard/calendar", "/dashboard/gallery"]);
+    expect(linkHrefs()).toEqual([
+      "/dashboard",
+      "/dashboard/calendar",
+      "/dashboard/gallery",
+      "/dashboard/pomoc",
+    ]);
   });
 
-  it("recepcja: Dziś, Kalendarz, Klienci, w „Więcej” ręczna rezerwacja i realizacja bonu", async () => {
+  it("recepcja: Dziś, Kalendarz, Klienci, w „Więcej” ręczna rezerwacja, realizacja bonu i Pomoc", async () => {
     renderSidebar({ role: "receptionist", modules: ALL_ON });
 
     expect(linkLabels()).toEqual(["Dziś", "Kalendarz", "Klienci"]);
@@ -240,8 +245,22 @@ describe("widok pracownika i recepcji bez zmian", () => {
       "/dashboard/clients",
       "/dashboard/booking",
       "/dashboard/vouchers",
+      "/dashboard/pomoc",
     ]);
   });
+
+  it.each(["owner", "employee", "receptionist"] as const)(
+    "rola %s ma „Pomoc” w „Więcej”",
+    async (role) => {
+      renderSidebar({ role });
+      await openMore();
+
+      expect(screen.getByRole("link", { name: "Pomoc" })).toHaveAttribute(
+        "href",
+        "/dashboard/pomoc"
+      );
+    }
+  );
 
   it("wylogowanie zostaje na dole dla każdej roli", () => {
     renderSidebar({ role: "employee" });

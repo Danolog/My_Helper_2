@@ -4,12 +4,15 @@ import { ArrowRight, CircleHelp, Lightbulb, MapPin } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ROUTE_ROLE_MAP, isRouteAllowedForRole } from "@/lib/role-access";
 import { requireDashboardAccess } from "@/lib/session";
 import {
   FAQ,
   FEATURES,
   FEATURES_INTRO,
+  FEATURES_INTRO_TEAM,
   HELP_INTRO,
+  HELP_INTRO_TEAM,
   HELP_SECTIONS,
   MANUAL,
   MANUAL_INTRO,
@@ -18,65 +21,113 @@ import {
   SCREENSHOT_WIDTH,
   START_INTRO,
   START_STEPS,
+  type FaqItem,
+  type HelpFeature,
   type HelpLink,
+  type HelpScoped,
   type HelpScreenshot,
+  type HelpSectionAnchor,
+  type ManualSection,
 } from "./content";
+import type { SalonRole } from "@/lib/salon-context";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Pomoc — MyHelper",
 };
 
-/** Kolejność spisu treści = kolejność sekcji na stronie. */
-const TABLE_OF_CONTENTS = [
-  HELP_SECTIONS.start,
-  HELP_SECTIONS.features,
-  HELP_SECTIONS.manual,
-  HELP_SECTIONS.faq,
+const HELP_PATH = "/dashboard/pomoc";
+
+/** Role z dostępem do strony, z tej samej mapy co menu (`ROUTE_ROLE_MAP`). */
+const HELP_ROLES: ReadonlyArray<SalonRole> = [
+  "owner",
+  ...(ROUTE_ROLE_MAP.find((entry) => entry.prefix === HELP_PATH)?.roles ?? []),
 ];
 
 /**
- * Pomoc dla właściciela salonu (`/dashboard/pomoc`): statyczna treść
- * z `content.ts`, bez odczytu danych salonu.
+ * Czy rola widzi wpis pomocy: pytamy mapę ról o ekran wpisu (link, a bez
+ * linku `screen`). Wpis bez ekranu jest tylko dla właściciela — ten sam
+ * bezpieczny domyślny wybór co trasa bez wpisu w mapie ról.
+ */
+function isHelpEntryVisible(entry: HelpScoped, role: SalonRole): boolean {
+  const screen = entry.link?.href ?? entry.screen;
+  return screen ? isRouteAllowedForRole(screen, role) : role === "owner";
+}
+
+/** Treść strony widoczna dla roli; sekcje bez wpisów znikają razem ze spisem treści. */
+function helpContentFor(role: SalonRole) {
+  const isOwner = role === "owner";
+  const features = FEATURES.filter((entry) => isHelpEntryVisible(entry, role));
+  const manual = MANUAL.filter((entry) => isHelpEntryVisible(entry, role));
+  const faq = FAQ.filter((entry) => isHelpEntryVisible(entry, role));
+  const showStart = isOwner || !HELP_SECTIONS.start.ownerOnly;
+
+  // Kolejność spisu treści = kolejność sekcji na stronie.
+  const sections: HelpSectionAnchor[] = [
+    ...(showStart ? [HELP_SECTIONS.start] : []),
+    ...(features.length > 0 ? [HELP_SECTIONS.features] : []),
+    ...(manual.length > 0 ? [HELP_SECTIONS.manual] : []),
+    ...(faq.length > 0 ? [HELP_SECTIONS.faq] : []),
+  ];
+
+  return {
+    intro: isOwner ? HELP_INTRO : HELP_INTRO_TEAM,
+    featuresIntro: isOwner ? FEATURES_INTRO : FEATURES_INTRO_TEAM,
+    showStart,
+    features,
+    manual,
+    faq,
+    sections,
+  };
+}
+
+/**
+ * Pomoc panelu salonu (`/dashboard/pomoc`): statyczna treść z `content.ts`,
+ * bez odczytu danych salonu. Właściciel widzi całość; pracownik i recepcja
+ * tylko wpisy o ekranach, do których mają dostęp (`isHelpEntryVisible`).
  *
  * Własna bramka (`requireDashboardAccess`), bo layout panelu nie przerywa
  * odpowiedzi dla konta bez salonu (pilnuje tego
  * `__tests__/app/dashboard-pages-guard.test.ts`). `RoleGate` trzyma tę samą
- * zasadę co menu: trasa bez wpisu w mapie ról jest tylko dla właściciela.
+ * zasadę co menu: role z wpisu strony w mapie ról plus właściciel.
  */
 export default async function HelpPage() {
-  const { allowed } = await requireDashboardAccess();
-  if (!allowed) return null;
+  const { allowed, role } = await requireDashboardAccess();
+  if (!allowed || !role) return null;
+
+  const content = helpContentFor(role);
 
   return (
-    <RoleGate allow={["owner"]}>
+    <RoleGate allow={HELP_ROLES}>
       <div className="container mx-auto max-w-5xl p-6 space-y-12">
         <header className="space-y-2">
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <CircleHelp className="h-6 w-6 text-primary" aria-hidden="true" />
             Pomoc
           </h1>
-          <p className="text-muted-foreground">{HELP_INTRO}</p>
+          <p className="text-muted-foreground">{content.intro}</p>
         </header>
 
-        <TableOfContents />
-        <StartSection />
-        <FeaturesSection />
-        <ManualSectionList />
-        <FaqSection />
+        <TableOfContents sections={content.sections} />
+        {content.showStart && <StartSection />}
+        {content.features.length > 0 && (
+          <FeaturesSection features={content.features} intro={content.featuresIntro} />
+        )}
+        {content.manual.length > 0 && <ManualSectionList manual={content.manual} />}
+        {content.faq.length > 0 && <FaqSection faq={content.faq} />}
       </div>
     </RoleGate>
   );
 }
 
-function TableOfContents() {
+function TableOfContents({ sections }: { sections: ReadonlyArray<HelpSectionAnchor> }) {
   return (
     <nav aria-label="Spis treści" className="rounded-lg border bg-card p-5">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-3">
         Spis treści
       </h2>
       <ol className="grid gap-2 sm:grid-cols-2 list-decimal list-inside text-sm">
-        {TABLE_OF_CONTENTS.map((section) => (
+        {sections.map((section) => (
           <li key={section.id}>
             <a href={`#${section.id}`} className="font-medium text-primary hover:underline">
               {section.title}
@@ -176,13 +227,19 @@ function StartSection() {
   );
 }
 
-function FeaturesSection() {
+function FeaturesSection({
+  features,
+  intro,
+}: {
+  features: ReadonlyArray<HelpFeature>;
+  intro: string;
+}) {
   const { id, title } = HELP_SECTIONS.features;
   return (
     <section aria-labelledby={id} className="space-y-6">
-      <SectionHeading id={id} title={title} intro={FEATURES_INTRO} />
+      <SectionHeading id={id} title={title} intro={intro} />
       <ul className="grid gap-4 md:grid-cols-2">
-        {FEATURES.map((feature) => (
+        {features.map((feature) => (
           <li key={feature.id} className="flex">
             <Card className="flex w-full flex-col">
               <CardHeader className="space-y-2">
@@ -210,13 +267,13 @@ function FeaturesSection() {
   );
 }
 
-function ManualSectionList() {
+function ManualSectionList({ manual }: { manual: ReadonlyArray<ManualSection> }) {
   const { id, title } = HELP_SECTIONS.manual;
   return (
     <section aria-labelledby={id} className="space-y-6">
       <SectionHeading id={id} title={title} intro={MANUAL_INTRO} />
       <nav aria-label="Ekrany w instrukcji" className="flex flex-wrap gap-2">
-        {MANUAL.map((item) => (
+        {manual.map((item) => (
           <a
             key={item.id}
             href={`#instrukcja-${item.id}`}
@@ -227,7 +284,7 @@ function ManualSectionList() {
         ))}
       </nav>
       <div className="space-y-6">
-        {MANUAL.map((item) => (
+        {manual.map((item) => (
           <Card key={item.id}>
             <CardHeader>
               <CardTitle id={`instrukcja-${item.id}`} className="text-lg scroll-mt-20">
@@ -260,7 +317,7 @@ function ManualSectionList() {
   );
 }
 
-function FaqSection() {
+function FaqSection({ faq }: { faq: ReadonlyArray<FaqItem> }) {
   const { id, title } = HELP_SECTIONS.faq;
   return (
     <section aria-labelledby={id} className="space-y-6">
@@ -270,7 +327,7 @@ function FaqSection() {
         intro="Kliknij pytanie, żeby zobaczyć odpowiedź."
       />
       <div className="divide-y rounded-lg border bg-card">
-        {FAQ.map((item) => (
+        {faq.map((item) => (
           <details key={item.question} className="group p-4">
             <summary className="cursor-pointer font-medium marker:text-primary">
               {item.question}
