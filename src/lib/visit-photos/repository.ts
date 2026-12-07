@@ -59,6 +59,7 @@ export type VisitPhotoErrorCode =
   | "DISABLED"
   | "DEMO_SALON"
   | "INVALID_IMAGE"
+  | "IMAGE_TOO_LARGE"
   | "BUSY"
   | "SUBJECT_REQUIRED"
   | "FOREIGN_REFERENCE"
@@ -89,21 +90,77 @@ const TYPE_BY_FORMAT: Record<string, PrivateImageType> = {
 export const VISIT_PHOTO_MAX_INPUT_PIXELS = 40_000_000;
 
 /**
- * Ile zdjęć instancja przetwarza naraz i ile czeka w kolejce. Dekodowanie
- * zdjęcia 40 Mpx to kilkaset MB pamięci; bez limitu kilka równoległych wgrań
- * zabiłoby instancję (OOM) u wszystkich salonów. Nadmiar → BUSY (trasa: 503).
+ * Budżet bajtów zdekodowanego obrazu: szerokość × wysokość × kanały × bajty
+ * na próbkę, z nagłówka, przed dekodowaniem (warunek E785-1b, rec. #785).
+ * Sam limit pikseli nie wystarcza: PNG 16-bit RGBA 40 Mpx to 320 MB bufora
+ * pikseli z pliku 3 MB. 160 MB = 40 Mpx × RGBA 8-bit, więc każde zdjęcie
+ * z telefonu (8-bit) w limicie pikseli mieści się też w budżecie.
  */
-export const VISIT_PHOTO_MAX_CONCURRENT = 2;
+export const VISIT_PHOTO_MAX_DECODED_BYTES = 160_000_000;
+
+/** Bajty na próbkę dla formatu pikseli libvips (`metadata().depth`); inny → odmowa. */
+const BYTES_PER_SAMPLE: Record<string, number> = {
+  uchar: 1,
+  char: 1,
+  ushort: 2,
+  short: 2,
+  uint: 4,
+  int: 4,
+  float: 4,
+  double: 8,
+};
+
+/**
+ * Ile zdjęć instancja przetwarza naraz i ile czeka w kolejce (E785-1a, rec. #785).
+ * Instancja Cloud Run ma 1 GiB i 1 vCPU (infra/gcp/run-deploy.sh): jedno
+ * przetworzenie w budżecie bajtów to do ~350 MB szczytu, dwa naraz ~720 MB plus
+ * serwer Next i bufory ciał w kolejce — OOM zabiłby żądania wszystkich salonów
+ * na instancji. Na 1 vCPU drugie przetworzenie nie daje przepustowości, tylko
+ * podwaja pamięć. Podniesienie tej stałej wymaga świadomej zmiany `--memory`.
+ * Nadmiar kolejki → BUSY (trasa: 503).
+ */
+export const VISIT_PHOTO_MAX_CONCURRENT = 1;
 export const VISIT_PHOTO_MAX_QUEUED = 4;
+
+/**
+ * Limity czasu (E785-2, rec. #785): przetworzenie w sharp (przekroczenie →
+ * INVALID_IMAGE, slot wolny) i oczekiwanie w kolejce (przekroczenie → BUSY).
+ * Bez nich zawieszone dekodowanie trzyma jedyny slot i blokuje wszystkie
+ * wgrania na instancji.
+ */
+export const VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS = 20;
+export const VISIT_PHOTO_QUEUE_WAIT_MS = 20_000;
 
 let activeImageJobs = 0;
 const waitingImageJobs: Array<() => void> = [];
+
+/**
+ * Czeka na slot przekazany przez kończące się zadanie. Po `VISIT_PHOTO_QUEUE_WAIT_MS`
+ * czekający wypada z kolejki z BUSY. Przekazanie i limit czasu wykluczają się
+ * (jeden wątek JS: albo `waiter` został już zdjęty z kolejki i wywołany, albo
+ * timer usuwa go z kolejki, zanim ktoś go wywoła).
+ */
+function waitForImageSlot(): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const waiter = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      const index = waitingImageJobs.indexOf(waiter);
+      if (index !== -1) waitingImageJobs.splice(index, 1);
+      reject(new VisitPhotoError("BUSY"));
+    }, VISIT_PHOTO_QUEUE_WAIT_MS);
+    waitingImageJobs.push(waiter);
+  });
+}
 
 /** Uruchamia przetworzenie obrazu w limicie jednoczesnych zadań instancji. */
 async function withImageSlot<T>(job: () => Promise<T>): Promise<T> {
   if (activeImageJobs >= VISIT_PHOTO_MAX_CONCURRENT) {
     if (waitingImageJobs.length >= VISIT_PHOTO_MAX_QUEUED) throw new VisitPhotoError("BUSY");
-    await new Promise<void>((resolve) => waitingImageJobs.push(resolve));
+    // Slot przechodzi wprost od kończącego zadania (licznik bez zmian); BUSY po limicie czasu.
+    await waitForImageSlot();
   } else {
     activeImageJobs += 1;
   }
@@ -130,9 +187,11 @@ export interface StrippedImage {
  * nie obraca się po usunięciu metadanych. Typ wynika z bajtów, nie z nagłówka
  * żądania; inny format niż JPEG, PNG, WebP → INVALID_IMAGE.
  *
- * Obraz ponad `VISIT_PHOTO_MAX_INPUT_PIXELS` → INVALID_IMAGE przed dekodowaniem
- * pikseli: nagłówek czyta `metadata()`, a `limitInputPixels` w obu wywołaniach
- * sharp jest drugą zaporą. Kolory trafiają do sRGB (`toColourspace`), bo profil
+ * Obraz ponad `VISIT_PHOTO_MAX_INPUT_PIXELS` albo ponad budżet bajtów
+ * `VISIT_PHOTO_MAX_DECODED_BYTES` → IMAGE_TOO_LARGE przed dekodowaniem pikseli:
+ * nagłówek czyta `metadata()`, a `limitInputPixels` w obu wywołaniach sharp
+ * jest drugą zaporą. Przetworzenie ponad `VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS`
+ * → INVALID_IMAGE. Kolory trafiają do sRGB (`toColourspace`), bo profil
  * ICC znika — zdjęcie z iPhone'a (Display P3) bez konwersji wyglądałoby na sprane.
  * Dekodowanie działa w limicie jednoczesnych zadań instancji (`BUSY` przy nadmiarze).
  */
@@ -148,16 +207,31 @@ async function reencodeWithoutMetadata(input: Buffer): Promise<StrippedImage> {
   let header: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
   try {
     header = await sharp(input, limits).metadata();
-  } catch {
+  } catch (error) {
+    // `limitInputPixels` odrzuca ogromny obraz już przy nagłówku („exceeds pixel limit”).
+    // Inny tekst błędu (np. po zmianie wersji sharp) kończy się bezpiecznym INVALID_IMAGE.
+    if (error instanceof Error && /pixel limit/i.test(error.message)) throw new VisitPhotoError("IMAGE_TOO_LARGE");
     throw new VisitPhotoError("INVALID_IMAGE");
   }
   const contentType = header.format ? TYPE_BY_FORMAT[header.format] : undefined;
   if (!contentType) throw new VisitPhotoError("INVALID_IMAGE");
-  if (!header.width || !header.height || header.width * header.height > VISIT_PHOTO_MAX_INPUT_PIXELS) {
+  if (!header.width || !header.height || !header.channels || !header.depth) {
     throw new VisitPhotoError("INVALID_IMAGE");
   }
+  const bytesPerSample = BYTES_PER_SAMPLE[header.depth];
+  if (!bytesPerSample) throw new VisitPhotoError("INVALID_IMAGE");
+  const pixels = header.width * header.height;
+  if (
+    pixels > VISIT_PHOTO_MAX_INPUT_PIXELS ||
+    pixels * header.channels * bytesPerSample > VISIT_PHOTO_MAX_DECODED_BYTES
+  ) {
+    throw new VisitPhotoError("IMAGE_TOO_LARGE");
+  }
 
-  const pipeline = sharp(input, limits).rotate().toColourspace("srgb");
+  const pipeline = sharp(input, limits)
+    .timeout({ seconds: VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS })
+    .rotate()
+    .toColourspace("srgb");
   const encoded =
     contentType === "image/jpeg"
       ? pipeline.jpeg({ quality: 90 })
@@ -168,7 +242,7 @@ async function reencodeWithoutMetadata(input: Buffer): Promise<StrippedImage> {
   try {
     data = await encoded.toBuffer();
   } catch {
-    // Uszkodzone piksele za poprawnym nagłówkiem albo przekroczony limit pikseli.
+    // Uszkodzone piksele za poprawnym nagłówkiem, przekroczony limit pikseli albo czasu.
     throw new VisitPhotoError("INVALID_IMAGE");
   }
   if (data.length > PRIVATE_MAX_BYTES) throw new VisitPhotoError("INVALID_IMAGE");

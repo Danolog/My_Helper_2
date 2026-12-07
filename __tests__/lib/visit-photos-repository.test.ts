@@ -86,7 +86,11 @@ import {
   deleteVisitPhotosOfClient,
   stripImageMetadata,
   VISIT_PHOTO_MAX_CONCURRENT,
+  VISIT_PHOTO_MAX_DECODED_BYTES,
+  VISIT_PHOTO_MAX_INPUT_PIXELS,
   VISIT_PHOTO_MAX_QUEUED,
+  VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS,
+  VISIT_PHOTO_QUEUE_WAIT_MS,
   VisitPhotoError,
 } from "@/lib/visit-photos/repository";
 
@@ -418,7 +422,7 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
 });
 
 /** PNG z samym nagłówkiem o podanych wymiarach (68 bajtów): dekodowanie opisałoby ogromny obraz. */
-function pngHeaderOnly(width: number, height: number): Buffer {
+function pngHeaderOnly(width: number, height: number, format: { bitDepth: 8 | 16; colorType: 2 | 6 } = { bitDepth: 8, colorType: 2 }): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(data.length);
@@ -430,8 +434,8 @@ function pngHeaderOnly(width: number, height: number): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // głębia bitowa
-  ihdr[9] = 2; // RGB
+  ihdr[8] = format.bitDepth; // głębia bitowa
+  ihdr[9] = format.colorType; // 2 = RGB, 6 = RGBA
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", ihdr),
@@ -441,16 +445,47 @@ function pngHeaderOnly(width: number, height: number): Buffer {
 }
 
 describe("limity przetwarzania obrazu (A4-1, rec. #775)", () => {
-  it("mały plik PNG o wymiarach 10000 × 10000 (100 Mpx) → INVALID_IMAGE bez zapisu do zasobnika", async () => {
+  it("mały plik PNG o wymiarach 10000 × 10000 (100 Mpx) → IMAGE_TOO_LARGE bez zapisu do zasobnika", async () => {
     const input = pngHeaderOnly(10_000, 10_000);
     expect(input.length).toBeLessThan(100);
-    await expect(stripImageMetadata(input).catch(errorCode)).resolves.toBe("INVALID_IMAGE");
+    await expect(stripImageMetadata(input).catch(errorCode)).resolves.toBe("IMAGE_TOO_LARGE");
 
     m.queues.select.push([{ id: CLIENT }]);
     await expect(
       createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input }).catch(errorCode)
-    ).resolves.toBe("INVALID_IMAGE");
+    ).resolves.toBe("IMAGE_TOO_LARGE");
     expect(m.uploadPrivate).not.toHaveBeenCalled();
+  });
+
+  it("budżet bajtów (E785-1b): mały PNG 16-bit RGBA 40 Mpx (320 MB pikseli) → IMAGE_TOO_LARGE bez zapisu", async () => {
+    // 8000 × 5000 = 40 Mpx: mieści się w limicie pikseli, ale 4 kanały × 2 bajty przekraczają budżet.
+    const input = pngHeaderOnly(8_000, 5_000, { bitDepth: 16, colorType: 6 });
+    expect(8_000 * 5_000).toBeLessThanOrEqual(VISIT_PHOTO_MAX_INPUT_PIXELS);
+    expect(8_000 * 5_000 * 4 * 2).toBeGreaterThan(VISIT_PHOTO_MAX_DECODED_BYTES);
+    await expect(stripImageMetadata(input).catch(errorCode)).resolves.toBe("IMAGE_TOO_LARGE");
+
+    m.queues.select.push([{ id: CLIENT }]);
+    await expect(
+      createVisitPhoto({ salonId: SALON, actorUserId: "user-1", clientId: CLIENT, data: input }).catch(errorCode)
+    ).resolves.toBe("IMAGE_TOO_LARGE");
+    expect(m.uploadPrivate).not.toHaveBeenCalled();
+  });
+
+  it("budżet bajtów: ten sam rozmiar 8-bit RGBA (160 MB) mieści się w budżecie (granica włącznie)", async () => {
+    expect(8_000 * 5_000 * 4).toBe(VISIT_PHOTO_MAX_DECODED_BYTES);
+    // Nagłówek przechodzi budżet; brak poprawnych pikseli kończy się INVALID_IMAGE, nie IMAGE_TOO_LARGE.
+    await expect(stripImageMetadata(pngHeaderOnly(8_000, 5_000, { bitDepth: 8, colorType: 6 })).catch(errorCode)).resolves.toBe(
+      "INVALID_IMAGE"
+    );
+  });
+
+  it("mały, poprawny PNG 16-bit RGBA w budżecie przechodzi", async () => {
+    const png16 = await sharp({ create: { width: 8, height: 8, channels: 4, background: "#336699" } })
+      .toColourspace("rgb16")
+      .png()
+      .toBuffer();
+    expect((await sharp(png16).metadata()).depth).toBe("ushort");
+    await expect(stripImageMetadata(png16)).resolves.toMatchObject({ contentType: "image/png" });
   });
 
   it("poprawny nagłówek bez poprawnych pikseli → INVALID_IMAGE (nie błąd 500)", async () => {
@@ -467,6 +502,58 @@ describe("limity przetwarzania obrazu (A4-1, rec. #775)", () => {
     expect(results.at(-1)).toBe("BUSY");
     // Po zakończeniu kolejki sloty są wolne.
     await expect(stripImageMetadata(png).then(() => "ok")).resolves.toBe("ok");
+  });
+
+  it(`przetworzenie z limitem czasu ${VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS} s; przekroczenie → INVALID_IMAGE i slot wolny (E785-2)`, async () => {
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#336699" } }).png().toBuffer();
+    const timeoutSpy = vi.spyOn(sharp.prototype, "timeout");
+    // libvips przerywa potok po limicie czasu błędem z toBuffer(); symulujemy to bez czekania 20 s.
+    const toBufferSpy = vi
+      .spyOn(sharp.prototype, "toBuffer")
+      .mockImplementationOnce(() => Promise.reject(new Error("timeout: 20s")) as never);
+    try {
+      await expect(stripImageMetadata(png).catch(errorCode)).resolves.toBe("INVALID_IMAGE");
+      expect(timeoutSpy).toHaveBeenCalledWith({ seconds: VISIT_PHOTO_PROCESS_TIMEOUT_SECONDS });
+      // Slot zwolniony: następne przetworzenie przechodzi od razu.
+      await expect(stripImageMetadata(png).then(() => "ok")).resolves.toBe("ok");
+    } finally {
+      timeoutSpy.mockRestore();
+      toBufferSpy.mockRestore();
+    }
+  });
+
+  it(`czekanie w kolejce dłużej niż ${VISIT_PHOTO_QUEUE_WAIT_MS} ms → BUSY, kolejka nie zostaje zajęta (E785-2)`, async () => {
+    expect(VISIT_PHOTO_MAX_CONCURRENT).toBe(1);
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#336699" } }).png().toBuffer();
+    // Pierwsze przetworzenie wisi na odczycie nagłówka, dopóki go nie zwolnimy.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const realMetadata = sharp.prototype.metadata;
+    const metadataSpy = vi.spyOn(sharp.prototype, "metadata").mockImplementationOnce(async function (this: ReturnType<typeof sharp>) {
+      await gate;
+      return realMetadata.call(this);
+    } as never);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const holder = stripImageMetadata(png).then(() => "ok", errorCode);
+      const waiting = stripImageMetadata(png).then(() => "ok", errorCode);
+      await vi.advanceTimersByTimeAsync(VISIT_PHOTO_QUEUE_WAIT_MS - 1);
+      let settled = false;
+      void waiting.then(() => (settled = true));
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(waiting).resolves.toBe("BUSY");
+      vi.useRealTimers();
+      release();
+      await expect(holder).resolves.toBe("ok");
+      // Czekający po limicie czasu nie dostał slotu i go nie zablokował: kolejne wgranie przechodzi.
+      await expect(stripImageMetadata(png).then(() => "ok")).resolves.toBe("ok");
+    } finally {
+      vi.useRealTimers();
+      release();
+      metadataSpy.mockRestore();
+    }
   });
 
   it("wynik w sRGB bez profilu ICC", async () => {

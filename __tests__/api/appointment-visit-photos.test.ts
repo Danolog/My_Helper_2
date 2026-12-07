@@ -281,6 +281,7 @@ describe("POST /api/appointments/[id]/visit-photos", () => {
 
   it.each([
     ["INVALID_IMAGE", 400],
+    ["IMAGE_TOO_LARGE", 413],
     ["DEMO_SALON", 403],
     ["FOREIGN_REFERENCE", 404],
     ["DISABLED", 404],
@@ -299,6 +300,14 @@ describe("POST /api/appointments/[id]/visit-photos", () => {
     const body = await (await post()).json();
     expect(body.error).toContain("JPEG");
     expect(body.error).toContain("HEIC");
+  });
+
+  it("IMAGE_TOO_LARGE mówi o rozdzielczości i podpowiada JPEG", async () => {
+    m.rawResults.push([appointmentRow()]);
+    m.createVisitPhoto.mockRejectedValue(new VisitPhotoError("IMAGE_TOO_LARGE"));
+    const body = await (await post()).json();
+    expect(body.error).toContain("40 Mpx");
+    expect(body.error).toContain("JPEG");
   });
 
   it("BUSY → Retry-After", async () => {

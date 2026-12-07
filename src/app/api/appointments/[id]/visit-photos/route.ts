@@ -37,13 +37,14 @@ import { VISIT_PHOTO_FILE_MAX_BYTES, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES } from "@
  * - limity: ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
  *   narzut multipart, niezależnie od Content-Length; limit proxy Next jest wyżej,
  *   patrz lib/visit-photos/upload-limits), typ i liczba pikseli z bajtów
- *   (repozytorium), 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
- *   instancję (`BUSY` → 503);
+ *   (repozytorium; za duża rozdzielczość albo głębia → 413), 30 wgrań na godzinę
+ *   na salon, 1 przetworzenie naraz na instancję i najwyżej 20 s w kolejce
+ *   (`BUSY` → 503);
  * - salon w trybie tylko do odczytu → 403 (`requireWritableSalon`).
  *
  * Statusy: 400 zły id / brak pliku / deklaracje / zły obraz; 401 bez sesji;
  * 403 tryb tylko do odczytu, salon demo; 404 flaga, wizyta; 409 stan wizyty;
- * 413 za duży plik; 429 limit salonu; 503 instancja zajęta; 500 bez szczegółów.
+ * 413 za duży plik albo obraz; 429 limit salonu; 503 instancja zajęta; 500 bez szczegółów.
  */
 
 type Params = { params: Promise<{ id: string }> };
@@ -67,6 +68,12 @@ const REPOSITORY_ERRORS: Partial<Record<VisitPhotoErrorCode, { status: number; e
     error:
       "Tego pliku nie da się dodać. Dozwolone są zdjęcia JPEG, PNG i WebP do 10 MB i 40 Mpx. " +
       "Zdjęcie HEIC z iPhone'a wybierz z galerii telefonu przez „Wybierz plik” — telefon zamieni je na JPEG.",
+  },
+  IMAGE_TOO_LARGE: {
+    status: 413,
+    error:
+      "Zdjęcie ma za dużą rozdzielczość (najwyżej 40 Mpx) albo zbyt dużą głębię kolorów. " +
+      "Zapisz je jako JPEG albo zmniejsz i spróbuj ponownie.",
   },
   BUSY: { status: 503, error: "Serwer przetwarza inne zdjęcia. Spróbuj za chwilę.", headers: { "Retry-After": "5" } },
   DEMO_SALON: { status: 403, error: "Salon demonstracyjny nie przyjmuje zdjęć." },

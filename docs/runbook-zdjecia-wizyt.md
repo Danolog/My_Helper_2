@@ -404,14 +404,25 @@ Do zrobienia przed włączeniem:
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).
-- [x] **A4-1, limit pikseli i obciążenia (Ethan, rec. #775; zrobione w A4a).**
-      Oba wywołania `sharp` w `stripImageMetadata` mają `limitInputPixels`
-      (`VISIT_PHOTO_MAX_INPUT_PIXELS` = 40 Mpx), a obraz ponad limit daje
-      `INVALID_IMAGE` przed dekodowaniem pikseli (test: PNG 68 B o wymiarach
-      10000 × 10000, bez `uploadPrivate`). Instancja przetwarza najwyżej
-      2 zdjęcia naraz, 4 czekają, kolejne dostają 503 (`BUSY`). Trasa zapisu ma
-      limit 30 wgrań na godzinę na salon. Aparat 48 Mpx bez binningu wymaga
-      świadomego podniesienia stałej.
+- [x] **A4-1, limit pikseli i obciążenia (Ethan, rec. #775 i E785-1/E785-2 z rec. #785;
+      zrobione w A4a).** Instancja Cloud Run ma 1 GiB i 1 vCPU. Pomiar Ethana:
+      jedno przetworzenie 8-bit RGB 40 Mpx to ~200 MB przyrostu pamięci, PNG
+      16-bit RGBA ~340 MB, dwa takie naraz ~720 MB — stąd limity:
+      - limit pikseli: oba wywołania `sharp` mają `limitInputPixels`
+        (`VISIT_PHOTO_MAX_INPUT_PIXELS` = 40 Mpx);
+      - budżet bajtów z nagłówka, przed dekodowaniem: szerokość × wysokość ×
+        kanały × bajty na próbkę ≤ `VISIT_PHOTO_MAX_DECODED_BYTES` = 160 MB
+        (40 Mpx × RGBA 8-bit). Przekroczenie któregoś limitu → `IMAGE_TOO_LARGE`
+        (413) bez `uploadPrivate` (testy: PNG 68 B 10000 × 10000 i PNG 16-bit
+        RGBA 40 Mpx);
+      - `VISIT_PHOTO_MAX_CONCURRENT` = 1 przetworzenie naraz na instancję,
+        4 czekają, kolejne dostają 503 (`BUSY`). Podniesienie stałej tylko razem
+        z `--memory` w infra/gcp/run-deploy.sh;
+      - limity czasu: przetworzenie w sharp 20 s (`timeout`, przekroczenie →
+        `INVALID_IMAGE`, slot wolny), czekanie w kolejce 20 s (→ 503 `BUSY`);
+      - trasa zapisu ma limit 30 wgrań na godzinę na salon.
+      Aparat 48 Mpx bez binningu wymaga świadomego podniesienia limitu pikseli
+      i budżetu razem z pamięcią instancji.
 - [x] **W1, limit ciała w proxy Next (Leo, rec. #785; zrobione w A4a).**
       `experimental.proxyClientMaxBodySize` wyżej niż limit trasy, więc za duże
       ciało daje 413 także po ucięciu przez proxy (strażnik
@@ -419,7 +430,9 @@ Do zrobienia przed włączeniem:
 - [x] **W2, para wizyta–karta w transakcji zapisu (Leo, rec. #785; zrobione w A4a).**
       INSERT zdjęcia idzie po odczycie wiersza wizyty `FOR SHARE` z warunkiem
       tej samej karty i statusu `completed`; inaczej brak wiersza i obiekt
-      usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`).
+      usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`; na
+      prawdziwym Postgresie w roli aplikacji, z odmową blokady wizyty innego
+      salonu: `__tests__/pg/visit-photo-create-lock.pg.test.ts`, E785-3).
 - [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
       ustawione, anonimowy odczyt daje 403.
 
