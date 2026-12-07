@@ -7868,7 +7868,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "visit_photos_client_id_clients_id_fk": {
@@ -7881,7 +7881,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "visit_photos_employee_id_employees_id_fk": {

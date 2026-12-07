@@ -496,16 +496,24 @@ P='<GCS_VISIT_PHOTOS_BUCKET>'
 SID='<ID_SALONU>'
 priv_guard() { [[ -n "$P" && "$P" != '<GCS_VISIT_PHOTOS_BUCKET>' && "$SID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; }
 if priv_guard; then
-  LS="$(gcloud --project=<PROJECT_ID> storage ls --recursive "gs://$P")"
+  LS="$(gcloud --project=<PROJECT_ID> storage ls --recursive "gs://$P" 2>&1)"
   LS_EXIT=$?
   echo "ls_exit=$LS_EXIT"
-  if [[ $LS_EXIT -ne 0 ]]; then
+  if [[ $LS_EXIT -ne 0 ]] && printf '%s\n' "$LS" | grep -q 'matched no objects'; then
+    # Pusty zasobnik: nie ma czego usuwać, to nie jest błąd logowania.
+    echo "zdjecia_wizyt=0"
+    echo "rm_exit=skip"
+  elif [[ $LS_EXIT -ne 0 ]]; then
     echo "stop=ls"
   else
-    PRIV="$(printf '%s\n' "$LS" | grep -F -- "gs://$P/$SID/")"
+    # Tylko nazwy obiektów w formacie z CHECK-a visit_photos_object_name_format; wiersz nagłówka
+    # katalogu (`gs://<zasobnik>/<ID_SALONU>/:`) i inne wpisy odpadają. Kropki w nazwie
+    # zasobnika jako znak dosłowny.
+    PRE="gs://${P//./[.]}/$SID/"
+    PRIV="$(printf '%s\n' "$LS" | grep -E -- "^${PRE}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$")"
     echo "zdjecia_wizyt=$(printf '%s' "$PRIV" | grep -c .)"
     if [[ -n "$PRIV" ]]; then
-      printf '%s\n' "$PRIV" | gcloud --project=<PROJECT_ID> storage rm -I >/dev/null 2>&1
+      printf '%s\n' "$PRIV" | gcloud --project=<PROJECT_ID> storage rm -I --continue-on-error >/dev/null 2>&1
       echo "rm_exit=$?"
     else
       echo "rm_exit=skip"
@@ -514,12 +522,17 @@ if priv_guard; then
 else
   echo "guard=no"
 fi
-unset P SID LS LS_EXIT PRIV
+unset P SID LS LS_EXIT PRE PRIV
 unset -f priv_guard
 ```
 
 Oczekiwane: `ls_exit=0`, `rm_exit=0` albo `skip`, a powtórka bloku daje `zdjecia_wizyt=0`.
-`ls_exit` inny niż 0 albo `stop=ls` = nic nie usunięto: sprawdź logowanie `gcloud`, projekt
+`zdjecia_wizyt` liczy tylko obiekty w formacie `<ID_SALONU>/<uuid>.<jpg|png|webp>` (bez wierszy
+nagłówków katalogów), a `storage rm -I --continue-on-error` usuwa resztę także wtedy, gdy jeden
+obiekt zwróci błąd; `rm_exit` inny niż 0 = powtórz blok i wpisz do rejestru liczbę z powtórki.
+Jeśli `gcloud` zgłasza pusty zasobnik kodem innym niż 0 z komunikatem „matched no objects”, blok
+traktuje to jak `zdjecia_wizyt=0` i `rm_exit=skip`. W próbie (krok 4) sprawdź na pustym zasobniku, że blok kończy się
+`rm_exit=skip`, a nie `stop=ls`. `stop=ls` = nic nie usunięto: sprawdź logowanie `gcloud`, projekt
 i nazwę zasobnika, powtórz blok. Obiekty, których nie usunięto, i tak znikają po 30 dniach od
 zapisu (cykl życia zasobnika); w rejestrze zostaje wynik powtórki.
 

@@ -788,8 +788,10 @@ export const visitPhotos = pgTable(
     salonId: uuid("salon_id")
       .notNull()
       .references(() => salons.id, { onDelete: "cascade" }),
-    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
-    clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
+    // Wizyta i karta: NO ACTION (0036). Usunięcie wizyty albo karty ze zdjęciem → 23503, dopóki
+    // repozytorium zdjęć nie usunie obiektu i wiersza; wizerunek nie zostaje bez wskazania osoby.
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "no action" }),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "no action" }),
     employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
     serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
     // Nazwa obiektu w prywatnym zasobniku; nigdy adres.

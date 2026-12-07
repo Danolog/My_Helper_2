@@ -5,8 +5,9 @@
  *    podpis ze źródłem i do 2200 znaków, „udostepniony” z datą udostępnienia; nazwa unikalna (23505);
  * 2. gallery_photos.visit_photo_id: złożony klucz obcy — zdjęcie wizyty innego salonu → 23503,
  *    drugi wpis galerii z tym samym zdjęciem → 23505, usunięcie zdjęcia wizyty usuwa wpis galerii;
- * 3. powiązania: usunięcie wizyty i karty zeruje appointment_id i client_id, usunięcie salonu
- *    usuwa zdjęcia (kaskada);
+ * 3. powiązania: usunięcie karty albo wizyty, która ma zdjęcie → 23503 (NO ACTION; najpierw
+ *    usunięcie zdjęcia), po usunięciu zdjęcia oba DELETE przechodzą; usunięcie pracownika zeruje
+ *    employee_id; usunięcie salonu usuwa zdjęcia razem z kartą i wizytą (kaskada w jednym poleceniu);
  * 4. uprawnienia roli aplikacji (pod RLS salonu): UPDATE kolumn stanu i DELETE przechodzą,
  *    UPDATE nazwy obiektu, skrótu, salonu i powiązań → 42501; RLS: wiersz innego salonu
  *    niewidoczny dla UPDATE i DELETE (0 wierszy).
@@ -207,19 +208,52 @@ suite("visit_photos (0036): powiązania i galeria", () => {
     });
   });
 
-  it("usunięcie wizyty i karty zeruje powiązania; usunięcie salonu usuwa zdjęcia", async () => {
+  it("karta albo wizyta ze zdjęciem → 23503; po usunięciu zdjęcia oba DELETE przechodzą", async () => {
+    await inRolledBackTx(async (c) => {
+      const s = await seed(c);
+      // Osobne zdjęcia: jedno przypięte tylko do karty, drugie tylko do wizyty.
+      const byClient = await photo(c, s.salonA, { client_id: s.clientId });
+      const byVisit = await photo(c, s.salonA, { appointment_id: s.appointmentId });
+      const clientFail = await failure(c, `DELETE FROM clients WHERE id = $1::uuid`, [s.clientId]);
+      expect(clientFail?.code).toBe("23503");
+      expect(clientFail?.constraint_name).toBe("visit_photos_client_id_clients_id_fk");
+      const visitFail = await failure(c, `DELETE FROM appointments WHERE id = $1::uuid`, [s.appointmentId]);
+      expect(visitFail?.code).toBe("23503");
+      expect(visitFail?.constraint_name).toBe("visit_photos_appointment_id_appointments_id_fk");
+      // Zdjęcia nietknięte, powiązania na miejscu (bez cichego zerowania).
+      const kept = (await c.unsafe(
+        `SELECT count(*)::int AS n FROM visit_photos WHERE (id = $1::uuid AND client_id = $3::uuid) OR (id = $2::uuid AND appointment_id = $4::uuid)`,
+        [byClient, byVisit, s.clientId, s.appointmentId],
+      )) as Array<{ n: number }>;
+      expect(kept).toEqual([{ n: 2 }]);
+      await c.unsafe(`DELETE FROM visit_photos WHERE id = ANY($1::uuid[])`, [[byClient, byVisit]]);
+      expect(await failure(c, `DELETE FROM appointments WHERE id = $1::uuid`, [s.appointmentId])).toBeNull();
+      expect(await failure(c, `DELETE FROM clients WHERE id = $1::uuid`, [s.clientId])).toBeNull();
+    });
+  });
+
+  it("usunięcie pracownika zeruje employee_id; usunięcie salonu usuwa zdjęcia z kartą i wizytą", async () => {
     await inRolledBackTx(async (c) => {
       const s = await seed(c);
       const id = await photo(c, s.salonA, { appointment_id: s.appointmentId, client_id: s.clientId, employee_id: s.employeeId });
-      await c.unsafe(`DELETE FROM appointments WHERE id = $1::uuid`, [s.appointmentId]);
-      await c.unsafe(`DELETE FROM clients WHERE id = $1::uuid`, [s.clientId]);
-      const row = (await c.unsafe(
-        `SELECT appointment_id, client_id, employee_id FROM visit_photos WHERE id = $1::uuid`,
-        [id],
-      )) as Array<{ appointment_id: string | null; client_id: string | null; employee_id: string | null }>;
-      expect(row).toEqual([{ appointment_id: null, client_id: null, employee_id: s.employeeId }]);
-      await c.unsafe(`DELETE FROM salons WHERE id = $1::uuid`, [s.salonA]);
-      const n = (await c.unsafe(`SELECT count(*)::int AS n FROM visit_photos WHERE id = $1::uuid`, [id])) as Array<{ n: number }>;
+      // Pracownik to kontekst, nie osoba na zdjęciu: SET NULL (zdjęcie bez wizyty, bo wizyta
+      // znika kaskadą razem z pracownikiem, a ta kaskada trafiłaby na NO ACTION wizyty).
+      const byEmployee = await photo(c, s.salonA, { employee_id: s.employeeId });
+      const [emp2] = (await c.unsafe(
+        `INSERT INTO employees (salon_id, first_name, last_name) VALUES ($1::uuid, 'IT', 'ZW2') RETURNING id`,
+        [s.salonA],
+      )) as Array<{ id: string }>;
+      await c.unsafe(`UPDATE visit_photos SET employee_id = $2::uuid WHERE id = $1::uuid`, [byEmployee, emp2!.id]);
+      await c.unsafe(`DELETE FROM employees WHERE id = $1::uuid`, [emp2!.id]);
+      const zeroed = (await c.unsafe(`SELECT employee_id FROM visit_photos WHERE id = $1::uuid`, [byEmployee])) as Array<{
+        employee_id: string | null;
+      }>;
+      expect(zeroed).toEqual([{ employee_id: null }]);
+      // Salon kaskadą usuwa kartę, wizytę i zdjęcie w jednym poleceniu: NO ACTION sprawdza na końcu.
+      expect(await failure(c, `DELETE FROM salons WHERE id = $1::uuid`, [s.salonA])).toBeNull();
+      const n = (await c.unsafe(`SELECT count(*)::int AS n FROM visit_photos WHERE id = ANY($1::uuid[])`, [[id, byEmployee]])) as Array<{
+        n: number;
+      }>;
       expect(n).toEqual([{ n: 0 }]);
     });
   });

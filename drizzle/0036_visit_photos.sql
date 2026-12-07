@@ -6,8 +6,14 @@
 -- Ze schematu (src/lib/schema.ts, snapshot 0036):
 --   visit_photos — jeden wiersz = jedno zdjęcie pracy:
 --     salon_id — FK → salons ON DELETE cascade,
---     appointment_id, client_id, employee_id, service_id — FK ON DELETE SET NULL (kontekst wizyty;
---          aplikacja sprawdza, że należą do salonu zdjęcia, src/lib/visit-photos/repository.ts),
+--     appointment_id, client_id — FK ON DELETE NO ACTION: usunięcie wizyty albo karty, która ma
+--          zdjęcie, kończy się błędem 23503, dopóki aplikacja nie usunie zdjęć (obiekt i wiersz).
+--          Pominięta ścieżka usuwania daje błąd zamiast wizerunku bez wskazania osoby. NO ACTION,
+--          a nie RESTRICT: sprawdzenie na końcu polecenia, więc DELETE salonu z kaskadą na karty,
+--          wizyty i zdjęcia przechodzi w jednym poleceniu,
+--     employee_id, service_id — FK ON DELETE SET NULL (kontekst, nie osoba na zdjęciu);
+--          aplikacja sprawdza, że wszystkie powiązania należą do salonu zdjęcia
+--          (src/lib/visit-photos/repository.ts),
 --     object_name — `<salon_id>/<uuid>.<jpg|png|webp>`, CHECK formatu i prefiksu własnego salonu
 --          (visit_photos_object_name_format), unikalna; bez danych osobowych i nazwy pliku od klienta,
 --     content_hash — SHA-256 (hex) bajtów zapisanych po usunięciu metadanych (EXIF, GPS); zgoda
@@ -38,8 +44,9 @@
 --
 -- Retencja: oryginał w zasobniku prywatnym najdłużej 30 dni od zapisu (cykl życia zasobnika);
 -- odmowa, wycofanie zgody, usunięcie wizyty, karty albo salonu usuwa wiersz i obiekt od razu
--- (wiersz: kaskada albo procedura usuwania salonu, scripts/delete-one-salon-sql.ts; obiekty salonu:
--- docs/runbook-usuniecie-jednego-salonu.md, krok 7).
+-- (wizyta i karta: najpierw repozytorium zdjęć usuwa obiekt i wiersz, inaczej NO ACTION odrzuca
+-- DELETE; salon: kaskada albo procedura usuwania salonu, scripts/delete-one-salon-sql.ts; obiekty
+-- salonu: docs/runbook-usuniecie-jednego-salonu.md, krok 7b).
 --
 -- ROLLBACK: ręcznie, tylko po osobnej decyzji (przed włączeniem flagi tabela jest pusta):
 --   ALTER TABLE gallery_photos DROP CONSTRAINT gallery_photos_visit_photo_salon_fk;
@@ -81,8 +88,8 @@ CREATE TABLE "visit_photos" (
 --> statement-breakpoint
 ALTER TABLE "gallery_photos" ADD COLUMN "visit_photo_id" uuid;--> statement-breakpoint
 ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_salon_id_salons_id_fk" FOREIGN KEY ("salon_id") REFERENCES "public"."salons"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_appointment_id_appointments_id_fk" FOREIGN KEY ("appointment_id") REFERENCES "public"."appointments"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_client_id_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."clients"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_appointment_id_appointments_id_fk" FOREIGN KEY ("appointment_id") REFERENCES "public"."appointments"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_client_id_clients_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."clients"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_employee_id_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "public"."employees"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "visit_photos" ADD CONSTRAINT "visit_photos_service_id_services_id_fk" FOREIGN KEY ("service_id") REFERENCES "public"."services"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "visit_photos_object_name_uq" ON "visit_photos" USING btree ("object_name");--> statement-breakpoint
@@ -111,7 +118,7 @@ GRANT SELECT, INSERT, DELETE ON TABLE visit_photos TO myhelper_app;
 --> statement-breakpoint
 GRANT UPDATE (status, caption, caption_source, shared_at, adult_confirmed_by, adult_confirmed_at, health_confirmed_by, health_confirmed_at) ON TABLE visit_photos TO myhelper_app;
 --> statement-breakpoint
-COMMENT ON TABLE visit_photos IS 'Zdjęcia pracy z wizyt salonu : nazwa obiektu w prywatnym zasobniku (bez adresu), skrót SHA-256 bajtów po usunięciu metadanych, powiązanie z wizytą, kartą, pracownikiem i usługą (SET NULL), deklaracje personelu (konto bez FK i czas), stan, podpis. Wizerunek klientki: przed zgodą widzi go wyłącznie personel salonu przez trasę serwera. Rola aplikacji: SELECT, INSERT, DELETE i UPDATE tylko kolumn stanu. Retencja: oryginał do 30 dni (cykl życia zasobnika), odmowa albo wycofanie zgody usuwa wiersz i obiekt od razu; razem z salonem (ON DELETE CASCADE + procedura usuwania salonu).';
+COMMENT ON TABLE visit_photos IS 'Zdjęcia pracy z wizyt salonu : nazwa obiektu w prywatnym zasobniku (bez adresu), skrót SHA-256 bajtów po usunięciu metadanych, powiązanie z wizytą i kartą (NO ACTION: najpierw usunięcie zdjęcia) oraz z pracownikiem i usługą (SET NULL), deklaracje personelu (konto bez FK i czas), stan, podpis. Wizerunek klientki: przed zgodą widzi go wyłącznie personel salonu przez trasę serwera. Rola aplikacji: SELECT, INSERT, DELETE i UPDATE tylko kolumn stanu. Retencja: oryginał do 30 dni (cykl życia zasobnika), odmowa, wycofanie zgody, usunięcie wizyty albo karty usuwa wiersz i obiekt od razu; razem z salonem (ON DELETE CASCADE + procedura usuwania salonu).';
 --> statement-breakpoint
 COMMENT ON COLUMN gallery_photos.visit_photo_id IS 'Zdjęcie wizyty, z którego powstał wpis (0036); złożony FK z salon_id, ON DELETE CASCADE. Wpis z powiązaniem nie jest pokazywany w galerii publicznej bez zgody na galerię.';
 --> statement-breakpoint
