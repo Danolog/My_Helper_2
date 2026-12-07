@@ -8,8 +8,9 @@
  *  - każde wywołanie z --project i --quiet;
  *  - zasobnik tylko w europe-central2, uniform access, public access prevention,
  *    bez wersjonowania i soft delete, cykl życia: usunięcie po 30 dniach;
- *  - jedyne wiązanie IAM: konto usługi Cloud Run, roles/storage.objectUser;
+ *  - wiązanie IAM dodawane przez skrypt: konto usługi Cloud Run, roles/storage.objectUser;
  *    nigdy allUsers/allAuthenticatedUsers;
+ *  - istniejący zasobnik w innym regionie → kod 2 bez update i wiązania IAM;
  *  - sprawdzenie po zapisie: PAP inny niż enforced, uniform access wyłączony
  *    albo allUsers w polityce → kod 2.
  */
@@ -42,6 +43,7 @@ for a in "$@"; do
   case "$a" in --lifecycle-file=*) echo "LC $(cat "\${a#--lifecycle-file=}")" >> "$FAKE_LOG" ;; esac
 done
 case "$*" in
+  *"storage buckets describe"*"value(location)"*) printf '%s\\n' "\${FAKE_LOCATION-EUROPE-CENTRAL2}" ;;
   *"storage buckets describe"*"--format="*) printf '%s\\n' "\${FAKE_STATE-enforced	True}" ;;
   *"storage buckets describe"*) [ "\${FAKE_EXISTS:-0}" = 1 ] || exit 1 ;;
   *"storage buckets get-iam-policy"*) printf '%s\\n' "\${FAKE_POLICY-{\"bindings\":[{\"role\":\"roles/storage.objectUser\",\"members\":[\"serviceAccount:x\"]}]}}" ;;
@@ -130,6 +132,19 @@ describe("storage-private.sh — --apply z podstawionym gcloud", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.calls.some((c) => c.includes("buckets create"))).toBe(false);
     expect(r.calls.some((c) => c.includes("buckets update"))).toBe(true);
+  });
+
+  it.each(["europe-west1", "US", ""])("istniejący zasobnik w regionie %j → kod 2, zero update i wiązań", (loc) => {
+    const r = runScript([...BASE, "--apply"], { FAKE_EXISTS: "1", FAKE_LOCATION: loc });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/existing bucket .* expected europe-central2/);
+    expect(r.calls.some((c) => /buckets (update|create)|add-iam-policy-binding/.test(c))).toBe(false);
+  });
+
+  it("istniejący zasobnik w europe-central2 (wielkość liter bez znaczenia) → przechodzi", () => {
+    const r = runScript([...BASE, "--apply"], { FAKE_EXISTS: "1", FAKE_LOCATION: "Europe-Central2" });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("check: existing bucket is in europe-central2");
   });
 
   it.each([

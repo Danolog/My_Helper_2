@@ -11,6 +11,9 @@
 #
 # Zakres (w tej kolejności):
 #   (1) zasobnik w europe-central2 (region aplikacji), klasa STANDARD;
+#       istniejący zasobnik w innym regionie → stop (kod 2) przed jakąkolwiek
+#       zmianą (regionu nie da się zmienić, a zdjęcia mają leżeć w regionie
+#       aplikacji);
 #   (2) ustawienia wymuszane przy każdym przebiegu (także po zmianie w konsoli):
 #       - uniform bucket-level access (bez ACL na obiektach),
 #       - public access prevention = enforced (allUsers i allAuthenticatedUsers
@@ -18,8 +21,14 @@
 #       - wersjonowanie wyłączone, soft delete wyłączony: usunięte zdjęcie
 #         (np. po wycofaniu zgody) znika od razu, bez kopii do odzyskania,
 #       - cykl życia: usunięcie obiektu po RETENTION_DAYS dniach od zapisu;
-#   (3) jedyne wiązanie IAM: konto usługi Cloud Run, roles/storage.objectUser
-#       (zapis, odczyt, usuwanie obiektów; bez zmiany ustawień zasobnika);
+#   (3) wiązanie IAM na zasobniku: konto usługi Cloud Run,
+#       roles/storage.objectUser (zapis, odczyt, usuwanie obiektów; bez zmiany
+#       ustawień zasobnika). Skrypt tylko DODAJE to wiązanie i nie usuwa innych
+#       wiązań zasobnika (np. dodanych w konsoli). Dostęp nadany na poziomie
+#       projektu (właściciele, edytorzy, role storage na projekcie) dziedziczy
+#       się na zasobnik. Skrypt gwarantuje brak dostępu publicznego (public
+#       access prevention + brak allUsers/allAuthenticatedUsers), a po zapisie
+#       wypisuje polityki zasobnika do przejrzenia;
 #   (4) sprawdzenie po zapisie (tylko --apply): public access prevention =
 #       enforced, uniform access włączony, w polityce IAM brak allUsers
 #       i allAuthenticatedUsers; inaczej stop (kod 2).
@@ -126,8 +135,14 @@ else
 fi
 echo "lifecycle: $(cat "$LIFECYCLE_FILE")"
 
-# (1) zasobnik
-if ! exists storage buckets describe "gs://$BUCKET"; then
+# (1) zasobnik. Istniejący: region sprawdzany PRZED jakąkolwiek zmianą.
+if exists storage buckets describe "gs://$BUCKET"; then
+  lookup storage buckets describe "gs://$BUCKET" --format="value(location)"
+  existing_region="$(printf '%s' "$LOOKUP" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+  [[ "$existing_region" == "$ALLOWED_REGION" ]] \
+    || die "existing bucket gs://$BUCKET is in '$existing_region', expected $ALLOWED_REGION — nothing was changed; use another --bucket name"
+  echo "  check: existing bucket is in $ALLOWED_REGION"
+else
   run storage buckets create "gs://$BUCKET" --location="$REGION" \
     --default-storage-class=STANDARD --uniform-bucket-level-access \
     --public-access-prevention --soft-delete-duration=0 \
@@ -139,7 +154,7 @@ run storage buckets update "gs://$BUCKET" --uniform-bucket-level-access \
   --public-access-prevention --no-versioning --clear-soft-delete \
   --lifecycle-file="$LIFECYCLE_FILE"
 
-# (3) jedyne wiązanie: konto usługi Cloud Run
+# (3) dodanie wiązania konta usługi Cloud Run (innych wiązań nie usuwa)
 run storage buckets add-iam-policy-binding "gs://$BUCKET" \
   --member="serviceAccount:$RUNTIME_SA" --role="$OBJECT_ROLE"
 
@@ -156,6 +171,9 @@ if [[ "$APPLY" == 1 ]]; then
     die "IAM policy of gs://$BUCKET grants allUsers/allAuthenticatedUsers — remove it in the console and run again"
   fi
   echo "  check: no allUsers/allAuthenticatedUsers in IAM policy"
+  echo "  info: bucket-level bindings (review; the script removes none, project-level access is inherited):"
+  printf '%s\n' "$LOOKUP" | tr -d '\n' | sed 's/  */ /g'
+  echo
 fi
 
 echo "done"

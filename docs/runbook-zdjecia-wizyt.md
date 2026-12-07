@@ -24,8 +24,16 @@ Zmienna usługi: `GCS_VISIT_PHOTOS_BUCKET` (manifest `infra/gcp/env-manifest.jso
   publikację mieszczą się w 30 dniach, a wizerunek bez zgody nie powinien
   leżeć dłużej. Zdjęcie ze zgodą na galerię aplikacja przenosi do zwykłego
   zasobnika, więc ta reguła go nie dotyczy.
-- **Jedno uprawnienie** — konto usługi Cloud Run dostaje rolę
-  `roles/storage.objectUser` (zapis, odczyt, usuwanie plików). Nikt inny.
+- **Wiązanie dla aplikacji** — na poziomie zasobnika skrypt dodaje jedno
+  wiązanie: konto usługi Cloud Run dostaje rolę `roles/storage.objectUser`
+  (zapis, odczyt, usuwanie plików). Innych wiązań nie usuwa. Dostęp nadany na
+  poziomie projektu (właściciele, edytorzy, role storage na projekcie)
+  dziedziczy się na zasobnik. Skrypt gwarantuje brak dostępu publicznego
+  (blokada + brak `allUsers` i `allAuthenticatedUsers`), a na końcu wypisuje
+  wiązania zasobnika do przejrzenia.
+- **Region istniejącego zasobnika** — jeśli zasobnik o tej nazwie już istnieje
+  poza europe-central2, skrypt kończy się kodem 2 bez żadnej zmiany (regionu
+  nie da się zmienić; wybierz inną nazwę).
 
 Zdjęcie pokazuje trasa aplikacji, która sprawdza uprawnienia przy każdym
 odczycie i oddaje bajty. Nie używamy podpisanych adresów: wymagałyby
@@ -68,7 +76,8 @@ infra/gcp/storage-private.sh --project="$PROJECT_ID" --bucket="$PHOTOS_BUCKET" -
 Na końcu ma być `check: no allUsers/allAuthenticatedUsers in IAM policy`
 i `done`. Kod 2 z `bucket settings not as expected` albo `grants allUsers`
 oznacza, że zasobnik nie jest prywatny: zatrzymaj się i daj znać. Skrypt
-można uruchomić ponownie — przywraca ustawienia zmienione w konsoli.
+można uruchomić ponownie — ponownie wymusza uniform access, blokadę dostępu
+publicznego, brak wersjonowania i kosza oraz cykl życia (wiązań nie usuwa).
 
 ### 4. Sprawdzenie z zewnątrz: anonimowy odczyt = 403
 
@@ -81,7 +90,8 @@ rm /tmp/zdjecia-wizyt-test.txt
 ```
 
 `curl` ma wypisać `403`. Wynik `200` oznacza, że zdjęcia byłyby publiczne:
-nie ustawiaj kroku 5 i daj znać.
+nie ustawiaj kroku 5 i daj znać. Inny wynik (np. `404` po nieudanym `cp`):
+też daj znać.
 
 ### 5. Zmienna dla aplikacji
 
