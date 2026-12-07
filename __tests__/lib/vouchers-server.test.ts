@@ -77,6 +77,9 @@ import {
   readVoucherForDelivery,
   recordVoucherCodeSent,
   reissueVoucherCode,
+  voucherSaleOffer,
+  voucherSaleReadiness,
+  voucherSaleState,
   VOUCHER_CODE_MAX_ATTEMPTS,
   VOUCHER_ORDER_BUYER_DAILY_LIMIT,
   VOUCHER_ORDER_SALON_DAILY_LIMIT,
@@ -714,5 +717,104 @@ describe("expireVoucherOrder (atrapa transakcji)", () => {
     const boom = new Error("db");
     h.state.results = [[pending], boom];
     await expect(expireVoucherOrder(SALON, VOUCHER)).rejects.toBe(boom);
+  });
+});
+
+describe("voucherSaleReadiness: lista kontrolna panelu zgodna z voucherSaleOffer", () => {
+  /** Wiersz aktywnej definicji z zapytania oferty (bon na kwotę). */
+  const offerRow = {
+    id: "def-1",
+    name: "Bon 200 zł",
+    kind: "amount",
+    serviceName: null,
+    serviceActive: null,
+    grossAmountGr: 20000,
+    vatRate: "23",
+    validityMonths: 12,
+  };
+  const ready = saleReadySalon();
+  const settings = ready.settingsJson as Record<string, unknown>;
+  const withSettings = (over: Record<string, unknown>) => saleReadySalon({ settingsJson: { ...settings, ...over } });
+  const without = (key: string) => {
+    const { [key]: _omit, ...rest } = settings;
+    return saleReadySalon({ settingsJson: rest });
+  };
+  const staleBlik = withSettings({
+    vouchers: { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2020-01-01" },
+  });
+
+  /** Kolejka atrapy dla obu funkcji: wiersz salonu, definicje, usługi (stawki dla bonu na kwotę). */
+  const queue = (salon: unknown, defs: unknown[]) => {
+    h.state.results = [[salon], defs, []];
+    h.state.calls = [];
+  };
+  const both = async (salon: unknown, defs: unknown[]) => {
+    queue(salon, defs);
+    const readiness = await voucherSaleReadiness(SALON);
+    queue(salon, defs);
+    const offer = await voucherSaleOffer(SALON);
+    return { readiness, offer };
+  };
+
+  it.each([
+    ["komplet", ready, [offerRow], []],
+    ["bez numeru BLIK", without("vouchers"), [offerRow], ["blik"]],
+    ["numer potwierdzony w starej wersji treści (B6)", staleBlik, [offerRow], ["blik"]],
+    ["bez klauzuli RODO", without("privacyNoticeUrl"), [offerRow], ["privacy_notice"]],
+    ["klauzula nie https", withSettings({ privacyNoticeUrl: "http://example.invalid/rodo" }), [offerRow], ["privacy_notice"]],
+    ["bez bonu w ofercie", ready, [], ["active_offer"]],
+    [
+      "bon na usługę z wyłączoną usługą",
+      ready,
+      [{ ...offerRow, kind: "service", serviceName: "Strzyżenie", serviceActive: false }],
+      ["active_offer"],
+    ],
+    ["bez NIP", without("nip"), [offerRow], ["seller_data"]],
+    ["wszystko brakuje", saleReadySalon({ address: null, settingsJson: { modules: { giftVouchers: true } } }), [], ["blik", "privacy_notice", "active_offer", "seller_data"]],
+  ])("%s: braki i ten sam wynik co oferta publiczna", async (_name, salon, defs, missing) => {
+    const { readiness, offer } = await both(salon, defs);
+    expect(readiness).toMatchObject({ found: true, blockedBy: null, missing });
+    // Zgodność: „Kup bon” (oferta z co najmniej jednym bonem) wtedy i tylko wtedy, gdy lista jest pusta.
+    const buyable = offer.ok && offer.definitions.length > 0;
+    expect(buyable).toBe(missing.length === 0);
+  });
+
+  it("braki danych sprzedawcy wypisane polami", async () => {
+    queue(saleReadySalon({ address: " ", settingsJson: { ...settings, nip: undefined } }), [offerRow]);
+    const readiness = await voucherSaleReadiness(SALON);
+    expect(readiness).toMatchObject({ found: true, missing: ["seller_data"], sellerFields: ["address", "nip"] });
+  });
+
+  it("stara wersja potwierdzenia BLIK zatrzymuje też zamówienie (voucherSaleState)", async () => {
+    h.state.results = [[staleBlik]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toEqual({ ok: false, reason: "payment_not_configured" });
+    h.state.results = [[ready]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toMatchObject({ ok: true, blikPhone: "+48500600700" });
+  });
+
+  it("moduł wyłączony: blokada bez listy braków", async () => {
+    queue(withSettings({ modules: { giftVouchers: false } }), [offerRow]);
+    expect(await voucherSaleReadiness(SALON)).toEqual({ found: true, blockedBy: "module_disabled", missing: [], sellerFields: [] });
+  });
+
+  it("wyłącznik sprzedaży zamknięty: blokada, braki nadal liczone", async () => {
+    h.state.saleOpen = false;
+    queue(without("privacyNoticeUrl"), [offerRow]);
+    expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, blockedBy: "online_sale_closed", missing: ["privacy_notice"] });
+  });
+
+  it("salon demo: blokada demo_salon", async () => {
+    h.state.results = [[ready], [offerRow], []];
+    expect(await voucherSaleReadiness(DEMO_SALON_ID)).toMatchObject({ found: true, blockedBy: "demo_salon", missing: [] });
+  });
+
+  it("brak salonu: found false", async () => {
+    h.state.results = [[]];
+    expect(await voucherSaleReadiness(SALON)).toEqual({ found: false });
+  });
+
+  it("błąd bazy przechodzi dalej", async () => {
+    h.state.results = [new Error("connection refused")];
+    await expect(voucherSaleReadiness(SALON)).rejects.toThrow("connection refused");
   });
 });

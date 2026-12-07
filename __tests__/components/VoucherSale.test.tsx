@@ -312,9 +312,23 @@ describe("VoucherOrdersPanel", () => {
   });
 });
 
+const SALE_PATH = `/salons/${SALON}/vouchers`;
+const SALE_ON = { enabled: true, blockedBy: null, missing: [], sellerFields: [], salePath: SALE_PATH };
+const SALE_OFF = {
+  enabled: false,
+  blockedBy: null,
+  missing: ["blik", "privacy_notice", "active_offer", "seller_data"],
+  sellerFields: ["address", "nip"],
+  salePath: SALE_PATH,
+};
+const settingsData = (over: Record<string, unknown> = {}) => ({
+  success: true,
+  data: { blikPhone: "+48500600700", consentCurrent: true, saveAvailable: true, sale: SALE_ON, ...over },
+});
+
 describe("VoucherBlikSettings", () => {
   it("polityka nieopublikowana: komunikat, pola wyłączone", async () => {
-    stubFetch(200, { success: true, data: { blikPhone: null, blikConsentAt: null, blikConsentVersion: null, consentCurrent: false, saveAvailable: false } });
+    stubFetch(200, { success: true, data: { blikPhone: null, blikConsentAt: null, blikConsentVersion: null, consentCurrent: false, saveAvailable: false, sale: SALE_OFF } });
     render(<VoucherBlikSettings />);
     expect(await screen.findByTestId("voucher-blik-closed")).toBeInTheDocument();
     expect(screen.getByLabelText("Numer telefonu BLIK")).toBeDisabled();
@@ -322,8 +336,8 @@ describe("VoucherBlikSettings", () => {
   });
 
   it("zapis numeru z potwierdzeniem i wersją; toast bez numeru", async () => {
-    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true } });
-    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { blikPhone: "+48500600700", consentCurrent: true, saveAvailable: true } }));
+    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true, sale: SALE_OFF } });
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { blikPhone: "+48500600700", consentCurrent: true, saveAvailable: true, sale: SALE_ON } }));
     render(<VoucherBlikSettings />);
     fireEvent.change(await screen.findByLabelText("Numer telefonu BLIK"), { target: { value: "+48500600700" } });
     fireEvent.click(screen.getByRole("checkbox"));
@@ -334,7 +348,7 @@ describe("VoucherBlikSettings", () => {
   });
 
   it("409 stara wersja potwierdzenia: komunikat o odświeżeniu", async () => {
-    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true } });
+    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true, sale: SALE_OFF } });
     h.mutationFetch.mockResolvedValue(jsonResponse(409, { success: false, code: "BLIK_CONSENT_VERSION_STALE" }));
     render(<VoucherBlikSettings />);
     fireEvent.change(await screen.findByLabelText("Numer telefonu BLIK"), { target: { value: "+48500600700" } });
@@ -345,7 +359,7 @@ describe("VoucherBlikSettings", () => {
 
   it("adres polityki ustawiony: link do polityki pod zdaniami potwierdzenia", async () => {
     h.policyHref = "/privacy";
-    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true } });
+    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: true, sale: SALE_OFF } });
     render(<VoucherBlikSettings />);
     const link = await screen.findByRole("link", { name: "Polityka prywatności" });
     expect(link).toHaveAttribute("href", "/privacy");
@@ -359,7 +373,7 @@ describe("VoucherBlikSettings", () => {
 
   it("adres polityki null: bez linku do polityki, zdania potwierdzenia widoczne", async () => {
     h.policyHref = null;
-    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: false } });
+    stubFetch(200, { success: true, data: { blikPhone: null, consentCurrent: false, saveAvailable: false, sale: SALE_OFF } });
     render(<VoucherBlikSettings />);
     expect(await screen.findByTestId("voucher-blik-closed")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Polityka prywatności" })).not.toBeInTheDocument();
@@ -378,5 +392,89 @@ describe("VoucherBlikSettings", () => {
     stubFetch(500, { success: false });
     render(<VoucherBlikSettings />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Nie udało się pobrać ustawień sprzedaży bonów.");
+  });
+});
+
+describe("VoucherBlikSettings: lista warunków sprzedaży online", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["blik", "Przejdź do numeru BLIK", "#voucher-blik-phone"],
+    ["privacy_notice", "Uzupełnij w Dane salonu", "/dashboard/settings/salon#salon-privacy-notice-url"],
+    ["active_offer", "Przejdź do oferty bonów", "#oferta-bonow"],
+    ["seller_data", "Uzupełnij w Dane salonu", "/dashboard/settings/salon"],
+  ])("brak %s: pozycja z linkiem do uzupełnienia, bez „włączona” i bez linku Kup bon", async (key, linkText, href) => {
+    stubFetch(200, settingsData({ sale: { ...SALE_ON, enabled: false, missing: [key], sellerFields: key === "seller_data" ? ["nip"] : [] } }));
+    render(<VoucherBlikSettings />);
+    const item = await screen.findByTestId(`voucher-sale-req-${key}`);
+    expect(item).toHaveAttribute("data-done", "false");
+    expect(within(item).getByRole("link", { name: linkText })).toHaveAttribute("href", href);
+    expect(screen.getByTestId("voucher-sale-status")).toHaveTextContent("Sprzedaż bonów online jest wyłączona.");
+    expect(screen.queryByText("Sprzedaż bonów online jest włączona.")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("voucher-sale-link")).not.toBeInTheDocument();
+    // Pozostałe warunki odhaczone, bez linków.
+    for (const other of ["blik", "privacy_notice", "active_offer", "seller_data"].filter((k) => k !== key)) {
+      const done = screen.getByTestId(`voucher-sale-req-${other}`);
+      expect(done).toHaveAttribute("data-done", "true");
+      expect(within(done).queryByRole("link")).not.toBeInTheDocument();
+    }
+  });
+
+  it("dane sprzedawcy: brakujące pola wypisane", async () => {
+    stubFetch(200, settingsData({ sale: SALE_OFF }));
+    render(<VoucherBlikSettings />);
+    expect(await screen.findByTestId("voucher-sale-req-seller_data")).toHaveTextContent("Brakuje: adres, NIP.");
+  });
+
+  it("numer zapisany, ale potwierdzony w starej wersji: prośba o ponowne potwierdzenie", async () => {
+    stubFetch(200, settingsData({ consentCurrent: false, sale: { ...SALE_ON, enabled: false, missing: ["blik"] } }));
+    render(<VoucherBlikSettings />);
+    expect(await screen.findByTestId("voucher-sale-req-blik")).toHaveTextContent("Potwierdź numer ponownie.");
+  });
+
+  it("komplet: „włączona”, link Kup bon z adresem publicznym i kopiowanie", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    stubFetch(200, settingsData());
+    render(<VoucherBlikSettings />);
+    expect(await screen.findByTestId("voucher-sale-status")).toHaveTextContent("Sprzedaż bonów online jest włączona.");
+    const url = `https://app.example.invalid${SALE_PATH}`;
+    expect(screen.getByLabelText("Link „Kup bon” do udostępnienia")).toHaveValue(url);
+    fireEvent.click(screen.getByRole("button", { name: "Kopiuj" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(url));
+    expect(toast.success).toHaveBeenCalledWith("Skopiowano");
+    for (const key of ["blik", "privacy_notice", "active_offer", "seller_data"]) {
+      expect(screen.getByTestId(`voucher-sale-req-${key}`)).toHaveAttribute("data-done", "true");
+    }
+  });
+
+  it("kopiowanie bez schowka: komunikat o ręcznym skopiowaniu", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
+    stubFetch(200, settingsData());
+    render(<VoucherBlikSettings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Kopiuj" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Nie udało się skopiować. Link jest zaznaczony, skopiuj go ręcznie."));
+  });
+
+  it("brak adresu publicznego: komunikat zamiast linku", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    stubFetch(200, settingsData());
+    render(<VoucherBlikSettings />);
+    expect(await screen.findByText(/Link do wizytówki jest teraz niedostępny/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Kopiuj" })).not.toBeInTheDocument();
+  });
+
+  it("tryb tylko do odczytu: blokada z linkiem do subskrypcji, bez „włączona”", async () => {
+    stubFetch(200, settingsData({ sale: { ...SALE_ON, enabled: false, blockedBy: "read_only" } }));
+    render(<VoucherBlikSettings />);
+    const blocked = await screen.findByTestId("voucher-sale-blocked");
+    expect(blocked).toHaveTextContent("dostęp tylko do odczytu");
+    expect(within(blocked).getByRole("link", { name: "Przejdź do subskrypcji" })).toHaveAttribute("href", "/dashboard/subscription");
+    expect(screen.queryByTestId("voucher-sale-link")).not.toBeInTheDocument();
   });
 });

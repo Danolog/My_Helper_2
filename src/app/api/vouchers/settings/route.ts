@@ -4,16 +4,18 @@ import { parseBody, blikDepositSettingsSchema } from "@/lib/api-validation";
 import { BLIK_CONSENT_VERSION_STALE, BLIK_PRIVACY_POLICY_HREF, BLIK_SETTINGS_NOT_AVAILABLE } from "@/lib/blik-consent";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
-import { requireWritableSalon } from "@/lib/salon-write-access";
+import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { requireVoucherOwner } from "@/lib/server/voucher-definitions";
+import { voucherSaleReadiness, type VoucherSaleBlock, type VoucherSaleRequirement } from "@/lib/server/vouchers";
 import {
   VOUCHER_BLIK_CONSENT_VERSION,
   VOUCHER_SETTINGS_KEY,
   readVoucherBlik,
   type VoucherBlikSettings,
 } from "@/lib/vouchers/sale-texts";
+import type { VoucherSellerField } from "@/lib/vouchers/seller-data";
 
 /**
  * /api/vouchers/settings — numer BLIK do wpłat za bony (PR bony 1b-ii), osobny od numeru zadatków:
@@ -24,6 +26,10 @@ import {
  * przy `BLIK_PRIVACY_POLICY_HREF` równym `null` (409 `BLIK_SETTINGS_NOT_AVAILABLE`); usunięcie numeru
  * działa zawsze i zatrzymuje sprzedaż online. Tylko właściciel, moduł bonów włączony
  * (`requireVoucherOwner`). Numer nie trafia do logów.
+ *
+ * GET i PUT oddają też `sale`: listę kontrolną sprzedaży online liczoną tymi samymi funkcjami co
+ * trasa publiczna („Kup bon” i zamówienie): `voucherSaleReadiness` (warunki salonu i oferta)
+ * oraz `isOnlineBookingOpen` (pełny dostęp), z adresem strony „Kup bon” salonu.
  */
 
 interface VoucherBlikSettingsDto extends VoucherBlikSettings {
@@ -37,6 +43,30 @@ function toDto(settings: VoucherBlikSettings): VoucherBlikSettingsDto {
       settings.blikPhone !== null &&
       settings.blikConsentAt !== null &&
       settings.blikConsentVersion === VOUCHER_BLIK_CONSENT_VERSION,
+  };
+}
+
+/** Stan sprzedaży online w panelu; `enabled` tylko bez blokady i bez braków. */
+interface VoucherSaleStatusDto {
+  enabled: boolean;
+  blockedBy: VoucherSaleBlock | "read_only" | null;
+  missing: VoucherSaleRequirement[];
+  sellerFields: VoucherSellerField[];
+  /** Ścieżka strony „Kup bon” salonu (portal klienta); domenę dokleja panel. */
+  salePath: string;
+}
+
+/** null = salon nie istnieje (404). */
+async function readSaleStatus(salonId: string): Promise<VoucherSaleStatusDto | null> {
+  const [readiness, fullAccess] = await Promise.all([voucherSaleReadiness(salonId), isOnlineBookingOpen(salonId)]);
+  if (!readiness.found) return null;
+  const blockedBy = readiness.blockedBy ?? (fullAccess ? null : "read_only");
+  return {
+    enabled: blockedBy === null && readiness.missing.length === 0,
+    blockedBy,
+    missing: readiness.missing,
+    sellerFields: readiness.sellerFields,
+    salePath: `/salons/${salonId}/vouchers`,
   };
 }
 
@@ -58,9 +88,11 @@ export async function GET() {
       tx.select({ settingsJson: salons.settingsJson }).from(salons).where(eq(salons.id, salonId)).limit(1)
     );
     if (!salon) return salonNotFound();
+    const sale = await readSaleStatus(salonId);
+    if (!sale) return salonNotFound();
     return NextResponse.json({
       success: true,
-      data: { ...toDto(readVoucherBlik(salon.settingsJson)), saveAvailable: BLIK_PRIVACY_POLICY_HREF !== null },
+      data: { ...toDto(readVoucherBlik(salon.settingsJson)), saveAvailable: BLIK_PRIVACY_POLICY_HREF !== null, sale },
     });
   } catch (error) {
     logger.error("[Voucher Settings API] GET Error", { ...toErrorIdentity(error) });
@@ -113,9 +145,11 @@ export async function PUT(request: Request) {
         .returning({ id: salons.id })
     );
     if (updated.length === 0) return salonNotFound();
+    const sale = await readSaleStatus(salonId);
+    if (!sale) return salonNotFound();
 
     logger.info("[Voucher Settings API] Updated voucher BLIK settings", { salonId, configured: stored.blikPhone !== null });
-    return NextResponse.json({ success: true, data: { ...toDto(stored), saveAvailable: BLIK_PRIVACY_POLICY_HREF !== null } });
+    return NextResponse.json({ success: true, data: { ...toDto(stored), saveAvailable: BLIK_PRIVACY_POLICY_HREF !== null, sale } });
   } catch (error) {
     logger.error("[Voucher Settings API] PUT Error", { ...toErrorIdentity(error) });
     return NextResponse.json({ success: false, error: "Nie udało się zapisać ustawień bonów" }, { status: 500 });

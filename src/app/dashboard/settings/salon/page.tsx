@@ -340,7 +340,7 @@ export default function SalonSettingsPage() {
             <p id="salon-privacy-notice-url-help" className="text-sm text-muted-foreground">
               {noticeLoad === "error"
                 ? "Nie udało się wczytać adresu. Odśwież stronę, żeby go zmienić."
-                : "Link do strony z informacją Twojego salonu o przetwarzaniu danych klientów (adres https://). Klient zobaczy go przy rezerwacji obok zgody na wiadomości o wolnych terminach. Bez tego adresu pole zgody przy rezerwacji jest ukryte."}
+                : "Adres musi zaczynać się od https:// i prowadzić do informacji Twojego salonu o przetwarzaniu danych (np. dokumentu opublikowanego w sieci). Osoba rezerwująca zobaczy go przy rezerwacji obok zgody na wiadomości o wolnych terminach, a osoba kupująca bon przed zamówieniem. Bez tego adresu pole zgody przy rezerwacji jest ukryte, a sprzedaż bonów online wyłączona."}
             </p>
           </CardContent>
         </Card>
