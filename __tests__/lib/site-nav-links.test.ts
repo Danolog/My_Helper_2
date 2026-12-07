@@ -39,6 +39,18 @@ describe("rejestr bez atrapy: katalog i ulubione zamrożone", () => {
     ]);
   });
 
+  it("gość z flagą FREE_TOOLS: na końcu „Darmowe narzędzia” (/narzedzia)", () => {
+    expect(guestNavLinks(true)).toEqual([
+      { href: "/#features", label: "Funkcje" },
+      { href: "/#pricing", label: "Cennik" },
+      { href: "/narzedzia", label: "Darmowe narzędzia" },
+    ]);
+  });
+
+  it("gość bez flagi FREE_TOOLS: bez linku do narzędzi", () => {
+    expect(hrefs(guestNavLinks(false))).not.toContain("/narzedzia");
+  });
+
   it("klient: tylko „Moje wizyty” (bez katalogu i ulubionych)", () => {
     expect(clientNavLinks()).toEqual([{ href: "/appointments", label: "Moje wizyty" }]);
   });

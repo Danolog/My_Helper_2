@@ -40,6 +40,18 @@ describe("HeaderNavLinks", () => {
     expect(hrefs).toEqual(["/#features", "/#pricing"]);
   });
 
+  it("gość z flagą FREE_TOOLS: link „Darmowe narzędzia”", () => {
+    mockSession = { data: null, isPending: false };
+    render(<HeaderNavLinks freeToolsOn />);
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/#features", "/#pricing", "/narzedzia"]);
+  });
+
+  it("zalogowany klient z flagą FREE_TOOLS: bez linku do narzędzi", () => {
+    render(<HeaderNavLinks freeToolsOn />);
+    expect(screen.queryByText("Darmowe narzędzia")).toBeNull();
+  });
+
   it("konto z salonem (bez user.role) => linki panelu", () => {
     mockSalon = { salonId: "salon-1", loading: false };
     render(<HeaderNavLinks />);

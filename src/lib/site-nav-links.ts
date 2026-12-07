@@ -6,6 +6,7 @@
  * w `src/lib/features.ts`. Pilnuje `__tests__/lib/site-nav-links.test.ts`.
  */
 import { isModuleFrozen, type ModuleKey } from "@/lib/features";
+import { FREE_TOOLS_INDEX_PATH } from "@/lib/free-tools/catalog";
 
 export interface SiteNavLink {
   href: string;
@@ -23,13 +24,22 @@ function visible(links: readonly ModuleNavLink[]): SiteNavLink[] {
     .map(({ href, label }) => ({ href, label }));
 }
 
-/** Gość: oferta dla salonów na stronie głównej i (przy katalogu) wejście dla klientów. */
-export function guestNavLinks(): SiteNavLink[] {
-  return visible([
+/**
+ * Gość: oferta dla salonów na stronie głównej i (przy katalogu) wejście dla klientów.
+ *
+ * `freeToolsOn` przychodzi od komponentu serwerowego (`SiteHeader` czyta flagę
+ * `FREE_TOOLS` przez `isFreeToolsOn`): komponenty kliencne nie widzą zmiennych
+ * serwera. Bez flagi strony narzędzi dają 404, więc linku nie ma.
+ */
+export function guestNavLinks(freeToolsOn = false): SiteNavLink[] {
+  const links = visible([
     { href: "/#features", label: "Funkcje", module: null },
     { href: "/#pricing", label: "Cennik", module: null },
     { href: "/dla-klientow", label: "Dla klientów", module: "salonCatalog" },
   ]);
+  return freeToolsOn
+    ? [...links, { href: FREE_TOOLS_INDEX_PATH, label: "Darmowe narzędzia" }]
+    : links;
 }
 
 /** Zalogowany klient (konto bez salonu): wizyty i — przy odmrożeniu — katalog i ulubione. */
