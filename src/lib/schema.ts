@@ -602,9 +602,11 @@ export const appointmentAccessTokens = pgTable(
  * UPDATE/DELETE); RLS i uprawnienia są w migracji 0015 (Drizzle ich nie wyraża).
  * Wpisy z trasy dodaje tylko `recordLegalAcceptances`.
  */
-export const LEGAL_ACCEPTANCE_DOCUMENTS = ["terms", "dpa"] as const;
+// `salon_notice`: informacja salonu o danych klientów (wzór MyHelpera), `version` = id wzoru albo `withdrawn` (0039).
+export const LEGAL_ACCEPTANCE_DOCUMENTS = ["terms", "dpa", "salon_notice"] as const;
 // `registration`: wartość historyczna (rejestracja już jej nie wysyła), zostaje dla starych wpisów i CHECK.
-export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot"] as const;
+// `settings`: akceptacja albo wycofanie w ustawieniach salonu (0039).
+export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot", "settings"] as const;
 export const legalAcceptances = pgTable(
   "legal_acceptances",
   {
@@ -619,8 +621,8 @@ export const legalAcceptances = pgTable(
   (table) => [
     index("legal_acceptances_salon_accepted_idx").on(table.salonId, table.acceptedAt),
     index("legal_acceptances_user_accepted_idx").on(table.userId, table.acceptedAt),
-    check("legal_acceptances_document_valid", sql`${table.document} IN ('terms', 'dpa')`),
-    check("legal_acceptances_source_valid", sql`${table.source} IN ('registration', 'create_salon', 'email_pilot')`),
+    check("legal_acceptances_document_valid", sql`${table.document} IN ('terms', 'dpa', 'salon_notice')`),
+    check("legal_acceptances_source_valid", sql`${table.source} IN ('registration', 'create_salon', 'email_pilot', 'settings')`),
     check("legal_acceptances_version_nonempty", sql`length(${table.version}) BETWEEN 1 AND 64`),
     check("legal_acceptances_user_nonempty", sql`length(${table.userId}) > 0`),
   ]

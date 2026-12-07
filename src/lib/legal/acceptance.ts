@@ -26,9 +26,10 @@ export type LegalAcceptanceSource = (typeof LEGAL_ACCEPTANCE_SOURCES)[number];
 
 /**
  * Źródła, które może podać formularz. `email_pilot` (akceptacja e-mailem) nie
- * przychodzi z trasy — taki wpis dodaje się poza ścieżką żądania.
+ * przychodzi z trasy — taki wpis dodaje się poza ścieżką żądania. `settings` zapisuje
+ * tylko trasa informacji salonu (/api/salon/hosted-notice), nie formularz zakładania salonu.
  */
-export type FormLegalAcceptanceSource = Exclude<LegalAcceptanceSource, "email_pilot">;
+export type FormLegalAcceptanceSource = Exclude<LegalAcceptanceSource, "email_pilot" | "settings">;
 
 /** Bieżące wersje dokumentów, które konto musi zaakceptować. */
 export type RequiredLegalVersions = { readonly terms: string; readonly dpa: string };
