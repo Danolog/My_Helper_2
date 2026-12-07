@@ -104,8 +104,24 @@ describe("strony za flagą", () => {
     render(Page() as ReactElement);
     expect(mocks.notFound).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy i nic nie zapisujemy");
+    expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy");
     expect(screen.getByTestId("free-tool-signup-link")).toHaveAttribute("href", signupHref);
+  });
+
+  it("kalkulator: nota zostaje przy „nic nie zapisujemy”", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    render(EmptySlotsCalculatorPage() as ReactElement);
+    expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy i nic nie zapisujemy");
+  });
+
+  it("generator: nota bez „nic nie zapisujemy”, z zapisem po kliknięciu i 24 h", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    render(PriceListGeneratorPage() as ReactElement);
+    const note = screen.getByTestId("free-tool-privacy-note");
+    expect(note).not.toHaveTextContent("nic nie zapisujemy");
+    expect(note).toHaveTextContent("nic nie wysyłamy");
+    expect(note).toHaveTextContent("do 24 godzin");
+    expect(note).toHaveTextContent("Zrób z tego stronę rezerwacji");
   });
 
   it.each(PAGES)("%s: utm kampanii z adresu wygrywa ze źródłem narzędzia", (_name, Page) => {
