@@ -707,8 +707,8 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
 
     // Bez danych kupującego i bez numeru BLIK oraz klauzuli: bon aktywny z e-mailem salonu.
     const sold = await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH });
-    expect(sold).toMatchObject({ ok: true, buyerEmail: SALE_READY.email, buyerEmailIsSalon: true });
-    if (!sold.ok) return;
+    expect(sold).toMatchObject({ ok: true, replayed: false, buyerEmail: SALE_READY.email, buyerEmailIsSalon: true });
+    if (!sold.ok || sold.replayed) return;
     const [row] = await db
       .select({
         status: vouchers.status,
@@ -755,5 +755,25 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     expect(over).toEqual({ ok: false, error: "rate_limited" });
     // Po limicie online sprzedaż w salonie nadal działa.
     expect((await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH })).ok).toBe(true);
+
+    // Klucz idempotencji: dwa równoległe i jedno późniejsze żądanie z tym samym kluczem → jeden bon.
+    const countH = async () => (await db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonH))).length;
+    const before = await countH();
+    const requestKey = randomUUID();
+    const [first, second] = await Promise.all([
+      sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH, requestKey }),
+      sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH, requestKey }),
+    ]);
+    const again = await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH, requestKey });
+    expect(await countH()).toBe(before + 1);
+    const results = [first, second, again];
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(new Set(results.map((r) => (r.ok ? r.voucherId : null))).size).toBe(1);
+    expect(results.filter((r) => r.ok && !r.replayed)).toHaveLength(1);
+    expect(again).toMatchObject({ ok: true, replayed: true, status: "active" });
+    // Ten sam klucz z innym bonem z oferty → odmowa bez zapisu.
+    const otherDef = await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: randomUUID(), requestKey });
+    expect(otherDef).toEqual({ ok: false, error: "request_key_reused" });
+    expect(await countH()).toBe(before + 1);
   });
 });

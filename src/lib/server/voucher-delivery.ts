@@ -55,11 +55,17 @@ function notSent(salonId: string, voucherId: string, reason: VoucherDeliveryFail
   return { sent: false, reason };
 }
 
+/** Dodatki e-maila: link do informacji salonu o danych osobowych (sprzedaż w salonie). */
+export interface VoucherDeliveryOptions {
+  privacyNoticeUrl?: string | null;
+}
+
 export async function deliverVoucherPdf(
   salonId: string,
   voucherId: string,
   obtainCode: ObtainVoucherCode,
-  actor: StaffActor
+  actor: StaffActor,
+  options: VoucherDeliveryOptions = {}
 ): Promise<VoucherDeliveryOutcome> {
   try {
     const read = await readVoucherForDelivery(salonId, voucherId);
@@ -95,6 +101,7 @@ export async function deliverVoucherPdf(
       validUntil: voucher.validUntil,
       bookingUrl,
       seller: voucher.seller,
+      privacyNoticeUrl: options.privacyNoticeUrl ?? null,
     });
     const result = await sendEmail({
       to: voucher.buyerEmail,

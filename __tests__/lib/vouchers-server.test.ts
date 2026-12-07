@@ -84,7 +84,10 @@ import {
   recordVoucherCodeSent,
   reissueVoucherCode,
   sellVoucherInSalon,
+  inSalonSaleEmailLimitReached,
+  inSalonSaleVoucherId,
   VOUCHER_IN_SALON_BUYER_NAME,
+  VOUCHER_IN_SALON_EMAIL_DAILY_LIMIT,
   voucherSaleOffer,
   voucherSaleReadiness,
   voucherSaleState,
@@ -458,7 +461,7 @@ describe("sellVoucherInSalon (atrapa transakcji)", () => {
       buyerEmail: "salon@example.invalid",
       buyerEmailIsSalon: true,
     });
-    if (!r.ok) return;
+    if (!r.ok || r.replayed) return;
     expect(h.readSalonWriteAccess).toHaveBeenCalledWith(SALON);
     expect(ops()).toEqual(["select", "select", "select", "insert", "insert", "update", "insert"]);
     const [voucherRow, issuedEvent, paidEvent] = inserts();
@@ -592,6 +595,68 @@ describe("sellVoucherInSalon (atrapa transakcji)", () => {
     const boom = new Error("db down");
     h.state.results = [[counterSalon()], [amountDef], [], boom];
     await expect(sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" })).rejects.toBe(boom);
+  });
+
+  it("e-mail salonu dłuższy niż kolumna (bez e-maila kupującego) → seller_data_missing bez zapisu", async () => {
+    const longEmail = `${"a".repeat(250)}@example.invalid`;
+    h.state.results = [[counterSalon({ email: longEmail })]];
+    expect(await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" })).toEqual({ ok: false, error: "seller_data_missing" });
+    expect(ops().filter((o) => o !== "select")).toEqual([]);
+  });
+
+  describe("klucz idempotencji", () => {
+    const KEY = "11111111-1111-4111-8111-111111111111";
+
+    it("id bonu z (salon, konto, klucz): stałe, poprawny UUID, inne dla innego salonu, konta i klucza", () => {
+      const id = inSalonSaleVoucherId(SALON, "user-1", KEY);
+      expect(id).toBe(inSalonSaleVoucherId(SALON, "user-1", KEY));
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(inSalonSaleVoucherId(VOUCHER, "user-1", KEY)).not.toBe(id);
+      expect(inSalonSaleVoucherId(SALON, "user-2", KEY)).not.toBe(id);
+      expect(inSalonSaleVoucherId(SALON, "user-1", "22222222-2222-4222-8222-222222222222")).not.toBe(id);
+    });
+
+    it("pierwsze żądanie: blokada klucza, brak bonu → sprzedaż z id z klucza", async () => {
+      const id = inSalonSaleVoucherId(SALON, "user-1", KEY);
+      h.state.results = [undefined, undefined, [], ...soldQueue()];
+      const r = await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1", requestKey: KEY });
+      expect(r).toMatchObject({ ok: true, replayed: false });
+      expect(ops().slice(0, 3)).toEqual(["execute", "execute", "select"]);
+      expect(inserts()[0]).toMatchObject({ id });
+    });
+
+    it("powtórzone żądanie → ten sam bon (replayed), bez zapisu i bez kodu", async () => {
+      const id = inSalonSaleVoucherId(SALON, "user-1", KEY);
+      h.state.results = [undefined, undefined, [{ definitionId: "def-1", status: "active", validUntil, paymentMarkedAt: markedAt }]];
+      const r = await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1", requestKey: KEY });
+      expect(r).toEqual({ ok: true, replayed: true, voucherId: id, status: "active", validUntil, paymentMarkedAt: markedAt });
+      expect(ops()).toEqual(["execute", "execute", "select"]);
+    });
+
+    it("ten sam klucz z innym bonem z oferty → request_key_reused bez zapisu", async () => {
+      h.state.results = [undefined, undefined, [{ definitionId: "def-2", status: "active", validUntil, paymentMarkedAt: markedAt }]];
+      expect(await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1", requestKey: KEY })).toEqual({ ok: false, error: "request_key_reused" });
+      expect(ops().filter((o) => o === "insert" || o === "update")).toEqual([]);
+    });
+  });
+});
+
+describe("inSalonSaleEmailLimitReached (atrapa transakcji)", () => {
+  it("limit wyczerpany przy 50 wysyłkach w 24 h; 49 → wolno", async () => {
+    expect(VOUCHER_IN_SALON_EMAIL_DAILY_LIMIT).toBe(50);
+    h.state.results = [Array.from({ length: 50 }, (_, i) => ({ id: `e${i}` }))];
+    expect(await inSalonSaleEmailLimitReached(SALON)).toBe(true);
+    h.state.results = [Array.from({ length: 49 }, (_, i) => ({ id: `e${i}` }))];
+    expect(await inSalonSaleEmailLimitReached(SALON)).toBe(false);
+  });
+
+  it("liczy tylko code_sent bonów wydanych przez personel w salonie z sesji", async () => {
+    h.state.results = [[]];
+    await inSalonSaleEmailLimitReached(SALON);
+    const where = new PgDialect().sqlToQuery(h.state.calls[0]!.where as SQL);
+    expect(where.sql).toContain("issued_ev.actor_kind = 'staff'");
+    expect(where.sql).toContain("interval '24 hours'");
+    expect(where.params).toEqual(expect.arrayContaining([SALON, "code_sent"]));
   });
 });
 
