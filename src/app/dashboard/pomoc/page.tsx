@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CircleHelp, Lightbulb, MapPin } from "lucide-react";
+import { ArrowRight, CircleHelp, Download, Lightbulb, MapPin } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +38,14 @@ export const metadata: Metadata = {
 
 const HELP_PATH = "/dashboard/pomoc";
 
+/**
+ * Instrukcja w PDF, generowana z `content.ts` przez `pnpm pomoc:pdf`
+ * (`scripts/pomoc-pdf.ts`). Zawiera pełną treść dla właściciela, więc link
+ * widzi tylko właściciel.
+ */
+export const HELP_PDF_HREF = "/pomoc/myhelper-instrukcja.pdf";
+export const HELP_PDF_LABEL = "Pobierz instrukcję (PDF)";
+
 /** Role z dostępem do strony, z tej samej mapy co menu (`ROUTE_ROLE_MAP`). */
 const HELP_ROLES: ReadonlyArray<SalonRole> = [
   "owner",
@@ -72,6 +80,7 @@ function helpContentFor(role: SalonRole) {
 
   return {
     intro: isOwner ? HELP_INTRO : HELP_INTRO_TEAM,
+    showPdf: isOwner,
     featuresIntro: isOwner ? FEATURES_INTRO : FEATURES_INTRO_TEAM,
     showStart,
     features,
@@ -106,6 +115,16 @@ export default async function HelpPage() {
             Pomoc
           </h1>
           <p className="text-muted-foreground">{content.intro}</p>
+          {content.showPdf && (
+            <a
+              href={HELP_PDF_HREF}
+              download
+              className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-primary hover:bg-accent/50 transition-colors"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {HELP_PDF_LABEL}
+            </a>
+          )}
         </header>
 
         <TableOfContents sections={content.sections} />
