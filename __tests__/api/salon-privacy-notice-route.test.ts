@@ -2,7 +2,7 @@
  * GET /api/salon/privacy-notice — adres klauzuli salonu do edycji w panelu.
  *
  * Przez prawdziwą bramkę (requireSalonStaff) i prawdziwe forSalon oraz
- * readSalonPrivacyNoticeUrl — mockowane tylko krawędzie z salon-staff-harness
+ * readSalonOwnPrivacyNoticeUrl — mockowane tylko krawędzie z salon-staff-harness
  * (sesja, pule bazy). Adresy fikcyjne.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +41,7 @@ beforeEach(() => {
 describe("GET /api/salon/privacy-notice", () => {
   it("200: właściciel dostaje adres klauzuli; zapytanie w kontekście salonu z sesji", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([{ url: NOTICE_URL }]);
+    m.txRows.push([{ settingsJson: { privacyNoticeUrl: NOTICE_URL } }]);
 
     const res = await GET();
     expect(res.status).toBe(200);
@@ -49,9 +49,28 @@ describe("GET /api/salon/privacy-notice", () => {
     expect(m.rlsSalonIds()).toEqual([SALON_A]);
   });
 
+  it("200: salon z zaakceptowaną informacją hostowaną bez własnego adresu => null (pole edycji nie dostaje adresu hostowanego)", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([
+      {
+        name: "Salon A",
+        email: "kontakt@salon-a.example",
+        address: null,
+        phone: null,
+        settingsJson: {
+          sellerLegalName: "Anna Kowalska Salon A",
+          hostedNotice: { templateId: "klauzula-salonu.v1", acceptedAt: "2026-12-05T10:00:00.000Z", acceptedBy: "o" },
+        },
+      },
+    ]);
+    const body = await (await GET()).json();
+    expect(body).toEqual({ success: true, data: { privacyNoticeUrl: null } });
+    expect(JSON.stringify(body)).not.toContain("/klauzula");
+  });
+
   it("200: brak adresu => null", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([{ url: null }]);
+    m.txRows.push([{ settingsJson: { privacyNoticeUrl: null } }]);
     expect(await (await GET()).json()).toEqual({ success: true, data: { privacyNoticeUrl: null } });
   });
 
@@ -61,7 +80,7 @@ describe("GET /api/salon/privacy-notice", () => {
     ["nie napis", 42],
   ])("200: zapisany adres %s nie przechodzi reguły => null (jak na stronie rezerwacji)", async (_l, url) => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([{ url }]);
+    m.txRows.push([{ settingsJson: { privacyNoticeUrl: url } }]);
     expect((await (await GET()).json()).data.privacyNoticeUrl).toBeNull();
   });
 
@@ -73,7 +92,7 @@ describe("GET /api/salon/privacy-notice", () => {
 
   it.each(["receptionist", "employee"] as const)("403 dla roli %s: bez odczytu", async (role) => {
     m.asStaffOf(SALON_A, role);
-    m.txRows.push([{ url: NOTICE_URL }]);
+    m.txRows.push([{ settingsJson: { privacyNoticeUrl: NOTICE_URL } }]);
     const res = await GET();
     expect(res.status).toBe(403);
     expect(JSON.stringify(await res.json())).not.toContain(NOTICE_URL);

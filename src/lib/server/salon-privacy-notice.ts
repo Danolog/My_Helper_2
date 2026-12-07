@@ -1,25 +1,152 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
+import { isDemoSalon } from "@/lib/demo-salon";
+import { isConsentRegistryOn, isVisitPhotosEnabled, resolveModules } from "@/lib/features";
+import { buildSalonNotice, type SalonNotice, type SalonNoticeModules } from "@/lib/legal/salon-notice";
+import { readHostedNoticeAcceptance } from "@/lib/legal/salon-notice/hosted";
+import { readSalonNip } from "@/lib/salon-nip";
+import { isSmsLinkOrigin } from "@/lib/salon-phone-sms";
+import { readSalonSellerLegalName } from "@/lib/salon-seller-legal-name";
+import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
 /**
- * Adres informacji salonu o przetwarzaniu danych (`settingsJson.privacyNoticeUrl`,
- * `src/lib/consents/salon-notice.ts`) albo `null` (brak salonu, brak adresu,
- * adres nie-https). Tylko serwer.
+ * Informacja salonu o przetwarzaniu danych (klauzula RODO salonu): jedno źródło adresu
+ * dla rezerwacji, pola zgody, bonów i e-maili. Tylko serwer.
  *
- * Czyta wyłącznie poddrzewo `settingsJson -> SALON_PRIVACY_NOTICE_KEY` przez
- * warstwę forSalon (salons: tabela nadrzędna — filtr jawny po id = salonId).
- * Klucz idzie jako parametr zapytania. Bez pamięci podręcznej. Błąd bazy
- * wychodzi wyjątkiem.
+ * Kolejność: własny adres salonu (`settingsJson.privacyNoticeUrl`, https) najpierw, potem
+ * informacja hostowana przez MyHelpera (`/salons/<id>/klauzula`), gdy salon ją zaakceptował,
+ * nie jest salonem demo, a `buildSalonNotice` składa z jego danych pełną treść. Inaczej null.
+ * Adres hostowany jest zawsze pełny (`NEXT_PUBLIC_APP_URL`), bo trafia do e-maili.
+ *
+ * Moduł tylko czyta: adres hostowany nigdy nie trafia do `privacyNoticeUrl` (wycofanie
+ * akceptacji musi go zdjąć). Stan akceptacji czyta wyłącznie `readHostedNoticeAcceptance`.
+ * Odczyt bazy przez forSalon (salons: filtr jawny po id). Błąd bazy wychodzi wyjątkiem.
  */
-export async function readSalonPrivacyNoticeUrl(salonId: string): Promise<string | null> {
-  const [salon] = await forSalon(salonId).raw((tx) =>
+
+export type SalonPrivacyNoticeSource = "own" | "hosted";
+export type SalonPrivacyNotice = { url: string; source: SalonPrivacyNoticeSource };
+
+/** Wiersz salonu potrzebny do wyboru adresu i złożenia treści. */
+export interface SalonNoticeRow {
+  name: string;
+  email: string | null;
+  address: string | null;
+  phone: string | null;
+  settingsJson: unknown;
+}
+
+/** Ścieżka strony informacji hostowanej salonu. */
+export function hostedSalonNoticePath(salonId: string): string {
+  return `/salons/${encodeURIComponent(salonId)}/klauzula`;
+}
+
+/** Pełny adres strony informacji hostowanej albo null, gdy adres aplikacji się nie nadaje. */
+export function hostedSalonNoticeUrl(salonId: string): string | null {
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000").replace(
+    /\/+$/,
+    ""
+  );
+  if (!isSmsLinkOrigin(origin)) return null;
+  return `${origin}${hostedSalonNoticePath(salonId)}`;
+}
+
+/**
+ * Sekcje warunkowe informacji, liczone przy każdym wywołaniu: wolne terminy (rejestr zgód
+ * włączony), bony (moduł salonu), zdjęcia z wizyt (funkcja włączona).
+ */
+export function salonNoticeModules(settingsJson: unknown): SalonNoticeModules {
+  return {
+    freeSlots: isConsentRegistryOn(),
+    vouchers: resolveModules(settingsJson ?? null).giftVouchers,
+    visitPhotos: isVisitPhotosEnabled(),
+  };
+}
+
+/** Własny adres salonu (pole edycji w panelu) albo null. Nigdy adres hostowany. */
+export function ownSalonNoticeUrl(settingsJson: unknown): string | null {
+  if (!settingsJson || typeof settingsJson !== "object" || Array.isArray(settingsJson)) return null;
+  return parseSalonPrivacyNoticeUrl((settingsJson as Record<string, unknown>)[SALON_PRIVACY_NOTICE_KEY]);
+}
+
+/**
+ * Treść informacji hostowanej z wiersza salonu albo null (salon demo, brak akceptacji,
+ * nieznana wersja wzoru, brak danych wymaganych). Data akceptacji przychodzi jako napis
+ * ISO i przed złożeniem zamienia się w Date.
+ */
+export function buildHostedSalonNotice(salonId: string, row: SalonNoticeRow): SalonNotice | null {
+  if (isDemoSalon(salonId)) return null;
+  const acceptance = readHostedNoticeAcceptance(row.settingsJson);
+  if (!acceptance) return null;
+  return buildSalonNotice(
+    acceptance.templateId,
+    {
+      legalName: readSalonSellerLegalName(row.settingsJson),
+      salonName: row.name,
+      email: row.email,
+      address: row.address,
+      nip: readSalonNip(row.settingsJson),
+      phone: row.phone,
+      acceptedAt: new Date(acceptance.acceptedAt),
+    },
+    salonNoticeModules(row.settingsJson)
+  );
+}
+
+/**
+ * Wybór adresu na już pobranym wierszu (bez zapytania, w transakcji wołającego).
+ * Nie sprawdza trybu tylko do odczytu: to robi `resolveSalonPrivacyNotice` i strona.
+ */
+export function resolveNoticeFromRow(salonId: string, row: SalonNoticeRow): SalonPrivacyNotice | null {
+  const own = ownSalonNoticeUrl(row.settingsJson);
+  if (own) return { url: own, source: "own" };
+  if (!buildHostedSalonNotice(salonId, row)) return null;
+  const url = hostedSalonNoticeUrl(salonId);
+  return url ? { url, source: "hosted" } : null;
+}
+
+/** Jeden wiersz salonu przez forSalon albo null. */
+export async function readSalonNoticeRow(
+  salonId: string
+): Promise<(SalonNoticeRow & { updatedAt: Date }) | null> {
+  const [row] = await forSalon(salonId).raw((tx) =>
     tx
-      .select({ url: sql<unknown>`${salons.settingsJson} ->> ${SALON_PRIVACY_NOTICE_KEY}::text` })
+      .select({
+        name: salons.name,
+        email: salons.email,
+        address: salons.address,
+        phone: salons.phone,
+        settingsJson: salons.settingsJson,
+        updatedAt: salons.updatedAt,
+      })
       .from(salons)
       .where(eq(salons.id, salonId))
       .limit(1)
   );
-  return salon ? parseSalonPrivacyNoticeUrl(salon.url) : null;
+  return row ?? null;
+}
+
+/**
+ * Adres informacji salonu: własny, potem hostowany, inaczej null. Adres hostowany tylko
+ * przy pełnym dostępie salonu (salon tylko do odczytu: strona odpowiada 404, więc linku
+ * też nie dajemy).
+ */
+export async function resolveSalonPrivacyNotice(salonId: string): Promise<SalonPrivacyNotice | null> {
+  const row = await readSalonNoticeRow(salonId);
+  if (!row) return null;
+  const notice = resolveNoticeFromRow(salonId, row);
+  if (notice?.source !== "hosted") return notice;
+  return (await readSalonWriteAccess(salonId)).mode === "full" ? notice : null;
+}
+
+/** Sam adres z `resolveSalonPrivacyNotice` (dotychczasowi wołający). */
+export async function readSalonPrivacyNoticeUrl(salonId: string): Promise<string | null> {
+  return (await resolveSalonPrivacyNotice(salonId))?.url ?? null;
+}
+
+/** Własny adres salonu do edycji w panelu (bez adresu hostowanego). */
+export async function readSalonOwnPrivacyNoticeUrl(salonId: string): Promise<string | null> {
+  const row = await readSalonNoticeRow(salonId);
+  return row ? ownSalonNoticeUrl(row.settingsJson) : null;
 }
