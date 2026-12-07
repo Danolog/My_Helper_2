@@ -594,7 +594,8 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     access.sendEmail.mockClear();
     try {
       const run = await runVoucherOrdersExpiry(expirySource([ids.salonF, ids.salonB]));
-      expect(run).toMatchObject({ found: 2, expired: 1, skippedReadOnly: 1, failed: 0, emailsSent: 1 });
+      // found: tylko zamówienia salonów z pełnym dostępem; salon B liczy się w skippedReadOnly.
+      expect(run).toMatchObject({ found: 1, expired: 1, skippedReadOnly: 1, failed: 0, emailsSent: 1 });
     } finally {
       access.readOnlySalons.clear();
     }
