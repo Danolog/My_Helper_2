@@ -1014,14 +1014,16 @@ porządkowe; 4. `--check`: dryf zostaje tylko dla `mh-sms-reminders` (w tabeli
 `mh-sms-balance` i `mh-sms-deletions` (blok niżej), innego dryfu brak; 5. lista
 zadań ze stanem.
 
+`<PROJECT_ID>`: `gh variable get GCP_PROJECT_ID --env production-gcp`; `<PROJECT_NUMBER>`: `gcloud projects describe <PROJECT_ID> --format='value(projectNumber)'`. Zmienne idą przez `export` w osobnej linii, a nie przez `env $S`: zsh (domyślna powłoka macOS) nie dzieli niecytowanej zmiennej na słowa, więc `env` dostałby jeden argument i skrypt zakończyłby się błędem `missing required env`; `export` działa tak samo w bash i zsh.
+
 ```bash
 set +x
-S='PROJECT_ID=my-helper-2-488419 REGION=europe-central2 BASE_URL=https://myhelper-843777043748.europe-central2.run.app'
-env $S infra/gcp/scheduler.sh
-env $S infra/gcp/scheduler.sh --check
-env $S infra/gcp/scheduler.sh --resume mh-cleanup-pending-deposits \
+export PROJECT_ID=<PROJECT_ID> REGION=europe-central2 BASE_URL=https://myhelper-<PROJECT_NUMBER>.europe-central2.run.app
+infra/gcp/scheduler.sh
+infra/gcp/scheduler.sh --check
+infra/gcp/scheduler.sh --resume mh-cleanup-pending-deposits \
   mh-cleanup-temporary-access mh-cleanup-expired-auth
-env $S infra/gcp/scheduler.sh --check
+infra/gcp/scheduler.sh --check
 gcloud --project=my-helper-2-488419 scheduler jobs list --location=europe-central2 --format='value(name,state)'
 ```
 
@@ -1031,9 +1033,9 @@ Nie razem z zadaniami porządkowymi. Najpierw warunek niżej („Warunek przed
 
 ```bash
 set +x
-S='PROJECT_ID=my-helper-2-488419 REGION=europe-central2 BASE_URL=https://myhelper-843777043748.europe-central2.run.app'
-env $S infra/gcp/scheduler.sh --resume mh-sms-reminders
-env $S infra/gcp/scheduler.sh --check
+export PROJECT_ID=<PROJECT_ID> REGION=europe-central2 BASE_URL=https://myhelper-<PROJECT_NUMBER>.europe-central2.run.app
+infra/gcp/scheduler.sh --resume mh-sms-reminders
+infra/gcp/scheduler.sh --check
 gcloud --project=my-helper-2-488419 scheduler jobs list --location=europe-central2 --format='value(name,state)'
 ```
 
@@ -1063,16 +1065,16 @@ pomija, tworzy brakujące `myhelper-sms-balance-alert`, `myhelper-sms-reminders-
 `myhelper-sms-deletions-alert`), `scheduler.sh` (przebieg domyślny),
 `--resume mh-sms-balance mh-sms-deletions`, `--check`, lista zadań:
 
-`<PROJECT_ID>` i `<PROJECT_NUMBER>`: jak w bloku `S=` na początku tej sekcji.
+`<PROJECT_ID>` i `<PROJECT_NUMBER>`: jak na początku tej sekcji.
 
 ```bash
 set +x
-S='PROJECT_ID=<PROJECT_ID> REGION=europe-central2 BASE_URL=https://myhelper-<PROJECT_NUMBER>.europe-central2.run.app'
+export PROJECT_ID=<PROJECT_ID> REGION=europe-central2 BASE_URL=https://myhelper-<PROJECT_NUMBER>.europe-central2.run.app
 infra/gcp/monitoring.sh --project=<PROJECT_ID>
 infra/gcp/monitoring.sh --project=<PROJECT_ID> --apply
-env $S infra/gcp/scheduler.sh
-env $S infra/gcp/scheduler.sh --resume mh-sms-balance mh-sms-deletions
-env $S infra/gcp/scheduler.sh --check
+infra/gcp/scheduler.sh
+infra/gcp/scheduler.sh --resume mh-sms-balance mh-sms-deletions
+infra/gcp/scheduler.sh --check
 gcloud --project=<PROJECT_ID> scheduler jobs list --location=europe-central2 --format='value(name,state)'
 ```
 
