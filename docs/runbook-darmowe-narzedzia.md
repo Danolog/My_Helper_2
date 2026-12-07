@@ -5,9 +5,9 @@ Kto: sesja główna albo Darek. Każda zmiana flagi → wpis w memory/linear-kol
 ## Warunek prawny
 
 `FREE_TOOLS=on` i `FREE_TOOL_AI=on` dopiero po publikacji tych wersji dokumentów:
-- regulamin 2026-12-09 (rozdział „Darmowe narzędzia bez konta” w pkt 3), obowiązuje od dnia wdrożenia;
-- polityka prywatności 2026-12-09 (pkt 2 „Darmowe narzędzia bez konta”, pkt 3, 4, 6 i 8);
-- wykaz podprocesorów, stan na 09.12.2026 (Vertex AI i Upstash: opis profilu).
+- regulamin 2026-12-08 (rozdział „Darmowe narzędzia bez konta” w pkt 3), obowiązuje od dnia wdrożenia;
+- polityka prywatności 2026-12-08 (pkt 2 „Darmowe narzędzia bez konta”, pkt 3, 4, 6 i 8);
+- wykaz podprocesorów, stan na 08.12.2026 (Vertex AI i Upstash: opis profilu).
 
 Publikacja = wdrożona rewizja, w której `/terms` i `/privacy` pokazują te wersje w pierwszym wierszu.
 
@@ -20,8 +20,8 @@ Publikacja = wdrożona rewizja, w której `/terms` i `/privacy` pokazują te wer
 
 ## Sprawdzenie
 
-- `/terms` zaczyna się od „Wersja: 09.12.2026 · obowiązuje od: 09.12.2026” (data wdrożenia, jeśli inna, patrz niżej) i ma rozdział „Darmowe narzędzia bez konta”.
-- `/privacy` zaczyna się od „Wersja: 09.12.2026” i wymienia `mh_price_list_import` w pkt 8.
+- `/terms` zaczyna się od „Wersja: 08.12.2026 · obowiązuje od: 08.12.2026” (data wdrożenia, jeśli inna, patrz niżej) i ma rozdział „Darmowe narzędzia bez konta”.
+- `/privacy` zaczyna się od „Wersja: 08.12.2026” i wymienia `mh_price_list_import` w pkt 8.
 - `/narzedzia` odpowiada 200 dopiero po kroku 1; `/narzedzia/opis-profilu` dopiero po kroku 2.
 
-Jeśli wdrożenie wypada w innym dniu niż 09.12, daty wersji i „obowiązuje od” zmieniamy razem z `LEGAL_DOCUMENTS.terms.version` i `LEGAL_DOCUMENTS.privacy.version` (`src/lib/legal/documents.ts`).
+Jeśli wdrożenie wypada w innym dniu niż 08.12, daty wersji i „obowiązuje od” zmieniamy razem z `LEGAL_DOCUMENTS.terms.version` i `LEGAL_DOCUMENTS.privacy.version` (`src/lib/legal/documents.ts`).

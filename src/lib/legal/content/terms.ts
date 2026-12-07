@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const TERMS_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
+export const TERMS_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
 
 ## 1. Kim jesteśmy
 

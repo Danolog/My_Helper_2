@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const SUBPROCESSORS_CONTENT = `Stan na: 09.12.2026
+export const SUBPROCESSORS_CONTENT = `Stan na: 08.12.2026
 
 Na tej liście są firmy, które przetwarzają dane osobowe w imieniu MyHelper, gdy świadczymy usługę. Firmy, które przetwarzają dane powierzone nam przez salony, są też w załączniku A do [umowy powierzenia przetwarzania danych](/dpa). Upstash, Inc. przetwarza wyłącznie dane, za które odpowiada MyHelper jako administrator (ochrona przed nadużyciami), dlatego nie ma go w załączniku A. Tekst z darmowego narzędzia „opis profilu z AI” to też dane, za które odpowiada MyHelper, a nie salon.
 

@@ -44,13 +44,13 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/privacy",
     title: "Polityka prywatności",
     requiresVersion: true,
-    version: "2026-12-09",
+    version: "2026-12-08",
   },
   terms: {
     href: "/terms",
     title: "Regulamin",
     requiresVersion: true,
-    version: "2026-12-09",
+    version: "2026-12-08",
   },
   dpa: {
     href: "/dpa",
