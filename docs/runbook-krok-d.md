@@ -1076,6 +1076,12 @@ env $S infra/gcp/scheduler.sh --check
 gcloud --project=<PROJECT_ID> scheduler jobs list --location=europe-central2 --format='value(name,state)'
 ```
 
+`--check` z tego bloku kończy się kodem różnym od 0, dopóki `mh-sms-reminders` jest `PAUSED`
+(tabela ma `ENABLED`, Scheduler wstrzymuje do bramki bety): to oczekiwane, a nie błąd; dryf
+dotyczy tylko tego zadania (i `mh-voucher-orders-expiry`, jeśli jeszcze nie wznowione).
+Przebieg domyślny `scheduler.sh` czyta sekret crona i odświeża nagłówki wszystkich zadań,
+ale nie zmienia ich stanów.
+
 Bez `SMS_PROVIDER_ENABLED="1"` albo bez klucza trasa salda i tak nie woła dostawcy.
 
 Zadań jest 9 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
@@ -2612,7 +2618,8 @@ odczyt i dopisywanie, więc kroki 3–5 wykonuje wyłącznie właściciel tabel.
      wybieramy jej wiadomości.
    - **Jak salon wskazuje:** w poleceniu wymienia wizyty gościa z kalendarza aplikacji: data,
      godzina i usługa każdej wizyty (bez numeru telefonu, jeśli nie jest potrzebny). Polecenie
-     obejmuje wiadomości wysłane w związku z tymi wizytami i dane gościa przy tych wizytach.
+     obejmuje wiadomości wysłane w związku z tymi wizytami, dane gościa przy tych wizytach oraz
+     notatki z zabiegów i uwagi do materiałów przy tych wizytach (mogą zawierać dane o zdrowiu).
    - **Wybór wierszy:** `notifications` nie ma kolumny z numerem ani odniesienia do wizyty, więc
      po numerze nie da się szukać. Darek wybiera wiersze salonu z `client_id IS NULL` w oknach
      czasu tych wizyt (chwila utworzenia rezerwacji, przypomnienia przed wizytą, zmiana albo
@@ -2635,15 +2642,28 @@ odczyt i dopisywanie, więc kroki 3–5 wykonuje wyłącznie właściciel tabel.
      UPDATE appointments SET guest_name = NULL, guest_phone = NULL, guest_email = NULL, notes = NULL
       WHERE salon_id = '<SALON_ID>' AND client_id IS NULL AND id IN (<ID_WIZYT>);
      -- liczba = liczba wizyt z polecenia; inna = ROLLBACK
+     UPDATE treatment_history SET notes = NULL, recipe = NULL, techniques = NULL, materials_json = '[]'::jsonb
+      WHERE appointment_id IN (<ID_WIZYT>);
+     UPDATE appointment_materials SET notes = NULL
+      WHERE appointment_id IN (<ID_WIZYT>);
+     -- liczby wierszy obu tabel do odpowiedzi dla salonu (wizyta bez zabiegu = 0 wierszy, to nie błąd)
      COMMIT;
      ```
 
      Kolejka przed `DELETE` w tej samej transakcji, jak w aplikacji. Dane gościa przy wizycie
-     (DPA § 6 ust. 2 pkt 2) znikają w tym samym kroku, żeby nie zostały same; data, usługa
-     i kwota zostają jak przy usunięciu klienta (DPA § 6 ust. 3).
+     (DPA § 6 ust. 2 pkt 2) oraz notatki z zabiegów (`treatment_history`) i uwagi do materiałów
+     (`appointment_materials`) znikają w tym samym kroku, żeby nie zostały same, jak przy
+     anonimizacji klienta w aplikacji; data, usługa i kwota zostają jak przy usunięciu klienta
+     (DPA § 6 ust. 3). Zgody gościa w `client_consents` (wiersze z `appointment_id` tych wizyt)
+     tym blokiem nie są ruszane: czy zerować skrót telefonu albo e-maila (`contact_hash`), czy
+     zostawić go jako dowód zgody, to decyzja otwarta (sekcja 11).
    - **Termin i odpowiedź:** do 7 dni od polecenia (DPA § 9 ust. 4); salon dostaje odpowiedź
-     z liczbą usuniętych wiadomości i zmienionych wizyt. Wiersze dopisane do kolejki idą
-     w najbliższej zwykłej prośbie. Do notatki tylko liczby.
+     z liczbą usuniętych wiadomości, zmienionych wizyt oraz wyczyszczonych wierszy zabiegów
+     i materiałów. Przy **żądaniu osoby** (przekazanym przez salon) wiersze dopisane do kolejki
+     nie czekają na zwykłą prośbę, bo kopia u dostawcy zniknęłaby dopiero po 58 dniach
+     (do 28 dni do prośby + 30 dni dostawcy): **osobna prośba do dostawcy od razu**, jak w kroku 6.
+     Przy zwykłym poleceniu salonu, bez żądania osoby, wiersze idą w najbliższej zwykłej prośbie,
+     a odpowiedź podaje, kiedy to nastąpi. Do notatki tylko liczby.
 
 8. **Zmiana albo zamknięcie konta u dostawcy** (nowe konto JustSend, powrót do SMSAPI, koniec
    umowy): u starego dostawcy leżą też SMS-y młodsze niż 12 miesięcy, których nie ma w kolejce,
@@ -2668,8 +2688,9 @@ więc:
 
 - **gdzie:** dziennik migracji prowadzi Darek poza repo; fizyczne miejsce (plik albo system)
   wskazuje Darek przed pierwszą prawdziwą prośbą (punkt otwarty, sekcja 11). Do czasu
-  wskazania ta sama notatka idzie też jako wiadomość e-mail w wątku prośby, na skrzynce konta
-  u dostawcy (wysłanej wiadomości nie da się zmienić, a skrzynka trzyma ją 3 lata, niżej);
+  wskazania ta sama notatka idzie też jako wiadomość e-mail do własnej skrzynki właściciela
+  (nie do dostawcy: zawiera nasze wewnętrzne liczby), w wątku z prośbą; taką wiadomość da się
+  usunąć, więc to ślad trudny do zmiany, a nie niezmienny, a skrzynka nadawcy trzyma go 3 lata, niżej;
 - **jak długo:** wpisy „prośba SMS nr N” co najmniej 3 lata od daty prośby, jak e-maile;
 - **tylko dopisywanie:** wpisu się nie zmienia ani nie usuwa; poprawka to nowy wpis
   z odwołaniem do numeru poprawianego;
@@ -2699,8 +2720,12 @@ Wiadomości e-mail z prośbą i potwierdzeniem dostawcy zostają na skrzynce kon
   migracji).
 - Dziennik migracji jako dowód próśb SMS (sekcja 10e, „Notatka z przebiegu”): fizyczne miejsce
   (plik albo system), retencja co najmniej 3 lata i zasada „tylko dopisywanie” — miejsce
-  wskazuje Darek przed pierwszą prawdziwą prośbą; do tego czasu kopia notatki w wątku prośby
-  na skrzynce konta u dostawcy.
+  wskazuje Darek przed pierwszą prawdziwą prośbą; do tego czasu kopia notatki w wiadomości
+  e-mail do własnej skrzynki właściciela (nie do dostawcy).
+- Zgody gościa bez karty klienta (sekcja 10e, krok 7): czy przy poleceniu salonu zerujemy
+  `contact_hash` w `client_consents` dla wizyt gościa (jak „usunięcie karty” dla klienta), czy
+  zostawiamy skrót jako dowód zgody z uzasadnieniem. Decyzja otwarta, do rozstrzygnięcia razem
+  z PR 8 (Ryan, N1 z #739).
 - Historia e-maili (`notifications`, typ `email`) nie ma retencji: cron z sekcji 10e usuwa
   tylko SMS-y, a wzór klauzuli informacyjnej salonu (`docs/business/spolecznosc-dokumenty/`,
   wzór 07) obiecuje 12 miesięcy dla SMS-ów i e-maili. Do decyzji razem z PR 8, przed
