@@ -38,7 +38,10 @@ const nextConfig: NextConfig = {
   // standalone container alike. Without this, Next.js tries to bundle sharp but
   // cannot include native binaries, causing image generation/enhancement to
   // silently fail in production.
-  serverExternalPackages: ["sharp"],
+  // exceljs ciągnie unzipper >=0.12.4 (poprawka GHSA-2756-j7rr-9464), a ten ma
+  // leniwy require("@aws-sdk/client-s3"), którego Turbopack nie umie rozwiązać.
+  // Po stronie serwera ładujemy exceljs wprost z node_modules, bez bundlowania.
+  serverExternalPackages: ["sharp", "exceljs"],
 
   experimental: {
     // Proxy (src/proxy.ts) buforuje ciało żądań /api/* najwyżej do tego limitu,
