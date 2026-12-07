@@ -12,6 +12,7 @@ import {
 import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { pushSalonBlock, type SalonDeliveryBlock } from "@/lib/server/salon-delivery-gate";
 import { deleteUndeliverablePushSubscriptions, getPushSubscriptionsForUser } from "@/lib/server/system";
 
 // Configure web-push with VAPID details
@@ -28,6 +29,17 @@ export const NO_SUBSCRIPTIONS_ERROR = "No subscriptions";
 
 /** PushResult.error dla salonu demonstracyjnego (`isDemoSalon`) — push celowo nie wychodzi. */
 export const PUSH_DEMO_SALON_ERROR = "Push skipped: demo salon";
+
+/** PushResult.error, gdy salon ma wyłączony moduł push — push celowo nie wychodzi. */
+export const PUSH_MODULE_DISABLED_ERROR = "Push skipped: module disabled";
+
+/** PushResult.error dla salonu w trybie tylko do odczytu — push celowo nie wychodzi. */
+export const PUSH_SALON_READ_ONLY_ERROR = "Push skipped: salon read-only";
+
+const PUSH_SALON_BLOCK_ERRORS: Record<SalonDeliveryBlock, string> = {
+  module_disabled: PUSH_MODULE_DISABLED_ERROR,
+  read_only: PUSH_SALON_READ_ONLY_ERROR,
+};
 
 export interface PushMessage {
   title: string;
@@ -117,6 +129,18 @@ export async function sendPushNotification(
   if (isDemoSalon(msg.salonId)) {
     logger.info("Push skipped: demo salon", { salonId: msg.salonId });
     return { success: false, sent: 0, failed: 0, error: PUSH_DEMO_SALON_ERROR };
+  }
+
+  // Salon z wyłączonym modułem push albo tylko do odczytu: bez wysyłki i bez
+  // wpisu w notifications. Sprawdzenie u źródła obejmuje każdego wywołującego
+  // z salonId (crony, lista oczekujących, przeniesienie i odwołanie wizyty).
+  // Bez salonId (test push z konta bez salonu) nie ma czego sprawdzać.
+  if (msg.salonId) {
+    const block = await pushSalonBlock(msg.salonId);
+    if (block) {
+      logger.info("Push skipped: salon gate", { salonId: msg.salonId, reason: block });
+      return { success: false, sent: 0, failed: 0, error: PUSH_SALON_BLOCK_ERRORS[block] };
+    }
   }
 
   try {

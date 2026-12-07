@@ -172,11 +172,20 @@ suite("P5a-1: biblioteki przez forSalon i wyjścia system/ — prawdziwy Postgre
       { id: CLIENT_USER_L, name: "IT T3 p5a klient L", email: CLIENT_EMAIL_L, emailVerified: true },
     ]);
     // Salon A: moduł listy oczekujących włączony (notifyWaitingList wysyła tylko wtedy).
+    // Oba salony: moduł push włączony — sendPushNotification z salonId wysyła tylko wtedy
+    // (bramka pushSalonBlock); pełny dostęp wg subskrypcji daje setup pg.
     const [a] = await db
       .insert(salons)
-      .values({ name: `IT T3 p5a A ${RUN}`, ownerId: OWNER_A, settingsJson: { modules: { waitingList: true } } })
+      .values({
+        name: `IT T3 p5a A ${RUN}`,
+        ownerId: OWNER_A,
+        settingsJson: { modules: { waitingList: true, pushNotifications: true } },
+      })
       .returning();
-    const [b] = await db.insert(salons).values({ name: `IT T3 p5a B ${RUN}`, ownerId: OWNER_B }).returning();
+    const [b] = await db
+      .insert(salons)
+      .values({ name: `IT T3 p5a B ${RUN}`, ownerId: OWNER_B, settingsJson: { modules: { pushNotifications: true } } })
+      .returning();
     ids.salonA = a!.id;
     ids.salonB = b!.id;
     const [ea] = await db.insert(employees).values({ salonId: ids.salonA, firstName: "IT", lastName: "A" }).returning();

@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 // #193 P5a-2: trasa systemowa (requireCronSecret, cross-salon) — wyjścia z rejestru system/
-import { claimCronReminder, findDueSmsReminders, getPendingCronReminders } from "@/lib/server/system";
+import { smsReminderSalonBlock, splitSalonsForReminders } from "@/lib/server/salon-delivery-gate";
+import {
+  claimCronReminder,
+  findDueSmsReminders,
+  findSalonsWithDueReminders,
+  getPendingCronReminders,
+} from "@/lib/server/system";
 import { isSmsSalonBlocked } from "@/lib/sms-salon-block";
 import {
   SMS_PROVIDER_UNAVAILABLE_ERROR,
@@ -60,6 +66,11 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * przed oznaczeniem: `skipped: true`, bez wysyłki i bez oznaczenia, partia idzie
  * dalej (to nie awaria dostawcy).
  *
+ * Salon tylko do odczytu (okres próbny po terminie, subskrypcja nieaktywna,
+ * błąd odczytu dostępu) jest odsiewany przed wyborem wizyt: jego wizyt cron nie
+ * wybiera ani nie oznacza, nie zajmują limitu przebiegu; odpowiedź podaje
+ * liczbę pominiętych salonów w `skippedSalons`.
+ *
  * Na hostingu z włączonym dostawcą, ale bez klucza dostawcy (ani
  * JUSTSEND_APP_KEY, ani SMSAPI_TOKEN) odpowiada 503 zaraz
  * po sprawdzeniu sekretu, przed wyborem i oznaczeniem wizyt — przypomnienia
@@ -107,7 +118,13 @@ export async function POST(request: Request) {
 
     // Find appointments in the window that haven't received a 1h reminder
     // Starts within window, not cancelled/completed/no_show, 1h reminder not yet sent
-    const upcomingAppointments = await findDueSmsReminders({ from: windowStart, to: windowEnd }, BATCH_LIMIT);
+    const window = { from: windowStart, to: windowEnd };
+    const { allowedSalonIds, skippedSalons } = await splitSalonsForReminders(
+      "sms1h",
+      await findSalonsWithDueReminders("sms1h", window),
+      smsReminderSalonBlock
+    );
+    const upcomingAppointments = await findDueSmsReminders(window, allowedSalonIds, BATCH_LIMIT);
 
     logger.info("Appointments found for SMS reminder", {
       count: upcomingAppointments.length,
@@ -240,6 +257,7 @@ export async function POST(request: Request) {
       failed,
       notAttempted,
       alreadyClaimed,
+      skippedSalons,
       total: upcomingAppointments.length,
     });
 
@@ -253,6 +271,7 @@ export async function POST(request: Request) {
         aborted: stopReason !== null,
         ...(stopReason !== null ? { abortReason: stopReason, notAttempted } : {}),
         alreadyClaimed,
+        skippedSalons,
         results,
         window: {
           from: windowStart.toISOString(),

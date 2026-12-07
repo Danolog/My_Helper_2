@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { sendAppointmentReminderPush } from "@/lib/push";
+import { pushSalonBlock, splitSalonsForReminders } from "@/lib/server/salon-delivery-gate";
 // #193 P5a-2: trasa systemowa (requireCronSecret, cross-salon) — wyjścia z rejestru system/
 import {
   countPushSubscriptions,
   findDuePushReminders,
+  findSalonsWithDueReminders,
   getPendingCronReminders,
   getUserIdsWithPushSubscriptions,
   markCronRemindersSent,
@@ -53,12 +55,19 @@ export async function POST(request: Request) {
       windowEnd: windowEnd.toISOString(),
     });
 
-    // Find appointments in the window that haven't received a 1h push reminder
-    const upcomingAppointments = await findDuePushReminders(
+    // Najpierw salony: z salonu z wyłączonym modułem push albo tylko do odczytu
+    // nic nie wyjdzie, więc jego wizyt nie wybieramy ani nie oznaczamy (zostają
+    // do przebiegu po włączeniu modułu albo odzyskaniu dostępu) i nie zajmują
+    // limitu przebiegu. sendPushNotification sprawdza to samo przy wysyłce.
+    const window = { from: windowStart, to: windowEnd };
+    const { allowedSalonIds, skippedSalons } = await splitSalonsForReminders(
       "push1h",
-      { from: windowStart, to: windowEnd },
-      BATCH_LIMIT
+      await findSalonsWithDueReminders("push1h", window),
+      pushSalonBlock
     );
+
+    // Find appointments in the window that haven't received a 1h push reminder
+    const upcomingAppointments = await findDuePushReminders("push1h", window, allowedSalonIds, BATCH_LIMIT);
 
     logger.info("Appointments found for 1h push reminder", {
       count: upcomingAppointments.length,
@@ -181,6 +190,7 @@ export async function POST(request: Request) {
     logger.info("Push reminders cron completed", {
       sent,
       failed,
+      skippedSalons,
       total: upcomingAppointments.length,
     });
 
@@ -190,6 +200,7 @@ export async function POST(request: Request) {
         processed: upcomingAppointments.length,
         sent,
         failed,
+        skippedSalons,
         results,
         window: {
           from: windowStart.toISOString(),

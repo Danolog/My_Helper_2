@@ -46,6 +46,12 @@ const h = vi.hoisted(() => {
     debug: vi.fn(),
     /** Zapytanie puli systemowej pasujące do wzorca rzuca błąd z treścią SQL i parametrami. */
     throwOn: null as RegExp | null,
+    /**
+     * Lista salonów crona (`select distinct`) poza `captured`, żeby asercje wyboru wizyt
+     * zostały przy indeksach; odpowiedź: `salonListRows`.
+     */
+    salonListCaptured: [] as Array<{ sql: string; params: unknown[] }>,
+    salonListRows: [] as unknown[][],
   };
 });
 
@@ -77,6 +83,10 @@ vi.mock("@/lib/server/system/db-system", async () => {
   const { drizzle } = await import("drizzle-orm/pg-proxy");
   return {
     dbSystem: drizzle(async (sql: string, params: unknown[]) => {
+      if (/^select distinct /.test(sql)) {
+        h.salonListCaptured.push({ sql, params });
+        return { rows: h.salonListRows };
+      }
       h.captured.push({ sql, params });
       if (h.throwOn?.test(sql)) {
         throw Object.assign(new Error(`zapytanie nieudane: ${sql} ${JSON.stringify(params)}`), { code: "57014" });
@@ -117,6 +127,13 @@ vi.mock("@/lib/push", () => ({
   sendAppointmentReminder24hPush: (...a: unknown[]) => h.push24h(...a),
 }));
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
+// Bramka salonu (moduł push, tryb tylko do odczytu) przepuszcza: te testy opisują zapytania
+// puli systemowej. Odsiewanie salonów: __tests__/lib/salon-delivery-gate.test.ts.
+vi.mock("@/lib/server/salon-delivery-gate", async (orig) => ({
+  ...(await orig<typeof import("@/lib/server/salon-delivery-gate")>()),
+  pushSalonBlock: async () => null,
+  smsReminderSalonBlock: async () => null,
+}));
 
 import * as push1h from "@/app/api/cron/push-reminders/route";
 import * as push24h from "@/app/api/cron/push-reminders-24h/route";
@@ -145,6 +162,8 @@ beforeEach(() => {
   h.queriesAtSend.length = 0;
   h.rows = [];
   h.throwOn = null;
+  h.salonListCaptured.length = 0;
+  h.salonListRows = [[SALON_A]];
   h.sendSms.mockResolvedValue({ success: true });
   h.sendReminderSms.mockResolvedValue({ success: true });
   h.push1h.mockResolvedValue({ success: true, sent: 1 });
@@ -193,6 +212,34 @@ describe("crony przypomnień przez pulę systemową", () => {
     expect(h.captured[2]!.sql).toMatch(/ returning /);
     expect(h.captured[2]!.params).toContain("appt-1");
     expect(h.sendReminderSms).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["push 1h", push1h.POST, "reminder_push_1h_sent_at"],
+    ["push 24h", push24h.POST, "reminder_push_sent_at"],
+    ["SMS", smsReminders.POST, "reminder_1h_sent_at"],
+  ] as const)("%s POST: najpierw lista salonów, wybór wizyt tylko z salonów z listy", async (_n, POST, flag) => {
+    const { status } = await parseResponse(await POST(req("/api/cron/x", "POST")));
+    expect(status).toBe(200);
+    expect(h.salonListCaptured).toHaveLength(1);
+    const list = h.salonListCaptured[0]!;
+    expect(list.sql).toMatch(/^select distinct "salon_id" from "appointments" where /);
+    expect(list.sql).toContain(`"appointments"."${flag}" is null`);
+    const sel = h.captured[0]!;
+    expect(sel.sql).toMatch(/"appointments"\."salon_id" in \(\$\d+\)/);
+    expect(sel.params).toContain(SALON_A);
+  });
+
+  it.each([
+    ["push 1h", push1h.POST],
+    ["push 24h", push24h.POST],
+    ["SMS", smsReminders.POST],
+  ] as const)("%s POST: brak salonów → bez wyboru wizyt i bez oznaczenia", async (_n, POST) => {
+    h.salonListRows = [];
+    const { status } = await parseResponse(await POST(req("/api/cron/x", "POST")));
+    expect(status).toBe(200);
+    expect(h.salonListCaptured).toHaveLength(1);
+    expect(h.captured).toEqual([]);
   });
 
   it("SMS GET ?status=1: jeden odczyt przez pulę systemową", async () => {

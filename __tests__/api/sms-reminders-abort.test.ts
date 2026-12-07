@@ -24,9 +24,17 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 vi.mock("@/lib/server/system", () => ({
+  // Lista salonów nie ma znaczenia dla przebiegu: wybór wizyt zwraca `h.rows`.
+  findSalonsWithDueReminders: async () => ["00000000-0000-4000-8000-000000000001"],
   findDueSmsReminders: async () => h.rows,
   getPendingCronReminders: async () => [],
   claimCronReminder: (...a: unknown[]) => h.claim(...a),
+}));
+
+// Salon z pełnym dostępem: te testy opisują przerwanie partii, nie bramkę salonu.
+vi.mock("@/lib/server/salon-delivery-gate", async (orig) => ({
+  ...(await orig<typeof import("@/lib/server/salon-delivery-gate")>()),
+  smsReminderSalonBlock: async () => null,
 }));
 
 // Historia SMS (`notifications`) przez bramę salonu: zapis bez bazy.
