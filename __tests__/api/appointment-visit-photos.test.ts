@@ -166,12 +166,67 @@ describe("POST /api/appointments/[id]/visit-photos", () => {
 
   it("nagłówek Content-Length ponad limit → 413 przed odczytem treści", async () => {
     // Request z undici pomija nagłówek content-length przy konstrukcji, więc żądanie jest atrapą.
-    const formData = vi.fn();
-    const request = { headers: new Headers({ "content-length": String(20 * 1024 * 1024) }), formData } as unknown as Request;
+    const getReader = vi.fn();
+    const request = {
+      headers: new Headers({ "content-length": String(20 * 1024 * 1024) }),
+      body: { getReader },
+    } as unknown as Request;
     const res = await POST(request, createRouteParams(APPT));
     expect(res.status).toBe(413);
-    expect(formData).not.toHaveBeenCalled();
+    expect(getReader).not.toHaveBeenCalled();
     expect(m.checkAsync).not.toHaveBeenCalled();
+  });
+
+  it("ciało strumieniowe ponad limit bez Content-Length → 413, strumień anulowany", async () => {
+    const CHUNK = 1024 * 1024;
+    let sent = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Do 32 MB w kawałkach po 1 MB; bez nagłówka długości (jak chunked).
+        if (sent >= 32 * CHUNK) return controller.close();
+        sent += CHUNK;
+        controller.enqueue(new Uint8Array(CHUNK));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request(`http://localhost/api/appointments/${APPT}/visit-photos`, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": "multipart/form-data; boundary=x" },
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    expect(request.headers.get("content-length")).toBeNull();
+    const res = await POST(request, createRouteParams(APPT));
+    expect(res.status).toBe(413);
+    expect(cancelled).toBe(true);
+    // Odczyt kończy się tuż za limitem (strumień może podać 1–2 kawałki z wyprzedzeniem).
+    expect(sent).toBeLessThan(14 * CHUNK);
+    expect(m.createVisitPhoto).not.toHaveBeenCalled();
+  });
+
+  it("nienumeryczny Content-Length nie omija limitu (liczy strumień)", async () => {
+    const big = new Uint8Array(10 * 1024 * 1024 + 128 * 1024);
+    const request = {
+      headers: new Headers({ "content-length": "abc", "content-type": "multipart/form-data; boundary=x" }),
+      body: new Response(big).body,
+    } as unknown as Request;
+    expect((await POST(request, createRouteParams(APPT))).status).toBe(413);
+  });
+
+  it("uszkodzony multipart → 400", async () => {
+    const request = new Request(`http://localhost/api/appointments/${APPT}/visit-photos`, {
+      method: "POST",
+      body: "nie multipart",
+      headers: { "content-type": "multipart/form-data; boundary=x" },
+    });
+    const res = await POST(request, createRouteParams(APPT));
+    // Parser undici bywa pobłażliwy: zła treść kończy się VALIDATION_FAILED albo FILE_REQUIRED.
+    expect(res.status).toBe(400);
+    expect(["VALIDATION_FAILED", "FILE_REQUIRED"]).toContain((await res.json()).code);
+    expect(m.createVisitPhoto).not.toHaveBeenCalled();
   });
 
   it("część pliku ponad 10 MB → 413", async () => {

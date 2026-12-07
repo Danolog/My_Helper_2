@@ -227,7 +227,8 @@ wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A
   prawnika w punkcie A2-3.
 - **Powiązania z wiersza wizyty.** Karta, pracownik i usługa zdjęcia pochodzą
   z wizyty w bazie, nie z żądania, więc para wizyta–karta jest zawsze spójna.
-- **Limity.** Plik do 10 MB (nagłówek żądania i część pliku), JPEG, PNG albo WebP
+- **Limity.** Ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
+  64 KB narzutu multipart, niezależnie od nagłówka Content-Length), plik do 10 MB, JPEG, PNG albo WebP
   z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
   instancję. Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
 - **HEIC z iPhone'a.** Pole pliku przyjmuje tylko JPEG, PNG i WebP (iPhone przy

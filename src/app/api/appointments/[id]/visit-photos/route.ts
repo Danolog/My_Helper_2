@@ -5,6 +5,7 @@ import { isForeignAppointment } from "@/lib/appointment-access";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { createRateLimit } from "@/lib/rate-limit";
+import { readBodyBytesWithLimit } from "@/lib/request-body";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
@@ -32,7 +33,8 @@ import { createVisitPhoto, VisitPhotoError, type VisitPhotoErrorCode } from "@/l
  *   kogo zapytać o zgodę, a zdjęcie leżałoby bez celu) → inaczej 409;
  * - personel potwierdza dwie deklaracje (podstawa zrobienia zdjęcia — punkt A2-3
  *   runbooka; brak treści o zdrowiu — punkt R2) → bez nich 400;
- * - limity: rozmiar pliku przed odczytem, typ i liczba pikseli z bajtów
+ * - limity: ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
+ *   narzut multipart, niezależnie od Content-Length), typ i liczba pikseli z bajtów
  *   (repozytorium), 30 wgrań na godzinę na salon, 2 przetworzenia naraz na
  *   instancję (`BUSY` → 503);
  * - salon w trybie tylko do odczytu → 403 (`requireWritableSalon`).
@@ -136,11 +138,10 @@ export async function POST(request: Request, { params }: Params) {
     const readOnly = await requireWritableSalon(salonId, "staff");
     if (readOnly) return readOnly;
 
-    // Rozmiar sprawdzany przed odczytem treści: 10 MB z nagłówka nie trafia do pamięci.
-    const declaredLength = Number(request.headers.get("content-length") ?? "0");
-    if (declaredLength > PRIVATE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
-      return fail(413, "Plik jest za duży (najwyżej 10 MB).", "FILE_TOO_LARGE");
-    }
+    // Ciało czytane strumieniem z licznikiem bajtów: brak, fałszywy albo pominięty
+    // (chunked) Content-Length nie omija limitu, a nadmiar nie trafia do pamięci.
+    const body = await readBodyBytesWithLimit(request, PRIVATE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES);
+    if (body === null) return fail(413, "Plik jest za duży (najwyżej 10 MB).", "FILE_TOO_LARGE");
 
     const limit = await uploadRateLimit.checkAsync(salonId);
     if (!limit.success) {
@@ -151,7 +152,9 @@ export async function POST(request: Request, { params }: Params) {
 
     let form: FormData;
     try {
-      form = await request.formData();
+      // Multipart parsowany z ograniczonego bufora, nie z oryginalnego strumienia żądania.
+      const contentType = request.headers.get("content-type") ?? "";
+      form = await new Response(body, { headers: { "content-type": contentType } }).formData();
     } catch {
       return fail(400, "Nieprawidłowe dane żądania", "VALIDATION_FAILED");
     }
