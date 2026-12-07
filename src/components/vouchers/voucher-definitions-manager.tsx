@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { VOUCHER_OFFER_ANCHOR } from "@/components/vouchers/voucher-blik-settings";
 import { mutationFetch } from "@/lib/api-client";
 import {
   VOUCHER_MAX_GROSS_GR,
@@ -271,7 +272,7 @@ export function VoucherDefinitionsManager() {
   }
 
   return (
-    <div className="space-y-4">
+    <div id={VOUCHER_OFFER_ANCHOR} className="scroll-mt-4 space-y-4">
       <div className="flex justify-end">
         <Button onClick={openCreate}>
           <Plus className="mr-2 h-4 w-4" aria-hidden="true" />

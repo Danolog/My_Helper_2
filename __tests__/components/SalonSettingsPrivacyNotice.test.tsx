@@ -76,6 +76,9 @@ describe("Ustawienia salonu: adres klauzuli RODO salonu", () => {
     await waitFor(() => expect(input.value).toBe(SAVED_URL));
     expect(input.disabled).toBe(false);
     expect(screen.getByText(/Bez tego adresu pole zgody przy rezerwacji jest ukryte/)).toBeTruthy();
+    // Podpowiedź do pola: https:// i informacja salonu o przetwarzaniu danych; adres też do sprzedaży bonów.
+    expect(screen.getByText(/Adres musi zaczynać się od https:\/\/ i prowadzić do informacji Twojego salonu o przetwarzaniu danych/)).toBeTruthy();
+    expect(screen.getByText(/sprzedaż bonów online wyłączona/)).toBeTruthy();
   });
 
   it("adres bez zmian: zapis danych salonu nie wysyła pola klauzuli", async () => {

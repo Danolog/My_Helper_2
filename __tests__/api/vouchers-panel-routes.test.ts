@@ -36,6 +36,8 @@ const h = await vi.hoisted(async () => {
     extendVoucherValidity: vi.fn(),
     reissueVoucherCode: vi.fn(),
     deliverVoucherPdf: vi.fn(),
+    voucherSaleReadiness: vi.fn(),
+    isOnlineBookingOpen: vi.fn(),
   };
 });
 
@@ -46,13 +48,14 @@ vi.mock("@/lib/server/system/db-system", () => ({ dbSystem: h.m.dbSystem }));
 vi.mock("@/lib/temporary-access", () => ({ hasTemporaryAccess: h.m.hasTemporaryAccess }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 vi.mock("@/lib/server/modules", () => ({ getSalonModules: h.getSalonModules }));
-vi.mock("@/lib/salon-write-access", () => ({ requireWritableSalon: h.requireWritableSalon }));
+vi.mock("@/lib/salon-write-access", () => ({ requireWritableSalon: h.requireWritableSalon, isOnlineBookingOpen: h.isOnlineBookingOpen }));
 vi.mock("@/lib/server/vouchers", () => ({
   listVouchers: h.listVouchers,
   markVoucherPayment: h.markVoucherPayment,
   cancelVoucher: h.cancelVoucher,
   extendVoucherValidity: h.extendVoucherValidity,
   reissueVoucherCode: h.reissueVoucherCode,
+  voucherSaleReadiness: h.voucherSaleReadiness,
 }));
 vi.mock("@/lib/server/voucher-delivery", () => ({ deliverVoucherPdf: h.deliverVoucherPdf }));
 vi.mock("@/lib/blik-consent", async (importOriginal) => {
@@ -107,6 +110,8 @@ beforeEach(() => {
     const issued = await obtainCode();
     return issued.ok ? { sent: true } : { sent: false, reason: issued.error };
   });
+  h.voucherSaleReadiness.mockResolvedValue({ found: true, blockedBy: null, missing: [], sellerFields: [] });
+  h.isOnlineBookingOpen.mockResolvedValue(true);
   h.extendVoucherValidity.mockResolvedValue({ ok: true, previousValidUntil: VALID_UNTIL, validUntil: new Date("2028-06-01T00:00:00Z"), status: "active" });
 });
 
@@ -334,6 +339,7 @@ describe("POST /api/vouchers/[id]", () => {
 });
 
 describe("/api/vouchers/settings", () => {
+  const SALE_ENABLED = { enabled: true, blockedBy: null, missing: [], sellerFields: [], salePath: `/salons/${SALON_A}/vouchers` };
   const stored = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" };
 
   it("GET 200: numer bonów z salonu z sesji (nie numer zadatków)", async () => {
@@ -341,8 +347,44 @@ describe("/api/vouchers/settings", () => {
     m.txRows.push([{ settingsJson: { vouchers: stored, deposits: { blikPhone: "+48111222333" } } }]);
     const res = await GET_SETTINGS();
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ ...stored, consentCurrent: true, saveAvailable: true });
+    expect((await res.json()).data).toEqual({ ...stored, consentCurrent: true, saveAvailable: true, sale: SALE_ENABLED });
     expect(m.rlsSalonIds()).toEqual([SALON_A]);
+    expect(h.voucherSaleReadiness).toHaveBeenCalledWith(SALON_A);
+    expect(h.isOnlineBookingOpen).toHaveBeenCalledWith(SALON_A);
+  });
+
+  it("GET 200: braki z funkcji serwera sprzedaży przechodzą bez zmian; komplet tylko bez braków", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: {} }]);
+    h.voucherSaleReadiness.mockResolvedValue({ found: true, blockedBy: null, missing: ["privacy_notice", "seller_data"], sellerFields: ["nip"] });
+    const sale = (await (await GET_SETTINGS()).json()).data.sale;
+    expect(sale).toEqual({ ...SALE_ENABLED, enabled: false, missing: ["privacy_notice", "seller_data"], sellerFields: ["nip"] });
+  });
+
+  it("GET 200: tryb tylko do odczytu blokuje sprzedaż (jak trasa publiczna); blokada z serwera ma pierwszeństwo", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: {} }]);
+    h.isOnlineBookingOpen.mockResolvedValue(false);
+    expect((await (await GET_SETTINGS()).json()).data.sale).toMatchObject({ enabled: false, blockedBy: "read_only", missing: [] });
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: {} }]);
+    h.voucherSaleReadiness.mockResolvedValue({ found: true, blockedBy: "demo_salon", missing: [], sellerFields: [] });
+    expect((await (await GET_SETTINGS()).json()).data.sale).toMatchObject({ enabled: false, blockedBy: "demo_salon" });
+  });
+
+  it("GET 401 bez sesji; 404 gdy funkcja sprzedaży nie znajdzie salonu; 500 błąd listy kontrolnej", async () => {
+    m.getSession.mockResolvedValue(null);
+    expect((await GET_SETTINGS()).status).toBe(401);
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: {} }]);
+    h.voucherSaleReadiness.mockResolvedValue({ found: false });
+    expect((await GET_SETTINGS()).status).toBe(404);
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: {} }]);
+    h.voucherSaleReadiness.mockRejectedValue(new Error("connection refused"));
+    const res = await GET_SETTINGS();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Nie udało się pobrać ustawień bonów");
   });
 
   it("GET 403 recepcja; 403 moduł wyłączony; 404 brak salonu; 500 błąd bazy", async () => {
@@ -368,6 +410,7 @@ describe("/api/vouchers/settings", () => {
     const data = (await res.json()).data;
     expect(data).toMatchObject({ blikPhone: "+48500600700", blikConsentVersion: "2026-12-07", consentCurrent: true });
     expect(data.blikConsentAt).not.toBe("2000-01-01");
+    expect(data.sale).toEqual(SALE_ENABLED);
     expect(m.writes).toHaveLength(1);
     expect(m.rlsSalonIds()).toEqual([SALON_A]);
     expect(logged()).not.toContain("500600700");

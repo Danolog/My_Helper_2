@@ -39,10 +39,11 @@ import { voucherPriceFromGross } from "@/lib/vouchers/money";
 import {
   readVoucherBlik,
   usableVoucherBlikPhone,
+  VOUCHER_BLIK_CONSENT_VERSION,
   VOUCHER_ONLINE_SALE_OPEN,
   VOUCHER_ORDER_EXPIRY_HOURS,
 } from "@/lib/vouchers/sale-texts";
-import { missingVoucherSellerFields } from "@/lib/vouchers/seller-data";
+import { missingVoucherSellerFields, type VoucherSellerField } from "@/lib/vouchers/seller-data";
 import { voucherVatKind } from "@/lib/vouchers/vat-kind";
 
 /** Kto wywołuje zmianę: konto personelu, kupująca z formularza publicznego albo system. */
@@ -154,15 +155,56 @@ export type VoucherSaleState =
   | { ok: false; reason: VoucherSaleRefusal };
 
 /**
- * Czy salon sprzedaje teraz bony online, sprawdzane przy KAŻDYM żądaniu (Ryan, warunek 1b pkt 6):
- * salon demonstracyjny nigdy; nikt, gdy wyłącznik `VOUCHER_ONLINE_SALE_OPEN` jest zamknięty
- * (otwarty od PR bony B2); moduł „Bony podarunkowe” włączony; komplet danych sprzedawcy
- * (`missingVoucherSellerFields` — właścicielka mogła usunąć NIP albo adres po włączeniu modułu);
- * numer BLIK bonów z potwierdzeniem właściciela. W transakcji wołającego (forSalon, filtr po id).
+ * Warunek sprzedaży online, który właściciel spełnia sam. Kolejność = kolejność na liście
+ * „Co jest potrzebne do sprzedaży online” w Ustawienia → Bony podarunkowe.
  */
-export async function voucherSaleState(tx: DbTx, salonId: string): Promise<VoucherSaleState> {
-  if (isDemoSalon(salonId)) return { ok: false, reason: "demo_salon" };
-  if (!VOUCHER_ONLINE_SALE_OPEN) return { ok: false, reason: "online_sale_closed" };
+export const VOUCHER_SALE_REQUIREMENTS = ["blik", "privacy_notice", "active_offer", "seller_data"] as const;
+export type VoucherSaleRequirement = (typeof VOUCHER_SALE_REQUIREMENTS)[number];
+
+/** Wiersz salonu, z którego liczą się warunki sprzedaży. */
+interface VoucherSaleSalonRow {
+  name: string;
+  address: string | null;
+  email: string | null;
+  phone: string | null;
+  settingsJson: unknown;
+}
+
+export type VoucherSaleSalonChecks =
+  | { ok: false; reason: "module_disabled" }
+  | {
+      ok: true;
+      /** Braki z wiersza salonu (bez oferty, tę liczy `voucherSaleReadiness`), w kolejności listy. */
+      missing: Array<Exclude<VoucherSaleRequirement, "active_offer">>;
+      sellerFields: VoucherSellerField[];
+      privacyNoticeUrl: string | null;
+      blikPhone: string | null;
+    };
+
+/**
+ * Warunki sprzedaży zależne od wiersza salonu. Jedno źródło dla sprzedaży (`voucherSaleState`:
+ * „Kup bon” i przyjęcie zamówienia) i listy kontrolnej panelu (`voucherSaleReadiness`), żeby
+ * panel nie pisał „włączona”, gdy serwer odmawia, ani odwrotnie.
+ */
+export function voucherSaleSalonChecks(salon: VoucherSaleSalonRow): VoucherSaleSalonChecks {
+  if (!resolveModules(salon.settingsJson ?? null).giftVouchers) return { ok: false, reason: "module_disabled" };
+  const blik = readVoucherBlik(salon.settingsJson);
+  // Numer liczy się tylko z potwierdzeniem bieżącej treści: zmiana treści potwierdzenia
+  // zatrzymuje sprzedaż do ponownego potwierdzenia, tak samo w panelu i przy zamówieniu.
+  const blikPhone = blik.blikConsentVersion === VOUCHER_BLIK_CONSENT_VERSION ? usableVoucherBlikPhone(blik) : null;
+  // Klauzula informacyjna salonu (RODO) też obowiązkowa: kupujący dostaje link przed zamówieniem
+  // i w e-mailu (Ryan, warunek 1b pkt 5), a administratorem jego danych jest salon.
+  const settings = (salon.settingsJson ?? {}) as Record<string, unknown>;
+  const privacyNoticeUrl = parseSalonPrivacyNoticeUrl(settings[SALON_PRIVACY_NOTICE_KEY]);
+  const sellerFields = missingVoucherSellerFields(salon);
+  const missing: Array<Exclude<VoucherSaleRequirement, "active_offer">> = [];
+  if (!blikPhone) missing.push("blik");
+  if (!privacyNoticeUrl) missing.push("privacy_notice");
+  if (sellerFields.length > 0) missing.push("seller_data");
+  return { ok: true, missing, sellerFields, privacyNoticeUrl, blikPhone };
+}
+
+async function readVoucherSaleSalon(tx: DbTx, salonId: string): Promise<VoucherSaleSalonRow | undefined> {
   const [salon] = await tx
     .select({
       name: salons.name,
@@ -174,26 +216,36 @@ export async function voucherSaleState(tx: DbTx, salonId: string): Promise<Vouch
     .from(salons)
     .where(eq(salons.id, salonId))
     .limit(1);
+  return salon;
+}
+
+/**
+ * Czy salon sprzedaje teraz bony online, sprawdzane przy KAŻDYM żądaniu (Ryan, warunek 1b pkt 6):
+ * salon demonstracyjny nigdy; nikt, gdy wyłącznik `VOUCHER_ONLINE_SALE_OPEN` jest zamknięty
+ * (otwarty od PR bony B2); dalej `voucherSaleSalonChecks`: moduł „Bony podarunkowe” włączony,
+ * komplet danych sprzedawcy (właściciel mógł usunąć NIP albo adres po włączeniu modułu), klauzula
+ * RODO salonu i numer BLIK bonów z potwierdzeniem bieżącej treści. W transakcji wołającego
+ * (forSalon, filtr po id).
+ */
+export async function voucherSaleState(tx: DbTx, salonId: string): Promise<VoucherSaleState> {
+  if (isDemoSalon(salonId)) return { ok: false, reason: "demo_salon" };
+  if (!VOUCHER_ONLINE_SALE_OPEN) return { ok: false, reason: "online_sale_closed" };
+  const salon = await readVoucherSaleSalon(tx, salonId);
   if (!salon) return { ok: false, reason: "salon_not_found" };
-  if (!resolveModules(salon.settingsJson ?? null).giftVouchers) return { ok: false, reason: "module_disabled" };
-  if (missingVoucherSellerFields(salon).length > 0) return { ok: false, reason: "seller_data_missing" };
-  // Klauzula informacyjna salonu (RODO) też obowiązkowa: kupująca dostaje link przed zamówieniem
-  // i w e-mailu (Ryan, warunek 1b pkt 5), a administratorem jej danych jest salon.
-  const settings = (salon.settingsJson ?? {}) as Record<string, unknown>;
-  const privacyNoticeUrl = parseSalonPrivacyNoticeUrl(settings[SALON_PRIVACY_NOTICE_KEY]);
-  if (!privacyNoticeUrl) return { ok: false, reason: "seller_data_missing" };
-  const blikPhone = usableVoucherBlikPhone(readVoucherBlik(salon.settingsJson));
-  if (!blikPhone) return { ok: false, reason: "payment_not_configured" };
+  const checks = voucherSaleSalonChecks(salon);
+  if (!checks.ok) return { ok: false, reason: checks.reason };
+  if (checks.sellerFields.length > 0 || !checks.privacyNoticeUrl) return { ok: false, reason: "seller_data_missing" };
+  if (!checks.blikPhone) return { ok: false, reason: "payment_not_configured" };
   return {
     ok: true,
-    blikPhone,
+    blikPhone: checks.blikPhone,
     seller: {
       name: salon.name.trim(),
       address: salon.address!.trim(),
       nip: readSalonNip(salon.settingsJson)!,
       email: salon.email!.trim(),
       phone: salon.phone?.trim() || null,
-      privacyNoticeUrl,
+      privacyNoticeUrl: checks.privacyNoticeUrl,
     },
   };
 }
@@ -249,6 +301,48 @@ export type VoucherSaleOffer =
   | { ok: false; reason: VoucherSaleRefusal };
 
 /**
+ * Bony „W ofercie”, które kupujący może teraz zamówić: aktywne definicje, a bon na usługę tylko
+ * z aktywną usługą salonu. To samo liczy formularz publiczny i lista kontrolna panelu.
+ */
+async function readActiveOfferDefinitions(tx: DbTx, salonId: string): Promise<VoucherOfferItem[]> {
+  const rows = await tx
+    .select({
+      id: voucherDefinitions.id,
+      name: voucherDefinitions.name,
+      kind: voucherDefinitions.kind,
+      serviceName: services.name,
+      serviceActive: services.isActive,
+      grossAmountGr: voucherDefinitions.grossAmountGr,
+      vatRate: voucherDefinitions.vatRate,
+      validityMonths: voucherDefinitions.validityMonths,
+    })
+    .from(voucherDefinitions)
+    .leftJoin(services, and(eq(services.id, voucherDefinitions.serviceId), eq(services.salonId, salonId)))
+    .where(and(eq(voucherDefinitions.salonId, salonId), eq(voucherDefinitions.isActive, true)))
+    .orderBy(voucherDefinitions.name);
+  const needsServiceRates = rows.some((r) => r.kind === "amount");
+  const serviceRates = needsServiceRates ? await activeServiceVatRates(tx, salonId) : [];
+  return rows
+    .filter((r) => r.kind === "amount" || r.serviceActive === true)
+    .map((r): VoucherOfferItem => {
+      const kind = r.kind as VoucherKind;
+      const vatRate = r.vatRate as VoucherVatRate;
+      return {
+        id: r.id,
+        name: r.name,
+        kind,
+        serviceName: kind === "service" ? r.serviceName : null,
+        grossGr: r.grossAmountGr,
+        vatKind:
+          kind === "service"
+            ? voucherVatKind({ kind: "service" })
+            : voucherVatKind({ kind: "amount", voucherVatRate: vatRate, activeServiceVatRates: serviceRates }),
+        validityMonths: r.validityMonths,
+      };
+    });
+}
+
+/**
  * Oferta do formularza publicznego: warunki sprzedaży (`voucherSaleState`) i aktywne definicje
  * (bon na usługę tylko z aktywną usługą salonu). Bez numeru BLIK: ten wychodzi dopiero
  * w odpowiedzi na złożone zamówienie.
@@ -258,42 +352,44 @@ export async function voucherSaleOffer(salonId: string): Promise<VoucherSaleOffe
   return forSalon(salonId).raw(async (tx) => {
     const state = await voucherSaleState(tx, salonId);
     if (!state.ok) return { ok: false, reason: state.reason };
-    const rows = await tx
-      .select({
-        id: voucherDefinitions.id,
-        name: voucherDefinitions.name,
-        kind: voucherDefinitions.kind,
-        serviceName: services.name,
-        serviceActive: services.isActive,
-        grossAmountGr: voucherDefinitions.grossAmountGr,
-        vatRate: voucherDefinitions.vatRate,
-        validityMonths: voucherDefinitions.validityMonths,
-      })
-      .from(voucherDefinitions)
-      .leftJoin(services, and(eq(services.id, voucherDefinitions.serviceId), eq(services.salonId, salonId)))
-      .where(and(eq(voucherDefinitions.salonId, salonId), eq(voucherDefinitions.isActive, true)))
-      .orderBy(voucherDefinitions.name);
-    const needsServiceRates = rows.some((r) => r.kind === "amount");
-    const serviceRates = needsServiceRates ? await activeServiceVatRates(tx, salonId) : [];
-    const definitions = rows
-      .filter((r) => r.kind === "amount" || r.serviceActive === true)
-      .map((r): VoucherOfferItem => {
-        const kind = r.kind as VoucherKind;
-        const vatRate = r.vatRate as VoucherVatRate;
-        return {
-          id: r.id,
-          name: r.name,
-          kind,
-          serviceName: kind === "service" ? r.serviceName : null,
-          grossGr: r.grossAmountGr,
-          vatKind:
-            kind === "service"
-              ? voucherVatKind({ kind: "service" })
-              : voucherVatKind({ kind: "amount", voucherVatRate: vatRate, activeServiceVatRates: serviceRates }),
-          validityMonths: r.validityMonths,
-        };
-      });
+    const definitions = await readActiveOfferDefinitions(tx, salonId);
     return { ok: true, seller: state.seller, definitions };
+  });
+}
+
+/** Odmowa sprzedaży niezależna od listy kontrolnej (właściciel nie uzupełni jej w ustawieniach bonów). */
+export type VoucherSaleBlock = "demo_salon" | "online_sale_closed" | "module_disabled";
+
+export type VoucherSaleReadiness =
+  | { found: false }
+  | { found: true; blockedBy: VoucherSaleBlock | null; missing: VoucherSaleRequirement[]; sellerFields: VoucherSellerField[] };
+
+/**
+ * Lista kontrolna sprzedaży online dla panelu właściciela: te same warunki co `voucherSaleOffer`
+ * (`voucherSaleSalonChecks` i `readActiveOfferDefinitions`), ale z kompletem braków zamiast
+ * pierwszej odmowy. Pusta `missing` i `blockedBy` równe null = „Kup bon” jest widoczny,
+ * o ile salon ma pełny dostęp (tryb tylko do odczytu sprawdza trasa, jak trasa publiczna).
+ */
+export async function voucherSaleReadiness(salonId: string): Promise<VoucherSaleReadiness> {
+  return forSalon(salonId).raw(async (tx): Promise<VoucherSaleReadiness> => {
+    const salon = await readVoucherSaleSalon(tx, salonId);
+    if (!salon) return { found: false };
+    const blockedBy: VoucherSaleBlock | null = isDemoSalon(salonId)
+      ? "demo_salon"
+      : VOUCHER_ONLINE_SALE_OPEN
+        ? null
+        : "online_sale_closed";
+    const checks = voucherSaleSalonChecks(salon);
+    if (!checks.ok) return { found: true, blockedBy: blockedBy ?? checks.reason, missing: [], sellerFields: [] };
+    const offer = await readActiveOfferDefinitions(tx, salonId);
+    const missing = new Set<VoucherSaleRequirement>(checks.missing);
+    if (offer.length === 0) missing.add("active_offer");
+    return {
+      found: true,
+      blockedBy,
+      missing: VOUCHER_SALE_REQUIREMENTS.filter((r) => missing.has(r)),
+      sellerFields: checks.sellerFields,
+    };
   });
 }
 
