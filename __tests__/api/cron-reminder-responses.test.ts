@@ -6,10 +6,10 @@
  * szczegół przyczyny zostaje w logu serwera. Zmockowane są wyjścia rejestru
  * systemowego, biblioteki wysyłki (push, SMS) i logger.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { POST as push1hPost } from "@/app/api/cron/push-reminders/route";
-import { POST as push24hPost } from "@/app/api/cron/push-reminders-24h/route";
-import { POST as smsPost } from "@/app/api/cron/sms-reminders/route";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { GET as push1hGet, POST as push1hPost } from "@/app/api/cron/push-reminders/route";
+import { GET as push24hGet, POST as push24hPost } from "@/app/api/cron/push-reminders-24h/route";
+import { GET as smsGet, POST as smsPost } from "@/app/api/cron/sms-reminders/route";
 import { logger } from "@/lib/logger";
 import { createMockRequest, parseResponse } from "./helpers";
 
@@ -349,5 +349,50 @@ describe("POST SMS 1h — salon tylko do odczytu", () => {
     expect(h.findDueSms.mock.calls[0]![1]).toEqual([]);
     expect(h.sms).not.toHaveBeenCalled();
     expect(body.data).toMatchObject({ skippedSalons: 1 });
+  });
+});
+
+// Okna: przypomnienie około pełnej godziny / doby przed wizytą. Górna granica
+// to dokładnie czas przypomnienia, dolna łapie wizyty umówione później.
+const NOW = new Date("2026-12-07T10:00:00.000Z");
+const WINDOW_1H = { from: "2026-12-07T10:30:00.000Z", to: "2026-12-07T11:00:00.000Z" };
+const WINDOW_24H = { from: "2026-12-08T06:00:00.000Z", to: "2026-12-08T10:00:00.000Z" };
+
+type WindowArg = { from: Date; to: Date };
+const iso = (w: WindowArg) => ({ from: w.from.toISOString(), to: w.to.toISOString() });
+
+const WINDOW_ROUTES = [
+  ["push 1h", push1hPost, push1hGet, "/api/cron/push-reminders", WINDOW_1H],
+  ["push 24h", push24hPost, push24hGet, "/api/cron/push-reminders-24h", WINDOW_24H],
+  ["SMS 1h", smsPost, smsGet, "/api/cron/sms-reminders", WINDOW_1H],
+] as const;
+
+describe.each(WINDOW_ROUTES)("%s — okno wyboru wizyt", (name, POST, GET, path, expected) => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("POST: wybór wizyt i odpowiedź z oknem do pełnej godziny / doby", async () => {
+    const { status, body } = await parseResponse<{ data: { window: unknown } }>(await POST(cronRequest(path)));
+
+    expect(status).toBe(200);
+    expect(body.data.window).toEqual(expected);
+    const windowArg = name === "SMS 1h" ? h.findDueSms.mock.calls[0]![0] : h.findDuePush.mock.calls[0]![1];
+    expect(iso(windowArg as WindowArg)).toEqual(expected);
+  });
+
+  it("GET ?status=1: to samo okno w widoku stanu", async () => {
+    const req = createMockRequest(`http://localhost${path}?status=1`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${SECRET}` },
+    });
+    const { status, body } = await parseResponse<{ data: { window: unknown } }>(await GET(req));
+
+    expect(status).toBe(200);
+    expect(body.data.window).toEqual(expected);
   });
 });
