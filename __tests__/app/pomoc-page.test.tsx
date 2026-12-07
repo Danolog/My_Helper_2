@@ -328,7 +328,7 @@ describe("strona pomocy: pracownik i recepcja", () => {
       "/dashboard/booking"
     );
     expect(screen.queryByRole("link", { name: "Otwórz galerię" })).not.toBeInTheDocument();
-    for (const id of ["moduly", "raporty", "bony-sprzedaz", "grafik-pracownika", "usluga-szczegoly"]) {
+    for (const id of ["moduly", "raporty", "bony-sprzedaz", "bony-sprzedaz-salon", "grafik-pracownika", "usluga-szczegoly"]) {
       expect(document.getElementById(`instrukcja-${id}`), id).toBeNull();
     }
   });

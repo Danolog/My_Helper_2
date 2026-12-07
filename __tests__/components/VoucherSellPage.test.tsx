@@ -19,6 +19,8 @@ beforeEach(() => {
 describe("/dashboard/vouchers", () => {
   it("właściciel: realizacja i sprzedaż w salonie", () => {
     render(<VoucherRedeemPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "Bony" })).toBeInTheDocument();
+    expect(screen.getByText("Realizacja bonu przy wizycie i sprzedaż bonu w salonie.")).toBeInTheDocument();
     expect(screen.getByTestId("redeem-panel")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Sprzedaż bonu w salonie" })).toBeInTheDocument();
     expect(screen.getByTestId("sell-panel")).toBeInTheDocument();
@@ -27,6 +29,8 @@ describe("/dashboard/vouchers", () => {
   it("recepcja: tylko realizacja, bez sprzedaży", () => {
     h.role = "receptionist";
     render(<VoucherRedeemPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "Bony" })).toBeInTheDocument();
+    expect(screen.queryByText(/sprzedaż bonu w salonie/i)).not.toBeInTheDocument();
     expect(screen.getByTestId("redeem-panel")).toBeInTheDocument();
     expect(screen.queryByTestId("sell-panel")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Sprzedaż bonu w salonie" })).not.toBeInTheDocument();
