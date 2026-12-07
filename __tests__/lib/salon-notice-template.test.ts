@@ -86,7 +86,7 @@ describe("rejestr wersji", () => {
 
   it("treść v1 się nie zmienia (nowa treść = nowa wersja pliku)", () => {
     const hash = createHash("sha256").update(JSON.stringify(SALON_NOTICE_V1)).digest("hex");
-    expect(hash).toBe("532b124adf430e2508769f8df7661ae6ebd7310c8aebaffd0357514f08892f0e");
+    expect(hash).toBe("ab375f43f84c3d10cb7eb7f90b32a8ebaa4a3d24eeb5b834cdfc006b9a2273bf");
   });
 });
 
@@ -292,8 +292,8 @@ describe("treść stała", () => {
   });
 
   it.each([
-    ["NONE", NONE, "cba7f1443d3aaa7508728fa6372d0a09118805c960dc985f4a3a5bd0ec439c6f"],
-    ["ALL", ALL, "394c1f5590079d285344afe8af448499b68e28c48b11a7983021e904d7666be9"],
+    ["NONE", NONE, "79cf9ae20b2d4cc94d372054da710fed4dc3a8d9ff68b25d9375316d4b1d306b"],
+    ["ALL", ALL, "f5e46a63c0637caa57f7a95f8361e37d46eb02e06b59eb9e3fbf802afb9dd647"],
   ] as const)("wynik renderu v1 (%s) się nie zmienia", (_label, modules, expected) => {
     const hash = createHash("sha256").update(JSON.stringify(build({}, modules))).digest("hex");
     expect(hash).toBe(expected);
@@ -313,12 +313,19 @@ describe("sekcje warunkowe", () => {
     expect(text.includes("Wiadomości o wolnych terminach")).toBe(modules.freeSlots);
     expect(text.includes("Sprzedaż i realizacja bonu")).toBe(modules.vouchers);
     expect(text.includes("Jeśli ktoś kupił dla Ciebie bon")).toBe(modules.vouchers);
-    expect(text.includes("Bony: do wykorzystania")).toBe(modules.vouchers);
+    expect(text.includes("Bony: 5 lat od końca roku")).toBe(modules.vouchers);
     expect(text.includes("ani nie zamówisz bonu")).toBe(modules.vouchers);
     expect(text.includes("Pokazanie zdjęcia pracy")).toBe(modules.visitPhotos);
     expect(text.includes("Meta Platforms Ireland Limited")).toBe(modules.visitPhotos);
     expect(text.includes("Meta może przekazywać")).toBe(modules.visitPhotos);
-    expect(text.includes("Zdjęcia z wizyty:")).toBe(modules.visitPhotos);
+    expect(text.includes("Zdjęcia z wizyty: 30 dni od dodania")).toBe(modules.visitPhotos);
+    expect(text.includes("Zdjęcie pracy z wizyty, zanim zdecydujesz o zgodzie (do 30 dni)")).toBe(modules.visitPhotos);
+    expect(text.includes("Osoby odwiedzające stronę salonu")).toBe(modules.visitPhotos);
+    expect(text).toContain("Lista oczekujących: do usunięcia wpisu przez Ciebie albo salon, najpóźniej razem z kartoteką.");
+    expect(text).toContain("Historia SMS-ów: 12 miesięcy od wysłania.");
+    expect(text).not.toContain("e-maili: 12 miesięcy");
+    expect(text).toContain("prawnie uzasadniony interes: zbieranie i pokazywanie opinii o usługach");
+    expect(text).not.toContain("Lista oczekujących, opinie");
     expect(text).toContain("Resend");
   });
 

@@ -72,7 +72,16 @@ export const SALON_NOTICE_V1: SalonNoticeTemplate = {
               ],
             },
             {
-              cells: ["Lista oczekujących, opinie", "art. 6 ust. 1 lit. b"],
+              cells: [
+                "Lista oczekujących",
+                "art. 6 ust. 1 lit. b (działania na Twoje żądanie przed zawarciem umowy)",
+              ],
+            },
+            {
+              cells: [
+                "Opinie",
+                "art. 6 ust. 1 lit. f (prawnie uzasadniony interes: zbieranie i pokazywanie opinii o usługach)",
+              ],
             },
             {
               module: "freeSlots",
@@ -86,6 +95,13 @@ export const SALON_NOTICE_V1: SalonNoticeTemplate = {
               cells: [
                 "Sprzedaż i realizacja bonu",
                 "art. 6 ust. 1 lit. b (umowa z kupującym); wobec osoby obdarowanej art. 6 ust. 1 lit. f (wykonanie bonu na jej rzecz)",
+              ],
+            },
+            {
+              module: "visitPhotos",
+              cells: [
+                "Zdjęcie pracy z wizyty, zanim zdecydujesz o zgodzie (do 30 dni)",
+                "art. 6 ust. 1 lit. f (zapytanie Cię o zgodę na pokazanie zdjęcia)",
               ],
             },
             {
@@ -130,6 +146,12 @@ export const SALON_NOTICE_V1: SalonNoticeTemplate = {
               ],
             },
             {
+              module: "visitPhotos",
+              text: [
+                "Osoby odwiedzające stronę salonu, gdy pokażemy zdjęcie w galerii za Twoją zgodą.",
+              ],
+            },
+            {
               text: [
                 "Biuro rachunkowe salonu i organy publiczne, gdy wymaga tego prawo.",
               ],
@@ -166,7 +188,12 @@ export const SALON_NOTICE_V1: SalonNoticeTemplate = {
                 "Kartoteka i opinie: do usunięcia przez salon, najpóźniej do zakończenia korzystania z systemu przez salon.",
               ],
             },
-            { text: ["Historia SMS-ów i e-maili: 12 miesięcy od wysłania."] },
+            {
+              text: [
+                "Lista oczekujących: do usunięcia wpisu przez Ciebie albo salon, najpóźniej razem z kartoteką.",
+              ],
+            },
+            { text: ["Historia SMS-ów: 12 miesięcy od wysłania."] },
             {
               text: [
                 "Zgody: do wycofania, a potem do upływu terminu przedawnienia roszczeń.",
@@ -175,12 +202,14 @@ export const SALON_NOTICE_V1: SalonNoticeTemplate = {
             {
               module: "vouchers",
               text: [
-                "Bony: do wykorzystania albo wygaśnięcia bonu, a potem do upływu terminu przedawnienia roszczeń z umowy o bon.",
+                "Bony: 5 lat od końca roku, w którym bon wygasł, został wykorzystany albo anulowany; potem usuwamy imiona, adres e-mail i dedykację.",
               ],
             },
             {
               module: "visitPhotos",
-              text: ["Zdjęcia z wizyty: do wycofania zgody; bez zgody usuwamy je."],
+              text: [
+                "Zdjęcia z wizyty: 30 dni od dodania, a po Twojej odmowie od razu; zdjęcie pokazane za Twoją zgodą: do wycofania zgody.",
+              ],
             },
           ],
         },
