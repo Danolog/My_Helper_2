@@ -199,6 +199,8 @@ jobs:
           # Zmienne usługi (klasa `var` w infra/gcp/env-manifest.json) — z vars.*
           BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
           STORAGE_DRIVER: ${{ vars.STORAGE_DRIVER }}
+          # Prywatny zasobnik zdjęć wizyt; brak zmiennej = prywatny zapis odmawia.
+          GCS_VISIT_PHOTOS_BUCKET: ${{ vars.GCS_VISIT_PHOTOS_BUCKET }}
           BLOB_STORE_ID: ${{ vars.BLOB_STORE_ID }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           STRIPE_PRICE_BASIC: ${{ vars.STRIPE_PRICE_BASIC }}

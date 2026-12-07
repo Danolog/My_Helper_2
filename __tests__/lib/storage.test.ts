@@ -11,9 +11,11 @@ vi.mock("@vercel/blob", () => ({
 // Mock @google-cloud/storage (bez prawdziwego zasobnika — weryfikacja na żywo w kroku D)
 const mockGcsSave = vi.fn();
 const mockGcsDelete = vi.fn();
+const mockGcsDownload = vi.fn();
 const mockGcsFile = vi.fn((_path: string) => ({
   save: (...args: unknown[]) => mockGcsSave(...args),
   delete: (...args: unknown[]) => mockGcsDelete(...args),
+  download: (...args: unknown[]) => mockGcsDownload(...args),
 }));
 const mockGcsBucket = vi.fn((_name: string) => ({ file: mockGcsFile }));
 const mockGcsCtor = vi.fn();
@@ -33,6 +35,7 @@ const mockExistsSync = vi.fn();
 const mockWriteFile = vi.fn();
 const mockMkdir = vi.fn();
 const mockUnlink = vi.fn();
+const mockReadFile = vi.fn();
 vi.mock("fs", () => ({
   default: { existsSync: (...args: unknown[]) => mockExistsSync(...args) },
   existsSync: (...args: unknown[]) => mockExistsSync(...args),
@@ -42,10 +45,12 @@ vi.mock("fs/promises", () => ({
     writeFile: (...args: unknown[]) => mockWriteFile(...args),
     mkdir: (...args: unknown[]) => mockMkdir(...args),
     unlink: (...args: unknown[]) => mockUnlink(...args),
+    readFile: (...args: unknown[]) => mockReadFile(...args),
   },
   writeFile: (...args: unknown[]) => mockWriteFile(...args),
   mkdir: (...args: unknown[]) => mockMkdir(...args),
   unlink: (...args: unknown[]) => mockUnlink(...args),
+  readFile: (...args: unknown[]) => mockReadFile(...args),
 }));
 
 import {
@@ -55,6 +60,14 @@ import {
   deleteFile,
   resolveStorageDriver,
 } from "@/lib/storage";
+import {
+  resolvePrivateStorage,
+  newPrivateObjectName,
+  uploadPrivate,
+  readPrivate,
+  deletePrivate,
+  PRIVATE_MAX_BYTES,
+} from "@/lib/storage-private";
 
 describe("sanitizeFilename", () => {
   it("should return a normal filename unchanged", () => {
@@ -533,6 +546,252 @@ describe("upload — local przy NODE_ENV=production (G-C2)", () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     vi.stubEnv("STORAGE_DRIVER", "");
     await expect(upload(Buffer.alloc(10), "a.jpg")).rejects.toThrow(/disabled in production/);
+    expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+});
+
+// ── Prywatny magazyn zdjęć wizyt (A1) ──────────────────────────────────────
+
+const SALON = "11111111-2222-4333-8444-555555555555";
+const OTHER_SALON = "99999999-2222-4333-8444-555555555555";
+const OBJ = `${SALON}/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg`;
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16)]);
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(8)]);
+const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP"), Buffer.alloc(4)]);
+
+describe("resolvePrivateStorage — fail-closed dla każdego sterownika", () => {
+  it("gcs z GCS_VISIT_PHOTOS_BUCKET → zasobnik prywatny (także w produkcji)", () => {
+    expect(
+      resolvePrivateStorage({ STORAGE_DRIVER: "gcs", GCS_BUCKET: "mh-media", GCS_VISIT_PHOTOS_BUCKET: "mh-private", NODE_ENV: "production" }),
+    ).toEqual({ kind: "gcs", bucket: "mh-private" });
+  });
+
+  it("gcs bez GCS_VISIT_PHOTOS_BUCKET (brak, pusta, biała) → błąd, także poza produkcją", () => {
+    for (const v of [undefined, "", "  "]) {
+      expect(() => resolvePrivateStorage({ STORAGE_DRIVER: "gcs", GCS_BUCKET: "mh-media", GCS_VISIT_PHOTOS_BUCKET: v, NODE_ENV: "development" })).toThrow(
+        /requires GCS_VISIT_PHOTOS_BUCKET/,
+      );
+    }
+  });
+
+  it("gcs z GCS_VISIT_PHOTOS_BUCKET równym publicznemu GCS_BUCKET → błąd (zasobnik z odczytem allUsers)", () => {
+    expect(() => resolvePrivateStorage({ STORAGE_DRIVER: "gcs", GCS_BUCKET: "mh-media", GCS_VISIT_PHOTOS_BUCKET: "mh-media" })).toThrow(
+      /must differ from the public GCS_BUCKET/,
+    );
+  });
+
+  it("gcs z niepoprawną nazwą GCS_VISIT_PHOTOS_BUCKET → błąd", () => {
+    for (const v of ["../x", "MH-Private", "a", "a..b"]) {
+      expect(() => resolvePrivateStorage({ STORAGE_DRIVER: "gcs", GCS_VISIT_PHOTOS_BUCKET: v })).toThrow(/GCS_VISIT_PHOTOS_BUCKET/);
+    }
+  });
+
+  it("vercel-blob w produkcji → błąd (jawnie i z samego tokenu)", () => {
+    expect(() => resolvePrivateStorage({ STORAGE_DRIVER: "vercel-blob", NODE_ENV: "production" })).toThrow(/disabled for STORAGE_DRIVER=vercel-blob/);
+    expect(() => resolvePrivateStorage({ BLOB_READ_WRITE_TOKEN: "t", NODE_ENV: "production" })).toThrow(/disabled for STORAGE_DRIVER=vercel-blob/);
+  });
+
+  it("local w produkcji → błąd", () => {
+    expect(() => resolvePrivateStorage({ STORAGE_DRIVER: "local", NODE_ENV: "production" })).toThrow(/disabled in production/);
+  });
+
+  it("poza produkcją local i vercel-blob → katalog .data/private, nigdy pod public/", () => {
+    for (const env of [{ STORAGE_DRIVER: "local", NODE_ENV: "development" }, { BLOB_READ_WRITE_TOKEN: "t", NODE_ENV: "test" }]) {
+      const t = resolvePrivateStorage(env);
+      expect(t.kind).toBe("local");
+      if (t.kind !== "local") return;
+      expect(t.dir.endsWith(`.data${"/"}private`)).toBe(true);
+      expect(t.dir).not.toMatch(/[\\/]public([\\/]|$)/);
+    }
+  });
+
+  it("literówka w STORAGE_DRIVER → błąd", () => {
+    expect(() => resolvePrivateStorage({ STORAGE_DRIVER: "gsc", GCS_VISIT_PHOTOS_BUCKET: "mh-private" })).toThrow(/Unknown STORAGE_DRIVER/);
+  });
+});
+
+describe("newPrivateObjectName — prefiks salonu + UUID, bez danych osobowych", () => {
+  it("nazwa <salonId>/<uuid>.<ext> z rozszerzeniem z typu", () => {
+    expect(newPrivateObjectName(SALON, "image/jpeg")).toMatch(new RegExp(`^${SALON}/[0-9a-f-]{36}\\.jpg$`));
+    expect(newPrivateObjectName(SALON, "image/png")).toMatch(/\.png$/);
+    expect(newPrivateObjectName(SALON, "image/webp")).toMatch(/\.webp$/);
+  });
+
+  it("każde wywołanie daje inną nazwę", () => {
+    expect(newPrivateObjectName(SALON, "image/jpeg")).not.toBe(newPrivateObjectName(SALON, "image/jpeg"));
+  });
+
+  it("niepoprawny identyfikator salonu albo typ → błąd", () => {
+    expect(() => newPrivateObjectName("../x", "image/jpeg")).toThrow(/Invalid salon id/);
+    expect(() => newPrivateObjectName("", "image/jpeg")).toThrow(/Invalid salon id/);
+    expect(() => newPrivateObjectName(SALON, "image/svg+xml" as never)).toThrow(/not allowed/);
+  });
+});
+
+describe("uploadPrivate / readPrivate / deletePrivate — sterownik gcs (mock SDK)", () => {
+  beforeEach(() => {
+    mockGcsSave.mockReset().mockResolvedValue(undefined);
+    mockGcsDelete.mockReset().mockResolvedValue(undefined);
+    mockGcsDownload.mockReset().mockResolvedValue([JPEG]);
+    mockGcsFile.mockClear();
+    mockGcsBucket.mockClear();
+    mockGcsCtor.mockClear();
+    mockPut.mockReset();
+    mockWriteFile.mockReset();
+    vi.stubEnv("STORAGE_DRIVER", "gcs");
+    vi.stubEnv("GCS_BUCKET", "mh-media");
+    vi.stubEnv("GCS_VISIT_PHOTOS_BUCKET", "mh-private");
+    vi.stubEnv("NODE_ENV", "production");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("zapis do zasobnika prywatnego przez ADC; wynik bez adresu (tylko nazwa obiektu)", async () => {
+    const result = await uploadPrivate(SALON, OBJ, JPEG, "image/jpeg");
+    expect(result).toEqual({ pathname: OBJ });
+    expect(Object.keys(result)).toEqual(["pathname"]);
+    expect(JSON.stringify(result)).not.toMatch(/https?:|storage\.googleapis|\/uploads\//);
+    expect(mockGcsCtor).toHaveBeenCalledWith();
+    expect(mockGcsBucket).toHaveBeenCalledWith("mh-private");
+    expect(mockGcsBucket).not.toHaveBeenCalledWith("mh-media");
+    expect(mockGcsFile).toHaveBeenCalledWith(OBJ);
+    expect(mockGcsSave).toHaveBeenCalledWith(JPEG, {
+      resumable: false,
+      contentType: "image/jpeg",
+      metadata: { cacheControl: "private, no-store" },
+      preconditionOpts: { ifGenerationMatch: 0 },
+    });
+    expect(mockPut).not.toHaveBeenCalled();
+    expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+
+  it("PNG i WebP z poprawnymi bajtami przechodzą", async () => {
+    await expect(uploadPrivate(SALON, OBJ.replace(".jpg", ".png"), PNG, "image/png")).resolves.toBeDefined();
+    await expect(uploadPrivate(SALON, OBJ.replace(".jpg", ".webp"), WEBP, "image/webp")).resolves.toBeDefined();
+  });
+
+  it("nazwa spoza prefiksu salonu, z przejściem katalogu albo z nazwą pliku klienta → błąd przed SDK", async () => {
+    const bad = [
+      `${OTHER_SALON}/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg`,
+      `${SALON}/../${OTHER_SALON}/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg`,
+      `${SALON}/anna-kowalska.jpg`,
+      `${SALON}/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg/x`,
+      `/${OBJ}`,
+      `${SALON}/sub/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jpg`,
+      OBJ.toUpperCase(),
+      "",
+    ];
+    for (const p of bad) {
+      await expect(uploadPrivate(SALON, p, JPEG, "image/jpeg"), p).rejects.toThrow(/outside the salon prefix/);
+    }
+    expect(mockGcsSave).not.toHaveBeenCalled();
+  });
+
+  it("typ niezgodny z nazwą, z bajtami albo spoza listy → błąd przed SDK", async () => {
+    await expect(uploadPrivate(SALON, OBJ, JPEG, "image/png")).rejects.toThrow(/does not match the object name/);
+    await expect(uploadPrivate(SALON, OBJ, PNG, "image/jpeg")).rejects.toThrow(/does not match its content type/);
+    await expect(uploadPrivate(SALON, OBJ.replace(".jpg", ".svg"), JPEG, "image/svg+xml")).rejects.toThrow(/outside the salon prefix/);
+    expect(mockGcsSave).not.toHaveBeenCalled();
+  });
+
+  it("pusty plik i plik ponad limit → błąd; dokładnie limit przechodzi", async () => {
+    await expect(uploadPrivate(SALON, OBJ, Buffer.alloc(0), "image/jpeg")).rejects.toThrow(/between 1 byte/);
+    const over = Buffer.concat([JPEG, Buffer.alloc(PRIVATE_MAX_BYTES - JPEG.length + 1)]);
+    await expect(uploadPrivate(SALON, OBJ, over, "image/jpeg")).rejects.toThrow(/between 1 byte/);
+    expect(mockGcsSave).not.toHaveBeenCalled();
+    const exact = Buffer.concat([JPEG, Buffer.alloc(PRIVATE_MAX_BYTES - JPEG.length)]);
+    await expect(uploadPrivate(SALON, OBJ, exact, "image/jpeg")).resolves.toEqual({ pathname: OBJ });
+  });
+
+  it("brak GCS_VISIT_PHOTOS_BUCKET → błąd przed SDK (bez cichego zapisu do publicznego zasobnika)", async () => {
+    vi.stubEnv("GCS_VISIT_PHOTOS_BUCKET", "");
+    await expect(uploadPrivate(SALON, OBJ, JPEG, "image/jpeg")).rejects.toThrow(/requires GCS_VISIT_PHOTOS_BUCKET/);
+    expect(mockGcsSave).not.toHaveBeenCalled();
+  });
+
+  it("błąd SDK (np. obiekt już istnieje: 412) przechodzi do wywołującego", async () => {
+    mockGcsSave.mockRejectedValue(Object.assign(new Error("precondition failed"), { code: 412 }));
+    await expect(uploadPrivate(SALON, OBJ, JPEG, "image/jpeg")).rejects.toThrow("precondition failed");
+  });
+
+  it("readPrivate oddaje bajty i typ z rozszerzenia, bez adresu", async () => {
+    const r = await readPrivate(SALON, OBJ);
+    expect(r).toEqual({ data: JPEG, contentType: "image/jpeg" });
+    expect(mockGcsBucket).toHaveBeenCalledWith("mh-private");
+    expect(mockGcsFile).toHaveBeenCalledWith(OBJ);
+  });
+
+  it("readPrivate: brak obiektu (404) → null; inny błąd przechodzi", async () => {
+    mockGcsDownload.mockRejectedValueOnce(Object.assign(new Error("No such object"), { code: 404 }));
+    await expect(readPrivate(SALON, OBJ)).resolves.toBeNull();
+    mockGcsDownload.mockRejectedValueOnce(Object.assign(new Error("forbidden"), { code: 403 }));
+    await expect(readPrivate(SALON, OBJ)).rejects.toThrow("forbidden");
+  });
+
+  it("readPrivate i deletePrivate odmawiają obiektu innego salonu", async () => {
+    await expect(readPrivate(OTHER_SALON, OBJ)).rejects.toThrow(/outside the salon prefix/);
+    await expect(deletePrivate(OTHER_SALON, OBJ)).rejects.toThrow(/outside the salon prefix/);
+    expect(mockGcsDownload).not.toHaveBeenCalled();
+    expect(mockGcsDelete).not.toHaveBeenCalled();
+  });
+
+  it("deletePrivate kasuje z zasobnika prywatnego, brak obiektu nie jest błędem", async () => {
+    await deletePrivate(SALON, OBJ);
+    expect(mockGcsBucket).toHaveBeenCalledWith("mh-private");
+    expect(mockGcsDelete).toHaveBeenCalledWith({ ignoreNotFound: true });
+  });
+});
+
+describe("uploadPrivate / readPrivate / deletePrivate — lokalnie poza produkcją", () => {
+  beforeEach(() => {
+    mockWriteFile.mockReset().mockResolvedValue(undefined);
+    mockMkdir.mockReset().mockResolvedValue(undefined);
+    mockReadFile.mockReset().mockResolvedValue(JPEG);
+    mockUnlink.mockReset().mockResolvedValue(undefined);
+    mockGcsSave.mockReset();
+    vi.stubEnv("STORAGE_DRIVER", "local");
+    vi.stubEnv("NODE_ENV", "development");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("zapis do .data/private/<salon>/…, bez nadpisywania, nigdy pod public/", async () => {
+    const r = await uploadPrivate(SALON, OBJ, JPEG, "image/jpeg");
+    expect(r).toEqual({ pathname: OBJ });
+    const [path, data, opts] = mockWriteFile.mock.calls[0]!;
+    expect(String(path).endsWith(`.data/private/${OBJ}`)).toBe(true);
+    expect(String(path)).not.toMatch(/[\\/]public[\\/]/);
+    expect(data).toBe(JPEG);
+    expect(opts).toEqual({ flag: "wx" });
+    expect(mockGcsSave).not.toHaveBeenCalled();
+  });
+
+  it("odczyt i usuwanie lokalne; brak pliku → null / bez błędu", async () => {
+    await expect(readPrivate(SALON, OBJ)).resolves.toEqual({ data: JPEG, contentType: "image/jpeg" });
+    mockReadFile.mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+    await expect(readPrivate(SALON, OBJ)).resolves.toBeNull();
+    mockUnlink.mockRejectedValueOnce(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+    await expect(deletePrivate(SALON, OBJ)).resolves.toBeUndefined();
+    mockUnlink.mockRejectedValueOnce(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+    await expect(deletePrivate(SALON, OBJ)).rejects.toThrow("EACCES");
+  });
+
+  it("local w produkcji → błąd bez zapisu", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(uploadPrivate(SALON, OBJ, JPEG, "image/jpeg")).rejects.toThrow(/disabled in production/);
+    expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+
+  it("vercel-blob w produkcji → błąd bez zapisu do Vercel Blob", async () => {
+    vi.stubEnv("STORAGE_DRIVER", "vercel-blob");
+    vi.stubEnv("NODE_ENV", "production");
+    mockPut.mockReset();
+    await expect(uploadPrivate(SALON, OBJ, JPEG, "image/jpeg")).rejects.toThrow(/disabled for STORAGE_DRIVER=vercel-blob/);
+    expect(mockPut).not.toHaveBeenCalled();
     expect(mockWriteFile).not.toHaveBeenCalled();
   });
 });
