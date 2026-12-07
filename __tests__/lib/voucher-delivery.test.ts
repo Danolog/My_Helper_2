@@ -178,6 +178,24 @@ describe("renderVoucherPdfEmail", () => {
   });
 });
 
+describe("renderVoucherPdfEmail: informacja salonu o danych osobowych", () => {
+  const base = { title: "Bon 200 zł", valueGr: 20000, vatKind: "multi_purpose" as const, validUntil: VALID_UNTIL, bookingUrl: null, seller: SELLER };
+
+  it("z adresem informacji → link w HTML i w tekście", () => {
+    const email = renderVoucherPdfEmail({ ...base, privacyNoticeUrl: "https://salon.example.invalid/rodo" });
+    expect(email.html).toContain('href="https://salon.example.invalid/rodo"');
+    expect(email.text).toContain("Informacje Salon Ala o przetwarzaniu danych osobowych: https://salon.example.invalid/rodo");
+  });
+
+  it("bez adresu albo z adresem spoza http(s) → bez linku", () => {
+    for (const privacyNoticeUrl of [undefined, null, "javascript:alert(1)"]) {
+      const email = renderVoucherPdfEmail({ ...base, privacyNoticeUrl });
+      expect(email.text).not.toContain("o przetwarzaniu danych osobowych");
+      expect(email.html).not.toContain("javascript:");
+    }
+  });
+});
+
 describe("voucherBookingUrl", () => {
   it("adres aplikacji bez końcowego ukośnika; adres nie-http → null", () => {
     expect(voucherBookingUrl(SALON)).toBe(BOOKING);
@@ -187,6 +205,13 @@ describe("voucherBookingUrl", () => {
 });
 
 describe("deliverVoucherPdf", () => {
+  it("adres informacji salonu z opcji trafia do e-maila; bez opcji e-mail bez linku", async () => {
+    await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF, { privacyNoticeUrl: "https://salon.example.invalid/rodo" });
+    expect(h.sendEmail.mock.calls[0]![0].text).toContain("https://salon.example.invalid/rodo");
+    await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF);
+    expect(h.sendEmail.mock.calls[1]![0].text).not.toContain("o przetwarzaniu danych osobowych");
+  });
+
   it("wysyłka: PDF w załączniku do kupującej, zdarzenie code_sent; kod i adres nie w logach", async () => {
     expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: true });
     expect(h.allowEmailToRecipient).toHaveBeenCalledWith(BUYER);

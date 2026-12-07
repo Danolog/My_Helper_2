@@ -214,10 +214,9 @@ describe("renderVoucherOrderEmail", () => {
 });
 
 describe("sprzedaż w salonie: uprawnienia i walidacja", () => {
-  it("sprzedaje właściciel i recepcja; pracownik nie", () => {
+  it("sprzedaje tylko właściciel (recepcja dopiero z rejestrem sprzedawców); pracownik nie", () => {
     const roles: readonly string[] = VOUCHER_PANEL_ROLES.sellInSalon;
-    expect(roles).toContain("receptionist");
-    expect(roles).not.toContain("employee");
+    expect(roles).toEqual([]);
   });
 
   it("sam bon → poprawne; bez danych kupującego, bez wysyłki", () => {

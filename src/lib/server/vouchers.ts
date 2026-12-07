@@ -20,6 +20,7 @@
  * jest pokazywany. Kod nie trafia do logów, Sentry, komunikatów błędów ani adresów URL;
  * w bazie jest tylko skrót SHA-256.
  */
+import { createHash } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
 import { isDemoSalon } from "@/lib/demo-salon";
@@ -38,6 +39,7 @@ import type {
   VoucherVatRate,
 } from "@/lib/vouchers/constants";
 import { voucherPriceFromGross } from "@/lib/vouchers/money";
+import { VOUCHER_BUYER_EMAIL_MAX_LENGTH } from "@/lib/vouchers/order-schema";
 import {
   readVoucherBlik,
   usableVoucherBlikPhone,
@@ -446,7 +448,9 @@ async function insertIssuedVoucher(
   tx: DbTx,
   salonId: string,
   input: Omit<IssueVoucherInput, "actor">,
-  actor: VoucherActor
+  actor: VoucherActor,
+  /** Id nowego bonu wyznaczone przez wołającego (klucz idempotencji sprzedaży w salonie); bez niego losowe. */
+  voucherId?: string
 ): Promise<({ ok: true } & IssuedVoucher) | { ok: false; error: IssueFromDefinitionError }> {
   const [def] = await tx
     .select({
@@ -484,6 +488,7 @@ async function insertIssuedVoucher(
       const [inserted] = await sp
         .insert(vouchers)
         .values({
+          ...(voucherId ? { id: voucherId } : {}),
           salonId,
           definitionId: def.id,
           kind,
@@ -505,7 +510,6 @@ async function insertIssuedVoucher(
       return inserted!;
     })
   );
-
 
   await insertEvent(tx, salonId, row.id, "issued", null, "pending_payment", actor);
   return {
@@ -653,6 +657,12 @@ export interface SellVoucherInSalonInput {
   buyerEmail?: string | null;
   recipientName?: string | null;
   dedication?: string | null;
+  /**
+   * Klucz idempotencji z formularza panelu (UUID, jeden na jedną sprzedaż). Z nim id bonu jest
+   * wyznaczone z (salon, konto, klucz): powtórzone żądanie zwraca bon sprzedany za pierwszym razem,
+   * zamiast wydać drugi (`inSalonSaleVoucherId`).
+   */
+  requestKey?: string;
 }
 
 export type SellVoucherInSalonError =
@@ -660,11 +670,23 @@ export type SellVoucherInSalonError =
   | "salon_not_found"
   | "module_disabled"
   | "seller_data_missing"
+  /** Ten sam klucz idempotencji użyty wcześniej do sprzedaży innego bonu z oferty. */
+  | "request_key_reused"
   | IssueFromDefinitionError;
 
 export type SellVoucherInSalonResult =
   | {
       ok: true;
+      /** Powtórzone żądanie: bon sprzedany wcześniej tym samym kluczem, bez kodu (kod jest tylko w pierwszym PDF). */
+      replayed: true;
+      voucherId: string;
+      status: VoucherStatus;
+      validUntil: Date | null;
+      paymentMarkedAt: Date | null;
+    }
+  | {
+      ok: true;
+      replayed: false;
       voucherId: string;
       /** Kod do PDF (z oznaczenia wpłaty); jedyne miejsce, gdzie istnieje jawnie. */
       code: string;
@@ -701,7 +723,38 @@ export async function sellVoucherInSalon(
   input: SellVoucherInSalonInput
 ): Promise<SellVoucherInSalonResult> {
   if ((await readSalonWriteAccess(salonId)).mode !== "full") return { ok: false, error: "read_only" };
+  const fixedId = input.requestKey ? inSalonSaleVoucherId(salonId, actor.userId, input.requestKey) : undefined;
   return forSalon(salonId).raw(async (tx): Promise<SellVoucherInSalonResult> => {
+    if (fixedId) {
+      // Dwa równoległe żądania z tym samym kluczem: drugie czeka na zatwierdzenie pierwszego
+      // i widzi już jego bon (READ COMMITTED: każde zapytanie widzi zatwierdzone wiersze).
+      await tx.execute(sql.raw("set local lock_timeout = '5s'"));
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(${sql.raw(String(VOUCHER_SELL_REQUEST_LOCK_NAMESPACE))}, hashtext(${fixedId}))`
+      );
+      const [existing] = await tx
+        .select({
+          definitionId: vouchers.definitionId,
+          status: vouchers.status,
+          validUntil: vouchers.validUntil,
+          paymentMarkedAt: vouchers.paymentMarkedAt,
+        })
+        .from(vouchers)
+        .where(and(eq(vouchers.id, fixedId), eq(vouchers.salonId, salonId)))
+        .limit(1);
+      if (existing) {
+        if (existing.definitionId !== input.definitionId) return { ok: false, error: "request_key_reused" };
+        return {
+          ok: true,
+          replayed: true,
+          voucherId: fixedId,
+          status: existing.status as VoucherStatus,
+          validUntil: existing.validUntil,
+          paymentMarkedAt: existing.paymentMarkedAt,
+        };
+      }
+    }
+
     const salon = await readVoucherSaleSalon(tx, salonId);
     if (!salon) return { ok: false, error: "salon_not_found" };
     const checks = voucherSaleSalonChecks(salon);
@@ -710,6 +763,10 @@ export async function sellVoucherInSalon(
 
     const buyerEmail = input.buyerEmail?.trim() || null;
     const storedEmail = buyerEmail ?? salon.email!.trim();
+    // E-mail salonu poza granicami kolumny (CHECK 3..254): odmowa zamiast błędu bazy (recenzja Ethana, PR #770).
+    if (storedEmail.length < 3 || storedEmail.length > VOUCHER_BUYER_EMAIL_MAX_LENGTH) {
+      return { ok: false, error: "seller_data_missing" };
+    }
     const issued = await insertIssuedVoucher(
       tx,
       salonId,
@@ -720,7 +777,8 @@ export async function sellVoucherInSalon(
         recipientName: input.recipientName ?? null,
         dedication: input.dedication ?? null,
       },
-      actor
+      actor,
+      fixedId
     );
     if (!issued.ok) return issued;
 
@@ -729,6 +787,7 @@ export async function sellVoucherInSalon(
     if (!paid.ok) throw new Error("Sprzedaż w salonie: nie udało się oznaczyć wpłaty nowego bonu");
     return {
       ok: true,
+      replayed: false,
       voucherId: issued.voucherId,
       code: paid.code,
       validUntil: paid.validUntil,
@@ -739,6 +798,83 @@ export async function sellVoucherInSalon(
       buyerEmail: storedEmail,
       buyerEmailIsSalon: buyerEmail === null,
     };
+  });
+}
+
+/** Przestrzeń `pg_advisory_xact_lock(<przestrzeń>, hashtext(id bonu))` klucza idempotencji sprzedaży w salonie. */
+const VOUCHER_SELL_REQUEST_LOCK_NAMESPACE = 730_302;
+
+/**
+ * Id bonu ze sprzedaży w salonie wyznaczone z klucza idempotencji: UUID (wersja 8, RFC 9562)
+ * z SHA-256 salonu, konta personelu i klucza. To samo żądanie powtórzone (podwójne kliknięcie,
+ * ponowienie po zerwanym połączeniu) trafia w ten sam klucz główny tabeli, więc drugi bon nie
+ * powstanie bez względu na odstęp czasu. Inny salon albo inne konto z tym samym kluczem daje inne id.
+ */
+export function inSalonSaleVoucherId(salonId: string, userId: string, requestKey: string): string {
+  const b = createHash("sha256").update(JSON.stringify(["myhelper/voucher-sell/v1", salonId, userId, requestKey]), "utf8").digest();
+  b[6] = (b[6]! & 0x0f) | 0x80;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const hex = b.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Dzienny limit e-maili z PDF bonów sprzedanych w salonie, na salon (recenzje PR #770): w 24 h
+ * kroczących najwyżej tyle zdarzeń `code_sent` dla bonów wydanych przez personel (wysyłka przy
+ * sprzedaży i ponowne wysyłki). Po wyczerpaniu sprzedaż działa dalej, tylko bez e-maila.
+ * Do tego zostaje limit na adres odbiorcy (`allowEmailToRecipient`).
+ */
+export const VOUCHER_IN_SALON_EMAIL_DAILY_LIMIT = 50;
+
+export function inSalonSaleEmailLimitReached(salonId: string): Promise<boolean> {
+  return forSalon(salonId).raw(async (tx) => {
+    const rows = await tx
+      .select({ id: voucherEvents.id })
+      .from(voucherEvents)
+      .where(
+        and(
+          eq(voucherEvents.salonId, salonId),
+          eq(voucherEvents.kind, "code_sent"),
+          gte(voucherEvents.createdAt, sql`now() - interval '24 hours'`),
+          sql`exists (select 1 from voucher_events as issued_ev where issued_ev.salon_id = ${voucherEvents.salonId} and issued_ev.voucher_id = ${voucherEvents.voucherId} and issued_ev.kind = 'issued' and issued_ev.actor_kind = 'staff')`
+        )
+      )
+      .limit(VOUCHER_IN_SALON_EMAIL_DAILY_LIMIT);
+    return rows.length >= VOUCHER_IN_SALON_EMAIL_DAILY_LIMIT;
+  });
+}
+
+
+/** Pochodzenie bonu przed ponowną wysyłką: kto go wydał i czy w bonie jest adres kupującego. */
+export type VoucherResendOrigin =
+  | { found: false }
+  | { found: true; issuedByStaff: boolean; buyerEmailIsSalon: boolean };
+
+/**
+ * Odczyt przed ponowną wysyłką z panelu (recenzja Leo, PR #772). `issuedByStaff`: bon sprzedany
+ * w salonie (zdarzenie `issued` z aktorem personelu), więc jego e-maile liczą się do dziennego
+ * limitu salonu (`inSalonSaleEmailLimitReached`). `buyerEmailIsSalon`: bon sprzedany w salonie
+ * bez adresu kupującego, w którym zapisano e-mail salonu (`sellVoucherInSalon`); ponowna wysyłka
+ * poszłaby wtedy do salonu i unieważniła kod z wydrukowanego bonu. Rozpoznanie po obecnym adresie
+ * salonu (bez względu na wielkość liter i spacje); po zmianie adresu salonu stary adres nie zostanie
+ * rozpoznany. Bon innego salonu = `found: false`.
+ */
+export function readVoucherResendOrigin(salonId: string, voucherId: string): Promise<VoucherResendOrigin> {
+  return forSalon(salonId).raw(async (tx): Promise<VoucherResendOrigin> => {
+    const [row] = await tx
+      .select({
+        buyerEmail: vouchers.buyerEmail,
+        issuedByStaff: sql<boolean>`exists (select 1 from ${voucherEvents} where ${voucherEvents.salonId} = ${vouchers.salonId} and ${voucherEvents.voucherId} = ${vouchers.id} and ${voucherEvents.kind} = 'issued' and ${voucherEvents.actorKind} = 'staff')`,
+      })
+      .from(vouchers)
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)))
+      .limit(1);
+    if (!row) return { found: false };
+    const issuedByStaff = row.issuedByStaff === true;
+    if (!issuedByStaff) return { found: true, issuedByStaff, buyerEmailIsSalon: false };
+    const [salon] = await tx.select({ email: salons.email }).from(salons).where(eq(salons.id, salonId)).limit(1);
+    const salonEmail = salon?.email?.trim().toLowerCase() || null;
+    return { found: true, issuedByStaff, buyerEmailIsSalon: salonEmail !== null && row.buyerEmail.trim().toLowerCase() === salonEmail };
   });
 }
 

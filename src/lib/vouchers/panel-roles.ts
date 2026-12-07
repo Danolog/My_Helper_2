@@ -21,10 +21,11 @@ export const VOUCHER_PANEL_ROLES = {
   settings: [],
   redeem: ["receptionist"],
   /**
-   * Sprzedaż bonu przy ladzie (gotówka albo karta w kasie salonu, nie BLIK na telefon właścicielki),
-   * więc także recepcja. Pracownik nie.
+   * Sprzedaż bonu przy ladzie (gotówka albo karta w kasie salonu). Na razie tylko właściciel:
+   * recepcja dostanie sprzedaż razem z rejestrem, który pokaże, kto sprzedał (recenzja Ryana,
+   * PR #770). Pracownik nie.
    */
-  sellInSalon: ["receptionist"],
+  sellInSalon: [],
   /** Rejestr, eksport i szczegóły bonu (PR bony 2b): dane kupujących, więc tylko właścicielka. */
   registry: [],
 } as const satisfies Record<string, readonly NonOwnerRole[]>;
