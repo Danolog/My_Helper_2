@@ -844,6 +844,40 @@ export function inSalonSaleEmailLimitReached(salonId: string): Promise<boolean> 
   });
 }
 
+
+/** Pochodzenie bonu przed ponowną wysyłką: kto go wydał i czy w bonie jest adres kupującego. */
+export type VoucherResendOrigin =
+  | { found: false }
+  | { found: true; issuedByStaff: boolean; buyerEmailIsSalon: boolean };
+
+/**
+ * Odczyt przed ponowną wysyłką z panelu (recenzja Leo, PR #772). `issuedByStaff`: bon sprzedany
+ * w salonie (zdarzenie `issued` z aktorem personelu), więc jego e-maile liczą się do dziennego
+ * limitu salonu (`inSalonSaleEmailLimitReached`). `buyerEmailIsSalon`: bon sprzedany w salonie
+ * bez adresu kupującego, w którym zapisano e-mail salonu (`sellVoucherInSalon`); ponowna wysyłka
+ * poszłaby wtedy do salonu i unieważniła kod z wydrukowanego bonu. Rozpoznanie po obecnym adresie
+ * salonu (bez względu na wielkość liter i spacje); po zmianie adresu salonu stary adres nie zostanie
+ * rozpoznany. Bon innego salonu = `found: false`.
+ */
+export function readVoucherResendOrigin(salonId: string, voucherId: string): Promise<VoucherResendOrigin> {
+  return forSalon(salonId).raw(async (tx): Promise<VoucherResendOrigin> => {
+    const [row] = await tx
+      .select({
+        buyerEmail: vouchers.buyerEmail,
+        issuedByStaff: sql<boolean>`exists (select 1 from ${voucherEvents} where ${voucherEvents.salonId} = ${vouchers.salonId} and ${voucherEvents.voucherId} = ${vouchers.id} and ${voucherEvents.kind} = 'issued' and ${voucherEvents.actorKind} = 'staff')`,
+      })
+      .from(vouchers)
+      .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)))
+      .limit(1);
+    if (!row) return { found: false };
+    const issuedByStaff = row.issuedByStaff === true;
+    if (!issuedByStaff) return { found: true, issuedByStaff, buyerEmailIsSalon: false };
+    const [salon] = await tx.select({ email: salons.email }).from(salons).where(eq(salons.id, salonId)).limit(1);
+    const salonEmail = salon?.email?.trim().toLowerCase() || null;
+    return { found: true, issuedByStaff, buyerEmailIsSalon: salonEmail !== null && row.buyerEmail.trim().toLowerCase() === salonEmail };
+  });
+}
+
 /** Stany, w których ważność wolno przedłużyć (przeterminowany wraca wtedy do `active`). */
 const EXTENDABLE_STATUSES = ["active", "expired"] as const;
 

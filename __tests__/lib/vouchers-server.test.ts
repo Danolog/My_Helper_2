@@ -86,6 +86,7 @@ import {
   sellVoucherInSalon,
   inSalonSaleEmailLimitReached,
   inSalonSaleVoucherId,
+  readVoucherResendOrigin,
   VOUCHER_IN_SALON_BUYER_NAME,
   VOUCHER_IN_SALON_EMAIL_DAILY_LIMIT,
   voucherSaleOffer,
@@ -657,6 +658,37 @@ describe("inSalonSaleEmailLimitReached (atrapa transakcji)", () => {
     expect(where.sql).toContain("issued_ev.actor_kind = 'staff'");
     expect(where.sql).toContain("interval '24 hours'");
     expect(where.params).toEqual(expect.arrayContaining([SALON, "code_sent"]));
+  });
+});
+
+describe("readVoucherResendOrigin (atrapa transakcji)", () => {
+  it("bon nieznany albo innego salonu → found false, bez odczytu salonu", async () => {
+    h.state.results = [[]];
+    expect(await readVoucherResendOrigin(SALON, VOUCHER)).toEqual({ found: false });
+    expect(h.state.calls).toHaveLength(1);
+    const where = new PgDialect().sqlToQuery(h.state.calls[0]!.where as SQL);
+    expect(where.params).toEqual(expect.arrayContaining([VOUCHER, SALON]));
+  });
+
+  it("zamówienie online (bez zdarzenia issued personelu) → limit salonu nie dotyczy, bez odczytu salonu", async () => {
+    h.state.results = [[{ buyerEmail: "salon@example.invalid", issuedByStaff: false }]];
+    expect(await readVoucherResendOrigin(SALON, VOUCHER)).toEqual({ found: true, issuedByStaff: false, buyerEmailIsSalon: false });
+    expect(h.state.calls).toHaveLength(1);
+  });
+
+  it("sprzedaż w salonie z adresem kupującego → buyerEmailIsSalon false", async () => {
+    h.state.results = [[{ buyerEmail: "anna@example.invalid", issuedByStaff: true }], [{ email: "salon@example.invalid" }]];
+    expect(await readVoucherResendOrigin(SALON, VOUCHER)).toEqual({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+  });
+
+  it("sprzedaż w salonie z e-mailem salonu w bonie (wielkość liter, spacje) → buyerEmailIsSalon true", async () => {
+    h.state.results = [[{ buyerEmail: "Salon@Example.invalid", issuedByStaff: true }], [{ email: " salon@example.invalid " }]];
+    expect(await readVoucherResendOrigin(SALON, VOUCHER)).toEqual({ found: true, issuedByStaff: true, buyerEmailIsSalon: true });
+  });
+
+  it("salon bez e-maila → buyerEmailIsSalon false", async () => {
+    h.state.results = [[{ buyerEmail: "anna@example.invalid", issuedByStaff: true }], [{ email: null }]];
+    expect(await readVoucherResendOrigin(SALON, VOUCHER)).toEqual({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
   });
 });
 
