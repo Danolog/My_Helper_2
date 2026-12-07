@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const PRIVACY_CONTENT = `Wersja: 07.12.2026 · obowiązuje od: 07.12.2026
+export const PRIVACY_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -13,7 +13,8 @@ MyHelper to aplikacja do rezerwacji wizyt i prowadzenia salonu usługowego. Twoj
 **a) Sami decydujemy o danych (jesteśmy administratorem):**
 - konta w aplikacji: właściciele salonów, pracownicy salonów i klienci z kontem w portalu klienta;
 - konto salonu i jego okres próbny;
-- numer BLIK właściciela salonu zapisany w ustawieniach. Osobom rezerwującym pokażemy go dopiero po włączeniu zadatków, które są obecnie niedostępne (pkt 2, „Numer BLIK”);
+- numer BLIK właściciela salonu do zadatków, zapisany w ustawieniach. Osobom rezerwującym pokażemy go dopiero po włączeniu zadatków, które są obecnie niedostępne (pkt 2, „Numer BLIK do zadatków”);
+- osobny numer BLIK właściciela salonu do wpłat za bony podarunkowe, zapisany w ustawieniach bonów. Osobom zamawiającym bon pokazujemy go od chwili zapisania (pkt 2, „Numer BLIK do bonów”);
 - dane salonu publikowane na liście salonów;
 - dane techniczne: pliki cookie, logi serwera i adres IP używany do ochrony przed nadużyciami.
 
@@ -46,7 +47,7 @@ Logowanie kontem Google jest dziś wyłączone. Konto zakładasz adresem e-mail 
 
 Bez imienia i nazwiska, adresu e-mail i hasła nie założysz konta. Numer telefonu w koncie jest dobrowolny.
 
-### Numer BLIK właściciela salonu (odpowiada MyHelper)
+### Numer BLIK do zadatków (odpowiada MyHelper)
 **Zadatki są obecnie niedostępne** ([Regulamin](/terms), pkt 8.2). Właściciel może zapisać numer w ustawieniach, ale dopóki zadatki nie działają, nie pokazujemy go nikomu i nie wysyłamy go w SMS-ach. Opis niżej dotyczy czasu po włączeniu zadatków. Zadatki włączymy tylko zmianą regulaminu i tej polityki.
 
 Właściciel salonu może podać numer telefonu, na który klienci wpłacają zadatek BLIK-iem. Numer zapisujemy dopiero wtedy, gdy właściciel potwierdzi, że rozumie zasady jego pokazywania i chce włączyć wpłaty BLIK. Zapisujemy datę i wersję tego potwierdzenia. Zalecamy numer służbowy, nie prywatny. Gdy numer jest zapisany:
@@ -58,6 +59,17 @@ Właściciel może usunąć numer w ustawieniach. Od tej chwili numer nie trafia
 Pieniądze z zadatku płyną bezpośrednio na telefon właściciela, poza MyHelper. MyHelper nie widzi tych płatności i nie bierze w nich udziału. Wpłatę oznacza w aplikacji salon.
 
 Podanie numeru jest dobrowolne. Bez niego salon nie przyjmie zadatku BLIK przez MyHelper.
+
+### Numer BLIK do bonów (odpowiada MyHelper)
+Właściciel salonu, który sprzedaje bony podarunkowe online, podaje w ustawieniach bonów numer telefonu, na który kupujący wpłacają za bon BLIK-iem. To osobny numer, niezależny od numeru do zadatków. Numer zapisujemy dopiero wtedy, gdy właściciel potwierdzi, że rozumie zasady jego pokazywania i chce przyjmować na ten numer wpłaty za bony. Zapisujemy datę i wersję tego potwierdzenia. Zalecamy numer służbowy, nie prywatny. Gdy numer jest zapisany:
+- **pokazujemy go każdej osobie, która złoży w tym salonie zamówienie bonu, także bez konta.** Nie sprawdzamy, kim jest ta osoba;
+- numer pojawia się na ekranie po złożeniu zamówienia i w e-mailu z potwierdzeniem zamówienia, który wysyłamy osobie zamawiającej.
+
+Właściciel może usunąć numer w ustawieniach bonów. Od tej chwili numer nie trafia do nowych zamówień, a sprzedaż bonów online w tym salonie się zatrzymuje. Numeru nie usuniemy z e-maili już wysłanych: zostaje w skrzynkach osób, które je dostały.
+
+Pieniądze za bon płyną bezpośrednio na telefon właściciela, poza MyHelper. MyHelper nie widzi tych płatności i nie bierze w nich udziału. Wpłatę oznacza w aplikacji salon.
+
+Podanie numeru jest dobrowolne. Bez niego salon nie sprzeda bonów online przez MyHelper.
 
 ### Rezerwacja wizyty (odpowiada salon)
 - imię i nazwisko, numer telefonu, adres e-mail (u gościa opcjonalnie), uwagi do wizyty;
@@ -116,7 +128,8 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Pomiar, skąd trafiają do nas nowe salony, i rozliczenie partnerów (źródło rejestracji) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: pomiar skuteczności kanałów i rozliczenie partnerów) | MyHelper |
 | Pomiar przebiegu zakładania salonu, żeby ulepszać kreator | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ulepszanie usługi) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
-| Pokazanie numeru BLIK właściciela osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
+| Pokazanie numeru BLIK do zadatków osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
+| Pokazanie numeru BLIK do bonów osobom zamawiającym bon (na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
 | Ochrona przed nadużyciami (limity żądań, prób logowania, sprawdzeń salda bonu i e-maili o bonach na jeden adres, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
@@ -141,9 +154,10 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył |
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy i treść SMS-a | wysyłka SMS-ów |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
-| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości, a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła i bony podarunkowe |
+| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (e-mail z potwierdzeniem zamówienia bonu zawiera numer BLIK do bonów właściciela salonu), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła i bony podarunkowe |
 | Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
-| **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK właściciela salonu** | wpłata zadatku |
+| **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK do zadatków właściciela salonu** | wpłata zadatku |
+| **Każda osoba zamawiająca bon w danym salonie** | — | **numer BLIK do bonów właściciela salonu**, na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia | wpłata za bon |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
 | Każdy odwiedzający listę salonów | — | dane kontaktowe salonu, zdjęcia z galerii salonu, zaakceptowane opinie z imieniem i pierwszą literą nazwiska autora | wybór salonu |
 
@@ -168,7 +182,8 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 **Dane, za które odpowiadamy:**
 - **Konto użytkownika:** do usunięcia konta. Usuwamy je na Twoją prośbę wysłaną na kontakt@nordsignal.cc, w ciągu miesiąca od jej otrzymania.
 - **Sesja logowania:** wygasa po 15 minutach bezczynności i od tej chwili nie działa. Zapis wygasłej sesji (adres IP, informacja o przeglądarce) oraz wygasłe kody i linki weryfikacyjne (z adresem e-mail) usuwamy automatycznie raz na dobę.
-- **Numer BLIK właściciela:** do usunięcia przez właściciela w ustawieniach albo do usunięcia salonu. Kopie w treści wysłanych SMS-ów należą do historii powiadomień salonu (niżej).
+- **Numer BLIK do zadatków:** do usunięcia przez właściciela w ustawieniach albo do usunięcia salonu. Kopie w treści wysłanych SMS-ów należą do historii powiadomień salonu (niżej).
+- **Numer BLIK do bonów:** do usunięcia przez właściciela w ustawieniach bonów albo do usunięcia salonu. Kopie numeru w wysłanych e-mailach z potwierdzeniem zamówienia zostają u odbiorców tych e-maili.
 - **Zapis akceptacji regulaminu i umowy powierzenia:** przez czas trwania umowy i 3 lata od końca roku, w którym umowa się zakończyła.
 - **Zgoda na e-maile od MyHelper:** do wycofania. Po wycofaniu zgody albo usunięciu konta zapis zgody przechowujemy jako dowód 3 lata od końca roku, w którym zgodę wycofano.
 - **Źródło rejestracji salonu:** razem z salonem; usuwamy je, gdy usuwamy salon.
