@@ -99,8 +99,8 @@ JOBS=(
   "mh-cleanup-pending-deposits|/api/cron/cleanup-pending-deposits|*/15 * * * *|ENABLED"
   "mh-cleanup-temporary-access|/api/cron/cleanup-temporary-access|7 * * * *|ENABLED"
   "mh-cleanup-expired-auth|/api/cron/cleanup-expired-auth|17 3 * * *|ENABLED"
-  "mh-sms-balance|/api/cron/sms-balance|23 * * * *|PAUSED"
-  "mh-sms-deletions|/api/cron/sms-deletions|37 18 * * *|PAUSED"
+  "mh-sms-balance|/api/cron/sms-balance|23 * * * *|ENABLED"
+  "mh-sms-deletions|/api/cron/sms-deletions|37 18 * * *|ENABLED"
   "mh-voucher-orders-expiry|/api/cron/voucher-orders-expiry|47 * * * *|ENABLED"
 )
 # mh-push-reminders i mh-push-reminders-24h: PAUSED, dopóki moduł
@@ -113,13 +113,13 @@ JOBS=(
 # nie zrobią z harmonogramu. Wracają z R3-C razem z systemową trasą po
 # wszystkich salonach. Tabela może zawierać stan PAUSED dla przyszłych zadań.
 # mh-sms-balance (kontrola salda JustSend co godzinę, alert w monitoring.sh):
-# PAUSED do świadomego włączenia wysyłki przez dostawcę; wznowienie = zmiana
-# stanu w tabeli na ENABLED, potem tryb domyślny i --resume mh-sms-balance.
+# ENABLED w tabeli (jednostka salda potwierdzona 07.12: punkty); tryb domyślny
+# tworzy je wstrzymane, działa dopiero po --resume mh-sms-balance.
 # Bez SMS_PROVIDER_ENABLED="1" albo bez klucza trasa i tak nie woła dostawcy.
 # mh-sms-deletions (raz dziennie wieczorem: retencja 12 miesięcy SMS-ów z kolejką
 # usunięć u dostawcy i liczby kolejki, alert w monitoring.sh): PAUSED do
-# świadomego włączenia (docs/runbook-krok-d.md, sekcja 10e); wznowienie jak
-# mh-sms-balance. Pora po godzinach pracy: prośba do dostawcy oznaczona w ciągu
+# włączenia (docs/runbook-krok-d.md, sekcja 10e): ENABLED w tabeli, wznowienie
+# jak mh-sms-balance. Pora po godzinach pracy: prośba do dostawcy oznaczona w ciągu
 # dnia nie liczy się już jako zaległa.
 # mh-voucher-orders-expiry (co godzinę: wygasanie zamówień bonów bez wpłaty po
 # 72 h i e-mail do kupującej; salony tylko do odczytu pomijane): ENABLED.
