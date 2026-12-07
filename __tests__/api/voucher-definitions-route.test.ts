@@ -49,7 +49,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   serviceId: null,
   serviceName: null,
   name: "Bon 200 zł",
-  netAmountGr: 16260,
+  grossAmountGr: 20000,
   vatRate: "23",
   validityMonths: 12,
   isActive: true,
@@ -58,7 +58,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const validBody = { kind: "amount", name: "Bon 200 zł", netAmountGr: 16260, vatRate: "23", validityMonths: 12 };
+const validBody = { kind: "amount", name: "Bon 200 zł", grossAmountGr: 20000, vatRate: "23", validityMonths: 12 };
 
 const jsonRequest = (method: string, body: unknown, url = "http://localhost/api/vouchers/definitions") =>
   new Request(url, {
@@ -80,9 +80,9 @@ beforeEach(() => {
 });
 
 describe("GET /api/vouchers/definitions", () => {
-  it("200: lista z ceną netto, VAT i brutto; zapytanie w kontekście salonu z sesji", async () => {
+  it("200: lista z ceną brutto wpisaną przez salon, VAT i netto z brutto; zapytanie w kontekście salonu z sesji", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([row(), row({ id: "x", kind: "service", serviceId: SERVICE_ID, serviceName: "Strzyżenie", vatRate: "zw", netAmountGr: 8000 })]);
+    m.txRows.push([row(), row({ id: "x", kind: "service", serviceId: SERVICE_ID, serviceName: "Strzyżenie", vatRate: "zw", grossAmountGr: 8000 })]);
 
     const res = await GET();
     expect(res.status).toBe(200);
@@ -143,8 +143,10 @@ describe("POST /api/vouchers/definitions", () => {
     const body = await res.json();
     expect(body.data.price.grossGr).toBe(20000);
     expect(m.insertedValues).toEqual([
-      expect.objectContaining({ salonId: SALON_A, createdBy: "owner-a", serviceId: null, kind: "amount", isActive: true }),
+      expect.objectContaining({ salonId: SALON_A, createdBy: "owner-a", serviceId: null, kind: "amount", isActive: true, grossAmountGr: 20000 }),
     ]);
+    // Zapisana jest cena brutto wpisana przez salon; netto nie trafia do definicji.
+    expect(m.insertedValues[0]).not.toHaveProperty("netAmountGr");
     expect(m.rlsSalonIds()).toEqual([SALON_A]);
   });
 
@@ -168,7 +170,9 @@ describe("POST /api/vouchers/definitions", () => {
 
   it.each([
     ["ważność 11 miesięcy", { validityMonths: 11 }],
-    ["kwota 0", { netAmountGr: 0 }],
+    ["kwota 0", { grossAmountGr: 0 }],
+    ["cena ponad 100 000 zł brutto", { grossAmountGr: 10_000_001 }],
+    ["sama dawna kwota netto bez ceny brutto", { grossAmountGr: undefined, netAmountGr: 16260 }],
     ["stawka 7%", { vatRate: "7" }],
     ["brak nazwy", { name: "" }],
   ])("400: %s — bez zapisu", async (_n, over) => {
@@ -217,11 +221,12 @@ describe("PUT /api/vouchers/definitions/[id]", () => {
 
   it("200: edycja zawężona do salonu z sesji", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([{ id: DEF_ID }], [row({ netAmountGr: 10000, vatRate: "8" })]);
+    m.txRows.push([{ id: DEF_ID }], [row({ grossAmountGr: 10000, vatRate: "8" })]);
 
-    const res = await PUT(jsonRequest("PUT", { ...validBody, netAmountGr: 10000, vatRate: "8" }, url), params(DEF_ID));
+    const res = await PUT(jsonRequest("PUT", { ...validBody, grossAmountGr: 10000, vatRate: "8" }, url), params(DEF_ID));
     expect(res.status).toBe(200);
-    expect((await res.json()).data.price).toEqual({ netGr: 10000, vatGr: 800, grossGr: 10800 });
+    // Okrągłe 100 zł brutto przy 8%: VAT 7,41 zł, netto 92,59 zł; brutto bez zmian.
+    expect((await res.json()).data.price).toEqual({ netGr: 9259, vatGr: 741, grossGr: 10000 });
     expect(m.writes).toHaveLength(1);
     expect(whereParams(m.writes[0]!.where)).toEqual([DEF_ID, SALON_A]);
     expect(m.rlsSalonIds()).toEqual([SALON_A]);

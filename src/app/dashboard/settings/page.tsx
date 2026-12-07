@@ -77,7 +77,7 @@ const SETTINGS_ITEMS = [
   },
   {
     label: "Bony podarunkowe",
-    description: "Bony na kwotę albo na usługę: cena netto, VAT i ważność",
+    description: "Bony na kwotę albo na usługę: cena brutto, VAT i ważność",
     href: "/dashboard/settings/vouchers",
     icon: Gift,
     moduleKey: "giftVouchers" as const,

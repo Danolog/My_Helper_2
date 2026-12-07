@@ -16,7 +16,7 @@ import { voucherDefinitionSchema } from "@/lib/vouchers/definition-schema";
 
 /**
  * GET /api/vouchers/definitions — oferta bonów salonu (aktywne i wyłączone, najnowsze
- * pierwsze) z ceną netto, VAT i brutto.
+ * pierwsze) z ceną brutto wpisaną przez salon oraz wyliczonym netto i VAT.
  * POST /api/vouchers/definitions — nowa definicja bonu (201).
  *
  * Tylko właściciel, salon z sesji, moduł „Bony podarunkowe” włączony
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
           kind: input.kind,
           serviceId,
           name: input.name,
-          netAmountGr: input.netAmountGr,
+          grossAmountGr: input.grossAmountGr,
           vatRate: input.vatRate,
           validityMonths: input.validityMonths,
           isActive: input.isActive ?? true,

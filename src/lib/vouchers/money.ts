@@ -1,7 +1,9 @@
 /**
- * Kwoty bonów: cena netto + VAT (decyzja z 06.12: salon wpisuje netto i stawkę, system liczy
- * i pokazuje brutto). Wszystko w groszach (liczby całkowite), bez liczb zmiennoprzecinkowych
- * w zapisie. Plik bez zależności serwerowych: liczy też strona panelu.
+ * Kwoty bonów: cena brutto wpisywana przez salon (07.12) i stawka VAT; netto i VAT liczone
+ * z brutto. Cena dla konsumentki to cena brutto (ustawa o informowaniu o cenach), więc brutto
+ * jest zawsze dokładnie kwotą wpisaną przez salon, także okrągłą (np. 500,00 zł przy 23%).
+ * Wszystko w groszach (liczby całkowite), bez liczb zmiennoprzecinkowych w rachunku.
+ * Plik bez zależności serwerowych: liczy też strona panelu.
  */
 import { VOUCHER_VAT_RATES, type VoucherVatRate } from "./constants";
 
@@ -33,17 +35,24 @@ export interface VoucherPrice {
   grossGr: number;
 }
 
+/** Największe brutto, dla którego rachunek w liczbach całkowitych jest dokładny (z zapasem). */
+const MAX_SAFE_GROSS_GR = 1_000_000_000_000;
+
 /**
- * Netto, VAT i brutto z kwoty netto. VAT zaokrąglony do pełnego grosza „od połowy w górę”
- * (dla kwot dodatnich Math.round tak działa), jak na fakturze liczonej od netto.
+ * Netto, VAT i brutto z ceny brutto (jedyna ścieżka rachunku ceny bonu: panel, oferta
+ * publiczna i zapis sprzedaży). VAT = brutto × stawka / (100 + stawka), zaokrąglony do pełnego
+ * grosza (od połowy w górę), netto = brutto − VAT; brutto zwracane bez zmian.
+ * Rachunek w liczbach całkowitych: floor((2·brutto·stawka + d) / 2d), d = 100 + stawka.
  * Rzuca przy kwocie, która nie jest nieujemną liczbą całkowitą groszy.
  */
-export function voucherPrice(netGr: number, rate: VoucherVatRate): VoucherPrice {
-  if (!Number.isSafeInteger(netGr) || netGr < 0) {
-    throw new RangeError("Kwota netto musi być nieujemną liczbą całkowitą groszy");
+export function voucherPriceFromGross(grossGr: number, rate: VoucherVatRate): VoucherPrice {
+  if (!Number.isSafeInteger(grossGr) || grossGr < 0 || grossGr > MAX_SAFE_GROSS_GR) {
+    throw new RangeError("Kwota brutto musi być nieujemną liczbą całkowitą groszy");
   }
-  const vatGr = Math.round((netGr * VAT_RATE_PERCENT[rate]) / 100);
-  return { netGr, vatGr, grossGr: netGr + vatGr };
+  const percent = VAT_RATE_PERCENT[rate];
+  const divisor = 100 + percent;
+  const vatGr = Math.floor((2 * grossGr * percent + divisor) / (2 * divisor));
+  return { netGr: grossGr - vatGr, vatGr, grossGr };
 }
 
 const PLN = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" });

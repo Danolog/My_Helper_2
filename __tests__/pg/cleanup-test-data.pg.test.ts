@@ -269,7 +269,7 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   // Bony podarunkowe (0030/0031): definicja, opłacony bon, zdarzenie i wykorzystanie przy wizycie; blok usuwa wykorzystanie → zdarzenia → bon → definicję.
   const [voucherDef] = await db
     .insert(schema.voucherDefinitions)
-    .values({ salonId, kind: "service", serviceId: service!.id, name: "IT bon", netAmountGr: 10000, vatRate: "23", validityMonths: 12, createdBy: owner })
+    .values({ salonId, kind: "service", serviceId: service!.id, name: "IT bon", grossAmountGr: 12300, vatRate: "23", validityMonths: 12, createdBy: owner })
     .returning();
   const [voucher] = await db
     .insert(schema.vouchers)

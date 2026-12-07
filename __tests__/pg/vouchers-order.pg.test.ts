@@ -113,7 +113,7 @@ const definition = (salonId: string, createdBy: string, over: Partial<NewDefinit
   salonId,
   kind: "amount",
   name: "Bon 200 zł",
-  netAmountGr: 16260,
+  grossAmountGr: 20000,
   vatRate: "23",
   validityMonths: 12,
   createdBy,

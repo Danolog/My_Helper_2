@@ -64,9 +64,13 @@ export type VoucherEventActorKind = (typeof VOUCHER_EVENT_ACTOR_KINDS)[number];
 export const VOUCHER_MIN_VALIDITY_MONTHS = 12;
 export const VOUCHER_MAX_VALIDITY_MONTHS = 60;
 
-/** Kwota netto bonu w groszach: od 1 gr do 100 000 zł. */
-export const VOUCHER_MIN_NET_GR = 1;
-export const VOUCHER_MAX_NET_GR = 10_000_000;
+/**
+ * Cena brutto bonu w groszach (wpisywana przez salon, 07.12): od 1 gr do 100 000 zł.
+ * Netto wyliczone z brutto nigdy nie jest większe od brutto, więc mieści się też w granicach
+ * net_value_gr tabeli vouchers (1..10 000 000).
+ */
+export const VOUCHER_MIN_GROSS_GR = 1;
+export const VOUCHER_MAX_GROSS_GR = 10_000_000;
 
 /** Nazwa bonu w ofercie salonu. */
 export const VOUCHER_NAME_MAX_LENGTH = 80;

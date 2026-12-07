@@ -94,7 +94,7 @@ const amountDef = {
   kind: "amount",
   serviceId: null,
   name: "Bon 200 zł",
-  netAmountGr: 16260,
+  grossAmountGr: 20000,
   vatRate: "23",
   validityMonths: 12,
   isActive: true,
@@ -263,6 +263,19 @@ describe("issueVoucher (atrapa transakcji)", () => {
       actorKind: "staff",
       actorUserId: "user-1",
     });
+  });
+
+  it.each([
+    ["23", 50000, 40650],
+    ["8", 10000, 9259],
+    ["5", 15000, 14286],
+    ["0", 30000, 30000],
+    ["zw", 30000, 30000],
+  ] as const)("cena brutto ze stawką %s: brutto %s gr bez zmian w wartości i saldzie, netto %s gr z brutto", async (vatRate, gross, net) => {
+    h.state.results = [[{ ...amountDef, grossAmountGr: gross, vatRate }], [], [{ id: VOUCHER }], undefined];
+    const r = await issueVoucher(SALON, { ...ORDER, definitionId: "def-1" });
+    expect(r).toMatchObject({ ok: true, initialValueGr: gross });
+    expect(h.state.calls[2]!.values).toMatchObject({ vatRate, netValueGr: net, initialValueGr: gross, balanceGr: gross });
   });
 
   it("salon bez aktywnych usług → także różnego przeznaczenia (brak stawek do porównania)", async () => {

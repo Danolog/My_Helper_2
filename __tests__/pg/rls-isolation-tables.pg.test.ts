@@ -196,7 +196,7 @@ const FACTORIES: Record<string, Factory> = {
   voucher_definitions: direct(() => ({
     kind: "amount",
     name: "IT C8",
-    net_amount_gr: 10000,
+    gross_amount_gr: 12300,
     vat_rate: "23",
     validity_months: 12,
     created_by: `${PREFIX}-owner`,
