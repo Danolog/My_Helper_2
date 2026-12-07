@@ -20,8 +20,8 @@ import {
  * potwierdzenie właściciela przy zadatkach dotyczy osób rezerwujących wizytę, a bon kupuje ktoś inny.
  *
  * Zapis w `settingsJson.vouchers = { blikPhone, blikConsentAt, blikConsentVersion }` jednym
- * `jsonb_set` (jak numer zadatków); datę i wersję potwierdzenia nadaje serwer. Zapis numeru zamknięty,
- * dopóki `BLIK_PRIVACY_POLICY_HREF` jest `null` (409 `BLIK_SETTINGS_NOT_AVAILABLE`); usunięcie numeru
+ * `jsonb_set` (jak numer zadatków); datę i wersję potwierdzenia nadaje serwer. Zapis numeru zamknięty
+ * przy `BLIK_PRIVACY_POLICY_HREF` równym `null` (409 `BLIK_SETTINGS_NOT_AVAILABLE`); usunięcie numeru
  * działa zawsze i zatrzymuje sprzedaż online. Tylko właściciel, moduł bonów włączony
  * (`requireVoucherOwner`). Numer nie trafia do logów.
  */

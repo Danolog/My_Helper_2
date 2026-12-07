@@ -19,8 +19,8 @@ import { forSalon } from "@/lib/server/repository";
  * Zapis w `salons.settingsJson.deposits = { blikPhone, blikConsentAt,
  * blikConsentVersion }` (bez migracji, jak `modules`); usunięcie numeru
  * zapisuje `{ blikPhone: null, blikConsentAt: null }`. Datę i wersję zgody
- * nadaje serwer (`@/lib/blik-consent`). Zapis numeru jest zamknięty, dopóki
- * `BLIK_PRIVACY_POLICY_HREF` jest `null` (409 `BLIK_SETTINGS_NOT_AVAILABLE`);
+ * nadaje serwer (`@/lib/blik-consent`). Zapis numeru jest zamknięty przy
+ * `BLIK_PRIVACY_POLICY_HREF` równym `null` (409 `BLIK_SETTINGS_NOT_AVAILABLE`);
  * usunięcie działa także przy zamkniętym zapisie. Dostęp wyłącznie
  * właściciel salonu z sesji — recepcja i pracownik 403, salonu nie bierzemy
  * z żądania (requireSalonStaff: 401 bez sesji, 404 konto bez salonu).

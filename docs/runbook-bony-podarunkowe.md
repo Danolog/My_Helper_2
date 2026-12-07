@@ -45,6 +45,24 @@ i `BASE_URL` są takie same jak w bloku sekcji 8 runbooka kroku D.
    zadań muszą pokazywać `mh-voucher-orders-expiry` jako `ENABLED`; inaczej bony sprzedają się bez
    wygasania po 72 h, które obiecuje informacja przed zamówieniem.
 
+   Stan na 07.12.2026: oba kroki wykonane — zadanie `ENABLED`, stała ustawiona na `/privacy` po zgodzie
+   właściciela na treść polityki prywatności, więc zapis numeru BLIK (bonów i zadatków) jest otwarty.
+
+   **Awaryjne wyłączenie sprzedaży bonów.** Kolejność:
+
+   1. Globalnie, wszystkie salony naraz: w `src/lib/vouchers/sale-texts.ts` ustawić stałą
+      `VOUCHER_ONLINE_SALE_OPEN` na `false`. Sprawdza ją `voucherSaleState` przy każdym żądaniu, więc
+      każde zamówienie online dostaje odmowę `online_sale_closed`. To zmiana w kodzie, więc działa dopiero po
+      wdrożeniu (jeden commit).
+   2. Opcjonalnie cofnąć stałą `BLIK_PRIVACY_POLICY_HREF` na `null`, żeby nikt nie zapisał nowego numeru BLIK
+      w trakcie awarii. Samo to zamyka tylko nowe zapisy numeru: salony z już zapisanym numerem sprzedają dalej,
+      bo sprzedaż sprawdza numer zapisany w salonie, a nie tę stałą.
+   3. Tylko jeden salon: wyłączyć w nim moduł bonów (odmowa `module_disabled`) albo usunąć numer BLIK bonów
+      (odmowa `payment_not_configured`; usunięcie działa zawsze).
+
+   Zamówienia już utworzone (`pending_payment`) nie znikają od razu: wygasają po 72 h przez zadanie
+   `mh-voucher-orders-expiry`.
+
 ## Usunięcie salonu
 
 Przed blokiem produkcyjnym eksport bonów otwartych do salonu: docs/runbook-usuniecie-jednego-salonu.md,

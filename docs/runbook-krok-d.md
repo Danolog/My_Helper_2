@@ -1050,7 +1050,7 @@ też wstrzymuje wszystkie zadania, ale przy tym czyta sekret i aktualizuje
 nagłówki.
 
 **Osobny krok: `mh-voucher-orders-expiry` (bony B2), przed otwarciem sprzedaży
-bonów.** Wykonuje Darek lokalnie, tak jak pozostałe zadania z tej sekcji
+bonów (wykonany; stan z 07.12 w `docs/runbook-bony-podarunkowe.md`).** Wykonuje Darek lokalnie, tak jak pozostałe zadania z tej sekcji
 (`deploy-cloud-run.yml` zadań harmonogramu nie tworzy). Polecenia, kolejność
 i warunek przed ustawieniem `BLIK_PRIVACY_POLICY_HREF`:
 `docs/runbook-bony-podarunkowe.md`, sekcja „Zadanie harmonogramu”.

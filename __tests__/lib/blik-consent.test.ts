@@ -1,6 +1,6 @@
 /**
  * Treść potwierdzenia BLIK: dosłowne zdania i etykieta, skrót treści per wersja,
- * format wersji i zamknięty zapis numeru (adres polityki prywatności `null`).
+ * format wersji i otwarty zapis numeru (adres polityki prywatności z rejestru dokumentów).
  *
  * Mapa skrótów: nowa wersja treści = nowy wpis; istniejących wpisów się nie
  * edytuje. Zmiana zdania bez nowej wersji daje czerwony wynik.
@@ -98,8 +98,9 @@ describe("blik-consent", () => {
     expect(contentSha256()).toBe(CONTENT_SHA256_BY_VERSION[BLIK_CONSENT_VERSION]);
   });
 
-  it("adres polityki prywatności to null — zapis numeru zamknięty", () => {
-    expect(BLIK_PRIVACY_POLICY_HREF === null).toBe(true);
+  it("adres polityki prywatności ustawiony — zapis numeru otwarty", () => {
+    expect(BLIK_PRIVACY_POLICY_HREF).not.toBeNull();
+    expect(BLIK_PRIVACY_POLICY_HREF).toBe(LEGAL_DOCUMENTS.privacy.href);
   });
 
   // Niezmiennik: adres polityki na karcie BLIK ustawia się jawnie, ale nigdy

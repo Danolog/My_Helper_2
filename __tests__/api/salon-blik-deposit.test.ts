@@ -239,65 +239,7 @@ describe("GET /api/salon/blik-deposit", () => {
 /** Poprawne body zapisu numeru (zgoda i bieżąca wersja treści). */
 const VALID_SAVE = { blikPhone: MOBILE_INPUT, consent: true, consentVersion: BLIK_CONSENT_VERSION };
 
-describe("PUT /api/salon/blik-deposit (zapis numeru zamknięty — adres polityki prywatności null)", () => {
-  it.each([
-    ["bieżąca wersja", BLIK_CONSENT_VERSION],
-    ["stara wersja — pierwszeństwo przed STALE", "2026-01-01"],
-  ])("409 BLIK_SETTINGS_NOT_AVAILABLE: %s — brak zapisu, numer poza odpowiedzią i logiem", async (_label, consentVersion) => {
-    m.asOwnerOf(SALON_A);
-    m.txRows.push([{ id: SALON_A }]);
-
-    const res = await put({ ...VALID_SAVE, consentVersion });
-    const body = await res.json();
-
-    expect(res.status).toBe(409);
-    expect(body).toMatchObject({ success: false, code: BLIK_SETTINGS_NOT_AVAILABLE });
-    expect(h.setArgs).toEqual([]);
-    expect(m.writes.filter((w) => w.op === "update")).toEqual([]);
-    expect(JSON.stringify(body)).not.toMatch(/600[\s-]?100[\s-]?200/);
-    expect(loggedText()).not.toMatch(/600[\s-]?100[\s-]?200/);
-  });
-
-  it("409 BLIK_SETTINGS_NOT_AVAILABLE: pole body ani nagłówek nie otwierają zapisu", async () => {
-    m.asOwnerOf(SALON_A);
-    m.txRows.push([{ id: SALON_A }]);
-
-    const res = await PUT(
-      new Request("http://localhost/api/salon/blik-deposit", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "x-blik-privacy-policy-href": "/privacy" },
-        body: JSON.stringify({
-          ...VALID_SAVE,
-          BLIK_PRIVACY_POLICY_HREF: "/privacy",
-          privacyPolicyHref: "/privacy",
-        }),
-      })
-    );
-
-    expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe(BLIK_SETTINGS_NOT_AVAILABLE);
-    expect(h.setArgs).toEqual([]);
-  });
-
-  it.each([null, ""])("200: blikPhone %j czyści numer, datę i wersję zgody także przy zamkniętym zapisie (bez zgody i wersji w body)", async (value) => {
-    m.asOwnerOf(SALON_A);
-    m.txRows.push([{ id: SALON_A }]);
-
-    const res = await put({ blikPhone: value });
-
-    expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({
-      blikPhone: null,
-      blikConsentAt: null,
-      blikConsentVersion: null,
-      consentCurrent: false,
-    });
-    expect(JSON.parse(lastSettingsWrite().params[0] as string)).toEqual({
-      blikPhone: null,
-      blikConsentAt: null,
-    });
-  });
-
+describe("PUT /api/salon/blik-deposit (walidacja i dostęp — prawdziwa stała, zapis otwarty)", () => {
   it.each([
     ["stacjonarny Wrocław (71)", "+48 71 000 00 00"],
     ["stacjonarny Warszawa (22)", "+48 22 000 00 00"],
@@ -428,34 +370,17 @@ describe("PUT /api/salon/blik-deposit (zapis numeru zamknięty — adres polityk
 });
 
 /**
- * Gałęzie nieosiągalne przy zamkniętym zapisie (200 z numerem i STALE):
- * trasa ładowana ponownie z atrapą `@/lib/blik-consent`, w której adres
- * polityki prywatności jest napisem. Pozostałe atrapy (sesja, baza, logger)
- * są te same co wyżej.
+ * Zapis numeru z prawdziwą stałą: adres polityki prywatności ustawiony
+ * (zgoda właściciela produktu 07.12), więc trasa zapisuje numer i sprawdza
+ * wersję potwierdzenia.
  */
-describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmieniona w atrapie)", () => {
-  let openPut: typeof PUT;
-
-  beforeAll(async () => {
-    vi.resetModules();
-    vi.doMock("@/lib/blik-consent", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/lib/blik-consent")>()),
-      BLIK_PRIVACY_POLICY_HREF: "/privacy",
-    }));
-    ({ PUT: openPut } = await import("@/app/api/salon/blik-deposit/route"));
-  });
-
-  afterAll(() => {
-    vi.doUnmock("@/lib/blik-consent");
-    vi.resetModules();
-  });
-
+describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — prawdziwa stała)", () => {
   it("200: numer +48 600-100-200 normalizowany do E.164, data i wersja zgody z serwera", async () => {
     vi.useFakeTimers({ now: FIXED_NOW, toFake: ["Date"] });
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ id: SALON_A }]);
 
-    const res = await put(VALID_SAVE, openPut);
+    const res = await put(VALID_SAVE);
     const body = await res.json();
 
     const expected = {
@@ -473,7 +398,7 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ id: SALON_A }]);
 
-    expect((await put(VALID_SAVE, openPut)).status).toBe(200);
+    expect((await put(VALID_SAVE)).status).toBe(200);
 
     expect(h.setArgs).toHaveLength(1);
     const write = lastSettingsWrite();
@@ -497,14 +422,11 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ id: SALON_A }]);
 
-    const res = await put(
-      {
-        ...VALID_SAVE,
-        blikConsentAt: "2020-01-01T00:00:00.000Z",
-        blikConsentVersion: "2020-01-01",
-      },
-      openPut
-    );
+    const res = await put({
+      ...VALID_SAVE,
+      blikConsentAt: "2020-01-01T00:00:00.000Z",
+      blikConsentVersion: "2020-01-01",
+    });
 
     expect(res.status).toBe(200);
     const data = (await res.json()).data;
@@ -522,7 +444,7 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ id: SALON_A }]);
 
-    const res = await put({ ...VALID_SAVE, consentVersion }, openPut);
+    const res = await put({ ...VALID_SAVE, consentVersion });
     const body = await res.json();
 
     expect(res.status).toBe(409);
@@ -538,7 +460,7 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ id: SALON_A }]);
 
-    const res = await put({ blikPhone: value }, openPut);
+    const res = await put({ blikPhone: value });
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
       blikPhone: null,
@@ -555,14 +477,14 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
   it("404: UPDATE nie trafił w żaden wiersz salonu", async () => {
     m.asOwnerOf(SALON_A);
     m.txRows.push([]);
-    expect((await put(VALID_SAVE, openPut)).status).toBe(404);
+    expect((await put(VALID_SAVE)).status).toBe(404);
   });
 
   it("500: błąd bazy — numer nie trafia do logów ani odpowiedzi", async () => {
     m.asOwnerOf(SALON_A);
     h.state.failDb = true;
 
-    const res = await put(VALID_SAVE, openPut);
+    const res = await put(VALID_SAVE);
 
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("600");
@@ -573,11 +495,11 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
   it("numer nie trafia do logów przy udanym zapisie i przy błędzie walidacji", async () => {
     m.asOwnerOf(SALON_A);
     m.txRows.push([{ id: SALON_A }]);
-    expect((await put(VALID_SAVE, openPut)).status).toBe(200);
+    expect((await put(VALID_SAVE)).status).toBe(200);
 
     m.asOwnerOf(SALON_A);
     expect(
-      (await put({ ...VALID_SAVE, blikPhone: "+48 71 000 00 00" }, openPut)).status
+      (await put({ ...VALID_SAVE, blikPhone: "+48 71 000 00 00" })).status
     ).toBe(400);
 
     expect(h.logger.info).toHaveBeenCalledWith(expect.any(String), {
@@ -587,5 +509,87 @@ describe("PUT /api/salon/blik-deposit (zapis numeru otwarty — stała podmienio
     const logged = loggedText();
     expect(logged).not.toMatch(/600[\s-]?100[\s-]?200/);
     expect(logged).not.toMatch(/71\s?000/);
+  });
+});
+
+/**
+ * Zamknięty zapis (adres polityki `null`): trasa ładowana ponownie z atrapą
+ * `@/lib/blik-consent`. Chroni ścieżkę 409 na wypadek ponownego zamknięcia
+ * zapisu; usunięcie numeru działa także wtedy. Pozostałe atrapy (sesja, baza,
+ * logger) są te same co wyżej.
+ */
+describe("PUT /api/salon/blik-deposit (zapis numeru zamknięty — stała podmieniona na null)", () => {
+  let closedPut: typeof PUT;
+
+  beforeAll(async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/blik-consent", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/blik-consent")>()),
+      BLIK_PRIVACY_POLICY_HREF: null,
+    }));
+    ({ PUT: closedPut } = await import("@/app/api/salon/blik-deposit/route"));
+  });
+
+  afterAll(() => {
+    vi.doUnmock("@/lib/blik-consent");
+    vi.resetModules();
+  });
+
+  it.each([
+    ["bieżąca wersja", BLIK_CONSENT_VERSION],
+    ["stara wersja — pierwszeństwo przed STALE", "2026-01-01"],
+  ])("409 BLIK_SETTINGS_NOT_AVAILABLE: %s — brak zapisu, numer poza odpowiedzią i logiem", async (_label, consentVersion) => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ id: SALON_A }]);
+
+    const res = await put({ ...VALID_SAVE, consentVersion }, closedPut);
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body).toMatchObject({ success: false, code: BLIK_SETTINGS_NOT_AVAILABLE });
+    expect(h.setArgs).toEqual([]);
+    expect(m.writes.filter((w) => w.op === "update")).toEqual([]);
+    expect(JSON.stringify(body)).not.toMatch(/600[\s-]?100[\s-]?200/);
+    expect(loggedText()).not.toMatch(/600[\s-]?100[\s-]?200/);
+  });
+
+  it("409 BLIK_SETTINGS_NOT_AVAILABLE: pole body ani nagłówek nie otwierają zapisu", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ id: SALON_A }]);
+
+    const res = await closedPut(
+      new Request("http://localhost/api/salon/blik-deposit", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-blik-privacy-policy-href": "/privacy" },
+        body: JSON.stringify({
+          ...VALID_SAVE,
+          BLIK_PRIVACY_POLICY_HREF: "/privacy",
+          privacyPolicyHref: "/privacy",
+        }),
+      })
+    );
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe(BLIK_SETTINGS_NOT_AVAILABLE);
+    expect(h.setArgs).toEqual([]);
+  });
+
+  it.each([null, ""])("200: blikPhone %j czyści numer, datę i wersję zgody także przy zamkniętym zapisie (bez zgody i wersji w body)", async (value) => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ id: SALON_A }]);
+
+    const res = await put({ blikPhone: value }, closedPut);
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({
+      blikPhone: null,
+      blikConsentAt: null,
+      blikConsentVersion: null,
+      consentCurrent: false,
+    });
+    expect(JSON.parse(lastSettingsWrite().params[0] as string)).toEqual({
+      blikPhone: null,
+      blikConsentAt: null,
+    });
   });
 });

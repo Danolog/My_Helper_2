@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BlikDepositSection } from "@/app/dashboard/settings/payments/_components/blik-deposit-section";
 import PaymentSettingsPage from "@/app/dashboard/settings/payments/page";
 import { RoleProvider } from "@/components/dashboard/role-provider";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 
 const { toastMock, consentOverride } = vi.hoisted(() => ({
   toastMock: { success: vi.fn(), error: vi.fn() },
@@ -449,13 +450,53 @@ describe("BlikDepositSection — odczyt ustawień", () => {
   });
 });
 
-describe("BlikDepositSection — zapis zamknięty przy prawdziwej stałej", () => {
+describe("BlikDepositSection — zapis otwarty przy prawdziwej stałej", () => {
   beforeEach(() => {
     consentOverride.href = undefined;
   });
 
-  it("prawdziwa stała adresu polityki jest null", () => {
-    expect(actualConsent.BLIK_PRIVACY_POLICY_HREF).toBeNull();
+  it("prawdziwa stała adresu polityki to adres polityki z rejestru dokumentów", () => {
+    expect(actualConsent.BLIK_PRIVACY_POLICY_HREF).toBe(LEGAL_DOCUMENTS.privacy.href);
+  });
+
+  it("bez numeru: link do polityki widoczny, zapis wysyła numer i bieżącą wersję potwierdzenia", async () => {
+    const user = userEvent.setup();
+    queueResponses(getOk(EMPTY), getOk(currentSettings()));
+    render(<BlikDepositSection />);
+
+    const link = await screen.findByRole("link", { name: "Polityka prywatności" });
+    expect(link).toHaveAttribute("href", actualConsent.BLIK_PRIVACY_POLICY_HREF);
+    expect(screen.queryByTestId("blik-save-closed")).not.toBeInTheDocument();
+
+    await fillAndSave(user);
+
+    await waitFor(() => expect(putCalls()).toHaveLength(1));
+    expect(putBody()).toEqual({
+      blikPhone: PHONE,
+      consent: true,
+      consentVersion: actualConsent.BLIK_CONSENT_VERSION,
+    });
+    expect(await screen.findByTestId("blik-saved-phone")).toHaveTextContent(PHONE);
+  });
+
+  it("z zapisanym numerem: „Usuń numer” wysyła blikPhone null", async () => {
+    const user = userEvent.setup();
+    queueResponses(getOk(currentSettings()), getOk(EMPTY));
+    render(<BlikDepositSection />);
+
+    expect(await screen.findByTestId("blik-saved-phone")).toHaveTextContent(PHONE);
+    await user.click(screen.getByRole("button", { name: "Usuń numer" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Usuń numer" }));
+
+    await waitFor(() => expect(putCalls()).toHaveLength(1));
+    expect(putBody()).toEqual({ blikPhone: null });
+  });
+});
+
+describe("BlikDepositSection — zapis zamknięty (stała podmieniona na null)", () => {
+  beforeEach(() => {
+    consentOverride.href = null;
   });
 
   it("bez numeru: zdania widoczne, brak pola i aktywnego zapisu, brak linku do polityki", async () => {
