@@ -5,35 +5,54 @@
  *   dostępem wg subskrypcji (`readSalonWriteAccess`). Przełącznik modułu w ustawieniach nie
  *   tylko chowa interfejs: `sendPushNotification` sprawdza tę bramkę przy każdej wysyłce
  *   z `salonId`, a crony przypomnień push odsiewają salony przed wyborem wizyt.
- * - Przypomnienie SMS (cron 1h): salon z pełnym dostępem. Salon tylko do odczytu (okres próbny
- *   po terminie, subskrypcja nieaktywna) nie wysyła przypomnień, tak jak nie przyjmuje
- *   rezerwacji online (decyzja D2).
+ * - Przypomnienie SMS (cron 1h): salon w trybie SMS "provider" z dostępną wysyłką przez dostawcę
+ *   (`isSalonOnProviderSms`) i z pełnym dostępem. Salon w trybie "phone" wysyła przypomnienia
+ *   ze swojego telefonu, więc cron go pomija bez oznaczania wizyt (inaczej klient dostałby dwa
+ *   SMS-y, a koszt szedłby z konta MyHelper). Salon tylko do odczytu (okres próbny po terminie,
+ *   subskrypcja nieaktywna) nie wysyła przypomnień, tak jak nie przyjmuje rezerwacji online
+ *   (decyzja D2).
  *
  * Fail-closed: błąd odczytu modułów daje stan domyślny (push wyłączony), błąd odczytu dostępu
- * daje tryb inny niż pełny — w obu przypadkach nic nie wychodzi. W cronie wyjątek bramki dla
+ * daje tryb inny niż pełny, błąd odczytu trybu SMS daje "off" — w każdym przypadku nic nie wychodzi. W cronie wyjątek bramki dla
  * jednego salonu pomija tylko ten salon (`splitSalonsForReminders`), reszta przebiegu idzie dalej.
  */
 import { logger } from "@/lib/logger";
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { getSalonModules } from "@/lib/server/modules";
+import { isSalonOnProviderSms } from "@/lib/sms-provider-mode";
 
-/** Powód wstrzymania wysyłki z salonu. */
-export type SalonDeliveryBlock = "module_disabled" | "read_only";
+/**
+ * Powód wstrzymania wysyłki z salonu. "sms_mode": salon nie wysyła SMS-ów przez dostawcę (tryb
+ * inny niż "provider", salon spoza listy operatora albo błąd odczytu trybu).
+ */
+export type SalonDeliveryBlock = "module_disabled" | "read_only" | "sms_mode";
+
+/** Powody wstrzymania push: tryb SMS push nie dotyczy. */
+export type PushSalonBlock = Exclude<SalonDeliveryBlock, "sms_mode">;
 
 /** Powód pominięcia salonu w cronie, gdy bramka rzuciła zamiast odpowiedzieć. */
 const GATE_CHECK_FAILED = "gate_check_failed";
 
 /** `null`, gdy salon może wysłać push; inaczej powód. Moduł najpierw: wyłączony nie czyta dostępu. */
-export async function pushSalonBlock(salonId: string): Promise<SalonDeliveryBlock | null> {
+export async function pushSalonBlock(salonId: string): Promise<PushSalonBlock | null> {
   const modules = await getSalonModules(salonId);
   if (!modules.pushNotifications) return "module_disabled";
-  return smsReminderSalonBlock(salonId);
+  return salonAccessBlock(salonId);
 }
 
-/** `null`, gdy salon może wysłać przypomnienie SMS; `"read_only"` bez pełnego dostępu. */
-export async function smsReminderSalonBlock(salonId: string): Promise<SalonDeliveryBlock | null> {
+/** `null` przy pełnym dostępie salonu; `"read_only"` bez niego. */
+async function salonAccessBlock(salonId: string): Promise<"read_only" | null> {
   const access = await readSalonWriteAccess(salonId);
   return access.mode === "full" ? null : "read_only";
+}
+
+/**
+ * `null`, gdy salon może wysłać przypomnienie SMS przez dostawcę; `"sms_mode"`, gdy nie wysyła
+ * przez dostawcę (dostęp wtedy nieczytany); `"read_only"` bez pełnego dostępu.
+ */
+export async function smsReminderSalonBlock(salonId: string): Promise<SalonDeliveryBlock | null> {
+  if (!(await isSalonOnProviderSms(salonId))) return "sms_mode";
+  return salonAccessBlock(salonId);
 }
 
 /**

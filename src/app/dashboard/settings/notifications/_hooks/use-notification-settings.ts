@@ -48,6 +48,8 @@ interface UseNotificationSettingsReturn {
     React.SetStateAction<NotificationChannelSettings>
   >;
   handleSaveChannels: () => Promise<void>;
+  /** Czy salon może wybrać tryb SMS "provider" (odpowiedź serwera; false przy błędzie). */
+  smsProviderAvailable: boolean;
 }
 
 export function useNotificationSettings(): UseNotificationSettingsReturn {
@@ -80,6 +82,8 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
   const [savingChannels, setSavingChannels] = useState(false);
   const [channelsSavedSuccessfully, setChannelsSavedSuccessfully] =
     useState(false);
+  // Poza channelSettings: to nie ustawienie salonu, nie trafia do zapisu.
+  const [smsProviderAvailable, setSmsProviderAvailable] = useState(false);
 
   // Konto bez salonu (lub blad /api/salons/mine): nie zostawiaj wiecznego spinnera
   useEffect(() => {
@@ -123,6 +127,7 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
             paymentConfirmations: channelsData.data.paymentConfirmations,
             smsMode: parseSmsMode(channelsData.data.smsMode),
           });
+          setSmsProviderAvailable(channelsData.data.smsProviderAvailable === true);
         }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
@@ -261,5 +266,6 @@ export function useNotificationSettings(): UseNotificationSettingsReturn {
     channelsSavedSuccessfully,
     setChannelSettings,
     handleSaveChannels,
+    smsProviderAvailable,
   };
 }

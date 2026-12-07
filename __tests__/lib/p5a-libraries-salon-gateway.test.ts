@@ -33,6 +33,10 @@ const { gateway, throwingPool } = vi.hoisted(() => {
   return { gateway, throwingPool };
 });
 
+// Salon testu wysyła SMS-y przez dostawcę (tryb "provider" z listy operatora).
+vi.mock("@/lib/sms-provider-salons", async () =>
+  (await import("../sms-provider-salons-mock")).smsProviderSalonsAllMock()
+);
 vi.mock("@/lib/db", () => ({ db: throwingPool("pula żądań") }));
 vi.mock("@/lib/server/system/db-system", () => ({ dbSystem: throwingPool("pula systemowa") }));
 

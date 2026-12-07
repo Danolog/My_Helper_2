@@ -161,8 +161,10 @@ suite("P5a-2: trasy z sekretem crona — salony A i B, prawdziwy Postgres", () =
       { id: OWNER_A, name: "IT T3 p5a2 A", email: `${OWNER_A}@example.invalid` },
       { id: OWNER_B, name: "IT T3 p5a2 B", email: `${OWNER_B}@example.invalid` },
     ]);
-    const [a] = await db.insert(salons).values({ name: `IT T3 p5a2 A ${RUN}`, ownerId: OWNER_A }).returning();
-    const [b] = await db.insert(salons).values({ name: `IT T3 p5a2 B ${RUN}`, ownerId: OWNER_B }).returning();
+    // Tryb SMS "provider": cron przypomnień 1 h wysyła tylko dla takich salonów (lista operatora w beforeEach).
+    const provider = { smsMode: "provider" };
+    const [a] = await db.insert(salons).values({ name: `IT T3 p5a2 A ${RUN}`, ownerId: OWNER_A, settingsJson: provider }).returning();
+    const [b] = await db.insert(salons).values({ name: `IT T3 p5a2 B ${RUN}`, ownerId: OWNER_B, settingsJson: provider }).returning();
     ids.salonA = a!.id;
     ids.salonB = b!.id;
     const [ea] = await db.insert(employees).values({ salonId: ids.salonA, firstName: "IT", lastName: "A" }).returning();
@@ -230,6 +232,7 @@ suite("P5a-2: trasy z sekretem crona — salony A i B, prawdziwy Postgres", () =
 
   beforeEach(() => {
     vi.stubEnv("CRON_SECRET", SECRET);
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", `${ids.salonA},${ids.salonB}`);
     ctl.sendSms.mockReset();
     ctl.sendSms.mockResolvedValue({ success: true });
     ctl.sendReminderSms.mockReset();

@@ -28,6 +28,7 @@ export default function NotificationSettingsPage() {
     channelsSavedSuccessfully,
     setChannelSettings,
     handleSaveChannels,
+    smsProviderAvailable,
   } = useNotificationSettings();
   // Urodziny i "tesknimy" to modul clientMarketing z rejestru
   // (src/lib/features.ts) — wylaczony albo zamrozony chowa ich ustawienia.
@@ -59,6 +60,7 @@ export default function NotificationSettingsPage() {
         channelsSavedSuccessfully={channelsSavedSuccessfully}
         onChannelChange={setChannelSettings}
         onSave={handleSaveChannels}
+        smsProviderAvailable={smsProviderAvailable}
       />
 
       {/* Birthday Gift Configuration Section */}

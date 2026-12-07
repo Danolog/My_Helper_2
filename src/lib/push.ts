@@ -12,7 +12,7 @@ import {
 import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { pushSalonBlock, type SalonDeliveryBlock } from "@/lib/server/salon-delivery-gate";
+import { pushSalonBlock, type PushSalonBlock } from "@/lib/server/salon-delivery-gate";
 import { deleteUndeliverablePushSubscriptions, getPushSubscriptionsForUser } from "@/lib/server/system";
 
 // Configure web-push with VAPID details
@@ -36,7 +36,7 @@ export const PUSH_MODULE_DISABLED_ERROR = "Push skipped: module disabled";
 /** PushResult.error dla salonu w trybie tylko do odczytu — push celowo nie wychodzi. */
 export const PUSH_SALON_READ_ONLY_ERROR = "Push skipped: salon read-only";
 
-const PUSH_SALON_BLOCK_ERRORS: Record<SalonDeliveryBlock, string> = {
+const PUSH_SALON_BLOCK_ERRORS: Record<PushSalonBlock, string> = {
   module_disabled: PUSH_MODULE_DISABLED_ERROR,
   read_only: PUSH_SALON_READ_ONLY_ERROR,
 };

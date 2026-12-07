@@ -27,6 +27,10 @@ const h = vi.hoisted(() => {
   };
 });
 
+// Salon testu wysyła SMS-y przez dostawcę (tryb "provider" z listy operatora).
+vi.mock("@/lib/sms-provider-salons", async () =>
+  (await import("../sms-provider-salons-mock")).smsProviderSalonsAllMock()
+);
 vi.mock("@/lib/db", () => ({ db: { insert: (...a: unknown[]) => h.insert(...(a as [])) } }));
 vi.mock("@/lib/server/repository", async () => {
   const { db } = await import("@/lib/db");

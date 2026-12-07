@@ -833,7 +833,7 @@ export const loyaltySettingsSchema = z.object({
 });
 
 // Tryb SMS do klientów (Ustawienia -> Powiadomienia). Tylko wartości z SMS_MODES;
-// wartość dla wysyłki przez dostawcę dojdzie razem z tą wysyłką.
+// czy salon może wybrać "provider", sprawdza trasa (lista operatora).
 export const smsModeSchema = z.enum(SMS_MODES, {
   error: "Nieznany tryb SMS",
 });

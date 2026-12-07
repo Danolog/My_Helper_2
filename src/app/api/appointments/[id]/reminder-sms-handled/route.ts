@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
-import { getSmsMode } from "@/lib/notification-settings";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { markReminderHandled } from "@/lib/sms-outbox";
+import { getEffectiveSmsMode } from "@/lib/sms-provider-mode";
 import { isValidUuid } from "@/lib/validations";
 
 /**
@@ -16,7 +16,8 @@ import { isValidUuid } from "@/lib/validations";
  * - 200 `{ id, reminderSentAt }`;
  * - 400 zły identyfikator wizyty;
  * - 401 / 403 / 404 z requireSalonStaff (bez sesji, kilka rekordów pracownika,
- *   konto bez salonu); 403 `SMS_MODE_OFF` przy wyłączonym trybie SMS;
+ *   konto bez salonu); 403 `SMS_MODE_OFF` przy wyłączonym trybie SMS,
+ *   403 `SMS_MODE_PROVIDER`, gdy przypomnienia wysyła serwer (tryb "provider");
  * - 404 wizyty nie ma w salonie z sesji albo jest cudza dla pracownika (ta sama
  *   reguła co GET /api/appointments/[id]: odpowiedź jak dla nieistniejącej);
  * - 409 `REMINDER_ALREADY_HANDLED` albo `APPOINTMENT_NOT_ACTIVE` (odwołana,
@@ -42,10 +43,16 @@ export async function POST(
       return NextResponse.json({ success: false, error: "Nieprawidłowy identyfikator wizyty" }, { status: 400 });
     }
 
-    const smsMode = await getSmsMode(ctx.salonId);
-    if (smsMode === "off") {
+    const smsMode = await getEffectiveSmsMode(ctx.salonId);
+    if (smsMode !== "phone") {
       return NextResponse.json(
-        { success: false, code: "SMS_MODE_OFF", error: "Tryb SMS z telefonu salonu jest wyłączony" },
+        smsMode === "provider"
+          ? {
+              success: false,
+              code: "SMS_MODE_PROVIDER",
+              error: "Przypomnienia SMS wysyła MyHelper automatycznie",
+            }
+          : { success: false, code: "SMS_MODE_OFF", error: "Tryb SMS z telefonu salonu jest wyłączony" },
         { status: 403 }
       );
     }

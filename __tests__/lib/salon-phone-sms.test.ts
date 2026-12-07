@@ -18,6 +18,7 @@ import {
   buildSmsHref,
   DEFAULT_SMS_MODE,
   parseSmsMode,
+  resolveSmsMode,
   PHONE_SMS_MAX_LENGTH,
   type PhoneSmsParams,
   salonLinkForSms,
@@ -556,15 +557,16 @@ describe("moduły bez zależności serwerowych (do użycia w komponencie klienta
 });
 
 describe("tryb SMS salonu (smsMode)", () => {
-  it("tylko \"off\" i \"phone\"; domyślnie \"phone\" (decyzja 30.11) — bez trybu wysyłki przez dostawcę", () => {
-    expect([...SMS_MODES]).toEqual(["off", "phone"]);
+  it("\"off\", \"phone\" i \"provider\" (decyzja 07.12); domyślnie nadal \"phone\" (decyzja 30.11)", () => {
+    expect([...SMS_MODES]).toEqual(["off", "phone", "provider"]);
     expect(DEFAULT_SMS_MODE).toBe("phone");
   });
 
   it.each([
     ["phone", "phone"],
     ["off", "off"],
-    ["provider", "off"],
+    ["provider", "provider"],
+    ["PROVIDER", "off"],
     ["PHONE", "off"],
     ["", "off"],
     // Brak klucza (nowy salon) → tryb domyślny "phone"; jawne null to wartość
@@ -575,6 +577,18 @@ describe("tryb SMS salonu (smsMode)", () => {
     [{ mode: "phone" }, "off"],
   ])("parseSmsMode(%j) → %s", (value, expected) => {
     expect(parseSmsMode(value)).toBe(expected);
+  });
+
+  it.each([
+    ["provider", true, "provider"],
+    // Wysyłka przez dostawcę niedostępna: przyciski z telefonu zamiast ciszy.
+    ["provider", false, "phone"],
+    ["phone", true, "phone"],
+    ["phone", false, "phone"],
+    ["off", true, "off"],
+    ["off", false, "off"],
+  ] as const)("resolveSmsMode(%s, dostępna=%s) → %s", (stored, available, expected) => {
+    expect(resolveSmsMode(stored, available)).toBe(expected);
   });
 });
 

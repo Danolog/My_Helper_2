@@ -8,14 +8,15 @@ import type { SmsMode } from "@/lib/salon-phone-sms";
 import type { NotificationChannelSettings } from "../_types";
 
 /**
- * Opcje trybu SMS. Teksty nie mogą obiecywać, że MyHelper wysyła SMS:
- * w trybie "phone" wysyła salon ze swojego telefonu (regulamin pkt 3 i 12.4).
+ * Opcje trybu SMS: w każdej krótko, kto wysyła i kto płaci. Tryb "provider"
+ * (wysyłka przez MyHelper) mogą wybrać tylko salony, dla których serwer zgłasza
+ * dostępną wysyłkę (`smsProviderAvailable`); pozostałe widzą go wyłączonego.
  */
 const SMS_MODE_OPTIONS: { value: SmsMode; label: string; description: string }[] = [
   {
     value: "off",
     label: "Wyłączone",
-    description: "Aplikacja nie przygotowuje SMS-ów do klientów.",
+    description: "Aplikacja nie przygotowuje ani nie wysyła SMS-ów do klientów. Nikt za nic nie płaci.",
   },
   {
     value: "phone",
@@ -23,7 +24,24 @@ const SMS_MODE_OPTIONS: { value: SmsMode; label: string; description: string }[]
     description:
       "Aplikacja przygotuje treść SMS-a do wizyty, a Ty wyślesz go ze swojego telefonu jak zwykłą wiadomość. Klient zobaczy numer, z którego wysyłasz, i może na niego odpisać lub zadzwonić. Jeśli nie chcesz pokazywać prywatnego numeru, wysyłaj z telefonu salonu. MyHelper nie pobiera za to opłat, SMS rozlicza Twój operator.",
   },
+  {
+    value: "provider",
+    label: "Automatycznie przez MyHelper",
+    description:
+      "MyHelper sam wyśle klientom SMS-y o wizytach, np. przypomnienie przed wizytą — nie musisz nic klikać. Nadawcą jest „MyHelper”, więc klient nie może na taki SMS odpisać. W okresie testów koszt SMS-ów pokrywa MyHelper.",
+  },
 ];
+
+/** Opis przy trybie "provider", gdy salon nie może go wybrać. */
+const SMS_PROVIDER_SOON = "Wkrótce — pakiety SMS.";
+
+/**
+ * Opis, gdy salon ma zapisany tryb "provider", ale wysyłka przez MyHelper
+ * jest dla niego wstrzymana: aplikacja działa wtedy jak w trybie "phone"
+ * (`resolveSmsMode`).
+ */
+const SMS_PROVIDER_PAUSED =
+  "Wysyłka automatyczna jest teraz wstrzymana. Do tego czasu aplikacja przygotuje SMS-y do wysłania z Twojego telefonu.";
 
 interface NotificationTypeSettingsProps {
   channelSettings: NotificationChannelSettings;
@@ -33,6 +51,8 @@ interface NotificationTypeSettingsProps {
     React.SetStateAction<NotificationChannelSettings>
   >;
   onSave: () => Promise<void>;
+  /** Czy salon może wybrać tryb "provider" (z GET notification-type-settings). */
+  smsProviderAvailable?: boolean;
 }
 
 export function NotificationTypeSettings({
@@ -41,6 +61,7 @@ export function NotificationTypeSettings({
   channelsSavedSuccessfully,
   onChannelChange,
   onSave,
+  smsProviderAvailable = false,
 }: NotificationTypeSettingsProps) {
   // Push to modul pushNotifications z rejestru (src/lib/features.ts) —
   // wylaczony albo zamrozony chowa przelacznik.
@@ -116,40 +137,56 @@ export function NotificationTypeSettings({
           <div>
             <div className="font-medium">SMS do klientów</div>
             <div className="text-sm text-muted-foreground">
-              Możesz wysyłać klientom wiadomości o wizytach, np. przypomnienie dzień
-              przed, ze swojego telefonu.
+              Wybierz, kto wysyła klientom SMS-y o wizytach, np. przypomnienie przed
+              wizytą.
             </div>
           </div>
         </div>
         <div className="space-y-2">
-          {SMS_MODE_OPTIONS.map((option) => (
-            <label
-              key={option.value}
-              className="flex items-start gap-3 p-3 rounded-md border cursor-pointer has-[:checked]:border-info has-[:checked]:bg-info/5"
-            >
-              <input
-                type="radio"
-                name="smsMode"
-                value={option.value}
-                checked={channelSettings.smsMode === option.value}
-                onChange={() =>
-                  onChannelChange((prev) => ({ ...prev, smsMode: option.value }))
-                }
-                className="mt-1 accent-info"
-                data-testid={`sms-mode-${option.value}`}
-              />
-              <span>
-                <span className="block font-medium">{option.label}</span>
-                <span className="block text-sm text-muted-foreground">
-                  {option.description}
+          {SMS_MODE_OPTIONS.map((option) => {
+            const checked = channelSettings.smsMode === option.value;
+            const unavailable = option.value === "provider" && !smsProviderAvailable;
+            const note = unavailable ? (checked ? SMS_PROVIDER_PAUSED : SMS_PROVIDER_SOON) : null;
+            const noteId = note ? `sms-mode-${option.value}-note` : undefined;
+            return (
+              <label
+                key={option.value}
+                className={`flex items-start gap-3 p-3 rounded-md border has-[:checked]:border-info has-[:checked]:bg-info/5 ${
+                  unavailable ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="smsMode"
+                  value={option.value}
+                  checked={checked}
+                  disabled={unavailable}
+                  aria-describedby={noteId}
+                  onChange={() =>
+                    onChannelChange((prev) => ({ ...prev, smsMode: option.value }))
+                  }
+                  className="mt-1 accent-info"
+                  data-testid={`sms-mode-${option.value}`}
+                />
+                <span>
+                  <span className="block font-medium">{option.label}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {option.description}
+                  </span>
+                  {note && (
+                    <span
+                      id={noteId}
+                      className="block text-sm font-medium mt-1"
+                      data-testid={`sms-mode-${option.value}-note`}
+                    >
+                      {note}
+                    </span>
+                  )}
                 </span>
-              </span>
-            </label>
-          ))}
+              </label>
+            );
+          })}
         </div>
-        <p className="text-sm text-muted-foreground mt-3">
-          Wysyłka SMS-ów przez MyHelper jest obecnie niedostępna.
-        </p>
       </fieldset>
       <div className="flex items-center gap-3 pt-4">
         <Button
