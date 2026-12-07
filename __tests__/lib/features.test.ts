@@ -11,6 +11,8 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   isConsentRegistryOn,
+  isFreeToolAIOn,
+  isFreeToolsOn,
   resolveModules,
   moduleForRoute,
   DEFAULT_MODULES,
@@ -138,5 +140,31 @@ describe("isConsentRegistryOn (flaga CONSENT_REGISTRY)", () => {
   it("brak zmiennej → wyłączona", () => {
     vi.stubEnv("CONSENT_REGISTRY", undefined as unknown as string);
     expect(isConsentRegistryOn()).toBe(false);
+  });
+});
+
+describe("isFreeToolAIOn (flaga FREE_TOOL_AI)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("tylko dokładne \"on\" włącza", () => {
+    vi.stubEnv("FREE_TOOL_AI", "on");
+    expect(isFreeToolAIOn()).toBe(true);
+  });
+
+  it.each(["", "off", "ON", "true", "1", " on"])("%j → wyłączona", (value) => {
+    vi.stubEnv("FREE_TOOL_AI", value);
+    expect(isFreeToolAIOn()).toBe(false);
+  });
+
+  it("brak zmiennej → wyłączona", () => {
+    vi.stubEnv("FREE_TOOL_AI", undefined as unknown as string);
+    expect(isFreeToolAIOn()).toBe(false);
+  });
+
+  it("niezależna od FREE_TOOLS (narzędzia przeglądarkowe bez AI)", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    vi.stubEnv("FREE_TOOL_AI", undefined as unknown as string);
+    expect(isFreeToolsOn()).toBe(true);
+    expect(isFreeToolAIOn()).toBe(false);
   });
 });

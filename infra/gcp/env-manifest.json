@@ -179,6 +179,16 @@
       "required": false,
       "note": "Darmowe narzędzia bez konta (lib/features.isFreeToolsOn): /narzedzia/kalkulator-pustych-terminow i /narzedzia/generator-cennika. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = strony odpowiadają 404. Włączenie dopiero po rozdziale o narzędziach w regulaminie i polityce prywatności (vars, potem wdrożenie)."
     },
+    "FREE_TOOL_AI": {
+      "class": "var",
+      "required": false,
+      "note": "Narzędzie z AI bez konta (lib/features.isFreeToolAIOn), osobne od FREE_TOOLS. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = strona i trasa odpowiadają 404. Bez Upstash (UPSTASH_REDIS_REST_URL i UPSTASH_REDIS_REST_TOKEN) trasa odpowiada 503 — limity są fail-closed. Włączenie dopiero po rozdziale w polityce prywatności i teście na żywo (3 zapytania przechodzą, 4. jest odrzucone)."
+    },
+    "FREE_TOOL_AI_DAILY_LIMIT": {
+      "class": "var",
+      "required": false,
+      "note": "Dzienny limit wywołań narzędzia z AI bez konta, wszystkie adresy razem (lib/free-tools/ai-limit). Brak albo zła wartość (nie liczba całkowita > 0) = 100. Musi być mniejszy niż 10% AI_GLOBAL_DAILY_REQUEST_LIMIT, inaczej narzędzie odmawia (503), żeby nie mogło wyczerpać sufitu AI salonów."
+    },
     "SLOT_ANNOUNCEMENTS": {
       "class": "var",
       "required": false,
