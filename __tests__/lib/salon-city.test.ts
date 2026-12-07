@@ -53,6 +53,14 @@ describe("normalizeSalonPlaceName", () => {
   });
 });
 
+describe("normalizeSalonPlaceName: łączniki z autokorekty", () => {
+  it("zamienia półpauzę i pauzę na zwykły myślnik", () => {
+    expect(normalizeSalonPlaceName("Bielsko–Biała")).toBe("Bielsko-Biała");
+    expect(normalizeSalonPlaceName("Bielsko — Biała")).toBe("Bielsko-Biała");
+    expect(normalizeSalonPlaceName("Kędzierzyn‐Koźle")).toBe("Kędzierzyn-Koźle");
+  });
+});
+
 describe("isValidSalonPlaceName", () => {
   const ok = (value: string) => isValidSalonPlaceName(value, 2, SALON_CITY_MAX_LENGTH);
 
@@ -151,5 +159,30 @@ describe("formatSalonLocality", () => {
 
   it("adres bez miasta → miasto pokazane", () => {
     expect(formatSalonLocality("Szczecin", null, "ul. Kwiatowa 15")).toBe("Szczecin");
+  });
+
+  it("nie uznaje miasta za obecne, gdy jest tylko częścią nazwy ulicy", () => {
+    expect(formatSalonLocality("Bytom", null, "ul. Bytomska 3")).toBe("Bytom");
+    expect(formatSalonLocality("Koło", null, "ul. Kołobrzeska 1")).toBe("Koło");
+  });
+
+  it("rozpoznaje miasto jako całe słowo, także po polskich literach i z kodem pocztowym", () => {
+    expect(formatSalonLocality("Bytom", null, "ul. Bytomska 3, 41-900 Bytom")).toBeNull();
+    expect(formatSalonLocality("Szczecin", null, "70-001 Szczecin")).toBeNull();
+    expect(formatSalonLocality("Łódź", null, "ul. Piotrkowska 1, 90-001 łódź")).toBeNull();
+  });
+
+  it("obsługuje nazwy wielowyrazowe i z myślnikiem", () => {
+    expect(formatSalonLocality("Nowe Miasto", null, "ul. Rynek 1, Nowe  Miasto")).toBeNull();
+    expect(formatSalonLocality("Nowe Miasto", null, "ul. Rynek 1")).toBe("Nowe Miasto");
+    expect(formatSalonLocality("Bielsko-Biała", null, "43-300 Bielsko-Biała")).toBeNull();
+    expect(formatSalonLocality("Bielsko-Biała", "Aleksandrowice", "ul. Cieszyńska 2")).toBe(
+      "Aleksandrowice, Bielsko-Biała"
+    );
+  });
+
+  it("nie traktuje znaków regex w nazwie jako wzorca", () => {
+    expect(formatSalonLocality("St. (Test)", null, "ul. A 1, St. (Test)")).toBeNull();
+    expect(formatSalonLocality("A.B", null, "ul. AxB 1")).toBe("A.B");
   });
 });

@@ -37,13 +37,21 @@ export const SALON_DISTRICT_INVALID_MESSAGE = `Dzielnica: od ${SALON_DISTRICT_MI
 const PLACE_NAME_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N} .'’()-]*[\p{L}\p{M}\p{N}.)])?$/u;
 const HAS_LETTER = /\p{L}/u;
 
+/** Łączniki, które autokorekta wstawia zamiast zwykłego myślnika (‐ ‑ ‒ – — ―). */
+const DASH_VARIANTS = /[\u{2010}-\u{2015}]/gu;
+
 /**
  * Nazwa miejsca po normalizacji albo null, gdy po przycięciu nic nie zostaje.
  * Nie sprawdza poprawności: to robi `isValidSalonPlaceName` (i schemat Zod niżej).
  */
 export function normalizeSalonPlaceName(input: unknown): string | null {
   if (typeof input !== "string") return null;
-  const collapsed = input.normalize("NFC").replace(/\s+/g, " ").replace(/ ?- ?/g, "-").trim();
+  const collapsed = input
+    .normalize("NFC")
+    .replace(DASH_VARIANTS, "-")
+    .replace(/\s+/g, " ")
+    .replace(/ ?- ?/g, "-")
+    .trim();
   if (collapsed === "") return null;
   return collapsed.charAt(0).toLocaleUpperCase("pl-PL") + collapsed.slice(1);
 }
@@ -92,6 +100,21 @@ export const salonDistrictField = placeNameField(
 );
 
 /**
+ * Czy tekst zawiera frazę jako całe słowa (granica: nie-litera i nie-cyfra), bez względu
+ * na wielkość liter. Dzięki temu „Bytom” nie pasuje do „ul. Bytomska 3”, a pasuje do
+ * „41-900 Bytom”. Własna granica zamiast \b, bo \b nie rozpoznaje polskich liter.
+ */
+function containsWholeWords(text: string, phrase: string): boolean {
+  const escaped = phrase
+    .toLocaleLowerCase("pl-PL")
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/ +/g, "\\s+");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(
+    text.toLocaleLowerCase("pl-PL")
+  );
+}
+
+/**
  * Miejscowość do wizytówki: „Dzielnica, Miasto”, samo miasto albo sama dzielnica.
  * Miasto pomijamy, gdy adres już je zawiera (adres bywa wpisany z miastem, np.
  * „ul. Kwiatowa 15, 70-001 Szczecin”), żeby wizytówka nie powtarzała nazwy.
@@ -102,10 +125,7 @@ export function formatSalonLocality(
   district: string | null | undefined,
   address?: string | null
 ): string | null {
-  const cityInAddress =
-    !!city &&
-    !!address &&
-    address.toLocaleLowerCase("pl-PL").includes(city.toLocaleLowerCase("pl-PL"));
+  const cityInAddress = !!city && !!address && containsWholeWords(address, city);
   const parts = [district || null, cityInAddress ? null : city || null].filter(
     (part): part is string => !!part
   );
