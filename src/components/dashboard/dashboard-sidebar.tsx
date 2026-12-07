@@ -21,6 +21,7 @@ import {
   Star,
   Menu,
   ChevronDown,
+  CircleHelp,
   Ellipsis,
   Gift,
 } from "lucide-react";
@@ -185,6 +186,14 @@ export const MORE_NAV: ReadonlyArray<NavItem> = [
         "/dashboard/services",
         "/dashboard/employees",
       ]),
+  },
+  {
+    // Instrukcja obsługi i opis funkcji dla właściciela; brak wpisu w mapie
+    // ról = tylko właściciel, tak jak strona (RoleGate).
+    label: "Pomoc",
+    href: "/dashboard/pomoc",
+    icon: CircleHelp,
+    isActive: (pathname) => pathname.startsWith("/dashboard/pomoc"),
   },
 ];
 

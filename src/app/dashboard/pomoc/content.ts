@@ -1,0 +1,727 @@
+/**
+ * Treść strony pomocy panelu salonu (`/dashboard/pomoc`).
+ *
+ * Strona renderuje te dane bez zmian, więc nowy krok, funkcję albo pytanie
+ * dopisuje się tylko tutaj. Zasady treści:
+ * - opisujemy wyłącznie funkcje, które dziś działają albo są do włączenia
+ *   w Ustawienia → Moduły; funkcji wyłączonych i wstrzymanych tu nie ma;
+ * - nazwy przycisków i menu w cudzysłowach „…” są dokładnie takie jak
+ *   w panelu (zmiana etykiety w panelu = zmiana tutaj);
+ * - zrzuty leżą w `public/pomoc` (salon demonstracyjny, 1366×860); test
+ *   strony sprawdza, że każdy plik z tej listy istnieje.
+ */
+
+/** Wymiary zrzutów ekranu w `public/pomoc`. */
+export const SCREENSHOT_WIDTH = 1366;
+export const SCREENSHOT_HEIGHT = 860;
+
+/** Ścieżka zrzutu pod `public`, zawsze z katalogu `/pomoc/`. */
+export type HelpImageSrc = `/pomoc/${string}.jpg`;
+
+export interface HelpScreenshot {
+  src: HelpImageSrc;
+  /** Opis ekranu dla czytników ekranu i gdy obrazek się nie wczyta. */
+  alt: string;
+  caption: string;
+}
+
+export interface HelpLink {
+  label: string;
+  href: string;
+}
+
+export interface StartStep {
+  id: string;
+  title: string;
+  /** Co zrobić i po co. */
+  what: string;
+  /** Gdzie kliknąć, z etykietami jak w panelu. */
+  where: string;
+  link: HelpLink;
+}
+
+export interface HelpFeature {
+  id: string;
+  title: string;
+  /** Jedno zdanie: co salon zyskuje. */
+  benefit: string;
+  /** 2–4 zdania: jak z funkcji korzystać. */
+  howTo: string;
+  where: string;
+  link?: HelpLink;
+  /** Funkcja jest widoczna dopiero po włączeniu w Ustawienia → Moduły. */
+  requiresModule?: boolean;
+}
+
+export interface ManualSection {
+  id: string;
+  title: string;
+  intro: string;
+  steps: string[];
+  tips?: string[];
+  screenshots?: HelpScreenshot[];
+  link?: HelpLink;
+}
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface HelpSectionAnchor {
+  id: string;
+  title: string;
+}
+
+/** Główne sekcje strony w kolejności; z tej listy powstaje spis treści. */
+export const HELP_SECTIONS = {
+  start: { id: "od-czego-zaczac", title: "Od czego zacząć" },
+  features: { id: "co-zyska-twoj-salon", title: "Co zyska Twój salon" },
+  manual: { id: "instrukcja-obslugi", title: "Instrukcja obsługi" },
+  faq: { id: "pytania", title: "Najczęstsze pytania" },
+} as const satisfies Record<string, HelpSectionAnchor>;
+
+export const HELP_INTRO =
+  "Tu znajdziesz wszystko, czego potrzebujesz, żeby prowadzić salon w MyHelper: pierwsze kroki, opis funkcji i instrukcję obsługi ekran po ekranie.";
+
+export const START_INTRO =
+  "Po założeniu salonu kreator poprowadzi Cię przez godziny pracy i usługi. Jeśli coś pominiesz przyciskiem „Ustawię później”, wróć do tego tutaj. Na ekranie „Dziś” karta „Pierwsze kroki do rezerwacji online” pokazuje, co jeszcze zostało — zrobione kroki znikają same.";
+
+export const START_STEPS: ReadonlyArray<StartStep> = [
+  {
+    id: "dane-salonu",
+    title: "Uzupełnij dane salonu",
+    what:
+      "Wpisz nazwę, telefon, e-mail kontaktowy i adres. Bez adresu i telefonu klienci nie zobaczą Twojego salonu, a na ekranie „Dziś” zobaczysz baner „Twój salon jest niewidoczny dla klientów”.",
+    where: "Więcej → „Ustawienia” → „Dane salonu”, na końcu „Zapisz dane salonu”.",
+    link: { label: "Otwórz dane salonu", href: "/dashboard/settings/salon" },
+  },
+  {
+    id: "services",
+    title: "Dodaj usługi z cenami",
+    what:
+      "Każda usługa potrzebuje nazwy, ceny i czasu trwania. Z tego cennika korzysta rezerwacja online i kalendarz.",
+    where:
+      "Więcej → „Ustawienia” → „Usługi” → „Dodaj usługę”: „Nazwa usługi *”, „Cena bazowa (zł) *”, „Czas trwania (min) *”, potem „Zapisz usługę”.",
+    link: { label: "Otwórz usługi", href: "/dashboard/services" },
+  },
+  {
+    id: "pracownicy-grafik",
+    title: "Dodaj pracowników i ustaw grafik",
+    what:
+      "Dodaj każdą osobę, która przyjmuje klientów (także siebie), i ustaw jej godziny pracy. Bez grafiku rezerwacja online nie pokaże żadnych wolnych terminów.",
+    where:
+      "Więcej → „Ustawienia” → „Pracownicy” → „Dodaj pracownika”. Potem przy osobie „Harmonogram” → zaznacz dni „Pracujący” i godziny → „Zapisz harmonogram”.",
+    link: { label: "Otwórz pracowników", href: "/dashboard/employees" },
+  },
+  {
+    id: "link-qr",
+    title: "Udostępnij link do rezerwacji i kod QR",
+    what:
+      "Link prowadzi do strony Twojego salonu, na której klient sam wybiera usługę i termin, bez zakładania konta. Wklej go na Instagram i Facebook, a kod QR wydrukuj i postaw przy recepcji.",
+    where:
+      "Więcej → „Ustawienia” → „Link do rezerwacji”: „Kopiuj”, „Pobierz kod QR” albo „Pobierz SVG (do drukarni)”.",
+    link: { label: "Otwórz link do rezerwacji", href: "/dashboard/settings/booking-link" },
+  },
+  {
+    id: "sms",
+    title: "Wybierz, jak wysyłasz SMS-y",
+    what:
+      "Zdecyduj, czy aplikacja ma przygotowywać przypomnienia SMS dla klientów. W trybie „Z telefonu salonu” MyHelper przygotuje treść, a Ty wyślesz ją jednym dotknięciem ze swojego telefonu.",
+    where:
+      "Więcej → „Ustawienia” → „Powiadomienia” → „SMS do klientów”: „Wyłączone” albo „Z telefonu salonu”, potem „Zapisz ustawienia”.",
+    link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
+  },
+  {
+    id: "pierwsza-wizyta",
+    title: "Zapisz pierwszą wizytę",
+    what:
+      "Wpisz do kalendarza wizytę umówioną przez telefon albo poczekaj na pierwszą rezerwację online. Od tej chwili wizyta jest widoczna dla całego zespołu.",
+    where:
+      "„Kalendarz” → „Nowa wizyta” → wybierz klienta, usługę, „Pracownik *” i „Data i godzina *” → „Utwórz wizytę”.",
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+];
+
+export const FEATURES_INTRO =
+  "Każda funkcja poniżej działa już dziś. Funkcje oznaczone „Włącz w Ustawienia → Moduły” są domyślnie ukryte — włączasz je jednym przełącznikiem, gdy ich potrzebujesz, a menu pokazuje tylko to, czego używasz.";
+
+/** Napis przy funkcjach, które trzeba najpierw włączyć. */
+export const MODULE_BADGE = "Włącz w Ustawienia → Moduły";
+
+export const FEATURES: ReadonlyArray<HelpFeature> = [
+  {
+    id: "today",
+    title: "Ekran „Dziś”",
+    benefit: "Jednym spojrzeniem widzisz cały dzień salonu i to, co trzeba dziś zrobić.",
+    howTo:
+      "Na górze jest najbliższa wizyta z przyciskiem „Zadzwoń”, niżej lista dzisiejszych wizyt z pracownikiem, statusem i ceną. Tu znajdziesz też SMS-y do wysłania i podpowiedzi, czego brakuje w ustawieniach salonu.",
+    where: "Pierwsza pozycja menu: „Dziś”.",
+    link: { label: "Otwórz „Dziś”", href: "/dashboard" },
+  },
+  {
+    id: "rezerwacja-online",
+    title: "Rezerwacja online z linku i kodu QR",
+    benefit: "Mniej telefonów w trakcie zabiegów, bo klienci rezerwują sami, także wieczorem.",
+    howTo:
+      "Klient otwiera link albo skanuje kod QR, wybiera usługę i wolny termin. Nie musi zakładać konta. Wizyta od razu pojawia się w Twoim kalendarzu.",
+    where: "Więcej → „Ustawienia” → „Link do rezerwacji”.",
+    link: { label: "Otwórz link do rezerwacji", href: "/dashboard/settings/booking-link" },
+  },
+  {
+    id: "kalendarz",
+    title: "Kalendarz zespołu",
+    benefit: "Grafik wszystkich osób w jednym miejscu, bez zeszytu i bez nakładających się wizyt.",
+    howTo:
+      "Przełączaj widok „Dzień” i „Tydzień”, filtruj po pracowniku i koloruj wizyty według statusu albo pracownika. Kliknięcie wizyty pokazuje klienta i status, a przeciągnięcie kafelka przenosi wizytę na inny termin.",
+    where: "Menu: „Kalendarz”.",
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "blokada-czasu",
+    title: "Blokada czasu",
+    benefit: "Przerwa, urlop czy wizyta u lekarza nie zostaną zajęte przez rezerwację online.",
+    howTo:
+      "W kalendarzu kliknij „Zablokuj czas”, wybierz osobę, „Typ blokady *” (np. Przerwa albo Urlop), datę i godziny. W tym czasie nikt nie zarezerwuje wizyty u tej osoby.",
+    where: "„Kalendarz” → „Zablokuj czas”.",
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "zakonczenie-wizyty",
+    title: "Zakończenie wizyty i następny termin",
+    benefit: "Rozliczenie, notatki z zabiegu i umówienie kolejnej wizyty w jednym oknie.",
+    howTo:
+      "Po zabiegu kliknij „Zakończ wizytę”, wpisz kwotę, metodę płatności i notatki. Na koniec aplikacja zapyta „Umów następną wizytę?” — klient wychodzi z kolejnym terminem. Kwota trafia tylko do raportów, to nie jest paragon.",
+    where: "Kliknij wizytę w kalendarzu → „Zakończ wizytę”.",
+  },
+  {
+    id: "no-show",
+    title: "„Nie przyszedł” i blokada rezerwacji",
+    benefit: "Wiesz, kto nie przychodzi na wizyty, i możesz takim osobom zablokować rezerwację online.",
+    howTo:
+      "Gdy klient się nie pojawi, kliknij wizytę i wybierz „Nie przyszedł”. Licznik nieobecności widać w karcie klienta. W ustawieniach salonu możesz włączyć „Automatyczna blokada rezerwacji online” po wybranej liczbie nieobecności — taki klient zobaczy prośbę o telefon do salonu.",
+    where: "Wizyta w kalendarzu → „Nie przyszedł”; ustawienie: „Ustawienia” → „Dane salonu” → „Nieobecności klientów”.",
+    link: { label: "Otwórz dane salonu", href: "/dashboard/settings/salon" },
+  },
+  {
+    id: "sms-z-telefonu",
+    title: "Przypomnienia SMS z telefonu salonu",
+    benefit: "Mniej zapomnianych wizyt, a przypomnienie przychodzi z numeru, który klienci znają.",
+    howTo:
+      "Na ekranie „Dziś” karta „SMS do wysłania” zbiera przypomnienia o jutrzejszych wizytach. Kliknij „Otwórz SMS”, a telefon otworzy wiadomość z gotową treścią — wystarczy ją wysłać i oznaczyć „Wysłane”. MyHelper nie pobiera za to opłat, SMS rozlicza Twój operator.",
+    where: "Włączasz w „Ustawienia” → „Powiadomienia”; wysyłasz z ekranu „Dziś”.",
+    link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
+  },
+  {
+    id: "reczna-rezerwacja",
+    title: "Ręczna rezerwacja",
+    benefit: "Umawiając wizytę przez telefon, widzisz tylko naprawdę wolne terminy wybranej osoby.",
+    howTo:
+      "Wybierz klienta (albo „Brak klienta (walk-in)”), usługę, pracownika i dzień. Aplikacja pokaże wolne godziny, a po sprawdzeniu podsumowania klikasz „Zarezerwuj wizytę”.",
+    where: "Więcej → „Ręczna rezerwacja”.",
+    link: { label: "Otwórz ręczną rezerwację", href: "/dashboard/booking" },
+  },
+  {
+    id: "klienci",
+    title: "Baza klientów i karta klienta",
+    benefit: "Historia wizyt, receptury i alergie każdego klienta są pod ręką przed zabiegiem.",
+    howTo:
+      "Dodaj klienta przyciskiem „Dodaj klienta” albo przy pierwszej wizycie. W karcie klienta masz „Historia wizyt” z kartą zabiegu (receptura, techniki, notatki) oraz „Zdrowie i preferencje”. Alergie zapiszesz dopiero po zaznaczeniu zgody klienta na zapis informacji o zdrowiu.",
+    where: "Menu: „Klienci” → kliknij klienta.",
+    link: { label: "Otwórz klientów", href: "/dashboard/clients" },
+  },
+  {
+    id: "services",
+    title: "Usługi z wariantami i cenami pracowników",
+    benefit: "Różne ceny za długość włosów czy doświadczenie osoby bez mnożenia usług w cenniku.",
+    howTo:
+      "W szczegółach usługi dodaj warianty, np. „Krótkie włosy” i „Długie włosy”, z inną ceną i czasem. Zaznacz, kto wykonuje usługę, i w razie potrzeby ustaw komuś indywidualną cenę.",
+    where: "„Ustawienia” → „Usługi” → kliknij usługę.",
+    link: { label: "Otwórz usługi", href: "/dashboard/services" },
+  },
+  {
+    id: "zespol",
+    title: "Zespół, grafiki i urlopy",
+    benefit: "Każda osoba ma własny grafik, a urlop od razu zamyka jej terminy w rezerwacji online.",
+    howTo:
+      "Dodaj pracownika, ustaw mu godziny pracy i dodawaj urlopy z wyprzedzeniem. Przez „Połącz konto” pracownik może logować się do panelu — widzi wtedy „Dziś” i kalendarz, ale nie ustawienia salonu.",
+    where: "„Ustawienia” → „Pracownicy”.",
+    link: { label: "Otwórz pracowników", href: "/dashboard/employees" },
+  },
+  {
+    id: "galeria",
+    title: "Galeria prac",
+    benefit: "Portfolio zdjęć przed i po bez osobnej strony internetowej.",
+    howTo:
+      "Dodaj zdjęcie przyciskiem „Dodaj zdjęcie”, połącz je z usługą i pracownikiem, a zdjęcia możesz grupować w albumy („Nowy album”). Klienci zobaczą je na stronie Twojego salonu.",
+    where: "Więcej → „Galeria”.",
+    link: { label: "Otwórz galerię", href: "/dashboard/gallery" },
+  },
+  {
+    id: "wyniki",
+    title: "Wyniki: raporty, płatności i prowizje",
+    benefit: "Wiesz, które usługi, osoby i źródła rezerwacji przynoszą salonowi najwięcej.",
+    howTo:
+      "Raporty „Przychody”, „Popularność usług”, „Popularność pracowników” i „Skąd przyszły rezerwacje” są zawsze dostępne. W „Rozliczenia” ustawisz stawki prowizji, a w „Płatności” zobaczysz historię płatności za wizyty.",
+    where: "Menu: „Wyniki”.",
+    link: { label: "Otwórz wyniki", href: "/dashboard/results" },
+  },
+  {
+    id: "asystent-ai",
+    title: "Asystent AI",
+    benefit: "Zadajesz pytanie o wyniki salonu zamiast samodzielnie przeglądać raporty.",
+    howTo:
+      "Otwórz „Asystent biznesowy” i zapytaj zwykłymi słowami, np. „który dzień tygodnia jest najsłabszy?”. „Analiza trendów” porówna miesiące i tygodnie. W „Zużycie i koszty AI” widzisz, ile z miesięcznego limitu już wykorzystano.",
+    where: "Menu: „Asystent AI”.",
+    link: { label: "Otwórz asystenta AI", href: "/dashboard/ai-assistant" },
+  },
+  {
+    id: "opis-uslugi-ai",
+    title: "Opis usługi z pomocą AI",
+    benefit: "Gotowy opis usługi na stronę salonu w kilka sekund, bez pisania od zera.",
+    howTo:
+      "Otwórz usługę, przejdź do jej edycji i kliknij „Generuj opis AI”. Przeczytaj propozycję, popraw ją po swojemu i zapisz.",
+    where: "„Ustawienia” → „Usługi” → usługa → edycja.",
+    link: { label: "Otwórz usługi", href: "/dashboard/services" },
+  },
+  {
+    id: "podsumowanie-ai",
+    title: "Podsumowanie wizyty (AI)",
+    benefit: "Krótka notatka z zabiegu i podpowiedź następnej wizyty bez pisania.",
+    howTo:
+      "Funkcja jest domyślnie wyłączona. Przeczytaj, jakie dane trafiają do usługi AI, i kliknij „Włącz podsumowanie wizyty”. Potem przy zakończeniu wizyty pojawi się „Generuj podsumowanie AI”.",
+    where: "„Ustawienia” → „Funkcje AI”.",
+    link: { label: "Otwórz funkcje AI", href: "/dashboard/settings/ai" },
+  },
+  {
+    id: "aplikacja-na-telefon",
+    title: "Panel jako aplikacja na telefonie",
+    benefit: "Panel salonu otwierasz z ikony na ekranie telefonu, bez sklepu z aplikacjami.",
+    howTo:
+      "Gdy otworzysz panel w przeglądarce telefonu, pojawi się dymek „Zainstaluj MyHelper”. Kliknij „Zainstaluj”, a na ekranie głównym pojawi się ikona MyHelper.",
+    where: "Dymek w panelu otwartym na telefonie.",
+  },
+  {
+    id: "magazyn",
+    title: "Magazyn",
+    benefit: "Wiesz, ile zostało farb i kosmetyków, i zamawiasz, zanim czegoś zabraknie.",
+    howTo:
+      "Dodaj produkty z minimalnym stanem — gdy stan spadnie poniżej, zobaczysz ostrzeżenie „Niski stan magazynowy”. Materiały zużyte na wizycie wpisujesz w szczegółach wizyty w części „Użyte materiały”.",
+    where: "Więcej → „Magazyn”.",
+    link: { label: "Otwórz magazyn", href: "/dashboard/products" },
+    requiresModule: true,
+  },
+  {
+    id: "rabaty",
+    title: "Rabaty i kody rabatowe",
+    benefit: "Kod rabatowy do posta na Instagramie, z limitem użyć i datą końca.",
+    howTo:
+      "Utwórz promocję z rabatem procentowym albo kwotowym („Nowa promocja”). Potem w „Kody promocyjne” wygeneruj kod, powiąż go z promocją i ustaw limit użyć oraz datę wygaśnięcia.",
+    where: "Więcej → „Promocje”.",
+    link: { label: "Otwórz promocje", href: "/dashboard/promotions" },
+    requiresModule: true,
+  },
+  {
+    id: "lista-oczekujacych",
+    title: "Lista oczekujących",
+    benefit: "Odwołany termin szybciej trafia do osoby, która na niego czeka, zamiast zostać pusty.",
+    howTo:
+      "Gdy nie masz wolnego terminu, dopisz klienta przyciskiem „Dodaj do listy” — wybierz usługę i preferowaną osobę. Zapis wymaga potwierdzenia, że klient sam o niego poprosił. Klienci z kontem mogą też zapisać się sami.",
+    where: "Więcej → „Lista oczekujących”.",
+    link: { label: "Otwórz listę oczekujących", href: "/dashboard/waiting-list" },
+    requiresModule: true,
+  },
+  {
+    id: "raporty-zaawansowane",
+    title: "Raporty zaawansowane",
+    benefit: "Obłożenie zespołu, wynagrodzenia i porównania okresów bez arkusza kalkulacyjnego.",
+    howTo:
+      "Po włączeniu w „Raporty” pojawią się m.in. „Obciążenie pracowników”, „Wynagrodzenia”, „Rentowność usług” i porównania miesięcy oraz lat. Każdy raport filtrujesz po dacie.",
+    where: "„Wyniki” → „Raporty”.",
+    link: { label: "Otwórz raporty", href: "/dashboard/reports" },
+    requiresModule: true,
+  },
+  {
+    id: "push",
+    title: "Powiadomienia push",
+    benefit: "Bezpłatne przypomnienie o wizycie na telefonie klienta, który ma konto w MyHelper.",
+    howTo:
+      "Po włączeniu modułu w „Ustawienia” → „Powiadomienia” pojawi się przełącznik „Powiadomienia Push”. Dotyczy klientów, którzy założyli konto i zgodzili się na powiadomienia w telefonie.",
+    where: "„Ustawienia” → „Powiadomienia”.",
+    link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
+    requiresModule: true,
+  },
+];
+
+export const MANUAL_INTRO =
+  "Krótkie instrukcje do ekranów, z których korzystasz najczęściej. Przy bardziej złożonych czynnościach znajdziesz zrzut ekranu z salonu demonstracyjnego.";
+
+export const MANUAL: ReadonlyArray<ManualSection> = [
+  {
+    id: "ekran-dzis",
+    title: "Ekran „Dziś”",
+    intro: "Twój pulpit na każdy dzień pracy.",
+    steps: [
+      "Na górze widzisz „Następna wizyta” z godziną, klientem i przyciskiem „Zadzwoń”.",
+      "Niżej „Wizyty dziś”: godzina, klient, usługa, pracownik, status i cena. „Otwórz kalendarz” przenosi do pełnego grafiku.",
+      "Jeśli wysyłasz SMS-y z telefonu salonu, tu pojawi się karta „SMS do wysłania”.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/dzis.jpg",
+        alt: "Ekran „Dziś”: karta „Następna wizyta” z przyciskiem „Zadzwoń” i lista „Wizyty dziś” z godziną, usługą, pracownikiem, statusem i ceną",
+        caption: "Ekran „Dziś” z najbliższą wizytą i listą wizyt na cały dzień.",
+      },
+    ],
+    link: { label: "Otwórz „Dziś”", href: "/dashboard" },
+  },
+  {
+    id: "kalendarz",
+    title: "Kalendarz",
+    intro: "Grafik całego zespołu: każda osoba ma swoją kolumnę z godzinami pracy.",
+    steps: [
+      "Przełączaj „Dzień” i „Tydzień”, strzałkami zmieniaj okres, „Dzisiaj” wraca do bieżącego dnia.",
+      "Lista „Wszyscy pracownicy” pozwala pokazać grafik jednej osoby.",
+      "Przyciskiem obok listy pracowników przełączasz kolory wizyt: według statusu albo według pracownika. Legenda nad grafikiem tłumaczy kolory.",
+      "Szare, zakreskowane pola to czas poza godzinami pracy.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/kalendarz.jpg",
+        alt: "Kalendarz w widoku dnia: przyciski „Nowa wizyta” i „Zablokuj czas”, przełącznik „Dzień” i „Tydzień”, legenda statusów i kolumny czterech pracowników z wizytami",
+        caption: "Widok dnia z kolumną dla każdej osoby z zespołu.",
+      },
+    ],
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "nowa-wizyta",
+    title: "Nowa wizyta",
+    intro: "Wizytę umówioną przez telefon lub na miejscu zapiszesz w kilka sekund.",
+    steps: [
+      "W kalendarzu kliknij „Nowa wizyta” albo wolne pole w grafiku.",
+      "Wyszukaj klienta po imieniu, nazwisku, telefonie lub e-mailu i wybierz go z listy „Wybierz klienta (opcjonalnie)”.",
+      "Wybierz usługę z listy „Wybierz usługę (opcjonalnie)”, potem „Pracownik *” i „Data i godzina *”.",
+      "W „Notatki” wpisz uwagi i kliknij „Utwórz wizytę”.",
+    ],
+    tips: [
+      "Jeśli osoba ma wtedy wolne albo termin wypada poza jej godzinami, zobaczysz ostrzeżenie. Wizytę i tak możesz zapisać.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/nowa-wizyta.jpg",
+        alt: "Okno „Nowa wizyta”: wyszukiwarka klienta, listy wyboru usługi i pracownika, pola daty i godziny, notatki oraz przycisk „Utwórz wizytę”",
+        caption: "Okno „Nowa wizyta”. Pola z gwiazdką są wymagane.",
+      },
+    ],
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "blokada-czasu",
+    title: "Blokada czasu",
+    intro: "Zablokuj przerwę, urlop albo sprawy osobiste, żeby nikt nie zarezerwował tego czasu.",
+    steps: [
+      "W kalendarzu kliknij „Zablokuj czas”.",
+      "Wybierz „Pracownik *” i „Typ blokady *”: Przerwa, Urlop, Osobiste, Święto albo Inne.",
+      "Ustaw datę oraz godziny „Od” i „Do”. W „Powód (opcjonalnie)” możesz dopisać np. szkolenie.",
+      "Kliknij „Zablokuj”.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/zablokuj-czas.jpg",
+        alt: "Okno „Zablokuj czas”: wybór pracownika, typ blokady „Przerwa”, data, godziny od i do, pole powodu i przycisk „Zablokuj”",
+        caption: "Okno „Zablokuj czas”.",
+      },
+    ],
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "okienko-wizyty",
+    title: "Okienko wizyty: zakończenie i nieobecność",
+    intro: "Kliknij wizytę w kalendarzu, a w rogu ekranu pojawi się okienko z klientem, statusem i przyciskami.",
+    steps: [
+      "„Zakończ wizytę” otwiera rozliczenie: „Kwota zapłacona przez klienta (zł)”, „Metoda płatności” (Gotówka, Karta, BLIK), notatki z zabiegu i „Prowizja pracownika”.",
+      "Po zakończeniu aplikacja zapyta „Umów następną wizytę?” — wybierz „Umów następną wizytę” albo „Nie teraz”.",
+      "„Nie przyszedł” oznacza nieobecność klienta. Pomyłkę cofniesz w szczegółach wizyty.",
+      "„Szczegóły wizyty” otwiera pełną kartę wizyty z notatkami i przyciskiem „Odwołaj wizytę”.",
+    ],
+    tips: [
+      "Kwota z zakończenia wizyty trafia tylko do raportów w MyHelper. To nie jest paragon — paragon wystawiasz jak zwykle w kasie fiskalnej.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/wizyta-okno.jpg",
+        alt: "Kalendarz z otwartym okienkiem wizyty: nazwa usługi, klient, status „Potwierdzona”, przyciski „Nie przyszedł” i „Zakończ wizytę” oraz link „Szczegóły wizyty”",
+        caption: "Okienko wizyty po kliknięciu kafelka w kalendarzu.",
+      },
+    ],
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "przeciaganie",
+    title: "Zmiana terminu przez przeciągnięcie",
+    intro: "Przełożenie wizyty nie wymaga kasowania i wpisywania jej od nowa.",
+    steps: [
+      "Złap kafelek wizyty i przeciągnij go na nową godzinę, dzień albo do kolumny innej osoby.",
+      "W oknie „Potwierdź zmianę terminu” sprawdź obecny i nowy termin.",
+      "Zaznacz „Powiadom klienta o zmianie terminu”, jeśli klient ma dostać informację.",
+      "Kliknij „Potwierdź zmianę”.",
+    ],
+    tips: ["Zakończonej wizyty nie przeniesiesz — możesz w niej zmienić tylko notatki."],
+    link: { label: "Otwórz kalendarz", href: "/dashboard/calendar" },
+  },
+  {
+    id: "link-do-rezerwacji",
+    title: "Link do rezerwacji i kod QR",
+    intro: "Adres, pod którym klienci rezerwują wizyty w Twoim salonie.",
+    steps: [
+      "Przejdź do „Ustawienia” → „Link do rezerwacji”.",
+      "„Kopiuj” zapisuje link do schowka — wklej go w wiadomości, na Instagramie lub Facebooku.",
+      "„Pobierz kod QR” zapisuje obrazek do posta, a „Pobierz SVG (do drukarni)” plik do wydruku plakatu lub wizytówki.",
+      "W „Końcówka adresu” możesz zmienić koniec linku, np. na nazwę salonu, i kliknąć „Zapisz adres”.",
+      "Niżej na tej samej stronie jest instrukcja dodania przycisku „Zarezerwuj” na Instagramie i Facebooku.",
+    ],
+    tips: [
+      "Po zmianie adresu stary link i stary kod QR nadal prowadzą do Twojego salonu. Adres możesz zmienić najwyżej 5 razy.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/ustawienia-link-rezerwacji.jpg",
+        alt: "Strona „Link do rezerwacji”: link salonu z przyciskiem „Kopiuj”, kod QR z przyciskami „Pobierz kod QR” i „Pobierz SVG (do drukarni)” oraz pole „Końcówka adresu”",
+        caption: "Twój link, kod QR i zmiana końcówki adresu.",
+      },
+    ],
+    link: { label: "Otwórz link do rezerwacji", href: "/dashboard/settings/booking-link" },
+  },
+  {
+    id: "ustawienia-sms",
+    title: "Ustawienia SMS",
+    intro: "Wybierz, czy i jak klienci dostają SMS-y o wizytach.",
+    steps: [
+      "Przejdź do „Ustawienia” → „Powiadomienia” i znajdź „SMS do klientów”.",
+      "„Wyłączone” — aplikacja nie przygotowuje ani nie wysyła SMS-ów.",
+      "„Z telefonu salonu” — aplikacja przygotuje treść, a Ty wyślesz ją ze swojego telefonu. Klient widzi Twój numer i może odpisać lub zadzwonić.",
+      "Kliknij „Zapisz ustawienia”.",
+      "Codziennie na ekranie „Dziś” sprawdź kartę „SMS do wysłania”: przy wizycie kliknij „Otwórz SMS” (albo „Kopiuj treść”), wyślij wiadomość i oznacz „Wysłane”.",
+    ],
+    tips: [
+      "Trzecia opcja, „Automatycznie przez MyHelper”, jest dostępna dla wybranych salonów.",
+      "Po 21:00 aplikacja podpowie, że SMS-y najlepiej wysłać po 8:00.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/ustawienia-powiadomienia.jpg",
+        alt: "Strona „Ustawienia powiadomień”: sekcja „Kanały powiadomień” z przełącznikami i wybór trybu „SMS do klientów” z zaznaczoną opcją „Z telefonu salonu”",
+        caption: "Wybór trybu SMS w ustawieniach powiadomień.",
+      },
+    ],
+    link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
+  },
+  {
+    id: "moduly",
+    title: "Moduły",
+    intro: "Włącz tylko te funkcje, których używasz — menu będzie krótsze i prostsze.",
+    steps: [
+      "Przejdź do „Ustawienia” → „Moduły”.",
+      "Przełącz moduły, których potrzebujesz: „Magazyn”, „Rabaty i kody rabatowe”, „Lista oczekujących”, „Raporty zaawansowane”, „Powiadomienia push”.",
+      "Kliknij „Zapisz ustawienia”. Nowe pozycje pojawią się w menu „Więcej”.",
+    ],
+    tips: ["Wyłączenie modułu ukrywa go z menu. Możesz go włączyć ponownie w każdej chwili."],
+    screenshots: [
+      {
+        src: "/pomoc/ustawienia-moduly.jpg",
+        alt: "Strona „Moduły”: lista modułów z przełącznikami, m.in. „Magazyn”, „Rabaty i kody rabatowe”, „Lista oczekujących”, „Raporty zaawansowane” i „Powiadomienia push”",
+        caption: "Moduły włączasz i wyłączasz przełącznikami.",
+      },
+    ],
+    link: { label: "Otwórz moduły", href: "/dashboard/settings/modules" },
+  },
+  {
+    id: "grafik-pracownika",
+    title: "Grafik pracownika i urlopy",
+    intro: "Godziny pracy decydują o tym, jakie terminy klienci zobaczą w rezerwacji online.",
+    steps: [
+      "Przejdź do „Ustawienia” → „Pracownicy” i przy osobie kliknij „Harmonogram”.",
+      "W „Godziny pracy” przy każdym dniu wybierz „Pracujący” albo „Dzień wolny” i ustaw godziny.",
+      "Kliknij „Zapisz harmonogram”.",
+      "Urlop dodasz w „Urlopy i dni wolne” → „Dodaj urlop”: daty, typ i powód, potem „Potwierdź”.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/pracownik-grafik.jpg",
+        alt: "Harmonogram pracownika: sekcja „Godziny pracy” z dniami tygodnia oznaczonymi „Pracujący” i godzinami od 9:00 do 17:00",
+        caption: "Godziny pracy ustawiasz osobno dla każdego dnia tygodnia.",
+      },
+    ],
+    link: { label: "Otwórz pracowników", href: "/dashboard/employees" },
+  },
+  {
+    id: "karta-klienta",
+    title: "Karta klienta",
+    intro: "Wszystko o kliencie w jednym miejscu: kontakt, nieobecności, historia wizyt i zdrowie.",
+    steps: [
+      "Przejdź do „Klienci” i kliknij osobę na liście.",
+      "W zakładce „Profil” poprawisz dane kontaktowe — zmiany zapisuje „Zapisz zmiany”. Licznik „Nie przyszedł” pokazuje liczbę nieobecności.",
+      "W „Zdrowie i preferencje” alergie wpiszesz dopiero po zaznaczeniu „Klient wyraził wyraźną zgodę na zapis informacji o zdrowiu”.",
+      "W „Historia wizyt” przy każdej wizycie jest „Karta zabiegu”: receptura, zastosowane techniki i notatki.",
+      "„Zablokuj rezerwację online” wyłącza temu klientowi samodzielne rezerwacje — zobaczy prośbę o telefon do salonu.",
+    ],
+    tips: ["Zgodę na zapis informacji o zdrowiu można cofnąć — alergie zostaną wtedy usunięte."],
+    screenshots: [
+      {
+        src: "/pomoc/klient-karta.jpg",
+        alt: "Karta klienta: licznik „Nie przyszedł”, przyciski „Usuń klienta”, „Zapisz zmiany” i „Zablokuj rezerwację online”, zakładki „Profil” i „Historia wizyt” oraz dane kontaktowe",
+        caption: "Karta klienta z zakładkami „Profil” i „Historia wizyt”.",
+      },
+    ],
+    link: { label: "Otwórz klientów", href: "/dashboard/clients" },
+  },
+  {
+    id: "usluga-szczegoly",
+    title: "Usługa ze szczegółami",
+    intro: "Tu ustawisz warianty, osoby wykonujące usługę i ich ceny.",
+    steps: [
+      "Przejdź do „Ustawienia” → „Usługi” i kliknij usługę.",
+      "W „Warianty usługi” kliknij „Dodaj wariant”, np. „Długie włosy”, i ustaw różnicę ceny oraz czasu.",
+      "W „Przypisani pracownicy” zaznacz osoby, które wykonują usługę. Tylko one będą dostępne przy rezerwacji.",
+      "W „Ceny indywidualne pracowników” kliknij „Ustaw cenę”, jeśli ktoś ma inną cenę niż bazowa.",
+    ],
+    tips: [
+      "Jeśli usługi nikt nie wykonuje, zobaczysz ostrzeżenie i przycisk „Przypisz pracownika”. Bez tego klienci nie zarezerwują tej usługi.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/usluga-szczegoly.jpg",
+        alt: "Szczegóły usługi „Strzyżenie damskie”: cena bazowa i czas, sekcja „Warianty usługi” z przyciskiem „Dodaj wariant” i lista „Przypisani pracownicy” z zaznaczonymi osobami",
+        caption: "Warianty i przypisani pracownicy w szczegółach usługi.",
+      },
+    ],
+    link: { label: "Otwórz usługi", href: "/dashboard/services" },
+  },
+  {
+    id: "raporty",
+    title: "Wyniki i raporty",
+    intro: "Sprawdź, jak idzie salonowi, bez liczenia w arkuszu.",
+    steps: [
+      "Kliknij „Wyniki” w menu. Masz tam trzy kafelki: „Raporty”, „Płatności” i „Rozliczenia”.",
+      "W „Raporty” wybierz raport, np. „Przychody” albo „Popularność usług”, i ustaw zakres dat.",
+      "„Skąd przyszły rezerwacje” pokazuje, z którego linku przyszli klienci, np. z Instagrama czy z plakatu.",
+      "W „Rozliczenia” ustawisz domyślne stawki prowizji pracowników.",
+    ],
+    tips: ["Pozostałe raporty pojawią się po włączeniu modułu „Raporty zaawansowane”."],
+    screenshots: [
+      {
+        src: "/pomoc/wyniki.jpg",
+        alt: "Strona „Wyniki” z trzema kafelkami: „Raporty”, „Płatności” i „Rozliczenia”",
+        caption: "Strona „Wyniki”.",
+      },
+      {
+        src: "/pomoc/raporty.jpg",
+        alt: "Lista raportów pogrupowana na „Finansowe”, „Pracownicy” i „Marketing”, m.in. „Przychody”, „Popularność pracowników” i „Skąd przyszły rezerwacje”",
+        caption: "Lista raportów (z włączonym modułem „Raporty zaawansowane”).",
+      },
+    ],
+    link: { label: "Otwórz wyniki", href: "/dashboard/results" },
+  },
+  {
+    id: "magazyn",
+    title: "Magazyn",
+    intro: "Stany produktów i ostrzeżenia, gdy czegoś zaczyna brakować. Moduł włączasz w „Ustawienia” → „Moduły”.",
+    steps: [
+      "Przejdź do Więcej → „Magazyn” i kliknij „Dodaj produkt”. Uzupełnij dane produktu, w tym obecny i minimalny stan.",
+      "Gdy stan spadnie poniżej minimum, na górze pojawi się „Niski stan magazynowy” z listą produktów.",
+      "W szczegółach usługi, w części „Powiązane produkty”, wskaż produkty używane przy zabiegu — po zakończeniu wizyty zejdą ze stanu.",
+      "Dodatkowe materiały zużyte na konkretnej wizycie wpiszesz w jej szczegółach, w części „Użyte materiały”.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/magazyn.jpg",
+        alt: "Strona „Magazyn produktów”: przycisk „Dodaj produkt”, ostrzeżenie „Niski stan magazynowy”, liczniki produktów i tabela ze stanem, minimalnym stanem i ceną",
+        caption: "Magazyn z ostrzeżeniem o niskim stanie.",
+      },
+    ],
+    link: { label: "Otwórz magazyn", href: "/dashboard/products" },
+  },
+  {
+    id: "lista-oczekujacych",
+    title: "Lista oczekujących",
+    intro: "Zapisz osoby, które czekają na wolny termin. Moduł włączasz w „Ustawienia” → „Moduły”.",
+    steps: [
+      "Przejdź do Więcej → „Lista oczekujących” i kliknij „Dodaj do listy”.",
+      "Wybierz klienta, usługę, preferowanego pracownika i datę.",
+      "Zaznacz „Klient sam poprosił o zapis na listę oczekujących i o wiadomość o zwolnionym terminie.” i zapisz.",
+      "Listę filtrujesz po statusie. Wpis usuniesz, gdy klient znajdzie termin.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/lista-oczekujacych.jpg",
+        alt: "Pusta strona „Lista oczekujących” z filtrem statusu i przyciskiem „Dodaj do listy”",
+        caption: "Lista oczekujących z przyciskiem „Dodaj do listy”.",
+      },
+    ],
+    link: { label: "Otwórz listę oczekujących", href: "/dashboard/waiting-list" },
+  },
+  {
+    id: "asystent-ai",
+    title: "Asystent AI",
+    intro: "Pytaj o wyniki salonu zwykłymi słowami.",
+    steps: [
+      "Kliknij „Asystent AI” w menu.",
+      "„Otwórz asystenta” uruchamia rozmowę — zapytaj np. o najsłabszy dzień tygodnia albo najpopularniejsze usługi.",
+      "„Analizuj trendy” porównuje miesiące i tygodnie.",
+      "„Zobacz zużycie” pokazuje, ile z miesięcznego limitu AI już wykorzystano. Limit odnawia się 1. dnia miesiąca.",
+    ],
+    tips: ["Część funkcji AI zależy od planu salonu."],
+    screenshots: [
+      {
+        src: "/pomoc/asystent-ai.jpg",
+        alt: "Strona „Asystent AI” z kafelkami „Asystent biznesowy”, „Analiza trendów”, „Rekomendacje AI” oraz „Zużycie i koszty AI”",
+        caption: "Strona „Asystent AI”.",
+      },
+    ],
+    link: { label: "Otwórz asystenta AI", href: "/dashboard/ai-assistant" },
+  },
+];
+
+export const FAQ: ReadonlyArray<FaqItem> = [
+  {
+    question: "Dlaczego klienci nie widzą wolnych terminów w rezerwacji online?",
+    answer:
+      "Najczęściej brakuje jednego z trzech ustawień: grafiku pracownika („Harmonogram”), przypisania osoby do usługi („Przypisani pracownicy” w szczegółach usługi) albo danych salonu (adres i telefon). Sprawdź też, czy ten czas nie jest zablokowany w kalendarzu.",
+  },
+  {
+    question: "Czy klient musi zakładać konto, żeby zarezerwować wizytę?",
+    answer:
+      "Nie. Klient otwiera link albo skanuje kod QR, wybiera usługę i termin, i rezerwuje bez zakładania konta.",
+  },
+  {
+    question: "Czy mogę zmienić link do rezerwacji, gdy wydrukowałem już kod QR?",
+    answer:
+      "Tak. Po zmianie końcówki adresu stary link i stary kod QR dalej prowadzą do Twojego salonu. Adres możesz zmienić najwyżej 5 razy.",
+  },
+  {
+    question: "Czy kwota wpisana przy zakończeniu wizyty to paragon?",
+    answer:
+      "Nie. Kwota trafia tylko do raportów w MyHelper. Paragon wystawiasz jak zwykle w kasie fiskalnej.",
+  },
+  {
+    question: "Dlaczego SMS-y wysyłane automatycznie przez MyHelper są bez polskich liter?",
+    answer:
+      "Jedna polska litera skraca SMS ze 160 do 70 znaków, więc ta sama wiadomość byłaby 2–3 razy droższa. SMS-y wysyłane z telefonu salonu mają polskie litery, bo rozlicza je Twój operator.",
+  },
+  {
+    question: "Czy SMS-y mogą wychodzić automatycznie, bez mojego klikania?",
+    answer:
+      "Opcja „Automatycznie przez MyHelper” jest dostępna dla wybranych salonów. Pozostałe salony mogą wysyłać przygotowane przypomnienia z telefonu salonu.",
+  },
+  {
+    question: "Nie widzę w menu magazynu, promocji ani listy oczekujących. Co zrobić?",
+    answer:
+      "Te funkcje są domyślnie ukryte. Włącz je w „Ustawienia” → „Moduły” i kliknij „Zapisz ustawienia” — pojawią się w menu „Więcej”.",
+  },
+  {
+    question: "Co widzi pracownik, który loguje się do panelu?",
+    answer:
+      "Pracownik widzi ekran „Dziś”, kalendarz i galerię. Recepcja dodatkowo klientów i ręczną rezerwację. Ustawienia salonu i wyniki są tylko dla właściciela.",
+  },
+];
