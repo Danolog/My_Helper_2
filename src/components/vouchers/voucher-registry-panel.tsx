@@ -15,7 +15,7 @@ import {
   type VoucherRegistryFilter,
   type VoucherRegistryState,
 } from "@/lib/vouchers/registry";
-import { voucherExportFilename } from "@/lib/vouchers/registry-export";
+import { voucherExportFilename, type VoucherSaleChannel, type VoucherSeller } from "@/lib/vouchers/registry-export";
 import { VoucherDetails } from "./voucher-details";
 
 /**
@@ -42,11 +42,43 @@ export interface VoucherRegistryView {
   balanceMismatch: boolean;
   buyerName: string;
   buyerEmail: string;
+  /** W `buyerEmail` jest e-mail salonu (sprzedaż w salonie bez adresu kupującego): panel go nie pokazuje. */
+  buyerEmailIsSalon: boolean;
+  saleChannel: VoucherSaleChannel;
+  /** Osoba sprzedająca (tylko sprzedaż w salonie). Id konta nie trafia do widoku. */
+  seller: VoucherSeller | null;
   recipientName: string | null;
   orderedAt: string;
   paymentMarkedAt: string | null;
   validUntil: string | null;
   lastRedeemedAt: string | null;
+}
+
+export const VOUCHER_SALE_CHANNEL_BADGES: Readonly<Record<VoucherSaleChannel, string>> = {
+  online: "Zamówienie online",
+  in_salon: "Sprzedany w salonie",
+};
+
+/** Napis zapisywany jako osoba kupująca przy sprzedaży w salonie bez danych (`VOUCHER_IN_SALON_BUYER_NAME`). */
+const IN_SALON_BUYER_NAME = "Sprzedaż w salonie";
+
+/** Osoba sprzedająca do panelu: nazwa z karty, konto właściciela albo konto bez karty (bez id konta). */
+export function voucherSellerText(seller: VoucherSeller | null): string {
+  if (seller === null) return "";
+  if (seller.name) return seller.isOwner ? `${seller.name} (konto właściciela)` : seller.name;
+  if (seller.isOwner) return "konto właściciela";
+  return "konto usunięte albo bez karty w zespole";
+}
+
+/**
+ * Osoba kupująca do panelu. Przy e-mailu salonu w bonie (sprzedaż w salonie bez adresu) adres
+ * nie jest pokazywany: to nie jest dana osoby kupującej. Bez imienia zostaje „Sprzedaż w salonie”.
+ */
+export function voucherBuyerText(v: Pick<VoucherRegistryView, "buyerName" | "buyerEmail" | "buyerEmailIsSalon">): string {
+  if (v.buyerEmailIsSalon) {
+    return v.buyerName.trim() === IN_SALON_BUYER_NAME || !v.buyerName.trim() ? IN_SALON_BUYER_NAME : `Osoba kupująca: ${v.buyerName}`;
+  }
+  return `Osoba kupująca: ${v.buyerName} (${v.buyerEmail})`;
 }
 
 const FILTER_LABELS: Readonly<Record<VoucherRegistryFilter, string>> = {
@@ -182,6 +214,9 @@ export function VoucherRegistryPanel() {
                     {v.title} <span className="font-mono text-xs text-muted-foreground">{v.reference}</span>
                   </span>
                   <div className="flex items-center gap-2">
+                    <Badge variant="outline" data-testid={`voucher-registry-channel-${v.id}`}>
+                      {VOUCHER_SALE_CHANNEL_BADGES[v.saleChannel]}
+                    </Badge>
                     {v.balanceMismatch ? <Badge variant="destructive">Saldo do sprawdzenia</Badge> : null}
                     <Badge variant={v.state === "active" || v.state === "partially_used" ? "default" : "secondary"}>
                       {VOUCHER_REGISTRY_STATE_LABELS[v.state]}
@@ -193,8 +228,12 @@ export function VoucherRegistryPanel() {
                   {v.validUntil ? `, ważny do ${DATE_PL.format(new Date(v.validUntil))}` : ""}
                 </p>
                 <p className="text-muted-foreground">
-                  Osoba kupująca: {v.buyerName} ({v.buyerEmail}){v.recipientName ? `, dla: ${v.recipientName}` : ""}
+                  {voucherBuyerText(v)}
+                  {v.recipientName ? `, dla: ${v.recipientName}` : ""}
                 </p>
+                {v.seller ? (
+                  <p className="text-muted-foreground">Osoba sprzedająca: {voucherSellerText(v.seller)}</p>
+                ) : null}
                 <Button
                   size="sm"
                   variant="ghost"

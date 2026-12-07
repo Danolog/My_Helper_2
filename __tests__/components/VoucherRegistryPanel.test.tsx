@@ -7,7 +7,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { voucherEventDetail } from "@/components/vouchers/voucher-details";
-import { VoucherRegistryPanel, type VoucherRegistryView } from "@/components/vouchers/voucher-registry-panel";
+import {
+  VoucherRegistryPanel,
+  voucherBuyerText,
+  voucherSellerText,
+  type VoucherRegistryView,
+} from "@/components/vouchers/voucher-registry-panel";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
@@ -31,6 +36,9 @@ const view = (over: Partial<VoucherRegistryView> = {}): VoucherRegistryView => (
   balanceMismatch: false,
   buyerName: "Anna",
   buyerEmail: "anna@example.invalid",
+  buyerEmailIsSalon: false,
+  saleChannel: "online",
+  seller: null,
   recipientName: "Ola",
   orderedAt: "2026-12-07T09:00:00.000Z",
   paymentMarkedAt: "2026-12-07T10:00:00.000Z",
@@ -163,12 +171,103 @@ describe("VoucherRegistryPanel", () => {
     expect(screen.queryByTestId(`voucher-details-${ID}`)).toBeNull();
   });
 
+  it("zamówienie online: oznaczenie kanału, e-mail osoby kupującej widoczny, bez osoby sprzedającej", async () => {
+    mockFetch([view()]);
+    render(<VoucherRegistryPanel />);
+    const row = await screen.findByTestId(`voucher-registry-row-${ID}`);
+    expect(screen.getByTestId(`voucher-registry-channel-${ID}`)).toHaveTextContent("Zamówienie online");
+    expect(norm(row.textContent)).toContain("anna@example.invalid");
+    expect(norm(row.textContent)).not.toContain("Osoba sprzedająca");
+  });
+
+  it("sprzedaż w salonie bez danych: bez e-maila salonu, samo „Sprzedaż w salonie”; osoba sprzedająca bez id konta", async () => {
+    const SELLER_ID = "user-deleted-123456";
+    mockFetch([
+      view({
+        saleChannel: "in_salon",
+        buyerName: "Sprzedaż w salonie",
+        buyerEmail: "salon@example.invalid",
+        buyerEmailIsSalon: true,
+        recipientName: null,
+        seller: { userId: SELLER_ID, name: null, isOwner: false },
+      }),
+    ]);
+    render(<VoucherRegistryPanel />);
+    const row = await screen.findByTestId(`voucher-registry-row-${ID}`);
+    const text = norm(row.textContent);
+    expect(screen.getByTestId(`voucher-registry-channel-${ID}`)).toHaveTextContent("Sprzedany w salonie");
+    expect(text).not.toContain("salon@example.invalid");
+    expect(text).not.toContain("Osoba kupująca");
+    expect(text).toContain("Sprzedaż w salonie");
+    expect(text).toContain("Osoba sprzedająca: konto usunięte albo bez karty w zespole");
+    expect(text).not.toContain(SELLER_ID);
+  });
+
+  it("sprzedaż w salonie z imieniem: imię bez e-maila salonu; szczegóły: źródło i osoba sprzedająca", async () => {
+    const f = mockFetch();
+    const inSalon = view({
+      saleChannel: "in_salon",
+      buyerName: "Jan",
+      buyerEmail: "salon@example.invalid",
+      buyerEmailIsSalon: true,
+      seller: { userId: "user-owner", name: null, isOwner: true },
+    });
+    f.mockImplementation(async (url: string) =>
+      url === `/api/vouchers/${ID}`
+        ? jsonResponse(200, { success: true, data: { ...DETAILS, voucher: inSalon } })
+        : jsonResponse(200, { success: true, data: { items: [inSalon], truncated: false } })
+    );
+    render(<VoucherRegistryPanel />);
+    const row = await screen.findByTestId(`voucher-registry-row-${ID}`);
+    expect(norm(row.textContent)).toContain("Osoba kupująca: Jan, dla: Ola");
+    expect(norm(row.textContent)).not.toContain("salon@example.invalid");
+    expect(norm(row.textContent)).toContain("Osoba sprzedająca: konto właściciela");
+    fireEvent.click(screen.getByRole("button", { name: "Szczegóły i historia" }));
+    const panel = norm((await screen.findByTestId(`voucher-details-${ID}`)).textContent);
+    expect(panel).toContain("Źródło: Sprzedany w salonie");
+    expect(panel).toContain("Osoba sprzedająca: konto właściciela");
+    expect(panel).not.toContain("salon@example.invalid");
+    expect(panel).not.toContain("user-owner");
+  });
+
+  it("szczegóły zamówienia online: źródło bez osoby sprzedającej", async () => {
+    mockFetch();
+    render(<VoucherRegistryPanel />);
+    await screen.findByTestId(`voucher-registry-row-${ID}`);
+    fireEvent.click(screen.getByRole("button", { name: "Szczegóły i historia" }));
+    const panel = norm((await screen.findByTestId(`voucher-details-${ID}`)).textContent);
+    expect(panel).toContain("Źródło: Zamówienie online");
+    expect(panel).not.toContain("Osoba sprzedająca");
+  });
+
   it("szczegóły: błąd pobrania", async () => {
     mockFetch([view({ id: ID2 })]);
     render(<VoucherRegistryPanel />);
     await screen.findByTestId(`voucher-registry-row-${ID2}`);
     fireEvent.click(screen.getByRole("button", { name: "Szczegóły i historia" }));
     expect(await screen.findByText("Nie udało się pobrać szczegółów bonu.")).toBeInTheDocument();
+  });
+});
+
+describe("voucherSellerText i voucherBuyerText", () => {
+  it("osoba sprzedająca: nazwa z karty, konto właściciela, konto bez karty; nigdy id konta", () => {
+    expect(voucherSellerText(null)).toBe("");
+    expect(voucherSellerText({ userId: "u-1", name: "Ewa Nowak", isOwner: false })).toBe("Ewa Nowak");
+    expect(voucherSellerText({ userId: "u-2", name: "Ewa Nowak", isOwner: true })).toBe("Ewa Nowak (konto właściciela)");
+    expect(voucherSellerText({ userId: "u-3", name: null, isOwner: true })).toBe("konto właściciela");
+    const unknown = voucherSellerText({ userId: "u-4-secret", name: null, isOwner: false });
+    expect(unknown).toBe("konto usunięte albo bez karty w zespole");
+    expect(unknown).not.toContain("u-4-secret");
+  });
+
+  it("osoba kupująca: e-mail online widoczny, e-mail salonu ukryty", () => {
+    expect(voucherBuyerText({ buyerName: "Anna", buyerEmail: "a@example.invalid", buyerEmailIsSalon: false })).toBe(
+      "Osoba kupująca: Anna (a@example.invalid)"
+    );
+    expect(voucherBuyerText({ buyerName: "Sprzedaż w salonie", buyerEmail: "s@example.invalid", buyerEmailIsSalon: true })).toBe(
+      "Sprzedaż w salonie"
+    );
+    expect(voucherBuyerText({ buyerName: "Jan", buyerEmail: "s@example.invalid", buyerEmailIsSalon: true })).toBe("Osoba kupująca: Jan");
   });
 });
 
