@@ -64,6 +64,9 @@ const NOTIFICATIONS_EXPORTS = [
   "findDueAppointmentReminders",
   "findDuePushReminders",
   "findDueSmsReminders",
+  // Crony push 1h / 24h i SMS 1h: salony z wizytami do przypomnienia (same id), przed
+  // odsianiem salonów bez modułu push albo tylko do odczytu.
+  "findSalonsWithDueReminders",
   "getPendingCronReminders",
   "getPushSubscriptionsForUser",
   "getUserIdsWithPushSubscriptions",

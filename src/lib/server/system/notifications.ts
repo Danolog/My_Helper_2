@@ -160,12 +160,39 @@ export type PushReminderCandidate = {
   serviceName: string | null;
 };
 
-/** Wizyty w oknie bez wysłanego przypomnienia push danego rodzaju, najwyżej `limit`. */
+/**
+ * Salony z wizytami w oknie bez wysłanego przypomnienia danego rodzaju (same id, bez limitu).
+ *
+ * Pierwszy krok crona: trasa odsiewa salony, z których nic nie wyjdzie (moduł push wyłączony,
+ * salon tylko do odczytu — `salon-delivery-gate.ts`), i dopiero dla pozostałych wybiera wizyty
+ * z limitem przebiegu. Wizyt pominiętego salonu cron nie oznacza, więc gdyby limit obejmował
+ * wszystkie salony, zajmowałyby go w każdym przebiegu i salony z wysyłką nie dostawałyby
+ * przypomnień (ten sam układ co wygasanie bonów).
+ */
+export async function findSalonsWithDueReminders(kind: CronReminderKind, window: ReminderWindow): Promise<string[]> {
+  const rows = await dbSystem
+    .selectDistinct({ salonId: appointments.salonId })
+    .from(appointments)
+    .where(dueCondition(kind, window));
+  return rows.map((row) => row.salonId);
+}
+
+/** Warunek wyboru zawężony do salonów z listy (lista niepusta). */
+function dueInSalons(kind: CronReminderKind, window: ReminderWindow, salonIds: readonly string[]) {
+  return and(dueCondition(kind, window), inArray(appointments.salonId, [...salonIds]));
+}
+
+/**
+ * Wizyty podanych salonów w oknie bez wysłanego przypomnienia push danego rodzaju, najwyżej
+ * `limit`. Pusta lista salonów → pusta lista bez zapytania (nigdy „wszystkie salony”).
+ */
 export async function findDuePushReminders(
   kind: "push1h" | "push24h",
   window: ReminderWindow,
+  salonIds: readonly string[],
   limit: number
 ): Promise<PushReminderCandidate[]> {
+  if (salonIds.length === 0) return [];
   const rows = await dbSystem
     .select({
       appointmentId: appointments.id,
@@ -185,9 +212,9 @@ export async function findDuePushReminders(
     .innerJoin(employees, and(eq(appointments.employeeId, employees.id), eq(employees.salonId, appointments.salonId)))
     .innerJoin(salons, eq(appointments.salonId, salons.id))
     .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.salonId, appointments.salonId)))
-    .where(dueCondition(kind, window))
+    .where(dueInSalons(kind, window, salonIds))
     .limit(limit);
-  await warnSkippedOutsideSalon(kind, dueCondition(kind, window), clientOrEmployeeOutsideSalon());
+  await warnSkippedOutsideSalon(kind, dueInSalons(kind, window, salonIds), clientOrEmployeeOutsideSalon());
   return rows;
 }
 
@@ -206,8 +233,16 @@ export type SmsReminderCandidate = {
   serviceName: string | null;
 };
 
-/** Wizyty w oknie bez wysłanego przypomnienia SMS 1h, najwyżej `limit`. */
-export async function findDueSmsReminders(window: ReminderWindow, limit: number): Promise<SmsReminderCandidate[]> {
+/**
+ * Wizyty podanych salonów w oknie bez wysłanego przypomnienia SMS 1h, najwyżej `limit`.
+ * Pusta lista salonów → pusta lista bez zapytania (nigdy „wszystkie salony”).
+ */
+export async function findDueSmsReminders(
+  window: ReminderWindow,
+  salonIds: readonly string[],
+  limit: number
+): Promise<SmsReminderCandidate[]> {
+  if (salonIds.length === 0) return [];
   const rows = await dbSystem
     .select({
       appointmentId: appointments.id,
@@ -227,9 +262,9 @@ export async function findDueSmsReminders(window: ReminderWindow, limit: number)
     .innerJoin(employees, and(eq(appointments.employeeId, employees.id), eq(employees.salonId, appointments.salonId)))
     .innerJoin(salons, eq(appointments.salonId, salons.id))
     .leftJoin(services, and(eq(appointments.serviceId, services.id), eq(services.salonId, appointments.salonId)))
-    .where(dueCondition("sms1h", window))
+    .where(dueInSalons("sms1h", window, salonIds))
     .limit(limit);
-  await warnSkippedOutsideSalon("sms1h", dueCondition("sms1h", window), clientOrEmployeeOutsideSalon());
+  await warnSkippedOutsideSalon("sms1h", dueInSalons("sms1h", window, salonIds), clientOrEmployeeOutsideSalon());
   return rows;
 }
 
