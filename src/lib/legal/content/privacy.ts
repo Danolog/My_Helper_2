@@ -81,12 +81,14 @@ Rezerwacja gościa bez konta **nie zakłada kartoteki klienta.** Dane gościa s�
 Bez imienia i numeru telefonu gość nie zarezerwuje wizyty. Na ten numer idzie potwierdzenie. Dane wpłaty zadatku będą tam trafiać dopiero po włączeniu zadatków (obecnie niedostępne).
 
 ### Bon podarunkowy (odpowiada salon)
-Bon sprzedaje salon i to salon odpowiada za dane z zamówienia. Link do informacji salonu o przetwarzaniu danych jest w formularzu zamówienia i w e-mailu z potwierdzeniem. Przy bonie zapisujemy:
-- imię i nazwisko oraz adres e-mail osoby kupującej;
+Bon sprzedaje salon, online albo na miejscu w salonie, i to salon odpowiada za dane z zamówienia. Przy zamówieniu online link do informacji salonu o przetwarzaniu danych jest w formularzu zamówienia i w e-mailu z potwierdzeniem. Przy bonie zapisujemy:
+- imię i nazwisko oraz adres e-mail osoby kupującej (przy sprzedaży w salonie tylko te, które podasz);
 - zamówiony bon (nazwa, wartość), czas zamówienia, stan wpłaty, datę ważności i historię zmian bonu. Kodu bonu nie przechowujemy, zapisujemy tylko jego skrót;
 - imię osoby obdarowanej i dedykację, jeśli kupujący je poda. Trafiają tylko na bon w PDF.
 
-Na adres e-mail kupującego wysyłamy potwierdzenie zamówienia z danymi do wpłaty, bon w PDF po potwierdzeniu wpłaty przez salon albo informację o wygaśnięciu zamówienia, gdy salon nie potwierdzi wpłaty w ciągu 72 godzin. Bez imienia i nazwiska oraz adresu e-mail nie złożysz zamówienia.
+Na adres e-mail kupującego wysyłamy potwierdzenie zamówienia z danymi do wpłaty, bon w PDF po potwierdzeniu wpłaty przez salon albo informację o wygaśnięciu zamówienia, gdy salon nie potwierdzi wpłaty w ciągu 72 godzin. Bez imienia i nazwiska oraz adresu e-mail nie złożysz zamówienia online.
+
+Przy sprzedaży w salonie podanie imienia i nazwiska oraz adresu e-mail jest dobrowolne. Jeśli ich nie podasz, przy bonie zapisujemy zamiast nich „Sprzedaż w salonie” i adres e-mail salonu. Jeśli podasz adres e-mail i poprosisz o wysyłkę, wyślemy na niego bon w PDF z linkiem do informacji salonu o przetwarzaniu danych, jeśli salon ją udostępnił. W przeciwnym razie salon dostaje bon w PDF do wydruku.
 
 ### Kartoteka klienta (odpowiada salon)
 - dane kontaktowe, notatki, preferencje, data urodzin, ulubiony pracownik, ustawienia zadatku;
