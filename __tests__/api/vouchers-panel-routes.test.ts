@@ -1,0 +1,327 @@
+/**
+ * API panelu bonów (PR bony 1b-ii): GET /api/vouchers, POST /api/vouchers/[id]
+ * (mark_paid / cancel / extend), GET/PUT /api/vouchers/settings.
+ *
+ * Przez prawdziwą bramkę (requireSalonStaff, requireVoucherStaff) i prawdziwe forSalon dla
+ * ustawień — krawędzie z salon-staff-harness (sesja, pule bazy), stan modułów, tryb tylko do
+ * odczytu. Funkcje serwera bonów (zapis ze zdarzeniem, wyzwalacz) mockowane: sprawdza je
+ * vouchers-server.test i vouchers-order.pg (CI). Salon zawsze z sesji; role jak zadatki BLIK
+ * (recepcja: lista i wpłata; anulowanie, przedłużenie, ustawienia: właściciel). Dane fikcyjne.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/vouchers/[id]/route";
+import { GET as LIST } from "@/app/api/vouchers/route";
+import { GET as GET_SETTINGS, PUT as PUT_SETTINGS } from "@/app/api/vouchers/settings/route";
+import { SALON_A } from "./salon-staff-harness";
+
+const h = await vi.hoisted(async () => {
+  const m = (await import("./salon-staff-harness")).createSalonStaffMocks();
+  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+  const state = { failDb: false };
+  type Tx = Parameters<Parameters<typeof m.db.transaction>[0]>[0];
+  const db = {
+    transaction: (fn: (tx: Tx) => unknown) => (state.failDb ? Promise.reject(new Error("connection refused")) : m.db.transaction(fn)),
+  };
+  return {
+    m,
+    state,
+    db,
+    logger,
+    policy: { href: "/polityka-prywatnosci" as string | null },
+    getSalonModules: vi.fn(),
+    requireWritableSalon: vi.fn(),
+    listVouchers: vi.fn(),
+    markVoucherPayment: vi.fn(),
+    cancelVoucher: vi.fn(),
+    extendVoucherValidity: vi.fn(),
+  };
+});
+
+vi.mock("next/headers", () => ({ headers: vi.fn().mockResolvedValue(new Headers()) }));
+vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: h.m.getSession } } }));
+vi.mock("@/lib/db", () => ({ db: h.db }));
+vi.mock("@/lib/server/system/db-system", () => ({ dbSystem: h.m.dbSystem }));
+vi.mock("@/lib/temporary-access", () => ({ hasTemporaryAccess: h.m.hasTemporaryAccess }));
+vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+vi.mock("@/lib/server/modules", () => ({ getSalonModules: h.getSalonModules }));
+vi.mock("@/lib/salon-write-access", () => ({ requireWritableSalon: h.requireWritableSalon }));
+vi.mock("@/lib/server/vouchers", () => ({
+  listVouchers: h.listVouchers,
+  markVoucherPayment: h.markVoucherPayment,
+  cancelVoucher: h.cancelVoucher,
+  extendVoucherValidity: h.extendVoucherValidity,
+}));
+vi.mock("@/lib/blik-consent", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/blik-consent")>();
+  return {
+    ...actual,
+    get BLIK_PRIVACY_POLICY_HREF() {
+      return h.policy.href;
+    },
+  };
+});
+
+const { m } = h;
+const VOUCHER = "66666666-6666-4666-8666-666666666666";
+const CODE = "ABCD-EFGH-JKLM-NPQR";
+const MARKED_AT = new Date("2026-12-07T10:00:00Z");
+const VALID_UNTIL = new Date("2027-12-07T10:00:00Z");
+
+const ctx = (id = VOUCHER) => ({ params: Promise.resolve({ id }) });
+const action = (body: unknown, id = VOUCHER) =>
+  POST(
+    new Request(`http://localhost/api/vouchers/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+    ctx(id)
+  );
+const putSettings = (body: unknown) =>
+  PUT_SETTINGS(
+    new Request("http://localhost/api/vouchers/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  );
+const logged = () => JSON.stringify([h.logger.info.mock.calls, h.logger.warn.mock.calls, h.logger.error.mock.calls]);
+
+beforeEach(() => {
+  m.reset();
+  h.state.failDb = false;
+  vi.clearAllMocks();
+  h.policy.href = "/polityka-prywatnosci";
+  h.getSalonModules.mockResolvedValue({ giftVouchers: true });
+  h.requireWritableSalon.mockResolvedValue(null);
+  h.listVouchers.mockResolvedValue([]);
+  h.markVoucherPayment.mockResolvedValue({ ok: true, paymentMarkedAt: MARKED_AT, validUntil: VALID_UNTIL, code: CODE });
+  h.cancelVoucher.mockResolvedValue({ ok: true, previousStatus: "pending_payment" });
+  h.extendVoucherValidity.mockResolvedValue({ ok: true, previousValidUntil: VALID_UNTIL, validUntil: new Date("2028-06-01T00:00:00Z"), status: "active" });
+});
+
+describe("GET /api/vouchers", () => {
+  it("200: lista salonu z sesji (właściciel i recepcja)", async () => {
+    m.asOwnerOf(SALON_A);
+    h.listVouchers.mockResolvedValue([{ id: VOUCHER, status: "pending_payment" }]);
+    const res = await LIST();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual([{ id: VOUCHER, status: "pending_payment" }]);
+    expect(h.listVouchers).toHaveBeenCalledWith(SALON_A);
+
+    m.asStaffOf(SALON_A, "receptionist");
+    expect((await LIST()).status).toBe(200);
+  });
+
+  it("401 bez sesji; 403 pracownik; 403 MODULE_DISABLED; 404 konto bez salonu", async () => {
+    m.getSession.mockResolvedValue(null);
+    expect((await LIST()).status).toBe(401);
+    m.asStaffOf(SALON_A, "employee");
+    expect((await LIST()).status).toBe(403);
+    m.asOwnerOf(SALON_A);
+    h.getSalonModules.mockResolvedValue({ giftVouchers: false });
+    const off = await LIST();
+    expect(off.status).toBe(403);
+    expect((await off.json()).code).toBe("MODULE_DISABLED");
+    h.getSalonModules.mockResolvedValue({ giftVouchers: true });
+    m.signIn("client-1");
+    m.ctxRows.push([], []);
+    expect((await LIST()).status).toBe(404);
+    expect(h.listVouchers).not.toHaveBeenCalled();
+  });
+
+  it("500: błąd bazy — stały komunikat", async () => {
+    m.asOwnerOf(SALON_A);
+    h.listVouchers.mockRejectedValue(new Error("connection refused"));
+    const res = await LIST();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Nie udało się pobrać bonów");
+  });
+});
+
+describe("POST /api/vouchers/[id]", () => {
+  it("200 mark_paid: właściciel; bez kodu w odpowiedzi i logach; aktor z sesji", async () => {
+    m.asOwnerOf(SALON_A, "owner-a");
+    const res = await action({ action: "mark_paid" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toEqual({ status: "active", paymentMarkedAt: MARKED_AT.toISOString(), validUntil: VALID_UNTIL.toISOString() });
+    expect(h.markVoucherPayment).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "owner-a" });
+    expect(JSON.stringify(body) + logged()).not.toContain(CODE);
+  });
+
+  it("200 mark_paid: recepcja (jak zadatki BLIK)", async () => {
+    m.asStaffOf(SALON_A, "receptionist", "rec-a");
+    expect((await action({ action: "mark_paid" })).status).toBe(200);
+    expect(h.markVoucherPayment).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "rec-a" });
+  });
+
+  it.each([{ action: "cancel" }, { action: "extend", validUntil: "2028-06-01T00:00:00.000Z" }])(
+    "403 recepcja: %o tylko właściciel; bez zapisu",
+    async (body) => {
+      m.asStaffOf(SALON_A, "receptionist");
+      expect((await action(body)).status).toBe(403);
+      expect(h.cancelVoucher).not.toHaveBeenCalled();
+      expect(h.extendVoucherValidity).not.toHaveBeenCalled();
+    }
+  );
+
+  it("200 cancel i extend: właściciel", async () => {
+    m.asOwnerOf(SALON_A);
+    const c = await action({ action: "cancel" });
+    expect(c.status).toBe(200);
+    expect((await c.json()).data).toEqual({ status: "cancelled" });
+    m.asOwnerOf(SALON_A);
+    const e = await action({ action: "extend", validUntil: "2028-06-01T00:00:00.000Z" });
+    expect(e.status).toBe(200);
+    expect(h.extendVoucherValidity).toHaveBeenCalledWith(SALON_A, VOUCHER, new Date("2028-06-01T00:00:00.000Z"), { kind: "staff", userId: "owner-a" });
+  });
+
+  it("401 bez sesji; 403 pracownik; 403 moduł wyłączony", async () => {
+    m.getSession.mockResolvedValue(null);
+    expect((await action({ action: "mark_paid" })).status).toBe(401);
+    m.asStaffOf(SALON_A, "employee");
+    expect((await action({ action: "mark_paid" })).status).toBe(403);
+    m.asOwnerOf(SALON_A);
+    h.getSalonModules.mockResolvedValue({ giftVouchers: false });
+    expect((await action({ action: "mark_paid" })).status).toBe(403);
+    expect(h.markVoucherPayment).not.toHaveBeenCalled();
+  });
+
+  it("403 salon tylko do odczytu (odpowiedź bramki zapisu), bez zapisu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.requireWritableSalon.mockResolvedValue(new Response(JSON.stringify({ success: false }), { status: 403 }));
+    expect((await action({ action: "mark_paid" })).status).toBe(403);
+    expect(h.markVoucherPayment).not.toHaveBeenCalled();
+  });
+
+  it("400: złe id, zły JSON, nieznane działanie, przedłużenie bez daty", async () => {
+    for (const [body, id] of [
+      [{ action: "mark_paid" }, "nie-uuid"],
+      ["{zly", VOUCHER],
+      [{ action: "delete" }, VOUCHER],
+      [{ action: "extend" }, VOUCHER],
+    ] as const) {
+      m.asOwnerOf(SALON_A);
+      expect((await action(body, id)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(h.markVoucherPayment).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["invalid_date", "Podaj nową datę ważności"],
+    ["not_later", "Nowa data musi być późniejsza niż obecna data ważności"],
+    ["not_in_future", "Nowa data musi być w przyszłości"],
+  ])("400 extend: %s", async (error, message) => {
+    m.asOwnerOf(SALON_A);
+    h.extendVoucherValidity.mockResolvedValue({ ok: false, error });
+    const res = await action({ action: "extend", validUntil: "2028-06-01T00:00:00.000Z" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toEqual({ validUntil: message });
+  });
+
+  it("404 bon innego salonu albo nieznany; 409 zły stan", async () => {
+    m.asOwnerOf(SALON_A);
+    h.markVoucherPayment.mockResolvedValue({ ok: false, error: "not_found" });
+    expect((await action({ action: "mark_paid" })).status).toBe(404);
+    m.asOwnerOf(SALON_A);
+    h.cancelVoucher.mockResolvedValue({ ok: false, error: "invalid_state" });
+    const res = await action({ action: "cancel" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("VOUCHER_INVALID_STATE");
+  });
+
+  it("500: błąd bazy — stały komunikat", async () => {
+    m.asOwnerOf(SALON_A);
+    h.markVoucherPayment.mockRejectedValue(new Error("connection refused"));
+    const res = await action({ action: "mark_paid" });
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Nie udało się zapisać zmiany bonu");
+  });
+});
+
+describe("/api/vouchers/settings", () => {
+  const stored = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" };
+
+  it("GET 200: numer bonów z salonu z sesji (nie numer zadatków)", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ settingsJson: { vouchers: stored, deposits: { blikPhone: "+48111222333" } } }]);
+    const res = await GET_SETTINGS();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({ ...stored, consentCurrent: true, saveAvailable: true });
+    expect(m.rlsSalonIds()).toEqual([SALON_A]);
+  });
+
+  it("GET 403 recepcja; 403 moduł wyłączony; 404 brak salonu; 500 błąd bazy", async () => {
+    m.asStaffOf(SALON_A, "receptionist");
+    expect((await GET_SETTINGS()).status).toBe(403);
+    m.asOwnerOf(SALON_A);
+    h.getSalonModules.mockResolvedValue({ giftVouchers: false });
+    expect((await GET_SETTINGS()).status).toBe(403);
+    h.getSalonModules.mockResolvedValue({ giftVouchers: true });
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([]);
+    expect((await GET_SETTINGS()).status).toBe(404);
+    m.asOwnerOf(SALON_A);
+    h.state.failDb = true;
+    expect((await GET_SETTINGS()).status).toBe(500);
+  });
+
+  it("PUT 200: zapis z datą i wersją potwierdzenia od serwera, zawężony do salonu z sesji; numer nie w logach", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ id: SALON_A }]);
+    const res = await putSettings({ blikPhone: "+48500600700", consent: true, consentVersion: "2026-12-07", blikConsentAt: "2000-01-01" });
+    expect(res.status).toBe(200);
+    const data = (await res.json()).data;
+    expect(data).toMatchObject({ blikPhone: "+48500600700", blikConsentVersion: "2026-12-07", consentCurrent: true });
+    expect(data.blikConsentAt).not.toBe("2000-01-01");
+    expect(m.writes).toHaveLength(1);
+    expect(m.rlsSalonIds()).toEqual([SALON_A]);
+    expect(logged()).not.toContain("500600700");
+  });
+
+  it("PUT 200: usunięcie numeru działa także bez opublikowanej polityki", async () => {
+    h.policy.href = null;
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ id: SALON_A }]);
+    const res = await putSettings({ blikPhone: null });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ blikPhone: null, consentCurrent: false, saveAvailable: false });
+  });
+
+  it("PUT 409: zapis numeru bez polityki prywatności albo ze starą wersją potwierdzenia; bez zapisu", async () => {
+    h.policy.href = null;
+    m.asOwnerOf(SALON_A);
+    const closed = await putSettings({ blikPhone: "+48500600700", consent: true, consentVersion: "2026-12-07" });
+    expect(closed.status).toBe(409);
+    expect((await closed.json()).code).toBe("BLIK_SETTINGS_NOT_AVAILABLE");
+    h.policy.href = "/polityka-prywatnosci";
+    m.asOwnerOf(SALON_A);
+    const stale = await putSettings({ blikPhone: "+48500600700", consent: true, consentVersion: "2020-01-01" });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).code).toBe("BLIK_CONSENT_VERSION_STALE");
+    expect(m.writes).toEqual([]);
+  });
+
+  it("PUT 400: bez zgody albo zły numer; 401 bez sesji; 403 recepcja; 404 brak salonu", async () => {
+    m.asOwnerOf(SALON_A);
+    expect((await putSettings({ blikPhone: "+48500600700", consentVersion: "2026-12-07" })).status).toBe(400);
+    m.asOwnerOf(SALON_A);
+    expect((await putSettings({ blikPhone: "123", consent: true, consentVersion: "2026-12-07" })).status).toBe(400);
+    m.getSession.mockResolvedValue(null);
+    expect((await putSettings({ blikPhone: null })).status).toBe(401);
+    m.asStaffOf(SALON_A, "receptionist");
+    expect((await putSettings({ blikPhone: null })).status).toBe(403);
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([]);
+    expect((await putSettings({ blikPhone: null })).status).toBe(404);
+  });
+
+  it("PUT 500: błąd bazy — stały komunikat", async () => {
+    m.asOwnerOf(SALON_A);
+    h.state.failDb = true;
+    const res = await putSettings({ blikPhone: null });
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Nie udało się zapisać ustawień bonów");
+  });
+});

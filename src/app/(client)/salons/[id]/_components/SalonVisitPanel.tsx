@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { BuyVoucherLink } from "@/components/vouchers/buy-voucher-link";
 import { useBookingSource } from "@/hooks/use-booking-source";
 import { withBookingSource } from "@/lib/booking-source";
 import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE } from "@/lib/salon-read-only";
@@ -96,6 +97,8 @@ export function SalonVisitPanel({ salon }: SalonVisitPanelProps) {
           </Button>
         </div>
       )}
+
+      {!bookingClosed && <BuyVoucherLink salonId={salon.id} />}
 
       {contact.length > 0 && (
         <dl className="mt-5 text-sm" data-testid="salon-contact">

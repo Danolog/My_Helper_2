@@ -410,10 +410,11 @@ const UPDATE_COLUMNS: Record<string, { set: string; unchanged: string }> = {
     set: "revoked_at = CASE WHEN $1::text IS NOT NULL THEN now() END",
     unchanged: "revoked_at IS NULL",
   },
-  // Anulowanie bonu: tylko status (pending_payment → cancelled nie wymaga oznaczenia wpłaty).
+  // Poprawka danych kupującej (wąski grant). Nie status: anulowanie wymaga od 0032 zdarzenia
+  // tej samej transakcji (MHV08), a ten test sprawdza izolację, nie reguły stanu.
   vouchers: {
-    set: "status = CASE WHEN $1::text IS NOT NULL THEN 'cancelled' END",
-    unchanged: "status = 'pending_payment'",
+    set: "buyer_name = CASE WHEN $1::text IS NOT NULL THEN 'IT C8 zmiana' END",
+    unchanged: "buyer_name = 'IT C8'",
   },
 };
 

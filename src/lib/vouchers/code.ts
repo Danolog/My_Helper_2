@@ -6,7 +6,8 @@
  * - zapis w grupach po 4 z myślnikami (ABCD-EFGH-JKLM-NPQR) tylko dla ludzi; porównanie
  *   i skrót liczone z postaci bez myślników i spacji, wielkimi literami;
  * - w bazie wyłącznie skrót SHA-256 w base64url (43 znaki, `vouchers.code_hash`). Kod jawnie
- *   istnieje tylko w chwili wydania (PDF w części 1b), więc wyciek bazy nie daje kodów.
+ *   istnieje tylko w chwili wydania i oznaczenia wpłaty (nowy kod do PDF), więc wyciek bazy nie
+ *   daje kodów.
  *
  * Tylko serwer (node:crypto).
  */

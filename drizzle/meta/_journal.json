@@ -225,6 +225,13 @@
       "when": 1796595695244,
       "tag": "0031_voucher_guarantees",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796599295244,
+      "tag": "0032_voucher_order_guards",
+      "breakpoints": true
     }
   ]
 }

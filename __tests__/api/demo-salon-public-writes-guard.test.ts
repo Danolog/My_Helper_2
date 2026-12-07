@@ -29,6 +29,7 @@ const GUARDED: Record<string, string> = {
   "POST /api/client/waiting-list": "zapis na listę oczekujących tworzy kartę klienta z e-mailem konta",
   "POST /api/client/waiting-list/[id]": "przyjęcie terminu z listy tworzy wizytę (odrzucenie przechodzi)",
   "POST /api/client/appointments/[id]/review": "opinia klienta o wizycie",
+  "POST /api/salons/[id]/vouchers": "zamówienie bonu podarunkowego przez gościa (bez personelu: salon demo nie sprzedaje bonów)",
 };
 
 /** Kandydatki bez blokady demo — każda z uzasadnieniem, dlaczego jej nie potrzebuje. */
@@ -62,6 +63,10 @@ const EXCEPTIONS: Record<string, string> = {
   "PUT /api/vouchers/definitions/[id]":
     "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
   "PATCH /api/vouchers/definitions/[id]":
+    "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
+  "POST /api/vouchers/[id]":
+    "personel salonu z sesji (requireSalonStaff w requireVoucherStaff, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
+  "PUT /api/vouchers/settings":
     "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
   "POST /api/gallery/upload": "plik zalogowanego użytkownika, bez zapisu w danych salonu",
   "POST /api/push/subscribe": "subskrypcja push urządzenia konta",

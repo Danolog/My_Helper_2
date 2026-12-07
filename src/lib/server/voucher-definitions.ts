@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq, type SQL } from "drizzle-orm";
 import { MODULE_DISABLED_MESSAGE } from "@/lib/features";
-import { requireSalonStaff, type SalonContext } from "@/lib/salon-context";
+import { requireSalonStaff, type SalonContext, type SalonRole } from "@/lib/salon-context";
 import { services, voucherDefinitions } from "@/lib/schema";
 import { getSalonModules } from "@/lib/server/modules";
 import type { DbTx } from "@/lib/server/repository";
@@ -22,8 +22,16 @@ export const VOUCHER_MODULE_DISABLED_CODE = "MODULE_DISABLED";
 
 export type VoucherOwnerGuard = { ctx: SalonContext; error?: never } | { ctx?: never; error: NextResponse };
 
-export async function requireVoucherOwner(): Promise<VoucherOwnerGuard> {
-  const guard = await requireSalonStaff(OWNER_ONLY);
+export function requireVoucherOwner(): Promise<VoucherOwnerGuard> {
+  return requireVoucherStaff(OWNER_ONLY.roles);
+}
+
+/**
+ * Jak `requireVoucherOwner`, z dodatkowymi rolami poza właścicielem (lista zamówień i oznaczenie
+ * wpłaty: także recepcja, jak przy zadatkach BLIK; PR bony 1b-ii).
+ */
+export async function requireVoucherStaff(roles: readonly SalonRole[]): Promise<VoucherOwnerGuard> {
+  const guard = await requireSalonStaff({ roles });
   if (guard.error) return { error: guard.error };
   const modules = await getSalonModules(guard.ctx.salonId);
   if (!modules.giftVouchers) {

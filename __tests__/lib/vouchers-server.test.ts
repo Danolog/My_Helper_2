@@ -4,6 +4,7 @@
  * transakcji (kolejność zapytań, zdarzenie w tej samej transakcji, odmowy biznesowe).
  * Prawdziwą bazę, wyzwalacze i RLS sprawdza `__tests__/pg/vouchers-guarantees.pg.test.ts` (CI).
  */
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -12,9 +13,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * i argumenty `values`/`set`.
  */
 const h = vi.hoisted(() => {
-  const state = { results: [] as unknown[], calls: [] as Array<{ op: string; values?: unknown; set?: unknown }> };
+  const state = {
+    results: [] as unknown[],
+    calls: [] as Array<{ op: string; values?: unknown; set?: unknown; where?: unknown }>,
+    /** Blokada sprzedaży online (`VOUCHER_ONLINE_SALE_OPEN`); w testach otwarta, chyba że test ją zamknie. */
+    saleOpen: true,
+  };
   function chain(op: string) {
-    const call: { op: string; values?: unknown; set?: unknown } = { op };
+    const call: { op: string; values?: unknown; set?: unknown; where?: unknown } = { op };
     state.calls.push(call);
     const proxy: unknown = new Proxy(
       {},
@@ -28,6 +34,7 @@ const h = vi.hoisted(() => {
           return (arg: unknown) => {
             if (prop === "values") call.values = arg;
             if (prop === "set") call.set = arg;
+            if (prop === "where") call.where = arg;
             return proxy;
           };
         },
@@ -49,7 +56,13 @@ vi.mock("@/lib/server/repository", () => ({
   forSalon: () => ({ raw: (fn: (tx: unknown) => Promise<unknown>) => fn(h.tx) }),
 }));
 vi.mock("@/lib/server/voucher-definitions", () => ({ isActiveSalonService: h.isActiveSalonService }));
-
+vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/vouchers/sale-texts")>()),
+  get VOUCHER_ONLINE_SALE_OPEN() {
+    return h.state.saleOpen;
+  },
+}));
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import {
   correctVoucherVatKind,
   eventActorColumns,
@@ -57,10 +70,15 @@ import {
   extendVoucherValidity,
   insertWithFreshVoucherCode,
   isVoucherCodeHashConflict,
+  cancelVoucher,
   issueVoucher,
   markVoucherPayment,
   VOUCHER_CODE_MAX_ATTEMPTS,
+  VOUCHER_ORDER_BUYER_DAILY_LIMIT,
+  VOUCHER_ORDER_SALON_DAILY_LIMIT,
 } from "@/lib/server/vouchers";
+import { hashVoucherCode } from "@/lib/vouchers/code";
+import type { SQL } from "drizzle-orm";
 
 const SALON = "00000000-0000-4000-8000-00000000000a";
 const VOUCHER = "00000000-0000-4000-8000-0000000000b1";
@@ -77,7 +95,23 @@ const amountDef = {
   validityMonths: 12,
   isActive: true,
 };
-const ORDER = { buyerName: "Anna", buyerEmail: "anna@example.invalid", actor: { kind: "buyer" } as const };
+/** Wydanie przez personel salonu: bez warunków sprzedaży online i limitów (te sprawdza blok kupującej). */
+const ORDER = { buyerName: "Anna", buyerEmail: "anna@example.invalid", actor: STAFF };
+const BUYER_ORDER = { ...ORDER, actor: { kind: "buyer" } as const };
+/** Wiersz salonu z kompletem warunków sprzedaży (NIP z poprawną sumą kontrolną, dane fikcyjne). */
+const saleReadySalon = (over: Record<string, unknown> = {}) => ({
+  name: "Salon Testowy",
+  address: "ul. Testowa 1, 00-001 Warszawa",
+  email: "salon@example.invalid",
+  phone: null,
+  settingsJson: {
+    modules: { giftVouchers: true },
+    nip: "1234563218",
+    privacyNoticeUrl: "https://example.invalid/rodo",
+    vouchers: { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" },
+  },
+  ...over,
+});
 
 const ops = () => h.state.calls.map((c) => c.op);
 const eventValues = () => h.state.calls.filter((c) => c.op === "insert").map((c) => c.values).at(-1) as Record<string, unknown>;
@@ -85,6 +119,7 @@ const eventValues = () => h.state.calls.filter((c) => c.op === "insert").map((c)
 beforeEach(() => {
   h.state.results = [];
   h.state.calls = [];
+  h.state.saleOpen = true;
   h.isActiveSalonService.mockReset();
 });
 
@@ -221,8 +256,8 @@ describe("issueVoucher (atrapa transakcji)", () => {
       kind: "issued",
       previousValue: null,
       newValue: "pending_payment",
-      actorKind: "buyer",
-      actorUserId: null,
+      actorKind: "staff",
+      actorUserId: "user-1",
     });
   });
 
@@ -278,14 +313,98 @@ describe("issueVoucher (atrapa transakcji)", () => {
   });
 });
 
+describe("issueVoucher z kupującą (atrapa transakcji)", () => {
+  /** Kolejka do limitów: lock_timeout, blokada doradcza, zamówienia salonu, zamówienia adresu. */
+  const limits = (salonRows: unknown[] = [], buyerRows: unknown[] = []) => [undefined, undefined, salonRows, buyerRows];
+
+  it("salon demo → odmowa bez transakcji i bez odczytu", async () => {
+    expect(await issueVoucher(DEMO_SALON_ID, { ...BUYER_ORDER, definitionId: "def-1" })).toEqual({ ok: false, error: "demo_salon" });
+    expect(ops()).toEqual([]);
+  });
+
+  it("komplet warunków → bon z danymi sprzedawcy i numerem BLIK; zdarzenie kupującej", async () => {
+    h.state.results = [[saleReadySalon()], ...limits(), [amountDef], [], [{ id: VOUCHER }], undefined];
+    const r = await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" });
+    expect(r).toMatchObject({
+      ok: true,
+      sale: {
+        blikPhone: "+48500600700",
+        seller: { name: "Salon Testowy", nip: "1234563218", email: "salon@example.invalid", privacyNoticeUrl: "https://example.invalid/rodo" },
+      },
+    });
+    expect(ops()).toEqual(["select", "execute", "execute", "select", "select", "select", "select", "insert", "insert"]);
+    expect(eventValues()).toMatchObject({ kind: "issued", actorKind: "buyer", actorUserId: null });
+  });
+
+  it("brak salonu / moduł wyłączony / brak danych sprzedawcy lub klauzuli / brak numeru BLIK → odmowa bez zapisu", async () => {
+    const cases: Array<[unknown[], string]> = [
+      [[], "salon_not_found"],
+      [[saleReadySalon({ settingsJson: { ...saleReadySalon().settingsJson, modules: { giftVouchers: false } } })], "module_disabled"],
+      [[saleReadySalon({ address: null })], "seller_data_missing"],
+      [[saleReadySalon({ settingsJson: { ...saleReadySalon().settingsJson, nip: "1234567890" } })], "seller_data_missing"],
+      [[saleReadySalon({ settingsJson: { ...saleReadySalon().settingsJson, privacyNoticeUrl: undefined } })], "seller_data_missing"],
+      [[saleReadySalon({ settingsJson: { ...saleReadySalon().settingsJson, privacyNoticeUrl: "javascript:alert(1)" } })], "seller_data_missing"],
+      [[saleReadySalon({ settingsJson: { ...saleReadySalon().settingsJson, vouchers: undefined } })], "payment_not_configured"],
+    ];
+    for (const [salonRow, error] of cases) {
+      h.state.results = [salonRow];
+      h.state.calls = [];
+      expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" }), error).toEqual({ ok: false, error });
+      expect(ops(), error).toEqual(["select"]);
+    }
+  });
+
+  it("limit salonu albo adresu e-mail → rate_limited bez zapisu", async () => {
+    const full = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `v${i}` }));
+    h.state.results = [[saleReadySalon()], ...limits(full(VOUCHER_ORDER_SALON_DAILY_LIMIT)).slice(0, 3)];
+    expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" })).toEqual({ ok: false, error: "rate_limited" });
+    h.state.results = [[saleReadySalon()], ...limits([], full(VOUCHER_ORDER_BUYER_DAILY_LIMIT))];
+    expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" })).toEqual({ ok: false, error: "rate_limited" });
+    expect(ops().filter((o) => o === "insert")).toEqual([]);
+  });
+
+  it("sprzedaż online zamknięta (VOUCHER_ONLINE_SALE_OPEN) → online_sale_closed bez odczytu i zapisu", async () => {
+    h.state.saleOpen = false;
+    expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" })).toEqual({ ok: false, error: "online_sale_closed" });
+    expect(ops()).toEqual([]);
+    // Personel salonu blokady sprzedaży online nie dotyczy.
+    h.state.results = [[amountDef], [], [{ id: VOUCHER }], undefined];
+    expect((await issueVoucher(SALON, { ...ORDER, definitionId: "def-1" })).ok).toBe(true);
+  });
+
+  it("limity liczą bony z 24 h bez względu na stan (anulowanie nie zwalnia limitu)", async () => {
+    h.state.results = [[saleReadySalon()], ...limits(), []];
+    await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "x" });
+    const dialect = new PgDialect();
+    const limitQueries = h.state.calls.filter((c) => c.op === "select").slice(1, 3);
+    expect(limitQueries).toHaveLength(2);
+    for (const q of limitQueries) {
+      const text = dialect.sqlToQuery(q.where as SQL).sql;
+      expect(text).toContain('"ordered_at"');
+      expect(text).toContain("interval '24 hours'");
+      expect(text).not.toContain('"status"');
+    }
+  });
+
+  it("jedno zamówienie poniżej limitu → przechodzi dalej do definicji", async () => {
+    h.state.results = [[saleReadySalon()], ...limits([{ id: "a" }], [{ id: "b" }, { id: "c" }]), []];
+    expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "x" })).toEqual({ ok: false, error: "definition_not_found" });
+  });
+});
+
 describe("markVoucherPayment (atrapa transakcji)", () => {
   const markedAt = new Date("2027-01-10T10:00:00Z");
   const validUntil = new Date("2028-01-10T10:00:00Z");
 
   it("oczekujący → oznaczenie, zdarzenie z nową ważnością i kontem personelu", async () => {
     h.state.results = [[{ paymentMarkedAt: markedAt, validUntil }], undefined];
-    expect(await markVoucherPayment(SALON, VOUCHER, STAFF)).toEqual({ ok: true, paymentMarkedAt: markedAt, validUntil });
-    expect(h.state.calls[0]!.set).toMatchObject({ status: "active", paymentMarkedBy: "user-1" });
+    const r = await markVoucherPayment(SALON, VOUCHER, STAFF);
+    expect(r).toMatchObject({ ok: true, paymentMarkedAt: markedAt, validUntil });
+    if (!r.ok) return;
+    // Nowy kod w tym samym UPDATE: w bazie tylko skrót, kod jawny wyłącznie w wyniku (do PDF).
+    expect(r.code).toMatch(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/);
+    expect(h.state.calls[0]!.set).toMatchObject({ status: "active", paymentMarkedBy: "user-1", codeHash: hashVoucherCode(r.code) });
+    expect(JSON.stringify(h.state.calls.map((c) => c.values ?? null))).not.toContain(r.code);
     expect(eventValues()).toMatchObject({
       kind: "payment_marked",
       previousValue: "pending_payment",
@@ -293,6 +412,17 @@ describe("markVoucherPayment (atrapa transakcji)", () => {
       actorKind: "staff",
       actorUserId: "user-1",
     });
+  });
+
+  it("kolizja nowego skrótu → kolejny kod; zwraca kod zapisanego skrótu", async () => {
+    h.state.results = [new Error("q", { cause: conflict() }), [{ paymentMarkedAt: markedAt, validUntil }], undefined];
+    const r = await markVoucherPayment(SALON, VOUCHER, STAFF);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const updates = h.state.calls.filter((c) => c.op === "update").map((c) => (c.set as { codeHash: string }).codeHash);
+    expect(updates).toHaveLength(2);
+    expect(updates[0]).not.toBe(updates[1]);
+    expect(updates[1]).toBe(hashVoucherCode(r.code));
   });
 
   it("bez zmienionego wiersza: bon istnieje → invalid_state, nie istnieje → not_found; bez zdarzenia", async () => {
@@ -315,9 +445,17 @@ describe("extendVoucherValidity (atrapa transakcji)", () => {
   });
 
   it("aktywny → przedłużenie i zdarzenie z poprzednią i nową datą", async () => {
-    h.state.results = [[{ status: "active", validUntil: until, vatKind: "multi_purpose" }], nowRow, [{ validUntil: later, status: "active" }], undefined];
+    const untilText = "2027-12-01T00:00:00.000000Z";
+    h.state.results = [
+      [{ status: "active", validUntil: until, validUntilText: untilText, vatKind: "multi_purpose" }],
+      nowRow,
+      undefined,
+      [{ validUntil: later, status: "active" }],
+    ];
     expect(await extendVoucherValidity(SALON, VOUCHER, later, STAFF)).toEqual({ ok: true, previousValidUntil: until, validUntil: later, status: "active" });
-    expect(eventValues()).toMatchObject({ kind: "validity_extended", previousValue: until.toISOString(), newValue: later.toISOString() });
+    // Zdarzenie PRZED zmianą (MHV09), poprzednia data w postaci z bazy (mikrosekundy).
+    expect(ops()).toEqual(["select", "execute", "insert", "update"]);
+    expect(eventValues()).toMatchObject({ kind: "validity_extended", previousValue: untilText, newValue: later.toISOString() });
   });
 
   it("brak bonu → not_found; skrócenie → not_later; bez zmiany i zdarzenia", async () => {
@@ -348,5 +486,40 @@ describe("correctVoucherVatKind (atrapa transakcji)", () => {
     h.state.results = [[]];
     expect(await correctVoucherVatKind(SALON, VOUCHER, "multi_purpose", STAFF)).toEqual({ ok: false, error: "not_found" });
     expect(ops()).toEqual(["select", "select"]);
+  });
+});
+
+describe("cancelVoucher (atrapa transakcji)", () => {
+  it("oczekujący albo aktywny → zdarzenie ze starym stanem PRZED zmianą (MHV08)", async () => {
+    for (const status of ["pending_payment", "active"] as const) {
+      h.state.calls = [];
+      h.state.results = [[{ status, validUntil: null, validUntilText: null, vatKind: "multi_purpose" }], undefined, undefined];
+      expect(await cancelVoucher(SALON, VOUCHER, STAFF)).toEqual({ ok: true, previousStatus: status });
+      expect(ops()).toEqual(["select", "insert", "update"]);
+      expect(h.state.calls[1]!.values).toMatchObject({ kind: "cancelled", previousValue: status, newValue: "cancelled", actorKind: "staff" });
+      expect(h.state.calls[2]!.set).toEqual({ status: "cancelled" });
+    }
+  });
+
+  it("aktor systemowy (wygaśnięcie zamówienia) → zdarzenie bez konta", async () => {
+    h.state.results = [[{ status: "pending_payment", validUntil: null, validUntilText: null, vatKind: "multi_purpose" }], undefined, undefined];
+    expect(await cancelVoucher(SALON, VOUCHER, { kind: "system" })).toEqual({ ok: true, previousStatus: "pending_payment" });
+    expect(h.state.calls[1]!.values).toMatchObject({ actorKind: "system", actorUserId: null });
+  });
+
+  it("wykorzystany / przeterminowany / anulowany → invalid_state; brak → not_found; bez zapisu", async () => {
+    for (const status of ["used", "expired", "cancelled"]) {
+      h.state.results = [[{ status, validUntil: null, validUntilText: null, vatKind: "multi_purpose" }]];
+      expect(await cancelVoucher(SALON, VOUCHER, STAFF), status).toEqual({ ok: false, error: "invalid_state" });
+    }
+    h.state.results = [[]];
+    expect(await cancelVoucher(SALON, VOUCHER, STAFF)).toEqual({ ok: false, error: "not_found" });
+    expect(ops().filter((o) => o !== "select")).toEqual([]);
+  });
+
+  it("błąd bazy przy zmianie (np. MHV08) → leci dalej", async () => {
+    const boom = Object.assign(new Error("guard"), { code: "MHV08" });
+    h.state.results = [[{ status: "active", validUntil: null, validUntilText: null, vatKind: "multi_purpose" }], undefined, boom];
+    await expect(cancelVoucher(SALON, VOUCHER, STAFF)).rejects.toBe(boom);
   });
 });

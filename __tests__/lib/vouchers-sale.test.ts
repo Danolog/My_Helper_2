@@ -1,0 +1,188 @@
+/**
+ * Sprzedaż bonów (PR bony 1b-ii) bez bazy: teksty prawne (strona umowy, zdanie fiskalne,
+ * informacje przed zamówieniem), wartość bez VAT dla bonu różnego przeznaczenia, numer BLIK
+ * bonów z potwierdzeniem, walidacja zamówienia i działań panelu, e-mail z potwierdzeniem
+ * (dane przelewu, sprzedawca, wzór formularza odstąpienia, escapowanie, bez kodu) i tytuł przelewu.
+ */
+import { describe, expect, it } from "vitest";
+import { blikTransferTitle, voucherBlikTransferTitle } from "@/lib/blik-transfer-title";
+import { renderVoucherOrderEmail, voucherWithdrawalFormLines, type VoucherOrderEmailInput } from "@/lib/vouchers/order-email";
+import { voucherActionSchema, voucherOrderSchema } from "@/lib/vouchers/order-schema";
+import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
+import {
+  readVoucherBlik,
+  usableVoucherBlikPhone,
+  VOUCHER_FISCAL_SENTENCE,
+  voucherPreContractInfo,
+  voucherSellerSentence,
+  voucherValueNote,
+} from "@/lib/vouchers/sale-texts";
+
+const DEF = "44444444-4444-4444-8444-444444444444";
+const order = { definitionId: DEF, buyerName: "Anna Kowalska", buyerEmail: "anna@example.invalid", acceptTerms: true };
+
+describe("teksty sprzedaży", () => {
+  it("zdanie o stronie umowy i zdanie fiskalne dosłownie (warunki CRCO)", () => {
+    expect(voucherSellerSentence("Salon Ala")).toBe("Bon sprzedaje Salon Ala. MyHelper dostarcza salonowi system rezerwacji i nie jest stroną umowy.");
+    expect(VOUCHER_FISCAL_SENTENCE).toBe(
+      "Sprzedaż bonu rejestrujesz na kasie fiskalnej zgodnie z zasadami VAT. Rodzaj bonu podajemy pomocniczo; w razie wątpliwości zapytaj księgową."
+    );
+  });
+
+  it("informacje przed zamówieniem: płatność, ważność z liczbą miesięcy, 14 dni, 72 h, brak listy marketingowej", () => {
+    const info = voucherPreContractInfo(18).join("\n");
+    expect(info).toContain("BLIK");
+    expect(info).toContain("ważny 18 miesięcy");
+    expect(info).toContain("14 dni");
+    expect(info).toContain("72 godzin");
+    expect(info).toContain("Nie trafi na żadną listę marketingową");
+  });
+
+  it("wartość: różnego przeznaczenia bez dopisku o VAT, jednego przeznaczenia z dopiskiem", () => {
+    expect(voucherValueNote("multi_purpose")).toBeNull();
+    expect(voucherValueNote("single_purpose")).toBe("Cena zawiera VAT.");
+  });
+});
+
+describe("numer BLIK bonów", () => {
+  it("odczyt odporny na brak klucza i obcy kształt", () => {
+    const empty = { blikPhone: null, blikConsentAt: null, blikConsentVersion: null };
+    expect(readVoucherBlik(null)).toEqual(empty);
+    expect(readVoucherBlik({ vouchers: "x" })).toEqual(empty);
+    expect(readVoucherBlik({ vouchers: { blikPhone: "  " } })).toEqual(empty);
+    // Numer zadatków nie jest numerem bonów.
+    expect(readVoucherBlik({ deposits: { blikPhone: "+48500600700" } })).toEqual(empty);
+  });
+
+  it("numer liczy się tylko z czytelną datą potwierdzenia", () => {
+    const s = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00Z", blikConsentVersion: "2026-12-07" };
+    expect(usableVoucherBlikPhone(s)).toBe("+48500600700");
+    expect(usableVoucherBlikPhone({ ...s, blikConsentAt: null })).toBeNull();
+    expect(usableVoucherBlikPhone({ ...s, blikConsentAt: "wczoraj" })).toBeNull();
+    expect(usableVoucherBlikPhone({ ...s, blikPhone: null })).toBeNull();
+  });
+});
+
+describe("voucherOrderSchema", () => {
+  it("poprawne zamówienie; puste pola opcjonalne = brak; spacje obcięte", () => {
+    const r = voucherOrderSchema.safeParse({ ...order, buyerName: "  Anna  ", recipientName: " ", dedication: "" });
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data.buyerName).toBe("Anna");
+    expect(r.data.recipientName).toBeUndefined();
+    expect(r.data.dedication).toBeUndefined();
+  });
+
+  it.each([
+    ["bez zgody", { ...order, acceptTerms: false }],
+    ["zgoda jako napis", { ...order, acceptTerms: "true" }],
+    ["zły e-mail", { ...order, buyerEmail: "anna" }],
+    ["za krótkie imię", { ...order, buyerName: "A" }],
+    ["za długa dedykacja", { ...order, dedication: "x".repeat(301) }],
+    ["za długie imię obdarowanej", { ...order, recipientName: "x".repeat(61) }],
+    ["zła definicja", { ...order, definitionId: "1" }],
+    ["obce pole", { ...order, salonId: DEF }],
+  ])("odrzuca: %s", (_name, body) => {
+    expect(voucherOrderSchema.safeParse(body).success).toBe(false);
+  });
+
+  it("granice długości przechodzą", () => {
+    expect(voucherOrderSchema.safeParse({ ...order, dedication: "x".repeat(300), recipientName: "x".repeat(60) }).success).toBe(true);
+  });
+});
+
+describe("voucherActionSchema", () => {
+  it("trzy działania; przedłużenie wymaga daty ISO ze strefą", () => {
+    expect(voucherActionSchema.safeParse({ action: "mark_paid" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "cancel" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "extend", validUntil: "2028-01-01T22:59:59.999Z" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "extend", validUntil: "2028-01-01T23:59:59.999+01:00" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "extend" }).success).toBe(false);
+    expect(voucherActionSchema.safeParse({ action: "extend", validUntil: "2028-01-01" }).success).toBe(false);
+    expect(voucherActionSchema.safeParse({ action: "delete" }).success).toBe(false);
+    expect(voucherActionSchema.safeParse({ action: "mark_paid", code: "x" }).success).toBe(false);
+  });
+});
+
+describe("role panelu bonów", () => {
+  it("recepcja: lista i oznaczenie wpłaty (jak zadatki); anulowanie, przedłużenie i ustawienia tylko właściciel", () => {
+    expect(VOUCHER_PANEL_ROLES.list).toEqual(["receptionist"]);
+    expect(VOUCHER_PANEL_ROLES.markPaid).toEqual(["receptionist"]);
+    expect(VOUCHER_PANEL_ROLES.cancel).toEqual([]);
+    expect(VOUCHER_PANEL_ROLES.extend).toEqual([]);
+    expect(VOUCHER_PANEL_ROLES.settings).toEqual([]);
+  });
+});
+
+describe("tytuł przelewu BLIK bonu", () => {
+  it("6 znaków id wielkimi literami, inne słowo niż przy zadatku", () => {
+    expect(voucherBlikTransferTitle("ab12cd34-0000-4000-8000-000000000000")).toBe("Bon MH-AB12CD");
+    expect(blikTransferTitle("ab12cd34-0000-4000-8000-000000000000")).toBe("Zadatek MH-AB12CD");
+  });
+});
+
+describe("renderVoucherOrderEmail", () => {
+  const input: VoucherOrderEmailInput = {
+    title: "Bon 200 zł",
+    grossGr: 20000,
+    vatKind: "multi_purpose",
+    validityMonths: 12,
+    transferTitle: "Bon MH-AB12CD",
+    blikPhone: "+48500600700",
+    orderedAt: new Date("2026-12-07T10:00:00Z"),
+    seller: {
+      name: "Salon <Ala>",
+      address: "ul. Testowa 1, 00-001 Warszawa",
+      nip: "1234563218",
+      email: "salon@example.invalid",
+      phone: null,
+      privacyNoticeUrl: "https://example.invalid/rodo",
+    },
+  };
+
+  it("dane przelewu, sprzedawca, zdanie o stronie umowy, informacje i wzór formularza odstąpienia", () => {
+    const { subject, text } = renderVoucherOrderEmail(input);
+    expect(subject).toContain("Salon <Ala>");
+    for (const s of [
+      "Numer telefonu BLIK: +48500600700",
+      "Tytuł przelewu: Bon MH-AB12CD",
+      "NIP: 1234563218",
+      voucherSellerSentence("Salon <Ala>"),
+      "https://example.invalid/rodo",
+      "Wzór formularza odstąpienia od umowy",
+      "Adresat: Salon <Ala>, ul. Testowa 1, 00-001 Warszawa, e-mail: salon@example.invalid",
+      "Nie trafi na żadną listę marketingową",
+    ]) {
+      expect(text, s).toContain(s);
+    }
+    expect(text).not.toContain("Telefon:");
+  });
+
+  it("bon różnego przeznaczenia bez dopisku o VAT; jednego przeznaczenia z dopiskiem", () => {
+    expect(renderVoucherOrderEmail(input).text).not.toContain("VAT");
+    expect(renderVoucherOrderEmail({ ...input, vatKind: "single_purpose" }).text).toContain("Cena zawiera VAT.");
+  });
+
+  it("HTML escapowany (nazwa salonu)", () => {
+    const { html } = renderVoucherOrderEmail(input);
+    expect(html).not.toContain("Salon <Ala>");
+    expect(html).toContain("Salon &lt;Ala&gt;");
+  });
+
+  it("bez tekstu z formularza: powitanie bez imienia, wejście nie przyjmuje imion ani dedykacji", () => {
+    const { html, text } = renderVoucherOrderEmail(input);
+    expect(text.startsWith("Dzień dobry,\n")).toBe(true);
+    expect(html).toContain("Dzień dobry,");
+    // Pola formularza nie mają jak trafić do treści: typ wejścia ich nie zna.
+    const keys: Array<keyof VoucherOrderEmailInput> = Object.keys(input) as Array<keyof VoucherOrderEmailInput>;
+    for (const formField of ["buyerName", "buyerEmail", "recipientName", "dedication"]) {
+      expect(keys).not.toContain(formField);
+    }
+  });
+
+  it("bez linku do klauzuli, gdy salon jej nie podał; formularz zawsze adresowany do salonu", () => {
+    const { text } = renderVoucherOrderEmail({ ...input, seller: { ...input.seller, privacyNoticeUrl: null } });
+    expect(text).not.toContain("Informacje o przetwarzaniu danych");
+    expect(voucherWithdrawalFormLines(input.seller)[2]).toContain("Salon <Ala>");
+  });
+});

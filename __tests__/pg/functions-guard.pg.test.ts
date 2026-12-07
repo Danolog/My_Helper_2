@@ -70,9 +70,9 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
   },
   {
     name: "public.vouchers_guard()",
-    reason: "Funkcja wyzwalacza wymuszeń bonu (0031): nowy bon tylko oczekujący, wpłata oznaczana raz, ważność tylko na później, dozwolone przejścia stanów, korekta vat_kind tylko ze zdarzeniem tej samej transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt voucher_events, innych tabel nie zapisuje.",
+    reason: "Funkcja wyzwalacza wymuszeń bonu (0031, 0032): nowy bon tylko oczekujący, wpłata oznaczana raz, nowy skrót kodu tylko razem z oznaczeniem wpłaty, ważność tylko na później, dozwolone przejścia stanów, anulowanie, przedłużenie ważności i korekta vat_kind tylko ze zdarzeniem tej samej transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt voucher_events, innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
-    pr: 738,
+    pr: 740,
   },
   {
     name: "public.voucher_events_guard()",

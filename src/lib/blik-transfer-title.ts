@@ -9,3 +9,11 @@ const BLIK_TITLE_ID_LENGTH = 6;
 export function blikTransferTitle(appointmentId: string): string {
   return `Zadatek MH-${appointmentId.slice(0, BLIK_TITLE_ID_LENGTH).toUpperCase()}`;
 }
+
+/**
+ * Tytuł przelewu BLIK za bon podarunkowy: pierwsze 6 znaków id bonu, ten sam kształt co przy
+ * zadatku, z innym słowem na początku, żeby salon odróżnił wpłatę za bon od zadatku.
+ */
+export function voucherBlikTransferTitle(voucherId: string): string {
+  return `Bon MH-${voucherId.slice(0, BLIK_TITLE_ID_LENGTH).toUpperCase()}`;
+}
