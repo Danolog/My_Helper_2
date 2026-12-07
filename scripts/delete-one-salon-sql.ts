@@ -150,6 +150,9 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   appointment_access_tokens: del(inSalon),
   deposit_status_events: del(inSalon),
   gallery_photos: del(inSalon),
+  // Zdjęcia wizyt (0036): wiersze znikają z salonem; obiekty w zasobniku prywatnym usuwa krok 7
+  // runbooka (prefiks <id salonu>/), a cykl życia zasobnika (30 dni) jest siatką bezpieczeństwa.
+  visit_photos: del(inSalon),
   albums: del(inSalon),
   reviews: del(inSalon),
   notifications: del(inSalon),
@@ -354,8 +357,10 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "ai_conversations",
   "promo_codes",
   "promotions",
-  "appointments",
+  // gallery_photos.visit_photo_id → visit_photos → wizyty, karty, pracownicy, usługi (0036).
   "gallery_photos",
+  "visit_photos",
+  "appointments",
   "albums",
   "service_variants",
   "services",

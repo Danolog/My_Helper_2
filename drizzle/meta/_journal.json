@@ -253,6 +253,13 @@
       "when": 1796626302399,
       "tag": "0035_voucher_gross_price",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796656928402,
+      "tag": "0036_visit_photos",
+      "breakpoints": true
     }
   ]
 }

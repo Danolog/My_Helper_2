@@ -564,6 +564,18 @@
     "sha256": "1661b0c5c41ef13af55c46deb3d60820e70b7735424e3232f22ab0d63cf5aec2"
   },
   {
+    "table": "visit_photos",
+    "name": "tenant_isolation",
+    "cmd": "ALL",
+    "permissive": "PERMISSIVE",
+    "roles": [
+      "public"
+    ],
+    "qual": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "withCheck": "(salon_id = (NULLIF(current_setting('app.current_salon_id'::text, true), ''::text))::uuid)",
+    "sha256": "91c5b561211fba1deb995133af3fd591e77304c3143382c56ed2f614a1ab518a"
+  },
+  {
     "table": "voucher_definitions",
     "name": "tenant_isolation",
     "cmd": "ALL",

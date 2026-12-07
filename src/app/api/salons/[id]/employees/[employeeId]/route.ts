@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, and, avg, count, desc } from "drizzle-orm";
+import { eq, and, avg, count, desc, isNull } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isModuleFrozen } from "@/lib/features";
@@ -132,7 +132,7 @@ export async function GET(
             .orderBy(desc(reviews.createdAt))
             .limit(5);
 
-      // Get gallery photos for this employee
+      // Get gallery photos for this employee (bez wpisów ze zdjęć wizyt przed zgodą, 0036)
       const photos = await tx
         .select({
           id: galleryPhotos.id,
@@ -147,7 +147,8 @@ export async function GET(
         .where(
           and(
             eq(galleryPhotos.employeeId, employeeId),
-            eq(galleryPhotos.salonId, salonId)
+            eq(galleryPhotos.salonId, salonId),
+            isNull(galleryPhotos.visitPhotoId)
           )
         )
         .orderBy(galleryPhotos.createdAt)

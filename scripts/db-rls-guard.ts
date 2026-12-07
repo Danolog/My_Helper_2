@@ -133,6 +133,7 @@ export const RLS_EXTRA_MIGRATION_FILES: readonly string[] = [
   "drizzle/0029_sms_provider_deletions.sql",
   "drizzle/0030_gift_vouchers.sql",
   "drizzle/0031_voucher_guarantees.sql",
+  "drizzle/0036_visit_photos.sql",
 ];
 
 const failIn = (file: string, what: string): never => {

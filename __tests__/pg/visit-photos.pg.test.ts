@@ -1,0 +1,296 @@
+/**
+ * Zdjęcia wizyt (`visit_photos`, migracja 0036) na PRAWDZIWYM Postgresie:
+ * 1. CHECK-i (23514): nazwa obiektu tylko z prefiksem własnego salonu, skrót SHA-256 w hex,
+ *    status z listy, „gotowy” tylko z obiema deklaracjami personelu, deklaracje parami,
+ *    podpis ze źródłem i do 2200 znaków, „udostepniony” z datą udostępnienia; nazwa unikalna (23505);
+ * 2. gallery_photos.visit_photo_id: złożony klucz obcy — zdjęcie wizyty innego salonu → 23503,
+ *    drugi wpis galerii z tym samym zdjęciem → 23505, usunięcie zdjęcia wizyty usuwa wpis galerii;
+ * 3. powiązania: usunięcie wizyty i karty zeruje appointment_id i client_id, usunięcie salonu
+ *    usuwa zdjęcia (kaskada);
+ * 4. uprawnienia roli aplikacji (pod RLS salonu): UPDATE kolumn stanu i DELETE przechodzą,
+ *    UPDATE nazwy obiektu, skrótu, salonu i powiązań → 42501; RLS: wiersz innego salonu
+ *    niewidoczny dla UPDATE i DELETE (0 wierszy).
+ *
+ * Wszystko w transakcjach wycofywanych na końcu każdego testu (rola migracji), bez danych trwałych.
+ *
+ *   pnpm test:pg (adres bazy jak w vitest.pg.config.ts) — uruchamia CI.
+ *
+ * Wymaga bazy po `pnpm db:migrate`.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
+
+const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
+const suite = h ? describe : describe.skip;
+
+type Conn = { unsafe: (query: string, params?: unknown[]) => PromiseLike<readonly unknown[]> };
+type Reserved = Conn & { release: () => void };
+type PgError = { code?: unknown; constraint_name?: unknown };
+
+const HASH = "0123456789abcdef".repeat(4);
+
+afterAll(async () => {
+  await h?.end();
+});
+
+/** Transakcja na zarezerwowanym połączeniu (rola migracji), zawsze wycofywana. */
+async function inRolledBackTx(fn: (c: Conn) => Promise<void>): Promise<void> {
+  const c = (await h!.observer.reserve()) as unknown as Reserved;
+  try {
+    await c.unsafe("BEGIN");
+    await fn(c);
+  } finally {
+    await c.unsafe("ROLLBACK");
+    c.release();
+  }
+}
+
+/** Błąd polecenia w SAVEPOINT (transakcja zostaje używalna) albo null, gdy przeszło. */
+async function failure(c: Conn, query: string, params?: unknown[]): Promise<PgError | null> {
+  await c.unsafe("SAVEPOINT step");
+  try {
+    await c.unsafe(query, params);
+    await c.unsafe("RELEASE SAVEPOINT step");
+    return null;
+  } catch (e) {
+    await c.unsafe("ROLLBACK TO SAVEPOINT step");
+    return e as PgError;
+  }
+}
+
+/** Dwa salony z właścicielami, pracownikiem, kartą i wizytą w salonie A. */
+async function seed(c: Conn) {
+  const run = randomUUID().slice(0, 8);
+  const ownerA = `it-zw-${run}-a`;
+  const ownerB = `it-zw-${run}-b`;
+  const salonA = randomUUID();
+  const salonB = randomUUID();
+  await c.unsafe(
+    `INSERT INTO "user" (id, name, email) VALUES ($1, 'IT ZW A', $1 || '@example.invalid'), ($2, 'IT ZW B', $2 || '@example.invalid')`,
+    [ownerA, ownerB],
+  );
+  await c.unsafe(
+    `INSERT INTO salons (id, name, owner_id) VALUES ($1::uuid, 'IT ZW A', $3), ($2::uuid, 'IT ZW B', $4)`,
+    [salonA, salonB, ownerA, ownerB],
+  );
+  const [emp] = (await c.unsafe(
+    `INSERT INTO employees (salon_id, first_name, last_name) VALUES ($1::uuid, 'IT', 'ZW') RETURNING id`,
+    [salonA],
+  )) as Array<{ id: string }>;
+  const [client] = (await c.unsafe(
+    `INSERT INTO clients (salon_id, first_name, last_name) VALUES ($1::uuid, 'IT', 'ZW') RETURNING id`,
+    [salonA],
+  )) as Array<{ id: string }>;
+  const [appt] = (await c.unsafe(
+    `INSERT INTO appointments (salon_id, employee_id, client_id, start_time, end_time)
+     VALUES ($1::uuid, $2::uuid, $3::uuid, '2030-02-04T10:00:00', '2030-02-04T11:00:00') RETURNING id`,
+    [salonA, emp!.id, client!.id],
+  )) as Array<{ id: string }>;
+  return { salonA, salonB, ownerA, employeeId: emp!.id, clientId: client!.id, appointmentId: appt!.id };
+}
+
+const objectOf = (salonId: string, ext = "jpg") => `${salonId}/${randomUUID()}.${ext}`;
+
+/** Wiersz zdjęcia rolą migracji; zwraca id. Kolumny z `_id` rzutowane na uuid. */
+async function photo(c: Conn, salonId: string, extra: Record<string, string> = {}): Promise<string> {
+  const row: Record<string, string> = { salon_id: salonId, object_name: objectOf(salonId), content_hash: HASH, ...extra };
+  const cols = Object.keys(row);
+  const [inserted] = (await c.unsafe(
+    `INSERT INTO visit_photos (${cols.join(", ")}) VALUES (${cols.map((col, i) => (col.endsWith("_id") ? `$${i + 1}::uuid` : `$${i + 1}`)).join(", ")}) RETURNING id`,
+    Object.values(row),
+  )) as Array<{ id: string }>;
+  return inserted!.id;
+}
+
+/** INSERT wprost z parametrami (do sprawdzania odmów). */
+const insertPhoto = (c: Conn, row: Record<string, string | null>) => {
+  const cols = Object.keys(row);
+  return failure(
+    c,
+    `INSERT INTO visit_photos (${cols.join(", ")}) VALUES (${cols.map((col, i) => (col.endsWith("_at") ? `$${i + 1}::timestamptz` : col.endsWith("_id") ? `$${i + 1}::uuid` : `$${i + 1}`)).join(", ")})`,
+    Object.values(row),
+  );
+};
+
+suite("visit_photos (0036): CHECK-i i unikalność", () => {
+  it("nazwa obiektu tylko z prefiksem własnego salonu, w formacie <uuid>/<uuid>.<jpg|png|webp>", async () => {
+    await inRolledBackTx(async (c) => {
+      const { salonA, salonB } = await seed(c);
+      expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA, "png"), content_hash: HASH })).toBeNull();
+      for (const name of [objectOf(salonB), `${salonA}/x.jpg`, `${salonA}/${randomUUID()}.gif`, `../${objectOf(salonA)}`, `gallery/${randomUUID()}.jpg`]) {
+        expect((await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH }))?.constraint_name, name).toBe(
+          "visit_photos_object_name_format",
+        );
+      }
+    });
+  });
+
+  it("ta sama nazwa obiektu drugi raz → 23505", async () => {
+    await inRolledBackTx(async (c) => {
+      const { salonA } = await seed(c);
+      const name = objectOf(salonA);
+      expect(await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH })).toBeNull();
+      expect((await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH }))?.code).toBe("23505");
+    });
+  });
+
+  it.each([
+    ["skrót wielkimi literami", { content_hash: HASH.toUpperCase() }, "visit_photos_content_hash_format"],
+    ["skrót za krótki", { content_hash: "ab" }, "visit_photos_content_hash_format"],
+    ["status spoza listy", { status: "opublikowany" }, "visit_photos_status_valid"],
+    ["gotowy bez deklaracji", { status: "gotowy" }, "visit_photos_ready_confirmed"],
+    ["deklaracja bez czasu", { adult_confirmed_by: "u1" }, "visit_photos_adult_confirmation_pair"],
+    ["deklaracja z pustym kontem", { health_confirmed_by: "", health_confirmed_at: "2030-01-01T00:00:00Z" }, "visit_photos_health_confirmation_pair"],
+    ["podpis bez źródła", { caption: "Nowa fryzura" }, "visit_photos_caption_pair"],
+    ["podpis za długi", { caption: "x".repeat(2201), caption_source: "szablon" }, "visit_photos_caption_pair"],
+    ["źródło podpisu spoza listy", { caption: "Nowa fryzura", caption_source: "reczny" }, "visit_photos_caption_source_valid"],
+  ])("%s → 23514 (%s)", async (_name, extra, constraint) => {
+    await inRolledBackTx(async (c) => {
+      const { salonA } = await seed(c);
+      const err = await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, ...extra });
+      expect(err?.code).toBe("23514");
+      expect(err?.constraint_name).toBe(constraint);
+    });
+  });
+
+  it("gotowy i udostepniony z obiema deklaracjami; udostepniony bez daty → 23514", async () => {
+    await inRolledBackTx(async (c) => {
+      const { salonA } = await seed(c);
+      const confirmed = {
+        adult_confirmed_by: "u1",
+        adult_confirmed_at: "2030-01-01T00:00:00Z",
+        health_confirmed_by: "u1",
+        health_confirmed_at: "2030-01-01T00:00:00Z",
+      };
+      const base = () => ({ salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, ...confirmed });
+      expect(await insertPhoto(c, { ...base(), status: "gotowy", caption: "Nowa fryzura", caption_source: "ai" })).toBeNull();
+      expect((await insertPhoto(c, { ...base(), status: "udostepniony" }))?.constraint_name).toBe("visit_photos_shared_status");
+      expect(await insertPhoto(c, { ...base(), status: "udostepniony", shared_at: "2030-01-02T00:00:00Z" })).toBeNull();
+      // Wycofane i wygasłe nie wymagają deklaracji (zdjęcie mogło nie dojść do „gotowy”).
+      for (const status of ["wycofany", "wygasly"]) {
+        expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, status })).toBeNull();
+      }
+    });
+  });
+});
+
+suite("visit_photos (0036): powiązania i galeria", () => {
+  it("galeria: zdjęcie wizyty innego salonu → 23503, drugi wpis → 23505, usunięcie zdjęcia usuwa wpis", async () => {
+    await inRolledBackTx(async (c) => {
+      const { salonA, salonB } = await seed(c);
+      const photoA = await photo(c, salonA);
+      const crossSalon = await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonB, photoA]);
+      expect(crossSalon?.code).toBe("23503");
+      expect(crossSalon?.constraint_name).toBe("gallery_photos_visit_photo_salon_fk");
+      expect(await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonA, photoA])).toBeNull();
+      expect((await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonA, photoA]))?.code).toBe("23505");
+      // Wpisy bez powiązania (dzisiejsza galeria) bez zmian.
+      expect(await failure(c, `INSERT INTO gallery_photos (salon_id) VALUES ($1::uuid)`, [salonA])).toBeNull();
+      await c.unsafe(`DELETE FROM visit_photos WHERE id = $1::uuid`, [photoA]);
+      const left = (await c.unsafe(
+        `SELECT count(*)::int AS n, count(visit_photo_id)::int AS linked FROM gallery_photos WHERE salon_id = $1::uuid`,
+        [salonA],
+      )) as Array<{ n: number; linked: number }>;
+      expect(left).toEqual([{ n: 1, linked: 0 }]);
+    });
+  });
+
+  it("usunięcie wizyty i karty zeruje powiązania; usunięcie salonu usuwa zdjęcia", async () => {
+    await inRolledBackTx(async (c) => {
+      const s = await seed(c);
+      const id = await photo(c, s.salonA, { appointment_id: s.appointmentId, client_id: s.clientId, employee_id: s.employeeId });
+      await c.unsafe(`DELETE FROM appointments WHERE id = $1::uuid`, [s.appointmentId]);
+      await c.unsafe(`DELETE FROM clients WHERE id = $1::uuid`, [s.clientId]);
+      const row = (await c.unsafe(
+        `SELECT appointment_id, client_id, employee_id FROM visit_photos WHERE id = $1::uuid`,
+        [id],
+      )) as Array<{ appointment_id: string | null; client_id: string | null; employee_id: string | null }>;
+      expect(row).toEqual([{ appointment_id: null, client_id: null, employee_id: s.employeeId }]);
+      await c.unsafe(`DELETE FROM salons WHERE id = $1::uuid`, [s.salonA]);
+      const n = (await c.unsafe(`SELECT count(*)::int AS n FROM visit_photos WHERE id = $1::uuid`, [id])) as Array<{ n: number }>;
+      expect(n).toEqual([{ n: 0 }]);
+    });
+  });
+});
+
+suite("visit_photos (0036): rola aplikacji pod RLS salonu", () => {
+  /** Polecenie jako rola aplikacji w kontekście salonu (SAVEPOINT; rola wraca do migracji). */
+  async function asApp(c: Conn, salonId: string, query: string, params: unknown[]) {
+    await c.unsafe("SAVEPOINT app");
+    try {
+      await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
+      await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [salonId]);
+      const rows = await c.unsafe(query, params);
+      await c.unsafe("RESET ROLE");
+      await c.unsafe("RELEASE SAVEPOINT app");
+      return { rows: rows.length, code: null as unknown };
+    } catch (e) {
+      await c.unsafe("ROLLBACK TO SAVEPOINT app");
+      await c.unsafe("RESET ROLE");
+      return { rows: 0, code: (e as PgError).code };
+    }
+  }
+
+  it("UPDATE kolumn stanu i DELETE przechodzą; nazwa, skrót, salon i powiązania → 42501", async () => {
+    await inRolledBackTx(async (c) => {
+      const { salonA, salonB } = await seed(c);
+      const id = await photo(c, salonA);
+      expect(
+        await asApp(
+          c,
+          salonA,
+          `UPDATE visit_photos SET adult_confirmed_by = 'u1', adult_confirmed_at = now(), health_confirmed_by = 'u1', health_confirmed_at = now(), status = 'gotowy', caption = 'Nowa fryzura', caption_source = 'szablon' WHERE id = $1::uuid RETURNING 1`,
+          [id],
+        ),
+      ).toEqual({ rows: 1, code: null });
+      for (const set of [
+        `object_name = '${objectOf(salonA)}'`,
+        `content_hash = '${"f".repeat(64)}'`,
+        `salon_id = '${salonB}'::uuid`,
+        "appointment_id = NULL",
+        "client_id = NULL",
+        "employee_id = NULL",
+        "service_id = NULL",
+        "created_at = now()",
+      ]) {
+        expect((await asApp(c, salonA, `UPDATE visit_photos SET ${set} WHERE id = $1::uuid`, [id])).code, set).toBe("42501");
+      }
+      // Salon B nie widzi wiersza A: 0 wierszy, bez błędu.
+      expect(await asApp(c, salonB, `DELETE FROM visit_photos WHERE id = $1::uuid RETURNING 1`, [id])).toEqual({ rows: 0, code: null });
+      expect(await asApp(c, salonA, `DELETE FROM visit_photos WHERE id = $1::uuid RETURNING 1`, [id])).toEqual({ rows: 1, code: null });
+    });
+  });
+
+  it("uprawnienia z katalogu: SELECT, INSERT, DELETE; bez UPDATE tabeli, TRUNCATE, REFERENCES, TRIGGER", async () => {
+    const rows = (await h!.observer.unsafe(
+      `SELECT p, has_table_privilege('${APP_ROLE}', 'public.visit_photos', p) AS ok
+       FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`,
+    )) as Array<{ p: string; ok: boolean }>;
+    expect(rows).toEqual([
+      { p: "DELETE", ok: true },
+      { p: "INSERT", ok: true },
+      { p: "REFERENCES", ok: false },
+      { p: "SELECT", ok: true },
+      { p: "TRIGGER", ok: false },
+      { p: "TRUNCATE", ok: false },
+      { p: "UPDATE", ok: false },
+    ]);
+    const upd = (await h!.observer.unsafe(
+      `SELECT a.attname::text AS c FROM pg_attribute a
+       WHERE a.attrelid = 'public.visit_photos'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+         AND has_column_privilege('${APP_ROLE}', 'public.visit_photos', a.attname::text, 'UPDATE')
+       ORDER BY 1`,
+    )) as Array<{ c: string }>;
+    expect(upd.map((r) => r.c)).toEqual([
+      "adult_confirmed_at",
+      "adult_confirmed_by",
+      "caption",
+      "caption_source",
+      "health_confirmed_at",
+      "health_confirmed_by",
+      "shared_at",
+      "status",
+    ]);
+  });
+});

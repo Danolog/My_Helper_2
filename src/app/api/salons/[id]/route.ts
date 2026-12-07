@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
-import { eq, and, avg, asc, inArray, count, sql, type SQL } from "drizzle-orm";
+import { eq, and, avg, asc, inArray, isNull, count, sql, type SQL } from "drizzle-orm";
 import { parseBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
@@ -193,7 +193,7 @@ async function loadSalonDetail(id: string) {
       }
     }
 
-    // Get gallery photo counts per employee
+    // Get gallery photo counts per employee (bez wpisów ze zdjęć wizyt przed zgodą, 0036)
     const employeeGalleryCountMap: Record<string, number> = {};
     if (employeeIds.length > 0) {
       const galleryCounts = await tx
@@ -205,6 +205,7 @@ async function loadSalonDetail(id: string) {
         .where(
           and(
             eq(galleryPhotos.salonId, id),
+            isNull(galleryPhotos.visitPhotoId),
             sql`${galleryPhotos.employeeId} IS NOT NULL`,
             inArray(galleryPhotos.employeeId, employeeIds)
           )

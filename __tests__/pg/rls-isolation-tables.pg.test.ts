@@ -111,6 +111,9 @@ const FACTORIES: Record<string, Factory> = {
   services: direct(() => ({ name: "IT C8", base_price: "10.00", base_duration: 30 })),
   appointments: direct(async (b, s) => ({ employee_id: await b.make("employees", s), start_time: START, end_time: END })),
   gallery_photos: direct(),
+  // Zdjęcia wizyt (0036): nazwa obiektu z prefiksem własnego salonu (CHECK visit_photos_object_name_format),
+  // skrót SHA-256 w hex (64 znaki).
+  visit_photos: direct((_b, s) => ({ object_name: `${s}/${randomUUID()}.jpg`, content_hash: "a".repeat(64) })),
   albums: direct(() => ({ name: "IT C8" })),
   reviews: direct(),
   notifications: direct(() => ({ type: "email", message: "IT C8" })),
@@ -386,6 +389,9 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   voucher_redemptions: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
   // Zdarzenia bonu (0031): tylko SELECT i INSERT, jak wykorzystania.
   voucher_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  // Zdjęcia wizyt (0036): SELECT, INSERT, DELETE i UPDATE tylko kolumn stanu. Przepięcie salon_id w (d)
+  // = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na podpisie, DELETE podlega polityce (0 wierszy).
+  visit_photos: { dUpdate: "42501" },
 };
 
 /**
@@ -415,6 +421,11 @@ const UPDATE_COLUMNS: Record<string, { set: string; unchanged: string }> = {
   vouchers: {
     set: "buyer_name = CASE WHEN $1::text IS NOT NULL THEN 'IT C8 zmiana' END",
     unchanged: "buyer_name = 'IT C8'",
+  },
+  // Podpis zdjęcia wizyty: podpis i jego źródło naraz (CHECK visit_photos_caption_pair).
+  visit_photos: {
+    set: "caption = $1::text, caption_source = 'szablon'",
+    unchanged: "caption IS NULL AND caption_source IS NULL",
   },
 };
 
