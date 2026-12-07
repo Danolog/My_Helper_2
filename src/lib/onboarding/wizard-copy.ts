@@ -116,6 +116,7 @@ export const SETUP_SCREEN_COPY = {
   noPremises: "Nie mam lokalu — przyjmuję w domu albo dojeżdżam",
   cityLabel: "Miasto (nieobowiązkowe)",
   cityPlaceholder: "np. Szczecin",
+  cityHint: "Widoczne na wizytówce salonu.",
   submit: "Zakładam salon",
   submitting: "Zakładam…",
   /** 1.11 — 503 `LOCK_BUSY`. */

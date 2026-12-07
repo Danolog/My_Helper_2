@@ -355,6 +355,14 @@ describe("zapis — jedno żądanie", () => {
     expect(sentBody()).toMatchObject({ city: "Bielsko-Biała" });
   });
 
+  it("miasto: podpowiedź o wizytówce powiązana z polem", () => {
+    setup();
+    const cityInput = screen.getByLabelText(SETUP_SCREEN_COPY.cityLabel);
+    const hint = screen.getByText(SETUP_SCREEN_COPY.cityHint);
+    expect(hint).toHaveTextContent("Widoczne na wizytówce salonu.");
+    expect(cityInput.getAttribute("aria-describedby")).toContain(hint.id);
+  });
+
   it("miasto niepoprawne: błąd przy polu, bez żądania", async () => {
     const { user, submit } = setup();
     await fillValid(user);

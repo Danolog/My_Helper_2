@@ -361,6 +361,7 @@ export function SalonSetupScreen({
   const phoneHintId = `${ID}-phone-hint`;
   const nameHintId = `${ID}-name-hint`;
   const addressHintId = `${ID}-address-hint`;
+  const cityHintId = `${ID}-city-hint`;
   const codeHintId = `${ID}-code-hint`;
 
   return (
@@ -531,10 +532,13 @@ export function SalonSetupScreen({
               autoComplete="address-level2"
               maxLength={SALON_CITY_MAX_LENGTH}
               aria-invalid={errors.city ? true : undefined}
-              aria-describedby={errors.city ? `${ID}-city-error` : undefined}
+              aria-describedby={errors.city ? `${ID}-city-error ${cityHintId}` : cityHintId}
               className={cn(errors.city && "border-2")}
             />
             <FieldError id={`${ID}-city-error`} message={errors.city} />
+            <p id={cityHintId} className="text-sm text-muted-foreground">
+              {SETUP_SCREEN_COPY.cityHint}
+            </p>
           </div>
 
           <div className="space-y-2">
