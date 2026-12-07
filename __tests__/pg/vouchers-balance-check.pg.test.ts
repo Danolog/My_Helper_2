@@ -6,7 +6,9 @@
  * 2. izolacja: kod bonu salonu B w salonie A → ta sama odpowiedź 404 co nieznany kod;
  * 3. moduł bonów wyłączony → 403, także dla kodu istniejącego bonu tego salonu;
  * 4. limit równoległy: 3 × limit równoległych prób z jednego adresu → do bazy dochodzi dokładnie
- *    limit, reszta 429; 3 × limit z różnych adresów w jednym salonie → dokładnie limit salonu.
+ *    limit, reszta 429; 3 × próg z różnych adresów w jednym salonie → dokładnie próg. Licznik salonu
+ *    ma w teście próg wstrzyknięty przez fabrykę (50), bo produkcyjne 1000 × 3 transakcji w CI
+ *    byłoby wolne i niestabilne; stałą produkcyjną pilnuje test jednostkowy.
  *
  * Mocki: logger, dostęp salonu (sprzedaż w przygotowaniu danych). Baza, RLS i rola aplikacji —
  * prawdziwe. Liczniki w pamięci procesu (Upstash wyłączony w teście).
@@ -16,7 +18,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { salons, user, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 
@@ -26,6 +27,11 @@ vi.mock("@/lib/db", () => ({
     return h.db;
   },
 }));
+const SALON_TEST_LIMIT = vi.hoisted(() => 50);
+vi.mock("@/lib/server/voucher-code-attempts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/voucher-code-attempts")>();
+  return { ...actual, consumePublicVoucherCheckSalonAttempt: actual.createPublicVoucherCheckSalonLimiter(SALON_TEST_LIMIT) };
+});
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
@@ -37,9 +43,9 @@ vi.mock("@/lib/salon-write-access", () => ({
 }));
 
 import { POST } from "@/app/api/salons/[id]/vouchers/check/route";
+import { salons, user, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import {
   VOUCHER_PUBLIC_CHECK_IP_LIMIT,
-  VOUCHER_PUBLIC_CHECK_SALON_LIMIT,
   resetVoucherCodeAttemptsForTests,
 } from "@/lib/server/voucher-code-attempts";
 import { issueVoucher, markVoucherPayment } from "@/lib/server/vouchers";
@@ -199,11 +205,11 @@ suite("„mam bon” — publiczny podgląd salda na prawdziwej bazie", () => {
   });
 
   it("4b. limit równoległy na salon: 3 × limit prób z różnych adresów → dokładnie limit salonu", async () => {
-    const total = VOUCHER_PUBLIC_CHECK_SALON_LIMIT * 3;
+    const total = SALON_TEST_LIMIT * 3;
     const res = await Promise.all(Array.from({ length: total }, () => check(ids.salonC, unknownCode())));
     const statuses = res.map((r) => r.status);
-    expect(statuses.filter((s) => s === 404)).toHaveLength(VOUCHER_PUBLIC_CHECK_SALON_LIMIT);
-    expect(statuses.filter((s) => s === 429)).toHaveLength(total - VOUCHER_PUBLIC_CHECK_SALON_LIMIT);
+    expect(statuses.filter((s) => s === 404)).toHaveLength(SALON_TEST_LIMIT);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(total - SALON_TEST_LIMIT);
     // Inny salon ma własny licznik.
     expect((await check(ids.salonA, unknownCode())).status).toBe(404);
   });

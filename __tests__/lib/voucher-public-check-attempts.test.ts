@@ -43,6 +43,10 @@ describe("publiczny limit prób kodu bonu", () => {
     expect(results.filter((r) => r.allowed)).toHaveLength(VOUCHER_PUBLIC_CHECK_IP_LIMIT);
   });
 
+  it("salon: próg produkcyjny to dokładnie 1000 (zmiana w którąkolwiek stronę = decyzja CTO)", () => {
+    expect(VOUCHER_PUBLIC_CHECK_SALON_LIMIT).toBe(1000);
+  });
+
   it("salon: limit niezależny od adresów; inny salon ma własny licznik", async () => {
     const results = await Promise.all(
       Array.from({ length: VOUCHER_PUBLIC_CHECK_SALON_LIMIT + 5 }, () => consumePublicVoucherCheckSalonAttempt("salon-a"))
