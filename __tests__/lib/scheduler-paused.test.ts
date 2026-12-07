@@ -194,19 +194,19 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
       schedule: "47 * * * *",
       state: "ENABLED",
     });
-    // Kontrola salda JustSend co godzinę: PAUSED do świadomego włączenia (--resume go odrzuca).
+    // Kontrola salda JustSend co godzinę: ENABLED w tabeli (jednostka: punkty, potwierdzone 07.12).
     expect(TABLE.find((j) => j.name === "mh-sms-balance")).toEqual({
       name: "mh-sms-balance",
       path: "/api/cron/sms-balance",
       schedule: "23 * * * *",
-      state: "PAUSED",
+      state: "ENABLED",
     });
-    // Retencja SMS-ów i liczby kolejki usunięć u dostawcy: raz dziennie wieczorem, PAUSED do świadomego włączenia.
+    // Retencja SMS-ów i liczby kolejki usunięć u dostawcy: raz dziennie wieczorem, ENABLED w tabeli.
     expect(TABLE.find((j) => j.name === "mh-sms-deletions")).toEqual({
       name: "mh-sms-deletions",
       path: "/api/cron/sms-deletions",
       schedule: "37 18 * * *",
-      state: "PAUSED",
+      state: "ENABLED",
     });
     // Czyszczenie wygasłych sesji: raz na dobę w nocy, wznawialne.
     expect(TABLE.find((j) => j.name === "mh-cleanup-expired-auth")).toEqual({
@@ -346,12 +346,12 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
     expect(r.stderr).toMatch(/PAUSED in the table/);
   });
 
-  it("--resume mh-sms-balance (PAUSED w tabeli) → kod 2 przed gcloud, zero wywołań", () => {
+  it("--resume mh-sms-balance i mh-sms-deletions (ENABLED w tabeli) → wznowione tylko te dwa", () => {
     const w = world();
-    const r = w.run(["--resume", "mh-sms-balance"]);
-    expect(r.status).toBe(2);
-    expect(r.stderr).toMatch(/job \[mh-sms-balance\] is PAUSED in the table/);
-    expect(w.calls()).toEqual([]);
+    expect(w.run([]).status).toBe(0);
+    const r = w.run(["--resume", "mh-sms-balance", "mh-sms-deletions"]);
+    expect(r.status, r.stderr).toBe(0);
+    for (const job of TABLE) expect(w.state(job.name).state, job.name).toBe(job.name === "mh-sms-balance" || job.name === "mh-sms-deletions" ? "ENABLED" : "PAUSED");
   });
 
   it("ponowne --resume: bez wywołania resume na ENABLED (API by odrzuciło), kod 0", () => {

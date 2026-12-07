@@ -1010,7 +1010,8 @@ Kolejność w bloku: 1. utworzenie/aktualizacja — wszystkie zadania z tabeli `
 2. `--check`: dryf ENABLED→PAUSED oczekiwany, innego dryfu brak; 3. `--resume`
 dopiero po decyzji właściciela — jawne nazwy (W-3), tu wyłącznie zadania
 porządkowe; 4. `--check`: dryf zostaje tylko dla `mh-sms-reminders` (w tabeli
-`ENABLED`, w Scheduler `PAUSED` do bramki bety), innego dryfu brak; 5. lista
+`ENABLED`, w Scheduler `PAUSED` do bramki bety) oraz do czasu `--resume` dla
+`mh-sms-balance` i `mh-sms-deletions` (blok niżej), innego dryfu brak; 5. lista
 zadań ze stanem.
 
 ```bash
@@ -1051,6 +1052,31 @@ bonów.** Wykonuje Darek lokalnie, tak jak pozostałe zadania z tej sekcji
 (`deploy-cloud-run.yml` zadań harmonogramu nie tworzy). Polecenia, kolejność
 i warunek przed ustawieniem `BLIK_PRIVACY_POLICY_HREF`:
 `docs/runbook-bony-podarunkowe.md`, sekcja „Zadanie harmonogramu”.
+
+**Alarm salda JustSend i kolejka usunięć (`mh-sms-balance`, `mh-sms-deletions`).**
+Jednostka salda (`accountBalance` z `GET /api/payment/account/summary`) jest zamknięta:
+07.12 właściciel potwierdził w panelu dostawcy, że to punkty, więc domyślny próg
+`SMS_BALANCE_ALERT_THRESHOLD` = 9000 punktów jest poprawny jednostkowo (warunek
+„sprawdzić jednostkę” nie obowiązuje). Oba zadania mają w tabeli `JOBS` stan `ENABLED`;
+zostaje tylko: `monitoring.sh` (najpierw przebieg suchy, potem `--apply`; istniejące zasoby
+pomija, tworzy brakujące `myhelper-sms-balance-alert`, `myhelper-sms-reminders-aborted-alert`,
+`myhelper-sms-deletions-alert`), `scheduler.sh` (przebieg domyślny),
+`--resume mh-sms-balance mh-sms-deletions`, `--check`, lista zadań:
+
+`<PROJECT_ID>` i `<PROJECT_NUMBER>`: jak w bloku `S=` na początku tej sekcji.
+
+```bash
+set +x
+S='PROJECT_ID=<PROJECT_ID> REGION=europe-central2 BASE_URL=https://myhelper-<PROJECT_NUMBER>.europe-central2.run.app'
+infra/gcp/monitoring.sh --project=<PROJECT_ID>
+infra/gcp/monitoring.sh --project=<PROJECT_ID> --apply
+env $S infra/gcp/scheduler.sh
+env $S infra/gcp/scheduler.sh --resume mh-sms-balance mh-sms-deletions
+env $S infra/gcp/scheduler.sh --check
+gcloud --project=<PROJECT_ID> scheduler jobs list --location=europe-central2 --format='value(name,state)'
+```
+
+Bez `SMS_PROVIDER_ENABLED="1"` albo bez klucza trasa salda i tak nie woła dostawcy.
 
 Zadań jest 9 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
 spoza tabeli albo z zadaniem oznaczonym w tabeli jako `PAUSED` → błąd przed
@@ -2454,12 +2480,14 @@ miesięcy i 58 dni, mieści się także przy lutym). Prośbę wysyłamy i oznacz
 
 **Włączenie crona i alertu** (raz, przed pierwszym prawdziwym SMS-em; decyzja Darka):
 
-1. `infra/gcp/monitoring.sh` przebieg zwykły (sekcja 10c): tworzy brakujący alert, pozostałych
-   nie zmienia. Sprawdzenie: `--check` pokazuje `myhelper-sms-deletions-alert`.
+1. `infra/gcp/monitoring.sh --project=<PROJECT_ID>` (przebieg suchy, sekcja 10c: tylko
+   wypisuje plan, bez odczytu stanu), a potem ten sam wiersz z `--apply`: tworzy brakujące
+   alerty (m.in. `myhelper-sms-deletions-alert`), istniejące pomija (`skip: … exists`).
+   Sprawdzenie: w wyjściu `--apply` jest `skip` albo utworzenie tego alertu.
 2. `infra/gcp/scheduler.sh` przebieg domyślny (sekcja 8) tworzy `mh-sms-deletions` jako
    `PAUSED`.
-3. Zmiana stanu w tabeli `JOBS` na `ENABLED` (osobny PR, strażnik
-   `__tests__/lib/scheduler-paused.test.ts`), potem `--resume mh-sms-deletions`.
+3. Tabela `JOBS` ma już `ENABLED` (strażnik `__tests__/lib/scheduler-paused.test.ts`);
+   zostaje `--resume mh-sms-balance mh-sms-deletions`, `--check`, lista (blok w sekcji 8).
 4. Pierwszy przebieg: w logach `[Cron] SMS notifications retention` (gdy było co usunąć)
    i `SMS provider deletions checked` z liczbami; brak wpisu = Scheduler albo sekret crona.
 
@@ -2665,7 +2693,7 @@ Wiadomości e-mail z prośbą i potwierdzeniem dostawcy zostają na skrzynce kon
 
 - Kolejka usunięć u dostawcy SMS (sekcja 10e): cron `/api/cron/sms-deletions` (retencja
   12 miesięcy i liczby kolejki) i alert `myhelper-sms-deletions-alert` są w repo, ale zadanie
-  `mh-sms-deletions` jest `PAUSED`, a alert powstaje dopiero przebiegiem `monitoring.sh`.
+  `mh-sms-deletions` jest w tabeli `ENABLED`, ale w Scheduler `PAUSED` do `--resume`, a alert powstaje dopiero przebiegiem `monitoring.sh`.
   Do włączenia (sekcja 10e, „Włączenie crona i alertu”) kontrola z kroku 1 sekcji 10e przy
   każdej prośbie. Licznik ponowień próśb jest w notatce, nie w tabeli (kolumna wymagałaby
   migracji).
