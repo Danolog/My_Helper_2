@@ -27,10 +27,12 @@ export default function VoucherRedeemPage() {
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-bold">
               <Gift className="h-6 w-6 text-primary" aria-hidden="true" />
-              Realizacja bonu
+              Bony
             </h1>
             <p className="text-muted-foreground">
-              Sprawdź saldo i ważność bonu podarunkowego i odejmij kwotę wizyty.
+              {canSell
+                ? "Realizacja bonu przy wizycie i sprzedaż bonu w salonie."
+                : "Realizacja bonu przy wizycie: sprawdź saldo i ważność bonu i odejmij kwotę wizyty."}
             </p>
           </div>
           <VoucherRedeemPanel />
