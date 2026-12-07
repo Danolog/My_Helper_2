@@ -33,7 +33,7 @@ export const DPA_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
 | Goście rezerwujący bez konta | imię i nazwisko, telefon, opcjonalnie e-mail, uwagi do wizyty; zapisane przy wizycie, bez kartoteki |
 | Osoby rezerwujące (z kontem i bez) | termin, usługa, pracownik, status wizyty, kwota zadatku i informacja o wpłacie, treść i status wysłanych SMS-ów i e-maili |
 | Kupujący bony podarunkowe Salonu (zamówienie online albo w Salonie) | imię i nazwisko, adres e-mail, zamówiony bon (nazwa, wartość, rodzaj pod VAT), czas zamówienia, stan zamówienia i wpłaty, data ważności, historia zmian bonu (bez kodu bonu, przechowywanego tylko jako skrót), treść i status wysłanych e-maili, w tym e-maila z bonem w PDF |
-| Osoby obdarowane bonem | imię i dedykacja wpisane przez kupującego; trafiają na bon w PDF wysyłany kupującemu e-mailem |
+| Osoby obdarowane bonem | imię i dedykacja podane przez kupującego; trafiają tylko na bon w PDF |
 | Osoby na liście oczekujących | dane z kartoteki założonej automatycznie przy zapisie (imię i nazwisko, e-mail, telefon z konta klienta), preferowane terminy |
 | Autorzy opinii | ocena, komentarz, powiązanie z wizytą, pracownikiem i Salonem, odpowiedź Salonu |
 | Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia, liczba wizyt i przychód z wizyt |
