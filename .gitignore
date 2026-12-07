@@ -45,6 +45,8 @@ next-env.d.ts
 
 # uploads
 public/uploads
+# prywatny magazyn zdjęć poza produkcją (lib/storage-private)
+.data/
 
 nul
 

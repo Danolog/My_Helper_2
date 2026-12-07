@@ -117,6 +117,11 @@
       "class": "var",
       "required": false
     },
+    "GCS_VISIT_PHOTOS_BUCKET": {
+      "class": "var",
+      "required": false,
+      "note": "Prywatny zasobnik zdjęć wizyt przed zgodą klientki (lib/storage-private). Inny niż GCS_BUCKET; bez odczytu publicznego. Brak = prywatny zapis odmawia (fail-closed), reszta aplikacji działa. Założenie: infra/gcp/storage-private.sh, docs/runbook-zdjecia-wizyt.md."
+    },
     "GOOGLE_AI_API_KEY": {
       "class": "vercel-only"
     },

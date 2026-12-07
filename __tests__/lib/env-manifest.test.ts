@@ -127,4 +127,10 @@ describe("G-C4: env-manifest.json", () => {
     expect(VARS.STORAGE_DRIVER).toEqual({ class: "var", required: true });
     expect(VARS.GCS_BUCKET).toEqual({ class: "var", required: true });
   });
+
+  it("GCS_VISIT_PHOTOS_BUCKET: zwykła zmienna (var), opcjonalna — prywatny zapis bez niej odmawia (lib/storage-private)", () => {
+    expect(VARS.GCS_VISIT_PHOTOS_BUCKET?.class).toBe("var");
+    expect(VARS.GCS_VISIT_PHOTOS_BUCKET?.required).toBe(false);
+    expect(VARS.GCS_VISIT_PHOTOS_BUCKET?.secretName).toBeUndefined();
+  });
 });
