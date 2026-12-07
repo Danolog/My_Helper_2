@@ -36,7 +36,7 @@ export default function PriceListGeneratorPage() {
           Wpisz usługi, ceny i czas trwania albo wklej listę z notatek. Pobierz gotowy cennik do druku i grafikę na
           Instagram.
         </p>
-        <FreeToolPrivacyNote />
+        <FreeToolPrivacyNote variant="priceList" />
       </header>
       <div className="mt-8">
         <PriceListGenerator />

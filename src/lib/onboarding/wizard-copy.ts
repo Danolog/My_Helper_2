@@ -12,7 +12,7 @@
  * aneksie A (komunikaty błędów pól ekranu 1, licznik nad przyciskiem i
  * podpowiedź przy adresie).
  */
-import { MAX_SELECTED_SERVICES } from "@/lib/onboarding/wizard-services";
+import { DURATION_STEP_MINUTES, MAX_SELECTED_SERVICES, type ImportDurationNote } from "@/lib/onboarding/wizard-services";
 import type { SalonIndustryType } from "@/lib/salon-industry";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
@@ -258,6 +258,21 @@ export const SERVICES_SCREEN_COPY = {
   limitReached: `Naraz możesz dodać najwyżej ${MAX_SELECTED_SERVICES} usług. Resztę dodasz później w panelu.`,
   saveError: `Nie udało się zapisać usług. Spróbuj ponownie albo napisz na ${SUPPORT_CONTACT}.`,
   sessionExpired: "Sesja wygasła. Zaloguj się ponownie i dodaj usługi jeszcze raz.",
+  // Droga „Z Twojego cennika” (usługi z darmowego generatora cennika) — teksty
+  // spoza aneksu A, do recenzji treści.
+  modeImport: "Z Twojego cennika",
+  subtitleImport: "To usługi z Twojego cennika. Sprawdź ceny i czas, a to, czego nie chcesz dodać, odznacz.",
+  importDiscard: "Nie używaj tego cennika",
+  /** Informacja przy wierszu, którego czas zmienił się przy przeniesieniu. */
+  importNote: (note: ImportDurationNote, duration: number) => {
+    if (note.change === "missing" || note.from === null) {
+      return `W cenniku nie było czasu — przyjęliśmy ${duration} min. Popraw, jeśli trzeba.`;
+    }
+    if (note.change === "capped") {
+      return `W cenniku ${note.from} min. Najdłuższy czas tutaj to ${duration} min — popraw, jeśli trzeba.`;
+    }
+    return `W cenniku ${note.from} min. Tutaj czas ustawia się co ${DURATION_STEP_MINUTES} min — przyjęliśmy ${duration} min.`;
+  },
 } as const;
 
 /** 3.7 — licznik nad przyciskiem: usługi bez ceny. */

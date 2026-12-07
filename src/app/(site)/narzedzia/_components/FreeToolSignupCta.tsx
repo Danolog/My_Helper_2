@@ -7,9 +7,9 @@ import { TRIAL_DAYS } from "@/lib/constants";
  * Zachęta na końcu każdego darmowego narzędzia. Sam link do rejestracji
  * ze źródłem narzędzia (`ref`, np. `narzedzie-cennik`), które trafia do
  * `salon_signup_sources`; `ref` i `utm_*` z adresu strony mają
- * pierwszeństwo (`RegisterLink`). Dane wpisane w narzędziu nie są
- * przekazywane dalej (przejęcie usług z generatora cennika przez kreator
- * salonu to osobna zmiana).
+ * pierwszeństwo (`RegisterLink`). Dane wpisane w narzędziu nie idą tym
+ * linkiem dalej; usługi z generatora cennika przenosi jego własny przycisk
+ * „Zrób z tego stronę rezerwacji” (`price-list-handoff.ts`).
  */
 export function FreeToolSignupCta({ headline, source }: { headline: string; source: string }) {
   return (

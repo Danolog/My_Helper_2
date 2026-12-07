@@ -96,6 +96,19 @@ export function withRegistrationParams(path: string, params: RegistrationParams)
   return isSafeRelativePath(result) ? result : path;
 }
 
+/**
+ * Adres rejestracji z parametrami źródła: gdy adres bieżącej strony
+ * (`search`) ma jakikolwiek parametr źródła, wygrywa w całości; inaczej
+ * parametry domyślne strony (np. `ref` darmowego narzędzia). Kampania albo
+ * kod partnera są ważniejsze od strony, przez którą ktoś przeszedł, a
+ * mieszanie dałoby źródło, którego nie było.
+ */
+export function registrationHref(href: string, search: SearchInput, defaults?: RegistrationParams | null): string {
+  const fromAddress = pickRegistrationParams(search);
+  const params = hasRegistrationParams(fromAddress) ? fromAddress : pickRegistrationParams(defaults ?? null);
+  return withRegistrationParams(href, params);
+}
+
 /** Parametry źródła z adresu bieżącej strony; poza przeglądarką pusty obiekt. */
 export function currentRegistrationParams(): RegistrationParams {
   if (typeof window === "undefined") return {};

@@ -71,6 +71,21 @@ describe("onboardingEventSchema — odrzuca", () => {
   });
 });
 
+describe("metoda kroku „uslugi”", () => {
+  it.each(["lista", "recznie", "cennik"])("„%s” przechodzi (props w jsonb, bez CHECK na wartość)", (method) => {
+    expect(
+      onboardingEventSchema.safeParse({ name: "wizard_step_completed", step: "uslugi", props: { method, count: 3 } }).success
+    ).toBe(true);
+  });
+
+  it("nieznana metoda jest odrzucana", () => {
+    expect(
+      onboardingEventSchema.safeParse({ name: "wizard_step_completed", step: "uslugi", props: { method: "zdjecie", count: 1 } })
+        .success
+    ).toBe(false);
+  });
+});
+
 describe("onboardingEventRow", () => {
   it("krok i props → wiersz; brak kroku → null; brak props → {}", () => {
     expect(onboardingEventRow({ name: "wizard_step_completed", step: "uslugi", props: { method: "recznie", count: 2 } })).toEqual({

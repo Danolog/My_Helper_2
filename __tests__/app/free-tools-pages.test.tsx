@@ -26,15 +26,17 @@ import { SiteFooter } from "@/components/site-footer";
 import { FREE_TOOLS_ON_VALUE, isFreeToolsOn } from "@/lib/features";
 import { EMPTY_SLOTS_TOOL, FREE_TOOLS, freeToolAbsoluteUrl, PRICE_LIST_TOOL } from "@/lib/free-tools/catalog";
 import { PRICE_LIST_FOOTER, PRICE_LIST_LIMITS } from "@/lib/free-tools/price-list";
+import { PRICE_LIST_HANDOFF_KEY } from "@/lib/free-tools/price-list-handoff";
 import { isValidRegistrationParam } from "@/lib/registration-params";
 
 const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
+  push: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
+vi.mock("next/navigation", () => ({ notFound: mocks.notFound, useRouter: () => ({ push: mocks.push }) }));
 
 const fetchSpy = vi.fn();
 
@@ -102,8 +104,24 @@ describe("strony za flagą", () => {
     render(Page() as ReactElement);
     expect(mocks.notFound).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy i nic nie zapisujemy");
+    expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy");
     expect(screen.getByTestId("free-tool-signup-link")).toHaveAttribute("href", signupHref);
+  });
+
+  it("kalkulator: nota zostaje przy „nic nie zapisujemy”", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    render(EmptySlotsCalculatorPage() as ReactElement);
+    expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy i nic nie zapisujemy");
+  });
+
+  it("generator: nota bez „nic nie zapisujemy”, z zapisem po kliknięciu i 24 h", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    render(PriceListGeneratorPage() as ReactElement);
+    const note = screen.getByTestId("free-tool-privacy-note");
+    expect(note).not.toHaveTextContent("nic nie zapisujemy");
+    expect(note).toHaveTextContent("nic nie wysyłamy");
+    expect(note).toHaveTextContent("do 24 godzin");
+    expect(note).toHaveTextContent("Zrób z tego stronę rezerwacji");
   });
 
   it.each(PAGES)("%s: utm kampanii z adresu wygrywa ze źródłem narzędzia", (_name, Page) => {
@@ -407,5 +425,91 @@ describe("generator cennika", () => {
     expect(await screen.findByText(/Nie udało się przygotować PDF/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pobierz PDF do druku" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Pobierz grafikę na Instagram" })).toBeEnabled();
+  });
+});
+
+
+describe("generator cennika: „Zrób z tego stronę rezerwacji”", () => {
+  let data: Map<string, string>;
+
+  beforeEach(() => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    data = new Map();
+    Object.defineProperty(window, "localStorage", {
+      value: {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => void data.set(key, String(value)),
+        removeItem: (key: string) => void data.delete(key),
+      },
+      configurable: true,
+      writable: true,
+    });
+    window.history.replaceState(null, "", "/narzedzia/generator-cennika");
+  });
+
+  async function fillOneService(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("Nazwa salonu (opcjonalnie)"), "Studio Ania");
+    const firstRow = screen.getAllByTestId("price-list-row")[0]!;
+    await user.type(within(firstRow).getByLabelText("Nazwa usługi"), "Strzyżenie damskie");
+    await user.type(within(firstRow).getByLabelText("Cena (zł)"), "120,50");
+    await user.type(within(firstRow).getByLabelText("Czas (min, opcjonalnie)"), "50");
+  }
+
+  const continueButton = () => screen.getByRole("button", { name: "Zrób z tego stronę rezerwacji" });
+
+  it("przed kliknięciem nic nie zapisuje; po kliknięciu same usługi w przeglądarce i rejestracja z ref narzędzia", async () => {
+    const user = userEvent.setup();
+    render(PriceListGeneratorPage() as ReactElement);
+    await fillOneService(user);
+    expect(data.size).toBe(0);
+    expect(screen.getByTestId("price-list-handoff")).toHaveTextContent("na 24 godziny");
+
+    await user.click(continueButton());
+
+    expect(mocks.push).toHaveBeenCalledWith("/register?ref=narzedzie-cennik");
+    const saved = JSON.parse(data.get(PRICE_LIST_HANDOFF_KEY) ?? "null") as Record<string, unknown>;
+    expect(saved.services).toEqual([{ name: "Strzyżenie damskie", price: 120.5, duration: 50 }]);
+    // Bez nazwy salonu i bez źródła rejestracji.
+    expect(JSON.stringify(saved)).not.toContain("Studio Ania");
+    expect(JSON.stringify(saved)).not.toContain("narzedzie-cennik");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("utm z adresu strony ma pierwszeństwo przed ref narzędzia", async () => {
+    window.history.replaceState(null, "", "/narzedzia/generator-cennika?utm_source=fb&utm_campaign=wiosna&x=1");
+    const user = userEvent.setup();
+    render(PriceListGeneratorPage() as ReactElement);
+    await fillOneService(user);
+    await user.click(continueButton());
+    expect(mocks.push).toHaveBeenCalledWith("/register?utm_source=fb&utm_campaign=wiosna");
+  });
+
+  it("cennik z błędem: komunikat, bez zapisu i bez przejścia", async () => {
+    const user = userEvent.setup();
+    render(PriceListGeneratorPage() as ReactElement);
+    await user.click(continueButton());
+    expect(screen.getByTestId("price-list-status")).toHaveTextContent("Dodaj co najmniej jedną usługę.");
+    expect(data.size).toBe(0);
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("przeglądarka nie pozwala zapisać: komunikat, bez przejścia", async () => {
+    Object.defineProperty(window, "localStorage", {
+      value: {
+        getItem: () => null,
+        setItem: () => {
+          throw new DOMException("quota", "QuotaExceededError");
+        },
+        removeItem: () => undefined,
+      },
+      configurable: true,
+      writable: true,
+    });
+    const user = userEvent.setup();
+    render(PriceListGeneratorPage() as ReactElement);
+    await fillOneService(user);
+    await user.click(continueButton());
+    expect(screen.getByTestId("price-list-status")).toHaveTextContent("Ta przeglądarka nie pozwala zapamiętać usług.");
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 });
