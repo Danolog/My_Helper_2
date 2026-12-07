@@ -17,6 +17,9 @@ export const ROUTE_ROLE_MAP: ReadonlyArray<{
   { prefix: "/dashboard/booking", roles: ["receptionist"] },
   { prefix: "/dashboard/clients", roles: ["receptionist"] },
   { prefix: "/dashboard/gallery", roles: ["employee"] },
+  // Realizacja bonu podarunkowego to obsługa wizyty (PR bony, część 2); sprzedaż i zmiany bonów
+  // zostają w ustawieniach, tylko właściciel.
+  { prefix: "/dashboard/vouchers", roles: ["receptionist"] },
 ];
 
 /**

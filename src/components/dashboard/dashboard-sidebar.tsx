@@ -22,6 +22,7 @@ import {
   Menu,
   ChevronDown,
   Ellipsis,
+  Gift,
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { useModules } from "@/components/dashboard/modules-provider";
@@ -116,6 +117,12 @@ export const MORE_NAV: ReadonlyArray<NavItem> = [
     href: "/dashboard/booking",
     icon: CalendarPlus,
     isActive: (pathname) => pathname.startsWith("/dashboard/booking"),
+  },
+  {
+    label: "Realizacja bonu",
+    href: "/dashboard/vouchers",
+    icon: Gift,
+    isActive: (pathname) => pathname.startsWith("/dashboard/vouchers"),
   },
   {
     label: "Magazyn",

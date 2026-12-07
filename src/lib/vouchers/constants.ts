@@ -22,7 +22,8 @@ export type VoucherVatKind = (typeof VOUCHER_VAT_KINDS)[number];
 /**
  * Stan sprzedanego bonu. Dozwolone przejścia (wyzwalacz `vouchers_guard`, migracja 0031):
  * pending_payment → active (tylko razem z oznaczeniem wpłaty) | cancelled;
- * active → used | expired (po dacie ważności) | cancelled;
+ * active → used (tylko przy saldzie 0, razem z wykorzystaniem; migracja 0034) | expired (po dacie
+ *   ważności) | cancelled;
  * expired → active (tylko razem z przedłużeniem ważności poza dziś);
  * used i cancelled są końcowe.
  */
@@ -38,7 +39,9 @@ export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
  * - cancelled — anulowanie (w 1b-ii: nieopłacone zamówienie, odstąpienie); wartości = stany;
  * - code_reissued — nowy kod bonu aktywnego (ponowna wysyłka PDF przez personel; migracja 0033);
  *   bez wartości: kod ani jego skrót nie trafiają do zdarzenia;
- * - code_sent — e-mail z PDF bonu przyjęty przez dostawcę dla ostatniego kodu; bez wartości.
+ * - code_sent — e-mail z PDF bonu przyjęty przez dostawcę dla ostatniego kodu; bez wartości;
+ * - redeemed — wykorzystanie bonu w salonie przez personel (migracja 0034); wartości = saldo
+ *   w groszach przed i po; kwota, konto i wizyta są w wierszu `voucher_redemptions`.
  * Te same wartości pilnuje CHECK `voucher_events_kind_valid`.
  */
 export const VOUCHER_EVENT_KINDS = [
@@ -49,6 +52,7 @@ export const VOUCHER_EVENT_KINDS = [
   "cancelled",
   "code_reissued",
   "code_sent",
+  "redeemed",
 ] as const;
 export type VoucherEventKind = (typeof VOUCHER_EVENT_KINDS)[number];
 

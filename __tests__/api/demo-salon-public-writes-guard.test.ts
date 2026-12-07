@@ -66,6 +66,8 @@ const EXCEPTIONS: Record<string, string> = {
     "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
   "POST /api/vouchers/[id]":
     "personel salonu z sesji (requireSalonStaff w requireVoucherStaff, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
+  "POST /api/vouchers/redeem":
+    "personel salonu z sesji (requireSalonStaff w requireVoucherStaff, src/lib/server/voucher-definitions.ts); gość nie ma dostępu, a kod szukany tylko w salonie z sesji",
   "PUT /api/vouchers/settings":
     "właścicielka salonu z sesji (requireSalonStaff w requireVoucherOwner, src/lib/server/voucher-definitions.ts); gość nie ma dostępu",
   "POST /api/gallery/upload": "plik zalogowanego użytkownika, bez zapisu w danych salonu",

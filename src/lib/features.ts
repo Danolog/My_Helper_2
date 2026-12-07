@@ -588,6 +588,7 @@ export const ROUTE_MODULE_MAP: ReadonlyArray<{ prefix: string; module: ModuleKey
   { prefix: "/dashboard/ai-assistant/voice", module: "voiceAi" },
   { prefix: "/dashboard/reviews", module: "reviews" },
   { prefix: "/dashboard/settings/vouchers", module: "giftVouchers" },
+  { prefix: "/dashboard/vouchers", module: "giftVouchers" },
 ];
 
 /** Moduł wymagany dla ścieżki (null = rdzeń, zawsze dostępny). */
