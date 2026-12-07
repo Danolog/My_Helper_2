@@ -164,7 +164,7 @@ export function voucherQrMatrix(text: string): boolean[][] {
 
 /** PDF bonu jako bajty (załącznik e-maila). */
 export function renderVoucherPdf(input: VoucherPdfInput): Uint8Array {
-  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
   const fonts = loadFonts();
   let family = "helvetica";
   if (fonts) {
