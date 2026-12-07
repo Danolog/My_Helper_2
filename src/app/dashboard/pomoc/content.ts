@@ -804,7 +804,7 @@ export const FAQ: ReadonlyArray<FaqItem> = [
   {
     question: "Czy mogę sprzedać bon na miejscu w salonie, bez zamówienia online?",
     answer:
-      "Panel nie ma osobnego przycisku sprzedaży — każdy bon powstaje z zamówienia przez „Kup bon” na stronie salonu. Klient może złożyć zamówienie na swoim telefonie przy recepcji i zapłacić BLIK-iem, a Ty od razu klikasz „Wpłata otrzymana”. Bon w PDF przyjdzie na jego e-mail.",
+      "Panel nie ma osobnego przycisku sprzedaży — każdy bon powstaje z zamówienia przez „Kup bon” na stronie salonu. Klient może złożyć zamówienie na swoim telefonie przy recepcji i zapłacić BLIK-iem, a Ty od razu klikasz „Wpłata otrzymana”. Bon w PDF przyjdzie na podany adres e-mail.",
   },
   {
     question: "Co widzi pracownik, który loguje się do panelu?",
