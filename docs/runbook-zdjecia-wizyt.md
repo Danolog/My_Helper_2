@@ -158,7 +158,9 @@ Zrobione w kodzie (A2b):
       wiersz), test na prawdziwej bazie (warunek Leo, rec. 2, pkt 3).
 - [x] Seed demo: salon demo odrzuca zapis zdjęcia (warunek Ethana 5).
 - [x] Sprzątanie po E2E usuwa zdjęcia przed wizytami (warunek Ethana 6).
-- [x] Ślad zapisu, podglądu i usunięcia w logu bez danych klientki (A2-5, Ethan 7).
+- [x] Ślad zapisu, podglądu i usunięcia w logu bez danych klientki (A2-5,
+      Ethan 7): wpis w logu aplikacji (retencja 30 dni). Trwałość śladu: punkt
+      „A2-5, trwałość śladu” niżej.
 - [x] Podgląd: 404 dla statusu `wygasly` i dla brakującego pliku (Ethan 8).
 - [x] Retencja wierszy po wygaśnięciu pliku (Ryan R1).
 - [x] Metadane usuwane przed zapisem, test na pliku z GPS (A2-4).
@@ -171,8 +173,20 @@ Do zrobienia przed włączeniem:
       bez zgody do 30 dni i usunięcie po odmowie albo wycofaniu, region
       europe-central2. Polityka prywatności (`privacy.ts`): to samo dla
       klientki, w tym że przed zgodą zdjęcie widzi tylko personel salonu.
+      Polityka i umowa powierzenia podają też, że ślad dostępu personelu do
+      zdjęć (konto, id zdjęcia, czas) jest przechowywany 12 miesięcy; dziś
+      `privacy.ts` (ok. l. 193) mówi „Logi serwera: 30 dni”, co dla tych wpisów
+      przestanie być prawdą.
       Regulamin: funkcja i obowiązki salonu. Dopisek „obecnie niedostępne”
       zdejmuje ten sam PR, który włącza zapis.
+- [ ] **A2-5, trwałość śladu.** Wpisy `[VisitPhotos] audit` trafiają do
+      zasobnika `myhelper-audit` (365 dni, europe-central2), a nie tylko do
+      `myhelper-logs` (30 dni). Droga: drugie ujście albo rozszerzenie filtru
+      `myhelper-audit-sink` w `infra/gcp/logging.sh`, z testem w
+      `__tests__/lib/logging-config.test.ts`. Zmianę stosuje Darek; pierwszy
+      wpis po włączeniu trzeba odczytać z `myhelper-audit`. Alternatywa: tabela
+      w migracji 0037 bez UPDATE i DELETE dla roli aplikacji, z retencją
+      12 miesięcy w cronie.
 - [ ] **A2-3, podstawa zrobienia zdjęcia.** Zgoda na publikację nie obejmuje
       samego zrobienia i przechowania zdjęcia. Salon potwierdza w aplikacji, że
       ma podstawę (np. zgodę ustną przy wizycie). Decyzja według opinii
