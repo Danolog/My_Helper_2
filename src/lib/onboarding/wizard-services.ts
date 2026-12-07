@@ -21,7 +21,7 @@ export const MAX_SERVICE_PRICE = 99_999_999.99;
 
 /** Czas usługi: lista 15–300 minut co 15. */
 export const DURATION_STEP_MINUTES = 15;
-const MAX_DURATION_MINUTES = 300;
+export const MAX_DURATION_MINUTES = 300;
 export const DURATION_OPTIONS: readonly number[] = Array.from(
   { length: MAX_DURATION_MINUTES / DURATION_STEP_MINUTES },
   (_, i) => (i + 1) * DURATION_STEP_MINUTES
@@ -80,6 +80,60 @@ export interface WizardServiceRow {
   saved: boolean;
   /** Wiersz wpisywany przez salon (nie z gotowej listy): rozwinięty także niezaznaczony. */
   own: boolean;
+  /**
+   * Wiersz z cennika z generatora, którego czas zmienił się przy
+   * przeniesieniu (informacja przy wierszu). Znika, gdy salon sam wybierze czas.
+   */
+  importNote?: ImportDurationNote;
+}
+
+/**
+ * Zmiana czasu przy przeniesieniu z generatora cennika: `rounded` —
+ * zaokrąglony w górę do 15 min, `capped` — obcięty do 300 min,
+ * `missing` — w cenniku bez czasu (czas domyślny).
+ */
+export type ImportDurationChange = "rounded" | "capped" | "missing";
+
+export interface ImportDurationNote {
+  change: ImportDurationChange;
+  /** Czas z cennika w minutach; `null` przy `missing`. */
+  from: number | null;
+}
+
+/** Usługa z cennika już w jednostkach kreatora (`price-list-handoff.ts`). */
+export interface ImportedService {
+  name: string;
+  /** Cena jako tekst pola (normalizacja przy zapisie, `parseWizardPrice`). */
+  price: string;
+  /** Minuty z `DURATION_OPTIONS`. */
+  duration: number;
+  importNote?: ImportDurationNote;
+}
+
+/**
+ * Wiersze drogi „Z Twojego cennika”: wszystkie zaznaczone do zatwierdzenia,
+ * poza nazwami, które salon już ma (oznaczone jako zapisane). Wiersze są
+ * rozwinięte jak wpisane ręcznie (`own`), żeby salon mógł poprawić cenę
+ * i czas albo odznaczyć usługę.
+ */
+export function rowsFromImport(
+  services: readonly ImportedService[],
+  existing: ReadonlySet<string> = new Set()
+): WizardServiceRow[] {
+  return services.slice(0, MAX_SELECTED_SERVICES).map((service, index) => {
+    const saved = existing.has(normalizeServiceName(service.name));
+    return {
+      key: `import-${index}`,
+      name: service.name,
+      duration: service.duration,
+      price: service.price,
+      selected: !saved,
+      zeroConfirmed: false,
+      saved,
+      own: true,
+      ...(service.importNote ? { importNote: service.importNote } : {}),
+    };
+  });
 }
 
 /**
@@ -150,6 +204,8 @@ export function withRowEdit(
 ): WizardServiceRow {
   const next = { ...row, ...patch };
   if (patch.price !== undefined && patch.zeroConfirmed === undefined) next.zeroConfirmed = false;
+  // Czas wybrany przez salon zastępuje przeliczony z cennika — informacja znika.
+  if (patch.duration !== undefined && patch.importNote === undefined) delete next.importNote;
   const wasBlank = row.name === "" && row.price === "";
   const typed = (patch.name ?? "").trim() !== "" || (patch.price ?? "").trim() !== "";
   if (row.own && !row.saved && !row.selected && patch.selected === undefined && wasBlank && typed && canSelect) {

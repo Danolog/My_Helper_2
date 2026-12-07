@@ -1,12 +1,14 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { FileDown, ImageDown, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarCheck, FileDown, ImageDown, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PRICE_LIST_TOOL } from "@/lib/free-tools/catalog";
 import {
   PRICE_LIST_FOOTER,
   PRICE_LIST_LIMITS,
@@ -23,11 +25,15 @@ import {
   type ServiceRowField,
   type ServiceRowValues,
 } from "@/lib/free-tools/price-list";
+import { savePriceListHandoff } from "@/lib/free-tools/price-list-handoff";
+import { registrationHref } from "@/lib/registration-params";
 
 const INITIAL_ROWS = 3;
 
 const PDF_ERROR = "Nie udało się przygotować PDF. Sprawdź połączenie z internetem i spróbuj ponownie.";
 const IMAGE_ERROR = "Nie udało się przygotować grafiki. Spróbuj ponownie albo użyj innej przeglądarki.";
+const HANDOFF_ERROR =
+  "Ta przeglądarka nie pozwala zapamiętać usług. Załóż konto przyciskiem niżej i wpisz usługi w kreatorze salonu.";
 
 type Status = { kind: "error" | "info"; text: string } | null;
 
@@ -53,6 +59,7 @@ export function PriceListGenerator() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<"pdf" | "image" | null>(null);
   const [status, setStatus] = useState<Status>(null);
+  const router = useRouter();
 
   const formValues: PriceListFormValues = useMemo(
     () => ({ salonName, services: rows.map(({ name, price, duration }) => ({ name, price, duration })) }),
@@ -135,6 +142,25 @@ export function PriceListGenerator() {
       setBusy(null);
     }
     setStatus(ok ? { kind: "info", text: "Plik jest gotowy. Znajdziesz go w pobranych plikach." } : { kind: "error", text: kind === "pdf" ? PDF_ERROR : IMAGE_ERROR });
+  }
+
+  /**
+   * „Zrób z tego stronę rezerwacji”: usługi z podglądu zapisane w tej
+   * przeglądarce na 24 h (`price-list-handoff.ts`), potem rejestracja ze
+   * źródłem narzędzia — `ref` i `utm_*` z adresu strony mają pierwszeństwo
+   * (jak `FreeToolSignupCta`). Sam `ref` nie trafia do zapisu.
+   */
+  function continueToBooking() {
+    setShowAllErrors(true);
+    if (!evaluation.ok) {
+      setStatus({ kind: "error", text: evaluation.errors.list ?? "Popraw zaznaczone pola, a potem przejdź dalej." });
+      return;
+    }
+    if (!savePriceListHandoff(evaluation.priceList)) {
+      setStatus({ kind: "error", text: HANDOFF_ERROR });
+      return;
+    }
+    router.push(registrationHref("/register", window.location.search, { ref: PRICE_LIST_TOOL.ref }));
   }
 
   const salonNameId = `${idPrefix}-salon-name`;
@@ -288,6 +314,16 @@ export function PriceListGenerator() {
             <ImageDown className="mr-2 size-4" aria-hidden="true" />
             {busy === "image" ? "Przygotowuję grafikę…" : "Pobierz grafikę na Instagram"}
           </Button>
+        </div>
+        <div className="mt-6 rounded-xl border border-border p-4" data-testid="price-list-handoff">
+          <Button type="button" variant="secondary" onClick={continueToBooking} disabled={busy !== null}>
+            <CalendarCheck className="mr-2 size-4" aria-hidden="true" />
+            Zrób z tego stronę rezerwacji
+          </Button>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Po kliknięciu zapamiętamy te usługi w tej przeglądarce na 24 godziny, żeby po założeniu konta czekały
+            w kreatorze salonu. Nic nie wysyłamy, dopóki ich tam nie zatwierdzisz.
+          </p>
         </div>
         <p role="status" aria-live="polite" className={`mt-3 text-sm ${status?.kind === "error" ? "font-medium text-destructive" : "text-muted-foreground"}`} data-testid="price-list-status">
           {status?.text ?? ""}

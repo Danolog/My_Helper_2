@@ -72,6 +72,40 @@ test.describe('Darmowe narzędzia bez konta', () => {
     expect(posts).toEqual([]);
   });
 
+  test('generator cennika: „Zrób z tego stronę rezerwacji” zapisuje usługi w przeglądarce i prowadzi do rejestracji', { tag: '@smoke' }, async ({ page }) => {
+    // Odcinek generator → rejestracja. Odcinek rejestracja → kreator (konto
+    // z listy bety, założenie salonu) sprawdza test komponentu kreatora
+    // (WizardServicesScreen.test.tsx): jedyne konto bety w CI zużywa
+    // tests/auth/owner-without-salon.spec.ts.
+    const posts: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST') posts.push(request.url());
+    });
+
+    await page.goto('/narzedzia/generator-cennika', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Generator cennika' })).toBeVisible({ timeout: 15000 });
+
+    const firstRow = page.getByTestId('price-list-row').first();
+    await expect(async () => {
+      await firstRow.getByLabel('Nazwa usługi').fill('Manicure japoński');
+      await firstRow.getByLabel('Cena (zł)').fill('99,50');
+      await firstRow.getByLabel('Czas (min, opcjonalnie)').fill('50');
+      await expect(page.getByTestId('price-list-preview')).toContainText('Manicure japoński', { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+    expect(await page.evaluate(() => window.localStorage.getItem('mh_price_list_import'))).toBeNull();
+    // Generator nic nie wysyła także przy przejściu (żądania strony rejestracji już nie liczymy).
+    expect(posts).toEqual([]);
+
+    await page.getByRole('button', { name: 'Zrób z tego stronę rezerwacji' }).click();
+    await expect(page).toHaveURL(/\/register\?ref=narzedzie-cennik$/, { timeout: 15000 });
+
+    const stored = await page.evaluate(() => window.localStorage.getItem('mh_price_list_import'));
+    const saved = JSON.parse(stored ?? 'null') as { v: number; services: unknown[] };
+    expect(saved.v).toBe(1);
+    expect(saved.services).toEqual([{ name: 'Manicure japoński', price: 99.5, duration: 50 }]);
+    expect(stored).not.toContain('narzedzie-cennik');
+  });
+
   test('strona zbiorcza: lista narzędzi, link w stopce, adres kanoniczny', { tag: '@smoke' }, async ({ page }) => {
     const posts: string[] = [];
     page.on('request', (request) => {

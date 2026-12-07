@@ -11,6 +11,7 @@ import {
   isSafeRelativePath,
   isValidRegistrationParam,
   pickRegistrationParams,
+  registrationHref,
   registrationSourceKind,
   withRegistrationParams,
 } from "@/lib/registration-params";
@@ -110,6 +111,27 @@ describe("withRegistrationParams", () => {
     const out = withRegistrationParams("/register", { utm_source: "fb" });
     expect(out.startsWith("/")).toBe(true);
     expect(out.startsWith("//")).toBe(false);
+  });
+});
+
+describe("registrationHref", () => {
+  it("bez źródła w adresie: parametry domyślne strony", () => {
+    expect(registrationHref("/register", "?x=1", { ref: "narzedzie-cennik" })).toBe("/register?ref=narzedzie-cennik");
+  });
+
+  it("źródło w adresie wygrywa w całości, bez mieszania z domyślnymi", () => {
+    expect(registrationHref("/register", "?utm_source=fb", { ref: "narzedzie-cennik" })).toBe("/register?utm_source=fb");
+    expect(registrationHref("/register", "?ref=partner&code=ABC", { ref: "narzedzie-cennik" })).toBe(
+      "/register?ref=partner&code=ABC"
+    );
+  });
+
+  it("wartości spoza wzoru odrzucone: zła w adresie nie blokuje domyślnych, zła domyślna nie trafia do adresu", () => {
+    expect(registrationHref("/register", "?ref=%3Cscript%3E", { ref: "narzedzie-cennik" })).toBe(
+      "/register?ref=narzedzie-cennik"
+    );
+    expect(registrationHref("/register", "", { ref: "zły ref" })).toBe("/register");
+    expect(registrationHref("/register", "", null)).toBe("/register");
   });
 });
 
