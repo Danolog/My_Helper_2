@@ -68,7 +68,7 @@ export function voucherRedeemRefusal(
 }
 
 /** Stan z bazy z uwzględnieniem daty ważności liczonej zegarem bazy. */
-function effectiveStatus(status: string, validNow: boolean | null): VoucherRedeemStatus {
+export function effectiveStatus(status: string, validNow: boolean | null): VoucherRedeemStatus {
   if (status === "active" && validNow !== true) return "expired";
   return status as VoucherRedeemStatus;
 }

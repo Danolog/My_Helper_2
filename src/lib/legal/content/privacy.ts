@@ -99,7 +99,8 @@ Podsumowanie wizyty jest domyślnie wyłączone i włącza je salon. Jeśli salo
 Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
 ### Dane techniczne (odpowiada MyHelper)
-- adres IP osoby, która sprawdza wolne terminy albo rezerwuje wizytę, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
+- adres IP osoby, która sprawdza wolne terminy, rezerwuje wizytę albo sprawdza saldo bonu podarunkowego na stronie rezerwacji, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
+- kod bonu podarunkowego wpisany przy sprawdzaniu salda: służy tylko do odszukania bonu w salonie i pokazania salda, ważności i stanu bonu. Wpisanego kodu nie zapisujemy i nie umieszczamy w logach, a wynik nie zawiera imienia osoby obdarowanej ani danych kupującego;
 - adres e-mail, na który wysyłamy wiadomość o bonie podarunkowym: do licznika, który ogranicza liczbę takich wiadomości na jeden adres, trafia tylko jego skrót kryptograficzny (HMAC), nie sam adres;
 - logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce;
 - przebieg zakładania salonu: które kroki kreatora właściciel ukończył albo pominął, czy skopiował lub udostępnił link do rezerwacji, kiedy salon dostał pierwszą rezerwację online. Zapisujemy to przy salonie, bez e-maila, imienia, telefonu, adresu IP i treści wpisanej w formularze.
@@ -116,7 +117,7 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Pomiar przebiegu zakładania salonu, żeby ulepszać kreator | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ulepszanie usługi) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
 | Pokazanie numeru BLIK właściciela osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
-| Ochrona przed nadużyciami (limity żądań, prób logowania i e-maili o bonach na jeden adres, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
+| Ochrona przed nadużyciami (limity żądań, prób logowania, sprawdzeń salda bonu i e-maili o bonach na jeden adres, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
 | Rezerwacja wizyty, SMS z potwierdzeniem (z danymi wpłaty dopiero po włączeniu zadatków) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa o usługę salonu) | salon |
@@ -141,7 +142,7 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy i treść SMS-a | wysyłka SMS-ów |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
 | Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości, a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła i bony podarunkowe |
-| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
+| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK właściciela salonu** | wpłata zadatku |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
 | Każdy odwiedzający listę salonów | — | dane kontaktowe salonu, zdjęcia z galerii salonu, zaakceptowane opinie z imieniem i pierwszą literą nazwiska autora | wybór salonu |
@@ -173,6 +174,7 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Źródło rejestracji salonu:** razem z salonem; usuwamy je, gdy usuwamy salon.
 - **Przebieg zakładania salonu:** 24 miesiące od zapisu, a wcześniej, gdy usuwamy salon.
 - **Licznik wiadomości o bonach na jeden adres e-mail (skrót adresu):** najdłużej 24 godziny, potem znika automatycznie.
+- **Licznik sprawdzeń salda bonu (adres IP):** 15 minut od pierwszego sprawdzenia, potem znika automatycznie.
 - **Logi serwera:** 30 dni, potem usuwa je automatycznie Google Cloud.
 - **Kopie zapasowe bazy:** kopie automatyczne powstają codziennie i są przechowywane 7 dni, z możliwością odtworzenia stanu z dowolnej chwili w tym okresie. Kopie wykonywane przed zmianami w systemie przechowujemy najdłużej 30 dni. Dane usunięte z aplikacji znikają ze wszystkich kopii zapasowych najpóźniej po 30 dniach.
 - **Dane salonu po zakończeniu umowy:** salon może zażądać kopii swoich danych przez 30 dni od zakończenia umowy. Potem usuwamy je w ciągu 30 dni.

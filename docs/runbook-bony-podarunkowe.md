@@ -19,7 +19,7 @@ zamówień. Kod 500 z trasy oznacza, że część zamówień nie wygasła (liczb
 Zadanie `mh-voucher-orders-expiry` tworzy **Darek, jednorazowo, lokalnie** skryptem
 `infra/gcp/scheduler.sh`, tak jak 8 pozostałych zadań (docs/runbook-krok-d.md, sekcja 8).
 Workflow `deploy-cloud-run.yml` zadań harmonogramu nie tworzy. Wartości `PROJECT_ID`, `REGION`
-i `BASE_URL` (zmienna `S`) są takie same jak w bloku sekcji 8 runbooka kroku D.
+i `BASE_URL` są takie same jak w bloku sekcji 8 runbooka kroku D.
 
 **Kolejność obowiązkowa:**
 
@@ -27,17 +27,17 @@ i `BASE_URL` (zmienna `S`) są takie same jak w bloku sekcji 8 runbooka kroku D.
 
    ```bash
    set +x
-   S='PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL>'   # wartości: runbook kroku D, sekcja 8
-   env $S infra/gcp/scheduler.sh --check                              # przebieg próbny, tylko odczyt: oczekiwane „DRIFT mh-voucher-orders-expiry: missing”
-   env $S infra/gcp/scheduler.sh                                      # tryb domyślny: tworzy zadanie wstrzymane (PAUSED)
-   env $S infra/gcp/scheduler.sh --check                              # oczekiwany dryf ENABLED→PAUSED dla nowego zadania
-   env $S infra/gcp/scheduler.sh --resume mh-voucher-orders-expiry
-   env $S infra/gcp/scheduler.sh --check                              # „OK    mh-voucher-orders-expiry”
+   # wartości zmiennych: runbook kroku D, sekcja 8
+   PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL> infra/gcp/scheduler.sh --check                              # przebieg próbny, tylko odczyt: oczekiwane „DRIFT mh-voucher-orders-expiry: missing”
+   PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL> infra/gcp/scheduler.sh                                      # tryb domyślny: tworzy zadanie wstrzymane (PAUSED)
+   PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL> infra/gcp/scheduler.sh --check                              # oczekiwany dryf ENABLED→PAUSED dla nowego zadania
+   PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL> infra/gcp/scheduler.sh --resume mh-voucher-orders-expiry
+   PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL> infra/gcp/scheduler.sh --check                              # „OK    mh-voucher-orders-expiry”
    gcloud --project=<PROJECT_ID> scheduler jobs list --location=<REGION> --format='value(name,state)'
    ```
 
-   Oczekiwane: `mh-voucher-orders-expiry` w stanie `ENABLED`. Tryb domyślny wstrzymuje też
-   zadania wznowione wcześniej; po nim wznowić je ponownie według runbooka kroku D, sekcja 8.
+   Oczekiwane: `mh-voucher-orders-expiry` w stanie `ENABLED`. Tryb domyślny nie zmienia stanu
+   istniejących zadań poza tymi, które w tabeli są PAUSED.
    Po pierwszym przebiegu (minuta 47 każdej godziny) odpowiedź trasy ma kod 200.
 2. **Dopiero potem** ustawienie `BLIK_PRIVACY_POLICY_HREF` (`src/lib/blik-consent.ts`). Ta stała
    faktycznie otwiera sprzedaż bonów online (bez niej salon nie zapisze numeru BLIK bonów), mimo że
