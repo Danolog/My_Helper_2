@@ -14,7 +14,9 @@
  *
  * Nazwa salonu jest częścią treści zgody: pusta nazwa daje błąd (T6), nigdy zgodę z tekstem
  * bez nazwy. Log i ślad: tylko id salonu i zdjęcia, nigdy token, karta ani dane klientki.
- * Wszystko za flagą `VISIT_PHOTOS_ENABLED` (wyłączona → `invalid`, trasy → 404).
+ * Flaga `VISIT_PHOTOS_ENABLED`: link decyzji i miniatura tylko przy włączonej (wyłączona →
+ * `invalid`/null). Trwały link wycofania działa zawsze (art. 7 ust. 3 RODO: wycofanie tak łatwe
+ * jak udzielenie, także po wyłączeniu funkcji — wzór: usunięcie zdjęcia przez salon).
  */
 import { and, eq } from "drizzle-orm";
 import { hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
@@ -40,11 +42,16 @@ export type PhotoLinkView =
 
 type ResolvedLink = PhotoLinkTarget & { token: string };
 
-/** Rozwiązanie tokenu: flaga i kształt przed bazą; null = link nieważny. */
+/**
+ * Rozwiązanie tokenu: kształt przed bazą; null = link nieważny. Link decyzji tylko przy
+ * włączonej fladze; rozpoznanie linku wycofania od flagi nie zależy.
+ */
 async function resolveLink(token: unknown): Promise<ResolvedLink | null> {
-  if (!isVisitPhotosEnabled() || !isConfirmTokenShape(token)) return null;
+  if (!isConfirmTokenShape(token)) return null;
   const target = await resolvePhotoLinkToken(token);
-  return target ? { ...target, token } : null;
+  if (!target) return null;
+  if (target.kind === "decision" && !isVisitPhotosEnabled()) return null;
+  return { ...target, token };
 }
 
 /** Nazwa salonu sprawdzona treścią zgody (T6): pusta → `PhotoConsentSalonNameError`. */
@@ -104,6 +111,8 @@ export type PhotoLinkImage = { data: Buffer; contentType: string };
  * wycofany link, brak obiektu → null. Ślad `visit_photo.read` bez konta (`reason: link`).
  */
 export async function readPhotoForLink(token: unknown, now: Date = new Date()): Promise<PhotoLinkImage | null> {
+  // Miniatura zostaje za flagą: wycofanie przy wyłączonej fladze obywa się bez podglądu.
+  if (!isVisitPhotosEnabled()) return null;
   const link = await resolveLink(token);
   if (!link) return null;
   const state = await linkState(link, now);
@@ -161,7 +170,7 @@ export type PhotoLinkWithdrawal = { status: "invalid" } | { status: "withdrawn";
 /**
  * Wycofanie zgody trwałym linkiem (W1, art. 7 ust. 3): jeden krok, usuwa całe zdjęcie
  * (`withdrawPhotoConsent`, źródło `link_zdjecia`). Idempotentne: już wycofana → `withdrawn`.
- * Link decyzji nie wycofuje (`invalid`).
+ * Link decyzji nie wycofuje (`invalid`). Działa także przy wyłączonej fladze.
  */
 export async function withdrawPhotoLink(token: unknown): Promise<PhotoLinkWithdrawal> {
   const link = await resolveLink(token);

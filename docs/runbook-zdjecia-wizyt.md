@@ -123,7 +123,8 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 
 - **Flaga wyłączona (stan domyślny).** Zapis zdjęcia jest odrzucany, a trasa
   podglądu odpowiada 404 tak, jakby nie istniała. Usuwanie działa zawsze:
-  wyłączenie funkcji nie może zostawić wizerunku.
+  wyłączenie funkcji nie może zostawić wizerunku. Tak samo wycofanie zgody
+  trwałym linkiem klientki (`/zdjecie`).
 - **Metadane.** Przed zapisem aplikacja koduje zdjęcie od nowa bez metadanych
   (położenie GPS, model telefonu, data wykonania). Orientację z telefonu nanosi
   na piksele, więc zdjęcie się nie obraca. Skrót zgody liczy z bajtów po
@@ -343,8 +344,8 @@ Do zrobienia przed włączeniem:
       - Strona `src/app/zdjecie`, trasy POST `/api/visit-photos/link`
         (podgląd stanu, decyzja, wycofanie) i `/api/visit-photos/link/photo`
         (miniatura); wyjście systemowe `resolvePhotoLinkToken` (tylko odczyt,
-        rozróżnia link decyzji i link wycofania). Bramki: flaga (404), Origin
-        (403), limit 30/min na IP (429), Zod (400).
+        rozróżnia link decyzji i link wycofania). Bramki: flaga (404, poza
+        wycofaniem — niżej), Origin (403), limit 30/min na IP (429), Zod (400).
       - W1: skrót trwałego tokenu wycofania w `client_consents.unsubscribe_token`
         wiersza udzielonej zgody „karta”; pozostałe wiersze mają skrót tokenu,
         którego nikt nie dostaje (indeks unikalny). Bez migracji.
@@ -356,9 +357,12 @@ Do zrobienia przed włączeniem:
       - Wysyłka e-maili z linkiem: śledzenie kliknięć dostawcy poczty musi zostać
         wyłączone, inaczej adres z tokenem przejdzie przez przekierowanie
         dostawcy.
-      - Przy wyłączonej fladze link wycofania też daje 404 (zgodnie z briefem):
-        przed wyłączeniem flagi po włączeniu trzeba zapewnić klientkom inną
-        drogę wycofania (salon).
+      - Przy wyłączonej fladze trwały link wycofania działa dalej (art. 7
+        ust. 3 RODO, jak usuwanie zdjęcia przez salon): strona `/zdjecie`
+        pokazuje tylko przycisk wycofania, bez miniatury i bez nowej decyzji;
+        wycofanie usuwa zdjęcie i zapisuje ślad jak przy włączonej fladze.
+        Link decyzji, decyzja i miniatura dają wtedy 404. Origin, limit na IP
+        i Zod obowiązują także przy wyłączonej fladze.
 - [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
       - A5-1: alert na `public_copy_orphaned` oraz `public copy not
         recognized` (metryka z logu i powiadomienie do właściciela runbooka)

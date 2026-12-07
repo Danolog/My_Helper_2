@@ -26,7 +26,7 @@ type View =
   | { kind: "message"; text: string }
   // Token przy widokach z formularzem: stan z jednego setView po odpowiedzi, bez setState w ciele efektu.
   | { kind: "pending"; salonName: string; token: string }
-  | { kind: "active"; salonName: string; token: string }
+  | { kind: "active"; salonName: string; token: string; preview: boolean }
   | { kind: "decided"; photoDeleted: boolean; withdrawalUrl: string | null; withdrawalEmailed: boolean }
   | { kind: "withdrawnNow" };
 
@@ -81,7 +81,7 @@ function PhotoPreview({ token }: { token: string }) {
   }, [token]);
 
   if (failed) return <p className="text-muted-foreground text-sm">Nie udało się wczytać zdjęcia.</p>;
-  if (!src) return <div className="bg-muted h-64 w-full animate-pulse rounded-lg" aria-label="Wczytywanie zdjęcia" />;
+  if (!src) return <div className="bg-muted h-64 w-full animate-pulse rounded-lg" role="status" aria-label="Wczytywanie zdjęcia" />;
   // Obraz z pamięci (blob:), bez optymalizacji next/image.
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt="Zdjęcie z Twojej wizyty" className="max-h-96 w-full rounded-lg object-contain" data-testid="photo-preview" />;
@@ -188,7 +188,18 @@ function DecisionForm({ token, salonName, onDone }: { token: string; salonName: 
   );
 }
 
-function WithdrawForm({ token, salonName, onDone }: { token: string; salonName: string; onDone: (view: View) => void }) {
+function WithdrawForm({
+  token,
+  salonName,
+  preview,
+  onDone,
+}: {
+  token: string;
+  salonName: string;
+  /** false przy wyłączonej funkcji zdjęć: wycofanie bez podglądu (miniatura jest za flagą). */
+  preview: boolean;
+  onDone: (view: View) => void;
+}) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -215,7 +226,7 @@ function WithdrawForm({ token, salonName, onDone }: { token: string; salonName: 
         Tu wycofasz zgodę na to zdjęcie z wizyty w {salonName}. Wycofanie od razu usuwa całe zdjęcie: z karty,
         z galerii i z serwisu MyHelper. Salon usunie je też ze swoich profili w mediach społecznościowych.
       </p>
-      <PhotoPreview token={token} />
+      {preview && <PhotoPreview token={token} />}
       <ProcessingInfo salonName={salonName} />
       {error && (
         <p className="text-destructive" role="alert">
@@ -249,7 +260,7 @@ function DecidedMessage({ view }: { view: Extract<View, { kind: "decided" }> }) 
 
 function Message({ text }: { text: string }) {
   return (
-    <p className="rounded-lg border p-4 text-base" data-testid="photo-message">
+    <p className="rounded-lg border p-4 text-base" role="status" data-testid="photo-message">
       {text}
     </p>
   );
@@ -284,7 +295,9 @@ export function PhotoConsentLinkPage() {
         }
         const salonName = typeof data.salonName === "string" ? data.salonName : "";
         if (data.status === "pending" && salonName) setView({ kind: "pending", salonName, token: found });
-        else if (data.status === "active" && salonName) setView({ kind: "active", salonName, token: found });
+        else if (data.status === "active" && salonName) {
+          setView({ kind: "active", salonName, token: found, preview: data.preview !== false });
+        }
         else if (data.status === "expired") setView({ kind: "message", text: EXPIRED_TEXT });
         else if (data.status === "withdrawn") setView({ kind: "message", text: WITHDRAWN_TEXT });
         else setView({ kind: "message", text: INVALID_TEXT });
@@ -300,10 +313,10 @@ export function PhotoConsentLinkPage() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-10">
       <h1 className="text-2xl font-semibold">Zdjęcie z wizyty</h1>
-      {view.kind === "loading" && <Loader2 className="h-6 w-6 animate-spin" aria-label="Wczytywanie" />}
+      {view.kind === "loading" && <Loader2 className="h-6 w-6 animate-spin" role="status" aria-label="Wczytywanie" />}
       {view.kind === "message" && <Message text={view.text} />}
       {view.kind === "pending" && <DecisionForm token={view.token} salonName={view.salonName} onDone={setView} />}
-      {view.kind === "active" && <WithdrawForm token={view.token} salonName={view.salonName} onDone={setView} />}
+      {view.kind === "active" && <WithdrawForm token={view.token} salonName={view.salonName} preview={view.preview} onDone={setView} />}
       {view.kind === "decided" && <DecidedMessage view={view} />}
       {view.kind === "withdrawnNow" && <Message text="Zgoda wycofana. Zdjęcie zostało usunięte." />}
     </main>

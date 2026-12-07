@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * POST /api/visit-photos/link i POST /api/visit-photos/link/photo — publiczne trasy strony
- * `/zdjecie#<token>` (autopilot A4b). Bramki: flaga (404), Origin (403), limit na IP (429),
+ * `/zdjecie#<token>` (autopilot A4b). Bramki: flaga (404; wycofanie i podgląd linku wycofania
+ * działają bez flagi — art. 7 ust. 3 RODO), Origin (403), limit na IP (429),
  * Zod `.strict()` (400); nagłówki no-store i no-referrer; token tylko w treści; trasy nie mają
  * GET (A4-T2: podgląd linku niczego nie zmienia). Logikę linku sprawdza
  * __tests__/pg/visit-photo-consents.pg.test.ts.
@@ -66,10 +67,49 @@ describe("POST /api/visit-photos/link — bramki", () => {
     expect("GET" in photoRoute).toBe(false);
   });
 
-  it("404 przy wyłączonej fladze, przed bazą", async () => {
+  it("flaga wyłączona: decyzja → 404 bez logiki", async () => {
     m.enabled.mockReturnValue(false);
-    expect((await call({ action: "open", token: TOKEN })).status).toBe(404);
-    expect(m.open).not.toHaveBeenCalled();
+    expect((await call({ action: "decide", token: TOKEN, granted: ["zdjecie_karta"] })).status).toBe(404);
+    expect(m.decide).not.toHaveBeenCalled();
+    expect(m.sendWithdrawal).not.toHaveBeenCalled();
+  });
+
+  it("flaga wyłączona: wycofanie trwałym linkiem działa (art. 7 ust. 3), nieważny link → 404", async () => {
+    m.enabled.mockReturnValue(false);
+    m.withdraw.mockResolvedValueOnce({ status: "withdrawn", salonName: "Salon Ania" });
+    const res = await call({ action: "withdraw", token: WITHDRAWAL });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { status: "withdrawn", salonName: "Salon Ania" } });
+    expect(m.withdraw).toHaveBeenCalledWith(WITHDRAWAL);
+    m.withdraw.mockResolvedValueOnce({ status: "invalid" });
+    expect((await call({ action: "withdraw", token: TOKEN })).status).toBe(404);
+  });
+
+  it("flaga wyłączona: open tylko dla linku wycofania, bez miniatury", async () => {
+    m.enabled.mockReturnValue(false);
+    m.open.mockResolvedValueOnce({ status: "active", salonName: "Salon Ania" });
+    const active = await call({ action: "open", token: WITHDRAWAL });
+    expect(active.status).toBe(200);
+    expect(active.body).toEqual({ success: true, data: { status: "active", salonName: "Salon Ania", preview: false } });
+    m.open.mockResolvedValueOnce({ status: "withdrawn" });
+    expect((await call({ action: "open", token: WITHDRAWAL })).body).toEqual({ success: true, data: { status: "withdrawn" } });
+  });
+
+  it.each([["invalid"], ["expired"], ["pending"]] as const)("flaga wyłączona: open ze stanem %s → 404", async (status) => {
+    m.enabled.mockReturnValue(false);
+    m.open.mockResolvedValueOnce(status === "pending" ? { status, salonName: "Salon Ania" } : { status });
+    const res = await call({ action: "open", token: TOKEN });
+    expect(res.status).toBe(404);
+    expect(JSON.stringify(res.body)).not.toContain("Salon Ania");
+  });
+
+  it("flaga wyłączona: Origin, limit i Zod dalej przed logiką", async () => {
+    m.enabled.mockReturnValue(false);
+    expect((await call({ action: "withdraw", token: TOKEN }, "https://evil.example")).status).toBe(403);
+    expect((await call({ action: "withdraw", token: "krotki" })).status).toBe(400);
+    m.limit.mockResolvedValueOnce({ success: false, remaining: 0, reset: 30_000 });
+    expect((await call({ action: "withdraw", token: TOKEN })).status).toBe(429);
+    expect(m.withdraw).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -122,7 +162,7 @@ describe("POST /api/visit-photos/link — akcje", () => {
     m.open.mockResolvedValue({ status: "pending", salonName: "Salon Ania" });
     const res = await call({ action: "open", token: TOKEN });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ success: true, data: { status: "pending", salonName: "Salon Ania" } });
+    expect(res.body).toEqual({ success: true, data: { status: "pending", salonName: "Salon Ania", preview: true } });
     expect(m.open).toHaveBeenCalledWith(TOKEN);
   });
 
@@ -219,6 +259,10 @@ describe("POST /api/visit-photos/link/photo", () => {
     m.readPhoto.mockRejectedValue(new Error("gcs down"));
     expect((await photo({ token: TOKEN })).status).toBe(500);
     m.enabled.mockReturnValue(false);
+    m.readPhoto.mockClear();
     expect((await photo({ token: TOKEN })).status).toBe(404);
+    // Miniatura zostaje za flagą także dla linku wycofania; bez flagi odmowa przed Origin.
+    expect((await photo({ token: TOKEN }, "https://evil.example")).status).toBe(404);
+    expect(m.readPhoto).not.toHaveBeenCalled();
   });
 });

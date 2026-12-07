@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { photoConsentUrl } from "@/lib/consents/links";
 import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
+import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { PhotoConsentError } from "@/lib/visit-photos/consents";
@@ -26,8 +27,15 @@ import { decidePhotoLink, openPhotoLink, withdrawPhotoLink } from "@/lib/visit-p
  *   bez zapisu), 404 nieważny link, 410 po terminie;
  * - `withdraw` — wycofanie trwałym linkiem (jeden krok, usuwa całe zdjęcie): 200, 404 nieważny.
  *
- * Pozostałe: 400 zła treść, 403 obce Origin, 404 flaga wyłączona, 429 limit, 500 błąd
- * (w tym pusta nazwa salonu, T6). Log bez tokenu.
+ * `open` przy stanie `pending`/`active` zwraca też `preview`: czy strona może pobrać miniaturę.
+ *
+ * Flaga `VISIT_PHOTOS_ENABLED` wyłączona (art. 7 ust. 3 RODO — wycofanie działa zawsze):
+ * `withdraw` działa jak przy włączonej; `open` odpowiada tylko dla trwałego linku wycofania
+ * (`active` z nazwą salonu i `preview: false` albo `withdrawn`), każdy inny link → 404;
+ * `decide` → 404. Origin, limit na IP i Zod obowiązują także wtedy.
+ *
+ * Pozostałe: 400 zła treść, 403 obce Origin, 429 limit, 500 błąd (w tym pusta nazwa salonu, T6).
+ * Log bez tokenu.
  *
  * Tryb tylko do odczytu salonu nie blokuje (decyzja i wycofanie to prawa klientki, wpis
  * w EXCEPTIONS strażnika salon-write-access-guard).
@@ -38,14 +46,24 @@ const CARD_REQUIRED_TEXT =
   "Zgoda na media społecznościowe albo galerię wymaga zgody na zachowanie zdjęcia w karcie.";
 const ERROR_TEXT = "Nie udało się teraz zapisać. Spróbuj ponownie za chwilę.";
 
+/** Akcje dostępne przy wyłączonej fladze: wycofanie i podgląd stanu linku wycofania. */
+const availableWhenDisabled = (body: { action: string }) => body.action === "withdraw" || body.action === "open";
+
 export async function POST(request: Request) {
   try {
-    const read = await readPhotoLinkRequest(request, photoLinkActionBodySchema);
+    const read = await readPhotoLinkRequest(request, photoLinkActionBodySchema, { availableWhenDisabled });
     if (read instanceof NextResponse) return read;
     const body = read.data;
+    const enabled = isVisitPhotosEnabled();
 
     if (body.action === "open") {
-      return photoLinkJson({ success: true, data: await openPhotoLink(body.token) });
+      const view = await openPhotoLink(body.token);
+      // Bez flagi strona istnieje tylko dla trwałego linku wycofania; reszta jak dawniej → 404.
+      if (!enabled && view.status !== "active" && view.status !== "withdrawn") {
+        return photoLinkError(404, INVALID_TEXT);
+      }
+      const data = view.status === "pending" || view.status === "active" ? { ...view, preview: enabled } : view;
+      return photoLinkJson({ success: true, data });
     }
 
     if (body.action === "withdraw") {

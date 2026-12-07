@@ -3,7 +3,9 @@
  * `POST /api/visit-photos/link/photo`, autopilot A4b) — publicznych, bez logowania.
  *
  * Kolejność bramek (każda przed bazą):
- * 1. flaga `VISIT_PHOTOS_ENABLED` wyłączona → 404;
+ * 1. flaga `VISIT_PHOTOS_ENABLED` wyłączona → 404; wyjątek: trasa może wskazać żądania
+ *    dostępne bez flagi (`availableWhenDisabled`, wycofanie zgody — art. 7 ust. 3 RODO), które
+ *    przechodzą bramki 2–4, a dopiero po odczycie treści wszystkie pozostałe dostają 404;
  * 2. kontrola Origin (A4-T2): nagłówek `Origin` musi być adresem aplikacji
  *    (`NEXT_PUBLIC_APP_URL`) albo adresem żądania; brak albo obcy → 403. Uzupełnia
  *    CSRF z proxy (podwójne ciasteczko) — formularz z obcej strony nie przejdzie żadnej;
@@ -77,12 +79,25 @@ export function isSameOriginRequest(request: Request): boolean {
   return origin !== null && allowedOrigins(request).has(origin);
 }
 
+export type PhotoLinkRequestOptions<T> = {
+  /**
+   * Żądania obsługiwane także przy wyłączonej fladze. Wycofanie zgody musi działać zawsze, jak
+   * usunięcie zdjęcia przez salon (art. 7 ust. 3 RODO: wycofanie tak łatwe jak udzielenie).
+   */
+  availableWhenDisabled?: (data: T) => boolean;
+};
+
+const NOT_FOUND_TEXT = "Nie znaleziono";
+
 /** Bramki 1–4: odpowiedź odmowy albo sparsowana treść. */
 export async function readPhotoLinkRequest<S extends z.ZodType>(
   request: Request,
-  schema: S
+  schema: S,
+  options: PhotoLinkRequestOptions<z.output<S>> = {}
 ): Promise<{ data: z.output<S> } | NextResponse> {
-  if (!isVisitPhotosEnabled()) return photoLinkError(404, "Nie znaleziono");
+  const enabled = isVisitPhotosEnabled();
+  // Bez wyjątków dla wyłączonej flagi trasa znika od razu, przed Origin i limitem.
+  if (!enabled && !options.availableWhenDisabled) return photoLinkError(404, NOT_FOUND_TEXT);
   if (!isSameOriginRequest(request)) return photoLinkError(403, "Niedozwolone źródło żądania");
   const limit = await photoLinkRateLimit.checkAsync(getClientIp(request));
   if (!limit.success) {
@@ -98,5 +113,6 @@ export async function readPhotoLinkRequest<S extends z.ZodType>(
   }
   const parsed = parseBody(schema, body);
   if (!parsed.ok) return photoLinkJson(parsed.error, 400);
+  if (!enabled && !options.availableWhenDisabled?.(parsed.data)) return photoLinkError(404, NOT_FOUND_TEXT);
   return { data: parsed.data };
 }

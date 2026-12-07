@@ -123,6 +123,29 @@ describe("PhotoConsentLinkPage", () => {
     expect(bodies().find((b) => b.action === "withdraw")).toEqual({ action: "withdraw", token: TOKEN });
   });
 
+  it("link wycofania bez podglądu (funkcja wyłączona): przycisk wycofania, bez miniatury i bez komunikatu o błędzie", async () => {
+    routeWith({
+      open: json({ success: true, data: { status: "active", salonName: "Salon Ania", preview: false } }),
+      withdraw: json({ success: true, data: { status: "withdrawn", salonName: "Salon Ania" } }),
+    });
+    render(<PhotoConsentLinkPage />);
+    expect(await screen.findByTestId("photo-withdraw")).toHaveTextContent("usuwa całe zdjęcie");
+    expect(screen.queryByTestId("photo-preview")).toBeNull();
+    expect(screen.queryByText("Nie udało się wczytać zdjęcia.")).toBeNull();
+    expect(m.fetch.mock.calls.some(([url]) => url === "/api/visit-photos/link/photo")).toBe(false);
+    fireEvent.click(screen.getByTestId("photo-withdraw-submit"));
+    await waitFor(() => expect(screen.getByTestId("photo-message")).toHaveTextContent("Zgoda wycofana"));
+    expect(screen.getByTestId("photo-message")).toHaveAttribute("role", "status");
+  });
+
+  it("strona otwarta przez 404 trasy (np. link decyzji przy wyłączonej funkcji): komunikat bez formularza", async () => {
+    routeWith({ open: json({ success: false, error: "Ten link nie działa." }, 404) });
+    render(<PhotoConsentLinkPage />);
+    expect(await screen.findByTestId("photo-message")).toHaveTextContent("Ten link nie działa.");
+    expect(screen.queryByTestId("photo-decision")).toBeNull();
+    expect(screen.queryByTestId("photo-withdraw")).toBeNull();
+  });
+
   it.each([
     ["expired", "wygasł"],
     ["withdrawn", "już wycofana"],

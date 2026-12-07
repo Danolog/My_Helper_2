@@ -26,7 +26,9 @@
  * `resolvePhotoLinkToken`): „social”/„galeria” bez „karta” → CARD_REQUIRED bez zapisu, link
  * dalej ważny; trwały link wycofania (W1): w bazie skrót w unsubscribe_token zgody „karta”,
  * wycofuje jednym krokiem i usuwa zdjęcie, nie wygasa po 14 dniach, a link decyzji po decyzji
- * daje invalid; podgląd stanu niczego nie zmienia (A4-T2).
+ * daje invalid; podgląd stanu niczego nie zmienia (A4-T2). Flaga wyłączona (art. 7 ust. 3 RODO):
+ * trwały link wycofania przez trasę → 200, zdjęcie usunięte, ślad w rejestrze; link decyzji → 404
+ * bez zapisu; miniatura za flagą.
  *
  * Uruchomienie: `pnpm test:pg` (CI). Wymaga bazy po `pnpm db:migrate`.
  */
@@ -60,6 +62,7 @@ vi.mock("@/lib/storage", async (importOriginal) => ({
   deleteFile: (...a: unknown[]) => storage.deleteFile(...a),
 }));
 
+import { POST as photoLinkPost } from "@/app/api/visit-photos/link/route";
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
 import { logger } from "@/lib/logger";
 import { clientConsents, clients, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
@@ -703,5 +706,78 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
     await expect(openPhotoLink(token)).resolves.toEqual({ status: "invalid" });
     vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
     await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  describe("flaga wyłączona (art. 7 ust. 3 RODO): wycofanie działa, decyzja nie", () => {
+    const LINK_URL = "http://localhost/api/visit-photos/link";
+    async function post(body: unknown) {
+      const res = await photoLinkPost(
+        new Request(LINK_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "http://localhost" },
+          body: JSON.stringify(body),
+        }),
+      );
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    }
+
+    it("trwały link wycofania → 200, zdjęcie usunięte, wycofanie w rejestrze; bez miniatury", async () => {
+      const photo = await newPhoto();
+      const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+      const decided = await decidePhotoLink(token, ["zdjecie_karta"]);
+      if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
+      vi.mocked(logger.info).mockClear();
+
+      vi.stubEnv("VISIT_PHOTOS_ENABLED", "off");
+      const opened = await post({ action: "open", token: decided.withdrawalToken });
+      expect(opened).toEqual({
+        status: 200,
+        body: { success: true, data: { status: "active", salonName: `IT ZGZ repo ${RUN}`, preview: false } },
+      });
+      await expect(readPhotoForLink(decided.withdrawalToken)).resolves.toBeNull();
+
+      const withdrawn = await post({ action: "withdraw", token: decided.withdrawalToken });
+      expect(withdrawn).toEqual({
+        status: 200,
+        body: { success: true, data: { status: "withdrawn", salonName: `IT ZGZ repo ${RUN}` } },
+      });
+      expect(await photoExists(photo.id)).toBe(false);
+      expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+      const granted = (await consentRows(photo.id)).filter((r) => r.decision === "udzielona");
+      expect(granted.map((r) => r.withdrawnSource)).toEqual(["link_zdjecia"]);
+      expect(vi.mocked(logger.info)).toHaveBeenCalledWith("[VisitPhotos] audit", {
+        event: "visit_photo.consent_withdrawn",
+        salonId,
+        photoId: photo.id,
+        actorUserId: null,
+        reason: "link_zdjecia",
+      });
+      // Po wycofaniu: stan „withdrawn” także bez flagi, ponowne kliknięcie idempotentne.
+      expect(await post({ action: "open", token: decided.withdrawalToken })).toEqual({
+        status: 200,
+        body: { success: true, data: { status: "withdrawn" } },
+      });
+      expect((await post({ action: "withdraw", token: decided.withdrawalToken })).status).toBe(200);
+    });
+
+    it("link decyzji → 404 bez zapisu (open, decide, withdraw); po włączeniu flagi dalej ważny", async () => {
+      const photo = await newPhoto();
+      const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+      const [before] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photo.id));
+
+      vi.stubEnv("VISIT_PHOTOS_ENABLED", "off");
+      expect((await post({ action: "open", token })).status).toBe(404);
+      expect((await post({ action: "decide", token, granted: ["zdjecie_karta"] })).status).toBe(404);
+      expect((await post({ action: "withdraw", token })).status).toBe(404);
+      await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+      expect(await consentRows(photo.id)).toEqual([]);
+      expect(await photoExists(photo.id)).toBe(true);
+      const [after] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photo.id));
+      expect(after!.hash).toBe(before!.hash);
+
+      vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
+      await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+      await refusePhotoByStaff(salonId, photo.id, OWNER);
+    });
   });
 });

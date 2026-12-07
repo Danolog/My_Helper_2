@@ -1,6 +1,4 @@
-import { notFound } from "next/navigation";
 import { PhotoConsentLinkPage } from "@/components/visit-photos/photo-consent-link-page";
-import { isVisitPhotosEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 
 /**
@@ -15,7 +13,9 @@ import type { Metadata } from "next";
  * dopiero kliknięcie.
  *
  * Nagłówki: `Referrer-Policy: no-referrer` i `X-Robots-Tag` z next.config.ts;
- * `force-dynamic` = `Cache-Control: no-store`. Flaga `VISIT_PHOTOS_ENABLED` wyłączona → 404.
+ * `force-dynamic` = `Cache-Control: no-store`. Strona renderuje się także przy wyłączonej
+ * fladze `VISIT_PHOTOS_ENABLED`: trwały link wycofania musi działać zawsze (art. 7 ust. 3 RODO);
+ * o tym, co strona pokaże (tylko wycofanie, bez miniatury), decyduje trasa `open`.
  * Metadane stałe, bez nazwy salonu.
  */
 export const dynamic = "force-dynamic";
@@ -32,6 +32,5 @@ export const metadata: Metadata = {
 };
 
 export default function PhotoConsentPage() {
-  if (!isVisitPhotosEnabled()) notFound();
   return <PhotoConsentLinkPage />;
 }
