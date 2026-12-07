@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET } from "@/app/api/salons/[id]/gallery/route";
 import { logger } from "@/lib/logger";
 import { forSalon } from "@/lib/server/repository";
-import { resetFixture, selectCalls, state, tables, whereHasEq } from "./salon-public-fixture";
+import { resetFixture, selectCalls, state, whereHasEq } from "./salon-public-fixture";
 
 vi.mock("@/lib/db", async () => ({ db: (await import("./salon-public-fixture")).db }));
 vi.mock("@/lib/schema", async () => (await import("./salon-public-fixture")).schemaMock);
@@ -117,23 +117,6 @@ describe("GET /api/salons/[id]/gallery — publiczna galeria", () => {
   it("200 — kształt odpowiedzi bez zmian; productsUsed ukryte, gdy showProductsToClients = false", async () => {
     const res = await get(SALON_A);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(EXPECTED_A);
-  });
-
-  it("wpis ze zdjęcia wizyty (visit_photo_id, 0036) nie trafia do galerii ani do list filtrów", async () => {
-    const PHOTO_VISIT = "a2a2a2a2-0000-4000-8000-000000000036";
-    const SVC_VISIT = "a2a2a2a2-0000-4000-8000-0000000000aa";
-    const EMP_VISIT = "a2a2a2a2-0000-4000-8000-0000000000bb";
-    seed();
-    tables.galleryPhotos!.push({
-      ...photoRow(PHOTO_VISIT, SALON_A, { employeeId: EMP_VISIT, serviceId: SVC_VISIT, afterPhotoUrl: "https://x/v.jpg", createdAt: T3 }),
-      visitPhotoId: "a2a2a2a2-0000-4000-8000-0000000000cc",
-    });
-    tables.employees!.push({ id: EMP_VISIT, salonId: SALON_A, firstName: "Wiza", lastName: "Tylko", phone: null, email: null });
-    tables.services!.push({ id: SVC_VISIT, salonId: SALON_A, name: "Tylko ze zdjęcia wizyty" });
-    const res = await get(SALON_A);
-    expect(res.status).toBe(200);
-    // Odpowiedź identyczna jak bez wpisu: ani zdjęcie, ani pracownik i usługa tylko z tego wpisu.
     expect(await res.json()).toEqual(EXPECTED_A);
   });
 

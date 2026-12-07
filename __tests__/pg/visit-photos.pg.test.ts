@@ -138,7 +138,18 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
   it.each([
     ["skrót wielkimi literami", { content_hash: HASH.toUpperCase() }, "visit_photos_content_hash_format"],
     ["skrót za krótki", { content_hash: "ab" }, "visit_photos_content_hash_format"],
-    ["status spoza listy", { status: "opublikowany" }, "visit_photos_status_valid"],
+    // Z obiema deklaracjami, żeby zadziałał tylko CHECK listy statusów (bez nich pierwszy łapie ready_confirmed).
+    [
+      "status spoza listy",
+      {
+        status: "opublikowany",
+        adult_confirmed_by: "u1",
+        adult_confirmed_at: "2030-01-01T00:00:00Z",
+        health_confirmed_by: "u1",
+        health_confirmed_at: "2030-01-01T00:00:00Z",
+      },
+      "visit_photos_status_valid",
+    ],
     ["gotowy bez deklaracji", { status: "gotowy" }, "visit_photos_ready_confirmed"],
     ["deklaracja bez czasu", { adult_confirmed_by: "u1" }, "visit_photos_adult_confirmation_pair"],
     ["deklaracja z pustym kontem", { health_confirmed_by: "", health_confirmed_at: "2030-01-01T00:00:00Z" }, "visit_photos_health_confirmation_pair"],

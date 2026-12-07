@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, desc, and, isNotNull, isNull } from "drizzle-orm";
+import { eq, desc, and, isNotNull } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { galleryPhotos, employees, services } from "@/lib/schema";
@@ -32,9 +32,8 @@ export async function GET(
     if (employeeId && !isValidUuid(employeeId)) return invalidIdResponse("employee id");
     if (serviceId && !isValidUuid(serviceId)) return invalidIdResponse("service id");
 
-    // Build filter conditions. Wpis powiązany ze zdjęciem wizyty (0036) nie jest publiczny,
-    // dopóki zgoda na galerię go nie odsłoni; ten sam warunek w listach filtrów niżej.
-    const conditions = [eq(galleryPhotos.salonId, salonId), isNull(galleryPhotos.visitPhotoId)];
+    // Build filter conditions
+    const conditions = [eq(galleryPhotos.salonId, salonId)];
     if (employeeId) {
       conditions.push(eq(galleryPhotos.employeeId, employeeId));
     }
@@ -89,7 +88,7 @@ export async function GET(
           })
           .from(galleryPhotos)
           .innerJoin(employees, eq(galleryPhotos.employeeId, employees.id))
-          .where(and(eq(galleryPhotos.salonId, salonId), isNull(galleryPhotos.visitPhotoId), eq(employees.salonId, salonId)))
+          .where(and(eq(galleryPhotos.salonId, salonId), eq(employees.salonId, salonId)))
           .groupBy(employees.id, employees.firstName, employees.lastName);
 
         const availableServices = await tx
@@ -99,7 +98,7 @@ export async function GET(
           })
           .from(galleryPhotos)
           .innerJoin(services, eq(galleryPhotos.serviceId, services.id))
-          .where(and(eq(galleryPhotos.salonId, salonId), isNull(galleryPhotos.visitPhotoId), eq(services.salonId, salonId)))
+          .where(and(eq(galleryPhotos.salonId, salonId), eq(services.salonId, salonId)))
           .groupBy(services.id, services.name);
 
         return { photos, availableEmployees, availableServices };

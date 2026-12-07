@@ -148,6 +148,11 @@ const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" |
   // wizyty zostaje w historii bonu z appointment_id = null (saldo bonu musi się zgadzać). Od 0031 klucz
   // złożony (appointment_id, salon_id) z SET NULL tylko na appointment_id (wizyta zawsze z salonu bonu).
   "voucher_redemptions(appointment_id,salon_id)": { handling: "noClientText", onDelete: "n" },
+  // Zdjęcie wizyty (0036): wiersz bez tekstu o kliencie (nazwa obiektu, skrót, stan); po usunięciu karty
+  // lub wizyty zostaje z NULL. Usunięcie samego zdjęcia (wiersz i obiekt) przy usunięciu karty należy do
+  // repozytorium zdjęć wizyt; plik w prywatnym zasobniku i tak znika po 30 dniach (cykl życia).
+  "visit_photos(client_id)": { handling: "noClientText", onDelete: "n" },
+  "visit_photos(appointment_id)": { handling: "noClientText", onDelete: "n" },
 };
 
 type SalonFixture = {
