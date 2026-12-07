@@ -16,7 +16,12 @@ import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { clientNavLinks, guestNavLinks } from "@/lib/site-nav-links";
 
-export function SiteHeaderMobileMenu() {
+interface SiteHeaderMobileMenuProps {
+  /** Flaga `FREE_TOOLS` odczytana na serwerze przez `SiteHeader`. */
+  freeToolsOn?: boolean;
+}
+
+export function SiteHeaderMobileMenu({ freeToolsOn = false }: SiteHeaderMobileMenuProps) {
   const { data: session, isPending } = useSession();
   const { salonId, loading: salonLoading } = useSalonId();
   const [open, setOpen] = useState(false);
@@ -31,7 +36,7 @@ export function SiteHeaderMobileMenu() {
   ];
 
   const clientLinks = clientNavLinks();
-  const guestLinks = guestNavLinks();
+  const guestLinks = guestNavLinks(freeToolsOn);
 
   const navLinks = isPending || salonLoading
     ? []

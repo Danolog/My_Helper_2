@@ -93,6 +93,11 @@ jobs:
       # Jedno źródło dla build-argu (next.config.ts sprawdza host przy budowie)
       # i zmiennej usługi (run-deploy.sh czyta je z otoczenia) — K-1, #133 pkt 1.
       GCS_PUBLIC_BASE_URL: ${{ vars.GCS_PUBLIC_BASE_URL }}
+      # Darmowe narzędzia bez konta (/narzedzia/*): tylko dokładne "on"; brak zmiennej = 404.
+      # Jedno źródło dla build-argu (strony statyczne, np. /terms, mają link
+      # „Darmowe narzędzia” w nagłówku i stopce ze stanu z chwili budowy)
+      # i zmiennej usługi (strony dynamiczne i trasy, run-deploy.sh czyta ją z otoczenia).
+      FREE_TOOLS: ${{ vars.FREE_TOOLS }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
       NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
@@ -146,6 +151,7 @@ jobs:
             --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY \
             --build-arg GCS_BUCKET \
             --build-arg GCS_PUBLIC_BASE_URL \
+            --build-arg FREE_TOOLS \
             -t "$RUNNER_IMAGE" .
 
       - name: Build migrator image (linux/amd64)
@@ -242,8 +248,7 @@ jobs:
           ONBOARDING_WIZARD: ${{ vars.ONBOARDING_WIZARD }}
           # Pole zgody właściciela na e-maile MyHelper (ekran zakładania salonu): tylko dokładne "on"; brak zmiennej = ukryte.
           OWNER_MARKETING_CONSENT: ${{ vars.OWNER_MARKETING_CONSENT }}
-          # Darmowe narzędzia bez konta (/narzedzia/*): tylko dokładne "on"; brak zmiennej = 404.
-          FREE_TOOLS: ${{ vars.FREE_TOOLS }}
+          # FREE_TOOLS: w env joba (to samo źródło co build-arg obrazu).
           # Narzędzie z AI bez konta: tylko dokładne "on"; brak zmiennej = 404. Limit dzienny: brak = 100.
           FREE_TOOL_AI: ${{ vars.FREE_TOOL_AI }}
           FREE_TOOL_AI_DAILY_LIMIT: ${{ vars.FREE_TOOL_AI_DAILY_LIMIT }}

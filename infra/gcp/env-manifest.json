@@ -177,7 +177,7 @@
     "FREE_TOOLS": {
       "class": "var",
       "required": false,
-      "note": "Darmowe narzędzia bez konta (lib/features.isFreeToolsOn): /narzedzia/kalkulator-pustych-terminow i /narzedzia/generator-cennika. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = strony odpowiadają 404. Włączenie dopiero po rozdziale o narzędziach w regulaminie i polityce prywatności (vars, potem wdrożenie)."
+      "note": "Darmowe narzędzia bez konta (lib/features.isFreeToolsOn): /narzedzia/kalkulator-pustych-terminow i /narzedzia/generator-cennika. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = strony odpowiadają 404. Włączenie dopiero po rozdziale o narzędziach w regulaminie i polityce prywatności (vars, potem wdrożenie). Ta sama wartość idzie też do budowy obrazu (build-arg w deploy-cloud-run.yml): strony statyczne mają link „Darmowe narzędzia” ze stanu z chwili budowy, więc zmiana flagi zawsze przez nowe wdrożenie, nie przez samą zmianę zmiennej usługi."
     },
     "FREE_TOOL_AI": {
       "class": "var",

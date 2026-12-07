@@ -5,7 +5,12 @@ import { useSalonId } from "@/hooks/use-salon-id";
 import { useSession } from "@/lib/auth-client";
 import { clientNavLinks, guestNavLinks } from "@/lib/site-nav-links";
 
-export function HeaderNavLinks() {
+interface HeaderNavLinksProps {
+  /** Flaga `FREE_TOOLS` odczytana na serwerze przez `SiteHeader`. */
+  freeToolsOn?: boolean;
+}
+
+export function HeaderNavLinks({ freeToolsOn = false }: HeaderNavLinksProps) {
   const { data: session, isPending } = useSession();
   const { salonId, loading: salonLoading } = useSalonId();
 
@@ -44,7 +49,7 @@ export function HeaderNavLinks() {
 
   return (
     <div className="hidden md:flex items-center gap-5 text-sm font-medium text-muted-foreground">
-      {guestNavLinks().map((link) => (
+      {guestNavLinks(freeToolsOn).map((link) => (
         <Link key={link.href} href={link.href} className="hover:text-primary transition-colors">
           {link.label}
         </Link>

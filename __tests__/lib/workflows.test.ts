@@ -195,6 +195,7 @@ describe("G-C6: deploy-cloud-run.yml", () => {
       "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
       "GCS_BUCKET",
       "GCS_PUBLIC_BASE_URL",
+      "FREE_TOOLS",
     ]) {
       expect(runner).toContain(`--build-arg ${arg}`);
     }
@@ -298,6 +299,24 @@ describe("G-C6: GCS_PUBLIC_BASE_URL — jedno źródło dla budowy i usługi (K-
     const builder = DOCKERFILE.slice(DOCKERFILE.indexOf(" AS builder"), DOCKERFILE.indexOf(" AS prod-deps"));
     expect(builder).toMatch(/^ARG GCS_PUBLIC_BASE_URL$/m);
     expect(builder).toContain("GCS_PUBLIC_BASE_URL=${GCS_PUBLIC_BASE_URL}");
+  });
+});
+
+describe("FREE_TOOLS — jedno źródło dla budowy i usługi (link na stronach statycznych, #783)", () => {
+  it("vars.FREE_TOOLS dokładnie raz, w env joba deploy (widzi je build i run-deploy.sh)", () => {
+    const c = code(DEPLOY);
+    expect(c.match(/vars\.FREE_TOOLS\b/g)).toHaveLength(1);
+    expect(c).toMatch(/\n {4}env:\n(?: {6}.*\n)*? {6}FREE_TOOLS: \$\{\{ vars\.FREE_TOOLS \}\}\n/);
+    // żaden krok nie nadpisuje jej własną wartością
+    expect(c.match(/^\s+FREE_TOOLS:/gm)).toHaveLength(1);
+  });
+
+  it("Dockerfile: ARG FREE_TOOLS przekazany do ENV etapu builder, nie do runner", () => {
+    const builder = DOCKERFILE.slice(DOCKERFILE.indexOf(" AS builder"), DOCKERFILE.indexOf(" AS prod-deps"));
+    expect(builder).toMatch(/^ARG FREE_TOOLS$/m);
+    expect(builder).toContain("FREE_TOOLS=${FREE_TOOLS}");
+    const runner = DOCKERFILE.slice(DOCKERFILE.indexOf(" AS runner"));
+    expect(runner).not.toMatch(/FREE_TOOLS/);
   });
 });
 

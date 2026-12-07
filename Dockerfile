@@ -46,11 +46,17 @@ ARG GCS_BUCKET
 # next.config.ts przerywa budowę przy hoście, którego remotePatterns nie zna.
 # Ta sama wartość (vars.GCS_PUBLIC_BASE_URL) idzie do usługi w czasie działania.
 ARG GCS_PUBLIC_BASE_URL
+# Flaga darmowych narzędzi (nie sekret, vars.FREE_TOOLS): strony statyczne
+# (/terms, /privacy, not-found) renderują nagłówek i stopkę przy budowie, więc
+# link „Darmowe narzędzia” ma na nich stan flagi z chwili budowy. Ta sama
+# wartość idzie do usługi w czasie działania (strony dynamiczne, trasy narzędzi).
+ARG FREE_TOOLS
 ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL} \
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY} \
     NEXT_PUBLIC_VAPID_PUBLIC_KEY=${NEXT_PUBLIC_VAPID_PUBLIC_KEY} \
     GCS_BUCKET=${GCS_BUCKET} \
     GCS_PUBLIC_BASE_URL=${GCS_PUBLIC_BASE_URL} \
+    FREE_TOOLS=${FREE_TOOLS} \
     NEXT_TELEMETRY_DISABLED=1 \
     BUILD_STANDALONE=1
 COPY . .

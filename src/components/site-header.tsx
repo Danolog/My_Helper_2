@@ -3,9 +3,18 @@ import { Scissors } from "lucide-react";
 import { UserProfile } from "@/components/auth/user-profile";
 import { HeaderNavLinks } from "@/components/header-nav-links";
 import { SiteHeaderMobileMenu } from "@/components/site-header-mobile-menu";
+import { isFreeToolsOn } from "@/lib/features";
 import { ModeToggle } from "./ui/mode-toggle";
 
 export function SiteHeader() {
+  // Flagę czyta serwer i podaje w propie: menu to komponenty kliencne. Strony
+  // nie są przez to dynamiczne. Strony dynamiczne (`/`, `/pricing`,
+  // `/narzedzia`) mają link według bieżącej wartości w usłudze, a statyczne
+  // (prawne, `not-found`) według wartości z chwili budowy obrazu (build-arg
+  // FREE_TOOLS w deploy-cloud-run.yml). Zmiana flagi = zmienna repo i nowe
+  // wdrożenie, wtedy oba rodzaje stron mają ten sam stan.
+  const freeToolsOn = isFreeToolsOn();
+
   return (
     <>
       <a
@@ -37,7 +46,7 @@ export function SiteHeader() {
             </Link>
           </h1>
           <div className="hidden md:flex items-center gap-6" role="group" aria-label="User actions">
-            <HeaderNavLinks />
+            <HeaderNavLinks freeToolsOn={freeToolsOn} />
             <div className="flex items-center gap-3">
               <UserProfile />
               <ModeToggle />
@@ -45,7 +54,7 @@ export function SiteHeader() {
           </div>
           <div className="md:hidden flex items-center gap-2">
             <ModeToggle />
-            <SiteHeaderMobileMenu />
+            <SiteHeaderMobileMenu freeToolsOn={freeToolsOn} />
           </div>
         </nav>
       </header>

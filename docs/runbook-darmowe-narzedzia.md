@@ -15,7 +15,9 @@ Publikacja = wdrożona rewizja, w której `/terms` i `/privacy` pokazują te wer
 
 ## Kolejność
 
-1. **`FREE_TOOLS=on`** po publikacji dokumentów (warunek wyżej). Zmienna repo, potem wdrożenie (`deploy-cloud-run.yml`), jak `AI_IN_PLAN` w `docs/runbook-ai-in-plan.md`.
+1. **`FREE_TOOLS=on`** po publikacji dokumentów (warunek wyżej). Zmienna repo, potem wdrożenie (`deploy-cloud-run.yml`), jak `AI_IN_PLAN` w `docs/runbook-ai-in-plan.md`. Wyłączenie tak samo: zmienna repo (pusta albo usunięta), potem wdrożenie.
+
+Dlaczego zawsze przez wdrożenie: wdrożenie podaje `FREE_TOOLS` w dwa miejsca, do budowy obrazu i do usługi. Strony statyczne (`/terms`, `/privacy`, `/dpa`, `/contact`, strona „nie znaleziono”) mają link „Darmowe narzędzia” w nagłówku i stopce ze stanu z chwili budowy, a strony dynamiczne (`/`, `/pricing`, `/narzedzia`) i trasy narzędzi ze stanu usługi. Sama zmiana zmiennej usługi (`gcloud run services update --update-env-vars`) zmienia tylko strony dynamiczne i trasy, a strony statyczne zostają ze starym linkiem (albo bez niego) do następnego wdrożenia. Ścieżka gcloud tylko awaryjnie do szybkiego wyłączenia, potem i tak zmienna repo i wdrożenie.
 2. **`FREE_TOOL_AI=on`** dopiero po kroku 1, przy skonfigurowanym Upstash, i po teście na żywo: 3 zapytania z jednego adresu przechodzą, 4. dostaje 429.
 
 ## Sprawdzenie
@@ -23,5 +25,6 @@ Publikacja = wdrożona rewizja, w której `/terms` i `/privacy` pokazują te wer
 - `/terms` zaczyna się od „Wersja: 08.12.2026 · obowiązuje od: 08.12.2026” (data wdrożenia, jeśli inna, patrz niżej) i ma rozdział „Darmowe narzędzia bez konta”.
 - `/privacy` zaczyna się od „Wersja: 08.12.2026” i wymienia `mh_price_list_import` w pkt 8.
 - `/narzedzia` odpowiada 200 dopiero po kroku 1; `/narzedzia/opis-profilu` dopiero po kroku 2.
+- Po kroku 1, jako gość (bez logowania): link „Darmowe narzędzia” jest w nagłówku (menu komputerowe i mobilne) i w stopce na stronie głównej `/` oraz na `/terms` (strona statyczna, sprawdza, że flaga trafiła do budowy obrazu). Brak linku na `/terms` przy linku na `/` = wdrożenie bez flagi w budowie: sprawdź, czy krok „Build runner image” dostał `FREE_TOOLS`.
 
 Jeśli wdrożenie wypada w innym dniu niż 08.12, daty wersji i „obowiązuje od” zmieniamy razem z `LEGAL_DOCUMENTS.terms.version` i `LEGAL_DOCUMENTS.privacy.version` (`src/lib/legal/documents.ts`).
