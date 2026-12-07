@@ -1,26 +1,55 @@
 /**
- * Mapa strony i manifest PWA a zamrożony katalog salonów (`salonCatalog`).
+ * Mapa strony i manifest PWA a zamrożony katalog salonów (`salonCatalog`)
+ * i flaga darmowych narzędzi (`FREE_TOOLS`).
  *
  * Lista salonów i strona dla klientów przekierowują na `/` — w mapie strony
  * ich nie ma, a aplikacja z ekranu głównego startuje na `/`. Dawne
- * `/dla-salonow` też przekierowuje, więc nie jest indeksowane.
+ * `/dla-salonow` też przekierowuje, więc nie jest indeksowane. Narzędzia
+ * są w mapie tylko przy `FREE_TOOLS=on` (bez flagi odpowiadają 404).
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import manifest from "@/app/manifest";
+import sitemap, { dynamic } from "@/app/sitemap";
 import { PLANS } from "@/lib/constants";
-import sitemap from "@/app/sitemap";
 
 const BASE = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+const FREE_TOOL_PATHS = ["/narzedzia", "/narzedzia/generator-cennika", "/narzedzia/kalkulator-pustych-terminow"];
+
+function sitemapPaths(): string[] {
+  return sitemap().map((entry) => entry.url.slice(BASE.length) || "/");
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("sitemap", () => {
-  const paths = sitemap().map((entry) => entry.url.slice(BASE.length) || "/");
+  it("bez flagi narzędzi: tylko strona główna i cennik", () => {
+    vi.stubEnv("FREE_TOOLS", undefined);
+    expect(sitemapPaths()).toEqual(["/", "/pricing"]);
+  });
 
-  it("strona główna i cennik są w mapie strony", () => {
-    expect(paths).toEqual(["/", "/pricing"]);
+  it.each([["off"], ["On"], [""]])("FREE_TOOLS=%j: narzędzi nie ma w mapie", (value) => {
+    vi.stubEnv("FREE_TOOLS", value);
+    expect(sitemapPaths()).toEqual(["/", "/pricing"]);
+  });
+
+  it("z flagą narzędzi: strona zbiorcza i oba narzędzia", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    expect(sitemapPaths()).toEqual(["/", "/pricing", ...FREE_TOOL_PATHS]);
+  });
+
+  it("flaga czytana przy każdym żądaniu (mapa nie jest liczona przy buildzie)", () => {
+    expect(dynamic).toBe("force-dynamic");
+    vi.stubEnv("FREE_TOOLS", "on");
+    expect(sitemapPaths()).toContain("/narzedzia");
+    vi.stubEnv("FREE_TOOLS", undefined);
+    expect(sitemapPaths()).not.toContain("/narzedzia");
   });
 
   it.each(["/salons", "/dla-klientow", "/dla-salonow"])("%s nie jest w mapie strony", (path) => {
-    expect(paths).not.toContain(path);
+    vi.stubEnv("FREE_TOOLS", "on");
+    expect(sitemapPaths()).not.toContain(path);
   });
 });
 

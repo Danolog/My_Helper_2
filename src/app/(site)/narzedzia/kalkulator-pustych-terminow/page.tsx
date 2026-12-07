@@ -1,15 +1,17 @@
 import { notFound } from "next/navigation";
 import { isFreeToolsOn } from "@/lib/features";
+import { EMPTY_SLOTS_TOOL, freeToolPageMetadata } from "@/lib/free-tools/catalog";
 import { FreeToolPrivacyNote } from "../_components/FreeToolPrivacyNote";
 import { FreeToolSignupCta } from "../_components/FreeToolSignupCta";
 import { EmptySlotsCalculator } from "./_components/EmptySlotsCalculator";
 import type { Metadata } from "next";
 
-const PAGE_METADATA: Metadata = {
+const PAGE_METADATA: Metadata = freeToolPageMetadata({
+  path: EMPTY_SLOTS_TOOL.path,
   title: "Kalkulator pustych terminów — ile tracisz na pustych terminach i nieprzyjściach",
   description:
     "Darmowy kalkulator dla salonów: policz, ile miesięcznie i rocznie kosztują Cię puste terminy i nieprzyjścia klientów. Bez konta, bez e-maila.",
-};
+});
 
 /** Bez flagi 404 także w metadanych, żeby tytuł i opis narzędzia nie trafiły do odpowiedzi 404. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -41,7 +43,7 @@ export default function EmptySlotsCalculatorPage() {
       <div className="mt-8">
         <EmptySlotsCalculator />
       </div>
-      <FreeToolSignupCta headline="Wypróbuj MyHelper w swoim salonie" />
+      <FreeToolSignupCta headline="Wypróbuj MyHelper w swoim salonie" source={EMPTY_SLOTS_TOOL.ref} />
     </div>
   );
 }
