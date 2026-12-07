@@ -113,3 +113,108 @@ prywatnych zdjęć (reszta działa normalnie).
   klientki i bez nazwy pliku z telefonu. Odczyt i usuwanie sprawdzają, że plik
   należy do salonu, który pyta.
 - Plik po 30 dniach znika; aplikacja traktuje brak pliku jak wygaśnięcie.
+
+## Zdjęcia wizyt w aplikacji (A2b)
+
+Kod: `src/lib/visit-photos/repository.ts` (zapis, odczyt, usuwanie),
+`src/app/api/visit-photos/[id]/route.ts` (podgląd i usunięcie),
+`src/lib/server/system/visit-photos-retention.ts` (retencja w cronie).
+Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnabled`).
+
+- **Flaga wyłączona (stan domyślny).** Zapis zdjęcia jest odrzucany, a trasa
+  podglądu odpowiada 404 tak, jakby nie istniała. Usuwanie działa zawsze:
+  wyłączenie funkcji nie może zostawić wizerunku.
+- **Metadane.** Przed zapisem aplikacja koduje zdjęcie od nowa bez metadanych
+  (położenie GPS, model telefonu, data wykonania). Orientację z telefonu nanosi
+  na piksele, więc zdjęcie się nie obraca. Skrót zgody liczy z bajtów po
+  usunięciu metadanych.
+- **Kto widzi i kto usuwa.** Podgląd: właściciel i recepcja każde zdjęcie
+  salonu, pracownik tylko zdjęcie przypisane do siebie. Usunięcie: tylko
+  właściciel. Zdjęcie innego salonu daje 404, bez sięgania do zasobnika.
+- **Ślad.** Zapis, podgląd i usunięcie zostawiają wpis w logu aplikacji
+  `[VisitPhotos] audit` z rodzajem zdarzenia, salonem, id zdjęcia i kontem
+  personelu. Bez imienia, karty i wizyty klientki.
+- **Usunięcie karty klientki (RODO).** Usuwa zdjęcia przypięte do karty i do
+  wizyt tej karty: najpierw plik w zasobniku, potem wiersz, w tej samej
+  transakcji co anonimizacja i usunięcie karty. Pominięta ścieżka usuwania
+  kończy się błędem bazy (klucze z migracji 0036), a nie zdjęciem bez osoby.
+- **Retencja wierszy.** Cykl życia zasobnika usuwa plik po 30 dniach. Wiersz
+  usuwa codzienny cron `/api/cron/cleanup-expired-auth` po 32 dniach (2 dni
+  zapasu, bo Google kasuje pliki z opóźnieniem). Zdjęcie z wpisem galerii
+  zostaje do decyzji ścieżki zgód (A3). Nie ma nowego zadania harmonogramu.
+- **Salon demo** nie przyjmuje zdjęć, więc seed demo może usuwać wizyty i karty
+  demo bez wiedzy o plikach.
+- **Sprzątanie po E2E** (`tests/e2e-cleanup.ts`) usuwa zdjęcia wizyt testowych
+  razem z plikami w `.data/private`. Przy `STORAGE_DRIVER=gcs` odmawia.
+
+## Lista kontrolna przed włączeniem VISIT_PHOTOS_ENABLED
+
+Flagę włączamy dopiero, gdy każdy punkt jest spełniony. Punkty z kodu
+zamyka PR A2b; pozostałe to dokumenty i kolejne kroki autopilota.
+
+Zrobione w kodzie (A2b):
+
+- [x] Usunięcie karty klientki usuwa zdjęcia karty i jej wizyt (plik, potem
+      wiersz), test na prawdziwej bazie (warunek Leo, rec. 2, pkt 3).
+- [x] Seed demo: salon demo odrzuca zapis zdjęcia (warunek Ethana 5).
+- [x] Sprzątanie po E2E usuwa zdjęcia przed wizytami (warunek Ethana 6).
+- [x] Ślad zapisu, podglądu i usunięcia w logu bez danych klientki (A2-5,
+      Ethan 7): wpis w logu aplikacji (retencja 30 dni). Trwałość śladu: punkt
+      „A2-5, trwałość śladu” niżej.
+- [x] Podgląd: 404 dla statusu `wygasly` i dla brakującego pliku (Ethan 8).
+- [x] Retencja wierszy po wygaśnięciu pliku (Ryan R1).
+- [x] Metadane usuwane przed zapisem, test na pliku z GPS (A2-4).
+- [x] Galeria publiczna pomija wpisy powiązane ze zdjęciem wizyty.
+
+Do zrobienia przed włączeniem:
+
+- [ ] **A2-1, dokumenty.** Umowa powierzenia (`src/lib/legal/content/dpa.ts`):
+      zakres, kategoria „klienci na zdjęciach z wizyt”, przechowywanie oryginału
+      bez zgody do 30 dni i usunięcie po odmowie albo wycofaniu, region
+      europe-central2. Polityka prywatności (`privacy.ts`): to samo dla
+      klientki, w tym że przed zgodą zdjęcie widzi tylko personel salonu.
+      Polityka i umowa powierzenia podają też, że ślad dostępu personelu do
+      zdjęć (konto, id zdjęcia, czas) jest przechowywany 12 miesięcy; dziś
+      `privacy.ts` (ok. l. 193) mówi „Logi serwera: 30 dni”, co dla tych wpisów
+      przestanie być prawdą.
+      Regulamin: funkcja i obowiązki salonu. Dopisek „obecnie niedostępne”
+      zdejmuje ten sam PR, który włącza zapis.
+- [ ] **A2-5, trwałość śladu.** Wpisy `[VisitPhotos] audit` trafiają do
+      zasobnika `myhelper-audit` (365 dni, europe-central2), a nie tylko do
+      `myhelper-logs` (30 dni). Droga: drugie ujście albo rozszerzenie filtru
+      `myhelper-audit-sink` w `infra/gcp/logging.sh`, z testem w
+      `__tests__/lib/logging-config.test.ts`. Zmianę stosuje Darek; pierwszy
+      wpis po włączeniu trzeba odczytać z `myhelper-audit`. Alternatywa: tabela
+      w migracji 0037 bez UPDATE i DELETE dla roli aplikacji, z retencją
+      12 miesięcy w cronie.
+- [ ] **A2-3, podstawa zrobienia zdjęcia.** Zgoda na publikację nie obejmuje
+      samego zrobienia i przechowania zdjęcia. Salon potwierdza w aplikacji, że
+      ma podstawę (np. zgodę ustną przy wizycie). Decyzja według opinii
+      prawnika, którą Darek już ma; jeśli jej nie obejmuje, jedno pytanie do Darka.
+- [ ] **R2, zdrowie.** Regulamin i umowa powierzenia mówią wprost, że funkcja
+      nie służy do zdjęć ujawniających stan zdrowia (art. 9 RODO). Jeśli opinia
+      prawnika nie obejmuje segmentu zdrowia, jedno pytanie do Darka.
+- [ ] **A3, zgody (migracja 0037).** Rejestr zgód, przejście do
+      `udostepniony` tylko z wierszem zgody, usunięcie kopii publicznej przy
+      wycofaniu zgody, uprawnienie kolumnowe `gallery_photos` bez
+      `visit_photo_id`. Usunięcie karty klientki (i retencja) usuwa także
+      kopię publiczną i wpis galerii w tej samej operacji; `HAS_GALLERY_COPY`
+      nie może zablokować żądania z art. 17 (usunięcie karty przy zdjęciu
+      w galerii nie może kończyć się błędem).
+- [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
+      zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
+      wymienić przed włączeniem (R3).
+- [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
+      ustawione, anonimowy odczyt daje 403.
+
+### Włączenie i wyłączenie
+
+Włączenie po spełnieniu listy (wdrożenie robi sesja główna):
+
+```sh
+gh variable set VISIT_PHOTOS_ENABLED --env production-gcp --repo Danolog/My_Helper_2 --body on
+```
+
+Działa od następnego wdrożenia. Tylko dokładnie `on` włącza funkcję.
+Wyłączenie: `gh variable delete VISIT_PHOTOS_ENABLED --env production-gcp --repo Danolog/My_Helper_2`
+i wdrożenie. Zapisane zdjęcia zostają do usunięcia przez salon albo retencję.

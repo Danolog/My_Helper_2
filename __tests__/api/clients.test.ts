@@ -77,6 +77,12 @@ vi.mock("@/lib/server/retention/anonymize-client", () => ({
   countClientRemovalBlockers: (...args: unknown[]) => retentionMocks.countClientRemovalBlockers(...args),
   anonymizeClientData: (...args: unknown[]) => retentionMocks.anonymizeClientData(...args),
 }));
+// Zdjęcia wizyt karty (A2b): obiekt i wiersz usuwa repozytorium przed anonimizacją;
+// zachowanie na danych: __tests__/pg/visit-photos-delete.pg.test.ts.
+const visitPhotoMocks = vi.hoisted(() => ({ deleteVisitPhotosOfClient: vi.fn(async (..._args: unknown[]) => 0) }));
+vi.mock("@/lib/visit-photos/repository", () => ({
+  deleteVisitPhotosOfClient: (...args: unknown[]) => visitPhotoMocks.deleteVisitPhotosOfClient(...args),
+}));
 
 // Mock session for DELETE endpoint
 const mockGetSession = vi.fn();

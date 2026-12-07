@@ -128,6 +128,29 @@ export function e2eEmployeeFirstName(name = ""): string {
 /** Salon seeda (`scripts/seed-test.ts`) — jedyny, w którym E2E zakładają wizyty i pracowników. */
 export const E2E_SALON_ID = "00000000-0000-4000-8000-000000000001";
 
+/** Nazwa obiektu prywatnego magazynu (`<uuid salonu>/<uuid>.<jpg|png|webp>`), jak CHECK w 0036. */
+const PRIVATE_OBJECT_NAME_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+
+/**
+ * Usuwa pliki zdjęć wizyt E2E z lokalnego magazynu prywatnego (`.data/private`,
+ * `src/lib/storage-private.ts`). E2E nie zapisują do zasobnika GCS: przy
+ * `STORAGE_DRIVER=gcs` sprzątanie odmawia (transakcja wycofana, nic nie znika),
+ * zamiast usunąć wiersz i zostawić obiekt w chmurze.
+ */
+export function removeLocalPrivateObjects(objectNames: readonly string[], cwd: string = process.cwd()): void {
+  if (process.env.STORAGE_DRIVER === "gcs") {
+    throw new Error("[e2e-cleanup] Odmowa: zdjęcia wizyt E2E przy STORAGE_DRIVER=gcs — usuń je przez repozytorium zdjęć");
+  }
+  // Bez modułu `path` (zamknięta lista importów teardownu); nazwa sprawdzona wzorcem powyżej,
+  // więc nie zawiera `..` ani innych znaków ścieżki poza jednym ukośnikiem salonu.
+  const dir = `${cwd}/.data/private`;
+  for (const name of objectNames) {
+    if (!PRIVATE_OBJECT_NAME_RE.test(name)) throw new Error("[e2e-cleanup] nieprawidłowa nazwa obiektu zdjęcia");
+    fs.rmSync(`${dir}/${name}`, { force: true });
+  }
+}
+
 export type PurgeResult = { deleted: number; untouchedBefore: number; untouchedAfter: number };
 
 /**
@@ -145,6 +168,9 @@ export type PurgeResult = { deleted: number; untouchedBefore: number; untouchedA
  * Granica: bezpiecznik pilnuje tylko filtra znacznika. Utraty zakresu salonu
  * (usunięcie oznaczonych wizyt innego salonu) nie wykrywa — pilnuje go
  * wyłącznie asercja testu `__tests__/pg/e2e-cleanup.pg.test.ts`.
+ *
+ * Zdjęcia wizyt ze znacznikiem (`visit_photos`, klucz NO ACTION) znikają w tej samej
+ * transakcji przed wizytami: plik w `.data/private`, potem wiersz.
  *
  * Znacznik dotyczy treści, nie pochodzenia: ręcznie umówiona wizyta w lokalnej
  * bazie z notatką albo imieniem gościa zaczynającym się od `[E2E]` też zniknie.
@@ -165,6 +191,18 @@ export async function purgeE2eAppointments(sql: Sql, salonIds: readonly string[]
       return row!.n;
     };
     const untouchedBefore = await unmarked();
+    // Zdjęcia wizyt (0036, NO ACTION): bez tego DELETE wizyty ze zdjęciem kończy się 23503.
+    // Obiekt (plik lokalnego magazynu prywatnego), potem wiersz — jak repozytorium zdjęć.
+    const photos = await tx<{ id: string; object_name: string }[]>`
+      select vp.id, vp.object_name from visit_photos vp
+      join appointments a on a.id = vp.appointment_id and a.salon_id = vp.salon_id
+      where a.salon_id = any(${salonIds as string[]}::uuid[])
+        and (starts_with(coalesce(a.notes, ''), ${E2E_MARKER})
+          or starts_with(coalesce(a.guest_name, ''), ${E2E_MARKER}))`;
+    if (photos.length > 0) {
+      removeLocalPrivateObjects(photos.map((p) => p.object_name));
+      await tx`delete from visit_photos where id = any(${photos.map((p) => p.id)}::uuid[])`;
+    }
     const deleted = await tx`
       delete from appointments
       where salon_id = any(${salonIds as string[]}::uuid[])

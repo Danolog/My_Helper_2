@@ -15,15 +15,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRequest, parseResponse } from "./helpers";
 
-const { cleanup, visitCleanup, logger } = vi.hoisted(() => ({
+const { cleanup, visitCleanup, photoCleanup, logger } = vi.hoisted(() => ({
   cleanup: vi.fn(),
   visitCleanup: vi.fn(),
+  photoCleanup: vi.fn(),
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 vi.mock("@/lib/logger", () => ({ logger }));
 vi.mock("@/lib/server/system", () => ({
   cleanupExpiredAuthRecords: (...a: unknown[]) => cleanup(...a),
   cleanupVisitLinkTokens: (...a: unknown[]) => visitCleanup(...a),
+  cleanupExpiredVisitPhotos: (...a: unknown[]) => photoCleanup(...a),
 }));
 
 // Tylko moduł sesji: auth-middleware (bramka CRON_SECRET) zostaje prawdziwy.
@@ -47,6 +49,27 @@ describe("/api/cron/cleanup-expired-auth", () => {
     process.env.CRON_SECRET = SECRET;
     cleanup.mockResolvedValue({ deletedSessions: 0, deletedVerifications: 0, complete: true });
     visitCleanup.mockResolvedValue({ deleted: 0, complete: true });
+    photoCleanup.mockResolvedValue({ deleted: 0, complete: true });
+  });
+
+  it("retencja zdjęć wizyt w tym samym przebiegu: liczniki w odpowiedzi", async () => {
+    photoCleanup.mockResolvedValue({ deleted: 3, complete: true });
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deletedVisitPhotos: 3, visitPhotosComplete: true });
+    expect(photoCleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("błąd retencji zdjęć → 500 bez szczegółów, pozostałe retencje wykonane, log tylko tożsamości błędu", async () => {
+    photoCleanup.mockRejectedValue(Object.assign(new Error("object 1111/2222.jpg photo-detail"), { cause: { code: "ECONN" } }));
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(500);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(visitCleanup).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(body)).not.toContain("photo-detail");
+    const call = logger.error.mock.calls.find(([msg]) => msg === "[Cron] Cleanup visit photos error");
+    expect(call).toBeDefined();
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("photo-detail");
   });
 
   it("retencja tokenów linku „Twoja wizyta” w tym samym przebiegu: liczniki w odpowiedzi", async () => {

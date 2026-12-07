@@ -221,6 +221,8 @@ jobs:
           CANCELLATION_SMS_ENABLED: ${{ vars.CANCELLATION_SMS_ENABLED }}
           # Link „Twoja wizyta” (/w/<token>): tylko dokładne "true"; brak zmiennej = wyłączony.
           VISIT_LINK_ENABLED: ${{ vars.VISIT_LINK_ENABLED }}
+          # Zdjęcia wizyt: tylko dokładne "on"; brak zmiennej = wyłączone (lista kontrolna w runbooku).
+          VISIT_PHOTOS_ENABLED: ${{ vars.VISIT_PHOTOS_ENABLED }}
           VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
           UPSTASH_REDIS_REST_URL: ${{ vars.UPSTASH_REDIS_REST_URL }}
           # Projekt Vertex AI = projekt wdrożenia; bez osobnej zmiennej repo.
