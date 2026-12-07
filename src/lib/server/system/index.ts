@@ -75,4 +75,6 @@ export { cleanupVisitLinkTokens, resolveVisitToken } from "./visit-link";
 export { resolveConsentConfirmToken, resolveConsentUnsubscribeToken } from "./consents";
 export type { ConsentConfirmTarget, ConsentUnsubscribeTarget } from "./consents";
 export type { VisitTokenCleanupResult, VisitTokenTarget } from "./visit-link";
+export { cleanupExpiredVisitPhotos } from "./visit-photos-retention";
+export type { VisitPhotoRetentionResult } from "./visit-photos-retention";
 export type { ClientAppointmentForCancel } from "./client-portal";
