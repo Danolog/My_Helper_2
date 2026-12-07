@@ -123,6 +123,14 @@ describe("G-C4: env-manifest.json", () => {
     expect(VARS.ALLOW_PAYMENT_SIMULATION?.class).toBe("ci-only");
   });
 
+  it("narzędzie z AI bez konta: FREE_TOOL_AI i FREE_TOOL_AI_DAILY_LIMIT to opcjonalne vars (domyślnie wyłączone)", () => {
+    for (const name of ["FREE_TOOL_AI", "FREE_TOOL_AI_DAILY_LIMIT"]) {
+      expect(VARS[name]?.class, name).toBe("var");
+      expect(VARS[name]?.required, name).toBe(false);
+      expect(USED.has(name), name).toBe(true);
+    }
+  });
+
   it("STORAGE_DRIVER i GCS_BUCKET są wymagane przy wdrożeniu (wartość z vars, nie z repo)", () => {
     expect(VARS.STORAGE_DRIVER).toEqual({ class: "var", required: true });
     expect(VARS.GCS_BUCKET).toEqual({ class: "var", required: true });

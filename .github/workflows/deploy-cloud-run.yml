@@ -240,6 +240,9 @@ jobs:
           OWNER_MARKETING_CONSENT: ${{ vars.OWNER_MARKETING_CONSENT }}
           # Darmowe narzędzia bez konta (/narzedzia/*): tylko dokładne "on"; brak zmiennej = 404.
           FREE_TOOLS: ${{ vars.FREE_TOOLS }}
+          # Narzędzie z AI bez konta: tylko dokładne "on"; brak zmiennej = 404. Limit dzienny: brak = 100.
+          FREE_TOOL_AI: ${{ vars.FREE_TOOL_AI }}
+          FREE_TOOL_AI_DAILY_LIMIT: ${{ vars.FREE_TOOL_AI_DAILY_LIMIT }}
           # Okienka (grafika wolnego terminu, pasek „Wolne dziś i jutro”): tylko dokładne "on"; brak zmiennej = wyłączone.
           SLOT_ANNOUNCEMENTS: ${{ vars.SLOT_ANNOUNCEMENTS }}
           # Rejestr zgód klienta (pole zgody przy rezerwacji, sekcja w karcie): tylko dokładne "on"; brak zmiennej = wyłączony.

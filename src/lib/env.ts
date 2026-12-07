@@ -38,6 +38,12 @@ const serverEnvSchema = z.object({
   // Darmowe narzędzia bez konta (lib/features.isFreeToolsOn). Tylko dokładnie
   // "on" włącza; brak = strony /narzedzia/* odpowiadają 404.
   FREE_TOOLS: z.string().optional(),
+  // Narzędzie z AI bez konta (lib/features.isFreeToolAIOn). Tylko dokładnie
+  // "on" włącza; brak = strona i trasa odpowiadają 404.
+  FREE_TOOL_AI: z.string().optional(),
+  // Dzienny limit wywołań narzędzia z AI bez konta (lib/free-tools/ai-limit).
+  // Napis, nie liczba: zła wartość daje domyślną 100 i nie zatrzymuje startu.
+  FREE_TOOL_AI_DAILY_LIMIT: z.string().optional(),
   // Okienka: grafika wolnego terminu w panelu i pasek „Wolne dziś i jutro”
   // (lib/features.isSlotAnnouncementsOn). Tylko dokładnie "on" włącza; brak =
   // przycisk i pasek niewidoczne, trasy okienek odpowiadają 404.

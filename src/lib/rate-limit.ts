@@ -19,6 +19,12 @@
  *
  * `check()` stays synchronous and in-memory only — existing consumers are
  * unaffected. Use `checkAsync()` in new code to get the distributed backend.
+ *
+ * Fail-closed limiters (`failClosed: true`) never fall back to memory: without
+ * Upstash, or on any Upstash error, `checkAsync()`/`peekAsync()` throw
+ * `RateLimitUnavailableError` and the synchronous `check()` always throws.
+ * For limits that guard a cost (anonymous AI), where a per-instance counter
+ * would multiply the limit by the number of instances.
  */
 
 import { logger } from "@/lib/logger";
@@ -34,6 +40,27 @@ interface RateLimitConfig {
    * Defaults to "<interval>:<limit>" so independent limiters don't collide.
    */
   prefix?: string;
+  /**
+   * Refuse instead of falling back to the in-memory counter when Upstash is
+   * not configured or fails (throws `RateLimitUnavailableError`). Default
+   * false: the fail-soft behaviour of every existing limiter stays unchanged.
+   */
+  failClosed?: boolean;
+}
+
+/**
+ * Thrown by a fail-closed limiter when the shared counter (Upstash) cannot be
+ * used. The caller must refuse the request (e.g. 503), never let it through.
+ */
+export class RateLimitUnavailableError extends Error {
+  constructor(
+    public readonly reason: "not_configured" | "backend_error",
+    /** The Upstash error behind `backend_error` (kept for logs). */
+    public readonly backendError?: unknown,
+  ) {
+    super(`Rate limit backend unavailable: ${reason}`);
+    this.name = "RateLimitUnavailableError";
+  }
 }
 
 interface RateLimitEntry {
@@ -240,7 +267,10 @@ export function createRateLimit(config: RateLimitConfig) {
    */
   async function checkAsync(key: string): Promise<RateLimitResult> {
     const upstash = getUpstashConfig();
-    if (!upstash) return check(key);
+    if (!upstash) {
+      if (config.failClosed) throw new RateLimitUnavailableError("not_configured");
+      return check(key);
+    }
 
     try {
       const { count, ttlMs } = await upstashIncrement(
@@ -255,6 +285,13 @@ export function createRateLimit(config: RateLimitConfig) {
         reset: ttlMs,
       };
     } catch (error) {
+      if (config.failClosed) {
+        logger.warn("[RateLimit] Upstash error — fail-closed limiter refuses", {
+          prefix,
+          error,
+        });
+        throw new RateLimitUnavailableError("backend_error", error);
+      }
       logger.warn("[RateLimit] Upstash error — falling back to in-memory", {
         error,
       });
@@ -266,7 +303,8 @@ export function createRateLimit(config: RateLimitConfig) {
    * Whether `key` has already used up the current window, WITHOUT counting this
    * call. For limiters that count only failures (e.g. invalid tokens): the
    * caller peeks first and counts with `checkAsync()` only on a failure.
-   * Same backends and fail-soft fallback as `checkAsync()`.
+   * Same backends and fail-soft fallback as `checkAsync()` (and the same
+   * `RateLimitUnavailableError` for a fail-closed limiter).
    */
   async function peekAsync(key: string): Promise<RateLimitResult> {
     const fromCount = (count: number, reset: number): RateLimitResult => ({
@@ -284,11 +322,21 @@ export function createRateLimit(config: RateLimitConfig) {
     };
 
     const upstash = getUpstashConfig();
-    if (!upstash) return peekMemory();
+    if (!upstash) {
+      if (config.failClosed) throw new RateLimitUnavailableError("not_configured");
+      return peekMemory();
+    }
     try {
       const { count, ttlMs } = await upstashPeek(upstash, `rl:${prefix}:${key}`, config.interval);
       return fromCount(count, ttlMs);
     } catch (error) {
+      if (config.failClosed) {
+        logger.warn("[RateLimit] Upstash error — fail-closed limiter refuses", {
+          prefix,
+          error,
+        });
+        throw new RateLimitUnavailableError("backend_error", error);
+      }
       logger.warn("[RateLimit] Upstash error — falling back to in-memory", {
         error,
       });
@@ -296,8 +344,13 @@ export function createRateLimit(config: RateLimitConfig) {
     }
   }
 
+  /** A fail-closed limiter has no in-memory path: the sync check always refuses. */
+  function checkFailClosed(): RateLimitResult {
+    throw new RateLimitUnavailableError("not_configured");
+  }
+
   return {
-    check,
+    check: config.failClosed ? checkFailClosed : check,
     checkAsync,
     peekAsync,
 

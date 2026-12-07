@@ -6,6 +6,7 @@ import {
   strictRateLimit,
   aiRateLimit,
   getClientIp,
+  RateLimitUnavailableError,
 } from "@/lib/rate-limit";
 
 vi.mock("@/lib/logger", () => ({
@@ -559,5 +560,94 @@ describe("getClientIp: normalizacja klucza limitu", () => {
     const limiter = createRateLimit({ interval: 60_000, limit: 1 });
     expect(limiter.check(ipOf({ "x-forwarded-for": "203.0.113.50" })).success).toBe(true);
     expect(limiter.check(ipOf({ "x-forwarded-for": "::ffff:203.0.113.50" })).success).toBe(false);
+  });
+});
+
+describe("failClosed: bez licznika w pamięci", () => {
+  const UPSTASH_URL = "https://test-redis.upstash.io";
+  const UPSTASH_TOKEN = "test-token";
+
+  function upstashReply(items: Array<{ result?: unknown; error?: string }>, ok = true, status = 200) {
+    return vi.fn().mockResolvedValue({ ok, status, json: async () => items });
+  }
+
+  function withUpstash() {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", UPSTASH_URL);
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", UPSTASH_TOKEN);
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("bez Upstash checkAsync rzuca not_configured i nie liczy w pamięci", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    const limiter = createRateLimit({ interval: 60_000, limit: 3, failClosed: true });
+
+    const error = await limiter.checkAsync("k").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RateLimitUnavailableError);
+    expect((error as RateLimitUnavailableError).reason).toBe("not_configured");
+    expect(limiter.size).toBe(0);
+  });
+
+  it("błąd sieci Upstash → backend_error, bez licznika w pamięci", async () => {
+    withUpstash();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+    const limiter = createRateLimit({ interval: 60_000, limit: 3, failClosed: true });
+
+    const error = await limiter.checkAsync("k").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RateLimitUnavailableError);
+    expect((error as RateLimitUnavailableError).reason).toBe("backend_error");
+    expect(limiter.size).toBe(0);
+  });
+
+  it("odpowiedź HTTP 500 i błąd INCR → backend_error", async () => {
+    withUpstash();
+    const limiter = createRateLimit({ interval: 60_000, limit: 3, failClosed: true });
+
+    vi.stubGlobal("fetch", upstashReply([], false, 500));
+    await expect(limiter.checkAsync("k")).rejects.toBeInstanceOf(RateLimitUnavailableError);
+
+    vi.stubGlobal("fetch", upstashReply([{ error: "ERR wrong type" }, {}, {}]));
+    await expect(limiter.checkAsync("k")).rejects.toBeInstanceOf(RateLimitUnavailableError);
+    expect(limiter.size).toBe(0);
+  });
+
+  it("z działającym Upstash liczy jak zwykle (do limitu włącznie)", async () => {
+    withUpstash();
+    const limiter = createRateLimit({ interval: 60_000, limit: 3, failClosed: true });
+
+    vi.stubGlobal("fetch", upstashReply([{ result: 3 }, { result: 0 }, { result: 50_000 }]));
+    expect(await limiter.checkAsync("k")).toEqual({ success: true, remaining: 0, reset: 50_000 });
+
+    vi.stubGlobal("fetch", upstashReply([{ result: 4 }, { result: 0 }, { result: 49_000 }]));
+    expect(await limiter.checkAsync("k")).toEqual({ success: false, remaining: 0, reset: 49_000 });
+  });
+
+  it("peekAsync też odmawia bez Upstash i przy jego błędzie", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    const limiter = createRateLimit({ interval: 60_000, limit: 3, failClosed: true });
+    await expect(limiter.peekAsync("k")).rejects.toBeInstanceOf(RateLimitUnavailableError);
+
+    withUpstash();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+    await expect(limiter.peekAsync("k")).rejects.toBeInstanceOf(RateLimitUnavailableError);
+  });
+
+  it("synchroniczne check() zawsze odmawia (nie ma ścieżki w pamięci)", () => {
+    const limiter = createRateLimit({ interval: 60_000, limit: 3, failClosed: true });
+    expect(() => limiter.check("k")).toThrow(RateLimitUnavailableError);
+    expect(limiter.size).toBe(0);
+  });
+
+  it("bez failClosed zachowanie fail-soft bez zmian (regresja)", async () => {
+    withUpstash();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+    const limiter = createRateLimit({ interval: 60_000, limit: 1 });
+    expect((await limiter.checkAsync("k")).success).toBe(true);
+    expect((await limiter.peekAsync("k")).success).toBe(false);
   });
 });

@@ -446,6 +446,22 @@ export function isFreeToolsOn(): boolean {
   return process.env.FREE_TOOLS === FREE_TOOLS_ON_VALUE;
 }
 
+/** Wartość `FREE_TOOL_AI`, przy której narzędzie z AI bez konta jest dostępne. */
+export const FREE_TOOL_AI_ON_VALUE = "on";
+
+/**
+ * Flaga narzędzia z AI bez konta (opis profilu), osobna od `FREE_TOOLS`: dwa
+ * narzędzia przeglądarkowe mogą działać, a AI zostaje wyłączone. Włączona
+ * wyłącznie przy `FREE_TOOL_AI` równym dokładnie "on"; brak, pusta albo inna
+ * wartość = wyłączona (strona i trasa odpowiadają 404). Model bez salonu
+ * kosztuje bez przychodu, więc domyślnie wyłączona; limity wywołań w
+ * `src/lib/free-tools/ai-limit.ts`. Czytana przy każdym wywołaniu — zmiana
+ * zmiennej na usłudze bez zmiany kodu. Tylko serwer.
+ */
+export function isFreeToolAIOn(): boolean {
+  return process.env.FREE_TOOL_AI === FREE_TOOL_AI_ON_VALUE;
+}
+
 /** Wartość `SLOT_ANNOUNCEMENTS`, przy której okienka są widoczne. */
 export const SLOT_ANNOUNCEMENTS_ON_VALUE = "on";
 
