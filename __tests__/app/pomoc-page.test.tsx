@@ -2,8 +2,10 @@
  * Strona pomocy panelu (`/dashboard/pomoc`): treść z `content.ts`.
  *
  * - właściciel widzi nagłówki wszystkich sekcji i spis treści z kotwicami;
- * - każdy obrazek ma niepusty opis i adres z katalogu `/pomoc/`, a każdy plik
- *   zrzutu z `content.ts` leży w `public/pomoc`;
+ * - każdy obrazek ma niepusty opis i adres z katalogu `/pomoc/`, każdy plik
+ *   zrzutu z `content.ts` leży w `public/pomoc`, a każdy plik z `public/pomoc`
+ *   jest użyty w `content.ts`;
+ * - każdy link wewnętrzny prowadzi do istniejącej strony panelu (`page.tsx`);
  * - funkcje z modułów mają oznaczenie „Włącz w Ustawienia → Moduły”;
  * - konto bez salonu: strona nic nie renderuje; pracownik i recepcja widzą
  *   „Brak uprawnień”, jak przy innych trasach tylko dla właściciela.
@@ -46,6 +48,8 @@ vi.mock("next/link", () => ({
 }));
 
 const PUBLIC_DIR = path.resolve(__dirname, "../../public");
+const HELP_IMAGES_DIR = path.join(PUBLIC_DIR, "pomoc");
+const APP_DIR = path.resolve(__dirname, "../../src/app");
 
 async function renderHelp(role: SalonRole = "owner") {
   const element = (await HelpPage()) as ReactElement | null;
@@ -140,6 +144,37 @@ describe("zrzuty z content.ts", () => {
   it.each(shots.map((shot) => [shot.src]))("plik %s istnieje w public/pomoc", (src) => {
     expect(src.startsWith("/pomoc/")).toBe(true);
     expect(fs.existsSync(path.join(PUBLIC_DIR, src))).toBe(true);
+  });
+
+  // Odwrotny kierunek: zrzut dodany do public/pomoc, ale nieużyty w treści,
+  // tylko powiększa paczkę.
+  it("każdy plik z public/pomoc jest użyty w content.ts", () => {
+    const used = new Set<string>(shots.map((shot) => shot.src));
+    const unused = fs
+      .readdirSync(HELP_IMAGES_DIR)
+      .filter((name) => !name.startsWith("."))
+      .map((name) => `/pomoc/${name}`)
+      .filter((src) => !used.has(src));
+
+    expect(unused).toEqual([]);
+  });
+});
+
+describe("linki z content.ts", () => {
+  const hrefs = [
+    ...new Set(
+      [...START_STEPS, ...FEATURES, ...MANUAL].flatMap((item) => (item.link ? [item.link.href] : []))
+    ),
+  ];
+
+  it("lista linków nie jest pusta", () => {
+    expect(hrefs.length).toBeGreaterThan(0);
+  });
+
+  // Literówka w trasie dałaby link do 404 przy zielonych testach renderu.
+  it.each(hrefs.map((href) => [href]))("%s prowadzi do strony panelu z page.tsx", (href) => {
+    expect(href === "/dashboard" || href.startsWith("/dashboard/")).toBe(true);
+    expect(fs.existsSync(path.join(APP_DIR, href, "page.tsx"))).toBe(true);
   });
 });
 

@@ -127,7 +127,7 @@ export const START_STEPS: ReadonlyArray<StartStep> = [
     id: "sms",
     title: "Wybierz, jak wysyłasz SMS-y",
     what:
-      "Zdecyduj, czy aplikacja ma przygotowywać przypomnienia SMS dla klientów. W trybie „Z telefonu salonu” MyHelper przygotuje treść, a Ty wyślesz ją jednym dotknięciem ze swojego telefonu.",
+      "Zdecyduj, czy aplikacja ma przygotowywać przypomnienia SMS dla klientów. W trybie „Z telefonu salonu” MyHelper przygotuje treść, a Ty wyślesz ją jednym dotknięciem ze swojego telefonu. Trzecia opcja, „Automatycznie przez MyHelper”, jest na razie wyszarzona z napisem „Wkrótce — pakiety SMS.”; wybrane salony mogą ją już włączyć.",
     where:
       "Więcej → „Ustawienia” → „Powiadomienia” → „SMS do klientów”: „Wyłączone” albo „Z telefonu salonu”, potem „Zapisz ustawienia”.",
     link: { label: "Otwórz ustawienia powiadomień", href: "/dashboard/settings/notifications" },
@@ -244,7 +244,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Zespół, grafiki i urlopy",
     benefit: "Każda osoba ma własny grafik, a urlop od razu zamyka jej terminy w rezerwacji online.",
     howTo:
-      "Dodaj pracownika, ustaw mu godziny pracy i dodawaj urlopy z wyprzedzeniem. Przez „Połącz konto” pracownik może logować się do panelu — widzi wtedy „Dziś” i kalendarz, ale nie ustawienia salonu.",
+      "Dodaj pracownika, ustaw mu godziny pracy i dodawaj urlopy z wyprzedzeniem. Przez „Połącz konto” pracownik może logować się do panelu — widzi wtedy „Dziś”, kalendarz i galerię, ale nie ustawienia salonu.",
     where: "„Ustawienia” → „Pracownicy”.",
     link: { label: "Otwórz pracowników", href: "/dashboard/employees" },
   },
@@ -259,10 +259,10 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
   },
   {
     id: "wyniki",
-    title: "Wyniki: raporty, płatności i prowizje",
+    title: "Wyniki: raporty i prowizje",
     benefit: "Wiesz, które usługi, osoby i źródła rezerwacji przynoszą salonowi najwięcej.",
     howTo:
-      "Raporty „Przychody”, „Popularność usług”, „Popularność pracowników” i „Skąd przyszły rezerwacje” są zawsze dostępne. W „Rozliczenia” ustawisz stawki prowizji, a w „Płatności” zobaczysz historię płatności za wizyty.",
+      "Raporty „Przychody”, „Popularność usług”, „Popularność pracowników” i „Skąd przyszły rezerwacje” są zawsze dostępne. W „Rozliczenia” ustawisz stawki prowizji.",
     where: "Menu: „Wyniki”.",
     link: { label: "Otwórz wyniki", href: "/dashboard/results" },
   },
@@ -298,8 +298,8 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     title: "Panel jako aplikacja na telefonie",
     benefit: "Panel salonu otwierasz z ikony na ekranie telefonu, bez sklepu z aplikacjami.",
     howTo:
-      "Gdy otworzysz panel w przeglądarce telefonu, pojawi się dymek „Zainstaluj MyHelper”. Kliknij „Zainstaluj”, a na ekranie głównym pojawi się ikona MyHelper.",
-    where: "Dymek w panelu otwartym na telefonie.",
+      "Android (Chrome): gdy otworzysz panel, może pojawić się dymek „Zainstaluj MyHelper” — kliknij „Zainstaluj”. Jeśli dymku nie ma, otwórz menu przeglądarki (trzy kropki) i wybierz „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”. iPhone (Safari): dymek się nie pojawia — kliknij „Udostępnij”, potem „Do ekranu początkowego” i „Dodaj”. Na ekranie telefonu pojawi się ikona MyHelper.",
+    where: "Android: dymek w panelu albo menu Chrome. iPhone: przycisk „Udostępnij” w Safari.",
   },
   {
     id: "magazyn",
@@ -382,7 +382,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     steps: [
       "Przełączaj „Dzień” i „Tydzień”, strzałkami zmieniaj okres, „Dzisiaj” wraca do bieżącego dnia.",
       "Lista „Wszyscy pracownicy” pozwala pokazać grafik jednej osoby.",
-      "Przyciskiem obok listy pracowników przełączasz kolory wizyt: według statusu albo według pracownika. Legenda nad grafikiem tłumaczy kolory.",
+      "Przyciskiem „Status” (albo „Pracownik”) z ikoną palety przełączasz kolory wizyt: według statusu albo według pracownika. Legenda nad grafikiem tłumaczy kolory.",
       "Szare, zakreskowane pola to czas poza godzinami pracy.",
     ],
     screenshots: [
@@ -695,7 +695,7 @@ export const FAQ: ReadonlyArray<FaqItem> = [
       "Nie. Klient otwiera link albo skanuje kod QR, wybiera usługę i termin, i rezerwuje bez zakładania konta.",
   },
   {
-    question: "Czy mogę zmienić link do rezerwacji, gdy wydrukowałem już kod QR?",
+    question: "Czy mogę zmienić link do rezerwacji, gdy kod QR jest już wydrukowany?",
     answer:
       "Tak. Po zmianie końcówki adresu stary link i stary kod QR dalej prowadzą do Twojego salonu. Adres możesz zmienić najwyżej 5 razy.",
   },
@@ -722,6 +722,6 @@ export const FAQ: ReadonlyArray<FaqItem> = [
   {
     question: "Co widzi pracownik, który loguje się do panelu?",
     answer:
-      "Pracownik widzi ekran „Dziś”, kalendarz i galerię. Recepcja dodatkowo klientów i ręczną rezerwację. Ustawienia salonu i wyniki są tylko dla właściciela.",
+      "Pracownik: „Dziś”, kalendarz i galeria. Recepcja: „Dziś”, kalendarz, klienci i ręczna rezerwacja. Ustawienia salonu i wyniki są tylko dla właściciela.",
   },
 ];
