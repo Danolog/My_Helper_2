@@ -41,6 +41,7 @@ import { salons, services, user, voucherDefinitions, voucherEvents, vouchers } f
 import { forSalon } from "@/lib/server/repository";
 import { findExpiredVoucherOrders, findSalonsWithExpiredVoucherOrders } from "@/lib/server/system";
 import { runVoucherOrdersExpiry, type VoucherExpirySource } from "@/lib/server/voucher-expiry";
+import { redeemVoucher } from "@/lib/server/voucher-redemption";
 import {
   cancelVoucher,
   expireVoucherOrder,
@@ -240,8 +241,9 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     expect((await eventsOf(active)).at(-1)).toEqual({ kind: "cancelled", previousValue: "active", newValue: "cancelled", actorKind: "system" });
 
     // Wykorzystany: koniec. Nieznany i cudzy: nie ma.
-    const used = await paidA();
-    await db.update(vouchers).set({ status: "used", balanceGr: 0 }).where(eq(vouchers.id, used));
+    const { voucherId: used, code: usedCode } = await paidWithCodeA();
+    // Od 0034 bon staje się wykorzystany tylko przez wykorzystanie całego salda.
+    expect(await redeemVoucher(ids.salonA, { code: usedCode, amountGr: 20000, appointmentId: null }, STAFF_A)).toMatchObject({ ok: true, voucher: { status: "used" } });
     expect(await cancelVoucher(ids.salonA, used, STAFF_A, "active")).toEqual({ ok: false, error: "invalid_state" });
     expect(await cancelVoucher(ids.salonA, randomUUID(), STAFF_A, "pending_payment")).toEqual({ ok: false, error: "not_found" });
     const { voucherId: other } = await issued();

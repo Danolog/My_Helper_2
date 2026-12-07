@@ -148,14 +148,6 @@ BEGIN
     END IF;
   END IF;
 
-  -- Stan wykorzystany dokładnie przy saldzie 0 (0034): bon aktywny z saldem 0 przechodzi na used
-  -- w tym samym UPDATE, a used z saldem powyżej 0 nie powstaje (MHV12).
-  IF (NEW.status = 'used' AND OLD.status IS DISTINCT FROM 'used' AND NEW.balance_gr <> 0)
-     OR (NEW.status = 'active' AND NEW.balance_gr = 0) THEN
-    RAISE EXCEPTION USING ERRCODE = 'MHV12',
-      MESSAGE = 'vouchers: stan used tylko przy saldzie 0, a saldo 0 tylko w stanie used';
-  END IF;
-
   -- Dozwolone przejścia stanów.
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     IF NOT (
@@ -170,6 +162,14 @@ BEGIN
       RAISE EXCEPTION USING ERRCODE = 'MHV04',
         MESSAGE = format('vouchers: niedozwolone przejście stanu %s → %s', OLD.status, NEW.status);
     END IF;
+  END IF;
+
+  -- Stan wykorzystany dokładnie przy saldzie 0 (0034): bon aktywny z saldem 0 przechodzi na used
+  -- w tym samym UPDATE, a used z saldem powyżej 0 nie powstaje (MHV12). Po regule przejść: niedozwolone przejście zostaje MHV04.
+  IF (NEW.status = 'used' AND OLD.status IS DISTINCT FROM 'used' AND NEW.balance_gr <> 0)
+     OR (NEW.status = 'active' AND NEW.balance_gr = 0) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MHV12',
+      MESSAGE = 'vouchers: stan used tylko przy saldzie 0, a saldo 0 tylko w stanie used';
   END IF;
 
   -- Anulowanie tylko ze zdarzeniem tej samej transakcji.
