@@ -64,6 +64,13 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/stripe", () => ({
   getStripe: (...a: unknown[]) => mockGetStripe(...a),
 }));
+// Zakup planu: przełącznik testu zamiast stałej z modułu (domyślnie otwarty,
+// żeby dotychczasowe przypadki nie dostawały logu zamkniętego zakupu); reszta modułu prawdziwa.
+const { purchase } = vi.hoisted(() => ({ purchase: { open: true } }));
+vi.mock("@/lib/features", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/features")>()),
+  isPlanPurchaseOpen: () => purchase.open,
+}));
 
 const PLAN_PRO = { id: "plan-pro", name: "Pro", slug: "pro", priceMonthly: "149.00", isActive: true };
 // Okres ze Stripe celowo NIE jest „teraz + miesiąc”.
@@ -132,6 +139,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   f.reset();
   eqCalls.length = 0;
+  purchase.open = true;
   mockRequireAuth.mockResolvedValue({ user: { id: "owner-1" } });
   mockIsAuthError.mockReturnValue(false);
   mockGetUserSalonId.mockResolvedValue("salon-1");
@@ -624,5 +632,82 @@ describe("POST /api/subscriptions/confirm — kwota i waluta wpisu płatności z
     expect(status).toBe(400);
     expect(body.code).toBe("NOT_PAID");
     expectNoWrites();
+  });
+});
+
+// Kontrola wykrywająca (#636, Ethan + Ryan): opłacona sesja przy zamkniętym
+// zakupie → jeden logger.error z identyfikatorami i kwotą (bez danych osobowych);
+// zapis bez zmian, bo pieniądze są już w Stripe.
+describe("POST /api/subscriptions/confirm — opłacona sesja przy zamkniętym zakupie", () => {
+  const closedCalls = () => vi.mocked(logger.error).mock.calls.filter(([m]) => m === "Paid subscription checkout while plan purchase is closed — refund and contact the salon");
+
+  it("prawdziwy isPlanPurchaseOpen() zwraca false (log działa dziś)", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/features")>("@/lib/features");
+    expect(actual.isPlanPurchaseOpen()).toBe(false);
+  });
+
+  it("zakup zamknięty + sesja paid → jeden logger.error z polami, zapis jak dotąd (200)", async () => {
+    purchase.open = false;
+    withStripe(checkoutSession());
+    f.selects.push([], [PLAN_PRO], []);
+
+    const { status, body } = await confirm();
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(closedCalls()).toEqual([
+      [
+        "Paid subscription checkout while plan purchase is closed — refund and contact the salon",
+        { sessionId: "cs_test_123", salonId: "salon-1", planId: PLAN_PRO.id, amountTotal: 14900, currency: "pln" },
+      ],
+    ]);
+    expect(subWrites()).toHaveLength(1);
+    expect(paymentWrites()).toEqual([
+      expect.objectContaining({ values: expect.objectContaining({ stripePaymentIntentId: "cs_test_123", amount: "149.00" }) }),
+    ]);
+  });
+
+  it("log nie zawiera danych klienta Stripe ani e-maila", async () => {
+    purchase.open = false;
+    withStripe(checkoutSession({ customer_email: "a@b.pl", customer_details: { email: "a@b.pl", name: "Anna" } }));
+    f.selects.push([], [PLAN_PRO], []);
+
+    await confirm();
+
+    const meta = closedCalls()[0]?.[1];
+    expect(Object.keys(meta as object).sort()).toEqual(["amountTotal", "currency", "planId", "salonId", "sessionId"]);
+    expect(JSON.stringify(meta)).not.toContain("a@b.pl");
+    expect(JSON.stringify(meta)).not.toContain("cus_1");
+  });
+
+  it("zakup zamknięty + sesja bez metadata salonu → log (salonId null) i 400 jak dotąd", async () => {
+    purchase.open = false;
+    withStripe(checkoutSession({ metadata: {} }));
+
+    const { status } = await confirm();
+
+    expect(status).toBe(400);
+    expect(closedCalls()).toEqual([["Paid subscription checkout while plan purchase is closed — refund and contact the salon", expect.objectContaining({ salonId: null, planId: null })]]);
+    expectNoWrites();
+  });
+
+  it("zakup zamknięty + sesja nieopłacona → bez logu (400 NOT_PAID)", async () => {
+    purchase.open = false;
+    withStripe(checkoutSession({ payment_status: "unpaid" }));
+
+    const { status } = await confirm();
+
+    expect(status).toBe(400);
+    expect(closedCalls()).toEqual([]);
+  });
+
+  it("zakup otwarty + sesja paid → bez logger.error", async () => {
+    withStripe(checkoutSession());
+    f.selects.push([], [PLAN_PRO], []);
+
+    const { status } = await confirm();
+
+    expect(status).toBe(200);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });
