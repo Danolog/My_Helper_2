@@ -21,6 +21,12 @@ const h = vi.hoisted(() => ({
   push1h: vi.fn(),
   push24h: vi.fn(),
   sms: vi.fn(),
+  /** Salony z wizytami do przypomnienia i salony wstrzymane przez bramkę (powód). */
+  dueSalons: [] as string[],
+  blocked: new Map<string, "module_disabled" | "read_only">(),
+  findDuePush: vi.fn(),
+  findDueSms: vi.fn(),
+  mark: vi.fn(),
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -30,13 +36,27 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }));
 
 vi.mock("@/lib/server/system", () => ({
-  findDuePushReminders: async () => h.pushRows,
-  findDueSmsReminders: async () => h.smsRows,
+  findSalonsWithDueReminders: async () => h.dueSalons,
+  findDuePushReminders: async (...a: unknown[]) => {
+    h.findDuePush(...a);
+    return h.pushRows;
+  },
+  findDueSmsReminders: async (...a: unknown[]) => {
+    h.findDueSms(...a);
+    return h.smsRows;
+  },
   getUserIdsWithPushSubscriptions: async () => h.usersWithSubs,
-  markCronRemindersSent: async () => undefined,
+  markCronRemindersSent: async (...a: unknown[]) => h.mark(...a),
   claimCronReminder: async () => true,
   getPendingCronReminders: async () => [],
   countPushSubscriptions: async () => 0,
+}));
+
+// Bramka salonu: wstrzymane salony z mapy `h.blocked`; podział salonów prawdziwy.
+vi.mock("@/lib/server/salon-delivery-gate", async (orig) => ({
+  ...(await orig<typeof import("@/lib/server/salon-delivery-gate")>()),
+  pushSalonBlock: async (salonId: string) => h.blocked.get(salonId) ?? null,
+  smsReminderSalonBlock: async (salonId: string) => (h.blocked.get(salonId) === "read_only" ? "read_only" : null),
 }));
 
 vi.mock("@/lib/push", () => ({
@@ -121,6 +141,8 @@ beforeEach(() => {
   h.pushRows = [];
   h.smsRows = [];
   h.usersWithSubs = [];
+  h.dueSalons = [SALON_ID];
+  h.blocked = new Map();
   h.push1h.mockResolvedValue({ success: true, sent: 1, failed: 0 });
   h.push24h.mockResolvedValue({ success: true, sent: 1, failed: 0 });
   h.sms.mockResolvedValue({ success: true, notificationId: "n-1" });
@@ -256,5 +278,76 @@ describe("POST SMS 1h — odpowiedź bez tekstu błędu", () => {
     expect(json).not.toContain("sms.example.com");
     expect(json).not.toContain(FIRST);
     expect(json).not.toContain(LAST);
+  });
+});
+
+const SALON_OFF = "00000000-0000-4000-8000-000000000002";
+const SALON_RO = "00000000-0000-4000-8000-000000000003";
+
+describe.each(PUSH_ROUTES)("POST %s — salony bez modułu push i tylko do odczytu", (_n, POST, send, path) => {
+  it("wybór wizyt tylko z salonów przepuszczonych przez bramkę; pominięte liczone w skippedSalons", async () => {
+    h.dueSalons = [SALON_ID, SALON_OFF, SALON_RO];
+    h.blocked = new Map([
+      [SALON_OFF, "module_disabled"],
+      [SALON_RO, "read_only"],
+    ]);
+    h.pushRows = [pushRow("appt-1", "user-1")];
+    h.usersWithSubs = ["user-1"];
+
+    const { status, body } = await parseResponse<Body & { data: { skippedSalons: number } }>(await POST(cronRequest(path)));
+
+    expect(status).toBe(200);
+    expect(h.findDuePush).toHaveBeenCalledTimes(1);
+    expect(h.findDuePush.mock.calls[0]![2]).toEqual([SALON_ID]);
+    expect(h.mark.mock.calls[0]![1]).toEqual(["appt-1"]);
+    expect(body.data).toMatchObject({ processed: 1, sent: 1, skippedSalons: 2 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith("Reminders skipped for salon", expect.objectContaining({ salonId: SALON_OFF, reason: "module_disabled" }));
+    expect(logger.info).toHaveBeenCalledWith("Reminders skipped for salon", expect.objectContaining({ salonId: SALON_RO, reason: "read_only" }));
+  });
+
+  it("wszystkie salony wstrzymane → wybór z pustą listą, bez wysyłki i bez oznaczenia wizyt", async () => {
+    h.dueSalons = [SALON_OFF];
+    h.blocked = new Map([[SALON_OFF, "module_disabled"]]);
+
+    const { status, body } = await parseResponse<Body & { data: { skippedSalons: number } }>(await POST(cronRequest(path)));
+
+    expect(status).toBe(200);
+    expect(h.findDuePush.mock.calls[0]![2]).toEqual([]);
+    expect(h.mark.mock.calls.flatMap((c) => c[1] as string[])).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+    expect(body.data).toMatchObject({ processed: 0, sent: 0, skippedSalons: 1 });
+  });
+});
+
+describe("POST SMS 1h — salon tylko do odczytu", () => {
+  const path = "/api/cron/sms-reminders";
+
+  it("salon tylko do odczytu pominięty przed wyborem; salon z wyłączonym modułem push nadal dostaje SMS", async () => {
+    h.dueSalons = [SALON_ID, SALON_OFF, SALON_RO];
+    h.blocked = new Map([
+      [SALON_OFF, "module_disabled"],
+      [SALON_RO, "read_only"],
+    ]);
+    h.smsRows = [smsRow("appt-1", "+48600100200")];
+
+    const { status, body } = await parseResponse<Body & { data: { skippedSalons: number } }>(await smsPost(cronRequest(path)));
+
+    expect(status).toBe(200);
+    expect(h.findDueSms).toHaveBeenCalledTimes(1);
+    expect(h.findDueSms.mock.calls[0]![1]).toEqual([SALON_ID, SALON_OFF]);
+    expect(body.data).toMatchObject({ processed: 1, sent: 1, skippedSalons: 1 });
+  });
+
+  it("jedyny salon tylko do odczytu → bez wysyłki", async () => {
+    h.dueSalons = [SALON_RO];
+    h.blocked = new Map([[SALON_RO, "read_only"]]);
+
+    const { status, body } = await parseResponse<Body & { data: { skippedSalons: number } }>(await smsPost(cronRequest(path)));
+
+    expect(status).toBe(200);
+    expect(h.findDueSms.mock.calls[0]![1]).toEqual([]);
+    expect(h.sms).not.toHaveBeenCalled();
+    expect(body.data).toMatchObject({ skippedSalons: 1 });
   });
 });

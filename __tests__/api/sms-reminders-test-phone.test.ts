@@ -45,6 +45,8 @@ function selectChain() {
 vi.mock("@/lib/db", () => ({
   db: {
     select: () => selectChain(),
+    // Lista salonów crona SMS 1h: wiersze mają `salonId`, więc ten sam łańcuch wystarcza.
+    selectDistinct: () => selectChain(),
     update: () => ({
       set: (v: unknown) => {
         updateSet(v);
@@ -76,6 +78,12 @@ vi.mock("drizzle-orm", async (importOriginal) => {
     },
   };
 });
+
+// Salon z pełnym dostępem: bramka trybu tylko do odczytu nie jest tematem tych testów.
+vi.mock("@/lib/server/salon-delivery-gate", async (orig) => ({
+  ...(await orig<typeof import("@/lib/server/salon-delivery-gate")>()),
+  smsReminderSalonBlock: async () => null,
+}));
 
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },

@@ -6,11 +6,10 @@
  * bramka `requireWritableSalon` odmówiłaby każdego zapisu (stan `none`).
  * Prawdziwą bramkę na bazie sprawdza `salon-read-only-booking.pg.test.ts`
  * własnym `vi.mock("@/lib/salon-write-access", …)`, który wygrywa z tym.
+ * Atrapa wspólna z setupem testów jednostkowych (`../salon-write-access-full-mock.ts`).
  */
 import { vi } from "vitest";
 
-vi.mock("@/lib/salon-write-access", () => ({
-  requireWritableSalon: vi.fn(async () => null),
-  isOnlineBookingOpen: vi.fn(async () => true),
-  salonFullAccessEndedAt: vi.fn(async () => null),
-}));
+vi.mock("@/lib/salon-write-access", async () =>
+  (await import("../salon-write-access-full-mock")).salonWriteAccessFullMock()
+);
