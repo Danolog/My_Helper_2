@@ -24,6 +24,14 @@ import {
   parseSalonPrivacyNoticeUrl,
 } from "@/lib/consents/salon-notice";
 import {
+  SALON_CITY_INVALID_MESSAGE,
+  SALON_CITY_MAX_LENGTH,
+  SALON_DISTRICT_INVALID_MESSAGE,
+  SALON_DISTRICT_MAX_LENGTH,
+  salonCityField,
+  salonDistrictField,
+} from "@/lib/salon-city";
+import {
   SALON_NAME_INVALID_MESSAGE,
   SALON_NAME_MAX_LENGTH,
   isValidSalonName,
@@ -36,6 +44,8 @@ interface SalonData {
   phone: string | null;
   email: string | null;
   address: string | null;
+  city?: string | null;
+  district?: string | null;
   industryType: string | null;
   nip?: string | null;
 }
@@ -72,6 +82,8 @@ export default function SalonSettingsPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [district, setDistrict] = useState("");
   const [industryType, setIndustryType] = useState("");
   const [nip, setNip] = useState("");
   const [noticeLoad, setNoticeLoad] = useState<NoticeLoadState>("loading");
@@ -90,6 +102,8 @@ export default function SalonSettingsPage() {
           setPhone(data.salon.phone || "");
           setEmail(data.salon.email || "");
           setAddress(data.salon.address || "");
+          setCity(data.salon.city || "");
+          setDistrict(data.salon.district || "");
           setIndustryType(data.salon.industryType || "");
           setNip(data.salon.nip || "");
         }
@@ -133,6 +147,17 @@ export default function SalonSettingsPage() {
       toast.error(SALON_NAME_INVALID_MESSAGE);
       return;
     }
+    // Ta sama reguła co w API (src/lib/salon-city.ts): błąd od razu, bez wysyłania.
+    const parsedCity = salonCityField.safeParse(city);
+    if (!parsedCity.success) {
+      toast.error(SALON_CITY_INVALID_MESSAGE);
+      return;
+    }
+    const parsedDistrict = salonDistrictField.safeParse(district);
+    if (!parsedDistrict.success) {
+      toast.error(SALON_DISTRICT_INVALID_MESSAGE);
+      return;
+    }
     const trimmedNip = nip.trim();
     if (trimmedNip !== "" && parseSalonNip(trimmedNip) === null) {
       toast.error(SALON_NIP_INVALID_MESSAGE);
@@ -155,6 +180,8 @@ export default function SalonSettingsPage() {
           phone: phone.trim() || null,
           email: email.trim() || null,
           address: address.trim() || null,
+          city: parsedCity.data ?? null,
+          district: parsedDistrict.data ?? null,
           industryType: industryType || null,
           nip: trimmedNip || null,
           ...(noticeChanged ? { privacyNoticeUrl: trimmedNoticeUrl || null } : {}),
@@ -164,6 +191,9 @@ export default function SalonSettingsPage() {
       if (data.success) {
         toast.success("Dane salonu zapisane!");
         setSalon(data.data);
+        // Serwer zwraca miasto i dzielnicę po normalizacji (np. „Bielsko-Biała”).
+        setCity(data.data?.city ?? "");
+        setDistrict(data.data?.district ?? "");
         // Serwer zwraca NIP jako 10 cyfr (bez kresek i „PL”).
         setNip(data.data?.nip ?? "");
         if (noticeChanged) {
@@ -174,7 +204,7 @@ export default function SalonSettingsPage() {
         }
       } else {
         toast.error(
-          data.details?.name ?? data.details?.nip ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
+          data.details?.name ?? data.details?.city ?? data.details?.district ?? data.details?.nip ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
         );
       }
     } catch {
@@ -275,6 +305,31 @@ export default function SalonSettingsPage() {
               placeholder="np. ul. Kwiatowa 15, 00-001 Warszawa"
               maxLength={200}
             />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="salon-city">Miasto</Label>
+              <Input
+                id="salon-city"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="np. Szczecin"
+                autoComplete="address-level2"
+                maxLength={SALON_CITY_MAX_LENGTH}
+              />
+            </div>
+            <div>
+              <Label htmlFor="salon-district">Dzielnica (opcjonalnie)</Label>
+              <Input
+                id="salon-district"
+                value={district}
+                onChange={(e) => setDistrict(e.target.value)}
+                placeholder="np. Pogodno"
+                autoComplete="address-level3"
+                maxLength={SALON_DISTRICT_MAX_LENGTH}
+              />
+            </div>
           </div>
 
           <div>

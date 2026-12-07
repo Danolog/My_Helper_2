@@ -158,6 +158,7 @@ export async function POST(request: NextRequest) {
       industryType,
       phone,
       address,
+      city,
       termsVersion,
       dpaVersion,
       acceptanceSource,
@@ -245,6 +246,8 @@ export async function POST(request: NextRequest) {
                 // Ekran 1 kreatora: w tym samym wierszu co nazwa (C2).
                 phone: phone ?? null,
                 address: address ?? null,
+                // Miasto po normalizacji (src/lib/salon-city.ts) albo null.
+                city: city ?? null,
                 industryType: industryType ?? null,
               })
               .returning({ id: salons.id });

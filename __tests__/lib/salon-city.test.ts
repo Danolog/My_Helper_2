@@ -1,0 +1,155 @@
+/**
+ * Miasto i dzielnica salonu (src/lib/salon-city.ts): normalizacja, walidacja i pola schematu
+ * wspólne dla API (PUT /api/salons/[id], POST /api/register-subscription) i formularzy.
+ */
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+  SALON_CITY_INVALID_MESSAGE,
+  SALON_CITY_MAX_LENGTH,
+  SALON_DISTRICT_MAX_LENGTH,
+  formatSalonLocality,
+  isValidSalonPlaceName,
+  normalizeSalonPlaceName,
+  salonCityField,
+  salonDistrictField,
+} from "@/lib/salon-city";
+
+/** Znak łączący „ostry akcent” (zapis rozłożony litery z akcentem). */
+const COMBINING_ACUTE = String.fromCodePoint(0x301);
+
+describe("normalizeSalonPlaceName", () => {
+  it.each([
+    ["szczecin", "Szczecin"],
+    ["  Szczecin  ", "Szczecin"],
+    ["łódź", "Łódź"],
+    ["żary", "Żary"],
+    ["Bielsko-Biała", "Bielsko-Biała"],
+    ["bielsko - biała", "Bielsko-biała"],
+    ["Bielsko -Biała", "Bielsko-Biała"],
+    ["Kędzierzyn-Koźle", "Kędzierzyn-Koźle"],
+    ["Nowe   Miasto", "Nowe Miasto"],
+    ["nowe miasto nad Pilicą", "Nowe miasto nad Pilicą"],
+    ["Zielona\tGóra", "Zielona Góra"],
+    ["osiedle 1000-lecia", "Osiedle 1000-lecia"],
+  ])("%j → %j", (input, expected) => {
+    expect(normalizeSalonPlaceName(input)).toBe(expected);
+  });
+
+  it("polskie litery zostają (bez zamiany na ASCII)", () => {
+    expect(normalizeSalonPlaceName("Świnoujście")).toBe("Świnoujście");
+  });
+
+  it("zapis rozłożony (e + znak łączący) sklejany do jednej litery (NFC)", () => {
+    expect(normalizeSalonPlaceName(`e${COMBINING_ACUTE}lk`)).toBe("Élk");
+  });
+
+  it.each(["", "   ", "\t\n"])("pusty wpis %j → null", (input) => {
+    expect(normalizeSalonPlaceName(input)).toBeNull();
+  });
+
+  it.each([null, undefined, 42, {}])("nie-napis %j → null", (input) => {
+    expect(normalizeSalonPlaceName(input)).toBeNull();
+  });
+});
+
+describe("isValidSalonPlaceName", () => {
+  const ok = (value: string) => isValidSalonPlaceName(value, 2, SALON_CITY_MAX_LENGTH);
+
+  it.each(["Szczecin", "Bielsko-Biała", "Nowe Miasto", "Św. Katarzyna", "Ząb", "Osiedle 1000-lecia", "Wola (Warszawa)"])(
+    "przyjmuje %j",
+    (value) => {
+      expect(ok(value)).toBe(true);
+    }
+  );
+
+  it.each([
+    ["jeden znak", "A"],
+    ["same cyfry", "1234"],
+    ["myślnik na początku", "-Szczecin"],
+    ["myślnik na końcu", "Szczecin-"],
+    ["znak spoza listy", "Szczecin!"],
+    ["znacznik HTML", "<b>Szczecin</b>"],
+    ["ukośnik", "Szczecin/Police"],
+  ])("odrzuca: %s", (_label, value) => {
+    expect(ok(value)).toBe(false);
+  });
+
+  it("długość liczona w znakach, nie w bajtach: 60 liter z ogonkiem mieści się w limicie", () => {
+    expect(ok("Ą".repeat(SALON_CITY_MAX_LENGTH))).toBe(true);
+    expect(ok("Ą".repeat(SALON_CITY_MAX_LENGTH + 1))).toBe(false);
+  });
+});
+
+describe("salonCityField i salonDistrictField (schemat Zod)", () => {
+  const schema = z.object({ city: salonCityField, district: salonDistrictField });
+
+  it("wartość po normalizacji w danych wyjściowych", () => {
+    expect(schema.parse({ city: " bielsko - Biała ", district: "stare  miasto" })).toEqual({
+      city: "Bielsko-Biała",
+      district: "Stare miasto",
+    });
+  });
+
+  it("pusty napis i same spacje → null; jawny null → null", () => {
+    expect(schema.parse({ city: "", district: "   " })).toEqual({ city: null, district: null });
+    expect(schema.parse({ city: null, district: null })).toEqual({ city: null, district: null });
+  });
+
+  it("klucz pominięty zostaje pominięty (zapis częściowy: kolumna bez zmian)", () => {
+    const parsed = schema.parse({});
+    expect(Object.hasOwn(parsed, "city")).toBe(false);
+    expect(Object.hasOwn(parsed, "district")).toBe(false);
+  });
+
+  it("granice długości: miasto 2–60, dzielnica 2–80", () => {
+    expect(schema.safeParse({ city: "Ab" }).success).toBe(true);
+    expect(schema.safeParse({ city: "A".repeat(SALON_CITY_MAX_LENGTH) }).success).toBe(true);
+    expect(schema.safeParse({ city: "A".repeat(SALON_CITY_MAX_LENGTH + 1) }).success).toBe(false);
+    expect(schema.safeParse({ district: "A".repeat(SALON_DISTRICT_MAX_LENGTH) }).success).toBe(true);
+    expect(schema.safeParse({ district: "A".repeat(SALON_DISTRICT_MAX_LENGTH + 1) }).success).toBe(false);
+  });
+
+  it("spacje zwijane przed sprawdzeniem długości: 60 liter z odstępami na brzegach przechodzi", () => {
+    expect(schema.parse({ city: `   ${"a".repeat(SALON_CITY_MAX_LENGTH)}   ` }).city).toHaveLength(SALON_CITY_MAX_LENGTH);
+  });
+
+  it("bardzo długi surowy wpis odrzucony przed normalizacją", () => {
+    expect(schema.safeParse({ city: " ".repeat(500) + "Szczecin" }).success).toBe(false);
+  });
+
+  it("błąd ma polski komunikat pola", () => {
+    const result = schema.safeParse({ city: "X" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(SALON_CITY_INVALID_MESSAGE);
+  });
+
+  it.each([42, true, ["Szczecin"]])("nie-napis %j → błąd", (city) => {
+    expect(schema.safeParse({ city }).success).toBe(false);
+  });
+});
+
+describe("formatSalonLocality", () => {
+  it("dzielnica i miasto", () => {
+    expect(formatSalonLocality("Szczecin", "Pogodno")).toBe("Pogodno, Szczecin");
+  });
+
+  it("samo miasto albo sama dzielnica", () => {
+    expect(formatSalonLocality("Szczecin", null)).toBe("Szczecin");
+    expect(formatSalonLocality(null, "Pogodno")).toBe("Pogodno");
+  });
+
+  it("nic do pokazania → null", () => {
+    expect(formatSalonLocality(null, null)).toBeNull();
+    expect(formatSalonLocality(undefined, undefined, "ul. Krótka 1")).toBeNull();
+  });
+
+  it("miasto już w adresie (bez względu na wielkość liter) → bez powtórzenia", () => {
+    expect(formatSalonLocality("Szczecin", null, "ul. Kwiatowa 15, 70-001 SZCZECIN")).toBeNull();
+    expect(formatSalonLocality("Szczecin", "Pogodno", "ul. Kwiatowa 15, 70-001 Szczecin")).toBe("Pogodno");
+  });
+
+  it("adres bez miasta → miasto pokazane", () => {
+    expect(formatSalonLocality("Szczecin", null, "ul. Kwiatowa 15")).toBe("Szczecin");
+  });
+});

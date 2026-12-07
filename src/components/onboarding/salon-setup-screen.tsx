@@ -42,6 +42,12 @@ import {
 } from "@/lib/registration-params";
 import { useSuppressInstallPrompt } from "@/lib/pwa/install-prompt-visibility";
 import {
+  SALON_CITY_INVALID_MESSAGE,
+  SALON_CITY_MAX_LENGTH,
+  normalizeSalonPlaceName,
+  salonCityField,
+} from "@/lib/salon-city";
+import {
   SALON_ADDRESS_MAX_LENGTH,
   SALON_PHONE_INVALID_MESSAGE,
   SALON_PHONE_MAX_LENGTH,
@@ -58,12 +64,12 @@ import { cn } from "@/lib/utils";
 const ID = "salon-setup";
 
 /** Pola ekranu w kolejności na ekranie — w tej kolejności szukamy pierwszego błędu. */
-const FIELD_ORDER = ["salonName", "industryType", "phone", "address", "code", "legal"] as const;
+const FIELD_ORDER = ["salonName", "industryType", "phone", "address", "city", "code", "legal"] as const;
 type FieldKey = (typeof FIELD_ORDER)[number];
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 /** Pola, których błąd z serwera (`details` odpowiedzi 400) pokazujemy przy polu. */
-const SERVER_FIELDS: ReadonlySet<string> = new Set(["salonName", "industryType", "phone", "address"]);
+const SERVER_FIELDS: ReadonlySet<string> = new Set(["salonName", "industryType", "phone", "address", "city"]);
 
 /** Wartość kafelka „Inne” w formularzu (do serwera idzie `null`). */
 const OTHER_INDUSTRY = "other";
@@ -166,6 +172,7 @@ export function SalonSetupScreen({
   const [industry, setIndustry] = useState<SalonIndustryType | null | undefined>(undefined);
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
   const [noPremises, setNoPremises] = useState(false);
   const [legalChecks, setLegalChecks] = useState<LegalAcceptanceChecks>({ terms: false, dpa: false });
   const [marketingConsent, setMarketingConsent] = useState(false);
@@ -207,6 +214,8 @@ export function SalonSetupScreen({
     else if (trimmedPhone.length > SALON_PHONE_MAX_LENGTH || normalizePolishPhoneNumber(trimmedPhone) === null) {
       errors.phone = SALON_PHONE_INVALID_MESSAGE;
     }
+    // Miasto nieobowiązkowe; wpisane sprawdzamy tą samą regułą co serwer (src/lib/salon-city.ts).
+    if (!salonCityField.safeParse(city).success) errors.city = SALON_CITY_INVALID_MESSAGE;
     const typedCode = codeInput?.trim() ?? "";
     if (codeEdited && typedCode !== "" && !isValidRegistrationParam(typedCode)) {
       errors.code = SETUP_SCREEN_COPY.codeInvalid;
@@ -250,6 +259,8 @@ export function SalonSetupScreen({
         return `${ID}-phone`;
       case "address":
         return `${ID}-address`;
+      case "city":
+        return `${ID}-city`;
       case "code":
         return `${ID}-code`;
       case "legal":
@@ -284,6 +295,7 @@ export function SalonSetupScreen({
 
     setSubmitting(true);
     const source = buildSource();
+    const cityValue = normalizeSalonPlaceName(city);
     try {
       const res = await mutationFetch("/api/register-subscription", {
         method: "POST",
@@ -293,6 +305,9 @@ export function SalonSetupScreen({
           industryType: industry ?? null,
           phone: phone.trim(),
           address: noPremises || address.trim() === "" ? null : address.trim(),
+          // Także bez lokalu: miasto, w którym salon przyjmuje albo do którego dojeżdża.
+          // Puste pole = bez klucza (serwer zapisze null).
+          ...(cityValue ? { city: cityValue } : {}),
           ...legalAcceptanceRequestFields(legalForm, legalChecks, "create_salon"),
           ...(source ? { source } : {}),
           // Zgoda tylko przy włączonej fladze i zaznaczonym polu, z numerem wersji treści.
@@ -501,6 +516,25 @@ export function SalonSetupScreen({
               />
               <span>{SETUP_SCREEN_COPY.noPremises}</span>
             </label>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`${ID}-city`}>{SETUP_SCREEN_COPY.cityLabel}</Label>
+            <Input
+              id={`${ID}-city`}
+              value={city}
+              onChange={(e) => {
+                setCity(e.target.value);
+                clearServerError("city");
+              }}
+              placeholder={SETUP_SCREEN_COPY.cityPlaceholder}
+              autoComplete="address-level2"
+              maxLength={SALON_CITY_MAX_LENGTH}
+              aria-invalid={errors.city ? true : undefined}
+              aria-describedby={errors.city ? `${ID}-city-error` : undefined}
+              className={cn(errors.city && "border-2")}
+            />
+            <FieldError id={`${ID}-city-error`} message={errors.city} />
           </div>
 
           <div className="space-y-2">

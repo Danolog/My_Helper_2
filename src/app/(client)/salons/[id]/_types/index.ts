@@ -44,6 +44,9 @@ export interface SalonDetail {
   phone: string | null;
   email: string | null;
   address: string | null;
+  /** Miasto i dzielnica salonu (migracja 0037). Opcjonalne: wpis cache katalogu sprzed tych pól ich nie ma. */
+  city?: string | null;
+  district?: string | null;
   industryType: string | null;
   services: ServiceItem[];
   categories: ServiceCategory[];

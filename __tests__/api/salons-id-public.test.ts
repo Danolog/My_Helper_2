@@ -95,6 +95,7 @@ function salonRow(id: string, ownerId: string, name: string) {
   return {
     id, name, ownerId,
     phone: "+48500000000", email: `${name}@example.com`, address: "Ul. Testowa 1", industryType: "spa",
+    city: null, district: null,
     settingsJson: { fiscal: { printerIp: "10.0.0.5" }, loyalty: { enabled: true } },
     createdAt: CREATED, updatedAt: UPDATED,
   };
@@ -174,6 +175,8 @@ const EXPECTED_A = {
   phone: "+48500000000",
   email: "SalonA@example.com",
   address: "Ul. Testowa 1",
+  city: null,
+  district: null,
   industryType: "spa",
   createdAt: CREATED.toISOString(),
   updatedAt: UPDATED.toISOString(),
@@ -258,7 +261,7 @@ describe("GET /api/salons/[id] — publiczny katalog", () => {
     expect(body.data).not.toHaveProperty("ownerId");
     expect(columnsReadFrom("salons")).toEqual([
       ["salons.id", "salons.name", "salons.phone", "salons.email", "salons.address",
-        "salons.industryType", "salons.createdAt", "salons.updatedAt"],
+        "salons.city", "salons.district", "salons.industryType", "salons.createdAt", "salons.updatedAt"],
     ]);
   });
 
@@ -508,6 +511,8 @@ describe("PUT /api/salons/[id]", () => {
         phone: "500600700",
         email: "nowy@example.com",
         address: "Ul. Nowa 2",
+        city: null,
+        district: null,
         industryType: "spa",
       },
     });
@@ -579,6 +584,8 @@ describe("PUT /api/salons/[id]", () => {
       phone: "+48500000000",
       email: "SalonA@example.com",
       address: "Ul. Testowa 1",
+      city: null,
+      district: null,
       industryType: "nails",
     });
     expect(rowA()).toMatchObject({
@@ -983,5 +990,81 @@ describe("PUT /api/salons/[id] — NIP salonu", () => {
     const res = await put(SALON_B, { name: "SalonB", nip: NIP });
     expect(res.status).toBe(403);
     expect(tables.salons!.find((s) => s.id === SALON_B)!.settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+});
+
+describe("PUT /api/salons/[id] — miasto i dzielnica (migracja 0037)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+    loginAs(OWNER_A);
+  });
+
+  const rowA = () => tables.salons!.find((s) => s.id === SALON_A)!;
+
+  it("200 — zapis po normalizacji; odpowiedź z wartościami jak w bazie", async () => {
+    const res = await put(SALON_A, { name: "SalonA", city: "  bielsko - Biała ", district: "stare   miasto" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data).toMatchObject({ city: "Bielsko-Biała", district: "Stare miasto" });
+    expect(rowA()).toMatchObject({ city: "Bielsko-Biała", district: "Stare miasto" });
+  });
+
+  it("200 — pusty napis i null czyszczą pola", async () => {
+    await put(SALON_A, { name: "SalonA", city: "Szczecin", district: "Pogodno" });
+    const res = await put(SALON_A, { name: "SalonA", city: "   ", district: null });
+    expect(res.status).toBe(200);
+    expect(rowA()).toMatchObject({ city: null, district: null });
+  });
+
+  it("200 — klucze pominięte: miasto i dzielnica bez zmian", async () => {
+    await put(SALON_A, { name: "SalonA", city: "Szczecin", district: "Pogodno" });
+    const res = await put(SALON_A, { name: "Nowa nazwa" });
+    expect(res.status).toBe(200);
+    expect(rowA()).toMatchObject({ name: "Nowa nazwa", city: "Szczecin", district: "Pogodno" });
+  });
+
+  it.each([
+    ["miasto za krótkie", { city: "X" }, "city"],
+    ["miasto za długie", { city: "A".repeat(61) }, "city"],
+    ["miasto ze znakiem spoza listy", { city: "Szczecin!" }, "city"],
+    ["miasto jako liczba", { city: 42 }, "city"],
+    ["dzielnica za długa", { district: "A".repeat(81) }, "district"],
+  ])("400 — %s; bez zapisu", async (_label, fields, field) => {
+    const res = await put(SALON_A, { name: "Inna nazwa", ...fields });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.details).toHaveProperty(field);
+    expect(rowA().name).toBe("SalonA");
+  });
+
+  it("401 — bez sesji", async () => {
+    vi.mocked(requireAuth).mockResolvedValue(
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 }) as Awaited<ReturnType<typeof requireAuth>>
+    );
+    const res = await put(SALON_A, { name: "SalonA", city: "Szczecin" });
+    expect(res.status).toBe(401);
+    expect(rowA().city ?? null).toBeNull();
+  });
+
+  it("403 — cudzy salon: miasto salonu B nietknięte", async () => {
+    const res = await put(SALON_B, { name: "SalonB", city: "Szczecin" });
+    expect(res.status).toBe(403);
+    expect(tables.salons!.find((s) => s.id === SALON_B)!.city ?? null).toBeNull();
+  });
+});
+
+describe("GET /api/salons/[id] — miasto i dzielnica w publicznym katalogu", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+  });
+
+  it("200 — miasto i dzielnica w odpowiedzi; nadal bez settingsJson i ownerId", async () => {
+    Object.assign(tables.salons!.find((s) => s.id === SALON_A)!, { city: "Szczecin", district: "Pogodno" });
+    const body = await (await get(SALON_A)).json();
+    expect(body.data).toMatchObject({ city: "Szczecin", district: "Pogodno" });
+    expect(body.data).not.toHaveProperty("settingsJson");
+    expect(body.data).not.toHaveProperty("ownerId");
   });
 });

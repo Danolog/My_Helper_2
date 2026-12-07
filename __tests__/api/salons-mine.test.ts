@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   dbError: null as unknown,
   selectCalls: 0,
   whereArgs: [] as unknown[],
+  forSalonIds: [] as string[],
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -46,26 +47,40 @@ vi.mock("@/lib/salon-context", () => ({ getSalonContext: async () => state.ctx }
 
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
-    select: (cols: Record<string, string>) => {
-      state.selectCalls += 1;
-      return {
-        from: () => ({
-          where: (condition: unknown) => {
-            state.whereArgs.push(condition);
-            return {
+// Atrapa klienta transakcji: odwzorowuje projekcję `select({...})` jak dawna atrapa bazy.
+const tx = vi.hoisted(() => ({
+  select: (cols: Record<string, string>) => {
+    state.selectCalls += 1;
+    return {
+      from: () => ({
+        where: (condition: unknown) => {
+          state.whereArgs.push(condition);
+          return {
             limit: async () => {
               if (state.dbError) throw state.dbError;
               return state.rows.map((row) =>
                 Object.fromEntries(Object.entries(cols).map(([key, column]) => [key, row[column.split(".")[1]!]])),
               );
             },
-            };
-          },
-        }),
-      };
-    },
+          };
+        },
+      }),
+    };
+  },
+}));
+
+// Odczyt bramą salonu: forSalon(id z sesji).raw(tx => tx.select(...)). Atrapa zapisuje id bramy.
+vi.mock("@/lib/server/repository", () => ({
+  forSalon: (salonId: string) => {
+    state.forSalonIds.push(salonId);
+    return { raw: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx), salonId };
+  },
+}));
+
+// Surowe db nie jest już używane: atrapa rzuca, gdyby trasa wróciła do odczytu bez bramy.
+vi.mock("@/lib/db", () => ({
+  get db() {
+    throw new Error("salons/mine: odczyt bez forSalon");
   },
 }));
 
@@ -78,6 +93,8 @@ const SALON_ROW = {
   phone: "+48600700800",
   email: "salon@example.com",
   address: "ul. Krótka 1",
+  city: "Szczecin",
+  district: "Pogodno",
   industryType: "beauty",
   slug: "pracownia",
   createdAt: CREATED_AT,
@@ -94,6 +111,9 @@ const SALON_BEFORE_PR8B = {
   phone: "+48600700800",
   email: "salon@example.com",
   address: "ul. Krótka 1",
+  // Miasto i dzielnica (migracja 0037): ten sam kształt dla każdej roli, jak adres.
+  city: "Szczecin",
+  district: "Pogodno",
   industryType: "beauty",
   slug: "pracownia",
 };
@@ -105,6 +125,7 @@ beforeEach(() => {
   state.dbError = null;
   state.selectCalls = 0;
   state.whereArgs = [];
+  state.forSalonIds = [];
 });
 
 describe("GET /api/salons/mine", () => {
@@ -146,6 +167,8 @@ describe("GET /api/salons/mine", () => {
     state.ctx = { salonId: SALON_ID, role: "owner", userId: "user-owner" };
     await GET();
     expect(state.whereArgs).toEqual([{ type: "eq", args: ["salons.id", SALON_ID] }]);
+    // Brama salonu z tym samym id co filtr (kontekst RLS = salon z sesji).
+    expect(state.forSalonIds).toEqual([SALON_ID]);
   });
 
   it("brak salonu dla konta: salon null, bez zapytania do bazy", async () => {
@@ -154,6 +177,7 @@ describe("GET /api/salons/mine", () => {
     expect(status).toBe(200);
     expect(body).toEqual({ success: true, salon: null });
     expect(state.selectCalls).toBe(0);
+    expect(state.forSalonIds).toEqual([]);
   });
 
   it("kontekst jest, wiersza nie ma: salon null", async () => {

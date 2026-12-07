@@ -3,6 +3,7 @@
 import { Heart, MapPin, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isModuleFrozen } from "@/lib/features";
+import { formatSalonLocality } from "@/lib/salon-city";
 import {
   HEADING_FONT_CLASS,
   formatRating,
@@ -31,6 +32,9 @@ export function SalonHeader({
 }: SalonHeaderProps) {
   const industry = getIndustryLabel(salon.industryType);
   const monogram = salonMonogram(salon.name);
+  // „Dzielnica, Miasto” przy adresie; miasto pomijane, gdy adres już je zawiera.
+  const locality = formatSalonLocality(salon.city, salon.district, salon.address);
+  const place = [salon.address, locality].filter(Boolean).join(" · ");
 
   return (
     <header data-testid="salon-header">
@@ -60,10 +64,10 @@ export function SalonHeader({
             </h1>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               {industry && <span>{industry}</span>}
-              {salon.address && (
-                <span className="inline-flex items-center gap-1">
+              {place && (
+                <span className="inline-flex items-center gap-1" data-testid="salon-place">
                   <MapPin className="size-4" aria-hidden="true" />
-                  {salon.address}
+                  {place}
                 </span>
               )}
               {salon.averageRating !== null && salon.averageRating > 0 && (
