@@ -86,11 +86,10 @@ describe("proxy: trasy API modułów zamrożonych", () => {
     // B3: −13 tras głosu, B4: −10 tras wideo i social, B5: −4 trasy
     // fiskalizacji (usunięte, nie zamrożone).
     expect(FROZEN_ROUTES.length).toBeGreaterThanOrEqual(29);
-    expect(FROZEN_ROUTES).toContain("/api/push/subscribe");
-    expect(FROZEN_ROUTES).toContain("/api/push/unsubscribe");
-    expect(FROZEN_ROUTES).toContain("/api/push/test");
-    expect(FROZEN_ROUTES).toContain("/api/cron/push-reminders");
-    expect(FROZEN_ROUTES).toContain("/api/cron/push-reminders-24h");
+    // Push odmrożony 07.12 (decyzja właściciela): jego trasy nie są blokowane.
+    expect(FROZEN_ROUTES).not.toContain("/api/push/subscribe");
+    expect(FROZEN_ROUTES).not.toContain("/api/cron/push-reminders");
+    expect(FROZEN_ROUTES).not.toContain("/api/cron/push-reminders-24h");
     expect(FROZEN_ROUTES).toContain("/api/invoices");
     expect(FROZEN_ROUTES).toContain("/api/clients/x1/loyalty/redeem");
     expect(FROZEN_ROUTES).toContain("/api/newsletters/x1/send");
@@ -185,7 +184,7 @@ describe("proxy: trasy API modułów zamrożonych", () => {
     "/api/clients/abc/x/../loyalty/redeem",
     "/%61pi/invoices",
     "/api/%6Eewsletters",
-    "/api/%70ush/subscribe",
+    "/api/%66avorites/salons",
     "/API/Clients/abc/Loyalty/",
   ])("surowa ścieżka %s → 404 MODULE_DISABLED (każda metoda)", async (path) => {
     for (const method of METHODS) {

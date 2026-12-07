@@ -85,10 +85,10 @@ vi.mock("@/lib/schema", () => ({
   },
 }));
 
-// Push jest zamrożony w rejestrze modułów (hardOff w src/lib/features.ts).
-// Kod wysyłki zostaje w repo i czeka na odmrożenie — jego testy też zostają:
-// `pushThaw.on = true` symuluje moduł odmrożony. Test blokady niżej używa
-// prawdziwego rejestru.
+// Push odmrożony 07.12 (decyzja właściciela) — w rejestrze bez `hardOff`.
+// `pushThaw.on = true` wymusza moduł odmrożony niezależnie od rejestru (testy
+// wysyłki). Blokada przy ponownym zamrożeniu jest sprawdzana niżej przez
+// przywrócenie `hardOff` we wpisie prawdziwego rejestru.
 const pushThaw = vi.hoisted(() => ({ on: false }));
 
 vi.mock("@/lib/features", async (importOriginal) => {
@@ -105,6 +105,7 @@ import {
   sendAppointmentReminderPush,
   sendAppointmentReminder24hPush,
 } from "@/lib/push";
+import { MODULES } from "@/lib/features";
 import { PUSH_SEND_DEADLINE_MS, PUSH_SEND_TIMEOUT_MS } from "@/lib/push-subscription";
 import {
   VALID_AUTH,
@@ -367,10 +368,43 @@ describe("sendAppointmentReminder24hPush", () => {
   });
 });
 
-describe("push zamrożony (prawdziwy rejestr)", () => {
+describe("push odmrożony (prawdziwy rejestr)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pushThaw.on = false;
+    mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
+    mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
+    // Subskrypcja z allowlisty usług push (inaczej nie dostałaby żądania).
+    mockDbSelectWhere.mockResolvedValue([{ id: "sub-1", ...SUB_ROW_1 }]);
+    mockWebpushSendNotification.mockResolvedValue({});
+  });
+
+  it("bez wymuszenia odmrożenia sendPushNotification wysyła na subskrypcję użytkownika", async () => {
+    const entry = MODULES.find((m) => m.key === "pushNotifications");
+    expect(entry?.hardOff).toBeFalsy();
+
+    const result = await sendPushNotification("user-1", { title: "T", body: "B", salonId: null });
+
+    expect(mockWebpushSendNotification).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ success: true, sent: 1, failed: 0 });
+  });
+});
+
+describe("push zamrożony (hardOff przywrócony w prawdziwym rejestrze)", () => {
+  // Symulacja ponownego zamrożenia: `hardOff` we wpisie push, po teście stan wraca.
+  let hardOffBefore: boolean | undefined;
+
+  afterEach(() => {
+    const entry = MODULES.find((m) => m.key === "pushNotifications") as { hardOff?: boolean | undefined };
+    entry.hardOff = hardOffBefore;
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pushThaw.on = false;
+    const entry = MODULES.find((m) => m.key === "pushNotifications") as { hardOff?: boolean | undefined };
+    hardOffBefore = entry.hardOff;
+    entry.hardOff = true;
     mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
     mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
     // Użytkownik MA subskrypcję — gdyby blokada nie zadziałała, push by wyszedł.

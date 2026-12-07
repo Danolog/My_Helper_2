@@ -94,8 +94,8 @@ SECRET_NAME="cron-secret"
 # nazwa|ścieżka|harmonogram (Europe/Warsaw)|stan (ENABLED|PAUSED)
 JOBS=(
   "mh-sms-reminders|/api/cron/sms-reminders|*/5 * * * *|ENABLED"
-  "mh-push-reminders|/api/cron/push-reminders|*/5 * * * *|PAUSED"
-  "mh-push-reminders-24h|/api/cron/push-reminders-24h|13,43 * * * *|PAUSED"
+  "mh-push-reminders|/api/cron/push-reminders|*/5 * * * *|ENABLED"
+  "mh-push-reminders-24h|/api/cron/push-reminders-24h|13,43 * * * *|ENABLED"
   "mh-cleanup-pending-deposits|/api/cron/cleanup-pending-deposits|*/15 * * * *|ENABLED"
   "mh-cleanup-temporary-access|/api/cron/cleanup-temporary-access|7 * * * *|ENABLED"
   "mh-cleanup-expired-auth|/api/cron/cleanup-expired-auth|17 3 * * *|ENABLED"
@@ -103,11 +103,13 @@ JOBS=(
   "mh-sms-deletions|/api/cron/sms-deletions|37 18 * * *|ENABLED"
   "mh-voucher-orders-expiry|/api/cron/voucher-orders-expiry|47 * * * *|ENABLED"
 )
-# mh-push-reminders i mh-push-reminders-24h: PAUSED, dopóki moduł
-# pushNotifications ma `hardOff` w src/lib/features.ts (crony i tak nic nie
-# wysyłają). Tryb domyślny wymusza PAUSED, --resume odrzuca je przed gcloud.
-# Po odmrożeniu modułu: zmiana stanu w tabeli na ENABLED (strażnik:
-# __tests__/lib/scheduler-config.test.ts, zadania tras zamrożonych modułów).
+# mh-push-reminders i mh-push-reminders-24h: ENABLED w tabeli od zdjęcia
+# `hardOff` z modułu pushNotifications (07.12, decyzja właściciela: test
+# przypomnień push przed udostępnieniem aplikacji). Tryb domyślny tworzy je
+# wstrzymane; działają dopiero po --resume mh-push-reminders
+# mh-push-reminders-24h (docs/runbook-krok-d.md, sekcja 8). Zadanie trasy
+# modułu z `hardOff` musi być w tabeli PAUSED — --resume odrzuca je przed
+# gcloud (strażnik: __tests__/lib/scheduler-config.test.ts).
 # Zadań mh-notify-* (birthday, low-stock, we-miss-you) NIE tworzymy:
 # trasy /api/notifications/* działają na jeden salon (wymagają salonId) i nic
 # nie zrobią z harmonogramu. Wracają z R3-C razem z systemową trasą po

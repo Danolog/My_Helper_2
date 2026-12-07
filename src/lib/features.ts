@@ -185,15 +185,15 @@ export const MODULES: readonly ModuleDef[] = [
   },
   {
     // Cały moduł push: przełącznik „Powiadomienia Push” i panel subskrypcji
-    // w interfejsie, trasy /api/push/* oraz crony przypomnień push
-    // (na starcie przypominamy tylko SMS-em).
-    // Zdjęcie `hardOff` dopiero po zamknięciu #221 (tam ustalana jest treść
-    // powiadomienia listy oczekujących).
+    // w interfejsie, trasy /api/push/* oraz crony przypomnień push.
+    // `hardOff` zdjęty 07.12 decyzją właściciela: przypomnienia push do
+    // przetestowania przed udostępnieniem aplikacji. Treść powiadomienia listy
+    // oczekujących jest gotowa (#221, `buildWaitingListPush`). Domyślnie
+    // wyłączony — salon włącza moduł sam w Ustawienia → Moduły.
     key: "pushNotifications",
     label: "Powiadomienia push",
     description: "Przypomnienia push o wizytach dla klientów z kontem.",
     defaultEnabled: false,
-    hardOff: true,
   },
   {
     // Promocje złożone w module „promotions”: happy hours, pakiety usług,
