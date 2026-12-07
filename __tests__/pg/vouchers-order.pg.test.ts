@@ -409,11 +409,13 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     expect(await countE()).toBe(beforeRetry);
     // Personel salonu limitów nie ma.
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: email, actor: { kind: "staff", userId: OWNER_E } })).toMatchObject({ ok: true });
-    // Dobijamy salon do limitu innymi adresami (liczy się każdy bon z okna: anulowany i wydany
-    // przez personel także).
-    const inWindow = await countE();
+    // Dobijamy salon do limitu innymi adresami. Liczy się każde zamówienie kupującej z okna, także
+    // anulowane; bon wydany przez personel miejsca nie zajmuje: przy 19 zamówieniach i bonie
+    // personelu dwudzieste zamówienie przechodzi (`issued` rzuca przy odmowie).
+    expect(await countE()).toBe(4);
+    const buyerOrders = 3;
     let last = "";
-    for (let i = inWindow; i < VOUCHER_ORDER_SALON_DAILY_LIMIT; i++) last = (await issued(ids.salonE, ids.defE, `inna-${i}@example.invalid`)).voucherId;
+    for (let i = buyerOrders; i < VOUCHER_ORDER_SALON_DAILY_LIMIT; i++) last = (await issued(ids.salonE, ids.defE, `inna-${i}@example.invalid`)).voucherId;
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: "nowa@example.invalid", actor: BUYER })).toEqual({
       ok: false,
       error: "rate_limited",
@@ -424,7 +426,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       ok: false,
       error: "rate_limited",
     });
-    expect(await countE()).toBe(VOUCHER_ORDER_SALON_DAILY_LIMIT);
+    expect(await countE()).toBe(VOUCHER_ORDER_SALON_DAILY_LIMIT + 1);
     // Inny salon bez zmian.
     expect((await issued(ids.salonB, ids.defB, "nowa@example.invalid")).ok).toBe(true);
   });
@@ -683,14 +685,23 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     const db = h!.db;
     const STAFF_H = { kind: "staff", userId: OWNER_H } as const;
 
-    // Odmowy bez zapisu: tryb tylko do odczytu, moduł wyłączony (salon D), definicja innego salonu.
+    // Odmowy bez zapisu, w kolejności sprawdzeń: tryb tylko do odczytu, moduł wyłączony, brak danych
+    // sprzedawcy (salon D: moduł sprawdzany przed danymi, więc wyłączony moduł bez NIP daje
+    // module_disabled), definicja innego salonu.
     access.readOnlySalons.add(ids.salonH);
     try {
       expect(await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defH })).toEqual({ ok: false, error: "read_only" });
     } finally {
       access.readOnlySalons.clear();
     }
-    expect(await sellVoucherInSalon(ids.salonD, { kind: "staff", userId: OWNER_D }, { definitionId: ids.defD })).toEqual({ ok: false, error: "module_disabled" });
+    const STAFF_D = { kind: "staff", userId: OWNER_D } as const;
+    const countD = async () => (await db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonD))).length;
+    const salonDBefore = await countD();
+    await setSettings(ids.salonD, { modules: { giftVouchers: false } });
+    expect(await sellVoucherInSalon(ids.salonD, STAFF_D, { definitionId: ids.defD })).toEqual({ ok: false, error: "module_disabled" });
+    await setSettings(ids.salonD, { modules: { giftVouchers: true } });
+    expect(await sellVoucherInSalon(ids.salonD, STAFF_D, { definitionId: ids.defD })).toEqual({ ok: false, error: "seller_data_missing" });
+    expect(await countD()).toBe(salonDBefore);
     expect(await sellVoucherInSalon(ids.salonH, STAFF_H, { definitionId: ids.defA })).toEqual({ ok: false, error: "definition_not_found" });
     expect(await db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonH))).toEqual([]);
 
