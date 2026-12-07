@@ -1579,11 +1579,11 @@ export const onboardingEvents = pgTable(
  * Bony podarunkowe salonu (migracja 0030, PR bony 1a: model danych bez sprzedaży).
  *
  * Stroną sprzedaży bonu jest salon, MyHelper prowadzi tylko rejestr (ocena prawna, sekcja 3.2
- * dokumentu „Społeczność — prawo”). Kwoty w groszach (integer), ceny bonów netto + stawka VAT;
- * kwotę brutto liczy `src/lib/vouchers/money.ts`.
+ * dokumentu „Społeczność — prawo”). Kwoty w groszach (integer); cena bonu brutto wpisywana przez
+ * salon (07.12, migracja 0035) + stawka VAT; netto i VAT z brutto liczy `src/lib/vouchers/money.ts`.
  *
  * `voucher_definitions` — oferta bonów salonu (co salon sprzedaje): bon na kwotę albo na usługę,
- * kwota netto, stawka VAT, ważność w miesiącach (co najmniej 12, warunek prawny), aktywna.
+ * cena brutto, stawka VAT, ważność w miesiącach (co najmniej 12, warunek prawny), aktywna.
  * Definicji się nie usuwa (wyłączenie = is_active false): rola aplikacji bez DELETE.
  * `service_id` tylko przy bonie na usługę; usunięcie usługi zeruje pole (definicja zostaje
  * jako wpis historii, a panel pokazuje ją jako bez usługi).
@@ -1617,7 +1617,8 @@ export const voucherDefinitions = pgTable(
     kind: text("kind").notNull(),
     serviceId: uuid("service_id").references(() => services.id, { onDelete: "set null" }),
     name: text("name").notNull(),
-    netAmountGr: integer("net_amount_gr").notNull(),
+    // Cena brutto (dla kupującej) w groszach; do 0035 kolumna net_amount_gr z ceną netto.
+    grossAmountGr: integer("gross_amount_gr").notNull(),
     vatRate: text("vat_rate").notNull(),
     validityMonths: integer("validity_months").notNull(),
     isActive: boolean("is_active").default(true).notNull(),
@@ -1637,8 +1638,8 @@ export const voucherDefinitions = pgTable(
     // Usługa tylko przy bonie na usługę (przy bonie na usługę może zniknąć z usunięciem usługi).
     check("voucher_definitions_service_by_kind", sql`${table.kind} = 'service' OR ${table.serviceId} IS NULL`),
     check("voucher_definitions_name_length", sql`length(${table.name}) BETWEEN 1 AND 80`),
-    // Od 1 grosza do 100 000 zł netto.
-    check("voucher_definitions_net_amount_range", sql`${table.netAmountGr} BETWEEN 1 AND 10000000`),
+    // Od 1 grosza do 100 000 zł brutto.
+    check("voucher_definitions_gross_amount_range", sql`${table.grossAmountGr} BETWEEN 1 AND 10000000`),
     check("voucher_definitions_vat_rate_valid", sql`${table.vatRate} IN ('23', '8', '5', '0', 'zw')`),
     // Co najmniej 12 miesięcy (warunek prawny), najwyżej 5 lat.
     check("voucher_definitions_validity_range", sql`${table.validityMonths} BETWEEN 12 AND 60`),

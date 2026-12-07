@@ -54,7 +54,7 @@ export async function PUT(request: Request, { params }: Params) {
           kind: input.kind,
           serviceId,
           name: input.name,
-          netAmountGr: input.netAmountGr,
+          grossAmountGr: input.grossAmountGr,
           vatRate: input.vatRate,
           validityMonths: input.validityMonths,
           ...(input.isActive === undefined ? {} : { isActive: input.isActive }),

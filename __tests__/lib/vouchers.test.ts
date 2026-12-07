@@ -1,5 +1,5 @@
 /**
- * Bony podarunkowe 1a — funkcje czyste: kwoty netto + VAT, rodzaj bonu pod VAT, kod bonu i jego
+ * Bony podarunkowe 1a — funkcje czyste: cena brutto (netto i VAT z brutto), rodzaj bonu pod VAT, kod bonu i jego
  * skrót, NIP salonu, dane sprzedawcy i walidacja definicji (bez bazy).
  */
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ import {
 } from "@/lib/vouchers/code";
 import { VOUCHER_VAT_RATES } from "@/lib/vouchers/constants";
 import { voucherDefinitionActiveSchema, voucherDefinitionSchema } from "@/lib/vouchers/definition-schema";
-import { formatGr, grToPlnInput, parsePlnToGr, voucherPrice } from "@/lib/vouchers/money";
+import { formatGr, grToPlnInput, parsePlnToGr, voucherPriceFromGross } from "@/lib/vouchers/money";
 import { missingVoucherSellerFields, voucherSellerDataMessage } from "@/lib/vouchers/seller-data";
 import { voucherVatKind } from "@/lib/vouchers/vat-kind";
 
@@ -22,30 +22,64 @@ import { voucherVatKind } from "@/lib/vouchers/vat-kind";
 const VALID_NIP = "1234563218";
 const SERVICE_ID = "3f9c2b1a-5d4e-4c3b-9a2f-1e0d9c8b7a65";
 
-describe("voucherPrice: netto + VAT = brutto (w groszach)", () => {
+describe("voucherPriceFromGross: cena brutto wpisana przez salon, netto i VAT z brutto", () => {
   it.each([
-    ["23", 10000, 2300, 12300],
-    ["8", 10000, 800, 10800],
-    ["5", 10000, 500, 10500],
-    ["0", 10000, 0, 10000],
-    ["zw", 10000, 0, 10000],
-  ] as const)("stawka %s: 100 zł netto", (rate, net, vat, gross) => {
-    expect(voucherPrice(net, rate)).toEqual({ netGr: net, vatGr: vat, grossGr: gross });
+    ["23", 20000, 3740, 16260],
+    ["23", 50000, 9350, 40650],
+    ["23", 12300, 2300, 10000],
+    ["8", 10800, 800, 10000],
+    ["8", 20000, 1481, 18519],
+    ["5", 10500, 500, 10000],
+    ["5", 20000, 952, 19048],
+    ["0", 20000, 0, 20000],
+    ["zw", 20000, 0, 20000],
+  ] as const)("stawka %s: brutto %s gr → VAT %s gr, netto %s gr", (rate, gross, vat, net) => {
+    expect(voucherPriceFromGross(gross, rate)).toEqual({ netGr: net, vatGr: vat, grossGr: gross });
   });
 
-  it("zaokrąglenie VAT do grosza od połowy w górę", () => {
-    // 0,50 zł × 23% = 11,5 gr → 12 gr; 0,02 zł × 23% = 0,46 gr → 0 gr.
-    expect(voucherPrice(50, "23")).toEqual({ netGr: 50, vatGr: 12, grossGr: 62 });
-    expect(voucherPrice(2, "23")).toEqual({ netGr: 2, vatGr: 0, grossGr: 2 });
-    expect(voucherPrice(16260, "23").grossGr).toBe(20000);
+  it("okrągłe kwoty brutto są osiągalne: brutto zawsze dokładnie to, co wpisał salon", () => {
+    for (const rate of VOUCHER_VAT_RATES) {
+      for (const zl of [1, 50, 99, 100, 150, 200, 250, 300, 500, 1000, 100_000]) {
+        expect(voucherPriceFromGross(zl * 100, rate).grossGr, `${rate} ${zl} zł`).toBe(zl * 100);
+      }
+    }
   });
 
-  it("maksymalna kwota bez utraty dokładności", () => {
-    expect(voucherPrice(10_000_000, "23")).toEqual({ netGr: 10_000_000, vatGr: 2_300_000, grossGr: 12_300_000 });
+  it("brutto = netto + VAT, netto i VAT nieujemne, netto nie większe od brutto (każda stawka, 0..30 000 gr)", () => {
+    for (const rate of VOUCHER_VAT_RATES) {
+      for (let gross = 0; gross <= 30_000; gross++) {
+        const p = voucherPriceFromGross(gross, rate);
+        if (p.netGr + p.vatGr !== gross || p.netGr < 0 || p.vatGr < 0 || p.netGr > gross) {
+          throw new Error(`stawka ${rate}, brutto ${gross}: ${JSON.stringify(p)}`);
+        }
+      }
+    }
   });
 
-  it.each([-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])("rzuca dla kwoty %s", (net) => {
-    expect(() => voucherPrice(net, "23")).toThrow(RangeError);
+  it("VAT zaokrąglony do grosza: 1 gr i 3 gr przy 23%", () => {
+    // 1 × 23/123 = 0,19 gr → 0 gr; 3 × 23/123 = 0,56 gr → 1 gr.
+    expect(voucherPriceFromGross(1, "23")).toEqual({ netGr: 1, vatGr: 0, grossGr: 1 });
+    expect(voucherPriceFromGross(3, "23")).toEqual({ netGr: 2, vatGr: 1, grossGr: 3 });
+    expect(voucherPriceFromGross(0, "23")).toEqual({ netGr: 0, vatGr: 0, grossGr: 0 });
+  });
+
+  it("migracja 0035: brutto = dawne netto + VAT od netto daje z powrotem to samo netto", () => {
+    // Rachunek migracji (round(netto × stawka / 100), od połowy w górę) i odwrotny z money.ts.
+    for (const rate of VOUCHER_VAT_RATES) {
+      const percent = rate === "zw" ? 0 : Number(rate);
+      for (let net = 1; net <= 30_000; net++) {
+        const gross = net + Math.round((net * percent) / 100);
+        if (voucherPriceFromGross(gross, rate).netGr !== net) throw new Error(`stawka ${rate}, netto ${net}`);
+      }
+    }
+  });
+
+  it("maksymalna cena (100 000 zł brutto) bez utraty dokładności", () => {
+    expect(voucherPriceFromGross(10_000_000, "23")).toEqual({ netGr: 8_130_081, vatGr: 1_869_919, grossGr: 10_000_000 });
+  });
+
+  it.each([-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1, 1e13])("rzuca dla kwoty %s", (gross) => {
+    expect(() => voucherPriceFromGross(gross, "23")).toThrow(RangeError);
   });
 });
 
@@ -193,7 +227,7 @@ describe("dane sprzedawcy bonów", () => {
 });
 
 describe("walidacja definicji bonu", () => {
-  const valid = { kind: "amount", name: "Bon 200 zł", netAmountGr: 16260, vatRate: "23", validityMonths: 12 };
+  const valid = { kind: "amount", name: "Bon 200 zł", grossAmountGr: 20000, vatRate: "23", validityMonths: 12 };
 
   it("poprawny bon na kwotę i na usługę", () => {
     expect(voucherDefinitionSchema.safeParse(valid).success).toBe(true);
@@ -212,11 +246,12 @@ describe("walidacja definicji bonu", () => {
     ["ważność 11 miesięcy", { validityMonths: 11 }, "validityMonths"],
     ["ważność 61 miesięcy", { validityMonths: 61 }, "validityMonths"],
     ["ważność ułamkowa", { validityMonths: 12.5 }, "validityMonths"],
-    ["kwota 0", { netAmountGr: 0 }, "netAmountGr"],
-    ["kwota ujemna", { netAmountGr: -100 }, "netAmountGr"],
-    ["kwota ułamkowa", { netAmountGr: 100.5 }, "netAmountGr"],
-    ["kwota ponad limit", { netAmountGr: 10_000_001 }, "netAmountGr"],
-    ["kwota jako napis", { netAmountGr: "100" }, "netAmountGr"],
+    ["kwota 0", { grossAmountGr: 0 }, "grossAmountGr"],
+    ["kwota ujemna", { grossAmountGr: -100 }, "grossAmountGr"],
+    ["kwota ułamkowa", { grossAmountGr: 100.5 }, "grossAmountGr"],
+    ["kwota ponad limit", { grossAmountGr: 10_000_001 }, "grossAmountGr"],
+    ["dawne pole netAmountGr zamiast ceny brutto", { grossAmountGr: undefined, netAmountGr: 20000 }, "grossAmountGr"],
+    ["kwota jako napis", { grossAmountGr: "100" }, "grossAmountGr"],
     ["stawka 7", { vatRate: "7" }, "vatRate"],
     ["stawka liczbą", { vatRate: 23 }, "vatRate"],
     ["pusta nazwa", { name: "   " }, "name"],
@@ -229,6 +264,11 @@ describe("walidacja definicji bonu", () => {
     const r = voucherDefinitionSchema.safeParse({ ...valid, ...over });
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues.map((i) => i.path.join("."))).toContain(path);
+  });
+
+  it("cena brutto na granicach: 1 gr i 100 000 zł przechodzą", () => {
+    expect(voucherDefinitionSchema.safeParse({ ...valid, grossAmountGr: 1 }).success).toBe(true);
+    expect(voucherDefinitionSchema.safeParse({ ...valid, grossAmountGr: 10_000_000 }).success).toBe(true);
   });
 
   it("nazwa przycięta ze spacji", () => {

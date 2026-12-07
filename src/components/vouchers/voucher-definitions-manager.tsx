@@ -26,7 +26,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { mutationFetch } from "@/lib/api-client";
 import {
-  VOUCHER_MAX_NET_GR,
+  VOUCHER_MAX_GROSS_GR,
   VOUCHER_MAX_VALIDITY_MONTHS,
   VOUCHER_MIN_VALIDITY_MONTHS,
   VOUCHER_NAME_MAX_LENGTH,
@@ -39,14 +39,15 @@ import {
   formatGr,
   grToPlnInput,
   parsePlnToGr,
-  voucherPrice,
+  voucherPriceFromGross,
   type VoucherPrice,
 } from "@/lib/vouchers/money";
 
 /**
  * Oferta bonów podarunkowych salonu (Ustawienia → Bony podarunkowe, PR bony 1a):
- * lista definicji, dodawanie, edycja i wyłączanie. Salon wpisuje kwotę netto i stawkę VAT,
- * a formularz i lista pokazują netto, VAT i brutto (decyzja: ceny bonów netto + VAT).
+ * lista definicji, dodawanie, edycja i wyłączanie. Cena brutto wpisywana przez salon (07.12):
+ * salon wpisuje cenę brutto (tyle płaci klientka) i stawkę VAT, a formularz i lista pokazują
+ * brutto oraz wyliczone z niego netto i VAT.
  * Sprzedaży bonów tu nie ma (część 1b). API: /api/vouchers/definitions (tylko właściciel).
  */
 
@@ -56,7 +57,7 @@ export interface VoucherDefinitionView {
   serviceId: string | null;
   serviceName: string | null;
   name: string;
-  netAmountGr: number;
+  grossAmountGr: number;
   vatRate: VoucherVatRate;
   validityMonths: number;
   isActive: boolean;
@@ -72,7 +73,7 @@ interface FormState {
   kind: VoucherKind;
   serviceId: string;
   name: string;
-  netPln: string;
+  grossPln: string;
   vatRate: VoucherVatRate;
   validityMonths: string;
 }
@@ -81,7 +82,7 @@ const EMPTY_FORM: FormState = {
   kind: "amount",
   serviceId: "",
   name: "",
-  netPln: "",
+  grossPln: "",
   vatRate: "23",
   validityMonths: String(VOUCHER_MIN_VALIDITY_MONTHS),
 };
@@ -95,9 +96,9 @@ const KIND_LABELS: Record<VoucherKind, string> = {
 export function voucherFormError(form: FormState): string | null {
   if (form.name.trim() === "") return "Podaj nazwę bonu";
   if (form.kind === "service" && form.serviceId === "") return "Wybierz usługę bonu";
-  const net = parsePlnToGr(form.netPln);
-  if (net === null || net <= 0) return "Podaj kwotę netto większą od zera, np. 100 albo 99,50";
-  if (net > VOUCHER_MAX_NET_GR) return "Kwota może wynosić najwyżej 100 000 zł netto";
+  const gross = parsePlnToGr(form.grossPln);
+  if (gross === null || gross <= 0) return "Podaj cenę brutto większą od zera, np. 200 albo 99,50";
+  if (gross > VOUCHER_MAX_GROSS_GR) return "Cena może wynosić najwyżej 100 000 zł brutto";
   const months = Number(form.validityMonths);
   if (!Number.isInteger(months) || months < VOUCHER_MIN_VALIDITY_MONTHS) {
     return `Bon musi być ważny co najmniej ${VOUCHER_MIN_VALIDITY_MONTHS} miesięcy`;
@@ -114,8 +115,8 @@ function firstDetail(data: { details?: Record<string, string>; error?: string })
 function PriceLine({ price, testId }: { price: VoucherPrice; testId?: string }) {
   return (
     <p className="text-sm text-muted-foreground" data-testid={testId}>
-      Netto {formatGr(price.netGr)} + VAT {formatGr(price.vatGr)} ={" "}
-      <span className="font-medium text-foreground">brutto {formatGr(price.grossGr)}</span>
+      <span className="font-medium text-foreground">Brutto {formatGr(price.grossGr)}</span>, w tym VAT{" "}
+      {formatGr(price.vatGr)} (netto {formatGr(price.netGr)})
     </p>
   );
 }
@@ -161,9 +162,9 @@ export function VoucherDefinitionsManager() {
   }, [load]);
 
   const preview = useMemo(() => {
-    const net = parsePlnToGr(form.netPln);
-    return net !== null && net > 0 && net <= VOUCHER_MAX_NET_GR ? voucherPrice(net, form.vatRate) : null;
-  }, [form.netPln, form.vatRate]);
+    const gross = parsePlnToGr(form.grossPln);
+    return gross !== null && gross > 0 && gross <= VOUCHER_MAX_GROSS_GR ? voucherPriceFromGross(gross, form.vatRate) : null;
+  }, [form.grossPln, form.vatRate]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -177,7 +178,7 @@ export function VoucherDefinitionsManager() {
       kind: def.kind,
       serviceId: def.serviceId ?? "",
       name: def.name,
-      netPln: grToPlnInput(def.netAmountGr),
+      grossPln: grToPlnInput(def.grossAmountGr),
       vatRate: def.vatRate,
       validityMonths: String(def.validityMonths),
     });
@@ -196,7 +197,7 @@ export function VoucherDefinitionsManager() {
         kind: form.kind,
         serviceId: form.kind === "service" ? form.serviceId : null,
         name: form.name.trim(),
-        netAmountGr: parsePlnToGr(form.netPln),
+        grossAmountGr: parsePlnToGr(form.grossPln),
         vatRate: form.vatRate,
         validityMonths: Number(form.validityMonths),
       };
@@ -337,7 +338,7 @@ export function VoucherDefinitionsManager() {
           <DialogHeader>
             <DialogTitle>{editingId ? "Edytuj bon" : "Nowy bon"}</DialogTitle>
             <DialogDescription>
-              Wpisz cenę netto i stawkę VAT. Kwotę brutto policzymy za Ciebie.
+              Wpisz cenę brutto, czyli tyle, ile zapłaci klientka, i stawkę VAT. Netto i VAT policzymy za Ciebie.
             </DialogDescription>
           </DialogHeader>
 
@@ -389,13 +390,13 @@ export function VoucherDefinitionsManager() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <Label htmlFor="voucher-net">Kwota netto (zł)</Label>
+                <Label htmlFor="voucher-gross">Cena brutto (zł)</Label>
                 <Input
-                  id="voucher-net"
+                  id="voucher-gross"
                   inputMode="decimal"
-                  value={form.netPln}
-                  onChange={(e) => setForm((f) => ({ ...f, netPln: e.target.value }))}
-                  placeholder="np. 162,60"
+                  value={form.grossPln}
+                  onChange={(e) => setForm((f) => ({ ...f, grossPln: e.target.value }))}
+                  placeholder="np. 200,00"
                 />
               </div>
               <div>

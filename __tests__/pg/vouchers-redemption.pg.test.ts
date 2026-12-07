@@ -121,7 +121,7 @@ suite("bony, część 2 — realizacja i saldo (migracja 0034)", () => {
       (
         await db
           .insert(voucherDefinitions)
-          .values({ salonId, kind: "amount", name: "Bon 200 zł", netAmountGr: 16260, vatRate: "23", validityMonths: 12, createdBy })
+          .values({ salonId, kind: "amount", name: "Bon 200 zł", grossAmountGr: 20000, vatRate: "23", validityMonths: 12, createdBy })
           .returning()
       )[0]!.id;
     ids.defA = await def(ids.salonA, OWNER_A);

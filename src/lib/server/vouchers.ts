@@ -35,7 +35,7 @@ import type {
   VoucherVatKind,
   VoucherVatRate,
 } from "@/lib/vouchers/constants";
-import { voucherPrice } from "@/lib/vouchers/money";
+import { voucherPriceFromGross } from "@/lib/vouchers/money";
 import {
   readVoucherBlik,
   usableVoucherBlikPhone,
@@ -265,7 +265,7 @@ export async function voucherSaleOffer(salonId: string): Promise<VoucherSaleOffe
         kind: voucherDefinitions.kind,
         serviceName: services.name,
         serviceActive: services.isActive,
-        netAmountGr: voucherDefinitions.netAmountGr,
+        grossAmountGr: voucherDefinitions.grossAmountGr,
         vatRate: voucherDefinitions.vatRate,
         validityMonths: voucherDefinitions.validityMonths,
       })
@@ -285,7 +285,7 @@ export async function voucherSaleOffer(salonId: string): Promise<VoucherSaleOffe
           name: r.name,
           kind,
           serviceName: kind === "service" ? r.serviceName : null,
-          grossGr: voucherPrice(r.netAmountGr, vatRate).grossGr,
+          grossGr: r.grossAmountGr,
           vatKind:
             kind === "service"
               ? voucherVatKind({ kind: "service" })
@@ -362,7 +362,7 @@ export function issueVoucher(salonId: string, input: IssueVoucherInput): Promise
         kind: voucherDefinitions.kind,
         serviceId: voucherDefinitions.serviceId,
         name: voucherDefinitions.name,
-        netAmountGr: voucherDefinitions.netAmountGr,
+        grossAmountGr: voucherDefinitions.grossAmountGr,
         vatRate: voucherDefinitions.vatRate,
         validityMonths: voucherDefinitions.validityMonths,
         isActive: voucherDefinitions.isActive,
@@ -379,7 +379,8 @@ export function issueVoucher(salonId: string, input: IssueVoucherInput): Promise
       return { ok: false, error: "service_not_available" };
     }
 
-    const price = voucherPrice(def.netAmountGr, vatRate);
+    // Brutto = cena wpisana przez salon; netto do rejestru liczone z brutto (money.ts).
+    const price = voucherPriceFromGross(def.grossAmountGr, vatRate);
     const vatKind =
       kind === "service"
         ? voucherVatKind({ kind: "service" })

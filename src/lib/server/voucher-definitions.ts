@@ -6,7 +6,7 @@ import { services, voucherDefinitions } from "@/lib/schema";
 import { getSalonModules } from "@/lib/server/modules";
 import type { DbTx } from "@/lib/server/repository";
 import type { VoucherKind, VoucherVatRate } from "@/lib/vouchers/constants";
-import { voucherPrice, type VoucherPrice } from "@/lib/vouchers/money";
+import { voucherPriceFromGross, type VoucherPrice } from "@/lib/vouchers/money";
 
 /**
  * Wspólne części API oferty bonów (`/api/vouchers/definitions`, PR bony 1a).
@@ -52,7 +52,7 @@ export const definitionColumns = {
   serviceId: voucherDefinitions.serviceId,
   serviceName: services.name,
   name: voucherDefinitions.name,
-  netAmountGr: voucherDefinitions.netAmountGr,
+  grossAmountGr: voucherDefinitions.grossAmountGr,
   vatRate: voucherDefinitions.vatRate,
   validityMonths: voucherDefinitions.validityMonths,
   isActive: voucherDefinitions.isActive,
@@ -66,7 +66,7 @@ export interface DefinitionRow {
   serviceId: string | null;
   serviceName: string | null;
   name: string;
-  netAmountGr: number;
+  grossAmountGr: number;
   vatRate: string;
   validityMonths: number;
   isActive: boolean;
@@ -77,7 +77,7 @@ export interface DefinitionRow {
 export interface VoucherDefinitionDto extends Omit<DefinitionRow, "kind" | "vatRate"> {
   kind: VoucherKind;
   vatRate: VoucherVatRate;
-  /** Netto, VAT i brutto w groszach (brutto liczone, nie zapisywane). */
+  /** Netto, VAT i brutto w groszach (brutto = cena wpisana przez salon, netto i VAT liczone). */
   price: VoucherPrice;
 }
 
@@ -88,7 +88,7 @@ export function toDefinitionDto(row: DefinitionRow): VoucherDefinitionDto {
     ...row,
     kind: row.kind as VoucherKind,
     vatRate,
-    price: voucherPrice(row.netAmountGr, vatRate),
+    price: voucherPriceFromGross(row.grossAmountGr, vatRate),
   };
 }
 

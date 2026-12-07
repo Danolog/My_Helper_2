@@ -54,7 +54,7 @@ const definition = (salonId: string, over: Partial<NewDefinition> = {}): NewDefi
   salonId,
   kind: "amount",
   name: "Bon 200 zł",
-  netAmountGr: 16260,
+  grossAmountGr: 20000,
   vatRate: "23",
   validityMonths: 12,
   createdBy: OWNER_A,
@@ -132,10 +132,10 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
   it("1. definicje: poprawne przechodzą, CHECK-i odrzucają niepoprawne pola (23514)", async () => {
     const db = h!.db;
     expect(await sqlState(db.insert(voucherDefinitions).values(definition(ids.salonA)))).toBeNull();
-    // Brzegi: 1 grosz, 100 000 zł, 12 i 60 miesięcy, każda stawka.
+    // Brzegi: 1 grosz, 100 000 zł brutto, 12 i 60 miesięcy, każda stawka.
     for (const over of [
-      { netAmountGr: 1 },
-      { netAmountGr: 10_000_000 },
+      { grossAmountGr: 1 },
+      { grossAmountGr: 10_000_000 },
       { validityMonths: 60 },
       { vatRate: "8" },
       { vatRate: "5" },
@@ -150,9 +150,9 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
       ["usługa przy bonie na kwotę", { serviceId: randomUUID() }],
       ["pusta nazwa", { name: "" }],
       ["nazwa 81 znaków", { name: "x".repeat(81) }],
-      ["kwota 0", { netAmountGr: 0 }],
-      ["kwota ujemna", { netAmountGr: -100 }],
-      ["kwota ponad limit", { netAmountGr: 10_000_001 }],
+      ["kwota 0", { grossAmountGr: 0 }],
+      ["kwota ujemna", { grossAmountGr: -100 }],
+      ["cena ponad 100 000 zł brutto", { grossAmountGr: 10_000_001 }],
       ["stawka 7", { vatRate: "7" }],
       ["ważność 11 miesięcy", { validityMonths: 11 }],
       ["ważność 61 miesięcy", { validityMonths: 61 }],
@@ -161,6 +161,22 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
     for (const [name, over] of bad) {
       expect(await sqlState(db.insert(voucherDefinitions).values(definition(ids.salonA, over))), name).toBe("23514");
     }
+  });
+
+  it("1b. migracja 0035: definicja trzyma cenę brutto (gross_amount_gr z CHECK 1..10 000 000), bez kolumny netto", async () => {
+    const db = h!.db;
+    const cols = await db.execute(sql`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'voucher_definitions' AND column_name IN ('net_amount_gr', 'gross_amount_gr')`);
+    expect((cols as unknown as Array<{ column_name: string }>).map((r) => r.column_name)).toEqual(["gross_amount_gr"]);
+    const checks = await db.execute(sql`
+      SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+      WHERE conrelid = 'public.voucher_definitions'::regclass AND conname LIKE 'voucher_definitions_%amount_range'`);
+    expect([...(checks as unknown as Array<{ conname: string; def: string }>)]).toEqual([
+      { conname: "voucher_definitions_gross_amount_range", def: "CHECK (((gross_amount_gr >= 1) AND (gross_amount_gr <= 10000000)))" },
+    ]);
+    const [comment] = (await db.execute(sql`SELECT obj_description('public.voucher_definitions'::regclass, 'pg_class') AS c`)) as unknown as Array<{ c: string }>;
+    expect(comment!.c).toContain("cena brutto");
   });
 
   it("2. bony: saldo w zakresie, skrót kodu, UNIQUE skrótu, stany opłacone (23514 / 23505 / MHV01)", async () => {
@@ -249,7 +265,7 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
     ).toEqual([]);
     expect(
       await forSalon(ids.salonB).raw((tx) =>
-        tx.update(voucherDefinitions).set({ isActive: false, netAmountGr: 1 }).where(eq(voucherDefinitions.id, defId)).returning({ id: voucherDefinitions.id })
+        tx.update(voucherDefinitions).set({ isActive: false, grossAmountGr: 1 }).where(eq(voucherDefinitions.id, defId)).returning({ id: voucherDefinitions.id })
       )
     ).toEqual([]);
     expect(await forSalon(ids.salonB).raw((tx) => tx.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.id, voucherId)))).toEqual([]);
