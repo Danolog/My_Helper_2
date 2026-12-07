@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Scissors } from "lucide-react";
-import { isModuleFrozen } from "@/lib/features";
+import { isFreeToolsOn, isModuleFrozen } from "@/lib/features";
+import { FREE_TOOLS_INDEX_PATH } from "@/lib/free-tools/catalog";
 import { publishedLegalLinks } from "@/lib/legal/documents";
 
 export function SiteFooter() {
@@ -9,6 +10,10 @@ export function SiteFooter() {
   // Katalog salonów zamrożony (`salonCatalog`): bez linków do listy salonów
   // i strony dla klientów — obie przekierowują na stronę główną.
   const catalogOpen = !isModuleFrozen("salonCatalog");
+  // Darmowe narzędzia za flagą `FREE_TOOLS`: bez niej strony dają 404.
+  // Stopka na stronie statycznej ma stan flagi z chwili buildu (build jej
+  // nie zna, więc link się nie pojawi) — strony sprzedażowe są force-dynamic.
+  const freeToolsOn = isFreeToolsOn();
 
   return (
     <footer className="border-t bg-[oklch(0.22_0.03_55)]" role="contentinfo">
@@ -33,6 +38,9 @@ export function SiteFooter() {
             <ul className="space-y-2 text-sm text-[oklch(0.60_0.03_55)]">
               <li><Link href="/register" className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Zarejestruj salon</Link></li>
               <li><Link href="/pricing" className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Cennik</Link></li>
+              {freeToolsOn && (
+                <li><Link href={FREE_TOOLS_INDEX_PATH} className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Darmowe narzędzia</Link></li>
+              )}
               <li><Link href="/login" className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Logowanie</Link></li>
             </ul>
           </div>
@@ -74,6 +82,9 @@ export function SiteFooter() {
               <Link href="/salons" className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Salony</Link>
             )}
             <Link href="/pricing" className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Cennik</Link>
+            {freeToolsOn && (
+              <Link href={FREE_TOOLS_INDEX_PATH} className="hover:text-[oklch(0.95_0.01_70)] transition-colors">Darmowe narzędzia</Link>
+            )}
             {legalLinks.map((link) => (
               <Link key={link.key} href={link.href} className="hover:text-[oklch(0.95_0.01_70)] transition-colors">{link.title}</Link>
             ))}

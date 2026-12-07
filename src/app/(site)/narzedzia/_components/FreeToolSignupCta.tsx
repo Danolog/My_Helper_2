@@ -4,11 +4,14 @@ import { Button } from "@/components/ui/button";
 import { TRIAL_DAYS } from "@/lib/constants";
 
 /**
- * Zachęta na końcu każdego darmowego narzędzia. Sam link do rejestracji —
- * nic z narzędzia nie jest przekazywane dalej (przejęcie usług z generatora
- * cennika przez kreator salonu to osobna zmiana).
+ * Zachęta na końcu każdego darmowego narzędzia. Sam link do rejestracji
+ * ze źródłem narzędzia (`ref`, np. `narzedzie-cennik`), które trafia do
+ * `salon_signup_sources`; `ref` i `utm_*` z adresu strony mają
+ * pierwszeństwo (`RegisterLink`). Dane wpisane w narzędziu nie są
+ * przekazywane dalej (przejęcie usług z generatora cennika przez kreator
+ * salonu to osobna zmiana).
  */
-export function FreeToolSignupCta({ headline }: { headline: string }) {
+export function FreeToolSignupCta({ headline, source }: { headline: string; source: string }) {
   return (
     <section
       className="mt-12 rounded-xl border border-border bg-secondary/40 px-6 py-10 text-center"
@@ -21,7 +24,7 @@ export function FreeToolSignupCta({ headline }: { headline: string }) {
         Rezerwacje online, przypomnienia i kalendarz w jednym miejscu. {TRIAL_DAYS} dni za darmo, bez zobowiązań.
       </p>
       <Button asChild size="lg" className="mt-6 h-12 rounded-xl px-6 text-base">
-        <RegisterLink href="/register" data-testid="free-tool-signup-link">
+        <RegisterLink href="/register" defaultParams={{ ref: source }} data-testid="free-tool-signup-link">
           Załóż konto za darmo
           <ArrowRight className="ml-2 size-5" aria-hidden="true" />
         </RegisterLink>

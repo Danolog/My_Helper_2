@@ -5,7 +5,11 @@
  * - flaga tylko przy wartości dokładnie "on", domyślnie wyłączona;
  * - bez flagi obie strony odpowiadają 404 (`notFound()`);
  * - z flagą: kalkulator liczy na bieżąco, generator pokazuje podgląd z
- *   dopiskiem widocznym przed pobraniem; na końcu link do rejestracji;
+ *   dopiskiem widocznym przed pobraniem; na końcu link do rejestracji ze
+ *   źródłem narzędzia (`ref=narzedzie-…`);
+ * - strona zbiorcza `/narzedzia` z listą narzędzi, też za flagą;
+ * - metadane z adresem kanonicznym i Open Graph;
+ * - link „Darmowe narzędzia” w stopce tylko przy fladze;
  * - żadna strona nie wysyła niczego na serwer (fetch nie jest wołany).
  *
  * `toHaveTextContent` sprowadza spacje niełamliwe do zwykłych, więc kwoty
@@ -17,8 +21,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PriceListGeneratorPage, { generateMetadata as priceListMetadata } from "@/app/(site)/narzedzia/generator-cennika/page";
 import EmptySlotsCalculatorPage, { generateMetadata as emptySlotsMetadata } from "@/app/(site)/narzedzia/kalkulator-pustych-terminow/page";
+import FreeToolsIndexPage, { generateMetadata as indexMetadata } from "@/app/(site)/narzedzia/page";
+import { SiteFooter } from "@/components/site-footer";
 import { FREE_TOOLS_ON_VALUE, isFreeToolsOn } from "@/lib/features";
+import { EMPTY_SLOTS_TOOL, FREE_TOOLS, freeToolAbsoluteUrl, PRICE_LIST_TOOL } from "@/lib/free-tools/catalog";
 import { PRICE_LIST_FOOTER, PRICE_LIST_LIMITS } from "@/lib/free-tools/price-list";
+import { isValidRegistrationParam } from "@/lib/registration-params";
 
 const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
@@ -78,8 +86,8 @@ describe("isFreeToolsOn — flaga FREE_TOOLS", () => {
 });
 
 const PAGES = [
-  ["kalkulator", EmptySlotsCalculatorPage],
-  ["generator cennika", PriceListGeneratorPage],
+  ["kalkulator", EmptySlotsCalculatorPage, "/register?ref=narzedzie-kalkulator"],
+  ["generator cennika", PriceListGeneratorPage, "/register?ref=narzedzie-cennik"],
 ] as const;
 
 describe("strony za flagą", () => {
@@ -89,19 +97,80 @@ describe("strony za flagą", () => {
     expect(mocks.notFound).toHaveBeenCalledTimes(1);
   });
 
-  it.each(PAGES)("%s: z flagą strona z nagłówkiem, notą o danych i linkiem do rejestracji", (_name, Page) => {
+  it.each(PAGES)("%s: z flagą strona z nagłówkiem, notą o danych i linkiem do rejestracji", (_name, Page, signupHref) => {
     vi.stubEnv("FREE_TOOLS", "on");
     render(Page() as ReactElement);
     expect(mocks.notFound).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.getByTestId("free-tool-privacy-note")).toHaveTextContent("nic nie wysyłamy i nic nie zapisujemy");
-    expect(screen.getByTestId("free-tool-signup-link")).toHaveAttribute("href", "/register");
+    expect(screen.getByTestId("free-tool-signup-link")).toHaveAttribute("href", signupHref);
+  });
+
+  it.each(PAGES)("%s: utm kampanii z adresu wygrywa ze źródłem narzędzia", (_name, Page) => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    window.history.replaceState(null, "", "/narzedzia/x?utm_source=fb&utm_campaign=zima");
+    try {
+      render(Page() as ReactElement);
+      expect(screen.getByTestId("free-tool-signup-link")).toHaveAttribute(
+        "href",
+        "/register?utm_source=fb&utm_campaign=zima"
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+});
+
+describe("katalog narzędzi", () => {
+  it("źródło każdego narzędzia przechodzi filtr źródła rejestracji i jest unikalne", () => {
+    const refs = FREE_TOOLS.map((tool) => tool.ref);
+    for (const ref of refs) expect(isValidRegistrationParam(ref)).toBe(true);
+    expect(new Set(refs).size).toBe(refs.length);
+    expect(refs).toEqual(["narzedzie-cennik", "narzedzie-kalkulator"]);
+  });
+});
+
+describe("strona zbiorcza /narzedzia", () => {
+  it("bez flagi 404 — strona i metadane", async () => {
+    vi.stubEnv("FREE_TOOLS", undefined);
+    expect(() => FreeToolsIndexPage()).toThrow("NEXT_NOT_FOUND");
+    await expect(indexMetadata()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("z flagą: nagłówek i odnośniki do obu narzędzi", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    render(FreeToolsIndexPage() as ReactElement);
+    expect(screen.getByRole("heading", { level: 1, name: "Darmowe narzędzia dla salonu" })).toBeInTheDocument();
+    const list = screen.getByTestId("free-tools-list");
+    expect(within(list).getByRole("link", { name: /Generator cennika/ })).toHaveAttribute("href", PRICE_LIST_TOOL.path);
+    expect(within(list).getByRole("link", { name: /Kalkulator pustych terminów/ })).toHaveAttribute(
+      "href",
+      EMPTY_SLOTS_TOOL.path
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("stopka — link do narzędzi", () => {
+  it("bez flagi nie ma linku „Darmowe narzędzia”", () => {
+    vi.stubEnv("FREE_TOOLS", undefined);
+    render(SiteFooter());
+    expect(screen.queryByRole("link", { name: "Darmowe narzędzia" })).not.toBeInTheDocument();
+  });
+
+  it("z flagą link w wersji desktopowej i mobilnej prowadzi na /narzedzia", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    render(SiteFooter());
+    const links = screen.getAllByRole("link", { name: "Darmowe narzędzia" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/narzedzia");
   });
 });
 
 const METADATA = [
-  ["kalkulator", emptySlotsMetadata, "Kalkulator pustych terminów"],
-  ["generator cennika", priceListMetadata, "Generator cennika"],
+  ["kalkulator", emptySlotsMetadata, "Kalkulator pustych terminów", EMPTY_SLOTS_TOOL.path],
+  ["generator cennika", priceListMetadata, "Generator cennika", PRICE_LIST_TOOL.path],
+  ["strona zbiorcza", indexMetadata, "Darmowe narzędzia dla salonu", "/narzedzia"],
 ] as const;
 
 describe("metadane za flagą", () => {
@@ -117,6 +186,28 @@ describe("metadane za flagą", () => {
     expect(String(metadata.title)).toMatch(new RegExp(`^${titleStart}`));
     expect(metadata.description).toMatch(/Bez konta/);
     expect(mocks.notFound).not.toHaveBeenCalled();
+  });
+
+  it.each(METADATA)("%s: adres kanoniczny i Open Graph z adresem aplikacji", async (_name, generateMetadata, _title, path) => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    const metadata = await generateMetadata();
+    const url = freeToolAbsoluteUrl(path);
+    expect(url).toMatch(/^https?:\/\/[^/]+\/narzedzia/);
+    expect(metadata.alternates?.canonical).toBe(url);
+    expect(metadata.openGraph).toMatchObject({
+      url,
+      title: metadata.title,
+      description: metadata.description,
+      locale: "pl_PL",
+      siteName: "MyHelper",
+    });
+  });
+
+  it("adres bezwzględny z NEXT_PUBLIC_APP_URL, bez podwójnego ukośnika", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://example.test/");
+    expect(freeToolAbsoluteUrl("/narzedzia")).toBe("https://example.test/narzedzia");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    expect(freeToolAbsoluteUrl("/narzedzia")).toBe("http://localhost:3000/narzedzia");
   });
 });
 

@@ -1,15 +1,17 @@
 import { notFound } from "next/navigation";
 import { isFreeToolsOn } from "@/lib/features";
+import { freeToolPageMetadata, PRICE_LIST_TOOL } from "@/lib/free-tools/catalog";
 import { FreeToolPrivacyNote } from "../_components/FreeToolPrivacyNote";
 import { FreeToolSignupCta } from "../_components/FreeToolSignupCta";
 import { PriceListGenerator } from "./_components/PriceListGenerator";
 import type { Metadata } from "next";
 
-const PAGE_METADATA: Metadata = {
+const PAGE_METADATA: Metadata = freeToolPageMetadata({
+  path: PRICE_LIST_TOOL.path,
   title: "Generator cennika dla salonu — PDF do druku i grafika na Instagram",
   description:
     "Darmowy generator cennika: wpisz usługi, ceny i czas trwania, pobierz cennik jako PDF do druku i grafikę na Instagram. Bez konta, bez e-maila.",
-};
+});
 
 /** Bez flagi 404 także w metadanych, żeby tytuł i opis narzędzia nie trafiły do odpowiedzi 404. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,7 +41,7 @@ export default function PriceListGeneratorPage() {
       <div className="mt-8">
         <PriceListGenerator />
       </div>
-      <FreeToolSignupCta headline="Przyjmuj rezerwacje online w MyHelper" />
+      <FreeToolSignupCta headline="Przyjmuj rezerwacje online w MyHelper" source={PRICE_LIST_TOOL.ref} />
     </div>
   );
 }
