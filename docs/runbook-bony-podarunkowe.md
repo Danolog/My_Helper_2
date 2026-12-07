@@ -45,6 +45,9 @@ i `BASE_URL` są takie same jak w bloku sekcji 8 runbooka kroku D.
    zadań muszą pokazywać `mh-voucher-orders-expiry` jako `ENABLED`; inaczej bony sprzedają się bez
    wygasania po 72 h, które obiecuje informacja przed zamówieniem.
 
+   Stan na 07.12.2026: oba kroki wykonane — zadanie `ENABLED`, stała ustawiona na `/privacy` po zgodzie
+   właściciela na treść polityki prywatności, więc zapis numeru BLIK (bonów i zadatków) jest otwarty.
+
 ## Usunięcie salonu
 
 Przed blokiem produkcyjnym eksport bonów otwartych do salonu: docs/runbook-usuniecie-jednego-salonu.md,

@@ -46,20 +46,23 @@ export const BLIK_CONSENT_LABEL =
   "Rozumiem, że ten numer zobaczy każda osoba rezerwująca wizytę z zadatkiem, i chcę włączyć wpłaty BLIK na ten numer.";
 
 /**
- * Adres polityki prywatności. Dopóki stała jest `null`, serwer odrzuca zapis
- * numeru BLIK (409 `BLIK_SETTINGS_NOT_AVAILABLE`); usunięcie numeru działa
- * także przy zamkniętym zapisie. Ta stała otwiera zapis numeru — jej zmiana
- * wymaga recenzji bezpieczeństwa i zgody właściciela produktu na treść
- * polityki prywatności. Stała nie wynika z rejestru dokumentów: publikacja
- * polityki sama niczego tu nie otwiera. Test `__tests__/lib/blik-consent.test.ts`
+ * Adres polityki prywatności. Ustawiony 07.12.2026 po zgodzie właściciela
+ * produktu na treść opublikowanej polityki prywatności: zapis numeru BLIK jest
+ * otwarty. Przy `null` serwer odrzuca zapis numeru (409
+ * `BLIK_SETTINGS_NOT_AVAILABLE`); usunięcie numeru działa w obu stanach. Ta
+ * stała otwiera zapis numeru — jej zmiana wymaga recenzji bezpieczeństwa
+ * i zgody właściciela produktu na treść polityki prywatności. Wartość jest
+ * literałem, a nie odczytem z rejestru dokumentów (moduł bez importów;
+ * publikacja polityki sama niczego tu nie otwiera). Test `__tests__/lib/blik-consent.test.ts`
  * pilnuje, że wartość inna niż `null` wymaga opublikowanej polityki i adresu
  * równego adresowi z rejestru (bez linku do strony 404).
  *
  * Ta stała otwiera też sprzedaż bonów online (numer BLIK bonów), więc przed jej ustawieniem zadanie
  * harmonogramu `mh-voucher-orders-expiry` musi być `ENABLED` (`scheduler.sh --check`), inaczej
- * bony sprzedają się bez wygasania po 72 h: docs/runbook-bony-podarunkowe.md.
+ * bony sprzedają się bez wygasania po 72 h: docs/runbook-bony-podarunkowe.md. Warunek spełniony
+ * 07.12.2026 (zadanie `ENABLED`, potwierdzone przez właściciela).
  */
-export const BLIK_PRIVACY_POLICY_HREF: string | null = null;
+export const BLIK_PRIVACY_POLICY_HREF: string | null = "/privacy";
 
 /** 409: wersja zgody z żądania inna niż bieżąca (karta otwarta przed zmianą treści). */
 export const BLIK_CONSENT_VERSION_STALE = "BLIK_CONSENT_VERSION_STALE";
