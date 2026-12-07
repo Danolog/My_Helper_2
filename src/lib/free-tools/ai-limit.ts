@@ -51,7 +51,8 @@ export const FREE_TOOL_AI_DAILY_LIMIT_DEFAULT = 100;
 
 /**
  * Największa część globalnego sufitu AI, jaką może zająć narzędzie (ściśle
- * mniej niż 10%). Domyślnie 100 z 2000 = 5%.
+ * mniej niż 10%). Domyślnie 100 z 2000 = 5% na okno narzędzia; okna narzędzia
+ * i sufitu są stałe 24 h i nie są wyrównane, więc na styku okien chwilowo do 10%.
  */
 const MAX_SHARE_OF_GLOBAL_LIMIT_DIVISOR = 10;
 

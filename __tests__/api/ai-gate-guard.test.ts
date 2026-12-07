@@ -730,6 +730,8 @@ export function anonymousFreeToolViolations(path: string, code: string): string[
   if (limit < 0 || limit > model) out.push("limit checkFreeToolAILimit nie stoi przed getChatModel");
   if (allowed < 0 || allowed < limit || allowed > model) out.push("wynik limitu (.allowed) nie jest sprawdzony przed getChatModel");
   if (model > gen) out.push("getChatModel po wywołaniu modelu");
+  // Ponowienia SDK liczą się do globalnego sufitu: 1 zapytanie = do 3 wywołań.
+  if (!/\bmaxRetries\s*:\s*0\b/.test(post.slice(gen))) out.push("wywołanie modelu bez maxRetries: 0");
   return out;
 }
 
@@ -1192,7 +1194,7 @@ describe("strażnik bramki tras AI", () => {
       const ZOD = "const parsed = schema.safeParse(body);";
       const LIMIT = "const limit = await checkFreeToolAILimit(request);\nif (!limit.allowed) return deny(limit);";
       const MODEL = "const model = getChatModel();";
-      const GEN = "const r = await generateText({ model, prompt });";
+      const GEN = "const r = await generateText({ model, prompt, maxRetries: 0 });";
       const ok = post([FLAG, ZOD, LIMIT, MODEL, GEN].join("\n"));
       expect(anonymousFreeToolViolations(path, ok)).toEqual([]);
 
@@ -1206,6 +1208,7 @@ describe("strażnik bramki tras AI", () => {
         [post([FLAG, ZOD, LIMIT, MODEL, GEN, GEN].join("\n")), /jedno wywołanie/, path],
         [post([FLAG, ZOD, LIMIT, MODEL, "await withCountedModelCall(s, F, () => generateText({ model }));"].join("\n")), /zużycie/, path],
         [`import { trackAIUsage } from "@/lib/ai/helpers";\n` + ok, /zużycie/, path],
+        [ok.replace(", maxRetries: 0", ""), /maxRetries/, path],
         [ok, /api\/ai/, "src/app/api/ai/narzedzia/route.ts"],
         [ok.replace("export async function POST", "export async function GET"), /POST/, path],
       ] as const) {

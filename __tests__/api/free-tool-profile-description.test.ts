@@ -306,6 +306,8 @@ describe("błędy modelu i odpowiedź nie do użycia", () => {
     useModel(failingModel(providerError(500)));
     const res = await post();
     expect(res.status).toBe(502);
+    // maxRetries: 0 — błąd dostawcy nie powtarza wywołania (sufit globalny liczy każdą próbę).
+    expect(model.doGenerateCalls).toHaveLength(1);
     const body = await res.json();
     expect(body.error).toBe(AI_ERROR_MESSAGES.AI_PROVIDER_ERROR);
     expect(JSON.stringify(body)).not.toContain("znacznik");

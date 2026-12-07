@@ -106,6 +106,9 @@ export async function POST(request: Request) {
       system: PROFILE_DESCRIPTION_SYSTEM_PROMPT,
       prompt: buildProfileDescriptionPrompt(parsed.data),
       maxOutputTokens: PROFILE_DESCRIPTION_MAX_OUTPUT_TOKENS,
+      // Bez ponowień SDK: każda próba liczy się do globalnego sufitu, a osoba
+      // anonimowa i tak może kliknąć ponownie (zużywając własny limit).
+      maxRetries: 0,
     });
     assertUsableFinish(result.finishReason, { expectJson: true });
     text = result.text;

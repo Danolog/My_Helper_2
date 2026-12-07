@@ -202,7 +202,7 @@ test.describe('Opis profilu z AI bez konta', () => {
     const response = page.waitForResponse((r) => r.url().endsWith('/api/narzedzia/opis-profilu'));
     await submit.click();
     expect((await response).status()).toBe(503);
-    await expect(page.getByRole('alert')).toHaveText('Generator jest chwilowo niedostępny. Spróbuj ponownie za kilka minut.');
+    await expect(page.getByTestId('profile-error')).toHaveText('Generator jest chwilowo niedostępny. Spróbuj ponownie za kilka minut.');
     await expect(page.getByTestId('profile-ai-label')).toHaveCount(0);
   });
 
