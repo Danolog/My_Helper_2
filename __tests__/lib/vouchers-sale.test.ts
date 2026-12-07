@@ -13,6 +13,7 @@ import {
   readVoucherBlik,
   usableVoucherBlikPhone,
   VOUCHER_FISCAL_SENTENCE,
+  VOUCHER_ONLINE_SALE_OPEN,
   voucherPreContractInfo,
   voucherSellerSentence,
   voucherValueNote,
@@ -36,6 +37,25 @@ describe("teksty sprzedaży", () => {
     expect(info).toContain("14 dni");
     expect(info).toContain("72 godzin");
     expect(info).toContain("Nie trafi na żadną listę marketingową");
+  });
+
+  it("reklamacje (warunek Ryana dla B2): do salonu, odpowiedź w 14 dni; także w e-mailu zamówienia", () => {
+    const complaint =
+      "Reklamację bonu (np. bon nie dotarł albo ma błąd) zgłoś salonowi, najlepiej e-mailem na adres salonu z danych sprzedawcy. Salon odpowie w ciągu 14 dni.";
+    expect(voucherPreContractInfo(12)).toContain(complaint);
+    // E-mail zamówienia pomija tylko pierwsze zdanie (płatność ma własną sekcję).
+    expect(voucherPreContractInfo(12).slice(1)).toContain(complaint);
+  });
+
+  it("pozasądowe rozwiązywanie sporów (art. 12 ust. 1 pkt 18): zdanie na formularzu i w e-mailu zamówienia", () => {
+    const adr =
+      "Jeśli salon nie uwzględni reklamacji, możesz skorzystać z pozasądowych sposobów rozwiązywania sporów, np. zwrócić się do miejskiego albo powiatowego rzecznika konsumentów albo do wojewódzkiego inspektoratu Inspekcji Handlowej.";
+    expect(voucherPreContractInfo(12)).toContain(adr);
+    expect(voucherPreContractInfo(12).slice(1)).toContain(adr);
+  });
+
+  it("wyłącznik sprzedaży online otwarty w PR bony B2 (sprzedaż w salonie nadal wymaga modułu, danych i BLIK)", () => {
+    expect(VOUCHER_ONLINE_SALE_OPEN).toBe(true);
   });
 
   it("wartość: różnego przeznaczenia bez dopisku o VAT, jednego przeznaczenia z dopiskiem", () => {

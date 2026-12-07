@@ -8,15 +8,17 @@
 import type { VoucherVatKind } from "./constants";
 
 /**
- * Blokada sprzedaży bonów online do scalenia części B (PDF z kodem po wpłacie, wygasanie
- * nieopłaconych zamówień po 72 h, krok runbooka). Bez B kod z oznaczenia wpłaty przepada
- * (MHV10 nie pozwala potem zmienić skrótu), więc kupująca zapłaciłaby za bon, którego salon nie
- * ma jak wysłać. Niezależna od `BLIK_PRIVACY_POLICY_HREF`: tę stałą otworzy publikacja polityki
- * prywatności dla zadatków, a moduł bonów włącza sama właścicielka w panelu. Sprawdza ją
- * `voucherSaleState` przy każdym żądaniu. Na `true` zmienia ją dopiero PR części B (recenzja
- * Leo, PR #740, wymagana zmiana 2).
+ * Wyłącznik sprzedaży bonów online dla całej aplikacji. Otwarty w PR bony B2, razem z warunkami
+ * z recenzji #740 i #742: PDF z kodem po wpłacie i ponowna wysyłka (B1), wygasanie nieopłaconych
+ * zamówień po 72 h, `code_sent` tylko dla bieżącego kodu, teksty prawne i krok runbooka (B2).
+ *
+ * Otwarta stała nie włącza sprzedaży w żadnym salonie: `voucherSaleState` przy każdym żądaniu
+ * wymaga jeszcze modułu bonów włączonego przez właścicielkę (domyślnie wyłączony), danych
+ * sprzedawcy z klauzulą informacyjną salonu i potwierdzonego numeru BLIK bonów, którego zapis
+ * otwiera dopiero `BLIK_PRIVACY_POLICY_HREF` (wspólna z zadatkami). `false` zamyka sprzedaż
+ * wszędzie bez zmiany danych (wyłącznik awaryjny).
  */
-export const VOUCHER_ONLINE_SALE_OPEN: boolean = false;
+export const VOUCHER_ONLINE_SALE_OPEN: boolean = true;
 
 /** Zdanie o stronie umowy na formularzu zamówienia (ocena prawna 3.2, „Kto jest stroną sprzedaży” pkt 2). */
 export function voucherSellerSentence(salonName: string): string {
@@ -30,13 +32,16 @@ export const VOUCHER_FISCAL_SENTENCE =
 /** Ile dni ma kupująca na odstąpienie od umowy zawartej na odległość (art. 27 ustawy o prawach konsumenta). */
 export const VOUCHER_WITHDRAWAL_DAYS = 14;
 
+/** W ilu dniach salon odpowiada na reklamację konsumenta (art. 7a ustawy o prawach konsumenta). */
+export const VOUCHER_COMPLAINT_DAYS = 14;
+
 /** Po ilu godzinach wygasa zamówienie bez potwierdzonej wpłaty (ocena prawna 3.2, „Odstąpienie” pkt 3). */
 export const VOUCHER_ORDER_EXPIRY_HOURS = 72;
 
 /**
  * Informacje przed zamówieniem (art. 12 ustawy o prawach konsumenta): sposób płatności, kiedy
  * kupująca dostaje bon, termin ważności, odstąpienie i jego skutki, wygaśnięcie nieopłaconego
- * zamówienia. Kto sprzedaje, co i za ile pokazuje formularz obok (dane salonu, bon, cena).
+ * zamówienia, reklamacje i pozasądowe rozwiązywanie sporów (warunek Ryana dla B2). Kto sprzedaje, co i za ile pokazuje formularz obok (dane salonu, bon, cena).
  */
 export function voucherPreContractInfo(validityMonths: number): string[] {
   return [
@@ -45,6 +50,8 @@ export function voucherPreContractInfo(validityMonths: number): string[] {
     `Bon jest ważny ${validityMonths} miesięcy od potwierdzenia wpłaty; dokładną datę zobaczysz na bonie.`,
     `Możesz odstąpić od umowy bez podania przyczyny w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni od zakupu, jeśli bon nie został wykorzystany. Salon zwraca wtedy pieniądze w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni tym samym sposobem, a bon traci ważność.`,
     `Zamówienie, którego wpłaty salon nie potwierdzi w ciągu ${VOUCHER_ORDER_EXPIRY_HOURS} godzin, wygasa. Jeśli wpłata już została wysłana, salon ją zwróci w ciągu ${VOUCHER_WITHDRAWAL_DAYS} dni.`,
+    `Reklamację bonu (np. bon nie dotarł albo ma błąd) zgłoś salonowi, najlepiej e-mailem na adres salonu z danych sprzedawcy. Salon odpowie w ciągu ${VOUCHER_COMPLAINT_DAYS} dni.`,
+    "Jeśli salon nie uwzględni reklamacji, możesz skorzystać z pozasądowych sposobów rozwiązywania sporów, np. zwrócić się do miejskiego albo powiatowego rzecznika konsumentów albo do wojewódzkiego inspektoratu Inspekcji Handlowej.",
     "Adres e-mail wykorzystamy tylko do tego zamówienia. Nie trafi na żadną listę marketingową.",
   ];
 }

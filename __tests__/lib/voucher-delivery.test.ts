@@ -87,7 +87,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid/");
   h.readVoucherForDelivery.mockResolvedValue({ ok: true, data: DELIVERY });
-  h.recordVoucherCodeSent.mockResolvedValue(undefined);
+  h.recordVoucherCodeSent.mockResolvedValue({ recorded: true });
   h.allowEmailToRecipient.mockResolvedValue(true);
   h.sendEmail.mockResolvedValue({ success: true });
   obtainCode.mockResolvedValue({ ok: true, code: CODE });
@@ -197,7 +197,8 @@ describe("deliverVoucherPdf", () => {
     expect(Buffer.from(msg.attachments[0].content.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
     expect(msg.html + msg.text + msg.subject).not.toContain(CODE);
     expect(msg.html + msg.text).not.toContain("Sekretna dedykacja");
-    expect(h.recordVoucherCodeSent).toHaveBeenCalledWith(SALON, VOUCHER, STAFF);
+    // Zdarzenie dostaje wysłany kod do porównania ze skrótem w bazie (warunek Ethana, PR #742).
+    expect(h.recordVoucherCodeSent).toHaveBeenCalledWith(SALON, VOUCHER, STAFF, CODE);
     expect(logged()).not.toContain(CODE);
     expect(logged()).not.toContain(BUYER);
   });
@@ -252,6 +253,18 @@ describe("deliverVoucherPdf", () => {
     expect(JSON.stringify(h.logger.warn.mock.calls)).toContain(VOUCHER);
   });
 
+  it.each(["code_superseded", "invalid_state", "not_found"] as const)(
+    "e-mail wyszedł, ale kod już nie działa (%s) → sent: false, bez zdarzenia, powód w logu bez kodu",
+    async (reason) => {
+      h.recordVoucherCodeSent.mockResolvedValue({ recorded: false, reason });
+      expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason });
+      expect(h.sendEmail).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(h.logger.warn.mock.calls)).toContain(reason);
+      expect(logged()).not.toContain(CODE);
+      expect(logged()).not.toContain(BUYER);
+    }
+  );
+
   it("e-mail wyszedł, zapis zdarzenia padł → nadal sent: true, błąd w logu", async () => {
     h.recordVoucherCodeSent.mockRejectedValue(new Error("db"));
     expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: true });
@@ -272,6 +285,10 @@ describe("renderVoucherPdf: nietypowe znaki z formularza", () => {
   };
   const isPdf = (pdf: Uint8Array) => Buffer.from(pdf.subarray(0, 5)).toString("latin1") === "%PDF-";
 
+  it("rozmiar PDF z osadzonymi czcionkami: poniżej 2 MB (limit skrzynek i dostawcy)", () => {
+    expect(renderVoucherPdf({ ...PDF_INPUT, ...ODD_TEXT }).byteLength).toBeLessThan(2 * 1024 * 1024);
+  });
+
   it("z czcionką Noto Sans: nie rzuca i zwraca PDF", () => {
     expect(isPdf(renderVoucherPdf({ ...PDF_INPUT, ...ODD_TEXT }))).toBe(true);
     expect(isPdf(renderVoucherPdf({ ...PDF_INPUT, recipientName: LONG_WORD.slice(0, 60), dedication: LONG_WORD.slice(0, 300) }))).toBe(true);
@@ -286,6 +303,14 @@ describe("renderVoucherPdf: nietypowe znaki z formularza", () => {
       const pdf = fallback.renderVoucherPdf({ ...PDF_INPUT, ...ODD_TEXT });
       expect(isPdf(pdf)).toBe(true);
       expect(Buffer.from(pdf).toString("latin1")).not.toContain("NotoSans");
+      // Jedno ostrzeżenie na proces, bez treści błędu (ścieżki pliku).
+      fallback.renderVoucherPdf(PDF_INPUT);
+      const fontWarnings = h.logger.warn.mock.calls.filter(([m]) => String(m).includes("font"));
+      expect(fontWarnings).toHaveLength(1);
+      expect(JSON.stringify(fontWarnings)).not.toContain("nonexistent");
+      // Porażka nie jest zapamiętana: po powrocie plików ten sam moduł wraca do Noto Sans.
+      cwd.mockRestore();
+      expect(Buffer.from(fallback.renderVoucherPdf(PDF_INPUT)).toString("latin1")).toContain("NotoSans");
     } finally {
       cwd.mockRestore();
       vi.resetModules();

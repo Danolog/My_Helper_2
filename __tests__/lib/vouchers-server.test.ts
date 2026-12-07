@@ -66,6 +66,7 @@ import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import {
   correctVoucherVatKind,
   eventActorColumns,
+  expireVoucherOrder,
   extendValidityRefusal,
   extendVoucherValidity,
   insertWithFreshVoucherCode,
@@ -569,10 +570,27 @@ describe("reissueVoucherCode (atrapa transakcji)", () => {
 });
 
 describe("recordVoucherCodeSent i readVoucherForDelivery (atrapa transakcji)", () => {
-  it("ślad wysyłki: zdarzenie code_sent bez wartości", async () => {
-    h.state.results = [undefined];
-    await recordVoucherCodeSent(SALON, VOUCHER, STAFF);
-    expect(h.state.calls[0]).toMatchObject({ op: "insert", values: { kind: "code_sent", previousValue: null, newValue: null, salonId: SALON, voucherId: VOUCHER } });
+  const SENT = "ABCD-EFGH-JKLM-NPQR";
+
+  it("ślad wysyłki: bon aktywny z wysłanym kodem → zdarzenie code_sent bez wartości (bez kodu i skrótu)", async () => {
+    h.state.results = [[{ status: "active", codeHash: hashVoucherCode(SENT) }], undefined];
+    expect(await recordVoucherCodeSent(SALON, VOUCHER, STAFF, SENT)).toEqual({ recorded: true });
+    expect(ops()).toEqual(["select", "insert"]);
+    expect(eventValues()).toMatchObject({ kind: "code_sent", previousValue: null, newValue: null, salonId: SALON, voucherId: VOUCHER });
+    expect(JSON.stringify(eventValues())).not.toContain(SENT);
+    expect(JSON.stringify(eventValues())).not.toContain(hashVoucherCode(SENT));
+  });
+
+  it("ślad wysyłki: nowszy kod → code_superseded; bon nieaktywny → invalid_state; brak → not_found; bez zapisu", async () => {
+    h.state.results = [[{ status: "active", codeHash: hashVoucherCode("ZZZZ-ZZZZ-ZZZZ-ZZZZ") }]];
+    expect(await recordVoucherCodeSent(SALON, VOUCHER, STAFF, SENT)).toEqual({ recorded: false, reason: "code_superseded" });
+    for (const status of ["cancelled", "used", "expired", "pending_payment"]) {
+      h.state.results = [[{ status, codeHash: hashVoucherCode(SENT) }]];
+      expect(await recordVoucherCodeSent(SALON, VOUCHER, STAFF, SENT), status).toEqual({ recorded: false, reason: "invalid_state" });
+    }
+    h.state.results = [[]];
+    expect(await recordVoucherCodeSent(SALON, VOUCHER, STAFF, SENT)).toEqual({ recorded: false, reason: "not_found" });
+    expect(ops().filter((o) => o !== "select")).toEqual([]);
   });
 
   const voucherRow = {
@@ -621,5 +639,67 @@ describe("recordVoucherCodeSent i readVoucherForDelivery (atrapa transakcji)", (
     expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "invalid_state" });
     h.state.results = [[voucherRow], [{ ...salonRow, settingsJson: {} }]];
     expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "seller_data_missing" });
+  });
+});
+
+describe("expireVoucherOrder (atrapa transakcji)", () => {
+  const orderedAt = new Date("2026-12-01T10:00:00Z");
+  const pending = {
+    status: "pending_payment",
+    due: true,
+    title: "Bon 200 zł",
+    initialValueGr: 20000,
+    vatKind: "multi_purpose",
+    orderedAt,
+    buyerEmail: "kupujaca@example.invalid",
+  };
+
+  it("zamówienie oczekujące starsze niż 72 h: zdarzenie cancelled od systemu przed zmianą stanu, dane do e-maila", async () => {
+    h.state.results = [[pending], undefined, undefined, [{ name: " Salon Ala ", email: " salon@example.invalid ", phone: "" }]];
+    expect(await expireVoucherOrder(SALON, VOUCHER)).toEqual({
+      ok: true,
+      notice: {
+        title: "Bon 200 zł",
+        initialValueGr: 20000,
+        vatKind: "multi_purpose",
+        orderedAt,
+        buyerEmail: "kupujaca@example.invalid",
+        seller: { name: "Salon Ala", email: "salon@example.invalid", phone: null },
+      },
+    });
+    expect(ops()).toEqual(["select", "insert", "update", "select"]);
+    expect(h.state.calls[1]!.values).toMatchObject({
+      kind: "cancelled",
+      previousValue: "pending_payment",
+      newValue: "cancelled",
+      actorKind: "system",
+      actorUserId: null,
+      salonId: SALON,
+      voucherId: VOUCHER,
+    });
+    expect(h.state.calls[2]!.set).toEqual({ status: "cancelled" });
+  });
+
+  it("wpłata oznaczona albo bon anulowany w międzyczasie → invalid_state bez zapisu", async () => {
+    for (const status of ["active", "cancelled", "used", "expired"]) {
+      h.state.calls = [];
+      h.state.results = [[{ ...pending, status }]];
+      expect(await expireVoucherOrder(SALON, VOUCHER), status).toEqual({ ok: false, error: "invalid_state" });
+      expect(ops(), status).toEqual(["select"]);
+    }
+  });
+
+  it("zamówienie młodsze niż 72 h (zegar bazy) → invalid_state bez zapisu; brak bonu → not_found", async () => {
+    h.state.results = [[{ ...pending, due: false }]];
+    expect(await expireVoucherOrder(SALON, VOUCHER)).toEqual({ ok: false, error: "invalid_state" });
+    h.state.results = [[]];
+    expect(await expireVoucherOrder(SALON, VOUCHER)).toEqual({ ok: false, error: "not_found" });
+    expect(ops()).toEqual(["select", "select"]);
+  });
+
+  it("błąd bazy przy zapisie → wyjątek (transakcja się cofa)", async () => {
+    const boom = new Error("db");
+    h.state.results = [[pending], boom];
+    await expect(expireVoucherOrder(SALON, VOUCHER)).rejects.toBe(boom);
   });
 });

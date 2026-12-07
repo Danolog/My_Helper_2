@@ -110,7 +110,11 @@ export function VoucherOrdersPanel() {
     return () => controller.abort();
   }, [load]);
 
-  async function run(id: string, body: Action, success: string) {
+  /**
+   * `success` jako para: tekst po wysłaniu bonu i tekst tego, co się udało, gdy e-mail nie wyszedł
+   * (`null` = nic poza samą wysyłką). Komunikat nie mówi „bon wysłany”, gdy `emailSent` jest false.
+   */
+  async function run(id: string, body: Action, success: string | { sent: string; notSent: string | null }) {
     setBusyId(id);
     try {
       const res = await mutationFetch(`/api/vouchers/${id}`, {
@@ -123,8 +127,9 @@ export function VoucherOrdersPanel() {
         toast.error(errorText(json));
         return;
       }
-      if (json.data?.emailSent === false) toast.warning(`${success}. ${PDF_NOT_SENT_MESSAGE}`);
-      else toast.success(success);
+      if (typeof success === "string") toast.success(success);
+      else if (json.data?.emailSent === true) toast.success(success.sent);
+      else toast.warning(success.notSent ? `${success.notSent}. ${PDF_NOT_SENT_MESSAGE}` : PDF_NOT_SENT_MESSAGE);
       await load();
     } catch {
       toast.error("Brak połączenia. Spróbuj ponownie.");
@@ -169,7 +174,7 @@ export function VoucherOrdersPanel() {
           {v.status === "active" && v.pdfSent === true && <p className="text-muted-foreground">Bon wysłany e-mailem.</p>}
           <div className="flex flex-wrap items-end gap-2">
             {v.status === "pending_payment" && (
-              <Button size="sm" disabled={busy} onClick={() => run(v.id, { action: "mark_paid" }, "Wpłata oznaczona, bon wysłany")}>
+              <Button size="sm" disabled={busy} onClick={() => run(v.id, { action: "mark_paid" }, { sent: "Wpłata oznaczona, bon wysłany", notSent: "Wpłata oznaczona" })}>
                 Wpłata otrzymana
               </Button>
             )}
@@ -180,7 +185,7 @@ export function VoucherOrdersPanel() {
                 disabled={busy}
                 onClick={() => {
                   if (window.confirm("Wysłać bon ponownie? Bon dostanie nowy kod, a poprzedni przestanie działać.")) {
-                    void run(v.id, { action: "resend" }, "Bon wysłany ponownie");
+                    void run(v.id, { action: "resend" }, { sent: "Bon wysłany ponownie", notSent: null });
                   }
                 }}
               >

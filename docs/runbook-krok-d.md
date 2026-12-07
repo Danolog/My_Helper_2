@@ -1006,7 +1006,7 @@ nigdy nie wznawia. Kolejność obowiązkowa:
 (bez ścieżki i bez taga rewizji). Inny host skrypt odrzuca przed pierwszym
 wywołaniem gcloud (#143 pkt 1).
 
-Kolejność w bloku: 1. utworzenie/aktualizacja — wszystkie 6 zadań `PAUSED`;
+Kolejność w bloku: 1. utworzenie/aktualizacja — wszystkie zadania z tabeli `PAUSED`;
 2. `--check`: dryf ENABLED→PAUSED oczekiwany, innego dryfu brak; 3. `--resume`
 dopiero po decyzji właściciela — jawne nazwy (W-3), tu wyłącznie zadania
 porządkowe; 4. `--check`: dryf zostaje tylko dla `mh-sms-reminders` (w tabeli
@@ -1046,7 +1046,13 @@ właścicielowi. `scheduler.sh` nie ma trybu samej pauzy; przebieg domyślny
 też wstrzymuje wszystkie zadania, ale przy tym czyta sekret i aktualizuje
 nagłówki.
 
-Zadań jest 8 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
+**Osobny krok: `mh-voucher-orders-expiry` (bony B2), przed otwarciem sprzedaży
+bonów.** Wykonuje Darek lokalnie, tak jak pozostałe zadania z tej sekcji
+(`deploy-cloud-run.yml` zadań harmonogramu nie tworzy). Polecenia, kolejność
+i warunek przed ustawieniem `BLIK_PRIVACY_POLICY_HREF`:
+`docs/runbook-bony-podarunkowe.md`, sekcja „Zadanie harmonogramu”.
+
+Zadań jest 9 (tabela `JOBS` w `scheduler.sh`). `--resume` bez nazw, z nazwą
 spoza tabeli albo z zadaniem oznaczonym w tabeli jako `PAUSED` → błąd przed
 pierwszym wywołaniem gcloud.
 

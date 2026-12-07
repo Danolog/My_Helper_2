@@ -169,8 +169,11 @@ const nameOf = (c: string[]) => {
   return p[2] === "create" || p[2] === "update" ? p[4] : p[3];
 };
 
-describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
-  it("tabela: 8 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
+// Pełne cykle (przebieg domyślny + --resume + --check) wołają atrapę gcloud kilka razy na każde
+// zadanie tabeli, więc czas rośnie z liczbą zadań; 5 s z CI (vitest.config.ts) przestało
+// wystarczać przy 9 zadaniach (bony B2).
+describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
+  it("tabela: 9 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
     expect(TABLE.map((j) => j.name).sort()).toEqual(
       [
         "mh-cleanup-expired-auth",
@@ -181,8 +184,16 @@ describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
         "mh-sms-balance",
         "mh-sms-deletions",
         "mh-sms-reminders",
+        "mh-voucher-orders-expiry",
       ],
     );
+    // Wygasanie zamówień bonów bez wpłaty po 72 h: co godzinę, wznawialne (PR bony B2).
+    expect(TABLE.find((j) => j.name === "mh-voucher-orders-expiry")).toEqual({
+      name: "mh-voucher-orders-expiry",
+      path: "/api/cron/voucher-orders-expiry",
+      schedule: "47 * * * *",
+      state: "ENABLED",
+    });
     // Kontrola salda JustSend co godzinę: PAUSED do świadomego włączenia (--resume go odrzuca).
     expect(TABLE.find((j) => j.name === "mh-sms-balance")).toEqual({
       name: "mh-sms-balance",

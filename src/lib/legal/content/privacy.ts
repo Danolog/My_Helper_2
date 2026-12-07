@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const PRIVACY_CONTENT = `Wersja: 06.12.2026 · obowiązuje od: 06.12.2026
+export const PRIVACY_CONTENT = `Wersja: 07.12.2026 · obowiązuje od: 07.12.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -26,6 +26,7 @@ Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 
 - listy oczekujących,
 - zgód marketingowych zapisanych przez salon,
 - opinii o wizytach i odpowiedzi salonu,
+- zamówień bonów podarunkowych (dane osoby kupującej i osoby obdarowanej),
 - danych pracowników wpisanych przez salon.
 
 W sprawie tych danych (dostęp, poprawienie, usunięcie) najlepiej napisz do salonu. Jeśli napiszesz do nas, przekażemy prośbę salonowi bez zbędnej zwłoki.
@@ -67,6 +68,14 @@ Rezerwacja gościa bez konta **nie zakłada kartoteki klienta.** Dane gościa s�
 
 Bez imienia i numeru telefonu gość nie zarezerwuje wizyty. Na ten numer idzie potwierdzenie. Dane wpłaty zadatku będą tam trafiać dopiero po włączeniu zadatków (obecnie niedostępne).
 
+### Bon podarunkowy (odpowiada salon)
+Bon sprzedaje salon i to salon odpowiada za dane z zamówienia. Link do informacji salonu o przetwarzaniu danych jest w formularzu zamówienia i w e-mailu z potwierdzeniem. Przy bonie zapisujemy:
+- imię i nazwisko oraz adres e-mail osoby kupującej;
+- zamówiony bon (nazwa, wartość), czas zamówienia, stan wpłaty, datę ważności i historię zmian bonu. Kodu bonu nie przechowujemy, zapisujemy tylko jego skrót;
+- imię osoby obdarowanej i dedykację, jeśli kupujący je poda. Trafiają tylko na bon w PDF.
+
+Na adres e-mail kupującego wysyłamy potwierdzenie zamówienia z danymi do wpłaty, bon w PDF po potwierdzeniu wpłaty przez salon albo informację o wygaśnięciu zamówienia, gdy salon nie potwierdzi wpłaty w ciągu 72 godzin. Bez imienia i nazwiska oraz adresu e-mail nie złożysz zamówienia.
+
 ### Kartoteka klienta (odpowiada salon)
 - dane kontaktowe, notatki, preferencje, data urodzin, ulubiony pracownik, ustawienia zadatku;
 - **informacje o zdrowiu (np. alergie).** Salon może je zapisać tylko za Twoją wyraźną zgodą. Kartoteka ma pole na tę zgodę. Informacji o zdrowiu i notatek nie zapisujemy w szkicach formularzy w przeglądarce (pkt 8);
@@ -91,6 +100,7 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 
 ### Dane techniczne (odpowiada MyHelper)
 - adres IP osoby, która sprawdza wolne terminy albo rezerwuje wizytę, a po włączeniu zadatków (obecnie niedostępne) także numer telefonu gościa (porównywany po ostatnich 9 cyfrach). Służą jako klucze liczników, które chronią salony przed nadużyciami;
+- adres e-mail, na który wysyłamy wiadomość o bonie podarunkowym: do licznika, który ogranicza liczbę takich wiadomości na jeden adres, trafia tylko jego skrót kryptograficzny (HMAC), nie sam adres;
 - logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce;
 - przebieg zakładania salonu: które kroki kreatora właściciel ukończył albo pominął, czy skopiował lub udostępnił link do rezerwacji, kiedy salon dostał pierwszą rezerwację online. Zapisujemy to przy salonie, bez e-maila, imienia, telefonu, adresu IP i treści wpisanej w formularze.
 
@@ -106,7 +116,7 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Pomiar przebiegu zakładania salonu, żeby ulepszać kreator | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ulepszanie usługi) | MyHelper |
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
 | Pokazanie numeru BLIK właściciela osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
-| Ochrona przed nadużyciami (limity żądań i prób logowania, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
+| Ochrona przed nadużyciami (limity żądań, prób logowania i e-maili o bonach na jeden adres, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
 | Rezerwacja wizyty, SMS z potwierdzeniem (z danymi wpłaty dopiero po włączeniu zadatków) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa o usługę salonu) | salon |
@@ -114,6 +124,7 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Informacje o zdrowiu w kartotece | art. 9 ust. 2 lit. a (wyraźna zgoda klienta odebrana przez salon) | salon |
 | Lista oczekujących | art. 6 ust. 1 lit. b, na prośbę klienta | salon |
 | Opinie i ich moderacja | określa salon | salon |
+| Zamówienie bonu podarunkowego i e-maile do kupującego (potwierdzenie, bon w PDF, wygaśnięcie zamówienia) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa sprzedaży bonu) | salon |
 
 **Decyzje automatyczne.** Nie podejmujemy wobec Ciebie decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, które wywołują skutki prawne albo podobnie istotnie na Ciebie wpływają (art. 22 RODO). Aplikacja stosuje proste limity bezpieczeństwa: ogranicza liczbę żądań i prób logowania w krótkim czasie. Po włączeniu zadatków (obecnie niedostępne) dojdzie limit rezerwacji z zadatkiem. Aplikacja będzie wtedy ograniczać liczbę niewpłaconych rezerwacji z zadatkiem z jednego numeru telefonu albo konta w salonie w ciągu doby oraz łączną liczbę takich rezerwacji w salonie w ciągu doby. Po przekroczeniu limitu nowej rezerwacji z zadatkiem nie będzie się dało złożyć do końca doby. Będzie można wtedy skontaktować się z salonem bezpośrednio.
 
@@ -129,8 +140,8 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył |
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy i treść SMS-a | wysyłka SMS-ów |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
-| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości | e-maile z aplikacji, np. potwierdzenie adresu e-mail i reset hasła |
-| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy, użyty jako klucz licznika | ochrona przed nadużyciami |
+| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości, a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła i bony podarunkowe |
+| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK właściciela salonu** | wpłata zadatku |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
 | Każdy odwiedzający listę salonów | — | dane kontaktowe salonu, zdjęcia z galerii salonu, zaakceptowane opinie z imieniem i pierwszą literą nazwiska autora | wybór salonu |
@@ -161,6 +172,7 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Zgoda na e-maile od MyHelper:** do wycofania. Po wycofaniu zgody albo usunięciu konta zapis zgody przechowujemy jako dowód 3 lata od końca roku, w którym zgodę wycofano.
 - **Źródło rejestracji salonu:** razem z salonem; usuwamy je, gdy usuwamy salon.
 - **Przebieg zakładania salonu:** 24 miesiące od zapisu, a wcześniej, gdy usuwamy salon.
+- **Licznik wiadomości o bonach na jeden adres e-mail (skrót adresu):** najdłużej 24 godziny, potem znika automatycznie.
 - **Logi serwera:** 30 dni, potem usuwa je automatycznie Google Cloud.
 - **Kopie zapasowe bazy:** kopie automatyczne powstają codziennie i są przechowywane 7 dni, z możliwością odtworzenia stanu z dowolnej chwili w tym okresie. Kopie wykonywane przed zmianami w systemie przechowujemy najdłużej 30 dni. Dane usunięte z aplikacji znikają ze wszystkich kopii zapasowych najpóźniej po 30 dniach.
 - **Dane salonu po zakończeniu umowy:** salon może zażądać kopii swoich danych przez 30 dni od zakończenia umowy. Potem usuwamy je w ciągu 30 dni.
@@ -192,7 +204,7 @@ Jak to załatwić:
 - Pozostałe sprawy (usunięcie konta, kopia danych, poprawienie imienia, e-maila albo telefonu w koncie) załatwiamy na prośbę wysłaną na **kontakt@nordsignal.cc**. Aplikacja nie ma dziś przycisku usunięcia konta ani eksportu danych, więc prośby wykonujemy ręcznie, **w ciągu miesiąca** od otrzymania. Przy dużej liczbie albo złożoności żądań termin może się wydłużyć o kolejne dwa miesiące. Wtedy poinformujemy Cię o tym w ciągu pierwszego miesiąca.
 - Możemy poprosić o potwierdzenie tożsamości, np. wiadomością z adresu e-mail przypisanego do konta.
 
-W sprawie danych, które prowadzi salon (wizyty, kartoteka, lista oczekujących, opinie), napisz do salonu (pkt 1b). Jeśli napiszesz do nas, przekażemy prośbę salonowi.
+W sprawie danych, które prowadzi salon (wizyty, kartoteka, lista oczekujących, opinie, bony podarunkowe), napisz do salonu (pkt 1b). Jeśli napiszesz do nas, przekażemy prośbę salonowi.
 
 ## 8. Pliki cookie i pamięć przeglądarki
 

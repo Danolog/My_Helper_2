@@ -21,6 +21,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { jsPDF } from "jspdf";
 import qrcode from "qrcode-generator";
+import { logger } from "@/lib/logger";
 import { formatGr } from "./money";
 import { voucherSellerSentence, voucherValueNote } from "./sale-texts";
 import type { VoucherKind, VoucherVatKind } from "./constants";
@@ -120,9 +121,14 @@ const POLISH_TO_ASCII: Record<string, string> = {
   Ą: "A", Ć: "C", Ę: "E", Ł: "L", Ń: "N", Ó: "O", Ś: "S", Ź: "Z", Ż: "Z",
 };
 
-let fontCache: Array<{ style: string; fileName: string; base64: string }> | null | undefined;
+let fontCache: Array<{ style: string; fileName: string; base64: string }> | undefined;
+let fontFallbackLogged = false;
 
-/** Pliki czcionki z `public/fonts` (raz na proces); null = brak plików, awaryjna Helvetica. */
+/**
+ * Pliki czcionki z `public/fonts`; null = brak plików, awaryjna Helvetica. Zapamiętujemy tylko
+ * udany odczyt: chwilowy błąd nie daje bonów bez polskich liter aż do restartu procesu. Pierwszy
+ * brak idzie do logu jednym ostrzeżeniem, bez treści błędu (zalecenie Leo i Ethana, PR #742).
+ */
 function loadFonts(): Array<{ style: string; fileName: string; base64: string }> | null {
   if (fontCache !== undefined) return fontCache;
   try {
@@ -130,10 +136,14 @@ function loadFonts(): Array<{ style: string; fileName: string; base64: string }>
       ...f,
       base64: readFileSync(path.join(process.cwd(), "public", "fonts", f.fileName)).toString("base64"),
     }));
+    return fontCache;
   } catch {
-    fontCache = null;
+    if (!fontFallbackLogged) {
+      fontFallbackLogged = true;
+      logger.warn("[Vouchers] PDF font files unavailable, using Helvetica fallback");
+    }
+    return null;
   }
-  return fontCache;
 }
 
 /** Macierz kodu QR ze strefą ciszy (`true` = ciemny moduł), treść = dokładnie `text`. */

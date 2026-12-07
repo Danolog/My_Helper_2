@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 06.12.2026 · obowiązuje od: 06.12.2026
+export const DPA_CONTENT = `Wersja: 07.12.2026 · obowiązuje od: 07.12.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -18,7 +18,7 @@ export const DPA_CONTENT = `Wersja: 06.12.2026 · obowiązuje od: 06.12.2026
 
 ## § 2. Przedmiot, charakter i cel przetwarzania
 
-1. Salon powierza MyHelper przetwarzanie danych osobowych w zakresie potrzebnym do świadczenia usługi opisanej w Regulaminie (pkt 3): kalendarz i rezerwacja wizyt, kartoteka klientów, powiadomienia SMS i e-mail, zadatki BLIK (obecnie niedostępne, Regulamin, pkt 8.2), lista oczekujących, opinie, pracownicy i moduły dodatkowe włączone przez Salon.
+1. Salon powierza MyHelper przetwarzanie danych osobowych w zakresie potrzebnym do świadczenia usługi opisanej w Regulaminie (pkt 3): kalendarz i rezerwacja wizyt, kartoteka klientów, powiadomienia SMS i e-mail, zadatki BLIK (obecnie niedostępne, Regulamin, pkt 8.2), lista oczekujących, opinie, bony podarunkowe sprzedawane przez Salon, pracownicy i moduły dodatkowe włączone przez Salon.
 2. Charakter przetwarzania: zbieranie przez formularze Aplikacji, przechowywanie, porządkowanie, wyświetlanie uprawnionym osobom Salonu, wysyłka powiadomień, usuwanie danych.
 3. MyHelper nie przetwarza powierzonych danych do własnych celów, nie sprzedaje ich i nie łączy z danymi innych salonów.
 4. Funkcje AI przekazują podprocesorowi Google Cloud (usługa Vertex AI) dane wskazane dla każdej funkcji w wykazie podprocesorów, wyłącznie w celu wykonania funkcji wywołanej przez personel Salonu. Dane są przetwarzane w Unii Europejskiej i nie służą do trenowania modeli. Google może przechowywać zapytania do 90 dni w Unii Europejskiej w celu wykrywania nadużyć usługi, z możliwością przeglądu przez upoważnionych pracowników Google. Podsumowanie wizyty działa tylko wtedy, gdy właściciel Salonu włączy je w ustawieniach (§ 4 ust. 5–7).
@@ -32,6 +32,8 @@ export const DPA_CONTENT = `Wersja: 06.12.2026 · obowiązuje od: 06.12.2026
 | Klienci Salonu: **informacje o zdrowiu** (dane szczególnej kategorii, art. 9 RODO) | alergie i inne informacje o zdrowiu wpisane do kartoteki, wraz z polem zgody klienta (§ 4); jeśli Salon włączył podsumowanie wizyty, także informacje o zdrowiu, które mimo § 11 ust. 2 znalazły się w notatkach przekazywanych do tej funkcji (§ 4 ust. 5) |
 | Goście rezerwujący bez konta | imię i nazwisko, telefon, opcjonalnie e-mail, uwagi do wizyty; zapisane przy wizycie, bez kartoteki |
 | Osoby rezerwujące (z kontem i bez) | termin, usługa, pracownik, status wizyty, kwota zadatku i informacja o wpłacie, treść i status wysłanych SMS-ów i e-maili |
+| Kupujący bony podarunkowe Salonu (zamówienie online albo w Salonie) | imię i nazwisko, adres e-mail, zamówiony bon (nazwa, wartość, rodzaj pod VAT), czas zamówienia, stan zamówienia i wpłaty, data ważności, historia zmian bonu (bez kodu bonu, przechowywanego tylko jako skrót), treść i status wysłanych e-maili, w tym e-maila z bonem w PDF |
+| Osoby obdarowane bonem | imię i dedykacja wpisane przez kupującego; trafiają na bon w PDF wysyłany kupującemu e-mailem |
 | Osoby na liście oczekujących | dane z kartoteki założonej automatycznie przy zapisie (imię i nazwisko, e-mail, telefon z konta klienta), preferowane terminy |
 | Autorzy opinii | ocena, komentarz, powiązanie z wizytą, pracownikiem i Salonem, odpowiedź Salonu |
 | Pracownicy Salonu | dane wpisane przez Salon: imię i nazwisko, kontakt, grafik, usługi, tymczasowe uprawnienia, liczba wizyt i przychód z wizyt |
@@ -68,7 +70,8 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
    3. **historia powiadomień SMS:** 12 miesięcy od wysłania SMS-a, po tym czasie MyHelper ją usuwa;
    4. **kartoteka klienta:** do usunięcia przez Salon, najpóźniej do końca umowy (§ 12);
    5. **wpis na liście oczekujących:** do usunięcia przez klienta albo Salon, razem z kartoteką albo z kontem Salonu;
-   6. **opinie i odpowiedzi:** do usunięcia przez Salon, najpóźniej do końca umowy.
+   6. **opinie i odpowiedzi:** do usunięcia przez Salon, najpóźniej do końca umowy;
+   7. **dane kupującego i osoby obdarowanej przy bonie podarunkowym:** 5 lat od końca roku kalendarzowego, w którym bon wygasł, został wykorzystany albo anulowany (także zamówienie anulowane po 72 godzinach bez wpłaty); po tym czasie MyHelper anonimizuje imiona, adres e-mail i dedykację, a zostają kwota, saldo i daty bonu.
 3. **Usunięcie klienta.** Gdy Salon usuwa klienta z kartoteki, MyHelper w tej samej operacji usuwa jego dane kontaktowe i wolny tekst powiązany z nim poza kartoteką: uwagi i dane kontaktowe w jego wizytach, treść powiadomień, komentarze opinii, notatki z zabiegów, a także powiązanie wizyt z kontem klienta w portalu. Zostają wyłącznie: data i godzina wizyty, usługa, wariant, pracownik, status, kwoty (cena, rabat, zadatek i jego status) i ocena w opinii, najdłużej przez okres z ust. 2 pkt 1. Operacja nie obejmuje rezerwacji gościa bez konta, które nie są połączone z kartoteką, bo dopasowanie po telefonie albo e-mailu groziłoby usunięciem danych innej osoby. Takie rezerwacje Salon wskazuje poleceniem z ust. 1.
 4. Gdy klient ma przyszłe wizyty albo wpłacony i niezwrócony zadatek, Aplikacja nie pozwala go usunąć, dopóki Salon nie odwoła wizyt albo nie rozliczy zadatku.
 5. MyHelper niezwłocznie informuje Salon, jeśli jego zdaniem polecenie narusza RODO albo inne przepisy o ochronie danych (art. 28 ust. 3 zd. 2 RODO), i może wstrzymać jego wykonanie do wyjaśnienia.
@@ -131,7 +134,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 
 ---
 
-## Załącznik A. Podprocesorzy (stan na 06.12.2026)
+## Załącznik A. Podprocesorzy (stan na 07.12.2026)
 
 Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wymienia też Upstash, Inc., który przetwarza wyłącznie dane techniczne ochrony przed nadużyciami w imieniu MyHelper jako administratora (§ 3), a nie dane powierzone przez Salon.
 
@@ -141,7 +144,7 @@ Ci sami podprocesorzy są na stronie [/podprocesorzy](/podprocesorzy). Strona wy
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane wskazane dla każdej funkcji AI na stronie [/podprocesorzy](/podprocesorzy) | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy Salon je włączył (§ 4 ust. 5) | brak transferu |
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy, treść SMS-a | wysyłka SMS (potwierdzenia, przypomnienia, zmiany i odwołania wizyt, lista oczekujących, a po włączeniu zadatków (obecnie niedostępne) także kwota i tytuł wpłaty) | brak transferu (transfer poza EOG tylko na pisemne polecenie MyHelper, którego nie wydano) |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy, treść SMS-a | zapasowa wysyłka tych samych SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona | brak transferu |
-| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości | e-maile z Aplikacji | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
+| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat, treść wiadomości, a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z Aplikacji | EU-U.S. DPF (decyzja (UE) 2023/1795); odbiorca jest na oficjalnej liście (§ 8 ust. 3) |
 
 Płatności kartą są wyłączone, więc ich dostawca nie przetwarza powierzonych danych. Ich włączenie wymaga zmiany listy w trybie § 7.
 
