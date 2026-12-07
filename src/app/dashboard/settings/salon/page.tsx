@@ -317,7 +317,11 @@ export default function SalonSettingsPage() {
                 placeholder="np. Szczecin"
                 autoComplete="address-level2"
                 maxLength={SALON_CITY_MAX_LENGTH}
+                aria-describedby="salon-city-help"
               />
+              <p id="salon-city-help" className="mt-1 text-sm text-muted-foreground">
+                Widoczne na wizytówce salonu.
+              </p>
             </div>
             <div>
               <Label htmlFor="salon-district">Dzielnica (opcjonalnie)</Label>
@@ -328,7 +332,11 @@ export default function SalonSettingsPage() {
                 placeholder="np. Pogodno"
                 autoComplete="address-level3"
                 maxLength={SALON_DISTRICT_MAX_LENGTH}
+                aria-describedby="salon-district-help"
               />
+              <p id="salon-district-help" className="mt-1 text-sm text-muted-foreground">
+                Widoczne na wizytówce salonu.
+              </p>
             </div>
           </div>
 
