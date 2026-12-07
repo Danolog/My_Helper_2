@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
+import { reminderWindow } from "@/lib/reminder-windows";
 // #193 P5a-2: trasa systemowa (requireCronSecret, cross-salon) — wyjścia z rejestru system/
 import { smsReminderSalonBlock, splitSalonsForReminders } from "@/lib/server/salon-delivery-gate";
 import {
@@ -34,7 +35,7 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * POST /api/cron/sms-reminders
  *
  * Triggered periodically (e.g., every 5 minutes by a cron job or Vercel cron).
- * Finds appointments starting within 30-90 minutes from now that:
+ * Finds appointments starting within 30-60 minutes from now that:
  *   - Have a linked client with a phone number
  *   - Are in 'scheduled' or 'confirmed' status (not cancelled/completed)
  *   - Haven't had a 1h reminder sent yet (reminder1hSentAt is null)
@@ -54,8 +55,10 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * wysyłane (`error: "not_attempted"`), odpowiedź ma `aborted: true`.
  * Inaczej zawieszony dostawca zjadałby czas funkcji po 10 s na wiadomość.
  *
- * Uses a 30-90 minute window to account for cron execution intervals.
- * A cron running every 5-10 minutes ensures no appointment is missed.
+ * Uses a 30-60 minute window (`reminderWindow("sms1h")`): the upper bound is
+ * the reminder time itself, so with a cron every 5 minutes the SMS goes out
+ * 55-60 minutes before the appointment. Appointments booked 30-60 minutes
+ * ahead get the reminder on the next run.
  *
  * Bez SMS_PROVIDER_ENABLED="1" (wysyłka przez dostawcę wyłączona, decyzja
  * 30.11) odpowiada 200 z `providerDisabled: true` zaraz po sprawdzeniu sekretu,
@@ -104,11 +107,8 @@ export async function POST(request: Request) {
     }
 
     const now = new Date();
-    // Window: appointments starting between 30 minutes and 90 minutes from now
-    // This gives a 60-minute window to catch appointments, ensuring nothing is missed
-    // even if cron runs are slightly delayed
-    const windowStart = new Date(now.getTime() + 30 * 60 * 1000); // 30 min from now
-    const windowEnd = new Date(now.getTime() + 90 * 60 * 1000);   // 90 min from now
+    // Window: appointments starting between 30 and 60 minutes from now
+    const { from: windowStart, to: windowEnd } = reminderWindow("sms1h", now);
 
     logger.info("SMS reminders cron started", {
       timestamp: now.toISOString(),
@@ -304,8 +304,7 @@ export async function GET(request: Request) {
     if (cronError) return cronError;
 
     const now = new Date();
-    const windowStart = new Date(now.getTime() + 30 * 60 * 1000);
-    const windowEnd = new Date(now.getTime() + 90 * 60 * 1000);
+    const { from: windowStart, to: windowEnd } = reminderWindow("sms1h", now);
 
     // Count appointments pending reminders
     const pendingReminders = await getPendingCronReminders("sms1h", { from: windowStart, to: windowEnd });

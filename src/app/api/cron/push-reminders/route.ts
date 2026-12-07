@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { sendAppointmentReminderPush } from "@/lib/push";
+import { reminderWindow } from "@/lib/reminder-windows";
 import { pushSalonBlock, splitSalonsForReminders } from "@/lib/server/salon-delivery-gate";
 // #193 P5a-2: trasa systemowa (requireCronSecret, cross-salon) — wyjścia z rejestru system/
 import {
@@ -30,7 +31,7 @@ type PushReminderErrorCode =
  * POST /api/cron/push-reminders
  *
  * Triggered periodically (e.g., every 5 minutes by a cron job).
- * Finds appointments starting within 30-90 minutes from now that:
+ * Finds appointments starting within 30-60 minutes from now that:
  *   - Have a linked client with a user account (bookedByUserId)
  *   - The user has push subscriptions registered
  *   - Are in 'scheduled' or 'confirmed' status (not cancelled/completed)
@@ -38,6 +39,11 @@ type PushReminderErrorCode =
  *
  * Sends a push notification to each matching client and marks the appointment
  * with reminderPush1hSentAt to prevent duplicate sends.
+ *
+ * Uses a 30-60 minute window (`reminderWindow("push1h")`): the upper bound is
+ * the reminder time itself, so with a cron every 5 minutes the push goes out
+ * 55-60 minutes before the appointment. Appointments booked 30-60 minutes
+ * ahead get the reminder on the next run.
  */
 export async function POST(request: Request) {
   try {
@@ -45,9 +51,8 @@ export async function POST(request: Request) {
     if (cronError) return cronError;
 
     const now = new Date();
-    // Window: appointments starting between 30 minutes and 90 minutes from now
-    const windowStart = new Date(now.getTime() + 30 * 60 * 1000); // 30 min
-    const windowEnd = new Date(now.getTime() + 90 * 60 * 1000); // 90 min
+    // Window: appointments starting between 30 and 60 minutes from now
+    const { from: windowStart, to: windowEnd } = reminderWindow("push1h", now);
 
     logger.info("Push reminders cron started", {
       timestamp: now.toISOString(),
@@ -233,8 +238,7 @@ export async function GET(request: Request) {
     if (cronError) return cronError;
 
     const now = new Date();
-    const windowStart = new Date(now.getTime() + 30 * 60 * 1000);
-    const windowEnd = new Date(now.getTime() + 90 * 60 * 1000);
+    const { from: windowStart, to: windowEnd } = reminderWindow("push1h", now);
 
     const pendingReminders = await getPendingCronReminders("push1h", { from: windowStart, to: windowEnd });
 
