@@ -6,14 +6,16 @@
 -- Ze schematu (src/lib/schema.ts, snapshot 0036):
 --   visit_photos — jeden wiersz = jedno zdjęcie pracy:
 --     salon_id — FK → salons ON DELETE cascade,
---     appointment_id, client_id — FK ON DELETE NO ACTION: usunięcie wizyty albo karty, która ma
+--     appointment_id, client_id — co najmniej jedno wymagane (visit_photos_subject_present: zdjęcie
+--          zawsze wskazuje osobę, której dotyczy; rola aplikacji nie ma UPDATE tych kolumn, więc
+--          CHECK przy wstawieniu obowiązuje przez całe życie wiersza); FK ON DELETE NO ACTION: usunięcie wizyty albo karty, która ma
 --          zdjęcie, kończy się błędem 23503, dopóki aplikacja nie usunie zdjęć (obiekt i wiersz).
 --          Pominięta ścieżka usuwania daje błąd zamiast wizerunku bez wskazania osoby. NO ACTION,
 --          a nie RESTRICT: sprawdzenie na końcu polecenia, więc DELETE salonu z kaskadą na karty,
 --          wizyty i zdjęcia przechodzi w jednym poleceniu,
 --     employee_id, service_id — FK ON DELETE SET NULL (kontekst, nie osoba na zdjęciu);
 --          aplikacja sprawdza, że wszystkie powiązania należą do salonu zdjęcia
---          (src/lib/visit-photos/repository.ts),
+--          (src/lib/visit-photos/repository.ts, dochodzi w A2b),
 --     object_name — `<salon_id>/<uuid>.<jpg|png|webp>`, CHECK formatu i prefiksu własnego salonu
 --          (visit_photos_object_name_format), unikalna; bez danych osobowych i nazwy pliku od klienta,
 --     content_hash — SHA-256 (hex) bajtów zapisanych po usunięciu metadanych (EXIF, GPS); zgoda
@@ -28,7 +30,7 @@
 --   gallery_photos.visit_photo_id — złożony FK (visit_photo_id, salon_id) → visit_photos(id, salon_id)
 --     ON DELETE cascade (zdjęcie wizyty innego salonu → 23503; usunięcie zdjęcia wizyty usuwa wpis
 --     galerii), indeks unikalny (jedno zdjęcie wizyty = najwyżej jeden wpis galerii). Galeria
---     publiczna pomija wpisy z powiązaniem, dopóki zgoda na galerię ich nie odsłoni.
+--     publiczna pomija wpisy z powiązaniem (A2b), dopóki zgoda na galerię ich nie odsłoni.
 --
 -- Dopisane ręcznie:
 -- 1. SET LOCAL lock_timeout (jak każda migracja od 0015): ADD COLUMN i FK biorą blokady na
@@ -83,7 +85,8 @@ CREATE TABLE "visit_photos" (
 	CONSTRAINT "visit_photos_ready_confirmed" CHECK ("visit_photos"."status" IN ('czeka_na_zgode', 'wycofany', 'wygasly') OR ("visit_photos"."adult_confirmed_at" IS NOT NULL AND "visit_photos"."health_confirmed_at" IS NOT NULL)),
 	CONSTRAINT "visit_photos_caption_source_valid" CHECK ("visit_photos"."caption_source" IS NULL OR "visit_photos"."caption_source" IN ('szablon', 'ai')),
 	CONSTRAINT "visit_photos_caption_pair" CHECK (("visit_photos"."caption" IS NULL) = ("visit_photos"."caption_source" IS NULL) AND ("visit_photos"."caption" IS NULL OR length("visit_photos"."caption") BETWEEN 1 AND 2200)),
-	CONSTRAINT "visit_photos_shared_status" CHECK ("visit_photos"."status" <> 'udostepniony' OR "visit_photos"."shared_at" IS NOT NULL)
+	CONSTRAINT "visit_photos_shared_status" CHECK ("visit_photos"."status" <> 'udostepniony' OR "visit_photos"."shared_at" IS NOT NULL),
+	CONSTRAINT "visit_photos_subject_present" CHECK ("visit_photos"."appointment_id" IS NOT NULL OR "visit_photos"."client_id" IS NOT NULL)
 );
 --> statement-breakpoint
 ALTER TABLE "gallery_photos" ADD COLUMN "visit_photo_id" uuid;--> statement-breakpoint
@@ -120,7 +123,7 @@ GRANT UPDATE (status, caption, caption_source, shared_at, adult_confirmed_by, ad
 --> statement-breakpoint
 COMMENT ON TABLE visit_photos IS 'Zdjęcia pracy z wizyt salonu : nazwa obiektu w prywatnym zasobniku (bez adresu), skrót SHA-256 bajtów po usunięciu metadanych, powiązanie z wizytą i kartą (NO ACTION: najpierw usunięcie zdjęcia) oraz z pracownikiem i usługą (SET NULL), deklaracje personelu (konto bez FK i czas), stan, podpis. Wizerunek klientki: przed zgodą widzi go wyłącznie personel salonu przez trasę serwera. Rola aplikacji: SELECT, INSERT, DELETE i UPDATE tylko kolumn stanu. Retencja: oryginał do 30 dni (cykl życia zasobnika), odmowa, wycofanie zgody, usunięcie wizyty albo karty usuwa wiersz i obiekt od razu; razem z salonem (ON DELETE CASCADE + procedura usuwania salonu).';
 --> statement-breakpoint
-COMMENT ON COLUMN gallery_photos.visit_photo_id IS 'Zdjęcie wizyty, z którego powstał wpis (0036); złożony FK z salon_id, ON DELETE CASCADE. Wpis z powiązaniem nie jest pokazywany w galerii publicznej bez zgody na galerię.';
+COMMENT ON COLUMN gallery_photos.visit_photo_id IS 'Zdjęcie wizyty, z którego powstał wpis (0036); złożony FK z salon_id, ON DELETE CASCADE. Wpis z powiązaniem nie jest pokazywany w galerii publicznej bez zgody na galerię (A2b).';
 --> statement-breakpoint
 -- Kontrola w tej samej transakcji: RLS i polityka są, rola aplikacji ma SELECT, INSERT, DELETE
 -- i UPDATE tylko kolumn stanu; bez UPDATE całej tabeli, bez UPDATE pozostałych kolumn, bez

@@ -844,6 +844,8 @@ export const visitPhotos = pgTable(
       sql`(${table.caption} IS NULL) = (${table.captionSource} IS NULL) AND (${table.caption} IS NULL OR length(${table.caption}) BETWEEN 1 AND ${sql.raw(String(VISIT_PHOTO_CAPTION_MAX))})`
     ),
     check("visit_photos_shared_status", sql`${table.status} <> 'udostepniony' OR ${table.sharedAt} IS NOT NULL`),
+    // Zdjęcie zawsze wskazuje osobę: wizytę albo kartę (rola aplikacji nie ma UPDATE tych kolumn).
+    check("visit_photos_subject_present", sql`${table.appointmentId} IS NOT NULL OR ${table.clientId} IS NOT NULL`),
   ]
 );
 

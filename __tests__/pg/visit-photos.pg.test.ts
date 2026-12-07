@@ -117,10 +117,10 @@ const insertPhoto = (c: Conn, row: Record<string, string | null>) => {
 suite("visit_photos (0036): CHECK-i i unikalność", () => {
   it("nazwa obiektu tylko z prefiksem własnego salonu, w formacie <uuid>/<uuid>.<jpg|png|webp>", async () => {
     await inRolledBackTx(async (c) => {
-      const { salonA, salonB } = await seed(c);
-      expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA, "png"), content_hash: HASH })).toBeNull();
+      const { salonA, salonB, clientId } = await seed(c);
+      expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA, "png"), content_hash: HASH, client_id: clientId })).toBeNull();
       for (const name of [objectOf(salonB), `${salonA}/x.jpg`, `${salonA}/${randomUUID()}.gif`, `../${objectOf(salonA)}`, `gallery/${randomUUID()}.jpg`]) {
-        expect((await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH }))?.constraint_name, name).toBe(
+        expect((await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH, client_id: clientId }))?.constraint_name, name).toBe(
           "visit_photos_object_name_format",
         );
       }
@@ -129,10 +129,11 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
 
   it("ta sama nazwa obiektu drugi raz → 23505", async () => {
     await inRolledBackTx(async (c) => {
-      const { salonA } = await seed(c);
+      const { salonA, clientId } = await seed(c);
       const name = objectOf(salonA);
-      expect(await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH })).toBeNull();
-      expect((await insertPhoto(c, { salon_id: salonA, object_name: name, content_hash: HASH }))?.code).toBe("23505");
+      const row = { salon_id: salonA, object_name: name, content_hash: HASH, client_id: clientId };
+      expect(await insertPhoto(c, row)).toBeNull();
+      expect((await insertPhoto(c, row))?.code).toBe("23505");
     });
   });
 
@@ -159,8 +160,8 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
     ["źródło podpisu spoza listy", { caption: "Nowa fryzura", caption_source: "reczny" }, "visit_photos_caption_source_valid"],
   ])("%s → 23514 (%s)", async (_name, extra, constraint) => {
     await inRolledBackTx(async (c) => {
-      const { salonA } = await seed(c);
-      const err = await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, ...extra });
+      const { salonA, clientId } = await seed(c);
+      const err = await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, client_id: clientId, ...extra });
       expect(err?.code).toBe("23514");
       expect(err?.constraint_name).toBe(constraint);
     });
@@ -168,21 +169,33 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
 
   it("gotowy i udostepniony z obiema deklaracjami; udostepniony bez daty → 23514", async () => {
     await inRolledBackTx(async (c) => {
-      const { salonA } = await seed(c);
+      const { salonA, clientId } = await seed(c);
       const confirmed = {
         adult_confirmed_by: "u1",
         adult_confirmed_at: "2030-01-01T00:00:00Z",
         health_confirmed_by: "u1",
         health_confirmed_at: "2030-01-01T00:00:00Z",
       };
-      const base = () => ({ salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, ...confirmed });
+      const base = () => ({ salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, client_id: clientId, ...confirmed });
       expect(await insertPhoto(c, { ...base(), status: "gotowy", caption: "Nowa fryzura", caption_source: "ai" })).toBeNull();
       expect((await insertPhoto(c, { ...base(), status: "udostepniony" }))?.constraint_name).toBe("visit_photos_shared_status");
       expect(await insertPhoto(c, { ...base(), status: "udostepniony", shared_at: "2030-01-02T00:00:00Z" })).toBeNull();
       // Wycofane i wygasłe nie wymagają deklaracji (zdjęcie mogło nie dojść do „gotowy”).
       for (const status of ["wycofany", "wygasly"]) {
-        expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, status })).toBeNull();
+        expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, client_id: clientId, status })).toBeNull();
       }
+    });
+  });
+
+  it("zdjęcie bez wizyty i bez karty → 23514; samo z wizytą albo samo z kartą przechodzi", async () => {
+    await inRolledBackTx(async (c) => {
+      const { salonA, clientId, appointmentId } = await seed(c);
+      const base = () => ({ salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH });
+      const orphan = await insertPhoto(c, base());
+      expect(orphan?.code).toBe("23514");
+      expect(orphan?.constraint_name).toBe("visit_photos_subject_present");
+      expect(await insertPhoto(c, { ...base(), appointment_id: appointmentId })).toBeNull();
+      expect(await insertPhoto(c, { ...base(), client_id: clientId })).toBeNull();
     });
   });
 });
@@ -190,8 +203,8 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
 suite("visit_photos (0036): powiązania i galeria", () => {
   it("galeria: zdjęcie wizyty innego salonu → 23503, drugi wpis → 23505, usunięcie zdjęcia usuwa wpis", async () => {
     await inRolledBackTx(async (c) => {
-      const { salonA, salonB } = await seed(c);
-      const photoA = await photo(c, salonA);
+      const { salonA, salonB, clientId } = await seed(c);
+      const photoA = await photo(c, salonA, { client_id: clientId });
       const crossSalon = await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonB, photoA]);
       expect(crossSalon?.code).toBe("23503");
       expect(crossSalon?.constraint_name).toBe("gallery_photos_visit_photo_salon_fk");
@@ -236,9 +249,9 @@ suite("visit_photos (0036): powiązania i galeria", () => {
     await inRolledBackTx(async (c) => {
       const s = await seed(c);
       const id = await photo(c, s.salonA, { appointment_id: s.appointmentId, client_id: s.clientId, employee_id: s.employeeId });
-      // Pracownik to kontekst, nie osoba na zdjęciu: SET NULL (zdjęcie bez wizyty, bo wizyta
+      // Pracownik to kontekst, nie osoba na zdjęciu: SET NULL (zdjęcie tylko z kartą, bo wizyta
       // znika kaskadą razem z pracownikiem, a ta kaskada trafiłaby na NO ACTION wizyty).
-      const byEmployee = await photo(c, s.salonA, { employee_id: s.employeeId });
+      const byEmployee = await photo(c, s.salonA, { client_id: s.clientId, employee_id: s.employeeId });
       const [emp2] = (await c.unsafe(
         `INSERT INTO employees (salon_id, first_name, last_name) VALUES ($1::uuid, 'IT', 'ZW2') RETURNING id`,
         [s.salonA],
@@ -279,8 +292,8 @@ suite("visit_photos (0036): rola aplikacji pod RLS salonu", () => {
 
   it("UPDATE kolumn stanu i DELETE przechodzą; nazwa, skrót, salon i powiązania → 42501", async () => {
     await inRolledBackTx(async (c) => {
-      const { salonA, salonB } = await seed(c);
-      const id = await photo(c, salonA);
+      const { salonA, salonB, clientId } = await seed(c);
+      const id = await photo(c, salonA, { client_id: clientId });
       expect(
         await asApp(
           c,

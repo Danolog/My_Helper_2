@@ -7959,6 +7959,10 @@
         "visit_photos_shared_status": {
           "name": "visit_photos_shared_status",
           "value": "\"visit_photos\".\"status\" <> 'udostepniony' OR \"visit_photos\".\"shared_at\" IS NOT NULL"
+        },
+        "visit_photos_subject_present": {
+          "name": "visit_photos_subject_present",
+          "value": "\"visit_photos\".\"appointment_id\" IS NOT NULL OR \"visit_photos\".\"client_id\" IS NOT NULL"
         }
       },
       "isRLSEnabled": false
