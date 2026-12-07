@@ -208,6 +208,44 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 - **Sprzątanie po E2E** (`tests/e2e-cleanup.ts`) usuwa zdjęcia wizyt testowych
   razem z plikami w `.data/private`. Przy `STORAGE_DRIVER=gcs` odmawia.
 
+## Panel: „Zdjęcie pracy” (A4a)
+
+Kod: `src/app/api/appointments/[id]/visit-photos/route.ts` (lista i wgranie),
+`src/components/appointments/detail/visit-photo-card.tsx` (karta w szczegółach
+wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A4b.
+Flagi nie włączamy po samym A4a, także „na próbę dla jednego salonu”: do A4b
+nic nie pyta klientki o zgodę.
+
+- **Kiedy.** Tylko przy wizycie zakończonej i z kartą klientki (bez karty nie ma
+  kogo zapytać o zgodę). Inaczej 409. Flaga wyłączona: trasa daje 404, a karta
+  w panelu się nie pokazuje.
+- **Kto.** Właściciel i recepcja przy każdej wizycie salonu, pracownik przy swojej.
+  Usuwa tylko właściciel (istniejące `DELETE /api/visit-photos/[id]`).
+- **Oświadczenia personelu.** Przed wgraniem personel zaznacza dwa pola:
+  „Klientka wie o zdjęciu i zgodziła się na jego zrobienie” (podstawa, A2-3)
+  i „Zdjęcie nie pokazuje stanu zdrowia” (R2). Serwer odrzuca wgranie bez obu (400).
+  Potwierdzenie zostaje w śladzie zapisu (`reason: staff_declarations_confirmed`);
+  osobnej kolumny nie ma (bez migracji). Treść pól do potwierdzenia z opinią
+  prawnika w punkcie A2-3.
+- **Powiązania z wiersza wizyty.** Karta, pracownik i usługa zdjęcia pochodzą
+  z wizyty w bazie, nie z żądania. Para wizyta–karta jest sprawdzana drugi raz
+  w transakcji zapisu (wiersz wizyty zablokowany `FOR SHARE`): gdy w trakcie
+  wgrania ktoś zmieni klientkę wizyty albo jej status, wiersz zdjęcia nie powstaje,
+  obiekt jest usuwany, a trasa daje 404.
+- **Limity.** Ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
+  64 KB narzutu multipart, niezależnie od nagłówka Content-Length). Proxy Next
+  (`src/proxy.ts`) buforuje ciało `/api/*` do `experimental.proxyClientMaxBodySize`
+  i nadmiar ucina po cichu, więc ten limit w `next.config.ts` jest ustawiony
+  o 64 KB wyżej niż limit trasy (`lib/visit-photos/upload-limits.ts`, strażnik
+  w testach): ucięte ciało i tak przekracza limit trasy i daje 413. Plik do 10 MB, JPEG, PNG albo WebP
+  z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 1 przetworzenie naraz na
+  instancję (4 czekają w kolejce, 20 s czekania i 20 s przetwarzania, potem
+  503 `BUSY`; budżet pamięci 160 MB na obraz, patrz A4-1 niżej). Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
+- **HEIC z iPhone'a.** Pole pliku przyjmuje tylko JPEG, PNG i WebP (iPhone przy
+  wyborze z galerii zapisuje wtedy JPEG). Plik `.heic`/`.heif` przeglądarka
+  odrzuca z komunikatem, a serwer i tak daje `INVALID_IMAGE` z tym samym wyjaśnieniem.
+- **Tryb tylko do odczytu.** Wgranie odrzucone (403); usuwanie działa jak dotąd.
+
 ## Lista kontrolna przed włączeniem VISIT_PHOTOS_ENABLED
 
 Flagę włączamy dopiero, gdy każdy punkt jest spełniony. Punkty z kodu
@@ -369,6 +407,56 @@ Do zrobienia przed włączeniem:
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).
+- [x] **A4-1, limit pikseli i obciążenia (Ethan, rec. #775 i E785-1/E785-2 z rec. #785;
+      zrobione w A4a).** Instancja Cloud Run ma 1 GiB i 1 vCPU. Pomiar Ethana:
+      jedno przetworzenie 8-bit RGB 40 Mpx to ~200 MB przyrostu pamięci, PNG
+      16-bit RGBA ~340 MB, dwa takie naraz ~720 MB — stąd limity:
+      - limit pikseli: oba wywołania `sharp` mają `limitInputPixels`
+        (`VISIT_PHOTO_MAX_INPUT_PIXELS` = 40 Mpx);
+      - budżet bajtów z nagłówka, przed dekodowaniem: szerokość × wysokość ×
+        kanały × bajty na próbkę ≤ `VISIT_PHOTO_MAX_DECODED_BYTES` = 160 MB
+        (40 Mpx × RGBA 8-bit). Przekroczenie któregoś limitu → `IMAGE_TOO_LARGE`
+        (413) bez `uploadPrivate` (testy: PNG 68 B 10000 × 10000 i PNG 16-bit
+        RGBA 40 Mpx);
+      - `VISIT_PHOTO_MAX_CONCURRENT` = 1 przetworzenie naraz na instancję,
+        4 czekają, kolejne dostają 503 (`BUSY`). Podniesienie stałej tylko razem
+        z `--memory` w infra/gcp/run-deploy.sh;
+      - limity czasu: przetworzenie w sharp 20 s (`timeout`, przekroczenie →
+        `INVALID_IMAGE`, slot wolny), czekanie w kolejce 20 s (→ 503 `BUSY`);
+      - trasa zapisu ma limit 30 wgrań na godzinę na salon.
+      Aparat 48 Mpx bez binningu wymaga świadomego podniesienia limitu pikseli
+      i budżetu razem z pamięcią instancji.
+- [x] **W1, limit ciała w proxy Next (Leo, rec. #785; zrobione w A4a).**
+      `experimental.proxyClientMaxBodySize` wyżej niż limit trasy, więc za duże
+      ciało daje 413 także po ucięciu przez proxy (strażnik
+      `__tests__/lib/visit-photo-upload-limits.test.ts`).
+- [x] **W2, para wizyta–karta w transakcji zapisu (Leo, rec. #785; zrobione w A4a).**
+      INSERT zdjęcia idzie po odczycie wiersza wizyty `FOR SHARE` z warunkiem
+      tej samej karty i statusu `completed`; inaczej brak wiersza i obiekt
+      usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`; na
+      prawdziwym Postgresie w roli aplikacji, z odmową blokady wizyty innego
+      salonu: `__tests__/pg/visit-photo-create-lock.pg.test.ts`, E785-3).
+- [ ] **Z1 (Ryan, rec. #785): wersja oświadczeń w śladzie.** Treść obu
+      oświadczeń personelu w jednym miejscu z numerem wersji (na wzór
+      `PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`). Karta wyświetla
+      tę treść, a ślad `visit_photo.created` zapisuje numer wersji obok powodu.
+      Test przypina treść do wersji. Bez migracji.
+- [ ] **Z2 (Ryan, rec. #785): ślad na 365 dni bez możliwości skrócenia.**
+      Do zasobnika z retencją 365 dni trafia też `visit_photo.created` (niesie
+      oświadczenie), a retencja zasobnika jest zablokowana (blokada retencji
+      w Cloud Logging; dziś `infra/gcp/logging.sh` tworzy zasobnik bez blokady).
+      Przy alternatywie z tabelą: rola aplikacji bez UPDATE i DELETE, usuwanie
+      po 12 miesiącach tylko w cronie. Pierwszy wpis `visit_photo.created` po
+      włączeniu flagi odczytać z zasobnika audytu i zapisać tutaj. Uzasadnienie
+      12 miesięcy: zdjęcie bez zgody żyje 30 dni, a dla zdjęć ze zgodą dowodem
+      na dłużej jest rejestr zgód (3 lata). Dopisać to przy A2-5.
+- [ ] **Z3 (Ryan, rec. #785): informacja dla klientki przy zrobieniu zdjęcia
+      (art. 13).** Obowiązek wiąże się z chwilą zrobienia zdjęcia w salonie,
+      a strona `/zdjecie` jest drugą warstwą. Regulamin i umowa powierzenia
+      (A2-1, R2) mówią, że salon informuje klientkę przy robieniu zdjęcia: kto
+      jest administratorem, w jakim celu, że bez jej zgody zdjęcie zniknie po
+      30 dniach i że dostanie link z pytaniem. Treść oświadczenia o podstawie
+      obejmuje też poinformowanie; nowa treść oznacza nową wersję (Z1).
 - [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
       ustawione, anonimowy odczyt daje 403.
 
