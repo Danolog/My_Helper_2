@@ -123,7 +123,6 @@ describe("tytuł przelewu BLIK bonu", () => {
 
 describe("renderVoucherOrderEmail", () => {
   const input: VoucherOrderEmailInput = {
-    buyerName: "Anna <b>",
     title: "Bon 200 zł",
     grossGr: 20000,
     vatKind: "multi_purpose",
@@ -164,11 +163,21 @@ describe("renderVoucherOrderEmail", () => {
     expect(renderVoucherOrderEmail({ ...input, vatKind: "single_purpose" }).text).toContain("Cena zawiera VAT.");
   });
 
-  it("HTML escapowany (imię kupującej i nazwa salonu)", () => {
+  it("HTML escapowany (nazwa salonu)", () => {
     const { html } = renderVoucherOrderEmail(input);
-    expect(html).not.toContain("<b>");
     expect(html).not.toContain("Salon <Ala>");
-    expect(html).toContain("Anna &lt;b&gt;");
+    expect(html).toContain("Salon &lt;Ala&gt;");
+  });
+
+  it("bez tekstu z formularza: powitanie bez imienia, wejście nie przyjmuje imion ani dedykacji", () => {
+    const { html, text } = renderVoucherOrderEmail(input);
+    expect(text.startsWith("Dzień dobry,\n")).toBe(true);
+    expect(html).toContain("Dzień dobry,");
+    // Pola formularza nie mają jak trafić do treści: typ wejścia ich nie zna.
+    const keys: Array<keyof VoucherOrderEmailInput> = Object.keys(input) as Array<keyof VoucherOrderEmailInput>;
+    for (const formField of ["buyerName", "buyerEmail", "recipientName", "dedication"]) {
+      expect(keys).not.toContain(formField);
+    }
   });
 
   it("bez linku do klauzuli, gdy salon jej nie podał; formularz zawsze adresowany do salonu", () => {

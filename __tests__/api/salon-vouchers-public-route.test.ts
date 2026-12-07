@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   issueVoucher: vi.fn(),
   voucherSaleOffer: vi.fn(),
   sendEmail: vi.fn(),
+  allowEmail: vi.fn(),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
@@ -28,6 +29,7 @@ vi.mock("@/lib/salon-write-access", () => ({ isOnlineBookingOpen: h.isOnlineBook
 vi.mock("@/lib/server/vouchers", () => ({ issueVoucher: h.issueVoucher, voucherSaleOffer: h.voucherSaleOffer }));
 vi.mock("@/lib/email", () => ({ sendEmail: h.sendEmail, renderEmailLayout: (_title: string, body: string) => body }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
+vi.mock("@/lib/email-recipient-limit", () => ({ allowEmailToRecipient: h.allowEmail }));
 
 import { GET, POST } from "@/app/api/salons/[id]/vouchers/route";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
@@ -79,6 +81,7 @@ beforeEach(() => {
   h.requireWritableSalon.mockResolvedValue(null);
   h.issueVoucher.mockResolvedValue(issued);
   h.sendEmail.mockResolvedValue({ success: true });
+  h.allowEmail.mockResolvedValue(true);
   h.voucherSaleOffer.mockResolvedValue({
     ok: true,
     seller: SELLER,
@@ -160,6 +163,9 @@ describe("POST /api/salons/[id]/vouchers", () => {
     expect(mail.to).toBe(BUYER_EMAIL);
     expect(mail.salonId).toBe(SALON);
     expect(mail.text).toContain("Wzór formularza odstąpienia od umowy");
+    // E-mail bez tekstu z formularza: imię kupującej, imię obdarowanej, dedykacja.
+    expect(mail.html + mail.text + (mail as { subject?: string }).subject).not.toMatch(/Anna|Kowalska|Ola|Sto lat/);
+    expect(h.allowEmail).toHaveBeenCalledWith(BUYER_EMAIL);
     expect(JSON.stringify(body) + mail.html + mail.text).not.toContain(issued.code);
     expect(logged()).not.toMatch(/Anna|kupujaca@|Sto lat|ABCD-EFGH|\+48500600700/);
   });
@@ -169,6 +175,42 @@ describe("POST /api/salons/[id]/vouchers", () => {
     const res = await post(order);
     expect(res.status).toBe(201);
     expect((await res.json()).data.emailSent).toBe(false);
+  });
+
+  it("201 bez e-maila po przekroczeniu limitu wysyłek na adres; odpowiedź jak przy awarii wysyłki", async () => {
+    h.sendEmail.mockRejectedValue(new Error("smtp down"));
+    const failed = await (await post(order)).json();
+    vi.clearAllMocks();
+    h.sendEmail.mockResolvedValue({ success: true });
+    h.allowEmail.mockResolvedValue(false);
+    const res = await post(order);
+    expect(res.status).toBe(201);
+    const limited = await res.json();
+    expect(h.issueVoucher).toHaveBeenCalledTimes(1);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+    // Ta sama odpowiedź co przy awarii dostawcy: limit nie jest widoczny dla wołającego.
+    expect(limited).toEqual(failed);
+    expect(limited.data.emailSent).toBe(false);
+    expect(h.logger.warn).toHaveBeenCalledWith(
+      "[Vouchers API] Order e-mail skipped",
+      expect.objectContaining({ reason: "recipient_email_limit" })
+    );
+    expect(logged()).not.toContain(BUYER_EMAIL);
+  });
+
+  it("201 bez e-maila, gdy sprawdzenie limitu wysyłek rzuca (zamknięte na błąd)", async () => {
+    h.allowEmail.mockRejectedValue(new Error("redis down"));
+    const res = await post(order);
+    expect(res.status).toBe(201);
+    expect((await res.json()).data.emailSent).toBe(false);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("odmowa zamówienia (walidacja, 429 bazy) nie zużywa limitu wysyłek", async () => {
+    await post({ ...order, buyerEmail: "zly-adres" });
+    h.issueVoucher.mockResolvedValue({ ok: false, error: "rate_limited" });
+    await post(order);
+    expect(h.allowEmail).not.toHaveBeenCalled();
   });
 
   it("400: zły identyfikator salonu, zły JSON, brak zgody i zły adres e-mail — bez zapisu", async () => {

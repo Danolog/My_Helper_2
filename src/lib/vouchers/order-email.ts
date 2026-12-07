@@ -5,6 +5,11 @@
  *
  * Adres kupującej służy tylko do tego zamówienia: e-mail jest transakcyjny, adres nie trafia
  * na żadną listę marketingową.
+ *
+ * Bez żadnego tekstu z formularza (imię kupującej, imię obdarowanej, dedykacja): adres podaje
+ * osoba niezalogowana, więc e-mail może trafić do obcej skrzynki. Treść składa się wyłącznie
+ * z danych salonu i zamówienia (nazwa bonu z oferty salonu, kwota, BLIK, wzór odstąpienia),
+ * żeby nie dało się nią przemycić cudzej wiadomości pod szyldem salonu.
  */
 import { renderEmailLayout } from "@/lib/email";
 import { escapeHtml } from "@/lib/escape-html";
@@ -13,7 +18,6 @@ import { voucherPreContractInfo, voucherSellerSentence, voucherValueNote } from 
 import type { VoucherVatKind } from "./constants";
 
 export interface VoucherOrderEmailInput {
-  buyerName: string;
   title: string;
   grossGr: number;
   vatKind: VoucherVatKind;
@@ -74,7 +78,7 @@ export function renderVoucherOrderEmail(input: VoucherOrderEmailInput): { subjec
     : null;
 
   const body = [
-    p(`Dzień dobry ${input.buyerName},`),
+    p("Dzień dobry,"),
     p(
       `dziękujemy za zamówienie bonu „${input.title}” o wartości ${amount}${valueNote ? ` (${valueNote})` : ""}, złożone ${DATE_PL.format(input.orderedAt)}.`
     ),
@@ -89,7 +93,7 @@ export function renderVoucherOrderEmail(input: VoucherOrderEmailInput): { subjec
   ].join("\n");
 
   const text = [
-    `Dzień dobry ${input.buyerName},`,
+    "Dzień dobry,",
     `dziękujemy za zamówienie bonu „${input.title}” o wartości ${amount}${valueNote ? ` (${valueNote})` : ""}, złożone ${DATE_PL.format(input.orderedAt)}.`,
     "",
     "Wpłać kwotę przelewem BLIK na telefon salonu:",

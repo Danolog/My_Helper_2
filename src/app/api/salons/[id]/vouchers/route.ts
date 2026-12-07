@@ -3,6 +3,7 @@ import { isValidUuid, parseBody } from "@/lib/api-validation";
 import { voucherBlikTransferTitle } from "@/lib/blik-transfer-title";
 import { DEMO_SALON_CODE, demoSalonRefusal, isDemoSalon } from "@/lib/demo-salon";
 import { sendEmail } from "@/lib/email";
+import { allowEmailToRecipient } from "@/lib/email-recipient-limit";
 import { logger } from "@/lib/logger";
 import { getClientIp, strictRateLimit, apiRateLimit } from "@/lib/rate-limit";
 import { toErrorIdentity } from "@/lib/safe-error";
@@ -27,7 +28,11 @@ import { voucherOrderSchema } from "@/lib/vouchers/order-schema";
  * (`issueVoucher` z kupującą), więc zmiana ustawień w trakcie żądania nie przepuści zamówienia.
  *
  * Ochrona: limit IP (POST jak rezerwacja z zadatkiem, GET jak wolne terminy), limity salonu
- * i adresu e-mail w transakcji zapisu (429 z tą samą treścią i `Retry-After: 3600`).
+ * i adresu e-mail w transakcji zapisu (429 z tą samą treścią i `Retry-After: 3600`) oraz limit
+ * wysyłek e-maili na adres odbiorcy we wszystkich salonach (`allowEmailToRecipient`: 3/h, 10/doba).
+ * Po przekroczeniu limitu wysyłek zamówienie i tak powstaje, e-mail nie wychodzi, a odpowiedź
+ * jest taka jak przy awarii wysyłki (`emailSent: false`, dane przelewu na ekranie).
+ * E-mail nie niesie tekstu z formularza (imion, dedykacji): patrz `renderVoucherOrderEmail`.
  * Logi: id salonu, id bonu i powód z zamkniętej listy; bez imion, adresu e-mail, dedykacji
  * i numeru BLIK.
  */
@@ -171,23 +176,34 @@ export async function POST(request: Request, { params }: RouteContext) {
     logger.info("[Vouchers API] Voucher ordered", { salonId, voucherId: result.voucherId });
 
     // Potwierdzenie e-mailem: best-effort, zamówienie już istnieje, dane przelewu są na ekranie.
-    const email = renderVoucherOrderEmail({
-      buyerName: order.buyerName,
-      title: result.title,
-      grossGr: result.initialValueGr,
-      vatKind: result.vatKind,
-      validityMonths: result.validityMonths,
-      transferTitle,
-      blikPhone,
-      orderedAt: result.orderedAt,
-      seller,
+    // Limit wysyłek na adres odbiorcy: przy przekroczeniu bez e-maila i bez 429 (kupująca, której
+    // adres ktoś zasypał, nadal może zamówić; odpowiedź nie odróżnia limitu od awarii wysyłki).
+    const emailAllowed = await allowEmailToRecipient(order.buyerEmail).catch((error: unknown) => {
+      logger.warn("[Vouchers API] Recipient limit check failed", { salonId, voucherId: result.voucherId, ...toErrorIdentity(error) });
+      return false;
     });
-    const sent = await sendEmail({ to: order.buyerEmail, salonId, ...email }).catch((error: unknown) => {
-      logger.warn("[Vouchers API] Order e-mail failed", { salonId, voucherId: result.voucherId, ...toErrorIdentity(error) });
-      return null;
-    });
-    if (sent && !sent.success) {
-      logger.warn("[Vouchers API] Order e-mail not sent", { salonId, voucherId: result.voucherId, reason: sent.error });
+    let emailSent = false;
+    if (emailAllowed) {
+      const email = renderVoucherOrderEmail({
+        title: result.title,
+        grossGr: result.initialValueGr,
+        vatKind: result.vatKind,
+        validityMonths: result.validityMonths,
+        transferTitle,
+        blikPhone,
+        orderedAt: result.orderedAt,
+        seller,
+      });
+      const sent = await sendEmail({ to: order.buyerEmail, salonId, ...email }).catch((error: unknown) => {
+        logger.warn("[Vouchers API] Order e-mail failed", { salonId, voucherId: result.voucherId, ...toErrorIdentity(error) });
+        return null;
+      });
+      if (sent && !sent.success) {
+        logger.warn("[Vouchers API] Order e-mail not sent", { salonId, voucherId: result.voucherId, reason: sent.error });
+      }
+      emailSent = sent?.success === true;
+    } else {
+      logger.warn("[Vouchers API] Order e-mail skipped", { salonId, voucherId: result.voucherId, reason: "recipient_email_limit" });
     }
 
     return NextResponse.json(
@@ -199,7 +215,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           amountGr: result.initialValueGr,
           vatKind: result.vatKind,
           blik: { phone: blikPhone, recipient: seller.name, title: transferTitle },
-          emailSent: sent?.success === true,
+          emailSent,
         },
       },
       { status: 201 }
