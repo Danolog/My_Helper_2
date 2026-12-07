@@ -22,10 +22,13 @@
  *    zapisują zdarzenia, a panel pokazuje bon jako niewysłany;
  * 10. (B2) wygasanie zamówień po 72 h: lista wyjścia systemowego, wiek i stan sprawdzane po
  *    blokadzie wiersza (wpłata przed wygaśnięciem → `invalid_state`, bon aktywny; wyścig 5 razy),
- *    zdarzenie 'cancelled' od systemu, salon tylko do odczytu pominięty.
+ *    zdarzenie 'cancelled' od systemu, salon tylko do odczytu pominięty;
+ * 11. (B2, recenzja #743) kolejka z przewagą salonu tylko do odczytu: jego zamówienia (więcej niż limit
+ *    przebiegu, starsze) nie zajmują limitu i zamówienie salonu z pełnym dostępem wygasa w jednym przebiegu.
  *
  * Mocki: logger, e-mail i limit wysyłek na adres (bez dostawcy i Redis), dostęp salonu (tryb
- * tylko do odczytu sterowany w teście 10). Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
+ * tylko do odczytu sterowany w testach 10 i 11). Przebiegi wygasania czytają listy tylko salonów
+ * tego pliku (inne pliki pg mogą mieć w tej samej bazie przeterminowane zamówienia). Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
  * Dane: użytkownicy `it-bony1b2-…`; reszta kaskadą z salonów w `afterAll`.
  * Uruchomienie: `INTEGRATION_POSTGRES_URL=<lokalna baza testowa> pnpm test:pg -- __tests__/pg/vouchers-order.pg.test.ts`.
  * Wymaga bazy po `pnpm db:migrate`.
@@ -36,8 +39,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { salons, services, user, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
-import { findExpiredVoucherOrders } from "@/lib/server/system";
-import { expireVoucherOrders } from "@/lib/server/voucher-expiry";
+import { findExpiredVoucherOrders, findSalonsWithExpiredVoucherOrders } from "@/lib/server/system";
+import { runVoucherOrdersExpiry, type VoucherExpirySource } from "@/lib/server/voucher-expiry";
 import {
   cancelVoucher,
   expireVoucherOrder,
@@ -83,12 +86,15 @@ vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
 }));
 
 const RUN = randomUUID().slice(0, 8);
-const OWNERS = ["a", "b", "d", "e", "f"].map((s) => `it-bony1b2-${RUN}-${s}`);
-const [OWNER_A, OWNER_B, OWNER_D, OWNER_E, OWNER_F] = OWNERS as [string, string, string, string, string];
+const OWNERS = ["a", "b", "d", "e", "f", "g"].map((s) => `it-bony1b2-${RUN}-${s}`);
+const [OWNER_A, OWNER_B, OWNER_D, OWNER_E, OWNER_F, OWNER_G] = OWNERS as [string, string, string, string, string, string];
 const STAFF_A = { kind: "staff", userId: OWNER_A } as const;
 const BUYER = { kind: "buyer" } as const;
-/** Salon F: tylko test 10 (wygasanie), żeby limit 20 zamówień salonu na dobę nie zależał od testów 1–9. */
-const ids = { salonA: "", salonB: "", salonD: "", salonE: "", salonF: "", defA: "", defB: "", defD: "", defE: "", defF: "" };
+/**
+ * Salon F: tylko testy 10 i 11 (wygasanie), żeby limit 20 zamówień salonu na dobę nie zależał od
+ * testów 1–9. Salon G: tylko test 11 (salon tylko do odczytu z kolejką zamówień).
+ */
+const ids = { salonA: "", salonB: "", salonD: "", salonE: "", salonF: "", salonG: "", defA: "", defB: "", defD: "", defE: "", defF: "", defG: "" };
 
 const NOTICE = "https://example.invalid/rodo";
 const BLIK = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" };
@@ -158,6 +164,18 @@ async function eventsOf(voucherId: string) {
     .orderBy(voucherEvents.createdAt);
 }
 
+/**
+ * Źródło przebiegu jak w trasie crona (prawdziwe wyjścia systemowe), zawężone do podanych salonów
+ * tego pliku; `limit` zamówień przebiegu mniejszy niż produkcyjny w teście 11.
+ */
+function expirySource(salonIds: readonly string[], limit?: number): VoucherExpirySource {
+  const ours = new Set(salonIds);
+  return {
+    listSalons: async () => (await findSalonsWithExpiredVoucherOrders()).filter((s) => ours.has(s.salonId)),
+    listOrders: (writable) => findExpiredVoucherOrders(writable.filter((id) => ours.has(id)), limit),
+  };
+}
+
 async function setSettings(salonId: string, settingsJson: unknown, over: { address?: string | null; email?: string | null } = {}) {
   await h!.db.update(salons).set({ settingsJson, ...over }).where(eq(salons.id, salonId));
 }
@@ -175,6 +193,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     ids.salonD = await salon("D", OWNER_D, false);
     ids.salonE = await salon("E", OWNER_E, true);
     ids.salonF = await salon("F", OWNER_F, true);
+    ids.salonG = await salon("G", OWNER_G, true);
     const def = async (salonId: string, createdBy: string) =>
       (await db.insert(voucherDefinitions).values(definition(salonId, createdBy)).returning())[0]!.id;
     ids.defA = await def(ids.salonA, OWNER_A);
@@ -182,11 +201,12 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     ids.defD = await def(ids.salonD, OWNER_D);
     ids.defE = await def(ids.salonE, OWNER_E);
     ids.defF = await def(ids.salonF, OWNER_F);
+    ids.defG = await def(ids.salonG, OWNER_G);
   });
 
   afterAll(async () => {
     if (!h) return;
-    const all = [ids.salonA, ids.salonB, ids.salonD, ids.salonE, ids.salonF].filter(Boolean);
+    const all = [ids.salonA, ids.salonB, ids.salonD, ids.salonE, ids.salonF, ids.salonG].filter(Boolean);
     if (all.length > 0) await h.db.delete(salons).where(inArray(salons.id, all));
     await h.db.delete(user).where(inArray(user.id, OWNERS));
     await h.end();
@@ -555,20 +575,25 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     const { voucherId: dueB } = await issued(ids.salonB, ids.defB);
     await ageOrder(dueA);
     await ageOrder(dueB);
-    const due = await findExpiredVoucherOrders();
+    const due = await findExpiredVoucherOrders([ids.salonF, ids.salonB]);
     const dueIds = new Set(due.map((r) => r.voucherId));
     expect(dueIds.has(dueA) && dueIds.has(dueB)).toBe(true);
     expect(dueIds.has(young) || dueIds.has(paidFirst)).toBe(false);
     expect(due.find((r) => r.voucherId === dueA)).toEqual({ salonId: ids.salonF, voucherId: dueA });
+    // Tylko wskazane salony; pusta lista salonów → pusto.
+    expect((await findExpiredVoucherOrders([ids.salonB])).some((r) => r.salonId !== ids.salonB)).toBe(false);
+    expect(await findExpiredVoucherOrders([])).toEqual([]);
+    // Lista salonów z liczbą przeterminowanych zamówień (bez danych kupującej).
+    const dueSalons = (await findSalonsWithExpiredVoucherOrders()).filter((s) => s.salonId === ids.salonF || s.salonId === ids.salonB);
+    expect(dueSalons.sort((a, b) => a.salonId.localeCompare(b.salonId))).toEqual(
+      [{ salonId: ids.salonF, count: 1 }, { salonId: ids.salonB, count: 1 }].sort((a, b) => a.salonId.localeCompare(b.salonId))
+    );
 
     // Przebieg: salon B tylko do odczytu → pominięty; salon A → wygasa ze zdarzeniem systemu i e-mailem.
     access.readOnlySalons.add(ids.salonB);
     access.sendEmail.mockClear();
     try {
-      const run = await expireVoucherOrders([
-        { salonId: ids.salonF, voucherId: dueA },
-        { salonId: ids.salonB, voucherId: dueB },
-      ]);
+      const run = await runVoucherOrdersExpiry(expirySource([ids.salonF, ids.salonB]));
       expect(run).toMatchObject({ found: 2, expired: 1, skippedReadOnly: 1, failed: 0, emailsSent: 1 });
     } finally {
       access.readOnlySalons.clear();
@@ -598,5 +623,46 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       expect([paid.ok, expired.ok].filter(Boolean)).toHaveLength(1);
       expect(await statusOf(voucherId)).toBe(paid.ok ? "active" : "cancelled");
     }
+  });
+  it("11. kolejka z przewagą salonu tylko do odczytu: nie zajmuje limitu przebiegu, salon z pełnym dostępem wygasa (recenzja #743)", async () => {
+    const db = h!.db;
+    const LIMIT = 3;
+    const statusOf = async (id: string) => (await db.select({ status: vouchers.status }).from(vouchers).where(eq(vouchers.id, id)))[0]!.status;
+
+    // Salon G (tylko do odczytu): więcej przeterminowanych zamówień niż limit, wszystkie starsze.
+    const readOnlyIds: string[] = [];
+    for (let i = 0; i < LIMIT + 1; i++) {
+      const { voucherId } = await issued(ids.salonG, ids.defG);
+      await ageOrder(voucherId, 100 + i);
+      readOnlyIds.push(voucherId);
+    }
+    // Salon F (pełny dostęp): jedno zamówienie, młodsze od wszystkich z G.
+    const { voucherId: writable } = await issued(ids.salonF, ids.defF);
+    await ageOrder(writable, 73);
+
+    // Bez filtra po dostępie limit wypełniłyby same zamówienia G (stan sprzed poprawki).
+    const unfiltered = await findExpiredVoucherOrders([ids.salonG, ids.salonF], LIMIT);
+    expect(unfiltered.every((r) => r.salonId === ids.salonG)).toBe(true);
+
+    access.readOnlySalons.add(ids.salonG);
+    access.sendEmail.mockClear();
+    try {
+      const run = await runVoucherOrdersExpiry(expirySource([ids.salonG, ids.salonF], LIMIT));
+      expect(run).toMatchObject({ found: 1, expired: 1, skippedReadOnly: LIMIT + 1, failed: 0, emailsSent: 1 });
+      // Kolejny przebieg: G nadal pominięty, nic do wygaszenia w F.
+      expect(await runVoucherOrdersExpiry(expirySource([ids.salonG, ids.salonF], LIMIT))).toMatchObject({ found: 0, expired: 0, skippedReadOnly: LIMIT + 1 });
+    } finally {
+      access.readOnlySalons.clear();
+    }
+    expect(await statusOf(writable)).toBe("cancelled");
+    for (const id of readOnlyIds) expect(await statusOf(id)).toBe("pending_payment");
+    expect(access.sendEmail).toHaveBeenCalledTimes(1);
+
+    // Po odzyskaniu pełnego dostępu G wygasa w kolejnych przebiegach (po LIMIT na przebieg).
+    const first = await runVoucherOrdersExpiry(expirySource([ids.salonG, ids.salonF], LIMIT));
+    expect(first).toMatchObject({ found: LIMIT, expired: LIMIT, skippedReadOnly: 0 });
+    const second = await runVoucherOrdersExpiry(expirySource([ids.salonG, ids.salonF], LIMIT));
+    expect(second).toMatchObject({ found: 1, expired: 1, skippedReadOnly: 0 });
+    for (const id of readOnlyIds) expect(await statusOf(id)).toBe("cancelled");
   });
 });

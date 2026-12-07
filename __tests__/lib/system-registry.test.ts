@@ -75,10 +75,11 @@ const WAITING_LIST_EXPORTS = ["resolveWaitingListToken"];
 /** #193 P5a-2: cron martwych rezerwacji z zadatkiem (decyzja z recenzji D2: lista DOKŁADNIE w L7). */
 const DEPOSITS_CLEANUP_EXPORTS = ["cleanupStaleDepositBookings"];
 /**
- * Bony B2: lista zamówień bez wpłaty starszych niż 72 h we wszystkich salonach (tylko odczyt id;
- * wygaśnięcie każdego bonu przez forSalon z ponownym sprawdzeniem po blokadzie wiersza).
+ * Bony B2: salony z zamówieniami bez wpłaty starszymi niż 72 h (id i liczba) oraz te zamówienia dla
+ * wskazanych salonów (tylko odczyt id; wygaśnięcie każdego bonu przez forSalon z ponownym
+ * sprawdzeniem po blokadzie wiersza).
  */
-const VOUCHERS_EXPIRY_EXPORTS = ["findExpiredVoucherOrders"];
+const VOUCHERS_EXPIRY_EXPORTS = ["findExpiredVoucherOrders", "findSalonsWithExpiredVoucherOrders"];
 /**
  * Cron kolejki usunięć u dostawcy SMS: retencja 12 miesięcy SMS-ów (kolejka, potem usunięcie;
  * wszystkie salony) i liczby kolejki bez identyfikatorów.

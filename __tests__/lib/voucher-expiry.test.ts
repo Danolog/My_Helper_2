@@ -1,6 +1,7 @@
 /**
  * Przebieg wygasania zamówień bonów (`src/lib/server/voucher-expiry.ts`, PR bony B2) i e-mail
- * o wygaśnięciu (`src/lib/vouchers/expiry-email.ts`): pomijanie salonów tylko do odczytu,
+ * o wygaśnięciu (`src/lib/vouchers/expiry-email.ts`): pomijanie salonów tylko do odczytu przed
+ * listą zamówień (bez zajmowania limitu przebiegu),
  * zamówienia zmienione w międzyczasie, błąd jednego bonu, limit wysyłek, treść bez tekstu
  * z formularza i bez adresu w logach. Dane fikcyjne. Baza: __tests__/pg/vouchers-order.pg.test.ts.
  */
@@ -23,7 +24,7 @@ vi.mock("@/lib/email", async (importOriginal) => ({
 }));
 vi.mock("@/lib/logger", () => ({ logger: h.logger }));
 
-import { expireVoucherOrders } from "@/lib/server/voucher-expiry";
+import { runVoucherOrdersExpiry, type VoucherExpirySource } from "@/lib/server/voucher-expiry";
 import { renderVoucherExpiryEmail, voucherExpiryEmailLines } from "@/lib/vouchers/expiry-email";
 
 const SALON_A = "00000000-0000-4000-8000-00000000000a";
@@ -40,6 +41,29 @@ const NOTICE = {
   buyerEmail: BUYER,
   seller: { name: "Salon Ala", email: "salon@example.invalid", phone: null },
 };
+type Ref = { salonId: string; voucherId: string };
+
+/**
+ * Źródło jak wyjścia systemowe: salony z liczbą zamówień, potem zamówienia tylko podanych salonów
+ * (kolejność listy, najwyżej `limit`). `listOrders` zapisuje salony, o które pytano.
+ */
+function sourceOf(refs: readonly Ref[], limit = 200) {
+  const askedFor: (readonly string[])[] = [];
+  const source: VoucherExpirySource = {
+    listSalons: async () => {
+      const counts = new Map<string, number>();
+      for (const r of refs) counts.set(r.salonId, (counts.get(r.salonId) ?? 0) + 1);
+      return [...counts].map(([salonId, count]) => ({ salonId, count }));
+    },
+    listOrders: async (salonIds) => {
+      askedFor.push(salonIds);
+      return refs.filter((r) => salonIds.includes(r.salonId)).slice(0, limit);
+    },
+  };
+  return { source, askedFor };
+}
+const expireVoucherOrders = (refs: readonly Ref[]) => runVoucherOrdersExpiry(sourceOf(refs).source);
+
 const logged = () => JSON.stringify([h.logger.info.mock.calls, h.logger.warn.mock.calls, h.logger.error.mock.calls]);
 
 beforeEach(() => {
@@ -50,7 +74,7 @@ beforeEach(() => {
   h.sendEmail.mockResolvedValue({ success: true });
 });
 
-describe("expireVoucherOrders", () => {
+describe("runVoucherOrdersExpiry", () => {
   it("wygasza każdy bon w jego salonie i wysyła e-mail do kupującej; adres nie w logach", async () => {
     const r = await expireVoucherOrders([
       { salonId: SALON_A, voucherId: V1 },
@@ -65,16 +89,46 @@ describe("expireVoucherOrders", () => {
     expect(logged()).not.toContain(BUYER);
   });
 
-  it("salon tylko do odczytu (albo błąd odczytu dostępu) → pominięty bez zmiany i bez e-maila", async () => {
+  it("salon tylko do odczytu (albo błąd odczytu dostępu) → pominięty przed listą zamówień, warn, bez zmiany i bez e-maila", async () => {
     h.readSalonWriteAccess.mockImplementation(async (salonId: string) => ({ mode: salonId === SALON_A ? "read_only" : "full" }));
-    const r = await expireVoucherOrders([
+    const { source, askedFor } = sourceOf([
       { salonId: SALON_A, voucherId: V1 },
       { salonId: SALON_A, voucherId: V3 },
       { salonId: SALON_B, voucherId: V2 },
     ]);
-    expect(r).toMatchObject({ found: 3, expired: 1, skippedReadOnly: 2 });
+    const r = await runVoucherOrdersExpiry(source);
+    expect(r).toMatchObject({ found: 1, expired: 1, skippedReadOnly: 2 });
+    // Zamówienia czytane tylko dla salonów z pełnym dostępem.
+    expect(askedFor).toEqual([[SALON_B]]);
     expect(h.expireVoucherOrder.mock.calls).toEqual([[SALON_B, V2]]);
     expect(h.sendEmail).toHaveBeenCalledTimes(1);
+    expect(h.logger.warn).toHaveBeenCalledWith("[Vouchers] Expiry skipped, salon read-only", { salonId: SALON_A, count: 2 });
+  });
+
+  it("salony tylko do odczytu z większą liczbą zamówień niż limit nie zajmują limitu przebiegu (recenzja #743)", async () => {
+    h.readSalonWriteAccess.mockImplementation(async (salonId: string) => ({ mode: salonId === SALON_A ? "read_only" : "full" }));
+    // Najstarsze: 5 zamówień salonu tylko do odczytu, limit przebiegu 3; zamówienie salonu B na końcu.
+    const readOnlyRefs = Array.from({ length: 5 }, (_, i) => ({ salonId: SALON_A, voucherId: `ro-${i}` }));
+    const { source } = sourceOf([...readOnlyRefs, { salonId: SALON_B, voucherId: V2 }], 3);
+    const r = await runVoucherOrdersExpiry(source);
+    expect(r).toMatchObject({ found: 1, expired: 1, skippedReadOnly: 5 });
+    expect(h.expireVoucherOrder.mock.calls).toEqual([[SALON_B, V2]]);
+  });
+
+  it("tylko salony tylko do odczytu → zamówienia czytane dla pustej listy salonów, zera poza skippedReadOnly", async () => {
+    h.readSalonWriteAccess.mockResolvedValue({ mode: "read_only" });
+    const { source, askedFor } = sourceOf([{ salonId: SALON_A, voucherId: V1 }]);
+    expect(await runVoucherOrdersExpiry(source)).toEqual({ found: 0, expired: 0, skippedReadOnly: 1, skippedChanged: 0, failed: 0, emailsSent: 0, emailsNotSent: 0 });
+    expect(askedFor).toEqual([[]]);
+    expect(h.expireVoucherOrder).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu listy salonów albo zamówień → rzuca (trasa zwraca 500), bez wygaszeń", async () => {
+    const failingSalons: VoucherExpirySource = { listSalons: async () => { throw new Error("db"); }, listOrders: async () => [] };
+    await expect(runVoucherOrdersExpiry(failingSalons)).rejects.toThrow("db");
+    const failingOrders: VoucherExpirySource = { listSalons: async () => [{ salonId: SALON_A, count: 1 }], listOrders: async () => { throw new Error("db2"); } };
+    await expect(runVoucherOrdersExpiry(failingOrders)).rejects.toThrow("db2");
+    expect(h.expireVoucherOrder).not.toHaveBeenCalled();
   });
 
   it("bon opłacony albo anulowany w międzyczasie → skippedChanged, bez e-maila", async () => {
@@ -106,9 +160,11 @@ describe("expireVoucherOrders", () => {
     expect(reasons).toEqual(["recipient_limit", "recipient_limit", "send_failed", "error"]);
   });
 
-  it("pusta lista → zera, bez odczytów", async () => {
-    expect(await expireVoucherOrders([])).toEqual({ found: 0, expired: 0, skippedReadOnly: 0, skippedChanged: 0, failed: 0, emailsSent: 0, emailsNotSent: 0 });
+  it("pusta lista salonów → zera, bez odczytu dostępu i zamówień", async () => {
+    const { source, askedFor } = sourceOf([]);
+    expect(await runVoucherOrdersExpiry(source)).toEqual({ found: 0, expired: 0, skippedReadOnly: 0, skippedChanged: 0, failed: 0, emailsSent: 0, emailsNotSent: 0 });
     expect(h.readSalonWriteAccess).not.toHaveBeenCalled();
+    expect(askedFor).toEqual([]);
   });
 });
 

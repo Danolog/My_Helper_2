@@ -182,9 +182,11 @@ const SNAPSHOT: Record<string, string[]> = {
   "staff-access.ts:grantTemporaryAccess": ["src/app/api/temporary-access/route.ts"],
   "staff-access.ts:listSalonGrants": ["src/app/api/temporary-access/route.ts"],
   "staff-access.ts:revokeTemporaryAccess": ["src/app/api/temporary-access/route.ts"],
-  // Bony B2: tylko odczyt id bonów i salonów (bez argumentów). Trasa crona wygasza każdy bon przez
+  // Bony B2: tylko odczyt id bonów i salonów (argument: id salonów z pełnym dostępem z listy
+  // findSalonsWithExpiredVoucherOrders, bez argumentów). Trasa crona wygasza każdy bon przez
   // forSalon(salonId z tego wyniku) z ponownym sprawdzeniem stanu i wieku po blokadzie wiersza.
   "vouchers-expiry.ts:findExpiredVoucherOrders": ["src/app/api/cron/voucher-orders-expiry/route.ts"],
+  "vouchers-expiry.ts:findSalonsWithExpiredVoucherOrders": ["src/app/api/cron/voucher-orders-expiry/route.ts"],
 };
 
 const rel = (abs: string) => path.relative(ROOT, abs).split(path.sep).join("/");
@@ -463,11 +465,14 @@ describe("L7: importerzy wyjść rejestru systemowego (checker TS, src/)", () =>
     ]);
   });
 
-  it("vouchers-expiry.ts:findExpiredVoucherOrders (trasa anuluje zamówienia bonów w wielu salonach): lista DOKŁADNIE — tylko trasa crona", () => {
-    expect(a.importers["vouchers-expiry.ts:findExpiredVoucherOrders"], IRREVERSIBLE_STATE_CONTRACT).toEqual([
-      "src/app/api/cron/voucher-orders-expiry/route.ts",
-    ]);
-  });
+  it.each(["findExpiredVoucherOrders", "findSalonsWithExpiredVoucherOrders"])(
+    "vouchers-expiry.ts:%s (trasa anuluje zamówienia bonów w wielu salonach): lista DOKŁADNIE — tylko trasa crona",
+    (name) => {
+      expect(a.importers[`vouchers-expiry.ts:${name}`], IRREVERSIBLE_STATE_CONTRACT).toEqual([
+        "src/app/api/cron/voucher-orders-expiry/route.ts",
+      ]);
+    }
+  );
 
   it("zamknięta lista modułów pośrednich (re-eksport wartości z system/**)", () => {
     expect(a.intermediates, INTERMEDIATE_CONTRACT).toEqual(INTERMEDIATE_MODULES);

@@ -8,8 +8,42 @@ MyHelper prowadzi rejestr, wysyła e-maile i pilnuje terminów.
 Zadanie `mh-voucher-orders-expiry` (infra/gcp/scheduler.sh) co godzinę anuluje zamówienia,
 których wpłaty salon nie potwierdził w ciągu 72 godzin, i wysyła kupującej e-mail o wygaśnięciu.
 Salon tylko do odczytu (bez opłaconego planu) jest pomijany; jego zamówienia wygasają w pierwszym
-przebiegu po odzyskaniu pełnego dostępu. Kod 500 z trasy oznacza, że część zamówień nie wygasła
-(liczby w odpowiedzi i w logu `[Vouchers]`); następny przebieg spróbuje ponownie.
+przebiegu po odzyskaniu pełnego dostępu. Pominięte salony nie zajmują limitu 200 zamówień na
+przebieg (najpierw lista salonów i ich dostęp, potem zamówienia salonów z pełnym dostępem); każde
+pominięcie to ostrzeżenie `[Vouchers] Expiry skipped, salon read-only` z id salonu i liczbą
+zamówień. Kod 500 z trasy oznacza, że część zamówień nie wygasła (liczby w odpowiedzi i w logu
+`[Vouchers]`); następny przebieg spróbuje ponownie.
+
+## Zadanie harmonogramu (przed otwarciem sprzedaży)
+
+Zadanie `mh-voucher-orders-expiry` tworzy **Darek, jednorazowo, lokalnie** skryptem
+`infra/gcp/scheduler.sh`, tak jak 8 pozostałych zadań (docs/runbook-krok-d.md, sekcja 8).
+Workflow `deploy-cloud-run.yml` zadań harmonogramu nie tworzy. Wartości `PROJECT_ID`, `REGION`
+i `BASE_URL` (zmienna `S`) są takie same jak w bloku sekcji 8 runbooka kroku D.
+
+**Kolejność obowiązkowa:**
+
+1. Zadanie harmonogramu: przebieg próbny, utworzenie, wznowienie, sprawdzenie.
+
+   ```bash
+   set +x
+   S='PROJECT_ID=<PROJECT_ID> REGION=<REGION> BASE_URL=<BASE_URL>'   # wartości: runbook kroku D, sekcja 8
+   env $S infra/gcp/scheduler.sh --check                              # przebieg próbny, tylko odczyt: oczekiwane „DRIFT mh-voucher-orders-expiry: missing”
+   env $S infra/gcp/scheduler.sh                                      # tryb domyślny: tworzy zadanie wstrzymane (PAUSED)
+   env $S infra/gcp/scheduler.sh --check                              # oczekiwany dryf ENABLED→PAUSED dla nowego zadania
+   env $S infra/gcp/scheduler.sh --resume mh-voucher-orders-expiry
+   env $S infra/gcp/scheduler.sh --check                              # „OK    mh-voucher-orders-expiry”
+   gcloud --project=<PROJECT_ID> scheduler jobs list --location=<REGION> --format='value(name,state)'
+   ```
+
+   Oczekiwane: `mh-voucher-orders-expiry` w stanie `ENABLED`. Tryb domyślny wstrzymuje też
+   zadania wznowione wcześniej; po nim wznowić je ponownie według runbooka kroku D, sekcja 8.
+   Po pierwszym przebiegu (minuta 47 każdej godziny) odpowiedź trasy ma kod 200.
+2. **Dopiero potem** ustawienie `BLIK_PRIVACY_POLICY_HREF` (`src/lib/blik-consent.ts`). Ta stała
+   faktycznie otwiera sprzedaż bonów online (bez niej salon nie zapisze numeru BLIK bonów), mimo że
+   `VOUCHER_ONLINE_SALE_OPEN` jest już `true`. Przed jej zmianą `scheduler.sh --check` i lista
+   zadań muszą pokazywać `mh-voucher-orders-expiry` jako `ENABLED`; inaczej bony sprzedają się bez
+   wygasania po 72 h, które obiecuje informacja przed zamówieniem.
 
 ## Usunięcie salonu
 

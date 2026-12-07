@@ -54,6 +54,10 @@ export const BLIK_CONSENT_LABEL =
  * polityki sama niczego tu nie otwiera. Test `__tests__/lib/blik-consent.test.ts`
  * pilnuje, że wartość inna niż `null` wymaga opublikowanej polityki i adresu
  * równego adresowi z rejestru (bez linku do strony 404).
+ *
+ * Ta stała otwiera też sprzedaż bonów online (numer BLIK bonów), więc przed jej ustawieniem zadanie
+ * harmonogramu `mh-voucher-orders-expiry` musi być `ENABLED` (`scheduler.sh --check`), inaczej
+ * bony sprzedają się bez wygasania po 72 h: docs/runbook-bony-podarunkowe.md.
  */
 export const BLIK_PRIVACY_POLICY_HREF: string | null = null;
 

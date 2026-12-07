@@ -124,7 +124,8 @@ JOBS=(
 # mh-voucher-orders-expiry (co godzinę: wygasanie zamówień bonów bez wpłaty po
 # 72 h i e-mail do kupującej; salony tylko do odczytu pomijane): ENABLED.
 # Tryb domyślny tworzy je wstrzymane; działa dopiero po --resume
-# mh-voucher-orders-expiry przy wdrożeniu PR bony B2.
+# mh-voucher-orders-expiry. Tworzy je lokalnie Darek, przed ustawieniem
+# BLIK_PRIVACY_POLICY_HREF (docs/runbook-bony-podarunkowe.md).
 
 # Walidacja --resume przed pierwszym gcloud: każda nazwa w tabeli i ENABLED.
 if [[ "$MODE" == "resume" ]]; then
