@@ -148,10 +148,11 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
   ślad (jak cały rejestr zgód). Nie ma nowego zadania harmonogramu.
 - **Zgody klientki (A3, migracja 0038).** Zgoda dotyczy jednego zdjęcia:
   wiersz w rejestrze zgód (`client_consents`) wiąże id zdjęcia i skrót jego
-  bajtów. Trzy osobne zakresy: karta (zdjęcie zostaje w karcie, najdłużej
-  30 dni), media społecznościowe salonu, galeria salonu w MyHelper. Zgody
-  udziela tylko klientka jednorazowym linkiem (`/zdjecie/<token>`, strona
-  w A4, link ważny 14 dni, w bazie tylko skrót tokenu); personel zapisuje
+  bajtów. Trzy osobne zakresy: karta (zdjęcie zostaje w karcie przez 30 dni
+  od dodania, potem jest usuwane automatycznie), media społecznościowe salonu,
+  galeria salonu w MyHelper. Zgody udziela tylko klientka jednorazowym linkiem
+  (`/zdjecie#<token>`, token we fragmencie adresu, strona w A4, link ważny
+  14 dni, w bazie tylko skrót tokenu); personel zapisuje
   wyłącznie odmowę. Treści i numery wersji: `src/lib/consents/texts.ts`
   (`PHOTO_CONSENT_VERSION`). Repozytorium: `src/lib/visit-photos/consents.ts`.
   - Odmowa wszystkich zakresów usuwa zdjęcie od razu (plik i wiersz).
@@ -190,8 +191,12 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
     z którego aplikacja kiedykolwiek zapisywała (GCS, dawny Blob), wylistować
     `zdjecia-wizyt/<salonId>/` i usunąć obiekty, których adresu nie ma
     w żadnym `gallery_photos.after_photo_url` tego salonu (folder zawiera
-    wyłącznie kopie z wpisów galerii). Sprzątnąć w ciągu 7 dni od wpisu: ślad
-    w logu żyje 30 dni, dopóki punkt „A2-5, trwałość śladu” nie jest zrobiony.
+    wyłącznie kopie z wpisów galerii). Pomijać obiekty młodsze niż 1 h (wpis galerii
+    może jeszcze nie być zatwierdzony). Sprzątnąć w ciągu 7 dni od wpisu
+    (górna granica, pod warunkiem alertu A5-1, trwałości śladu A2-5 i zapisu
+    wykonania): ślad w logu żyje 30 dni, dopóki punkt „A2-5, trwałość śladu”
+    nie jest zrobiony. Po sprzątnięciu wpis do dziennika operacji: kto, kiedy,
+    salon, liczba usuniętych obiektów, bez adresów.
   - Panel `/api/gallery` a `/api/visit-photos` (U6, decyzja A3): reguły
     widoczności zostają różne świadomie. Wpis galerii ze zdjęciem wizyty
     istnieje tylko po zgodzie na galerię i pokazuje kopię publiczną, którą
@@ -265,13 +270,102 @@ Do zrobienia przed włączeniem:
       więc kopia z `zdjecia-wizyt/` zostałaby publiczna bez wpisu, przez
       który ją znajduje wycofanie zgody (warunek Leo/Z3 recenzji #780). Dziś
       nic nie tworzy wpisów powiązanych (zrobi to A5).
-- [ ] **A3, przegląd treści zgód.** Ryan czyta treści v1
-      (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`) i wpisuje je do
-      dokumentu treści zgód; zmiana tekstu = nowy numer wersji.
-- [ ] **A4, strona zdjęcia.** `/zdjecie/<token>`: wyjście systemowe tokenu
-      na salon (tylko odczyt, jak `resolveConsentConfirmToken`), potem
-      `decidePhotoConsentByToken` i `withdrawPhotoConsent` przez `forSalon`;
-      wysyłka linku do klientki tylko na kontakt z karty.
+- [ ] **A3, przegląd treści zgód (wynik: poprawki T1–T6, warunek przed
+      włączeniem, robi je PR A4).** Wersja v1 nie była nikomu pokazana, więc
+      zostaje numer v1 (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`).
+      - T1: dopisać, jak wycofać zgodę: „Zgodę wycofam linkiem, który dostanę
+        po decyzji, albo mówiąc o tym w salonie.” (zależy od W1).
+      - T2: dopisać: „Wycofanie nie zmienia tego, co zostało zrobione wcześniej
+        na podstawie zgody.”
+      - T3: zdanie o mediach społecznościowych zastąpić: „Po wycofaniu zgody
+        salon usunie też zdjęcie ze swoich profili w mediach społecznościowych.
+        Nie usunie kopii, które ktoś inny zapisał albo udostępnił dalej.”
+        (zależy od W5).
+      - T4: w polach social i galeria dopisać „(wymaga zgody na zachowanie
+        zdjęcia w karcie)”; w polu karta „najdłużej 30 dni od jego zrobienia”
+        zamienić na „przez 30 dni od dodania, potem zostanie usunięte
+        automatycznie” (cykl życia zasobnika działa z opóźnieniem do ok. doby).
+      - T5: „w swojej publicznej galerii prac w MyHelper” zamienić na „w swojej
+        galerii prac w MyHelper, którą może obejrzeć każdy w internecie”.
+      - T6: pusta nazwa salonu (`withSalonName`) daje błąd, a nie zgodę
+        z tekstem „żeby salonu przechowywał”; strona zawsze podaje nazwę. Test.
+      - Test przypinający pełną treść każdego zakresu do numeru wersji (np.
+        skrót treści): zmiana tekstu bez zmiany numeru czerwieni CI. Dziś
+        wersjonowanie to tylko umowa, a dowód zgody (art. 7 ust. 1) zapisuje
+        numer, nie tekst.
+      - Po scaleniu A4 Ryan wpisuje treści do dokumentu treści zgód.
+- [ ] **A4, strona zdjęcia.** `/zdjecie#<token>` (token we fragmencie adresu,
+      nie w ścieżce): wyjście systemowe tokenu na salon (tylko odczyt, jak
+      `resolveConsentConfirmToken`, limit żądań na IP, zwraca tylko id salonu
+      i zdjęcia), potem `decidePhotoConsentByToken` i `withdrawPhotoConsent`
+      przez `forSalon`; wysyłka linku do klientki tylko na kontakt z karty.
+- [ ] **A4, token poza logiem żądań (Ethan A4-T1, wariant (a) wybrany przez
+      Ryana).** Link ma postać `/zdjecie#<token>`, token idzie wyłącznie
+      w treści POST. Wariant z tokenem w ścieżce odrzucony (nie da się
+      sprawdzić testem w repo wykluczenia ścieżki z logu Cloud Run). Dotyczy
+      też linku wycofania z W1. Test: żadne żądanie GET z tokenem w ścieżce nie
+      dociera do trasy decyzji.
+- [ ] **A4, GET nie decyduje (Ethan A4-T2).** Decyzja i wycofanie tylko przez
+      POST z kontrolą Origin; strona wysyła `Referrer-Policy: no-referrer`
+      i `Cache-Control: no-store`. Test: GET niczego nie zmienia (ani
+      `consent_token_hash`, ani rejestru).
+- [ ] **A4, W1: wycofanie bez tokenu decyzji (art. 7 ust. 3).** Link decyzji
+      jest jednorazowy (decyzja zeruje skrót), więc po decyzji klientka nie ma
+      drogi do samodzielnego wycofania. Wycofanie ma być tak samo łatwe jak
+      zgoda, czyli jednym krokiem w linku. Po decyzji klientka dostaje trwały
+      link wycofania: nie jest jednorazowy przed wycofaniem i nie wygasa po
+      14 dniach; w bazie tylko skrót tokenu, w adresie we fragmencie (jak
+      wyżej). Dotyczy też wycofania zgody na social jednym krokiem. Obecny
+      `unsubscribeToken` w `decisionRows` (losowany, nieużywany) wolno użyć
+      tylko po przejściu na skrót w bazie i fragment adresu. Test: po decyzji
+      ten link wycofuje zgodę i usuwa zdjęcie, a link decyzji daje `invalid`.
+- [ ] **A4, zakres „karta” jest warunkiem „social” i „galerii” (A4-Z,
+      rozstrzygnięcie Ryana: wariant (b)).** `decidePhotoConsentByToken`
+      odrzuca `social` albo `galeria` bez `karta`, a strona nie pozwala
+      zaznaczyć ich osobno. Przechowanie oryginału do 30 dni jest technicznie
+      niezbędne do publikacji (to nie wiązanie z czymś zbędnym, art. 7 ust. 4);
+      treść T4 mówi to wprost. Test: `granted = [social]` daje błąd
+      walidacji, w bazie nie powstaje żaden wiersz, a zdjęcie zostaje bez
+      decyzji.
+- [ ] **A4, W3: strona pokazuje zdjęcie i informację.** Miniatura tego zdjęcia
+      przy polach zgody (odczyt z zakresem tokenu, bez sesji, jak A4-T3) oraz
+      link do informacji o przetwarzaniu (art. 13): administratorem jest salon,
+      MyHelper przetwarza na jego zlecenie; okres przechowywania i prawa
+      klientki. Wycofanie usuwa całe zdjęcie, a nie pojedynczy zakres, i strona
+      mówi to wprost (U2 Ethana).
+- [ ] **A4, W4: dowód wysyłki linku.** `visit_photo.consent_link_issued`
+      zapisuje kanał (SMS albo e-mail), bez numeru i adresu. Ślad jest trwały
+      dopiero po A2-5.
+- [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
+      - A5-1: alert na `public_copy_orphaned` oraz `public copy not
+        recognized` (metryka z logu i powiadomienie do właściciela runbooka)
+        uruchomiony przed pierwszą kopią publiczną; sam log (30 dni) nie
+        wystarcza. Bez alertu termin 7 dni na sprzątnięcie jest niewykonalny.
+      - A5-2: usunięcie salonu sprząta kopie publiczne (krok „usunąć prefiks
+        `zdjecia-wizyt/<salonId>/` w zasobniku publicznym” w procedurze
+        `delete-one-salon` albo skrypt robi to sam); test albo próba na
+        kopii zapasowej.
+      - A5-3: plan przenosin zasobnika publicznego ma krok przeniesienia kopii
+        z `zdjecia-wizyt/` i przepisania `after_photo_url` (osobna migracja
+        z jawnym, jednorazowym oknem na wyzwalacz niezmienności adresu).
+- [ ] **A5, kopia i wpis galerii (Ethan A5-4, blokuje A5).** Kopia powstaje
+      z bajtów po `stripImageMetadata`, adres wpisu pochodzi tylko z wyniku
+      zapisu, PATCH wpisu powiązanego daje czytelne 4xx.
+- [ ] **A5, W5: wycofanie a media społecznościowe.** Wycofanie w MyHelper
+      tworzy dla salonu zadanie „usuń z profili społecznościowych”. Zadanie
+      trzyma id zdjęcia i nie trzyma danych klientki; zamknięcie zadania
+      zostawia ślad (kto, kiedy). Bez tego wycofanie zgody na social wymagałoby
+      od klientki drugiej prośby (art. 7 ust. 3). Powiązane z T3.
+- [ ] **A2-1 (uzupełnienie), rejestr zgód na zdjęcie.** Wiersze zgód i odmów
+      zostają po usunięciu zdjęcia (bez FK, 0038). Zawierają id zdjęcia, skrót
+      bajtów, kartę, wersję treści i daty. Polityka prywatności i umowa
+      powierzenia podają ten zakres i okres przechowywania dowodu: 3 lata od
+      końca roku wycofania albo usunięcia zdjęcia (jak zgoda właściciela,
+      `privacy.ts` ok. l. 201). Mechanizm usuwania po terminie może poczekać,
+      ale termin w dokumentach i ta pozycja muszą być przed włączeniem.
+- [ ] **Ślady przed zatwierdzeniem transakcji (U2 Leo, U1 z #775).**
+      `public_copy_deleted` i `public_copy_orphaned` powstają przed
+      zatwierdzeniem transakcji; poprawić razem, przed włączeniem.
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).
