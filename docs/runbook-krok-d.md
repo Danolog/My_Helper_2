@@ -2619,7 +2619,10 @@ odczyt i dopisywanie, więc kroki 3–5 wykonuje wyłącznie właściciel tabel.
    - **Jak salon wskazuje:** w poleceniu wymienia wizyty gościa z kalendarza aplikacji: data,
      godzina i usługa każdej wizyty (bez numeru telefonu, jeśli nie jest potrzebny). Polecenie
      obejmuje wiadomości wysłane w związku z tymi wizytami, dane gościa przy tych wizytach oraz
-     notatki z zabiegów i uwagi do materiałów przy tych wizytach (mogą zawierać dane o zdrowiu).
+     notatki z zabiegów i uwagi do materiałów przy tych wizytach (mogą zawierać dane o zdrowiu),
+      a także opinie wystawione do tych wizyt (treść i odpowiedź salonu). Polecenie mówi wprost,
+      czy wynika z żądania osoby (przekazanego przez salon), czy jest zwykłym poleceniem salonu:
+      od tego zależy, czy prośba do dostawcy idzie od razu (niżej).
    - **Wybór wierszy:** `notifications` nie ma kolumny z numerem ani odniesienia do wizyty, więc
      po numerze nie da się szukać. Darek wybiera wiersze salonu z `client_id IS NULL` w oknach
      czasu tych wizyt (chwila utworzenia rezerwacji, przypomnienia przed wizytą, zmiana albo
@@ -2639,29 +2642,43 @@ odczyt i dopisywanie, więc kroki 3–5 wykonuje wyłącznie właściciel tabel.
      DELETE FROM notifications
       WHERE salon_id = '<SALON_ID>' AND client_id IS NULL AND id IN (<ID_POWIADOMIEN>);
      -- liczba usuniętych = liczba wybranych powiadomień; inna = ROLLBACK
-     UPDATE appointments SET guest_name = NULL, guest_phone = NULL, guest_email = NULL, notes = NULL
-      WHERE salon_id = '<SALON_ID>' AND client_id IS NULL AND id IN (<ID_WIZYT>);
+     UPDATE appointments SET guest_name = NULL, guest_phone = NULL, guest_email = NULL, notes = NULL,
+                             booked_by_user_id = NULL
+       WHERE salon_id = '<SALON_ID>' AND client_id IS NULL AND id IN (<ID_WIZYT>);
      -- liczba = liczba wizyt z polecenia; inna = ROLLBACK
      UPDATE treatment_history SET notes = NULL, recipe = NULL, techniques = NULL, materials_json = '[]'::jsonb
-      WHERE appointment_id IN (<ID_WIZYT>);
+       WHERE appointment_id IN (SELECT id FROM appointments
+                          WHERE id IN (<ID_WIZYT>) AND salon_id = '<SALON_ID>' AND client_id IS NULL);
      UPDATE appointment_materials SET notes = NULL
-      WHERE appointment_id IN (<ID_WIZYT>);
-     -- liczby wierszy obu tabel do odpowiedzi dla salonu (wizyta bez zabiegu = 0 wierszy, to nie błąd)
+       WHERE appointment_id IN (SELECT id FROM appointments
+                          WHERE id IN (<ID_WIZYT>) AND salon_id = '<SALON_ID>' AND client_id IS NULL);
+     UPDATE reviews SET comment = NULL, owner_response = NULL, owner_response_at = NULL
+       WHERE salon_id = '<SALON_ID>' AND appointment_id IN (SELECT id FROM appointments
+                          WHERE id IN (<ID_WIZYT>) AND salon_id = '<SALON_ID>' AND client_id IS NULL);
+     -- liczby wierszy trzech tabel do odpowiedzi dla salonu (wizyta bez zabiegu albo bez opinii = 0 wierszy, to nie błąd)
      COMMIT;
      ```
 
-     Kolejka przed `DELETE` w tej samej transakcji, jak w aplikacji. Dane gościa przy wizycie
-     (DPA § 6 ust. 2 pkt 2) oraz notatki z zabiegów (`treatment_history`) i uwagi do materiałów
-     (`appointment_materials`) znikają w tym samym kroku, żeby nie zostały same, jak przy
-     anonimizacji klienta w aplikacji; data, usługa i kwota zostają jak przy usunięciu klienta
+     Kolejka przed `DELETE` w tej samej transakcji, jak w aplikacji. Każde `UPDATE` ma warunek
+     salonu (tabele `treatment_history` i `appointment_materials` nie mają własnej kolumny
+     `salon_id`, więc idą przez wizytę tego salonu bez karty klienta). Dane gościa przy wizycie
+     (DPA § 6 ust. 2 pkt 2), wskazanie konta portalu, z którego zarezerwowano wizytę
+     (`booked_by_user_id`; inaczej wizyta dalej wskazywałaby konto i byłaby widoczna w jego
+     „Moich wizytach”), notatki z zabiegów (`treatment_history`), uwagi do materiałów
+     (`appointment_materials`) oraz treść opinii i odpowiedź salonu (`reviews`; ocena zostaje)
+     znikają w tym samym kroku, żeby nie zostały same. To ten sam zakres, który aplikacja
+     zeruje przy usunięciu klienta z kartoteką (`anonymize-client.ts`), poza wycofaniem zgód
+     i rozmowami AI (dla gościa nie ma ich do czego przypisać); data, usługa i kwota zostają jak przy usunięciu klienta
      (DPA § 6 ust. 3). Zgody gościa w `client_consents` (wiersze z `appointment_id` tych wizyt)
      tym blokiem nie są ruszane: czy zerować skrót telefonu albo e-maila (`contact_hash`), czy
      zostawić go jako dowód zgody, to decyzja otwarta (sekcja 11).
    - **Termin i odpowiedź:** do 7 dni od polecenia (DPA § 9 ust. 4); salon dostaje odpowiedź
-     z liczbą usuniętych wiadomości, zmienionych wizyt oraz wyczyszczonych wierszy zabiegów
-     i materiałów. Przy **żądaniu osoby** (przekazanym przez salon) wiersze dopisane do kolejki
+     z liczbą usuniętych wiadomości, zmienionych wizyt oraz wyczyszczonych wierszy zabiegów,
+     materiałów i opinii. Przy **żądaniu osoby** (przekazanym przez salon) wiersze dopisane do kolejki
      nie czekają na zwykłą prośbę, bo kopia u dostawcy zniknęłaby dopiero po 58 dniach
-     (do 28 dni do prośby + 30 dni dostawcy): **osobna prośba do dostawcy od razu**, jak w kroku 6.
+     (do 28 dni do prośby + 30 dni dostawcy): **osobna prośba do dostawcy od razu**, jak w kroku 6,
+     z tą różnicą, że wiersze są w kolejce, więc po potwierdzeniu dostawcy oznaczamy je krokiem 4
+     (`confirmed_at`): najbliższa zwykła prośba ich nie powtórzy, a kontrola zaległości je widzi.
      Przy zwykłym poleceniu salonu, bez żądania osoby, wiersze idą w najbliższej zwykłej prośbie,
      a odpowiedź podaje, kiedy to nastąpi. Do notatki tylko liczby.
 
@@ -2689,7 +2706,8 @@ więc:
 - **gdzie:** dziennik migracji prowadzi Darek poza repo; fizyczne miejsce (plik albo system)
   wskazuje Darek przed pierwszą prawdziwą prośbą (punkt otwarty, sekcja 11). Do czasu
   wskazania ta sama notatka idzie też jako wiadomość e-mail do własnej skrzynki właściciela
-  (nie do dostawcy: zawiera nasze wewnętrzne liczby), w wątku z prośbą; taką wiadomość da się
+  (nie do dostawcy: zawiera nasze wewnętrzne liczby), jako osobna wiadomość z numerem „prośba SMS nr N”
+  w temacie, nie jako odpowiedź w wątku z dostawcą (łatwo wtedy kliknąć „odpowiedz wszystkim”); taką wiadomość da się
   usunąć, więc to ślad trudny do zmiany, a nie niezmienny, a skrzynka nadawcy trzyma go 3 lata, niżej;
 - **jak długo:** wpisy „prośba SMS nr N” co najmniej 3 lata od daty prośby, jak e-maile;
 - **tylko dopisywanie:** wpisu się nie zmienia ani nie usuwa; poprawka to nowy wpis
