@@ -179,12 +179,16 @@ suite("P5a-1: biblioteki przez forSalon i wyjścia system/ — prawdziwy Postgre
       .values({
         name: `IT T3 p5a A ${RUN}`,
         ownerId: OWNER_A,
-        settingsJson: { modules: { waitingList: true, pushNotifications: true } },
+        settingsJson: { modules: { waitingList: true, pushNotifications: true }, smsMode: "provider" },
       })
       .returning();
     const [b] = await db
       .insert(salons)
-      .values({ name: `IT T3 p5a B ${RUN}`, ownerId: OWNER_B, settingsJson: { modules: { pushNotifications: true } } })
+      .values({
+        name: `IT T3 p5a B ${RUN}`,
+        ownerId: OWNER_B,
+        settingsJson: { modules: { pushNotifications: true }, smsMode: "provider" },
+      })
       .returning();
     ids.salonA = a!.id;
     ids.salonB = b!.id;
@@ -236,6 +240,8 @@ suite("P5a-1: biblioteki przez forSalon i wyjścia system/ — prawdziwy Postgre
     vi.stubEnv("SMSAPI_TOKEN", "");
     // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
     vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    // Salony w trybie SMS "provider" z listy operatora: tylko wtedy sendSms woła dostawcę.
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", `${ids.salonA},${ids.salonB}`);
   });
 
   // ------------------------------------------------------------ brama salonu

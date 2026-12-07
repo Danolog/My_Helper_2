@@ -12,7 +12,7 @@
  */
 import { is, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET, PUT } from "@/app/api/salons/[id]/notification-type-settings/route";
 import { SALON_A } from "./salon-staff-harness";
 
@@ -102,6 +102,10 @@ beforeEach(() => {
   h.requireAuth.mockResolvedValue({ user: { id: OWNER_ID } });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("GET — smsMode w odpowiedzi", () => {
   it("200: zapisany tryb obok typów powiadomień", async () => {
     storedSalonRow();
@@ -128,7 +132,7 @@ describe("GET — smsMode w odpowiedzi", () => {
 
   it.each([
     ["zapisane \"off\"", { smsMode: "off" }],
-    ["nieznana wartość z przyszłej wersji", { smsMode: "provider" }],
+    ["nieznana wartość z przyszłej wersji", { smsMode: "sms" }],
     ["wartość nie-tekstowa", { smsMode: true }],
   ])("200: %s → \"off\"", async (_, settingsJson) => {
     storedSalonRow(settingsJson);
@@ -136,6 +140,26 @@ describe("GET — smsMode w odpowiedzi", () => {
     const res = await callGet();
     expect(res.status).toBe(200);
     expect((await res.json()).data.smsMode).toBe("off");
+  });
+
+  it("200: zapisany \"provider\" i smsProviderAvailable wg listy operatora", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", SALON_A);
+    storedSalonRow({ smsMode: "provider" });
+
+    const { data } = await (await callGet()).json();
+    expect(data).toMatchObject({ smsMode: "provider", smsProviderAvailable: true });
+  });
+
+  it.each([
+    ["salon spoza listy", { SMS_PROVIDER_ENABLED: "1", SMS_PROVIDER_SALON_IDS: "" }],
+    ["wysyłka przez dostawcę wyłączona", { SMS_PROVIDER_ENABLED: "", SMS_PROVIDER_SALON_IDS: SALON_A }],
+  ])("200: %s → smsProviderAvailable false", async (_, env) => {
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    storedSalonRow();
+
+    const { data } = await (await callGet()).json();
+    expect(data.smsProviderAvailable).toBe(false);
   });
 
   it("401 bez sesji — bez zapytania do bazy", async () => {
@@ -242,7 +266,7 @@ describe("PUT — zapis trybu osobnym kluczem", () => {
   });
 
   it.each([
-    ["tryb przyszłej wysyłki przez dostawcę", "provider"],
+    ["tryb wielkimi literami", "PROVIDER"],
     ["pusty napis", ""],
     ["liczba", 1],
     ["null", null],
@@ -254,6 +278,58 @@ describe("PUT — zapis trybu osobnym kluczem", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).details).toHaveProperty("smsMode");
     expect(h.setArgs).toEqual([]);
+  });
+
+  describe("tryb \"provider\" tylko dla salonu z listy operatora", () => {
+    it("200: salon z listy, wysyłka włączona → zapis \"provider\"", async () => {
+      vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+      vi.stubEnv("SMS_PROVIDER_SALON_IDS", ` ${SALON_A.toUpperCase()} `);
+      storedSalonRow();
+
+      const res = await callPut({ smsMode: "provider" });
+      expect(res.status).toBe(200);
+      const writes = settingsWrites();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]!.params).toEqual(['"provider"']);
+    });
+
+    it.each([
+      ["salon spoza listy", { SMS_PROVIDER_ENABLED: "1", SMS_PROVIDER_SALON_IDS: "00000000-0000-4000-8000-0000000000cc" }],
+      ["pusta lista", { SMS_PROVIDER_ENABLED: "1", SMS_PROVIDER_SALON_IDS: "" }],
+      ["wysyłka przez dostawcę wyłączona", { SMS_PROVIDER_ENABLED: "", SMS_PROVIDER_SALON_IDS: SALON_A }],
+      [
+        "salon zablokowany przez operatora",
+        { SMS_PROVIDER_ENABLED: "1", SMS_PROVIDER_SALON_IDS: SALON_A, SMS_BLOCKED_SALON_IDS: SALON_A },
+      ],
+    ])("403: %s → SMS_PROVIDER_UNAVAILABLE z komunikatem, bez zapisu", async (_, env) => {
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+      storedSalonRow();
+
+      const res = await callPut({ smsMode: "provider", pushReminders: true });
+      expect(res.status).toBe(403);
+      const body = await res.json();
+      expect(body).toMatchObject({ success: false, code: "SMS_PROVIDER_UNAVAILABLE" });
+      expect(body.error).toMatch(/pakiety SMS/);
+      expect(h.setArgs).toEqual([]);
+    });
+
+    it("200: salon z zapisanym \"provider\" zdjęty z listy zapisuje pozostałe ustawienia z tym samym trybem", async () => {
+      vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+      vi.stubEnv("SMS_PROVIDER_SALON_IDS", "");
+      storedSalonRow({ smsMode: "provider" });
+
+      const res = await callPut({ smsMode: "provider", pushReminders: false });
+      expect(res.status).toBe(200);
+      expect(settingsWrites()).toHaveLength(2);
+    });
+
+    it("200: salon spoza listy może zawsze wrócić do \"phone\" i \"off\"", async () => {
+      vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+      vi.stubEnv("SMS_PROVIDER_SALON_IDS", "");
+      storedSalonRow({ smsMode: "provider" });
+
+      expect((await callPut({ smsMode: "off" })).status).toBe(200);
+    });
   });
 
   it("401 bez sesji — bez zapisu", async () => {

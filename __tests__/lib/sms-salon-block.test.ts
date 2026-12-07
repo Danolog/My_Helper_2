@@ -5,6 +5,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  * (SMS_BLOCKED_SALON_IDS): parsowanie wartości i zachowanie `sendSms`.
  */
 
+// Salon testu wysyła SMS-y przez dostawcę (tryb "provider" z listy operatora).
+vi.mock("@/lib/sms-provider-salons", async () =>
+  (await import("../sms-provider-salons-mock")).smsProviderSalonsAllMock()
+);
 vi.mock("@/lib/server/repository", async () => {
   const { db } = await import("@/lib/db");
   return {

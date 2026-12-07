@@ -371,7 +371,11 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
       { id: OWNER, name: "IT ccr", email: `${OWNER}@example.invalid` },
       { id: EMP_USER, name: "IT ccr pracownik", email: `${EMP_USER}@example.invalid` },
     ]);
-    const [s] = await db.insert(salons).values({ name: `IT ccr ${RUN}`, ownerId: OWNER }).returning({ id: salons.id });
+    // Tryb SMS "provider" (wysyłka przez dostawcę; lista operatora w beforeEach).
+    const [s] = await db
+      .insert(salons)
+      .values({ name: `IT ccr ${RUN}`, ownerId: OWNER, settingsJson: { smsMode: "provider" } })
+      .returning({ id: salons.id });
     ids.salon = s!.id;
     const [e] = await db
       .insert(employees)
@@ -440,6 +444,8 @@ suite("zakończenie kontra anulowanie wizyty — obie kolejności, prawdziwy Pos
     vi.stubEnv("SMSAPI_TOKEN", "");
     // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
     vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    // Salon w trybie SMS "provider" z listy operatora: tylko wtedy sendSms woła dostawcę.
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", ids.salon);
     vi.stubEnv("VERCEL", "");
     vi.stubEnv("K_SERVICE", "");
   });

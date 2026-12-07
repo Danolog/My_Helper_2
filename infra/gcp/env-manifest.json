@@ -227,6 +227,11 @@
       "required": false,
       "note": "Bramka wysyłki SMS przez dostawcę (lib/sms.isSmsProviderEnabled, jedyne drzwi: sendSms). Tylko dokładnie \"1\" włącza; brak, pusta albo inna wartość = żaden SMS nie idzie do dostawcy ani do symulacji. Decyzja 30.11: 0 SMS w cenie planu, salon wysyła ze swojego telefonu (tryb phone); włączenie dopiero z dostawcą opłacanym przez salon (JustSend)."
     },
+    "SMS_PROVIDER_SALON_IDS": {
+      "class": "var",
+      "required": false,
+      "note": "Lista operatora: UUID salonów rozdzielone przecinkami (spacje ignorowane, pusta = nikt), które mogą wybrać tryb SMS provider (wysyłka automatyczna przez MyHelper; do czasu pakietów SMS koszt z konta MyHelper). sendSms wysyła przez dostawcę tylko dla salonu z listy i z zapisanym trybem provider; salon spoza listy z zapisanym provider działa jak tryb phone. Niepoprawne wpisy pomijane z ostrzeżeniem w logu (liczba, bez wartości). lib/sms-provider-salons, lib/sms-provider-mode."
+    },
     "SMSAPI_SENDER": {
       "class": "var",
       "required": false

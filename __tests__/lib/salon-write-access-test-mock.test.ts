@@ -5,6 +5,9 @@
  * `readSalonWriteAccess`) kończyła wtedy cały przebieg odpowiedzią 500 w testach pg.
  */
 import { describe, expect, it, vi } from "vitest";
+
+// Salon w trybie SMS "provider": ten plik sprawdza atrapę dostępu, nie tryb SMS.
+vi.mock("@/lib/sms-provider-mode", () => ({ isSalonOnProviderSms: async () => true }));
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { smsReminderSalonBlock } from "@/lib/server/salon-delivery-gate";
 import { FULL_SALON_ACCESS, salonWriteAccessFullMock } from "../salon-write-access-full-mock";

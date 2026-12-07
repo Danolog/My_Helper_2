@@ -1,7 +1,7 @@
 /**
- * Bramka salonu dla powiadomień (`src/lib/server/salon-delivery-gate.ts`): moduł push salonu
- * i tryb tylko do odczytu. Zmockowane są odczyt modułów (`getSalonModules`), odczyt dostępu
- * (`readSalonWriteAccess`) i logger.
+ * Bramka salonu dla powiadomień (`src/lib/server/salon-delivery-gate.ts`): moduł push salonu,
+ * tryb SMS salonu i tryb tylko do odczytu. Zmockowane są odczyt modułów (`getSalonModules`),
+ * odczyt dostępu (`readSalonWriteAccess`), tryb SMS (`isSalonOnProviderSms`) i logger.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,17 @@ const h = vi.hoisted(() => ({
   accessMode: "full" as "full" | "read_only",
   modulesCalls: [] as string[],
   accessCalls: [] as string[],
+  /** Wynik `isSalonOnProviderSms`: true, false albo błąd odczytu. */
+  providerSms: true as boolean | Error,
+  providerCalls: [] as string[],
+}));
+
+vi.mock("@/lib/sms-provider-mode", () => ({
+  isSalonOnProviderSms: async (salonId: string) => {
+    h.providerCalls.push(salonId);
+    if (h.providerSms instanceof Error) throw h.providerSms;
+    return h.providerSms;
+  },
 }));
 
 vi.mock("@/lib/server/modules", () => ({
@@ -37,6 +48,8 @@ beforeEach(() => {
   h.accessMode = "full";
   h.modulesCalls = [];
   h.accessCalls = [];
+  h.providerSms = true;
+  h.providerCalls = [];
 });
 
 describe("pushSalonBlock", () => {
@@ -56,17 +69,55 @@ describe("pushSalonBlock", () => {
     h.accessMode = "read_only";
     expect(await pushSalonBlock("s-1")).toBe("read_only");
   });
+
+  it("tryb SMS nie dotyczy push: salon bez trybu provider nadal dostaje push", async () => {
+    h.providerSms = false;
+    expect(await pushSalonBlock("s-1")).toBeNull();
+    expect(h.providerCalls).toEqual([]);
+  });
 });
 
 describe("smsReminderSalonBlock", () => {
-  it("pełny dostęp → null, moduł push nieczytany", async () => {
+  it("tryb provider (z listy operatora) i pełny dostęp → null, moduł push nieczytany", async () => {
     expect(await smsReminderSalonBlock("s-1")).toBeNull();
+    expect(h.providerCalls).toEqual(["s-1"]);
     expect(h.modulesCalls).toEqual([]);
   });
 
-  it("tylko do odczytu → read_only", async () => {
+  it("salon nie w trybie provider (phone, off, spoza listy) → sms_mode, dostęp nieczytany", async () => {
+    h.providerSms = false;
+    expect(await smsReminderSalonBlock("s-1")).toBe("sms_mode");
+    expect(h.accessCalls).toEqual([]);
+  });
+
+  it("tryb provider, tylko do odczytu → read_only", async () => {
     h.accessMode = "read_only";
     expect(await smsReminderSalonBlock("s-1")).toBe("read_only");
+  });
+
+  it("błąd odczytu trybu → wyjątek; splitSalonsForReminders pomija salon (fail-closed)", async () => {
+    h.providerSms = new Error("odczyt trybu");
+    await expect(smsReminderSalonBlock("s-1")).rejects.toThrow("odczyt trybu");
+
+    const result = await splitSalonsForReminders("sms1h", ["s-1"], smsReminderSalonBlock);
+    expect(result).toEqual({ allowedSalonIds: [], skippedSalons: 1 });
+  });
+
+  it("splitSalonsForReminders z prawdziwą bramką: salony bez trybu provider pominięte z powodem sms_mode", async () => {
+    const providerSalons = new Set(["s-1", "s-3"]);
+    const block = async (id: string) => {
+      h.providerSms = providerSalons.has(id);
+      return smsReminderSalonBlock(id);
+    };
+
+    const result = await splitSalonsForReminders("sms1h", ["s-1", "s-2", "s-3"], block);
+
+    expect(result).toEqual({ allowedSalonIds: ["s-1", "s-3"], skippedSalons: 1 });
+    expect(logger.info).toHaveBeenCalledWith("Reminders skipped for salon", {
+      reminder: "sms1h",
+      salonId: "s-2",
+      reason: "sms_mode",
+    });
   });
 });
 

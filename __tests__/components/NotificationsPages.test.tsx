@@ -177,13 +177,20 @@ describe("Ustawienia powiadomień — tryb SMS do klientów", () => {
     expect(screen.getByTestId("sms-mode-phone")).toBeChecked();
     expect(screen.getByTestId("sms-mode-off")).not.toBeChecked();
     expect(section.textContent).toMatch(/ze swojego telefonu/);
-    expect(section.textContent).toMatch(/przez MyHelper jest obecnie niedostępna/);
-    // Żadne zdanie typu „MyHelper wyśle / wysyła SMS”.
-    expect(section.textContent).not.toMatch(/MyHelper (wy)?śle|MyHelper wysyła|wyślemy/i);
+    // Wysyłka przez MyHelper niedostępna dla salonu (brak smsProviderAvailable):
+    // opcja widoczna, ale wyłączona, z opisem „wkrótce”.
+    const provider = screen.getByTestId("sms-mode-provider");
+    expect(provider).toBeDisabled();
+    expect(provider).not.toBeChecked();
+    expect(screen.getByTestId("sms-mode-provider-note")).toHaveTextContent("Wkrótce — pakiety SMS.");
+    // Poza opcją wysyłki automatycznej żadne zdanie typu „MyHelper wyśle / wysyła SMS”.
+    const providerText = provider.closest("label")!.textContent!;
+    const withoutProvider = (text: string | null) => (text ?? "").replace(providerText, "");
+    expect(withoutProvider(section.textContent)).not.toMatch(/MyHelper (sam )?(wy)?śle|MyHelper wysyła|wyślemy/i);
     // Strażnik na całym bloku kanałów: stary przełącznik obiecywał wysyłkę.
     const channels = screen.getByTestId("notification-channels-settings");
     expect(channels.textContent).not.toMatch(/Wysyłaj SMS/i);
-    expect(channels.textContent).not.toMatch(/MyHelper (wy)?śle/i);
+    expect(withoutProvider(channels.textContent)).not.toMatch(/MyHelper (sam )?(wy)?śle/i);
     // Przejrzystość: właściciel wie, że klient zobaczy jego numer.
     expect(section.textContent).toContain("Klient zobaczy numer, z którego wysyłasz");
   });
@@ -234,4 +241,73 @@ describe("Ustawienia powiadomień — tryb SMS do klientów", () => {
       smsMode: "phone",
     });
   });
+
+  it("każdy tryb mówi, kto wysyła i kto płaci", async () => {
+    withModules(<NotificationSettingsPage />);
+
+    const label = async (mode: string) => (await screen.findByTestId(`sms-mode-${mode}`)).closest("label")!.textContent;
+    expect(await label("off")).toMatch(/Nikt za nic nie płaci/);
+    expect(await label("phone")).toMatch(/ze swojego telefonu.*SMS rozlicza Twój operator/);
+    expect(await label("provider")).toMatch(/MyHelper sam wyśle.*koszt SMS-ów pokrywa MyHelper/);
+  });
+
+  it("salon może wybrać wysyłkę automatyczną → opcja dostępna, zapis smsMode \"provider\"", async () => {
+    stubChannels({ smsMode: "phone", smsProviderAvailable: true });
+    vi.mocked(mutationFetch).mockResolvedValue({
+      json: async () => ({ success: true, message: "ok" }),
+    } as Response);
+    const user = userEvent.setup();
+    withModules(<NotificationSettingsPage />);
+
+    const provider = await screen.findByTestId("sms-mode-provider");
+    await waitFor(() => expect(provider).toBeEnabled());
+    expect(screen.queryByTestId("sms-mode-provider-note")).toBeNull();
+    await user.click(provider);
+    await user.click(screen.getByTestId("save-channels-settings-btn"));
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(String(vi.mocked(mutationFetch).mock.calls[0]![1]?.body));
+    expect(body.smsMode).toBe("provider");
+    // Dostępność to odpowiedź serwera, nie ustawienie salonu — nie idzie w zapisie.
+    expect(body).not.toHaveProperty("smsProviderAvailable");
+  });
+
+  it("zapisany \"provider\", wysyłka niedostępna → opcja zaznaczona, wyłączona, z opisem wstrzymania", async () => {
+    stubChannels({ smsMode: "provider", smsProviderAvailable: false });
+    withModules(<NotificationSettingsPage />);
+
+    const provider = await screen.findByTestId("sms-mode-provider");
+    await waitFor(() => expect(provider).toBeChecked());
+    expect(provider).toBeDisabled();
+    expect(screen.getByTestId("sms-mode-provider-note")).toHaveTextContent(/wstrzymana.*z Twojego telefonu/);
+  });
+
+  it("odpowiedź bez pola smsProviderAvailable albo z wartością inną niż true → opcja wyłączona (fail-closed)", async () => {
+    stubChannels({ smsMode: "phone", smsProviderAvailable: "true" });
+    withModules(<NotificationSettingsPage />);
+
+    expect(await screen.findByTestId("sms-mode-phone")).toBeChecked();
+    expect(screen.getByTestId("sms-mode-provider")).toBeDisabled();
+  });
 });
+
+/** Odpowiedź GET notification-type-settings z podanym trybem i dostępnością. */
+function stubChannels(extra: Record<string, unknown>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const json = (body: unknown) => ({ ok: true, json: async () => body }) as Response;
+      if (url.includes("/notification-type-settings")) {
+        return json({
+          success: true,
+          data: { smsReminders: true, pushReminders: true, paymentConfirmations: true, ...extra },
+        });
+      }
+      if (url.includes("/api/salons/mine")) {
+        return json({ success: true, salon: { id: SALON_ID, ownerId: "user-1" } });
+      }
+      return json({ success: false });
+    })
+  );
+}

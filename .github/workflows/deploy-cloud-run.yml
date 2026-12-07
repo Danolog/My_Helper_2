@@ -211,6 +211,8 @@ jobs:
           SMS_BALANCE_ALERT_THRESHOLD: ${{ vars.SMS_BALANCE_ALERT_THRESHOLD }}
           # Wyłącznik SMS przez dostawcę dla salonów (UUID po przecinku); brak zmiennej = nikt.
           SMS_BLOCKED_SALON_IDS: ${{ vars.SMS_BLOCKED_SALON_IDS }}
+          # Salony, które mogą wybrać tryb SMS "provider" (UUID po przecinku); brak zmiennej = nikt.
+          SMS_PROVIDER_SALON_IDS: ${{ vars.SMS_PROVIDER_SALON_IDS }}
           # SMS o przeniesieniu wizyty: tylko dokładne "true"; brak zmiennej = tylko push.
           RESCHEDULE_SMS_ENABLED: ${{ vars.RESCHEDULE_SMS_ENABLED }}
           # SMS o odwołaniu wizyty przez salon: tylko dokładne "true"; brak zmiennej = tylko push.

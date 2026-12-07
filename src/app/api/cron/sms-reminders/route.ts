@@ -69,8 +69,10 @@ type SmsReminderErrorCode = "no_phone_number" | "send_failed" | "processing_fail
  * przed oznaczeniem: `skipped: true`, bez wysyłki i bez oznaczenia, partia idzie
  * dalej (to nie awaria dostawcy).
  *
- * Salon tylko do odczytu (okres próbny po terminie, subskrypcja nieaktywna,
- * błąd odczytu dostępu) jest odsiewany przed wyborem wizyt: jego wizyt cron nie
+ * Salon, który nie wysyła przez dostawcę (tryb SMS inny niż "provider", salon
+ * spoza SMS_PROVIDER_SALON_IDS, błąd odczytu trybu — powód "sms_mode"), i salon
+ * tylko do odczytu (okres próbny po terminie, subskrypcja nieaktywna,
+ * błąd odczytu dostępu) są odsiewane przed wyborem wizyt: jego wizyt cron nie
  * wybiera ani nie oznacza, nie zajmują limitu przebiegu; odpowiedź podaje
  * liczbę pominiętych salonów w `skippedSalons`.
  *

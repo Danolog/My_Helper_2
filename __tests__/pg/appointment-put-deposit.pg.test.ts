@@ -142,7 +142,11 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
       { id: OWNER_B, name: "IT T3 aput B", email: `${OWNER_B}@example.invalid` },
       { id: RECEPTION_A, name: "IT T3 aput R", email: `${RECEPTION_A}@example.invalid` },
     ]);
-    const [a] = await db.insert(salons).values({ name: `IT T3 aput A ${RUN_LETTERS}`, ownerId: OWNER_A }).returning({ id: salons.id });
+    // Salon A w trybie SMS "provider" (wysyłka przez dostawcę; lista operatora w beforeEach SMS).
+    const [a] = await db
+      .insert(salons)
+      .values({ name: `IT T3 aput A ${RUN_LETTERS}`, ownerId: OWNER_A, settingsJson: { smsMode: "provider" } })
+      .returning({ id: salons.id });
     const [b] = await db.insert(salons).values({ name: `IT T3 aput B ${RUN_LETTERS}`, ownerId: OWNER_B }).returning({ id: salons.id });
     ids.salonA = a!.id;
     ids.salonB = b!.id;
@@ -351,6 +355,8 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
       vi.stubEnv("SMSAPI_TOKEN", "");
       // Wysyłka przez dostawcę włączona (bramka SMS_PROVIDER_ENABLED, domyślnie wyłączona).
       vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+      // Salon w trybie SMS "provider" z listy operatora: tylko wtedy sendSms woła dostawcę.
+      vi.stubEnv("SMS_PROVIDER_SALON_IDS", ids.salonA);
       vi.stubEnv("VERCEL", "");
       vi.stubEnv("K_SERVICE", "");
     });

@@ -8,7 +8,7 @@
  * zawężenie pracownika do własnych wizyt, fail-closed przy błędzie odczytu
  * trybu i statusy 401/403/404/500.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET } from "@/app/api/salon/sms-mode/route";
 import { SALON_A } from "./salon-staff-harness";
 
@@ -78,7 +78,7 @@ describe("GET /api/salon/sms-mode", () => {
     expect(body.data).toMatchObject({ smsMode: "phone", salonName: "Salon Ewa", salonSlug: "salon-ewa" });
   });
 
-  it.each([["provider"], ["PHONE"], [null], [1]])(
+  it.each([["sms"], ["PHONE"], ["PROVIDER"], [null], [1]])(
     "200: nieznana wartość trybu %j → off",
     async (value) => {
       m.asOwnerOf(SALON_A);
@@ -87,6 +87,43 @@ describe("GET /api/salon/sms-mode", () => {
       expect((await getJson()).body.data).toEqual({ smsMode: "off" });
     }
   );
+
+  describe("tryb \"provider\" (wysyłka automatyczna przez MyHelper)", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("200 provider z dostępną wysyłką: tylko { smsMode: 'provider' } — bez danych do przycisków, bez drugiego odczytu", async () => {
+      vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+      vi.stubEnv("SMS_PROVIDER_SALON_IDS", SALON_A);
+      m.asOwnerOf(SALON_A);
+      m.txRows.push([{ settingsJson: { smsMode: "provider" } }]);
+
+      const { status, body } = await getJson();
+
+      expect(status).toBe(200);
+      expect(body).toEqual({ success: true, data: { smsMode: "provider" } });
+      expect(h.state.calls).toBe(1);
+    });
+
+    it.each([
+      ["salon spoza listy operatora", { SMS_PROVIDER_ENABLED: "1", SMS_PROVIDER_SALON_IDS: "" }],
+      ["wysyłka przez dostawcę wyłączona", { SMS_PROVIDER_ENABLED: "", SMS_PROVIDER_SALON_IDS: SALON_A }],
+      [
+        "salon zablokowany przez operatora",
+        { SMS_PROVIDER_ENABLED: "1", SMS_PROVIDER_SALON_IDS: SALON_A, SMS_BLOCKED_SALON_IDS: SALON_A },
+      ],
+    ])("200: zapisany provider, %s → działa jak phone (przyciski z telefonu)", async (_, env) => {
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+      m.asOwnerOf(SALON_A);
+      m.txRows.push([{ settingsJson: { smsMode: "provider" } }], SALON_ROW);
+
+      const { status, body } = await getJson();
+
+      expect(status).toBe(200);
+      expect(body.data).toMatchObject({ smsMode: "phone", salonName: "Salon Ewa", salonSlug: "salon-ewa" });
+    });
+  });
 
   it("200 phone dla właściciela: nazwa, slug salonu z sesji i brak zawężenia", async () => {
     m.asOwnerOf(SALON_A);

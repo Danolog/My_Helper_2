@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { hasFullAppointmentAccess } from "@/lib/appointment-access";
 import { logger } from "@/lib/logger";
-import { getSmsMode } from "@/lib/notification-settings";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { getEffectiveSmsMode } from "@/lib/sms-provider-mode";
 import { isVisitLinkEnabled } from "@/lib/visit-link";
 
 /**
@@ -18,8 +18,13 @@ import { isVisitLinkEnabled } from "@/lib/visit-link";
  * Zapis trybu zostaje w trasie właściciela (notification-type-settings),
  * bo ta zwraca też resztę konfiguracji powiadomień.
  *
+ * Tryb to tryb działania (`getEffectiveSmsMode`): zapisany "provider" bez
+ * dostępnej wysyłki przez dostawcę działa jak "phone".
+ *
  * Odpowiedź:
- * - tryb "off": `{ smsMode: "off" }` — przyciski SMS się nie pokazują; przy
+ * - tryb "off" albo "provider": `{ smsMode }` — przyciski SMS się nie
+ *   pokazują (w trybie "provider" wiadomości wysyła serwer, przycisk dałby
+ *   klientowi drugi SMS); przy
  *   włączonej fladze VISIT_LINK_ENABLED także `visitLinkEnabled: true`
  *   (przycisk „Unieważnij linki” w szczegółach wizyty działa w każdym trybie);
  * - tryb "phone": dodatkowo nazwa i slug salonu (do treści SMS, te same co na
@@ -35,8 +40,8 @@ export async function GET() {
     if (guard.error) return guard.error;
     const { salonId } = guard.ctx;
 
-    const smsMode = await getSmsMode(salonId);
-    if (smsMode === "off") {
+    const smsMode = await getEffectiveSmsMode(salonId);
+    if (smsMode !== "phone") {
       return NextResponse.json({
         success: true,
         data: { smsMode, ...(isVisitLinkEnabled() ? { visitLinkEnabled: true } : {}) },

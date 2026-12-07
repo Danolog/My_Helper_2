@@ -7,6 +7,7 @@ import { formatSalonDate, formatSalonTime } from "@/lib/salon-clock";
 import { SALON_TIME_ZONE } from "@/lib/salon-working-hours";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { salonSendsViaProvider } from "@/lib/sms-provider-salons";
 import { isSmsSalonBlocked } from "@/lib/sms-salon-block";
 import { clientNameForSms, looksLikeAddress, salonNameForSms, toGsm7Basic } from "@/lib/sms-text";
 import { isTestPhoneNumber } from "@/lib/test-phone";
@@ -35,8 +36,10 @@ export interface SmsResult {
    * Wyjątek: "provider_disabled" (wysyłka przez dostawcę wyłączona) NIE jest
    * obsłużeniem — wiadomość wysyła salon ze swojego telefonu (tryb "phone"),
    * więc wołający nie może oznaczać wizyty jako "przypomnianej". Ten sam wynik
-   * daje salon zablokowany przez operatora (SMS_BLOCKED_SALON_IDS): dla
-   * wołających to wyłączony dostawca dla tego salonu, nie awaria.
+   * daje salon zablokowany przez operatora (SMS_BLOCKED_SALON_IDS) i salon,
+   * który nie wysyła przez dostawcę (tryb SMS inny niż "provider" albo salon
+   * spoza listy SMS_PROVIDER_SALON_IDS): dla wołających to wyłączony dostawca
+   * dla tego salonu, nie awaria.
    */
   skipped?: "test_phone" | "demo_salon" | "provider_disabled" | undefined;
   /**
@@ -465,7 +468,10 @@ export function smsProviderUnavailablePlatform(): HostingPlatform | null {
  * `success: false` with `skipped: "provider_disabled"`. Checked right after
  * the demo salon, before the phone number, so a disabled provider never leaves
  * "failed" rows either. A salon listed in SMS_BLOCKED_SALON_IDS (operator
- * kill switch, `@/lib/sms-salon-block`) gets the same result.
+ * kill switch, `@/lib/sms-salon-block`) gets the same result, and so does a
+ * salon that does not send through the provider: SMS mode other than
+ * "provider" (also a mode read error) or a salon missing from
+ * SMS_PROVIDER_SALON_IDS (`@/lib/sms-provider-salons`).
  *
  * When `JUSTSEND_APP_KEY` is configured, the message is sent through the
  * JustSend REST API (variant PRO, sender `JUSTSEND_SENDER`, 10 s timeout, no
@@ -511,6 +517,15 @@ export async function sendSms(msg: SmsMessage): Promise<SmsResult> {
   // nadal wysyła z telefonu. Log bez numeru i treści.
   if (isSmsSalonBlocked(msg.salonId)) {
     logger.info("SMS skipped: salon blocked", { salonId: msg.salonId, reason: "salon_blocked" });
+    return { success: false, error: SMS_PROVIDER_DISABLED_ERROR, skipped: "provider_disabled" };
+  }
+
+  // Tryb SMS salonu: przez dostawcę tylko salon w trybie "provider" z listy
+  // operatora (koszt idzie z konta MyHelper). Salon w trybie "phone" wysyła
+  // z telefonu — wiadomość od dostawcy byłaby drugą. Błąd odczytu trybu daje
+  // "off", czyli bez wysyłki.
+  if (!(await salonSendsViaProvider(msg.salonId))) {
+    logger.info("SMS skipped: salon not on provider SMS", { salonId: msg.salonId, reason: "sms_mode" });
     return { success: false, error: SMS_PROVIDER_DISABLED_ERROR, skipped: "provider_disabled" };
   }
 

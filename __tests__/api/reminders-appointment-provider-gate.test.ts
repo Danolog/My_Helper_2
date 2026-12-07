@@ -18,6 +18,10 @@ const { dueRows, markSent, insertValues } = vi.hoisted(() => ({
   insertValues: vi.fn(),
 }));
 
+// Salon testu wysyła SMS-y przez dostawcę (tryb "provider" z listy operatora).
+vi.mock("@/lib/sms-provider-salons", async () =>
+  (await import("../sms-provider-salons-mock")).smsProviderSalonsAllMock()
+);
 vi.mock("@/lib/server/system", () => ({
   findDueAppointmentReminders: vi.fn(async () => dueRows.current),
   markAppointmentRemindersSent: (ids: string[]) => markSent(ids),

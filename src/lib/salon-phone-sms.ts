@@ -23,11 +23,14 @@ import { clientNameForSms, salonNameForSms, toPolishSmsText } from "@/lib/sms-te
  * Tryb SMS do klientów salonu (klucz `smsMode` w `salons.settings_json`):
  * - "phone": aplikacja przygotowuje treść, salon wysyła ją ze swojego telefonu
  *   (domyślnie — decyzja 30.11: 0 SMS w cenie planu, SMS-y wysyła salon),
- * - "off": wyłączony (salon wyłącza go świadomie w ustawieniach).
- * Wysyłki przez dostawcę dziś nie ma (regulamin pkt 12.4, bramka
- * SMS_PROVIDER_ENABLED w `@/lib/sms`); jej wartość dojdzie razem z nią.
+ * - "off": wyłączony (salon wyłącza go świadomie w ustawieniach),
+ * - "provider": SMS-y o wizytach wysyła serwer MyHelper przez dostawcę
+ *   (JustSend), bez przycisków „wyślij z telefonu”. Działa tylko, gdy
+ *   wysyłka przez dostawcę jest włączona (SMS_PROVIDER_ENABLED) i salon jest
+ *   na liście operatora (SMS_PROVIDER_SALON_IDS) — do czasu pakietów SMS
+ *   koszt idzie z konta MyHelper (`@/lib/sms-provider-mode`).
  */
-export const SMS_MODES = ["off", "phone"] as const;
+export const SMS_MODES = ["off", "phone", "provider"] as const;
 
 export type SmsMode = (typeof SMS_MODES)[number];
 
@@ -52,6 +55,18 @@ export const FALLBACK_SMS_MODE: SmsMode = "off";
 export function parseSmsMode(value: unknown): SmsMode {
   if (value === undefined) return DEFAULT_SMS_MODE;
   return SMS_MODES.find((mode) => mode === value) ?? FALLBACK_SMS_MODE;
+}
+
+/**
+ * Tryb, według którego działa aplikacja: zapisany "provider", gdy wysyłka
+ * przez dostawcę jest dla salonu niedostępna (flaga wyłączona, salon spoza
+ * listy operatora albo zablokowany), działa jak "phone". Dostawca i tak nic
+ * wtedy nie wyśle (`sendSms` sprawdza to samo), więc przyciski „wyślij
+ * z telefonu” nie zdublują wiadomości, a klienci salonu nie zostają bez
+ * przypomnień. Pozostałe tryby bez zmian.
+ */
+export function resolveSmsMode(stored: SmsMode, providerAvailable: boolean): SmsMode {
+  return stored === "provider" && !providerAvailable ? "phone" : stored;
 }
 
 /**

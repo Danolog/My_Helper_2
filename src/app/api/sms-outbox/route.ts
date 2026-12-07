@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
-import { getSmsMode } from "@/lib/notification-settings";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { findSmsOutbox, smsOutboxDay } from "@/lib/sms-outbox";
+import { getEffectiveSmsMode } from "@/lib/sms-provider-mode";
 
 /**
  * GET /api/sms-outbox — lista „SMS do wysłania” na pulpicie: wizyty JUTRO
@@ -13,7 +13,10 @@ import { findSmsOutbox, smsOutboxDay } from "@/lib/sms-outbox";
  * Każdy personel salonu (requireSalonStaff: 401 bez sesji, 404 konto bez
  * salonu, 403 konto z kilkoma rekordami pracownika); pracownik widzi tylko
  * własne wizyty. Salon WYŁĄCZNIE z sesji — trasa nie przyjmuje salonId.
- * Tryb SMS salonu "off" → 403 (lista istnieje tylko w trybie "phone").
+ * Tryb SMS salonu "off" → 403 `SMS_MODE_OFF`; "provider" (przypomnienia
+ * wysyła serwer) → 403 `SMS_MODE_PROVIDER` — lista istnieje tylko w trybie
+ * "phone". Tryb działania (`getEffectiveSmsMode`): zapisany "provider" bez
+ * dostępnej wysyłki przez dostawcę działa jak "phone".
  *
  * Odpowiedź: `{ day: "YYYY-MM-DD", appointments: [{ id, startTime, clientName, phone }] }`
  * — tylko pola potrzebne do treści SMS (bez nazwiska, usługi i pracownika).
@@ -24,10 +27,16 @@ export async function GET() {
     if (guard.error) return guard.error;
     const { ctx } = guard;
 
-    const smsMode = await getSmsMode(ctx.salonId);
-    if (smsMode === "off") {
+    const smsMode = await getEffectiveSmsMode(ctx.salonId);
+    if (smsMode !== "phone") {
       return NextResponse.json(
-        { success: false, code: "SMS_MODE_OFF", error: "Tryb SMS z telefonu salonu jest wyłączony" },
+        smsMode === "provider"
+          ? {
+              success: false,
+              code: "SMS_MODE_PROVIDER",
+              error: "Przypomnienia SMS wysyła MyHelper automatycznie",
+            }
+          : { success: false, code: "SMS_MODE_OFF", error: "Tryb SMS z telefonu salonu jest wyłączony" },
         { status: 403 }
       );
     }

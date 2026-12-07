@@ -7,6 +7,18 @@ import { parseSmsMode, type SmsMode } from "@/lib/salon-phone-sms";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { isSmsProviderAvailableForSalon } from "@/lib/sms-provider-mode";
+
+/**
+ * Odmowa zapisu trybu "provider" salonowi, który nie może go wybrać (wysyłka
+ * przez dostawcę wyłączona albo salon spoza listy operatora).
+ */
+const SMS_PROVIDER_UNAVAILABLE_BODY = {
+  success: false,
+  code: "SMS_PROVIDER_UNAVAILABLE",
+  error: "Automatyczna wysyłka SMS przez MyHelper nie jest jeszcze dostępna dla Twojego salonu. Wkrótce: pakiety SMS.",
+} as const;
+
 export interface NotificationTypeSettings {
   smsReminders: boolean; // SMS appointment reminders (1h before)
   pushReminders: boolean; // Push appointment reminders (1h and 24h before)
@@ -33,7 +45,9 @@ const NOTIFICATION_TYPE_KEYS = Object.keys(
  *
  * Returns the notification type configuration for a salon.
  * Each notification type can be individually enabled/disabled.
- * Zwraca też tryb SMS do klientów (`smsMode`, osobny klucz settingsJson).
+ * Zwraca też tryb SMS do klientów (`smsMode`, osobny klucz settingsJson)
+ * i `smsProviderAvailable`: czy salon może wybrać tryb "provider" (wysyłka
+ * przez dostawcę włączona i salon na liście operatora).
  */
 export async function GET(
   _request: Request,
@@ -76,7 +90,11 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      data: { ...notificationTypeSettings, smsMode: parseSmsMode(settings?.smsMode) },
+      data: {
+        ...notificationTypeSettings,
+        smsMode: parseSmsMode(settings?.smsMode),
+        smsProviderAvailable: isSmsProviderAvailableForSalon(salon.id),
+      },
     });
   } catch (error) {
     logger.error("[Notification Type Settings API] GET Error", { error: error });
@@ -99,6 +117,13 @@ export async function GET(
  * Body z samym `smsMode` nie rusza `notificationTypes` (inaczej zapis trybu
  * przywróciłby domyślne typy), a body bez `smsMode` nie rusza trybu — zapis
  * typów ze starego klienta nie wyłączy SMS z telefonu.
+ *
+ * Tryb "provider" przyjmuje tylko salon, dla którego wysyłka przez dostawcę
+ * jest dostępna (`isSmsProviderAvailableForSalon`); inaczej 403
+ * `SMS_PROVIDER_UNAVAILABLE` bez zapisu. Wyjątek: salon, który ma już
+ * zapisany "provider" (np. zdjęty z listy operatora), może zapisać ustawienia
+ * z tym samym trybem — to nie zmiana trybu, a odmowa blokowałaby zapis
+ * pozostałych ustawień.
  */
 export async function PUT(
   request: Request,
@@ -117,10 +142,10 @@ export async function PUT(
       return NextResponse.json(validationError, { status: 400 });
     }
 
-    // Fetch current salon (tylko do sprawdzenia właściciela — zapis nie scala ustawień)
+    // Fetch current salon (właściciel i zapisany tryb SMS — zapis nie scala ustawień)
     const [salon] = await forSalon(id).raw((tx) =>
       tx
-        .select({ id: salons.id, ownerId: salons.ownerId })
+        .select({ id: salons.id, ownerId: salons.ownerId, settingsJson: salons.settingsJson })
         .from(salons)
         .where(eq(salons.id, id))
         .limit(1)
@@ -141,6 +166,14 @@ export async function PUT(
     }
     const salonReadOnly = await requireWritableSalon(salon.id);
     if (salonReadOnly) return salonReadOnly;
+
+    const smsMode: SmsMode | undefined = body.smsMode;
+    if (smsMode === "provider" && !isSmsProviderAvailableForSalon(salon.id)) {
+      const stored = salon.settingsJson as Record<string, unknown> | null | undefined;
+      if (parseSmsMode(stored?.smsMode) !== "provider") {
+        return NextResponse.json(SMS_PROVIDER_UNAVAILABLE_BODY, { status: 403 });
+      }
+    }
 
     const {
       smsReminders,
@@ -174,7 +207,6 @@ export async function PUT(
           : DEFAULT_NOTIFICATION_TYPE_SETTINGS.paymentConfirmations,
     };
 
-    const smsMode: SmsMode | undefined = body.smsMode;
     const writeSmsMode = smsMode !== undefined;
     // Body bez żadnego pola typów i bez trybu (np. {}) zachowuje się jak przed
     // dodaniem trybu: zapisuje typy domyślne.

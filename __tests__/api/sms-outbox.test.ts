@@ -78,6 +78,7 @@ const dialect = new PgDialect();
 
 const PHONE_SETTINGS = [{ settingsJson: { smsMode: "phone" } }];
 const OFF_SETTINGS = [{ settingsJson: { smsMode: "off" } }];
+const PROVIDER_SETTINGS = [{ settingsJson: { smsMode: "provider" } }];
 const APPT_ID = "11111111-1111-4111-8111-111111111111";
 
 /** 2 grudnia 2026, 15:00 w Warszawie (CET, UTC+1). */
@@ -108,6 +109,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 async function getJson() {
@@ -271,6 +273,29 @@ describe("GET /api/sms-outbox", () => {
     expect(status).toBe(403);
     expect(body.code).toBe("SMS_MODE_OFF");
     expect(h.state.tx).toBe(1);
+  });
+
+  it("403: tryb „provider” z dostępną wysyłką — przypomnienia wysyła serwer, listy brak", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", SALON_A);
+    m.asOwnerOf(SALON_A);
+    h.rows.push(PROVIDER_SETTINGS);
+
+    const { status, body } = await getJson();
+    expect(status).toBe(403);
+    expect(body.code).toBe("SMS_MODE_PROVIDER");
+    expect(h.state.tx).toBe(1);
+  });
+
+  it("200: zapisany „provider”, salon spoza listy → lista jak w trybie phone", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", "");
+    m.asOwnerOf(SALON_A);
+    h.rows.push(PROVIDER_SETTINGS, []);
+
+    const { status, body } = await getJson();
+    expect(status).toBe(200);
+    expect(body.data.appointments).toEqual([]);
   });
 
   it("403: błąd odczytu trybu → off (fail-closed)", async () => {
@@ -438,6 +463,18 @@ describe("POST /api/appointments/[id]/reminder-sms-handled", () => {
     const { status, body } = await postJson();
     expect(status).toBe(403);
     expect(body.code).toBe("SMS_MODE_OFF");
+    expect(h.queries.some((q) => q.op === "update")).toBe(false);
+  });
+
+  it("403: tryb „provider” z dostępną wysyłką — bez zapisu (przypomnienie wysyła serwer)", async () => {
+    vi.stubEnv("SMS_PROVIDER_ENABLED", "1");
+    vi.stubEnv("SMS_PROVIDER_SALON_IDS", SALON_A);
+    m.asOwnerOf(SALON_A);
+    h.rows.push(PROVIDER_SETTINGS);
+
+    const { status, body } = await postJson();
+    expect(status).toBe(403);
+    expect(body.code).toBe("SMS_MODE_PROVIDER");
     expect(h.queries.some((q) => q.op === "update")).toBe(false);
   });
 

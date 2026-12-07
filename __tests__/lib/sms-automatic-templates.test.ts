@@ -22,6 +22,10 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { join, relative } from "path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// Salon testu wysyła SMS-y przez dostawcę (tryb "provider" z listy operatora).
+vi.mock("@/lib/sms-provider-salons", async () =>
+  (await import("../sms-provider-salons-mock")).smsProviderSalonsAllMock()
+);
 vi.mock("@/lib/server/repository", async () => {
   const { db } = await import("@/lib/db");
   return {
