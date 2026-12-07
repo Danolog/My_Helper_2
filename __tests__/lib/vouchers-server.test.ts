@@ -73,6 +73,9 @@ import {
   cancelVoucher,
   issueVoucher,
   markVoucherPayment,
+  readVoucherForDelivery,
+  recordVoucherCodeSent,
+  reissueVoucherCode,
   VOUCHER_CODE_MAX_ATTEMPTS,
   VOUCHER_ORDER_BUYER_DAILY_LIMIT,
   VOUCHER_ORDER_SALON_DAILY_LIMIT,
@@ -494,7 +497,7 @@ describe("cancelVoucher (atrapa transakcji)", () => {
     for (const status of ["pending_payment", "active"] as const) {
       h.state.calls = [];
       h.state.results = [[{ status, validUntil: null, validUntilText: null, vatKind: "multi_purpose" }], undefined, undefined];
-      expect(await cancelVoucher(SALON, VOUCHER, STAFF)).toEqual({ ok: true, previousStatus: status });
+      expect(await cancelVoucher(SALON, VOUCHER, STAFF, status)).toEqual({ ok: true, previousStatus: status });
       expect(ops()).toEqual(["select", "insert", "update"]);
       expect(h.state.calls[1]!.values).toMatchObject({ kind: "cancelled", previousValue: status, newValue: "cancelled", actorKind: "staff" });
       expect(h.state.calls[2]!.set).toEqual({ status: "cancelled" });
@@ -503,23 +506,120 @@ describe("cancelVoucher (atrapa transakcji)", () => {
 
   it("aktor systemowy (wygaśnięcie zamówienia) → zdarzenie bez konta", async () => {
     h.state.results = [[{ status: "pending_payment", validUntil: null, validUntilText: null, vatKind: "multi_purpose" }], undefined, undefined];
-    expect(await cancelVoucher(SALON, VOUCHER, { kind: "system" })).toEqual({ ok: true, previousStatus: "pending_payment" });
+    expect(await cancelVoucher(SALON, VOUCHER, { kind: "system" }, "pending_payment")).toEqual({ ok: true, previousStatus: "pending_payment" });
     expect(h.state.calls[1]!.values).toMatchObject({ actorKind: "system", actorUserId: null });
   });
 
   it("wykorzystany / przeterminowany / anulowany → invalid_state; brak → not_found; bez zapisu", async () => {
     for (const status of ["used", "expired", "cancelled"]) {
-      h.state.results = [[{ status, validUntil: null, validUntilText: null, vatKind: "multi_purpose" }]];
-      expect(await cancelVoucher(SALON, VOUCHER, STAFF), status).toEqual({ ok: false, error: "invalid_state" });
+      for (const expected of ["pending_payment", "active"] as const) {
+        h.state.results = [[{ status, validUntil: null, validUntilText: null, vatKind: "multi_purpose" }]];
+        expect(await cancelVoucher(SALON, VOUCHER, STAFF, expected), status).toEqual({ ok: false, error: "invalid_state" });
+      }
     }
     h.state.results = [[]];
-    expect(await cancelVoucher(SALON, VOUCHER, STAFF)).toEqual({ ok: false, error: "not_found" });
+    expect(await cancelVoucher(SALON, VOUCHER, STAFF, "pending_payment")).toEqual({ ok: false, error: "not_found" });
     expect(ops().filter((o) => o !== "select")).toEqual([]);
   });
 
   it("błąd bazy przy zmianie (np. MHV08) → leci dalej", async () => {
     const boom = Object.assign(new Error("guard"), { code: "MHV08" });
     h.state.results = [[{ status: "active", validUntil: null, validUntilText: null, vatKind: "multi_purpose" }], undefined, boom];
-    await expect(cancelVoucher(SALON, VOUCHER, STAFF)).rejects.toBe(boom);
+    await expect(cancelVoucher(SALON, VOUCHER, STAFF, "active")).rejects.toBe(boom);
+  });
+
+  it("stan inny niż oczekiwany (wpłata oznaczona w międzyczasie) → invalid_state bez zdarzenia i zmiany", async () => {
+    h.state.results = [[{ status: "active", validUntil: null, validUntilText: null, vatKind: "multi_purpose" }]];
+    expect(await cancelVoucher(SALON, VOUCHER, { kind: "system" }, "pending_payment")).toEqual({ ok: false, error: "invalid_state" });
+    h.state.results = [[{ status: "pending_payment", validUntil: null, validUntilText: null, vatKind: "multi_purpose" }]];
+    expect(await cancelVoucher(SALON, VOUCHER, STAFF, "active")).toEqual({ ok: false, error: "invalid_state" });
+    expect(ops()).toEqual(["select", "select"]);
+  });
+});
+
+describe("reissueVoucherCode (atrapa transakcji)", () => {
+  it("aktywny → zdarzenie code_reissued bez wartości PRZED nowym skrótem (MHV10, 0033); kod tylko w wyniku", async () => {
+    h.state.results = [[{ status: "active", validUntil: new Date(), validUntilText: null, vatKind: "multi_purpose" }], undefined, [{ id: VOUCHER }]];
+    const r = await reissueVoucherCode(SALON, VOUCHER, STAFF);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(ops()).toEqual(["select", "insert", "update"]);
+    expect(h.state.calls[1]!.values).toMatchObject({ kind: "code_reissued", previousValue: null, newValue: null, actorKind: "staff" });
+    expect(h.state.calls[2]!.set).toEqual({ codeHash: hashVoucherCode(r.code) });
+    expect(JSON.stringify(h.state.calls[1]!.values)).not.toContain(r.code);
+  });
+
+  it("kolizja nowego skrótu → kolejny kod, jedno zdarzenie", async () => {
+    const conflict = Object.assign(new Error("dup"), { code: "23505", constraint_name: "vouchers_code_hash_uq" });
+    h.state.results = [[{ status: "active", validUntil: new Date(), validUntilText: null, vatKind: "multi_purpose" }], undefined, conflict, [{ id: VOUCHER }]];
+    const r = await reissueVoucherCode(SALON, VOUCHER, STAFF);
+    expect(r.ok).toBe(true);
+    expect(ops()).toEqual(["select", "insert", "update", "update"]);
+  });
+
+  it("oczekujący / wykorzystany / przeterminowany / anulowany → invalid_state; brak → not_found; bez zapisu", async () => {
+    for (const status of ["pending_payment", "used", "expired", "cancelled"]) {
+      h.state.results = [[{ status, validUntil: null, validUntilText: null, vatKind: "multi_purpose" }]];
+      expect(await reissueVoucherCode(SALON, VOUCHER, STAFF), status).toEqual({ ok: false, error: "invalid_state" });
+    }
+    h.state.results = [[]];
+    expect(await reissueVoucherCode(SALON, VOUCHER, STAFF)).toEqual({ ok: false, error: "not_found" });
+    expect(ops().filter((o) => o !== "select")).toEqual([]);
+  });
+});
+
+describe("recordVoucherCodeSent i readVoucherForDelivery (atrapa transakcji)", () => {
+  it("ślad wysyłki: zdarzenie code_sent bez wartości", async () => {
+    h.state.results = [undefined];
+    await recordVoucherCodeSent(SALON, VOUCHER, STAFF);
+    expect(h.state.calls[0]).toMatchObject({ op: "insert", values: { kind: "code_sent", previousValue: null, newValue: null, salonId: SALON, voucherId: VOUCHER } });
+  });
+
+  const voucherRow = {
+    title: "Bon 200 zł",
+    kind: "amount",
+    serviceName: null,
+    initialValueGr: 20000,
+    vatKind: "multi_purpose",
+    status: "active",
+    validUntil: new Date("2027-12-07T10:00:00Z"),
+    buyerEmail: "kupujaca@example.invalid",
+    recipientName: "Ola",
+    dedication: "Wszystkiego dobrego",
+  };
+  const salonRow = {
+    name: " Salon Test ",
+    address: "ul. Testowa 1, 00-001 Warszawa",
+    email: "salon@example.invalid",
+    phone: null,
+    settingsJson: { nip: "1234563218" },
+  };
+
+  it("bon aktywny i komplet danych sprzedawcy → dane do PDF", async () => {
+    h.state.results = [[voucherRow], [salonRow]];
+    expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({
+      ok: true,
+      data: {
+        title: "Bon 200 zł",
+        kind: "amount",
+        serviceName: null,
+        initialValueGr: 20000,
+        vatKind: "multi_purpose",
+        validUntil: voucherRow.validUntil,
+        buyerEmail: "kupujaca@example.invalid",
+        recipientName: "Ola",
+        dedication: "Wszystkiego dobrego",
+        seller: { name: "Salon Test", address: salonRow.address, nip: "1234563218", email: salonRow.email, phone: null },
+      },
+    });
+  });
+
+  it("brak bonu → not_found; bon nieaktywny → invalid_state; brak NIP → seller_data_missing", async () => {
+    h.state.results = [[]];
+    expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "not_found" });
+    h.state.results = [[{ ...voucherRow, status: "pending_payment", validUntil: null }]];
+    expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "invalid_state" });
+    h.state.results = [[voucherRow], [{ ...salonRow, settingsJson: {} }]];
+    expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "seller_data_missing" });
   });
 });

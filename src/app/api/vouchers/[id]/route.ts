@@ -4,10 +4,12 @@ import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { requireVoucherStaff } from "@/lib/server/voucher-definitions";
+import { deliverVoucherPdf } from "@/lib/server/voucher-delivery";
 import {
   cancelVoucher,
   extendVoucherValidity,
   markVoucherPayment,
+  reissueVoucherCode,
   type VoucherChangeError,
 } from "@/lib/server/vouchers";
 import { isValidUuid } from "@/lib/validations";
@@ -15,26 +17,34 @@ import { voucherActionSchema } from "@/lib/vouchers/order-schema";
 import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
 
 /**
- * POST /api/vouchers/[id] — działanie salonu na sprzedanym bonie (PR bony 1b-ii):
- * - `mark_paid` — „Wpłata otrzymana”: bon aktywny, ważność od dziś; właściciel i recepcja;
+ * POST /api/vouchers/[id] — działanie salonu na sprzedanym bonie (PR bony 1b-ii). Wszystkie tylko
+ * właściciel (`VOUCHER_PANEL_ROLES`: wpłata za bon przychodzi na telefon właścicielki):
+ * - `mark_paid` — „Wpłata otrzymana”: bon aktywny, ważność od dziś, nowy kod i e-mail z PDF bonu;
+ * - `resend` — ponowna wysyłka PDF: nowy kod (stary przestaje działać) i e-mail z PDF; nowy kod
+ *   powstaje dopiero, gdy dane sprzedawcy są kompletne i limit wysyłek pozwala (`deliverVoucherPdf`),
+ *   inaczej stary kod działa dalej, a odpowiedź to `emailSent: false`;
  * - `cancel` — anulowanie (zamówienie bez wpłaty albo odstąpienie; pieniądze zwraca salon poza
- *   MyHelper); tylko właściciel;
- * - `extend` — przedłużenie ważności (tylko na później); tylko właściciel.
+ *   MyHelper), tylko gdy bon jest nadal w stanie `expectedStatus` widzianym na liście;
+ * - `extend` — przedłużenie ważności (tylko na później).
  *
- * Każde działanie zostawia zdarzenie w `voucher_events`; anulowania i przedłużenia bez
- * zdarzenia nie przyjmie baza (migracja 0032). Kolejność: sesja (401) → salon (404) → rola i moduł
- * (403) → id (400) → ciało (400) → rola działania (403) → tryb tylko do odczytu (403) → zapis
- * (404 bon innego salonu albo nieznany, 409 zły stan).
+ * Każde działanie zostawia zdarzenie w `voucher_events`; anulowania, przedłużenia i nowego kodu bez
+ * zdarzenia nie przyjmie baza (migracje 0032, 0033). Kolejność: sesja (401) → salon (404) → rola
+ * i moduł (403) → id (400) → ciało (400) → tryb tylko do odczytu (403) → zapis (404 bon innego
+ * salonu albo nieznany, 409 zły stan).
  *
- * Kod bonu z oznaczenia wpłaty nie wychodzi w odpowiedzi ani w logach (trafi tylko do PDF).
+ * `mark_paid` i `resend` odpowiadają `emailSent`: wpłata i nowy kod są zapisane także wtedy, gdy
+ * e-mail nie wyszedł (limit wysyłek, awaria dostawcy, brak danych sprzedawcy); panel pokazuje
+ * wtedy bon jako niewysłany. Kod bonu nie wychodzi w odpowiedzi ani w logach (tylko w PDF).
  */
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 const NOT_FOUND_MESSAGE = "Nie znaleziono bonu";
+const INVALID_ID_MESSAGE = "Nieprawidłowy identyfikator bonu";
 const INVALID_STATE_MESSAGES = {
   mark_paid: "Wpłatę można oznaczyć tylko przy zamówieniu oczekującym na wpłatę.",
-  cancel: "Anulować można tylko bon oczekujący na wpłatę albo aktywny.",
+  resend: "Bon można wysłać ponownie tylko, gdy jest aktywny.",
+  cancel: "Stan bonu się zmienił. Odśwież listę i sprawdź bon przed anulowaniem.",
   extend: "Ważność można przedłużyć tylko przy bonie aktywnym albo przeterminowanym.",
 } as const;
 
@@ -53,25 +63,24 @@ function changeErrorResponse(error: VoucherChangeError, action: keyof typeof INV
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
+  let salonId: string | null = null;
+  let voucherId: string | null = null;
   try {
     const guard = await requireVoucherStaff(VOUCHER_PANEL_ROLES.markPaid);
     if (guard.error) return guard.error;
-    const { salonId, userId, role } = guard.ctx;
+    const { userId, role } = guard.ctx;
+    salonId = guard.ctx.salonId;
 
     const { id } = await params;
-    if (!isValidUuid(id)) return NextResponse.json({ success: false, error: NOT_FOUND_MESSAGE }, { status: 400 });
+    if (!isValidUuid(id)) return NextResponse.json({ success: false, error: INVALID_ID_MESSAGE }, { status: 400 });
+    voucherId = id;
 
     const body: unknown = await request.json().catch(() => undefined);
     const parsed = parseBody(voucherActionSchema, body);
     if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
     const input = parsed.data;
 
-    const allowed: readonly string[] =
-      input.action === "mark_paid"
-        ? VOUCHER_PANEL_ROLES.markPaid
-        : input.action === "cancel"
-          ? VOUCHER_PANEL_ROLES.cancel
-          : VOUCHER_PANEL_ROLES.extend;
+    const allowed: readonly string[] = VOUCHER_PANEL_ROLES[input.action === "mark_paid" ? "markPaid" : input.action];
     if (role !== "owner" && !allowed.includes(role)) {
       return NextResponse.json({ success: false, error: "Brak uprawnien" }, { status: 403 });
     }
@@ -85,14 +94,40 @@ export async function POST(request: Request, { params }: RouteContext) {
       const result = await markVoucherPayment(salonId, id, actor);
       if (!result.ok) return changeErrorResponse(result.error, "mark_paid");
       logger.info("[Vouchers API] Payment marked", { salonId, voucherId: id, userId, role });
+      const code = result.code;
+      const delivery = await deliverVoucherPdf(salonId, id, async () => ({ ok: true, code }), actor);
       return NextResponse.json({
         success: true,
-        data: { status: "active", paymentMarkedAt: result.paymentMarkedAt, validUntil: result.validUntil },
+        data: {
+          status: "active",
+          paymentMarkedAt: result.paymentMarkedAt,
+          validUntil: result.validUntil,
+          emailSent: delivery.sent,
+        },
       });
     }
 
+    if (input.action === "resend") {
+      const routeSalonId = salonId;
+      const delivery = await deliverVoucherPdf(
+        salonId,
+        id,
+        async () => {
+          const result = await reissueVoucherCode(routeSalonId, id, actor);
+          if (result.ok) logger.info("[Vouchers API] Voucher code reissued", { salonId: routeSalonId, voucherId: id, userId });
+          return result;
+        },
+        actor
+      );
+      // Bon nieznany albo nieaktywny (z odczytu albo z wydania kodu): bez nowego kodu, 404/409 jak dotąd.
+      if (!delivery.sent && (delivery.reason === "not_found" || delivery.reason === "invalid_state")) {
+        return changeErrorResponse(delivery.reason, "resend");
+      }
+      return NextResponse.json({ success: true, data: { emailSent: delivery.sent } });
+    }
+
     if (input.action === "cancel") {
-      const result = await cancelVoucher(salonId, id, actor);
+      const result = await cancelVoucher(salonId, id, actor, input.expectedStatus);
       if (!result.ok) return changeErrorResponse(result.error, "cancel");
       logger.info("[Vouchers API] Voucher cancelled", { salonId, voucherId: id, userId, from: result.previousStatus });
       return NextResponse.json({ success: true, data: { status: "cancelled" } });
@@ -109,7 +144,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     logger.info("[Vouchers API] Validity extended", { salonId, voucherId: id, userId });
     return NextResponse.json({ success: true, data: { status: result.status, validUntil: result.validUntil } });
   } catch (error) {
-    logger.error("[Vouchers API] Action failed", { ...toErrorIdentity(error) });
+    logger.error("[Vouchers API] Action failed", { salonId, voucherId, ...toErrorIdentity(error) });
     return NextResponse.json({ success: false, error: "Nie udało się zapisać zmiany bonu" }, { status: 500 });
   }
 }

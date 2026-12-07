@@ -397,7 +397,7 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
     for (const to of ["used", "expired"]) expect(await sqlState(setStatus(pending, to)), `pending_payment → ${to}`).toBe("MHV04");
     // Anulowanie od 0032 tylko ze zdarzeniem tej samej transakcji (MHV08); funkcja je zapisuje.
     expect(await sqlState(setStatus(pending, "cancelled"))).toBe("MHV08");
-    expect(await cancelVoucher(ids.salonA, pending, STAFF_A)).toEqual({ ok: true, previousStatus: "pending_payment" });
+    expect(await cancelVoucher(ids.salonA, pending, STAFF_A, "pending_payment")).toEqual({ ok: true, previousStatus: "pending_payment" });
     for (const to of ["pending_payment", "active", "used", "expired"]) {
       expect(await sqlState(setStatus(pending, to)), `cancelled → ${to}`).toBe("MHV04");
     }
@@ -413,7 +413,7 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
 
     const toCancel = await paidA();
     expect(await sqlState(setStatus(toCancel, "cancelled"))).toBe("MHV08");
-    expect(await cancelVoucher(ids.salonA, toCancel, STAFF_A)).toEqual({ ok: true, previousStatus: "active" });
+    expect(await cancelVoucher(ids.salonA, toCancel, STAFF_A, "active")).toEqual({ ok: true, previousStatus: "active" });
 
     // Przeterminowany: powrót do active tylko z przedłużeniem ważności.
     const expired = await paidA();

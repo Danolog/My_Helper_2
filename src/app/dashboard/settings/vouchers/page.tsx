@@ -11,7 +11,7 @@ import { VoucherOrdersPanel } from "@/components/vouchers/voucher-orders-panel";
 /**
  * Ustawienia → Bony podarunkowe (tylko właściciel, moduł „Bony podarunkowe” włączony): sprzedane
  * bony i zamówienia czekające na wpłatę, oferta bonów i numer BLIK do sprzedaży online.
- * Recepcja może oznaczać wpłaty przez API (jak przy zadatkach); jej widok w panelu dojdzie osobno.
+ * Wszystkie działania na bonach ma tylko właściciel, także w API (`VOUCHER_PANEL_ROLES`).
  */
 export default function VoucherSettingsPage() {
   return (
@@ -28,7 +28,7 @@ export default function VoucherSettingsPage() {
               Bony, które sprzedaje Twój salon. Ceny podajesz netto ze stawką VAT.
             </p>
           </div>
-          <VoucherOrdersPanel canManage />
+          <VoucherOrdersPanel />
           <VoucherDefinitionsManager />
           <VoucherBlikSettings />
         </div>

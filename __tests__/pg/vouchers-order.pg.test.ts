@@ -12,7 +12,11 @@
  *    bon z danymi sprzedaży; personel salonu warunków sprzedaży online nie potrzebuje;
  * 5. limity zamówień: 3 na adres e-mail (bez względu na wielkość liter), 20 na salon w 24 h;
  *    anulowanie zamówienia nie zwalnia limitu (liczą się bony z okna bez względu na stan);
- * 6. oferta publiczna (`voucherSaleOffer`) i lista panelu (`listVouchers`) z izolacją salonów.
+ * 6. oferta publiczna (`voucherSaleOffer`) i lista panelu (`listVouchers`) z izolacją salonów;
+ * 7. (0033) nowy kod po wpłacie tylko ze zdarzeniem 'code_reissued' tej samej transakcji (MHV10);
+ *    `reissueVoucherCode` unieważnia stary kod; `pdfSent` na liście po wysyłce i po nowym kodzie;
+ *    kształt zdarzeń 'code_reissued' / 'code_sent'; dane do PDF tylko dla aktywnego bonu salonu;
+ * 8. anulowanie z oczekiwanym stanem: wyścig z oznaczeniem wpłaty nie anuluje opłaconego bonu.
  *
  * Mocki: logger. Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
  * Dane: użytkownicy `it-bony1b2-…`; reszta kaskadą z salonów w `afterAll`.
@@ -30,6 +34,9 @@ import {
   issueVoucher,
   listVouchers,
   markVoucherPayment,
+  readVoucherForDelivery,
+  recordVoucherCodeSent,
+  reissueVoucherCode,
   voucherSaleOffer,
   VOUCHER_ORDER_SALON_DAILY_LIMIT,
 } from "@/lib/server/vouchers";
@@ -124,7 +131,7 @@ async function setSettings(salonId: string, settingsJson: unknown, over: { addre
 
 const suite = h ? describe : describe.skip;
 
-suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie (migracja 0032)", () => {
+suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie (migracje 0032, 0033)", () => {
   beforeAll(async () => {
     const db = h!.db;
     for (const id of OWNERS) await db.insert(user).values({ id, name: "IT bony 1b-ii", email: `${id}@example.invalid` });
@@ -168,22 +175,22 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       )
     ).toBe("MHV08");
 
-    expect(await cancelVoucher(ids.salonA, pending, STAFF_A)).toEqual({ ok: true, previousStatus: "pending_payment" });
+    expect(await cancelVoucher(ids.salonA, pending, STAFF_A, "pending_payment")).toEqual({ ok: true, previousStatus: "pending_payment" });
     expect((await eventsOf(pending)).at(-1)).toEqual({ kind: "cancelled", previousValue: "pending_payment", newValue: "cancelled", actorKind: "staff" });
-    expect(await cancelVoucher(ids.salonA, pending, STAFF_A)).toEqual({ ok: false, error: "invalid_state" });
+    expect(await cancelVoucher(ids.salonA, pending, STAFF_A, "pending_payment")).toEqual({ ok: false, error: "invalid_state" });
 
     // Opłacony bon (odstąpienie) i aktor systemowy (wygaśnięcie zamówienia).
     const active = await paidA();
-    expect(await cancelVoucher(ids.salonA, active, { kind: "system" })).toEqual({ ok: true, previousStatus: "active" });
+    expect(await cancelVoucher(ids.salonA, active, { kind: "system" }, "active")).toEqual({ ok: true, previousStatus: "active" });
     expect((await eventsOf(active)).at(-1)).toEqual({ kind: "cancelled", previousValue: "active", newValue: "cancelled", actorKind: "system" });
 
     // Wykorzystany: koniec. Nieznany i cudzy: nie ma.
     const used = await paidA();
     await db.update(vouchers).set({ status: "used", balanceGr: 0 }).where(eq(vouchers.id, used));
-    expect(await cancelVoucher(ids.salonA, used, STAFF_A)).toEqual({ ok: false, error: "invalid_state" });
-    expect(await cancelVoucher(ids.salonA, randomUUID(), STAFF_A)).toEqual({ ok: false, error: "not_found" });
+    expect(await cancelVoucher(ids.salonA, used, STAFF_A, "active")).toEqual({ ok: false, error: "invalid_state" });
+    expect(await cancelVoucher(ids.salonA, randomUUID(), STAFF_A, "pending_payment")).toEqual({ ok: false, error: "not_found" });
     const { voucherId: other } = await issued();
-    expect(await cancelVoucher(ids.salonB, other, { kind: "staff", userId: OWNER_B })).toEqual({ ok: false, error: "not_found" });
+    expect(await cancelVoucher(ids.salonB, other, { kind: "staff", userId: OWNER_B }, "pending_payment")).toEqual({ ok: false, error: "not_found" });
     const [still] = await db.select({ status: vouchers.status }).from(vouchers).where(eq(vouchers.id, other));
     expect(still).toEqual({ status: "pending_payment" });
   });
@@ -325,7 +332,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       error: "rate_limited",
     });
     // Anulowanie zamówienia nie zwalnia miejsca w limicie adresu; odmowa bez zapisu.
-    expect(await cancelVoucher(ids.salonE, byEmail[0]!, { kind: "staff", userId: OWNER_E })).toMatchObject({ ok: true });
+    expect(await cancelVoucher(ids.salonE, byEmail[0]!, { kind: "staff", userId: OWNER_E }, "pending_payment")).toMatchObject({ ok: true });
     const beforeRetry = await countE();
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: email, actor: BUYER })).toEqual({
       ok: false,
@@ -344,7 +351,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       error: "rate_limited",
     });
     // Zamówienie, anulowanie, ponowne zamówienie: limit salonu nadal wyczerpany, bez zapisu.
-    expect(await cancelVoucher(ids.salonE, last, { kind: "staff", userId: OWNER_E })).toMatchObject({ ok: true });
+    expect(await cancelVoucher(ids.salonE, last, { kind: "staff", userId: OWNER_E }, "pending_payment")).toMatchObject({ ok: true });
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: "kolejna@example.invalid", actor: BUYER })).toEqual({
       ok: false,
       error: "rate_limited",
@@ -377,5 +384,90 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     const listB = await listVouchers(ids.salonB);
     const aIds = new Set(listA.map((v) => v.id));
     expect(listB.some((v) => aIds.has(v.id))).toBe(false);
+  });
+
+  it("7. nowy kod po wpłacie tylko ze zdarzeniem 'code_reissued' (MHV10, 0033); pdfSent i dane do PDF", async () => {
+    const db = h!.db;
+    const id = await paidA();
+    const hashOf = async () => (await db.select({ codeHash: vouchers.codeHash }).from(vouchers).where(eq(vouchers.id, id)))[0]!.codeHash;
+    const before = await hashOf();
+    const fresh = newVoucherCode().codeHash;
+    // Bez zdarzenia: rola migracji i rola aplikacji.
+    expect(await sqlState(db.update(vouchers).set({ codeHash: fresh }).where(eq(vouchers.id, id)))).toBe("MHV10");
+    expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set({ codeHash: fresh }).where(eq(vouchers.id, id))))).toBe("MHV10");
+    // Zdarzenie w osobnej, wcześniejszej transakcji nie otwiera zmiany.
+    await forSalon(ids.salonA).raw((tx) =>
+      tx.insert(voucherEvents).values({ salonId: ids.salonA, voucherId: id, kind: "code_reissued", actorKind: "staff", actorUserId: OWNER_A })
+    );
+    expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.update(vouchers).set({ codeHash: fresh }).where(eq(vouchers.id, id))))).toBe("MHV10");
+    expect(await hashOf()).toBe(before);
+    // Kształt zdarzeń: code_reissued tylko personel i bez wartości; code_sent bez wartości.
+    expect(
+      await sqlState(forSalon(ids.salonA).raw((tx) => tx.insert(voucherEvents).values({ salonId: ids.salonA, voucherId: id, kind: "code_reissued", actorKind: "system" })))
+    ).toBe("23514");
+    expect(
+      await sqlState(
+        forSalon(ids.salonA).raw((tx) =>
+          tx.insert(voucherEvents).values({ salonId: ids.salonA, voucherId: id, kind: "code_sent", actorKind: "system", newValue: "ABCD" })
+        )
+      )
+    ).toBe("23514");
+
+    // Lista: po wpłacie bez wysyłki → false; po wysyłce → true; po nowym kodzie → false.
+    const pdfSent = async () => (await listVouchers(ids.salonA)).find((v) => v.id === id)!.pdfSent;
+    const { voucherId: pending } = await issued();
+    expect((await listVouchers(ids.salonA)).find((v) => v.id === pending)!.pdfSent).toBeNull();
+    expect(await pdfSent()).toBe(false);
+    await recordVoucherCodeSent(ids.salonA, id, STAFF_A);
+    expect(await pdfSent()).toBe(true);
+
+    const r = await reissueVoucherCode(ids.salonA, id, STAFF_A);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const after = await hashOf();
+    expect(after).toBe(hashVoucherCode(r.code));
+    expect(after).not.toBe(before);
+    expect((await eventsOf(id)).filter((e) => e.kind === "code_reissued")).toHaveLength(2);
+    expect(JSON.stringify(await eventsOf(id))).not.toContain(r.code);
+    expect(await pdfSent()).toBe(false);
+    await recordVoucherCodeSent(ids.salonA, id, { kind: "system" });
+    expect(await pdfSent()).toBe(true);
+
+    // Nowy kod tylko dla aktywnego bonu własnego salonu.
+    expect(await reissueVoucherCode(ids.salonA, pending, STAFF_A)).toEqual({ ok: false, error: "invalid_state" });
+    expect(await reissueVoucherCode(ids.salonB, id, { kind: "staff", userId: OWNER_B })).toEqual({ ok: false, error: "not_found" });
+    expect(await hashOf()).toBe(after);
+
+    // Dane do PDF: sprzedawca z salonu, tylko aktywny bon tego salonu.
+    const read = await readVoucherForDelivery(ids.salonA, id);
+    expect(read).toMatchObject({
+      ok: true,
+      data: { initialValueGr: 20000, vatKind: "multi_purpose", recipientName: ORDER.recipientName, seller: { nip: "1234563218", email: SALE_READY.email } },
+    });
+    expect(await readVoucherForDelivery(ids.salonA, pending)).toEqual({ ok: false, error: "invalid_state" });
+    expect(await readVoucherForDelivery(ids.salonB, id)).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("8. anulowanie z oczekiwanym stanem: nie anuluje bonu opłaconego w międzyczasie (wyścig z wpłatą)", async () => {
+    const db = h!.db;
+    // Kolejno: wpłata przed anulowaniem oczekującego → invalid_state, bon aktywny, bez zdarzenia.
+    const { voucherId: paidFirst } = await issued();
+    expect((await markVoucherPayment(ids.salonA, paidFirst, STAFF_A)).ok).toBe(true);
+    expect(await cancelVoucher(ids.salonA, paidFirst, { kind: "system" }, "pending_payment")).toEqual({ ok: false, error: "invalid_state" });
+    expect((await eventsOf(paidFirst)).some((e) => e.kind === "cancelled")).toBe(false);
+    // Aktywny anulowany z oczekiwaniem "active" działa (odstąpienie).
+    expect(await cancelVoucher(ids.salonA, paidFirst, STAFF_A, "active")).toEqual({ ok: true, previousStatus: "active" });
+
+    // Równolegle: dokładnie jedno wygrywa, stan końcowy zgodny ze zwycięzcą.
+    for (let i = 0; i < 5; i++) {
+      const { voucherId } = await issued();
+      const [paid, cancelled] = await Promise.all([
+        markVoucherPayment(ids.salonA, voucherId, STAFF_A),
+        cancelVoucher(ids.salonA, voucherId, { kind: "system" }, "pending_payment"),
+      ]);
+      expect([paid.ok, cancelled.ok].filter(Boolean)).toHaveLength(1);
+      const [row] = await db.select({ status: vouchers.status }).from(vouchers).where(eq(vouchers.id, voucherId));
+      expect(row!.status).toBe(paid.ok ? "active" : "cancelled");
+    }
   });
 });

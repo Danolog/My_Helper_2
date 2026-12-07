@@ -92,9 +92,14 @@ describe("voucherOrderSchema", () => {
 });
 
 describe("voucherActionSchema", () => {
-  it("trzy działania; przedłużenie wymaga daty ISO ze strefą", () => {
+  it("cztery działania; anulowanie wymaga stanu z listy; przedłużenie wymaga daty ISO ze strefą", () => {
     expect(voucherActionSchema.safeParse({ action: "mark_paid" }).success).toBe(true);
-    expect(voucherActionSchema.safeParse({ action: "cancel" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "resend" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "cancel", expectedStatus: "pending_payment" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "cancel", expectedStatus: "active" }).success).toBe(true);
+    expect(voucherActionSchema.safeParse({ action: "cancel" }).success).toBe(false);
+    expect(voucherActionSchema.safeParse({ action: "cancel", expectedStatus: "expired" }).success).toBe(false);
+    expect(voucherActionSchema.safeParse({ action: "resend", code: "x" }).success).toBe(false);
     expect(voucherActionSchema.safeParse({ action: "extend", validUntil: "2028-01-01T22:59:59.999Z" }).success).toBe(true);
     expect(voucherActionSchema.safeParse({ action: "extend", validUntil: "2028-01-01T23:59:59.999+01:00" }).success).toBe(true);
     expect(voucherActionSchema.safeParse({ action: "extend" }).success).toBe(false);
@@ -105,9 +110,10 @@ describe("voucherActionSchema", () => {
 });
 
 describe("role panelu bonów", () => {
-  it("recepcja: lista i oznaczenie wpłaty (jak zadatki); anulowanie, przedłużenie i ustawienia tylko właściciel", () => {
-    expect(VOUCHER_PANEL_ROLES.list).toEqual(["receptionist"]);
-    expect(VOUCHER_PANEL_ROLES.markPaid).toEqual(["receptionist"]);
+  it("od części B wszystko tylko właściciel (recepcja bez listy i bez oznaczania wpłaty)", () => {
+    expect(VOUCHER_PANEL_ROLES.list).toEqual([]);
+    expect(VOUCHER_PANEL_ROLES.markPaid).toEqual([]);
+    expect(VOUCHER_PANEL_ROLES.resend).toEqual([]);
     expect(VOUCHER_PANEL_ROLES.cancel).toEqual([]);
     expect(VOUCHER_PANEL_ROLES.extend).toEqual([]);
     expect(VOUCHER_PANEL_ROLES.settings).toEqual([]);

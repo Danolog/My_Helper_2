@@ -15,10 +15,11 @@ import { formatGr, VAT_RATE_LABELS } from "@/lib/vouchers/money";
 import { VOUCHER_FISCAL_SENTENCE } from "@/lib/vouchers/sale-texts";
 
 /**
- * Sprzedane bony w panelu (PR bony 1b-ii): zamówienia oczekujące na wpłatę u góry, przycisk
- * „Wpłata otrzymana”, anulowanie (odstąpienie, zamówienie bez wpłaty) i przedłużenie ważności,
- * zdanie o kasie fiskalnej. Panel pokazuje netto, VAT i brutto (dla salonu), kupująca widzi
- * tylko brutto. API: GET /api/vouchers, POST /api/vouchers/[id].
+ * Sprzedane bony w panelu właściciela (PR bony 1b-ii): zamówienia oczekujące na wpłatę u góry,
+ * przycisk „Wpłata otrzymana” (wysyła kupującej PDF bonu), stan wysyłki PDF z ponowną wysyłką,
+ * anulowanie (odstąpienie, zamówienie bez wpłaty) i przedłużenie ważności, zdanie o kasie
+ * fiskalnej. Panel pokazuje netto, VAT i brutto (dla salonu), kupująca widzi tylko brutto.
+ * API: GET /api/vouchers, POST /api/vouchers/[id].
  */
 
 export interface VoucherListView {
@@ -36,6 +37,8 @@ export interface VoucherListView {
   orderedAt: string;
   paymentMarkedAt: string | null;
   validUntil: string | null;
+  /** E-mail z PDF dla obecnego kodu: wysłany, niewysłany, null przed wpłatą. */
+  pdfSent: boolean | null;
 }
 
 const STATUS_LABELS: Record<VoucherStatus, string> = {
@@ -53,7 +56,14 @@ const VAT_KIND_LABELS: Record<VoucherVatKind, string> = {
 
 const DATE_PL = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", year: "numeric" });
 
-type Action = { action: "mark_paid" } | { action: "cancel" } | { action: "extend"; validUntil: string };
+type Action =
+  | { action: "mark_paid" }
+  | { action: "resend" }
+  | { action: "cancel"; expectedStatus: "pending_payment" | "active" }
+  | { action: "extend"; validUntil: string };
+
+/** Wynik działania, które wysyła PDF: `emailSent: false` = zapis jest, e-mail nie wyszedł. */
+const PDF_NOT_SENT_MESSAGE = "Bonu nie udało się wysłać e-mailem. Sprawdź adres kupującej i użyj „Wyślij bon ponownie”.";
 
 function errorText(json: { details?: Record<string, string>; error?: string } | null): string {
   const detail = json?.details ? Object.values(json.details)[0] : undefined;
@@ -72,7 +82,7 @@ export function endOfDayIso(dateInput: string): string | null {
   return new Date(probe.getTime() - offsetMin * 60_000).toISOString();
 }
 
-export function VoucherOrdersPanel({ canManage }: { canManage: boolean }) {
+export function VoucherOrdersPanel() {
   const [vouchers, setVouchers] = useState<VoucherListView[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -113,7 +123,8 @@ export function VoucherOrdersPanel({ canManage }: { canManage: boolean }) {
         toast.error(errorText(json));
         return;
       }
-      toast.success(success);
+      if (json.data?.emailSent === false) toast.warning(`${success}. ${PDF_NOT_SENT_MESSAGE}`);
+      else toast.success(success);
       await load();
     } catch {
       toast.error("Brak połączenia. Spróbuj ponownie.");
@@ -129,6 +140,7 @@ export function VoucherOrdersPanel({ canManage }: { canManage: boolean }) {
     const busy = busyId === v.id;
     const extendValue = extendDates[v.id] ?? "";
     const extendIso = endOfDayIso(extendValue);
+    const cancelStatus = v.status === "pending_payment" || v.status === "active" ? v.status : null;
     return (
       <Card key={v.id} data-testid={`voucher-row-${v.id}`}>
         <CardContent className="space-y-2 p-4 text-sm">
@@ -149,27 +161,47 @@ export function VoucherOrdersPanel({ canManage }: { canManage: boolean }) {
             {v.status === "pending_payment" && `, tytuł przelewu: ${voucherBlikTransferTitle(v.id)}`}
             {v.validUntil && `, ważny do ${DATE_PL.format(new Date(v.validUntil))}`}
           </p>
+          {v.status === "active" && v.pdfSent === false && (
+            <p role="status" className="font-medium text-destructive" data-testid={`voucher-pdf-not-sent-${v.id}`}>
+              Bon nie został wysłany kupującej.
+            </p>
+          )}
+          {v.status === "active" && v.pdfSent === true && <p className="text-muted-foreground">Bon wysłany e-mailem.</p>}
           <div className="flex flex-wrap items-end gap-2">
             {v.status === "pending_payment" && (
-              <Button size="sm" disabled={busy} onClick={() => run(v.id, { action: "mark_paid" }, "Wpłata oznaczona")}>
+              <Button size="sm" disabled={busy} onClick={() => run(v.id, { action: "mark_paid" }, "Wpłata oznaczona, bon wysłany")}>
                 Wpłata otrzymana
               </Button>
             )}
-            {canManage && (v.status === "pending_payment" || v.status === "active") && (
+            {v.status === "active" && (
+              <Button
+                size="sm"
+                variant={v.pdfSent === false ? "default" : "outline"}
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm("Wysłać bon ponownie? Bon dostanie nowy kod, a poprzedni przestanie działać.")) {
+                    void run(v.id, { action: "resend" }, "Bon wysłany ponownie");
+                  }
+                }}
+              >
+                Wyślij bon ponownie
+              </Button>
+            )}
+            {cancelStatus && (
               <Button
                 size="sm"
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
                   if (window.confirm("Anulować bon? Jeśli kupująca zapłaciła, zwróć pieniądze poza MyHelper.")) {
-                    void run(v.id, { action: "cancel" }, "Bon anulowany");
+                    void run(v.id, { action: "cancel", expectedStatus: cancelStatus }, "Bon anulowany");
                   }
                 }}
               >
                 Anuluj
               </Button>
             )}
-            {canManage && (v.status === "active" || v.status === "expired") && (
+            {(v.status === "active" || v.status === "expired") && (
               <div className="flex items-end gap-2">
                 <div className="space-y-1">
                   <Label htmlFor={`extend-${v.id}`} className="text-xs">

@@ -51,7 +51,16 @@ export const voucherActionSchema = z.discriminatedUnion(
   "action",
   [
     z.object({ action: z.literal("mark_paid") }).strict(),
-    z.object({ action: z.literal("cancel") }).strict(),
+    // Stan, który salon widział na liście: anulowanie oczekującego zamówienia nie anuluje bonu
+    // opłaconego w międzyczasie (recenzja Ethana, PR #740, warunek 1).
+    z
+      .object({
+        action: z.literal("cancel"),
+        expectedStatus: z.enum(["pending_payment", "active"], { message: "Odśwież listę bonów i spróbuj ponownie" }),
+      })
+      .strict(),
+    // Ponowna wysyłka PDF: nowy kod (stary przestaje działać) i e-mail do kupującej.
+    z.object({ action: z.literal("resend") }).strict(),
     z
       .object({
         action: z.literal("extend"),

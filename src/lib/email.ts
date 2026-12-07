@@ -5,11 +5,19 @@ import { toErrorIdentity } from "@/lib/safe-error";
 import { notifications } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
+/** Załącznik e-maila (np. PDF bonu). Treść nie trafia do logów ani do `notifications`. */
+export interface EmailAttachment {
+  filename: string;
+  content: Uint8Array;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;
   html: string;
   text?: string | undefined;
+  /** Załączniki; Resend przyjmuje treść w base64 (do 40 MB łącznie po zakodowaniu). */
+  attachments?: EmailAttachment[] | undefined;
   /**
    * Salon, w imieniu którego idzie e-mail. Pole wymagane, żeby każde wywołanie
    * świadomie wybrało jedno z dwóch:
@@ -154,6 +162,14 @@ async function sendViaResend(apiKey: string, msg: EmailMessage): Promise<void> {
       subject: msg.subject,
       html: msg.html,
       ...(msg.text ? { text: msg.text } : {}),
+      ...(msg.attachments?.length
+        ? {
+            attachments: msg.attachments.map((a) => ({
+              filename: a.filename,
+              content: Buffer.from(a.content).toString("base64"),
+            })),
+          }
+        : {}),
     }),
   });
 

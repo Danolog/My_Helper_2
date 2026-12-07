@@ -135,6 +135,19 @@ describe("sendEmail", () => {
     expect(body.from).toBe("Salon <no-reply@salon.pl>");
     expect(body.to).toEqual(["klient@example.com"]);
     expect(body.subject).toBe("Testowy temat");
+    expect(body).not.toHaveProperty("attachments");
+  });
+
+  it("załącznik (PDF bonu) idzie do Resend jako base64 z nazwą pliku", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "email-124" }) });
+    const content = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+
+    const result = await sendEmail({ ...baseMsg, attachments: [{ filename: "bon-podarunkowy.pdf", content }] });
+
+    expect(result.success).toBe(true);
+    const body = JSON.parse(mockFetch.mock.calls[0]![1].body);
+    expect(body.attachments).toEqual([{ filename: "bon-podarunkowy.pdf", content: "JVBERg==" }]);
   });
 
   it("saves a notifications audit record when salonId is provided", async () => {
