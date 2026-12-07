@@ -288,3 +288,54 @@ describe("ownUploadOrigins — wszystkie skonfigurowane źródła (okres przejś
     for (const o of ownUploadOrigins()) expect(o.prefix).not.toContain("*");
   });
 });
+
+describe("zdjecia-wizyt — kopia publiczna zdjęcia wizyty własnego salonu (A3)", () => {
+  const PHOTO: OwnUploadKind = { folder: "zdjecia-wizyt", salonId: SALON };
+  const blobOk = `https://${BLOB_HOST}/zdjecia-wizyt/${SALON}/${ID}-Ab12.webp`;
+  const gcsOk = `${GCS}/zdjecia-wizyt/${SALON}/${ID}.jpg`;
+
+  it("Blob (z sufiksem), gcs i dysk lokalny: przyjmuje zdjecia-wizyt/<salonId>/<uuid>.<jpg|png|webp>", () => {
+    useEnv({ BLOB_READ_WRITE_TOKEN: TOKEN });
+    expect(isOwnUploadUrl(blobOk, PHOTO)).toEqual({
+      ok: true,
+      origin: "vercel-blob",
+      objectName: `zdjecia-wizyt/${SALON}/${ID}-Ab12.webp`,
+    });
+    useEnv({ STORAGE_DRIVER: "gcs", GCS_BUCKET: BUCKET });
+    expect(isOwnUploadUrl(gcsOk, PHOTO)).toEqual({ ok: true, origin: "gcs", objectName: `zdjecia-wizyt/${SALON}/${ID}.jpg` });
+    useEnv({});
+    expect(isOwnUploadUrl(`/uploads/zdjecia-wizyt/${SALON}/${ID}.png`, PHOTO).ok).toBe(true);
+  });
+
+  it.each([
+    [`${GCS}/zdjecia-wizyt/${OTHER}/${ID}.jpg`, SALON, "cudzy salon"],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.gif`, SALON, "gif (kopia ma format oryginału)"],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}-Ab12.jpg`, SALON, "sufiks Blob w gcs"],
+    [`${GCS}/zdjecia-wizyt/${SALON}/x/${ID}.jpg`, SALON, "podfolder"],
+    [`${GCS}/gallery/${ID}.jpg`, SALON, "folder galerii"],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.jpg?x=1`, SALON, "query"],
+    [gcsOk, ".*", "salonId nie-uuid (regex injection)"],
+  ])("odrzuca %s (%s / %s)", (url, salonId) => {
+    useEnv({ STORAGE_DRIVER: "gcs", GCS_BUCKET: BUCKET });
+    expect(isOwnUploadUrl(url, { folder: "zdjecia-wizyt", salonId }).ok).toBe(false);
+  });
+
+  it("lokalnie: traversal i cudzy salon odrzucone; kopia nie przechodzi jako galeria", () => {
+    useEnv({});
+    expect(isOwnUploadUrl(`/uploads/zdjecia-wizyt/${SALON}/../../.env`, PHOTO).ok).toBe(false);
+    expect(isOwnUploadUrl(`/uploads/zdjecia-wizyt/${OTHER}/${ID}.jpg`, PHOTO).ok).toBe(false);
+    expect(isOwnUploadUrl(`/uploads/zdjecia-wizyt/${SALON}/${ID}.jpg`, GALLERY).ok).toBe(false);
+  });
+
+  it("własny GCS_PUBLIC_BASE_URL: kopia zdjęcia odrzucona (baza też by ją odrzuciła), galeria przyjęta", () => {
+    useEnv({ STORAGE_DRIVER: "gcs", GCS_BUCKET: BUCKET, GCS_PUBLIC_BASE_URL: `https://cdn.example/${BUCKET}` });
+    expect(isOwnUploadUrl(`https://cdn.example/${BUCKET}/zdjecia-wizyt/${SALON}/${ID}.jpg`, PHOTO).ok).toBe(false);
+    expect(gallery(`https://cdn.example/${BUCKET}/gallery/${ID}.jpg`)).toBe(true);
+  });
+
+  it("wielkie litery w id salonu albo nazwie pliku → odrzucone (wzorzec bazy rozróżnia litery)", () => {
+    useEnv({ STORAGE_DRIVER: "gcs", GCS_BUCKET: BUCKET });
+    expect(isOwnUploadUrl(gcsOk, { folder: "zdjecia-wizyt", salonId: SALON.toUpperCase() }).ok).toBe(false);
+    expect(isOwnUploadUrl(`${GCS}/zdjecia-wizyt/${SALON}/${ID.toUpperCase()}.jpg`, PHOTO).ok).toBe(false);
+  });
+});

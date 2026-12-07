@@ -365,11 +365,29 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   const [album] = await db.insert(schema.albums).values({ salonId, name: "IT" }).returning();
   await db.insert(schema.photoAlbums).values({ photoId: photo!.id, albumId: album!.id });
   // Zdjęcie wizyty (0036) z wpisem galerii, który na nie wskazuje (złożony klucz obcy z salonem).
+  // 0038: wpis galerii ze zdjęciem wizyty wymaga aktywnej zgody klienta na galerię dla tego zdjęcia
+  // i skrótu (wyzwalacz MHC03) oraz kopii publicznej z folderu salonu.
+  const photoHash = "0".repeat(64);
   const [visitPhoto] = await db
     .insert(schema.visitPhotos)
-    .values({ salonId, clientId: client!.id, employeeId: staffEmp!.id, objectName: `${salonId}/${randomUUID()}.jpg`, contentHash: "0".repeat(64) })
+    .values({ salonId, clientId: client!.id, employeeId: staffEmp!.id, objectName: `${salonId}/${randomUUID()}.jpg`, contentHash: photoHash })
     .returning();
-  await db.insert(schema.galleryPhotos).values({ salonId, visitPhotoId: visitPhoto!.id });
+  await db.insert(schema.clientConsents).values({
+    salonId,
+    clientId: client!.id,
+    purpose: "zdjecie_galeria",
+    source: "link_zdjecia",
+    contentVersion: "zdjecie_galeria.link.v1",
+    unsubscribeToken: randomBytes(32).toString("base64url"),
+    // CHECK client_consents_photo_confirmed: decyzja potwierdzona przy zapisie.
+    grantedAt: sql`now()`,
+    confirmedAt: sql`now()`,
+    visitPhotoId: visitPhoto!.id,
+    photoHash,
+  });
+  await db
+    .insert(schema.galleryPhotos)
+    .values({ salonId, visitPhotoId: visitPhoto!.id, afterPhotoUrl: `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg` });
   await db.insert(schema.scheduledPosts).values({ salonId, platform: "instagram", postType: "post", content: "IT", scheduledAt: new Date(Date.UTC(2099, 0, 1)) });
   await db.insert(schema.favoriteSalons).values({ clientUserId: portalUserId, salonId });
   return salonId;

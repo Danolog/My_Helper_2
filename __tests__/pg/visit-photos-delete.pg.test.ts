@@ -7,25 +7,31 @@
  * 2. retencja w cronie (`cleanupExpiredVisitPhotos`): zdjęcie starsze niż 32 dni znika
  *    razem z obiektem, świeże zostaje, starsze z wpisem galerii zostaje (decyzja A3);
  * 3. teardown E2E (`purgeE2eAppointments`): wizyta `[E2E]` ze zdjęciem znika razem
- *    ze zdjęciem (bez 23503).
+ *    ze zdjęciem (bez 23503);
+ * 4. (A3, warunek Z2) usunięcie karty, której zdjęcie ma wpis galerii (kopię publiczną po
+ *    zgodzie): 200, kopia publiczna usunięta (`deleteFile`), wpis galerii, obiekt i wiersz
+ *    znikają w tej samej transakcji, zgody na zdjęcie zostają jako ślad z wycofaniem
+ *    `usuniecie_klienta`; błąd zasobnika publicznego → 500 i nic nie znika; kopia, której
+ *    aplikacja nie umie usunąć (inne źródło niż bieżący sterownik) → 200 bez blokady (art. 17),
+ *    plik zostaje do ręcznego sprzątnięcia.
  *
  * Zasobnik prywatny zmockowany (`deletePrivate` — spy); sesja zmockowana; baza prawdziwa.
  * Dane: użytkownicy `it-t3-vpdel-…`; reszta kaskadą z salonów w `afterAll`.
  * Uruchomienie: `pnpm test:pg` (CI). Wymaga bazy po `pnpm db:migrate`.
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as route from "@/app/api/clients/[id]/route";
-import { account, appointments, clients, employees, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
+import { account, appointments, clientConsents, clients, employees, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
 import { cleanupExpiredVisitPhotos } from "@/lib/server/system";
 import { E2E_MARKER, purgeE2eAppointments } from "../../tests/e2e-cleanup";
 import { createMockRequest, createRouteParams, parseResponse } from "../api/helpers";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 const ctl = vi.hoisted(() => ({ salonId: "", userId: "" }));
-const storage = vi.hoisted(() => ({ deletePrivate: vi.fn() }));
+const storage = vi.hoisted(() => ({ deletePrivate: vi.fn(), deleteFile: vi.fn() }));
 
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -53,6 +59,10 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/storage-private", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage-private")>()),
   deletePrivate: (...a: unknown[]) => storage.deletePrivate(...a),
+}));
+vi.mock("@/lib/storage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/storage")>()),
+  deleteFile: (...a: unknown[]) => storage.deleteFile(...a),
 }));
 
 const RUN = randomUUID().slice(0, 8);
@@ -99,6 +109,25 @@ async function insertPhoto(fields: { clientId?: string | null; appointmentId?: s
     })
     .returning({ id: visitPhotos.id, objectName: visitPhotos.objectName });
   return row!;
+}
+
+/** Aktywna zgoda klienta na galerię dla zdjęcia (0038) i wpis galerii z kopią z folderu salonu. */
+async function publishToGallery(photoId: string, clientId: string, copyUrl?: string): Promise<string> {
+  await h!.db.insert(clientConsents).values({
+    salonId,
+    clientId,
+    purpose: "zdjecie_galeria",
+    source: "link_zdjecia",
+    contentVersion: "zdjecie_galeria.link.v1",
+    unsubscribeToken: randomBytes(32).toString("base64url"),
+    grantedAt: sql`now()`,
+    confirmedAt: sql`now()`,
+    visitPhotoId: photoId,
+    photoHash: HASH,
+  });
+  const url = copyUrl ?? `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
+  await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photoId, afterPhotoUrl: url });
+  return url;
 }
 
 async function photoIdsLeft(ids: string[]) {
@@ -153,6 +182,14 @@ beforeEach(() => {
   ctl.userId = OWNER;
   storage.deletePrivate.mockReset();
   storage.deletePrivate.mockResolvedValue(undefined);
+  storage.deleteFile.mockReset();
+  storage.deleteFile.mockResolvedValue(undefined);
+  // Dysk lokalny jako źródło kopii publicznej (`/uploads/…`), jak w testach upload-url.
+  for (const key of ["STORAGE_DRIVER", "GCS_BUCKET", "GCS_PUBLIC_BASE_URL", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID"]) vi.stubEnv(key, "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 suite("DELETE /api/clients/[id]: zdjęcia karty i jej wizyt", () => {
@@ -186,6 +223,59 @@ suite("DELETE /api/clients/[id]: zdjęcia karty i jej wizyt", () => {
     expect(left).toHaveLength(1);
   });
 
+  it("zdjęcie w galerii (A3, Z2): 200; kopia publiczna, wpis galerii, obiekt i wiersz znikają; zgoda wycofana jako ślad", async () => {
+    const clientId = await newClient();
+    const photo = await insertPhoto({ clientId });
+    const copyUrl = await publishToGallery(photo.id, clientId);
+
+    const { status, body } = await parseResponse(await route.DELETE(deleteReq(clientId), createRouteParams(clientId)));
+
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(storage.deleteFile).toHaveBeenCalledWith(copyUrl);
+    expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+    expect(await photoIdsLeft([photo.id])).toEqual([]);
+    const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
+    expect(gallery).toEqual([]);
+    const trail = await h!.db
+      .select({ withdrawnSource: clientConsents.withdrawnSource, clientId: clientConsents.clientId })
+      .from(clientConsents)
+      .where(and(eq(clientConsents.salonId, salonId), eq(clientConsents.visitPhotoId, photo.id)));
+    expect(trail).toEqual([{ withdrawnSource: "usuniecie_klienta", clientId: null }]);
+  });
+
+  it("zdjęcie w galerii, błąd zasobnika publicznego → 500; karta, zdjęcie i wpis galerii zostają", async () => {
+    const clientId = await newClient();
+    const photo = await insertPhoto({ clientId });
+    await publishToGallery(photo.id, clientId);
+    storage.deleteFile.mockRejectedValue(new Error("public bucket down"));
+
+    const { status } = await parseResponse(await route.DELETE(deleteReq(clientId), createRouteParams(clientId)));
+
+    expect(status).toBe(500);
+    expect(await photoIdsLeft([photo.id])).toEqual([photo.id]);
+    expect(storage.deletePrivate).not.toHaveBeenCalled();
+    const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
+    expect(gallery).toHaveLength(1);
+  });
+
+  it("kopia ze źródła spoza bieżącej konfiguracji (np. dawny zasobnik) → 200, karta i zdjęcie znikają, plik do ręcznego sprzątnięcia", async () => {
+    const clientId = await newClient();
+    const photo = await insertPhoto({ clientId });
+    // Adres pasuje do wzorca bazy (GCS), ale sterownik testu to dysk lokalny: aplikacja go nie usunie.
+    await publishToGallery(photo.id, clientId, `https://storage.googleapis.com/dawny-zasobnik/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`);
+
+    const { status, body } = await parseResponse(await route.DELETE(deleteReq(clientId), createRouteParams(clientId)));
+
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+    expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+    expect(await photoIdsLeft([photo.id])).toEqual([]);
+    const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
+    expect(gallery).toEqual([]);
+    const left = await h!.db.select({ id: clients.id }).from(clients).where(eq(clients.id, clientId));
+    expect(left).toEqual([]);
+  });
+
   it("kontrola: DELETE karty ze zdjęciem z pominięciem repozytorium → 23503", async () => {
     const clientId = await newClient();
     await insertPhoto({ clientId });
@@ -204,7 +294,7 @@ suite("cleanupExpiredVisitPhotos: retencja wierszy po cyklu życia zasobnika", (
     const old = await insertPhoto({ clientId, createdAt: new Date(now.getTime() - 33 * DAY_MS) });
     const fresh = await insertPhoto({ clientId, createdAt: new Date(now.getTime() - 29 * DAY_MS) });
     const published = await insertPhoto({ clientId, createdAt: new Date(now.getTime() - 40 * DAY_MS) });
-    await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: published.id, afterPhotoUrl: "https://example.invalid/p.jpg" });
+    await publishToGallery(published.id, clientId);
 
     const result = await cleanupExpiredVisitPhotos(now);
 

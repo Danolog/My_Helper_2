@@ -210,11 +210,11 @@ describe("DELETE /api/visit-photos/[id]", () => {
     expect(m.deleteVisitPhoto).not.toHaveBeenCalled();
   });
 
-  it("zdjęcie z wpisem galerii → 409 HAS_GALLERY_COPY", async () => {
-    m.deleteVisitPhoto.mockRejectedValue(new VisitPhotoError("HAS_GALLERY_COPY"));
+  it("błąd repozytorium (np. VisitPhotoError) → 500 bez kodu zdjęcia; kopia w galerii nie daje 409", async () => {
+    m.deleteVisitPhoto.mockRejectedValue(new VisitPhotoError("FOREIGN_REFERENCE"));
     const res = await del();
-    expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("HAS_GALLERY_COPY");
+    expect(res.status).toBe(500);
+    expect((await res.json()).code).toBeUndefined();
   });
 
   it("błąd → 500", async () => {

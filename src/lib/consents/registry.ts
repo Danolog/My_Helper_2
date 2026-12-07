@@ -25,14 +25,17 @@
  * Log: tylko liczniki i id salonu, nigdy token, telefon ani e-mail.
  */
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { cardEmailMatches, cardPhoneMatches } from "@/lib/online-booking-block";
 import { clientConsents, clients, salons } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { resolveConsentConfirmToken, resolveConsentUnsubscribeToken } from "@/lib/server/system";
 import {
+  CLIENT_CONSENT_PURPOSES,
   CLIENT_CONSENT_PURPOSES_WITH_CHANNEL,
+  isPhotoConsentPurpose,
+  PHOTO_CONSENT_PURPOSES,
   CONSENT_CONFIRMATION_TTL_MS,
   CONSENT_UNSUBSCRIBE_TOKEN_PATTERN,
   type ClientConsentChannel,
@@ -198,7 +201,9 @@ export type WithdrawConsentInput = {
 /**
  * Wycofuje niewycofane zgody klienta (wszystkie kanały celu albo wszystkie
  * cele, także niepotwierdzone) w transakcji salonu. Wycofanej zgody nie
- * zmienia (idempotentne).
+ * zmienia (idempotentne). Zgód na zdjęcie nie dotyka: ich wycofanie usuwa
+ * zdjęcie i idzie wyłącznie przez `src/lib/visit-photos/consents.ts`
+ * (wyzwalacz odrzuca wycofanie zgody na zdjęcie, które jeszcze istnieje).
  *
  * @returns liczba wycofanych wierszy.
  */
@@ -217,7 +222,10 @@ export async function withdrawConsentsInTx(
       and(
         eq(clientConsents.salonId, salonId),
         eq(clientConsents.clientId, input.clientId),
-        input.purpose ? eq(clientConsents.purpose, input.purpose) : undefined,
+        // Cel z typu `ClientConsentPurpose` nigdy nie jest celem zdjęcia; bez celu wykluczamy je jawnie.
+        input.purpose
+          ? eq(clientConsents.purpose, input.purpose)
+          : notInArray(clientConsents.purpose, [...PHOTO_CONSENT_PURPOSES]),
         isNull(clientConsents.withdrawnAt)
       )
     )
@@ -331,7 +339,10 @@ export type ClientConsentEntry = {
   withdrawnSource: string | null;
 };
 
-/** Zgody klienta (aktywne i wycofane), najnowsze pierwsze. */
+/**
+ * Zgody klienta (aktywne i wycofane) w celach karty, najnowsze pierwsze.
+ * Zgody na pojedyncze zdjęcie pokazuje widok zdjęcia (A4), nie lista karty.
+ */
 export async function listClientConsents(salonId: string, clientId: string): Promise<ClientConsentEntry[]> {
   return forSalon(salonId).raw((tx) =>
     tx
@@ -348,7 +359,13 @@ export async function listClientConsents(salonId: string, clientId: string): Pro
         withdrawnSource: clientConsents.withdrawnSource,
       })
       .from(clientConsents)
-      .where(and(eq(clientConsents.salonId, salonId), eq(clientConsents.clientId, clientId)))
+      .where(
+        and(
+          eq(clientConsents.salonId, salonId),
+          eq(clientConsents.clientId, clientId),
+          inArray(clientConsents.purpose, [...CLIENT_CONSENT_PURPOSES])
+        )
+      )
       .orderBy(desc(clientConsents.grantedAt), asc(clientConsents.channel))
   );
 }
@@ -377,7 +394,8 @@ export async function checkUnsubscribeToken(token: unknown): Promise<Unsubscribe
     return { status: "invalid" };
   }
   const target = await resolveConsentUnsubscribeToken(token);
-  if (!target) return { status: "invalid" };
+  // Zgody na zdjęcie nie mają linku wypisania (wycofanie usuwa zdjęcie, strona zdjęcia w A4).
+  if (!target || isPhotoConsentPurpose(target.purpose)) return { status: "invalid" };
   const salonName = await forSalon(target.salonId).raw((tx) => salonNameInTx(tx, target.salonId));
   return { status: target.withdrawnAt ? "withdrawn" : "active", purpose: target.purpose, salonName };
 }
@@ -395,7 +413,7 @@ export async function withdrawByUnsubscribeToken(token: unknown): Promise<Unsubs
     return { status: "invalid" };
   }
   const target = await resolveConsentUnsubscribeToken(token);
-  if (!target) return { status: "invalid" };
+  if (!target || isPhotoConsentPurpose(target.purpose)) return { status: "invalid" };
 
   const { salonId, clientId } = target;
   const purpose = target.purpose as ClientConsentPurpose;

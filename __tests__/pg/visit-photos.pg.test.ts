@@ -3,7 +3,8 @@
  * 1. CHECK-i (23514): nazwa obiektu tylko z prefiksem własnego salonu, skrót SHA-256 w hex,
  *    status z listy, „gotowy” tylko z obiema deklaracjami personelu, deklaracje parami,
  *    podpis ze źródłem i do 2200 znaków, „udostepniony” z datą udostępnienia; nazwa unikalna (23505);
- * 2. gallery_photos.visit_photo_id: złożony klucz obcy — zdjęcie wizyty innego salonu → 23503,
+ * 2. gallery_photos.visit_photo_id: złożony klucz obcy — zdjęcie wizyty innego salonu → 23503
+ *    (od 0038 wcześniej odrzuca je wyzwalacz zgód, MHC03),
  *    drugi wpis galerii z tym samym zdjęciem → 23505, usunięcie zdjęcia wizyty usuwa wpis galerii;
  * 3. powiązania: usunięcie karty albo wizyty, która ma zdjęcie → 23503 (NO ACTION; najpierw
  *    usunięcie zdjęcia), po usunięciu zdjęcia oba DELETE przechodzą; usunięcie pracownika zeruje
@@ -12,13 +13,17 @@
  *    UPDATE nazwy obiektu, skrótu, salonu i powiązań → 42501; RLS: wiersz innego salonu
  *    niewidoczny dla UPDATE i DELETE (0 wierszy).
  *
+ * Od 0038 „gotowy”, „udostepniony” i wpis galerii ze zdjęciem wizyty wymagają aktywnej zgody klienta
+ * na to zdjęcie (wyzwalacz, szczegóły w visit-photo-consents.pg.test.ts): testy tych stanów zapisują
+ * najpierw wiersz zgody (`grant`).
+ *
  * Wszystko w transakcjach wycofywanych na końcu każdego testu (rola migracji), bez danych trwałych.
  *
  *   pnpm test:pg (adres bazy jak w vitest.pg.config.ts) — uruchamia CI.
  *
  * Wymaga bazy po `pnpm db:migrate`.
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
 
@@ -104,6 +109,15 @@ async function photo(c: Conn, salonId: string, extra: Record<string, string> = {
   return inserted!.id;
 }
 
+/** Aktywna zgoda klienta na zdjęcie (0038) w zakresie `purpose`, rolą migracji. */
+async function grant(c: Conn, salonId: string, photoId: string, clientId: string, purpose = "zdjecie_social"): Promise<void> {
+  await c.unsafe(
+    `INSERT INTO client_consents (salon_id, client_id, purpose, source, content_version, unsubscribe_token, confirmed_at, visit_photo_id, photo_hash)
+     VALUES ($1::uuid, $2::uuid, $3, 'link_zdjecia', $3 || '.link.v1', $4, now(), $5::uuid, $6)`,
+    [salonId, clientId, purpose, randomBytes(32).toString("base64url"), photoId, HASH],
+  );
+}
+
 /** INSERT wprost z parametrami (do sprawdzania odmów). */
 const insertPhoto = (c: Conn, row: Record<string, string | null>) => {
   const cols = Object.keys(row);
@@ -152,7 +166,6 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
       },
       "visit_photos_status_valid",
     ],
-    ["gotowy bez deklaracji", { status: "gotowy" }, "visit_photos_ready_confirmed"],
     ["deklaracja bez czasu", { adult_confirmed_by: "u1" }, "visit_photos_adult_confirmation_pair"],
     ["deklaracja z pustym kontem", { health_confirmed_by: "", health_confirmed_at: "2030-01-01T00:00:00Z" }, "visit_photos_health_confirmation_pair"],
     ["podpis bez źródła", { caption: "Nowa fryzura" }, "visit_photos_caption_pair"],
@@ -167,19 +180,22 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
     });
   });
 
-  it("gotowy i udostepniony z obiema deklaracjami; udostepniony bez daty → 23514", async () => {
+  it("gotowy (ze zgodą) bez deklaracji → 23514; z obiema deklaracjami przechodzi; udostepniony bez daty → 23514", async () => {
     await inRolledBackTx(async (c) => {
       const { salonA, clientId } = await seed(c);
-      const confirmed = {
-        adult_confirmed_by: "u1",
-        adult_confirmed_at: "2030-01-01T00:00:00Z",
-        health_confirmed_by: "u1",
-        health_confirmed_at: "2030-01-01T00:00:00Z",
-      };
-      const base = () => ({ salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, client_id: clientId, ...confirmed });
-      expect(await insertPhoto(c, { ...base(), status: "gotowy", caption: "Nowa fryzura", caption_source: "ai" })).toBeNull();
-      expect((await insertPhoto(c, { ...base(), status: "udostepniony" }))?.constraint_name).toBe("visit_photos_shared_status");
-      expect(await insertPhoto(c, { ...base(), status: "udostepniony", shared_at: "2030-01-02T00:00:00Z" })).toBeNull();
+      const id = await photo(c, salonA, { client_id: clientId });
+      await grant(c, salonA, id, clientId);
+      const ready = await failure(c, `UPDATE visit_photos SET status = 'gotowy' WHERE id = $1::uuid`, [id]);
+      expect(ready?.code).toBe("23514");
+      expect(ready?.constraint_name).toBe("visit_photos_ready_confirmed");
+      const confirm = `adult_confirmed_by = 'u1', adult_confirmed_at = now(), health_confirmed_by = 'u1', health_confirmed_at = now()`;
+      expect(
+        await failure(c, `UPDATE visit_photos SET ${confirm}, status = 'gotowy', caption = 'Nowa fryzura', caption_source = 'ai' WHERE id = $1::uuid`, [id]),
+      ).toBeNull();
+      expect((await failure(c, `UPDATE visit_photos SET status = 'udostepniony' WHERE id = $1::uuid`, [id]))?.constraint_name).toBe(
+        "visit_photos_shared_status",
+      );
+      expect(await failure(c, `UPDATE visit_photos SET status = 'udostepniony', shared_at = now() WHERE id = $1::uuid`, [id])).toBeNull();
       // Wycofane i wygasłe nie wymagają deklaracji (zdjęcie mogło nie dojść do „gotowy”).
       for (const status of ["wycofany", "wygasly"]) {
         expect(await insertPhoto(c, { salon_id: salonA, object_name: objectOf(salonA), content_hash: HASH, client_id: clientId, status })).toBeNull();
@@ -201,15 +217,28 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
 });
 
 suite("visit_photos (0036): powiązania i galeria", () => {
-  it("galeria: zdjęcie wizyty innego salonu → 23503, drugi wpis → 23505, usunięcie zdjęcia usuwa wpis", async () => {
+  it("galeria (ze zgodą): zdjęcie wizyty innego salonu → MHC03 (wyzwalacz przed kluczem obcym 23503), drugi wpis → 23505, usunięcie zdjęcia usuwa wpis", async () => {
     await inRolledBackTx(async (c) => {
       const { salonA, salonB, clientId } = await seed(c);
       const photoA = await photo(c, salonA, { client_id: clientId });
-      const crossSalon = await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonB, photoA]);
-      expect(crossSalon?.code).toBe("23503");
-      expect(crossSalon?.constraint_name).toBe("gallery_photos_visit_photo_salon_fk");
-      expect(await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonA, photoA])).toBeNull();
-      expect((await failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id) VALUES ($1::uuid, $2::uuid)`, [salonA, photoA]))?.code).toBe("23505");
+      await grant(c, salonA, photoA, clientId, "zdjecie_galeria");
+      // Wyzwalacz z 0038 wymaga kopii z folderu salonu; tu sprawdzamy klucz obcy i unikalność z 0036.
+      const copyOf = (salonId: string) => `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
+      const crossSalon = await failure(
+        c,
+        `INSERT INTO gallery_photos (salon_id, visit_photo_id, after_photo_url) VALUES ($1::uuid, $2::uuid, $3)`,
+        [salonB, photoA, copyOf(salonB)],
+      );
+      // Zdjęcie innego salonu: wyzwalacz nie widzi zdjęcia w salonie B (MHC03) zanim zadziała FK.
+      expect(crossSalon?.code).toBe("MHC03");
+      const insertLinked = () =>
+        failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id, after_photo_url) VALUES ($1::uuid, $2::uuid, $3)`, [
+          salonA,
+          photoA,
+          copyOf(salonA),
+        ]);
+      expect(await insertLinked()).toBeNull();
+      expect((await insertLinked())?.code).toBe("23505");
       // Wpisy bez powiązania (dzisiejsza galeria) bez zmian.
       expect(await failure(c, `INSERT INTO gallery_photos (salon_id) VALUES ($1::uuid)`, [salonA])).toBeNull();
       await c.unsafe(`DELETE FROM visit_photos WHERE id = $1::uuid`, [photoA]);
@@ -294,6 +323,7 @@ suite("visit_photos (0036): rola aplikacji pod RLS salonu", () => {
     await inRolledBackTx(async (c) => {
       const { salonA, salonB, clientId } = await seed(c);
       const id = await photo(c, salonA, { client_id: clientId });
+      await grant(c, salonA, id, clientId);
       expect(
         await asApp(
           c,
@@ -345,6 +375,8 @@ suite("visit_photos (0036): rola aplikacji pod RLS salonu", () => {
       "adult_confirmed_by",
       "caption",
       "caption_source",
+      "consent_token_expires_at",
+      "consent_token_hash",
       "health_confirmed_at",
       "health_confirmed_by",
       "shared_at",

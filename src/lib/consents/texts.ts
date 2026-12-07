@@ -7,7 +7,7 @@
  * Plik bez zależności serwerowych: korzysta z niego strona rezerwacji,
  * karta klienta w panelu i trasy.
  */
-import type { ClientConsentPurpose, StaffGrantableConsentPurpose } from "./constants";
+import type { ClientConsentPurpose, PhotoConsentPurpose, StaffGrantableConsentPurpose } from "./constants";
 
 /** Znacznik nazwy salonu w tekstach (`{NAZWA_SALONU}` w dokumencie). */
 const SALON_NAME_PLACEHOLDER = "{NAZWA_SALONU}";
@@ -44,6 +44,39 @@ export const CONSENT_PURPOSE_LABEL: Readonly<Record<ClientConsentPurpose, string
   okienka: "Wiadomości o wolnych terminach",
   publikacja_zdjecia: "Pokazanie zdjęcia pracy w galerii",
 };
+
+/**
+ * Zgody na jedno zdjęcie wizyty (strona `/zdjecie/<token>`, autopilot A4). Każdy zakres
+ * to osobne pole: klient zaznacza każdy z osobna, nic nie jest zaznaczone z góry, a brak
+ * zaznaczenia = odmowa tego zakresu. Wspólne zdanie o dobrowolności i wycofaniu należy
+ * do treści każdej wersji (zmiana zdania = nowe numery wszystkich trzech).
+ */
+export const PHOTO_CONSENT_VERSION: Readonly<Record<PhotoConsentPurpose, string>> = {
+  zdjecie_karta: "zdjecie_karta.link.v1",
+  zdjecie_social: "zdjecie_social.link.v1",
+  zdjecie_galeria: "zdjecie_galeria.link.v1",
+};
+
+const PHOTO_CONSENT_COMMON_TEXT =
+  "Nie muszę się zgadzać, a odmowa nic nie zmienia w obsłudze. Zgodę mogę wycofać w każdej chwili: wtedy zdjęcie zostanie od razu usunięte z karty, z galerii i z serwisu MyHelper. To, co salon zdążył opublikować w mediach społecznościowych, usunie na moją prośbę.";
+
+const PHOTO_CONSENT_SCOPE_TEXT: Readonly<Record<PhotoConsentPurpose, string>> = {
+  zdjecie_karta: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} przechowywał to zdjęcie w mojej karcie klienta najdłużej 30 dni od jego zrobienia. Widzi je tylko personel salonu.`,
+  zdjecie_social: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} pokazał to zdjęcie na swoich profilach w mediach społecznościowych.`,
+  zdjecie_galeria: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} pokazał to zdjęcie w swojej publicznej galerii prac w MyHelper.`,
+};
+
+/** Krótka nazwa zakresu zgody na zdjęcie (panel, strona zdjęcia). */
+export const PHOTO_CONSENT_PURPOSE_LABEL: Readonly<Record<PhotoConsentPurpose, string>> = {
+  zdjecie_karta: "Zdjęcie w karcie klienta",
+  zdjecie_social: "Zdjęcie w mediach społecznościowych salonu",
+  zdjecie_galeria: "Zdjęcie w galerii prac salonu",
+};
+
+/** Pełna treść pola zgody na zdjęcie w danym zakresie (wersja: `PHOTO_CONSENT_VERSION`). */
+export function photoConsentText(purpose: PhotoConsentPurpose, salonName: string): string {
+  return withSalonName(`${PHOTO_CONSENT_SCOPE_TEXT[purpose]} ${PHOTO_CONSENT_COMMON_TEXT}`, salonName);
+}
 
 function withSalonName(text: string, salonName: string): string {
   const name = salonName.trim() || "salonu";

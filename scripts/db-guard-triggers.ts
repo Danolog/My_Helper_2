@@ -13,12 +13,19 @@
  * pod VAT ze zdarzeniem; DELETE nie dotyczy) i `voucher_events_guard` (zdarzenia tylko do
  * dopisywania; DELETE przepuszcza jak przy client_consents).
  *
+ * visit_photos i gallery_photos (migracja 0038): `visit_photos_consent_guard` i
+ * `gallery_photos_consent_guard` (wspólna funkcja `visit_photo_consent_guard`, INSERT i UPDATE:
+ * publikacja i wpis galerii ze zdjęcia wizyty tylko z aktywną zgodą klienta na to zdjęcie;
+ * DELETE nie dotyczy). Tylko odczyt client_consents i visit_photos oraz `RAISE`.
+ *
  * Nowy wyzwalacz w bazie = wpis tutaj (inaczej oba bloki i seed demo odmówią) i odświeżenie
  * plików SQL w `infra/db/cleanup/`.
  */
 export const ALLOWED_GUARD_TRIGGERS: readonly string[] = [
   "public.client_consents.client_consents_guard_delete",
   "public.client_consents.client_consents_guard_update",
+  "public.gallery_photos.gallery_photos_consent_guard",
+  "public.visit_photos.visit_photos_consent_guard",
   "public.voucher_events.voucher_events_guard",
   "public.vouchers.vouchers_guard",
 ];

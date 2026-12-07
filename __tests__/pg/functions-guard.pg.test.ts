@@ -58,7 +58,7 @@ type FunctionException = ExceptionEntry;
 const FUNCTION_EXCEPTIONS: FunctionException[] = [
   {
     name: "public.client_consents_guard_update()",
-    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; innych tabel nie zapisuje.",
+    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027, zgody na zdjęcie 0038), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; od 0038 czyta visit_photos (zgoda na zdjęcie tylko dla istniejącego zdjęcia tej karty o tym skrócie, wycofanie dopiero po usunięciu zdjęcia); innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 722,
   },
@@ -79,6 +79,12 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
     reason: "Funkcja wyzwalacza niezmienności śladu audytowego bonu (0031): odrzuca UPDATE, DELETE poza kaskadą i transakcjami procedur usuwania salonu lub danych testowych (ustawienia sesji delete_salon_tx / cleanup_tx z prefiksem mh; rola aplikacji nie ma DELETE) oraz zdarzenie z czasem innym niż czas transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; innych tabel nie czyta ani nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 738,
+  },
+  {
+    name: "public.visit_photo_consent_guard()",
+    reason: "Funkcja wyzwalaczy zgód na zdjęcie wizyty (0038) na visit_photos i gallery_photos: status gotowy i udostepniony tylko z aktywną zgodą zdjecie_social na to zdjęcie i ten skrót bajtów, wpis galerii ze zdjęcia wizyty tylko z aktywną zgodą zdjecie_galeria, bez zdjęcia przed i z kopią z folderu zdjecia-wizyt salonu, powiązanie visit_photo_id niezmienne; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt client_consents oraz visit_photos, innych tabel nie zapisuje.",
+    acceptedBy: ["CTO", "CRCO"],
+    pr: 780,
   },
 ];
 
