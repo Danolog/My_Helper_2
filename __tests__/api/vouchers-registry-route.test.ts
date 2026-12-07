@@ -113,13 +113,13 @@ describe("GET /api/vouchers/registry — JSON i filtr", () => {
     const body = await res.json();
     expect(body.data.truncated).toBe(true);
     expect(body.data.items[0]).toMatchObject({ id: VOUCHER, state: "partially_used", balanceMismatch: true, redeemedGr: 8000 });
-    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "all");
+    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "all", { all: false });
   });
 
   it.each(["pending_payment", "active", "partially_used", "used", "expired", "cancelled"])("200: filtr %s", async (state) => {
     m.asOwnerOf(SALON_A);
     expect((await registry(`?state=${state}`)).status).toBe(200);
-    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, state);
+    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, state, { all: false });
   });
 
   it("400: nieznany stan albo format, pusty stan; bez odczytu", async () => {
@@ -133,7 +133,7 @@ describe("GET /api/vouchers/registry — JSON i filtr", () => {
   it("salonId w adresie nie zmienia salonu: zawsze salon z sesji", async () => {
     m.asOwnerOf(SALON_A);
     expect((await registry("?salonId=00000000-0000-4000-8000-00000000000b")).status).toBe(200);
-    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "all");
+    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "all", { all: false });
   });
 
   it("500: błąd bazy — stały komunikat, salon w logu", async () => {
@@ -162,7 +162,27 @@ describe("GET /api/vouchers/registry — eksport", () => {
     expect(text).toContain("'=Anna");
     expect(text).not.toContain(VOUCHER);
     expect(text.toLowerCase()).not.toContain("code");
-    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "partially_used");
+    expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "partially_used", { all: true });
+  });
+
+  it("eksport CSV i XLSX nie ma limitu panelu: wszystkie wiersze z odczytu, a JSON go zachowuje", async () => {
+    m.asOwnerOf(SALON_A);
+    const many = Array.from({ length: 2001 }, (_, i) => item({ reference: `MH-${String(i).padStart(6, "0")}` }));
+    h.listVoucherRegistry.mockResolvedValue({ items: many, truncated: false });
+    const csv = await (await registry("?format=csv")).text();
+    expect(csv.match(/MH-\d{6}/g)).toHaveLength(2001);
+    expect(csv).toContain("MH-002000");
+    expect(h.listVoucherRegistry).toHaveBeenLastCalledWith(SALON_A, "all", { all: true });
+    const wb = new ExcelJS.Workbook();
+    m.asOwnerOf(SALON_A);
+    const xres = await registry("?format=xlsx");
+    expect(xres.status).toBe(200);
+    await wb.xlsx.load(await xres.arrayBuffer());
+    expect(wb.getWorksheet("Rejestr bonów")!.rowCount).toBe(2002);
+    expect(h.listVoucherRegistry).toHaveBeenLastCalledWith(SALON_A, "all", { all: true });
+    m.asOwnerOf(SALON_A);
+    await registry();
+    expect(h.listVoucherRegistry).toHaveBeenLastCalledWith(SALON_A, "all", { all: false });
   });
 
   it("XLSX: arkusz z nagłówkiem i wierszem, kwoty w złotych, bez kodu", async () => {

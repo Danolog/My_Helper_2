@@ -174,17 +174,23 @@ function selectRegistry(tx: DbTx, salonId: string) {
 
 /**
  * Rejestr bonów salonu: najnowsze zamówienia pierwsze, opcjonalnie tylko jeden stan rejestru.
- * Najwyżej `VOUCHER_REGISTRY_LIMIT` bonów (`truncated`, gdy jest ich więcej).
+ * Najwyżej `VOUCHER_REGISTRY_LIMIT` bonów (`truncated`, gdy jest ich więcej); `all: true` (eksport
+ * CSV/XLSX) pomija limit, żeby plik rozliczeniowy nigdy nie był po cichu ucięty.
  */
-export async function listVoucherRegistry(salonId: string, filter: VoucherRegistryFilter): Promise<VoucherRegistryResult> {
+export async function listVoucherRegistry(
+  salonId: string,
+  filter: VoucherRegistryFilter,
+  options: { all?: boolean } = {}
+): Promise<VoucherRegistryResult> {
+  const fetchLimit = options.all ? Number.MAX_SAFE_INTEGER : VOUCHER_REGISTRY_LIMIT + 1;
   const rows = await forSalon(salonId).raw((tx) =>
     selectRegistry(tx, salonId)
       .where(and(eq(vouchers.salonId, salonId), filter === "all" ? undefined : sql`(${registryStateSql}) = ${filter}`))
       .orderBy(desc(vouchers.orderedAt), desc(vouchers.id))
-      .limit(VOUCHER_REGISTRY_LIMIT + 1)
+      .limit(fetchLimit)
   );
-  const truncated = rows.length > VOUCHER_REGISTRY_LIMIT;
-  const items = (rows as RegistryRow[]).slice(0, VOUCHER_REGISTRY_LIMIT).map(toRegistryItem);
+  const truncated = !options.all && rows.length > VOUCHER_REGISTRY_LIMIT;
+  const items = (rows as RegistryRow[]).slice(0, options.all ? undefined : VOUCHER_REGISTRY_LIMIT).map(toRegistryItem);
   warnBalanceMismatch(salonId, items);
   return { items, truncated };
 }

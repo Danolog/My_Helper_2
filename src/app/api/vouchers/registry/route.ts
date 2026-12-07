@@ -21,7 +21,8 @@ import {
  *
  * - `state` — stan rejestru (oczekujące, aktywne, częściowo wykorzystane, wykorzystane,
  *   przeterminowane, anulowane) albo `all` (domyślnie);
- * - `format` — `json` do panelu (domyślnie), `csv` albo `xlsx` do pobrania.
+ * - `format` — `json` do panelu (domyślnie, najwyżej `VOUCHER_REGISTRY_LIMIT` bonów), `csv` albo
+ *   `xlsx` do pobrania (zawsze wszystkie bony).
  *
  * Bez kodu bonu i jego skrótu (także w eksporcie); bon opisuje podpis z id. Każdy bon ma saldo
  * z bazy i sumę wykorzystań; rozjazd jest oznaczony i trafia do logu (`voucher-registry.ts`).
@@ -43,7 +44,8 @@ export async function GET(request: Request) {
     if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
     const { state, format } = parsed.data;
 
-    const { items, truncated } = await listVoucherRegistry(salonId, state);
+    // Eksport bez limitu panelu: plik dla księgowej nie może być po cichu ucięty.
+    const { items, truncated } = await listVoucherRegistry(salonId, state, { all: format !== "json" });
 
     if (format === "csv") {
       return new NextResponse(voucherRegistryCsv(items), {
