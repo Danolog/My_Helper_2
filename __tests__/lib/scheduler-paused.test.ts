@@ -169,7 +169,10 @@ const nameOf = (c: string[]) => {
   return p[2] === "create" || p[2] === "update" ? p[4] : p[3];
 };
 
-describe("G-C5b: tworzenie wstrzymane (#121 j)", () => {
+// Pełne cykle (przebieg domyślny + --resume + --check) wołają atrapę gcloud kilka razy na każde
+// zadanie tabeli, więc czas rośnie z liczbą zadań; 5 s z CI (vitest.config.ts) przestało
+// wystarczać przy 9 zadaniach (bony B2).
+describe("G-C5b: tworzenie wstrzymane (#121 j)", { timeout: 30_000 }, () => {
   it("tabela: 9 zadań systemowych /api/cron/*, bez mh-notify-* (decyzja produktowa: do R3-C)", () => {
     expect(TABLE.map((j) => j.name).sort()).toEqual(
       [
