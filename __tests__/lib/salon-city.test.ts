@@ -2,6 +2,7 @@
  * Miasto i dzielnica salonu (src/lib/salon-city.ts): normalizacja, walidacja i pola schematu
  * wspólne dla API (PUT /api/salons/[id], POST /api/register-subscription) i formularzy.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -179,6 +180,16 @@ describe("formatSalonLocality", () => {
     expect(formatSalonLocality("Bielsko-Biała", "Aleksandrowice", "ul. Cieszyńska 2")).toBe(
       "Aleksandrowice, Bielsko-Biała"
     );
+  });
+
+  it("rozpoznaje miasto na samym początku adresu", () => {
+    expect(formatSalonLocality("Szczecin", null, "Szczecin, ul. Kwiatowa 15")).toBeNull();
+    expect(formatSalonLocality("Bytom", null, "Bytomska 3")).toBe("Bytom");
+  });
+
+  it("nie używa lookbehind we wzorcu (Safari < 16.4 rzuca SyntaxError)", () => {
+    const source = readFileSync("src/lib/salon-city.ts", "utf8");
+    expect(source).not.toContain("(?<");
   });
 
   it("nie traktuje znaków regex w nazwie jako wzorca", () => {

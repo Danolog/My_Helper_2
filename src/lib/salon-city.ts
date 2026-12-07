@@ -103,13 +103,15 @@ export const salonDistrictField = placeNameField(
  * Czy tekst zawiera frazę jako całe słowa (granica: nie-litera i nie-cyfra), bez względu
  * na wielkość liter. Dzięki temu „Bytom” nie pasuje do „ul. Bytomska 3”, a pasuje do
  * „41-900 Bytom”. Własna granica zamiast \b, bo \b nie rozpoznaje polskich liter.
+ * Granica z przodu to grupa, nie lookbehind: ten kod działa w przeglądarce klienta, a Safari
+ * starsze niż 16.4 rzuca SyntaxError przy tworzeniu wyrażenia z lookbehind.
  */
 function containsWholeWords(text: string, phrase: string): boolean {
   const escaped = phrase
     .toLocaleLowerCase("pl-PL")
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     .replace(/ +/g, "\\s+");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(
     text.toLocaleLowerCase("pl-PL")
   );
 }
