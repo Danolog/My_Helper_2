@@ -177,6 +177,7 @@ const PURCHASE_GATE: Gate = { fn: PURCHASE_CHECK, module: FEATURES_MODULE };
  * Wywołania Stripe, które tworzą płatność albo zmieniają subskrypcję: końcówka
  * łańcucha nazw przy wywołaniu (`stripe.checkout.sessions.create(…)`).
  * Odczyty (`retrieve`, `list`) i `subscriptions.cancel` (zatrzymuje opłaty) poza listą.
+ * `refunds.create` też poza listą: oddaje pieniądze, nie pobiera (`src/lib/refund.ts`).
  */
 const PAYMENT_CALLS: readonly string[] = [
   "checkout.sessions.create",
@@ -189,11 +190,17 @@ const PAYMENT_CALLS: readonly string[] = [
   "subscriptionSchedules.update",
   "paymentIntents.create",
   "paymentIntents.confirm",
+  "paymentIntents.capture",
+  "charges.create",
   "paymentLinks.create",
   "invoices.create",
   "invoices.pay",
+  "invoices.finalizeInvoice",
+  "invoices.sendInvoice",
   "invoiceItems.create",
   "billingPortal.sessions.create",
+  "quotes.accept",
+  "subscriptions.migrate",
 ];
 
 type PaymentCall = { call: string; line: number };
@@ -605,6 +612,12 @@ describe("strażnik wywołań płatności — przypadki kontrolne (fikstury)", (
     ["paymentLinks.create", "stripe.paymentLinks.create({})"],
     ["invoices.create", "stripe.invoices.create({})"],
     ["billingPortal.sessions.create", "stripe.billingPortal.sessions.create({})"],
+    ["charges.create", "stripe.charges.create({})"],
+    ["paymentIntents.capture", "stripe.paymentIntents.capture('pi')"],
+    ["invoices.finalizeInvoice", "stripe.invoices.finalizeInvoice('in')"],
+    ["invoices.sendInvoice", "stripe.invoices.sendInvoice('in')"],
+    ["quotes.accept", "stripe.quotes.accept('qt')"],
+    ["subscriptions.migrate", "stripe.subscriptions.migrate('sub', {})"],
     ["dostęp przez nawiasy", 'stripe["checkout"].sessions["create"]({})'],
     ["opcjonalne wywołanie i !", "stripe!.paymentIntents?.create({})"],
   ])("czerwone: %s w nowym pliku", (_name, call) => {

@@ -52,7 +52,7 @@ Handle these Stripe events:
 
 ## Opłacona sesja przy zamkniętym zakupie
 
-W logach pojawia się błąd `Paid subscription checkout while plan purchase is closed — refund and contact the salon` (poziom `error`, z `src/lib/subscription-confirmation.ts`, wspólny dla `/api/subscriptions/confirm` i webhooka Stripe). Znaczy to, że Stripe pobrał opłatę za plan w czasie, gdy regulamin mówi, że w pilotażu opłat nie pobieramy (`src/lib/legal/content/terms.ts`). Aplikacja i tak zapisuje subskrypcję i płatność, żeby nie zgubić śladu pieniędzy. Log zawiera tylko identyfikatory sesji, salonu i planu, kwotę i walutę, bez danych osobowych.
+W logach pojawia się błąd `Paid subscription checkout while plan purchase is closed — refund and contact the salon` (poziom `error`, z `src/lib/subscription-confirmation.ts`, wspólny dla `/api/subscriptions/confirm` i webhooka Stripe). Znaczy to, że Stripe pobrał opłatę za plan w czasie, gdy regulamin mówi, że w pilotażu opłat nie pobieramy (`src/lib/legal/content/terms.ts`). Aplikacja i tak zapisuje subskrypcję i płatność, żeby nie zgubić śladu pieniędzy. Log zawiera tylko identyfikatory sesji, salonu i planu, kwotę i walutę, bez danych osobowych. Jedna płatność może dać kilka takich wpisów (potwierdzenie i webhook wołają tę samą funkcję, a Stripe ponawia webhook): kilka wpisów z tym samym `sessionId` to jeden incydent.
 
 Co robimy:
 
