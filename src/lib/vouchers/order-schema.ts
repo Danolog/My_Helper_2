@@ -46,6 +46,49 @@ export const voucherOrderSchema = z
 
 export type VoucherOrderInput = z.infer<typeof voucherOrderSchema>;
 
+/**
+ * Sprzedaż bonu w salonie przez personel (przy ladzie). Dane kupującego opcjonalne: bez nich bon
+ * dostaje „Sprzedaż w salonie” i e-mail salonu. Wysyłka e-mailem wymaga adresu kupującego.
+ */
+export const voucherSellInSalonSchema = z
+  .object({
+    definitionId: z.uuid({ message: "Wybierz bon" }),
+    buyerName: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z
+        .string({ message: "Podaj imię i nazwisko" })
+        .trim()
+        .min(2, "Imię i nazwisko musi mieć min. 2 znaki")
+        .max(VOUCHER_BUYER_NAME_MAX_LENGTH, `Imię i nazwisko może mieć najwyżej ${VOUCHER_BUYER_NAME_MAX_LENGTH} znaków`)
+        .optional()
+    ),
+    buyerEmail: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z
+        .string({ message: "Podaj prawidłowy adres e-mail" })
+        .trim()
+        .max(VOUCHER_BUYER_EMAIL_MAX_LENGTH, "Adres e-mail jest zbyt długi")
+        .pipe(z.email({ message: "Podaj prawidłowy adres e-mail" }))
+        .optional()
+    ),
+    recipientName: optionalText(
+      VOUCHER_RECIPIENT_NAME_MAX_LENGTH,
+      `Imię obdarowanej osoby może mieć najwyżej ${VOUCHER_RECIPIENT_NAME_MAX_LENGTH} znaków`
+    ),
+    dedication: optionalText(
+      VOUCHER_DEDICATION_MAX_LENGTH,
+      `Dedykacja może mieć najwyżej ${VOUCHER_DEDICATION_MAX_LENGTH} znaków`
+    ),
+    sendEmail: z.boolean({ message: "Nieprawidłowa wartość" }).default(false),
+  })
+  .strict()
+  .refine((v) => !v.sendEmail || v.buyerEmail !== undefined, {
+    message: "Podaj adres e-mail, na który wysłać bon",
+    path: ["buyerEmail"],
+  });
+
+export type VoucherSellInSalonInput = z.infer<typeof voucherSellInSalonSchema>;
+
 /** Działania panelu na bonie (POST /api/vouchers/[id]). */
 export const voucherActionSchema = z.discriminatedUnion(
   "action",

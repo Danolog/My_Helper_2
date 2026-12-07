@@ -63,7 +63,7 @@ type Action =
   | { action: "extend"; validUntil: string };
 
 /** Wynik działania, które wysyła PDF: `emailSent: false` = zapis jest, e-mail nie wyszedł. */
-const PDF_NOT_SENT_MESSAGE = "Bonu nie udało się wysłać e-mailem. Sprawdź adres kupującej i użyj „Wyślij bon ponownie”.";
+const PDF_NOT_SENT_MESSAGE = "Bonu nie udało się wysłać e-mailem. Sprawdź adres osoby kupującej i użyj „Wyślij bon ponownie”.";
 
 function errorText(json: { details?: Record<string, string>; error?: string } | null): string {
   const detail = json?.details ? Object.values(json.details)[0] : undefined;
@@ -154,7 +154,7 @@ export function VoucherOrdersPanel() {
             <Badge variant={v.status === "pending_payment" ? "default" : "secondary"}>{STATUS_LABELS[v.status]}</Badge>
           </div>
           <p>
-            Kupująca: {v.buyerName} ({v.buyerEmail})
+            Osoba kupująca: {v.buyerName} ({v.buyerEmail})
             {v.recipientName ? `, dla: ${v.recipientName}` : ""}
           </p>
           <p className="text-muted-foreground">
@@ -168,7 +168,7 @@ export function VoucherOrdersPanel() {
           </p>
           {v.status === "active" && v.pdfSent === false && (
             <p role="status" className="font-medium text-destructive" data-testid={`voucher-pdf-not-sent-${v.id}`}>
-              Bon nie został wysłany kupującej.
+              Bon nie został wysłany osobie kupującej.
             </p>
           )}
           {v.status === "active" && v.pdfSent === true && <p className="text-muted-foreground">Bon wysłany e-mailem.</p>}
@@ -198,7 +198,7 @@ export function VoucherOrdersPanel() {
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm("Anulować bon? Jeśli kupująca zapłaciła, zwróć pieniądze poza MyHelper.")) {
+                  if (window.confirm("Anulować bon? Jeśli osoba kupująca zapłaciła, zwróć pieniądze poza MyHelper.")) {
                     void run(v.id, { action: "cancel", expectedStatus: cancelStatus }, "Bon anulowany");
                   }
                 }}

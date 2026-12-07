@@ -57,7 +57,7 @@ export type VoucherRedeemRefusal =
 export const VOUCHER_REDEEM_REFUSAL_MESSAGES: Readonly<Record<VoucherRedeemRefusal, string>> = {
   not_paid: "Bon nie jest jeszcze opłacony. Wykorzystać można tylko bon po wpłacie.",
   used: "Bon został już wykorzystany.",
-  expired: "Bon jest po terminie ważności. Przedłużyć ważność może właścicielka salonu.",
+  expired: "Bon jest po terminie ważności. Ważność przedłuża się w Ustawieniach → Bony podarunkowe (tylko konto właściciela).",
   cancelled: "Bon został anulowany.",
   insufficient_balance: "Kwota jest wyższa niż saldo bonu.",
   service_whole_only: "Bon na usługę wykorzystuje się w całości.",

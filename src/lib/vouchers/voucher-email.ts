@@ -8,7 +8,7 @@
  * w załączonym PDF. Temat ma nazwę salonu, bez kodu (temat trafia do `notifications`).
  */
 import { renderEmailButton, renderEmailLayout } from "@/lib/email";
-import { escapeHtml } from "@/lib/escape-html";
+import { escapeHtml, safeHttpUrl } from "@/lib/escape-html";
 import { formatGr } from "./money";
 import { voucherSellerSentence, voucherValueNote } from "./sale-texts";
 import { formatVoucherValidUntil } from "./voucher-pdf";
@@ -21,6 +21,11 @@ export interface VoucherPdfEmailInput {
   validUntil: Date;
   bookingUrl: string | null;
   seller: { name: string; address: string; nip: string; email: string; phone: string | null };
+  /**
+   * Informacja salonu o przetwarzaniu danych (`settingsJson.privacyNoticeUrl`) przy sprzedaży
+   * w salonie: tam kupujący nie widzi formularza z klauzulą, więc link idzie w e-mailu z PDF.
+   */
+  privacyNoticeUrl?: string | null | undefined;
 }
 
 export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: string; html: string; text: string } {
@@ -38,6 +43,9 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
     ...(seller.phone ? [`Telefon: ${seller.phone}`] : []),
   ];
 
+  const privacyUrl = input.privacyNoticeUrl ? safeHttpUrl(input.privacyNoticeUrl) : null;
+  const privacyLabel = `Informacje ${seller.name} o przetwarzaniu danych osobowych`;
+
   const p = (s: string) => `<p style="margin:0 0 12px;">${escapeHtml(s)}</p>`;
   const body = [
     p("Dzień dobry,"),
@@ -47,6 +55,9 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
     p(voucherSellerSentence(seller.name)),
     p("Sprzedawca:"),
     `<ul style="margin:0 0 16px;padding-left:18px;">${sellerLines.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`,
+    ...(privacyUrl
+      ? [`<p style="margin:0 0 12px;"><a href="${escapeHtml(privacyUrl)}">${escapeHtml(privacyLabel)}</a></p>`]
+      : []),
   ].join("\n");
 
   const text = [
@@ -58,6 +69,7 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
     voucherSellerSentence(seller.name),
     "Sprzedawca:",
     ...sellerLines,
+    ...(privacyUrl ? ["", `${privacyLabel}: ${privacyUrl}`] : []),
   ].join("\n");
 
   return { subject, html: renderEmailLayout(subject, body), text };

@@ -3,16 +3,20 @@
  * bez kodów (CSV injection, BOM, kwoty w złotych), podpowiedź VAT przy realizacji, pozycja rejestru
  * z rozjazdem salda. Czyste funkcje; zapytania sprawdza vouchers-registry.pg (CI). Dane fikcyjne.
  */
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
-import { toRegistryItem } from "@/lib/server/voucher-registry";
+import { toRegistryItem, voucherEventKindRank, voucherEventKindRankSql } from "@/lib/server/voucher-registry";
+import { VOUCHER_EVENT_KINDS } from "@/lib/vouchers/constants";
 import { voucherRegistryQuerySchema, voucherReference, voucherRegistryState } from "@/lib/vouchers/registry";
 import {
   csvCell,
   grToPln,
+  isSalonEmailOnVoucher,
   VOUCHER_EXPORT_HEADERS,
   voucherExportFilename,
   voucherExportRows,
   voucherRegistryCsv,
+  voucherSellerLabel,
   type VoucherExportItem,
 } from "@/lib/vouchers/registry-export";
 import { VOUCHER_REDEEM_VAT_HINTS } from "@/lib/vouchers/sale-texts";
@@ -39,6 +43,9 @@ const item = (over: Partial<VoucherExportItem> = {}): VoucherExportItem => ({
   balanceMismatch: false,
   buyerName: "Anna",
   buyerEmail: "anna@example.invalid",
+  buyerEmailIsSalon: false,
+  saleChannel: "online",
+  seller: null,
   recipientName: "Ola",
   orderedAt: new Date("2026-12-07T09:05:00Z"),
   paymentMarkedAt: new Date("2026-12-07T10:00:00Z"),
@@ -112,6 +119,8 @@ describe("eksport rejestru", () => {
       120,
       1,
       "tak",
+      "online",
+      "",
       "Anna",
       "anna@example.invalid",
       "Ola",
@@ -123,6 +132,50 @@ describe("eksport rejestru", () => {
     expect(voucherExportRows([item({ balanceMismatch: true, paymentMarkedAt: null, lastRedeemedAt: null })])[0]).toEqual(
       expect.arrayContaining(["NIE, sprawdź bon"])
     );
+  });
+
+  it("nagłówki w formach neutralnych: źródło sprzedaży, osoba sprzedająca, kupująca i obdarowana", () => {
+    expect(VOUCHER_EXPORT_HEADERS.slice(13, 18)).toEqual([
+      "Źródło sprzedaży",
+      "Osoba sprzedająca",
+      "Osoba kupująca",
+      "E-mail osoby kupującej",
+      "Osoba obdarowana",
+    ]);
+  });
+
+  it("sprzedaż w salonie bez danych: e-mail salonu nie trafia do kolumny osoby kupującej", () => {
+    const sold = item({
+      buyerName: "Sprzedaż w salonie",
+      buyerEmail: "salon@example.invalid",
+      buyerEmailIsSalon: true,
+      saleChannel: "in_salon",
+      seller: { userId: "u-1", name: "Ewa Test", isOwner: false },
+    });
+    const [row] = voucherExportRows([sold]);
+    expect(row!.slice(13, 17)).toEqual(["w salonie", "Ewa Test", "Sprzedaż w salonie", ""]);
+    expect(voucherRegistryCsv([sold])).not.toContain("salon@example.invalid");
+  });
+
+  it("sprzedaż w salonie z adresem osoby kupującej: adres zostaje", () => {
+    const [row] = voucherExportRows([
+      item({ saleChannel: "in_salon", seller: { userId: "u-1", name: null, isOwner: true }, buyerEmailIsSalon: false }),
+    ]);
+    expect(row!.slice(13, 17)).toEqual(["w salonie", "konto główne salonu", "Anna", "anna@example.invalid"]);
+  });
+
+  it("voucherSellerLabel: nazwa z karty, konto główne, konto usunięte z id, pusto dla online", () => {
+    expect(voucherSellerLabel(null)).toBe("");
+    expect(voucherSellerLabel({ userId: "u-1", name: "Ewa Test", isOwner: true })).toBe("Ewa Test");
+    expect(voucherSellerLabel({ userId: "u-1", name: null, isOwner: true })).toBe("konto główne salonu");
+    expect(voucherSellerLabel({ userId: "u-9", name: null, isOwner: false })).toBe("konto usunięte albo bez karty w zespole (u-9)");
+  });
+
+  it("isSalonEmailOnVoucher: bez względu na wielkość liter i spacje; salon bez e-maila → false", () => {
+    expect(isSalonEmailOnVoucher(" Salon@Example.invalid ", "salon@example.invalid")).toBe(true);
+    expect(isSalonEmailOnVoucher("jan@example.invalid", "salon@example.invalid")).toBe(false);
+    expect(isSalonEmailOnVoucher("salon@example.invalid", null)).toBe(false);
+    expect(isSalonEmailOnVoucher("salon@example.invalid", "  ")).toBe(false);
   });
 
   it("bez kodu i skrótu kodu: nagłówki i wiersze nie mają kolumny kodu", () => {
@@ -182,6 +235,10 @@ describe("toRegistryItem (detektor rozjazdu salda)", () => {
     paymentMarkedAt: null,
     validUntil: null,
     lastRedeemedAt: "2026-12-08 11:30:00+00",
+    sellerUserId: null,
+    sellerName: null,
+    sellerIsOwner: false,
+    salonEmail: "salon@example.invalid",
   };
 
   it("saldo = wartość − suma wykorzystań → bez rozjazdu; liczby z napisów sterownika", () => {
@@ -198,6 +255,80 @@ describe("toRegistryItem (detektor rozjazdu salda)", () => {
 
   it("bon na kwotę: bez nazwy usługi", () => {
     expect(toRegistryItem({ ...row, kind: "amount" }).serviceName).toBeNull();
+  });
+});
+
+describe("toRegistryItem (źródło sprzedaży i osoba sprzedająca)", () => {
+  const row = {
+    id: ID,
+    title: "Bon 200 zł",
+    kind: "amount",
+    serviceName: null,
+    state: "active",
+    vatKind: "multi_purpose",
+    vatRate: "23",
+    netValueGr: 16260,
+    initialValueGr: 20000,
+    balanceGr: 20000,
+    redeemedGr: 0,
+    redemptionCount: 0,
+    buyerName: "Sprzedaż w salonie",
+    buyerEmail: "Salon@example.invalid",
+    recipientName: null,
+    orderedAt: new Date("2026-12-07T09:00:00Z"),
+    paymentMarkedAt: new Date("2026-12-07T09:00:00Z"),
+    validUntil: new Date("2027-12-07T09:00:00Z"),
+    lastRedeemedAt: null,
+    sellerUserId: "staff-1",
+    sellerName: "Ewa Test",
+    sellerIsOwner: false,
+    salonEmail: "salon@example.invalid",
+  };
+
+  it("zdarzenie issued od personelu → w salonie, osoba sprzedająca, e-mail salonu rozpoznany", () => {
+    expect(toRegistryItem(row)).toMatchObject({
+      saleChannel: "in_salon",
+      seller: { userId: "staff-1", name: "Ewa Test", isOwner: false },
+      buyerEmailIsSalon: true,
+    });
+  });
+
+  it("konto właściciela bez karty pracownika → nazwa null, isOwner", () => {
+    expect(toRegistryItem({ ...row, sellerName: null, sellerIsOwner: true }).seller).toEqual({
+      userId: "staff-1",
+      name: null,
+      isOwner: true,
+    });
+  });
+
+  it("sprzedaż w salonie z adresem osoby kupującej → buyerEmailIsSalon false", () => {
+    expect(toRegistryItem({ ...row, buyerEmail: "jan@example.invalid" }).buyerEmailIsSalon).toBe(false);
+  });
+
+  it("zamówienie online → online, bez osoby sprzedającej; e-mail równy salonowi nie jest oznaczany", () => {
+    expect(toRegistryItem({ ...row, sellerUserId: null, sellerName: null, sellerIsOwner: null })).toMatchObject({
+      saleChannel: "online",
+      seller: null,
+      buyerEmailIsSalon: false,
+    });
+  });
+});
+
+describe("kolejność zdarzeń w historii bonu (Ethan #770, uwaga 1)", () => {
+  it("ranga wg cyklu życia: issued przed payment_marked, każde zdarzenie ma inną rangę", () => {
+    expect(voucherEventKindRank("issued")).toBeLessThan(voucherEventKindRank("payment_marked"));
+    expect(voucherEventKindRank("payment_marked")).toBeLessThan(voucherEventKindRank("redeemed"));
+    expect(voucherEventKindRank("code_reissued")).toBeLessThan(voucherEventKindRank("code_sent"));
+    const ranks = VOUCHER_EVENT_KINDS.map(voucherEventKindRank);
+    expect(new Set(ranks).size).toBe(VOUCHER_EVENT_KINDS.length);
+    expect(ranks.every((r) => r >= 0)).toBe(true);
+  });
+
+  it("SQL: CASE po rodzaju z tymi samymi rangami, nieznany rodzaj na końcu", () => {
+    const q = new PgDialect().sqlToQuery(voucherEventKindRankSql);
+    expect(q.sql.startsWith('case "voucher_events"."kind" when $1 then 0 when $2 then 1')).toBe(true);
+    expect(q.sql.endsWith(`else ${VOUCHER_EVENT_KINDS.length} end`)).toBe(true);
+    expect(q.params).toEqual([...VOUCHER_EVENT_KINDS]);
   });
 });
 

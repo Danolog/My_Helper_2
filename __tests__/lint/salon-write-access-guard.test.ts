@@ -116,6 +116,10 @@ const EXCEPTIONS: Record<string, string> = {
   // RODO i ograniczanie dostępu: musi działać zawsze.
   "src/app/api/clients/[id]/route.ts#DELETE":
     "usunięcie albo anonimizacja karty klientki na jej żądanie (RODO art. 17) nie może czekać na wykup planu",
+  // Zdjęcie wizyty: usunięcie (obiekt, potem wiersz) zmniejsza przetwarzanie danych klientki.
+  // Test: __tests__/api/visit-photos-id.test.ts.
+  "src/app/api/visit-photos/[id]/route.ts#DELETE":
+    "usunięcie zdjęcia wizyty (RODO art. 17) ogranicza przetwarzanie i nie może czekać na wykup planu; nic nie tworzy",
   // Cofnięcie importu klientek (spec „Przeprowadzka”, sekcja 13; R-5, E-6). Import (POST
   // /api/clients/import) zostaje za bramką. Test: __tests__/api/clients-imports.test.ts.
   "src/app/api/clients/imports/[id]/route.ts#DELETE":

@@ -28,7 +28,7 @@ przez PR, bez danych osobowych).
 ## Co blok usuwa, co zostaje, co anonimizuje
 
 **Usuwa w całości** (wszystkie wiersze salonu, przez `salon_id` albo przez rodzica w tym salonie):
-`salon_slug_history`, `clients`, `client_imports`, `employees`, `service_categories`, `services`, `service_variants`, `appointments`, `appointment_access_tokens`, `deposit_status_events`, `deposit_payments`, `invoices`, `gallery_photos`, `albums`, `photo_albums`, `reviews`, `notifications`, `waiting_list`, `product_categories`, `products`, `promotions`, `promo_codes`, `loyalty_points`, `loyalty_transactions`, `ai_conversations`, `ai_generated_media`, `newsletters`, `marketing_consents`, `client_consents`, `scheduled_posts`, `time_blocks`, `work_schedules`, `employee_services`, `employee_service_prices`, `employee_commissions`, `service_products`, `appointment_materials`, `treatment_history`, `product_usage`, `favorite_salons`, `salon_signup_sources`, `onboarding_events`, `voucher_definitions`, `vouchers`, `voucher_redemptions`, `voucher_events`.
+`salon_slug_history`, `clients`, `client_imports`, `employees`, `service_categories`, `services`, `service_variants`, `appointments`, `appointment_access_tokens`, `deposit_status_events`, `deposit_payments`, `invoices`, `gallery_photos`, `visit_photos`, `albums`, `photo_albums`, `reviews`, `notifications`, `waiting_list`, `product_categories`, `products`, `promotions`, `promo_codes`, `loyalty_points`, `loyalty_transactions`, `ai_conversations`, `ai_generated_media`, `newsletters`, `marketing_consents`, `client_consents`, `scheduled_posts`, `time_blocks`, `work_schedules`, `employee_services`, `employee_service_prices`, `employee_commissions`, `service_products`, `appointment_materials`, `treatment_history`, `product_usage`, `favorite_salons`, `salon_signup_sources`, `onboarding_events`, `voucher_definitions`, `vouchers`, `voucher_redemptions`, `voucher_events`.
 Historia adresów strony (`salon_slug_history`) znika, więc stary adres salonu przestaje
 przekierowywać i po czasie karencji może go zająć inny salon.
 
@@ -177,12 +177,12 @@ Wynik: `delete_salon_summary` (jeden wiersz liczb, w tym `czas_bloku_s` i `kolej
 | 4. Próba na klonie PITR | Darek w terminalu i Studio klonu; sesja główna prowadzi |
 | 5. Lista plików zasobnika | Darek w Studio produkcji |
 | 6. Blok produkcyjny | **wyłącznie Darek**, Studio produkcji |
-| 7. Usunięcie plików zasobnika | Darek albo sesja główna z uprawnieniem do obiektów |
+| 7. Usunięcie plików zasobnika (7b: zasobnik prywatny zdjęć wizyt) | Darek albo sesja główna z uprawnieniem do obiektów |
 | 7a. Kopie zapasowe na żądanie | sesja główna (lista i usunięcie, wyjście bez danych) |
 | 8. Odpowiedź i wpis w rejestrze | Darek wysyła, sesja główna przygotowuje tekst i wpis |
 
 Do sesji głównej trafiają tylko liczby z wyników, skrót salonu do rejestru (krok 2) i daty.
-Uprawnienie do obiektów zasobnika (krok 7) sesja główna dostaje tylko na ten jeden zasobnik
+Uprawnienie do obiektów zasobnika (krok 7 i 7b) sesja główna dostaje tylko na te zasobniki
 i tylko na czas zadania; nie nadajemy go na stałe.
 
 ## 1. Przyjęcie prośby
@@ -354,6 +354,15 @@ Blok SQL nie usuwa plików. Pliki salonu w zasobniku mediów to:
 Zdjęć pracowników ani awatarów aplikacja nie wgrywa do zasobnika. Wiersze
 `ai_generated_media` nie wskazują plików.
 
+**Zdjęcia wizyt** (`visit_photos`, migracja 0036) leżą w osobnym, prywatnym zasobniku
+`<GCS_VISIT_PHOTOS_BUCKET>` (`src/lib/storage-private.ts`), wyłącznie pod prefiksem
+`<ID_SALONU>/`. Listy nie trzeba odczytywać z bazy: prefiks znajduje je także po bloku (krok 7b).
+Liczbę do rejestru daje to zapytanie (przed blokiem):
+
+```sql
+SELECT count(*) AS zdjecia_wizyt FROM public.visit_photos WHERE salon_id = '<ID_SALONU>';
+```
+
 `<PREFIKS_GCS>` to publiczny adres zasobnika bez ukośnika na końcu: wartość
 `gh variable get GCS_PUBLIC_BASE_URL --env production-gcp`, a gdy jest pusta,
 `https://storage.googleapis.com/<GCS_BUCKET>` (`src/lib/gcs-config.ts`). Do kroku 7 trafiają
@@ -468,6 +477,64 @@ jest dopuszczalny (starsze zdjęcia mogą nie mieć miniatury); powtórka tego b
 wtedy `ls_exit=0` i `ai=0`, a `galeria.csv` usuwasz ręcznie po powtórce. `guard=no` =
 niewpisany zasobnik albo id. Przy miękkim usuwaniu obiekty znikają na stałe dopiero po jego
 czasie (odczyt wyżej); tę datę podajemy w odpowiedzi.
+
+### 7b. Zasobnik prywatny zdjęć wizyt
+
+`<GCS_VISIT_PHOTOS_BUCKET>` z `gh variable get GCS_VISIT_PHOTOS_BUCKET --env production-gcp`
+(pusta wartość = zdjęcia wizyt nigdy nie były włączone, krok pomijamy i wpisujemy `skip` do
+rejestru). Zasobnik zakłada `infra/gcp/storage-private.sh` bez wersjonowania i bez miękkiego
+usuwania, więc usunięte obiekty znikają od razu; odczyt ustawień jak wyżej, z tą nazwą zasobnika:
+`versioning_enabled: True` albo `soft_delete_policy` z czasem większym od 0 = stop i pytanie do Ryana.
+
+Usuwamy cały prefiks salonu. Nazw nie wypisujemy na ekran, polecenia kończą się liczbą.
+Listujemy cały zasobnik (jak wyżej): listowanie pustego prefiksu kończy się błędem, a osobny
+`ls_exit` ma zatrzymywać blok tylko przy prawdziwym błędzie (logowanie, uprawnienia, projekt).
+
+```bash
+set +x
+P='<GCS_VISIT_PHOTOS_BUCKET>'
+SID='<ID_SALONU>'
+priv_guard() { [[ -n "$P" && "$P" != '<GCS_VISIT_PHOTOS_BUCKET>' && "$SID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; }
+if priv_guard; then
+  LS="$(gcloud --project=<PROJECT_ID> storage ls --recursive "gs://$P" 2>&1)"
+  LS_EXIT=$?
+  echo "ls_exit=$LS_EXIT"
+  if [[ $LS_EXIT -ne 0 ]] && printf '%s\n' "$LS" | grep -q 'matched no objects'; then
+    # Pusty zasobnik: nie ma czego usuwać, to nie jest błąd logowania.
+    echo "zdjecia_wizyt=0"
+    echo "rm_exit=skip"
+  elif [[ $LS_EXIT -ne 0 ]]; then
+    echo "stop=ls"
+  else
+    # Tylko nazwy obiektów w formacie z CHECK-a visit_photos_object_name_format; wiersz nagłówka
+    # katalogu (`gs://<zasobnik>/<ID_SALONU>/:`) i inne wpisy odpadają. Kropki w nazwie
+    # zasobnika jako znak dosłowny.
+    PRE="gs://${P//./[.]}/$SID/"
+    PRIV="$(printf '%s\n' "$LS" | grep -E -- "^${PRE}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)$")"
+    echo "zdjecia_wizyt=$(printf '%s' "$PRIV" | grep -c .)"
+    if [[ -n "$PRIV" ]]; then
+      printf '%s\n' "$PRIV" | gcloud --project=<PROJECT_ID> storage rm -I --continue-on-error >/dev/null 2>&1
+      echo "rm_exit=$?"
+    else
+      echo "rm_exit=skip"
+    fi
+  fi
+else
+  echo "guard=no"
+fi
+unset P SID LS LS_EXIT PRE PRIV
+unset -f priv_guard
+```
+
+Oczekiwane: `ls_exit=0`, `rm_exit=0` albo `skip`, a powtórka bloku daje `zdjecia_wizyt=0`.
+`zdjecia_wizyt` liczy tylko obiekty w formacie `<ID_SALONU>/<uuid>.<jpg|png|webp>` (bez wierszy
+nagłówków katalogów), a `storage rm -I --continue-on-error` usuwa resztę także wtedy, gdy jeden
+obiekt zwróci błąd; `rm_exit` inny niż 0 = powtórz blok i wpisz do rejestru liczbę z powtórki.
+Jeśli `gcloud` zgłasza pusty zasobnik kodem innym niż 0 z komunikatem „matched no objects”, blok
+traktuje to jak `zdjecia_wizyt=0` i `rm_exit=skip`. W próbie (krok 4) sprawdź na pustym zasobniku, że blok kończy się
+`rm_exit=skip`, a nie `stop=ls`. `stop=ls` = nic nie usunięto: sprawdź logowanie `gcloud`, projekt
+i nazwę zasobnika, powtórz blok. Obiekty, których nie usunięto, i tak znikają po 30 dniach od
+zapisu (cykl życia zasobnika); w rejestrze zostaje wynik powtórki.
 
 ## 7a. Kopie zapasowe na żądanie (termin: blok + 30 dni)
 

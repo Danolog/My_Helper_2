@@ -3,7 +3,7 @@ import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 // #193: trasa systemowa (requireCronSecret, wszystkie konta) — wyjście z rejestru system/
-import { cleanupExpiredAuthRecords, cleanupVisitLinkTokens } from "@/lib/server/system";
+import { cleanupExpiredAuthRecords, cleanupExpiredVisitPhotos, cleanupVisitLinkTokens } from "@/lib/server/system";
 
 /**
  * POST /api/cron/cleanup-expired-auth
@@ -21,6 +21,10 @@ import { cleanupExpiredAuthRecords, cleanupVisitLinkTokens } from "@/lib/server/
  * `revoked_at`, niezależnie od flagi VISIT_LINK_ENABLED. Błąd jednej
  * retencji nie zatrzymuje drugiej; odpowiedź 500, gdy którakolwiek się nie udała.
  *
+ * Trzecia retencja: zdjęcia wizyt (`visit_photos`) starsze niż 32 dni — obiekt
+ * w prywatnym zasobniku, potem wiersz (`system/visit-photos-retention.ts`),
+ * niezależnie od flagi VISIT_PHOTOS_ENABLED. Bez nowego zadania harmonogramu.
+ *
  * System path — the queries run in `system/auth-retention.ts` and
  * `system/visit-link.ts` (#193).
  */
@@ -29,14 +33,27 @@ async function handleCleanup(request: Request) {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
 
-    const [auth, visit] = await Promise.allSettled([cleanupExpiredAuthRecords(), cleanupVisitLinkTokens()]);
+    const [auth, visit, photos] = await Promise.allSettled([
+      cleanupExpiredAuthRecords(),
+      cleanupVisitLinkTokens(),
+      cleanupExpiredVisitPhotos(),
+    ]);
     if (visit.status === "rejected") {
       logger.error("[Cron] Cleanup visit link tokens error", { ...toErrorIdentity(visit.reason) });
+    }
+    if (photos.status === "rejected") {
+      logger.error("[Cron] Cleanup visit photos error", { ...toErrorIdentity(photos.reason) });
     }
     if (auth.status === "rejected") throw auth.reason;
     if (visit.status === "rejected") {
       return NextResponse.json(
         { success: false, error: "Nie udało się usunąć tokenów linków do wizyt" },
+        { status: 500 }
+      );
+    }
+    if (photos.status === "rejected") {
+      return NextResponse.json(
+        { success: false, error: "Nie udało się usunąć wygasłych zdjęć wizyt" },
         { status: 500 }
       );
     }
@@ -50,6 +67,8 @@ async function handleCleanup(request: Request) {
       complete,
       deletedVisitLinkTokens: visit.value.deleted,
       visitLinkTokensComplete: visit.value.complete,
+      deletedVisitPhotos: photos.value.deleted,
+      visitPhotosComplete: photos.value.complete,
     });
   } catch (error) {
     logger.error("[Cron] Cleanup expired auth records error", { error });

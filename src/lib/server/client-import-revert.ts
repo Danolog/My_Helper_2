@@ -22,6 +22,7 @@ import {
   marketingConsents,
   notifications,
   reviews,
+  visitPhotos,
   waitingList,
 } from "@/lib/schema";
 import { lockSalonImports } from "@/lib/server/client-import";
@@ -61,6 +62,8 @@ export const CLIENT_REFERENCES: readonly { table: PgTable; column: AnyPgColumn }
   { table: marketingConsents, column: marketingConsents.clientId },
   // Rejestr zgód: karta z jakimkolwiek wierszem zgody (także wycofanym) zostaje — dowód zgody.
   { table: clientConsents, column: clientConsents.clientId },
+  // Zdjęcie wizyty (0036): karta ze zdjęciem zostaje; cofnięcie importu nie usuwa pośrednio obiektów zasobnika.
+  { table: visitPhotos, column: visitPhotos.clientId },
 ];
 
 /**

@@ -57,7 +57,7 @@ const EVENT_LABELS: Readonly<Record<VoucherEventKind, string>> = {
 
 const ACTOR_LABELS: Readonly<Record<VoucherEventActorKind, string>> = {
   staff: "salon",
-  buyer: "kupująca",
+  buyer: "osoba kupująca",
   system: "system",
 };
 

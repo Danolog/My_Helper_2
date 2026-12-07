@@ -7,6 +7,11 @@
  *   salonie; `salonId` podaje trasa z sesji. Bon innego salonu wygląda jak nieistniejący.
  * - Bez skrótu kodu i bez dedykacji. Dane kupującej są w wyniku, bo rejestr i eksport ma tylko
  *   właścicielka (Ryan, #744, warunki do 2b pkt 3 i 4).
+ * - Źródło sprzedaży: bon z salonu ma zdarzenie `issued` z aktorem personelu (ta sama reguła co
+ *   `readVoucherResendOrigin` i limit zamówień online); osoba sprzedająca to konto z `actor_user_id`
+ *   tego zdarzenia, nazwa z karty pracownika tego salonu (`employees`, pod RLS salonu). Konto
+ *   właściciela bez karty pracownika i konto usunięte dają nazwę null (UI: id konta). Recenzja Ryana
+ *   #770, W2 i W4.
  * - Detektor rozjazdu salda (Ethan, #744, warunek do 2b nr 3): obok salda z `vouchers` liczymy
  *   sumę z `voucher_redemptions`. Gdy wartość początkowa − suma ≠ saldo, bon ma
  *   `balanceMismatch: true`, a log dostaje ostrzeżenie z identyfikatorami (bez kodu). Do spłaty
@@ -14,16 +19,18 @@
  */
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { logger } from "@/lib/logger";
-import { appointments, services, voucherEvents, voucherRedemptions, vouchers } from "@/lib/schema";
+import { appointments, salons, services, voucherEvents, voucherRedemptions, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
-import type {
-  VoucherEventActorKind,
-  VoucherEventKind,
-  VoucherKind,
-  VoucherVatKind,
-  VoucherVatRate,
+import {
+  VOUCHER_EVENT_KINDS,
+  type VoucherEventActorKind,
+  type VoucherEventKind,
+  type VoucherKind,
+  type VoucherVatKind,
+  type VoucherVatRate,
 } from "@/lib/vouchers/constants";
 import { voucherReference, type VoucherRegistryFilter, type VoucherRegistryState } from "@/lib/vouchers/registry";
+import { isSalonEmailOnVoucher, type VoucherSaleChannel, type VoucherSeller } from "@/lib/vouchers/registry-export";
 
 /** Najwięcej bonów w jednej odpowiedzi rejestru (panel i eksport); więcej = `truncated`. */
 export const VOUCHER_REGISTRY_LIMIT = 2000;
@@ -52,6 +59,15 @@ export interface VoucherRegistryItem {
   balanceMismatch: boolean;
   buyerName: string;
   buyerEmail: string;
+  /**
+   * Bon sprzedany w salonie bez adresu kupującego: w `buyerEmail` jest e-mail salonu, nie dana
+   * osoby kupującej (eksport zostawia kolumnę pustą; Ryan #770, W4).
+   */
+  buyerEmailIsSalon: boolean;
+  /** `online`: zamówienie osoby kupującej; `in_salon`: sprzedaż przez personel. */
+  saleChannel: VoucherSaleChannel;
+  /** Osoba sprzedająca (tylko `in_salon`, inaczej null). */
+  seller: VoucherSeller | null;
   recipientName: string | null;
   orderedAt: Date;
   paymentMarkedAt: Date | null;
@@ -80,6 +96,15 @@ const redemptionCountSql = sql<number>`${redemptionAggregate(sql`count(*)::int`)
 // Mapowanie kolumny czasu: sterownik zwraca napis, kolumna zamienia go na Date jak przy zwykłym odczycie.
 const lastRedeemedAtSql = sql<Date | null>`${redemptionAggregate(sql`max(r.redeemed_at)`)}`.mapWith(voucherRedemptions.redeemedAt);
 
+/**
+ * Konto personelu, które wydało bon (zdarzenie `issued` z aktorem personelu); null = zamówienie
+ * online. Filtr po bonie i salonie, pod RLS salonu.
+ */
+const sellerUserIdSql = sql<string | null>`(select e.actor_user_id from voucher_events e where e.voucher_id = ${vouchers.id} and e.salon_id = ${vouchers.salonId} and e.kind = 'issued' and e.actor_kind = 'staff' order by e.created_at limit 1)`;
+/** Imię i nazwisko z karty pracownika tego salonu przypiętej do konta osoby sprzedającej. */
+const sellerNameSql = sql<string | null>`(select nullif(trim(em.first_name || ' ' || em.last_name), '') from employees em where em.salon_id = ${vouchers.salonId} and em.user_id = ${sellerUserIdSql} order by em.is_active desc, em.created_at limit 1)`;
+const sellerIsOwnerSql = sql<boolean>`coalesce(${salons.ownerId} = ${sellerUserIdSql}, false)`;
+
 const registryColumns = {
   id: vouchers.id,
   title: vouchers.title,
@@ -100,6 +125,10 @@ const registryColumns = {
   paymentMarkedAt: vouchers.paymentMarkedAt,
   validUntil: vouchers.validUntil,
   lastRedeemedAt: lastRedeemedAtSql,
+  sellerUserId: sellerUserIdSql,
+  sellerName: sellerNameSql,
+  sellerIsOwner: sellerIsOwnerSql,
+  salonEmail: salons.email,
 };
 
 type RegistryRow = {
@@ -122,12 +151,17 @@ type RegistryRow = {
   paymentMarkedAt: Date | null;
   validUntil: Date | null;
   lastRedeemedAt: Date | string | null;
+  sellerUserId: string | null;
+  sellerName: string | null;
+  sellerIsOwner: boolean | null;
+  salonEmail: string | null;
 };
 
 /** Wiersz bazy jako pozycja rejestru; rodzaj, stan i stawkę pilnują CHECK-i tabeli. */
 export function toRegistryItem(row: RegistryRow): VoucherRegistryItem {
   const kind = row.kind as VoucherKind;
   const redeemedGr = Number(row.redeemedGr);
+  const inSalon = row.sellerUserId !== null && row.sellerUserId.length > 0;
   return {
     id: row.id,
     reference: voucherReference(row.id),
@@ -145,6 +179,9 @@ export function toRegistryItem(row: RegistryRow): VoucherRegistryItem {
     balanceMismatch: row.initialValueGr - redeemedGr !== row.balanceGr,
     buyerName: row.buyerName,
     buyerEmail: row.buyerEmail,
+    buyerEmailIsSalon: inSalon && isSalonEmailOnVoucher(row.buyerEmail, row.salonEmail),
+    saleChannel: inSalon ? "in_salon" : "online",
+    seller: inSalon ? { userId: row.sellerUserId!, name: row.sellerName, isOwner: row.sellerIsOwner === true } : null,
     recipientName: row.recipientName,
     orderedAt: row.orderedAt,
     paymentMarkedAt: row.paymentMarkedAt,
@@ -169,8 +206,24 @@ function selectRegistry(tx: DbTx, salonId: string) {
   return tx
     .select(registryColumns)
     .from(vouchers)
-    .leftJoin(services, and(eq(services.id, vouchers.serviceId), eq(services.salonId, salonId)));
+    .leftJoin(services, and(eq(services.id, vouchers.serviceId), eq(services.salonId, salonId)))
+    .leftJoin(salons, and(eq(salons.id, vouchers.salonId), eq(salons.id, salonId)));
 }
+
+/**
+ * Kolejność rodzajów zdarzeń przy równym czasie (recenzja Ethana #770, uwaga 1): zdarzenia jednej
+ * transakcji (np. `issued` i `payment_marked` przy sprzedaży w salonie) mają ten sam `created_at`,
+ * a `id` to losowy UUID. Ranga = pozycja w `VOUCHER_EVENT_KINDS` (kolejność cyklu życia bonu).
+ */
+export function voucherEventKindRank(kind: VoucherEventKind): number {
+  return VOUCHER_EVENT_KINDS.indexOf(kind);
+}
+
+/** Ta sama ranga w SQL (drugi klucz sortowania historii bonu); nieznany rodzaj na końcu. */
+export const voucherEventKindRankSql = sql<number>`case ${voucherEvents.kind} ${sql.join(
+  VOUCHER_EVENT_KINDS.map((kind) => sql`when ${kind} then ${sql.raw(String(voucherEventKindRank(kind)))}`),
+  sql` `
+)} else ${sql.raw(String(VOUCHER_EVENT_KINDS.length))} end`;
 
 /**
  * Rejestr bonów salonu: najnowsze zamówienia pierwsze, opcjonalnie tylko jeden stan rejestru.
@@ -220,7 +273,9 @@ export interface VoucherDetails {
 /**
  * Szczegóły bonu salonu: pozycja rejestru, historia zdarzeń i wykorzystań (najstarsze pierwsze).
  * null = bon nieznany albo innego salonu (bez rozróżnienia). Zdarzenia bez id konta personelu:
- * panel pokazuje tylko, kto działał (personel, kupująca, system).
+ * panel pokazuje tylko, kto działał (personel, osoba kupująca, system); osobę sprzedającą bon
+ * w salonie podaje `voucher.seller`. Przy równym czasie zdarzenia idą w kolejności rodzaju
+ * (`voucherEventKindRank`), dopiero potem po id.
  */
 export async function getVoucherDetails(salonId: string, voucherId: string): Promise<VoucherDetails | null> {
   const result = await forSalon(salonId).raw(async (tx) => {
@@ -239,7 +294,7 @@ export async function getVoucherDetails(salonId: string, voucherId: string): Pro
       })
       .from(voucherEvents)
       .where(and(eq(voucherEvents.voucherId, voucherId), eq(voucherEvents.salonId, salonId)))
-      .orderBy(asc(voucherEvents.createdAt), asc(voucherEvents.id))
+      .orderBy(asc(voucherEvents.createdAt), asc(voucherEventKindRankSql), asc(voucherEvents.id))
       .limit(VOUCHER_DETAILS_HISTORY_LIMIT);
 
     const redemptions = await tx

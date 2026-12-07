@@ -35,7 +35,10 @@ const h = await vi.hoisted(async () => {
     cancelVoucher: vi.fn(),
     extendVoucherValidity: vi.fn(),
     reissueVoucherCode: vi.fn(),
+    readVoucherResendOrigin: vi.fn(),
+    inSalonSaleEmailLimitReached: vi.fn(),
     deliverVoucherPdf: vi.fn(),
+    readSalonPrivacyNoticeUrl: vi.fn(),
     voucherSaleReadiness: vi.fn(),
     isOnlineBookingOpen: vi.fn(),
   };
@@ -55,9 +58,12 @@ vi.mock("@/lib/server/vouchers", () => ({
   cancelVoucher: h.cancelVoucher,
   extendVoucherValidity: h.extendVoucherValidity,
   reissueVoucherCode: h.reissueVoucherCode,
+  readVoucherResendOrigin: h.readVoucherResendOrigin,
+  inSalonSaleEmailLimitReached: h.inSalonSaleEmailLimitReached,
   voucherSaleReadiness: h.voucherSaleReadiness,
 }));
 vi.mock("@/lib/server/voucher-delivery", () => ({ deliverVoucherPdf: h.deliverVoucherPdf }));
+vi.mock("@/lib/server/salon-privacy-notice", () => ({ readSalonPrivacyNoticeUrl: h.readSalonPrivacyNoticeUrl }));
 vi.mock("@/lib/blik-consent", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/blik-consent")>();
   return {
@@ -71,6 +77,7 @@ vi.mock("@/lib/blik-consent", async (importOriginal) => {
 const { m } = h;
 const VOUCHER = "66666666-6666-4666-8666-666666666666";
 const CODE = "ABCD-EFGH-JKLM-NPQR";
+const PRIVACY_URL = "https://salon-a.example/informacja-o-danych";
 const MARKED_AT = new Date("2026-12-07T10:00:00Z");
 const VALID_UNTIL = new Date("2027-12-07T10:00:00Z");
 
@@ -105,6 +112,9 @@ beforeEach(() => {
   h.markVoucherPayment.mockResolvedValue({ ok: true, paymentMarkedAt: MARKED_AT, validUntil: VALID_UNTIL, code: CODE });
   h.cancelVoucher.mockResolvedValue({ ok: true, previousStatus: "pending_payment" });
   h.reissueVoucherCode.mockResolvedValue({ ok: true, code: CODE });
+  h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: false, buyerEmailIsSalon: false });
+  h.inSalonSaleEmailLimitReached.mockResolvedValue(false);
+  h.readSalonPrivacyNoticeUrl.mockResolvedValue(PRIVACY_URL);
   // Jak prawdziwa dostawa po przejściu odczytu i limitu: wydaje kod przez obtainCode, potem wysyła.
   h.deliverVoucherPdf.mockImplementation(async (_salonId: string, _voucherId: string, obtainCode: () => Promise<{ ok: boolean; error?: string }>) => {
     const issued = await obtainCode();
@@ -227,6 +237,107 @@ describe("POST /api/vouchers/[id]", () => {
       expect(logged()).not.toContain("Voucher code reissued");
     }
   );
+
+  it("resend: bon zamówienia online → limit salonu nie jest sprawdzany, wysyłka jak dotąd", async () => {
+    m.asOwnerOf(SALON_A);
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(200);
+    expect(h.readVoucherResendOrigin).toHaveBeenCalledWith(SALON_A, VOUCHER);
+    expect(h.inSalonSaleEmailLimitReached).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).toHaveBeenCalledTimes(1);
+    expect(h.readSalonPrivacyNoticeUrl).not.toHaveBeenCalled();
+    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, expect.any(Function), { kind: "staff", userId: "owner-a" });
+  });
+
+  it("resend: bon sprzedany w salonie → e-mail z linkiem do informacji salonu o danych, odczyt przed wydaniem kodu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(200);
+    expect(h.readSalonPrivacyNoticeUrl).toHaveBeenCalledWith(SALON_A);
+    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, expect.any(Function), { kind: "staff", userId: "owner-a" }, { privacyNoticeUrl: PRIVACY_URL });
+    expect(h.readSalonPrivacyNoticeUrl.mock.invocationCallOrder[0]!).toBeLessThan(h.reissueVoucherCode.mock.invocationCallOrder[0]!);
+  });
+
+  it("resend: bon sprzedany w salonie, salon bez informacji o danych → wysyłka z null (szablon bez linku)", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+    h.readSalonPrivacyNoticeUrl.mockResolvedValue(null);
+    expect((await action({ action: "resend" })).status).toBe(200);
+    expect(h.deliverVoucherPdf.mock.calls[0]![4]).toEqual({ privacyNoticeUrl: null });
+  });
+
+  it("resend: błąd odczytu informacji salonu o danych → 503 bez e-maila i bez nowego kodu; log bez treści błędu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+    h.readSalonPrivacyNoticeUrl.mockRejectedValue(new Error("db secret detail"));
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect((await res.json()).code).toBe("PRIVACY_NOTICE_UNAVAILABLE");
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+    expect(logged()).toContain(VOUCHER);
+    expect(logged()).not.toContain("db secret detail");
+  });
+
+  it("resend: bon sprzedany w salonie, limit wolny → limit sprawdzony przed wydaniem kodu, 200", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({ emailSent: true });
+    expect(h.inSalonSaleEmailLimitReached).toHaveBeenCalledWith(SALON_A);
+    expect(h.inSalonSaleEmailLimitReached.mock.invocationCallOrder[0]!).toBeLessThan(h.reissueVoucherCode.mock.invocationCallOrder[0]!);
+  });
+
+  it("resend: bon sprzedany w salonie, dzienny limit salonu wyczerpany → 429 bez e-maila i bez nowego kodu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+    h.inSalonSaleEmailLimitReached.mockResolvedValue(true);
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("3600");
+    expect((await res.json()).code).toBe("SALON_EMAIL_DAILY_LIMIT");
+    expect(h.readSalonPrivacyNoticeUrl).not.toHaveBeenCalled();
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+  });
+
+  it("resend: błąd odczytu limitu salonu → 503 bez e-maila i bez nowego kodu; log bez treści błędu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: false });
+    h.inSalonSaleEmailLimitReached.mockRejectedValue(new Error("db secret detail"));
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect((await res.json()).code).toBe("EMAIL_LIMIT_UNAVAILABLE");
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+    expect(logged()).not.toContain("db secret detail");
+  });
+
+  it("resend: bon sprzedany w salonie bez adresu kupującego (e-mail salonu) → 409 NO_BUYER_EMAIL, bez limitu, e-maila i kodu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: true, issuedByStaff: true, buyerEmailIsSalon: true });
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("NO_BUYER_EMAIL");
+    expect(h.inSalonSaleEmailLimitReached).not.toHaveBeenCalled();
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+  });
+
+  it("resend: bon nieznany przy odczycie pochodzenia → 404 bez wysyłki; błąd odczytu → 500 bez wysyłki", async () => {
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockResolvedValue({ found: false });
+    expect((await action({ action: "resend" })).status).toBe(404);
+    m.asOwnerOf(SALON_A);
+    h.readVoucherResendOrigin.mockRejectedValue(new Error("connection refused"));
+    expect((await action({ action: "resend" })).status).toBe(500);
+    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+  });
 
   it("resend: awaria dostawcy po wydaniu kodu → 200 emailSent false (nowy kod już jest)", async () => {
     m.asOwnerOf(SALON_A);

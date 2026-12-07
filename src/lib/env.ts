@@ -62,6 +62,7 @@ const serverEnvSchema = z.object({
   // Tylko dokładnie "true" włącza; brak = zero tokenów, /w/* „link nie działa”,
   // SMS-y z linkiem do strony salonu jak dotąd.
   VISIT_LINK_ENABLED: z.string().optional(),
+  VISIT_PHOTOS_ENABLED: z.string().optional(),
 
   // Storage (sterownik: lib/storage.resolveStorageDriver)
   STORAGE_DRIVER: z.string().optional(),

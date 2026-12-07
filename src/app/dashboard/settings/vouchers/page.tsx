@@ -26,7 +26,7 @@ export default function VoucherSettingsPage() {
               Bony podarunkowe
             </h1>
             <p className="text-muted-foreground">
-              Bony, które sprzedaje Twój salon. Ceny podajesz brutto, czyli tyle, ile płaci klientka, ze stawką VAT.
+              Bony, które sprzedaje Twój salon. Ceny podajesz brutto, czyli kwotę do zapłaty za bon, ze stawką VAT.
             </p>
             <Link
               href="/dashboard/settings/vouchers/registry"
