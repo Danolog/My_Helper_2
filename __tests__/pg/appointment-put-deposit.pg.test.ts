@@ -85,6 +85,8 @@ vi.mock("@/lib/deposit-status-events", async (orig) => {
 const suite = h ? describe : describe.skip;
 
 const RUN = randomUUID().slice(0, 8);
+// Nazwa salonu w SMS-ie: ciąg 9 i więcej cyfr jest wycinany przez salonNameForSms, więc w nazwach tylko litery.
+const RUN_LETTERS = RUN.replace(/[0-9]/g, (d) => String.fromCharCode(97 + Number(d)));
 const OWNER_A = `it-t3-aput-a-${RUN}`;
 const OWNER_B = `it-t3-aput-b-${RUN}`;
 const RECEPTION_A = `it-t3-aput-r-${RUN}`;
@@ -140,8 +142,8 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
       { id: OWNER_B, name: "IT T3 aput B", email: `${OWNER_B}@example.invalid` },
       { id: RECEPTION_A, name: "IT T3 aput R", email: `${RECEPTION_A}@example.invalid` },
     ]);
-    const [a] = await db.insert(salons).values({ name: `IT T3 aput A ${RUN}`, ownerId: OWNER_A }).returning({ id: salons.id });
-    const [b] = await db.insert(salons).values({ name: `IT T3 aput B ${RUN}`, ownerId: OWNER_B }).returning({ id: salons.id });
+    const [a] = await db.insert(salons).values({ name: `IT T3 aput A ${RUN_LETTERS}`, ownerId: OWNER_A }).returning({ id: salons.id });
+    const [b] = await db.insert(salons).values({ name: `IT T3 aput B ${RUN_LETTERS}`, ownerId: OWNER_B }).returning({ id: salons.id });
     ids.salonA = a!.id;
     ids.salonB = b!.id;
     const [e] = await db
@@ -374,7 +376,7 @@ suite("PUT wizyty a dziennik zadatku — prawdziwy Postgres", () => {
     it("właściciel A: wizyta z opłaconym zadatkiem i klientem → 200, SMS z nazwą salonu A, wpis widoczny tylko w kontekście A", async () => {
       const appt = await appointment(true, ids.clientA);
       ctl.userId = OWNER_A;
-      const salonAName = `IT T3 aput A ${RUN}`;
+      const salonAName = `IT T3 aput A ${RUN_LETTERS}`;
 
       const res = await parseResponse<{
         data: { status: string };
