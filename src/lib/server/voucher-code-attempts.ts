@@ -55,8 +55,54 @@ export async function recordFailedVoucherCodeAttempt(salonId: string, userId: st
   await Promise.all([userLimiter.checkAsync(userKey(salonId, userId)), salonLimiter.checkAsync(salonId)]);
 }
 
+// ─── Publiczny podgląd salda „mam bon” (strona rezerwacji, bez logowania) ──────
+
+/**
+ * Podgląd salda z kodu na stronie rezerwacji (Ethan i Ryan, warunki z #744 do „mam bon”):
+ * w odróżnieniu od panelu liczy się KAŻDA próba, także udana, i liczy się atomowo PRZED
+ * wyszukiwaniem (`checkAsync`: INCR w Upstash albo synchroniczny licznik w pamięci). Podgląd
+ * i zapis rozdzielone (`peekAsync` + `checkAsync`) przepuściłyby serię równoległych żądań.
+ * Dwa liczniki w tym samym oknie 15 minut: na adres IP (we wszystkich salonach naraz) i na salon
+ * (wiele adresów nie mnoży prób w jednym salonie bez końca). Żądanie zablokowane limitem IP nie
+ * zużywa limitu salonu, więc jeden adres nie zablokuje podglądu innym klientkom salonu.
+ * Klucze to adres IP i id salonu; kod ani jego skrót nie trafiają do klucza.
+ */
+export const VOUCHER_PUBLIC_CHECK_IP_LIMIT = 10;
+/** Próby podglądu w oknie na jeden salon (wszystkie adresy). */
+export const VOUCHER_PUBLIC_CHECK_SALON_LIMIT = 50;
+
+const publicIpLimiter = createRateLimit({
+  interval: VOUCHER_CODE_ATTEMPT_WINDOW_MS,
+  limit: VOUCHER_PUBLIC_CHECK_IP_LIMIT,
+  prefix: "voucher-check-ip",
+});
+
+const publicSalonLimiter = createRateLimit({
+  interval: VOUCHER_CODE_ATTEMPT_WINDOW_MS,
+  limit: VOUCHER_PUBLIC_CHECK_SALON_LIMIT,
+  prefix: "voucher-check-salon",
+});
+
+export type VoucherAttemptDecision = { allowed: true } | { allowed: false; retryAfterMs: number };
+
+function decision(result: { success: boolean; reset: number }): VoucherAttemptDecision {
+  return result.success ? { allowed: true } : { allowed: false, retryAfterMs: result.reset };
+}
+
+/** Liczy próbę podglądu z adresu IP (przed czymkolwiek innym w trasie). */
+export async function consumePublicVoucherCheckIpAttempt(ip: string): Promise<VoucherAttemptDecision> {
+  return decision(await publicIpLimiter.checkAsync(ip));
+}
+
+/** Liczy próbę podglądu w salonie (tuż przed wyszukiwaniem kodu w bazie). */
+export async function consumePublicVoucherCheckSalonAttempt(salonId: string): Promise<VoucherAttemptDecision> {
+  return decision(await publicSalonLimiter.checkAsync(salonId));
+}
+
 /** Tylko testy: wyczyszczenie liczników w pamięci. */
 export function resetVoucherCodeAttemptsForTests(): void {
   userLimiter.reset();
   salonLimiter.reset();
+  publicIpLimiter.reset();
+  publicSalonLimiter.reset();
 }

@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { BookingConfirmation } from "@/components/booking/booking-confirmation";
 import { FreeSlotsBar } from "@/components/slot-announcements/free-slots-bar";
+import { VoucherBalanceCheck } from "@/components/vouchers/voucher-balance-check";
 import { BookingHeader } from "./_components/booking-header";
 import { BookingLoading } from "./_components/booking-loading";
 import { BookingNotFound } from "./_components/booking-not-found";
@@ -170,6 +171,9 @@ export default function ClientBookingPage() {
         setSlotOffersConsent={booking.setSlotOffersConsent}
         setSelectedTimeSlot={booking.setSelectedTimeSlot}
       />
+
+      {/* „Mam bon”: podgląd salda bonu salonu (tylko gdy salon ma włączony moduł bonów). */}
+      <VoucherBalanceCheck salonId={salonId} />
     </div>
   );
 }

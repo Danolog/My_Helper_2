@@ -41,6 +41,9 @@ export const voucherRedeemSchema = z.discriminatedUnion(
 
 export type VoucherRedeemInput = z.infer<typeof voucherRedeemSchema>;
 
+/** Publiczny podgląd salda na stronie rezerwacji („mam bon”): sam kod, tylko w ciele POST. */
+export const voucherBalanceCheckSchema = z.object({ code: codeField }).strict();
+
 /** Dlaczego bonu nie da się teraz wykorzystać (zamknięta lista, bez szczegółów do logów). */
 export type VoucherRedeemRefusal =
   | "not_paid"

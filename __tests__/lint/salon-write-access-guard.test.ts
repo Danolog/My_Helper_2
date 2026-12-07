@@ -67,6 +67,9 @@ const EXCEPTIONS: Record<string, string> = {
   // Administrator platformy (requirePlatformAdmin) zmienia plan salonu.
   "src/app/api/admin/salon-plans/route.ts#POST": "administrator platformy ustawia plan salonu — droga wyjścia z trybu tylko do odczytu",
   "src/app/api/seed/route.ts#POST": "administrator platformy (requirePlatformAdmin), dane testowe",
+  // POST tylko dlatego, że kod bonu nie może trafić do adresu URL; trasa niczego nie zapisuje.
+  "src/app/api/salons/[id]/vouchers/check/route.ts#POST":
+    "podgląd salda bonu po kodzie („mam bon”) — tylko odczyt, bez zapisu; działa także w trybie tylko do odczytu",
   // Better Auth: logowanie, wylogowanie, reset i zmiana własnego hasła.
   "src/app/api/auth/[...all]/route.ts#POST": "logowanie, wylogowanie i zmiana własnego hasła (Better Auth) — konto, nie dane salonu",
   "src/app/api/register-subscription/route.ts#POST": "rejestracja salonu i start okresu próbnego (akceptacje dokumentów przy rejestracji)",
