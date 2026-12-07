@@ -2,12 +2,7 @@
 
 import { useSyncExternalStore, type ComponentProps } from "react"
 import Link from "next/link"
-import {
-  hasRegistrationParams,
-  pickRegistrationParams,
-  withRegistrationParams,
-  type RegistrationParams,
-} from "@/lib/registration-params"
+import { registrationHref, type RegistrationParams } from "@/lib/registration-params"
 
 /** Adres strony nie zmienia się bez nawigacji, więc subskrypcja nic nie robi. */
 const subscribeToNothing = () => () => {}
@@ -36,7 +31,5 @@ export function RegisterLink({
   ...props
 }: Omit<ComponentProps<typeof Link>, "href"> & { href?: string; defaultParams?: RegistrationParams }) {
   const search = useSyncExternalStore(subscribeToNothing, readSearch, readOnServer)
-  const fromAddress = pickRegistrationParams(search)
-  const params = hasRegistrationParams(fromAddress) ? fromAddress : pickRegistrationParams(defaultParams ?? null)
-  return <Link {...props} href={withRegistrationParams(href, params)} />
+  return <Link {...props} href={registrationHref(href, search, defaultParams)} />
 }

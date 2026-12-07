@@ -10,13 +10,20 @@
  * - zapis: świeży `GET /api/services`, pominięcie duplikatów, `POST
  *   /api/services` po jednej bez `employeeIds`; zapis częściowy (3.11)
  *   i ponowienie tylko brakujących; 401/403/500 i brak sieci;
- * - ostrzeżenie o godzinach (3.12), słownik Barbera.
+ * - ostrzeżenie o godzinach (3.12), słownik Barbera;
+ * - „Z Twojego cennika”: usługi z generatora cennika (zapis w przeglądarce),
+ *   informacja przy przeliczonym czasie, kasowanie po zapisie i odrzuceniu.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WizardServicesScreen, servicesSaveErrorMessage } from "@/components/onboarding/wizard-services-screen";
 import { mutationFetch } from "@/lib/api-client";
+import {
+  PRICE_LIST_HANDOFF_KEY,
+  PRICE_LIST_HANDOFF_TTL_MS,
+  PRICE_LIST_HANDOFF_VERSION,
+} from "@/lib/free-tools/price-list-handoff";
 import { exitWizardToPanel } from "@/lib/onboarding/wizard-client";
 import {
   SERVICES_NONE_SELECTED,
@@ -101,7 +108,7 @@ async function setup(props: { hoursMissing?: boolean } = {}) {
       onSetHours={onSetHours}
     />
   );
-  await screen.findByTestId(/^wizard-services-(list|manual)$/);
+  await screen.findByTestId(/^wizard-services-(import|list|manual)$/);
   return {
     user,
     submit: () => screen.getByRole("button", { name: /^Dodaj usługi|^Spróbuj ponownie \(|^Dalej$/ }),
@@ -117,7 +124,20 @@ async function fillFirstFour(user: ReturnType<typeof userEvent.setup>, price: (n
   for (const [i, name] of FIRST_FOUR.entries()) await user.type(price(name), prices[i] ?? "1");
 }
 
+/** Świeża pamięć `localStorage` w każdym teście (wzór `DashboardPage.test.tsx`). */
+function installMemoryStorage() {
+  const data = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, String(value)),
+    removeItem: (key: string) => void data.delete(key),
+    clear: () => data.clear(),
+  };
+  Object.defineProperty(window, "localStorage", { value: storage, configurable: true, writable: true });
+}
+
 beforeEach(() => {
+  installMemoryStorage();
   state.isOnline = true;
   Element.prototype.scrollIntoView = scrollIntoView;
   vi.stubGlobal("fetch", fetchMock);
@@ -656,5 +676,132 @@ describe("servicesSaveErrorMessage", () => {
     [500, {}, COPY.saveError],
   ])("%s %o → komunikat", (status, body, message) => {
     expect(servicesSaveErrorMessage(status, body)).toBe(message);
+  });
+});
+
+
+describe("„Z Twojego cennika” (usługi z generatora cennika)", () => {
+  function storeHandoff(services: Array<{ name: string; price: number; duration: number | null }>, savedAt = Date.now()) {
+    window.localStorage.setItem(
+      PRICE_LIST_HANDOFF_KEY,
+      JSON.stringify({ v: PRICE_LIST_HANDOFF_VERSION, savedAt, services })
+    );
+  }
+
+  const PRICE_LIST = [
+    { name: "Manicure japoński", price: 80, duration: 50 },
+    { name: "Henna brwi", price: 30.5, duration: null },
+  ];
+
+  it("pierwsza droga: wypełnione wiersze, informacja przy czasie, lista bez zaznaczeń", async () => {
+    storeHandoff(PRICE_LIST);
+    const { submit, price } = await setup();
+
+    expect(screen.getByRole("radio", { name: COPY.modeImport })).toBeChecked();
+    expect(screen.getByRole("radio", { name: COPY.modeList })).not.toBeChecked();
+    expect(screen.getByText(COPY.subtitleImport)).toBeInTheDocument();
+    expect(price("Manicure japoński")).toHaveValue("80");
+    expect(price("Henna brwi")).toHaveValue("30,50");
+    expect(screen.getByRole("combobox", { name: COPY.rowDuration("Manicure japoński") })).toHaveValue("60");
+    expect(screen.getByTestId("wizard-services-import-note-import-0")).toHaveTextContent(
+      COPY.importNote({ change: "rounded", from: 50 }, 60)
+    );
+    expect(screen.getByTestId("wizard-services-import-note-import-1")).toHaveTextContent(
+      COPY.importNote({ change: "missing", from: null }, 60)
+    );
+    expect(screen.getByRole("combobox", { name: COPY.rowDuration("Manicure japoński") })).toHaveAccessibleDescription(
+      COPY.importNote({ change: "rounded", from: 50 }, 60)
+    );
+    // Tylko usługi z cennika: podpowiedzi z listy Paznokci nie są doliczane.
+    expect(submit()).toHaveAccessibleName(COPY.submit(2));
+  });
+
+  it("zapis: POST po jednej z czasem z siatki, metoda „cennik”, zapis w przeglądarce skasowany", async () => {
+    storeHandoff(PRICE_LIST);
+    respond(created(), created());
+    const { user, submit } = await setup();
+    await user.click(submit());
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ method: "cennik", count: 2 }));
+    expect(postedBodies()).toEqual([
+      { salonId: SALON_ID, name: "Manicure japoński", basePrice: 80, baseDuration: 60 },
+      { salonId: SALON_ID, name: "Henna brwi", basePrice: 30.5, baseDuration: 60 },
+    ]);
+    expect(window.localStorage.getItem(PRICE_LIST_HANDOFF_KEY)).toBeNull();
+  });
+
+  it("zapis częściowy: zapis cennika zostaje do ponowienia", async () => {
+    storeHandoff(PRICE_LIST);
+    respond(created(), json({ success: false, error: "x" }, 500));
+    const { user, submit } = await setup();
+    await user.click(submit());
+
+    await screen.findByTestId("wizard-services-partial");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(PRICE_LIST_HANDOFF_KEY)).not.toBeNull();
+  });
+
+  it("„Nie używaj tego cennika”: zapis skasowany, powrót do listy z podpowiedziami", async () => {
+    storeHandoff(PRICE_LIST);
+    const { user, submit } = await setup();
+    await user.click(screen.getByRole("button", { name: COPY.importDiscard }));
+
+    expect(window.localStorage.getItem(PRICE_LIST_HANDOFF_KEY)).toBeNull();
+    expect(screen.queryByRole("radio", { name: COPY.modeImport })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: COPY.modeList })).toBeChecked();
+    expect(screen.getByTestId("wizard-services-list")).toBeInTheDocument();
+    expect(submit()).toHaveAccessibleName(COPY.submit(4));
+  });
+
+  it("wybór czasu przez salon zdejmuje informację o przeliczeniu", async () => {
+    storeHandoff(PRICE_LIST);
+    const { user } = await setup();
+    await user.selectOptions(screen.getByRole("combobox", { name: COPY.rowDuration("Manicure japoński") }), "45");
+    expect(screen.queryByTestId("wizard-services-import-note-import-0")).not.toBeInTheDocument();
+    expect(screen.getByTestId("wizard-services-import-note-import-1")).toBeInTheDocument();
+  });
+
+  it("usługa, którą salon już ma: „zapisana”, poza zapisem", async () => {
+    storeHandoff(PRICE_LIST);
+    stubReads({ services: [{ name: "henna BRWI" }] });
+    const { submit } = await setup();
+    expect(within(screen.getByTestId("wizard-services-row-import-1")).getByText(COPY.savedBadge)).toBeInTheDocument();
+    expect(submit()).toHaveAccessibleName(COPY.submit(1));
+  });
+
+  it("branża bez listy (Inne): przełącznik „Z Twojego cennika | Ręcznie”, pusty wiersz niezaznaczony", async () => {
+    storeHandoff(PRICE_LIST.slice(0, 1));
+    stubReads({ industryType: "other" });
+    const { user, submit } = await setup();
+    expect(screen.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
+      COPY.modeImport,
+      COPY.modeManual,
+    ]);
+    expect(submit()).toHaveAccessibleName(COPY.submit(1));
+    await user.click(screen.getByRole("radio", { name: COPY.modeManual }));
+    expect(submit()).toHaveAccessibleName(COPY.submit(1));
+  });
+
+  it("zapis starszy niż 24 h: zwykłe wejście, zapis skasowany", async () => {
+    storeHandoff(PRICE_LIST, Date.now() - PRICE_LIST_HANDOFF_TTL_MS - 1000);
+    await setup();
+    expect(screen.queryByRole("radio", { name: COPY.modeImport })).not.toBeInTheDocument();
+    expect(screen.getByTestId("wizard-services-list")).toBeInTheDocument();
+    expect(window.localStorage.getItem(PRICE_LIST_HANDOFF_KEY)).toBeNull();
+  });
+
+  it("uszkodzony zapis: zwykłe wejście, zapis skasowany", async () => {
+    window.localStorage.setItem(PRICE_LIST_HANDOFF_KEY, "{nie json");
+    await setup();
+    expect(screen.getByTestId("wizard-services-list")).toBeInTheDocument();
+    expect(window.localStorage.getItem(PRICE_LIST_HANDOFF_KEY)).toBeNull();
+  });
+
+  it("bez zapisu z cennika metoda zostaje „lista”", async () => {
+    respond(created(), created(), created(), created());
+    const { user, submit, price } = await setup();
+    await fillFirstFour(user, price);
+    await user.click(submit());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ method: "lista", count: 4 }));
   });
 });

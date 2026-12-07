@@ -41,8 +41,13 @@ export const WIZARD_ENTRY_VALUES = ["po_zalozeniu", "przekierowanie", "reczne"] 
 
 export type WizardEntry = (typeof WIZARD_ENTRY_VALUES)[number];
 
-/** Droga dodania usług (`props.method` przy kroku „uslugi”); „zdjęcie” poza 4.0. */
-export const WIZARD_SERVICES_METHODS = ["lista", "recznie"] as const;
+/**
+ * Droga dodania usług (`props.method` przy kroku „uslugi”); „zdjęcie” poza 4.0.
+ * `cennik` — usługi przeniesione z darmowego generatora cennika. Metoda żyje
+ * tylko w `props` (jsonb, CHECK bazy sprawdza sam kształt i rozmiar), więc
+ * nowa wartość nie wymaga migracji — wystarczy schemat Zod trasy zdarzeń.
+ */
+export const WIZARD_SERVICES_METHODS = ["lista", "recznie", "cennik"] as const;
 
 export type WizardServicesMethod = (typeof WIZARD_SERVICES_METHODS)[number];
 

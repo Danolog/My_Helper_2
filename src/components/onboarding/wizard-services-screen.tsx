@@ -8,6 +8,7 @@ import { useNetworkStatus } from "@/hooks/use-network-status";
 import { useScrollToFirstError } from "@/hooks/use-scroll-to-first-error";
 import { useStickyFooterScrollPadding } from "@/hooks/use-sticky-footer-scroll-padding";
 import { mutationFetch } from "@/lib/api-client";
+import { clearPriceListHandoff, readPriceListHandoff, toImportedServices } from "@/lib/free-tools/price-list-handoff";
 import type { WizardServicesMethod } from "@/lib/onboarding/event-constants";
 import { serviceTemplatesFor } from "@/lib/onboarding/service-templates";
 import { exitWizardToPanel } from "@/lib/onboarding/wizard-client";
@@ -29,6 +30,7 @@ import {
   isExpandedRow,
   isPendingRow,
   parseWizardPrice,
+  rowsFromImport,
   rowsFromTemplates,
   servicesToSend,
   withRowEdit,
@@ -42,7 +44,9 @@ import { cn } from "@/lib/utils";
 const ID = "wizard-services";
 const COPY = SERVICES_SCREEN_COPY;
 
-type Mode = "list" | "manual";
+type Mode = "import" | "list" | "manual";
+
+const MODE_METHOD: Record<Mode, WizardServicesMethod> = { import: "cennik", list: "lista", manual: "recznie" };
 
 interface ApiBody {
   success?: boolean;
@@ -76,7 +80,10 @@ export function servicesSaveErrorMessage(status: number, body: ApiBody): string 
   return COPY.saveError;
 }
 
-const fieldId = (kind: "select" | "name" | "duration" | "price" | "zero" | "error-name" | "error-price", key: string) =>
+const fieldId = (
+  kind: "select" | "name" | "duration" | "price" | "zero" | "error-name" | "error-price" | "import-note",
+  key: string
+) =>
   `${ID}-${kind}-${key}`;
 
 function FieldError({ id, message }: { id: string; message: string | undefined }) {
@@ -118,6 +125,13 @@ export interface WizardServicesScreenProps {
  * „Zdjęcie cennika” poza 4.0. Branża bez listy (Inne, `spa`, `medical`)
  * dostaje od razu „Ręcznie”, bez przełącznika.
  *
+ * „Z Twojego cennika”: gdy w tej przeglądarce czeka zapis z darmowego
+ * generatora cennika (`price-list-handoff.ts`), to pierwsza droga —
+ * wypełnione wiersze do zatwierdzenia, przy przeliczonym czasie informacja.
+ * Pozycje gotowej listy nie są wtedy wstępnie zaznaczone (salon zatwierdza
+ * swój cennik, nie podpowiedzi). Zapis kasowany po pełnym zapisie usług
+ * albo po „Nie używaj tego cennika”; zapis częściowy go zostawia.
+ *
  * Wejście: `GET /api/salons/mine` (branża) i `GET /api/services` —
  * pozycje listy, które salon już ma, są oznaczone „zapisana”.
  *
@@ -153,12 +167,15 @@ export function WizardServicesScreen({
   const [mode, setMode] = useState<Mode>("manual");
   const [listRows, setListRows] = useState<WizardServiceRow[]>([]);
   const [manualRows, setManualRows] = useState<WizardServiceRow[]>([]);
+  const [importRows, setImportRows] = useState<WizardServiceRow[]>([]);
   const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [batchKeys, setBatchKeys] = useState<string[] | null>(null);
   const [focusRequest, setFocusRequest] = useState<string[] | null>(null);
   const nextKey = useRef(0);
+  /** Zaznaczenie gotowej listy sprzed cennika — wraca po „Nie używaj tego cennika”. */
+  const listPreselection = useRef<ReadonlySet<string>>(new Set());
 
   const { isOnline } = useNetworkStatus();
   const scrollToFirstError = useScrollToFirstError();
@@ -198,15 +215,25 @@ export function WizardServicesScreen({
         const industryType = salon?.industryType ?? null;
         const existing = existingServiceNames(listOf(servicesBody));
         const templates = serviceTemplatesFor(industryType);
+        const imported = readPriceListHandoff();
+        const fromPriceList = imported ? rowsFromImport(toImportedServices(imported), existing) : [];
+        const hasImport = fromPriceList.length > 0;
+        const templateRows = templates ? rowsFromTemplates(templates, existing) : [];
 
         setIndustry(industryType);
         setHasList(templates !== null);
         setSalonHasServices(existing.size > 0);
-        setListRows(templates ? rowsFromTemplates(templates, existing) : []);
+        setImportRows(fromPriceList);
+        // Przy cenniku nic z gotowej listy nie jest zaznaczone: 40 usług z cennika
+        // plus podpowiedzi przekroczyłoby limit jednego zapisu.
+        listPreselection.current = new Set(templateRows.filter((r) => r.selected).map((r) => r.key));
+        setListRows(hasImport ? templateRows.map((r) => ({ ...r, selected: false })) : templateRows);
         nextKey.current += 1;
         // Zaznaczony tylko wtedy, gdy „Ręcznie” jest jedyną drogą i salon nie ma usług.
-        setManualRows([emptyServiceRow(`own-${nextKey.current}`, templates === null && existing.size === 0)]);
-        setMode(templates ? "list" : "manual");
+        setManualRows([
+          emptyServiceRow(`own-${nextKey.current}`, templates === null && existing.size === 0 && !hasImport),
+        ]);
+        setMode(hasImport ? "import" : templates ? "list" : "manual");
         setLoadState("ready");
       } catch {
         if (!signal.aborted) setLoadState("error");
@@ -217,10 +244,15 @@ export function WizardServicesScreen({
     return () => controller.abort();
   }, [reloadKey]);
 
-  const rows = mode === "list" ? listRows : manualRows;
-  const setRows = mode === "list" ? setListRows : setManualRows;
-  // Obie drogi razem: zapis, liczba w przycisku, licznik błędów i limit.
-  const allRows = [...listRows, ...manualRows];
+  const rowsByMode: Record<Mode, WizardServiceRow[]> = { import: importRows, list: listRows, manual: manualRows };
+  const settersByMode = { import: setImportRows, list: setListRows, manual: setManualRows };
+  const rows = rowsByMode[mode];
+  const setRows = settersByMode[mode];
+  const hasImport = importRows.length > 0;
+  // Drogi w przełączniku: cennik (gdy czeka zapis), lista (branża z listą), ręcznie.
+  const modes: Mode[] = [...(hasImport ? (["import"] as const) : []), ...(hasList ? (["list"] as const) : []), "manual"];
+  // Wszystkie drogi razem: zapis, liczba w przycisku, licznik błędów i limit.
+  const allRows = [...importRows, ...listRows, ...manualRows];
   const check = checkServiceRows(allRows);
   const moreAllowed = canSelectMore(allRows);
   const anySaved = salonHasServices || allRows.some((r) => r.saved);
@@ -253,6 +285,7 @@ export function WizardServicesScreen({
     if (keys.length === 0) return;
     const mark = (current: WizardServiceRow[]) =>
       current.map((r) => (keys.includes(r.key) ? { ...r, saved: true } : r));
+    setImportRows(mark);
     setListRows(mark);
     setManualRows(mark);
   };
@@ -261,6 +294,24 @@ export function WizardServicesScreen({
     setMode(next);
     setAttempted(false);
     setFormError("");
+  };
+
+  /** „Nie używaj tego cennika”: zapis w przeglądarce kasowany, wiersze cennika znikają. */
+  const discardImport = () => {
+    clearPriceListHandoff();
+    setImportRows([]);
+    // Lista wraca do zwykłego wejścia: podpowiedzi zaznaczone jak bez cennika
+    // (wybór salonu dokonany w międzyczasie zostaje).
+    setListRows((current) =>
+      current.map((r) => (listPreselection.current.has(r.key) && !r.saved ? { ...r, selected: true } : r))
+    );
+    switchMode(hasList ? "list" : "manual");
+  };
+
+  /** Wszystko zapisane: zapis cennika w przeglądarce nie jest już potrzebny. */
+  const finish = (saved?: { method: WizardServicesMethod; count: number }) => {
+    if (hasImport) clearPriceListHandoff();
+    onSaved(saved);
   };
 
   const addRow = () => {
@@ -290,7 +341,7 @@ export function WizardServicesScreen({
     const current = checkServiceRows(allRows);
     if (current.pending === 0) {
       // Salon ma już usługi (np. powrót z „Gotowe”) — dalej bez zapisu.
-      if (anySaved) onSaved();
+      if (anySaved) finish();
       return;
     }
     if (current.problems.size > 0) {
@@ -299,9 +350,10 @@ export function WizardServicesScreen({
       if (visible.length > 0) {
         setFocusRequest(visible);
       } else {
-        const other: Mode = mode === "list" ? "manual" : "list";
+        // Pierwsza droga (w kolejności przełącznika) z błędem.
+        const other = modes.find((m) => m !== mode && errorTargets(current.problems, rowsByMode[m]).length > 0) ?? mode;
         setMode(other);
-        setFocusRequest(errorTargets(current.problems, other === "list" ? listRows : manualRows));
+        setFocusRequest(errorTargets(current.problems, rowsByMode[other]));
       }
       return;
     }
@@ -342,7 +394,7 @@ export function WizardServicesScreen({
       }
 
       if (!failure) {
-        onSaved({ method: mode === "list" ? "lista" : "recznie", count: savedNow.size });
+        finish({ method: MODE_METHOD[mode], count: savedNow.size });
         return;
       }
       const savedInThisBatch = batch.filter((key) => savedNow.has(key)).length;
@@ -374,7 +426,11 @@ export function WizardServicesScreen({
           </h1>
           {loadState === "ready" && (
             <p className="text-muted-foreground">
-              {mode === "list" ? COPY.subtitleList : COPY.subtitleManual(industry)}
+              {mode === "import"
+                ? COPY.subtitleImport
+                : mode === "list"
+                  ? COPY.subtitleList
+                  : COPY.subtitleManual(industry)}
             </p>
           )}
         </div>
@@ -402,10 +458,10 @@ export function WizardServicesScreen({
 
         {loadState === "ready" && (
           <>
-            {hasList && (
-              <fieldset className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            {modes.length > 1 && (
+              <fieldset className={cn("grid gap-1 rounded-lg bg-muted p-1", modes.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
                 <legend className="sr-only">{COPY.modeLegend}</legend>
-                {(["list", "manual"] as const).map((value) => (
+                {modes.map((value) => (
                   <label
                     key={value}
                     className={cn(
@@ -422,7 +478,7 @@ export function WizardServicesScreen({
                       onChange={() => switchMode(value)}
                       className="sr-only"
                     />
-                    {value === "list" ? COPY.modeList : COPY.modeManual}
+                    {value === "import" ? COPY.modeImport : value === "list" ? COPY.modeList : COPY.modeManual}
                   </label>
                 ))}
               </fieldset>
@@ -452,6 +508,11 @@ export function WizardServicesScreen({
               >
                 {mode === "list" ? COPY.addOwn : COPY.addAnother}
               </Button>
+              {mode === "import" && (
+                <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={discardImport}>
+                  {COPY.importDiscard}
+                </Button>
+              )}
               {!moreAllowed && (
                 <p role="status" className="text-sm text-muted-foreground">
                   {COPY.limitReached}
@@ -592,6 +653,7 @@ function ServiceRowItem({
           <select
             id={fieldId("duration", row.key)}
             aria-label={COPY.rowDuration(row.name)}
+            aria-describedby={row.importNote ? fieldId("import-note", row.key) : undefined}
             value={row.duration}
             onChange={(e) => onChange({ duration: Number(e.target.value) })}
             className={cn(
@@ -628,6 +690,15 @@ function ServiceRowItem({
           </div>
         </div>
         <FieldError id={fieldId("error-price", row.key)} message={priceError} />
+        {row.importNote && (
+          <p
+            id={fieldId("import-note", row.key)}
+            className="text-sm text-muted-foreground"
+            data-testid={`wizard-services-import-note-${row.key}`}
+          >
+            {COPY.importNote(row.importNote, row.duration)}
+          </p>
+        )}
         {askZero && (
           <div id={zeroBoxId} className="space-y-2 rounded-md border border-warning bg-warning/10 p-3">
             <p className="text-sm font-medium text-foreground">{COPY.zeroQuestion}</p>
