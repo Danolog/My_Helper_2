@@ -10,7 +10,8 @@
  *    jedna decyzja na zdjęcie i zakres (23505), osobne zgody dla dwóch zdjęć tej samej karty;
  * 3. wyzwalacz zdjęć (MHC03): „gotowy” tylko z aktywną zgodą social na to zdjęcie (odmowa
  *    i zgoda na inny zakres nie wystarczą); wpis galerii tylko ze zgodą na galerię, bez zdjęcia
- *    „przed”, z kopią z folderu własnego salonu; powiązanie niezmienne; wpisy bez powiązania bez zmian;
+ *    „przed”, z kopią z folderu własnego salonu pod zakotwiczonym prefiksem (obcy początek adresu → MHC03);
+ *    powiązanie niezmienne; wpisy bez powiązania bez zmian;
  * 4. rola aplikacji: UPDATE kolumn linku decyzji przechodzi, UPDATE id zdjęcia i decyzji
  *    w rejestrze → 42501.
  *
@@ -169,7 +170,7 @@ function consentTx(c: Conn, row: ConsentRow) {
 }
 
 const confirmPhoto = `adult_confirmed_by = 'u1', adult_confirmed_at = now(), health_confirmed_by = 'u1', health_confirmed_at = now()`;
-const copyOf = (salonId: string) => `https://example.invalid/b/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
+const copyOf = (salonId: string) => `https://storage.googleapis.com/test-bucket/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
 
 suite("client_consents (0038): CHECK-i zgód na zdjęcie", () => {
   it.each([
@@ -286,6 +287,16 @@ suite("visit_photo_consent_guard (0038): publikacja i galeria tylko ze zgodą", 
       expect((await insert(copyOf(s.salonA), copyOf(s.salonA)))?.code).toBe("MHC03");
       expect((await insert(null, copyOf(s.salonB)))?.code).toBe("MHC03");
       expect((await insert(null, `https://example.invalid/gallery/${randomUUID()}.jpg`))?.code).toBe("MHC03");
+      // Wzorzec zakotwiczony: folder salonu pod obcym początkiem adresu nie przechodzi.
+      for (const foreign of [
+        `https://example.invalid/b/zdjecia-wizyt/${s.salonA}/${randomUUID()}.jpg`,
+        `https://example.invalid/zdjecia-wizyt/${s.salonA}/${randomUUID()}.jpg`,
+        `https://example.invalid/${copyOf(s.salonA)}`,
+        `x/uploads/zdjecia-wizyt/${s.salonA}/${randomUUID()}.jpg`,
+        `https://storage.googleapis.com.example.invalid/b/zdjecia-wizyt/${s.salonA}/${randomUUID()}.jpg`,
+      ]) {
+        expect((await insert(null, foreign))?.code, foreign).toBe("MHC03");
+      }
       expect((await insert(null, null))?.code).toBe("MHC03");
       expect(await insert(null, copyOf(s.salonA))).toBeNull();
     });
@@ -500,6 +511,20 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg` });
     storage.deleteFile.mockRejectedValue(new Error("public down"));
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER })).rejects.toThrow();
+    expect(await photoExists(photo.id)).toBe(true);
+    expect((await consentRows(photo.id)).every((r) => r.withdrawnSource === null)).toBe(true);
+  });
+
+  it("nierozpoznana kopia (inny zasobnik niż bieżący sterownik) → PUBLIC_COPY_UNRECOGNIZED, nic nie znika", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria"]);
+    await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
+    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER })).rejects.toMatchObject({
+      code: "PUBLIC_COPY_UNRECOGNIZED",
+    });
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+    expect(storage.deletePrivate).not.toHaveBeenCalled();
     expect(await photoExists(photo.id)).toBe(true);
     expect((await consentRows(photo.id)).every((r) => r.withdrawnSource === null)).toBe(true);
   });

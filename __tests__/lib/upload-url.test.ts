@@ -326,4 +326,16 @@ describe("zdjecia-wizyt — kopia publiczna zdjęcia wizyty własnego salonu (A3
     expect(isOwnUploadUrl(`/uploads/zdjecia-wizyt/${OTHER}/${ID}.jpg`, PHOTO).ok).toBe(false);
     expect(isOwnUploadUrl(`/uploads/zdjecia-wizyt/${SALON}/${ID}.jpg`, GALLERY).ok).toBe(false);
   });
+
+  it("własny GCS_PUBLIC_BASE_URL: kopia zdjęcia odrzucona (baza też by ją odrzuciła), galeria przyjęta", () => {
+    useEnv({ STORAGE_DRIVER: "gcs", GCS_BUCKET: BUCKET, GCS_PUBLIC_BASE_URL: `https://cdn.example/${BUCKET}` });
+    expect(isOwnUploadUrl(`https://cdn.example/${BUCKET}/zdjecia-wizyt/${SALON}/${ID}.jpg`, PHOTO).ok).toBe(false);
+    expect(gallery(`https://cdn.example/${BUCKET}/gallery/${ID}.jpg`)).toBe(true);
+  });
+
+  it("wielkie litery w id salonu albo nazwie pliku → odrzucone (wzorzec bazy rozróżnia litery)", () => {
+    useEnv({ STORAGE_DRIVER: "gcs", GCS_BUCKET: BUCKET });
+    expect(isOwnUploadUrl(gcsOk, { folder: "zdjecia-wizyt", salonId: SALON.toUpperCase() }).ok).toBe(false);
+    expect(isOwnUploadUrl(`${GCS}/zdjecia-wizyt/${SALON}/${ID.toUpperCase()}.jpg`, PHOTO).ok).toBe(false);
+  });
 });

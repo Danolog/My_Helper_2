@@ -11,7 +11,9 @@
  * 4. (A3, warunek Z2) usunięcie karty, której zdjęcie ma wpis galerii (kopię publiczną po
  *    zgodzie): 200, kopia publiczna usunięta (`deleteFile`), wpis galerii, obiekt i wiersz
  *    znikają w tej samej transakcji, zgody na zdjęcie zostają jako ślad z wycofaniem
- *    `usuniecie_klienta`; błąd zasobnika publicznego → 500 i nic nie znika.
+ *    `usuniecie_klienta`; błąd zasobnika publicznego → 500 i nic nie znika; kopia, której
+ *    aplikacja nie umie usunąć (inne źródło niż bieżący sterownik) → 200 bez blokady (art. 17),
+ *    plik zostaje do ręcznego sprzątnięcia.
  *
  * Zasobnik prywatny zmockowany (`deletePrivate` — spy); sesja zmockowana; baza prawdziwa.
  * Dane: użytkownicy `it-t3-vpdel-…`; reszta kaskadą z salonów w `afterAll`.
@@ -110,7 +112,7 @@ async function insertPhoto(fields: { clientId?: string | null; appointmentId?: s
 }
 
 /** Aktywna zgoda klienta na galerię dla zdjęcia (0038) i wpis galerii z kopią z folderu salonu. */
-async function publishToGallery(photoId: string, clientId: string): Promise<string> {
+async function publishToGallery(photoId: string, clientId: string, copyUrl?: string): Promise<string> {
   await h!.db.insert(clientConsents).values({
     salonId,
     clientId,
@@ -123,7 +125,7 @@ async function publishToGallery(photoId: string, clientId: string): Promise<stri
     visitPhotoId: photoId,
     photoHash: HASH,
   });
-  const url = `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
+  const url = copyUrl ?? `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
   await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photoId, afterPhotoUrl: url });
   return url;
 }
@@ -254,6 +256,24 @@ suite("DELETE /api/clients/[id]: zdjęcia karty i jej wizyt", () => {
     expect(storage.deletePrivate).not.toHaveBeenCalled();
     const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
     expect(gallery).toHaveLength(1);
+  });
+
+  it("kopia ze źródła spoza bieżącej konfiguracji (np. dawny zasobnik) → 200, karta i zdjęcie znikają, plik do ręcznego sprzątnięcia", async () => {
+    const clientId = await newClient();
+    const photo = await insertPhoto({ clientId });
+    // Adres pasuje do wzorca bazy (GCS), ale sterownik testu to dysk lokalny: aplikacja go nie usunie.
+    await publishToGallery(photo.id, clientId, `https://storage.googleapis.com/dawny-zasobnik/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`);
+
+    const { status, body } = await parseResponse(await route.DELETE(deleteReq(clientId), createRouteParams(clientId)));
+
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+    expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+    expect(await photoIdsLeft([photo.id])).toEqual([]);
+    const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
+    expect(gallery).toEqual([]);
+    const left = await h!.db.select({ id: clients.id }).from(clients).where(eq(clients.id, clientId));
+    expect(left).toEqual([]);
   });
 
   it("kontrola: DELETE karty ze zdjęciem z pominięciem repozytorium → 23503", async () => {

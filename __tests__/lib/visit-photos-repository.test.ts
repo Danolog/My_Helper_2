@@ -10,8 +10,10 @@
  *   usunięty; ślad w logu bez danych klientki;
  * - `deleteVisitPhoto`: obiekt przed wierszem; błąd `deletePrivate` → wiersz nieusunięty;
  *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii (A3) →
- *   kopia publiczna z folderu salonu usunięta przed obiektem i wierszem, adres spoza
- *   folderu nie jest kasowany i nie blokuje usunięcia; brak zdjęcia → false.
+ *   kopia publiczna z folderu salonu usunięta przed obiektem i wierszem; nierozpoznany
+ *   adres kopii → PUBLIC_COPY_UNRECOGNIZED i nic nie znika (fail-closed), a przy usunięciu
+ *   karty (art. 17) nie blokuje: ślad public_copy_orphaned do ręcznego sprzątnięcia;
+ *   brak zdjęcia → false.
  */
 import { createHash } from "node:crypto";
 import sharp from "sharp";
@@ -78,6 +80,7 @@ import { isVisitPhotosEnabled, VISIT_PHOTOS_ON_VALUE } from "@/lib/features";
 import {
   createVisitPhoto,
   deleteVisitPhoto,
+  deleteVisitPhotosOfClient,
   stripImageMetadata,
   VisitPhotoError,
 } from "@/lib/visit-photos/repository";
@@ -112,6 +115,7 @@ beforeEach(() => {
   m.deleteFile.mockReset().mockResolvedValue(undefined);
   m.logger.info.mockReset();
   m.logger.warn.mockReset();
+  m.logger.error.mockReset();
   vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
 });
 
@@ -287,16 +291,46 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       });
     });
 
-    it.each([
+    const UNRECOGNIZED = [
       [`${GCS}/zdjecia-wizyt/66666666-6666-4666-8666-666666666666/55555555-5555-4555-8555-555555555555.jpg`, "folder innego salonu"],
       [`https://evil.example/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "obcy host"],
-    ])("adres spoza folderu salonu (%s: %s) → bez kasowania pliku, zdjęcie i tak usunięte", async (url) => {
+      [`https://evil.example/b/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "obcy początek adresu"],
+      [`https://storage.googleapis.com/inny-zasobnik/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "inny zasobnik GCS"],
+      [`/uploads/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "dysk lokalny przy sterowniku gcs"],
+    ];
+
+    it.each(UNRECOGNIZED)("decyzja salonu, nierozpoznana kopia (%s: %s) → PUBLIC_COPY_UNRECOGNIZED, nic nie znika", async (url) => {
+      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url }]);
+      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1").catch(errorCode)).resolves.toBe("PUBLIC_COPY_UNRECOGNIZED");
+      expect(m.deleteFile).not.toHaveBeenCalled();
+      expect(m.ops).toEqual(["select", "select"]);
+      expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy not recognized", { salonId: SALON, photoId: PHOTO });
+    });
+
+    it.each(UNRECOGNIZED)("usunięcie karty (art. 17), nierozpoznana kopia (%s: %s) → nie blokuje; ślad do ręcznego sprzątnięcia", async (url) => {
       m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url }]);
       m.queues.delete.push([{ id: PHOTO }]);
-      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
+      await expect(deleteVisitPhotosOfClient(fakeTx as never, SALON, CLIENT, "owner-1")).resolves.toBe(1);
       expect(m.deleteFile).not.toHaveBeenCalled();
       expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
-      expect(m.logger.warn).toHaveBeenCalledWith("[VisitPhotos] public copy outside salon folder", { salonId: SALON, photoId: PHOTO });
+      expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy needs manual cleanup", { salonId: SALON, photoId: PHOTO });
+      expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
+        event: "visit_photo.public_copy_orphaned",
+        salonId: SALON,
+        photoId: PHOTO,
+        actorUserId: "owner-1",
+        reason: "client_deleted",
+      });
+      // Adres kopii nie trafia do logu.
+      expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(url);
+    });
+
+    it("usunięcie karty z rozpoznaną kopią → kopia usunięta (bez śladu porzucenia)", async () => {
+      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url: COPY }]);
+      m.queues.delete.push([{ id: PHOTO }]);
+      await expect(deleteVisitPhotosOfClient(fakeTx as never, SALON, CLIENT, "owner-1")).resolves.toBe(1);
+      expect(m.ops).toEqual(["select", "select", "deleteFile", "deletePrivate", "delete"]);
+      expect(m.logger.error).not.toHaveBeenCalled();
     });
 
     it("błąd zasobnika publicznego → obiekt prywatny i wiersz zostają (ponowienie)", async () => {

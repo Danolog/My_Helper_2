@@ -39,7 +39,10 @@
 --    - visit_photos: status gotowy albo udostepniony tylko z aktywną zgodą zdjecie_social na to
 --      zdjęcie i ten skrót bajtów;
 --    - gallery_photos: wpis ze zdjęciem wizyty tylko z aktywną zgodą zdjecie_galeria na to zdjęcie
---      i ten skrót, bez zdjęcia „przed” i z kopią publiczną z folderu `zdjecia-wizyt/<salon_id>/`;
+--      i ten skrót, bez zdjęcia „przed” i z kopią publiczną z folderu `zdjecia-wizyt/<salon_id>/`
+--      pod dokładnym, zakotwiczonym prefiksem (dysk `/uploads/`, GCS `https://storage.googleapis.com/<bucket>/`,
+--      Blob `https://<store>.public.blob.vercel-storage.com/`; wzorzec wspólny z aplikacją:
+--      src/lib/visit-photos/public-copy-url.ts);
 --      powiązania visit_photo_id nie da się zmienić UPDATE (także na NULL: kopia publiczna
 --      zostałaby bez zdjęcia, którego usunięcie ją sprząta). Ten wyzwalacz zastępuje uprawnienie
 --      kolumnowe z listy kontrolnej A3: działa także dla roli właściciela, a wpisy bez powiązania
@@ -230,8 +233,9 @@ BEGIN
   -- Kopia publiczna tylko z folderu salonu (usuwa ją ścieżka zgód razem ze zdjęciem); bez zdjęcia „przed”.
   IF NEW.before_photo_url IS NOT NULL
      OR NEW.after_photo_url IS NULL
-     OR NEW.after_photo_url !~ ('/zdjecia-wizyt/' || NEW.salon_id::text
-          || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-[A-Za-z0-9]{1,64})?[.](jpg|png|webp)$') THEN
+     -- Wzorzec zakotwiczony (^…$) z dokładnym prefiksem adresu, który buduje aplikacja; to samo wyrażenie
+     -- generuje visitPhotoCopyUrlSqlExpression() w src/lib/visit-photos/public-copy-url.ts (test pilnuje zgodności).
+     OR NEW.after_photo_url !~ ('^(/uploads/zdjecia-wizyt/' || NEW.salon_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)|https://storage[.]googleapis[.]com/[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]/zdjecia-wizyt/' || NEW.salon_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](jpg|png|webp)|https://[a-z0-9]+[.]public[.]blob[.]vercel-storage[.]com/zdjecia-wizyt/' || NEW.salon_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-[A-Za-z0-9]{1,64})?[.](jpg|png|webp))$') THEN
     RAISE EXCEPTION USING ERRCODE = 'MHC03', MESSAGE = 'gallery_photos: wpis ze zdjęcia wizyty ma tylko kopię publiczną z folderu salonu';
   END IF;
   RETURN NEW;

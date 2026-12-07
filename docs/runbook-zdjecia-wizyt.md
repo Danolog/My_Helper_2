@@ -166,10 +166,27 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
     bez zdjęcia „przed” i z kopią z folderu własnego salonu. Powiązania wpisu
     galerii ze zdjęciem nie da się zmienić ani wyzerować (zamiast uprawnienia
     kolumnowego: wyzwalacz działa też dla roli właściciela).
-  - Usunięcie zdjęcia przez salon, usunięcie karty i wycofanie zgody nigdy
-    nie kończą się błędem z powodu kopii w galerii (dawne `HAS_GALLERY_COPY`
-    usunięte). Kopia spoza folderu salonu nie jest kasowana (nie usuwamy
-    cudzych plików), zostaje wpis w logu, a zdjęcie i wpis galerii znikają.
+  - Adres kopii publicznej baza i aplikacja sprawdzają tym samym,
+    zakotwiczonym wzorcem (`src/lib/visit-photos/public-copy-url.ts`):
+    dokładny prefiks dysku (`/uploads/`), GCS
+    (`https://storage.googleapis.com/<bucket>/`) albo Blob, potem
+    `zdjecia-wizyt/<salon>/<uuid>.<jpg|png|webp>`. Adres z innym początkiem
+    (obcy host, własny `GCS_PUBLIC_BASE_URL`) baza odrzuca przy zapisie wpisu.
+    Własny host GCS dla kopii wymaga zmiany wzorca i nowej migracji.
+  - Usunięcie zdjęcia przez salon, odmowa i wycofanie zgody usuwają kopię
+    publiczną; kopia, której aplikacja nie umie usunąć (adres spoza wzorca
+    albo z innego źródła niż bieżący sterownik, np. po zmianie zasobnika),
+    zatrzymuje operację (fail-closed): błąd `PUBLIC_COPY_UNRECOGNIZED`, w logu
+    `[VisitPhotos] public copy not recognized` z id salonu i zdjęcia, nic nie
+    znika. Usunięcie karty klientki (art. 17 RODO) nie zatrzymuje się: wpis
+    galerii, zdjęcie i karta znikają, w logu błąd
+    `[VisitPhotos] public copy needs manual cleanup` i ślad
+    `visit_photo.public_copy_orphaned` (id salonu i zdjęcia, bez adresu).
+  - Ręczne sprzątnięcie po takim wpisie: w każdym zasobniku publicznym,
+    z którego aplikacja kiedykolwiek zapisywała (GCS, dawny Blob), wylistować
+    `zdjecia-wizyt/<salonId>/` i usunąć obiekty, których adresu nie ma
+    w żadnym `gallery_photos.after_photo_url` tego salonu (folder zawiera
+    wyłącznie kopie z wpisów galerii).
   - Panel `/api/gallery` a `/api/visit-photos` (U6, decyzja A3): reguły
     widoczności zostają różne świadomie. Wpis galerii ze zdjęciem wizyty
     istnieje tylko po zgodzie na galerię i pokazuje kopię publiczną, którą

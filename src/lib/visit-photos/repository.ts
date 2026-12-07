@@ -19,8 +19,12 @@
  *   publiczną (po zgodzie na galerię, wyzwalacz z migracji 0038). Każde
  *   usunięcie zdjęcia (decyzja salonu, odmowa, wycofanie zgody, usunięcie
  *   karty) usuwa w tej samej operacji kopię publiczną, obiekt prywatny
- *   i wiersz; wpis galerii znika kaskadą razem z wierszem. Kopia nigdy nie
- *   blokuje usunięcia (żądanie z art. 17 RODO, warunek Z2 recenzji #775);
+ *   i wiersz; wpis galerii znika kaskadą razem z wierszem. Adres kopii,
+ *   którego aplikacja nie umie usunąć (spoza wzorca albo ze źródła innego
+ *   niż bieżący sterownik), zatrzymuje usunięcie (fail-closed) — poza
+ *   usunięciem karty (art. 17 RODO, warunek Leo/Z2 recenzji #775): tam
+ *   wpis galerii i wiersz znikają, a obiekt zostaje do ręcznego sprzątnięcia
+ *   z błędem w logu i śladem `visit_photo.public_copy_orphaned`;
  * - ślad w logu (`[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia,
  *   konto wykonujące i powód — bez danych klientki (imienia, karty, wizyty).
  *
@@ -35,7 +39,7 @@ import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { appointments, clients, employees, galleryPhotos, services, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
-import { deleteFile } from "@/lib/storage";
+import { deleteFile, resolveStorageDriver } from "@/lib/storage";
 import {
   deletePrivate,
   newPrivateObjectName,
@@ -52,7 +56,8 @@ export type VisitPhotoErrorCode =
   | "DEMO_SALON"
   | "INVALID_IMAGE"
   | "SUBJECT_REQUIRED"
-  | "FOREIGN_REFERENCE";
+  | "FOREIGN_REFERENCE"
+  | "PUBLIC_COPY_UNRECOGNIZED";
 
 /** Błąd biznesowy repozytorium; trasa mapuje kod na odpowiedź (bez szczegółów zdjęcia). */
 export class VisitPhotoError extends Error {
@@ -112,6 +117,7 @@ type AuditEvent =
   | "visit_photo.read"
   | "visit_photo.deleted"
   | "visit_photo.public_copy_deleted"
+  | "visit_photo.public_copy_orphaned"
   | "visit_photo.consent_link_issued"
   | "visit_photo.consent_decided"
   | "visit_photo.consent_withdrawn";
@@ -237,11 +243,31 @@ export function findVisitPhoto(salonId: string, photoId: string): Promise<VisitP
 }
 
 /**
+ * Co zrobić z kopią publiczną, której aplikacja nie umie usunąć:
+ * - `"throw"` (domyślnie): błąd `PUBLIC_COPY_UNRECOGNIZED`, transakcja wycofana,
+ *   nic nie znika — kopia nie zostaje bez wiersza, który ją wskazuje;
+ * - `"orphan"`: tylko usunięcie karty (art. 17 RODO nie może się wywrócić na
+ *   adresie kopii): wpis galerii znika kaskadą z wierszem, obiekt zostaje do
+ *   ręcznego sprzątnięcia (błąd w logu, ślad `visit_photo.public_copy_orphaned`,
+ *   procedura w docs/runbook-zdjecia-wizyt.md).
+ */
+export type UnrecognizedCopyPolicy = "throw" | "orphan";
+
+/** Bieżący sterownik zapisu albo null przy błędnej konfiguracji (fail-closed). */
+function currentStorageDriver(): ReturnType<typeof resolveStorageDriver> | null {
+  try {
+    return resolveStorageDriver();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Usuwa kopie publiczne (wpisy galerii) podanych zdjęć z zasobnika publicznego.
- * Adres sprawdzany względem folderu `zdjecia-wizyt/<salonId>/` TEGO salonu
- * (ten sam kształt wymusza wyzwalacz przy zapisie wpisu); adres spoza folderu
- * nie jest kasowany (nie usuwamy cudzych plików), ale też nie blokuje
- * usunięcia zdjęcia — wpis galerii i tak znika kaskadą z wierszem.
+ * Kopia jest rozpoznana, gdy adres pasuje do wzorca wspólnego z wyzwalaczem
+ * (folder `zdjecia-wizyt/<salonId>/` TEGO salonu pod dokładnym prefiksem) i do
+ * źródła BIEŻĄCEGO sterownika — tylko taki adres `deleteFile` umie usunąć.
+ * Nierozpoznany adres: zgodnie z `onUnrecognized` (nigdy ciche pominięcie).
  * Błąd zasobnika przerywa operację (transakcja wycofana, ponowienie usuwa resztę).
  */
 async function deletePublicCopiesInTx(
@@ -249,7 +275,8 @@ async function deletePublicCopiesInTx(
   salonId: string,
   photoIds: string[],
   actorUserId: string | null,
-  reason: string
+  reason: string,
+  onUnrecognized: UnrecognizedCopyPolicy
 ): Promise<void> {
   const copies = await tx
     .select({ photoId: galleryPhotos.visitPhotoId, url: galleryPhotos.afterPhotoUrl })
@@ -261,11 +288,19 @@ async function deletePublicCopiesInTx(
         isNotNull(galleryPhotos.afterPhotoUrl)
       )
     );
+  const driver = currentStorageDriver();
   for (const copy of copies) {
     if (!copy.url || !copy.photoId) continue;
-    if (!isOwnUploadUrl(copy.url, { folder: "zdjecia-wizyt", salonId }).ok) {
-      // Bez adresu w logu (adres kopii wskazuje wizerunek); id zdjęcia wystarcza do śledzenia.
-      logger.warn("[VisitPhotos] public copy outside salon folder", { salonId, photoId: copy.photoId });
+    const match = isOwnUploadUrl(copy.url, { folder: "zdjecia-wizyt", salonId });
+    if (!match.ok || match.origin !== driver) {
+      // Bez adresu w logu (adres kopii wskazuje wizerunek); id zdjęcia i salonu wystarczą,
+      // bo folder `zdjecia-wizyt/<salonId>/` zawiera wyłącznie kopie z wpisów galerii.
+      if (onUnrecognized === "throw") {
+        logger.error("[VisitPhotos] public copy not recognized", { salonId, photoId: copy.photoId });
+        throw new VisitPhotoError("PUBLIC_COPY_UNRECOGNIZED");
+      }
+      logger.error("[VisitPhotos] public copy needs manual cleanup", { salonId, photoId: copy.photoId });
+      auditVisitPhoto("visit_photo.public_copy_orphaned", { salonId, photoId: copy.photoId, actorUserId, reason });
       continue;
     }
     await deleteFile(copy.url);
@@ -278,17 +313,19 @@ async function deletePublicCopiesInTx(
  * (wpis galerii), obiekt prywatny, wiersz (wpis galerii znika kaskadą). Dla
  * ścieżek, które usuwają zdjęcia razem z czymś innym w jednej transakcji
  * (usunięcie karty klientki, wycofanie zgody). Zwraca liczbę usuniętych wierszy.
+ * `onUnrecognized` — patrz `UnrecognizedCopyPolicy` (`"orphan"` tylko dla karty).
  */
 export async function deletePhotosInTx(
   tx: DbTx,
   salonId: string,
   photos: Array<Pick<VisitPhoto, "id" | "objectName">>,
   actorUserId: string | null,
-  reason: string
+  reason: string,
+  onUnrecognized: UnrecognizedCopyPolicy = "throw"
 ): Promise<number> {
   if (photos.length === 0) return 0;
   const ids = photos.map((p) => p.id);
-  await deletePublicCopiesInTx(tx, salonId, ids, actorUserId, reason);
+  await deletePublicCopiesInTx(tx, salonId, ids, actorUserId, reason, onUnrecognized);
   for (const photo of photos) {
     await deletePrivate(salonId, photo.objectName);
   }
@@ -347,5 +384,6 @@ export async function deleteVisitPhotosOfClient(
         or(eq(visitPhotos.clientId, clientId), inArray(visitPhotos.appointmentId, clientAppointments))
       )
     );
-  return deletePhotosInTx(tx, salonId, photos, actorUserId, "client_deleted");
+  // Art. 17: nierozpoznana kopia nie blokuje usunięcia karty (ślad i ręczne sprzątnięcie obiektu).
+  return deletePhotosInTx(tx, salonId, photos, actorUserId, "client_deleted", "orphan");
 }

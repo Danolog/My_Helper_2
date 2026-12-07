@@ -1,5 +1,6 @@
 import { gcsPublicTarget } from "@/lib/gcs-config";
 import { resolveStorageDriver, type StorageDriver } from "@/lib/storage";
+import { isVisitPhotoCopyUrl } from "@/lib/visit-photos/public-copy-url";
 
 /**
  * Czy adres pliku pochodzi z NASZEGO uploadu? (C2b — jedno źródło prawdy)
@@ -115,14 +116,18 @@ function isSaneInput(url: unknown): url is string {
  *    (POST /api/ai/image/enhance TEGO salonu; lokalnie enhance zwraca data URI,
  *    więc źródło `local` nie jest tu przyjmowane),
  *  - `{ folder: "zdjecia-wizyt", salonId }`: `zdjecia-wizyt/<salonId>/<uuid>.<jpg|png|webp>`
- *    (kopia publiczna zdjęcia wizyty TEGO salonu po zgodzie na galerię; ten sam kształt
- *    sprawdza wyzwalacz `gallery_photos_consent_guard`, migracja 0038).
+ *    (kopia publiczna zdjęcia wizyty TEGO salonu po zgodzie na galerię; adres musi też
+ *    pasować do wzorca wspólnego z wyzwalaczem `gallery_photos_consent_guard`, migracja 0038,
+ *    `lib/visit-photos/public-copy-url` — np. własny `GCS_PUBLIC_BASE_URL` odpada w obu miejscach).
  */
 export function isOwnUploadUrl(url: unknown, kind: OwnUploadKind): OwnUploadMatch {
   if (!isSaneInput(url)) return NO_MATCH;
   if (kind.folder !== "gallery" && (typeof kind.salonId !== "string" || !UUID_RE.test(kind.salonId))) {
     return NO_MATCH;
   }
+  // Kopia zdjęcia wizyty: najpierw ten sam zakotwiczony wzorzec, który sprawdza baza
+  // (lib/visit-photos/public-copy-url), potem dokładne źródło z konfiguracji niżej.
+  if (kind.folder === "zdjecia-wizyt" && !isVisitPhotoCopyUrl(url, kind.salonId)) return NO_MATCH;
 
   const origins = ownUploadOrigins();
 
