@@ -193,7 +193,7 @@ export function VoucherRegistryPanel() {
                   {v.validUntil ? `, ważny do ${DATE_PL.format(new Date(v.validUntil))}` : ""}
                 </p>
                 <p className="text-muted-foreground">
-                  Kupująca: {v.buyerName} ({v.buyerEmail}){v.recipientName ? `, dla: ${v.recipientName}` : ""}
+                  Osoba kupująca: {v.buyerName} ({v.buyerEmail}){v.recipientName ? `, dla: ${v.recipientName}` : ""}
                 </p>
                 <Button
                   size="sm"

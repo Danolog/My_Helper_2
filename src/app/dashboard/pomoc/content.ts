@@ -372,7 +372,7 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     benefit: "Sprzedajesz bony na kwotę albo na usługę przez stronę salonu, a wpłaty BLIK trafiają prosto na Twój telefon.",
     howTo:
       "Dodaj bony do oferty i zapisz numer BLIK — na stronie salonu pojawi się przycisk „Kup bon”. Gdy wpłata dotrze, kliknij „Wpłata otrzymana”, a klient dostanie bon w PDF e-mailem. Przy wizycie wpisujesz kod bonu i odejmujesz kwotę od salda.",
-    where: "Oferta i zamówienia: „Ustawienia” → „Bony podarunkowe”. Przy wizycie: Więcej → „Realizacja bonu”.",
+    where: "Oferta i zamówienia: „Ustawienia” → „Bony podarunkowe”. Przy wizycie: Więcej → „Bony”.",
     link: { label: "Otwórz bony podarunkowe", href: "/dashboard/settings/vouchers" },
     requiresModule: true,
   },
@@ -737,7 +737,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     title: "Realizacja bonu i rejestr bonów",
     intro: "Przy wizycie sprawdzasz bon i odejmujesz kwotę od salda. Realizację może robić także recepcja, rejestr widzi tylko właściciel.",
     steps: [
-      "Przejdź do Więcej → „Realizacja bonu”. W „Kod bonu” wpisz kod z bonu (albo zeskanuj kod QR czytnikiem) i kliknij „Sprawdź bon”.",
+      "Przejdź do Więcej → „Bony”. W „Kod bonu” wpisz kod z bonu (albo zeskanuj kod QR czytnikiem) i kliknij „Sprawdź bon”.",
       "Zobaczysz stan bonu, saldo i datę ważności. Bonu, który czeka na wpłatę, jest przeterminowany albo anulowany, nie wykorzystasz.",
       "Bon na kwotę: w „Kwota do odjęcia (zł)” wpisz kwotę wizyty — reszta salda zostaje na kolejne wizyty. Bon na usługę wykorzystuje się w całości.",
       "W „Wizyta (opcjonalnie)” możesz powiązać bon z dzisiejszą wizytą. Kliknij „Odejmij” z kwotą na przycisku.",

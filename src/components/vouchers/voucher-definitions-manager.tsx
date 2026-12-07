@@ -339,7 +339,7 @@ export function VoucherDefinitionsManager() {
           <DialogHeader>
             <DialogTitle>{editingId ? "Edytuj bon" : "Nowy bon"}</DialogTitle>
             <DialogDescription>
-              Wpisz cenę brutto, czyli tyle, ile zapłaci klientka, i stawkę VAT. Netto i VAT policzymy za Ciebie.
+              Wpisz cenę brutto, czyli kwotę do zapłaty za bon, i stawkę VAT. Netto i VAT policzymy za Ciebie.
             </DialogDescription>
           </DialogHeader>
 

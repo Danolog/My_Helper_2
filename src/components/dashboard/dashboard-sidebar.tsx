@@ -120,7 +120,7 @@ export const MORE_NAV: ReadonlyArray<NavItem> = [
     isActive: (pathname) => pathname.startsWith("/dashboard/booking"),
   },
   {
-    label: "Realizacja bonu",
+    label: "Bony",
     href: "/dashboard/vouchers",
     icon: Gift,
     isActive: (pathname) => pathname.startsWith("/dashboard/vouchers"),
