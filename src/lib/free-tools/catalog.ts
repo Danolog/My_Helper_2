@@ -39,8 +39,29 @@ export const EMPTY_SLOTS_TOOL = {
   ref: "narzedzie-kalkulator",
 } as const satisfies FreeTool;
 
-/** Narzędzia w kolejności na stronie zbiorczej i w mapie strony. */
+/** Narzędzia przeglądarkowe w kolejności na stronie zbiorczej i w mapie strony. */
 export const FREE_TOOLS: readonly FreeTool[] = [PRICE_LIST_TOOL, EMPTY_SLOTS_TOOL];
+
+/**
+ * Narzędzie z AI (tekst idzie do modelu Google w UE). Dostępne tylko przy
+ * obu flagach: `FREE_TOOLS` i `FREE_TOOL_AI` — bez którejkolwiek strona
+ * i trasa odpowiadają 404, a narzędzia nie ma na liście ani w mapie strony.
+ */
+export const PROFILE_DESCRIPTION_TOOL = {
+  path: "/narzedzia/opis-profilu",
+  name: "Opis profilu z AI",
+  summary:
+    "Podaj specjalność, miasto i kilka słów o salonie. Dostaniesz trzy krótkie propozycje opisu profilu na Instagram.",
+  ref: "narzedzie-opis-profilu",
+} as const satisfies FreeTool;
+
+/**
+ * Narzędzia widoczne przy danym stanie flagi AI (flagę `FREE_TOOLS`
+ * sprawdza wołający): przeglądarkowe zawsze, z AI tylko przy `FREE_TOOL_AI`.
+ */
+export function listedFreeTools(aiToolOn: boolean): readonly FreeTool[] {
+  return aiToolOn ? [...FREE_TOOLS, PROFILE_DESCRIPTION_TOOL] : FREE_TOOLS;
+}
 
 /**
  * Adres strony w domenie aplikacji (`NEXT_PUBLIC_APP_URL`, jak w

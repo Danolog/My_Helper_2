@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
-import { isFreeToolsOn } from "@/lib/features";
-import { FREE_TOOLS, FREE_TOOLS_INDEX_PATH, freeToolPageMetadata } from "@/lib/free-tools/catalog";
+import { isFreeToolAIOn, isFreeToolsOn } from "@/lib/features";
+import { FREE_TOOLS_INDEX_PATH, freeToolPageMetadata, listedFreeTools } from "@/lib/free-tools/catalog";
 import type { Metadata } from "next";
 
 const PAGE_METADATA: Metadata = freeToolPageMetadata({
@@ -20,7 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * Strona zbiorcza darmowych narzędzi, za flagą `FREE_TOOLS` jak same
- * narzędzia: bez flagi 404. `force-dynamic`, bo flagę czytamy przy każdym
+ * narzędzia: bez flagi 404. Narzędzie z AI na liście tylko przy drugiej
+ * fladze `FREE_TOOL_AI`. `force-dynamic`, bo flagi czytamy przy każdym
  * żądaniu — strona statyczna zapamiętałaby stan z chwili buildu.
  */
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default function FreeToolsIndexPage() {
         </p>
       </header>
       <ul className="mt-8 grid gap-4 md:grid-cols-2" data-testid="free-tools-list">
-        {FREE_TOOLS.map((tool) => (
+        {listedFreeTools(isFreeToolAIOn()).map((tool) => (
           <li key={tool.path}>
             <Link
               href={tool.path}

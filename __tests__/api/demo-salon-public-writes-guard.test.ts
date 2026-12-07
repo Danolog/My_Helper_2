@@ -37,6 +37,8 @@ const EXCEPTIONS: Record<string, string> = {
   "POST /api/client/appointments/[id]/cancel":
     "działa tylko na wizycie przypisanej do konta i nie tworzy danych; w demo takiej wizyty nie da się mieć",
   "DELETE /api/client/waiting-list/[id]": "usuwa wpis konta, nie tworzy danych osobowych",
+  "POST /api/narzedzia/opis-profilu":
+    "darmowe narzędzie bez konta: nie dotyczy żadnego salonu (także demo) i niczego nie zapisuje w bazie, tylko liczniki limitu w Upstash",
   "POST /api/clients/[id]/consent-registry":
     "personel salonu z sesji (requireSalonStaff w openConsentPanel, src/lib/consents/panel.ts); gość nie ma dostępu",
   "POST /api/clients/[id]/consent-registry/withdraw":
