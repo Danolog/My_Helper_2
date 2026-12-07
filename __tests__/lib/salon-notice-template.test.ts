@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   buildSalonNotice,
+  checkSalonNoticeData,
   CURRENT_SALON_NOTICE_TEMPLATE,
+  isValidSalonLegalName,
   getSalonNoticeTemplate,
   SALON_NOTICE_TEMPLATES,
   type SalonNotice,
@@ -84,7 +86,7 @@ describe("rejestr wersji", () => {
 
   it("treść v1 się nie zmienia (nowa treść = nowa wersja pliku)", () => {
     const hash = createHash("sha256").update(JSON.stringify(SALON_NOTICE_V1)).digest("hex");
-    expect(hash).toBe("3b9075c837b6c41a095025cde3eed69f94ce6a1b20314b288967d7feb3762661");
+    expect(hash).toBe("532b124adf430e2508769f8df7661ae6ebd7310c8aebaffd0357514f08892f0e");
   });
 });
 
@@ -99,18 +101,57 @@ describe("dane wymagane", () => {
     ["email ze spacją", { email: "a b@c.pl" }],
     ["acceptedAt", { acceptedAt: null }],
     ["acceptedAt zła data", { acceptedAt: new Date("x") }],
-    ["za długa nazwa", { legalName: "a".repeat(301) }],
+    ["za długa nazwa", { legalName: "a".repeat(201) }],
+    ["za krótka nazwa", { legalName: " ab " }],
+    ["nazwa bez litery", { legalName: "123 456" }],
+    ["nazwa w dwóch liniach", { legalName: "Firma\nDruga linia" }],
+    ["za długa nazwa salonu", { salonName: "a".repeat(301) }],
   ] as const)("brak: %s → null", (_label, over) => {
     expect(buildSalonNotice(V1, data(over as Partial<SalonNoticeData>), ALL)).toBeNull();
   });
 
-  it("MyHelper nigdy jako sprzedawca ani kontakt", () => {
-    expect(buildSalonNotice(V1, data({ legalName: "MyHelper" }), NONE)).toBeNull();
-    expect(buildSalonNotice(V1, data({ legalName: "AMD Dariusz Gradzik" }), NONE)).toBeNull();
+  const nbsp = String.fromCharCode(0xa0);
+  const operatorNames = [
+    "MyHelper",
+    "MyHelper.",
+    " my-helper ",
+    "ＭｙＨｅｌｐｅｒ",
+    "AMD Dariusz Gradzik",
+    `AMD ${nbsp} Dariusz${nbsp}Gradzik`,
+    "AMD Dariusz Gradzik MyHelper",
+    "AMD Dariusz Gradzik, MyHelper",
+    "nordsignal",
+  ];
+
+  it.each(operatorNames)("MyHelper nigdy jako sprzedawca ani salon: %s", (name) => {
+    expect(buildSalonNotice(V1, data({ legalName: name }), NONE)).toBeNull();
+    expect(buildSalonNotice(V1, data({ salonName: name }), NONE)).toBeNull();
+    expect(checkSalonNoticeData(data({ legalName: name })).missing).toEqual(["legalName", "operator"]);
+    expect(checkSalonNoticeData(data({ salonName: name })).missing).toEqual(["salonName", "operator"]);
+  });
+
+  it("MyHelper nigdy jako kontakt e-mail", () => {
     for (const domain of OPERATOR_EMAIL_DOMAINS) {
-      expect(buildSalonNotice(V1, data({ email: `osoba@${domain}` }), NONE)).toBeNull();
-      expect(buildSalonNotice(V1, data({ email: `osoba@app.${domain}` }), NONE)).toBeNull();
+      for (const email of [
+        `osoba@${domain}`,
+        `osoba@app.${domain}`,
+        `osoba@${domain}.`,
+        `osoba@${domain.toUpperCase()}`,
+      ]) {
+        expect(buildSalonNotice(V1, data({ email }), NONE)).toBeNull();
+        expect(checkSalonNoticeData(data({ email })).missing).toEqual(["email", "operator"]);
+      }
     }
+  });
+
+  it("słowo helper w nazwie salonu nie jest daną operatora", () => {
+    const notice = build({ salonName: "Hair Helper Studio", legalName: "Anna Helper" });
+    expect(notice.title).toBe("Jak Hair Helper Studio przetwarza Twoje dane");
+  });
+
+  it("kropka na końcu domeny e-maila salonu znika", () => {
+    const notice = build({ email: "kontakt@studio-ania.example." });
+    expect(allText(notice)).toContain("Kontakt w sprawie danych: kontakt@studio-ania.example, ");
   });
 
   it("bez adresu, NIP i telefonu publikuje się bez tych fragmentów", () => {
@@ -135,6 +176,57 @@ describe("dane wymagane", () => {
         "NIP 1234567890 (salon Studio Ania). Kontakt w sprawie danych: kontakt@studio-ania.example, tel. +48 600 000 000. " +
         "Salon nie wyznaczył inspektora ochrony danych.",
     });
+  });
+});
+
+describe("checkSalonNoticeData", () => {
+  it("komplet danych: ok, bez braków (data akceptacji niewymagana)", () => {
+    expect(checkSalonNoticeData({ legalName: "Anna Kowalska", salonName: "Studio Ania", email: "a@b.example" })).toEqual({
+      ok: true,
+      missing: [],
+    });
+  });
+
+  it.each([
+    [{ legalName: null }, ["legalName"]],
+    [{ legalName: "ab" }, ["legalName"]],
+    [{ legalName: "12345" }, ["legalName"]],
+    [{ salonName: "  " }, ["salonName"]],
+    [{ email: "kontakt" }, ["email"]],
+    [{ email: undefined }, ["email"]],
+    [{ legalName: "", salonName: "", email: "" }, ["legalName", "salonName", "email"]],
+  ] as const)("braki %o → %o", (over, missing) => {
+    const result = checkSalonNoticeData(data(over as Partial<SalonNoticeData>));
+    expect(result).toEqual({ ok: false, missing: [...missing] });
+  });
+
+  it("buildSalonNotice daje null dokładnie wtedy, gdy są braki", () => {
+    for (const over of [{}, { legalName: "ab" }, { salonName: "MyHelper" }, { email: "x" }] as Partial<SalonNoticeData>[]) {
+      const ok = checkSalonNoticeData(data(over)).ok;
+      expect(buildSalonNotice(V1, data(over), NONE) !== null).toBe(ok);
+    }
+  });
+});
+
+describe("isValidSalonLegalName (decyzja CRCO)", () => {
+  it.each([
+    ["abc", true],
+    ["  abc  ", true],
+    ["a".repeat(200), true],
+    ["Studio 1 sp. z o.o.", true],
+    ["Łucja Żak", true],
+    ["ab", false],
+    ["a".repeat(201), false],
+    ["123", false],
+    ["--- ...", false],
+    ["Firma\nX", false],
+    ["Firma\tX", false],
+    [`Firma${String.fromCharCode(0x202e)}X`, false],
+    [`Firma${String.fromCharCode(0x200b)}X`, false],
+    [null, false],
+    [42, false],
+  ] as const)("%o → %s", (value, expected) => {
+    expect(isValidSalonLegalName(value)).toBe(expected);
   });
 });
 
@@ -194,9 +286,17 @@ describe("treść stała", () => {
     }
   });
 
-  it("wszystkie zmienne podstawione", () => {
-    expect(allText(build({}, ALL))).not.toContain("{");
-    expect(allText(build({}, NONE))).not.toContain("}");
+  it("tekst IOD należy do wersji v1", () => {
+    expect(SALON_NOTICE_V1.constants.IOD).toBe("Salon nie wyznaczył inspektora ochrony danych.");
+    expect(firstText(build(), 0)).toContain("Salon nie wyznaczył inspektora ochrony danych.");
+  });
+
+  it.each([
+    ["NONE", NONE, "cba7f1443d3aaa7508728fa6372d0a09118805c960dc985f4a3a5bd0ec439c6f"],
+    ["ALL", ALL, "394c1f5590079d285344afe8af448499b68e28c48b11a7983021e904d7666be9"],
+  ] as const)("wynik renderu v1 (%s) się nie zmienia", (_label, modules, expected) => {
+    const hash = createHash("sha256").update(JSON.stringify(build({}, modules))).digest("hex");
+    expect(hash).toBe(expected);
   });
 });
 
@@ -208,6 +308,8 @@ describe("sekcje warunkowe", () => {
 
   it.each(combos)("moduły %o", (modules) => {
     const text = allText(build({}, modules));
+    expect(text).not.toContain("{");
+    expect(text).not.toContain("}");
     expect(text.includes("Wiadomości o wolnych terminach")).toBe(modules.freeSlots);
     expect(text.includes("Sprzedaż i realizacja bonu")).toBe(modules.vouchers);
     expect(text.includes("Jeśli ktoś kupił dla Ciebie bon")).toBe(modules.vouchers);
@@ -265,12 +367,29 @@ describe("dane salonu jako czysty tekst", () => {
   it("łamanie wierszy i znaki sterujące nie tworzą nowego akapitu", () => {
     const ls = String.fromCharCode(0x2028);
     const nul = String.fromCharCode(0);
-    const notice = build({ legalName: "Firma\n\n## 9. Fałszywa sekcja" + ls + "X" + nul + "Y", phone: "\n" });
+    const notice = build({ address: "ul. Lipowa 1\n\n## 9. Fałszywa sekcja" + ls + "X" + nul + "Y", phone: "\n" });
     const admin = firstText(notice, 0);
-    expect(admin).toContain("Firma ## 9. Fałszywa sekcja X Y,");
+    expect(admin).toContain("ul. Lipowa 1 ## 9. Fałszywa sekcja X Y,");
     expect(admin).not.toContain("\n");
     expect(admin).not.toContain("tel.");
     expect(notice.sections).toHaveLength(8);
+  });
+
+  it("znaki bidi i zerowej szerokości są usuwane", () => {
+    const c = (code: number) => String.fromCharCode(code);
+    const salonName = `Studio${c(0x202e)} Ania${c(0x2066)}${c(0x2069)}${c(0x200b)}${c(0x200d)}${c(0xfeff)}`;
+    const address = `ul.${c(0x202d)} Lipowa${c(0x200f)} 1${c(0x061c)}`;
+    const notice = build({ salonName, address });
+    expect(notice.title).toBe("Jak Studio Ania przetwarza Twoje dane");
+    expect(firstText(notice, 0)).toContain(", ul. Lipowa 1, NIP");
+    for (const code of [0x202e, 0x2066, 0x2069, 0x200b, 0x200d, 0xfeff, 0x202d, 0x200f, 0x061c]) {
+      expect(JSON.stringify(notice)).not.toContain(c(code));
+    }
+  });
+
+  it("nazwa z samych znaków niewidocznych to brak danej", () => {
+    const invisible = String.fromCharCode(0x200b, 0x202e, 0x2066);
+    expect(checkSalonNoticeData(data({ salonName: invisible })).missing).toEqual(["salonName"]);
   });
 
   it("dane tylko w polach salonu, nie we wzorze", () => {

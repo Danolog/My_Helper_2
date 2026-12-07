@@ -11,7 +11,8 @@
  * - administratorem jest zawsze salon; MyHelper nigdy nie jest administratorem
  *   ani kontaktem w sprawie danych, więc dane MyHelper w polach salonu
  *   oznaczają brak danych,
- * - bez pełnej nazwy przedsiębiorcy i e-maila informacji nie ma (null),
+ * - bez pełnej nazwy przedsiębiorcy i e-maila informacji nie ma (null);
+ *   listę braków daje checkSalonNoticeData,
  * - sekcje bonów, wolnych terminów i zdjęć z wizyt tylko przy włączonym module,
  * - nieznana wersja wzoru = null; opublikowanych wersji się nie edytuje.
  */
@@ -55,6 +56,8 @@ export type SalonNoticeTemplateBlock =
 export type SalonNoticeTemplate = {
   readonly id: string;
   readonly title: string;
+  /** Stałe teksty wersji podstawiane jak zmienne (np. {IOD}); część treści wersji. */
+  readonly constants: Readonly<Record<string, string>>;
   readonly intro: readonly SalonNoticeLine[];
   readonly sections: readonly {
     readonly heading: string;
@@ -120,48 +123,170 @@ export function getSalonNoticeTemplate(
   return SALON_NOTICE_TEMPLATES[templateId] ?? null;
 }
 
-const IOD_DEFAULT = "Salon nie wyznaczył inspektora ochrony danych.";
 const MAX_FIELD_LENGTH = 300;
-const OPERATOR_NAMES = ["myhelper", "amd dariusz gradzik", "nordsignal"];
+export const LEGAL_NAME_MIN_LENGTH = 3;
+export const LEGAL_NAME_MAX_LENGTH = 200;
+/**
+ * Nazwy operatora (MyHelper) po ujednoliceniu (operatorKey): bez interpunkcji,
+ * symboli i odstępów. Porównanie na równość, nie "zawiera": salon może mieć w
+ * nazwie zwykłe słowo, np. "helper".
+ */
+const OPERATOR_NAME_KEYS = [
+  "myhelper",
+  "amddariuszgradzik",
+  "amddariuszgradzikmyhelper",
+  "myhelperamddariuszgradzik",
+  "nordsignal",
+  "nordsignalcc",
+];
 export const OPERATOR_EMAIL_DOMAINS = ["nordsignal.cc"];
 
+/** Łamanie wierszy i znaki sterujące C0/C1 oraz LS/PS: zamieniane na spację. */
+function isBreakingControl(code: number): boolean {
+  return (
+    code < 0x20 ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029
+  );
+}
+
 /**
- * Dane salonu jako jedna linia czystego tekstu: bez znaków sterujących i
- * łamania wierszy (nie da się dopisać własnego akapitu), z jedną spacją.
- * Pusty albo za długi tekst = brak danej.
+ * Znaki niewidoczne: zerowej szerokości i sterujące kierunkiem tekstu (bidi).
+ * Usuwane, bo pozwalają odwrócić albo ukryć widoczny tekst w dokumencie.
  */
-function cleanText(value: unknown): string | null {
+function isInvisibleFormat(code: number): boolean {
+  return (
+    code === 0x00ad ||
+    code === 0x061c ||
+    code === 0x180e ||
+    (code >= 0x200b && code <= 0x200f) ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2060 && code <= 0x206f) ||
+    code === 0xfeff
+  );
+}
+
+/**
+ * Dane salonu jako jedna linia czystego tekstu: bez znaków sterujących,
+ * niewidocznych i łamania wierszy (nie da się dopisać własnego akapitu ani
+ * odwrócić kierunku tekstu), z jedną spacją. Pusty albo za długi tekst = brak.
+ */
+function cleanText(value: unknown, maxLength = MAX_FIELD_LENGTH): string | null {
   if (typeof value !== "string") return null;
   let out = "";
   for (const ch of value) {
     const code = ch.codePointAt(0) ?? 0;
-    const control =
-      code < 0x20 ||
-      (code >= 0x7f && code <= 0x9f) ||
-      code === 0x2028 ||
-      code === 0x2029;
-    out += control ? " " : ch;
+    if (isInvisibleFormat(code)) continue;
+    out += isBreakingControl(code) ? " " : ch;
   }
   out = out.split(" ").filter(Boolean).join(" ").trim();
-  if (!out || out.length > MAX_FIELD_LENGTH) return null;
+  if (!out || [...out].length > maxLength) return null;
   return out;
 }
 
-function isOperatorName(name: string): boolean {
-  const lower = name.toLowerCase();
-  return OPERATOR_NAMES.some((n) => lower === n);
+/**
+ * Reguła pola "pełna nazwa firmy" (decyzja CRCO): po obcięciu odstępów
+ * 3–200 znaków, jedna linia bez znaków sterujących i niewidocznych, co
+ * najmniej jedna litera. Ta sama reguła dla bramki publikacji i walidacji pola.
+ */
+export function isValidSalonLegalName(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  for (const ch of trimmed) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (isBreakingControl(code) || isInvisibleFormat(code)) return false;
+  }
+  const length = [...trimmed].length;
+  if (length < LEGAL_NAME_MIN_LENGTH || length > LEGAL_NAME_MAX_LENGTH) return false;
+  return /\p{L}/u.test(trimmed);
 }
 
-function cleanEmail(value: unknown): string | null {
-  const email = cleanText(value);
-  if (!email || email.includes(" ")) return null;
-  const at = email.lastIndexOf("@");
-  if (at <= 0 || at === email.length - 1) return null;
-  const domain = email.slice(at + 1).toLowerCase();
+/** NFKC, małe litery, bez interpunkcji, symboli, odstępów i znaków niewidocznych. */
+function operatorKey(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}\p{Z}\p{C}\s]/gu, "");
+}
+
+function isOperatorName(name: string): boolean {
+  return OPERATOR_NAME_KEYS.includes(operatorKey(name));
+}
+
+function cleanEmail(value: unknown): { email: string | null; operator: boolean } {
+  const text = cleanText(value);
+  if (!text || text.includes(" ")) return { email: null, operator: false };
+  const at = text.lastIndexOf("@");
+  const local = text.slice(0, at);
+  // Kropki na końcu domeny ("x@domena.pl.") nic nie znaczą: usuwamy przed
+  // porównaniem i w wyniku.
+  const rawDomain = text.slice(at + 1).replace(/\.+$/, "");
+  if (at <= 0 || !rawDomain) return { email: null, operator: false };
+  const domain = rawDomain.normalize("NFKC").toLowerCase();
   if (OPERATOR_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith("." + d))) {
-    return null;
+    return { email: null, operator: true };
   }
-  return email;
+  return { email: `${local}@${rawDomain}`, operator: false };
+}
+
+/** Stabilne kody braków: pole bez poprawnej danej albo dane operatora. */
+export type SalonNoticeMissing = "legalName" | "salonName" | "email" | "operator";
+
+export type SalonNoticeCheck = {
+  ok: boolean;
+  /** Kolejność stała: legalName, salonName, email, operator. */
+  missing: SalonNoticeMissing[];
+};
+
+type CheckedData = {
+  legalName: string | null;
+  salonName: string | null;
+  email: string | null;
+  missing: SalonNoticeMissing[];
+};
+
+function checkData(
+  data: Pick<SalonNoticeData, "legalName" | "salonName" | "email">,
+): CheckedData {
+  const missing: SalonNoticeMissing[] = [];
+  let operator = false;
+
+  let legalName = isValidSalonLegalName(data.legalName)
+    ? cleanText(data.legalName, LEGAL_NAME_MAX_LENGTH)
+    : null;
+  if (legalName && isOperatorName(legalName)) {
+    legalName = null;
+    operator = true;
+  }
+  if (!legalName) missing.push("legalName");
+
+  let salonName = cleanText(data.salonName);
+  if (salonName && isOperatorName(salonName)) {
+    salonName = null;
+    operator = true;
+  }
+  if (!salonName) missing.push("salonName");
+
+  const email = cleanEmail(data.email);
+  if (email.operator) operator = true;
+  if (!email.email) missing.push("email");
+
+  if (operator) missing.push("operator");
+  return { legalName, salonName, email: email.email, missing };
+}
+
+/**
+ * Sprawdza dane salonu wymagane do publikacji informacji (bez daty akceptacji,
+ * którą nadaje dopiero akceptacja). Dane MyHelpera w polu oznaczają brak tego
+ * pola i dodatkowo kod "operator". Ta sama reguła, z której korzysta
+ * buildSalonNotice, więc odpowiedź 409 i lista braków w panelu się nie rozjadą.
+ */
+export function checkSalonNoticeData(
+  data: Pick<SalonNoticeData, "legalName" | "salonName" | "email">,
+): SalonNoticeCheck {
+  const { missing } = checkData(data);
+  return { ok: missing.length === 0, missing };
 }
 
 function formatVersionDate(date: unknown): string | null {
@@ -195,12 +320,11 @@ export function buildSalonNotice(
   const template = getSalonNoticeTemplate(templateId);
   if (!template) return null;
 
-  const legalName = cleanText(data.legalName);
-  const salonName = cleanText(data.salonName);
-  const email = cleanEmail(data.email);
+  const checked = checkData(data);
+  const { legalName, salonName, email } = checked;
   const versionDate = formatVersionDate(data.acceptedAt);
-  if (!legalName || !salonName || !email || !versionDate) return null;
-  if (isOperatorName(legalName)) return null;
+  if (checked.missing.length > 0 || !legalName || !salonName || !email) return null;
+  if (!versionDate) return null;
 
   const optional: Record<SalonNoticeOptionalField, string | null> = {
     address: cleanText(data.address),
@@ -208,13 +332,13 @@ export function buildSalonNotice(
     phone: cleanText(data.phone),
   };
   const values: Record<string, string> = {
+    ...template.constants,
     SPRZEDAWCA: legalName,
     NAZWA_SALONU: salonName,
     EMAIL: email,
     ADRES: optional.address ?? "",
     NIP: optional.nip ?? "",
     TELEFON: optional.phone ?? "",
-    IOD: IOD_DEFAULT,
     DATA_WERSJI_KLAUZULI: versionDate,
     ID_WZORU: template.id,
   };

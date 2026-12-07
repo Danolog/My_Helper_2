@@ -5,10 +5,13 @@
  * salon serwuje wersję, którą zaakceptował, a tekst jest dowodem, co klient
  * widział. Zmiana treści = nowy plik (v2) i nowy wpis w rejestrze.
  *
- * Źródło: docs/business/spolecznosc-dokumenty/07-wzor-klauzuli-informacyjnej-salonu.md
- * z poprawkami CRCO (zdanie zakresu, wzór w linii wersji, stopka).
+ * Źródło: dokument 7 „Wzór klauzuli informacyjnej salonu” z pakietu dokumentów
+ * dla społeczności (poza repozytorium), z poprawkami CRCO (zdanie zakresu, wzór
+ * w linii wersji, stopka).
  *
- * Zmienne w nawiasach klamrowych podstawia buildSalonNotice jako czysty tekst.
+ * Zmienne w nawiasach klamrowych podstawia buildSalonNotice jako czysty tekst:
+ * dane salonu z SalonNoticeData, a stałe teksty wersji z `constants` (część
+ * treści v1, pilnowana tym samym testem niezmienności).
  * Fragment z `field` znika, gdy salon nie podał tej danej; fragment z
  * `module` znika, gdy moduł jest wyłączony.
  */
@@ -19,6 +22,9 @@ export const SALON_NOTICE_V1_ID = "klauzula-salonu.v1";
 export const SALON_NOTICE_V1: SalonNoticeTemplate = {
   id: SALON_NOTICE_V1_ID,
   title: "Jak {NAZWA_SALONU} przetwarza Twoje dane",
+  constants: {
+    IOD: "Salon nie wyznaczył inspektora ochrony danych.",
+  },
   intro: [
     ["Ta informacja dotyczy danych, które salon przetwarza w systemie rezerwacji MyHelper."],
     ["Wersja: {DATA_WERSJI_KLAUZULI} (wzór {ID_WZORU})"],
