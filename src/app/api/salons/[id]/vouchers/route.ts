@@ -115,6 +115,7 @@ function issueErrorResponse(salonId: string, error: IssueVoucherError) {
         { success: false, error: RATE_LIMIT_MESSAGE },
         { status: 429, headers: { "Retry-After": String(ORDER_LIMIT_RETRY_AFTER_S) } }
       );
+    case "online_sale_closed":
     case "module_disabled":
     case "seller_data_missing":
     case "payment_not_configured":

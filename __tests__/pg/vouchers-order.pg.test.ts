@@ -11,6 +11,7 @@
  *    sprzedawcy (z klauzulą informacyjną https), brak numeru BLIK bonów albo daty potwierdzenia → odmowa bez zapisu; komplet →
  *    bon z danymi sprzedaży; personel salonu warunków sprzedaży online nie potrzebuje;
  * 5. limity zamówień: 3 na adres e-mail (bez względu na wielkość liter), 20 na salon w 24 h;
+ *    anulowanie zamówienia nie zwalnia limitu (liczą się bony z okna bez względu na stan);
  * 6. oferta publiczna (`voucherSaleOffer`) i lista panelu (`listVouchers`) z izolacją salonów.
  *
  * Mocki: logger. Baza, RLS, wyzwalacze i rola aplikacji — prawdziwe.
@@ -44,6 +45,11 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+}));
+vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/vouchers/sale-texts")>()),
+  // Blokada sprzedaży online do części B otwarta: test sprawdza warunki i limity za nią.
+  VOUCHER_ONLINE_SALE_OPEN: true,
 }));
 
 const RUN = randomUUID().slice(0, 8);
@@ -87,7 +93,11 @@ async function sqlState(p: PromiseLike<unknown>): Promise<string | null> {
   }
 }
 
-async function issued(salonId = ids.salonA, definitionId = ids.defA, buyerEmail = ORDER.buyerEmail) {
+/**
+ * Zamówienie kupującej. Domyślnie z nowym adresem e-mail: limit adresu liczy każdy bon z 24 h, także
+ * opłacony i anulowany, więc wspólny adres wyczerpałby go w kolejnych przypadkach testu.
+ */
+async function issued(salonId = ids.salonA, definitionId = ids.defA, buyerEmail = `kupujaca-${randomUUID().slice(0, 8)}@example.invalid`) {
   const r = await issueVoucher(salonId, { definitionId, ...ORDER, buyerEmail, actor: BUYER });
   if (!r.ok) throw new Error(`issueVoucher: ${r.error}`);
   return r;
@@ -305,22 +315,41 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     expect(await count(ids.salonD)).toBe(2);
   });
 
-  it("5. limity zamówień: 3 na adres e-mail, 20 na salon w 24 h", async () => {
+  it("5. limity zamówień: 3 na adres e-mail, 20 na salon w 24 h; anulowanie nie zwalnia limitu", async () => {
+    const countE = async () => (await h!.db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonE))).length;
     const email = "Limit@Example.invalid";
-    for (let i = 0; i < 3; i++) await issued(ids.salonE, ids.defE, i === 1 ? email.toLowerCase() : email);
+    const byEmail: string[] = [];
+    for (let i = 0; i < 3; i++) byEmail.push((await issued(ids.salonE, ids.defE, i === 1 ? email.toLowerCase() : email)).voucherId);
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: email.toUpperCase(), actor: BUYER })).toEqual({
       ok: false,
       error: "rate_limited",
     });
+    // Anulowanie zamówienia nie zwalnia miejsca w limicie adresu; odmowa bez zapisu.
+    expect(await cancelVoucher(ids.salonE, byEmail[0]!, { kind: "staff", userId: OWNER_E })).toMatchObject({ ok: true });
+    const beforeRetry = await countE();
+    expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: email, actor: BUYER })).toEqual({
+      ok: false,
+      error: "rate_limited",
+    });
+    expect(await countE()).toBe(beforeRetry);
     // Personel salonu limitów nie ma.
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: email, actor: { kind: "staff", userId: OWNER_E } })).toMatchObject({ ok: true });
-    // Dobijamy salon do limitu innymi adresami (personel liczony jak każde oczekujące zamówienie).
-    const pendingNow = (await h!.db.select({ id: vouchers.id }).from(vouchers).where(eq(vouchers.salonId, ids.salonE))).length;
-    for (let i = pendingNow; i < VOUCHER_ORDER_SALON_DAILY_LIMIT; i++) await issued(ids.salonE, ids.defE, `inna-${i}@example.invalid`);
+    // Dobijamy salon do limitu innymi adresami (liczy się każdy bon z okna: anulowany i wydany
+    // przez personel także).
+    const inWindow = await countE();
+    let last = "";
+    for (let i = inWindow; i < VOUCHER_ORDER_SALON_DAILY_LIMIT; i++) last = (await issued(ids.salonE, ids.defE, `inna-${i}@example.invalid`)).voucherId;
     expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: "nowa@example.invalid", actor: BUYER })).toEqual({
       ok: false,
       error: "rate_limited",
     });
+    // Zamówienie, anulowanie, ponowne zamówienie: limit salonu nadal wyczerpany, bez zapisu.
+    expect(await cancelVoucher(ids.salonE, last, { kind: "staff", userId: OWNER_E })).toMatchObject({ ok: true });
+    expect(await issueVoucher(ids.salonE, { definitionId: ids.defE, ...ORDER, buyerEmail: "kolejna@example.invalid", actor: BUYER })).toEqual({
+      ok: false,
+      error: "rate_limited",
+    });
+    expect(await countE()).toBe(VOUCHER_ORDER_SALON_DAILY_LIMIT);
     // Inny salon bez zmian.
     expect((await issued(ids.salonB, ids.defB, "nowa@example.invalid")).ok).toBe(true);
   });

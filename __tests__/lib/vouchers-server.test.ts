@@ -4,6 +4,7 @@
  * transakcji (kolejność zapytań, zdarzenie w tej samej transakcji, odmowy biznesowe).
  * Prawdziwą bazę, wyzwalacze i RLS sprawdza `__tests__/pg/vouchers-guarantees.pg.test.ts` (CI).
  */
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -12,9 +13,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * i argumenty `values`/`set`.
  */
 const h = vi.hoisted(() => {
-  const state = { results: [] as unknown[], calls: [] as Array<{ op: string; values?: unknown; set?: unknown }> };
+  const state = {
+    results: [] as unknown[],
+    calls: [] as Array<{ op: string; values?: unknown; set?: unknown; where?: unknown }>,
+    /** Blokada sprzedaży online (`VOUCHER_ONLINE_SALE_OPEN`); w testach otwarta, chyba że test ją zamknie. */
+    saleOpen: true,
+  };
   function chain(op: string) {
-    const call: { op: string; values?: unknown; set?: unknown } = { op };
+    const call: { op: string; values?: unknown; set?: unknown; where?: unknown } = { op };
     state.calls.push(call);
     const proxy: unknown = new Proxy(
       {},
@@ -28,6 +34,7 @@ const h = vi.hoisted(() => {
           return (arg: unknown) => {
             if (prop === "values") call.values = arg;
             if (prop === "set") call.set = arg;
+            if (prop === "where") call.where = arg;
             return proxy;
           };
         },
@@ -49,7 +56,12 @@ vi.mock("@/lib/server/repository", () => ({
   forSalon: () => ({ raw: (fn: (tx: unknown) => Promise<unknown>) => fn(h.tx) }),
 }));
 vi.mock("@/lib/server/voucher-definitions", () => ({ isActiveSalonService: h.isActiveSalonService }));
-
+vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/vouchers/sale-texts")>()),
+  get VOUCHER_ONLINE_SALE_OPEN() {
+    return h.state.saleOpen;
+  },
+}));
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import {
   correctVoucherVatKind,
@@ -66,6 +78,7 @@ import {
   VOUCHER_ORDER_SALON_DAILY_LIMIT,
 } from "@/lib/server/vouchers";
 import { hashVoucherCode } from "@/lib/vouchers/code";
+import type { SQL } from "drizzle-orm";
 
 const SALON = "00000000-0000-4000-8000-00000000000a";
 const VOUCHER = "00000000-0000-4000-8000-0000000000b1";
@@ -106,6 +119,7 @@ const eventValues = () => h.state.calls.filter((c) => c.op === "insert").map((c)
 beforeEach(() => {
   h.state.results = [];
   h.state.calls = [];
+  h.state.saleOpen = true;
   h.isActiveSalonService.mockReset();
 });
 
@@ -347,6 +361,29 @@ describe("issueVoucher z kupującą (atrapa transakcji)", () => {
     h.state.results = [[saleReadySalon()], ...limits([], full(VOUCHER_ORDER_BUYER_DAILY_LIMIT))];
     expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" })).toEqual({ ok: false, error: "rate_limited" });
     expect(ops().filter((o) => o === "insert")).toEqual([]);
+  });
+
+  it("sprzedaż online zamknięta (VOUCHER_ONLINE_SALE_OPEN) → online_sale_closed bez odczytu i zapisu", async () => {
+    h.state.saleOpen = false;
+    expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "def-1" })).toEqual({ ok: false, error: "online_sale_closed" });
+    expect(ops()).toEqual([]);
+    // Personel salonu blokady sprzedaży online nie dotyczy.
+    h.state.results = [[amountDef], [], [{ id: VOUCHER }], undefined];
+    expect((await issueVoucher(SALON, { ...ORDER, definitionId: "def-1" })).ok).toBe(true);
+  });
+
+  it("limity liczą bony z 24 h bez względu na stan (anulowanie nie zwalnia limitu)", async () => {
+    h.state.results = [[saleReadySalon()], ...limits(), []];
+    await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "x" });
+    const dialect = new PgDialect();
+    const limitQueries = h.state.calls.filter((c) => c.op === "select").slice(1, 3);
+    expect(limitQueries).toHaveLength(2);
+    for (const q of limitQueries) {
+      const text = dialect.sqlToQuery(q.where as SQL).sql;
+      expect(text).toContain('"ordered_at"');
+      expect(text).toContain("interval '24 hours'");
+      expect(text).not.toContain('"status"');
+    }
   });
 
   it("jedno zamówienie poniżej limitu → przechodzi dalej do definicji", async () => {

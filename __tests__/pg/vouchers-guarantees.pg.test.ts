@@ -65,6 +65,11 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
+vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/vouchers/sale-texts")>()),
+  // Blokada sprzedaży online do części B otwarta: test sprawdza warunki i limity za nią.
+  VOUCHER_ONLINE_SALE_OPEN: true,
+}));
 
 const RUN = randomUUID().slice(0, 8);
 const OWNER_A = `it-bony1b-${RUN}-a`;

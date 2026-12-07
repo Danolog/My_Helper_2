@@ -7,6 +7,17 @@
  */
 import type { VoucherVatKind } from "./constants";
 
+/**
+ * Blokada sprzedaży bonów online do scalenia części B (PDF z kodem po wpłacie, wygasanie
+ * nieopłaconych zamówień po 72 h, krok runbooka). Bez B kod z oznaczenia wpłaty przepada
+ * (MHV10 nie pozwala potem zmienić skrótu), więc kupująca zapłaciłaby za bon, którego salon nie
+ * ma jak wysłać. Niezależna od `BLIK_PRIVACY_POLICY_HREF`: tę stałą otworzy publikacja polityki
+ * prywatności dla zadatków, a moduł bonów włącza sama właścicielka w panelu. Sprawdza ją
+ * `voucherSaleState` przy każdym żądaniu. Na `true` zmienia ją dopiero PR części B (recenzja
+ * Leo, PR #740, wymagana zmiana 2).
+ */
+export const VOUCHER_ONLINE_SALE_OPEN: boolean = false;
+
 /** Zdanie o stronie umowy na formularzu zamówienia (ocena prawna 3.2, „Kto jest stroną sprzedaży” pkt 2). */
 export function voucherSellerSentence(salonName: string): string {
   return `Bon sprzedaje ${salonName}. MyHelper dostarcza salonowi system rezerwacji i nie jest stroną umowy.`;

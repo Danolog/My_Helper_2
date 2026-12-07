@@ -35,7 +35,7 @@ import type {
   VoucherVatRate,
 } from "@/lib/vouchers/constants";
 import { voucherPrice } from "@/lib/vouchers/money";
-import { readVoucherBlik, usableVoucherBlikPhone } from "@/lib/vouchers/sale-texts";
+import { readVoucherBlik, usableVoucherBlikPhone, VOUCHER_ONLINE_SALE_OPEN } from "@/lib/vouchers/sale-texts";
 import { missingVoucherSellerFields } from "@/lib/vouchers/seller-data";
 import { voucherVatKind } from "@/lib/vouchers/vat-kind";
 
@@ -127,6 +127,7 @@ async function activeServiceVatRates(tx: DbTx, salonId: string): Promise<Array<V
 export type VoucherSaleRefusal =
   | "demo_salon"
   | "salon_not_found"
+  | "online_sale_closed"
   | "module_disabled"
   | "seller_data_missing"
   | "payment_not_configured";
@@ -148,12 +149,14 @@ export type VoucherSaleState =
 
 /**
  * Czy salon sprzedaje teraz bony online, sprawdzane przy KAŻDYM żądaniu (Ryan, warunek 1b pkt 6):
- * salon demonstracyjny nigdy; moduł „Bony podarunkowe” włączony; komplet danych sprzedawcy
+ * salon demonstracyjny nigdy; nikt, dopóki `VOUCHER_ONLINE_SALE_OPEN` jest zamknięta (do scalenia
+ * części B); moduł „Bony podarunkowe” włączony; komplet danych sprzedawcy
  * (`missingVoucherSellerFields` — właścicielka mogła usunąć NIP albo adres po włączeniu modułu);
  * numer BLIK bonów z potwierdzeniem właściciela. W transakcji wołającego (forSalon, filtr po id).
  */
 export async function voucherSaleState(tx: DbTx, salonId: string): Promise<VoucherSaleState> {
   if (isDemoSalon(salonId)) return { ok: false, reason: "demo_salon" };
+  if (!VOUCHER_ONLINE_SALE_OPEN) return { ok: false, reason: "online_sale_closed" };
   const [salon] = await tx
     .select({
       name: salons.name,
@@ -191,9 +194,13 @@ export async function voucherSaleState(tx: DbTx, salonId: string): Promise<Vouch
 
 /**
  * Limity zamówień publicznych (ochrona przed zalaniem salonu fałszywymi zamówieniami, wzór:
- * rezerwacja z zadatkiem BLIK): w 24 h kroczących najwyżej 20 nieopłaconych zamówień na salon
- * i 3 na jeden adres e-mail kupującej (bez względu na wielkość liter). Liczone zegarem bazy pod
- * blokadą doradczą salonu, w transakcji zapisu. Personel wydający bon w salonie limitów nie ma.
+ * rezerwacja z zadatkiem BLIK): w 24 h kroczących najwyżej 20 zamówień na salon i 3 na jeden
+ * adres e-mail kupującej (bez względu na wielkość liter). Liczone są wszystkie bony zamówione
+ * w oknie, bez względu na stan: gdyby liczyły się tylko oczekujące, właścicielka mogłaby anulować
+ * zamówienie i złożyć następne, wysyłając z naszej domeny e-maile bez końca (recenzja Leo, PR #740).
+ * Personel nie ma dziś trasy wydawania bonów, więc okno nie odróżnia zamówień kupujących; gdy taka
+ * trasa powstanie, limit ma liczyć zdarzenia `issued` z aktorem kupującym. Liczone zegarem bazy
+ * pod blokadą doradczą salonu, w transakcji zapisu. Personel wydający bon limitów nie ma.
  */
 export const VOUCHER_ORDER_SALON_DAILY_LIMIT = 20;
 export const VOUCHER_ORDER_BUYER_DAILY_LIMIT = 3;
@@ -205,9 +212,9 @@ async function voucherOrderLimitReached(tx: DbTx, salonId: string, buyerEmail: s
   await tx.execute(
     sql`select pg_advisory_xact_lock(${sql.raw(String(VOUCHER_ORDER_LOCK_NAMESPACE))}, hashtext(${salonId}))`
   );
+  // Bez filtra stanu: anulowanie zamówienia nie zwalnia miejsca w limicie.
   const recent = and(
     eq(vouchers.salonId, salonId),
-    eq(vouchers.status, "pending_payment"),
     gte(vouchers.orderedAt, sql`now() - interval '24 hours'`)
   );
   const salonRows = await tx.select({ id: vouchers.id }).from(vouchers).where(recent).limit(VOUCHER_ORDER_SALON_DAILY_LIMIT);

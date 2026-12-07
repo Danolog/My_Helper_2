@@ -101,6 +101,7 @@ describe("GET /api/salons/[id]/vouchers", () => {
 
   it.each([
     ["demo_salon", "DEMO_SALON"],
+    ["online_sale_closed", "VOUCHER_SALE_UNAVAILABLE"],
     ["module_disabled", "VOUCHER_SALE_UNAVAILABLE"],
     ["seller_data_missing", "VOUCHER_SALE_UNAVAILABLE"],
     ["payment_not_configured", "VOUCHER_SALE_UNAVAILABLE"],
@@ -242,7 +243,7 @@ describe("POST /api/salons/[id]/vouchers", () => {
     expect(h.issueVoucher).not.toHaveBeenCalled();
   });
 
-  it.each(["module_disabled", "seller_data_missing", "payment_not_configured"])(
+  it.each(["online_sale_closed", "module_disabled", "seller_data_missing", "payment_not_configured"])(
     "409 VOUCHER_SALE_UNAVAILABLE: odmowa w transakcji (%s), bez e-maila",
     async (error) => {
       h.issueVoucher.mockResolvedValue({ ok: false, error });
