@@ -102,7 +102,11 @@ beforeEach(() => {
   h.markVoucherPayment.mockResolvedValue({ ok: true, paymentMarkedAt: MARKED_AT, validUntil: VALID_UNTIL, code: CODE });
   h.cancelVoucher.mockResolvedValue({ ok: true, previousStatus: "pending_payment" });
   h.reissueVoucherCode.mockResolvedValue({ ok: true, code: CODE });
-  h.deliverVoucherPdf.mockResolvedValue({ sent: true });
+  // Jak prawdziwa dostawa po przejściu odczytu i limitu: wydaje kod przez obtainCode, potem wysyła.
+  h.deliverVoucherPdf.mockImplementation(async (_salonId: string, _voucherId: string, obtainCode: () => Promise<{ ok: boolean; error?: string }>) => {
+    const issued = await obtainCode();
+    return issued.ok ? { sent: true } : { sent: false, reason: issued.error };
+  });
   h.extendVoucherValidity.mockResolvedValue({ ok: true, previousValidUntil: VALID_UNTIL, validUntil: new Date("2028-06-01T00:00:00Z"), status: "active" });
 });
 
@@ -159,7 +163,10 @@ describe("POST /api/vouchers/[id]", () => {
       emailSent: true,
     });
     expect(h.markVoucherPayment).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "owner-a" });
-    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, CODE, { kind: "staff", userId: "owner-a" });
+    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, expect.any(Function), { kind: "staff", userId: "owner-a" });
+    // Przy wpłacie kod już jest (z markVoucherPayment); obtainCode go tylko podaje, bez nowego kodu.
+    expect(await h.deliverVoucherPdf.mock.calls[0]![2]()).toEqual({ ok: true, code: CODE });
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
     expect(JSON.stringify(body) + logged()).not.toContain(CODE);
   });
 
@@ -178,11 +185,11 @@ describe("POST /api/vouchers/[id]", () => {
     const body = await res.json();
     expect(body.data).toEqual({ emailSent: true });
     expect(h.reissueVoucherCode).toHaveBeenCalledWith(SALON_A, VOUCHER, { kind: "staff", userId: "owner-a" });
-    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, CODE, { kind: "staff", userId: "owner-a" });
+    expect(h.deliverVoucherPdf).toHaveBeenCalledWith(SALON_A, VOUCHER, expect.any(Function), { kind: "staff", userId: "owner-a" });
     expect(JSON.stringify(body) + logged()).not.toContain(CODE);
   });
 
-  it("resend: 409 bon nieaktywny, 404 bon innego salonu; bez wysyłki", async () => {
+  it("resend: 409 bon nieaktywny, 404 bon innego salonu (przy wydaniu kodu)", async () => {
     m.asOwnerOf(SALON_A);
     h.reissueVoucherCode.mockResolvedValue({ ok: false, error: "invalid_state" });
     const res = await action({ action: "resend" });
@@ -191,7 +198,41 @@ describe("POST /api/vouchers/[id]", () => {
     m.asOwnerOf(SALON_A);
     h.reissueVoucherCode.mockResolvedValue({ ok: false, error: "not_found" });
     expect((await action({ action: "resend" })).status).toBe(404);
-    expect(h.deliverVoucherPdf).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["invalid_state", 409],
+    ["not_found", 404],
+  ] as const)("resend: odczyt bonu %s → %i bez nowego kodu", async (reason, status) => {
+    m.asOwnerOf(SALON_A);
+    h.deliverVoucherPdf.mockResolvedValue({ sent: false, reason });
+    expect((await action({ action: "resend" })).status).toBe(status);
+    expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+  });
+
+  it.each(["recipient_limit", "seller_data_missing"] as const)(
+    "resend: %s przed wydaniem kodu → 200 emailSent false, stary kod działa (bez reissueVoucherCode)",
+    async (reason) => {
+      m.asOwnerOf(SALON_A);
+      h.deliverVoucherPdf.mockResolvedValue({ sent: false, reason });
+      const res = await action({ action: "resend" });
+      expect(res.status).toBe(200);
+      expect((await res.json()).data).toEqual({ emailSent: false });
+      expect(h.reissueVoucherCode).not.toHaveBeenCalled();
+      expect(logged()).not.toContain("Voucher code reissued");
+    }
+  );
+
+  it("resend: awaria dostawcy po wydaniu kodu → 200 emailSent false (nowy kod już jest)", async () => {
+    m.asOwnerOf(SALON_A);
+    h.deliverVoucherPdf.mockImplementation(async (_s: string, _v: string, obtainCode: () => Promise<unknown>) => {
+      await obtainCode();
+      return { sent: false, reason: "send_failed" };
+    });
+    const res = await action({ action: "resend" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({ emailSent: false });
+    expect(h.reissueVoucherCode).toHaveBeenCalledTimes(1);
   });
 
   it.each([

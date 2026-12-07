@@ -20,7 +20,9 @@ import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
  * POST /api/vouchers/[id] — działanie salonu na sprzedanym bonie (PR bony 1b-ii). Wszystkie tylko
  * właściciel (`VOUCHER_PANEL_ROLES`: wpłata za bon przychodzi na telefon właścicielki):
  * - `mark_paid` — „Wpłata otrzymana”: bon aktywny, ważność od dziś, nowy kod i e-mail z PDF bonu;
- * - `resend` — ponowna wysyłka PDF: nowy kod (stary przestaje działać) i e-mail z PDF;
+ * - `resend` — ponowna wysyłka PDF: nowy kod (stary przestaje działać) i e-mail z PDF; nowy kod
+ *   powstaje dopiero, gdy dane sprzedawcy są kompletne i limit wysyłek pozwala (`deliverVoucherPdf`),
+ *   inaczej stary kod działa dalej, a odpowiedź to `emailSent: false`;
  * - `cancel` — anulowanie (zamówienie bez wpłaty albo odstąpienie; pieniądze zwraca salon poza
  *   MyHelper), tylko gdy bon jest nadal w stanie `expectedStatus` widzianym na liście;
  * - `extend` — przedłużenie ważności (tylko na później).
@@ -92,7 +94,8 @@ export async function POST(request: Request, { params }: RouteContext) {
       const result = await markVoucherPayment(salonId, id, actor);
       if (!result.ok) return changeErrorResponse(result.error, "mark_paid");
       logger.info("[Vouchers API] Payment marked", { salonId, voucherId: id, userId, role });
-      const delivery = await deliverVoucherPdf(salonId, id, result.code, actor);
+      const code = result.code;
+      const delivery = await deliverVoucherPdf(salonId, id, async () => ({ ok: true, code }), actor);
       return NextResponse.json({
         success: true,
         data: {
@@ -105,10 +108,21 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     if (input.action === "resend") {
-      const result = await reissueVoucherCode(salonId, id, actor);
-      if (!result.ok) return changeErrorResponse(result.error, "resend");
-      logger.info("[Vouchers API] Voucher code reissued", { salonId, voucherId: id, userId });
-      const delivery = await deliverVoucherPdf(salonId, id, result.code, actor);
+      const routeSalonId = salonId;
+      const delivery = await deliverVoucherPdf(
+        salonId,
+        id,
+        async () => {
+          const result = await reissueVoucherCode(routeSalonId, id, actor);
+          if (result.ok) logger.info("[Vouchers API] Voucher code reissued", { salonId: routeSalonId, voucherId: id, userId });
+          return result;
+        },
+        actor
+      );
+      // Bon nieznany albo nieaktywny (z odczytu albo z wydania kodu): bez nowego kodu, 404/409 jak dotąd.
+      if (!delivery.sent && (delivery.reason === "not_found" || delivery.reason === "invalid_state")) {
+        return changeErrorResponse(delivery.reason, "resend");
+      }
       return NextResponse.json({ success: true, data: { emailSent: delivery.sent } });
     }
 

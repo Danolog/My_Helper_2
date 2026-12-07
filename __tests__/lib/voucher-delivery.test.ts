@@ -76,6 +76,9 @@ const DELIVERY = {
   seller: SELLER,
 };
 
+/** Wydanie kodu jak przy ponownej wysyłce; test sprawdza, kiedy dostawa je woła. */
+const obtainCode = vi.fn();
+
 const texts = (lines: { text: string }[]) => lines.map((l) => l.text);
 const logged = () => JSON.stringify([h.logger.info.mock.calls, h.logger.warn.mock.calls, h.logger.error.mock.calls]);
 
@@ -87,6 +90,7 @@ beforeEach(() => {
   h.recordVoucherCodeSent.mockResolvedValue(undefined);
   h.allowEmailToRecipient.mockResolvedValue(true);
   h.sendEmail.mockResolvedValue({ success: true });
+  obtainCode.mockResolvedValue({ ok: true, code: CODE });
 });
 
 describe("voucherPdfLines (treść bonu)", () => {
@@ -184,7 +188,7 @@ describe("voucherBookingUrl", () => {
 
 describe("deliverVoucherPdf", () => {
   it("wysyłka: PDF w załączniku do kupującej, zdarzenie code_sent; kod i adres nie w logach", async () => {
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: true });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: true });
     expect(h.allowEmailToRecipient).toHaveBeenCalledWith(BUYER);
     const msg = h.sendEmail.mock.calls[0]![0];
     expect(msg).toMatchObject({ to: BUYER, salonId: SALON, subject: "Bon podarunkowy z Salon Ala" });
@@ -198,34 +202,93 @@ describe("deliverVoucherPdf", () => {
     expect(logged()).not.toContain(BUYER);
   });
 
+  it("kolejność: odczyt i limit przed wydaniem kodu, kod przed wysyłką", async () => {
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: true });
+    const order = (fn: { mock: { invocationCallOrder: number[] } }) => fn.mock.invocationCallOrder[0]!;
+    expect(order(h.readVoucherForDelivery)).toBeLessThan(order(h.allowEmailToRecipient));
+    expect(order(h.allowEmailToRecipient)).toBeLessThan(order(obtainCode));
+    expect(order(obtainCode)).toBeLessThan(order(h.sendEmail));
+  });
+
+  it("recipient_limit i seller_data_missing: bez wydania kodu (stary kod działa dalej)", async () => {
+    h.allowEmailToRecipient.mockResolvedValue(false);
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: "recipient_limit" });
+    h.allowEmailToRecipient.mockResolvedValue(true);
+    h.readVoucherForDelivery.mockResolvedValue({ ok: false, error: "seller_data_missing" });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: "seller_data_missing" });
+    expect(obtainCode).not.toHaveBeenCalled();
+    expect(h.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it.each(["not_found", "invalid_state"] as const)("wydanie kodu %s (zmiana w międzyczasie) → bez wysyłki", async (error) => {
+    obtainCode.mockResolvedValue({ ok: false, error });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: error });
+    expect(h.sendEmail).not.toHaveBeenCalled();
+    expect(h.recordVoucherCodeSent).not.toHaveBeenCalled();
+  });
+
   it("limit wysyłek na adres albo błąd limitu → recipient_limit, bez wysyłki i zdarzenia", async () => {
     h.allowEmailToRecipient.mockResolvedValue(false);
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: false, reason: "recipient_limit" });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: "recipient_limit" });
     h.allowEmailToRecipient.mockRejectedValue(new Error("redis down"));
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: false, reason: "recipient_limit" });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: "recipient_limit" });
     expect(h.sendEmail).not.toHaveBeenCalled();
     expect(h.recordVoucherCodeSent).not.toHaveBeenCalled();
   });
 
   it.each(["not_found", "invalid_state", "seller_data_missing"] as const)("odczyt %s → bez wysyłki", async (error) => {
     h.readVoucherForDelivery.mockResolvedValue({ ok: false, error });
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: false, reason: error });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: error });
     expect(h.allowEmailToRecipient).not.toHaveBeenCalled();
     expect(h.sendEmail).not.toHaveBeenCalled();
   });
 
   it("dostawca odrzucił → send_failed bez zdarzenia; wyjątek → error bez rzucania", async () => {
     h.sendEmail.mockResolvedValue({ success: false, error: "x" });
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: false, reason: "send_failed" });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: "send_failed" });
     expect(h.recordVoucherCodeSent).not.toHaveBeenCalled();
     h.readVoucherForDelivery.mockRejectedValue(new Error(`boom ${CODE}`));
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: false, reason: "error" });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: false, reason: "error" });
     expect(JSON.stringify(h.logger.warn.mock.calls)).toContain(VOUCHER);
   });
 
   it("e-mail wyszedł, zapis zdarzenia padł → nadal sent: true, błąd w logu", async () => {
     h.recordVoucherCodeSent.mockRejectedValue(new Error("db"));
-    expect(await deliverVoucherPdf(SALON, VOUCHER, CODE, STAFF)).toEqual({ sent: true });
+    expect(await deliverVoucherPdf(SALON, VOUCHER, obtainCode, STAFF)).toEqual({ sent: true });
     expect(h.logger.error).toHaveBeenCalled();
+  });
+});
+
+/**
+ * Imię obdarowanej i dedykacja to dowolny tekst z formularza (Zod ogranicza tylko długość). Wyjątek
+ * w renderze = bon zapłacony, którego nigdy nie da się wysłać (recenzja Leo, PR #742), więc PDF ma
+ * powstać także z emoji, znakami spoza BMP i Latin-1, znakami sterującymi i bardzo długimi wyrazami.
+ */
+describe("renderVoucherPdf: nietypowe znaki z formularza", () => {
+  const LONG_WORD = "Najserdeczniejszegożyczenia".repeat(12);
+  const ODD_TEXT = {
+    recipientName: `Оля 🎉 ${"Ż".repeat(60)}`.slice(0, 60),
+    dedication: `Wszystkiego 🎂🌸 najlepszego! 𝒜𝓁𝒶 中文 Привет\nnowa linia\tTab ${LONG_WORD}`.slice(0, 300),
+  };
+  const isPdf = (pdf: Uint8Array) => Buffer.from(pdf.subarray(0, 5)).toString("latin1") === "%PDF-";
+
+  it("z czcionką Noto Sans: nie rzuca i zwraca PDF", () => {
+    expect(isPdf(renderVoucherPdf({ ...PDF_INPUT, ...ODD_TEXT }))).toBe(true);
+    expect(isPdf(renderVoucherPdf({ ...PDF_INPUT, recipientName: LONG_WORD.slice(0, 60), dedication: LONG_WORD.slice(0, 300) }))).toBe(true);
+  });
+
+  it("bez plików czcionki (awaryjna Helvetica): nie rzuca i zwraca PDF", async () => {
+    // Świeży moduł (pusta pamięć czcionek) i katalog roboczy bez public/fonts.
+    vi.resetModules();
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue("/nonexistent-voucher-fonts");
+    try {
+      const fallback = await import("@/lib/vouchers/voucher-pdf");
+      const pdf = fallback.renderVoucherPdf({ ...PDF_INPUT, ...ODD_TEXT });
+      expect(isPdf(pdf)).toBe(true);
+      expect(Buffer.from(pdf).toString("latin1")).not.toContain("NotoSans");
+    } finally {
+      cwd.mockRestore();
+      vi.resetModules();
+    }
   });
 });
