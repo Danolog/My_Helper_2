@@ -9,7 +9,6 @@ import {
   auditVisitPhoto,
   deleteVisitPhoto,
   findVisitPhoto,
-  VisitPhotoError,
 } from "@/lib/visit-photos/repository";
 
 /**
@@ -98,12 +97,6 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
     if (!deleted) return NOT_FOUND();
     return NextResponse.json({ success: true, data: { id } });
   } catch (error) {
-    if (error instanceof VisitPhotoError && error.code === "HAS_GALLERY_COPY") {
-      return NextResponse.json(
-        { success: false, code: error.code, error: "Zdjęcie jest w galerii — najpierw wycofaj publikację" },
-        { status: 409 }
-      );
-    }
     logger.error("[VisitPhotos API] DELETE error", { ...toErrorIdentity(error) });
     return NextResponse.json({ success: false, error: "Nie udało się usunąć zdjęcia" }, { status: 500 });
   }

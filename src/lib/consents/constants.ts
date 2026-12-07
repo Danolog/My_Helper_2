@@ -9,14 +9,47 @@
  */
 
 /**
- * Cel zgody.
+ * Cele zgody widoczne w karcie klienta (sekcja „Zgody”, wycofanie przez
+ * personel, link wypisania).
  * - `okienka`: wiadomości o wolnych terminach w salonie (informacja handlowa,
  *   osobna uprzednia zgoda, kanał SMS albo e-mail);
  * - `publikacja_zdjecia`: pokazanie zdjęcia pracy z wizyty (wizerunek),
- *   bez kanału wysyłki.
+ *   bez kanału wysyłki. Cel sprzed zgód na pojedyncze zdjęcie (0025); nic go
+ *   nie zapisuje (personel nie może, `STAFF_GRANTABLE_CONSENT_PURPOSES`).
+ *
+ * Zgody na konkretne zdjęcie wizyty mają osobne cele
+ * (`PHOTO_CONSENT_PURPOSES`) i osobną ścieżkę (`src/lib/visit-photos/consents.ts`):
+ * ich wycofanie usuwa zdjęcie, więc nie idą przez ogólne wycofanie z karty.
  */
 export const CLIENT_CONSENT_PURPOSES = ["okienka", "publikacja_zdjecia"] as const;
 export type ClientConsentPurpose = (typeof CLIENT_CONSENT_PURPOSES)[number];
+
+/**
+ * Zgody na jedno, wskazane zdjęcie wizyty (autopilot A3, migracja 0038).
+ * Wiersz zgody wiąże id zdjęcia i skrót SHA-256 jego bajtów, więc nie
+ * obejmuje innego ani podmienionego zdjęcia.
+ * - `zdjecie_karta`: zachowanie zdjęcia w karcie w salonie (widzi je tylko personel),
+ * - `zdjecie_social`: pokazanie zdjęcia na profilach salonu w mediach społecznościowych,
+ * - `zdjecie_galeria`: pokazanie zdjęcia w publicznej galerii prac salonu w MyHelper.
+ */
+export const PHOTO_CONSENT_PURPOSES = ["zdjecie_karta", "zdjecie_social", "zdjecie_galeria"] as const;
+export type PhotoConsentPurpose = (typeof PHOTO_CONSENT_PURPOSES)[number];
+
+/** Czy cel dotyczy jednego zdjęcia wizyty. */
+export function isPhotoConsentPurpose(purpose: string): purpose is PhotoConsentPurpose {
+  return PHOTO_CONSENT_PURPOSES.some((photoPurpose) => photoPurpose === purpose);
+}
+
+/** Wszystkie cele w bazie (CHECK `client_consents_purpose_valid`). */
+export const ALL_CONSENT_PURPOSES = [...CLIENT_CONSENT_PURPOSES, ...PHOTO_CONSENT_PURPOSES] as const;
+
+/**
+ * Decyzja zapisana w wierszu. `odmowa` tylko dla zgód na zdjęcie: dowód, że
+ * klient nie zgodził się na dany zakres (zdjęcie bez żadnej zgody jest usuwane).
+ * Wiersz z odmową nigdy nie jest aktywną zgodą.
+ */
+export const CLIENT_CONSENT_DECISIONS = ["udzielona", "odmowa"] as const;
+export type ClientConsentDecision = (typeof CLIENT_CONSENT_DECISIONS)[number];
 
 /**
  * Cele, które personel może zapisać w karcie klienta na jego prośbę. Bez
@@ -43,18 +76,22 @@ export const CLIENT_CONSENT_PURPOSES_WITH_CHANNEL: readonly ClientConsentPurpose
  * Skąd pochodzi zgoda.
  * - `rezerwacja`: pole przy rezerwacji online,
  * - `twoja_wizyta`: strona „Twoja wizyta” (`/w/<token>`),
- * - `personel`: zapis przez personel na prośbę klienta (konto zapisującego wymagane).
+ * - `personel`: zapis przez personel na prośbę klienta (konto zapisującego wymagane);
+ *   dla zgód na zdjęcie personel zapisuje wyłącznie odmowę,
+ * - `link_zdjecia`: strona zdjęcia (`/zdjecie/<token>`) z jednorazowym linkiem
+ *   wysłanym klientowi; jedyna droga udzielenia zgody na zdjęcie.
  */
-export const CLIENT_CONSENT_SOURCES = ["rezerwacja", "twoja_wizyta", "personel"] as const;
+export const CLIENT_CONSENT_SOURCES = ["rezerwacja", "twoja_wizyta", "personel", "link_zdjecia"] as const;
 export type ClientConsentSource = (typeof CLIENT_CONSENT_SOURCES)[number];
 
 /**
  * Jak zgoda została wycofana.
  * - `link`: link wypisania z wiadomości (bez logowania),
  * - `personel`: personel w karcie klienta (konto wycofującego wymagane),
- * - `usuniecie_klienta`: usunięcie karty klienta (anonimizacja).
+ * - `usuniecie_klienta`: usunięcie karty klienta (anonimizacja),
+ * - `link_zdjecia`: klient na stronie zdjęcia (tylko zgody na zdjęcie).
  */
-export const CLIENT_CONSENT_WITHDRAWAL_SOURCES = ["link", "personel", "usuniecie_klienta"] as const;
+export const CLIENT_CONSENT_WITHDRAWAL_SOURCES = ["link", "personel", "usuniecie_klienta", "link_zdjecia"] as const;
 export type ClientConsentWithdrawalSource = (typeof CLIENT_CONSENT_WITHDRAWAL_SOURCES)[number];
 
 /**

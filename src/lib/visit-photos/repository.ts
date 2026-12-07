@@ -16,8 +16,11 @@
  * - salon demo nie przyjmuje zdjęć (seed demo usuwa wizyty i karty demo bez
  *   wiedzy o obiektach; klucze NO ACTION z 0036 zatrzymałyby go błędem);
  * - zdjęcie z wpisem galerii (`gallery_photos.visit_photo_id`) ma kopię
- *   publiczną, którą usuwa dopiero ścieżka zgód (A3) — repozytorium odmawia
- *   jego usunięcia, zamiast zostawić kopię publiczną bez wiersza;
+ *   publiczną (po zgodzie na galerię, wyzwalacz z migracji 0038). Każde
+ *   usunięcie zdjęcia (decyzja salonu, odmowa, wycofanie zgody, usunięcie
+ *   karty) usuwa w tej samej operacji kopię publiczną, obiekt prywatny
+ *   i wiersz; wpis galerii znika kaskadą razem z wierszem. Kopia nigdy nie
+ *   blokuje usunięcia (żądanie z art. 17 RODO, warunek Z2 recenzji #775);
  * - ślad w logu (`[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia,
  *   konto wykonujące i powód — bez danych klientki (imienia, karty, wizyty).
  *
@@ -25,13 +28,14 @@
  * zawsze (wyłączenie funkcji nie może zostawić wizerunku).
  */
 import { createHash } from "node:crypto";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import sharp from "sharp";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { appointments, clients, employees, galleryPhotos, services, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
+import { deleteFile } from "@/lib/storage";
 import {
   deletePrivate,
   newPrivateObjectName,
@@ -39,6 +43,7 @@ import {
   uploadPrivate,
   type PrivateImageType,
 } from "@/lib/storage-private";
+import { isOwnUploadUrl } from "@/lib/upload-url";
 
 export type VisitPhoto = typeof visitPhotos.$inferSelect;
 
@@ -47,8 +52,7 @@ export type VisitPhotoErrorCode =
   | "DEMO_SALON"
   | "INVALID_IMAGE"
   | "SUBJECT_REQUIRED"
-  | "FOREIGN_REFERENCE"
-  | "HAS_GALLERY_COPY";
+  | "FOREIGN_REFERENCE";
 
 /** Błąd biznesowy repozytorium; trasa mapuje kod na odpowiedź (bez szczegółów zdjęcia). */
 export class VisitPhotoError extends Error {
@@ -103,7 +107,14 @@ export async function stripImageMetadata(input: Buffer): Promise<StrippedImage> 
   return { data, contentType };
 }
 
-type AuditEvent = "visit_photo.created" | "visit_photo.read" | "visit_photo.deleted";
+type AuditEvent =
+  | "visit_photo.created"
+  | "visit_photo.read"
+  | "visit_photo.deleted"
+  | "visit_photo.public_copy_deleted"
+  | "visit_photo.consent_link_issued"
+  | "visit_photo.consent_decided"
+  | "visit_photo.consent_withdrawn";
 
 /** Ślad operacji na zdjęciu: tylko identyfikatory techniczne, bez danych klientki. */
 export function auditVisitPhoto(
@@ -225,23 +236,50 @@ export function findVisitPhoto(salonId: string, photoId: string): Promise<VisitP
   return forSalon(salonId).findOne(visitPhotos, photoId);
 }
 
-/** Czy któreś ze zdjęć ma wpis galerii (kopię publiczną do usunięcia przez A3). */
-async function anyHasGalleryCopy(tx: DbTx, salonId: string, photoIds: string[]): Promise<boolean> {
-  if (photoIds.length === 0) return false;
-  const rows = await tx
-    .select({ id: galleryPhotos.id })
+/**
+ * Usuwa kopie publiczne (wpisy galerii) podanych zdjęć z zasobnika publicznego.
+ * Adres sprawdzany względem folderu `zdjecia-wizyt/<salonId>/` TEGO salonu
+ * (ten sam kształt wymusza wyzwalacz przy zapisie wpisu); adres spoza folderu
+ * nie jest kasowany (nie usuwamy cudzych plików), ale też nie blokuje
+ * usunięcia zdjęcia — wpis galerii i tak znika kaskadą z wierszem.
+ * Błąd zasobnika przerywa operację (transakcja wycofana, ponowienie usuwa resztę).
+ */
+async function deletePublicCopiesInTx(
+  tx: DbTx,
+  salonId: string,
+  photoIds: string[],
+  actorUserId: string | null,
+  reason: string
+): Promise<void> {
+  const copies = await tx
+    .select({ photoId: galleryPhotos.visitPhotoId, url: galleryPhotos.afterPhotoUrl })
     .from(galleryPhotos)
-    .where(and(eq(galleryPhotos.salonId, salonId), inArray(galleryPhotos.visitPhotoId, photoIds)))
-    .limit(1);
-  return rows.length > 0;
+    .where(
+      and(
+        eq(galleryPhotos.salonId, salonId),
+        inArray(galleryPhotos.visitPhotoId, photoIds),
+        isNotNull(galleryPhotos.afterPhotoUrl)
+      )
+    );
+  for (const copy of copies) {
+    if (!copy.url || !copy.photoId) continue;
+    if (!isOwnUploadUrl(copy.url, { folder: "zdjecia-wizyt", salonId }).ok) {
+      // Bez adresu w logu (adres kopii wskazuje wizerunek); id zdjęcia wystarcza do śledzenia.
+      logger.warn("[VisitPhotos] public copy outside salon folder", { salonId, photoId: copy.photoId });
+      continue;
+    }
+    await deleteFile(copy.url);
+    auditVisitPhoto("visit_photo.public_copy_deleted", { salonId, photoId: copy.photoId, actorUserId, reason });
+  }
 }
 
 /**
- * Usuwa zdjęcia (obiekt, potem wiersz) w PODANEJ transakcji salonu. Dla
+ * Usuwa zdjęcia w PODANEJ transakcji salonu, w kolejności: kopia publiczna
+ * (wpis galerii), obiekt prywatny, wiersz (wpis galerii znika kaskadą). Dla
  * ścieżek, które usuwają zdjęcia razem z czymś innym w jednej transakcji
- * (usunięcie karty klientki). Zwraca liczbę usuniętych wierszy.
+ * (usunięcie karty klientki, wycofanie zgody). Zwraca liczbę usuniętych wierszy.
  */
-async function deletePhotosInTx(
+export async function deletePhotosInTx(
   tx: DbTx,
   salonId: string,
   photos: Array<Pick<VisitPhoto, "id" | "objectName">>,
@@ -250,7 +288,7 @@ async function deletePhotosInTx(
 ): Promise<number> {
   if (photos.length === 0) return 0;
   const ids = photos.map((p) => p.id);
-  if (await anyHasGalleryCopy(tx, salonId, ids)) throw new VisitPhotoError("HAS_GALLERY_COPY");
+  await deletePublicCopiesInTx(tx, salonId, ids, actorUserId, reason);
   for (const photo of photos) {
     await deletePrivate(salonId, photo.objectName);
   }

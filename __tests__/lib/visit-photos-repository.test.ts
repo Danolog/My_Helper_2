@@ -9,8 +9,9 @@
  *   EXIF, skrót SHA-256 z tych bajtów, nazwa z prefiksem salonu; błąd wiersza → obiekt
  *   usunięty; ślad w logu bez danych klientki;
  * - `deleteVisitPhoto`: obiekt przed wierszem; błąd `deletePrivate` → wiersz nieusunięty;
- *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii →
- *   HAS_GALLERY_COPY bez usuwania obiektu; brak zdjęcia → false.
+ *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii (A3) →
+ *   kopia publiczna z folderu salonu usunięta przed obiektem i wierszem, adres spoza
+ *   folderu nie jest kasowany i nie blokuje usunięcia; brak zdjęcia → false.
  */
 import { createHash } from "node:crypto";
 import sharp from "sharp";
@@ -21,6 +22,7 @@ const m = vi.hoisted(() => ({
   ops: [] as string[],
   uploadPrivate: vi.fn(),
   deletePrivate: vi.fn(),
+  deleteFile: vi.fn(),
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
@@ -52,6 +54,13 @@ vi.mock("@/lib/server/repository", () => ({
   }),
 }));
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
+vi.mock("@/lib/storage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/storage")>()),
+  deleteFile: (...a: unknown[]) => {
+    m.ops.push("deleteFile");
+    return m.deleteFile(...a);
+  },
+}));
 vi.mock("@/lib/storage-private", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage-private")>()),
   uploadPrivate: (...a: unknown[]) => {
@@ -100,7 +109,9 @@ beforeEach(() => {
   m.ops.length = 0;
   m.uploadPrivate.mockReset().mockImplementation(async (_s: string, pathname: string) => ({ pathname }));
   m.deletePrivate.mockReset().mockResolvedValue(undefined);
+  m.deleteFile.mockReset().mockResolvedValue(undefined);
   m.logger.info.mockReset();
+  m.logger.warn.mockReset();
   vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
 });
 
@@ -253,10 +264,47 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
     expect(m.deletePrivate).toHaveBeenCalledTimes(2);
   });
 
-  it("zdjęcie z wpisem galerii → HAS_GALLERY_COPY, obiekt i wiersz zostają", async () => {
-    m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ id: "gallery-1" }]);
-    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1").catch(errorCode)).resolves.toBe("HAS_GALLERY_COPY");
-    expect(m.ops).toEqual(["select", "select"]);
+  describe("zdjęcie z wpisem galerii (kopia publiczna, warunek Z2)", () => {
+    const GCS = "https://storage.googleapis.com/mh-media";
+    const COPY = `${GCS}/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`;
+    beforeEach(() => {
+      vi.stubEnv("STORAGE_DRIVER", "gcs");
+      vi.stubEnv("GCS_BUCKET", "mh-media");
+    });
+
+    it("usuwa kopię publiczną, potem obiekt i wiersz; ślad obu usunięć", async () => {
+      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url: COPY }]);
+      m.queues.delete.push([{ id: PHOTO }]);
+      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1", "consent_withdrawn")).resolves.toBe(true);
+      expect(m.ops).toEqual(["select", "select", "deleteFile", "deletePrivate", "delete"]);
+      expect(m.deleteFile).toHaveBeenCalledWith(COPY);
+      expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
+        event: "visit_photo.public_copy_deleted",
+        salonId: SALON,
+        photoId: PHOTO,
+        actorUserId: "owner-1",
+        reason: "consent_withdrawn",
+      });
+    });
+
+    it.each([
+      [`${GCS}/zdjecia-wizyt/66666666-6666-4666-8666-666666666666/55555555-5555-4555-8555-555555555555.jpg`, "folder innego salonu"],
+      [`https://evil.example/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "obcy host"],
+    ])("adres spoza folderu salonu (%s: %s) → bez kasowania pliku, zdjęcie i tak usunięte", async (url) => {
+      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url }]);
+      m.queues.delete.push([{ id: PHOTO }]);
+      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
+      expect(m.deleteFile).not.toHaveBeenCalled();
+      expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
+      expect(m.logger.warn).toHaveBeenCalledWith("[VisitPhotos] public copy outside salon folder", { salonId: SALON, photoId: PHOTO });
+    });
+
+    it("błąd zasobnika publicznego → obiekt prywatny i wiersz zostają (ponowienie)", async () => {
+      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url: COPY }]);
+      m.deleteFile.mockRejectedValueOnce(new Error("gcs down"));
+      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).rejects.toThrow("gcs down");
+      expect(m.ops).toEqual(["select", "select", "deleteFile"]);
+    });
   });
 
   it("brak zdjęcia w salonie → false, bez wywołań zasobnika", async () => {

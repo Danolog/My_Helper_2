@@ -141,7 +141,41 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 - **Retencja wierszy.** Cykl życia zasobnika usuwa plik po 30 dniach. Wiersz
   usuwa codzienny cron `/api/cron/cleanup-expired-auth` po 32 dniach (2 dni
   zapasu, bo Google kasuje pliki z opóźnieniem). Zdjęcie z wpisem galerii
-  zostaje do decyzji ścieżki zgód (A3). Nie ma nowego zadania harmonogramu.
+  zostaje (decyzja A3): wpis galerii powstaje tylko ze zgodą klientki na
+  galerię, a kopia publiczna znika razem ze zdjęciem przy wycofaniu zgody albo
+  usunięciu karty. Retencja nie kasuje takiego zdjęcia, więc nigdy nie zostawia
+  kopii publicznej bez wiersza, który ją sprząta. Wiersze zgód zostają jako
+  ślad (jak cały rejestr zgód). Nie ma nowego zadania harmonogramu.
+- **Zgody klientki (A3, migracja 0038).** Zgoda dotyczy jednego zdjęcia:
+  wiersz w rejestrze zgód (`client_consents`) wiąże id zdjęcia i skrót jego
+  bajtów. Trzy osobne zakresy: karta (zdjęcie zostaje w karcie, najdłużej
+  30 dni), media społecznościowe salonu, galeria salonu w MyHelper. Zgody
+  udziela tylko klientka jednorazowym linkiem (`/zdjecie/<token>`, strona
+  w A4, link ważny 14 dni, w bazie tylko skrót tokenu); personel zapisuje
+  wyłącznie odmowę. Treści i numery wersji: `src/lib/consents/texts.ts`
+  (`PHOTO_CONSENT_VERSION`). Repozytorium: `src/lib/visit-photos/consents.ts`.
+  - Odmowa wszystkich zakresów usuwa zdjęcie od razu (plik i wiersz).
+  - Wycofanie usuwa w jednej transakcji wszystkie kopie: kopię publiczną
+    (`zdjecia-wizyt/<salon>/…`) z wpisem galerii, plik prywatny i wiersz
+    zdjęcia; potem zapisuje wycofanie w rejestrze. Status `wycofany` nie
+    zostaje na wierszu, bo wiersza już nie ma. Baza odrzuca wycofanie zgody
+    na zdjęcie, które wciąż istnieje.
+  - Baza (wyzwalacze z 0038) wpuszcza status `gotowy` i `udostepniony`
+    tylko z aktywną zgodą na media społecznościowe dla tego zdjęcia i tego
+    skrótu, a wpis galerii ze zdjęciem wizyty tylko ze zgodą na galerię,
+    bez zdjęcia „przed” i z kopią z folderu własnego salonu. Powiązania wpisu
+    galerii ze zdjęciem nie da się zmienić ani wyzerować (zamiast uprawnienia
+    kolumnowego: wyzwalacz działa też dla roli właściciela).
+  - Usunięcie zdjęcia przez salon, usunięcie karty i wycofanie zgody nigdy
+    nie kończą się błędem z powodu kopii w galerii (dawne `HAS_GALLERY_COPY`
+    usunięte). Kopia spoza folderu salonu nie jest kasowana (nie usuwamy
+    cudzych plików), zostaje wpis w logu, a zdjęcie i wpis galerii znikają.
+  - Panel `/api/gallery` a `/api/visit-photos` (U6, decyzja A3): reguły
+    widoczności zostają różne świadomie. Wpis galerii ze zdjęciem wizyty
+    istnieje tylko po zgodzie na galerię i pokazuje kopię publiczną, którą
+    i tak widzi każdy odwiedzający galerię salonu. Węższa reguła z
+    `/api/visit-photos` (pracownik widzi tylko swoje zdjęcie) chroni zdjęcie
+    przed zgodą, czyli plik prywatny.
 - **Salon demo** nie przyjmuje zdjęć, więc seed demo może usuwać wizyty i karty
   demo bez wiedzy o plikach.
 - **Sprzątanie po E2E** (`tests/e2e-cleanup.ts`) usuwa zdjęcia wizyt testowych
@@ -185,7 +219,7 @@ Do zrobienia przed włączeniem:
       `myhelper-audit-sink` w `infra/gcp/logging.sh`, z testem w
       `__tests__/lib/logging-config.test.ts`. Zmianę stosuje Darek; pierwszy
       wpis po włączeniu trzeba odczytać z `myhelper-audit`. Alternatywa: tabela
-      w migracji 0037 bez UPDATE i DELETE dla roli aplikacji, z retencją
+      w kolejnej migracji bez UPDATE i DELETE dla roli aplikacji, z retencją
       12 miesięcy w cronie.
 - [ ] **A2-3, podstawa zrobienia zdjęcia.** Zgoda na publikację nie obejmuje
       samego zrobienia i przechowania zdjęcia. Salon potwierdza w aplikacji, że
@@ -194,13 +228,20 @@ Do zrobienia przed włączeniem:
 - [ ] **R2, zdrowie.** Regulamin i umowa powierzenia mówią wprost, że funkcja
       nie służy do zdjęć ujawniających stan zdrowia (art. 9 RODO). Jeśli opinia
       prawnika nie obejmuje segmentu zdrowia, jedno pytanie do Darka.
-- [ ] **A3, zgody (migracja 0037).** Rejestr zgód, przejście do
-      `udostepniony` tylko z wierszem zgody, usunięcie kopii publicznej przy
-      wycofaniu zgody, uprawnienie kolumnowe `gallery_photos` bez
-      `visit_photo_id`. Usunięcie karty klientki (i retencja) usuwa także
-      kopię publiczną i wpis galerii w tej samej operacji; `HAS_GALLERY_COPY`
-      nie może zablokować żądania z art. 17 (usunięcie karty przy zdjęciu
-      w galerii nie może kończyć się błędem).
+- [x] **A3, zgody (migracja 0038).** Rejestr zgód na zdjęcie, przejście do
+      `gotowy` i `udostepniony` tylko z aktywną zgodą (wyzwalacz), usunięcie
+      kopii publicznej przy wycofaniu zgody, wpis galerii tylko ze zgodą
+      i z niezmiennym powiązaniem (wyzwalacz zamiast uprawnienia kolumnowego).
+      Usunięcie karty klientki usuwa kopię publiczną i wpis galerii w tej
+      samej transakcji, test na prawdziwej bazie; retencja zdjęć z wpisem
+      galerii nie usuwa (opis wyżej). `HAS_GALLERY_COPY` usunięte.
+- [ ] **A3, przegląd treści zgód.** Ryan czyta treści v1
+      (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`) i wpisuje je do
+      dokumentu treści zgód; zmiana tekstu = nowy numer wersji.
+- [ ] **A4, strona zdjęcia.** `/zdjecie/<token>`: wyjście systemowe tokenu
+      na salon (tylko odczyt, jak `resolveConsentConfirmToken`), potem
+      `decidePhotoConsentByToken` i `withdrawPhotoConsent` przez `forSalon`;
+      wysyłka linku do klientki tylko na kontakt z karty.
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).

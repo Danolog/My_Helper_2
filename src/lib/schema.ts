@@ -3,12 +3,14 @@ import { pgTable, text, timestamp, boolean, index, uniqueIndex, unique, uuid, js
 // Ścieżka względna: drizzle-kit ładuje schemat bez aliasu "@/".
 import { BOOKING_SOURCE_VALUES } from "./booking-source";
 import {
+  ALL_CONSENT_PURPOSES,
   CLIENT_CONSENT_CHANNELS,
   CLIENT_CONSENT_CONFIRMATION_VIAS,
-  CLIENT_CONSENT_PURPOSES,
+  CLIENT_CONSENT_DECISIONS,
   CLIENT_CONSENT_PURPOSES_WITH_CHANNEL,
   CLIENT_CONSENT_SOURCES,
   CLIENT_CONSENT_WITHDRAWAL_SOURCES,
+  PHOTO_CONSENT_PURPOSES,
 } from "./consents/constants";
 import { ONBOARDING_EVENT_NAMES, ONBOARDING_EVENT_STEPS, ONCE_PER_SALON_ONBOARDING_EVENTS } from "./onboarding/event-constants";
 
@@ -822,9 +824,14 @@ export const visitPhotos = pgTable(
     captionSource: text("caption_source"),
     sharedAt: timestamp("shared_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    // Jednorazowy link do decyzji klienta o zdjęciu (`/zdjecie/<token>`): w bazie tylko skrót
+    // SHA-256 (base64url) surowego tokenu i termin ważności; decyzja zeruje oba.
+    consentTokenHash: text("consent_token_hash"),
+    consentTokenExpiresAt: timestamp("consent_token_expires_at", { withTimezone: true }),
   },
   (table) => [
     uniqueIndex("visit_photos_object_name_uq").on(table.objectName),
+    uniqueIndex("visit_photos_consent_token_uq").on(table.consentTokenHash),
     // Cel złożonego klucza obcego gallery_photos (visit_photo_id, salon_id).
     unique("visit_photos_id_salon_uq").on(table.id, table.salonId),
     index("visit_photos_salon_status_idx").on(table.salonId, table.status),
@@ -861,6 +868,10 @@ export const visitPhotos = pgTable(
     check("visit_photos_shared_status", sql`${table.status} <> 'udostepniony' OR ${table.sharedAt} IS NOT NULL`),
     // Zdjęcie zawsze wskazuje osobę: wizytę albo kartę (rola aplikacji nie ma UPDATE tych kolumn).
     check("visit_photos_subject_present", sql`${table.appointmentId} IS NOT NULL OR ${table.clientId} IS NOT NULL`),
+    check(
+      "visit_photos_consent_token_pair",
+      sql`(${table.consentTokenHash} IS NULL) = (${table.consentTokenExpiresAt} IS NULL) AND (${table.consentTokenHash} IS NULL OR ${table.consentTokenHash} ~ '^[A-Za-z0-9_-]{43}$')`
+    ),
   ]
 );
 
@@ -1479,6 +1490,12 @@ export const clientConsents = pgTable(
     // dowodu; wymagany przy zapisie zgody z kanałem (wyzwalacz); NULL dla celu bez kanału
     // i dla wierszy sprzed 0027. Usunięcie karty zeruje go razem z client_id.
     contactHash: text("contact_hash"),
+    // Zgoda na jedno zdjęcie wizyty: id zdjęcia i skrót SHA-256 (hex) jego bajtów z chwili zgody.
+    // Bez FK: dowód zostaje po usunięciu zdjęcia (wycofanie usuwa zdjęcie, ślad zostaje tutaj).
+    visitPhotoId: uuid("visit_photo_id"),
+    photoHash: text("photo_hash"),
+    // `udzielona` albo `odmowa` (odmowa tylko dla zgód na zdjęcie; nigdy nie jest aktywną zgodą).
+    decision: text("decision").default("udzielona").notNull(),
   },
   (table) => [
     uniqueIndex("client_consents_unsubscribe_token_uq").on(table.unsubscribeToken),
@@ -1495,13 +1512,17 @@ export const clientConsents = pgTable(
         sql`coalesce(${table.channel}, '')`,
         sql`coalesce(${table.contactHash}, '')`
       )
-      .where(sql`${table.withdrawnAt} IS NULL AND ${table.confirmedAt} IS NOT NULL`),
+      .where(sql`${table.withdrawnAt} IS NULL AND ${table.confirmedAt} IS NOT NULL AND ${table.visitPhotoId} IS NULL`),
+    // Zgoda na zdjęcie: jedna niewycofana decyzja na zdjęcie i zakres (link jest jednorazowy).
+    uniqueIndex("client_consents_photo_decision_uq")
+      .on(table.visitPhotoId, table.purpose)
+      .where(sql`${table.withdrawnAt} IS NULL AND ${table.visitPhotoId} IS NOT NULL`),
     uniqueIndex("client_consents_confirm_token_uq").on(table.confirmToken),
     index("client_consents_client_idx").on(table.clientId),
     index("client_consents_appointment_idx")
       .on(table.appointmentId)
       .where(sql`${table.appointmentId} IS NOT NULL`),
-    check("client_consents_purpose_valid", sql`${table.purpose} IN (${consentList(CLIENT_CONSENT_PURPOSES)})`),
+    check("client_consents_purpose_valid", sql`${table.purpose} IN (${consentList(ALL_CONSENT_PURPOSES)})`),
     check(
       "client_consents_channel_valid",
       sql`${table.channel} IS NULL OR ${table.channel} IN (${consentList(CLIENT_CONSENT_CHANNELS)})`
@@ -1568,6 +1589,31 @@ export const clientConsents = pgTable(
     check(
       "client_consents_contact_hash_scope",
       sql`${table.contactHash} IS NULL OR (${table.channel} IS NOT NULL AND ${table.clientId} IS NOT NULL)`
+    ),
+    check("client_consents_decision_valid", sql`${table.decision} IN (${consentList(CLIENT_CONSENT_DECISIONS)})`),
+    // Cel zdjęcia wtedy i tylko wtedy, gdy wiersz wskazuje zdjęcie i skrót jego bajtów.
+    check(
+      "client_consents_photo_shape",
+      sql`(${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)})) = (${table.visitPhotoId} IS NOT NULL) AND (${table.visitPhotoId} IS NULL) = (${table.photoHash} IS NULL) AND (${table.photoHash} IS NULL OR ${table.photoHash} ~ '^[0-9a-f]{64}$')`
+    ),
+    check(
+      "client_consents_refusal_photo_only",
+      sql`${table.decision} = 'udzielona' OR ${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)})`
+    ),
+    // Zgody na zdjęcie udziela wyłącznie klient linkiem (`link_zdjecia`); personel zapisuje tylko odmowę.
+    // Link zdjęcia nie zapisuje innych celów.
+    check(
+      "client_consents_photo_source",
+      sql`(${table.purpose} NOT IN (${consentList(PHOTO_CONSENT_PURPOSES)}) AND ${table.source} <> 'link_zdjecia') OR (${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)}) AND (${table.source} = 'link_zdjecia' OR (${table.source} = 'personel' AND ${table.decision} = 'odmowa')))`
+    ),
+    check(
+      "client_consents_photo_withdrawal_source",
+      sql`${table.withdrawnSource} IS DISTINCT FROM 'link_zdjecia' OR ${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)})`
+    ),
+    // Decyzja o zdjęciu zapada przy zapisie (bez osobnego potwierdzenia).
+    check(
+      "client_consents_photo_confirmed",
+      sql`${table.purpose} NOT IN (${consentList(PHOTO_CONSENT_PURPOSES)}) OR ${table.confirmedAt} = ${table.grantedAt}`
     ),
   ]
 );

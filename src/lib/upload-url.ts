@@ -41,7 +41,10 @@ export type OwnUploadOrigin =
   | { driver: "gcs"; host: string; bucket: string; prefix: string }
   | { driver: "vercel-blob"; host: string; prefix: string };
 
-export type OwnUploadKind = { folder: "gallery" } | { folder: "enhanced"; salonId: string };
+export type OwnUploadKind =
+  | { folder: "gallery" }
+  | { folder: "enhanced"; salonId: string }
+  | { folder: "zdjecia-wizyt"; salonId: string };
 
 export type OwnUploadMatch =
   | { ok: true; origin: StorageDriver; objectName: string }
@@ -95,6 +98,9 @@ function objectNameRe(kind: OwnUploadKind, driver: StorageDriver): RegExp {
     return new RegExp(`^gallery/${UUID}${suffix}\\.${EXT}$`, "i");
   }
   // salonId zwalidowany jako UUID przed złożeniem wzorca (bez regex injection)
+  if (kind.folder === "zdjecia-wizyt") {
+    return new RegExp(`^zdjecia-wizyt/${kind.salonId}/${UUID}${suffix}\\.(?:jpg|png|webp)$`, "i");
+  }
   return new RegExp(`^enhanced/enhanced-${kind.salonId}-\\d{13}${suffix}\\.jpg$`, "i");
 }
 
@@ -107,11 +113,14 @@ function isSaneInput(url: unknown): url is string {
  *  - `{ folder: "gallery" }`: `gallery/<uuid>.<jpg|png|webp|gif>` (POST /api/gallery/upload),
  *  - `{ folder: "enhanced", salonId }`: `enhanced/enhanced-<salonId>-<13 cyfr>.jpg`
  *    (POST /api/ai/image/enhance TEGO salonu; lokalnie enhance zwraca data URI,
- *    więc źródło `local` nie jest tu przyjmowane).
+ *    więc źródło `local` nie jest tu przyjmowane),
+ *  - `{ folder: "zdjecia-wizyt", salonId }`: `zdjecia-wizyt/<salonId>/<uuid>.<jpg|png|webp>`
+ *    (kopia publiczna zdjęcia wizyty TEGO salonu po zgodzie na galerię; ten sam kształt
+ *    sprawdza wyzwalacz `gallery_photos_consent_guard`, migracja 0038).
  */
 export function isOwnUploadUrl(url: unknown, kind: OwnUploadKind): OwnUploadMatch {
   if (!isSaneInput(url)) return NO_MATCH;
-  if (kind.folder === "enhanced" && (typeof kind.salonId !== "string" || !UUID_RE.test(kind.salonId))) {
+  if (kind.folder !== "gallery" && (typeof kind.salonId !== "string" || !UUID_RE.test(kind.salonId))) {
     return NO_MATCH;
   }
 
@@ -119,7 +128,7 @@ export function isOwnUploadUrl(url: unknown, kind: OwnUploadKind): OwnUploadMatc
 
   // Ścieżka względna: tylko dysk lokalny (bez `//host`, `%`, query — wzorzec jest zakotwiczony).
   if (url.startsWith("/")) {
-    if (kind.folder !== "gallery" || url.startsWith("//") || url.includes("%")) return NO_MATCH;
+    if (kind.folder === "enhanced" || url.startsWith("//") || url.includes("%")) return NO_MATCH;
     if (!origins.some((o) => o.driver === "local") || !url.startsWith(LOCAL_PREFIX)) return NO_MATCH;
     const objectName = url.slice(LOCAL_PREFIX.length);
     return objectNameRe(kind, "local").test(objectName)

@@ -157,7 +157,7 @@ BEGIN
     JOIN pg_class c ON c.oid = tg.tgrelid
     JOIN pg_namespace ns ON ns.oid = c.relnamespace
    WHERE NOT tg.tgisinternal
-     AND (ns.nspname || '.' || c.relname || '.' || tg.tgname) NOT IN ('public.client_consents.client_consents_guard_delete', 'public.client_consents.client_consents_guard_update', 'public.voucher_events.voucher_events_guard', 'public.vouchers.vouchers_guard');
+     AND (ns.nspname || '.' || c.relname || '.' || tg.tgname) NOT IN ('public.client_consents.client_consents_guard_delete', 'public.client_consents.client_consents_guard_update', 'public.gallery_photos.gallery_photos_consent_guard', 'public.visit_photos.visit_photos_consent_guard', 'public.voucher_events.voucher_events_guard', 'public.vouchers.vouchers_guard');
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION '[cleanup] Odmowa: wyzwalacze użytkownika: %', bad;
   END IF;
