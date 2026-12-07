@@ -108,6 +108,11 @@ const CLIENT_PORTAL_EXPORTS = ["findClientAppointmentForUser"];
  */
 const VISIT_LINK_EXPORTS = ["cleanupVisitLinkTokens", "resolveVisitToken"];
 /**
+ * Zdjęcia wizyt (A2b): retencja wierszy po cyklu życia prywatnego zasobnika (cron z sekretem,
+ * wszystkie salony); najpierw obiekt, potem wiersz.
+ */
+const VISIT_PHOTOS_RETENTION_EXPORTS = ["cleanupExpiredVisitPhotos"];
+/**
  * Linki wypisania i potwierdzenia zgody klienta: token → wiersz zgody i salon (tylko odczyt,
  * przed odczytem nie ma salonu dla forSalon).
  */
@@ -131,6 +136,7 @@ const REGISTRY_SOURCES = [
   "staff-access.ts",
   "client-portal.ts",
   "visit-link.ts",
+  "visit-photos-retention.ts",
   "consents.ts",
   "vouchers-expiry.ts",
 ];
@@ -165,6 +171,7 @@ const SNAPSHOT: Record<string, string[]> = {
     ...STAFF_ACCESS_EXPORTS,
     ...CLIENT_PORTAL_EXPORTS,
     ...VISIT_LINK_EXPORTS,
+    ...VISIT_PHOTOS_RETENTION_EXPORTS,
     ...CONSENTS_EXPORTS,
     ...VOUCHERS_EXPIRY_EXPORTS,
   ].sort(),
@@ -175,6 +182,7 @@ const SNAPSHOT: Record<string, string[]> = {
   "sms-retention.ts": SMS_RETENTION_EXPORTS,
   "staff-access.ts": STAFF_ACCESS_EXPORTS,
   "visit-link.ts": VISIT_LINK_EXPORTS,
+  "visit-photos-retention.ts": VISIT_PHOTOS_RETENTION_EXPORTS,
   "vouchers-expiry.ts": VOUCHERS_EXPIRY_EXPORTS,
   "waiting-list.ts": WAITING_LIST_EXPORTS,
 };

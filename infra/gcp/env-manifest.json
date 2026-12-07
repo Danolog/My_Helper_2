@@ -317,6 +317,11 @@
       "class": "var",
       "required": false,
       "note": "Link „Twoja wizyta” (/w/<token>, lib/visit-link.isVisitLinkEnabled). Tylko dokładnie \"true\" włącza wydawanie tokenów (panel przy SMS-ie, rezerwacja online), stronę /w/ i odwołanie z linku; brak, pusta albo inna wartość = wyłączone, zachowanie jak przed funkcją (strona /w/ i POST /api/w/cancel dają jedną odpowiedź „link nie działa”). Wymaga migracji 0022. Ręczne unieważnienie linków w panelu działa zawsze."
+    },
+    "VISIT_PHOTOS_ENABLED": {
+      "class": "var",
+      "required": false,
+      "note": "Zdjęcia wizyt (lib/features.isVisitPhotosEnabled): zapis zdjęcia do prywatnego zasobnika i podgląd GET /api/visit-photos/[id]. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = wyłączone (zapis odrzucony, trasa 404). Usuwanie zdjęć działa niezależnie od flagi. Włączenie wyłącznie po liście kontrolnej z docs/runbook-zdjecia-wizyt.md."
     }
   }
 }

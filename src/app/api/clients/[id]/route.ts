@@ -21,6 +21,7 @@ import {
 } from "@/lib/server/retention/anonymize-client";
 import { findCredentialPasswordHash } from "@/lib/server/system";
 import { isValidUuid } from "@/lib/validations";
+import { deleteVisitPhotosOfClient } from "@/lib/visit-photos/repository";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 /** 409 przy usuwaniu klienta: przyszłe wizyty albo zadatek do zwrotu. */
@@ -328,6 +329,10 @@ export async function DELETE(
       if (blockers.futureAppointments > 0 || blockers.depositsToRefund > 0) {
         return { kind: "blocked" as const, blockers };
       }
+      // Zdjęcia wizyt (0036, NO ACTION): karty i jej wizyt — obiekt w prywatnym
+      // zasobniku, potem wiersz — PRZED anonimizacją i DELETE karty. Błąd usunięcia
+      // obiektu wycofuje całą transakcję (karta i zdjęcia zostają, ponowienie bezpieczne).
+      await deleteVisitPhotosOfClient(tx, salonId, id, session.user.id);
       await anonymizeClientData(tx, salonId, id);
       const [row] = await tx
         .delete(clients)

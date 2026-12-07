@@ -1,0 +1,267 @@
+/**
+ * Repozytorium zdjęć wizyt (A2b): usuwanie metadanych, zapis, usuwanie i flaga.
+ *
+ * - `stripImageMetadata` na prawdziwym sharp: JPEG z EXIF (GPS, producent telefonu)
+ *   → wynik bez EXIF i bez tych bajtów; orientacja naniesiona na piksele; PNG i WebP
+ *   przechodzą; GIF, śmieci i pusty plik → INVALID_IMAGE;
+ * - `createVisitPhoto`: flaga wyłączona / salon demo / brak osoby / obce powiązanie →
+ *   odmowa PRZED zapisem do zasobnika; zapis: do `uploadPrivate` trafiają bajty bez
+ *   EXIF, skrót SHA-256 z tych bajtów, nazwa z prefiksem salonu; błąd wiersza → obiekt
+ *   usunięty; ślad w logu bez danych klientki;
+ * - `deleteVisitPhoto`: obiekt przed wierszem; błąd `deletePrivate` → wiersz nieusunięty;
+ *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii →
+ *   HAS_GALLERY_COPY bez usuwania obiektu; brak zdjęcia → false.
+ */
+import { createHash } from "node:crypto";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  queues: { select: [] as unknown[], insert: [] as unknown[], delete: [] as unknown[] },
+  ops: [] as string[],
+  uploadPrivate: vi.fn(),
+  deletePrivate: vi.fn(),
+  logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
+}));
+
+/** Łańcuch drizzle: każda metoda zwraca łańcuch, await bierze kolejny wynik z kolejki operacji. */
+function chain(op: "select" | "insert" | "delete"): unknown {
+  const proxy: unknown = new Proxy(() => {}, {
+    get(_t, prop) {
+      if (prop === "then") {
+        return (resolve: (v: unknown) => void, reject: (e: unknown) => void) => {
+          m.ops.push(op);
+          const next = m.queues[op].shift();
+          if (next instanceof Error) reject(next);
+          else resolve(next ?? []);
+        };
+      }
+      return () => proxy;
+    },
+  });
+  return proxy;
+}
+
+const fakeTx = { select: () => chain("select"), insert: () => chain("insert"), delete: () => chain("delete") };
+
+vi.mock("@/lib/server/repository", () => ({
+  forSalon: (salonId: string) => ({
+    salonId,
+    raw: (fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx),
+    findOne: vi.fn(),
+  }),
+}));
+vi.mock("@/lib/logger", () => ({ logger: m.logger }));
+vi.mock("@/lib/storage-private", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/storage-private")>()),
+  uploadPrivate: (...a: unknown[]) => {
+    m.ops.push("uploadPrivate");
+    return m.uploadPrivate(...a);
+  },
+  deletePrivate: (...a: unknown[]) => {
+    m.ops.push("deletePrivate");
+    return m.deletePrivate(...a);
+  },
+}));
+
+import { DEMO_SALON_ID } from "@/lib/demo-salon";
+import { isVisitPhotosEnabled, VISIT_PHOTOS_ON_VALUE } from "@/lib/features";
+import {
+  createVisitPhoto,
+  deleteVisitPhoto,
+  stripImageMetadata,
+  VisitPhotoError,
+} from "@/lib/visit-photos/repository";
+
+const SALON = "11111111-1111-4111-8111-111111111111";
+const PHOTO = "22222222-2222-4222-8222-222222222222";
+const CLIENT = "33333333-3333-4333-8333-333333333333";
+const OBJECT = `${SALON}/44444444-4444-4444-8444-444444444444.jpg`;
+const MAKER = "TestPhoneMakerXYZ";
+
+/** JPEG 20×10 z EXIF: producent telefonu (IFD0) i położenie GPS (IFD3). */
+async function jpegWithGps(extra: { orientation?: number } = {}): Promise<Buffer> {
+  let img = sharp({ create: { width: 20, height: 10, channels: 3, background: { r: 200, g: 120, b: 80 } } }).withExif({
+    IFD0: { Make: MAKER, Model: "TestModel" },
+    IFD3: { GPSLatitudeRef: "N", GPSLatitude: "52/1 13/1 0/1", GPSLongitudeRef: "E", GPSLongitude: "21/1 0/1 0/1" },
+  });
+  if (extra.orientation) img = img.withMetadata({ orientation: extra.orientation });
+  return img.jpeg().toBuffer();
+}
+
+function errorCode(e: unknown) {
+  return e instanceof VisitPhotoError ? e.code : String(e);
+}
+
+beforeEach(() => {
+  m.queues.select = [];
+  m.queues.insert = [];
+  m.queues.delete = [];
+  m.ops.length = 0;
+  m.uploadPrivate.mockReset().mockImplementation(async (_s: string, pathname: string) => ({ pathname }));
+  m.deletePrivate.mockReset().mockResolvedValue(undefined);
+  m.logger.info.mockReset();
+  vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("isVisitPhotosEnabled — flaga VISIT_PHOTOS_ENABLED", () => {
+  it("włączona tylko przy dokładnie „on”", () => {
+    expect(VISIT_PHOTOS_ON_VALUE).toBe("on");
+    expect(isVisitPhotosEnabled()).toBe(true);
+    for (const value of ["", "On", " on", "true", "1", "off"]) {
+      vi.stubEnv("VISIT_PHOTOS_ENABLED", value);
+      expect(isVisitPhotosEnabled(), value).toBe(false);
+    }
+  });
+});
+
+describe("stripImageMetadata — EXIF z GPS usuwany przed zapisem", () => {
+  it("plik z GPS i producentem telefonu → wynik bez EXIF i bez tych bajtów", async () => {
+    const input = await jpegWithGps();
+    const before = await sharp(input).metadata();
+    expect(before.exif, "plik testowy musi mieć EXIF").toBeDefined();
+    expect(input.includes(Buffer.from(MAKER))).toBe(true);
+
+    const { data, contentType } = await stripImageMetadata(input);
+    const after = await sharp(data).metadata();
+    expect(contentType).toBe("image/jpeg");
+    expect(after.format).toBe("jpeg");
+    expect(after.exif).toBeUndefined();
+    expect(after.xmp).toBeUndefined();
+    expect(after.icc).toBeUndefined();
+    expect(data.includes(Buffer.from(MAKER))).toBe(false);
+    expect(data.includes(Buffer.from("GPS"))).toBe(false);
+  });
+
+  it("orientacja z EXIF naniesiona na piksele (zdjęcie się nie obraca)", async () => {
+    const input = await jpegWithGps({ orientation: 6 });
+    const { data } = await stripImageMetadata(input);
+    const after = await sharp(data).metadata();
+    expect(after.orientation).toBeUndefined();
+    expect([after.width, after.height]).toEqual([10, 20]);
+  });
+
+  it("PNG i WebP przechodzą z własnym typem", async () => {
+    const base = sharp({ create: { width: 4, height: 4, channels: 3, background: "#808080" } });
+    expect((await stripImageMetadata(await base.clone().png().toBuffer())).contentType).toBe("image/png");
+    expect((await stripImageMetadata(await base.clone().webp().toBuffer())).contentType).toBe("image/webp");
+  });
+
+  it("GIF, nie-obraz i pusty plik → INVALID_IMAGE", async () => {
+    const gif = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#808080" } }).gif().toBuffer();
+    for (const input of [gif, Buffer.from("<svg></svg>"), Buffer.alloc(0)]) {
+      await expect(stripImageMetadata(input).catch(errorCode)).resolves.toBe("INVALID_IMAGE");
+    }
+  });
+});
+
+describe("createVisitPhoto", () => {
+  const input = async (extra: Record<string, unknown> = {}) => ({
+    salonId: SALON,
+    actorUserId: "user-1",
+    clientId: CLIENT,
+    data: await jpegWithGps(),
+    ...extra,
+  });
+
+  it.each([
+    ["flaga wyłączona", { env: "" }, "DISABLED"],
+    ["salon demo", { salonId: DEMO_SALON_ID }, "DEMO_SALON"],
+    ["bez wizyty i bez karty", { clientId: null, appointmentId: null }, "SUBJECT_REQUIRED"],
+  ])("%s → %s, nic nie trafia do zasobnika ani bazy", async (_name, extra, code) => {
+    const { env, ...rest } = extra as { env?: string };
+    if (env !== undefined) vi.stubEnv("VISIT_PHOTOS_ENABLED", env);
+    await expect(createVisitPhoto(await input(rest)).catch(errorCode)).resolves.toBe(code);
+    expect(m.ops).toEqual([]);
+  });
+
+  it("karta spoza salonu → FOREIGN_REFERENCE, bez zapisu do zasobnika", async () => {
+    m.queues.select.push([]);
+    await expect(createVisitPhoto(await input()).catch(errorCode)).resolves.toBe("FOREIGN_REFERENCE");
+    expect(m.ops).toEqual(["select"]);
+  });
+
+  it("zapis: bajty bez EXIF, skrót z nich, nazwa z prefiksem salonu, ślad bez danych klientki", async () => {
+    m.queues.select.push([{ id: CLIENT }]);
+    m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
+    const row = await createVisitPhoto(await input());
+
+    expect(row.id).toBe(PHOTO);
+    expect(m.ops).toEqual(["select", "uploadPrivate", "insert"]);
+    const [salonArg, name, bytes, type] = m.uploadPrivate.mock.calls[0]!;
+    expect(salonArg).toBe(SALON);
+    expect(name).toMatch(new RegExp(`^${SALON}/[0-9a-f-]{36}\\.jpg$`));
+    expect(type).toBe("image/jpeg");
+    expect((await sharp(bytes as Buffer).metadata()).exif).toBeUndefined();
+    expect((bytes as Buffer).includes(Buffer.from(MAKER))).toBe(false);
+    expect(createHash("sha256").update(bytes as Buffer).digest("hex")).toMatch(/^[0-9a-f]{64}$/);
+    expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
+      event: "visit_photo.created",
+      salonId: SALON,
+      photoId: PHOTO,
+      actorUserId: "user-1",
+    });
+  });
+
+  it("błąd zapisu wiersza → obiekt usunięty, błąd przekazany dalej", async () => {
+    m.queues.select.push([{ id: CLIENT }]);
+    m.queues.insert.push(new Error("db down"));
+    await expect(createVisitPhoto(await input())).rejects.toThrow("db down");
+    expect(m.ops).toEqual(["select", "uploadPrivate", "insert", "deletePrivate"]);
+    expect(m.deletePrivate.mock.calls[0]![1]).toBe(m.uploadPrivate.mock.calls[0]![1]);
+  });
+});
+
+describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
+  const queuePhoto = () => {
+    m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], []);
+  };
+
+  it("usuwa obiekt nazwą z wiersza, potem wiersz; ślad z powodem", async () => {
+    queuePhoto();
+    m.queues.delete.push([{ id: PHOTO }]);
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
+    expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
+    expect(m.deletePrivate).toHaveBeenCalledWith(SALON, OBJECT);
+    expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
+      event: "visit_photo.deleted",
+      salonId: SALON,
+      photoId: PHOTO,
+      actorUserId: "owner-1",
+      reason: "salon",
+    });
+  });
+
+  it("błąd deletePrivate → wiersz nieusunięty (brak DELETE), błąd dalej", async () => {
+    queuePhoto();
+    m.deletePrivate.mockRejectedValueOnce(new Error("gcs down"));
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).rejects.toThrow("gcs down");
+    expect(m.ops).not.toContain("delete");
+  });
+
+  it("błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem", async () => {
+    queuePhoto();
+    m.queues.delete.push(new Error("db down"));
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).rejects.toThrow("db down");
+    queuePhoto();
+    m.queues.delete.push([{ id: PHOTO }]);
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
+    expect(m.deletePrivate).toHaveBeenCalledTimes(2);
+  });
+
+  it("zdjęcie z wpisem galerii → HAS_GALLERY_COPY, obiekt i wiersz zostają", async () => {
+    m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ id: "gallery-1" }]);
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1").catch(errorCode)).resolves.toBe("HAS_GALLERY_COPY");
+    expect(m.ops).toEqual(["select", "select"]);
+  });
+
+  it("brak zdjęcia w salonie → false, bez wywołań zasobnika", async () => {
+    m.queues.select.push([]);
+    await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(false);
+    expect(m.ops).toEqual(["select"]);
+  });
+});

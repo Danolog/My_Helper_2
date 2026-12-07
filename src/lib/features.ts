@@ -409,6 +409,26 @@ export function isOnboardingWizardOn(): boolean {
   return process.env.ONBOARDING_WIZARD === ONBOARDING_WIZARD_ON_VALUE;
 }
 
+/** Wartość `VISIT_PHOTOS_ENABLED`, przy której zapis zdjęć wizyt i ich podgląd działają. */
+export const VISIT_PHOTOS_ON_VALUE = "on";
+
+/**
+ * Flaga zdjęć wizyt (autopilot A2b): zapis zdjęcia pracy do prywatnego
+ * zasobnika (`src/lib/visit-photos/repository.ts`) i podgląd przez
+ * `GET /api/visit-photos/[id]`. Konstrukcja jak `isOnboardingWizardOn`:
+ * włączona wyłącznie przy wartości dokładnie "on"; brak, pusta albo inna
+ * wartość = wyłączona (zapis odrzucony, trasa zdjęcia 404).
+ *
+ * Usuwanie zdjęć (karta klientki, decyzja salonu, retencja w cronie) działa
+ * NIEZALEŻNIE od flagi: wyłączenie funkcji nie może zostawić wizerunku.
+ *
+ * Włączenie dopiero po liście kontrolnej z docs/runbook-zdjecia-wizyt.md
+ * (dokumenty prawne, podstawa zrobienia zdjęcia, zgody z A3).
+ */
+export function isVisitPhotosEnabled(): boolean {
+  return process.env.VISIT_PHOTOS_ENABLED === VISIT_PHOTOS_ON_VALUE;
+}
+
 /** Wartość `OWNER_MARKETING_CONSENT`, przy której pole zgody marketingowej właściciela jest widoczne. */
 export const OWNER_MARKETING_CONSENT_ON_VALUE = "on";
 

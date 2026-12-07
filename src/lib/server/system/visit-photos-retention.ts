@@ -1,0 +1,90 @@
+/**
+ * Wyjście systemowe (#193): retencja wierszy zdjęć wizyt (autopilot A2b, R1).
+ *
+ * Cykl życia prywatnego zasobnika usuwa oryginał 30 dni po zapisie, ale
+ * wiersz `visit_photos` (karta, wizyta, skrót bajtów) zostałby bezterminowo.
+ * Ten przebieg (cron z sekretem, wszystkie salony, więc pula systemowa) usuwa
+ * zdjęcia starsze niż 30 dni plus zapas na opóźnienie cyklu życia (Google
+ * kasuje obiekty asynchronicznie, zwykle do doby po terminie): najpierw obiekt
+ * (`deletePrivate`, brak obiektu nie jest błędem), potem wiersz.
+ *
+ * Wyjątek: zdjęcie z wpisem galerii (`gallery_photos.visit_photo_id`) ma kopię
+ * publiczną na podstawie zgody — jego los rozstrzyga ścieżka zgód (A3), nie
+ * ten przebieg (kaskada usunęłaby wpis galerii bez kopii w zasobniku publicznym).
+ *
+ * Działa niezależnie od flagi VISIT_PHOTOS_ENABLED. Partie we własnych krótkich
+ * transakcjach z `lock_timeout` i `SKIP LOCKED`, limit partii na przebieg.
+ * Log tylko z licznikiem; nazwa obiektu i powiązania nie trafiają do logu.
+ *
+ * Każda nowa funkcja tutaj zmienia migawkę `system/` (R-Z1) i migawkę
+ * importerów L7.
+ */
+import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
+import { logger } from "@/lib/logger";
+import { galleryPhotos, visitPhotos } from "@/lib/schema";
+import { deletePrivate } from "@/lib/storage-private";
+import { dbSystem } from "./db-system";
+
+const DAY_MS = 24 * 60 * 60_000;
+/** 30 dni cyklu życia zasobnika + 2 dni zapasu na asynchroniczne usuwanie. */
+const VISIT_PHOTO_ROW_RETENTION_MS = 32 * DAY_MS;
+const BATCH_SIZE = 100;
+/** Górna granica jednego przebiegu: 20 partii × 100 = 2000 zdjęć. */
+const MAX_BATCHES = 20;
+const LOCK_TIMEOUT = "5s";
+
+export type VisitPhotoRetentionResult = {
+  /** Usunięte wiersze (obiekt usunięty wcześniej albo już nieistniejący). */
+  deleted: number;
+  /** `false`, gdy przebieg doszedł do limitu partii; resztę dokończy następny. */
+  complete: boolean;
+};
+
+async function deleteBatch(cutoff: Date): Promise<number> {
+  return dbSystem.transaction(async (tx) => {
+    await tx.execute(sql.raw(`set local lock_timeout = '${LOCK_TIMEOUT}'`));
+    const rows = await tx
+      .select({ id: visitPhotos.id, salonId: visitPhotos.salonId, objectName: visitPhotos.objectName })
+      .from(visitPhotos)
+      .where(
+        and(
+          lt(visitPhotos.createdAt, cutoff),
+          notExists(
+            tx
+              .select({ one: sql`1` })
+              .from(galleryPhotos)
+              .where(eq(galleryPhotos.visitPhotoId, visitPhotos.id))
+          )
+        )
+      )
+      .orderBy(visitPhotos.createdAt)
+      .limit(BATCH_SIZE)
+      .for("update", { skipLocked: true });
+    if (rows.length === 0) return 0;
+    // Obiekt przed wierszem: błąd zasobnika wycofuje partię, wiersze zostają do ponowienia.
+    for (const row of rows) {
+      await deletePrivate(row.salonId, row.objectName);
+    }
+    const deleted = await tx
+      .delete(visitPhotos)
+      .where(inArray(visitPhotos.id, rows.map((r) => r.id)))
+      .returning({ id: visitPhotos.id });
+    return deleted.length;
+  });
+}
+
+/** Retencja zdjęć wizyt starszych niż 32 dni (bez wpisu galerii). */
+export async function cleanupExpiredVisitPhotos(now: Date = new Date()): Promise<VisitPhotoRetentionResult> {
+  const cutoff = new Date(now.getTime() - VISIT_PHOTO_ROW_RETENTION_MS);
+  let deleted = 0;
+  for (let batch = 0; batch < MAX_BATCHES; batch++) {
+    const n = await deleteBatch(cutoff);
+    deleted += n;
+    if (n < BATCH_SIZE) {
+      if (deleted > 0) logger.info("[VisitPhotos] retention", { deleted });
+      return { deleted, complete: true };
+    }
+  }
+  logger.info("[VisitPhotos] retention", { deleted, complete: false });
+  return { deleted, complete: false };
+}

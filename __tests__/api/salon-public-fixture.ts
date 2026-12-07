@@ -41,7 +41,10 @@ export const state = {
 
 export function resetFixture(init: Record<string, Row[]> = {}) {
   for (const k of Object.keys(tables)) delete tables[k];
-  for (const [k, rows] of Object.entries(init)) tables[k] = rows.map((r) => ({ ...r }));
+  // gallery_photos.visit_photo_id (0036) ma w bazie domyślnie NULL; wiersze testów sprzed 0036 go nie podają.
+  for (const [k, rows] of Object.entries(init)) {
+    tables[k] = rows.map((r) => (k === "galleryPhotos" ? { visitPhotoId: null, ...r } : { ...r }));
+  }
   selectCalls.length = 0;
   state.transactions = 0;
   state.failSelect = null;
@@ -84,6 +87,8 @@ function matches(node: unknown, row: JoinedRow, inQuery: Set<string>): boolean {
       return (b as unknown[]).includes(value(a, row, inQuery));
     case "isNotNull":
       return value(a, row, inQuery) != null;
+    case "isNull":
+      return value(a, row, inQuery) == null;
     case "sql": {
       const [strings, ...values] = node.args as [TemplateStringsArray, ...unknown[]];
       const text = Array.from(strings).join("?");
@@ -310,6 +315,7 @@ export const drizzleMock = {
   and: node("and"),
   inArray: node("inArray"),
   isNotNull: node("isNotNull"),
+  isNull: node("isNull"),
   avg: node("avg"),
   count: node("count"),
   desc: node("desc"),

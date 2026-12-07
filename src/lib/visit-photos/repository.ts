@@ -1,0 +1,313 @@
+/**
+ * Repozytorium zdjęć wizyt (autopilot A2b) — jedyne miejsce zapisu, odczytu
+ * i usuwania wierszy `visit_photos` razem z obiektem w prywatnym zasobniku.
+ *
+ * Zasady (warunki recenzji A1/A2a):
+ * - salonId przychodzi z sesji (trasa) albo z rekordu (cron); dane salonu
+ *   wyłącznie przez `forSalon(salonId)`, nazwa obiektu do `readPrivate`
+ *   i `deletePrivate` zawsze z wiersza, nigdy z żądania;
+ * - przed `uploadPrivate` metadane obrazu (EXIF z GPS, modelem urządzenia
+ *   i datą, XMP, ICC) są usuwane: zapisujemy ponownie zakodowane piksele
+ *   (`stripImageMetadata`), a skrót SHA-256 liczymy z bajtów po usunięciu;
+ * - usunięcie: NAJPIERW obiekt (`deletePrivate`), POTEM wiersz. Błąd po
+ *   usunięciu obiektu zostawia wiersz bez obiektu (podgląd zwraca 404,
+ *   ponowienie usuwa wiersz); odwrotna kolejność zostawiłaby obiekt, którego
+ *   nikt już nie znajdzie;
+ * - salon demo nie przyjmuje zdjęć (seed demo usuwa wizyty i karty demo bez
+ *   wiedzy o obiektach; klucze NO ACTION z 0036 zatrzymałyby go błędem);
+ * - zdjęcie z wpisem galerii (`gallery_photos.visit_photo_id`) ma kopię
+ *   publiczną, którą usuwa dopiero ścieżka zgód (A3) — repozytorium odmawia
+ *   jego usunięcia, zamiast zostawić kopię publiczną bez wiersza;
+ * - ślad w logu (`[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia,
+ *   konto wykonujące i powód — bez danych klientki (imienia, karty, wizyty).
+ *
+ * Zapis działa tylko przy włączonej fladze `VISIT_PHOTOS_ENABLED`; usuwanie
+ * zawsze (wyłączenie funkcji nie może zostawić wizerunku).
+ */
+import { createHash } from "node:crypto";
+import { and, eq, inArray, or } from "drizzle-orm";
+import sharp from "sharp";
+import { isDemoSalon } from "@/lib/demo-salon";
+import { isVisitPhotosEnabled } from "@/lib/features";
+import { logger } from "@/lib/logger";
+import { appointments, clients, employees, galleryPhotos, services, visitPhotos } from "@/lib/schema";
+import { forSalon, type DbTx } from "@/lib/server/repository";
+import {
+  deletePrivate,
+  newPrivateObjectName,
+  PRIVATE_MAX_BYTES,
+  uploadPrivate,
+  type PrivateImageType,
+} from "@/lib/storage-private";
+
+export type VisitPhoto = typeof visitPhotos.$inferSelect;
+
+export type VisitPhotoErrorCode =
+  | "DISABLED"
+  | "DEMO_SALON"
+  | "INVALID_IMAGE"
+  | "SUBJECT_REQUIRED"
+  | "FOREIGN_REFERENCE"
+  | "HAS_GALLERY_COPY";
+
+/** Błąd biznesowy repozytorium; trasa mapuje kod na odpowiedź (bez szczegółów zdjęcia). */
+export class VisitPhotoError extends Error {
+  constructor(readonly code: VisitPhotoErrorCode) {
+    super(`visit photo: ${code}`);
+    this.name = "VisitPhotoError";
+  }
+}
+
+/** Format wykryty przez sharp → typ treści prywatnego magazynu. */
+const TYPE_BY_FORMAT: Record<string, PrivateImageType> = {
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+export interface StrippedImage {
+  data: Buffer;
+  contentType: PrivateImageType;
+}
+
+/**
+ * Ponowne zakodowanie obrazu bez metadanych. sharp domyślnie NIE przenosi
+ * EXIF, XMP, IPTC ani ICC do wyniku (`keepMetadata` nie jest wołane), więc
+ * GPS, model urządzenia i data wykonania znikają. `rotate()` bez argumentu
+ * nanosi orientację z EXIF na piksele, zanim EXIF zniknie — zdjęcie z telefonu
+ * nie obraca się po usunięciu metadanych. Typ wynika z bajtów, nie z nagłówka
+ * żądania; inny format niż JPEG, PNG, WebP → INVALID_IMAGE.
+ */
+export async function stripImageMetadata(input: Buffer): Promise<StrippedImage> {
+  if (input.length === 0 || input.length > PRIVATE_MAX_BYTES) {
+    throw new VisitPhotoError("INVALID_IMAGE");
+  }
+  let format: string | undefined;
+  try {
+    format = (await sharp(input).metadata()).format;
+  } catch {
+    throw new VisitPhotoError("INVALID_IMAGE");
+  }
+  const contentType = format ? TYPE_BY_FORMAT[format] : undefined;
+  if (!contentType) throw new VisitPhotoError("INVALID_IMAGE");
+
+  const pipeline = sharp(input).rotate();
+  const encoded =
+    contentType === "image/jpeg"
+      ? pipeline.jpeg({ quality: 90 })
+      : contentType === "image/png"
+        ? pipeline.png()
+        : pipeline.webp({ quality: 90 });
+  const data = await encoded.toBuffer();
+  if (data.length > PRIVATE_MAX_BYTES) throw new VisitPhotoError("INVALID_IMAGE");
+  return { data, contentType };
+}
+
+type AuditEvent = "visit_photo.created" | "visit_photo.read" | "visit_photo.deleted";
+
+/** Ślad operacji na zdjęciu: tylko identyfikatory techniczne, bez danych klientki. */
+export function auditVisitPhoto(
+  event: AuditEvent,
+  fields: { salonId: string; photoId: string; actorUserId: string | null; reason?: string }
+): void {
+  logger.info("[VisitPhotos] audit", { event, ...fields });
+}
+
+export interface CreateVisitPhotoInput {
+  /** Salon z sesji. */
+  salonId: string;
+  /** Konto personelu, które dodaje zdjęcie (do śladu). */
+  actorUserId: string;
+  appointmentId?: string | null;
+  clientId?: string | null;
+  employeeId?: string | null;
+  serviceId?: string | null;
+  /** Bajty z żądania — przed zapisem tracą metadane. */
+  data: Buffer;
+}
+
+/** Czy każde podane powiązanie należy do salonu (wizyta, karta, pracownik, usługa). */
+async function referencesBelongToSalon(tx: DbTx, salonId: string, input: CreateVisitPhotoInput): Promise<boolean> {
+  const checks: Array<Promise<unknown[]>> = [];
+  if (input.appointmentId) {
+    checks.push(
+      tx
+        .select({ id: appointments.id })
+        .from(appointments)
+        .where(and(eq(appointments.id, input.appointmentId), eq(appointments.salonId, salonId)))
+        .limit(1)
+    );
+  }
+  if (input.clientId) {
+    checks.push(
+      tx
+        .select({ id: clients.id })
+        .from(clients)
+        .where(and(eq(clients.id, input.clientId), eq(clients.salonId, salonId)))
+        .limit(1)
+    );
+  }
+  if (input.employeeId) {
+    checks.push(
+      tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(and(eq(employees.id, input.employeeId), eq(employees.salonId, salonId)))
+        .limit(1)
+    );
+  }
+  if (input.serviceId) {
+    checks.push(
+      tx
+        .select({ id: services.id })
+        .from(services)
+        .where(and(eq(services.id, input.serviceId), eq(services.salonId, salonId)))
+        .limit(1)
+    );
+  }
+  const results = await Promise.all(checks);
+  return results.every((rows) => rows.length === 1);
+}
+
+/**
+ * Zapis zdjęcia: metadane precz → obiekt w prywatnym zasobniku → wiersz.
+ * Gdy zapis wiersza się nie uda, obiekt jest usuwany (bez osieroconego
+ * wizerunku). UI dodawania zdjęć przychodzi w A4; do tego czasu funkcję
+ * wołają wyłącznie testy.
+ */
+export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<VisitPhoto> {
+  const { salonId } = input;
+  if (!isVisitPhotosEnabled()) throw new VisitPhotoError("DISABLED");
+  if (isDemoSalon(salonId)) throw new VisitPhotoError("DEMO_SALON");
+  if (!input.appointmentId && !input.clientId) throw new VisitPhotoError("SUBJECT_REQUIRED");
+
+  const repo = forSalon(salonId);
+  if (!(await repo.raw((tx) => referencesBelongToSalon(tx, salonId, input)))) {
+    throw new VisitPhotoError("FOREIGN_REFERENCE");
+  }
+
+  const { data, contentType } = await stripImageMetadata(input.data);
+  const contentHash = createHash("sha256").update(data).digest("hex");
+  const objectName = newPrivateObjectName(salonId, contentType);
+  await uploadPrivate(salonId, objectName, data, contentType);
+
+  let row: VisitPhoto | undefined;
+  try {
+    row = await repo.raw(async (tx) => {
+      const [inserted] = await tx
+        .insert(visitPhotos)
+        .values({
+          salonId,
+          appointmentId: input.appointmentId ?? null,
+          clientId: input.clientId ?? null,
+          employeeId: input.employeeId ?? null,
+          serviceId: input.serviceId ?? null,
+          objectName,
+          contentHash,
+        })
+        .returning();
+      return inserted;
+    });
+  } catch (error) {
+    await deletePrivate(salonId, objectName);
+    throw error;
+  }
+  if (!row) {
+    await deletePrivate(salonId, objectName);
+    throw new Error("visit photo: insert returned no row");
+  }
+  auditVisitPhoto("visit_photo.created", { salonId, photoId: row.id, actorUserId: input.actorUserId });
+  return row;
+}
+
+/** Wiersz zdjęcia w salonie z sesji albo null (obcy salon i brak = to samo). */
+export function findVisitPhoto(salonId: string, photoId: string): Promise<VisitPhoto | null> {
+  return forSalon(salonId).findOne(visitPhotos, photoId);
+}
+
+/** Czy któreś ze zdjęć ma wpis galerii (kopię publiczną do usunięcia przez A3). */
+async function anyHasGalleryCopy(tx: DbTx, salonId: string, photoIds: string[]): Promise<boolean> {
+  if (photoIds.length === 0) return false;
+  const rows = await tx
+    .select({ id: galleryPhotos.id })
+    .from(galleryPhotos)
+    .where(and(eq(galleryPhotos.salonId, salonId), inArray(galleryPhotos.visitPhotoId, photoIds)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * Usuwa zdjęcia (obiekt, potem wiersz) w PODANEJ transakcji salonu. Dla
+ * ścieżek, które usuwają zdjęcia razem z czymś innym w jednej transakcji
+ * (usunięcie karty klientki). Zwraca liczbę usuniętych wierszy.
+ */
+async function deletePhotosInTx(
+  tx: DbTx,
+  salonId: string,
+  photos: Array<Pick<VisitPhoto, "id" | "objectName">>,
+  actorUserId: string | null,
+  reason: string
+): Promise<number> {
+  if (photos.length === 0) return 0;
+  const ids = photos.map((p) => p.id);
+  if (await anyHasGalleryCopy(tx, salonId, ids)) throw new VisitPhotoError("HAS_GALLERY_COPY");
+  for (const photo of photos) {
+    await deletePrivate(salonId, photo.objectName);
+  }
+  const deleted = await tx
+    .delete(visitPhotos)
+    .where(and(eq(visitPhotos.salonId, salonId), inArray(visitPhotos.id, ids)))
+    .returning({ id: visitPhotos.id });
+  for (const { id } of deleted) {
+    auditVisitPhoto("visit_photo.deleted", { salonId, photoId: id, actorUserId, reason });
+  }
+  return deleted.length;
+}
+
+/**
+ * Usunięcie jednego zdjęcia (decyzja salonu, odmowa, wycofanie zgody).
+ * false = brak zdjęcia w tym salonie (trasa: 404).
+ */
+export async function deleteVisitPhoto(
+  salonId: string,
+  photoId: string,
+  actorUserId: string | null,
+  reason = "salon"
+): Promise<boolean> {
+  return forSalon(salonId).raw(async (tx) => {
+    const photos = await tx
+      .select({ id: visitPhotos.id, objectName: visitPhotos.objectName })
+      .from(visitPhotos)
+      .where(and(eq(visitPhotos.id, photoId), eq(visitPhotos.salonId, salonId)));
+    return (await deletePhotosInTx(tx, salonId, photos, actorUserId, reason)) > 0;
+  });
+}
+
+/**
+ * Usunięcie karty klientki (art. 17 RODO): zdjęcia przypięte do karty ORAZ do
+ * wizyt tej karty — wizyty zostają zanonimizowane, a zdjęcie przypięte tylko
+ * do wizyty nadal pokazuje tę osobę. Woła ją trasa `DELETE /api/clients/[id]`
+ * w swojej transakcji, PRZED anonimizacją i DELETE karty (bez tego klucze
+ * NO ACTION z 0036 dają 23503).
+ */
+export async function deleteVisitPhotosOfClient(
+  tx: DbTx,
+  salonId: string,
+  clientId: string,
+  actorUserId: string | null
+): Promise<number> {
+  const clientAppointments = tx
+    .select({ id: appointments.id })
+    .from(appointments)
+    .where(and(eq(appointments.clientId, clientId), eq(appointments.salonId, salonId)));
+  const photos = await tx
+    .select({ id: visitPhotos.id, objectName: visitPhotos.objectName })
+    .from(visitPhotos)
+    .where(
+      and(
+        eq(visitPhotos.salonId, salonId),
+        or(eq(visitPhotos.clientId, clientId), inArray(visitPhotos.appointmentId, clientAppointments))
+      )
+    );
+  return deletePhotosInTx(tx, salonId, photos, actorUserId, "client_deleted");
+}
