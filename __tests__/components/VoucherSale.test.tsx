@@ -257,7 +257,7 @@ describe("VoucherOrdersPanel", () => {
     vi.stubGlobal("confirm", confirm);
     h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { emailSent: true } }));
     render(<VoucherOrdersPanel />);
-    expect(await screen.findByTestId(`voucher-pdf-not-sent-${V2}`)).toHaveTextContent("Bon nie został wysłany kupującej.");
+    expect(await screen.findByTestId(`voucher-pdf-not-sent-${V2}`)).toHaveTextContent("Bon nie został wysłany osobie kupującej.");
     fireEvent.click(screen.getByRole("button", { name: "Wyślij bon ponownie" }));
     expect(h.mutationFetch).not.toHaveBeenCalled();
     confirm.mockReturnValue(true);

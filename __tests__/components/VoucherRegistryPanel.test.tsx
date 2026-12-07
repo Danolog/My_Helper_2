@@ -88,7 +88,7 @@ describe("VoucherRegistryPanel", () => {
     expect(norm(row.textContent)).toContain("Częściowo wykorzystany");
     expect(norm(row.textContent)).toContain("Saldo 120,00 zł z 200,00 zł");
     expect(norm(row.textContent)).toContain("MH-1A2B3C");
-    expect(norm(row.textContent)).toContain("Kupująca: Anna (anna@example.invalid), dla: Ola");
+    expect(norm(row.textContent)).toContain("Osoba kupująca: Anna (anna@example.invalid), dla: Ola");
     expect(norm(screen.getByTestId(`voucher-registry-row-${ID2}`).textContent)).toContain("Wykorzystany");
     expect(urls(f)[0]).toBe("/api/vouchers/registry?state=all");
   });
@@ -158,7 +158,7 @@ describe("VoucherRegistryPanel", () => {
     expect(text).toContain("(wizyta odwołana)");
     expect(text).toContain("Zamówienie bonu");
     expect(text).toContain("saldo 200,00 zł → 120,00 zł");
-    expect(text).toContain("kupująca");
+    expect(text).toContain("osoba kupująca");
     fireEvent.click(screen.getByRole("button", { name: "Ukryj szczegóły" }));
     expect(screen.queryByTestId(`voucher-details-${ID}`)).toBeNull();
   });
