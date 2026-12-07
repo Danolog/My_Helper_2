@@ -342,6 +342,16 @@ export const FEATURES: ReadonlyArray<HelpFeature> = [
     requiresModule: true,
   },
   {
+    id: "bony-podarunkowe",
+    title: "Bony podarunkowe",
+    benefit: "Sprzedajesz bony na kwotę albo na usługę przez stronę salonu, a wpłaty BLIK trafiają prosto na Twój telefon.",
+    howTo:
+      "Dodaj bony do oferty i zapisz numer BLIK — na stronie salonu pojawi się przycisk „Kup bon”. Gdy wpłata dotrze, kliknij „Wpłata otrzymana”, a klient dostanie bon w PDF e-mailem. Przy wizycie wpisujesz kod bonu i odejmujesz kwotę od salda.",
+    where: "Oferta i zamówienia: „Ustawienia” → „Bony podarunkowe”. Przy wizycie: Więcej → „Realizacja bonu”.",
+    link: { label: "Otwórz bony podarunkowe", href: "/dashboard/settings/vouchers" },
+    requiresModule: true,
+  },
+  {
     id: "push",
     title: "Powiadomienia push",
     benefit: "Bezpłatne przypomnienie o wizycie na telefonie klienta, który ma konto w MyHelper.",
@@ -523,7 +533,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     intro: "Włącz tylko te funkcje, których używasz — menu będzie krótsze i prostsze.",
     steps: [
       "Przejdź do „Ustawienia” → „Moduły”.",
-      "Przełącz moduły, których potrzebujesz: „Magazyn”, „Rabaty i kody rabatowe”, „Lista oczekujących”, „Raporty zaawansowane”, „Powiadomienia push”.",
+      "Przełącz moduły, których potrzebujesz: „Magazyn”, „Rabaty i kody rabatowe”, „Lista oczekujących”, „Raporty zaawansowane”, „Bony podarunkowe”, „Powiadomienia push”.",
       "Kliknij „Zapisz ustawienia”. Nowe pozycje pojawią się w menu „Więcej”.",
     ],
     tips: ["Wyłączenie modułu ukrywa go z menu. Możesz go włączyć ponownie w każdej chwili."],
@@ -662,6 +672,73 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     link: { label: "Otwórz listę oczekujących", href: "/dashboard/waiting-list" },
   },
   {
+    id: "bony-sprzedaz",
+    title: "Bony podarunkowe: oferta i sprzedaż online",
+    intro:
+      "Klient zamawia bon na stronie Twojego salonu i płaci przelewem BLIK na Twój telefon. Moduł włączasz w „Ustawienia” → „Moduły”.",
+    steps: [
+      "W „Ustawienia” → „Dane salonu” uzupełnij nazwę, adres, NIP i e-mail kontaktowy — bez nich moduł „Bony podarunkowe” się nie włączy. Do sprzedaży online wpisz też adres w polu „Adres informacji o przetwarzaniu danych (klauzula RODO salonu)” i kliknij „Zapisz dane salonu”.",
+      "W „Ustawienia” → „Moduły” włącz „Bony podarunkowe” i kliknij „Zapisz ustawienia”.",
+      "Przejdź do „Ustawienia” → „Bony podarunkowe” i kliknij „Dodaj bon”. W oknie „Nowy bon” wybierz „Rodzaj bonu”: „Na kwotę” albo „Na usługę” — wtedy wskaż też usługę.",
+      "Wpisz „Nazwa bonu”, „Cena brutto (zł)”, czyli tyle, ile zapłaci klient, i „Stawka VAT”. Netto i VAT aplikacja policzy sama. „Ważność (miesiące)” to co najmniej 12 miesięcy. Kliknij „Zapisz bon”.",
+      "Przełącznik „W ofercie” przy bonie decyduje, czy klienci mogą go kupić. „Edytuj” zmienia bon w ofercie.",
+      "Na dole strony, w „Sprzedaż bonów online: numer BLIK”, wpisz „Numer telefonu BLIK”, przeczytaj zasady, zaznacz potwierdzenie i kliknij „Zapisz numer”. Od tej chwili na stronie salonu jest przycisk „Kup bon”.",
+      "Klient wybiera bon, podaje imię, nazwisko i e-mail (opcjonalnie imię osoby obdarowanej i dedykację) i klika „Zamawiam i płacę BLIK-iem”. Numer telefonu, kwotę i tytuł przelewu widzi na ekranie i dostaje e-mailem.",
+      "Zamówienie trafia do „Czekają na wpłatę”. Gdy przelew BLIK z tym tytułem dotrze na Twój telefon, kliknij „Wpłata otrzymana”. Klient dostanie e-mailem bon w PDF z kodem, a ważność bonu liczy się od tego dnia.",
+    ],
+    tips: [
+      "Nie widać przycisku „Kup bon”? Sprawdź dane salonu (z adresem klauzuli RODO), numer BLIK i czy co najmniej jeden bon jest „W ofercie”.",
+      "Zamówienie, którego wpłaty nie potwierdzisz w ciągu 72 godzin, wygasa samo.",
+      "„Anuluj” unieważnia bon. Jeśli klient już zapłacił, pieniądze zwracasz poza MyHelper.",
+      "„Wyślij bon ponownie” wysyła bon z nowym kodem — poprzedni kod przestaje działać.",
+      "Numer BLIK zobaczy każda osoba, która zamówi bon, więc najlepiej podaj numer służbowy. „Usuń numer” zatrzymuje sprzedaż online.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/ustawienia-bony.jpg",
+        alt: "Strona „Bony podarunkowe”: link „Rejestr bonów: filtr, eksport i historia”, sekcja „Sprzedane bony” z informacją o kasie fiskalnej i listą „Czekają na wpłatę”, przycisk „Dodaj bon” i dwa bony na kwotę z przełącznikiem „W ofercie” i przyciskiem „Edytuj”",
+        caption: "Sprzedane bony, zamówienia czekające na wpłatę i oferta bonów.",
+      },
+      {
+        src: "/pomoc/bony-dodaj.jpg",
+        alt: "Okno „Nowy bon”: pola „Rodzaj bonu” z wybraną opcją „Na kwotę”, „Nazwa bonu”, „Cena brutto (zł)”, „Stawka VAT” 23%, „Ważność (miesiące)” 12 oraz przyciski „Anuluj” i „Zapisz bon”",
+        caption: "Okno „Nowy bon”. Wpisujesz cenę brutto, netto i VAT liczą się same.",
+      },
+    ],
+    link: { label: "Otwórz bony podarunkowe", href: "/dashboard/settings/vouchers" },
+  },
+  {
+    id: "bony-realizacja",
+    title: "Realizacja bonu i rejestr bonów",
+    intro: "Przy wizycie sprawdzasz bon i odejmujesz kwotę od salda. Realizację może robić także recepcja, rejestr widzi tylko właściciel.",
+    steps: [
+      "Przejdź do Więcej → „Realizacja bonu”. W „Kod bonu” wpisz kod z bonu (albo zeskanuj kod QR czytnikiem) i kliknij „Sprawdź bon”.",
+      "Zobaczysz stan bonu, saldo i datę ważności. Bonu, który czeka na wpłatę, jest przeterminowany albo anulowany, nie wykorzystasz.",
+      "Bon na kwotę: w „Kwota do odjęcia (zł)” wpisz kwotę wizyty — reszta salda zostaje na kolejne wizyty. Bon na usługę wykorzystuje się w całości.",
+      "W „Wizyta (opcjonalnie)” możesz powiązać bon z dzisiejszą wizytą. Kliknij „Odejmij” z kwotą na przycisku.",
+      "Wszystkie bony są w „Ustawienia” → „Bony podarunkowe” → „Rejestr bonów: filtr, eksport i historia”. Filtrujesz je po „Stan bonu”, a „Szczegóły i historia” pokazuje wykorzystania.",
+      "Przyciski „CSV” i „Excel” pobierają rejestr, np. dla księgowej. Eksport nie zawiera kodów bonów — bon opisuje numer z tytułu przelewu.",
+    ],
+    tips: [
+      "Przy realizacji nad przyciskiem „Odejmij” zobaczysz podpowiedź, co z kasą fiskalną przy tym bonie.",
+      "Klient sprawdzi saldo sam: na stronie rezerwacji Twojego salonu dotknie „Mam bon podarunkowy” i wpisze kod. Kwotę odejmujesz tylko Ty, w salonie.",
+      "Ważność bonu przedłużysz w „Ustawienia” → „Bony podarunkowe”: przy bonie wybierz „Nowa data ważności” i kliknij „Przedłuż”.",
+    ],
+    screenshots: [
+      {
+        src: "/pomoc/bony.jpg",
+        alt: "Strona „Realizacja bonu”: pole „Kod bonu” z przykładowym kodem ABCD-EFGH-JKLM-NPQR i przycisk „Sprawdź bon”",
+        caption: "Realizacja bonu: wpisz kod i kliknij „Sprawdź bon”.",
+      },
+      {
+        src: "/pomoc/bony-rejestr.jpg",
+        alt: "Strona „Rejestr bonów”: lista wyboru „Stan bonu” z opcją „Wszystkie”, przyciski „CSV” i „Excel” oraz informacja, że eksport nie zawiera kodów bonów",
+        caption: "Rejestr bonów z filtrem stanu i eksportem do CSV albo Excel.",
+      },
+    ],
+    link: { label: "Otwórz realizację bonu", href: "/dashboard/vouchers" },
+  },
+  {
     id: "asystent-ai",
     title: "Asystent AI",
     intro: "Pytaj o wyniki salonu zwykłymi słowami.",
@@ -718,6 +795,16 @@ export const FAQ: ReadonlyArray<FaqItem> = [
     question: "Nie widzę w menu magazynu, promocji ani listy oczekujących. Co zrobić?",
     answer:
       "Te funkcje są domyślnie ukryte. Włącz je w „Ustawienia” → „Moduły” i kliknij „Zapisz ustawienia” — pojawią się w menu „Więcej”.",
+  },
+  {
+    question: "Jak rozliczyć bon na kasie fiskalnej i w VAT?",
+    answer:
+      "Panel pokazuje przy sprzedanych bonach: „Sprzedaż bonu rejestrujesz na kasie fiskalnej zgodnie z zasadami VAT. Rodzaj bonu podajemy pomocniczo; w razie wątpliwości zapytaj księgową.” Przy realizacji bonu zobaczysz podpowiedź dla tego konkretnego bonu. Szczegóły ustal z księgową — rejestr bonów wyeksportujesz dla niej do CSV albo Excel.",
+  },
+  {
+    question: "Czy mogę sprzedać bon na miejscu w salonie, bez zamówienia online?",
+    answer:
+      "Panel nie ma osobnego przycisku sprzedaży — każdy bon powstaje z zamówienia przez „Kup bon” na stronie salonu. Klient może złożyć zamówienie na swoim telefonie przy recepcji i zapłacić BLIK-iem, a Ty od razu klikasz „Wpłata otrzymana”. Bon w PDF przyjdzie na podany adres e-mail.",
   },
   {
     question: "Co widzi pracownik, który loguje się do panelu?",
