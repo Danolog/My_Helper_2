@@ -5,7 +5,8 @@
  * Lista salonów i strona dla klientów przekierowują na `/` — w mapie strony
  * ich nie ma, a aplikacja z ekranu głównego startuje na `/`. Dawne
  * `/dla-salonow` też przekierowuje, więc nie jest indeksowane. Narzędzia
- * są w mapie tylko przy `FREE_TOOLS=on` (bez flagi odpowiadają 404).
+ * są w mapie tylko przy `FREE_TOOLS=on` (bez flagi odpowiadają 404), a opis
+ * profilu z AI dodatkowo tylko przy `FREE_TOOL_AI=on`.
  */
 import { afterEach, describe, it, expect, vi } from "vitest";
 import manifest from "@/app/manifest";
@@ -14,6 +15,7 @@ import { PLANS } from "@/lib/constants";
 
 const BASE = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 const FREE_TOOL_PATHS = ["/narzedzia", "/narzedzia/generator-cennika", "/narzedzia/kalkulator-pustych-terminow"];
+const AI_TOOL_PATH = "/narzedzia/opis-profilu";
 
 function sitemapPaths(): string[] {
   return sitemap().map((entry) => entry.url.slice(BASE.length) || "/");
@@ -37,6 +39,16 @@ describe("sitemap", () => {
   it("z flagą narzędzi: strona zbiorcza i oba narzędzia", () => {
     vi.stubEnv("FREE_TOOLS", "on");
     expect(sitemapPaths()).toEqual(["/", "/pricing", ...FREE_TOOL_PATHS]);
+  });
+
+  it("opis profilu z AI tylko przy obu flagach (FREE_TOOLS i FREE_TOOL_AI)", () => {
+    vi.stubEnv("FREE_TOOLS", "on");
+    vi.stubEnv("FREE_TOOL_AI", undefined);
+    expect(sitemapPaths()).not.toContain(AI_TOOL_PATH);
+    vi.stubEnv("FREE_TOOL_AI", "on");
+    expect(sitemapPaths()).toEqual(["/", "/pricing", ...FREE_TOOL_PATHS, AI_TOOL_PATH]);
+    vi.stubEnv("FREE_TOOLS", undefined);
+    expect(sitemapPaths()).toEqual(["/", "/pricing"]);
   });
 
   it("flaga czytana przy każdym żądaniu (mapa nie jest liczona przy buildzie)", () => {

@@ -34,6 +34,7 @@ Dostęp do AI: `hasAIAccess()` — pełny dostęp salonu (okres próbny, opłaco
 | POST /api/ai/video/story | Animated Instagram Stories (9:16) |
 | POST /api/ai/video/testimonial-template | Video testimonial text scripts |
 | GET /api/ai/usage | AI cost monitoring stats |
+| POST /api/narzedzia/opis-profilu | Darmowe narzędzie bez konta: 3 propozycje opisu profilu na Instagram (≤150 znaków). Poza `/api/ai/`, bez `requireProAI` i bez wiersza zużycia (brak salonu). Kolejność: flagi `FREE_TOOLS` + `FREE_TOOL_AI` (404) → limit ciała 2 KB, Zod, pole pułapka (400) → `checkFreeToolAILimit()` z `src/lib/free-tools/ai-limit.ts` (429/503, fail-closed) → `getChatModel()` → jedno `generateText` (`maxOutputTokens` 900, `expectJson`). Prompt i parser w `src/lib/free-tools/profile-description.ts`. Log bez IP i treści. Strażnik: reguła 8 w `__tests__/api/ai-gate-guard.test.ts` (`ANONYMOUS_FREE_TOOL_ROUTES`) |
 | POST /api/ai/voice/twilio/webhook | Twilio incoming call handler |
 | POST /api/ai/voice/twilio/status | Twilio call status callback |
 
@@ -59,6 +60,8 @@ Dostęp do AI: `hasAIAccess()` — pełny dostęp salonu (okres próbny, opłaco
 GOOGLE_VERTEX_PROJECT                 # projekt GCP dla Vertex AI (na Cloud Run z vars.GCP_PROJECT_ID); brak = AI_UNAVAILABLE
 GOOGLE_APPLICATION_CREDENTIALS        # NIE ustawiac — obecnosc wylacza AI (getChatModel() odmawia)
 AI_GLOBAL_DAILY_REQUEST_LIMIT         # sufit wywolan modelu na dobe dla calej aplikacji (global-limit.ts, middleware w getChatModel()); domyslnie 2000
+FREE_TOOL_AI                          # "on" = opis profilu z AI bez konta (razem z FREE_TOOLS); domyslnie wylaczone
+FREE_TOOL_AI_DAILY_LIMIT              # dzienna pula opisu profilu dla wszystkich adresow (ai-limit.ts); domyslnie 100, musi byc < 10% AI_GLOBAL_DAILY_REQUEST_LIMIT
 ELEVENLABS_API_KEY                    # ElevenLabs voice AI (TTS, STT)
 GOOGLE_AI_API_KEY                     # Google Imagen + Veo (images, video)
 TWILIO_ACCOUNT_SID                    # Twilio telephony (optional)

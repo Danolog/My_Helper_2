@@ -180,6 +180,9 @@ jobs:
         # włączony w E2E; flaga czytana przez serwer E2E (src/lib/features.ts).
         # FREE_TOOLS=on: darmowe narzędzia bez konta (/narzedzia/*,
         # tests/marketing/free-tools.spec.ts); bez flagi strony dają 404.
+        # FREE_TOOL_AI=on: opis profilu z AI (/narzedzia/opis-profilu). Bez Upstash
+        # i bez projektu Vertex w CI trasa odmawia (503) przed modelem — test
+        # wyniku podmienia odpowiedź trasy w przeglądarce, modelu nie woła nikt.
         # SLOT_ANNOUNCEMENTS=on: okienka — ekran „Ogłoś okienko” w panelu i pasek
         # „Wolne dziś i jutro” (tests/client-portal/slot-announcements.spec.ts).
         # CONSENT_REGISTRY=on: rejestr zgód — pole zgody na stronie rezerwacji
@@ -190,6 +193,7 @@ jobs:
           CLIENT_IMPORT_E2E: "1"
           ONBOARDING_WIZARD: "on"
           FREE_TOOLS: "on"
+          FREE_TOOL_AI: "on"
           SLOT_ANNOUNCEMENTS: "on"
           CONSENT_REGISTRY: "on"
 

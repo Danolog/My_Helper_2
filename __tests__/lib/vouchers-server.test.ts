@@ -49,13 +49,19 @@ const h = vi.hoisted(() => {
     execute: () => chain("execute"),
     transaction: (fn: (sp: unknown) => Promise<unknown>) => fn(tx),
   };
-  return { state, tx, isActiveSalonService: vi.fn() };
+  return { state, tx, isActiveSalonService: vi.fn(), readSalonWriteAccess: vi.fn() };
 });
 
 vi.mock("@/lib/server/repository", () => ({
   forSalon: () => ({ raw: (fn: (tx: unknown) => Promise<unknown>) => fn(h.tx) }),
 }));
 vi.mock("@/lib/server/voucher-definitions", () => ({ isActiveSalonService: h.isActiveSalonService }));
+vi.mock("@/lib/salon-write-access", () => ({
+  requireWritableSalon: vi.fn(async () => null),
+  isOnlineBookingOpen: vi.fn(async () => true),
+  salonFullAccessEndedAt: vi.fn(async () => null),
+  readSalonWriteAccess: h.readSalonWriteAccess,
+}));
 vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/vouchers/sale-texts")>()),
   get VOUCHER_ONLINE_SALE_OPEN() {
@@ -77,6 +83,8 @@ import {
   readVoucherForDelivery,
   recordVoucherCodeSent,
   reissueVoucherCode,
+  sellVoucherInSalon,
+  VOUCHER_IN_SALON_BUYER_NAME,
   voucherSaleOffer,
   voucherSaleReadiness,
   voucherSaleState,
@@ -128,6 +136,8 @@ beforeEach(() => {
   h.state.calls = [];
   h.state.saleOpen = true;
   h.isActiveSalonService.mockReset();
+  h.readSalonWriteAccess.mockReset();
+  h.readSalonWriteAccess.mockResolvedValue({ mode: "full" });
 });
 
 describe("isVoucherCodeHashConflict", () => {
@@ -403,12 +413,185 @@ describe("issueVoucher z kupującą (atrapa transakcji)", () => {
       expect(text).toContain('"ordered_at"');
       expect(text).toContain("interval '24 hours'");
       expect(text).not.toContain('"status"');
+      // Tylko zamówienia kupujących: sprzedaż w salonie (aktor personelu) limitu nie zajmuje.
+      expect(text).toContain('"voucher_events"');
+      expect(text).toContain("'issued'");
+      expect(text).toContain("'buyer'");
     }
   });
 
   it("jedno zamówienie poniżej limitu → przechodzi dalej do definicji", async () => {
     h.state.results = [[saleReadySalon()], ...limits([{ id: "a" }], [{ id: "b" }, { id: "c" }]), []];
     expect(await issueVoucher(SALON, { ...BUYER_ORDER, definitionId: "x" })).toEqual({ ok: false, error: "definition_not_found" });
+  });
+});
+
+describe("sellVoucherInSalon (atrapa transakcji)", () => {
+  const markedAt = new Date("2027-01-10T10:00:00Z");
+  const validUntil = new Date("2028-01-10T10:00:00Z");
+  /** Salon z modułem i danymi sprzedawcy, ale bez numeru BLIK i klauzuli RODO (sprzedaż w salonie ich nie wymaga). */
+  const counterSalon = (over: Record<string, unknown> = {}) =>
+    saleReadySalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234563218" }, ...over });
+  /** Kolejka udanej sprzedaży: salon, definicja, usługi (stawki), INSERT bonu, zdarzenie, UPDATE wpłaty, zdarzenie. */
+  const soldQueue = (salonRow: unknown = counterSalon()) => [
+    [salonRow],
+    [amountDef],
+    [],
+    [{ id: VOUCHER, orderedAt: markedAt }],
+    undefined,
+    [{ paymentMarkedAt: markedAt, validUntil }],
+    undefined,
+  ];
+  const inserts = () => h.state.calls.filter((c) => c.op === "insert").map((c) => c.values as Record<string, unknown>);
+
+  it("bez danych kupującego → bon opłacony i aktywny, „Sprzedaż w salonie” i e-mail salonu; dwa zdarzenia personelu", async () => {
+    h.state.results = soldQueue();
+    const r = await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" });
+    expect(r).toMatchObject({
+      ok: true,
+      voucherId: VOUCHER,
+      validUntil,
+      paymentMarkedAt: markedAt,
+      title: "Bon 200 zł",
+      initialValueGr: 20000,
+      vatKind: "multi_purpose",
+      buyerEmail: "salon@example.invalid",
+      buyerEmailIsSalon: true,
+    });
+    if (!r.ok) return;
+    expect(h.readSalonWriteAccess).toHaveBeenCalledWith(SALON);
+    expect(ops()).toEqual(["select", "select", "select", "insert", "insert", "update", "insert"]);
+    const [voucherRow, issuedEvent, paidEvent] = inserts();
+    expect(voucherRow).toMatchObject({
+      salonId: SALON,
+      definitionId: "def-1",
+      buyerName: VOUCHER_IN_SALON_BUYER_NAME,
+      buyerEmail: "salon@example.invalid",
+      netValueGr: 16260,
+      initialValueGr: 20000,
+      balanceGr: 20000,
+      validityMonths: 12,
+      recipientName: null,
+      dedication: null,
+    });
+    expect(issuedEvent).toMatchObject({ kind: "issued", newValue: "pending_payment", actorKind: "staff", actorUserId: "user-1" });
+    expect(paidEvent).toMatchObject({
+      kind: "payment_marked",
+      previousValue: "pending_payment",
+      newValue: validUntil.toISOString(),
+      actorKind: "staff",
+      actorUserId: "user-1",
+    });
+    // Kod z oznaczenia wpłaty: w bazie tylko jego skrót, jawnie wyłącznie w wyniku.
+    const update = h.state.calls.find((c) => c.op === "update")!;
+    expect(update.set).toMatchObject({ status: "active", paymentMarkedBy: "user-1", codeHash: hashVoucherCode(r.code) });
+    expect(JSON.stringify(h.state.calls.map((c) => c.values ?? null))).not.toContain(r.code);
+    expect(VOUCHER_IN_SALON_BUYER_NAME).toBe("Sprzedaż w salonie");
+  });
+
+  it("z danymi kupującego → imię i e-mail kupującego (bez spacji), obdarowany i dedykacja", async () => {
+    h.state.results = soldQueue();
+    const r = await sellVoucherInSalon(SALON, STAFF, {
+      definitionId: "def-1",
+      buyerName: "  Jan Nowak ",
+      buyerEmail: " jan@example.invalid ",
+      recipientName: "Ola",
+      dedication: "Na urodziny",
+    });
+    expect(r).toMatchObject({ ok: true, buyerEmail: "jan@example.invalid", buyerEmailIsSalon: false });
+    expect(inserts()[0]).toMatchObject({ buyerName: "Jan Nowak", buyerEmail: "jan@example.invalid", recipientName: "Ola", dedication: "Na urodziny" });
+  });
+
+  it("puste imię i e-mail (same spacje) → jak brak danych", async () => {
+    h.state.results = soldQueue();
+    const r = await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1", buyerName: "  ", buyerEmail: " " });
+    expect(r).toMatchObject({ ok: true, buyerEmailIsSalon: true });
+    expect(inserts()[0]).toMatchObject({ buyerName: VOUCHER_IN_SALON_BUYER_NAME, buyerEmail: "salon@example.invalid" });
+  });
+
+  it("bez numeru BLIK, klauzuli RODO i przy zamkniętej sprzedaży online → sprzedaje", async () => {
+    h.state.saleOpen = false;
+    h.state.results = soldQueue();
+    expect((await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" })).ok).toBe(true);
+  });
+
+  it("salon demo → sprzedaje (prezentacja); e-maili z demo i tak nie wysyła sendEmail", async () => {
+    h.state.results = soldQueue();
+    expect(await sellVoucherInSalon(DEMO_SALON_ID, STAFF, { definitionId: "def-1" })).toMatchObject({ ok: true });
+  });
+
+  it("bon na usługę → aktywna usługa salonu sprawdzana w tej samej transakcji", async () => {
+    h.isActiveSalonService.mockResolvedValue(true);
+    h.state.results = [
+      [counterSalon()],
+      [{ ...amountDef, kind: "service", serviceId: "svc-1" }],
+      [{ id: VOUCHER }],
+      undefined,
+      [{ paymentMarkedAt: markedAt, validUntil }],
+      undefined,
+    ];
+    expect(await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" })).toMatchObject({ ok: true, vatKind: "single_purpose" });
+    expect(h.isActiveSalonService).toHaveBeenCalledWith(h.tx, SALON, "svc-1");
+  });
+
+  it("salon tylko do odczytu albo błąd odczytu dostępu → read_only bez transakcji", async () => {
+    for (const mode of ["read_only", "unavailable"]) {
+      h.readSalonWriteAccess.mockResolvedValue({ mode });
+      h.state.calls = [];
+      expect(await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" }), mode).toEqual({ ok: false, error: "read_only" });
+      expect(ops(), mode).toEqual([]);
+    }
+  });
+
+  it("brak salonu / moduł wyłączony / braki danych sprzedawcy → odmowa bez zapisu", async () => {
+    const cases: Array<[unknown[], string]> = [
+      [[], "salon_not_found"],
+      [[counterSalon({ settingsJson: { modules: { giftVouchers: false }, nip: "1234563218" } })], "module_disabled"],
+      [[counterSalon({ settingsJson: null })], "module_disabled"],
+      [[counterSalon({ address: null })], "seller_data_missing"],
+      [[counterSalon({ name: " " })], "seller_data_missing"],
+      [[counterSalon({ email: null })], "seller_data_missing"],
+      [[counterSalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234567890" } })], "seller_data_missing"],
+    ];
+    for (const [salonRow, error] of cases) {
+      h.state.results = [salonRow];
+      h.state.calls = [];
+      expect(await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" }), error).toEqual({ ok: false, error });
+      expect(ops(), error).toEqual(["select"]);
+    }
+  });
+
+  it("brak definicji / definicja wyłączona / usługa niedostępna → odmowa bez zapisu", async () => {
+    h.isActiveSalonService.mockResolvedValue(false);
+    const cases: Array<[unknown[], string]> = [
+      [[], "definition_not_found"],
+      [[{ ...amountDef, isActive: false }], "definition_inactive"],
+      [[{ ...amountDef, kind: "service", serviceId: "svc-b" }], "service_not_available"],
+      [[{ ...amountDef, kind: "service", serviceId: null }], "service_not_available"],
+    ];
+    for (const [defRows, error] of cases) {
+      h.state.results = [[counterSalon()], defRows];
+      h.state.calls = [];
+      expect(await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" }), error).toEqual({ ok: false, error });
+      expect(ops().filter((o) => o !== "select"), error).toEqual([]);
+    }
+  });
+
+  it("sprzedaż w salonie nie sprawdza limitów zamówień online (bez blokady doradczej i liczenia)", async () => {
+    h.state.results = soldQueue();
+    await sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" });
+    expect(ops()).not.toContain("execute");
+  });
+
+  it("oznaczenie wpłaty nowego bonu nie przechodzi → błąd (transakcja cofa też INSERT)", async () => {
+    h.state.results = [[counterSalon()], [amountDef], [], [{ id: VOUCHER }], undefined, [], [{ status: "active" }]];
+    await expect(sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" })).rejects.toThrow("Sprzedaż w salonie");
+  });
+
+  it("błąd bazy przy zapisie → leci dalej", async () => {
+    const boom = new Error("db down");
+    h.state.results = [[counterSalon()], [amountDef], [], boom];
+    await expect(sellVoucherInSalon(SALON, STAFF, { definitionId: "def-1" })).rejects.toBe(boom);
   });
 });
 

@@ -3,14 +3,15 @@
  * Limity narzędzia z AI bez konta (src/lib/free-tools/ai-limit.ts), decyzja W18:
  * 3 zapytania na adres IP na 24 h, 100 na dobę łącznie, fail-closed.
  *
- * Upstash zastąpiony atrapą `fetch` z licznikiem w Map (INCR, PEXPIRE NX, PTTL),
+ * Upstash zastąpiony atrapą `fetch` z licznikiem w Map (INCR, GET, PEXPIRE NX, PTTL),
  * więc test przechodzi tę samą drogę co produkcja.
  *
  * Mutacje kontrolne: `count > dailyLimit` → `>=` (czerwony „100. przechodzi”);
  * bez `failClosed` w limiterach (czerwone testy 503); usunięta odmowa dla
  * „unknown” (czerwony test unknown); `<` → `<=` w warunku 10% (czerwony
  * test granicy 200/2000); kolejność liczników odwrócona (czerwony test
- * „odmowa adresu nie zużywa puli dziennej”).
+ * „odmowa adresu nie zużywa puli dziennej”); bez podglądu puli przed
+ * licznikiem adresu (czerwony „wyczerpana pula nie zużywa limitu adresu”).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -43,6 +44,7 @@ function fakeUpstash() {
         counters.set(key!, next);
         return { result: next };
       }
+      if (cmd === "GET") return { result: counters.has(key!) ? String(counters.get(key!)) : null };
       if (cmd === "PEXPIRE") return { result: 1 };
       if (cmd === "PTTL") return { result: counters.has(key!) ? WINDOW_MS - 1000 : -2 };
       return { error: "ERR unknown command" };
@@ -133,6 +135,30 @@ describe("limit dzienny narzędzia", () => {
     expect(results[100]).toMatchObject({ allowed: false, reason: "daily_limit" });
   });
 
+  it("wyczerpana pula nie zużywa limitu adresu (odmowa przed licznikiem adresu)", async () => {
+    upstash.counters.set("rl:free-ai-day:all", 100);
+    for (let i = 0; i < 5; i++) {
+      expect(await checkFreeToolAILimit(requestFrom("203.0.113.5"))).toMatchObject({
+        allowed: false,
+        status: 429,
+        reason: "daily_limit",
+      });
+    }
+    expect(upstash.counters.has("rl:free-ai-ip:203.0.113.5")).toBe(false);
+    expect(upstash.counters.get("rl:free-ai-day:all")).toBe(100);
+    // Po odnowieniu puli adres ma nadal wszystkie 3 próby.
+    upstash.counters.delete("rl:free-ai-day:all");
+    for (let i = 0; i < 3; i++) {
+      expect(await checkFreeToolAILimit(requestFrom("203.0.113.5"))).toEqual({ allowed: true });
+    }
+  });
+
+  it("podgląd puli nie zalicza zapytania: 99 w puli → zapytanie przechodzi i liczy się raz", async () => {
+    upstash.counters.set("rl:free-ai-day:all", 99);
+    expect(await checkFreeToolAILimit(requestFrom("203.0.113.5"))).toEqual({ allowed: true });
+    expect(upstash.counters.get("rl:free-ai-day:all")).toBe(100);
+  });
+
   it("wartość ze zmiennej FREE_TOOL_AI_DAILY_LIMIT", async () => {
     vi.stubEnv("FREE_TOOL_AI_DAILY_LIMIT", "2");
     await checkFreeToolAILimit(requestFrom("203.0.113.1"));
@@ -221,7 +247,8 @@ describe("fail-closed: Upstash niedostępny", () => {
       "fetch",
       vi.fn(async (url: string, init: { body: string }) => {
         calls += 1;
-        if (calls === 1) return upstash.fetchMock(url, init);
+        // 1. podgląd puli, 2. licznik adresu; 3. licznik dzienny zawodzi.
+        if (calls <= 2) return upstash.fetchMock(url, init);
         throw new Error("network down");
       }),
     );
