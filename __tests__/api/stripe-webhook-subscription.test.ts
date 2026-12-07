@@ -46,6 +46,13 @@ vi.mock("@/lib/auth-middleware", () => ({
   isAuthError: () => false,
 }));
 vi.mock("@/lib/get-user-salon", () => ({ getUserSalonId: async () => "salon-1" }));
+// Zakup planu: przełącznik testu zamiast stałej z modułu (domyślnie otwarty,
+// żeby dotychczasowe przypadki nie dostawały logu zamkniętego zakupu); reszta modułu prawdziwa.
+const { purchase } = vi.hoisted(() => ({ purchase: { open: true } }));
+vi.mock("@/lib/features", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/features")>()),
+  isPlanPurchaseOpen: () => purchase.open,
+}));
 
 const PLAN_PRO = { id: "plan-pro", name: "Pro", slug: "pro", priceMonthly: "149.00", isActive: true };
 const PERIOD_START = 1783296000;
@@ -111,6 +118,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   f.reset();
   stripeClient();
+  purchase.open = true;
 });
 
 describe("webhook checkout.session.completed — subskrypcja, 200", () => {
@@ -688,5 +696,35 @@ describe("webhook — kwota i waluta wpisu płatności z faktury Stripe", () => 
         subscriptionId: "sub-local",
       })
     );
+  });
+});
+
+// Webhook woła confirmSubscriptionCheckout, więc log zamkniętego zakupu (#636)
+// obejmuje też to wejście: jeden logger.error, zapis jak dotąd, 200.
+describe("webhook — opłacona sesja przy zamkniętym zakupie", () => {
+  const closedCalls = () => vi.mocked(logger.error).mock.calls.filter(([m]) => m === "Paid subscription checkout while plan purchase is closed — refund and contact the salon");
+
+  it("checkout.session.completed paid → jeden logger.error z polami, zapis jak dotąd", async () => {
+    purchase.open = false;
+    f.selects.push([], [PLAN_PRO], []);
+
+    const { status } = await deliver(webhookSession());
+
+    expect(status).toBe(200);
+    expect(closedCalls()).toEqual([
+      [
+        "Paid subscription checkout while plan purchase is closed — refund and contact the salon",
+        { sessionId: "cs_test_123", salonId: "salon-1", planId: PLAN_PRO.id, amountTotal: 14900, currency: "pln" },
+      ],
+    ]);
+    expect(f.committed.filter((w) => w.table === "subscription_payments")).toHaveLength(1);
+  });
+
+  it("checkout.session.completed unpaid → bez logu", async () => {
+    purchase.open = false;
+
+    await deliver(webhookSession({ payment_status: "unpaid" }));
+
+    expect(closedCalls()).toEqual([]);
   });
 });

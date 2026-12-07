@@ -9,6 +9,8 @@ MyHelper uses Stripe for all payment processing:
 
 ## Environment Variables
 
+**Najpierw utwardzenie, potem klucz.** Nie ustawiaj `STRIPE_SECRET_KEY` na żadnym hostingu, także na preview, przed scaleniem PR utwardzającego strażnika płatności (decyzja #634/#636: strażnik wywołań płatności po całym `src`, fail-closed dla nierozwiązanych importów, `require`, log `error` przy opłaconej sesji przy zamkniętym zakupie). Dopóki zakup planu jest zamknięty (`isPlanPurchaseOpen()` = false), klucz nie otwiera sprzedaży: checkout odpowiada 409 `PURCHASE_CLOSED`.
+
 ```env
 STRIPE_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
@@ -47,6 +49,17 @@ Handle these Stripe events:
 - `customer.subscription.deleted` - Cancellation
 - `invoice.payment_succeeded` - Renewal confirmation
 - `invoice.payment_failed` - Failed payment notification
+
+## Opłacona sesja przy zamkniętym zakupie
+
+W logach pojawia się błąd `Paid subscription checkout while plan purchase is closed — refund and contact the salon` (poziom `error`, z `src/lib/subscription-confirmation.ts`, wspólny dla `/api/subscriptions/confirm` i webhooka Stripe). Znaczy to, że Stripe pobrał opłatę za plan w czasie, gdy regulamin mówi, że w pilotażu opłat nie pobieramy (`src/lib/legal/content/terms.ts`). Aplikacja i tak zapisuje subskrypcję i płatność, żeby nie zgubić śladu pieniędzy. Log zawiera tylko identyfikatory sesji, salonu i planu, kwotę i walutę, bez danych osobowych.
+
+Co robimy:
+
+1. **Kto reaguje.** Właściciel: Ethan (CTO). Ryan (CRCO) w kopii od pierwszej wiadomości. Zdarzenie traktujemy jak incydent P1 zgodności z regulaminem, nie jak zwykły błąd techniczny.
+2. **Zwrot w 24 godziny.** W panelu Stripe po `sessionId` z logu znajdujemy płatność, zwracamy całą kwotę i anulujemy subskrypcję Stripe od razu (bez czekania na koniec okresu). W aplikacji przywracamy salonowi stan sprzed zakupu.
+3. **Wiadomość do salonu w 24 godziny** od pojawienia się logu, z adresu wsparcia: że opłata została pobrana przez pomyłkę, że zwróciliśmy całą kwotę i kiedy pieniądze wrócą na konto, że plan salonu się nie zmienia. Bez obietnic terminu sprzedaży planów.
+4. **Wpis incydentu.** Data, `sessionId`, salon, kwota, godzina zwrotu i wysłania wiadomości oraz przyczyna (jak powstała opłacona sesja przy zamkniętym zakupie). Post-mortem i poprawka przyczyny w pełnym procesie płatności (Leo, Ethan, Ryan).
 
 ## Security
 
