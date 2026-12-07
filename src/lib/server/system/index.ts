@@ -52,6 +52,7 @@ export {
   findDueAppointmentReminders,
   findDuePushReminders,
   findDueSmsReminders,
+  findSalonsWithDueReminders,
   getPendingCronReminders,
   getPushSubscriptionsForUser,
   getUserIdsWithPushSubscriptions,

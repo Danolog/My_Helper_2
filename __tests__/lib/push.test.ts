@@ -85,6 +85,18 @@ vi.mock("@/lib/schema", () => ({
   },
 }));
 
+// Bramka salonu (moduł push, tryb tylko do odczytu): `gate.block` to wynik dla każdego salonu.
+const gate = vi.hoisted(() => ({
+  block: null as "module_disabled" | "read_only" | null,
+  calls: [] as string[],
+}));
+vi.mock("@/lib/server/salon-delivery-gate", () => ({
+  pushSalonBlock: async (salonId: string) => {
+    gate.calls.push(salonId);
+    return gate.block;
+  },
+}));
+
 // Push odmrożony 07.12 (decyzja właściciela) — w rejestrze bez `hardOff`.
 // `pushThaw.on = true` wymusza moduł odmrożony niezależnie od rejestru (testy
 // wysyłki). Blokada przy ponownym zamrożeniu jest sprawdzana niżej przez
@@ -101,6 +113,8 @@ vi.mock("@/lib/features", async (importOriginal) => {
 });
 
 import {
+  PUSH_MODULE_DISABLED_ERROR,
+  PUSH_SALON_READ_ONLY_ERROR,
   sendPushNotification,
   sendAppointmentReminderPush,
   sendAppointmentReminder24hPush,
@@ -120,6 +134,8 @@ describe("sendPushNotification (push.ts)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pushThaw.on = true;
+    gate.block = null;
+    gate.calls = [];
     mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
     mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
     mockDbInsertInto.mockReturnValue({ values: mockDbValues });
@@ -315,6 +331,8 @@ describe("sendAppointmentReminderPush", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pushThaw.on = true;
+    gate.block = null;
+    gate.calls = [];
     mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
     mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
     mockDbSelectWhere.mockResolvedValue([]);
@@ -344,6 +362,8 @@ describe("sendAppointmentReminder24hPush", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     pushThaw.on = true;
+    gate.block = null;
+    gate.calls = [];
     mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
     mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
     mockDbSelectWhere.mockResolvedValue([]);
@@ -529,5 +549,78 @@ describe("przypomnienia push: data i godzina na zegarze salonu przy procesie w U
     expect(sentBody()).toBe(
       `Jan, jutro masz wizyte "Strzyzenie" u Anna w Salon Uroda - ${expected}. Do zobaczenia!`
     );
+  });
+});
+
+describe("sendPushNotification — bramka salonu (moduł push, tryb tylko do odczytu)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    pushThaw.on = true;
+    gate.block = null;
+    gate.calls = [];
+    mockDbSelect.mockReturnValue({ from: mockDbSelectFrom });
+    mockDbSelectFrom.mockReturnValue({ where: mockDbSelectWhere });
+    mockDbInsertInto.mockReturnValue({ values: mockDbValues });
+    mockDbValues.mockReturnValue({ returning: mockDbReturning });
+    // Użytkownik MA subskrypcję — gdyby bramka nie zadziałała, push by wyszedł.
+    mockDbSelectWhere.mockResolvedValue([{ id: "sub-1", ...SUB_ROW_1 }]);
+    mockWebpushSendNotification.mockResolvedValue({});
+    mockDbReturning.mockResolvedValue([{ id: "notif-1" }]);
+  });
+
+  it("salon przepuszczony: bramka sprawdzona dla salonu wiadomości, push wychodzi i jest zapisany", async () => {
+    const result = await sendPushNotification("user-1", { title: "T", body: "B", salonId: "salon-1" });
+
+    expect(gate.calls).toEqual(["salon-1"]);
+    expect(mockWebpushSendNotification).toHaveBeenCalledTimes(1);
+    expect(mockDbInsertInto).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ success: true, sent: 1, failed: 0, notificationId: "notif-1" });
+  });
+
+  it.each([
+    ["moduł push wyłączony", "module_disabled", PUSH_MODULE_DISABLED_ERROR],
+    ["salon tylko do odczytu", "read_only", PUSH_SALON_READ_ONLY_ERROR],
+  ] as const)("%s: nic nie wychodzi, subskrypcje nieczytane, bez wpisu w notifications", async (_n, block, error) => {
+    gate.block = block;
+
+    const result = await sendPushNotification("user-1", { title: "T", body: "B", salonId: "salon-1" });
+
+    expect(result).toEqual({ success: false, sent: 0, failed: 0, error });
+    expect(mockWebpushSendNotification).not.toHaveBeenCalled();
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["1 h", sendAppointmentReminderPush],
+    ["24 h", sendAppointmentReminder24hPush],
+  ] as const)("przypomnienie %s salonu z wyłączonym modułem nie wychodzi", async (_n, send) => {
+    gate.block = "module_disabled";
+
+    const result = await send({
+      userId: "user-1",
+      clientName: "Jan",
+      serviceName: "Strzyzenie",
+      employeeName: "Anna",
+      appointmentDate: new Date("2026-07-07T08:00:00Z"),
+      salonName: "Salon Uroda",
+      salonId: "salon-2",
+      clientId: "client-1",
+      appointmentId: "appt-1",
+    });
+
+    expect(gate.calls).toEqual(["salon-2"]);
+    expect(result).toMatchObject({ success: false, error: PUSH_MODULE_DISABLED_ERROR });
+    expect(mockWebpushSendNotification).not.toHaveBeenCalled();
+  });
+
+  it("brak salonId: bramka niesprawdzana (nie ma salonu), push wychodzi bez wpisu", async () => {
+    gate.block = "module_disabled";
+
+    const result = await sendPushNotification("user-1", { title: "T", body: "B", salonId: null });
+
+    expect(gate.calls).toEqual([]);
+    expect(result).toMatchObject({ success: true, sent: 1 });
+    expect(mockDbInsertInto).not.toHaveBeenCalled();
   });
 });

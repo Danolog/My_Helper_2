@@ -184,8 +184,12 @@ export const MODULES: readonly ModuleDef[] = [
     hardOff: true,
   },
   {
-    // Cały moduł push: przełącznik „Powiadomienia Push” i panel subskrypcji
-    // w interfejsie, trasy /api/push/* oraz crony przypomnień push.
+    // Moduł push salonu. Wyłączony chowa przełącznik „Powiadomienia Push”
+    // i panel subskrypcji w interfejsie, a każda wysyłka z salonId odpada
+    // w `sendPushNotification` (bramka `pushSalonBlock`, która pomija też
+    // salon tylko do odczytu); crony przypomnień push pomijają takie salony
+    // przed wyborem wizyt. Trasy /api/push/* i crony push w
+    // `API_MODULE_PATTERNS` proxy blokuje tylko przy zamrożeniu (`hardOff`).
     // `hardOff` zdjęty 07.12 decyzją właściciela: przypomnienia push do
     // przetestowania przed udostępnieniem aplikacji. Treść powiadomienia listy
     // oczekujących jest gotowa (#221, `buildWaitingListPush`). Domyślnie

@@ -36,6 +36,9 @@ vi.mock("@/lib/schema", () => ({ notifications: "notifications_table" }));
 vi.mock("@/lib/logger", () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+// Salon przepuszczony przez bramkę (moduł push włączony, pełny dostęp).
+vi.mock("@/lib/server/salon-delivery-gate", () => ({ pushSalonBlock: async () => null }));
+
 vi.mock("web-push", () => ({
   default: { setVapidDetails: vi.fn(), sendNotification: (...a: unknown[]) => h.webpushSend(...a) },
 }));
