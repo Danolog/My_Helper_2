@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { isPlanPurchaseOpen } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { salonSubscriptions, subscriptionPayments, subscriptionPlans } from "@/lib/schema";
 import { stripeAmountToColumns } from "@/lib/stripe-amount";
@@ -142,6 +143,23 @@ export async function confirmSubscriptionCheckout(
   }
   if (session.payment_status !== "paid") {
     return fail(400, "NOT_PAID", "Platnosc nie zostala zrealizowana");
+  }
+
+  // Kontrola wykrywająca (decyzja #636): opłacona sesja subskrypcji przy
+  // zamkniętym zakupie znaczy, że pobraliśmy pieniądze, choć w pilotażu ich nie
+  // pobieramy. Funkcja jest wspólna dla confirm i webhooka, więc jeden log
+  // obejmuje oba wejścia. Zapis idzie dalej jak dotąd: pieniądze są już
+  // w Stripe, a bez wiersza zgubilibyśmy ślad. Reakcja (zwrot, wiadomość do
+  // salonu w 24 h, incydent): docs/technical/payments/stripe.md, sekcja
+  // „Opłacona sesja przy zamkniętym zakupie”. Bez e-maila i danych klienta Stripe.
+  if (!isPlanPurchaseOpen()) {
+    logger.error("Paid subscription checkout while plan purchase is closed — refund and contact the salon", {
+      sessionId: session.id,
+      salonId: session.metadata?.salonId ?? null,
+      planId: session.metadata?.planId ?? null,
+      amountTotal: session.amount_total ?? null,
+      currency: session.currency ?? null,
+    });
   }
 
   const salonId = session.metadata?.salonId;
