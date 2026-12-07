@@ -11,8 +11,9 @@
  * - `deleteVisitPhoto`: obiekt przed wierszem; błąd `deletePrivate` → wiersz nieusunięty;
  *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii (A3) →
  *   kopia publiczna z folderu salonu usunięta przed obiektem i wierszem; nierozpoznany
- *   adres kopii → PUBLIC_COPY_UNRECOGNIZED i nic nie znika (fail-closed), a przy usunięciu
- *   karty (art. 17) nie blokuje: ślad public_copy_orphaned do ręcznego sprzątnięcia;
+ *   adres kopii przy usunięciu zdjęcia przez salon i usunięciu karty (art. 17) nie blokuje:
+ *   ślad public_copy_orphaned do ręcznego sprzątnięcia; wołający z polityką "throw"
+ *   (domyślną) → PUBLIC_COPY_UNRECOGNIZED i nic nie znika (fail-closed);
  *   brak zdjęcia → false.
  */
 import { createHash } from "node:crypto";
@@ -79,6 +80,7 @@ import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled, VISIT_PHOTOS_ON_VALUE } from "@/lib/features";
 import {
   createVisitPhoto,
+  deletePhotosInTx,
   deleteVisitPhoto,
   deleteVisitPhotosOfClient,
   stripImageMetadata,
@@ -299,12 +301,39 @@ describe("deleteVisitPhoto — najpierw obiekt, potem wiersz", () => {
       [`/uploads/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "dysk lokalny przy sterowniku gcs"],
     ];
 
-    it.each(UNRECOGNIZED)("decyzja salonu, nierozpoznana kopia (%s: %s) → PUBLIC_COPY_UNRECOGNIZED, nic nie znika", async (url) => {
-      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url }]);
-      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1").catch(errorCode)).resolves.toBe("PUBLIC_COPY_UNRECOGNIZED");
+    it.each(UNRECOGNIZED)("wołający z polityką \"throw\", nierozpoznana kopia (%s: %s) → PUBLIC_COPY_UNRECOGNIZED, nic nie znika", async (url) => {
+      m.queues.select.push([{ photoId: PHOTO, url }]);
+      await expect(
+        deletePhotosInTx(fakeTx as never, SALON, [{ id: PHOTO, objectName: OBJECT }], "owner-1", "salon", "throw").catch(errorCode)
+      ).resolves.toBe("PUBLIC_COPY_UNRECOGNIZED");
       expect(m.deleteFile).not.toHaveBeenCalled();
-      expect(m.ops).toEqual(["select", "select"]);
+      expect(m.ops).toEqual(["select"]);
       expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy not recognized", { salonId: SALON, photoId: PHOTO });
+    });
+
+    it("domyślna polityka deletePhotosInTx to \"throw\" (fail-closed dla nowych wołających)", async () => {
+      m.queues.select.push([{ photoId: PHOTO, url: UNRECOGNIZED[0]![0] }]);
+      await expect(
+        deletePhotosInTx(fakeTx as never, SALON, [{ id: PHOTO, objectName: OBJECT }], "owner-1", "salon").catch(errorCode)
+      ).resolves.toBe("PUBLIC_COPY_UNRECOGNIZED");
+      expect(m.ops).toEqual(["select"]);
+    });
+
+    it.each(UNRECOGNIZED)("usunięcie zdjęcia przez salon (art. 17), nierozpoznana kopia (%s: %s) → nie blokuje; ślad do ręcznego sprzątnięcia", async (url) => {
+      m.queues.select.push([{ id: PHOTO, objectName: OBJECT }], [{ photoId: PHOTO, url }]);
+      m.queues.delete.push([{ id: PHOTO }]);
+      await expect(deleteVisitPhoto(SALON, PHOTO, "owner-1")).resolves.toBe(true);
+      expect(m.deleteFile).not.toHaveBeenCalled();
+      expect(m.ops).toEqual(["select", "select", "deletePrivate", "delete"]);
+      expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy needs manual cleanup", { salonId: SALON, photoId: PHOTO });
+      expect(m.logger.info).toHaveBeenCalledWith("[VisitPhotos] audit", {
+        event: "visit_photo.public_copy_orphaned",
+        salonId: SALON,
+        photoId: PHOTO,
+        actorUserId: "owner-1",
+        reason: "salon",
+      });
+      expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(url);
     });
 
     it.each(UNRECOGNIZED)("usunięcie karty (art. 17), nierozpoznana kopia (%s: %s) → nie blokuje; ślad do ręcznego sprzątnięcia", async (url) => {

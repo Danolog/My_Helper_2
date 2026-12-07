@@ -11,14 +11,15 @@
  * 3. wyzwalacz zdjęć (MHC03): „gotowy” tylko z aktywną zgodą social na to zdjęcie (odmowa
  *    i zgoda na inny zakres nie wystarczą); wpis galerii tylko ze zgodą na galerię, bez zdjęcia
  *    „przed”, z kopią z folderu własnego salonu pod zakotwiczonym prefiksem (obcy początek adresu → MHC03);
- *    powiązanie niezmienne; wpisy bez powiązania bez zmian;
+ *    powiązanie i adres kopii we wpisie powiązanym niezmienne; wpisy bez powiązania bez zmian;
  * 4. rola aplikacji: UPDATE kolumn linku decyzji przechodzi, UPDATE id zdjęcia i decyzji
  *    w rejestrze → 42501.
  *
  * Część 2 — repozytorium `src/lib/visit-photos/consents.ts` (forSalon na prawdziwej bazie,
  * zasobniki zmockowane): wydanie linku (skrót w bazie, nie token), decyzja linkiem (wiersze
  * z wersją treści, token jednorazowy, odmowa wszystkiego usuwa zdjęcie), wygasły i obcy
- * token, wycofanie (kopie i wiersz usunięte, ślad w rejestrze), odmowa przez personel,
+ * token, wycofanie (kopie i wiersz usunięte, ślad w rejestrze; nierozpoznana kopia nie blokuje
+ * wycofania ani usunięcia zdjęcia przez salon — ślad public_copy_orphaned), odmowa przez personel,
  * aktywne zakresy, a ogólne wycofanie z karty nie dotyka zgód na zdjęcie.
  *
  * Uruchomienie: `pnpm test:pg` (CI). Wymaga bazy po `pnpm db:migrate`.
@@ -53,6 +54,7 @@ vi.mock("@/lib/storage", async (importOriginal) => ({
 }));
 
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
+import { logger } from "@/lib/logger";
 import { clientConsents, clients, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
@@ -64,6 +66,7 @@ import {
   refusePhotoByStaff,
   withdrawPhotoConsent,
 } from "@/lib/visit-photos/consents";
+import { deleteVisitPhoto } from "@/lib/visit-photos/repository";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
 
 const suite = h ? describe : describe.skip;
@@ -302,7 +305,7 @@ suite("visit_photo_consent_guard (0038): publikacja i galeria tylko ze zgodą", 
     });
   });
 
-  it("galeria: powiązania nie da się zmienić ani wyzerować; wpisy bez powiązania bez zmian", async () => {
+  it("galeria: powiązania i adresu kopii nie da się zmienić ani wyzerować; wpisy bez powiązania bez zmian", async () => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
       expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_galeria", visit_photo_id: s.photoId })).toBeNull();
@@ -312,6 +315,12 @@ suite("visit_photo_consent_guard (0038): publikacja i galeria tylko ze zgodą", 
       )) as Array<{ id: string }>;
       expect((await failure(c, `UPDATE gallery_photos SET visit_photo_id = NULL WHERE id = $1::uuid`, [linked!.id]))?.code).toBe("MHC03");
       expect(await failure(c, `UPDATE gallery_photos SET description = 'Nowa fryzura' WHERE id = $1::uuid`, [linked!.id])).toBeNull();
+      expect(await failure(c, `UPDATE gallery_photos SET duration = 45, show_products_to_clients = false WHERE id = $1::uuid`, [linked!.id])).toBeNull();
+      // Ten sam adres (zapis bez zmiany) przechodzi.
+      expect(await failure(c, `UPDATE gallery_photos SET after_photo_url = after_photo_url WHERE id = $1::uuid`, [linked!.id])).toBeNull();
+      // Inny poprawny adres kopii tego salonu: stara kopia zostałaby bez wpisu (Z2 recenzji #780).
+      expect((await failure(c, `UPDATE gallery_photos SET after_photo_url = $2 WHERE id = $1::uuid`, [linked!.id, copyOf(s.salonA)]))?.code).toBe("MHC03");
+      expect((await failure(c, `UPDATE gallery_photos SET before_photo_url = $2 WHERE id = $1::uuid`, [linked!.id, copyOf(s.salonA)]))?.code).toBe("MHC03");
       const [plain] = (await c.unsafe(
         `INSERT INTO gallery_photos (salon_id, before_photo_url, after_photo_url) VALUES ($1::uuid, 'https://example.invalid/a.jpg', 'https://example.invalid/b.jpg') RETURNING id`,
         [s.salonA],
@@ -515,18 +524,49 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     expect((await consentRows(photo.id)).every((r) => r.withdrawnSource === null)).toBe(true);
   });
 
-  it("nierozpoznana kopia (inny zasobnik niż bieżący sterownik) → PUBLIC_COPY_UNRECOGNIZED, nic nie znika", async () => {
+  it("nierozpoznana kopia (inny zasobnik niż bieżący sterownik): wycofanie przechodzi (art. 7 ust. 3), ślad do ręcznego sprzątnięcia", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
-    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER })).rejects.toMatchObject({
-      code: "PUBLIC_COPY_UNRECOGNIZED",
+    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
+      photoDeleted: true,
+      withdrawn: 1,
     });
     expect(storage.deleteFile).not.toHaveBeenCalled();
-    expect(storage.deletePrivate).not.toHaveBeenCalled();
-    expect(await photoExists(photo.id)).toBe(true);
-    expect((await consentRows(photo.id)).every((r) => r.withdrawnSource === null)).toBe(true);
+    expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+    expect(await photoExists(photo.id)).toBe(false);
+    const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
+    expect(gallery).toEqual([]);
+    const granted = (await consentRows(photo.id)).filter((r) => r.decision === "udzielona");
+    expect(granted.map((r) => [r.purpose, r.withdrawnSource])).toEqual([["zdjecie_galeria", "link_zdjecia"]]);
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith("[VisitPhotos] audit", {
+      event: "visit_photo.public_copy_orphaned",
+      salonId,
+      photoId: photo.id,
+      actorUserId: null,
+      reason: "consent_withdrawn",
+    });
+  });
+
+  it("usunięcie zdjęcia przez salon (deleteVisitPhoto) z nierozpoznaną kopią: przechodzi (art. 17), ślad do ręcznego sprzątnięcia", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria"]);
+    await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
+    await expect(deleteVisitPhoto(salonId, photo.id, OWNER)).resolves.toBe(true);
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+    expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+    expect(await photoExists(photo.id)).toBe(false);
+    const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
+    expect(gallery).toEqual([]);
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith("[VisitPhotos] audit", {
+      event: "visit_photo.public_copy_orphaned",
+      salonId,
+      photoId: photo.id,
+      actorUserId: OWNER,
+      reason: "salon",
+    });
   });
 
   it("odmowa przez personel przed decyzją: trzy odmowy z kontem i usunięcie; po zgodzie = wycofanie", async () => {

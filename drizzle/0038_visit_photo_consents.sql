@@ -44,7 +44,9 @@
 --      Blob `https://<store>.public.blob.vercel-storage.com/`; wzorzec wspólny z aplikacją:
 --      src/lib/visit-photos/public-copy-url.ts);
 --      powiązania visit_photo_id nie da się zmienić UPDATE (także na NULL: kopia publiczna
---      zostałaby bez zdjęcia, którego usunięcie ją sprząta). Ten wyzwalacz zastępuje uprawnienie
+--      zostałaby bez zdjęcia, którego usunięcie ją sprząta), a we wpisie powiązanym nie da się zmienić
+--      adresu kopii (after_photo_url, before_photo_url): stara kopia zostałaby publiczna bez wpisu,
+--      przez który ją znajdują wycofanie zgody i usunięcie karty. Ten wyzwalacz zastępuje uprawnienie
 --      kolumnowe z listy kontrolnej A3: działa także dla roli właściciela, a wpisy bez powiązania
 --      (dzisiejsza galeria) edytuje się jak dotąd.
 --    Nazwy wyzwalaczy dopisane do scripts/db-guard-triggers.ts (bloki usuwania danych),
@@ -211,6 +213,12 @@ BEGIN
   -- gallery_photos
   IF TG_OP = 'UPDATE' AND NEW.visit_photo_id IS DISTINCT FROM OLD.visit_photo_id THEN
     RAISE EXCEPTION USING ERRCODE = 'MHC03', MESSAGE = 'gallery_photos: powiązania ze zdjęciem wizyty nie można zmienić';
+  END IF;
+  -- Adres kopii we wpisie powiązanym niezmienny: zmiana zostawiłaby starą kopię publiczną bez wpisu,
+  -- przez który wycofanie zgody i usunięcie karty ją znajdują (ciche pominięcie).
+  IF TG_OP = 'UPDATE' AND OLD.visit_photo_id IS NOT NULL
+     AND (NEW.after_photo_url IS DISTINCT FROM OLD.after_photo_url OR NEW.before_photo_url IS DISTINCT FROM OLD.before_photo_url) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MHC03', MESSAGE = 'gallery_photos: adresu kopii zdjęcia wizyty nie można zmienić';
   END IF;
   IF NEW.visit_photo_id IS NULL THEN
     RETURN NEW;

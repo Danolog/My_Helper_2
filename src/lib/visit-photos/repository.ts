@@ -21,10 +21,13 @@
  *   karty) usuwa w tej samej operacji kopię publiczną, obiekt prywatny
  *   i wiersz; wpis galerii znika kaskadą razem z wierszem. Adres kopii,
  *   którego aplikacja nie umie usunąć (spoza wzorca albo ze źródła innego
- *   niż bieżący sterownik), zatrzymuje usunięcie (fail-closed) — poza
- *   usunięciem karty (art. 17 RODO, warunek Leo/Z2 recenzji #775): tam
- *   wpis galerii i wiersz znikają, a obiekt zostaje do ręcznego sprzątnięcia
- *   z błędem w logu i śladem `visit_photo.public_copy_orphaned`;
+ *   niż bieżący sterownik), nigdy nie jest pomijany po cichu. Ścieżki, które
+ *   realizują żądanie osoby ze zdjęcia (usunięcie karty i usunięcie zdjęcia
+ *   przez salon — art. 17 RODO; wycofanie zgody — art. 7 ust. 3; recenzje
+ *   #775/Z2 i #780/Z1), nie zatrzymują się: wpis galerii i wiersz znikają,
+ *   a obiekt zostaje do ręcznego sprzątnięcia z błędem w logu i śladem
+ *   `visit_photo.public_copy_orphaned`. Pozostali wołający dostają błąd
+ *   (fail-closed, domyślne `"throw"`);
  * - ślad w logu (`[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia,
  *   konto wykonujące i powód — bez danych klientki (imienia, karty, wizyty).
  *
@@ -245,11 +248,15 @@ export function findVisitPhoto(salonId: string, photoId: string): Promise<VisitP
 /**
  * Co zrobić z kopią publiczną, której aplikacja nie umie usunąć:
  * - `"throw"` (domyślnie): błąd `PUBLIC_COPY_UNRECOGNIZED`, transakcja wycofana,
- *   nic nie znika — kopia nie zostaje bez wiersza, który ją wskazuje;
- * - `"orphan"`: tylko usunięcie karty (art. 17 RODO nie może się wywrócić na
- *   adresie kopii): wpis galerii znika kaskadą z wierszem, obiekt zostaje do
- *   ręcznego sprzątnięcia (błąd w logu, ślad `visit_photo.public_copy_orphaned`,
- *   procedura w docs/runbook-zdjecia-wizyt.md).
+ *   nic nie znika — kopia nie zostaje bez wiersza, który ją wskazuje. Dla
+ *   ścieżek salonu, które NIE realizują żądania osoby ze zdjęcia (np. cofnięcie
+ *   publikacji w A5);
+ * - `"orphan"`: ścieżki realizujące żądanie osoby ze zdjęcia, które nie mogą
+ *   się wywrócić na adresie kopii (np. po zmianie zasobnika każda dawna kopia
+ *   jest nierozpoznana): usunięcie karty i usunięcie zdjęcia przez salon
+ *   (art. 17 RODO), wycofanie zgody (art. 7 ust. 3). Wpis galerii znika kaskadą
+ *   z wierszem, obiekt zostaje do ręcznego sprzątnięcia (błąd w logu, ślad
+ *   `visit_photo.public_copy_orphaned`, procedura w docs/runbook-zdjecia-wizyt.md).
  */
 export type UnrecognizedCopyPolicy = "throw" | "orphan";
 
@@ -313,7 +320,7 @@ async function deletePublicCopiesInTx(
  * (wpis galerii), obiekt prywatny, wiersz (wpis galerii znika kaskadą). Dla
  * ścieżek, które usuwają zdjęcia razem z czymś innym w jednej transakcji
  * (usunięcie karty klientki, wycofanie zgody). Zwraca liczbę usuniętych wierszy.
- * `onUnrecognized` — patrz `UnrecognizedCopyPolicy` (`"orphan"` tylko dla karty).
+ * `onUnrecognized` — patrz `UnrecognizedCopyPolicy`.
  */
 export async function deletePhotosInTx(
   tx: DbTx,
@@ -340,8 +347,10 @@ export async function deletePhotosInTx(
 }
 
 /**
- * Usunięcie jednego zdjęcia (decyzja salonu, odmowa, wycofanie zgody).
- * false = brak zdjęcia w tym salonie (trasa: 404).
+ * Usunięcie jednego zdjęcia przez salon (`DELETE /api/visit-photos/[id]`,
+ * droga salonu do art. 17 RODO dla jednego zdjęcia bez usuwania karty).
+ * Nierozpoznana kopia publiczna nie blokuje usunięcia (`"orphan"`, warunek
+ * Leo/Z1 recenzji #780). false = brak zdjęcia w tym salonie (trasa: 404).
  */
 export async function deleteVisitPhoto(
   salonId: string,
@@ -354,7 +363,7 @@ export async function deleteVisitPhoto(
       .select({ id: visitPhotos.id, objectName: visitPhotos.objectName })
       .from(visitPhotos)
       .where(and(eq(visitPhotos.id, photoId), eq(visitPhotos.salonId, salonId)));
-    return (await deletePhotosInTx(tx, salonId, photos, actorUserId, reason)) > 0;
+    return (await deletePhotosInTx(tx, salonId, photos, actorUserId, reason, "orphan")) > 0;
   });
 }
 

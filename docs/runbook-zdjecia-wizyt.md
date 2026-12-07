@@ -173,20 +173,25 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
     `zdjecia-wizyt/<salon>/<uuid>.<jpg|png|webp>`. Adres z innym początkiem
     (obcy host, własny `GCS_PUBLIC_BASE_URL`) baza odrzuca przy zapisie wpisu.
     Własny host GCS dla kopii wymaga zmiany wzorca i nowej migracji.
-  - Usunięcie zdjęcia przez salon, odmowa i wycofanie zgody usuwają kopię
-    publiczną; kopia, której aplikacja nie umie usunąć (adres spoza wzorca
-    albo z innego źródła niż bieżący sterownik, np. po zmianie zasobnika),
-    zatrzymuje operację (fail-closed): błąd `PUBLIC_COPY_UNRECOGNIZED`, w logu
-    `[VisitPhotos] public copy not recognized` z id salonu i zdjęcia, nic nie
-    znika. Usunięcie karty klientki (art. 17 RODO) nie zatrzymuje się: wpis
-    galerii, zdjęcie i karta znikają, w logu błąd
-    `[VisitPhotos] public copy needs manual cleanup` i ślad
-    `visit_photo.public_copy_orphaned` (id salonu i zdjęcia, bez adresu).
+  - Usunięcie zdjęcia przez salon, odmowa, wycofanie zgody i usunięcie karty
+    usuwają kopię publiczną. Kopia, której aplikacja nie umie usunąć (adres
+    spoza wzorca albo z innego źródła niż bieżący sterownik, np. po zmianie
+    zasobnika), nigdy nie jest pomijana po cichu:
+    - ścieżki realizujące żądanie osoby ze zdjęcia nie zatrzymują się:
+      usunięcie zdjęcia przez salon i usunięcie karty (art. 17 RODO) oraz
+      wycofanie zgody (art. 7 ust. 3). Wpis galerii i zdjęcie znikają, w logu
+      błąd `[VisitPhotos] public copy needs manual cleanup` i ślad
+      `visit_photo.public_copy_orphaned` (id salonu i zdjęcia, bez adresu);
+    - pozostałe ścieżki (domyślna polityka `"throw"`, np. cofnięcie
+      publikacji przez salon w A5) zatrzymują operację (fail-closed): błąd
+      `PUBLIC_COPY_UNRECOGNIZED`, w logu `[VisitPhotos] public copy not
+      recognized` z id salonu i zdjęcia, nic nie znika.
   - Ręczne sprzątnięcie po takim wpisie: w każdym zasobniku publicznym,
     z którego aplikacja kiedykolwiek zapisywała (GCS, dawny Blob), wylistować
     `zdjecia-wizyt/<salonId>/` i usunąć obiekty, których adresu nie ma
     w żadnym `gallery_photos.after_photo_url` tego salonu (folder zawiera
-    wyłącznie kopie z wpisów galerii).
+    wyłącznie kopie z wpisów galerii). Sprzątnąć w ciągu 7 dni od wpisu: ślad
+    w logu żyje 30 dni, dopóki punkt „A2-5, trwałość śladu” nie jest zrobiony.
   - Panel `/api/gallery` a `/api/visit-photos` (U6, decyzja A3): reguły
     widoczności zostają różne świadomie. Wpis galerii ze zdjęciem wizyty
     istnieje tylko po zgodzie na galerię i pokazuje kopię publiczną, którą
@@ -245,13 +250,21 @@ Do zrobienia przed włączeniem:
 - [ ] **R2, zdrowie.** Regulamin i umowa powierzenia mówią wprost, że funkcja
       nie służy do zdjęć ujawniających stan zdrowia (art. 9 RODO). Jeśli opinia
       prawnika nie obejmuje segmentu zdrowia, jedno pytanie do Darka.
-- [x] **A3, zgody (migracja 0038).** Rejestr zgód na zdjęcie, przejście do
+- [ ] **A3, zgody (migracja 0038).** Rejestr zgód na zdjęcie, przejście do
       `gotowy` i `udostepniony` tylko z aktywną zgodą (wyzwalacz), usunięcie
-      kopii publicznej przy wycofaniu zgody, wpis galerii tylko ze zgodą
-      i z niezmiennym powiązaniem (wyzwalacz zamiast uprawnienia kolumnowego).
+      kopii publicznej przy wycofaniu zgody, wpis galerii tylko ze zgodą,
+      z niezmiennym powiązaniem i niezmiennym adresem kopii (wyzwalacz zamiast
+      uprawnienia kolumnowego).
       Usunięcie karty klientki usuwa kopię publiczną i wpis galerii w tej
       samej transakcji, test na prawdziwej bazie; retencja zdjęć z wpisem
       galerii nie usuwa (opis wyżej). `HAS_GALLERY_COPY` usunięte.
+      Zostaje otwarty jeden warunek, blokujący A5: `DELETE /api/gallery/[id]`
+      wpisu ze zdjęciem wizyty (`visit_photo_id`) usuwa kopię publiczną (ta
+      sama funkcja co repozytorium zdjęć, w transakcji przed usunięciem wpisu,
+      polityka `"orphan"` ze śladem) — dziś kasuje tylko pliki z `gallery/`,
+      więc kopia z `zdjecia-wizyt/` zostałaby publiczna bez wpisu, przez
+      który ją znajduje wycofanie zgody (warunek Leo/Z3 recenzji #780). Dziś
+      nic nie tworzy wpisów powiązanych (zrobi to A5).
 - [ ] **A3, przegląd treści zgód.** Ryan czyta treści v1
       (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`) i wpisuje je do
       dokumentu treści zgód; zmiana tekstu = nowy numer wersji.

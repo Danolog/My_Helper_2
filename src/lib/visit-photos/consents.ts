@@ -226,7 +226,8 @@ export async function withdrawPhotoConsent(
   const result = await forSalon(salonId).raw(async (tx) => {
     const photo = await lockPhoto(tx, salonId, photoId);
     const photoDeleted = photo
-      ? (await deletePhotosInTx(tx, salonId, [photo], by.withdrawnBy, "consent_withdrawn")) > 0
+      ? // Art. 7 ust. 3: wycofanie nie może się wywrócić na nierozpoznanej kopii (ślad + ręczne sprzątnięcie).
+        (await deletePhotosInTx(tx, salonId, [photo], by.withdrawnBy, "consent_withdrawn", "orphan")) > 0
       : false;
     const rows = await tx
       .update(clientConsents)
