@@ -9,6 +9,7 @@ import { isConsentRegistryOn, isDepositEnabled, isModuleFrozen } from "@/lib/fea
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { parseSalonNip, SALON_NIP_KEY } from "@/lib/salon-nip";
+import { parseSalonSellerLegalName, SALON_SELLER_LEGAL_NAME_KEY } from "@/lib/salon-seller-legal-name";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { salons, services, employees, reviews, serviceCategories, serviceVariants, employeeServices, galleryPhotos, workSchedules } from "@/lib/schema";
 import { aggregateSalonWorkingHours } from "@/lib/salon-working-hours";
@@ -428,7 +429,9 @@ export async function PUT(
     // settingsJson zostają, a równoległy zapis innego klucza nie jest
     // nadpisywany starą kopią. Klucz i adres idą jako parametry zapytania.
     // NIP salonu (dane sprzedawcy bonów) tak samo: osobny klucz `nip`, null = usunięcie.
-    // Oba klucze w jednym zapisie: drugie wyrażenie działa na wyniku pierwszego.
+    // Pełna nazwa firmy (sprzedawca bonów, administrator w informacji hostowanej) tak samo:
+    // klucz `sellerLegalName`, null = usunięcie.
+    // Kilka kluczy w jednym zapisie: każde wyrażenie działa na wyniku poprzedniego.
     const hasNoticeUrl = Object.hasOwn(data, "privacyNoticeUrl");
     const noticeUrl = hasNoticeUrl ? parseSalonPrivacyNoticeUrl(data.privacyNoticeUrl) : null;
     const hasNip = Object.hasOwn(data, "nip");
@@ -436,6 +439,9 @@ export async function PUT(
     let settingsExpr: SQL | null = null;
     if (hasNoticeUrl) settingsExpr = settingsKeyExpr(settingsExpr, SALON_PRIVACY_NOTICE_KEY, noticeUrl);
     if (hasNip) settingsExpr = settingsKeyExpr(settingsExpr, SALON_NIP_KEY, nip);
+    const hasLegalName = Object.hasOwn(data, "sellerLegalName");
+    const legalName = hasLegalName ? parseSalonSellerLegalName(data.sellerLegalName) : null;
+    if (hasLegalName) settingsExpr = settingsKeyExpr(settingsExpr, SALON_SELLER_LEGAL_NAME_KEY, legalName);
     if (settingsExpr) set.settingsJson = settingsExpr;
 
     // Własność zweryfikowana wyżej — update przez forSalon (tabela salons nie ma
@@ -465,6 +471,8 @@ export async function PUT(
         ...(hasNoticeUrl ? { privacyNoticeUrl: noticeUrl } : {}),
         // Tylko gdy wołający zmieniał NIP: 10 cyfr jak zapisane albo null.
         ...(hasNip ? { nip } : {}),
+        // Tylko gdy wołający zmieniał pełną nazwę firmy: po obcięciu odstępów albo null.
+        ...(hasLegalName ? { sellerLegalName: legalName } : {}),
       },
     });
   } catch (error) {

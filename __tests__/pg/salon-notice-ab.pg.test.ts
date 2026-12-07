@@ -12,8 +12,11 @@
  * 3. Bony: voucherSaleState(B) = seller_data_missing (brak klauzuli), voucherSaleOffer(B) też;
  *    voucherSaleOffer(A).seller.privacyNoticeUrl = pełny adres hostowany A.
  * 4. Odczyt nic nie zapisuje: ustawienia A i B po wszystkich odczytach bez zmian.
+ * 5. Salon A tylko do odczytu (recenzja Ryana #789): zamówienie i oferta bonu A dają
+ *    seller_data_missing, a lista kontrolna panelu pokazuje brak klauzuli.
  *
- * Mocki: logger, next/navigation (notFound rzuca jak w Next), dostęp salonu pełny (setup pg).
+ * Mocki: logger, next/navigation (notFound rzuca jak w Next), dostęp salonu (pełny, poza
+ * salonami z `access.readOnlySalons`).
  * Baza, RLS, kontekst salonu (forSalon) — prawdziwe.
  * Dane: użytkownicy it-klz3-…; salony sprzątane w afterAll.
  * Uruchomienie: pnpm test:pg (adres bazy jak w vitest.pg.config.ts); wymaga bazy po db:migrate.
@@ -43,9 +46,17 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({ notFound: nav.notFound }));
+const access = vi.hoisted(() => ({ readOnlySalons: new Set<string>() }));
+// Ta atrapa wygrywa z setup-salon-write-access.ts: test 5 steruje trybem tylko do odczytu.
+vi.mock("@/lib/salon-write-access", () => ({
+  requireWritableSalon: vi.fn(async () => null),
+  isOnlineBookingOpen: vi.fn(async (salonId: string) => !access.readOnlySalons.has(salonId)),
+  salonFullAccessEndedAt: vi.fn(async () => null),
+  readSalonWriteAccess: vi.fn(async (salonId: string) => ({ mode: access.readOnlySalons.has(salonId) ? "read_only" : "full" })),
+}));
 
 const { resolveSalonPrivacyNotice } = await import("@/lib/server/salon-privacy-notice");
-const { voucherSaleOffer, voucherSaleState } = await import("@/lib/server/vouchers");
+const { voucherSaleOffer, voucherSaleReadiness, voucherSaleState } = await import("@/lib/server/vouchers");
 const { forSalon } = await import("@/lib/server/repository");
 const Page = (await import("@/app/(client)/salons/[id]/klauzula/page")).default;
 
@@ -163,6 +174,23 @@ suite("informacja salonu hostowana: resolver, strona i bony — salony A i B na 
     if (!offerA.ok) return;
     expect(offerA.seller.privacyNoticeUrl).toBe(ORIGIN + "/salons/" + ids.salonA + "/klauzula");
     expect(offerA.seller.address).toBe(ADDRESS_A);
+  });
+
+  it("A tylko do odczytu: bez adresu hostowanego, sprzedaż bonów A stoi, panel pokazuje brak klauzuli", async () => {
+    access.readOnlySalons.add(ids.salonA);
+    try {
+      const stateA = await forSalon(ids.salonA).raw((tx) => voucherSaleState(tx, ids.salonA));
+      expect(stateA).toEqual({ ok: false, reason: "seller_data_missing" });
+      expect(await voucherSaleOffer(ids.salonA)).toEqual({ ok: false, reason: "seller_data_missing" });
+      expect(await voucherSaleReadiness(ids.salonA)).toMatchObject({ found: true, missing: expect.arrayContaining(["privacy_notice"]) });
+      expect(await resolveSalonPrivacyNotice(ids.salonA)).toBeNull();
+    } finally {
+      access.readOnlySalons.delete(ids.salonA);
+    }
+    expect(await resolveSalonPrivacyNotice(ids.salonA)).toEqual({
+      url: ORIGIN + "/salons/" + ids.salonA + "/klauzula",
+      source: "hosted",
+    });
   });
 
   it("odczyty nic nie zapisują: ustawienia A i B bez zmian, bez privacyNoticeUrl", async () => {

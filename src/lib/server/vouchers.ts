@@ -28,7 +28,11 @@ import { readSalonNip } from "@/lib/salon-nip";
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { salons, services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
-import { resolveNoticeFromRow } from "@/lib/server/salon-privacy-notice";
+import {
+  hostedOnlyWithFullAccess,
+  resolveNoticeFromRow,
+  type SalonPrivacyNotice,
+} from "@/lib/server/salon-privacy-notice";
 import { isActiveSalonService } from "@/lib/server/voucher-definitions";
 import { hashVoucherCode, newVoucherCode } from "@/lib/vouchers/code";
 import type {
@@ -189,9 +193,13 @@ export type VoucherSaleSalonChecks =
 /**
  * Warunki sprzedaży zależne od wiersza salonu. Jedno źródło dla sprzedaży (`voucherSaleState`:
  * „Kup bon” i przyjęcie zamówienia) i listy kontrolnej panelu (`voucherSaleReadiness`), żeby
- * panel nie pisał „włączona”, gdy serwer odmawia, ani odwrotnie.
+ * panel nie pisał „włączona”, gdy serwer odmawia, ani odwrotnie. Adres klauzuli podaje wołający
+ * (`voucherSaleNotice`: własny albo hostowany, hostowany tylko przy pełnym dostępie salonu).
  */
-export function voucherSaleSalonChecks(salonId: string, salon: VoucherSaleSalonRow): VoucherSaleSalonChecks {
+export function voucherSaleSalonChecks(
+  salon: VoucherSaleSalonRow,
+  privacyNotice: SalonPrivacyNotice | null
+): VoucherSaleSalonChecks {
   if (!resolveModules(salon.settingsJson ?? null).giftVouchers) return { ok: false, reason: "module_disabled" };
   const blik = readVoucherBlik(salon.settingsJson);
   // Numer liczy się tylko z potwierdzeniem bieżącej treści: zmiana treści potwierdzenia
@@ -200,13 +208,23 @@ export function voucherSaleSalonChecks(salonId: string, salon: VoucherSaleSalonR
   // Klauzula informacyjna salonu (RODO) też obowiązkowa: kupujący dostaje link przed zamówieniem
   // i w e-mailu (Ryan, warunek 1b pkt 5), a administratorem jego danych jest salon.
   // Wspólny wybór adresu: własny salonu, potem informacja hostowana przez MyHelpera.
-  const privacyNoticeUrl = resolveNoticeFromRow(salonId, salon)?.url ?? null;
+  const privacyNoticeUrl = privacyNotice?.url ?? null;
   const sellerFields = missingVoucherSellerFields(salon);
   const missing: Array<Exclude<VoucherSaleRequirement, "active_offer">> = [];
   if (!blikPhone) missing.push("blik");
   if (!privacyNoticeUrl) missing.push("privacy_notice");
   if (sellerFields.length > 0) missing.push("seller_data");
   return { ok: true, missing, sellerFields, privacyNoticeUrl, blikPhone };
+}
+
+/**
+ * Klauzula do sprzedaży online: własny adres salonu albo informacja hostowana, ta druga tylko
+ * przy pełnym dostępie salonu. Salon tylko do odczytu z samą informacją hostowaną nie sprzedaje
+ * (`seller_data_missing`), bo strona informacji daje wtedy 404, a kupująca dostałaby martwy link
+ * (Ryan, recenzja #789). Ta sama reguła w liście kontrolnej panelu (`voucherSaleReadiness`).
+ */
+async function voucherSaleNotice(salonId: string, salon: VoucherSaleSalonRow): Promise<SalonPrivacyNotice | null> {
+  return hostedOnlyWithFullAccess(salonId, resolveNoticeFromRow(salonId, salon));
 }
 
 async function readVoucherSaleSalon(tx: DbTx, salonId: string): Promise<VoucherSaleSalonRow | undefined> {
@@ -229,7 +247,8 @@ async function readVoucherSaleSalon(tx: DbTx, salonId: string): Promise<VoucherS
  * salon demonstracyjny nigdy; nikt, gdy wyłącznik `VOUCHER_ONLINE_SALE_OPEN` jest zamknięty
  * (otwarty od PR bony B2); dalej `voucherSaleSalonChecks`: moduł „Bony podarunkowe” włączony,
  * komplet danych sprzedawcy (właściciel mógł usunąć NIP albo adres po włączeniu modułu), klauzula
- * RODO salonu i numer BLIK bonów z potwierdzeniem bieżącej treści. W transakcji wołającego
+ * RODO salonu (hostowana tylko przy pełnym dostępie salonu) i numer BLIK bonów z potwierdzeniem
+ * bieżącej treści. W transakcji wołającego
  * (forSalon, filtr po id).
  */
 export async function voucherSaleState(tx: DbTx, salonId: string): Promise<VoucherSaleState> {
@@ -237,7 +256,7 @@ export async function voucherSaleState(tx: DbTx, salonId: string): Promise<Vouch
   if (!VOUCHER_ONLINE_SALE_OPEN) return { ok: false, reason: "online_sale_closed" };
   const salon = await readVoucherSaleSalon(tx, salonId);
   if (!salon) return { ok: false, reason: "salon_not_found" };
-  const checks = voucherSaleSalonChecks(salonId, salon);
+  const checks = voucherSaleSalonChecks(salon, await voucherSaleNotice(salonId, salon));
   if (!checks.ok) return { ok: false, reason: checks.reason };
   if (checks.sellerFields.length > 0 || !checks.privacyNoticeUrl) return { ok: false, reason: "seller_data_missing" };
   if (!checks.blikPhone) return { ok: false, reason: "payment_not_configured" };
@@ -386,7 +405,7 @@ export async function voucherSaleReadiness(salonId: string): Promise<VoucherSale
       : VOUCHER_ONLINE_SALE_OPEN
         ? null
         : "online_sale_closed";
-    const checks = voucherSaleSalonChecks(salonId, salon);
+    const checks = voucherSaleSalonChecks(salon, await voucherSaleNotice(salonId, salon));
     if (!checks.ok) return { found: true, blockedBy: blockedBy ?? checks.reason, missing: [], sellerFields: [] };
     const offer = await readActiveOfferDefinitions(tx, salonId);
     const missing = new Set<VoucherSaleRequirement>(checks.missing);
@@ -758,7 +777,8 @@ export async function sellVoucherInSalon(
 
     const salon = await readVoucherSaleSalon(tx, salonId);
     if (!salon) return { ok: false, error: "salon_not_found" };
-    const checks = voucherSaleSalonChecks(salonId, salon);
+    // Pełny dostęp sprawdzony na początku funkcji; klauzula i tak nie obowiązuje przy ladzie.
+    const checks = voucherSaleSalonChecks(salon, resolveNoticeFromRow(salonId, salon));
     if (!checks.ok) return { ok: false, error: checks.reason };
     if (checks.sellerFields.length > 0) return { ok: false, error: "seller_data_missing" };
 

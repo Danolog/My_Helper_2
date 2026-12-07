@@ -31,6 +31,7 @@ import {
 import { SALON_INDUSTRY_INVALID_MESSAGE, SALON_INDUSTRY_TYPES } from "@/lib/salon-industry";
 import { SALON_NAME_INVALID_MESSAGE, isValidSalonName } from "@/lib/salon-name";
 import { SALON_NIP_INVALID_MESSAGE, parseSalonNip } from "@/lib/salon-nip";
+import { SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE, parseSalonSellerLegalName } from "@/lib/salon-seller-legal-name";
 import { SMS_MODES } from "@/lib/salon-phone-sms";
 import { salonSlugProblem, salonSlugProblemMessage } from "@/lib/salon-slug";
 import { isOwnUploadUrl } from "@/lib/upload-url";
@@ -713,6 +714,18 @@ export const updateSalonSchema = z.object({
     .optional()
     .refine((value) => value == null || value.trim() === "" || parseSalonNip(value) !== null, {
       message: SALON_NIP_INVALID_MESSAGE,
+    }),
+  /**
+   * Pełna nazwa firmy salonu (`settingsJson.sellerLegalName`, sprzedawca bonów i administrator
+   * w informacji hostowanej). Pominięta = bez zmian; null albo pusty napis = usunięcie; inny
+   * napis musi przejść `isValidSalonLegalName` (3–200 znaków, jedna linia, co najmniej jedna litera).
+   */
+  sellerLegalName: z
+    .string()
+    .nullable()
+    .optional()
+    .refine((value) => value == null || value.trim() === "" || parseSalonSellerLegalName(value) !== null, {
+      message: SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE,
     }),
 });
 

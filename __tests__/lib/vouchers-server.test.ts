@@ -5,7 +5,7 @@
  * Prawdziwą bazę, wyzwalacze i RLS sprawdza `__tests__/pg/vouchers-guarantees.pg.test.ts` (CI).
  */
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Atrapa transakcji Drizzle: każde wywołanie najwyższego poziomu (select, insert, update, execute)
@@ -69,6 +69,7 @@ vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
   },
 }));
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
+import { CURRENT_SALON_NOTICE_TEMPLATE } from "@/lib/legal/salon-notice";
 import {
   correctVoucherVatKind,
   eventActorColumns,
@@ -1096,5 +1097,78 @@ describe("voucherSaleReadiness: lista kontrolna panelu zgodna z voucherSaleOffer
   it("błąd bazy przechodzi dalej", async () => {
     h.state.results = [new Error("connection refused")];
     await expect(voucherSaleReadiness(SALON)).rejects.toThrow("connection refused");
+  });
+});
+
+describe("bony z informacją hostowaną: tylko przy pełnym dostępie salonu (recenzja Ryana #789)", () => {
+  const ORIGIN = "https://app.example.invalid";
+  const HOSTED_URL = `${ORIGIN}/salons/${SALON}/klauzula`;
+  const offerRow = {
+    id: "def-1",
+    name: "Bon 200 zł",
+    kind: "amount",
+    serviceName: null,
+    serviceActive: null,
+    grossAmountGr: 20000,
+    vatRate: "23",
+    validityMonths: 12,
+  };
+  /** Komplet do sprzedaży bez własnego adresu klauzuli, z akceptacją informacji hostowanej. */
+  const hostedSalon = () => {
+    const { privacyNoticeUrl: _own, ...rest } = saleReadySalon().settingsJson as Record<string, unknown>;
+    return saleReadySalon({
+      settingsJson: {
+        ...rest,
+        sellerLegalName: "Anna Kowalska Salon Testowy",
+        hostedNotice: { templateId: CURRENT_SALON_NOTICE_TEMPLATE, acceptedAt: "2026-12-01T10:00:00.000Z", acceptedBy: "user-1" },
+      },
+    });
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", ORIGIN);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("pełny dostęp: zamówienie dostaje pełny adres hostowany", async () => {
+    h.state.results = [[hostedSalon()]];
+    const state = await voucherSaleState(h.tx as never, SALON);
+    expect(state).toMatchObject({ ok: true, seller: { privacyNoticeUrl: HOSTED_URL } });
+    expect(h.readSalonWriteAccess).toHaveBeenCalledWith(SALON);
+  });
+
+  it.each(["read_only", "unavailable"])("tryb %s: seller_data_missing, bez adresu hostowanego", async (mode) => {
+    h.readSalonWriteAccess.mockResolvedValue({ mode });
+    h.state.results = [[hostedSalon()]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+  });
+
+  it("tryb tylko do odczytu: oferta publiczna też odmawia", async () => {
+    h.readSalonWriteAccess.mockResolvedValue({ mode: "read_only" });
+    h.state.results = [[hostedSalon()], [offerRow], []];
+    expect(await voucherSaleOffer(SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+  });
+
+  it("tryb tylko do odczytu z własnym adresem: adres własny bez sprawdzania dostępu", async () => {
+    h.readSalonWriteAccess.mockResolvedValue({ mode: "read_only" });
+    h.state.results = [[saleReadySalon()]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toMatchObject({
+      ok: true,
+      seller: { privacyNoticeUrl: "https://example.invalid/rodo" },
+    });
+    expect(h.readSalonWriteAccess).not.toHaveBeenCalled();
+  });
+
+  it("panel salonu tylko do odczytu: klauzula na liście braków (nie „jest”)", async () => {
+    h.readSalonWriteAccess.mockResolvedValue({ mode: "read_only" });
+    h.state.results = [[hostedSalon()], [offerRow], []];
+    expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, blockedBy: null, missing: ["privacy_notice"] });
+  });
+
+  it("panel z pełnym dostępem: informacja hostowana spełnia warunek klauzuli", async () => {
+    h.state.results = [[hostedSalon()], [offerRow], []];
+    expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, blockedBy: null, missing: [] });
   });
 });

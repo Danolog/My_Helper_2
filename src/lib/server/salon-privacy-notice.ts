@@ -135,7 +135,19 @@ export async function readSalonNoticeRow(
 export async function resolveSalonPrivacyNotice(salonId: string): Promise<SalonPrivacyNotice | null> {
   const row = await readSalonNoticeRow(salonId);
   if (!row) return null;
-  const notice = resolveNoticeFromRow(salonId, row);
+  return hostedOnlyWithFullAccess(salonId, resolveNoticeFromRow(salonId, row));
+}
+
+/**
+ * Adres hostowany tylko przy pełnym dostępie salonu: w trybie tylko do odczytu strona
+ * odpowiada 404, więc linku nie dajemy (null). Własny adres salonu przechodzi bez zmian,
+ * a stan dostępu czytamy tylko przy adresie hostowanym. Błąd odczytu dostępu = brak
+ * pełnego dostępu (`readSalonWriteAccess`), czyli null.
+ */
+export async function hostedOnlyWithFullAccess(
+  salonId: string,
+  notice: SalonPrivacyNotice | null
+): Promise<SalonPrivacyNotice | null> {
   if (notice?.source !== "hosted") return notice;
   return (await readSalonWriteAccess(salonId)).mode === "full" ? notice : null;
 }
