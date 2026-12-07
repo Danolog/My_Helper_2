@@ -270,7 +270,7 @@ Do zrobienia przed włączeniem:
       więc kopia z `zdjecia-wizyt/` zostałaby publiczna bez wpisu, przez
       który ją znajduje wycofanie zgody (warunek Leo/Z3 recenzji #780). Dziś
       nic nie tworzy wpisów powiązanych (zrobi to A5).
-- [ ] **A3, przegląd treści zgód (wynik: poprawki T1–T6, warunek przed
+- [x] **A3, przegląd treści zgód (wynik: poprawki T1–T6, warunek przed
       włączeniem, robi je PR A4).** Wersja v1 nie była nikomu pokazana, więc
       zostaje numer v1 (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`).
       - T1: dopisać, jak wycofać zgodę: „Zgodę wycofam linkiem, który dostanę
@@ -294,22 +294,22 @@ Do zrobienia przed włączeniem:
         wersjonowanie to tylko umowa, a dowód zgody (art. 7 ust. 1) zapisuje
         numer, nie tekst.
       - Po scaleniu A4 Ryan wpisuje treści do dokumentu treści zgód.
-- [ ] **A4, strona zdjęcia.** `/zdjecie#<token>` (token we fragmencie adresu,
+- [x] **A4, strona zdjęcia.** `/zdjecie#<token>` (token we fragmencie adresu,
       nie w ścieżce): wyjście systemowe tokenu na salon (tylko odczyt, jak
       `resolveConsentConfirmToken`, limit żądań na IP, zwraca tylko id salonu
       i zdjęcia), potem `decidePhotoConsentByToken` i `withdrawPhotoConsent`
       przez `forSalon`; wysyłka linku do klientki tylko na kontakt z karty.
-- [ ] **A4, token poza logiem żądań (Ethan A4-T1, wariant (a) wybrany przez
+- [x] **A4, token poza logiem żądań (Ethan A4-T1, wariant (a) wybrany przez
       Ryana).** Link ma postać `/zdjecie#<token>`, token idzie wyłącznie
       w treści POST. Wariant z tokenem w ścieżce odrzucony (nie da się
       sprawdzić testem w repo wykluczenia ścieżki z logu Cloud Run). Dotyczy
       też linku wycofania z W1. Test: żadne żądanie GET z tokenem w ścieżce nie
       dociera do trasy decyzji.
-- [ ] **A4, GET nie decyduje (Ethan A4-T2).** Decyzja i wycofanie tylko przez
+- [x] **A4, GET nie decyduje (Ethan A4-T2).** Decyzja i wycofanie tylko przez
       POST z kontrolą Origin; strona wysyła `Referrer-Policy: no-referrer`
       i `Cache-Control: no-store`. Test: GET niczego nie zmienia (ani
       `consent_token_hash`, ani rejestru).
-- [ ] **A4, W1: wycofanie bez tokenu decyzji (art. 7 ust. 3).** Link decyzji
+- [x] **A4, W1: wycofanie bez tokenu decyzji (art. 7 ust. 3).** Link decyzji
       jest jednorazowy (decyzja zeruje skrót), więc po decyzji klientka nie ma
       drogi do samodzielnego wycofania. Wycofanie ma być tak samo łatwe jak
       zgoda, czyli jednym krokiem w linku. Po decyzji klientka dostaje trwały
@@ -319,7 +319,7 @@ Do zrobienia przed włączeniem:
       `unsubscribeToken` w `decisionRows` (losowany, nieużywany) wolno użyć
       tylko po przejściu na skrót w bazie i fragment adresu. Test: po decyzji
       ten link wycofuje zgodę i usuwa zdjęcie, a link decyzji daje `invalid`.
-- [ ] **A4, zakres „karta” jest warunkiem „social” i „galerii” (A4-Z,
+- [x] **A4, zakres „karta” jest warunkiem „social” i „galerii” (A4-Z,
       rozstrzygnięcie Ryana: wariant (b)).** `decidePhotoConsentByToken`
       odrzuca `social` albo `galeria` bez `karta`, a strona nie pozwala
       zaznaczyć ich osobno. Przechowanie oryginału do 30 dni jest technicznie
@@ -327,15 +327,38 @@ Do zrobienia przed włączeniem:
       treść T4 mówi to wprost. Test: `granted = [social]` daje błąd
       walidacji, w bazie nie powstaje żaden wiersz, a zdjęcie zostaje bez
       decyzji.
-- [ ] **A4, W3: strona pokazuje zdjęcie i informację.** Miniatura tego zdjęcia
+- [x] **A4, W3: strona pokazuje zdjęcie i informację.** Miniatura tego zdjęcia
       przy polach zgody (odczyt z zakresem tokenu, bez sesji, jak A4-T3) oraz
       link do informacji o przetwarzaniu (art. 13): administratorem jest salon,
       MyHelper przetwarza na jego zlecenie; okres przechowywania i prawa
       klientki. Wycofanie usuwa całe zdjęcie, a nie pojedynczy zakres, i strona
       mówi to wprost (U2 Ethana).
-- [ ] **A4, W4: dowód wysyłki linku.** `visit_photo.consent_link_issued`
+- [x] **A4, W4: dowód wysyłki linku.** `visit_photo.consent_link_issued`
       zapisuje kanał (SMS albo e-mail), bez numeru i adresu. Ślad jest trwały
       dopiero po A2-5.
+- [ ] **A4b, co zostaje po scaleniu (stan w PR A4b).**
+      - Poprawki T1–T6 i test przypinający treść do numeru wersji:
+        `__tests__/lib/consents-texts.test.ts`. Ryan wpisuje treści do
+        dokumentu treści zgód.
+      - Strona `src/app/zdjecie`, trasy POST `/api/visit-photos/link`
+        (podgląd stanu, decyzja, wycofanie) i `/api/visit-photos/link/photo`
+        (miniatura); wyjście systemowe `resolvePhotoLinkToken` (tylko odczyt,
+        rozróżnia link decyzji i link wycofania). Bramki: flaga (404), Origin
+        (403), limit 30/min na IP (429), Zod (400).
+      - W1: skrót trwałego tokenu wycofania w `client_consents.unsubscribe_token`
+        wiersza udzielonej zgody „karta”; pozostałe wiersze mają skrót tokenu,
+        którego nikt nie dostaje (indeks unikalny). Bez migracji.
+      - W4: link idzie e-mailem na adres z karty
+        (`POST /api/visit-photos/[id]/consent-link`); ślad z `channel:email`
+        bez adresu, zapisany dopiero po udanej wysyłce. SMS poza A4b.
+      - Przycisk „Poproś o zgodę e-mailem” (`PhotoConsentRequestButton`) czeka
+        na kartę zdjęcia z A4a (#785).
+      - Wysyłka e-maili z linkiem: śledzenie kliknięć dostawcy poczty musi zostać
+        wyłączone, inaczej adres z tokenem przejdzie przez przekierowanie
+        dostawcy.
+      - Przy wyłączonej fladze link wycofania też daje 404 (zgodnie z briefem):
+        przed wyłączeniem flagi po włączeniu trzeba zapewnić klientkom inną
+        drogę wycofania (salon).
 - [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
       - A5-1: alert na `public_copy_orphaned` oraz `public copy not
         recognized` (metryka z logu i powiadomienie do właściciela runbooka)

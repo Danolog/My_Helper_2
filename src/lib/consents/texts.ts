@@ -46,10 +46,16 @@ export const CONSENT_PURPOSE_LABEL: Readonly<Record<ClientConsentPurpose, string
 };
 
 /**
- * Zgody na jedno zdjęcie wizyty (strona `/zdjecie/<token>`, autopilot A4). Każdy zakres
+ * Zgody na jedno zdjęcie wizyty (strona `/zdjecie#<token>`, autopilot A4). Każdy zakres
  * to osobne pole: klient zaznacza każdy z osobna, nic nie jest zaznaczone z góry, a brak
- * zaznaczenia = odmowa tego zakresu. Wspólne zdanie o dobrowolności i wycofaniu należy
- * do treści każdej wersji (zmiana zdania = nowe numery wszystkich trzech).
+ * zaznaczenia = odmowa tego zakresu. Zgoda „karta” jest warunkiem „social” i „galerii”
+ * (rozstrzygnięcie A4-Z, wariant b). Wspólne zdania o dobrowolności i wycofaniu należą
+ * do treści każdej wersji (zmiana zdania = nowe numery wszystkich trzech); strona pokazuje
+ * je raz, nad polami, a dowód zgody zapisuje numer pełnej treści pola.
+ *
+ * Wersja v1 z poprawkami T1–T6 (przegląd treści, recenzja #780): v1 nie była nikomu
+ * pokazana, więc numer zostaje. Pełną treść każdego numeru przypina skrót w
+ * __tests__/lib/consents-texts.test.ts — zmiana tekstu bez nowego numeru czerwieni CI.
  */
 export const PHOTO_CONSENT_VERSION: Readonly<Record<PhotoConsentPurpose, string>> = {
   zdjecie_karta: "zdjecie_karta.link.v1",
@@ -58,12 +64,15 @@ export const PHOTO_CONSENT_VERSION: Readonly<Record<PhotoConsentPurpose, string>
 };
 
 const PHOTO_CONSENT_COMMON_TEXT =
-  "Nie muszę się zgadzać, a odmowa nic nie zmienia w obsłudze. Zgodę mogę wycofać w każdej chwili: wtedy zdjęcie zostanie od razu usunięte z karty, z galerii i z serwisu MyHelper. To, co salon zdążył opublikować w mediach społecznościowych, usunie na moją prośbę.";
+  "Nie muszę się zgadzać, a odmowa nic nie zmienia w obsłudze. Zgodę mogę wycofać w każdej chwili: wtedy zdjęcie zostanie od razu usunięte z karty, z galerii i z serwisu MyHelper. Zgodę wycofam linkiem, który dostanę po decyzji, albo mówiąc o tym w salonie. Wycofanie nie zmienia tego, co zostało zrobione wcześniej na podstawie zgody. Po wycofaniu zgody salon usunie też zdjęcie ze swoich profili w mediach społecznościowych. Nie usunie kopii, które ktoś inny zapisał albo udostępnił dalej.";
+
+/** Dopisek pól zależnych od zgody „karta” (T4). */
+const REQUIRES_CARD_TEXT = "(wymaga zgody na zachowanie zdjęcia w karcie)";
 
 const PHOTO_CONSENT_SCOPE_TEXT: Readonly<Record<PhotoConsentPurpose, string>> = {
-  zdjecie_karta: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} przechowywał to zdjęcie w mojej karcie klienta najdłużej 30 dni od jego zrobienia. Widzi je tylko personel salonu.`,
-  zdjecie_social: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} pokazał to zdjęcie na swoich profilach w mediach społecznościowych.`,
-  zdjecie_galeria: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} pokazał to zdjęcie w swojej publicznej galerii prac w MyHelper.`,
+  zdjecie_karta: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} przechowywał to zdjęcie w mojej karcie klienta przez 30 dni od dodania, potem zostanie usunięte automatycznie. Widzi je tylko personel salonu.`,
+  zdjecie_social: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} pokazał to zdjęcie na swoich profilach w mediach społecznościowych ${REQUIRES_CARD_TEXT}.`,
+  zdjecie_galeria: `Zgadzam się, żeby ${SALON_NAME_PLACEHOLDER} pokazał to zdjęcie w swojej galerii prac w MyHelper, którą może obejrzeć każdy w internecie ${REQUIRES_CARD_TEXT}.`,
 };
 
 /** Krótka nazwa zakresu zgody na zdjęcie (panel, strona zdjęcia). */
@@ -73,9 +82,47 @@ export const PHOTO_CONSENT_PURPOSE_LABEL: Readonly<Record<PhotoConsentPurpose, s
   zdjecie_galeria: "Zdjęcie w galerii prac salonu",
 };
 
+/** Pusta nazwa salonu w treści zgody na zdjęcie (T6): błąd zamiast zgody z błędnym tekstem. */
+export class PhotoConsentSalonNameError extends Error {
+  constructor() {
+    super("photo consent text: empty salon name");
+    this.name = "PhotoConsentSalonNameError";
+  }
+}
+
+/** Nazwa salonu do treści zgody na zdjęcie; pusta → `PhotoConsentSalonNameError` (bez słowa zastępczego). */
+function requireSalonName(salonName: string): string {
+  const name = salonName.trim();
+  if (!name) throw new PhotoConsentSalonNameError();
+  return name;
+}
+
 /** Pełna treść pola zgody na zdjęcie w danym zakresie (wersja: `PHOTO_CONSENT_VERSION`). */
 export function photoConsentText(purpose: PhotoConsentPurpose, salonName: string): string {
-  return withSalonName(`${PHOTO_CONSENT_SCOPE_TEXT[purpose]} ${PHOTO_CONSENT_COMMON_TEXT}`, salonName);
+  return `${photoConsentScopeText(purpose, salonName)} ${PHOTO_CONSENT_COMMON_TEXT}`;
+}
+
+/** Zdanie pola zgody (bez wspólnej części) — strona pokazuje je przy polu. */
+export function photoConsentScopeText(purpose: PhotoConsentPurpose, salonName: string): string {
+  return PHOTO_CONSENT_SCOPE_TEXT[purpose].split(SALON_NAME_PLACEHOLDER).join(requireSalonName(salonName));
+}
+
+/** Wspólna część treści wszystkich trzech pól — strona pokazuje ją raz, nad polami (U1 Ryana). */
+export const PHOTO_CONSENT_COMMON = PHOTO_CONSENT_COMMON_TEXT;
+
+/**
+ * Informacja o przetwarzaniu na stronie zdjęcia (art. 13 RODO, W3): administratorem jest salon,
+ * MyHelper przetwarza na jego zlecenie; okresy przechowywania i prawa klientki. Akapity w kolejności.
+ */
+export function photoProcessingInfo(salonName: string): readonly string[] {
+  const name = requireSalonName(salonName);
+  return [
+    `Administratorem Twoich danych, w tym zdjęcia, jest ${name}. Z pytaniami o dane zwróć się do salonu.`,
+    "MyHelper przechowuje zdjęcie i zapisuje Twoją decyzję na zlecenie salonu, na serwerach w Unii Europejskiej (Warszawa).",
+    "Zdjęcie trafia do salonu na podstawie Twojej zgody. Bez zgody na zachowanie w karcie zdjęcie jest usuwane od razu po Twojej decyzji. Zdjęcie w karcie jest usuwane automatycznie 30 dni od dodania. Zdjęcie w galerii i w mediach społecznościowych salonu zostaje do czasu, aż wycofasz zgodę.",
+    "Dowód Twojej decyzji (jakie zdjęcie, wersja treści zgody, daty, bez samego zdjęcia) przechowujemy 3 lata od końca roku, w którym zgoda została wycofana albo zdjęcie usunięte.",
+    "Masz prawo dostępu do danych, ich sprostowania, usunięcia i ograniczenia przetwarzania, prawo wycofania zgody w każdej chwili oraz prawo skargi do Prezesa Urzędu Ochrony Danych Osobowych.",
+  ];
 }
 
 function withSalonName(text: string, salonName: string): string {

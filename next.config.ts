@@ -211,6 +211,26 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Strona zdjęcia wizyty (src/app/zdjecie, A4b) — token we fragmencie adresu, którego
+      // przeglądarka nie wysyła; no-referrer i tak, bo strona trzyma token w pamięci.
+      {
+        source: "/zdjecie",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+        ],
+      },
+      {
+        source: "/zdjecie/:path*",
+        headers: [
+          {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+        ],
+      },
     ];
   },
 };

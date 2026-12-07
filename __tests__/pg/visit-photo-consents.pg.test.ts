@@ -22,6 +22,12 @@
  * wycofania ani usunięcia zdjęcia przez salon — ślad public_copy_orphaned), odmowa przez personel,
  * aktywne zakresy, a ogólne wycofanie z karty nie dotyka zgód na zdjęcie.
  *
+ * Część 3 — link klientki (A4b, `src/lib/visit-photos/public-link.ts` i wyjście systemowe
+ * `resolvePhotoLinkToken`): „social”/„galeria” bez „karta” → CARD_REQUIRED bez zapisu, link
+ * dalej ważny; trwały link wycofania (W1): w bazie skrót w unsubscribe_token zgody „karta”,
+ * wycofuje jednym krokiem i usuwa zdjęcie, nie wygasa po 14 dniach, a link decyzji po decyzji
+ * daje invalid; podgląd stanu niczego nie zmienia (A4-T2).
+ *
  * Uruchomienie: `pnpm test:pg` (CI). Wymaga bazy po `pnpm db:migrate`.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -29,7 +35,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
-const storage = vi.hoisted(() => ({ deletePrivate: vi.fn(), deleteFile: vi.fn() }));
+const storage = vi.hoisted(() => ({ deletePrivate: vi.fn(), deleteFile: vi.fn(), readPrivate: vi.fn() }));
 
 vi.mock("@/lib/db", () => ({
   get db() {
@@ -47,6 +53,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 vi.mock("@/lib/storage-private", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage-private")>()),
   deletePrivate: (...a: unknown[]) => storage.deletePrivate(...a),
+  readPrivate: (...a: unknown[]) => storage.readPrivate(...a),
 }));
 vi.mock("@/lib/storage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/storage")>()),
@@ -66,6 +73,7 @@ import {
   refusePhotoByStaff,
   withdrawPhotoConsent,
 } from "@/lib/visit-photos/consents";
+import { decidePhotoLink, openPhotoLink, readPhotoForLink, withdrawPhotoLink } from "@/lib/visit-photos/public-link";
 import { deleteVisitPhoto } from "@/lib/visit-photos/repository";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
 
@@ -423,6 +431,7 @@ beforeEach(() => {
   for (const key of ["STORAGE_DRIVER", "GCS_BUCKET", "GCS_PUBLIC_BASE_URL", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID"]) vi.stubEnv(key, "");
   storage.deletePrivate.mockReset().mockResolvedValue(undefined);
   storage.deleteFile.mockReset().mockResolvedValue(undefined);
+  storage.readPrivate.mockReset().mockResolvedValue({ data: Buffer.from([1, 2, 3]), contentType: "image/webp" });
 });
 
 afterEach(() => {
@@ -453,6 +462,9 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
       status: "decided",
       granted: ["zdjecie_galeria", "zdjecie_karta"],
       photoDeleted: false,
+      withdrawalToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      photoId: photo.id,
+      clientId: photo.clientId,
     });
     expect(await consentRows(photo.id)).toEqual([
       { purpose: "zdjecie_galeria", decision: "udzielona", source: "link_zdjecia", contentVersion: "zdjecie_galeria.link.v1", withdrawnSource: null, photoHash: HASH },
@@ -460,14 +472,21 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
       { purpose: "zdjecie_social", decision: "odmowa", source: "link_zdjecia", contentVersion: "zdjecie_social.link.v1", withdrawnSource: null, photoHash: HASH },
     ]);
     expect(await activePhotoConsentScopes(salonId, photo.id)).toEqual(["zdjecie_karta", "zdjecie_galeria"]);
-    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_social"])).resolves.toEqual({ status: "invalid" });
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_social"])).resolves.toEqual({ status: "invalid" });
     await expect(issuePhotoConsentLink(salonId, photo.id, OWNER)).rejects.toMatchObject({ code: "ALREADY_DECIDED" });
   });
 
   it("odmowa wszystkiego: zdjęcie i obiekt usunięte od razu, odmowy zostają w rejestrze", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
-    await expect(decidePhotoConsentByToken(salonId, token, [])).resolves.toEqual({ status: "decided", granted: [], photoDeleted: true });
+    await expect(decidePhotoConsentByToken(salonId, token, [])).resolves.toEqual({
+      status: "decided",
+      granted: [],
+      photoDeleted: true,
+      withdrawalToken: null,
+      photoId: photo.id,
+      clientId: photo.clientId,
+    });
     expect(await photoExists(photo.id)).toBe(false);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
     expect((await consentRows(photo.id)).map((r) => r.decision)).toEqual(["odmowa", "odmowa", "odmowa"]);
@@ -488,13 +507,13 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
   it("wycofanie: kopia publiczna, wpis galerii, obiekt i wiersz usunięte w jednej transakcji; ślad w rejestrze", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
-    await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria", "zdjecie_social"]);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria", "zdjecie_social"]);
     const copy = `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.webp`;
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copy });
 
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
-      withdrawn: 2,
+      withdrawn: 3,
     });
     expect(storage.deleteFile).toHaveBeenCalledWith(copy);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
@@ -503,7 +522,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     expect(gallery).toEqual([]);
     expect((await consentRows(photo.id)).map((r) => [r.purpose, r.withdrawnSource])).toEqual([
       ["zdjecie_galeria", "link_zdjecia"],
-      ["zdjecie_karta", null],
+      ["zdjecie_karta", "link_zdjecia"],
       ["zdjecie_social", "link_zdjecia"],
     ]);
     // Idempotentne.
@@ -516,7 +535,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
   it("błąd zasobnika publicznego → nic nie znika (transakcja wycofana)", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
-    await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria"]);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg` });
     storage.deleteFile.mockRejectedValue(new Error("public down"));
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER })).rejects.toThrow();
@@ -527,11 +546,11 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
   it("nierozpoznana kopia (inny zasobnik niż bieżący sterownik): wycofanie przechodzi (art. 7 ust. 3), ślad do ręcznego sprzątnięcia", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
-    await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria"]);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
-      withdrawn: 1,
+      withdrawn: 2,
     });
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
@@ -539,7 +558,10 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     const gallery = await h!.db.select({ id: galleryPhotos.id }).from(galleryPhotos).where(eq(galleryPhotos.visitPhotoId, photo.id));
     expect(gallery).toEqual([]);
     const granted = (await consentRows(photo.id)).filter((r) => r.decision === "udzielona");
-    expect(granted.map((r) => [r.purpose, r.withdrawnSource])).toEqual([["zdjecie_galeria", "link_zdjecia"]]);
+    expect(granted.map((r) => [r.purpose, r.withdrawnSource])).toEqual([
+      ["zdjecie_galeria", "link_zdjecia"],
+      ["zdjecie_karta", "link_zdjecia"],
+    ]);
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith("[VisitPhotos] audit", {
       event: "visit_photo.public_copy_orphaned",
       salonId,
@@ -552,7 +574,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
   it("usunięcie zdjęcia przez salon (deleteVisitPhoto) z nierozpoznaną kopią: przechodzi (art. 17), ślad do ręcznego sprzątnięcia", async () => {
     const photo = await newPhoto();
     const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
-    await decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria"]);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
     await expect(deleteVisitPhoto(salonId, photo.id, OWNER)).resolves.toBe(true);
     expect(storage.deleteFile).not.toHaveBeenCalled();
@@ -600,5 +622,86 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     expect(await photoExists(photo.id)).toBe(true);
     // Sprzątanie: zdjęcie z aktywną zgodą wycofujemy właściwą ścieżką.
     await withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER });
+  });
+});
+
+suite("visit-photos/public-link: link klientki (A4b)", () => {
+  it("social bez karty: CARD_REQUIRED, żaden wiersz, zdjęcie bez decyzji, link dalej ważny", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_social"])).rejects.toMatchObject({ code: "CARD_REQUIRED" });
+    await expect(decidePhotoLink(token, ["zdjecie_galeria"])).rejects.toMatchObject({ code: "CARD_REQUIRED" });
+    expect(await consentRows(photo.id)).toEqual([]);
+    expect(await photoExists(photo.id)).toBe(true);
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+    // Sprzątanie.
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("podgląd stanu i miniatura niczego nie zmieniają (A4-T2)", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const [before] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photo.id));
+    await openPhotoLink(token);
+    await expect(readPhotoForLink(token)).resolves.toEqual({ data: Buffer.from([1, 2, 3]), contentType: "image/webp" });
+    const [after] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photo.id));
+    expect(after!.hash).toBe(before!.hash);
+    expect(await consentRows(photo.id)).toEqual([]);
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("trwały link wycofania: skrót w bazie, wycofanie jednym krokiem usuwa zdjęcie, link decyzji → invalid", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const decided = await decidePhotoLink(token, ["zdjecie_karta", "zdjecie_galeria"]);
+    expect(decided).toMatchObject({ status: "decided", granted: ["zdjecie_karta", "zdjecie_galeria"], photoDeleted: false });
+    if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
+    const withdrawalToken = decided.withdrawalToken;
+
+    // W bazie tylko skrót, w wierszu udzielonej zgody „karta”; pozostałe wiersze mają inne skróty.
+    const rows = await h!.db
+      .select({ purpose: clientConsents.purpose, token: clientConsents.unsubscribeToken })
+      .from(clientConsents)
+      .where(eq(clientConsents.visitPhotoId, photo.id));
+    const hash = createHash("sha256").update(withdrawalToken, "utf8").digest("base64url");
+    expect(rows.find((r) => r.purpose === "zdjecie_karta")?.token).toBe(hash);
+    expect(rows.filter((r) => r.token === hash)).toHaveLength(1);
+    expect(rows.some((r) => r.token === withdrawalToken)).toBe(false);
+
+    // Link decyzji jest już nieważny; link wycofania nie decyduje.
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "invalid" });
+    await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+    await expect(decidePhotoLink(withdrawalToken, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+    await expect(withdrawPhotoLink(token)).resolves.toEqual({ status: "invalid" });
+
+    // Nie wygasa po 14 dniach (termin dotyczy tylko linku decyzji).
+    const later = new Date(Date.now() + PHOTO_CONSENT_LINK_TTL_MS + 60_000);
+    await expect(openPhotoLink(withdrawalToken, later)).resolves.toEqual({ status: "active", salonName: `IT ZGZ repo ${RUN}` });
+
+    await expect(withdrawPhotoLink(withdrawalToken)).resolves.toEqual({ status: "withdrawn", salonName: `IT ZGZ repo ${RUN}` });
+    expect(await photoExists(photo.id)).toBe(false);
+    expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
+    expect((await consentRows(photo.id)).filter((r) => r.decision === "udzielona").map((r) => r.withdrawnSource)).toEqual([
+      "link_zdjecia",
+      "link_zdjecia",
+    ]);
+    // Po wycofaniu: stan „withdrawn”, ponowne kliknięcie idempotentne, brak miniatury.
+    await expect(openPhotoLink(withdrawalToken)).resolves.toEqual({ status: "withdrawn" });
+    await expect(withdrawPhotoLink(withdrawalToken)).resolves.toMatchObject({ status: "withdrawn" });
+    await expect(readPhotoForLink(withdrawalToken)).resolves.toBeNull();
+  });
+
+  it("link decyzji po terminie: expired, bez miniatury i bez zapisu; flaga wyłączona → invalid", async () => {
+    const photo = await newPhoto();
+    const issuedAt = new Date(Date.now() - PHOTO_CONSENT_LINK_TTL_MS - 60_000);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER, issuedAt);
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "expired" });
+    await expect(readPhotoForLink(token)).resolves.toBeNull();
+    await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toEqual({ status: "expired" });
+    expect(await consentRows(photo.id)).toEqual([]);
+    vi.stubEnv("VISIT_PHOTOS_ENABLED", "off");
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "invalid" });
+    vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
   });
 });

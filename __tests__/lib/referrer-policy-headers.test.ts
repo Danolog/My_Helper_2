@@ -30,6 +30,7 @@ const NO_REFERRER_SOURCES = [
   "/w/:token",
   "/wypisz/:token",
   "/potwierdz/:token",
+  "/zdjecie",
 ];
 
 type HeaderRoute = Awaited<ReturnType<NonNullable<typeof nextConfig.headers>>>[number];
@@ -61,6 +62,8 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     "/wypisz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
     // Link potwierdzenia zgody.
     "/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
+    // Strona zdjęcia wizyty (token we fragmencie, którego serwer nie widzi).
+    "/zdjecie",
   ])("%s → no-referrer", async (pathname) => {
     expect((await responseHeaders(pathname)).get("referrer-policy")).toBe("no-referrer");
   });
@@ -85,6 +88,8 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     "/potwierdz",
     "/api/consents/unsubscribe",
     "/api/consents/confirm",
+    "/api/visit-photos/link",
+    "/x/zdjecie",
   ])("%s → strict-origin-when-cross-origin (bez zmian)", async (pathname) => {
     expect((await responseHeaders(pathname)).get("referrer-policy")).toBe("strict-origin-when-cross-origin");
   });
@@ -132,5 +137,9 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     const start = src.indexOf("async headers()");
     expect(start).toBeGreaterThan(0);
     expect(src.slice(start)).not.toContain("/*");
+  });
+
+  it("/zdjecie: X-Robots-Tag noindex", async () => {
+    expect((await responseHeaders("/zdjecie")).get("x-robots-tag")).toBe("noindex, nofollow");
   });
 });

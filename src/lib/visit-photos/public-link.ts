@@ -1,0 +1,174 @@
+/**
+ * Link zdjęcia wizyty dla klientki (`/zdjecie#<token>`, autopilot A4b): podgląd stanu,
+ * miniatura, decyzja i wycofanie zgody — bez logowania.
+ *
+ * Token jest we FRAGMENCIE adresu (Ethan A4-T1, wariant a wybrany przez Ryana): przeglądarka
+ * nie wysyła fragmentu do serwera, więc token nie trafia do logu żądań. Strona przekazuje go
+ * wyłącznie w treści POST (`/api/visit-photos/link`, `/api/visit-photos/link/photo`).
+ *
+ * Kolejność w każdej funkcji: kształt tokenu → wyjście systemowe `resolvePhotoLinkToken`
+ * (tylko odczyt, zwraca rodzaj linku, salon i zdjęcie; A4-T3) → dalej wyłącznie
+ * `forSalon(salonId z wyniku)` z jawnym `eq(salonId)`. Dwa rodzaje linku:
+ * - `decision`: jednorazowy link decyzji (14 dni); po decyzji przestaje działać;
+ * - `withdrawal`: trwały link wycofania (W1), działa do wycofania i nie wygasa.
+ *
+ * Nazwa salonu jest częścią treści zgody: pusta nazwa daje błąd (T6), nigdy zgodę z tekstem
+ * bez nazwy. Log i ślad: tylko id salonu i zdjęcia, nigdy token, karta ani dane klientki.
+ * Wszystko za flagą `VISIT_PHOTOS_ENABLED` (wyłączona → `invalid`, trasy → 404).
+ */
+import { and, eq } from "drizzle-orm";
+import { hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
+import type { PhotoConsentPurpose } from "@/lib/consents/constants";
+import { photoConsentText } from "@/lib/consents/texts";
+import { isVisitPhotosEnabled } from "@/lib/features";
+import { clientConsents, salons, visitPhotos } from "@/lib/schema";
+import { forSalon, type DbTx } from "@/lib/server/repository";
+import { resolvePhotoLinkToken, type PhotoLinkTarget } from "@/lib/server/system";
+import { readPrivate } from "@/lib/storage-private";
+import { decidePhotoConsentByToken, withdrawPhotoConsent } from "./consents";
+import { auditVisitPhoto, findVisitPhoto } from "./repository";
+
+/** Stan linku do pokazania na stronie (bez danych klientki; nazwa salonu tylko przy ważnym linku). */
+export type PhotoLinkView =
+  | { status: "invalid" }
+  | { status: "expired" }
+  | { status: "withdrawn" }
+  /** Link decyzji ważny: strona pokazuje zdjęcie i pola zgody. */
+  | { status: "pending"; salonName: string }
+  /** Trwały link wycofania, zgoda aktywna: strona pokazuje zdjęcie i przycisk wycofania. */
+  | { status: "active"; salonName: string };
+
+type ResolvedLink = PhotoLinkTarget & { token: string };
+
+/** Rozwiązanie tokenu: flaga i kształt przed bazą; null = link nieważny. */
+async function resolveLink(token: unknown): Promise<ResolvedLink | null> {
+  if (!isVisitPhotosEnabled() || !isConfirmTokenShape(token)) return null;
+  const target = await resolvePhotoLinkToken(token);
+  return target ? { ...target, token } : null;
+}
+
+/** Nazwa salonu sprawdzona treścią zgody (T6): pusta → `PhotoConsentSalonNameError`. */
+async function salonNameInTx(tx: DbTx, salonId: string): Promise<string> {
+  const [salon] = await tx.select({ name: salons.name }).from(salons).where(eq(salons.id, salonId)).limit(1);
+  const name = salon?.name ?? "";
+  photoConsentText("zdjecie_karta", name);
+  return name.trim();
+}
+
+/** Stan linku w salonie z wyniku wyjścia systemowego (czas z zegara aplikacji jak przy decyzji). */
+async function linkState(link: ResolvedLink, now: Date): Promise<PhotoLinkView> {
+  return forSalon(link.salonId).raw(async (tx): Promise<PhotoLinkView> => {
+    if (link.kind === "decision") {
+      const [photo] = await tx
+        .select({ expiresAt: visitPhotos.consentTokenExpiresAt })
+        .from(visitPhotos)
+        .where(
+          and(
+            eq(visitPhotos.salonId, link.salonId),
+            eq(visitPhotos.id, link.photoId),
+            eq(visitPhotos.consentTokenHash, hashConfirmToken(link.token))
+          )
+        )
+        .limit(1);
+      if (!photo) return { status: "invalid" };
+      if (!photo.expiresAt || photo.expiresAt.getTime() <= now.getTime()) return { status: "expired" };
+      return { status: "pending", salonName: await salonNameInTx(tx, link.salonId) };
+    }
+    const [consent] = await tx
+      .select({ withdrawnAt: clientConsents.withdrawnAt })
+      .from(clientConsents)
+      .where(
+        and(
+          eq(clientConsents.salonId, link.salonId),
+          eq(clientConsents.visitPhotoId, link.photoId),
+          eq(clientConsents.unsubscribeToken, hashConfirmToken(link.token))
+        )
+      )
+      .limit(1);
+    if (!consent) return { status: "invalid" };
+    if (consent.withdrawnAt) return { status: "withdrawn" };
+    return { status: "active", salonName: await salonNameInTx(tx, link.salonId) };
+  });
+}
+
+/** Stan linku dla strony. Niczego nie zmienia (A4-T2). */
+export async function openPhotoLink(token: unknown, now: Date = new Date()): Promise<PhotoLinkView> {
+  const link = await resolveLink(token);
+  return link ? linkState(link, now) : { status: "invalid" };
+}
+
+export type PhotoLinkImage = { data: Buffer; contentType: string };
+
+/**
+ * Bajty zdjęcia dla ważnego linku (miniatura przy polach zgody, W3). Link decyzji po terminie,
+ * wycofany link, brak obiektu → null. Ślad `visit_photo.read` bez konta (`reason: link`).
+ */
+export async function readPhotoForLink(token: unknown, now: Date = new Date()): Promise<PhotoLinkImage | null> {
+  const link = await resolveLink(token);
+  if (!link) return null;
+  const state = await linkState(link, now);
+  if (state.status !== "pending" && state.status !== "active") return null;
+  const photo = await findVisitPhoto(link.salonId, link.photoId);
+  if (!photo || photo.status === "wygasly") return null;
+  const object = await readPrivate(link.salonId, photo.objectName);
+  if (!object) return null;
+  auditVisitPhoto("visit_photo.read", { salonId: link.salonId, photoId: photo.id, actorUserId: null, reason: "link" });
+  return { data: object.data, contentType: object.contentType };
+}
+
+export type PhotoLinkDecision =
+  | { status: "invalid" }
+  | { status: "expired" }
+  | {
+      status: "decided";
+      salonName: string;
+      granted: PhotoConsentPurpose[];
+      photoDeleted: boolean;
+      /** Surowy token trwałego linku wycofania albo null (nic nie udzielono). */
+      withdrawalToken: string | null;
+      salonId: string;
+      clientId: string;
+    };
+
+/**
+ * Decyzja klientki linkiem decyzji. Trwały link wycofania nie decyduje (`invalid`).
+ * Wybór bez „karta” → `PhotoConsentError("CARD_REQUIRED")` (bez zapisu).
+ */
+export async function decidePhotoLink(
+  token: unknown,
+  granted: readonly PhotoConsentPurpose[],
+  now: Date = new Date()
+): Promise<PhotoLinkDecision> {
+  const link = await resolveLink(token);
+  if (!link || link.kind !== "decision") return { status: "invalid" };
+  const state = await linkState(link, now);
+  if (state.status !== "pending") return state.status === "expired" ? { status: "expired" } : { status: "invalid" };
+  const result = await decidePhotoConsentByToken(link.salonId, link.token, granted, now);
+  if (result.status !== "decided") return result;
+  return {
+    status: "decided",
+    salonName: state.salonName,
+    granted: result.granted,
+    photoDeleted: result.photoDeleted,
+    withdrawalToken: result.withdrawalToken,
+    salonId: link.salonId,
+    clientId: result.clientId,
+  };
+}
+
+export type PhotoLinkWithdrawal = { status: "invalid" } | { status: "withdrawn"; salonName: string | null };
+
+/**
+ * Wycofanie zgody trwałym linkiem (W1, art. 7 ust. 3): jeden krok, usuwa całe zdjęcie
+ * (`withdrawPhotoConsent`, źródło `link_zdjecia`). Idempotentne: już wycofana → `withdrawn`.
+ * Link decyzji nie wycofuje (`invalid`).
+ */
+export async function withdrawPhotoLink(token: unknown): Promise<PhotoLinkWithdrawal> {
+  const link = await resolveLink(token);
+  if (!link || link.kind !== "withdrawal") return { status: "invalid" };
+  await withdrawPhotoConsent(link.salonId, link.photoId, { source: "link_zdjecia", withdrawnBy: null });
+  const salonName = await forSalon(link.salonId)
+    .raw((tx) => salonNameInTx(tx, link.salonId))
+    .catch(() => null);
+  return { status: "withdrawn", salonName };
+}
