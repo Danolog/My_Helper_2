@@ -80,6 +80,13 @@ export class PublicationError extends Error {
   }
 }
 
+/**
+ * Ile sekund pamięć podręczna (GCS, przeglądarka) może trzymać kopię publiczną. Wycofanie zgody
+ * usuwa kopię od razu, ale pośrednik oddawałby ją do końca tego czasu (domyślnie w GCS godzinę);
+ * 30 s mieści się w obietnicy „znika w mniej niż minutę”.
+ */
+export const VISIT_PHOTO_COPY_CACHE_SECONDS = 30;
+
 /** Rozszerzenie pliku kopii publicznej dla typu z prywatnego zasobnika. */
 const COPY_EXTENSION: Record<PrivateImageType, string> = {
   "image/jpeg": "jpg",
@@ -327,7 +334,7 @@ export async function addVisitPhotoToGallery(salonId: string, photoId: string): 
     object.data,
     `${randomUUID()}.${COPY_EXTENSION[object.contentType]}`,
     `${VISIT_PHOTO_COPY_FOLDER}/${salonId}`,
-    { maxSize: PRIVATE_MAX_BYTES }
+    { maxSize: PRIVATE_MAX_BYTES, cacheMaxAgeSeconds: VISIT_PHOTO_COPY_CACHE_SECONDS }
   );
   // Adres wpisu tylko z wyniku zapisu i tylko taki, który aplikacja umie potem usunąć.
   const match = isOwnUploadUrl(stored.url, { folder: VISIT_PHOTO_COPY_FOLDER, salonId });

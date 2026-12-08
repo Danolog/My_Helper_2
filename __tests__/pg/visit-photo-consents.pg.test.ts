@@ -77,7 +77,7 @@ import { POST as photoLinkPost } from "@/app/api/visit-photos/link/route";
 import { consentContactHash } from "@/lib/consents/contact";
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
 import { logger } from "@/lib/logger";
-import { clientConsents, clients, galleryPhotos, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
+import { clientConsents, clients, galleryPhotos, notifications, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
   activePhotoConsentScopes,
@@ -89,6 +89,7 @@ import {
   withdrawPhotoConsent,
 } from "@/lib/visit-photos/consents";
 import { decidePhotoLink, openPhotoLink, readPhotoForLink, withdrawPhotoLink } from "@/lib/visit-photos/public-link";
+import { markVisitPhotoPublished } from "@/lib/visit-photos/publication";
 import { deleteVisitPhoto } from "@/lib/visit-photos/repository";
 import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
@@ -479,6 +480,15 @@ async function consentRows(photoId: string) {
     .orderBy(clientConsents.purpose);
 }
 
+/** Wpisy panelu salonu o wycofaniu zgody na zdjęcie dla karty (A6). */
+async function withdrawalNotices(clientId: string) {
+  const rows = await h!.db
+    .select({ type: notifications.type, message: notifications.message, status: notifications.status })
+    .from(notifications)
+    .where(and(eq(notifications.salonId, salonId), eq(notifications.clientId, clientId), eq(notifications.type, "system")));
+  return rows.filter((row) => row.message.startsWith("Zgoda na zdjęcie z wizyty"));
+}
+
 async function photoExists(photoId: string): Promise<boolean> {
   const rows = await h!.db.select({ id: visitPhotos.id }).from(visitPhotos).where(eq(visitPhotos.id, photoId));
   return rows.length === 1;
@@ -589,6 +599,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
       withdrawn: 3,
+      notice: { clientId: photo.clientId, wasPublished: false },
     });
     expect(storage.deleteFile).toHaveBeenCalledWith(copy);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
@@ -600,11 +611,48 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
       ["zdjecie_karta", "link_zdjecia"],
       ["zdjecie_social", "link_zdjecia"],
     ]);
-    // Idempotentne.
+    // Idempotentne: bez drugiego powiadomienia salonu.
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: false,
       withdrawn: 0,
+      notice: null,
     });
+    expect(await withdrawalNotices(photo.clientId)).toHaveLength(1);
+  });
+
+  it("A6: wycofanie zapisuje w tej samej transakcji wpis w panelu salonu z kartą klientki", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"]);
+    await withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null });
+    const [notice] = await withdrawalNotices(photo.clientId);
+    expect(notice).toMatchObject({ type: "system", status: "sent" });
+    expect(notice!.message).toContain("wycofana linkiem z e-maila");
+    expect(notice!.message).not.toContain("Usuń post");
+  });
+
+  it("A6: zdjęcie oznaczone jako opublikowane → wpis w panelu z zadaniem „usuń post”", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_social"]);
+    await markVisitPhotoPublished(salonId, photo.id, { caption: "Efekt", captionSource: "szablon" });
+    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER })).resolves.toMatchObject({
+      photoDeleted: true,
+      notice: { clientId: photo.clientId, wasPublished: true },
+    });
+    const [notice] = await withdrawalNotices(photo.clientId);
+    expect(notice!.message).toContain("wycofana w panelu salonu");
+    expect(notice!.message).toContain("Usuń post z Instagrama i Facebooka");
+  });
+
+  it("A6: błąd w transakcji wycofania → brak wpisu w panelu (wpis tylko razem z wycofaniem)", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
+    await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg` });
+    storage.deleteFile.mockRejectedValue(new Error("public down"));
+    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).rejects.toThrow();
+    expect(await withdrawalNotices(photo.clientId)).toEqual([]);
   });
 
   it("błąd zasobnika publicznego → nic nie znika (transakcja wycofana)", async () => {
@@ -626,6 +674,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
       withdrawn: 2,
+      notice: { clientId: photo.clientId, wasPublished: false },
     });
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);

@@ -112,12 +112,21 @@ export interface StorageConfig {
   maxSize?: number;
   /** Allowed MIME types (default: images and documents) */
   allowedTypes?: string[];
+  /**
+   * Jak długo pośrednicy (pamięć podręczna GCS, przeglądarki) mogą trzymać publiczny plik,
+   * w sekundach. Bez tego GCS daje plikom publicznym `max-age=3600`, więc usunięty plik
+   * byłby widoczny do godziny. Kopie zdjęć wizyt muszą znikać szybko (wycofanie zgody, A6).
+   */
+  cacheMaxAgeSeconds?: number;
 }
 
 /**
  * Default storage configuration
  */
-const DEFAULT_CONFIG: Required<StorageConfig> = {
+/** Najkrótszy czas pamięci podręcznej, jaki przyjmuje Vercel Blob (sekundy). */
+const VERCEL_BLOB_MIN_CACHE_SECONDS = 60;
+
+const DEFAULT_CONFIG: Required<Omit<StorageConfig, "cacheMaxAgeSeconds">> = {
   maxSize: 5 * 1024 * 1024, // 5MB
   allowedTypes: [
     // Images
@@ -249,9 +258,11 @@ export async function upload(
     const pathname = folder ? `${folder}/${sanitizedFilename}` : sanitizedFilename;
     const ext = sanitizedFilename.slice(sanitizedFilename.lastIndexOf(".")).toLowerCase();
     const contentType = CONTENT_TYPES[ext] ?? "application/octet-stream";
+    const maxAge = config?.cacheMaxAgeSeconds;
     await (await gcsBucket(bucket)).file(pathname).save(buffer, {
       resumable: false,
       contentType,
+      ...(maxAge !== undefined ? { metadata: { cacheControl: `public, max-age=${maxAge}` } } : {}),
     });
 
     return {
@@ -265,6 +276,10 @@ export async function upload(
     const pathname = folder ? `${folder}/${sanitizedFilename}` : sanitizedFilename;
     const blob = await put(pathname, buffer, {
       access: "public",
+      // Vercel Blob przyjmuje co najmniej 60 s.
+      ...(config?.cacheMaxAgeSeconds !== undefined
+        ? { cacheControlMaxAge: Math.max(VERCEL_BLOB_MIN_CACHE_SECONDS, config.cacheMaxAgeSeconds) }
+        : {}),
     });
 
     return {

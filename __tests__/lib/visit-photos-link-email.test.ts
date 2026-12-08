@@ -44,7 +44,11 @@ vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
 import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
 import { PhotoConsentError } from "@/lib/visit-photos/consents";
-import { sendPhotoConsentRequestEmail, sendPhotoWithdrawalLinkEmail } from "@/lib/visit-photos/link-email";
+import {
+  sendPhotoConsentRequestEmail,
+  sendPhotoWithdrawalLinkEmail,
+  sendPhotoWithdrawnEmail,
+} from "@/lib/visit-photos/link-email";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
 const PHOTO = "22222222-2222-4222-8222-222222222222";
@@ -150,5 +154,56 @@ describe("sendPhotoWithdrawalLinkEmail", () => {
     m.sendEmail.mockRejectedValue(new Error("boom"));
     await expect(sendPhotoWithdrawalLinkEmail(input)).resolves.toBe(false);
     expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(TOKEN);
+  });
+});
+
+describe("sendPhotoWithdrawnEmail (A6)", () => {
+  const INPUT = { salonId: SALON, clientId: "c1", salonName: "Salon <Ania>", wasPublished: false };
+
+  beforeEach(() => {
+    m.rows = [{ email: "  Ania@Example.PL " }];
+  });
+
+  it("potwierdzenie na adres z karty: nazwa salonu bezpieczna w HTML, bez linku i bez zadania posta", async () => {
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(true);
+    const msg = m.sendEmail.mock.calls[0]![0] as { to: string; html: string; salonId: string; clientId: string; subject: string };
+    expect(msg).toMatchObject({ to: "ania@example.pl", salonId: SALON, clientId: "c1" });
+    expect(msg.subject).toBe("Salon <Ania>: zgoda na zdjęcie wycofana");
+    expect(msg.html).toContain("Salon &lt;Ania&gt;");
+    expect(msg.html).not.toContain("Salon <Ania>");
+    expect(msg.html).toContain("Zdjęcie usunęliśmy z karty, z galerii salonu i z serwisu MyHelper.");
+    expect(msg.html).not.toContain("/zdjecie#");
+    expect(msg.html).not.toContain("Instagrama");
+  });
+
+  it("zdjęcie oznaczone jako opublikowane: wiadomość mówi o zadaniu usunięcia posta", async () => {
+    await sendPhotoWithdrawnEmail({ ...INPUT, wasPublished: true });
+    const msg = m.sendEmail.mock.calls[0]![0] as { html: string };
+    expect(msg.html).toContain("żeby usunął post z Instagrama i Facebooka");
+  });
+
+  it("bez nazwy salonu: temat i treść bez nazwy", async () => {
+    await sendPhotoWithdrawnEmail({ ...INPUT, salonName: null });
+    const msg = m.sendEmail.mock.calls[0]![0] as { html: string; subject: string };
+    expect(msg.subject).toBe("Zgoda na zdjęcie wycofana");
+    expect(msg.html).toContain("z wizyty w salonie.");
+  });
+
+  it("karta bez poprawnego adresu albo bez karty: false, bez wysyłki", async () => {
+    m.rows = [{ email: "nie-adres" }];
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(false);
+    m.rows = [];
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(false);
+    expect(m.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("wysyłka odrzucona albo wyjątek: false, nigdy wyjątek, log bez adresu", async () => {
+    m.sendEmail.mockResolvedValueOnce({ success: false, error: "provider" });
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(false);
+    m.sendEmail.mockRejectedValueOnce(new Error("boom"));
+    await expect(sendPhotoWithdrawnEmail(INPUT)).resolves.toBe(false);
+    expect(m.logger.warn).toHaveBeenCalledWith("[VisitPhotos] withdrawal confirmation e-mail not sent", { salonId: SALON, reason: "provider" });
+    expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] withdrawal confirmation e-mail failed", expect.objectContaining({ salonId: SALON }));
+    expect(JSON.stringify([m.logger.warn.mock.calls, m.logger.error.mock.calls])).not.toMatch(/example\.pl/i);
   });
 });

@@ -286,6 +286,16 @@ describe("upload", () => {
     });
   });
 
+  it("cacheMaxAgeSeconds: Vercel Blob dostaje co najmniej 60 s (minimum dostawcy)", async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = "token";
+    mockPut.mockResolvedValue({ url: "https://blob.vercel.io/a.jpg", pathname: "a.jpg" });
+    const buffer = Buffer.alloc(10);
+    await upload(buffer, "a.jpg", undefined, { cacheMaxAgeSeconds: 30 });
+    expect(mockPut).toHaveBeenLastCalledWith("a.jpg", buffer, { access: "public", cacheControlMaxAge: 60 });
+    await upload(buffer, "a.jpg", undefined, { cacheMaxAgeSeconds: 120 });
+    expect(mockPut).toHaveBeenLastCalledWith("a.jpg", buffer, { access: "public", cacheControlMaxAge: 120 });
+  });
+
   it("should upload to local filesystem when BLOB_READ_WRITE_TOKEN is not set", async () => {
     delete process.env.BLOB_READ_WRITE_TOKEN;
     mockExistsSync.mockReturnValue(true);
@@ -469,6 +479,16 @@ describe("upload / deleteFile — sterownik gcs (mock SDK)", () => {
     });
     expect(mockPut).not.toHaveBeenCalled();
     expect(mockWriteFile).not.toHaveBeenCalled();
+  });
+
+  it("cacheMaxAgeSeconds: plik publiczny z krótką pamięcią podręczną (bez tego GCS daje max-age=3600)", async () => {
+    const buffer = Buffer.alloc(10);
+    await upload(buffer, "copy.webp", "zdjecia-wizyt/s1", { cacheMaxAgeSeconds: 30 });
+    expect(mockGcsSave).toHaveBeenCalledWith(buffer, {
+      resumable: false,
+      contentType: "image/webp",
+      metadata: { cacheControl: "public, max-age=30" },
+    });
   });
 
   it("działa także przy NODE_ENV=production", async () => {

@@ -79,6 +79,7 @@ import {
   loadPublicationCaptionData,
   markVisitPhotoPublished,
   PublicationError,
+  VISIT_PHOTO_COPY_CACHE_SECONDS,
 } from "@/lib/visit-photos/publication";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
@@ -238,7 +239,9 @@ describe("addVisitPhotoToGallery", () => {
     expect(Buffer.compare(bytes as Buffer, BYTES)).toBe(0);
     expect(filename).toMatch(/^[0-9a-f-]{36}\.jpg$/);
     expect(folder).toBe(`zdjecia-wizyt/${SALON}`);
-    expect(config).toEqual({ maxSize: PRIVATE_MAX_BYTES });
+    // A6: krótka pamięć podręczna kopii publicznej — po wycofaniu zgody znika w mniej niż minutę.
+    expect(config).toEqual({ maxSize: PRIVATE_MAX_BYTES, cacheMaxAgeSeconds: VISIT_PHOTO_COPY_CACHE_SECONDS });
+    expect(VISIT_PHOTO_COPY_CACHE_SECONDS).toBeLessThan(60);
     const values = m.values[0] as Record<string, unknown>;
     expect(values).toMatchObject({ salonId: SALON, employeeId: EMP, serviceId: SVC, visitPhotoId: PHOTO });
     expect(values.afterPhotoUrl).toMatch(COPY_RE);

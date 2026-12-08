@@ -28,7 +28,9 @@ import { forSalon, type DbTx } from "@/lib/server/repository";
 import { resolvePhotoLinkToken, type PhotoLinkTarget } from "@/lib/server/system";
 import { readPrivate } from "@/lib/storage-private";
 import { decidePhotoConsentByToken, photoLinkMatchesCardInTx, withdrawPhotoConsent } from "./consents";
+import { sendPhotoWithdrawnEmail } from "./link-email";
 import { auditVisitPhoto, findVisitPhoto } from "./repository";
+import { pushPhotoWithdrawalToOwner } from "./withdrawal-notice";
 
 /** Stan linku do pokazania na stronie (bez danych klientki; nazwa salonu tylko przy ważnym linku). */
 export type PhotoLinkView =
@@ -176,13 +178,23 @@ export type PhotoLinkWithdrawal = { status: "invalid" } | { status: "withdrawn";
  * Wycofanie zgody trwałym linkiem (W1, art. 7 ust. 3): jeden krok, usuwa całe zdjęcie
  * (`withdrawPhotoConsent`, źródło `link_zdjecia`). Idempotentne: już wycofana → `withdrawn`.
  * Link decyzji nie wycofuje (`invalid`). Działa także przy wyłączonej fladze.
+ * Po pierwszym wycofaniu (A6): wpis w panelu salonu powstał w transakcji wycofania; tu dochodzą
+ * potwierdzenie e-mailem do klientki i push do właściciela — oba bez gwarancji, nie zmieniają
+ * wyniku. Powtórne wycofanie nikogo nie powiadamia.
  */
 export async function withdrawPhotoLink(token: unknown): Promise<PhotoLinkWithdrawal> {
   const link = await resolveLink(token);
   if (!link || link.kind !== "withdrawal") return { status: "invalid" };
-  await withdrawPhotoConsent(link.salonId, link.photoId, { source: "link_zdjecia", withdrawnBy: null });
+  const { notice } = await withdrawPhotoConsent(link.salonId, link.photoId, { source: "link_zdjecia", withdrawnBy: null });
   const salonName = await forSalon(link.salonId)
     .raw((tx) => salonNameInTx(tx, link.salonId))
     .catch(() => null);
+  if (notice) {
+    const { clientId, wasPublished } = notice;
+    await Promise.all([
+      clientId ? sendPhotoWithdrawnEmail({ salonId: link.salonId, clientId, salonName, wasPublished }) : null,
+      pushPhotoWithdrawalToOwner({ salonId: link.salonId, photoId: link.photoId, wasPublished }),
+    ]);
+  }
   return { status: "withdrawn", salonName };
 }

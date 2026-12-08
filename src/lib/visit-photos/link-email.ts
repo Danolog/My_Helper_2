@@ -16,6 +16,8 @@
  *   czas daje wpis logu.
  * - `sendPhotoWithdrawalLinkEmail`: trwały link wycofania po decyzji (W1), wysyłka bez gwarancji
  *   (link widzi też klientka na stronie po decyzji).
+ * - `sendPhotoWithdrawnEmail`: potwierdzenie wycofania zgody (A6), informacyjne, bez linku;
+ *   wysyłka bez gwarancji (potwierdzenie widać też od razu na stronie).
  *
  * Surowy token istnieje tylko w treści wiadomości; log i ślad: id salonu i zdjęcia.
  */
@@ -150,6 +152,56 @@ export async function sendPhotoWithdrawalLinkEmail(input: {
     return result.success;
   } catch (error) {
     logger.error("[VisitPhotos] withdrawal link e-mail failed", { salonId, ...toErrorIdentity(error) });
+    return false;
+  }
+}
+
+/**
+ * Potwierdzenie wycofania zgody na zdjęcie e-mailem na adres z karty (A6). Informacja, bez linku
+ * i bez tokenu. Gdy salon oznaczył zdjęcie jako opublikowane, wiadomość mówi, że salon dostał
+ * zadanie usunięcia posta. Nigdy nie rzuca: brak karty, adresu albo błąd wysyłki zostaje w logu
+ * (bez adresu).
+ */
+export async function sendPhotoWithdrawnEmail(input: {
+  salonId: string;
+  clientId: string;
+  salonName: string | null;
+  wasPublished: boolean;
+}): Promise<boolean> {
+  const { salonId, clientId, salonName, wasPublished } = input;
+  try {
+    const [card] = await forSalon(salonId).raw((tx) =>
+      tx
+        .select({ email: clients.email })
+        .from(clients)
+        .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+        .limit(1)
+    );
+    const email = normalizeConsentContact("email", card?.email);
+    if (!email) return false;
+    const name = salonName?.trim() || null;
+    const where = name ? `w ${escapeHtml(name)}` : "w salonie";
+    const published = wasPublished
+      ? "<p>Salon oznaczył to zdjęcie jako opublikowane w mediach społecznościowych. Przekazaliśmy salonowi, żeby usunął post z Instagrama i Facebooka.</p>"
+      : "";
+    const result = await sendEmail({
+      to: email,
+      salonId,
+      clientId,
+      subject: name ? `${name}: zgoda na zdjęcie wycofana` : "Zgoda na zdjęcie wycofana",
+      html: renderEmailLayout(
+        "Zgoda wycofana",
+        `<p>Wycofaliśmy Twoją zgodę na zdjęcie z wizyty ${where}. Zdjęcie usunęliśmy z karty, z galerii salonu i z serwisu MyHelper.</p>` +
+          published +
+          "<p>Nic więcej nie musisz robić.</p>"
+      ),
+    });
+    if (!result.success) {
+      logger.warn("[VisitPhotos] withdrawal confirmation e-mail not sent", { salonId, reason: result.error ?? "unknown" });
+    }
+    return result.success;
+  } catch (error) {
+    logger.error("[VisitPhotos] withdrawal confirmation e-mail failed", { salonId, ...toErrorIdentity(error) });
     return false;
   }
 }
