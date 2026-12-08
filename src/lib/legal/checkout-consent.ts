@@ -50,7 +50,10 @@ export function checkoutTermsConsent(
   return { href: terms.href, version: terms.version };
 }
 
-/** Dalsza część zdania zgody po odnośniku „regulamin” (cena, odnowienie, skutki braku płatności). */
+/**
+ * Dalsza część zdania zgody po odnośniku „regulamin”: „Akceptuję regulamin w wersji
+ * {v}, w tym cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności (…)”.
+ */
 export function checkoutTermsConsentRest(version: string): string {
-  return ` w wersji ${version}: cena planu, automatyczne odnowienie co miesiąc i skutki braku płatności (${PAST_DUE_GRACE_DAYS} dni, potem tryb tylko do odczytu).`;
+  return ` w wersji ${version}, w tym cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności (${PAST_DUE_GRACE_DAYS} dni, potem tryb tylko do odczytu).`;
 }

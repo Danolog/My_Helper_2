@@ -7,6 +7,7 @@ import { mutationFetch } from "@/lib/api-client";
 import { cancelSuccessDescription } from "../_types";
 import type {
   AccessData,
+  ChangePlanHandler,
   SubscriptionData,
   PlanData,
   ScheduledPlanData,
@@ -36,7 +37,8 @@ interface UseSubscriptionDataReturn {
   cancelDowngradeLoading: boolean;
   fetchSubscription: (signal?: AbortSignal | null) => Promise<void>;
   handleCancel: () => Promise<void>;
-  handleChangePlan: (targetSlug: string, acceptedTermsVersion: string) => Promise<void>;
+  /** Zwraca kod odmowy trasy zakupu albo null (`ChangePlanHandler`). */
+  handleChangePlan: ChangePlanHandler;
   handleDowngrade: (targetSlug: string) => Promise<void>;
   handleCancelDowngrade: () => Promise<void>;
   setLoading: (loading: boolean) => void;
@@ -173,7 +175,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
    * `acceptedTermsVersion`: wersja regulaminu z zaznaczonego pola zgody.
    */
   const handleChangePlan = useCallback(
-    async (targetSlug: string, acceptedTermsVersion: string) => {
+    async (targetSlug: string, acceptedTermsVersion: string): Promise<string | null> => {
       setChangePlanLoading(true);
       try {
         const res = await mutationFetch("/api/subscriptions/checkout", {
@@ -190,7 +192,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
           if (res.status === 409) {
             await fetchSubscription();
           }
-          return;
+          return typeof data.code === "string" ? data.code : null;
         }
 
         // Navigate to checkout URL or refresh if dev fallback
@@ -208,6 +210,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       } finally {
         setChangePlanLoading(false);
       }
+      return null;
     },
     [fetchSubscription],
   );

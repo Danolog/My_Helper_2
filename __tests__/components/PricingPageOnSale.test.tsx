@@ -121,7 +121,7 @@ const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.c
 const AI_NOTE = "plan-extras-disabled-note";
 const TERMS_VERSION = LEGAL_DOCUMENTS.terms.version!;
 const CONSENT_LABEL = /Akceptuję regulamin w wersji/;
-const CONSENT_TEXT = `Akceptuję regulamin w wersji ${TERMS_VERSION}: cena planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`;
+const CONSENT_TEXT = `Akceptuję regulamin w wersji ${TERMS_VERSION}, w tym cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`;
 
 function stubPlans(plans: unknown[]) {
   vi.stubGlobal(

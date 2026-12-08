@@ -90,7 +90,7 @@ const pro: PlanFixture = {
 
 function renderActions(
   plan: PlanFixture,
-  status: "active" | "trialing" | "canceled",
+  status: "active" | "trialing" | "canceled" | "past_due",
   purchaseBlockedUntil: string | null = null,
   aiTier: AITier = "none",
 ) {
@@ -208,16 +208,35 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       purchase.open = true;
     });
 
-    it("plan Basic: przycisk zamiast adresu", () => {
-      renderActions(basic, "active");
+    it("plan Basic w okresie próbnym: przycisk zamiast adresu", () => {
+      renderActions(basic, "trialing");
 
       expect(upgradeButton()).not.toBeNull();
       expect(contactNote()).toBeNull();
     });
 
-    it("plan Basic, status active: jest przycisk „Zmień na Pro”, po kliknięciu okno ma przycisk „Potwierdź upgrade do Pro”", async () => {
-      const user = userEvent.setup();
+    // Zmianę planu opłaconej subskrypcji trasa zakupu odrzuca (409
+    // PLAN_CHANGE_UNSUPPORTED): zamiast okna, które skończyłoby się błędem,
+    // adres do zgłoszenia zmiany (zmiana ręczna).
+    it("opłacony Basic (active): brak przycisku „Zmień na Pro”, jest adres do zgłoszenia zmiany planu", () => {
       renderActions(basic, "active");
+
+      expect(upgradeButton()).toBeNull();
+      expect(contactNote()).toHaveTextContent(PLAN_CHANGE_CONTACT_TEXT);
+      expect(contactNote()).toHaveTextContent(SUPPORT_CONTACT);
+      expect(cancelButton()).not.toBeNull();
+    });
+
+    it.each(["canceled", "past_due"] as const)("plan Basic, status %s: ani przycisku „Zmień na Pro”, ani adresu", (status) => {
+      renderActions(basic, status);
+
+      expect(upgradeButton()).toBeNull();
+      expect(contactNote()).toBeNull();
+    });
+
+    it("plan Basic, status trialing: jest przycisk „Zmień na Pro”, po kliknięciu okno ma przycisk „Potwierdź upgrade do Pro”", async () => {
+      const user = userEvent.setup();
+      renderActions(basic, "trialing");
 
       const button = upgradeButton();
       expect(button).not.toBeNull();
@@ -230,14 +249,14 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
 
     it("okno: przycisk potwierdzenia nieaktywny bez zgody na regulamin; po zaznaczeniu woła onChangePlan z Pro i wersją regulaminu", async () => {
       const user = userEvent.setup();
-      const onChangePlan = renderActions(basic, "active");
+      const onChangePlan = renderActions(basic, "trialing");
 
       await user.click(upgradeButton() as HTMLElement);
       const confirm = await screen.findByRole("button", { name: "Potwierdź upgrade do Pro" });
       expect(confirm).toBeDisabled();
       const field = screen.getByTestId("checkout-terms-consent");
       expect(field).toHaveTextContent(
-        `Akceptuję regulamin w wersji ${LEGAL_DOCUMENTS.terms.version}: cena planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`
+        `Akceptuję regulamin w wersji ${LEGAL_DOCUMENTS.terms.version}, w tym cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`
       );
       expect(screen.getByRole("link", { name: "regulamin" })).toHaveAttribute("href", LEGAL_DOCUMENTS.terms.href);
 
@@ -251,7 +270,7 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
 
     it("okno zamknięte i otwarte ponownie: zgoda nie zostaje zaznaczona", async () => {
       const user = userEvent.setup();
-      renderActions(basic, "active");
+      renderActions(basic, "trialing");
 
       await user.click(upgradeButton() as HTMLElement);
       await user.click(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
@@ -262,13 +281,28 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeDisabled();
     });
 
+    it("409 TERMS_VERSION_MISMATCH po potwierdzeniu: zgoda wyczyszczona, przycisk potwierdzenia znów nieaktywny", async () => {
+      const user = userEvent.setup();
+      const onChangePlan = renderActions(basic, "trialing");
+      onChangePlan.mockResolvedValue("TERMS_VERSION_MISMATCH");
+
+      await user.click(upgradeButton() as HTMLElement);
+      await user.click(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
+      await user.click(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" }));
+      expect(onChangePlan).toHaveBeenCalledTimes(1);
+
+      await user.click(upgradeButton() as HTMLElement);
+      expect(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeDisabled();
+    });
+
     it.each([
       ["cheap", "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic."],
       ["full", "Przejdź na plan Pro. Funkcje AI masz w cenie planu."],
       ["none", "Przejdź na plan Pro."],
     ] as const)("aiTier=%s: opis w oknie zmiany planu według poziomu AI", async (aiTier, expected) => {
       const user = userEvent.setup();
-      renderActions(basic, "active", null, aiTier);
+      renderActions(basic, "trialing", null, aiTier);
 
       await user.click(upgradeButton() as HTMLElement);
 

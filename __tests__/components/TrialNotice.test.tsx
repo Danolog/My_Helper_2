@@ -13,7 +13,7 @@
  *
  * Przy statusie "active" komponent nic nie renderuje.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   PURCHASE_CLOSED_CONTACT_TEXT,
@@ -189,6 +189,31 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(onChangePlan).toHaveBeenCalledTimes(1);
     expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
     expect(screen.queryByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeNull();
+  });
+
+  it("409 TERMS_VERSION_MISMATCH po kliknięciu: zgoda wyczyszczona, przycisk zakupu znów nieaktywny", async () => {
+    const onChangePlan = renderNotice(trialSubscription(), planWithSlug("basic"));
+    onChangePlan.mockResolvedValue("TERMS_VERSION_MISMATCH");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    expect(screen.getByRole("checkbox", { name: CONSENT_LABEL })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
+
+    expect(onChangePlan).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: CONSENT_LABEL })).not.toBeChecked());
+    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeDisabled();
+  });
+
+  it("inna odmowa niż wersja regulaminu: zaznaczenie zgody zostaje", async () => {
+    const onChangePlan = renderNotice(trialSubscription(), planWithSlug("basic"));
+    onChangePlan.mockResolvedValue("BILLING_DATA_MISSING");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
+
+    await waitFor(() => expect(onChangePlan).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(screen.getByRole("checkbox", { name: CONSENT_LABEL })).toBeChecked();
   });
 
   it('okres próbny na planie "basic": klik „Wykup subskrypcję” woła onChangePlan raz z "basic"', () => {

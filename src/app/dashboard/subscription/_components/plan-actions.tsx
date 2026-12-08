@@ -34,7 +34,7 @@ import { Button } from "@/components/ui/button";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
-import { checkoutTermsConsent } from "@/lib/legal/checkout-consent";
+import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
@@ -51,6 +51,7 @@ import type {
   SubscriptionData,
   PlanData,
   AllPlansMap,
+  ChangePlanHandler,
 } from "../_types";
 
 /**
@@ -98,7 +99,7 @@ interface PlanActionsProps {
   downgradeLoading: boolean;
   cancelLoading: boolean;
   /** Zakup planu: slug i wersja regulaminu z zaznaczonego pola zgody. */
-  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
+  onChangePlan: ChangePlanHandler;
   onDowngrade: (slug: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onRefresh: () => void;
@@ -123,7 +124,10 @@ export function PlanActions({
   // „W sprzedaży” to nie to samo co „można kupić”: przy zamkniętym zakupie
   // przycisk prowadziłby do trasy, która odmówi, więc zamiast niego jest adres.
   const offerPro = isActiveOrTrialing && plan.slug === "basic" && isPlanOnSale("pro");
-  const canBuyPro = offerPro && isPlanPurchaseOpen();
+  // Przycisk zakupu tylko w okresie próbnym: zmianę planu opłaconej
+  // subskrypcji trasa zakupu odrzuca (409 PLAN_CHANGE_UNSUPPORTED), więc
+  // opłacony Basic dostaje adres do zgłoszenia zmiany (zmiana ręczna).
+  const canBuyPro = offerPro && subscription.status === "trialing" && isPlanPurchaseOpen();
   // Obniżenie planu obsługuje trasa tylko dla opłaconej subskrypcji (`active`,
   // na koniec okresu rozliczeniowego). Pro w okresie próbnym dostałby 404,
   // więc zamiast przycisku jest adres, jak przy przejściu na Pro.
@@ -145,7 +149,7 @@ export function PlanActions({
         />
       )}
 
-      {/* Pro w sprzedaży, zakup zamknięty: zmiana planu przez kontakt e-mail */}
+      {/* Pro w sprzedaży, zakup zamknięty albo opłacona subskrypcja: zmiana planu przez kontakt e-mail */}
       {offerPro && !canBuyPro && (
         <p className="self-center text-sm text-muted-foreground" data-testid="plan-change-contact">
           {PLAN_CHANGE_CONTACT_TEXT}
@@ -214,7 +218,7 @@ interface UpgradeDialogProps {
   allPlans: AllPlansMap;
   aiTier: AITier;
   changePlanLoading: boolean;
-  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
+  onChangePlan: ChangePlanHandler;
 }
 
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
@@ -237,6 +241,11 @@ function UpgradeDialog({
   // Zamknięcie okna czyści zaznaczenie (każdy zakup to osobna zgoda).
   const [termsAccepted, setTermsAccepted] = useState(false);
   const canConfirm = TERMS_CONSENT !== null && termsAccepted && !changePlanLoading;
+  async function confirmUpgrade(version: string) {
+    const refusalCode = await onChangePlan("pro", version);
+    // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
+    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
+  }
   return (
     <AlertDialog onOpenChange={(open) => !open && setTermsAccepted(false)}>
       <AlertDialogTrigger asChild>
@@ -345,7 +354,7 @@ function UpgradeDialog({
           <AlertDialogCancel>Anuluj</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
-              if (TERMS_CONSENT && termsAccepted) void onChangePlan("pro", TERMS_CONSENT.version);
+              if (TERMS_CONSENT && termsAccepted) void confirmUpgrade(TERMS_CONSENT.version);
             }}
             disabled={!canConfirm}
           >
