@@ -233,6 +233,22 @@ function consentTx(c: Conn, row: ConsentRow) {
   );
 }
 
+/**
+ * Ten sam INSERT rolą aplikacji w kontekście salonu wiersza. Od 0042 reguły zapisu wyzwalacza
+ * (MHC01) obowiązują rolę aplikacji; właściciel tabeli wstawia wiersz w stanie ze źródła
+ * (odtwarzanie kopii, restore-owner-guards.pg).
+ */
+async function consentTxAsApp(c: Conn, row: ConsentRow) {
+  await c.unsafe("SAVEPOINT app_role");
+  try {
+    await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
+    await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [row.salon_id]);
+    return await consentTx(c, row);
+  } finally {
+    await c.unsafe("ROLLBACK TO SAVEPOINT app_role");
+  }
+}
+
 const confirmPhoto = `adult_confirmed_by = 'u1', adult_confirmed_at = now(), health_confirmed_by = 'u1', health_confirmed_at = now()`;
 const copyOf = (salonId: string) => `https://storage.googleapis.com/test-bucket/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
 
@@ -278,10 +294,10 @@ suite("client_consents (0038): wyzwalacz dowodu dla zdjęć", () => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
       const base = { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_social" };
-      expect((await consentTx(c, { ...base, visit_photo_id: randomUUID() }))?.code).toBe("MHC01");
-      expect((await consentTx(c, { ...base, visit_photo_id: s.photoId, photo_hash: OTHER_HASH }))?.code).toBe("MHC01");
-      expect((await consentTx(c, { ...base, client_id: s.otherClientId, visit_photo_id: s.photoId }))?.code).toBe("MHC01");
-      expect((await consentTx(c, { ...base, salon_id: s.salonB, visit_photo_id: s.photoId }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { ...base, visit_photo_id: randomUUID() }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { ...base, visit_photo_id: s.photoId, photo_hash: OTHER_HASH }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { ...base, client_id: s.otherClientId, visit_photo_id: s.photoId }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { ...base, salon_id: s.salonB, visit_photo_id: s.photoId }))?.code).toBe("MHC01");
       expect(await consentTx(c, { ...base, visit_photo_id: s.photoId })).toBeNull();
     });
   });
@@ -943,7 +959,7 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
       const s = await seedTx(c);
       // Czas oświadczenia przy zdjęciu różny od now() tej transakcji (wariant „inny czas”).
       await c.unsafe(`UPDATE visit_photos SET consent_link_attested_at = now() - interval '1 minute' WHERE id = $1::uuid`, [s.photoId]);
-      const err = await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence });
+      const err = await consentTxAsApp(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence });
       expect(err?.code).toBe("MHC01");
       expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence: good })).toBeNull();
     });
@@ -953,10 +969,10 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
       await c.unsafe(`UPDATE visit_photos SET client_email_hash = NULL WHERE id = $1::uuid`, [s.photoId]);
-      expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
       const other = await photoTx(c, s.salonA, s.clientId);
       await c.unsafe(`UPDATE visit_photos SET consent_link_issued_by = NULL, consent_link_attested_at = NULL, consent_link_statement_version = NULL WHERE id = $1::uuid`, [other]);
-      expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: other }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: other }))?.code).toBe("MHC01");
     });
   });
 
@@ -964,7 +980,7 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
       await c.unsafe(`UPDATE visit_photos SET consent_link_statement_version = NULL WHERE id = $1::uuid`, [s.photoId]);
-      expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
+      expect((await consentTxAsApp(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
       const other = await photoTx(c, s.salonA, s.clientId);
       expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: other })).toBeNull();
       const rows = (await c.unsafe(`SELECT link_statement_version AS v FROM client_consents WHERE visit_photo_id = $1::uuid`, [other])) as Array<{ v: string }>;
@@ -985,7 +1001,7 @@ suite("0040: dowód odbiorcy i wydającego w bazie", () => {
       expect(withEmail?.constraint_name).toBe("client_consents_channel_by_purpose");
       const withIssuer = await consentTx(c, { ...refusal, evidence: { channel: null, contact_hash: null, link_issued_by: "u1", link_attested_at: "now" } });
       expect(withIssuer?.constraint_name).toBe("client_consents_link_issuer_scope");
-      const sms = await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence: { ...good, channel: "sms" } });
+      const sms = await consentTxAsApp(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence: { ...good, channel: "sms" } });
       // Wyzwalacz (BEFORE) odrzuca decyzję z linku z kanałem innym niż e-mail, zanim zadziałają CHECK-i.
       expect(sms?.code).toBe("MHC01");
       const half = await failure(c, `UPDATE visit_photos SET consent_link_attested_at = NULL WHERE id = $1::uuid`, [s.photoId]);

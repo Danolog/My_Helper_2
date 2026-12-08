@@ -344,10 +344,10 @@ suite("bony 1b-i — gwarancje bazy i funkcje serwera (migracja 0031)", () => {
       await sqlState(db.update(vouchers).set({ paymentMarkedAt: sql`now()`, paymentMarkedBy: OWNER_A, validUntil: sql`now() + interval '12 months'` }).where(eq(vouchers.id, pending)))
     ).toBe("MHV02");
     expect(await sqlState(db.update(vouchers).set({ status: "active" }).where(eq(vouchers.id, pending)))).toBe("MHV04");
-    // Nowy bon tylko jako oczekujący.
+    // Nowy bon tylko jako oczekujący (rola aplikacji; właściciel tabeli przy odtwarzaniu kopii: 0042).
     expect(
       await sqlState(
-        db.insert(vouchers).values(voucher(ids.salonA, { status: "active", paymentMarkedAt: new Date(), paymentMarkedBy: OWNER_A, validUntil: new Date("2040-01-01") }))
+        forSalon(ids.salonA).raw((tx) => tx.insert(vouchers).values(voucher(ids.salonA, { status: "active", paymentMarkedAt: new Date(), paymentMarkedBy: OWNER_A, validUntil: new Date("2040-01-01") })))
       )
     ).toBe("MHV01");
   });

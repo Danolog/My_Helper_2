@@ -28,6 +28,12 @@
  * restore_exit=0. Kopia działa rolą administratora bazy CI; przypadek z właścicielem tabel bez
  * uprawnień administratora sprawdza reguła wyzwalacza w visit-photo-audit.pg.test.ts.
  *
+ * Bony i zgody (0042): przed pierwszą kopią test dopisuje do pos_dev własny salon z bonem opłaconym
+ * (zdarzenia wydania i oznaczenia wpłaty) i zgodą potwierdzoną linkiem, a potem wycofaną — zwykłą
+ * drogą (INSERT, potem UPDATE). Rolą spoza właściciela tabel ich odtworzenie dałoby MHV01, MHV06
+ * i MHC01. Po kopii w celu ten sam stan bonu, zdarzeń (z czasem źródła) i zgody; salon usuwa
+ * `afterAll` (kaskada).
+ *
  * Bazy (`it_cutover_<los>_*`) i rolę (`it_cutover_<los>_nopriv`) tworzy i usuwa
  * sam test przez pulę zweryfikowaną w `pg-harness.ts`. pos_dev jest tylko
  * czytana, poza tym jednym wierszem śladu (nieusuwalny przez 365 dni, zostaje
@@ -50,6 +56,7 @@ import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { countAuditRows, insertOldAuditRow, readAuditRow } from "./cutover-audit-row";
+import { deleteRestoreRows, insertRestoreRows, readRestoreRows, type RestoreRows } from "./cutover-restore-rows";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
 import { checkSeedClientOptions, checkSeedTarget } from "../../scripts/seed-host-guard";
 
@@ -255,6 +262,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
   let s: Sql;
   let x: Sql;
   let audit: { id: string; us: string };
+  let restoreRows: RestoreRows | undefined;
 
   beforeAll(async () => {
     const harness = await createIntegrationDb();
@@ -278,6 +286,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     x = await ownClient(DB_X);
     for (const c of [t, s, x]) expect(await nonemptyTables(c), "baza po migracjach pusta").toEqual([]);
     audit = await insertOldAuditRow(h.observer, `${TAG}-audit`);
+    restoreRows = await insertRestoreRows(h.observer, TAG);
     await h.observer.unsafe(
       `CREATE ROLE ${NOPRIV} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '${NOPRIV_PASS}'`,
     );
@@ -286,6 +295,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
   afterAll(async () => {
     await Promise.allSettled([t?.end({ timeout: 5 }), s?.end({ timeout: 5 }), x?.end({ timeout: 5 })]);
     if (h) {
+      if (restoreRows) await deleteRestoreRows(h.observer, restoreRows);
       for (const db of OWN_DBS) {
         if (db.startsWith("it_cutover_")) await h.observer.unsafe(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
       }
@@ -296,7 +306,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     if (toolDir) rmSync(toolDir, { recursive: true, force: true });
   }, 60_000);
 
-  it("(c) pos_dev → pusta baza po migracjach: kod 0; compare.sh równe poza trzema wykluczonymi (w celu 0); ślad zdjęć z czasem źródła", async () => {
+  it("(c) pos_dev → pusta baza po migracjach: kod 0; compare.sh równe poza trzema wykluczonymi (w celu 0); ślad zdjęć, bon opłacony i zgoda po zmianie ze stanem źródła", async () => {
     const r = runScript(COPY, [], copyEnv("pos_dev", DB_T));
     expect(r.status, r.lines.join(" ")).toBe(0);
     expect(r.lines.slice(0, 5)).toEqual([
@@ -327,6 +337,13 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     // Ślad zdjęć z czasem sprzed kopii przeniesiony z czasem źródła.
     expect(await readAuditRow(t, audit.id)).toEqual({ n: 1, us: audit.us });
     expect(await countAuditRows(t)).toBe(await countAuditRows(h.observer));
+
+    // Bon opłacony ze zdarzeniami i zgoda potwierdzona, potem wycofana: ten sam stan i czasy co w źródle.
+    const source = await readRestoreRows(h.observer, restoreRows!);
+    expect(source.vouchers).toMatchObject([{ status: "active", balance_gr: 20000 }]);
+    expect(source.events.map((e) => e.kind)).toEqual(["issued", "payment_marked"]);
+    expect(source.consents).toMatchObject([{ confirmed_via: "link", withdrawn_source: "link", has_contact: true }]);
+    expect(await readRestoreRows(t, restoreRows!)).toEqual(source);
   });
 
   it("(c) wykluczenie: po jednym wierszu w auth_rate_limit, session, verification → różnią się dokładnie trzy liczby", async () => {
