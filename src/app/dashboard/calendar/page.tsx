@@ -11,6 +11,7 @@ import { CalendarGrid } from "./_components/calendar-grid";
 import { CalendarToolbar } from "./_components/calendar-toolbar";
 import { useCalendarData } from "./_hooks/use-calendar-data";
 import { useCalendarNavigation } from "./_hooks/use-calendar-navigation";
+import { useSessionEnd } from "./_hooks/use-session-end";
 
 export default function CalendarPage() {
   // Okienko wizyty („Nie przyszedł”) odświeża wizyty przez ref: nawigacja
@@ -18,6 +19,9 @@ export default function CalendarPage() {
   const appointmentsChangedRef = useRef<(() => void) | null>(null);
   const isBelowMd = useIsBelowMd();
   const nav = useCalendarNavigation({ appointmentsChangedRef, forceDayView: isBelowMd });
+  // Koniec sesji (wylogowanie, wygaśnięcie po 15 min): okienka z danymi wizyty
+  // zamknięte i wyczyszczone, żeby na wspólnym komputerze nic nie zostało.
+  useSessionEnd(nav.closeAppointmentUi);
   // Panel tylko do odczytu (D2): przyciski zapisu w pasku nieaktywne.
   const { readOnly, accessState } = useSubscription();
 

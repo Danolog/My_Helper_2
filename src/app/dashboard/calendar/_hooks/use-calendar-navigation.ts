@@ -323,6 +323,29 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     }
   }, [handleCompleteAppointment, role, appointmentsChangedRef]);
 
+  /**
+   * Zamknięcie wszystkich okienek z danymi wizyty i wyczyszczenie ich stanu
+   * (imię, telefon, alergie gościa). Wołane przy końcu sesji (wylogowanie,
+   * wygaśnięcie): na wspólnym komputerze recepcji nic nie zostaje na ekranie
+   * ani nie wraca po ponownym zalogowaniu innej osoby.
+   */
+  const closeAppointmentUi = useCallback(() => {
+    toast.dismiss(APPOINTMENT_TOAST_ID);
+    setRescheduleDialogOpen(false);
+    setPendingReschedule(null);
+    setIsRescheduling(false);
+    setDraggedEvent(null);
+    setNewAppointmentDialogOpen(false);
+    setNewAppointmentDefaults(null);
+    setScheduleNextData(null);
+    setBlockTimeDialogOpen(false);
+    setCancelDialogOpen(false);
+    setCancelAppointmentId(null);
+    setCompleteDialogOpen(false);
+    setCompleteAppointment(null);
+    setCompleteMaterials([]);
+  }, []);
+
   // Cancel reschedule
   const handleCancelReschedule = () => {
     setRescheduleDialogOpen(false);
@@ -430,6 +453,9 @@ export function useCalendarNavigation(options: CalendarNavigationOptions = {}) {
     handleEventCancel,
     handleEventComplete,
     handleEventClick,
+
+    // Koniec sesji
+    closeAppointmentUi,
 
     // Navigation actions
     goToPrevious,

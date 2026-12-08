@@ -1572,4 +1572,29 @@ export const weMissYouNotificationSchema = z.object({
 // ==========================================
 
 // Definicja w `@/lib/uuid` (bez zależności serwerowych, do kodu klienckiego).
-export { isValidUuid } from "@/lib/uuid";
+export { isValidUuid } from "@/lib/uuid";/** Body żądania, którego nie da się odczytać jako JSON (pusty, ucięty, nie-JSON). */
+export const INVALID_JSON_BODY: ValidationErrorBody = {
+  success: false,
+  error: "Validation failed",
+  details: { _root: "Niepoprawny format danych" },
+};
+
+/**
+ * Odczyt body jako JSON i walidacja schematem (jak parseBody). Niepoprawny JSON
+ * daje błąd walidacji (400), a nie wyjątek z request.json(), który trasa
+ * zamieniłaby w 500. Zły typ (np. tablica, liczba w miejscu napisu) odrzuca schemat.
+ */
+export async function parseJsonBody<T extends z.ZodType>(
+  request: Request,
+  schema: T
+): Promise<{ ok: true; data: z.output<T> } | { ok: false; error: ValidationErrorBody }> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return { ok: false, error: INVALID_JSON_BODY };
+  }
+  return parseBody(schema, body);
+}
+
+
