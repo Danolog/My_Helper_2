@@ -522,12 +522,15 @@ Do zrobienia przed włączeniem:
 - [x] **Z2 (Ryan, rec. #785): ślad na 365 dni bez możliwości skrócenia.**
       Wybrana alternatywa z tabelą (migracja 0041): `visit_photo_audit_events`
       w bazie, wpis w tej samej transakcji co operacja (błąd zapisu śladu =
-      błąd operacji). Rola aplikacji ma tylko SELECT i INSERT; wyzwalacz
-      odrzuca każdy UPDATE i DELETE wpisu młodszego niż 365 dni dla każdej
-      roli, także właściciela tabel. Salon nie ma żadnej drogi skrócenia:
-      tabela zostaje przy usunięciu salonu i przy czyszczeniu danych testowych.
-      Starsze wpisy usuwa codzienny cron `/api/cron/cleanup-expired-auth`
-      (`deletedVisitPhotoAudit` w odpowiedzi). Zostaje: pierwszy wpis
+      błąd operacji); wyjątek: wpis `consent_link_issued` powstaje po
+      wysłaniu e-maila, we własnej transakcji. Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (poziom administratora bazy, poza aplikacją) może wstawić wpis z czasem źródła przy odtwarzaniu kopii, a także wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Takie działanie to decyzja Ethana albo Darka i nie jest dostępne z aplikacji. Rola aplikacji ma tylko
+      SELECT i INSERT. Salon nie ma żadnej drogi skrócenia: tabela zostaje
+      przy usunięciu salonu i przy czyszczeniu danych testowych. Starsze wpisy
+      usuwa codzienny cron `/api/cron/cleanup-expired-auth`
+      (`deletedVisitPhotoAudit` w odpowiedzi). Cron przed usuwaniem sprawdza,
+      że wyzwalacz `visit_photo_audit_events_guard` istnieje i jest włączony;
+      jeśli nie, retencja śladu nic nie usuwa, cron zwraca 500 dla tej części
+      i loguje kod `VISIT_PHOTO_AUDIT_GUARD_OFF`. Zostaje: pierwszy wpis
       `created` po włączeniu flagi odczytać z tabeli i zapisać tutaj.
       Wcześniejszy opis (zasobnik logów z blokadą retencji):
       Do zasobnika z retencją 365 dni trafia też `visit_photo.created` (niesie

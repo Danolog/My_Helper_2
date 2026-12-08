@@ -929,9 +929,14 @@ export const VISIT_PHOTO_AUDIT_RETENTION_DAYS = 365;
  * i czas transakcji. Bez danych klientki (imienia, karty, wizyty, adresu).
  *
  * Bez kluczy obcych (jak `sms_provider_deletions`): ślad przeżywa usunięcie zdjęcia, karty
- * i salonu. Tylko do dopisywania: rola aplikacji SELECT i INSERT; wyzwalacz
- * `visit_photo_audit_events_guard` odrzuca UPDATE i DELETE wiersza młodszego niż 365 dni
- * dla każdej roli. Starsze usuwa cron retencji (`system/visit-photos-retention.ts`).
+ * i salonu. Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie
+ * skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony
+ * dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (poziom
+ * administratora bazy, poza aplikacją) może wstawić wpis z czasem źródła przy odtwarzaniu kopii,
+ * a także wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Takie działanie to decyzja Ethana
+ * albo Darka i nie jest dostępne z aplikacji. Reguły pilnuje wyzwalacz
+ * `visit_photo_audit_events_guard`. Starsze usuwa cron retencji
+ * (`system/visit-photos-retention.ts`), który najpierw sprawdza, że wyzwalacz jest włączony.
  */
 export const visitPhotoAuditEvents = pgTable(
   "visit_photo_audit_events",

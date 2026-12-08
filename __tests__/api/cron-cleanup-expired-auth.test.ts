@@ -76,6 +76,22 @@ describe("/api/cron/cleanup-expired-auth", () => {
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain("audit-detail");
   });
 
+  it("wyzwalacz śladu wyłączony (VISIT_PHOTO_AUDIT_GUARD_OFF) → 500 dla tej części, pozostałe retencje wykonane, log ze stałym kodem", async () => {
+    photoAuditCleanup.mockRejectedValue(
+      Object.assign(new Error("visit_photo_audit_events_guard wyłączony"), { code: "VISIT_PHOTO_AUDIT_GUARD_OFF" })
+    );
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(500);
+    expect(body).toMatchObject({ success: false, error: "Nie udało się usunąć starego śladu zdjęć wizyt" });
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(visitCleanup).toHaveBeenCalledTimes(1);
+    expect(photoCleanup).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith(
+      "[Cron] Cleanup visit photo audit error",
+      expect.objectContaining({ errorCode: "VISIT_PHOTO_AUDIT_GUARD_OFF" })
+    );
+  });
+
   it("retencja zdjęć wizyt w tym samym przebiegu: liczniki w odpowiedzi", async () => {
     photoCleanup.mockResolvedValue({ deleted: 3, complete: true });
     const { status, body } = await parseResponse(await POST(cronRequest("POST")));

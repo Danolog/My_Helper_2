@@ -31,7 +31,8 @@ import {
  * niezależnie od flagi VISIT_PHOTOS_ENABLED. Bez nowego zadania harmonogramu.
  *
  * Czwarta: ślad zdjęć i zgód (`visit_photo_audit_events`) starszy niż 365 dni
- * (ten sam plik systemowy). Młodszych wpisów baza nie pozwala usunąć nikomu.
+ * (ten sam plik systemowy). Młodszych wpisów wyzwalacz nie pozwala usunąć; przy
+ * wyłączonym wyzwalaczu ta retencja odmawia (kod VISIT_PHOTO_AUDIT_GUARD_OFF, 500).
  *
  * System path — the queries run in `system/auth-retention.ts` and
  * `system/visit-link.ts` (#193).

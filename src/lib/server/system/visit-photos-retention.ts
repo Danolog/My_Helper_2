@@ -19,7 +19,11 @@
  * Druga retencja: trwały ślad zdjęć i zgód (`visit_photo_audit_events`, migracja
  * 0041) — wiersze starsze niż 365 dni. Granicę liczy baza (`now()`), tą samą
  * miarą co wyzwalacz `visit_photo_audit_events_guard`, który młodszych wierszy
- * nie da usunąć nikomu: przesunięty zegar aplikacji nie skróci śladu.
+ * nie da usunąć żadnym DELETE: przesunięty zegar aplikacji nie skróci śladu.
+ * Pula systemowa to właściciel tabel, który może wyłączyć wyzwalacz, więc każda
+ * partia najpierw sprawdza w swojej transakcji, że wyzwalacz istnieje i jest
+ * włączony. Jeśli nie, retencja śladu nic nie usuwa, rzuca błąd ze stałym kodem
+ * (cron: 500 dla tej części) — wyłączenie wyzwalacza wychodzi w ciągu doby.
  *
  * Każda nowa funkcja tutaj zmienia migawkę `system/` (R-Z1) i migawkę
  * importerów L7.
@@ -96,6 +100,8 @@ export async function cleanupExpiredVisitPhotos(now: Date = new Date()): Promise
 
 /** Partia śladu: wiersze są małe (identyfikatory), więc większa niż partia zdjęć. */
 const AUDIT_BATCH_SIZE = 1000;
+/** Stały kod błędu i logu: wyzwalacz ochrony śladu wyłączony albo usunięty. */
+const AUDIT_GUARD_OFF_CODE = "VISIT_PHOTO_AUDIT_GUARD_OFF";
 
 export type VisitPhotoAuditRetentionResult = {
   /** Usunięte wpisy śladu starsze niż 365 dni. */
@@ -107,6 +113,23 @@ export type VisitPhotoAuditRetentionResult = {
 async function deleteAuditBatch(): Promise<number> {
   return dbSystem.transaction(async (tx) => {
     await tx.execute(sql.raw(`set local lock_timeout = '${LOCK_TIMEOUT}'`));
+    // ROW EXCLUSIVE koliduje z blokadą ALTER TABLE … DISABLE TRIGGER (SHARE ROW EXCLUSIVE):
+    // stan wyzwalacza sprawdzony niżej nie zmieni się do końca tej transakcji.
+    await tx.execute(sql`LOCK TABLE public.visit_photo_audit_events IN ROW EXCLUSIVE MODE`);
+    const guard = await tx.execute<{ guard_on: boolean }>(
+      sql`SELECT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_trigger t
+        WHERE t.tgrelid = 'public.visit_photo_audit_events'::regclass
+          AND t.tgname = 'visit_photo_audit_events_guard'
+          AND t.tgenabled = 'O'
+      ) AS guard_on`
+    );
+    if (Array.from(guard)[0]?.guard_on !== true) {
+      logger.error("[VisitPhotos] audit retention refused", { code: AUDIT_GUARD_OFF_CODE });
+      throw Object.assign(new Error("visit_photo_audit_events_guard wyłączony albo usunięty"), {
+        code: AUDIT_GUARD_OFF_CODE,
+      });
+    }
     const expired = tx
       .select({ id: visitPhotoAuditEvents.id })
       .from(visitPhotoAuditEvents)
@@ -124,7 +147,11 @@ async function deleteAuditBatch(): Promise<number> {
   });
 }
 
-/** Retencja śladu zdjęć i zgód: usuwa wpisy starsze niż 365 dni (młodszych nie usuwa nikt). */
+/**
+ * Retencja śladu zdjęć i zgód: usuwa wpisy starsze niż 365 dni (młodszych wyzwalacz nie pozwala
+ * usunąć). Rzuca błąd z kodem `VISIT_PHOTO_AUDIT_GUARD_OFF` bez żadnego DELETE, gdy wyzwalacz
+ * `visit_photo_audit_events_guard` jest wyłączony albo go brak.
+ */
 export async function cleanupExpiredVisitPhotoAudit(): Promise<VisitPhotoAuditRetentionResult> {
   let deleted = 0;
   for (let batch = 0; batch < MAX_BATCHES; batch++) {
