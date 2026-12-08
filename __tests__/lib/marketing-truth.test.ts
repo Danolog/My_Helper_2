@@ -429,9 +429,9 @@ describe("prawda w marketingu", () => {
       expect(source).not.toMatch(/name:\s*["'`][^"'`]+["'`],\s*basic:/);
     });
 
-    it("cennik renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
+    it("cennik renderuje PlanNetPriceHeadline (netto z gwiazdką) i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/pricing/_components/PricingPlans.tsx");
-      expect(source).toMatch(/<PlanPriceHeadline\b/);
+      expect(source).toMatch(/<PlanNetPriceHeadline\b/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
@@ -510,9 +510,9 @@ describe("prawda w marketingu", () => {
       },
     );
 
-    it("sekcja cennika /dla-salonow renderuje PlanPriceHeadline i nie ma tekstu „PLN / mies.”", () => {
+    it("sekcja cennika /dla-salonow renderuje PlanNetPriceHeadline (netto z gwiazdką) i nie ma tekstu „PLN / mies.”", () => {
       const source = code("src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx");
-      expect(source).toMatch(/<PlanPriceHeadline\b/);
+      expect(source).toMatch(/<PlanNetPriceHeadline\b/);
       expect(source).not.toMatch(/PLN\s*\/\s*mies/);
     });
 
@@ -540,7 +540,7 @@ describe("stripComments (pomocnik strażnika)", () => {
   });
 });
 
-describe("cena planu: brutto z dopiskiem netto i VAT", () => {
+describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", () => {
   const code = (relPath: string) => stripComments(read(relPath));
 
   const SOURCE_FILE = /\.(ts|tsx)$/;
@@ -551,93 +551,111 @@ describe("cena planu: brutto z dopiskiem netto i VAT", () => {
   const COMPONENT_FILE = join("src", "components", "subscription", "plan-price-headline.tsx");
   const PRICE_LIB_FILE = join("src", "lib", "plan-price.ts");
 
+  const PRICING_FILE = join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx");
+  const HOME_PRICING_FILE = join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx");
+  const CARD_FILE = join(SUBSCRIPTION_DIR, "current-plan-card.tsx");
+  const TRIAL_FILE = join(SUBSCRIPTION_DIR, "trial-notice.tsx");
+  const ACTIONS_FILE = join(SUBSCRIPTION_DIR, "plan-actions.tsx");
+
   /**
-   * Plik pokazuje cenę planu, gdy woła planPriceHeadline() (także jako
-   * `moduł.planPriceHeadline(`), renderuje <PlanPriceHeadline> albo importuje
-   * którąś z tych nazw. Import łapie wywołanie przez alias
-   * (`import { planPriceHeadline as h }`) i przekazanie funkcji dalej, bo nazwa
-   * oryginału stoi w klamrach importu.
+   * Plik pokazuje cenę, gdy renderuje komponent albo importuje jego nazwę.
+   * Import łapie wywołanie przez alias (`import { planPriceHeadline as h }`)
+   * i przekazanie funkcji dalej, bo nazwa oryginału stoi w klamrach importu.
    */
-  const PRICE_IMPORT = /import\s*\{[^}]*\b(?:planPriceHeadline|PlanPriceHeadline)\b[^}]*\}\s*from/;
-  const showsPrice = (source: string) =>
+  const NET_IMPORT = /import\s*\{[^}]*\bPlanNetPriceHeadline\b[^}]*\}\s*from/;
+  const showsNetPrice = (source: string) =>
+    /<PlanNetPriceHeadline\b/.test(source) || NET_IMPORT.test(source);
+  const GROSS_IMPORT = /import\s*\{[^}]*\b(?:planPriceHeadline|PlanPriceHeadline)\b[^}]*\}\s*from/;
+  const showsGrossPrice = (source: string) =>
     /(?<!function )\bplanPriceHeadline\(/.test(source) ||
     /<PlanPriceHeadline\b/.test(source) ||
-    PRICE_IMPORT.test(source);
-  const headlineFiles = sourceFiles.filter((f) => f !== COMPONENT_FILE && showsPrice(code(f)));
+    GROSS_IMPORT.test(source);
 
-  const FOOTNOTE = /\{PRICE_VAT_FOOTNOTE\}|<PlanPriceFootnote\b/;
+  const netFiles = sourceFiles.filter((f) => f !== COMPONENT_FILE && showsNetPrice(code(f)));
+  const grossFiles = sourceFiles.filter((f) => f !== COMPONENT_FILE && showsGrossPrice(code(f)));
 
-  /**
-   * Komponenty z ceną bez własnego przypisu, bo zawsze stoją w karcie, która
-   * go renderuje: plik → karta-rodzic i znacznik komponentu w niej.
-   */
-  const RENDERED_INSIDE: Record<string, { parent: string; tag: RegExp }> = {
-    [join(SUBSCRIPTION_DIR, "trial-notice.tsx")]: {
-      parent: join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
-      tag: /<TrialNotice\b/,
-    },
-  };
+  const NET_FOOTNOTE = /\{PRICE_NET_FOOTNOTE\}|<PlanNetPriceFootnote\b/;
+  const GROSS_FOOTNOTE = /\{PRICE_VAT_FOOTNOTE\}|<PlanPriceFootnote\b/;
 
-  it("cena planu jest co najmniej na cenniku, /dla-salonow i w panelu subskrypcji (rejestracja bez cen)", () => {
-    expect(headlineFiles).toEqual(
-      expect.arrayContaining([
-        join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx"),
-        join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx"),
-        join(SUBSCRIPTION_DIR, "current-plan-card.tsx"),
-        join(SUBSCRIPTION_DIR, "trial-notice.tsx"),
-        join(SUBSCRIPTION_DIR, "plan-actions.tsx"),
-      ])
-    );
-    // Rejestracja nie pokazuje cen: plan okresu próbnego ustawia serwer.
-    expect(headlineFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
+  /** Miejsca zakupu: pole zgody na regulamin i kwota brutto, którą pobierze płatność. */
+  const PURCHASE_FILES = [TRIAL_FILE, ACTIONS_FILE];
+
+  it("cena netto z gwiazdką jest na cenniku, stronie głównej i karcie planu w panelu (rejestracja bez cen)", () => {
+    expect(netFiles).toEqual(expect.arrayContaining([PRICING_FILE, HOME_PRICING_FILE, CARD_FILE]));
+    expect(netFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
+    expect(grossFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
+  });
+
+  // Każde miejsce z ceną z gwiazdką ma na dole przypis „* Ceny netto. Do ceny doliczamy 23% VAT.”.
+  it.each(netFiles.map((f) => [f]))("%s pokazuje przypis o cenach netto i VAT", (file) => {
+    expect(code(file)).toMatch(NET_FOOTNOTE);
+  });
+
+  it("przypis o cenach netto stoi za kartami (na dole cennika)", () => {
+    // Karta planu w panelu: kolejność w DOM sprawdza SubscriptionPanelPrice.test.tsx
+    // (zaplanowane obniżenie jest osobnym komponentem niżej w pliku).
+    for (const file of [PRICING_FILE, HOME_PRICING_FILE]) {
+      const source = code(file);
+      const footnoteAt = source.search(/<PlanNetPriceFootnote\b/);
+      const lastPriceAt = source.lastIndexOf("<PlanNetPriceHeadline");
+      expect(footnoteAt).toBeGreaterThan(lastPriceAt);
+    }
+  });
+
+  // Cennik nie pokazuje kwoty brutto ani przypisu o cenach brutto.
+  it.each([PRICING_FILE, HOME_PRICING_FILE])("%s: bez kwoty brutto i bez przypisu o cenach brutto", (file) => {
+    const source = code(file);
+    expect(showsGrossPrice(source)).toBe(false);
+    expect(source).not.toMatch(GROSS_FOOTNOTE);
+  });
+
+  // Kwota brutto (tyle pobierze płatność) tylko tam, gdzie salon kupuje plan
+  // (przy polu zgody na regulamin) oraz w polu „Kwota” karty opłaconej subskrypcji.
+  it("kwota brutto planu tylko w miejscach zakupu z polem zgody i w „Kwota” karty planu", () => {
+    expect(grossFiles.sort()).toEqual([...PURCHASE_FILES, CARD_FILE].sort());
+    for (const file of PURCHASE_FILES) {
+      expect(code(file)).toMatch(/<CheckoutTermsConsentField\b/);
+    }
+  });
+
+  it("okno zmiany planu z kwotami brutto ma przypis o cenach brutto, nie o netto", () => {
+    const source = code(ACTIONS_FILE);
+    expect(source).toMatch(GROSS_FOOTNOTE);
+    expect(source).not.toMatch(NET_FOOTNOTE);
+    expect(showsNetPrice(source)).toBe(false);
   });
 
   it("strażnik kwot łapie „49 zł/miesiąc” i przepuszcza „49 zł netto”", () => {
     const pattern = /\b(?:49|79) zł(?! netto)/;
     expect(pattern.test(stripComments('<p>49 zł/miesiąc</p>'))).toBe(true);
-    expect(pattern.test(stripComments('<p>79 zł</p>'))).toBe(true);
+    expect(pattern.test(stripComments('<p>79 zł*</p>'))).toBe(true);
     expect(pattern.test(stripComments('<p>49 zł netto + 23% VAT</p>'))).toBe(false);
     expect(pattern.test(stripComments('<p>149 zł</p>'))).toBe(false);
   });
 
   it("strażnik widzi wywołanie przez alias importu", () => {
     const aliased = 'import { planPriceHeadline as h } from "@/lib/plan-price";\nh(49);';
-    expect(showsPrice(stripComments(aliased))).toBe(true);
+    expect(showsGrossPrice(stripComments(aliased))).toBe(true);
+    const aliasedNet = 'import { PlanNetPriceHeadline as N } from "@/components/subscription/plan-price-headline";';
+    expect(showsNetPrice(stripComments(aliasedNet))).toBe(true);
   });
 
-  // Każda karta lub okno z ceną planu ma przypis, że ceny są brutto.
-  it.each(headlineFiles.map((f) => [f]))("%s pokazuje przypis o cenach brutto", (file) => {
-    const inside = RENDERED_INSIDE[file];
-    if (inside) {
-      const parent = code(inside.parent);
-      expect(parent).toMatch(inside.tag);
-      expect(parent).toMatch(FOOTNOTE);
-      return;
+  // Plik z ceną planu nie składa kwoty sam: tylko komponenty z plan-price-headline.tsx.
+  it.each([...new Set([...netFiles, ...grossFiles])].map((f) => [f]))(
+    "%s składa cenę planu tylko przez komponenty ceny",
+    (file) => {
+      expect(code(file)).not.toMatch(
+        /\bplanPriceText\(|\bplanGrossText\(|\bplanGrossWithNetText\(|\bgrossGrosze\(|\bformatZl\(|\bplanNetStarText\(/
+      );
     }
-    expect(code(file)).toMatch(FOOTNOTE);
-  });
+  );
 
-  it("wyjątki RENDERED_INSIDE to pliki z ceną (bez martwych wpisów)", () => {
-    for (const file of Object.keys(RENDERED_INSIDE)) {
-      expect(headlineFiles).toContain(file);
-    }
-  });
-
-  // Plik z kartą planu nie składa kwoty sam: brutto i dopisek netto daje
-  // tylko PlanPriceHeadline, więc nie da się pokazać jednej z kwot bez drugiej.
-  it.each(headlineFiles.map((f) => [f]))("%s składa cenę planu tylko przez PlanPriceHeadline", (file) => {
-    const source = code(file);
-    expect(source).not.toMatch(
-      /\bplanPriceText\(|\bplanGrossText\(|\bplanGrossWithNetText\(|\bgrossGrosze\(|\bformatZl\(/
-    );
-  });
-
-  it("cenę brutto bez dopisku (planPriceMonthly) i sam dopisek (planPriceBreakdown) składa tylko PlanPriceHeadline", () => {
+  it("cenę z gwiazdką (planNetStarText), brutto bez dopisku (planPriceMonthly) i sam dopisek (planPriceBreakdown) składają tylko komponenty ceny", () => {
     const users = sourceFiles.filter(
       (f) =>
         f !== COMPONENT_FILE &&
         f !== PRICE_LIB_FILE &&
-        /\bplanPriceMonthly\b|\bplanPriceBreakdown\b/.test(code(f))
+        /\bplanPriceMonthly\b|\bplanPriceBreakdown\b|\bplanNetStarText\b/.test(code(f))
     );
     expect(users).toEqual([]);
   });
@@ -659,8 +677,8 @@ describe("cena planu: brutto z dopiskiem netto i VAT", () => {
 
   // Kwota z wyrażenia i dopisany ukośnik („{kwota} / mies.”, „{x}/miesiąc”)
   // omija regułę wyżej, bo przed ukośnikiem nie stoi „PLN” ani „zł”. W
-  // interfejsie cenę miesięczną składa tylko PlanPriceHeadline.
-  it("w plikach .tsx „/ mies.” i „/miesiąc” stoją tylko w PlanPriceHeadline", () => {
+  // interfejsie cenę miesięczną składają tylko komponenty ceny.
+  it("w plikach .tsx „/ mies.” i „/miesiąc” stoją tylko w komponentach ceny", () => {
     const offenders = sourceFiles.filter(
       (f) => f.endsWith(".tsx") && f !== COMPONENT_FILE && /\/\s*mies(?:\.|iąc)/.test(code(f))
     );
@@ -668,11 +686,11 @@ describe("cena planu: brutto z dopiskiem netto i VAT", () => {
   });
 
   it.each(["src/app/layout.tsx", "src/app/manifest.ts"])(
-    "%s: opis strony z ceną brutto i netto przez planGrossWithNetText",
+    "%s: opis strony z ceną netto + VAT przez planPriceText, jak cennik",
     (file) => {
       const source = code(file);
-      expect(source).toMatch(/\bplanGrossWithNetText\(PLANS\.basic\.priceMonthly\)/);
-      expect(source).not.toMatch(/\bplanNetText\(|\bplanPriceText\(|\bplanGrossText\(/);
+      expect(source).toMatch(/\bplanPriceText\(PLANS\.basic\.priceMonthly\)/);
+      expect(source).not.toMatch(/\bplanGrossWithNetText\(|\bplanGrossText\(|\bgrossGrosze\(/);
     }
   );
 });

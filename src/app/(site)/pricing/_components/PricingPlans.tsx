@@ -14,8 +14,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  PlanPriceFootnote,
-  PlanPriceHeadline,
+  PlanNetPriceFootnote,
+  PlanNetPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -209,7 +209,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                 </CardHeader>
                 <CardContent className="flex-1 flex flex-col">
                   <div className="mb-6">
-                    <PlanPriceHeadline price={plan.priceMonthly} className="text-3xl font-bold" />
+                    <PlanNetPriceHeadline price={plan.priceMonthly} className="text-3xl font-bold" />
                   </div>
 
                   <div className="space-y-3 flex-1">
@@ -249,9 +249,9 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           })}
         </div>
 
-        {/* Jeden przypis pod kartami: wszystkie ceny są brutto. */}
+        {/* Jeden przypis pod kartami: ceny z gwiazdką są netto, doliczamy VAT. */}
         <div className="max-w-3xl mx-auto mt-6 mb-16 space-y-2 text-center">
-          <PlanPriceFootnote />
+          <PlanNetPriceFootnote />
           <p className="text-sm text-muted-foreground" data-testid="plan-billing-note">
             {purchaseOpen ? "Płatność kartą co miesiąc." : PURCHASE_CLOSED_NO_CHARGE_TEXT}
           </p>

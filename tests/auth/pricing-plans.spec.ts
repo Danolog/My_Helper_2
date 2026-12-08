@@ -16,11 +16,13 @@ import { test, expect } from '../fixtures';
 const PLAN_SLUGS = ['basic', 'pro'] as const;
 const AFTER_TRIAL = 'Do wyboru po okresie próbnym.';
 const NO_CHARGE = /Nie pobieramy żadnych opłat\./;
-const PRICE = /^\d+,\d{2} zł\/miesiąc brutto \(\d+ zł netto \+ 23% VAT\)$/;
-const FOOTNOTE = 'Ceny brutto, zawierają 23% VAT.';
+// Cennik: cena netto z gwiazdką i przypis o VAT na dole. Kwota brutto jest
+// dopiero w oknie zakupu w panelu (pole zgody), nie na cenniku.
+const PRICE = /^\d+(,\d{2})? zł\* \/ miesiąc$/;
+const FOOTNOTE = '* Ceny netto. Do ceny doliczamy 23% VAT.';
 const HEADING = /^Dwa plany\./;
 test.describe('Cennik i rejestracja bez wyboru planu', () => {
-  test('/pricing: dwie karty Basic i Pro z ceną brutto i dopiskiem netto, pełnymi listami i zdaniem o braku opłat', { tag: '@smoke' }, async ({ page }) => {
+  test('/pricing: dwie karty Basic i Pro z ceną netto z gwiazdką i przypisem o VAT, pełnymi listami i zdaniem o braku opłat', { tag: '@smoke' }, async ({ page }) => {
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { level: 1, name: HEADING })).toBeVisible({ timeout: 15000 });
 
