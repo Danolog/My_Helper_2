@@ -17,7 +17,7 @@
  * Dowody (każda odpowiedź: oczekiwany status, `JSON.stringify(body)` bez
  * `SENTINEL_` i żaden obiekt w odpowiedzi bez kluczy pól karty):
  * 1. GET /api/client/appointments — 200, lista obejmuje wizyty z A i B.
- * 2. GET /api/client/appointments/[id] — 200, `treatment === null`.
+ * 2. GET /api/client/appointments/[id] — 200, brak klucza `treatment`.
  * 3. GET /api/client/waiting-list — 200, wpisy z A i B.
  * 4. POST /api/client/waiting-list (istniejąca karta A) — 201, dokładne pola
  *    wpisu, bez nowej karty; salon B z zablokowaną kartą — 403 bez notatki blokady.
@@ -390,11 +390,11 @@ suite("kryterium 19: portal klientki bez pól karty salonu, salony A i B, prawdz
     expectNoCardFields(body);
   });
 
-  it("2: GET /api/client/appointments/[id] — 200, treatment null, bez notatek personelu", async () => {
+  it("2: GET /api/client/appointments/[id] — 200, bez treatment, bez notatek personelu", async () => {
     for (const id of [ids.upcomingA, ids.completedA, ids.upcomingB]) {
       const { status, body } = await call(clientAppointment.GET(get(`${BASE}/client/appointments/${id}`), createRouteParams(id)));
       expect(status, JSON.stringify(body)).toBe(200);
-      expect((body.data as Body).treatment).toBeNull();
+      expect(body.data).not.toHaveProperty("treatment");
       expectNoCardFields(body);
     }
   });

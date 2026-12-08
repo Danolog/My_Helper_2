@@ -7,14 +7,6 @@ import {
   AlertCircle,
 } from "lucide-react";
 
-export type TreatmentInfo = {
-  id: string;
-  recipe: string | null;
-  techniques: string | null;
-  notes: string | null;
-  materialsJson: unknown;
-};
-
 export type DepositPaymentInfo = {
   amount: string;
   currency: string;
@@ -43,11 +35,9 @@ export type AppointmentDetail = {
   startTime: string;
   endTime: string;
   status: string;
-  notes: string | null;
   depositAmount: string | null;
   depositPaid: boolean | null;
   createdAt: string;
-  treatment: TreatmentInfo | null;
   depositPayment: DepositPaymentInfo | null;
 };
 

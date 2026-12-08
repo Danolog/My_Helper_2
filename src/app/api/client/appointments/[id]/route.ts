@@ -111,10 +111,8 @@ export async function GET(
       depositAmount: row.appointment.depositAmount,
       depositPaid: row.appointment.depositPaid,
       createdAt: row.appointment.createdAt,
-      // appointments.notes i treatment_history (notes, materials_json, recipe,
-      // techniques) to dane personelu — poza portalem klienta (ADR-002 §2.5).
-      // Bez zapytania o treatment_history: nie czytamy danych, których nie zwracamy.
-      treatment: null,
+      // appointments.notes i treatment_history to dane personelu — poza portalem
+      // klienta (ADR-002 §2.5). Nie czytamy danych, których nie zwracamy.
       depositPayment: depositPayment
         ? {
             amount: depositPayment.amount,
