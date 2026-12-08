@@ -109,8 +109,10 @@ function renderCard(
   );
 }
 
-function reactivateLink() {
-  return screen.queryByRole("link", { name: /Aktywuj ponownie/ });
+/** Zakup w panelu po anulowaniu (PanelPurchase): przycisk „Wykup subskrypcję”. Odnośnika do /pricing w panelu nie ma. */
+function panelPurchaseButton() {
+  expect(document.querySelector('a[href="/pricing"]')).toBeNull();
+  return screen.queryByRole("button", { name: /Wykup subskrypcję/ });
 }
 
 // Panel formatuje daty w strefie procesu; oczekiwane teksty są zapisane dla Europe/Warsaw.
@@ -133,10 +135,10 @@ afterEach(() => {
 });
 
 describe("karta planu: ponowny zakup a stan dostępu", () => {
-  it("canceled z pełnym dostępem, prawdziwą subskrypcją Stripe i terminem odmowy z serwera: bez linku „Aktywuj ponownie”, z terminem nowego zakupu", () => {
+  it("canceled z pełnym dostępem, prawdziwą subskrypcją Stripe i terminem odmowy z serwera: bez przycisku zakupu, z terminem nowego zakupu", () => {
     renderCard(subscription({}), access({}), UNTIL);
 
-    expect(reactivateLink()).toBeNull();
+    expect(panelPurchaseButton()).toBeNull();
     expect(screen.getByText(BLOCKED_TEXT)).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -146,10 +148,10 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     expect(screen.queryByText(/Mozesz w kazdej chwili/)).toBeNull();
   });
 
-  it("canceled z pełnym dostępem bez subskrypcji Stripe i bez terminu odmowy z serwera: link „Aktywuj ponownie” do /pricing, bez terminu nowego zakupu", () => {
+  it("canceled z pełnym dostępem bez subskrypcji Stripe i bez terminu odmowy z serwera: przycisk zakupu w panelu, bez terminu nowego zakupu", () => {
     renderCard(subscription({ stripeSubscriptionId: null }), access({}), null);
 
-    expect(reactivateLink()).toHaveAttribute("href", "/pricing");
+    expect(panelPurchaseButton()).toBeInTheDocument();
     expect(screen.queryByText(BLOCKED_TEXT)).toBeNull();
     expect(
       screen.getByText(
@@ -158,17 +160,17 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
     ).toBeInTheDocument();
   });
 
-  it("zakup planu zamknięty: canceled z pełnym dostępem bez terminu odmowy nie dostaje linku „Aktywuj ponownie”", () => {
+  it("zakup planu zamknięty: canceled z pełnym dostępem bez terminu odmowy nie dostaje przycisku zakupu", () => {
     purchase.open = false;
     renderCard(subscription({ stripeSubscriptionId: null }), access({}), null);
 
-    expect(reactivateLink()).toBeNull();
+    expect(panelPurchaseButton()).toBeNull();
   });
 
-  it("canceled po terminie (tylko odczyt) z prawdziwą subskrypcją Stripe, bez terminu odmowy z serwera: link „Aktywuj ponownie” jest", () => {
+  it("canceled po terminie (tylko odczyt) z prawdziwą subskrypcją Stripe, bez terminu odmowy z serwera: przycisk zakupu w panelu jest", () => {
     renderCard(subscription({ currentPeriodEnd: "2026-11-01T12:00:00.000Z" }), access(READ_ONLY), null);
 
-    expect(reactivateLink()).toHaveAttribute("href", "/pricing");
+    expect(panelPurchaseButton()).toBeInTheDocument();
     expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
   });
 
@@ -179,7 +181,7 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
       UNTIL,
     );
 
-    expect(reactivateLink()).toBeNull();
+    expect(panelPurchaseButton()).toBeNull();
     expect(screen.getByText(BLOCKED_TEXT)).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -195,7 +197,7 @@ describe("karta planu: ponowny zakup a stan dostępu", () => {
       null,
     );
 
-    expect(reactivateLink()).toBeNull();
+    expect(panelPurchaseButton()).toBeNull();
     expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
     expect(
       screen.getByText(`Ostatnia płatność nie powiodła się. ${CONTACT_SUPPORT_TEXT}`),
@@ -288,24 +290,24 @@ const BLOCKED_UNTIL_TEXT = `Nowy zakup będzie możliwy po ${formatDate(UNTIL)}.
 const CANCELED_REACTIVATE_NOTICE = `${CANCELED_AT_TEXT} ${ACCESS_UNTIL_TEXT} Możesz w każdej chwili ponownie aktywować plan.`;
 
 describe("karta planu: termin odmowy nowego zakupu wyłącznie z właściwości purchaseBlockedUntil", () => {
-  it("termin ustawiony przy identyfikatorze sim_: widoczny tekst „Nowy zakup będzie możliwy po <data>.”, bez linku „Aktywuj ponownie”", () => {
+  it("termin ustawiony przy identyfikatorze sim_: widoczny tekst „Nowy zakup będzie możliwy po <data>.”, bez przycisku zakupu", () => {
     renderCard(subscription({ stripeSubscriptionId: SIM_ID }), access({}), UNTIL);
 
     expect(screen.getByText(BLOCKED_UNTIL_TEXT)).toBeInTheDocument();
-    expect(reactivateLink()).toBeNull();
+    expect(panelPurchaseButton()).toBeNull();
   });
 
-  it("termin ustawiony przy dostępie tylko do odczytu bez terminu dostępu: widoczny tekst „Nowy zakup będzie możliwy po <data>.”, bez linku „Aktywuj ponownie”", () => {
+  it("termin ustawiony przy dostępie tylko do odczytu bez terminu dostępu: widoczny tekst „Nowy zakup będzie możliwy po <data>.”, bez przycisku zakupu", () => {
     renderCard(subscription({}), access(READ_ONLY), UNTIL);
 
     expect(screen.getByText(BLOCKED_UNTIL_TEXT)).toBeInTheDocument();
-    expect(reactivateLink()).toBeNull();
+    expect(panelPurchaseButton()).toBeNull();
   });
 
-  it("null przy canceled z pełnym dostępem, terminem dostępu i prawdziwą subskrypcją Stripe: link „Aktywuj ponownie” do /pricing, bez tekstu terminu nowego zakupu", () => {
+  it("null przy canceled z pełnym dostępem, terminem dostępu i prawdziwą subskrypcją Stripe: przycisk zakupu w panelu, bez tekstu terminu nowego zakupu", () => {
     renderCard(subscription({}), access({}), null);
 
-    expect(reactivateLink()).toHaveAttribute("href", "/pricing");
+    expect(panelPurchaseButton()).toBeInTheDocument();
     expect(screen.queryByText(/Nowy zakup będzie możliwy/)).toBeNull();
   });
 

@@ -117,6 +117,8 @@ const FOOTNOTE = "* Ceny netto. Do ceny doliczamy 23% VAT.";
 const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
 const AI_NOTE = "plan-extras-disabled-note";
 const PANEL_LINK = "Kup w panelu";
+/** Karta planu spoza SOLD_PLAN_SLUG: panel sprzedaje jeden plan, więc karta nie obiecuje zakupu. */
+const PANEL_GO_LINK = "Przejdź do panelu";
 const PANEL_HREF = "/dashboard/subscription";
 
 function stubPlans(plans: unknown[]) {
@@ -379,6 +381,7 @@ describe("PricingPlans — zakup zamknięty (wartość z modułu)", () => {
       expect(screen.queryByTestId(TRIAL_NOTE_ID)).not.toBeInTheDocument();
       expect(screen.queryByTestId(AFTER_TRIAL_ID)).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: PANEL_LINK })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: PANEL_GO_LINK })).not.toBeInTheDocument();
       expect(mutationFetch).not.toHaveBeenCalled();
     });
   });
@@ -403,17 +406,24 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
     expect(screen.queryByTestId("plan-purchase-closed")).not.toBeInTheDocument();
   });
 
-  it("odnośnik „Kup w panelu” do /dashboard/subscription na każdej karcie i na dole", async () => {
+  it("„Kup w panelu” na karcie planu SOLD_PLAN_SLUG i na dole, „Przejdź do panelu” na pozostałych kartach; wszystkie do /dashboard/subscription", async () => {
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
+    const sold = hoisted.soldPlanSlug.current;
     for (const slug of PLANS_ON_SALE) {
-      const link = within(screen.getByTestId(`plan-card-${slug}`)).getByRole("link", { name: PANEL_LINK });
-      expect(link).toHaveAttribute("href", PANEL_HREF);
+      const card = within(screen.getByTestId(`plan-card-${slug}`));
+      const name = slug === sold ? PANEL_LINK : PANEL_GO_LINK;
+      expect(card.getByRole("link", { name })).toHaveAttribute("href", PANEL_HREF);
+      expect(card.queryByRole("link", { name: slug === sold ? PANEL_GO_LINK : PANEL_LINK })).toBeNull();
     }
-    const links = screen.getAllByRole("link", { name: PANEL_LINK });
-    expect(links).toHaveLength(PLANS_ON_SALE.length + 1);
-    for (const link of links) expect(link).toHaveAttribute("href", PANEL_HREF);
+    // Karta Pro nie obiecuje zakupu Pro: panel sprzedaje tylko SOLD_PLAN_SLUG.
+    expect(within(screen.getByTestId("plan-card-pro")).queryByRole("link", { name: PANEL_LINK })).toBeNull();
+    const buyLinks = screen.getAllByRole("link", { name: PANEL_LINK });
+    expect(buyLinks).toHaveLength(2);
+    const goLinks = screen.getAllByRole("link", { name: PANEL_GO_LINK });
+    expect(goLinks).toHaveLength(PLANS_ON_SALE.length - 1);
+    for (const link of [...buyLinks, ...goLinks]) expect(link).toHaveAttribute("href", PANEL_HREF);
   });
 
   it("brak przycisku zakupu, pola zgody i zdania o okresie próbnym", async () => {
@@ -431,12 +441,12 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
     expect(screen.queryByTestId(AFTER_TRIAL_ID)).not.toBeInTheDocument();
   });
 
-  it("kliknięcie „Kup w panelu” nie wysyła żądania zakupu ani nie przekierowuje przez router", async () => {
+  it("kliknięcie „Przejdź do panelu” na karcie Pro nie wysyła żądania zakupu ani nie przekierowuje przez router", async () => {
     const user = userEvent.setup();
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
-    const link = within(screen.getByTestId("plan-card-pro")).getByRole("link", { name: PANEL_LINK });
+    const link = within(screen.getByTestId("plan-card-pro")).getByRole("link", { name: PANEL_GO_LINK });
     link.addEventListener("click", (event) => event.preventDefault());
     await user.click(link);
 
@@ -465,6 +475,7 @@ describe("PricingPlans — niezalogowany, zakup otwarty (atrapa): bez zmian", ()
     expect(screen.getAllByTestId(AFTER_TRIAL_ID)).toHaveLength(PLANS_ON_SALE.length - 1);
     expect(screen.getByTestId(TRIAL_NOTE_ID)).toHaveTextContent(trialOfferText());
     expect(screen.queryByRole("link", { name: PANEL_LINK })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: PANEL_GO_LINK })).not.toBeInTheDocument();
     expect(screen.queryByTestId("checkout-terms-consent")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: PAID_BUTTON })).not.toBeInTheDocument();
     expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(OPEN_NOTE);

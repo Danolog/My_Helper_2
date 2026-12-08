@@ -7,7 +7,7 @@
  * 3 dniach mówi o trybie tylko do odczytu, bez wezwania do zakupu, z etykietą
  * „Szczegóły”; widok bez subskrypcji zamiast „Wybierz plan” podaje kontakt.
  * Zakup otwarty (atrapa modułu features): wezwanie do zakupu, „Wykup teraz”,
- * „Wybierz plan”. Poza ostatnimi 3 dniami baner nie podaje liczby dni okresu
+ * w widoku bez subskrypcji zakup w panelu (PanelPurchase), bez odnośnika do cennika. Poza ostatnimi 3 dniami baner nie podaje liczby dni okresu
  * próbnego (salon może mieć własną datę końca).
  */
 import { render, screen } from "@testing-library/react";
@@ -110,9 +110,10 @@ describe("zakup zamknięty (wartość z modułu)", () => {
   });
 
   it("brak subskrypcji: zdanie kontaktowe zamiast „Wybierz plan”, brak odnośnika do cennika", () => {
-    render(<NoSubscription />);
+    render(<NoSubscription price="49.00" changePlanLoading={false} onChangePlan={vi.fn()} />);
 
     expect(screen.getByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeInTheDocument();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByRole("link", { name: /Wybierz plan/ })).toBeNull();
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
@@ -136,13 +137,12 @@ describe("zakup otwarty (atrapa)", () => {
     expect(screen.queryByText(READ_ONLY_TEXT)).toBeNull();
   });
 
-  it("brak subskrypcji: link „Wybierz plan” do /pricing, brak zdania kontaktowego", () => {
-    render(<NoSubscription />);
+  it("brak subskrypcji: przycisk „Wykup subskrypcję” w panelu, bez odnośnika do cennika i bez zdania kontaktowego", () => {
+    render(<NoSubscription price="49.00" changePlanLoading={false} onChangePlan={vi.fn()} />);
 
-    expect(screen.getByRole("link", { name: /Wybierz plan/ })).toHaveAttribute(
-      "href",
-      "/pricing",
-    );
+    expect(screen.getByRole("button", { name: /Wykup subskrypcję/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Wybierz plan/ })).toBeNull();
+    expect(document.querySelector('a[href="/pricing"]')).toBeNull();
     expect(screen.queryByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeNull();
   });
 });

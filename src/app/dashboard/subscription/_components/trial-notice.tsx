@@ -1,26 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Timer, CreditCard, Loader2 } from "lucide-react";
-import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
-import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
-import { Button } from "@/components/ui/button";
+import { AlertTriangle, Timer } from "lucide-react";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
-import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
+import { trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import { planOnSaleOr } from "@/lib/plan-catalog";
 import {
   READ_ONLY_BANNER_TEXT,
   READ_ONLY_PURCHASE_TEXT,
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from "@/lib/salon-read-only";
-import { netGrosze } from "@/lib/plan-price";
 import { formatDate, trialDayCounts } from "../_types";
+import { PanelPurchase, PURCHASE_CLOSED_CONTACT_TEXT } from "./panel-purchase";
 import type { SubscriptionData, PlanData, AllPlansMap, ChangePlanHandler } from "../_types";
 
-/** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
-export const PURCHASE_CLOSED_CONTACT_TEXT =
-  "Zakup planu nie jest jeszcze dostępny. W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
+// Zdanie kontaktowe przy zamkniętym zakupie mieszka w PanelPurchase; eksport zostaje dla dotychczasowych importów.
+export { PURCHASE_CLOSED_CONTACT_TEXT };
 
 interface TrialNoticeProps {
   subscription: SubscriptionData;
@@ -30,25 +25,6 @@ interface TrialNoticeProps {
   onChangePlan: ChangePlanHandler;
 }
 
-/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
-const TERMS_CONSENT = checkoutTermsConsent();
-
-/**
- * Cena z wiersza planu, albo null, gdy jej brak lub ma zły format — wtedy
- * komunikat pomija cenę zamiast wysypać cały panel.
- */
-function validPriceOrNull(price: string | undefined): string | null {
-  if (price === undefined) {
-    return null;
-  }
-  try {
-    netGrosze(price);
-    return price;
-  } catch {
-    return null;
-  }
-}
-
 export function TrialNotice({
   subscription,
   plan,
@@ -56,8 +32,6 @@ export function TrialNotice({
   changePlanLoading,
   onChangePlan,
 }: TrialNoticeProps) {
-  // Zgoda na regulamin przy zakupie: bez zaznaczenia przycisk zakupu jest nieaktywny.
-  const [termsAccepted, setTermsAccepted] = useState(false);
   if (subscription.status !== "trialing" || !subscription.trialEndsAt) {
     return null;
   }
@@ -76,13 +50,9 @@ export function TrialNotice({
   const isNearEnd = daysRemaining <= 3;
   const tone = trialTone(isNearEnd);
   const soldSlug = planOnSaleOr(plan.slug);
-  const soldPrice = validPriceOrNull(allPlans[soldSlug]?.priceMonthly);
   const purchaseOpen = isPlanPurchaseOpen();
-  async function buyPlan(slug: string, version: string) {
-    const refusalCode = await onChangePlan(slug, version);
-    // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
-    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
-  }
+  // Zakup zawsze pobiera płatność od razu (regulamin 12.3): kwota bez dopisku „po okresie próbnym”.
+  const forfeitApplies = trialForfeitApplies(subscription.status, subscription.trialEndsAt, now);
   const readOnlyAfterTrial =
     "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
 
@@ -145,51 +115,21 @@ export function TrialNotice({
         </div>
       </div>
 
-      {/* Subscribe CTA button — przy zamkniętym zakupie zamiast niego kontakt */}
-      {purchaseOpen ? (
-        <div className="flex flex-col gap-2 mt-1">
-          <CheckoutTermsConsentField
-            id="trial-accept-terms"
-            consent={TERMS_CONSENT}
-            checked={termsAccepted}
-            onCheckedChange={setTermsAccepted}
-            disabled={changePlanLoading}
-            trialActive={!trialEnded}
-          />
-          <div className="flex items-center gap-3">
-            <Button
-              size="sm"
-              onClick={() => {
-                if (TERMS_CONSENT && termsAccepted) void buyPlan(soldSlug, TERMS_CONSENT.version);
-              }}
-              disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted}
-              className={
-                isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : ""
-              }
-            >
-              {changePlanLoading ? (
-                <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-              ) : (
-                <CreditCard className="h-3 w-3 mr-2" />
-              )}
-              Wykup subskrypcję
-            </Button>
-            {/* Kwota przy przycisku zakupu: brutto, tyle pobierze płatność; dopisek mówi „brutto (… netto + 23% VAT)”. */}
-            {soldPrice && (
-              <span className={`text-xs ${tone.body}`}>
-                <PlanPriceHeadline price={soldPrice} /> po okresie próbnym
-              </span>
-            )}
-          </div>
-        </div>
-      ) : (
-        <p
-          className={`text-sm mt-1 ${tone.body}`}
-          data-testid="trial-purchase-closed"
-        >
-          {PURCHASE_CLOSED_CONTACT_TEXT}
-        </p>
-      )}
+      {/* Zakup planu (kwota, zgoda, przycisk) — przy zamkniętym zakupie zdanie kontaktowe */}
+      <PanelPurchase
+        id="trial-accept-terms"
+        className="mt-1"
+        price={allPlans[soldSlug]?.priceMonthly}
+        planSlug={soldSlug}
+        changePlanLoading={changePlanLoading}
+        onChangePlan={onChangePlan}
+        trialActive={forfeitApplies}
+        closedTestId="trial-purchase-closed"
+        textClassName={tone.body}
+        buttonClassName={
+          isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : undefined
+        }
+      />
     </div>
   );
 }

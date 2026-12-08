@@ -355,12 +355,11 @@ export function isPlanPurchaseOpen(): boolean {
 }
 
 /**
- * UWAGA: przed przełączeniem na true panel musi mieć zakup dla salonu bez
- * subskrypcji (NoSubscription) i z anulowaną (`Aktywuj ponownie` w
- * plan-actions): oba prowadzą dziś na /pricing, a /pricing odsyła
- * zalogowanego salonu do panelu (`Kup w panelu`), więc bez tego taki salon
- * nie ma gdzie kupić. Przełączyć razem z PAID_TERMS_PUBLISHED. PR zamykający
- * tę lukę wymaga testów dla obu stanów (brak subskrypcji i anulowana).
+ * Zakup w panelu jest we wszystkich stanach: okres próbny (TrialNotice), brak
+ * subskrypcji (NoSubscription) i anulowana (PlanActions) — wspólny blok
+ * PanelPurchase. Panel nie prowadzi na /pricing (pętla: /pricing odsyła
+ * zalogowanego salonu do panelu); pilnuje tego
+ * `__tests__/lint/dashboard-no-pricing-link-guard.test.ts`.
  *
  * Przełącznik zakupu planu. Włącza go PR otwierający zakup, razem z
  * `PAID_TERMS_PUBLISHED`: obie wartości muszą być równe, inaczej pada

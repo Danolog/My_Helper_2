@@ -24,6 +24,7 @@ import type {
   PlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
+import { PRICE_MISSING_CONTACT_TEXT } from "@/app/dashboard/subscription/_components/panel-purchase";
 import { TRIAL_FORFEIT_ON_PURCHASE_TEXT } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
@@ -32,6 +33,7 @@ import {
   READ_ONLY_PURCHASE_TEXT,
   TRIAL_ENDED_READ_ONLY_TITLE,
 } from "@/lib/salon-read-only";
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 const flags = vi.hoisted(() => ({ purchaseOpen: false, real: false }));
 
@@ -53,11 +55,11 @@ const READ_ONLY_TEXT =
 
 /**
  * Widoczny tekst zdania z ceną po okresie próbnym (bez elementów sr-only),
- * np. „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT) po okresie próbnym”. Przypis o cenach brutto renderuje
+ * np. „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)”. Przypis o cenach brutto renderuje
  * karta planu, w której stoi komunikat (SubscriptionPanelPrice.test.tsx).
  */
 function priceSentence(): string {
-  const sentence = screen.getByText(/po okresie próbnym/);
+  const sentence = screen.getByTestId("plan-price-gross").parentElement as HTMLElement;
   const clone = sentence.cloneNode(true) as HTMLElement;
   clone.querySelectorAll(".sr-only").forEach((node) => node.remove());
   return clone.textContent ?? "";
@@ -135,7 +137,7 @@ describe("TrialNotice — zakup zamknięty (wartość z modułu)", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByText(/po okresie próbnym/)).toBeNull();
     expect(screen.getByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeInTheDocument();
-    expect(PURCHASE_CLOSED_CONTACT_TEXT).toContain("kontakt@nordsignal.cc");
+    expect(PURCHASE_CLOSED_CONTACT_TEXT).toContain(SUPPORT_CONTACT);
   });
 
   it("ponad 3 dni do końca: zdanie z nazwą planu i datą końca, bez liczby dni okresu próbnego", () => {
@@ -237,7 +239,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
   it.each(PLANS_ON_SALE)(
     'okres próbny na planie "%s" z PLANS_ON_SALE: klik „Wykup subskrypcję” woła onChangePlan raz z tym samym slugiem',
     (slug) => {
-      const onChangePlan = renderNotice(trialSubscription(), planWithSlug(slug));
+      const onChangePlan = renderNotice(trialSubscription(), planWithSlug(slug), { basic: planWithSlug("basic"), [slug]: planWithSlug(slug) });
 
       fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
@@ -269,7 +271,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
       { basic: planWithSlug("basic", "49.00") },
     );
 
-    expect(priceSentence()).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT) po okresie próbnym");
+    expect(priceSentence()).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)");
     expect(screen.queryByText(/149/)).toBeNull();
 
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
@@ -284,11 +286,19 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
       basic: planWithSlug("basic", "59.00"),
     });
 
-    expect(priceSentence()).toBe("72,57 zł/miesiąc brutto (59 zł netto + 23% VAT) po okresie próbnym");
+    expect(priceSentence()).toBe("72,57 zł/miesiąc brutto (59 zł netto + 23% VAT)");
     expect(screen.queryByText(/49 zł/)).toBeNull();
   });
 
-  it('pusta lista planów: brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest i klik woła onChangePlan z "basic"', () => {
+  it("w trakcie okresu próbnego blok zakupu bez „po okresie próbnym”, jest zdanie o pobraniu od razu", () => {
+    renderNotice(trialSubscription(), planWithSlug("basic", "49.00"));
+
+    const purchase = screen.getByTestId("panel-purchase");
+    expect(purchase.textContent).not.toMatch(/po okresie próbnym/);
+    expect(purchase.textContent).toContain(TRIAL_FORFEIT_ON_PURCHASE_TEXT);
+  });
+
+  it('pusta lista planów: brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest nieaktywny i nie woła onChangePlan', () => {
     const onChangePlan = renderNotice(
       trialSubscription(),
       planWithSlug("gold", "149.00"),
@@ -296,12 +306,13 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     );
 
     expect(screen.queryByText(/po okresie próbnym/)).toBeNull();
+    expect(screen.getByText(PRICE_MISSING_CONTACT_TEXT)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
-    expect(onChangePlan).toHaveBeenCalledTimes(1);
-    expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
+    expect(onChangePlan).not.toHaveBeenCalled();
   });
 
   it('wiersz "basic" na liście z ceną "abc": render bez wyjątku, brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest', () => {
@@ -330,7 +341,7 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(
       screen.getByText(`${READ_ONLY_TEXT} Aby zachować pełny dostęp, wykup subskrypcję.`),
     ).toBeInTheDocument();
-    expect(priceSentence()).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT) po okresie próbnym");
+    expect(priceSentence()).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)");
   });
 
   it('okres próbny na planie "basic" 49.00, wiersz "basic" na liście 49.00: żaden tekst komponentu nie zawiera „PLN”, a kwota netto stoi tylko w dopisku „netto + 23% VAT”', () => {
@@ -393,6 +404,14 @@ describe("TrialNotice — okres próbny po terminie (tryb tylko do odczytu, D2)"
     expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeInTheDocument();
   });
 
+  it("zakup otwarty: blok zakupu bez „po okresie próbnym”, kwota brutto jest", () => {
+    flags.purchaseOpen = true;
+    renderNotice(endedSubscription(), planWithSlug("basic", "49.00"));
+
+    expect(screen.getByTestId("panel-purchase").textContent).not.toMatch(/po okresie próbnym/);
+    expect(priceSentence()).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)");
+  });
+
   it("zakup otwarty: pole zgody bez zdania o przepadających dniach (okresu próbnego już nie ma)", () => {
     flags.purchaseOpen = true;
     renderNotice(endedSubscription(), planWithSlug("basic"));
@@ -408,6 +427,24 @@ describe("TrialNotice — okres próbny po terminie (tryb tylko do odczytu, D2)"
 
     expect(screen.queryByText(TRIAL_ENDED_READ_ONLY_TITLE)).toBeNull();
     expect(screen.getByTestId("trial-notice")).not.toHaveAttribute("data-trial-ended");
+  });
+});
+
+describe("TrialNotice — okres próbny bez prawidłowej ceny planu", () => {
+  beforeEach(() => {
+    flags.purchaseOpen = true;
+  });
+
+  it.each([undefined, "abc"])("cena %s: bez kwoty, zdanie z kontaktem, przycisk nieaktywny, onChangePlan nie woła", (price) => {
+    const badPlan = { ...planWithSlug("basic"), priceMonthly: price as string };
+    const onChangePlan = renderNotice(trialSubscription(), badPlan, { basic: badPlan });
+
+    expect(screen.queryByTestId("plan-price-gross")).toBeNull();
+    expect(screen.getByText(PRICE_MISSING_CONTACT_TEXT)).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: BUY_BUTTON });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onChangePlan).not.toHaveBeenCalled();
   });
 });
 
