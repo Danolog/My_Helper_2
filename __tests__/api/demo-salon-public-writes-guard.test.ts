@@ -47,6 +47,8 @@ const EXCEPTIONS: Record<string, string> = {
     "odwołuje tylko wizytę wskazaną tokenem i nie tworzy danych osobowych; token salonu demo powstaje wyłącznie w panelu (personel), bo rezerwacja online demo odmawia",
   "POST /api/consents/unsubscribe":
     "wycofuje zgodę wskazaną tokenem z wiadomości i nie tworzy danych; w demo wiadomości do klientów nie wychodzą",
+  "POST /api/consents/unsubscribe/one-click":
+    "wycofuje zgodę wskazaną tokenem z nagłówka List-Unsubscribe i nie tworzy danych; w demo wiadomości do klientów nie wychodzą",
   "POST /api/visit-photos/link":
     "decyzja i wycofanie zgody na zdjęcie wskazane tokenem; zdjęć w salonie demo nie ma (createVisitPhoto odmawia DEMO_SALON), więc nie ma też linków",
   "POST /api/visit-photos/link/photo": "tylko odczyt zdjęcia wskazanego tokenem; w salonie demo zdjęć nie ma",

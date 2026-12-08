@@ -138,6 +138,11 @@ describe("notifySlotOffer", () => {
     // Token wypisania we fragmencie adresu, nie w ścieżce.
     expect(msg.text).toContain(`https://app.example.test/wypisz#${TOKEN}`);
     expect(msg.html).toContain(`/wypisz#${TOKEN}`);
+    // Wypisanie jednym kliknięciem w programie pocztowym (RFC 8058): ta sama zgoda.
+    expect(msg.headers).toEqual({
+      "List-Unsubscribe": `<https://app.example.test/api/consents/unsubscribe/one-click?token=${TOKEN}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
     expect(msg.text).not.toContain(`/wypisz/${TOKEN}`);
   });
 

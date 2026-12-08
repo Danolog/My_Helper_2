@@ -35,6 +35,12 @@ export interface EmailMessage {
    * salonu demo działa niezależnie od tego pola. Domyślnie zapis jest.
    */
   recordNotification?: boolean | undefined;
+  /**
+   * Dodatkowe nagłówki wiadomości przekazywane do Resend bez zmian (np.
+   * `List-Unsubscribe`). Wywołujący odpowiada za bezpieczne wartości.
+   * Bez tego pola żądanie do Resend jest takie jak dotąd.
+   */
+  headers?: Record<string, string> | undefined;
 }
 
 /**
@@ -199,6 +205,7 @@ async function sendViaResend(apiKey: string, from: string, msg: EmailMessage): P
             })),
           }
         : {}),
+      ...(msg.headers && Object.keys(msg.headers).length > 0 ? { headers: msg.headers } : {}),
     }),
   });
 
