@@ -108,7 +108,8 @@ vi.mock("@/lib/auth-middleware", () => ({
 }));
 // Bramka bety (@/lib/beta-access) zostaje prawdziwa: test rejestracji ustawia listę na
 // adres swojego konta i potwierdzony e-mail, a serwer „ma pocztę”. Test sprawdza
-// blokady i indeksy, nie bramkę. Żadna inna trasa z tego pliku nie importuje @/lib/email.
+// blokady i indeksy, nie bramkę. sendEmail jest atrapą dla całego pliku (mockSendEmail),
+// więc żadna trasa z tego pliku nie wysyła prawdziwej poczty.
 vi.mock("@/lib/email", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/email")>()),
   isEmailConfigured: () => true,
@@ -849,7 +850,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect((await deliver("invoice.paid", inv)).status).toBe(200);
       const [paid, ...rest] = await byPi();
       expect(rest).toEqual([]);
-      expect(paid).toEqual(expect.objectContaining({ status: "succeeded", amount: "149.00", currency: "pln" }));
+      expect(paid).toEqual(expect.objectContaining({ status: "succeeded", amount: "149.00", currency: "PLN" }));
       expect(paid!.paidAt).toBeInstanceOf(Date);
 
       setStripe(sub, "past_due");
