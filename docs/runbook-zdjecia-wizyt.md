@@ -401,20 +401,49 @@ Do zrobienia przed włączeniem:
         wycofanie usuwa zdjęcie i zapisuje ślad jak przy włączonej fladze.
         Link decyzji, decyzja i miniatura dają wtedy 404. Origin, limit na IP
         i Zod obowiązują także przy wyłączonej fladze.
-- [ ] **SEC-A4b-1, zgoda nie do podrobienia zmianą e-maila na karcie (warunek
-      przed flagą; odznaczyć po scaleniu).** Link decyzji jest powiązany z adresem
-      e-mail karty: token to część losowa i HMAC (id zdjęcia + adres, klucz z
-      `BETTER_AUTH_SECRET`), w bazie dalej tylko skrót tokenu, bez migracji.
-      Podgląd, miniatura i decyzja liczą HMAC z adresem, który karta ma teraz:
-      zmiana adresu unieważnia link. Zmiana adresu na karcie ze zdjęciem bez
-      decyzji wysyła informację na POPRZEDNI adres (bez zdjęcia i tokenu). Ślad
-      `visit_photo.consent_link_issued` niesie `recipientHash` (HMAC adresu)
-      i czas wpisu. Trwały link wycofania nie zależy od adresu. Zmiana
-      `BETTER_AUTH_SECRET` unieważnia oczekujące linki decyzji (salon wysyła
-      ponownie). Ryzyko, które zostaje: personel wpisuje własny adres, ZANIM
-      powstanie zdjęcie, albo na kartę bez adresu — wtedy nikt nie dostaje
-      informacji. Pełna ochrona wymaga adresu potwierdzonego przez klientkę
-      (osobna decyzja).
+- [x] **SEC-A4b-1a, link decyzji związany z adresem karty (#792).** Token
+      to część losowa i HMAC (id zdjęcia + adres, klucz z `BETTER_AUTH_SECRET`),
+      w bazie tylko skrót tokenu. Podgląd, miniatura i decyzja liczą HMAC
+      z adresem, który karta ma teraz: zmiana adresu unieważnia link. Zmiana
+      adresu na karcie ze zdjęciem bez decyzji wysyła informację na POPRZEDNI
+      adres (bez zdjęcia i tokenu). Ślad `visit_photo.consent_link_issued`
+      niesie `recipientHash` (HMAC adresu). Trwały link wycofania nie zależy od
+      adresu. Skutki zmiany `BETTER_AUTH_SECRET`: `docs/runbook-krok-d.md`,
+      sekcja „Zmiana better-auth-secret — skutki”.
+- [ ] **SEC-A4b-1b, adres i wydający link zapisane w bazie (migracja 0040;
+      odznaczyć po scaleniu).**
+      - Przy zrobieniu zdjęcia `visit_photos.client_email_hash` zapisuje skrót
+        adresu z karty (ten sam kształt co `client_consents.contact_hash`).
+        Gdy karta ma teraz inny adres albo zdjęcie powstało przy karcie bez
+        adresu, link decyzji nie powstaje (409 `CARD_EMAIL_CHANGED`); zdjęcie
+        bez decyzji usuwa się samo po 30 dniach.
+      - Przed wysłaniem linku personel zaznacza oświadczenie „Adres e-mail na
+        karcie podała klientka i link trafi do niej” (bez niego 400
+        `RECIPIENT_NOT_CONFIRMED`). Konto i czas oświadczenia trafiają do
+        `visit_photos.consent_link_issued_by` i `consent_link_attested_at`.
+      - Decyzja z linku zapisuje w `client_consents` kanał `email`, skrót
+        adresu odbiorcy (`contact_hash`) oraz konto i czas oświadczenia
+        (`link_issued_by`, `link_attested_at`). Wyzwalacz sprawdza zgodność
+        z wierszem zdjęcia; pola są niezmienne, rola aplikacji nie ma UPDATE.
+        Linki wydane przed 0040 dają `invalid` (salon wysyła ponownie).
+      - Informacja na poprzedni adres jest bezosobowa i warunkowa („jeśli
+        otrzymano link…”) i podlega limitowi wiadomości na odbiorcę (3 na
+        godzinę, 10 na dobę). Pominięcie przez limit: ostrzeżenie w logu ze
+        skrótem adresu; nieudana wysyłka: wpis w historii powiadomień, jak
+        każdy e-mail.
+- [ ] **SEC-A4b-1c, akceptacja ryzyka resztkowego (właściciel: CRCO).**
+      Przegląd przy włączeniu flagi, po 90 dniach albo przy pierwszej skardze.
+      Ścieżki, które zostają:
+      - personel wpisuje własny adres, zanim powstanie zdjęcie, albo zdjęcie
+        robi przy karcie bez adresu i adres dopisuje — w drugim przypadku link
+        nie powstanie (brak skrótu), w pierwszym oświadczenie personelu jest
+        fałszywe i zostaje w rejestrze zgód z kontem wydającego;
+      - zmiana adresu przed zdjęciem → decyzja → przywrócenie adresu: żadna
+        wiadomość nie wychodzi, ślad zostaje tylko w rejestrze (skrót adresu
+        odbiorcy inny niż bieżący adres karty).
+      Pełna ochrona wymaga adresu potwierdzonego przez klientkę (osobna
+      decyzja). Zdanie do umowy powierzenia (odpowiedzialność salonu za
+      adres na karcie) — osobne zadanie, jeszcze otwarte.
 - [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
       - A5-1: alert na `public_copy_orphaned` oraz `public copy not
         recognized` (metryka z logu i powiadomienie do właściciela runbooka)

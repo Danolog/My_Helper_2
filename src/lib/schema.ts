@@ -830,6 +830,14 @@ export const visitPhotos = pgTable(
     // SHA-256 (base64url) surowego tokenu i termin ważności; decyzja zeruje oba.
     consentTokenHash: text("consent_token_hash"),
     consentTokenExpiresAt: timestamp("consent_token_expires_at", { withTimezone: true }),
+    // Skrót (SHA-256, base64url) adresu e-mail karty z chwili wstawienia zdjęcia (0040, SEC-A4b-1;
+    // `consentContactHash`, bez klucza). Link decyzji powstaje tylko, gdy karta ma TEN SAM adres;
+    // NULL (karta bez adresu albo zdjęcie sprzed 0040) = link nie powstaje. Rola aplikacji nie ma UPDATE.
+    clientEmailHash: text("client_email_hash"),
+    // Konto personelu, które wydało bieżący link decyzji i oświadczyło, że adres na karcie podała
+    // klientka (0040), oraz czas tego oświadczenia z bazy. Decyzja kopiuje oba do wierszy zgody.
+    consentLinkIssuedBy: text("consent_link_issued_by"),
+    consentLinkAttestedAt: timestamp("consent_link_attested_at", { withTimezone: true }),
   },
   (table) => [
     uniqueIndex("visit_photos_object_name_uq").on(table.objectName),
@@ -870,6 +878,14 @@ export const visitPhotos = pgTable(
     check("visit_photos_shared_status", sql`${table.status} <> 'udostepniony' OR ${table.sharedAt} IS NOT NULL`),
     // Zdjęcie zawsze wskazuje osobę: wizytę albo kartę (rola aplikacji nie ma UPDATE tych kolumn).
     check("visit_photos_subject_present", sql`${table.appointmentId} IS NOT NULL OR ${table.clientId} IS NOT NULL`),
+    check(
+      "visit_photos_client_email_hash_format",
+      sql`${table.clientEmailHash} IS NULL OR ${table.clientEmailHash} ~ '^[A-Za-z0-9_-]{43}$'`
+    ),
+    check(
+      "visit_photos_consent_link_issuer_pair",
+      sql`(${table.consentLinkIssuedBy} IS NULL) = (${table.consentLinkAttestedAt} IS NULL) AND (${table.consentLinkIssuedBy} IS NULL OR length(${table.consentLinkIssuedBy}) > 0)`
+    ),
     check(
       "visit_photos_consent_token_pair",
       sql`(${table.consentTokenHash} IS NULL) = (${table.consentTokenExpiresAt} IS NULL) AND (${table.consentTokenHash} IS NULL OR ${table.consentTokenHash} ~ '^[A-Za-z0-9_-]{43}$')`
@@ -1498,6 +1514,11 @@ export const clientConsents = pgTable(
     photoHash: text("photo_hash"),
     // `udzielona` albo `odmowa` (odmowa tylko dla zgód na zdjęcie; nigdy nie jest aktywną zgodą).
     decision: text("decision").default("udzielona").notNull(),
+    // Zgoda na zdjęcie z linku (0040): konto personelu, które wydało link i oświadczyło, że adres
+    // na karcie podała klientka, oraz czas oświadczenia — kopia z wiersza zdjęcia przy decyzji.
+    // Bez FK (jak recorded_by): dowód zostaje po usunięciu konta. Niezmienne.
+    linkIssuedBy: text("link_issued_by"),
+    linkAttestedAt: timestamp("link_attested_at", { withTimezone: true }),
   },
   (table) => [
     uniqueIndex("client_consents_unsubscribe_token_uq").on(table.unsubscribeToken),
@@ -1531,7 +1552,9 @@ export const clientConsents = pgTable(
     ),
     check(
       "client_consents_channel_by_purpose",
-      sql`(${table.purpose} IN (${consentList(CLIENT_CONSENT_PURPOSES_WITH_CHANNEL)})) = (${table.channel} IS NOT NULL)`
+      // Wyjątek (0040): decyzja klienta z linku zdjęcia ma kanał e-mail i skrót adresu odbiorcy
+      // (dowód, na jaki adres poszedł link — art. 7 ust. 1 RODO). Tylko ten cel i tylko e-mail.
+      sql`((${table.purpose} IN (${consentList(CLIENT_CONSENT_PURPOSES_WITH_CHANNEL)})) = (${table.channel} IS NOT NULL)) OR (${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)}) AND ${table.source} = 'link_zdjecia' AND ${table.channel} = 'email')`
     ),
     check("client_consents_source_valid", sql`${table.source} IN (${consentList(CLIENT_CONSENT_SOURCES)})`),
     // Konto zapisującego wtedy i tylko wtedy, gdy zapisał personel.
@@ -1608,6 +1631,12 @@ export const clientConsents = pgTable(
       "client_consents_photo_source",
       sql`(${table.purpose} NOT IN (${consentList(PHOTO_CONSENT_PURPOSES)}) AND ${table.source} <> 'link_zdjecia') OR (${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)}) AND (${table.source} = 'link_zdjecia' OR (${table.source} = 'personel' AND ${table.decision} = 'odmowa')))`
     ),
+    // Konto wydającego link i czas oświadczenia (0040): parą i tylko przy decyzji z linku zdjęcia.
+    check(
+      "client_consents_link_issuer_pair",
+      sql`(${table.linkIssuedBy} IS NULL) = (${table.linkAttestedAt} IS NULL) AND (${table.linkIssuedBy} IS NULL OR length(${table.linkIssuedBy}) > 0)`
+    ),
+    check("client_consents_link_issuer_scope", sql`${table.linkIssuedBy} IS NULL OR ${table.source} = 'link_zdjecia'`),
     check(
       "client_consents_photo_withdrawal_source",
       sql`${table.withdrawnSource} IS DISTINCT FROM 'link_zdjecia' OR ${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)})`

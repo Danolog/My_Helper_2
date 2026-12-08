@@ -96,6 +96,9 @@ async function pastAppointment(fields: { clientId?: string | null; notes?: strin
   return row!.id;
 }
 
+/** Konto wydające link w danych testu (tekst, bez klucza obcego). */
+const OWNER_EVIDENCE = "it-vpdel-issuer";
+
 async function insertPhoto(fields: { clientId?: string | null; appointmentId?: string | null; createdAt?: Date }) {
   const [row] = await h!.db
     .insert(visitPhotos)
@@ -105,6 +108,10 @@ async function insertPhoto(fields: { clientId?: string | null; appointmentId?: s
       appointmentId: fields.appointmentId ?? null,
       objectName: `${salonId}/${randomUUID()}.jpg`,
       contentHash: HASH,
+      // 0040: skrót adresu karty i wydany link — dowód, który kopiuje decyzja z linku.
+      clientEmailHash: randomBytes(32).toString("base64url"),
+      consentLinkIssuedBy: OWNER_EVIDENCE,
+      consentLinkAttestedAt: sql`now()`,
       ...(fields.createdAt ? { createdAt: fields.createdAt } : {}),
     })
     .returning({ id: visitPhotos.id, objectName: visitPhotos.objectName });
@@ -124,6 +131,11 @@ async function publishToGallery(photoId: string, clientId: string, copyUrl?: str
     confirmedAt: sql`now()`,
     visitPhotoId: photoId,
     photoHash: HASH,
+    // 0040: kanał, skrót adresu odbiorcy oraz konto i czas oświadczenia z wydania linku (wyzwalacz MHC01).
+    channel: "email",
+    contactHash: sql`(SELECT ${visitPhotos.clientEmailHash} FROM ${visitPhotos} WHERE ${visitPhotos.id} = ${photoId})`,
+    linkIssuedBy: OWNER_EVIDENCE,
+    linkAttestedAt: sql`(SELECT ${visitPhotos.consentLinkAttestedAt} FROM ${visitPhotos} WHERE ${visitPhotos.id} = ${photoId})`,
   });
   const url = copyUrl ?? `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
   await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photoId, afterPhotoUrl: url });

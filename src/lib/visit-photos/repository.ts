@@ -37,6 +37,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import sharp from "sharp";
+import { consentContactHash } from "@/lib/consents/contact";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
@@ -332,6 +333,24 @@ async function referencesBelongToSalon(tx: DbTx, salonId: string, input: CreateV
   return results.every((rows) => rows.length === 1);
 }
 
+/**
+ * Skrót adresu e-mail karty w transakcji zapisu zdjęcia (migracja 0040, SEC-A4b-1) albo null
+ * (zdjęcie bez karty, karta bez poprawnego adresu). `FOR SHARE` na wierszu karty: zmiana adresu
+ * (`PUT /api/clients/[id]` blokuje kartę `FOR UPDATE`) czeka do końca INSERT, więc skrót
+ * odpowiada adresowi, jaki karta miała przy zapisie zdjęcia. Link decyzji powstaje później tylko
+ * dla tego samego adresu (`issuePhotoConsentLink`).
+ */
+async function cardEmailHashInTx(tx: DbTx, salonId: string, clientId: string | null): Promise<string | null> {
+  if (!clientId) return null;
+  const [card] = await tx
+    .select({ email: clients.email })
+    .from(clients)
+    .where(and(eq(clients.id, clientId), eq(clients.salonId, salonId)))
+    .limit(1)
+    .for("share");
+  return consentContactHash("email", card?.email);
+}
+
 /** Status wizyty, przy którym wolno przypiąć do niej zdjęcie pracy (A4a). */
 const COMPLETED_APPOINTMENT_STATUS = "completed";
 
@@ -392,6 +411,7 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
       ) {
         throw new VisitPhotoError("FOREIGN_REFERENCE");
       }
+      const clientEmailHash = await cardEmailHashInTx(tx, salonId, input.clientId ?? null);
       const [inserted] = await tx
         .insert(visitPhotos)
         .values({
@@ -402,6 +422,7 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
           serviceId: input.serviceId ?? null,
           objectName,
           contentHash,
+          clientEmailHash,
         })
         .returning();
       return inserted;

@@ -46,6 +46,8 @@ vi.mock("@/lib/email", async (importOriginal) => ({
 }));
 
 import * as route from "@/app/api/clients/[id]/route";
+import { consentContactHash } from "@/lib/consents/contact";
+import { resetRecipientLimitsForTests } from "@/lib/email-recipient-limit";
 import { clients, salons, user, visitPhotos } from "@/lib/schema";
 import { decidePhotoLink, openPhotoLink } from "@/lib/visit-photos/public-link";
 import { issuePhotoConsentLink, refusePhotoByStaff } from "@/lib/visit-photos/consents";
@@ -57,6 +59,7 @@ const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-sec-a4b1-${RUN}`;
 const HASH = "0123456789abcdef".repeat(4);
 const OLD = "klientka@example.invalid";
+const ISSUER = { actorUserId: OWNER, recipientConfirmed: true } as const;
 let salonId = "";
 
 const put = async (clientId: string, body: unknown) =>
@@ -76,9 +79,17 @@ async function newCard(email: string | null = OLD): Promise<string> {
 }
 
 async function newPhoto(clientId: string): Promise<string> {
+  // 0040: skrót adresu karty z chwili zdjęcia (jak createVisitPhoto).
+  const [card] = await h!.db.select({ email: clients.email }).from(clients).where(eq(clients.id, clientId));
   const [row] = await h!.db
     .insert(visitPhotos)
-    .values({ salonId, clientId, objectName: `${salonId}/${randomUUID()}.jpg`, contentHash: HASH })
+    .values({
+      salonId,
+      clientId,
+      objectName: `${salonId}/${randomUUID()}.jpg`,
+      contentHash: HASH,
+      clientEmailHash: consentContactHash("email", card?.email),
+    })
     .returning({ id: visitPhotos.id });
   return row!.id;
 }
@@ -112,6 +123,8 @@ suite("SEC-A4b-1: zmiana adresu na karcie przy zdjęciu czekającym na decyzję"
     ctl.salonId = salonId;
     ctl.userId = OWNER;
     ctl.sendEmail.mockReset().mockResolvedValue({ success: true });
+    // Wspólny limit wiadomości na odbiorcę (3/h): testy piszą wielokrotnie na ten sam adres.
+    resetRecipientLimitsForTests();
     vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
   });
 
@@ -122,7 +135,7 @@ suite("SEC-A4b-1: zmiana adresu na karcie przy zdjęciu czekającym na decyzję"
   it("a) oczekujący link: podmiana adresu → link nieważny, wiadomość na poprzedni adres bez tokenu", async () => {
     const clientId = await newCard();
     const photoId = await newPhoto(clientId);
-    const { token } = await issuePhotoConsentLink(salonId, photoId, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photoId, ISSUER);
 
     const res = await put(clientId, { email: "personel@example.invalid" });
     expect(res.status).toBe(200);
@@ -158,7 +171,7 @@ suite("SEC-A4b-1: zmiana adresu na karcie przy zdjęciu czekającym na decyzję"
 
     const decidedCard = await newCard();
     const decidedPhoto = await newPhoto(decidedCard);
-    const { token } = await issuePhotoConsentLink(salonId, decidedPhoto, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, decidedPhoto, ISSUER);
     await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toMatchObject({ status: "decided" });
     ctl.sendEmail.mockClear();
     expect((await put(decidedCard, { email: "inny@example.invalid" })).status).toBe(200);

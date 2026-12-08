@@ -35,10 +35,16 @@
  * przywraca link; karta bez adresu → `NO_EMAIL` bez zmiany poprzedniego linku; trwały link
  * wycofania działa po zmianie adresu.
  *
+ * Część 5 — migracja 0040: skrót adresu karty przy zdjęciu blokuje wydanie linku po zmianie
+ * adresu (`CARD_EMAIL_CHANGED`) i dla zdjęcia bez skrótu; wydanie zapisuje konto personelu i czas
+ * oświadczenia; decyzja z linku ma kanał e-mail, skrót adresu odbiorcy oraz konto i czas oświadczenia
+ * (wyzwalacz MHC01 sprawdza zgodność z wierszem zdjęcia, pola niezmienne, rola aplikacji bez UPDATE);
+ * odmowa personelu bez tych pól; CHECK-i kanału i pary pól.
+ *
  * Uruchomienie: `pnpm test:pg` (CI). Wymaga bazy po `pnpm db:migrate`.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
@@ -68,6 +74,7 @@ vi.mock("@/lib/storage", async (importOriginal) => ({
 }));
 
 import { POST as photoLinkPost } from "@/app/api/visit-photos/link/route";
+import { consentContactHash } from "@/lib/consents/contact";
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
 import { logger } from "@/lib/logger";
 import { clientConsents, clients, galleryPhotos, salons, user, visitPhotos } from "@/lib/schema";
@@ -94,6 +101,9 @@ type PgError = { code?: unknown; constraint_name?: unknown };
 const HASH = "0123456789abcdef".repeat(4);
 const OTHER_HASH = "f".repeat(64);
 const token43 = () => randomBytes(32).toString("base64url");
+/** Skrót adresu karty przy zdjęciu w części 1 (0040); kształt jak consentContactHash. */
+const EMAIL_HASH = createHash("sha256").update("klientka@example.invalid", "utf8").digest("base64url");
+const PHOTO_PURPOSES = ["zdjecie_karta", "zdjecie_social", "zdjecie_galeria"];
 
 // ——— Część 1: baza ———
 
@@ -149,8 +159,10 @@ async function seedTx(c: Conn) {
 
 async function photoTx(c: Conn, salonId: string, clientId: string): Promise<string> {
   const [row] = (await c.unsafe(
-    `INSERT INTO visit_photos (salon_id, client_id, object_name, content_hash) VALUES ($1::uuid, $2::uuid, $3, $4) RETURNING id`,
-    [salonId, clientId, `${salonId}/${randomUUID()}.jpg`, HASH],
+    // 0040: skrót adresu karty i bieżące wydanie linku (konto + czas oświadczenia), z których decyzja kopiuje dowód.
+    `INSERT INTO visit_photos (salon_id, client_id, object_name, content_hash, client_email_hash, consent_link_issued_by, consent_link_attested_at)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5, 'u1', now()) RETURNING id`,
+    [salonId, clientId, `${salonId}/${randomUUID()}.jpg`, HASH, EMAIL_HASH],
   )) as Array<{ id: string }>;
   return row!.id;
 }
@@ -165,25 +177,43 @@ type ConsentRow = {
   visit_photo_id?: string | null;
   photo_hash?: string | null;
   confirmed?: boolean;
+  /**
+   * Dowód odbiorcy i wydającego (0040). Domyślnie dla decyzji z linku zdjęcia: kanał e-mail, a skrót
+   * adresu, konto i czas oświadczenia przepisane z wiersza zdjęcia (jak robi aplikacja); dla
+   * pozostałych wierszy brak. Jawny obiekt nadpisuje każde pole (do sprawdzania odmów).
+   */
+  evidence?: { channel: string | null; contact_hash: string | null; link_issued_by: string | null; link_attested_at: "photo" | "now" | null };
 };
 
 /** INSERT wiersza rejestru w SAVEPOINT; domyślnie zgoda klienta linkiem na zdjęcie. */
 function consentTx(c: Conn, row: ConsentRow) {
+  const source = row.source ?? "link_zdjecia";
+  const linkDecision = source === "link_zdjecia" && PHOTO_PURPOSES.includes(row.purpose);
+  const ev = row.evidence;
+  const fromPhoto = (col: string) => `(SELECT vp.${col} FROM visit_photos vp WHERE vp.id = $9::uuid)`;
+  const channel = ev ? "$11" : linkDecision ? "'email'" : "NULL";
+  const contact = ev ? "$12" : linkDecision ? fromPhoto("client_email_hash") : "NULL";
+  const issuer = ev ? "$13" : linkDecision ? fromPhoto("consent_link_issued_by") : "NULL";
+  const attestedMode = ev ? ev.link_attested_at : linkDecision ? "photo" : null;
+  const attested = attestedMode === "photo" ? fromPhoto("consent_link_attested_at") : attestedMode === "now" ? "now()" : "NULL";
   return failure(
     c,
-    `INSERT INTO client_consents (salon_id, client_id, purpose, source, recorded_by, content_version, unsubscribe_token, confirmed_at, decision, visit_photo_id, photo_hash)
-     VALUES ($1::uuid, $2::uuid, $3, $4, $5, $3 || '.link.v1', $6, CASE WHEN $7::boolean THEN now() END, $8, $9::uuid, $10)`,
+    `INSERT INTO client_consents (salon_id, client_id, purpose, source, recorded_by, content_version, unsubscribe_token, confirmed_at, decision, visit_photo_id, photo_hash,
+                                  channel, contact_hash, link_issued_by, link_attested_at)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5, $3 || '.link.v1', $6, CASE WHEN $7::boolean THEN now() END, $8, $9::uuid, $10,
+             ${channel}, ${contact}, ${issuer}, ${attested})`,
     [
       row.salon_id,
       row.client_id,
       row.purpose,
-      row.source ?? "link_zdjecia",
+      source,
       row.recorded_by ?? null,
       token43(),
       row.confirmed ?? true,
       row.decision ?? "udzielona",
       row.visit_photo_id === undefined ? null : row.visit_photo_id,
       row.photo_hash === undefined ? HASH : row.photo_hash,
+      ...(ev ? [ev.channel, ev.contact_hash, ev.link_issued_by] : []),
     ],
   );
 }
@@ -385,6 +415,8 @@ suite("rola aplikacji (0038): uprawnienia kolumnowe", () => {
 
 const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-zgz-repo-${RUN}`;
+/** Wydający link z oświadczeniem, że adres podała klientka. */
+const ISSUER = { actorUserId: OWNER, recipientConfirmed: true } as const;
 let salonId = "";
 
 async function newPhoto(email: string | null = "klientka@example.invalid"): Promise<{ id: string; clientId: string; objectName: string }> {
@@ -393,9 +425,10 @@ async function newPhoto(email: string | null = "klientka@example.invalid"): Prom
     .values({ salonId, firstName: "IT", lastName: "ZGZ", email })
     .returning({ id: clients.id });
   const objectName = `${salonId}/${randomUUID()}.jpg`;
+  // 0040: skrót adresu karty z chwili zdjęcia, jak w createVisitPhoto.
   const [row] = await h!.db
     .insert(visitPhotos)
-    .values({ salonId, clientId: card!.id, objectName, contentHash: HASH })
+    .values({ salonId, clientId: card!.id, objectName, contentHash: HASH, clientEmailHash: consentContactHash("email", email) })
     .returning({ id: visitPhotos.id });
   return { id: row!.id, clientId: card!.id, objectName };
 }
@@ -453,7 +486,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
   it("link: w bazie skrót tokenu i termin; flaga wyłączona → DISABLED", async () => {
     const photo = await newPhoto();
     const now = new Date();
-    const { token, expiresAt } = await issuePhotoConsentLink(salonId, photo.id, OWNER, now);
+    const { token, expiresAt } = await issuePhotoConsentLink(salonId, photo.id, ISSUER, now);
     expect(expiresAt.getTime()).toBe(now.getTime() + PHOTO_CONSENT_LINK_TTL_MS);
     const [row] = await h!.db
       .select({ hash: visitPhotos.consentTokenHash, exp: visitPhotos.consentTokenExpiresAt })
@@ -463,12 +496,12 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
     expect(row!.hash).not.toBe(token);
     expect(row!.exp?.getTime()).toBe(expiresAt.getTime());
     vi.stubEnv("VISIT_PHOTOS_ENABLED", "off");
-    await expect(issuePhotoConsentLink(salonId, photo.id, OWNER)).rejects.toBeInstanceOf(PhotoConsentError);
+    await expect(issuePhotoConsentLink(salonId, photo.id, ISSUER)).rejects.toBeInstanceOf(PhotoConsentError);
   });
 
   it("decyzja: wiersz na każdy zakres z wersją treści i skrótem; token jednorazowy; aktywne zakresy", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_galeria", "zdjecie_karta"])).resolves.toEqual({
       status: "decided",
       granted: ["zdjecie_galeria", "zdjecie_karta"],
@@ -484,12 +517,12 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
     ]);
     expect(await activePhotoConsentScopes(salonId, photo.id)).toEqual(["zdjecie_karta", "zdjecie_galeria"]);
     await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_social"])).resolves.toEqual({ status: "invalid" });
-    await expect(issuePhotoConsentLink(salonId, photo.id, OWNER)).rejects.toMatchObject({ code: "ALREADY_DECIDED" });
+    await expect(issuePhotoConsentLink(salonId, photo.id, ISSUER)).rejects.toMatchObject({ code: "ALREADY_DECIDED" });
   });
 
   it("odmowa wszystkiego: zdjęcie i obiekt usunięte od razu, odmowy zostają w rejestrze", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await expect(decidePhotoConsentByToken(salonId, token, [])).resolves.toEqual({
       status: "decided",
       granted: [],
@@ -506,7 +539,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
   it("wygasły link → expired bez zapisu; zły kształt, obcy salon → invalid", async () => {
     const photo = await newPhoto();
     const issuedAt = new Date(Date.now() - PHOTO_CONSENT_LINK_TTL_MS - 60_000);
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER, issuedAt);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER, issuedAt);
     await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toEqual({ status: "expired" });
     expect(await consentRows(photo.id)).toEqual([]);
     await expect(decidePhotoConsentByToken(salonId, "krótki", ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
@@ -517,7 +550,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
 suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
   it("wycofanie: kopia publiczna, wpis galerii, obiekt i wiersz usunięte w jednej transakcji; ślad w rejestrze", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria", "zdjecie_social"]);
     const copy = `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.webp`;
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copy });
@@ -545,7 +578,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
 
   it("błąd zasobnika publicznego → nic nie znika (transakcja wycofana)", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg` });
     storage.deleteFile.mockRejectedValue(new Error("public down"));
@@ -556,7 +589,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
 
   it("nierozpoznana kopia (inny zasobnik niż bieżący sterownik): wycofanie przechodzi (art. 7 ust. 3), ślad do ręcznego sprzątnięcia", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
@@ -584,7 +617,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
 
   it("usunięcie zdjęcia przez salon (deleteVisitPhoto) z nierozpoznaną kopią: przechodzi (art. 17), ślad do ręcznego sprzątnięcia", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
     await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: copyOf(salonId) });
     await expect(deleteVisitPhoto(salonId, photo.id, OWNER)).resolves.toBe(true);
@@ -613,7 +646,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     ]);
 
     const after = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, after.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, after.id, ISSUER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"]);
     await expect(refusePhotoByStaff(salonId, after.id, OWNER)).resolves.toBe(true);
     expect(await photoExists(after.id)).toBe(false);
@@ -623,7 +656,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
 
   it("ogólne wycofanie zgód karty (withdrawConsentsInTx) nie dotyka zgód na zdjęcie", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"]);
     const n = await forSalon(salonId).raw((tx) =>
       withdrawConsentsInTx(tx, salonId, { clientId: photo.clientId, source: "personel", withdrawnBy: OWNER }),
@@ -639,7 +672,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
 suite("visit-photos/public-link: link klientki (A4b)", () => {
   it("social bez karty: CARD_REQUIRED, żaden wiersz, zdjęcie bez decyzji, link dalej ważny", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_social"])).rejects.toMatchObject({ code: "CARD_REQUIRED" });
     await expect(decidePhotoLink(token, ["zdjecie_galeria"])).rejects.toMatchObject({ code: "CARD_REQUIRED" });
     expect(await consentRows(photo.id)).toEqual([]);
@@ -651,7 +684,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
 
   it("podgląd stanu i miniatura niczego nie zmieniają (A4-T2)", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     const [before] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photo.id));
     await openPhotoLink(token);
     await expect(readPhotoForLink(token)).resolves.toEqual({ data: Buffer.from([1, 2, 3]), contentType: "image/webp" });
@@ -663,7 +696,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
 
   it("trwały link wycofania: skrót w bazie, wycofanie jednym krokiem usuwa zdjęcie, link decyzji → invalid", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     const decided = await decidePhotoLink(token, ["zdjecie_karta", "zdjecie_galeria"]);
     expect(decided).toMatchObject({ status: "decided", granted: ["zdjecie_karta", "zdjecie_galeria"], photoDeleted: false });
     if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
@@ -705,7 +738,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
   it("link decyzji po terminie: expired, bez miniatury i bez zapisu; flaga wyłączona → invalid", async () => {
     const photo = await newPhoto();
     const issuedAt = new Date(Date.now() - PHOTO_CONSENT_LINK_TTL_MS - 60_000);
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER, issuedAt);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER, issuedAt);
     await expect(openPhotoLink(token)).resolves.toEqual({ status: "expired" });
     await expect(readPhotoForLink(token)).resolves.toBeNull();
     await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toEqual({ status: "expired" });
@@ -731,7 +764,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
 
     it("trwały link wycofania → 200, zdjęcie usunięte, wycofanie w rejestrze; bez miniatury", async () => {
       const photo = await newPhoto();
-      const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+      const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
       const decided = await decidePhotoLink(token, ["zdjecie_karta"]);
       if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
       vi.mocked(logger.info).mockClear();
@@ -770,7 +803,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
 
     it("link decyzji → 404 bez zapisu (open, decide, withdraw); po włączeniu flagi dalej ważny", async () => {
       const photo = await newPhoto();
-      const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+      const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
       const [before] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photo.id));
 
       vi.stubEnv("VISIT_PHOTOS_ENABLED", "off");
@@ -804,7 +837,7 @@ async function tokenHashOf(photoId: string): Promise<string | null> {
 suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
   it("podmiana adresu na karcie → link nieważny (podgląd, miniatura, decyzja), bez zapisu", async () => {
     const photo = await newPhoto("Klientka@Example.invalid");
-    const { token, recipient } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token, recipient } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     expect(recipient).toBe("klientka@example.invalid");
     await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
 
@@ -826,24 +859,24 @@ suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
     await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toMatchObject({ status: "decided" });
   });
 
-  it("nowy link po zmianie adresu działa tylko dla nowego adresu; stary link nieważny", async () => {
+  it("po zmianie adresu nowy link nie powstaje (CARD_EMAIL_CHANGED); stary link nieważny", async () => {
     const photo = await newPhoto();
-    const first = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const first = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     await setCardEmail(photo.clientId, "nowy@example.invalid");
-    const second = await issuePhotoConsentLink(salonId, photo.id, OWNER);
-    expect(second.recipient).toBe("nowy@example.invalid");
+    const before = await tokenHashOf(photo.id);
+    await expect(issuePhotoConsentLink(salonId, photo.id, ISSUER)).rejects.toMatchObject({ code: "CARD_EMAIL_CHANGED" });
+    expect(await tokenHashOf(photo.id)).toBe(before);
     await expect(openPhotoLink(first.token)).resolves.toEqual({ status: "invalid" });
-    await expect(openPhotoLink(second.token)).resolves.toMatchObject({ status: "pending" });
     await refusePhotoByStaff(salonId, photo.id, OWNER);
   });
 
   it("karta bez poprawnego adresu → NO_EMAIL, poprzedni link bez zmian", async () => {
     const photo = await newPhoto();
-    await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     const before = await tokenHashOf(photo.id);
     for (const email of [null, "bez-malpy"]) {
       await setCardEmail(photo.clientId, email);
-      await expect(issuePhotoConsentLink(salonId, photo.id, OWNER)).rejects.toMatchObject({ code: "NO_EMAIL" });
+      await expect(issuePhotoConsentLink(salonId, photo.id, ISSUER)).rejects.toMatchObject({ code: "NO_EMAIL" });
       expect(await tokenHashOf(photo.id)).toBe(before);
     }
     await refusePhotoByStaff(salonId, photo.id, OWNER);
@@ -851,12 +884,193 @@ suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
 
   it("trwały link wycofania działa po zmianie adresu na karcie (art. 7 ust. 3)", async () => {
     const photo = await newPhoto();
-    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     const decided = await decidePhotoLink(token, ["zdjecie_karta"]);
     if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
     await setCardEmail(photo.clientId, "inny@example.invalid");
     await expect(openPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "active" });
     await expect(withdrawPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "withdrawn" });
     expect(await photoExists(photo.id)).toBe(false);
+  });
+});
+
+// ——— Część 5: migracja 0040 ———
+
+suite("0040: dowód odbiorcy i wydającego w bazie", () => {
+  async function asApp(c: Conn, salonId: string, query: string, params: unknown[]) {
+    await c.unsafe("SAVEPOINT app");
+    try {
+      await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
+      await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [salonId]);
+      await c.unsafe(query, params);
+      await c.unsafe("RESET ROLE");
+      await c.unsafe("RELEASE SAVEPOINT app");
+      return null;
+    } catch (e) {
+      await c.unsafe("ROLLBACK TO SAVEPOINT app");
+      await c.unsafe("RESET ROLE");
+      return (e as PgError).code;
+    }
+  }
+
+  const good = { channel: "email", contact_hash: EMAIL_HASH, link_issued_by: "u1", link_attested_at: "photo" as const };
+
+  it.each([
+    ["bez kanału i dowodu", { channel: null, contact_hash: null, link_issued_by: null, link_attested_at: null }],
+    ["inny skrót adresu niż przy zdjęciu", { ...good, contact_hash: token43() }],
+    ["inne konto niż wydające link", { ...good, link_issued_by: "u2" }],
+    ["inny czas oświadczenia niż przy wydaniu", { ...good, link_attested_at: "now" as const }],
+    ["bez konta i czasu oświadczenia", { ...good, link_issued_by: null, link_attested_at: null }],
+  ])("decyzja z linku %s → MHC01", async (_name, evidence) => {
+    await inRolledBackTx(async (c) => {
+      const s = await seedTx(c);
+      // Czas oświadczenia przy zdjęciu różny od now() tej transakcji (wariant „inny czas”).
+      await c.unsafe(`UPDATE visit_photos SET consent_link_attested_at = now() - interval '1 minute' WHERE id = $1::uuid`, [s.photoId]);
+      const err = await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence });
+      expect(err?.code).toBe("MHC01");
+      expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence: good })).toBeNull();
+    });
+  });
+
+  it("zdjęcie bez skrótu adresu albo bez wydania linku → decyzja z linku MHC01", async () => {
+    await inRolledBackTx(async (c) => {
+      const s = await seedTx(c);
+      await c.unsafe(`UPDATE visit_photos SET client_email_hash = NULL WHERE id = $1::uuid`, [s.photoId]);
+      expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId }))?.code).toBe("MHC01");
+      const other = await photoTx(c, s.salonA, s.clientId);
+      await c.unsafe(`UPDATE visit_photos SET consent_link_issued_by = NULL, consent_link_attested_at = NULL WHERE id = $1::uuid`, [other]);
+      expect((await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: other }))?.code).toBe("MHC01");
+    });
+  });
+
+  it("CHECK-i: kanał e-mail tylko w decyzji z linku zdjęcia; konto wydającego parą z czasem i tylko przy linku", async () => {
+    await inRolledBackTx(async (c) => {
+      const s = await seedTx(c);
+      const refusal = { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_social", source: "personel", recorded_by: "u1", decision: "odmowa", visit_photo_id: s.photoId };
+      const withEmail = await consentTx(c, { ...refusal, evidence: { channel: "email", contact_hash: EMAIL_HASH, link_issued_by: null, link_attested_at: null } });
+      expect(withEmail?.constraint_name).toBe("client_consents_channel_by_purpose");
+      const withIssuer = await consentTx(c, { ...refusal, evidence: { channel: null, contact_hash: null, link_issued_by: "u1", link_attested_at: "now" } });
+      expect(withIssuer?.constraint_name).toBe("client_consents_link_issuer_scope");
+      const sms = await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId, evidence: { ...good, channel: "sms" } });
+      // Wyzwalacz (BEFORE) odrzuca decyzję z linku z kanałem innym niż e-mail, zanim zadziałają CHECK-i.
+      expect(sms?.code).toBe("MHC01");
+      const half = await failure(c, `UPDATE visit_photos SET consent_link_attested_at = NULL WHERE id = $1::uuid`, [s.photoId]);
+      expect(half?.constraint_name).toBe("visit_photos_consent_link_issuer_pair");
+      const badHash = await failure(c, `UPDATE visit_photos SET client_email_hash = 'x' WHERE id = $1::uuid`, [s.photoId]);
+      expect(badHash?.constraint_name).toBe("visit_photos_client_email_hash_format");
+      // Odmowa personelu bez dowodu przechodzi jak dotąd.
+      expect(await consentTx(c, refusal)).toBeNull();
+    });
+  });
+
+  it("dowód niezmienny (MHC01 dla każdej roli); rola aplikacji: UPDATE wydania linku tak, skrótu i dowodu w rejestrze nie (42501)", async () => {
+    await inRolledBackTx(async (c) => {
+      const s = await seedTx(c);
+      expect(await consentTx(c, { salon_id: s.salonA, client_id: s.clientId, purpose: "zdjecie_karta", visit_photo_id: s.photoId })).toBeNull();
+      const where = `WHERE visit_photo_id = '${s.photoId}'::uuid`;
+      for (const set of [`link_issued_by = 'u2'`, `link_attested_at = now() - interval '1 day'`, `contact_hash = '${token43()}'`]) {
+        expect((await failure(c, `UPDATE client_consents SET ${set} ${where}`))?.code, set).toBe("MHC01");
+      }
+      for (const set of [`link_issued_by = 'u2'`, `channel = NULL`, `contact_hash = NULL`]) {
+        expect(await asApp(c, s.salonA, `UPDATE client_consents SET ${set} ${where}`, []), set).toBe("42501");
+      }
+      const other = await photoTx(c, s.salonA, s.clientId);
+      expect(await asApp(c, s.salonA, `UPDATE visit_photos SET client_email_hash = $2 WHERE id = $1::uuid`, [other, token43()])).toBe("42501");
+      expect(
+        await asApp(c, s.salonA, `UPDATE visit_photos SET consent_link_issued_by = 'u2', consent_link_attested_at = now() WHERE id = $1::uuid`, [other]),
+      ).toBeNull();
+    });
+  });
+});
+
+suite("0040: wydanie linku i decyzja w repozytorium", () => {
+  async function photoState(photoId: string) {
+    const [row] = await h!.db
+      .select({
+        hash: visitPhotos.consentTokenHash,
+        issuedBy: visitPhotos.consentLinkIssuedBy,
+        attestedAt: sql<string | null>`${visitPhotos.consentLinkAttestedAt}::text`,
+      })
+      .from(visitPhotos)
+      .where(eq(visitPhotos.id, photoId));
+    return row!;
+  }
+
+  it("wydanie zapisuje konto i czas oświadczenia; decyzja: kanał e-mail, skrót adresu odbiorcy, konto i czas z wydania", async () => {
+    const photo = await newPhoto("  Klientka@Example.invalid ");
+    await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    // Ponowne wydanie przez inne konto: dowód wskazuje wydającego ważny (ostatni) link.
+    const second = { actorUserId: `${OWNER}-recepcja`, recipientConfirmed: true } as const;
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, second);
+    const issued = await photoState(photo.id);
+    expect(issued.issuedBy).toBe(second.actorUserId);
+    expect(issued.attestedAt).not.toBeNull();
+
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toMatchObject({ status: "decided" });
+    const rows = await h!.db
+      .select({
+        channel: clientConsents.channel,
+        contactHash: clientConsents.contactHash,
+        linkIssuedBy: clientConsents.linkIssuedBy,
+        linkAttestedAt: sql<string | null>`${clientConsents.linkAttestedAt}::text`,
+      })
+      .from(clientConsents)
+      .where(eq(clientConsents.visitPhotoId, photo.id));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(row).toEqual({
+        channel: "email",
+        contactHash: consentContactHash("email", "klientka@example.invalid"),
+        linkIssuedBy: second.actorUserId,
+        linkAttestedAt: issued.attestedAt,
+      });
+    }
+    await withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER });
+  });
+
+  it("adres zmieniony po zdjęciu albo karta bez adresu przy zdjęciu → CARD_EMAIL_CHANGED, nic nie zapisane", async () => {
+    const changed = await newPhoto();
+    await setCardEmail(changed.clientId, "personel@example.invalid");
+    await expect(issuePhotoConsentLink(salonId, changed.id, ISSUER)).rejects.toMatchObject({ code: "CARD_EMAIL_CHANGED" });
+    expect(await photoState(changed.id)).toEqual({ hash: null, issuedBy: null, attestedAt: null });
+
+    // Adres dopisany do karty dopiero po zdjęciu: zdjęcie nie ma skrótu, link nie powstaje.
+    const noEmailAtPhoto = await newPhoto(null);
+    await setCardEmail(noEmailAtPhoto.clientId, "klientka@example.invalid");
+    await expect(issuePhotoConsentLink(salonId, noEmailAtPhoto.id, ISSUER)).rejects.toMatchObject({ code: "CARD_EMAIL_CHANGED" });
+
+    // Powrót adresu z chwili zdjęcia (inna wielkość liter) odblokowuje wydanie.
+    await setCardEmail(changed.clientId, "KLIENTKA@example.invalid");
+    await expect(issuePhotoConsentLink(salonId, changed.id, ISSUER)).resolves.toMatchObject({ recipient: "klientka@example.invalid" });
+    for (const id of [changed.id, noEmailAtPhoto.id]) await refusePhotoByStaff(salonId, id, OWNER);
+  });
+
+  it("bez oświadczenia personelu → RECIPIENT_NOT_CONFIRMED przed bazą", async () => {
+    const photo = await newPhoto();
+    const unconfirmed = { actorUserId: OWNER, recipientConfirmed: false } as unknown as typeof ISSUER;
+    await expect(issuePhotoConsentLink(salonId, photo.id, unconfirmed)).rejects.toMatchObject({ code: "RECIPIENT_NOT_CONFIRMED" });
+    expect(await photoState(photo.id)).toEqual({ hash: null, issuedBy: null, attestedAt: null });
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("odmowa personelu: wiersze bez kanału, skrótu i konta wydającego", async () => {
+    const photo = await newPhoto();
+    await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+    const rows = await h!.db
+      .select({ channel: clientConsents.channel, contactHash: clientConsents.contactHash, linkIssuedBy: clientConsents.linkIssuedBy })
+      .from(clientConsents)
+      .where(eq(clientConsents.visitPhotoId, photo.id));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toEqual({ channel: null, contactHash: null, linkIssuedBy: null });
+  });
+
+  it("link wydany przed 0040 (token bez konta wydającego) → decyzja invalid, bez zapisu", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await h!.db.update(visitPhotos).set({ consentLinkIssuedBy: null, consentLinkAttestedAt: null }).where(eq(visitPhotos.id, photo.id));
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+    expect(await consentRows(photo.id)).toEqual([]);
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
   });
 });
