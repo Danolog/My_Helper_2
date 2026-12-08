@@ -234,6 +234,12 @@ const FACTORIES: Record<string, Factory> = {
     new_value: "pending_payment",
     actor_kind: "system",
   })),
+  // Ślad zdjęć wizyt i zgód (0041): bez kluczy obcych (zostaje po usunięciu zdjęcia i salonu); created_at = now().
+  visit_photo_audit_events: direct(() => ({
+    photo_id: randomUUID(),
+    event: "visit_photo.read",
+    actor_user_id: `${PREFIX}-actor`,
+  })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -396,6 +402,8 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   // Zdjęcia wizyt (0036): SELECT, INSERT, DELETE i UPDATE tylko kolumn stanu. Przepięcie salon_id w (d)
   // = 42501 z braku uprawnienia; izolację UPDATE sprawdza (e) na podpisie, DELETE podlega polityce (0 wierszy).
   visit_photos: { dUpdate: "42501" },
+  // Ślad zdjęć i zgód (0041): tylko SELECT i INSERT; wyzwalacz dodatkowo odrzuca UPDATE i DELETE młodszych wpisów.
+  visit_photo_audit_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
 };
 
 /**

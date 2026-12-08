@@ -20,6 +20,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { appointments, clients, employees, salons, user, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { createVisitPhoto, VisitPhotoError } from "@/lib/visit-photos/repository";
+import { PHOTO_UPLOAD_STATEMENTS_VERSION } from "@/lib/visit-photos/staff-statements";
 
 const h = await vi.hoisted(async () => (await import("./pg-harness")).createIntegrationDb());
 const storage = vi.hoisted(() => ({ uploadPrivate: vi.fn(), deletePrivate: vi.fn() }));
@@ -108,7 +109,7 @@ suite("createVisitPhoto: FOR SHARE wizyty w roli aplikacji (E785-3)", () => {
   it("wizyta zakończona z tą samą kartą → wiersz zapisany z wizytą i kartą", async () => {
     const clientId = await newClient();
     const appointmentId = await completedAppointment(clientId);
-    const row = await createVisitPhoto({ salonId: salonA, actorUserId: OWNER_A, appointmentId, clientId, employeeId, data: await jpeg() });
+    const row = await createVisitPhoto({ salonId: salonA, actorUserId: OWNER_A, appointmentId, clientId, employeeId, data: await jpeg(), statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION });
     expect(row).toMatchObject({ salonId: salonA, appointmentId, clientId, employeeId });
     const stored = await h!.db.select({ id: visitPhotos.id }).from(visitPhotos).where(eq(visitPhotos.id, row.id));
     expect(stored).toHaveLength(1);
@@ -126,7 +127,7 @@ suite("createVisitPhoto: FOR SHARE wizyty w roli aplikacji (E785-3)", () => {
       return { pathname };
     });
     await expect(
-      createVisitPhoto({ salonId: salonA, actorUserId: OWNER_A, appointmentId, clientId, data: await jpeg() }).catch(errorCode)
+      createVisitPhoto({ salonId: salonA, actorUserId: OWNER_A, appointmentId, clientId, data: await jpeg(), statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION }).catch(errorCode)
     ).resolves.toBe("FOREIGN_REFERENCE");
     const rows = await h!.db.select({ id: visitPhotos.id }).from(visitPhotos).where(eq(visitPhotos.appointmentId, appointmentId));
     expect(rows).toEqual([]);
@@ -149,7 +150,7 @@ suite("createVisitPhoto: FOR SHARE wizyty w roli aplikacji (E785-3)", () => {
     expect(lockedFromA).toEqual([{ id: appointmentId }]);
 
     await expect(
-      createVisitPhoto({ salonId: salonB, actorUserId: OWNER_B, appointmentId, clientId, data: await jpeg() }).catch(errorCode)
+      createVisitPhoto({ salonId: salonB, actorUserId: OWNER_B, appointmentId, clientId, data: await jpeg(), statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION }).catch(errorCode)
     ).resolves.toBe("FOREIGN_REFERENCE");
     expect(storage.uploadPrivate).not.toHaveBeenCalled();
   });

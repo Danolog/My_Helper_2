@@ -244,6 +244,8 @@ const SALON_SCOPED_TABLES = [
   "legal_acceptances",
   "gallery_photos",
   "visit_photos",
+  // Ślad zdjęć (0041): seed demo go nie zapisuje, wiersze spoza demo bez zmian.
+  "visit_photo_audit_events",
   "albums",
   "reviews",
   "notifications",

@@ -88,6 +88,11 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
   do dostawcy co 4 tygodnie: docs/runbook-krok-d.md, sekcja 10e. Blok z tym dopisaniem uruchamia
   wyłącznie Darek jako właściciel tabel (`myhelper_svc`, krok 6); sesja główna i agenci go nie
   uruchamiają.
+- `visit_photo_audit_events`: ślad zdjęć wizyt i zgód na zdjęcia (kto dodał, udostępnił,
+  pobrał, usunął zdjęcie, kto wydał link i którą wersję oświadczeń potwierdził). Przechowujemy
+  go 365 dni od wpisu, także po usunięciu salonu, bo to dowód rozliczalności salonu i MyHelper.
+  Blok usuwania salonu go nie rusza. Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (login myhelper_svc, którym dziś łączy się także proces aplikacji, w tym pula systemowa i migracje) może wstawić wpis z czasem źródła, wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Ścieżki salonu (rola myhelper_app) nie mogą tego zrobić. Ta możliwość zostaje do rozdzielenia loginu aplikacji od właściciela tabel (plan z PR #623). Każde jej użycie poza odtwarzaniem kopii to decyzja Ethana albo Darka. Starsze wpisy usuwa codzienny cron
+  (`/api/cron/cleanup-expired-auth`).
 - Zgody klientek portalu i konta klientek portalu: znikają tylko ich dane **w tym salonie**
   (wizyty, karta klienta, zgoda marketingowa tego salonu, ulubiony salon).
 

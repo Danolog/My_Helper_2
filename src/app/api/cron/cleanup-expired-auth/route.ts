@@ -3,7 +3,12 @@ import { requireCronSecret } from "@/lib/auth-middleware";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 // #193: trasa systemowa (requireCronSecret, wszystkie konta) — wyjście z rejestru system/
-import { cleanupExpiredAuthRecords, cleanupExpiredVisitPhotos, cleanupVisitLinkTokens } from "@/lib/server/system";
+import {
+  cleanupExpiredAuthRecords,
+  cleanupExpiredVisitPhotoAudit,
+  cleanupExpiredVisitPhotos,
+  cleanupVisitLinkTokens,
+} from "@/lib/server/system";
 
 /**
  * POST /api/cron/cleanup-expired-auth
@@ -25,6 +30,10 @@ import { cleanupExpiredAuthRecords, cleanupExpiredVisitPhotos, cleanupVisitLinkT
  * w prywatnym zasobniku, potem wiersz (`system/visit-photos-retention.ts`),
  * niezależnie od flagi VISIT_PHOTOS_ENABLED. Bez nowego zadania harmonogramu.
  *
+ * Czwarta: ślad zdjęć i zgód (`visit_photo_audit_events`) starszy niż 365 dni
+ * (ten sam plik systemowy). Młodszych wpisów wyzwalacz nie pozwala usunąć; przy
+ * wyłączonym wyzwalaczu ta retencja odmawia (kod VISIT_PHOTO_AUDIT_GUARD_OFF, 500).
+ *
  * System path — the queries run in `system/auth-retention.ts` and
  * `system/visit-link.ts` (#193).
  */
@@ -33,16 +42,20 @@ async function handleCleanup(request: Request) {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
 
-    const [auth, visit, photos] = await Promise.allSettled([
+    const [auth, visit, photos, photoAudit] = await Promise.allSettled([
       cleanupExpiredAuthRecords(),
       cleanupVisitLinkTokens(),
       cleanupExpiredVisitPhotos(),
+      cleanupExpiredVisitPhotoAudit(),
     ]);
     if (visit.status === "rejected") {
       logger.error("[Cron] Cleanup visit link tokens error", { ...toErrorIdentity(visit.reason) });
     }
     if (photos.status === "rejected") {
       logger.error("[Cron] Cleanup visit photos error", { ...toErrorIdentity(photos.reason) });
+    }
+    if (photoAudit.status === "rejected") {
+      logger.error("[Cron] Cleanup visit photo audit error", { ...toErrorIdentity(photoAudit.reason) });
     }
     if (auth.status === "rejected") throw auth.reason;
     if (visit.status === "rejected") {
@@ -54,6 +67,12 @@ async function handleCleanup(request: Request) {
     if (photos.status === "rejected") {
       return NextResponse.json(
         { success: false, error: "Nie udało się usunąć wygasłych zdjęć wizyt" },
+        { status: 500 }
+      );
+    }
+    if (photoAudit.status === "rejected") {
+      return NextResponse.json(
+        { success: false, error: "Nie udało się usunąć starego śladu zdjęć wizyt" },
         { status: 500 }
       );
     }
@@ -69,6 +88,8 @@ async function handleCleanup(request: Request) {
       visitLinkTokensComplete: visit.value.complete,
       deletedVisitPhotos: photos.value.deleted,
       visitPhotosComplete: photos.value.complete,
+      deletedVisitPhotoAudit: photoAudit.value.deleted,
+      visitPhotoAuditComplete: photoAudit.value.complete,
     });
   } catch (error) {
     logger.error("[Cron] Cleanup expired auth records error", { error });

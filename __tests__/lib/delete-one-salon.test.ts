@@ -113,6 +113,7 @@ describe("zakres bloku względem schematu", () => {
       legal_acceptances: "keep",
       owner_marketing_consents: "anonymize",
       sms_provider_deletions: "keep",
+      visit_photo_audit_events: "keep",
     });
     for (const table of Object.keys(DELETE_SALON_SCOPES)) {
       const scope = DELETE_SALON_SCOPES[table]!;
@@ -131,6 +132,7 @@ describe("zakres bloku względem schematu", () => {
       "salon_subscriptions",
       "sms_provider_deletions",
       "subscription_payments",
+      "visit_photo_audit_events",
     ];
     const withSalonId = configs.filter((config) => config.columns.some((c) => c.name === "salon_id")).map((c) => c.name);
     expect(withSalonId.length).toBeGreaterThan(25);

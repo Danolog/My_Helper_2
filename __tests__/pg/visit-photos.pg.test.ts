@@ -112,17 +112,19 @@ async function photo(c: Conn, salonId: string, extra: Record<string, string> = {
 /** Aktywna zgoda klienta na zdjęcie (0038) w zakresie `purpose`, rolą migracji. */
 async function grant(c: Conn, salonId: string, photoId: string, clientId: string, purpose = "zdjecie_social"): Promise<void> {
   // 0040: decyzja z linku wymaga skrótu adresu karty i wydania linku na zdjęciu; zgoda kopiuje je z wiersza zdjęcia.
+  // 0041: także wersję oświadczenia o adresie z wydania linku.
   await c.unsafe(
     `UPDATE visit_photos SET client_email_hash = COALESCE(client_email_hash, $2),
-       consent_link_issued_by = COALESCE(consent_link_issued_by, 'u1'), consent_link_attested_at = COALESCE(consent_link_attested_at, now())
+       consent_link_issued_by = COALESCE(consent_link_issued_by, 'u1'), consent_link_attested_at = COALESCE(consent_link_attested_at, now()),
+       consent_link_statement_version = COALESCE(consent_link_statement_version, 'zdjecie.adres.v1')
      WHERE id = $1::uuid`,
     [photoId, randomBytes(32).toString("base64url")],
   );
   await c.unsafe(
     `INSERT INTO client_consents (salon_id, client_id, purpose, source, content_version, unsubscribe_token, confirmed_at, visit_photo_id, photo_hash,
-                                  channel, contact_hash, link_issued_by, link_attested_at)
+                                  channel, contact_hash, link_issued_by, link_attested_at, link_statement_version)
      SELECT $1::uuid, $2::uuid, $3, 'link_zdjecia', $3 || '.link.v1', $4, now(), vp.id, $6,
-            'email', vp.client_email_hash, vp.consent_link_issued_by, vp.consent_link_attested_at
+            'email', vp.client_email_hash, vp.consent_link_issued_by, vp.consent_link_attested_at, vp.consent_link_statement_version
      FROM visit_photos vp WHERE vp.id = $5::uuid`,
     [salonId, clientId, purpose, randomBytes(32).toString("base64url"), photoId, HASH],
   );
@@ -388,6 +390,8 @@ suite("visit_photos (0036): rola aplikacji pod RLS salonu", () => {
       // 0040: konto i czas oświadczenia personelu przy wydaniu linku decyzji.
       "consent_link_attested_at",
       "consent_link_issued_by",
+      // 0041: wersja oświadczenia o adresie potwierdzonego przy wydaniu linku.
+      "consent_link_statement_version",
       "consent_token_expires_at",
       "consent_token_hash",
       "health_confirmed_at",

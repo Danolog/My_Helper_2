@@ -2,7 +2,8 @@
 /**
  * Wiadomości z linkiem zdjęcia (src/lib/visit-photos/link-email.ts, autopilot A4b): adres tylko
  * z karty zdjęcia, link we fragmencie adresu (`/zdjecie#<token>`), ślad
- * `visit_photo.consent_link_issued` z kanałem bez adresu (W4) dopiero po udanej wysyłce,
+ * `visit_photo.consent_link_issued` z kanałem bez adresu (W4) i numerem wersji oświadczenia personelu
+ * dopiero po udanej wysyłce,
  * brak adresu = nic nie wydane, pusta nazwa salonu = błąd (T6).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,7 +50,7 @@ const SALON = "11111111-1111-4111-8111-111111111111";
 const PHOTO = "22222222-2222-4222-8222-222222222222";
 const TOKEN = "T".repeat(43);
 /** Konto personelu z oświadczeniem, że adres podała klientka. */
-const ISSUER = { actorUserId: "u1", recipientConfirmed: true } as const;
+const ISSUER = { actorUserId: "u1", recipientConfirmed: true, statementVersion: "zdjecie.adres.v1" } as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,6 +75,8 @@ describe("sendPhotoConsentRequestEmail", () => {
       photoId: PHOTO,
       actorUserId: "u1",
       reason: "channel:email",
+      // Numer wersji treści oświadczenia personelu w trwałym śladzie wydania linku.
+      statementVersion: "zdjecie.adres.v1",
       // SEC-A4b-1: skrót HMAC adresu (43 znaki base64url), nigdy adres.
       recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });

@@ -33,6 +33,7 @@ import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/schema";
+import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 import { createIntegrationDb, HARNESS_GUARD_CONTEXT, INTEGRATION_URL } from "./pg-harness";
 import {
   CLEANUP_ORDER,
@@ -381,6 +382,8 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
       clientEmailHash: photoEmailHash,
       consentLinkIssuedBy: "it-cleanup-issuer",
       consentLinkAttestedAt: sql`now()`,
+      // 0041: wersja oświadczenia o adresie z wydania linku (decyzja ją kopiuje).
+      consentLinkStatementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION,
     })
     .returning();
   await db.insert(schema.clientConsents).values({
@@ -398,6 +401,7 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
     channel: "email",
     contactHash: photoEmailHash,
     linkIssuedBy: "it-cleanup-issuer",
+    linkStatementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION,
     linkAttestedAt: sql`(SELECT ${schema.visitPhotos.consentLinkAttestedAt} FROM ${schema.visitPhotos} WHERE ${schema.visitPhotos.id} = ${visitPhoto!.id})`,
   });
   await db

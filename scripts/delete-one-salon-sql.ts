@@ -277,6 +277,13 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
     reason:
       "Identyfikatory SMS-ów salonu wysłanych przez dostawcę muszą przetrwać usunięcie salonu, dopóki dostawca nie potwierdzi usunięcia swojej kopii (prośba raz w miesiącu), bez numeru i treści.",
   },
+  // Ślad zdjęć wizyt i zgód (migracja 0041): bez FK, przeżywa usunięcie salonu; wyzwalacz
+  // odrzuca usunięcie wiersza młodszego niż 365 dni także w tym bloku.
+  visit_photo_audit_events: {
+    kind: "keep",
+    reason:
+      "Ślad zdjęć wizyt i zgód (kto, kiedy, numer wersji oświadczenia; bez danych wprost identyfikujących klientkę; skrót HMAC adresu odbiorcy to dane pseudonimizowane) przechowujemy 365 dni bez możliwości skrócenia, także po usunięciu salonu; starsze wpisy usuwa cron retencji.",
+  },
 };
 
 /**
@@ -299,6 +306,7 @@ export const RETAINED_TABLES: readonly string[] = [
   "legal_acceptances",
   "owner_marketing_consents",
   "sms_provider_deletions",
+  "visit_photo_audit_events",
 ];
 
 /**
@@ -388,6 +396,7 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "subscription_payments",
   "legal_acceptances",
   "sms_provider_deletions",
+  "visit_photo_audit_events",
   "subscription_plans",
   "auth_rate_limit",
 ];

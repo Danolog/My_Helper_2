@@ -11,21 +11,29 @@ import { requireWritableSalon } from "@/lib/salon-write-access";
 import { PhotoConsentError } from "@/lib/visit-photos/consents";
 import { sendPhotoConsentRequestEmail } from "@/lib/visit-photos/link-email";
 import { findVisitPhoto } from "@/lib/visit-photos/repository";
+import {
+  PHOTO_RECIPIENT_STATEMENT_VERSION,
+  STATEMENT_VERSION_PATTERN,
+  STATEMENTS_OUTDATED_TEXT,
+} from "@/lib/visit-photos/staff-statements";
 
 /**
  * POST /api/visit-photos/[id]/consent-link — „Poproś o zgodę e-mailem” (autopilot A4b):
  * wydaje link decyzji (`/zdjecie#<token>`) i wysyła go na adres e-mail z karty klientki
  * wskazanej przez zdjęcie. Wejście to id zdjęcia i oświadczenie personelu
- * `{ "recipientConfirmed": true }` („adres e-mail na karcie podała klientka i link trafi do niej”,
- * warunek z recenzji #792; konto i czas oświadczenia zostają trwale przy zdjęciu, a po decyzji
- * w wierszach zgody). Salon z sesji, adres z karty (nigdy z żądania). Ponowna wysyłka unieważnia
+ * `{ "recipientConfirmed": true, "statementVersion": "<wersja>" }` („adres e-mail na karcie podała
+ * klientka i link trafi do niej”, warunek z recenzji #792; treść i numer wersji:
+ * `lib/visit-photos/staff-statements`). Konto, czas i numer wersji oświadczenia zostają trwale przy
+ * zdjęciu, a po decyzji w wierszach zgody; wersja inna niż bieżąca (panel sprzed zmiany treści)
+ * → 409 `STATEMENTS_OUTDATED`, bez wysyłki. Salon z sesji, adres z karty (nigdy z żądania). Ponowna wysyłka unieważnia
  * poprzedni link. Token nie wraca w odpowiedzi.
  *
  * Uprawnienia jak podgląd zdjęcia: właściciel i recepcja — każde zdjęcie salonu; pracownik —
  * tylko zdjęcie przypisane do niego. Tryb tylko do odczytu → 403 (wysyłka to praca salonu).
  *
  * Statusy: 404 flaga wyłączona (przed sesją) albo zdjęcie spoza salonu; 400 zły format id albo
- * brak oświadczenia; 401 bez sesji; 403 brak uprawnień albo tryb tylko do odczytu; 409 `NO_CLIENT`
+ * brak oświadczenia; 401 bez sesji; 403 brak uprawnień albo tryb tylko do odczytu; 409 `STATEMENTS_OUTDATED`,
+ * `NO_CLIENT`
  * (zdjęcie bez karty), `ALREADY_DECIDED`, `NO_EMAIL` (karta bez poprawnego adresu — nic nie
  * wydano), `CARD_EMAIL_CHANGED` (adres na karcie inny niż przy zrobieniu zdjęcia — link dla tego
  * zdjęcia nie powstanie);
@@ -41,10 +49,20 @@ function conflict(code: string, error: string) {
   return NextResponse.json({ success: false, code, error }, { status: 409 });
 }
 
-/** Oświadczenie personelu: wyłącznie `true`; brak, `false` albo inne pola → 400. */
-const bodySchema = z.object({ recipientConfirmed: z.literal(true) }).strict();
+/**
+ * Oświadczenie personelu: wyłącznie `true`; brak, `false` albo inne pola → 400. Numer wersji
+ * treści: brak albo inny niż bieżący → 409 (sprawdzenie w trasie, po uprawnieniach).
+ */
+const bodySchema = z
+  .object({
+    recipientConfirmed: z.literal(true),
+    statementVersion: z.string().regex(STATEMENT_VERSION_PATTERN).optional(),
+  })
+  .strict();
 
 const NOT_CONFIRMED_TEXT = "Potwierdź, że adres e-mail na karcie podała klientka i link trafi do niej.";
+
+const statementsOutdated = () => conflict("STATEMENTS_OUTDATED", STATEMENTS_OUTDATED_TEXT);
 
 const notConfirmed = () =>
   NextResponse.json({ success: false, code: "RECIPIENT_NOT_CONFIRMED", error: NOT_CONFIRMED_TEXT }, { status: 400 });
@@ -87,6 +105,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const confirmation = await readConfirmation(request);
     if (!confirmation) return notConfirmed();
+    if (confirmation.statementVersion !== PHOTO_RECIPIENT_STATEMENT_VERSION) return statementsOutdated();
 
     const photo = await findVisitPhoto(ctx.salonId, id);
     if (!photo || photo.status === "wygasly") return NOT_FOUND();
@@ -105,6 +124,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const result = await sendPhotoConsentRequestEmail(ctx.salonId, photo.id, {
       actorUserId: ctx.userId,
       recipientConfirmed: confirmation.recipientConfirmed,
+      statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION,
     });
     if (result.sent) return NextResponse.json({ success: true, data: { channel: "email" } });
     if (result.reason === "no_email") return noEmail();
