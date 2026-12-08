@@ -30,6 +30,29 @@ export const TERMS_VERSION_MISMATCH_MESSAGE =
  */
 export const DPA_ACCEPTANCE_REQUIRED_MESSAGE = `Zanim kupisz plan, potrzebujemy Twojej akceptacji aktualnej umowy powierzenia przetwarzania danych. Napisz do nas na ${SUPPORT_CONTACT}, a odpiszemy z treścią umowy. Nic nie zostało pobrane.`;
 
+/**
+ * Zdanie przy zgodzie na regulamin, gdy salon kupuje plan w okresie próbnym.
+ * Regulamin w wersji płatnej (pkt 12.3): okres płatny liczy się od dnia zakupu,
+ * a trasa zakupu nie przenosi pozostałych dni okresu próbnego do Stripe.
+ */
+export const TRIAL_FORFEIT_ON_PURCHASE_TEXT =
+  "Płatność pobierzemy od razu, a niewykorzystane dni okresu próbnego przepadają.";
+
+/**
+ * Czy pokazać `TRIAL_FORFEIT_ON_PURCHASE_TEXT`: status "trialing" i okres
+ * próbny jeszcze trwa (ta sama reguła co `resolveSalonAccess`: do
+ * `trialEndsAt`, wyłącznie). Brak daty końca przy "trialing" = okres trwa.
+ */
+export function trialForfeitApplies(
+  status: string,
+  trialEndsAt: string | Date | null,
+  now: Date = new Date(),
+): boolean {
+  if (status !== "trialing") return false;
+  if (trialEndsAt === null) return true;
+  return new Date(trialEndsAt).getTime() > now.getTime();
+}
+
 /** Pole wyboru zgody: odnośnik do regulaminu i wersja, którą formularz wyśle jako `acceptedTermsVersion`. */
 export type CheckoutTermsConsent = {
   readonly href: string;

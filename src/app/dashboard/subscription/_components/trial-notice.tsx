@@ -154,6 +154,7 @@ export function TrialNotice({
             checked={termsAccepted}
             onCheckedChange={setTermsAccepted}
             disabled={changePlanLoading}
+            trialActive={!trialEnded}
           />
           <div className="flex items-center gap-3">
             <Button

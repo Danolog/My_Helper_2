@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
-import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
+import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent, trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
@@ -141,6 +141,7 @@ export function PlanActions({
           aiTier={aiTier}
           changePlanLoading={changePlanLoading}
           onChangePlan={onChangePlan}
+          trialActive={trialForfeitApplies(subscription.status, subscription.trialEndsAt)}
         />
       )}
 
@@ -203,6 +204,8 @@ interface UpgradeDialogProps {
   aiTier: AITier;
   changePlanLoading: boolean;
   onChangePlan: ChangePlanHandler;
+  /** Trwający okres próbny: zdanie o utracie pozostałych dni przy zgodzie. */
+  trialActive: boolean;
 }
 
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
@@ -214,6 +217,7 @@ function UpgradeDialog({
   aiTier,
   changePlanLoading,
   onChangePlan,
+  trialActive,
 }: UpgradeDialogProps) {
   const currentPrice = dialogPriceOrNull(plan.priceMonthly, { dialog: "upgrade", plan: plan.slug });
   const proPrice = dialogPriceOrNull(allPlans["pro"]?.priceMonthly ?? PLANS.pro.priceMonthly, {
@@ -333,6 +337,7 @@ function UpgradeDialog({
           checked={termsAccepted}
           onCheckedChange={setTermsAccepted}
           disabled={changePlanLoading}
+          trialActive={trialActive}
         />
         <AlertDialogFooter>
           <AlertDialogCancel>Anuluj</AlertDialogCancel>
