@@ -554,7 +554,9 @@ describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", (
   const PRICING_FILE = join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx");
   const HOME_PRICING_FILE = join("src", "app", "(site)", "dla-salonow", "_components", "DlaSalonowPricing.tsx");
   const CARD_FILE = join(SUBSCRIPTION_DIR, "current-plan-card.tsx");
-  const TRIAL_FILE = join(SUBSCRIPTION_DIR, "trial-notice.tsx");
+  // Blok zakupu w panelu (okres próbny, brak subskrypcji, anulowana): kwota brutto
+  // nad polem zgody. trial-notice.tsx i no-subscription.tsx pokazują cenę tylko przez niego.
+  const PANEL_PURCHASE_FILE = join(SUBSCRIPTION_DIR, "panel-purchase.tsx");
   const ACTIONS_FILE = join(SUBSCRIPTION_DIR, "plan-actions.tsx");
 
   /**
@@ -578,7 +580,7 @@ describe("cena planu: cennik netto z gwiazdką i przypisem VAT, zakup brutto", (
   const GROSS_FOOTNOTE = /\{PRICE_VAT_FOOTNOTE\}|<PlanPriceFootnote\b/;
 
   /** Miejsca zakupu: pole zgody na regulamin i kwota brutto, którą pobierze płatność. */
-  const PURCHASE_FILES = [TRIAL_FILE, ACTIONS_FILE];
+  const PURCHASE_FILES = [PANEL_PURCHASE_FILE, ACTIONS_FILE];
 
   it("cena netto z gwiazdką jest na cenniku, stronie głównej i karcie planu w panelu (rejestracja bez cen)", () => {
     expect(netFiles).toEqual(expect.arrayContaining([PRICING_FILE, HOME_PRICING_FILE, CARD_FILE]));

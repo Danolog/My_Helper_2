@@ -456,30 +456,36 @@ describe("PlanActions — „Zmień na Basic” a Stripe i stara zaplanowana zmi
   });
 });
 
-describe("PlanActions — „Aktywuj ponownie” a zamknięty zakup planu", () => {
-  const reactivateLink = () =>
-    screen.queryByRole("link", { name: /Aktywuj ponownie/ });
+describe("PlanActions — zakup w panelu po anulowaniu a zamknięty zakup planu", () => {
+  const buyButton = () => screen.queryByRole("button", { name: /Wykup subskrypcję/ });
+  const pricingLink = () => document.querySelector('a[href="/pricing"]');
 
-  it("zakup zamknięty: anulowana subskrypcja nie dostaje odnośnika do cennika", () => {
+  it("zakup zamknięty: anulowana subskrypcja bez przycisku zakupu i bez odnośnika do cennika, ze zdaniem kontaktowym", () => {
     renderActions(basic, "canceled");
-    expect(reactivateLink()).toBeNull();
+    expect(buyButton()).toBeNull();
+    expect(pricingLink()).toBeNull();
+    expect(screen.getByTestId("canceled-purchase-closed")).toBeInTheDocument();
   });
 
-  it("zakup otwarty: anulowana subskrypcja dostaje „Aktywuj ponownie” do /pricing", () => {
+  it("zakup otwarty: anulowana subskrypcja dostaje zakup w panelu, bez odnośnika do cennika", () => {
     purchase.open = true;
     renderActions(basic, "canceled");
-    expect(reactivateLink()).toHaveAttribute("href", "/pricing");
+    expect(buyButton()).toBeInTheDocument();
+    expect(pricingLink()).toBeNull();
+    expect(screen.queryByRole("link", { name: /Aktywuj ponownie/ })).toBeNull();
   });
 
-  it("zakup otwarty, ale zakup zablokowany do końca dostępu: bez odnośnika", () => {
+  it("zakup otwarty, ale zakup zablokowany do końca dostępu: bez przycisku zakupu", () => {
     purchase.open = true;
     renderActions(basic, "canceled", "2026-12-01T00:00:00.000Z");
-    expect(reactivateLink()).toBeNull();
+    expect(buyButton()).toBeNull();
+    expect(screen.queryByTestId("checkout-terms-consent")).toBeNull();
   });
 
-  it("zakup otwarty, subskrypcja aktywna: bez odnośnika", () => {
+  it("zakup otwarty, subskrypcja aktywna: bez bloku zakupu", () => {
     purchase.open = true;
     renderActions(basic, "active");
-    expect(reactivateLink()).toBeNull();
+    expect(buyButton()).toBeNull();
+    expect(screen.queryByTestId("panel-purchase")).toBeNull();
   });
 });

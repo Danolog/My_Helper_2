@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import {
   Crown,
   Zap,
   Loader2,
-  ArrowUpRight,
   XCircle,
   ArrowUp,
   Sparkles,
@@ -35,7 +33,7 @@ import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
 import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent, trialForfeitApplies } from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
-import { isPlanOnSale } from "@/lib/plan-catalog";
+import { SOLD_PLAN_SLUG, isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
 import { PRO_INCLUDES_BASIC } from "@/lib/plan-features";
 import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
@@ -45,6 +43,7 @@ import {
   purchaseBlockedText,
   upgradeDialogIntroText,
 } from "../_types";
+import { PanelPurchase } from "./panel-purchase";
 import type {
   SubscriptionData,
   PlanData,
@@ -176,14 +175,17 @@ export function PlanActions({
         </p>
       )}
 
-      {/* Reactivate subscription if canceled and a new purchase is possible */}
-      {subscription.status === "canceled" && !purchaseBlockedUntil && isPlanPurchaseOpen() && (
-        <Button asChild>
-          <Link href="/pricing">
-            <ArrowUpRight className="h-4 w-4 mr-2" />
-            Aktywuj ponownie
-          </Link>
-        </Button>
+      {/* Canceled, new purchase not refused: purchase in the panel (closed purchase = contact sentence) */}
+      {subscription.status === "canceled" && !purchaseBlockedUntil && (
+        <PanelPurchase
+          id="canceled-accept-terms"
+          className="basis-full"
+          price={allPlans[SOLD_PLAN_SLUG]?.priceMonthly}
+          changePlanLoading={changePlanLoading}
+          onChangePlan={onChangePlan}
+          trialActive={false}
+          closedTestId="canceled-purchase-closed"
+        />
       )}
 
       <Button variant="ghost" size="sm" onClick={onRefresh}>

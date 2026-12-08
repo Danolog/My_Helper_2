@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { CreditCard, ArrowUpRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CreditCard } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -10,14 +8,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { isPlanPurchaseOpen } from "@/lib/features";
-import { PURCHASE_CLOSED_CONTACT_TEXT } from "./trial-notice";
+import { PanelPurchase } from "./panel-purchase";
+import type { ChangePlanHandler } from "../_types";
 
-export function NoSubscription() {
-  // Przy zamkniętym zakupie cennik nie ma przycisku zakupu dla zalogowanego,
-  // więc odnośnik do niego niczego by nie załatwił.
-  const purchaseOpen = isPlanPurchaseOpen();
+interface NoSubscriptionProps {
+  /** Cena netto planu w sprzedaży z listy planów (`allPlans[SOLD_PLAN_SLUG].priceMonthly`). */
+  price: string | undefined;
+  changePlanLoading: boolean;
+  onChangePlan: ChangePlanHandler;
+}
 
+/**
+ * Salon bez wiersza subskrypcji kupuje plan tutaj, w panelu (PanelPurchase),
+ * bez zdania o dniach próbnych — okresu próbnego nie ma. Bez odnośnika do
+ * /pricing: cennik odsyła zalogowanego salonu z powrotem do panelu.
+ */
+export function NoSubscription({ price, changePlanLoading, onChangePlan }: NoSubscriptionProps) {
   return (
     <Card>
       <CardHeader className="text-center">
@@ -31,22 +37,16 @@ export function NoSubscription() {
           Nie masz jeszcze aktywnego planu.
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col items-center space-y-4">
-        {purchaseOpen ? (
-          <Button asChild size="lg">
-            <Link href="/pricing">
-              Wybierz plan
-              <ArrowUpRight className="h-4 w-4 ml-2" />
-            </Link>
-          </Button>
-        ) : (
-          <p
-            className="text-sm text-center text-muted-foreground"
-            data-testid="no-subscription-purchase-closed"
-          >
-            {PURCHASE_CLOSED_CONTACT_TEXT}
-          </p>
-        )}
+      <CardContent className="flex flex-col items-center">
+        <PanelPurchase
+          id="no-subscription-accept-terms"
+          className="w-full max-w-md text-center"
+          price={price}
+          changePlanLoading={changePlanLoading}
+          onChangePlan={onChangePlan}
+          trialActive={false}
+          closedTestId="no-subscription-purchase-closed"
+        />
       </CardContent>
     </Card>
   );
