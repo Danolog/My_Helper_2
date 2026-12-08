@@ -15,10 +15,7 @@ import { COMPLETE_MESSAGES } from "@/lib/appointment-completion";
 import { APPOINTMENT_NOTES_MAX_LENGTH } from "@/lib/appointment-limits";
 import { bookingSourceField } from "@/lib/booking-source";
 import { CLIENT_BLOCK_NOTE_MAX_LENGTH } from "@/lib/client-block";
-import {
-  SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
-  parseSalonPrivacyNoticeUrl,
-} from "@/lib/consents/salon-notice";
+import { salonPrivacyNoticeUrlError } from "@/lib/consents/salon-notice";
 import { normalizePolishPhoneNumber } from "@/lib/phone";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { isValidRegistrationParam } from "@/lib/registration-params";
@@ -693,16 +690,18 @@ export const updateSalonSchema = z.object({
    * Adres informacji salonu o przetwarzaniu danych (klauzula RODO,
    * `settingsJson.privacyNoticeUrl`). Pominięty = bez zmian; null albo pusty
    * napis = usunięcie; inny napis musi przejść parseSalonPrivacyNoticeUrl
-   * (ta sama reguła, którą czyta strona rezerwacji).
+   * (ta sama reguła, którą czyta strona rezerwacji). Adres strony informacji
+   * przygotowanej przez MyHelper (`/salons/<id>/klauzula`) dostaje osobny komunikat:
+   * hostowanej informacji nie zapisujemy jako własnego adresu.
    */
   privacyNoticeUrl: z
     .string()
     .nullable()
     .optional()
-    .refine(
-      (value) => value == null || value.trim() === "" || parseSalonPrivacyNoticeUrl(value) !== null,
-      { message: SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE }
-    ),
+    .superRefine((value, ctx) => {
+      const message = salonPrivacyNoticeUrlError(value);
+      if (message) ctx.addIssue({ code: "custom", message });
+    }),
   /**
    * NIP salonu (`settingsJson.nip`, dane sprzedawcy bonów podarunkowych). Pominięty = bez
    * zmian; null albo pusty napis = usunięcie; inny napis musi przejść parseSalonNip

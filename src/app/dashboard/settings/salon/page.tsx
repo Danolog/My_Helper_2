@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { Save, RefreshCw, Building2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
+import {
+  HostedSalonNoticeCard,
+  type HostedSalonNoticeView,
+} from "@/components/settings/hosted-salon-notice-card";
 import { NoShowAutoBlockCard } from "@/components/settings/no-show-auto-block-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,9 +23,8 @@ import {
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import {
-  SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
   SALON_PRIVACY_NOTICE_URL_MAX_LENGTH,
-  parseSalonPrivacyNoticeUrl,
+  salonPrivacyNoticeUrlError,
 } from "@/lib/consents/salon-notice";
 import {
   SALON_CITY_INVALID_MESSAGE,
@@ -75,7 +78,7 @@ type NoticeLoadState = "loading" | "ready" | "hidden" | "error";
 
 interface PrivacyNoticeResponse {
   success?: boolean;
-  data?: { privacyNoticeUrl?: string | null };
+  data?: { privacyNoticeUrl?: string | null; hosted?: HostedSalonNoticeView };
 }
 
 export default function SalonSettingsPage() {
@@ -99,6 +102,10 @@ export default function SalonSettingsPage() {
   // Adres zapisany w salonie — zapis wysyła pole tylko, gdy wpisany się różni.
   const [savedNoticeUrl, setSavedNoticeUrl] = useState("");
   const [noticeUrl, setNoticeUrl] = useState("");
+  // Informacja przygotowana przez MyHelper (z tej samej odpowiedzi); nigdy nie trafia do noticeUrl.
+  const [hostedInitial, setHostedInitial] = useState<HostedSalonNoticeView | null>(null);
+  // Po zapisie danych salonu panel informacji MyHelper czyta stan od nowa (braki mogły zniknąć).
+  const [hostedRefreshKey, setHostedRefreshKey] = useState(0);
 
   useEffect(() => {
     async function fetchSalon() {
@@ -140,6 +147,7 @@ export default function SalonSettingsPage() {
         const url = data.data.privacyNoticeUrl ?? "";
         setSavedNoticeUrl(url);
         setNoticeUrl(url);
+        setHostedInitial(data.data.hosted ?? null);
         setNoticeLoad("ready");
       } catch {
         setNoticeLoad("error");
@@ -182,8 +190,9 @@ export default function SalonSettingsPage() {
     }
     const trimmedNoticeUrl = noticeUrl.trim();
     const noticeChanged = noticeLoad === "ready" && trimmedNoticeUrl !== savedNoticeUrl;
-    if (noticeChanged && trimmedNoticeUrl !== "" && parseSalonPrivacyNoticeUrl(trimmedNoticeUrl) === null) {
-      toast.error(SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE);
+    const noticeUrlError = noticeChanged ? salonPrivacyNoticeUrlError(trimmedNoticeUrl) : null;
+    if (noticeUrlError) {
+      toast.error(noticeUrlError);
       return;
     }
 
@@ -226,6 +235,7 @@ export default function SalonSettingsPage() {
           setSavedNoticeUrl(storedUrl);
           setNoticeUrl(storedUrl);
         }
+        setHostedRefreshKey((key) => key + 1);
       } else {
         toast.error(
           data.details?.name ?? data.details?.city ?? data.details?.district ?? data.details?.sellerLegalName ?? data.details?.nip ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
@@ -445,8 +455,15 @@ export default function SalonSettingsPage() {
             <p id="salon-privacy-notice-url-help" className="text-sm text-muted-foreground">
               {noticeLoad === "error"
                 ? "Nie udało się wczytać adresu. Odśwież stronę, żeby go zmienić."
-                : "Adres musi zaczynać się od https:// i prowadzić do informacji Twojego salonu o przetwarzaniu danych (np. dokumentu opublikowanego w sieci). Osoba rezerwująca zobaczy go przy rezerwacji obok zgody na wiadomości o wolnych terminach, a osoba kupująca bon przed zamówieniem. Bez tego adresu pole zgody przy rezerwacji jest ukryte, a sprzedaż bonów online wyłączona."}
+                : "Adres musi zaczynać się od https:// i prowadzić do informacji Twojego salonu o przetwarzaniu danych (np. dokumentu opublikowanego w sieci). Osoba rezerwująca zobaczy go przy rezerwacji obok zgody na wiadomości o wolnych terminach, a osoba kupująca bon przed zamówieniem. Zamiast własnego adresu możesz użyć informacji przygotowanej przez MyHelper (niżej). Bez adresu i bez tej informacji pole zgody przy rezerwacji jest ukryte, a sprzedaż bonów online wyłączona."}
             </p>
+            {noticeLoad === "ready" && hostedInitial ? (
+              <HostedSalonNoticeCard
+                initial={hostedInitial}
+                ownNoticeActive={savedNoticeUrl !== ""}
+                refreshKey={hostedRefreshKey}
+              />
+            ) : null}
           </CardContent>
         </Card>
       )}

@@ -21,6 +21,7 @@ import { GET, PUT } from "@/app/api/salons/[id]/route";
 import { requireAuth } from "@/lib/auth-middleware";
 import {
   SALON_PRIVACY_NOTICE_KEY,
+  SALON_PRIVACY_NOTICE_URL_HOSTED_MESSAGE,
   SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
 } from "@/lib/consents/salon-notice";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
@@ -879,6 +880,24 @@ describe("PUT /api/salons/[id] — adres klauzuli salonu", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).details).toEqual({ privacyNoticeUrl: SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE });
     expect(rowA()).toMatchObject({ name: "SalonA", settingsJson: SETTINGS_BEFORE });
+  });
+
+  it.each([
+    ["własny salon", `https://app.example/salons/${SALON_A}/klauzula`],
+    ["cudzy salon, ukośnik na końcu", `https://app.example/salons/${SALON_B}/klauzula/`],
+    ["inna domena, wielkie litery", "https://inna.example/Salons/abc/KLAUZULA"],
+    ["zakodowana ścieżka", "https://app.example/salons/abc/%6Blauzula"],
+    ["podwójne ukośniki", "https://app.example//salons/abc//klauzula"],
+  ])("400 — adres strony informacji MyHelper (%s): osobny komunikat, bez zapisu", async (_label, privacyNoticeUrl) => {
+    const res = await put(SALON_A, { name: "Nowa", privacyNoticeUrl });
+    expect(res.status).toBe(400);
+    expect((await res.json()).details).toEqual({ privacyNoticeUrl: SALON_PRIVACY_NOTICE_URL_HOSTED_MESSAGE });
+    expect(rowA()).toMatchObject({ name: "SalonA", settingsJson: SETTINGS_BEFORE });
+  });
+
+  it("200 — ścieżka podobna do strony informacji MyHelper, ale inna (np. /salons/abc/klauzula-rodo)", async () => {
+    const res = await put(SALON_A, { name: "SalonA", privacyNoticeUrl: "https://salon-a.example/salons/abc/klauzula-rodo" });
+    expect(res.status).toBe(200);
   });
 
   it("400 — adres nie jest napisem", async () => {

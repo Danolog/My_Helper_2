@@ -10,6 +10,7 @@ import {
 } from "@/lib/legal/salon-notice";
 import {
   readHostedNoticeAcceptance,
+  SALON_HOSTED_NOTICE_KEY,
   SALON_NOTICE_WITHDRAWN_VERSION,
   type HostedNoticeAcceptance,
 } from "@/lib/legal/salon-notice/hosted";
@@ -41,7 +42,9 @@ import { forSalon, type DbTx } from "@/lib/server/repository";
  * zwraca stan bez nowego wiersza.
  *
  * DELETE: przy akceptacji dopisuje wiersz `withdrawn` i zeruje `hostedNotice` (JSON null,
- * odczyt traktuje jak brak); bez akceptacji 200 bez zapisu.
+ * odczyt traktuje jak brak). Uszkodzony stan (wartość, której czytnik nie uznaje za akceptację)
+ * zeruje bez wiersza historii: akceptacji nie było, więc nie ma czego wycofywać. Bez akceptacji
+ * i bez śmieci w kluczu 200 bez zapisu.
  */
 
 /** Tylko właściciel — `roles: []` wyklucza recepcję i pracownika. */
@@ -59,7 +62,7 @@ type AcceptResult =
   | { kind: "missing"; missing: SalonNoticeMissing[] }
   | { kind: "accepted"; acceptance: HostedNoticeAcceptance; created: boolean };
 
-type WithdrawResult = { kind: "not_found" } | { kind: "withdrawn"; created: boolean };
+type WithdrawResult = { kind: "not_found" } | { kind: "withdrawn"; created: boolean; cleared: boolean };
 
 function salonNotFound() {
   return NextResponse.json({ success: false, error: "Salon not found" }, { status: 404 });
@@ -101,6 +104,16 @@ async function lockSalon(tx: DbTx, salonId: string) {
     .limit(1)
     .for("update");
   return row ?? null;
+}
+
+/**
+ * Klucz ma wartość, której czytnik nie uznaje za akceptację (obcy kształt, zła data). Odczyt
+ * i tak traktuje ją jak brak akceptacji, ale DELETE ją zeruje, żeby nie zostały śmieci.
+ */
+function hasDamagedHostedNotice(settingsJson: unknown): boolean {
+  if (!settingsJson || typeof settingsJson !== "object" || Array.isArray(settingsJson)) return false;
+  const raw = (settingsJson as Record<string, unknown>)[SALON_HOSTED_NOTICE_KEY];
+  return raw !== undefined && raw !== null && readHostedNoticeAcceptance(settingsJson) === null;
 }
 
 /** Dopisuje wiersz historii; zwraca czas akceptacji nadany przez bazę. */
@@ -217,16 +230,20 @@ export async function DELETE() {
     const result = await forSalon(salonId).raw(async (tx): Promise<WithdrawResult> => {
       const salon = await lockSalon(tx, salonId);
       if (!salon) return { kind: "not_found" };
-      if (!readHostedNoticeAcceptance(salon.settingsJson)) return { kind: "withdrawn", created: false };
+      if (!readHostedNoticeAcceptance(salon.settingsJson)) {
+        if (!hasDamagedHostedNotice(salon.settingsJson)) return { kind: "withdrawn", created: false, cleared: false };
+        await writeHostedNotice(tx, salonId, null);
+        return { kind: "withdrawn", created: false, cleared: true };
+      }
 
       await appendHistory(tx, salonId, userId, SALON_NOTICE_WITHDRAWN_VERSION);
       await writeHostedNotice(tx, salonId, null);
-      return { kind: "withdrawn", created: true };
+      return { kind: "withdrawn", created: true, cleared: true };
     });
 
     if (result.kind === "not_found") return salonNotFound();
 
-    logger.info("[Hosted Notice API] Withdrawn", { salonId, created: result.created });
+    logger.info("[Hosted Notice API] Withdrawn", { salonId, created: result.created, cleared: result.cleared });
     return NextResponse.json({ success: true, data: { accepted: false } });
   } catch (error) {
     return serverError("DELETE", error, "Nie udało się wycofać akceptacji informacji o danych");
