@@ -57,7 +57,10 @@ const {
   mockGetStripe,
   mockSessionsCreate,
   mockSubscriptionsRetrieve,
+  mockPricesRetrieve,
   mockRateLimitCheck,
+  billing,
+  salonWheres,
 } = vi.hoisted(() => ({
   // Kolejne odczyty planu i wierszy bieżących (`tx.select()` w `forSalon(...).raw`)
   // zdejmują wyniki z kolejki (FIFO).
@@ -79,8 +82,19 @@ const {
   mockGetStripe: vi.fn(),
   mockSessionsCreate: vi.fn(),
   mockSubscriptionsRetrieve: vi.fn(),
+  mockPricesRetrieve: vi.fn(),
   mockRateLimitCheck: vi.fn(),
+  // Odczyt danych firmy salonu (`from(salons)` w `forSalon(...).raw`): wynik
+  // z `billing.rows` (domyślnie komplet danych do faktury), bez kolejki.
+  billing: { rows: [] as unknown[] },
+  salonWheres: [] as unknown[],
 }));
+
+/** Salon z kompletem danych do faktury (NIP fikcyjny z poprawną sumą kontrolną). */
+const BILLING_COMPLETE_SALON = {
+  address: "ul. Testowa 1, 00-001 Warszawa",
+  settingsJson: { nip: "1234563218", sellerLegalName: "Anna Testowa Studio Test" },
+};
 
 vi.mock("@/lib/db", () => {
   const selectChain = () => {
@@ -142,21 +156,30 @@ vi.mock("@/lib/server/repository", () => {
   const txChain = () => {
     const builder: Record<string, unknown> = {};
     let joined = false;
-    for (const method of ["from", "orderBy", "limit"]) {
+    let salonRead = false;
+    for (const method of ["orderBy", "limit"]) {
       builder[method] = () => builder;
     }
+    builder.from = (table: unknown) => {
+      salonRead =
+        typeof table === "object" &&
+        table !== null &&
+        (table as Record<symbol, unknown>)[Symbol.for("drizzle:Name")] === "salons";
+      return builder;
+    };
     builder.innerJoin = () => {
       joined = true;
       return builder;
     };
     builder.where = (cond: unknown) => {
-      (joined ? accessWheres : selectWheres).push(cond);
+      (salonRead ? salonWheres : joined ? accessWheres : selectWheres).push(cond);
       return builder;
     };
     builder.then = (
       resolve: (value: unknown[]) => unknown,
       reject: (reason: unknown) => unknown,
     ) => {
+      if (salonRead) return Promise.resolve(billing.rows).then(resolve, reject);
       const next = (joined ? accessQueue.shift() : selectQueue.shift()) ?? [];
       if (next instanceof Error) return Promise.reject(next).then(resolve, reject);
       return Promise.resolve(next).then(resolve, reject);
@@ -264,8 +287,30 @@ function stripeClient() {
   return {
     checkout: { sessions: { create: mockSessionsCreate } },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
+    prices: { retrieve: mockPricesRetrieve },
   };
 }
+
+/** Cena Stripe zgodna z planem (PLN, co miesiąc, aktywna) o podanej kwocie w groszach. */
+function stripePrice(id: string, unitAmount: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    object: "price",
+    active: true,
+    currency: "pln",
+    type: "recurring",
+    recurring: { interval: "month", interval_count: 1 },
+    unit_amount: unitAmount,
+    ...overrides,
+  };
+}
+
+/** Kwoty brutto cen z konfiguracji w testach: PLAN_BASIC 49.00 → 6027, PLAN_PRO 149.00 → 18327. */
+const CONFIGURED_PRICE_AMOUNTS: Record<string, number> = {
+  price_test_basic: 6027,
+  price_basic_123: 6027,
+  price_test_pro: 18327,
+};
 
 function expectNoWrites() {
   expect(mockUpdate).not.toHaveBeenCalled();
@@ -285,6 +330,8 @@ describe("POST /api/subscriptions/checkout", () => {
     selectWheres.length = 0;
     accessQueue.length = 0;
     accessWheres.length = 0;
+    salonWheres.length = 0;
+    billing.rows = [BILLING_COMPLETE_SALON];
     mockForSalon.mockReset();
     mockRaw.mockReset();
     mockUpdate.mockReset();
@@ -302,6 +349,12 @@ describe("POST /api/subscriptions/checkout", () => {
     });
     // Bez odpowiedzi ustawionej w przypadku odczyt subskrypcji Stripe jest odrzucany.
     mockSubscriptionsRetrieve.mockReset().mockRejectedValue(new Error("unexpected subscriptions.retrieve"));
+    // Cena z konfiguracji: domyślnie zgodna z planem; nieznany identyfikator = odrzucony odczyt.
+    mockPricesRetrieve.mockReset().mockImplementation(async (id: string) => {
+      const amount = CONFIGURED_PRICE_AMOUNTS[id];
+      if (amount === undefined) throw new Error(`unexpected prices.retrieve ${id}`);
+      return stripePrice(id, amount);
+    });
     vi.mocked(logger.error).mockClear();
     vi.mocked(logger.warn).mockClear();
     mockRateLimitCheck.mockReset().mockReturnValue({ success: true, remaining: 4, reset: 60000 });
@@ -780,7 +833,7 @@ describe("POST /api/subscriptions/checkout", () => {
       expectNoWrites();
       // Każdy odczyt przez forSalon salonu z sesji, nigdy z body.
       expect(mockForSalon.mock.calls).toEqual([["salon-1"]]);
-      expect(mockRaw.mock.calls).toEqual([["salon-1"], ["salon-1"], ["salon-1"]]);
+      expect(mockRaw.mock.calls).toEqual([["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"]]);
     });
 
     it("salon z sesji inny niż w body: forSalon, filtry wierszy i metadata z salonu z sesji", async () => {
@@ -792,12 +845,13 @@ describe("POST /api/subscriptions/checkout", () => {
 
       expect(res.status).toBe(200);
       expect(mockForSalon.mock.calls).toEqual([["salon-session"]]);
-      expect(mockRaw.mock.calls).toEqual([["salon-session"], ["salon-session"], ["salon-session"]]);
+      expect(mockRaw.mock.calls).toEqual([["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"]]);
+      expect(new PgDialect().sqlToQuery(salonWheres[0] as SQL).params).toEqual(["salon-session"]);
       expect(new PgDialect().sqlToQuery(selectWheres[1] as SQL).params).toEqual(
         expect.arrayContaining(["salon-session"]),
       );
       expect(new PgDialect().sqlToQuery(accessWheres[0] as SQL).params).toEqual(["salon-session"]);
-      expect(JSON.stringify([selectWheres, accessWheres].map((w) => w.map((c) => new PgDialect().sqlToQuery(c as SQL).params)))).not.toContain("salon-body");
+      expect(JSON.stringify([selectWheres, accessWheres, salonWheres].map((w) => w.map((c) => new PgDialect().sqlToQuery(c as SQL).params)))).not.toContain("salon-body");
       expect(mockSessionsCreate.mock.calls[0]![0].metadata.salonId).toBe("salon-session");
     });
 
@@ -1441,6 +1495,239 @@ describe("POST /api/subscriptions/checkout", () => {
   // Zakup planu zamknięty (`isPlanPurchaseOpen()` = false): 409 PURCHASE_CLOSED
   // po sesji, salonie i walidacji body, przed odczytem planu, wywołaniem Stripe
   // i zapisem — także przy skonfigurowanym Stripe i cenie na hostingu.
+  // Dane firmy do faktury (faktura ręczna): pełna nazwa firmy, NIP i adres
+  // salonu, czytane przez forSalon salonu z sesji. Bez kompletu 409 z listą
+  // braków, przed jakimkolwiek wywołaniem Stripe.
+  describe("(k) dane firmy do faktury", () => {
+    beforeEach(() => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_test_basic");
+      selectQueue.push([PLAN_BASIC], []);
+    });
+
+    async function expectBillingRefusal(missing: string[]) {
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+      expect(res.status).toBe(409);
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("BILLING_DATA_MISSING");
+      expect(body.missing).toEqual(missing);
+      expect(body.error).toMatch(/^Aby kupić plan, uzupełnij w Ustawienia → Dane salonu: /);
+      expect(body.url).toBeUndefined();
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+      expect(logger.warn).toHaveBeenCalledWith("Subscription checkout refused: billing data missing", {
+        planSlug: "basic",
+        missing,
+      });
+      return body;
+    }
+
+    it("komplet danych: 200 z sesją Checkout, odczyt salonu przez forSalon z filtrem salonu z sesji", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(new PgDialect().sqlToQuery(salonWheres[0] as SQL).params).toEqual(["salon-1"]);
+      expectNoWrites();
+    });
+
+    it("brak wszystkich danych: 409 z listą legalName, nip, address i polskim komunikatem", async () => {
+      billing.rows = [{ address: null, settingsJson: {} }];
+
+      const body = await expectBillingRefusal(["legalName", "nip", "address"]);
+      expect(body.error).toBe(
+        "Aby kupić plan, uzupełnij w Ustawienia → Dane salonu: pełna nazwa firmy, NIP, adres. Te dane trafią na fakturę. Nic nie zostało pobrane.",
+      );
+    });
+
+    it("brak wiersza salonu: 409 z pełną listą braków", async () => {
+      billing.rows = [];
+      await expectBillingRefusal(["legalName", "nip", "address"]);
+    });
+
+    it.each([
+      ["sama nazwa firmy", { ...BILLING_COMPLETE_SALON, settingsJson: { nip: "1234563218" } }, ["legalName"]],
+      ["NIP z błędną sumą kontrolną", { ...BILLING_COMPLETE_SALON, settingsJson: { nip: "1234563219", sellerLegalName: "Anna Testowa Studio Test" } }, ["nip"]],
+      ["pusty adres", { ...BILLING_COMPLETE_SALON, address: "   " }, ["address"]],
+    ] as const)("brak: %s → 409 z jednym polem", async (_label, row, missing) => {
+      billing.rows = [row];
+      await expectBillingRefusal([...missing]);
+    });
+
+    it("braki danych nie wyprzedzają zamkniętego zakupu: 409 PURCHASE_CLOSED bez odczytu salonu", async () => {
+      purchase.open = false;
+      billing.rows = [];
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.code).toBe(PURCHASE_CLOSED_CODE);
+      expect(mockRaw).not.toHaveBeenCalled();
+      expect(salonWheres).toHaveLength(0);
+    });
+
+    it("metadata sesji Stripe bez danych firmy salonu (tylko identyfikatory)", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      const params = mockSessionsCreate.mock.calls[0]![0];
+      expect(params.metadata).toEqual({
+        salonId: "salon-1",
+        planId: PLAN_BASIC.id,
+        planSlug: "basic",
+        userId: "user-1",
+      });
+      expect(JSON.stringify(params)).not.toMatch(/1234563218|Testowa/);
+    });
+  });
+
+  // Cena z konfiguracji (STRIPE_PRICE_*) czytana ze Stripe przed sesją
+  // Checkout: PLN, co 1 miesiąc, aktywna, kwota = brutto planu w groszach.
+  // Inaczej 503 STRIPE_PRICE_MISMATCH i logger.error.
+  describe("(l) zgodność ceny Stripe z planem", () => {
+    const MISMATCH_LOG = "Subscription checkout refused: Stripe price does not match plan";
+
+    beforeEach(() => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_test_basic");
+      selectQueue.push([PLAN_BASIC], []);
+    });
+
+    async function expectMismatch(reasons: string[]) {
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+      expect(res.status).toBe(503);
+      expect(body).toEqual({
+        success: false,
+        code: "STRIPE_PRICE_MISMATCH",
+        error: "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
+      });
+      expect(mockPricesRetrieve).toHaveBeenCalledWith("price_test_basic");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+      expect(logger.error).toHaveBeenCalledWith(
+        MISMATCH_LOG,
+        expect.objectContaining({ planSlug: "basic", priceId: "price_test_basic", reasons, expectedUnitAmount: 6027 }),
+      );
+    }
+
+    it("cena zgodna: 200, prices.retrieve z identyfikatorem planu przed sesją Checkout", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockPricesRetrieve).toHaveBeenCalledWith("price_test_basic");
+      expect(mockPricesRetrieve.mock.invocationCallOrder[0]!).toBeLessThan(
+        mockSessionsCreate.mock.invocationCallOrder[0]!,
+      );
+      expect(mockSessionsCreate.mock.calls[0]![0].line_items).toEqual([{ price: "price_test_basic", quantity: 1 }]);
+      expect(logger.error).not.toHaveBeenCalledWith(MISMATCH_LOG, expect.anything());
+    });
+
+    it("waluta EUR: 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, { currency: "eur" }));
+      await expectMismatch(["currency"]);
+    });
+
+    it("kwota netto zamiast brutto (4900): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 4900));
+      await expectMismatch(["amount"]);
+    });
+
+    it("cena innego planu (Pro): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 18327));
+      await expectMismatch(["amount"]);
+    });
+
+    it.each([
+      ["rok", { recurring: { interval: "year", interval_count: 1 } }],
+      ["co 3 miesiące", { recurring: { interval: "month", interval_count: 3 } }],
+      ["jednorazowa", { type: "one_time", recurring: null }],
+    ] as const)("interwał: %s → 503 STRIPE_PRICE_MISMATCH", async (_label, overrides) => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, overrides));
+      await expectMismatch(["interval"]);
+    });
+
+    it("cena nieaktywna: 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, { active: false }));
+      await expectMismatch(["inactive"]);
+    });
+
+    it("cena bez kwoty (unit_amount null): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, { unit_amount: null }));
+      await expectMismatch(["amount"]);
+    });
+
+    it("kilka niezgodności naraz: wszystkie w logu", async () => {
+      mockPricesRetrieve.mockResolvedValue(
+        stripePrice("price_test_basic", 100, { currency: "usd", active: false, recurring: { interval: "week", interval_count: 1 } }),
+      );
+      await expectMismatch(["currency", "interval", "inactive", "amount"]);
+    });
+
+    it("ceny nie ma w Stripe (resource_missing): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockRejectedValue(Object.assign(new Error("No such price"), { code: "resource_missing" }));
+      await expectMismatch(["missing"]);
+    });
+
+    it("inny błąd odczytu ceny: 503 STRIPE_UNAVAILABLE, bez sesji", async () => {
+      mockPricesRetrieve.mockRejectedValue(new Error("connection reset"));
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("STRIPE_UNAVAILABLE");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+      expect(logger.error).toHaveBeenCalledWith("Subscription checkout refused: Stripe price read failed", {
+        error: "connection reset",
+        planSlug: "basic",
+      });
+    });
+
+    it("plan pro z ceną pro w konfiguracji (18327 przy 149.00 netto): 200", async () => {
+      selectQueue.length = 0;
+      selectQueue.push([PLAN_PRO], []);
+      vi.stubEnv("STRIPE_PRICE_PRO", "price_test_pro");
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockPricesRetrieve).toHaveBeenCalledWith("price_test_pro");
+    });
+
+    it("cena tworzona w żądaniu (bez STRIPE_PRICE_*, poza hostingiem): bez prices.retrieve", async () => {
+      vi.stubEnv("STRIPE_PRICE_BASIC", "");
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("niezgodna cena przy poprzedniej subskrypcji w Stripe: odmowa przed odczytem subskrypcji", async () => {
+      accessQueue.push([
+        {
+          subscription: subscriptionRow({
+            status: "canceled",
+            stripeSubscriptionId: "sub_old",
+            currentPeriodEnd: new Date("2026-01-01T00:00:00.000Z"),
+            createdAt: new Date("2025-12-01T00:00:00.000Z"),
+          }),
+          plan: PLAN_BASIC,
+        },
+      ]);
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 4900));
+
+      await expectMismatch(["amount"]);
+      expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+    });
+  });
+
   describe("(j) zakup planu zamknięty", () => {
     beforeEach(() => {
       purchase.open = false;
@@ -1451,6 +1738,7 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(mockGetStripe).not.toHaveBeenCalled();
       expect(mockSessionsCreate).not.toHaveBeenCalled();
       expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
       expect(mockForSalon).not.toHaveBeenCalled();
       expect(mockRaw).not.toHaveBeenCalled();
       expectNoWrites();
