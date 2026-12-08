@@ -702,7 +702,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
     intro:
       "Osoba kupująca zamawia bon na stronie Twojego salonu i płaci przelewem BLIK na Twój telefon. Moduł włączasz w „Ustawienia” → „Moduły”.",
     steps: [
-      "W „Ustawienia” → „Dane salonu” uzupełnij nazwę salonu, pełną nazwę firmy (jak w CEIDG albo KRS), adres, NIP i e-mail kontaktowy — bez nich moduł „Bony podarunkowe” się nie włączy. Do sprzedaży online wpisz też adres w polu „Adres informacji o przetwarzaniu danych (klauzula RODO salonu)” i kliknij „Zapisz dane salonu”.",
+      "W „Ustawienia” → „Dane salonu” uzupełnij nazwę salonu, pełną nazwę firmy (jak w CEIDG albo KRS), adres, NIP i e-mail kontaktowy — bez nich moduł „Bony podarunkowe” się nie włączy. Do sprzedaży online potrzebna jest też informacja o danych klientów: wpisz adres własnej klauzuli w polu „Adres informacji o przetwarzaniu danych (klauzula RODO salonu)” i kliknij „Zapisz dane salonu” albo, jeśli nie masz własnej, przeczytaj podgląd w sekcji „Informacja o danych klientów” i kliknij „Używam klauzuli przygotowanej przez MyHelper”. Administratorem danych klientów jest wtedy nadal Twój salon, a MyHelper publikuje tę informację w jego imieniu. Gdy brakuje danych, pod podglądem jest lista pól do uzupełnienia z linkami.",
       "W „Ustawienia” → „Moduły” włącz „Bony podarunkowe” i kliknij „Zapisz ustawienia”.",
       "Przejdź do „Ustawienia” → „Bony podarunkowe” i kliknij „Dodaj bon”. W oknie „Nowy bon” wybierz „Rodzaj bonu”: „Na kwotę” albo „Na usługę” — wtedy wskaż też usługę.",
       "Wpisz „Nazwa bonu”, „Cena brutto (zł)”, czyli tyle, ile zapłaci osoba kupująca, i „Stawka VAT”. Netto i VAT aplikacja policzy sama. „Ważność (miesiące)” to co najmniej 12 miesięcy. Kliknij „Zapisz bon”.",
@@ -717,6 +717,7 @@ export const MANUAL: ReadonlyArray<ManualSection> = [
       "Nie widać przycisku „Kup bon”? Sprawdź, który warunek w „Co jest potrzebne do sprzedaży online” jest niespełniony, i kliknij link obok niego.",
       "„Kopiuj” nie zadziałał? Link zostaje zaznaczony w polu — skopiuj go ręcznie.",
       "Zamówienie, którego wpłaty nie potwierdzisz w ciągu 72 godzin, wygasa samo.",
+      "Informację przygotowaną przez MyHelper wycofasz w „Dane salonu” przyciskiem „Wycofaj akceptację”. Po wycofaniu albo po wygaśnięciu dostępu do MyHelper strona informacji przestaje działać, a link do niej w wysłanych już e-mailach z bonem przestaje się otwierać. Jeśli sprzedajesz bony, najpierw wpisz adres własnej klauzuli.",
       "„Anuluj” unieważnia bon. Jeśli osoba kupująca już zapłaciła, pieniądze zwracasz poza MyHelper.",
       "„Wyślij bon ponownie” wysyła bon z nowym kodem — poprzedni kod przestaje działać.",
       "Numer BLIK zobaczy każda osoba, która zamówi bon, więc najlepiej podaj numer służbowy. „Usuń numer” zatrzymuje sprzedaż online.",

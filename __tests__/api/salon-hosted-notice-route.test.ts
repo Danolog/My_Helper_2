@@ -310,6 +310,31 @@ describe("DELETE /api/salon/hosted-notice", () => {
     expectNoWrites();
   });
 
+  it.each([
+    ["obcy kształt", { templateId: "stara" }],
+    ["zła data", { templateId: CURRENT_SALON_NOTICE_TEMPLATE, acceptedAt: "wczoraj", acceptedBy: "owner-a" }],
+    ["napis", "tak"],
+    ["tablica", []],
+  ])("200: uszkodzony hostedNotice (%s) zerowany bez wiersza historii", async (_label, value) => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ ...VALID_SALON, settingsJson: { ...VALID_SETTINGS, hostedNotice: value } }], []);
+    const res = await DELETE();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({ accepted: false });
+    expect(m.insertedValues).toEqual([]);
+    const write = lastSettingsWrite();
+    expect(write.sql).toContain("'{hostedNotice}'");
+    expect(write.params).toEqual(["null"]);
+    expect(m.rlsSalonIds()).toEqual([SALON_A]);
+  });
+
+  it("200 bez zapisu: brak klucza hostedNotice", async () => {
+    m.asOwnerOf(SALON_A);
+    m.txRows.push([{ ...VALID_SALON, settingsJson: VALID_SETTINGS }]);
+    expect((await DELETE()).status).toBe(200);
+    expectNoWrites();
+  });
+
   it("401: bez sesji", async () => {
     m.getSession.mockResolvedValue(null);
     expect((await DELETE()).status).toBe(401);

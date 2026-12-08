@@ -2,7 +2,15 @@ import { eq } from "drizzle-orm";
 import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { isConsentRegistryOn, isVisitPhotosEnabled, resolveModules } from "@/lib/features";
-import { buildSalonNotice, type SalonNotice, type SalonNoticeModules } from "@/lib/legal/salon-notice";
+import {
+  buildSalonNotice,
+  checkSalonNoticeData,
+  CURRENT_SALON_NOTICE_TEMPLATE,
+  type SalonNotice,
+  type SalonNoticeData,
+  type SalonNoticeMissing,
+  type SalonNoticeModules,
+} from "@/lib/legal/salon-notice";
 import { readHostedNoticeAcceptance } from "@/lib/legal/salon-notice/hosted";
 import { readSalonNip } from "@/lib/salon-nip";
 import { isSmsLinkOrigin } from "@/lib/salon-phone-sms";
@@ -82,17 +90,67 @@ export function buildHostedSalonNotice(salonId: string, row: SalonNoticeRow): Sa
   if (!acceptance) return null;
   return buildSalonNotice(
     acceptance.templateId,
-    {
-      legalName: readSalonSellerLegalName(row.settingsJson),
-      salonName: row.name,
-      email: row.email,
-      address: row.address,
-      nip: readSalonNip(row.settingsJson),
-      phone: row.phone,
-      acceptedAt: new Date(acceptance.acceptedAt),
-    },
+    salonNoticeData(row, new Date(acceptance.acceptedAt)),
     salonNoticeModules(row.settingsJson)
   );
+}
+
+/** Dane salonu do wzoru z wiersza; data wersji z akceptacji albo (podgląd) z chwili odczytu. */
+function salonNoticeData(row: SalonNoticeRow, acceptedAt: Date): SalonNoticeData {
+  return {
+    legalName: readSalonSellerLegalName(row.settingsJson),
+    salonName: row.name,
+    email: row.email,
+    address: row.address,
+    nip: readSalonNip(row.settingsJson),
+    phone: row.phone,
+    acceptedAt,
+  };
+}
+
+/**
+ * Stan informacji hostowanej dla panelu właściciela (GET /api/salon/privacy-notice).
+ * `accepted`, `templateId`, `acceptedAt` z `readHostedNoticeAcceptance`; `publishable` =
+ * `buildHostedSalonNotice` ≠ null (akceptacja i komplet danych, bez trybu dostępu, który
+ * trasa podaje osobno); `missing` z `checkSalonNoticeData`, także po akceptacji (dane mogły
+ * zniknąć). `preview`: treść zaakceptowanej wersji, a bez akceptacji treść bieżącej wersji
+ * z dzisiejszą datą (to, co salon przyjmie przyciskiem); null przy brakach albo w salonie demo.
+ */
+export type HostedSalonNoticeState = {
+  accepted: boolean;
+  templateId: string | null;
+  acceptedAt: string | null;
+  publishable: boolean;
+  missing: SalonNoticeMissing[];
+  currentTemplateId: string;
+  preview: SalonNotice | null;
+};
+
+export function hostedSalonNoticeState(
+  salonId: string,
+  row: SalonNoticeRow,
+  now: Date = new Date()
+): HostedSalonNoticeState {
+  const acceptance = readHostedNoticeAcceptance(row.settingsJson);
+  const hostedPublished = buildHostedSalonNotice(salonId, row);
+  const { missing } = checkSalonNoticeData({
+    legalName: readSalonSellerLegalName(row.settingsJson),
+    salonName: row.name,
+    email: row.email,
+  });
+  let preview: SalonNotice | null = hostedPublished;
+  if (!acceptance && !isDemoSalon(salonId)) {
+    preview = buildSalonNotice(CURRENT_SALON_NOTICE_TEMPLATE, salonNoticeData(row, now), salonNoticeModules(row.settingsJson));
+  }
+  return {
+    accepted: acceptance !== null,
+    templateId: acceptance?.templateId ?? null,
+    acceptedAt: acceptance?.acceptedAt ?? null,
+    publishable: hostedPublished !== null,
+    missing,
+    currentTemplateId: CURRENT_SALON_NOTICE_TEMPLATE,
+    preview,
+  };
 }
 
 /**
