@@ -11,14 +11,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HOSTED_ACCEPT_LABEL,
   HOSTED_LINK_WARNING,
+  HOSTED_READ_ONLY_STATUS,
   HOSTED_RESPONSIBILITY_TEXT,
   HOSTED_WITHDRAW_CONFIRM_LABEL,
   HOSTED_WITHDRAW_LABEL,
   HostedSalonNoticeCard,
-  type HostedSalonNoticeView,
 } from "@/components/settings/hosted-salon-notice-card";
 import { mutationFetch } from "@/lib/api-client";
 import type { SalonNotice } from "@/lib/legal/salon-notice";
+import type { HostedSalonNoticePanel } from "@/lib/legal/salon-notice/panel";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/lib/api-client", () => ({ mutationFetch: vi.fn() }));
@@ -37,7 +38,7 @@ const PREVIEW: SalonNotice = {
   footer: ["Stronę udostępnia MyHelper na polecenie salonu."],
 };
 
-const NOT_ACCEPTED: HostedSalonNoticeView = {
+const NOT_ACCEPTED: HostedSalonNoticePanel = {
   accepted: false,
   templateId: null,
   acceptedAt: null,
@@ -48,7 +49,7 @@ const NOT_ACCEPTED: HostedSalonNoticeView = {
   lock: null,
 };
 
-const ACCEPTED: HostedSalonNoticeView = {
+const ACCEPTED: HostedSalonNoticePanel = {
   ...NOT_ACCEPTED,
   accepted: true,
   templateId: "klauzula-salonu.v1",
@@ -61,7 +62,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 /** GET po zmianie zwraca podany stan. */
-function stubReload(next: HostedSalonNoticeView) {
+function stubReload(next: HostedSalonNoticePanel) {
   const fetchMock = vi.fn(async () =>
     jsonResponse({ success: true, data: { privacyNoticeUrl: null, hosted: next } })
   );
@@ -238,6 +239,87 @@ describe("HostedSalonNoticeCard", () => {
     );
     expect(screen.queryByRole("button", { name: HOSTED_WITHDRAW_LABEL })).toBeNull();
     expect(screen.getByText(HOSTED_LINK_WARNING)).toBeTruthy();
+  });
+
+  it("salon tylko do odczytu z akceptacją: status mówi, że strona jest wyłączona, nie „Używasz…”", () => {
+    render(
+      <HostedSalonNoticeCard initial={{ ...ACCEPTED, lock: "read_only" }} ownNoticeActive={false} />
+    );
+    const status = screen.getByTestId("hosted-salon-notice-status").textContent;
+    expect(status).toBe(HOSTED_READ_ONLY_STATUS);
+    expect(status).toContain("Klienci jej teraz nie widzą");
+    expect(status).not.toContain("Używasz informacji");
+  });
+
+  it("salon tylko do odczytu z akceptacją i brakami: status blokady, lista braków zostaje", () => {
+    render(
+      <HostedSalonNoticeCard
+        initial={{
+          ...ACCEPTED,
+          publishable: false,
+          preview: null,
+          missing: ["email"],
+          lock: "read_only",
+        }}
+        ownNoticeActive={false}
+      />
+    );
+    expect(screen.getByTestId("hosted-salon-notice-status").textContent).toBe(
+      HOSTED_READ_ONLY_STATUS
+    );
+    expect(screen.getByTestId("hosted-salon-notice-missing")).toBeTruthy();
+  });
+
+  it("pełny dostęp z akceptacją: status „Używasz…” bez zdania o blokadzie", () => {
+    render(<HostedSalonNoticeCard initial={ACCEPTED} ownNoticeActive={false} />);
+    const status = screen.getByTestId("hosted-salon-notice-status").textContent;
+    expect(status).toContain("Używasz informacji przygotowanej przez MyHelper");
+    expect(screen.queryByText(HOSTED_READ_ONLY_STATUS)).toBeNull();
+  });
+
+  it.each([
+    ["bez akceptacji", NOT_ACCEPTED],
+    ["z akceptacją", ACCEPTED],
+  ] as const)("salon demo %s: bez przycisków, bez listy braków i bez podglądu", (_label, base) => {
+    render(
+      <HostedSalonNoticeCard
+        initial={{ ...base, preview: null, missing: ["legalName", "email"], lock: "demo" }}
+        ownNoticeActive={false}
+      />
+    );
+    expect(screen.getByText(/salonie demonstracyjnym/)).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByTestId("hosted-salon-notice-missing")).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Podgląd informacji o danych klientów" })
+    ).toBeNull();
+    expect(screen.queryByText(HOSTED_RESPONSIBILITY_TEXT)).toBeNull();
+  });
+
+  it("HTML w danych salonu w podglądzie wyświetla się jako tekst, nie jako element", () => {
+    const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+    const hostile: SalonNotice = {
+      ...PREVIEW,
+      title: `Informacja ${payload}`,
+      intro: [`Administratorem jest ${payload}`],
+      sections: [
+        { heading: `Cele ${payload}`, blocks: [{ kind: "paragraph", text: payload }] },
+        { heading: "Lista", blocks: [{ kind: "list", items: [payload] }] },
+        {
+          heading: "Tabela",
+          blocks: [{ kind: "table", columns: [payload, "Po co"], rows: [[payload, "serwery"]] }],
+        },
+      ],
+      footer: [payload],
+    };
+    const { container } = render(
+      <HostedSalonNoticeCard initial={{ ...NOT_ACCEPTED, preview: hostile }} ownNoticeActive={false} />
+    );
+    const preview = screen.getByRole("region", { name: "Podgląd informacji o danych klientów" });
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("script")).toBeNull();
+    expect(preview.querySelectorAll("[onerror]")).toHaveLength(0);
+    expect(preview.textContent!.split(payload).length - 1).toBe(8);
   });
 
   it("własny adres przy akceptacji: informacja, że klienci widzą własny adres", () => {

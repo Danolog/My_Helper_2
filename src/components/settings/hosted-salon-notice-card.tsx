@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { mutationFetch } from "@/lib/api-client";
 import type { SalonNotice, SalonNoticeBlock, SalonNoticeMissing } from "@/lib/legal/salon-notice";
+import type { HostedSalonNoticePanel } from "@/lib/legal/salon-notice/panel";
 
 /**
  * Informacja o danych klientów przygotowana przez MyHelper (Ustawienia → Dane salonu, sekcja
@@ -15,19 +16,8 @@ import type { SalonNotice, SalonNoticeBlock, SalonNoticeMissing } from "@/lib/le
  * Stan z GET /api/salon/privacy-notice (`data.hosted`); akceptacja POST, wycofanie DELETE
  * /api/salon/hosted-notice, po każdej zmianie stan czytany od nowa. Salon demonstracyjny
  * i salon tylko do odczytu (`lock`) widzą stan bez przycisków. Adres strony nie trafia
- * do pola własnego adresu.
+ * do pola własnego adresu. Kształt stanu: `HostedSalonNoticePanel` (wspólny z trasą GET).
  */
-
-export type HostedSalonNoticeView = {
-  accepted: boolean;
-  templateId: string | null;
-  acceptedAt: string | null;
-  publishable: boolean;
-  missing: SalonNoticeMissing[];
-  currentTemplateId: string;
-  preview: SalonNotice | null;
-  lock: "demo" | "read_only" | null;
-};
 
 export const HOSTED_ACCEPT_LABEL = "Używam klauzuli przygotowanej przez MyHelper";
 export const HOSTED_WITHDRAW_LABEL = "Wycofaj akceptację";
@@ -47,6 +37,10 @@ const MISSING_FIELDS: Record<SalonNoticeMissing, { label: string; href: string }
     href: "#salon-email",
   },
 };
+
+/** Status przy akceptacji w trybie tylko do odczytu: strona daje 404, klienci jej nie widzą. */
+export const HOSTED_READ_ONLY_STATUS =
+  "Akceptacja jest zapisana, ale strona informacji jest wyłączona do czasu wznowienia dostępu. Klienci jej teraz nie widzą.";
 
 const LOCK_TEXT: Record<"demo" | "read_only", string> = {
   demo: "W salonie demonstracyjnym informacji o danych klientów nie publikujemy.",
@@ -133,7 +127,7 @@ function Preview({ notice }: { notice: SalonNotice }) {
 }
 
 interface HostedSalonNoticeCardProps {
-  initial: HostedSalonNoticeView;
+  initial: HostedSalonNoticePanel;
   /** Salon ma zapisany własny adres: on ma pierwszeństwo przed informacją MyHelpera. */
   ownNoticeActive: boolean;
   /** Zmiana wartości (np. po zapisie danych salonu) = stan czytany od nowa. */
@@ -145,7 +139,7 @@ export function HostedSalonNoticeCard({
   ownNoticeActive,
   refreshKey = 0,
 }: HostedSalonNoticeCardProps) {
-  const [hostedState, setHostedState] = useState<HostedSalonNoticeView>(initial);
+  const [hostedState, setHostedState] = useState<HostedSalonNoticePanel>(initial);
   const [busy, setBusy] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
@@ -158,7 +152,7 @@ export function HostedSalonNoticeCard({
       const res = await fetch("/api/salon/privacy-notice");
       const body = await res.json();
       if (res.ok && body?.success && body.data?.hosted)
-        setHostedState(body.data.hosted as HostedSalonNoticeView);
+        setHostedState(body.data.hosted as HostedSalonNoticePanel);
     } catch {
       // Zostaje ostatni znany stan; serwer i tak sprawdza akceptację przy publikacji.
     }
@@ -228,7 +222,9 @@ export function HostedSalonNoticeCard({
 
       {accepted ? (
         <p className="text-sm" data-testid="hosted-salon-notice-status">
-          {publishable
+          {lock === "read_only"
+            ? HOSTED_READ_ONLY_STATUS
+            : publishable
             ? `Używasz informacji przygotowanej przez MyHelper${acceptedOn ? ` (akceptacja ${acceptedOn})` : ""}.`
             : "Akceptacja jest zapisana, ale informacja nie jest publikowana: uzupełnij brakujące dane poniżej."}
         </p>
