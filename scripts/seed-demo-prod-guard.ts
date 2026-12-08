@@ -261,6 +261,7 @@ const SALON_SCOPED_TABLES = [
   "newsletters",
   "marketing_consents",
   "client_consents",
+  "slot_offer_sends",
   "salon_signup_sources",
   "owner_marketing_consents",
   "onboarding_events",

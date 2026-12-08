@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, Copy, Download, Share2 } from "lucide-react";
+import { CalendarClock, Copy, Download, Loader2, Mail, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,29 @@ interface Graphic {
   shareText: string;
 }
 
+/** Wynik `POST /api/slot-announcements/notify`: same liczby. */
+export interface SlotNotifyResult {
+  candidates: number;
+  sent: number;
+  skippedNoConsent: number;
+  skippedLimit: number;
+  failed: number;
+}
+
+/** Kto dostanie wiadomość — wyjaśnienie pod przyciskiem. */
+export const SLOT_NOTIFY_HELP =
+  "Wiadomość dostaną tylko osoby z listy oczekujących na tę usługę albo z salonem w ulubionych, które zgodziły się na wiadomości o wolnych terminach. Jedna osoba dostaje najwyżej 1 taką wiadomość dziennie i 2 w tygodniu.";
+
+/** Jedno zdanie o wyniku wysyłki dla personelu. */
+export function slotNotifyResultText(result: SlotNotifyResult): string {
+  if (result.candidates === 0) return "Nikt nie czeka na ten termin — nie wysłano wiadomości.";
+  const parts = [`Wysłano: ${result.sent}`];
+  if (result.skippedNoConsent > 0) parts.push(`bez zgody: ${result.skippedNoConsent}`);
+  if (result.skippedLimit > 0) parts.push(`limit wiadomości wykorzystany: ${result.skippedLimit}`);
+  if (result.failed > 0) parts.push(`nie doszło: ${result.failed}`);
+  return `${parts.join(", ")}.`;
+}
+
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -77,9 +100,13 @@ function canShareFile(file: File): boolean {
  * reguły co rezerwacja online). Dotknięcie godziny tworzy grafikę 9:16 z nazwą
  * salonu, dniem, godziną i krótkim adresem; salon udostępnia ją systemowo
  * albo pobiera PNG. Link z grafiki otwiera rezerwację z zaznaczonym terminem
- * i źródłem „okienko”. Nic nie jest zapisywane ani wysyłane do klientów.
+ * i źródłem „okienko”. Sama grafika niczego nie zapisuje ani nie wysyła.
+ *
+ * `canNotify` (flaga SLOT_NOTIFICATIONS, właściciel albo recepcja): w oknie
+ * grafiki przycisk „Powiadom klientki” — e-mail o tym terminie do klientek ze
+ * zgodą na wiadomości o wolnych terminach (`POST /api/slot-announcements/notify`).
  */
-export function SlotAnnouncementsScreen() {
+export function SlotAnnouncementsScreen({ canNotify = false }: { canNotify?: boolean }) {
   const origin = usePublicAppOrigin();
   const [serviceId, setServiceId] = useState<string>(ANY_SERVICE);
   const [data, setData] = useState<AnnouncementsData | null>(null);
@@ -87,6 +114,7 @@ export function SlotAnnouncementsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [graphic, setGraphic] = useState<Graphic | null>(null);
   const [preparing, setPreparing] = useState<string | null>(null);
+  const [notifying, setNotifying] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -161,6 +189,28 @@ export function SlotAnnouncementsScreen() {
       // Zamknięcie okna udostępniania to nie błąd.
       if (e instanceof Error && e.name === "AbortError") return;
       toast.error("Nie udało się udostępnić. Pobierz grafikę i dodaj ją ręcznie.");
+    }
+  };
+
+  const handleNotify = async () => {
+    if (!graphic || notifying) return;
+    setNotifying(true);
+    try {
+      const res = await fetch("/api/slot-announcements/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(graphic.slot),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        toast.error(typeof json?.error === "string" ? json.error : "Nie udało się wysłać powiadomień");
+        return;
+      }
+      toast.success(slotNotifyResultText(json.data as SlotNotifyResult));
+    } catch {
+      toast.error("Nie udało się wysłać powiadomień");
+    } finally {
+      setNotifying(false);
     }
   };
 
@@ -314,6 +364,28 @@ export function SlotAnnouncementsScreen() {
               <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
               Kopiuj link
             </Button>
+            {canNotify && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full"
+                  onClick={handleNotify}
+                  disabled={notifying}
+                  data-testid="slot-announcement-notify"
+                >
+                  {notifying ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
+                  )}
+                  Powiadom klientki e-mailem
+                </Button>
+                <p className="text-xs text-muted-foreground" data-testid="slot-announcement-notify-help">
+                  {SLOT_NOTIFY_HELP}
+                </p>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

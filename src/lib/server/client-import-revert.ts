@@ -22,6 +22,7 @@ import {
   marketingConsents,
   notifications,
   reviews,
+  slotOfferSends,
   visitPhotos,
   waitingList,
 } from "@/lib/schema";
@@ -64,6 +65,8 @@ export const CLIENT_REFERENCES: readonly { table: PgTable; column: AnyPgColumn }
   { table: clientConsents, column: clientConsents.clientId },
   // Zdjęcie wizyty (0036): karta ze zdjęciem zostaje; cofnięcie importu nie usuwa pośrednio obiektów zasobnika.
   { table: visitPhotos, column: visitPhotos.clientId },
+  // Ślad wysyłki powiadomień o okienkach (0044): wysyłka wymaga zgody, więc karta i tak zostaje; wpis dla kompletu FK.
+  { table: slotOfferSends, column: slotOfferSends.clientId },
 ];
 
 /**

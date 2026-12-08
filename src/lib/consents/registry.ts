@@ -38,13 +38,15 @@ import {
   PHOTO_CONSENT_PURPOSES,
   CONSENT_CONFIRMATION_TTL_MS,
   CONSENT_UNSUBSCRIBE_TOKEN_PATTERN,
+  type ChannelConsentPurpose,
+  type ChannellessConsentPurpose,
   type ClientConsentChannel,
   type ClientConsentPurpose,
   type ClientConsentSource,
   type ClientConsentWithdrawalSource,
 } from "./constants";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "./confirm-token";
-import { consentContactHash, consentContactMatchesCard, type ConsentCardContact } from "./contact";
+import { cardContactFor, consentContactHash, consentContactMatchesCard, type ConsentCardContact } from "./contact";
 import { SLOT_OFFERS_BOOKING_VERSION } from "./texts";
 
 export { generateConfirmToken } from "./confirm-token";
@@ -74,7 +76,7 @@ function pgErrorCode(error: unknown): string | undefined {
 
 /** Czy cel ma kanał wysyłki (dla celu bez kanału `channel` = NULL). */
 export function purposeHasChannel(purpose: ClientConsentPurpose): boolean {
-  return CLIENT_CONSENT_PURPOSES_WITH_CHANNEL.includes(purpose);
+  return (CLIENT_CONSENT_PURPOSES_WITH_CHANNEL as readonly ClientConsentPurpose[]).includes(purpose);
 }
 
 export type GrantConsentInput = {
@@ -259,12 +261,15 @@ export async function revokeConsentConfirmTokens(salonId: string, consentIds: re
   return rows.length;
 }
 
-/** Czy klient ma aktywną (potwierdzoną i niewycofaną) zgodę na cel (i kanał, gdy cel go ma). */
+/**
+ * Czy klient ma aktywną (potwierdzoną i niewycofaną) zgodę na cel BEZ kanału.
+ * Cele z kanałem (`okienka`) typ odrzuca: o wysyłce marketingowej decyduje
+ * wyłącznie `isConsentSendableToCard` (zgoda na kontakt, który karta ma teraz).
+ */
 export async function isConsentActive(
   salonId: string,
   clientId: string,
-  purpose: ClientConsentPurpose,
-  channel: ClientConsentChannel | null
+  purpose: ChannellessConsentPurpose
 ): Promise<boolean> {
   const rows = await forSalon(salonId).raw((tx) =>
     tx
@@ -275,7 +280,7 @@ export async function isConsentActive(
           eq(clientConsents.salonId, salonId),
           eq(clientConsents.clientId, clientId),
           eq(clientConsents.purpose, purpose),
-          channel === null ? isNull(clientConsents.channel) : eq(clientConsents.channel, channel),
+          isNull(clientConsents.channel),
           isNotNull(clientConsents.confirmedAt),
           isNull(clientConsents.withdrawnAt)
         )
@@ -285,44 +290,90 @@ export async function isConsentActive(
   return rows.length > 0;
 }
 
+/** Zgoda, na podstawie której wolno wysłać jedną wiadomość (wynik `findSendableConsent`). */
+export type SendableConsent = {
+  consentId: string;
+  /** Token linku `/wypisz/<token>` tej zgody: wiadomość musi go mieć. */
+  unsubscribeToken: string;
+  /** Kontakt z karty (numer albo adres), na który idzie wiadomość: zgodny ze skrótem zgody. */
+  contact: string;
+};
+
 /**
- * Czy wolno wysłać klientowi wiadomość celu `purpose` kanałem `channel` na
- * kontakt, który karta ma TERAZ: aktywna (potwierdzona, niewycofana) zgoda na
- * ten cel i kanał, której skrót kontaktu zgadza się z numerem albo adresem karty.
- * Zmiana numeru na karcie po zgodzie = `false` (zgoda dotyczy starego numeru),
- * wiersz bez skrótu (sprzed migracji 0027) = `false`.
+ * Zgoda pozwalająca wysłać klientowi wiadomość celu `purpose` kanałem
+ * `channel` na kontakt, który karta ma TERAZ: aktywna (potwierdzona,
+ * niewycofana), na ten cel i kanał, ze skrótem kontaktu zgodnym z numerem albo
+ * adresem karty. Zmiana numeru na karcie po zgodzie = brak zgody (zgoda dotyczy
+ * starego numeru), wiersz bez skrótu (sprzed migracji 0027) = brak zgody.
+ * Przy kilku pasujących wierszach — najnowszy.
  *
- * Warunek każdej przyszłej wysyłki (okienka); `isConsentActive` zostaje dla
- * celów bez kanału. Karta i zgody w jednej transakcji salonu.
+ * JEDYNA reguła wysyłki marketingowej: `isConsentSendableToCard` jest jej
+ * odpowiedzią tak/nie, wysyłka okienek bierze z wyniku id zgody (ślad), token
+ * wypisania (link w wiadomości) i kontakt (adresat). Wersja `InTx` czyta w
+ * transakcji wołającego (`forSalon(salonId)`), żeby zgoda, limit i zapis
+ * śladu były jednym odczytem tuż przed wysyłką.
+ */
+export async function findSendableConsentInTx(
+  tx: DbTx,
+  salonId: string,
+  clientId: string,
+  purpose: ChannelConsentPurpose,
+  channel: ClientConsentChannel
+): Promise<SendableConsent | null> {
+  const [card] = await tx
+    .select({ phone: clients.phone, email: clients.email })
+    .from(clients)
+    .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+    .limit(1);
+  if (!card) return null;
+  const contact = cardContactFor(channel, card);
+  if (contact === null) return null;
+  const rows = await tx
+    .select({
+      id: clientConsents.id,
+      channel: clientConsents.channel,
+      contactHash: clientConsents.contactHash,
+      unsubscribeToken: clientConsents.unsubscribeToken,
+    })
+    .from(clientConsents)
+    .where(
+      and(
+        eq(clientConsents.salonId, salonId),
+        eq(clientConsents.clientId, clientId),
+        eq(clientConsents.purpose, purpose),
+        eq(clientConsents.channel, channel),
+        isNotNull(clientConsents.confirmedAt),
+        isNull(clientConsents.withdrawnAt)
+      )
+    )
+    .orderBy(desc(clientConsents.grantedAt));
+  const match = rows.find((row) => consentContactMatchesCard(row, card));
+  if (!match) return null;
+  return { consentId: match.id, unsubscribeToken: match.unsubscribeToken, contact: contact.trim() };
+}
+
+/** `findSendableConsentInTx` we własnej transakcji salonu. */
+export async function findSendableConsent(
+  salonId: string,
+  clientId: string,
+  purpose: ChannelConsentPurpose,
+  channel: ClientConsentChannel
+): Promise<SendableConsent | null> {
+  return forSalon(salonId).raw((tx) => findSendableConsentInTx(tx, salonId, clientId, purpose, channel));
+}
+
+/**
+ * Czy wolno wysłać klientowi wiadomość celu `purpose` kanałem `channel`
+ * (reguła: `findSendableConsentInTx`). Bramka każdej wysyłki marketingowej;
+ * `isConsentActive` obsługuje wyłącznie cele bez kanału.
  */
 export async function isConsentSendableToCard(
   salonId: string,
   clientId: string,
-  purpose: ClientConsentPurpose,
+  purpose: ChannelConsentPurpose,
   channel: ClientConsentChannel
 ): Promise<boolean> {
-  return forSalon(salonId).raw(async (tx) => {
-    const [card] = await tx
-      .select({ phone: clients.phone, email: clients.email })
-      .from(clients)
-      .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
-      .limit(1);
-    if (!card) return false;
-    const rows = await tx
-      .select({ channel: clientConsents.channel, contactHash: clientConsents.contactHash })
-      .from(clientConsents)
-      .where(
-        and(
-          eq(clientConsents.salonId, salonId),
-          eq(clientConsents.clientId, clientId),
-          eq(clientConsents.purpose, purpose),
-          eq(clientConsents.channel, channel),
-          isNotNull(clientConsents.confirmedAt),
-          isNull(clientConsents.withdrawnAt)
-        )
-      );
-    return rows.some((row) => consentContactMatchesCard(row, card));
-  });
+  return (await findSendableConsent(salonId, clientId, purpose, channel)) !== null;
 }
 
 /** Wpis zgody w karcie klienta: bez tokenu i bez identyfikatorów kont. */
@@ -337,6 +388,12 @@ export type ClientConsentEntry = {
   confirmedVia: string | null;
   withdrawnAt: Date | null;
   withdrawnSource: string | null;
+  /**
+   * Zgoda z kanałem: czy jej kontakt (skrót z chwili zgody) to wciąż numer albo
+   * adres z karty. `false` = numer na karcie zmieniony po zgodzie (wiadomości
+   * na ten kanał nie wyjdą). `null` = cel bez kanału.
+   */
+  contactMatchesCard: boolean | null;
 };
 
 /**
@@ -344,12 +401,18 @@ export type ClientConsentEntry = {
  * Zgody na pojedyncze zdjęcie pokazuje widok zdjęcia (A4), nie lista karty.
  */
 export async function listClientConsents(salonId: string, clientId: string): Promise<ClientConsentEntry[]> {
-  return forSalon(salonId).raw((tx) =>
-    tx
+  return forSalon(salonId).raw(async (tx) => {
+    const [card] = await tx
+      .select({ phone: clients.phone, email: clients.email })
+      .from(clients)
+      .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+      .limit(1);
+    const rows = await tx
       .select({
         id: clientConsents.id,
         purpose: clientConsents.purpose,
         channel: clientConsents.channel,
+        contactHash: clientConsents.contactHash,
         source: clientConsents.source,
         contentVersion: clientConsents.contentVersion,
         grantedAt: clientConsents.grantedAt,
@@ -366,8 +429,14 @@ export async function listClientConsents(salonId: string, clientId: string): Pro
           inArray(clientConsents.purpose, [...CLIENT_CONSENT_PURPOSES])
         )
       )
-      .orderBy(desc(clientConsents.grantedAt), asc(clientConsents.channel))
-  );
+      .orderBy(desc(clientConsents.grantedAt), asc(clientConsents.channel));
+    // Skrót kontaktu zostaje w module: do karty idzie tylko wynik porównania.
+    return rows.map(({ contactHash, ...entry }) => ({
+      ...entry,
+      contactMatchesCard:
+        entry.channel === null ? null : card ? consentContactMatchesCard({ channel: entry.channel, contactHash }, card) : false,
+    }));
+  });
 }
 
 export type UnsubscribeResult =

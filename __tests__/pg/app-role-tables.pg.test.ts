@@ -521,6 +521,33 @@ suite("strażnik uprawnień roli aplikacji do tabel (#193)", () => {
       )) as Array<{ c: string }>;
       expect(upd.map((r) => r.c)).toEqual([]);
     });
+    it("slot_offer_sends: myhelper_app ma tylko SELECT, INSERT — ślad wysyłek o okienkach tylko do dopisywania (migracja 0044)", async () => {
+      const rows = (await h!.observer.unsafe(
+        `SELECT p, has_table_privilege('${APP_ROLE}', 'public.slot_offer_sends', p) AS ok
+         FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p ORDER BY p`
+      )) as Array<{ p: string; ok: boolean }>;
+      expect(rows).toEqual([
+        { p: "DELETE", ok: false },
+        { p: "INSERT", ok: true },
+        { p: "REFERENCES", ok: false },
+        { p: "SELECT", ok: true },
+        { p: "TRIGGER", ok: false },
+        { p: "TRUNCATE", ok: false },
+        { p: "UPDATE", ok: false },
+      ]);
+      const col = (await h!.observer.unsafe(
+        `SELECT has_any_column_privilege('${APP_ROLE}', 'public.slot_offer_sends', 'REFERENCES') AS ok`
+      )) as Array<{ ok: boolean }>;
+      expect(col).toEqual([{ ok: false }]);
+      const upd = (await h!.observer.unsafe(
+        `SELECT a.attname::text AS c
+         FROM pg_attribute a
+         WHERE a.attrelid = 'public.slot_offer_sends'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('${APP_ROLE}', 'public.slot_offer_sends', a.attname::text, 'UPDATE')
+         ORDER BY 1`
+      )) as Array<{ c: string }>;
+      expect(upd.map((r) => r.c)).toEqual([]);
+    });
   });
 
   describe("mutanty (wycofywana transakcja)", () => {

@@ -13,7 +13,7 @@
  *   zawieszone szczegóły nie wstrzymują wyniku przeniesienia.
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { CalendarEvent } from "@/types/calendar";
 
 const h = vi.hoisted(() => ({
@@ -56,7 +56,15 @@ async function confirm(notifyClient: boolean) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Stały zegar przed NEW_START: komunikat SMS dotyczy tylko przyszłego terminu,
+  // więc bez tego test przestaje przechodzić, gdy NEW_START minie.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("useCalendarData — przeniesienie z powiadomieniem", () => {
