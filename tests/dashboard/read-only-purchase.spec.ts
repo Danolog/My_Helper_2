@@ -5,7 +5,8 @@ import { test, expect, type Page } from '../fixtures';
 //
 // Stan „tylko do odczytu” podstawiony w odpowiedzi /api/subscriptions/current
 // (access.mode = read_only, okres próbny po terminie): baner panelu prowadzi do
-// /dashboard/subscription. Na /pricing zgoda na regulamin odblokowuje przycisk
+// /dashboard/subscription. Na /pricing zalogowany salon widzi tylko „Kup w panelu” (bez zakupu
+// i bez żądania checkout); w panelu zgoda na regulamin odblokowuje przycisk
 // zakupu, a przycisk wysyła żądanie checkout z wersją regulaminu. Trasa checkout
 // jest atrapą (route intercept): bez Stripe i bez zapisu w bazie. To, że trasa
 // nie odmawia salonowi w trybie tylko do odczytu, sprawdza test jednostkowy
@@ -35,7 +36,7 @@ async function stubReadOnlyAccess(page: Page) {
 }
 
 test.describe('Zakup planu z trybu tylko do odczytu', () => {
-  test('baner tylko do odczytu → /dashboard/subscription; /pricing: zgoda → przycisk woła checkout (atrapa)', { tag: '@full' }, async ({ page }) => {
+  test('baner tylko do odczytu → panel; /pricing tylko „Kup w panelu” bez checkout; zgoda i zakup w panelu (atrapa)', { tag: '@full' }, async ({ page }) => {
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
     const billingNote = page.getByTestId('plan-billing-note');
     await expect(billingNote).toBeVisible({ timeout: 15000 });
@@ -63,9 +64,21 @@ test.describe('Zakup planu z trybu tylko do odczytu', () => {
       await expect(page).toHaveURL(/\/dashboard\/subscription$/, { timeout: 2000 });
     }).toPass({ timeout: 15000 });
 
-    // Cennik: bez zgody przycisk nieaktywny, po zaznaczeniu wysyła checkout.
+    // Cennik (zalogowany): tylko odnośnik do panelu, bez zakupu i bez żądania checkout.
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
-    const buyButton = page.getByTestId('plan-card-basic').getByRole('button', { name: /Wykup subskrypcję/ });
+    const panelLinks = page.getByRole('link', { name: /Kup w panelu/ });
+    await expect(panelLinks.first()).toBeVisible({ timeout: 15000 });
+    await expect(panelLinks.first()).toHaveAttribute('href', '/dashboard/subscription');
+    await expect(page.getByRole('checkbox', { name: CONSENT })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Wykup subskrypcję/ })).toHaveCount(0);
+    expect(checkoutBodies).toHaveLength(0);
+
+    // Zakup i zgoda w panelu: bez zgody przycisk nieaktywny, po zaznaczeniu wysyła checkout.
+    await expect(async () => {
+      await panelLinks.first().click({ timeout: 2000 });
+      await expect(page).toHaveURL(/\/dashboard\/subscription$/, { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+    const buyButton = page.getByTestId('trial-notice').getByRole('button', { name: /Wykup subskrypcję/ });
     await expect(buyButton).toBeDisabled({ timeout: 15000 });
     const consent = page.getByRole('checkbox', { name: CONSENT });
     // Klik ponawiany do zaznaczenia: przed hydratacją pole nie ma obsługi.

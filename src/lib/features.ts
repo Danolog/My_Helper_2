@@ -359,7 +359,8 @@ export function isPlanPurchaseOpen(): boolean {
  * subskrypcji (NoSubscription) i z anulowaną (`Aktywuj ponownie` w
  * plan-actions): oba prowadzą dziś na /pricing, a /pricing odsyła
  * zalogowanego salonu do panelu (`Kup w panelu`), więc bez tego taki salon
- * nie ma gdzie kupić. Przełączyć razem z PAID_TERMS_PUBLISHED.
+ * nie ma gdzie kupić. Przełączyć razem z PAID_TERMS_PUBLISHED. PR zamykający
+ * tę lukę wymaga testów dla obu stanów (brak subskrypcji i anulowana).
  *
  * Przełącznik zakupu planu. Włącza go PR otwierający zakup, razem z
  * `PAID_TERMS_PUBLISHED`: obie wartości muszą być równe, inaczej pada
