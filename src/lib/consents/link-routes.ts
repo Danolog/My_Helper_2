@@ -1,8 +1,9 @@
 /**
  * Wspólna część publicznych linków rejestru zgód: strony `/wypisz#<token>`
  * i `/potwierdz/<token>` (GET, sam odczyt) oraz trasy
- * `POST /api/consents/unsubscribe` (odczyt stanu dla strony i zapis)
- * i `POST /api/consents/confirm` (zapis).
+ * `POST /api/consents/unsubscribe` (odczyt stanu dla strony i zapis),
+ * `POST /api/consents/unsubscribe/one-click` (wypisanie jednym kliknięciem
+ * z programu pocztowego, RFC 8058) i `POST /api/consents/confirm` (zapis).
  *
  * Zmienia stan wyłącznie POST z tokenem w treści żądania (wzór
  * `POST /api/w/cancel`): podgląd linku w komunikatorze, skaner poczty ani
@@ -47,18 +48,25 @@ export function consentLinkError(status: number, error: string, headers?: Header
 }
 
 /**
+ * Limit na IP wspólny dla tras linków zgody: odpowiedź 429 z `Retry-After` albo null.
+ */
+export async function consentLinkRateLimited(request: Request): Promise<NextResponse | null> {
+  const limit = await consentLinkRateLimit.checkAsync(getClientIp(request));
+  if (limit.success) return null;
+  return consentLinkError(429, CONSENT_LINK_RATE_LIMIT_TEXT, {
+    "Retry-After": String(Math.max(1, Math.ceil(limit.reset / 1000))),
+  });
+}
+
+/**
  * Limit na IP i treść żądania: odpowiedź 429/400 albo sparsowana treść.
  */
 export async function readConsentLinkRequest<S extends typeof unsubscribeBodySchema | typeof confirmBodySchema>(
   request: Request,
   schema: S
 ): Promise<z.output<S> | NextResponse> {
-  const limit = await consentLinkRateLimit.checkAsync(getClientIp(request));
-  if (!limit.success) {
-    return consentLinkError(429, CONSENT_LINK_RATE_LIMIT_TEXT, {
-      "Retry-After": String(Math.max(1, Math.ceil(limit.reset / 1000))),
-    });
-  }
+  const limited = await consentLinkRateLimited(request);
+  if (limited) return limited;
   let body: unknown;
   try {
     body = await request.json();

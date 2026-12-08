@@ -138,6 +138,35 @@ describe("sendEmail", () => {
     expect(body.to).toEqual(["klient@example.com"]);
     expect(body.subject).toBe("Testowy temat");
     expect(body).not.toHaveProperty("attachments");
+    expect(body).not.toHaveProperty("headers");
+  });
+
+  it("nagłówki (List-Unsubscribe) idą do Resend bez zmian", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "email-123" }) });
+    const headers = {
+      "List-Unsubscribe": "<https://app.example.test/api/consents/unsubscribe/one-click?token=x>",
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    };
+
+    const result = await sendEmail({ ...baseMsg, headers });
+
+    expect(result.success).toBe(true);
+    expect(JSON.parse(mockFetch.mock.calls[0]![1].body).headers).toEqual(headers);
+  });
+
+  it("bez headers albo z pustym obiektem żądanie do Resend jest identyczne jak dotąd", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "email-123" }) });
+
+    await sendEmail(baseMsg);
+    await sendEmail({ ...baseMsg, headers: undefined });
+    await sendEmail({ ...baseMsg, headers: {} });
+
+    const [first, second, third] = mockFetch.mock.calls;
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+    expect(JSON.parse(first![1].body)).not.toHaveProperty("headers");
   });
 
   it("załącznik (PDF bonu) idzie do Resend jako base64 z nazwą pliku", async () => {

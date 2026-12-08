@@ -97,3 +97,26 @@ describe("proxy: odmowy CSRF", () => {
     expect(passedThrough(response)).toBe(true);
   });
 });
+
+describe("proxy: wypisanie jednym kliknięciem bez CSRF (RFC 8058)", () => {
+  const TOKEN = "A".repeat(43);
+
+  it("POST z serwera poczty (bez ciasteczek i nagłówka) przechodzi dalej", async () => {
+    const response = await proxy(
+      new NextRequest(`${ORIGIN}/api/consents/unsubscribe/one-click?token=${TOKEN}`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "List-Unsubscribe=One-Click",
+      })
+    );
+    expect(passedThrough(response)).toBe(true);
+  });
+
+  it.each(["/api/consents/unsubscribe", "/api/consents/unsubscribe/one-click/x", "/api/consents/confirm"])(
+    "inne trasy zgód nadal wymagają CSRF: %s → 403",
+    async (path) => {
+      const response = await proxy(new NextRequest(`${ORIGIN}${path}`, { method: "POST" }));
+      expect(response.status).toBe(403);
+    }
+  );
+});
