@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import Link from "next/link";
 import { HEADING_FONT_CLASS } from "../_lib/salon-profile";
 import type { GalleryPhoto } from "../gallery/_hooks/use-gallery-data";
@@ -50,6 +51,7 @@ export function SalonGallery({ salonId, photos }: SalonGalleryProps) {
             >
               <Image
                 src={previewUrl(photo) ?? ""}
+                unoptimized={shouldBypassImageOptimizer(previewUrl(photo))}
                 alt={photo.description || photo.serviceName || "Zdjęcie z salonu"}
                 fill
                 sizes="(min-width: 640px) 25vw, 72vw"

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import Link from "next/link";
 import { Image as ImageIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +58,7 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
                   {photo.afterPhotoUrl ? (
                     <Image
                       src={photo.afterPhotoUrl}
+                      unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)}
                       alt={photo.description || "Zdjęcie usługi"}
                       fill
                       className="object-cover"
@@ -65,6 +67,7 @@ export function GalleryPhotosCard({ galleryPhotos }: GalleryPhotosCardProps) {
                   ) : photo.beforePhotoUrl ? (
                     <Image
                       src={photo.beforePhotoUrl}
+                      unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)}
                       alt={photo.description || "Zdjęcie usługi"}
                       fill
                       className="object-cover"

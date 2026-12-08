@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import { Loader2, Check, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ export function PhotoEditDialog({
             <div className="relative h-40 rounded-lg overflow-hidden border">
               <Image
                 src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
+                unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl || photo.beforePhotoUrl)}
                 alt="Edytowane zdjęcie"
                 fill
                 className="object-cover"

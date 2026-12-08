@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import { Trash2, Pencil, SlidersHorizontal, Link2, Eye, EyeOff, FolderPlus, Sparkles, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,6 +84,7 @@ export function PhotoLightbox({
                     <div className="relative aspect-[3/4]">
                       <Image
                         src={photo.beforePhotoUrl}
+                        unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)}
                         alt="Przed"
                         fill
                         className="rounded-lg object-cover"
@@ -95,6 +97,7 @@ export function PhotoLightbox({
                     <div className="relative aspect-[3/4]">
                       <Image
                         src={photo.afterPhotoUrl}
+                        unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)}
                         alt="Po"
                         fill
                         className="rounded-lg object-cover"
@@ -111,6 +114,7 @@ export function PhotoLightbox({
               <div className="relative w-full" style={{ height: "50vh" }}>
                 <Image
                   src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
+                  unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl || photo.beforePhotoUrl)}
                   alt={photo.description || "Zdjęcie"}
                   fill
                   className="object-contain rounded-lg"

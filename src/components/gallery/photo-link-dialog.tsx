@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import { Upload, X, Loader2, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -114,6 +115,7 @@ export function PhotoLinkDialog({
             <div className="relative h-40 rounded-lg border overflow-hidden">
               <Image
                 src={photo.beforePhotoUrl || photo.afterPhotoUrl || ""}
+                unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl || photo.afterPhotoUrl)}
                 alt="Istniejące zdjęcie"
                 fill
                 className="object-cover"

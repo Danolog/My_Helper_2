@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isVisitPhotoCopyUrl, visitPhotoCopyUrlSqlExpression } from "@/lib/visit-photos/public-copy-url";
+import { isAnyVisitPhotoCopyUrl, isVisitPhotoCopyUrl, shouldBypassImageOptimizer, visitPhotoCopyUrlSqlExpression } from "@/lib/visit-photos/public-copy-url";
 
 const SALON = "7d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f";
 const OTHER = "0a0b0c0d-1e1f-4a2b-9c3d-4e5f6a7b8c9d";
@@ -82,5 +82,34 @@ describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracji 0038", (
     for (const url of [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.jpg`, `https://evil.example/zdjecia-wizyt/${SALON}/${ID}.jpg`]) {
       expect(re.test(url)).toBe(isVisitPhotoCopyUrl(url, SALON));
     }
+  });
+});
+
+describe("shouldBypassImageOptimizer — kopie zdjęć wizyt omijają /_next/image", () => {
+  it.each([
+    [`/uploads/zdjecia-wizyt/${SALON}/${ID}.jpg`],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.png`],
+    [`${GCS}/zdjecia-wizyt/${OTHER}/${ID}.webp`],
+    [`${BLOB}/zdjecia-wizyt/${SALON}/${ID}-Ab12.jpg`],
+  ])("kopia %s jest wyświetlana bez optymalizatora", (url) => {
+    expect(shouldBypassImageOptimizer(url)).toBe(true);
+    expect(isAnyVisitPhotoCopyUrl(url)).toBe(true);
+  });
+
+  it.each([
+    [`${GCS}/gallery/${SALON}/${ID}.jpg`, "zwykłe zdjęcie galerii (GCS)"],
+    [`/uploads/gallery/${ID}.jpg`, "zwykłe zdjęcie galerii (dysk)"],
+    [`${BLOB}/gallery/${ID}.jpg`, "zwykłe zdjęcie galerii (Blob)"],
+    [`https://evil.example/zdjecia-wizyt/${SALON}/${ID}.jpg`, "obcy host"],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.jpg?x=1`, "query"],
+    [`${GCS}/zdjecia-wizyt/not-a-uuid/${ID}.jpg`, "salon nie-UUID"],
+    ["", "pusty adres"],
+  ])("%s (%s) zostaje optymalizowane", (url) => {
+    expect(shouldBypassImageOptimizer(url)).toBe(false);
+  });
+
+  it("null i undefined (brak zdjęcia) nie omijają optymalizatora ani nie rzucają", () => {
+    expect(shouldBypassImageOptimizer(null)).toBe(false);
+    expect(shouldBypassImageOptimizer(undefined)).toBe(false);
   });
 });
