@@ -38,6 +38,11 @@ export const PAST_DUE_GRACE_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Koniec okresu łaski wiersza `past_due`: `currentPeriodEnd` + `PAST_DUE_GRACE_DAYS`. */
+export function pastDueGraceEndsAt(currentPeriodEnd: Date): Date {
+  return new Date(currentPeriodEnd.getTime() + PAST_DUE_GRACE_DAYS * DAY_MS);
+}
+
 export type SalonAccessState =
   | "trialing"
   | "expired"
@@ -159,7 +164,7 @@ export function resolveSalonAccess(rows: readonly SalonSubscriptionAccessRow[], 
       return full("active", row.planSlug, row.currentPeriodEnd);
     case "past_due": {
       if (!row.currentPeriodEnd) return readOnly("past_due");
-      const graceEnd = new Date(row.currentPeriodEnd.getTime() + PAST_DUE_GRACE_DAYS * DAY_MS);
+      const graceEnd = pastDueGraceEndsAt(row.currentPeriodEnd);
       return nowMs < graceEnd.getTime() ? full("past_due", row.planSlug, graceEnd) : readOnly("past_due");
     }
     case "canceled":
@@ -190,7 +195,7 @@ export function fullAccessEndedAt(row: SalonSubscriptionAccessRow | undefined, a
     case "canceled":
       return row.currentPeriodEnd;
     case "past_due":
-      return row.currentPeriodEnd ? new Date(row.currentPeriodEnd.getTime() + PAST_DUE_GRACE_DAYS * DAY_MS) : null;
+      return row.currentPeriodEnd ? pastDueGraceEndsAt(row.currentPeriodEnd) : null;
     default:
       return null;
   }

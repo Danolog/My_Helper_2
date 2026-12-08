@@ -39,6 +39,7 @@ export type { StaleDepositCleanupResult } from "./deposits-cleanup";
 export { findExpiredVoucherOrders, findSalonsWithExpiredVoucherOrders } from "./vouchers-expiry";
 export type { ExpiredVoucherOrderRef, SalonExpiredVoucherOrders } from "./vouchers-expiry";
 export { ensurePlansExist } from "./plans";
+export { findSalonOwnerEmail } from "./salon-owner";
 export { listSalonPlansForAdmin } from "./admin-plans";
 export type { AdminPlanSlug, AdminSalonPlanEntry } from "./admin-plans";
 export { findPublicSalonIdBySlug, listPublicSalonCatalog, pickFreeSalonSlug } from "./catalog";
