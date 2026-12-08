@@ -49,6 +49,7 @@ import {
   sendPhotoConsentRequestEmail,
   sendPhotoWithdrawalLinkEmail,
   sendPhotoWithdrawnEmail,
+  WITHDRAWAL_LINK_EMAIL_RECIPIENT_CHANGED_CODE,
   WITHDRAWN_EMAIL_RECIPIENT_CHANGED_CODE,
 } from "@/lib/visit-photos/link-email";
 
@@ -139,7 +140,14 @@ describe("sendPhotoConsentRequestEmail", () => {
 });
 
 describe("sendPhotoWithdrawalLinkEmail", () => {
-  const input = { salonId: SALON, clientId: "c1", salonName: "Salon Ania", withdrawalToken: TOKEN };
+  const input = {
+    salonId: SALON,
+    clientId: "c1",
+    salonName: "Salon Ania",
+    withdrawalToken: TOKEN,
+    // Skrót adresu, na który poszedł link decyzji.
+    recipientHash: consentContactHash("email", "ania@example.pl"),
+  };
 
   it("wysyła trwały link wycofania we fragmencie adresu na adres z karty", async () => {
     m.rows = [{ email: "ania@example.pl" }];
@@ -147,6 +155,23 @@ describe("sendPhotoWithdrawalLinkEmail", () => {
     const msg = m.sendEmail.mock.calls[0]![0] as { to: string; html: string };
     expect(msg.to).toBe("ania@example.pl");
     expect(msg.html).toContain(`https://app.example.pl/zdjecie#${TOKEN}`);
+  });
+
+  it("adres na karcie zmieniony po zdjęciu: bez wysyłki, log ze stałym kodem, bez adresu i tokenu", async () => {
+    m.rows = [{ email: "obca@example.pl" }];
+    await expect(sendPhotoWithdrawalLinkEmail(input)).resolves.toBe(false);
+    expect(m.sendEmail).not.toHaveBeenCalled();
+    expect(m.logger.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      { code: WITHDRAWAL_LINK_EMAIL_RECIPIENT_CHANGED_CODE, salonId: SALON }
+    );
+    expect(JSON.stringify(m.logger.warn.mock.calls)).not.toMatch(/example\.pl|T{43}/);
+  });
+
+  it("brak skrótu adresu przy zdjęciu: bez wysyłki", async () => {
+    m.rows = [{ email: "ania@example.pl" }];
+    await expect(sendPhotoWithdrawalLinkEmail({ ...input, recipientHash: null })).resolves.toBe(false);
+    expect(m.sendEmail).not.toHaveBeenCalled();
   });
 
   it("bez adresu albo przy błędzie: false, nigdy wyjątek, bez tokenu w logu", async () => {

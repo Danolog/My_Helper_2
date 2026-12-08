@@ -550,6 +550,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
       withdrawalToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
       photoId: photo.id,
       clientId: photo.clientId,
+      recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(await consentRows(photo.id)).toEqual([
       { purpose: "zdjecie_galeria", decision: "udzielona", source: "link_zdjecia", contentVersion: "zdjecie_galeria.link.v1", withdrawnSource: null, photoHash: HASH },
@@ -571,6 +572,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
       withdrawalToken: null,
       photoId: photo.id,
       clientId: photo.clientId,
+      recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(await photoExists(photo.id)).toBe(false);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);

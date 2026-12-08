@@ -322,6 +322,8 @@ export type PhotoConsentDecisionResult =
       /** Salon i zdjęcie — do wysyłki linku wycofania na kontakt z karty (nie do odpowiedzi). */
       photoId: string;
       clientId: string;
+      /** Skrót adresu, na który poszedł link decyzji; link wycofania wychodzi tylko na ten adres. */
+      recipientHash: string;
     }
   | { status: "expired" }
   | { status: "invalid" };
@@ -407,6 +409,7 @@ export async function decidePhotoConsentByToken(
       withdrawalToken,
       photoId: photo.id,
       clientId: photo.clientId,
+      recipientHash: found.clientEmailHash,
     };
   });
   return result;

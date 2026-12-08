@@ -144,6 +144,8 @@ export type PhotoLinkDecision =
       withdrawalToken: string | null;
       salonId: string;
       clientId: string;
+      /** Skrót adresu, na który poszedł link decyzji (do wysyłki linku wycofania). */
+      recipientHash: string;
     };
 
 /**
@@ -169,6 +171,7 @@ export async function decidePhotoLink(
     withdrawalToken: result.withdrawalToken,
     salonId: link.salonId,
     clientId: result.clientId,
+    recipientHash: result.recipientHash,
   };
 }
 
