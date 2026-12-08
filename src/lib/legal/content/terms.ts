@@ -15,7 +15,7 @@ import { type LegalTextChange, withLegalChanges } from "./variant";
 export { PAID_TERMS_PUBLISHED };
 
 /** Regulamin bez płatnej subskrypcji. */
-export const TERMS_CONTENT_WITHOUT_PAYMENTS = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
+export const TERMS_CONTENT_WITHOUT_PAYMENTS = `Wersja: 10.12.2026 · obowiązuje od: 10.12.2026
 
 ## 1. Kim jesteśmy
 
@@ -35,8 +35,8 @@ Usługę MyHelper świadczy AMD Dariusz Gradzik, przedsiębiorca wpisany do Cent
 ## 3. Co to jest MyHelper
 
 MyHelper to aplikacja internetowa:
-- **dla salonów:** kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online, powiadomienia SMS dla klientów (obecnie niedostępne, pkt 12.4), zadatki BLIK na telefon salonu (obecnie niedostępne, pkt 8.2), opinie, galeria, podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących i raporty zaawansowane;
-- **dla klientów salonów:** wyszukanie salonu, rezerwacja wizyty (z kontem albo jako gość), podgląd i odwołanie wizyt w portalu klienta, ulubione salony, lista oczekujących, opinie;
+- **dla salonów:** kalendarz wizyt, kartoteka klientów, usługi, pracownicy, rezerwacja online, powiadomienia SMS dla klientów (obecnie niedostępne, pkt 12.4), zadatki BLIK na telefon salonu (obecnie niedostępne, pkt 8.2), opinie, galeria, zdjęcia pracy z wizyt (pkt 11.9), ogłaszanie wolnych terminów i wiadomości e-mail o nich do klientów, którzy się na nie zgodzili (pkt 11.10), podstawowe raporty. Salon może też włączyć w ustawieniach moduły dodatkowe: magazyn, rabaty i kody rabatowe, listę oczekujących, bony podarunkowe i raporty zaawansowane;
+- **dla klientów salonów:** wyszukanie salonu, rezerwacja wizyty (z kontem albo jako gość), podgląd i odwołanie wizyt w portalu klienta, ulubione salony, lista oczekujących, opinie, decyzja o zgodzie na zdjęcie z wizyty i jej wycofanie przez link z wiadomości, wiadomości o wolnych terminach po wyrażeniu zgody, zamówienie bonu podarunkowego salonu;
 - **dla każdego, bez konta:** darmowe narzędzia dla salonów (niżej, „Darmowe narzędzia bez konta”).
 
 Zakres usługi to funkcje opisane powyżej, funkcje AI według planu salonu (pkt 12.4–12.9) oraz darmowe narzędzia bez konta opisane niżej.
@@ -74,7 +74,7 @@ Korzystanie z usług przez internet wiąże się z zagrożeniami. Uprzedzamy o t
 3. **Konto salonu.** Umowę zawieramy przy zakładaniu salonu, gdy salon akceptuje regulamin i, osobnym polem, umowę powierzenia przetwarzania danych (pkt 11.1). Do zawarcia umowy nie wymagamy oświadczenia o zawodowym charakterze umowy. Umowa jest zawarta na czas nieokreślony.
 4. **Wypowiedzenie przez salon.** Salon może wypowiedzieć umowę w każdej chwili, bez kosztów, pisząc na kontakt@nordsignal.cc. Umowa kończy się z dniem otrzymania wypowiedzenia, chyba że salon wskaże późniejszy termin.
 5. **Wypowiedzenie przez nas.** Możemy wypowiedzieć umowę z ważnej przyczyny, z 30-dniowym okresem wypowiedzenia, przesyłając uzasadnienie e-mailem. Ważne przyczyny to: zakończenie świadczenia usługi MyHelper, zmiana przepisów uniemożliwiająca świadczenie usługi, uporczywe naruszanie regulaminu mimo wezwania. Przy rażącym naruszeniu regulaminu (pkt 15) możemy rozwiązać umowę ze skutkiem natychmiastowym, z uzasadnieniem (pkt 16.4).
-6. **Dane po rozwiązaniu umowy z salonem.** Przez 30 dni od zakończenia umowy salon może zażądać na kontakt@nordsignal.cc kopii swoich danych (kartoteka, wizyty, historia powiadomień) w formacie CSV. Przekażemy ją w ciągu 14 dni od żądania. Po tym okresie usuwamy dane salonu w ciągu 30 dni, a z kopii zapasowych najpóźniej po upływie ich okresu przechowywania (Polityka prywatności, pkt 6).
+6. **Dane po rozwiązaniu umowy z salonem.** Przez 30 dni od zakończenia umowy salon może zażądać na kontakt@nordsignal.cc kopii swoich danych (m.in. kartoteka, wizyty, historia powiadomień i zapisane zgody klientów) w formacie CSV. Przekażemy ją w ciągu 14 dni od żądania. Po tym okresie usuwamy dane salonu w ciągu 30 dni, a z kopii zapasowych najpóźniej po upływie ich okresu przechowywania (Polityka prywatności, pkt 6).
 
 ## 7. Konto
 
@@ -135,6 +135,8 @@ Salon korzysta z panelu, w którym prowadzi kalendarz, kartotekę, usługi i pra
 6. Salon oznacza wizytę jako zrealizowaną zgodnie z faktami, bo od tego zależy możliwość wystawienia opinii. Salon moderuje opinie według zasad z pkt 8.3.4.
 7. Salon odpowiada za treści, które publikuje: nazwę, opisy usług, zdjęcia w galerii i odpowiedzi na opinie. Publikując zdjęcia z wizerunkiem klienta, salon musi mieć jego zgodę.
 8. Salon odpowiada za prawdziwość danych kontaktowych klientów wpisanych do kartoteki oraz za zgody klientów, w tym zgody na zdjęcia, zbierane przez jego personel. Prośba o zgodę wysłana na adres, który nie należy do klienta, narusza regulamin.
+9. Salon robi zdjęcie pracy w Aplikacji tylko za wiedzą i zgodą klienta. Przy robieniu zdjęcia informuje klienta, że administratorem zdjęcia jest salon, po co jest zdjęcie, że bez zgody klienta zostanie usunięte najpóźniej po 30 dniach i że klient dostanie e-mailem link z pytaniem o zgodę. Funkcja nie służy do zdjęć, które pokazują stan zdrowia (np. zmiany skórne, blizny, objawy chorób). Zdjęcie w mediach społecznościowych salon pokazuje tylko za zgodą klienta wyrażoną przez link i usuwa je stamtąd po wycofaniu zgody.
+10. Wiadomości o wolnych terminach są informacją handlową salonu. Salon jest ich nadawcą i odpowiada za ich treść. Aplikacja wysyła je tylko do klientów z aktywną zgodą na dany kanał, z linkiem wypisania i w limitach, których salon nie może zmienić. Zgodę w karcie klienta salon zapisuje tylko na prośbę klienta, po przeczytaniu mu jej treści.
 
 ## 12. Okres próbny, plany i opłaty (salon)
 

@@ -11,7 +11,7 @@ import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
 import { type LegalTextChange, withLegalChanges } from "./variant";
 
 /** Polityka prywatności bez płatnej subskrypcji. */
-export const PRIVACY_CONTENT_WITHOUT_PAYMENTS = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
+export const PRIVACY_CONTENT_WITHOUT_PAYMENTS = `Wersja: 10.12.2026 · obowiązuje od: 10.12.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -24,7 +24,7 @@ MyHelper to aplikacja do rezerwacji wizyt i prowadzenia salonu usługowego. Twoj
 - osobny numer BLIK właściciela salonu do wpłat za bony podarunkowe, zapisany w ustawieniach bonów. Osobom zamawiającym bon pokazujemy go od chwili zapisania (pkt 2, „Numer BLIK do bonów”);
 - dane salonu publikowane na liście salonów;
 - tekst wpisany w darmowym narzędziu „opis profilu z AI” (pkt 2, „Darmowe narzędzia bez konta”);
-- dane techniczne: pliki cookie, logi serwera i adres IP używany do ochrony przed nadużyciami.
+- dane techniczne: pliki cookie, logi serwera, adres IP używany do ochrony przed nadużyciami i ślad operacji na zdjęciach z wizyt (pkt 2, „Dane techniczne”).
 
 Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 8561293713, REGON 811103360, e-mail: **kontakt@nordsignal.cc**.
 
@@ -34,6 +34,8 @@ Administrator: AMD Dariusz Gradzik, ul. T. Kościuszki 19, 72-200 Nowogard, NIP 
 - historii powiadomień SMS, także wysłanych wcześniej SMS-ów z numerem BLIK właściciela (nowe SMS-y go nie zawierają),
 - listy oczekujących,
 - zgód marketingowych zapisanych przez salon,
+- zdjęć z wizyt i zgód na ich zachowanie i pokazanie,
+- zgód na wiadomości o wolnych terminach i wiadomości wysłanych na ich podstawie,
 - opinii o wizytach i odpowiedzi salonu,
 - zamówień bonów podarunkowych (dane osoby kupującej i osoby obdarowanej),
 - danych pracowników wpisanych przez salon.
@@ -120,6 +122,16 @@ Opinię o wizycie może wystawić tylko zalogowany klient, który zarezerwował 
 
 Opinia jest publiczna dopiero po akceptacji przez salon. **Publicznie widać ją z Twoim imieniem i pierwszą literą nazwiska.** Salon może na opinię odpowiedzieć.
 
+### Zdjęcia z wizyt (odpowiada salon)
+Salon może zrobić w aplikacji zdjęcie pracy po wizycie, np. fryzury albo paznokci. Zdjęcie jest przypięte do Twojej karty klienta i do wizyty. Przed zapisem usuwamy z niego metadane, np. położenie i model telefonu. Do Twojej decyzji zdjęcie widzi tylko personel salonu.
+
+Na adres e-mail z Twojej karty salon wysyła link, w którym decydujesz o trzech osobnych zgodach: zachowanie zdjęcia w karcie przez 30 dni, pokazanie go na profilach salonu w mediach społecznościowych oraz w galerii salonu w MyHelper, którą może obejrzeć każdy w internecie. Bez zgody na zachowanie w karcie usuwamy zdjęcie od razu po Twojej decyzji, a bez żadnej decyzji po 30 dniach. Zgodę wycofasz linkiem, który dostaniesz po decyzji, albo w salonie. Wycofanie usuwa zdjęcie od razu, razem z kopią w galerii.
+
+Przy decyzji zapisujemy, którego zdjęcia dotyczy (identyfikator i skrót pliku, bez samego zdjęcia), wersję treści zgody, daty, skrót adresu e-mail, na który poszedł link, oraz konto osoby z personelu, która wysłała prośbę. Funkcja nie służy do zdjęć, które pokazują stan zdrowia.
+
+### Wiadomości o wolnych terminach (odpowiada salon)
+Salon może wysyłać informację o wolnym terminie w tym salonie (dziś e-mailem) tylko klientom, którzy się na to zgodzili. Zgodę zaznaczasz przy rezerwacji albo prosisz o jej zapis w salonie. Zapisujemy wersję treści zgody, kanał, datę udzielenia i wycofania, sposób udzielenia oraz skrót kontaktu, na który zgoda pozwala pisać. Przy każdej wysłanej wiadomości zapisujemy, kto i kiedy ją wysłał, wersję treści i zgodę, na podstawie której poszła. Każda wiadomość ma link wypisania, który działa bez logowania.
+
 ### Funkcje AI (odpowiada salon)
 Asystent AI, pomocniki AI (wyszukiwanie, opis usługi, podpis zdjęcia) i podsumowanie wizyty, jeśli salon je włączył, korzystają z modelu Gemini w usłudze Google Cloud Vertex AI. Do modelu trafiają tylko dane potrzebne do funkcji, której użył personel salonu. Listę danych dla każdej funkcji podajemy w [wykazie podprocesorów](/podprocesorzy). Zapytania i odpowiedzi są przetwarzane w Unii Europejskiej. Google nie używa ich do trenowania ani dostrajania modeli. Wyłączyliśmy przechowywanie zapytań w pamięci podręcznej Google.
 
@@ -134,7 +146,9 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 - kod bonu podarunkowego wpisany przy sprawdzaniu salda: służy tylko do odszukania bonu w salonie i pokazania salda, ważności i stanu bonu. Wpisanego kodu nie zapisujemy i nie umieszczamy w logach, a wynik nie zawiera imienia osoby obdarowanej ani danych kupującego;
 - adres e-mail, na który wysyłamy wiadomość o bonie podarunkowym: do licznika, który ogranicza liczbę takich wiadomości na jeden adres, trafia tylko jego skrót kryptograficzny (HMAC), nie sam adres;
 - logi serwera: adres IP, czas, adres strony, kod odpowiedzi i informacja o przeglądarce;
-- przebieg zakładania salonu: które kroki kreatora właściciel ukończył albo pominął, czy skopiował lub udostępnił link do rezerwacji, kiedy salon dostał pierwszą rezerwację online. Zapisujemy to przy salonie, bez e-maila, imienia, telefonu, adresu IP i treści wpisanej w formularze.
+- przebieg zakładania salonu: które kroki kreatora właściciel ukończył albo pominął, czy skopiował lub udostępnił link do rezerwacji, kiedy salon dostał pierwszą rezerwację online. Zapisujemy to przy salonie, bez e-maila, imienia, telefonu, adresu IP i treści wpisanej w formularze;
+- adres IP osoby, która otwiera link w sprawie zgody (decyzja o zdjęciu z wizyty, wycofanie tej zgody, wypisanie z wiadomości o wolnych terminach, potwierdzenie zgody): służy jako klucz licznika, który chroni te strony przed nadużyciami;
+- ślad operacji na zdjęciach z wizyt: rodzaj operacji, salon, identyfikator zdjęcia, konto osoby z personelu, czas, wersja oświadczenia personelu, a przy wysłaniu prośby o zgodę skrót kryptograficzny (HMAC) adresu e-mail odbiorcy, nie sam adres. Bez zdjęcia i bez danych wprost identyfikujących klienta.
 
 ## 3. Po co przetwarzamy dane i na jakiej podstawie
 
@@ -150,19 +164,24 @@ Odpowiedź AI jest propozycją. Personel salonu sprawdza ją przed użyciem.
 | Publikacja danych kontaktowych salonu na liście salonów | art. 6 ust. 1 lit. b (usługa zamówiona przez salon) | MyHelper |
 | Pokazanie numeru BLIK do zadatków osobom rezerwującym (na ekranie po rezerwacji), po włączeniu zadatków (obecnie niedostępne) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
 | Pokazanie numeru BLIK do bonów osobom zamawiającym bon (na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia) | art. 6 ust. 1 lit. b (funkcja usługi, którą właściciel sam włącza) | MyHelper |
-| Ochrona przed nadużyciami (limity żądań, prób logowania, sprawdzeń salda bonu, e-maili o bonach na jeden adres i zapytań do opisu profilu z AI, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
+| Ochrona przed nadużyciami (limity żądań, prób logowania, sprawdzeń salda bonu, e-maili o bonach na jeden adres i zapytań do opisu profilu z AI, otwarć linków w sprawie zgód, a po włączeniu zadatków także rezerwacji z zadatkiem), logi serwera | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: bezpieczeństwo usługi i ochrona salonów przed fałszywymi rezerwacjami) | MyHelper |
 | Obsługa reklamacji, zgłoszeń treści i żądań dotyczących danych | art. 6 ust. 1 lit. c (obowiązki z prawa konsumenckiego, aktu o usługach cyfrowych i RODO) | MyHelper |
 | Ustalenie, dochodzenie i obrona roszczeń | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: ochrona przed roszczeniami) | MyHelper |
+| Ślad operacji na zdjęciach z wizyt (kto z personelu i kiedy dodał, obejrzał, udostępnił albo usunął zdjęcie albo wysłał prośbę o zgodę) | art. 6 ust. 1 lit. f (prawnie uzasadniony interes: rozliczalność dostępu do wizerunku, bezpieczeństwo i obrona przed roszczeniami) | MyHelper |
 | Rezerwacja wizyty, SMS z potwierdzeniem (z danymi wpłaty dopiero po włączeniu zadatków) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa o usługę salonu) | salon |
 | Kartoteka klienta | określa salon (zwykle art. 6 ust. 1 lit. b lub f) | salon |
 | Informacje o zdrowiu w kartotece | art. 9 ust. 2 lit. a (wyraźna zgoda klienta odebrana przez salon) | salon |
 | Lista oczekujących | art. 6 ust. 1 lit. b, na prośbę klienta | salon |
 | Opinie i ich moderacja | określa salon | salon |
 | Zamówienie bonu podarunkowego i e-maile do kupującego (potwierdzenie, bon w PDF, wygaśnięcie zamówienia) | określa salon (zwykle art. 6 ust. 1 lit. b, umowa sprzedaży bonu) | salon |
+| Zdjęcie z wizyty do decyzji klienta (najdłużej 30 dni) | określa salon (zwykle art. 6 ust. 1 lit. f: zapytanie klienta o zgodę) | salon |
+| Zachowanie zdjęcia w karcie i pokazanie go w galerii salonu i w mediach społecznościowych | art. 6 ust. 1 lit. a (zgoda klienta) | salon |
+| Wiadomości o wolnych terminach | art. 6 ust. 1 lit. a (zgoda klienta) i art. 398 Prawa komunikacji elektronicznej | salon |
+| Zapis zgód i wysłanych wiadomości | art. 6 ust. 1 lit. c (wykazanie zgody, art. 7 ust. 1 RODO) i lit. f (obrona przed roszczeniami) | salon |
 
 **Decyzje automatyczne.** Nie podejmujemy wobec Ciebie decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, które wywołują skutki prawne albo podobnie istotnie na Ciebie wpływają (art. 22 RODO). Aplikacja stosuje proste limity bezpieczeństwa: ogranicza liczbę żądań i prób logowania w krótkim czasie. Po włączeniu zadatków (obecnie niedostępne) dojdzie limit rezerwacji z zadatkiem. Aplikacja będzie wtedy ograniczać liczbę niewpłaconych rezerwacji z zadatkiem z jednego numeru telefonu albo konta w salonie w ciągu doby oraz łączną liczbę takich rezerwacji w salonie w ciągu doby. Po przekroczeniu limitu nowej rezerwacji z zadatkiem nie będzie się dało złożyć do końca doby. Będzie można wtedy skontaktować się z salonem bezpośrednio.
 
-**Marketing.** Właścicielowi salonu MyHelper wysyła e-maile z poradami, nowościami i ofertami dotyczącymi MyHelper tylko wtedy, gdy przy zakładaniu salonu zaznaczył na to zgodę. MyHelper nie wysyła klientom salonów wiadomości marketingowych. Newslettery, życzenia urodzinowe i wiadomości „Tęsknimy” są w aplikacji wyłączone. Salon może zapisać zgody marketingowe klienta, ale aplikacja na ich podstawie niczego nie wysyła.
+**Marketing.** Właścicielowi salonu MyHelper wysyła e-maile z poradami, nowościami i ofertami dotyczącymi MyHelper tylko wtedy, gdy przy zakładaniu salonu zaznaczył na to zgodę. MyHelper nie wysyła klientom salonów własnych wiadomości marketingowych. Na polecenie salonu wysyłamy w jego imieniu wiadomości o wolnych terminach, tylko do klientów, którzy wyrazili na nie zgodę (pkt 2, „Wiadomości o wolnych terminach”). Newslettery, życzenia urodzinowe i wiadomości „Tęsknimy” są w aplikacji wyłączone. Zgody marketingowe zapisane w kartotece klienta nie uruchamiają żadnej wysyłki.
 
 ## 4. Komu przekazujemy dane
 
@@ -174,8 +193,8 @@ Pełna, aktualna lista dostawców, którzy przetwarzają dane w naszym imieniu, 
 | Google Cloud (Google Cloud Poland sp. z o.o., Warszawa), usługa Vertex AI | Unia Europejska (wiele regionów w UE) | dane potrzebne do funkcji AI, której użył personel salonu (lista w wykazie podprocesorów); tekst wpisany w darmowym narzędziu „opis profilu z AI” | funkcje AI: asystent, wyszukiwanie, opis usługi, podpis zdjęcia; podsumowanie wizyty, gdy salon je włączył; opis profilu w darmowym narzędziu |
 | JustSend (Digital Virgo Polska sp. z o.o., Warszawa) | Europejski Obszar Gospodarczy | numer telefonu odbiorcy i treść SMS-a | wysyłka SMS-ów |
 | SMSAPI (LINK Mobility Poland sp. z o.o., Gliwice) | Polska | numer telefonu odbiorcy i treść SMS-a | zapasowa wysyłka SMS-ów: tylko wtedy, gdy wysyłka przez JustSend jest wyłączona |
-| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (e-mail z potwierdzeniem zamówienia bonu zawiera numer BLIK do bonów właściciela salonu), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła i bony podarunkowe |
-| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu albo korzystającej z opisu profilu z AI oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
+| Resend (Plus Five Five, Inc.) | USA | adres e-mail odbiorcy, temat i treść wiadomości (e-mail z potwierdzeniem zamówienia bonu zawiera numer BLIK do bonów właściciela salonu), a przy bonie podarunkowym także załącznik PDF z kodem bonu, imieniem osoby obdarowanej i dedykacją | e-maile z aplikacji, np. potwierdzenie adresu e-mail, reset hasła, bony podarunkowe, prośby o zgodę na zdjęcie z wizyty z linkiem do decyzji i do wycofania zgody oraz wiadomości salonów o wolnych terminach |
+| Upstash, Inc. | dane w regionie eu-central-1 (Frankfurt, Niemcy); spółka z siedzibą w USA | adres IP osoby sprawdzającej wolne terminy albo saldo bonu, korzystającej z opisu profilu z AI albo otwierającej link w sprawie zgody oraz skrót (HMAC) adresu e-mail odbiorcy wiadomości o bonie, użyte jako klucze liczników | ochrona przed nadużyciami |
 | **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków** (obecnie nikt, bo zadatki są niedostępne) | — | **numer BLIK do zadatków właściciela salonu** | wpłata zadatku |
 | **Każda osoba zamawiająca bon w danym salonie** | — | **numer BLIK do bonów właściciela salonu**, na ekranie po zamówieniu i w e-mailu z potwierdzeniem zamówienia | wpłata za bon |
 | Personel salonu | — | dane klientów i wizyt własnego salonu, historia powiadomień, opinie | obsługa klientów |
@@ -213,6 +232,8 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Licznik opisu profilu z AI (adres IP):** 24 godziny od pierwszego zapytania, potem znika automatycznie.
 - **Tekst wpisany w opisie profilu z AI:** nie przechowujemy go. Google może przechowywać zapytanie do 90 dni (pkt 2, „Darmowe narzędzia bez konta”).
 - **Logi serwera:** 30 dni, potem usuwa je automatycznie Google Cloud.
+- **Ślad operacji na zdjęciach z wizyt:** 365 dni od zapisu, także po usunięciu salonu, potem usuwamy go automatycznie.
+- **Licznik linków w sprawie zgód (adres IP):** 1 minuta od pierwszego otwarcia, potem znika automatycznie.
 - **Kopie zapasowe bazy:** kopie automatyczne powstają codziennie i są przechowywane 7 dni, z możliwością odtworzenia stanu z dowolnej chwili w tym okresie. Kopie wykonywane przed zmianami w systemie przechowujemy najdłużej 30 dni. Dane usunięte z aplikacji znikają ze wszystkich kopii zapasowych najpóźniej po 30 dniach.
 - **Dane salonu po zakończeniu umowy:** salon może zażądać kopii swoich danych przez 30 dni od zakończenia umowy. Potem usuwamy je w ciągu 30 dni.
 - **Korespondencja w sprawie reklamacji, zgłoszeń treści i żądań dotyczących danych:** 3 lata od końca roku, w którym zamknęliśmy sprawę.
@@ -225,6 +246,8 @@ Podstawą przekazania danych do Resend jest decyzja wykonawcza Komisji Europejsk
 - **Lista oczekujących:** do usunięcia wpisu przez klienta albo salon, razem z kartoteką klienta albo z salonem.
 - **Opinie i odpowiedzi salonu:** do usunięcia przez salon, najpóźniej do końca umowy z salonem.
 - **Tymczasowe uprawnienia personelu:** przestają działać w ustawionym terminie.
+- **Zdjęcie z wizyty:** do decyzji klienta, najdłużej 30 dni od dodania. Po odmowie zgody na zachowanie w karcie usuwamy je od razu. Ze zgodą na zachowanie w karcie: 30 dni od dodania. Zdjęcie pokazane w galerii za zgodą zostaje do wycofania zgody albo usunięcia przez salon.
+- **Zgody na zdjęcia i na wiadomości o wolnych terminach oraz zapis wysłanych wiadomości:** zgoda do wycofania, potem 3 lata od końca roku, w którym zgodę wycofano, zdjęcie usunięto albo wiadomość wysłano; najpóźniej do usunięcia danych salonu po zakończeniu umowy.
 
 ## 7. Twoje prawa
 
@@ -235,7 +258,7 @@ Masz prawo do:
 - ograniczenia przetwarzania,
 - przeniesienia danych,
 - sprzeciwu wobec przetwarzania opartego na prawnie uzasadnionym interesie (art. 6 ust. 1 lit. f),
-- wycofania zgody w dowolnej chwili. Wycofanie nie wpływa na zgodność z prawem przetwarzania przed wycofaniem. Dotyczy to zgody na zapis informacji o zdrowiu w kartotece; wycofujesz ją u salonu. Zgodę na e-maile od MyHelper wycofujesz, pisząc na adres kontaktowy z punktu 10,
+- wycofania zgody w dowolnej chwili. Wycofanie nie wpływa na zgodność z prawem przetwarzania przed wycofaniem. Zgodę na zapis informacji o zdrowiu w kartotece wycofujesz u salonu. Zgodę na zdjęcie z wizyty wycofujesz linkiem, który dostajesz po decyzji, albo w salonie. Z wiadomości o wolnych terminach wypisujesz się linkiem z każdej wiadomości. Zgodę na e-maile od MyHelper wycofujesz, pisząc na adres kontaktowy z punktu 10,
 - skargi do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa).
 
 Jak to załatwić:
@@ -243,7 +266,7 @@ Jak to załatwić:
 - Pozostałe sprawy (usunięcie konta, kopia danych, poprawienie imienia, e-maila albo telefonu w koncie) załatwiamy na prośbę wysłaną na **kontakt@nordsignal.cc**. Aplikacja nie ma dziś przycisku usunięcia konta ani eksportu danych, więc prośby wykonujemy ręcznie, **w ciągu miesiąca** od otrzymania. Przy dużej liczbie albo złożoności żądań termin może się wydłużyć o kolejne dwa miesiące. Wtedy poinformujemy Cię o tym w ciągu pierwszego miesiąca.
 - Możemy poprosić o potwierdzenie tożsamości, np. wiadomością z adresu e-mail przypisanego do konta.
 
-W sprawie danych, które prowadzi salon (wizyty, kartoteka, lista oczekujących, opinie, bony podarunkowe), napisz do salonu (pkt 1b). Jeśli napiszesz do nas, przekażemy prośbę salonowi.
+W sprawie danych, które prowadzi salon (wizyty, kartoteka, lista oczekujących, opinie, bony podarunkowe, zdjęcia z wizyt i zgody), napisz do salonu (pkt 1b). Jeśli napiszesz do nas, przekażemy prośbę salonowi.
 
 ## 8. Pliki cookie i pamięć przeglądarki
 
@@ -274,7 +297,7 @@ Te dane nie są wysyłane do nas. Usuniesz je, czyszcząc dane strony w przeglą
 
 Kontakt w sprawie danych osobowych: **kontakt@nordsignal.cc**. Nie wyznaczyliśmy inspektora ochrony danych.
 
-O zmianie polityki informujemy w aplikacji i e-mailem do właścicieli salonów co najmniej 14 dni przed jej wejściem w życie. Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
+Aktualną wersję polityki i jej datę zawsze znajdziesz na tej stronie. Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
 `;
 
 /**

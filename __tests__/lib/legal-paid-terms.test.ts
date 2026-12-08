@@ -106,8 +106,8 @@ describe("przełącznik wersji płatnej", () => {
   });
 
   it("umowa powierzenia nie zmienia się z płatną subskrypcją", () => {
-    expect(LEGAL_DOCUMENTS.dpa.version).toBe("2026-12-09");
-    expect(DPA_CONTENT.startsWith("Wersja: 09.12.2026 · obowiązuje od: 09.12.2026\n")).toBe(true);
+    expect(LEGAL_DOCUMENTS.dpa.version).toBe("2026-12-10");
+    expect(DPA_CONTENT.startsWith("Wersja: 10.12.2026 · obowiązuje od: 10.12.2026\n")).toBe(true);
   });
 });
 

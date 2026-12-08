@@ -144,7 +144,7 @@ async function seedTx(c: Conn) {
     `INSERT INTO "user" (id, name, email) VALUES ($1, 'IT ZGZ A', $1 || '@example.invalid'), ($2, 'IT ZGZ B', $2 || '@example.invalid')`,
     [ownerA, ownerB],
   );
-  await c.unsafe(`INSERT INTO salons (id, name, owner_id) VALUES ($1::uuid, 'IT ZGZ A', $3), ($2::uuid, 'IT ZGZ B', $4)`, [
+  await c.unsafe(`INSERT INTO salons (id, name, owner_id, phone) VALUES ($1::uuid, 'IT ZGZ A', $3, '500600700'), ($2::uuid, 'IT ZGZ B', $4, '500600701')`, [
     salonA,
     salonB,
     ownerA,
@@ -469,6 +469,9 @@ suite("rola aplikacji (0038): uprawnienia kolumnowe", () => {
 
 const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-zgz-repo-${RUN}`;
+const SALON_PHONE = "500600700";
+/** Kontakt z profilu salonu w informacji o przetwarzaniu (`salonContactLine`). */
+const SALON_CONTACT = `tel. ${SALON_PHONE}`;
 /** Wydający link z oświadczeniem, że adres podała klientka. */
 const ISSUER = { actorUserId: OWNER, recipientConfirmed: true, statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION } as const;
 let salonId = "";
@@ -519,7 +522,8 @@ async function photoExists(photoId: string): Promise<boolean> {
 beforeAll(async () => {
   if (!h) return;
   await h.db.insert(user).values({ id: OWNER, name: "IT ZGZ repo", email: `${OWNER}@example.invalid` });
-  const [s] = await h.db.insert(salons).values({ name: `IT ZGZ repo ${RUN}`, ownerId: OWNER }).returning();
+  // Kontakt salonu do informacji o przetwarzaniu na stronie zdjęcia (bez niego strona daje błąd).
+  const [s] = await h.db.insert(salons).values({ name: `IT ZGZ repo ${RUN}`, ownerId: OWNER, phone: SALON_PHONE }).returning();
   salonId = s!.id;
 });
 
@@ -781,7 +785,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
     await expect(decidePhotoLink(token, ["zdjecie_galeria"])).rejects.toMatchObject({ code: "CARD_REQUIRED" });
     expect(await consentRows(photo.id)).toEqual([]);
     expect(await photoExists(photo.id)).toBe(true);
-    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}`, salonContact: SALON_CONTACT });
     // Sprzątanie.
     await refusePhotoByStaff(salonId, photo.id, OWNER);
   });
@@ -824,7 +828,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
 
     // Nie wygasa po 14 dniach (termin dotyczy tylko linku decyzji).
     const later = new Date(Date.now() + PHOTO_CONSENT_LINK_TTL_MS + 60_000);
-    await expect(openPhotoLink(withdrawalToken, later)).resolves.toEqual({ status: "active", salonName: `IT ZGZ repo ${RUN}` });
+    await expect(openPhotoLink(withdrawalToken, later)).resolves.toEqual({ status: "active", salonName: `IT ZGZ repo ${RUN}`, salonContact: SALON_CONTACT });
 
     await expect(withdrawPhotoLink(withdrawalToken)).resolves.toEqual({ status: "withdrawn", salonName: `IT ZGZ repo ${RUN}` });
     expect(await photoExists(photo.id)).toBe(false);
@@ -877,7 +881,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
       const opened = await post({ action: "open", token: decided.withdrawalToken });
       expect(opened).toEqual({
         status: 200,
-        body: { success: true, data: { status: "active", salonName: `IT ZGZ repo ${RUN}`, preview: false } },
+        body: { success: true, data: { status: "active", salonName: `IT ZGZ repo ${RUN}`, salonContact: SALON_CONTACT, preview: false } },
       });
       await expect(readPhotoForLink(decided.withdrawalToken)).resolves.toBeNull();
 
@@ -921,7 +925,7 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
       expect(after!.hash).toBe(before!.hash);
 
       vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
-      await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+      await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}`, salonContact: SALON_CONTACT });
       await refusePhotoByStaff(salonId, photo.id, OWNER);
     });
   });
@@ -943,7 +947,7 @@ suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
     const photo = await newPhoto("Klientka@Example.invalid");
     const { token, recipient } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
     expect(recipient).toBe("klientka@example.invalid");
-    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}`, salonContact: SALON_CONTACT });
 
     await setCardEmail(photo.clientId, "personel@example.invalid");
     await expect(openPhotoLink(token)).resolves.toEqual({ status: "invalid" });
@@ -959,7 +963,7 @@ suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
 
     // Powrót tego samego adresu (inna wielkość liter, spacje) przywraca link klientki.
     await setCardEmail(photo.clientId, "  KLIENTKA@example.invalid ");
-    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}`, salonContact: SALON_CONTACT });
     await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toMatchObject({ status: "decided" });
   });
 

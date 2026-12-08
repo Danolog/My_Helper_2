@@ -29,8 +29,8 @@ export const PAID_TERMS_PUBLISHED: boolean = false;
 export const PAID_DOCS_VERSION = "2026-12-10";
 
 /** Wersje obowiązujące, dopóki płatna subskrypcja nie jest opublikowana. */
-export const TERMS_VERSION_WITHOUT_PAYMENTS = "2026-12-09";
-export const PRIVACY_VERSION_WITHOUT_PAYMENTS = "2026-12-08";
+export const TERMS_VERSION_WITHOUT_PAYMENTS = "2026-12-10";
+export const PRIVACY_VERSION_WITHOUT_PAYMENTS = "2026-12-10";
 
 export type LegalDocumentKey =
   | "privacy"
@@ -72,7 +72,7 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/dpa",
     title: "Umowa powierzenia przetwarzania danych",
     requiresVersion: true,
-    version: "2026-12-09",
+    version: "2026-12-10",
   },
   subprocessors: {
     href: "/podprocesorzy",

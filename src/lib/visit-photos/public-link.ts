@@ -13,7 +13,7 @@
  * - `withdrawal`: trwały link wycofania (W1), działa do wycofania i nie wygasa.
  *
  * Nazwa salonu jest częścią treści zgody: pusta nazwa daje błąd (T6), nigdy zgodę z tekstem
- * bez nazwy. Log i ślad: tylko id salonu i zdjęcia, nigdy token, karta ani dane klientki.
+ * bez nazwy. Tak samo brak kontaktu do salonu przy stronie z polami zgody albo wycofaniem. Log i ślad: tylko id salonu i zdjęcia, nigdy token, karta ani dane klientki.
  * Flaga `VISIT_PHOTOS_ENABLED`: link decyzji i miniatura tylko przy włączonej (wyłączona →
  * `invalid`/null). Trwały link wycofania działa zawsze (art. 7 ust. 3 RODO: wycofanie tak łatwe
  * jak udzielenie, także po wyłączeniu funkcji — wzór: usunięcie zdjęcia przez salon).
@@ -21,7 +21,7 @@
 import { and, eq } from "drizzle-orm";
 import { hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
 import type { PhotoConsentPurpose } from "@/lib/consents/constants";
-import { photoConsentText } from "@/lib/consents/texts";
+import { photoConsentText, salonContactLine } from "@/lib/consents/texts";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { clientConsents, salons, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
@@ -38,9 +38,9 @@ export type PhotoLinkView =
   | { status: "expired" }
   | { status: "withdrawn" }
   /** Link decyzji ważny: strona pokazuje zdjęcie i pola zgody. */
-  | { status: "pending"; salonName: string }
+  | { status: "pending"; salonName: string; salonContact: string }
   /** Trwały link wycofania, zgoda aktywna: strona pokazuje zdjęcie i przycisk wycofania. */
-  | { status: "active"; salonName: string };
+  | { status: "active"; salonName: string; salonContact: string };
 
 type ResolvedLink = PhotoLinkTarget & { token: string };
 
@@ -64,6 +64,22 @@ async function salonNameInTx(tx: DbTx, salonId: string): Promise<string> {
   return name.trim();
 }
 
+/**
+ * Nazwa i kontakt salonu do strony zdjęcia (informacja art. 13 wymaga kontaktu z administratorem):
+ * pusta nazwa → `PhotoConsentSalonNameError`, brak e-maila, telefonu i adresu →
+ * `PhotoConsentSalonContactError` (błąd zamiast strony bez kontaktu).
+ */
+async function salonForPageInTx(tx: DbTx, salonId: string): Promise<{ salonName: string; salonContact: string }> {
+  const [salon] = await tx
+    .select({ name: salons.name, email: salons.email, phone: salons.phone, address: salons.address, city: salons.city })
+    .from(salons)
+    .where(eq(salons.id, salonId))
+    .limit(1);
+  const name = salon?.name ?? "";
+  photoConsentText("zdjecie_karta", name);
+  return { salonName: name.trim(), salonContact: salonContactLine(salon ?? {}) };
+}
+
 /** Stan linku w salonie z wyniku wyjścia systemowego (czas z zegara aplikacji jak przy decyzji). */
 async function linkState(link: ResolvedLink, now: Date): Promise<PhotoLinkView> {
   return forSalon(link.salonId).raw(async (tx): Promise<PhotoLinkView> => {
@@ -85,7 +101,7 @@ async function linkState(link: ResolvedLink, now: Date): Promise<PhotoLinkView> 
         return { status: "invalid" };
       }
       if (!photo.expiresAt || photo.expiresAt.getTime() <= now.getTime()) return { status: "expired" };
-      return { status: "pending", salonName: await salonNameInTx(tx, link.salonId) };
+      return { status: "pending", ...(await salonForPageInTx(tx, link.salonId)) };
     }
     const [consent] = await tx
       .select({ withdrawnAt: clientConsents.withdrawnAt })
@@ -100,7 +116,7 @@ async function linkState(link: ResolvedLink, now: Date): Promise<PhotoLinkView> 
       .limit(1);
     if (!consent) return { status: "invalid" };
     if (consent.withdrawnAt) return { status: "withdrawn" };
-    return { status: "active", salonName: await salonNameInTx(tx, link.salonId) };
+    return { status: "active", ...(await salonForPageInTx(tx, link.salonId)) };
   });
 }
 

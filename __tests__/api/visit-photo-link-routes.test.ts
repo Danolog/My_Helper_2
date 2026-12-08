@@ -36,7 +36,7 @@ vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
 import * as photoRoute from "@/app/api/visit-photos/link/photo/route";
 import * as linkRoute from "@/app/api/visit-photos/link/route";
-import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
+import { PhotoConsentSalonContactError, PhotoConsentSalonNameError } from "@/lib/consents/texts";
 import { PhotoConsentError } from "@/lib/visit-photos/consents";
 
 const TOKEN = "A".repeat(43);
@@ -87,10 +87,10 @@ describe("POST /api/visit-photos/link — bramki", () => {
 
   it("flaga wyłączona: open tylko dla linku wycofania, bez miniatury", async () => {
     m.enabled.mockReturnValue(false);
-    m.open.mockResolvedValueOnce({ status: "active", salonName: "Salon Ania" });
+    m.open.mockResolvedValueOnce({ status: "active", salonName: "Salon Ania", salonContact: "tel. 500 600 700" });
     const active = await call({ action: "open", token: WITHDRAWAL });
     expect(active.status).toBe(200);
-    expect(active.body).toEqual({ success: true, data: { status: "active", salonName: "Salon Ania", preview: false } });
+    expect(active.body).toEqual({ success: true, data: { status: "active", salonName: "Salon Ania", salonContact: "tel. 500 600 700", preview: false } });
     m.open.mockResolvedValueOnce({ status: "withdrawn" });
     expect((await call({ action: "open", token: WITHDRAWAL })).body).toEqual({ success: true, data: { status: "withdrawn" } });
   });
@@ -150,7 +150,7 @@ describe("POST /api/visit-photos/link — bramki", () => {
   });
 
   it("nagłówki no-store i no-referrer na odpowiedzi", async () => {
-    m.open.mockResolvedValue({ status: "pending", salonName: "Salon Ania" });
+    m.open.mockResolvedValue({ status: "pending", salonName: "Salon Ania", salonContact: "tel. 500 600 700" });
     const res = await call({ action: "open", token: TOKEN });
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
@@ -159,10 +159,10 @@ describe("POST /api/visit-photos/link — bramki", () => {
 
 describe("POST /api/visit-photos/link — akcje", () => {
   it("open: stan z logiki, token tylko z treści", async () => {
-    m.open.mockResolvedValue({ status: "pending", salonName: "Salon Ania" });
+    m.open.mockResolvedValue({ status: "pending", salonName: "Salon Ania", salonContact: "tel. 500 600 700" });
     const res = await call({ action: "open", token: TOKEN });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ success: true, data: { status: "pending", salonName: "Salon Ania", preview: true } });
+    expect(res.body).toEqual({ success: true, data: { status: "pending", salonName: "Salon Ania", salonContact: "tel. 500 600 700", preview: true } });
     expect(m.open).toHaveBeenCalledWith(TOKEN);
   });
 
@@ -234,6 +234,16 @@ describe("POST /api/visit-photos/link — akcje", () => {
     expect(res.status).toBe(500);
     expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] link action failed", expect.objectContaining({ salonNameMissing: true }));
     expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(TOKEN);
+  });
+
+  it("500 przy braku kontaktu do salonu, oznaczone osobno w logu", async () => {
+    m.open.mockRejectedValue(new PhotoConsentSalonContactError());
+    const res = await call({ action: "open", token: TOKEN });
+    expect(res.status).toBe(500);
+    expect(m.logger.error).toHaveBeenCalledWith(
+      "[VisitPhotos] link action failed",
+      expect.objectContaining({ salonNameMissing: false, salonContactMissing: true })
+    );
   });
 });
 
