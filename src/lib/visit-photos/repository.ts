@@ -30,9 +30,9 @@
  *   (fail-closed, domyślne `"throw"`);
  * - trwały ślad (`visit_photo_audit_events`, 365 dni, tylko dopisywanie; kopia w logu
  *   `[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia, konto wykonujące, powód
- *   i numer wersji oświadczenia personelu — bez danych klientki (imienia, karty, wizyty).
+ *   i numer wersji oświadczenia personelu — bez danych wprost identyfikujących klientkę (imienia, karty, wizyty).
  *   Wpis powstaje w transakcji operacji, której dotyczy (zapis, usunięcie, decyzja,
- *   wycofanie): bez wpisu nie ma operacji.
+ *   wycofanie): bez wpisu nie ma operacji (wyjątek N1: wydanie linku zapisuje wpis po wysłaniu e-maila).
  *
  * Zapis działa tylko przy włączonej fladze `VISIT_PHOTOS_ENABLED`; usuwanie
  * zawsze (wyłączenie funkcji nie może zostawić wizerunku).
@@ -262,7 +262,7 @@ async function reencodeWithoutMetadata(input: Buffer): Promise<StrippedImage> {
   return { data, contentType };
 }
 
-/** Pola wpisu śladu: tylko identyfikatory techniczne, bez danych klientki. */
+/** Pola wpisu śladu: tylko identyfikatory techniczne i skrót HMAC odbiorcy (dane pseudonimizowane). */
 export interface VisitPhotoAuditFields {
   salonId: string;
   photoId: string;

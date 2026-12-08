@@ -216,7 +216,7 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   // niż 365 dni dla każdej roli; starsze usuwa cron retencji.
   visit_photo_audit_events: {
     kind: "keep",
-    reason: "Ślad zdjęć wizyt i zgód (bez danych klientki) przechowujemy 365 dni bez możliwości skrócenia; starsze wpisy usuwa cron retencji.",
+    reason: "Ślad zdjęć wizyt i zgód (bez danych wprost identyfikujących klientkę; skrót HMAC adresu odbiorcy to dane pseudonimizowane) przechowujemy 365 dni bez możliwości skrócenia; starsze wpisy usuwa cron retencji.",
   },
 };
 

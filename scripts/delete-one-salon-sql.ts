@@ -282,7 +282,7 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   visit_photo_audit_events: {
     kind: "keep",
     reason:
-      "Ślad zdjęć wizyt i zgód (kto, kiedy, numer wersji oświadczenia; bez danych klientki) przechowujemy 365 dni bez możliwości skrócenia, także po usunięciu salonu; starsze wpisy usuwa cron retencji.",
+      "Ślad zdjęć wizyt i zgód (kto, kiedy, numer wersji oświadczenia; bez danych wprost identyfikujących klientkę; skrót HMAC adresu odbiorcy to dane pseudonimizowane) przechowujemy 365 dni bez możliwości skrócenia, także po usunięciu salonu; starsze wpisy usuwa cron retencji.",
   },
 };
 

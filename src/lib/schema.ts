@@ -926,15 +926,18 @@ export const VISIT_PHOTO_AUDIT_RETENTION_DAYS = 365;
  * `visit_photo_audit_events` — trwały ślad zdjęć wizyt i zgód (migracja 0041): zdarzenie, salon,
  * id zdjęcia, konto personelu (NULL = klientka z linku albo system), powód, numer wersji
  * oświadczenia personelu (dodanie zdjęcia, wydanie linku), skrót HMAC adresu odbiorcy linku
- * i czas transakcji. Bez danych klientki (imienia, karty, wizyty, adresu).
+ * i czas transakcji. Bez danych wprost identyfikujących klientkę (imienia, karty, wizyty);
+ * skrót HMAC adresu odbiorcy to dane pseudonimizowane.
  *
  * Bez kluczy obcych (jak `sms_provider_deletions`): ślad przeżywa usunięcie zdjęcia, karty
  * i salonu. Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie
  * skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony
- * dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (poziom
- * administratora bazy, poza aplikacją) może wstawić wpis z czasem źródła przy odtwarzaniu kopii,
- * a także wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Takie działanie to decyzja Ethana
- * albo Darka i nie jest dostępne z aplikacji. Reguły pilnuje wyzwalacz
+ * dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (login
+ * myhelper_svc, którym dziś łączy się także proces aplikacji, w tym pula systemowa i migracje)
+ * może wstawić wpis z czasem źródła, wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Ścieżki
+ * salonu (rola myhelper_app) nie mogą tego zrobić. Ta możliwość zostaje do rozdzielenia loginu
+ * aplikacji od właściciela tabel (plan z PR #623). Każde jej użycie poza odtwarzaniem kopii to
+ * decyzja Ethana albo Darka. Reguły pilnuje wyzwalacz
  * `visit_photo_audit_events_guard`. Starsze usuwa cron retencji
  * (`system/visit-photos-retention.ts`), który najpierw sprawdza, że wyzwalacz jest włączony.
  */

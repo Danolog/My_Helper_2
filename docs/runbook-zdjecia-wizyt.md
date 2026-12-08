@@ -523,7 +523,7 @@ Do zrobienia przed włączeniem:
       Wybrana alternatywa z tabelą (migracja 0041): `visit_photo_audit_events`
       w bazie, wpis w tej samej transakcji co operacja (błąd zapisu śladu =
       błąd operacji); wyjątek: wpis `consent_link_issued` powstaje po
-      wysłaniu e-maila, we własnej transakcji. Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (poziom administratora bazy, poza aplikacją) może wstawić wpis z czasem źródła przy odtwarzaniu kopii, a także wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Takie działanie to decyzja Ethana albo Darka i nie jest dostępne z aplikacji. Rola aplikacji ma tylko
+      wysłaniu e-maila, we własnej transakcji. Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (login myhelper_svc, którym dziś łączy się także proces aplikacji, w tym pula systemowa i migracje) może wstawić wpis z czasem źródła, wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Ścieżki salonu (rola myhelper_app) nie mogą tego zrobić. Ta możliwość zostaje do rozdzielenia loginu aplikacji od właściciela tabel (plan z PR #623). Każde jej użycie poza odtwarzaniem kopii to decyzja Ethana albo Darka. Rola aplikacji ma tylko
       SELECT i INSERT. Salon nie ma żadnej drogi skrócenia: tabela zostaje
       przy usunięciu salonu i przy czyszczeniu danych testowych. Starsze wpisy
       usuwa codzienny cron `/api/cron/cleanup-expired-auth`

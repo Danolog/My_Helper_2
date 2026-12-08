@@ -8,7 +8,7 @@
  *   odmowa PRZED zapisem do zasobnika; zapis: do `uploadPrivate` trafiają bajty bez
  *   EXIF, skrót SHA-256 z tych bajtów, nazwa z prefiksem salonu; błąd wiersza → obiekt
  *   usunięty; trwały ślad (`visit_photo_audit_events`) w transakcji zapisu z numerem wersji
- *   oświadczeń personelu, bez danych klientki; błąd zapisu śladu → brak wiersza, obiekt usunięty;
+ *   oświadczeń personelu, bez danych wprost identyfikujących klientkę; błąd zapisu śladu → brak wiersza, obiekt usunięty;
  * - `deleteVisitPhoto`: obiekt przed wierszem; błąd `deletePrivate` → wiersz nieusunięty;
  *   błąd bazy po usunięciu obiektu → ponowienie kończy się sukcesem; wpis galerii (A3) →
  *   kopia publiczna z folderu salonu usunięta przed obiektem i wierszem; nierozpoznany
@@ -246,7 +246,7 @@ describe("createVisitPhoto", () => {
     expect(m.ops).toEqual(["select"]);
   });
 
-  it("zapis: bajty bez EXIF, skrót z nich, nazwa z prefiksem salonu, ślad bez danych klientki", async () => {
+  it("zapis: bajty bez EXIF, skrót z nich, nazwa z prefiksem salonu, ślad bez danych wprost identyfikujących klientkę", async () => {
     // Wczesne sprawdzenie karty, potem adres karty w transakcji zapisu (0040).
     m.queues.select.push([{ id: CLIENT }], [{ email: "  Ania@Example.PL " }]);
     m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
@@ -264,7 +264,7 @@ describe("createVisitPhoto", () => {
     expect((await sharp(bytes as Buffer).metadata()).exif).toBeUndefined();
     expect((bytes as Buffer).includes(Buffer.from(MAKER))).toBe(false);
     expect(createHash("sha256").update(bytes as Buffer).digest("hex")).toMatch(/^[0-9a-f]{64}$/);
-    // Trwały ślad w transakcji zapisu: numer wersji oświadczeń, bez danych klientki.
+    // Trwały ślad w transakcji zapisu: numer wersji oświadczeń, bez danych wprost identyfikujących klientkę.
     expect(m.audits).toEqual([
       {
         salonId: SALON,

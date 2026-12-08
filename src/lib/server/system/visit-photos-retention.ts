@@ -23,7 +23,8 @@
  * Pula systemowa to właściciel tabel, który może wyłączyć wyzwalacz, więc każda
  * partia najpierw sprawdza w swojej transakcji, że wyzwalacz istnieje i jest
  * włączony. Jeśli nie, retencja śladu nic nie usuwa, rzuca błąd ze stałym kodem
- * (cron: 500 dla tej części) — wyłączenie wyzwalacza wychodzi w ciągu doby.
+ * (cron: 500 dla tej części). Cron raz na dobę odmawia retencji i loguje kod
+ * VISIT_PHOTO_AUDIT_GUARD_OFF; powiadomienie dopiero po W2 (warunek przed flagą).
  *
  * Każda nowa funkcja tutaj zmienia migawkę `system/` (R-Z1) i migawkę
  * importerów L7.

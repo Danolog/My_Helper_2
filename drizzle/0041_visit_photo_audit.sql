@@ -9,7 +9,8 @@
 --   visit_photo_audit_events — zdarzenie (8 rodzajów, CHECK), salon, id zdjęcia, konto personelu
 --     (NULL = klientka z linku albo system), powód, numer wersji oświadczenia personelu (dokładnie
 --     przy dodaniu zdjęcia i wydaniu linku, CHECK visit_photo_audit_events_statement_version),
---     skrót HMAC adresu odbiorcy (tylko przy wydaniu linku), czas transakcji. Bez danych klientki.
+--     skrót HMAC adresu odbiorcy (tylko przy wydaniu linku), czas transakcji. Bez danych wprost identyfikujących klientkę;
+--     skrót HMAC adresu odbiorcy to dane pseudonimizowane.
 --     Bez kluczy obcych (jak sms_provider_deletions): ślad przeżywa zdjęcie, kartę i salon.
 --   visit_photos.consent_link_statement_version — numer wersji oświadczenia przy wydaniu bieżącego
 --     linku; tylko obok konta wydającego (CHECK). Ponowne wydanie nadpisuje go razem z kontem.
@@ -38,9 +39,11 @@
 --        cron retencji (src/lib/server/system/visit-photos-retention.ts), który najpierw sprawdza,
 --        że ten wyzwalacz istnieje i jest włączony.
 --    Granica ochrony: rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie
---    skraca śladu. Właściciel tabel (poziom administratora bazy, poza aplikacją) może wstawić wpis
---    z czasem źródła przy odtwarzaniu kopii, a także wyłączyć wyzwalacz, wyczyścić albo usunąć
---    tabelę. Takie działanie to decyzja Ethana albo Darka i nie jest dostępne z aplikacji.
+--    skraca śladu. Właściciel tabel (login myhelper_svc, którym dziś łączy się także proces
+--    aplikacji, w tym pula systemowa i migracje) może wstawić wpis z czasem źródła, wyłączyć
+--    wyzwalacz, wyczyścić albo usunąć tabelę. Ścieżki salonu (rola myhelper_app) nie mogą tego
+--    zrobić. Ta możliwość zostaje do rozdzielenia loginu aplikacji od właściciela tabel (plan z
+--    PR #623). Każde jej użycie poza odtwarzaniem kopii to decyzja Ethana albo Darka.
 --    Procedury usuwania salonu i danych testowych śladu nie ruszają (tabela poza ich zakresem,
 --    jak sms_provider_deletions).
 -- 4. client_consents_guard_update() (CREATE OR REPLACE; treść z 0040 plus dwie zmiany):
@@ -251,7 +254,7 @@ BEGIN
 END
 $guard$;
 --> statement-breakpoint
-COMMENT ON TABLE visit_photo_audit_events IS 'Ślad zdjęć wizyt i zgód: zdarzenie (dodanie, odczyt, usunięcie, kopie publiczne, wydanie linku, decyzja, wycofanie), salon, id zdjęcia, konto personelu (NULL = klientka z linku albo system), powód, numer wersji oświadczenia personelu (dodanie zdjęcia, wydanie linku), skrót HMAC adresu odbiorcy linku, czas transakcji. Bez danych klientki i bez kluczy obcych (przeżywa zdjęcie, kartę i salon). Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (poziom administratora bazy, poza aplikacją) może wstawić wpis z czasem źródła przy odtwarzaniu kopii, a także wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Takie działanie to decyzja Ethana albo Darka i nie jest dostępne z aplikacji. Wyzwalacz visit_photo_audit_events_guard; retencja: 365 dni, potem usuwa cron (system/visit-photos-retention.ts), który sprawdza, że wyzwalacz jest włączony.';
+COMMENT ON TABLE visit_photo_audit_events IS 'Ślad zdjęć wizyt i zgód: zdarzenie (dodanie, odczyt, usunięcie, kopie publiczne, wydanie linku, decyzja, wycofanie), salon, id zdjęcia, konto personelu (NULL = klientka z linku albo system), powód, numer wersji oświadczenia personelu (dodanie zdjęcia, wydanie linku), skrót HMAC adresu odbiorcy linku, czas transakcji. Bez danych wprost identyfikujących klientkę (skrót HMAC adresu odbiorcy to dane pseudonimizowane) i bez kluczy obcych (przeżywa zdjęcie, kartę i salon). Rola aplikacji (ścieżki salonu) tylko dopisuje: nie zmienia, nie usuwa i nie skraca śladu. UPDATE odrzucony dla każdej roli. DELETE wpisu młodszego niż 365 dni odrzucony dla każdej roli. Czas wpisu dla roli aplikacji = czas transakcji. Właściciel tabel (login myhelper_svc, którym dziś łączy się także proces aplikacji, w tym pula systemowa i migracje) może wstawić wpis z czasem źródła, wyłączyć wyzwalacz, wyczyścić albo usunąć tabelę. Ścieżki salonu (rola myhelper_app) nie mogą tego zrobić. Ta możliwość zostaje do rozdzielenia loginu aplikacji od właściciela tabel (plan z PR #623). Każde jej użycie poza odtwarzaniem kopii to decyzja Ethana albo Darka. Wyzwalacz visit_photo_audit_events_guard; retencja: 365 dni, potem usuwa cron (system/visit-photos-retention.ts), który sprawdza, że wyzwalacz jest włączony.';
 --> statement-breakpoint
 COMMENT ON COLUMN visit_photo_audit_events.statement_version IS 'Numer wersji treści oświadczenia personelu (src/lib/visit-photos/staff-statements.ts) potwierdzonego przy dodaniu zdjęcia albo wydaniu linku; przy innych zdarzeniach NULL.';
 --> statement-breakpoint
