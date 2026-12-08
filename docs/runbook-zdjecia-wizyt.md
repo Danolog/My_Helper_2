@@ -297,6 +297,16 @@ powiadomienie: odczytać wpis w logach `myhelper-logs` (kod, `salonId`,
 wyzwalacza samemu, tylko zgłosić Ethanowi (decyzja Z2); przy kopiach
 publicznych użyć ręcznej procedury sprzątania z sekcji A5 poniżej.
 
+## Resend (dostawca e-maili z linkiem zgody)
+
+Stan potwierdzony 08.12.2026:
+- śledzenie kliknięć i otwarć jest wyłączone na domenie wysyłkowej (link zgody przechodzi bez przepisywania adresu i bez pikseli śledzących);
+- klucz API ma uprawnienie tylko do wysyłki;
+- konto u dostawcy ma jednego właściciela i włączone 2FA;
+- dane wiadomości przechowuje Resend do 30 dni, według dokumentacji dostawcy.
+
+Przy zmianie planu u dostawcy lub wymianie klucza sprawdź te ustawienia jeszcze raz. Nowy klucz tworzymy znów z uprawnieniem tylko do wysyłki.
+
 ## Lista kontrolna przed włączeniem VISIT_PHOTOS_ENABLED
 
 Flagę włączamy dopiero, gdy każdy punkt jest spełniony. Punkty z kodu
