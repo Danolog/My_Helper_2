@@ -88,6 +88,12 @@ vi.mock("drizzle-orm", () => ({
   ),
 }));
 
+// Zdjęcie wizyty z kolejki publikacji jest tylko dla właściciela (requireSalonStaff z roles: []).
+const mockRequireSalonStaff = vi.fn();
+vi.mock("@/lib/salon-context", () => ({
+  requireSalonStaff: (...args: unknown[]) => mockRequireSalonStaff(...args),
+}));
+
 // Zdjęcie wizyty z kolejki publikacji (A5): dane do opisu tylko przez moduł kolejki.
 const mockLoadPublicationCaptionData = vi.fn();
 vi.mock("@/lib/visit-photos/publication", () => ({
@@ -643,6 +649,7 @@ describe("POST /api/ai/content/photo-caption — visitPhotoId (A5)", () => {
     mockGetChatModel.mockImplementation(() => visitModel as unknown as LanguageModel);
     setupAuthenticatedPro();
     mockLoadPublicationCaptionData.mockResolvedValue({ serviceName: "Koloryzacja" });
+    mockRequireSalonStaff.mockResolvedValue({ ctx: { salonId: TEST_IDS.SALON_UUID, role: "owner" }, error: null });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -661,6 +668,30 @@ describe("POST /api/ai/content/photo-caption — visitPhotoId (A5)", () => {
     expect(mockDbSelect).not.toHaveBeenCalled();
     const block = dataBlock(sentRequest(visitModel).prompt);
     expect(block).toBe("Salon: Test Salon\nWykonana usługa: Koloryzacja");
+  });
+
+  it("200: właściciel — kontrola roli bez roles (tylko właściciel)", async () => {
+    await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" }));
+    expect(mockRequireSalonStaff).toHaveBeenCalledWith({ roles: [] });
+  });
+
+  it("403: rola inna niż właściciel → bez odczytu zdjęcia i bez modelu (nie da się sprawdzić zgody)", async () => {
+    mockRequireSalonStaff.mockResolvedValue({
+      ctx: null,
+      error: Response.json({ error: "Brak uprawnien" }, { status: 403 }),
+    });
+    const { status } = await parseResponse(
+      await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" })),
+    );
+    expect(status).toBe(403);
+    expect(mockLoadPublicationCaptionData).not.toHaveBeenCalled();
+    expect(visitModel.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("zdjęcie z galerii (photoId) nie wymaga roli właściciela", async () => {
+    mockDbSelect.mockReturnValueOnce(chainMock([makeRow()]));
+    await POST(makeRequest());
+    expect(mockRequireSalonStaff).not.toHaveBeenCalled();
   });
 
   it("200: zdjęcie bez usługi → sam salon w danych", async () => {

@@ -191,6 +191,8 @@ const ORPHANED_COPY_PAGE_SIZE = 1000;
  */
 const ORPHANED_COPY_TIME_BUDGET_MS = 60_000;
 const ORPHANED_COPY_MAX_PAGES = 100;
+/** Stały kod logu: usunięcie jednej kopii się nie udało, przebieg poszedł dalej. */
+const ORPHANED_COPY_DELETE_FAILED_CODE = "public_copy_delete_failed";
 const COPY_FOLDER_PREFIX = `${VISIT_PHOTO_COPY_FOLDER}/`;
 /** Nazwa kopii: `zdjecia-wizyt/<salonId>/<uuid>[-sufiks Blob].<jpg|png|webp>` (grupa 1 = salon). */
 const COPY_OBJECT_RE = new RegExp(
@@ -233,22 +235,36 @@ async function referencedCopyNames(salonIds: string[]): Promise<Set<string>> {
   return names;
 }
 
-/** Usuwa kopie z jednej strony listy, których nie wskazuje żaden wpis galerii; zwraca liczbę usuniętych. */
-async function deleteUnreferencedCopies(objects: PublicObjectInfo[], cutoff: number): Promise<number> {
+/** Wynik strony: usunięte kopie i liczba obiektów, których usunięcie się nie udało. */
+type PageSweepResult = { deleted: number; failed: number };
+
+/**
+ * Usuwa kopie z jednej strony listy, których nie wskazuje żaden wpis galerii. Błąd usunięcia jednego
+ * obiektu nie przerywa przebiegu: jest liczony, a reszta idzie dalej (ten obiekt dostanie kolejna doba).
+ */
+async function deleteUnreferencedCopies(objects: PublicObjectInfo[], cutoff: number): Promise<PageSweepResult> {
   const candidates = objects.flatMap((object) => {
     const match = COPY_OBJECT_RE.exec(object.name);
-    return match && object.createdAt.getTime() < cutoff ? [{ ...object, salonId: match[1]! }] : [];
+    // Brak daty (NaN) nie przechodzi progu: obiekt bez znanego wieku zostaje.
+    const createdAt = object.createdAt.getTime();
+    return match && Number.isFinite(createdAt) && createdAt < cutoff ? [{ ...object, salonId: match[1]! }] : [];
   });
-  if (candidates.length === 0) return 0;
+  if (candidates.length === 0) return { deleted: 0, failed: 0 };
 
   const referenced = await referencedCopyNames([...new Set(candidates.map((c) => c.salonId))]);
   let deleted = 0;
+  let failed = 0;
   for (const candidate of candidates) {
     if (referenced.has(candidate.name)) continue;
-    await deleteFile(candidate.url);
-    deleted += 1;
+    try {
+      await deleteFile(candidate.url);
+      deleted += 1;
+    } catch {
+      // Bez nazwy, adresu i komunikatu błędu (wskazują wizerunek); sam licznik trafia do logu zbiorczego.
+      failed += 1;
+    }
   }
-  return deleted;
+  return { deleted, failed };
 }
 
 /**
@@ -264,13 +280,16 @@ export async function cleanupOrphanedVisitPhotoCopies(
   const startedAt = Date.now();
   let cursor: string | null = null;
   let deleted = 0;
+  let failed = 0;
   let pages = 0;
   let complete = false;
 
   for (;;) {
     const page: PublicObjectListing = await listPublicObjects(COPY_FOLDER_PREFIX, ORPHANED_COPY_PAGE_SIZE, cursor);
     pages += 1;
-    deleted += await deleteUnreferencedCopies(page.objects, cutoff);
+    const sweep = await deleteUnreferencedCopies(page.objects, cutoff);
+    deleted += sweep.deleted;
+    failed += sweep.failed;
     cursor = page.nextCursor;
     if (cursor === null) {
       complete = true;
@@ -282,8 +301,12 @@ export async function cleanupOrphanedVisitPhotoCopies(
   if (deleted > 0) {
     logger.warn("[VisitPhotos] orphaned public copies removed", { code: "public_copy_orphaned", deleted });
   }
+  if (failed > 0) {
+    logger.error("[VisitPhotos] orphaned copy delete failed", { code: ORPHANED_COPY_DELETE_FAILED_CODE, failed, deleted });
+  }
   if (!complete) {
     logger.warn("[VisitPhotos] orphaned copy sweep incomplete", { code: "public_copy_sweep_incomplete", pages, deleted });
   }
-  return { deleted, complete };
+  // Błąd usunięcia obiektu oznacza przebieg niepełny: reszta została posprzątana, ten obiekt czeka na następny.
+  return { deleted, complete: complete && failed === 0 };
 }

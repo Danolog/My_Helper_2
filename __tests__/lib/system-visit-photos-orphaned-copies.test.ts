@@ -8,7 +8,8 @@
  * - zapytanie o wpisy tylko dla salonów z nazw kandydatów; bez kandydatów — bez zapytania;
  * - cały folder stronami (kursor) w jednym przebiegu; po budżecie stron/czasu `complete: false`
  *   i log `public_copy_sweep_incomplete`; logi tylko z licznikami i stałymi kodami;
- * - błąd usuwania obiektu → błąd przebiegu (cron zwraca 500).
+ * - błąd usuwania obiektu nie przerywa przebiegu: liczony, log `public_copy_delete_failed`, `complete: false`;
+ * - obiekt bez daty utworzenia zostaje.
  */
 import { drizzle } from "drizzle-orm/pg-proxy";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -163,10 +164,39 @@ describe("cleanupOrphanedVisitPhotoCopies", () => {
     await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 0, complete: true });
   });
 
-  it("błąd usuwania obiektu → błąd przebiegu", async () => {
-    storage.listPublicObjects.mockResolvedValue({ objects: [object(name(SALON_A, F1))], nextCursor: null });
-    storage.deleteFile.mockRejectedValue(new Error("gcs down"));
-    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).rejects.toThrow("gcs down");
+  it("błąd usuwania jednego obiektu nie zatrzymuje przebiegu: reszta usunięta, complete: false, log ze stałym kodem", async () => {
+    storage.listPublicObjects.mockResolvedValue({
+      objects: [object(name(SALON_A, F1)), object(name(SALON_A, F2)), object(name(SALON_B, F3))],
+      nextCursor: null,
+    });
+    storage.deleteFile.mockRejectedValueOnce(new Error(`gcs down ${BASE}/${name(SALON_A, F1)}`));
+    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 2, complete: false });
+    expect(storage.deleteFile).toHaveBeenCalledTimes(3);
+    expect(logger.error).toHaveBeenCalledWith("[VisitPhotos] orphaned copy delete failed", {
+      code: "public_copy_delete_failed",
+      failed: 1,
+      deleted: 2,
+    });
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("zdjecia-wizyt");
+  });
+
+  it("błąd usuwania na jednej stronie nie zatrzymuje kolejnych stron", async () => {
+    storage.listPublicObjects
+      .mockResolvedValueOnce({ objects: [object(name(SALON_A, F1))], nextCursor: "p2" })
+      .mockResolvedValueOnce({ objects: [object(name(SALON_B, F3))], nextCursor: null });
+    storage.deleteFile.mockRejectedValueOnce(new Error("gcs down"));
+    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 1, complete: false });
+    expect(storage.listPublicObjects).toHaveBeenCalledTimes(2);
+  });
+
+  it("obiekt bez daty utworzenia (Invalid Date) zostaje: brak wieku to nie powód do usunięcia", async () => {
+    storage.listPublicObjects.mockResolvedValue({
+      objects: [object(name(SALON_A, F1), new Date(Number.NaN))],
+      nextCursor: null,
+    });
+    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 0, complete: true });
+    expect(storage.deleteFile).not.toHaveBeenCalled();
+    expect(state.captured).toHaveLength(0);
   });
 
   it("błąd listy → błąd przebiegu, bez zapytania", async () => {
