@@ -32,7 +32,7 @@
 import { and, eq, inArray, like, lt, notExists, or, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { galleryPhotos, VISIT_PHOTO_AUDIT_RETENTION_DAYS, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
-import { deleteFile, listPublicObjects } from "@/lib/storage";
+import { deleteFile, listPublicObjects, type PublicObjectInfo, type PublicObjectListing } from "@/lib/storage";
 import { deletePrivate } from "@/lib/storage-private";
 import { VISIT_PHOTO_COPY_FOLDER } from "@/lib/visit-photos/public-copy-url";
 import { dbSystem } from "./db-system";
@@ -182,8 +182,15 @@ export async function cleanupExpiredVisitPhotoAudit(): Promise<VisitPhotoAuditRe
  * (docs/runbook-zdjecia-wizyt.md). Log tylko z licznikami i stałym kodem, bez nazw i adresów.
  */
 const ORPHANED_COPY_MIN_AGE_MS = 60 * 60_000;
-/** Górna granica obiektów przejrzanych w jednym przebiegu; resztę przejrzy następny. */
-const ORPHANED_COPY_LIST_LIMIT = 1000;
+/** Obiektów na stronę listy. */
+const ORPHANED_COPY_PAGE_SIZE = 1000;
+/**
+ * Budżet jednego przebiegu: przebieg przechodzi cały folder stronami, aż do końca albo do
+ * budżetu czasu lub stron (ochrona limitu czasu crona). Po przekroczeniu loguje stały kod
+ * `public_copy_sweep_incomplete` (alert) i zwraca `complete: false`.
+ */
+const ORPHANED_COPY_TIME_BUDGET_MS = 60_000;
+const ORPHANED_COPY_MAX_PAGES = 100;
 const COPY_FOLDER_PREFIX = `${VISIT_PHOTO_COPY_FOLDER}/`;
 /** Nazwa kopii: `zdjecia-wizyt/<salonId>/<uuid>[-sufiks Blob].<jpg|png|webp>` (grupa 1 = salon). */
 const COPY_OBJECT_RE = new RegExp(
@@ -193,7 +200,7 @@ const COPY_OBJECT_RE = new RegExp(
 export type OrphanedCopyCleanupResult = {
   /** Usunięte kopie bez wpisu galerii. */
   deleted: number;
-  /** `false`, gdy folder ma więcej obiektów niż limit przebiegu. */
+  /** `false`, gdy przebieg nie przeszedł całego folderu w budżecie (log `public_copy_sweep_incomplete`). */
   complete: boolean;
 };
 
@@ -226,15 +233,13 @@ async function referencedCopyNames(salonIds: string[]): Promise<Set<string>> {
   return names;
 }
 
-/** Usuwa kopie publiczne zdjęć wizyt, których nie wskazuje żaden wpis galerii (starsze niż godzina). */
-export async function cleanupOrphanedVisitPhotoCopies(now: Date = new Date()): Promise<OrphanedCopyCleanupResult> {
-  const { objects, truncated } = await listPublicObjects(COPY_FOLDER_PREFIX, ORPHANED_COPY_LIST_LIMIT);
-  const cutoff = now.getTime() - ORPHANED_COPY_MIN_AGE_MS;
+/** Usuwa kopie z jednej strony listy, których nie wskazuje żaden wpis galerii; zwraca liczbę usuniętych. */
+async function deleteUnreferencedCopies(objects: PublicObjectInfo[], cutoff: number): Promise<number> {
   const candidates = objects.flatMap((object) => {
     const match = COPY_OBJECT_RE.exec(object.name);
     return match && object.createdAt.getTime() < cutoff ? [{ ...object, salonId: match[1]! }] : [];
   });
-  if (candidates.length === 0) return { deleted: 0, complete: !truncated };
+  if (candidates.length === 0) return 0;
 
   const referenced = await referencedCopyNames([...new Set(candidates.map((c) => c.salonId))]);
   let deleted = 0;
@@ -243,8 +248,42 @@ export async function cleanupOrphanedVisitPhotoCopies(now: Date = new Date()): P
     await deleteFile(candidate.url);
     deleted += 1;
   }
+  return deleted;
+}
+
+/**
+ * Usuwa kopie publiczne zdjęć wizyt, których nie wskazuje żaden wpis galerii (starsze niż godzina).
+ * Przechodzi cały folder stronami w jednym przebiegu, więc kopia dalej w liście nie czeka w nieskończoność.
+ * `timeBudgetMs` inny niż domyślny tylko w testach.
+ */
+export async function cleanupOrphanedVisitPhotoCopies(
+  now: Date = new Date(),
+  timeBudgetMs: number = ORPHANED_COPY_TIME_BUDGET_MS
+): Promise<OrphanedCopyCleanupResult> {
+  const cutoff = now.getTime() - ORPHANED_COPY_MIN_AGE_MS;
+  const startedAt = Date.now();
+  let cursor: string | null = null;
+  let deleted = 0;
+  let pages = 0;
+  let complete = false;
+
+  for (;;) {
+    const page: PublicObjectListing = await listPublicObjects(COPY_FOLDER_PREFIX, ORPHANED_COPY_PAGE_SIZE, cursor);
+    pages += 1;
+    deleted += await deleteUnreferencedCopies(page.objects, cutoff);
+    cursor = page.nextCursor;
+    if (cursor === null) {
+      complete = true;
+      break;
+    }
+    if (pages >= ORPHANED_COPY_MAX_PAGES || Date.now() - startedAt >= timeBudgetMs) break;
+  }
+
   if (deleted > 0) {
     logger.warn("[VisitPhotos] orphaned public copies removed", { code: "public_copy_orphaned", deleted });
   }
-  return { deleted, complete: !truncated };
+  if (!complete) {
+    logger.warn("[VisitPhotos] orphaned copy sweep incomplete", { code: "public_copy_sweep_incomplete", pages, deleted });
+  }
+  return { deleted, complete };
 }

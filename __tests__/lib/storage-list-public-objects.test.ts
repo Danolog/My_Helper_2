@@ -2,7 +2,7 @@
  * `listPublicObjects` (lib/storage): lista obiektów bieżącego sterownika pod prefiksem, tylko do
  * sprzątania kopii zdjęć wizyt bez wpisu galerii (A5). Adres w wyniku ma tę samą postać co
  * z `upload` (do `deleteFile`); prefiks to jeden folder najwyższego poziomu (bez traversal);
- * `truncated` mówi, że pod prefiksem jest więcej obiektów niż limit.
+ * `nextCursor` prowadzi do następnej strony (null = ostatnia); kursor po nazwie, nie po pozycji.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -57,7 +57,7 @@ describe("listPublicObjects — GCS", () => {
     vi.stubEnv("GCS_BUCKET", "mh-media");
   });
 
-  it("jedna strona z limitem; adres jak z upload; truncated z kolejnej strony", async () => {
+  it("jedna strona z limitem; adres jak z upload; kursor z kolejnej strony", async () => {
     m.getFiles.mockResolvedValue([
       [{ name: `zdjecia-wizyt/${SALON}/a b.jpg`, metadata: { timeCreated: T.toISOString() } }],
       { pageToken: "next" },
@@ -72,29 +72,31 @@ describe("listPublicObjects — GCS", () => {
           createdAt: T,
         },
       ],
-      truncated: true,
+      nextCursor: "next",
     });
   });
 
-  it("ostatnia strona → truncated: false", async () => {
+  it("kursor → pageToken kolejnej strony; ostatnia strona → nextCursor null", async () => {
     m.getFiles.mockResolvedValue([[], null]);
-    await expect(listPublicObjects("zdjecia-wizyt/", 5)).resolves.toEqual({ objects: [], truncated: false });
+    await expect(listPublicObjects("zdjecia-wizyt/", 5, "tok")).resolves.toEqual({ objects: [], nextCursor: null });
+    expect(m.getFiles).toHaveBeenCalledWith({ prefix: "zdjecia-wizyt/", maxResults: 5, autoPaginate: false, pageToken: "tok" });
   });
 });
 
 describe("listPublicObjects — Vercel Blob", () => {
-  it("prefiks i limit; pathname jako nazwa; hasMore jako truncated", async () => {
+  it("prefiks, limit i kursor; pathname jako nazwa; kursor przy hasMore", async () => {
     vi.stubEnv("STORAGE_DRIVER", "vercel-blob");
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_store123_secret");
     m.list.mockResolvedValue({
       blobs: [{ pathname: `zdjecia-wizyt/${SALON}/x-abc.jpg`, url: "https://store.public.blob.vercel-storage.com/x", uploadedAt: T }],
       hasMore: true,
+      cursor: "c2",
     });
-    await expect(listPublicObjects("zdjecia-wizyt/", 3)).resolves.toEqual({
+    await expect(listPublicObjects("zdjecia-wizyt/", 3, "c1")).resolves.toEqual({
       objects: [{ name: `zdjecia-wizyt/${SALON}/x-abc.jpg`, url: "https://store.public.blob.vercel-storage.com/x", createdAt: T }],
-      truncated: true,
+      nextCursor: "c2",
     });
-    expect(m.list).toHaveBeenCalledWith({ prefix: "zdjecia-wizyt/", limit: 3 });
+    expect(m.list).toHaveBeenCalledWith({ prefix: "zdjecia-wizyt/", limit: 3, cursor: "c1" });
   });
 });
 
@@ -103,21 +105,27 @@ describe("listPublicObjects — dysk lokalny", () => {
     vi.stubEnv("STORAGE_DRIVER", "local");
   });
 
-  it("pliki rekurencyjnie (katalogi pominięte), adres /uploads/…, limit i truncated", async () => {
-    m.readdir.mockResolvedValue([SALON, `${SALON}/a.jpg`, `${SALON}/b.jpg`]);
+  it("pliki rekurencyjnie (katalogi pominięte), adres /uploads/…, porządek nazw, limit i kursor", async () => {
+    m.readdir.mockResolvedValue([SALON, `${SALON}/b.jpg`, `${SALON}/a.jpg`]);
     m.stat.mockImplementation(async (path: string) => ({ isFile: () => path.endsWith(".jpg"), mtime: T }));
     const result = await listPublicObjects("zdjecia-wizyt/", 1);
     expect(m.readdir.mock.calls[0]![0]).toMatch(/public[\\/]uploads[\\/]zdjecia-wizyt/);
     expect(m.readdir.mock.calls[0]![1]).toEqual({ recursive: true });
     expect(result).toEqual({
       objects: [{ name: `zdjecia-wizyt/${SALON}/a.jpg`, url: `/uploads/zdjecia-wizyt/${SALON}/a.jpg`, createdAt: T }],
-      truncated: true,
+      nextCursor: `${SALON}/a.jpg`,
+    });
+    // Druga strona od kursora (po nazwie): usunięcie „a.jpg” w międzyczasie niczego nie przesuwa.
+    m.readdir.mockResolvedValue([SALON, `${SALON}/b.jpg`]);
+    await expect(listPublicObjects("zdjecia-wizyt/", 1, `${SALON}/a.jpg`)).resolves.toEqual({
+      objects: [{ name: `zdjecia-wizyt/${SALON}/b.jpg`, url: `/uploads/zdjecia-wizyt/${SALON}/b.jpg`, createdAt: T }],
+      nextCursor: null,
     });
   });
 
   it("brak katalogu → pusta lista", async () => {
     m.readdir.mockRejectedValue(Object.assign(new Error("nope"), { code: "ENOENT" }));
-    await expect(listPublicObjects("zdjecia-wizyt/", 10)).resolves.toEqual({ objects: [], truncated: false });
+    await expect(listPublicObjects("zdjecia-wizyt/", 10)).resolves.toEqual({ objects: [], nextCursor: null });
   });
 
   it("inny błąd dysku → błąd dalej", async () => {

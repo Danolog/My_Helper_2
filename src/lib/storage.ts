@@ -307,8 +307,12 @@ export interface PublicObjectInfo {
 
 export interface PublicObjectListing {
   objects: PublicObjectInfo[];
-  /** `true`, gdy pod prefiksem jest więcej obiektów niż `limit` (reszta w kolejnym przebiegu). */
-  truncated: boolean;
+  /**
+   * Kursor następnej strony (przekazać jako `cursor`) albo null, gdy to ostatnia strona.
+   * Kursor wskazuje miejsce po nazwie, nie pozycję, więc usuwanie obiektów z bieżącej strony
+   * nie przesuwa następnej.
+   */
+  nextCursor: string | null;
 }
 
 /** Prefiks listy: jeden folder najwyższego poziomu, np. `zdjecia-wizyt/` (bez traversal). */
@@ -333,10 +337,15 @@ async function listLocalFiles(dir: string): Promise<Array<{ rel: string; created
 }
 
 /**
- * Lista obiektów bieżącego sterownika pod prefiksem (najwyżej `limit`). Służy wyłącznie
- * sprzątaniu: adres w wyniku ma tę samą postać co z `upload`, więc `deleteFile` go przyjmie.
+ * Jedna strona obiektów bieżącego sterownika pod prefiksem (najwyżej `limit`), od `cursor`
+ * z poprzedniej strony. Służy wyłącznie sprzątaniu: adres w wyniku ma tę samą postać co
+ * z `upload`, więc `deleteFile` go przyjmie.
  */
-export async function listPublicObjects(prefix: string, limit: number): Promise<PublicObjectListing> {
+export async function listPublicObjects(
+  prefix: string,
+  limit: number,
+  cursor: string | null = null
+): Promise<PublicObjectListing> {
   if (!LIST_PREFIX_RE.test(prefix)) throw new Error("Invalid storage list prefix");
   const driver = resolveStorageDriver();
 
@@ -346,6 +355,7 @@ export async function listPublicObjects(prefix: string, limit: number): Promise<
       prefix,
       maxResults: limit,
       autoPaginate: false,
+      ...(cursor ? { pageToken: cursor } : {}),
     });
     return {
       objects: files.map((file) => ({
@@ -353,26 +363,30 @@ export async function listPublicObjects(prefix: string, limit: number): Promise<
         url: `${publicBase}/${encodeObjectPath(file.name)}`,
         createdAt: new Date(String(file.metadata.timeCreated ?? 0)),
       })),
-      truncated: Boolean(nextQuery),
+      nextCursor: nextQuery?.pageToken ?? null,
     };
   }
 
   if (driver === "vercel-blob") {
-    const page = await list({ prefix, limit });
+    const page = await list({ prefix, limit, ...(cursor ? { cursor } : {}) });
     return {
       objects: page.blobs.map((blob) => ({ name: blob.pathname, url: blob.url, createdAt: new Date(blob.uploadedAt) })),
-      truncated: page.hasMore,
+      nextCursor: page.hasMore && page.cursor ? page.cursor : null,
     };
   }
 
-  const files = await listLocalFiles(join(process.cwd(), "public", "uploads", prefix));
+  // Dysk lokalny: kursor to ostatnia nazwa poprzedniej strony (porządek nazw, jak w GCS).
+  const files = (await listLocalFiles(join(process.cwd(), "public", "uploads", prefix)))
+    .filter(({ rel }) => cursor === null || rel > cursor)
+    .sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+  const page = files.slice(0, limit);
   return {
-    objects: files.slice(0, limit).map(({ rel, createdAt }) => ({
+    objects: page.map(({ rel, createdAt }) => ({
       name: `${prefix}${rel}`,
       url: `/uploads/${prefix}${rel}`,
       createdAt,
     })),
-    truncated: files.length > limit,
+    nextCursor: files.length > limit ? page[page.length - 1]!.rel : null,
   };
 }
 

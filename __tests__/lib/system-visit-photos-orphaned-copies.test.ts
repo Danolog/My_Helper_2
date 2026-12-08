@@ -6,7 +6,8 @@
  *   nazwy nie wskazuje żaden wpis galerii (porównanie po nazwie, niezależnie od hosta);
  * - obiekty o innej nazwie, młodsze niż godzina albo wskazane przez wpis zostają;
  * - zapytanie o wpisy tylko dla salonów z nazw kandydatów; bez kandydatów — bez zapytania;
- * - `complete: false`, gdy lista ucięta limitem; log tylko z licznikiem i stałym kodem;
+ * - cały folder stronami (kursor) w jednym przebiegu; po budżecie stron/czasu `complete: false`
+ *   i log `public_copy_sweep_incomplete`; logi tylko z licznikami i stałymi kodami;
  * - błąd usuwania obiektu → błąd przebiegu (cron zwraca 500).
  */
 import { drizzle } from "drizzle-orm/pg-proxy";
@@ -67,13 +68,13 @@ describe("cleanupOrphanedVisitPhotoCopies", () => {
         object(name(SALON_B, F3)),
         object(name(SALON_B, F1), FRESH),
       ],
-      truncated: false,
+      nextCursor: null,
     });
     state.galleryRows = [[null, `https://inny-host.example/${name(SALON_A, F2)}`]];
 
     await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 2, complete: true });
 
-    expect(storage.listPublicObjects).toHaveBeenCalledWith("zdjecia-wizyt/", 1000);
+    expect(storage.listPublicObjects).toHaveBeenCalledWith("zdjecia-wizyt/", 1000, null);
     expect(storage.deleteFile.mock.calls.map(([url]) => url)).toEqual([
       `${BASE}/${name(SALON_A, F1)}`,
       `${BASE}/${name(SALON_B, F3)}`,
@@ -93,28 +94,58 @@ describe("cleanupOrphanedVisitPhotoCopies", () => {
     ["nazwa nie-uuid", `zdjecia-wizyt/${SALON_A}/logo.jpg`],
     ["traversal", `zdjecia-wizyt/${SALON_A}/../${F1}`],
   ])("obiekt o innej nazwie (%s) zostaje, bez zapytania do bazy", async (_label, n) => {
-    storage.listPublicObjects.mockResolvedValue({ objects: [object(n)], truncated: false });
+    storage.listPublicObjects.mockResolvedValue({ objects: [object(n)], nextCursor: null });
     await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 0, complete: true });
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(state.captured).toHaveLength(0);
   });
 
   it("pusta lista → nic, bez zapytania i bez logu", async () => {
-    storage.listPublicObjects.mockResolvedValue({ objects: [], truncated: false });
+    storage.listPublicObjects.mockResolvedValue({ objects: [], nextCursor: null });
     await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 0, complete: true });
     expect(state.captured).toHaveLength(0);
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it("lista ucięta limitem → complete: false", async () => {
-    storage.listPublicObjects.mockResolvedValue({ objects: [object(name(SALON_A, F1))], truncated: true });
-    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 1, complete: false });
+  it("więcej obiektów niż strona: wszystkie strony w jednym przebiegu, kopia z dalszej strony usunięta", async () => {
+    storage.listPublicObjects
+      .mockResolvedValueOnce({ objects: [object(name(SALON_A, F1))], nextCursor: "p2" })
+      .mockResolvedValueOnce({ objects: [object(name(SALON_A, F2))], nextCursor: "p3" })
+      .mockResolvedValueOnce({ objects: [object(name(SALON_B, F3))], nextCursor: null });
+    state.galleryRows = [[null, `${BASE}/${name(SALON_A, F2)}`]];
+    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 2, complete: true });
+    expect(storage.listPublicObjects.mock.calls.map((c) => c[2])).toEqual([null, "p2", "p3"]);
+    expect(storage.deleteFile.mock.calls.map(([url]) => url)).toEqual([`${BASE}/${name(SALON_A, F1)}`, `${BASE}/${name(SALON_B, F3)}`]);
+    expect(logger.warn).not.toHaveBeenCalledWith("[VisitPhotos] orphaned copy sweep incomplete", expect.anything());
+  });
+
+  it("budżet stron (100) wyczerpany → complete: false i log ze stałym kodem", async () => {
+    let n = 0;
+    storage.listPublicObjects.mockImplementation(async () => ({ objects: [], nextCursor: `p${++n}` }));
+    await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 0, complete: false });
+    expect(storage.listPublicObjects).toHaveBeenCalledTimes(100);
+    expect(logger.warn).toHaveBeenCalledWith("[VisitPhotos] orphaned copy sweep incomplete", {
+      code: "public_copy_sweep_incomplete",
+      pages: 100,
+      deleted: 0,
+    });
+  });
+
+  it("budżet czasu wyczerpany po pierwszej stronie → stop, complete: false; usunięte z tej strony zostają policzone", async () => {
+    storage.listPublicObjects.mockResolvedValue({ objects: [object(name(SALON_A, F1))], nextCursor: "p2" });
+    await expect(cleanupOrphanedVisitPhotoCopies(NOW, 0)).resolves.toEqual({ deleted: 1, complete: false });
+    expect(storage.listPublicObjects).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith("[VisitPhotos] orphaned copy sweep incomplete", {
+      code: "public_copy_sweep_incomplete",
+      pages: 1,
+      deleted: 1,
+    });
   });
 
   it("wszystkie kopie wskazane przez wpisy (także beforePhotoUrl) → nic nie znika", async () => {
     storage.listPublicObjects.mockResolvedValue({
       objects: [object(name(SALON_A, F1)), object(name(SALON_A, F2))],
-      truncated: false,
+      nextCursor: null,
     });
     state.galleryRows = [
       [`${BASE}/${name(SALON_A, F1)}`, null],
@@ -127,13 +158,13 @@ describe("cleanupOrphanedVisitPhotoCopies", () => {
   it("granica wieku: obiekt dokładnie godzinę stary zostaje", async () => {
     storage.listPublicObjects.mockResolvedValue({
       objects: [object(name(SALON_A, F1), new Date(NOW.getTime() - 60 * 60_000))],
-      truncated: false,
+      nextCursor: null,
     });
     await expect(cleanupOrphanedVisitPhotoCopies(NOW)).resolves.toEqual({ deleted: 0, complete: true });
   });
 
   it("błąd usuwania obiektu → błąd przebiegu", async () => {
-    storage.listPublicObjects.mockResolvedValue({ objects: [object(name(SALON_A, F1))], truncated: false });
+    storage.listPublicObjects.mockResolvedValue({ objects: [object(name(SALON_A, F1))], nextCursor: null });
     storage.deleteFile.mockRejectedValue(new Error("gcs down"));
     await expect(cleanupOrphanedVisitPhotoCopies(NOW)).rejects.toThrow("gcs down");
   });

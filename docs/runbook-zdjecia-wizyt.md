@@ -199,13 +199,14 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
     nie jest zrobiony. Po sprzątnięciu wpis do dziennika operacji: kto, kiedy,
     salon, liczba usuniętych obiektów, bez adresów.
   - Sprzątanie automatyczne (A5): codzienny cron `cleanup-expired-auth`
-    (`cleanupOrphanedVisitPhotoCopies`) listuje do 1000 obiektów
+    (`cleanupOrphanedVisitPhotoCopies`) listuje stronami po 1000 obiektów
     `zdjecia-wizyt/` w bieżącym zasobniku publicznym i usuwa te starsze niż 1 h,
     których nazwy nie ma w żadnym adresie wpisu galerii salonu z nazwy obiektu.
     Log `[VisitPhotos] orphaned public copies removed` z kodem
-    `public_copy_orphaned` i samą liczbą. Pole
-    `orphanedVisitPhotoCopiesComplete: false` w odpowiedzi crona = lista ucięta
-    limitem, reszta w kolejnym przebiegu. Ręczna procedura wyżej zostaje dla
+    `public_copy_orphaned` i samą liczbą. Przebieg przechodzi cały folder
+    stronami (kursor) do 100 stron albo 60 s; po budżecie log
+    `public_copy_sweep_incomplete` (alert razem z A5-1) i pole
+    `orphanedVisitPhotoCopiesComplete: false` w odpowiedzi crona. Ręczna procedura wyżej zostaje dla
     dawnych zasobników (np. Blob po przenosinach), których cron nie widzi.
   - Panel `/api/gallery` a `/api/visit-photos` (U6, decyzja A3): reguły
     widoczności zostają różne świadomie. Wpis galerii ze zdjęciem wizyty
