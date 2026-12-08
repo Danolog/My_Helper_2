@@ -8,6 +8,8 @@
  * - uprawnienia roli aplikacji: tylko SELECT i INSERT; UPDATE/DELETE/TRUNCATE pod
  *   `SET LOCAL ROLE myhelper_app` → 42501 z braku uprawnienia, wpis bez zmian;
  * - CHECK-i (23514) także dla roli migracji;
+ * - źródło `checkout` (zgoda przy zakupie planu, migracja 0043) przechodzi obok starych źródeł,
+ *   nieznane źródło dalej odrzucone przez ten sam constraint;
  * - wpisy przeżywają usunięcie salonu (bez FK — dowód akceptacji zostaje).
  *
  * Atrapami są sesja (auth-middleware), logger, lista PLANS_ON_SALE (slug planu testowego),
@@ -322,6 +324,35 @@ suite("legal_acceptances — prawdziwy Postgres (migracja 0015)", () => {
       expect(err?.code).toBe("23514");
       expect(err?.constraint_name).toBe(constraint);
     });
+  });
+
+  it.each(["registration", "create_salon", "email_pilot", "settings", "checkout"])(
+    "source %s: INSERT roli aplikacji do własnego salonu przechodzi (checkout z 0043, reszta bez zmian)",
+    async (source) => {
+      const salon = randomUUID();
+      await inRolledBackTx(async (c) => {
+        expect(await failureAsApp(c, salon, INSERT_ROW, [salon, `${PREFIX}-src`, "terms", TERMS_V, source])).toBeNull();
+      });
+    }
+  );
+
+  it.each(["Checkout", "checkout ", "stripe", ""])("source %j spoza listy → 23514 legal_acceptances_source_valid", async (source) => {
+    await inRolledBackTx(async (c) => {
+      const err = await failure(c, INSERT_ROW, [randomUUID(), `${PREFIX}-chk`, "terms", TERMS_V, source]);
+      expect(err?.code).toBe("23514");
+      expect(err?.constraint_name).toBe("legal_acceptances_source_valid");
+    });
+  });
+
+  it("0043: jeden constraint źródła pod starą nazwą, z checkout i starymi źródłami", async () => {
+    const rows = (await h!.observer.unsafe(
+      `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conrelid = 'public.legal_acceptances'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%source%'`
+    )) as Array<{ conname: string; def: string }>;
+    expect(rows.map((r) => r.conname)).toEqual(["legal_acceptances_source_valid"]);
+    for (const s of ["registration", "create_salon", "email_pilot", "settings", "checkout"]) {
+      expect(rows[0]!.def).toContain(`'${s}'`);
+    }
   });
 
   it("CHECK: puste konto → 23514", async () => {
