@@ -161,6 +161,10 @@ const SNAPSHOT: Record<string, string[]> = {
   // Link potwierdzenia zgody: to samo — tylko odczyt, wejście = token z treści POST albo adresu
   // (kształt sprawdzony przed odczytem); salon wyłącznie z wyniku, zapis przez forSalon.
   "consents.ts:resolveConsentConfirmToken": ["src/lib/consents/registry.ts"],
+  // Link zdjęcia wizyty (A4b): tylko odczyt; wejście = token z treści POST (kształt sprawdzony
+  // przed skrótem), bez userId/salonId; zwraca rodzaj linku, salon i zdjęcie. Stan, decyzja
+  // i wycofanie przez forSalon z wyniku.
+  "consents.ts:resolvePhotoLinkToken": ["src/lib/visit-photos/public-link.ts"],
   "session.ts:getActiveTemporaryAccess": [
     "src/app/api/temporary-access/check/route.ts",
     "src/lib/temporary-access.ts",

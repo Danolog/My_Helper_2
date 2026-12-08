@@ -1,0 +1,129 @@
+// @vitest-environment node
+/**
+ * POST /api/visit-photos/[id]/consent-link — „Poproś o zgodę e-mailem” (autopilot A4b).
+ * Salon z sesji, adres z karty (nigdy z żądania), tryb tylko do odczytu → 403, pracownik tylko
+ * swoje zdjęcie, token nie wraca w odpowiedzi. Wysyłkę i ślad z kanałem sprawdza
+ * __tests__/lib/visit-photos-link-email.test.ts.
+ */
+import { NextResponse } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  enabled: vi.fn(() => true),
+  staff: vi.fn(),
+  writable: vi.fn(),
+  find: vi.fn(),
+  send: vi.fn(),
+  limit: vi.fn(async (_key: string) => ({ success: true, remaining: 9, reset: 60_000 })),
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("@/lib/features", () => ({ isVisitPhotosEnabled: m.enabled }));
+vi.mock("@/lib/salon-context", () => ({ requireSalonStaff: m.staff }));
+vi.mock("@/lib/salon-write-access", () => ({ requireWritableSalon: m.writable }));
+vi.mock("@/lib/visit-photos/repository", () => ({ findVisitPhoto: m.find }));
+vi.mock("@/lib/visit-photos/link-email", () => ({ sendPhotoConsentRequestEmail: m.send }));
+vi.mock("@/lib/rate-limit", () => ({ createRateLimit: () => ({ checkAsync: m.limit }) }));
+vi.mock("@/lib/logger", () => ({ logger: m.logger }));
+
+import { POST } from "@/app/api/visit-photos/[id]/consent-link/route";
+import { PhotoConsentError } from "@/lib/visit-photos/consents";
+
+const SALON = "11111111-1111-4111-8111-111111111111";
+const PHOTO = "22222222-2222-4222-8222-222222222222";
+const EMPLOYEE = "33333333-3333-4333-8333-333333333333";
+
+const owner = { ctx: { salonId: SALON, userId: "u-owner", role: "owner", employeeId: null } };
+const employee = { ctx: { salonId: SALON, userId: "u-emp", role: "employee", employeeId: EMPLOYEE } };
+
+async function call(id = PHOTO) {
+  const res = await POST(new Request(`http://localhost/api/visit-photos/${id}/consent-link`, { method: "POST" }), {
+    params: Promise.resolve({ id }),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.enabled.mockReturnValue(true);
+  m.staff.mockResolvedValue(owner);
+  m.writable.mockResolvedValue(null);
+  m.find.mockResolvedValue({ id: PHOTO, status: "czeka_na_zgode", employeeId: EMPLOYEE });
+  m.send.mockResolvedValue({ sent: true });
+  m.limit.mockResolvedValue({ success: true, remaining: 9, reset: 60_000 });
+});
+
+describe("POST /api/visit-photos/[id]/consent-link", () => {
+  it("200: wysyłka na kartę, bez tokenu w odpowiedzi; salon i konto z sesji", async () => {
+    const res = await call();
+    expect(res).toEqual({ status: 200, body: { success: true, data: { channel: "email" } } });
+    expect(m.send).toHaveBeenCalledWith(SALON, PHOTO, "u-owner");
+  });
+
+  it("404 przy wyłączonej fladze, przed sesją", async () => {
+    m.enabled.mockReturnValue(false);
+    expect((await call()).status).toBe(404);
+    expect(m.staff).not.toHaveBeenCalled();
+  });
+
+  it("400 zły format id", async () => {
+    expect((await call("nie-uuid")).status).toBe(400);
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it("401 bez sesji", async () => {
+    m.staff.mockResolvedValue({ error: NextResponse.json({ success: false }, { status: 401 }) });
+    expect((await call()).status).toBe(401);
+  });
+
+  it("403 tryb tylko do odczytu, bez wysyłki", async () => {
+    m.writable.mockResolvedValue(NextResponse.json({ success: false, code: "SALON_READ_ONLY" }, { status: 403 }));
+    expect((await call()).status).toBe(403);
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it("403 pracownik i cudze zdjęcie; 200 dla własnego", async () => {
+    m.staff.mockResolvedValue(employee);
+    m.find.mockResolvedValueOnce({ id: PHOTO, status: "czeka_na_zgode", employeeId: "inny" });
+    expect((await call()).status).toBe(403);
+    expect((await call()).status).toBe(200);
+  });
+
+  it("404 zdjęcie spoza salonu albo wygasłe", async () => {
+    m.find.mockResolvedValueOnce(null);
+    expect((await call()).status).toBe(404);
+    m.find.mockResolvedValueOnce({ id: PHOTO, status: "wygasly", employeeId: null });
+    expect((await call()).status).toBe(404);
+  });
+
+  it.each([
+    ["NO_CLIENT", new PhotoConsentError("NO_CLIENT")],
+    ["ALREADY_DECIDED", new PhotoConsentError("ALREADY_DECIDED")],
+  ])("409 %s", async (code, error) => {
+    m.send.mockRejectedValue(error);
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe(code);
+  });
+
+  it("409 NO_EMAIL, 502 wysyłka nie wyszła, 500 brak adresu aplikacji", async () => {
+    m.send.mockResolvedValueOnce({ sent: false, reason: "no_email" });
+    expect((await call()).body.code).toBe("NO_EMAIL");
+    m.send.mockResolvedValueOnce({ sent: false, reason: "send_failed" });
+    expect((await call()).status).toBe(502);
+    m.send.mockResolvedValueOnce({ sent: false, reason: "no_url" });
+    expect((await call()).status).toBe(500);
+  });
+
+  it("429 ponad limit na salon", async () => {
+    m.limit.mockResolvedValue({ success: false, remaining: 0, reset: 120_000 });
+    expect((await call()).status).toBe(429);
+    expect(m.limit).toHaveBeenCalledWith(SALON);
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it("500 nieoczekiwany błąd", async () => {
+    m.send.mockRejectedValue(new Error("db down"));
+    expect((await call()).status).toBe(500);
+  });
+});

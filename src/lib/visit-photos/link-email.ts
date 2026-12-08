@@ -1,0 +1,140 @@
+/**
+ * Wiadomości z linkiem zdjęcia wizyty do klientki (autopilot A4b).
+ *
+ * Kanał: e-mail na adres z karty klientki (najprostszy istniejący kanał: `sendEmail` z salonem,
+ * blokadą salonu demo i zapisem w `notifications` samego tematu). Adres bierzemy wyłącznie
+ * z karty wskazanej przez wiersz zdjęcia, nigdy z żądania (warunek listy kontrolnej A4).
+ *
+ * - `sendPhotoConsentRequestEmail`: prośba o decyzję. Najpierw sprawdza adres na karcie
+ *   (brak → nic nie wydaje, poprzedni link zostaje ważny), potem wydaje link
+ *   (`issuePhotoConsentLink`) i wysyła. Ślad `visit_photo.consent_link_issued` z kanałem
+ *   (W4, `reason: "channel:email"`, bez adresu) dopiero po udanej wysyłce.
+ * - `sendPhotoWithdrawalLinkEmail`: trwały link wycofania po decyzji (W1), wysyłka bez gwarancji
+ *   (link widzi też klientka na stronie po decyzji).
+ *
+ * Surowy token istnieje tylko w treści wiadomości; log i ślad: id salonu i zdjęcia.
+ */
+import { eq, and } from "drizzle-orm";
+import { normalizeConsentContact } from "@/lib/consents/contact";
+import { photoConsentUrl } from "@/lib/consents/links";
+import { photoConsentText } from "@/lib/consents/texts";
+import { renderEmailButton, renderEmailLayout, sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/escape-html";
+import { logger } from "@/lib/logger";
+import { toErrorIdentity } from "@/lib/safe-error";
+import { clients, salons, visitPhotos } from "@/lib/schema";
+import { forSalon } from "@/lib/server/repository";
+import { issuePhotoConsentLink, PhotoConsentError } from "./consents";
+import { auditVisitPhoto } from "./repository";
+
+export type PhotoLinkEmailResult =
+  | { sent: true }
+  /**
+   * - `no_email`: karta nie ma poprawnego adresu e-mail (nic nie wydano);
+   * - `no_url`: adres aplikacji nie nadaje się do linku (konfiguracja);
+   * - `send_failed`: dostawca odrzucił wysyłkę albo salon demo (link wydany, ale nie poszedł).
+   */
+  | { sent: false; reason: "no_email" | "no_url" | "send_failed" };
+
+/** Adres e-mail z karty zdjęcia i nazwa salonu (pusta nazwa → błąd treści zgody, T6). */
+async function recipientOfPhoto(
+  salonId: string,
+  photoId: string
+): Promise<{ clientId: string; email: string | null; salonName: string }> {
+  return forSalon(salonId).raw(async (tx) => {
+    const [row] = await tx
+      .select({ clientId: visitPhotos.clientId, email: clients.email, salonName: salons.name })
+      .from(visitPhotos)
+      .innerJoin(salons, eq(salons.id, visitPhotos.salonId))
+      .leftJoin(clients, and(eq(clients.id, visitPhotos.clientId), eq(clients.salonId, salonId)))
+      .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photoId)))
+      .limit(1);
+    if (!row) throw new PhotoConsentError("NOT_FOUND");
+    if (!row.clientId) throw new PhotoConsentError("NO_CLIENT");
+    photoConsentText("zdjecie_karta", row.salonName);
+    return {
+      clientId: row.clientId,
+      email: normalizeConsentContact("email", row.email),
+      salonName: row.salonName.trim(),
+    };
+  });
+}
+
+/** Prośba o decyzję o zdjęciu e-mailem na adres z karty. Błędy biznesowe: `PhotoConsentError`. */
+export async function sendPhotoConsentRequestEmail(
+  salonId: string,
+  photoId: string,
+  actorUserId: string
+): Promise<PhotoLinkEmailResult> {
+  const recipient = await recipientOfPhoto(salonId, photoId);
+  if (!recipient.email) return { sent: false, reason: "no_email" };
+
+  const { token } = await issuePhotoConsentLink(salonId, photoId, actorUserId);
+  const url = photoConsentUrl(token);
+  if (!url) return { sent: false, reason: "no_url" };
+
+  const name = escapeHtml(recipient.salonName);
+  const result = await sendEmail({
+    to: recipient.email,
+    salonId,
+    clientId: recipient.clientId,
+    subject: `${recipient.salonName}: prośba o zgodę na zdjęcie z wizyty`,
+    html: renderEmailLayout(
+      "Zdjęcie z Twojej wizyty",
+      `<p>${name} zrobił zdjęcie efektu Twojej wizyty i pyta, co może z nim zrobić. Na stronie zobaczysz to zdjęcie i zdecydujesz osobno o każdym miejscu. Nie musisz się zgadzać.</p>` +
+        renderEmailButton(url, "Zobacz zdjęcie i zdecyduj") +
+        "<p>Link działa 14 dni. Bez Twojej zgody zdjęcie widzi tylko personel salonu, a po 30 dniach zostanie usunięte automatycznie.</p>"
+    ),
+  });
+  if (!result.success) {
+    logger.warn("[VisitPhotos] consent link e-mail not sent", { salonId, photoId, reason: result.error ?? "unknown" });
+    return { sent: false, reason: "send_failed" };
+  }
+  auditVisitPhoto("visit_photo.consent_link_issued", { salonId, photoId, actorUserId, reason: "channel:email" });
+  return { sent: true };
+}
+
+/**
+ * Trwały link wycofania e-mailem na adres z karty (po decyzji z jakąkolwiek zgodą). Nigdy nie
+ * rzuca: brak adresu albo błąd wysyłki zostaje w logu (bez adresu i tokenu).
+ */
+export async function sendPhotoWithdrawalLinkEmail(input: {
+  salonId: string;
+  clientId: string;
+  salonName: string;
+  withdrawalToken: string;
+}): Promise<boolean> {
+  const { salonId, clientId, salonName, withdrawalToken } = input;
+  try {
+    const url = photoConsentUrl(withdrawalToken);
+    if (!url) return false;
+    const [card] = await forSalon(salonId).raw((tx) =>
+      tx
+        .select({ email: clients.email })
+        .from(clients)
+        .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+        .limit(1)
+    );
+    const email = normalizeConsentContact("email", card?.email);
+    if (!email) return false;
+    const result = await sendEmail({
+      to: email,
+      salonId,
+      clientId,
+      subject: `${salonName}: link do wycofania zgody na zdjęcie`,
+      html: renderEmailLayout(
+        "Twoja zgoda na zdjęcie",
+        `<p>Zapisaliśmy Twoją decyzję o zdjęciu z wizyty w ${escapeHtml(salonName)}. Zgodę możesz wycofać w każdej chwili tym linkiem. Wycofanie od razu usuwa zdjęcie z karty, z galerii i z serwisu MyHelper.</p>` +
+          renderEmailButton(url, "Otwórz stronę wycofania zgody") +
+          "<p>Zachowaj tę wiadomość. Link nie wygasa.</p>"
+      ),
+    });
+    if (!result.success) {
+      logger.warn("[VisitPhotos] withdrawal link e-mail not sent", { salonId, reason: result.error ?? "unknown" });
+    }
+    return result.success;
+  } catch (error) {
+    logger.error("[VisitPhotos] withdrawal link e-mail failed", { salonId, ...toErrorIdentity(error) });
+    return false;
+  }
+}

@@ -826,7 +826,7 @@ export const visitPhotos = pgTable(
     captionSource: text("caption_source"),
     sharedAt: timestamp("shared_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    // Jednorazowy link do decyzji klienta o zdjęciu (`/zdjecie/<token>`): w bazie tylko skrót
+    // Jednorazowy link do decyzji klienta o zdjęciu (`/zdjecie#<token>`): w bazie tylko skrót
     // SHA-256 (base64url) surowego tokenu i termin ważności; decyzja zeruje oba.
     consentTokenHash: text("consent_token_hash"),
     consentTokenExpiresAt: timestamp("consent_token_expires_at", { withTimezone: true }),
