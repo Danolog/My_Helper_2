@@ -7,7 +7,7 @@ import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline
 import { Button } from "@/components/ui/button";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
-import { checkoutTermsConsent } from "@/lib/legal/checkout-consent";
+import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
 import { planOnSaleOr } from "@/lib/plan-catalog";
 import {
   READ_ONLY_BANNER_TEXT,
@@ -16,7 +16,7 @@ import {
 } from "@/lib/salon-read-only";
 import { netGrosze } from "@/lib/plan-price";
 import { formatDate, trialDayCounts } from "../_types";
-import type { SubscriptionData, PlanData, AllPlansMap } from "../_types";
+import type { SubscriptionData, PlanData, AllPlansMap, ChangePlanHandler } from "../_types";
 
 /** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
 export const PURCHASE_CLOSED_CONTACT_TEXT =
@@ -27,7 +27,7 @@ interface TrialNoticeProps {
   plan: PlanData;
   allPlans: AllPlansMap;
   changePlanLoading: boolean;
-  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
+  onChangePlan: ChangePlanHandler;
 }
 
 /** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
@@ -78,6 +78,11 @@ export function TrialNotice({
   const soldSlug = planOnSaleOr(plan.slug);
   const soldPrice = validPriceOrNull(allPlans[soldSlug]?.priceMonthly);
   const purchaseOpen = isPlanPurchaseOpen();
+  async function buyPlan(slug: string, version: string) {
+    const refusalCode = await onChangePlan(slug, version);
+    // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
+    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
+  }
   const readOnlyAfterTrial =
     "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
 
@@ -154,7 +159,7 @@ export function TrialNotice({
             <Button
               size="sm"
               onClick={() => {
-                if (TERMS_CONSENT && termsAccepted) void onChangePlan(soldSlug, TERMS_CONSENT.version);
+                if (TERMS_CONSENT && termsAccepted) void buyPlan(soldSlug, TERMS_CONSENT.version);
               }}
               disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted}
               className={

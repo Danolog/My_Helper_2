@@ -120,10 +120,15 @@ function renderCard(
   );
 }
 
+/**
+ * Okna zmiany planu: przejście na Pro tylko w okresie próbnym (opłacony Basic
+ * dostaje adres kontaktowy), obniżenie Pro → Basic tylko dla opłaconej subskrypcji.
+ */
 function renderActions(plan: PlanData, allPlans: AllPlansMap) {
+  const status = plan.slug === "pro" ? "active" : "trialing";
   render(
     <PlanActions
-      subscription={subscription({ status: "active", currentPeriodEnd: "2026-12-31T00:00:00.000Z" })}
+      subscription={subscription({ status, currentPeriodEnd: "2026-12-31T00:00:00.000Z" })}
       plan={plan}
       allPlans={allPlans}
       purchaseBlockedUntil={null}
@@ -212,6 +217,11 @@ describe("CurrentPlanCard — cena brutto z dopiskiem netto i jeden przypis", ()
     expect(visible).toContain(PRO_PRICE);
     expect(screen.getByTestId("plan-price-footnote")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
+    // Komunikat zaplanowanego obniżenia: cena z dopiskiem w nawiasie, bez drugiego nawiasu wokół.
+    const notice = screen.getByText(/Twój plan zostanie zmieniony na/);
+    expect(visibleText(notice)).toContain(`na Basic za ${BASIC_PRICE} dnia`);
+    expect(notice.textContent).not.toContain("))");
+    expect(notice.textContent).not.toContain("((");
   });
 });
 
@@ -252,7 +262,10 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
     // Bez pola zgody: wersja regulaminu to data (np. 2026-12-09), nie kwota.
     const withoutConsent = dialog.cloneNode(true) as HTMLElement;
-    withoutConsent.querySelector('[data-testid="checkout-terms-consent"]')?.remove();
+    const consentField = withoutConsent.querySelector('[data-testid="checkout-terms-consent"]');
+    // Pole zgody musi być w oknie: bez niego usunięcie niczego nie sprawdza.
+    expect(consentField).not.toBeNull();
+    consentField!.remove();
     expect(withoutConsent.textContent).not.toMatch(/-\d/);
   });
 

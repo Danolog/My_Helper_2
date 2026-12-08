@@ -41,6 +41,7 @@ import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { logger } from "@/lib/logger";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { resolveSalonAccess } from "@/lib/subscription-predicates";
 import { STRIPE_LOCKED_READ_OPTIONS } from "@/lib/subscription-locks";
 
 const {
@@ -1045,6 +1046,7 @@ describe("POST /api/subscriptions/checkout", () => {
         planId: PLAN_BASIC.id,
         planSlug: PLAN_BASIC.slug,
         userId: "user-1",
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
   });
@@ -1100,6 +1102,7 @@ describe("POST /api/subscriptions/checkout", () => {
         planId: plan.id,
         planSlug: plan.slug,
         userId: "user-1",
+        termsAcceptanceId: "terms-acceptance-1",
       });
       expect(Number.isInteger(params.expires_at)).toBe(true);
       expect(params.expires_at).toBe(EXPIRES_AT);
@@ -1245,7 +1248,7 @@ describe("POST /api/subscriptions/checkout", () => {
         selectQueue.push([PLAN_BASIC], []);
 
         await expectPriceRefusal("basic");
-        expect(logger.error).toHaveBeenCalledWith(PRICE_LOG, { planSlug: "basic", platform });
+        expect(logger.error).toHaveBeenCalledWith(PRICE_LOG, { planSlug: "basic", platform, termsAcceptanceId: "terms-acceptance-1" });
       },
     );
 
@@ -1371,6 +1374,7 @@ describe("POST /api/subscriptions/checkout", () => {
         stripeSubscriptionId: "sub_old",
         stripeStatus: "past_due",
         cancelAtPeriodEnd: true,
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
 
@@ -1431,7 +1435,7 @@ describe("POST /api/subscriptions/checkout", () => {
       await expectCheckoutCreated();
       expect(logger.warn).toHaveBeenCalledWith(
         "Subscription checkout: previous Stripe subscription not found in Stripe, treated as ended",
-        { subscriptionId: "sub-row-old", stripeSubscriptionId: "sub_old" },
+        { subscriptionId: "sub-row-old", stripeSubscriptionId: "sub_old", termsAcceptanceId: "terms-acceptance-1" },
       );
     });
 
@@ -1494,6 +1498,7 @@ describe("POST /api/subscriptions/checkout", () => {
         stripeSubscriptionId: "sub_old",
         stripeStatus: "past_due",
         cancelAtPeriodEnd: false,
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
 
@@ -1648,6 +1653,7 @@ describe("POST /api/subscriptions/checkout", () => {
         planId: PLAN_BASIC.id,
         planSlug: "basic",
         userId: "user-1",
+        termsAcceptanceId: "terms-acceptance-1",
       });
       expect(JSON.stringify(params)).not.toMatch(/1234563218|Testowa/);
     });
@@ -1754,6 +1760,7 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(logger.error).toHaveBeenCalledWith("Subscription checkout refused: Stripe price read failed", {
         error: "connection reset",
         planSlug: "basic",
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
 
@@ -2114,7 +2121,7 @@ describe("POST /api/subscriptions/checkout", () => {
       );
     });
 
-    it("Stripe nieskonfigurowany (503) po zapisie zgody: wpis zgody zostaje", async () => {
+    it("Stripe nieskonfigurowany (503) po zapisie zgody: wpis zgody zostaje, id wpisu w logu odmowy", async () => {
       mockGetStripe.mockImplementation(() => {
         consent.events.push("stripe");
         return null;
@@ -2124,6 +2131,70 @@ describe("POST /api/subscriptions/checkout", () => {
 
       expect(res.status).toBe(503);
       expect(consent.inserts).toHaveLength(1);
+      expect(logger.warn).toHaveBeenCalledWith("Subscription checkout refused: Stripe not configured", {
+        planSlug: "basic",
+        termsAcceptanceId: "terms-acceptance-1",
+      });
+    });
+
+    it("odmowy po zapisie zgody (cena nieustawiona na hostingu, zła cena, poprzednia subskrypcja otwarta): id wpisu zgody w każdym logu", async () => {
+      vi.stubEnv("K_SERVICE", "myhelper");
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe price not configured on hosting",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_test_basic");
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 4900));
+      selectQueue.push([PLAN_BASIC], []);
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe price does not match plan",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      mockPricesRetrieve.mockRejectedValue(new Error("connection reset"));
+      selectQueue.push([PLAN_BASIC], []);
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe price read failed",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      vi.stubEnv("K_SERVICE", "");
+      vi.stubEnv("STRIPE_PRICE_BASIC", "");
+      const oldRow = {
+        subscription: subscriptionRow({
+          status: "canceled",
+          stripeSubscriptionId: "sub_1Real",
+          currentPeriodEnd: new Date("2020-01-01T00:00:00.000Z"),
+          createdAt: new Date("2019-12-01T00:00:00.000Z"),
+        }),
+        plan: PLAN_BASIC,
+      };
+      selectQueue.push([PLAN_BASIC], []);
+      accessQueue.push([oldRow]);
+      mockSubscriptionsRetrieve.mockResolvedValue({ id: "sub_1Real", status: "active", cancel_at_period_end: true });
+      expect((await POST(checkoutRequest("basic"))).status).toBe(409);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: previous Stripe subscription still live, manual handling",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      mockSubscriptionsRetrieve.mockRejectedValue(new Error("connection reset"));
+      selectQueue.push([PLAN_BASIC], []);
+      accessQueue.push([oldRow]);
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe subscription read failed",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+      // Same identyfikatory: bez e-maila i konta z sesji.
+      const logged = JSON.stringify([vi.mocked(logger.error).mock.calls, vi.mocked(logger.warn).mock.calls]);
+      expect(logged).not.toContain("wlasciciel@example.com");
+      expect(logged).not.toContain("user-1");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
     });
 
     it("konto pracownika albo recepcji (nie właściciel): salon tylko z własności, 404 bez odczytów, zgody i Stripe", async () => {
@@ -2160,6 +2231,86 @@ describe("POST /api/subscriptions/checkout", () => {
       } finally {
         legalDocs.published = true;
       }
+    });
+  });
+  // Salon w trybie tylko do odczytu (okres próbny po terminie, zaległa płatność
+  // po okresie łaski) może kupić plan: trasa zakupu nie woła
+  // requireWritableSalon, więc tryb tylko do odczytu nie blokuje wyjścia z niego.
+  describe("(n) zakup z trybu tylko do odczytu", () => {
+    const NOW = new Date("2026-11-19T10:00:00.000Z");
+    const DAY = 86_400_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+      mockGetStripe.mockReturnValue(stripeClient());
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("okres próbny po terminie (expired, tylko do odczytu): 200, sesja Checkout i wpis zgody", async () => {
+      const trialEndsAt = new Date(NOW.getTime() - DAY);
+      const createdAt = new Date(NOW.getTime() - 15 * DAY);
+      // Warunek wstępny: ten sam stan dostępu liczą bramki zapisu panelu.
+      expect(
+        resolveSalonAccess(
+          [{ status: "trialing", planSlug: "basic", trialEndsAt, currentPeriodStart: null, currentPeriodEnd: null, createdAt }],
+          NOW,
+        ),
+      ).toMatchObject({ state: "expired", mode: "read_only" });
+      const trialRow = subscriptionRow({
+        status: "trialing",
+        stripeSubscriptionId: null,
+        stripeCustomerId: null,
+        trialEndsAt,
+        createdAt,
+      });
+      selectQueue.push([PLAN_BASIC], [trialRow]);
+      accessQueue.push([{ subscription: trialRow, plan: PLAN_BASIC }]);
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({ success: true, url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(consent.inserts).toHaveLength(1);
+      expectNoWrites();
+    });
+
+    it("zaległa płatność po okresie łaski (past_due, tylko do odczytu), subskrypcja w Stripe canceled: 200", async () => {
+      const currentPeriodEnd = new Date(NOW.getTime() - 8 * DAY);
+      const createdAt = new Date("2026-09-01T10:00:00.000Z");
+      expect(
+        resolveSalonAccess(
+          [{ status: "past_due", planSlug: "basic", trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd, createdAt }],
+          NOW,
+        ),
+      ).toMatchObject({ state: "past_due", mode: "read_only" });
+      // Bieżących wierszy (trialing/active) brak.
+      selectQueue.push([PLAN_BASIC], []);
+      accessQueue.push([
+        {
+          subscription: subscriptionRow({
+            status: "past_due",
+            stripeSubscriptionId: "sub_1Real",
+            stripeCustomerId: "cus_1Real",
+            currentPeriodEnd,
+            createdAt,
+          }),
+          plan: PLAN_BASIC,
+        },
+      ]);
+      mockSubscriptionsRetrieve.mockResolvedValue({ id: "sub_1Real", status: "canceled", cancel_at_period_end: false });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSubscriptionsRetrieve).toHaveBeenCalledTimes(1);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expectNoWrites();
     });
   });
 });

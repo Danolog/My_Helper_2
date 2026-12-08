@@ -144,6 +144,8 @@ describe("GET /api/subscriptions/payments/[id]/receipt — odpowiedź", () => {
     expect(html).toContain("149.00 PLN");
     expect(html).toContain("pi_123");
     expect(html).toContain("Zaplacono");
+    // Potwierdzenie płatności to nie faktura: faktura VAT idzie osobno e-mailem.
+    expect(html).toContain("Ten dokument nie jest fakturą VAT. Fakturę wyślemy e-mailem.");
   });
 
   it("200: bez danych planu i salonu (left join null) -> wartości zastępcze", async () => {
@@ -156,6 +158,7 @@ describe("GET /api/subscriptions/payments/[id]/receipt — odpowiedź", () => {
     expect(html).toContain("Subskrypcja MyHelper");
     expect(html).toContain("<strong>Salon</strong>");
     expect(html).not.toContain("ID transakcji");
+    expect(html).toContain("Ten dokument nie jest fakturą VAT. Fakturę wyślemy e-mailem.");
   });
 });
 

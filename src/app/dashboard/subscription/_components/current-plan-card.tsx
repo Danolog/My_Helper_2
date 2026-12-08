@@ -53,6 +53,7 @@ import type {
   PlanData,
   ScheduledPlanData,
   AllPlansMap,
+  ChangePlanHandler,
 } from "../_types";
 
 interface CurrentPlanCardProps {
@@ -72,7 +73,7 @@ interface CurrentPlanCardProps {
   downgradeLoading: boolean;
   cancelLoading: boolean;
   cancelDowngradeLoading: boolean;
-  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
+  onChangePlan: ChangePlanHandler;
   onDowngrade: (slug: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onCancelDowngrade: () => Promise<void>;
@@ -286,8 +287,9 @@ function PendingDowngradeNotice({
         </p>
         <p className="text-sm text-amber-600 dark:text-amber-300">
           Twój plan zostanie zmieniony na{" "}
-          <span className="font-semibold">{scheduledPlan.name}</span>{" "}
-          (<PlanPriceHeadline price={scheduledPlan.priceMonthly} />)
+          <span className="font-semibold">{scheduledPlan.name}</span> za{" "}
+          {/* Bez nawiasu wokół ceny: cena kończy się już dopiskiem w nawiasie (netto + VAT). */}
+          <PlanPriceHeadline price={scheduledPlan.priceMonthly} />
           {subscription.scheduledChangeAt
             ? ` dnia ${formatDate(subscription.scheduledChangeAt)}`
             : " po zakończeniu bieżącego okresu rozliczeniowego"}

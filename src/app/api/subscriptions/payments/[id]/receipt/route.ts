@@ -15,6 +15,12 @@ import {
 } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 
+/**
+ * Potwierdzenie płatności to nie faktura: fakturę VAT wystawiamy ręcznie
+ * i wysyłamy e-mailem. Stały tekst, bez danych salonu.
+ */
+const RECEIPT_NOT_INVOICE_TEXT = "Ten dokument nie jest fakturą VAT. Fakturę wyślemy e-mailem.";
+
 /** Nonce z src/proxy.ts: UUID bez myślników (32 znaki hex). */
 const NONCE_PATTERN = /^[0-9a-f]{32}$/;
 
@@ -271,6 +277,7 @@ export async function GET(
   <div class="footer">
     <p>Dokument wygenerowany automatycznie przez system MyHelper.</p>
     <p>Ten dokument stanowi potwierdzenie platnosci za subskrypcje.</p>
+    <p><strong>${RECEIPT_NOT_INVOICE_TEXT}</strong></p>
   </div>
 
   <button type="button" id="print-btn" class="print-btn no-print">Drukuj / Zapisz jako PDF</button>

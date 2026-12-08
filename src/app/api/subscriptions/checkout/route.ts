@@ -161,8 +161,10 @@ function stripeUnavailableResponse() {
  *   session) is written by `recordLegalAcceptances` in its own short forSalon
  *   transaction, together with the DPA read, committed BEFORE any Stripe call: the
  *   row stays when Stripe fails afterwards. A failed write → 500
- *   TERMS_ACCEPTANCE_NOT_RECORDED and no Stripe call. The row id is logged next to
- *   the Stripe session id (no personal data).
+ *   TERMS_ACCEPTANCE_NOT_RECORDED and no Stripe call. The row id
+ *   (`termsAcceptanceId`) is logged with every later refusal and next to the Stripe
+ *   session id, and goes into the Checkout Session `metadata` (an id only, no
+ *   personal data).
  *
  * Only the salon owner reaches the consent write: the salon comes from
  * `getUserSalonId()` (salon whose `ownerId` is the session user), so an employee or
@@ -445,6 +447,7 @@ export async function POST(request: Request) {
     if (!stripe) {
       logger.warn("Subscription checkout refused: Stripe not configured", {
         planSlug: plan.slug,
+        termsAcceptanceId,
       });
       return stripeUnavailableResponse();
     }
@@ -459,6 +462,7 @@ export async function POST(request: Request) {
       logger.error("Subscription checkout refused: Stripe price not configured on hosting", {
         planSlug: plan.slug,
         platform,
+        termsAcceptanceId,
       });
       return priceUnavailableResponse("STRIPE_PRICE_NOT_CONFIGURED");
     }
@@ -485,6 +489,7 @@ export async function POST(request: Request) {
           logger.error("Subscription checkout refused: Stripe price read failed", {
             error: priceError instanceof Error ? priceError.message : priceError,
             planSlug: plan.slug,
+            termsAcceptanceId,
           });
           return stripeUnavailableResponse();
         }
@@ -500,6 +505,7 @@ export async function POST(request: Request) {
           active: price?.active ?? null,
           unitAmount: price?.unit_amount ?? null,
           expectedUnitAmount,
+          termsAcceptanceId,
         });
         return priceUnavailableResponse("STRIPE_PRICE_MISMATCH");
       }
@@ -552,6 +558,7 @@ export async function POST(request: Request) {
                 logger.warn("Subscription checkout: previous Stripe subscription not found in Stripe, treated as ended", {
                   subscriptionId,
                   stripeSubscriptionId,
+                  termsAcceptanceId,
                 });
                 return { subscriptionId, stripeSubscriptionId, ended: true, stripeStatus: "", cancelAtPeriodEnd: false };
               }
@@ -564,6 +571,7 @@ export async function POST(request: Request) {
         logger.error("Subscription checkout refused: Stripe subscription read failed", {
           error: stripeError instanceof Error ? stripeError.message : stripeError,
           planSlug: plan.slug,
+          termsAcceptanceId,
         });
         return stripeUnavailableResponse();
       }
@@ -574,6 +582,7 @@ export async function POST(request: Request) {
             stripeSubscriptionId: live.stripeSubscriptionId,
             stripeStatus: live.stripeStatus,
             cancelAtPeriodEnd: live.cancelAtPeriodEnd,
+            termsAcceptanceId,
           });
         }
         return NextResponse.json(
@@ -633,11 +642,14 @@ export async function POST(request: Request) {
         cancel_url: `${origin}/pricing`,
         customer_email: user.email,
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
+        // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję
+        // płatności z zaakceptowaną wersją regulaminu.
         metadata: {
           salonId: salonId,
           planId: plan.id,
           planSlug: plan.slug,
           userId: user.id,
+          termsAcceptanceId,
         },
       });
 
