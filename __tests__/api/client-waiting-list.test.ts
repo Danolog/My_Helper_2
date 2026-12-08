@@ -108,6 +108,14 @@ vi.mock("@/lib/waiting-list", () => ({
   declineEarlierSlot: vi.fn(),
 }));
 
+// Tryb tylko do odczytu (koniec okresu próbnego): bramka ma własne testy
+// (salon-write-access); tu tylko to, że trasy ją wołają z odbiorcą "public"
+// i zatrzymują zapis. Domyślnie: salon zapisywalny.
+const mockRequireWritableSalon = vi.fn();
+vi.mock("@/lib/salon-write-access", () => ({
+  requireWritableSalon: (...args: unknown[]) => mockRequireWritableSalon(...args),
+}));
+
 // Sprawdzenie blokady ma własne testy (online-booking-block, pg); tu tylko
 // to, że trasa je woła i zwraca jego odpowiedź. Domyślnie: bez blokady.
 vi.mock("@/lib/online-booking-block", () => ({
@@ -164,7 +172,13 @@ beforeEach(() => {
   selectResults.length = 0;
   writeRows = (fallback) => fallback;
   vi.mocked(onlineBookingBlockResponse).mockResolvedValue(null);
+  mockRequireWritableSalon.mockReset();
+  mockRequireWritableSalon.mockResolvedValue(null);
 });
+
+const READ_ONLY_MESSAGE = "Salon nie przyjmuje teraz rezerwacji online. Zadzwoń do salonu.";
+const readOnlyResponse = () =>
+  NextResponse.json({ success: false, code: "SALON_READ_ONLY", error: READ_ONLY_MESSAGE }, { status: 403 });
 
 const BLOCKED_MESSAGE = "Rezerwacja online jest niedostępna. Zadzwoń do salonu: +48 91 000 00 00";
 const blockedResponse = () =>
@@ -848,5 +862,130 @@ describe("/api/client/waiting-list — zestaw pól wpisu w odpowiedzi (kryterium
     expect(status).toBe(200);
     expect(Object.keys(mockReturning.mock.calls[0]![0] as object).sort()).toEqual(WAITING_ENTRY_KEYS);
     expectPortalEntry(body);
+  });
+});
+
+describe("/api/client/waiting-list — salon w trybie tylko do odczytu", () => {
+  const params = { params: Promise.resolve({ id: ENTRY_UUID }) };
+  const join = () =>
+    createMockRequest("http://localhost:3000/api/client/waiting-list", {
+      method: "POST",
+      body: { salonId: SALON_UUID },
+    });
+  const notifiedEntry = (extra: Record<string, unknown> = {}) => [
+    {
+      entry: { ...entryRowOfB.entry, notifiedAt: new Date(), ...extra },
+      client: { email: EMAIL_B },
+    },
+  ];
+  const respond = (accepted: boolean) =>
+    respondToEntry(createMockRequest("http://localhost/x", { method: "POST", body: { accepted } }), params);
+
+  it("POST zapis: salon tylko do odczytu => 403 SALON_READ_ONLY, bez karty klienta i wpisu", async () => {
+    sessionUser(true);
+    selectResults.push([{ id: SALON_UUID }], [{ id: CLIENT_B_UUID }]);
+    mockRequireWritableSalon.mockResolvedValue(readOnlyResponse());
+
+    const { status, body } = await parseResponse(await POST(join()));
+
+    expect(status).toBe(403);
+    expect(body).toEqual({ success: false, code: "SALON_READ_ONLY", error: READ_ONLY_MESSAGE });
+    expect(mockRequireWritableSalon).toHaveBeenCalledWith(SALON_UUID, "public");
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(vi.mocked(onlineBookingBlockResponse)).not.toHaveBeenCalled();
+  });
+
+  it("POST zapis: salon zapisywalny => 201 i zapis wpisu", async () => {
+    sessionUser(true);
+    selectResults.push([{ id: SALON_UUID }], [{ id: CLIENT_B_UUID }]);
+
+    const res = await POST(join());
+
+    expect(res.status).toBe(201);
+    expect(mockRequireWritableSalon).toHaveBeenCalledWith(SALON_UUID, "public");
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("POST zapis: błąd bramki => 500, bez zapisu", async () => {
+    sessionUser(true);
+    selectResults.push([{ id: SALON_UUID }]);
+    mockRequireWritableSalon.mockRejectedValue(new Error("db down"));
+
+    const res = await POST(join());
+
+    expect(res.status).toBe(500);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("POST [id] przyjęcie (wpis z tokenem): salon tylko do odczytu => 403, bez acceptEarlierSlot", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedEntry());
+    mockRequireWritableSalon.mockResolvedValue(readOnlyResponse());
+
+    const { status, body } = await parseResponse(await respond(true));
+
+    expect(status).toBe(403);
+    expect(body).toEqual({ success: false, code: "SALON_READ_ONLY", error: READ_ONLY_MESSAGE });
+    expect(mockRequireWritableSalon).toHaveBeenCalledWith(SALON_UUID, "public");
+    expect(vi.mocked(acceptEarlierSlot)).not.toHaveBeenCalled();
+    expect(vi.mocked(onlineBookingBlockResponse)).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("POST [id] przyjęcie (wpis bez tokenu): salon tylko do odczytu => 403, bez aktualizacji wpisu", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedEntry({ acceptToken: null }));
+    mockRequireWritableSalon.mockResolvedValue(readOnlyResponse());
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(403);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("POST [id] przyjęcie przeniesienia istniejącej wizyty: salon tylko do odczytu => 403, bez acceptEarlierSlot", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedEntry({ existingAppointmentId: "appt-old" }));
+    mockRequireWritableSalon.mockResolvedValue(readOnlyResponse());
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(403);
+    expect(vi.mocked(acceptEarlierSlot)).not.toHaveBeenCalled();
+  });
+
+  it("POST [id] odrzucenie: salon tylko do odczytu nie przeszkadza, bramka nie jest wołana", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedEntry({ acceptToken: null }));
+    mockRequireWritableSalon.mockResolvedValue(readOnlyResponse());
+
+    const res = await respond(false);
+
+    expect(res.status).toBe(200);
+    expect(mockRequireWritableSalon).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("POST [id] przyjęcie: salon zapisywalny => bramka z odbiorcą public, potem acceptEarlierSlot i 200", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedEntry());
+    vi.mocked(acceptEarlierSlot).mockResolvedValue({ success: true, message: "Utworzono", appointmentId: "appt-new" });
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(200);
+    expect(mockRequireWritableSalon).toHaveBeenCalledWith(SALON_UUID, "public");
+    expect(vi.mocked(acceptEarlierSlot)).toHaveBeenCalledWith(ENTRY_UUID, "sekretny-token");
+  });
+
+  it("POST [id] przyjęcie: błąd bramki => 500, bez acceptEarlierSlot", async () => {
+    sessionUser(true);
+    selectResults.push(notifiedEntry());
+    mockRequireWritableSalon.mockRejectedValue(new Error("db down"));
+
+    const res = await respond(true);
+
+    expect(res.status).toBe(500);
+    expect(vi.mocked(acceptEarlierSlot)).not.toHaveBeenCalled();
   });
 });
