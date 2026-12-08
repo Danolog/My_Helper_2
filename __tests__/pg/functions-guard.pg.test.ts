@@ -82,7 +82,7 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
   },
   {
     name: "public.visit_photo_consent_guard()",
-    reason: "Funkcja wyzwalaczy zgód na zdjęcie wizyty (0038) na visit_photos i gallery_photos: status gotowy i udostepniony tylko z aktywną zgodą zdjecie_social na to zdjęcie i ten skrót bajtów, wpis galerii ze zdjęcia wizyty tylko z aktywną zgodą zdjecie_galeria, bez zdjęcia przed i z kopią z folderu zdjecia-wizyt salonu, powiązanie visit_photo_id niezmienne; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt client_consents oraz visit_photos, innych tabel nie zapisuje.",
+    reason: "Funkcja wyzwalaczy zgód na zdjęcie wizyty (0038) na visit_photos i gallery_photos: status gotowy i udostepniony tylko z aktywną zgodą zdjecie_social na to zdjęcie i ten skrót bajtów, wpis galerii ze zdjęcia wizyty tylko z aktywną zgodą zdjecie_galeria, bez zdjęcia przed i z kopią z folderu zdjecia-wizyt salonu, powiązanie visit_photo_id niezmienne; od 0045 INSERT właściciela tabeli albo członka jego roli (odtwarzanie kopii) przechodzi bez tych reguł, rola aplikacji nie, reguły UPDATE dla każdej roli (czyta katalog pg_class); SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt client_consents, visit_photos oraz katalogu pg_class, innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 780,
   },

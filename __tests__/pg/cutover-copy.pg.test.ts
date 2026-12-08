@@ -34,6 +34,11 @@
  * i MHC01. Po kopii w celu ten sam stan bonu, zdarzeń (z czasem źródła) i zgody; salon usuwa
  * `afterAll` (kaskada).
  *
+ * Zdjęcia wizyt (0045): w tym samym salonie zdjęcie udostępnione z aktywnymi zgodami na social
+ * i galerię oraz wpis galerii ze zdjęcia, też zwykłą drogą. Rolą spoza właściciela tabel zdjęcie albo
+ * wpis wstawiony przed swoimi zgodami dałby MHC03. Po kopii w celu ten sam stan zdjęcia, zgód
+ * i wpisu galerii.
+ *
  * Bazy (`it_cutover_<los>_*`) i rolę (`it_cutover_<los>_nopriv`) tworzy i usuwa
  * sam test przez pulę zweryfikowaną w `pg-harness.ts`. pos_dev jest tylko
  * czytana, poza tym jednym wierszem śladu (nieusuwalny przez 365 dni, zostaje
@@ -306,7 +311,7 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     if (toolDir) rmSync(toolDir, { recursive: true, force: true });
   }, 60_000);
 
-  it("(c) pos_dev → pusta baza po migracjach: kod 0; compare.sh równe poza trzema wykluczonymi (w celu 0); ślad zdjęć, bon opłacony i zgoda po zmianie ze stanem źródła", async () => {
+  it("(c) pos_dev → pusta baza po migracjach: kod 0; compare.sh równe poza trzema wykluczonymi (w celu 0); ślad zdjęć, bon opłacony, zgoda po zmianie, zdjęcie udostępnione i wpis galerii ze stanem źródła", async () => {
     const r = runScript(COPY, [], copyEnv("pos_dev", DB_T));
     expect(r.status, r.lines.join(" ")).toBe(0);
     expect(r.lines.slice(0, 5)).toEqual([
@@ -343,6 +348,13 @@ describe.skipIf(!ENABLED || !INTEGRATION_URL)("copy-neon-to-cloudsql.sh i rls-ch
     expect(source.vouchers).toMatchObject([{ status: "active", balance_gr: 20000 }]);
     expect(source.events.map((e) => e.kind)).toEqual(["issued", "payment_marked"]);
     expect(source.consents).toMatchObject([{ confirmed_via: "link", withdrawn_source: "link", has_contact: true }]);
+    // Zdjęcie udostępnione, aktywne zgody na social i galerię, wpis galerii ze zdjęcia (0045).
+    expect(source.photos).toMatchObject([{ status: "udostepniony" }]);
+    expect(source.photoConsents).toMatchObject([
+      { purpose: "zdjecie_galeria", decision: "udzielona", active: true },
+      { purpose: "zdjecie_social", decision: "udzielona", active: true },
+    ]);
+    expect(source.gallery).toHaveLength(1);
     expect(await readRestoreRows(t, restoreRows!)).toEqual(source);
   });
 

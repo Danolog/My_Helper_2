@@ -10,7 +10,8 @@
  *    jedna decyzja na zdjęcie i zakres (23505), osobne zgody dla dwóch zdjęć tej samej karty;
  * 3. wyzwalacz zdjęć (MHC03): „gotowy” tylko z aktywną zgodą social na to zdjęcie (odmowa
  *    i zgoda na inny zakres nie wystarczą); wpis galerii tylko ze zgodą na galerię, bez zdjęcia
- *    „przed”, z kopią z folderu własnego salonu pod zakotwiczonym prefiksem (obcy początek adresu → MHC03);
+ *    „przed”, z kopią z folderu własnego salonu pod zakotwiczonym prefiksem (obcy początek adresu → MHC03;
+ *    od 0045 reguły INSERT obowiązują rolę aplikacji, właściciel tabeli wstawia wiersz ze źródła);
  *    powiązanie i adres kopii we wpisie powiązanym niezmienne; wpisy bez powiązania bez zmian;
  * 4. rola aplikacji: UPDATE kolumn linku decyzji przechodzi, UPDATE id zdjęcia i decyzji
  *    w rejestrze → 42501.
@@ -250,6 +251,27 @@ async function consentTxAsApp(c: Conn, row: ConsentRow) {
   }
 }
 
+/**
+ * Polecenie rolą aplikacji w kontekście salonu (SAVEPOINT): błąd albo null. Od 0045 reguły zapisu
+ * wyzwalacza zdjęć (MHC03) przy INSERT obowiązują rolę aplikacji; właściciel tabeli wstawia wiersz
+ * w stanie ze źródła (odtwarzanie kopii, restore-visit-photo-guards.pg).
+ */
+async function failureAsApp(c: Conn, salonId: string, query: string, params?: unknown[]): Promise<PgError | null> {
+  await c.unsafe("SAVEPOINT app_step");
+  try {
+    await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
+    await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [salonId]);
+    await c.unsafe(query, params);
+    await c.unsafe("RESET ROLE");
+    await c.unsafe("RELEASE SAVEPOINT app_step");
+    return null;
+  } catch (e) {
+    await c.unsafe("ROLLBACK TO SAVEPOINT app_step");
+    await c.unsafe("RESET ROLE");
+    return e as PgError;
+  }
+}
+
 const confirmPhoto = `adult_confirmed_by = 'u1', adult_confirmed_at = now(), health_confirmed_by = 'u1', health_confirmed_at = now()`;
 const copyOf = (salonId: string) => `https://storage.googleapis.com/test-bucket/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
 
@@ -351,11 +373,11 @@ suite("visit_photo_consent_guard (0038): publikacja i galeria tylko ze zgodą", 
     });
   });
 
-  it("galeria: bez zgody, ze zdjęciem „przed”, z kopią spoza folderu salonu → MHC03; poprawny wpis przechodzi", async () => {
+  it("galeria (rola aplikacji): bez zgody, ze zdjęciem „przed”, z kopią spoza folderu salonu → MHC03; poprawny wpis przechodzi", async () => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
       const insert = (before: string | null, after: string | null) =>
-        failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id, before_photo_url, after_photo_url) VALUES ($1::uuid, $2::uuid, $3, $4)`, [
+        failureAsApp(c, s.salonA, `INSERT INTO gallery_photos (salon_id, visit_photo_id, before_photo_url, after_photo_url) VALUES ($1::uuid, $2::uuid, $3, $4)`, [
           s.salonA,
           s.photoId,
           before,
