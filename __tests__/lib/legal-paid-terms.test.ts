@@ -136,12 +136,34 @@ describe("regulamin z płatną subskrypcją", () => {
     expect(text).toContain("Potem panel przechodzi w tryb tylko do odczytu, a dane salonu zostają.");
   });
 
-  it("pkt 12.10: Basic → Pro e-mailem, nowa cena i wyraźna zgoda przed zmianą", () => {
+  it("pkt 12.10: obie zmiany planu e-mailem, nowa cena i wyraźna zgoda, od kolejnego okresu", () => {
     const text = paidTerms12();
     expect(text).toContain("10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic.");
-    expect(text).toContain(`salon zgłasza e-mailem na ${SUPPORT_CONTACT}`);
-    expect(text).toContain("Przed zmianą wysyłamy e-mail z nową ceną i kwotą do zapłaty.");
+    expect(text).toContain(
+      `Zmianę planu w opłaconej subskrypcji, z Basic na Pro albo z Pro na Basic, salon zgłasza e-mailem na ${SUPPORT_CONTACT}.`,
+    );
+    expect(text).toContain("Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje.");
     expect(text).toContain("Plan zmieniamy dopiero po wyraźnej zgodzie salonu");
+    expect(text).toContain("Nowy plan i nowa cena obowiązują od kolejnego okresu rozliczeniowego.");
+    expect(text).toContain("Nie pobieramy dopłat i nie zwracamy części opłaty za bieżący okres.");
+  });
+
+  it("pkt 12.10: bez obietnicy zmiany planu w panelu (panel kieruje do kontaktu)", () => {
+    const text = paidTerms12();
+    expect(text).not.toContain("salon ustawia w panelu");
+    expect(text).not.toContain("kwotą do zapłaty");
+    expect(TERMS_CONTENT_WITH_PAYMENTS).not.toMatch(/Pro na Basic[^.]*w panelu/);
+  });
+
+  it("pkt 6.6: faktury i historia płatności zostają 5 lat po końcu umowy, jak w polityce", () => {
+    const pkt6 = section(TERMS_CONTENT_WITH_PAYMENTS, "## 6. Zawarcie i rozwiązanie umowy");
+    expect(pkt6).toContain(
+      "Wyjątek: faktury za plan i historię płatności przechowujemy 5 lat od końca roku, w którym minął termin zapłaty podatku z danej faktury",
+    );
+    expect(PRIVACY_CONTENT_WITH_PAYMENTS).toContain(
+      "5 lat od końca roku, w którym minął termin zapłaty podatku z danej faktury",
+    );
+    expect(TERMS_CONTENT_WITHOUT_PAYMENTS).not.toContain("historię płatności");
   });
 
   it("pkt 12.11 i 12.12: rezygnacja na koniec okresu, faktura VAT e-mailem w terminie ustawowym", () => {

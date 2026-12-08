@@ -5,6 +5,8 @@ import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { logger } from "@/lib/logger";
 import { salonSubscriptions, subscriptionPlans } from "@/lib/schema";
+import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
+import { PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
 // T3b: odczyt „active” i zapis pod blokadą salonu (jak confirm i webhook) —
 // bez przeplotu z webhookiem zmieniającym stan tej subskrypcji.
 import { isSubscriptionLockFailure, withSalonSubscriptionLock } from "@/lib/subscription-locks";
@@ -21,10 +23,30 @@ function fail(status: number, error: string) {
 }
 
 /**
+ * Zmiana planu subskrypcji opłacanej w Stripe. Ta trasa zmienia plan tylko
+ * w naszej bazie, a Stripe pobierałby dalej cenę starego planu, więc zmianę
+ * robi obsługa ręcznie (w Stripe i w bazie). Ten sam kod co w trasie zakupu.
+ */
+function planChangeUnsupported() {
+  return {
+    response: NextResponse.json(
+      {
+        success: false,
+        code: "PLAN_CHANGE_UNSUPPORTED",
+        error: `Zmiany planu opłaconej subskrypcji robi obsługa. ${PLAN_DOWNGRADE_CONTACT_TEXT}`,
+      },
+      { status: 409 },
+    ),
+  } as const;
+}
+
+/**
  * POST /api/subscriptions/downgrade
  *
  * Schedules a downgrade from the current plan to a lower plan.
  * The downgrade takes effect at the end of the current billing period.
+ * Only for a subscription without a real Stripe subscription: a paid Stripe
+ * subscription gets 409 PLAN_CHANGE_UNSUPPORTED (manual change by support).
  *
  * Request body: { targetPlanSlug: "basic" }
  * Response: { success: true, scheduledChangeAt: string, message: string }
@@ -72,6 +94,9 @@ export async function POST(request: Request) {
           );
 
         if (!activeSub) return fail(404, "Brak aktywnej subskrypcji");
+        if (hasRealStripeSubscription(activeSub.subscription.stripeSubscriptionId)) {
+          return planChangeUnsupported();
+        }
 
         // Can only downgrade, not upgrade via this endpoint
         if (activeSub.plan.slug === targetPlanSlug) return fail(409, "Juz posiadasz ten plan");

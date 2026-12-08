@@ -3,7 +3,9 @@
  *
  * Każdy zamieniany fragment musi wystąpić w tekście dokładnie raz. Inaczej moduł
  * rzuca błąd przy wczytaniu, więc zmiana tekstu bazowego, która rozjedzie się
- * z listą zamian, nie przejdzie testów.
+ * z listą zamian, nie przejdzie testów. Wtedy poprawia się fragment w liście
+ * zamian albo tekst bazowy; zamian nie osłabia się (krótszy fragment, usunięta
+ * zamiana), żeby test przeszedł.
  */
 export type LegalTextChange = readonly [from: string, to: string];
 

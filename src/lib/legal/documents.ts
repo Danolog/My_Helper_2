@@ -20,7 +20,7 @@ export const LEGAL_DOCS_PUBLISHED: boolean = true;
  * Regulamin, polityka prywatności i lista podprocesorów w wersji z płatną
  * subskrypcją. Dopóki `false`, strony i akceptacje używają wersji bez płatności.
  * Na `true` przełącza PR otwierający zakup planu, razem z
- * `NEXT_PUBLIC_PLAN_PURCHASE`. Przed przełączeniem `PAID_DOCS_VERSION` i daty
+ * otwarciem zakupu w `isPlanPurchaseOpen()`. Przed przełączeniem `PAID_DOCS_VERSION` i daty
  * w nagłówkach wersji płatnych ustawia się na dzień wdrożenia.
  */
 export const PAID_TERMS_PUBLISHED: boolean = false;

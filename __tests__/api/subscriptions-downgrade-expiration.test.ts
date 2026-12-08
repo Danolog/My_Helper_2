@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { DELETE as cancelDowngrade, POST as downgrade } from "@/app/api/subscriptions/downgrade/route";
 import * as expirationWarningRoute from "@/app/api/subscriptions/expiration-warning/route";
+import { PLAN_DOWNGRADE_CONTACT_TEXT, SUPPORT_CONTACT } from "@/lib/support-contact";
 import { createMockRequest } from "./helpers";
 
 const f = await vi.hoisted(async () =>
@@ -37,12 +38,14 @@ vi.mock("@/lib/logger", () => ({
 const PLAN_PRO = { id: "plan-pro", name: "Pro", slug: "pro", priceMonthly: "149.00", isActive: true };
 const PLAN_BASIC = { id: "plan-basic", name: "Basic", slug: "basic", priceMonthly: "49.00", isActive: true };
 const PERIOD_END = new Date(Date.now() + 20 * 24 * 3600 * 1000);
+// Subskrypcja `active` bez subskrypcji w Stripe (np. plan ustawiony przez
+// administratora): obniżenie planu zostaje w naszej bazie.
 const ACTIVE = {
   id: "sub-local",
   salonId: "salon-1",
   planId: PLAN_PRO.id,
   status: "active",
-  stripeSubscriptionId: "sub_1",
+  stripeSubscriptionId: null as string | null,
   currentPeriodEnd: PERIOD_END,
   scheduledPlanId: null,
   scheduledChangeAt: null,
@@ -122,6 +125,65 @@ describe("POST /api/subscriptions/downgrade — pod blokadą salonu", () => {
   });
 
   it("401 bez sesji, 404 bez salonu", async () => {
+    mockRequireAuth.mockResolvedValueOnce(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+    expect((await call(downgrade, "POST", { targetPlanSlug: "basic" })).status).toBe(401);
+    mockGetUserSalonId.mockResolvedValueOnce(null);
+    expect((await call(downgrade, "POST", { targetPlanSlug: "basic" })).status).toBe(404);
+    expect(f.state.transactions).toBe(0);
+  });
+});
+
+describe("POST /api/subscriptions/downgrade — subskrypcja opłacana w Stripe", () => {
+  // Trasa zmienia plan tylko w naszej bazie; Stripe pobierałby dalej cenę Pro.
+  // Zmianę planu opłaconej subskrypcji robi obsługa ręcznie.
+  const PAID = { ...ACTIVE, stripeSubscriptionId: "sub_paid_1" };
+
+  it("409 PLAN_CHANGE_UNSUPPORTED: bez odczytu planu docelowego i bez zapisu", async () => {
+    f.selects.push([{ subscription: PAID, plan: PLAN_PRO }], [PLAN_BASIC]);
+
+    const { status, body } = await call(downgrade, "POST", { targetPlanSlug: "basic" });
+
+    expect(status).toBe(409);
+    expect(body).toEqual(expect.objectContaining({ success: false, code: "PLAN_CHANGE_UNSUPPORTED" }));
+    expect(body.error).toEqual(expect.stringContaining(PLAN_DOWNGRADE_CONTACT_TEXT));
+    expect(body.error).toEqual(expect.stringContaining(SUPPORT_CONTACT));
+    expect(f.log).toEqual([...LOCKED_PREFIX, "select", "commit"]);
+    expect(f.committed).toEqual([]);
+  });
+
+  it("409 także przy tym samym planie docelowym (odmowa przed innymi sprawdzeniami)", async () => {
+    f.selects.push([{ subscription: { ...PAID, planId: PLAN_BASIC.id }, plan: PLAN_BASIC }]);
+
+    const { status, body } = await call(downgrade, "POST", { targetPlanSlug: "basic" });
+
+    expect(status).toBe(409);
+    expect(body.code).toBe("PLAN_CHANGE_UNSUPPORTED");
+    expect(f.committed).toEqual([]);
+  });
+
+  it.each([
+    ["bez id Stripe (null)", null],
+    ["dawna symulacja sim_*", "sim_123"],
+  ] as const)("200: subskrypcja %s — obniżenie zaplanowane jak dotąd", async (_n, stripeId) => {
+    f.selects.push([{ subscription: { ...ACTIVE, stripeSubscriptionId: stripeId }, plan: PLAN_PRO }], [PLAN_BASIC]);
+
+    const { status, body } = await call(downgrade, "POST", { targetPlanSlug: "basic" });
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(subWrites()[0]?.values).toEqual({ scheduledPlanId: PLAN_BASIC.id, scheduledChangeAt: PERIOD_END });
+  });
+
+  it("404: okres próbny (brak wiersza active) — jak dotąd, bez zapisu", async () => {
+    f.selects.push([]);
+
+    const { status } = await call(downgrade, "POST", { targetPlanSlug: "basic" });
+
+    expect(status).toBe(404);
+    expect(f.committed).toEqual([]);
+  });
+
+  it("401 bez sesji i 404 bez salonu — przed odczytem subskrypcji", async () => {
     mockRequireAuth.mockResolvedValueOnce(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
     expect((await call(downgrade, "POST", { targetPlanSlug: "basic" })).status).toBe(401);
     mockGetUserSalonId.mockResolvedValueOnce(null);
