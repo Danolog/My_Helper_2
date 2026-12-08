@@ -151,6 +151,9 @@ const CLIENT_FK_HANDLING: Record<string, { handling: FkHandling; onDelete: "c" |
   // wizyty zostaje w historii bonu z appointment_id = null (saldo bonu musi się zgadzać). Od 0031 klucz
   // złożony (appointment_id, salon_id) z SET NULL tylko na appointment_id (wizyta zawsze z salonu bonu).
   "voucher_redemptions(appointment_id,salon_id)": { handling: "noClientText", onDelete: "n" },
+  // Ślad wysyłki powiadomień o okienkach (0044): termin, usługa, id zgody i konto personelu, bez kontaktu
+  // ani imienia; po usunięciu karty zostaje z client_id = null (limit liczył już wysłane wiadomości).
+  "slot_offer_sends(client_id)": { handling: "noClientText", onDelete: "n" },
   // Zdjęcie wizyty (0036): wizerunek, czyli najbardziej osobowa dana tej mapy. Usunięcie karty albo
   // wizyty wymaga wcześniejszego usunięcia zdjęć (obiekt w zasobniku i wiersz) przez repozytorium zdjęć;
   // pominięta ścieżka kończy się błędem 23503 zamiast zdjęcia bez wskazania osoby.

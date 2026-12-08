@@ -335,7 +335,7 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
   await db.insert(schema.loyaltyTransactions).values({ loyaltyId: loyalty!.id, pointsChange: 10, appointmentId: visit!.id });
   await db.insert(schema.marketingConsents).values({ salonId, clientId: client!.id, consentType: "sms" });
   // Rejestr zgód (0025): blok usuwa go w transakcji z mh.cleanup_tx, którą przepuszcza wyzwalacz DELETE.
-  await db.insert(schema.clientConsents).values({
+  const [slotConsent] = await db.insert(schema.clientConsents).values({
     salonId,
     clientId: client!.id,
     purpose: "okienka",
@@ -345,6 +345,18 @@ async function insertTestSalon(db: Db, k: number, portalUserId: string, basicPla
     unsubscribeToken: randomBytes(32).toString("base64url"),
     // 0027: zgoda z kanałem wymaga skrótu kontaktu (wyzwalacz); kształt jak CHECK client_consents_contact_hash_format.
     contactHash: randomBytes(32).toString("base64url"),
+  }).returning({ id: schema.clientConsents.id });
+  // Ślad wysyłki powiadomienia o okienku (0044).
+  await db.insert(schema.slotOfferSends).values({
+    salonId,
+    clientId: client!.id,
+    consentId: slotConsent!.id,
+    channel: "email",
+    slotStart: new Date(Date.UTC(2099, 0, 1, 13)),
+    serviceId: service!.id,
+    salonDay: "2099-01-01",
+    sentBy: owner,
+    templateVersion: "okienka.email.v1",
   });
   // Źródło rejestracji, zdarzenie kreatora i zgoda właściciela na e-maile (0026).
   await db.insert(schema.salonSignupSources).values({ salonId, ref: `it-cleanup-${k}` });
