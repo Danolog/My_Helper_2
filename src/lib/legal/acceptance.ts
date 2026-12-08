@@ -1,5 +1,6 @@
 /**
- * Akceptacja regulaminu i umowy powierzenia (DPA) przy zakładaniu salonu.
+ * Akceptacja regulaminu i umowy powierzenia (DPA) przy zakładaniu salonu; zapis zgody
+ * na regulamin przy zakupie planu (`CheckoutTermsAcceptance`, trasa zakupu).
  *
  * Reguła serwera (trasa zakładająca salon):
  * - dopóki dokumenty nie są opublikowane (`LEGAL_DOCS_PUBLISHED = false`), akceptacja
@@ -11,7 +12,8 @@
  *   wtedy zablokowana (wyjątek → 500), a nie przepuszczana bez dowodu akceptacji.
  *
  * Moduł nie otwiera transakcji i nie importuje `@/lib/db`; zapis biegnie w transakcji
- * wołającego, razem z założeniem salonu.
+ * wołającego (przy zakładaniu salonu razem z założeniem salonu, przy zakupie planu we
+ * własnej krótkiej transakcji trasy zakupu).
  */
 import {
   LEGAL_ACCEPTANCE_REQUIRED_CODE,
@@ -140,28 +142,32 @@ export function checkLegalAcceptance(
 }
 
 /**
- * Dopisuje wpisy akceptacji do `legal_acceptances`:
- * - przy zakładaniu salonu dwa wpisy (regulamin i DPA) ze źródłem formularza;
- * - przy zakupie planu (`source: "checkout"`) jeden wpis regulaminu.
+ * Dopisuje wpisy akceptacji do `legal_acceptances` w transakcji wołającego.
+ * `salonId` z salonu ustalonego na serwerze (wiersz salonu albo salon sesji), `userId`
+ * z sesji — nigdy z treści żądania. Czas akceptacji nadaje baza (`now()` = czas transakcji).
  *
- * - Wołać w TEJ SAMEJ transakcji co zapis, którego akceptacja dotyczy (założenie salonu):
- *   błąd zapisu cofa całość, a cofnięcie całości cofa wpisy.
- * - `salonId` z wiersza salonu w transakcji, `userId` z sesji — nigdy z treści żądania.
- * - Czas akceptacji nadaje baza (`now()` = czas transakcji, ten sam dla obu wpisów).
+ * - Zakładanie salonu: dwa wpisy (regulamin i DPA) ze źródłem formularza, w tej samej
+ *   transakcji co założenie salonu — błąd zapisu cofa całość, a cofnięcie całości cofa
+ *   wpisy; oba wpisy mają ten sam czas. Zwraca pustą listę (id nie są potrzebne).
+ * - Zakup planu (`source: "checkout"`): jeden wpis regulaminu we własnej krótkiej
+ *   transakcji trasy zakupu, zatwierdzonej przed wywołaniem Stripe — wpis zostaje także
+ *   wtedy, gdy Stripe potem zawiedzie. Zwraca id wpisu (do logu obok id sesji Stripe).
  */
 export async function recordLegalAcceptances(
   tx: DbTx,
   input: { salonId: string; userId: string; acceptance: RecordableLegalAcceptance },
-): Promise<void> {
+): Promise<string[]> {
   const { salonId, userId, acceptance } = input;
   if (acceptance.source === "checkout") {
-    await tx.insert(legalAcceptances).values([
-      { salonId, userId, document: "terms", version: acceptance.termsVersion, source: "checkout" },
-    ]);
-    return;
+    const rows = await tx
+      .insert(legalAcceptances)
+      .values([{ salonId, userId, document: "terms", version: acceptance.termsVersion, source: "checkout" }])
+      .returning({ id: legalAcceptances.id });
+    return rows.map((row) => row.id);
   }
   await tx.insert(legalAcceptances).values([
     { salonId, userId, document: "terms", version: acceptance.versions.terms, source: acceptance.source },
     { salonId, userId, document: "dpa", version: acceptance.versions.dpa, source: acceptance.source },
   ]);
+  return [];
 }

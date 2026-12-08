@@ -21,8 +21,12 @@
  * @/lib/plan-catalog (SOLD_PLAN_SLUG z przełącznika, reszta prawdziwa) oraz
  * @/lib/features (isPlanPurchaseOpen() z przełącznika, reszta prawdziwa).
  *
- * Test NIE sprawdza trasy /api/subscription-plans, argumentów mutationFetch,
- * przekierowania do płatności ani szkieletu ładowania.
+ * Zalogowany przy otwartym zakupie: pole zgody na regulamin (zdanie z wersją
+ * i odnośnikiem), przyciski zakupu nieaktywne bez zaznaczenia, treść żądania
+ * z acceptedTermsVersion i komunikaty odmowy 409 z trasy.
+ *
+ * Test NIE sprawdza trasy /api/subscription-plans, przekierowania do płatności
+ * ani szkieletu ładowania.
  */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,6 +37,8 @@ import { AI_DISABLED_MESSAGE } from "@/lib/ai/plan-ai-limits";
 import { mutationFetch } from "@/lib/api-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT } from "@/lib/features";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
+import { toast } from "sonner";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PLAN_SUMMARY, featuresFor } from "@/lib/plan-features";
 import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
@@ -113,6 +119,9 @@ const OPEN_NOTE = "Płatność kartą co miesiąc.";
 const FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
 const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
 const AI_NOTE = "plan-extras-disabled-note";
+const TERMS_VERSION = LEGAL_DOCUMENTS.terms.version!;
+const CONSENT_LABEL = /Akceptuję regulamin w wersji/;
+const CONSENT_TEXT = `Akceptuję regulamin w wersji ${TERMS_VERSION}: cena planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`;
 
 function stubPlans(plans: unknown[]) {
   vi.stubGlobal(
@@ -417,12 +426,13 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
   });
 
   it.each([0, 1, 2])(
-    "kliknięcie przycisku „Wykup subskrypcję” nr %i → mutationFetch raz, push ani razu",
+    "kliknięcie przycisku „Wykup subskrypcję” nr %i po zaznaczeniu zgody → mutationFetch raz, push ani razu",
     async (index) => {
       const user = userEvent.setup();
       render(<PricingPlans />);
 
       const buttons = await screen.findAllByRole("button", { name: PAID_BUTTON });
+      await user.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
       await user.click(buttons[index]!);
 
       await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
@@ -432,4 +442,60 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
       );
     }
   );
+  it("pole zgody: pełne zdanie z wersją regulaminu i odnośnikiem do regulaminu w nowej karcie", async () => {
+    render(<PricingPlans />);
+
+    const field = await screen.findByTestId("checkout-terms-consent");
+    expect(field.textContent).toBe(CONSENT_TEXT);
+    const link = within(field).getByRole("link", { name: "regulamin" });
+    expect(link).toHaveAttribute("href", LEGAL_DOCUMENTS.terms.href);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("bez zaznaczenia zgody każdy przycisk zakupu jest nieaktywny i nic nie wysyła", async () => {
+    const user = userEvent.setup();
+    render(<PricingPlans />);
+
+    const buttons = await screen.findAllByRole("button", { name: PAID_BUTTON });
+    for (const button of buttons) expect(button).toBeDisabled();
+    await user.click(buttons[0]!);
+    expect(mutationFetch).not.toHaveBeenCalled();
+  });
+
+  it("po zaznaczeniu zgody żądanie wysyła planSlug i acceptedTermsVersion z rejestru dokumentów", async () => {
+    const user = userEvent.setup();
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-pro");
+    await user.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    await user.click(within(screen.getByTestId("plan-card-pro")).getByRole("button", { name: PAID_BUTTON }));
+
+    await waitFor(() => expect(mutationFetch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(mutationFetch).mock.calls[0]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ planSlug: "pro", acceptedTermsVersion: TERMS_VERSION }),
+    });
+  });
+
+  it.each([
+    ["TERMS_VERSION_MISMATCH", "Regulamin zmienił się, gdy strona była otwarta.", false],
+    ["DPA_ACCEPTANCE_REQUIRED", "Potrzebujemy akceptacji umowy powierzenia.", true],
+  ])("409 %s: komunikat trasy pokazany salonowi", async (code, error, stillChecked) => {
+    vi.mocked(mutationFetch).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ success: false, code, error }),
+    } as Response);
+    const user = userEvent.setup();
+    render(<PricingPlans />);
+
+    await screen.findByTestId("plan-card-basic");
+    const checkbox = screen.getByRole("checkbox", { name: CONSENT_LABEL });
+    await user.click(checkbox);
+    await user.click(within(screen.getByTestId("plan-card-basic")).getByRole("button", { name: PAID_BUTTON }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(error));
+    // Inna wersja regulaminu: zgoda dotyczyła poprzedniej, więc zaznaczenie znika.
+    await waitFor(() => (stillChecked ? expect(checkbox).toBeChecked() : expect(checkbox).not.toBeChecked()));
+  });
 });

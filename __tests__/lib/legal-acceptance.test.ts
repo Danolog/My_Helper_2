@@ -102,7 +102,7 @@ describe("recordLegalAcceptances", () => {
     const insert = vi.fn(() => ({ values }));
     const tx = { insert } as unknown as DbTx;
 
-    await recordLegalAcceptances(tx, {
+    const ids = await recordLegalAcceptances(tx, {
       salonId: "salon-1",
       userId: "user-1",
       acceptance: { versions: REQUIRED, source: "registration" },
@@ -114,14 +114,16 @@ describe("recordLegalAcceptances", () => {
       { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_V, source: "registration" },
       { salonId: "salon-1", userId: "user-1", document: "dpa", version: DPA_V, source: "registration" },
     ]);
+    expect(ids).toEqual([]);
   });
 
-  it("zakup planu (checkout): jeden wpis regulaminu, bez DPA", async () => {
-    const values = vi.fn().mockResolvedValue(undefined);
+  it("zakup planu (checkout): jeden wpis regulaminu, bez DPA; zwraca id wpisu", async () => {
+    const returning = vi.fn().mockResolvedValue([{ id: "acc-1" }]);
+    const values = vi.fn(() => ({ returning }));
     const insert = vi.fn(() => ({ values }));
     const tx = { insert } as unknown as DbTx;
 
-    await recordLegalAcceptances(tx, {
+    const ids = await recordLegalAcceptances(tx, {
       salonId: "salon-1",
       userId: "user-1",
       acceptance: { source: "checkout", termsVersion: TERMS_V },
@@ -132,11 +134,13 @@ describe("recordLegalAcceptances", () => {
     expect(values).toHaveBeenCalledWith([
       { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_V, source: "checkout" },
     ]);
+    expect(returning).toHaveBeenCalledWith({ id: legalAcceptances.id });
+    expect(ids).toEqual(["acc-1"]);
   });
 
   it("checkout: błąd zapisu leci do wołającego", async () => {
     const tx = {
-      insert: () => ({ values: () => Promise.reject(new Error("db")) }),
+      insert: () => ({ values: () => ({ returning: () => Promise.reject(new Error("db")) }) }),
     } as unknown as DbTx;
     await expect(
       recordLegalAcceptances(tx, {

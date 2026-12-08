@@ -2,7 +2,8 @@
  * Komunikat okresu próbnego w panelu subskrypcji.
  *
  * Zakup otwarty (`isPlanPurchaseOpen()` = true, atrapa modułu features):
- * przycisk „Wykup subskrypcję” woła onChangePlan ze slugiem
+ * przycisk „Wykup subskrypcję” (aktywny po zaznaczeniu zgody na regulamin) woła
+ * onChangePlan ze slugiem i wersją regulaminu,
  * z planOnSaleOr(plan.slug) (na prawdziwej liście PLANS_ON_SALE), tekst ceny
  * po okresie próbnym pochodzi z wiersza allPlans o tym samym slugu.
  *
@@ -23,6 +24,7 @@ import type {
   PlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import {
   READ_ONLY_BANNER_TEXT,
@@ -42,6 +44,8 @@ vi.mock("@/lib/features", async (importOriginal) => {
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TERMS_VERSION = LEGAL_DOCUMENTS.terms.version!;
+const CONSENT_LABEL = /Akceptuję regulamin w wersji/;
 const BUY_BUTTON = /Wykup subskrypcję/;
 const READ_ONLY_TEXT =
   "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
@@ -166,23 +170,35 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     flags.purchaseOpen = true;
   });
 
+  it("bez zaznaczenia zgody na regulamin przycisk „Wykup subskrypcję” jest nieaktywny i nie woła onChangePlan", () => {
+    const onChangePlan = renderNotice(trialSubscription(), planWithSlug("basic"));
+
+    const button = screen.getByRole("button", { name: BUY_BUTTON });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onChangePlan).not.toHaveBeenCalled();
+    expect(screen.getByTestId("checkout-terms-consent")).toHaveTextContent(`regulamin w wersji ${TERMS_VERSION}`);
+  });
+
   it('okres próbny na planie "gold" (poza sprzedażą): klik „Wykup subskrypcję” woła onChangePlan raz z "basic"', () => {
     const onChangePlan = renderNotice(trialSubscription(), planWithSlug("gold"));
 
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
     expect(onChangePlan).toHaveBeenCalledTimes(1);
-    expect(onChangePlan).toHaveBeenCalledWith("basic");
+    expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
     expect(screen.queryByText(PURCHASE_CLOSED_CONTACT_TEXT)).toBeNull();
   });
 
   it('okres próbny na planie "basic": klik „Wykup subskrypcję” woła onChangePlan raz z "basic"', () => {
     const onChangePlan = renderNotice(trialSubscription(), planWithSlug("basic"));
 
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
     expect(onChangePlan).toHaveBeenCalledTimes(1);
-    expect(onChangePlan).toHaveBeenCalledWith("basic");
+    expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
   });
 
   it.each(PLANS_ON_SALE)(
@@ -190,10 +206,11 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     (slug) => {
       const onChangePlan = renderNotice(trialSubscription(), planWithSlug(slug));
 
-      fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
+      fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
+    fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
       expect(onChangePlan).toHaveBeenCalledTimes(1);
-      expect(onChangePlan).toHaveBeenCalledWith(slug);
+      expect(onChangePlan).toHaveBeenCalledWith(slug, TERMS_VERSION);
     },
   );
 
@@ -222,10 +239,11 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     expect(priceSentence()).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT) po okresie próbnym");
     expect(screen.queryByText(/149/)).toBeNull();
 
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
     expect(onChangePlan).toHaveBeenCalledTimes(1);
-    expect(onChangePlan).toHaveBeenCalledWith("basic");
+    expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
   });
 
   it('okres próbny na planie "basic" 49.00, wiersz "basic" na liście 59.00: tekst „72,57 zł/miesiąc brutto (59 zł netto + 23% VAT) po okresie próbnym”', () => {
@@ -246,10 +264,11 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
 
     expect(screen.queryByText(/po okresie próbnym/)).toBeNull();
 
+    fireEvent.click(screen.getByRole("checkbox", { name: CONSENT_LABEL }));
     fireEvent.click(screen.getByRole("button", { name: BUY_BUTTON }));
 
     expect(onChangePlan).toHaveBeenCalledTimes(1);
-    expect(onChangePlan).toHaveBeenCalledWith("basic");
+    expect(onChangePlan).toHaveBeenCalledWith("basic", TERMS_VERSION);
   });
 
   it('wiersz "basic" na liście z ceną "abc": render bez wyjątku, brak tekstu „po okresie próbnym”, przycisk „Wykup subskrypcję” jest', () => {

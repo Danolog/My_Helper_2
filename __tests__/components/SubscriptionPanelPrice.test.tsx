@@ -250,7 +250,10 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     const dialog = await screen.findByRole("alertdialog");
 
     expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
-    expect(dialog.textContent).not.toMatch(/-\d/);
+    // Bez pola zgody: wersja regulaminu to data (np. 2026-12-09), nie kwota.
+    const withoutConsent = dialog.cloneNode(true) as HTMLElement;
+    withoutConsent.querySelector('[data-testid="checkout-terms-consent"]')?.remove();
+    expect(withoutConsent.textContent).not.toMatch(/-\d/);
   });
 
   it("obniżenie Pro → Basic: obecny 97,17, nowy 60,27, oszczędność 36,90 brutto, przypis w oknie, bez „PLN”", async () => {

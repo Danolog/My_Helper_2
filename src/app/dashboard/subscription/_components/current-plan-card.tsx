@@ -72,7 +72,7 @@ interface CurrentPlanCardProps {
   downgradeLoading: boolean;
   cancelLoading: boolean;
   cancelDowngradeLoading: boolean;
-  onChangePlan: (slug: string) => Promise<void>;
+  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
   onDowngrade: (slug: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onCancelDowngrade: () => Promise<void>;
