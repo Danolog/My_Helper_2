@@ -257,6 +257,46 @@ nic nie pyta klientki o zgodę.
   odrzuca z komunikatem, a serwer i tak daje `INVALID_IMAGE` z tym samym wyjaśnieniem.
 - **Tryb tylko do odczytu.** Wgranie odrzucone (403); usuwanie działa jak dotąd.
 
+## Alert na zdjęcia wizyt
+
+Polityka `myhelper-visit-photos-alert` (skrypt `infra/gcp/monitoring.sh`, ten
+sam kanał e-mail co pozostałe alerty) wysyła powiadomienie, gdy w logach usługi
+(od severity WARNING) pojawi się jeden z kodów:
+
+- `VISIT_PHOTO_AUDIT_GUARD_OFF`: wyzwalacz śladu jest wyłączony albo usunięty,
+  cron retencji niczego nie usuwa i zwraca 500 dla tej części;
+- `public_copy_sweep_incomplete`: sprzątanie kopii publicznych nie przeszło
+  całego folderu w budżecie;
+- `public_copy_orphaned`: kopia publiczna bez wpisu galerii (usunięta albo
+  osierocona);
+- `public_copy_delete_failed`: nie udało się usunąć osieroconego obiektu;
+- komunikat `[VisitPhotos] public copy not recognized`;
+- komunikat `[VisitPhotos] public copy needs manual cleanup`: przy usunięciu karty
+  klientki, wycofaniu zgody albo usunięciu zdjęcia adres kopii publicznej nie
+  został rozpoznany, wpis galerii zniknął, a kopia z wizerunkiem została w
+  zasobniku; trzeba ją usunąć ręcznie (termin 7 dni).
+
+Limit powiadomień 10 minut, automatyczne zamknięcie po 30 minutach. Filtr jest
+przypięty testem `__tests__/lib/monitoring-config.test.ts` do kodów w kodzie
+aplikacji: zmiana kodu bez zmiany filtra zapala test.
+
+Uruchomienie (Darek, z katalogu głównego repo, na `main` po scaleniu).
+`<PROJECT_ID>` to identyfikator projektu usługi `myhelper`; kanał
+`myhelper-lb-owner-email` musi już istnieć (`infra/gcp/lb.sh`).
+Istniejące polityki zostają bez zmian, tworzona jest tylko brakująca:
+
+```bash
+infra/gcp/monitoring.sh --project=<PROJECT_ID>
+infra/gcp/monitoring.sh --project=<PROJECT_ID> --apply
+```
+
+Po `--apply`: w konsoli Monitoring → Alerting sprawdzić, że polityka
+`myhelper-visit-photos-alert` jest włączona i ma kanał. Gdy dostaniesz
+powiadomienie: odczytać wpis w logach `myhelper-logs` (kod, `salonId`,
+`photoId`, bez adresów); przy `VISIT_PHOTO_AUDIT_GUARD_OFF` nie włączać
+wyzwalacza samemu, tylko zgłosić Ethanowi (decyzja Z2); przy kopiach
+publicznych użyć ręcznej procedury sprzątania z sekcji A5 poniżej.
+
 ## Lista kontrolna przed włączeniem VISIT_PHOTOS_ENABLED
 
 Flagę włączamy dopiero, gdy każdy punkt jest spełniony. Punkty z kodu
@@ -456,7 +496,8 @@ Do zrobienia przed włączeniem:
       decyzja). Zdanie do umowy powierzenia (odpowiedzialność salonu za
       adres na karcie) — osobne zadanie, jeszcze otwarte.
 - [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
-      - A5-1: alert na `public_copy_orphaned` oraz `public copy not
+      - A5-1 (kod gotowy, uruchomienie `monitoring.sh --apply` czeka na Darka,
+        sekcja „Alert na zdjęcia wizyt”): alert na `public_copy_orphaned` oraz `public copy not
         recognized` (metryka z logu i powiadomienie do właściciela runbooka)
         uruchomiony przed pierwszą kopią publiczną; sam log (30 dni) nie
         wystarcza. Bez alertu termin 7 dni na sprzątnięcie jest niewykonalny.
