@@ -52,6 +52,17 @@ W dniu zmiany albo dzień później:
 3. Jeśli faktura jest opłacona, a plan się nie zmienił, sprawdź w logu błędów wpis o nieznanej cenie opłaconej faktury dla tej subskrypcji. Taki wpis oznacza, że cena ustawiona w Stripe nie jest ceną żadnego planu w aplikacji, zwykle przez pomyłkę w kroku 3. To wymaga interwencji zespołu technicznego; nie poprawiaj planu w bazie samodzielnie.
 4. Jeśli płatność się nie udała, salon przechodzi zwykłą ścieżką zaległej płatności. Plan zmieni się dopiero po opłaceniu faktury.
 
+## Gdy proracja jednak poszła
+
+Jeśli zmiana ceny zapisała się z proracją, Stripe od razu wystawia osobną fakturę zmiany (z pozycjami proracyjnymi: dopłatą albo uznaniem za resztę okresu). Gdy ta faktura zostanie opłacona, aplikacja od razu ustawi nowy plan, bo pozycja nowej ceny w tej fakturze obejmuje bieżący okres. Salon ma wtedy nowy plan wcześniej, niż podał e-mail, i dostał dopłatę albo zwrot, których regulamin zakazuje.
+
+Co zrobić:
+
+1. Nie poprawiaj planu w bazie ręcznie i nie używaj przełącznika planów administratora.
+2. Nie wystawiaj samodzielnie zwrotu ani korekty w Stripe.
+3. Zgłoś sprawę zespołowi technicznemu i opisz ją bez danych salonu w zgłoszeniu: data zmiany, kierunek zmiany (Basic na Pro albo Pro na Basic), czy faktura zmiany została już opłacona. Identyfikatory przekaż bezpośrednio zespołowi, nie w repozytorium.
+4. Zespół techniczny razem z obsługą ustala, jak wyrównać kwotę z salonem i czy plan ma zostać, czy wrócić do dotychczasowego do końca okresu. Salonowi odpowiadasz dopiero po tej decyzji.
+
 ## Czego nie robić
 
 - Nie zmieniaj ceny w Stripe bez zgody salonu na piśmie.

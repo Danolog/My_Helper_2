@@ -315,7 +315,9 @@ async function planIdFromPaidInvoice(
  * invoice `amount_paid` and `currency`; when they cannot be converted, the row is
  * still written as above, no payment is recorded and an error is logged.
  * On a live row paid in Stripe the plan follows the price of the paid line
- * (`planIdFromPaidInvoice`); a scheduled change is never applied there.
+ * (`planIdFromPaidInvoice`) only when the invoice has a period ending no earlier
+ * than the stored one (an older invoice keeps the plan, info log with ids); a
+ * scheduled change is never applied there.
  */
 async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
   const invoice = event.data.object as unknown as RawInvoiceData;
@@ -362,7 +364,21 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
     const clearScheduled = { scheduledPlanId: null, scheduledChangeAt: null };
 
     let newPlanId = sub.planId;
-    if (state && hasRealStripeSubscription(sub.stripeSubscriptionId)) {
+    // Only an invoice paying the stored period or a later one sets the plan: a late
+    // or retried invoice for an earlier period (old price) must not move the plan
+    // back. The row is read under the lock, so the comparison in JS is safe; an
+    // equal end is the same invoice again and gives the same plan.
+    const invoiceIsCurrent =
+      !!paidPeriod && (!sub.currentPeriodEnd || paidPeriod.end.getTime() >= new Date(sub.currentPeriodEnd).getTime());
+    if (state && hasRealStripeSubscription(sub.stripeSubscriptionId) && !invoiceIsCurrent) {
+      if (paidPeriod) {
+        logger.info("Paid invoice for an earlier period — plan unchanged", {
+          eventId: event.id,
+          invoiceId: invoice.id,
+          subscriptionId: sub.id,
+        });
+      }
+    } else if (state && hasRealStripeSubscription(sub.stripeSubscriptionId)) {
       // Plan from the price Stripe has just charged (the only source of the plan of a paid subscription).
       const paidPlanId = await planIdFromPaidInvoice(tx, invoice, {
         eventId: event.id,

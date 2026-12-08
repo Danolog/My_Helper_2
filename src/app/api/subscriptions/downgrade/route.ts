@@ -96,7 +96,7 @@ export async function POST(request: Request) {
   } catch (error) {
     logger.error("[Subscriptions API] Downgrade error", { error: error });
     return NextResponse.json(
-      { success: false, error: "Nie udalo sie zaplanowac obnizenia planu" },
+      { success: false, error: "Nie udało się obsłużyć zmiany planu. Spróbuj ponownie później." },
       { status: 500 },
     );
   }

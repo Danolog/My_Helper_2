@@ -573,7 +573,8 @@ describe("webhook — kwota i waluta wpisu płatności z faktury Stripe", () => 
     scheduledPlanId: null,
     scheduledChangeAt: null,
   };
-  const NEXT_LINE = { period: { start: PERIOD_END, end: PERIOD_END + 30 * 86_400 } };
+  // Linia okresu z ceną planu wiersza (Pro): plan bez zmian, bez ostrzeżenia o braku ceny.
+  const NEXT_LINE = { period: { start: PERIOD_END, end: PERIOD_END + 30 * 86_400 }, price: { id: "price_pro_test" } };
   const invoicePaid = (extra: Record<string, unknown>) => ({
     id: "in_amount",
     subscription: "sub_1",
@@ -594,8 +595,14 @@ describe("webhook — kwota i waluta wpisu płatności z faktury Stripe", () => 
 
   beforeEach(() => {
     retrieveSubscription.mockResolvedValue({ ...STRIPE_SUB, status: "active" });
+    vi.stubEnv("STRIPE_PRICE_BASIC", "price_basic_test");
+    vi.stubEnv("STRIPE_PRICE_PRO", "price_pro_test");
     // Plan salonu w bazie (149.00) — kwota wpisu nie może z niego pochodzić.
     f.selects.push([LOCAL], [PLAN_PRO]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("invoice.paid z rabatem: wpis ma amount_paid (119.20), nie cenę planu (149.00) ani total faktury", async () => {
@@ -608,8 +615,7 @@ describe("webhook — kwota i waluta wpisu płatności z faktury Stripe", () => 
         values: expect.objectContaining({ amount: "119.20", currency: "PLN", status: "succeeded" }),
       }),
     ]);
-    // Jedyne ostrzeżenie: atrapa faktury nie ma ceny w liniach (plan bez zmian).
-    expect(vi.mocked(logger.warn).mock.calls.filter(([m]) => m !== "Paid invoice without a price on its period lines — plan unchanged")).toEqual([]);
+    expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -922,6 +928,67 @@ describe("webhook invoice.paid — plan z ceny opłaconej pozycji faktury", () =
     expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: PLAN_PRO.id }));
     expect(subWrites()[0]?.values).not.toHaveProperty("scheduledPlanId");
     expect(logger.info).not.toHaveBeenCalledWith("Plan changed to the plan of the paid invoice price", expect.anything());
+  });
+
+  it("faktura za wcześniejszy okres z ceną innego planu → plan bez zmian, płatność zapisana, info z samymi id", async () => {
+    // Zapisany okres kończy się po okresie tej faktury (np. spóźnione invoice.paid za okres N po N+1).
+    f.selects.push([{ ...ROW, currentPeriodEnd: new Date(NEXT_END * 1000 + 30 * 86_400_000) }]);
+
+    expect((await deliver(invoice([periodLine({ price: { id: PRICE_BASIC } })]), "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()).toHaveLength(1);
+    expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: PLAN_PRO.id }));
+    expect(subWrites()[0]?.values).not.toHaveProperty("scheduledPlanId");
+    expect(payments()).toEqual([
+      expect.objectContaining({ values: expect.objectContaining({ amount: "60.27", stripePaymentIntentId: "pi_plan" }) }),
+    ]);
+    expect(planSelects()).toEqual([]);
+    expect(logger.info).toHaveBeenCalledWith("Paid invoice for an earlier period — plan unchanged", {
+      eventId: "evt_1",
+      invoiceId: "in_plan",
+      subscriptionId: "sub-local",
+    });
+    expect(logger.info).not.toHaveBeenCalledWith("Plan changed to the plan of the paid invoice price", expect.anything());
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("faktura bez zapisanego końca okresu → plan z ceny", async () => {
+    f.selects.push([{ ...ROW, currentPeriodEnd: null }], [PLAN_BASIC_ROW]);
+
+    await deliver(invoice([periodLine({ price: { id: PRICE_BASIC } })]), "invoice.paid");
+
+    expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: "plan-basic" }));
+  });
+
+  it("faktura bez okresu w liniach → plan nie jest czytany ani zmieniany", async () => {
+    f.selects.push([ROW]);
+
+    await deliver(invoice([{ price: { id: PRICE_BASIC } }]), "invoice.paid");
+
+    expect(planSelects()).toEqual([]);
+    expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: PLAN_PRO.id }));
+  });
+
+  it("ta sama faktura dostarczona dwa razy → ten sam plan, bez drugiego logu zmiany", async () => {
+    const inv = invoice([periodLine({ price: { id: PRICE_BASIC } })]);
+    f.selects.push([ROW], [PLAN_BASIC_ROW]);
+    expect((await deliver(inv, "invoice.paid")).status).toBe(200);
+    expect(subWrites()[0]?.values).toEqual(expect.objectContaining({ planId: "plan-basic" }));
+
+    // Drugie dostarczenie: wiersz po pierwszym zapisie (plan Basic, koniec okresu = koniec tej faktury).
+    f.selects.push([{ ...ROW, planId: "plan-basic", currentPeriodEnd: new Date(NEXT_END * 1000) }], [PLAN_BASIC_ROW]);
+    expect((await deliver(inv, "invoice.paid")).status).toBe(200);
+
+    expect(subWrites()).toHaveLength(2);
+    expect(subWrites()[1]?.values).toEqual(expect.objectContaining({ planId: "plan-basic" }));
+    expect(subWrites()[1]?.values).not.toHaveProperty("scheduledPlanId");
+    expect(planSelects()).toHaveLength(2);
+    expect(vi.mocked(logger.info).mock.calls.filter(([m]) => m === "Plan changed to the plan of the paid invoice price")).toHaveLength(1);
+    for (const p of payments()) expect(p.op).toBe("insert");
+    expect(payments().map((p) => p.values)).toEqual([
+      expect.objectContaining({ stripePaymentIntentId: "pi_plan" }),
+      expect.objectContaining({ stripePaymentIntentId: "pi_plan" }),
+    ]);
   });
 
   it("pozycja jednorazowa (start = end) z inną ceną jest pomijana — plan z pozycji okresowej", async () => {
