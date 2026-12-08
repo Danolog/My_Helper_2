@@ -7,10 +7,17 @@ import { BILLING_DATA_MISSING_CODE, billingDataMessage, missingBillingFields } f
 import { isPlanPurchaseOpen, PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { hostingPlatform } from "@/lib/hosting";
+import { recordLegalAcceptances, requiredLegalVersions } from "@/lib/legal/acceptance";
+import {
+  DPA_ACCEPTANCE_REQUIRED_CODE,
+  DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+  TERMS_VERSION_MISMATCH_CODE,
+  TERMS_VERSION_MISMATCH_MESSAGE,
+} from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
 import { grossGrosze } from "@/lib/plan-price";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
-import { subscriptionPlans, salonSubscriptions, salons } from "@/lib/schema";
+import { legalAcceptances, subscriptionPlans, salonSubscriptions, salons } from "@/lib/schema";
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
@@ -141,7 +148,28 @@ function stripeUnavailableResponse() {
  * (`resource_missing`) counts as ended, any other read error → 503
  * STRIPE_UNAVAILABLE.
  *
- * Request body: { planSlug } — one of PLANS_ON_SALE (src/lib/plan-catalog.ts)
+ * Zgoda na regulamin (zakup planu):
+ * - 409 TERMS_VERSION_MISMATCH (with `termsVersion`): `acceptedTermsVersion` differs
+ *   from the current terms version from the server (src/lib/legal/documents.ts).
+ *   Checked right after PURCHASE_CLOSED, before any database read. Documents not
+ *   published → 503 TERMS_UNAVAILABLE (no consent possible); published without a
+ *   version → 500 (configuration error).
+ * - 409 DPA_ACCEPTANCE_REQUIRED: the salon has no `legal_acceptances` row for the
+ *   DPA in the current version. Checked after the billing data, before any Stripe call.
+ * - The consent row (`legal_acceptances`, document `terms`, source `checkout`,
+ *   version from the server, salon from the session's owned salon, user from the
+ *   session) is written by `recordLegalAcceptances` in its own short forSalon
+ *   transaction, together with the DPA read, committed BEFORE any Stripe call: the
+ *   row stays when Stripe fails afterwards. A failed write → 500
+ *   TERMS_ACCEPTANCE_NOT_RECORDED and no Stripe call. The row id is logged next to
+ *   the Stripe session id (no personal data).
+ *
+ * Only the salon owner reaches the consent write: the salon comes from
+ * `getUserSalonId()` (salon whose `ownerId` is the session user), so an employee or
+ * receptionist account gets 404 before any read or write.
+ *
+ * Request body: { planSlug, acceptedTermsVersion } — planSlug one of PLANS_ON_SALE
+ * (src/lib/plan-catalog.ts)
  * Response:     { url: string }
  */
 export async function POST(request: Request) {
@@ -176,7 +204,7 @@ export async function POST(request: Request) {
 
     // salonId z body (jesli ktos go wysle) schemat pomija (nieznane pola
     // znikaja z wyniku parse) — salon wylacznie z sesji (wyzej).
-    const { planSlug } = subscriptionCheckoutSchema.parse(body);
+    const { planSlug, acceptedTermsVersion } = subscriptionCheckoutSchema.parse(body);
 
     // Zakup planu zamknięty: odmowa przed odczytem planu, wywołaniem Stripe
     // i zapisem. Po sesji, żeby anonim nie poznał stanu sprzedaży.
@@ -184,6 +212,36 @@ export async function POST(request: Request) {
       logger.warn("Subscription checkout refused: plan purchase closed", { planSlug });
       return NextResponse.json(
         { success: false, code: PURCHASE_CLOSED_CODE, error: PURCHASE_CLOSED_MESSAGE },
+        { status: 409 },
+      );
+    }
+
+    // Wersje dokumentów z serwera (rejestr dokumentów). Dokument opublikowany bez
+    // wersji rzuca błąd konfiguracji (→ 500), a nieopublikowane dokumenty znaczą, że
+    // zgody nie da się złożyć — zakup odmówiony, nic nie zostało pobrane.
+    const legalVersions = requiredLegalVersions();
+    if (!legalVersions) {
+      logger.error("Subscription checkout refused: legal documents not published", { planSlug });
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TERMS_UNAVAILABLE",
+          error: "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
+        },
+        { status: 503 },
+      );
+    }
+    // Zgoda dotyczy bieżącej wersji regulaminu; inna wersja (strona otwarta przed
+    // zmianą regulaminu) to brak zgody na obecne warunki.
+    if (acceptedTermsVersion !== legalVersions.terms) {
+      logger.warn("Subscription checkout refused: terms version mismatch", { planSlug });
+      return NextResponse.json(
+        {
+          success: false,
+          code: TERMS_VERSION_MISMATCH_CODE,
+          termsVersion: legalVersions.terms,
+          error: TERMS_VERSION_MISMATCH_MESSAGE,
+        },
         { status: 409 },
       );
     }
@@ -324,6 +382,61 @@ export async function POST(request: Request) {
           error: billingDataMessage(missingBilling),
         },
         { status: 409 },
+      );
+    }
+
+    // Umowa powierzenia w bieżącej wersji i zapis zgody na regulamin: jedna krótka
+    // transakcja salonu, zatwierdzona przed jakimkolwiek wywołaniem Stripe. Wpis
+    // zgody zostaje, gdy Stripe potem zawiedzie (zgodę salon złożył); błąd zapisu
+    // kończy żądanie 500 bez wywołania Stripe.
+    let termsAcceptanceId: string;
+    try {
+      const consent = await salon.raw(async (tx) => {
+        const [dpa] = await tx
+          .select({ id: legalAcceptances.id })
+          .from(legalAcceptances)
+          .where(
+            and(
+              eq(legalAcceptances.salonId, salonId),
+              eq(legalAcceptances.document, "dpa"),
+              eq(legalAcceptances.version, legalVersions.dpa),
+            ),
+          )
+          .limit(1);
+        if (!dpa) return { recorded: false as const };
+        const [id] = await recordLegalAcceptances(tx, {
+          salonId,
+          userId: user.id,
+          acceptance: { source: "checkout", termsVersion: legalVersions.terms },
+        });
+        if (!id) throw new Error("legal_acceptances: brak wiersza po zapisie zgody");
+        return { recorded: true as const, id };
+      });
+      if (!consent.recorded) {
+        logger.warn("Subscription checkout refused: DPA acceptance missing", { planSlug: plan.slug });
+        return NextResponse.json(
+          { success: false, code: DPA_ACCEPTANCE_REQUIRED_CODE, error: DPA_ACCEPTANCE_REQUIRED_MESSAGE },
+          { status: 409 },
+        );
+      }
+      termsAcceptanceId = consent.id;
+    } catch (consentError) {
+      // Bez treści błędu bazy (może zawierać wartości wiersza): nazwa i kod wystarczą.
+      logger.error("Subscription checkout refused: terms acceptance not recorded", {
+        planSlug: plan.slug,
+        errorName: consentError instanceof Error ? consentError.name : typeof consentError,
+        errorCode:
+          typeof consentError === "object" && consentError !== null
+            ? ((consentError as { code?: unknown }).code ?? null)
+            : null,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TERMS_ACCEPTANCE_NOT_RECORDED",
+          error: "Nie udało się zapisać zgody na regulamin. Nic nie zostało pobrane — spróbuj ponownie.",
+        },
+        { status: 500 },
       );
     }
 
@@ -531,6 +644,7 @@ export async function POST(request: Request) {
       logger.info("Stripe Checkout session created", {
         sessionId: checkoutSession.id,
         planSlug: plan.slug,
+        termsAcceptanceId,
       });
 
       return NextResponse.json({
@@ -541,6 +655,7 @@ export async function POST(request: Request) {
       logger.error("Stripe Checkout creation failed", {
         error: stripeError instanceof Error ? stripeError.message : stripeError,
         planSlug: plan.slug,
+        termsAcceptanceId,
       });
       return NextResponse.json(
         {

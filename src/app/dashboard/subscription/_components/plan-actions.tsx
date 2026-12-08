@@ -24,6 +24,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { useState } from "react";
+import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import {
   PlanPriceFootnote,
   PlanPriceHeadline,
@@ -32,6 +34,7 @@ import { Button } from "@/components/ui/button";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
 import { PLANS } from "@/lib/constants";
 import { isPlanPurchaseOpen } from "@/lib/features";
+import { checkoutTermsConsent } from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
@@ -94,7 +97,8 @@ interface PlanActionsProps {
   changePlanLoading: boolean;
   downgradeLoading: boolean;
   cancelLoading: boolean;
-  onChangePlan: (slug: string) => Promise<void>;
+  /** Zakup planu: slug i wersja regulaminu z zaznaczonego pola zgody. */
+  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
   onDowngrade: (slug: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onRefresh: () => void;
@@ -210,8 +214,11 @@ interface UpgradeDialogProps {
   allPlans: AllPlansMap;
   aiTier: AITier;
   changePlanLoading: boolean;
-  onChangePlan: (slug: string) => Promise<void>;
+  onChangePlan: (slug: string, acceptedTermsVersion: string) => Promise<void>;
 }
+
+/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
+const TERMS_CONSENT = checkoutTermsConsent();
 
 function UpgradeDialog({
   plan,
@@ -226,8 +233,12 @@ function UpgradeDialog({
     plan: "pro",
   });
   const priceIncrease = priceDifferenceOrNull(proPrice, currentPrice);
+  // Zgoda na regulamin: bez zaznaczenia przycisk potwierdzenia jest nieaktywny.
+  // Zamknięcie okna czyści zaznaczenie (każdy zakup to osobna zgoda).
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const canConfirm = TERMS_CONSENT !== null && termsAccepted && !changePlanLoading;
   return (
-    <AlertDialog>
+    <AlertDialog onOpenChange={(open) => !open && setTermsAccepted(false)}>
       <AlertDialogTrigger asChild>
         <Button disabled={changePlanLoading}>
           {changePlanLoading ? (
@@ -323,11 +334,20 @@ function UpgradeDialog({
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <CheckoutTermsConsentField
+          id="upgrade-accept-terms"
+          consent={TERMS_CONSENT}
+          checked={termsAccepted}
+          onCheckedChange={setTermsAccepted}
+          disabled={changePlanLoading}
+        />
         <AlertDialogFooter>
           <AlertDialogCancel>Anuluj</AlertDialogCancel>
           <AlertDialogAction
-            onClick={() => onChangePlan("pro")}
-            disabled={changePlanLoading}
+            onClick={() => {
+              if (TERMS_CONSENT && termsAccepted) void onChangePlan("pro", TERMS_CONSENT.version);
+            }}
+            disabled={!canConfirm}
           >
             {changePlanLoading ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />

@@ -14,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import {
   PlanPriceFootnote,
   PlanPriceHeadline,
@@ -31,6 +32,7 @@ import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
 import { TRIAL_DAYS } from "@/lib/constants";
 import { PURCHASE_CLOSED_NO_CHARGE_TEXT, isPlanPurchaseOpen } from "@/lib/features";
+import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
 import { PLANS_ON_SALE, SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { PLAN_AI_FEATURE_ROWS, PRO_INCLUDES_BASIC, featuresFor } from "@/lib/plan-features";
 import { currentRegistrationParams, withRegistrationParams } from "@/lib/registration-params";
@@ -40,6 +42,9 @@ import { PLAN_AFTER_TRIAL_TEXT, trialOfferText } from "@/lib/trial-offer";
 const CONTACT_EMAIL = "kontakt@nordsignal.cc";
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
+
+/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
+const TERMS_CONSENT = checkoutTermsConsent();
 
 type Plan = {
   id: string;
@@ -71,6 +76,10 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
+  // Zgoda na regulamin przy zakupie (zalogowany, zakup otwarty): bez niej przycisk
+  // zakupu jest nieaktywny, a żądanie wysyła wersję regulaminu z pola zgody.
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const termsConsent = TERMS_CONSENT;
 
   const { data: session } = useSession();
   const router = useRouter();
@@ -115,19 +124,24 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
         return;
       }
 
+      if (!termsConsent || !termsAccepted) return;
+
       setCheckoutLoading(planSlug);
 
       try {
         const res = await mutationFetch("/api/subscriptions/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planSlug }),
+          body: JSON.stringify({ planSlug, acceptedTermsVersion: termsConsent.version }),
         });
 
         const data = await res.json();
 
         if (!res.ok || !data.success) {
+          // Odmowa z trasy (m.in. 409 o wersji regulaminu i o umowie powierzenia) pokazana salonowi.
           toast.error(data.error || "Nie udało się rozpocząć płatności");
+          // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
+          if (data.code === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
           return;
         }
 
@@ -141,7 +155,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
         setCheckoutLoading(null);
       }
     },
-    [session, router],
+    [session, router, termsConsent, termsAccepted],
   );
 
   // Karty tylko wtedy, gdy API zwróciło każdy plan w sprzedaży: nie pokazujemy
@@ -158,6 +172,9 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
   // próbnego (SOLD_PLAN_SLUG); pozostałe karty mówią, że plan wybiera się po
   // okresie próbnym. Zalogowany widzi przycisk zakupu tylko przy otwartym zakupie.
   const showCheckoutButton = !isLoggedIn || purchaseOpen;
+  // Zakup (zalogowany): przycisk aktywny dopiero po zaznaczeniu zgody na regulamin.
+  const showTermsConsent = isLoggedIn && purchaseOpen;
+  const purchaseBlockedByConsent = showTermsConsent && (termsConsent === null || !termsAccepted);
 
   if (loading) {
     return (
@@ -200,6 +217,18 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
             Dwa plany. Wszystko z listy na karcie w cenie planu, bez ukrytych kosztów.
           </h1>
         </div>
+
+        {showTermsConsent && (
+          <div className="max-w-3xl mx-auto mb-6">
+            <CheckoutTermsConsentField
+              id="pricing-accept-terms"
+              consent={termsConsent}
+              checked={termsAccepted}
+              onCheckedChange={setTermsAccepted}
+              disabled={checkoutLoading !== null}
+            />
+          </div>
+        )}
 
         {/* Plan Cards */}
         <div className="grid gap-6 md:grid-cols-2 max-w-3xl mx-auto">
@@ -260,7 +289,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
                     <Button
                       className="w-full mt-8"
                       size="lg"
-                      disabled={checkoutLoading !== null}
+                      disabled={checkoutLoading !== null || purchaseBlockedByConsent}
                       onClick={() => handleCheckout(plan.slug)}
                     >
                       {checkoutLoading === plan.slug ? (
@@ -335,7 +364,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
             <div className="flex items-center justify-center gap-4">
               <Button
                 size="lg"
-                disabled={checkoutLoading !== null}
+                disabled={checkoutLoading !== null || purchaseBlockedByConsent}
                 onClick={() => handleCheckout(SOLD_PLAN_SLUG)}
               >
                 {checkoutLoading === SOLD_PLAN_SLUG ? (

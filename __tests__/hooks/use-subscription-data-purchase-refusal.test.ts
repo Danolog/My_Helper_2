@@ -16,6 +16,7 @@ vi.mock("@/lib/api-client", () => ({
   mutationFetch: vi.fn(),
 }));
 
+const TERMS_VERSION = "2026-12-09";
 const FIRST_UNTIL = "2026-12-19T12:00:00.000Z";
 const SECOND_UNTIL = "2027-01-19T12:00:00.000Z";
 const ROUTE_ERROR = "Tekst odmowy z trasy zakupu.";
@@ -101,7 +102,7 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     purchaseBlockedUntilInResponse = SECOND_UNTIL;
 
     await act(async () => {
-      await result.current.handleChangePlan("pro");
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
     });
 
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -117,7 +118,7 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     vi.mocked(mutationFetch).mockResolvedValueOnce(checkoutResponse(409, { success: false }));
 
     await act(async () => {
-      await result.current.handleChangePlan("pro");
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
     });
 
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -133,12 +134,41 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     );
 
     await act(async () => {
-      await result.current.handleChangePlan("pro");
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
     });
 
     expect(toast.error).toHaveBeenCalledWith(ROUTE_ERROR);
     expect(currentFetchCount()).toBe(1);
     expect(result.current.changePlanLoading).toBe(false);
+  });
+
+  it("żądanie zakupu wysyła slug i wersję regulaminu z pola zgody", async () => {
+    const { result } = await renderLoaded();
+    vi.mocked(mutationFetch).mockResolvedValueOnce(checkoutResponse(409, { success: false, error: ROUTE_ERROR }));
+
+    await act(async () => {
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
+    });
+
+    expect(mutationFetch).toHaveBeenCalledWith("/api/subscriptions/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ planSlug: "pro", acceptedTermsVersion: TERMS_VERSION }),
+    });
+  });
+
+  it.each([
+    ["TERMS_VERSION_MISMATCH", "Regulamin zmienił się, gdy strona była otwarta."],
+    ["DPA_ACCEPTANCE_REQUIRED", "Zanim kupisz plan, potrzebujemy Twojej akceptacji."],
+  ])("409 %s: komunikat trasy pokazany salonowi", async (code, error) => {
+    const { result } = await renderLoaded();
+    vi.mocked(mutationFetch).mockResolvedValueOnce(checkoutResponse(409, { success: false, code, error }));
+
+    await act(async () => {
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(error);
   });
 
   it("200 z url: przejście pod url, bez komunikatu o błędzie i bez drugiego pobrania bieżącej subskrypcji", async () => {
@@ -155,7 +185,7 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     );
 
     await act(async () => {
-      await result.current.handleChangePlan("pro");
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
     });
 
     expect(location.href).toBe("https://checkout.example.test/session");
@@ -169,7 +199,7 @@ describe("useSubscriptionData — zakup planu a odpowiedź trasy zakupu", () => 
     vi.mocked(mutationFetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     await act(async () => {
-      await result.current.handleChangePlan("pro");
+      await result.current.handleChangePlan("pro", TERMS_VERSION);
     });
 
     expect(toast.error).toHaveBeenCalledWith(EXCEPTION_ERROR);

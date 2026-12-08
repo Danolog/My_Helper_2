@@ -323,6 +323,14 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       .returning();
     salonId = salon!.id;
     planId = plan!.id;
+    // Akceptacja umowy powierzenia w bieżącej wersji: bez niej checkout odmawia 409 DPA_ACCEPTANCE_REQUIRED.
+    await db.insert(legalAcceptances).values({
+      salonId,
+      userId: USER_ID,
+      document: "dpa",
+      version: requiredLegalVersions()!.dpa,
+      source: "create_salon",
+    });
     getStripeMock.mockReturnValue(fakeStripe);
     sessionUser.current = { id: USER_ID, name: "IT T3", email: `${USER_ID}@example.invalid` };
     sessionSalonId.current = salonId;
@@ -332,6 +340,8 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
     if (!h) return;
     const db = h.db;
     // Kaskada z salonu usuwa subskrypcje i płatności; plan (restrict) potem.
+    // Akceptacje nie mają FK do salonu (dowód przeżywa salon), więc osobno.
+    if (salonId) await db.delete(legalAcceptances).where(eq(legalAcceptances.salonId, salonId));
     if (salonId) await db.delete(salons).where(eq(salons.id, salonId));
     if (planId) await db.delete(subscriptionPlans).where(eq(subscriptionPlans.id, planId));
     await db.delete(user).where(eq(user.id, USER_ID));
@@ -1036,7 +1046,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
         new Request("http://localhost/api/subscriptions/checkout", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ planSlug: testPlanSlug }),
+          body: JSON.stringify({ planSlug: testPlanSlug, acceptedTermsVersion: requiredLegalVersions()!.terms }),
         })
       );
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -1144,6 +1154,18 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect(params.line_items[0]?.price_data?.unit_amount).toBeGreaterThan(0);
       expect(await rows()).toEqual([]);
       expect(logger.error).not.toHaveBeenCalled();
+      // Zgoda zapisana pod rolą aplikacji (RLS salonu) przed sesją Checkout: wersja z serwera, konto z sesji.
+      const accepted = await h!.db
+        .select()
+        .from(legalAcceptances)
+        .where(sql`${legalAcceptances.salonId} = ${salonId} and ${legalAcceptances.source} = 'checkout'`);
+      expect(accepted.map((r) => [r.document, r.version, r.userId])).toEqual([
+        ["terms", requiredLegalVersions()!.terms, USER_ID],
+      ]);
+      expect(logger.info).toHaveBeenCalledWith(
+        "Stripe Checkout session created",
+        expect.objectContaining({ termsAcceptanceId: accepted[0]!.id }),
+      );
     });
 
     it("checkout salonu A z aktywnym wierszem tego planu → 409, bez sesji Checkout (wiersze A widoczne pod RLS)", async () => {

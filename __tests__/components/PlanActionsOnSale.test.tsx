@@ -24,6 +24,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLAN_FEATURES } from "@/lib/plan-features";
 import {
   PLAN_CHANGE_CONTACT_TEXT,
@@ -93,6 +94,7 @@ function renderActions(
   purchaseBlockedUntil: string | null = null,
   aiTier: AITier = "none",
 ) {
+  const onChangePlan = vi.fn().mockResolvedValue(undefined);
   render(
     <PlanActions
       subscription={
@@ -110,12 +112,13 @@ function renderActions(
       changePlanLoading={false}
       downgradeLoading={false}
       cancelLoading={false}
-      onChangePlan={vi.fn()}
+      onChangePlan={onChangePlan}
       onDowngrade={vi.fn()}
       onCancel={vi.fn()}
       onRefresh={vi.fn()}
     />
   );
+  return onChangePlan;
 }
 
 const upgradeButton = () =>
@@ -223,6 +226,40 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(
         await screen.findByRole("button", { name: "Potwierdź upgrade do Pro" })
       ).not.toBeNull();
+    });
+
+    it("okno: przycisk potwierdzenia nieaktywny bez zgody na regulamin; po zaznaczeniu woła onChangePlan z Pro i wersją regulaminu", async () => {
+      const user = userEvent.setup();
+      const onChangePlan = renderActions(basic, "active");
+
+      await user.click(upgradeButton() as HTMLElement);
+      const confirm = await screen.findByRole("button", { name: "Potwierdź upgrade do Pro" });
+      expect(confirm).toBeDisabled();
+      const field = screen.getByTestId("checkout-terms-consent");
+      expect(field).toHaveTextContent(
+        `Akceptuję regulamin w wersji ${LEGAL_DOCUMENTS.terms.version}: cena planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`
+      );
+      expect(screen.getByRole("link", { name: "regulamin" })).toHaveAttribute("href", LEGAL_DOCUMENTS.terms.href);
+
+      await user.click(screen.getByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
+      expect(confirm).toBeEnabled();
+      await user.click(confirm);
+
+      expect(onChangePlan).toHaveBeenCalledTimes(1);
+      expect(onChangePlan).toHaveBeenCalledWith("pro", LEGAL_DOCUMENTS.terms.version);
+    });
+
+    it("okno zamknięte i otwarte ponownie: zgoda nie zostaje zaznaczona", async () => {
+      const user = userEvent.setup();
+      renderActions(basic, "active");
+
+      await user.click(upgradeButton() as HTMLElement);
+      await user.click(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
+      await user.click(screen.getByRole("button", { name: "Anuluj" }));
+      await user.click(upgradeButton() as HTMLElement);
+
+      expect(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeDisabled();
     });
 
     it.each([

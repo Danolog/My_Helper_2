@@ -1,0 +1,60 @@
+"use client";
+
+import Link from "next/link";
+import { Checkbox } from "@/components/ui/checkbox";
+import { checkoutTermsConsentRest, type CheckoutTermsConsent } from "@/lib/legal/checkout-consent";
+
+interface CheckoutTermsConsentFieldProps {
+  /** Pole z `checkoutTermsConsent()`; przy `null` komponent nic nie renderuje. */
+  consent: CheckoutTermsConsent | null;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  /** Identyfikator pola (cennik i okno zmiany planu mają własne). */
+  id: string;
+  disabled?: boolean;
+}
+
+/**
+ * Zgoda na regulamin przy zakupie planu: cena, odnowienie co miesiąc i skutki
+ * braku płatności. Bez zaznaczenia przycisk zakupu jest nieaktywny, a z
+ * zaznaczeniem żądanie wysyła wersję regulaminu (`acceptedTermsVersion`).
+ */
+export function CheckoutTermsConsentField({
+  consent,
+  checked,
+  onCheckedChange,
+  id,
+  disabled = false,
+}: CheckoutTermsConsentFieldProps) {
+  if (consent === null) return null;
+  return (
+    // Cały wiersz jest etykietą (cel dotyku ≥ 44 px); odnośnik do regulaminu działa osobno.
+    <label
+      htmlFor={id}
+      className="flex min-h-11 w-full cursor-pointer items-start gap-3 text-left text-sm leading-snug"
+      data-testid="checkout-terms-consent"
+    >
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(value) => onCheckedChange(value === true)}
+        disabled={disabled}
+        required
+        className="mt-0.5 h-5 w-5"
+      />
+      <span>
+        Akceptuję{" "}
+        {/* Nowa karta: przejście do regulaminu nie zamyka cennika ani okna. */}
+        <Link
+          href={consent.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary underline underline-offset-2"
+        >
+          regulamin
+        </Link>
+        {checkoutTermsConsentRest(consent.version)}
+      </span>
+    </label>
+  );
+}

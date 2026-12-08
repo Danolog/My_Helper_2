@@ -36,7 +36,7 @@ interface UseSubscriptionDataReturn {
   cancelDowngradeLoading: boolean;
   fetchSubscription: (signal?: AbortSignal | null) => Promise<void>;
   handleCancel: () => Promise<void>;
-  handleChangePlan: (targetSlug: string) => Promise<void>;
+  handleChangePlan: (targetSlug: string, acceptedTermsVersion: string) => Promise<void>;
   handleDowngrade: (targetSlug: string) => Promise<void>;
   handleCancelDowngrade: () => Promise<void>;
   setLoading: (loading: boolean) => void;
@@ -170,19 +170,21 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   /**
    * Change the plan (upgrade only).
    * Uses the checkout API which handles new subscriptions and upgrades.
+   * `acceptedTermsVersion`: wersja regulaminu z zaznaczonego pola zgody.
    */
   const handleChangePlan = useCallback(
-    async (targetSlug: string) => {
+    async (targetSlug: string, acceptedTermsVersion: string) => {
       setChangePlanLoading(true);
       try {
         const res = await mutationFetch("/api/subscriptions/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planSlug: targetSlug }),
+          body: JSON.stringify({ planSlug: targetSlug, acceptedTermsVersion }),
         });
         const data = await res.json();
 
         if (!res.ok || !data.success) {
+          // Odmowa z trasy (m.in. 409 o wersji regulaminu i o umowie powierzenia) pokazana salonowi.
           toast.error(data.error || "Nie udało się zmienić planu");
           // 409: the purchase was refused; refresh the current subscription data.
           if (res.status === 409) {
