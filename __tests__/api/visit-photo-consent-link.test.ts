@@ -136,6 +136,14 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
     const res = await call();
     expect(res.body.error).toEqual(expect.stringContaining("nie powstanie"));
     expect(res.body.error).toEqual(expect.stringContaining("30 dniach"));
+    expect(res.body.error).toEqual(expect.stringContaining("nie miała wtedy adresu"));
+  });
+
+  it("409 NO_EMAIL: komunikat nie każe ponawiać i mówi o następnym zdjęciu", async () => {
+    m.send.mockRejectedValue(new PhotoConsentError("NO_EMAIL"));
+    const res = await call();
+    expect(res.body.error).not.toEqual(expect.stringContaining("spróbuj ponownie"));
+    expect(res.body.error).toEqual(expect.stringContaining("następnym zdjęciu"));
   });
 
   it("400 RECIPIENT_NOT_CONFIRMED z warstwy wydania (obrona w głąb)", async () => {

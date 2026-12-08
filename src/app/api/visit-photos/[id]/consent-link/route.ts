@@ -62,11 +62,14 @@ async function readConfirmation(request: Request): Promise<z.output<typeof bodyS
 const cardEmailChanged = () =>
   conflict(
     "CARD_EMAIL_CHANGED",
-    "Adres e-mail na karcie zmieniono po zrobieniu tego zdjęcia, więc link do decyzji o nim nie powstanie. Zdjęcie zostanie usunięte automatycznie po 30 dniach. Przy następnym zdjęciu link zadziała."
+    "Adres e-mail na karcie jest inny niż w chwili zrobienia tego zdjęcia (albo karta nie miała wtedy adresu), więc link do decyzji o tym zdjęciu nie powstanie. Zdjęcie zostanie usunięte automatycznie po 30 dniach. Przy następnym zdjęciu link zadziała."
   );
 
 const noEmail = () =>
-  conflict("NO_EMAIL", "Karta klientki nie ma poprawnego adresu e-mail. Uzupełnij go i spróbuj ponownie.");
+  conflict(
+    "NO_EMAIL",
+    "Karta klientki nie ma poprawnego adresu e-mail. Link do decyzji o tym zdjęciu nie powstanie. Uzupełnij adres na karcie, a link zadziała przy następnym zdjęciu."
+  );
 
 export async function POST(request: Request, { params }: RouteParams) {
   if (!isVisitPhotosEnabled()) return NOT_FOUND();
