@@ -659,6 +659,45 @@ describe("PUT /api/salons/[id]", () => {
     expect(rowA().name).toBe(name.trim());
   });
 
+  // Zły format danych: 400 z jednym kształtem błędu walidacji, nie 500 z wyjątku parsowania.
+  const putRaw = (id: string, raw: string) =>
+    PUT(
+      new Request(`http://localhost/api/salons/${id}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: raw,
+      }),
+      { params: Promise.resolve({ id }) }
+    );
+
+  it.each([
+    ["ucięty JSON", '{"name": "Nowa'],
+    ["nie-JSON", "name=Nowa"],
+    ["puste body", ""],
+  ])("400 — niepoprawny JSON (%s); bez zapisu", async (_label, raw) => {
+    const res = await putRaw(SALON_A, raw);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      success: false,
+      error: "Validation failed",
+      details: { _root: "Niepoprawny format danych" },
+    });
+    expect(rowA().name).toBe("SalonA");
+  });
+
+  it.each([
+    ["nazwa jako liczba", { name: 123 }],
+    ["telefon jako liczba", { name: "Nowa", phone: 500600700 }],
+    ["body jako tablica", [{ name: "Nowa" }]],
+    ["body jako napis", "Nowa"],
+    ["body null", null],
+  ])("400 — zły typ danych (%s); bez zapisu", async (_label, body) => {
+    const res = await put(SALON_A, body);
+    expect(res.status).toBe(400);
+    expect((await res.json()).success).toBe(false);
+    expect(rowA()).toMatchObject({ name: "SalonA", phone: "+48500000000" });
+  });
+
   it("400 — brak name; bez zapisu", async () => {
     const res = await put(SALON_A, { email: "inny@example.com" });
     expect(res.status).toBe(400);
