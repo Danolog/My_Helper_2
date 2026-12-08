@@ -21,6 +21,7 @@ import { legalAcceptances, subscriptionPlans, salonSubscriptions, salons } from 
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
+import { stripePriceIdForPlan } from "@/lib/stripe-plan-price";
 import { retrieveStripeSubscriptionLocked } from "@/lib/subscription-locks";
 import {
   CURRENT_LOCAL_STATUSES,
@@ -43,18 +44,6 @@ const warsawDate = new Intl.DateTimeFormat("pl-PL", {
 // 30 minut do 24 godzin od utworzenia sesji; 5 minut ponad dolną granicę to
 // zapas na opóźnienie żądania i różnicę zegarów.
 const CHECKOUT_SESSION_TTL_SECONDS = 35 * 60;
-
-/**
- * Stripe price ID of the purchased plan: STRIPE_PRICE_BASIC for "basic",
- * STRIPE_PRICE_PRO for "pro", trimmed. Missing or blank value → undefined
- * (no price). The other plan's variable is not read.
- */
-function getStripePriceId(slug: string): string | undefined {
-  let priceId: string | undefined;
-  if (slug === "basic") priceId = process.env.STRIPE_PRICE_BASIC;
-  else if (slug === "pro") priceId = process.env.STRIPE_PRICE_PRO;
-  return priceId?.trim() || undefined;
-}
 
 /**
  * Niezgodności ceny Stripe z planem: waluta PLN, cena cykliczna co 1 miesiąc,
@@ -456,7 +445,7 @@ export async function POST(request: Request) {
     // Run) bez niego trasa odmawia tutaj: przed odczytami subskrypcji w Stripe,
     // bez sesji Checkout i bez zapisu. Poza hostingiem cena powstaje w żądaniu
     // (niżej).
-    const priceId = getStripePriceId(plan.slug);
+    const priceId = stripePriceIdForPlan(plan.slug);
     const platform = hostingPlatform();
     if (!priceId && platform) {
       logger.error("Subscription checkout refused: Stripe price not configured on hosting", {

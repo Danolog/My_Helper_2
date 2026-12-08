@@ -956,18 +956,15 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect(seen).toEqual({ role: appRole, salon: salonId, lock_timeout: "5s", held: 1 });
     });
 
-    it("POST 200 przy active: obniżenie zaplanowane na koniec okresu (zapis pod RLS salonu)", async () => {
+    it("POST 409 PLAN_CHANGE_UNSUPPORTED przy active (odczyt pod RLS salonu): zmianę planu robi obsługa, zero zapisów", async () => {
       await activeOnHigherPlan(false);
+      const before = await rows();
 
       const { status, body } = await post();
 
-      expect(status).toBe(200);
-      expect(body).toEqual(
-        expect.objectContaining({ success: true, currentPlan: `${testPlanSlug}-hi`, targetPlan: testPlanSlug })
-      );
-      expect((await rows()).map((r) => [r.status, r.scheduledPlanId, r.scheduledChangeAt])).toEqual([
-        ["active", planId, periodEnd],
-      ]);
+      expect(status).toBe(409);
+      expect(body).toEqual(expect.objectContaining({ success: false, code: "PLAN_CHANGE_UNSUPPORTED" }));
+      expect(await rows()).toEqual(before);
       expect(logger.error).not.toHaveBeenCalled();
     });
 
@@ -995,7 +992,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
-    it.each(routes)("%s ‖ blokada salonu: trasa czeka w pg_locks (granted = false), po zwolnieniu 200", async (method, call) => {
+    it.each(routes)("%s ‖ blokada salonu: trasa czeka w pg_locks (granted = false), po zwolnieniu odpowiedź (POST 409, DELETE 200)", async (method, call) => {
       await activeOnHigherPlan(method === "DELETE");
       const barrier = holdSalonLock();
       await barrier.held;
@@ -1005,9 +1002,9 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       barrier.release();
       await barrier.done;
 
-      expect((await pending).status).toBe(200);
+      expect((await pending).status).toBe(method === "POST" ? 409 : 200);
       const [row] = await rows();
-      expect(row?.scheduledPlanId).toBe(method === "POST" ? planId : null);
+      expect(row?.scheduledPlanId).toBeNull();
     });
 
     it.each(routes)(

@@ -24,7 +24,7 @@
  */
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { salonSubscriptions, salons, subscriptionPlans } from "@/lib/schema";
-import { CURRENT_LOCAL_STATUSES } from "@/lib/subscription-predicates";
+import { CURRENT_LOCAL_STATUSES, hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { dbSystem } from "./db-system";
 
 /** Plany, które administrator może ustawić (slug w `subscription_plans`). */
@@ -39,9 +39,9 @@ export interface AdminSalonPlanEntry {
   plan: AdminPlanSlug | null;
   status: string | null;
   trialEndsAt: Date | null;
-  /** Bieżący wiersz ma identyfikator subskrypcji Stripe — plan zmienia wtedy tylko Stripe. */
+  /** Bieżący wiersz ma prawdziwą subskrypcję Stripe (`sim_*` to brak) — plan idzie wtedy za ceną w Stripe. */
   hasStripe: boolean;
-  /** Bieżący wiersz ma zaplanowaną zmianę planu na koniec okresu. */
+  /** Bieżący wiersz ma zaplanowaną zmianę planu (sprzed zasady „zmiana planu przez obsługę”); przełącznik ją czyści. */
   hasScheduledChange: boolean;
 }
 
@@ -80,7 +80,7 @@ export async function listSalonPlansForAdmin(): Promise<AdminSalonPlanEntry[]> {
     plan: toAdminPlanSlug(row.planSlug),
     status: row.status,
     trialEndsAt: row.trialEndsAt,
-    hasStripe: row.stripeSubscriptionId !== null,
+    hasStripe: hasRealStripeSubscription(row.stripeSubscriptionId),
     hasScheduledChange: row.scheduledPlanId !== null,
   }));
 }

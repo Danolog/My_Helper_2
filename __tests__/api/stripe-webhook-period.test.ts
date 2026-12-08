@@ -280,7 +280,7 @@ describe("invoice.paid (odnowienie) — okres", () => {
     const set = subUpdate();
     expect(set).toEqual(expect.objectContaining({ status: "active", canceledAt: null }));
     expectPaidPeriodWritten(set);
-    expect(logger.warn).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.warn).mock.calls.filter(([m]) => m !== "Paid invoice without a price on its period lines — plan unchanged")).toEqual([]);
     expect(payment()?.values).toEqual(expect.objectContaining({ stripePaymentIntentId: "pi_1", status: "succeeded" }));
   });
 
@@ -313,7 +313,7 @@ describe("invoice.paid (odnowienie) — okres", () => {
     stripeSays({ status: "active", canceled_at: null, cancel_at_period_end: false });
     expect(await deliver("invoice.paid", paidInvoice({ data: [PLAN_LINE] }))).toBe(200);
     expectPaidPeriodWritten(subUpdate());
-    expect(logger.warn).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.warn).mock.calls.filter(([m]) => m !== "Paid invoice without a price on its period lines — plan unchanged")).toEqual([]);
   });
 
   it("faktura bez linii → status zapisany, okres bez zmian (bez pól okresu w set), ostrzeżenie, płatność zapisana", async () => {

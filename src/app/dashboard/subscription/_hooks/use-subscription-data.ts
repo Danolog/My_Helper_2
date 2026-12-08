@@ -33,13 +33,11 @@ interface UseSubscriptionDataReturn {
   expirationData: ExpirationData | null;
   cancelLoading: boolean;
   changePlanLoading: boolean;
-  downgradeLoading: boolean;
   cancelDowngradeLoading: boolean;
   fetchSubscription: (signal?: AbortSignal | null) => Promise<void>;
   handleCancel: () => Promise<void>;
   /** Zwraca kod odmowy trasy zakupu albo null (`ChangePlanHandler`). */
   handleChangePlan: ChangePlanHandler;
-  handleDowngrade: (targetSlug: string) => Promise<void>;
   handleCancelDowngrade: () => Promise<void>;
   setLoading: (loading: boolean) => void;
 }
@@ -60,7 +58,6 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
   const [changePlanLoading, setChangePlanLoading] = useState(false);
-  const [downgradeLoading, setDowngradeLoading] = useState(false);
   const [cancelDowngradeLoading, setCancelDowngradeLoading] = useState(false);
   const [expirationData, setExpirationData] = useState<ExpirationData | null>(
     null,
@@ -215,45 +212,6 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     [fetchSubscription],
   );
 
-  /**
-   * Schedule a downgrade to a lower plan.
-   * The change takes effect at the end of the current billing period.
-   */
-  const handleDowngrade = useCallback(
-    async (targetSlug: string) => {
-      setDowngradeLoading(true);
-      try {
-        const res = await mutationFetch("/api/subscriptions/downgrade", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ targetPlanSlug: targetSlug }),
-        });
-        const data = await res.json();
-
-        if (!res.ok || !data.success) {
-          toast.error(
-            data.error || "Nie udało się zaplanować obniżenia planu",
-          );
-          return;
-        }
-
-        toast.success("Obniżenie planu zaplanowane", {
-          description:
-            "Plan zostanie zmieniony na Basic po zakończeniu bieżącego okresu rozliczeniowego.",
-        });
-
-        // Refresh subscription data
-        setLoading(true);
-        await fetchSubscription();
-      } catch {
-        toast.error("Wystąpił błąd podczas obniżania planu");
-      } finally {
-        setDowngradeLoading(false);
-      }
-    },
-    [fetchSubscription],
-  );
-
   /** Cancel a scheduled downgrade. */
   const handleCancelDowngrade = useCallback(async () => {
     setCancelDowngradeLoading(true);
@@ -295,12 +253,10 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     expirationData,
     cancelLoading,
     changePlanLoading,
-    downgradeLoading,
     cancelDowngradeLoading,
     fetchSubscription,
     handleCancel,
     handleChangePlan,
-    handleDowngrade,
     handleCancelDowngrade,
     setLoading,
   };

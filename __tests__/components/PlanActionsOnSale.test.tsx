@@ -112,10 +112,8 @@ function renderActions(
       purchaseBlockedUntil={purchaseBlockedUntil as never}
       aiTier={aiTier}
       changePlanLoading={false}
-      downgradeLoading={false}
       cancelLoading={false}
       onChangePlan={onChangePlan}
-      onDowngrade={vi.fn()}
       onCancel={vi.fn()}
       onRefresh={vi.fn()}
     />
@@ -165,10 +163,11 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(contactNote()).toBeNull();
     });
 
-    it("plan Pro, status active, bez zaplanowanej zmiany: jest przycisk „Zmień na Basic”, brak przycisku „Zmień na Pro”", () => {
+    it("plan Pro, status active, bez zaplanowanej zmiany: adres zamiast „Zmień na Basic”, brak przycisku „Zmień na Pro”", () => {
       renderActions(pro, "active");
 
-      expect(downgradeButton()).not.toBeNull();
+      expect(downgradeButton()).toBeNull();
+      expect(downgradeContactNote()).not.toBeNull();
       expect(upgradeButton()).toBeNull();
     });
   });
@@ -313,18 +312,19 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(intro.textContent).not.toMatch(/odblokuj/i);
     });
 
-    it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmień na Pro”, jest przycisk „Zmień na Basic”", () => {
+    it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmień na Pro” i „Zmień na Basic”, jest adres", () => {
       renderActions(pro, "active");
 
       expect(upgradeButton()).toBeNull();
-      expect(downgradeButton()).not.toBeNull();
+      expect(downgradeButton()).toBeNull();
+      expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
     });
   });
 });
 
-describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji", () => {
-  // Trasa obniżenia planu szuka wyłącznie subskrypcji `active`: w okresie
-  // próbnym przycisk prowadziłby do 404, więc zamiast niego jest adres.
+describe("PlanActions — zmiana Pro na Basic przez obsługę", () => {
+  // Trasa obniżenia planu odpowiada 409 każdej aktywnej subskrypcji, a w okresie
+  // próbnym 404 — przycisku nie ma w żadnym stanie, jest adres.
   it("plan Pro, status trialing: brak przycisku „Zmień na Basic”, jest adres do zgłoszenia zmiany planu", () => {
     renderActions(pro, "trialing");
 
@@ -343,11 +343,13 @@ describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji
     expect(downgradeContactNote()).not.toBeNull();
   });
 
-  it("plan Pro, status active: przycisk „Zmień na Basic” jak dotąd, bez adresu", () => {
+  it("plan Pro, status active: adres zamiast przycisku „Zmień na Basic”", () => {
     renderActions(pro, "active");
 
-    expect(downgradeButton()).not.toBeNull();
-    expect(downgradeContactNote()).toBeNull();
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+    expect(downgradeContactNote()).toHaveTextContent(SUPPORT_CONTACT);
+    expect(cancelButton()).not.toBeNull();
   });
 
   it.each(["active", "trialing", "canceled"] as const)(
@@ -372,9 +374,9 @@ describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji
   });
 });
 
-describe("PlanActions — „Zmień na Basic” a subskrypcja opłacana w Stripe", () => {
-  // Trasa obniżenia odrzuca opłaconą subskrypcję Stripe (409
-  // PLAN_CHANGE_UNSUPPORTED): zmianę planu robi obsługa ręcznie.
+describe("PlanActions — „Zmień na Basic” a Stripe i stara zaplanowana zmiana", () => {
+  // Trasa obniżenia odrzuca każdą aktywną subskrypcję (409
+  // PLAN_CHANGE_UNSUPPORTED): zmianę planu robi obsługa.
   it.each([false, true])("plan Pro, active, prawdziwe id Stripe (zakup otwarty: %s): adres zamiast przycisku", (open) => {
     purchase.open = open;
     catalog.withPro = open;
@@ -386,18 +388,22 @@ describe("PlanActions — „Zmień na Basic” a subskrypcja opłacana w Stripe
     expect(cancelButton()).not.toBeNull();
   });
 
-  it.each([null, "sim_123"])("plan Pro, active, id Stripe %s: przycisk „Zmień na Basic”, bez adresu", (stripeSubscriptionId) => {
+  it.each([null, "sim_123"])("plan Pro, active, id Stripe %s: adres zamiast przycisku", (stripeSubscriptionId) => {
     renderActions(pro, "active", null, "none", { stripeSubscriptionId });
 
-    expect(downgradeButton()).not.toBeNull();
-    expect(downgradeContactNote()).toBeNull();
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
   });
 
-  it("plan Pro, active, prawdziwe id Stripe, zaplanowana zmiana: ani przycisku, ani adresu", () => {
-    renderActions(pro, "active", null, "none", { stripeSubscriptionId: "sub_paid_1", scheduledPlanId: "p1" });
+  it.each([
+    ["prawdziwe id Stripe", "sub_paid_1"],
+    ["bez Stripe", null],
+  ])("plan Pro, active, %s, stara zaplanowana zmiana: adres, bez przycisku", (_n, stripeSubscriptionId) => {
+    renderActions(pro, "active", null, "none", { stripeSubscriptionId, scheduledPlanId: "p1" });
 
     expect(downgradeButton()).toBeNull();
-    expect(downgradeContactNote()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+    expect(downgradeContactNote()).toHaveTextContent(SUPPORT_CONTACT);
   });
 
   it.each(["canceled", "past_due"] as const)("plan Pro, %s, prawdziwe id Stripe: ani przycisku, ani adresu", (status) => {

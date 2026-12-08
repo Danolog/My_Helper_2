@@ -11,14 +11,21 @@ import {
   depositPayments,
   salonSubscriptions,
   subscriptionPayments,
+  subscriptionPlans,
 } from "@/lib/schema";
 import { getStripe, getStripeWebhookSecret } from "@/lib/stripe";
 import { stripeAmountToColumns } from "@/lib/stripe-amount";
-import { paidInvoicePeriod, type StripeInvoicePeriodSource } from "@/lib/stripe-period";
+import { paidInvoicePeriod } from "@/lib/stripe-period";
+import {
+  paidInvoicePriceIds,
+  planSlugForStripePrice,
+  type StripeInvoiceLinePriceSource,
+} from "@/lib/stripe-plan-price";
 import {
   confirmSubscriptionCheckout,
   type SubscriptionCheckoutSession,
 } from "@/lib/subscription-confirmation";
+import type { SubscriptionTx } from "@/lib/subscription-locks";
 import { paidPeriodEndSql, paidPeriodStartSql } from "@/lib/subscription-paid-period";
 import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
 import { subscriptionStateFromStripe, withLockedStripeSubscriptionRow } from "@/lib/subscription-sync";
@@ -44,8 +51,8 @@ interface RawInvoiceData {
       subscription?: string | { id: string };
     };
   };
-  // Invoice lines (the paid period is read from them); `has_more` = list truncated in the event
-  lines?: (NonNullable<StripeInvoicePeriodSource["lines"]> & { has_more?: boolean }) | null;
+  // Invoice lines (the paid period and its price are read from them); `has_more` = list truncated in the event
+  lines?: (NonNullable<StripeInvoiceLinePriceSource["lines"]> & { has_more?: boolean }) | null;
 }
 
 /**
@@ -111,9 +118,9 @@ function getPaymentIntentIdFromInvoice(invoice: RawInvoiceData, fallback: string
  * POST /api/stripe/webhook
  *
  * Stripe webhook endpoint that handles subscription lifecycle events:
- * - invoice.paid: renewal payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), status synced from Stripe, paid period from the invoice lines
+ * - invoice.paid: renewal payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), status synced from Stripe, paid period and plan (price of the paid line) from the invoice lines
  * - invoice.payment_failed: failed payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), state synced from Stripe
- * - customer.subscription.updated / deleted: state synced from Stripe
+ * - customer.subscription.updated / deleted: state synced from Stripe (never the plan)
  *   (the event is only a signal — see src/lib/subscription-sync.ts)
  *
  * And deposit (zadatek) Checkout events (metadata.kind === "deposit"):
@@ -260,6 +267,43 @@ function invoicePaymentColumns(
 }
 
 /**
+ * Plan of a paid Stripe invoice: from the price of the line that pays the
+ * period (STRIPE_PRICE_BASIC / STRIPE_PRICE_PRO), looked up in
+ * subscription_plans. Support changes the price in Stripe without proration,
+ * so the new plan starts with the next paid invoice — this is where our row
+ * follows it. null = keep the stored plan: no price on the period lines
+ * (warn), a price that is not one plan's price or a plan missing in the
+ * catalogue (error, ids only, manual handling).
+ */
+async function planIdFromPaidInvoice(
+  tx: SubscriptionTx,
+  invoice: RawInvoiceData,
+  context: { eventId: string; invoiceId: string; subscriptionId: string; salonId: string }
+): Promise<string | null> {
+  const priceIds = paidInvoicePriceIds(invoice);
+  if (priceIds.length === 0) {
+    logger.warn("Paid invoice without a price on its period lines — plan unchanged", context);
+    return null;
+  }
+  const slugs = new Set(priceIds.map((id) => planSlugForStripePrice(id)));
+  const [slug] = [...slugs];
+  if (slugs.size !== 1 || !slug) {
+    logger.error("Paid invoice price is not the price of one plan — plan unchanged, manual handling", context);
+    return null;
+  }
+  const [plan] = await tx
+    .select({ id: subscriptionPlans.id })
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.slug, slug))
+    .limit(1);
+  if (!plan) {
+    logger.error("Plan of the paid invoice price missing in subscription_plans — plan unchanged, manual handling", context);
+    return null;
+  }
+  return plan.id;
+}
+
+/**
  * Handle invoice.paid — renewal. The status does not come from the event (T3): under the
  * stripe_sub lock the CURRENT status is read from Stripe, never a hard-coded
  * "active" (a late invoice.paid after deleted must not revive a canceled
@@ -270,6 +314,8 @@ function invoicePaymentColumns(
  * line list (`has_more`) → warn. The payment is recorded (idempotent) with the
  * invoice `amount_paid` and `currency`; when they cannot be converted, the row is
  * still written as above, no payment is recorded and an error is logged.
+ * On a live row paid in Stripe the plan follows the price of the paid line
+ * (`planIdFromPaidInvoice`); a scheduled change is never applied there.
  */
 async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
   const invoice = event.data.object as unknown as RawInvoiceData;
@@ -315,9 +361,21 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
     }
     const clearScheduled = { scheduledPlanId: null, scheduledChangeAt: null };
 
-    // Scheduled plan change (downgrade) — only on a live subscription without Stripe billing.
     let newPlanId = sub.planId;
-    if (!dropScheduled && state && sub.scheduledPlanId && sub.scheduledChangeAt && new Date(sub.scheduledChangeAt) <= new Date()) {
+    if (state && hasRealStripeSubscription(sub.stripeSubscriptionId)) {
+      // Plan from the price Stripe has just charged (the only source of the plan of a paid subscription).
+      const paidPlanId = await planIdFromPaidInvoice(tx, invoice, {
+        eventId: event.id,
+        invoiceId: invoice.id,
+        subscriptionId: sub.id,
+        salonId: sub.salonId,
+      });
+      if (paidPlanId && paidPlanId !== sub.planId) {
+        newPlanId = paidPlanId;
+        logger.info("Plan changed to the plan of the paid invoice price", { eventId: event.id, subscriptionId: sub.id });
+      }
+    } else if (!dropScheduled && state && sub.scheduledPlanId && sub.scheduledChangeAt && new Date(sub.scheduledChangeAt) <= new Date()) {
+      // Scheduled plan change (downgrade) — only on a live subscription without Stripe billing.
       newPlanId = sub.scheduledPlanId;
       logger.info("Applying scheduled plan change", { subscriptionId: sub.id });
     }
