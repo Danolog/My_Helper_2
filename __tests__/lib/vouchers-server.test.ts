@@ -5,7 +5,7 @@
  * Prawdziwą bazę, wyzwalacze i RLS sprawdza `__tests__/pg/vouchers-guarantees.pg.test.ts` (CI).
  */
 import { PgDialect } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Atrapa transakcji Drizzle: każde wywołanie najwyższego poziomu (select, insert, update, execute)
@@ -49,12 +49,12 @@ const h = vi.hoisted(() => {
     execute: () => chain("execute"),
     transaction: (fn: (sp: unknown) => Promise<unknown>) => fn(tx),
   };
-  return { state, tx, isActiveSalonService: vi.fn(), readSalonWriteAccess: vi.fn() };
+  /** Każde wywołanie `forSalon` = nowa transakcja, czyli osobne połączenie z puli. */
+  const forSalon = vi.fn(() => ({ raw: (fn: (tx: unknown) => Promise<unknown>) => fn(tx) }));
+  return { state, tx, forSalon, isActiveSalonService: vi.fn(), readSalonWriteAccess: vi.fn() };
 });
 
-vi.mock("@/lib/server/repository", () => ({
-  forSalon: () => ({ raw: (fn: (tx: unknown) => Promise<unknown>) => fn(h.tx) }),
-}));
+vi.mock("@/lib/server/repository", () => ({ forSalon: h.forSalon }));
 vi.mock("@/lib/server/voucher-definitions", () => ({ isActiveSalonService: h.isActiveSalonService }));
 vi.mock("@/lib/salon-write-access", () => ({
   requireWritableSalon: vi.fn(async () => null),
@@ -69,6 +69,7 @@ vi.mock("@/lib/vouchers/sale-texts", async (importOriginal) => ({
   },
 }));
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
+import { CURRENT_SALON_NOTICE_TEMPLATE } from "@/lib/legal/salon-notice";
 import {
   correctVoucherVatKind,
   eventActorColumns,
@@ -142,6 +143,7 @@ beforeEach(() => {
   h.isActiveSalonService.mockReset();
   h.readSalonWriteAccess.mockReset();
   h.readSalonWriteAccess.mockResolvedValue({ mode: "full" });
+  h.forSalon.mockClear();
 });
 
 describe("isVoucherCodeHashConflict", () => {
@@ -1096,5 +1098,128 @@ describe("voucherSaleReadiness: lista kontrolna panelu zgodna z voucherSaleOffer
   it("błąd bazy przechodzi dalej", async () => {
     h.state.results = [new Error("connection refused")];
     await expect(voucherSaleReadiness(SALON)).rejects.toThrow("connection refused");
+  });
+});
+
+describe("bony z informacją hostowaną: tylko przy pełnym dostępie salonu (recenzja Ryana #789)", () => {
+  const ORIGIN = "https://app.example.invalid";
+  const HOSTED_URL = `${ORIGIN}/salons/${SALON}/klauzula`;
+  const offerRow = {
+    id: "def-1",
+    name: "Bon 200 zł",
+    kind: "amount",
+    serviceName: null,
+    serviceActive: null,
+    grossAmountGr: 20000,
+    vatRate: "23",
+    validityMonths: 12,
+  };
+  /** Komplet do sprzedaży bez własnego adresu klauzuli, z akceptacją informacji hostowanej. */
+  const hostedSalon = () => {
+    const { privacyNoticeUrl: _own, ...rest } = saleReadySalon().settingsJson as Record<string, unknown>;
+    return saleReadySalon({
+      settingsJson: {
+        ...rest,
+        sellerLegalName: "Anna Kowalska Salon Testowy",
+        hostedNotice: { templateId: CURRENT_SALON_NOTICE_TEMPLATE, acceptedAt: "2026-12-01T10:00:00.000Z", acceptedBy: "user-1" },
+      },
+    });
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", ORIGIN);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** Wiersze subskrypcji salonu (zapytanie `selectSalonAccessRows` na `h.tx`). */
+  const DAY = 24 * 60 * 60 * 1000;
+  const subRow = (over: Record<string, unknown> = {}) => ({
+    planSlug: "basic",
+    planName: "Basic",
+    status: "trialing",
+    trialEndsAt: new Date(Date.now() + 7 * DAY),
+    currentPeriodStart: null,
+    currentPeriodEnd: null,
+    createdAt: new Date(Date.now() - DAY),
+    ...over,
+  });
+  const FULL = [subRow()];
+  /** Tryb tylko do odczytu: okres próbny po terminie. */
+  const READ_ONLY = [subRow({ trialEndsAt: new Date(Date.now() - DAY) })];
+
+  it("pełny dostęp: zamówienie dostaje pełny adres hostowany", async () => {
+    h.state.results = [[hostedSalon()], FULL];
+    const state = await voucherSaleState(h.tx as never, SALON);
+    expect(state).toMatchObject({ ok: true, seller: { privacyNoticeUrl: HOSTED_URL } });
+  });
+
+  it("dostęp czytany w transakcji wołającego: bez nowego połączenia (recenzja Leo #791)", async () => {
+    const savepoint = vi.spyOn(h.tx, "transaction");
+    try {
+      h.state.results = [[hostedSalon()], FULL];
+      expect(await voucherSaleState(h.tx as never, SALON)).toMatchObject({ ok: true });
+      // Zapytanie o subskrypcję poszło przez h.tx (punkt zapisu tej samej transakcji).
+      expect(ops()).toEqual(["select", "select"]);
+      expect(savepoint).toHaveBeenCalledTimes(1);
+      expect(h.forSalon).not.toHaveBeenCalled();
+      expect(h.readSalonWriteAccess).not.toHaveBeenCalled();
+
+      // Oferta i lista kontrolna: dokładnie jedna transakcja na wywołanie.
+      h.state.calls = [];
+      h.state.results = [[hostedSalon()], FULL, [offerRow], []];
+      expect(await voucherSaleOffer(SALON)).toMatchObject({ ok: true });
+      expect(h.forSalon).toHaveBeenCalledTimes(1);
+
+      h.forSalon.mockClear();
+      h.state.results = [[hostedSalon()], FULL, [offerRow], []];
+      expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, missing: [] });
+      expect(h.forSalon).toHaveBeenCalledTimes(1);
+      expect(h.readSalonWriteAccess).not.toHaveBeenCalled();
+    } finally {
+      savepoint.mockRestore();
+    }
+  });
+
+  it.each([
+    ["read_only", READ_ONLY],
+    ["none (brak subskrypcji)", []],
+    ["unavailable (błąd odczytu)", new Error("connection refused")],
+  ])("tryb %s: seller_data_missing, bez adresu hostowanego", async (_mode, access) => {
+    h.state.results = [[hostedSalon()], access];
+    expect(await voucherSaleState(h.tx as never, SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+  });
+
+  it("błąd odczytu dostępu w ofercie: odmowa, a transakcja działa dalej (punkt zapisu)", async () => {
+    h.state.results = [[hostedSalon()], new Error("connection refused"), [offerRow], []];
+    expect(await voucherSaleOffer(SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+    h.state.results = [[hostedSalon()], new Error("connection refused"), [offerRow], []];
+    expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, missing: ["privacy_notice"] });
+  });
+
+  it("tryb tylko do odczytu: oferta publiczna też odmawia", async () => {
+    h.state.results = [[hostedSalon()], READ_ONLY, [offerRow], []];
+    expect(await voucherSaleOffer(SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+  });
+
+  it("tryb tylko do odczytu z własnym adresem: adres własny bez sprawdzania dostępu", async () => {
+    h.state.results = [[saleReadySalon()]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toMatchObject({
+      ok: true,
+      seller: { privacyNoticeUrl: "https://example.invalid/rodo" },
+    });
+    expect(ops()).toEqual(["select"]);
+    expect(h.readSalonWriteAccess).not.toHaveBeenCalled();
+  });
+
+  it("panel salonu tylko do odczytu: klauzula na liście braków (nie „jest”)", async () => {
+    h.state.results = [[hostedSalon()], READ_ONLY, [offerRow], []];
+    expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, blockedBy: null, missing: ["privacy_notice"] });
+  });
+
+  it("panel z pełnym dostępem: informacja hostowana spełnia warunek klauzuli", async () => {
+    h.state.results = [[hostedSalon()], FULL, [offerRow], []];
+    expect(await voucherSaleReadiness(SALON)).toMatchObject({ found: true, blockedBy: null, missing: [] });
   });
 });

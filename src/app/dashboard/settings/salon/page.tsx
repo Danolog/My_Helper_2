@@ -37,6 +37,11 @@ import {
   isValidSalonName,
 } from "@/lib/salon-name";
 import { SALON_NIP_INPUT_MAX_LENGTH, SALON_NIP_INVALID_MESSAGE, parseSalonNip } from "@/lib/salon-nip";
+import {
+  SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE,
+  SALON_SELLER_LEGAL_NAME_MAX_LENGTH,
+  parseSalonSellerLegalName,
+} from "@/lib/salon-seller-legal-name";
 
 interface SalonData {
   id: string;
@@ -48,6 +53,7 @@ interface SalonData {
   district?: string | null;
   industryType: string | null;
   nip?: string | null;
+  sellerLegalName?: string | null;
 }
 
 const INDUSTRY_TYPES = [
@@ -86,6 +92,9 @@ export default function SalonSettingsPage() {
   const [district, setDistrict] = useState("");
   const [industryType, setIndustryType] = useState("");
   const [nip, setNip] = useState("");
+  const [legalName, setLegalName] = useState("");
+  // Nazwa zapisana w salonie — zapis wysyła pole tylko, gdy wpisana się różni (pusty odczyt nie usuwa).
+  const [savedLegalName, setSavedLegalName] = useState("");
   const [noticeLoad, setNoticeLoad] = useState<NoticeLoadState>("loading");
   // Adres zapisany w salonie — zapis wysyła pole tylko, gdy wpisany się różni.
   const [savedNoticeUrl, setSavedNoticeUrl] = useState("");
@@ -106,6 +115,8 @@ export default function SalonSettingsPage() {
           setDistrict(data.salon.district || "");
           setIndustryType(data.salon.industryType || "");
           setNip(data.salon.nip || "");
+          setLegalName(data.salon.sellerLegalName || "");
+          setSavedLegalName(data.salon.sellerLegalName || "");
         }
       } catch {
         toast.error("Nie można załadować danych salonu");
@@ -158,6 +169,12 @@ export default function SalonSettingsPage() {
       toast.error(SALON_DISTRICT_INVALID_MESSAGE);
       return;
     }
+    const trimmedLegalName = legalName.trim();
+    const legalNameChanged = trimmedLegalName !== savedLegalName;
+    if (legalNameChanged && trimmedLegalName !== "" && parseSalonSellerLegalName(trimmedLegalName) === null) {
+      toast.error(SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE);
+      return;
+    }
     const trimmedNip = nip.trim();
     if (trimmedNip !== "" && parseSalonNip(trimmedNip) === null) {
       toast.error(SALON_NIP_INVALID_MESSAGE);
@@ -184,6 +201,7 @@ export default function SalonSettingsPage() {
           district: parsedDistrict.data ?? null,
           industryType: industryType || null,
           nip: trimmedNip || null,
+          ...(legalNameChanged ? { sellerLegalName: trimmedLegalName || null } : {}),
           ...(noticeChanged ? { privacyNoticeUrl: trimmedNoticeUrl || null } : {}),
         }),
       });
@@ -196,6 +214,12 @@ export default function SalonSettingsPage() {
         setDistrict(data.data?.district ?? "");
         // Serwer zwraca NIP jako 10 cyfr (bez kresek i „PL”).
         setNip(data.data?.nip ?? "");
+        if (legalNameChanged) {
+          // Serwer zwraca nazwę tylko wtedy, gdy wysłaliśmy pole.
+          const storedLegalName: string = data.data?.sellerLegalName ?? "";
+          setLegalName(storedLegalName);
+          setSavedLegalName(storedLegalName);
+        }
         if (noticeChanged) {
           // Serwer zwraca adres po normalizacji (np. z ukośnikiem na końcu).
           const storedUrl: string = data.data?.privacyNoticeUrl ?? "";
@@ -204,7 +228,7 @@ export default function SalonSettingsPage() {
         }
       } else {
         toast.error(
-          data.details?.name ?? data.details?.city ?? data.details?.district ?? data.details?.nip ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
+          data.details?.name ?? data.details?.city ?? data.details?.district ?? data.details?.sellerLegalName ?? data.details?.nip ?? data.details?.privacyNoticeUrl ?? data.error ?? "Błąd zapisywania danych"
         );
       }
     } catch {
@@ -338,6 +362,24 @@ export default function SalonSettingsPage() {
                 Widoczne na wizytówce salonu.
               </p>
             </div>
+          </div>
+
+          <div>
+            <Label htmlFor="salon-legal-name">Pełna nazwa firmy (jak w CEIDG albo KRS)</Label>
+            <Input
+              id="salon-legal-name"
+              value={legalName}
+              onChange={(e) => setLegalName(e.target.value)}
+              placeholder="np. Anna Kowalska Studio Ania"
+              maxLength={SALON_SELLER_LEGAL_NAME_MAX_LENGTH}
+              autoComplete="organization"
+              aria-describedby="salon-legal-name-help"
+            />
+            <p id="salon-legal-name-help" className="mt-1 text-sm text-muted-foreground">
+              Jednoosobowa działalność: imię i nazwisko oraz nazwa firmy, jeśli ją masz, np. Anna Kowalska
+              Studio Ania. Spółka: nazwa z formą prawną, np. Studio Ania sp. z o.o. Ta nazwa trafia na bony
+              i do informacji o danych klientów.
+            </p>
           </div>
 
           <div>

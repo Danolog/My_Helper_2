@@ -46,6 +46,8 @@ export async function GET() {
               createdAt: salons.createdAt,
               // NIP salonu (`settingsJson.nip`, dane sprzedawcy bonów): do edycji w Dane salonu.
               nip: sql<string | null>`${salons.settingsJson}->>'nip'`,
+              // Pełna nazwa firmy (`settingsJson.sellerLegalName`): do edycji w Dane salonu.
+              sellerLegalName: sql<string | null>`${salons.settingsJson}->>'sellerLegalName'`,
             })
             .from(salons)
             .where(eq(salons.id, ctx.salonId))
@@ -53,11 +55,12 @@ export async function GET() {
         )
       : [];
 
-    // NIP edytuje tylko właścicielka (Ustawienia → Dane salonu); personel dostaje kształt bez niego.
-    const { nip, ...publicFields } = salon ?? { nip: null };
+    // NIP i pełną nazwę firmy edytuje tylko właścicielka (Ustawienia → Dane salonu); personel
+    // dostaje kształt bez nich.
+    const { nip, sellerLegalName, ...publicFields } = salon ?? { nip: null, sellerLegalName: null };
     return NextResponse.json({
       success: true,
-      salon: salon ? (ctx?.role === "owner" ? { ...publicFields, nip } : publicFields) : null,
+      salon: salon ? (ctx?.role === "owner" ? { ...publicFields, nip, sellerLegalName } : publicFields) : null,
     });
   } catch (error) {
     logger.error("[Salons Mine API] Error", { error: error });

@@ -26,6 +26,7 @@ import {
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { SALON_NAME_INVALID_MESSAGE } from "@/lib/salon-name";
 import { SALON_NIP_KEY } from "@/lib/salon-nip";
+import { SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE, SALON_SELLER_LEGAL_NAME_KEY } from "@/lib/salon-seller-legal-name";
 import { isOnlineBookingOpen, requireWritableSalon } from "@/lib/salon-write-access";
 import { forSalon } from "@/lib/server/repository";
 import {
@@ -990,6 +991,119 @@ describe("PUT /api/salons/[id] — NIP salonu", () => {
     const res = await put(SALON_B, { name: "SalonB", nip: NIP });
     expect(res.status).toBe(403);
     expect(tables.salons!.find((s) => s.id === SALON_B)!.settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+});
+
+/**
+ * PUT — pełna nazwa firmy (`settingsJson.sellerLegalName`, decyzja CRCO): ten sam wzór co NIP,
+ * jeden klucz przez jsonb_set, null/pusty = usunięcie, reguła `isValidSalonLegalName`.
+ */
+describe("PUT /api/salons/[id] — pełna nazwa firmy", () => {
+  const SETTINGS_BEFORE = { fiscal: { printerIp: "10.0.0.5" }, loyalty: { enabled: true } };
+  const LEGAL = "Anna Kowalska Studio Ania";
+  const rowA = () => tables.salons!.find((s) => s.id === SALON_A)!;
+
+  type Node = { type: string; args: [TemplateStringsArray, ...unknown[]] };
+  const render = (node: Node) => {
+    const [strings, ...values] = node.args;
+    return { text: Array.from(strings).join("?"), values };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seed();
+    loginAs(OWNER_A);
+  });
+
+  it("200 — nazwa z odstępami: jsonb_set na kluczu sellerLegalName, zapis po obcięciu jako parametr", async () => {
+    const res = await put(SALON_A, { name: "SalonA", sellerLegalName: "  " + LEGAL + "  " });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ sellerLegalName: LEGAL });
+    const { text, values } = render(rowA().settingsJson as Node);
+    expect(text).toContain("jsonb_set(coalesce(?, '{}'::jsonb), ARRAY[?::text], to_jsonb(?::text))");
+    expect(values).toEqual(["salons.settingsJson", SALON_SELLER_LEGAL_NAME_KEY, LEGAL]);
+  });
+
+  it.each([
+    ["null", null],
+    ["pusty napis", ""],
+    ["same spacje", "   "],
+  ])("200 — %s usuwa klucz sellerLegalName", async (_label, sellerLegalName) => {
+    const res = await put(SALON_A, { name: "SalonA", sellerLegalName });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.sellerLegalName).toBeNull();
+    const { text, values } = render(rowA().settingsJson as Node);
+    expect(text).toContain("coalesce(?, '{}'::jsonb) - ?::text");
+    expect(values).toEqual(["salons.settingsJson", SALON_SELLER_LEGAL_NAME_KEY]);
+  });
+
+  it("200 — nazwa z NIP w jednym zapisie: wyrażenie nazwy działa na wyniku NIP", async () => {
+    const res = await put(SALON_A, { name: "SalonA", nip: "1234563218", sellerLegalName: LEGAL });
+    expect(res.status).toBe(200);
+    const outer = render(rowA().settingsJson as Node);
+    expect(outer.text).toContain("jsonb_set(?, ARRAY[?::text], to_jsonb(?::text))");
+    expect(outer.values.slice(1)).toEqual([SALON_SELLER_LEGAL_NAME_KEY, LEGAL]);
+    expect(render(outer.values[0] as Node).values).toEqual(["salons.settingsJson", SALON_NIP_KEY, "1234563218"]);
+  });
+
+  it("200 — bez klucza: settingsJson nietknięte, odpowiedź bez pola", async () => {
+    const res = await put(SALON_A, { name: "SalonA" });
+    expect((await res.json()).data).not.toHaveProperty("sellerLegalName");
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it.each([
+    ["za krótka", "AB"],
+    ["bez litery", "12345"],
+    ["za długa", "A".repeat(201)],
+    ["dwie linie", "Anna Kowalska" + String.fromCodePoint(10) + "Studio"],
+    ["znak niewidoczny", "Anna" + String.fromCodePoint(0x200b) + "Kowalska"],
+    ["liczba zamiast napisu", 12345],
+  ])("400 — %s: komunikat pola, bez zapisu", async (_label, sellerLegalName) => {
+    const res = await put(SALON_A, { name: "Nowa", sellerLegalName });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.details).toHaveProperty("sellerLegalName");
+    if (typeof sellerLegalName === "string") {
+      expect(body.details.sellerLegalName).toBe(SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE);
+    }
+    expect(rowA()).toMatchObject({ name: "SalonA", settingsJson: SETTINGS_BEFORE });
+  });
+
+  it("401 — bez sesji: bez zapisu", async () => {
+    vi.mocked(requireAuth).mockResolvedValue(
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 }) as Awaited<ReturnType<typeof requireAuth>>
+    );
+    const res = await put(SALON_A, { name: "SalonA", sellerLegalName: LEGAL });
+    expect(res.status).toBe(401);
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it("403 — cudzy salon: nazwa salonu B nietknięta", async () => {
+    const res = await put(SALON_B, { name: "SalonB", sellerLegalName: LEGAL });
+    expect(res.status).toBe(403);
+    expect(tables.salons!.find((s) => s.id === SALON_B)!.settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it("403 — salon tylko do odczytu: bez zapisu", async () => {
+    vi.mocked(requireWritableSalon).mockResolvedValueOnce(
+      NextResponse.json({ success: false, code: "SALON_READ_ONLY" }, { status: 403 }) as never
+    );
+    const res = await put(SALON_A, { name: "SalonA", sellerLegalName: LEGAL });
+    expect(res.status).toBe(403);
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
+  });
+
+  it("404 — salon nie istnieje", async () => {
+    const res = await put(MISSING_SALON, { name: "X1", sellerLegalName: LEGAL });
+    expect(res.status).toBe(404);
+  });
+
+  it("500 — błąd bazy przy odczycie własności: bez zapisu", async () => {
+    state.failSelect = new Error("db down");
+    const res = await put(SALON_A, { name: "SalonA", sellerLegalName: LEGAL });
+    expect(res.status).toBe(500);
+    expect(rowA().settingsJson).toEqual(SETTINGS_BEFORE);
   });
 });
 

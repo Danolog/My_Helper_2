@@ -30,8 +30,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock("drizzle-orm", () => ({
   eq: (...args: unknown[]) => ({ type: "eq", args }),
-  // `settingsJson->>'nip'`: atrapa projekcji czyta pole `nip` wiersza.
-  sql: () => "salons.nip",
+  // `settingsJson->>'<klucz>'`: atrapa projekcji czyta pole wiersza o nazwie klucza (nip, sellerLegalName).
+  sql: (strings: TemplateStringsArray) => `salons.${strings.join("").split("'")[1]}`,
 }));
 
 vi.mock("@/lib/schema", () => ({
@@ -99,8 +99,9 @@ const SALON_ROW = {
   slug: "pracownia",
   createdAt: CREATED_AT,
   ownerId: "user-owner",
-  settingsJson: { secret: true, nip: "1234563218" },
+  settingsJson: { secret: true, nip: "1234563218", sellerLegalName: "Anna Kowalska Pracownia" },
   nip: "1234563218",
+  sellerLegalName: "Anna Kowalska Pracownia",
   updatedAt: new Date("2026-12-04T10:00:00.000Z"),
 };
 
@@ -150,12 +151,13 @@ describe("GET /api/salons/mine", () => {
       state.ctx = { salonId: SALON_ID, role, userId: `user-${role}` };
       const { status, body } = await parseResponse<{ success: boolean; salon: Record<string, unknown> }>(await GET());
       expect(status).toBe(200);
-      // NIP (dane sprzedawcy bonów) tylko dla właścicielki; personel bez zmian.
-      const { createdAt, nip, ...rest } = body.salon;
+      // NIP i pełna nazwa firmy (dane sprzedawcy bonów) tylko dla właścicielki; personel bez zmian.
+      const { createdAt, nip, sellerLegalName, ...rest } = body.salon;
       expect(createdAt).toBe(CREATED_AT.toISOString());
       expect(nip).toBe(role === "owner" ? "1234563218" : undefined);
+      expect(sellerLegalName).toBe(role === "owner" ? "Anna Kowalska Pracownia" : undefined);
       expect(rest).toEqual(SALON_BEFORE_PR8B);
-      const extra = role === "owner" ? ["createdAt", "nip"] : ["createdAt"];
+      const extra = role === "owner" ? ["createdAt", "nip", "sellerLegalName"] : ["createdAt"];
       expect(Object.keys(body.salon).sort()).toEqual([...Object.keys(SALON_BEFORE_PR8B), ...extra].sort());
       expect(body.salon).not.toHaveProperty("ownerId");
       expect(body.salon).not.toHaveProperty("settingsJson");

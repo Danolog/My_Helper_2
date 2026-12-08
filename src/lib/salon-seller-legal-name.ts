@@ -12,10 +12,19 @@
 import { isValidSalonLegalName } from "@/lib/legal/salon-notice";
 
 export const SALON_SELLER_LEGAL_NAME_KEY = "sellerLegalName";
+/** Najdłuższa nazwa (reguła `isValidSalonLegalName`): limit pola w panelu. */
+export const SALON_SELLER_LEGAL_NAME_MAX_LENGTH = 200;
+export const SALON_SELLER_LEGAL_NAME_INVALID_MESSAGE =
+  "Niepoprawna pełna nazwa firmy. Wpisz od 3 do 200 znaków w jednej linii, np. imię i nazwisko z nazwą firmy.";
+
+/** Nazwa do zapisu (po obcięciu odstępów) albo null, gdy wpis nie spełnia reguły. */
+export function parseSalonSellerLegalName(input: unknown): string | null {
+  return isValidSalonLegalName(input) ? (input as string).trim() : null;
+}
 
 /** Nazwa po obcięciu odstępów albo null (brak klucza, inny typ, wpis niespełniający reguły). */
 export function readSalonSellerLegalName(settingsJson: unknown): string | null {
   if (!settingsJson || typeof settingsJson !== "object" || Array.isArray(settingsJson)) return null;
   const value = (settingsJson as Record<string, unknown>)[SALON_SELLER_LEGAL_NAME_KEY];
-  return isValidSalonLegalName(value) ? (value as string).trim() : null;
+  return parseSalonSellerLegalName(value);
 }

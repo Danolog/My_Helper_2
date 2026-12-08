@@ -9,7 +9,8 @@ import { isSmsLinkOrigin } from "@/lib/salon-phone-sms";
 import { readSalonSellerLegalName } from "@/lib/salon-seller-legal-name";
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { salons } from "@/lib/schema";
-import { forSalon } from "@/lib/server/repository";
+import { forSalon, type DbTx } from "@/lib/server/repository";
+import { readSalonAccessInTx } from "@/lib/server/salon-access-tx";
 
 /**
  * Informacja salonu o przetwarzaniu danych (klauzula RODO salonu): jedno źródło adresu
@@ -135,9 +136,36 @@ export async function readSalonNoticeRow(
 export async function resolveSalonPrivacyNotice(salonId: string): Promise<SalonPrivacyNotice | null> {
   const row = await readSalonNoticeRow(salonId);
   if (!row) return null;
-  const notice = resolveNoticeFromRow(salonId, row);
+  return hostedOnlyWithFullAccess(salonId, resolveNoticeFromRow(salonId, row));
+}
+
+/**
+ * Adres hostowany tylko przy pełnym dostępie salonu: w trybie tylko do odczytu strona
+ * odpowiada 404, więc linku nie dajemy (null). Własny adres salonu przechodzi bez zmian,
+ * a stan dostępu czytamy tylko przy adresie hostowanym. Błąd odczytu dostępu = brak
+ * pełnego dostępu (`readSalonWriteAccess`), czyli null.
+ */
+export async function hostedOnlyWithFullAccess(
+  salonId: string,
+  notice: SalonPrivacyNotice | null
+): Promise<SalonPrivacyNotice | null> {
   if (notice?.source !== "hosted") return notice;
   return (await readSalonWriteAccess(salonId)).mode === "full" ? notice : null;
+}
+
+/**
+ * `hostedOnlyWithFullAccess` w transakcji wołającego (`forSalon(salonId)`): dostęp salonu czyta
+ * `readSalonAccessInTx` na tym samym połączeniu, bez drugiej transakcji z puli (recenzja Leo #791).
+ * Te same reguły: własny adres bez odczytu dostępu, hostowany tylko przy `mode === "full"`,
+ * błąd odczytu = `unavailable`, czyli null.
+ */
+export async function hostedOnlyWithFullAccessInTx(
+  tx: DbTx,
+  salonId: string,
+  notice: SalonPrivacyNotice | null
+): Promise<SalonPrivacyNotice | null> {
+  if (notice?.source !== "hosted") return notice;
+  return (await readSalonAccessInTx(tx, salonId)).mode === "full" ? notice : null;
 }
 
 /** Sam adres z `resolveSalonPrivacyNotice` (dotychczasowi wołający). */
