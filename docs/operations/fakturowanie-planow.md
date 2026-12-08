@@ -13,6 +13,8 @@ Stripe pobiera pieniądze, ale nie jest naszym systemem do faktur. Faktury wysta
 
 Płatność za plan jest pobierana z góry za cały okres. W rozumieniu przepisów o podatku VAT to zapłata przed wykonaniem usługi, więc obowiązek podatkowy powstaje w dniu, w którym obciążyliśmy kartę salonu. Fakturę trzeba wystawić najpóźniej piętnastego dnia następnego miesiąca. Rytm opisany niżej daje kilka dni zapasu do tego terminu.
 
+Kopia, którą salon dostaje e-mailem, to wizualizacja faktury z kodem weryfikującym z Krajowego Systemu e-Faktur. Gdy ten system nie działa, Darek wystawia fakturę w trybie awaryjnym Fakturowni i nie czeka na naprawę, bo termin piętnastego dnia biegnie dalej. Jeśli działalność Darka korzysta jeszcze ze zwolnienia z Krajowego Systemu e-Faktur dla najmniejszych sprzedawców (do końca 2026 roku), Darek potwierdza to z księgową; wtedy zdania o tym systemie stosujemy od 1 stycznia 2027.
+
 ## Kto wystawia faktury
 
 Faktury wystawia Darek, bo to jego działalność jest sprzedawcą i tylko on ma dostęp do Fakturowni i do wysyłki do Krajowego Systemu e-Faktur. Zastępstwa nie ma.
@@ -27,7 +29,7 @@ Skutek: jeśli Darek wie, że nie będzie mógł wystawiać faktur dłużej niż
 
 ## Co musi być na fakturze
 
-- **Nabywca:** dane do faktury, które salon wpisał w ustawieniach aplikacji. Jeśli ich brakuje albo są niepełne, nie zgadujemy. Piszemy do salonu z prośbą o uzupełnienie i wystawiamy fakturę po odpowiedzi, nadal w terminie ustawowym.
+- **Nabywca:** dane do faktury, które salon wpisał w ustawieniach aplikacji. Jeśli ich brakuje albo są niepełne, nie zgadujemy. Piszemy do salonu z prośbą o uzupełnienie i wystawiamy fakturę po odpowiedzi, nadal w terminie ustawowym. Jeśli salon nie odpowie przed piętnastym dniem następnego miesiąca, wystawiamy fakturę w terminie na dane, które są w ustawieniach, a dane nabywcy poprawiamy fakturą korygującą po odpowiedzi salonu.
 - **Data otrzymania zapłaty:** dzień, w którym Stripe obciążył kartę salonu, a nie dzień wystawienia faktury i nie dzień wypłaty pieniędzy na nasze konto.
 - **Pozycja:** „Plan Basic MyHelper” albo „Plan Pro MyHelper”, z okresem od–do, za który salon zapłacił. Okres odczytujemy w Stripe przy płatności.
 - **Kwoty:** cena netto, stawka 23% i kwota brutto. Kwota brutto musi być dokładnie równa kwocie pobranej z karty: 60,27 zł za Basic i 97,17 zł za Pro. Jeśli się nie zgadza, nie wystawiamy faktury, tylko zgłaszamy sprawę Felixowi, bo oznacza to złą cenę ustawioną w Stripe.
@@ -41,7 +43,7 @@ Osobna seria pozwala w jednym widoku zobaczyć przychód z planów, oddzielnie o
 
 ## Nieudana płatność
 
-Gdy Stripe nie pobierze opłaty (karta odrzucona, brak środków, wygasła karta), salon przechodzi ścieżką zaległej płatności z punktu 12.9 regulaminu: Stripe ponawia próby, a salon dostaje wezwanie do aktualizacji karty.
+Gdy Stripe nie pobierze opłaty (karta odrzucona, brak środków, wygasła karta), salon przechodzi ścieżką zaległej płatności z punktu 12.9 regulaminu: Stripe ponawia próby, a salon dostaje wezwanie do aktualizacji karty. Harmonogram ponowień w ustawieniach Stripe musi mieścić się w siedmiu dniach z punktu 12.9, bo inaczej salon zapłaciłby za okres, którego część miał z panelem tylko do odczytu. Darek sprawdza to ustawienie przed pierwszą sprzedażą.
 
 Zasada dla faktur: **nie ma zapłaty, nie ma faktury.** Nieudanej próby nie fakturujemy. Fakturę wystawiamy dopiero za płatność, która się udała przy ponowieniu, z datą tej udanej płatności. Jeśli żadne ponowienie się nie uda i subskrypcja wygaśnie, faktury za ten okres nie ma wcale.
 
@@ -59,7 +61,7 @@ VAT ze zwrotu nie jest dla nas stratą, bo odzyskujemy go fakturą korygującą.
 
 ### Odstąpienie od umowy (punkt 14.3 regulaminu)
 
-Salon, który ma prawo odstąpić od umowy, dostaje **pełny zwrot** całej zapłaconej kwoty. Pieniądze muszą wrócić najpóźniej w ciągu czternastu dni od dnia, w którym dostaliśmy oświadczenie o odstąpieniu. Robimy to wcześniej, najlepiej w dniu otrzymania oświadczenia. Czternaście dni to granica, a nie cel. Korekta do zera tego samego dnia co zwrot.
+Każde oświadczenie o odstąpieniu złożone w terminie, czyli w ciągu czternastu dni od zakupu, od salonu prowadzonego jako jednoosobowa działalność przyjmujemy bez sprawdzania, czy umowa ma dla niego charakter zawodowy. Przy zakupie tego nie pytamy, więc nie ma czego sprawdzać. Odmowę spółce rozstrzyga Darek. Salon, którego oświadczenie przyjęliśmy, dostaje **pełny zwrot** całej zapłaconej kwoty. Pieniądze muszą wrócić najpóźniej w ciągu czternastu dni od dnia, w którym dostaliśmy oświadczenie o odstąpieniu. Robimy to wcześniej, najlepiej w dniu otrzymania oświadczenia. Czternaście dni to granica, a nie cel. Korekta do zera tego samego dnia co zwrot.
 
 Subskrypcję w Stripe anulujemy ze skutkiem natychmiastowym, żeby Stripe nie pobrał kolejnej opłaty.
 
@@ -81,13 +83,19 @@ Ten sam wzór stosujemy przy rozwiązaniu natychmiastowym, bo regulamin w punkci
 
 ### Wypowiedzenie przez salon (punkt 6.4 regulaminu)
 
-Salon wypowiada umowę e-mailem, a umowa kończy się w dniu, w którym dostaliśmy tę wiadomość. Regulamin obiecuje, że po tym dniu nie pobieramy kolejnych opłat. Stripe sam o wypowiedzeniu nie wie. Jeśli nikt nie anuluje subskrypcji, Stripe pobierze kolejną opłatę w dniu odnowienia i złamiemy obietnicę z regulaminu.
+Salon wypowiada umowę e-mailem, a umowa kończy się w dniu, w którym dostaliśmy tę wiadomość, chyba że salon wskaże w niej późniejszy termin. Regulamin obiecuje, że po tym dniu nie pobieramy kolejnych opłat. Stripe sam o wypowiedzeniu nie wie. Jeśli nikt nie anuluje subskrypcji, Stripe pobierze kolejną opłatę w dniu odnowienia i złamiemy obietnicę z regulaminu.
 
-Dlatego: **subskrypcję w Stripe anulujemy tego samego dnia, w którym przyszła wiadomość z wypowiedzeniem**, i odpisujemy salonowi, że umowa się zakończyła i kolejnych opłat nie będzie. Wiadomość z wypowiedzeniem i naszą odpowiedź zachowujemy w skrzynce obsługi jako dowód daty.
+Dlatego: **subskrypcję w Stripe anulujemy tego samego dnia, w którym przyszła wiadomość z wypowiedzeniem**: ze skutkiem natychmiastowym albo, jeśli salon wskazał późniejszy termin, ze skutkiem na ten dzień (w Stripe anulowanie w podanym dniu, nie od razu). Odpisujemy salonowi, kiedy umowa się kończy i że kolejnych opłat nie będzie. W odpowiedzi dopisujemy jedno zdanie: jeśli salon woli mieć dostęp do końca opłaconego okresu, może zamiast wypowiedzenia zrezygnować z subskrypcji w panelu (punkt 12.11 regulaminu), a wtedy zwrotu nie ma, bo okres jest wykorzystany do końca. Wiadomość z wypowiedzeniem i naszą odpowiedź zachowujemy w skrzynce obsługi jako dowód daty.
 
-Zwrotu za resztę opłaconego okresu nie ma, bo umowę kończy salon, i nie ma faktury korygującej. Czy salonowi, który ma prawa konsumenta jako jednoosobowa działalność, wolno nie zwrócić reszty, ocenia dział prawny. Do tej oceny obowiązuje zasada z tego akapitu.
+Salon dostaje zwrot za niewykorzystaną część opłaconego okresu, liczony tym samym wzorem co przy rozwiązaniu umowy przez nas (punkty 6.5 i 16.4), z fakturą korygującą tego samego dnia. Dniem końca umowy we wzorze jest dzień otrzymania wypowiedzenia albo późniejszy termin wskazany przez salon. Jeśli ten termin przypada na koniec opłaconego okresu albo później, zwrotu i korekty nie ma. Regulamin w punkcie 6.4 zwrotu nie wyklucza, a zatrzymanie opłaty za dni, w których nie świadczymy usługi, byłoby wątpliwe wobec salonu prowadzonego jako jednoosobowa działalność, który ma prawa konsumenta. Zwrot jest dla salonu korzystniejszy niż tekst regulaminu, więc nie zmienia jego warunków.
+
+Skutek dla rachunku wyników: każde wypowiedzenie w trakcie okresu zmniejsza przychód o zwróconą część opłaty, a prowizja Stripe od pierwotnej płatności zostaje w całości kosztem. Liczbę i sumę takich zwrotów Felix pokazuje w raporcie tygodniowym obok odstąpień.
 
 Jeśli mimo to Stripe pobrał opłatę po dniu wypowiedzenia (na przykład wiadomość przyszła w dniu odnowienia, a anulowanie zrobiliśmy później), oddajemy całą tę opłatę tego samego dnia, w którym to zauważymy, i wystawiamy do niej fakturę oraz korektę do zera, jak przy każdym zwrocie.
+
+### Rezygnacja w panelu (punkt 12.11 regulaminu)
+
+Salon, który rezygnuje z subskrypcji w panelu, korzysta z planu do końca opłaconego okresu, a Stripe nie pobiera kolejnej opłaty. Zwrotu ani faktury korygującej nie ma, bo okres jest wykonany do końca.
 
 ## Uzgodnienie miesięczne
 
@@ -96,9 +104,11 @@ Najpóźniej dziesiątego dnia miesiąca Darek albo Felix sprawdza poprzedni mie
 1. Suma kwot brutto z faktur za plany równa się sumie udanych płatności w Stripe. Suma faktur korygujących równa się sumie zwrotów w Stripe.
 2. Każda udana płatność ma swoją fakturę, a każdy zwrot swoją korektę. Parę wskazuje numer płatności w uwagach faktury.
 3. Prowizje Stripe zapisujemy jako koszt, na podstawie raportu wypłat ze Stripe za ten miesiąc.
-4. Eksport listy faktur z Fakturowni i raport wypłat ze Stripe trafiają do folderu finansów na Dysku, tego samego, do którego Darek co miesiąc wrzuca rozliczenia kosztów.
+4. Do folderu finansów na Dysku, tego samego, do którego Darek co miesiąc wrzuca rozliczenia kosztów, trafia zestawienie bez danych nabywców: numer faktury, data, kwoty, suma miesiąca i wynik zgodności ze Stripe. Eksportu z Fakturowni ani raportu wypłat ze Stripe na Dysk nie wrzucamy, bo zawierają dane nabywców. Pełne dane zostają w Fakturowni i w Stripe.
 
 Każda różnica oznacza brakującą fakturę, brakującą korektę albo zwrot bez dokumentu. Brakujący dokument wystawiamy od razu, a przyczynę zapisujemy w notatce do uzgodnienia, żeby powtarzający się błąd było widać. Z uzgodnionych liczb Felix robi rachunek wyników MyHelper za miesiąc. Bez uzgodnienia rachunek ma oznaczenie „plan, bez wykonania”.
+
+Uzgodnienia, wypowiedzenia z naszymi odpowiedziami i oświadczenia o odstąpieniu przechowujemy pięć lat od końca roku, w którym minął termin zapłaty podatku, tak jak podaje polityka prywatności, a potem usuwamy. Pilnuje tego Felix przy przeglądzie w marcu.
 
 ## Czego nie robić
 
