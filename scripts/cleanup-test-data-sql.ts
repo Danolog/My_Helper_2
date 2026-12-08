@@ -212,6 +212,12 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
     kind: "keep",
     reason: "Identyfikatory SMS-ów wysłanych przez dostawcę muszą przetrwać usunięcie salonów, dopóki dostawca nie potwierdzi usunięcia swojej kopii (prośba raz w miesiącu).",
   },
+  // Ślad zdjęć wizyt i zgód (migracja 0041): wyzwalacz odrzuca usunięcie wiersza młodszego
+  // niż 365 dni dla każdej roli; starsze usuwa cron retencji.
+  visit_photo_audit_events: {
+    kind: "keep",
+    reason: "Ślad zdjęć wizyt i zgód (bez danych klientki) przechowujemy 365 dni bez możliwości skrócenia; starsze wpisy usuwa cron retencji.",
+  },
 };
 
 /**
@@ -289,6 +295,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "verification",
   "user",
   "sms_provider_deletions",
+  "visit_photo_audit_events",
   "subscription_plans",
   "auth_rate_limit",
 ];

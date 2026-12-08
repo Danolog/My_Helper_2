@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { mutationFetch } from "@/lib/api-client";
+import { PHOTO_UPLOAD_STATEMENTS, PHOTO_UPLOAD_STATEMENTS_VERSION } from "@/lib/visit-photos/staff-statements";
 
 /** Górna granica pliku po stronie przeglądarki — ta sama co na serwerze (10 MB). */
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -20,8 +21,9 @@ export const VISIT_PHOTO_TEXTS = {
   add: "Zdjęcie pracy",
   privacy:
     "Zdjęcie widzi tylko personel salonu. Bez zgody klientki zostanie usunięte automatycznie po 30 dniach.",
-  basis: "Klientka wie o zdjęciu i zgodziła się na jego zrobienie.",
-  noHealth: "Zdjęcie nie pokazuje stanu zdrowia (np. zmian skórnych, blizn, objawów chorób).",
+  // Oświadczenia personelu: treść z numerem wersji w jednym miejscu (wersja idzie z formularzem).
+  basis: PHOTO_UPLOAD_STATEMENTS.basis,
+  noHealth: PHOTO_UPLOAD_STATEMENTS.noHealth,
   submit: "Dodaj zdjęcie",
   cancel: "Anuluj",
   pending: "Czeka na zgodę klientki",
@@ -140,6 +142,7 @@ export function VisitPhotoCard({ appointment }: VisitPhotoCardProps) {
       form.append("file", file);
       form.append("basisConfirmed", "true");
       form.append("noHealthData", "true");
+      form.append("statementsVersion", PHOTO_UPLOAD_STATEMENTS_VERSION);
       const res = await mutationFetch(`/api/appointments/${appointment.id}/visit-photos`, {
         method: "POST",
         body: form,

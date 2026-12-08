@@ -506,12 +506,30 @@ Do zrobienia przed włączeniem:
       usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`; na
       prawdziwym Postgresie w roli aplikacji, z odmową blokady wizyty innego
       salonu: `__tests__/pg/visit-photo-create-lock.pg.test.ts`, E785-3).
-- [ ] **Z1 (Ryan, rec. #785): wersja oświadczeń w śladzie.** Treść obu
-      oświadczeń personelu w jednym miejscu z numerem wersji (na wzór
-      `PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`). Karta wyświetla
-      tę treść, a ślad `visit_photo.created` zapisuje numer wersji obok powodu.
-      Test przypina treść do wersji. Bez migracji.
-- [ ] **Z2 (Ryan, rec. #785): ślad na 365 dni bez możliwości skrócenia.**
+- [x] **Z1 (Ryan, rec. #785): wersja oświadczeń w śladzie.** Treść obu
+      oświadczeń personelu jest w jednym miejscu z numerem wersji:
+      `src/lib/visit-photos/staff-statements.ts` (dodanie zdjęcia
+      `zdjecie.dodanie.v1`, potwierdzenie adresu `zdjecie.adres.v1`). Karta
+      i przycisk linku wyświetlają tę treść i odsyłają numer wersji; serwer
+      przyjmuje tylko bieżącą (inna → 409 `STATEMENTS_OUTDATED`, pracownik
+      odświeża stronę). Numer trafia do tabeli śladu (`created`,
+      `consent_link_issued`), do wiersza zdjęcia
+      (`consent_link_statement_version`) i do dowodu zgody
+      (`client_consents.link_statement_version`, wyzwalacz sprawdza zgodność
+      z wierszem zdjęcia). Zmiana treści = nowa wersja; test
+      `__tests__/lib/visit-photo-staff-statements.test.ts` przypina treść do
+      wersji skrótem.
+- [x] **Z2 (Ryan, rec. #785): ślad na 365 dni bez możliwości skrócenia.**
+      Wybrana alternatywa z tabelą (migracja 0041): `visit_photo_audit_events`
+      w bazie, wpis w tej samej transakcji co operacja (błąd zapisu śladu =
+      błąd operacji). Rola aplikacji ma tylko SELECT i INSERT; wyzwalacz
+      odrzuca każdy UPDATE i DELETE wpisu młodszego niż 365 dni dla każdej
+      roli, także właściciela tabel. Salon nie ma żadnej drogi skrócenia:
+      tabela zostaje przy usunięciu salonu i przy czyszczeniu danych testowych.
+      Starsze wpisy usuwa codzienny cron `/api/cron/cleanup-expired-auth`
+      (`deletedVisitPhotoAudit` w odpowiedzi). Zostaje: pierwszy wpis
+      `created` po włączeniu flagi odczytać z tabeli i zapisać tutaj.
+      Wcześniejszy opis (zasobnik logów z blokadą retencji):
       Do zasobnika z retencją 365 dni trafia też `visit_photo.created` (niesie
       oświadczenie), a retencja zasobnika jest zablokowana (blokada retencji
       w Cloud Logging; dziś `infra/gcp/logging.sh` tworzy zasobnik bez blokady).

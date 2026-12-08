@@ -28,8 +28,11 @@
  *   a obiekt zostaje do ręcznego sprzątnięcia z błędem w logu i śladem
  *   `visit_photo.public_copy_orphaned`. Pozostali wołający dostają błąd
  *   (fail-closed, domyślne `"throw"`);
- * - ślad w logu (`[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia,
- *   konto wykonujące i powód — bez danych klientki (imienia, karty, wizyty).
+ * - trwały ślad (`visit_photo_audit_events`, 365 dni, tylko dopisywanie; kopia w logu
+ *   `[VisitPhotos] audit`): zdarzenie, salon, id zdjęcia, konto wykonujące, powód
+ *   i numer wersji oświadczenia personelu — bez danych klientki (imienia, karty, wizyty).
+ *   Wpis powstaje w transakcji operacji, której dotyczy (zapis, usunięcie, decyzja,
+ *   wycofanie): bez wpisu nie ma operacji.
  *
  * Zapis działa tylko przy włączonej fladze `VISIT_PHOTOS_ENABLED`; usuwanie
  * zawsze (wyłączenie funkcji nie może zostawić wizerunku).
@@ -42,7 +45,16 @@ import { isDemoSalon } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
-import { appointments, clients, employees, galleryPhotos, services, visitPhotos } from "@/lib/schema";
+import {
+  appointments,
+  clients,
+  employees,
+  galleryPhotos,
+  services,
+  visitPhotoAuditEvents,
+  visitPhotos,
+  type VisitPhotoAuditEvent,
+} from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { deleteFile, resolveStorageDriver } from "@/lib/storage";
 import {
@@ -250,29 +262,50 @@ async function reencodeWithoutMetadata(input: Buffer): Promise<StrippedImage> {
   return { data, contentType };
 }
 
-type AuditEvent =
-  | "visit_photo.created"
-  | "visit_photo.read"
-  | "visit_photo.deleted"
-  | "visit_photo.public_copy_deleted"
-  | "visit_photo.public_copy_orphaned"
-  | "visit_photo.consent_link_issued"
-  | "visit_photo.consent_decided"
-  | "visit_photo.consent_withdrawn";
+/** Pola wpisu śladu: tylko identyfikatory techniczne, bez danych klientki. */
+export interface VisitPhotoAuditFields {
+  salonId: string;
+  photoId: string;
+  /** Konto personelu; null = klientka z linku albo system. */
+  actorUserId: string | null;
+  reason?: string;
+  /**
+   * Numer wersji treści oświadczenia personelu (`./staff-statements.ts`). Wymagany dokładnie
+   * przy `visit_photo.created` i `visit_photo.consent_link_issued` (CHECK w bazie).
+   */
+  statementVersion?: string;
+  /** Skrót HMAC adresu odbiorcy linku (SEC-A4b-1, `./recipient-binding.ts`); nigdy adres. */
+  recipientHash?: string;
+}
 
-/** Ślad operacji na zdjęciu: tylko identyfikatory techniczne, bez danych klientki. */
-export function auditVisitPhoto(
-  event: AuditEvent,
-  fields: {
-    salonId: string;
-    photoId: string;
-    actorUserId: string | null;
-    reason?: string;
-    /** Skrót HMAC adresu odbiorcy linku (SEC-A4b-1, `./recipient-binding.ts`); nigdy adres. */
-    recipientHash?: string;
-  }
-): void {
+/**
+ * Wpis śladu w PODANEJ transakcji salonu: wycofanie transakcji wycofuje też wpis, a błąd zapisu
+ * wpisu wycofuje operację (bez operacji bez śladu). Czas nadaje baza (wyzwalacz pilnuje czasu
+ * transakcji). Kopia w logu dla bieżącej obsługi.
+ */
+export async function recordVisitPhotoAudit(
+  tx: DbTx,
+  event: VisitPhotoAuditEvent,
+  fields: VisitPhotoAuditFields
+): Promise<void> {
+  await tx.insert(visitPhotoAuditEvents).values({
+    salonId: fields.salonId,
+    photoId: fields.photoId,
+    event,
+    actorUserId: fields.actorUserId,
+    reason: fields.reason ?? null,
+    statementVersion: fields.statementVersion ?? null,
+    recipientHash: fields.recipientHash ?? null,
+  });
   logger.info("[VisitPhotos] audit", { event, ...fields });
+}
+
+/**
+ * Wpis śladu we własnej transakcji salonu — dla zdarzeń bez transakcji zapisu (odczyt, wysłany
+ * link). Błąd zapisu wpisu przechodzi do wołającego: odczyt bez śladu nie wychodzi.
+ */
+export async function auditVisitPhoto(event: VisitPhotoAuditEvent, fields: VisitPhotoAuditFields): Promise<void> {
+  await forSalon(fields.salonId).raw((tx) => recordVisitPhotoAudit(tx, event, fields));
 }
 
 export interface CreateVisitPhotoInput {
@@ -288,6 +321,8 @@ export interface CreateVisitPhotoInput {
   data: Buffer;
   /** Dodatkowy powód w śladzie zapisu (np. potwierdzone deklaracje personelu). */
   auditReason?: string;
+  /** Numer wersji treści oświadczeń potwierdzonych przy dodaniu (`./staff-statements.ts`). */
+  statementsVersion: string;
 }
 
 /** Czy każde podane powiązanie należy do salonu (wizyta, karta, pracownik, usługa). */
@@ -425,6 +460,15 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
           clientEmailHash,
         })
         .returning();
+      if (inserted) {
+        await recordVisitPhotoAudit(tx, "visit_photo.created", {
+          salonId,
+          photoId: inserted.id,
+          actorUserId: input.actorUserId,
+          statementVersion: input.statementsVersion,
+          ...(input.auditReason ? { reason: input.auditReason } : {}),
+        });
+      }
       return inserted;
     });
   } catch (error) {
@@ -435,12 +479,6 @@ export async function createVisitPhoto(input: CreateVisitPhotoInput): Promise<Vi
     await cleanUpOrphanObject(salonId, objectName);
     throw new Error("visit photo: insert returned no row");
   }
-  auditVisitPhoto("visit_photo.created", {
-    salonId,
-    photoId: row.id,
-    actorUserId: input.actorUserId,
-    ...(input.auditReason ? { reason: input.auditReason } : {}),
-  });
   return row;
 }
 
@@ -524,11 +562,11 @@ async function deletePublicCopiesInTx(
         throw new VisitPhotoError("PUBLIC_COPY_UNRECOGNIZED");
       }
       logger.error("[VisitPhotos] public copy needs manual cleanup", { salonId, photoId: copy.photoId });
-      auditVisitPhoto("visit_photo.public_copy_orphaned", { salonId, photoId: copy.photoId, actorUserId, reason });
+      await recordVisitPhotoAudit(tx, "visit_photo.public_copy_orphaned", { salonId, photoId: copy.photoId, actorUserId, reason });
       continue;
     }
     await deleteFile(copy.url);
-    auditVisitPhoto("visit_photo.public_copy_deleted", { salonId, photoId: copy.photoId, actorUserId, reason });
+    await recordVisitPhotoAudit(tx, "visit_photo.public_copy_deleted", { salonId, photoId: copy.photoId, actorUserId, reason });
   }
 }
 
@@ -558,7 +596,7 @@ export async function deletePhotosInTx(
     .where(and(eq(visitPhotos.salonId, salonId), inArray(visitPhotos.id, ids)))
     .returning({ id: visitPhotos.id });
   for (const { id } of deleted) {
-    auditVisitPhoto("visit_photo.deleted", { salonId, photoId: id, actorUserId, reason });
+    await recordVisitPhotoAudit(tx, "visit_photo.deleted", { salonId, photoId: id, actorUserId, reason });
   }
   return deleted.length;
 }

@@ -71,7 +71,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const object = await readPrivate(ctx.salonId, photo.objectName);
     if (!object) return NOT_FOUND();
 
-    auditVisitPhoto("visit_photo.read", { salonId: ctx.salonId, photoId: photo.id, actorUserId: ctx.userId });
+    // Ślad przed wydaniem bajtów: bez zapisanego wpisu odczyt nie wychodzi (500).
+    await auditVisitPhoto("visit_photo.read", { salonId: ctx.salonId, photoId: photo.id, actorUserId: ctx.userId });
     return new NextResponse(new Uint8Array(object.data), {
       status: 200,
       headers: photoHeaders(object.contentType),

@@ -16,12 +16,17 @@
  * transakcjach z `lock_timeout` i `SKIP LOCKED`, limit partii na przebieg.
  * Log tylko z licznikiem; nazwa obiektu i powiązania nie trafiają do logu.
  *
+ * Druga retencja: trwały ślad zdjęć i zgód (`visit_photo_audit_events`, migracja
+ * 0041) — wiersze starsze niż 365 dni. Granicę liczy baza (`now()`), tą samą
+ * miarą co wyzwalacz `visit_photo_audit_events_guard`, który młodszych wierszy
+ * nie da usunąć nikomu: przesunięty zegar aplikacji nie skróci śladu.
+ *
  * Każda nowa funkcja tutaj zmienia migawkę `system/` (R-Z1) i migawkę
  * importerów L7.
  */
 import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
-import { galleryPhotos, visitPhotos } from "@/lib/schema";
+import { galleryPhotos, VISIT_PHOTO_AUDIT_RETENTION_DAYS, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
 import { deletePrivate } from "@/lib/storage-private";
 import { dbSystem } from "./db-system";
 
@@ -86,5 +91,50 @@ export async function cleanupExpiredVisitPhotos(now: Date = new Date()): Promise
     }
   }
   logger.info("[VisitPhotos] retention", { deleted, complete: false });
+  return { deleted, complete: false };
+}
+
+/** Partia śladu: wiersze są małe (identyfikatory), więc większa niż partia zdjęć. */
+const AUDIT_BATCH_SIZE = 1000;
+
+export type VisitPhotoAuditRetentionResult = {
+  /** Usunięte wpisy śladu starsze niż 365 dni. */
+  deleted: number;
+  /** `false`, gdy przebieg doszedł do limitu partii; resztę dokończy następny. */
+  complete: boolean;
+};
+
+async function deleteAuditBatch(): Promise<number> {
+  return dbSystem.transaction(async (tx) => {
+    await tx.execute(sql.raw(`set local lock_timeout = '${LOCK_TIMEOUT}'`));
+    const expired = tx
+      .select({ id: visitPhotoAuditEvents.id })
+      .from(visitPhotoAuditEvents)
+      .where(
+        lt(visitPhotoAuditEvents.createdAt, sql`now() - make_interval(days => ${VISIT_PHOTO_AUDIT_RETENTION_DAYS})`)
+      )
+      .orderBy(visitPhotoAuditEvents.createdAt)
+      .limit(AUDIT_BATCH_SIZE)
+      .for("update", { skipLocked: true });
+    const deleted = await tx
+      .delete(visitPhotoAuditEvents)
+      .where(inArray(visitPhotoAuditEvents.id, expired))
+      .returning({ id: visitPhotoAuditEvents.id });
+    return deleted.length;
+  });
+}
+
+/** Retencja śladu zdjęć i zgód: usuwa wpisy starsze niż 365 dni (młodszych nie usuwa nikt). */
+export async function cleanupExpiredVisitPhotoAudit(): Promise<VisitPhotoAuditRetentionResult> {
+  let deleted = 0;
+  for (let batch = 0; batch < MAX_BATCHES; batch++) {
+    const n = await deleteAuditBatch();
+    deleted += n;
+    if (n < AUDIT_BATCH_SIZE) {
+      if (deleted > 0) logger.info("[VisitPhotos] audit retention", { deleted });
+      return { deleted, complete: true };
+    }
+  }
+  logger.info("[VisitPhotos] audit retention", { deleted, complete: false });
   return { deleted, complete: false };
 }

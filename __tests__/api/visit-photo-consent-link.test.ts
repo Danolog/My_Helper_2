@@ -28,6 +28,7 @@ vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
 import { POST } from "@/app/api/visit-photos/[id]/consent-link/route";
 import { PhotoConsentError } from "@/lib/visit-photos/consents";
+import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
 const PHOTO = "22222222-2222-4222-8222-222222222222";
@@ -36,7 +37,7 @@ const EMPLOYEE = "33333333-3333-4333-8333-333333333333";
 const owner = { ctx: { salonId: SALON, userId: "u-owner", role: "owner", employeeId: null } };
 const employee = { ctx: { salonId: SALON, userId: "u-emp", role: "employee", employeeId: EMPLOYEE } };
 
-const CONFIRMED = { recipientConfirmed: true };
+const CONFIRMED = { recipientConfirmed: true, statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION };
 
 /** Znacznik „żądanie bez treści” (undefined uruchomiłby wartość domyślną parametru). */
 const NO_BODY = Symbol("no-body");
@@ -64,7 +65,23 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
   it("200: wysyłka na kartę, bez tokenu w odpowiedzi; salon i konto z sesji", async () => {
     const res = await call();
     expect(res).toEqual({ status: 200, body: { success: true, data: { channel: "email" } } });
-    expect(m.send).toHaveBeenCalledWith(SALON, PHOTO, { actorUserId: "u-owner", recipientConfirmed: true });
+    expect(m.send).toHaveBeenCalledWith(SALON, PHOTO, {
+      actorUserId: "u-owner",
+      recipientConfirmed: true,
+      statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION,
+    });
+  });
+
+  it.each([
+    ["brak numeru wersji (panel sprzed zmiany)", { recipientConfirmed: true }],
+    ["nieaktualny numer wersji", { recipientConfirmed: true, statementVersion: "zdjecie.adres.v0" }],
+  ])("409 STATEMENTS_OUTDATED: %s → bez wysyłki", async (_name, body) => {
+    const res = await call(PHOTO, body);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("STATEMENTS_OUTDATED");
+    expect(res.body.error).toMatch(/Odśwież stronę/);
+    expect(m.find).not.toHaveBeenCalled();
+    expect(m.send).not.toHaveBeenCalled();
   });
 
   it("404 przy wyłączonej fladze, przed sesją", async () => {
@@ -83,7 +100,8 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
     ["zły JSON", "{"],
     ["oświadczenie false", { recipientConfirmed: false }],
     ["oświadczenie jako tekst", { recipientConfirmed: "true" }],
-    ["dodatkowe pole (adres z żądania)", { recipientConfirmed: true, email: "x@example.pl" }],
+    ["dodatkowe pole (adres z żądania)", { recipientConfirmed: true, statementVersion: PHOTO_RECIPIENT_STATEMENT_VERSION, email: "x@example.pl" }],
+    ["numer wersji o złym kształcie", { recipientConfirmed: true, statementVersion: "<b>v1</b>" }],
   ])("400: %s → brak oświadczenia personelu, bez wysyłki", async (_name, body) => {
     const res = await call(PHOTO, body);
     expect(res.status).toBe(400);

@@ -15,10 +15,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockRequest, parseResponse } from "./helpers";
 
-const { cleanup, visitCleanup, photoCleanup, logger } = vi.hoisted(() => ({
+const { cleanup, visitCleanup, photoCleanup, photoAuditCleanup, logger } = vi.hoisted(() => ({
   cleanup: vi.fn(),
   visitCleanup: vi.fn(),
   photoCleanup: vi.fn(),
+  photoAuditCleanup: vi.fn(),
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 vi.mock("@/lib/logger", () => ({ logger }));
@@ -26,6 +27,7 @@ vi.mock("@/lib/server/system", () => ({
   cleanupExpiredAuthRecords: (...a: unknown[]) => cleanup(...a),
   cleanupVisitLinkTokens: (...a: unknown[]) => visitCleanup(...a),
   cleanupExpiredVisitPhotos: (...a: unknown[]) => photoCleanup(...a),
+  cleanupExpiredVisitPhotoAudit: (...a: unknown[]) => photoAuditCleanup(...a),
 }));
 
 // Tylko moduł sesji: auth-middleware (bramka CRON_SECRET) zostaje prawdziwy.
@@ -50,6 +52,28 @@ describe("/api/cron/cleanup-expired-auth", () => {
     cleanup.mockResolvedValue({ deletedSessions: 0, deletedVerifications: 0, complete: true });
     visitCleanup.mockResolvedValue({ deleted: 0, complete: true });
     photoCleanup.mockResolvedValue({ deleted: 0, complete: true });
+    photoAuditCleanup.mockResolvedValue({ deleted: 0, complete: true });
+  });
+
+  it("retencja śladu zdjęć (365 dni) w tym samym przebiegu: liczniki w odpowiedzi", async () => {
+    photoAuditCleanup.mockResolvedValue({ deleted: 12, complete: false });
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deletedVisitPhotoAudit: 12, visitPhotoAuditComplete: false });
+    expect(photoAuditCleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("błąd retencji śladu zdjęć → 500 bez szczegółów, pozostałe retencje wykonane, log tylko tożsamości błędu", async () => {
+    photoAuditCleanup.mockRejectedValue(Object.assign(new Error("MHA02 audit-detail"), { cause: { code: "MHA02" } }));
+    const { status, body } = await parseResponse(await POST(cronRequest("POST")));
+    expect(status).toBe(500);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(visitCleanup).toHaveBeenCalledTimes(1);
+    expect(photoCleanup).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(body)).not.toContain("audit-detail");
+    const call = logger.error.mock.calls.find(([msg]) => msg === "[Cron] Cleanup visit photo audit error");
+    expect(call).toBeDefined();
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain("audit-detail");
   });
 
   it("retencja zdjęć wizyt w tym samym przebiegu: liczniki w odpowiedzi", async () => {

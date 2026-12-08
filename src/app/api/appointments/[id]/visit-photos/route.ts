@@ -12,6 +12,7 @@ import { requireWritableSalon } from "@/lib/salon-write-access";
 import { appointments, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { createVisitPhoto, VisitPhotoError, type VisitPhotoErrorCode } from "@/lib/visit-photos/repository";
+import { PHOTO_UPLOAD_STATEMENTS_VERSION, STATEMENTS_OUTDATED_TEXT } from "@/lib/visit-photos/staff-statements";
 import { VISIT_PHOTO_FILE_MAX_BYTES, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES } from "@/lib/visit-photos/upload-limits";
 
 /**
@@ -21,7 +22,7 @@ import { VISIT_PHOTO_FILE_MAX_BYTES, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES } from "@
  *
  * GET — lista zdjęć wizyty (id, status, data dodania), bez bajtów: miniatury
  * idą przez `GET /api/visit-photos/[id]`, która sama sprawdza uprawnienia.
- * POST — wgranie zdjęcia (multipart: `file`, `basisConfirmed`, `noHealthData`).
+ * POST — wgranie zdjęcia (multipart: `file`, `basisConfirmed`, `noHealthData`, `statementsVersion`).
  *
  * Zasady:
  * - flaga `VISIT_PHOTOS_ENABLED` wyłączona → 404 przed sesją (trasa „nie istnieje”);
@@ -33,7 +34,9 @@ import { VISIT_PHOTO_FILE_MAX_BYTES, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES } from "@
  * - zdjęcie tylko przy wizycie zakończonej i z kartą klientki (bez karty nie ma
  *   kogo zapytać o zgodę, a zdjęcie leżałoby bez celu) → inaczej 409;
  * - personel potwierdza dwie deklaracje (podstawa zrobienia zdjęcia — punkt A2-3
- *   runbooka; brak treści o zdrowiu — punkt R2) → bez nich 400;
+ *   runbooka; brak treści o zdrowiu — punkt R2) → bez nich 400; panel odsyła numer wersji
+ *   treści, którą pokazał (`lib/visit-photos/staff-statements`): inny niż bieżący → 409
+ *   `STATEMENTS_OUTDATED` (panel sprzed zmiany treści), a bieżący trafia do trwałego śladu zapisu;
  * - limity: ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
  *   narzut multipart, niezależnie od Content-Length; limit proxy Next jest wyżej,
  *   patrz lib/visit-photos/upload-limits), typ i liczba pikseli z bajtów
@@ -43,7 +46,7 @@ import { VISIT_PHOTO_FILE_MAX_BYTES, VISIT_PHOTO_UPLOAD_BODY_MAX_BYTES } from "@
  * - salon w trybie tylko do odczytu → 403 (`requireWritableSalon`).
  *
  * Statusy: 400 zły id / brak pliku / deklaracje / zły obraz; 401 bez sesji;
- * 403 tryb tylko do odczytu, salon demo; 404 flaga, wizyta; 409 stan wizyty;
+ * 403 tryb tylko do odczytu, salon demo; 404 flaga, wizyta; 409 stan wizyty, nieaktualna treść oświadczeń;
  * 413 za duży plik albo obraz; 429 limit salonu; 503 instancja zajęta; 500 bez szczegółów.
  */
 
@@ -170,6 +173,10 @@ export async function POST(request: Request, { params }: Params) {
     if (form.get("basisConfirmed") !== "true" || form.get("noHealthData") !== "true") {
       return fail(400, "Potwierdź oba oświadczenia przed dodaniem zdjęcia.", "DECLARATIONS_REQUIRED");
     }
+    // Personel potwierdził treść w wersji, którą pokazał panel; zapisujemy tylko bieżącą.
+    if (form.get("statementsVersion") !== PHOTO_UPLOAD_STATEMENTS_VERSION) {
+      return fail(409, STATEMENTS_OUTDATED_TEXT, "STATEMENTS_OUTDATED");
+    }
 
     const appointment = await loadAppointment(salonId, id);
     if (!appointment || isForeignAppointment(guard.ctx, appointment.employeeId)) return NOT_FOUND();
@@ -189,6 +196,7 @@ export async function POST(request: Request, { params }: Params) {
       serviceId: appointment.serviceId,
       data: Buffer.from(await file.arrayBuffer()),
       auditReason: "staff_declarations_confirmed",
+      statementsVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     });
     return json(201, { success: true, data: { id: photo.id, status: photo.status, createdAt: photo.createdAt } });
   } catch (error) {

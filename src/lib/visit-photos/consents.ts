@@ -50,7 +50,8 @@ import { logger } from "@/lib/logger";
 import { clientConsents, clients, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { issueBoundPhotoLinkToken, photoLinkTokenBoundTo } from "./recipient-binding";
-import { auditVisitPhoto, deletePhotosInTx } from "./repository";
+import { deletePhotosInTx, recordVisitPhotoAudit } from "./repository";
+import { STATEMENT_VERSION_PATTERN } from "./staff-statements";
 
 /** Ważność linku decyzji: 14 dni (obiekt prywatny i tak znika po 30 dniach). */
 export const PHOTO_CONSENT_LINK_TTL_MS = 14 * 24 * 60 * 60_000;
@@ -83,6 +84,7 @@ type PhotoRow = {
   consentTokenExpiresAt: Date | null;
   clientEmailHash: string | null;
   consentLinkIssuedBy: string | null;
+  consentLinkStatementVersion: string | null;
 };
 
 const PHOTO_COLUMNS = {
@@ -93,6 +95,7 @@ const PHOTO_COLUMNS = {
   consentTokenExpiresAt: visitPhotos.consentTokenExpiresAt,
   clientEmailHash: visitPhotos.clientEmailHash,
   consentLinkIssuedBy: visitPhotos.consentLinkIssuedBy,
+  consentLinkStatementVersion: visitPhotos.consentLinkStatementVersion,
 };
 
 /** Zdjęcie salonu zablokowane do końca transakcji (decyzja i wycofanie nie biegną równolegle). */
@@ -167,12 +170,19 @@ function unusedTokenHash(): string {
 
 /**
  * Kto zapisuje decyzję. Decyzja klientki z linku niesie dowód odbiorcy i wydającego (0040): skrót
- * adresu, na który poszedł link (kanał e-mail), i konto personelu, które link wydało. Czas
+ * adresu, na który poszedł link (kanał e-mail), konto personelu, które link wydało, i numer wersji
+ * treści jego oświadczenia (0041). Czas
  * oświadczenia personelu baza kopiuje z wiersza zdjęcia podzapytaniem — wartość z bazy, bez
  * utraty mikrosekund w JS (wyzwalacz porównuje ją z wierszem zdjęcia).
  */
 type DecisionRecorder =
-  | { source: "link_zdjecia"; recordedBy: null; recipientHash: string; linkIssuedBy: string }
+  | {
+      source: "link_zdjecia";
+      recordedBy: null;
+      recipientHash: string;
+      linkIssuedBy: string;
+      linkStatementVersion: string;
+    }
   | { source: "personel"; recordedBy: string };
 
 /** Wiersze decyzji dla wszystkich trzech zakresów (czas z bazy; decyzja zapada przy zapisie). */
@@ -189,9 +199,10 @@ function decisionRows(
           channel: "email",
           contactHash: recorder.recipientHash,
           linkIssuedBy: recorder.linkIssuedBy,
+          linkStatementVersion: recorder.linkStatementVersion,
           linkAttestedAt: sql`(SELECT ${visitPhotos.consentLinkAttestedAt} FROM ${visitPhotos} WHERE ${visitPhotos.id} = ${photo.id})`,
         }
-      : { channel: null, contactHash: null, linkIssuedBy: null, linkAttestedAt: null };
+      : { channel: null, contactHash: null, linkIssuedBy: null, linkStatementVersion: null, linkAttestedAt: null };
   return PHOTO_CONSENT_PURPOSES.map((purpose) => ({
     salonId,
     clientId: photo.clientId,
@@ -229,9 +240,10 @@ export type IssuedPhotoConsentLink = {
 
 /**
  * Kto wydaje link: konto personelu i jego oświadczenie (warunek Ryana z recenzji #792), że adres
- * e-mail na karcie podała klientka i link trafi do niej. Bez oświadczenia link nie powstaje.
+ * e-mail na karcie podała klientka i link trafi do niej, z numerem wersji treści tego oświadczenia
+ * (`./staff-statements.ts`). Bez oświadczenia albo z niepoprawnym numerem link nie powstaje.
  */
-export type PhotoLinkIssuer = { actorUserId: string; recipientConfirmed: true };
+export type PhotoLinkIssuer = { actorUserId: string; recipientConfirmed: true; statementVersion: string };
 
 /**
  * Wydaje (albo wydaje ponownie, unieważniając poprzedni) link decyzji klienta.
@@ -241,8 +253,8 @@ export type PhotoLinkIssuer = { actorUserId: string; recipientConfirmed: true };
  * unieważnia link. Adres inny niż przy zrobieniu zdjęcia (skrót `client_email_hash`, 0040)
  * albo zdjęcie bez tego skrótu → `CARD_EMAIL_CHANGED`: link dla tego zdjęcia nie powstanie
  * (zdjęcie zniknie samo po 30 dniach; następne zdjęcie działa normalnie).
- * Wydanie zapisuje na wierszu zdjęcia konto personelu i czas jego oświadczenia (z bazy);
- * decyzja kopiuje je do wierszy zgody.
+ * Wydanie zapisuje na wierszu zdjęcia konto personelu, czas jego oświadczenia (z bazy) i numer
+ * wersji treści oświadczenia; decyzja kopiuje je do wierszy zgody.
  * Ślad `visit_photo.consent_link_issued` z kanałem (W4) zapisuje wysyłający
  * dopiero po udanej wysyłce (`./link-email.ts`): dowód mówi, że link poszedł,
  * a nie tylko, że powstał.
@@ -255,7 +267,12 @@ export async function issuePhotoConsentLink(
 ): Promise<IssuedPhotoConsentLink> {
   if (!isVisitPhotosEnabled()) throw new PhotoConsentError("DISABLED");
   // Typ wymaga `true`; sprawdzenie w czasie działania chroni przed wołającym spoza TypeScriptu.
-  if (issuer.recipientConfirmed !== true || !issuer.actorUserId) {
+  if (
+    issuer.recipientConfirmed !== true ||
+    !issuer.actorUserId ||
+    typeof issuer.statementVersion !== "string" ||
+    !STATEMENT_VERSION_PATTERN.test(issuer.statementVersion)
+  ) {
     throw new PhotoConsentError("RECIPIENT_NOT_CONFIRMED");
   }
   const expiresAt = new Date(now.getTime() + PHOTO_CONSENT_LINK_TTL_MS);
@@ -279,6 +296,7 @@ export async function issuePhotoConsentLink(
         consentTokenExpiresAt: expiresAt,
         consentLinkIssuedBy: issuer.actorUserId,
         consentLinkAttestedAt: sql`now()`,
+        consentLinkStatementVersion: issuer.statementVersion,
       })
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photoId)));
     return { token, expiresAt, recipient };
@@ -329,9 +347,18 @@ export async function decidePhotoConsentByToken(
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.consentTokenHash, hashConfirmToken(token))))
       .limit(1)
       .for("update");
-    // Link sprzed 0040 (bez skrótu adresu przy zdjęciu albo bez konta wydającego) nie daje decyzji:
-    // brakowałoby trwałego dowodu odbiorcy (wyzwalacz i tak odrzuciłby taki zapis).
-    if (!found || !found.clientId || !found.clientEmailHash || !found.consentLinkIssuedBy) return { status: "invalid" };
+    // Link sprzed 0040 (bez skrótu adresu przy zdjęciu albo bez konta wydającego) albo sprzed 0041
+    // (bez numeru wersji oświadczenia) nie daje decyzji: brakowałoby trwałego dowodu odbiorcy
+    // i treści oświadczenia (wyzwalacz i tak odrzuciłby taki zapis).
+    if (
+      !found ||
+      !found.clientId ||
+      !found.clientEmailHash ||
+      !found.consentLinkIssuedBy ||
+      !found.consentLinkStatementVersion
+    ) {
+      return { status: "invalid" };
+    }
     if (!(await photoLinkMatchesCardInTx(tx, salonId, found.id, found.clientId, token))) return { status: "invalid" };
     if (!found.consentTokenExpiresAt || found.consentTokenExpiresAt.getTime() <= now.getTime()) {
       return { status: "expired" };
@@ -350,6 +377,7 @@ export async function decidePhotoConsentByToken(
             // Link powstał tylko dla adresu o skrócie ze zdjęcia, a token jest związany z tym adresem.
             recipientHash: found.clientEmailHash,
             linkIssuedBy: found.consentLinkIssuedBy,
+            linkStatementVersion: found.consentLinkStatementVersion,
           },
           withdrawalToken ? hashConfirmToken(withdrawalToken) : null
         )
@@ -360,6 +388,13 @@ export async function decidePhotoConsentByToken(
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photo.id)));
     const photoDeleted =
       grantedSet.size === 0 && (await deletePhotosInTx(tx, salonId, [photo], null, "consent_refused")) > 0;
+    // Ślad decyzji w tej samej transakcji: bez wpisu nie ma decyzji.
+    await recordVisitPhotoAudit(tx, "visit_photo.consent_decided", {
+      salonId,
+      photoId: photo.id,
+      actorUserId: null,
+      reason: grantedSet.size > 0 ? `granted:${[...grantedSet].sort().join(",")}` : "refused",
+    });
     return {
       status: "decided",
       granted: [...grantedSet],
@@ -369,14 +404,6 @@ export async function decidePhotoConsentByToken(
       clientId: photo.clientId,
     };
   });
-  if (result.status === "decided") {
-    auditVisitPhoto("visit_photo.consent_decided", {
-      salonId,
-      photoId: result.photoId,
-      actorUserId: null,
-      reason: result.granted.length > 0 ? `granted:${[...result.granted].sort().join(",")}` : "refused",
-    });
-  }
   return result;
 }
 
@@ -417,16 +444,17 @@ export async function withdrawPhotoConsent(
         )
       )
       .returning({ id: clientConsents.id });
+    if (photoDeleted || rows.length > 0) {
+      // Ślad wycofania w tej samej transakcji: bez wpisu nie ma wycofania.
+      await recordVisitPhotoAudit(tx, "visit_photo.consent_withdrawn", {
+        salonId,
+        photoId,
+        actorUserId: by.withdrawnBy,
+        reason: by.source,
+      });
+    }
     return { photoDeleted, withdrawn: rows.length };
   });
-  if (result.photoDeleted || result.withdrawn > 0) {
-    auditVisitPhoto("visit_photo.consent_withdrawn", {
-      salonId,
-      photoId,
-      actorUserId: by.withdrawnBy,
-      reason: by.source,
-    });
-  }
   return result;
 }
 

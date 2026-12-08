@@ -838,6 +838,10 @@ export const visitPhotos = pgTable(
     // klientka (0040), oraz czas tego oświadczenia z bazy. Decyzja kopiuje oba do wierszy zgody.
     consentLinkIssuedBy: text("consent_link_issued_by"),
     consentLinkAttestedAt: timestamp("consent_link_attested_at", { withTimezone: true }),
+    // Numer wersji treści oświadczenia personelu przy wydaniu bieżącego linku (0041,
+    // `src/lib/visit-photos/staff-statements.ts`); ustawiany razem z kontem i czasem, kopiowany
+    // przy decyzji do `client_consents.link_statement_version`.
+    consentLinkStatementVersion: text("consent_link_statement_version"),
   },
   (table) => [
     uniqueIndex("visit_photos_object_name_uq").on(table.objectName),
@@ -886,9 +890,79 @@ export const visitPhotos = pgTable(
       "visit_photos_consent_link_issuer_pair",
       sql`(${table.consentLinkIssuedBy} IS NULL) = (${table.consentLinkAttestedAt} IS NULL) AND (${table.consentLinkIssuedBy} IS NULL OR length(${table.consentLinkIssuedBy}) > 0)`
     ),
+    // 0041: wersja oświadczenia tylko przy wydanym linku, kształt numeru wersji.
+    check(
+      "visit_photos_consent_link_statement_version",
+      sql`${table.consentLinkStatementVersion} IS NULL OR (${table.consentLinkIssuedBy} IS NOT NULL AND ${table.consentLinkStatementVersion} ~ '^[a-z0-9_.]{1,64}$')`
+    ),
     check(
       "visit_photos_consent_token_pair",
       sql`(${table.consentTokenHash} IS NULL) = (${table.consentTokenExpiresAt} IS NULL) AND (${table.consentTokenHash} IS NULL OR ${table.consentTokenHash} ~ '^[A-Za-z0-9_-]{43}$')`
+    ),
+  ]
+);
+
+/**
+ * Zdarzenia śladu zdjęć wizyt i zgód (`visit_photo_audit_events`, migracja 0041). Te same wartości
+ * pilnuje CHECK `visit_photo_audit_events_event_valid`.
+ */
+export const VISIT_PHOTO_AUDIT_EVENTS = [
+  "visit_photo.created",
+  "visit_photo.read",
+  "visit_photo.deleted",
+  "visit_photo.public_copy_deleted",
+  "visit_photo.public_copy_orphaned",
+  "visit_photo.consent_link_issued",
+  "visit_photo.consent_decided",
+  "visit_photo.consent_withdrawn",
+] as const;
+export type VisitPhotoAuditEvent = (typeof VISIT_PHOTO_AUDIT_EVENTS)[number];
+/** Zdarzenia, przy których personel potwierdza oświadczenie: ślad zawsze niesie numer wersji treści. */
+export const VISIT_PHOTO_AUDIT_STATEMENT_EVENTS = ["visit_photo.created", "visit_photo.consent_link_issued"] as const;
+/** Okres przechowywania śladu (dni); ten sam okres wymusza wyzwalacz `visit_photo_audit_events_guard`. */
+export const VISIT_PHOTO_AUDIT_RETENTION_DAYS = 365;
+
+/**
+ * `visit_photo_audit_events` — trwały ślad zdjęć wizyt i zgód (migracja 0041): zdarzenie, salon,
+ * id zdjęcia, konto personelu (NULL = klientka z linku albo system), powód, numer wersji
+ * oświadczenia personelu (dodanie zdjęcia, wydanie linku), skrót HMAC adresu odbiorcy linku
+ * i czas transakcji. Bez danych klientki (imienia, karty, wizyty, adresu).
+ *
+ * Bez kluczy obcych (jak `sms_provider_deletions`): ślad przeżywa usunięcie zdjęcia, karty
+ * i salonu. Tylko do dopisywania: rola aplikacji SELECT i INSERT; wyzwalacz
+ * `visit_photo_audit_events_guard` odrzuca UPDATE i DELETE wiersza młodszego niż 365 dni
+ * dla każdej roli. Starsze usuwa cron retencji (`system/visit-photos-retention.ts`).
+ */
+export const visitPhotoAuditEvents = pgTable(
+  "visit_photo_audit_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id").notNull(),
+    photoId: uuid("photo_id").notNull(),
+    event: text("event").notNull(),
+    actorUserId: text("actor_user_id"),
+    reason: text("reason"),
+    statementVersion: text("statement_version"),
+    recipientHash: text("recipient_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("visit_photo_audit_events_salon_photo_idx").on(table.salonId, table.photoId),
+    index("visit_photo_audit_events_created_idx").on(table.createdAt),
+    check("visit_photo_audit_events_event_valid", sql`${table.event} IN (${visitPhotoList(VISIT_PHOTO_AUDIT_EVENTS)})`),
+    check(
+      "visit_photo_audit_events_actor_nonempty",
+      sql`${table.actorUserId} IS NULL OR length(${table.actorUserId}) BETWEEN 1 AND 255`
+    ),
+    check("visit_photo_audit_events_reason_length", sql`${table.reason} IS NULL OR length(${table.reason}) BETWEEN 1 AND 200`),
+    // Oświadczenie personelu: numer wersji dokładnie przy dodaniu zdjęcia i wydaniu linku.
+    check(
+      "visit_photo_audit_events_statement_version",
+      sql`(${table.event} IN (${visitPhotoList(VISIT_PHOTO_AUDIT_STATEMENT_EVENTS)})) = (${table.statementVersion} IS NOT NULL) AND (${table.statementVersion} IS NULL OR ${table.statementVersion} ~ '^[a-z0-9_.]{1,64}$')`
+    ),
+    check(
+      "visit_photo_audit_events_recipient_hash_format",
+      sql`${table.recipientHash} IS NULL OR (${table.event} = 'visit_photo.consent_link_issued' AND ${table.recipientHash} ~ '^[A-Za-z0-9_-]{43}$')`
     ),
   ]
 );
@@ -1519,6 +1593,9 @@ export const clientConsents = pgTable(
     // Bez FK (jak recorded_by): dowód zostaje po usunięciu konta. Niezmienne.
     linkIssuedBy: text("link_issued_by"),
     linkAttestedAt: timestamp("link_attested_at", { withTimezone: true }),
+    // Numer wersji treści tego oświadczenia (0041) — kopia z wiersza zdjęcia przy decyzji; wyzwalacz
+    // sprawdza zgodność z wierszem zdjęcia. Niezmienny.
+    linkStatementVersion: text("link_statement_version"),
   },
   (table) => [
     uniqueIndex("client_consents_unsubscribe_token_uq").on(table.unsubscribeToken),
@@ -1637,6 +1714,11 @@ export const clientConsents = pgTable(
       sql`(${table.linkIssuedBy} IS NULL) = (${table.linkAttestedAt} IS NULL) AND (${table.linkIssuedBy} IS NULL OR length(${table.linkIssuedBy}) > 0)`
     ),
     check("client_consents_link_issuer_scope", sql`${table.linkIssuedBy} IS NULL OR ${table.source} = 'link_zdjecia'`),
+    // 0041: wersja oświadczenia tylko obok konta wydającego link, kształt numeru wersji.
+    check(
+      "client_consents_link_statement_version",
+      sql`${table.linkStatementVersion} IS NULL OR (${table.linkIssuedBy} IS NOT NULL AND ${table.linkStatementVersion} ~ '^[a-z0-9_.]{1,64}$')`
+    ),
     check(
       "client_consents_photo_withdrawal_source",
       sql`${table.withdrawnSource} IS DISTINCT FROM 'link_zdjecia' OR ${table.purpose} IN (${consentList(PHOTO_CONSENT_PURPOSES)})`

@@ -88,6 +88,11 @@ e-maila (adres porównany bez względu na wielkość liter) i resetu hasła.
   do dostawcy co 4 tygodnie: docs/runbook-krok-d.md, sekcja 10e. Blok z tym dopisaniem uruchamia
   wyłącznie Darek jako właściciel tabel (`myhelper_svc`, krok 6); sesja główna i agenci go nie
   uruchamiają.
+- `visit_photo_audit_events`: ślad zdjęć wizyt i zgód na zdjęcia (kto dodał, udostępnił,
+  pobrał, usunął zdjęcie, kto wydał link i którą wersję oświadczeń potwierdził). Przechowujemy
+  go 365 dni od wpisu, także po usunięciu salonu, bo to dowód rozliczalności salonu i MyHelper.
+  Wyzwalacz z migracji 0041 nie pozwala usunąć młodszego wpisu nikomu, także właścicielowi
+  tabel; starsze wpisy usuwa codzienny cron (`/api/cron/cleanup-expired-auth`).
 - Zgody klientek portalu i konta klientek portalu: znikają tylko ich dane **w tym salonie**
   (wizyty, karta klienta, zgoda marketingowa tego salonu, ulubiony salon).
 
