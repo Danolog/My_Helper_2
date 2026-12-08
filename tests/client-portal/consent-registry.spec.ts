@@ -198,16 +198,24 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     expect(active!.confirmed_via).toBe('link');
     expect(active!.withdrawn_at).toBeNull();
 
-    // Wypisanie: dwa otwarcia (GET) niczego nie zmieniają; wycofuje dopiero przycisk.
+    // Wypisanie: token we fragmencie (/wypisz#<token>). Dwa otwarcia niczego
+    // nie zmieniają; wycofuje dopiero przycisk. Drugie otwarcie starym linkiem /wypisz/<token>
+    // (wiadomości wysłane przed zmianą): przekierowanie na postać z fragmentem.
     const token = active!.unsubscribe_token;
-    for (let i = 0; i < 2; i += 1) {
-      const res = await page.goto(`/wypisz/${token}`, { waitUntil: 'load' });
+    for (const [i, link] of [`/wypisz#${token}`, `/wypisz/${token}`].entries()) {
+      // Pusta strona między otwarciami: przejście do tej samej ścieżki z innym fragmentem
+      // przeglądarka robi bez ładowania dokumentu (goto zwróciłoby null).
+      await page.goto('about:blank');
+      const res = await page.goto(link, { waitUntil: 'load' });
       expect(res?.status()).toBe(200);
+      expect(new URL(res!.url()).pathname, 'strona wypisania bez tokenu w ścieżce').toBe('/wypisz');
       expect(res?.headers()['referrer-policy'], 'Referrer-Policy strony wypisania').toBe('no-referrer');
       expect(res?.headers()['x-robots-tag'] ?? '', 'X-Robots-Tag strony wypisania').toMatch(/noindex/);
       await expect(page.getByRole('button', { name: 'Wypisz mnie' })).toBeEnabled();
       await expect(page.getByTestId('unsubscribe-action')).toContainText(SALON_NAME);
-      expect((await readRow())!.withdrawn_at, `GET /wypisz (otwarcie ${i + 1}) nie wycofuje`).toBeNull();
+      // Strona czyści fragment z paska adresu (token nie zostaje w historii).
+      expect(new URL(page.url()).hash, 'fragment wyczyszczony').toBe('');
+      expect((await readRow())!.withdrawn_at, `otwarcie ${i + 1} (${i === 0 ? '#' : 'stary link'}) nie wycofuje`).toBeNull();
     }
     await page.getByRole('button', { name: 'Wypisz mnie' }).click();
     await expect(page.getByRole('heading', { name: 'Wypisano.' })).toBeVisible();
@@ -220,7 +228,8 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
     expect((await readRow())!.withdrawn_source).toBe('link');
 
     // Ponowne otwarcie wycofanej: od razu tekst po wypisaniu, bez przycisku.
-    await page.goto(`/wypisz/${token}`, { waitUntil: 'load' });
+    await page.goto('about:blank');
+    await page.goto(`/wypisz#${token}`, { waitUntil: 'load' });
     await expect(page.getByRole('heading', { name: 'Wypisano.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Wypisz mnie' })).toHaveCount(0);
   });
@@ -236,8 +245,9 @@ test.describe('Portal: zgoda na wiadomości o wolnych terminach i wypisanie link
   });
 
   test('zły token wypisania: jeden tekst bez nazwy salonu', { tag: '@smoke' }, async ({ page }) => {
-    for (const token of ['nie-ma-takiego-tokenu', 'A'.repeat(43)]) {
-      const res = await page.goto(`/wypisz/${token}`, { waitUntil: 'domcontentloaded' });
+    for (const link of ['/wypisz#nie-ma-takiego-tokenu', `/wypisz#${'A'.repeat(43)}`, '/wypisz/nie-ma-takiego-tokenu', `/wypisz/${'A'.repeat(43)}`]) {
+      await page.goto('about:blank');
+      const res = await page.goto(link, { waitUntil: 'domcontentloaded' });
       expect(res?.status()).toBe(200);
       await expect(page.getByTestId('unsubscribe-message')).toHaveText(
         'Ten link wypisania nie działa. Sprawdź, czy skopiowano go w całości.'

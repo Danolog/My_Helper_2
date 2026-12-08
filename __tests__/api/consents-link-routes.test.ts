@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   limit: vi.fn(async (_ip: string) => ({ success: true, remaining: 9, reset: 60_000 })),
   withdraw: vi.fn(),
+  check: vi.fn(),
   confirm: vi.fn(),
   requireWritableSalon: vi.fn(),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -20,7 +21,11 @@ vi.mock("@/lib/rate-limit", () => ({
   createRateLimit: () => ({ checkAsync: m.limit }),
   getClientIp: () => "203.0.113.7",
 }));
-vi.mock("@/lib/consents/registry", () => ({ withdrawByUnsubscribeToken: m.withdraw, confirmByToken: m.confirm }));
+vi.mock("@/lib/consents/registry", () => ({
+  withdrawByUnsubscribeToken: m.withdraw,
+  checkUnsubscribeToken: m.check,
+  confirmByToken: m.confirm,
+}));
 vi.mock("@/lib/salon-write-access", () => ({ requireWritableSalon: m.requireWritableSalon }));
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
@@ -107,6 +112,53 @@ describe("POST /api/consents/unsubscribe", () => {
     m.withdraw.mockResolvedValue({ status: "withdrawn", purpose: "okienka", salonName: "S" });
     expect((await post(unsubscribePOST, { token: TOKEN })).status).toBe(200);
     expect((await post(unsubscribePOST, { token: TOKEN })).status).toBe(200);
+  });
+});
+
+describe("POST /api/consents/unsubscribe — odczyt stanu (action: open, strona /wypisz#)", () => {
+  it.each([
+    ["active", "Salon Ania"],
+    ["withdrawn", "Salon Ania"],
+  ] as const)("200: stan %s z nazwą salonu; nic nie wycofuje", async (status, salonName) => {
+    m.check.mockResolvedValue({ status, purpose: "okienka", salonName });
+    const r = await post(unsubscribePOST, { action: "open", token: TOKEN });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ success: true, data: { status, salonName } });
+    expect(m.check).toHaveBeenCalledWith(TOKEN);
+    expect(m.withdraw).not.toHaveBeenCalled();
+  });
+
+  it("404: nieznany token, bez nazwy salonu", async () => {
+    m.check.mockResolvedValue({ status: "invalid" });
+    const r = await post(unsubscribePOST, { action: "open", token: TOKEN });
+    expect(r.status).toBe(404);
+    expect(r.body).toEqual({ success: false, error: "Ten link wypisania nie działa. Sprawdź, czy skopiowano go w całości." });
+  });
+
+  it.each([
+    ["inna akcja", { action: "withdraw", token: TOKEN }],
+    ["akcja bez tokenu", { action: "open" }],
+    ["akcja z tokenem o złym kształcie", { action: "open", token: "krotki" }],
+    ["akcja z polem spoza schematu", { action: "open", token: TOKEN, clientId: "x" }],
+  ])("400: %s, logika niewołana", async (_l, body) => {
+    expect((await post(unsubscribePOST, body)).status).toBe(400);
+    expect(m.check).not.toHaveBeenCalled();
+    expect(m.withdraw).not.toHaveBeenCalled();
+  });
+
+  it("429: ten sam limit na IP co wypisanie", async () => {
+    m.limit.mockResolvedValue({ success: false, remaining: 0, reset: 5_000 });
+    const r = await post(unsubscribePOST, { action: "open", token: TOKEN });
+    expect(r.status).toBe(429);
+    expect(m.check).not.toHaveBeenCalled();
+  });
+
+  it("500: błąd bazy bez szczegółów i bez tokenu w logu", async () => {
+    m.check.mockRejectedValue(new Error("connection lost"));
+    const r = await post(unsubscribePOST, { action: "open", token: TOKEN });
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(r.body)).not.toContain("connection lost");
+    expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(TOKEN);
   });
 });
 

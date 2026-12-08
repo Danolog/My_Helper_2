@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { formatSlotDay, renderSlotOfferEmail, slotOfferLabel } from "@/lib/slot-notifications/email";
 
 const BOOKING = "https://app.example.test/s/studio?termin=2026-12-09T14%3A00&zrodlo=okienko";
-const UNSUBSCRIBE = `https://app.example.test/wypisz/${"T".repeat(43)}`;
+const UNSUBSCRIBE = `https://app.example.test/wypisz#${"T".repeat(43)}`;
 
 const input = {
   salonName: "Studio <Ola>",

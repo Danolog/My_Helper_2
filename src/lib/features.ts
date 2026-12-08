@@ -529,7 +529,7 @@ export const CONSENT_REGISTRY_ON_VALUE = "on";
  * wyłączona — pole i sekcja niewidoczne, trasy karty odpowiadają 404,
  * a rezerwacja ignoruje pole zgody. Migracja tabeli wchodzi niezależnie od flagi.
  *
- * Wypisanie linkiem (`/wypisz/<token>`) działa także przy wyłączonej fladze:
+ * Wypisanie linkiem (`/wypisz#<token>`) działa także przy wyłączonej fladze:
  * zgody zapisane wcześniej muszą dać się wycofać zawsze.
  * Czytana przy każdym wywołaniu — zmiana zmiennej na usłudze bez zmiany kodu.
  */

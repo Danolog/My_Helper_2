@@ -1,5 +1,5 @@
 /**
- * Wyjście systemowe: link wypisania ze zgody klienta (`/wypisz/<token>`)
+ * Wyjście systemowe: link wypisania ze zgody klienta (`/wypisz#<token>`)
  * i link potwierdzenia zgody gościa (`/potwierdz/<token>`).
  *
  * `resolveConsentUnsubscribeToken`: osoba klikająca link nie ma sesji, więc

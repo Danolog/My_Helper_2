@@ -10,12 +10,23 @@
  * - każda wiadomość ma link wypisania tej zgody, na podstawie której idzie;
  * - limit: najwyżej 1 wiadomość na dobę salonu i 2 w tygodniu kalendarzowym
  *   do jednej karty. Dobowy pilnuje indeks unikalny (dwa równoległe żądania
- *   tej samej doby — drugie nie zapisze śladu i nie wyśle). Tygodniowy liczy
- *   ślad w tej samej transakcji; żądania z różnych dób nie biegną naraz, więc
- *   licznik tygodnia nie ma wyścigu;
+ *   tej samej doby — drugie czeka na indeks, dostaje konflikt, nie zapisze
+ *   śladu i nie wyśle). Tygodniowy liczy ślad w tej samej transakcji
+ *   (READ COMMITTED), więc sam nie jest odporny na wyścig. Wyścigu nie ma,
+ *   bo: doba salonu liczy się RAZ, na starcie żądania (`now` z trasy), i każdy
+ *   wiersz śladu jednego żądania ma tę dobę; start jest zablokowany od 21:00
+ *   do 8:00, a pętla przerywa wysyłkę z chwilą wejścia w ciszę, więc dwa
+ *   żądania z różnych dób nie biegną naraz; równoległe żądania tej samej doby
+ *   rozstrzyga indeks dobowy. Próg zmiany (wtedy `pg_advisory_xact_lock` na
+ *   (salon, karta) przed odczytem licznika): zmiana godzin ciszy, wysyłka
+ *   z harmonogramu albo kolejki, `SLOT_OFFER_MAX_RECIPIENTS` > 200 albo
+ *   odmrożenie ulubionych;
+ * - godziny ciszy (21:00–8:00) sprawdza trasa na starcie i ta pętla przed
+ *   każdą wiadomością: żądanie zaczęte o 20:59 kończy wysyłkę o 21:00,
+ *   pozostałe karty liczą się jako pominięte (bez śladu, limit nie przepada);
  * - ślad (`slot_offer_sends`) powstaje PRZED wysyłką: nieudana wysyłka też
  *   zużywa limit (raczej mniej wiadomości niż więcej);
- * - salon demo i godziny ciszy odcina trasa; `sendEmail` dodatkowo pomija salon demo.
+ * - salon demo odcina trasa; `sendEmail` dodatkowo pomija salon demo.
  *
  * Kanał: tylko e-mail. SMS (koszt salonu, dostawca) i push (zgoda nie ma
  * kanału push) to osobne kroki.
@@ -34,6 +45,7 @@ import { clients, favoriteSalons, slotOfferSends, user, waitingList } from "@/li
 import { getSalonModules } from "@/lib/server/modules";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { slotAnnouncementUrl, type SlotRequest } from "@/lib/slot-announcements/slot-link";
+import { isWaitingListSmsQuietTime } from "@/lib/waiting-list";
 import {
   SLOT_OFFER_EMAIL_TEMPLATE_VERSION,
   SLOT_OFFER_MAX_RECIPIENTS,
@@ -66,7 +78,13 @@ export interface NotifySlotOfferInput {
   serviceName: string | null;
   /** Konto personelu, które wysyła (ślad: kto). */
   sentBy: string;
+  /** Chwila startu żądania: z niej doba salonu i tydzień limitu (stałe dla całego żądania). */
   now?: Date;
+  /**
+   * Zegar do sprawdzania ciszy przed każdą wiadomością (domyślnie bieżący czas).
+   * Osobno od `now`, bo wysyłka do 200 kart trwa: `now` jest chwilą startu.
+   */
+  clock?: () => Date;
 }
 
 /** Wynik jednego ogłoszenia: same liczby, bez danych klientek. */
@@ -80,6 +98,8 @@ export interface NotifySlotOfferResult {
   skippedLimit: number;
   /** Ślad zapisany, wysyłka nie wyszła (limit zużyty). */
   failed: number;
+  /** Karty nieobsłużone, bo w trakcie wysyłki zaczęła się cisza 21:00–8:00 (bez śladu). */
+  skippedQuietHours: number;
 }
 
 /**
@@ -222,10 +242,17 @@ export async function notifySlotOffer(input: NotifySlotOfferInput): Promise<Noti
     skippedNoConsent: 0,
     skippedLimit: 0,
     failed: 0,
+    skippedQuietHours: 0,
   };
 
+  const clock = input.clock ?? (() => new Date());
   const gate = forSalon(salonId);
-  for (const clientId of candidates) {
+  for (const [index, clientId] of candidates.entries()) {
+    // Cisza przed ŚLADEM, nie tylko przed e-mailem: karta pominięta przez ciszę nie traci limitu.
+    if (isWaitingListSmsQuietTime(clock())) {
+      result.skippedQuietHours = candidates.length - index;
+      break;
+    }
     const reservation = await gate.raw((tx) =>
       reserveSend(tx, {
         salonId,

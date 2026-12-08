@@ -31,6 +31,7 @@ const NO_REFERRER_SOURCES = [
   "/wypisz/:token",
   "/potwierdz/:token",
   "/zdjecie",
+  "/wypisz",
 ];
 
 type HeaderRoute = Awaited<ReturnType<NonNullable<typeof nextConfig.headers>>>[number];
@@ -64,6 +65,8 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     "/potwierdz/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde",
     // Strona zdjęcia wizyty (token we fragmencie, którego serwer nie widzi).
     "/zdjecie",
+    // Strona wypisania (token we fragmencie).
+    "/wypisz",
   ])("%s → no-referrer", async (pathname) => {
     expect((await responseHeaders(pathname)).get("referrer-policy")).toBe("no-referrer");
   });
@@ -84,7 +87,7 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     "/w",
     "/api/w/cancel",
     "/x/w/AbCdEfGhIjKlMnOpQr_-12",
-    "/wypisz",
+    "/x/wypisz",
     "/potwierdz",
     "/api/consents/unsubscribe",
     "/api/consents/confirm",
@@ -139,7 +142,7 @@ describe("Referrer-Policy: no-referrer na adresach z tokenem", () => {
     expect(src.slice(start)).not.toContain("/*");
   });
 
-  it("/zdjecie: X-Robots-Tag noindex", async () => {
-    expect((await responseHeaders("/zdjecie")).get("x-robots-tag")).toBe("noindex, nofollow");
+  it.each(["/zdjecie", "/wypisz"])("%s: X-Robots-Tag noindex", async (pathname) => {
+    expect((await responseHeaders(pathname)).get("x-robots-tag")).toBe("noindex, nofollow");
   });
 });
