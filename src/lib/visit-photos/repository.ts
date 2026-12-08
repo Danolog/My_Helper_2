@@ -622,6 +622,66 @@ export async function deleteVisitPhoto(
   });
 }
 
+/** Stały kod logu: kopia publiczna została bez wpisu galerii (sprząta ją cron retencji). */
+export const PUBLIC_COPY_ORPHANED_CODE = "public_copy_orphaned";
+
+/**
+ * Usunięcie wpisu galerii powiązanego ze zdjęciem wizyty (`DELETE /api/gallery/[id]`, warunek
+ * Leo/Z3 recenzji #780): w jednej transakcji kopia publiczna, ślad i wpis. Samo zdjęcie wizyty
+ * i zgody zostają — salon zdejmuje zdjęcie tylko z galerii.
+ *
+ * Usunięcie wpisu nie zatrzymuje się na kopii (polityka `"orphan"`): adres nierozpoznany albo
+ * błąd zasobnika → błąd w logu ze stałym kodem `public_copy_orphaned` (bez adresu) i ślad
+ * `visit_photo.public_copy_orphaned`; obiekt bez wpisu usuwa cron retencji
+ * (`cleanupOrphanedVisitPhotoCopies`). false = brak wpisu w tym salonie.
+ */
+export async function deleteGalleryEntryOfVisitPhoto(
+  salonId: string,
+  galleryEntryId: string,
+  actorUserId: string | null
+): Promise<boolean> {
+  return forSalon(salonId).raw(async (tx) => {
+    const [entry] = await tx
+      .select({ id: galleryPhotos.id, photoId: galleryPhotos.visitPhotoId, url: galleryPhotos.afterPhotoUrl })
+      .from(galleryPhotos)
+      .where(and(eq(galleryPhotos.id, galleryEntryId), eq(galleryPhotos.salonId, salonId)))
+      .limit(1)
+      .for("update");
+    if (!entry) return false;
+    if (entry.photoId && entry.url) {
+      const fields = { salonId, photoId: entry.photoId, actorUserId, reason: "gallery_entry_deleted" };
+      const match = isOwnUploadUrl(entry.url, { folder: "zdjecia-wizyt", salonId });
+      let removed = false;
+      if (match.ok && match.origin === currentStorageDriver()) {
+        try {
+          await deleteFile(entry.url);
+          removed = true;
+        } catch (error) {
+          logger.error("[VisitPhotos] public copy orphaned", {
+            code: PUBLIC_COPY_ORPHANED_CODE,
+            salonId,
+            photoId: entry.photoId,
+            ...toErrorIdentity(error),
+          });
+        }
+      } else {
+        logger.error("[VisitPhotos] public copy orphaned", {
+          code: PUBLIC_COPY_ORPHANED_CODE,
+          salonId,
+          photoId: entry.photoId,
+        });
+      }
+      await recordVisitPhotoAudit(
+        tx,
+        removed ? "visit_photo.public_copy_deleted" : "visit_photo.public_copy_orphaned",
+        fields
+      );
+    }
+    await tx.delete(galleryPhotos).where(and(eq(galleryPhotos.id, galleryEntryId), eq(galleryPhotos.salonId, salonId)));
+    return true;
+  });
+}
+
 /**
  * Usunięcie karty klientki (art. 17 RODO): zdjęcia przypięte do karty ORAZ do
  * wizyt tej karty — wizyty zostają zanonimizowane, a zdjęcie przypięte tylko

@@ -198,6 +198,16 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
     wykonania): ślad w logu żyje 30 dni, dopóki punkt „A2-5, trwałość śladu”
     nie jest zrobiony. Po sprzątnięciu wpis do dziennika operacji: kto, kiedy,
     salon, liczba usuniętych obiektów, bez adresów.
+  - Sprzątanie automatyczne (A5): codzienny cron `cleanup-expired-auth`
+    (`cleanupOrphanedVisitPhotoCopies`) listuje stronami po 1000 obiektów
+    `zdjecia-wizyt/` w bieżącym zasobniku publicznym i usuwa te starsze niż 1 h,
+    których nazwy nie ma w żadnym adresie wpisu galerii salonu z nazwy obiektu.
+    Log `[VisitPhotos] orphaned public copies removed` z kodem
+    `public_copy_orphaned` i samą liczbą. Przebieg przechodzi cały folder
+    stronami (kursor) do 100 stron albo 60 s; po budżecie log
+    `public_copy_sweep_incomplete` (alert razem z A5-1) i pole
+    `orphanedVisitPhotoCopiesComplete: false` w odpowiedzi crona. Ręczna procedura wyżej zostaje dla
+    dawnych zasobników (np. Blob po przenosinach), których cron nie widzi.
   - Panel `/api/gallery` a `/api/visit-photos` (U6, decyzja A3): reguły
     widoczności zostają różne świadomie. Wpis galerii ze zdjęciem wizyty
     istnieje tylko po zgodzie na galerię i pokazuje kopię publiczną, którą
@@ -302,13 +312,14 @@ Do zrobienia przed włączeniem:
       Usunięcie karty klientki usuwa kopię publiczną i wpis galerii w tej
       samej transakcji, test na prawdziwej bazie; retencja zdjęć z wpisem
       galerii nie usuwa (opis wyżej). `HAS_GALLERY_COPY` usunięte.
-      Zostaje otwarty jeden warunek, blokujący A5: `DELETE /api/gallery/[id]`
+      Warunek Leo/Z3 zrobiony w PR A5: `DELETE /api/gallery/[id]`
       wpisu ze zdjęciem wizyty (`visit_photo_id`) usuwa kopię publiczną (ta
       sama funkcja co repozytorium zdjęć, w transakcji przed usunięciem wpisu,
       polityka `"orphan"` ze śladem) — dziś kasuje tylko pliki z `gallery/`,
       więc kopia z `zdjecia-wizyt/` zostałaby publiczna bez wpisu, przez
-      który ją znajduje wycofanie zgody (warunek Leo/Z3 recenzji #780). Dziś
-      nic nie tworzy wpisów powiązanych (zrobi to A5).
+      który ją znajduje wycofanie zgody (warunek Leo/Z3 recenzji #780).
+      Zrobione: `deleteGalleryEntryOfVisitPhoto` w repozytorium zdjęć, przy
+      błędzie zasobnika ślad `public_copy_orphaned` i sprzątanie cronem.
 - [x] **A3, przegląd treści zgód (wynik: poprawki T1–T6, warunek przed
       włączeniem, robi je PR A4).** Wersja v1 nie była nikomu pokazana, więc
       zostaje numer v1 (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`).
@@ -456,9 +467,13 @@ Do zrobienia przed włączeniem:
       - A5-3: plan przenosin zasobnika publicznego ma krok przeniesienia kopii
         z `zdjecia-wizyt/` i przepisania `after_photo_url` (osobna migracja
         z jawnym, jednorazowym oknem na wyzwalacz niezmienności adresu).
-- [ ] **A5, kopia i wpis galerii (Ethan A5-4, blokuje A5).** Kopia powstaje
+- [x] **A5, kopia i wpis galerii (Ethan A5-4).** Kopia powstaje
       z bajtów po `stripImageMetadata`, adres wpisu pochodzi tylko z wyniku
-      zapisu, PATCH wpisu powiązanego daje czytelne 4xx.
+      zapisu, PATCH wpisu powiązanego daje czytelne 4xx. Zrobione w PR A5:
+      `addVisitPhotoToGallery` (`src/lib/visit-photos/publication.ts`) czyta
+      bajty prywatnego obiektu i sprawdza ich skrót z `content_hash`, adres
+      wpisu z wyniku `upload` i `isOwnUploadUrl`; PATCH z adresem zdjęcia we
+      wpisie powiązanym → 409 `VISIT_PHOTO_COPY_LOCKED`.
 - [ ] **A5, W5: wycofanie a media społecznościowe.** Wycofanie w MyHelper
       tworzy dla salonu zadanie „usuń z profili społecznościowych”. Zadanie
       trzyma id zdjęcia i nie trzyma danych klientki; zamknięcie zadania

@@ -7,6 +7,7 @@ import {
   cleanupExpiredAuthRecords,
   cleanupExpiredVisitPhotoAudit,
   cleanupExpiredVisitPhotos,
+  cleanupOrphanedVisitPhotoCopies,
   cleanupVisitLinkTokens,
 } from "@/lib/server/system";
 
@@ -34,6 +35,9 @@ import {
  * (ten sam plik systemowy). Młodszych wpisów wyzwalacz nie pozwala usunąć; przy
  * wyłączonym wyzwalaczu ta retencja odmawia (kod VISIT_PHOTO_AUDIT_GUARD_OFF, 500).
  *
+ * Piąta: kopie publiczne zdjęć wizyt bez wpisu galerii (`public_copy_orphaned`), starsze niż
+ * godzina — obiekty w folderze `zdjecia-wizyt/` bieżącego magazynu (ten sam plik systemowy).
+ *
  * System path — the queries run in `system/auth-retention.ts` and
  * `system/visit-link.ts` (#193).
  */
@@ -42,11 +46,12 @@ async function handleCleanup(request: Request) {
     const cronError = await requireCronSecret(request);
     if (cronError) return cronError;
 
-    const [auth, visit, photos, photoAudit] = await Promise.allSettled([
+    const [auth, visit, photos, photoAudit, orphanedCopies] = await Promise.allSettled([
       cleanupExpiredAuthRecords(),
       cleanupVisitLinkTokens(),
       cleanupExpiredVisitPhotos(),
       cleanupExpiredVisitPhotoAudit(),
+      cleanupOrphanedVisitPhotoCopies(),
     ]);
     if (visit.status === "rejected") {
       logger.error("[Cron] Cleanup visit link tokens error", { ...toErrorIdentity(visit.reason) });
@@ -56,6 +61,9 @@ async function handleCleanup(request: Request) {
     }
     if (photoAudit.status === "rejected") {
       logger.error("[Cron] Cleanup visit photo audit error", { ...toErrorIdentity(photoAudit.reason) });
+    }
+    if (orphanedCopies.status === "rejected") {
+      logger.error("[Cron] Cleanup orphaned visit photo copies error", { ...toErrorIdentity(orphanedCopies.reason) });
     }
     if (auth.status === "rejected") throw auth.reason;
     if (visit.status === "rejected") {
@@ -76,6 +84,12 @@ async function handleCleanup(request: Request) {
         { status: 500 }
       );
     }
+    if (orphanedCopies.status === "rejected") {
+      return NextResponse.json(
+        { success: false, error: "Nie udało się usunąć kopii zdjęć wizyt bez wpisu galerii" },
+        { status: 500 }
+      );
+    }
 
     const { deletedSessions, deletedVerifications, complete } = auth.value;
     return NextResponse.json({
@@ -90,6 +104,8 @@ async function handleCleanup(request: Request) {
       visitPhotosComplete: photos.value.complete,
       deletedVisitPhotoAudit: photoAudit.value.deleted,
       visitPhotoAuditComplete: photoAudit.value.complete,
+      deletedOrphanedVisitPhotoCopies: orphanedCopies.value.deleted,
+      orphanedVisitPhotoCopiesComplete: orphanedCopies.value.complete,
     });
   } catch (error) {
     logger.error("[Cron] Cleanup expired auth records error", { error });

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { PhotoConsentRequestButton } from "@/components/visit-photos/photo-consent-request-button";
 import { mutationFetch } from "@/lib/api-client";
 import { PHOTO_UPLOAD_STATEMENTS, PHOTO_UPLOAD_STATEMENTS_VERSION } from "@/lib/visit-photos/staff-statements";
 
@@ -74,7 +75,8 @@ async function readError(res: Response, fallback: string): Promise<string> {
  * Wgranie wymaga obu oświadczeń personelu (podstawa zrobienia zdjęcia, brak
  * treści o zdrowiu) — serwer sprawdza je ponownie. Miniatury idą przez
  * `/api/visit-photos/[id]`, która sprawdza uprawnienia przy każdym odczycie.
- * Usuwanie: tylko właściciel (jak trasa DELETE).
+ * Usuwanie: tylko właściciel (jak trasa DELETE). Przy zdjęciu czekającym na zgodę —
+ * „Poproś o zgodę e-mailem” (`PhotoConsentRequestButton`).
  */
 export function VisitPhotoCard({ appointment }: VisitPhotoCardProps) {
   const role = useSalonRole();
@@ -224,6 +226,8 @@ export function VisitPhotoCard({ appointment }: VisitPhotoCardProps) {
                     </Button>
                   )}
                 </div>
+                {/* Prośba o zgodę tylko dla zdjęcia bez decyzji klientki (trasa i tak odrzuca inne: 409). */}
+                {photo.status === "czeka_na_zgode" && <PhotoConsentRequestButton photoId={photo.id} />}
               </li>
             ))}
           </ul>

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Plus, Image as ImageIcon, Folder, FolderPlus } from "lucide-react";
 import { RoleGate } from "@/components/dashboard/role-gate";
+import { useSalonRole } from "@/components/dashboard/role-provider";
 import {
   GalleryToolbar,
   GalleryGrid,
@@ -24,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PublicationQueue } from "@/components/visit-photos/publication-queue";
 import { useSalonId } from "@/hooks/use-salon-id";
 import { mutationFetch } from "@/lib/api-client";
 import { useSession } from "@/lib/auth-client";
@@ -39,6 +41,7 @@ export default function GalleryPage() {
 function GalleryPageInner() {
   const { data: session, isPending } = useSession();
   const { salonId, loading: salonLoading } = useSalonId();
+  const role = useSalonRole();
 
   // Core data
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -289,6 +292,9 @@ function GalleryPageInner() {
           </Button>
         </div>
       </div>
+
+      {/* Kolejka „Gotowe do publikacji” (zdjęcia wizyt ze zgodą): tylko właściciel, za flagą. */}
+      {role === "owner" && <PublicationQueue onGalleryChanged={handleUploadComplete} />}
 
       {/* Tab navigation */}
       <div className="flex gap-1 mb-6 border-b">

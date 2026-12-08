@@ -12,10 +12,18 @@ import { assertSalonRefs } from "@/lib/salon-refs";
 import { requireWritableSalon } from "@/lib/salon-write-access";
 import { galleryPhotos, employees, services } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
+import { deleteGalleryEntryOfVisitPhoto } from "@/lib/visit-photos/repository";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
 const GALLERY_URL_IN_USE_ERROR = "Ten plik zdjęcia jest już użyty w innym wpisie galerii";
+
+/**
+ * Wpis ze zdjęcia wizyty (`visit_photo_id`, autopilot A5) ma niezmienny adres kopii publicznej
+ * (wyzwalacz `gallery_photos_consent_guard`): zamiast błędu bazy (500) czytelne 409.
+ */
+const VISIT_PHOTO_COPY_LOCKED_ERROR =
+  "Zdjęcia we wpisie dodanym z kolejki publikacji nie można podmienić. Usuń wpis i dodaj zdjęcie ponownie.";
 
 // GET /api/gallery/[id] - Get a single gallery photo
 export async function GET(_request: Request, { params }: RouteParams) {
@@ -164,6 +172,13 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       return NextResponse.json(validationError, { status: 400 });
     }
     const data = updateGalleryPhotoSchema.parse(body);
+
+    if (photo.visitPhotoId && (data.beforePhotoUrl !== undefined || data.afterPhotoUrl !== undefined)) {
+      return NextResponse.json(
+        { success: false, error: VISIT_PHOTO_COPY_LOCKED_ERROR, code: "VISIT_PHOTO_COPY_LOCKED" },
+        { status: 409 }
+      );
+    }
 
     // Pracownik nie przepina zdjęcia na kogoś innego (trafiłoby do cudzego
     // portfolio, a on sam traciłby do niego dostęp).
@@ -333,6 +348,15 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
           { status: 403 }
         );
       }
+    }
+
+    // Wpis ze zdjęcia wizyty (A5): kopia publiczna z `zdjecia-wizyt/` znika w tej samej
+    // transakcji co wpis; kopii, której nie da się usunąć, szuka cron retencji (log
+    // `public_copy_orphaned`). Działa bez flagi VISIT_PHOTOS_ENABLED — usunięcie wizerunku nie czeka.
+    if (photo.visitPhotoId) {
+      await deleteGalleryEntryOfVisitPhoto(salonId, id, ctx.userId);
+      logger.info(`[Gallery API] Deleted visit photo entry: ${id}`);
+      return NextResponse.json({ success: true, message: "Photo deleted successfully" });
     }
 
     // Delete from database (scoped to the caller's salon — defense in depth)

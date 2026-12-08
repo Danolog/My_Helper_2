@@ -88,6 +88,12 @@ vi.mock("drizzle-orm", () => ({
   ),
 }));
 
+// Zdjęcie wizyty z kolejki publikacji (A5): dane do opisu tylko przez moduł kolejki.
+const mockLoadPublicationCaptionData = vi.fn();
+vi.mock("@/lib/visit-photos/publication", () => ({
+  loadPublicationCaptionData: (...args: unknown[]) => mockLoadPublicationCaptionData(...args),
+}));
+
 vi.mock("@/lib/logger", () => ({
   logger: {
     debug: vi.fn(),
@@ -612,5 +618,98 @@ describe("POST /api/ai/content/photo-caption", () => {
       expect(prompt).not.toContain("Wykonawca");
       for (const text of [prompt, system]) expect(text).not.toContain("Zielinska");
     });
+  });
+});
+
+// =======================================================
+// visitPhotoId — zdjęcie wizyty z kolejki publikacji (A5)
+// =======================================================
+describe("POST /api/ai/content/photo-caption — visitPhotoId (A5)", () => {
+  const VISIT_PHOTO_ID = "a5a5a5a5-a5a5-4a5a-8a5a-a5a5a5a5a5a5";
+  let visitModel: MockLanguageModelV2;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    vi.stubEnv("VISIT_PHOTOS_ENABLED", "on");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("sieć zablokowana w testach");
+      }),
+    );
+    mockTrackAIUsage.mockResolvedValue(undefined);
+    visitModel = textModel("Efekt koloryzacji! #wlosy");
+    mockGetChatModel.mockImplementation(() => visitModel as unknown as LanguageModel);
+    setupAuthenticatedPro();
+    mockLoadPublicationCaptionData.mockResolvedValue({ serviceName: "Koloryzacja" });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("200: do modelu idą tylko salon i usługa; bez odczytu galerii; bramka AI bez zmian", async () => {
+    const { status, body } = await parseResponse(
+      await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" })),
+    );
+
+    expect(status).toBe(200);
+    expect(body.caption).toBe("Efekt koloryzacji! #wlosy");
+    expect(mockRequireProAI).toHaveBeenCalledWith({ feature: "photo_caption" });
+    expect(mockLoadPublicationCaptionData).toHaveBeenCalledWith(TEST_IDS.SALON_UUID, VISIT_PHOTO_ID);
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    const block = dataBlock(sentRequest(visitModel).prompt);
+    expect(block).toBe("Salon: Test Salon\nWykonana usługa: Koloryzacja");
+  });
+
+  it("200: zdjęcie bez usługi → sam salon w danych", async () => {
+    mockLoadPublicationCaptionData.mockResolvedValue({ serviceName: null });
+    const { status } = await parseResponse(
+      await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "facebook" })),
+    );
+    expect(status).toBe(200);
+    expect(dataBlock(sentRequest(visitModel).prompt)).toBe("Salon: Test Salon");
+  });
+
+  it("404: brak aktywnej zgody na publikację albo zdjęcie spoza salonu, bez wywołania modelu", async () => {
+    mockLoadPublicationCaptionData.mockResolvedValue(null);
+    const { status } = await parseResponse(
+      await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" })),
+    );
+    expect(status).toBe(404);
+    expect(visitModel.doGenerateCalls).toHaveLength(0);
+    expect(mockTrackAIUsage).not.toHaveBeenCalled();
+  });
+
+  it("404: flaga zdjęć wyłączona → bez odczytu i bez modelu", async () => {
+    vi.stubEnv("VISIT_PHOTOS_ENABLED", "");
+    const { status } = await parseResponse(
+      await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" })),
+    );
+    expect(status).toBe(404);
+    expect(mockLoadPublicationCaptionData).not.toHaveBeenCalled();
+    expect(visitModel.doGenerateCalls).toHaveLength(0);
+  });
+
+  it.each([
+    ["oba identyfikatory", { photoId: VALID_PHOTO_ID, visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" }],
+    ["żaden identyfikator", { platform: "instagram" }],
+    ["zły format visitPhotoId", { visitPhotoId: "nie-uuid", platform: "instagram" }],
+  ])("400: %s", async (_label, requestBody) => {
+    const { status, body } = await parseResponse(await POST(makeRequest(requestBody)));
+    expect(status).toBe(400);
+    expect(body.error).toBe("Invalid request");
+    expect(mockLoadPublicationCaptionData).not.toHaveBeenCalled();
+  });
+
+  it("500: błąd odczytu danych zdjęcia wizyty → bez szczegółów, bez modelu", async () => {
+    mockLoadPublicationCaptionData.mockRejectedValue(new Error("query params: Anna"));
+    const { status, body } = await parseResponse(
+      await POST(makeRequest({ visitPhotoId: VISIT_PHOTO_ID, platform: "instagram" })),
+    );
+    expect(status).toBe(500);
+    expect(JSON.stringify(body)).not.toContain("Anna");
+    expect(visitModel.doGenerateCalls).toHaveLength(0);
   });
 });

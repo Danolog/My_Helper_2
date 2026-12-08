@@ -157,6 +157,10 @@ const SNAPSHOT: Record<string, string[]> = {
   // Ślad zdjęć i zgód: retencja bez argumentów, kasuje wyłącznie wpisy starsze niż 365 dni
   // (granica z bazy; młodszych nie przepuści wyzwalacz); jedyny importer to trasa crona.
   "visit-photos-retention.ts:cleanupExpiredVisitPhotoAudit": ["src/app/api/cron/cleanup-expired-auth/route.ts"],
+  // Kopie publiczne zdjęć wizyt bez wpisu galerii (A5): retencja bez argumentów, salon tylko z nazwy
+  // obiektu (`zdjecia-wizyt/<salonId>/…`); kasuje wyłącznie obiekty starsze niż godzina, których nie
+  // wskazuje żaden wpis galerii; jedyny importer to trasa crona.
+  "visit-photos-retention.ts:cleanupOrphanedVisitPhotoCopies": ["src/app/api/cron/cleanup-expired-auth/route.ts"],
   "waiting-list.ts:resolveWaitingListToken": ["src/lib/waiting-list.ts"],
   // Link wypisania ze zgody: tylko odczyt; wejście = token z adresu (kształt sprawdzony przed
   // odczytem), bez userId/salonId. Salon do wycofania i do nazwy salonu wyłącznie z wyniku.
@@ -458,6 +462,12 @@ describe("L7: importerzy wyjść rejestru systemowego (checker TS, src/)", () =>
 
   it("visit-photos-retention.ts:cleanupExpiredVisitPhotoAudit (kasuje dane): lista DOKŁADNIE — tylko trasa crona", () => {
     expect(a.importers["visit-photos-retention.ts:cleanupExpiredVisitPhotoAudit"], DATA_DELETING_CONTRACT).toEqual([
+      "src/app/api/cron/cleanup-expired-auth/route.ts",
+    ]);
+  });
+
+  it("visit-photos-retention.ts:cleanupOrphanedVisitPhotoCopies (kasuje dane): lista DOKŁADNIE — tylko trasa crona", () => {
+    expect(a.importers["visit-photos-retention.ts:cleanupOrphanedVisitPhotoCopies"], DATA_DELETING_CONTRACT).toEqual([
       "src/app/api/cron/cleanup-expired-auth/route.ts",
     ]);
   });
