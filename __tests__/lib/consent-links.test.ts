@@ -10,13 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
 import { CONSENT_CONFIRM_TOKEN_PATTERN } from "@/lib/consents/constants";
-import {
-  consentConfirmUrl,
-  consentListUnsubscribeHeaders,
-  consentOneClickUnsubscribeUrl,
-  consentUnsubscribeUrl,
-  ONE_CLICK_UNSUBSCRIBE_PATH,
-} from "@/lib/consents/links";
+import { consentConfirmUrl, consentUnsubscribeUrl } from "@/lib/consents/links";
 
 const TOKEN = "T".repeat(43);
 
@@ -89,37 +83,4 @@ describe("strona „Twoja wizyta” nie potwierdza zgody", () => {
     const source = readFileSync(join(ROOT, path), "utf8");
     expect(source).not.toMatch(/consents\/|confirmVisitConsent|consent-link-action/);
   });
-});
-
-describe("consentOneClickUnsubscribeUrl i consentListUnsubscribeHeaders (RFC 8058)", () => {
-  it("https → adres trasy POST z tokenem w zapytaniu, nie w ścieżce", () => {
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid/");
-    const url = consentOneClickUnsubscribeUrl(TOKEN)!;
-    expect(url).toBe(`https://app.example.invalid/api/consents/unsubscribe/one-click?token=${TOKEN}`);
-    expect(new URL(url).pathname).toBe(ONE_CLICK_UNSUBSCRIBE_PATH);
-    expect(new URL(url).pathname).not.toContain(TOKEN);
-  });
-
-  it("nagłówki: List-Unsubscribe w nawiasach ostrych i List-Unsubscribe-Post One-Click", () => {
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
-    expect(consentListUnsubscribeHeaders(TOKEN)).toEqual({
-      "List-Unsubscribe": `<https://app.example.invalid/api/consents/unsubscribe/one-click?token=${TOKEN}>`,
-      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-    });
-  });
-
-  it("http poza localhost → null (nagłówków nie ma)", () => {
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://app.example.invalid");
-    expect(consentOneClickUnsubscribeUrl(TOKEN)).toBeNull();
-    expect(consentListUnsubscribeHeaders(TOKEN)).toBeNull();
-  });
-
-  it.each(["", "krotki", "T".repeat(44), `${"T".repeat(42)}>`, `${"T".repeat(42)}\r`])(
-    "token o złym kształcie %j → null (bez wstrzyknięcia w nagłówek)",
-    (token) => {
-      vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
-      expect(consentOneClickUnsubscribeUrl(token)).toBeNull();
-      expect(consentListUnsubscribeHeaders(token)).toBeNull();
-    }
-  );
 });

@@ -6,6 +6,7 @@
  * `findSendableConsentInTx` (regułę sprawdza consents-registry.test.ts),
  * e-mail: atrapa `sendEmail`. Indeks dobowy, RLS i uprawnienia: testy pg.
  */
+import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
@@ -43,10 +44,13 @@ vi.mock("@/lib/server/modules", () => ({ getSalonModules: h.modules }));
 vi.mock("@/lib/waiting-list", () => ({ isWaitingListSmsQuietTime: h.quiet }));
 vi.mock("@/lib/logger", () => ({ logger: { info: h.logInfo, warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
+import { verifyOneClickToken } from "@/lib/consents/one-click-token";
 import { SLOT_OFFER_EMAIL_TEMPLATE_VERSION } from "@/lib/slot-notifications/constants";
 import { listSlotOfferCandidates, notifySlotOffer, SlotOfferLinkError } from "@/lib/slot-notifications/send";
 
 const SALON = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+/** Sekret podpisu tokenu jednego kliknięcia: losowy na przebieg, bez literału w repo. */
+const ONE_CLICK_SECRET = randomBytes(32).toString("hex");
 const SERVICE = "11111111-1111-4111-8111-111111111111";
 const C1 = "c1c1c1c1-0000-4000-8000-000000000001";
 const C2 = "c2c2c2c2-0000-4000-8000-000000000002";
@@ -138,11 +142,8 @@ describe("notifySlotOffer", () => {
     // Token wypisania we fragmencie adresu, nie w ścieżce.
     expect(msg.text).toContain(`https://app.example.test/wypisz#${TOKEN}`);
     expect(msg.html).toContain(`/wypisz#${TOKEN}`);
-    // Wypisanie jednym kliknięciem w programie pocztowym (RFC 8058): ta sama zgoda.
-    expect(msg.headers).toEqual({
-      "List-Unsubscribe": `<https://app.example.test/api/consents/unsubscribe/one-click?token=${TOKEN}>`,
-      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-    });
+    // Zgoda "k1" nie jest UUID: tokenu jednego kliknięcia brak, więc bez nagłówków (link w treści zostaje).
+    expect(msg.headers).toBeUndefined();
     expect(msg.text).not.toContain(`/wypisz/${TOKEN}`);
   });
 
@@ -242,5 +243,43 @@ describe("notifySlotOffer", () => {
       expect(h.captured.some((c) => INSERT.test(c.sql) || WEEK_COUNT.test(c.sql))).toBe(false);
       expect(h.sendEmail).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("notifySlotOffer — nagłówki List-Unsubscribe (RFC 8058)", () => {
+  const CONSENT = "0e0e0e0e-0000-4000-8000-00000000000e";
+
+  function oneCandidate() {
+    h.rows.push([CANDIDATES, [[C1]]]);
+    h.findSendable.mockResolvedValueOnce(consent(CONSENT, "a@example.test"));
+    h.rows.push([WEEK_COUNT, [[0]]], [INSERT, [["s1"]]]);
+  }
+
+  it("z sekretem: podpisany token jednego kliknięcia tej zgody, nigdy stały token wypisania", async () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", ONE_CLICK_SECRET);
+    oneCandidate();
+
+    await notifySlotOffer(INPUT);
+
+    const [msg] = h.sendEmail.mock.calls[0]!;
+    expect(msg.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+    const match = /^<https:\/\/app\.example\.test\/api\/consents\/unsubscribe\/one-click\?token=([^>]+)>$/.exec(
+      msg.headers["List-Unsubscribe"]
+    );
+    expect(match).not.toBeNull();
+    expect(verifyOneClickToken(match![1])).toEqual({ salonId: SALON, consentId: CONSENT });
+    expect(JSON.stringify(msg.headers)).not.toContain(TOKEN);
+  });
+
+  it("bez sekretu: wiadomość wychodzi bez nagłówków (link w treści działa)", async () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    oneCandidate();
+
+    const result = await notifySlotOffer(INPUT);
+
+    expect(result.sent).toBe(1);
+    const [msg] = h.sendEmail.mock.calls[0]!;
+    expect(msg.headers).toBeUndefined();
+    expect(msg.text).toContain(`/wypisz#${TOKEN}`);
   });
 });

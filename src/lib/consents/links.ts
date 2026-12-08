@@ -36,35 +36,6 @@ export function consentUnsubscribeUrl(token: string): string | null {
   return origin ? `${origin}/wypisz#${token}` : null;
 }
 
-/** Ścieżka wypisania jednym kliknięciem z programu pocztowego (RFC 8058). */
-export const ONE_CLICK_UNSUBSCRIBE_PATH = "/api/consents/unsubscribe/one-click";
-
-/**
- * Adres z nagłówka `List-Unsubscribe` (`…/api/consents/unsubscribe/one-click?token=<token>`)
- * albo null. Program pocztowy wysyła na niego POST z treścią `List-Unsubscribe=One-Click`
- * (RFC 8058): treść jest stała, więc token musi być w adresie. W zapytaniu, nie w ścieżce.
- * GET na ten adres tylko przekierowuje na stronę `/wypisz#<token>`.
- */
-export function consentOneClickUnsubscribeUrl(token: string): string | null {
-  if (!CONSENT_UNSUBSCRIBE_TOKEN_PATTERN.test(token)) return null;
-  const origin = linkOrigin();
-  return origin ? `${origin}${ONE_CLICK_UNSUBSCRIBE_PATH}?token=${token}` : null;
-}
-
-/**
- * Nagłówki wypisania dla programów pocztowych (RFC 2369 i RFC 8058): przycisk „Wypisz”
- * w Gmailu i innych skrzynkach wycofuje tę samą zgodę co link w treści. Null, gdy
- * adresu nie da się zbudować (token o złym kształcie albo adres aplikacji poza https).
- */
-export function consentListUnsubscribeHeaders(token: string): Record<string, string> | null {
-  const url = consentOneClickUnsubscribeUrl(token);
-  if (!url) return null;
-  return {
-    "List-Unsubscribe": `<${url}>`,
-    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-  };
-}
-
 /** Link potwierdzenia zgody (`/potwierdz/<token>`) albo null, gdy adresu nie da się użyć w SMS-ie. */
 export function consentConfirmUrl(token: string): string | null {
   if (!CONSENT_CONFIRM_TOKEN_PATTERN.test(token)) return null;

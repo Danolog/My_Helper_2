@@ -1,15 +1,17 @@
 // @vitest-environment node
 /**
- * /api/consents/unsubscribe/one-click — adres z nagłówka List-Unsubscribe (RFC 8058).
- * POST z treścią `List-Unsubscribe=One-Click` wycofuje zgodę wskazaną tokenem
- * z zapytania; GET tylko przekierowuje na `/wypisz#<token>` i nie czyta bazy.
- * Logikę rejestru sprawdzają consents-registry.test.ts i testy pg.
+ * POST /api/consents/unsubscribe/one-click — adres z nagłówka List-Unsubscribe (RFC 8058).
+ * Treść `List-Unsubscribe=One-Click` wycofuje zgodę wskazaną tokenem jednego kliknięcia
+ * z zapytania. Stały token wypisania w zapytaniu nie przechodzi, a token jednego kliknięcia
+ * nie otwiera strony `/wypisz` (jej trasa go odrzuca). GET nie istnieje (405 z Next).
+ * Podpis i odczyt zgody: consent-one-click-token.test.ts i consents-registry.test.ts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   limit: vi.fn(async (_ip: string) => ({ success: true, remaining: 9, reset: 60_000 })),
   withdraw: vi.fn(),
+  withdrawOneClick: vi.fn(),
   check: vi.fn(),
   confirm: vi.fn(),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -21,14 +23,20 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 vi.mock("@/lib/consents/registry", () => ({
   withdrawByUnsubscribeToken: m.withdraw,
+  withdrawByOneClickToken: m.withdrawOneClick,
   checkUnsubscribeToken: m.check,
   confirmByToken: m.confirm,
 }));
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
-import { GET, POST } from "@/app/api/consents/unsubscribe/one-click/route";
+import * as oneClickRoute from "@/app/api/consents/unsubscribe/one-click/route";
+import { POST as pagePOST } from "@/app/api/consents/unsubscribe/route";
 
-const TOKEN = "A".repeat(43);
+const { POST } = oneClickRoute;
+/** Token jednego kliknięcia (kształt; podpis sprawdza rejestr, tu atrapa). */
+const TOKEN = `o1.${"A".repeat(64)}`;
+/** Stały token wypisania (strona /wypisz#token) — nigdy w zapytaniu. */
+const STABLE_TOKEN = "A".repeat(43);
 const BASE = "https://app.example.test/api/consents/unsubscribe/one-click";
 const ONE_CLICK_BODY = "List-Unsubscribe=One-Click";
 
@@ -48,7 +56,7 @@ function oneClick(
 beforeEach(() => {
   vi.clearAllMocks();
   m.limit.mockResolvedValue({ success: true, remaining: 9, reset: 60_000 });
-  m.withdraw.mockResolvedValue({ status: "withdrawn", salonName: "Studio Ola" });
+  m.withdrawOneClick.mockResolvedValue({ status: "withdrawn", purpose: "okienka", salonName: "Studio Ola" });
 });
 
 describe("POST /api/consents/unsubscribe/one-click", () => {
@@ -59,7 +67,7 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.success).toBe(true);
     expect(String(body.message)).toContain("Studio Ola");
-    expect(m.withdraw).toHaveBeenCalledWith(TOKEN);
+    expect(m.withdrawOneClick).toHaveBeenCalledWith(TOKEN);
   });
 
   it("200: treść jako multipart/form-data (RFC 8058 dopuszcza oba)", async () => {
@@ -67,13 +75,13 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
     form.set("List-Unsubscribe", "One-Click");
     const res = await POST(new Request(url(), { method: "POST", body: form }));
     expect(res.status).toBe(200);
-    expect(m.withdraw).toHaveBeenCalledWith(TOKEN);
+    expect(m.withdrawOneClick).toHaveBeenCalledWith(TOKEN);
   });
 
   it("200: ponowne wypisanie jest idempotentne", async () => {
     expect((await oneClick()).status).toBe(200);
     expect((await oneClick()).status).toBe(200);
-    expect(m.withdraw).toHaveBeenCalledTimes(2);
+    expect(m.withdrawOneClick).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -81,13 +89,15 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
     ["pusty token", "?token="],
     ["token o złym kształcie", "?token=krotki"],
     ["token za długi", `?token=${TOKEN}A`],
+    ["token bez prefiksu wersji", `?token=${"A".repeat(64)}`],
     ["token podany dwa razy", `?token=${TOKEN}&token=${TOKEN}`],
+    ["stały token wypisania zamiast tokenu jednego kliknięcia", `?token=${STABLE_TOKEN}`],
     ["token pod inną nazwą", `?t=${TOKEN}`],
   ])("400: %s, logika niewołana", async (_l, query) => {
     const res = await oneClick(query);
     expect(res.status).toBe(400);
     expect(((await res.json()) as Record<string, unknown>).success).toBe(false);
-    expect(m.withdraw).not.toHaveBeenCalled();
+    expect(m.withdrawOneClick).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -98,7 +108,7 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
     ["tekst bez typu formularza", ONE_CLICK_BODY, "text/plain"],
   ])("400: %s, logika niewołana", async (_l, body, contentType) => {
     expect((await oneClick(undefined, body, contentType)).status).toBe(400);
-    expect(m.withdraw).not.toHaveBeenCalled();
+    expect(m.withdrawOneClick).not.toHaveBeenCalled();
   });
 
   it("429: limit na IP przed odczytem tokenu, z Retry-After, logika niewołana", async () => {
@@ -106,11 +116,11 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
     const res = await oneClick();
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("42");
-    expect(m.withdraw).not.toHaveBeenCalled();
+    expect(m.withdrawOneClick).not.toHaveBeenCalled();
   });
 
   it("404: nieznany token, bez nazwy salonu", async () => {
-    m.withdraw.mockResolvedValue({ status: "invalid" });
+    m.withdrawOneClick.mockResolvedValue({ status: "invalid" });
     const res = await oneClick();
     expect(res.status).toBe(404);
     const body = (await res.json()) as Record<string, unknown>;
@@ -119,7 +129,7 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
   });
 
   it("500: błąd bazy bez szczegółów i bez tokenu w logu", async () => {
-    m.withdraw.mockRejectedValue(new Error(`connection lost ${TOKEN}`));
+    m.withdrawOneClick.mockRejectedValue(new Error(`connection lost ${TOKEN}`));
     const res = await oneClick();
     expect(res.status).toBe(500);
     const text = await res.text();
@@ -136,23 +146,31 @@ describe("POST /api/consents/unsubscribe/one-click", () => {
   });
 });
 
-describe("GET /api/consents/unsubscribe/one-click", () => {
-  it("307 na /wypisz#<token>, bez zmian w bazie i bez limitu", async () => {
-    const res = await GET(new Request(url()));
-    expect(res.status).toBe(307);
-    expect(res.headers.get("location")).toBe(`/wypisz#${TOKEN}`);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(m.withdraw).not.toHaveBeenCalled();
-    expect(m.check).not.toHaveBeenCalled();
+describe("rozdział tokenów", () => {
+  it("trasa nie ma GET (Next odpowiada 405): adres z nagłówka niczego nie otwiera", () => {
+    expect("GET" in oneClickRoute).toBe(false);
   });
 
-  it.each(["", "?token=krotki", `?token=${TOKEN}&token=${TOKEN}`, "?token=%3Cscript%3E"])(
-    "token zły albo brak (%s) → /wypisz bez fragmentu",
-    async (query) => {
-      const res = await GET(new Request(url(query)));
-      expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("/wypisz");
-    }
-  );
+  it.each([
+    ["odczyt stanu (open)", { action: "open", token: TOKEN }],
+    ["wypisanie przyciskiem", { token: TOKEN }],
+  ])("token jednego kliknięcia nie otwiera strony /wypisz: %s → 400, rejestr niewołany", async (_l, body) => {
+    const res = await pagePOST(
+      new Request("http://localhost/api/consents/unsubscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    );
+    expect(res.status).toBe(400);
+    expect(m.check).not.toHaveBeenCalled();
+    expect(m.withdraw).not.toHaveBeenCalled();
+  });
+
+  it("odpowiedź 200 nie zwraca stanu zgody ani celu", async () => {
+    const body = (await (await oneClick()).json()) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("data");
+    expect(body).not.toHaveProperty("purpose");
+    expect(body).not.toHaveProperty("status");
+  });
 });

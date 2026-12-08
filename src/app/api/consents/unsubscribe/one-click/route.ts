@@ -1,48 +1,51 @@
 import { NextResponse } from "next/server";
-import { CONSENT_UNSUBSCRIBE_TOKEN_PATTERN } from "@/lib/consents/constants";
 import { consentLinkError, consentLinkRateLimited } from "@/lib/consents/link-routes";
-import { withdrawByUnsubscribeToken } from "@/lib/consents/registry";
+import { ONE_CLICK_TOKEN_PATTERN } from "@/lib/consents/one-click-token";
+import { withdrawByOneClickToken } from "@/lib/consents/registry";
 import { UNSUBSCRIBE_INVALID_TEXT, UNSUBSCRIBED_HEADING, unsubscribedText } from "@/lib/consents/texts";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 
 /**
- * `/api/consents/unsubscribe/one-click?token=<token>` — adres z nagłówka `List-Unsubscribe`
- * w e-mailach o wolnych terminach (`consentListUnsubscribeHeaders`). Bez logowania,
- * bez CSRF (wyjątek w `src/proxy.ts`): żądanie wysyła serwer programu pocztowego.
+ * `POST /api/consents/unsubscribe/one-click?token=<token jednego kliknięcia>` — adres
+ * z nagłówka `List-Unsubscribe` w e-mailach o wolnych terminach (RFC 8058). Bez
+ * logowania, bez CSRF (wyjątek w `src/proxy.ts`): żądanie wysyła serwer poczty.
  *
- * POST (RFC 8058): treść `List-Unsubscribe=One-Click` (formularz urlencoded albo
- * multipart) — wycofuje zgodę wskazaną tokenem, jak przycisk na stronie `/wypisz`.
- * Treść jest stała z definicji standardu, więc token jest w zapytaniu adresu (nie
- * w ścieżce). Tego adresu nie ma w treści wiadomości, tylko w nagłówku.
+ * Token to OSOBNY podpisany token jednego kliknięcia (`src/lib/consents/one-click-token.ts`),
+ * nigdy stały token wypisania: RFC 8058 ustala treść POST, więc token musi być w adresie,
+ * a adres z zapytaniem trafia do logu żądań platformy. Token jednego kliknięcia umie
+ * tylko wypisać: trasa nie zwraca stanu zgody, a strona `/wypisz` go nie przyjmuje.
+ * Stały token w zapytaniu → 400.
  *
- * Odpowiedzi POST (bez danych klienta):
+ * Treść: `List-Unsubscribe=One-Click` (formularz urlencoded albo multipart).
+ *
+ * Odpowiedzi (bez danych klienta i bez nazwy salonu):
  * - 200 — wypisano (także ponownie: idempotentne);
- * - 400 — brak tokenu albo zły kształt, token podany więcej niż raz, treść inna
- *   niż `List-Unsubscribe=One-Click`;
- * - 404 — nieznany token, jeden tekst bez nazwy salonu;
+ * - 400 — brak tokenu, zły kształt (także stały token wypisania), token podany więcej
+ *   niż raz, treść inna niż `List-Unsubscribe=One-Click`;
+ * - 404 — podpis się nie zgadza albo zgody nie ma, jeden tekst;
  * - 429 — limit na IP wspólny z innymi trasami linków zgody, z `Retry-After`;
  * - 500 — błąd bazy, bez szczegółów.
  *
- * GET niczego nie zmienia (RFC 8058: skaner poczty ani podgląd nie mogą wypisać):
- * przekierowuje na stronę `/wypisz#<token>`, która pyta o potwierdzenie. Bez bazy.
+ * GET i inne metody: 405 (Next) — GET niczego nie wypisuje i nie otwiera strony
+ * wypisania; klientka ma link `/wypisz#<token>` w treści wiadomości.
  *
- * Token nie trafia do logów aplikacji. Tryb tylko do odczytu salonu NIE blokuje
+ * Trasa nie loguje adresu ani tokenu. Tryb tylko do odczytu salonu NIE blokuje
  * wypisania: to prawo klienta (wpis w EXCEPTIONS strażnika salon-write-access-guard).
  */
 export const dynamic = "force-dynamic";
 
-const PAGE_PATH = "/wypisz";
 const ONE_CLICK_FIELD = "List-Unsubscribe";
 const ONE_CLICK_VALUE = "One-Click";
 const INVALID_REQUEST_TEXT = "Nieprawidłowe dane żądania";
+const NO_STORE = { "Cache-Control": "no-store" };
 
-/** Token z zapytania, gdy jest dokładnie jeden i ma kształt tokenu wypisania; inaczej null. */
+/** Token z zapytania, gdy jest dokładnie jeden i ma kształt tokenu jednego kliknięcia; inaczej null. */
 function tokenFromQuery(request: Request): string | null {
   const tokens = new URL(request.url).searchParams.getAll("token");
   if (tokens.length !== 1) return null;
   const [token] = tokens;
-  return token !== undefined && CONSENT_UNSUBSCRIBE_TOKEN_PATTERN.test(token) ? token : null;
+  return token !== undefined && ONE_CLICK_TOKEN_PATTERN.test(token) ? token : null;
 }
 
 /** Czy treść to formularz RFC 8058 z polem `List-Unsubscribe=One-Click`. */
@@ -62,34 +65,17 @@ export async function POST(request: Request) {
     if (limited) return limited;
 
     const token = tokenFromQuery(request);
-    if (!token || !(await isOneClickBody(request))) return consentLinkError(400, INVALID_REQUEST_TEXT);
+    if (!token || !(await isOneClickBody(request))) return consentLinkError(400, INVALID_REQUEST_TEXT, NO_STORE);
 
-    const result = await withdrawByUnsubscribeToken(token);
-    if (result.status === "invalid") return consentLinkError(404, UNSUBSCRIBE_INVALID_TEXT);
+    const result = await withdrawByOneClickToken(token);
+    if (result.status === "invalid") return consentLinkError(404, UNSUBSCRIBE_INVALID_TEXT, NO_STORE);
     return NextResponse.json(
       { success: true, heading: UNSUBSCRIBED_HEADING, message: unsubscribedText(result.salonName) },
-      { headers: { "Cache-Control": "no-store" } }
+      { headers: NO_STORE }
     );
   } catch (error) {
-    // Bez tokenu w logu.
+    // Bez adresu i tokenu w logu.
     logger.error("[Consents] one-click unsubscribe failed", { ...toErrorIdentity(error) });
-    return consentLinkError(500, "Nie udało się teraz wypisać. Spróbuj ponownie za chwilę.");
+    return consentLinkError(500, "Nie udało się teraz wypisać. Spróbuj ponownie za chwilę.", NO_STORE);
   }
-}
-
-/**
- * Przekierowanie na stronę wypisania z tokenem we fragmencie (wzór `/wypisz/[token]`).
- * Token o złym kształcie: `/wypisz` bez fragmentu (strona pokazuje „link nie działa”).
- * Adres względny w `Location` (RFC 9110).
- */
-export async function GET(request: Request) {
-  const token = tokenFromQuery(request);
-  return new Response(null, {
-    status: 307,
-    headers: {
-      Location: token ? `${PAGE_PATH}#${token}` : PAGE_PATH,
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-    },
-  });
 }

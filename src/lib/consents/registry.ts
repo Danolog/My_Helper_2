@@ -47,6 +47,7 @@ import {
 } from "./constants";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "./confirm-token";
 import { cardContactFor, consentContactHash, consentContactMatchesCard, type ConsentCardContact } from "./contact";
+import { verifyOneClickToken } from "./one-click-token";
 import { SLOT_OFFERS_BOOKING_VERSION } from "./texts";
 
 export { generateConfirmToken } from "./confirm-token";
@@ -495,6 +496,38 @@ export async function withdrawByUnsubscribeToken(token: unknown): Promise<Unsubs
   });
   logger.info("[Consents] unsubscribe", { salonId, purpose, withdrawn });
   return { status: "withdrawn", purpose, salonName };
+}
+
+/**
+ * Wypisanie jednym kliknięciem z programu pocztowego (wyłącznie
+ * `POST /api/consents/unsubscribe/one-click`): podpisany token wskazuje salon
+ * i zgodę, więc bez wyjścia systemowego — odczyt wiersza i wycofanie idą przez
+ * `forSalon(salonId)` z tokenu. Skutek jak `withdrawByUnsubscribeToken`:
+ * wycofanie wszystkich kanałów celu u tego klienta, idempotentne. Zły podpis,
+ * nieznana zgoda albo zgoda na zdjęcie → invalid.
+ */
+export async function withdrawByOneClickToken(token: unknown): Promise<UnsubscribeResult> {
+  const target = verifyOneClickToken(token);
+  if (!target) return { status: "invalid" };
+  const { salonId, consentId } = target;
+
+  const outcome = await forSalon(salonId).raw(async (tx) => {
+    const [row] = await tx
+      .select({ clientId: clientConsents.clientId, purpose: clientConsents.purpose })
+      .from(clientConsents)
+      .where(and(eq(clientConsents.salonId, salonId), eq(clientConsents.id, consentId)))
+      .limit(1);
+    if (!row || isPhotoConsentPurpose(row.purpose)) return null;
+    const purpose = row.purpose as ClientConsentPurpose;
+    // Bez karty (usunięta) zgoda jest już wycofana — CHECK client_consents_active_has_client.
+    const withdrawn = row.clientId
+      ? await withdrawConsentsInTx(tx, salonId, { clientId: row.clientId, purpose, source: "link", withdrawnBy: null })
+      : 0;
+    return { purpose, withdrawn, salonName: await salonNameInTx(tx, salonId) };
+  });
+  if (!outcome) return { status: "invalid" };
+  logger.info("[Consents] one-click unsubscribe", { salonId, purpose: outcome.purpose, withdrawn: outcome.withdrawn });
+  return { status: "withdrawn", purpose: outcome.purpose, salonName: outcome.salonName };
 }
 
 /**

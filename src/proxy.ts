@@ -81,8 +81,9 @@ const CRON_ENDPOINTS = new Set([
 ]);
 
 // Wypisanie jednym kliknięciem (RFC 8058): POST wysyła serwer programu pocztowego,
-// bez ciasteczek i bez nagłówka CSRF. Trasę chroni token wypisania z adresu (256
-// losowych bitów) i limit na IP; samo wypisanie tylko ogranicza przetwarzanie.
+// bez ciasteczek i bez nagłówka CSRF. Trasę chroni podpisany token jednego kliknięcia
+// z adresu (HMAC, src/lib/consents/one-click-token.ts) i limit na IP; samo wypisanie
+// tylko ogranicza przetwarzanie.
 const MAIL_CLIENT_ENDPOINTS = new Set(["/api/consents/unsubscribe/one-click"]);
 
 function shouldSkipCsrf(pathname: string): boolean {

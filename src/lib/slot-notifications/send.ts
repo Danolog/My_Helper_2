@@ -9,7 +9,8 @@
  *   do kogo w ogóle zajrzeć; same nie dają podstawy do wysyłki;
  * - każda wiadomość ma link wypisania tej zgody, na podstawie której idzie,
  *   oraz nagłówki `List-Unsubscribe` i `List-Unsubscribe-Post` (wypisanie jednym
- *   kliknięciem w programie pocztowym, ta sama zgoda);
+ *   kliknięciem w programie pocztowym, ta sama zgoda; w adresie osobny podpisany
+ *   token, nigdy stały token wypisania — `src/lib/consents/one-click-token.ts`);
  * - limit: najwyżej 1 wiadomość na dobę salonu i 2 w tygodniu kalendarzowym
  *   do jednej karty. Dobowy pilnuje indeks unikalny (dwa równoległe żądania
  *   tej samej doby — drugie czeka na indeks, dostaje konflikt, nie zapisze
@@ -36,7 +37,8 @@
  * Log: tylko liczniki i id salonu — nigdy adres, token ani id klientki.
  */
 import { and, eq, gte, isNull, lte, not, or, sql } from "drizzle-orm";
-import { linkOrigin, consentListUnsubscribeHeaders, consentUnsubscribeUrl } from "@/lib/consents/links";
+import { linkOrigin, consentUnsubscribeUrl } from "@/lib/consents/links";
+import { consentListUnsubscribeHeaders } from "@/lib/consents/one-click-token";
 import { findSendableConsentInTx } from "@/lib/consents/registry";
 import { sendEmail } from "@/lib/email";
 import { isModuleFrozen } from "@/lib/features";
@@ -158,7 +160,7 @@ export async function listSlotOfferCandidates(salonId: string, serviceId: string
 }
 
 type Reservation =
-  | { kind: "ok"; contact: string; unsubscribeUrl: string; unsubscribeHeaders: Record<string, string> }
+  | { kind: "ok"; contact: string; unsubscribeUrl: string; unsubscribeHeaders: Record<string, string> | null }
   | { kind: "no_consent" }
   | { kind: "limit" };
 
@@ -180,8 +182,9 @@ async function reserveSend(tx: DbTx, p: ReserveParams): Promise<Reservation> {
   const consent = await findSendableConsentInTx(tx, p.salonId, p.clientId, PURPOSE, CHANNEL);
   if (!consent) return { kind: "no_consent" };
   const unsubscribeUrl = consentUnsubscribeUrl(consent.unsubscribeToken);
-  const unsubscribeHeaders = consentListUnsubscribeHeaders(consent.unsubscribeToken);
-  if (!unsubscribeUrl || !unsubscribeHeaders) throw new SlotOfferLinkError();
+  if (!unsubscribeUrl) throw new SlotOfferLinkError();
+  // Bez sekretu do podpisu nagłówków nie ma; link wypisania w treści wystarcza.
+  const unsubscribeHeaders = consentListUnsubscribeHeaders(p.salonId, consent.consentId);
 
   const [week] = await tx
     .select({ count: sql<number>`count(*)::int` })
@@ -291,7 +294,7 @@ export async function notifySlotOffer(input: NotifySlotOfferInput): Promise<Noti
       text: email.text,
       salonId,
       clientId,
-      headers: reservation.unsubscribeHeaders,
+      headers: reservation.unsubscribeHeaders ?? undefined,
     });
     if (sent.success) result.sent += 1;
     else result.failed += 1;
