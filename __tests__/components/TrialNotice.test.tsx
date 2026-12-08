@@ -24,6 +24,7 @@ import type {
   PlanData,
   SubscriptionData,
 } from "@/app/dashboard/subscription/_types";
+import { TRIAL_FORFEIT_ON_PURCHASE_TEXT } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import {
@@ -178,6 +179,13 @@ describe("TrialNotice — zakup otwarty (atrapa)", () => {
     fireEvent.click(button);
     expect(onChangePlan).not.toHaveBeenCalled();
     expect(screen.getByTestId("checkout-terms-consent")).toHaveTextContent(`regulamin w wersji ${TERMS_VERSION}`);
+  });
+
+  it("trwający okres próbny: pole zgody ma zdanie o przepadających dniach okresu próbnego", () => {
+    renderNotice(trialSubscription(), planWithSlug("basic"));
+
+    expect(screen.getByTestId("checkout-trial-forfeit")).toHaveTextContent(TRIAL_FORFEIT_ON_PURCHASE_TEXT);
+    expect(screen.getByTestId("checkout-terms-consent")).toContainElement(screen.getByTestId("checkout-trial-forfeit"));
   });
 
   it('okres próbny na planie "gold" (poza sprzedażą): klik „Wykup subskrypcję” woła onChangePlan raz z "basic"', () => {
@@ -383,6 +391,15 @@ describe("TrialNotice — okres próbny po terminie (tryb tylko do odczytu, D2)"
 
     expect(screen.getByText(`${READ_ONLY_BANNER_TEXT} ${READ_ONLY_PURCHASE_TEXT}`)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: BUY_BUTTON })).toBeInTheDocument();
+  });
+
+  it("zakup otwarty: pole zgody bez zdania o przepadających dniach (okresu próbnego już nie ma)", () => {
+    flags.purchaseOpen = true;
+    renderNotice(endedSubscription(), planWithSlug("basic"));
+
+    expect(screen.getByTestId("checkout-terms-consent")).toBeInTheDocument();
+    expect(screen.queryByTestId("checkout-trial-forfeit")).toBeNull();
+    expect(screen.queryByText(TRIAL_FORFEIT_ON_PURCHASE_TEXT)).toBeNull();
   });
 
   it("trwający okres próbny: bez znacznika końca i bez tytułu trybu tylko do odczytu", () => {

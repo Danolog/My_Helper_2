@@ -355,10 +355,11 @@ export function isPlanPurchaseOpen(): boolean {
 }
 
 /**
- * UWAGA: przed przełączeniem na true trzeba zamknąć lukę na /pricing:
- * zalogowany salon ma tam dostać link do zakupu w panelu zamiast przycisku
- * (regulamin 12.2: zakup w panelu; zdanie o przepadających dniach próbnych
- * pokazuje tylko panel), z testem. Przełączyć razem z PAID_TERMS_PUBLISHED.
+ * UWAGA: przed przełączeniem na true panel musi mieć zakup dla salonu bez
+ * subskrypcji (NoSubscription) i z anulowaną (`Aktywuj ponownie` w
+ * plan-actions): oba prowadzą dziś na /pricing, a /pricing odsyła
+ * zalogowanego salonu do panelu (`Kup w panelu`), więc bez tego taki salon
+ * nie ma gdzie kupić. Przełączyć razem z PAID_TERMS_PUBLISHED.
  *
  * Przełącznik zakupu planu. Włącza go PR otwierający zakup, razem z
  * `PAID_TERMS_PUBLISHED`: obie wartości muszą być równe, inaczej pada
