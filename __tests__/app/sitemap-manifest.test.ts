@@ -70,9 +70,11 @@ describe("manifest", () => {
     expect(manifest().start_url).toBe("/");
   });
 
-  it("opis z ceną netto planu Basic, bez stawki VAT", () => {
+  it("opis z ceną planu Basic: brutto z dopiskiem netto i VAT", () => {
     const description = manifest().description ?? "";
-    expect(description).toContain(`${PLANS.basic.priceMonthly} zł netto miesięcznie`);
-    expect(description).not.toMatch(/VAT|brutto/);
+    expect(description).toContain(
+      `od 60,27 zł brutto (${PLANS.basic.priceMonthly} zł netto + 23% VAT) miesięcznie`
+    );
+    expect(description).not.toMatch(/\*/);
   });
 });

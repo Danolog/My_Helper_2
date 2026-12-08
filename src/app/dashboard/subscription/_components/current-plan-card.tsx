@@ -253,7 +253,7 @@ export function CurrentPlanCard({
           onRefresh={onRefresh}
         />
 
-        {/* Przypis do każdej ceny z gwiazdką w tej karcie, także w TrialNotice i w zaplanowanym obniżeniu planu. */}
+        {/* Przypis o cenach brutto do każdej ceny w tej karcie, także w TrialNotice i w zaplanowanym obniżeniu planu. */}
         <PlanPriceFootnote />
       </CardContent>
     </Card>

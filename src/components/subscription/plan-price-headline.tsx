@@ -1,15 +1,16 @@
-import { PRICE_NET_FOOTNOTE, planPriceMonthly } from "@/lib/plan-price";
+import {
+  PRICE_VAT_FOOTNOTE,
+  planPriceBreakdown,
+  planPriceMonthly,
+} from "@/lib/plan-price";
 import { cn } from "@/lib/utils";
 
 /**
- * Cena planu w interfejsie: jedyne miejsce, w którym składamy „49 zł/miesiąc*”.
- *
- * Gwiazdka jest tylko dla oka (aria-hidden) i odsyła do PlanPriceFootnote.
- * Przypis stoi zwykle na dole karty, daleko od ceny, i w drzewie dostępności
- * nic ich nie łączy, więc czytnik ekranu zamiast gwiazdki dostaje słowo
- * „netto” (sr-only). Dzięki temu ani wzrokowo, ani czytnikiem cena nie pada
- * bez dopisku netto. Stawki VAT i kwoty brutto nie ma tu celowo (decyzja
- * z 01.12: na kartach tylko cena netto z gwiazdką).
+ * Cena planu w interfejsie: jedyne miejsce, w którym składamy cenę miesięczną,
+ * np. „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)”. Kwota brutto jest
+ * główna, a dopisek z netto i stawką VAT stoi obok mniejszym drukiem — ten sam
+ * układ co karta odnowienia subskrypcji. Dopisek jest zwykłym tekstem, więc
+ * czytnik ekranu czyta go razem z kwotą.
  *
  * Każdy plik z PlanPriceHeadline renderuje też PlanPriceFootnote albo jest
  * renderowany wewnątrz takiego pliku (pilnuje marketing-truth.test.ts).
@@ -29,8 +30,10 @@ export function PlanPriceHeadline({
   return (
     <span className={className} data-testid={testId}>
       {planPriceMonthly(price)}
-      <span aria-hidden="true">*</span>
-      <span className="sr-only"> netto</span>
+      <span className="text-xs font-normal text-muted-foreground" data-testid={`${testId}-breakdown`}>
+        {" "}
+        {planPriceBreakdown(price)}
+      </span>
     </span>
   );
 }
@@ -39,14 +42,14 @@ interface PlanPriceFootnoteProps {
   className?: string;
 }
 
-/** Przypis „*ceny netto” małym drukiem, na dole karty lub sekcji z ceną. */
+/** Przypis „Ceny brutto, zawierają 23% VAT.” małym drukiem, na dole karty lub sekcji z ceną. */
 export function PlanPriceFootnote({ className }: PlanPriceFootnoteProps) {
   return (
     <p
       className={cn("text-xs text-muted-foreground", className)}
       data-testid="plan-price-footnote"
     >
-      {PRICE_NET_FOOTNOTE}
+      {PRICE_VAT_FOOTNOTE}
     </p>
   );
 }

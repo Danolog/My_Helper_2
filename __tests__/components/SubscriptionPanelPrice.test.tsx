@@ -1,9 +1,8 @@
 /**
  * Cena planu w panelu subskrypcji: karta planu (nagłówek, „Cena po okresie
  * próbnym”, komunikat okresu próbnego, zaplanowane obniżenie) i okna zmiany
- * planu. Wszędzie „N zł/miesiąc*” przez PlanPriceHeadline, przypis
- * „*ceny netto” w tej samej karcie lub w tym samym oknie, bez stawki VAT,
- * kwoty brutto i „PLN”.
+ * planu. Wszędzie kwota brutto z dopiskiem netto i VAT przez PlanPriceHeadline,
+ * przypis o cenach brutto w tej samej karcie lub w tym samym oknie, bez „PLN”.
  */
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -51,8 +50,10 @@ vi.mock("next/link", () => ({
 }));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FOOTNOTE = "*ceny netto";
-const FORBIDDEN = /VAT|brutto|PLN|%/;
+const FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
+const FORBIDDEN = /PLN/;
+const BASIC_PRICE = "60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)";
+const PRO_PRICE = "97,17 zł/miesiąc brutto (79 zł netto + 23% VAT)";
 
 const basic: PlanData = {
   id: "plan-basic",
@@ -154,16 +155,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("CurrentPlanCard — cena netto z gwiazdką i jeden przypis", () => {
-  it("Basic w okresie próbnym, zakup otwarty: każda cena to „49 zł/miesiąc*”, w tym w komunikacie okresu próbnego; jeden przypis", () => {
+describe("CurrentPlanCard — cena brutto z dopiskiem netto i jeden przypis", () => {
+  it("Basic w okresie próbnym, zakup otwarty: każda cena to „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)”, w tym w komunikacie okresu próbnego; jeden przypis", () => {
     renderCard(subscription(), basic, { basic });
 
     const prices = screen.getAllByTestId("plan-price");
     // Nagłówek karty, „Cena po okresie próbnym” i komunikat okresu próbnego.
     expect(prices).toHaveLength(3);
     for (const price of prices) {
-      expect(visibleText(price)).toBe("49 zł/miesiąc*");
-      expect(price).toHaveTextContent(/netto/);
+      expect(visibleText(price)).toBe(BASIC_PRICE);
     }
     const trialNotice = screen.getByTestId("trial-notice");
     expect(within(trialNotice).getByTestId("plan-price")).toBeInTheDocument();
@@ -180,12 +180,13 @@ describe("CurrentPlanCard — cena netto z gwiazdką i jeden przypis", () => {
     expect(screen.getByTestId("plan-price-footnote")).toBeInTheDocument();
   });
 
-  it("brak stawki VAT, kwoty brutto i „PLN” w karcie", () => {
+  it("brak „PLN” i ceny bez dopisku netto w karcie", () => {
     renderCard(subscription(), basic, { basic });
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
+    expect(document.body.textContent).not.toMatch(/\b49 zł(?! netto)/);
   });
 
-  it("Pro z zaplanowanym obniżeniem: cena planu docelowego „49 zł/miesiąc*”, bez „PLN”", () => {
+  it("Pro z zaplanowanym obniżeniem: cena planu docelowego brutto z dopiskiem netto, bez „PLN”", () => {
     renderCard(
       subscription({
         status: "active",
@@ -207,37 +208,37 @@ describe("CurrentPlanCard — cena netto z gwiazdką i jeden przypis", () => {
     );
 
     const visible = screen.getAllByTestId("plan-price").map(visibleText);
-    expect(visible).toContain("49 zł/miesiąc*");
-    expect(visible).toContain("79 zł/miesiąc*");
+    expect(visible).toContain(BASIC_PRICE);
+    expect(visible).toContain(PRO_PRICE);
     expect(screen.getByTestId("plan-price-footnote")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
   });
 });
 
 describe("PlanActions — ceny w oknach zmiany planu", () => {
-  it("upgrade Basic → Pro: obecny 49, nowy 79, różnica +30, przypis w oknie, bez „PLN”", async () => {
+  it("upgrade Basic → Pro: obecny 60,27, nowy 97,17, różnica +36,90 brutto (30 netto), przypis w oknie, bez „PLN”", async () => {
     const user = userEvent.setup();
     renderActions(basic, { basic, pro });
 
     await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("49 zł/miesiąc*");
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe("79 zł/miesiąc*");
-    expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("30 zł/miesiąc*");
-    expect(dialog.textContent).toContain("+30 zł/miesiąc*");
+    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe(BASIC_PRICE);
+    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe(PRO_PRICE);
+    expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("36,90 zł/miesiąc brutto (30 zł netto + 23% VAT)");
+    expect(dialog.textContent).toContain("+36,90 zł/miesiąc");
     expect(within(dialog).getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
     expect(dialog.textContent).not.toMatch(FORBIDDEN);
   });
 
-  it("upgrade bez wiersza Pro na liście: cena Pro z kodu (PLANS), z gwiazdką i przypisem", async () => {
+  it("upgrade bez wiersza Pro na liście: cena Pro z kodu (PLANS), brutto z dopiskiem i przypisem", async () => {
     const user = userEvent.setup();
     renderActions(basic, { basic });
 
     await user.click(screen.getByRole("button", { name: "Zmień na Pro" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toMatch(/^\d+ zł\/miesiąc\*$/);
+    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toMatch(/^\d+,\d{2} zł\/miesiąc brutto \(\d+ zł netto \+ 23% VAT\)$/);
     expect(within(dialog).getByTestId("plan-price-footnote")).toBeInTheDocument();
   });
 
@@ -252,16 +253,16 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     expect(dialog.textContent).not.toMatch(/-\d/);
   });
 
-  it("obniżenie Pro → Basic: obecny 79, nowy 49, oszczędność 30, przypis w oknie, bez „PLN”", async () => {
+  it("obniżenie Pro → Basic: obecny 97,17, nowy 60,27, oszczędność 36,90 brutto, przypis w oknie, bez „PLN”", async () => {
     const user = userEvent.setup();
     renderActions(pro, { basic, pro });
 
     await user.click(screen.getByRole("button", { name: "Zmień na Basic" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("79 zł/miesiąc*");
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe("49 zł/miesiąc*");
-    expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("30 zł/miesiąc*");
+    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe(PRO_PRICE);
+    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe(BASIC_PRICE);
+    expect(visibleText(within(dialog).getByTestId("plan-price-difference"))).toBe("36,90 zł/miesiąc brutto (30 zł netto + 23% VAT)");
     expect(within(dialog).getByTestId("plan-price-footnote")).toHaveTextContent(FOOTNOTE);
     expect(dialog.textContent).not.toMatch(FORBIDDEN);
   });
@@ -276,7 +277,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
 
     expect(within(dialog).queryByTestId("plan-price-current")).toBeNull();
     expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
-    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe("79 zł/miesiąc*");
+    expect(visibleText(within(dialog).getByTestId("plan-price-new"))).toBe(PRO_PRICE);
     expect(within(dialog).getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeInTheDocument();
     expect(warn).toHaveBeenCalledWith(
       "Nieprawidłowa cena planu w oknie zmiany planu",
@@ -292,7 +293,7 @@ describe("PlanActions — ceny w oknach zmiany planu", () => {
     await user.click(screen.getByRole("button", { name: "Zmień na Basic" }));
     const dialog = await screen.findByRole("alertdialog");
 
-    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe("79 zł/miesiąc*");
+    expect(visibleText(within(dialog).getByTestId("plan-price-current"))).toBe(PRO_PRICE);
     expect(within(dialog).queryByTestId("plan-price-new")).toBeNull();
     expect(within(dialog).queryByTestId("plan-price-difference")).toBeNull();
     expect(within(dialog).getByTestId("plan-price-footnote")).toBeInTheDocument();

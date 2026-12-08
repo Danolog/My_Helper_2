@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { PLANS } from "@/lib/constants";
+import { DEFAULT_VAT_RATE, PLANS } from "@/lib/constants";
 import {
   netGrosze,
   grossGrosze,
@@ -9,9 +9,11 @@ import {
   planGrossText,
   planPriceHeadline,
   planPriceMonthly,
+  planPriceBreakdown,
   planPriceDifference,
   planNetText,
-  PRICE_NET_FOOTNOTE,
+  planGrossWithNetText,
+  PRICE_VAT_FOOTNOTE,
   priceFor,
 } from "@/lib/plan-price";
 
@@ -201,20 +203,25 @@ describe("plan-price", () => {
   });
 
   describe("planPriceHeadline", () => {
-    it('planPriceHeadline("49.00") → "49 zł/miesiąc*"', () => {
-      expect(planPriceHeadline("49.00")).toBe("49 zł/miesiąc*");
+    it('planPriceHeadline("49.00") → "60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)"', () => {
+      expect(planPriceHeadline("49.00")).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)");
     });
 
-    it('planPriceHeadline(priceFor("pro", "149.00")) → "79 zł/miesiąc*"', () => {
-      expect(planPriceHeadline(priceFor("pro", "149.00"))).toBe("79 zł/miesiąc*");
+    it('planPriceHeadline("79.00") → "97,17 zł/miesiąc brutto (79 zł netto + 23% VAT)"', () => {
+      expect(planPriceHeadline("79.00")).toBe("97,17 zł/miesiąc brutto (79 zł netto + 23% VAT)");
     });
 
-    it('planPriceHeadline("49.50") → "49,50 zł/miesiąc*"', () => {
-      expect(planPriceHeadline("49.50")).toBe("49,50 zł/miesiąc*");
+    it('planPriceHeadline(priceFor("pro", "149.00")) → cena Pro z kodu', () => {
+      expect(planPriceHeadline(priceFor("pro", "149.00"))).toBe("97,17 zł/miesiąc brutto (79 zł netto + 23% VAT)");
     });
 
-    it("bez stawki VAT, kwoty brutto i słowa „netto” — to mówi przypis", () => {
-      expect(planPriceHeadline("49.00")).not.toMatch(/VAT|brutto|netto|%/);
+    it('planPriceHeadline("49.50") → "60,89 zł/miesiąc brutto (49,50 zł netto + 23% VAT)"', () => {
+      expect(planPriceHeadline("49.50")).toBe("60,89 zł/miesiąc brutto (49,50 zł netto + 23% VAT)");
+    });
+
+    it("= planPriceMonthly + spacja + planPriceBreakdown, bez gwiazdki", () => {
+      expect(planPriceHeadline("79.00")).toBe(`${planPriceMonthly("79.00")} ${planPriceBreakdown("79.00")}`);
+      expect(planPriceHeadline("79.00")).not.toContain("*");
     });
 
     it('planPriceHeadline("49,00") rzuca wyjątek', () => {
@@ -223,12 +230,12 @@ describe("plan-price", () => {
   });
 
   describe("planPriceMonthly", () => {
-    it('planPriceMonthly("49.00") → "49 zł/miesiąc" (bez gwiazdki)', () => {
-      expect(planPriceMonthly("49.00")).toBe("49 zł/miesiąc");
+    it('planPriceMonthly("49.00") → "60,27 zł/miesiąc" (brutto, bez dopisku)', () => {
+      expect(planPriceMonthly("49.00")).toBe("60,27 zł/miesiąc");
     });
 
-    it("planPriceHeadline = planPriceMonthly + gwiazdka", () => {
-      expect(planPriceHeadline("79.00")).toBe(`${planPriceMonthly("79.00")}*`);
+    it('planPriceMonthly(79) → "97,17 zł/miesiąc"', () => {
+      expect(planPriceMonthly(79)).toBe("97,17 zł/miesiąc");
     });
 
     it('planPriceMonthly("-1") rzuca wyjątek', () => {
@@ -236,9 +243,28 @@ describe("plan-price", () => {
     });
   });
 
+  describe("planPriceBreakdown", () => {
+    it('planPriceBreakdown(49) → "brutto (49 zł netto + 23% VAT)"', () => {
+      expect(planPriceBreakdown(49)).toBe("brutto (49 zł netto + 23% VAT)");
+    });
+
+    it('planPriceBreakdown("abc") rzuca wyjątek', () => {
+      expect(() => planPriceBreakdown("abc")).toThrow();
+    });
+  });
+
   describe("planPriceDifference", () => {
     it('("79.00", "49.00") → "30.00"', () => {
       expect(planPriceDifference("79.00", "49.00")).toBe("30.00");
+    });
+
+    it("brutto różnicy Basic → Pro = różnica cen brutto (36,90 zł)", () => {
+      const diff = planPriceDifference(PLANS.pro.priceMonthly, PLANS.basic.priceMonthly);
+      expect(diff).not.toBeNull();
+      expect(grossGrosze(diff as string)).toBe(
+        PLANS.pro.priceMonthlyGrossGrosze - PLANS.basic.priceMonthlyGrossGrosze
+      );
+      expect(grossGrosze(diff as string)).toBe(3690);
     });
 
     it('liczy na groszach: ("49.99", "0.33") → "49.66"', () => {
@@ -258,15 +284,49 @@ describe("plan-price", () => {
     });
   });
 
-  describe("PRICE_NET_FOOTNOTE", () => {
-    it('= "*ceny netto", bez stawki VAT', () => {
-      expect(PRICE_NET_FOOTNOTE).toBe("*ceny netto");
-      expect(PRICE_NET_FOOTNOTE).not.toMatch(/VAT|%/);
+  describe("PRICE_VAT_FOOTNOTE", () => {
+    it('= "Ceny brutto, zawierają 23% VAT.", stawka z DEFAULT_VAT_RATE', () => {
+      expect(PRICE_VAT_FOOTNOTE).toBe("Ceny brutto, zawierają 23% VAT.");
+      expect(PRICE_VAT_FOOTNOTE).toContain(`${DEFAULT_VAT_RATE}%`);
+    });
+  });
+
+  describe("ceny planów brutto (PLANS)", () => {
+    it("Basic: 49 zł netto = 6027 gr brutto = grossGrosze(PLANS.basic.priceMonthly)", () => {
+      expect(PLANS.basic.priceMonthly).toBe(49);
+      expect(PLANS.basic.priceMonthlyGrossGrosze).toBe(6027);
+      expect(grossGrosze(PLANS.basic.priceMonthly)).toBe(PLANS.basic.priceMonthlyGrossGrosze);
+      expect(formatZl(PLANS.basic.priceMonthlyGrossGrosze)).toBe("60,27 zł");
     });
 
-    it("gwiazdka przypisu odpowiada gwiazdce przy cenie", () => {
-      expect(planPriceHeadline(49).endsWith("*")).toBe(true);
-      expect(PRICE_NET_FOOTNOTE.startsWith("*")).toBe(true);
+    it("Pro: 79 zł netto = 9717 gr brutto = grossGrosze(PLANS.pro.priceMonthly)", () => {
+      expect(PLANS.pro.priceMonthly).toBe(79);
+      expect(PLANS.pro.priceMonthlyGrossGrosze).toBe(9717);
+      expect(grossGrosze(PLANS.pro.priceMonthly)).toBe(PLANS.pro.priceMonthlyGrossGrosze);
+      expect(formatZl(PLANS.pro.priceMonthlyGrossGrosze)).toBe("97,17 zł");
+    });
+
+    it("podział brutto wraca do netto planu", () => {
+      expect(vatSplitFromGross(PLANS.basic.priceMonthlyGrossGrosze)).toEqual({ net: 4900, vat: 1127 });
+      expect(vatSplitFromGross(PLANS.pro.priceMonthlyGrossGrosze)).toEqual({ net: 7900, vat: 1817 });
+    });
+  });
+
+  describe("planGrossWithNetText", () => {
+    it('planGrossWithNetText(49) → "60,27 zł brutto (49 zł netto + 23% VAT)"', () => {
+      expect(planGrossWithNetText(49)).toBe("60,27 zł brutto (49 zł netto + 23% VAT)");
+    });
+
+    it('planGrossWithNetText("79.00") → "97,17 zł brutto (79 zł netto + 23% VAT)"', () => {
+      expect(planGrossWithNetText("79.00")).toBe("97,17 zł brutto (79 zł netto + 23% VAT)");
+    });
+
+    it("ten sam format co karta odnowienia: planGrossText (planPriceText)", () => {
+      expect(planGrossWithNetText(49)).toBe(`${planGrossText(49)} (${planPriceText(49)})`);
+    });
+
+    it('planGrossWithNetText("-1") rzuca wyjątek', () => {
+      expect(() => planGrossWithNetText("-1")).toThrow();
     });
   });
 

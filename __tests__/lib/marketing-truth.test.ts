@@ -545,7 +545,7 @@ describe("stripComments (pomocnik strażnika)", () => {
   });
 });
 
-describe("cena netto na kartach planu", () => {
+describe("cena planu: brutto z dopiskiem netto i VAT", () => {
   const code = (relPath: string) => stripComments(read(relPath));
 
   const SOURCE_FILE = /\.(ts|tsx)$/;
@@ -557,7 +557,7 @@ describe("cena netto na kartach planu", () => {
   const PRICE_LIB_FILE = join("src", "lib", "plan-price.ts");
 
   /**
-   * Plik pokazuje cenę z gwiazdką, gdy woła planPriceHeadline() (także jako
+   * Plik pokazuje cenę planu, gdy woła planPriceHeadline() (także jako
    * `moduł.planPriceHeadline(`), renderuje <PlanPriceHeadline> albo importuje
    * którąś z tych nazw. Import łapie wywołanie przez alias
    * (`import { planPriceHeadline as h }`) i przekazanie funkcji dalej, bo nazwa
@@ -570,7 +570,7 @@ describe("cena netto na kartach planu", () => {
     PRICE_IMPORT.test(source);
   const headlineFiles = sourceFiles.filter((f) => f !== COMPONENT_FILE && showsPrice(code(f)));
 
-  const FOOTNOTE = /\{PRICE_NET_FOOTNOTE\}|<PlanPriceFootnote\b/;
+  const FOOTNOTE = /\{PRICE_VAT_FOOTNOTE\}|<PlanPriceFootnote\b/;
 
   /**
    * Komponenty z ceną bez własnego przypisu, bo zawsze stoją w karcie, która
@@ -583,7 +583,7 @@ describe("cena netto na kartach planu", () => {
     },
   };
 
-  it("cena z gwiazdką jest co najmniej na cenniku, /dla-salonow i w panelu subskrypcji (rejestracja bez cen)", () => {
+  it("cena planu jest co najmniej na cenniku, /dla-salonow i w panelu subskrypcji (rejestracja bez cen)", () => {
     expect(headlineFiles).toEqual(
       expect.arrayContaining([
         join("src", "app", "(site)", "pricing", "_components", "PricingPlans.tsx"),
@@ -597,13 +597,21 @@ describe("cena netto na kartach planu", () => {
     expect(headlineFiles.filter((f) => f.includes(join("components", "auth")))).toEqual([]);
   });
 
+  it("strażnik kwot łapie „49 zł/miesiąc” i przepuszcza „49 zł netto”", () => {
+    const pattern = /\b(?:49|79) zł(?! netto)/;
+    expect(pattern.test(stripComments('<p>49 zł/miesiąc</p>'))).toBe(true);
+    expect(pattern.test(stripComments('<p>79 zł</p>'))).toBe(true);
+    expect(pattern.test(stripComments('<p>49 zł netto + 23% VAT</p>'))).toBe(false);
+    expect(pattern.test(stripComments('<p>149 zł</p>'))).toBe(false);
+  });
+
   it("strażnik widzi wywołanie przez alias importu", () => {
     const aliased = 'import { planPriceHeadline as h } from "@/lib/plan-price";\nh(49);';
     expect(showsPrice(stripComments(aliased))).toBe(true);
   });
 
-  // Cena z gwiazdką bez przypisu „*ceny netto” byłaby ceną bez dopisku netto.
-  it.each(headlineFiles.map((f) => [f]))("%s pokazuje przypis „*ceny netto”", (file) => {
+  // Każda karta lub okno z ceną planu ma przypis, że ceny są brutto.
+  it.each(headlineFiles.map((f) => [f]))("%s pokazuje przypis o cenach brutto", (file) => {
     const inside = RENDERED_INSIDE[file];
     if (inside) {
       const parent = code(inside.parent);
@@ -620,16 +628,32 @@ describe("cena netto na kartach planu", () => {
     }
   });
 
-  it.each(headlineFiles.map((f) => [f]))("%s nie podaje stawki VAT ani kwoty brutto", (file) => {
+  // Plik z kartą planu nie składa kwoty sam: brutto i dopisek netto daje
+  // tylko PlanPriceHeadline, więc nie da się pokazać jednej z kwot bez drugiej.
+  it.each(headlineFiles.map((f) => [f]))("%s składa cenę planu tylko przez PlanPriceHeadline", (file) => {
     const source = code(file);
-    expect(source).not.toMatch(/\bplanPriceText\(|\bplanGrossText\(|VAT|brutto/);
+    expect(source).not.toMatch(
+      /\bplanPriceText\(|\bplanGrossText\(|\bplanGrossWithNetText\(|\bgrossGrosze\(|\bformatZl\(/
+    );
   });
 
-  it("cenę bez gwiazdki (planPriceMonthly) składa tylko PlanPriceHeadline", () => {
+  it("cenę brutto bez dopisku (planPriceMonthly) i sam dopisek (planPriceBreakdown) składa tylko PlanPriceHeadline", () => {
     const users = sourceFiles.filter(
-      (f) => f !== COMPONENT_FILE && f !== PRICE_LIB_FILE && /\bplanPriceMonthly\b/.test(code(f))
+      (f) =>
+        f !== COMPONENT_FILE &&
+        f !== PRICE_LIB_FILE &&
+        /\bplanPriceMonthly\b|\bplanPriceBreakdown\b/.test(code(f))
     );
     expect(users).toEqual([]);
+  });
+
+  // Kwota planu wpisana na sztywno: netto bez słowa „netto” albo brutto
+  // przepisane z decyzji zamiast policzone z PLANS. Komentarze się nie liczą.
+  it("w src nie ma kwoty planu 49/79 zł bez dopisku „netto” ani wpisanej kwoty brutto 60,27/97,17 zł", () => {
+    const netWithoutLabel = sourceFiles.filter((f) => /\b(?:49|79) zł(?! netto)/.test(code(f)));
+    const grossLiteral = sourceFiles.filter((f) => /\b(?:60,27|97,17) zł/.test(code(f)));
+    expect(netWithoutLabel).toEqual([]);
+    expect(grossLiteral).toEqual([]);
   });
 
   // „PLN / mies.” i „zł / mies.” to stary format ceny, często bez „netto”.
@@ -649,11 +673,11 @@ describe("cena netto na kartach planu", () => {
   });
 
   it.each(["src/app/layout.tsx", "src/app/manifest.ts"])(
-    "%s: opis strony z ceną przez planNetText, bez stawki VAT",
+    "%s: opis strony z ceną brutto i netto przez planGrossWithNetText",
     (file) => {
       const source = code(file);
-      expect(source).toMatch(/\bplanNetText\(/);
-      expect(source).not.toMatch(/\bplanPriceText\(|VAT/);
+      expect(source).toMatch(/\bplanGrossWithNetText\(PLANS\.basic\.priceMonthly\)/);
+      expect(source).not.toMatch(/\bplanNetText\(|\bplanPriceText\(|\bplanGrossText\(/);
     }
   );
 });
