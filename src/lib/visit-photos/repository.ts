@@ -262,7 +262,14 @@ type AuditEvent =
 /** Ślad operacji na zdjęciu: tylko identyfikatory techniczne, bez danych klientki. */
 export function auditVisitPhoto(
   event: AuditEvent,
-  fields: { salonId: string; photoId: string; actorUserId: string | null; reason?: string }
+  fields: {
+    salonId: string;
+    photoId: string;
+    actorUserId: string | null;
+    reason?: string;
+    /** Skrót HMAC adresu odbiorcy linku (SEC-A4b-1, `./recipient-binding.ts`); nigdy adres. */
+    recipientHash?: string;
+  }
 ): void {
   logger.info("[VisitPhotos] audit", { event, ...fields });
 }

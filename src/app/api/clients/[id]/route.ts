@@ -21,6 +21,10 @@ import {
 } from "@/lib/server/retention/anonymize-client";
 import { findCredentialPasswordHash } from "@/lib/server/system";
 import { isValidUuid } from "@/lib/validations";
+import {
+  notifyPreviousEmailOfPhotoCardChange,
+  previousEmailToNotifyInTx,
+} from "@/lib/visit-photos/card-email-change";
 import { deleteVisitPhotosOfClient } from "@/lib/visit-photos/repository";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
@@ -181,12 +185,16 @@ export const PUT = withApiHandler(
 
     const outcome = await forSalon(salonId).raw(async (tx) => {
       const ownClient = and(eq(clients.id, id), eq(clients.salonId, salonId));
+      // SEC-A4b-1: zmiana adresu przy zdjęciu czekającym na decyzję → informacja na POPRZEDNI
+      // adres (po zapisie). Odczyt przed UPDATE blokuje wiersz karty do końca transakcji.
+      const photoNoticeTo =
+        email !== undefined ? await previousEmailToNotifyInTx(tx, salonId, id, email ?? null) : null;
       const [row] = await tx
         .update(clients)
         .set(updateData)
         .where(requiresStoredConsent ? and(ownClient, isNotNull(clients.healthDataConsentAt)) : ownClient)
         .returning();
-      if (row) return { kind: "updated" as const, row };
+      if (row) return { kind: "updated" as const, row, photoNoticeTo };
       if (!requiresStoredConsent) return { kind: "not_found" as const };
       // Zero wierszy przy warunku zgody: odróżnij brak zgody (400) od braku klienta (404).
       const [existing] = await tx
@@ -207,6 +215,9 @@ export const PUT = withApiHandler(
       );
     }
     const updated = outcome.row;
+    if (outcome.photoNoticeTo) {
+      await notifyPreviousEmailOfPhotoCardChange({ salonId, clientId: id, previousEmail: outcome.photoNoticeTo });
+    }
 
     logger.info(`[Clients API] Updated client ${id} successfully`);
 

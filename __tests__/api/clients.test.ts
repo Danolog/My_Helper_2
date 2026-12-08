@@ -84,6 +84,18 @@ vi.mock("@/lib/visit-photos/repository", () => ({
   deleteVisitPhotosOfClient: (...args: unknown[]) => visitPhotoMocks.deleteVisitPhotosOfClient(...args),
 }));
 
+// SEC-A4b-1: zmiana adresu przy zdjęciu czekającym na decyzję → informacja na poprzedni adres.
+// Zapytania i wysyłkę sprawdzają __tests__/pg/visit-photo-card-email-change.pg.test.ts
+// i __tests__/lib/visit-photos-card-email-change.test.ts; tu kolejność w trasie.
+const cardEmailMocks = vi.hoisted(() => ({
+  previousEmailToNotifyInTx: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
+  notifyPreviousEmailOfPhotoCardChange: vi.fn(async (..._args: unknown[]) => true),
+}));
+vi.mock("@/lib/visit-photos/card-email-change", () => ({
+  previousEmailToNotifyInTx: (...args: unknown[]) => cardEmailMocks.previousEmailToNotifyInTx(...args),
+  notifyPreviousEmailOfPhotoCardChange: (...args: unknown[]) => cardEmailMocks.notifyPreviousEmailOfPhotoCardChange(...args),
+}));
+
 // Mock session for DELETE endpoint
 const mockGetSession = vi.fn();
 vi.mock("@/lib/auth", () => ({
@@ -603,6 +615,51 @@ describe("PUT /api/clients/[id]", () => {
     expect((body as any).data.requireDeposit).toBe(false);
     expect((body as any).data.depositType).toBe("fixed");
     expect((body as any).data.depositValue).toBe("50.00");
+  });
+
+  it("SEC-A4b-1: zmiana adresu przy zdjęciu bez decyzji → wiadomość na poprzedni adres po zapisie", async () => {
+    cardEmailMocks.previousEmailToNotifyInTx.mockResolvedValueOnce("stary@example.com");
+    mockDbUpdate.mockReturnValue(chainMock([makeClient({ email: "nowy@example.com" })]));
+    const response = await updateClient(
+      createMockRequest(`http://localhost:3000/api/clients/${TEST_IDS.CLIENT_UUID}`, {
+        method: "PUT",
+        body: { email: "nowy@example.com" },
+      }),
+      createRouteParams(TEST_IDS.CLIENT_UUID)
+    );
+    expect((await parseResponse(response)).status).toBe(200);
+    expect(cardEmailMocks.previousEmailToNotifyInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      TEST_IDS.SALON_UUID,
+      TEST_IDS.CLIENT_UUID,
+      "nowy@example.com"
+    );
+    expect(cardEmailMocks.notifyPreviousEmailOfPhotoCardChange).toHaveBeenCalledWith({
+      salonId: TEST_IDS.SALON_UUID,
+      clientId: TEST_IDS.CLIENT_UUID,
+      previousEmail: "stary@example.com",
+    });
+  });
+
+  it("SEC-A4b-1: bez pola email nie sprawdza adresu; karta nieznaleziona → bez wiadomości", async () => {
+    mockDbUpdate.mockReturnValue(chainMock([makeClient()]));
+    await updateClient(
+      createMockRequest(`http://localhost:3000/api/clients/${TEST_IDS.CLIENT_UUID}`, { method: "PUT", body: { notes: "x" } }),
+      createRouteParams(TEST_IDS.CLIENT_UUID)
+    );
+    expect(cardEmailMocks.previousEmailToNotifyInTx).not.toHaveBeenCalled();
+
+    cardEmailMocks.previousEmailToNotifyInTx.mockResolvedValueOnce("stary@example.com");
+    mockDbUpdate.mockReturnValue(chainMock([]));
+    const response = await updateClient(
+      createMockRequest(`http://localhost:3000/api/clients/${TEST_IDS.CLIENT_UUID}`, {
+        method: "PUT",
+        body: { email: "nowy@example.com" },
+      }),
+      createRouteParams(TEST_IDS.CLIENT_UUID)
+    );
+    expect((await parseResponse(response)).status).toBe(404);
+    expect(cardEmailMocks.notifyPreviousEmailOfPhotoCardChange).not.toHaveBeenCalled();
   });
 
   it("should return 500 when database throws on update", async () => {

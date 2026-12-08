@@ -36,16 +36,25 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { PHOTO_CONSENT_PURPOSES, type PhotoConsentPurpose } from "@/lib/consents/constants";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
+import { normalizeConsentContact } from "@/lib/consents/contact";
 import { PHOTO_CONSENT_VERSION } from "@/lib/consents/texts";
 import { isVisitPhotosEnabled } from "@/lib/features";
-import { clientConsents, visitPhotos } from "@/lib/schema";
+import { logger } from "@/lib/logger";
+import { clientConsents, clients, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
+import { issueBoundPhotoLinkToken, photoLinkTokenBoundTo } from "./recipient-binding";
 import { auditVisitPhoto, deletePhotosInTx } from "./repository";
 
 /** Ważność linku decyzji: 14 dni (obiekt prywatny i tak znika po 30 dniach). */
 export const PHOTO_CONSENT_LINK_TTL_MS = 14 * 24 * 60 * 60_000;
 
-export type PhotoConsentErrorCode = "DISABLED" | "NOT_FOUND" | "NO_CLIENT" | "ALREADY_DECIDED" | "CARD_REQUIRED";
+export type PhotoConsentErrorCode =
+  | "DISABLED"
+  | "NOT_FOUND"
+  | "NO_CLIENT"
+  | "NO_EMAIL"
+  | "ALREADY_DECIDED"
+  | "CARD_REQUIRED";
 
 /** Błąd biznesowy ścieżki zgód; trasa (A4) mapuje kod na odpowiedź. */
 export class PhotoConsentError extends Error {
@@ -80,6 +89,33 @@ async function lockPhoto(tx: DbTx, salonId: string, photoId: string): Promise<Ph
     .limit(1)
     .for("update");
   return row ?? null;
+}
+
+/** Znormalizowany adres e-mail karty salonu albo null (brak karty, brak albo zły adres). */
+async function cardEmailInTx(tx: DbTx, salonId: string, clientId: string): Promise<string | null> {
+  const [card] = await tx
+    .select({ email: clients.email })
+    .from(clients)
+    .where(and(eq(clients.salonId, salonId), eq(clients.id, clientId)))
+    .limit(1);
+  return normalizeConsentContact("email", card?.email);
+}
+
+/**
+ * Czy link decyzji jest powiązany z adresem, który karta zdjęcia ma TERAZ (SEC-A4b-1,
+ * `./recipient-binding.ts`). Niezgodność = link nieważny; log bez tokenu i adresu.
+ */
+export async function photoLinkMatchesCardInTx(
+  tx: DbTx,
+  salonId: string,
+  photoId: string,
+  clientId: string | null,
+  token: string
+): Promise<boolean> {
+  const email = clientId ? await cardEmailInTx(tx, salonId, clientId) : null;
+  if (photoLinkTokenBoundTo(token, photoId, email)) return true;
+  logger.warn("[VisitPhotos] decision link does not match card email", { salonId, photoId });
+  return false;
 }
 
 /** Czy zdjęcie ma już niewycofaną decyzję w którymkolwiek zakresie. */
@@ -150,11 +186,19 @@ export type IssuedPhotoConsentLink = {
    */
   token: string;
   expiresAt: Date;
+  /**
+   * Znormalizowany adres z karty, z którym token jest powiązany (SEC-A4b-1). Wiadomość idzie
+   * wyłącznie na ten adres — odczytany w tej samej transakcji, w której powstał token.
+   */
+  recipient: string;
 };
 
 /**
  * Wydaje (albo wydaje ponownie, unieważniając poprzedni) link decyzji klienta.
  * Tylko przy włączonej fladze, dla zdjęcia z kartą klienta i bez decyzji.
+ * Token jest powiązany z adresem e-mail karty (SEC-A4b-1): karta bez poprawnego adresu →
+ * `NO_EMAIL` (nic nie zmienione, poprzedni link zostaje); późniejsza zmiana adresu na karcie
+ * unieważnia link.
  * Ślad `visit_photo.consent_link_issued` z kanałem (W4) zapisuje wysyłający
  * dopiero po udanej wysyłce (`./link-email.ts`): dowód mówi, że link poszedł,
  * a nie tylko, że powstał.
@@ -167,19 +211,21 @@ export async function issuePhotoConsentLink(
   now: Date = new Date()
 ): Promise<IssuedPhotoConsentLink> {
   if (!isVisitPhotosEnabled()) throw new PhotoConsentError("DISABLED");
-  const token = generateConfirmToken();
   const expiresAt = new Date(now.getTime() + PHOTO_CONSENT_LINK_TTL_MS);
-  await forSalon(salonId).raw(async (tx) => {
+  return forSalon(salonId).raw(async (tx) => {
     const photo = await lockPhoto(tx, salonId, photoId);
     if (!photo) throw new PhotoConsentError("NOT_FOUND");
     if (!photo.clientId) throw new PhotoConsentError("NO_CLIENT");
     if (await hasDecision(tx, salonId, photoId)) throw new PhotoConsentError("ALREADY_DECIDED");
+    const recipient = await cardEmailInTx(tx, salonId, photo.clientId);
+    if (!recipient) throw new PhotoConsentError("NO_EMAIL");
+    const token = issueBoundPhotoLinkToken(photo.id, recipient);
     await tx
       .update(visitPhotos)
       .set({ consentTokenHash: hashConfirmToken(token), consentTokenExpiresAt: expiresAt })
       .where(and(eq(visitPhotos.salonId, salonId), eq(visitPhotos.id, photoId)));
+    return { token, expiresAt, recipient };
   });
-  return { token, expiresAt };
 }
 
 export type PhotoConsentDecisionResult =
@@ -204,7 +250,8 @@ export type PhotoConsentDecisionResult =
  * Decyzja klienta z linku: jeden wiersz na każdy zakres (`granted` = zaznaczone,
  * reszta = odmowa), token unieważniony. Bez żadnej zgody zdjęcie jest usuwane
  * w tej samej transakcji. Link jest jednorazowy: drugi raz → `invalid`.
- * Zły kształt, nieznany token albo zdjęcie innego salonu → `invalid`.
+ * Zły kształt, nieznany token albo zdjęcie innego salonu → `invalid`. Adres e-mail karty inny
+ * niż przy wydaniu linku (SEC-A4b-1) → `invalid` bez zapisu.
  * „social” albo „galeria” bez „karta” → `PhotoConsentError("CARD_REQUIRED")`
  * przed bazą: żaden wiersz nie powstaje, a link zostaje ważny.
  */
@@ -226,6 +273,7 @@ export async function decidePhotoConsentByToken(
       .limit(1)
       .for("update");
     if (!found || !found.clientId) return { status: "invalid" };
+    if (!(await photoLinkMatchesCardInTx(tx, salonId, found.id, found.clientId, token))) return { status: "invalid" };
     if (!found.consentTokenExpiresAt || found.consentTokenExpiresAt.getTime() <= now.getTime()) {
       return { status: "expired" };
     }

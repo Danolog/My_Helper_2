@@ -99,6 +99,8 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
   it.each([
     ["NO_CLIENT", new PhotoConsentError("NO_CLIENT")],
     ["ALREADY_DECIDED", new PhotoConsentError("ALREADY_DECIDED")],
+    // SEC-A4b-1: adres zniknął z karty między sprawdzeniem a wydaniem linku.
+    ["NO_EMAIL", new PhotoConsentError("NO_EMAIL")],
   ])("409 %s", async (code, error) => {
     m.send.mockRejectedValue(error);
     const res = await call();
