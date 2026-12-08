@@ -39,6 +39,7 @@
  */
 
 import { decodedCanonicalPath, literalCanonicalPath } from "@/lib/path-normalize";
+import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
 
 export type ModuleKey =
@@ -283,7 +284,8 @@ export function isModuleFrozen(key: ModuleKey): boolean {
  * Czy zadatek w portalu rezerwacji jest płatny BLIK-iem na telefon salonu
  * zamiast płatności online. Jedyne miejsce przełączenia ścieżki zadatku;
  * na razie zwraca false (płatność online). Hook rezerwacji portalu czyta
- * wyłącznie tę funkcję.
+ * wyłącznie tę funkcję. Płatność online to karta przez Stripe: warunek jej
+ * włączenia (zmiana umowy powierzenia) opisuje `isDepositEnabled()`.
  */
 export function isBlikDepositFlow(): boolean {
   return false;
@@ -309,6 +311,11 @@ export function isBlikDepositFlow(): boolean {
  *   klienta nie wysyła pól zadatku (`clientDepositPatch` w
  *   `src/lib/deposit-ui.ts`), a hook rezerwacji portalu nie liczy zadatku
  *   i nie pyta o ustawienia zadatku klienta.
+ *
+ * Płatność zadatku kartą (Stripe, `POST /api/deposits/create-session`):
+ * przed włączeniem trzeba zmienić umowę powierzenia (DPA) — Stripe staje się
+ * wtedy podmiotem przetwarzającym dane klientów salonu (dalszym podmiotem
+ * przetwarzającym w DPA i na liście podprocesorów).
  *
  * Odblokowanie dopiero po zatwierdzeniu ścieżki zadatku: płatność BLIK na
  * telefon salonu (`isBlikDepositFlow()`), opublikowana polityka prywatności
@@ -337,9 +344,31 @@ export const DEPOSITS_DISABLED_MESSAGE =
  * Stripe. Strażnik `__tests__/lint/subscription-purchase-open-guard.test.ts`
  * pilnuje, że każda trasa subskrypcji korzystająca ze Stripe woła tę funkcję
  * albo jest na jawnej liście wyjątków z uzasadnieniem.
+ *
+ * Zakup jest otwarty tylko wtedy, gdy włączony jest przełącznik
+ * `PLAN_PURCHASE_SWITCH` i opublikowane są płatne wersje dokumentów
+ * (`PAID_TERMS_PUBLISHED` w `src/lib/legal/documents.ts`): bez regulaminu
+ * z ceną i warunkami płatności salon nie ma czego zaakceptować przy zakupie.
  */
 export function isPlanPurchaseOpen(): boolean {
-  return false;
+  return planPurchaseOpenFor(PLAN_PURCHASE_SWITCH, PAID_TERMS_PUBLISHED);
+}
+
+/**
+ * UWAGA: przed przełączeniem na true trzeba zamknąć lukę na /pricing:
+ * zalogowany salon ma tam dostać link do zakupu w panelu zamiast przycisku
+ * (regulamin 12.2: zakup w panelu; zdanie o przepadających dniach próbnych
+ * pokazuje tylko panel), z testem. Przełączyć razem z PAID_TERMS_PUBLISHED.
+ *
+ * Przełącznik zakupu planu. Włącza go PR otwierający zakup, razem z
+ * `PAID_TERMS_PUBLISHED`: obie wartości muszą być równe, inaczej pada
+ * `__tests__/lib/plan-purchase-paid-terms.test.ts`.
+ */
+export const PLAN_PURCHASE_SWITCH: boolean = false;
+
+/** Reguła otwarcia zakupu: przełącznik i opublikowane płatne wersje dokumentów naraz. */
+export function planPurchaseOpenFor(purchaseSwitch: boolean, paidTermsPublished: boolean): boolean {
+  return purchaseSwitch && paidTermsPublished;
 }
 
 /**

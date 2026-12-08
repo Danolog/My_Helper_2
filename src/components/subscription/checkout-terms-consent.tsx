@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { Checkbox } from "@/components/ui/checkbox";
-import { checkoutTermsConsentRest, type CheckoutTermsConsent } from "@/lib/legal/checkout-consent";
+import {
+  TRIAL_FORFEIT_ON_PURCHASE_TEXT,
+  checkoutTermsConsentRest,
+  type CheckoutTermsConsent,
+} from "@/lib/legal/checkout-consent";
 
 interface CheckoutTermsConsentFieldProps {
   /** Pole z `checkoutTermsConsent()`; przy `null` komponent nic nie renderuje. */
@@ -12,6 +16,8 @@ interface CheckoutTermsConsentFieldProps {
   /** Identyfikator pola (cennik i okno zmiany planu mają własne). */
   id: string;
   disabled?: boolean;
+  /** Salon w trwającym okresie próbnym (`trialForfeitApplies`): zdanie o utracie pozostałych dni. */
+  trialActive?: boolean;
 }
 
 /**
@@ -25,6 +31,7 @@ export function CheckoutTermsConsentField({
   onCheckedChange,
   id,
   disabled = false,
+  trialActive = false,
 }: CheckoutTermsConsentFieldProps) {
   if (consent === null) return null;
   return (
@@ -54,6 +61,11 @@ export function CheckoutTermsConsentField({
           regulamin
         </Link>
         {checkoutTermsConsentRest(consent.version)}
+        {trialActive && (
+          <span className="mt-1 block" data-testid="checkout-trial-forfeit">
+            {TRIAL_FORFEIT_ON_PURCHASE_TEXT}
+          </span>
+        )}
       </span>
     </label>
   );
