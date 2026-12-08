@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { eq, and, inArray, desc } from "drizzle-orm";
+import type Stripe from "stripe";
 import { validateBody, subscriptionCheckoutSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { BILLING_DATA_MISSING_CODE, billingDataMessage, missingBillingFields } from "@/lib/billing-data";
 import { isPlanPurchaseOpen, PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { hostingPlatform } from "@/lib/hosting";
 import { logger } from "@/lib/logger";
 import { grossGrosze } from "@/lib/plan-price";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
-import { subscriptionPlans, salonSubscriptions } from "@/lib/schema";
+import { subscriptionPlans, salonSubscriptions, salons } from "@/lib/schema";
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
@@ -45,6 +47,34 @@ function getStripePriceId(slug: string): string | undefined {
   if (slug === "basic") priceId = process.env.STRIPE_PRICE_BASIC;
   else if (slug === "pro") priceId = process.env.STRIPE_PRICE_PRO;
   return priceId?.trim() || undefined;
+}
+
+/**
+ * Niezgodności ceny Stripe z planem: waluta PLN, cena cykliczna co 1 miesiąc,
+ * aktywna, kwota = brutto planu w groszach. Pusta lista = cena zgodna.
+ */
+function stripePriceMismatches(price: Stripe.Price, expectedUnitAmount: number): string[] {
+  const reasons: string[] = [];
+  if (price.currency !== "pln") reasons.push("currency");
+  if (price.type !== "recurring" || price.recurring?.interval !== "month" || price.recurring.interval_count !== 1) {
+    reasons.push("interval");
+  }
+  if (!price.active) reasons.push("inactive");
+  if (price.unit_amount !== expectedUnitAmount) reasons.push("amount");
+  return reasons;
+}
+
+/** 503 przy cenie Stripe nieustawionej albo niezgodnej z planem: nic nie zostało pobrane. */
+function priceUnavailableResponse(code: "STRIPE_PRICE_NOT_CONFIGURED" | "STRIPE_PRICE_MISMATCH") {
+  return NextResponse.json(
+    {
+      success: false,
+      code,
+      error:
+        "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
+    },
+    { status: 503 },
+  );
 }
 
 function stripeUnavailableResponse() {
@@ -84,6 +114,18 @@ function stripeUnavailableResponse() {
  * without that ID the price is created in the request: monthly, PLN,
  * `unit_amount` = gross amount in grosze (`grossGrosze` of the plan's net
  * `priceMonthly`).
+ *
+ * 503 STRIPE_PRICE_MISMATCH: the configured price read from Stripe
+ * (`prices.retrieve`, a read, not a payment) is not PLN, not recurring every
+ * 1 month, not active, or its `unit_amount` differs from `grossGrosze` of the
+ * plan's net price; a price Stripe reports as missing counts as a mismatch,
+ * any other read error → 503 STRIPE_UNAVAILABLE. Checked right after the price
+ * ID, before reading previous subscriptions and before the Checkout Session.
+ *
+ * 409 BILLING_DATA_MISSING (with `missing`: field keys from
+ * src/lib/billing-data.ts): the salon has no full company name, valid NIP or
+ * address — data needed for the (manual) invoice. Checked after the purchase
+ * blocks, before any Stripe call.
  *
  * 409 PURCHASE_BLOCKED_UNTIL_PERIOD_END (with `until`): the salon still has
  * full access from a canceled or past_due row with a real Stripe
@@ -259,6 +301,32 @@ export async function POST(request: Request) {
       );
     }
 
+    // Dane firmy do faktury (faktura ręczna): bez pełnej nazwy firmy, NIP albo
+    // adresu odmowa przed jakimkolwiek wywołaniem Stripe, z listą braków.
+    const [billingSource] = await salon.raw((tx) =>
+      tx
+        .select({ address: salons.address, settingsJson: salons.settingsJson })
+        .from(salons)
+        .where(eq(salons.id, salonId))
+        .limit(1),
+    );
+    const missingBilling = missingBillingFields(billingSource);
+    if (missingBilling.length > 0) {
+      logger.warn("Subscription checkout refused: billing data missing", {
+        planSlug: plan.slug,
+        missing: missingBilling,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          code: BILLING_DATA_MISSING_CODE,
+          missing: missingBilling,
+          error: billingDataMessage(missingBilling),
+        },
+        { status: 409 },
+      );
+    }
+
     // Attempt to create a real Stripe Checkout Session
     const stripe = getStripe();
     if (!stripe) {
@@ -279,15 +347,49 @@ export async function POST(request: Request) {
         planSlug: plan.slug,
         platform,
       });
-      return NextResponse.json(
-        {
-          success: false,
-          code: "STRIPE_PRICE_NOT_CONFIGURED",
-          error:
-            "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
-        },
-        { status: 503 },
-      );
+      return priceUnavailableResponse("STRIPE_PRICE_NOT_CONFIGURED");
+    }
+
+    // Cena z konfiguracji musi odpowiadać planowi (PLN, co miesiąc, aktywna,
+    // kwota brutto planu). Zły identyfikator w STRIPE_PRICE_* pobrałby inną
+    // kwotę bez śladu, więc odmowa i logger.error przed sesją Checkout.
+    // Odczyt ceny, nie płatność.
+    if (priceId) {
+      const expectedUnitAmount = grossGrosze(plan.priceMonthly);
+      let reasons: string[];
+      let price: Stripe.Price | null = null;
+      try {
+        price = await stripe.prices.retrieve(priceId);
+        reasons = stripePriceMismatches(price, expectedUnitAmount);
+      } catch (priceError) {
+        if (
+          typeof priceError === "object" &&
+          priceError !== null &&
+          (priceError as { code?: unknown }).code === "resource_missing"
+        ) {
+          reasons = ["missing"];
+        } else {
+          logger.error("Subscription checkout refused: Stripe price read failed", {
+            error: priceError instanceof Error ? priceError.message : priceError,
+            planSlug: plan.slug,
+          });
+          return stripeUnavailableResponse();
+        }
+      }
+      if (reasons.length > 0) {
+        logger.error("Subscription checkout refused: Stripe price does not match plan", {
+          planSlug: plan.slug,
+          priceId,
+          reasons,
+          currency: price?.currency ?? null,
+          interval: price?.recurring?.interval ?? null,
+          intervalCount: price?.recurring?.interval_count ?? null,
+          active: price?.active ?? null,
+          unitAmount: price?.unit_amount ?? null,
+          expectedUnitAmount,
+        });
+        return priceUnavailableResponse("STRIPE_PRICE_MISMATCH");
+      }
     }
 
     // Poprzednie subskrypcje Stripe salonu: wiersze z prawdziwą subskrypcją
