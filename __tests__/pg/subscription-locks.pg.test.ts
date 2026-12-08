@@ -306,7 +306,17 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
   beforeAll(async () => {
     const db = h!.db;
     await db.insert(user).values({ id: USER_ID, name: "IT T3", email: `${USER_ID}@example.invalid` });
-    const [salon] = await db.insert(salons).values({ name: `IT T3 ${RUN}`, ownerId: USER_ID }).returning();
+    // Komplet danych do faktury (src/lib/billing-data.ts): bez nich checkout odmawia 409 BILLING_DATA_MISSING.
+    // Wartości fikcyjne; NIP z poprawną sumą kontrolną.
+    const [salon] = await db
+      .insert(salons)
+      .values({
+        name: `IT T3 ${RUN}`,
+        ownerId: USER_ID,
+        address: "ul. Testowa 1, 00-001 Warszawa",
+        settingsJson: { nip: "1234563218", sellerLegalName: "Anna Testowa Studio Test" },
+      })
+      .returning();
     const [plan] = await db
       .insert(subscriptionPlans)
       .values({ name: "IT T3", slug: testPlanSlug, priceMonthly: "149.00" })
