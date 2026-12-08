@@ -33,6 +33,8 @@ import { VOUCHER_SELLER_FIELD_LABELS, type VoucherSellerField } from "@/lib/vouc
  * Nad numerem karta „Co jest potrzebne do sprzedaży online”: lista warunków z `sale` (serwer liczy
  * ją tymi samymi funkcjami co „Kup bon” i przyjęcie zamówienia), przy każdym braku link do miejsca,
  * gdzie się go uzupełnia. „Włączona” i link „Kup bon” z kopiowaniem tylko przy komplecie.
+ * Brak pełnej nazwy firmy (`legalName` w `sellerFields`) dostaje osobny baner nad listą: pole doszło
+ * po starcie sprzedaży, więc salon, który już sprzedawał, musi zobaczyć, dlaczego sprzedaż stanęła.
  */
 
 const API_URL = "/api/vouchers/settings";
@@ -42,6 +44,8 @@ const BLIK_PHONE_INPUT_ID = "voucher-blik-phone";
 /** Kotwica sekcji oferty bonów w `VoucherDefinitionsManager`. */
 export const VOUCHER_OFFER_ANCHOR = "oferta-bonow";
 const SALON_DATA_HREF = "/dashboard/settings/salon";
+/** Kotwica pola „Pełna nazwa firmy” w Dane salonu. */
+const LEGAL_NAME_HREF = `${SALON_DATA_HREF}#salon-legal-name`;
 const PRIVACY_NOTICE_HREF = `${SALON_DATA_HREF}#salon-privacy-notice-url`;
 const SUBSCRIPTION_HREF = "/dashboard/subscription";
 const COPIED_FEEDBACK_MS = 2000;
@@ -101,7 +105,7 @@ const REQUIREMENTS: readonly RequirementView[] = [
   },
   {
     key: "seller_data",
-    label: "Dane sprzedawcy: nazwa, adres, NIP i e-mail salonu",
+    label: "Dane sprzedawcy: nazwa salonu, pełna nazwa firmy, adres, NIP i e-mail",
     missingText: (sale) =>
       `Brakuje: ${sale.sellerFields.map((f) => VOUCHER_SELLER_FIELD_LABELS[f]).join(", ") || "danych salonu"}.`,
     href: SALON_DATA_HREF,
@@ -157,6 +161,21 @@ function SaleLink({ salePath }: { salePath: string }) {
       </div>
       <p className="text-muted-foreground">
         Wyślij go klientom albo dodaj do profilu w mediach społecznościowych. Pod tym adresem można kupić bon.
+      </p>
+    </div>
+  );
+}
+
+/** Baner nad listą: bez pełnej nazwy firmy nowa sprzedaż bonów (online i w salonie) stoi. */
+function LegalNameBanner() {
+  return (
+    <div role="status" data-testid="voucher-legal-name-banner" className="rounded-md border border-destructive/50 bg-destructive/5 p-4 text-sm">
+      <p className="font-medium">Uzupełnij pełną nazwę firmy, aby wznowić sprzedaż bonów.</p>
+      <p className="text-muted-foreground">
+        Bez niej nie sprzedasz nowego bonu ani online, ani w salonie. Wydane bony można dalej realizować.{" "}
+        <Link href={LEGAL_NAME_HREF} className="text-primary underline">
+          Uzupełnij w Dane salonu
+        </Link>
       </p>
     </div>
   );
@@ -286,6 +305,7 @@ export function VoucherBlikSettings() {
 
   return (
     <>
+      {settings.sale.sellerFields.includes("legalName") && <LegalNameBanner />}
       <SaleChecklist settings={settings} />
       <Card data-testid="voucher-blik-settings">
         <CardHeader>

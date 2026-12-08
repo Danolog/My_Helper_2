@@ -127,6 +127,7 @@ const saleReadySalon = (over: Record<string, unknown> = {}) => ({
   settingsJson: {
     modules: { giftVouchers: true },
     nip: "1234563218",
+    sellerLegalName: "Anna Testowa Salon Testowy",
     privacyNoticeUrl: "https://example.invalid/rodo",
     vouchers: { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" },
   },
@@ -437,7 +438,7 @@ describe("sellVoucherInSalon (atrapa transakcji)", () => {
   const validUntil = new Date("2028-01-10T10:00:00Z");
   /** Salon z modułem i danymi sprzedawcy, ale bez numeru BLIK i klauzuli RODO (sprzedaż w salonie ich nie wymaga). */
   const counterSalon = (over: Record<string, unknown> = {}) =>
-    saleReadySalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234563218" }, ...over });
+    saleReadySalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: "Anna Testowa Salon Testowy" }, ...over });
   /** Kolejka udanej sprzedaży: salon, definicja, usługi (stawki), INSERT bonu, zdarzenie, UPDATE wpłaty, zdarzenie. */
   const soldQueue = (salonRow: unknown = counterSalon()) => [
     [salonRow],
@@ -557,7 +558,10 @@ describe("sellVoucherInSalon (atrapa transakcji)", () => {
       [[counterSalon({ address: null })], "seller_data_missing"],
       [[counterSalon({ name: " " })], "seller_data_missing"],
       [[counterSalon({ email: null })], "seller_data_missing"],
-      [[counterSalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234567890" } })], "seller_data_missing"],
+      [[counterSalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234567890", sellerLegalName: "Anna Testowa Salon Testowy" } })], "seller_data_missing"],
+      // Bez pełnej nazwy firmy (decyzja CRCO): sprzedaż w salonie też stoi.
+      [[counterSalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234563218" } })], "seller_data_missing"],
+      [[counterSalon({ settingsJson: { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: "12" } })], "seller_data_missing"],
     ];
     for (const [salonRow, error] of cases) {
       h.state.results = [salonRow];
@@ -908,7 +912,7 @@ describe("recordVoucherCodeSent i readVoucherForDelivery (atrapa transakcji)", (
     address: "ul. Testowa 1, 00-001 Warszawa",
     email: "salon@example.invalid",
     phone: null,
-    settingsJson: { nip: "1234563218" },
+    settingsJson: { nip: "1234563218", sellerLegalName: "Anna Testowa Salon Test" },
   };
 
   it("bon aktywny i komplet danych sprzedawcy → dane do PDF", async () => {
@@ -936,6 +940,11 @@ describe("recordVoucherCodeSent i readVoucherForDelivery (atrapa transakcji)", (
     h.state.results = [[{ ...voucherRow, status: "pending_payment", validUntil: null }]];
     expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "invalid_state" });
     h.state.results = [[voucherRow], [{ ...salonRow, settingsJson: {} }]];
+    expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "seller_data_missing" });
+  });
+
+  it("bez pełnej nazwy firmy → seller_data_missing (PDF bez firmy sprzedawcy nie wychodzi)", async () => {
+    h.state.results = [[voucherRow], [{ ...salonRow, settingsJson: { nip: "1234563218" } }]];
     expect(await readVoucherForDelivery(SALON, VOUCHER)).toEqual({ ok: false, error: "seller_data_missing" });
   });
 });
@@ -1052,6 +1061,7 @@ describe("voucherSaleReadiness: lista kontrolna panelu zgodna z voucherSaleOffer
       ["active_offer"],
     ],
     ["bez NIP", without("nip"), [offerRow], ["seller_data"]],
+    ["bez pełnej nazwy firmy", without("sellerLegalName"), [offerRow], ["seller_data"]],
     ["wszystko brakuje", saleReadySalon({ address: null, settingsJson: { modules: { giftVouchers: true } } }), [], ["blik", "privacy_notice", "active_offer", "seller_data"]],
   ])("%s: braki i ten sam wynik co oferta publiczna", async (_name, salon, defs, missing) => {
     const { readiness, offer } = await both(salon, defs);
@@ -1065,6 +1075,21 @@ describe("voucherSaleReadiness: lista kontrolna panelu zgodna z voucherSaleOffer
     queue(saleReadySalon({ address: " ", settingsJson: { ...settings, nip: undefined } }), [offerRow]);
     const readiness = await voucherSaleReadiness(SALON);
     expect(readiness).toMatchObject({ found: true, missing: ["seller_data"], sellerFields: ["address", "nip"] });
+  });
+
+  it("brak pełnej nazwy firmy wypisany polem legalName (baner panelu)", async () => {
+    queue(without("sellerLegalName"), [offerRow]);
+    const readiness = await voucherSaleReadiness(SALON);
+    expect(readiness).toMatchObject({ found: true, missing: ["seller_data"], sellerFields: ["legalName"] });
+  });
+
+  it("salon, który już sprzedaje, bez pełnej nazwy firmy: zamówienie stoi (voucherSaleState)", async () => {
+    h.state.results = [[without("sellerLegalName")]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+    h.state.results = [[withSettings({ sellerLegalName: "AB" })]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toEqual({ ok: false, reason: "seller_data_missing" });
+    h.state.results = [[ready]];
+    expect(await voucherSaleState(h.tx as never, SALON)).toMatchObject({ ok: true });
   });
 
   it("stara wersja potwierdzenia BLIK zatrzymuje też zamówienie (voucherSaleState)", async () => {

@@ -205,18 +205,39 @@ describe("NIP salonu", () => {
 });
 
 describe("dane sprzedawcy bonów", () => {
-  const full = { name: "Salon A", address: "ul. Testowa 1", email: "salon@example.invalid", settingsJson: { nip: VALID_NIP } };
+  const full = {
+    name: "Salon A",
+    address: "ul. Testowa 1",
+    email: "salon@example.invalid",
+    settingsJson: { nip: VALID_NIP, sellerLegalName: "Anna Testowa Salon A" },
+  };
 
   it("komplet: brak braków", () => {
     expect(missingVoucherSellerFields(full)).toEqual([]);
   });
 
-  it("braki w stałej kolejności: nazwa, adres, NIP, e-mail", () => {
+  it("braki w stałej kolejności: nazwa, pełna nazwa firmy, adres, NIP, e-mail", () => {
     expect(
       missingVoucherSellerFields({ name: "  ", address: null, email: null, settingsJson: null })
-    ).toEqual(["name", "address", "nip", "email"]);
+    ).toEqual(["name", "legalName", "address", "nip", "email"]);
     expect(missingVoucherSellerFields({ ...full, email: "nie-mail" })).toEqual(["email"]);
-    expect(missingVoucherSellerFields({ ...full, settingsJson: { nip: "123" } })).toEqual(["nip"]);
+    expect(missingVoucherSellerFields({ ...full, settingsJson: { nip: "123", sellerLegalName: "Anna Testowa Salon A" } })).toEqual(["nip"]);
+  });
+
+  it.each([
+    ["brak klucza", { nip: VALID_NIP }],
+    ["pusta", { nip: VALID_NIP, sellerLegalName: "   " }],
+    ["za krótka", { nip: VALID_NIP, sellerLegalName: "AB" }],
+    ["bez litery", { nip: VALID_NIP, sellerLegalName: "12345" }],
+    ["inny typ", { nip: VALID_NIP, sellerLegalName: 123 }],
+  ])("pełna nazwa firmy: %s → brak legalName (nazwa salonu jej nie zastępuje)", (_label, settingsJson) => {
+    expect(missingVoucherSellerFields({ ...full, settingsJson })).toEqual(["legalName"]);
+  });
+
+  it("etykieta pola i komunikat włączenia modułu", () => {
+    expect(voucherSellerDataMessage(["legalName"])).toBe(
+      "Aby włączyć bony podarunkowe, uzupełnij w Ustawienia → Dane salonu: pełna nazwa firmy."
+    );
   });
 
   it("komunikat wymienia braki po polsku", () => {

@@ -366,7 +366,7 @@ describe("VoucherSellPanel", () => {
     [403, { success: false, code: "SALON_READ_ONLY", error: "Salon jest w trybie tylko do odczytu." }, "Salon jest w trybie tylko do odczytu.", false],
     [404, { success: false, error: "Nie znaleziono bonu w ofercie salonu" }, "Tego bonu nie ma już w ofercie salonu", false],
     [409, { success: false, code: "VOUCHER_DEFINITION_INACTIVE", error: "Ten bon jest wyłączony ze sprzedaży." }, "Ten bon jest wyłączony ze sprzedaży.", false],
-    [409, { success: false, code: "VOUCHER_SELLER_DATA_MISSING", error: "Uzupełnij dane salonu na bonie: nazwę, adres, NIP i e-mail (najwyżej 254 znaki)." }, "Uzupełnij dane salonu na bonie", false],
+    [409, { success: false, code: "VOUCHER_SELLER_DATA_MISSING", error: "Uzupełnij dane salonu na bonie: nazwę salonu, pełną nazwę firmy, adres, NIP i e-mail (najwyżej 254 znaki)." }, "Uzupełnij dane salonu na bonie", false],
     [429, { success: false, code: "RATE_LIMITED", error: "Za dużo sprzedaży naraz. Spróbuj za chwilę." }, "Za dużo sprzedaży naraz", true],
     [500, { success: false, error: "Nie udało się sprzedać bonu" }, "Nie udało się sprzedać bonu. Spróbuj ponownie", true],
     [503, null, "Nie udało się sprzedać bonu. Spróbuj ponownie", true],
