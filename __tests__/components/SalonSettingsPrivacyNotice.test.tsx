@@ -10,7 +10,10 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SalonSettingsPage from "@/app/dashboard/settings/salon/page";
 import { mutationFetch } from "@/lib/api-client";
-import { SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE } from "@/lib/consents/salon-notice";
+import {
+  SALON_PRIVACY_NOTICE_URL_HOSTED_MESSAGE,
+  SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
+} from "@/lib/consents/salon-notice";
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -75,7 +78,7 @@ describe("Ustawienia salonu: adres klauzuli RODO salonu", () => {
     const input = (await screen.findByLabelText(FIELD_LABEL)) as HTMLInputElement;
     await waitFor(() => expect(input.value).toBe(SAVED_URL));
     expect(input.disabled).toBe(false);
-    expect(screen.getByText(/Bez tego adresu pole zgody przy rezerwacji jest ukryte/)).toBeTruthy();
+    expect(screen.getByText(/Bez adresu i bez tej informacji pole zgody przy rezerwacji jest ukryte/)).toBeTruthy();
     // Podpowiedź do pola: https:// i informacja salonu o przetwarzaniu danych; adres też do sprzedaży bonów.
     expect(screen.getByText(/Adres musi zaczynać się od https:\/\/ i prowadzić do informacji Twojego salonu o przetwarzaniu danych/)).toBeTruthy();
     expect(screen.getByText(/sprzedaż bonów online wyłączona/)).toBeTruthy();
@@ -123,6 +126,46 @@ describe("Ustawienia salonu: adres klauzuli RODO salonu", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: /Zapisz dane salonu/ }));
     expect(mutationFetch).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE);
+  });
+
+  it("adres strony informacji MyHelper: bez zapisu, osobny komunikat", async () => {
+    await renderPage(noticeOk(null));
+    const input = (await screen.findByLabelText(FIELD_LABEL)) as HTMLInputElement;
+    await waitFor(() => expect(input.disabled).toBe(false));
+    fireEvent.change(input, { target: { value: "https://app.example/salons/abc/klauzula" } });
+    await userEvent.setup().click(screen.getByRole("button", { name: /Zapisz dane salonu/ }));
+    expect(mutationFetch).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(SALON_PRIVACY_NOTICE_URL_HOSTED_MESSAGE);
+  });
+
+  it("odpowiedź z hosted: sekcja informacji MyHelper pod polem adresu; bez hosted jej nie ma", async () => {
+    await renderPage(
+      jsonResponse({
+        success: true,
+        data: {
+          privacyNoticeUrl: null,
+          hosted: {
+            accepted: false,
+            templateId: null,
+            acceptedAt: null,
+            publishable: false,
+            missing: ["legalName"],
+            currentTemplateId: "klauzula-salonu.v1",
+            preview: null,
+            lock: null,
+          },
+        },
+      })
+    );
+    expect(await screen.findByTestId("hosted-salon-notice")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Używam klauzuli przygotowanej przez MyHelper" })).toBeTruthy();
+  });
+
+  it("odpowiedź bez hosted (starszy serwer): pole adresu działa, sekcji MyHelper nie ma", async () => {
+    await renderPage(noticeOk(SAVED_URL));
+    const input = (await screen.findByLabelText(FIELD_LABEL)) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe(SAVED_URL));
+    expect(screen.queryByTestId("hosted-salon-notice")).toBeNull();
   });
 
   it("400 z details.privacyNoticeUrl: komunikat pola z serwera", async () => {
