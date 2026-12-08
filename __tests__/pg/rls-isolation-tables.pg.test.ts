@@ -240,6 +240,16 @@ const FACTORIES: Record<string, Factory> = {
     event: "visit_photo.read",
     actor_user_id: `${PREFIX}-actor`,
   })),
+  // Ślad wysyłek o okienkach (0044): własna karta na wiersz (indeks unikalny salon, karta, doba); consent_id bez FK.
+  slot_offer_sends: direct(async (b, s) => ({
+    client_id: await b.make("clients", s),
+    consent_id: randomUUID(),
+    channel: "email",
+    slot_start: START,
+    salon_day: "2030-01-07",
+    sent_by: `${PREFIX}-staff`,
+    template_version: "okienka.email.v1",
+  })),
   // Klucz główny to sam slug (bez kolumny id): każdy wiersz dostaje własny (format jak salons_slug_format).
   salon_slug_history: {
     ...direct(() => ({ slug: `it-slug-${randomUUID().slice(0, 8)}` })),
@@ -404,6 +414,8 @@ const APPEND_ONLY: Record<string, Partial<Result>> = {
   visit_photos: { dUpdate: "42501" },
   // Ślad zdjęć i zgód (0041): tylko SELECT i INSERT; wyzwalacz dodatkowo odrzuca UPDATE i DELETE młodszych wpisów.
   visit_photo_audit_events: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
+  // Ślad wysyłek o okienkach (0044): tylko SELECT i INSERT.
+  slot_offer_sends: { dUpdate: "42501", eUpdate: "42501", eUpdateKept: false, eDelete: "42501", eDeleteKept: false },
 };
 
 /**

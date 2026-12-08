@@ -168,6 +168,8 @@ export const DELETE_SALON_SCOPES: Readonly<Record<string, DeleteSalonScope>> = {
   marketing_consents: del(inSalon),
   // Rejestr zgód klientów salonu: dowód wobec klientek salonu, znika razem z salonem.
   client_consents: del(inSalon),
+  // Ślad wysyłek powiadomień o okienkach (0044): dowód wysyłki salonu, znika razem z salonem.
+  slot_offer_sends: del(inSalon),
   // Źródło rejestracji i zdarzenia pomiaru kreatora: bez danych osób, znikają z salonem.
   salon_signup_sources: del(inSalon),
   onboarding_events: del(inSalon),
@@ -357,6 +359,8 @@ export const DELETE_SALON_ORDER: readonly string[] = [
   "work_schedules",
   "salon_subscriptions",
   "marketing_consents",
+  // Ślad wysyłek o okienkach (0044): przed kartami klientów, na które wskazuje.
+  "slot_offer_sends",
   "client_consents",
   "salon_signup_sources",
   "onboarding_events",

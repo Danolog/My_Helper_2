@@ -48,6 +48,10 @@ const serverEnvSchema = z.object({
   // (lib/features.isSlotAnnouncementsOn). Tylko dokładnie "on" włącza; brak =
   // przycisk i pasek niewidoczne, trasy okienek odpowiadają 404.
   SLOT_ANNOUNCEMENTS: z.string().optional(),
+  // Powiadomienia o okienkach: e-mail do klientek ze zgodą „okienka”
+  // (lib/features.isSlotNotificationsOn). Tylko dokładnie "on" i tylko razem
+  // z SLOT_ANNOUNCEMENTS; brak = przycisk niewidoczny, trasa wysyłki 404.
+  SLOT_NOTIFICATIONS: z.string().optional(),
   // Rejestr zgód klienta: pole zgody na wiadomości o wolnych terminach przy
   // rezerwacji i sekcja zgód w karcie klienta (lib/features.isConsentRegistryOn).
   // Tylko dokładnie "on" włącza; brak = pole i sekcja niewidoczne, trasy 404.

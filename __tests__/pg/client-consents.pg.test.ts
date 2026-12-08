@@ -73,6 +73,17 @@ vi.mock("@/lib/logger", () => ({
 
 const suite = h ? describe : describe.skip;
 
+/**
+ * Aktywna (potwierdzona, niewycofana) zgoda „okienka” na kanał, z listy karty.
+ * `isConsentActive` przyjmuje tylko cele bez kanału (o wysyłce decyduje
+ * `isConsentSendableToCard`), więc stan wiersza czytamy tak jak karta klienta.
+ */
+async function isSlotConsentActive(salonId: string, clientId: string, channel: "sms" | "email"): Promise<boolean> {
+  return (await listClientConsents(salonId, clientId)).some(
+    (e) => e.purpose === "okienka" && e.channel === channel && e.confirmedAt !== null && e.withdrawnAt === null
+  );
+}
+
 type Conn = { unsafe: (query: string, params?: unknown[]) => PromiseLike<readonly unknown[]> };
 type Reserved = Conn & { release: () => void };
 type PgError = { code?: unknown; constraint_name?: unknown; message?: unknown };
@@ -204,8 +215,8 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       expect(r.withdrawnAt).toBeNull();
     }
     expect(new Set(rows.map((r) => r.unsubscribeToken)).size).toBe(2);
-    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(true);
-    expect(await isConsentActive(ids.salonA, clientId, "publikacja_zdjecia", null)).toBe(false);
+    expect(await isSlotConsentActive(ids.salonA, clientId, "sms")).toBe(true);
+    expect(await isConsentActive(ids.salonA, clientId, "publikacja_zdjecia")).toBe(false);
   });
 
   it("1b. wycofanie personelu: jeden raz (drugi = 0), ponowna zgoda = nowy wiersz, stary zostaje", async () => {
@@ -217,7 +228,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       );
     expect(await withdraw()).toBe(1);
     expect(await withdraw()).toBe(0);
-    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(false);
+    expect(await isSlotConsentActive(ids.salonA, clientId, "sms")).toBe(false);
 
     expect(await grant(ids.salonA, clientId)).toEqual({ created: 1 });
     const rows = await rowsOf(clientId);
@@ -247,7 +258,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(row!.confirmedAt?.getTime()).toBe(row!.grantedAt.getTime());
     expect(row!.confirmToken).toBeNull();
     expect(row).toMatchObject({ purpose: "publikacja_zdjecia", channel: null, source: "personel", recordedBy: STAFF });
-    expect(await isConsentActive(ids.salonA, clientId, "publikacja_zdjecia", null)).toBe(true);
+    expect(await isConsentActive(ids.salonA, clientId, "publikacja_zdjecia")).toBe(true);
   });
 
   it("2. rozdzielenie salonów: B nie widzi listy A, nie wycofa zgody A, nie zapisze zgody na kartę A", async () => {
@@ -255,12 +266,12 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     await grant(ids.salonA, clientId);
 
     expect(await listClientConsents(ids.salonB, clientId)).toEqual([]);
-    expect(await isConsentActive(ids.salonB, clientId, "okienka", "sms")).toBe(false);
+    expect(await isSlotConsentActive(ids.salonB, clientId, "sms")).toBe(false);
     const withdrawn = await forSalon(ids.salonB).raw((tx) =>
       withdrawConsentsInTx(tx, ids.salonB, { clientId, purpose: "okienka", source: "personel", withdrawnBy: STAFF })
     );
     expect(withdrawn).toBe(0);
-    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+    expect(await isSlotConsentActive(ids.salonA, clientId, "sms")).toBe(true);
     // Zapis wiersza salonu A w kontekście B: odmowa polityki RLS (WITH CHECK).
     const denied = await forSalon(ids.salonB)
       .raw((tx) =>
@@ -321,9 +332,9 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     );
     const [sms] = (await rowsOf(c1)).filter((r) => r.purpose === "okienka");
     await withdrawByUnsubscribeToken(sms!.unsubscribeToken);
-    expect(await isConsentActive(ids.salonA, c1, "okienka", "sms")).toBe(false);
-    expect(await isConsentActive(ids.salonA, c1, "publikacja_zdjecia", null)).toBe(true);
-    expect(await isConsentActive(ids.salonA, c2, "okienka", "sms")).toBe(true);
+    expect(await isSlotConsentActive(ids.salonA, c1, "sms")).toBe(false);
+    expect(await isConsentActive(ids.salonA, c1, "publikacja_zdjecia")).toBe(true);
+    expect(await isSlotConsentActive(ids.salonA, c2, "sms")).toBe(true);
   });
 
   it("4. zgoda z rezerwacji: gość → karta po numerze albo nowa, sms niepotwierdzona; konto → email potwierdzona", async () => {
@@ -346,7 +357,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(JSON.stringify(listed)).not.toContain(raw);
     expect(JSON.stringify(listed)).not.toContain(row!.confirmToken!);
     // Niepotwierdzona nie uprawnia do wysyłki.
-    expect(await isConsentActive(ids.salonA, existing, "okienka", "sms")).toBe(false);
+    expect(await isSlotConsentActive(ids.salonA, existing, "sms")).toBe(false);
 
     const other = await recordBookingSlotOffersConsent(ids.salonA, { kind: "guest", name: "Ola Kowalska", phone: "+48600999888" }, randomUUID());
     expect(other.createdCard).toBe(true);
@@ -361,7 +372,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     const email = `it-cc-${RUN}-konto@example.invalid`;
     const account = await recordBookingSlotOffersConsent(ids.salonA, { kind: "account", name: "Ewa", verifiedEmail: email }, randomUUID());
     expect(account).toMatchObject({ channels: ["email"], created: 1, pendingConfirmation: false, smsConfirm: null });
-    expect(await isConsentActive(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
+    expect(await isSlotConsentActive(ids.salonA, account.clientId, "email")).toBe(true);
     const [accountRow] = await rowsOf(account.clientId);
     expect(accountRow!.contactHash).toBe(consentContactHash("email", email.toUpperCase()));
     expect(await isConsentSendableToCard(ids.salonA, account.clientId, "okienka", "email")).toBe(true);
@@ -679,7 +690,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     const [confirmed] = await rowsOf(clientId);
     expect(confirmed).toMatchObject({ confirmedVia: "link" });
     expect(confirmed!.confirmedAt).toBeInstanceOf(Date);
-    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+    expect(await isSlotConsentActive(ids.salonA, clientId, "sms")).toBe(true);
 
     expect((await confirmByToken(token)).status).toBe("confirmed");
     expect(await rowsOf(clientId)).toEqual([confirmed]);
@@ -712,7 +723,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
     expect(row).toMatchObject({ confirmToken: null, confirmedAt: null, withdrawnAt: null });
     expect(await checkConfirmToken(token)).toEqual({ status: "invalid" });
     expect(await confirmByToken(token)).toEqual({ status: "invalid" });
-    expect(await isConsentActive(ids.salonA, booking.clientId, "okienka", "sms")).toBe(false);
+    expect(await isSlotConsentActive(ids.salonA, booking.clientId, "sms")).toBe(false);
   });
 
   it("9c. wygasła po 30 dniach i zgoda już aktywna: bez zmian w wierszu", async () => {
@@ -790,7 +801,7 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
 
     // Personel zmienia numer: zgoda zostaje aktywna (dowód dla starego numeru), ale nie uprawnia do wysyłki.
     await h!.db.update(clients).set({ phone: "+48600700801" }).where(eq(clients.id, clientId));
-    expect(await isConsentActive(ids.salonA, clientId, "okienka", "sms")).toBe(true);
+    expect(await isSlotConsentActive(ids.salonA, clientId, "sms")).toBe(true);
     expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "sms")).toBe(false);
     expect(await isConsentSendableToCard(ids.salonA, clientId, "okienka", "email")).toBe(false);
 

@@ -501,6 +501,22 @@ export function isSlotAnnouncementsOn(): boolean {
   return process.env.SLOT_ANNOUNCEMENTS === SLOT_ANNOUNCEMENTS_ON_VALUE;
 }
 
+/** Wartość `SLOT_NOTIFICATIONS`, przy której salon może powiadomić klientki o okienku. */
+export const SLOT_NOTIFICATIONS_ON_VALUE = "on";
+
+/**
+ * Flaga powiadomień o okienkach: przycisk „Powiadom klientki” na ekranie
+ * „Ogłoś okienko” i trasa `POST /api/slot-announcements/notify` (e-mail do
+ * klientek ze zgodą „okienka”). Osobna od `SLOT_ANNOUNCEMENTS`, bo grafika
+ * i pasek niczego nie wysyłają, a wysyłka marketingowa ma własne warunki
+ * (zgoda, limit częstotliwości, ślad wysyłek) i własną decyzję o włączeniu.
+ * Działa tylko razem z `SLOT_ANNOUNCEMENTS`: bez ekranu okienek nie ma skąd
+ * wysłać. Konstrukcja jak `isFreeToolsOn`: wyłącznie dokładnie "on".
+ */
+export function isSlotNotificationsOn(): boolean {
+  return isSlotAnnouncementsOn() && process.env.SLOT_NOTIFICATIONS === SLOT_NOTIFICATIONS_ON_VALUE;
+}
+
 /** Wartość `CONSENT_REGISTRY`, przy której rejestr zgód klienta jest widoczny. */
 export const CONSENT_REGISTRY_ON_VALUE = "on";
 
