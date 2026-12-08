@@ -7,7 +7,6 @@ import {
   Loader2,
   ArrowUpRight,
   XCircle,
-  ArrowDownRight,
   ArrowUp,
   Sparkles,
   CalendarDays,
@@ -38,13 +37,11 @@ import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/c
 import { logger } from "@/lib/logger";
 import { isPlanOnSale } from "@/lib/plan-catalog";
 import { netGrosze, planPriceDifference } from "@/lib/plan-price";
-import { PRO_INCLUDES_BASIC, proOnlyFeatures } from "@/lib/plan-features";
-import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
+import { PRO_INCLUDES_BASIC } from "@/lib/plan-features";
 import { PLAN_CHANGE_CONTACT_TEXT, PLAN_DOWNGRADE_CONTACT_TEXT } from "@/lib/support-contact";
 import {
   cancelDialogAccessText,
   cancelDialogRepurchaseText,
-  formatDate,
   purchaseBlockedText,
   upgradeDialogIntroText,
 } from "../_types";
@@ -63,7 +60,7 @@ import type {
  */
 function dialogPriceOrNull(
   price: string | number,
-  context: { dialog: "upgrade" | "downgrade"; plan: string }
+  context: { dialog: "upgrade"; plan: string }
 ): string | number | null {
   try {
     netGrosze(price);
@@ -97,11 +94,9 @@ interface PlanActionsProps {
   /** Poziom AI z serwera (aiTier), nie z planu — steruje opisem AI w dialogu zmiany planu. */
   aiTier: AITier;
   changePlanLoading: boolean;
-  downgradeLoading: boolean;
   cancelLoading: boolean;
   /** Zakup planu: slug i wersja regulaminu z zaznaczonego pola zgody. */
   onChangePlan: ChangePlanHandler;
-  onDowngrade: (slug: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onRefresh: () => void;
 }
@@ -113,10 +108,8 @@ export function PlanActions({
   purchaseBlockedUntil,
   aiTier,
   changePlanLoading,
-  downgradeLoading,
   cancelLoading,
   onChangePlan,
-  onDowngrade,
   onCancel,
   onRefresh,
 }: PlanActionsProps) {
@@ -129,22 +122,14 @@ export function PlanActions({
   // subskrypcji trasa zakupu odrzuca (409 PLAN_CHANGE_UNSUPPORTED), więc
   // opłacony Basic dostaje adres do zgłoszenia zmiany (zmiana ręczna).
   const canBuyPro = offerPro && subscription.status === "trialing" && isPlanPurchaseOpen();
-  // Obniżenie planu obsługuje trasa tylko dla subskrypcji `active` bez
-  // subskrypcji w Stripe (na koniec okresu rozliczeniowego). Pro w okresie
-  // próbnym dostałby 404, a opłacona subskrypcja Stripe 409
-  // PLAN_CHANGE_UNSUPPORTED (Stripe pobierałby dalej cenę Pro), więc w obu
-  // przypadkach zamiast przycisku jest adres: zmianę robi obsługa ręcznie.
-  const paidInStripe = hasRealStripeSubscription(subscription.stripeSubscriptionId);
-  const canDowngrade =
-    subscription.status === "active" &&
-    plan.slug === "pro" &&
-    !subscription.scheduledPlanId &&
-    !paidInStripe;
+  // Zmianę Pro na Basic robi obsługa: trasa obniżenia odpowiada 409
+  // PLAN_CHANGE_UNSUPPORTED każdej aktywnej subskrypcji (ze Stripe i bez),
+  // a w okresie próbnym 404. Zamiast przycisku jest adres — także gdy wiersz
+  // ma zaplanowaną zmianę sprzed tej zasady (nic jej nie wykona).
   const downgradeByContact =
     plan.slug === "pro" &&
     isPlanOnSale("basic") &&
-    (subscription.status === "trialing" ||
-      (subscription.status === "active" && paidInStripe && !subscription.scheduledPlanId));
+    (subscription.status === "trialing" || subscription.status === "active");
 
   return (
     <div className="flex flex-wrap gap-3 pt-4 border-t">
@@ -166,18 +151,7 @@ export function PlanActions({
         </p>
       )}
 
-      {/* Downgrade: Pro -> Basic (active, no Stripe subscription, no pending downgrade) */}
-      {canDowngrade && (
-        <DowngradeDialog
-          subscription={subscription}
-          plan={plan}
-          allPlans={allPlans}
-          downgradeLoading={downgradeLoading}
-          onDowngrade={onDowngrade}
-        />
-      )}
-
-      {/* Pro w okresie próbnym albo opłacony w Stripe: zmiana na Basic przez kontakt e-mail */}
+      {/* Pro (okres próbny albo aktywna subskrypcja): zmiana na Basic przez kontakt e-mail */}
       {downgradeByContact && (
         <p className="self-center text-sm text-muted-foreground" data-testid="plan-downgrade-contact">
           {PLAN_DOWNGRADE_CONTACT_TEXT}
@@ -374,149 +348,6 @@ function UpgradeDialog({
               <Crown className="h-4 w-4 mr-2" />
             )}
             Potwierdź upgrade do Pro
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Downgrade dialog                                                    */
-/* ------------------------------------------------------------------ */
-
-interface DowngradeDialogProps {
-  subscription: SubscriptionData;
-  plan: PlanData;
-  allPlans: AllPlansMap;
-  downgradeLoading: boolean;
-  onDowngrade: (slug: string) => Promise<void>;
-}
-
-function DowngradeDialog({
-  subscription,
-  plan,
-  allPlans,
-  downgradeLoading,
-  onDowngrade,
-}: DowngradeDialogProps) {
-  const currentPrice = dialogPriceOrNull(plan.priceMonthly, { dialog: "downgrade", plan: plan.slug });
-  const basicPrice = dialogPriceOrNull(allPlans["basic"]?.priceMonthly ?? PLANS.basic.priceMonthly, {
-    dialog: "downgrade",
-    plan: "basic",
-  });
-  const savings = priceDifferenceOrNull(currentPrice, basicPrice);
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="outline" disabled={downgradeLoading}>
-          {downgradeLoading ? (
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <ArrowDownRight className="h-4 w-4 mr-2" />
-          )}
-          Zmień na Basic
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent className="max-w-lg">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="flex items-center gap-2">
-            <ArrowDownRight className="h-5 w-5 text-amber-600" />
-            Obniżenie do planu Basic
-          </AlertDialogTitle>
-          <AlertDialogDescription asChild>
-            <div className="space-y-4">
-              <p>
-                Czy na pewno chcesz obniżyć plan do Basic? Po zakończeniu
-                bieżącego okresu rozliczeniowego stracisz dostęp do:
-              </p>
-
-              {/* Pro-only features that will be lost — lista z src/lib/plan-features.ts */}
-              <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800 p-4 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                  Funkcje planu Pro, które stracisz
-                </p>
-                <ul className="grid gap-1.5" data-testid="downgrade-lost-features">
-                  {proOnlyFeatures().map((feature) => (
-                    <li key={feature} className="flex items-start gap-2 text-sm">
-                      <XCircle className="h-3.5 w-3.5 text-red-500 shrink-0 mt-0.5" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Price comparison */}
-              <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2">
-                    <Crown className="h-4 w-4 text-primary" />
-                    <span className="font-medium">Obecny plan: Pro</span>
-                  </span>
-                  {currentPrice !== null && (
-                    <PlanPriceHeadline
-                      price={currentPrice}
-                      className="font-semibold"
-                      data-testid="plan-price-current"
-                    />
-                  )}
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2">
-                    <Zap className="h-4 w-4 text-blue-600" />
-                    <span className="font-medium">Nowy plan: Basic</span>
-                  </span>
-                  {basicPrice !== null && (
-                    <PlanPriceHeadline
-                      price={basicPrice}
-                      className="font-semibold"
-                      data-testid="plan-price-new"
-                    />
-                  )}
-                </div>
-                {savings !== null && (
-                  <div className="border-t pt-2 flex items-center justify-between text-sm">
-                    <span className="font-medium text-green-600">
-                      Oszczędzasz
-                    </span>
-                    <PlanPriceHeadline
-                      price={savings}
-                      className="font-bold text-green-600"
-                      data-testid="plan-price-difference"
-                    />
-                  </div>
-                )}
-                <PlanPriceFootnote />
-              </div>
-
-              {/* When it takes effect */}
-              <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                <CalendarDays className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>
-                  Zmiana wejdzie w życie po zakończeniu bieżącego okresu
-                  rozliczeniowego
-                  {subscription.currentPeriodEnd
-                    ? ` (${formatDate(subscription.currentPeriodEnd)})`
-                    : ""}
-                  . Do tego czasu zachowasz pełny dostęp do funkcji Pro.
-                </span>
-              </div>
-            </div>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Anuluj</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => onDowngrade("basic")}
-            disabled={downgradeLoading}
-            className="bg-warning text-warning-foreground hover:bg-warning/90"
-          >
-            {downgradeLoading ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <ArrowDownRight className="h-4 w-4 mr-2" />
-            )}
-            Potwierdź obniżenie planu
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

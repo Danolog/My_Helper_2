@@ -16,7 +16,7 @@
  */
 import { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST as stripeWebhook } from "@/app/api/stripe/webhook/route";
 import { logger } from "@/lib/logger";
 
@@ -225,7 +225,8 @@ describe("invoice.paid (odnowienie) — okres", () => {
   // Bieżący okres subskrypcji w Stripe — inny niż opłacony, nie jest używany.
   const STRIPE_START = 1788480000; // 2026-09-04T00:00:00Z
   const STRIPE_END = 1791072000; // 2026-10-04T00:00:00Z
-  const PLAN_LINE = { period: { start: NEW_START, end: NEW_END } };
+  // Linia okresu z ceną planu wiersza (Pro): plan bez zmian, bez ostrzeżenia o braku ceny.
+  const PLAN_LINE = { period: { start: NEW_START, end: NEW_END }, price: { id: "price_pro_test" } };
   const ONE_TIME_LINE = { period: { start: NEW_START, end: NEW_START } };
   const paidInvoice = (lines: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
     ...invoice,
@@ -237,6 +238,15 @@ describe("invoice.paid (odnowienie) — okres", () => {
   const PAID_START = new Date(NEW_START * 1000).toISOString();
   const PLAN = { id: "plan-pro", priceMonthly: "149.00" };
   const CANCELED_SUB = { ...LOCAL_SUB, status: "canceled", canceledAt: OLD_START };
+
+  beforeEach(() => {
+    vi.stubEnv("STRIPE_PRICE_BASIC", "price_basic_test");
+    vi.stubEnv("STRIPE_PRICE_PRO", "price_pro_test");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
   const dialect = new PgDialect();
   const render = (v: unknown) => {

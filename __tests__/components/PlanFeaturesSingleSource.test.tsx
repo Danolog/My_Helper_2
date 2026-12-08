@@ -7,17 +7,14 @@
  * funkcji z jednego źródła (równość list, nie „zawiera”).
  */
 import { render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DlaSalonowPricing } from "@/app/(site)/dla-salonow/_components/DlaSalonowPricing";
 import { PricingPlans } from "@/app/(site)/pricing/_components/PricingPlans";
-import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 import {
   PLAN_AI_FEATURE_ROWS,
   PLAN_FEATURES,
   featuresFor,
-  proOnlyFeatures,
 } from "@/lib/plan-features";
 
 vi.mock("next/link", () => ({
@@ -169,52 +166,5 @@ describe("jedno źródło list funkcji planów — to, co widzi użytkownik", ()
       const shown = texts(screen.getAllByTestId("plan-feature"));
       for (const row of PLAN_AI_FEATURE_ROWS) expect(shown).toContain(row);
     });
-  });
-
-  it("dialog obniżenia planu: lista utraconych funkcji = funkcje tylko w Pro", async () => {
-    const user = userEvent.setup();
-    const plan = {
-      id: "p2",
-      name: "Pro",
-      slug: "pro",
-      priceMonthly: "149.00",
-      features: [...PLAN_FEATURES.pro],
-    };
-    const basic = {
-      id: "p1",
-      name: "Basic",
-      slug: "basic",
-      priceMonthly: "49.00",
-      features: [...PLAN_FEATURES.basic],
-    };
-
-    render(
-      <PlanActions
-        subscription={
-          {
-            status: "active",
-            cancelAtPeriodEnd: false,
-            scheduledPlanId: null,
-            currentPeriodEnd: "2026-12-01T00:00:00.000Z",
-          } as never
-        }
-        plan={plan as never}
-        allPlans={{ basic, pro: plan } as never}
-        purchaseBlockedUntil={null}
-        aiTier="none"
-        changePlanLoading={false}
-        downgradeLoading={false}
-        cancelLoading={false}
-        onChangePlan={vi.fn()}
-        onDowngrade={vi.fn()}
-        onCancel={vi.fn()}
-        onRefresh={vi.fn()}
-      />
-    );
-
-    await user.click(screen.getByRole("button", { name: /Zmień na Basic/i }));
-
-    const list = await screen.findByTestId("downgrade-lost-features");
-    expect(texts(within(list).getAllByRole("listitem"))).toEqual(proOnlyFeatures());
   });
 });

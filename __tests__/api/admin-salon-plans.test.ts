@@ -46,6 +46,7 @@ function currentRow(overrides: Record<string, unknown> = {}) {
     trialEndsAt: TRIAL_ENDS,
     stripeSubscriptionId: null,
     scheduledPlanId: null,
+    scheduledChangeAt: null,
     ...overrides,
   };
 }
@@ -233,7 +234,7 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
     expect(subWrites()[0]?.values).toEqual({ planId: PLAN_BASIC.id });
   });
 
-  it("zapis ma warunki: ten wiersz i salon, stripe_subscription_id IS NULL, scheduled_plan_id IS NULL, plan różny od docelowego", async () => {
+  it("zapis ma warunki: ten wiersz i salon, brak Stripe (null albo sim_*), plan różny od docelowego", async () => {
     queueHappyPath();
     await post({ salonId: SALON_ID, plan: "pro" });
 
@@ -241,10 +242,49 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
     expect(q).not.toBeNull();
     expect(q!.sql).toContain('"salon_subscriptions"."id" = $1');
     expect(q!.sql).toContain('"salon_subscriptions"."salon_id" = $2');
-    expect(q!.sql).toContain('"salon_subscriptions"."stripe_subscription_id" is null');
-    expect(q!.sql).toContain('"salon_subscriptions"."scheduled_plan_id" is null');
+    expect(q!.sql).toContain(
+      '("salon_subscriptions"."stripe_subscription_id" is null or starts_with("salon_subscriptions"."stripe_subscription_id", \'sim_\'))'
+    );
+    expect(q!.sql).not.toContain("scheduled_plan_id");
     expect(q!.sql).toContain('"salon_subscriptions"."plan_id" <> $3');
     expect(q!.params).toEqual(["sub-1", SALON_ID, PLAN_PRO.id]);
+  });
+
+  it.each([
+    ["plan i data", { scheduledPlanId: PLAN_BASIC.id, scheduledChangeAt: new Date("2026-12-31T00:00:00.000Z") }],
+    ["sam plan", { scheduledPlanId: PLAN_BASIC.id, scheduledChangeAt: null }],
+    ["sama data", { scheduledPlanId: null, scheduledChangeAt: new Date("2026-12-31T00:00:00.000Z") }],
+  ])("200: wiersz bez Stripe z zaplanowaną zmianą (%s) → plan zmieniony, oba pola wyczyszczone w tym samym zapisie", async (_n, scheduled) => {
+    queueHappyPath(currentRow({ planId: PLAN_PRO.id, status: "active", trialEndsAt: null, ...scheduled }));
+
+    const { status, body } = await post({ salonId: SALON_ID, plan: "basic" });
+
+    expect(status).toBe(200);
+    expect(body.data).toEqual(expect.objectContaining({ plan: "basic", hasScheduledChange: false, hasStripe: false }));
+    expect(subWrites()).toEqual([
+      {
+        op: "update",
+        table: "salon_subscriptions",
+        values: { planId: PLAN_BASIC.id, scheduledPlanId: null, scheduledChangeAt: null },
+      },
+    ]);
+    expect(h.logger.info).toHaveBeenCalledWith("[Admin] Salon plan changed", {
+      salonId: SALON_ID,
+      from: "pro",
+      to: "basic",
+      adminUserId: ADMIN.id,
+      clearedScheduledChange: true,
+    });
+  });
+
+  it("200: dawna symulacja sim_* to brak Stripe → plan zmieniony", async () => {
+    queueHappyPath(currentRow({ stripeSubscriptionId: "sim_123", status: "active", trialEndsAt: null }));
+
+    const { status, body } = await post({ salonId: SALON_ID, plan: "pro" });
+
+    expect(status).toBe(200);
+    expect(body.data).toEqual(expect.objectContaining({ plan: "pro", hasStripe: false }));
+    expect(subWrites()[0]?.values).toEqual({ planId: PLAN_PRO.id });
   });
 
   it("odczyt bieżącego wiersza: salon z ciała i tylko statusy trialing/active", async () => {
@@ -284,7 +324,13 @@ describe("POST /api/admin/salon-plans — zmiana planu", () => {
 
   it.each([
     ["subskrypcja ze Stripe", currentRow({ stripeSubscriptionId: "sub_live_1", status: "active" }), "pro", "STRIPE_MANAGED"],
-    ["zaplanowana zmiana planu", currentRow({ planId: PLAN_PRO.id, scheduledPlanId: PLAN_BASIC.id }), "basic", "SCHEDULED_CHANGE"],
+    [
+      "subskrypcja ze Stripe z zaplanowaną zmianą",
+      currentRow({ stripeSubscriptionId: "sub_live_1", status: "active", planId: PLAN_PRO.id, scheduledPlanId: PLAN_BASIC.id }),
+      "basic",
+      "STRIPE_MANAGED",
+    ],
+    ["plan już docelowy z zaplanowaną zmianą", currentRow({ scheduledPlanId: PLAN_PRO.id }), "basic", "ALREADY_ON_PLAN"],
     ["plan już docelowy", currentRow(), "basic", "ALREADY_ON_PLAN"],
   ] as const)("409: %s → bez zapisu i bez śladu zmiany", async (_n, row, plan, code) => {
     queueHappyPath(row);

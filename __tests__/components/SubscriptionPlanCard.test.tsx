@@ -99,11 +99,9 @@ function renderCard(
       purchaseBlockedUntil={purchaseBlockedUntil}
       aiTier="none"
       changePlanLoading={false}
-      downgradeLoading={false}
       cancelLoading={false}
       cancelDowngradeLoading={false}
       onChangePlan={vi.fn()}
-      onDowngrade={vi.fn()}
       onCancel={vi.fn()}
       onCancelDowngrade={vi.fn()}
       onRefresh={vi.fn()}

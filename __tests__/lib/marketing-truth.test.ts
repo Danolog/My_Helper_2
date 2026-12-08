@@ -341,10 +341,6 @@ describe("prawda w marketingu", () => {
         "src/app/dashboard/settings/notifications/page.tsx",
         "Przejdź do strony powiadomień, aby sprawdzić wysłane powiadomienia",
       ],
-      [
-        "src/app/dashboard/subscription/_components/plan-actions.tsx",
-        "Funkcje planu Pro, które stracisz",
-      ],
     ])("%s zawiera „%s”", (file, text) => {
       expect(read(file)).toContain(text);
     });
@@ -412,7 +408,6 @@ describe("prawda w marketingu", () => {
       ["scripts/seed-plans.ts", /PLAN_FEATURES\[slug\]|PLAN_FEATURES\.(basic|pro)/],
       ["src/app/(site)/dla-salonow/_components/DlaSalonowPricing.tsx", /\bfeaturesFor\(/],
       ["src/app/(site)/pricing/_components/PricingPlans.tsx", /\bfeaturesFor\(/],
-      ["src/app/dashboard/subscription/_components/plan-actions.tsx", /\bproOnlyFeatures\(/],
       // Korzyści planu Pro na bramce huba AI.
       ["src/app/dashboard/ai-assistant/page.tsx", /\bproOnlyFeatures\(/],
     ];

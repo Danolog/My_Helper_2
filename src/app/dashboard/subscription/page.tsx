@@ -27,12 +27,10 @@ export default function SubscriptionPage() {
     expirationData,
     cancelLoading,
     changePlanLoading,
-    downgradeLoading,
     cancelDowngradeLoading,
     fetchSubscription,
     handleCancel,
     handleChangePlan,
-    handleDowngrade,
     handleCancelDowngrade,
     setLoading,
   } = useSubscriptionData();
@@ -76,11 +74,9 @@ export default function SubscriptionPage() {
             purchaseBlockedUntil={purchaseBlockedUntil}
             aiTier={aiTier}
             changePlanLoading={changePlanLoading}
-            downgradeLoading={downgradeLoading}
             cancelLoading={cancelLoading}
             cancelDowngradeLoading={cancelDowngradeLoading}
             onChangePlan={handleChangePlan}
-            onDowngrade={handleDowngrade}
             onCancel={handleCancel}
             onCancelDowngrade={handleCancelDowngrade}
             onRefresh={() => {

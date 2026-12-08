@@ -132,6 +132,24 @@ describe("system/admin-plans.ts: listSalonPlansForAdmin()", () => {
     expect(JSON.stringify(result)).not.toContain("plan-basic");
   });
 
+  it("dawna symulacja sim_* → hasStripe false (ten sam predykat co trasa przełącznika)", async () => {
+    sys.rows = [
+      row({
+        id: "s1",
+        name: "Alfa",
+        slug: "alfa",
+        planSlug: "pro",
+        status: "active",
+        trialEndsAt: null,
+        stripeSubscriptionId: "sim_123",
+        scheduledPlanId: "plan-basic",
+      }),
+    ];
+    const [entry] = await listSalonPlansForAdmin();
+    expect(entry).toEqual(expect.objectContaining({ hasStripe: false, hasScheduledChange: true }));
+    expect(JSON.stringify(entry)).not.toContain("sim_123");
+  });
+
   it("nieznany slug planu → plan null", async () => {
     sys.rows = [
       row({

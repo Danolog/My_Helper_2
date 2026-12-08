@@ -40,7 +40,6 @@ export function disabledReason(row: SalonPlanRow): string | null {
   if (isDemoSalon(row.id)) return DEMO_SALON_PLAN_LOCKED;
   if (row.plan === null) return "Brak bieżącej subskrypcji";
   if (row.hasStripe) return "Subskrypcja płatna przez Stripe, plan zmienia się tam";
-  if (row.hasScheduledChange) return "Zaplanowana zmiana planu";
   return null;
 }
 

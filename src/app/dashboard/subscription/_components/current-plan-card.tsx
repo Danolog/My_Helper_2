@@ -70,11 +70,9 @@ interface CurrentPlanCardProps {
    */
   aiTier: AITier;
   changePlanLoading: boolean;
-  downgradeLoading: boolean;
   cancelLoading: boolean;
   cancelDowngradeLoading: boolean;
   onChangePlan: ChangePlanHandler;
-  onDowngrade: (slug: string) => Promise<void>;
   onCancel: () => Promise<void>;
   onCancelDowngrade: () => Promise<void>;
   onRefresh: () => void;
@@ -89,11 +87,9 @@ export function CurrentPlanCard({
   purchaseBlockedUntil,
   aiTier,
   changePlanLoading,
-  downgradeLoading,
   cancelLoading,
   cancelDowngradeLoading,
   onChangePlan,
-  onDowngrade,
   onCancel,
   onCancelDowngrade,
   onRefresh,
@@ -246,10 +242,8 @@ export function CurrentPlanCard({
           purchaseBlockedUntil={purchaseBlockedUntil}
           aiTier={aiTier}
           changePlanLoading={changePlanLoading}
-          downgradeLoading={downgradeLoading}
           cancelLoading={cancelLoading}
           onChangePlan={onChangePlan}
-          onDowngrade={onDowngrade}
           onCancel={onCancel}
           onRefresh={onRefresh}
         />
