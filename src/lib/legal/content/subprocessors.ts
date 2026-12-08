@@ -3,8 +3,15 @@
  *
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
+ *
+ * Dwie wersje: bez płatności (obowiązuje dziś) i z płatną subskrypcją. Stronę
+ * obsługuje ta, którą wybiera `PAID_TERMS_PUBLISHED`.
  */
-export const SUBPROCESSORS_CONTENT = `Stan na: 08.12.2026
+import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { type LegalTextChange, withLegalChanges } from "./variant";
+
+/** Lista podprocesorów bez płatnej subskrypcji. */
+export const SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS = `Stan na: 08.12.2026
 
 Na tej liście są firmy, które przetwarzają dane osobowe w imieniu MyHelper, gdy świadczymy usługę. Firmy, które przetwarzają dane powierzone nam przez salony, są też w załączniku A do [umowy powierzenia przetwarzania danych](/dpa). Upstash, Inc. przetwarza wyłącznie dane, za które odpowiada MyHelper jako administrator (ochrona przed nadużyciami), dlatego nie ma go w załączniku A. Tekst z darmowego narzędzia „opis profilu z AI” to też dane, za które odpowiada MyHelper, a nie salon.
 
@@ -25,3 +32,32 @@ Google może przechowywać zapytania do funkcji AI do 90 dni w Unii Europejskiej
 
 Kontakt: kontakt@nordsignal.cc
 `;
+
+/**
+ * Zmiany w wersji z płatną subskrypcją: Stripe i Fakturownia (dane, za które odpowiada
+ * MyHelper; poza załącznikiem A umowy powierzenia).
+ */
+const PAID_SUBPROCESSORS_CHANGES: readonly LegalTextChange[] = [
+  [
+    "Stan na: 08.12.2026",
+    "Stan na: 10.12.2026",
+  ],
+  [
+    "dlatego nie ma go w załączniku A.",
+    "dlatego nie ma go w załączniku A. Tak samo Stripe i Fakturownia: przetwarzają tylko dane salonu jako nabywcy planu (płatność i faktura), a nie dane powierzone przez salon.",
+  ],
+  [
+    "\n\nGoogle może przechowywać zapytania do funkcji AI",
+    "\n| Stripe (Stripe Payments Europe, Limited, Dublin, Irlandia) | Irlandia; spółka powiązana Stripe, Inc. w USA | adres e-mail konta właściciela salonu, dane karty wpisane na stronie płatności, plan, kwota i daty płatności | płatność kartą za plan salonu (dane, za które odpowiada MyHelper) | EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795); firma jest na oficjalnej liście programu |\n| Fakturownia (Fakturownia sp. z o.o., Warszawa) | Polska; podwykonawcy Fakturowni także w USA | pełna nazwa firmy, NIP i adres salonu, adres e-mail konta właściciela, pozycje i kwoty faktury | faktura VAT za plan (dane, za które odpowiada MyHelper) | u podwykonawców Fakturowni w USA: EU-U.S. Data Privacy Framework (decyzja Komisji (UE) 2023/1795) |\n\nGoogle może przechowywać zapytania do funkcji AI",
+  ],
+  [
+    "Płatności kartą, generowanie grafik i wideo, powiadomienia push i logowanie kontem Google są wyłączone.",
+    "Płatności kartą za zadatki, generowanie grafik i wideo, powiadomienia push i logowanie kontem Google są wyłączone.",
+  ],
+];
+
+/** Lista podprocesorów z płatną subskrypcją. */
+export const SUBPROCESSORS_CONTENT_WITH_PAYMENTS = withLegalChanges(SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS, PAID_SUBPROCESSORS_CHANGES);
+
+/** Lista podprocesorów pokazywana na stronie. */
+export const SUBPROCESSORS_CONTENT = PAID_TERMS_PUBLISHED ? SUBPROCESSORS_CONTENT_WITH_PAYMENTS : SUBPROCESSORS_CONTENT_WITHOUT_PAYMENTS;

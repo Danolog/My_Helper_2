@@ -16,6 +16,22 @@
  */
 export const LEGAL_DOCS_PUBLISHED: boolean = true;
 
+/**
+ * Regulamin, polityka prywatności i lista podprocesorów w wersji z płatną
+ * subskrypcją. Dopóki `false`, strony i akceptacje używają wersji bez płatności.
+ * Na `true` przełącza PR otwierający zakup planu, razem z
+ * `NEXT_PUBLIC_PLAN_PURCHASE`. Przed przełączeniem `PAID_DOCS_VERSION` i daty
+ * w nagłówkach wersji płatnych ustawia się na dzień wdrożenia.
+ */
+export const PAID_TERMS_PUBLISHED: boolean = false;
+
+/** Wersja (data) regulaminu i polityki prywatności z płatną subskrypcją. */
+export const PAID_DOCS_VERSION = "2026-12-10";
+
+/** Wersje obowiązujące, dopóki płatna subskrypcja nie jest opublikowana. */
+export const TERMS_VERSION_WITHOUT_PAYMENTS = "2026-12-09";
+export const PRIVACY_VERSION_WITHOUT_PAYMENTS = "2026-12-08";
+
 export type LegalDocumentKey =
   | "privacy"
   | "terms"
@@ -44,13 +60,13 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/privacy",
     title: "Polityka prywatności",
     requiresVersion: true,
-    version: "2026-12-08",
+    version: PAID_TERMS_PUBLISHED ? PAID_DOCS_VERSION : PRIVACY_VERSION_WITHOUT_PAYMENTS,
   },
   terms: {
     href: "/terms",
     title: "Regulamin",
     requiresVersion: true,
-    version: "2026-12-09",
+    version: PAID_TERMS_PUBLISHED ? PAID_DOCS_VERSION : TERMS_VERSION_WITHOUT_PAYMENTS,
   },
   dpa: {
     href: "/dpa",
