@@ -22,6 +22,8 @@ import { POST } from "@/app/api/deposits/blik-booking/route";
 import { appointments, depositPayments } from "@/lib/schema";
 import { SMS_PROVIDER_UNAVAILABLE_ERROR, SMS_SEND_FAILED_ERROR, SMS_TEST_PHONE_ERROR } from "@/lib/sms";
 import { TEST_PHONE } from "@/lib/test-phone";
+import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE, SALON_READ_ONLY_CODE } from "@/lib/salon-read-only";
+import type { SalonAccess } from "@/lib/subscription-predicates";
 import { deadlock, wrapped } from "./deadlock-fixture";
 import { createChainMock, createMockRequest, parseResponse } from "./helpers";
 import { sqlMatches } from "./sql-predicate";
@@ -125,6 +127,23 @@ function insertChain() {
     h.insertError ? reject(h.insertError) : resolve(h.insertResult);
   return c;
 }
+
+// Tryb tylko do odczytu (D2): prawdziwa bramka requireWritableSalon (setup.ts
+// podmienia ją na „pełny dostęp”) na atrapie stanu dostępu salonu. Domyślnie
+// opłacona subskrypcja — pozostałe scenariusze bez zmian.
+const access = vi.hoisted(() => ({
+  get: vi.fn(async (_salonId: string): Promise<unknown> => ({
+    state: "active",
+    mode: "full",
+    planSlug: "basic",
+    until: null,
+  })),
+}));
+vi.mock("@/lib/subscription", async (orig) => ({
+  ...(await orig<typeof import("@/lib/subscription")>()),
+  getSalonAccess: (salonId: string) => access.get(salonId),
+}));
+vi.mock("@/lib/salon-write-access", async () => vi.importActual("@/lib/salon-write-access"));
 
 // Dopasowanie karty z blokadą sprawdza online-booking-block.test.ts; tu tylko
 // miejsce wywołania w trasie (domyślnie: brak blokady).
@@ -1679,5 +1698,70 @@ describe("201 — link „Twoja wizyta” (sposób B)", () => {
 
     expect(status).toBe(201);
     expect(body).not.toHaveProperty("visitLink");
+  });
+});
+
+// ─── Salon tylko do odczytu (D2) ────────────────────────────────────────────
+
+describe("salon tylko do odczytu — rezerwacja z zadatkiem BLIK wstrzymana (D2)", () => {
+  const FUTURE = new Date("2099-01-01T00:00:00Z");
+  const full = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "full", planSlug: "basic", until: FUTURE });
+  const readOnly = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "read_only", planSlug: null, until: null });
+
+  it.each([
+    ["opłacona subskrypcja", full("active")],
+    ["trwający okres próbny", full("trialing")],
+    ["zaległa płatność w okresie łaski", full("past_due")],
+  ])("%s → 201, wizyta zapisana", async (_label, state) => {
+    access.get.mockResolvedValueOnce(state);
+    primeHappyPath();
+
+    const res = await post();
+
+    expect(res.status).toBe(201);
+    expect(access.get).toHaveBeenCalledWith(SALON);
+    expect(insertedTables()).toEqual([appointments]);
+  });
+
+  it.each([
+    ["okres próbny po terminie", readOnly("expired")],
+    ["zaległa płatność po okresie łaski", readOnly("past_due")],
+    ["subskrypcja anulowana po okresie", readOnly("canceled")],
+    ["brak subskrypcji", readOnly("none")],
+  ])("%s, gość → 403 z neutralnym komunikatem, przed kwotą, salonem, zapisem i SMS", async (_label, state) => {
+    access.get.mockResolvedValueOnce(state);
+
+    const { status, body } = await parseResponse<Err>(await post());
+
+    expect(status).toBe(403);
+    expect(body).toEqual({ success: false, code: SALON_READ_ONLY_CODE, error: ONLINE_BOOKING_UNAVAILABLE_MESSAGE });
+    expect(body.error).not.toMatch(/subskrypc|próbn|płatno/i);
+    expect(h.block).not.toHaveBeenCalled();
+    expect(h.calc).not.toHaveBeenCalled();
+    expect(h.raw).not.toHaveBeenCalled();
+    expect(h.insert).not.toHaveBeenCalled();
+    expect(h.sms).not.toHaveBeenCalled();
+  });
+
+  it("zalogowana klientka portalu po końcu okresu próbnego → 403 z neutralnym komunikatem, bez zapisu", async () => {
+    h.session.mockResolvedValue({ user: { id: "portal-1", email: "klient@example.invalid", emailVerified: true } });
+    access.get.mockResolvedValueOnce(readOnly("expired"));
+
+    const res = await post({ ...validBody, guestName: undefined, guestPhone: undefined });
+    const { status, body } = await parseResponse<Err>(res);
+
+    expect(status).toBe(403);
+    expect(body.error).toBe(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(h.insert).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu subskrypcji → 403 (fail-closed), bez zapisu", async () => {
+    access.get.mockRejectedValueOnce(new Error("connection refused"));
+
+    const { status, body } = await parseResponse<Err>(await post());
+
+    expect(status).toBe(403);
+    expect(body.error).toBe(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(h.insert).not.toHaveBeenCalled();
   });
 });
