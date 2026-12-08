@@ -4,13 +4,15 @@
  * Funkcje przyjmują stan (flagę i rejestr) jako parametry, więc test sprawdza
  * prawdziwą regułę przy obu wartościach flagi bez atrapy modułu dokumentów.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, expectTypeOf, vi } from "vitest";
 import {
   LEGAL_ACCEPTANCE_REQUIRED_CODE,
   LegalDocumentsConfigError,
   checkLegalAcceptance,
   recordLegalAcceptances,
   requiredLegalVersions,
+  type FormLegalAcceptanceSource,
+  type LegalAcceptanceSource,
 } from "@/lib/legal/acceptance";
 import { LEGAL_DOCS_PUBLISHED, LEGAL_DOCUMENTS, type LegalDocuments } from "@/lib/legal/documents";
 import { legalAcceptances } from "@/lib/schema";
@@ -112,6 +114,49 @@ describe("recordLegalAcceptances", () => {
       { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_V, source: "registration" },
       { salonId: "salon-1", userId: "user-1", document: "dpa", version: DPA_V, source: "registration" },
     ]);
+  });
+
+  it("zakup planu (checkout): jeden wpis regulaminu, bez DPA", async () => {
+    const values = vi.fn().mockResolvedValue(undefined);
+    const insert = vi.fn(() => ({ values }));
+    const tx = { insert } as unknown as DbTx;
+
+    await recordLegalAcceptances(tx, {
+      salonId: "salon-1",
+      userId: "user-1",
+      acceptance: { source: "checkout", termsVersion: TERMS_V },
+    });
+
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(insert).toHaveBeenCalledWith(legalAcceptances);
+    expect(values).toHaveBeenCalledWith([
+      { salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_V, source: "checkout" },
+    ]);
+  });
+
+  it("checkout: błąd zapisu leci do wołającego", async () => {
+    const tx = {
+      insert: () => ({ values: () => Promise.reject(new Error("db")) }),
+    } as unknown as DbTx;
+    await expect(
+      recordLegalAcceptances(tx, {
+        salonId: "s",
+        userId: "u",
+        acceptance: { source: "checkout", termsVersion: TERMS_V },
+      })
+    ).rejects.toThrow("db");
+  });
+
+  it("checkout jest źródłem rejestru, ale nie źródłem formularza zakładania salonu", () => {
+    expectTypeOf<"checkout">().toMatchTypeOf<LegalAcceptanceSource>();
+    expectTypeOf<FormLegalAcceptanceSource>().toEqualTypeOf<"registration" | "create_salon">();
+    const twoDocumentsAsCheckout = {
+      salonId: "s",
+      userId: "u",
+      // @ts-expect-error checkout zapisuje sam regulamin (termsVersion), bez wersji DPA
+      acceptance: { versions: REQUIRED, source: "checkout" },
+    } satisfies Parameters<typeof recordLegalAcceptances>[1];
+    expect(twoDocumentsAsCheckout.acceptance.source).toBe("checkout");
   });
 
   it("błąd zapisu leci do wołającego (cofa jego transakcję)", async () => {

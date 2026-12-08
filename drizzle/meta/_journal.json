@@ -302,6 +302,13 @@
       "when": 1796723288979,
       "tag": "0042_restore_owner_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796731987665,
+      "tag": "0043_legal_acceptances_checkout",
+      "breakpoints": true
     }
   ]
 }

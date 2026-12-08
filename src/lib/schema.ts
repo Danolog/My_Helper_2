@@ -606,7 +606,8 @@ export const appointmentAccessTokens = pgTable(
 export const LEGAL_ACCEPTANCE_DOCUMENTS = ["terms", "dpa", "salon_notice"] as const;
 // `registration`: wartość historyczna (rejestracja już jej nie wysyła), zostaje dla starych wpisów i CHECK.
 // `settings`: akceptacja albo wycofanie w ustawieniach salonu (0039).
-export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot", "settings"] as const;
+// `checkout`: zgoda na regulamin (cena, odnowienie, skutki braku płatności) przy zakupie planu (0043).
+export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot", "settings", "checkout"] as const;
 export const legalAcceptances = pgTable(
   "legal_acceptances",
   {
@@ -622,7 +623,7 @@ export const legalAcceptances = pgTable(
     index("legal_acceptances_salon_accepted_idx").on(table.salonId, table.acceptedAt),
     index("legal_acceptances_user_accepted_idx").on(table.userId, table.acceptedAt),
     check("legal_acceptances_document_valid", sql`${table.document} IN ('terms', 'dpa', 'salon_notice')`),
-    check("legal_acceptances_source_valid", sql`${table.source} IN ('registration', 'create_salon', 'email_pilot', 'settings')`),
+    check("legal_acceptances_source_valid", sql`${table.source} IN ('registration', 'create_salon', 'email_pilot', 'settings', 'checkout')`),
     check("legal_acceptances_version_nonempty", sql`length(${table.version}) BETWEEN 1 AND 64`),
     check("legal_acceptances_user_nonempty", sql`length(${table.userId}) > 0`),
   ]
