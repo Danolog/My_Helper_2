@@ -111,9 +111,19 @@ async function photo(c: Conn, salonId: string, extra: Record<string, string> = {
 
 /** Aktywna zgoda klienta na zdjęcie (0038) w zakresie `purpose`, rolą migracji. */
 async function grant(c: Conn, salonId: string, photoId: string, clientId: string, purpose = "zdjecie_social"): Promise<void> {
+  // 0040: decyzja z linku wymaga skrótu adresu karty i wydania linku na zdjęciu; zgoda kopiuje je z wiersza zdjęcia.
   await c.unsafe(
-    `INSERT INTO client_consents (salon_id, client_id, purpose, source, content_version, unsubscribe_token, confirmed_at, visit_photo_id, photo_hash)
-     VALUES ($1::uuid, $2::uuid, $3, 'link_zdjecia', $3 || '.link.v1', $4, now(), $5::uuid, $6)`,
+    `UPDATE visit_photos SET client_email_hash = COALESCE(client_email_hash, $2),
+       consent_link_issued_by = COALESCE(consent_link_issued_by, 'u1'), consent_link_attested_at = COALESCE(consent_link_attested_at, now())
+     WHERE id = $1::uuid`,
+    [photoId, randomBytes(32).toString("base64url")],
+  );
+  await c.unsafe(
+    `INSERT INTO client_consents (salon_id, client_id, purpose, source, content_version, unsubscribe_token, confirmed_at, visit_photo_id, photo_hash,
+                                  channel, contact_hash, link_issued_by, link_attested_at)
+     SELECT $1::uuid, $2::uuid, $3, 'link_zdjecia', $3 || '.link.v1', $4, now(), vp.id, $6,
+            'email', vp.client_email_hash, vp.consent_link_issued_by, vp.consent_link_attested_at
+     FROM visit_photos vp WHERE vp.id = $5::uuid`,
     [salonId, clientId, purpose, randomBytes(32).toString("base64url"), photoId, HASH],
   );
 }
@@ -375,6 +385,9 @@ suite("visit_photos (0036): rola aplikacji pod RLS salonu", () => {
       "adult_confirmed_by",
       "caption",
       "caption_source",
+      // 0040: konto i czas oświadczenia personelu przy wydaniu linku decyzji.
+      "consent_link_attested_at",
+      "consent_link_issued_by",
       "consent_token_expires_at",
       "consent_token_hash",
       "health_confirmed_at",

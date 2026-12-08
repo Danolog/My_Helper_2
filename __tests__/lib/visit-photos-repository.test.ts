@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   queues: { select: [] as unknown[], insert: [] as unknown[], delete: [] as unknown[] },
   ops: [] as string[],
+  values: [] as unknown[],
   uploadPrivate: vi.fn(),
   deletePrivate: vi.fn(),
   deleteFile: vi.fn(),
@@ -40,6 +41,13 @@ function chain(op: "select" | "insert" | "delete"): unknown {
           const next = m.queues[op].shift();
           if (next instanceof Error) reject(next);
           else resolve(next ?? []);
+        };
+      }
+      // Wartości INSERT do sprawdzenia (np. skrót adresu karty, 0040).
+      if (prop === "values") {
+        return (v: unknown) => {
+          m.values.push(v);
+          return proxy;
         };
       }
       return () => proxy;
@@ -77,6 +85,7 @@ vi.mock("@/lib/storage-private", async (importOriginal) => ({
   },
 }));
 
+import { consentContactHash } from "@/lib/consents/contact";
 import { DEMO_SALON_ID } from "@/lib/demo-salon";
 import { isVisitPhotosEnabled, VISIT_PHOTOS_ON_VALUE } from "@/lib/features";
 import {
@@ -119,6 +128,7 @@ beforeEach(() => {
   m.queues.insert = [];
   m.queues.delete = [];
   m.ops.length = 0;
+  m.values.length = 0;
   m.uploadPrivate.mockReset().mockImplementation(async (_s: string, pathname: string) => ({ pathname }));
   m.deletePrivate.mockReset().mockResolvedValue(undefined);
   m.deleteFile.mockReset().mockResolvedValue(undefined);
@@ -210,12 +220,16 @@ describe("createVisitPhoto", () => {
   });
 
   it("zapis: bajty bez EXIF, skrót z nich, nazwa z prefiksem salonu, ślad bez danych klientki", async () => {
-    m.queues.select.push([{ id: CLIENT }]);
+    // Wczesne sprawdzenie karty, potem adres karty w transakcji zapisu (0040).
+    m.queues.select.push([{ id: CLIENT }], [{ email: "  Ania@Example.PL " }]);
     m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
     const row = await createVisitPhoto(await input());
 
     expect(row.id).toBe(PHOTO);
-    expect(m.ops).toEqual(["select", "uploadPrivate", "insert"]);
+    expect(m.ops).toEqual(["select", "uploadPrivate", "select", "insert"]);
+    // 0040: skrót adresu z karty w chwili zdjęcia (ten sam kształt co contact_hash rejestru zgód).
+    expect(m.values[0]).toMatchObject({ clientEmailHash: consentContactHash("email", "ania@example.pl") });
+    expect(JSON.stringify(m.values)).not.toMatch(/example\.pl/i);
     const [salonArg, name, bytes, type] = m.uploadPrivate.mock.calls[0]!;
     expect(salonArg).toBe(SALON);
     expect(name).toMatch(new RegExp(`^${SALON}/[0-9a-f-]{36}\\.jpg$`));
@@ -235,7 +249,7 @@ describe("createVisitPhoto", () => {
     m.queues.select.push([{ id: CLIENT }]);
     m.queues.insert.push(new Error("db down"));
     await expect(createVisitPhoto(await input())).rejects.toThrow("db down");
-    expect(m.ops).toEqual(["select", "uploadPrivate", "insert", "deletePrivate"]);
+    expect(m.ops).toEqual(["select", "uploadPrivate", "select", "insert", "deletePrivate"]);
     expect(m.deletePrivate.mock.calls[0]![1]).toBe(m.uploadPrivate.mock.calls[0]![1]);
   });
 });
@@ -258,7 +272,15 @@ describe("createVisitPhoto — para wizyta–karta w transakcji zapisu (W2, rec.
     m.queues.select.push([{ clientId: CLIENT, status: "completed" }]);
     m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
     await expect(createVisitPhoto(await input())).resolves.toMatchObject({ id: PHOTO });
-    expect(m.ops).toEqual(["select", "select", "uploadPrivate", "select", "insert"]);
+    expect(m.ops).toEqual(["select", "select", "uploadPrivate", "select", "select", "insert"]);
+  });
+
+  it("0040: karta bez adresu w chwili zdjęcia → skrót pusty (link decyzji nie powstanie)", async () => {
+    queueEarlyChecks();
+    m.queues.select.push([{ clientId: CLIENT, status: "completed" }], [{ email: null }]);
+    m.queues.insert.push([{ id: PHOTO, salonId: SALON }]);
+    await createVisitPhoto(await input());
+    expect(m.values[0]).toMatchObject({ clientEmailHash: null });
   });
 
   it.each([

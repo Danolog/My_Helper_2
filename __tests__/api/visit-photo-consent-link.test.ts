@@ -36,8 +36,15 @@ const EMPLOYEE = "33333333-3333-4333-8333-333333333333";
 const owner = { ctx: { salonId: SALON, userId: "u-owner", role: "owner", employeeId: null } };
 const employee = { ctx: { salonId: SALON, userId: "u-emp", role: "employee", employeeId: EMPLOYEE } };
 
-async function call(id = PHOTO) {
-  const res = await POST(new Request(`http://localhost/api/visit-photos/${id}/consent-link`, { method: "POST" }), {
+const CONFIRMED = { recipientConfirmed: true };
+
+/** Znacznik „żądanie bez treści” (undefined uruchomiłby wartość domyślną parametru). */
+const NO_BODY = Symbol("no-body");
+
+async function call(id = PHOTO, body: unknown = CONFIRMED) {
+  const init: RequestInit = { method: "POST" };
+  if (body !== NO_BODY) init.body = typeof body === "string" ? body : JSON.stringify(body);
+  const res = await POST(new Request(`http://localhost/api/visit-photos/${id}/consent-link`, init), {
     params: Promise.resolve({ id }),
   });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -57,7 +64,7 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
   it("200: wysyłka na kartę, bez tokenu w odpowiedzi; salon i konto z sesji", async () => {
     const res = await call();
     expect(res).toEqual({ status: 200, body: { success: true, data: { channel: "email" } } });
-    expect(m.send).toHaveBeenCalledWith(SALON, PHOTO, "u-owner");
+    expect(m.send).toHaveBeenCalledWith(SALON, PHOTO, { actorUserId: "u-owner", recipientConfirmed: true });
   });
 
   it("404 przy wyłączonej fladze, przed sesją", async () => {
@@ -69,6 +76,20 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
   it("400 zły format id", async () => {
     expect((await call("nie-uuid")).status).toBe(400);
     expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["bez treści", NO_BODY],
+    ["zły JSON", "{"],
+    ["oświadczenie false", { recipientConfirmed: false }],
+    ["oświadczenie jako tekst", { recipientConfirmed: "true" }],
+    ["dodatkowe pole (adres z żądania)", { recipientConfirmed: true, email: "x@example.pl" }],
+  ])("400: %s → brak oświadczenia personelu, bez wysyłki", async (_name, body) => {
+    const res = await call(PHOTO, body);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("RECIPIENT_NOT_CONFIRMED");
+    expect(m.send).not.toHaveBeenCalled();
+    expect(m.limit).not.toHaveBeenCalled();
   });
 
   it("401 bez sesji", async () => {
@@ -101,11 +122,33 @@ describe("POST /api/visit-photos/[id]/consent-link", () => {
     ["ALREADY_DECIDED", new PhotoConsentError("ALREADY_DECIDED")],
     // SEC-A4b-1: adres zniknął z karty między sprawdzeniem a wydaniem linku.
     ["NO_EMAIL", new PhotoConsentError("NO_EMAIL")],
+    // adres na karcie zmieniono po zrobieniu zdjęcia — link nie powstaje.
+    ["CARD_EMAIL_CHANGED", new PhotoConsentError("CARD_EMAIL_CHANGED")],
   ])("409 %s", async (code, error) => {
     m.send.mockRejectedValue(error);
     const res = await call();
     expect(res.status).toBe(409);
     expect(res.body.code).toBe(code);
+  });
+
+  it("409 CARD_EMAIL_CHANGED: komunikat mówi, że link dla tego zdjęcia nie powstanie i zdjęcie zniknie po 30 dniach", async () => {
+    m.send.mockRejectedValue(new PhotoConsentError("CARD_EMAIL_CHANGED"));
+    const res = await call();
+    expect(res.body.error).toEqual(expect.stringContaining("nie powstanie"));
+    expect(res.body.error).toEqual(expect.stringContaining("30 dniach"));
+    expect(res.body.error).toEqual(expect.stringContaining("nie miała wtedy adresu"));
+  });
+
+  it("409 NO_EMAIL: komunikat nie każe ponawiać i mówi o następnym zdjęciu", async () => {
+    m.send.mockRejectedValue(new PhotoConsentError("NO_EMAIL"));
+    const res = await call();
+    expect(res.body.error).not.toEqual(expect.stringContaining("spróbuj ponownie"));
+    expect(res.body.error).toEqual(expect.stringContaining("następnym zdjęciu"));
+  });
+
+  it("400 RECIPIENT_NOT_CONFIRMED z warstwy wydania (obrona w głąb)", async () => {
+    m.send.mockRejectedValue(new PhotoConsentError("RECIPIENT_NOT_CONFIRMED"));
+    expect((await call()).status).toBe(400);
   });
 
   it("409 NO_EMAIL, 502 wysyłka nie wyszła, 500 brak adresu aplikacji", async () => {

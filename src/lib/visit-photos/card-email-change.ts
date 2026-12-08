@@ -14,12 +14,21 @@
  * 2. `notifyPreviousEmailOfPhotoCardChange` po zatwierdzeniu: wysyłka bez gwarancji, nigdy nie
  *    rzuca (zapis karty już się udał). Log: id salonu i skrót HMAC adresu, nigdy adres.
  *
+ * Wiadomość (decyzja Ryana, recenzja #792): wyłącznie informacyjna, bez treści zachęcających do
+ * usług; bezosobowa i warunkowa (trafia też do osób, którym link nigdy nie poszedł, i do klientów
+ * obu płci). Przechodzi przez wspólny limit wiadomości na odbiorcę (`allowEmailToRecipient`):
+ * wielokrotne przełączanie adresu nie zaleje skrzynki; ponad limit — bez wysyłki, wpis w logu.
+ * Nieudana wysyłka trafia, jak każda inna, do historii powiadomień ze statusem błędu
+ * (`sendEmail` → `notifications`). Od 0040 to nie jest jedyne zabezpieczenie: zmiana adresu po
+ * zdjęciu blokuje wydanie linku (`issuePhotoConsentLink`, `CARD_EMAIL_CHANGED`).
+ *
  * Działa niezależnie od flagi `VISIT_PHOTOS_ENABLED`: zdjęcie czekające na decyzję może zostać
  * po wyłączeniu flagi, a link ożyje po jej włączeniu.
  */
 import { and, eq, isNull, notExists, sql } from "drizzle-orm";
 import { normalizeConsentContact } from "@/lib/consents/contact";
 import { renderEmailLayout, sendEmail } from "@/lib/email";
+import { allowEmailToRecipient } from "@/lib/email-recipient-limit";
 import { escapeHtml } from "@/lib/escape-html";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
@@ -85,6 +94,13 @@ export async function notifyPreviousEmailOfPhotoCardChange(input: {
   const { salonId, clientId, previousEmail } = input;
   const recipientHash = photoRecipientHash(previousEmail);
   try {
+    // Licznik współdzielony (Upstash); przy jego awarii licznik w pamięci instancji (fail-soft, limit razy liczba
+    // instancji). Wyjątek przy liczeniu = bez wysyłki.
+    const allowed = await allowEmailToRecipient(previousEmail).catch(() => false);
+    if (!allowed) {
+      logger.warn("[VisitPhotos] card email change notice skipped: recipient limit", { salonId, recipientHash });
+      return false;
+    }
     const [salon] = await forSalon(salonId).raw((tx) =>
       tx.select({ name: salons.name }).from(salons).where(eq(salons.id, salonId)).limit(1)
     );
@@ -96,8 +112,8 @@ export async function notifyPreviousEmailOfPhotoCardChange(input: {
       subject: `${salonName}: zmiana adresu e-mail na Twojej karcie`,
       html: renderEmailLayout(
         "Zmiana adresu e-mail",
-        `<p>W ${escapeHtml(salonName)} zmieniono adres e-mail zapisany na Twojej karcie. Wysłany wcześniej link do decyzji o zdjęciu z wizyty przestał działać.</p>` +
-          "<p>Jeśli zmiana nie była z Tobą uzgodniona, skontaktuj się z salonem. Bez Twojej zgody zdjęcie widzi tylko personel salonu, a po 30 dniach zostanie usunięte automatycznie.</p>"
+        `<p>W ${escapeHtml(salonName)} zmieniono adres e-mail zapisany na Twojej karcie klienta. Jeśli otrzymano wcześniej link do decyzji o zdjęciu z wizyty, przestał on działać.</p>` +
+          "<p>Jeśli ta zmiana nie była z Tobą uzgodniona, skontaktuj się z salonem. Bez Twojej zgody zdjęcie nie jest publikowane, widzi je tylko personel salonu, a po 30 dniach zostaje usunięte automatycznie.</p>"
       ),
     });
     logger.info("[VisitPhotos] card email changed with photo awaiting decision", {

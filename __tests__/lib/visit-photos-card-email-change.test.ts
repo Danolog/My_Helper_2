@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   queue: [] as unknown[][],
   selects: 0,
   sendEmail: vi.fn(),
+  allow: vi.fn(),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
@@ -44,6 +45,7 @@ vi.mock("@/lib/email", async (importOriginal) => ({
   sendEmail: m.sendEmail,
 }));
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
+vi.mock("@/lib/email-recipient-limit", () => ({ allowEmailToRecipient: m.allow }));
 
 import type { DbTx } from "@/lib/server/repository";
 import {
@@ -59,6 +61,7 @@ beforeEach(() => {
   m.queue = [];
   m.selects = 0;
   m.sendEmail.mockResolvedValue({ success: true });
+  m.allow.mockResolvedValue(true);
 });
 
 describe("previousEmailToNotifyInTx", () => {
@@ -88,11 +91,30 @@ describe("notifyPreviousEmailOfPhotoCardChange", () => {
     expect(msg.html).not.toContain("/zdjecie");
     expect(msg.html).toContain("Salon &lt;Ania&gt;");
     expect(msg.subject).toContain("zmiana adresu e-mail");
+    // Treść bezosobowa i warunkowa (Ryan, #792): bez form żeńskich, bez twierdzenia, że link wysłano.
+    expect(msg.html).toContain("Jeśli otrzymano wcześniej link do decyzji o zdjęciu z wizyty, przestał on działać.");
+    expect(msg.html).toContain("zdjęcie nie jest publikowane");
+    expect(msg.html).not.toMatch(/otrzymałaś|Wysłany wcześniej link/);
+    expect(msg.html).not.toContain("nowy");
+    expect(m.allow).toHaveBeenCalledWith("ania@example.pl");
     expect(JSON.stringify(m.logger.info.mock.calls)).not.toContain("ania@example.pl");
     expect(m.logger.info).toHaveBeenCalledWith(
       "[VisitPhotos] card email changed with photo awaiting decision",
       expect.objectContaining({ salonId: SALON, notified: true, recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
     );
+  });
+
+  it("limit wiadomości na odbiorcę wyczerpany albo błąd licznika → bez wysyłki, false, log bez adresu", async () => {
+    m.allow.mockResolvedValueOnce(false);
+    await expect(notifyPreviousEmailOfPhotoCardChange(input)).resolves.toBe(false);
+    m.allow.mockRejectedValueOnce(new Error("redis down"));
+    await expect(notifyPreviousEmailOfPhotoCardChange(input)).resolves.toBe(false);
+    expect(m.sendEmail).not.toHaveBeenCalled();
+    expect(m.logger.warn).toHaveBeenCalledWith(
+      "[VisitPhotos] card email change notice skipped: recipient limit",
+      expect.objectContaining({ salonId: SALON, recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
+    );
+    expect(JSON.stringify(m.logger.warn.mock.calls)).not.toContain("ania@example.pl");
   });
 
   it("wysyłka odrzucona → false; wyjątek → false, nigdy nie rzuca, log bez adresu", async () => {
