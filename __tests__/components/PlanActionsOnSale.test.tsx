@@ -19,11 +19,12 @@
  * Test NIE sprawdza trasy zakupu ani zawartości okien poza nazwanym
  * przyciskiem potwierdzenia.
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
+import { TRIAL_FORFEIT_ON_PURCHASE_TEXT } from "@/lib/legal/checkout-consent";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLAN_FEATURES } from "@/lib/plan-features";
 import {
@@ -93,7 +94,11 @@ function renderActions(
   status: "active" | "trialing" | "canceled" | "past_due",
   purchaseBlockedUntil: string | null = null,
   aiTier: AITier = "none",
-  row: { stripeSubscriptionId?: string | null; scheduledPlanId?: string | null } = {},
+  row: {
+    stripeSubscriptionId?: string | null;
+    scheduledPlanId?: string | null;
+    trialEndsAt?: string | null;
+  } = {},
 ) {
   const onChangePlan = vi.fn().mockResolvedValue(undefined);
   render(
@@ -105,6 +110,7 @@ function renderActions(
           scheduledPlanId: row.scheduledPlanId ?? null,
           stripeSubscriptionId: row.stripeSubscriptionId ?? null,
           currentPeriodEnd: "2026-12-01T00:00:00.000Z",
+          trialEndsAt: row.trialEndsAt ?? null,
         } as never
       }
       plan={plan as never}
@@ -267,6 +273,29 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
 
       expect(onChangePlan).toHaveBeenCalledTimes(1);
       expect(onChangePlan).toHaveBeenCalledWith("pro", LEGAL_DOCUMENTS.terms.version);
+    });
+
+    it.each([
+      ["termin w przyszłości", new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()],
+      // Brak daty końca przy "trialing" = okres trwa (trialForfeitApplies).
+      ["bez daty końca okresu próbnego", null],
+    ])("okno w trwającym okresie próbnym (%s): pole zgody ma zdanie o przepadających dniach", async (_name, trialEndsAt) => {
+      const user = userEvent.setup();
+      renderActions(basic, "trialing", null, "none", { trialEndsAt });
+
+      await user.click(upgradeButton() as HTMLElement);
+      const field = await screen.findByTestId("checkout-terms-consent");
+      expect(within(field).getByTestId("checkout-trial-forfeit")).toHaveTextContent(TRIAL_FORFEIT_ON_PURCHASE_TEXT);
+    });
+
+    it("okno, termin okresu próbnego minął: pole zgody bez zdania o przepadających dniach", async () => {
+      const user = userEvent.setup();
+      renderActions(basic, "trialing", null, "none", { trialEndsAt: new Date(Date.now() - 60 * 1000).toISOString() });
+
+      await user.click(upgradeButton() as HTMLElement);
+      await screen.findByTestId("checkout-terms-consent");
+      expect(screen.queryByTestId("checkout-trial-forfeit")).toBeNull();
+      expect(screen.queryByText(TRIAL_FORFEIT_ON_PURCHASE_TEXT)).toBeNull();
     });
 
     it("okno zamknięte i otwarte ponownie: zgoda nie zostaje zaznaczona", async () => {

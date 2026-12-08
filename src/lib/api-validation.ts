@@ -1281,7 +1281,7 @@ export const depositConfirmSchema = z.object({
   sessionId: requiredString("ID sesji"),
 });
 
-// Kontrakt = body z UI: src/app/(site)/pricing/_components/PricingPlans.tsx oraz
+// Kontrakt = body z UI panelu (zakup tylko w panelu, regulamin pkt 12.2):
 // src/app/dashboard/subscription/_hooks/use-subscription-data.ts → { planSlug, acceptedTermsVersion }.
 // Salon wylacznie z sesji (getUserSalonId), wiec salonId nie jest czescia body.
 // Dozwolone wartosci planSlug to elementy PLANS_ON_SALE z @/lib/plan-catalog;
