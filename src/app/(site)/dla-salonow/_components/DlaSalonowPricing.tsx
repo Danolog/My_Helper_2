@@ -5,8 +5,8 @@ import Link from "next/link";
 import { ArrowRight, Check, Crown, Scissors } from "lucide-react";
 import { RegisterLink } from "@/components/auth/register-link";
 import {
-  PlanPriceFootnote,
-  PlanPriceHeadline,
+  PlanNetPriceFootnote,
+  PlanNetPriceHeadline,
 } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import {
@@ -136,7 +136,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                       </CardHeader>
                       <CardContent className="flex flex-1 flex-col px-8 pb-8">
                         <div className="mb-6 border-b border-border pb-6">
-                          <PlanPriceHeadline
+                          <PlanNetPriceHeadline
                             price={plan.priceMonthly}
                             className="text-4xl font-bold tracking-tight"
                           />
@@ -173,10 +173,10 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                   );
                 })}
               </div>
-              {/* Jeden przypis pod kartami: wszystkie ceny są brutto.
+              {/* Jeden przypis pod kartami: ceny z gwiazdką są netto, doliczamy VAT.
                   Przy zamkniętym zakupie to samo zdanie co na /pricing i w rejestracji. */}
               <div className="mt-6 space-y-1 text-center">
-                <PlanPriceFootnote />
+                <PlanNetPriceFootnote />
                 {!isPlanPurchaseOpen() && (
                   <p className="text-xs text-muted-foreground" data-testid="plan-purchase-closed-note">
                     {PURCHASE_CLOSED_NO_CHARGE_TEXT}

@@ -4,8 +4,8 @@
  *
  * Test renderuje DlaSalonowPricing i sprawdza: po jednej karcie na plan
  * w sprzedaży w kolejności PLANS_ON_SALE z nazwą i ceną z odpowiedzi
- * /api/subscription-plans (brutto z dopiskiem netto i VAT), jeden przypis
- * o cenach brutto, brak „PLN”, link „Zacznij za darmo” do /register (bez planu) tylko na karcie
+ * /api/subscription-plans (netto z gwiazdką, bez kwoty brutto), jeden przypis
+ * „* Ceny netto. Do ceny doliczamy 23% VAT.”, brak „PLN”, link „Zacznij za darmo” do /register (bez planu) tylko na karcie
  * planu okresu próbnego (SOLD_PLAN_SLUG) i dopisek PLAN_AFTER_TRIAL_TEXT na
  * pozostałych, podtytuł z okresem próbnym na planie Basic, zdanie PURCHASE_CLOSED_NO_CHARGE_TEXT przy zamkniętym zakupie
  * i jego brak przy otwartym, zastrzeżenie AI_DISABLED_MESSAGE na karcie planu
@@ -89,7 +89,7 @@ const PRO = {
 
 const LOAD_ERROR = "Nie udało się załadować planów cenowych. Spróbuj ponownie później.";
 const CARD_LINK = "Zacznij za darmo";
-const FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
+const FOOTNOTE = "* Ceny netto. Do ceny doliczamy 23% VAT.";
 const AI_NOTE = "plan-extras-disabled-note";
 
 function stubPlans(plans: unknown[]) {
@@ -143,26 +143,27 @@ describe("DlaSalonowPricing — dwie karty z PLANS_ON_SALE", () => {
     expect(basic.compareDocumentPosition(pro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(basic).getByText("Basic")).toBeInTheDocument();
     expect(within(pro).getByText("Pro")).toBeInTheDocument();
-    expect(within(basic).getByTestId("plan-price").textContent).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)");
-    expect(within(pro).getByTestId("plan-price").textContent).toBe("183,27 zł/miesiąc brutto (149 zł netto + 23% VAT)");
+    expect(within(basic).getByTestId("plan-price").textContent).toBe("49 zł* / miesiąc");
+    expect(within(pro).getByTestId("plan-price").textContent).toBe("149 zł* / miesiąc");
   });
 
-  it('cena z odpowiedzi API: Basic 59.00 → "72,57 zł/miesiąc brutto (59 zł netto + 23% VAT)"', async () => {
+  it('cena z odpowiedzi API: Basic 59.00 → "59 zł* / miesiąc"', async () => {
     stubPlans([{ ...BASIC, priceMonthly: "59.00" }, PRO]);
     render(<DlaSalonowPricing />);
 
     const basic = await screen.findByTestId("plan-card-basic");
-    expect(within(basic).getByTestId("plan-price").textContent).toBe("72,57 zł/miesiąc brutto (59 zł netto + 23% VAT)");
+    expect(within(basic).getByTestId("plan-price").textContent).toBe("59 zł* / miesiąc");
   });
 
-  it('jeden przypis o cenach brutto pod kartami; brak „PLN” i kwoty netto bez dopisku', async () => {
+  it('jeden przypis o cenach netto pod kartami; brak „PLN”, kwoty brutto i ceny bez gwiazdki', async () => {
     render(<DlaSalonowPricing />);
 
     await screen.findByTestId("plan-card-pro");
     expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
     expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
     expect(document.body.textContent).not.toMatch(/PLN/);
-    expect(document.body.textContent).not.toMatch(/\b49 zł(?! netto \+ 23% VAT)/);
+    expect(document.body.textContent).not.toMatch(/\b49 zł(?!\*)/);
+    expect(document.body.textContent).not.toMatch(/brutto|60,27|183,27/);
   });
 
   it("link „Zacznij za darmo” tylko na karcie Basic, do /register bez planu; innych linków do /register nie ma", async () => {

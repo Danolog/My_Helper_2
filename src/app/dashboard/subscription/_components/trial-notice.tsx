@@ -174,7 +174,7 @@ export function TrialNotice({
               )}
               Wykup subskrypcję
             </Button>
-            {/* Przypis o cenach brutto renderuje karta planu (CurrentPlanCard), w której stoi ten komunikat. */}
+            {/* Kwota przy przycisku zakupu: brutto, tyle pobierze płatność; dopisek mówi „brutto (… netto + 23% VAT)”. */}
             {soldPrice && (
               <span className={`text-xs ${tone.body}`}>
                 <PlanPriceHeadline price={soldPrice} /> po okresie próbnym

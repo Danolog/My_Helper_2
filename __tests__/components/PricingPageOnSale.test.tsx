@@ -4,8 +4,8 @@
  * Test renderuje PricingPlans (a w jednej grupie stronę PricingPage, która
  * przekazuje wyłącznik AI z serwera) i sprawdza: po jednej karcie na plan
  * w sprzedaży w kolejności PLANS_ON_SALE, cenę każdej karty z odpowiedzi
- * /api/subscription-plans (brutto z dopiskiem netto i VAT), jeden przypis
- * o cenach brutto, pełne listy funkcji z featuresFor (z wierszami AI, nie z API),
+ * /api/subscription-plans (netto z gwiazdką, bez kwoty brutto), jeden przypis
+ * „* Ceny netto. Do ceny doliczamy 23% VAT.”, pełne listy funkcji z featuresFor (z wierszami AI, nie z API),
  * zastrzeżenie AI_DISABLED_MESSAGE na karcie planu rozszerzającego Basic przy
  * zamkniętym (albo nieznanym) AI_IN_PLAN i jego brak przy otwartym, brak
  * tekstu „AI” poza wierszami list i zastrzeżeniem, przycisk rejestracji niezalogowanego tylko na karcie planu
@@ -113,7 +113,7 @@ const AFTER_TRIAL_ID = "plan-after-trial-note";
 // To samo zdanie pokazuje formularz rejestracji (StepAccountDetails).
 const CLOSED_NOTE = PURCHASE_CLOSED_NO_CHARGE_TEXT;
 const OPEN_NOTE = "Płatność kartą co miesiąc.";
-const FOOTNOTE = "Ceny brutto, zawierają 23% VAT.";
+const FOOTNOTE = "* Ceny netto. Do ceny doliczamy 23% VAT.";
 const CONTACT_TEXT = "W sprawie dalszego dostępu napisz na kontakt@nordsignal.cc.";
 const AI_NOTE = "plan-extras-disabled-note";
 const PANEL_LINK = "Kup w panelu";
@@ -166,18 +166,19 @@ describe("PricingPlans — dwie karty z PLANS_ON_SALE", () => {
     expect(basic.compareDocumentPosition(pro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(basic).getByText("Basic")).toBeInTheDocument();
     expect(within(pro).getByText("Pro")).toBeInTheDocument();
-    expect(within(basic).getByTestId("plan-price").textContent).toBe("60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)");
-    expect(within(pro).getByTestId("plan-price").textContent).toBe("183,27 zł/miesiąc brutto (149 zł netto + 23% VAT)");
+    expect(within(basic).getByTestId("plan-price").textContent).toBe("49 zł* / miesiąc");
+    expect(within(pro).getByTestId("plan-price").textContent).toBe("149 zł* / miesiąc");
   });
 
-  it('jeden przypis o cenach brutto pod kartami; na stronie brak „PLN” i kwoty netto bez dopisku', async () => {
+  it('jeden przypis o cenach netto pod kartami; na stronie brak „PLN”, kwoty brutto i ceny bez gwiazdki', async () => {
     render(<PricingPlans />);
 
     await screen.findByTestId("plan-card-pro");
     expect(screen.getAllByTestId("plan-price-footnote")).toHaveLength(1);
     expect(screen.getByTestId("plan-price-footnote").textContent).toBe(FOOTNOTE);
     expect(document.body.textContent).not.toMatch(/PLN/);
-    expect(document.body.textContent).not.toMatch(/\b49 zł(?! netto \+ 23% VAT)/);
+    expect(document.body.textContent).not.toMatch(/\b49 zł(?!\*)/);
+    expect(document.body.textContent).not.toMatch(/brutto|60,27|183,27/);
   });
 
   it("listy funkcji to pełne featuresFor(slug) z wierszami AI — nie lista z API", async () => {
@@ -394,7 +395,7 @@ describe("PricingPlans — użytkownik zalogowany, zakup otwarty (atrapa)", () =
     hoisted.purchaseOpen.current = hoisted.purchaseOpen.real;
   });
 
-  it("zdanie o płatności kartą, przypis o cenach brutto, brak zdania kontaktowego", async () => {
+  it("zdanie o płatności kartą, przypis o cenach netto, brak zdania kontaktowego", async () => {
     render(<PricingPlans />);
 
     expect((await screen.findByTestId("plan-billing-note")).textContent).toBe(OPEN_NOTE);

@@ -1,20 +1,60 @@
 import {
+  PRICE_NET_FOOTNOTE,
   PRICE_VAT_FOOTNOTE,
+  planNetStarText,
   planPriceBreakdown,
   planPriceMonthly,
 } from "@/lib/plan-price";
 import { cn } from "@/lib/utils";
 
 /**
- * Cena planu w interfejsie: jedyne miejsce, w którym składamy cenę miesięczną,
- * np. „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)”. Kwota brutto jest
- * główna, a dopisek z netto i stawką VAT stoi obok mniejszym drukiem — ten sam
- * układ co karta odnowienia subskrypcji. Dopisek jest zwykłym tekstem, więc
- * czytnik ekranu czyta go razem z kwotą.
+ * Cena planu w interfejsie: jedyne miejsce, w którym składamy cenę miesięczną.
  *
- * Każdy plik z PlanPriceHeadline renderuje też PlanPriceFootnote albo jest
- * renderowany wewnątrz takiego pliku (pilnuje marketing-truth.test.ts).
+ * Cennik i karty planów (decyzja 08.12): cena netto z gwiazdką,
+ * „49 zł* / miesiąc” (PlanNetPriceHeadline), a na dole cennika lub karty
+ * przypis „* Ceny netto. Do ceny doliczamy 23% VAT.” (PlanNetPriceFootnote).
+ *
+ * Zakup (okno z polem zgody na regulamin): kwota brutto, którą pobierze
+ * płatność, np. „60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)”
+ * (PlanPriceHeadline). Dopisek z netto i stawką VAT stoi obok mniejszym
+ * drukiem i jest zwykłym tekstem, więc czytnik ekranu czyta go razem z kwotą.
+ *
+ * Które pliki pokazują którą cenę, pilnuje marketing-truth.test.ts.
  */
+interface PlanNetPriceHeadlineProps {
+  /** Cena netto planu w złotych, np. "49.00" albo 49; nieprawidłowa rzuca wyjątek (netGrosze). */
+  price: string | number;
+  className?: string;
+  "data-testid"?: string;
+}
+
+export function PlanNetPriceHeadline({
+  price,
+  className,
+  "data-testid": testId = "plan-price",
+}: PlanNetPriceHeadlineProps) {
+  return (
+    <span className={className} data-testid={testId}>
+      {planNetStarText(price)}
+      <span className="text-xs font-normal text-muted-foreground" data-testid={`${testId}-period`}>
+        {" / miesiąc"}
+      </span>
+    </span>
+  );
+}
+
+/** Przypis „* Ceny netto. Do ceny doliczamy 23% VAT.” małym drukiem, na dole cennika lub karty planu. */
+export function PlanNetPriceFootnote({ className }: PlanPriceFootnoteProps) {
+  return (
+    <p
+      className={cn("text-xs text-muted-foreground", className)}
+      data-testid="plan-price-footnote"
+    >
+      {PRICE_NET_FOOTNOTE}
+    </p>
+  );
+}
+
 interface PlanPriceHeadlineProps {
   /** Cena netto planu w złotych, np. "49.00" albo 49; nieprawidłowa rzuca wyjątek (netGrosze). */
   price: string | number;
@@ -25,7 +65,7 @@ interface PlanPriceHeadlineProps {
 export function PlanPriceHeadline({
   price,
   className,
-  "data-testid": testId = "plan-price",
+  "data-testid": testId = "plan-price-gross",
 }: PlanPriceHeadlineProps) {
   return (
     <span className={className} data-testid={testId}>
@@ -42,12 +82,12 @@ interface PlanPriceFootnoteProps {
   className?: string;
 }
 
-/** Przypis „Ceny brutto, zawierają 23% VAT.” małym drukiem, na dole karty lub sekcji z ceną. */
+/** Przypis „Ceny brutto, zawierają 23% VAT.” małym drukiem, w oknie zakupu z kwotami brutto. */
 export function PlanPriceFootnote({ className }: PlanPriceFootnoteProps) {
   return (
     <p
       className={cn("text-xs text-muted-foreground", className)}
-      data-testid="plan-price-footnote"
+      data-testid="plan-price-gross-footnote"
     >
       {PRICE_VAT_FOOTNOTE}
     </p>
