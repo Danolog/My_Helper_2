@@ -188,7 +188,8 @@ type ConsentRow = {
 /** INSERT wiersza rejestru w SAVEPOINT; domyślnie zgoda klienta linkiem na zdjęcie. */
 function consentTx(c: Conn, row: ConsentRow) {
   const source = row.source ?? "link_zdjecia";
-  const linkDecision = source === "link_zdjecia" && PHOTO_PURPOSES.includes(row.purpose);
+  // Bez id zdjęcia nie ma z czego przepisać dowodu: wiersz idzie bez kanału (sprawdzają go CHECK-i kształtu).
+  const linkDecision = source === "link_zdjecia" && PHOTO_PURPOSES.includes(row.purpose) && row.visit_photo_id != null;
   const ev = row.evidence;
   const fromPhoto = (col: string) => `(SELECT vp.${col} FROM visit_photos vp WHERE vp.id = $9::uuid)`;
   const channel = ev ? "$11" : linkDecision ? "'email'" : "NULL";
