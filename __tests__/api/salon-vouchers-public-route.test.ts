@@ -39,6 +39,7 @@ const DEF = "44444444-4444-4444-8444-444444444444";
 const VOUCHER = "55555555-5555-4555-8555-555555555555";
 const SELLER = {
   name: "Salon Testowy",
+  legalName: "Ewa Testowa Salon Testowy",
   address: "ul. Testowa 1, 00-001 Warszawa",
   nip: "1234563218",
   email: "salon@example.invalid",
@@ -149,7 +150,7 @@ describe("POST /api/salons/[id]/vouchers", () => {
       title: "Bon 200 zł",
       amountGr: 20000,
       vatKind: "multi_purpose",
-      blik: { phone: "+48500600700", recipient: "Salon Testowy", title: expect.stringMatching(/^Bon MH-[A-Z0-9]{6}$/) },
+      blik: { phone: "+48500600700", recipient: "Ewa Testowa Salon Testowy", title: expect.stringMatching(/^Bon MH-[A-Z0-9]{6}$/) },
       emailSent: true,
     });
     expect(h.issueVoucher).toHaveBeenCalledWith(SALON, {

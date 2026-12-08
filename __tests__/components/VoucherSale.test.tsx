@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BuyVoucherLink } from "@/components/vouchers/buy-voucher-link";
 import { VoucherBlikSettings } from "@/components/vouchers/voucher-blik-settings";
 import { VoucherOrderForm } from "@/components/vouchers/voucher-order-form";
-import { endOfDayIso, VoucherOrdersPanel } from "@/components/vouchers/voucher-orders-panel";
+import { endOfDayIso, PDF_SELLER_DATA_MISSING_MESSAGE, VoucherOrdersPanel } from "@/components/vouchers/voucher-orders-panel";
 import { VOUCHER_FISCAL_SENTENCE, voucherSellerSentence } from "@/lib/vouchers/sale-texts";
 
 const h = vi.hoisted(() => ({
@@ -37,6 +37,7 @@ const V1 = "aa11bb22-0000-4000-8000-000000000001";
 const V2 = "cc33dd44-0000-4000-8000-000000000002";
 const SELLER = {
   name: "Salon Ala",
+  legalName: "Anna Testowa Salon Ala",
   address: "ul. Testowa 1, 00-001 Warszawa",
   nip: "1234563218",
   email: "salon@example.invalid",
@@ -67,7 +68,8 @@ describe("VoucherOrderForm", () => {
     offer({ available: true, seller: SELLER, definitions: [OFFER_ITEM] });
     render(<VoucherOrderForm salonId={SALON} />);
     const seller = await screen.findByTestId("voucher-seller");
-    expect(norm(seller.textContent)).toContain(voucherSellerSentence("Salon Ala"));
+    expect(norm(seller.textContent)).toContain(voucherSellerSentence("Anna Testowa Salon Ala"));
+    expect(norm(seller.textContent)).not.toContain(voucherSellerSentence("Salon Ala"));
     expect(norm(seller.textContent)).toContain("NIP: 1234563218");
     const info = screen.getByTestId("voucher-pre-contract");
     expect(norm(info.textContent)).toContain("14 dni");
@@ -238,6 +240,47 @@ describe("VoucherOrdersPanel", () => {
     expect(warning.startsWith("Wpłata oznaczona. ")).toBe(true);
     expect(warning).not.toContain("bon wysłany");
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("„Wpłata otrzymana”, brak danych sprzedawcy → przyczyna i link do Dane salonu, bez odesłania do adresu kupującej", async () => {
+    stubFetch(200, { success: true, data: [item(V1, "pending_payment")] });
+    h.mutationFetch.mockResolvedValue(
+      jsonResponse(200, { success: true, data: { status: "active", emailSent: false, emailSkipReason: "seller_data_missing" } })
+    );
+    render(<VoucherOrdersPanel />);
+    expect(screen.queryByTestId("voucher-seller-data-missing")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Wpłata otrzymana" }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    const warning = String(vi.mocked(toast.warning).mock.calls[0]![0]);
+    expect(warning).toBe(`Wpłata oznaczona. ${PDF_SELLER_DATA_MISSING_MESSAGE}`);
+    expect(warning).not.toContain("adres osoby kupującej");
+    const alert = await screen.findByTestId("voucher-seller-data-missing");
+    expect(alert).toHaveTextContent("pełnej nazwy firmy");
+    expect(within(alert).getByRole("link", { name: "Przejdź do Dane salonu" })).toHaveAttribute("href", "/dashboard/settings/salon#salon-legal-name");
+  });
+
+  it("ponowna wysyłka: brak danych sprzedawcy → przyczyna; udana wysyłka później chowa komunikat", async () => {
+    stubFetch(200, { success: true, data: [item(V2, "active", { pdfSent: false })] });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+    h.mutationFetch.mockResolvedValueOnce(jsonResponse(200, { success: true, data: { emailSent: false, emailSkipReason: "seller_data_missing" } }));
+    render(<VoucherOrdersPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Wyślij bon ponownie" }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(PDF_SELLER_DATA_MISSING_MESSAGE));
+    expect(await screen.findByTestId("voucher-seller-data-missing")).toBeInTheDocument();
+    h.mutationFetch.mockResolvedValueOnce(jsonResponse(200, { success: true, data: { emailSent: true } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Wyślij bon ponownie" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Bon wysłany ponownie"));
+    await waitFor(() => expect(screen.queryByTestId("voucher-seller-data-missing")).toBeNull());
+  });
+
+  it("e-mail nie wyszedł z innej przyczyny → dotychczasowy tekst, bez komunikatu o danych sprzedawcy", async () => {
+    stubFetch(200, { success: true, data: [item(V1, "pending_payment")] });
+    h.mutationFetch.mockResolvedValue(jsonResponse(200, { success: true, data: { status: "active", emailSent: false, emailSkipReason: "recipient_limit" } }));
+    render(<VoucherOrdersPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Wpłata otrzymana" }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(String(vi.mocked(toast.warning).mock.calls[0]![0])).toContain("Sprawdź adres osoby kupującej");
+    expect(screen.queryByTestId("voucher-seller-data-missing")).toBeNull();
   });
 
   it("ponowna wysyłka, e-mail nie wyszedł → samo ostrzeżenie, bez „Bon wysłany ponownie”", async () => {

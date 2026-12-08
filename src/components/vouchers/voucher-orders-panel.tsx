@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +66,16 @@ type Action =
 /** Wynik działania, które wysyła PDF: `emailSent: false` = zapis jest, e-mail nie wyszedł. */
 const PDF_NOT_SENT_MESSAGE = "Bonu nie udało się wysłać e-mailem. Sprawdź adres osoby kupującej i użyj „Wyślij bon ponownie”.";
 
+/**
+ * Brak danych sprzedawcy (`emailSkipReason: "seller_data_missing"`): PDF nie wychodzi, dopóki salon
+ * nie uzupełni Dane salonu. Panel mówi to wprost zamiast odsyłać do adresu kupującej, bo ponowna
+ * wysyłka bez uzupełnienia danych i tak się nie uda (dług 1 z recenzji #793).
+ */
+export const PDF_SELLER_DATA_MISSING_MESSAGE =
+  "Bonu nie wysłano, bo w Dane salonu brakuje danych sprzedawcy (np. pełnej nazwy firmy). Uzupełnij je, a potem użyj „Wyślij bon ponownie”.";
+/** Pole „Pełna nazwa firmy” w Dane salonu. */
+export const SALON_LEGAL_NAME_HREF = "/dashboard/settings/salon#salon-legal-name";
+
 function errorText(json: { details?: Record<string, string>; error?: string } | null): string {
   const detail = json?.details ? Object.values(json.details)[0] : undefined;
   return detail ?? json?.error ?? "Nie udało się zapisać zmiany bonu";
@@ -88,6 +99,7 @@ export function VoucherOrdersPanel() {
   const [loadError, setLoadError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [extendDates, setExtendDates] = useState<Record<string, string>>({});
+  const [sellerDataMissing, setSellerDataMissing] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -128,8 +140,15 @@ export function VoucherOrdersPanel() {
         return;
       }
       if (typeof success === "string") toast.success(success);
-      else if (json.data?.emailSent === true) toast.success(success.sent);
-      else toast.warning(success.notSent ? `${success.notSent}. ${PDF_NOT_SENT_MESSAGE}` : PDF_NOT_SENT_MESSAGE);
+      else if (json.data?.emailSent === true) {
+        setSellerDataMissing(false);
+        toast.success(success.sent);
+      } else {
+        const missingSellerData = json.data?.emailSkipReason === "seller_data_missing";
+        setSellerDataMissing(missingSellerData);
+        const reason = missingSellerData ? PDF_SELLER_DATA_MISSING_MESSAGE : PDF_NOT_SENT_MESSAGE;
+        toast.warning(success.notSent ? `${success.notSent}. ${reason}` : reason);
+      }
       await load();
     } catch {
       toast.error("Brak połączenia. Spróbuj ponownie.");
@@ -249,6 +268,14 @@ export function VoucherOrdersPanel() {
       <p className="rounded-lg bg-muted p-3 text-sm" data-testid="voucher-fiscal-sentence">
         {VOUCHER_FISCAL_SENTENCE}
       </p>
+      {sellerDataMissing && (
+        <p role="alert" className="rounded-lg border border-destructive p-3 text-sm" data-testid="voucher-seller-data-missing">
+          {PDF_SELLER_DATA_MISSING_MESSAGE}{" "}
+          <Link href={SALON_LEGAL_NAME_HREF} className="font-medium underline">
+            Przejdź do Dane salonu
+          </Link>
+        </p>
+      )}
       {loading && <p className="text-muted-foreground">Ładowanie…</p>}
       {loadError && <p role="alert">Nie udało się pobrać bonów.</p>}
       {!loading && !loadError && (

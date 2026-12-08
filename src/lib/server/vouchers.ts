@@ -25,6 +25,7 @@ import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { isDemoSalon } from "@/lib/demo-salon";
 import { resolveModules } from "@/lib/features";
 import { readSalonNip } from "@/lib/salon-nip";
+import { readSalonSellerLegalName } from "@/lib/salon-seller-legal-name";
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
 import { salons, services, voucherDefinitions, voucherEvents, vouchers } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
@@ -148,9 +149,15 @@ export type VoucherSaleRefusal =
   | "seller_data_missing"
   | "payment_not_configured";
 
-/** Dane salonu do formularza, e-maila i PDF (ocena prawna 3.2: nazwa, adres, NIP, e-mail). */
+/**
+ * Dane salonu do formularza, e-maila i PDF (ocena prawna 3.2: nazwa, adres, NIP, e-mail).
+ * `legalName` (pełna nazwa firmy, decyzja CRCO 07.12) identyfikuje stronę umowy: dane sprzedawcy,
+ * zdanie o stronie umowy, adresat formularza odstąpienia, odbiorca wpłaty BLIK. `name` zostaje
+ * w nagłówkach i tematach (rozpoznawalność salonu).
+ */
 export interface VoucherSeller {
   name: string;
+  legalName: string;
   address: string;
   nip: string;
   email: string;
@@ -271,6 +278,7 @@ export async function voucherSaleState(tx: DbTx, salonId: string): Promise<Vouch
     blikPhone: checks.blikPhone,
     seller: {
       name: salon.name.trim(),
+      legalName: readSalonSellerLegalName(salon.settingsJson)!,
       address: salon.address!.trim(),
       nip: readSalonNip(salon.settingsJson)!,
       email: salon.email!.trim(),
@@ -1135,7 +1143,8 @@ export interface ExpiredVoucherOrderNotice {
   vatKind: VoucherVatKind;
   orderedAt: Date;
   buyerEmail: string;
-  seller: { name: string; email: string | null; phone: string | null };
+  /** `legalName`: pełna nazwa firmy z `readSalonSellerLegalName`; null, gdy właścicielka wyczyściła pole po zamówieniu. */
+  seller: { name: string; legalName: string | null; email: string | null; phone: string | null };
 }
 
 export type ExpireVoucherOrderResult =
@@ -1180,7 +1189,7 @@ export function expireVoucherOrder(salonId: string, voucherId: string): Promise<
       .where(and(eq(vouchers.id, voucherId), eq(vouchers.salonId, salonId)));
 
     const [salon] = await tx
-      .select({ name: salons.name, email: salons.email, phone: salons.phone })
+      .select({ name: salons.name, email: salons.email, phone: salons.phone, settingsJson: salons.settingsJson })
       .from(salons)
       .where(eq(salons.id, salonId))
       .limit(1);
@@ -1194,6 +1203,7 @@ export function expireVoucherOrder(salonId: string, voucherId: string): Promise<
         buyerEmail: row.buyerEmail,
         seller: {
           name: salon?.name.trim() ?? "",
+          legalName: salon ? readSalonSellerLegalName(salon.settingsJson) : null,
           email: salon?.email?.trim() || null,
           phone: salon?.phone?.trim() || null,
         },
@@ -1202,9 +1212,10 @@ export function expireVoucherOrder(salonId: string, voucherId: string): Promise<
   });
 }
 
-/** Dane salonu na PDF bonu (ocena prawna 3.2: nazwa, adres, NIP, e-mail; telefon, jeśli jest). */
+/** Dane salonu na PDF bonu (ocena prawna 3.2: nazwa, pełna nazwa firmy, adres, NIP, e-mail; telefon, jeśli jest). */
 export interface VoucherPdfSeller {
   name: string;
+  legalName: string;
   address: string;
   nip: string;
   email: string;
@@ -1279,6 +1290,7 @@ export function readVoucherForDelivery(salonId: string, voucherId: string): Prom
         dedication: row.dedication,
         seller: {
           name: salon.name.trim(),
+          legalName: readSalonSellerLegalName(salon.settingsJson)!,
           address: salon.address!.trim(),
           nip: readSalonNip(salon.settingsJson)!,
           email: salon.email!.trim(),

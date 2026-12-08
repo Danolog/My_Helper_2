@@ -158,6 +158,7 @@ describe("renderVoucherOrderEmail", () => {
     orderedAt: new Date("2026-12-07T10:00:00Z"),
     seller: {
       name: "Salon <Ala>",
+      legalName: "Anna Testowa Salon <Ala>",
       address: "ul. Testowa 1, 00-001 Warszawa",
       nip: "1234563218",
       email: "salon@example.invalid",
@@ -173,15 +174,21 @@ describe("renderVoucherOrderEmail", () => {
       "Numer telefonu BLIK: +48500600700",
       "Tytuł przelewu: Bon MH-AB12CD",
       "NIP: 1234563218",
-      voucherSellerSentence("Salon <Ala>"),
+      voucherSellerSentence("Anna Testowa Salon <Ala>"),
+      "Odbiorca: Anna Testowa Salon <Ala>",
+      "Sprzedawca:\nAnna Testowa Salon <Ala>\n",
       "https://example.invalid/rodo",
       "Wzór formularza odstąpienia od umowy",
-      "Adresat: Salon <Ala>, ul. Testowa 1, 00-001 Warszawa, e-mail: salon@example.invalid",
+      "Adresat: Anna Testowa Salon <Ala>, ul. Testowa 1, 00-001 Warszawa, e-mail: salon@example.invalid",
       "Nie trafi na żadną listę marketingową",
     ]) {
       expect(text, s).toContain(s);
     }
     expect(text).not.toContain("Telefon:");
+    // Nazwa handlowa nie zastępuje firmy jako strony umowy ani adresata odstąpienia.
+    expect(text).not.toContain(voucherSellerSentence("Salon <Ala>"));
+    expect(text).not.toContain("Adresat: Salon <Ala>");
+    expect(text).not.toContain("Odbiorca: Salon <Ala>");
   });
 
   it("bon różnego przeznaczenia bez dopisku o VAT; jednego przeznaczenia z dopiskiem", () => {
@@ -209,7 +216,7 @@ describe("renderVoucherOrderEmail", () => {
   it("bez linku do klauzuli, gdy salon jej nie podał; formularz zawsze adresowany do salonu", () => {
     const { text } = renderVoucherOrderEmail({ ...input, seller: { ...input.seller, privacyNoticeUrl: null } });
     expect(text).not.toContain("Informacje o przetwarzaniu danych");
-    expect(voucherWithdrawalFormLines(input.seller)[2]).toContain("Salon <Ala>");
+    expect(voucherWithdrawalFormLines(input.seller)[2]).toMatch(/^Adresat: Anna Testowa Salon <Ala>, /);
   });
 });
 

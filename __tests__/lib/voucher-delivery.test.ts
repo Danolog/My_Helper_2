@@ -44,6 +44,7 @@ const BUYER = "kupujaca@example.invalid";
 const VALID_UNTIL = new Date("2027-12-07T10:00:00Z");
 const SELLER = {
   name: "Salon Ala",
+  legalName: "Anna Testowa Salon Ala",
   address: "ul. Testowa 1, 00-001 Warszawa",
   nip: "1234563218",
   email: "salon@example.invalid",
@@ -104,9 +105,19 @@ describe("voucherPdfLines (treść bonu)", () => {
     expect(formatVoucherValidUntil(VALID_UNTIL)).toBe("7 grudnia 2027");
     expect(all).toContain("Dla: Ola");
     expect(all).toContain("Wszystkiego najlepszego!");
-    expect(all).toEqual(expect.arrayContaining([SELLER.name, SELLER.address, `NIP: ${SELLER.nip}`, `E-mail: ${SELLER.email}`, `Telefon: ${SELLER.phone}`]));
+    expect(all).toEqual(expect.arrayContaining([SELLER.legalName, SELLER.address, `NIP: ${SELLER.nip}`, `E-mail: ${SELLER.email}`, `Telefon: ${SELLER.phone}`]));
     expect(all).toContain(`Zarezerwuj wizytę: ${BOOKING}`);
-    expect(all).toContain(voucherSellerSentence(SELLER.name));
+    expect(all).toContain(voucherSellerSentence(SELLER.legalName));
+  });
+
+  it("pełna nazwa firmy w bloku sprzedawcy i zdaniu o stronie umowy; nazwa salonu tylko w nagłówku", () => {
+    const { top, bottom } = voucherPdfLines(PDF_INPUT);
+    expect(texts(top)[1]).toBe(SELLER.name);
+    const b = texts(bottom);
+    expect(b[b.indexOf("Sprzedawca:") + 1]).toBe(SELLER.legalName);
+    expect(b).toContain(voucherSellerSentence(SELLER.legalName));
+    expect(b).not.toContain(SELLER.name);
+    expect(b.join(" ")).not.toContain(voucherSellerSentence(SELLER.name));
   });
 
   it("bon na usługę jednego przeznaczenia: nazwa usługi i dopisek o VAT", () => {
@@ -158,6 +169,11 @@ describe("renderVoucherPdfEmail", () => {
     expect(email.text).toContain("ważny do 7 grudnia 2027");
     expect(email.text).toContain(`Zarezerwuj wizytę: ${BOOKING}`);
     expect(email.text).toContain(`NIP: ${SELLER.nip}`);
+    // Strona umowy: pełna nazwa firmy w danych sprzedawcy i zdaniu; nazwa salonu w temacie.
+    expect(email.text).toContain(`Sprzedawca:\n${SELLER.legalName}\n`);
+    expect(email.text).toContain(voucherSellerSentence(SELLER.legalName));
+    expect(email.text).not.toContain(voucherSellerSentence(SELLER.name));
+    expect(email.html).toContain(SELLER.legalName);
     expect(email.html).toContain("Zarezerwuj wizytę");
     expect(email.text).not.toMatch(/VAT/);
   });
@@ -184,7 +200,7 @@ describe("renderVoucherPdfEmail: informacja salonu o danych osobowych", () => {
   it("z adresem informacji → link w HTML i w tekście", () => {
     const email = renderVoucherPdfEmail({ ...base, privacyNoticeUrl: "https://salon.example.invalid/rodo" });
     expect(email.html).toContain('href="https://salon.example.invalid/rodo"');
-    expect(email.text).toContain("Informacje Salon Ala o przetwarzaniu danych osobowych: https://salon.example.invalid/rodo");
+    expect(email.text).toContain("Informacje Anna Testowa Salon Ala o przetwarzaniu danych osobowych: https://salon.example.invalid/rodo");
   });
 
   it("bez adresu albo z adresem spoza http(s) → bez linku", () => {
