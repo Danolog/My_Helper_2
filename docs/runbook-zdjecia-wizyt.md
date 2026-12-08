@@ -270,7 +270,11 @@ sam kanał e-mail co pozostałe alerty) wysyła powiadomienie, gdy w logach usł
 - `public_copy_orphaned`: kopia publiczna bez wpisu galerii (usunięta albo
   osierocona);
 - `public_copy_delete_failed`: nie udało się usunąć osieroconego obiektu;
-- komunikat `[VisitPhotos] public copy not recognized`.
+- komunikat `[VisitPhotos] public copy not recognized`;
+- komunikat `[VisitPhotos] public copy needs manual cleanup`: przy usunięciu karty
+  klientki, wycofaniu zgody albo usunięciu zdjęcia adres kopii publicznej nie
+  został rozpoznany, wpis galerii zniknął, a kopia z wizerunkiem została w
+  zasobniku; trzeba ją usunąć ręcznie (termin 7 dni).
 
 Limit powiadomień 10 minut, automatyczne zamknięcie po 30 minutach. Filtr jest
 przypięty testem `__tests__/lib/monitoring-config.test.ts` do kodów w kodzie

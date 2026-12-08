@@ -40,7 +40,8 @@
 #       śladu wyłączony, kod VISIT_PHOTO_AUDIT_GUARD_OFF) albo sprzątanie kopii
 #       publicznych niedokończone lub z osieroconym obiektem (kody
 #       public_copy_sweep_incomplete, public_copy_orphaned,
-#       public_copy_delete_failed oraz komunikat „public copy not recognized”;
+#       public_copy_delete_failed oraz komunikaty „public copy not recognized”
+#       i „public copy needs manual cleanup” (RODO, polityka orphan);
 #       src/lib/server/system/visit-photos-retention.ts, src/lib/visit-photos).
 #       Część tych wpisów ma severity WARNING, więc filtr zaczyna od WARNING.
 # (5), (6), (7) i (8) dublują ogólny alert (1) celowo: osobna nazwa w powiadomieniu
@@ -121,7 +122,7 @@ SMS_DELETIONS_FILTER='resource.type="cloud_run_revision" AND resource.labels.ser
 # Zdjęcia wizyt: dopasowanie po stałym kodzie z kontekstu wpisu (pole `code`
 # trafia na wierzch wpisu JSON) albo po stałym komunikacie. Od WARNING, bo
 # sprzątanie niedokończone i osierocone kopie logują ostrzeżenie.
-VISIT_PHOTOS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized")'
+VISIT_PHOTOS_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized" OR jsonPayload.msg="[VisitPhotos] public copy needs manual cleanup")'
 
 die() { echo "error: $*" >&2; exit 2; }
 
@@ -326,7 +327,7 @@ create_all() {
     "Kolejka usunięć danych u dostawcy SMS: wiersz bez prośby starszy niż 31 dni, prośba bez potwierdzenia starsza niż 30 dni, nieudana retencja 12 miesięcy albo odczyt kolejki, albo SMS wysłany bez zapisu w historii. Postępowanie: docs/runbook-krok-d.md, sekcja 10e. Szczegóły: logi myhelper-logs (europe-central2).")"
   # (8)
   create_policy "$VISIT_PHOTOS_ALERT" "$(log_alert_json "$VISIT_PHOTOS_ALERT" "$VISIT_PHOTOS_FILTER" \
-    "Zdjęcia wizyt: retencja śladu odmawia (wyzwalacz śladu wyłączony, kod VISIT_PHOTO_AUDIT_GUARD_OFF) albo sprzątanie kopii publicznych jest niedokończone lub zostawiło osierocony obiekt (public_copy_sweep_incomplete, public_copy_orphaned, public_copy_delete_failed, public copy not recognized). Postępowanie: docs/runbook-zdjecia-wizyt.md, sekcja „Alert na zdjęcia wizyt”. Szczegóły: logi myhelper-logs (europe-central2).")"
+    "Zdjęcia wizyt: retencja śladu odmawia (wyzwalacz śladu wyłączony, kod VISIT_PHOTO_AUDIT_GUARD_OFF) albo sprzątanie kopii publicznych jest niedokończone lub zostawiło osierocony obiekt (public_copy_sweep_incomplete, public_copy_orphaned, public_copy_delete_failed, public copy not recognized, public copy needs manual cleanup). Postępowanie: docs/runbook-zdjecia-wizyt.md, sekcja „Alert na zdjęcia wizyt”. Szczegóły: logi myhelper-logs (europe-central2).")"
 }
 
 # Usunięcie polityki $1, jeśli istnieje.

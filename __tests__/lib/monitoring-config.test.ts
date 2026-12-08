@@ -47,7 +47,7 @@ const SMS_ABORT_FILTER =
 const SMS_DELETIONS_FILTER =
   'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=ERROR AND (jsonPayload.msg="SMS provider deletions overdue" OR jsonPayload.msg="SMS provider deletion requests unconfirmed" OR jsonPayload.msg="SMS provider deletions check failed" OR jsonPayload.msg="SMS notifications retention failed" OR jsonPayload.msg="SMS sent but history write failed")';
 const VISIT_PHOTOS_FILTER =
-  'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized")';
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="myhelper" AND severity>=WARNING AND (jsonPayload.code="VISIT_PHOTO_AUDIT_GUARD_OFF" OR jsonPayload.code="public_copy_sweep_incomplete" OR jsonPayload.code="public_copy_orphaned" OR jsonPayload.code="public_copy_delete_failed" OR jsonPayload.msg="[VisitPhotos] public copy not recognized" OR jsonPayload.msg="[VisitPhotos] public copy needs manual cleanup")';
 const UPTIME_FILTER = `metric.type="monitoring.googleapis.com/uptime_check/check_passed" AND resource.type="uptime_url" AND resource.label.host="${RUN_HOST}"`;
 const NAMES = {
   errors: "myhelper-run-errors-alert",
@@ -534,7 +534,11 @@ describe("monitoring: alert zdjęć wizyt (ślad retencji, sprzątanie kopii pub
       expect(src).toContain('logger.error("[VisitPhotos] public copy not recognized"');
     }
     expect(VISIT_PHOTOS_FILTER).toContain('jsonPayload.msg="[VisitPhotos] public copy not recognized"');
-    expect(VISIT_PHOTOS_FILTER.match(/jsonPayload\./g)).toHaveLength(5);
+    // Ścieżki RODO (usunięcie karty, wycofanie zgody, usunięcie zdjęcia) logują ten
+    // błąd bez pola code, więc filtr łapie go po komunikacie.
+    expect(repository).toContain('logger.error("[VisitPhotos] public copy needs manual cleanup"');
+    expect(VISIT_PHOTOS_FILTER).toContain('jsonPayload.msg="[VisitPhotos] public copy needs manual cleanup"');
+    expect(VISIT_PHOTOS_FILTER.match(/jsonPayload\./g)).toHaveLength(6);
   });
 
   it("logger zapisuje pola kontekstu (code) na wierzchu wpisu JSON, obok msg", () => {
