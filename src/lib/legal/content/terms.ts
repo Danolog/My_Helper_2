@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const TERMS_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
+export const TERMS_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
 
 ## 1. Kim jesteśmy
 
@@ -123,6 +123,7 @@ Salon korzysta z panelu, w którym prowadzi kalendarz, kartotekę, usługi i pra
 5. Salon, który wymaga zadatku, przekazuje klientom przed rezerwacją swoje zasady zadatku i odwołania wizyty, np. w opisie salonu albo usługi.
 6. Salon oznacza wizytę jako zrealizowaną zgodnie z faktami, bo od tego zależy możliwość wystawienia opinii. Salon moderuje opinie według zasad z pkt 8.3.4.
 7. Salon odpowiada za treści, które publikuje: nazwę, opisy usług, zdjęcia w galerii i odpowiedzi na opinie. Publikując zdjęcia z wizerunkiem klienta, salon musi mieć jego zgodę.
+8. Salon odpowiada za prawdziwość danych kontaktowych klientów wpisanych do kartoteki oraz za zgody klientów, w tym zgody na zdjęcia, zbierane przez jego personel. Prośba o zgodę wysłana na adres, który nie należy do klienta, narusza regulamin.
 
 ## 12. Okres próbny, plany i opłaty (salon)
 
