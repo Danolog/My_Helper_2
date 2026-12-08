@@ -45,7 +45,10 @@ import { VOUCHER_PANEL_ROLES } from "@/lib/vouchers/panel-roles";
  *
  * `mark_paid` i `resend` odpowiadają `emailSent`: wpłata i nowy kod są zapisane także wtedy, gdy
  * e-mail nie wyszedł (limit wysyłek, awaria dostawcy, brak danych sprzedawcy); panel pokazuje
- * wtedy bon jako niewysłany. Kod bonu nie wychodzi w odpowiedzi ani w logach (tylko w PDF).
+ * wtedy bon jako niewysłany. Przy `emailSent: false` odpowiedź niesie `emailSkipReason` (zamknięta lista
+ * z `deliverVoucherPdf`), żeby panel podał prawdziwą przyczynę, np. brak danych sprzedawcy zamiast
+ * adresu kupującej (dług 1 z recenzji #793, wiążący wg Ryana). Kod bonu nie wychodzi w odpowiedzi ani
+ * w logach (tylko w PDF).
  */
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -143,6 +146,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           paymentMarkedAt: result.paymentMarkedAt,
           validUntil: result.validUntil,
           emailSent: delivery.sent,
+          ...(delivery.sent ? {} : { emailSkipReason: delivery.reason }),
         },
       });
     }
@@ -211,7 +215,10 @@ export async function POST(request: Request, { params }: RouteContext) {
       if (!delivery.sent && (delivery.reason === "not_found" || delivery.reason === "invalid_state")) {
         return changeErrorResponse(delivery.reason, "resend");
       }
-      return NextResponse.json({ success: true, data: { emailSent: delivery.sent } });
+      return NextResponse.json({
+        success: true,
+        data: { emailSent: delivery.sent, ...(delivery.sent ? {} : { emailSkipReason: delivery.reason }) },
+      });
     }
 
     if (input.action === "cancel") {

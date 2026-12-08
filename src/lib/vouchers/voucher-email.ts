@@ -20,7 +20,8 @@ export interface VoucherPdfEmailInput {
   vatKind: VoucherVatKind;
   validUntil: Date;
   bookingUrl: string | null;
-  seller: { name: string; address: string; nip: string; email: string; phone: string | null };
+  /** `name` w temacie i zdaniu o wpłacie; `legalName` (pełna nazwa firmy) jako strona umowy i administrator danych. */
+  seller: { name: string; legalName: string; address: string; nip: string; email: string; phone: string | null };
   /**
    * Informacja salonu o przetwarzaniu danych (`settingsJson.privacyNoticeUrl`) przy sprzedaży
    * w salonie: tam kupujący nie widzi formularza z klauzulą, więc link idzie w e-mailu z PDF.
@@ -36,7 +37,7 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
   const intro = `${seller.name} potwierdził wpłatę. W załączniku jest bon „${input.title}” o wartości ${amount}${valueNote ? ` (${valueNote})` : ""}.`;
   const validity = `Bon jest ważny do ${formatVoucherValidUntil(input.validUntil)}. Kod bonu jest w pliku PDF.`;
   const sellerLines = [
-    seller.name,
+    seller.legalName,
     seller.address,
     `NIP: ${seller.nip}`,
     `E-mail: ${seller.email}`,
@@ -44,7 +45,7 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
   ];
 
   const privacyUrl = input.privacyNoticeUrl ? safeHttpUrl(input.privacyNoticeUrl) : null;
-  const privacyLabel = `Informacje ${seller.name} o przetwarzaniu danych osobowych`;
+  const privacyLabel = `Informacje ${seller.legalName} o przetwarzaniu danych osobowych`;
 
   const p = (s: string) => `<p style="margin:0 0 12px;">${escapeHtml(s)}</p>`;
   const body = [
@@ -52,7 +53,7 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
     p(intro),
     p(validity),
     ...(input.bookingUrl ? [renderEmailButton(input.bookingUrl, "Zarezerwuj wizytę")] : []),
-    p(voucherSellerSentence(seller.name)),
+    p(voucherSellerSentence(seller.legalName)),
     p("Sprzedawca:"),
     `<ul style="margin:0 0 16px;padding-left:18px;">${sellerLines.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`,
     ...(privacyUrl
@@ -66,7 +67,7 @@ export function renderVoucherPdfEmail(input: VoucherPdfEmailInput): { subject: s
     validity,
     ...(input.bookingUrl ? [`Zarezerwuj wizytę: ${input.bookingUrl}`] : []),
     "",
-    voucherSellerSentence(seller.name),
+    voucherSellerSentence(seller.legalName),
     "Sprzedawca:",
     ...sellerLines,
     ...(privacyUrl ? ["", `${privacyLabel}: ${privacyUrl}`] : []),

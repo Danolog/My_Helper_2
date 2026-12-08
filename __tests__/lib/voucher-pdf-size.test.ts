@@ -25,6 +25,7 @@ const input: VoucherPdfInput = {
   bookingUrl: "https://example.invalid/s/salon-testowy",
   seller: {
     name: "Salon Testowy",
+    legalName: "Anna Testowa Salon Testowy",
     address: "ul. Testowa 1, 00-001 Warszawa",
     nip: "1234563218",
     email: "salon@example.invalid",

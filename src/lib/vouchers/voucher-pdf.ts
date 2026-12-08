@@ -39,7 +39,8 @@ export interface VoucherPdfInput {
   dedication: string | null;
   /** Strona rezerwacji salonu albo null, gdy adres aplikacji nie nadaje się do linku. */
   bookingUrl: string | null;
-  seller: { name: string; address: string; nip: string; email: string; phone: string | null };
+  /** `name` w nagłówku bonu; `legalName` (pełna nazwa firmy) w danych sprzedawcy i zdaniu o stronie umowy. */
+  seller: { name: string; legalName: string; address: string; nip: string; email: string; phone: string | null };
 }
 
 /** Nazwa załącznika: bez kodu i bez danych kupującej. */
@@ -85,12 +86,12 @@ export function voucherPdfLines(input: Omit<VoucherPdfInput, "code">): { top: Vo
   const bottom: VoucherPdfLine[] = [
     ...(input.bookingUrl ? [{ text: `Zarezerwuj wizytę: ${input.bookingUrl}`, size: 11 }] : []),
     { text: "Sprzedawca:", size: 10, bold: true, gapBefore: 6 },
-    { text: seller.name, size: 10 },
+    { text: seller.legalName, size: 10 },
     { text: seller.address, size: 10 },
     { text: `NIP: ${seller.nip}`, size: 10 },
     { text: `E-mail: ${seller.email}`, size: 10 },
     ...(seller.phone ? [{ text: `Telefon: ${seller.phone}`, size: 10 }] : []),
-    { text: voucherSellerSentence(seller.name), size: 9, gapBefore: 4 },
+    { text: voucherSellerSentence(seller.legalName), size: 9, gapBefore: 4 },
     { text: "Przy rezerwacji albo w salonie podaj kod bonu lub pokaż kod QR.", size: 9 },
   ];
   return { top, bottom };

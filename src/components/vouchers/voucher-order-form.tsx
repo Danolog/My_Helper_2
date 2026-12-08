@@ -40,6 +40,8 @@ export interface VoucherOfferView {
 
 export interface VoucherSellerView {
   name: string;
+  /** Pełna nazwa firmy: strona umowy w informacji przed zamówieniem (art. 12 ust. 1 pkt 2 u.p.k.). */
+  legalName: string;
   address: string;
   nip: string;
   email: string;
@@ -196,8 +198,8 @@ export function VoucherOrderForm({ salonId }: { salonId: string }) {
     <form onSubmit={submit} className="space-y-6" noValidate data-testid="voucher-order-form">
       <section aria-labelledby="voucher-seller" className="rounded-lg border p-4 text-sm" data-testid="voucher-seller">
         <h2 id="voucher-seller" className="mb-2 font-semibold">Sprzedawca</h2>
-        <p className="mb-2">{voucherSellerSentence(seller.name)}</p>
-        <p>{seller.name}</p>
+        <p className="mb-2">{voucherSellerSentence(seller.legalName)}</p>
+        <p>{seller.legalName}</p>
         <p>{seller.address}</p>
         <p>NIP: {seller.nip}</p>
         <p>E-mail: {seller.email}</p>

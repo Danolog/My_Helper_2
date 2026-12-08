@@ -929,7 +929,14 @@ describe("recordVoucherCodeSent i readVoucherForDelivery (atrapa transakcji)", (
         buyerEmail: "kupujaca@example.invalid",
         recipientName: "Ola",
         dedication: "Wszystkiego dobrego",
-        seller: { name: "Salon Test", address: salonRow.address, nip: "1234563218", email: salonRow.email, phone: null },
+        seller: {
+          name: "Salon Test",
+          legalName: "Anna Testowa Salon Test",
+          address: salonRow.address,
+          nip: "1234563218",
+          email: salonRow.email,
+          phone: null,
+        },
       },
     });
   });

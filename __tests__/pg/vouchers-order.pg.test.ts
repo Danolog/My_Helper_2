@@ -382,7 +382,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
       validityMonths: 12,
       sale: {
         blikPhone: BLIK.blikPhone,
-        seller: { address: SALE_READY.address, nip: "1234563218", email: SALE_READY.email, privacyNoticeUrl: NOTICE },
+        seller: { legalName: LEGAL_NAME, address: SALE_READY.address, nip: "1234563218", email: SALE_READY.email, privacyNoticeUrl: NOTICE },
       },
     });
 
@@ -517,7 +517,7 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     const read = await readVoucherForDelivery(ids.salonA, id);
     expect(read).toMatchObject({
       ok: true,
-      data: { initialValueGr: 20000, vatKind: "multi_purpose", recipientName: ORDER.recipientName, seller: { nip: "1234563218", email: SALE_READY.email } },
+      data: { initialValueGr: 20000, vatKind: "multi_purpose", recipientName: ORDER.recipientName, seller: { legalName: LEGAL_NAME, nip: "1234563218", email: SALE_READY.email } },
     });
     expect(await readVoucherForDelivery(ids.salonA, pending)).toEqual({ ok: false, error: "invalid_state" });
     expect(await readVoucherForDelivery(ids.salonB, id)).toEqual({ ok: false, error: "not_found" });

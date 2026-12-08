@@ -215,7 +215,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           title: result.title,
           amountGr: result.initialValueGr,
           vatKind: result.vatKind,
-          blik: { phone: blikPhone, recipient: seller.name, title: transferTitle },
+          blik: { phone: blikPhone, recipient: seller.legalName, title: transferTitle },
           emailSent,
         },
       },

@@ -190,7 +190,17 @@ describe("POST /api/vouchers/[id]", () => {
     h.deliverVoucherPdf.mockResolvedValue({ sent: false, reason: "recipient_limit" });
     const res = await action({ action: "mark_paid" });
     expect(res.status).toBe(200);
-    expect((await res.json()).data.emailSent).toBe(false);
+    const data = (await res.json()).data;
+    expect(data.emailSent).toBe(false);
+    expect(data.emailSkipReason).toBe("recipient_limit");
+  });
+
+  it("200 mark_paid: brak danych sprzedawcy → wpłata zapisana, przyczyna w odpowiedzi dla panelu", async () => {
+    m.asOwnerOf(SALON_A);
+    h.deliverVoucherPdf.mockResolvedValue({ sent: false, reason: "seller_data_missing" });
+    const res = await action({ action: "mark_paid" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({ status: "active", emailSent: false, emailSkipReason: "seller_data_missing" });
   });
 
   it("200 resend: nowy kod i wysyłka; bez kodu w odpowiedzi i logach", async () => {
@@ -232,7 +242,7 @@ describe("POST /api/vouchers/[id]", () => {
       h.deliverVoucherPdf.mockResolvedValue({ sent: false, reason });
       const res = await action({ action: "resend" });
       expect(res.status).toBe(200);
-      expect((await res.json()).data).toEqual({ emailSent: false });
+      expect((await res.json()).data).toEqual({ emailSent: false, emailSkipReason: reason });
       expect(h.reissueVoucherCode).not.toHaveBeenCalled();
       expect(logged()).not.toContain("Voucher code reissued");
     }
@@ -347,7 +357,7 @@ describe("POST /api/vouchers/[id]", () => {
     });
     const res = await action({ action: "resend" });
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ emailSent: false });
+    expect((await res.json()).data).toEqual({ emailSent: false, emailSkipReason: "send_failed" });
     expect(h.reissueVoucherCode).toHaveBeenCalledTimes(1);
   });
 

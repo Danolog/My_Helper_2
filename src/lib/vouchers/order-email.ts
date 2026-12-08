@@ -25,18 +25,27 @@ export interface VoucherOrderEmailInput {
   transferTitle: string;
   blikPhone: string;
   orderedAt: Date;
-  seller: { name: string; address: string; nip: string; email: string; phone: string | null; privacyNoticeUrl: string | null };
+  /** `name` tylko w temacie; strona umowy, adresat odstąpienia i odbiorca wpłaty to `legalName` (pełna nazwa firmy). */
+  seller: {
+    name: string;
+    legalName: string;
+    address: string;
+    nip: string;
+    email: string;
+    phone: string | null;
+    privacyNoticeUrl: string | null;
+  };
 }
 
 /**
  * Wzór formularza odstąpienia od umowy (załącznik nr 2 do ustawy z 30 maja 2014 r. o prawach
- * konsumenta) z danymi salonu jako adresata.
+ * konsumenta) z salonem jako adresatem: pełna nazwa firmy, bo odstąpienie kieruje się do strony umowy.
  */
-export function voucherWithdrawalFormLines(seller: { name: string; address: string; email: string }): string[] {
+export function voucherWithdrawalFormLines(seller: { legalName: string; address: string; email: string }): string[] {
   return [
     "Wzór formularza odstąpienia od umowy",
     "(formularz ten należy wypełnić i odesłać tylko w przypadku chęci odstąpienia od umowy)",
-    `Adresat: ${seller.name}, ${seller.address}, e-mail: ${seller.email}`,
+    `Adresat: ${seller.legalName}, ${seller.address}, e-mail: ${seller.email}`,
     "Ja/My(*) niniejszym informuję/informujemy(*) o moim/naszym odstąpieniu od umowy sprzedaży następujących rzeczy(*) umowy dostawy następujących rzeczy(*) umowy o dzieło polegającej na wykonaniu następujących rzeczy(*)/o świadczenie następującej usługi(*)",
     "Data zawarcia umowy(*)/odbioru(*)",
     "Imię i nazwisko konsumenta(-ów)",
@@ -55,7 +64,7 @@ export function renderVoucherOrderEmail(input: VoucherOrderEmailInput): { subjec
   const valueNote = voucherValueNote(input.vatKind);
   const subject = `Zamówienie bonu w ${seller.name}: dane do wpłaty`;
   const sellerLines = [
-    seller.name,
+    seller.legalName,
     seller.address,
     `NIP: ${seller.nip}`,
     `E-mail: ${seller.email}`,
@@ -65,7 +74,7 @@ export function renderVoucherOrderEmail(input: VoucherOrderEmailInput): { subjec
   const withdrawal = voucherWithdrawalFormLines(seller);
   const transfer = [
     `Numer telefonu BLIK: ${input.blikPhone}`,
-    `Odbiorca: ${seller.name}`,
+    `Odbiorca: ${seller.legalName}`,
     `Kwota: ${amount}`,
     `Tytuł przelewu: ${input.transferTitle}`,
   ];
@@ -84,7 +93,7 @@ export function renderVoucherOrderEmail(input: VoucherOrderEmailInput): { subjec
     ),
     p("Wpłać kwotę przelewem BLIK na telefon salonu:"),
     list(transfer),
-    p(voucherSellerSentence(seller.name)),
+    p(voucherSellerSentence(seller.legalName)),
     p("Sprzedawca:"),
     list(sellerLines),
     list(info),
@@ -99,7 +108,7 @@ export function renderVoucherOrderEmail(input: VoucherOrderEmailInput): { subjec
     "Wpłać kwotę przelewem BLIK na telefon salonu:",
     ...transfer,
     "",
-    voucherSellerSentence(seller.name),
+    voucherSellerSentence(seller.legalName),
     "Sprzedawca:",
     ...sellerLines,
     "",
