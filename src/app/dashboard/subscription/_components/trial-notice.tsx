@@ -150,7 +150,7 @@ export function TrialNotice({
             )}
             Wykup subskrypcję
           </Button>
-          {/* Przypis „*ceny netto” renderuje karta planu (CurrentPlanCard), w której stoi ten komunikat. */}
+          {/* Przypis o cenach brutto renderuje karta planu (CurrentPlanCard), w której stoi ten komunikat. */}
           {soldPrice && (
             <span className={`text-xs ${tone.body}`}>
               <PlanPriceHeadline price={soldPrice} /> po okresie próbnym

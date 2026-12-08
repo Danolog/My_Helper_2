@@ -282,7 +282,7 @@ export function PricingPlans({ aiInPlanOpen = false }: PricingPlansProps) {
           })}
         </div>
 
-        {/* Jeden przypis pod kartami: gwiazdka przy każdej cenie odsyła tutaj. */}
+        {/* Jeden przypis pod kartami: wszystkie ceny są brutto. */}
         <div className="max-w-3xl mx-auto mt-6 mb-16 space-y-2 text-center">
           <PlanPriceFootnote />
           <p className="text-sm text-muted-foreground" data-testid="plan-billing-note">

@@ -173,7 +173,7 @@ export function DlaSalonowPricing({ aiInPlanOpen = false }: DlaSalonowPricingPro
                   );
                 })}
               </div>
-              {/* Jeden przypis pod kartami: gwiazdka przy każdej cenie odsyła tutaj.
+              {/* Jeden przypis pod kartami: wszystkie ceny są brutto.
                   Przy zamkniętym zakupie to samo zdanie co na /pricing i w rejestracji. */}
               <div className="mt-6 space-y-1 text-center">
                 <PlanPriceFootnote />
