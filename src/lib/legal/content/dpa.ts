@@ -4,7 +4,7 @@
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
  */
-export const DPA_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
+export const DPA_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
 
 ## § 1. Strony i zawarcie umowy
 
@@ -115,6 +115,7 @@ Zadatki są obecnie niedostępne (Regulamin, pkt 8.2). Dopóki ich nie włączym
 3. Salon nie wpisuje informacji o zdrowiu ani danych kontaktowych klientów do rozmowy z asystentem AI, do zapytań wyszukiwania ani do opisów zdjęć w galerii, w tym technik i użytych produktów.
 4. Salon nadaje pracownikom role i uprawnienia adekwatne do ich zadań i odbiera dostęp osobom, które przestały pracować w Salonie.
 5. Salon niezwłocznie przekazuje MyHelper polecenia potrzebne do realizacji żądań osób (§ 9 ust. 4).
+6. Salon odpowiada za prawdziwość danych kontaktowych klientów wpisanych do kartoteki oraz za zgody klientów, w tym zgody na zdjęcia, zbierane przez jego personel. Prośba o zgodę wysłana na adres, który nie należy do klienta, narusza Regulamin.
 
 ## § 12. Zakończenie umowy: zwrot i usunięcie danych
 

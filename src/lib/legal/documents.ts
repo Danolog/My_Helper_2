@@ -50,13 +50,13 @@ export const LEGAL_DOCUMENTS: LegalDocuments = {
     href: "/terms",
     title: "Regulamin",
     requiresVersion: true,
-    version: "2026-12-08",
+    version: "2026-12-09",
   },
   dpa: {
     href: "/dpa",
     title: "Umowa powierzenia przetwarzania danych",
     requiresVersion: true,
-    version: "2026-12-08",
+    version: "2026-12-09",
   },
   subprocessors: {
     href: "/podprocesorzy",
