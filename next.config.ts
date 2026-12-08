@@ -184,8 +184,8 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      // Link wypisania ze zgody (src/app/wypisz/[token]) — token w ścieżce,
-      // te same dwie reguły co dla „Twoja wizyta”.
+      // Stary link wypisania ze zgody (src/app/wypisz/[token], przekierowanie na
+      // /wypisz#<token>) — token w ścieżce, te same dwie reguły co dla „Twoja wizyta”.
       {
         source: "/wypisz/:token",
         headers: [
@@ -201,6 +201,18 @@ const nextConfig: NextConfig = {
           {
             key: "X-Robots-Tag",
             value: "noindex, nofollow",
+          },
+        ],
+      },
+      // Strona wypisania (src/app/wypisz) — token we fragmencie adresu, którego
+      // przeglądarka nie wysyła; no-referrer i tak, bo strona trzyma token w pamięci (jak /zdjecie).
+      // X-Robots-Tag daje wpis "/wypisz/:path*" wyżej (pasuje też do samego /wypisz).
+      {
+        source: "/wypisz",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
           },
         ],
       },

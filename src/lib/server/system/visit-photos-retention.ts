@@ -29,10 +29,12 @@
  * Każda nowa funkcja tutaj zmienia migawkę `system/` (R-Z1) i migawkę
  * importerów L7.
  */
-import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, like, lt, notExists, or, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { galleryPhotos, VISIT_PHOTO_AUDIT_RETENTION_DAYS, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
+import { deleteFile, listPublicObjects, type PublicObjectInfo, type PublicObjectListing } from "@/lib/storage";
 import { deletePrivate } from "@/lib/storage-private";
+import { VISIT_PHOTO_COPY_FOLDER } from "@/lib/visit-photos/public-copy-url";
 import { dbSystem } from "./db-system";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -165,4 +167,146 @@ export async function cleanupExpiredVisitPhotoAudit(): Promise<VisitPhotoAuditRe
   }
   logger.info("[VisitPhotos] audit retention", { deleted, complete: false });
   return { deleted, complete: false };
+}
+
+/**
+ * Trzecia retencja w tym pliku: kopie publiczne zdjęć wizyt bez wpisu galerii (autopilot A5).
+ * Kopia zostaje bez wpisu, gdy usunięcie wpisu galerii nie umiało jej usunąć (log ze stałym kodem
+ * `public_copy_orphaned`) albo gdy po zapisie kopii nie powstał wpis, a sprzątnięcie od razu się nie
+ * udało. Przebieg listuje folder `zdjecia-wizyt/` bieżącego sterownika magazynu i usuwa obiekty
+ * starsze niż `ORPHANED_COPY_MIN_AGE_MS`, których nazwy nie wskazuje ŻADEN wpis galerii salonu
+ * (porównanie po nazwie obiektu w adresie, niezależnie od hosta — adres z innego źródła też chroni
+ * obiekt). Godzina zapasu: kopia z trwającego dodawania do galerii czeka na swój wpis. Cron biegnie
+ * raz na dobę, więc kopia bez wpisu znika najpóźniej po ok. dobie, w terminie 7 dni z runbooka.
+ * Kopie w zasobniku innym niż bieżący (np. po przenosinach) zostają do ręcznej procedury
+ * (docs/runbook-zdjecia-wizyt.md). Log tylko z licznikami i stałym kodem, bez nazw i adresów.
+ */
+const ORPHANED_COPY_MIN_AGE_MS = 60 * 60_000;
+/** Obiektów na stronę listy. */
+const ORPHANED_COPY_PAGE_SIZE = 1000;
+/**
+ * Budżet jednego przebiegu: przebieg przechodzi cały folder stronami, aż do końca albo do
+ * budżetu czasu lub stron (ochrona limitu czasu crona). Po przekroczeniu loguje stały kod
+ * `public_copy_sweep_incomplete` (alert) i zwraca `complete: false`.
+ */
+const ORPHANED_COPY_TIME_BUDGET_MS = 60_000;
+const ORPHANED_COPY_MAX_PAGES = 100;
+/** Stały kod logu: usunięcie jednej kopii się nie udało, przebieg poszedł dalej. */
+const ORPHANED_COPY_DELETE_FAILED_CODE = "public_copy_delete_failed";
+const COPY_FOLDER_PREFIX = `${VISIT_PHOTO_COPY_FOLDER}/`;
+/** Nazwa kopii: `zdjecia-wizyt/<salonId>/<uuid>[-sufiks Blob].<jpg|png|webp>` (grupa 1 = salon). */
+const COPY_OBJECT_RE = new RegExp(
+  `^${VISIT_PHOTO_COPY_FOLDER}/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-[A-Za-z0-9]{1,64})?[.](jpg|png|webp)$`
+);
+
+export type OrphanedCopyCleanupResult = {
+  /** Usunięte kopie bez wpisu galerii. */
+  deleted: number;
+  /** `false`, gdy przebieg nie przeszedł całego folderu w budżecie (log `public_copy_sweep_incomplete`). */
+  complete: boolean;
+};
+
+/** Nazwa obiektu kopii z adresu wpisu galerii (od folderu kopii) albo null. */
+function copyObjectNameFromUrl(url: string | null): string | null {
+  if (!url) return null;
+  const index = url.indexOf(COPY_FOLDER_PREFIX);
+  return index === -1 ? null : url.slice(index);
+}
+
+/** Nazwy kopii wskazane przez wpisy galerii podanych salonów (oba pola adresu, z powiązaniem i bez). */
+async function referencedCopyNames(salonIds: string[]): Promise<Set<string>> {
+  const pattern = `%/${COPY_FOLDER_PREFIX}%`;
+  const rows = await dbSystem
+    .select({ before: galleryPhotos.beforePhotoUrl, after: galleryPhotos.afterPhotoUrl })
+    .from(galleryPhotos)
+    .where(
+      and(
+        inArray(galleryPhotos.salonId, salonIds),
+        or(like(galleryPhotos.afterPhotoUrl, pattern), like(galleryPhotos.beforePhotoUrl, pattern))
+      )
+    );
+  const names = new Set<string>();
+  for (const row of rows) {
+    for (const url of [row.before, row.after]) {
+      const name = copyObjectNameFromUrl(url);
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
+
+/** Wynik strony: usunięte kopie i liczba obiektów, których usunięcie się nie udało. */
+type PageSweepResult = { deleted: number; failed: number };
+
+/**
+ * Usuwa kopie z jednej strony listy, których nie wskazuje żaden wpis galerii. Błąd usunięcia jednego
+ * obiektu nie przerywa przebiegu: jest liczony, a reszta idzie dalej (ten obiekt dostanie kolejna doba).
+ */
+async function deleteUnreferencedCopies(objects: PublicObjectInfo[], cutoff: number): Promise<PageSweepResult> {
+  const candidates = objects.flatMap((object) => {
+    const match = COPY_OBJECT_RE.exec(object.name);
+    // Brak daty (NaN) nie przechodzi progu: obiekt bez znanego wieku zostaje.
+    const createdAt = object.createdAt.getTime();
+    return match && Number.isFinite(createdAt) && createdAt < cutoff ? [{ ...object, salonId: match[1]! }] : [];
+  });
+  if (candidates.length === 0) return { deleted: 0, failed: 0 };
+
+  const referenced = await referencedCopyNames([...new Set(candidates.map((c) => c.salonId))]);
+  let deleted = 0;
+  let failed = 0;
+  for (const candidate of candidates) {
+    if (referenced.has(candidate.name)) continue;
+    try {
+      await deleteFile(candidate.url);
+      deleted += 1;
+    } catch {
+      // Bez nazwy, adresu i komunikatu błędu (wskazują wizerunek); sam licznik trafia do logu zbiorczego.
+      failed += 1;
+    }
+  }
+  return { deleted, failed };
+}
+
+/**
+ * Usuwa kopie publiczne zdjęć wizyt, których nie wskazuje żaden wpis galerii (starsze niż godzina).
+ * Przechodzi cały folder stronami w jednym przebiegu, więc kopia dalej w liście nie czeka w nieskończoność.
+ * `timeBudgetMs` inny niż domyślny tylko w testach.
+ */
+export async function cleanupOrphanedVisitPhotoCopies(
+  now: Date = new Date(),
+  timeBudgetMs: number = ORPHANED_COPY_TIME_BUDGET_MS
+): Promise<OrphanedCopyCleanupResult> {
+  const cutoff = now.getTime() - ORPHANED_COPY_MIN_AGE_MS;
+  const startedAt = Date.now();
+  let cursor: string | null = null;
+  let deleted = 0;
+  let failed = 0;
+  let pages = 0;
+  let complete = false;
+
+  for (;;) {
+    const page: PublicObjectListing = await listPublicObjects(COPY_FOLDER_PREFIX, ORPHANED_COPY_PAGE_SIZE, cursor);
+    pages += 1;
+    const sweep = await deleteUnreferencedCopies(page.objects, cutoff);
+    deleted += sweep.deleted;
+    failed += sweep.failed;
+    cursor = page.nextCursor;
+    if (cursor === null) {
+      complete = true;
+      break;
+    }
+    if (pages >= ORPHANED_COPY_MAX_PAGES || Date.now() - startedAt >= timeBudgetMs) break;
+  }
+
+  if (deleted > 0) {
+    logger.warn("[VisitPhotos] orphaned public copies removed", { code: "public_copy_orphaned", deleted });
+  }
+  if (failed > 0) {
+    logger.error("[VisitPhotos] orphaned copy delete failed", { code: ORPHANED_COPY_DELETE_FAILED_CODE, failed, deleted });
+  }
+  if (!complete) {
+    logger.warn("[VisitPhotos] orphaned copy sweep incomplete", { code: "public_copy_sweep_incomplete", pages, deleted });
+  }
+  // Błąd usunięcia obiektu oznacza przebieg niepełny: reszta została posprzątana, ten obiekt czeka na następny.
+  return { deleted, complete: complete && failed === 0 };
 }

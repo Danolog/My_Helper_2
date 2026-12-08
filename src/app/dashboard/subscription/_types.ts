@@ -36,6 +36,14 @@ export type ScheduledPlanData = {
 
 export type AllPlansMap = Record<string, PlanData>;
 
+/**
+ * Zakup planu z panelu: slug i wersja regulaminu z zaznaczonego pola zgody.
+ * Wynik: kod odmowy trasy zakupu (np. `TERMS_VERSION_MISMATCH`) albo null,
+ * gdy odmowy nie było albo przyszła bez kodu. Po odmowie z powodu wersji
+ * regulaminu pole zgody czyści się (zgoda dotyczyła poprzedniej wersji).
+ */
+export type ChangePlanHandler = (slug: string, acceptedTermsVersion: string) => Promise<string | null>;
+
 export type ExpirationData = {
   daysRemaining: number | null;
   warningThreshold: number;

@@ -3,8 +3,19 @@
  *
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
+ *
+ * Dwie wersje: bez płatności (obowiązuje dziś) i z płatną subskrypcją. Stronę
+ * i akceptacje obsługuje ta, którą wybiera `PAID_TERMS_PUBLISHED`.
  */
-export const TERMS_CONTENT = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
+import { PLANS } from "@/lib/constants";
+import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { planGrossWithNetText } from "@/lib/plan-price";
+import { type LegalTextChange, withLegalChanges } from "./variant";
+
+export { PAID_TERMS_PUBLISHED };
+
+/** Regulamin bez płatnej subskrypcji. */
+export const TERMS_CONTENT_WITHOUT_PAYMENTS = `Wersja: 09.12.2026 · obowiązuje od: 09.12.2026
 
 ## 1. Kim jesteśmy
 
@@ -220,3 +231,77 @@ Data: ……………………
 
 (*) Niepotrzebne skreślić.
 `;
+
+/**
+ * Zmiany w wersji z płatną subskrypcją: daty wersji, ceny brutto, płatność
+ * i odnowienie przez Stripe, przechowywanie faktur po końcu umowy, brak
+ * płatności, zmiana planu, rezygnacja, faktura VAT i zwrot przy odstąpieniu.
+ */
+const PAID_TERMS_CHANGES: readonly LegalTextChange[] = [
+  [
+    "Wersja: 09.12.2026 · obowiązuje od: 09.12.2026",
+    "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
+  ],
+  [
+    "funkcje AI według planu salonu (pkt 12.4–12.9)",
+    "funkcje AI według planu salonu (pkt 12.4–12.8)",
+  ],
+  [
+    "Nigdy nie prosimy o hasło ani o kod BLIK.",
+    "Nigdy nie prosimy o hasło, kod BLIK ani dane karty. Dane karty wpisujesz tylko na stronie płatności Stripe (pkt 12.3).",
+  ],
+  [
+    "Umowa kończy się z dniem otrzymania wypowiedzenia, chyba że salon wskaże późniejszy termin.",
+    "Umowa kończy się z dniem otrzymania wypowiedzenia, chyba że salon wskaże późniejszy termin. Z końcem umowy kończy się też płatna subskrypcja i nie pobieramy kolejnych opłat.",
+  ],
+  [
+    "możemy rozwiązać umowę ze skutkiem natychmiastowym, z uzasadnieniem (pkt 16.4).",
+    "możemy rozwiązać umowę ze skutkiem natychmiastowym, z uzasadnieniem (pkt 16.4). Gdy umowa kończy się z naszej inicjatywy, zwracamy część opłaty za czas po jej zakończeniu.",
+  ],
+  [
+    "a z kopii zapasowych najpóźniej po upływie ich okresu przechowywania (Polityka prywatności, pkt 6).",
+    "a z kopii zapasowych najpóźniej po upływie ich okresu przechowywania (Polityka prywatności, pkt 6). Wyjątek: faktury za plan i historię płatności przechowujemy 5 lat od końca roku, w którym minął termin zapłaty podatku z danej faktury, bo tego wymagają przepisy podatkowe.",
+  ],
+  [
+    "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu.",
+    "1. Po założeniu salonu zaczyna się bezpłatny okres próbny trwający 14 dni. Po jego końcu panel salonu przechodzi w tryb tylko do odczytu, chyba że salon kupił plan. W trybie tylko do odczytu salon widzi swoje dane, ale nie dodaje nowych wizyt, a klienci nie zarezerwują wizyty online. Dane salonu zostają.",
+  ],
+  [
+    "2. W czasie pilotażu nie pobieramy opłat przez Aplikację. Dalsze bezpłatne korzystanie po okresie próbnym ustalamy z salonem e-mailem i wtedy przedłużamy dostęp.",
+    "2. **Zakup planu.** Salon kupuje plan w panelu, w okresie próbnym albo po nim, także w trybie tylko do odczytu. Przed zakupem salon podaje dane do faktury i akceptuje regulamin, w tym cenę i warunki płatności.",
+  ],
+  [
+    "3. Płatną subskrypcję wprowadzimy tylko nową wersją regulaminu (pkt 19). Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.",
+    "3. **Płatność i odnowienie.** Płatność kartą obsługuje operator płatności Stripe. Salon płaci z góry za każdy okres miesięczny, liczony od dnia zakupu. Subskrypcja odnawia się automatycznie co miesiąc, a Stripe pobiera opłatę z karty na początku każdego okresu, aż do rezygnacji (pkt 12.11). Nie obciążymy salonu żadną opłatą bez jego wyraźnej zgody na cenę i warunki płatności.",
+  ],
+  [
+    "4. **Plany.** Salon korzysta z planu Basic albo Pro. Cena planu Basic to 49 zł netto miesięcznie, a planu Pro 79 zł netto miesięcznie. Ceny dotyczą płatnej subskrypcji, którą możemy wprowadzić tylko w trybie pkt 12.3. W czasie pilotażu nie pobieramy opłat za żaden plan. Ceny planów nie obejmują powiadomień SMS.",
+    `4. **Plany i ceny.** Salon korzysta z planu Basic albo Pro. Cena planu Basic to ${planGrossWithNetText(PLANS.basic.priceMonthly)} miesięcznie, a planu Pro ${planGrossWithNetText(PLANS.pro.priceMonthly)} miesięcznie. Ceny planów nie obejmują powiadomień SMS.`,
+  ],
+  [
+    "9. **Wyłączenie AI.** W czasie pilotażu funkcje AI mogą być wyłączone dla wszystkich planów, także dla planu Pro. Wyłączenie nie zmienia pozostałych funkcji Aplikacji.",
+    "9. **Brak płatności.** Gdy płatność za kolejny okres się nie uda, salon ma 7 dni na zapłatę, np. po zmianie karty. Przez te dni działa pełny dostęp. Potem panel przechodzi w tryb tylko do odczytu, a dane salonu zostają. Pełny dostęp wraca po opłaceniu planu.",
+  ],
+  [
+    "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Zmianę planu w czasie pilotażu salon zgłasza e-mailem na kontakt@nordsignal.cc. Zmianę wykonujemy ręcznie i potwierdzamy e-mailem z warunkami nowego planu.",
+    "10. **Zmiana planu.** Okres próbny salon zaczyna na planie Basic. Przy zakupie salon wybiera plan Basic albo Pro. Zmianę planu w opłaconej subskrypcji, z Basic na Pro albo z Pro na Basic, salon zgłasza e-mailem na kontakt@nordsignal.cc. Przed zmianą wysyłamy e-mail z nową ceną i datą, od której obowiązuje. Plan zmieniamy dopiero po wyraźnej zgodzie salonu w odpowiedzi na ten e-mail. Nowy plan i nowa cena obowiązują od kolejnego okresu rozliczeniowego. Nie pobieramy dopłat i nie zwracamy części opłaty za bieżący okres.\n11. **Rezygnacja.** Salon może w każdej chwili zrezygnować z subskrypcji w panelu. Subskrypcja kończy się z końcem opłaconego okresu i nie pobieramy kolejnych opłat. Do tego dnia salon ma pełny dostęp, potem panel przechodzi w tryb tylko do odczytu. Rezygnacja z subskrypcji nie kończy umowy o konto salonu (pkt 6.4).\n12. **Faktura.** Za każdą opłatę wystawiamy fakturę VAT na dane do faktury salonu. Wysyłamy ją e-mailem na adres konta właściciela, w terminie z ustawy o VAT. Potwierdzenie płatności w Aplikacji nie jest fakturą.",
+  ],
+  [
+    "w ciągu **14 dni od jej zawarcia**, bez podania przyczyny i bez kosztów.",
+    "w ciągu **14 dni od jej zawarcia**, bez podania przyczyny i bez kosztów. Przy zakupie planu termin liczymy od dnia zakupu.",
+  ],
+  [
+    "3. **Skutek.** Umowę uważa się za niezawartą. Konto i salon są bezpłatne (pkt 9 i 12), więc nie ma płatności do zwrotu.",
+    "3. **Skutek.** Umowę uważa się za niezawartą. Zwracamy wszystkie płatności otrzymane na jej podstawie niezwłocznie, najpóźniej w ciągu 14 dni od otrzymania oświadczenia. Zwrot trafia na kartę, którą salon zapłacił, chyba że zgodzi się na inny sposób. Zwrot nic nie kosztuje. Po odstąpieniu od zakupu planu panel salonu przechodzi w tryb tylko do odczytu, a dane salonu zostają.",
+  ],
+  [
+    "MyHelper, [konto salonu / konto klienta](*)",
+    "MyHelper, [konto salonu / plan salonu Basic albo Pro / konto klienta](*)",
+  ],
+];
+
+/** Regulamin z płatną subskrypcją. */
+export const TERMS_CONTENT_WITH_PAYMENTS = withLegalChanges(TERMS_CONTENT_WITHOUT_PAYMENTS, PAID_TERMS_CHANGES);
+
+/** Regulamin pokazywany na stronie i akceptowany w Aplikacji. */
+export const TERMS_CONTENT = PAID_TERMS_PUBLISHED ? TERMS_CONTENT_WITH_PAYMENTS : TERMS_CONTENT_WITHOUT_PAYMENTS;

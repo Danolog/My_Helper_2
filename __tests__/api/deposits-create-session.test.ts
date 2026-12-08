@@ -17,6 +17,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getSalonContext } from "@/lib/salon-context";
 import { getOptionalSession } from "@/lib/session";
 import { TEST_PHONE } from "@/lib/test-phone";
+import { ONLINE_BOOKING_UNAVAILABLE_MESSAGE, SALON_READ_ONLY_CODE } from "@/lib/salon-read-only";
+import type { SalonAccess } from "@/lib/subscription-predicates";
 import {
   createMockRequest,
   parseResponse,
@@ -48,6 +50,23 @@ const mockTx = {
   update: (...a: unknown[]) => mockDbUpdate(...a),
   delete: (...a: unknown[]) => mockDbDelete(...a),
 };
+
+// Tryb tylko do odczytu (D2): prawdziwa bramka requireWritableSalon (setup.ts
+// podmienia ją na „pełny dostęp”) na atrapie stanu dostępu salonu. Domyślnie
+// opłacona subskrypcja — pozostałe scenariusze bez zmian.
+const access = vi.hoisted(() => ({
+  get: vi.fn(async (_salonId: string): Promise<unknown> => ({
+    state: "active",
+    mode: "full",
+    planSlug: "basic",
+    until: null,
+  })),
+}));
+vi.mock("@/lib/subscription", async (orig) => ({
+  ...(await orig<typeof import("@/lib/subscription")>()),
+  getSalonAccess: (salonId: string) => access.get(salonId),
+}));
+vi.mock("@/lib/salon-write-access", async () => vi.importActual("@/lib/salon-write-access"));
 
 // Dopasowanie karty z blokadą sprawdza online-booking-block.test.ts; tu tylko
 // miejsce wywołania w trasie (domyślnie: brak blokady).
@@ -824,6 +843,83 @@ describe("POST /api/deposits/create-session — blokada rezerwacji online", () =
     const res = await createSession(makeRequest());
 
     expect(res.status).toBe(500);
+    expect(mockDbInsert).not.toHaveBeenCalled();
+    expect(mockGetStripe).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/deposits/create-session — salon tylko do odczytu (D2)", () => {
+  const FUTURE = new Date("2099-01-01T00:00:00Z");
+  const full = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "full", planSlug: "basic", until: FUTURE });
+  const readOnly = (state: SalonAccess["state"]): SalonAccess => ({ state, mode: "read_only", planSlug: null, until: null });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    mockDbInsert.mockReset();
+    primeHappyPathDb();
+    primeExpectedDeposit(50);
+    mockBlockResponse.mockResolvedValue(null);
+    mockIsStripeConfigured.mockReturnValue(true);
+    mockGetStripe.mockReturnValue({
+      checkout: { sessions: { create: vi.fn().mockResolvedValue({ id: "cs_1", url: "https://checkout.stripe.com/x" }) } },
+    });
+  });
+
+  it.each([
+    ["opłacona subskrypcja", full("active")],
+    ["trwający okres próbny", full("trialing")],
+    ["zaległa płatność w okresie łaski", full("past_due")],
+  ])("%s, klientka portalu → 201, wizyta zapisana", async (_label, state) => {
+    access.get.mockResolvedValueOnce(state);
+
+    const res = await createSession(makeRequest());
+
+    expect(res.status).toBe(201);
+    expect(access.get).toHaveBeenCalledWith(SALON_UUID);
+    expect(mockDbInsert).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["okres próbny po terminie", readOnly("expired")],
+    ["zaległa płatność po okresie łaski", readOnly("past_due")],
+    ["subskrypcja anulowana po okresie", readOnly("canceled")],
+    ["brak subskrypcji", readOnly("none")],
+  ])("%s, gość → 403 z neutralnym komunikatem, przed kwotą, zapisem i Stripe", async (_label, state) => {
+    vi.mocked(getOptionalSession).mockResolvedValueOnce(null as never);
+    access.get.mockResolvedValueOnce(state);
+
+    const res = await createSession(
+      makeRequest({ ...validBody, guestName: "Anna Test", guestPhone: "000 600 700" })
+    );
+    const { status, body } = await parseResponse<{ success: boolean; code: string; error: string }>(res);
+
+    expect(status).toBe(403);
+    expect(body).toEqual({ success: false, code: SALON_READ_ONLY_CODE, error: ONLINE_BOOKING_UNAVAILABLE_MESSAGE });
+    expect(body.error).not.toMatch(/subskrypc|próbn|płatno/i);
+    expect(mockBlockResponse).not.toHaveBeenCalled();
+    expect(mockCalcDeposit).not.toHaveBeenCalled();
+    expect(mockDbInsert).not.toHaveBeenCalled();
+    expect(mockGetStripe).not.toHaveBeenCalled();
+  });
+
+  it("zalogowana klientka portalu po końcu okresu próbnego → 403, bez zapisu i Stripe", async () => {
+    access.get.mockResolvedValueOnce(readOnly("expired"));
+
+    const res = await createSession(makeRequest());
+
+    expect(res.status).toBe(403);
+    expect((await parseResponse<{ error: string }>(res)).body.error).toBe(ONLINE_BOOKING_UNAVAILABLE_MESSAGE);
+    expect(mockDbInsert).not.toHaveBeenCalled();
+    expect(mockGetStripe).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu subskrypcji → 403 (fail-closed), bez zapisu", async () => {
+    access.get.mockRejectedValueOnce(new Error("connection refused"));
+
+    const res = await createSession(makeRequest());
+
+    expect(res.status).toBe(403);
     expect(mockDbInsert).not.toHaveBeenCalled();
     expect(mockGetStripe).not.toHaveBeenCalled();
   });

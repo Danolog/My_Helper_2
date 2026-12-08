@@ -1282,10 +1282,13 @@ export const depositConfirmSchema = z.object({
 });
 
 // Kontrakt = body z UI: src/app/(site)/pricing/_components/PricingPlans.tsx oraz
-// src/app/dashboard/subscription/_hooks/use-subscription-data.ts → { planSlug }.
+// src/app/dashboard/subscription/_hooks/use-subscription-data.ts → { planSlug, acceptedTermsVersion }.
 // Salon wylacznie z sesji (getUserSalonId), wiec salonId nie jest czescia body.
 // Dozwolone wartosci planSlug to elementy PLANS_ON_SALE z @/lib/plan-catalog;
 // trasa i tak sprawdza w bazie, czy plan jest aktywny.
+// acceptedTermsVersion: wersja regulaminu z zaznaczonego pola zgody; trasa porownuje
+// ja z biezaca wersja z serwera (inna → 409 TERMS_VERSION_MISMATCH) i zapisuje
+// wersje z serwera, nie z body.
 export const CHECKOUT_PLAN_SLUGS = PLANS_ON_SALE;
 export type CheckoutPlanSlug = (typeof CHECKOUT_PLAN_SLUGS)[number];
 
@@ -1293,6 +1296,11 @@ export const subscriptionCheckoutSchema = z.object({
   planSlug: z.enum(CHECKOUT_PLAN_SLUGS, {
     message: `planSlug musi byc jednym z: ${CHECKOUT_PLAN_SLUGS.join(", ")}`,
   }),
+  acceptedTermsVersion: z
+    .string({ message: "Zaakceptuj regulamin" })
+    .trim()
+    .min(1, "Zaakceptuj regulamin")
+    .max(64, "Nieprawidlowa wersja regulaminu"),
 });
 
 export const subscriptionConfirmSchema = z.object({

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import { Sparkles, Loader2, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -140,6 +141,7 @@ export function PhotoEnhanceDialog({
                 <div className="rounded-lg border overflow-hidden bg-muted relative aspect-[3/4]">
                   <Image
                     src={photoUrl}
+                    unoptimized={shouldBypassImageOptimizer(photoUrl)}
                     alt="Oryginał"
                     fill
                     className="object-cover"

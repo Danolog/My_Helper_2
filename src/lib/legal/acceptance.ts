@@ -1,5 +1,6 @@
 /**
- * Akceptacja regulaminu i umowy powierzenia (DPA) przy zakładaniu salonu.
+ * Akceptacja regulaminu i umowy powierzenia (DPA) przy zakładaniu salonu; zapis zgody
+ * na regulamin przy zakupie planu (`CheckoutTermsAcceptance`, trasa zakupu).
  *
  * Reguła serwera (trasa zakładająca salon):
  * - dopóki dokumenty nie są opublikowane (`LEGAL_DOCS_PUBLISHED = false`), akceptacja
@@ -11,7 +12,8 @@
  *   wtedy zablokowana (wyjątek → 500), a nie przepuszczana bez dowodu akceptacji.
  *
  * Moduł nie otwiera transakcji i nie importuje `@/lib/db`; zapis biegnie w transakcji
- * wołającego, razem z założeniem salonu.
+ * wołającego (przy zakładaniu salonu razem z założeniem salonu, przy zakupie planu we
+ * własnej krótkiej transakcji trasy zakupu).
  */
 import {
   LEGAL_ACCEPTANCE_REQUIRED_CODE,
@@ -28,8 +30,9 @@ export type LegalAcceptanceSource = (typeof LEGAL_ACCEPTANCE_SOURCES)[number];
  * Źródła, które może podać formularz. `email_pilot` (akceptacja e-mailem) nie
  * przychodzi z trasy — taki wpis dodaje się poza ścieżką żądania. `settings` zapisuje
  * tylko trasa informacji salonu (/api/salon/hosted-notice), nie formularz zakładania salonu.
+ * `checkout` zapisuje tylko trasa zakupu planu (sam regulamin, `CheckoutTermsAcceptance`).
  */
-export type FormLegalAcceptanceSource = Exclude<LegalAcceptanceSource, "email_pilot" | "settings">;
+export type FormLegalAcceptanceSource = Exclude<LegalAcceptanceSource, "email_pilot" | "settings" | "checkout">;
 
 /** Bieżące wersje dokumentów, które konto musi zaakceptować. */
 export type RequiredLegalVersions = { readonly terms: string; readonly dpa: string };
@@ -46,6 +49,19 @@ export type AcceptedLegalDocuments = {
   readonly versions: RequiredLegalVersions;
   readonly source: FormLegalAcceptanceSource;
 };
+
+/**
+ * Zgoda na regulamin (cena, odnowienie, skutki braku płatności) przy zakupie planu.
+ * Tylko regulamin: umowę powierzenia salon zaakceptował przy zakładaniu salonu,
+ * a przy zakupie nie widzi jej treści, więc nie zapisujemy dla niej nowego wpisu.
+ */
+export type CheckoutTermsAcceptance = {
+  readonly source: "checkout";
+  readonly termsVersion: string;
+};
+
+/** Każda akceptacja, którą zapisuje `recordLegalAcceptances`. */
+export type RecordableLegalAcceptance = AcceptedLegalDocuments | CheckoutTermsAcceptance;
 
 // Stała żyje w rejestrze dokumentów (bez importów), bo czyta ją też formularz w przeglądarce.
 export { LEGAL_ACCEPTANCE_REQUIRED_CODE };
@@ -126,20 +142,32 @@ export function checkLegalAcceptance(
 }
 
 /**
- * Dopisuje dwa wpisy (regulamin i DPA) do `legal_acceptances`.
+ * Dopisuje wpisy akceptacji do `legal_acceptances` w transakcji wołającego.
+ * `salonId` z salonu ustalonego na serwerze (wiersz salonu albo salon sesji), `userId`
+ * z sesji — nigdy z treści żądania. Czas akceptacji nadaje baza (`now()` = czas transakcji).
  *
- * - Wołać w TEJ SAMEJ transakcji co założenie salonu: błąd zapisu cofa salon,
- *   a cofnięcie salonu cofa wpisy.
- * - `salonId` z wiersza salonu w transakcji, `userId` z sesji — nigdy z treści żądania.
- * - Czas akceptacji nadaje baza (`now()` = czas transakcji, ten sam dla obu wpisów).
+ * - Zakładanie salonu: dwa wpisy (regulamin i DPA) ze źródłem formularza, w tej samej
+ *   transakcji co założenie salonu — błąd zapisu cofa całość, a cofnięcie całości cofa
+ *   wpisy; oba wpisy mają ten sam czas. Zwraca pustą listę (id nie są potrzebne).
+ * - Zakup planu (`source: "checkout"`): jeden wpis regulaminu we własnej krótkiej
+ *   transakcji trasy zakupu, zatwierdzonej przed wywołaniem Stripe — wpis zostaje także
+ *   wtedy, gdy Stripe potem zawiedzie. Zwraca id wpisu (do logu obok id sesji Stripe).
  */
 export async function recordLegalAcceptances(
   tx: DbTx,
-  input: { salonId: string; userId: string; acceptance: AcceptedLegalDocuments },
-): Promise<void> {
+  input: { salonId: string; userId: string; acceptance: RecordableLegalAcceptance },
+): Promise<string[]> {
   const { salonId, userId, acceptance } = input;
+  if (acceptance.source === "checkout") {
+    const rows = await tx
+      .insert(legalAcceptances)
+      .values([{ salonId, userId, document: "terms", version: acceptance.termsVersion, source: "checkout" }])
+      .returning({ id: legalAcceptances.id });
+    return rows.map((row) => row.id);
+  }
   await tx.insert(legalAcceptances).values([
     { salonId, userId, document: "terms", version: acceptance.versions.terms, source: acceptance.source },
     { salonId, userId, document: "dpa", version: acceptance.versions.dpa, source: acceptance.source },
   ]);
+  return [];
 }

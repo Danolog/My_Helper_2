@@ -81,26 +81,34 @@ export function planPriceText(
 }
 
 /**
- * Przypis pod kartą planu. Karta pokazuje samą cenę netto z gwiazdką, bez
- * stawki VAT i bez kwoty brutto; gwiazdka odsyła do tego przypisu. Każde
- * miejsce z planPriceHeadline() musi pokazać też ten przypis (pilnuje
- * marketing-truth.test.ts), żeby cena nigdy nie stała bez dopisku „netto”.
+ * Przypis pod kartą planu lub oknem z cenami: wszystkie kwoty planów są
+ * brutto. Każde miejsce z planPriceHeadline() pokazuje też ten przypis
+ * (pilnuje marketing-truth.test.ts).
  */
-export const PRICE_NET_FOOTNOTE = "*ceny netto";
+export const PRICE_VAT_FOOTNOTE = `Ceny brutto, zawierają ${DEFAULT_VAT_RATE}% VAT.`;
 
 /**
- * Cena miesięczna bez gwiazdki, np. "49 zł/miesiąc". Woła ją tylko komponent
- * PlanPriceHeadline (src/components/subscription/plan-price-headline.tsx),
- * który sam dokłada gwiazdkę i „netto” dla czytnika ekranu. Gdzie indziej
- * byłaby ceną bez dopisku netto (pilnuje marketing-truth.test.ts).
+ * Cena miesięczna brutto bez dopisku, np. "60,27 zł/miesiąc" dla "49.00".
+ * Woła ją tylko komponent PlanPriceHeadline
+ * (src/components/subscription/plan-price-headline.tsx), który dokłada
+ * „brutto (49 zł netto + 23% VAT)”. Gdzie indziej byłaby ceną bez rozbicia
+ * na netto i VAT (pilnuje marketing-truth.test.ts).
  */
 export function planPriceMonthly(price: string | number): string {
-  return `${formatZl(netGrosze(price))}/miesiąc`;
+  return `${formatZl(grossGrosze(price))}/miesiąc`;
 }
 
-/** Cena na karcie planu, np. "49 zł/miesiąc*"; gwiazdka odsyła do PRICE_NET_FOOTNOTE. */
+/** Dopisek przy cenie miesięcznej, np. "brutto (49 zł netto + 23% VAT)". */
+export function planPriceBreakdown(price: string | number): string {
+  return `brutto (${planPriceText(price)})`;
+}
+
+/**
+ * Pełny tekst ceny planu, np. "60,27 zł/miesiąc brutto (49 zł netto + 23% VAT)".
+ * Taki sam tekst widać w PlanPriceHeadline.
+ */
 export function planPriceHeadline(price: string | number): string {
-  return `${planPriceMonthly(price)}*`;
+  return `${planPriceMonthly(price)} ${planPriceBreakdown(price)}`;
 }
 
 /**
@@ -120,7 +128,7 @@ export function planPriceDifference(
   return (diff / 100).toFixed(2);
 }
 
-/** Cena netto w tekście ciągłym (opis strony, manifest), np. "49 zł netto". */
+/** Cena netto w tekście ciągłym, np. "49 zł netto". */
 export function planNetText(price: string | number): string {
   return `${formatZl(netGrosze(price))} netto`;
 }
@@ -131,6 +139,15 @@ export function planGrossText(
   rate: number = DEFAULT_VAT_RATE
 ): string {
   return `${formatZl(grossGrosze(price, rate))} brutto`;
+}
+
+/**
+ * Cena brutto z rozbiciem w tekście ciągłym (opis strony, manifest),
+ * np. "60,27 zł brutto (49 zł netto + 23% VAT)" — ten sam format co karta
+ * odnowienia subskrypcji.
+ */
+export function planGrossWithNetText(price: string | number): string {
+  return `${planGrossText(price)} (${planPriceText(price)})`;
 }
 
 /**

@@ -306,13 +306,31 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
   beforeAll(async () => {
     const db = h!.db;
     await db.insert(user).values({ id: USER_ID, name: "IT T3", email: `${USER_ID}@example.invalid` });
-    const [salon] = await db.insert(salons).values({ name: `IT T3 ${RUN}`, ownerId: USER_ID }).returning();
+    // Komplet danych do faktury (src/lib/billing-data.ts): bez nich checkout odmawia 409 BILLING_DATA_MISSING.
+    // Wartości fikcyjne; NIP z poprawną sumą kontrolną.
+    const [salon] = await db
+      .insert(salons)
+      .values({
+        name: `IT T3 ${RUN}`,
+        ownerId: USER_ID,
+        address: "ul. Testowa 1, 00-001 Warszawa",
+        settingsJson: { nip: "1234563218", sellerLegalName: "Anna Testowa Studio Test" },
+      })
+      .returning();
     const [plan] = await db
       .insert(subscriptionPlans)
       .values({ name: "IT T3", slug: testPlanSlug, priceMonthly: "149.00" })
       .returning();
     salonId = salon!.id;
     planId = plan!.id;
+    // Akceptacja umowy powierzenia w bieżącej wersji: bez niej checkout odmawia 409 DPA_ACCEPTANCE_REQUIRED.
+    await db.insert(legalAcceptances).values({
+      salonId,
+      userId: USER_ID,
+      document: "dpa",
+      version: requiredLegalVersions()!.dpa,
+      source: "create_salon",
+    });
     getStripeMock.mockReturnValue(fakeStripe);
     sessionUser.current = { id: USER_ID, name: "IT T3", email: `${USER_ID}@example.invalid` };
     sessionSalonId.current = salonId;
@@ -322,6 +340,8 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
     if (!h) return;
     const db = h.db;
     // Kaskada z salonu usuwa subskrypcje i płatności; plan (restrict) potem.
+    // Akceptacje nie mają FK do salonu (dowód przeżywa salon), więc osobno.
+    if (salonId) await db.delete(legalAcceptances).where(eq(legalAcceptances.salonId, salonId));
     if (salonId) await db.delete(salons).where(eq(salons.id, salonId));
     if (planId) await db.delete(subscriptionPlans).where(eq(subscriptionPlans.id, planId));
     await db.delete(user).where(eq(user.id, USER_ID));
@@ -936,18 +956,15 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect(seen).toEqual({ role: appRole, salon: salonId, lock_timeout: "5s", held: 1 });
     });
 
-    it("POST 200 przy active: obniżenie zaplanowane na koniec okresu (zapis pod RLS salonu)", async () => {
+    it("POST 409 PLAN_CHANGE_UNSUPPORTED przy active (odczyt pod RLS salonu): zmianę planu robi obsługa, zero zapisów", async () => {
       await activeOnHigherPlan(false);
+      const before = await rows();
 
       const { status, body } = await post();
 
-      expect(status).toBe(200);
-      expect(body).toEqual(
-        expect.objectContaining({ success: true, currentPlan: `${testPlanSlug}-hi`, targetPlan: testPlanSlug })
-      );
-      expect((await rows()).map((r) => [r.status, r.scheduledPlanId, r.scheduledChangeAt])).toEqual([
-        ["active", planId, periodEnd],
-      ]);
+      expect(status).toBe(409);
+      expect(body).toEqual(expect.objectContaining({ success: false, code: "PLAN_CHANGE_UNSUPPORTED" }));
+      expect(await rows()).toEqual(before);
       expect(logger.error).not.toHaveBeenCalled();
     });
 
@@ -975,7 +992,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect(logger.error).not.toHaveBeenCalled();
     });
 
-    it.each(routes)("%s ‖ blokada salonu: trasa czeka w pg_locks (granted = false), po zwolnieniu 200", async (method, call) => {
+    it.each(routes)("%s ‖ blokada salonu: trasa czeka w pg_locks (granted = false), po zwolnieniu odpowiedź (POST 409, DELETE 200)", async (method, call) => {
       await activeOnHigherPlan(method === "DELETE");
       const barrier = holdSalonLock();
       await barrier.held;
@@ -985,9 +1002,9 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       barrier.release();
       await barrier.done;
 
-      expect((await pending).status).toBe(200);
+      expect((await pending).status).toBe(method === "POST" ? 409 : 200);
       const [row] = await rows();
-      expect(row?.scheduledPlanId).toBe(method === "POST" ? planId : null);
+      expect(row?.scheduledPlanId).toBeNull();
     });
 
     it.each(routes)(
@@ -1026,7 +1043,7 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
         new Request("http://localhost/api/subscriptions/checkout", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ planSlug: testPlanSlug }),
+          body: JSON.stringify({ planSlug: testPlanSlug, acceptedTermsVersion: requiredLegalVersions()!.terms }),
         })
       );
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -1134,6 +1151,18 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       expect(params.line_items[0]?.price_data?.unit_amount).toBeGreaterThan(0);
       expect(await rows()).toEqual([]);
       expect(logger.error).not.toHaveBeenCalled();
+      // Zgoda zapisana pod rolą aplikacji (RLS salonu) przed sesją Checkout: wersja z serwera, konto z sesji.
+      const accepted = await h!.db
+        .select()
+        .from(legalAcceptances)
+        .where(sql`${legalAcceptances.salonId} = ${salonId} and ${legalAcceptances.source} = 'checkout'`);
+      expect(accepted.map((r) => [r.document, r.version, r.userId])).toEqual([
+        ["terms", requiredLegalVersions()!.terms, USER_ID],
+      ]);
+      expect(logger.info).toHaveBeenCalledWith(
+        "Stripe Checkout session created",
+        expect.objectContaining({ termsAcceptanceId: accepted[0]!.id }),
+      );
     });
 
     it("checkout salonu A z aktywnym wierszem tego planu → 409, bez sesji Checkout (wiersze A widoczne pod RLS)", async () => {

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -307,6 +308,7 @@ export default function EmployeeProfilePage() {
                         {photo.afterPhotoUrl ? (
                           <Image
                             src={photo.afterPhotoUrl}
+                            unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)}
                             alt={photo.description || "Portfolio photo"}
                             fill
                             className="object-cover"
@@ -315,6 +317,7 @@ export default function EmployeeProfilePage() {
                         ) : photo.beforePhotoUrl ? (
                           <Image
                             src={photo.beforePhotoUrl}
+                            unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)}
                             alt={photo.description || "Portfolio photo"}
                             fill
                             className="object-cover"

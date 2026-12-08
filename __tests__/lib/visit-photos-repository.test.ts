@@ -114,8 +114,11 @@ import { visitPhotoAuditEvents } from "@/lib/schema";
 import {
   createVisitPhoto,
   deletePhotosInTx,
+  deleteGalleryEntryOfVisitPhoto,
   deleteVisitPhoto,
   deleteVisitPhotosOfClient,
+  PUBLIC_COPY_AUDIT_FAILED_CODE,
+  PUBLIC_COPY_ORPHANED_CODE,
   stripImageMetadata,
   VISIT_PHOTO_MAX_CONCURRENT,
   VISIT_PHOTO_MAX_DECODED_BYTES,
@@ -695,5 +698,85 @@ describe("createVisitPhoto — sprzątanie po błędzie zapisu (U1, rec. #775)",
       reason: "staff_declarations_confirmed",
       statementVersion: PHOTO_UPLOAD_STATEMENTS_VERSION,
     });
+  });
+});
+
+describe("deleteGalleryEntryOfVisitPhoto — usunięcie wpisu galerii ze zdjęcia wizyty (A5, Leo/Z3)", () => {
+  const GCS = "https://storage.googleapis.com/mh-media";
+  const COPY = `${GCS}/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`;
+  const ENTRY = "77777777-7777-4777-8777-777777777777";
+  beforeEach(() => {
+    vi.stubEnv("STORAGE_DRIVER", "gcs");
+    vi.stubEnv("GCS_BUCKET", "mh-media");
+  });
+
+  it("wpis usunięty i zatwierdzony PRZED usunięciem kopii; potem ślad public_copy_deleted; zdjęcie wizyty zostaje", async () => {
+    m.queues.select.push([{ id: ENTRY, photoId: PHOTO, url: COPY }]);
+    m.queues.delete.push([]);
+    await expect(deleteGalleryEntryOfVisitPhoto(SALON, ENTRY, "owner-1")).resolves.toBe(true);
+    expect(m.ops).toEqual(["select", "delete", "deleteFile", "audit"]);
+    expect(m.deleteFile).toHaveBeenCalledWith(COPY);
+    expect(m.deletePrivate).not.toHaveBeenCalled();
+    expect(m.audits).toEqual([
+      expect.objectContaining({
+        event: "visit_photo.public_copy_deleted",
+        photoId: PHOTO,
+        actorUserId: "owner-1",
+        reason: "gallery_entry_deleted",
+      }),
+    ]);
+  });
+
+  it("błąd zasobnika → wpis i tak usunięty; log ze stałym kodem public_copy_orphaned bez adresu; ślad orphaned", async () => {
+    m.queues.select.push([{ id: ENTRY, photoId: PHOTO, url: COPY }]);
+    m.deleteFile.mockRejectedValueOnce(Object.assign(new Error(`gcs down ${COPY}`), { code: "ECONNRESET" }));
+    await expect(deleteGalleryEntryOfVisitPhoto(SALON, ENTRY, "owner-1")).resolves.toBe(true);
+    expect(m.ops).toEqual(["select", "delete", "deleteFile", "audit"]);
+    expect(m.logger.error).toHaveBeenCalledWith(
+      "[VisitPhotos] public copy orphaned",
+      expect.objectContaining({ code: PUBLIC_COPY_ORPHANED_CODE, salonId: SALON, photoId: PHOTO })
+    );
+    expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain("zdjecia-wizyt");
+    expect(m.audits).toEqual([expect.objectContaining({ event: "visit_photo.public_copy_orphaned", photoId: PHOTO })]);
+  });
+
+  it.each([
+    [`https://evil.example/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "obcy host"],
+    [`/uploads/zdjecia-wizyt/${SALON}/55555555-5555-4555-8555-555555555555.jpg`, "dysk lokalny przy sterowniku gcs"],
+    [`${GCS}/zdjecia-wizyt/66666666-6666-4666-8666-666666666666/55555555-5555-4555-8555-555555555555.jpg`, "folder innego salonu"],
+  ])("nierozpoznany adres kopii (%s: %s) → bez deleteFile, wpis usunięty, log i ślad orphaned", async (url) => {
+    m.queues.select.push([{ id: ENTRY, photoId: PHOTO, url }]);
+    await expect(deleteGalleryEntryOfVisitPhoto(SALON, ENTRY, null)).resolves.toBe(true);
+    expect(m.deleteFile).not.toHaveBeenCalled();
+    expect(m.ops).toEqual(["select", "delete", "audit"]);
+    expect(m.logger.error).toHaveBeenCalledWith("[VisitPhotos] public copy orphaned", {
+      code: "public_copy_orphaned",
+      salonId: SALON,
+      photoId: PHOTO,
+    });
+    expect(m.audits).toEqual([expect.objectContaining({ event: "visit_photo.public_copy_orphaned" })]);
+  });
+
+  it("brak wpisu w salonie → false, nic nie znika", async () => {
+    m.queues.select.push([]);
+    await expect(deleteGalleryEntryOfVisitPhoto(SALON, ENTRY, "owner-1")).resolves.toBe(false);
+    expect(m.ops).toEqual(["select"]);
+  });
+
+  it("błąd zapisu śladu po zatwierdzeniu usunięcia → operacja się udała, log ze stałym kodem", async () => {
+    m.queues.select.push([{ id: ENTRY, photoId: PHOTO, url: COPY }]);
+    m.auditError = new Error("audit down");
+    await expect(deleteGalleryEntryOfVisitPhoto(SALON, ENTRY, "owner-1")).resolves.toBe(true);
+    expect(m.logger.error).toHaveBeenCalledWith(
+      "[VisitPhotos] public copy audit failed",
+      expect.objectContaining({ code: PUBLIC_COPY_AUDIT_FAILED_CODE, salonId: SALON, photoId: PHOTO })
+    );
+  });
+
+  it("błąd usunięcia wpisu → kopia nietknięta (plik znika dopiero po usunięciu wpisu)", async () => {
+    m.queues.select.push([{ id: ENTRY, photoId: PHOTO, url: COPY }]);
+    m.queues.delete.push(new Error("commit failed"));
+    await expect(deleteGalleryEntryOfVisitPhoto(SALON, ENTRY, "owner-1")).rejects.toBeTruthy();
+    expect(m.deleteFile).not.toHaveBeenCalled();
   });
 });

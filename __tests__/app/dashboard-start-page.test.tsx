@@ -68,6 +68,22 @@ async function renderStart(role: Role) {
 
 const fetchMock = vi.fn();
 
+/*
+ * Fokus na tytule ekranu, znacznik „Gotowe” w adresie i zdarzenie
+ * `wizard_completed` ustawiają efekty po renderze. `findBy…` może oddać nowy
+ * ekran, zanim React je wykona (pod obciążeniem CI), więc ich skutki czekamy
+ * przez `waitFor`, a nie odczytujemy od razu.
+ */
+async function expectFocusedHeading(name: string) {
+  await waitFor(() => expect(screen.getByRole("heading", { name })).toHaveFocus());
+}
+
+async function expectSearch(search: string) {
+  await waitFor(() => expect(window.location.search).toBe(search));
+}
+
+const trackedEvents = () => mocks.track.mock.calls.map(([event]) => event);
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
@@ -112,6 +128,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  // clearAllMocks zostawia niezużyte mockResolvedValueOnce — test przerwany w połowie
+  // przebiegu oddałby swoje odpowiedzi zapisu następnemu testowi.
+  vi.mocked(mutationFetch).mockReset();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -204,7 +223,7 @@ describe("ekran startowy z danych API", () => {
     stubSalon({ employees: [PROVIDER], schedule: WEEKDAY, services: [[{ id: "s1", name: "Manicure" }]] });
     await renderStart("owner");
     expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toBeInTheDocument();
-    expect(window.location.search).toBe("?krok=gotowe");
+    await expectSearch("?krok=gotowe");
   });
 
   it("usługi bez grafiku → „Godziny”", async () => {
@@ -257,13 +276,13 @@ describe("przebieg ekranów", () => {
     await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
 
     await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.next }));
-    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
+    await expectFocusedHeading(SERVICES_SCREEN_COPY.title);
     expect(JSON.parse(String(vi.mocked(mutationFetch).mock.calls[0]?.[1]?.body))).toMatchObject({ salonId: "salon-1" });
     expect(screen.getByText("Krok 3 z 3 · Usługi")).toBeInTheDocument();
     expect(screen.queryByTestId("wizard-services-hours-missing")).toBeNull();
 
     await addOneService(user);
-    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toHaveFocus();
+    await expectFocusedHeading(READY_SCREEN_COPY.title);
     expect(JSON.parse(String(vi.mocked(mutationFetch).mock.calls[2]?.[1]?.body))).toEqual({
       salonId: "salon-1",
       name: "Manicure hybrydowy",
@@ -274,14 +293,14 @@ describe("przebieg ekranów", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
     expect(await screen.findByLabelText(READY_SCREEN_COPY.linkLabel)).toHaveValue("https://app.example.com/s/studio-anny");
     expect(screen.queryByTestId("wizard-ready-hours-skipped")).toBeNull();
-    expect(window.location.search).toBe("?krok=gotowe");
+    await expectSearch("?krok=gotowe");
 
     await user.click(screen.getByRole("button", { name: "Wstecz" }));
-    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
-    expect(window.location.search).toBe("");
+    await expectFocusedHeading(SERVICES_SCREEN_COPY.title);
+    await expectSearch("");
 
     await user.click(screen.getByRole("button", { name: "Wstecz" }));
-    expect(await screen.findByRole("heading", { name: HOURS_SCREEN_COPY.title })).toHaveFocus();
+    await expectFocusedHeading(HOURS_SCREEN_COPY.title);
     expect(screen.getByText("Krok 2 z 3 · Godziny")).toBeInTheDocument();
   });
 
@@ -322,13 +341,13 @@ describe("przebieg ekranów", () => {
     await screen.findByRole("list", { name: HOURS_SCREEN_COPY.weekLabel });
     await user.click(screen.getByRole("button", { name: HOURS_SCREEN_COPY.next }));
 
-    expect(await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title })).toHaveFocus();
+    await expectFocusedHeading(SERVICES_SCREEN_COPY.title);
     await screen.findByTestId("wizard-services-list");
     expect(screen.queryByTestId("wizard-services-hours-missing")).toBeNull();
     const next = screen.getByRole("button", { name: SERVICES_SCREEN_COPY.next });
     await user.click(next);
 
-    expect(await screen.findByRole("heading", { name: READY_SCREEN_COPY.title })).toHaveFocus();
+    await expectFocusedHeading(READY_SCREEN_COPY.title);
     expect(screen.queryByTestId("wizard-ready-hours-skipped")).toBeNull();
     expect(mutationFetch).toHaveBeenCalledTimes(2);
     expect(vi.mocked(mutationFetch).mock.calls.map(([url]) => url)).not.toContain("/api/services");
@@ -354,15 +373,16 @@ describe("przebieg ekranów", () => {
     await user.click(screen.getByRole("button", { name: "Wstecz" }));
     await screen.findByRole("heading", { name: SERVICES_SCREEN_COPY.title });
 
-    const events = mocks.track.mock.calls.map(([event]) => event);
-    expect(events).toEqual([
-      { name: "wizard_started", props: { entry: "po_zalozeniu" } },
-      { name: "wizard_step_completed", step: "godziny" },
-      { name: "wizard_step_completed", step: "uslugi", props: { method: expect.any(String), count: 1 } },
-      { name: "wizard_completed", props: { schedule_set: true, services: 1 } },
-    ]);
+    await waitFor(() =>
+      expect(trackedEvents()).toEqual([
+        { name: "wizard_started", props: { entry: "po_zalozeniu" } },
+        { name: "wizard_step_completed", step: "godziny" },
+        { name: "wizard_step_completed", step: "uslugi", props: { method: expect.any(String), count: 1 } },
+        { name: "wizard_completed", props: { schedule_set: true, services: 1 } },
+      ])
+    );
     // Bez danych osobowych i bez nazw usług w zdarzeniach.
-    expect(JSON.stringify(events)).not.toMatch(/Manicure|Anna|studio-anny|salon-1/);
+    expect(JSON.stringify(trackedEvents())).not.toMatch(/Manicure|Anna|studio-anny|salon-1/);
   });
 
   it("zdarzenia pomiaru: „Ustawię później” → wizard_step_skipped; ukończenie bez grafiku", async () => {
@@ -376,12 +396,14 @@ describe("przebieg ekranów", () => {
     await addOneService(user);
     await screen.findByRole("heading", { name: READY_SCREEN_COPY.title });
 
-    expect(mocks.track.mock.calls.map(([event]) => event)).toEqual([
-      { name: "wizard_started", props: { entry: "reczne" } },
-      { name: "wizard_step_skipped", step: "godziny" },
-      { name: "wizard_step_completed", step: "uslugi", props: { method: expect.any(String), count: 1 } },
-      { name: "wizard_completed", props: { schedule_set: false, services: 1 } },
-    ]);
+    await waitFor(() =>
+      expect(trackedEvents()).toEqual([
+        { name: "wizard_started", props: { entry: "reczne" } },
+        { name: "wizard_step_skipped", step: "godziny" },
+        { name: "wizard_step_completed", step: "uslugi", props: { method: expect.any(String), count: 1 } },
+        { name: "wizard_completed", props: { schedule_set: false, services: 1 } },
+      ])
+    );
   });
 
   it.each([

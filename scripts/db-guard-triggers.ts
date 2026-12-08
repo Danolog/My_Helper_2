@@ -22,6 +22,10 @@
  * INSERT właściciela tabeli albo członka jego roli (odtwarzanie kopii, czas i stan ze źródła); nadal
  * tylko `RAISE` i odczyt (także katalogu pg_class).
  *
+ * Od 0045 to samo w `visit_photo_consent_guard` (`visit_photos_consent_guard`,
+ * `gallery_photos_consent_guard`): INSERT właściciela tabeli albo członka jego roli przechodzi bez
+ * MHC03 (odtwarzanie kopii); reguły UPDATE bez zmian; nadal tylko `RAISE` i odczyt.
+ *
  * visit_photo_audit_events (migracja 0041): `visit_photo_audit_events_guard` (ślad tylko do
  * dopisywania; DELETE wyłącznie wiersza starszego niż 365 dni, bez wyjątku dla bloków — tabela
  * jest w nich `keep`). Tylko `RAISE`.

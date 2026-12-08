@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateConfirmToken, hashConfirmToken, isConfirmTokenShape } from "@/lib/consents/confirm-token";
 import { CONSENT_CONFIRM_TOKEN_PATTERN } from "@/lib/consents/constants";
-import { consentConfirmUrl } from "@/lib/consents/links";
+import { consentConfirmUrl, consentUnsubscribeUrl } from "@/lib/consents/links";
 
 const TOKEN = "T".repeat(43);
 
@@ -30,6 +30,26 @@ describe("consentConfirmUrl", () => {
   it.each(["", "krotki", "T".repeat(44), `${"T".repeat(42)}/`])("token o złym kształcie %j → null", (token) => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
     expect(consentConfirmUrl(token)).toBeNull();
+  });
+});
+
+describe("consentUnsubscribeUrl (token we fragmencie)", () => {
+  it("https z naszej domeny → /wypisz#<token>, token poza ścieżką adresu", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid/");
+    const url = consentUnsubscribeUrl(TOKEN)!;
+    expect(url).toBe(`https://app.example.invalid/wypisz#${TOKEN}`);
+    expect(new URL(url).pathname).toBe("/wypisz");
+    expect(new URL(url).hash).toBe(`#${TOKEN}`);
+  });
+
+  it("http poza localhost → null", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://app.example.invalid");
+    expect(consentUnsubscribeUrl(TOKEN)).toBeNull();
+  });
+
+  it.each(["", "krotki", "T".repeat(44), `${"T".repeat(42)}#`])("token o złym kształcie %j → null", (token) => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.invalid");
+    expect(consentUnsubscribeUrl(token)).toBeNull();
   });
 });
 

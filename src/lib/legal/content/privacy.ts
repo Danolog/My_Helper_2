@@ -3,8 +3,15 @@
  *
  * Znaczniki `[DO UZUPEŁNIENIA: …]` wypełnia właściciel produktu. Dopóki
  * zostają w treści, test bramki publikacji nie pozwoli włączyć flagi.
+ *
+ * Dwie wersje: bez płatności (obowiązuje dziś) i z płatną subskrypcją. Stronę
+ * obsługuje ta, którą wybiera `PAID_TERMS_PUBLISHED`.
  */
-export const PRIVACY_CONTENT = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
+import { PAID_TERMS_PUBLISHED } from "@/lib/legal/documents";
+import { type LegalTextChange, withLegalChanges } from "./variant";
+
+/** Polityka prywatności bez płatnej subskrypcji. */
+export const PRIVACY_CONTENT_WITHOUT_PAYMENTS = `Wersja: 08.12.2026 · obowiązuje od: 08.12.2026
 
 ## 1. Kto odpowiada za Twoje dane
 
@@ -269,3 +276,52 @@ Kontakt w sprawie danych osobowych: **kontakt@nordsignal.cc**. Nie wyznaczyliśm
 
 O zmianie polityki informujemy w aplikacji i e-mailem do właścicieli salonów co najmniej 14 dni przed jej wejściem w życie. Zmiana zasad pokazywania numeru BLIK wymaga ponownego potwierdzenia przez właściciela.
 `;
+
+/**
+ * Zmiany w wersji z płatną subskrypcją: dane do faktury i płatności, cel „faktura za plan”,
+ * Stripe i Fakturownia jako odbiorcy, przekazanie do USA, przechowywanie 5 lat.
+ */
+const PAID_PRIVACY_CHANGES: readonly LegalTextChange[] = [
+  [
+    "Wersja: 08.12.2026 · obowiązuje od: 08.12.2026",
+    "Wersja: 10.12.2026 · obowiązuje od: 10.12.2026",
+  ],
+  [
+    "- konto salonu i jego okres próbny;",
+    "- konto salonu, jego okres próbny i płatny plan (pkt 2, „Płatny plan salonu”);",
+  ],
+  [
+    "### Numer BLIK do zadatków (odpowiada MyHelper)\n",
+    "### Płatny plan salonu (odpowiada MyHelper)\nGdy salon kupuje plan, przetwarzamy:\n- dane do faktury: pełną nazwę firmy, NIP i adres salonu z ustawień. Bez nich nie da się kupić planu, bo nie wystawimy faktury;\n- zapis akceptacji regulaminu przy zakupie (wersja, data i konto);\n- dane płatności: plan, kwotę, okres, stan płatności oraz numery płatności i subskrypcji w Stripe;\n- faktury VAT za plan.\n\nPłatność kartą obsługuje Stripe. Dane karty wpisujesz na stronie płatności Stripe. Nie widzimy ich i nie przechowujemy. Stripe dostaje też adres e-mail konta właściciela. Faktury wystawiamy w programie Fakturownia i wysyłamy je e-mailem na adres konta właściciela salonu.\n\n### Numer BLIK do zadatków (odpowiada MyHelper)\n",
+  ],
+  [
+    "| Prowadzenie konta salonu, w tym okresu próbnego | art. 6 ust. 1 lit. b (umowa) | MyHelper |",
+    "| Prowadzenie konta salonu, w tym okresu próbnego i płatnego planu (płatność kartą, odnowienie, skutki braku płatności) | art. 6 ust. 1 lit. b (umowa) | MyHelper |\n| Faktura za plan: wystawienie, wysłanie e-mailem i przechowywanie faktur i dowodów płatności | art. 6 ust. 1 lit. c (obowiązki z ustawy o VAT i Ordynacji podatkowej) | MyHelper |",
+  ],
+  [
+    "| **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków**",
+    "| Stripe (Stripe Payments Europe, Limited, Dublin, Irlandia) | Irlandia; spółka powiązana Stripe, Inc. w USA | adres e-mail konta właściciela salonu, dane karty wpisane na stronie płatności, plan, kwota i daty płatności | płatność kartą za plan salonu |\n| Fakturownia (Fakturownia sp. z o.o., Warszawa) | Polska; podwykonawcy Fakturowni także w USA | pełna nazwa firmy, NIP i adres salonu, adres e-mail konta właściciela, pozycje i kwoty faktury | wystawienie i wysłanie faktury VAT za plan |\n| **Każda osoba rezerwująca wizytę z zadatkiem w danym salonie, po włączeniu zadatków**",
+  ],
+  [
+    "Generowanie grafik i wideo, powiadomienia push i płatności kartą są wyłączone i nie dostają danych.",
+    "Generowanie grafik i wideo, powiadomienia push i płatności kartą za zadatki są wyłączone i nie dostają danych.",
+  ],
+  [
+    "w tym przez spółkę w USA (np. przy wsparciu technicznym).",
+    "w tym przez spółkę w USA (np. przy wsparciu technicznym);\n- **Stripe, Inc.**: dane płatności za plan salonu;\n- **podwykonawcy Fakturowni** (m.in. Google LLC i Microsoft Corporation): dane z faktur za plan.",
+  ],
+  [
+    "włączone do umowy powierzenia z Upstash.",
+    "włączone do umowy powierzenia z Upstash. Podstawą przekazania danych do Stripe, Inc. i do podwykonawców Fakturowni w USA jest ta sama decyzja o **EU-U.S. Data Privacy Framework**. Te firmy są na oficjalnej liście programu.",
+  ],
+  [
+    "- **Zgoda na e-maile od MyHelper:**",
+    "- **Faktury za plan i historia płatności:** 5 lat od końca roku, w którym minął termin zapłaty podatku z danej faktury. Tego wymagają przepisy podatkowe. Dane do faktury w ustawieniach salonu przechowujemy do ich zmiany albo do usunięcia salonu.\n- **Zgoda na e-maile od MyHelper:**",
+  ],
+];
+
+/** Polityka prywatności z płatną subskrypcją. */
+export const PRIVACY_CONTENT_WITH_PAYMENTS = withLegalChanges(PRIVACY_CONTENT_WITHOUT_PAYMENTS, PAID_PRIVACY_CHANGES);
+
+/** Polityka prywatności pokazywana na stronie. */
+export const PRIVACY_CONTENT = PAID_TERMS_PUBLISHED ? PRIVACY_CONTENT_WITH_PAYMENTS : PRIVACY_CONTENT_WITHOUT_PAYMENTS;

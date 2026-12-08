@@ -22,7 +22,8 @@
  * w Postgresie (klasy znaków, `{m,n}`, grupy, `?`, `|`), bez flag
  * i bez ukośników wstecznych. Wielkość liter ma znaczenie (operator `~`).
  * Test `__tests__/lib/visit-photos-public-copy-url.test.ts` pilnuje, że
- * migracja 0038 zawiera dokładnie wyrażenie zbudowane tutaj.
+ * migracje 0038 i 0045 (ostatnia definicja funkcji wyzwalacza) zawierają
+ * dokładnie wyrażenie zbudowane tutaj.
  */
 
 export const VISIT_PHOTO_COPY_FOLDER = "zdjecia-wizyt";
@@ -63,6 +64,30 @@ export function isVisitPhotoCopyUrl(url: unknown, salonId: string): boolean {
   if (typeof url !== "string") return false;
   const re = copyUrlRegExp(salonId);
   return re !== null && re.test(url);
+}
+
+/** Wzorzec kopii dowolnego salonu (miejsce salonu zajmuje UUID), skompilowany raz. */
+const ANY_SALON_COPY_RE = new RegExp(PATTERN_TEMPLATE.split(SALON_SLOT).join(UUID));
+
+/**
+ * Czy adres ma kształt kopii publicznej zdjęcia wizyty jakiegokolwiek salonu.
+ * Ekrany galerii nie znają folderu salonu, a ta decyzja nie jest zabezpieczeniem
+ * (tylko wyłącza optymalizator), więc nie trzeba wiązać adresu z konkretnym salonem.
+ */
+export function isAnyVisitPhotoCopyUrl(url: unknown): boolean {
+  return typeof url === "string" && ANY_SALON_COPY_RE.test(url);
+}
+
+/**
+ * Czy obraz ma omijać optymalizator `next/image` (`unoptimized`).
+ * Optymalizator trzyma wynik w pamięci co najmniej `images.minimumCacheTTL`
+ * (domyślnie 4 godziny) i podaje go spod `/_next/image` bez pytania GCS, więc po
+ * wycofaniu zgody kopia żyłaby tam długo. Bez optymalizatora przeglądarka
+ * pobiera plik wprost z GCS, gdzie kopia ma krótki `max-age`, i po usunięciu znika.
+ * Dotyczy tylko kopii zdjęć wizyt; reszta galerii zostaje optymalizowana.
+ */
+export function shouldBypassImageOptimizer(url: unknown): boolean {
+  return isAnyVisitPhotoCopyUrl(url);
 }
 
 /**

@@ -4,7 +4,8 @@
  *    status z listy, „gotowy” tylko z obiema deklaracjami personelu, deklaracje parami,
  *    podpis ze źródłem i do 2200 znaków, „udostepniony” z datą udostępnienia; nazwa unikalna (23505);
  * 2. gallery_photos.visit_photo_id: złożony klucz obcy — zdjęcie wizyty innego salonu → 23503
- *    (od 0038 wcześniej odrzuca je wyzwalacz zgód, MHC03),
+ *    (od 0038 rolę aplikacji wcześniej odrzuca wyzwalacz zgód, MHC03; od 0045 INSERT właściciela
+ *    tabeli przechodzi wyzwalacz i odrzuca go klucz obcy),
  *    drugi wpis galerii z tym samym zdjęciem → 23505, usunięcie zdjęcia wizyty usuwa wpis galerii;
  * 3. powiązania: usunięcie karty albo wizyty, która ma zdjęcie → 23503 (NO ACTION; najpierw
  *    usunięcie zdjęcia), po usunięciu zdjęcia oba DELETE przechodzą; usunięcie pracownika zeruje
@@ -130,6 +131,23 @@ async function grant(c: Conn, salonId: string, photoId: string, clientId: string
   );
 }
 
+/** Polecenie rolą aplikacji w kontekście salonu (SAVEPOINT; rola wraca do migracji): błąd albo null. */
+async function failureAsApp(c: Conn, salonId: string, query: string, params?: unknown[]): Promise<PgError | null> {
+  await c.unsafe("SAVEPOINT app_step");
+  try {
+    await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
+    await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [salonId]);
+    await c.unsafe(query, params);
+    await c.unsafe("RESET ROLE");
+    await c.unsafe("RELEASE SAVEPOINT app_step");
+    return null;
+  } catch (e) {
+    await c.unsafe("ROLLBACK TO SAVEPOINT app_step");
+    await c.unsafe("RESET ROLE");
+    return e as PgError;
+  }
+}
+
 /** INSERT wprost z parametrami (do sprawdzania odmów). */
 const insertPhoto = (c: Conn, row: Record<string, string | null>) => {
   const cols = Object.keys(row);
@@ -229,20 +247,18 @@ suite("visit_photos (0036): CHECK-i i unikalność", () => {
 });
 
 suite("visit_photos (0036): powiązania i galeria", () => {
-  it("galeria (ze zgodą): zdjęcie wizyty innego salonu → MHC03 (wyzwalacz przed kluczem obcym 23503), drugi wpis → 23505, usunięcie zdjęcia usuwa wpis", async () => {
+  it("galeria (ze zgodą): zdjęcie wizyty innego salonu → MHC03 dla roli aplikacji (wyzwalacz przed kluczem obcym), 23503 dla właściciela tabeli; drugi wpis → 23505, usunięcie zdjęcia usuwa wpis", async () => {
     await inRolledBackTx(async (c) => {
       const { salonA, salonB, clientId } = await seed(c);
       const photoA = await photo(c, salonA, { client_id: clientId });
       await grant(c, salonA, photoA, clientId, "zdjecie_galeria");
       // Wyzwalacz z 0038 wymaga kopii z folderu salonu; tu sprawdzamy klucz obcy i unikalność z 0036.
       const copyOf = (salonId: string) => `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
-      const crossSalon = await failure(
-        c,
-        `INSERT INTO gallery_photos (salon_id, visit_photo_id, after_photo_url) VALUES ($1::uuid, $2::uuid, $3)`,
-        [salonB, photoA, copyOf(salonB)],
-      );
-      // Zdjęcie innego salonu: wyzwalacz nie widzi zdjęcia w salonie B (MHC03) zanim zadziała FK.
-      expect(crossSalon?.code).toBe("MHC03");
+      const crossSalonInsert = `INSERT INTO gallery_photos (salon_id, visit_photo_id, after_photo_url) VALUES ($1::uuid, $2::uuid, $3)`;
+      // Zdjęcie innego salonu, rola aplikacji salonu B: wyzwalacz nie widzi zdjęcia w salonie B (MHC03), zanim zadziała FK.
+      expect((await failureAsApp(c, salonB, crossSalonInsert, [salonB, photoA, copyOf(salonB)]))?.code).toBe("MHC03");
+      // Od 0045 INSERT właściciela tabeli (rola migracji, jak przy odtwarzaniu kopii) przechodzi wyzwalacz; odrzuca go klucz obcy.
+      expect((await failure(c, crossSalonInsert, [salonB, photoA, copyOf(salonB)]))?.code).toBe("23503");
       const insertLinked = () =>
         failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id, after_photo_url) VALUES ($1::uuid, $2::uuid, $3)`, [
           salonA,

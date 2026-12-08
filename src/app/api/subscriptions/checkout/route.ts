@@ -1,17 +1,27 @@
 import { NextResponse } from "next/server";
 import { eq, and, inArray, desc } from "drizzle-orm";
+import type Stripe from "stripe";
 import { validateBody, subscriptionCheckoutSchema } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
+import { BILLING_DATA_MISSING_CODE, billingDataMessage, missingBillingFields } from "@/lib/billing-data";
 import { isPlanPurchaseOpen, PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
 import { getUserSalonId } from "@/lib/get-user-salon";
 import { hostingPlatform } from "@/lib/hosting";
+import { recordLegalAcceptances, requiredLegalVersions } from "@/lib/legal/acceptance";
+import {
+  DPA_ACCEPTANCE_REQUIRED_CODE,
+  DPA_ACCEPTANCE_REQUIRED_MESSAGE,
+  TERMS_VERSION_MISMATCH_CODE,
+  TERMS_VERSION_MISMATCH_MESSAGE,
+} from "@/lib/legal/checkout-consent";
 import { logger } from "@/lib/logger";
 import { grossGrosze } from "@/lib/plan-price";
 import { strictRateLimit, getClientIp } from "@/lib/rate-limit";
-import { subscriptionPlans, salonSubscriptions } from "@/lib/schema";
+import { legalAcceptances, subscriptionPlans, salonSubscriptions, salons } from "@/lib/schema";
 // Salon wyłącznie z sesji: wszystkie odczyty przez forSalon (rola aplikacji, RLS salonu), wiersze salonu z jawnym eq(salonId); plan z tabeli bez salonu (rola aplikacji ma na niej SELECT)
 import { forSalon } from "@/lib/server/repository";
 import { getStripe } from "@/lib/stripe";
+import { stripePriceIdForPlan } from "@/lib/stripe-plan-price";
 import { retrieveStripeSubscriptionLocked } from "@/lib/subscription-locks";
 import {
   CURRENT_LOCAL_STATUSES,
@@ -36,15 +46,31 @@ const warsawDate = new Intl.DateTimeFormat("pl-PL", {
 const CHECKOUT_SESSION_TTL_SECONDS = 35 * 60;
 
 /**
- * Stripe price ID of the purchased plan: STRIPE_PRICE_BASIC for "basic",
- * STRIPE_PRICE_PRO for "pro", trimmed. Missing or blank value → undefined
- * (no price). The other plan's variable is not read.
+ * Niezgodności ceny Stripe z planem: waluta PLN, cena cykliczna co 1 miesiąc,
+ * aktywna, kwota = brutto planu w groszach. Pusta lista = cena zgodna.
  */
-function getStripePriceId(slug: string): string | undefined {
-  let priceId: string | undefined;
-  if (slug === "basic") priceId = process.env.STRIPE_PRICE_BASIC;
-  else if (slug === "pro") priceId = process.env.STRIPE_PRICE_PRO;
-  return priceId?.trim() || undefined;
+function stripePriceMismatches(price: Stripe.Price, expectedUnitAmount: number): string[] {
+  const reasons: string[] = [];
+  if (price.currency !== "pln") reasons.push("currency");
+  if (price.type !== "recurring" || price.recurring?.interval !== "month" || price.recurring.interval_count !== 1) {
+    reasons.push("interval");
+  }
+  if (!price.active) reasons.push("inactive");
+  if (price.unit_amount !== expectedUnitAmount) reasons.push("amount");
+  return reasons;
+}
+
+/** 503 przy cenie Stripe nieustawionej albo niezgodnej z planem: nic nie zostało pobrane. */
+function priceUnavailableResponse(code: "STRIPE_PRICE_NOT_CONFIGURED" | "STRIPE_PRICE_MISMATCH") {
+  return NextResponse.json(
+    {
+      success: false,
+      code,
+      error:
+        "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
+    },
+    { status: 503 },
+  );
 }
 
 function stripeUnavailableResponse() {
@@ -85,6 +111,18 @@ function stripeUnavailableResponse() {
  * `unit_amount` = gross amount in grosze (`grossGrosze` of the plan's net
  * `priceMonthly`).
  *
+ * 503 STRIPE_PRICE_MISMATCH: the configured price read from Stripe
+ * (`prices.retrieve`, a read, not a payment) is not PLN, not recurring every
+ * 1 month, not active, or its `unit_amount` differs from `grossGrosze` of the
+ * plan's net price; a price Stripe reports as missing counts as a mismatch,
+ * any other read error → 503 STRIPE_UNAVAILABLE. Checked right after the price
+ * ID, before reading previous subscriptions and before the Checkout Session.
+ *
+ * 409 BILLING_DATA_MISSING (with `missing`: field keys from
+ * src/lib/billing-data.ts): the salon has no full company name, valid NIP or
+ * address — data needed for the (manual) invoice. Checked after the purchase
+ * blocks, before any Stripe call.
+ *
  * 409 PURCHASE_BLOCKED_UNTIL_PERIOD_END (with `until`): the salon still has
  * full access from a canceled or past_due row with a real Stripe
  * subscription (`resolveSalonAccess` over all salon rows). A new Checkout
@@ -99,7 +137,30 @@ function stripeUnavailableResponse() {
  * (`resource_missing`) counts as ended, any other read error → 503
  * STRIPE_UNAVAILABLE.
  *
- * Request body: { planSlug } — one of PLANS_ON_SALE (src/lib/plan-catalog.ts)
+ * Zgoda na regulamin (zakup planu):
+ * - 409 TERMS_VERSION_MISMATCH (with `termsVersion`): `acceptedTermsVersion` differs
+ *   from the current terms version from the server (src/lib/legal/documents.ts).
+ *   Checked right after PURCHASE_CLOSED, before any database read. Documents not
+ *   published → 503 TERMS_UNAVAILABLE (no consent possible); published without a
+ *   version → 500 (configuration error).
+ * - 409 DPA_ACCEPTANCE_REQUIRED: the salon has no `legal_acceptances` row for the
+ *   DPA in the current version. Checked after the billing data, before any Stripe call.
+ * - The consent row (`legal_acceptances`, document `terms`, source `checkout`,
+ *   version from the server, salon from the session's owned salon, user from the
+ *   session) is written by `recordLegalAcceptances` in its own short forSalon
+ *   transaction, together with the DPA read, committed BEFORE any Stripe call: the
+ *   row stays when Stripe fails afterwards. A failed write → 500
+ *   TERMS_ACCEPTANCE_NOT_RECORDED and no Stripe call. The row id
+ *   (`termsAcceptanceId`) is logged with every later refusal and next to the Stripe
+ *   session id, and goes into the Checkout Session `metadata` (an id only, no
+ *   personal data).
+ *
+ * Only the salon owner reaches the consent write: the salon comes from
+ * `getUserSalonId()` (salon whose `ownerId` is the session user), so an employee or
+ * receptionist account gets 404 before any read or write.
+ *
+ * Request body: { planSlug, acceptedTermsVersion } — planSlug one of PLANS_ON_SALE
+ * (src/lib/plan-catalog.ts)
  * Response:     { url: string }
  */
 export async function POST(request: Request) {
@@ -134,7 +195,7 @@ export async function POST(request: Request) {
 
     // salonId z body (jesli ktos go wysle) schemat pomija (nieznane pola
     // znikaja z wyniku parse) — salon wylacznie z sesji (wyzej).
-    const { planSlug } = subscriptionCheckoutSchema.parse(body);
+    const { planSlug, acceptedTermsVersion } = subscriptionCheckoutSchema.parse(body);
 
     // Zakup planu zamknięty: odmowa przed odczytem planu, wywołaniem Stripe
     // i zapisem. Po sesji, żeby anonim nie poznał stanu sprzedaży.
@@ -142,6 +203,36 @@ export async function POST(request: Request) {
       logger.warn("Subscription checkout refused: plan purchase closed", { planSlug });
       return NextResponse.json(
         { success: false, code: PURCHASE_CLOSED_CODE, error: PURCHASE_CLOSED_MESSAGE },
+        { status: 409 },
+      );
+    }
+
+    // Wersje dokumentów z serwera (rejestr dokumentów). Dokument opublikowany bez
+    // wersji rzuca błąd konfiguracji (→ 500), a nieopublikowane dokumenty znaczą, że
+    // zgody nie da się złożyć — zakup odmówiony, nic nie zostało pobrane.
+    const legalVersions = requiredLegalVersions();
+    if (!legalVersions) {
+      logger.error("Subscription checkout refused: legal documents not published", { planSlug });
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TERMS_UNAVAILABLE",
+          error: "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
+        },
+        { status: 503 },
+      );
+    }
+    // Zgoda dotyczy bieżącej wersji regulaminu; inna wersja (strona otwarta przed
+    // zmianą regulaminu) to brak zgody na obecne warunki.
+    if (acceptedTermsVersion !== legalVersions.terms) {
+      logger.warn("Subscription checkout refused: terms version mismatch", { planSlug });
+      return NextResponse.json(
+        {
+          success: false,
+          code: TERMS_VERSION_MISMATCH_CODE,
+          termsVersion: legalVersions.terms,
+          error: TERMS_VERSION_MISMATCH_MESSAGE,
+        },
         { status: 409 },
       );
     }
@@ -259,11 +350,93 @@ export async function POST(request: Request) {
       );
     }
 
+    // Dane firmy do faktury (faktura ręczna): bez pełnej nazwy firmy, NIP albo
+    // adresu odmowa przed jakimkolwiek wywołaniem Stripe, z listą braków.
+    const [billingSource] = await salon.raw((tx) =>
+      tx
+        .select({ address: salons.address, settingsJson: salons.settingsJson })
+        .from(salons)
+        .where(eq(salons.id, salonId))
+        .limit(1),
+    );
+    const missingBilling = missingBillingFields(billingSource);
+    if (missingBilling.length > 0) {
+      logger.warn("Subscription checkout refused: billing data missing", {
+        planSlug: plan.slug,
+        missing: missingBilling,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          code: BILLING_DATA_MISSING_CODE,
+          missing: missingBilling,
+          error: billingDataMessage(missingBilling),
+        },
+        { status: 409 },
+      );
+    }
+
+    // Umowa powierzenia w bieżącej wersji i zapis zgody na regulamin: jedna krótka
+    // transakcja salonu, zatwierdzona przed jakimkolwiek wywołaniem Stripe. Wpis
+    // zgody zostaje, gdy Stripe potem zawiedzie (zgodę salon złożył); błąd zapisu
+    // kończy żądanie 500 bez wywołania Stripe.
+    let termsAcceptanceId: string;
+    try {
+      const consent = await salon.raw(async (tx) => {
+        const [dpa] = await tx
+          .select({ id: legalAcceptances.id })
+          .from(legalAcceptances)
+          .where(
+            and(
+              eq(legalAcceptances.salonId, salonId),
+              eq(legalAcceptances.document, "dpa"),
+              eq(legalAcceptances.version, legalVersions.dpa),
+            ),
+          )
+          .limit(1);
+        if (!dpa) return { recorded: false as const };
+        const [id] = await recordLegalAcceptances(tx, {
+          salonId,
+          userId: user.id,
+          acceptance: { source: "checkout", termsVersion: legalVersions.terms },
+        });
+        if (!id) throw new Error("legal_acceptances: brak wiersza po zapisie zgody");
+        return { recorded: true as const, id };
+      });
+      if (!consent.recorded) {
+        logger.warn("Subscription checkout refused: DPA acceptance missing", { planSlug: plan.slug });
+        return NextResponse.json(
+          { success: false, code: DPA_ACCEPTANCE_REQUIRED_CODE, error: DPA_ACCEPTANCE_REQUIRED_MESSAGE },
+          { status: 409 },
+        );
+      }
+      termsAcceptanceId = consent.id;
+    } catch (consentError) {
+      // Bez treści błędu bazy (może zawierać wartości wiersza): nazwa i kod wystarczą.
+      logger.error("Subscription checkout refused: terms acceptance not recorded", {
+        planSlug: plan.slug,
+        errorName: consentError instanceof Error ? consentError.name : typeof consentError,
+        errorCode:
+          typeof consentError === "object" && consentError !== null
+            ? ((consentError as { code?: unknown }).code ?? null)
+            : null,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TERMS_ACCEPTANCE_NOT_RECORDED",
+          error: "Nie udało się zapisać zgody na regulamin. Nic nie zostało pobrane — spróbuj ponownie.",
+        },
+        { status: 500 },
+      );
+    }
+
     // Attempt to create a real Stripe Checkout Session
     const stripe = getStripe();
     if (!stripe) {
       logger.warn("Subscription checkout refused: Stripe not configured", {
         planSlug: plan.slug,
+        termsAcceptanceId,
       });
       return stripeUnavailableResponse();
     }
@@ -272,22 +445,59 @@ export async function POST(request: Request) {
     // Run) bez niego trasa odmawia tutaj: przed odczytami subskrypcji w Stripe,
     // bez sesji Checkout i bez zapisu. Poza hostingiem cena powstaje w żądaniu
     // (niżej).
-    const priceId = getStripePriceId(plan.slug);
+    const priceId = stripePriceIdForPlan(plan.slug);
     const platform = hostingPlatform();
     if (!priceId && platform) {
       logger.error("Subscription checkout refused: Stripe price not configured on hosting", {
         planSlug: plan.slug,
         platform,
+        termsAcceptanceId,
       });
-      return NextResponse.json(
-        {
-          success: false,
-          code: "STRIPE_PRICE_NOT_CONFIGURED",
-          error:
-            "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
-        },
-        { status: 503 },
-      );
+      return priceUnavailableResponse("STRIPE_PRICE_NOT_CONFIGURED");
+    }
+
+    // Cena z konfiguracji musi odpowiadać planowi (PLN, co miesiąc, aktywna,
+    // kwota brutto planu). Zły identyfikator w STRIPE_PRICE_* pobrałby inną
+    // kwotę bez śladu, więc odmowa i logger.error przed sesją Checkout.
+    // Odczyt ceny, nie płatność.
+    if (priceId) {
+      const expectedUnitAmount = grossGrosze(plan.priceMonthly);
+      let reasons: string[];
+      let price: Stripe.Price | null = null;
+      try {
+        price = await stripe.prices.retrieve(priceId);
+        reasons = stripePriceMismatches(price, expectedUnitAmount);
+      } catch (priceError) {
+        if (
+          typeof priceError === "object" &&
+          priceError !== null &&
+          (priceError as { code?: unknown }).code === "resource_missing"
+        ) {
+          reasons = ["missing"];
+        } else {
+          logger.error("Subscription checkout refused: Stripe price read failed", {
+            error: priceError instanceof Error ? priceError.message : priceError,
+            planSlug: plan.slug,
+            termsAcceptanceId,
+          });
+          return stripeUnavailableResponse();
+        }
+      }
+      if (reasons.length > 0) {
+        logger.error("Subscription checkout refused: Stripe price does not match plan", {
+          planSlug: plan.slug,
+          priceId,
+          reasons,
+          currency: price?.currency ?? null,
+          interval: price?.recurring?.interval ?? null,
+          intervalCount: price?.recurring?.interval_count ?? null,
+          active: price?.active ?? null,
+          unitAmount: price?.unit_amount ?? null,
+          expectedUnitAmount,
+          termsAcceptanceId,
+        });
+        return priceUnavailableResponse("STRIPE_PRICE_MISMATCH");
+      }
     }
 
     // Poprzednie subskrypcje Stripe salonu: wiersze z prawdziwą subskrypcją
@@ -337,6 +547,7 @@ export async function POST(request: Request) {
                 logger.warn("Subscription checkout: previous Stripe subscription not found in Stripe, treated as ended", {
                   subscriptionId,
                   stripeSubscriptionId,
+                  termsAcceptanceId,
                 });
                 return { subscriptionId, stripeSubscriptionId, ended: true, stripeStatus: "", cancelAtPeriodEnd: false };
               }
@@ -349,6 +560,7 @@ export async function POST(request: Request) {
         logger.error("Subscription checkout refused: Stripe subscription read failed", {
           error: stripeError instanceof Error ? stripeError.message : stripeError,
           planSlug: plan.slug,
+          termsAcceptanceId,
         });
         return stripeUnavailableResponse();
       }
@@ -359,6 +571,7 @@ export async function POST(request: Request) {
             stripeSubscriptionId: live.stripeSubscriptionId,
             stripeStatus: live.stripeStatus,
             cancelAtPeriodEnd: live.cancelAtPeriodEnd,
+            termsAcceptanceId,
           });
         }
         return NextResponse.json(
@@ -418,17 +631,21 @@ export async function POST(request: Request) {
         cancel_url: `${origin}/pricing`,
         customer_email: user.email,
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_TTL_SECONDS,
+        // Same identyfikatory (bez danych osobowych): wpis zgody łączy sesję
+        // płatności z zaakceptowaną wersją regulaminu.
         metadata: {
           salonId: salonId,
           planId: plan.id,
           planSlug: plan.slug,
           userId: user.id,
+          termsAcceptanceId,
         },
       });
 
       logger.info("Stripe Checkout session created", {
         sessionId: checkoutSession.id,
         planSlug: plan.slug,
+        termsAcceptanceId,
       });
 
       return NextResponse.json({
@@ -439,6 +656,7 @@ export async function POST(request: Request) {
       logger.error("Stripe Checkout creation failed", {
         error: stripeError instanceof Error ? stripeError.message : stripeError,
         planSlug: plan.slug,
+        termsAcceptanceId,
       });
       return NextResponse.json(
         {

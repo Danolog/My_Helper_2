@@ -606,7 +606,8 @@ export const appointmentAccessTokens = pgTable(
 export const LEGAL_ACCEPTANCE_DOCUMENTS = ["terms", "dpa", "salon_notice"] as const;
 // `registration`: wartość historyczna (rejestracja już jej nie wysyła), zostaje dla starych wpisów i CHECK.
 // `settings`: akceptacja albo wycofanie w ustawieniach salonu (0039).
-export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot", "settings"] as const;
+// `checkout`: zgoda na regulamin (cena, odnowienie, skutki braku płatności) przy zakupie planu (0043).
+export const LEGAL_ACCEPTANCE_SOURCES = ["registration", "create_salon", "email_pilot", "settings", "checkout"] as const;
 export const legalAcceptances = pgTable(
   "legal_acceptances",
   {
@@ -622,7 +623,7 @@ export const legalAcceptances = pgTable(
     index("legal_acceptances_salon_accepted_idx").on(table.salonId, table.acceptedAt),
     index("legal_acceptances_user_accepted_idx").on(table.userId, table.acceptedAt),
     check("legal_acceptances_document_valid", sql`${table.document} IN ('terms', 'dpa', 'salon_notice')`),
-    check("legal_acceptances_source_valid", sql`${table.source} IN ('registration', 'create_salon', 'email_pilot', 'settings')`),
+    check("legal_acceptances_source_valid", sql`${table.source} IN ('registration', 'create_salon', 'email_pilot', 'settings', 'checkout')`),
     check("legal_acceptances_version_nonempty", sql`length(${table.version}) BETWEEN 1 AND 64`),
     check("legal_acceptances_user_nonempty", sql`length(${table.userId}) > 0`),
   ]
@@ -1735,6 +1736,52 @@ export const clientConsents = pgTable(
     check(
       "client_consents_photo_confirmed",
       sql`${table.purpose} NOT IN (${consentList(PHOTO_CONSENT_PURPOSES)}) OR (${table.confirmedAt} IS NOT NULL AND ${table.confirmedAt} = ${table.grantedAt})`
+    ),
+  ]
+);
+
+/**
+ * Ślad wysyłki powiadomień o okienkach (migracja 0044): jeden wiersz = jedna
+ * wiadomość do jednej klientki o jednym wolnym terminie. Odpowiada na pytania
+ * kto (konto personelu), kiedy, jaka treść (numer wersji szablonu, termin,
+ * usługa) i na podstawie której zgody (`consent_id`, bez FK — dowód zostaje,
+ * jak `client_consents.appointment_id`). Ten sam wiersz liczy limit częstotliwości:
+ * najwyżej 1 na dobę salonu (`salon_day`, indeks unikalny) i 2 w tygodniu
+ * kalendarzowym (`src/lib/slot-notifications/send.ts`).
+ *
+ * Wiersz powstaje PRZED wysyłką: nieudana wysyłka też zużywa limit (raczej
+ * mniej wiadomości niż więcej). Wynik wysyłki jest w `notifications`
+ * (`sendEmail`). Rola aplikacji: tylko SELECT i INSERT; wiersze usuwa kaskada
+ * z salonu albo procedury usuwania salonu i danych testowych. Usunięcie karty
+ * zeruje `client_id` (akcja klucza obcego), więc wiersz przestaje wskazywać osobę.
+ */
+export const slotOfferSends = pgTable(
+  "slot_offer_sends",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    salonId: uuid("salon_id")
+      .notNull()
+      .references(() => salons.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
+    consentId: uuid("consent_id").notNull(),
+    channel: text("channel").notNull(),
+    slotStart: timestamp("slot_start", { withTimezone: true }).notNull(),
+    serviceId: uuid("service_id"),
+    // Doba salonu (YYYY-MM-DD, strefa salonu) chwili wysyłki: klucz limitu dobowego.
+    salonDay: text("salon_day").notNull(),
+    sentBy: text("sent_by").notNull(),
+    templateVersion: text("template_version").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("slot_offer_sends_client_day_uq").on(table.salonId, table.clientId, table.salonDay),
+    index("slot_offer_sends_client_idx").on(table.clientId),
+    check("slot_offer_sends_channel_valid", sql`${table.channel} IN (${consentList(CLIENT_CONSENT_CHANNELS)})`),
+    check("slot_offer_sends_salon_day_format", sql`${table.salonDay} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
+    check("slot_offer_sends_sent_by_nonempty", sql`length(${table.sentBy}) BETWEEN 1 AND 255`),
+    check(
+      "slot_offer_sends_template_version_format",
+      sql`length(${table.templateVersion}) <= 64 AND ${table.templateVersion} ~ '^[a-z0-9_-]+\\.[a-z0-9_-]+\\.v[0-9]+$'`
     ),
   ]
 );

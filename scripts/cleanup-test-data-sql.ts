@@ -163,6 +163,7 @@ export const CLEANUP_SCOPES: Readonly<Record<string, CleanupScope>> = {
   newsletters: del(notDemoSalon),
   marketing_consents: del(notDemoSalon),
   client_consents: del(notDemoSalon),
+  slot_offer_sends: del(notDemoSalon),
   salon_signup_sources: del(notDemoSalon),
   onboarding_events: del(notDemoSalon),
   // Zgoda konta testowego na e-maile MyHelper to dana tego konta, nie dowód wobec prawdziwej
@@ -259,6 +260,7 @@ export const CLEANUP_ORDER: readonly string[] = [
   "subscription_payments",
   "salon_subscriptions",
   "marketing_consents",
+  "slot_offer_sends",
   "client_consents",
   "salon_signup_sources",
   "onboarding_events",

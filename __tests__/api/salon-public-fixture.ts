@@ -81,8 +81,12 @@ function matches(node: unknown, row: JoinedRow, inQuery: Set<string>): boolean {
   switch (node.type) {
     case "and":
       return node.args.every((n) => matches(n, row, inQuery));
+    case "or":
+      return node.args.some((n) => n !== undefined && matches(n, row, inQuery));
     case "eq":
       return value(a, row, inQuery) === value(b, row, inQuery);
+    case "ne":
+      return value(a, row, inQuery) !== value(b, row, inQuery);
     case "inArray":
       return (b as unknown[]).includes(value(a, row, inQuery));
     case "isNotNull":
@@ -306,6 +310,9 @@ export const schemaMock = {
   galleryPhotos: createTable("galleryPhotos"),
   clients: createTable("clients"),
   workSchedules: createTable("workSchedules"),
+  // Widoczność wpisów ze zdjęć wizyt w galerii publicznej (A5): rejestr zgód i zdjęcia.
+  clientConsents: createTable("clientConsents"),
+  visitPhotos: createTable("visitPhotos"),
 };
 
 const node = (type: string) => vi.fn((...args: unknown[]) => ({ type, args }));
@@ -313,6 +320,8 @@ const node = (type: string) => vi.fn((...args: unknown[]) => ({ type, args }));
 export const drizzleMock = {
   eq: node("eq"),
   and: node("and"),
+  or: node("or"),
+  ne: node("ne"),
   inArray: node("inArray"),
   isNotNull: node("isNotNull"),
   isNull: node("isNull"),

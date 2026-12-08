@@ -20,6 +20,8 @@ import {
 import { PLANS_ON_SALE } from "@/lib/plan-catalog";
 
 const NOT_ON_SALE = "gold";
+// Wersja regulaminu z pola zgody (trasa porównuje ją z bieżącą; schemat sprawdza tylko kształt).
+const TERMS = "2026-12-09";
 // Nazwa salonu jest wymagana w registerSubscriptionSchema; testy planu podają poprawną.
 const SALON_NAME = "Studio Anny";
 
@@ -29,13 +31,20 @@ describe("schematy planów a PLANS_ON_SALE", () => {
   });
 
   it(`subscriptionCheckoutSchema.safeParse({ planSlug: "${NOT_ON_SALE}" }).success === false`, () => {
-    expect(subscriptionCheckoutSchema.safeParse({ planSlug: NOT_ON_SALE }).success).toBe(false);
+    expect(subscriptionCheckoutSchema.safeParse({ planSlug: NOT_ON_SALE, acceptedTermsVersion: TERMS }).success).toBe(false);
   });
 
   it.each(PLANS_ON_SALE)(
-    "subscriptionCheckoutSchema.safeParse({ planSlug: %j }).success === true",
+    "subscriptionCheckoutSchema.safeParse({ planSlug: %j, acceptedTermsVersion }).success === true",
     (slug) => {
-      expect(subscriptionCheckoutSchema.safeParse({ planSlug: slug }).success).toBe(true);
+      expect(subscriptionCheckoutSchema.safeParse({ planSlug: slug, acceptedTermsVersion: TERMS }).success).toBe(true);
+    },
+  );
+
+  it.each(PLANS_ON_SALE)(
+    "subscriptionCheckoutSchema: { planSlug: %j } bez acceptedTermsVersion → success === false (zgoda wymagana)",
+    (slug) => {
+      expect(subscriptionCheckoutSchema.safeParse({ planSlug: slug }).success).toBe(false);
     },
   );
 
@@ -44,7 +53,7 @@ describe("schematy planów a PLANS_ON_SALE", () => {
   });
 
   it(`komunikat błędu dla planSlug "${NOT_ON_SALE}" (error.issues[0].message) zawiera każdy element PLANS_ON_SALE i nie zawiera "${NOT_ON_SALE}"`, () => {
-    const result = subscriptionCheckoutSchema.safeParse({ planSlug: NOT_ON_SALE });
+    const result = subscriptionCheckoutSchema.safeParse({ planSlug: NOT_ON_SALE, acceptedTermsVersion: TERMS });
 
     expect(result.success).toBe(false);
     const message = result.error!.issues[0]!.message;

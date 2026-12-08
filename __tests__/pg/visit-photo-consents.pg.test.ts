@@ -10,7 +10,8 @@
  *    jedna decyzja na zdjęcie i zakres (23505), osobne zgody dla dwóch zdjęć tej samej karty;
  * 3. wyzwalacz zdjęć (MHC03): „gotowy” tylko z aktywną zgodą social na to zdjęcie (odmowa
  *    i zgoda na inny zakres nie wystarczą); wpis galerii tylko ze zgodą na galerię, bez zdjęcia
- *    „przed”, z kopią z folderu własnego salonu pod zakotwiczonym prefiksem (obcy początek adresu → MHC03);
+ *    „przed”, z kopią z folderu własnego salonu pod zakotwiczonym prefiksem (obcy początek adresu → MHC03;
+ *    od 0045 reguły INSERT obowiązują rolę aplikacji, właściciel tabeli wstawia wiersz ze źródła);
  *    powiązanie i adres kopii we wpisie powiązanym niezmienne; wpisy bez powiązania bez zmian;
  * 4. rola aplikacji: UPDATE kolumn linku decyzji przechodzi, UPDATE id zdjęcia i decyzji
  *    w rejestrze → 42501.
@@ -77,7 +78,7 @@ import { POST as photoLinkPost } from "@/app/api/visit-photos/link/route";
 import { consentContactHash } from "@/lib/consents/contact";
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
 import { logger } from "@/lib/logger";
-import { clientConsents, clients, galleryPhotos, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
+import { clientConsents, clients, galleryPhotos, notifications, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import {
   activePhotoConsentScopes,
@@ -89,6 +90,7 @@ import {
   withdrawPhotoConsent,
 } from "@/lib/visit-photos/consents";
 import { decidePhotoLink, openPhotoLink, readPhotoForLink, withdrawPhotoLink } from "@/lib/visit-photos/public-link";
+import { markVisitPhotoPublished } from "@/lib/visit-photos/publication";
 import { deleteVisitPhoto } from "@/lib/visit-photos/repository";
 import { PHOTO_RECIPIENT_STATEMENT_VERSION } from "@/lib/visit-photos/staff-statements";
 import { APP_ROLE, SALON_CONTEXT_VAR } from "../../scripts/db-rls-guard";
@@ -249,6 +251,27 @@ async function consentTxAsApp(c: Conn, row: ConsentRow) {
   }
 }
 
+/**
+ * Polecenie rolą aplikacji w kontekście salonu (SAVEPOINT): błąd albo null. Od 0045 reguły zapisu
+ * wyzwalacza zdjęć (MHC03) przy INSERT obowiązują rolę aplikacji; właściciel tabeli wstawia wiersz
+ * w stanie ze źródła (odtwarzanie kopii, restore-visit-photo-guards.pg).
+ */
+async function failureAsApp(c: Conn, salonId: string, query: string, params?: unknown[]): Promise<PgError | null> {
+  await c.unsafe("SAVEPOINT app_step");
+  try {
+    await c.unsafe(`SET LOCAL ROLE ${APP_ROLE}`);
+    await c.unsafe(`SELECT set_config('${SALON_CONTEXT_VAR}', $1, true)`, [salonId]);
+    await c.unsafe(query, params);
+    await c.unsafe("RESET ROLE");
+    await c.unsafe("RELEASE SAVEPOINT app_step");
+    return null;
+  } catch (e) {
+    await c.unsafe("ROLLBACK TO SAVEPOINT app_step");
+    await c.unsafe("RESET ROLE");
+    return e as PgError;
+  }
+}
+
 const confirmPhoto = `adult_confirmed_by = 'u1', adult_confirmed_at = now(), health_confirmed_by = 'u1', health_confirmed_at = now()`;
 const copyOf = (salonId: string) => `https://storage.googleapis.com/test-bucket/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg`;
 
@@ -350,11 +373,11 @@ suite("visit_photo_consent_guard (0038): publikacja i galeria tylko ze zgodą", 
     });
   });
 
-  it("galeria: bez zgody, ze zdjęciem „przed”, z kopią spoza folderu salonu → MHC03; poprawny wpis przechodzi", async () => {
+  it("galeria (rola aplikacji): bez zgody, ze zdjęciem „przed”, z kopią spoza folderu salonu → MHC03; poprawny wpis przechodzi", async () => {
     await inRolledBackTx(async (c) => {
       const s = await seedTx(c);
       const insert = (before: string | null, after: string | null) =>
-        failure(c, `INSERT INTO gallery_photos (salon_id, visit_photo_id, before_photo_url, after_photo_url) VALUES ($1::uuid, $2::uuid, $3, $4)`, [
+        failureAsApp(c, s.salonA, `INSERT INTO gallery_photos (salon_id, visit_photo_id, before_photo_url, after_photo_url) VALUES ($1::uuid, $2::uuid, $3, $4)`, [
           s.salonA,
           s.photoId,
           before,
@@ -479,6 +502,15 @@ async function consentRows(photoId: string) {
     .orderBy(clientConsents.purpose);
 }
 
+/** Wpisy panelu salonu o wycofaniu zgody na zdjęcie dla karty (A6). */
+async function withdrawalNotices(clientId: string) {
+  const rows = await h!.db
+    .select({ type: notifications.type, message: notifications.message, status: notifications.status })
+    .from(notifications)
+    .where(and(eq(notifications.salonId, salonId), eq(notifications.clientId, clientId), eq(notifications.type, "system")));
+  return rows.filter((row) => row.message.startsWith("Zgoda na zdjęcie z wizyty"));
+}
+
 async function photoExists(photoId: string): Promise<boolean> {
   const rows = await h!.db.select({ id: visitPhotos.id }).from(visitPhotos).where(eq(visitPhotos.id, photoId));
   return rows.length === 1;
@@ -540,6 +572,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
       withdrawalToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
       photoId: photo.id,
       clientId: photo.clientId,
+      recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(await consentRows(photo.id)).toEqual([
       { purpose: "zdjecie_galeria", decision: "udzielona", source: "link_zdjecia", contentVersion: "zdjecie_galeria.link.v1", withdrawnSource: null, photoHash: HASH },
@@ -561,6 +594,7 @@ suite("visit-photos/consents: link i decyzja klienta", () => {
       withdrawalToken: null,
       photoId: photo.id,
       clientId: photo.clientId,
+      recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(await photoExists(photo.id)).toBe(false);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
@@ -589,6 +623,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
       withdrawn: 3,
+      notice: { clientId: photo.clientId, wasPublished: false, recipientHash: consentContactHash("email", "klientka@example.invalid") },
     });
     expect(storage.deleteFile).toHaveBeenCalledWith(copy);
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);
@@ -600,11 +635,48 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
       ["zdjecie_karta", "link_zdjecia"],
       ["zdjecie_social", "link_zdjecia"],
     ]);
-    // Idempotentne.
+    // Idempotentne: bez drugiego powiadomienia salonu.
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: false,
       withdrawn: 0,
+      notice: null,
     });
+    expect(await withdrawalNotices(photo.clientId)).toHaveLength(1);
+  });
+
+  it("A6: wycofanie zapisuje w tej samej transakcji wpis w panelu salonu z kartą klientki", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"]);
+    await withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null });
+    const [notice] = await withdrawalNotices(photo.clientId);
+    expect(notice).toMatchObject({ type: "system", status: "sent" });
+    expect(notice!.message).toContain("wycofana linkiem z e-maila");
+    expect(notice!.message).not.toContain("Usuń post");
+  });
+
+  it("A6: zdjęcie oznaczone jako opublikowane → wpis w panelu z zadaniem „usuń post”", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_social"]);
+    await markVisitPhotoPublished(salonId, photo.id, { caption: "Efekt", captionSource: "szablon" });
+    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "personel", withdrawnBy: OWNER })).resolves.toMatchObject({
+      photoDeleted: true,
+      notice: { clientId: photo.clientId, wasPublished: true },
+    });
+    const [notice] = await withdrawalNotices(photo.clientId);
+    expect(notice!.message).toContain("wycofana w panelu salonu");
+    expect(notice!.message).toContain("Usuń post z Instagrama i Facebooka");
+  });
+
+  it("A6: błąd w transakcji wycofania → brak wpisu w panelu (wpis tylko razem z wycofaniem)", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    await decidePhotoConsentByToken(salonId, token, ["zdjecie_karta", "zdjecie_galeria"]);
+    await h!.db.insert(galleryPhotos).values({ salonId, visitPhotoId: photo.id, afterPhotoUrl: `/uploads/zdjecia-wizyt/${salonId}/${randomUUID()}.jpg` });
+    storage.deleteFile.mockRejectedValue(new Error("public down"));
+    await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).rejects.toThrow();
+    expect(await withdrawalNotices(photo.clientId)).toEqual([]);
   });
 
   it("błąd zasobnika publicznego → nic nie znika (transakcja wycofana)", async () => {
@@ -626,6 +698,7 @@ suite("visit-photos/consents: wycofanie i odmowa przez personel", () => {
     await expect(withdrawPhotoConsent(salonId, photo.id, { source: "link_zdjecia", withdrawnBy: null })).resolves.toEqual({
       photoDeleted: true,
       withdrawn: 2,
+      notice: { clientId: photo.clientId, wasPublished: false, recipientHash: consentContactHash("email", "klientka@example.invalid") },
     });
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(storage.deletePrivate).toHaveBeenCalledWith(salonId, photo.objectName);

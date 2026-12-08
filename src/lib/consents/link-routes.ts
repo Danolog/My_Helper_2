@@ -1,7 +1,8 @@
 /**
- * Wspólna część publicznych linków rejestru zgód: strony `/wypisz/<token>`
+ * Wspólna część publicznych linków rejestru zgód: strony `/wypisz#<token>`
  * i `/potwierdz/<token>` (GET, sam odczyt) oraz trasy
- * `POST /api/consents/unsubscribe` i `POST /api/consents/confirm` (zapis).
+ * `POST /api/consents/unsubscribe` (odczyt stanu dla strony i zapis)
+ * i `POST /api/consents/confirm` (zapis).
  *
  * Zmienia stan wyłącznie POST z tokenem w treści żądania (wzór
  * `POST /api/w/cancel`): podgląd linku w komunikatorze, skaner poczty ani
@@ -22,10 +23,18 @@ export const consentLinkRateLimit = createRateLimit({ interval: 60_000, limit: 3
 
 export const CONSENT_LINK_RATE_LIMIT_TEXT = "Za dużo prób w krótkim czasie. Spróbuj ponownie za minutę.";
 
-/** Treść żądania wypisania: tylko token o kształcie tokenu wypisania. */
-export const unsubscribeBodySchema = z
-  .object({ token: z.string().regex(CONSENT_UNSUBSCRIBE_TOKEN_PATTERN, { message: "Nieprawidłowy link" }) })
-  .strict();
+const unsubscribeTokenSchema = z.string().regex(CONSENT_UNSUBSCRIBE_TOKEN_PATTERN, { message: "Nieprawidłowy link" });
+
+/**
+ * Treść żądania wypisania, token o kształcie tokenu wypisania:
+ * - `{ token }` — wypisanie (przycisk na stronie);
+ * - `{ action: "open", token }` — sam odczyt stanu dla strony `/wypisz#<token>`,
+ *   która tokenu z fragmentu nie dostaje po stronie serwera.
+ */
+export const unsubscribeBodySchema = z.union([
+  z.object({ token: unsubscribeTokenSchema }).strict(),
+  z.object({ action: z.literal("open"), token: unsubscribeTokenSchema }).strict(),
+]);
 
 /** Treść żądania potwierdzenia: tylko token o kształcie tokenu potwierdzenia. */
 export const confirmBodySchema = z
@@ -38,12 +47,12 @@ export function consentLinkError(status: number, error: string, headers?: Header
 }
 
 /**
- * Limit na IP i treść żądania: odpowiedź 429/400 albo sparsowany token.
+ * Limit na IP i treść żądania: odpowiedź 429/400 albo sparsowana treść.
  */
-export async function readConsentLinkRequest(
+export async function readConsentLinkRequest<S extends typeof unsubscribeBodySchema | typeof confirmBodySchema>(
   request: Request,
-  schema: typeof unsubscribeBodySchema | typeof confirmBodySchema
-): Promise<{ token: string } | NextResponse> {
+  schema: S
+): Promise<z.output<S> | NextResponse> {
   const limit = await consentLinkRateLimit.checkAsync(getClientIp(request));
   if (!limit.success) {
     return consentLinkError(429, CONSENT_LINK_RATE_LIMIT_TEXT, {
@@ -58,5 +67,6 @@ export async function readConsentLinkRequest(
   }
   const parsed = parseBody(schema, body);
   if (!parsed.ok) return NextResponse.json(parsed.error, { status: 400 });
-  return { token: parsed.data.token };
+  // parseBody zawęża typ do schematu, ale TypeScript nie przenosi go przez parametr generyczny unii.
+  return parsed.data as z.output<S>;
 }

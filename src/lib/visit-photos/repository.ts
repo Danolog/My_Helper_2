@@ -65,6 +65,7 @@ import {
   type PrivateImageType,
 } from "@/lib/storage-private";
 import { isOwnUploadUrl } from "@/lib/upload-url";
+import { VISIT_PHOTO_COPY_FOLDER } from "@/lib/visit-photos/public-copy-url";
 
 export type VisitPhoto = typeof visitPhotos.$inferSelect;
 
@@ -553,7 +554,7 @@ async function deletePublicCopiesInTx(
   const driver = currentStorageDriver();
   for (const copy of copies) {
     if (!copy.url || !copy.photoId) continue;
-    const match = isOwnUploadUrl(copy.url, { folder: "zdjecia-wizyt", salonId });
+    const match = isOwnUploadUrl(copy.url, { folder: VISIT_PHOTO_COPY_FOLDER, salonId });
     if (!match.ok || match.origin !== driver) {
       // Bez adresu w logu (adres kopii wskazuje wizerunek); id zdjęcia i salonu wystarczą,
       // bo folder `zdjecia-wizyt/<salonId>/` zawiera wyłącznie kopie z wpisów galerii.
@@ -620,6 +621,85 @@ export async function deleteVisitPhoto(
       .where(and(eq(visitPhotos.id, photoId), eq(visitPhotos.salonId, salonId)));
     return (await deletePhotosInTx(tx, salonId, photos, actorUserId, reason, "orphan")) > 0;
   });
+}
+
+/** Stały kod logu: kopia publiczna została bez wpisu galerii (sprząta ją cron retencji). */
+export const PUBLIC_COPY_ORPHANED_CODE = "public_copy_orphaned";
+
+/** Stały kod logu: ślad usunięcia kopii nie zapisał się po zatwierdzeniu usunięcia wpisu. */
+export const PUBLIC_COPY_AUDIT_FAILED_CODE = "public_copy_audit_failed";
+
+/**
+ * Usunięcie wpisu galerii powiązanego ze zdjęciem wizyty (`DELETE /api/gallery/[id]`, warunek
+ * Leo/Z3 recenzji #780): wpis znika w transakcji salonu, a dopiero po jej zatwierdzeniu znika
+ * kopia publiczna i zapisuje się ślad. Gdyby plik znikał przed zatwierdzeniem, nieudane
+ * zatwierdzenie zostawiłoby wpis z adresem do usuniętego pliku. Samo zdjęcie wizyty i zgody
+ * zostają — salon zdejmuje zdjęcie tylko z galerii.
+ *
+ * Usunięcie wpisu nie zatrzymuje się na kopii (polityka `"orphan"`): adres nierozpoznany albo
+ * błąd zasobnika → błąd w logu ze stałym kodem `public_copy_orphaned` (bez adresu) i ślad
+ * `visit_photo.public_copy_orphaned`; obiekt bez wpisu usuwa cron retencji
+ * (`cleanupOrphanedVisitPhotoCopies`). Wpis jest już usunięty, więc błąd zapisu śladu nie cofa
+ * operacji: trafia do logu z kodem `public_copy_audit_failed`. false = brak wpisu w tym salonie.
+ */
+export async function deleteGalleryEntryOfVisitPhoto(
+  salonId: string,
+  galleryEntryId: string,
+  actorUserId: string | null
+): Promise<boolean> {
+  const entry = await forSalon(salonId).raw(async (tx) => {
+    const [found] = await tx
+      .select({ id: galleryPhotos.id, photoId: galleryPhotos.visitPhotoId, url: galleryPhotos.afterPhotoUrl })
+      .from(galleryPhotos)
+      .where(and(eq(galleryPhotos.id, galleryEntryId), eq(galleryPhotos.salonId, salonId)))
+      .limit(1)
+      .for("update");
+    if (!found) return null;
+    await tx.delete(galleryPhotos).where(and(eq(galleryPhotos.id, galleryEntryId), eq(galleryPhotos.salonId, salonId)));
+    return found;
+  });
+  if (!entry) return false;
+  if (entry.photoId && entry.url) {
+    await removeCopyOfDeletedEntry(salonId, entry.photoId, entry.url, actorUserId);
+  }
+  return true;
+}
+
+/** Kopia publiczna po zatwierdzonym usunięciu wpisu: usunięcie pliku (albo orphaned) i ślad. */
+async function removeCopyOfDeletedEntry(
+  salonId: string,
+  photoId: string,
+  url: string,
+  actorUserId: string | null
+): Promise<void> {
+  const fields = { salonId, photoId, actorUserId, reason: "gallery_entry_deleted" };
+  const match = isOwnUploadUrl(url, { folder: VISIT_PHOTO_COPY_FOLDER, salonId });
+  let removed = false;
+  if (match.ok && match.origin === currentStorageDriver()) {
+    try {
+      await deleteFile(url);
+      removed = true;
+    } catch (error) {
+      logger.error("[VisitPhotos] public copy orphaned", {
+        code: PUBLIC_COPY_ORPHANED_CODE,
+        salonId,
+        photoId,
+        ...toErrorIdentity(error),
+      });
+    }
+  } else {
+    logger.error("[VisitPhotos] public copy orphaned", { code: PUBLIC_COPY_ORPHANED_CODE, salonId, photoId });
+  }
+  try {
+    await auditVisitPhoto(removed ? "visit_photo.public_copy_deleted" : "visit_photo.public_copy_orphaned", fields);
+  } catch (error) {
+    logger.error("[VisitPhotos] public copy audit failed", {
+      code: PUBLIC_COPY_AUDIT_FAILED_CODE,
+      salonId,
+      photoId,
+      ...toErrorIdentity(error),
+    });
+  }
 }
 
 /**

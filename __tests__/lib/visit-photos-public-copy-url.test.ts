@@ -3,12 +3,13 @@
  * - przyjmuje dokładnie trzy prefiksy (dysk, GCS z domyślnym hostem, Blob) + folder salonu;
  * - odrzuca adres z obcym początkiem (inny host, ścieżka przed folderem, własny host GCS),
  *   cudzy salon, podfolder, query, sufiks Blob poza Blob, wielkie litery, id salonu nie-UUID;
- * - migracja 0038 zawiera DOKŁADNIE wyrażenie SQL zbudowane z tego samego wzorca.
+ * - migracje 0038 i 0045 (ostatnia definicja funkcji wyzwalacza) zawierają DOKŁADNIE wyrażenie SQL
+ *   zbudowane z tego samego wzorca.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isVisitPhotoCopyUrl, visitPhotoCopyUrlSqlExpression } from "@/lib/visit-photos/public-copy-url";
+import { isAnyVisitPhotoCopyUrl, isVisitPhotoCopyUrl, shouldBypassImageOptimizer, visitPhotoCopyUrlSqlExpression } from "@/lib/visit-photos/public-copy-url";
 
 const SALON = "7d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f";
 const OTHER = "0a0b0c0d-1e1f-4a2b-9c3d-4e5f6a7b8c9d";
@@ -57,7 +58,7 @@ describe("isVisitPhotoCopyUrl — zakotwiczony wzorzec kopii", () => {
   });
 });
 
-describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracji 0038", () => {
+describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracjach 0038 i 0045", () => {
   const expr = visitPhotoCopyUrlSqlExpression("NEW.salon_id::text");
 
   it("wyrażenie jest zakotwiczone i wstawia id salonu w każdym prefiksie", () => {
@@ -66,10 +67,13 @@ describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracji 0038", (
     expect(expr.split(" || NEW.salon_id::text || ")).toHaveLength(4);
   });
 
-  it("wyzwalacz gallery_photos_consent_guard używa dokładnie tego wyrażenia", () => {
-    const sql = readFileSync(join(process.cwd(), "drizzle/0038_visit_photo_consents.sql"), "utf8");
-    expect(sql).toContain(`NEW.after_photo_url !~ ${expr} THEN`);
-  });
+  it.each([["drizzle/0038_visit_photo_consents.sql"], ["drizzle/0045_restore_visit_photo_guards.sql"]])(
+    "wyzwalacz gallery_photos_consent_guard używa dokładnie tego wyrażenia (%s)",
+    (migration) => {
+      const sql = readFileSync(join(process.cwd(), migration), "utf8");
+      expect(sql).toContain(`NEW.after_photo_url !~ ${expr} THEN`);
+    },
+  );
 
   it("wartość po podstawieniu id salonu działa jak wzorzec aplikacji", () => {
     // Złożenie literałów SQL tak, jak zrobi to Postgres (|| na tekstach), i porównanie z JS.
@@ -82,5 +86,34 @@ describe("visitPhotoCopyUrlSqlExpression — ten sam wzorzec w migracji 0038", (
     for (const url of [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.jpg`, `https://evil.example/zdjecia-wizyt/${SALON}/${ID}.jpg`]) {
       expect(re.test(url)).toBe(isVisitPhotoCopyUrl(url, SALON));
     }
+  });
+});
+
+describe("shouldBypassImageOptimizer — kopie zdjęć wizyt omijają /_next/image", () => {
+  it.each([
+    [`/uploads/zdjecia-wizyt/${SALON}/${ID}.jpg`],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.png`],
+    [`${GCS}/zdjecia-wizyt/${OTHER}/${ID}.webp`],
+    [`${BLOB}/zdjecia-wizyt/${SALON}/${ID}-Ab12.jpg`],
+  ])("kopia %s jest wyświetlana bez optymalizatora", (url) => {
+    expect(shouldBypassImageOptimizer(url)).toBe(true);
+    expect(isAnyVisitPhotoCopyUrl(url)).toBe(true);
+  });
+
+  it.each([
+    [`${GCS}/gallery/${SALON}/${ID}.jpg`, "zwykłe zdjęcie galerii (GCS)"],
+    [`/uploads/gallery/${ID}.jpg`, "zwykłe zdjęcie galerii (dysk)"],
+    [`${BLOB}/gallery/${ID}.jpg`, "zwykłe zdjęcie galerii (Blob)"],
+    [`https://evil.example/zdjecia-wizyt/${SALON}/${ID}.jpg`, "obcy host"],
+    [`${GCS}/zdjecia-wizyt/${SALON}/${ID}.jpg?x=1`, "query"],
+    [`${GCS}/zdjecia-wizyt/not-a-uuid/${ID}.jpg`, "salon nie-UUID"],
+    ["", "pusty adres"],
+  ])("%s (%s) zostaje optymalizowane", (url) => {
+    expect(shouldBypassImageOptimizer(url)).toBe(false);
+  });
+
+  it("null i undefined (brak zdjęcia) nie omijają optymalizatora ani nie rzucają", () => {
+    expect(shouldBypassImageOptimizer(null)).toBe(false);
+    expect(shouldBypassImageOptimizer(undefined)).toBe(false);
   });
 });

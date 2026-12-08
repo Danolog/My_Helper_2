@@ -82,6 +82,7 @@ export async function POST(request: Request) {
           clientId: result.clientId,
           salonName: result.salonName,
           withdrawalToken: result.withdrawalToken,
+          recipientHash: result.recipientHash,
         })
       : false;
     return photoLinkJson({

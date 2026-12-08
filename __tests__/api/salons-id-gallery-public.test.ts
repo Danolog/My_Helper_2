@@ -137,6 +137,54 @@ describe("GET /api/salons/[id]/gallery — publiczna galeria", () => {
     expect(await res.json()).toEqual(EXPECTED_A);
   });
 
+  describe("wpis ze zdjęcia wizyty z zgodą na galerię (A5)", () => {
+    const VISIT_PHOTO = "a2a2a2a2-0000-4000-8000-0000000000cc";
+    const ENTRY = "a2a2a2a2-0000-4000-8000-0000000000dd";
+    const HASH = "a".repeat(64);
+
+    function seedVisitEntry(consent: Record<string, unknown> = {}, photo: Record<string, unknown> = {}) {
+      seed();
+      tables.galleryPhotos!.push({
+        ...photoRow(ENTRY, SALON_A, { afterPhotoUrl: "https://x/v.jpg", createdAt: T3 }),
+        visitPhotoId: VISIT_PHOTO,
+      });
+      tables.visitPhotos = [{ id: VISIT_PHOTO, salonId: SALON_A, contentHash: HASH, status: "czeka_na_zgode", ...photo }];
+      tables.clientConsents = [
+        {
+          salonId: SALON_A,
+          visitPhotoId: VISIT_PHOTO,
+          photoHash: HASH,
+          purpose: "zdjecie_galeria",
+          decision: "udzielona",
+          confirmedAt: T2,
+          withdrawnAt: null,
+          ...consent,
+        },
+      ];
+    }
+
+    const ids = async () => ((await (await get(SALON_A)).json()).data as { id: string }[]).map((p) => p.id);
+
+    it("aktywna zgoda na galerię na to zdjęcie → wpis widoczny", async () => {
+      seedVisitEntry();
+      expect(await ids()).toContain(ENTRY);
+    });
+
+    it.each([
+      ["zgoda wycofana", { withdrawnAt: T3 }, {}],
+      ["zgoda niepotwierdzona", { confirmedAt: null }, {}],
+      ["odmowa", { decision: "odmowa" }, {}],
+      ["zgoda tylko na media społecznościowe", { purpose: "zdjecie_social" }, {}],
+      ["zgoda na inne bajty (skrót różny)", { photoHash: "b".repeat(64) }, {}],
+      ["zgoda zapisana dla innego salonu", { salonId: SALON_B }, {}],
+      ["zdjęcie wygasłe", {}, { status: "wygasly" }],
+    ])("%s → wpis ukryty (także w listach filtrów)", async (_label, consent, photo) => {
+      seedVisitEntry(consent, photo);
+      const body = await (await get(SALON_A)).json();
+      expect(body).toEqual(EXPECTED_A);
+    });
+  });
+
   it("zdjęcie salonu B nie występuje pod adresem salonu A", async () => {
     const body = await (await get(SALON_A)).json();
     expect(body.data.map((p: { id: string }) => p.id)).not.toContain(PHOTO_B1);
@@ -172,13 +220,17 @@ describe("GET /api/salons/[id]/gallery — publiczna galeria", () => {
 
   it("jawne listy kolumn i eq(salonId) w każdym zapytaniu; w listach filtrów także po stronie pracowników i usług", async () => {
     await get(SALON_A);
-    expect(selectCalls).toHaveLength(3);
+    expect(selectCalls).toHaveLength(4);
     expect(selectCalls.filter((c) => c.cols === null)).toEqual([]);
-    for (const q of selectCalls) {
-      expect(q.table).toBe("galleryPhotos");
-      expect(whereHasEq(q.where, "galleryPhotos.salonId", SALON_A)).toBe(true);
+    // Najpierw zgody na galerię (A5): rejestr i zdjęcia tylko tego salonu.
+    const [consents, photos, emps, svcs] = selectCalls;
+    expect(consents!.table).toBe("clientConsents");
+    expect(consents!.joins).toEqual(["visitPhotos"]);
+    expect(whereHasEq(consents!.where, "clientConsents.salonId", SALON_A)).toBe(true);
+    for (const q of [photos, emps, svcs]) {
+      expect(q!.table).toBe("galleryPhotos");
+      expect(whereHasEq(q!.where, "galleryPhotos.salonId", SALON_A)).toBe(true);
     }
-    const [photos, emps, svcs] = selectCalls;
     // Pracownicy bez phone i email.
     for (const q of selectCalls) {
       expect(Object.values(q.cols!)).not.toContain("employees.phone");

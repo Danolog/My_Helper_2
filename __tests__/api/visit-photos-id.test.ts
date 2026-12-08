@@ -92,6 +92,37 @@ describe("GET /api/visit-photos/[id]", () => {
     });
   });
 
+  it("?download=1 → załącznik z nazwą bez danych klientki (id zdjęcia + rozszerzenie z typu); ślad odczytu", async () => {
+    m.readPrivate.mockResolvedValue({ data: BYTES, contentType: "image/webp" });
+    const res = await GET(
+      createMockRequest(`http://localhost/api/visit-photos/${PHOTO}?download=1`),
+      createRouteParams(PHOTO)
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Disposition")).toBe(`attachment; filename="zdjecie-pracy-${PHOTO}.webp"`);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(m.auditVisitPhoto).toHaveBeenCalledWith("visit_photo.read", expect.objectContaining({ photoId: PHOTO }));
+  });
+
+  it("bez ?download (albo inna wartość) → inline", async () => {
+    expect((await get()).headers.get("Content-Disposition")).toBe("inline");
+    const res = await GET(
+      createMockRequest(`http://localhost/api/visit-photos/${PHOTO}?download=yes`),
+      createRouteParams(PHOTO)
+    );
+    expect(res.headers.get("Content-Disposition")).toBe("inline");
+  });
+
+  it("?download=1 pracownika przy cudzym zdjęciu → 403, bez bajtów", async () => {
+    m.requireSalonStaff.mockResolvedValue(ctx("employee", "66666666-6666-4666-8666-666666666666"));
+    const res = await GET(
+      createMockRequest(`http://localhost/api/visit-photos/${PHOTO}?download=1`),
+      createRouteParams(PHOTO)
+    );
+    expect(res.status).toBe(403);
+    expect(m.readPrivate).not.toHaveBeenCalled();
+  });
+
   it("Content-Type z wyniku readPrivate (png)", async () => {
     m.readPrivate.mockResolvedValue({ data: BYTES, contentType: "image/png" });
     expect((await get()).headers.get("Content-Type")).toBe("image/png");

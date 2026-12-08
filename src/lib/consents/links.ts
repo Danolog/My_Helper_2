@@ -4,10 +4,10 @@
  * w SMS-ie (`isSmsLinkOrigin`): poza localhost tylko https, bez skracaczy.
  */
 import { isSmsLinkOrigin } from "@/lib/salon-phone-sms";
-import { CONSENT_CONFIRM_TOKEN_PATTERN } from "./constants";
+import { CONSENT_CONFIRM_TOKEN_PATTERN, CONSENT_UNSUBSCRIBE_TOKEN_PATTERN } from "./constants";
 
 /** Adres aplikacji do linków w wiadomościach albo null (poza localhost tylko https). */
-function linkOrigin(): string | null {
+export function linkOrigin(): string | null {
   const origin = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
   return isSmsLinkOrigin(origin) ? origin : null;
 }
@@ -21,6 +21,19 @@ export function photoConsentUrl(token: string): string | null {
   if (!CONSENT_CONFIRM_TOKEN_PATTERN.test(token)) return null;
   const origin = linkOrigin();
   return origin ? `${origin}/zdjecie#${token}` : null;
+}
+
+/**
+ * Link wypisania (`/wypisz#<token>`) albo null. Działa bez logowania: strona pyta
+ * tylko o potwierdzenie i wycofuje zgodę tego wiersza. Token we FRAGMENCIE adresu,
+ * jak przy linku zdjęcia: przeglądarka go nie wysyła, więc nie trafia do logu żądań
+ * platformy. Stare linki `/wypisz/<token>` z wiadomości
+ * wysłanych wcześniej przekierowują na tę postać (`src/app/wypisz/[token]/route.ts`).
+ */
+export function consentUnsubscribeUrl(token: string): string | null {
+  if (!CONSENT_UNSUBSCRIBE_TOKEN_PATTERN.test(token)) return null;
+  const origin = linkOrigin();
+  return origin ? `${origin}/wypisz#${token}` : null;
 }
 
 /** Link potwierdzenia zgody (`/potwierdz/<token>`) albo null, gdy adresu nie da się użyć w SMS-ie. */

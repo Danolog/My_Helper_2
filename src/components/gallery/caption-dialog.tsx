@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import { Loader2, Pencil, Check, Sparkles, Copy, Instagram, Facebook, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -132,6 +133,7 @@ export function CaptionDialog({
               <div className="relative w-32 h-32 rounded-lg overflow-hidden border flex-shrink-0">
                 <Image
                   src={photo.afterPhotoUrl || photo.beforePhotoUrl || ""}
+                  unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl || photo.beforePhotoUrl)}
                   alt={photo.description || "Zdjęcie"}
                   fill
                   className="object-cover"

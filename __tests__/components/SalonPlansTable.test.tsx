@@ -52,7 +52,6 @@ afterEach(() => {
 describe("SalonPlansTable — stan przycisku", () => {
   it.each([
     ["Stripe", makeRow({ id: "s-stripe", hasStripe: true, status: "active" }), "Subskrypcja płatna przez Stripe, plan zmienia się tam"],
-    ["zaplanowana zmiana", makeRow({ id: "s-sched", plan: "pro", hasScheduledChange: true }), "Zaplanowana zmiana planu"],
     ["brak bieżącej subskrypcji", makeRow({ id: "s-none", plan: null, status: null, trialEndsAt: null }), "Brak bieżącej subskrypcji"],
   ])("%s → przycisk wyłączony z podpisem", (_n, row, reason) => {
     render(<SalonPlansTable initialRows={[row]} />);
@@ -69,6 +68,12 @@ describe("SalonPlansTable — stan przycisku", () => {
     expect(rowOf("s-basic").getByRole("button", { name: "Ustaw Pro" })).toBeEnabled();
     expect(rowOf("s-pro").getByRole("button", { name: "Ustaw Basic" })).toBeEnabled();
     expect(screen.queryByText("Subskrypcja płatna przez Stripe, plan zmienia się tam")).not.toBeInTheDocument();
+  });
+
+  it("zaplanowana zmiana planu (wiersz bez Stripe) → „Ustaw Basic” aktywny, bez podpisu (trasa zmienia plan i czyści zmianę)", () => {
+    render(<SalonPlansTable initialRows={[makeRow({ id: "s-sched", plan: "pro", status: "active", hasScheduledChange: true })]} />);
+    expect(rowOf("s-sched").getByRole("button", { name: "Ustaw Basic" })).toBeEnabled();
+    expect(screen.queryByText("Zaplanowana zmiana planu")).not.toBeInTheDocument();
   });
 
   it("polskie etykiety statusu i data końca okresu próbnego", () => {

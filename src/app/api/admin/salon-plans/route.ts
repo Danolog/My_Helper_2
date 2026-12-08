@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseBody } from "@/lib/api-validation";
 import { requirePlatformAdmin, isAuthError } from "@/lib/auth-middleware";
@@ -15,7 +15,7 @@ import type { AdminSalonPlanEntry } from "@/lib/server/system";
 // Odczyt bieżącego wiersza i zapis pod blokadą salonu (jak downgrade): bez
 // przeplotu z webhookiem i potwierdzeniem Checkoutu, które biorą tę samą blokadę.
 import { isSubscriptionLockFailure, withSalonSubscriptionLock } from "@/lib/subscription-locks";
-import { CURRENT_LOCAL_STATUSES } from "@/lib/subscription-predicates";
+import { CURRENT_LOCAL_STATUSES, hasRealStripeSubscription } from "@/lib/subscription-predicates";
 
 /**
  * Przełącznik planu salonu dla administratora platformy (`ADMIN_EMAILS`).
@@ -25,10 +25,14 @@ import { CURRENT_LOCAL_STATUSES } from "@/lib/subscription-predicates";
  * czytany z bazy przy każdym sprawdzeniu bramki planu, więc zmiana `plan_id`
  * wystarcza.
  *
- * Wiersze ze Stripe (`stripeSubscriptionId` ustawione) i z zaplanowaną
- * zmianą planu są poza przełącznikiem: plan takiego wiersza zmienia Stripe
- * albo zaplanowana zmiana na koniec okresu, a ręczna zmiana rozjechałaby
- * stan bazy z rozliczeniem.
+ * Wiersze z prawdziwą subskrypcją Stripe (`hasRealStripeSubscription`; dawna
+ * symulacja `sim_*` to brak Stripe) są poza przełącznikiem: ich plan idzie za
+ * ceną opłaconej faktury (webhook `invoice.paid`), a ręczna zmiana
+ * rozjechałaby stan bazy z rozliczeniem.
+ *
+ * Wiersz bez Stripe z zaplanowaną zmianą planu (sprzed zmiany planu wyłącznie
+ * przez obsługę — nic jej nie wykona): przełącznik zmienia plan i w tym samym
+ * zapisie czyści `scheduledPlanId` i `scheduledChangeAt`.
  *
  * Salon demonstracyjny (`isDemoSalon`) też: jego plan ustawia seed demo,
  * a przełączenie w trakcie pokazu wyłączyłoby funkcje planu (np. asystenta).
@@ -42,7 +46,6 @@ const adminSalonPlanSchema = z.object({
 /** Kody 409 — interfejs pokazuje po nich, dlaczego zmiana nie przeszła. */
 const CONFLICT = {
   stripe: { code: "STRIPE_MANAGED", error: "Subskrypcja jest płatna przez Stripe, plan zmienia się tam" },
-  scheduled: { code: "SCHEDULED_CHANGE", error: "Subskrypcja ma zaplanowaną zmianę planu" },
   samePlan: { code: "ALREADY_ON_PLAN", error: "Salon ma już ten plan" },
   demo: { code: DEMO_SALON_CODE, error: "Salon demonstracyjny ma stały plan, zmiana jest wyłączona" },
 } as const;
@@ -79,8 +82,8 @@ export async function GET() {
 /**
  * POST /api/admin/salon-plans — `{ salonId, plan }` ustawia plan bieżącej
  * subskrypcji salonu. 200 z nowym stanem wiersza; 404 bez salonu albo bez
- * bieżącej subskrypcji; 409 dla salonu demo, Stripe, zaplanowanej zmiany albo
- * tego samego planu.
+ * bieżącej subskrypcji; 409 dla salonu demo, Stripe albo tego samego planu.
+ * Zaplanowana zmiana na wierszu bez Stripe nie blokuje — zapis ją czyści.
  */
 export async function POST(request: Request) {
   const authResult = await requirePlatformAdmin();
@@ -126,6 +129,7 @@ export async function POST(request: Request) {
             trialEndsAt: salonSubscriptions.trialEndsAt,
             stripeSubscriptionId: salonSubscriptions.stripeSubscriptionId,
             scheduledPlanId: salonSubscriptions.scheduledPlanId,
+            scheduledChangeAt: salonSubscriptions.scheduledChangeAt,
           })
           .from(salonSubscriptions)
           .where(
@@ -137,8 +141,8 @@ export async function POST(request: Request) {
           .limit(1)
           .for("update");
         if (!current) return fail(404, { error: "Salon nie ma bieżącej subskrypcji" });
-        if (current.stripeSubscriptionId !== null) return fail(409, CONFLICT.stripe);
-        if (current.scheduledPlanId !== null) return fail(409, CONFLICT.scheduled);
+        if (hasRealStripeSubscription(current.stripeSubscriptionId)) return fail(409, CONFLICT.stripe);
+        const hadScheduledChange = current.scheduledPlanId !== null || current.scheduledChangeAt !== null;
 
         // Celowo bez filtra is_active (inaczej niż przy obniżeniu planu):
         // administrator może ustawić plan wyłączony ze sprzedaży, a bramka
@@ -154,16 +158,21 @@ export async function POST(request: Request) {
         const fromSlug = plans.find((p) => p.id === current.planId)?.slug ?? null;
 
         // Warunki powtórzone w zapisie (obrona w głąb): zapis nie przejdzie dla
-        // wiersza ze Stripe, z zaplanowaną zmianą ani z planem już docelowym.
+        // wiersza z prawdziwym Stripe ani z planem już docelowym.
         const [updated] = await tx
           .update(salonSubscriptions)
-          .set({ planId: target.id })
+          .set({
+            planId: target.id,
+            ...(hadScheduledChange ? { scheduledPlanId: null, scheduledChangeAt: null } : {}),
+          })
           .where(
             and(
               eq(salonSubscriptions.id, current.id),
               eq(salonSubscriptions.salonId, salonId),
-              isNull(salonSubscriptions.stripeSubscriptionId),
-              isNull(salonSubscriptions.scheduledPlanId),
+              or(
+                isNull(salonSubscriptions.stripeSubscriptionId),
+                sql`starts_with(${salonSubscriptions.stripeSubscriptionId}, 'sim_')`
+              ),
               ne(salonSubscriptions.planId, target.id)
             )
           )
@@ -180,7 +189,7 @@ export async function POST(request: Request) {
           hasStripe: false,
           hasScheduledChange: false,
         };
-        return { entry, fromSlug } as const;
+        return { entry, fromSlug, clearedScheduledChange: hadScheduledChange } as const;
       });
     } catch (error) {
       if (isSubscriptionLockFailure(error)) return lockBusyResponse();
@@ -195,6 +204,7 @@ export async function POST(request: Request) {
       from: result.fromSlug,
       to: targetSlug,
       adminUserId: authResult.user.id,
+      ...(result.clearedScheduledChange ? { clearedScheduledChange: true } : {}),
     });
 
     return NextResponse.json({ success: true, data: result.entry });

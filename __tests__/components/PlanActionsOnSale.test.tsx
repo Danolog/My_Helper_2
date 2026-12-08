@@ -24,6 +24,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { PlanActions } from "@/app/dashboard/subscription/_components/plan-actions";
 import type { AITier } from "@/lib/ai/plan-ai-limits";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { PLAN_FEATURES } from "@/lib/plan-features";
 import {
   PLAN_CHANGE_CONTACT_TEXT,
@@ -89,17 +90,20 @@ const pro: PlanFixture = {
 
 function renderActions(
   plan: PlanFixture,
-  status: "active" | "trialing" | "canceled",
+  status: "active" | "trialing" | "canceled" | "past_due",
   purchaseBlockedUntil: string | null = null,
   aiTier: AITier = "none",
+  row: { stripeSubscriptionId?: string | null; scheduledPlanId?: string | null } = {},
 ) {
+  const onChangePlan = vi.fn().mockResolvedValue(undefined);
   render(
     <PlanActions
       subscription={
         {
           status,
           cancelAtPeriodEnd: false,
-          scheduledPlanId: null,
+          scheduledPlanId: row.scheduledPlanId ?? null,
+          stripeSubscriptionId: row.stripeSubscriptionId ?? null,
           currentPeriodEnd: "2026-12-01T00:00:00.000Z",
         } as never
       }
@@ -108,14 +112,13 @@ function renderActions(
       purchaseBlockedUntil={purchaseBlockedUntil as never}
       aiTier={aiTier}
       changePlanLoading={false}
-      downgradeLoading={false}
       cancelLoading={false}
-      onChangePlan={vi.fn()}
-      onDowngrade={vi.fn()}
+      onChangePlan={onChangePlan}
       onCancel={vi.fn()}
       onRefresh={vi.fn()}
     />
   );
+  return onChangePlan;
 }
 
 const upgradeButton = () =>
@@ -160,10 +163,11 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(contactNote()).toBeNull();
     });
 
-    it("plan Pro, status active, bez zaplanowanej zmiany: jest przycisk „Zmień na Basic”, brak przycisku „Zmień na Pro”", () => {
+    it("plan Pro, status active, bez zaplanowanej zmiany: adres zamiast „Zmień na Basic”, brak przycisku „Zmień na Pro”", () => {
       renderActions(pro, "active");
 
-      expect(downgradeButton()).not.toBeNull();
+      expect(downgradeButton()).toBeNull();
+      expect(downgradeContactNote()).not.toBeNull();
       expect(upgradeButton()).toBeNull();
     });
   });
@@ -205,16 +209,35 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       purchase.open = true;
     });
 
-    it("plan Basic: przycisk zamiast adresu", () => {
-      renderActions(basic, "active");
+    it("plan Basic w okresie próbnym: przycisk zamiast adresu", () => {
+      renderActions(basic, "trialing");
 
       expect(upgradeButton()).not.toBeNull();
       expect(contactNote()).toBeNull();
     });
 
-    it("plan Basic, status active: jest przycisk „Zmień na Pro”, po kliknięciu okno ma przycisk „Potwierdź upgrade do Pro”", async () => {
-      const user = userEvent.setup();
+    // Zmianę planu opłaconej subskrypcji trasa zakupu odrzuca (409
+    // PLAN_CHANGE_UNSUPPORTED): zamiast okna, które skończyłoby się błędem,
+    // adres do zgłoszenia zmiany (zmiana ręczna).
+    it("opłacony Basic (active): brak przycisku „Zmień na Pro”, jest adres do zgłoszenia zmiany planu", () => {
       renderActions(basic, "active");
+
+      expect(upgradeButton()).toBeNull();
+      expect(contactNote()).toHaveTextContent(PLAN_CHANGE_CONTACT_TEXT);
+      expect(contactNote()).toHaveTextContent(SUPPORT_CONTACT);
+      expect(cancelButton()).not.toBeNull();
+    });
+
+    it.each(["canceled", "past_due"] as const)("plan Basic, status %s: ani przycisku „Zmień na Pro”, ani adresu", (status) => {
+      renderActions(basic, status);
+
+      expect(upgradeButton()).toBeNull();
+      expect(contactNote()).toBeNull();
+    });
+
+    it("plan Basic, status trialing: jest przycisk „Zmień na Pro”, po kliknięciu okno ma przycisk „Potwierdź upgrade do Pro”", async () => {
+      const user = userEvent.setup();
+      renderActions(basic, "trialing");
 
       const button = upgradeButton();
       expect(button).not.toBeNull();
@@ -225,13 +248,62 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       ).not.toBeNull();
     });
 
+    it("okno: przycisk potwierdzenia nieaktywny bez zgody na regulamin; po zaznaczeniu woła onChangePlan z Pro i wersją regulaminu", async () => {
+      const user = userEvent.setup();
+      const onChangePlan = renderActions(basic, "trialing");
+
+      await user.click(upgradeButton() as HTMLElement);
+      const confirm = await screen.findByRole("button", { name: "Potwierdź upgrade do Pro" });
+      expect(confirm).toBeDisabled();
+      const field = screen.getByTestId("checkout-terms-consent");
+      expect(field).toHaveTextContent(
+        `Akceptuję regulamin w wersji ${LEGAL_DOCUMENTS.terms.version}, w tym cenę planu, automatyczne odnowienie co miesiąc i skutki braku płatności (7 dni, potem tryb tylko do odczytu).`
+      );
+      expect(screen.getByRole("link", { name: "regulamin" })).toHaveAttribute("href", LEGAL_DOCUMENTS.terms.href);
+
+      await user.click(screen.getByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
+      expect(confirm).toBeEnabled();
+      await user.click(confirm);
+
+      expect(onChangePlan).toHaveBeenCalledTimes(1);
+      expect(onChangePlan).toHaveBeenCalledWith("pro", LEGAL_DOCUMENTS.terms.version);
+    });
+
+    it("okno zamknięte i otwarte ponownie: zgoda nie zostaje zaznaczona", async () => {
+      const user = userEvent.setup();
+      renderActions(basic, "trialing");
+
+      await user.click(upgradeButton() as HTMLElement);
+      await user.click(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
+      await user.click(screen.getByRole("button", { name: "Anuluj" }));
+      await user.click(upgradeButton() as HTMLElement);
+
+      expect(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeDisabled();
+    });
+
+    it("409 TERMS_VERSION_MISMATCH po potwierdzeniu: zgoda wyczyszczona, przycisk potwierdzenia znów nieaktywny", async () => {
+      const user = userEvent.setup();
+      const onChangePlan = renderActions(basic, "trialing");
+      onChangePlan.mockResolvedValue("TERMS_VERSION_MISMATCH");
+
+      await user.click(upgradeButton() as HTMLElement);
+      await user.click(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ }));
+      await user.click(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" }));
+      expect(onChangePlan).toHaveBeenCalledTimes(1);
+
+      await user.click(upgradeButton() as HTMLElement);
+      expect(await screen.findByRole("checkbox", { name: /Akceptuję regulamin w wersji/ })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Potwierdź upgrade do Pro" })).toBeDisabled();
+    });
+
     it.each([
       ["cheap", "Przejdź na plan Pro. Masz w nim wszystkie funkcje AI, nie tylko te z planu Basic."],
       ["full", "Przejdź na plan Pro. Funkcje AI masz w cenie planu."],
       ["none", "Przejdź na plan Pro."],
     ] as const)("aiTier=%s: opis w oknie zmiany planu według poziomu AI", async (aiTier, expected) => {
       const user = userEvent.setup();
-      renderActions(basic, "active", null, aiTier);
+      renderActions(basic, "trialing", null, aiTier);
 
       await user.click(upgradeButton() as HTMLElement);
 
@@ -240,18 +312,19 @@ describe("PlanActions — przycisk „Zmień na Pro” a lista PLANS_ON_SALE", (
       expect(intro.textContent).not.toMatch(/odblokuj/i);
     });
 
-    it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmień na Pro”, jest przycisk „Zmień na Basic”", () => {
+    it("plan Pro, status active, bez zaplanowanej zmiany: brak przycisku „Zmień na Pro” i „Zmień na Basic”, jest adres", () => {
       renderActions(pro, "active");
 
       expect(upgradeButton()).toBeNull();
-      expect(downgradeButton()).not.toBeNull();
+      expect(downgradeButton()).toBeNull();
+      expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
     });
   });
 });
 
-describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji", () => {
-  // Trasa obniżenia planu szuka wyłącznie subskrypcji `active`: w okresie
-  // próbnym przycisk prowadziłby do 404, więc zamiast niego jest adres.
+describe("PlanActions — zmiana Pro na Basic przez obsługę", () => {
+  // Trasa obniżenia planu odpowiada 409 każdej aktywnej subskrypcji, a w okresie
+  // próbnym 404 — przycisku nie ma w żadnym stanie, jest adres.
   it("plan Pro, status trialing: brak przycisku „Zmień na Basic”, jest adres do zgłoszenia zmiany planu", () => {
     renderActions(pro, "trialing");
 
@@ -270,11 +343,13 @@ describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji
     expect(downgradeContactNote()).not.toBeNull();
   });
 
-  it("plan Pro, status active: przycisk „Zmień na Basic” jak dotąd, bez adresu", () => {
+  it("plan Pro, status active: adres zamiast przycisku „Zmień na Basic”", () => {
     renderActions(pro, "active");
 
-    expect(downgradeButton()).not.toBeNull();
-    expect(downgradeContactNote()).toBeNull();
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+    expect(downgradeContactNote()).toHaveTextContent(SUPPORT_CONTACT);
+    expect(cancelButton()).not.toBeNull();
   });
 
   it.each(["active", "trialing", "canceled"] as const)(
@@ -296,6 +371,59 @@ describe("PlanActions — „Zmień na Basic” tylko dla opłaconej subskrypcji
   it("tekst adresu mówi o planie Basic i podaje adres wsparcia", () => {
     expect(PLAN_DOWNGRADE_CONTACT_TEXT).toBe(`Zmianę planu na Basic zgłoś e-mailem na ${SUPPORT_CONTACT}.`);
     expect(PLAN_CHANGE_CONTACT_TEXT).toBe(`Zmianę planu na Pro zgłoś e-mailem na ${SUPPORT_CONTACT}.`);
+  });
+});
+
+describe("PlanActions — „Zmień na Basic” a Stripe i stara zaplanowana zmiana", () => {
+  // Trasa obniżenia odrzuca każdą aktywną subskrypcję (409
+  // PLAN_CHANGE_UNSUPPORTED): zmianę planu robi obsługa.
+  it.each([false, true])("plan Pro, active, prawdziwe id Stripe (zakup otwarty: %s): adres zamiast przycisku", (open) => {
+    purchase.open = open;
+    catalog.withPro = open;
+    renderActions(pro, "active", null, "none", { stripeSubscriptionId: "sub_paid_1" });
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+    expect(downgradeContactNote()).toHaveTextContent(SUPPORT_CONTACT);
+    expect(cancelButton()).not.toBeNull();
+  });
+
+  it.each([null, "sim_123"])("plan Pro, active, id Stripe %s: adres zamiast przycisku", (stripeSubscriptionId) => {
+    renderActions(pro, "active", null, "none", { stripeSubscriptionId });
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+  });
+
+  it.each([
+    ["prawdziwe id Stripe", "sub_paid_1"],
+    ["bez Stripe", null],
+  ])("plan Pro, active, %s, stara zaplanowana zmiana: adres, bez przycisku", (_n, stripeSubscriptionId) => {
+    renderActions(pro, "active", null, "none", { stripeSubscriptionId, scheduledPlanId: "p1" });
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+    expect(downgradeContactNote()).toHaveTextContent(SUPPORT_CONTACT);
+  });
+
+  it.each(["canceled", "past_due"] as const)("plan Pro, %s, prawdziwe id Stripe: ani przycisku, ani adresu", (status) => {
+    renderActions(pro, status, null, "none", { stripeSubscriptionId: "sub_paid_1" });
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toBeNull();
+  });
+
+  it("plan Pro, trialing, prawdziwe id Stripe: adres jak w okresie próbnym", () => {
+    renderActions(pro, "trialing", null, "none", { stripeSubscriptionId: "sub_paid_1" });
+
+    expect(downgradeButton()).toBeNull();
+    expect(downgradeContactNote()).toHaveTextContent(PLAN_DOWNGRADE_CONTACT_TEXT);
+  });
+
+  it("plan Basic, active, prawdziwe id Stripe: brak adresu do zmiany na Basic", () => {
+    renderActions(basic, "active", null, "none", { stripeSubscriptionId: "sub_paid_1" });
+
+    expect(downgradeContactNote()).toBeNull();
   });
 });
 

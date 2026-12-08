@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect } from "react";
 import Image from "next/image";
+import { shouldBypassImageOptimizer } from "@/lib/visit-photos/public-copy-url";
 import { ArrowLeft, Trash2, Image as ImageIcon, Loader2, SlidersHorizontal, FolderPlus, FolderOpen, Folder, FolderMinus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -476,17 +477,17 @@ export function AlbumManager({
                       {isPair ? (
                         <div className="w-full h-full flex">
                           <div className="w-1/2 h-full relative overflow-hidden">
-                            <Image src={photo.beforePhotoUrl!} alt="Przed" fill style={{ width: '200%' }} className="object-cover" />
+                            <Image src={photo.beforePhotoUrl!} unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)} alt="Przed" fill style={{ width: '200%' }} className="object-cover" />
                           </div>
                           <div className="w-0.5 bg-white z-10 relative" />
                           <div className="w-1/2 h-full relative overflow-hidden">
-                            <Image src={photo.afterPhotoUrl!} alt="Po" fill style={{ width: '200%', objectPosition: 'right' }} className="object-cover" />
+                            <Image src={photo.afterPhotoUrl!} unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)} alt="Po" fill style={{ width: '200%', objectPosition: 'right' }} className="object-cover" />
                           </div>
                         </div>
                       ) : photo.afterPhotoUrl ? (
-                        <Image src={photo.afterPhotoUrl} alt={photo.description || "Zdjęcie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
+                        <Image src={photo.afterPhotoUrl} unoptimized={shouldBypassImageOptimizer(photo.afterPhotoUrl)} alt={photo.description || "Zdjęcie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
                       ) : photo.beforePhotoUrl ? (
-                        <Image src={photo.beforePhotoUrl} alt={photo.description || "Zdjęcie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
+                        <Image src={photo.beforePhotoUrl} unoptimized={shouldBypassImageOptimizer(photo.beforePhotoUrl)} alt={photo.description || "Zdjęcie"} fill className="object-cover" sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center bg-muted">
                           <ImageIcon className="w-12 h-12 text-muted-foreground" />

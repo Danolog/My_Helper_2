@@ -236,6 +236,43 @@ describe("POST /api/subscriptions/confirm — 200", () => {
     ]);
   });
 
+  it("aktywny wiersz z zaplanowaną zmianą planu: zakup czyści scheduledPlanId i scheduledChangeAt", async () => {
+    withStripe(checkoutSession());
+    f.selects.push([], [PLAN_PRO], [
+      {
+        id: "sub-active",
+        salonId: "salon-1",
+        planId: "plan-basic",
+        status: "active",
+        stripeSubscriptionId: null,
+        scheduledPlanId: "plan-basic",
+        scheduledChangeAt: new Date(Date.now() - 86_400_000),
+      },
+    ]);
+
+    expect((await confirm()).status).toBe(200);
+    expect(subWrites()).toEqual([
+      expect.objectContaining({
+        op: "update",
+        values: expect.objectContaining({
+          planId: PLAN_PRO.id,
+          stripeSubscriptionId: "sub_1",
+          scheduledPlanId: null,
+          scheduledChangeAt: null,
+        }),
+      }),
+    ]);
+  });
+
+  it("nowy wiersz: zaplanowana zmiana planu jawnie pusta", async () => {
+    withStripe(checkoutSession());
+    f.selects.push([], [PLAN_PRO], []);
+    expect((await confirm()).status).toBe(200);
+    expect(subWrites()[0]?.values).toEqual(
+      expect.objectContaining({ scheduledPlanId: null, scheduledChangeAt: null })
+    );
+  });
+
   it("aktywny wiersz z dawnej symulacji (sim_) zostaje zastąpiony prawdziwą subskrypcją", async () => {
     withStripe(checkoutSession());
     f.selects.push([], [PLAN_PRO], [{ id: "sub-sim", status: "active", stripeSubscriptionId: "sim_123" }]);

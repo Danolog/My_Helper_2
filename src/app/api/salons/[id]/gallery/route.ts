@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, desc, and, isNotNull, isNull } from "drizzle-orm";
+import { eq, desc, and, isNotNull } from "drizzle-orm";
 import { isValidUuid } from "@/lib/api-validation";
 import { logger } from "@/lib/logger";
 import { galleryPhotos, employees, services } from "@/lib/schema";
@@ -9,6 +9,7 @@ import { galleryPhotos, employees, services } from "@/lib/schema";
 // trzymają jawne listy kolumn i jawne eq(salonId), także po stronie złączeń
 // z pracownikami i usługami.
 import { forSalon } from "@/lib/server/repository";
+import { galleryConsentedVisitPhotoIds, publicGalleryVisibility } from "@/lib/visit-photos/gallery-visibility";
 
 /** Treść 400 dla parametru o złym formacie (nazwa parametru w komunikacie). */
 const invalidIdResponse = (param: string) =>
@@ -32,9 +33,8 @@ export async function GET(
     if (employeeId && !isValidUuid(employeeId)) return invalidIdResponse("employee id");
     if (serviceId && !isValidUuid(serviceId)) return invalidIdResponse("service id");
 
-    // Build filter conditions. Wpis powiązany ze zdjęciem wizyty (0036) nie jest publiczny,
-    // dopóki zgoda na galerię go nie odsłoni; ten sam warunek w listach filtrów niżej.
-    const conditions = [eq(galleryPhotos.salonId, salonId), isNull(galleryPhotos.visitPhotoId)];
+    // Build filter conditions (bez warunku widoczności — ten powstaje w transakcji niżej).
+    const conditions = [eq(galleryPhotos.salonId, salonId)];
     if (employeeId) {
       conditions.push(eq(galleryPhotos.employeeId, employeeId));
     }
@@ -48,6 +48,10 @@ export async function GET(
 
     const { photos, availableEmployees, availableServices } = await forSalon(salonId).raw(
       async (tx) => {
+        // Wpis powiązany ze zdjęciem wizyty (0036) jest publiczny tylko przy aktywnej zgodzie
+        // na galerię (A5); ten sam warunek w liście zdjęć i w obu listach filtrów.
+        const visible = publicGalleryVisibility(await galleryConsentedVisitPhotoIds(tx, salonId));
+
         // eq(salonId) także w warunku złączeń: zdjęcie z odwołaniem do
         // pracownika lub usługi innego salonu nie ujawnia ich imienia ani nazwy.
         const photos = await tx
@@ -77,7 +81,7 @@ export async function GET(
             services,
             and(eq(galleryPhotos.serviceId, services.id), eq(services.salonId, salonId))
           )
-          .where(and(...conditions))
+          .where(and(...conditions, visible))
           .orderBy(desc(galleryPhotos.createdAt));
 
         // Also fetch distinct services and employees for filter options
@@ -89,7 +93,7 @@ export async function GET(
           })
           .from(galleryPhotos)
           .innerJoin(employees, eq(galleryPhotos.employeeId, employees.id))
-          .where(and(eq(galleryPhotos.salonId, salonId), isNull(galleryPhotos.visitPhotoId), eq(employees.salonId, salonId)))
+          .where(and(eq(galleryPhotos.salonId, salonId), visible, eq(employees.salonId, salonId)))
           .groupBy(employees.id, employees.firstName, employees.lastName);
 
         const availableServices = await tx
@@ -99,7 +103,7 @@ export async function GET(
           })
           .from(galleryPhotos)
           .innerJoin(services, eq(galleryPhotos.serviceId, services.id))
-          .where(and(eq(galleryPhotos.salonId, salonId), isNull(galleryPhotos.visitPhotoId), eq(services.salonId, salonId)))
+          .where(and(eq(galleryPhotos.salonId, salonId), visible, eq(services.salonId, salonId)))
           .groupBy(services.id, services.name);
 
         return { photos, availableEmployees, availableServices };

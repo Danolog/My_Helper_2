@@ -137,3 +137,33 @@ describe("VisitPhotoCard", () => {
     expect(m.mutationFetch).toHaveBeenCalledWith(`/api/visit-photos/${PHOTO}`, { method: "DELETE" });
   });
 });
+
+describe("VisitPhotoCard — prośba o zgodę e-mailem (A5)", () => {
+  it("zdjęcie czekające na zgodę → przycisk „Poproś o zgodę e-mailem” przy zdjęciu", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(listResponse([{ id: PHOTO, status: "czeka_na_zgode", createdAt: "x" }])));
+    renderCard({ role: "employee" });
+    await screen.findByAltText("Zdjęcie pracy 1");
+    expect(screen.getByTestId("photo-consent-request")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Poproś o zgodę e-mailem/ })).toBeTruthy();
+  });
+
+  it("zdjęcie z decyzją (inny status) → bez przycisku prośby", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(listResponse([{ id: PHOTO, status: "gotowy", createdAt: "x" }])));
+    renderCard();
+    await screen.findByAltText("Zdjęcie pracy 1");
+    expect(screen.queryByTestId("photo-consent-request")).toBeNull();
+  });
+
+  it("wysyłka z karty: POST na trasę linku zgody tego zdjęcia", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(listResponse([{ id: PHOTO, status: "czeka_na_zgode", createdAt: "x" }])));
+    m.mutationFetch.mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    renderCard();
+    await screen.findByAltText("Zdjęcie pracy 1");
+    await user.click(screen.getByRole("checkbox", { name: /adres/i }));
+    await user.click(screen.getByRole("button", { name: /Poproś o zgodę e-mailem/ }));
+    await waitFor(() =>
+      expect(m.mutationFetch).toHaveBeenCalledWith(`/api/visit-photos/${PHOTO}/consent-link`, expect.objectContaining({ method: "POST" }))
+    );
+  });
+});

@@ -75,6 +75,14 @@ export { cleanupVisitLinkTokens, resolveVisitToken } from "./visit-link";
 export { resolveConsentConfirmToken, resolveConsentUnsubscribeToken, resolvePhotoLinkToken } from "./consents";
 export type { ConsentConfirmTarget, ConsentUnsubscribeTarget, PhotoLinkTarget } from "./consents";
 export type { VisitTokenCleanupResult, VisitTokenTarget } from "./visit-link";
-export { cleanupExpiredVisitPhotoAudit, cleanupExpiredVisitPhotos } from "./visit-photos-retention";
-export type { VisitPhotoAuditRetentionResult, VisitPhotoRetentionResult } from "./visit-photos-retention";
+export {
+  cleanupExpiredVisitPhotoAudit,
+  cleanupExpiredVisitPhotos,
+  cleanupOrphanedVisitPhotoCopies,
+} from "./visit-photos-retention";
+export type {
+  OrphanedCopyCleanupResult,
+  VisitPhotoAuditRetentionResult,
+  VisitPhotoRetentionResult,
+} from "./visit-photos-retention";
 export type { ClientAppointmentForCancel } from "./client-portal";

@@ -33,6 +33,9 @@ import {
  * → 404; brak uprawnień → 403; zdjęcie innego salonu, nieistniejące, ze
  * statusem `wygasly` albo bez obiektu w zasobniku (np. po retencji) → 404.
  *
+ * `?download=1` zwraca te same bajty jako załącznik (`Content-Disposition: attachment`) do
+ * „Pobierz zdjęcie” w kolejce publikacji (A5); uprawnienia i ślad odczytu bez zmian.
+ *
  * Każdy udany odczyt i usunięcie zostawia ślad w logu (`[VisitPhotos] audit`):
  * konto, salon, id zdjęcia — bez danych klientki.
  */
@@ -41,17 +44,26 @@ type RouteParams = { params: Promise<{ id: string }> };
 
 const NOT_FOUND = () => NextResponse.json({ success: false, error: "Nie znaleziono zdjęcia" }, { status: 404 });
 
-/** Nagłówki odpowiedzi z bajtami zdjęcia: bez pamięci podręcznej i bez zgadywania typu. */
-function photoHeaders(contentType: string): HeadersInit {
+/** Rozszerzenie pliku do pobrania (`?download=1`, „Pobierz zdjęcie” w kolejce publikacji, A5). */
+const DOWNLOAD_EXTENSION: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/**
+ * Nagłówki odpowiedzi z bajtami zdjęcia: bez pamięci podręcznej i bez zgadywania typu. Pobranie:
+ * stała nazwa pliku bez danych klientki (id zdjęcia i rozszerzenie z typu).
+ */
+function photoHeaders(contentType: string, download: { photoId: string } | null): HeadersInit {
+  const extension = DOWNLOAD_EXTENSION[contentType] ?? "jpg";
   return {
     "Content-Type": contentType,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
-    "Content-Disposition": "inline",
+    "Content-Disposition": download
+      ? `attachment; filename="zdjecie-pracy-${download.photoId}.${extension}"`
+      : "inline",
   };
 }
 
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
   if (!isVisitPhotosEnabled()) return NOT_FOUND();
   try {
     const { id } = await params;
@@ -75,7 +87,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     await auditVisitPhoto("visit_photo.read", { salonId: ctx.salonId, photoId: photo.id, actorUserId: ctx.userId });
     return new NextResponse(new Uint8Array(object.data), {
       status: 200,
-      headers: photoHeaders(object.contentType),
+      headers: photoHeaders(
+        object.contentType,
+        new URL(request.url).searchParams.get("download") === "1" ? { photoId: photo.id } : null
+      ),
     });
   } catch (error) {
     logger.error("[VisitPhotos API] GET error", { ...toErrorIdentity(error) });

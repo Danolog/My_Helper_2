@@ -7,6 +7,7 @@ import { mutationFetch } from "@/lib/api-client";
 import { cancelSuccessDescription } from "../_types";
 import type {
   AccessData,
+  ChangePlanHandler,
   SubscriptionData,
   PlanData,
   ScheduledPlanData,
@@ -32,12 +33,11 @@ interface UseSubscriptionDataReturn {
   expirationData: ExpirationData | null;
   cancelLoading: boolean;
   changePlanLoading: boolean;
-  downgradeLoading: boolean;
   cancelDowngradeLoading: boolean;
   fetchSubscription: (signal?: AbortSignal | null) => Promise<void>;
   handleCancel: () => Promise<void>;
-  handleChangePlan: (targetSlug: string) => Promise<void>;
-  handleDowngrade: (targetSlug: string) => Promise<void>;
+  /** Zwraca kod odmowy trasy zakupu albo null (`ChangePlanHandler`). */
+  handleChangePlan: ChangePlanHandler;
   handleCancelDowngrade: () => Promise<void>;
   setLoading: (loading: boolean) => void;
 }
@@ -58,7 +58,6 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   const [error, setError] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
   const [changePlanLoading, setChangePlanLoading] = useState(false);
-  const [downgradeLoading, setDowngradeLoading] = useState(false);
   const [cancelDowngradeLoading, setCancelDowngradeLoading] = useState(false);
   const [expirationData, setExpirationData] = useState<ExpirationData | null>(
     null,
@@ -170,25 +169,27 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
   /**
    * Change the plan (upgrade only).
    * Uses the checkout API which handles new subscriptions and upgrades.
+   * `acceptedTermsVersion`: wersja regulaminu z zaznaczonego pola zgody.
    */
   const handleChangePlan = useCallback(
-    async (targetSlug: string) => {
+    async (targetSlug: string, acceptedTermsVersion: string): Promise<string | null> => {
       setChangePlanLoading(true);
       try {
         const res = await mutationFetch("/api/subscriptions/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planSlug: targetSlug }),
+          body: JSON.stringify({ planSlug: targetSlug, acceptedTermsVersion }),
         });
         const data = await res.json();
 
         if (!res.ok || !data.success) {
+          // Odmowa z trasy (m.in. 409 o wersji regulaminu i o umowie powierzenia) pokazana salonowi.
           toast.error(data.error || "Nie udało się zmienić planu");
           // 409: the purchase was refused; refresh the current subscription data.
           if (res.status === 409) {
             await fetchSubscription();
           }
-          return;
+          return typeof data.code === "string" ? data.code : null;
         }
 
         // Navigate to checkout URL or refresh if dev fallback
@@ -206,45 +207,7 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
       } finally {
         setChangePlanLoading(false);
       }
-    },
-    [fetchSubscription],
-  );
-
-  /**
-   * Schedule a downgrade to a lower plan.
-   * The change takes effect at the end of the current billing period.
-   */
-  const handleDowngrade = useCallback(
-    async (targetSlug: string) => {
-      setDowngradeLoading(true);
-      try {
-        const res = await mutationFetch("/api/subscriptions/downgrade", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ targetPlanSlug: targetSlug }),
-        });
-        const data = await res.json();
-
-        if (!res.ok || !data.success) {
-          toast.error(
-            data.error || "Nie udało się zaplanować obniżenia planu",
-          );
-          return;
-        }
-
-        toast.success("Obniżenie planu zaplanowane", {
-          description:
-            "Plan zostanie zmieniony na Basic po zakończeniu bieżącego okresu rozliczeniowego.",
-        });
-
-        // Refresh subscription data
-        setLoading(true);
-        await fetchSubscription();
-      } catch {
-        toast.error("Wystąpił błąd podczas obniżania planu");
-      } finally {
-        setDowngradeLoading(false);
-      }
+      return null;
     },
     [fetchSubscription],
   );
@@ -290,12 +253,10 @@ export function useSubscriptionData(): UseSubscriptionDataReturn {
     expirationData,
     cancelLoading,
     changePlanLoading,
-    downgradeLoading,
     cancelDowngradeLoading,
     fetchSubscription,
     handleCancel,
     handleChangePlan,
-    handleDowngrade,
     handleCancelDowngrade,
     setLoading,
   };

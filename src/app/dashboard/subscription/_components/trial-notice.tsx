@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle, Timer, CreditCard, Loader2 } from "lucide-react";
+import { CheckoutTermsConsentField } from "@/components/subscription/checkout-terms-consent";
 import { PlanPriceHeadline } from "@/components/subscription/plan-price-headline";
 import { Button } from "@/components/ui/button";
 import { trialTone } from "@/components/subscription/trial-tone";
 import { isPlanPurchaseOpen } from "@/lib/features";
+import { TERMS_VERSION_MISMATCH_CODE, checkoutTermsConsent } from "@/lib/legal/checkout-consent";
 import { planOnSaleOr } from "@/lib/plan-catalog";
 import {
   READ_ONLY_BANNER_TEXT,
@@ -13,7 +16,7 @@ import {
 } from "@/lib/salon-read-only";
 import { netGrosze } from "@/lib/plan-price";
 import { formatDate, trialDayCounts } from "../_types";
-import type { SubscriptionData, PlanData, AllPlansMap } from "../_types";
+import type { SubscriptionData, PlanData, AllPlansMap, ChangePlanHandler } from "../_types";
 
 /** Zdanie w miejscu przycisku zakupu, gdy zakup planu jest zamknięty (`isPlanPurchaseOpen()`). */
 export const PURCHASE_CLOSED_CONTACT_TEXT =
@@ -24,8 +27,11 @@ interface TrialNoticeProps {
   plan: PlanData;
   allPlans: AllPlansMap;
   changePlanLoading: boolean;
-  onChangePlan: (slug: string) => Promise<void>;
+  onChangePlan: ChangePlanHandler;
 }
+
+/** Pole zgody na regulamin przy zakupie (wersja z rejestru dokumentów). */
+const TERMS_CONSENT = checkoutTermsConsent();
 
 /**
  * Cena z wiersza planu, albo null, gdy jej brak lub ma zły format — wtedy
@@ -50,6 +56,8 @@ export function TrialNotice({
   changePlanLoading,
   onChangePlan,
 }: TrialNoticeProps) {
+  // Zgoda na regulamin przy zakupie: bez zaznaczenia przycisk zakupu jest nieaktywny.
+  const [termsAccepted, setTermsAccepted] = useState(false);
   if (subscription.status !== "trialing" || !subscription.trialEndsAt) {
     return null;
   }
@@ -70,6 +78,11 @@ export function TrialNotice({
   const soldSlug = planOnSaleOr(plan.slug);
   const soldPrice = validPriceOrNull(allPlans[soldSlug]?.priceMonthly);
   const purchaseOpen = isPlanPurchaseOpen();
+  async function buyPlan(slug: string, version: string) {
+    const refusalCode = await onChangePlan(slug, version);
+    // Regulamin zmienił się w trakcie: zgoda dotyczyła poprzedniej wersji.
+    if (refusalCode === TERMS_VERSION_MISMATCH_CODE) setTermsAccepted(false);
+  }
   const readOnlyAfterTrial =
     "Po zakończeniu okresu próbnego panel przejdzie w tryb tylko do odczytu.";
 
@@ -134,28 +147,40 @@ export function TrialNotice({
 
       {/* Subscribe CTA button — przy zamkniętym zakupie zamiast niego kontakt */}
       {purchaseOpen ? (
-        <div className="flex items-center gap-3 mt-1">
-          <Button
-            size="sm"
-            onClick={() => onChangePlan(soldSlug)}
+        <div className="flex flex-col gap-2 mt-1">
+          <CheckoutTermsConsentField
+            id="trial-accept-terms"
+            consent={TERMS_CONSENT}
+            checked={termsAccepted}
+            onCheckedChange={setTermsAccepted}
             disabled={changePlanLoading}
-            className={
-              isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : ""
-            }
-          >
-            {changePlanLoading ? (
-              <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-            ) : (
-              <CreditCard className="h-3 w-3 mr-2" />
+            trialActive={!trialEnded}
+          />
+          <div className="flex items-center gap-3">
+            <Button
+              size="sm"
+              onClick={() => {
+                if (TERMS_CONSENT && termsAccepted) void buyPlan(soldSlug, TERMS_CONSENT.version);
+              }}
+              disabled={changePlanLoading || TERMS_CONSENT === null || !termsAccepted}
+              className={
+                isNearEnd ? "bg-warning hover:bg-warning/90 text-warning-foreground" : ""
+              }
+            >
+              {changePlanLoading ? (
+                <Loader2 className="h-3 w-3 mr-2 animate-spin" />
+              ) : (
+                <CreditCard className="h-3 w-3 mr-2" />
+              )}
+              Wykup subskrypcję
+            </Button>
+            {/* Przypis o cenach brutto renderuje karta planu (CurrentPlanCard), w której stoi ten komunikat. */}
+            {soldPrice && (
+              <span className={`text-xs ${tone.body}`}>
+                <PlanPriceHeadline price={soldPrice} /> po okresie próbnym
+              </span>
             )}
-            Wykup subskrypcję
-          </Button>
-          {/* Przypis „*ceny netto” renderuje karta planu (CurrentPlanCard), w której stoi ten komunikat. */}
-          {soldPrice && (
-            <span className={`text-xs ${tone.body}`}>
-              <PlanPriceHeadline price={soldPrice} /> po okresie próbnym
-            </span>
-          )}
+          </div>
         </div>
       ) : (
         <p

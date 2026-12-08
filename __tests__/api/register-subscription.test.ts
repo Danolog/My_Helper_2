@@ -894,6 +894,7 @@ describe("POST /api/register-subscription — akceptacja regulaminu i DPA", () =
 
   it.each([
     ["źródło spoza formularza (email_pilot)", { ...ACCEPTED, acceptanceSource: "email_pilot" }],
+    ["źródło zakupu planu (checkout)", { ...ACCEPTED, acceptanceSource: "checkout" }],
     ["wersja nie jest napisem", { ...ACCEPTED, termsVersion: 20261201 }],
     ["wersja dłuższa niż 64 znaki", { ...ACCEPTED, dpaVersion: "x".repeat(65) }],
   ])("%s → 400 z walidacji, bez zapytań", async (_n, fields) => {

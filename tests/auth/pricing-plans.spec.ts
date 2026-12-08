@@ -16,10 +16,11 @@ import { test, expect } from '../fixtures';
 const PLAN_SLUGS = ['basic', 'pro'] as const;
 const AFTER_TRIAL = 'Do wyboru po okresie próbnym.';
 const NO_CHARGE = /Nie pobieramy żadnych opłat\./;
-const PRICE = /\d+ zł\/miesiąc\*/;
+const PRICE = /^\d+,\d{2} zł\/miesiąc brutto \(\d+ zł netto \+ 23% VAT\)$/;
+const FOOTNOTE = 'Ceny brutto, zawierają 23% VAT.';
 const HEADING = /^Dwa plany\./;
 test.describe('Cennik i rejestracja bez wyboru planu', () => {
-  test('/pricing: dwie karty Basic i Pro z ceną netto, pełnymi listami i zdaniem o braku opłat', { tag: '@smoke' }, async ({ page }) => {
+  test('/pricing: dwie karty Basic i Pro z ceną brutto i dopiskiem netto, pełnymi listami i zdaniem o braku opłat', { tag: '@smoke' }, async ({ page }) => {
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { level: 1, name: HEADING })).toBeVisible({ timeout: 15000 });
 
@@ -28,10 +29,8 @@ test.describe('Cennik i rejestracja bez wyboru planu', () => {
       await expect(card).toBeVisible();
       await expect(card.getByTestId('plan-price')).toHaveText(PRICE);
       await expect(card.getByTestId('plan-feature')).toHaveText(featuresFor(slug, null));
-      // Ceny netto: karta nie mówi o VAT ani o cenie brutto.
-      await expect(card).not.toContainText(/VAT|brutto/);
     }
-    await expect(page.getByTestId('plan-price-footnote')).toHaveText('*ceny netto');
+    await expect(page.getByTestId('plan-price-footnote')).toHaveText(FOOTNOTE);
     await expect(page.getByTestId('plan-billing-note')).toHaveText(NO_CHARGE);
   });
 
@@ -48,7 +47,7 @@ test.describe('Cennik i rejestracja bez wyboru planu', () => {
     await expect(section.getByTestId('plan-card-basic').getByRole('link', { name: 'Zacznij za darmo' })).toHaveAttribute('href', '/register');
     await expect(section.getByTestId('plan-card-pro').getByRole('link', { name: 'Zacznij za darmo' })).toHaveCount(0);
     await expect(section.getByTestId('plan-card-pro').getByTestId('plan-after-trial-note')).toHaveText(AFTER_TRIAL);
-    await expect(section.getByTestId('plan-price-footnote')).toHaveText('*ceny netto');
+    await expect(section.getByTestId('plan-price-footnote')).toHaveText(FOOTNOTE);
     await expect(section.getByTestId('plan-purchase-closed-note')).toHaveText(NO_CHARGE);
   });
 

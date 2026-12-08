@@ -111,11 +111,9 @@ describe("CurrentPlanCard — wiersze AI przy poziomie AI none, cheap i full", (
         purchaseBlockedUntil={null}
         aiTier={aiTier}
         changePlanLoading={false}
-        downgradeLoading={false}
         cancelLoading={false}
         cancelDowngradeLoading={false}
         onChangePlan={vi.fn()}
-        onDowngrade={vi.fn()}
         onCancel={vi.fn()}
         onCancelDowngrade={vi.fn()}
         onRefresh={vi.fn()}

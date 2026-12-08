@@ -36,9 +36,12 @@ import Stripe from "stripe";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST } from "@/app/api/subscriptions/checkout/route";
 import { PURCHASE_CLOSED_CODE, PURCHASE_CLOSED_MESSAGE } from "@/lib/features";
+import { DPA_ACCEPTANCE_REQUIRED_CODE, DPA_ACCEPTANCE_REQUIRED_MESSAGE, TERMS_VERSION_MISMATCH_CODE } from "@/lib/legal/checkout-consent";
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { logger } from "@/lib/logger";
 import { SOLD_PLAN_SLUG } from "@/lib/plan-catalog";
 import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { resolveSalonAccess } from "@/lib/subscription-predicates";
 import { STRIPE_LOCKED_READ_OPTIONS } from "@/lib/subscription-locks";
 
 const {
@@ -57,7 +60,11 @@ const {
   mockGetStripe,
   mockSessionsCreate,
   mockSubscriptionsRetrieve,
+  mockPricesRetrieve,
   mockRateLimitCheck,
+  billing,
+  salonWheres,
+  consent,
 } = vi.hoisted(() => ({
   // Kolejne odczyty planu i wierszy bieżących (`tx.select()` w `forSalon(...).raw`)
   // zdejmują wyniki z kolejki (FIFO).
@@ -79,8 +86,30 @@ const {
   mockGetStripe: vi.fn(),
   mockSessionsCreate: vi.fn(),
   mockSubscriptionsRetrieve: vi.fn(),
+  mockPricesRetrieve: vi.fn(),
   mockRateLimitCheck: vi.fn(),
+  // Odczyt danych firmy salonu (`from(salons)` w `forSalon(...).raw`): wynik
+  // z `billing.rows` (domyślnie komplet danych do faktury), bez kolejki.
+  billing: { rows: [] as unknown[] | Error },
+  salonWheres: [] as unknown[],
+  // Umowa powierzenia i zapis zgody (`legal_acceptances` w `forSalon(...).raw`):
+  // `dpaRows` = wynik odczytu DPA (Error = odrzucone zapytanie), `dpaWheres` = jego filtr,
+  // `inserts` = wartości zapisu zgody (`values(...)`), `insertResult` = wynik `returning()`
+  // (Error = odrzucony zapis). Kolejność zdarzeń trasy w `events` (odczyt DPA, zapis zgody, Stripe).
+  consent: {
+    dpaRows: [] as unknown[] | Error,
+    dpaWheres: [] as unknown[],
+    inserts: [] as unknown[],
+    insertResult: [] as unknown[] | Error,
+    events: [] as string[],
+  },
 }));
+
+/** Salon z kompletem danych do faktury (NIP fikcyjny z poprawną sumą kontrolną). */
+const BILLING_COMPLETE_SALON = {
+  address: "ul. Testowa 1, 00-001 Warszawa",
+  settingsJson: { nip: "1234563218", sellerLegalName: "Anna Testowa Studio Test" },
+};
 
 vi.mock("@/lib/db", () => {
   const selectChain = () => {
@@ -139,31 +168,67 @@ vi.mock("@/lib/db", () => {
 // `innerJoin` (wszystkie wiersze salonu z planem) bierze wynik z `accessQueue`,
 // pozostałe (plan, wiersze bieżące) z `selectQueue` — w kolejności wywołań.
 vi.mock("@/lib/server/repository", () => {
+  const tableName = (table: unknown) =>
+    typeof table === "object" && table !== null
+      ? (table as Record<symbol, unknown>)[Symbol.for("drizzle:Name")]
+      : undefined;
   const txChain = () => {
     const builder: Record<string, unknown> = {};
     let joined = false;
-    for (const method of ["from", "orderBy", "limit"]) {
+    let salonRead = false;
+    let acceptanceRead = false;
+    for (const method of ["orderBy", "limit"]) {
       builder[method] = () => builder;
     }
+    builder.from = (table: unknown) => {
+      salonRead = tableName(table) === "salons";
+      acceptanceRead = tableName(table) === "legal_acceptances";
+      return builder;
+    };
     builder.innerJoin = () => {
       joined = true;
       return builder;
     };
     builder.where = (cond: unknown) => {
-      (joined ? accessWheres : selectWheres).push(cond);
+      (acceptanceRead ? consent.dpaWheres : salonRead ? salonWheres : joined ? accessWheres : selectWheres).push(cond);
       return builder;
     };
     builder.then = (
       resolve: (value: unknown[]) => unknown,
       reject: (reason: unknown) => unknown,
     ) => {
+      if (acceptanceRead) {
+        consent.events.push("dpa-read");
+        const rows = consent.dpaRows;
+        return (rows instanceof Error ? Promise.reject(rows) : Promise.resolve(rows)).then(resolve, reject);
+      }
+      if (salonRead) {
+        const rows = billing.rows;
+        return (rows instanceof Error ? Promise.reject(rows) : Promise.resolve(rows)).then(resolve, reject);
+      }
       const next = (joined ? accessQueue.shift() : selectQueue.shift()) ?? [];
       if (next instanceof Error) return Promise.reject(next).then(resolve, reject);
       return Promise.resolve(next).then(resolve, reject);
     };
     return builder;
   };
-  const tx = { select: () => txChain() };
+  // Zapis zgody: tylko `legal_acceptances` (inna tabela = błąd testu).
+  const insert = (table: unknown) => {
+    if (tableName(table) !== "legal_acceptances") throw new Error(`unexpected insert ${tableName(table)}`);
+    return {
+      values: (values: unknown) => {
+        consent.inserts.push(values);
+        return {
+          returning: () => {
+            consent.events.push("consent-insert");
+            const result = consent.insertResult;
+            return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+          },
+        };
+      },
+    };
+  };
+  const tx = { select: () => txChain(), insert };
   return {
     forSalon: (salonId: string) => {
       mockForSalon(salonId);
@@ -195,6 +260,19 @@ vi.mock("@/lib/rate-limit", () => ({
   strictRateLimit: { check: (...a: unknown[]) => mockRateLimitCheck(...a) },
   getClientIp: () => "127.0.0.1",
 }));
+
+// Flaga publikacji dokumentów prawnych: przełącznik testu (domyślnie wartość z modułu, dziś true).
+const { legalDocs } = vi.hoisted(() => ({ legalDocs: { published: true } }));
+vi.mock("@/lib/legal/documents", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/legal/documents")>();
+  legalDocs.published = actual.LEGAL_DOCS_PUBLISHED;
+  return {
+    ...actual,
+    get LEGAL_DOCS_PUBLISHED() {
+      return legalDocs.published;
+    },
+  };
+});
 
 // Zakup planu: przełącznik testu zamiast stałej z modułu; reszta modułu prawdziwa.
 const { purchase } = vi.hoisted(() => ({ purchase: { open: true } }));
@@ -255,17 +333,43 @@ function rawCheckoutRequest(body: unknown) {
   });
 }
 
-// Dokładnie to, co wysyła UI (pricing + zmiana planu w panelu).
+/** Bieżące wersje dokumentów z rejestru (to samo źródło co trasa). */
+const TERMS_VERSION = LEGAL_DOCUMENTS.terms.version!;
+const DPA_VERSION = LEGAL_DOCUMENTS.dpa.version!;
+
+// Dokładnie to, co wysyła UI (pricing + zmiana planu w panelu) po zaznaczeniu zgody.
 function checkoutRequest(planSlug: string) {
-  return rawCheckoutRequest({ planSlug });
+  return rawCheckoutRequest({ planSlug, acceptedTermsVersion: TERMS_VERSION });
 }
 
 function stripeClient() {
   return {
     checkout: { sessions: { create: mockSessionsCreate } },
     subscriptions: { retrieve: mockSubscriptionsRetrieve },
+    prices: { retrieve: mockPricesRetrieve },
   };
 }
+
+/** Cena Stripe zgodna z planem (PLN, co miesiąc, aktywna) o podanej kwocie w groszach. */
+function stripePrice(id: string, unitAmount: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    object: "price",
+    active: true,
+    currency: "pln",
+    type: "recurring",
+    recurring: { interval: "month", interval_count: 1 },
+    unit_amount: unitAmount,
+    ...overrides,
+  };
+}
+
+/** Kwoty brutto cen z konfiguracji w testach: PLAN_BASIC 49.00 → 6027, PLAN_PRO 149.00 → 18327. */
+const CONFIGURED_PRICE_AMOUNTS: Record<string, number> = {
+  price_test_basic: 6027,
+  price_basic_123: 6027,
+  price_test_pro: 18327,
+};
 
 function expectNoWrites() {
   expect(mockUpdate).not.toHaveBeenCalled();
@@ -285,6 +389,13 @@ describe("POST /api/subscriptions/checkout", () => {
     selectWheres.length = 0;
     accessQueue.length = 0;
     accessWheres.length = 0;
+    salonWheres.length = 0;
+    billing.rows = [BILLING_COMPLETE_SALON];
+    consent.dpaRows = [{ id: "dpa-acceptance-1" }];
+    consent.dpaWheres.length = 0;
+    consent.inserts.length = 0;
+    consent.insertResult = [{ id: "terms-acceptance-1" }];
+    consent.events.length = 0;
     mockForSalon.mockReset();
     mockRaw.mockReset();
     mockUpdate.mockReset();
@@ -302,6 +413,12 @@ describe("POST /api/subscriptions/checkout", () => {
     });
     // Bez odpowiedzi ustawionej w przypadku odczyt subskrypcji Stripe jest odrzucany.
     mockSubscriptionsRetrieve.mockReset().mockRejectedValue(new Error("unexpected subscriptions.retrieve"));
+    // Cena z konfiguracji: domyślnie zgodna z planem; nieznany identyfikator = odrzucony odczyt.
+    mockPricesRetrieve.mockReset().mockImplementation(async (id: string) => {
+      const amount = CONFIGURED_PRICE_AMOUNTS[id];
+      if (amount === undefined) throw new Error(`unexpected prices.retrieve ${id}`);
+      return stripePrice(id, amount);
+    });
     vi.mocked(logger.error).mockClear();
     vi.mocked(logger.warn).mockClear();
     mockRateLimitCheck.mockReset().mockReturnValue({ success: true, remaining: 4, reset: 60000 });
@@ -772,7 +889,7 @@ describe("POST /api/subscriptions/checkout", () => {
       mockGetStripe.mockReturnValue(stripeClient());
       selectQueue.push([PLAN_PRO], []);
 
-      const res = await POST(rawCheckoutRequest({ planSlug: "pro", salonId: "cudzy-salon" }));
+      const res = await POST(rawCheckoutRequest({ planSlug: "pro", acceptedTermsVersion: TERMS_VERSION, salonId: "cudzy-salon" }));
 
       expect(res.status).toBe(200);
       const params = mockSessionsCreate.mock.calls[0]![0];
@@ -780,7 +897,7 @@ describe("POST /api/subscriptions/checkout", () => {
       expectNoWrites();
       // Każdy odczyt przez forSalon salonu z sesji, nigdy z body.
       expect(mockForSalon.mock.calls).toEqual([["salon-1"]]);
-      expect(mockRaw.mock.calls).toEqual([["salon-1"], ["salon-1"], ["salon-1"]]);
+      expect(mockRaw.mock.calls).toEqual([["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"], ["salon-1"]]);
     });
 
     it("salon z sesji inny niż w body: forSalon, filtry wierszy i metadata z salonu z sesji", async () => {
@@ -788,16 +905,22 @@ describe("POST /api/subscriptions/checkout", () => {
       mockGetStripe.mockReturnValue(stripeClient());
       selectQueue.push([PLAN_PRO], []);
 
-      const res = await POST(rawCheckoutRequest({ planSlug: "pro", salonId: "salon-body" }));
+      const res = await POST(rawCheckoutRequest({ planSlug: "pro", acceptedTermsVersion: TERMS_VERSION, salonId: "salon-body" }));
 
       expect(res.status).toBe(200);
       expect(mockForSalon.mock.calls).toEqual([["salon-session"]]);
-      expect(mockRaw.mock.calls).toEqual([["salon-session"], ["salon-session"], ["salon-session"]]);
+      expect(mockRaw.mock.calls).toEqual([["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"], ["salon-session"]]);
+      // Zgoda: salon z sesji w filtrze DPA i w zapisie, nigdy z body.
+      expect(new PgDialect().sqlToQuery(consent.dpaWheres[0] as SQL).params).toEqual(["salon-session", "dpa", DPA_VERSION]);
+      expect(consent.inserts).toEqual([
+        [{ salonId: "salon-session", userId: "user-1", document: "terms", version: TERMS_VERSION, source: "checkout" }],
+      ]);
+      expect(new PgDialect().sqlToQuery(salonWheres[0] as SQL).params).toEqual(["salon-session"]);
       expect(new PgDialect().sqlToQuery(selectWheres[1] as SQL).params).toEqual(
         expect.arrayContaining(["salon-session"]),
       );
       expect(new PgDialect().sqlToQuery(accessWheres[0] as SQL).params).toEqual(["salon-session"]);
-      expect(JSON.stringify([selectWheres, accessWheres].map((w) => w.map((c) => new PgDialect().sqlToQuery(c as SQL).params)))).not.toContain("salon-body");
+      expect(JSON.stringify([selectWheres, accessWheres, salonWheres].map((w) => w.map((c) => new PgDialect().sqlToQuery(c as SQL).params)))).not.toContain("salon-body");
       expect(mockSessionsCreate.mock.calls[0]![0].metadata.salonId).toBe("salon-session");
     });
 
@@ -827,7 +950,7 @@ describe("POST /api/subscriptions/checkout", () => {
     it.each([["enterprise"], ["PRO"], [""], [123], [null]])(
       "400 przy planSlug = %j",
       async (planSlug) => {
-        const res = await POST(rawCheckoutRequest({ planSlug }));
+        const res = await POST(rawCheckoutRequest({ planSlug, acceptedTermsVersion: TERMS_VERSION }));
         const body = await res.json();
 
         expect(res.status).toBe(400);
@@ -923,6 +1046,7 @@ describe("POST /api/subscriptions/checkout", () => {
         planId: PLAN_BASIC.id,
         planSlug: PLAN_BASIC.slug,
         userId: "user-1",
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
   });
@@ -978,6 +1102,7 @@ describe("POST /api/subscriptions/checkout", () => {
         planId: plan.id,
         planSlug: plan.slug,
         userId: "user-1",
+        termsAcceptanceId: "terms-acceptance-1",
       });
       expect(Number.isInteger(params.expires_at)).toBe(true);
       expect(params.expires_at).toBe(EXPIRES_AT);
@@ -1123,7 +1248,7 @@ describe("POST /api/subscriptions/checkout", () => {
         selectQueue.push([PLAN_BASIC], []);
 
         await expectPriceRefusal("basic");
-        expect(logger.error).toHaveBeenCalledWith(PRICE_LOG, { planSlug: "basic", platform });
+        expect(logger.error).toHaveBeenCalledWith(PRICE_LOG, { planSlug: "basic", platform, termsAcceptanceId: "terms-acceptance-1" });
       },
     );
 
@@ -1249,6 +1374,7 @@ describe("POST /api/subscriptions/checkout", () => {
         stripeSubscriptionId: "sub_old",
         stripeStatus: "past_due",
         cancelAtPeriodEnd: true,
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
 
@@ -1309,7 +1435,7 @@ describe("POST /api/subscriptions/checkout", () => {
       await expectCheckoutCreated();
       expect(logger.warn).toHaveBeenCalledWith(
         "Subscription checkout: previous Stripe subscription not found in Stripe, treated as ended",
-        { subscriptionId: "sub-row-old", stripeSubscriptionId: "sub_old" },
+        { subscriptionId: "sub-row-old", stripeSubscriptionId: "sub_old", termsAcceptanceId: "terms-acceptance-1" },
       );
     });
 
@@ -1372,6 +1498,7 @@ describe("POST /api/subscriptions/checkout", () => {
         stripeSubscriptionId: "sub_old",
         stripeStatus: "past_due",
         cancelAtPeriodEnd: false,
+        termsAcceptanceId: "terms-acceptance-1",
       });
     });
 
@@ -1441,6 +1568,241 @@ describe("POST /api/subscriptions/checkout", () => {
   // Zakup planu zamknięty (`isPlanPurchaseOpen()` = false): 409 PURCHASE_CLOSED
   // po sesji, salonie i walidacji body, przed odczytem planu, wywołaniem Stripe
   // i zapisem — także przy skonfigurowanym Stripe i cenie na hostingu.
+  // Dane firmy do faktury (faktura ręczna): pełna nazwa firmy, NIP i adres
+  // salonu, czytane przez forSalon salonu z sesji. Bez kompletu 409 z listą
+  // braków, przed jakimkolwiek wywołaniem Stripe.
+  describe("(k) dane firmy do faktury", () => {
+    beforeEach(() => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_test_basic");
+      selectQueue.push([PLAN_BASIC], []);
+    });
+
+    async function expectBillingRefusal(missing: string[]) {
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+      expect(res.status).toBe(409);
+      expect(body.success).toBe(false);
+      expect(body.code).toBe("BILLING_DATA_MISSING");
+      expect(body.missing).toEqual(missing);
+      expect(body.error).toMatch(/^Aby kupić plan, uzupełnij w Ustawienia → Dane salonu: /);
+      expect(body.url).toBeUndefined();
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+      expect(logger.warn).toHaveBeenCalledWith("Subscription checkout refused: billing data missing", {
+        planSlug: "basic",
+        missing,
+      });
+      return body;
+    }
+
+    it("komplet danych: 200 z sesją Checkout, odczyt salonu przez forSalon z filtrem salonu z sesji", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(new PgDialect().sqlToQuery(salonWheres[0] as SQL).params).toEqual(["salon-1"]);
+      expectNoWrites();
+    });
+
+    it("brak wszystkich danych: 409 z listą legalName, nip, address i polskim komunikatem", async () => {
+      billing.rows = [{ address: null, settingsJson: {} }];
+
+      const body = await expectBillingRefusal(["legalName", "nip", "address"]);
+      expect(body.error).toBe(
+        "Aby kupić plan, uzupełnij w Ustawienia → Dane salonu: pełna nazwa firmy, NIP, adres. Te dane trafią na fakturę. Nic nie zostało pobrane.",
+      );
+    });
+
+    it("brak wiersza salonu: 409 z pełną listą braków", async () => {
+      billing.rows = [];
+      await expectBillingRefusal(["legalName", "nip", "address"]);
+    });
+
+    it.each([
+      ["sama nazwa firmy", { ...BILLING_COMPLETE_SALON, settingsJson: { nip: "1234563218" } }, ["legalName"]],
+      ["NIP z błędną sumą kontrolną", { ...BILLING_COMPLETE_SALON, settingsJson: { nip: "1234563219", sellerLegalName: "Anna Testowa Studio Test" } }, ["nip"]],
+      ["pusty adres", { ...BILLING_COMPLETE_SALON, address: "   " }, ["address"]],
+    ] as const)("brak: %s → 409 z jednym polem", async (_label, row, missing) => {
+      billing.rows = [row];
+      await expectBillingRefusal([...missing]);
+    });
+
+    it("braki danych nie wyprzedzają zamkniętego zakupu: 409 PURCHASE_CLOSED bez odczytu salonu", async () => {
+      purchase.open = false;
+      billing.rows = [];
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.code).toBe(PURCHASE_CLOSED_CODE);
+      expect(mockRaw).not.toHaveBeenCalled();
+      expect(salonWheres).toHaveLength(0);
+    });
+
+    it("metadata sesji Stripe bez danych firmy salonu (tylko identyfikatory)", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      const params = mockSessionsCreate.mock.calls[0]![0];
+      expect(params.metadata).toEqual({
+        salonId: "salon-1",
+        planId: PLAN_BASIC.id,
+        planSlug: "basic",
+        userId: "user-1",
+        termsAcceptanceId: "terms-acceptance-1",
+      });
+      expect(JSON.stringify(params)).not.toMatch(/1234563218|Testowa/);
+    });
+  });
+
+  // Cena z konfiguracji (STRIPE_PRICE_*) czytana ze Stripe przed sesją
+  // Checkout: PLN, co 1 miesiąc, aktywna, kwota = brutto planu w groszach.
+  // Inaczej 503 STRIPE_PRICE_MISMATCH i logger.error.
+  describe("(l) zgodność ceny Stripe z planem", () => {
+    const MISMATCH_LOG = "Subscription checkout refused: Stripe price does not match plan";
+
+    beforeEach(() => {
+      mockGetStripe.mockReturnValue(stripeClient());
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_test_basic");
+      selectQueue.push([PLAN_BASIC], []);
+    });
+
+    async function expectMismatch(reasons: string[]) {
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+      expect(res.status).toBe(503);
+      expect(body).toEqual({
+        success: false,
+        code: "STRIPE_PRICE_MISMATCH",
+        error: "Zakup planu jest chwilowo niedostępny. Nic nie zostało pobrane — spróbuj ponownie później.",
+      });
+      expect(mockPricesRetrieve).toHaveBeenCalledWith("price_test_basic");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+      expect(logger.error).toHaveBeenCalledWith(
+        MISMATCH_LOG,
+        expect.objectContaining({ planSlug: "basic", priceId: "price_test_basic", reasons, expectedUnitAmount: 6027 }),
+      );
+    }
+
+    it("cena zgodna: 200, prices.retrieve z identyfikatorem planu przed sesją Checkout", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockPricesRetrieve).toHaveBeenCalledWith("price_test_basic");
+      expect(mockPricesRetrieve.mock.invocationCallOrder[0]!).toBeLessThan(
+        mockSessionsCreate.mock.invocationCallOrder[0]!,
+      );
+      expect(mockSessionsCreate.mock.calls[0]![0].line_items).toEqual([{ price: "price_test_basic", quantity: 1 }]);
+      expect(logger.error).not.toHaveBeenCalledWith(MISMATCH_LOG, expect.anything());
+    });
+
+    it("waluta EUR: 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, { currency: "eur" }));
+      await expectMismatch(["currency"]);
+    });
+
+    it("kwota netto zamiast brutto (4900): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 4900));
+      await expectMismatch(["amount"]);
+    });
+
+    it("cena innego planu (Pro): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 18327));
+      await expectMismatch(["amount"]);
+    });
+
+    it.each([
+      ["rok", { recurring: { interval: "year", interval_count: 1 } }],
+      ["co 3 miesiące", { recurring: { interval: "month", interval_count: 3 } }],
+      ["jednorazowa", { type: "one_time", recurring: null }],
+    ] as const)("interwał: %s → 503 STRIPE_PRICE_MISMATCH", async (_label, overrides) => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, overrides));
+      await expectMismatch(["interval"]);
+    });
+
+    it("cena nieaktywna: 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, { active: false }));
+      await expectMismatch(["inactive"]);
+    });
+
+    it("cena bez kwoty (unit_amount null): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 6027, { unit_amount: null }));
+      await expectMismatch(["amount"]);
+    });
+
+    it("kilka niezgodności naraz: wszystkie w logu", async () => {
+      mockPricesRetrieve.mockResolvedValue(
+        stripePrice("price_test_basic", 100, { currency: "usd", active: false, recurring: { interval: "week", interval_count: 1 } }),
+      );
+      await expectMismatch(["currency", "interval", "inactive", "amount"]);
+    });
+
+    it("ceny nie ma w Stripe (resource_missing): 503 STRIPE_PRICE_MISMATCH", async () => {
+      mockPricesRetrieve.mockRejectedValue(Object.assign(new Error("No such price"), { code: "resource_missing" }));
+      await expectMismatch(["missing"]);
+    });
+
+    it("inny błąd odczytu ceny: 503 STRIPE_UNAVAILABLE, bez sesji", async () => {
+      mockPricesRetrieve.mockRejectedValue(new Error("connection reset"));
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(503);
+      expect(body.code).toBe("STRIPE_UNAVAILABLE");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+      expect(logger.error).toHaveBeenCalledWith("Subscription checkout refused: Stripe price read failed", {
+        error: "connection reset",
+        planSlug: "basic",
+        termsAcceptanceId: "terms-acceptance-1",
+      });
+    });
+
+    it("plan pro z ceną pro w konfiguracji (18327 przy 149.00 netto): 200", async () => {
+      selectQueue.length = 0;
+      selectQueue.push([PLAN_PRO], []);
+      vi.stubEnv("STRIPE_PRICE_PRO", "price_test_pro");
+
+      const res = await POST(checkoutRequest("pro"));
+
+      expect(res.status).toBe(200);
+      expect(mockPricesRetrieve).toHaveBeenCalledWith("price_test_pro");
+    });
+
+    it("cena tworzona w żądaniu (bez STRIPE_PRICE_*, poza hostingiem): bez prices.retrieve", async () => {
+      vi.stubEnv("STRIPE_PRICE_BASIC", "");
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+    });
+
+    it("niezgodna cena przy poprzedniej subskrypcji w Stripe: odmowa przed odczytem subskrypcji", async () => {
+      accessQueue.push([
+        {
+          subscription: subscriptionRow({
+            status: "canceled",
+            stripeSubscriptionId: "sub_old",
+            currentPeriodEnd: new Date("2026-01-01T00:00:00.000Z"),
+            createdAt: new Date("2025-12-01T00:00:00.000Z"),
+          }),
+          plan: PLAN_BASIC,
+        },
+      ]);
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 4900));
+
+      await expectMismatch(["amount"]);
+      expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+    });
+  });
+
   describe("(j) zakup planu zamknięty", () => {
     beforeEach(() => {
       purchase.open = false;
@@ -1451,6 +1813,7 @@ describe("POST /api/subscriptions/checkout", () => {
       expect(mockGetStripe).not.toHaveBeenCalled();
       expect(mockSessionsCreate).not.toHaveBeenCalled();
       expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
       expect(mockForSalon).not.toHaveBeenCalled();
       expect(mockRaw).not.toHaveBeenCalled();
       expectNoWrites();
@@ -1561,6 +1924,391 @@ describe("POST /api/subscriptions/checkout", () => {
       const res = await POST(checkoutRequest("basic"));
 
       expect(res.status).toBe(200);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expectNoWrites();
+    });
+  });
+  describe("(m) zgoda na regulamin i umowa powierzenia przed Stripe", () => {
+    beforeEach(() => {
+      mockGetStripe.mockImplementation(() => {
+        consent.events.push("stripe");
+        return stripeClient();
+      });
+      selectQueue.push([PLAN_BASIC], []);
+    });
+
+    function expectNoConsentNoStripe() {
+      expect(consent.inserts).toEqual([]);
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expectNoWrites();
+    }
+
+    it("200: jeden wpis zgody (wersja z serwera, salon z sesji, konto z sesji) przed pierwszym wywołaniem Stripe", async () => {
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(consent.inserts).toEqual([
+        [{ salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_VERSION, source: "checkout" }],
+      ]);
+      expect(consent.events).toEqual(["dpa-read", "consent-insert", "stripe"]);
+      expect(new PgDialect().sqlToQuery(consent.dpaWheres[0] as SQL).params).toEqual(["salon-1", "dpa", DPA_VERSION]);
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expectNoWrites();
+    });
+
+    it("log: id wpisu zgody obok id sesji Stripe, bez danych osobowych", async () => {
+      await POST(checkoutRequest("basic"));
+
+      expect(logger.info).toHaveBeenCalledWith("Stripe Checkout session created", {
+        sessionId: "cs_test_1",
+        planSlug: "basic",
+        termsAcceptanceId: "terms-acceptance-1",
+      });
+      const logged = JSON.stringify(vi.mocked(logger.info).mock.calls);
+      expect(logged).not.toContain("wlasciciel@example.com");
+      expect(logged).not.toContain("user-1");
+    });
+
+    it("wersja, konto i salon z body są ignorowane: zapis z wersji serwera i sesji", async () => {
+      const res = await POST(
+        rawCheckoutRequest({
+          planSlug: "basic",
+          acceptedTermsVersion: TERMS_VERSION,
+          userId: "cudze-konto",
+          salonId: "cudzy-salon",
+          termsVersion: "1999-01-01",
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(consent.inserts)).not.toMatch(/cudz|1999/);
+      expect(consent.inserts).toEqual([
+        [{ salonId: "salon-1", userId: "user-1", document: "terms", version: TERMS_VERSION, source: "checkout" }],
+      ]);
+    });
+
+    it("400 bez acceptedTermsVersion (pole wyboru niezaznaczone): bez odczytów, zgody i Stripe", async () => {
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic" }));
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body.details.acceptedTermsVersion).toBeDefined();
+      expect(mockRaw).not.toHaveBeenCalled();
+      expectNoConsentNoStripe();
+    });
+
+    it.each([[""], ["   "], [123], [null], ["x".repeat(65)]])("400 przy acceptedTermsVersion = %j", async (acceptedTermsVersion) => {
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion }));
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body.details.acceptedTermsVersion).toBeDefined();
+      expectNoConsentNoStripe();
+    });
+
+    it("409 TERMS_VERSION_MISMATCH przy wersji innej niż bieżąca: bieżąca wersja w odpowiedzi, bez odczytów bazy, zgody i Stripe", async () => {
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: "2026-01-01" }));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.code).toBe(TERMS_VERSION_MISMATCH_CODE);
+      expect(body.termsVersion).toBe(TERMS_VERSION);
+      expect(body.error).toMatch(/Odśwież stronę/);
+      expect(body.error).toMatch(/Nic nie zostało pobrane/);
+      expect(mockRaw).not.toHaveBeenCalled();
+      expectNoConsentNoStripe();
+    });
+
+    it("zakup zamknięty i stara wersja regulaminu: nadal 409 PURCHASE_CLOSED (bramka zakupu pierwsza)", async () => {
+      purchase.open = false;
+
+      const res = await POST(rawCheckoutRequest({ planSlug: "basic", acceptedTermsVersion: "2026-01-01" }));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.code).toBe(PURCHASE_CLOSED_CODE);
+      expectNoConsentNoStripe();
+    });
+
+    it("409 DPA_ACCEPTANCE_REQUIRED bez akceptacji DPA w bieżącej wersji: komunikat z kontaktem, bez zgody i Stripe", async () => {
+      consent.dpaRows = [];
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body).toEqual({ success: false, code: DPA_ACCEPTANCE_REQUIRED_CODE, error: DPA_ACCEPTANCE_REQUIRED_MESSAGE });
+      expect(DPA_ACCEPTANCE_REQUIRED_MESSAGE).toContain(SUPPORT_CONTACT);
+      // Odczyt szuka wpisu DPA w bieżącej wersji; starsza wersja nie przechodzi.
+      expect(new PgDialect().sqlToQuery(consent.dpaWheres[0] as SQL).params).toEqual(["salon-1", "dpa", DPA_VERSION]);
+      expectNoConsentNoStripe();
+    });
+
+    it("dane do faktury niepełne: 409 BILLING_DATA_MISSING przed odczytem DPA i zapisem zgody", async () => {
+      billing.rows = [{ address: null, settingsJson: {} }];
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe("BILLING_DATA_MISSING");
+      expect(consent.events).toEqual([]);
+      expectNoConsentNoStripe();
+    });
+
+    it("500 przy błędzie zapisu zgody: zero wywołań Stripe, w logu bez treści błędu bazy", async () => {
+      consent.insertResult = Object.assign(new Error("violates check constraint (salon-1, user-1)"), { code: "23514" });
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(500);
+      expect(body.code).toBe("TERMS_ACCEPTANCE_NOT_RECORDED");
+      expect(body.error).toMatch(/Nic nie zostało pobrane/);
+      expect(consent.events).toEqual(["dpa-read", "consent-insert"]);
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockPricesRetrieve).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith("Subscription checkout refused: terms acceptance not recorded", {
+        planSlug: "basic",
+        errorName: "Error",
+        errorCode: "23514",
+      });
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("user-1");
+    });
+
+    it("500, gdy zapis zgody nie zwrócił wiersza: zero wywołań Stripe", async () => {
+      consent.insertResult = [];
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(500);
+      expect(mockGetStripe).not.toHaveBeenCalled();
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("500 przy błędzie odczytu akceptacji DPA: bez zgody i Stripe", async () => {
+      consent.dpaRows = new Error("connection reset");
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(500);
+      expectNoConsentNoStripe();
+    });
+
+    it("500 przy błędzie bazy przy odczycie danych salonu do faktury: bez zgody i Stripe", async () => {
+      billing.rows = new Error("connection reset");
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(500);
+      expect(consent.events).toEqual([]);
+      expectNoConsentNoStripe();
+    });
+
+    it("Stripe zawodzi po zapisie zgody (502): wpis zgody zapisany przed Stripe, id wpisu w logu błędu", async () => {
+      mockSessionsCreate.mockRejectedValue(new Error("Stripe down"));
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(502);
+      expect(consent.inserts).toHaveLength(1);
+      expect(consent.events).toEqual(["dpa-read", "consent-insert", "stripe"]);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Stripe Checkout creation failed",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+    });
+
+    it("Stripe nieskonfigurowany (503) po zapisie zgody: wpis zgody zostaje, id wpisu w logu odmowy", async () => {
+      mockGetStripe.mockImplementation(() => {
+        consent.events.push("stripe");
+        return null;
+      });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(503);
+      expect(consent.inserts).toHaveLength(1);
+      expect(logger.warn).toHaveBeenCalledWith("Subscription checkout refused: Stripe not configured", {
+        planSlug: "basic",
+        termsAcceptanceId: "terms-acceptance-1",
+      });
+    });
+
+    it("odmowy po zapisie zgody (cena nieustawiona na hostingu, zła cena, poprzednia subskrypcja otwarta): id wpisu zgody w każdym logu", async () => {
+      vi.stubEnv("K_SERVICE", "myhelper");
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe price not configured on hosting",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      vi.stubEnv("STRIPE_PRICE_BASIC", "price_test_basic");
+      mockPricesRetrieve.mockResolvedValue(stripePrice("price_test_basic", 4900));
+      selectQueue.push([PLAN_BASIC], []);
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe price does not match plan",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      mockPricesRetrieve.mockRejectedValue(new Error("connection reset"));
+      selectQueue.push([PLAN_BASIC], []);
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe price read failed",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      vi.stubEnv("K_SERVICE", "");
+      vi.stubEnv("STRIPE_PRICE_BASIC", "");
+      const oldRow = {
+        subscription: subscriptionRow({
+          status: "canceled",
+          stripeSubscriptionId: "sub_1Real",
+          currentPeriodEnd: new Date("2020-01-01T00:00:00.000Z"),
+          createdAt: new Date("2019-12-01T00:00:00.000Z"),
+        }),
+        plan: PLAN_BASIC,
+      };
+      selectQueue.push([PLAN_BASIC], []);
+      accessQueue.push([oldRow]);
+      mockSubscriptionsRetrieve.mockResolvedValue({ id: "sub_1Real", status: "active", cancel_at_period_end: true });
+      expect((await POST(checkoutRequest("basic"))).status).toBe(409);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: previous Stripe subscription still live, manual handling",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+
+      mockSubscriptionsRetrieve.mockRejectedValue(new Error("connection reset"));
+      selectQueue.push([PLAN_BASIC], []);
+      accessQueue.push([oldRow]);
+      expect((await POST(checkoutRequest("basic"))).status).toBe(503);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Subscription checkout refused: Stripe subscription read failed",
+        expect.objectContaining({ termsAcceptanceId: "terms-acceptance-1" }),
+      );
+      // Same identyfikatory: bez e-maila i konta z sesji.
+      const logged = JSON.stringify([vi.mocked(logger.error).mock.calls, vi.mocked(logger.warn).mock.calls]);
+      expect(logged).not.toContain("wlasciciel@example.com");
+      expect(logged).not.toContain("user-1");
+      expect(mockSessionsCreate).not.toHaveBeenCalled();
+    });
+
+    it("konto pracownika albo recepcji (nie właściciel): salon tylko z własności, 404 bez odczytów, zgody i Stripe", async () => {
+      // getUserSalonId zwraca wyłącznie salon, którego właścicielem jest konto z sesji.
+      mockGetUserSalonId.mockResolvedValue(null);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(404);
+      expect(mockForSalon).not.toHaveBeenCalled();
+      expectNoConsentNoStripe();
+    });
+
+    it("401 bez sesji: bez zgody i Stripe", async () => {
+      const { NextResponse } = await import("next/server");
+      mockRequireAuth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+      mockIsAuthError.mockReturnValue(true);
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(401);
+      expectNoConsentNoStripe();
+    });
+
+    it("dokumenty nieopublikowane: 503 TERMS_UNAVAILABLE, bez odczytów, zgody i Stripe", async () => {
+      legalDocs.published = false;
+      try {
+        const res = await POST(checkoutRequest("basic"));
+
+        expect(res.status).toBe(503);
+        expect((await res.json()).code).toBe("TERMS_UNAVAILABLE");
+        expect(mockRaw).not.toHaveBeenCalled();
+        expectNoConsentNoStripe();
+      } finally {
+        legalDocs.published = true;
+      }
+    });
+  });
+  // Salon w trybie tylko do odczytu (okres próbny po terminie, zaległa płatność
+  // po okresie łaski) może kupić plan: trasa zakupu nie woła
+  // requireWritableSalon, więc tryb tylko do odczytu nie blokuje wyjścia z niego.
+  describe("(n) zakup z trybu tylko do odczytu", () => {
+    const NOW = new Date("2026-11-19T10:00:00.000Z");
+    const DAY = 86_400_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+      mockGetStripe.mockReturnValue(stripeClient());
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("okres próbny po terminie (expired, tylko do odczytu): 200, sesja Checkout i wpis zgody", async () => {
+      const trialEndsAt = new Date(NOW.getTime() - DAY);
+      const createdAt = new Date(NOW.getTime() - 15 * DAY);
+      // Warunek wstępny: ten sam stan dostępu liczą bramki zapisu panelu.
+      expect(
+        resolveSalonAccess(
+          [{ status: "trialing", planSlug: "basic", trialEndsAt, currentPeriodStart: null, currentPeriodEnd: null, createdAt }],
+          NOW,
+        ),
+      ).toMatchObject({ state: "expired", mode: "read_only" });
+      const trialRow = subscriptionRow({
+        status: "trialing",
+        stripeSubscriptionId: null,
+        stripeCustomerId: null,
+        trialEndsAt,
+        createdAt,
+      });
+      selectQueue.push([PLAN_BASIC], [trialRow]);
+      accessQueue.push([{ subscription: trialRow, plan: PLAN_BASIC }]);
+
+      const res = await POST(checkoutRequest("basic"));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({ success: true, url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+      expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+      expect(consent.inserts).toHaveLength(1);
+      expectNoWrites();
+    });
+
+    it("zaległa płatność po okresie łaski (past_due, tylko do odczytu), subskrypcja w Stripe canceled: 200", async () => {
+      const currentPeriodEnd = new Date(NOW.getTime() - 8 * DAY);
+      const createdAt = new Date("2026-09-01T10:00:00.000Z");
+      expect(
+        resolveSalonAccess(
+          [{ status: "past_due", planSlug: "basic", trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd, createdAt }],
+          NOW,
+        ),
+      ).toMatchObject({ state: "past_due", mode: "read_only" });
+      // Bieżących wierszy (trialing/active) brak.
+      selectQueue.push([PLAN_BASIC], []);
+      accessQueue.push([
+        {
+          subscription: subscriptionRow({
+            status: "past_due",
+            stripeSubscriptionId: "sub_1Real",
+            stripeCustomerId: "cus_1Real",
+            currentPeriodEnd,
+            createdAt,
+          }),
+          plan: PLAN_BASIC,
+        },
+      ]);
+      mockSubscriptionsRetrieve.mockResolvedValue({ id: "sub_1Real", status: "canceled", cancel_at_period_end: false });
+
+      const res = await POST(checkoutRequest("basic"));
+
+      expect(res.status).toBe(200);
+      expect(mockSubscriptionsRetrieve).toHaveBeenCalledTimes(1);
       expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
       expectNoWrites();
     });

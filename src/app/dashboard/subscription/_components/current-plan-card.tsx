@@ -53,6 +53,7 @@ import type {
   PlanData,
   ScheduledPlanData,
   AllPlansMap,
+  ChangePlanHandler,
 } from "../_types";
 
 interface CurrentPlanCardProps {
@@ -69,11 +70,9 @@ interface CurrentPlanCardProps {
    */
   aiTier: AITier;
   changePlanLoading: boolean;
-  downgradeLoading: boolean;
   cancelLoading: boolean;
   cancelDowngradeLoading: boolean;
-  onChangePlan: (slug: string) => Promise<void>;
-  onDowngrade: (slug: string) => Promise<void>;
+  onChangePlan: ChangePlanHandler;
   onCancel: () => Promise<void>;
   onCancelDowngrade: () => Promise<void>;
   onRefresh: () => void;
@@ -88,11 +87,9 @@ export function CurrentPlanCard({
   purchaseBlockedUntil,
   aiTier,
   changePlanLoading,
-  downgradeLoading,
   cancelLoading,
   cancelDowngradeLoading,
   onChangePlan,
-  onDowngrade,
   onCancel,
   onCancelDowngrade,
   onRefresh,
@@ -245,15 +242,13 @@ export function CurrentPlanCard({
           purchaseBlockedUntil={purchaseBlockedUntil}
           aiTier={aiTier}
           changePlanLoading={changePlanLoading}
-          downgradeLoading={downgradeLoading}
           cancelLoading={cancelLoading}
           onChangePlan={onChangePlan}
-          onDowngrade={onDowngrade}
           onCancel={onCancel}
           onRefresh={onRefresh}
         />
 
-        {/* Przypis do każdej ceny z gwiazdką w tej karcie, także w TrialNotice i w zaplanowanym obniżeniu planu. */}
+        {/* Przypis o cenach brutto do każdej ceny w tej karcie, także w TrialNotice i w zaplanowanym obniżeniu planu. */}
         <PlanPriceFootnote />
       </CardContent>
     </Card>
@@ -286,8 +281,9 @@ function PendingDowngradeNotice({
         </p>
         <p className="text-sm text-amber-600 dark:text-amber-300">
           Twój plan zostanie zmieniony na{" "}
-          <span className="font-semibold">{scheduledPlan.name}</span>{" "}
-          (<PlanPriceHeadline price={scheduledPlan.priceMonthly} />)
+          <span className="font-semibold">{scheduledPlan.name}</span> za{" "}
+          {/* Bez nawiasu wokół ceny: cena kończy się już dopiskiem w nawiasie (netto + VAT). */}
+          <PlanPriceHeadline price={scheduledPlan.priceMonthly} />
           {subscription.scheduledChangeAt
             ? ` dnia ${formatDate(subscription.scheduledChangeAt)}`
             : " po zakończeniu bieżącego okresu rozliczeniowego"}
