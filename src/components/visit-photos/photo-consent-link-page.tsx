@@ -31,7 +31,7 @@ type View =
   | { kind: "message"; text: string }
   // Token przy widokach z formularzem: stan z jednego setView po odpowiedzi, bez setState w ciele efektu.
   | { kind: "pending"; salonName: string; salonContact: string; token: string }
-  | { kind: "active"; salonName: string; salonContact: string; token: string; preview: boolean }
+  | { kind: "active"; salonName: string; salonContact: string | null; token: string; preview: boolean }
   | { kind: "decided"; photoDeleted: boolean; withdrawalUrl: string | null; withdrawalEmailed: boolean }
   | { kind: "withdrawnNow" };
 
@@ -112,7 +112,7 @@ function ProcessingParagraph({ text }: { text: string }) {
 }
 
 /** Informacja o przetwarzaniu (art. 13, W3) — rozwijana, przy polach zgody i przy wycofaniu. */
-function ProcessingInfo({ salonName, salonContact }: { salonName: string; salonContact: string }) {
+function ProcessingInfo({ salonName, salonContact }: { salonName: string; salonContact: string | null }) {
   return (
     <details className="rounded-lg border p-3 text-sm" data-testid="photo-processing-info">
       <summary className="cursor-pointer font-medium">Jak salon i MyHelper używają Twoich danych</summary>
@@ -231,7 +231,8 @@ function WithdrawForm({
 }: {
   token: string;
   salonName: string;
-  salonContact: string;
+  /** null: salon bez kontaktu w profilu — wycofanie działa, informacja kieruje przez MyHelper. */
+  salonContact: string | null;
   /** false przy wyłączonej funkcji zdjęć: wycofanie bez podglądu (miniatura jest za flagą). */
   preview: boolean;
   onDone: (view: View) => void;
@@ -330,12 +331,13 @@ export function PhotoConsentLinkPage() {
           return;
         }
         const salonName = typeof data.salonName === "string" ? data.salonName : "";
-        // Bez kontaktu do salonu strona nie pokazuje pól (informacja art. 13 byłaby niepełna).
         const salonContact = typeof data.salonContact === "string" ? data.salonContact.trim() : "";
-        const withSalon = Boolean(salonName && salonContact);
-        if (data.status === "pending" && withSalon) setView({ kind: "pending", salonName, salonContact, token: found });
-        else if (data.status === "active" && withSalon) {
-          setView({ kind: "active", salonName, salonContact, token: found, preview: data.preview !== false });
+        // Decyzja tylko z kontaktem do salonu (informacja art. 13 byłaby niepełna); wycofanie zawsze
+        // (art. 7 ust. 3) — bez kontaktu informacja kieruje do salonu przez MyHelper.
+        if (data.status === "pending" && salonName && salonContact) {
+          setView({ kind: "pending", salonName, salonContact, token: found });
+        } else if (data.status === "active" && salonName) {
+          setView({ kind: "active", salonName, salonContact: salonContact || null, token: found, preview: data.preview !== false });
         }
         else if (data.status === "expired") setView({ kind: "message", text: EXPIRED_TEXT });
         else if (data.status === "withdrawn") setView({ kind: "message", text: WITHDRAWN_TEXT });

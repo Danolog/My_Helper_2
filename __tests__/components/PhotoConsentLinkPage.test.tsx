@@ -59,12 +59,26 @@ describe("PhotoConsentLinkPage", () => {
     expect(screen.getByRole("link", { name: "/privacy" })).toHaveAttribute("href", "/privacy");
   });
 
-  it.each(["pending", "active"] as const)("%s bez kontaktu do salonu: komunikat zamiast pól (informacja art. 13 bez kontaktu)", async (status) => {
-    routeWith({ open: json({ success: true, data: { status, salonName: "Salon Ania" } }) });
+  it("decyzja bez kontaktu do salonu: komunikat zamiast pól (informacja art. 13 bez kontaktu)", async () => {
+    routeWith({ open: json({ success: true, data: { status: "pending", salonName: "Salon Ania" } }) });
     render(<PhotoConsentLinkPage />);
     expect(await screen.findByTestId("photo-message")).toBeInTheDocument();
     expect(screen.queryByTestId("photo-decision")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("photo-withdraw")).not.toBeInTheDocument();
+  });
+
+  it("wycofanie bez kontaktu do salonu: formularz działa, kontakt przez MyHelper (art. 7 ust. 3)", async () => {
+    routeWith({
+      open: json({ success: true, data: { status: "active", salonName: "Salon Ania", salonContact: null, preview: false } }),
+      withdraw: json({ success: true, data: { status: "withdrawn", salonName: "Salon Ania" } }),
+    });
+    render(<PhotoConsentLinkPage />);
+    await screen.findByTestId("photo-withdraw");
+    expect(screen.getByTestId("photo-processing-info")).toHaveTextContent(
+      "Kontakt z salonem: przez MyHelper: napisz na kontakt@nordsignal.cc, a przekażemy Twoją wiadomość salonowi."
+    );
+    fireEvent.click(screen.getByTestId("photo-withdraw-submit"));
+    expect(await screen.findByText("Zgoda wycofana. Zdjęcie zostało usunięte.")).toBeInTheDocument();
+    expect(bodies().at(-1)).toEqual({ action: "withdraw", token: TOKEN });
   });
 
   it("zły fragment: komunikat, żadnego żądania", async () => {

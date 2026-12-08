@@ -236,6 +236,13 @@ describe("POST /api/visit-photos/link — akcje", () => {
     expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(TOKEN);
   });
 
+  it("open: aktywny link wycofania bez kontaktu do salonu → 200 z salonContact null (wycofanie dostępne)", async () => {
+    m.open.mockResolvedValueOnce({ status: "active", salonName: "Salon Ania", salonContact: null });
+    const res = await call({ action: "open", token: WITHDRAWAL });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: { status: "active", salonName: "Salon Ania", salonContact: null, preview: true } });
+  });
+
   it("500 przy braku kontaktu do salonu, oznaczone osobno w logu", async () => {
     m.open.mockRejectedValue(new PhotoConsentSalonContactError());
     const res = await call({ action: "open", token: TOKEN });

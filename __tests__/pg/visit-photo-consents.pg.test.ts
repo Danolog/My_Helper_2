@@ -76,6 +76,7 @@ vi.mock("@/lib/storage", async (importOriginal) => ({
 
 import { POST as photoLinkPost } from "@/app/api/visit-photos/link/route";
 import { consentContactHash } from "@/lib/consents/contact";
+import { PhotoConsentSalonContactError } from "@/lib/consents/texts";
 import { withdrawConsentsInTx } from "@/lib/consents/registry";
 import { logger } from "@/lib/logger";
 import { clientConsents, clients, galleryPhotos, notifications, salons, user, visitPhotoAuditEvents, visitPhotos } from "@/lib/schema";
@@ -999,6 +1000,31 @@ suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
     await expect(openPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "active" });
     await expect(withdrawPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "withdrawn" });
     expect(await photoExists(photo.id)).toBe(false);
+  });
+
+  it("salon bez kontaktu w profilu: decyzja daje błąd, wycofanie działa (art. 7 ust. 3)", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, ISSUER);
+    const decided = await decidePhotoLink(token, ["zdjecie_karta"]);
+    if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
+    const pending = await newPhoto();
+    const pendingLink = await issuePhotoConsentLink(salonId, pending.id, ISSUER);
+    await h!.db.update(salons).set({ phone: null, email: null, address: null, city: null }).where(eq(salons.id, salonId));
+    try {
+      await expect(openPhotoLink(pendingLink.token)).rejects.toBeInstanceOf(PhotoConsentSalonContactError);
+      await expect(openPhotoLink(decided.withdrawalToken)).resolves.toEqual({
+        status: "active",
+        salonName: `IT ZGZ repo ${RUN}`,
+        salonContact: null,
+      });
+      // Miniatura przy wycofaniu nie pada przez brak kontaktu.
+      await expect(readPhotoForLink(decided.withdrawalToken)).resolves.toBeDefined();
+      await expect(withdrawPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "withdrawn" });
+      expect(await photoExists(photo.id)).toBe(false);
+    } finally {
+      await h!.db.update(salons).set({ phone: SALON_PHONE }).where(eq(salons.id, salonId));
+    }
+    await refusePhotoByStaff(salonId, pending.id, OWNER);
   });
 });
 

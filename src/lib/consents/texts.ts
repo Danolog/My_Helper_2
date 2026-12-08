@@ -7,6 +7,7 @@
  * Plik bez zależności serwerowych: korzysta z niego strona rezerwacji,
  * karta klienta w panelu i trasy.
  */
+import { SUPPORT_CONTACT } from "@/lib/support-contact";
 import type { ClientConsentPurpose, PhotoConsentPurpose, StaffGrantableConsentPurpose } from "./constants";
 
 /** Znacznik nazwy salonu w tekstach (`{NAZWA_SALONU}` w dokumencie). */
@@ -145,6 +146,13 @@ export function photoConsentScopeText(purpose: PhotoConsentPurpose, salonName: s
 /** Wspólna część treści wszystkich trzech pól — strona pokazuje ją raz, nad polami (U1 Ryana). */
 export const PHOTO_CONSENT_COMMON = PHOTO_CONSENT_COMMON_TEXT;
 
+/**
+ * Droga do salonu bez danych kontaktowych w profilu — tylko przy wycofaniu zgody (art. 7 ust. 3:
+ * wycofanie nie może zależeć od profilu salonu). MyHelper przekazuje wiadomość salonowi tak jak
+ * żądania dotyczące danych salonu (polityka prywatności, pkt 1b).
+ */
+export const PHOTO_SALON_CONTACT_VIA_MYHELPER = `przez MyHelper: napisz na ${SUPPORT_CONTACT}, a przekażemy Twoją wiadomość salonowi`;
+
 /** Adres polityki prywatności w informacji o przetwarzaniu; strona zdjęcia pokazuje go jako odnośnik. */
 export const PHOTO_PROCESSING_PRIVACY_HREF = "/privacy";
 
@@ -152,13 +160,14 @@ export const PHOTO_PROCESSING_PRIVACY_HREF = "/privacy";
  * Informacja o przetwarzaniu na stronie zdjęcia (art. 13 RODO, W3): administratorem jest salon
  * (z kontaktem z profilu salonu), MyHelper przetwarza na jego zlecenie; odbiorca poza EOG,
  * podstawa przed decyzją, okresy przechowywania, ślad MyHelper (art. 14) i prawa klientki.
- * Akapity w kolejności. Pusta nazwa → `PhotoConsentSalonNameError`, pusty kontakt →
- * `PhotoConsentSalonContactError`. Nie jest treścią zgody: zmiana tekstu nie zmienia numerów
- * `PHOTO_CONSENT_VERSION`.
+ * Akapity w kolejności. Pusta nazwa → `PhotoConsentSalonNameError`, pusty napis kontaktu →
+ * `PhotoConsentSalonContactError` (strona decyzji). `null` = salon bez kontaktu w profilu przy
+ * wycofaniu zgody: kontakt przez MyHelper (`PHOTO_SALON_CONTACT_VIA_MYHELPER`). Nie jest treścią
+ * zgody: zmiana tekstu nie zmienia numerów `PHOTO_CONSENT_VERSION`.
  */
-export function photoProcessingInfo(salonName: string, salonContact: string): readonly string[] {
+export function photoProcessingInfo(salonName: string, salonContact: string | null): readonly string[] {
   const name = requireSalonName(salonName);
-  const contact = salonContact.trim();
+  const contact = salonContact === null ? PHOTO_SALON_CONTACT_VIA_MYHELPER : salonContact.trim();
   if (!contact) throw new PhotoConsentSalonContactError();
   return [
     `Administratorem Twoich danych, w tym zdjęcia, jest ${name}. Kontakt z salonem: ${contact}.`,

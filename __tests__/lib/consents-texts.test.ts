@@ -148,6 +148,14 @@ describe("treści zgód na zdjęcie wizyty (A4b, poprawki T1–T6)", () => {
     expect(() => photoProcessingInfo("Salon Ania", "   ")).toThrow(PhotoConsentSalonContactError);
   });
 
+  it("informacja przy wycofaniu, salon bez kontaktu w profilu (null): kontakt przez MyHelper", () => {
+    const info = photoProcessingInfo("Salon Ania", null);
+    expect(info).toHaveLength(5);
+    expect(info[0]).toBe(
+      "Administratorem Twoich danych, w tym zdjęcia, jest Salon Ania. Kontakt z salonem: przez MyHelper: napisz na kontakt@nordsignal.cc, a przekażemy Twoją wiadomość salonowi."
+    );
+  });
+
   it("kontakt salonu z profilu: e-mail, telefon, adres w tej kolejności; co najmniej jedno pole", () => {
     expect(
       salonContactLine({ email: " kontakt@salon.pl ", phone: "500 600 700", address: "ul. Lipowa 1", city: "Szczecin" })
