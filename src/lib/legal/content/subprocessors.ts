@@ -39,8 +39,8 @@ Kontakt: kontakt@nordsignal.cc
  */
 const PAID_SUBPROCESSORS_CHANGES: readonly LegalTextChange[] = [
   [
-    "Stan na: 08.12.2026",
     "Stan na: 10.12.2026",
+    "Stan na: 11.12.2026",
   ],
   [
     "dlatego nie ma go w załączniku A.",
