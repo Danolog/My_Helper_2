@@ -4,6 +4,7 @@
  * (src/lib/visit-photos/recipient-binding.ts). Zachowanie na bazie (zmiana adresu na karcie
  * unieważnia link): __tests__/pg/visit-photo-consents.pg.test.ts, część 4.
  */
+import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONSENT_CONFIRM_TOKEN_PATTERN } from "@/lib/consents/constants";
 import {
@@ -53,9 +54,11 @@ describe("issueBoundPhotoLinkToken / photoLinkTokenBoundTo", () => {
   });
 
   it("inny sekret serwera → token nieważny (klucz z BETTER_AUTH_SECRET)", () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "a".repeat(32));
+    // Losowe wartości ze zmiennych: literał sekretu w repo zatrzymałby secret-guard.
+    const [first, second] = [randomBytes(32).toString("hex"), randomBytes(32).toString("hex")];
+    vi.stubEnv("BETTER_AUTH_SECRET", first);
     const token = issueBoundPhotoLinkToken(PHOTO, "ania@example.pl");
-    vi.stubEnv("BETTER_AUTH_SECRET", "b".repeat(32));
+    vi.stubEnv("BETTER_AUTH_SECRET", second);
     expect(photoLinkTokenBoundTo(token, PHOTO, "ania@example.pl")).toBe(false);
   });
 
