@@ -91,6 +91,14 @@ const EXCEPTIONS: Record<string, string> = {
   // odczytu i tak niczego nie wysyła). Testy: __tests__/api/consents-link-routes.test.ts.
   "src/app/api/consents/unsubscribe/route.ts#POST":
     "wypisanie linkiem z wiadomości — prawo klienta, ogranicza przetwarzanie, działa zawsze; nic nie tworzy",
+  // Strona zdjęcia wizyty (bez konta, A4b): decyzja i wycofanie to prawa klientki o jej wizerunku;
+  // odmowa i wycofanie usuwają zdjęcie (muszą działać zawsze), zgoda dotyczy zdjęcia już
+  // zrobionego przez salon. Miniatura: POST tylko dlatego, że token nie może trafić do adresu.
+  // Testy: __tests__/api/visit-photo-link-routes.test.ts.
+  "src/app/api/visit-photos/link/route.ts#POST":
+    "decyzja albo wycofanie zgody klientki na zdjęcie linkiem — jej prawo (art. 7 ust. 3); odmowa i wycofanie usuwają zdjęcie, działa zawsze",
+  "src/app/api/visit-photos/link/photo/route.ts#POST":
+    "podgląd zdjęcia po tokenie z treści żądania — tylko odczyt, bez zapisu; działa także w trybie tylko do odczytu",
   "src/app/api/consents/confirm/route.ts#POST":
     "potwierdzenie przez klienta jego własnej, wcześniej zapisanej zgody — jeden znacznik czasu na istniejącym wierszu, nic nie tworzy",  "src/app/api/clients/[id]/consent-registry/withdraw/route.ts#POST":
     "wycofanie zgody klienta to jego prawo — ogranicza przetwarzanie, działa także w trybie tylko do odczytu; nic nie tworzy",

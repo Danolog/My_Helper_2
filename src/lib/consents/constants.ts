@@ -78,7 +78,7 @@ export const CLIENT_CONSENT_PURPOSES_WITH_CHANNEL: readonly ClientConsentPurpose
  * - `twoja_wizyta`: strona „Twoja wizyta” (`/w/<token>`),
  * - `personel`: zapis przez personel na prośbę klienta (konto zapisującego wymagane);
  *   dla zgód na zdjęcie personel zapisuje wyłącznie odmowę,
- * - `link_zdjecia`: strona zdjęcia (`/zdjecie/<token>`) z jednorazowym linkiem
+ * - `link_zdjecia`: strona zdjęcia (`/zdjecie#<token>`) z jednorazowym linkiem
  *   wysłanym klientowi; jedyna droga udzielenia zgody na zdjęcie.
  */
 export const CLIENT_CONSENT_SOURCES = ["rezerwacja", "twoja_wizyta", "personel", "link_zdjecia"] as const;

@@ -123,7 +123,8 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 
 - **Flaga wyłączona (stan domyślny).** Zapis zdjęcia jest odrzucany, a trasa
   podglądu odpowiada 404 tak, jakby nie istniała. Usuwanie działa zawsze:
-  wyłączenie funkcji nie może zostawić wizerunku.
+  wyłączenie funkcji nie może zostawić wizerunku. Tak samo wycofanie zgody
+  trwałym linkiem klientki (`/zdjecie`).
 - **Metadane.** Przed zapisem aplikacja koduje zdjęcie od nowa bez metadanych
   (położenie GPS, model telefonu, data wykonania). Orientację z telefonu nanosi
   na piksele, więc zdjęcie się nie obraca. Skrót zgody liczy z bajtów po
@@ -208,6 +209,44 @@ Flaga: `VISIT_PHOTOS_ENABLED` (manifest, `vars`, `lib/features.isVisitPhotosEnab
 - **Sprzątanie po E2E** (`tests/e2e-cleanup.ts`) usuwa zdjęcia wizyt testowych
   razem z plikami w `.data/private`. Przy `STORAGE_DRIVER=gcs` odmawia.
 
+## Panel: „Zdjęcie pracy” (A4a)
+
+Kod: `src/app/api/appointments/[id]/visit-photos/route.ts` (lista i wgranie),
+`src/components/appointments/detail/visit-photo-card.tsx` (karta w szczegółach
+wizyty). Prośba o zgodę (link do klientki) i strona `/zdjecie` przychodzą w A4b.
+Flagi nie włączamy po samym A4a, także „na próbę dla jednego salonu”: do A4b
+nic nie pyta klientki o zgodę.
+
+- **Kiedy.** Tylko przy wizycie zakończonej i z kartą klientki (bez karty nie ma
+  kogo zapytać o zgodę). Inaczej 409. Flaga wyłączona: trasa daje 404, a karta
+  w panelu się nie pokazuje.
+- **Kto.** Właściciel i recepcja przy każdej wizycie salonu, pracownik przy swojej.
+  Usuwa tylko właściciel (istniejące `DELETE /api/visit-photos/[id]`).
+- **Oświadczenia personelu.** Przed wgraniem personel zaznacza dwa pola:
+  „Klientka wie o zdjęciu i zgodziła się na jego zrobienie” (podstawa, A2-3)
+  i „Zdjęcie nie pokazuje stanu zdrowia” (R2). Serwer odrzuca wgranie bez obu (400).
+  Potwierdzenie zostaje w śladzie zapisu (`reason: staff_declarations_confirmed`);
+  osobnej kolumny nie ma (bez migracji). Treść pól do potwierdzenia z opinią
+  prawnika w punkcie A2-3.
+- **Powiązania z wiersza wizyty.** Karta, pracownik i usługa zdjęcia pochodzą
+  z wizyty w bazie, nie z żądania. Para wizyta–karta jest sprawdzana drugi raz
+  w transakcji zapisu (wiersz wizyty zablokowany `FOR SHARE`): gdy w trakcie
+  wgrania ktoś zmieni klientkę wizyty albo jej status, wiersz zdjęcia nie powstaje,
+  obiekt jest usuwany, a trasa daje 404.
+- **Limity.** Ciało żądania czytane strumieniem z licznikiem bajtów (10 MB +
+  64 KB narzutu multipart, niezależnie od nagłówka Content-Length). Proxy Next
+  (`src/proxy.ts`) buforuje ciało `/api/*` do `experimental.proxyClientMaxBodySize`
+  i nadmiar ucina po cichu, więc ten limit w `next.config.ts` jest ustawiony
+  o 64 KB wyżej niż limit trasy (`lib/visit-photos/upload-limits.ts`, strażnik
+  w testach): ucięte ciało i tak przekracza limit trasy i daje 413. Plik do 10 MB, JPEG, PNG albo WebP
+  z bajtów, do 40 Mpx, 30 wgrań na godzinę na salon, 1 przetworzenie naraz na
+  instancję (4 czekają w kolejce, 20 s czekania i 20 s przetwarzania, potem
+  503 `BUSY`; budżet pamięci 160 MB na obraz, patrz A4-1 niżej). Kolory konwertowane do sRGB, bo profil ICC znika razem z metadanymi.
+- **HEIC z iPhone'a.** Pole pliku przyjmuje tylko JPEG, PNG i WebP (iPhone przy
+  wyborze z galerii zapisuje wtedy JPEG). Plik `.heic`/`.heif` przeglądarka
+  odrzuca z komunikatem, a serwer i tak daje `INVALID_IMAGE` z tym samym wyjaśnieniem.
+- **Tryb tylko do odczytu.** Wgranie odrzucone (403); usuwanie działa jak dotąd.
+
 ## Lista kontrolna przed włączeniem VISIT_PHOTOS_ENABLED
 
 Flagę włączamy dopiero, gdy każdy punkt jest spełniony. Punkty z kodu
@@ -270,7 +309,7 @@ Do zrobienia przed włączeniem:
       więc kopia z `zdjecia-wizyt/` zostałaby publiczna bez wpisu, przez
       który ją znajduje wycofanie zgody (warunek Leo/Z3 recenzji #780). Dziś
       nic nie tworzy wpisów powiązanych (zrobi to A5).
-- [ ] **A3, przegląd treści zgód (wynik: poprawki T1–T6, warunek przed
+- [x] **A3, przegląd treści zgód (wynik: poprawki T1–T6, warunek przed
       włączeniem, robi je PR A4).** Wersja v1 nie była nikomu pokazana, więc
       zostaje numer v1 (`PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`).
       - T1: dopisać, jak wycofać zgodę: „Zgodę wycofam linkiem, który dostanę
@@ -294,22 +333,22 @@ Do zrobienia przed włączeniem:
         wersjonowanie to tylko umowa, a dowód zgody (art. 7 ust. 1) zapisuje
         numer, nie tekst.
       - Po scaleniu A4 Ryan wpisuje treści do dokumentu treści zgód.
-- [ ] **A4, strona zdjęcia.** `/zdjecie#<token>` (token we fragmencie adresu,
+- [x] **A4, strona zdjęcia.** `/zdjecie#<token>` (token we fragmencie adresu,
       nie w ścieżce): wyjście systemowe tokenu na salon (tylko odczyt, jak
       `resolveConsentConfirmToken`, limit żądań na IP, zwraca tylko id salonu
       i zdjęcia), potem `decidePhotoConsentByToken` i `withdrawPhotoConsent`
       przez `forSalon`; wysyłka linku do klientki tylko na kontakt z karty.
-- [ ] **A4, token poza logiem żądań (Ethan A4-T1, wariant (a) wybrany przez
+- [x] **A4, token poza logiem żądań (Ethan A4-T1, wariant (a) wybrany przez
       Ryana).** Link ma postać `/zdjecie#<token>`, token idzie wyłącznie
       w treści POST. Wariant z tokenem w ścieżce odrzucony (nie da się
       sprawdzić testem w repo wykluczenia ścieżki z logu Cloud Run). Dotyczy
       też linku wycofania z W1. Test: żadne żądanie GET z tokenem w ścieżce nie
       dociera do trasy decyzji.
-- [ ] **A4, GET nie decyduje (Ethan A4-T2).** Decyzja i wycofanie tylko przez
+- [x] **A4, GET nie decyduje (Ethan A4-T2).** Decyzja i wycofanie tylko przez
       POST z kontrolą Origin; strona wysyła `Referrer-Policy: no-referrer`
       i `Cache-Control: no-store`. Test: GET niczego nie zmienia (ani
       `consent_token_hash`, ani rejestru).
-- [ ] **A4, W1: wycofanie bez tokenu decyzji (art. 7 ust. 3).** Link decyzji
+- [x] **A4, W1: wycofanie bez tokenu decyzji (art. 7 ust. 3).** Link decyzji
       jest jednorazowy (decyzja zeruje skrót), więc po decyzji klientka nie ma
       drogi do samodzielnego wycofania. Wycofanie ma być tak samo łatwe jak
       zgoda, czyli jednym krokiem w linku. Po decyzji klientka dostaje trwały
@@ -319,7 +358,7 @@ Do zrobienia przed włączeniem:
       `unsubscribeToken` w `decisionRows` (losowany, nieużywany) wolno użyć
       tylko po przejściu na skrót w bazie i fragment adresu. Test: po decyzji
       ten link wycofuje zgodę i usuwa zdjęcie, a link decyzji daje `invalid`.
-- [ ] **A4, zakres „karta” jest warunkiem „social” i „galerii” (A4-Z,
+- [x] **A4, zakres „karta” jest warunkiem „social” i „galerii” (A4-Z,
       rozstrzygnięcie Ryana: wariant (b)).** `decidePhotoConsentByToken`
       odrzuca `social` albo `galeria` bez `karta`, a strona nie pozwala
       zaznaczyć ich osobno. Przechowanie oryginału do 30 dni jest technicznie
@@ -327,15 +366,41 @@ Do zrobienia przed włączeniem:
       treść T4 mówi to wprost. Test: `granted = [social]` daje błąd
       walidacji, w bazie nie powstaje żaden wiersz, a zdjęcie zostaje bez
       decyzji.
-- [ ] **A4, W3: strona pokazuje zdjęcie i informację.** Miniatura tego zdjęcia
+- [x] **A4, W3: strona pokazuje zdjęcie i informację.** Miniatura tego zdjęcia
       przy polach zgody (odczyt z zakresem tokenu, bez sesji, jak A4-T3) oraz
       link do informacji o przetwarzaniu (art. 13): administratorem jest salon,
       MyHelper przetwarza na jego zlecenie; okres przechowywania i prawa
       klientki. Wycofanie usuwa całe zdjęcie, a nie pojedynczy zakres, i strona
       mówi to wprost (U2 Ethana).
-- [ ] **A4, W4: dowód wysyłki linku.** `visit_photo.consent_link_issued`
+- [x] **A4, W4: dowód wysyłki linku.** `visit_photo.consent_link_issued`
       zapisuje kanał (SMS albo e-mail), bez numeru i adresu. Ślad jest trwały
       dopiero po A2-5.
+- [ ] **A4b, co zostaje po scaleniu (stan w PR A4b).**
+      - Poprawki T1–T6 i test przypinający treść do numeru wersji:
+        `__tests__/lib/consents-texts.test.ts`. Ryan wpisuje treści do
+        dokumentu treści zgód.
+      - Strona `src/app/zdjecie`, trasy POST `/api/visit-photos/link`
+        (podgląd stanu, decyzja, wycofanie) i `/api/visit-photos/link/photo`
+        (miniatura); wyjście systemowe `resolvePhotoLinkToken` (tylko odczyt,
+        rozróżnia link decyzji i link wycofania). Bramki: flaga (404, poza
+        wycofaniem — niżej), Origin (403), limit 30/min na IP (429), Zod (400).
+      - W1: skrót trwałego tokenu wycofania w `client_consents.unsubscribe_token`
+        wiersza udzielonej zgody „karta”; pozostałe wiersze mają skrót tokenu,
+        którego nikt nie dostaje (indeks unikalny). Bez migracji.
+      - W4: link idzie e-mailem na adres z karty
+        (`POST /api/visit-photos/[id]/consent-link`); ślad z `channel:email`
+        bez adresu, zapisany dopiero po udanej wysyłce. SMS poza A4b.
+      - Przycisk „Poproś o zgodę e-mailem” (`PhotoConsentRequestButton`) czeka
+        na kartę zdjęcia z A4a (#785).
+      - Wysyłka e-maili z linkiem: śledzenie kliknięć dostawcy poczty musi zostać
+        wyłączone, inaczej adres z tokenem przejdzie przez przekierowanie
+        dostawcy.
+      - Przy wyłączonej fladze trwały link wycofania działa dalej (art. 7
+        ust. 3 RODO, jak usuwanie zdjęcia przez salon): strona `/zdjecie`
+        pokazuje tylko przycisk wycofania, bez miniatury i bez nowej decyzji;
+        wycofanie usuwa zdjęcie i zapisuje ślad jak przy włączonej fladze.
+        Link decyzji, decyzja i miniatura dają wtedy 404. Origin, limit na IP
+        i Zod obowiązują także przy wyłączonej fladze.
 - [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
       - A5-1: alert na `public_copy_orphaned` oraz `public copy not
         recognized` (metryka z logu i powiadomienie do właściciela runbooka)
@@ -369,6 +434,56 @@ Do zrobienia przed włączeniem:
 - [ ] **A4, dodawanie zdjęć w panelu.** Jeśli podpis AI wysyła do modelu samo
       zdjęcie, wykaz podprocesorów, polityka i umowa powierzenia muszą to
       wymienić przed włączeniem (R3).
+- [x] **A4-1, limit pikseli i obciążenia (Ethan, rec. #775 i E785-1/E785-2 z rec. #785;
+      zrobione w A4a).** Instancja Cloud Run ma 1 GiB i 1 vCPU. Pomiar Ethana:
+      jedno przetworzenie 8-bit RGB 40 Mpx to ~200 MB przyrostu pamięci, PNG
+      16-bit RGBA ~340 MB, dwa takie naraz ~720 MB — stąd limity:
+      - limit pikseli: oba wywołania `sharp` mają `limitInputPixels`
+        (`VISIT_PHOTO_MAX_INPUT_PIXELS` = 40 Mpx);
+      - budżet bajtów z nagłówka, przed dekodowaniem: szerokość × wysokość ×
+        kanały × bajty na próbkę ≤ `VISIT_PHOTO_MAX_DECODED_BYTES` = 160 MB
+        (40 Mpx × RGBA 8-bit). Przekroczenie któregoś limitu → `IMAGE_TOO_LARGE`
+        (413) bez `uploadPrivate` (testy: PNG 68 B 10000 × 10000 i PNG 16-bit
+        RGBA 40 Mpx);
+      - `VISIT_PHOTO_MAX_CONCURRENT` = 1 przetworzenie naraz na instancję,
+        4 czekają, kolejne dostają 503 (`BUSY`). Podniesienie stałej tylko razem
+        z `--memory` w infra/gcp/run-deploy.sh;
+      - limity czasu: przetworzenie w sharp 20 s (`timeout`, przekroczenie →
+        `INVALID_IMAGE`, slot wolny), czekanie w kolejce 20 s (→ 503 `BUSY`);
+      - trasa zapisu ma limit 30 wgrań na godzinę na salon.
+      Aparat 48 Mpx bez binningu wymaga świadomego podniesienia limitu pikseli
+      i budżetu razem z pamięcią instancji.
+- [x] **W1, limit ciała w proxy Next (Leo, rec. #785; zrobione w A4a).**
+      `experimental.proxyClientMaxBodySize` wyżej niż limit trasy, więc za duże
+      ciało daje 413 także po ucięciu przez proxy (strażnik
+      `__tests__/lib/visit-photo-upload-limits.test.ts`).
+- [x] **W2, para wizyta–karta w transakcji zapisu (Leo, rec. #785; zrobione w A4a).**
+      INSERT zdjęcia idzie po odczycie wiersza wizyty `FOR SHARE` z warunkiem
+      tej samej karty i statusu `completed`; inaczej brak wiersza i obiekt
+      usunięty (test w `__tests__/lib/visit-photos-repository.test.ts`; na
+      prawdziwym Postgresie w roli aplikacji, z odmową blokady wizyty innego
+      salonu: `__tests__/pg/visit-photo-create-lock.pg.test.ts`, E785-3).
+- [ ] **Z1 (Ryan, rec. #785): wersja oświadczeń w śladzie.** Treść obu
+      oświadczeń personelu w jednym miejscu z numerem wersji (na wzór
+      `PHOTO_CONSENT_VERSION` w `src/lib/consents/texts.ts`). Karta wyświetla
+      tę treść, a ślad `visit_photo.created` zapisuje numer wersji obok powodu.
+      Test przypina treść do wersji. Bez migracji.
+- [ ] **Z2 (Ryan, rec. #785): ślad na 365 dni bez możliwości skrócenia.**
+      Do zasobnika z retencją 365 dni trafia też `visit_photo.created` (niesie
+      oświadczenie), a retencja zasobnika jest zablokowana (blokada retencji
+      w Cloud Logging; dziś `infra/gcp/logging.sh` tworzy zasobnik bez blokady).
+      Przy alternatywie z tabelą: rola aplikacji bez UPDATE i DELETE, usuwanie
+      po 12 miesiącach tylko w cronie. Pierwszy wpis `visit_photo.created` po
+      włączeniu flagi odczytać z zasobnika audytu i zapisać tutaj. Uzasadnienie
+      12 miesięcy: zdjęcie bez zgody żyje 30 dni, a dla zdjęć ze zgodą dowodem
+      na dłużej jest rejestr zgód (3 lata). Dopisać to przy A2-5.
+- [ ] **Z3 (Ryan, rec. #785): informacja dla klientki przy zrobieniu zdjęcia
+      (art. 13).** Obowiązek wiąże się z chwilą zrobienia zdjęcia w salonie,
+      a strona `/zdjecie` jest drugą warstwą. Regulamin i umowa powierzenia
+      (A2-1, R2) mówią, że salon informuje klientkę przy robieniu zdjęcia: kto
+      jest administratorem, w jakim celu, że bez jej zgody zdjęcie zniknie po
+      30 dniach i że dostanie link z pytaniem. Treść oświadczenia o podstawie
+      obejmuje też poinformowanie; nowa treść oznacza nową wersję (Z1).
 - [ ] **Zasobnik.** Kroki 1–5 wyżej wykonane, `GCS_VISIT_PHOTOS_BUCKET`
       ustawione, anonimowy odczyt daje 403.
 

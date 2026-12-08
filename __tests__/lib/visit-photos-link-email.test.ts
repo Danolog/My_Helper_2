@@ -1,0 +1,124 @@
+// @vitest-environment node
+/**
+ * Wiadomości z linkiem zdjęcia (src/lib/visit-photos/link-email.ts, autopilot A4b): adres tylko
+ * z karty zdjęcia, link we fragmencie adresu (`/zdjecie#<token>`), ślad
+ * `visit_photo.consent_link_issued` z kanałem bez adresu (W4) dopiero po udanej wysyłce,
+ * brak adresu = nic nie wydane, pusta nazwa salonu = błąd (T6).
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const m = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  issue: vi.fn(),
+  sendEmail: vi.fn(),
+  audit: vi.fn(),
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/** Łańcuch zapytania Drizzle, który na końcu daje `m.rows`. */
+function chain(): unknown {
+  const target: Record<string, unknown> = {};
+  const proxy: unknown = new Proxy(target, {
+    get(_t, prop) {
+      if (prop === "then") return (resolve: (v: unknown) => void) => resolve(m.rows);
+      return () => proxy;
+    },
+  });
+  return proxy;
+}
+
+vi.mock("@/lib/server/repository", () => ({
+  forSalon: () => ({ raw: (fn: (tx: unknown) => unknown) => fn({ select: () => chain() }) }),
+}));
+vi.mock("@/lib/visit-photos/consents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/visit-photos/consents")>()),
+  issuePhotoConsentLink: m.issue,
+}));
+vi.mock("@/lib/visit-photos/repository", () => ({ auditVisitPhoto: m.audit }));
+vi.mock("@/lib/email", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/email")>()),
+  sendEmail: m.sendEmail,
+}));
+vi.mock("@/lib/logger", () => ({ logger: m.logger }));
+
+import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
+import { sendPhotoConsentRequestEmail, sendPhotoWithdrawalLinkEmail } from "@/lib/visit-photos/link-email";
+
+const SALON = "11111111-1111-4111-8111-111111111111";
+const PHOTO = "22222222-2222-4222-8222-222222222222";
+const TOKEN = "T".repeat(43);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.pl");
+  m.rows = [{ clientId: "c1", email: "  Ania@Example.PL ", salonName: "Salon Ania" }];
+  m.issue.mockResolvedValue({ token: TOKEN, expiresAt: new Date() });
+  m.sendEmail.mockResolvedValue({ success: true });
+});
+
+describe("sendPhotoConsentRequestEmail", () => {
+  it("adres z karty, link we fragmencie, ślad z kanałem bez adresu po wysyłce", async () => {
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: true });
+    const msg = m.sendEmail.mock.calls[0]![0] as { to: string; html: string; salonId: string; subject: string };
+    expect(msg.to).toBe("ania@example.pl");
+    expect(msg.salonId).toBe(SALON);
+    expect(msg.html).toContain(`https://app.example.pl/zdjecie#${TOKEN}`);
+    expect(msg.html).not.toContain(`/zdjecie/${TOKEN}`);
+    // Temat trafia do notifications: bez tokenu.
+    expect(msg.subject).not.toContain(TOKEN);
+    expect(m.audit).toHaveBeenCalledWith("visit_photo.consent_link_issued", {
+      salonId: SALON,
+      photoId: PHOTO,
+      actorUserId: "u1",
+      reason: "channel:email",
+    });
+    expect(JSON.stringify(m.audit.mock.calls)).not.toMatch(/example\.pl|T{43}/i);
+  });
+
+  it("karta bez poprawnego adresu: nic nie wydane (poprzedni link ważny), bez śladu", async () => {
+    m.rows = [{ clientId: "c1", email: "bez-malpy", salonName: "Salon Ania" }];
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: false, reason: "no_email" });
+    expect(m.issue).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+
+  it("wysyłka nie wyszła: send_failed, bez śladu wysłania", async () => {
+    m.sendEmail.mockResolvedValue({ success: false, error: "provider" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: false, reason: "send_failed" });
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+
+  it("pusta nazwa salonu (T6): błąd przed wydaniem linku", async () => {
+    m.rows = [{ clientId: "c1", email: "ania@example.pl", salonName: "  " }];
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toBeInstanceOf(PhotoConsentSalonNameError);
+    expect(m.issue).not.toHaveBeenCalled();
+  });
+
+  it("zdjęcie spoza salonu → NOT_FOUND; bez karty → NO_CLIENT", async () => {
+    m.rows = [];
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    m.rows = [{ clientId: null, email: null, salonName: "Salon Ania" }];
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toMatchObject({ code: "NO_CLIENT" });
+  });
+});
+
+describe("sendPhotoWithdrawalLinkEmail", () => {
+  const input = { salonId: SALON, clientId: "c1", salonName: "Salon Ania", withdrawalToken: TOKEN };
+
+  it("wysyła trwały link wycofania we fragmencie adresu na adres z karty", async () => {
+    m.rows = [{ email: "ania@example.pl" }];
+    await expect(sendPhotoWithdrawalLinkEmail(input)).resolves.toBe(true);
+    const msg = m.sendEmail.mock.calls[0]![0] as { to: string; html: string };
+    expect(msg.to).toBe("ania@example.pl");
+    expect(msg.html).toContain(`https://app.example.pl/zdjecie#${TOKEN}`);
+  });
+
+  it("bez adresu albo przy błędzie: false, nigdy wyjątek, bez tokenu w logu", async () => {
+    m.rows = [{ email: null }];
+    await expect(sendPhotoWithdrawalLinkEmail(input)).resolves.toBe(false);
+    m.rows = [{ email: "ania@example.pl" }];
+    m.sendEmail.mockRejectedValue(new Error("boom"));
+    await expect(sendPhotoWithdrawalLinkEmail(input)).resolves.toBe(false);
+    expect(JSON.stringify(m.logger.error.mock.calls)).not.toContain(TOKEN);
+  });
+});

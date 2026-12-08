@@ -1,0 +1,91 @@
+import { NextResponse } from "next/server";
+import { isValidUuid } from "@/lib/api-validation";
+import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
+import { isVisitPhotosEnabled } from "@/lib/features";
+import { logger } from "@/lib/logger";
+import { createRateLimit } from "@/lib/rate-limit";
+import { toErrorIdentity } from "@/lib/safe-error";
+import { requireSalonStaff } from "@/lib/salon-context";
+import { requireWritableSalon } from "@/lib/salon-write-access";
+import { PhotoConsentError } from "@/lib/visit-photos/consents";
+import { sendPhotoConsentRequestEmail } from "@/lib/visit-photos/link-email";
+import { findVisitPhoto } from "@/lib/visit-photos/repository";
+
+/**
+ * POST /api/visit-photos/[id]/consent-link — „Poproś o zgodę e-mailem” (autopilot A4b):
+ * wydaje link decyzji (`/zdjecie#<token>`) i wysyła go na adres e-mail z karty klientki
+ * wskazanej przez zdjęcie. Wejście to WYŁĄCZNIE id zdjęcia; salon z sesji, adres z karty
+ * (nigdy z żądania). Ponowna wysyłka unieważnia poprzedni link. Token nie wraca w odpowiedzi.
+ *
+ * Uprawnienia jak podgląd zdjęcia: właściciel i recepcja — każde zdjęcie salonu; pracownik —
+ * tylko zdjęcie przypisane do niego. Tryb tylko do odczytu → 403 (wysyłka to praca salonu).
+ *
+ * Statusy: 404 flaga wyłączona (przed sesją) albo zdjęcie spoza salonu; 400 zły format id;
+ * 401 bez sesji; 403 brak uprawnień albo tryb tylko do odczytu; 409 `NO_CLIENT` (zdjęcie bez
+ * karty), `ALREADY_DECIDED`, `NO_EMAIL` (karta bez poprawnego adresu — nic nie wydano);
+ * 429 ponad 30 wysyłek na godzinę na salon; 502 wysyłka nie wyszła; 500 błąd.
+ */
+const sendRateLimit = createRateLimit({ interval: 60 * 60_000, limit: 30, prefix: "photo-consent-link" });
+
+type RouteParams = { params: Promise<{ id: string }> };
+
+const NOT_FOUND = () => NextResponse.json({ success: false, error: "Nie znaleziono zdjęcia" }, { status: 404 });
+
+function conflict(code: string, error: string) {
+  return NextResponse.json({ success: false, code, error }, { status: 409 });
+}
+
+export async function POST(_request: Request, { params }: RouteParams) {
+  if (!isVisitPhotosEnabled()) return NOT_FOUND();
+  try {
+    const { id } = await params;
+    if (!isValidUuid(id)) {
+      return NextResponse.json({ success: false, error: "Nieprawidłowy identyfikator zdjęcia" }, { status: 400 });
+    }
+
+    const { ctx, error } = await requireSalonStaff();
+    if (error) return error;
+
+    const readOnly = await requireWritableSalon(ctx.salonId);
+    if (readOnly) return readOnly;
+
+    const photo = await findVisitPhoto(ctx.salonId, id);
+    if (!photo || photo.status === "wygasly") return NOT_FOUND();
+    if (ctx.role === "employee" && (!ctx.employeeId || photo.employeeId !== ctx.employeeId)) {
+      return NextResponse.json({ success: false, error: "Brak uprawnien" }, { status: 403 });
+    }
+
+    const limit = await sendRateLimit.checkAsync(ctx.salonId);
+    if (!limit.success) {
+      return NextResponse.json(
+        { success: false, error: "Za dużo wysyłek w krótkim czasie. Spróbuj ponownie później." },
+        { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(limit.reset / 1000))) } }
+      );
+    }
+
+    const result = await sendPhotoConsentRequestEmail(ctx.salonId, photo.id, ctx.userId);
+    if (result.sent) return NextResponse.json({ success: true, data: { channel: "email" } });
+    if (result.reason === "no_email") {
+      return conflict("NO_EMAIL", "Karta klientki nie ma poprawnego adresu e-mail. Uzupełnij go i spróbuj ponownie.");
+    }
+    if (result.reason === "send_failed") {
+      return NextResponse.json(
+        { success: false, error: "Nie udało się wysłać e-maila. Spróbuj ponownie za chwilę." },
+        { status: 502 }
+      );
+    }
+    logger.error("[VisitPhotos API] consent link url unavailable", { salonId: ctx.salonId, photoId: photo.id });
+    return NextResponse.json({ success: false, error: "Nie udało się przygotować linku" }, { status: 500 });
+  } catch (error) {
+    if (error instanceof PhotoConsentError) {
+      if (error.code === "NO_CLIENT") return conflict("NO_CLIENT", "Zdjęcie nie jest przypisane do karty klientki.");
+      if (error.code === "ALREADY_DECIDED") return conflict("ALREADY_DECIDED", "Klientka już zdecydowała o tym zdjęciu.");
+      if (error.code === "NOT_FOUND" || error.code === "DISABLED") return NOT_FOUND();
+    }
+    logger.error("[VisitPhotos API] consent link error", {
+      salonNameMissing: error instanceof PhotoConsentSalonNameError,
+      ...toErrorIdentity(error),
+    });
+    return NextResponse.json({ success: false, error: "Nie udało się wysłać prośby o zgodę" }, { status: 500 });
+  }
+}
