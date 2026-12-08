@@ -89,21 +89,22 @@ describe("flaga CONSENT_REGISTRY", () => {
 describe("GET /api/clients/[id]/consent-registry", () => {
   it("właściciel → 200: lista bez tokenu i bez kont, daty ISO, nazwa salonu; kontekst RLS tylko salonu sesji", async () => {
     m.asOwnerOf(SALON_A);
-    m.txRows.push([card], [ENTRY], [{ name: "Salon Ania" }]);
+    m.txRows.push([card], [card], [ENTRY], [{ name: "Salon Ania" }]);
 
     const res = await get();
     const body = await res.json();
 
     expect(res.status).toBe(200);
     expect(body.salonName).toBe("Salon Ania");
-    expect(body.data).toEqual([{ ...ENTRY, grantedAt: "2026-12-01T10:00:00.000Z" }]);
+    // Wiersz bez skrótu kontaktu (sprzed 0027) → wysyłka tym kanałem nie wyjdzie.
+    expect(body.data).toEqual([{ ...ENTRY, grantedAt: "2026-12-01T10:00:00.000Z", contactMatchesCard: false }]);
     expect(JSON.stringify(body)).not.toMatch(/token|recordedBy|withdrawnBy/i);
     expect(new Set(m.rlsSalonIds())).toEqual(new Set([SALON_A]));
   });
 
   it("recepcja → 200", async () => {
     m.asStaffOf(SALON_A, "receptionist");
-    m.txRows.push([card], [], [{ name: "S" }]);
+    m.txRows.push([card], [card], [], [{ name: "S" }]);
     expect((await get()).status).toBe(200);
   });
 
@@ -279,7 +280,7 @@ describe("POST /api/clients/[id]/consent-registry — zapis na prośbę klienta"
 describe("POST /api/clients/[id]/consent-registry/withdraw", () => {
   it("wycofuje aktywne zgody celu: źródło personel, konto z sesji, czas z bazy", async () => {
     m.asOwnerOf(SALON_A, "owner-a");
-    m.txRows.push([card], [{ id: "e1" }], [{ ...ENTRY, withdrawnAt: new Date("2026-12-02T10:00:00.000Z"), withdrawnSource: "personel" }]);
+    m.txRows.push([card], [{ id: "e1" }], [card], [{ ...ENTRY, withdrawnAt: new Date("2026-12-02T10:00:00.000Z"), withdrawnSource: "personel" }]);
 
     const res = await withdraw({ purpose: "okienka" });
     const body = await res.json();

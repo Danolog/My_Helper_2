@@ -194,6 +194,11 @@
       "required": false,
       "note": "Okienka (lib/features.isSlotAnnouncementsOn): ekran „Ogłoś okienko” w panelu (/dashboard/okienka, grafika wolnego terminu) i pasek „Wolne dziś i jutro” na stronie salonu i rezerwacji. Tylko dokładnie \"on\" włącza; brak, pusta albo inna wartość = przycisk i pasek niewidoczne, /api/slot-announcements i /api/salons/[id]/free-slots odpowiadają 404."
     },
+    "SLOT_NOTIFICATIONS": {
+      "class": "var",
+      "required": false,
+      "note": "Powiadomienia o okienkach (lib/features.isSlotNotificationsOn): przycisk „Powiadom klientki e-mailem” na ekranie okienek i POST /api/slot-announcements/notify. Działa tylko razem z SLOT_ANNOUNCEMENTS=\"on\" i tylko przy dokładnie \"on\"; inaczej przycisk niewidoczny, trasa 404. Przed włączeniem: aktualizacja umowy powierzenia (ocena prawna okienek)."
+    },
     "CONSENT_REGISTRY": {
       "class": "var",
       "required": false,

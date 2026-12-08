@@ -92,3 +92,25 @@ describe("consentContactMatchesCard", () => {
     expect(consentContactMatchesCard(consent, cardContact)).toBe(false);
   });
 });
+
+/**
+ * Stałe wektory skrótu: wynik zapisany literałem,
+ * nie liczony w teście tą samą funkcją. Zmiana normalizacji albo algorytmu
+ * rozjedzie skróty zapisanych zgód z kartami — ten test ma to zatrzymać.
+ */
+describe("consentContactHash — stałe wektory", () => {
+  const PHONE_VECTOR = "8aT9kY_OFvQbDce2s04NCG_TmOGwZPGhfo_j7m2j94w";
+  const EMAIL_VECTOR = "G3FWRU2pl1Xmq9uEAYQmOtnPctSydsAxG28-_AjPzys";
+
+  it.each(["600100200", "0048600100200", "+48 600-100-200", "48600100200"])("sms %s → wektor +48600100200", (raw) => {
+    expect(consentContactHash("sms", raw)).toBe(PHONE_VECTOR);
+  });
+
+  it.each(["anna.kowalska@example.com", " ANNA.Kowalska@Example.COM "])("email %s → wektor małymi literami", (raw) => {
+    expect(consentContactHash("email", raw)).toBe(EMAIL_VECTOR);
+  });
+
+  it("inny numer → inny skrót", () => {
+    expect(consentContactHash("sms", "600100201")).not.toBe(PHONE_VECTOR);
+  });
+});

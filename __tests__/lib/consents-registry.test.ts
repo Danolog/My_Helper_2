@@ -47,6 +47,7 @@ const {
   generateConfirmToken,
   generateUnsubscribeToken,
   grantConsentsInTx,
+  findSendableConsent,
   isConsentActive,
   isConsentSendableToCard,
   listClientConsents,
@@ -296,7 +297,7 @@ describe("withdrawConsentsInTx", () => {
 
 describe("isConsentActive", () => {
   it("kanał NULL → warunek is null; przez forSalon(salon)", async () => {
-    await isConsentActive(SALON, CLIENT, "publikacja_zdjecia", null);
+    await isConsentActive(SALON, CLIENT, "publikacja_zdjecia");
     expect(h.salons).toEqual([SALON]);
     expect(h.captured[0]!.sql).toContain('"client_consents"."channel" is null');
     expect(h.captured[0]!.sql).toContain('"client_consents"."withdrawn_at" is null');
@@ -306,8 +307,8 @@ describe("isConsentActive", () => {
 
   it("aktywna → true, brak → false", async () => {
     h.rows.push([/from "client_consents"/, [["x"]]]);
-    expect(await isConsentActive(SALON, CLIENT, "okienka", "sms")).toBe(true);
-    expect(await isConsentActive(SALON, CLIENT, "okienka", "sms")).toBe(false);
+    expect(await isConsentActive(SALON, CLIENT, "publikacja_zdjecia")).toBe(true);
+    expect(await isConsentActive(SALON, CLIENT, "publikacja_zdjecia")).toBe(false);
   });
 });
 
@@ -470,11 +471,42 @@ describe("revokeConsentConfirmTokens", () => {
 });
 
 describe("listClientConsents (karta klienta)", () => {
-  it("nie czyta tokenów: ani potwierdzenia, ani wypisania", async () => {
+  it("nie czyta tokenów: ani potwierdzenia, ani wypisania; karta i zgody z warunkiem salonu", async () => {
     await listClientConsents(SALON, CLIENT);
-    const [select] = h.captured;
-    expect(select!.sql).not.toContain("confirm_token");
-    expect(select!.sql).not.toContain("unsubscribe_token");
+    expect(h.captured).toHaveLength(2);
+    for (const q of h.captured) {
+      expect(q.sql).not.toContain("confirm_token");
+      expect(q.sql).not.toContain("unsubscribe_token");
+      expect(q.sql).toMatch(/"(clients|client_consents)"\."salon_id" = \$1/);
+    }
+    expect(h.salons).toEqual([SALON]);
+  });
+
+  it("contactMatchesCard: zgodny kontakt → true, numer zmieniony → false, cel bez kanału → null; skrót nie wychodzi", async () => {
+    const hash = consentContactHash("sms", "+48600100200");
+    const g = new Date("2026-12-01T12:00:00Z");
+    h.rows.push([/^select "phone", "email" from "clients"/, [["+48600100201", null]]]);
+    h.rows.push([
+      /from "client_consents"/,
+      [
+        ["c-old", "okienka", "sms", hash, "rezerwacja", "okienka.zgoda.v1", g, g, "sms", null, null],
+        ["c-new", "okienka", "sms", consentContactHash("sms", "+48600100201"), "personel", "okienka.personel.v1", g, g, null, null, null],
+        ["c-photo", "publikacja_zdjecia", null, null, "personel", "x.v1", g, null, null, null, null],
+      ],
+    ]);
+    const entries = await listClientConsents(SALON, CLIENT);
+    expect(entries.map((e) => [e.id, e.contactMatchesCard])).toEqual([
+      ["c-old", false],
+      ["c-new", true],
+      ["c-photo", null],
+    ]);
+    expect(entries[0]).not.toHaveProperty("contactHash");
+  });
+
+  it("brak karty → zgody z kanałem bez zgodności (false)", async () => {
+    const g = new Date("2026-12-01T12:00:00Z");
+    h.rows.push([/from "client_consents"/, [["c1", "okienka", "email", "h".repeat(43), "rezerwacja", "v1", g, g, null, null, null]]]);
+    expect((await listClientConsents(SALON, CLIENT))[0]!.contactMatchesCard).toBe(false);
   });
 });
 
@@ -562,29 +594,51 @@ describe("recordBookingSlotOffersConsent", () => {
   });
 });
 
-describe("isConsentSendableToCard", () => {
+describe("isConsentSendableToCard / findSendableConsent", () => {
   const SMS_HASH = consentContactHash("sms", "+48600100200");
+  const TOKEN = "T".repeat(43);
+  const CONSENT_SELECT = /^select "id", "channel", "contact_hash", "unsubscribe_token" from "client_consents"/;
 
-  it("aktywna zgoda na numer, który karta ma teraz (inna postać zapisu) → true; zapytania z warunkiem salonu", async () => {
+  it("aktywna zgoda na numer, który karta ma teraz (inna postać zapisu) → true; zapytania z warunkiem salonu, najnowsza pierwsza", async () => {
     h.rows.push([/^select "phone", "email" from "clients"/, [["600-100-200", null]]]);
-    h.rows.push([/^select "channel", "contact_hash" from "client_consents"/, [["sms", SMS_HASH]]]);
+    h.rows.push([CONSENT_SELECT, [["c1", "sms", SMS_HASH, TOKEN]]]);
     expect(await isConsentSendableToCard(SALON, CLIENT, "okienka", "sms")).toBe(true);
-    const consentSelect = h.captured.find((q) => q.sql.startsWith('select "channel", "contact_hash"'));
+    const consentSelect = h.captured.find((q) => CONSENT_SELECT.test(q.sql));
     expect(consentSelect!.sql).toContain('"client_consents"."salon_id" = $1');
     expect(consentSelect!.sql).toContain('"client_consents"."confirmed_at" is not null');
     expect(consentSelect!.sql).toContain('"client_consents"."withdrawn_at" is null');
+    expect(consentSelect!.sql).toMatch(/order by "client_consents"\."granted_at" desc/);
     expect(h.salons).toEqual([SALON]);
   });
 
+  it("findSendableConsent: id zgody, token wypisania i kontakt z karty; pierwszy wiersz zgodny z kartą", async () => {
+    h.rows.push([/^select "phone", "email" from "clients"/, [[null, " Anna@Example.invalid "]]]);
+    h.rows.push([
+      CONSENT_SELECT,
+      [
+        ["c-stary-adres", "email", consentContactHash("email", "inna@example.invalid"), "A".repeat(43)],
+        ["c-dobry", "email", consentContactHash("email", "anna@example.invalid"), TOKEN],
+      ],
+    ]);
+    expect(await findSendableConsent(SALON, CLIENT, "okienka", "email")).toEqual({
+      consentId: "c-dobry",
+      unsubscribeToken: TOKEN,
+      contact: "Anna@Example.invalid",
+    });
+  });
+
   it.each([
-    ["numer na karcie zmieniony po zgodzie", [["+48600100201", null]], [["sms", SMS_HASH]]],
-    ["wiersz bez skrótu (sprzed 0027)", [["+48600100200", null]], [["sms", null]]],
+    ["numer na karcie zmieniony po zgodzie", [["+48600100201", null]], [["c1", "sms", SMS_HASH, TOKEN]]],
+    ["wiersz bez skrótu (sprzed 0027)", [["+48600100200", null]], [["c1", "sms", null, TOKEN]]],
     ["brak aktywnej zgody", [["+48600100200", null]], []],
-    ["karta bez numeru", [[null, "anna@example.invalid"]], [["sms", SMS_HASH]]],
-    ["brak karty w salonie", [], [["sms", SMS_HASH]]],
-  ] as const)("%s → false", async (_label, cardRows, consentRows) => {
-    h.rows.push([/^select "phone", "email" from "clients"/, cardRows.map((r) => [...r])]);
-    h.rows.push([/^select "channel", "contact_hash" from "client_consents"/, consentRows.map((r) => [...r])]);
+    ["karta bez numeru", [[null, "anna@example.invalid"]], [["c1", "sms", SMS_HASH, TOKEN]]],
+    ["brak karty w salonie", [], [["c1", "sms", SMS_HASH, TOKEN]]],
+  ] as const)("%s → false / null", async (_label, cardRows, consentRows) => {
+    for (let i = 0; i < 2; i++) {
+      h.rows.push([/^select "phone", "email" from "clients"/, cardRows.map((r) => [...r])]);
+      h.rows.push([CONSENT_SELECT, consentRows.map((r) => [...r])]);
+    }
     expect(await isConsentSendableToCard(SALON, CLIENT, "okienka", "sms")).toBe(false);
+    expect(await findSendableConsent(SALON, CLIENT, "okienka", "sms")).toBeNull();
   });
 });

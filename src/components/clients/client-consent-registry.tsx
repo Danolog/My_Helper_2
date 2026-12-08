@@ -28,6 +28,8 @@ export interface ConsentEntry {
   confirmedVia: string | null;
   withdrawnAt: string | null;
   withdrawnSource: string | null;
+  /** Zgoda z kanałem: czy jej kontakt to wciąż numer albo adres z karty (null = cel bez kanału). */
+  contactMatchesCard?: boolean | null;
 }
 
 interface ConsentResponse {
@@ -229,6 +231,11 @@ export function ClientConsentRegistry({ clientId }: { clientId: string }) {
                     {rows.map((entry) => (
                       <li key={entry.id} data-testid="consent-entry">
                         {describeEntry(entry)}
+                        {contactChangedNote(entry) && (
+                          <span className="block font-medium text-destructive" data-testid="consent-contact-changed">
+                            {contactChangedNote(entry)}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -298,6 +305,17 @@ export function describeEntry(entry: ConsentEntry, now: Date = new Date()): stri
   if (status === "wygasla") return `${channel}${granted} — niepotwierdzona, wygasła (bez wiadomości)`;
   const how = entry.withdrawnSource ? `, ${WITHDRAWAL_LABEL[entry.withdrawnSource] ?? entry.withdrawnSource}` : "";
   return `${channel}${granted}${confirmed} — wycofana ${formatDateTime(entry.withdrawnAt ?? "")}${how}`;
+}
+
+/**
+ * Ostrzeżenie przy aktywnej zgodzie, której numer albo adres nie zgadza się
+ * już z kartą: wiadomości na ten kanał nie wyjdą (zgoda dotyczy starego
+ * kontaktu). null = brak ostrzeżenia.
+ */
+export function contactChangedNote(entry: ConsentEntry, now: Date = new Date()): string | null {
+  if (entry.contactMatchesCard !== false || clientConsentStatus(entry, now) !== "aktywna") return null;
+  const what = entry.channel === "email" ? "Adres e-mail" : "Numer";
+  return `${what} na karcie zmieniony po zgodzie — wiadomości tym kanałem nie wyjdą, dopóki klient nie da zgody na nowy kontakt.`;
 }
 
 function formatDateTime(iso: string): string {

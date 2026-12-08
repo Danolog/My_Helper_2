@@ -70,7 +70,11 @@ export const CLIENT_CONSENT_CHANNELS = ["sms", "email"] as const;
 export type ClientConsentChannel = (typeof CLIENT_CONSENT_CHANNELS)[number];
 
 /** Cele, które mają kanał wysyłki (CHECK: kanał jest wtedy i tylko wtedy). */
-export const CLIENT_CONSENT_PURPOSES_WITH_CHANNEL: readonly ClientConsentPurpose[] = ["okienka"];
+export const CLIENT_CONSENT_PURPOSES_WITH_CHANNEL = ["okienka"] as const satisfies readonly ClientConsentPurpose[];
+/** Cel z kanałem wysyłki: wysyłkę sprawdza wyłącznie `isConsentSendableToCard` / `findSendableConsent`. */
+export type ChannelConsentPurpose = (typeof CLIENT_CONSENT_PURPOSES_WITH_CHANNEL)[number];
+/** Cel bez kanału: jedyne cele, które przyjmuje `isConsentActive`. */
+export type ChannellessConsentPurpose = Exclude<ClientConsentPurpose, ChannelConsentPurpose>;
 
 /**
  * Skąd pochodzi zgoda.
