@@ -162,6 +162,25 @@ export function NewAppointmentDialog({
     }
   }, [open, defaultDate, defaultTime, defaultEmployeeId, defaultClientId, defaultServiceId, defaultDateString]);
 
+  // Zamkniecie z zewnatrz (open=false bez onOpenChange, np. koniec sesji) tez czysci formularz
+  // i listy klientow, zeby dane goscia nie zostaly w stanie komponentu
+  useEffect(() => {
+    if (open) return;
+    setSelectedClientId("");
+    setSelectedServiceId("");
+    setSelectedVariantId("");
+    setSelectedEmployeeId("");
+    setAppointmentDate("");
+    setAppointmentTime("");
+    setNotes("");
+    setClientSearch("");
+    setVariants([]);
+    setClients([]);
+    setAllServices([]);
+    setEmployees([]);
+    setFormErrors({});
+  }, [open]);
+
   // Fetch clients
   const fetchClients = useCallback(async () => {
     if (!salonId) return;

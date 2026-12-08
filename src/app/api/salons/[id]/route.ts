@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { eq, and, avg, asc, inArray, isNull, count, sql, type SQL } from "drizzle-orm";
-import { parseBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
+import { parseJsonBody, updateSalonSchema, isValidUuid } from "@/lib/api-validation";
 import { requireAuth, isAuthError } from "@/lib/auth-middleware";
 import { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } from "@/lib/consents/salon-notice";
 import { isDemoSalon } from "@/lib/demo-salon";
@@ -403,10 +403,8 @@ export async function PUT(
     const salonReadOnly = await requireWritableSalon(salon.id);
     if (salonReadOnly) return salonReadOnly;
 
-    const body = await request.json();
-
-    // Server-side validation with Zod schema
-    const parsed = parseBody(updateSalonSchema, body);
+    // Niepoprawny JSON albo zły typ danych = 400 (nie 500 z wyjątku request.json()).
+    const parsed = await parseJsonBody(request, updateSalonSchema);
     if (!parsed.ok) {
       return NextResponse.json(parsed.error, { status: 400 });
     }
