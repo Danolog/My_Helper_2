@@ -45,7 +45,10 @@ vi.mock("@/lib/server/system/db-system", () => ({
     return h.db;
   },
 }));
-vi.mock("@/lib/email", () => ({ sendEmail: m.sendEmail }));
+vi.mock("@/lib/email", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/email")>()),
+  sendEmail: m.sendEmail,
+}));
 vi.mock("@/lib/server/modules", () => ({
   getSalonModules: vi.fn(async () => ({ waitingList: true, favoriteSalons: false })),
 }));
