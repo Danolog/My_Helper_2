@@ -76,6 +76,18 @@ describe("listPublicObjects — GCS", () => {
     });
   });
 
+  it("brak timeCreated albo zła data → Invalid Date (nie 2000 rok): obiekt nie wygląda na stary", async () => {
+    m.getFiles.mockResolvedValue([
+      [
+        { name: `zdjecia-wizyt/${SALON}/a.jpg`, metadata: {} },
+        { name: `zdjecia-wizyt/${SALON}/b.jpg`, metadata: { timeCreated: "nie-data" } },
+      ],
+      null,
+    ]);
+    const result = await listPublicObjects("zdjecia-wizyt/", 5);
+    expect(result.objects.map((o) => o.createdAt.getTime())).toEqual([Number.NaN, Number.NaN]);
+  });
+
   it("kursor → pageToken kolejnej strony; ostatnia strona → nextCursor null", async () => {
     m.getFiles.mockResolvedValue([[], null]);
     await expect(listPublicObjects("zdjecia-wizyt/", 5, "tok")).resolves.toEqual({ objects: [], nextCursor: null });

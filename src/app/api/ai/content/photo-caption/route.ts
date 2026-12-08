@@ -19,6 +19,7 @@ import { isVisitPhotosEnabled } from "@/lib/features";
 import { logger } from "@/lib/logger";
 import { toErrorIdentity } from "@/lib/safe-error";
 import { galleryPhotos, employees, services } from "@/lib/schema";
+import { requireSalonStaff } from "@/lib/salon-context";
 import { forSalon } from "@/lib/server/repository";
 import { loadPublicationCaptionData } from "@/lib/visit-photos/publication";
 
@@ -114,6 +115,13 @@ export async function POST(req: Request) {
   // Zdjęcia wizyt są za flagą: wyłączona → 404, zanim cokolwiek trafi do modelu.
   if (visitPhotoId && !isVisitPhotosEnabled()) {
     return Response.json({ error: "Nie znaleziono zdjęcia o podanym ID." }, { status: 404 });
+  }
+
+  // Kolejka publikacji jest tylko dla właściciela, więc i opis do zdjęcia z kolejki: inaczej pracownik
+  // sprawdzałby przez tę trasę (200 albo 404), czy zdjęcie ma zgodę.
+  if (visitPhotoId) {
+    const { error: staffError } = await requireSalonStaff({ roles: [] });
+    if (staffError) return staffError;
   }
 
   // Konfiguracja modelu przed odczytem danych i zapisem zużycia: brak projektu

@@ -376,7 +376,9 @@ export async function listPublicObjects(
       objects: files.map((file) => ({
         name: file.name,
         url: `${publicBase}/${encodeObjectPath(file.name)}`,
-        createdAt: new Date(String(file.metadata.timeCreated ?? 0)),
+        // Brak daty utworzenia to Invalid Date (NaN): porównanie z progiem wieku jest wtedy fałszywe,
+        // więc obiekt nie jest kandydatem do usunięcia (nigdy fail-open).
+        createdAt: file.metadata.timeCreated ? new Date(String(file.metadata.timeCreated)) : new Date(Number.NaN),
       })),
       nextCursor: nextQuery?.pageToken ?? null,
     };
