@@ -533,8 +533,25 @@ odmawia startu z nazwą brakującej zmiennej.
 | google-client-secret | logowanie Google wyłączone: przycisk Google ukryty, a dostawca niezarejestrowany, gdy brakuje `GOOGLE_CLIENT_ID` albo sekretu (`src/lib/google-auth.ts`) |
 | admin-emails | nikt nie jest administratorem platformy: każdy dostaje 403 (sekcja 6a) |
 
-**Zmiana (rotacja) better-auth-secret — skutki.** Nowa wersja sekretu działa
-od następnej rewizji Cloud Run. Starej wartości nic nie pamięta, więc:
+**Zmiana (rotacja) better-auth-secret — kolejność i skutki.** `run-deploy.sh`
+mapuje sekret jako `latest`, a Cloud Run odczytuje zmienną z sekretu przy
+starcie instancji, nie przy wdrożeniu rewizji. Po dodaniu wersji każda nowa
+instancja bieżącej rewizji (skalowanie, restart, zimny start) dostaje już nowy
+sekret, a działające instancje mają stary. Dlatego:
+
+1. nowa wartość wyłącznie przez `openssl rand -base64 48 | add better-auth-secret`
+   (funkcja `add` powyżej: stdin, bez ekranu i pliku);
+2. NATYCHMIAST potem wdrożenie (workflow wdrożenia, nowa rewizja na 100% ruchu),
+   bez przerwy między krokami 1 i 2;
+3. po wdrożeniu sprawdzić na produkcji logowanie i jedną operację zmieniającą
+   dane (token CSRF).
+
+Od kroku 1 do przejęcia ruchu przez nową rewizję trwa okno mieszania: instancje
+używają dwóch sekretów, więc sesje i CSRF działają zależnie od instancji, link
+decyzji o zdjęciu (także wydany po kroku 1) może wyjść jako „nieważny”, a limity
+liczą się podwójnie. Dlatego rotację robi się poza godzinami pracy salonów.
+(Przypięcie wersji zamiast `latest` w `run-deploy.sh` zamknęłoby to okno; do
+rejestru, poza zakresem tego PR.) Starej wartości nic nie pamięta, więc:
 
 - wszystkie sesje się kończą (każdy loguje się ponownie), a formularze otwarte
   przed zmianą odrzucają token CSRF — wystarczy odświeżyć stronę;

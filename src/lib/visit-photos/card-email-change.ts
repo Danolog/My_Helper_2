@@ -94,7 +94,8 @@ export async function notifyPreviousEmailOfPhotoCardChange(input: {
   const { salonId, clientId, previousEmail } = input;
   const recipientHash = photoRecipientHash(previousEmail);
   try {
-    // Błąd licznika = bez wysyłki (fail-closed jak przy bonach): zalanie skrzynki gorsze niż brak informacji.
+    // Licznik współdzielony (Upstash); przy jego awarii licznik w pamięci instancji (fail-soft, limit razy liczba
+    // instancji). Wyjątek przy liczeniu = bez wysyłki.
     const allowed = await allowEmailToRecipient(previousEmail).catch(() => false);
     if (!allowed) {
       logger.warn("[VisitPhotos] card email change notice skipped: recipient limit", { salonId, recipientHash });
