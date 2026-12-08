@@ -8,10 +8,10 @@ import {
   CURRENT_SALON_NOTICE_TEMPLATE,
   type SalonNotice,
   type SalonNoticeData,
-  type SalonNoticeMissing,
   type SalonNoticeModules,
 } from "@/lib/legal/salon-notice";
 import { readHostedNoticeAcceptance } from "@/lib/legal/salon-notice/hosted";
+import type { HostedSalonNoticeState } from "@/lib/legal/salon-notice/panel";
 import { readSalonNip } from "@/lib/salon-nip";
 import { isSmsLinkOrigin } from "@/lib/salon-phone-sms";
 import { readSalonSellerLegalName } from "@/lib/salon-seller-legal-name";
@@ -109,23 +109,9 @@ function salonNoticeData(row: SalonNoticeRow, acceptedAt: Date): SalonNoticeData
 }
 
 /**
- * Stan informacji hostowanej dla panelu właściciela (GET /api/salon/privacy-notice).
- * `accepted`, `templateId`, `acceptedAt` z `readHostedNoticeAcceptance`; `publishable` =
- * `buildHostedSalonNotice` ≠ null (akceptacja i komplet danych, bez trybu dostępu, który
- * trasa podaje osobno); `missing` z `checkSalonNoticeData`, także po akceptacji (dane mogły
- * zniknąć). `preview`: treść zaakceptowanej wersji, a bez akceptacji treść bieżącej wersji
- * z dzisiejszą datą (to, co salon przyjmie przyciskiem); null przy brakach albo w salonie demo.
+ * Stan informacji hostowanej dla panelu właściciela (GET /api/salon/privacy-notice); opis pól
+ * przy typie `HostedSalonNoticeState` (`@/lib/legal/salon-notice/panel`).
  */
-export type HostedSalonNoticeState = {
-  accepted: boolean;
-  templateId: string | null;
-  acceptedAt: string | null;
-  publishable: boolean;
-  missing: SalonNoticeMissing[];
-  currentTemplateId: string;
-  preview: SalonNotice | null;
-};
-
 export function hostedSalonNoticeState(
   salonId: string,
   row: SalonNoticeRow,
@@ -229,10 +215,4 @@ export async function hostedOnlyWithFullAccessInTx(
 /** Sam adres z `resolveSalonPrivacyNotice` (dotychczasowi wołający). */
 export async function readSalonPrivacyNoticeUrl(salonId: string): Promise<string | null> {
   return (await resolveSalonPrivacyNotice(salonId))?.url ?? null;
-}
-
-/** Własny adres salonu do edycji w panelu (bez adresu hostowanego). */
-export async function readSalonOwnPrivacyNoticeUrl(salonId: string): Promise<string | null> {
-  const row = await readSalonNoticeRow(salonId);
-  return row ? ownSalonNoticeUrl(row.settingsJson) : null;
 }

@@ -4,10 +4,7 @@ import { useEffect, useState } from "react";
 import { Save, RefreshCw, Building2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { BACK_TARGETS, BackLink } from "@/components/dashboard/back-link";
-import {
-  HostedSalonNoticeCard,
-  type HostedSalonNoticeView,
-} from "@/components/settings/hosted-salon-notice-card";
+import { HostedSalonNoticeCard } from "@/components/settings/hosted-salon-notice-card";
 import { NoShowAutoBlockCard } from "@/components/settings/no-show-auto-block-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +23,7 @@ import {
   SALON_PRIVACY_NOTICE_URL_MAX_LENGTH,
   salonPrivacyNoticeUrlError,
 } from "@/lib/consents/salon-notice";
+import type { HostedSalonNoticePanel } from "@/lib/legal/salon-notice/panel";
 import {
   SALON_CITY_INVALID_MESSAGE,
   SALON_CITY_MAX_LENGTH,
@@ -78,7 +76,7 @@ type NoticeLoadState = "loading" | "ready" | "hidden" | "error";
 
 interface PrivacyNoticeResponse {
   success?: boolean;
-  data?: { privacyNoticeUrl?: string | null; hosted?: HostedSalonNoticeView };
+  data?: { privacyNoticeUrl?: string | null; hosted?: HostedSalonNoticePanel };
 }
 
 export default function SalonSettingsPage() {
@@ -103,7 +101,7 @@ export default function SalonSettingsPage() {
   const [savedNoticeUrl, setSavedNoticeUrl] = useState("");
   const [noticeUrl, setNoticeUrl] = useState("");
   // Informacja przygotowana przez MyHelper (z tej samej odpowiedzi); nigdy nie trafia do noticeUrl.
-  const [hostedInitial, setHostedInitial] = useState<HostedSalonNoticeView | null>(null);
+  const [hostedInitial, setHostedInitial] = useState<HostedSalonNoticePanel | null>(null);
   // Po zapisie danych salonu panel informacji MyHelper czyta stan od nowa (braki mogły zniknąć).
   const [hostedRefreshKey, setHostedRefreshKey] = useState(0);
 

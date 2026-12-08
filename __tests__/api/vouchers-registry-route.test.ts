@@ -168,6 +168,7 @@ describe("GET /api/vouchers/registry — eksport", () => {
     expect(h.listVoucherRegistry).toHaveBeenCalledWith(SALON_A, "partially_used", { all: true });
   });
 
+  // 2001 wierszy przez ExcelJS (zapis i odczyt): pod pokryciem w CI trwa dłużej niż domyślne 5 s.
   it("eksport CSV i XLSX nie ma limitu panelu: wszystkie wiersze z odczytu, a JSON go zachowuje", async () => {
     m.asOwnerOf(SALON_A);
     const many = Array.from({ length: 2001 }, (_, i) => item({ reference: `MH-${String(i).padStart(6, "0")}` }));
@@ -186,7 +187,7 @@ describe("GET /api/vouchers/registry — eksport", () => {
     m.asOwnerOf(SALON_A);
     await registry();
     expect(h.listVoucherRegistry).toHaveBeenLastCalledWith(SALON_A, "all", { all: false });
-  });
+  }, 30_000);
 
   it("XLSX: arkusz z nagłówkiem i wierszem, kwoty w złotych, bez kodu", async () => {
     m.asOwnerOf(SALON_A);

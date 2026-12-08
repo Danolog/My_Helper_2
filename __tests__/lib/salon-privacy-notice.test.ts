@@ -51,14 +51,20 @@ vi.mock("@/lib/salon-write-access", () => ({
   },
 }));
 
-const { parseSalonPrivacyNoticeUrl, SALON_PRIVACY_NOTICE_KEY } = await import("@/lib/consents/salon-notice");
+const {
+  isHostedSalonNoticePath,
+  parseSalonPrivacyNoticeUrl,
+  SALON_PRIVACY_NOTICE_KEY,
+  SALON_PRIVACY_NOTICE_URL_HOSTED_MESSAGE,
+  SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE,
+  salonPrivacyNoticeUrlError,
+} = await import("@/lib/consents/salon-notice");
 const { buildSalonNotice, CURRENT_SALON_NOTICE_TEMPLATE } = await import("@/lib/legal/salon-notice");
 const { DEMO_SALON_ID } = await import("@/lib/demo-salon");
 const notice = await import("@/lib/server/salon-privacy-notice");
 const {
   buildHostedSalonNotice,
   hostedSalonNoticeUrl,
-  readSalonOwnPrivacyNoticeUrl,
   readSalonPrivacyNoticeUrl,
   resolveNoticeFromRow,
   resolveSalonPrivacyNotice,
@@ -133,6 +139,66 @@ describe("parseSalonPrivacyNoticeUrl", () => {
     ["za długi", "https://salon.example/" + "a".repeat(2100)],
   ])("%s → null", (_label, raw) => {
     expect(parseSalonPrivacyNoticeUrl(raw)).toBeNull();
+  });
+});
+
+describe("isHostedSalonNoticePath (reguła adresu strony MyHelpera)", () => {
+  it.each([
+    ["/salons/abc/klauzula"],
+    [`/salons/${SALON}/klauzula`],
+    ["/salons/abc/klauzula/"],
+    ["/salons/abc/klauzula///"],
+    ["/SALONS/abc/KLAUZULA"],
+    ["//salons//abc//klauzula"],
+    ["/salons/abc/%6Blauzula"],
+    ["/salons%2Fabc/klauzula"],
+  ])("%s → tak", (path) => {
+    expect(isHostedSalonNoticePath(path)).toBe(true);
+  });
+
+  it.each([
+    ["/salons/abc/klauzula-rodo"],
+    ["/salons/abc/klauzula/wersja"],
+    ["/salons/klauzula"],
+    ["/salons//klauzula"],
+    ["/salons/a/b/klauzula"],
+    ["/pl/salons/abc/klauzula"],
+    ["/klauzula"],
+    ["/"],
+    ["/salons/abc/%E0%A4%A"],
+  ])("%s → nie", (path) => {
+    expect(isHostedSalonNoticePath(path)).toBe(false);
+  });
+});
+
+describe("salonPrivacyNoticeUrlError (komunikat panelu i PUT)", () => {
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["pusty (usunięcie)", ""],
+    ["same spacje (usunięcie)", "   "],
+    ["poprawny własny adres", OWN_URL],
+    ["ścieżka podobna, ale inna", "https://salon.example/salons/abc/klauzula-rodo"],
+  ])("%s → null", (_label, value) => {
+    expect(salonPrivacyNoticeUrlError(value)).toBeNull();
+  });
+
+  it.each([
+    ["nasza domena", HOSTED_URL],
+    ["obca domena, ta sama ścieżka", "https://inna.example/salons/xyz/klauzula/"],
+    ["wielkie litery i spacje", `  ${ORIGIN}/Salons/${SALON}/Klauzula  `],
+  ])("adres strony MyHelpera (%s) → komunikat o klauzuli MyHelpera", (_label, value) => {
+    expect(salonPrivacyNoticeUrlError(value)).toBe(SALON_PRIVACY_NOTICE_URL_HOSTED_MESSAGE);
+  });
+
+  it.each([
+    ["http", "http://salon.example/klauzula"],
+    ["http do strony MyHelpera", `http://app.example.invalid/salons/${SALON}/klauzula`],
+    ["nie adres", "salon.example"],
+    ["javascript", "javascript:alert(1)"],
+    ["dane logowania", "https://user:pass@salon.example/klauzula"],
+  ])("%s → komunikat ogólny", (_label, value) => {
+    expect(salonPrivacyNoticeUrlError(value)).toBe(SALON_PRIVACY_NOTICE_URL_INVALID_MESSAGE);
   });
 });
 
@@ -282,15 +348,3 @@ describe("resolveSalonPrivacyNotice / readSalonPrivacyNoticeUrl", () => {
   });
 });
 
-describe("readSalonOwnPrivacyNoticeUrl (pole edycji w panelu)", () => {
-  it("tylko własny adres, nigdy hostowany", async () => {
-    h.rows = [salonRow()];
-    expect(await readSalonOwnPrivacyNoticeUrl(SALON)).toBeNull();
-    h.rows = [salonRow({ [SALON_PRIVACY_NOTICE_KEY]: OWN_URL })];
-    expect(await readSalonOwnPrivacyNoticeUrl(SALON)).toBe(OWN_URL);
-  });
-
-  it("brak salonu → null", async () => {
-    expect(await readSalonOwnPrivacyNoticeUrl(SALON)).toBeNull();
-  });
-});

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { isDemoSalon } from "@/lib/demo-salon";
+import type {
+  HostedSalonNoticeLock,
+  HostedSalonNoticePanel,
+} from "@/lib/legal/salon-notice/panel";
 import { logger } from "@/lib/logger";
 import { requireSalonStaff } from "@/lib/salon-context";
 import { readSalonWriteAccess } from "@/lib/salon-write-access";
@@ -7,7 +11,6 @@ import {
   hostedSalonNoticeState,
   ownSalonNoticeUrl,
   readSalonNoticeRow,
-  type HostedSalonNoticeState,
 } from "@/lib/server/salon-privacy-notice";
 
 /**
@@ -29,9 +32,6 @@ import {
 
 /** Tylko właściciel — `roles: []` wyklucza recepcję i pracownika. */
 const OWNER_ONLY = { roles: [] } as const;
-
-export type HostedSalonNoticeLock = "demo" | "read_only" | null;
-export type HostedSalonNoticePanel = HostedSalonNoticeState & { lock: HostedSalonNoticeLock };
 
 export async function GET() {
   try {
