@@ -1,5 +1,7 @@
 # Zmiana planu opłaconej subskrypcji
 
+Właściciel: obsługa. Przegląd: przy zmianie cennika.
+
 Instrukcja dla obsługi. Opisuje, jak zmienić plan salonu, który płaci za subskrypcję przez Stripe, z Basic na Pro albo z Pro na Basic.
 
 ## Dlaczego zmianę robi obsługa
@@ -54,18 +56,18 @@ W dniu zmiany albo dzień później:
 
 ## Gdy proracja jednak poszła
 
-Jeśli zmiana ceny zapisała się z proracją, Stripe od razu wystawia osobną fakturę zmiany (z pozycjami proracyjnymi: dopłatą albo uznaniem za resztę okresu). Gdy ta faktura zostanie opłacona, aplikacja od razu ustawi nowy plan, bo pozycja nowej ceny w tej fakturze obejmuje bieżący okres. Salon ma wtedy nowy plan wcześniej, niż podał e-mail, i dostał dopłatę albo zwrot, których regulamin zakazuje.
+Jeśli zmiana ceny zapisała się z proracją, Stripe dolicza dopłatę albo uznanie za resztę okresu: albo od razu osobną fakturą, albo jako dodatkowe pozycje na najbliższej fakturze odnowienia. W pierwszym przypadku aplikacja nie zmieni planu po opłaceniu tej faktury (w logu błędów pojawi się wpis o cenie, która nie odpowiada jednemu planowi), a nowy plan wejdzie z fakturą odnowienia. W drugim plan zmieni się w dacie z e-maila, ale salon zapłaci inną kwotę niż podana. W obu przypadkach salon dostał dopłatę albo zwrot, których regulamin zakazuje.
 
 Co zrobić:
 
 1. Nie poprawiaj planu w bazie ręcznie i nie używaj przełącznika planów administratora.
 2. Nie wystawiaj samodzielnie zwrotu ani korekty w Stripe.
-3. Zgłoś sprawę zespołowi technicznemu i opisz ją bez danych salonu w zgłoszeniu: data zmiany, kierunek zmiany (Basic na Pro albo Pro na Basic), czy faktura zmiany została już opłacona. Identyfikatory przekaż bezpośrednio zespołowi, nie w repozytorium.
+3. Zgłoś sprawę zespołowi technicznemu i opisz ją bez danych salonu w zgłoszeniu: data zmiany, kierunek zmiany (Basic na Pro albo Pro na Basic), czy faktura zmiany została już opłacona, czy proracja była na osobnej fakturze, czy na fakturze odnowienia. Identyfikatory przekaż bezpośrednio zespołowi, nie w repozytorium.
 4. Zespół techniczny razem z obsługą ustala, jak wyrównać kwotę z salonem i czy plan ma zostać, czy wrócić do dotychczasowego do końca okresu. Salonowi odpowiadasz dopiero po tej decyzji.
 
 ## Czego nie robić
 
-- Nie zmieniaj ceny w Stripe bez zgody salonu na piśmie.
+- Nie zmieniaj ceny w Stripe bez zgody salonu w odpowiedzi e-mail.
 - Nie włączaj proracji i nie przesuwaj daty rozliczenia.
 - Nie rób dopłat ani częściowych zwrotów za bieżący okres.
 - Nie zmieniaj planu w bazie ręcznie.
