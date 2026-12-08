@@ -112,6 +112,17 @@ vi.mock("@/lib/auth-middleware", () => ({
 vi.mock("@/lib/email", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/email")>()),
   isEmailConfigured: () => true,
+  sendEmail: (...a: unknown[]) => mockSendEmail(...a),
+}));
+// E-mail o nieudanej płatności (invoice.payment_failed, #827): atrapa wysyłki i adresu
+// właściciela, żeby nic nie wyszło na zewnątrz; reszta modułu (pickFreeSalonSlug) prawdziwa.
+const { mockSendEmail, mockOwnerEmail } = vi.hoisted(() => ({
+  mockSendEmail: vi.fn(async (..._a: unknown[]) => ({ success: true })),
+  mockOwnerEmail: vi.fn(async (..._a: unknown[]) => "owner@example.invalid"),
+}));
+vi.mock("@/lib/server/system", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/system")>()),
+  findSalonOwnerEmail: (...a: unknown[]) => mockOwnerEmail(...a),
 }));
 vi.mock("@/lib/get-user-salon", () => ({
   getUserSalonId: async () => sessionSalonId.current || null,
@@ -809,6 +820,42 @@ suite("blokady subskrypcji — prawdziwy Postgres", () => {
       const sameEnd = { start: PERIOD.current_period_start - DAY, end: PERIOD.current_period_end };
       expect((await deliver("invoice.paid", invoicePaid(sub, [sameEnd]))).status).toBe(200);
       expect(await period()).toEqual([[at(PERIOD.current_period_start), at(PERIOD.current_period_end)]]);
+    });
+
+    it("(p9) payment_failed → invoice.paid z tym samym payment_intent → jeden wiersz succeeded; spóźnione failed go nie cofa", async () => {
+      const sub = `sub_it_${randomUUID().slice(0, 8)}`;
+      setStripe(sub, "active");
+      expect(await confirm(session(sub))).toEqual(expect.objectContaining({ ok: true }));
+      mockSendEmail.mockClear();
+
+      // Starsza wersja API: każda próba tej samej faktury ma ten sam PaymentIntent.
+      const inv = invoicePaid(sub, [NEXT_PERIOD]);
+      const failed = {
+        id: inv.id,
+        subscription: sub,
+        payment_intent: inv.payment_intent,
+        billing_reason: "subscription_cycle",
+        amount_remaining: 6027,
+        currency: "pln",
+      };
+      const byPi = async () => (await payments()).filter((p) => p.stripePaymentIntentId === inv.payment_intent);
+
+      setStripe(sub, "past_due");
+      expect((await deliver("invoice.payment_failed", failed)).status).toBe(200);
+      expect((await byPi()).map((p) => [p.status, p.amount, p.paidAt])).toEqual([["failed", "60.27", null]]);
+      expect(mockSendEmail).toHaveBeenCalledTimes(1);
+
+      setStripe(sub, "active");
+      expect((await deliver("invoice.paid", inv)).status).toBe(200);
+      const [paid, ...rest] = await byPi();
+      expect(rest).toEqual([]);
+      expect(paid).toEqual(expect.objectContaining({ status: "succeeded", amount: "149.00", currency: "pln" }));
+      expect(paid!.paidAt).toBeInstanceOf(Date);
+
+      setStripe(sub, "past_due");
+      expect((await deliver("invoice.payment_failed", failed)).status).toBe(200);
+      expect(await byPi()).toEqual([paid]);
+      expect(mockSendEmail).toHaveBeenCalledTimes(1);
     });
 
     it("(p8) wiersz z current_period_end NULL + sama pozycja jednorazowa → oba pola NULL", async () => {
