@@ -72,7 +72,7 @@ export async function GET(
  * przełączalnych modułów (w tym hardOff) są ignorowane.
  *
  * Włączenie „Bony podarunkowe” (wyłączony → włączony) wymaga danych sprzedawcy
- * (nazwa, adres, NIP, e-mail salonu): bez kompletu 400
+ * (nazwa salonu, pełna nazwa firmy, adres, NIP, e-mail): bez kompletu 400
  * `VOUCHER_SELLER_DATA_MISSING` z listą braków (`missing`) i nic nie jest zapisane.
  */
 export async function PUT(

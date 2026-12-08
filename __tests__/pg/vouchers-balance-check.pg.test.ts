@@ -69,6 +69,7 @@ const SALE_READY = {
   settingsJson: {
     modules: { giftVouchers: true },
     nip: "1234563218",
+    sellerLegalName: "Anna Testowa Salon Testowy",
     privacyNoticeUrl: "https://example.invalid/rodo",
     vouchers: { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" },
   },

@@ -1,16 +1,22 @@
 /**
  * Dane sprzedawcy wymagane do sprzedaży bonów (ocena prawna, sekcja 3.2: salon jest stroną
- * umowy, a bon i potwierdzenie podają jego dane): nazwa, adres, NIP i e-mail salonu.
+ * umowy, a bon i potwierdzenie podają jego dane): nazwa salonu, pełna nazwa firmy, adres, NIP
+ * i e-mail salonu. Pełna nazwa firmy (`settingsJson.sellerLegalName`, decyzja CRCO 07.12)
+ * identyfikuje przedsiębiorcę w informacji przedumownej (art. 12 ust. 1 pkt 2 ustawy o prawach
+ * konsumenta); nazwa handlowa salonu tego nie spełnia i nie zastępuje pełnej nazwy.
  * Bez kompletu moduł „Bony podarunkowe” nie da się włączyć (PUT /api/salons/[id]/modules
- * → 400 z listą braków). Plik bez zależności serwerowych: panel pokazuje te same braki.
+ * → 400 z listą braków), a salon, który już sprzedaje, nie przyjmie nowej sprzedaży online ani
+ * w salonie (`seller_data_missing`). Plik bez zależności serwerowych: panel pokazuje te same braki.
  */
 import { readSalonNip } from "@/lib/salon-nip";
+import { readSalonSellerLegalName } from "@/lib/salon-seller-legal-name";
 
-export const VOUCHER_SELLER_FIELDS = ["name", "address", "nip", "email"] as const;
+export const VOUCHER_SELLER_FIELDS = ["name", "legalName", "address", "nip", "email"] as const;
 export type VoucherSellerField = (typeof VOUCHER_SELLER_FIELDS)[number];
 
 export const VOUCHER_SELLER_FIELD_LABELS: Readonly<Record<VoucherSellerField, string>> = {
   name: "nazwa salonu",
+  legalName: "pełna nazwa firmy",
   address: "adres",
   nip: "NIP",
   email: "e-mail kontaktowy",
@@ -34,6 +40,7 @@ const looksLikeEmail = (v: string | null): boolean =>
 export function missingVoucherSellerFields(salon: VoucherSellerSource): VoucherSellerField[] {
   const missing: VoucherSellerField[] = [];
   if (!filled(salon.name)) missing.push("name");
+  if (readSalonSellerLegalName(salon.settingsJson) === null) missing.push("legalName");
   if (!filled(salon.address)) missing.push("address");
   if (readSalonNip(salon.settingsJson) === null) missing.push("nip");
   if (!looksLikeEmail(salon.email)) missing.push("email");

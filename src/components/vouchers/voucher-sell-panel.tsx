@@ -68,7 +68,7 @@ export const VOUCHER_SELL_EMAIL_SKIP_TEXTS: Record<VoucherSellEmailSkipReason, s
   salon_daily_limit: "Salon wysłał dziś już najwięcej e-maili z bonami, ile można.",
   not_found: "Nie udało się przygotować e-maila z bonem.",
   invalid_state: "Nie udało się przygotować e-maila z bonem.",
-  seller_data_missing: "Na bonie brakuje danych salonu (nazwa, adres, NIP, e-mail), więc e-mail nie wyszedł.",
+  seller_data_missing: "Na bonie brakuje danych salonu (nazwa salonu, pełna nazwa firmy, adres, NIP, e-mail), więc e-mail nie wyszedł.",
   recipient_limit: "Na ten adres wysłano niedawno zbyt wiele bonów.",
   send_failed: "Poczta nie przyjęła wiadomości.",
   code_superseded: "Kod bonu zmienił się w trakcie wysyłki.",

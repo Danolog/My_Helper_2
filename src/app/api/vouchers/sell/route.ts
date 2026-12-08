@@ -57,7 +57,7 @@ const SELL_ERRORS: Record<SellVoucherInSalonError, { status: number; code?: stri
   seller_data_missing: {
     status: 409,
     code: "VOUCHER_SELLER_DATA_MISSING",
-    error: "Uzupełnij dane salonu na bonie: nazwę, adres, NIP i e-mail (najwyżej 254 znaki).",
+    error: "Uzupełnij dane salonu na bonie: nazwę salonu, pełną nazwę firmy, adres, NIP i e-mail (najwyżej 254 znaki).",
   },
   request_key_reused: {
     status: 409,

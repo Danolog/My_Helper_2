@@ -431,6 +431,31 @@ describe("VoucherBlikSettings: lista warunków sprzedaży online", () => {
     expect(await screen.findByTestId("voucher-sale-req-seller_data")).toHaveTextContent("Brakuje: adres, NIP.");
   });
 
+  it("brak pełnej nazwy firmy: baner z linkiem do pola w Dane salonu i pozycja na liście", async () => {
+    stubFetch(200, settingsData({ sale: { ...SALE_ON, enabled: false, missing: ["seller_data"], sellerFields: ["legalName"] } }));
+    render(<VoucherBlikSettings />);
+    const banner = await screen.findByTestId("voucher-legal-name-banner");
+    expect(banner).toHaveTextContent("Uzupełnij pełną nazwę firmy, aby wznowić sprzedaż bonów.");
+    expect(within(banner).getByRole("link", { name: "Uzupełnij w Dane salonu" })).toHaveAttribute(
+      "href",
+      "/dashboard/settings/salon#salon-legal-name"
+    );
+    expect(screen.getByTestId("voucher-sale-req-seller_data")).toHaveTextContent("Brakuje: pełna nazwa firmy.");
+    expect(screen.queryByTestId("voucher-sale-link")).not.toBeInTheDocument();
+  });
+
+  it("inne braki danych sprzedawcy albo komplet: bez banera nazwy firmy", async () => {
+    stubFetch(200, settingsData({ sale: SALE_OFF }));
+    const { unmount } = render(<VoucherBlikSettings />);
+    await screen.findByTestId("voucher-sale-checklist");
+    expect(screen.queryByTestId("voucher-legal-name-banner")).not.toBeInTheDocument();
+    unmount();
+    stubFetch(200, settingsData());
+    render(<VoucherBlikSettings />);
+    await screen.findByTestId("voucher-sale-checklist");
+    expect(screen.queryByTestId("voucher-legal-name-banner")).not.toBeInTheDocument();
+  });
+
   it("numer zapisany, ale potwierdzony w starej wersji: prośba o ponowne potwierdzenie", async () => {
     stubFetch(200, settingsData({ consentCurrent: false, sale: { ...SALE_ON, enabled: false, missing: ["blik"] } }));
     render(<VoucherBlikSettings />);

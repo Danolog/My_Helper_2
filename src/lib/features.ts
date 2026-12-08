@@ -131,12 +131,12 @@ export const MODULES: readonly ModuleDef[] = [
   {
     // Bony podarunkowe salonu (PR bony 1a: oferta bonów w Ustawienia → Bony; sprzedaż w 1b,
     // wykorzystanie w 2). Niezależny od zadatków (`isBlikDepositFlow` bez zmian). Włączenie
-    // wymaga kompletu danych sprzedawcy: nazwa, adres, NIP, e-mail
+    // wymaga kompletu danych sprzedawcy: nazwa salonu, pełna nazwa firmy, adres, NIP, e-mail
     // (`missingVoucherSellerFields`, PUT /api/salons/[id]/modules → 400 z listą braków).
     key: "giftVouchers",
     label: "Bony podarunkowe",
     description:
-      "Bony na kwotę albo na usługę, sprzedawane przez salon. Wymaga nazwy, adresu, NIP i e-maila salonu.",
+      "Bony na kwotę albo na usługę, sprzedawane przez salon. Wymaga nazwy salonu, pełnej nazwy firmy, adresu, NIP i e-maila.",
     defaultEnabled: false,
   },
   // --- wyłączone globalnie (na później) ---

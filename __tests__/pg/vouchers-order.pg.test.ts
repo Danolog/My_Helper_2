@@ -102,16 +102,18 @@ const BUYER = { kind: "buyer" } as const;
 const ids = { salonA: "", salonB: "", salonD: "", salonE: "", salonF: "", salonG: "", salonH: "", defA: "", defB: "", defD: "", defE: "", defF: "", defG: "", defH: "" };
 
 const NOTICE = "https://example.invalid/rodo";
+/** Pełna nazwa firmy salonu (`settingsJson.sellerLegalName`), fikcyjna. */
+const LEGAL_NAME = "Anna Testowa Salon Testowy";
 const BLIK = { blikPhone: "+48500600700", blikConsentAt: "2026-12-07T10:00:00.000Z", blikConsentVersion: "2026-12-07" };
 /** Komplet warunków sprzedaży online (NIP z poprawną sumą kontrolną, dane fikcyjne). */
 const SALE_READY = {
   address: "ul. Testowa 1, 00-001 Warszawa",
   email: "salon@example.invalid",
-  settingsJson: { modules: { giftVouchers: true }, nip: "1234563218", privacyNoticeUrl: NOTICE, vouchers: BLIK },
+  settingsJson: { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: LEGAL_NAME, privacyNoticeUrl: NOTICE, vouchers: BLIK },
 };
 
 /** Do sprzedaży w salonie wystarczy moduł i dane sprzedawcy: bez numeru BLIK i klauzuli RODO. */
-const COUNTER_ONLY = { modules: { giftVouchers: true }, nip: "1234563218" };
+const COUNTER_ONLY = { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: LEGAL_NAME };
 
 const ORDER = { buyerName: "Anna", buyerEmail: "kupujaca@example.invalid", recipientName: "Ola", dedication: "Wszystkiego dobrego" };
 
@@ -355,11 +357,11 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
     await setSettings(ids.salonD, { modules: { giftVouchers: true } }, { address: SALE_READY.address, email: SALE_READY.email });
     expect(await order(ids.salonD, ids.defD)).toEqual({ ok: false, error: "seller_data_missing" });
     // NIP jest, klauzuli informacyjnej salonu brak (albo nie https) → dalej brak danych sprzedawcy.
-    await setSettings(ids.salonD, { modules: { giftVouchers: true }, nip: "1234563218" });
+    await setSettings(ids.salonD, { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: LEGAL_NAME });
     expect(await order(ids.salonD, ids.defD)).toEqual({ ok: false, error: "seller_data_missing" });
-    await setSettings(ids.salonD, { modules: { giftVouchers: true }, nip: "1234563218", privacyNoticeUrl: "http://example.invalid/rodo" });
+    await setSettings(ids.salonD, { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: LEGAL_NAME, privacyNoticeUrl: "http://example.invalid/rodo" });
     expect(await order(ids.salonD, ids.defD)).toEqual({ ok: false, error: "seller_data_missing" });
-    const base = { modules: { giftVouchers: true }, nip: "1234563218", privacyNoticeUrl: NOTICE };
+    const base = { modules: { giftVouchers: true }, nip: "1234563218", sellerLegalName: LEGAL_NAME, privacyNoticeUrl: NOTICE };
     await setSettings(ids.salonD, base);
     expect(await order(ids.salonD, ids.defD)).toEqual({ ok: false, error: "payment_not_configured" });
     await setSettings(ids.salonD, { ...base, vouchers: { blikPhone: BLIK.blikPhone } });
@@ -386,6 +388,9 @@ suite("bony 1b-ii — zamówienie, anulowanie, przedłużenie i kod po wpłacie 
 
     // Wycofanie danych po włączeniu: każde zamówienie sprawdza je od nowa.
     await setSettings(ids.salonD, { ...SALE_READY.settingsJson, nip: undefined });
+    expect(await order(ids.salonD, ids.defD)).toEqual({ ok: false, error: "seller_data_missing" });
+    // Salon, który już sprzedawał, bez pełnej nazwy firmy: nowe zamówienie stoi (decyzja CRCO, bez okresu przejściowego).
+    await setSettings(ids.salonD, { ...SALE_READY.settingsJson, sellerLegalName: undefined });
     expect(await order(ids.salonD, ids.defD)).toEqual({ ok: false, error: "seller_data_missing" });
     expect(await count(ids.salonD)).toBe(2);
   });
