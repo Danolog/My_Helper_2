@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { isModuleFrozen } from "@/lib/features";
 import { AppointmentActions } from "./_components/appointment-actions";
 import { AppointmentDateCard } from "./_components/appointment-date-card";
-import { AppointmentNotesCard } from "./_components/appointment-notes-card";
 import { CancelAppointmentDialog } from "./_components/cancel-appointment-dialog";
 import { ErrorState } from "./_components/error-state";
 import { LoadingState } from "./_components/loading-state";
@@ -16,7 +15,6 @@ import { ReviewSection } from "./_components/review-section";
 import { SalonInfoCard } from "./_components/salon-info-card";
 import { ServiceInfoCard } from "./_components/service-info-card";
 import { StatusBadge } from "./_components/status-badge";
-import { TreatmentNotesCard } from "./_components/treatment-notes-card";
 import { useAppointmentDetail } from "./_hooks/use-appointment-detail";
 import { isUpcoming } from "./_types";
 
@@ -95,14 +93,6 @@ export default function AppointmentDetailPage() {
       <ServiceInfoCard appointment={appointment} />
       <ReceiptCard appointment={appointment} />
       <SalonInfoCard appointment={appointment} />
-
-      {appointment.treatment && (
-        <TreatmentNotesCard treatment={appointment.treatment} />
-      )}
-
-      {appointment.notes && (
-        <AppointmentNotesCard notes={appointment.notes} />
-      )}
 
       {/* Moduł opinii zamrożony — bez sekcji wystawiania opinii. */}
       {appointment.status === "completed" && !isModuleFrozen("reviews") && (

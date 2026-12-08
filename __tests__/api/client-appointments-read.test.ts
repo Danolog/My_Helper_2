@@ -92,7 +92,6 @@ const DETAIL_KEYS = [
   "depositAmount",
   "depositPaid",
   "createdAt",
-  "treatment",
   "depositPayment",
 ];
 
@@ -194,7 +193,7 @@ describe("GET /api/client/appointments (lista)", () => {
 });
 
 describe("GET /api/client/appointments/[id] (szczegół)", () => {
-  it("200: wizyta completed — bez notes, treatment null, bez zapytania o treatment_history", async () => {
+  it("200: wizyta completed — bez notes i treatment, bez zapytania o treatment_history", async () => {
     h.state.results.push([appointmentRow()]);
 
     const res = await detailRequest(APPOINTMENT_ID);
@@ -202,7 +201,7 @@ describe("GET /api/client/appointments/[id] (szczegół)", () => {
     const body = await res.json();
     expect(Object.keys(body.data).sort()).toEqual([...DETAIL_KEYS].sort());
     expect(body.data).not.toHaveProperty("notes");
-    expect(body.data.treatment).toBeNull();
+    expect(body.data).not.toHaveProperty("treatment");
     expect(JSON.stringify(body)).not.toContain("notatka personelu");
     expect(h.state.fromCalls).not.toContain(treatmentHistory);
     expect(h.state.fromCalls).toEqual([appointments]);
@@ -226,7 +225,7 @@ describe("GET /api/client/appointments/[id] (szczegół)", () => {
     const body = await res.json();
     expect(Object.keys(body.data).sort()).toEqual([...DETAIL_KEYS].sort());
     expect(body.data).not.toHaveProperty("notes");
-    expect(body.data.treatment).toBeNull();
+    expect(body.data).not.toHaveProperty("treatment");
     // Dokładny kształt depositPayment pilnuje osobny test.
     expect(body.data.depositPayment).not.toBeNull();
     expect(h.state.fromCalls).toEqual([appointments, depositPayments]);
@@ -311,14 +310,14 @@ describe("GET /api/client/appointments/[id] (szczegół)", () => {
     expect(variantSelect!.durationModifier).toBe(serviceVariants.durationModifier);
   });
 
-  it("200: wizyta scheduled — bez notes, treatment null", async () => {
+  it("200: wizyta scheduled — bez notes i treatment", async () => {
     h.state.results.push([appointmentRow({ status: "scheduled" })]);
     const res = await detailRequest(APPOINTMENT_ID);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Object.keys(body.data).sort()).toEqual([...DETAIL_KEYS].sort());
     expect(body.data).not.toHaveProperty("notes");
-    expect(body.data.treatment).toBeNull();
+    expect(body.data).not.toHaveProperty("treatment");
   });
 
   it("400: niepoprawny format id", async () => {
