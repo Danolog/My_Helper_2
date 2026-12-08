@@ -35,6 +35,9 @@ function conflict(code: string, error: string) {
   return NextResponse.json({ success: false, code, error }, { status: 409 });
 }
 
+const noEmail = () =>
+  conflict("NO_EMAIL", "Karta klientki nie ma poprawnego adresu e-mail. Uzupełnij go i spróbuj ponownie.");
+
 export async function POST(_request: Request, { params }: RouteParams) {
   if (!isVisitPhotosEnabled()) return NOT_FOUND();
   try {
@@ -65,9 +68,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
 
     const result = await sendPhotoConsentRequestEmail(ctx.salonId, photo.id, ctx.userId);
     if (result.sent) return NextResponse.json({ success: true, data: { channel: "email" } });
-    if (result.reason === "no_email") {
-      return conflict("NO_EMAIL", "Karta klientki nie ma poprawnego adresu e-mail. Uzupełnij go i spróbuj ponownie.");
-    }
+    if (result.reason === "no_email") return noEmail();
     if (result.reason === "send_failed") {
       return NextResponse.json(
         { success: false, error: "Nie udało się wysłać e-maila. Spróbuj ponownie za chwilę." },
@@ -78,6 +79,8 @@ export async function POST(_request: Request, { params }: RouteParams) {
     return NextResponse.json({ success: false, error: "Nie udało się przygotować linku" }, { status: 500 });
   } catch (error) {
     if (error instanceof PhotoConsentError) {
+      // Adres zniknął z karty między sprawdzeniem a wydaniem linku (SEC-A4b-1): nic nie wydano.
+      if (error.code === "NO_EMAIL") return noEmail();
       if (error.code === "NO_CLIENT") return conflict("NO_CLIENT", "Zdjęcie nie jest przypisane do karty klientki.");
       if (error.code === "ALREADY_DECIDED") return conflict("ALREADY_DECIDED", "Klientka już zdecydowała o tym zdjęciu.");
       if (error.code === "NOT_FOUND" || error.code === "DISABLED") return NOT_FOUND();

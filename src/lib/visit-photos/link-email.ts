@@ -7,8 +7,11 @@
  *
  * - `sendPhotoConsentRequestEmail`: prośba o decyzję. Najpierw sprawdza adres na karcie
  *   (brak → nic nie wydaje, poprzedni link zostaje ważny), potem wydaje link
- *   (`issuePhotoConsentLink`) i wysyła. Ślad `visit_photo.consent_link_issued` z kanałem
- *   (W4, `reason: "channel:email"`, bez adresu) dopiero po udanej wysyłce.
+ *   (`issuePhotoConsentLink`) i wysyła na adres, z którym link jest powiązany (SEC-A4b-1:
+ *   ten sam odczyt karty co token; zmiana adresu na karcie unieważnia link). Ślad
+ *   `visit_photo.consent_link_issued` z kanałem (W4, `reason: "channel:email"`) i skrótem
+ *   HMAC adresu (`recipientHash`, bez adresu jawnym tekstem) dopiero po udanej wysyłce;
+ *   czas daje wpis logu.
  * - `sendPhotoWithdrawalLinkEmail`: trwały link wycofania po decyzji (W1), wysyłka bez gwarancji
  *   (link widzi też klientka na stronie po decyzji).
  *
@@ -25,6 +28,7 @@ import { toErrorIdentity } from "@/lib/safe-error";
 import { clients, salons, visitPhotos } from "@/lib/schema";
 import { forSalon } from "@/lib/server/repository";
 import { issuePhotoConsentLink, PhotoConsentError } from "./consents";
+import { photoRecipientHash } from "./recipient-binding";
 import { auditVisitPhoto } from "./repository";
 
 export type PhotoLinkEmailResult =
@@ -69,13 +73,14 @@ export async function sendPhotoConsentRequestEmail(
   const recipient = await recipientOfPhoto(salonId, photoId);
   if (!recipient.email) return { sent: false, reason: "no_email" };
 
-  const { token } = await issuePhotoConsentLink(salonId, photoId, actorUserId);
+  // Adres z transakcji wydania linku, nie ze wstępnego odczytu: token jest powiązany z nim.
+  const { token, recipient: to } = await issuePhotoConsentLink(salonId, photoId, actorUserId);
   const url = photoConsentUrl(token);
   if (!url) return { sent: false, reason: "no_url" };
 
   const name = escapeHtml(recipient.salonName);
   const result = await sendEmail({
-    to: recipient.email,
+    to,
     salonId,
     clientId: recipient.clientId,
     subject: `${recipient.salonName}: prośba o zgodę na zdjęcie z wizyty`,
@@ -90,7 +95,14 @@ export async function sendPhotoConsentRequestEmail(
     logger.warn("[VisitPhotos] consent link e-mail not sent", { salonId, photoId, reason: result.error ?? "unknown" });
     return { sent: false, reason: "send_failed" };
   }
-  auditVisitPhoto("visit_photo.consent_link_issued", { salonId, photoId, actorUserId, reason: "channel:email" });
+  const recipientHash = photoRecipientHash(to);
+  auditVisitPhoto("visit_photo.consent_link_issued", {
+    salonId,
+    photoId,
+    actorUserId,
+    reason: "channel:email",
+    ...(recipientHash ? { recipientHash } : {}),
+  });
   return { sent: true };
 }
 

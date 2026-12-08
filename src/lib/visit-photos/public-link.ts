@@ -27,7 +27,7 @@ import { clientConsents, salons, visitPhotos } from "@/lib/schema";
 import { forSalon, type DbTx } from "@/lib/server/repository";
 import { resolvePhotoLinkToken, type PhotoLinkTarget } from "@/lib/server/system";
 import { readPrivate } from "@/lib/storage-private";
-import { decidePhotoConsentByToken, withdrawPhotoConsent } from "./consents";
+import { decidePhotoConsentByToken, photoLinkMatchesCardInTx, withdrawPhotoConsent } from "./consents";
 import { auditVisitPhoto, findVisitPhoto } from "./repository";
 
 /** Stan linku do pokazania na stronie (bez danych klientki; nazwa salonu tylko przy ważnym linku). */
@@ -67,7 +67,7 @@ async function linkState(link: ResolvedLink, now: Date): Promise<PhotoLinkView> 
   return forSalon(link.salonId).raw(async (tx): Promise<PhotoLinkView> => {
     if (link.kind === "decision") {
       const [photo] = await tx
-        .select({ expiresAt: visitPhotos.consentTokenExpiresAt })
+        .select({ clientId: visitPhotos.clientId, expiresAt: visitPhotos.consentTokenExpiresAt })
         .from(visitPhotos)
         .where(
           and(
@@ -78,6 +78,10 @@ async function linkState(link: ResolvedLink, now: Date): Promise<PhotoLinkView> 
         )
         .limit(1);
       if (!photo) return { status: "invalid" };
+      // SEC-A4b-1: adres karty inny niż przy wydaniu linku → link nieważny (bez podglądu zdjęcia).
+      if (!(await photoLinkMatchesCardInTx(tx, link.salonId, link.photoId, photo.clientId, link.token))) {
+        return { status: "invalid" };
+      }
       if (!photo.expiresAt || photo.expiresAt.getTime() <= now.getTime()) return { status: "expired" };
       return { status: "pending", salonName: await salonNameInTx(tx, link.salonId) };
     }

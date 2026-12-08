@@ -42,6 +42,7 @@ vi.mock("@/lib/email", async (importOriginal) => ({
 vi.mock("@/lib/logger", () => ({ logger: m.logger }));
 
 import { PhotoConsentSalonNameError } from "@/lib/consents/texts";
+import { PhotoConsentError } from "@/lib/visit-photos/consents";
 import { sendPhotoConsentRequestEmail, sendPhotoWithdrawalLinkEmail } from "@/lib/visit-photos/link-email";
 
 const SALON = "11111111-1111-4111-8111-111111111111";
@@ -52,7 +53,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.pl");
   m.rows = [{ clientId: "c1", email: "  Ania@Example.PL ", salonName: "Salon Ania" }];
-  m.issue.mockResolvedValue({ token: TOKEN, expiresAt: new Date() });
+  m.issue.mockResolvedValue({ token: TOKEN, expiresAt: new Date(), recipient: "ania@example.pl" });
   m.sendEmail.mockResolvedValue({ success: true });
 });
 
@@ -71,6 +72,8 @@ describe("sendPhotoConsentRequestEmail", () => {
       photoId: PHOTO,
       actorUserId: "u1",
       reason: "channel:email",
+      // SEC-A4b-1: skrót HMAC adresu (43 znaki base64url), nigdy adres.
+      recipientHash: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
     expect(JSON.stringify(m.audit.mock.calls)).not.toMatch(/example\.pl|T{43}/i);
   });
@@ -79,6 +82,19 @@ describe("sendPhotoConsentRequestEmail", () => {
     m.rows = [{ clientId: "c1", email: "bez-malpy", salonName: "Salon Ania" }];
     await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: false, reason: "no_email" });
     expect(m.issue).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+
+  it("SEC-A4b-1: wysyłka na adres powiązany z tokenem w transakcji wydania, nie ze wstępnego odczytu", async () => {
+    m.issue.mockResolvedValue({ token: TOKEN, expiresAt: new Date(), recipient: "nowy@example.pl" });
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).resolves.toEqual({ sent: true });
+    expect((m.sendEmail.mock.calls[0]![0] as { to: string }).to).toBe("nowy@example.pl");
+  });
+
+  it("SEC-A4b-1: adres zniknął z karty przed wydaniem → NO_EMAIL, bez wysyłki i śladu", async () => {
+    m.issue.mockRejectedValue(new PhotoConsentError("NO_EMAIL"));
+    await expect(sendPhotoConsentRequestEmail(SALON, PHOTO, "u1")).rejects.toMatchObject({ code: "NO_EMAIL" });
+    expect(m.sendEmail).not.toHaveBeenCalled();
     expect(m.audit).not.toHaveBeenCalled();
   });
 

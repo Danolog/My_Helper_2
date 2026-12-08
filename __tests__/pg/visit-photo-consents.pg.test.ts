@@ -30,6 +30,11 @@
  * trwały link wycofania przez trasę → 200, zdjęcie usunięte, ślad w rejestrze; link decyzji → 404
  * bez zapisu; miniatura za flagą.
  *
+ * Część 4 — SEC-A4b-1: link decyzji powiązany z adresem e-mail karty. Zmiana adresu na karcie
+ * → podgląd, miniatura i decyzja `invalid` bez zapisu; powrót adresu (także inna wielkość liter)
+ * przywraca link; karta bez adresu → `NO_EMAIL` bez zmiany poprzedniego linku; trwały link
+ * wycofania działa po zmianie adresu.
+ *
  * Uruchomienie: `pnpm test:pg` (CI). Wymaga bazy po `pnpm db:migrate`.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -382,8 +387,11 @@ const RUN = randomUUID().slice(0, 8);
 const OWNER = `it-zgz-repo-${RUN}`;
 let salonId = "";
 
-async function newPhoto(): Promise<{ id: string; clientId: string; objectName: string }> {
-  const [card] = await h!.db.insert(clients).values({ salonId, firstName: "IT", lastName: "ZGZ" }).returning({ id: clients.id });
+async function newPhoto(email: string | null = "klientka@example.invalid"): Promise<{ id: string; clientId: string; objectName: string }> {
+  const [card] = await h!.db
+    .insert(clients)
+    .values({ salonId, firstName: "IT", lastName: "ZGZ", email })
+    .returning({ id: clients.id });
   const objectName = `${salonId}/${randomUUID()}.jpg`;
   const [row] = await h!.db
     .insert(visitPhotos)
@@ -779,5 +787,76 @@ suite("visit-photos/public-link: link klientki (A4b)", () => {
       await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
       await refusePhotoByStaff(salonId, photo.id, OWNER);
     });
+  });
+});
+
+// ——— Część 4: SEC-A4b-1, link powiązany z adresem karty ———
+
+async function setCardEmail(clientId: string, email: string | null): Promise<void> {
+  await h!.db.update(clients).set({ email }).where(eq(clients.id, clientId));
+}
+
+async function tokenHashOf(photoId: string): Promise<string | null> {
+  const [row] = await h!.db.select({ hash: visitPhotos.consentTokenHash }).from(visitPhotos).where(eq(visitPhotos.id, photoId));
+  return row?.hash ?? null;
+}
+
+suite("SEC-A4b-1: link decyzji powiązany z adresem e-mail karty", () => {
+  it("podmiana adresu na karcie → link nieważny (podgląd, miniatura, decyzja), bez zapisu", async () => {
+    const photo = await newPhoto("Klientka@Example.invalid");
+    const { token, recipient } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    expect(recipient).toBe("klientka@example.invalid");
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+
+    await setCardEmail(photo.clientId, "personel@example.invalid");
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "invalid" });
+    await expect(readPhotoForLink(token)).resolves.toBeNull();
+    await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+    await expect(decidePhotoConsentByToken(salonId, token, ["zdjecie_karta"])).resolves.toEqual({ status: "invalid" });
+    expect(await consentRows(photo.id)).toEqual([]);
+    expect(await photoExists(photo.id)).toBe(true);
+
+    // Adres usunięty z karty: dalej nieważny.
+    await setCardEmail(photo.clientId, null);
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "invalid" });
+
+    // Powrót tego samego adresu (inna wielkość liter, spacje) przywraca link klientki.
+    await setCardEmail(photo.clientId, "  KLIENTKA@example.invalid ");
+    await expect(openPhotoLink(token)).resolves.toEqual({ status: "pending", salonName: `IT ZGZ repo ${RUN}` });
+    await expect(decidePhotoLink(token, ["zdjecie_karta"])).resolves.toMatchObject({ status: "decided" });
+  });
+
+  it("nowy link po zmianie adresu działa tylko dla nowego adresu; stary link nieważny", async () => {
+    const photo = await newPhoto();
+    const first = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    await setCardEmail(photo.clientId, "nowy@example.invalid");
+    const second = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    expect(second.recipient).toBe("nowy@example.invalid");
+    await expect(openPhotoLink(first.token)).resolves.toEqual({ status: "invalid" });
+    await expect(openPhotoLink(second.token)).resolves.toMatchObject({ status: "pending" });
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("karta bez poprawnego adresu → NO_EMAIL, poprzedni link bez zmian", async () => {
+    const photo = await newPhoto();
+    await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const before = await tokenHashOf(photo.id);
+    for (const email of [null, "bez-malpy"]) {
+      await setCardEmail(photo.clientId, email);
+      await expect(issuePhotoConsentLink(salonId, photo.id, OWNER)).rejects.toMatchObject({ code: "NO_EMAIL" });
+      expect(await tokenHashOf(photo.id)).toBe(before);
+    }
+    await refusePhotoByStaff(salonId, photo.id, OWNER);
+  });
+
+  it("trwały link wycofania działa po zmianie adresu na karcie (art. 7 ust. 3)", async () => {
+    const photo = await newPhoto();
+    const { token } = await issuePhotoConsentLink(salonId, photo.id, OWNER);
+    const decided = await decidePhotoLink(token, ["zdjecie_karta"]);
+    if (decided.status !== "decided" || !decided.withdrawalToken) throw new Error("brak linku wycofania");
+    await setCardEmail(photo.clientId, "inny@example.invalid");
+    await expect(openPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "active" });
+    await expect(withdrawPhotoLink(decided.withdrawalToken)).resolves.toMatchObject({ status: "withdrawn" });
+    expect(await photoExists(photo.id)).toBe(false);
   });
 });

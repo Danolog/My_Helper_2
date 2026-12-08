@@ -401,6 +401,20 @@ Do zrobienia przed włączeniem:
         wycofanie usuwa zdjęcie i zapisuje ślad jak przy włączonej fladze.
         Link decyzji, decyzja i miniatura dają wtedy 404. Origin, limit na IP
         i Zod obowiązują także przy wyłączonej fladze.
+- [ ] **SEC-A4b-1, zgoda nie do podrobienia zmianą e-maila na karcie (warunek
+      przed flagą; odznaczyć po scaleniu).** Link decyzji jest powiązany z adresem
+      e-mail karty: token to część losowa i HMAC (id zdjęcia + adres, klucz z
+      `BETTER_AUTH_SECRET`), w bazie dalej tylko skrót tokenu, bez migracji.
+      Podgląd, miniatura i decyzja liczą HMAC z adresem, który karta ma teraz:
+      zmiana adresu unieważnia link. Zmiana adresu na karcie ze zdjęciem bez
+      decyzji wysyła informację na POPRZEDNI adres (bez zdjęcia i tokenu). Ślad
+      `visit_photo.consent_link_issued` niesie `recipientHash` (HMAC adresu)
+      i czas wpisu. Trwały link wycofania nie zależy od adresu. Zmiana
+      `BETTER_AUTH_SECRET` unieważnia oczekujące linki decyzji (salon wysyła
+      ponownie). Ryzyko, które zostaje: personel wpisuje własny adres, ZANIM
+      powstanie zdjęcie, albo na kartę bez adresu — wtedy nikt nie dostaje
+      informacji. Pełna ochrona wymaga adresu potwierdzonego przez klientkę
+      (osobna decyzja).
 - [ ] **A5, ślady i sprzątanie (Ethan A5-1, A5-2, A5-3; każdy blokuje A5).**
       - A5-1: alert na `public_copy_orphaned` oraz `public copy not
         recognized` (metryka z logu i powiadomienie do właściciela runbooka)
