@@ -203,7 +203,9 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
       expect(await sqlState(db.insert(vouchers).values(voucher(ids.salonA, over))), name).toBe("23514");
     }
 
-    // Od 0031 nowy bon tylko oczekujący, bez oznaczenia wpłaty i z pełnym saldem (wyzwalacz, MHV01).
+    // Od 0031 nowy bon tylko oczekujący, bez oznaczenia wpłaty i z pełnym saldem (wyzwalacz, MHV01)
+    // dla roli aplikacji. Od 0042 właściciel tabeli (odtwarzanie kopii) wstawia bon w stanie ze
+    // źródła; pełny przebieg w restore-owner-guards.pg.
     const notPending: Array<[string, NewVoucher]> = [
       ["opłacony w jednym INSERT", paid(ids.salonA)],
       ["saldo ujemne", voucher(ids.salonA, { balanceGr: -1 })],
@@ -214,7 +216,7 @@ suite("bony podarunkowe — prawdziwy Postgres (migracja 0030)", () => {
       ["sama data ważności", voucher(ids.salonA, { validUntil: VALID_UNTIL })],
     ];
     for (const [name, row] of notPending) {
-      expect(await sqlState(db.insert(vouchers).values(row)), name).toBe("MHV01");
+      expect(await sqlState(forSalon(ids.salonA).raw((tx) => tx.insert(vouchers).values(row))), name).toBe("MHV01");
     }
 
     // Od 0034 saldo zmienia tylko wykorzystanie (wyzwalacz MHV11 przed CHECK salda), także rolą

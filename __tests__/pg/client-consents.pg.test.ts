@@ -13,7 +13,8 @@
  * 7. usunięcie karty po wycofaniu: client_id = NULL (FK SET NULL, przez wyzwalacz), dowód zostaje;
  *    usunięcie karty z aktywną zgodą → 23514 (aktywna zgoda zawsze ma kartę);
  * 8. wyzwalacze niezmienności (rola migracji, właściciel tabeli): każda zakazana zmiana → MHC01,
- *    DELETE poza kaskadą i procedurami → MHC02; wyzwalacze istnieją i są włączone;
+ *    DELETE poza kaskadą i procedurami → MHC02; wyzwalacze istnieją i są włączone; reguły zapisu
+ *    (INSERT) → MHC01 dla roli aplikacji, właściciel tabeli wstawia wiersz w stanie ze źródła (0042);
  * 10. (0027) zgoda związana z kontaktem: skrót numeru z chwili zgody, zmiana numeru na karcie
  *    odbiera prawo wysyłki, zgoda na nowy numer to nowy wiersz; skrót niezmienny, zerowany
  *    razem z client_id po usunięciu karty (8b), wymagany przy zgodzie z kanałem (8);
@@ -578,17 +579,18 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       await c.unsafe("UPDATE client_consents SET withdrawn_at = now(), withdrawn_source = 'link' WHERE id = $1::uuid", [pending!.id]);
       expect((await failure(c, confirm, [pending!.id]))?.code).toBe("MHC01");
     });
-    // INSERT gotowego dowodu kliknięcia (confirmed_via) → MHC01 także dla właściciela tabeli i dla roli aplikacji.
-    // 0027: zgoda z kanałem bez skrótu kontaktu → MHC01 (właściciel tabeli i rola aplikacji).
+    // INSERT gotowego dowodu kliknięcia (confirmed_via) → MHC01 dla roli aplikacji.
+    // 0027: zgoda z kanałem bez skrótu kontaktu → MHC01 dla roli aplikacji.
+    // 0042: właściciel tabeli wstawia wiersz w stanie ze źródła (odtwarzanie kopii): przechodzi.
     await inRolledBackTx(async (c) => {
       const insertNoContact =
         "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token) " +
         "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3)";
-      expect(await failure(c, insertNoContact, [ids.salonA, pendingCard, generateUnsubscribeToken()])).toMatchObject({
+      expect(await failureAsApp(c, ids.salonA, insertNoContact, [ids.salonA, pendingCard, generateUnsubscribeToken()])).toMatchObject({
         code: "MHC01",
         message: "client_consents: zgoda z kanałem wymaga skrótu kontaktu",
       });
-      expect((await failureAsApp(c, ids.salonA, insertNoContact, [ids.salonA, pendingCard, generateUnsubscribeToken()]))?.code).toBe("MHC01");
+      expect(await failure(c, insertNoContact, [ids.salonA, pendingCard, generateUnsubscribeToken()])).toBeNull();
       // Skrót przy celu bez kanału i skrót złego kształtu: CHECK-i 0027.
       expect(
         await failure(
@@ -611,8 +613,8 @@ suite("client_consents — prawdziwy Postgres (migracja 0025)", () => {
       const insertConfirmed =
         "INSERT INTO client_consents (salon_id, client_id, purpose, channel, source, content_version, unsubscribe_token, confirmed_at, confirmed_via) " +
         "VALUES ($1::uuid, $2::uuid, 'okienka', 'sms', 'rezerwacja', 'okienka.zgoda.v1', $3, now(), 'link')";
-      expect((await failure(c, insertConfirmed, [ids.salonA, pendingCard, generateUnsubscribeToken()]))?.code).toBe("MHC01");
       expect((await failureAsApp(c, ids.salonA, insertConfirmed, [ids.salonA, pendingCard, generateUnsubscribeToken()]))?.code).toBe("MHC01");
+      expect(await failure(c, insertConfirmed, [ids.salonA, pendingCard, generateUnsubscribeToken()])).toBeNull();
     });
     await inRolledBackTx(async (c) => {
       const token = generateUnsubscribeToken();

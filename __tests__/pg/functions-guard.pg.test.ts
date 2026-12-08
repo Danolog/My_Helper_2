@@ -58,7 +58,7 @@ type FunctionException = ExceptionEntry;
 const FUNCTION_EXCEPTIONS: FunctionException[] = [
   {
     name: "public.client_consents_guard_update()",
-    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027, zgody na zdjęcie 0038), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; od 0038 czyta visit_photos (zgoda na zdjęcie tylko dla istniejącego zdjęcia tej karty o tym skrócie, wycofanie dopiero po usunięciu zdjęcia; od 0040 decyzja z linku tylko z kanałem e-mail, skrótem adresu z chwili zdjęcia oraz kontem i czasem oświadczenia z wydania linku, od 0041 także z wersją treści tego oświadczenia, niezmienną); innych tabel nie zapisuje.",
+    reason: "Funkcja wyzwalacza niezmienności dowodu zgody (0025, skrót kontaktu 0027, zgody na zdjęcie 0038), SECURITY INVOKER, bez EXECUTE dla PUBLIC; odrzuca zmianę, a jedyna własna zmiana to wyzerowanie contact_hash w tym samym wierszu, gdy akcja klucza obcego zeruje client_id; od 0038 czyta visit_photos (zgoda na zdjęcie tylko dla istniejącego zdjęcia tej karty o tym skrócie, wycofanie dopiero po usunięciu zdjęcia; od 0040 decyzja z linku tylko z kanałem e-mail, skrótem adresu z chwili zdjęcia oraz kontem i czasem oświadczenia z wydania linku, od 0041 także z wersją treści tego oświadczenia, niezmienną); od 0042 INSERT właściciela tabeli albo członka jego roli (odtwarzanie kopii) przechodzi bez reguł zapisu, rola aplikacji nie (czyta katalog pg_class); innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 722,
   },
@@ -70,13 +70,13 @@ const FUNCTION_EXCEPTIONS: FunctionException[] = [
   },
   {
     name: "public.vouchers_guard()",
-    reason: "Funkcja wyzwalacza wymuszeń bonu (0031, 0032, 0033, 0034): nowy bon tylko oczekujący, wpłata oznaczana raz, nowy skrót kodu tylko razem z oznaczeniem wpłaty albo ze zdarzeniem code_reissued tej samej transakcji przy bonie aktywnym, ważność tylko na później, dozwolone przejścia stanów, anulowanie, przedłużenie ważności i korekta vat_kind tylko ze zdarzeniem tej samej transakcji, saldo tylko w dół na bonie aktywnym i ważnym ze zdarzeniem redeemed i równe wartości początkowej minus suma wykorzystań, stan used dokładnie przy saldzie 0; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt voucher_events oraz voucher_redemptions, innych tabel nie zapisuje.",
+    reason: "Funkcja wyzwalacza wymuszeń bonu (0031, 0032, 0033, 0034): nowy bon tylko oczekujący, wpłata oznaczana raz, nowy skrót kodu tylko razem z oznaczeniem wpłaty albo ze zdarzeniem code_reissued tej samej transakcji przy bonie aktywnym, ważność tylko na później, dozwolone przejścia stanów, anulowanie, przedłużenie ważności i korekta vat_kind tylko ze zdarzeniem tej samej transakcji, saldo tylko w dół na bonie aktywnym i ważnym ze zdarzeniem redeemed i równe wartości początkowej minus suma wykorzystań, stan used dokładnie przy saldzie 0; od 0042 INSERT właściciela tabeli albo członka jego roli (odtwarzanie kopii) przechodzi w stanie ze źródła, rola aplikacji nie (czyta katalog pg_class); SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; tylko RAISE i odczyt voucher_events oraz voucher_redemptions, innych tabel nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 744,
   },
   {
     name: "public.voucher_events_guard()",
-    reason: "Funkcja wyzwalacza niezmienności śladu audytowego bonu (0031): odrzuca UPDATE, DELETE poza kaskadą i transakcjami procedur usuwania salonu lub danych testowych (ustawienia sesji delete_salon_tx / cleanup_tx z prefiksem mh; rola aplikacji nie ma DELETE) oraz zdarzenie z czasem innym niż czas transakcji; SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; innych tabel nie czyta ani nie zapisuje.",
+    reason: "Funkcja wyzwalacza niezmienności śladu audytowego bonu (0031): odrzuca UPDATE, DELETE poza kaskadą i transakcjami procedur usuwania salonu lub danych testowych (ustawienia sesji delete_salon_tx / cleanup_tx z prefiksem mh; rola aplikacji nie ma DELETE) oraz zdarzenie z czasem innym niż czas transakcji, poza właścicielem tabeli albo członkiem jego roli przy odtwarzaniu kopii (0042); SECURITY INVOKER, search_path przypięty, bez EXECUTE dla PUBLIC; czyta tylko katalog pg_class (właściciel tej tabeli), innych tabel nie czyta ani nie zapisuje.",
     acceptedBy: ["CTO", "CRCO"],
     pr: 738,
   },

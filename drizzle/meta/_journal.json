@@ -295,6 +295,13 @@
       "when": 1796715068979,
       "tag": "0041_visit_photo_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796723288979,
+      "tag": "0042_restore_owner_guards",
+      "breakpoints": true
     }
   ]
 }

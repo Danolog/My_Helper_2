@@ -18,6 +18,10 @@
  * publikacja i wpis galerii ze zdjęcia wizyty tylko z aktywną zgodą klienta na to zdjęcie;
  * DELETE nie dotyczy). Tylko odczyt client_consents i visit_photos oraz `RAISE`.
  *
+ * Od 0042 `vouchers_guard`, `voucher_events_guard` i `client_consents_guard_update` przepuszczają
+ * INSERT właściciela tabeli albo członka jego roli (odtwarzanie kopii, czas i stan ze źródła); nadal
+ * tylko `RAISE` i odczyt (także katalogu pg_class).
+ *
  * visit_photo_audit_events (migracja 0041): `visit_photo_audit_events_guard` (ślad tylko do
  * dopisywania; DELETE wyłącznie wiersza starszego niż 365 dni, bez wyjątku dla bloków — tabela
  * jest w nich `keep`). Tylko `RAISE`.
