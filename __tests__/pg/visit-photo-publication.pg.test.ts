@@ -78,7 +78,7 @@ async function photoWith(salonId: string, owner: string, granted: Scope[] | null
   const email = "klientka@example.invalid";
   const [card] = await h!.db
     .insert(clients)
-    .values({ salonId, firstName: "IT", lastName: "PUB", email })
+    .values({ salonId, firstName: "Klientka", lastName: "Testowa", email })
     .returning({ id: clients.id });
   const [photo] = await h!.db
     .insert(visitPhotos)
@@ -149,7 +149,11 @@ suite("A5: kolejka publikacji", () => {
     expect(byId.get(both)).toMatchObject({ social: true, gallery: true, inGallery: false, sharedAt: null });
     expect(byId.get(galleryOnly)).toMatchObject({ social: false, gallery: true });
     for (const id of [cardOnly, pending, otherSalon]) expect(byId.has(id)).toBe(false);
-    expect(queue.every((i) => !i.templateCaption.includes("IT PUB"))).toBe(true);
+    // Opis z szablonu: nazwa salonu tak, dane klientki nie.
+    for (const item of queue) {
+      expect(item.templateCaption).toContain(`IT PUB A ${RUN}`);
+      expect(item.templateCaption).not.toMatch(/Klientka|Testowa|example\.invalid/);
+    }
   });
 
   it("„opublikowane”: opis, źródło i czas zapisane, status bez zmian; bez zgody social i obcy salon → błąd", async () => {
