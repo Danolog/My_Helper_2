@@ -92,6 +92,8 @@ const SMS_RETENTION_EXPORTS = ["readSmsProviderDeletionStats", "retainSmsNotific
 const PLANS_EXPORTS = ["ensurePlansExist"];
 /** Lista planów wszystkich salonów dla administratora platformy (tylko odczyt, bez danych właściciela). */
 const ADMIN_PLANS_EXPORTS = ["listSalonPlansForAdmin"];
+/** Adres e-mail właściciela salonu do powiadomienia o nieudanej płatności za plan (webhook Stripe, bez sesji). */
+const SALON_OWNER_EXPORTS = ["findSalonOwnerEmail"];
 /**
  * Publiczna lista salonów (z natury wiele salonów; jawne kolumny, bez settingsJson)
  * i id salonu po krótkim adresie `/s/<slug>` (przed odczytem nie ma salonu dla forSalon)
@@ -131,6 +133,7 @@ const REGISTRY_SOURCES = [
   "sms-retention.ts",
   "plans.ts",
   "admin-plans.ts",
+  "salon-owner.ts",
   "catalog.ts",
   "seed.ts",
   "notifications.ts",
@@ -166,6 +169,7 @@ const SNAPSHOT: Record<string, string[]> = {
     ...SMS_RETENTION_EXPORTS,
     ...PLANS_EXPORTS,
     ...ADMIN_PLANS_EXPORTS,
+    ...SALON_OWNER_EXPORTS,
     ...CATALOG_EXPORTS,
     ...SEED_EXPORTS,
     ...NOTIFICATIONS_EXPORTS,
@@ -182,6 +186,7 @@ const SNAPSHOT: Record<string, string[]> = {
   ].sort(),
   "notifications.ts": NOTIFICATIONS_EXPORTS,
   "plans.ts": PLANS_EXPORTS,
+  "salon-owner.ts": SALON_OWNER_EXPORTS,
   "seed.ts": SEED_EXPORTS,
   "session.ts": SESSION_EXPORTS,
   "sms-retention.ts": SMS_RETENTION_EXPORTS,

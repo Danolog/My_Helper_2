@@ -138,6 +138,8 @@ const SNAPSHOT: Record<string, string[]> = {
     "src/app/api/cron/push-reminders/route.ts",
   ],
   "plans.ts:ensurePlansExist": ["src/app/api/subscription-plans/route.ts"],
+  // Nieudana płatność za plan: salonId z wiersza subskrypcji odczytanego pod blokadą (podpisane zdarzenie Stripe), tylko odczyt adresu.
+  "salon-owner.ts:findSalonOwnerEmail": ["src/lib/subscription-payment-failed.ts"],
   "seed.ts:seedDemoData": ["src/app/api/seed/route.ts"],
   // Kolejka usunięć u dostawcy SMS: liczby bez argumentów (brak userId/salonId), tylko odczyt.
   "sms-retention.ts:readSmsProviderDeletionStats": ["src/app/api/cron/sms-deletions/route.ts"],

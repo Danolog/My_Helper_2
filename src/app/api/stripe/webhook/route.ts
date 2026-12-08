@@ -27,7 +27,8 @@ import {
 } from "@/lib/subscription-confirmation";
 import type { SubscriptionTx } from "@/lib/subscription-locks";
 import { paidPeriodEndSql, paidPeriodStartSql } from "@/lib/subscription-paid-period";
-import { hasRealStripeSubscription } from "@/lib/subscription-predicates";
+import { notifyOwnerOfFailedPayment } from "@/lib/subscription-payment-failed";
+import { hasRealStripeSubscription, pastDueGraceEndsAt } from "@/lib/subscription-predicates";
 import { subscriptionStateFromStripe, withLockedStripeSubscriptionRow } from "@/lib/subscription-sync";
 
 /**
@@ -42,6 +43,8 @@ interface RawInvoiceData {
   amount_remaining?: number;
   currency?: string;
   billing_reason: string | null;
+  /** Strona faktury Stripe (opłacenie inną kartą) — tylko do e-maila o nieudanej płatności, nigdy do logu. */
+  hosted_invoice_url?: string | null;
   // Stripe v1 API: top-level subscription field
   subscription?: string | { id: string };
   payment_intent?: string | { id: string };
@@ -119,7 +122,7 @@ function getPaymentIntentIdFromInvoice(invoice: RawInvoiceData, fallback: string
  *
  * Stripe webhook endpoint that handles subscription lifecycle events:
  * - invoice.paid: renewal payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), status synced from Stripe, paid period and plan (price of the paid line) from the invoice lines
- * - invoice.payment_failed: failed payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), state synced from Stripe
+ * - invoice.payment_failed: failed payment recorded when the invoice amount and currency can be converted (otherwise an error is logged), state synced from Stripe; past_due + newly recorded attempt → e-mail to the salon owner (once per attempt, a send failure is logged, still 200)
  * - customer.subscription.updated / deleted: state synced from Stripe (never the plan)
  *   (the event is only a signal — see src/lib/subscription-sync.ts)
  *
@@ -459,6 +462,13 @@ async function handleInvoicePaid(event: Stripe.Event, stripe: Stripe) {
  * give a false past_due). The record carries the invoice `amount_remaining`
  * and `currency`; when they cannot be converted, the state is still written,
  * no payment is recorded and an error is logged.
+ *
+ * E-mail do właściciela (po zatwierdzeniu transakcji, poza blokadą): tylko gdy
+ * stan ze Stripe to past_due i ta próba została właśnie zapisana (`returning`
+ * po `ON CONFLICT DO NOTHING`). Ponowienie tego samego zdarzenia trafia
+ * w konflikt i nie wysyła drugi raz; próba bez zapisu (nieczytelna kwota)
+ * nie ma klucza idempotencji, więc e-mail nie idzie (log). Błąd wysyłki nie
+ * zmienia odpowiedzi (200) — powtórka zdarzenia nie wyśle już e-maila.
  */
 async function handleInvoicePaymentFailed(event: Stripe.Event, stripe: Stripe) {
   const invoice = event.data.object as unknown as RawInvoiceData;
@@ -476,8 +486,9 @@ async function handleInvoicePaymentFailed(event: Stripe.Event, stripe: Stripe) {
       await tx.update(salonSubscriptions).set(state).where(eq(salonSubscriptions.id, sub.id));
     }
 
+    let attempt: "new" | "duplicate" | "unrecorded" = "unrecorded";
     if (unpaid) {
-      await tx
+      const inserted = await tx
         .insert(subscriptionPayments)
         .values({
           subscriptionId: sub.id,
@@ -488,17 +499,42 @@ async function handleInvoicePaymentFailed(event: Stripe.Event, stripe: Stripe) {
           status: "failed",
           paidAt: null,
         })
-        .onConflictDoNothing({ target: subscriptionPayments.stripePaymentIntentId });
+        .onConflictDoNothing({ target: subscriptionPayments.stripePaymentIntentId })
+        .returning({ id: subscriptionPayments.id });
+      attempt = inserted.length > 0 ? "new" : "duplicate";
     }
 
-    return { subscriptionId: sub.id, status: state?.status ?? sub.status, final: !state };
+    return {
+      log: { subscriptionId: sub.id, status: state?.status ?? sub.status, final: !state },
+      salonId: sub.salonId,
+      currentPeriodEnd: sub.currentPeriodEnd,
+      attempt,
+    };
   });
 
   if (!result.found) {
     logNoLocalSubscription(event, stripeSubscriptionId);
     return;
   }
-  logger.warn("Subscription payment failed", { eventId: event.id, ...result.value });
+  const { log, salonId, currentPeriodEnd, attempt } = result.value;
+  logger.warn("Subscription payment failed", { eventId: event.id, ...log });
+
+  if (log.status !== "past_due") return;
+  if (attempt !== "new") {
+    logger.info("Payment failed e-mail not sent for this event", {
+      eventId: event.id,
+      subscriptionId: log.subscriptionId,
+      reason: attempt === "duplicate" ? "attempt_already_notified" : "attempt_not_recorded",
+    });
+    return;
+  }
+  await notifyOwnerOfFailedPayment({
+    eventId: event.id,
+    salonId,
+    subscriptionId: log.subscriptionId,
+    graceEndsAt: currentPeriodEnd ? pastDueGraceEndsAt(new Date(currentPeriodEnd)) : null,
+    payUrl: typeof invoice.hosted_invoice_url === "string" ? invoice.hosted_invoice_url : null,
+  });
 }
 
 /**

@@ -47,6 +47,8 @@ type SubscriptionState = {
   readOnly: boolean;
   /** Stan dostępu z serwera (`access.state`) albo null, gdy go nie ma. */
   accessState: SalonAccessState | null;
+  /** Koniec pełnego dostępu z serwera (`access.until`, ISO) albo null. */
+  accessUntil: string | null;
   isTrialing: boolean;
   trialEndsAt: string | null;
   trialDaysRemaining: number | null;
@@ -69,6 +71,7 @@ export function useSubscription(): SubscriptionState {
   const [fullAccess, setFullAccess] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [accessState, setAccessState] = useState<SalonAccessState | null>(null);
+  const [accessUntil, setAccessUntil] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchPlan() {
@@ -83,6 +86,7 @@ export function useSubscription(): SubscriptionState {
         setFullAccess(data.access?.mode === "full");
         setReadOnly(data.access?.mode === "read_only");
         setAccessState(typeof data.access?.state === "string" ? (data.access.state as SalonAccessState) : null);
+        setAccessUntil(typeof data.access?.until === "string" ? data.access.until : null);
         if (data.plan) {
           setPlan({
             slug: data.plan.slug,
@@ -106,6 +110,7 @@ export function useSubscription(): SubscriptionState {
         setFullAccess(false);
         setReadOnly(false);
         setAccessState(null);
+        setAccessUntil(null);
         setPlan({ slug: PLANS.basic.slug, name: PLANS.basic.name, priceMonthly: String(PLANS.basic.priceMonthly) + ".00", features: [] });
       } finally {
         setLoading(false);
@@ -134,6 +139,7 @@ export function useSubscription(): SubscriptionState {
     fullAccess,
     readOnly,
     accessState,
+    accessUntil,
     isTrialing,
     trialEndsAt,
     trialDaysRemaining,
